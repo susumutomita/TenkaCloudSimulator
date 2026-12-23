@@ -1,7 +1,9 @@
 """Offline regressions for immutable packaging and fail-closed release validation."""
+import ast
 import contextlib
 import hashlib
 import importlib.util
+import inspect
 import io
 import json
 import os
@@ -641,12 +643,37 @@ concurrency:
         selected, elsewhere, special = set(module.scripts()), module.started_elsewhere(), set(module.SPECIAL)
         self.assertLessEqual(special, module.startable())
         self.assertFalse(special & elsewhere, 'explained although another step starts it')
-        self.assertLessEqual(set(module.OPTIONS), selected)
         for path in (ROOT / 'test/e2e').glob('*.py'):
             if 'TestCase)' in path.read_text():
                 self.assertIn(path.stem, selected | elsewhere | special, 'tests that nothing starts')
+        # A start that runs nothing ends well, so the runner would report it as passed.
+        for name in selected:
+            text = (ROOT / 'test/e2e' / (name + '.py')).read_text()
+            tree = ast.parse(text)
+            self.assertFalse(module.idle(tree), name + ' runs nothing when it is started')
+            if 'TestCase)' in text:
+                self.assertTrue(module.guarded(tree), name + ' does not start its tests')
+        # Every switch of a selected script is turned on, or is known to choose a lesser mode.
+        lesser = {'codestar_notification_console': ['--native'], 'codestar_notification_scalar': ['--native'], 'ses_local_mail': ['--direct-local']}
+        switches = {name: re.findall(r'''add_argument\(\s*['"](--[\w-]+)['"]\s*,\s*action''', (ROOT / 'test/e2e' / (name + '.py')).read_text()) for name in selected}
+        self.assertEqual({name: found for name, found in switches.items() if found}, {**lesser, **module.OPTIONS})
         self.assertLessEqual({'swf_workflow', 'simpledb_select_sessions'}, selected)
         self.assertLessEqual({'login_paste', 'service_scripts', 'sakura_sdk', 'reflow_test', 'audit'}, elsewhere)
+
+    def test_a_start_that_runs_nothing_is_recognised(self):
+        idle = self.service_scripts().idle
+        setup = '"what it does"\nimport sys\nsys.path.insert(0, "x")\nx: int = 1\nclass One(TestCase): pass\n'
+        self.assertTrue(idle(ast.parse(setup + 'def main(): pass\n')))
+        for act in ('main()', 'if x: main()', 'with x: pass', 'assert x'):
+            self.assertFalse(idle(ast.parse(setup + act)), act)
+
+    def test_the_runner_turns_the_accessibility_checks_on(self):
+        module = self.service_scripts()
+        environment = inspect.getsource(module.environment)
+        for name in ('AXE_CORE_JS', 'AXE_CORE', 'CLOUDMAP_BROWSER_REPORTS'):
+            self.assertIn(name + '=', environment)
+            self.assertTrue(any(re.search(r'''environ|getenv''', line) and "'%s'" % name in line for path in (ROOT / 'test/e2e').glob('*.py')
+                                for line in path.read_text().splitlines()), name + ' is no longer read')
 
     def test_every_node_script_has_a_starter(self):
         by_hand = {'codebuild_worker_reads.mjs': 'docs/aws-codebuild.md', 'local_sso_strict_browser.cjs': 'docs/local-sso.md',

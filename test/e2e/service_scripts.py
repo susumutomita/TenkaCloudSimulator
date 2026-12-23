@@ -40,9 +40,9 @@ SPECIAL = {
     'gcp_dns_console_gui': LOOPBACK,
     'gcp_license_manager': 'the google-cloud-licensemanager package',
     'kinesis_video_fragments': 'Java and its video libraries; the kinesis_video input of a manual run starts it',
-    'kinesis_video_media_console': LOOPBACK,
+    'kinesis_video_media_console': LOOPBACK + '; run_kinesis_video.py starts it in one',
     'run_kinesis_video': 'Java and its video libraries; the kinesis_video input of a manual run starts it',
-    's3_multipart_paging': 'a machine that has only a loopback network; run_s3_multipart_paging.py starts it in one',
+    's3_multipart_paging': LOOPBACK + '; run_s3_multipart_paging.py starts it in one',
     's3_default_storage_class': 'a newer botocore than the pinned one',
     'sakura_server_console_gui': LOOPBACK,
     'simpledb_crosssurface': 'jsdom and a source revision',
@@ -59,6 +59,13 @@ def guarded(tree):
     """Whether the file has code for a start by itself."""
     return any(isinstance(node, ast.Compare) and {'__name__', '__main__'} <=
                {getattr(part, 'id', getattr(part, 'value', None)) for part in (node.left, *node.comparators)} for node in ast.walk(tree))
+
+
+def idle(tree):
+    """Whether a start of the file runs nothing: it only imports, defines and assigns."""
+    setup = (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Assign, ast.AnnAssign)
+    return all(isinstance(node, setup) or isinstance(node, ast.Expr) and (isinstance(node.value, ast.Constant) or ast.unparse(node.value).startswith('sys.path.'))
+               for node in tree.body)
 
 
 def startable():
@@ -107,8 +114,9 @@ def environment(home, reports):
     module.parent.mkdir()
     module.symlink_to(Path(playwright.__file__).parent / 'driver/package')
     env.update(NODE_PATH=str(module.parent), PLAYWRIGHT_MODULE=str(module))
+    # The names under which single scripts look for the accessibility check. Without them they leave it out.
     if 'AXE_SCRIPT' in env:
-        env['AXE_CORE_JS'] = env['AXE_SCRIPT']
+        env.update(AXE_CORE_JS=env['AXE_SCRIPT'], AXE_CORE=env['AXE_SCRIPT'], CLOUDMAP_BROWSER_REPORTS=str(reports))
     env.update(HOME=str(home), CHROMIUM_PATH=env['CHROMIUM_EXECUTABLE'], SIMULATOR_REPORTS=str(reports), E2E_REPORTS=str(reports),
                SIMULATOR_BINARY=str(binary), SIMULATOR_BINARY_SHA256=hashlib.sha256(binary.read_bytes()).hexdigest(),
                SOURCE_REVISION=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),

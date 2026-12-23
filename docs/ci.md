@@ -77,9 +77,9 @@ modules that other scripts import, the scripts that a workflow, `make e2e`,
 needs no registration. The table says what the job does not have for a script; most of
 these are run by hand, and the reason names the script or input that starts the others.
 `test/ci/release_pipeline.py` fails when a script of the table is gone or started
-elsewhere, and when a Node.js file of the folder is neither started by a script nor
-explained. The job is not part of the required `ci` job; a failure fails the manual
-run. Many service documents and scripts were written before this job and say that no
+elsewhere, when a selected script would run nothing or leave a mode out, and when a
+Node.js file of the folder is neither started by a script nor explained. The job is
+not part of the required `ci` job; a failure fails the manual run. Many service documents and scripts were written before this job and say that no
 CI step runs a script: that now holds only for the scripts that are run by hand. To run some of them locally:
 
 ```bash
