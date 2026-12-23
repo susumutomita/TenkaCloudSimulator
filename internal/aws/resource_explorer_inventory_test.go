@@ -70,6 +70,7 @@ func TestLocalResourceExplorerInventoryReadsEveryNativeStore(t *testing.T) {
 		}
 	}
 	const alb = "arn:aws:elasticloadbalancing:us-west-2:000000000000:loadbalancer/app/web/50dc6c495c0c9188"
+	const nlb = "arn:aws:elasticloadbalancing:us-west-2:000000000000:loadbalancer/net/tcp/50dc6c495c0c9187"
 	const tg = "arn:aws:elasticloadbalancing:us-west-2:000000000000:targetgroup/web/50dc6c495c0c9189"
 	const stack = "arn:aws:cloudformation:us-east-1:000000000000:stack/app/0123456789abcdef"
 	const secret = "arn:aws:secretsmanager:us-east-1:000000000000:secret:db-AbCdEf"
@@ -103,6 +104,7 @@ func TestLocalResourceExplorerInventoryReadsEveryNativeStore(t *testing.T) {
 		`INSERT INTO aws_ssm_parameters VALUES('us-east-1','/app/host','String','v','',1,1)`,
 		`INSERT INTO aws_ssm_documents VALUES('us-east-1','RunThing',1)`,
 		`INSERT INTO aws_elb_load_balancers VALUES('` + alb + `','us-west-2','web','{}')`,
+		`INSERT INTO aws_elb_load_balancers VALUES('` + nlb + `','us-west-2','tcp','{}')`,
 		`INSERT INTO aws_elb_target_groups VALUES('` + tg + `','us-west-2','web','{}',0,0)`,
 		`INSERT INTO aws_route53_zones VALUES('Z1ABC','example.com.','ref','')`,
 		`INSERT INTO aws_cloudfront_distributions VALUES('DABC','c','r','b','t','us-east-1','{}')`,
@@ -143,6 +145,7 @@ func TestLocalResourceExplorerInventoryReadsEveryNativeStore(t *testing.T) {
 		{ARN: "arn:aws:logs:us-east-1:000000000000:log-group:/app/web", ResourceType: "logs:log-group", Region: "us-east-1"},
 		{ARN: "arn:aws:ssm:us-east-1:000000000000:parameter/app/host", ResourceType: "ssm:parameter", Region: "us-east-1"},
 		{ARN: alb, ResourceType: "elasticloadbalancing:loadbalancer/app", Region: "us-west-2"},
+		{ARN: nlb, ResourceType: "elasticloadbalancing:loadbalancer/net", Region: "us-west-2"},
 		{ARN: tg, ResourceType: "elasticloadbalancing:targetgroup", Region: "us-west-2"},
 		{ARN: "arn:aws:route53:::hostedzone/Z1ABC", ResourceType: "route53:hostedzone"},
 		{ARN: "arn:aws:cloudfront::000000000000:distribution/DABC", ResourceType: "cloudfront:distribution"},

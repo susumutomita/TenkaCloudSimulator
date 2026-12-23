@@ -35,6 +35,8 @@ const (
 // identifier as permitted by the official pattern). Fields limits which input
 // members an Update may change. Filters maps list-request members to stored
 // resource members, or dotted paths into them, compared for equality.
+// In an EC2 model, whose Describe requests hold every filter in one Filters
+// member, the keys of Filters are the filter names instead.
 // ListValue selects the stored member rendered when the official list output
 // is a list of strings.
 type Op struct {
@@ -109,6 +111,11 @@ type Op struct {
 	// Keep reports whether a list request selects a stored document, for a
 	// filter Filters cannot express. Accept names the members it reads.
 	Keep func(input, document map[string]any) bool
+	// Order is the order of creation in which a List answers by default, as the
+	// reference documents it: Ascending or Descending. Without it a list
+	// ascends. The members SortBy, as CreationTime only, and SortOrder, where
+	// the operation has them, need it.
+	Order string
 	// Element is the official list element of a List that describes its
 	// resource in a shape other than the Shape and Summary of the resource.
 	Element string
@@ -209,6 +216,11 @@ type Op struct {
 	// member of the same name, or the resource is not found (for example a
 	// Type sent beside the name).
 	Match []string
+	// Answer returns the output members of an update that reports the change
+	// instead of the resource (the attachment that EC2 AttachVpnGateway makes),
+	// or the members of one Element of a list. It gets the row as stored; the
+	// engine projects the members.
+	Answer func(q *request, r row) map[string]any
 	// BodyLimit replaces the catalog request bound, in bytes, for an operation
 	// whose official input payload is a streaming blob (for example an
 	// archive upload). Zero keeps the catalog bound.
@@ -270,8 +282,11 @@ type Resource struct {
 	ID string
 	// Unique enforces name uniqueness within the region (and parent).
 	Unique bool
-	// Limit bounds live resources of this kind per region and parent.
-	Limit int
+	// Limit bounds live resources of this kind per region and parent. LimitCode
+	// is the documented error code of that quota, for a model that lists no
+	// errors to choose one from.
+	Limit     int
+	LimitCode string
 	// Parent names the parent resource kind; ParentMember is the stored
 	// member holding the parent's identifier.
 	Parent       string
@@ -338,6 +353,9 @@ type Resource struct {
 	// before a write and again in the transaction that commits the reference.
 	// It may copy fixed members of the target into the document.
 	CheckRef func(region, account string, document map[string]any, target row) error
+	// Missing is the error code that names a missing resource of this kind, for
+	// a model that lists no errors to choose one from. Every EC2 kind has one.
+	Missing string
 	// InUse refuses deleting this resource while a Refs or RefIDs member of another
 	// live resource of the service names it; the value is the official
 	// exception code reported (the dependents family when the operation
@@ -365,6 +383,10 @@ type Resource struct {
 	// transaction that inserts it. It runs after authorization and after a
 	// replayed client token has been answered, so a replay never re-checks.
 	CheckCreate func(tx querier, r row) error
+	// Same reports that a create request describes a stored resource of the
+	// Region. The create then answers with that resource and stores nothing, as
+	// EC2 documents for CreateCustomerGateway and CreateVpnConnection.
+	Same func(stored, wanted map[string]any) bool
 	// IdentityOnly resolves a lookup identifier by ARN or ID only, so a
 	// resource name that looks like another resource's ID cannot capture it.
 	IdentityOnly bool

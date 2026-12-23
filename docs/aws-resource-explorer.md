@@ -23,7 +23,7 @@ Services that keep their own stores in the simulator are read by `LocalResourceE
 | SQS queues, SNS topics, KMS keys, Secrets Manager secrets | `sqs:queue`, `sns:topic`, `kms:key`, `secretsmanager:secret` | the resource's Region | no tag store |
 | CloudWatch Logs log groups, CloudWatch alarms | `logs:log-group`, `cloudwatch:alarm` | the resource's Region | no tag store |
 | Systems Manager parameters and documents | `ssm:parameter`, `ssm:document` | the resource's Region | no tag store |
-| Application Load Balancers, target groups | `elasticloadbalancing:loadbalancer/app`, `elasticloadbalancing:targetgroup` | the resource's Region | no tag store |
+| Application and Network Load Balancers, target groups | `elasticloadbalancing:loadbalancer/app`, `elasticloadbalancing:loadbalancer/net`, `elasticloadbalancing:targetgroup` | the resource's Region | no tag store |
 | Route 53 hosted zones, CloudFront distributions | `route53:hostedzone`, `cloudfront:distribution` | `global` (their ARNs carry no Region) | no tag store |
 | API Gateway REST APIs, CloudFormation stacks | `apigateway:restapis`, `cloudformation:stack` | the resource's Region | yes |
 | Cognito user pools | `cognito-idp:userpool` | the pool's Region | no tag store |

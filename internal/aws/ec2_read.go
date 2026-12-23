@@ -56,6 +56,9 @@ func (g *Gateway) serveEC2(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if r.Header.Get("X-Amz-Security-Token") == "" && g.serveEC2Question(w, r) {
+		return
+	}
 	if r.Method != "POST" || r.URL.Path != "/" || r.URL.RawQuery != "" || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/x-www-form-urlencoded") || r.Header.Get("X-Amz-Target") != "" {
 		fail("InvalidRequest", "Use POST Query/XML on /.", 400)
 		return
@@ -97,8 +100,11 @@ func (g *Gateway) serveEC2(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	action := fields.Get("Action")
-	if len(fields["Action"]) != 1 || len(fields["Version"]) != 1 || fields.Get("Version") != "2016-11-15" || !slices.Contains(ec2Operations, action) {
-		fail("UnsupportedOperation", "Only "+strings.Join(ec2Operations, ", ")+" version 2016-11-15 are supported.", 400)
+	if ec2OneAction(fields) && !slices.Contains(ec2Operations, action) && g.serveEC2Catalog(w, r, action, raw) {
+		return
+	}
+	if !ec2OneAction(fields) || !slices.Contains(ec2Operations, action) {
+		fail("UnsupportedOperation", "Only "+strings.Join(ec2Operations, ", ")+" version 2016-11-15 and the operations of services.catalog ec2 are supported.", 400)
 		return
 	}
 	request, failure := parseEC2Request(action, fields)

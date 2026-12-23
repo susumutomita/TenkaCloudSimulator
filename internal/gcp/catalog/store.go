@@ -83,6 +83,16 @@ func findName(q querier, api, name string) (row, error) {
 	return scanRow(q.QueryRow("SELECT "+columns+" FROM gcp_catalog_resources WHERE api=? AND name=?", api, name))
 }
 
+// Exists reports whether an API of the catalog holds a resource of the
+// collection with this name. Another provider asks it for a reference.
+func Exists(tx *sql.Tx, api, collection, name string) (bool, error) {
+	r, err := findName(tx, api, name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil && r.Collection == collection, err
+}
+
 func listChildren(q querier, api, parent, collection string) ([]row, error) {
 	return scanRows(q.Query("SELECT "+columns+" FROM gcp_catalog_resources WHERE api=? AND parent=? AND collection=? ORDER BY seq", api, parent, collection))
 }

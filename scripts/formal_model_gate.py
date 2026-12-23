@@ -878,7 +878,7 @@ REQUIRED_MUTANTS = {'BedrockRuntimeAdmission': {'FallbackBackend', 'OmitMapping'
                           'WrongDetailProjection',
                           'WrongProviderDefault'},
  'LoginInputIntent': {'FileCompletionIgnoresRevision', 'NonemptyDOMUsesControlledState', 'UnmountedFileCompletionPublishes', 'LocaleClearsIntent', 'LocaleInvalidatesCurrentFile', 'SubmitIgnoresBusy', 'CurrentFileErrorDiscarded', 'FlushDoesNotAdoptNativeValue', 'NativeAdoptionSkipsNewIntent', 'EmptyDOMReusesOldCredential', 'OldPasteSurvivesNewIntent', 'SubmitIgnoresFileGate', 'FocusSkipsNativeAdoption', 'KeyDownSkipsNativeAdoption'}}
-REQUIRED_SOURCE_SCOPES = {'BedrockRuntimeAdmission': {'native/apple/main.swift', 'cmd/simulator/bedrock_flags.go', 'cmd/simulator/main.go', 'internal/aws/bedrock_runtime_messages.go', 'internal/inference/apple.go', 'internal/aws/ssm.go', 'internal/aws/bedrock_runtime.go', 'internal/aws/s3.go', 'internal/inference/ollama.go', 'internal/server/server.go', 'internal/server/bedrock_runtime.go', 'internal/server/sakura_provider.go', 'internal/inference/inference.go'}, 'ELBTargetLifecycle': {'internal/aws/elb_store.go', 'internal/aws/elb_dispatch.go', 'internal/aws/elb_query.go', 'internal/aws/elb_target.go', 'internal/aws/apirouting/alb_headers.go', 'internal/aws/lambda_permissions.go', 'internal/aws/s3.go', 'internal/aws/ssm.go', 'internal/server/server.go'}, 'AppEngineTraffic': {'internal/gcp/appengine/deploy.go', 'internal/gcp/appengine/wsgi.py', 'internal/server/cloud_storage.go', 'tools/gcpmodels/appengine.py', 'internal/gcp/appengine/store.go', 'internal/gcp/appengine/apps.go', 'internal/gcp/storage/source.go', 'internal/gcp/appengine/services.go', 'internal/gcp/appengine/model.go', 'internal/gcp/appengine/openapi.go', 'internal/server/server.go', 'internal/gcp/appengine/engine.go', 'internal/gcp/appengine/firewall.go', 'internal/gcp/appengine/serve.go', 'internal/gcp/appengine/model.json'}, 'Route53AtomicBatch': {'internal/aws/s3.go', 'internal/aws/route53_http.go', 'internal/server/server.go', 'internal/aws/ssm.go', 'internal/aws/route53_store.go', 'internal/aws/route53_dispatch.go'}, 'CFNConditionAdmission': {'internal/aws/cloudformation.go',
+REQUIRED_SOURCE_SCOPES = {'BedrockRuntimeAdmission': {'native/apple/main.swift', 'cmd/simulator/bedrock_flags.go', 'cmd/simulator/main.go', 'internal/aws/bedrock_runtime_messages.go', 'internal/inference/apple.go', 'internal/aws/ssm.go', 'internal/aws/bedrock_runtime.go', 'internal/aws/s3.go', 'internal/inference/ollama.go', 'internal/server/server.go', 'internal/server/bedrock_runtime.go', 'internal/server/sakura_provider.go', 'internal/inference/inference.go'}, 'ELBTargetLifecycle': {'internal/aws/elb_store.go', 'internal/aws/elb_dispatch.go', 'internal/aws/elb_query.go', 'internal/aws/elb_target.go', 'internal/aws/elb_network.go', 'internal/aws/apirouting/alb_headers.go', 'internal/aws/lambda_permissions.go', 'internal/aws/s3.go', 'internal/aws/ssm.go', 'internal/server/server.go'}, 'AppEngineTraffic': {'internal/gcp/appengine/deploy.go', 'internal/gcp/appengine/wsgi.py', 'internal/server/cloud_storage.go', 'tools/gcpmodels/appengine.py', 'internal/gcp/appengine/store.go', 'internal/gcp/appengine/apps.go', 'internal/gcp/storage/source.go', 'internal/gcp/appengine/services.go', 'internal/gcp/appengine/model.go', 'internal/gcp/appengine/openapi.go', 'internal/server/server.go', 'internal/gcp/appengine/engine.go', 'internal/gcp/appengine/firewall.go', 'internal/gcp/appengine/serve.go', 'internal/gcp/appengine/model.json'}, 'Route53AtomicBatch': {'internal/aws/s3.go', 'internal/aws/route53_http.go', 'internal/server/server.go', 'internal/aws/ssm.go', 'internal/aws/route53_store.go', 'internal/aws/route53_dispatch.go'}, 'CFNConditionAdmission': {'internal/aws/cloudformation.go',
                            'internal/aws/cloudformation_conditions.go',
                            'internal/aws/cloudformation_conditions_link.go',
                            'internal/aws/cloudformation_intrinsics.go'},
@@ -14724,6 +14724,7 @@ REQUIRED_SOURCE_SCOPES['MGNInventory'] = {
     'internal/aws/catalog/services_migration.go',
     'internal/aws/catalog/services_migration_test.go',
     'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/source_servers.go',
     'internal/aws/catalog/openapi.go',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/models/mgn.json',
@@ -15440,8 +15441,11 @@ REQUIRED_MUTANTS['OmicsReferenceImport'] = {
 REQUIRED_SOURCE_SCOPES['OmicsReferenceImport'] = {
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/models/omics.json',
+    'internal/aws/catalog/omics_readsets.go',
+    'internal/aws/catalog/omics_readsets_test.go',
     'internal/aws/catalog/omics_references.go',
     'internal/aws/catalog/omics_references_test.go',
+    'internal/aws/catalog/omics_workflows.go',
     'internal/aws/catalog/openapi.go',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/services_health.go',

@@ -39,6 +39,8 @@
   "tracked": [
     {"kind": "model", "id": "forecastquery", "witness": "QueryForecast", "issue": 169, "disposition": "reference-only",
      "reason": "QueryForecast has no resource of its own; it reads a forecast listed on the Amazon Forecast page and is called through the API reference or an SDK."},
+    {"kind": "model", "id": "sagemaker-runtime", "witness": "InvokeEndpoint", "issue": 182, "disposition": "reference-only",
+     "reason": "InvokeEndpoint has no resource of its own; it calls an endpoint listed on the Amazon SageMaker page and is called through the API reference or an SDK."},
     {"kind": "model", "id": "personalize-runtime", "witness": "GetRecommendations", "issue": 179, "disposition": "reference-only",
      "reason": "GetRecommendations has no resource of its own; the Amazon Personalize catalog panel calls it for a chosen campaign."}
   ]

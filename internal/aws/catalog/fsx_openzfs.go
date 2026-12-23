@@ -133,7 +133,19 @@ func fsxCreateVolume(input map[string]any) error {
 	if err := fsxVolumeInput(input); err != nil {
 		return err
 	}
+	if err := fsxReservationFits(zfs); err != nil {
+		return err
+	}
 	return fsxVolumeSettings(zfs, true)
+}
+
+// fsxReservationFits compares the two sizes of one volume; zero and -1 unset one.
+func fsxReservationFits(zfs map[string]any) error {
+	reservation, _ := Number(zfs["StorageCapacityReservationGiB"])
+	if quota, _ := Number(zfs["StorageCapacityQuotaGiB"]); quota > 0 && reservation > quota {
+		return Failure("BadRequest", "StorageCapacityReservationGiB cannot be larger than StorageCapacityQuotaGiB of the same volume.")
+	}
+	return nil
 }
 
 func fsxUpdateVolume(input map[string]any) error {
@@ -154,11 +166,19 @@ func fsxVolumeInput(input map[string]any) error {
 	return refuseMembers(input, "BadRequest", "applies to ONTAP volumes only.", "OntapConfiguration")
 }
 
-// fsxMergeVolume keeps the settings that an update does not mention.
+// fsxMergeVolume keeps the settings that an update does not mention. Sizes that
+// an earlier version stored are compared only when the update changes one.
 func fsxMergeVolume(previous, document map[string]any) error {
-	settings := maps.Clone(previous["OpenZFSConfiguration"].(map[string]any))
+	stored := previous["OpenZFSConfiguration"].(map[string]any)
+	settings := maps.Clone(stored)
 	maps.Copy(settings, document["OpenZFSConfiguration"].(map[string]any))
 	document["OpenZFSConfiguration"] = settings
+	for _, member := range []string{"StorageCapacityQuotaGiB", "StorageCapacityReservationGiB"} {
+		before, _ := Number(stored[member])
+		if size, _ := Number(settings[member]); size != before {
+			return fsxReservationFits(settings)
+		}
+	}
 	return nil
 }
 

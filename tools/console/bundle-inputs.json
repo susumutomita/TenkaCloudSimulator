@@ -29902,7 +29902,7 @@
       "format": "esm"
     },
     "src/ec2-response.mjs": {
-      "bytes": 15251,
+      "bytes": 15962,
       "imports": [
         {
           "path": "src/ec2-ipv4-route-prefix.mjs",
@@ -30628,7 +30628,7 @@
       "format": "esm"
     },
     "src/ec2-native-route-tables.mjs": {
-      "bytes": 19455,
+      "bytes": 19993,
       "imports": [
         {
           "path": "src/ec2-route-table-pages.mjs",
@@ -31019,7 +31019,7 @@
       "format": "esm"
     },
     "src/ec2-vpc-native-route-tables.jsx": {
-      "bytes": 30347,
+      "bytes": 30479,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -31231,13 +31231,29 @@
       ],
       "format": "esm"
     },
+    "src/catalog-input.mjs": {
+      "bytes": 12282,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/catalog-query.mjs": {
+      "bytes": 6734,
+      "imports": [
+        {
+          "path": "src/catalog-input.mjs",
+          "kind": "import-statement",
+          "original": "./catalog-input.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/elb.mjs": {
-      "bytes": 7211,
+      "bytes": 7676,
       "imports": [],
       "format": "esm"
     },
     "src/ec2-vpc-delete.mjs": {
-      "bytes": 13675,
+      "bytes": 16896,
       "imports": [
         {
           "path": "src/ec2-native-subnets.mjs",
@@ -31265,6 +31281,16 @@
           "original": "./ec2-internet-gateways.mjs"
         },
         {
+          "path": "src/ec2-route-table-pages.mjs",
+          "kind": "import-statement",
+          "original": "./ec2-route-table-pages.mjs"
+        },
+        {
+          "path": "src/catalog-query.mjs",
+          "kind": "import-statement",
+          "original": "./catalog-query.mjs"
+        },
+        {
           "path": "src/elb.mjs",
           "kind": "import-statement",
           "original": "./elb.mjs"
@@ -31273,7 +31299,7 @@
       "format": "esm"
     },
     "src/ec2-vpc-delete-review.jsx": {
-      "bytes": 8300,
+      "bytes": 10083,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -31793,7 +31819,7 @@
       "format": "esm"
     },
     "src/ec2-route-table-console.jsx": {
-      "bytes": 24471,
+      "bytes": 24737,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -33769,7 +33795,7 @@
       "format": "esm"
     },
     "src/elb.jsx": {
-      "bytes": 10924,
+      "bytes": 11034,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -38960,6 +38986,16 @@
       "imports": [],
       "format": "esm"
     },
+    "src/gcp-cloudsql.mjs": {
+      "bytes": 2765,
+      "imports": [],
+      "format": "esm"
+    },
+    "src/gcp-bigquery.mjs": {
+      "bytes": 3040,
+      "imports": [],
+      "format": "esm"
+    },
     "src/gcp-license-manager.mjs": {
       "bytes": 897,
       "imports": [],
@@ -38986,7 +39022,7 @@
       "format": "esm"
     },
     "src/console-navigation.mjs": {
-      "bytes": 33308,
+      "bytes": 34111,
       "imports": [
         {
           "path": "src/amplify-apps.mjs",
@@ -39067,6 +39103,16 @@
           "path": "src/gcp-batch.mjs",
           "kind": "import-statement",
           "original": "./gcp-batch.mjs"
+        },
+        {
+          "path": "src/gcp-cloudsql.mjs",
+          "kind": "import-statement",
+          "original": "./gcp-cloudsql.mjs"
+        },
+        {
+          "path": "src/gcp-bigquery.mjs",
+          "kind": "import-statement",
+          "original": "./gcp-bigquery.mjs"
         },
         {
           "path": "src/gcp-license-manager.mjs",
@@ -43062,22 +43108,6 @@
           "path": "src/iot-jobs.mjs",
           "kind": "import-statement",
           "original": "./iot-jobs.mjs"
-        }
-      ],
-      "format": "esm"
-    },
-    "src/catalog-input.mjs": {
-      "bytes": 12282,
-      "imports": [],
-      "format": "esm"
-    },
-    "src/catalog-query.mjs": {
-      "bytes": 6546,
-      "imports": [
-        {
-          "path": "src/catalog-input.mjs",
-          "kind": "import-statement",
-          "original": "./catalog-input.mjs"
         }
       ],
       "format": "esm"
@@ -49163,12 +49193,12 @@
       "format": "esm"
     },
     "src/mgn.mjs": {
-      "bytes": 4824,
+      "bytes": 4814,
       "imports": [],
       "format": "esm"
     },
     "src/mgn.jsx": {
-      "bytes": 10041,
+      "bytes": 10234,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -54771,7 +54801,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 128673,
+      "bytes": 128991,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -56899,6 +56929,188 @@
       ],
       "format": "esm"
     },
+    "src/gcp-cloudsql.jsx": {
+      "bytes": 13157,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/content-layout/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/content-layout"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/input/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/input"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/key-value-pairs/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/key-value-pairs"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/link/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/link"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/gcp-console-shell.jsx",
+          "kind": "import-statement",
+          "original": "./gcp-console-shell.jsx"
+        },
+        {
+          "path": "src/gcp-cloudsql.mjs",
+          "kind": "import-statement",
+          "original": "./gcp-cloudsql.mjs"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/gcp-bigquery.jsx": {
+      "bytes": 7936,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/alert/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/alert"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/box/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/box"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/button/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/button"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/container/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/container"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/content-layout/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/content-layout"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/form-field/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/form-field"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/header/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/header"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/link/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/link"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/select/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/select"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/space-between/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/textarea/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/textarea"
+        },
+        {
+          "path": "src/i18n.jsx",
+          "kind": "import-statement",
+          "original": "./i18n.jsx"
+        },
+        {
+          "path": "src/gcp-console-shell.jsx",
+          "kind": "import-statement",
+          "original": "./gcp-console-shell.jsx"
+        },
+        {
+          "path": "src/gcp-bigquery.mjs",
+          "kind": "import-statement",
+          "original": "./gcp-bigquery.mjs"
+        }
+      ],
+      "format": "esm"
+    },
     "src/sns-client.mjs": {
       "bytes": 7011,
       "imports": [],
@@ -57494,7 +57706,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 88287,
+      "bytes": 89333,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -58022,6 +58234,16 @@
           "original": "./gcp-batch.jsx"
         },
         {
+          "path": "src/gcp-cloudsql.jsx",
+          "kind": "import-statement",
+          "original": "./gcp-cloudsql.jsx"
+        },
+        {
+          "path": "src/gcp-bigquery.jsx",
+          "kind": "import-statement",
+          "original": "./gcp-bigquery.jsx"
+        },
+        {
           "path": "src/console-navigation.mjs",
           "kind": "import-statement",
           "original": "./console-navigation.mjs"
@@ -58109,7 +58331,7 @@
           "bytesInOutput": 56
         },
         "node_modules/react-dom/cjs/react-dom-client.production.js": {
-          "bytesInOutput": 206970
+          "bytesInOutput": 206982
         },
         "node_modules/react-dom/client.js": {
           "bytesInOutput": 261
@@ -59897,7 +60119,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 65731
+          "bytesInOutput": 66458
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -61124,7 +61346,7 @@
           "bytesInOutput": 711
         },
         "src/ec2-response.mjs": {
-          "bytesInOutput": 8441
+          "bytesInOutput": 8796
         },
         "src/ec2-vpc-tags.mjs": {
           "bytesInOutput": 4503
@@ -61202,7 +61424,7 @@
           "bytesInOutput": 12501
         },
         "src/ec2-native-route-tables.mjs": {
-          "bytesInOutput": 10356
+          "bytesInOutput": 10601
         },
         "src/ec2-route-table-tags.mjs": {
           "bytesInOutput": 3139
@@ -61214,7 +61436,7 @@
           "bytesInOutput": 7284
         },
         "src/ec2-vpc-native-route-tables.jsx": {
-          "bytesInOutput": 27289
+          "bytesInOutput": 27483
         },
         "src/ec2-vpc-internet-gateways.jsx": {
           "bytesInOutput": 10556
@@ -61223,13 +61445,19 @@
           "bytesInOutput": 3779
         },
         "src/ec2-vpc-delete-review.jsx": {
-          "bytesInOutput": 9743
+          "bytesInOutput": 11992
+        },
+        "src/catalog-input.mjs": {
+          "bytesInOutput": 5818
+        },
+        "src/catalog-query.mjs": {
+          "bytesInOutput": 3379
         },
         "src/elb.mjs": {
-          "bytesInOutput": 4316
+          "bytesInOutput": 4588
         },
         "src/ec2-vpc-delete.mjs": {
-          "bytesInOutput": 7188
+          "bytesInOutput": 8944
         },
         "src/ec2-vpc-resource-view.jsx": {
           "bytesInOutput": 1791
@@ -61247,7 +61475,7 @@
           "bytesInOutput": 807
         },
         "src/ec2-route-table-console.jsx": {
-          "bytesInOutput": 18536
+          "bytesInOutput": 18948
         },
         "src/ec2-network-acl-inventory.jsx": {
           "bytesInOutput": 20992
@@ -61343,7 +61571,7 @@
           "bytesInOutput": 3123
         },
         "src/elb.jsx": {
-          "bytesInOutput": 9137
+          "bytesInOutput": 9271
         },
         "src/autoscaling-plans.jsx": {
           "bytesInOutput": 11480
@@ -61882,6 +62110,12 @@
         "src/gcp-batch.mjs": {
           "bytesInOutput": 1648
         },
+        "src/gcp-cloudsql.mjs": {
+          "bytesInOutput": 1647
+        },
+        "src/gcp-bigquery.mjs": {
+          "bytesInOutput": 1701
+        },
         "src/gcp-license-manager.mjs": {
           "bytesInOutput": 538
         },
@@ -61898,7 +62132,7 @@
           "bytesInOutput": 2897
         },
         "src/console-navigation.mjs": {
-          "bytesInOutput": 23001
+          "bytesInOutput": 23712
         },
         "src/console-home.jsx": {
           "bytesInOutput": 12078
@@ -61922,7 +62156,7 @@
           "bytesInOutput": 1181
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 80019
+          "bytesInOutput": 80178
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10385
@@ -62205,12 +62439,6 @@
         },
         "src/docdb-lifecycle.jsx": {
           "bytesInOutput": 6519
-        },
-        "src/catalog-input.mjs": {
-          "bytesInOutput": 5818
-        },
-        "src/catalog-query.mjs": {
-          "bytesInOutput": 3321
         },
         "src/docdb-lifecycle.mjs": {
           "bytesInOutput": 3333
@@ -62693,7 +62921,7 @@
           "bytesInOutput": 2675
         },
         "src/mgn.jsx": {
-          "bytesInOutput": 8248
+          "bytesInOutput": 8555
         },
         "src/mgn.mjs": {
           "bytesInOutput": 2378
@@ -63268,6 +63496,12 @@
         "src/gcp-batch.jsx": {
           "bytesInOutput": 7874
         },
+        "src/gcp-cloudsql.jsx": {
+          "bytesInOutput": 11107
+        },
+        "src/gcp-bigquery.jsx": {
+          "bytesInOutput": 6085
+        },
         "src/sns.jsx": {
           "bytesInOutput": 16970
         },
@@ -63308,7 +63542,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5287142
+      "bytes": 5315273
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

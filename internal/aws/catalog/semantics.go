@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"net/http"
 	"regexp"
 	"slices"
@@ -70,6 +71,10 @@ type request struct {
 	// guardDutyRefused names the stored GuardDuty filter that keeps recorded
 	// events from becoming findings.
 	guardDutyRefused error
+	// dryRun makes every check of an EC2 request and commits nothing.
+	dryRun bool
+	// filters are the parsed Filters of an EC2 Describe request.
+	filters []ec2Filter
 }
 
 func (q *request) execute() (map[string]any, error) {
@@ -500,7 +505,7 @@ func (q *request) checkRefsIn(db querier, res *Resource, document map[string]any
 				found, err = findARN(db, q.b.spec.Model, value)
 			}
 			if errors.Is(err, sql.ErrNoRows) || err == nil && found.Kind != ref.kind {
-				return &fault{kind: "notfound", message: fmt.Sprintf("The referenced %s %s does not exist.", ref.kind, value)}
+				return &fault{kind: "notfound", code: q.b.spec.resource(ref.kind).Missing, message: fmt.Sprintf("The referenced %s %s does not exist.", ref.kind, value)}
 			}
 			if err != nil {
 				return err
@@ -1052,7 +1057,8 @@ func newID(generator, name string) (string, error) {
 }
 
 // tagLike reports how a shape represents tags: "list" of key/value
-// structures, "map" of strings, or "" when the shape is not a tag shape.
+// structures, "map" of strings, "specifications" (with the shape of their
+// tags), or "" when the shape is not a tag shape.
 func (m *Model) tagLike(shapeName string) (string, string, string) {
 	shape := m.shape(shapeName)
 	if shape.Type == "map" && m.shape(shape.Key.Shape).Type == "string" && m.shape(shape.Value.Shape).Type == "string" {
@@ -1064,6 +1070,10 @@ func (m *Model) tagLike(shapeName string) (string, string, string) {
 	element := m.shape(shape.Member.Shape)
 	if element.Type != "structure" || len(element.Members) != 2 {
 		return "", "", ""
+	}
+	if tags, ok := element.Members["Tags"]; ok && element.Members["ResourceType"].Shape != "" {
+		// EC2 TagSpecifications: the tags of each resource type a request creates.
+		return "specifications", tags.Shape, ""
 	}
 	for _, pair := range [][2]string{{"Key", "Value"}, {"key", "value"}, {"TagKey", "TagValue"}, {"tagKey", "tagValue"}} {
 		if _, k := element.Members[pair[0]]; k {
@@ -1104,6 +1114,12 @@ func (q *request) tagsFrom(shapeName string, value any) map[string]string {
 			key, _ := pair[keyName].(string)
 			val, _ := pair[valueName].(string)
 			tags[key] = val
+		}
+	case "specifications":
+		for _, item := range value.([]any) {
+			if nested, sent := item.(map[string]any)["Tags"]; sent {
+				maps.Copy(tags, q.tagsFrom(keyName, nested))
+			}
 		}
 	}
 	return tags
@@ -1510,6 +1526,22 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	if r.Service == thinClientModel && tagARN != r.ARN {
 		return nil, &fault{kind: "conflict", message: "The client token expired during authorization. Retry the request."}
 	}
+	if res.Same != nil {
+		rows, err := listRegion(tx, r.Service, r.Region, r.Kind)
+		if err != nil {
+			return nil, err
+		}
+		if i := slices.IndexFunc(rows, func(stored row) bool { return res.Same(stored.Document, r.Document) }); i >= 0 {
+			// Ask IAM about the stored resource after the transaction is released.
+			if err := tx.Rollback(); err != nil {
+				return nil, err
+			}
+			if err := q.authorizeAction(q.b.spec.IAMPrefix+":"+q.op.action(), rows[i].ARN); err != nil {
+				return nil, err
+			}
+			return q.output(rows[i], parent), nil
+		}
+	}
 	if err := q.checkRefsIn(tx, res, r.Document); err != nil {
 		return nil, err
 	}
@@ -1743,7 +1775,7 @@ func admitNewResource(tx *sql.Tx, res *Resource, r *row, parent *row) error {
 		return err
 	}
 	if count >= limit {
-		f := &fault{kind: "limit", message: fmt.Sprintf("The simulator allows at most %d %s resources per scope.", limit, res.Kind)}
+		f := &fault{kind: "limit", code: res.LimitCode, message: fmt.Sprintf("The simulator allows at most %d %s resources per scope.", limit, res.Kind)}
 		if r.Service == "cur" && r.Kind == "reportDefinition" {
 			f.code = "ReportLimitReachedException"
 		}
@@ -2100,6 +2132,9 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 // database/sql checks its own child context at Commit. Its notification may
 // arrive after the submitting request has already been canceled.
 func (q *request) commitMutation(tx *sql.Tx) error {
+	if q.dryRun {
+		return ec2DryRun()
+	}
 	if err := q.waWrites.verify(q.ctx, tx); err != nil {
 		return err
 	}
@@ -2363,6 +2398,9 @@ func (q *request) list() (map[string]any, error) {
 	if q.b.spec.Model == "acm" {
 		consumed["Includes"], consumed["CertificateStatuses"] = true, true
 	}
+	if q.b.model.EC2 && len(q.op.Filters) > 0 {
+		consumed["Filters"] = true
+	}
 	appFlowProfileList := q.op.Name == "DescribeConnectorProfiles"
 	if appFlowProfileList {
 		consumed["connectorProfileNames"] = true
@@ -2370,6 +2408,16 @@ func (q *request) list() (map[string]any, error) {
 	connectFlows := q.b.spec.Model == "connect" && q.op.Name == "ListContactFlows"
 	if connectFlows {
 		consumed["ContactFlowTypes"] = true
+	}
+	descending := q.op.Order == "Descending"
+	if q.op.Order != "" {
+		consumed["SortBy"], consumed["SortOrder"] = true, true
+		if by, ok := q.input["SortBy"]; ok && by != "CreationTime" {
+			return nil, invalid("SortBy %v is not supported by the simulator: the list is sorted by CreationTime.", by)
+		}
+		if order, ok := q.input["SortOrder"]; ok {
+			descending = order == "Descending"
+		}
 	}
 	if err := q.rejectUnconsumed(consumed); err != nil {
 		return nil, err
@@ -2502,12 +2550,15 @@ func (q *request) list() (map[string]any, error) {
 			if match == nil {
 				// The code applies when the operation models an error named after
 				// the resource (DataRepositoryAssociationNotFound).
-				return nil, &fault{kind: "notfound", code: res.Shape + "NotFound", message: fmt.Sprintf("The %s %s does not exist.", res.Kind, identifier)}
+				return nil, &fault{kind: "notfound", code: cmp.Or(res.Missing, res.Shape+"NotFound"), message: fmt.Sprintf("The %s %s does not exist.", res.Kind, identifier)}
 			}
 			selected = append(selected, *match)
 		}
 		filtered = selected
 	}
+	// EC2 filters narrow the resources that a request names: a named one that
+	// does not match is left out, not reported as missing.
+	filtered = slices.DeleteFunc(filtered, func(r row) bool { return !q.ec2Selects(r) })
 	// A token is bound to the same filters and parent, not to the page size.
 	clone := map[string]any{}
 	for k, v := range q.input {
@@ -2524,20 +2575,24 @@ func (q *request) list() (map[string]any, error) {
 		}
 		start = after
 	}
-	if start > 0 || outputToken != "" && len(filtered) > limit {
+	position := func(r row) int64 { return r.Seq }
+	if descending {
+		position = func(r row) int64 { return math.MaxInt64 - r.Seq }
+	}
+	if start > 0 || descending || outputToken != "" && len(filtered) > limit {
 		// Named resources keep the order of the request only when one page holds all.
-		slices.SortStableFunc(filtered, func(a, b row) int { return cmp.Compare(a.Seq, b.Seq) })
+		slices.SortStableFunc(filtered, func(a, b row) int { return cmp.Compare(position(a), position(b)) })
 	}
 	page := []row{}
 	for _, r := range filtered {
-		if r.Seq > start {
+		if position(r) > start {
 			page = append(page, r)
 		}
 	}
 	next := ""
 	if outputToken != "" && len(page) > limit {
 		page = page[:limit]
-		next = pageToken(q.op.Name, q.region, scope, page[len(page)-1].Seq)
+		next = pageToken(q.op.Name, q.region, scope, position(page[len(page)-1]))
 	}
 	out := q.listOutput(page, parent, outputToken, next)
 	if q.op.HasMore != "" {
@@ -2574,7 +2629,11 @@ func (q *request) listOutput(page []row, parent *row, outputToken, next string) 
 		switch {
 		case element == res.Shape || element == res.Summary || element == q.op.Element:
 			for _, r := range page {
-				if value, ok := enc.project(element, q.responseDocument(res, r, element), 0); ok {
+				document := q.responseDocument(res, r, element)
+				if q.op.Answer != nil {
+					document = q.op.Answer(q, r)
+				}
+				if value, ok := enc.project(element, document, 0); ok {
 					items = append(items, value)
 				}
 			}
@@ -2708,6 +2767,10 @@ func (q *request) output(r row, parent *row) map[string]any {
 		r.Document = document
 	}
 	res := q.b.spec.resource(r.Kind)
+	members := r.Document
+	if q.op.Answer != nil {
+		members = q.op.Answer(q, r)
+	}
 	shape := q.b.model.shape(q.official.Output)
 	enc := &encoder{model: q.b.model, protocol: q.b.model.Metadata.Protocol}
 	// Only the output's own tags member carries the resource's tags; any other
@@ -2725,8 +2788,11 @@ func (q *request) output(r row, parent *row) map[string]any {
 			value, ok = enc.project(member.Shape, q.responseDocument(res, r, member.Shape), 0)
 		case name == tagsMember:
 			value, ok = enc.project(member.Shape, q.renderTags(member.Shape, r.Tags), 0)
+		case q.b.model.EC2 && name == "Return":
+			// "Returns true if the request succeeds; otherwise, it returns an error."
+			value, ok = true, true
 		default:
-			if stored, present := r.Document[name]; present {
+			if stored, present := members[name]; present {
 				value, ok = enc.project(member.Shape, stored, 0)
 			}
 		}

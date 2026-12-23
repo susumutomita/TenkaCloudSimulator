@@ -36,6 +36,7 @@ type CloudStorageConfig struct {
 	GCPOwner              string
 	AzureAccount          string
 	AzureOwner            string
+	Stop                  context.Context // is done when the process begins to stop; nil never is
 }
 
 func DefaultCloudStorageConfig() CloudStorageConfig {
@@ -93,6 +94,14 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			return actor.ExerciseIdentity, ok
 		},
 	})
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	cloudSQL, err := newGCPCloudSQL(db, cfg)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	bigQuery, err := newGCPBigQuery(db, cfg)
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
@@ -161,6 +170,10 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			profiles.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.EscapedPath(), "/batch/"):
 			batch.ServeHTTP(w, r)
+		case strings.HasPrefix(r.URL.EscapedPath(), "/sqladmin/"):
+			cloudSQL.ServeHTTP(w, r)
+		case strings.HasPrefix(r.URL.EscapedPath(), "/bigquery/"):
+			bigQuery.ServeHTTP(w, r)
 		case appEngine.Owns(r):
 			appEngine.ServeHTTP(w, r)
 		case errorreporting.Owns(r):

@@ -172,7 +172,7 @@ OPERATION_ONLY = frozenset("""
     evs forecastquery health iot-jobs-data kinesisanalyticsv2 lexv2-runtime marketplace-catalog
     neptune-graph payment-cryptography payment-cryptography-data personalize-runtime
     polly rds-data redshift-data route53-recovery-cluster sagemaker-a2i-runtime
-    socialmessaging swf timestream-query trustedadvisor workspaces-instances
+    sagemaker-runtime socialmessaging swf timestream-query trustedadvisor workspaces-instances
 """.split())
 
 

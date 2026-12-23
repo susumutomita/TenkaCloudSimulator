@@ -13,35 +13,48 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
-// LocalComprehendS3 gives Amazon Comprehend training and analysis the S3
-// access of the request's data access role, not the caller's: the role
-// must be a role of the simulator account that trusts
-// comprehend.amazonaws.com, and its identity policy must allow
-// s3:ListBucket on the bucket and s3:GetObject on each object read, or
-// s3:PutObject on the object written. The bucket must be in the request's
-// Region. A read returns every object whose key starts with the request
-// key, in key order, skipping empty folder markers that end in "/". The
-// caller owns the transaction. Refusals are *catalog.ComprehendS3Error.
-func LocalComprehendS3(ctx context.Context, tx *sql.Tx, req catalog.ComprehendS3Request) ([]catalog.ComprehendS3Object, error) {
+// LocalComprehendS3 and LocalSageMakerS3 give the training of Amazon Comprehend
+// and Amazon SageMaker AI the S3 access of the role that the request names, not
+// the caller's.
+var (
+	LocalComprehendS3 = serviceRoleS3("comprehend.amazonaws.com", "data access role")
+	LocalSageMakerS3  = serviceRoleS3("sagemaker.amazonaws.com", "execution role")
+)
+
+// serviceRoleS3 binds that access to one service. The role must be a role of
+// the simulator account that trusts the service, and its identity policy must
+// allow s3:ListBucket on the bucket and s3:GetObject on each object read, or
+// s3:PutObject on the object written; one Exact object needs no listing. The
+// bucket must be in the request's Region. A read returns every object whose
+// key starts with the request key, in key order, skipping empty folder markers
+// that end in "/". The caller owns the transaction. Refusals are
+// *catalog.ComprehendS3Error.
+func serviceRoleS3(service, noun string) func(context.Context, *sql.Tx, catalog.ComprehendS3Request) ([]catalog.ComprehendS3Object, error) {
+	return func(ctx context.Context, tx *sql.Tx, req catalog.ComprehendS3Request) ([]catalog.ComprehendS3Object, error) {
+		return roleObjects(ctx, tx, service, noun, req)
+	}
+}
+
+func roleObjects(ctx context.Context, tx *sql.Tx, service, noun string, req catalog.ComprehendS3Request) ([]catalog.ComprehendS3Object, error) {
 	deny := func(format string, args ...any) ([]catalog.ComprehendS3Object, error) {
 		return nil, &catalog.ComprehendS3Error{Message: fmt.Sprintf(format, args...)}
 	}
 	const rolePrefix = "arn:aws:iam::000000000000:role/"
 	name, ok := strings.CutPrefix(req.Role, rolePrefix)
 	if !ok || !iamRoleName.MatchString(name) {
-		return deny("The data access role %q is not a role of this simulator account.", req.Role)
+		return deny("The %s %q is not a role of this simulator account.", noun, req.Role)
 	}
 	role, err := iamReadRole(ctx, tx, name, false)
 	var missing ssmFailure
 	if errors.As(err, &missing) {
-		return deny("The data access role %s does not exist.", name)
+		return deny("The %s %s does not exist.", noun, name)
 	}
 	if err != nil {
 		return nil, err
 	}
-	trusted, err := iamTrustForService(role.AssumeRolePolicyDocument, "comprehend.amazonaws.com")
+	trusted, err := iamTrustForService(role.AssumeRolePolicyDocument, service)
 	if err != nil || !trusted {
-		return deny("The data access role %s does not trust comprehend.amazonaws.com.", name)
+		return deny("The %s %s does not trust %s.", noun, name, service)
 	}
 	var region, document string
 	if err := tx.QueryRowContext(ctx, "SELECT region FROM buckets WHERE name=?", req.Bucket).Scan(&region); errors.Is(err, sql.ErrNoRows) || err == nil && region != req.Region {
@@ -51,19 +64,22 @@ func LocalComprehendS3(ctx context.Context, tx *sql.Tx, req catalog.ComprehendS3
 	}
 	err = tx.QueryRowContext(ctx, "SELECT document FROM identity_policies WHERE name=?", role.RoleName).Scan(&document)
 	if errors.Is(err, sql.ErrNoRows) {
-		return deny("The data access role %s has no policy that allows S3 access.", name)
+		return deny("The %s %s has no policy that allows S3 access.", noun, name)
 	}
 	if err != nil {
 		return nil, err
 	}
 	policy, err := core.ParsePolicy([]byte(document))
 	if err != nil {
-		return deny("The policy of data access role %s cannot be evaluated.", name)
+		return deny("The policy of %s %s cannot be evaluated.", noun, name)
 	}
 	if req.Write {
 		resource := "arn:aws:s3:::" + req.Bucket + "/" + req.Key
 		if core.Evaluate(policy, "s3:PutObject", resource) != "allowed" {
 			return deny("Access denied: role %s may not write %s.", name, resource)
+		}
+		if !validS3Key(req.Key) {
+			return deny("The output key is not a valid S3 key of 1 to 1024 bytes. Shorten the output location.")
 		}
 		if len(req.Data) > core.MaxObjectBytes {
 			return deny("The output exceeds the object size limit.")
@@ -74,10 +90,13 @@ func LocalComprehendS3(ctx context.Context, tx *sql.Tx, req catalog.ComprehendS3
 		}
 		return nil, nil
 	}
-	if core.Evaluate(policy, "s3:ListBucket", "arn:aws:s3:::"+req.Bucket) != "allowed" {
+	selected := "substr(key, 1, length(?1))=?1"
+	if req.Exact {
+		selected = "key=?1"
+	} else if core.Evaluate(policy, "s3:ListBucket", "arn:aws:s3:::"+req.Bucket) != "allowed" {
 		return deny("Access denied: role %s may not list bucket %s.", name, req.Bucket)
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT key, length(data) FROM objects WHERE bucket=? AND substr(key, 1, length(?))=? ORDER BY key", req.Bucket, req.Key, req.Key)
+	rows, err := tx.QueryContext(ctx, "SELECT key, length(data) FROM objects WHERE bucket=?2 AND "+selected+" ORDER BY key", req.Key, req.Bucket)
 	if err != nil {
 		return nil, err
 	}

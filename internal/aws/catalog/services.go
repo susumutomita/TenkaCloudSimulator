@@ -18,11 +18,11 @@ func Services() []*Service {
 		auditManager, cloudDirectory, firewallManager, guardDuty, identityCenter, inspector, macie, paymentCryptography, paymentCryptographyData,
 		cloudHSM, securityIncidentResponse, securityLake,
 		// Networking and content delivery, front-end web and mobile, and location.
-		appMesh, appSync, cloudMap, deviceFarm, globalAccelerator, location, networkManager, recoveryControl, recoveryCluster, zonalShift, rtbFabric, vpcLattice,
+		appMesh, appSync, cloudMap, deviceFarm, ec2Networking, globalAccelerator, location, networkManager, recoveryControl, recoveryCluster, zonalShift, rtbFabric, vpcLattice,
 		// Databases, storage, backup, archive, streaming and messaging.
 		auroraDSQL, awsBackup, dataSync, elasticBlockStore, efs, firehose, fsx, glacier, amazonMQ, elastiCache, memoryDB, msk, neptuneAnalytics, oracleDatabaseAtAWS, rds, rdsData, redshift, redshiftData, redshiftServerless, storageGateway, timestreamWrite, timestreamQuery,
 		// Machine learning and AI.
-		bedrock, bedrockAgentCore, comprehend, comprehendMedical, kendra, lexModels, lexRuntime, polly, rekognition, sageMaker, augmentedAIRuntime, textract, transcribe, translate,
+		bedrock, bedrockAgentCore, comprehend, comprehendMedical, kendra, lexModels, lexRuntime, polly, rekognition, sageMaker, augmentedAIRuntime, sageMakerRuntime, textract, transcribe, translate,
 		// End-user computing, game technology and IoT.
 		appStream, gameLift, gameLiftStreams, greengrassV2, iotCore, iotJobsData, iotFleetWise, iotSiteWise, iotTwinMaker, iotWireless,
 		secureBrowser, thinClient, workSpaces,

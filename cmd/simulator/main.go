@@ -178,6 +178,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	cloudConfig.EnableFirebaseStorage = *firebaseStorage
 	cloudConfig.GCPOwner = *cloudOwner
 	cloudConfig.AzureOwner = *cloudOwner
+	cloudConfig.Stop = ctx // Its end begins the shutdown below, which waits for open requests.
 	sakuraScope, err := validateSakuraFlags(*sakuraOptions, *unsafe)
 	if err != nil {
 		return err

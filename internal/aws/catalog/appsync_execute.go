@@ -303,5 +303,5 @@ func gqlOutputScalar(name string, value any) (any, bool) {
 		}
 		value = parsed
 	}
-	return gqlInputScalar(name, value)
+	return gqlInputScalar(name, value, true)
 }

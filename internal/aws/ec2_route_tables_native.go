@@ -12,6 +12,8 @@ import (
 	"maps"
 	"net/netip"
 	"strings"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 const (
@@ -299,6 +301,9 @@ func (s *StackStore) deleteNativeRouteTable(ctx context.Context, region, id stri
 	}
 	if referenced {
 		return ec2Invalid("DependencyViolation", "The route table has a network dependency and cannot be removed.")
+	}
+	if err := catalog.ForgetEC2RouteTable(tx, region, id); err != nil {
+		return err
 	}
 	result, err := tx.ExecContext(ctx, `DELETE FROM aws_ec2_network_resources WHERE region=? AND id=? AND stack_id=? AND kind=? AND revision=?`,
 		region, id, ec2NativeOwner, ec2RT, r.Revision)

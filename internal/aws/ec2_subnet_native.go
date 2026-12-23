@@ -266,6 +266,12 @@ func (s *StackStore) deleteNativeSubnet(ctx context.Context, region, id string) 
 	if dependent {
 		return ec2Invalid("DependencyViolation", "The subnet still has a network dependency.")
 	}
+	if err := keepAttachedSubnet(tx, region, id); err != nil {
+		return err
+	}
+	if err := ec2EndpointFree(ctx, tx, region, id); err != nil {
+		return err
+	}
 	_, marked, err := rawNativeACLDefault(ctx, tx, region, r.VPCID)
 	if err != nil {
 		return err

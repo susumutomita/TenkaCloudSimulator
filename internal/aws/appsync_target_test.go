@@ -14,7 +14,8 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
-const appSyncTestSchema = `type Query { post(id: ID!, tags: [String!] = ["new"]): Post @aws_api_key @aws_iam  secret: String @aws_iam  old: String  loop: Loop  deep(x: Deep): Int  wide(x: W0 = {}): Int }
+const appSyncTestSchema = `type Query { post(id: ID!, tags: [String!] = ["new"]): Post @aws_api_key @aws_iam  secret: String @aws_iam  old: String  loop: Loop  deep(x: Deep): Int  wide(x: W0 = {}): Int  echo(n: Int, p: Pair): Int }
+input Pair { x: Int y: Int }
 type Post @aws_api_key @aws_iam { id: ID!  title: String  ups: Int  meta: AWSJSON  related: [Post!]  author: Author  hidden: Int @aws_iam }
 interface Author { name: String }
 type Human implements Author @aws_api_key @aws_iam { name: String  email: AWSEmail }
@@ -130,6 +131,13 @@ def handler(event, context):
 	answer("", "da2-unknown", `{ post(id: 1) { id } }`, nil, 401, `"errorType":"UnauthorizedException"`)
 	answer("", key, `{ post(id: 1) { id } old }`, nil, 501, "it has requestMappingTemplate")
 	answer("", key, `{ post(id: 1) { missing } }`, nil, 200, `{"data":null,"errors":[{"path":null,"locations":[{"column":17,"line":1,"sourceName":null}],"message":"Validation error: Field missing is not defined on type Post."}]}`)
+
+	// Equal arguments merge in any order, and JSON's 1.0 is an integer.
+	const merged = `query($n: Int) { echo(n: $n, p: {x: 1, y: 2}) echo(p: {y: 2, x: 1}, n: $n) }`
+	answer("", key, merged, map[string]any{"n": json.RawMessage("1.0")}, 200, `{"data":{"echo":null}}`)
+	answer("", key, merged, map[string]any{"n": json.RawMessage("1.5")}, 200, "the value is not a valid Int")
+	answer("", key, `{ echo(n: 1.0) }`, nil, 200, "the value is not a valid Int")
+	answer("", key, `{ echo(p: {x: 1}) echo(p: {x: 2}) }`, nil, 200, "differ in their field or arguments")
 
 	// Without the bounds these build 6 MB to 600 MB, or double 30 times.
 	const large, steps = `"errorType":"RequestTooLargeException"`, "takes more than 524288 steps to check"

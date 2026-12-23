@@ -2,7 +2,7 @@
 
 Volumes and snapshots belong to the native EC2 Query API (`2016-11-15`, signing name `ec2`), and the EBS direct APIs (`ebs`, REST JSON, all six operations of the pinned model) read and write the blocks of the same snapshots. Both keep their state in the team's SQLite database, by Region, and it survives a restart. A block has real content: 512 KiB with a verified SHA-256 checksum.
 
-**No instance can attach a volume.** `AttachVolume`, `DetachVolume` and every other EC2 volume or snapshot action not listed below answer `UnsupportedOperation`: the local VM instances have no EBS device, and an attachment that no guest sees would be a false success. A volume is therefore always `available`, and its content changes only by creating it from another snapshot.
+**No instance can attach a volume.** `AttachVolume`, `DetachVolume` and every other EC2 volume or snapshot action not listed below answer `UnsupportedOperation`: the local VM instances have no EBS device, and an attachment that no guest sees would be a false success. A volume is therefore always `available`, and its content changes only by creating it from another snapshot. [Elastic Disaster Recovery](aws-drs.md) and [MGN](aws-mgn.md) also create snapshots and volumes here.
 
 ## Operations
 

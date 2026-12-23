@@ -88,7 +88,7 @@ func directConnectInterface(member string) func(map[string]any) error {
 		if err := refuseMembers(vif, directConnectFault, "no BGP session exists, and the simulator does not store BGP keys.", "authKey"); err != nil {
 			return err
 		}
-		if err := refuseMembers(vif, directConnectFault, "the simulator has no virtual private gateway; use directConnectGatewayId.", "virtualGatewayId"); err != nil {
+		if err := refuseMembers(vif, directConnectFault, "the simulator joins no virtual interface to a virtual private gateway; use directConnectGatewayId.", "virtualGatewayId"); err != nil {
 			return err
 		}
 		if vif["virtualInterfaceName"] == nil || dataText(vif["directConnectGatewayId"]) == "" {

@@ -625,8 +625,8 @@ func TestOmicsSpecificationChanges(t *testing.T) {
 	expect(t, h.omicsIn("us-east-1", "POST", "/sequencestore", map[string]any{"name": "over"}, nil), 402, "ServiceQuotaExceededException")
 	// What stays unimplemented answers 501.
 	for _, call := range []struct{ method, path string }{
-		{"POST", "/sequencestore/1234567890/importjob"}, {"GET", "/sequencestore/1234567890/readset/1234567890"}, {"POST", "/run"},
-		{"POST", "/variantStore"}, {"POST", "/annotationStore"}, {"POST", "/workflow"},
+		{"POST", "/sequencestore/1234567890/activationjob"}, {"POST", "/sequencestore/1234567890/upload"}, {"POST", "/run/1234567890/cancel"},
+		{"POST", "/variantStore"}, {"POST", "/annotationStore"}, {"POST", "/workflow/1234567890/version"},
 	} {
 		expect(t, h.omicsIn("us-east-1", call.method, call.path, map[string]any{}, nil), 501, "UnknownOperationException")
 	}

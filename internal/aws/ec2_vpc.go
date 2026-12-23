@@ -507,6 +507,9 @@ func (s *StackStore) deleteNativeVPC(ctx context.Context, region, id string) err
 	if hasDependents {
 		return ec2Invalid("DependencyViolation", "The vpc '"+id+"' has dependencies and cannot be deleted.")
 	}
+	if e := releaseVPCGateways(tx, v); e != nil {
+		return e
+	}
 	_, marked, e := rawNativeACLDefault(ctx, tx, region, v.ID)
 	if e != nil {
 		return e

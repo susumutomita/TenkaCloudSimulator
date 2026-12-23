@@ -369,7 +369,7 @@ single permanent application and runs Python code deployments. [App Engine guide
 | #331 | Cloud Storage | Served by the native Cloud Storage provider ([guide](gcp-storage.md)), not the catalog |
 | #334 | Cloud Storage for Firebase | A native `firebasestorage.v1beta` provider links the buckets of the native Cloud Storage provider to the registered project. [Bucket links and limits](gcp-firebase-storage.md) |
 | #337 | Bigtable | `instances.create` creates an instance and its map of clusters in one request, which the one-resource create cannot represent |
-| #341 | Cloud SQL | `sqladmin.v1` flat paths have no `global`, `regions` or `zones` scope, which the flat conventions require, and many instance methods are lifecycle actions (`restart`, `failover`, `clone`, `import`, `executeSql`) |
+| #341 | Cloud SQL | `sqladmin.v1` flat paths have no `global`, `regions` or `zones` scope, which the flat conventions require, and many instance methods are lifecycle actions (`restart`, `failover`, `clone`, `import`, `executeSql`). The dedicated v1 handler keeps instances, databases and users without a database server. [Operations and limits](gcp-cloudsql.md) |
 | #343 | Cloud DNS | The native Cloud DNS provider serves public managed zones, change batches and record sets with the `dns.v1` paths. [Cloud DNS operations and limits](acceptance/gcp-cloud-dns.md) |
 | #352 | Cloud Network Insights | No discovery document in the pinned corpus |
 | #360 | Media CDN | The `edgeCache*` resources of `networkservices.v1` expose only IAM policy methods |
@@ -383,7 +383,7 @@ single permanent application and runs Python code deployments. [App Engine guide
 | #383 | Cloud Source Repositories | The pinned discovery document marks the service end of sales from June 17, 2024 |
 | #386 | Firebase Test Lab | `testMatrices.create` creates and runs a matrix of tests on devices |
 | #387 | Google Device Cloud | No discovery document in the pinned corpus |
-| #389 | BigQuery | Datasets and tables hold row data (`tabledata.insertAll`) and jobs run queries (`jobs.insert`, `jobs.query`) |
+| #389 | BigQuery | Datasets and tables hold row data (`tabledata.insertAll`) and jobs run queries (`jobs.insert`, `jobs.query`). The dedicated v2 handler stores the rows and runs a subset of GoogleSQL `SELECT`. [Operations and limits](gcp-bigquery.md) |
 | #391 | Cloud Life Sciences | The only resource method, `pipelines.run`, runs a workload, and operations exist only for runs |
 | #392 | Data Studio (formerly Looker Studio) | The API searches assets and manages their permissions for authorized organizations. [P0 scope and API reference](coverage-assessment.md#data-studio) |
 | #393 | Data Studio Pro | No discovery document in the pinned corpus |

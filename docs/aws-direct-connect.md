@@ -47,7 +47,7 @@ Connections and virtual interfaces belong to the Region of the request, and thei
 
 ## Refused or left out
 
-- **Gateway associations.** [CreateDirectConnectGatewayAssociation](https://docs.aws.amazon.com/directconnect/latest/APIReference/API_CreateDirectConnectGatewayAssociation.html), its describe, update and delete operations and the association proposals answer HTTP 501 `UnknownOperationException`. An association joins a gateway to a virtual private gateway or a transit gateway, and the simulator's EC2 has neither, so every association would name something that does not exist. For the same reason `virtualGatewayId` of a private interface is refused.
+- **Gateway associations.** [CreateDirectConnectGatewayAssociation](https://docs.aws.amazon.com/directconnect/latest/APIReference/API_CreateDirectConnectGatewayAssociation.html), its describe, update and delete operations and the association proposals answer HTTP 501 `UnknownOperationException`. An association joins a gateway to a [virtual private gateway](aws-vpn.md) or a [transit gateway](aws-transit-gateway.md), and the simulator does not model that link. For the same reason `virtualGatewayId` of a private interface is refused.
 - `authKey` is refused, and no key is generated: no BGP session exists, and a key would be a stored secret. `bgpPeers` and `customerRouterConfig` are not returned.
 - Peer addresses that the request leaves out stay absent; the simulator allocates none.
 - `lagId`, `requestMACSec` true and `encryptionMode` are refused. Responses leave out the device, MACsec, jumbo frame and redundancy members, which describe hardware.

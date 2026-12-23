@@ -122,11 +122,11 @@ export default function ElasticLoadBalancing({region, request, onSaving}) {
           <Button formAction="submit" disabled={locked}>{t('Apply filter','フィルターを適用')}</Button></SpaceBetween>
       </form>
       {data && rows(lbs,data.rows,[col('name',name,lb => <Button variant="inline-link" disabled={locked} onClick={() => load({kind:'lb',arn:lb.arn})}>{lb.name}</Button>),
-        col('state',current,lb => lb.state),col('vpc','VPC',lb => lb.vpc || t('Not recorded','記録なし'))],'arn',t('No load balancers found.','ロードバランサーは見つかりませんでした。'))}
+        col('type',t('Type','タイプ'),lb => lb.type),col('state',current,lb => lb.state),col('vpc','VPC',lb => lb.vpc || t('Not recorded','記録なし'))],'arn',t('No load balancers found.','ロードバランサーは見つかりませんでした。'))}
       {data?.next && <Button disabled={locked} onClick={() => load(screen,data)}>{t('Load more load balancers','ロードバランサーを追加で読み込む')}</Button>}
     </>}
     {screen.kind === 'lb' && data && <>
-      <Container header={<Header variant="h2">{data.lb.name}</Header>}>{facts([['ARN',data.lb.arn],[current,data.lb.state],['VPC',data.lb.vpc || t('Not recorded','記録なし')],
+      <Container header={<Header variant="h2">{data.lb.name}</Header>}>{facts([['ARN',data.lb.arn],[t('Type','タイプ'),data.lb.type],[current,data.lb.state],['VPC',data.lb.vpc || t('Not recorded','記録なし')],
         [t('Security groups','セキュリティグループ'),data.lb.groups.join(', ')]])}</Container>
       {rows(t('Subnet placement','サブネット配置'),data.lb.subnets,[col('id',t('Subnet ID','サブネット ID'),s=>s.id),col('zone',t('Availability Zone','アベイラビリティーゾーン'),s=>s.zone || t('Not recorded','記録なし'))],'id',t('No saved subnets.','保存済みサブネットはありません。'))}
       {rows(listeners,data.listeners,[col('port',t('Protocol and port','プロトコルとポート'),l=>l.protocol+' : '+l.port),col('action',t('Default action','デフォルトアクション'),l=>l.type),col('destination',t('Target or response','ターゲットまたは応答'),l=>l.destination)],'arn',t('No listeners.','リスナーはありません。'))}
@@ -135,7 +135,7 @@ export default function ElasticLoadBalancing({region, request, onSaving}) {
     {groupScreen && data && <>
       <Button disabled={locked} onClick={()=>load({kind:'lb',arn:screen.lb})}>{t('Back to load balancer details','ロードバランサーの詳細に戻る')}</Button>
       <Container header={<Header variant="h2">{data.name}</Header>}>{facts([['ARN',data.arn],[t('Health checks','ヘルスチェック'),data.enabled?t('Enabled','有効'):t('Disabled','無効')]])}</Container>
-      {rows(targets,data.health,[col('id','Lambda ARN',h=>h.id),col('state',current,h=>h.state),col('reason',t('Reason','理由'),h=>h.reason || '—')],'id',t('No registered targets.','登録済みターゲットはありません。'))}
+      {rows(targets,data.health,[col('id',t('Target ARN','ターゲット ARN'),h=>h.id),col('state',current,h=>h.state),col('reason',t('Reason','理由'),h=>h.reason || '—')],'id',t('No registered targets.','登録済みターゲットはありません。'))}
       <Container header={<Header variant="h2">{t('Health check settings','ヘルスチェック設定')}</Header>}>
         <form onSubmit={event=>{event.preventDefault();save();}}><SpaceBetween size="s">
           <FormField label={t('Health check path','ヘルスチェックパス')} errorText={validHealthPath(path)?null:t('Enter a path beginning with /, up to 1,024 printable ASCII characters without spaces.','/ で始まる空白を含まない ASCII パスを 1,024 文字以内で入力してください。')}>

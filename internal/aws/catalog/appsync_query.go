@@ -400,8 +400,7 @@ func (c *gqlPlan) check(typeName string, selections []*gqlSelection) {
 			}
 			continue
 		}
-		args := slices.SortedFunc(slices.Values(s.args), func(a, b sdlArgument) int { return strings.Compare(a.name, b.name) })
-		s.same = s.name + "(" + sdlArguments(args) + ")"
+		s.same = s.name + "(" + sdlArguments(sdlOrdered(s.args)) + ")"
 		if s.name == "__typename" {
 			if len(s.args) > 0 || s.selections != nil {
 				gqlFail(s.pos, "Field __typename has no arguments and no selection set.")
@@ -750,7 +749,7 @@ func (c *gqlPlan) coerce(typ *sdlTypeRef, value any, site *gqlSite) any {
 		if text, ok := value.(string); ok && typ.name == "AWSJSON" && !site.json {
 			c.spend(site.pos, len(text)) // Each use of a literal or default is decoded anew, into far more memory than its text.
 		}
-		if out, ok := gqlInputScalar(typ.name, value); ok {
+		if out, ok := gqlInputScalar(typ.name, value, site.json); ok {
 			return out
 		}
 	} else if t := c.schema.types[typ.name]; t.kind == "enum" {
@@ -775,21 +774,28 @@ func (c *gqlPlan) coerce(typ *sdlTypeRef, value any, site *gqlSite) any {
 	return nil
 }
 
-func gqlInteger(value any, bits int) (any, bool) {
+// gqlInteger reads an integer. JSON does not tell 1.0 from 1, so a variable
+// with an empty fractional part is one too; the literal 1.0 is not. From 2^53
+// on a float64 cannot show that the fraction is empty.
+func gqlInteger(value any, bits int, variable bool) (any, bool) {
 	number, _ := value.(json.Number)
-	n, err := strconv.ParseInt(number.String(), 10, bits)
+	text := number.String()
+	if f, err := number.Float64(); variable && err == nil && f == math.Trunc(f) && math.Abs(f) < 1<<53 {
+		text = strconv.FormatInt(int64(f), 10)
+	}
+	n, err := strconv.ParseInt(text, 10, bits)
 	return n, err == nil
 }
 
 // gqlInputScalar reads a scalar of the specification or one of those that
 // "Scalar types in GraphQL" of the AWS AppSync Developer Guide defines.
-func gqlInputScalar(name string, value any) (any, bool) {
+func gqlInputScalar(name string, value any, variable bool) (any, bool) {
 	text, isText := value.(string)
 	switch name {
 	case "Int":
-		return gqlInteger(value, 32)
+		return gqlInteger(value, 32, variable)
 	case "AWSTimestamp":
-		return gqlInteger(value, 64)
+		return gqlInteger(value, 64, variable)
 	case "Float":
 		number, ok := value.(json.Number)
 		_, err := number.Float64()
@@ -798,7 +804,7 @@ func gqlInputScalar(name string, value any) (any, bool) {
 		flag, ok := value.(bool)
 		return flag, ok
 	case "ID":
-		if n, ok := gqlInteger(value, 64); ok {
+		if n, ok := gqlInteger(value, 64, variable); ok {
 			return fmt.Sprint(n), true
 		}
 		return text, isText

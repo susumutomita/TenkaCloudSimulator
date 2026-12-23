@@ -28,7 +28,7 @@ func appFlowConnector(connector, member string, value any) error {
 func appFlowProfile(document, config map[string]any) error {
 	connector, _ := document["connectorType"].(string)
 	if document["connectionMode"] == "Private" {
-		return Failure("ValidationException", "Private connection mode needs AWS PrivateLink, which this simulator does not provide.")
+		return Failure("ValidationException", "Private connection mode is not supported: nothing connects to the connector, so it cannot use AWS PrivateLink.")
 	}
 	switch connector {
 	case "CustomConnector":

@@ -651,7 +651,11 @@ func queryInput(model *Model, op *Operation, form url.Values) (map[string]any, e
 		raw = value.(map[string]any)
 	}
 	if path := root.unused(); path != "" {
-		return nil, invalid("Unknown parameter %s is not part of the official input shape.", path)
+		unknown := invalid("Unknown parameter %s is not part of the official input shape.", path)
+		if model.EC2 {
+			unknown.kind = "unsupported" // The code of the native EC2 operations.
+		}
+		return nil, unknown
 	}
 	return raw, nil
 }
@@ -855,13 +859,18 @@ func queryRequestID() string {
 }
 
 // writeQueryOutput serializes a projected output as <Action>Response with
-// the operation's result wrapper and ResponseMetadata/RequestId.
+// the operation's result wrapper and ResponseMetadata/RequestId, or as the EC2
+// variant: requestId, then the members without a wrapper.
 func writeQueryOutput(w http.ResponseWriter, model *Model, op *Operation, output map[string]any) {
 	var buffer bytes.Buffer
 	buffer.WriteString(xml.Header)
 	buffer.WriteString("<" + op.Name + "Response xmlns=\"")
 	xmlText(&buffer, xmlNamespace(model))
 	buffer.WriteString("\">")
+	id := queryRequestID()
+	if model.EC2 {
+		buffer.WriteString("<requestId>" + id + "</requestId>")
+	}
 	if op.Output != "" {
 		shape := model.shape(op.Output)
 		wire := map[string]any{}
@@ -876,8 +885,10 @@ func writeQueryOutput(w http.ResponseWriter, model *Model, op *Operation, output
 			buffer.WriteString("</" + op.ResultWrapper + ">")
 		}
 	}
-	id := queryRequestID()
-	buffer.WriteString("<ResponseMetadata><RequestId>" + id + "</RequestId></ResponseMetadata></" + op.Name + "Response>")
+	if !model.EC2 {
+		buffer.WriteString("<ResponseMetadata><RequestId>" + id + "</RequestId></ResponseMetadata>")
+	}
+	buffer.WriteString("</" + op.Name + "Response>")
 	status := http.StatusOK
 	if op.HTTP.ResponseCode != 0 {
 		status = op.HTTP.ResponseCode
@@ -979,7 +990,8 @@ func xmlElement(buffer *bytes.Buffer, model *Model, tag, shapeName string, value
 
 // writeQueryError serializes ErrorResponse/Error with the modeled error's
 // official wire code (for example DBParameterGroupNotFound for the
-// DBParameterGroupNotFoundFault shape), so botocore raises that exception.
+// DBParameterGroupNotFoundFault shape), so botocore raises that exception. EC2
+// answers Response/Errors/Error.
 func writeQueryError(w http.ResponseWriter, model *Model, code string, status int, message string) {
 	if shape := model.Shapes[code]; shape != nil && shape.Error != nil && shape.Error.Code != "" {
 		code = shape.Error.Code
@@ -993,13 +1005,22 @@ func writeQueryError(w http.ResponseWriter, model *Model, code string, status in
 	}
 	var buffer bytes.Buffer
 	buffer.WriteString(xml.Header)
+	id := queryRequestID()
+	if model.EC2 {
+		buffer.WriteString("<Response><Errors><Error><Code>")
+		xmlText(&buffer, code)
+		buffer.WriteString("</Code><Message>")
+		xmlText(&buffer, message)
+		buffer.WriteString("</Message></Error></Errors><RequestID>" + id + "</RequestID></Response>")
+		writeXML(w, status, id, buffer.Bytes())
+		return
+	}
 	buffer.WriteString("<ErrorResponse xmlns=\"")
 	xmlText(&buffer, xmlNamespace(model))
 	buffer.WriteString("\"><Error><Type>" + party + "</Type><Code>")
 	xmlText(&buffer, code)
 	buffer.WriteString("</Code><Message>")
 	xmlText(&buffer, message)
-	id := queryRequestID()
 	buffer.WriteString("</Message></Error><RequestId>" + id + "</RequestId></ErrorResponse>")
 	writeXML(w, status, id, buffer.Bytes())
 }

@@ -229,8 +229,7 @@ func ebsCompleteSnapshot(q *request) (map[string]any, error) {
 		if sent != 0 && q.input["Checksum"] != base64.StdEncoding.EncodeToString(linear.Sum(nil)) {
 			return ebsInvalid("INVALID_PARAMETER_VALUE", "Checksum is not the LINEAR SHA-256 checksum of the blocks written to the snapshot.")
 		}
-		s.State, s.Completed = EBSCompleted, q.now()
-		return ebsUpdate(tx, id, s)
+		return ebsFinish(tx, q.now(), s)
 	})
 	return map[string]any{"Status": EBSCompleted}, err
 }

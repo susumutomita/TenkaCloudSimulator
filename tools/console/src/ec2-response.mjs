@@ -158,6 +158,7 @@ function routePageMembers(node,name,max) {
 }
 
 const whole=(pattern,text)=>pattern.exec(text)?.[0]===text;
+const vpnGatewayId=/^vgw-[0-9a-f]{17}$/,transitGatewayId=/^tgw-[0-9a-f]{17}$/;
 function distinct(set,id) {
   if (set.has(id)) invalid();
   set.add(id);
@@ -166,18 +167,27 @@ function distinct(set,id) {
 // Keep the witnessed system route and main association separate from user
 // routes and explicit subnet associations. Neither has a mutation control.
 export function parseEC2RouteTableWireRow(item) {
-  routePageFields(item,['routeTableId','vpcId','ownerId','routeSet','associationSet','tagSet']);
+  routePageFields(item,['routeTableId','vpcId','ownerId','routeSet','associationSet','tagSet','propagatingVgwSet']);
   const id=routePageValue(item,'routeTableId',true),vpc=routePageValue(item,'vpcId',true);
   if (!whole(/^rtb-[0-9a-f]{17}$/,id)||!whole(vpcId,vpc)||routePageValue(item,'ownerId',true)!=='000000000000') invalid();
   let previous=null, gatewayForTable='', localRoute=null;
-  const routes=[];
+  const routes=[],gatewayRoutes=[];
   for (const route of routePageMembers(item,'routeSet',nativeIPv4RouteLimit+1)) {
-    routePageFields(route,['destinationCidrBlock','gatewayId','origin','state']);
-    const cidr=routePageValue(route,'destinationCidrBlock',true),gateway=routePageValue(route,'gatewayId',true);
-    const prefix=ec2IPv4Prefix(cidr),origin=routePageValue(route,'origin',true);
-    if (!prefix||prefix.masked!==cidr||previous&&compareIPv4RoutePrefixes(previous,prefix)>=0||
-        routePageValue(route,'state',true)!=='active') invalid();
+    routePageFields(route,['destinationCidrBlock','gatewayId','transitGatewayId','origin','state']);
+    const transit=!!one(route,'transitGatewayId',false);
+    const cidr=routePageValue(route,'destinationCidrBlock',true),gateway=routePageValue(route,transit?'transitGatewayId':'gatewayId',true);
+    if (transit&&(one(route,'gatewayId',false)||!whole(transitGatewayId,gateway))) invalid();
+    const prefix=ec2IPv4Prefix(cidr),origin=routePageValue(route,'origin',true),state=routePageValue(route,'state',true);
+    if (!prefix||prefix.masked!==cidr||previous&&compareIPv4RoutePrefixes(previous,prefix)>=0) invalid();
     previous=prefix;
+    // A route to a virtual private or transit gateway is shown, but the console
+    // changes it only when it deletes the VPC.
+    if (transit||whole(vpnGatewayId,gateway)) {
+      if (origin!=='CreateRoute'||state!=='active'&&state!=='blackhole') invalid();
+      gatewayRoutes.push({cidr,gateway,state});
+      continue;
+    }
+    if (state!=='active') invalid();
     if (gateway==='local') {
       if (localRoute||origin!=='CreateRouteTable'||prefix.bits<16||prefix.bits>28) invalid();
       localRoute={cidr,gateway};
@@ -219,7 +229,7 @@ export function parseEC2RouteTableWireRow(item) {
     return {key,value:val};
   });
   if (mainAssociation&&tags.length) invalid();
-  return {id,vpc,routes,associations,tags,...(localRoute?{localRoute}:{}),...(mainAssociation?{mainAssociation}:{})};
+  return {id,vpc,routes,associations,tags,...(gatewayRoutes.length?{gatewayRoutes}:{}),...(localRoute?{localRoute}:{}),...(mainAssociation?{mainAssociation}:{})};
 }
 
 // Only a complete inventory must include every main row. An exact table
