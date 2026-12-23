@@ -348,6 +348,10 @@ const requests = {
     const {referrer, referrerPolicy, ...kept} = options;
     return [Object.keys(options).map(name => request[name]), Object.keys(options).map(name => request.clone()[name]), Object.keys(kept).map(name => new Request(request)[name]), Object.keys(kept).map(name => new Request(request, {redirect: "error"})[name])];
   },
+  "Request with only-if-cached": () => {
+    const cache = "only-if-cached", request = new Request(address, {cache, mode: "same-origin"});
+    return outcomes(...[undefined, "cors", "no-cors"].map(mode => () => new Request(address, {cache, mode})), () => new Request(request, {mode: "cors"}), () => new Request(request).cache, () => request.clone().cache, () => new Request(request, {cache: "default", mode: "cors"}).cache);
+  },
   "Request copies have the usual referrer": () => {
     const {referrer, referrerPolicy} = new Request(new Request(address, {referrer: "", referrerPolicy: "origin"}));
     return [referrer, referrerPolicy];
@@ -1172,7 +1176,7 @@ const fetches = {
     }));
     return [answers, new Request("http://x.ex\nample/a\tb?c\r\nd#e\nf").url, Response.redirect("https://x.example/a\nb").headers.get("location")];
   },
-  "fetch sends what the options of a cache need": () => Promise.all([{cache: "no-store"}, {cache: "reload"}, {cache: "no-cache"}, {cache: "force-cache"}, {headers: {range: "bytes=0-1"}}, {method: "POST", body: "é"}, {method: "POST"}, {method: "DELETE"}, {method: "DELETE", body: "é"}].map(async init => {
+  "fetch sends what the options of a cache need": () => Promise.all([{cache: "no-store"}, {cache: "reload"}, {cache: "no-cache"}, {cache: "force-cache"}, {cache: "only-if-cached", mode: "same-origin"}, {headers: {range: "bytes=0-1"}}, {method: "POST", body: "é"}, {method: "POST"}, {method: "DELETE"}, {method: "DELETE", body: "é"}].map(async init => {
     const {headers} = await (await fetch(origin, init)).json();
     return ["pragma", "cache-control", "accept-encoding", "content-length"].map(name => headers[name] ?? "none");
   })),
