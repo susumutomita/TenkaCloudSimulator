@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "eda4bd5868f7b1fba314db719753025aa67bf394",
+  "base_sha": "b46acc1e24543a0bbc423f918cea260942dda1f0",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,7 +11,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "58403635aa249fc2d1cdb33a563db2e6f1fec2fb9a9bdbb8e88fb096874e6646",
+      "sha256": "3d6966dc63de57f7b6a3be64e09600b4a9634e69f1d03084b41541d3de98f95b",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -25,14 +25,14 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "c176049d42516b348a27cb6d5b6dff8d350015cbbcc5ffbc3178d748d2932458",
+      "sha256": "85aab42aea43d3f89c664d2217e6a5a283defd84a4d303b3408e00a03e89b76d",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "1ecb6e199279fbf12b3826747f197bcee3625077a477e880db5cd407ec15d1e8",
+      "sha256": "05e79fe2579c3840d9f54f569403b6972d2434e7c817b2ec5d657a3d592d05bb",
       "disposition": "formal-infrastructure",
       "reason": "Adds the new files to the scope of their models.",
       "models": []
@@ -117,7 +117,7 @@
     },
     {
       "path": "internal/aws/provision/node_egress.cjs",
-      "sha256": "5f00f49447bfc4ab0c1e9cedc18e965ca0344aa55dcd3f4e51b333cb97d466c9",
+      "sha256": "295daef63ed90cb005a90246f6240688b707fe03de9b2fc4e16d437172ef6a47",
       "disposition": "modeled",
       "reason": "Sends fetch to the listed hosts through the same path as https.request, and reaches token endpoints and function URLs. It runs inside the emulator's functions and holds no simulator state.",
       "models": [
@@ -282,7 +282,7 @@
     },
     {
       "path": "test/lambda/node-egress.test.mjs",
-      "sha256": "577f20210986358e084e2c96568f2676e231831bf5c5f94fc51935fb8c89782b",
+      "sha256": "2dbc83b383660803a188d08f4df4f9b48a0679fa659c784429e73f7021838f83",
       "disposition": "test-support",
       "reason": "Compares requests through the layer with those of Node.js.",
       "models": []

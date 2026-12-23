@@ -13,6 +13,11 @@ const later = globalThis.setTimeout;
 const bodyLimit = 6 << 20;
 const messageLimit = 1_000_000; // SQS accepts 1 MiB. Larger bodies go through S3.
 const patience = 60_000;
+// The stand-in for a container image calls this host. It waits for up to 15
+// minutes and does nothing else, so it needs few calls and no timers. Its
+// request has the largest event of a function and what belongs to the event.
+const isImage = url => url.hostname === "function-images.tenka.internal";
+const contextLimit = 1 << 20;
 const marker = "x-tenka-answer";
 const random = () => crypto.randomBytes(16).toString("hex");
 
@@ -92,12 +97,13 @@ async function wait() {
 // Returns an answer in the form of the runtime's own httpSend.
 const exchange = (...request) => send(...request).catch(error => refuse(error.message));
 async function send(url, method, headers, body, stopped) {
+  const image = isImage(new URL(url));
   if (new URL(url).hostname.endsWith(".amazonaws.com")) {
     const signature = headers.find(([name]) => name.toLowerCase() === "authorization")?.[1] ?? "";
     if (!signature.includes(`Credential=${accessKey}/`)) return refuse("this service accepts only the credentials of the function's own role");
     headers = headers.filter(([name]) => ["content-type", "x-amz-target"].includes(name.toLowerCase()));
   }
-  if (body.length > bodyLimit) return refuse("a request body can have at most 6 MiB");
+  if (body.length > bodyLimit + (image ? contextLimit : 0)) return refuse("a request body can have at most 6 MiB");
   const {Bucket, folder, requests} = connect();
   const id = random();
   const request = {id, environment, method, url, headers, body: body.toString("base64")};
@@ -106,9 +112,9 @@ async function send(url, method, headers, body, stopped) {
     Object.assign(request, {body: "", stored: true});
   }
   if (!call("sqs", "SendMessage", {QueueUrl: requests, MessageBody: JSON.stringify(request)})) return refuse("the request was not accepted. Its headers may be too large");
-  active = Date.now();
+  active = image ? 0 : Date.now();
   return new Promise(settle => {
-    pending.set(id, {stopped, end: active + patience, settle});
+    pending.set(id, {stopped, end: Date.now() + patience, settle});
     wait();
   });
 }
