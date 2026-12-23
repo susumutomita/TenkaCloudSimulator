@@ -221,8 +221,21 @@ def project_sakura_server_list_only(spec):
     return spec
 
 
+def project_before_redrive_policy_and_template_url(spec):
+    """Check and remove the dead-letter queue attribute of SQS and the TemplateURL of CreateStack."""
+    schemas = spec['components']['schemas']
+    policy = schemas['SQSQueueConfiguration']['properties'].pop('RedrivePolicy', None)
+    assert digest(policy) == 'a3594569a428bc147449f4d3e72eeca8de44a0e31b042611075069c27552cb2f', 'SQS RedrivePolicy reference changed'
+    names = schemas['SQSGetQueueAttributesRequest']['properties']['AttributeNames']['items']['enum']
+    assert names.count('RedrivePolicy') == 1, 'SQS RedrivePolicy attribute name changed'
+    names.remove('RedrivePolicy')
+    form = spec['paths']['/']['post']['requestBody']['content']['application/x-www-form-urlencoded']['schema']['properties']
+    assert digest(form.pop('TemplateURL', None)) == 'a07ee3c5eb3a2b48e4af05c776ea132dc856de1e26bc9f93a75f069e831cfc36', 'CreateStack TemplateURL reference changed'
+
+
 def project_server_list(spec):
     spec = project_sakura_server_list_only(spec)
+    project_before_redrive_policy_and_template_url(spec)
     project_iam_key_metadata(spec)
     project_before_s3_default_storage_class(spec, digest)
     project_before_kms_grants_and_deletion(spec, digest)
