@@ -10981,6 +10981,7 @@ REQUIRED_MUTANTS['SocialMessagingLink'] = {
     'DisassociateDespiteDenial',
 }
 REQUIRED_SOURCE_SCOPES['SocialMessagingLink'] = {
+    'internal/aws/catalog/socialmessaging_sink.go',
     'internal/aws/catalog/socialmessaging.go',
     'internal/aws/catalog/socialmessaging_test.go',
     'internal/aws/catalog/models/socialmessaging.json',
