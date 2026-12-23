@@ -277,7 +277,7 @@ var (
 	arnNames = map[string]*regexp.Regexp{
 		"stack/":        stackCreateName,
 		"project/":      regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`),
-		"stateMachine:": regexp.MustCompile("^[^\\s\\pC<>{}\\[\\]?*\"#%\\\\^|~`$&,;:/]+$"),
+		"stateMachine:": regexp.MustCompile("^[^\\s\\x00-\\x1f\\x7f-\\x{9f}\\x{fffe}\\x{ffff}\\x{10ffff}<>{}\\[\\]?*\"#%\\\\^|~`$&,;:/]+$"),
 		"log-group:":    regexp.MustCompile(`^[A-Za-z0-9._/#-]+$`),
 	}
 )

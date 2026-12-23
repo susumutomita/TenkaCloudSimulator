@@ -409,11 +409,13 @@ func TestEmulatorResourcesNeedTheIdentityOfTheResource(t *testing.T) {
 		"codebuild": {project("bad"), project("arn:aws:codebuild:us-east-1" + account + "project/other"),
 			project("arn:aws:codebuild:us-west-2" + account + "project/other"),
 			project("arn:aws-cn:codebuild:eu-west-1" + account + "project/bind"),
-			project("arn:aws:codebuild:us-east-1" + account + "build/bind")},
+			project("arn:aws:codebuild:us-east-1" + account + "build/bind"),
+			{askProjects: `{"projects":["bind/1"]}`, askProject + `{"names":["bind/1"]}`: `{"projects":[{"name":"bind/1","arn":"arn:aws:codebuild:us-east-1:000000000000:project/bind/1"}]}`}},
 		"states": {machine("arn:aws:states:us-east-1" + account + "stateMachine:other"),
 			machine("arn:aws:states:us-west-2" + account + "stateMachine:lending"),
 			machine("arn:aws-cn:states:us-east-1" + account + "stateMachine:lending"),
 			machine("arn:aws:states:us-east-1" + account + "activity:lending"),
+			{askMachines: `{"stateMachines":[{"name":"lend\u0085ing","stateMachineArn":"arn:aws:states:us-east-1:000000000000:stateMachine:lend\u0085ing"}]}`},
 			{askMachines: `{"stateMachines":[{"name":"lending:1","stateMachineArn":"arn:aws:states:us-east-1:000000000000:stateMachine:lending:1"}]}`}},
 	} {
 		for _, pages := range answers {
@@ -432,7 +434,7 @@ func TestEmulatorResourcesNeedTheIdentityOfTheResource(t *testing.T) {
 		"a pool elsewhere":      {pool("us-gov-west-1_AbCdEf123"), 0},
 		"a project elsewhere":   {project("arn:aws-cn:codebuild:cn-north-1" + account + "project/bind"), 0},
 		"a group with two ARNs": {named("/desk", "arn:aws:logs:us-east-1"+account+"log-group:/desk:*", "arn:aws:logs:us-east-1"+account+"log-group:/desk"), 1},
-		"a machine of a team":   {map[string]string{askMachines: `{"stateMachines":[{"name":"貸出.v2+a","stateMachineArn":"arn:aws:states:us-east-1:000000000000:stateMachine:貸出.v2+a"}]}`}, 1},
+		"a machine of a team":   {map[string]string{askMachines: `{"stateMachines":[{"name":"貸出.v2+a","stateMachineArn":"arn:aws:states:us-east-1:000000000000:stateMachine:貸出.v2+a"},{"name":"👩\u200d💻-flow","stateMachineArn":"arn:aws:states:us-east-1:000000000000:stateMachine:👩\u200d💻-flow"}]}`}, 2},
 		"a group in Ohio":       {group("arn:aws:logs:us-east-2" + account + "log-group:/desk"), 0},
 		"a group elsewhere":     {group("arn:aws-us-gov:logs:us-gov-west-1" + account + "log-group:/desk"), 0},
 		"a group without :*":    {group("arn:aws:logs:us-east-1" + account + "log-group:/desk"), 1},
