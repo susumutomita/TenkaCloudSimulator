@@ -6329,6 +6329,8 @@
       ],
       "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness of creates and renames, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap.",
       "source_scope": [
+        "internal/aws/arc_zonal_shift.go",
+        "internal/server/discovery_export.go",
         "internal/aws/catalog/appflow_profiles.go",
         "internal/aws/catalog/appflow_profiles_test.go",
         "internal/aws/catalog/arc_zonal_shift.go",
