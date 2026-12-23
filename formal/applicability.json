@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "base_sha": "07741f8f3ecfc7df55e411f3468990d32f9f6a49",
+  "base_sha": "04fee88a760fc67698687061e137e59742b30375",
   "changes": [
     {
       "path": "test/e2e/aws_catalog_console.py",
-      "sha256": "faadddbd081d8cd421104f78215e8ea36eada8e0d53779612e0abe00a1a56c2c",
+      "sha256": "d24e4f5178851b3ac16a88cb4a3e92bdf4762d20585d6af28e55c44f6e83bbd8",
       "disposition": "test-support",
-      "reason": "Browser test only. The catalog sweep creates synthetic state through the API for 31 services, uses the operator's file for Health, and compares it with the columns of the native panels and tables. It fails on any refused read that is not listed, and checks the service that the picker selected and the values of the scaling view.",
+      "reason": "Browser test only. The catalog sweep creates synthetic state through the API for 31 services, uses the operator's file for Health, and compares it with the columns of the native panels and tables. It fails on any refused read that is not listed, and checks the service that the picker selected and the values of the scaling view. It waits until the page accepts a tab before it clicks one.",
       "models": []
     }
   ]

@@ -178,7 +178,13 @@ database. No database file is created or opened, and this state cannot be
 resumed. Normal shutdown closes the listeners and discards the in-memory
 state. The run directory contains only `local-ca.pem` and `login-code`;
 normal shutdown removes those files and removes the directory only if
-empty. The caller's token file and ordinary Simulator workspace are never
+empty. A file with one of these names but other contents is not the
+launcher's: it stays, and the launcher reports it and exits with an error.
+If its standard output is a pipe whose reader has already gone when it
+prints its record, the launcher cleans up and exits with an error. A
+reader that leaves after the record, as `| head -1` does, does not stop
+the launcher.
+The caller's token file and ordinary Simulator workspace are never
 modified. A forced stop or host crash may leave the CA and login-code
 files; after the process stops, remove only those run files. Clean up the
 app's own test session and isolated trust separately. On restart use a new
