@@ -1304,7 +1304,7 @@
  {
   "model": "signer",
   "official": 19,
-  "operations": 13,
+  "operations": 14,
   "protocol": "rest-json",
   "title": "AWS Signer"
  },

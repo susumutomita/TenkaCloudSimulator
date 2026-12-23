@@ -9201,6 +9201,8 @@ REQUIRED_SOURCE_SCOPES['SignerRevocation'] = {
     'formal/SignerRevocation.cfg',
     'internal/aws/catalog/signer_jobs.go',
     'internal/aws/catalog/signer_jobs_test.go',
+    'internal/aws/signer_s3.go',
+    'internal/aws/signer_s3_test.go',
     'internal/aws/catalog/services_security.go',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/selection.json',

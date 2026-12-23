@@ -42,6 +42,8 @@ type Config struct {
 	// AuditManagerS3 reads manual evidence objects and writes assessment
 	// reports in the native S3 store inside the request's transaction.
 	AuditManagerS3 B2BIObjects
+	// SignerS3 reads the source and writes the signed object of an AWS Signer job.
+	SignerS3 SignerObjects
 
 	// Macie reads the native S3 store for Amazon Macie classification jobs
 	// and the bucket inventory.

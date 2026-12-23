@@ -3824,6 +3824,7 @@
     "RevokeSignature",
     "RevokeSigningProfile",
     "SignPayload",
+    "StartSigningJob",
     "TagResource",
     "UntagResource"
   ],
