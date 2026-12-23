@@ -25,6 +25,18 @@
   {"client": "sqs", "op": "send_message", "args": {"QueueUrl": "${orders}", "MessageBody": "{\"status\":\"PAID\",\"id\":8}"}},
   {"client": "sqs", "op": "get_queue_attributes", "args": {"QueueUrl": "${dead}", "AttributeNames": ["ApproximateNumberOfMessages"]}, "until": {"Attributes.ApproximateNumberOfMessages": "1"}},
   {"op": "describe_pipe", "args": {"Name": "relay"}, "expect": {"CurrentState": "RUNNING", "Description": "Paid orders", "SourceParameters.SqsQueueParameters.BatchSize": 5, "Tags": {"team": "a"}}, "expect_contains": {"StateReason": "NonExistentQueue"}},
+  {"client": "iam", "op": "put_role_policy", "args": {"RoleName": "pipes-fixture", "PolicyName": "streams", "PolicyDocument": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"kinesis:DescribeStream\",\"kinesis:DescribeStreamSummary\",\"kinesis:GetRecords\",\"kinesis:GetShardIterator\",\"kinesis:ListShards\",\"kinesis:PutRecords\"],\"Resource\":\"arn:aws:kinesis:us-east-1:000000000000:stream/pipes-*\"}]}"}},
+  {"client": "sqs", "op": "create_queue", "args": {"QueueName": "pipes-totals"}, "save": {"totals": "QueueUrl"}},
+  {"client": "kinesis", "op": "create_stream", "args": {"StreamName": "pipes-clicks", "ShardCount": 1}},
+  {"client": "kinesis", "op": "create_stream", "args": {"StreamName": "pipes-paid", "ShardCount": 2}},
+  {"client": "kinesis", "op": "put_record", "args": {"StreamName": "pipes-clicks", "PartitionKey": "k", "Data": "{\"paid\":true,\"n\":1,\"customer\":\"a\"}"}},
+  {"client": "kinesis", "op": "put_record", "args": {"StreamName": "pipes-clicks", "PartitionKey": "k", "Data": "{\"paid\":false,\"n\":2,\"customer\":\"a\"}"}},
+  {"client": "kinesis", "op": "put_record", "args": {"StreamName": "pipes-clicks", "PartitionKey": "k", "Data": "{\"paid\":true,\"n\":3}"}},
+  {"op": "create_pipe", "args": {"Name": "totals", "RoleArn": "${role}", "Source": "arn:aws:kinesis:us-east-1:000000000000:stream/pipes-paid", "Target": "arn:aws:sqs:us-east-1:000000000000:pipes-totals", "SourceParameters": {"KinesisStreamParameters": {"StartingPosition": "LATEST"}}, "TargetParameters": {"InputTemplate": "{\"n\": <$.data.n>, \"key\": \"<$.partitionKey>\"}"}}, "expect": {"CurrentState": "RUNNING"}},
+  {"op": "create_pipe", "args": {"Name": "clicks", "RoleArn": "${role}", "Source": "arn:aws:kinesis:us-east-1:000000000000:stream/pipes-clicks", "Target": "arn:aws:kinesis:us-east-1:000000000000:stream/pipes-paid", "SourceParameters": {"KinesisStreamParameters": {"StartingPosition": "TRIM_HORIZON", "MaximumRetryAttempts": 0}, "FilterCriteria": {"Filters": [{"Pattern": "{\"data\":{\"paid\":[true]}}"}]}}, "TargetParameters": {"KinesisStreamParameters": {"PartitionKey": "$.data.customer"}, "InputTemplate": "{\"n\": <$.data.n>}"}}, "expect": {"CurrentState": "RUNNING"}},
+  {"client": "kinesis", "op": "put_record", "args": {"StreamName": "pipes-clicks", "PartitionKey": "k", "Data": "{\"paid\":true,\"n\":4,\"customer\":\"b\"}"}},
+  {"client": "sqs", "op": "get_queue_attributes", "args": {"QueueUrl": "${totals}", "AttributeNames": ["ApproximateNumberOfMessages"]}, "until": {"Attributes.ApproximateNumberOfMessages": "2"}},
+  {"op": "describe_pipe", "args": {"Name": "clicks"}, "expect": {"SourceParameters.KinesisStreamParameters.BatchSize": 100, "SourceParameters.KinesisStreamParameters.StartingPosition": "TRIM_HORIZON"}},
   {"op": "stop_pipe", "args": {"Name": "relay"}, "expect": {"CurrentState": "STOPPED", "DesiredState": "STOPPED"}},
   {"op": "tag_resource", "args": {"resourceArn": "${pipe}", "tags": {"stage": "dev"}}},
   {"op": "untag_resource", "args": {"resourceArn": "${pipe}", "tagKeys": ["team"]}},
@@ -35,9 +47,18 @@
   {"op": "list_pipes", "args": {}, "expect": {"Pipes#count": 0}}
  ],
  "after_restart": [
-  {"op": "describe_pipe", "args": {"Name": "relay"}, "expect": {"Arn": "${pipe}", "CurrentState": "STOPPED", "Target": "arn:aws:sqs:us-east-1:000000000000:pipes-gone"}}
+  {"op": "describe_pipe", "args": {"Name": "relay"}, "expect": {"Arn": "${pipe}", "CurrentState": "STOPPED", "Target": "arn:aws:sqs:us-east-1:000000000000:pipes-gone"}},
+  {"client": "kinesis", "op": "put_record", "args": {"StreamName": "pipes-clicks", "PartitionKey": "k", "Data": "{\"paid\":true,\"n\":5,\"customer\":\"c\"}"}},
+  {"client": "sqs", "op": "get_queue_attributes", "args": {"QueueUrl": "${totals}", "AttributeNames": ["ApproximateNumberOfMessages"]}, "until": {"Attributes.ApproximateNumberOfMessages": "3"}},
+  {"client": "sqs", "op": "receive_message", "args": {"QueueUrl": "${totals}", "MaxNumberOfMessages": 10}, "expect": {"Messages#count": 3}, "expect_json": {"Messages[0].Body": {"n": 1, "key": "a"}, "Messages[1].Body": {"n": 4, "key": "b"}, "Messages[2].Body": {"n": 5, "key": "c"}}},
+  {"op": "delete_pipe", "args": {"Name": "clicks"}},
+  {"op": "delete_pipe", "args": {"Name": "totals"}},
+  {"client": "kinesis", "op": "delete_stream", "args": {"StreamName": "pipes-clicks"}},
+  {"client": "kinesis", "op": "delete_stream", "args": {"StreamName": "pipes-paid"}}
  ],
  "cleanup": [
+  {"client": "sqs", "op": "delete_queue", "args": {"QueueUrl": "${totals}"}},
+  {"client": "iam", "op": "delete_role_policy", "args": {"RoleName": "pipes-fixture", "PolicyName": "streams"}},
   {"op": "delete_pipe", "args": {"Name": "relay"}},
   {"op": "list_pipes", "args": {}, "expect": {"Pipes#count": 0}},
   {"client": "sqs", "op": "delete_queue", "args": {"QueueUrl": "${orders}"}},

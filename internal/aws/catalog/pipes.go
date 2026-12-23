@@ -3,26 +3,30 @@ package catalog
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"reflect"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
 // Amazon EventBridge Pipes. A RUNNING pipe is really polled: RunPipes receives
-// a batch from its Standard SQS queue with the authority of the pipe's role,
-// drops the messages no filter matches, calls the enrichment function and
-// hands the records to the target. A source message is deleted only in the
-// transaction that delivers it, or after the target function took it.
+// a batch from its Standard SQS queue, or from each shard of its Kinesis stream
+// (pipes_stream.go), with the authority of the pipe's role, drops the messages
+// no filter matches, calls the enrichment function and hands the records to the
+// target. A source message is deleted only in the transaction that delivers it,
+// or after the target function took it.
 const pipesModel = "pipes"
 
 const (
-	pipesBatch      = 10 // default BatchSize, and the most one ReceiveMessage or batch target takes
+	pipesBatch      = 10 // the most one ReceiveMessage, or a queue, topic or bus as the target, takes
 	pipesMaxFilters = 5
 	pipesReasonMax  = 512 // PipeStateReason
 )
@@ -41,14 +45,17 @@ type PipesServices struct {
 	Delete  func(ctx context.Context, tx *sql.Tx, region, queue, receipt string) error
 	// Publish publishes on a Standard topic; allowQueue authorizes its fanout.
 	Publish func(ctx context.Context, tx *sql.Tx, topicARN, message string, allowQueue func(queueARN string) error) error
-	// Invoke runs a function synchronously if the role allows it.
-	Invoke func(ctx context.Context, region, roleARN, functionARN string, event []byte) ([]byte, error)
+	// Invoke runs a function synchronously if the role allows it. Its event holds
+	// at most EventBytes bytes; a batch is cut there.
+	Invoke     func(ctx context.Context, region, roleARN, functionARN string, event []byte) ([]byte, error)
+	EventBytes int
 }
 
 // PipesMessage is one received message; Record is the event Pipes makes of it.
 type PipesMessage struct {
 	ID, Receipt string
 	Record      map[string]any
+	sequence    int64 // of a stream record
 }
 
 var eventBridgePipes = &Service{
@@ -75,10 +82,11 @@ var eventBridgePipes = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"A RUNNING pipe polls a Standard SQS queue of its Region with its role, filters the messages, optionally calls a Lambda enrichment and delivers to a Standard SQS queue, a Standard SNS topic, a Lambda function or a custom event bus of the same Region. One worker serves all pipes in turn, so a slow function delays the others. Other sources, enrichments and targets are refused.",
-		"Create, update, start and stop settle in the request: CurrentState is RUNNING, STOPPED or CREATE_FAILED, UPDATE_FAILED or START_FAILED with a StateReason, never CREATING, UPDATING, STARTING or STOPPING. A pipe is RUNNING only if its role trusts pipes.amazonaws.com and allows sqs:ReceiveMessage, sqs:DeleteMessage and sqs:GetQueueAttributes on the queue, and the queue exists.",
+		"A RUNNING pipe polls a Standard SQS queue or a Kinesis stream of its Region with its role, filters the messages, optionally calls a Lambda enrichment and delivers to a Standard SQS queue, a Standard SNS topic, a Kinesis stream, a Lambda function or a custom event bus of the same Region. Pipes run independently of each other, but the functions of all pipes run one at a time. Other sources, enrichments and targets are refused.",
+		"Create, update, start and stop settle in the request: CurrentState is RUNNING, STOPPED or CREATE_FAILED, UPDATE_FAILED or START_FAILED with a StateReason, never CREATING, UPDATING, STARTING or STOPPING. A pipe is RUNNING only if its queue or stream exists and its role trusts pipes.amazonaws.com and allows sqs:ReceiveMessage, sqs:DeleteMessage and sqs:GetQueueAttributes on the queue, or kinesis:DescribeStream, DescribeStreamSummary, GetRecords, GetShardIterator and ListShards on the stream.",
 		"A message whose enrichment or target fails stays in the queue, returns after its visibility timeout and moves to the dead-letter queue of the source queue's RedrivePolicy. StateReason of a RUNNING pipe names the last failure until a batch succeeds; AWS reports failures in logs and metrics only.",
-		"BatchSize is 1 to 10 (default 10) and MaximumBatchingWindowInSeconds is 0. Filter patterns use the operators the simulator supports for EventBridge rules. An InputTemplate is a JSON object or array with <$.path> in dot notation with [n] indexes and the documented reserved variables except aws.pipes.event. KmsKeyIdentifier, LogConfiguration, FIFO members, FIRE_AND_FORGET and EndpointId are refused.",
+		"A Kinesis pipe stores its position in every shard, resumes from it after a stop or a restart and keeps the order of a shard: a failed batch is read again after 1 to 60 seconds, before any later record, until MaximumRetryAttempts or MaximumRecordAgeInSeconds discards it (both default to -1, no limit) or it expires in the stream. DeadLetterConfig and OnPartialBatchItemFailure are refused, so only StateReason names discarded records, until the next batch succeeds.",
+		"BatchSize is 1 to 10 for a queue and 1 to 100 for a stream (the default is the most the source and the target take) and MaximumBatchingWindowInSeconds is 0. The event of one Lambda call holds at most 256 KiB: a larger batch is cut there and the rest goes into the next call, so only a message that exceeds the limit alone fails. AWS allows 6 MB. Filter patterns use the operators the simulator supports for EventBridge rules. An InputTemplate is a JSON object or array with <$.path> in dot notation with [n] indexes and the documented reserved variables except aws.pipes.event. KmsKeyIdentifier, LogConfiguration, FIFO members, FIRE_AND_FORGET, EndpointId and a ParallelizationFactor over 1 are refused.",
 	},
 }
 
@@ -106,7 +114,8 @@ func pipesCheck(input map[string]any) error {
 
 // pipesPatch keeps the parameters an UpdatePipe request does not mention: "Pipes
 // only updates the fields that you have specified in the request", but each
-// service-specific structure as a whole. Those of another kind of target go.
+// service-specific structure as a whole. Those of another kind of target go,
+// and a stream keeps the starting position, which an update cannot name.
 func pipesPatch(previous, document map[string]any) error {
 	for _, member := range []string{"SourceParameters", "EnrichmentParameters", "TargetParameters"} {
 		before, _ := previous[member].(map[string]any)
@@ -118,6 +127,14 @@ func pipesPatch(previous, document map[string]any) error {
 			}
 		}
 		maps.Copy(merged, after)
+		if stream, sent := after["KinesisStreamParameters"].(map[string]any); sent && member == "SourceParameters" {
+			started, _ := before["KinesisStreamParameters"].(map[string]any)
+			for _, name := range []string{"StartingPosition", "StartingPositionTimestamp"} {
+				if value, set := started[name]; set {
+					stream[name] = value
+				}
+			}
+		}
 		document[member] = merged
 	}
 	if document["Enrichment"] == "" {
@@ -132,22 +149,43 @@ func pipesService(arn any) string {
 
 // --- definition ----------------------------------------------------------
 
-// pipesTargets names, for each kind of target, its TargetParameters structure
-// and the members of it that the simulator applies.
+// pipesSources names, for each kind of source, its SourceParameters structure,
+// the members of it that the simulator applies, the largest batch and the
+// documented actions the pipe's role needs.
+var pipesSources = map[string]struct {
+	parameters string
+	members    []string
+	batch      int64
+	actions    []string
+}{
+	"sqs": {"SqsQueueParameters", []string{"BatchSize", "MaximumBatchingWindowInSeconds"}, pipesBatch,
+		[]string{"sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"}},
+	"kinesis": {"KinesisStreamParameters", []string{"BatchSize", "MaximumBatchingWindowInSeconds", "MaximumRecordAgeInSeconds", "MaximumRetryAttempts", "ParallelizationFactor", "StartingPosition", "StartingPositionTimestamp"}, pipesStreamBatch,
+		[]string{"kinesis:DescribeStream", "kinesis:DescribeStreamSummary", "kinesis:GetRecords", "kinesis:GetShardIterator", "kinesis:ListShards"}},
+}
+
+// pipesTargets names, for each kind of target, its TargetParameters structure,
+// the members of it that the simulator applies and the documented "maximum
+// batch size". A function takes what fits into its event.
 var pipesTargets = map[string]struct {
 	parameters string
 	members    []string
+	batch      int64
 }{
-	"sqs":    {"SqsQueueParameters", nil},
-	"sns":    {"", nil},
-	"lambda": {"LambdaFunctionParameters", []string{"InvocationType"}},
-	"bus":    {"EventBridgeEventBusParameters", []string{"DetailType", "Source", "Resources", "Time"}},
+	"sqs":     {"SqsQueueParameters", nil, pipesBatch},
+	"sns":     {"", nil, pipesBatch},
+	"kinesis": {"KinesisStreamParameters", []string{"PartitionKey"}, 500},
+	"lambda":  {"LambdaFunctionParameters", []string{"InvocationType"}, math.MaxInt64},
+	"bus":     {"EventBridgeEventBusParameters", []string{"DetailType", "Source", "Resources", "Time"}, pipesBatch},
 }
 
-var pipesLocalName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,256}$`)
+var (
+	pipesLocalName  = regexp.MustCompile(`^[A-Za-z0-9_-]{1,256}$`)
+	pipesStreamName = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,128}$`)
+)
 
 // pipesResource classifies an ARN of this Region and account that a pipe can
-// use: sqs, bus, sns or lambda, or "" for any other.
+// use: sqs, bus, sns, kinesis or lambda, or "" for any other.
 func (q *request) pipesResource(value any) (kind, name string) {
 	arn, _ := value.(string)
 	if kind, name, err := q.eventsTargetKind(arn); err == nil {
@@ -158,6 +196,9 @@ func (q *request) pipesResource(value any) (kind, name string) {
 		if name, local := strings.CutPrefix(arn, prefix); local && pipesLocalName.MatchString(name) {
 			return kind, name
 		}
+	}
+	if name, local := strings.CutPrefix(arn, "arn:aws:kinesis"+scope+"stream/"); local && pipesStreamName.MatchString(name) {
+		return "kinesis", name
 	}
 	return "", ""
 }
@@ -193,22 +234,40 @@ func (q *request) pipesDefinition(d map[string]any) error {
 			return pipesUnsupported("%s is not supported by the simulator.", member)
 		}
 	}
-	if kind, _ := q.pipesResource(d["Source"]); kind != "sqs" {
-		return pipesUnsupported("Source: the simulator polls only Standard SQS queues of this Region and account.")
+	from, _ := q.pipesResource(d["Source"])
+	poll, polled := pipesSources[from]
+	if !polled {
+		return pipesUnsupported("Source: the simulator polls only Standard SQS queues and Kinesis streams of this Region and account.")
+	}
+	kind, _ := q.pipesResource(d["Target"])
+	rule, served := pipesTargets[kind]
+	if !served {
+		return pipesUnsupported("Target: the simulator delivers only to Standard SQS queues, Standard SNS topics, Kinesis streams, Lambda functions (unqualified ARN) and custom event buses of this Region and account.")
 	}
 	source := pipesObject(d, "SourceParameters")
-	if err := pipesOnly("SourceParameters", source, "FilterCriteria", "SqsQueueParameters"); err != nil {
+	if err := pipesOnly("SourceParameters", source, "FilterCriteria", poll.parameters); err != nil {
 		return err
 	}
-	queue := pipesObject(source, "SqsQueueParameters")
-	if _, sent := queue["BatchSize"]; !sent {
-		queue["BatchSize"] = int64(pipesBatch)
+	polling, path := pipesObject(source, poll.parameters), "SourceParameters."+poll.parameters
+	if err := pipesOnly(path, polling, poll.members...); err != nil {
+		return err
 	}
-	if size, _ := Number(queue["BatchSize"]); size > pipesBatch {
-		return pipesUnsupported("SourceParameters.SqsQueueParameters.BatchSize: the simulator has no batching window, so a batch holds at most %d messages.", pipesBatch)
+	most := min(poll.batch, rule.batch)
+	if _, sent := polling["BatchSize"]; !sent {
+		polling["BatchSize"] = most
 	}
-	if window, _ := Number(queue["MaximumBatchingWindowInSeconds"]); window != 0 {
-		return pipesUnsupported("SourceParameters.SqsQueueParameters.MaximumBatchingWindowInSeconds: the simulator has no batching window; use 0.")
+	if size, _ := Number(polling["BatchSize"]); size > float64(most) {
+		return pipesUnsupported("%s.BatchSize: a batch from this source to this target holds at most %d messages here.", path, most)
+	}
+	for member, only := range map[string]float64{"MaximumBatchingWindowInSeconds": 0, "ParallelizationFactor": 1} {
+		if value, sent := Number(polling[member]); sent && value != only {
+			return pipesUnsupported("%s.%s: the simulator supports only %v.", path, member, only)
+		}
+	}
+	if from == "kinesis" {
+		if _, _, err := q.pipesStart(d); err != nil {
+			return err
+		}
 	}
 	if _, err := pipesFilters(d); err != nil {
 		return err
@@ -225,11 +284,7 @@ func (q *request) pipesDefinition(d map[string]any) error {
 	} else if kind, _ := q.pipesResource(function); sent && kind != "lambda" {
 		return pipesUnsupported("Enrichment: the simulator calls only Lambda functions of this Region and account, by unqualified ARN.")
 	}
-	kind, _ := q.pipesResource(d["Target"])
-	if kind == "" {
-		return pipesUnsupported("Target: the simulator delivers only to Standard SQS queues, Standard SNS topics, Lambda functions (unqualified ARN) and custom event buses of this Region and account.")
-	}
-	target, rule := pipesObject(d, "TargetParameters"), pipesTargets[kind]
+	target := pipesObject(d, "TargetParameters")
 	if err := pipesOnly("TargetParameters", target, "InputTemplate", rule.parameters); err != nil {
 		return err
 	}
@@ -240,8 +295,11 @@ func (q *request) pipesDefinition(d map[string]any) error {
 	if parameters["InvocationType"] == "FIRE_AND_FORGET" {
 		return pipesUnsupported("TargetParameters.LambdaFunctionParameters.InvocationType: the simulator has no asynchronous invocation; use REQUEST_RESPONSE.")
 	}
+	if key, _ := parameters["PartitionKey"].(string); kind == "kinesis" && key == "" {
+		return invalid("TargetParameters.KinesisStreamParameters.PartitionKey is required for a stream.")
+	}
 	resources, _ := parameters["Resources"].([]any)
-	for _, value := range append([]any{parameters["DetailType"], parameters["Source"], parameters["Time"]}, resources...) {
+	for _, value := range append([]any{parameters["DetailType"], parameters["Source"], parameters["Time"], parameters["PartitionKey"]}, resources...) {
 		if path, _ := value.(string); strings.HasPrefix(path, "$") && !eventsInputPath.MatchString(path) {
 			return pipesUnsupported("Dynamic path %s: only dot notation with [n] indexes is supported.", path)
 		}
@@ -270,7 +328,7 @@ func pipesStopped(document, _ map[string]any) error {
 
 // pipesSettle checks the definition a create, update or start stores and
 // decides the state in the same transaction. RUNNING means that the worker
-// polls the queue from now on; a pipe that cannot be polled gets the failed
+// polls the source from now on; a pipe that cannot be polled gets the failed
 // state and the reason.
 func pipesSettle(failed string) func(*request, *sql.Tx, *row) error {
 	return func(q *request, tx *sql.Tx, r *row) error {
@@ -285,8 +343,11 @@ func pipesSettle(failed string) func(*request, *sql.Tx, *row) error {
 		p := &pipe{q: q, tx: tx, row: *r}
 		err := p.assume()
 		if err == nil {
-			_, queue := q.pipesResource(r.Document["Source"])
-			err = q.e.cfg.Pipes.Queue(q.ctx, tx, q.region, queue)
+			if kind, queue := q.pipesResource(r.Document["Source"]); kind == "kinesis" {
+				err = p.openStream()
+			} else {
+				err = q.e.cfg.Pipes.Queue(q.ctx, tx, q.region, queue)
+			}
 		}
 		var refused *EventDeliveryFailure
 		if errors.As(err, &refused) {
@@ -326,18 +387,32 @@ func pipesFilters(d map[string]any) ([]*eventNode, error) {
 				return nil, invalid("The field %s can't be used in an event pattern of a pipe.", field)
 			}
 		}
+		if data := pattern.object["data"]; pipesService(d["Source"]) == "kinesis" && data != nil && data.object == nil {
+			return nil, invalid("The pattern for data of a stream must be a JSON object.")
+		}
 		patterns = append(patterns, pattern)
 	}
 	return patterns, nil
 }
 
-// pipesMatches reports whether any filter matches the record, with its body
-// already parsed. "Incoming plain string, filter pattern valid JSON" and the
-// reverse drop the message, whatever the pattern says.
-func pipesMatches(filters []*eventNode, record map[string]any) bool {
-	_, plain := record["body"].(string)
+// pipesBody names the member that holds what the producer wrote: body of an SQS
+// message, data of a Kinesis record.
+func pipesBody(record map[string]any) string {
+	if _, stream := record["data"]; stream {
+		return "data"
+	}
+	return "body"
+}
+
+// pipesMatches reports whether any filter matches the view of a record.
+// "Incoming plain string, filter pattern valid JSON" and the reverse drop the
+// message, whatever the pattern says.
+func pipesMatches(filters []*eventNode, view any) bool {
+	record, _ := view.(map[string]any)
+	member := pipesBody(record)
+	_, plain := record[member].(string)
 	return len(filters) == 0 || slices.ContainsFunc(filters, func(pattern *eventNode) bool {
-		body := pattern.object["body"]
+		body := pattern.object[member]
 		return (body == nil || (body.object == nil) == plain) && eventMatches(pattern, record)
 	})
 }
@@ -354,15 +429,20 @@ func pipesDecode(text []byte) (any, bool) {
 
 // pipesItem is one record on its way: payload is what the next step receives
 // without a template, view is what filters, templates and paths read. They
-// differ in the SQS body, which Pipes parses implicitly when it holds JSON.
+// differ in the SQS body and the base64-encoded Kinesis data, which Pipes
+// parses implicitly when they hold JSON.
 type pipesItem struct{ payload, view any }
 
 func pipesSourceItem(record map[string]any) pipesItem {
-	view := maps.Clone(record)
-	text, _ := record["body"].(string)
-	switch body, _ := pipesDecode([]byte(text)); body.(type) {
+	view, member := maps.Clone(record), pipesBody(record)
+	text, _ := record[member].(string)
+	written := []byte(text)
+	if member == "data" {
+		written, _ = base64.StdEncoding.DecodeString(text)
+	}
+	switch body, _ := pipesDecode(written); body.(type) {
 	case map[string]any, []any:
-		view["body"] = body
+		view[member] = body
 	}
 	return pipesItem{record, view}
 }
@@ -415,27 +495,41 @@ func pipesTemplate(d map[string]any, template string, view any, received string)
 
 // --- worker --------------------------------------------------------------
 
-// RunPipes polls the queues of all RUNNING pipes until the context ends.
+// RunPipes polls the sources of all RUNNING pipes until the context ends. Every
+// pipe has a goroutine of its own, and at most one: a slow function, or a row
+// or source that cannot be read, holds up only its own pipe.
 func (e *Engine) RunPipes(ctx context.Context) {
 	tick := time.NewTicker(250 * time.Millisecond)
 	defer tick.Stop()
+	var busy sync.Map
+	var runs sync.WaitGroup
+	defer runs.Wait()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-			e.pollPipes(ctx)
+		}
+		for _, arn := range e.pipeARNs(ctx) {
+			if _, running := busy.LoadOrStore(arn, true); running {
+				continue
+			}
+			runs.Go(func() {
+				defer busy.Delete(arn)
+				// A storage error rolls its step back: the batch stays in the source
+				// and is read again.
+				_ = e.runPipe(ctx, arn)
+			})
 		}
 	}
 }
 
-// pollPipes gives every pipe one batch. Each pipe is read on its own, so a row
-// or queue that cannot be read stops only its own pipe.
-func (e *Engine) pollPipes(ctx context.Context) {
+func (e *Engine) pipeARNs(ctx context.Context) []string {
 	rows, err := e.store.db.QueryContext(ctx, "SELECT arn FROM aws_catalog_resources WHERE service=? AND kind='pipe' ORDER BY seq", pipesModel)
 	if err != nil {
-		return
+		return nil
 	}
+	defer rows.Close()
 	var arns []string
 	for rows.Next() {
 		var arn string
@@ -443,12 +537,7 @@ func (e *Engine) pollPipes(ctx context.Context) {
 			arns = append(arns, arn)
 		}
 	}
-	rows.Close()
-	for _, arn := range arns {
-		// A storage error rolls its step back: the batch stays in the queue and
-		// returns after the visibility timeout.
-		_ = e.runPipe(ctx, arn)
-	}
+	return arns
 }
 
 // pipe is a stored pipe during one transaction of a request or the worker.
@@ -472,7 +561,7 @@ func (p *pipe) text(member string) string {
 }
 
 // assume gives the pipe the authority of its role, which must be allowed the
-// documented actions on the source queue.
+// documented actions on the source.
 func (p *pipe) assume() error {
 	allowed, err := p.q.e.cfg.Pipes.Role(p.q.ctx, p.tx, p.text("RoleArn"))
 	if err != nil {
@@ -484,7 +573,8 @@ func (p *pipe) assume() error {
 		}
 		return nil
 	}
-	for _, action := range []string{"sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"} {
+	kind, _ := p.q.pipesResource(p.text("Source"))
+	for _, action := range pipesSources[kind].actions {
 		if err := p.allow(action, p.text("Source")); err != nil {
 			return err
 		}
@@ -524,7 +614,7 @@ func (e *Engine) pipeStep(ctx context.Context, arn string, read *pipe, step func
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	live := err == nil && r.Document["CurrentState"] == "RUNNING" && (read == nil || r.Seq == read.row.Seq && reflect.DeepEqual(r.Document, read.row.Document))
+	live := err == nil && r.Document["CurrentState"] == "RUNNING" && (read == nil || r.Seq == read.row.Seq && pipesSame(r.Document, read.row.Document))
 	if !live {
 		if read == nil {
 			return nil
@@ -560,7 +650,21 @@ func (e *Engine) pipeStep(ctx context.Context, arn string, read *pipe, step func
 	return tx.Commit()
 }
 
-// pipesUnit is what succeeds or fails together: the messages stay in the queue
+// pipesSame compares two states of a pipe, whatever its last failure was.
+func pipesSame(a, b map[string]any) bool {
+	a, b = maps.Clone(a), maps.Clone(b)
+	delete(a, "StateReason")
+	delete(b, "StateReason")
+	return reflect.DeepEqual(a, b)
+}
+
+// pipesRead is one batch, of a queue or of one shard of a stream.
+type pipesRead struct {
+	messages []PipesMessage
+	shard    *pipesShard // nil for a queue
+}
+
+// pipesUnit is what succeeds or fails together: the messages stay in the source
 // unless every item reached the target.
 type pipesUnit struct {
 	items    []pipesItem
@@ -570,47 +674,64 @@ type pipesUnit struct {
 
 func (e *Engine) runPipe(ctx context.Context, arn string) error {
 	var read *pipe
-	var messages []PipesMessage
+	var batches []pipesRead
 	if err := e.pipeStep(ctx, arn, nil, func(p *pipe) (err error) {
 		read = p
-		messages, err = p.receive()
+		batches, err = p.receive()
 		return err
-	}); err != nil || len(messages) == 0 {
-		return err
-	}
-	units, err := read.transform(messages)
-	var refused *EventDeliveryFailure
-	if errors.As(err, &refused) {
-		units = []pipesUnit{{messages: messages, failure: refused.Reason}}
-	} else if err != nil {
+	}); err != nil {
 		return err
 	}
-	return e.pipeStep(ctx, arn, read, func(p *pipe) error { return p.settle(units) })
+	failure := "" // the last one of this run; a later success does not hide it
+	for _, batch := range batches {
+		for goOn := true; goOn && len(batch.messages) > 0; {
+			n, units, err := read.transform(batch.messages)
+			if err != nil {
+				return err
+			}
+			last := n == len(batch.messages)
+			batch.messages = batch.messages[n:]
+			goOn = false
+			if err := e.pipeStep(ctx, arn, read, func(p *pipe) (err error) {
+				goOn, err = p.settle(batch.shard, units, last)
+				if p.reason != nil && *p.reason != "" {
+					failure = *p.reason
+				}
+				p.reason = &failure
+				return err
+			}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // receive claims a batch and deletes the messages no filter matches: "If a
 // message doesn't match, the pipe removes it from the queue."
-func (p *pipe) receive() ([]PipesMessage, error) {
+func (p *pipe) receive() ([]pipesRead, error) {
 	filters, err := pipesFilters(p.row.Document)
 	if err != nil {
 		return nil, pipesRefuse("%s", err.Error())
 	}
-	_, queue := p.q.pipesResource(p.text("Source"))
-	size, _ := Number(lookupPath(p.row.Document, "SourceParameters.SqsQueueParameters.BatchSize"))
+	kind, queue := p.q.pipesResource(p.text("Source"))
+	size, _ := Number(lookupPath(p.row.Document, "SourceParameters."+pipesSources[kind].parameters+".BatchSize"))
+	if kind == "kinesis" {
+		return p.receiveStream(filters, int64(size))
+	}
 	batch, err := p.q.e.cfg.Pipes.Receive(p.q.ctx, p.tx, p.q.region, queue, int(size))
 	if err != nil {
 		return nil, err
 	}
 	var kept []PipesMessage
 	for _, message := range batch {
-		view, _ := pipesSourceItem(message.Record).view.(map[string]any)
-		if pipesMatches(filters, view) {
+		if pipesMatches(filters, pipesSourceItem(message.Record).view) {
 			kept = append(kept, message)
 		} else if err := p.q.e.cfg.Pipes.Delete(p.q.ctx, p.tx, p.q.region, queue, message.Receipt); err != nil {
 			return nil, err
 		}
 	}
-	return kept, nil
+	return []pipesRead{{messages: kept}}, nil
 }
 
 // render is the JSON text one item becomes for the enrichment or the target.
@@ -626,14 +747,27 @@ func (p *pipe) render(parameters string, item pipesItem) ([]byte, error) {
 	return text, nil
 }
 
+// pipesCut refuses the call of a function for a batch of which only the first
+// items can be sent.
+type pipesCut struct {
+	error
+	fits int
+}
+
+func (c *pipesCut) Unwrap() error { return c.error }
+
 // invoke calls a function with the JSON array of the items, "even if the batch
-// size is 1", and decodes its response; an empty response is nil.
+// size is 1", and decodes its response; an empty response is nil. An item that
+// cannot be rendered, or exceeds the size of an event, is a pipesCut.
 func (p *pipe) invoke(parameters, function string, items []pipesItem) (any, error) {
 	event := []byte{'['}
 	for i, item := range items {
 		text, err := p.render(parameters, item)
+		if limit := p.q.e.cfg.Pipes.EventBytes; err == nil && len(event)+len(text)+len(",]") > limit {
+			err = pipesRefuse("The message exceeds the %d bytes one call of %s can take.", limit, function)
+		}
 		if err != nil {
-			return nil, err
+			return nil, &pipesCut{err, i}
 		}
 		if i > 0 {
 			event = append(event, ',')
@@ -651,10 +785,27 @@ func (p *pipe) invoke(parameters, function string, items []pipesItem) (any, erro
 	return value, nil
 }
 
-// transform runs the functions of the pipe, outside any transaction. Without an
+// transform runs the functions of the pipe for the first n messages: all of
+// them, or as many as one call can take. A message that cannot be sent fails
+// alone, so it never holds up those before it.
+func (p *pipe) transform(messages []PipesMessage) (n int, units []pipesUnit, err error) {
+	var cut *pipesCut
+	for n = len(messages); ; n = max(1, cut.fits) {
+		if units, err = p.process(messages[:n]); n == 1 || !errors.As(err, &cut) {
+			break
+		}
+	}
+	var refused *EventDeliveryFailure
+	if errors.As(err, &refused) {
+		return n, []pipesUnit{{messages: messages[:n], failure: refused.Reason}}, nil
+	}
+	return n, units, err
+}
+
+// process runs the functions of the pipe, outside any transaction. Without an
 // enrichment each message is a unit of its own; what an enrichment returns
 // cannot be told apart by message, so the batch stays together.
-func (p *pipe) transform(messages []PipesMessage) ([]pipesUnit, error) {
+func (p *pipe) process(messages []PipesMessage) ([]pipesUnit, error) {
 	var items []pipesItem
 	var units []pipesUnit
 	for _, message := range messages {
@@ -663,7 +814,8 @@ func (p *pipe) transform(messages []PipesMessage) ([]pipesUnit, error) {
 		units = append(units, pipesUnit{items: []pipesItem{item}, messages: []PipesMessage{message}})
 	}
 	kind, _ := p.q.pipesResource(p.text("Target"))
-	if enrichment := p.text("Enrichment"); enrichment != "" {
+	enrichment := p.text("Enrichment")
+	if enrichment != "" {
 		response, err := p.invoke("EnrichmentParameters", enrichment, items)
 		if err != nil {
 			return nil, err
@@ -672,8 +824,8 @@ func (p *pipe) transform(messages []PipesMessage) ([]pipesUnit, error) {
 		if object, _ := response.(map[string]any); !batch && response != nil && response != "" && (object == nil || len(object) > 0) {
 			returned = []any{response}
 		}
-		if len(returned) > pipesBatch && kind != "lambda" {
-			return nil, pipesRefuse("The enrichment returned %d records; the target takes at most %d in a batch.", len(returned), pipesBatch)
+		if most := pipesTargets[kind].batch; int64(len(returned)) > most {
+			return nil, pipesRefuse("The enrichment returned %d records; the target takes at most %d in a batch.", len(returned), most)
 		}
 		items = nil // "", {} and [] end the batch without the target.
 		for _, value := range returned {
@@ -685,6 +837,10 @@ func (p *pipe) transform(messages []PipesMessage) ([]pipesUnit, error) {
 		return units, nil
 	}
 	response, err := p.invoke("TargetParameters", p.text("Target"), items)
+	var cut *pipesCut
+	if errors.As(err, &cut) && enrichment != "" {
+		cut.fits = len(messages) / 2 // Which messages the items belong to is not known.
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -704,7 +860,8 @@ func (p *pipe) transform(messages []PipesMessage) ([]pipesUnit, error) {
 }
 
 // pipesItemFailures reads batchItemFailures of a function's response. Anything
-// but the messageId of a message of the batch fails the batch as a whole.
+// but the messageId of a message, or the eventID of a stream record, of the
+// batch fails the batch as a whole.
 func pipesItemFailures(response any, messages []PipesMessage) (map[string]bool, error) {
 	object, _ := response.(map[string]any)
 	listed := object["batchItemFailures"]
@@ -718,26 +875,27 @@ func pipesItemFailures(response any, messages []PipesMessage) (map[string]bool, 
 		failed[id] = true
 	}
 	if malformed {
-		return nil, pipesRefuse("The target function returned batchItemFailures without the messageId of a message of the batch.")
+		return nil, pipesRefuse("The target function returned batchItemFailures without the messageId or eventID of a message of the batch.")
 	}
 	return failed, nil
 }
 
-// settle delivers each unit and deletes its messages in one savepoint. Items
-// of a pipe that was stopped, changed or deleted meanwhile are not delivered,
-// and their messages stay.
-func (p *pipe) settle(units []pipesUnit) error {
+// settle delivers each unit and deletes its messages, or moves the position in
+// the shard past them. Items of a pipe that was stopped, changed or deleted
+// meanwhile are not delivered, and their messages stay; goOn is false then, and
+// after a failure in a shard, whose records are processed in order.
+func (p *pipe) settle(shard *pipesShard, units []pipesUnit, last bool) (goOn bool, err error) {
+	if shard != nil {
+		return p.settleStream(shard, units, last)
+	}
 	_, queue := p.q.pipesResource(p.text("Source"))
-	last := ""
+	reason := ""
 	for _, unit := range units {
 		failure := unit.failure
 		if failure == "" && (p.live || len(unit.items) == 0) {
-			var err error
 			if failure, err = p.attempt(func() error {
-				for _, item := range unit.items {
-					if err := p.deliver(item); err != nil {
-						return err
-					}
+				if err := p.deliverAll(unit.items); err != nil {
+					return err
 				}
 				for _, message := range unit.messages {
 					if err := p.q.e.cfg.Pipes.Delete(p.q.ctx, p.tx, p.q.region, queue, message.Receipt); err != nil {
@@ -746,18 +904,27 @@ func (p *pipe) settle(units []pipesUnit) error {
 				}
 				return nil
 			}); err != nil {
-				return err
+				return false, err
 			}
 		}
 		if failure != "" {
-			last = failure
+			reason = failure
 		}
 	}
-	p.reason = &last
+	p.reason = &reason
+	return p.live, nil
+}
+
+func (p *pipe) deliverAll(items []pipesItem) error {
+	for _, item := range items {
+		if err := p.deliver(item); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
-// deliver hands one item to a queue, topic or event bus.
+// deliver hands one item to a queue, topic, stream or event bus.
 func (p *pipe) deliver(item pipesItem) error {
 	body, err := p.render("TargetParameters", item)
 	if err != nil {
@@ -777,6 +944,11 @@ func (p *pipe) deliver(item pipesItem) error {
 			return err
 		}
 		return p.q.e.cfg.Pipes.Publish(p.q.ctx, p.tx, target, string(body), func(queue string) error { return p.allow("sqs:SendMessage", queue) })
+	case "kinesis":
+		if err := p.allow("kinesis:PutRecords", target); err != nil { // "Pipes will use the batch API".
+			return err
+		}
+		return p.putRecord(target, item, body)
 	case "bus":
 		if err := p.allow("events:PutEvents", target); err != nil {
 			return err
@@ -786,12 +958,11 @@ func (p *pipe) deliver(item pipesItem) error {
 	return errors.New("stored pipe has no deliverable target")
 }
 
-// putEvent puts one event whose detail is the item on a custom bus. The rules
-// it matches deliver with the authority of the pipe's role.
-func (p *pipe) putEvent(bus string, item pipesItem, detail []byte) error {
-	parameters, _ := lookupPath(p.row.Document, "TargetParameters.EventBridgeEventBusParameters").(map[string]any)
-	entry := map[string]any{"Source": "Pipe " + p.text("Name"), "DetailType": "Event from aws:sqs", "Detail": string(detail)}
-	for member, value := range parameters {
+// dynamic resolves the "dynamic path parameters" of a target for one item.
+func (p *pipe) dynamic(parameters string, item pipesItem) (map[string]any, error) {
+	stored, _ := lookupPath(p.row.Document, "TargetParameters."+parameters).(map[string]any)
+	out := map[string]any{}
+	for member, value := range stored {
 		values, list := value.([]any)
 		if !list {
 			values = []any{value}
@@ -802,17 +973,30 @@ func (p *pipe) putEvent(bus string, item pipesItem, detail []byte) error {
 			if strings.HasPrefix(text, "$") {
 				found, _ := pipesResolve(item.view, text)
 				if text, _ = found.(string); text == "" {
-					return pipesRefuse("TargetParameters.EventBridgeEventBusParameters.%s: %v does not lead to a string in the event.", member, value)
+					return nil, pipesRefuse("TargetParameters.%s.%s: %v does not lead to a string in the event.", parameters, member, value)
 				}
 			}
 			resolved[i] = text
 		}
 		if list {
-			entry[member] = resolved
+			out[member] = resolved
 		} else {
-			entry[member] = resolved[0]
+			out[member] = resolved[0]
 		}
 	}
+	return out, nil
+}
+
+// putEvent puts one event whose detail is the item on a custom bus. The rules
+// it matches deliver with the authority of the pipe's role.
+func (p *pipe) putEvent(bus string, item pipesItem, detail []byte) error {
+	parameters, err := p.dynamic("EventBridgeEventBusParameters", item)
+	if err != nil {
+		return err
+	}
+	source, _ := p.q.pipesResource(p.text("Source"))
+	entry := map[string]any{"Source": "Pipe " + p.text("Name"), "DetailType": "Event from aws:" + source, "Detail": string(detail)}
+	maps.Copy(entry, parameters)
 	if text, set := entry["Time"].(string); set {
 		when, err := time.Parse(time.RFC3339, text)
 		if err != nil {
@@ -829,12 +1013,8 @@ func (p *pipe) putEvent(bus string, item pipesItem, detail []byte) error {
 	now := p.q.now()
 	router := &eventsRouter{q: p.q, tx: p.tx, decide: decide, at: now.Format(time.RFC3339Nano)}
 	_, failure, err := router.publish(bus, entry, now)
-	var refused *fault
-	if errors.As(err, &refused) {
-		return pipesRefuse("%s", refused.message)
-	}
 	if failure != nil {
 		return pipesRefuse("%v: %v", failure["ErrorCode"], failure["ErrorMessage"])
 	}
-	return err
+	return pipesFault(err)
 }

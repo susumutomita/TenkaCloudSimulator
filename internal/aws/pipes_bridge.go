@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"sync"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
@@ -11,6 +12,7 @@ import (
 // LocalPipes connects EventBridge Pipes to the native SQS, SNS, Lambda and IAM
 // stores. gateway is read per invocation.
 func LocalPipes(gateway func() *Gateway) *catalog.PipesServices {
+	var turn sync.Mutex // The runtime runs two functions at once; pipes leave one to other callers.
 	return &catalog.PipesServices{
 		Role: pipesRole,
 		Queue: func(ctx context.Context, tx *sql.Tx, region, queue string) error {
@@ -28,10 +30,10 @@ func LocalPipes(gateway func() *Gateway) *catalog.PipesServices {
 			}
 			return deliveryRefusal(err)
 		},
+		EventBytes: elbEventBytes,
 		Invoke: func(ctx context.Context, region, roleARN, function string, event []byte) ([]byte, error) {
-			if len(event) > elbEventBytes {
-				return nil, &catalog.EventDeliveryFailure{Reason: "The batch exceeds the local 256 KiB Lambda event limit; use a smaller BatchSize."}
-			}
+			turn.Lock()
+			defer turn.Unlock()
 			refuse := func(reason string) ([]byte, error) {
 				return nil, &catalog.EventDeliveryFailure{Reason: "The function " + function + " " + reason}
 			}

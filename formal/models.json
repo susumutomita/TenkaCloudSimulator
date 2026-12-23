@@ -6693,6 +6693,7 @@
         "internal/aws/lattice_target.go",
         "internal/aws/catalog/models/pipes.json",
         "internal/aws/catalog/pipes.go",
+        "internal/aws/catalog/pipes_stream.go",
         "internal/aws/pipes_bridge.go",
         "internal/aws/catalog/healthlake_fhir.go",
         "internal/aws/catalog/healthlake_jobs.go",

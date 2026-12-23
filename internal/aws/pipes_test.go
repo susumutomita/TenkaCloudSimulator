@@ -14,7 +14,8 @@ import (
 )
 
 // A pipe really moves messages: the filter drops one, the enrichment function
-// changes the other and the target queue receives it. When the target is gone,
+// changes the other and the target queue receives it. A batch larger than the
+// event of one call is cut, so no message is lost to it. When the target is gone,
 // the message stays in the source queue until its redrive policy moves it.
 func TestPipesRelayQueueMessagesOrLeaveThemToTheDeadLetterQueue(t *testing.T) {
 	db, functions, identities := lambdaState(t)
@@ -76,7 +77,7 @@ func TestPipesRelayQueueMessagesOrLeaveThemToTheDeadLetterQueue(t *testing.T) {
 		t.Fatal("log destination refused without its name", refused)
 	}
 	call(core.Administrator, 200, "POST", "orders", `{`+definition+`,"SourceParameters":{"FilterCriteria":{"Filters":[{"Pattern":"{\"body\":{\"status\":[\"PAID\"]}}"}]}},
-		"Enrichment":"arn:aws:lambda:us-east-1:000000000000:function:price","EnrichmentParameters":{"InputTemplate":"{\"id\": <$.body.id>}"}}`)
+		"Enrichment":"arn:aws:lambda:us-east-1:000000000000:function:price","EnrichmentParameters":{"InputTemplate":"{\"id\": <$.body.id>, \"note\": \"<$.body.note>\"}"}}`)
 
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan struct{})
@@ -107,6 +108,24 @@ func TestPipesRelayQueueMessagesOrLeaveThemToTheDeadLetterQueue(t *testing.T) {
 	send(`{"status":"NEW","id":6}`)
 	send(`{"status":"PAID","id":7}`)
 	arrives("done", `{"id":7,"total":42}`)
+
+	call(core.Administrator, 200, "POST", "orders/stop", "")
+	for range 10 {
+		send(`{"status":"PAID","id":9,"note":"` + strings.Repeat("x", 30<<10) + `"}`)
+	}
+	call(core.Administrator, 200, "POST", "orders/start", "")
+	count := func(queue string) int {
+		waiting, held, err := queues.Counts("us-east-1", SQSQueue{Name: queue})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return int(waiting + held)
+	}
+	for deadline := time.Now().Add(20 * time.Second); count("orders") > 0 && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+	}
+	if done, dead := count("done"), count("dead"); done != 11 || dead != 0 {
+		t.Fatalf("a batch over the limit: %d done, %d dead", done, dead)
+	}
 
 	call(core.Administrator, 200, "PUT", "orders", `{`+role+`,"Enrichment":"","Target":"`+sqs+`gone"}`)
 	send(`{"status":"PAID","id":8}`)
