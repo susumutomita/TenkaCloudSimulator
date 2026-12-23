@@ -116,10 +116,10 @@ func TestLocalSAMLSetupSeparatePrivateFilesAndCleanup(t *testing.T) {
 	if _, _, err := localSAMLSetupWorkspace(fixture); err == nil {
 		t.Fatal("reused an existing fixture directory")
 	}
-	if err := localSAMLSetupWrite(root, "login-code", []byte("synthetic\n")); err != nil {
+	if err := files.write("login-code", []byte("synthetic\n")); err != nil {
 		t.Fatal(err)
 	}
-	if err := localSAMLSetupWrite(root, "login-code", []byte("change")); err == nil {
+	if err := files.write("login-code", []byte("change")); err == nil {
 		t.Fatal("overwrote a credential file")
 	}
 	private, err := root.Lstat("login-code")
@@ -227,7 +227,7 @@ func TestLocalSAMLSetupDoesNotDeleteUnownedFilesInFixtureDirectory(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := localSAMLSetupWrite(files.root, "login-code", []byte("synthetic")); err != nil {
+	if err := files.write("login-code", []byte("synthetic")); err != nil {
 		t.Fatal(err)
 	}
 	for _, foreign := range []string{"notes", "state.sqlite", "state.sqlite-journal", "state.sqlite-wal", "state.sqlite-shm"} {
