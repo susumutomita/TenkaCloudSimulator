@@ -396,7 +396,8 @@ type nfwRule struct {
 	application          string // HTTP or TLS when the rule needs that protocol
 	priority             int
 	alert, noalert       bool
-	sid, rev             int
+	sid                  uint64
+	rev                  int
 	message              string
 	established, server  *bool
 	portless             bool // both ports are any
@@ -480,7 +481,7 @@ func (t nfwText) compile(strict bool, addresses, ports *nfwSets) (nfwRule, error
 			if err != nil {
 				return fail("the sid %s", value)
 			}
-			sid, r.sid = value, int(number)
+			sid, r.sid = value, number
 		case "priority:":
 			if r.priority, err = strconv.Atoi(value); err != nil || r.priority < 1 || r.priority > 65535 || strict {
 				return fail("the priority %s, which takes 1 to 65535 and no STRICT_ORDER", value)
