@@ -27,6 +27,9 @@ const (
 	grafanaPanelPoints = 300
 	// grafanaPanelSeries is how many lines one panel can show and still be read.
 	grafanaPanelSeries = 8
+	// grafanaPanelWork bounds the ampWork of all points of a panel, about
+	// three seconds of one core.
+	grafanaPanelWork = 10_000_000
 )
 
 const grafanaPanelNotice = "Evaluated by this simulator from the samples stored in its local Amazon Managed Service for Prometheus workspace. No Grafana server, dashboard or Grafana HTTP API took part, and the named user did not sign in."
@@ -130,41 +133,7 @@ func (q *request) grafanaPanel(raw string) (grafanaPanel, error) {
 	if err != nil {
 		return panel, grafanaQueryFailure(err)
 	}
-	// One read transaction sees the grants, the role's policy and the samples together.
-	tx, err := q.e.store.db.BeginTx(q.ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return panel, err
-	}
-	defer tx.Rollback()
-	stored, err := grafanaFind(tx, workspace)
-	if err != nil {
-		return panel, err
-	}
-	err = tx.QueryRowContext(q.ctx, "SELECT role FROM aws_grafana_permissions WHERE workspace_arn=? AND user_type='SSO_USER' AND user_id=?", workspace, panel.UserID).Scan(&panel.Role)
-	if errors.Is(err, sql.ErrNoRows) {
-		return panel, &fault{kind: "denied", message: "The user has no role of its own in this workspace; membership in a group is not known here."}
-	}
-	if err != nil {
-		return panel, err
-	}
-	if sources, _ := stored.Document["dataSources"].([]any); !slices.Contains(sources, any(panel.DataSource)) {
-		return panel, invalid("The workspace has no PROMETHEUS data source; add it to workspaceDataSources.")
-	}
-	if q.e.cfg.GrafanaRole == nil {
-		return panel, errors.New("no IAM composition for Grafana workspace roles")
-	}
-	role, _ := stored.Document["workspaceRoleArn"].(string)
-	allows, err := q.e.cfg.GrafanaRole(q.ctx, tx, role)
-	if err != nil {
-		return panel, err
-	}
-	if !allows("aps:QueryMetrics", prometheus) {
-		return panel, &fault{kind: "denied", message: "The policy of the workspace role does not allow aps:QueryMetrics on the Prometheus workspace."}
-	}
-	if _, err := ampWorkspaceRead(tx, prometheus); err != nil {
-		return panel, grafanaQueryFailure(err)
-	}
-	samples, err := ampLoad(tx, prometheus, start-ampLookback.Milliseconds(), end, q.now().UnixMilli())
+	samples, err := q.grafanaSamples(&panel, workspace, prometheus, start-ampLookback.Milliseconds(), end)
 	if err != nil {
 		return panel, err
 	}
@@ -172,9 +141,52 @@ func (q *request) grafanaPanel(raw string) (grafanaPanel, error) {
 	return panel, grafanaQueryFailure(err)
 }
 
+// grafanaSamples checks the grants and reads the samples in (from, to]. One
+// read transaction sees them together, and it ends here: the store has a
+// single connection, which no evaluation may hold.
+func (q *request) grafanaSamples(panel *grafanaPanel, workspace, prometheus string, from, to int64) ([]ampStored, error) {
+	tx, err := q.e.store.db.BeginTx(q.ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	stored, err := grafanaFind(tx, workspace)
+	if err != nil {
+		return nil, err
+	}
+	err = tx.QueryRowContext(q.ctx, "SELECT role FROM aws_grafana_permissions WHERE workspace_arn=? AND user_type='SSO_USER' AND user_id=?", workspace, panel.UserID).Scan(&panel.Role)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, &fault{kind: "denied", message: "The user has no role of its own in this workspace; membership in a group is not known here."}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if sources, _ := stored.Document["dataSources"].([]any); !slices.Contains(sources, any(panel.DataSource)) {
+		return nil, invalid("The workspace has no PROMETHEUS data source; add it to workspaceDataSources.")
+	}
+	if q.e.cfg.GrafanaRole == nil {
+		return nil, errors.New("no IAM composition for Grafana workspace roles")
+	}
+	role, _ := stored.Document["workspaceRoleArn"].(string)
+	allows, err := q.e.cfg.GrafanaRole(q.ctx, tx, role)
+	if err != nil {
+		return nil, err
+	}
+	if !allows("aps:QueryMetrics", prometheus) {
+		return nil, &fault{kind: "denied", message: "The policy of the workspace role does not allow aps:QueryMetrics on the Prometheus workspace."}
+	}
+	if _, err := ampWorkspaceRead(tx, prometheus); err != nil {
+		return nil, grafanaQueryFailure(err)
+	}
+	return ampLoad(tx, prometheus, from, to, q.now().UnixMilli())
+}
+
 // grafanaEvaluate runs the instant query of the Prometheus workspace at every
 // step of the range and joins the results that share a label set.
 func grafanaEvaluate(ctx context.Context, expr ampExpr, samples []ampStored, start, end, step int64) ([]grafanaSeries, error) {
+	if work, _, _ := ampWork(expr, samples); work > grafanaPanelWork/int((end-start)/step+1) {
+		return nil, invalid("query: evaluating it over this many series and points is more work than the simulator does for one panel; use fewer points or operators, or narrower matchers.")
+	}
 	series, index := []grafanaSeries{}, map[string]int{}
 	for at := start; at <= end; at += step {
 		if err := ctx.Err(); err != nil {

@@ -30,6 +30,9 @@ type ampNumber struct{ value float64 }
 type ampMatcher struct {
 	name, op, value string
 	re              *regexp.Regexp
+	// known keeps the answer of re for each value: an expression asks for the
+	// same labels again at every instant it is evaluated at.
+	known map[string]bool
 }
 
 type ampSelector struct{ matchers []ampMatcher }
@@ -394,7 +397,7 @@ func (p *ampParser) selector(name string) (ampExpr, error) {
 			if err != nil {
 				return nil, ampBadQuery("invalid regular expression %q", value.text)
 			}
-			m.re = re
+			m.re, m.known = re, map[string]bool{}
 		}
 		sel.matchers = append(sel.matchers, m)
 		if n := p.next(); n.text == "}" {
@@ -421,10 +424,23 @@ func (m ampMatcher) matches(value string) bool {
 		return value == m.value
 	case "!=":
 		return value != m.value
-	case "=~":
-		return m.re.MatchString(value)
 	}
-	return !m.re.MatchString(value)
+	found, asked := m.known[value]
+	if !asked {
+		found = m.re.MatchString(value)
+		m.known[value] = found
+	}
+	return found == (m.op == "=~")
+}
+
+// accepts reports whether every matcher holds for the labels of a series.
+func (e *ampSelector) accepts(labels []ampLabel) bool {
+	for _, m := range e.matchers {
+		if !m.matches(ampLabelValue(labels, m.name)) {
+			return false
+		}
+	}
+	return true
 }
 
 // ampStored is one stored series with its samples in time order.
@@ -454,6 +470,40 @@ func ampLabelValue(labels []ampLabel, name string) string {
 	return ""
 }
 
+// ampWork estimates the work of evaluating expr once over series, in units
+// that took about 0.3 µs when measured: 1 for every series a matcher or an
+// operator visits, and 4 for every label an operator writes into a key, where
+// 128 bytes of a label count as another label. count and labels describe the
+// vector the expression passes on.
+func ampWork(expr ampExpr, series []ampStored) (work, count, labels int) {
+	keyed := true
+	switch e := expr.(type) {
+	case *ampSelector:
+		for _, s := range series {
+			if e.accepts(s.labels) {
+				count++
+				for _, l := range s.labels {
+					labels += 1 + (len(l.Name)+len(l.Value))/128
+				}
+			}
+		}
+		return len(series) * len(e.matchers), count, labels
+	case *ampNegate:
+		work, count, labels = ampWork(e.expr, series)
+	case *ampAggregate:
+		work, count, labels = ampWork(e.expr, series)
+		keyed = e.without || len(e.grouping) > 0
+	case *ampBinary:
+		work, count, labels = ampWork(e.lhs, series)
+		w, c, l := ampWork(e.rhs, series)
+		work, count, labels = work+w, count+c, labels+l
+	}
+	if keyed {
+		work += 4 * labels
+	}
+	return work + count, count, labels
+}
+
 // ampEval evaluates an expression at instant t (milliseconds) over the
 // given series.
 func ampEval(expr ampExpr, series []ampStored, t int64) (ampValue, error) {
@@ -476,14 +526,7 @@ func ampEval(expr ampExpr, series []ampStored, t int64) (ampValue, error) {
 	case *ampSelector:
 		var out []ampSample
 		for _, s := range series {
-			matched := true
-			for _, m := range e.matchers {
-				if !m.matches(ampLabelValue(s.labels, m.name)) {
-					matched = false
-					break
-				}
-			}
-			if !matched {
+			if !e.accepts(s.labels) {
 				continue
 			}
 			// The latest sample in the lookback window (t-5m, t].

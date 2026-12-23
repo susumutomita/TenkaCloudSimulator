@@ -191,11 +191,13 @@ function MetricsPanel({request, region, id, busy, t}) {
         xScaleType="time" xDomain={panel.domain} height={240} hideFilter hideLegend={panel.series.length < 2}
         xTitle={t('Time (UTC)', '時刻 (UTC)')} xTickFormatter={value => value.toISOString().slice(11, 16)}
         ariaLabel={t('Values of the query over time', 'クエリの値の推移')}
-        empty={<Box textAlign="center">{t('No samples in this time range', 'この時間範囲にサンプルはありません')}</Box>}
+        empty={<Box textAlign="center">{panel.series.length
+          ? t('The query has values in this time range, but all are NaN or infinite and cannot be drawn', 'この時間範囲に値はありますが、すべて NaN または無限大のため描画できません')
+          : t('No samples in this time range', 'この時間範囲にサンプルはありません')}</Box>}
         i18nStrings={{legendAriaLabel: t('Legend', '凡例'), detailPopoverDismissAriaLabel: t('Close', '閉じる'), chartAriaRoleDescription: t('line chart', '折れ線グラフ'),
           xAxisAriaRoleDescription: t('x axis', 'X 軸'), yAxisAriaRoleDescription: t('y axis', 'Y 軸')}}/>}
       {panel && <Table items={panel.series} trackBy="title" variant="embedded" empty={<Box>{t('No series', '系列はありません')}</Box>}
-        header={<Header variant="h3" description={t('The line joins neighbouring points, also across steps without a sample.', '線は隣り合う点を結びます。サンプルのない区間もつながって見えます。')}>{t('Latest values', '最新の値')}</Header>}
+        header={<Header variant="h3" description={t('The line joins neighbouring points, also across steps without a sample or with a NaN or infinite value.', '線は隣り合う点を結びます。サンプルのない区間や、値が NaN または無限大の区間もつながって見えます。')}>{t('Latest values', '最新の値')}</Header>}
         columnDefinitions={[
           {id: 'series', header: t('Series', '系列'), minWidth: 240, cell: line => line.title},
           {id: 'latest', header: t('Value', '値'), minWidth: 100, cell: line => line.latest},

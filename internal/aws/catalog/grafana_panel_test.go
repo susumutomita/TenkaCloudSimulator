@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 )
@@ -61,6 +62,19 @@ func TestGrafanaPanelShowsStoredPrometheusSamples(t *testing.T) {
 	g.refused("a user without a role", before, panel("userId", stranger), 403, "AccessDeniedException")
 	g.refused("a workspace without the data source", before, panel("workspaceId", bare), 400, "ValidationException")
 	g.refused("too many points", before, panel("start", fmt.Sprint(at-grafanaPanelPoints*60)), 400, "ValidationException")
+	many := make([]ampStored, 1000)
+	for i := range many {
+		many[i].labels = []ampLabel{{"__name__", "up"}, {"instance", fmt.Sprint(i)}}
+	}
+	for query, allowed := range map[string]bool{"sum(up)": true, `sum({__name__!=""}` + strings.Repeat("+1", 100) + ")": false} {
+		expr, err := ampParse(query)
+		if err == nil {
+			_, err = grafanaEvaluate(t.Context(), expr, many, 0, (grafanaPanelPoints-1)*1000, 1000)
+		}
+		if (err == nil) != allowed {
+			t.Fatal(query, err)
+		}
+	}
 	g.refused("a constant", before, panel("query", "1"), 400, "ValidationException")
 	roleAllows = false
 	g.refused("a workspace role without the action", before, panel(), 403, "AccessDeniedException")

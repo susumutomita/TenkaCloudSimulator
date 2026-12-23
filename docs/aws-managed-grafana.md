@@ -56,10 +56,10 @@ Simulator rules and limits:
 - The request names the user, because no identity store or sign-in exists here. Naming proves nothing, so the caller's own policy must allow everything the answer discloses. AWS asks only the signed-in user's Grafana role and the workspace role.
 - Only a role given to the user itself (`SSO_USER`) counts. A role held through a group is not known, since no group membership is stored.
 - A trust policy statement with a condition, such as `aws:SourceAccount`, is not evaluated and does not count as trust.
-- At most 300 points per series and 8 series; more is refused, not cut. A query that selects no series, such as `1`, is refused because it shows no stored data.
+- At most 300 points per series and 8 series; more is refused, not cut. So is a query whose evaluation would take too much work: the bound grows with the points, the operators, the stored series the matchers scan and the labels of those they select, and is about three seconds of one core. A query that selects no series, such as `1`, is refused because it shows no stored data.
 - `PROMETHEUS` is the only data source that can be queried. A workspace may list the others; nothing reads them, including `CLOUDWATCH`.
 
-In the console, the **Metrics panel** of a workspace sends this request for the last 15 minutes, hour, 6 hours or 24 hours and draws the points as a line chart, with the newest value of each series in a table. The line joins neighbouring points, also across steps without a sample.
+In the console, the **Metrics panel** of a workspace sends this request for the last 15 minutes, hour, 6 hours or 24 hours and draws the points as a line chart, with the newest value of each series in a table. The line joins neighbouring points, also across steps without a sample and across values that cannot be drawn (`NaN`, `+Inf` and `-Inf`); the table shows such a value when it is the newest.
 
 ## IAM
 
