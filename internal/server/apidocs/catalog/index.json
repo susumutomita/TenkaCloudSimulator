@@ -625,7 +625,7 @@
  {
   "model": "gameliftstreams",
   "official": 24,
-  "operations": 17,
+  "operations": 22,
   "protocol": "rest-json",
   "title": "Amazon GameLift Streams"
  },

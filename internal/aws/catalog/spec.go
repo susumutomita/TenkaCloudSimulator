@@ -33,8 +33,9 @@ const (
 // Lookup names the input member that identifies the resource (an ARN, name or
 // identifier as permitted by the official pattern). Fields limits which input
 // members an Update may change. Filters maps list-request members to stored
-// resource members compared for equality. ListValue selects the stored member
-// rendered when the official list output is a list of strings.
+// resource members, or dotted paths into them, compared for equality.
+// ListValue selects the stored member rendered when the official list output
+// is a list of strings.
 type Op struct {
 	Name string
 	// Handle implements a service-owned operation against its own state.
@@ -67,9 +68,9 @@ type Op struct {
 	Filters   map[string]string
 	ListValue string
 
-	// AuthorizeParent binds a child Read, Put, Create or List to its resolved
-	// parent's ARN. The child ARN remains an internal storage identity, not an
-	// IAM target.
+	// AuthorizeParent binds a child Read, Put, Create, Update or List to its
+	// resolved parent's ARN. The child ARN remains an internal storage
+	// identity, not an IAM target.
 	AuthorizeParent bool
 	// Ancestor names the input member that identifies the parent's own
 	// parent (for a destination under an ingestion, the app bundle). The

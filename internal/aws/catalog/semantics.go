@@ -1407,9 +1407,6 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
-	if err := q.glsApplicationContent(tx, &r); err != nil {
-		return nil, err
-	}
 	if err := q.checkRDSPrivatePostgresTopology(tx, r); err != nil {
 		return nil, err
 	}
@@ -2302,7 +2299,7 @@ func (q *request) list() (map[string]any, error) {
 			miDatastoreStatus(document, q.now())
 		}
 		for member, stored := range q.op.Filters {
-			if want, ok := q.input[member]; ok && fmt.Sprint(document[stored]) != fmt.Sprint(want) {
+			if want, ok := q.input[member]; ok && fmt.Sprint(lookupPath(document, stored)) != fmt.Sprint(want) {
 				keep = false
 			}
 		}

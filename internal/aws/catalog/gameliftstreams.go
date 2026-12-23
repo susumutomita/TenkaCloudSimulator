@@ -12,13 +12,15 @@ import (
 )
 
 // Amazon GameLift Streams (gameliftstreams): the control plane of
-// applications and stream groups. An application is created READY when its
-// executable exists in a local S3 bucket of the same Region and ERROR
-// (accessDenied) otherwise; nothing is copied, cached or replicated. Stream
-// groups keep their locations, capacities and application associations, and
-// expire 365 days after creation, evaluated on read against the engine
-// clock. No compute is provisioned and no media is streamed: every stream
-// session operation answers UnknownOperationException with HTTP 501.
+// applications, stream groups and stream sessions. An application is created
+// READY when its executable exists in a local S3 bucket of the same Region
+// and ERROR (accessDenied) otherwise; nothing is copied, cached or
+// replicated. Stream groups keep their locations, capacities and application
+// associations, and expire 365 days after creation, evaluated on read against
+// the engine clock. No compute is provisioned and no media is streamed: a
+// stream session is stored as ERROR (placementTimeout) and never runs, and
+// the connection and file export operations answer UnknownOperationException
+// with HTTP 501.
 // docs/aws-gameliftstreams.md lists every rule and where it comes from.
 const gameLiftStreamsModel = "gameliftstreams"
 
@@ -27,8 +29,10 @@ const (
 	// and stream groups per account and Region.
 	glsApplicationQuota = 20
 	glsStreamGroupQuota = 5
-	// The ListStreamGroups and ListApplications references: "Default value is 25."
+	// The reference of every list operation: "Default value is 25."
 	glsDefaultPage = 25
+	// A simulator bound: sessions are records that leave only with their group.
+	glsSessionLimit = 1000
 	// CreateStreamGroup reference: stream groups older than 180 days take no
 	// new application associations and expire when they are 365 days old.
 	glsAssociationAge = 180 * 24 * time.Hour
@@ -47,6 +51,8 @@ var (
 		"ap-northeast-1", "eu-central-1", "eu-west-1", "eu-west-2", "eu-north-1", "sa-east-1"}
 	// The RuntimeEnvironment member reference lists these pairs.
 	glsRuntimes = map[string][]string{"UBUNTU": {"22_04_LTS"}, "WINDOWS": {"2022"}, "PROTON": {"20250516", "20241007", "20230704"}}
+	// No session has exported files, so an ExportFilesStatus filter selects none.
+	glsSessionFilters = map[string]string{"Status": "Status", "ExportFilesStatus": "ExportFilesMetadata.Status"}
 )
 
 var gameLiftStreams = &Service{
@@ -59,9 +65,16 @@ var gameLiftStreams = &Service{
 		{Kind: "streamGroup", Shape: "GetStreamGroupOutput", Summary: "StreamGroupSummary", ID: "alnum:9:sg-",
 			ARN:       "arn:{partition}:gameliftstreams:{region}:{account}:streamgroup/{id}",
 			ARNMember: "Arn", IDMember: "Id", Limit: glsStreamGroupQuota},
+		// The status is what StartStreamSession documents when no capacity is
+		// found; 120 and 43200 are its documented defaults.
+		{Kind: "streamSession", Shape: "GetStreamSessionOutput", Summary: "StreamSessionSummary", ID: "alnum:13",
+			ARN:       "arn:{partition}:gameliftstreams:{region}:{account}:streamsession/{parent}/{id}",
+			ARNMember: "Arn", Parent: "streamGroup", Limit: glsSessionLimit, Aliases: map[string]string{"ApplicationIdentifier": "ApplicationArn"},
+			Generate: map[string]any{"StreamGroupId": "$parentId", "Status": "ERROR", "StatusReason": "placementTimeout",
+				"ConnectionTimeoutSeconds": 120, "SessionLengthSeconds": 43200, "CreatedAt": "$now", "LastUpdatedAt": "$now"}},
 	},
 	Ops: []Op{
-		{Name: "CreateApplication", Kind: Create, Resource: "application", Check: glsCheckApplication,
+		{Name: "CreateApplication", Kind: Create, Resource: "application", Check: glsCheckApplication, Record: (*request).glsApplicationContent,
 			AuthorizeResource: func(*request, string) string { return "*" }},
 		{Name: "GetApplication", Kind: Read, Resource: "application", Lookup: "Identifier"},
 		{Name: "ListApplications", Kind: List, Resource: "application", DefaultPage: glsDefaultPage, ListRequiresWildcard: true},
@@ -77,6 +90,19 @@ var gameLiftStreams = &Service{
 		{Name: "RemoveStreamGroupLocations", Kind: Update, Resource: "streamGroup", Lookup: "Identifier", Handle: (*request).glsRemoveLocations},
 		{Name: "AssociateApplications", Kind: Update, Resource: "streamGroup", Lookup: "Identifier", Handle: (*request).glsAssociate},
 		{Name: "DisassociateApplications", Kind: Update, Resource: "streamGroup", Lookup: "Identifier", Handle: (*request).glsDisassociate},
+		// The service authorization reference lists only the stream group for
+		// the operations on its sessions, and no resource for the account list.
+		// The offer in SignalRequest holds the client's ICE credentials: it is
+		// not kept. glsSession checks Locations; no session is placed in one.
+		{Name: "StartStreamSession", Kind: Create, Resource: "streamSession", Parent: "Identifier", AuthorizeChain: true, AuthorizeParent: true,
+			Accept: []string{"SignalRequest", "Locations"}, Record: (*request).glsSession},
+		{Name: "GetStreamSession", Kind: Read, Resource: "streamSession", Parent: "Identifier", AuthorizeChain: true, AuthorizeParent: true, Lookup: "StreamSessionIdentifier"},
+		{Name: "ListStreamSessions", Kind: List, Resource: "streamSession", Parent: "Identifier", AuthorizeChain: true, AuthorizeParent: true,
+			DefaultPage: glsDefaultPage, Filters: glsSessionFilters},
+		{Name: "ListStreamSessionsByAccount", Kind: List, Resource: "streamSession", EveryParent: true, ListRequiresWildcard: true,
+			DefaultPage: glsDefaultPage, Filters: glsSessionFilters},
+		{Name: "TerminateStreamSession", Kind: Update, Resource: "streamSession", Parent: "Identifier", AuthorizeChain: true, AuthorizeParent: true, Lookup: "StreamSessionIdentifier",
+			Touch: []string{"LastUpdatedAt"}, Set: map[string]any{"Status": "TERMINATED", "StatusReason": "apiTerminated"}},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
@@ -84,7 +110,8 @@ var gameLiftStreams = &Service{
 	Bounds: []string{
 		"CreateApplication checks that the executable exists in a local S3 bucket of the same Region: the application is READY when it does and ERROR with StatusReason accessDenied when it does not. Nothing is copied, cached or replicated, bucket policies are not evaluated, the executable's content is not inspected, and nothing is written to ApplicationLogOutputUri. Applications stored by an earlier version stay INITIALIZED and can be deleted but not associated.",
 		"Stream groups keep their locations, capacities and associations and are ACTIVE as soon as the creating request completes; they expire 365 days after creation. No compute is provisioned, so AllocatedCapacity and IdleCapacity are never reported and the per-location GPU quotas are not enforced. The primary location is the request's Region, which must be a streaming location; the four primary-location endpoints are not enforced.",
-		"Stream sessions, their connections and file exports (StartStreamSession, GetStreamSession, ListStreamSessions, ListStreamSessionsByAccount, TerminateStreamSession, CreateStreamSessionConnection, ExportStreamSessionFiles) return UnknownOperationException with HTTP 501: the simulator streams no media and holds no WebRTC signaling.",
+		"A stream session is a record that never streams. StartStreamSession requires an ACTIVE stream group, an associated application and locations of the group, then answers ERROR with StatusReason placementTimeout at once, without waiting for the documented timeout, because no location has capacity. No session is ever ACTIVATING, ACTIVE or CONNECTED, and none has a Location, SignalResponse, WebSdkProtocolUrl, log file or exported files. SignalRequest is not parsed, stored or returned. TerminateStreamSession sets TERMINATED with apiTerminated. A stream group keeps at most 1000 sessions (a simulator bound), which are deleted with it.",
+		"CreateStreamSessionConnection and ExportStreamSessionFiles return UnknownOperationException with HTTP 501: the simulator holds no WebRTC signaling, and no session produces files.",
 		"IAM condition keys (aws:RequestTag, aws:TagKeys, aws:ResourceTag) are not evaluated.",
 	},
 }
@@ -178,11 +205,35 @@ func glsExecutableKey(document map[string]any) (string, string) {
 	return match[1], prefix + strings.ReplaceAll(executable, `\`, "/")
 }
 
+// glsSession checks a new stream session against its stream group and names
+// its application by ARN.
+func (q *request) glsSession(tx *sql.Tx, r *row) error {
+	group, err := find(tx, gameLiftStreamsModel, r.Region, "streamGroup", "", r.Parent)
+	if errors.Is(err, sql.ErrNoRows) {
+		return glsNotFound("Stream group %s no longer exists.", r.Parent)
+	}
+	if err != nil {
+		return err
+	}
+	if err := q.glsRequireActive(group); err != nil {
+		return err
+	}
+	identifier, _ := r.Document["ApplicationArn"].(string)
+	app, err := q.glsApplication(tx, identifier, "")
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(glsStrings(group.Document["AssociatedApplications"]), app.ARN) {
+		return glsValidation("Application %s is not associated with stream group %s; associate it before starting a stream session.", app.ID, group.ID)
+	}
+	r.Document["ApplicationArn"] = app.ARN
+	return glsRequireLocations(group, glsStrings(q.input["Locations"]))
+}
+
 // glsApplicationContent sets a new application's status from the local S3
-// store in the create transaction. Without the bridge the application stays
-// INITIALIZED.
+// store. Without the bridge the application stays INITIALIZED.
 func (q *request) glsApplicationContent(tx *sql.Tx, r *row) error {
-	if r.Service != gameLiftStreamsModel || r.Kind != "application" || q.e.cfg.GameLiftStreamsContent == nil {
+	if q.e.cfg.GameLiftStreamsContent == nil {
 		return nil
 	}
 	bucket, key := glsExecutableKey(r.Document)
@@ -303,6 +354,17 @@ func glsLocationsOf(document map[string]any) []map[string]any {
 		}
 	}
 	return out
+}
+
+// glsRequireLocations refuses a location the stream group does not have.
+func glsRequireLocations(group row, names []string) error {
+	current := glsLocationsOf(group.Document)
+	for _, name := range names {
+		if !slices.ContainsFunc(current, func(location map[string]any) bool { return location["LocationName"] == name }) {
+			return glsValidation("Location %s is not in stream group %s.", name, group.ID)
+		}
+	}
+	return nil
 }
 
 func glsAnyList[T any](items []T) []any {
@@ -709,7 +771,8 @@ func (q *request) glsDeleteStreamGroup() (map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		// DeleteStreamGroup removes every association that refers to the group.
+		// DeleteStreamGroup removes all information related to the group: its
+		// sessions and every association that refers to it.
 		for _, arn := range glsStrings(group.Document["AssociatedApplications"]) {
 			app, err := findARN(tx, gameLiftStreamsModel, arn)
 			if err != nil {
@@ -719,6 +782,9 @@ func (q *request) glsDeleteStreamGroup() (map[string]any, error) {
 			if err := updateRow(tx, app); err != nil {
 				return err
 			}
+		}
+		if err := deleteChildren(tx, group.Service, group.Region, group.ID, q.children(q.resource())); err != nil {
+			return err
 		}
 		return deleteRow(tx, group)
 	})
@@ -793,16 +859,13 @@ func (q *request) glsRemoveLocations() (map[string]any, error) {
 		if err := q.glsRequireActive(group); err != nil {
 			return err
 		}
-		current := glsLocationsOf(group.Document)
-		for _, name := range removing {
-			if name == group.Region {
-				return glsValidation("Location %s is the primary location of stream group %s and cannot be removed.", name, group.ID)
-			}
-			if !slices.ContainsFunc(current, func(location map[string]any) bool { return location["LocationName"] == name }) {
-				return glsValidation("Location %s is not in stream group %s.", name, group.ID)
-			}
+		if slices.Contains(removing, group.Region) {
+			return glsValidation("Location %s is the primary location of stream group %s and cannot be removed.", group.Region, group.ID)
 		}
-		kept := slices.DeleteFunc(current, func(location map[string]any) bool {
+		if err := glsRequireLocations(group, removing); err != nil {
+			return err
+		}
+		kept := slices.DeleteFunc(glsLocationsOf(group.Document), func(location map[string]any) bool {
 			return slices.Contains(removing, location["LocationName"].(string))
 		})
 		group.Document["LocationStates"] = glsAnyList(kept)
