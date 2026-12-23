@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
 	"testing"
 	"time"
 )
@@ -12,12 +13,14 @@ import (
 // refuses them while broken is set.
 type schedulerFixture struct {
 	*harness
+	worker *scheduleWorker
 	broken bool
 	sent   []string
 }
 
 func newSchedulerFixture(t *testing.T) *schedulerFixture {
 	f := &schedulerFixture{harness: newHarness(t, eventBridgeScheduler)}
+	f.worker = &scheduleWorker{e: f.engine}
 	f.engine.cfg.Scheduler = &SchedulerTargets{
 		Role: func(context.Context, *sql.Tx, string) (func(string, string) bool, error) {
 			return func(string, string) bool { return true }, nil
@@ -29,6 +32,7 @@ func newSchedulerFixture(t *testing.T) *schedulerFixture {
 			f.sent = append(f.sent, fmt.Sprint(queue, " ", body, " ", attributes["EXHAUSTED_RETRY_CONDITION"], attributes["RETRY_ATTEMPTS"]))
 			return "id", nil
 		},
+		Function: func(context.Context, *sql.Tx, string) error { return nil },
 	}
 	return f
 }
@@ -52,7 +56,7 @@ func (f *schedulerFixture) at(clock string, want ...string) {
 		f.t.Fatal(err)
 	}
 	f.now, f.sent = now, nil
-	f.engine.invokeDue(context.Background(), make(chan func(context.Context), 1))
+	f.worker.invokeDue(context.Background())
 	if fmt.Sprint(f.sent) != fmt.Sprint(want) {
 		f.t.Fatalf("at %s the queues got %q, want %q", clock, f.sent, want)
 	}
@@ -86,6 +90,69 @@ func TestSchedulesInvokeTheirTargetAtTheirTimes(t *testing.T) {
 	expect(t, f.schedule("POST", "universal", "rate(1 hour)", universal), 400, "ValidationException")
 	f.policy.deny["iam:PassRole"] = true
 	expect(t, f.schedule("POST", "denied", "rate(1 hour)", nil), 403, "AccessDeniedException")
+}
+
+func TestSchedulesSurviveStopsAndLoad(t *testing.T) {
+	f := newSchedulerFixture(t)
+	target := func(arn string, more map[string]any) map[string]any {
+		out := map[string]any{"Arn": arn, "RoleArn": "arn:aws:iam::000000000000:role/clock"}
+		maps.Copy(out, more)
+		return map[string]any{"Target": out, "ActionAfterCompletion": "DELETE"}
+	}
+	update := func(members map[string]any) {
+		t.Helper()
+		expect(t, f.schedule("PUT", "once", "at(2026-11-06T12:10:00)", members), 200, "")
+	}
+	// A one-time schedule that a stop skipped is invoked by an update, once,
+	// and again only when it is enabled again.
+	expect(t, f.schedule("POST", "once", "at(2026-11-06T12:10:00)", nil), 200, "")
+	f.at("2026-11-06T12:00:01Z")
+	f.at("2026-11-06T13:00:00Z")
+	update(nil)
+	f.at("2026-11-06T13:00:01Z", "work 2026-11-06T12:10:00Z ")
+	update(map[string]any{"Description": "done"})
+	f.at("2026-11-06T13:00:02Z")
+	update(map[string]any{"State": "DISABLED"})
+	update(nil)
+	f.at("2026-11-06T13:00:03Z", "work 2026-11-06T12:10:00Z ")
+
+	// New times go before a full batch of retries, and are late but not skipped.
+	f.broken = true
+	for n := range schedulerBatch {
+		expect(t, f.schedule("POST", fmt.Sprint("failing-", n), "at(2026-11-06T13:00:00)", nil), 200, "")
+	}
+	f.at("2026-11-06T13:00:04Z")
+	expect(t, f.schedule("POST", "well", "at(2026-11-06T13:00:06)", target("arn:aws:sqs:us-east-1:000000000000:well", nil)), 200, "")
+	f.now, f.sent = f.now.Add(time.Hour), nil
+	f.worker.seen = f.now // The loop was busy all the time.
+	f.worker.invokeDue(context.Background())
+	if len(f.sent) != schedulerBatch || f.sent[0] != "well {} " {
+		t.Fatal(len(f.sent), f.sent)
+	}
+	f.worker.invokeDue(context.Background()) // The last retry.
+
+	// An accepted event outlives a stop during the run of its function.
+	expect(t, f.schedule("POST", "function", "at(2026-11-06T13:00:00)", target("arn:aws:lambda:us-east-1:000000000000:function:tick", nil)), 200, "")
+	f.worker.invokeDue(context.Background())
+	expect(t, f.rest("scheduler", "GET", "/schedules/function", nil), 404, "ResourceNotFoundException")
+	for run, want := range []string{"Lambda accepted the event; its function has not ended yet.", "The function ran without an error."} {
+		ctx, stop := context.WithCancel(context.Background())
+		defer stop()
+		f.engine.cfg.Scheduler.Run = func(context.Context, string, []byte) error {
+			if run == 0 {
+				stop()
+			}
+			return ctx.Err()
+		}
+		ended := f.engine.runAcceptedEvent(ctx, int64(run+1))
+		attempts, err := f.engine.ScheduleAttempts(context.Background(), ScheduleAttemptsQuery{"us-east-1"})
+		if err != nil || ended != (run == 1) || attempts["attempts"][0].Detail != want {
+			t.Fatal(ended, attempts["attempts"][0], err)
+		}
+	}
+
+	reserved := map[string]any{"EventBridgeParameters": map[string]any{"Source": "aws.ec2", "DetailType": "tick"}}
+	expect(t, f.schedule("POST", "reserved", "rate(1 hour)", target("arn:aws:events:us-east-1:000000000000:event-bus/orders", reserved)), 400, "ValidationException")
 }
 
 func TestCronFollowsTheOfficialExamplesAndClockChanges(t *testing.T) {

@@ -44,10 +44,10 @@ var eventBridgeScheduler = &Service{
 	},
 	Bounds: []string{
 		"Schedules run: while the simulator process runs, a worker checks once per second for schedules whose time has come and invokes the target with the execution role of the schedule, which must trust scheduler.amazonaws.com and allow the call. Every attempt is recorded as DELIVERED, FAILED or SKIPPED; the team operator reads the newest records with POST /_simulator/v1/scheduler/invocations.",
-		"Expressions: at(yyyy-mm-ddThh:mm:ss), rate(value unit) and the six-field cron form with , - * ? / L W #, in the time zone of the schedule. A time that clocks skip in spring is not invoked, and one they show twice in autumn is invoked once, at the second. StartDate and EndDate are inclusive and at() ignores them. A rate schedule without StartDate is first invoked at its creation. An enabled at() schedule whose time already passed when it is created or updated is invoked at once, but never twice for the same time.",
-		"A time that came while the simulator was stopped is not replayed: it is recorded as SKIPPED, and the schedule continues with its next time. A schedule whose last time was skipped is kept, whatever ActionAfterCompletion says.",
+		"Expressions: at(yyyy-mm-ddThh:mm:ss), rate(value unit) and the six-field cron form with , - * ? / L W #, in the time zone of the schedule. A time that clocks skip in spring is not invoked, and one they show twice in autumn is invoked once, at the second. StartDate and EndDate are inclusive and at() ignores them. A rate schedule without StartDate is first invoked at its creation. An enabled at() schedule whose time already passed when it is created or updated is invoked at once. After its invocation an update invokes it again only when it enables the disabled schedule or changes the time to another one that has passed.",
+		"A time that came while the simulator was stopped or its host suspended is not replayed: it is recorded as SKIPPED, and the schedule continues with its next time. A schedule whose last time was skipped is kept, whatever ActionAfterCompletion says, and updating a skipped one-time schedule invokes it at once. The worker makes at most 100 attempts per second, new times before retries; under more load times are invoked late, not skipped.",
 		"Targets: Standard SQS queues, Standard SNS topics, unqualified Lambda functions and custom event buses of the same Region and account. Universal targets (arn:aws:scheduler:::aws-sdk:...), every other templated target, the default event bus, FIFO queues and topics, and the EcsParameters, KinesisParameters, SageMakerPipelineParameters and SqsParameters structures are refused by name. Without Input the target receives {}.",
-		"Retries follow RetryPolicy (default 185 attempts within 86400 seconds) with a wait that doubles from 1 second to at most 10 minutes; a refused permission or a missing target is retried like any other failure. Exhausted invocations go to the DeadLetterConfig queue when the role allows sqs:SendMessage on it. A Lambda function counts as invoked once Lambda accepts the event: its own error is recorded but not retried.",
+		"Retries follow RetryPolicy (default 185 attempts within 86400 seconds) with a wait that doubles from 1 second to at most 10 minutes; a refused permission or a missing target is retried like any other failure. Exhausted invocations go to the DeadLetterConfig queue when the role allows sqs:SendMessage on it. A Lambda function counts as invoked once Lambda accepts the event: its own error is recorded but not retried. An accepted event is stored until its function has ended, so a function that a stop interrupts runs again at the next start; after 6 hours the event is discarded, and at most 1000 wait.",
 		"KmsKeyArn is refused, because schedules are not encrypted with a customer key. A schedule is at most 64 KiB, a Region holds 500 groups and a group 1000 schedules. A group is deleted together with its schedules at once, without the DELETING state; the default group of every Region cannot be deleted. ClientToken replays creations only.",
 	},
 }
@@ -108,6 +108,10 @@ func schedulerDefaults(document, defaults map[string]any) {
 	}
 }
 
+// schedulerSource is the official pattern of an event source without its
+// lookaheads, which the general check of the shapes cannot express.
+var schedulerSource = regexp.MustCompile(`^([/.\-_A-Za-z0-9].*|\$(\.[\w-]+(\[(\d+|\*)\])*)*)$`)
+
 func schedulerCheckTarget(target map[string]any) error {
 	for _, member := range []string{"EcsParameters", "KinesisParameters", "SageMakerPipelineParameters", "SqsParameters"} {
 		if _, sent := target[member]; sent {
@@ -120,6 +124,9 @@ func schedulerCheckTarget(target map[string]any) error {
 		return invalid("Target.EventBridgeParameters is required for an event bus target and belongs to no other target.")
 	}
 	if event {
+		if source := dataText(lookupPath(target, "EventBridgeParameters.Source")); !schedulerSource.MatchString(source) || strings.HasPrefix(source, "aws.") {
+			return invalid("Target.EventBridgeParameters.Source must match the official pattern and not begin with aws., which is reserved for AWS services.")
+		}
 		if _, err := parseEventDocument(input); err != nil {
 			return invalid("Target.Input of an event bus target must be one JSON object.")
 		}

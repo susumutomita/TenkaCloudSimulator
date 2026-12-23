@@ -26,7 +26,9 @@ Every Region has the group `default`, which is used when a schedule names no gro
 | `State` | A `DISABLED` schedule is not invoked. Enabling or updating plans the next time after that moment and drops an invocation that is waiting for its window or a retry. |
 | `ActionAfterCompletion` | `DELETE` removes the schedule after its last invocation has ended, retries included. |
 
-The worker looks once per second, within the documented precision of 60 seconds. A time that came while the simulator was stopped is not replayed: it is recorded as `SKIPPED` and the schedule goes on with its next time. A schedule whose last time was skipped is kept.
+The worker looks once per second, within the documented precision of 60 seconds. A time that came while the simulator was stopped or its host suspended is not replayed: it is recorded as `SKIPPED` and the schedule goes on with its next time. A schedule whose last time was skipped is kept; updating it while it is enabled invokes a skipped `at` time at once.
+
+The worker makes at most 100 attempts per second, new times before retries. Under more load a time is invoked late and never skipped, as AWS [describes for its invocation quota](https://docs.aws.amazon.com/scheduler/latest/UserGuide/scheduler-quotas.html).
 
 ## Targets
 
@@ -35,11 +37,11 @@ The worker looks once per second, within the documented precision of 60 seconds.
 | `arn:aws:sqs:{region}:000000000000:{queue}` (Standard) | `sqs:SendMessage` |
 | `arn:aws:sns:{region}:000000000000:{topic}` (Standard) | `sns:Publish`, and `sqs:SendMessage` on every subscribed queue, as for a [Publish](sns.md) call |
 | `arn:aws:lambda:{region}:000000000000:function:{name}` | `lambda:InvokeFunction` |
-| `arn:aws:events:{region}:000000000000:event-bus/{custom bus}` with `EventBridgeParameters` | `events:PutEvents`, and what the [targets of the matching rules](aws-eventbridge.md) need |
+| `arn:aws:events:{region}:000000000000:event-bus/{custom bus}` with `EventBridgeParameters`, whose `Source` must not begin with `aws.` | `events:PutEvents`, and what the [targets of the matching rules](aws-eventbridge.md) need |
 
 The role must exist and trust `scheduler.amazonaws.com`, without a condition, both when the schedule is written and at every invocation. The target is looked up only at the invocation. `Input` is delivered as given, after the [context attributes](https://docs.aws.amazon.com/scheduler/latest/UserGuide/managing-schedule-context-attributes.html) `<aws.scheduler.schedule-arn>`, `<aws.scheduler.scheduled-time>`, `<aws.scheduler.execution-id>` and `<aws.scheduler.attempt-number>` are replaced. It must be JSON for a Lambda function and a JSON object for an event bus. Without `Input` the target receives `{}`.
 
-A Lambda function counts as invoked once Lambda accepts the event. It then runs outside the schedule's transaction, two at a time; its error is written to the attempt record but not retried, and its output is not kept.
+A Lambda function counts as invoked once Lambda accepts the event. The event is stored in the same transaction, and its function runs afterwards, two at a time; an error of the function is written to the attempt record but not retried, and its output is not kept. The event stays stored until the function has ended: one that a stop or crash of the simulator interrupts runs again at the next start, because an [asynchronous invocation](https://docs.aws.amazon.com/lambda/latest/dg/invocation-async.html) can reach a function more than once. An event that waited for more than 6 hours, the Lambda default, is discarded and recorded so. At most 1000 events wait; beyond that the attempt fails with `TooManyRequestsException` and is retried.
 
 ## Retries and the dead-letter queue
 
@@ -66,7 +68,7 @@ Each has `scheduleArn`, `targetArn`, `executionId`, `scheduledTime`, `attempt`, 
 
 ## Decisions that are not sourced from an official page
 
-- An `at` time that is already past when an enabled schedule is written is invoked at once. The [troubleshooting page](https://docs.aws.amazon.com/scheduler/latest/UserGuide/troubleshooting.html) says so for enabling again. One time is never invoked twice.
+- An `at` time that is already past when an enabled schedule is written is invoked at once. The [troubleshooting page](https://docs.aws.amazon.com/scheduler/latest/UserGuide/troubleshooting.html) says so for enabling again, so enabling a disabled schedule after its time invokes it even when it was invoked before. Changing the time to another past one does the same. Any other update of an invoked schedule leaves it completed.
 - Every error of a target is retried; the documentation does not list errors that are not.
 - The contents of the default notification without `Input` are not documented; `{}` is what the Lambda guide describes.
 - The lengths of the waits between retries.

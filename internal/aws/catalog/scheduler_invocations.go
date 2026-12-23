@@ -14,9 +14,12 @@ import (
 
 // aws_scheduler_invocations holds the next planned invocation of every enabled
 // schedule and the failed ones that wait for a retry. A one-time schedule keeps
-// its row without a due time once it is finished, so an update can never
-// invoke it twice for the same time. scheduled is in seconds, due and started
-// (the first attempt) are in milliseconds since the epoch.
+// its row without a due time once its target was invoked, so an update that
+// leaves the time and the state as they are does not invoke it again. scheduled
+// is in seconds, due and started (the first attempt) are in milliseconds since
+// the epoch. aws_scheduler_events holds every event that Lambda accepted until
+// the run of its function has ended; attempt is the seq of its attempt record
+// and runner the RunSchedules call that runs it.
 const schedulerSchema = `CREATE TABLE IF NOT EXISTS aws_scheduler_invocations(
  schedule TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
  scheduled INTEGER NOT NULL, due INTEGER, execution TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
@@ -27,16 +30,20 @@ const schedulerSchema = `CREATE TABLE IF NOT EXISTS aws_scheduler_invocations(
  seq INTEGER PRIMARY KEY AUTOINCREMENT, region TEXT NOT NULL, schedule TEXT NOT NULL, target TEXT NOT NULL,
  execution TEXT NOT NULL, scheduled TEXT NOT NULL, attempt INTEGER NOT NULL,
  status TEXT NOT NULL CHECK(status IN ('DELIVERED','FAILED','SKIPPED')), detail TEXT NOT NULL, at TEXT NOT NULL);
- CREATE INDEX IF NOT EXISTS aws_scheduler_attempts_region ON aws_scheduler_attempts(region, seq)`
+ CREATE INDEX IF NOT EXISTS aws_scheduler_attempts_region ON aws_scheduler_attempts(region, seq);
+ CREATE TABLE IF NOT EXISTS aws_scheduler_events(
+ attempt INTEGER PRIMARY KEY, function TEXT NOT NULL, event BLOB NOT NULL, accepted INTEGER NOT NULL,
+ runner INTEGER NOT NULL DEFAULT 0)`
 
 const (
-	schedulerPrecision     = time.Minute // documented precision: an invocation may start 60 seconds late
-	schedulerMaxBackoff    = 10 * time.Minute
-	schedulerBatch         = 100  // invocations of one tick
-	schedulerHistory       = 1000 // kept attempt records per Region
-	schedulerListMax       = 100
-	schedulerFunctionQueue = 1000 // accepted Lambda events waiting to run
-	schedulerFunctionRuns  = 2    // the concurrency of the local Lambda runtime
+	schedulerPrecision    = time.Minute // documented precision: an invocation may start 60 seconds late
+	schedulerMaxBackoff   = 10 * time.Minute
+	schedulerBatch        = 100  // attempts of one tick
+	schedulerHistory      = 1000 // kept attempt records per Region
+	schedulerListMax      = 100
+	schedulerEvents       = 1000          // accepted Lambda events whose run has not ended
+	schedulerEventAge     = 6 * time.Hour // documented default age at which Lambda discards an event
+	schedulerFunctionRuns = 2             // the concurrency of the local Lambda runtime
 )
 
 // SchedulerTargets lets EventBridge Scheduler use the native IAM, SQS, SNS and
@@ -125,10 +132,13 @@ func schedulerPlan(q *request, tx *sql.Tx, r *row) error {
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec("DELETE FROM aws_scheduler_invocations WHERE schedule=? AND (due IS NOT NULL OR scheduled<>?)", r.ARN, times.once.Unix()); err != nil {
+	// Disabling forgets that a one-time schedule was invoked: enabling it again
+	// after its time invokes the target, as the troubleshooting page says.
+	enabled := r.Document["State"] == "ENABLED"
+	if _, err := tx.Exec("DELETE FROM aws_scheduler_invocations WHERE schedule=? AND (due IS NOT NULL OR scheduled<>? OR NOT ?)", r.ARN, times.once.Unix(), enabled); err != nil {
 		return err
 	}
-	if r.Document["State"] != "ENABLED" {
+	if !enabled {
 		return nil
 	}
 	now := q.now()
@@ -148,7 +158,7 @@ func schedulerPlan(q *request, tx *sql.Tx, r *row) error {
 }
 
 // schedulerInsert plans one invocation, at a random moment of the flexible
-// time window. The mark of a finished one-time schedule stays as it is.
+// time window. The mark of an invoked one-time schedule stays as it is.
 func schedulerInsert(tx *sql.Tx, schedule row, at, now time.Time) error {
 	execution, err := newID("alnum:16", "")
 	if err != nil {
@@ -186,27 +196,41 @@ func everyTick(ctx context.Context, interval time.Duration, work func()) {
 }
 
 // RunSchedules invokes the targets of due schedules until ctx ends. Functions
-// run beside the loop, so a slow one delays no other schedule; RunSchedules
-// returns after the last of them has stopped and its result is recorded.
+// run beside the loop, so a slow one delays no schedule. A function that is
+// stopped with the simulator runs again at the next start.
 func (e *Engine) RunSchedules(ctx context.Context) {
-	functions := make(chan func(context.Context), schedulerFunctionQueue)
+	runner := 1 + rand.Int64N(1<<62)
 	var running sync.WaitGroup
 	for range schedulerFunctionRuns {
 		running.Go(func() {
-			for run := range functions {
-				run(ctx)
-			}
+			everyTick(ctx, time.Second, func() {
+				for e.runAcceptedEvent(ctx, runner) {
+				}
+			})
 		})
 	}
-	everyTick(ctx, time.Second, func() { e.invokeDue(ctx, functions) })
-	close(functions)
+	worker := &scheduleWorker{e: e}
+	everyTick(ctx, time.Second, func() { worker.invokeDue(ctx) })
 	running.Wait()
 }
 
-// invokeDue makes one attempt for every due invocation. An attempt that the
-// store cannot record is undone and made again at the next tick.
-func (e *Engine) invokeDue(ctx context.Context, functions chan<- func(context.Context)) {
-	rows, err := e.store.db.QueryContext(ctx, "SELECT schedule, scheduled FROM aws_scheduler_invocations WHERE due<=? ORDER BY due LIMIT ?", e.cfg.Now().UnixMilli(), schedulerBatch)
+// scheduleWorker is the one loop that invokes targets. It knows since when it
+// has run without a break, which tells a missed time from a late one.
+type scheduleWorker struct {
+	e           *Engine
+	since, seen time.Time
+}
+
+// invokeDue makes one attempt for every due invocation, up to a batch: new
+// ones before retries, so that failing targets delay no other schedule. An
+// attempt that the store cannot record is undone and made again.
+func (w *scheduleWorker) invokeDue(ctx context.Context) {
+	now := w.e.cfg.Now()
+	if now.Sub(w.seen) > schedulerPrecision {
+		w.since = now // The process has started, or its host was suspended.
+	}
+	defer func() { w.seen = w.e.cfg.Now() }()
+	rows, err := w.e.store.db.QueryContext(ctx, "SELECT schedule, scheduled FROM aws_scheduler_invocations WHERE due<=? ORDER BY attempts>0, due LIMIT ?", now.UnixMilli(), schedulerBatch)
 	if err != nil {
 		return
 	}
@@ -223,17 +247,49 @@ func (e *Engine) invokeDue(ctx context.Context, functions chan<- func(context.Co
 	}
 	rows.Close()
 	for _, k := range due {
-		// This loop is the only sender, so the room it sees cannot shrink.
-		run, err := e.invokeSchedule(ctx, k.schedule, k.scheduled, len(functions) < cap(functions))
-		if err == nil && run != nil {
-			functions <- run
-		}
+		_ = w.invoke(ctx, k.schedule, k.scheduled)
 	}
+}
+
+// runAcceptedEvent runs the function of the oldest event that Lambda accepted
+// and that this runner has not taken yet, and reports whether there was one.
+// The event is kept until the result is recorded, so a function can run twice
+// for one event, as in Lambda.
+func (e *Engine) runAcceptedEvent(ctx context.Context, runner int64) bool {
+	var attempt, accepted int64
+	var function string
+	var event []byte
+	if err := e.store.db.QueryRowContext(ctx, `UPDATE aws_scheduler_events SET runner=?1
+ WHERE attempt=(SELECT min(attempt) FROM aws_scheduler_events WHERE runner<>?1) RETURNING attempt, function, event, accepted`, runner).
+		Scan(&attempt, &function, &event, &accepted); err != nil {
+		return false
+	}
+	detail := "The function ran without an error."
+	if e.cfg.Now().Sub(time.UnixMilli(accepted)) > schedulerEventAge {
+		detail = "Lambda accepted the event, but discarded it: it waited for more than 6 hours."
+	} else if err := e.cfg.Scheduler.Run(ctx, function, event); ctx.Err() != nil {
+		return false // The simulator is stopping; the next start runs the event.
+	} else if err != nil {
+		detail = "Lambda accepted the event, but the function failed: " + err.Error()
+	}
+	tx, err := e.store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec("UPDATE aws_scheduler_attempts SET detail=? WHERE seq=?", detail, attempt); err != nil {
+		return false
+	}
+	if _, err := tx.Exec("DELETE FROM aws_scheduler_events WHERE attempt=?", attempt); err != nil {
+		return false
+	}
+	return tx.Commit() == nil
 }
 
 // scheduleInvocation is one planned invocation while an attempt is made.
 type scheduleInvocation struct {
 	e        *Engine
+	since    time.Time // when the worker began to run without a break
 	tx       *sql.Tx
 	schedule row
 	target   map[string]any
@@ -244,114 +300,104 @@ type scheduleInvocation struct {
 	attempts     int64
 	execution    string
 	failure      SchedulerRefusal
-	// event is the event a Lambda function accepted.
-	event []byte
 }
 
-// invokeSchedule makes one attempt in its own transaction. For a Lambda target
-// it returns the run of the accepted event; room tells whether one can wait.
-func (e *Engine) invokeSchedule(ctx context.Context, arn string, scheduled int64, room bool) (func(context.Context), error) {
+// invoke makes one attempt in its own transaction.
+func (w *scheduleWorker) invoke(ctx context.Context, arn string, scheduled int64) error {
+	e := w.e
 	tx, err := e.store.db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer tx.Rollback()
-	i := &scheduleInvocation{e: e, tx: tx, at: time.Unix(scheduled, 0).UTC(), now: e.cfg.Now().UTC()}
+	i := &scheduleInvocation{e: e, since: w.since, tx: tx, at: time.Unix(scheduled, 0).UTC(), now: e.cfg.Now().UTC()}
 	err = tx.QueryRow("SELECT due, started, attempts, execution, error_code, error_message FROM aws_scheduler_invocations WHERE schedule=? AND scheduled=? AND due<=?", arn, scheduled, i.now.UnixMilli()).
 		Scan(&i.due, &i.started, &i.attempts, &i.execution, &i.failure.Code, &i.failure.Message)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil // The schedule was changed since the invocation was selected.
+		return nil // The schedule was changed since the invocation was selected.
 	}
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if i.schedule, err = findARN(tx, "scheduler", arn); err != nil {
-		return nil, err
+		return err
 	}
 	if i.times, err = parseSchedule(i.schedule.Document); err != nil {
-		return nil, err
+		return err
 	}
 	i.target, _ = i.schedule.Document["Target"].(map[string]any)
-	sequence, err := i.attempt(ctx, room)
-	if err != nil {
-		return nil, err
+	if err := i.attempt(ctx); err != nil {
+		return err
 	}
-	if err := tx.Commit(); err != nil || i.event == nil {
-		return nil, err
-	}
-	return func(ctx context.Context) {
-		detail := "The function ran without an error."
-		if err := e.cfg.Scheduler.Run(ctx, dataText(i.target["Arn"]), i.event); err != nil {
-			detail = "Lambda accepted the event, but the function failed: " + err.Error()
-		}
-		// The result is recorded even when the simulator is stopping.
-		_, _ = e.store.db.Exec("UPDATE aws_scheduler_attempts SET detail=? WHERE seq=?", detail, sequence)
-	}, nil
+	return tx.Commit()
 }
 
 // attempt invokes the target once, or skips a missed time, and settles what
-// follows. It returns the sequence number of the attempt record.
-func (i *scheduleInvocation) attempt(ctx context.Context, room bool) (int64, error) {
+// follows.
+func (i *scheduleInvocation) attempt(ctx context.Context) error {
 	maxAge, _ := Number(lookupPath(i.target, "RetryPolicy.MaximumEventAgeInSeconds"))
 	retries, _ := Number(lookupPath(i.target, "RetryPolicy.MaximumRetryAttempts"))
 	age := func(at time.Time) float64 { return at.Sub(time.UnixMilli(i.started)).Seconds() }
 	if i.attempts == 0 {
 		missed, err := i.planNext()
 		if err != nil {
-			return 0, err
+			return err
 		}
 		if missed {
-			sequence, err := i.record("SKIPPED", "The simulator was not running at this time; missed times are not replayed.")
-			if err != nil {
-				return 0, err
+			if err := i.record("SKIPPED", "The simulator was stopped or suspended at this time; missed times are not replayed."); err != nil {
+				return err
 			}
-			return sequence, i.finish(false)
+			return i.finish(false)
 		}
 		i.started = i.now.UnixMilli()
 	} else if age(i.now) > maxAge {
-		return 0, i.abandon(ctx, "MaximumEventAgeInSeconds")
+		return i.abandon(ctx, "MaximumEventAgeInSeconds")
 	}
 	i.attempts++
-	detail, err := i.invoke(ctx, room)
+	detail, event, err := i.invoke(ctx)
 	var refusal *SchedulerRefusal
 	if err != nil && !errors.As(err, &refusal) {
-		return 0, err
+		return err
 	}
 	if refusal == nil {
-		sequence, err := i.record("DELIVERED", detail)
-		if err != nil {
-			return 0, err
+		if err := i.record("DELIVERED", detail); err != nil {
+			return err
 		}
-		return sequence, i.finish(true)
+		if event != nil {
+			if _, err := i.tx.Exec("INSERT INTO aws_scheduler_events(attempt, function, event, accepted) VALUES((SELECT max(seq) FROM aws_scheduler_attempts),?,?,?)", dataText(i.target["Arn"]), event, i.now.UnixMilli()); err != nil {
+				return err
+			}
+		}
+		return i.finish(true)
 	}
 	i.failure = *refusal
-	sequence, err := i.record("FAILED", refusal.Error())
-	if err != nil {
-		return 0, err
+	if err := i.record("FAILED", refusal.Error()); err != nil {
+		return err
 	}
 	retry := i.now.Add(min(schedulerMaxBackoff, time.Second<<min(i.attempts-1, 20)))
 	if float64(i.attempts) > retries {
-		return sequence, i.abandon(ctx, "MaximumRetryAttempts")
+		return i.abandon(ctx, "MaximumRetryAttempts")
 	}
 	if age(retry) > maxAge {
-		return sequence, i.abandon(ctx, "MaximumEventAgeInSeconds")
+		return i.abandon(ctx, "MaximumEventAgeInSeconds")
 	}
-	return sequence, exactlyOne(i.tx.Exec("UPDATE aws_scheduler_invocations SET due=?, started=?, attempts=?, error_code=?, error_message=? WHERE schedule=? AND scheduled=?",
+	return exactlyOne(i.tx.Exec("UPDATE aws_scheduler_invocations SET due=?, started=?, attempts=?, error_code=?, error_message=? WHERE schedule=? AND scheduled=?",
 		retry.UnixMilli(), i.started, i.attempts, i.failure.Code, i.failure.Message, i.schedule.ARN, i.at.Unix()))
 }
 
 // planNext plans the invocation after this one and reports whether this one
-// was missed: the simulator did not run in its window and the documented
-// precision after it. Every other time that was missed meanwhile is passed over.
+// was missed: its window and the documented precision after it had passed when
+// the worker began to run. All other times missed then are passed over. A time
+// that is only late, because the worker had too much to do, is not missed.
 func (i *scheduleInvocation) planNext() (missed bool, err error) {
 	window := schedulerWindow(i.schedule) + schedulerPrecision
 	latest := i.at.Add(window)
 	if due := time.UnixMilli(i.due).Add(schedulerPrecision); due.After(latest) {
 		latest = due
 	}
-	missed, after := i.now.After(latest), i.at
+	missed, after := latest.Before(i.since), i.at
 	if missed {
-		after = i.now.Add(-window)
+		after = i.since.Add(-window - time.Nanosecond)
 	}
 	if at, found := i.times.next(after); found {
 		err = schedulerInsert(i.tx, i.schedule, at, i.now)
@@ -360,10 +406,10 @@ func (i *scheduleInvocation) planNext() (missed bool, err error) {
 }
 
 // invoke calls the target with the authority of the execution role. What a
-// refused call already wrote is undone.
-func (i *scheduleInvocation) invoke(ctx context.Context, room bool) (detail string, err error) {
+// refused call already wrote is undone. event is what a function accepted.
+func (i *scheduleInvocation) invoke(ctx context.Context) (detail string, event []byte, err error) {
 	if _, err := i.tx.Exec("SAVEPOINT scheduler_target"); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	defer func() {
 		undo := ""
@@ -371,40 +417,43 @@ func (i *scheduleInvocation) invoke(ctx context.Context, room bool) (detail stri
 			undo = "ROLLBACK TO scheduler_target; "
 		}
 		if _, failed := i.tx.Exec(undo + "RELEASE scheduler_target"); failed != nil {
-			detail, err = "", failed
+			detail, event, err = "", nil, failed
 		}
 	}()
 	targets, arn := i.e.cfg.Scheduler, dataText(i.target["Arn"])
 	action, _, name, err := i.e.schedulerTarget(i.schedule.Region, arn)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	allowed, err := targets.Role(ctx, i.tx, dataText(i.target["RoleArn"]))
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if !allowed(action, arn) {
-		return "", &SchedulerRefusal{"AccessDeniedException", "The execution role is not allowed to call " + action + " on " + arn + "."}
+		return "", nil, &SchedulerRefusal{"AccessDeniedException", "The execution role is not allowed to call " + action + " on " + arn + "."}
 	}
 	switch action {
 	case "sqs:SendMessage":
 		id, err := targets.Send(ctx, i.tx, i.schedule.Region, name, i.input(), nil)
-		return "SQS message " + id, err
+		return "SQS message " + id, nil, err
 	case "sns:Publish":
 		id, err := targets.Publish(ctx, i.tx, arn, i.input(), allowed)
-		return "SNS message " + id, err
+		return "SNS message " + id, nil, err
 	case "events:PutEvents":
 		id, err := i.putEvent(ctx, name, allowed)
-		return "Event " + id, err
+		return "Event " + id, nil, err
 	}
-	if !room {
-		return "", &SchedulerRefusal{"TooManyRequestsException", "Too many accepted events wait for the local Lambda runtime."}
+	var waiting int
+	if err := i.tx.QueryRow("SELECT count(*) FROM aws_scheduler_events").Scan(&waiting); err != nil {
+		return "", nil, err
+	}
+	if waiting >= schedulerEvents {
+		return "", nil, &SchedulerRefusal{"TooManyRequestsException", "Too many accepted events wait for the local Lambda runtime."}
 	}
 	if err := targets.Function(ctx, i.tx, arn); err != nil {
-		return "", err
+		return "", nil, err
 	}
-	i.event = []byte(i.input())
-	return "Lambda accepted the event; no result is recorded yet.", nil
+	return "Lambda accepted the event; its function has not ended yet.", []byte(i.input()), nil
 }
 
 // input is the text the target receives in this attempt.
@@ -467,32 +516,30 @@ func (i *scheduleInvocation) deadLetter(ctx context.Context, queue, condition st
 	var refusal *SchedulerRefusal
 	if errors.As(err, &refusal) {
 		// The input is lost, as it is without a dead-letter queue.
-		_, err = i.record("FAILED", "Dead-letter queue: "+refusal.Error())
+		err = i.record("FAILED", "Dead-letter queue: "+refusal.Error())
 	}
 	return err
 }
 
 // record keeps one attempt and forgets the oldest ones of the Region.
-func (i *scheduleInvocation) record(status, detail string) (int64, error) {
+func (i *scheduleInvocation) record(status, detail string) error {
 	region := i.schedule.Region
-	result, err := i.tx.Exec("INSERT INTO aws_scheduler_attempts(region, schedule, target, execution, scheduled, attempt, status, detail, at) VALUES(?,?,?,?,?,?,?,?,?)",
+	_, err := i.tx.Exec("INSERT INTO aws_scheduler_attempts(region, schedule, target, execution, scheduled, attempt, status, detail, at) VALUES(?,?,?,?,?,?,?,?,?)",
 		region, i.schedule.ARN, dataText(i.target["Arn"]), i.execution, i.at.Format(time.RFC3339), i.attempts, status, detail, i.now.Format(time.RFC3339Nano))
 	if err != nil {
-		return 0, err
-	}
-	sequence, err := result.LastInsertId()
-	if err != nil {
-		return 0, err
+		return err
 	}
 	_, err = i.tx.Exec("DELETE FROM aws_scheduler_attempts WHERE region=? AND seq <= COALESCE((SELECT seq FROM aws_scheduler_attempts WHERE region=? ORDER BY seq DESC LIMIT 1 OFFSET ?), 0)", region, region, schedulerHistory)
-	return sequence, err
+	return err
 }
 
-// finish ends this invocation. A schedule with nothing left to invoke is
-// deleted when its ActionAfterCompletion says so and its last time was invoked.
+// finish ends this invocation; invoked is false for a missed time, which an
+// update of a one-time schedule may still invoke. A schedule with nothing left
+// to invoke is deleted when its ActionAfterCompletion says so and its last time
+// was invoked.
 func (i *scheduleInvocation) finish(invoked bool) error {
 	change := "DELETE FROM aws_scheduler_invocations WHERE schedule=? AND scheduled=?"
-	if !i.times.once.IsZero() {
+	if invoked && !i.times.once.IsZero() {
 		change = "UPDATE aws_scheduler_invocations SET due=NULL WHERE schedule=? AND scheduled=?"
 	}
 	if err := exactlyOne(i.tx.Exec(change, i.schedule.ARN, i.at.Unix())); err != nil {
