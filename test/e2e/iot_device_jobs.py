@@ -77,13 +77,15 @@ def main():
 
             browser, page, outside, errors = console(pw, team)
             page.get_by_role('row', name=re.compile('sdk-job')).get_by_role('radio').click()
-            expect(page.get_by_role('cell', name='pump-2', exact=True)).to_be_visible()
-            expect(page.get_by_role('cell', name='SUCCEEDED', exact=True)).to_be_visible()
+            # The resource table of the page lists the same things.
+            executions = page.get_by_role('table', name=re.compile('^Executions'))
+            expect(executions.get_by_role('cell', name='pump-2', exact=True)).to_be_visible()
+            expect(executions.get_by_role('cell', name='SUCCEEDED', exact=True)).to_be_visible()
             page.get_by_label('Job ID').fill('console-job')
             page.get_by_label('Targets').fill('pump-3\ngroup:line-a')
             page.get_by_role('button', name='Create job', exact=True).click()
             expect(page.get_by_text('Job created: console-job')).to_be_visible()
-            expect(page.get_by_role('cell', name='pump-3', exact=True)).to_be_visible()
+            expect(executions.get_by_role('cell', name='pump-3', exact=True)).to_be_visible()
             page.get_by_role('button', name='Cancel job', exact=True).click()
             expect(page.get_by_text('Job canceled: console-job')).to_be_visible()
             job = iot.describe_job(jobId='console-job')['job']
