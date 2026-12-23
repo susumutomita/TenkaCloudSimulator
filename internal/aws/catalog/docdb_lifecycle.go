@@ -454,16 +454,17 @@ func (q *request) docdbAvailableCluster(tx querier, name string, want string) (r
 // docdbTakeSnapshot stores the configuration of a cluster as a manual
 // cluster snapshot row, in the caller's transaction. No data is copied: no
 // database engine runs. A cluster with CopyTagsToSnapshot gives its tags to
-// the snapshot; a tag of the request replaces the cluster's tag of that key.
+// the snapshot, unless the request names at least one tag: then none is copied,
+// as "Tagging Amazon Neptune resources" states.
 func (q *request) docdbTakeSnapshot(tx *sql.Tx, name string, requested map[string]string, cluster row) (row, error) {
 	now := q.now()
 	tags := map[string]string{}
-	if copied, _ := cluster.Document["CopyTagsToSnapshot"].(bool); copied {
+	maps.Copy(tags, requested)
+	if copied, _ := cluster.Document["CopyTagsToSnapshot"].(bool); copied && len(requested) == 0 {
 		maps.Copy(tags, cluster.Tags)
 	}
-	maps.Copy(tags, requested)
 	if len(tags) > maxTagsPerResource {
-		return row{}, invalid("A cluster snapshot holds at most %d tags, those copied from the cluster included.", maxTagsPerResource)
+		return row{}, invalid("A cluster snapshot holds at most %d tags.", maxTagsPerResource)
 	}
 	document := map[string]any{"DBClusterSnapshotIdentifier": name, "DBClusterIdentifier": cluster.Name, "SnapshotType": "manual",
 		"SnapshotCreateTime": now.Format(time.RFC3339Nano)}

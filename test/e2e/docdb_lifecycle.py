@@ -1,7 +1,7 @@
 """Drive the cluster lifecycle of Amazon DocumentDB and Amazon Neptune Database through
 the boto3 docdb and neptune clients. Both send the same RDS actions.
 
-Run by hand (no CI step runs it): catalog_fixtures/rds.json, rds.json and neptune.json are the
+Run by hand (no CI step runs it): catalog_fixtures/docdb.json, rds.json and neptune.json are the
 fixture lifecycles. This script adds two teams with separate processes,
 databases and tokens, a participant whose identity policy is evaluated before
 any change, a restart while a cluster is stopping, instance membership, a

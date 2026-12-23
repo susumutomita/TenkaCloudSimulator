@@ -168,6 +168,26 @@ func TestNeptuneInstancesJoinOnlyANeptuneCluster(t *testing.T) {
 	expectFault(t, h.neptuneInstance("g16", "graph"), 400, "InstanceQuotaExceeded")
 }
 
+func TestNeptuneInstancesJoinOnlyARunningCluster(t *testing.T) {
+	h := newDocDBHarness(t)
+	h.neptuneCluster("graph")
+	h.neptuneInstance("g0", "graph").result(t, "CreateDBInstance")
+	h.after(3 * time.Second)
+	for _, step := range []struct{ op, phase string }{{"StopDBCluster", "stopping"}, {"", "stopped"}, {"StartDBCluster", "starting"}} {
+		if step.op == "" {
+			h.after(3 * time.Second)
+		} else {
+			h.docdb(step.op, "DBClusterIdentifier", "graph").result(t, step.op)
+		}
+		if got := h.docdbClusterStatus("graph"); got != step.phase {
+			t.Fatalf("the cluster is %s, want %s", got, step.phase)
+		}
+		expectRefusal(t, h.neptuneInstance("g1", "graph"), 400, "InvalidDBClusterStateFault", "is "+step.phase)
+	}
+	h.after(3 * time.Second)
+	h.neptuneInstance("g1", "graph").result(t, "CreateDBInstance")
+}
+
 func TestNeptuneCreateInstanceNeedsTheClusterPermission(t *testing.T) {
 	h := newDocDBHarness(t)
 	h.neptuneCluster("graph")
@@ -189,20 +209,28 @@ func TestClusterTagsReachASnapshotOnlyWhenTheClusterCopiesThem(t *testing.T) {
 	h.neptuneCluster("copies", "CopyTagsToSnapshot", "true", "Tags.Tag.1.Key", "stage", "Tags.Tag.1.Value", "dev", "Tags.Tag.2.Key", "team", "Tags.Tag.2.Value", "a")
 	h.neptuneCluster("keeps", "Tags.Tag.1.Key", "team", "Tags.Tag.1.Value", "a")
 	h.after(3 * time.Second)
-	for _, c := range []struct{ snapshot, cluster, want string }{
-		{"s1", "copies", "stage=dev team=b"}, {"s2", "keeps", "team=b"},
+	// "If you … supply at least one tag to the CreateDBClusterSnapshot API
+	// action, Neptune doesn't copy tags from the source".
+	for _, c := range []struct {
+		snapshot, cluster, want string
+		tags                    []string
+	}{
+		{"s1", "copies", "stage=dev team=a", nil}, {"s2", "copies", "purpose=x", []string{"Tags.Tag.1.Key", "purpose", "Tags.Tag.1.Value", "x"}},
+		{"s3", "keeps", "", nil}, {"s4", "keeps", "purpose=x", []string{"Tags.Tag.1.Key", "purpose", "Tags.Tag.1.Value", "x"}},
 	} {
-		h.docdb("CreateDBClusterSnapshot", "DBClusterSnapshotIdentifier", c.snapshot, "DBClusterIdentifier", c.cluster, "Tags.Tag.1.Key", "team", "Tags.Tag.1.Value", "b").result(t, "CreateDBClusterSnapshot")
+		h.docdb("CreateDBClusterSnapshot", append([]string{"DBClusterSnapshotIdentifier", c.snapshot, "DBClusterIdentifier", c.cluster}, c.tags...)...).result(t, "CreateDBClusterSnapshot")
 		if got := h.snapshotTags(c.snapshot); got != c.want {
 			t.Fatalf("%s has %q, want %q", c.snapshot, got, c.want)
 		}
 	}
-	// The 49 tags of a request fit alone, not with the two copied ones.
+	// The 50 tags of a request fit, because none is copied beside them.
 	pairs := []string{"DBClusterSnapshotIdentifier", "full", "DBClusterIdentifier", "copies"}
-	for i := 1; i <= 49; i++ {
+	for i := 1; i <= 50; i++ {
 		pairs = append(pairs, fmt.Sprintf("Tags.Tag.%d.Key", i), fmt.Sprintf("k%d", i), fmt.Sprintf("Tags.Tag.%d.Value", i), "v")
 	}
-	expectRefusal(t, h.docdb("CreateDBClusterSnapshot", pairs...), 400, "InvalidParameterValue", "at most 50 tags")
+	h.docdb("CreateDBClusterSnapshot", pairs...).result(t, "CreateDBClusterSnapshot")
+	pairs[1] = "over"
+	expectFault(t, h.docdb("CreateDBClusterSnapshot", append(pairs, "Tags.Tag.51.Key", "k51", "Tags.Tag.51.Value", "v")...), 400, "InvalidParameterValue")
 	h.docdb("DeleteDBCluster", "DBClusterIdentifier", "copies", "FinalDBSnapshotIdentifier", "last").result(t, "DeleteDBCluster")
 	if got := h.snapshotTags("last"); got != "stage=dev team=a" {
 		t.Fatalf("the final snapshot has %q", got)
@@ -212,7 +240,7 @@ func TestClusterTagsReachASnapshotOnlyWhenTheClusterCopiesThem(t *testing.T) {
 // Records of an earlier release carry no lifecycle. An instance of that release
 // may name a cluster identifier that a new cluster takes later.
 func TestNeptuneRecordsOfAnEarlierReleaseStayAsStored(t *testing.T) {
-	for _, engine := range []string{"neptune", "docdb"} {
+	for engine, other := range map[string]string{"neptune": "docdb", "docdb": "neptune"} {
 		t.Run(engine, func(t *testing.T) {
 			h := newDocDBHarness(t)
 			insert := func(kind, arn, name, document string) {
@@ -221,6 +249,7 @@ func TestNeptuneRecordsOfAnEarlierReleaseStayAsStored(t *testing.T) {
 			}
 			insert("dbCluster", "cluster", "old", `{"DBClusterIdentifier":"old","DBClusterArn":"`+neptuneARN+`cluster:old","Engine":"`+engine+`","Status":"creating"}`)
 			insert("dbInstance", "db", "old-1", `{"DBInstanceIdentifier":"old-1","DBInstanceArn":"`+neptuneARN+`db:old-1","DBClusterIdentifier":"reused","Engine":"`+engine+`","DBInstanceStatus":"creating"}`)
+			insert("dbInstance", "db", "stranger", `{"DBInstanceIdentifier":"stranger","DBInstanceArn":"`+neptuneARN+`db:stranger","DBClusterIdentifier":"reused","Engine":"`+other+`","DBInstanceStatus":"creating"}`)
 			h.after(time.Hour)
 			if h.docdbClusterStatus("old") != "creating" || h.instanceStatus("old-1") != "creating" {
 				t.Fatal("an old record was promoted")
@@ -237,6 +266,10 @@ func TestNeptuneRecordsOfAnEarlierReleaseStayAsStored(t *testing.T) {
 			h.docdb("StopDBCluster", "DBClusterIdentifier", "reused").result(t, "StopDBCluster")
 			if h.instanceStatus("old-1") != "creating" || h.instanceStatus("new-1") != "stopping" {
 				t.Fatal("only the instance with a lifecycle follows the cluster")
+			}
+			// An instance of the other engine is no member, whatever it names.
+			if raw := string(h.docdb("DescribeDBClusters", "DBClusterIdentifier", "reused").raw); !strings.Contains(raw, "old-1") || !strings.Contains(raw, "new-1") || strings.Contains(raw, "stranger") {
+				t.Fatalf("members %s", raw)
 			}
 			h.docdb("DeleteDBInstance", "DBInstanceIdentifier", "old-1").result(t, "DeleteDBInstance")
 			h.docdb("DeleteDBCluster", "DBClusterIdentifier", "old", "SkipFinalSnapshot", "true").result(t, "DeleteDBCluster")
