@@ -489,19 +489,20 @@ func TestEmulatorResourcesHaveOneDeadlineForAllPages(t *testing.T) {
 	limit := resourceDeadline
 	resourceDeadline = 200 * time.Millisecond
 	defer func() { resourceDeadline = limit }()
-	calls := 0
+	// The server can still answer the last request when the deadline ends the list.
+	var calls atomic.Int64
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		time.Sleep(20 * time.Millisecond)
 		next := ""
-		if calls++; calls < 50 {
-			next = fmt.Sprint("page", calls)
+		if call := calls.Add(1); call < 50 {
+			next = fmt.Sprint("page", call)
 		}
 		_, _ = io.WriteString(w, functionPage("a", 1, next))
 	}))
 	defer server.Close()
 	routes := delegatedToEmulator(&localEmulator{host: server.Listener.Addr().String(), key: "EMULATORONLY", secret: "synthetic", transport: server.Client().Transport.(*http.Transport)})
-	if status, _ := askResources(routes, http.MethodGet, EmulatorResourcesPath+"lambda?region=us-east-1"); status != http.StatusBadGateway || calls == 50 {
-		t.Errorf("%d after %d calls", status, calls)
+	if status, _ := askResources(routes, http.MethodGet, EmulatorResourcesPath+"lambda?region=us-east-1"); status != http.StatusBadGateway || calls.Load() == 50 {
+		t.Errorf("%d after %d calls", status, calls.Load())
 	}
 }
 
