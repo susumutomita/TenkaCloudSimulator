@@ -596,6 +596,9 @@ func (c *provisionChannel) send(ctx context.Context, address string, body []byte
 // result does the work of a request, or returns the answer from an earlier
 // delivery of the same message.
 func (c *provisionChannel) result(ctx context.Context, region string, request customRequest, message []byte) ([]byte, error) {
+	if err := c.check(request); err != nil {
+		return request.success(request.PhysicalResourceId, nil).refuse(err)
+	}
 	// The stack waits until expiry. That time includes the wait for an earlier
 	// request, the work and the sending of the answer.
 	expiry := request.expiry()
@@ -672,12 +675,28 @@ func (c *provisionChannel) keep(id [sha256.Size]byte, work *channelWork) {
 	c.requests[id] = work
 }
 
+// check returns why a request gets no work. Such a request must not end the work
+// for another one of the same resource, so this comes before everything else.
+func (c *provisionChannel) check(request customRequest) error {
+	// The stack must be able to learn how the work ended.
+	if envelope, err := request.success(request.PhysicalResourceId, nil).encode(); err != nil || len(request.PhysicalResourceId) > physicalLimit || len(envelope) > answerLimit-reasonLimit {
+		return provision.NewFault(answers, "", "the IDs of the request are longer than CloudFormation allows")
+	}
+	switch {
+	case !slices.Contains([]string{"Create", "Update", "Delete"}, request.RequestType):
+		return provision.NewFault(answers, "RequestType", "unknown request type")
+	case request.RequestType != "Create" && request.PhysicalResourceId == "":
+		return provision.NewFault(answers, "PhysicalResourceId", "an update or a deletion needs a physical resource ID")
+	case !provision.Sealed(request.ResourceProperties, provision.RequestSeal(c.emulator.secret, request.StackId, request.ResourceType, request.LogicalResourceId)):
+		return provision.NewFault(answers, "TenkaSeal", "the request does not come from a template that Tenka prepared for this stack")
+	case !slices.Contains([]string{provision.DeploymentType, provision.MFAType, provision.TagsType}, request.ResourceType):
+		return provision.NewFault(answers, "ResourceType", "unknown resource type")
+	}
+	return nil
+}
+
 func (c *provisionChannel) work(ctx context.Context, region string, request customRequest) ([]byte, error) {
 	kept := request.success(request.PhysicalResourceId, nil)
-	// The stack must be able to learn how the work ended.
-	if envelope, err := kept.encode(); err != nil || len(request.PhysicalResourceId) > physicalLimit || len(envelope) > answerLimit-reasonLimit {
-		return kept.refuse(provision.NewFault(answers, "", "the IDs of the request are longer than CloudFormation allows"))
-	}
 	if ctx.Err() != nil {
 		return kept.refuse(provision.NewFault(answers, "ServiceTimeout", "too little time is left for this change"))
 	}
@@ -744,19 +763,11 @@ func (r customResponse) refuse(err error) ([]byte, error) {
 
 func (c *provisionChannel) provision(ctx context.Context, region string, request customRequest) (physical string, data map[string]any, err error) {
 	switch {
-	case !slices.Contains([]string{"Create", "Update", "Delete"}, request.RequestType):
-		return "", nil, provision.NewFault(answers, "RequestType", "unknown request type")
-	case request.RequestType != "Create" && request.PhysicalResourceId == "":
-		return "", nil, provision.NewFault(answers, "PhysicalResourceId", "an update or a deletion needs a physical resource ID")
-	case !provision.Sealed(request.ResourceProperties, provision.RequestSeal(c.emulator.secret, request.StackId, request.ResourceType, request.LogicalResourceId)):
-		return "", nil, provision.NewFault(answers, "TenkaSeal", "the request does not come from a template that Tenka prepared for this stack")
 	case request.ResourceType == provision.DeploymentType && request.RequestType == "Delete" && !strings.HasPrefix(request.PhysicalResourceId, writtenPrefix):
 		// The deployment never stored a file. Its properties can be invalid.
 		return request.PhysicalResourceId, nil, nil
 	case request.ResourceType == provision.DeploymentType:
 		return c.deployBucket(ctx, region, request)
-	case request.ResourceType != provision.MFAType && request.ResourceType != provision.TagsType:
-		return "", nil, provision.NewFault(answers, "ResourceType", "unknown resource type")
 	case request.ResourceType == provision.TagsType && request.RequestType == "Delete":
 		return request.PhysicalResourceId, nil, c.untagTarget(ctx, region, request)
 	case request.RequestType == "Delete":
