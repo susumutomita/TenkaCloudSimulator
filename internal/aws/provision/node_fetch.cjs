@@ -558,9 +558,11 @@ const fetch = async (input, init) => {
     signal.addEventListener("abort", stop, {once: true});
     readAll(request.body.stream).then(resolve, error => reject(failed(error))).finally(() => signal.removeEventListener("abort", stop));
   });
+  signal.throwIfAborted(); // Nobody listens between two steps.
   const headers = new Headers(request.headers);
   for (let hops = 0; ; hops++) {
     const answer = await send(address, {...request, method}, headers, bytes);
+    signal.throwIfAborted();
     const {status, statusText} = answer;
     const location = answer.headers.get("location");
     if (redirects.includes(status) && redirect === "error") throw failed("unexpected redirect");

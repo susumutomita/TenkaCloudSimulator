@@ -973,6 +973,16 @@ const fetches = {
     after.abort();
     return [...results, await outcome(() => response.text()), copied];
   },
+  // The signal aborts some steps of promises after the end of the body.
+  "fetch and a signal that aborts as the request body ends": () => outcomes(...Array.from({length: 16}, (_, steps) => async () => {
+    const controller = new AbortController();
+    const body = new ReadableStream({async pull(source) {
+      source.close();
+      for (let step = 0; step < steps; step++) await undefined;
+      controller.abort(new RangeError("why"));
+    }}, {highWaterMark: 0});
+    return (await fetch(origin, {method: "POST", duplex: "half", body, signal: controller.signal})).status;
+  })),
   "fetch and a signal with a reason after the answer": async () => {
     const controller = new AbortController();
     const response = await fetch(origin, {signal: controller.signal});

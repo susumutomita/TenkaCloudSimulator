@@ -143,6 +143,28 @@ test("fetch leaves no listener on a signal when it has failed or its body is rea
   }
 });
 
+test("fetch stops when its signal aborts as an answer ends", async () => {
+  const seen = [];
+  const server = http.createServer((request, response) => {
+    seen.push(request.url);
+    response.writeHead(request.url === "/moved" ? 302 : 200, {location: "/next"}).end("x");
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const {request} = http;
+  try {
+    for (const path of ["/moved", "/last"]) {
+      const controller = new AbortController();
+      // This listener runs after the one of the layer, and before fetch goes on.
+      http.request = (...input) => request(...input).on("response", response => response.on("end", () => controller.abort(new RangeError("why"))));
+      await assert.rejects(fetch(`http://127.0.0.1:${server.address().port}${path}`, {signal: controller.signal}), {name: "RangeError", message: "why"});
+    }
+    assert.deepEqual(seen, ["/moved", "/last"]);
+  } finally {
+    http.request = request;
+    server.close();
+  }
+});
+
 test("fetch fails for an answer that breaks off and closes a request that is aborted", async () => {
   const closed = [];
   const server = http.createServer((request, response) => {
