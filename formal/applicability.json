@@ -724,7 +724,7 @@
     },
     {
       "path": "internal/aws/routed_role.go",
-      "sha256": "8a8dd7c8feff2197f276b174fc222746a823f5c5de7d72c55630fc6f09aec11a",
+      "sha256": "0023428f9643b0ccc379481d6fac89f37754e3b64f77e06b8f751f9b6e24a5b3",
       "disposition": "modeled",
       "reason": "Reads the body of a request that can change a kept setting before it relays the request. Who may send it, and to where, does not change.",
       "models": [
@@ -808,7 +808,7 @@
     },
     {
       "path": "internal/aws/service_routes.go",
-      "sha256": "ba06e53f345843da591752b043221e438d1ef7132de6af4ed6d543870a8f6935",
+      "sha256": "4178d52dc1926a8511d1b5107600cd7ddc07759d277b9edd5f6c20b7aa24ae49",
       "disposition": "modeled",
       "reason": "Lets requests wait for the settings of an earlier start, and reads a setting back after the operator changed it. The destination of a request does not change.",
       "models": [
@@ -912,7 +912,7 @@
     },
     {
       "path": "internal/aws/support_settings.go",
-      "sha256": "706b81df6dcdad014b7005303c1c4c5ff91d8145c872ae033ebf96e8bbda9bdf",
+      "sha256": "4470e48e3cd665e8d3f7c2e3cdadde08f8da4a37d0e9695dff69692622a7a126",
       "disposition": "modeled",
       "reason": "Keeps settings of the operator from start to start, and gives them to the one backend that owns their service.",
       "models": [
@@ -932,7 +932,7 @@
     },
     {
       "path": "internal/aws/support_test.go",
-      "sha256": "e97a416c1713a2c039276841119f376b661e8ecf4766bab4e819966abcebecff",
+      "sha256": "4f4966d646d638cb3b4c7f0ad15af0150f5e4eab518d83909d1cc8a11cfce4f6",
       "disposition": "modeled",
       "reason": "Exercises the settings, the images and the local Entra directory.",
       "models": [
