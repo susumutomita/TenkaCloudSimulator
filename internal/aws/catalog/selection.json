@@ -1525,6 +1525,11 @@
     "PutSnapshotBlock",
     "StartSnapshot"
   ],
+  "ec2": [
+    "CreateVerifiedAccessInstance",
+    "DeleteVerifiedAccessInstance",
+    "DescribeVerifiedAccessInstances"
+  ],
   "ecr": [
     "CreateRepository",
     "DeleteRepository",

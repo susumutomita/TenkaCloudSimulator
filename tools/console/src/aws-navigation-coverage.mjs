@@ -87,7 +87,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
 
   product('batch', 'AWS Batch', 'compute', model('batch', 'DescribeJobDefinitions')),
   product('lightsail', 'Amazon Lightsail', 'compute', model('lightsail', 'GetDisks')),
-  product('ec2', 'Amazon EC2', 'compute', route('ec2')),
+  product('ec2', 'Amazon EC2', 'compute', route('ec2'), model('ec2', 'DescribeVerifiedAccessInstances')),
   product('elasticbeanstalk', 'AWS Elastic Beanstalk', 'compute', model('elasticbeanstalk', 'DescribeApplications')),
   // https://aws.amazon.com/products/compute/
   product('imagebuilder', 'EC2 Image Builder', 'compute', route('imagebuilder', imageBuilderRead),

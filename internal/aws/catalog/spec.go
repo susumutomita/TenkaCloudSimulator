@@ -35,6 +35,8 @@ const (
 // identifier as permitted by the official pattern). Fields limits which input
 // members an Update may change. Filters maps list-request members to stored
 // resource members, or dotted paths into them, compared for equality.
+// In an EC2 model, whose Describe requests hold every filter in one Filters
+// member, the keys of Filters are the filter names instead.
 // ListValue selects the stored member rendered when the official list output
 // is a list of strings.
 type Op struct {
@@ -343,6 +345,9 @@ type Resource struct {
 	// before a write and again in the transaction that commits the reference.
 	// It may copy fixed members of the target into the document.
 	CheckRef func(region, account string, document map[string]any, target row) error
+	// Missing is the error code that names a missing resource of this kind, for
+	// a model that lists no errors to choose one from. Every EC2 kind has one.
+	Missing string
 	// InUse refuses deleting this resource while a Refs or RefIDs member of another
 	// live resource of the service names it; the value is the official
 	// exception code reported (the dependents family when the operation

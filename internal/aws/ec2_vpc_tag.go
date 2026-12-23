@@ -7,6 +7,8 @@ import (
 	"encoding/xml"
 	"errors"
 	"strings"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 const (
@@ -49,7 +51,7 @@ func parseEC2NativeTag(action string, fields map[string][]string) (ec2Request, *
 				return q, ec2Invalid("UnsupportedOperation", "Only DryRun=false is supported for local native tags.")
 			}
 		default:
-			return q, ec2Invalid("UnsupportedOperation", "Only one EC2-managed VPC, subnet, internet gateway, custom route table, security group, volume or snapshot and one tag per request are supported.")
+			return q, ec2Invalid("UnsupportedOperation", "Only one EC2-managed VPC, subnet, internet gateway, custom route table, security group, volume or snapshot, or one resource of services.catalog ec2, and one tag per request are supported.")
 		}
 	}
 	if q.nativeTag.id == "" || len(fields["Tag.1.Key"]) == 0 || action == ec2CreateVPCTag && !q.nativeTag.hasValue {
@@ -70,6 +72,8 @@ func parseEC2NativeTag(action string, fields map[string][]string) (ec2Request, *
 		q.nativeTag.resourceType = ec2VolumeKind
 	case ec2SnapshotID.MatchString(q.nativeTag.id):
 		q.nativeTag.resourceType = ec2SnapshotKind
+	case catalog.EC2TagType(q.nativeTag.id) != "":
+		q.nativeTag.resourceType = catalog.EC2TagType(q.nativeTag.id)
 	case strings.HasPrefix(q.nativeTag.id, "vol-"), strings.HasPrefix(q.nativeTag.id, "snap-"):
 		return q, checkEC2BlockStoreID(q.nativeTag.id, strings.HasPrefix(q.nativeTag.id, "snap-"))
 	case strings.HasPrefix(q.nativeTag.id, "subnet-"):
@@ -212,7 +216,7 @@ func (s *StackStore) mutateNativeEC2Tag(ctx context.Context, action, region stri
 	case ec2SecurityGroupTagKind:
 		load = readNativeSecurityGroupTagTarget
 	default:
-		return ec2Invalid("UnsupportedOperation", "Only native VPC, subnet, internet gateway, custom route table, security group, volume and snapshot tag changes are supported.")
+		return s.changeCatalogEC2Tag(ctx, action, region, q)
 	}
 	// core.New takes an immediate SQLite lock before either reading or writing.
 	// DNS uses the same transaction boundary; the offline route repair instead

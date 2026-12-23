@@ -71,6 +71,10 @@ type request struct {
 	// guardDutyRefused names the stored GuardDuty filter that keeps recorded
 	// events from becoming findings.
 	guardDutyRefused error
+	// dryRun makes every check of an EC2 request and commits nothing.
+	dryRun bool
+	// filters are the parsed Filters of an EC2 Describe request.
+	filters []ec2Filter
 }
 
 func (q *request) execute() (map[string]any, error) {
@@ -501,7 +505,7 @@ func (q *request) checkRefsIn(db querier, res *Resource, document map[string]any
 				found, err = findARN(db, q.b.spec.Model, value)
 			}
 			if errors.Is(err, sql.ErrNoRows) || err == nil && found.Kind != ref.kind {
-				return &fault{kind: "notfound", message: fmt.Sprintf("The referenced %s %s does not exist.", ref.kind, value)}
+				return &fault{kind: "notfound", code: q.b.spec.resource(ref.kind).Missing, message: fmt.Sprintf("The referenced %s %s does not exist.", ref.kind, value)}
 			}
 			if err != nil {
 				return err
@@ -1053,7 +1057,8 @@ func newID(generator, name string) (string, error) {
 }
 
 // tagLike reports how a shape represents tags: "list" of key/value
-// structures, "map" of strings, or "" when the shape is not a tag shape.
+// structures, "map" of strings, "specifications" (with the shape of their
+// tags), or "" when the shape is not a tag shape.
 func (m *Model) tagLike(shapeName string) (string, string, string) {
 	shape := m.shape(shapeName)
 	if shape.Type == "map" && m.shape(shape.Key.Shape).Type == "string" && m.shape(shape.Value.Shape).Type == "string" {
@@ -1065,6 +1070,10 @@ func (m *Model) tagLike(shapeName string) (string, string, string) {
 	element := m.shape(shape.Member.Shape)
 	if element.Type != "structure" || len(element.Members) != 2 {
 		return "", "", ""
+	}
+	if tags, ok := element.Members["Tags"]; ok && element.Members["ResourceType"].Shape != "" {
+		// EC2 TagSpecifications: the tags of each resource type a request creates.
+		return "specifications", tags.Shape, ""
 	}
 	for _, pair := range [][2]string{{"Key", "Value"}, {"key", "value"}, {"TagKey", "TagValue"}, {"tagKey", "tagValue"}} {
 		if _, k := element.Members[pair[0]]; k {
@@ -1105,6 +1114,12 @@ func (q *request) tagsFrom(shapeName string, value any) map[string]string {
 			key, _ := pair[keyName].(string)
 			val, _ := pair[valueName].(string)
 			tags[key] = val
+		}
+	case "specifications":
+		for _, item := range value.([]any) {
+			if nested, sent := item.(map[string]any)["Tags"]; sent {
+				maps.Copy(tags, q.tagsFrom(keyName, nested))
+			}
 		}
 	}
 	return tags
@@ -2101,6 +2116,9 @@ func (q *request) beginMutation() (*sql.Tx, error) {
 // database/sql checks its own child context at Commit. Its notification may
 // arrive after the submitting request has already been canceled.
 func (q *request) commitMutation(tx *sql.Tx) error {
+	if q.dryRun {
+		return ec2DryRun()
+	}
 	if err := q.waWrites.verify(q.ctx, tx); err != nil {
 		return err
 	}
@@ -2364,6 +2382,9 @@ func (q *request) list() (map[string]any, error) {
 	if q.b.spec.Model == "acm" {
 		consumed["Includes"], consumed["CertificateStatuses"] = true, true
 	}
+	if q.b.model.EC2 && len(q.op.Filters) > 0 {
+		consumed["Filters"] = true
+	}
 	appFlowProfileList := q.op.Name == "DescribeConnectorProfiles"
 	if appFlowProfileList {
 		consumed["connectorProfileNames"] = true
@@ -2457,7 +2478,7 @@ func (q *request) list() (map[string]any, error) {
 		if appFlowProfileList && !appFlowProfileNamed(r.Name, q.input["connectorProfileNames"]) {
 			continue
 		}
-		if q.op.Keep != nil && !q.op.Keep(q.input, r.Document) {
+		if q.op.Keep != nil && !q.op.Keep(q.input, r.Document) || !q.ec2Selects(r) {
 			continue
 		}
 		if connectFlows && !connectFlowTyped(r.Document, q.input["ContactFlowTypes"]) {
@@ -2513,7 +2534,7 @@ func (q *request) list() (map[string]any, error) {
 			if match == nil {
 				// The code applies when the operation models an error named after
 				// the resource (DataRepositoryAssociationNotFound).
-				return nil, &fault{kind: "notfound", code: res.Shape + "NotFound", message: fmt.Sprintf("The %s %s does not exist.", res.Kind, identifier)}
+				return nil, &fault{kind: "notfound", code: cmp.Or(res.Missing, res.Shape+"NotFound"), message: fmt.Sprintf("The %s %s does not exist.", res.Kind, identifier)}
 			}
 			selected = append(selected, *match)
 		}

@@ -1179,6 +1179,9 @@ func bind(spec *Service) (*binding, error) {
 	if err == nil && (spec.Model == "ivs" || spec.Model == "ivs-realtime" || spec.Model == "ivschat") {
 		relaxIVSResourceARN(model)
 	}
+	if err == nil && model.Metadata.Protocol == ec2Model {
+		ec2Query(model)
+	}
 	if err == nil && spec == codeGuruReviewer {
 		relaxCodeGuruReviewARN(model)
 	}
@@ -1355,6 +1358,11 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 			return nil, fmt.Errorf("catalog %s embeds operation %s without a reviewed binding", spec.Model, name)
 		}
 	}
+	if model.EC2 {
+		if err := ec2Bound(spec, model); err != nil {
+			return nil, fmt.Errorf("catalog %s: %w", spec.Model, err)
+		}
+	}
 	if model.Metadata.Protocol == "rest-json" {
 		names := make([]string, 0, len(model.Routes))
 		for name := range model.Routes {
@@ -1513,6 +1521,12 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 		if b.spec.Model == "codecommit" && op.Handle != nil {
 			d.requiredErrors = gitRequiredErrors
 		}
+		if b.model.EC2 {
+			d.requiredErrors = map[string]string{}
+			for _, member := range b.model.shape(official.Input).Required {
+				d.requiredErrors[member] = "MissingParameter"
+			}
+		}
 		decoded, err := d.decode(official.Input, raw, official.Input, 0)
 		if err != nil && b.spec.Model == "cloudtrail" && op.Name == "LookupEvents" {
 			err = cloudTrailLookupFault(raw, err)
@@ -1527,7 +1541,11 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 		return
 	}
 	q := &request{e: e, b: b, op: op, official: official, region: region, callerRegion: callerRegion(r), principal: principal, input: input, ctx: r.Context(), tls: r.TLS != nil, w: w, header: r.Header}
-	output, err := q.execute()
+	run := q.execute
+	if b.model.EC2 {
+		run = q.ec2Execute
+	}
+	output, err := run()
 	if err == nil && q.useErr != nil {
 		err = q.useErr
 	}
@@ -1769,6 +1787,11 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 	var f *fault
 	if !errors.As(err, &f) {
 		f = &fault{kind: "internal", message: "Simulator catalog state operation failed."}
+	}
+	if b.model.EC2 {
+		code, status := ec2Failure(f)
+		writeError(w, b.model, code, status, f.message)
+		return
 	}
 	if f.kind == "missing" && f.code != "" {
 		// A documented common error that no modeled exception carries.

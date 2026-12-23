@@ -133,8 +133,9 @@ function decodeEntries(shapes, shape, entries) {
 // the JSON protocols' responses, using the operation's described output.
 export function decodeQuery(service, op, text) {
   const root = parseXML(text);
-  if (root.name === 'ErrorResponse') {
-    const error = child(root, 'Error');
+  // Amazon EC2 answers <Response><Errors><Error>, every other Query service <ErrorResponse><Error>.
+  if (root.name === 'ErrorResponse' || root.name === 'Response') {
+    const error = child(root.name === 'Response' ? child(root, 'Errors') || root : root, 'Error');
     throw Error((error && child(error, 'Code')?.text || 'Error') + ': ' + (error && child(error, 'Message')?.text || ''));
   }
   if (root.name !== op.name + 'Response') throw Error('Unexpected response ' + root.name + ' for ' + op.name + '.');
