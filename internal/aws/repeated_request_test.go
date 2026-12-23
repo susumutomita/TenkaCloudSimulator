@@ -192,6 +192,46 @@ func TestOnlyAPermissionWhoseConditionHoldsIsGiven(t *testing.T) {
 	}
 }
 
+func TestAConditionCanNameTheNamespaceOfAMetric(t *testing.T) {
+	const publish = "cloudwatch:PutMetricData"
+	library := allowIf(publish, "*", `{"StringEquals":{"cloudwatch:namespace":"Library/Loans"}}`)
+	for name, tc := range map[string]struct {
+		policy, operation, body string
+		runs                    bool
+	}{
+		"the namespace":                    {library, "PutMetricData", `{"Namespace":"Library/Loans","MetricData":[{"MetricName":"Late","Value":1}]}`, true},
+		"another namespace":                {library, "PutMetricData", `{"Namespace":"Library/Films"}`, false},
+		"no namespace":                     {library, "PutMetricData", `{"MetricData":[]}`, false},
+		"a namespace that is no text":      {library, "PutMetricData", `{"Namespace":["Library/Loans"]}`, false},
+		"the namespace twice":              {library, "PutMetricData", `{"Namespace":"Library/Films","Namespace":"Library/Loans"}`, false},
+		"the namespace in two spellings":   {library, "PutMetricData", `{"Namespace":"Library/Loans","namespace":"Library/Films"}`, false},
+		"the namespace deeper":             {library, "PutMetricData", `{"MetricData":[{"Namespace":"Library/Loans"}]}`, false},
+		"another operation":                {library, "PutDashboard", `{"Namespace":"Library/Loans"}`, false},
+		"a form":                           {library, "", "Action=PutMetricData&Version=2010-08-01&Namespace=Library%2FLoans&MetricData.member.1.MetricName=Late", true},
+		"a form with another namespace":    {library, "", "Action=PutMetricData&Version=2010-08-01&Namespace=Library%2FFilms", false},
+		"a form with two namespaces":       {library, "", "Action=PutMetricData&Version=2010-08-01&Namespace=Library%2FLoans&Namespace=Library%2FFilms", false},
+		"a form with two operations":       {library, "", "Action=PutMetricData&Action=PutMetricData&Namespace=Library%2FLoans", false},
+		"a denial of another namespace":    {allowIf(publish, "*", `{"StringEquals":{"cloudwatch:namespace":["Library/Loans","Library/Films"]}}`) + "," + strings.Replace(library, "Allow", "Deny", 1), "PutMetricData", `{"Namespace":"Library/Films"}`, true},
+		"a denial of exactly this one":     {allowIf(publish, "*", `{"StringEquals":{"cloudwatch:namespace":["Library/Loans","Library/Films"]}}`) + "," + strings.Replace(library, "Allow", "Deny", 1), "PutMetricData", `{"Namespace":"Library/Loans"}`, false},
+		"a denial for one resource":        {library + "," + strings.Replace(allowIf(publish, "arn:aws:cloudwatch:us-east-1:000000000000:alarm:late", `{"StringEquals":{"cloudwatch:namespace":"Library/Films"}}`), "Allow", "Deny", 1), "PutMetricData", `{"Namespace":"Library/Loans"}`, false},
+		"a request that states no key yet": {allowIf(publish, "*", `{"StringEquals":{"cloudwatch:other":"x"}}`), "PutMetricData", `{"Namespace":"Library/Loans"}`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			need := []neededPermission{{publish, "*"}}
+			s := repeatStage(t, onePolicy(tc.policy), map[string][]neededPermission{"PutMetricData": need, "PutDashboard": need})
+			s.routes.external["monitoring"] = true
+			w := s.call("monitoring", tc.operation, tc.body)
+			if runs := w.Code == http.StatusOK; runs != tc.runs {
+				t.Errorf("%d %s after %v", w.Code, w.Body, s.calls)
+			}
+			if !tc.runs && (len(s.bodies) != 1 || s.called("CreateRole") != 0) {
+				t.Errorf("%d requests, %v", len(s.bodies), s.calls)
+			}
+			s.settle()
+		})
+	}
+}
+
 func TestSomeRefusalsStayAsTheyAre(t *testing.T) {
 	policy := onePolicy(allowIf("*", "*", `{"Bool":{"aws:SecureTransport":"true"}}`))
 	group := map[string][]neededPermission{"CreateLogGroup": {{"logs:CreateLogGroup", journalLogs}}, "GetAccessKeyInfo": {{"sts:GetAccessKeyInfo", "*"}}, "ListTypes": {{"cloudformation:ListTypes", "*"}}, "ListBuckets": {{"s3:ListAllMyBuckets", "*"}}}
@@ -276,6 +316,8 @@ func TestARefusalNamesOneActionOnOneResource(t *testing.T) {
 		"a refusal":                {403, fmt.Sprintf(text, journalLogs), neededPermission{"logs:TagResource", journalLogs}},
 		"a refusal with 400":       {400, fmt.Sprintf(text, "*"), neededPermission{"logs:TagResource", "*"}},
 		"a group with its streams": {400, fmt.Sprintf(text, journalLogs+":*"), neededPermission{"logs:TagResource", journalLogs + ":*"}},
+		"an action without one":    {403, "User: x is not authorized to perform: cloudwatch:PutMetricData because no identity-based policy allows the cloudwatch:PutMetricData action", neededPermission{"cloudwatch:PutMetricData", ""}},
+		"an unclear resource":      {403, "User: x is not authorized to perform: logs:TagResource on resource:  because no identity-based policy allows the logs:TagResource action", neededPermission{}},
 		"another status":           {500, fmt.Sprintf(text, journalLogs), neededPermission{}},
 		"a success":                {200, fmt.Sprintf(text, journalLogs), neededPermission{}},
 		"many resources":           {403, fmt.Sprintf(text, "arn:aws:logs:*"), neededPermission{}},

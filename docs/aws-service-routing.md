@@ -1495,13 +1495,19 @@ deletes the role. It repeats this for at most four permissions for each request.
 In all other cases the caller gets the first answer. These rules apply:
 
 - Tenka knows the caller, the Region, the time, the tags in the request and the
-  tags of the resource. A statement with another condition key does not apply, and
-  a `Deny` with such a key keeps the refusal.
+  tags of the resource. For `PutMetricData`, it also knows `cloudwatch:namespace`.
+  A statement with another condition key does not apply, and a `Deny` with such a
+  key keeps the refusal.
+- The AWS Emulator names no resource if an action such as `PutMetricData` has none.
+  Then a conditional `Deny` for anything but `*` keeps the refusal.
 - Tenka reads the tags of a request only in the member that the operation defines
   for them. It knows the operations that create, change and tag resources of
   Amazon Cognito, CloudWatch Logs, DynamoDB, EventBridge, KMS, Lambda, Secrets
   Manager, Step Functions and Systems Manager. Anything else in a request that
   mentions tags makes them unknown.
+- A function in the AWS Emulator sends its requests directly to the emulator. They
+  do not pass through Tenka, so a condition in the policies of its role does not
+  hold there. An example is `cloudwatch:namespace` for `PutMetricData`.
 - The tags of a resource are unknown if the AWS Emulator does not list it with
   tags. Tenka reads them before it sends the request again, so a change of the
   tags between the two steps has no effect on this request.

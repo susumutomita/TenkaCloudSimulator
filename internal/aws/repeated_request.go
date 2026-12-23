@@ -2,12 +2,15 @@ package aws
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"log"
+	"maps"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -27,9 +30,10 @@ const (
 )
 
 // neededPermission is what the AWS Emulator misses in the policies of a role.
+// The resource is empty if the refusal names none.
 type neededPermission struct{ action, resource string }
 
-var missingPermission = regexp.MustCompile(`is not authorized to perform: ([a-z0-9-]{1,64}:[A-Za-z0-9]{1,128}) on resource: (\*|arn:aws:[a-z0-9-]+:[a-z0-9-]*:[0-9]*:[^\s"<>&*?$\\]+(?::\*)?) because no identity-based policy allows the ([a-z0-9-]{1,64}:[A-Za-z0-9]{1,128}) action`)
+var missingPermission = regexp.MustCompile(`is not authorized to perform: ([a-z0-9-]{1,64}:[A-Za-z0-9]{1,128})(?: on resource: (\*|arn:aws:[a-z0-9-]+:[a-z0-9-]*:[0-9]*:[^\s"<>&*?$\\]+(?::\*)?))? because no identity-based policy allows the ([a-z0-9-]{1,64}:[A-Za-z0-9]{1,128}) action`)
 
 // missing reads the permission from an answer and leaves the answer as it was.
 func missing(resp *http.Response) (neededPermission, bool) {
@@ -99,6 +103,8 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 		return nil, err
 	}
 	need := needs[len(needs)-1]
+	unnamed := need.resource == ""
+	need.resource = cmp.Or(need.resource, "*")
 	var asked []roleStatement
 	tagged := false // whether the tags of the resource matter
 	for _, statement := range caller.statements {
@@ -116,7 +122,7 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 	if tagged {
 		resource = s.emulator.resourceTags(ctx, sig.region, need.resource)
 	}
-	view = view.withTags(resourceTag, resource)
+	view = view.withTags(resourceTag, resource).withMember(r, sig.service, body)
 	allowed := false
 	for _, statement := range asked {
 		if slices.ContainsFunc(statement.keys, func(key string) bool { return !view.tells(key, need.action) }) {
@@ -124,6 +130,9 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 				return nil, nil // It can deny the request.
 			}
 			continue
+		}
+		if !statement.allow && unnamed && (statement.field != "Resource" || statement.resources != `"*"`) {
+			return nil, nil // The refusal does not show that this denial is about another resource.
 		}
 		applies, err := s.emulator.applies(ctx, sig.region, view.entries, statement, need)
 		if err != nil {
@@ -139,7 +148,7 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 	}
 	granted := map[grant]bool{}
 	for _, one := range needs {
-		resources, err := json.Marshal(one.resource)
+		resources, err := json.Marshal(cmp.Or(one.resource, "*"))
 		if err != nil {
 			return nil, err
 		}
@@ -260,8 +269,49 @@ var tagForms = map[string]tagForm{
 	"states UntagResource":         {member: "tagKeys", removes: true},
 }
 
-// tagOperation names a request as tagForms does.
-func tagOperation(r *http.Request, service string) string {
+// memberKeys are the condition keys whose value a request states in one member,
+// by the service and the operation.
+var memberKeys = map[string]struct{ key, member string }{
+	"monitoring PutMetricData": {key: "cloudwatch:namespace", member: "Namespace"},
+}
+
+// withMember adds the condition key that a request states in a member. The key
+// stays unknown if two readers of the request could find different values.
+func (v requestView) withMember(r *http.Request, service string, body []byte) requestView {
+	operation, members := requestOperation(r, service), map[string]string{}
+	if operation == "" { // AWS Query names the operation in the form.
+		form, err := url.ParseQuery(string(body))
+		if err != nil || len(form["Action"]) != 1 {
+			return v
+		}
+		operation = service + " " + form.Get("Action")
+		for name, values := range form {
+			members[name] = values[0]
+			if len(values) != 1 {
+				members[name] = ""
+			}
+		}
+	} else if fields, err := onlyMembers(body); err == nil {
+		for name, value := range fields {
+			members[name], _ = tagText(value)
+		}
+	}
+	stated, known := memberKeys[operation]
+	if !known || members[stated.member] == "" || r.URL.RawQuery != "" {
+		return v
+	}
+	for name := range members {
+		if name != stated.member && strings.EqualFold(name, stated.member) {
+			return v
+		}
+	}
+	v = requestView{maps.Clone(v.entries), v.unknown}
+	v.entries[stated.key] = oneValue("string", members[stated.member])
+	return v
+}
+
+// requestOperation names a request as tagForms does.
+func requestOperation(r *http.Request, service string) string {
 	if service != "lambda" {
 		target := r.Header.Values("X-Amz-Target")
 		if len(target) != 1 {
@@ -292,7 +342,7 @@ func requestTags(r *http.Request, service string, body []byte) sentTags {
 	if err != nil {
 		return unknown
 	}
-	form, known := tagForms[tagOperation(r, service)]
+	form, known := tagForms[requestOperation(r, service)]
 	for name, value := range members {
 		switch {
 		case !known || name != form.member:
