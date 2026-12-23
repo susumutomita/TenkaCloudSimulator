@@ -856,7 +856,7 @@ func TestTheWaitBeginsAgainWithTheEmulator(t *testing.T) {
 	}
 	attempts(2)
 	account.mu.Lock()
-	account.lost = "DeleteParameter"
+	account.lost = "PutParameter"
 	account.mu.Unlock()
 	attempts(5)
 	account.mu.Lock()
