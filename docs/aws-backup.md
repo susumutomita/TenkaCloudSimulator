@@ -86,6 +86,6 @@ Open **AWS service catalog** and select **AWS Backup**. The **Backups and restor
 
 ## Official pages of the operations
 
-Operations that the sections above name without a link:
+Official pages of the bound operations that the sections above do not link:
 
 [CreateFramework](https://docs.aws.amazon.com/aws-backup/latest/APIReference/API_CreateFramework.html), [CreateReportPlan](https://docs.aws.amazon.com/aws-backup/latest/APIReference/API_CreateReportPlan.html), [DeleteFramework](https://docs.aws.amazon.com/aws-backup/latest/APIReference/API_DeleteFramework.html), [DeleteReportPlan](https://docs.aws.amazon.com/aws-backup/latest/APIReference/API_DeleteReportPlan.html), [DescribeFramework](https://docs.aws.amazon.com/aws-backup/latest/APIReference/API_DescribeFramework.html), [DescribeReportPlan](https://docs.aws.amazon.com/aws-backup/latest/APIReference/API_DescribeReportPlan.html), [ListFrameworks](https://docs.aws.amazon.com/aws-backup/latest/APIReference/API_ListFrameworks.html), [ListReportPlans](https://docs.aws.amazon.com/aws-backup/latest/APIReference/API_ListReportPlans.html), [UpdateFramework](https://docs.aws.amazon.com/aws-backup/latest/APIReference/API_UpdateFramework.html), [UpdateReportPlan](https://docs.aws.amazon.com/aws-backup/latest/APIReference/API_UpdateReportPlan.html).

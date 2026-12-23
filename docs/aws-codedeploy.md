@@ -116,6 +116,6 @@ Open **AWS service catalog** and select **AWS CodeDeploy**. The **Deployment gro
 
 ## Official pages of the operations
 
-Operations that the sections above name without a link:
+Official pages of the bound operations that the sections above do not link:
 
 [CreateDeploymentConfig](https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_CreateDeploymentConfig.html), [DeleteApplication](https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_DeleteApplication.html), [DeleteDeploymentConfig](https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_DeleteDeploymentConfig.html), [GetApplication](https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_GetApplication.html), [GetDeploymentConfig](https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_GetDeploymentConfig.html), [ListApplications](https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_ListApplications.html), [ListDeploymentConfigs](https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_ListDeploymentConfigs.html), [ListTagsForResource](https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_ListTagsForResource.html), [TagResource](https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_TagResource.html), [UntagResource](https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_UntagResource.html).

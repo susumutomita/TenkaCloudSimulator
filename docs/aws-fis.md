@@ -97,6 +97,6 @@ Open **AWS service catalog** and select **AWS Fault Injection Service**. Templat
 
 ## Official pages of the operations
 
-Operations that the sections above name without a link:
+Official pages of the bound operations that the sections above do not link:
 
 [DeleteExperimentTemplate](https://docs.aws.amazon.com/fis/latest/APIReference/API_DeleteExperimentTemplate.html), [GetExperimentTemplate](https://docs.aws.amazon.com/fis/latest/APIReference/API_GetExperimentTemplate.html), [ListExperimentTemplates](https://docs.aws.amazon.com/fis/latest/APIReference/API_ListExperimentTemplates.html), [ListTagsForResource](https://docs.aws.amazon.com/fis/latest/APIReference/API_ListTagsForResource.html), [TagResource](https://docs.aws.amazon.com/fis/latest/APIReference/API_TagResource.html), [UntagResource](https://docs.aws.amazon.com/fis/latest/APIReference/API_UntagResource.html).

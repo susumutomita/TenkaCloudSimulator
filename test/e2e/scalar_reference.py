@@ -33,7 +33,7 @@ class Reference:
     def __enter__(self):
         self.playwright = self.given or sync_playwright().start()
         try:
-            self.browser = self.playwright.chromium.launch(chromium_sandbox=True, executable_path=os.environ.get('CHROMIUM_EXECUTABLE'))
+            self.browser = self.playwright.chromium.launch(chromium_sandbox=os.environ.get('CHROMIUM_NO_SANDBOX') != '1', executable_path=os.environ.get('CHROMIUM_EXECUTABLE'))
             self.context = self.browser.new_context(service_workers='block', viewport={'width': 1440, 'height': 960})
             login = self.context.request.post(self.team.endpoint + '/_simulator/login', form={'token': self.team.token}, max_redirects=0)
             assert login.status == 303, login.status

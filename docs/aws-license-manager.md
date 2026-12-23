@@ -45,6 +45,6 @@ Open **AWS service catalog** and select **AWS License Manager**. The **License a
 
 ## Official pages of the operations
 
-Operations that the sections above name without a link:
+Official pages of the bound operations that the sections above do not link:
 
 [GetLicenseConfiguration](https://docs.aws.amazon.com/license-manager/latest/APIReference/API_GetLicenseConfiguration.html), [ListLicenseConfigurations](https://docs.aws.amazon.com/license-manager/latest/APIReference/API_ListLicenseConfigurations.html), [ListTagsForResource](https://docs.aws.amazon.com/license-manager/latest/APIReference/API_ListTagsForResource.html), [TagResource](https://docs.aws.amazon.com/license-manager/latest/APIReference/API_TagResource.html), [UntagResource](https://docs.aws.amazon.com/license-manager/latest/APIReference/API_UntagResource.html).
