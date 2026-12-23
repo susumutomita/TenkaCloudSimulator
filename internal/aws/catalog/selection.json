@@ -1996,6 +1996,7 @@
     "CreateBackup",
     "CreateFileCache",
     "CreateFileSystem",
+    "CreateFileSystemFromBackup",
     "CreateVolume",
     "DeleteBackup",
     "DeleteFileCache",
@@ -2009,6 +2010,7 @@
     "ListTagsForResource",
     "TagResource",
     "UntagResource",
+    "UpdateFileSystem",
     "UpdateVolume"
   ],
   "gamelift": [

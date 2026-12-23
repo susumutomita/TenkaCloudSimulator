@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestFSxRecordsOpenZFSVolumesAndFailedBackups(t *testing.T) {
+func TestFSxRecordsOpenZFSVolumesAndBackups(t *testing.T) {
 	h := newHarness(t, fsx)
 	call := func(op string, input map[string]any) map[string]any {
 		t.Helper()
@@ -89,7 +89,7 @@ func TestFSxRecordsOpenZFSVolumesAndFailedBackups(t *testing.T) {
 		t.Fatalf("%d pages of named volumes", pages)
 	}
 
-	// A backup is a failed record that outlives the file system, also for a replay.
+	// A backup of the settings outlives the file system, also for a replay.
 	request = map[string]any{"FileSystemId": id, "ClientRequestToken": "token-1"}
 	for _, denied := range []string{"arn:aws:fsx:us-east-1:000000000000:backup/*", str(created["ResourceARN"])} {
 		h.policy.deny["fsx:CreateBackup "+denied] = true
@@ -97,7 +97,7 @@ func TestFSxRecordsOpenZFSVolumesAndFailedBackups(t *testing.T) {
 		clear(h.policy.deny)
 	}
 	backup := call("CreateBackup", request)["Backup"].(map[string]any)
-	if backup["Lifecycle"] != "FAILED" || backup["FailureDetails"] == nil || backup["Type"] != "USER_INITIATED" || len(backup["Tags"].([]any)) != 1 {
+	if backup["Lifecycle"] != "AVAILABLE" || num(backup["SizeInBytes"]) != "0" || backup["Type"] != "USER_INITIATED" || len(backup["Tags"].([]any)) != 1 || backup[fsxBackupVolumes] != nil {
 		t.Fatalf("backup %v", backup)
 	}
 	refused("CreateBackup", map[string]any{"FileSystemId": "fs-0123456789abcdef0"}, 400, "FileSystemNotFound")

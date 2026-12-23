@@ -190,7 +190,7 @@ func memoryDBAuthentication(input map[string]any) error {
 }
 
 var fsx = &Service{
-	Model: "fsx", Title: "Amazon FSx", IAMPrefix: "fsx", Issues: []int{278, 293},
+	Model: "fsx", Title: "Amazon FSx", IAMPrefix: "fsx", Issues: []int{278, 293}, Preflight: fsxRestoreTags,
 	Resources: []*Resource{
 		{Kind: "fileSystem", Shape: "FileSystem", ID: "hex:17:fs-", ARN: "arn:{partition}:fsx:{region}:{account}:file-system/{id}",
 			ARNMember: "ResourceARN", IDMember: "FileSystemId", Limit: 20, Cascade: true,
@@ -201,8 +201,7 @@ var fsx = &Service{
 				"LifecycleTransitionReason": map[string]any{"Message": "The simulator runs no file server, so the volume is recorded but never created."}}},
 		{Kind: "backup", Shape: "Backup", ID: "hex:17:backup-", ARN: "arn:{partition}:fsx:{region}:{account}:backup/{id}",
 			ARNMember: "ResourceARN", IDMember: "BackupId", Limit: 100, TagOnCreate: "TagResource",
-			Generate: map[string]any{"OwnerId": "$account", "CreationTime": "$now", "Type": "USER_INITIATED", "ResourceType": "FILE_SYSTEM", "Lifecycle": "FAILED",
-				"FailureDetails": map[string]any{"Message": "The simulator stores no file data, so nothing was backed up. This record cannot be restored."}}},
+			Generate: map[string]any{"OwnerId": "$account", "CreationTime": "$now", "Type": "USER_INITIATED", "ResourceType": "FILE_SYSTEM", "Lifecycle": "AVAILABLE", "SizeInBytes": int64(0)}},
 		{Kind: "fileCache", Shape: "FileCache", Summary: "FileCacheCreating", ID: "hex:17:fc-", ARN: "arn:{partition}:fsx:{region}:{account}:file-cache/{id}",
 			ARNMember: "ResourceARN", IDMember: "FileCacheId", Limit: 20, Cascade: true,
 			Beside:          []string{"CopyTagsToDataRepositoryAssociations"},
@@ -214,10 +213,14 @@ var fsx = &Service{
 			Generate: map[string]any{"FileCacheId": "$parentId", "CreationTime": "$now", "Lifecycle": "CREATING"}},
 	},
 	Ops: []Op{
+		// The console offers the last create operation of a kind, the plain one.
+		{Name: "CreateFileSystemFromBackup", Kind: Create, Resource: "fileSystem", Accept: []string{"BackupId"}, Check: fsxNetwork, Record: fsxRestore, AuthorizeEach: fsxRestoreTargets},
 		{Name: "CreateFileSystem", Kind: Create, Resource: "fileSystem", Check: fsxFileSystem, Record: fsxRootVolume},
 		{Name: "DescribeFileSystems", Kind: List, Resource: "fileSystem", Names: "FileSystemIds"},
 		{Name: "DeleteFileSystem", Kind: Delete, Resource: "fileSystem", Lookup: "FileSystemId", Accept: []string{"ClientRequestToken", "LustreConfiguration", "OpenZFSConfiguration"}, Offer: []string{"OpenZFSConfiguration"},
-			Check: fsxDeleteFileSystem, CheckInUse: fsxDeleteOpenZFS, Set: map[string]any{"Lifecycle": "DELETING"}},
+			Check: fsxDeleteFileSystem, Guard: fsxFinalBackupAllowed, CheckInUse: fsxDeletingFileSystem, Record: fsxDeletedFileSystem, Set: map[string]any{"Lifecycle": "DELETING"}},
+		{Name: "UpdateFileSystem", Kind: Update, Resource: "fileSystem", Lookup: "FileSystemId", Accept: []string{"ClientRequestToken"},
+			Fields: []string{"StorageCapacity", "NetworkType", "OpenZFSConfiguration"}, Check: fsxUpdateFileSystem, Record: fsxChangeFileSystem},
 		{Name: "CreateVolume", Kind: Create, Resource: "volume", Through: "OpenZFSConfiguration.ParentVolumeId", Check: fsxCreateVolume, Record: fsxNewVolume},
 		{Name: "DescribeVolumes", Kind: List, Resource: "volume", EveryParent: true, Names: "VolumeIds",
 			Accept: []string{"Filters"}, Check: fsxVolumeFilters.check, Keep: fsxVolumeFilters.keep, ListRequiresWildcard: true},
@@ -240,15 +243,17 @@ var fsx = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN"},
 	},
 	Bounds: []string{
-		"FSx for Lustre file systems, FSx for OpenZFS file systems and Amazon File Cache resources are configuration records that stay CREATING: no file server, network interface or storage exists and no data is read or written. No file protocol (Lustre, NFS, SMB, iSCSI or NVMe) is served for any file system type, so nothing can be mounted. CreateFileSystem refuses WINDOWS, which joins a Microsoft Active Directory, and ONTAP, which holds its volumes in storage virtual machines administered with passwords: a local directory has no domain controller, there are no storage virtual machines, and the simulator never stores such credentials.",
-		"OpenZFS file systems are Single-AZ (SINGLE_AZ_1, SINGLE_AZ_2, SINGLE_AZ_HA_1, SINGLE_AZ_HA_2) with SSD storage; MULTI_AZ_1 and Intelligent-Tiering are refused. The root volume (fsx, path /fsx) is created with the file system, and CreateVolume adds volumes below it, at most 100 per file system and 32 levels deep. Every volume stays PENDING, the documented state of a volume that Amazon FSx has not started to create: AWS does not document an answer for a file system that is still CREATING, and the simulator records the volume instead of refusing it (a simulator choice). A quota is compared with the quota of the parent volume and with the reservation of its own. All reservations below a volume must fit in its quota, and all of a file system in StorageCapacity; a volume counts with its own reservation or, if that is more, with those below it, as in OpenZFS. Neither is compared with stored data; NFS options and user and group quotas are stored and have no effect. Volumes of ONTAP file systems, volume snapshots and administrative actions are not implemented.",
-		"CreateBackup records the attempt to back up an OpenZFS or a persistent Lustre file system. The backup is FAILED from the start, with FailureDetails, because there is no file data to copy; it reports no size or progress and cannot be restored. AWS does not document an answer for a file system that is still CREATING (a simulator choice). The backup keeps the description of the file system after the file system is deleted. No automatic backup runs, whatever AutomaticBackupRetentionDays says, and CopyBackup, CreateFileSystemFromBackup and CreateVolumeFromBackup are not implemented. Final backups on deletion are refused: deleting an OpenZFS file system needs OpenZFSConfiguration.SkipFinalBackup true, a member that the delete dialog of the console offers.",
+		"FSx for Lustre file systems, FSx for OpenZFS file systems and Amazon File Cache resources are configuration records that stay CREATING: no file server, network interface or storage exists and no data is read or written. No file protocol (Lustre, NFS, SMB, iSCSI or NVMe) is served for any file system type, so nothing can be mounted. CreateFileSystem refuses WINDOWS, which joins a Microsoft Active Directory, and ONTAP, which holds its volumes in storage virtual machines: a local directory has no domain controller, the simulator never stores credentials to join one, and there are no storage virtual machines.",
+		"OpenZFS file systems are Single-AZ (SINGLE_AZ_1, SINGLE_AZ_2, SINGLE_AZ_HA_1, SINGLE_AZ_HA_2) with SSD storage; MULTI_AZ_1 and Intelligent-Tiering are refused. The root volume (fsx, path /fsx) is created with the file system, and CreateVolume adds volumes below it, at most 100 per file system and 32 levels deep. Every volume stays PENDING, the documented state of a volume that Amazon FSx has not started to create: AWS does not document an answer for a file system that is still CREATING, and the simulator records the volume instead of refusing it (a simulator choice). A quota is compared with the quota of the parent volume and with the reservation of its own. All reservations below a volume must fit in its quota, and all of a file system in StorageCapacity; a volume counts with its own reservation or, if that is more, with those below it, as in OpenZFS. Neither is compared with stored data; NFS options and user and group quotas are stored and have no effect. Volumes of ONTAP file systems, volume snapshots and administrative actions of volumes are not implemented.",
+		"UpdateFileSystem changes OpenZFS file systems only. Backup retention and times, the maintenance time and the two tag settings change at once. A new StorageCapacity, DiskIopsConfiguration, ThroughputCapacity or NetworkType is checked with the documented rules (storage grows by at least 10 percent and never shrinks, a file system with USER_PROVISIONED SSD IOPS names them again, throughput is a value of the deployment type) and recorded as an administrative action FILE_SYSTEM_UPDATE that stays PENDING: no file server exists that could change, so the action is never processed and the file system keeps reporting its present values. While a storage or IOPS action waits, storage, IOPS and throughput cannot be updated again; a waiting throughput or network type cannot be asked for again (a simulator choice). A value equal to the present one records no action. The six hours between two storage changes are therefore never reached, and backup and maintenance times are not compared. A client token is replayed for 24 hours.",
+		"CreateBackup, and DeleteFileSystem with a final backup, back up an OpenZFS or a persistent Lustre file system. The file system has no file data, so the backup holds its settings and those of its volumes, is AVAILABLE at once and reports a SizeInBytes of 0; AWS does not document an answer for a file system that is still CREATING (a simulator choice). It outlives the file system. CreateFileSystemFromBackup creates a file system, which stays CREATING, with the settings and the volume tree of the backup; the request can state other values, within the documented rules: storage of OpenZFS not smaller, and for Lustre the same deployment type, storage class, capacity, throughput and compression. Subnet, network type, KMS key and tags are not taken from the backup. A backup that an earlier version recorded as FAILED cannot be restored. A backup holds at most 64 KiB of settings. No automatic backup runs, whatever AutomaticBackupRetentionDays says, and CopyBackup and CreateVolumeFromBackup are not implemented.",
+		"Deleting an OpenZFS file system takes a final backup unless OpenZFSConfiguration.SkipFinalBackup is true, a member that the delete dialog of the console offers; deleting a Lustre file system takes one only if LustreConfiguration.SkipFinalBackup is false, and a scratch file system has none. The backup is stored in the transaction of the deletion and named in the answer.",
 		"A file cache reports a DNSName and a MountName, as AWS does while a cache is CREATING. They are metadata derived from the cache ID: the name is not in any DNS zone, nothing listens there, and a mount fails.",
 		"CreateFileCache stores up to 8 data repository associations with the cache, all S3 or all NFS, and refuses overlapping paths, also among the exports of one association. An association is a record that stays CREATING: the bucket or NFS server is not looked up or contacted, no object or file is imported, loaded or exported, and no DNS server is asked. DescribeDataRepositoryAssociations filters by file-cache-id, file-system-id and data-repository-type. As in AWS, associations of a cache cannot be added, changed or deleted; they go with the cache. CreateDataRepositoryAssociation, UpdateDataRepositoryAssociation and DeleteDataRepositoryAssociation serve only FSx for Lustre file systems in AWS and are not implemented.",
 		"Creating a cache with associations also needs fsx:CreateDataRepositoryAssociation on the ARN of each association, deleting it needs fsx:DeleteDataRepositoryAssociation there, and associations created with tags need fsx:TagResource. Tags of the cache itself do not need fsx:TagResource here, as they do in AWS.",
-		"CreateVolume and CreateBackup need fsx:TagResource for tags in the request; tags copied from the file system need no further permission. Tags of a file system do not need fsx:TagResource here, as they do in AWS, and DescribeFileSystems is authorized on the file systems of the Region instead of *. DeleteFileSystem checks fsx:DeleteFileSystem on the file system only, and DeleteVolume fsx:DeleteVolume on the named volume only: the root volume and the volumes below are deleted without a check of their own, even where a policy denies fsx:DeleteVolume on them.",
+		"CreateVolume, CreateBackup and CreateFileSystemFromBackup need fsx:TagResource for tags in the request; tags copied from the file system need no further permission. Tags in CreateFileSystem do not need fsx:TagResource here, as they do in AWS, and DescribeFileSystems is authorized on the file systems of the Region instead of *. DeleteFileSystem checks fsx:DeleteFileSystem on the file system, and for a final backup fsx:CreateBackup on the backup and the file system and fsx:TagResource for FinalBackupTags. DeleteVolume checks fsx:DeleteVolume on the named volume only. The root volume and the volumes below are deleted without a check of their own, even where a policy denies fsx:DeleteVolume on them.",
 		"Data repository links of file systems (ImportPath, ExportPath, AutoImportPolicy, data repository associations) and data repository tasks, snapshots, storage virtual machines and aliases are not implemented; their APIs return UnknownOperationException with HTTP 501. SecurityGroupIds are refused because no network interface is created.",
-		"Exactly one subnet ID is accepted, StorageCapacity is required for file systems and Lustre deployments default to SCRATCH_1. UpdateFileSystem and UpdateFileCache are not implemented because they merge nested configuration. Client tokens on UpdateVolume and on deletions are accepted without replaying earlier responses.",
+		"Exactly one subnet ID is accepted, StorageCapacity is required for file systems and Lustre deployments default to SCRATCH_1. UpdateFileCache is not implemented because it merges nested configuration. Client tokens on UpdateVolume and on deletions are accepted without replaying earlier responses.",
 	},
 }
 
@@ -266,15 +271,15 @@ func fsxNetwork(input map[string]any) error {
 }
 
 // fsxFileSystem accepts OpenZFS file systems, and Lustre file systems without
-// S3 data repository links: the types whose creation needs no directory,
-// password or storage virtual machine.
+// S3 data repository links: the types whose creation needs no directory or
+// storage virtual machine.
 func fsxFileSystem(input map[string]any) error {
 	other := "OpenZFSConfiguration"
 	switch input["FileSystemType"] {
 	case "WINDOWS":
 		return Failure("BadRequest", "WINDOWS file systems are not supported: they join a Microsoft Active Directory, a local directory has no domain controller, and the simulator never stores the credentials to join one.")
 	case "ONTAP":
-		return Failure("BadRequest", "ONTAP file systems are not supported: they hold their volumes in storage virtual machines administered with passwords, which the simulator neither provides nor stores.")
+		return Failure("BadRequest", "ONTAP file systems are not supported: they hold their volumes in storage virtual machines, which the simulator does not provide.")
 	case "OPENZFS":
 		other = "LustreConfiguration"
 	}
@@ -301,15 +306,6 @@ func fsxFileSystem(input map[string]any) error {
 		lustre["DeploymentType"] = "SCRATCH_1"
 	}
 	return fsxNetwork(input)
-}
-
-// fsxDeleteFileSystem refuses a final backup, which the simulator cannot take.
-func fsxDeleteFileSystem(input map[string]any) error {
-	lustre, _ := input["LustreConfiguration"].(map[string]any)
-	if lustre["SkipFinalBackup"] == false || lustre["FinalBackupTags"] != nil {
-		return Failure("BadRequest", "Final backups are not supported by the simulator; omit SkipFinalBackup false and FinalBackupTags.")
-	}
-	return nil
 }
 
 var efs = &Service{
