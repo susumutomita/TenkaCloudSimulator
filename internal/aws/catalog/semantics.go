@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -2513,6 +2514,10 @@ func (q *request) list() (map[string]any, error) {
 			return nil, &fault{kind: "token", message: "Invalid pagination token for this request."}
 		}
 		start = after
+	}
+	if start > 0 || outputToken != "" && len(filtered) > limit {
+		// Named resources keep the order of the request only when one page holds all.
+		slices.SortStableFunc(filtered, func(a, b row) int { return cmp.Compare(a.Seq, b.Seq) })
 	}
 	page := []row{}
 	for _, r := range filtered {

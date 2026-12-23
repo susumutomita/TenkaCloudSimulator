@@ -73,9 +73,22 @@ func TestFSxRecordsOpenZFSVolumesAndFailedBackups(t *testing.T) {
 	if last := listed[2].(map[string]any); len(listed) != 3 || last["VolumeId"] != inner["VolumeId"] || last["OpenZFSConfiguration"].(map[string]any)["VolumePath"] != "/fsx/renamed/inner" {
 		t.Fatalf("volumes %v", listed)
 	}
+	// Pages of named volumes lose none, whatever the order of the names.
+	pages, request := 0, map[string]any{"VolumeIds": []any{inner["VolumeId"], root}, "MaxResults": 1}
+	for next := any(""); next != nil; pages++ {
+		page := call("DescribeVolumes", request)
+		if len(page["Volumes"].([]any)) != 1 {
+			t.Fatalf("page %d of named volumes %v", pages, page)
+		}
+		next = page["NextToken"]
+		request["NextToken"] = next
+	}
+	if pages != 2 {
+		t.Fatalf("%d pages of named volumes", pages)
+	}
 
 	// A backup is a failed record that outlives the file system, also for a replay.
-	request := map[string]any{"FileSystemId": id, "ClientRequestToken": "token-1"}
+	request = map[string]any{"FileSystemId": id, "ClientRequestToken": "token-1"}
 	for _, denied := range []string{"arn:aws:fsx:us-east-1:000000000000:backup/*", str(created["ResourceARN"])} {
 		h.policy.deny["fsx:CreateBackup "+denied] = true
 		refused("CreateBackup", request, 403, "AccessDeniedException")
