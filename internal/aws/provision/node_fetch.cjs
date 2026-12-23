@@ -28,6 +28,10 @@ const readable = text => {
   return Buffer.from(read).equals(bytes) ? read : text;
 };
 
+// What Node.js encodes in the parts of an address. encodeURIComponent keeps "'".
+const inPath = /[^!-~]+|["<>^`{}]/g, inQuery = /[^!-~]+|["<>']/g, inHash = /[^!-~]+|["<>`]/g;
+const encode = (part, unsafe) => part.replace(unsafe, text => encodeURIComponent(text).replace("'", "%27"));
+
 // The address as Node.js writes it. The emulator's URL encodes nothing, changes
 // the query in `href`, and joins only paths.
 const locate = (input, base) => {
@@ -55,9 +59,8 @@ const locate = (input, base) => {
     else if (step !== ".") steps.push(step);
   }
   if (/\/\.\.?$/.test(dotted)) steps.push("");
-  const encode = part => part.replace(/[^!-~]+|["<>]/g, encodeURIComponent);
-  const origin = `${protocol}//${host}`, secret = encode(login(url)), path = `/${encode(steps.join("/") + search)}`;
-  return {protocol, origin, path, secret, href: `${protocol}//${secret}${host}${path}`, hash: encode(hash)};
+  const origin = `${protocol}//${host}`, secret = encode(login(url), inPath), path = `/${encode(steps.join("/"), inPath)}${encode(search, inQuery)}`;
+  return {protocol, origin, path, secret, href: `${protocol}//${secret}${host}${path}`, hash: encode(hash, inHash)};
 };
 const parsed = input => {
   try {
