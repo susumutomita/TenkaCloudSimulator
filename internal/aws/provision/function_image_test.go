@@ -118,6 +118,49 @@ func TestAnEmptyListRemovesAPartOfTheImage(t *testing.T) {
 	}
 }
 
+func TestAStandInKeepsTheImageOfATag(t *testing.T) {
+	const digest = "000000000000.dkr.ecr.us-east-1.localhost:4510/tides@sha256:0123"
+	pin := ImagePin{Name: tideImage, Image: digest}
+	stack := func(t *testing.T, code string, pin ImagePin, present *Template) *Template {
+		t.Helper()
+		template := parseTemplate(t, functionTemplate(`{"Code":`+code+`,"ImageConfig":{"Command":["a"]}}`))
+		found, err := template.ImageFunctions(Types, template.Values(nil, nil)) // The name of the image is not known.
+		if err != nil || len(found) != 1 || found[0].URI != "" {
+			t.Fatalf("%+v, %v", found, err)
+		}
+		if found[0].Pin = pin; present != nil {
+			found[0].Keep(present)
+		}
+		found[0].StandIn("layer:1")
+		return template
+	}
+	line := func(template *Template, name string) string {
+		code := fields(fields(template.resources["Tides"])["Properties"])["Code"]
+		if branches := conditional(fields(code)); branches != nil {
+			code = branches[2]
+		}
+		text, _ := standInCode(t, map[string]any{"Code": code}, name)
+		first, _, _ := strings.Cut(text, "\n")
+		return first
+	}
+	for _, code := range []string{`{"ImageUri":{"Ref":"Uri"}}`, `{"Fn::If":["Image",{"ZipFile":"a"},{"ImageUri":{"Ref":"Uri"}}]}`} {
+		present := stack(t, code, pin, nil)
+		for name, want := range map[string]string{tideImage: digest, tideImage + "2": tideImage + "2"} {
+			if image, config, ok := ParseStandIn(line(present, name)); !ok || image != want || !slices.Equal(config.Command, []string{"a"}) {
+				t.Errorf("%s runs %s, %+v, %v", name, image, config, ok)
+			}
+		}
+		if next := stack(t, code, ImagePin{}, present); !reflect.DeepEqual(next.document, present.document) {
+			t.Errorf("an update without a change sends %s\ninstead of %s", line(next, tideImage), line(present, tideImage))
+		}
+		// A stand-in from before the pins, and a name that needs none, stay as they are.
+		old := stack(t, code, ImagePin{}, nil)
+		if want := imageMark + "eyJDb21tYW5kIjpbImEiXX0= " + tideImage; line(old, tideImage) != want || line(stack(t, code, ImagePin{digest, digest}, nil), tideImage) != want || line(stack(t, code, ImagePin{}, old), tideImage) != want {
+			t.Errorf("a stand-in without a pin: %s", line(old, tideImage))
+		}
+	}
+}
+
 // standInCode returns the code of a stand-in for an image, and the value in the
 // template that becomes the name of the image.
 func standInCode(t *testing.T, properties map[string]any, image string) (code string, uri any) {

@@ -845,7 +845,9 @@ func tideStack(repository string) url.Values {
 	return form
 }
 
-func TestAStackWithAContainerImage(t *testing.T) {
+// newTideStackCloud is a tideCloud that also has what a stack with a function
+// needs.
+func newTideStackCloud(t *testing.T) (*tideCloud, *egressCloud) {
 	cloud, egress := newTideCloud(t), newEgressCloud(t)
 	egress.fakeEmulator, cloud.roles = cloud.fakeEmulator, map[string]fakeRole{"tides": {arn: tideRole, id: "AROATIDEROLE0001"}}
 	tide := cloud.more
@@ -856,6 +858,11 @@ func TestAStackWithAContainerImage(t *testing.T) {
 		}
 		return (operation != "GetCallerIdentity" || strings.Contains(r.Header.Get("Authorization"), "Credential=EMULATORTIDE/")) && tide(w, r, operation, form, body) || egress.serve(w, r, operation, form, body)
 	}
+	return cloud, egress
+}
+
+func TestAStackWithAContainerImage(t *testing.T) {
+	cloud, egress := newTideStackCloud(t)
 	c, dir := tideContainers(t, cloud)
 	routes := c.routes
 	repository := tideRegistry + ":45489/tides"
@@ -917,6 +924,83 @@ func TestAStackWithAContainerImage(t *testing.T) {
 	}
 	if changed, err := routes.provisioner.prepareImages(t.Context(), "us-east-1", []provision.ImageFunction{{}}); changed || err != nil {
 		t.Errorf("%v, %v", changed, err)
+	}
+}
+
+func TestAFunctionKeepsTheImageOfATagThatMoved(t *testing.T) {
+	cloud, _ := newTideStackCloud(t)
+	// deploy sends a stack request to a new simulator and does what it asks for.
+	deploy := func(form url.Values) (line string) {
+		t.Helper()
+		c, _ := tideContainers(t, cloud)
+		c.routes.ServeOwned(http.NotFoundHandler(), "secret")
+		if w := operatorCall(t, c.routes, form); w.Code != http.StatusOK {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+		c.Close()
+		code := object(object(object(cloud.sent()["High"])["Properties"])["Code"])
+		parts := object(code["ZipFile"])["Fn::Join"].([]any)[1].([]any)
+		cloud.change(func() {
+			cloud.template = cloud.stack.Get("TemplateBody")
+			cloud.code = parts[0].(string) + tideURI + parts[2].(string)
+		})
+		line, _, _ = strings.Cut(cloud.code, "\n")
+		return line
+	}
+	// runs returns the digest of the image that a new simulator starts.
+	runs := func() string {
+		t.Helper()
+		c, dir := tideContainers(t, cloud)
+		if answer := ask(t, c, 20*time.Second, `{}`); answer.Error != nil {
+			t.Fatal(answer.Error)
+		}
+		create := fileText(t, dir, environmentNames(c)[0], "create")
+		_, digest, _ := strings.Cut(create, "tenkacloud-function:")
+		c.Close()
+		return "sha256:" + digest[:64]
+	}
+	move := func(image *tideImageFiles) {
+		cloud.change(func() {
+			files := maps.Clone(cloud.image.files)
+			maps.Copy(files, image.files)
+			cloud.image = &tideImageFiles{files: files}
+		})
+	}
+	update := func(edit ...string) url.Values {
+		form := tideStack(tideRegistry + ":45489/tides")
+		form.Set("Action", "UpdateStack")
+		form.Set("TemplateBody", strings.NewReplacer(edit...).Replace(form.Get("TemplateBody")))
+		return form
+	}
+	first, second := newTideImage("arm64"), newTideImage("arm64", "none")
+	created := deploy(tideStack(tideRegistry + ":45489/tides"))
+	move(second)
+	if got := runs(); got != first.digest {
+		t.Errorf("the tag moved, and the function runs %s", got)
+	}
+	template := cloud.template
+	if deploy(update()); cloud.template != template {
+		t.Errorf("the same template changes the function from\n%s\nto\n%s", template, cloud.template)
+	}
+	previous := update()
+	previous.Del("Parameters.member.1.ParameterValue")
+	previous.Set("Parameters.member.1.UsePreviousValue", "true")
+	if deploy(previous); cloud.template != template {
+		t.Errorf("the previous parameters change the function from\n%s\nto\n%s", template, cloud.template)
+	}
+	if line := deploy(update("512", "1024")); line != created {
+		t.Errorf("more memory changes the code from\n%s\nto\n%s", created, line)
+	}
+	// The image of an older stand-in, or one that is gone, is the present one.
+	cloud.template = strings.Replace(cloud.template, strings.Fields(created)[2], "e30=", 1)
+	if line := deploy(update()); line == created || !strings.HasPrefix(line, "// tenka-image ") {
+		t.Errorf("an older stand-in becomes %s", line)
+	}
+	move(newTideImage("amd64"))
+	cloud.function["Architectures"] = []string{"x86_64"}
+	deploy(update("arm64", "x86_64"))
+	if got := runs(); got != newTideImage("amd64").digest {
+		t.Errorf("with another architecture, the function runs %s", got)
 	}
 }
 

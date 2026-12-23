@@ -46,6 +46,7 @@ type functionImage struct {
 	emulator             *localEmulator
 	repository           string
 	token                string
+	pinned               string // the name with the digest, which can be the one of a list
 	digest, architecture string
 	config               imagePart
 	layers               []imagePart
@@ -97,6 +98,7 @@ func (e *localEmulator) findImage(ctx context.Context, uri, account, architectur
 	if err := read(reference); err != nil {
 		return nil, err
 	}
+	image.pinned = strings.TrimSuffix(strings.TrimSuffix(uri, "@"+parts[5]), ":"+parts[4]) + "@" + image.digest
 	if list := manifest.Manifests; len(list) != 0 {
 		manifest.Manifests = nil
 		found := false

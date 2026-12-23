@@ -598,8 +598,9 @@ func (c *FunctionContainers) sweep(now time.Time) {
 	}
 }
 
-// image returns the image of a function once the engine has a copy. A tag is
-// looked up once for each update of the function, as Lambda does.
+// image returns the image of a function once the engine has a copy. The stand-in
+// names the image by a digest. If it cannot, a tag is looked up once for each
+// update of the function.
 func (c *FunctionContainers) image(ctx context.Context, f hostedFunction) (*functionImage, error) {
 	c.mu.Lock()
 	known := c.resolved[f.arn]
@@ -685,8 +686,9 @@ func (e *localEmulator) identity(ctx context.Context, region string, as signer) 
 	return out.User, nil
 }
 
-// prepareImages gives every function with a container image a stand-in. The
-// request still fails early if an image is missing, as it does in AWS.
+// prepareImages gives every function with a container image a stand-in, which
+// keeps the digest of the image. The request still fails early if an image is
+// missing, as it does in AWS.
 func (s *stackProvisioner) prepareImages(ctx context.Context, region string, functions []provision.ImageFunction) (bool, error) {
 	changed := false
 	for _, f := range functions {
@@ -696,12 +698,25 @@ func (s *stackProvisioner) prepareImages(ctx context.Context, region string, fun
 			}
 			continue // The emulator decides when it knows the condition.
 		}
-		if f.Certain && f.URI != "" && f.Architecture != "" {
-			image, err := s.emulator.findImage(ctx, f.URI, "", f.Architecture)
-			if err != nil {
+		if f.URI != "" && f.Architecture != "" {
+			name := f.URI
+			if f.Pin.Name == name {
+				name = f.Pin.Image
+			}
+			image, err := s.emulator.findImage(ctx, name, "", f.Architecture)
+			if err != nil && name != f.URI {
+				// The registry lost it, or the function has another architecture now.
+				image, err = s.emulator.findImage(ctx, f.URI, "", f.Architecture)
+			}
+			if err != nil && f.Certain {
 				return false, fmt.Errorf("the source image %s is not usable: %w", f.URI, err)
 			}
-			s.images.copy(image)
+			if err == nil {
+				f.Pin = provision.ImagePin{Name: f.URI, Image: image.pinned}
+			}
+			if f.Certain {
+				s.images.copy(image)
+			}
 		}
 		if err := s.egress.open(ctx, region); err != nil {
 			return false, err

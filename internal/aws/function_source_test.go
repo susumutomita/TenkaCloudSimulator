@@ -54,7 +54,7 @@ func TestTheImageOfAFunction(t *testing.T) {
 	if err != nil || image.digest != cloud.image.digest || image.repository != "tides" || !slices.Equal(image.entrypoint, []string{"/bin/tide", "-v"}) || !slices.Equal(image.command, []string{"from image"}) || image.architecture != "arm64" {
 		t.Fatalf("%+v, %v", image, err)
 	}
-	if byDigest, err := find(tideRegistry+"/tides@"+image.digest, "arm64"); err != nil || byDigest.digest != image.digest {
+	if byDigest, err := find(tideRegistry+"/tides@"+image.digest, "arm64"); err != nil || byDigest.digest != image.digest || byDigest.pinned != tideRegistry+"/tides@"+image.digest || image.pinned != strings.Replace(tideURI, ":low", "@"+image.digest, 1) {
 		t.Errorf("%+v, %v", byDigest, err)
 	}
 	// A list has one image for each architecture.
@@ -64,7 +64,7 @@ func TestTheImageOfAFunction(t *testing.T) {
 		map[string]any{"digest": image.digest, "platform": map[string]string{"os": "linux", "architecture": "arm64"}},
 	}})
 	cloud.image.files["manifests/latest"] = list
-	if latest, err := find(tideRegistry+"/tides", "arm64"); err != nil || latest.digest != image.digest {
+	if latest, err := find(tideRegistry+"/tides", "arm64"); err != nil || latest.digest != image.digest || latest.pinned != fmt.Sprintf("%s/tides@sha256:%x", tideRegistry, sha256.Sum256(list)) {
 		t.Errorf("%+v, %v", latest, err)
 	}
 

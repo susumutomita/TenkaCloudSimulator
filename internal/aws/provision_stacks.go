@@ -376,7 +376,8 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 	}
 	var present []byte
 	deep := s.provisions(provision.PathType) && template.HasDeepPaths()
-	if input.update && (template.Succeeds() || deep) {
+	images := template.HasImages(s.types)
+	if input.update && (template.Succeeds() || deep || images) {
 		if present, err = s.emulator.presentTemplate(ctx, region, cfnFields("GetTemplate", stack)); err != nil {
 			return nil, err
 		}
@@ -416,6 +417,11 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 	functions, err := template.ImageFunctions(s.types, template.Values(input.given, input.kept))
 	if err != nil {
 		return nil, err
+	}
+	if old, err := provision.Parse(present, region); images && err == nil {
+		for i := range functions {
+			functions[i].Keep(old)
+		}
 	}
 	adapted := template.Adapt(s.types, layers)
 	replaced, err := s.prepareImages(ctx, region, functions)

@@ -791,6 +791,12 @@ condition, or leaves it to the emulator if it depends on the stack. An image tha
 the condition turns off need not exist and gets no Node.js function. To turn it
 on, send the template again instead of `UsePreviousTemplate`.
 
+As in Lambda, the function keeps the image that its tag named at the deployment.
+An update with the same `ImageUri` does not notice that the tag moved, as in
+CloudFormation. Name another tag or a digest to change the image. If `ImageUri`
+depends on the stack, Tenka cannot look the tag up at the deployment. It does so
+with the first event after each update and each start of the simulator.
+
 The container has what Lambda gives an image:
 
 - The Runtime API and the Extensions API, so base images of AWS, custom runtimes
