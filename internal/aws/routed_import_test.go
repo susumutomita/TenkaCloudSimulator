@@ -190,7 +190,7 @@ func TestAnImportWaitsForItsJob(t *testing.T) {
 	if accepted, err := d.add(t.Context()); err != nil || !accepted || d.file != "cognito:username\nreader\n" {
 		t.Fatalf("%v %v, file %q", accepted, err, d.file)
 	}
-	want := []string{"CreateRole", "GetRole", "PutRolePolicy", "CreateUserImportJob", "upload", "StartUserImportJob", "DescribeUserImportJob", "DescribeUserImportJob", "DescribeUserImportJob"}
+	want := []string{"CreateRole", "GetRole", "ListRolePolicies", "ListAttachedRolePolicies", "PutRolePolicy", "CreateUserImportJob", "upload", "StartUserImportJob", "DescribeUserImportJob", "DescribeUserImportJob", "DescribeUserImportJob"}
 	if !slices.Equal(d.calls, want) {
 		t.Fatalf("calls %v", d.calls)
 	}
@@ -219,14 +219,22 @@ func TestAnImportUsesOnlyItsOwnRole(t *testing.T) {
 		"with another trust":              {deskRole{trust: other, purpose: importPurpose, policy: importPolicy}, false, false},
 		"with a damaged trust":            {deskRole{trust: "%zz", purpose: importPurpose, policy: importPolicy}, false, false},
 	} {
-		d := openImportDesk(t)
-		d.exists, d.trust, d.purpose, d.policy, d.inline, d.managed, d.extra = true, tc.role.trust, tc.role.purpose, tc.role.policy, tc.role.inline, tc.role.managed, tc.role.extra
-		added, err := d.add(t.Context())
-		if added != tc.accepted || (err == nil) != tc.accepted || slices.Contains(d.calls, "PutRolePolicy") != tc.writes || slices.Contains(d.calls, "CreateUserImportJob") != tc.accepted {
-			t.Errorf("%s: %v %v, calls %v", name, added, err, d.calls)
-		}
-		if err != nil && (!strings.Contains(err.Error(), importRole) || strings.Contains(err.Error(), "elete")) {
-			t.Errorf("%s: %v", name, err)
+		// Somebody can also change the role right after Tenka has created it.
+		for _, exists := range []bool{true, false} {
+			d := openImportDesk(t)
+			d.exists = exists
+			d.asked = func(operation string, seen *importDesk) {
+				if operation == "GetRole" {
+					seen.deskRole = tc.role
+				}
+			}
+			added, err := d.add(t.Context())
+			if added != tc.accepted || (err == nil) != tc.accepted || slices.Contains(d.calls, "PutRolePolicy") != tc.writes || slices.Contains(d.calls, "CreateUserImportJob") != tc.accepted {
+				t.Errorf("%s, existed %v: %v %v, calls %v", name, exists, added, err, d.calls)
+			}
+			if err != nil && (!strings.Contains(err.Error(), importRole) || strings.Contains(err.Error(), "elete")) {
+				t.Errorf("%s, existed %v: %v", name, exists, err)
+			}
 		}
 	}
 }

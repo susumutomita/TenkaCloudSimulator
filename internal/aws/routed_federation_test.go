@@ -47,6 +47,7 @@ type readersEmulator struct {
 	t         *testing.T
 	mu        sync.Mutex
 	mode      string
+	trust     string // the trust policy of the import role
 	tags      map[string]string
 	users     map[string]map[string]string
 	passwords map[string]string
@@ -119,7 +120,7 @@ func (e *readersEmulator) serve(w http.ResponseWriter, r *http.Request, operatio
 		return
 	case operation == "":
 		action := form.Get("Action")
-		_, _ = fmt.Fprintf(w, "<%[1]sResponse><%[1]sResult><Role><RoleName>%[2]s</RoleName><Arn>arn:aws:iam::000000000000:role/%[2]s</Arn><AssumeRolePolicyDocument>%%7B%%7D</AssumeRolePolicyDocument></Role><PolicyNames/><AttachedPolicies/><IsTruncated>false</IsTruncated></%[1]sResult></%[1]sResponse>", action, importRole)
+		_, _ = fmt.Fprintf(w, "<%[1]sResponse><%[1]sResult><Role><RoleName>%[2]s</RoleName><Arn>arn:aws:iam::000000000000:role/%[2]s</Arn><AssumeRolePolicyDocument>%[3]s</AssumeRolePolicyDocument><Description>%[4]s</Description></Role><PolicyNames/><AttachedPolicies/><IsTruncated>false</IsTruncated></%[1]sResult></%[1]sResponse>", action, importRole, url.PathEscape(e.trust), importPurpose)
 		return
 	}
 	e.calls = append(e.calls, operation)
@@ -249,7 +250,7 @@ type readersDesk struct {
 func openReadersDesk(t *testing.T) readersDesk {
 	t.Helper()
 	_, metadata := readersDirectory()
-	e := &readersEmulator{t: t, mode: "ON", tags: map[string]string{}, users: map[string]map[string]string{}, passwords: map[string]string{}, fails: map[string]bool{},
+	e := &readersEmulator{t: t, mode: "ON", trust: importTrust, tags: map[string]string{}, users: map[string]map[string]string{}, passwords: map[string]string{}, fails: map[string]bool{},
 		provider: map[string]any{"UserPoolId": readersPool, "ProviderName": "Directory", "ProviderType": "SAML", "ProviderDetails": map[string]string{"MetadataFile": metadata}}}
 	routes := &ServiceRoutes{external: map[string]bool{"cognito-idp": true}, browser: true, viewers: true, federation: true, emulator: signInEmulator(t, e.serve)}
 	signIn, err := routes.OpenFederatedSignIn(readersOrigin)
@@ -460,19 +461,7 @@ func TestALateImportDoesNotBlockTheNextSignIn(t *testing.T) {
 
 func TestASignInWithoutAUsableImportRoleSaysWhy(t *testing.T) {
 	d := openReadersDesk(t)
-	d.routes.emulator = signInEmulator(t, func(w http.ResponseWriter, r *http.Request, operation, body string) {
-		if form, _ := url.ParseQuery(body); operation == "" && form.Get("Action") == "CreateRole" {
-			w.WriteHeader(http.StatusConflict)
-			_, _ = io.WriteString(w, "<ErrorResponse><Error><Code>EntityAlreadyExists</Code></Error></ErrorResponse>")
-			return
-		}
-		d.serve(w, r, operation, body)
-	})
-	signIn, err := d.routes.OpenFederatedSignIn(readersOrigin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	d.signIn = signIn
+	d.trust = "{}"
 	if w := d.begin("ann")(t.Context()); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), importRole) || len(d.users) != 0 {
 		t.Errorf("status %d %s", w.Code, w.Body)
 	}

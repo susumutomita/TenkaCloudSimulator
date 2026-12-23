@@ -944,9 +944,9 @@ Differences from Cognito:
   emulator, because `AdminCreateUser` would run the trigger a second time with
   `PreSignUp_AdminCreateUser`. The job uses the role `tenka-cognito-import`,
   which Tenka creates, and appears in `ListUserImportJobs`. The sign-in fails
-  with HTTP 409 if a role with that name has another trust policy, a permissions
-  boundary, or any policy other than the one that Tenka writes. Tenka does not
-  change such a role.
+  with HTTP 409 if the role has another trust policy, a permissions boundary, or
+  any policy other than the one that Tenka writes. Tenka also checks a role that
+  it has just created, and does not change such a role.
 - Sign-ins of the same user run one after another, each until it has its code.
 - There is no Cognito session. Each sign-in goes to the identity provider.
 - Sign-ins in progress are kept in memory and end with the process.

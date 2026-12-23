@@ -386,10 +386,10 @@ func (p emulatorPools) upload(ctx context.Context, address string, file []byte) 
 	return nil
 }
 
-// importRole returns the role that Tenka creates. A role with this name that
-// already exists is used only if it has exactly the trust and the rights that
-// Tenka gives it. It is changed only if Tenka has created it and stopped before
-// it wrote the rights: then it has Tenka's description and no rights at all.
+// importRole returns the role that Tenka creates. The role is used only if it
+// has exactly the trust and the rights that Tenka gives it, also right after
+// its creation: somebody else can have changed it. It gets the rights only
+// while it has Tenka's description and no rights at all.
 func (p emulatorPools) importRole(ctx context.Context) (string, error) {
 	create := iamForm("CreateRole", "RoleName", importRole, "AssumeRolePolicyDocument", importTrust, "Description", importPurpose)
 	data, status, err := p.emulator.query(ctx, browserRegion, "iam", create)
@@ -399,8 +399,7 @@ func (p emulatorPools) importRole(ctx context.Context) (string, error) {
 	var failure struct {
 		Code string `xml:"Error>Code"`
 	}
-	exists := status != http.StatusOK && xml.Unmarshal(data, &failure) == nil && failure.Code == "EntityAlreadyExists"
-	if status != http.StatusOK && !exists {
+	if status != http.StatusOK && (xml.Unmarshal(data, &failure) != nil || failure.Code != "EntityAlreadyExists") {
 		return "", fmt.Errorf("the AWS Emulator did not create the role %s (HTTP %d)", importRole, status)
 	}
 	var role struct {
@@ -416,50 +415,48 @@ func (p emulatorPools) importRole(ctx context.Context) (string, error) {
 	if role.Name != importRole || role.ARN == "" || role.Trust == "" {
 		return "", fmt.Errorf("the AWS Emulator did not describe the role %s completely", importRole)
 	}
-	if exists {
-		foreign := cognitoidp.Conflict("The role " + importRole + " is not as Tenka creates it, so Tenka does not use or change it. The first sign-in to a user pool with a PreSignUp trigger needs a role with this name. Find out who uses the present one.")
-		// A list or a part of it that is missing does not say that there is no
-		// policy.
-		ask := func(answer any, operation string, pairs ...string) error {
-			if err := p.emulator.ask(ctx, browserRegion, iamForm(operation, append([]string{"RoleName", importRole}, pairs...)...), answer); err != nil {
-				return fmt.Errorf("cannot read the policies of the role %s: %w", importRole, err)
-			}
-			return nil
+	foreign := cognitoidp.Conflict("The role " + importRole + " is not as Tenka creates it, so Tenka does not use or change it. The first sign-in to a user pool with a PreSignUp trigger needs a role with this name. Find out who uses the present one.")
+	// A list or a part of it that is missing does not say that there is no
+	// policy.
+	ask := func(answer any, operation string, pairs ...string) error {
+		if err := p.emulator.ask(ctx, browserRegion, iamForm(operation, append([]string{"RoleName", importRole}, pairs...)...), answer); err != nil {
+			return fmt.Errorf("cannot read the policies of the role %s: %w", importRole, err)
 		}
-		var inline struct {
-			Names *list[string] `xml:"ListRolePoliciesResult>PolicyNames"`
-			More  string        `xml:"ListRolePoliciesResult>IsTruncated"`
+		return nil
+	}
+	var inline struct {
+		Names *list[string] `xml:"ListRolePoliciesResult>PolicyNames"`
+		More  string        `xml:"ListRolePoliciesResult>IsTruncated"`
+	}
+	var attached struct {
+		Policies *list[struct {
+			ARN string `xml:"PolicyArn"`
+		}] `xml:"ListAttachedRolePoliciesResult>AttachedPolicies"`
+		More string `xml:"ListAttachedRolePoliciesResult>IsTruncated"`
+	}
+	if err := errors.Join(ask(&inline, "ListRolePolicies"), ask(&attached, "ListAttachedRolePolicies")); err != nil {
+		return "", err
+	}
+	trust, err := url.PathUnescape(role.Trust)
+	if err != nil || !sameJSON(trust, importTrust) || role.Boundary != nil || len(attached.Policies.Members) != 0 || attached.More != "false" || inline.More != "false" {
+		return "", foreign
+	}
+	switch names := inline.Names.Members; {
+	case len(names) == 1 && names[0] == importRights:
+		var policy struct {
+			Role     string `xml:"GetRolePolicyResult>RoleName" asks:"RoleName"`
+			Name     string `xml:"GetRolePolicyResult>PolicyName" asks:"PolicyName"`
+			Document string `xml:"GetRolePolicyResult>PolicyDocument"`
 		}
-		var attached struct {
-			Policies *list[struct {
-				ARN string `xml:"PolicyArn"`
-			}] `xml:"ListAttachedRolePoliciesResult>AttachedPolicies"`
-			More string `xml:"ListAttachedRolePoliciesResult>IsTruncated"`
-		}
-		if err := errors.Join(ask(&inline, "ListRolePolicies"), ask(&attached, "ListAttachedRolePolicies")); err != nil {
+		if err := ask(&policy, "GetRolePolicy", "PolicyName", importRights); err != nil {
 			return "", err
 		}
-		trust, err := url.PathUnescape(role.Trust)
-		if err != nil || !sameJSON(trust, importTrust) || role.Boundary != nil || len(attached.Policies.Members) != 0 || attached.More != "false" || inline.More != "false" {
+		if document, err := url.PathUnescape(policy.Document); err != nil || !sameJSON(document, importPolicy) {
 			return "", foreign
 		}
-		switch names := inline.Names.Members; {
-		case len(names) == 1 && names[0] == importRights:
-			var policy struct {
-				Role     string `xml:"GetRolePolicyResult>RoleName" asks:"RoleName"`
-				Name     string `xml:"GetRolePolicyResult>PolicyName" asks:"PolicyName"`
-				Document string `xml:"GetRolePolicyResult>PolicyDocument"`
-			}
-			if err := ask(&policy, "GetRolePolicy", "PolicyName", importRights); err != nil {
-				return "", err
-			}
-			if document, err := url.PathUnescape(policy.Document); err != nil || !sameJSON(document, importPolicy) {
-				return "", foreign
-			}
-			return role.ARN, nil
-		case len(names) != 0 || role.Purpose != importPurpose:
-			return "", foreign
-		}
+		return role.ARN, nil
+	case len(names) != 0 || role.Purpose != importPurpose:
+		return "", foreign
 	}
 	rights := iamForm("PutRolePolicy", "RoleName", importRole, "PolicyName", importRights, "PolicyDocument", importPolicy)
 	return role.ARN, p.emulator.iam(ctx, browserRegion, rights, &struct{}{})
