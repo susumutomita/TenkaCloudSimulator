@@ -3,17 +3,21 @@ package aws
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -25,13 +29,18 @@ import (
 
 const testStack = "arn:aws:cloudformation:us-east-1:000000000000:stack/s/1"
 
+// beforeTheOperation is older than each operation of the fake emulator.
+var beforeTheOperation = time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC)
+
 // deploymentStage is an emulator with buckets, a role and a distribution.
 type deploymentStage struct {
 	*fakeEmulator
 	channel *provisionChannel
 	buckets map[string]map[string]string // bucket to key to content
 	headers map[string]http.Header       // path to upload headers
-	tags    map[string]string            // bucket to tag key
+	tags    map[string]string            // bucket to tag keys, with a space between two
+	clock   time.Time                    // the time of the next uploads, or none for the present
+	stored  map[string]time.Time         // path to the time of its upload
 	granted []string                     // "<action> <resource pattern>"
 	owner   string                       // the stack of the function
 	role    string                       // the function's configuration
@@ -41,16 +50,18 @@ type deploymentStage struct {
 	pending int      // reads until an invalidation completes
 	scaling []string // calls of Application Auto Scaling
 	pages   string   // replaces the end of every list
+	stamp   string   // replaces the time of every object in a list
 }
 
-func newDeploymentStage(t *testing.T) *deploymentStage {
+// zipped returns an archive of the files, each with its name and its content.
+func zipped(t *testing.T, files ...string) string {
 	t.Helper()
 	var archive bytes.Buffer
 	writer := zip.NewWriter(&archive)
-	for _, name := range []string{"index.html", "assets/a b+@.js"} {
-		file, err := writer.Create(name)
+	for i := 0; i < len(files); i += 2 {
+		file, err := writer.Create(files[i])
 		if err == nil {
-			_, err = file.Write([]byte("<<m>> " + name))
+			_, err = file.Write([]byte(files[i+1]))
 		}
 		if err != nil {
 			t.Fatal(err)
@@ -59,10 +70,16 @@ func newDeploymentStage(t *testing.T) *deploymentStage {
 	if err := writer.Close(); err != nil {
 		t.Fatal(err)
 	}
-	s := &deploymentStage{fakeEmulator: newFakeEmulator(t), headers: map[string]http.Header{}, tags: map[string]string{}, pending: 1, owner: testStack, role: `{"Role":"arn:aws:iam::000000000000:role/deploy"}`,
-		buckets: map[string]map[string]string{"src": {"site.zip": archive.String()}, "dst": {"web/old.txt": "old", "other.txt": "kept"}, "former": {"web/a": "a", "b": "b"}},
+	return archive.String()
+}
+
+func newDeploymentStage(t *testing.T) *deploymentStage {
+	t.Helper()
+	archive := zipped(t, "index.html", "<<m>> index.html", "assets/a b+@.js", "<<m>> assets/a b+@.js")
+	s := &deploymentStage{fakeEmulator: newFakeEmulator(t), headers: map[string]http.Header{}, tags: map[string]string{}, clock: beforeTheOperation, stored: map[string]time.Time{}, pending: 1, owner: testStack, role: `{"Role":"arn:aws:iam::000000000000:role/deploy"}`,
+		buckets: map[string]map[string]string{"src": {"site.zip": archive}, "dst": {"web/old.txt": "old", "other.txt": "kept"}, "former": {"web/a": "a", "b": "b"}},
 		granted: []string{"s3:GetObject arn:aws:s3:::src/*", "s3:PutObject arn:aws:s3:::dst/*", "s3:DeleteObject arn:aws:s3:::dst/*", "s3:DeleteObject arn:aws:s3:::former/*", "s3:ListBucket arn:aws:s3:::dst",
-			"s3:ListBucket arn:aws:s3:::former", "s3:GetBucketTagging arn:aws:s3:::dst", "cloudfront:CreateInvalidation arn:aws:cloudfront::000000000000:distribution/E1", "cloudfront:GetInvalidation arn:aws:cloudfront::000000000000:distribution/E1"}}
+			"s3:ListBucket arn:aws:s3:::former", "s3:GetBucketTagging arn:aws:s3:::dst", "s3:GetBucketTagging arn:aws:s3:::former", "cloudfront:CreateInvalidation arn:aws:cloudfront::000000000000:distribution/E1", "cloudfront:GetInvalidation arn:aws:cloudfront::000000000000:distribution/E1"}}
 	s.more = s.serve
 	s.roles["deploy"] = fakeRole{arn: "arn:aws:iam::000000000000:role/deploy", id: "AROADEPLOY000001", allowed: func(action, resource string, _ map[string]string) bool {
 		return slices.ContainsFunc(s.granted, func(grant string) bool {
@@ -120,7 +137,7 @@ func (s *deploymentStage) serveObject(w http.ResponseWriter, r *http.Request, bu
 	content, found := objects[key]
 	switch {
 	case r.Method == http.MethodPut:
-		objects[key] = string(body)
+		objects[key], s.stored[r.URL.Path] = string(body), cmp.Or(s.clock, time.Now())
 		s.headers[r.URL.Path] = r.Header
 		s.paths = append(s.paths, r.RequestURI)
 		w.Header().Set("X-Amz-Version-Id", "v-"+path.Base(key))
@@ -131,7 +148,11 @@ func (s *deploymentStage) serveObject(w http.ResponseWriter, r *http.Request, bu
 		if s.tags[bucket] == "" {
 			w.WriteHeader(http.StatusNotFound)
 		}
-		fmt.Fprintf(w, "<Tagging><TagSet><Tag><Key>x</Key></Tag><Tag><Key>%s</Key></Tag></TagSet></Tagging>", s.tags[bucket])
+		fmt.Fprint(w, "<Tagging><TagSet><Tag><Key>x</Key></Tag>")
+		for _, tag := range strings.Fields(s.tags[bucket]) {
+			fmt.Fprintf(w, "<Tag><Key>%s</Key></Tag>", tag)
+		}
+		fmt.Fprint(w, "</TagSet></Tagging>")
 	case query.Get("list-type") == "2":
 		// Each page holds one key.
 		keys := slices.DeleteFunc(slices.Sorted(maps.Keys(objects)), func(key string) bool {
@@ -139,7 +160,12 @@ func (s *deploymentStage) serveObject(w http.ResponseWriter, r *http.Request, bu
 		})
 		fmt.Fprint(w, "<ListBucketResult>")
 		if len(keys) != 0 {
-			fmt.Fprintf(w, "<Contents><Key>%s</Key><Size>%d</Size></Contents>", xmlText(keys[0]), len(objects[keys[0]]))
+			stored, known := s.stored["/"+bucket+"/"+keys[0]]
+			if !known {
+				stored = beforeTheOperation
+			}
+			stamp := cmp.Or(s.stamp, stored.UTC().Format("2006-01-02T15:04:05")+".000Z")
+			fmt.Fprintf(w, "<Contents><Key>%s</Key><LastModified>%s</LastModified><Size>%d</Size></Contents>", xmlText(keys[0]), stamp, len(objects[keys[0]]))
 		}
 		if s.pages != "" {
 			fmt.Fprint(w, strings.ReplaceAll(s.pages, "NEXT", query.Get("continuation-token")+"n"))
@@ -468,7 +494,7 @@ func TestPruningNeedsTheSizeOfEveryObject(t *testing.T) {
 				if r.URL.Query().Has("tagging") {
 					return false
 				}
-				fmt.Fprint(w, "<ListBucketResult><Contents><Key>web/data/</Key>"+size+"</Contents></ListBucketResult>")
+				fmt.Fprint(w, "<ListBucketResult><Contents><Key>web/data/</Key><LastModified>2025-01-01T00:00:00.000Z</LastModified>"+size+"</Contents></ListBucketResult>")
 				return true
 			})
 			got := s.ask(t, kind, deploymentProperties("RetainOnDelete", "false"), nil)
@@ -494,7 +520,7 @@ func TestAMoveThatFailsKeepsTheOldFiles(t *testing.T) {
 	}{
 		"a prefix":                        {move("DestinationBucketKeyPrefix", "web/./x"), nil, "DestinationBucketKeyPrefix: a key with a dot segment", false},
 		"a prefix without files":          {move("DestinationBucketKeyPrefix", "../former", "Exclude", []string{"*"}), nil, "DestinationBucketKeyPrefix: a key with a dot segment", false},
-		"a long key":                      {move("DestinationBucketKeyPrefix", strings.Repeat("p", maxKey-len("/index.html"))), nil, "longer than 1024 bytes", false},
+		"a long key":                      {move("DestinationBucketKeyPrefix", strings.Repeat("p", provision.MaxKey-len("/index.html"))), nil, "longer than 1024 bytes", false},
 		"the name of a header":            {move("UserMetadata", map[string]string{"bad key": "v"}), nil, "UserMetadata: a key is not a name that HTTP allows", false},
 		"the value of a header":           {move("UserMetadata", map[string]string{"a": "b\nc"}), nil, "UserMetadata: a value has a character", false},
 		"the value of a known header":     {move("SystemMetadata", map[string]string{"content-language": "日本"}), nil, "SystemMetadata: a value has a character", false},
@@ -561,6 +587,288 @@ func TestAMoveEmptiesAnOverlappingPlaceLast(t *testing.T) {
 			if !fails && !reflect.DeepEqual(got.Data["SourceObjectVersionIds"], []any{""}) {
 				t.Errorf("%s: versions %v", name, got.Data)
 			}
+		}
+	}
+}
+
+// publish runs the deployment of another resource and reports its end.
+func (s *deploymentStage) publish(t *testing.T, properties map[string]any) <-chan struct{} {
+	ended := make(chan struct{})
+	request := customRequest{RequestType: "Create", StackId: testStack, RequestId: "other", LogicalResourceId: "Other", ResourceType: provision.DeploymentType,
+		ResourceProperties: sealedProperties(t, provision.DeploymentType, "Other", properties), sent: time.Now()}
+	go func() {
+		defer close(ended)
+		if body, err := s.channel.work(t.Context(), "us-east-1", request); err != nil || !strings.Contains(string(body), `"SUCCESS"`) {
+			t.Errorf("the other deployment: %s %v", body, err)
+		}
+	}()
+	return ended
+}
+
+// Two deployments can use one place, one after the other. The files belong to
+// the one that stored files there last.
+func TestAMoveKeepsThePlaceThatAnotherDeploymentTookOver(t *testing.T) {
+	now := time.Now()
+	for name, test := range map[string]struct {
+		place, tag string
+		clock      time.Time // of the other deployment
+		kept       bool
+	}{
+		"its tag":                      {"web", "aws-cdk:cr-owned:web:1a2b", beforeTheOperation, true},
+		"its new files, without a tag": {"web", "", now, true},
+		"new files in a folder":        {"web/b", "", now, true},
+		"the tag of a folder":          {"web/b", "aws-cdk:cr-owned:web/b:1a2b", beforeTheOperation, true},
+		"another place":                {"docs", "aws-cdk:cr-owned:docs:1a2b", now, false},
+	} {
+		s := newDeploymentStage(t)
+		s.during("UPDATE_IN_PROGRESS")
+		s.pending = 1 << 30
+		var other <-chan struct{}
+		s.instead("GET /2020-05-31/distribution/E1/invalidation/I1", func(http.ResponseWriter, *http.Request) bool {
+			if other == nil {
+				s.tags["dst"], s.clock = test.tag, test.clock
+				other = s.publish(t, deploymentProperties("DestinationBucketKeyPrefix", test.place, "DistributionId", nil, "Prune", "false"))
+			}
+			select {
+			case <-other:
+				s.pending = 1
+			default:
+			}
+			return false
+		})
+		var written bytes.Buffer
+		log.SetOutput(&written)
+		got := s.ask(t, "Update", deploymentProperties("DestinationBucketKeyPrefix", "new", "RetainOnDelete", "false"), deploymentProperties())
+		log.SetOutput(os.Stderr)
+		_, old := s.buckets["dst"]["web/old.txt"]
+		if got.Status != "SUCCESS" || s.buckets["dst"][test.place+"/index.html"] == "" || s.buckets["dst"]["new/index.html"] == "" || old != test.kept {
+			t.Errorf("%s: %+v, left %q", name, got, slices.Sorted(maps.Keys(s.buckets["dst"])))
+		}
+		if said := strings.Contains(written.String(), `"Deploy" of the stack "`+testStack+`" removes no file from the prefix "web/" of the bucket "dst"`); said != test.kept {
+			t.Errorf("%s: the log has %q", name, written.String())
+		}
+	}
+}
+
+// Whatever a deployment decided about a place holds until its last request.
+func TestNobodyStoresFilesWhileAnotherDeploymentRemovesThem(t *testing.T) {
+	for kind, properties := range map[string]map[string]any{
+		"Create": deploymentProperties(), "Update": deploymentProperties("DestinationBucketKeyPrefix", "new", "RetainOnDelete", "false"), "Delete": deploymentProperties("RetainOnDelete", "false"),
+	} {
+		s := newDeploymentStage(t)
+		s.during(strings.ToUpper(kind) + "_IN_PROGRESS")
+		for i := range 3 * simulatedResources {
+			s.buckets["dst"][fmt.Sprintf("web/%03d", i)] = "old"
+		}
+		var other <-chan struct{}
+		s.instead("GET /dst/", func(_ http.ResponseWriter, r *http.Request) bool {
+			if other == nil && r.URL.Query().Get("prefix") == "web/" {
+				s.clock = time.Now()
+				other = s.publish(t, deploymentProperties("DistributionId", nil, "Prune", "false", "SourceMarkers", nil))
+			}
+			return false
+		})
+		got := s.ask(t, kind, properties, deploymentProperties())
+		<-other
+		last := 0
+		for i, call := range s.calls {
+			if strings.Contains(call, "DELETE /dst/web/") {
+				last = i
+			}
+		}
+		stored := slices.IndexFunc(s.calls[last:], func(call string) bool { return strings.HasSuffix(call, "PUT /dst/web/index.html") })
+		if got.Status != "SUCCESS" || last == 0 || stored < 0 || s.buckets["dst"]["web/index.html"] != "<<m>> index.html" || len(s.buckets["dst"]) > 5 {
+			t.Errorf("%s: %+v, left %q", kind, got, slices.Sorted(maps.Keys(s.buckets["dst"])))
+		}
+	}
+}
+
+// CDK tags a bucket with the prefix of each deployment that uses it. A place is
+// taken if a tag names it, a folder of it or a folder around it. The function
+// also reads the tag of website as one of web. This keeps files that nobody else
+// needs in some of these cases, on purpose.
+func TestATagKeepsEveryPlaceThatItTouches(t *testing.T) {
+	const none = ""
+	for name, test := range map[string]struct {
+		from, to, tags string
+		kept           bool
+	}{
+		"no tag":                                 {"web", "docs", "", false},
+		"the old place":                          {"web", "docs", "docs:1 web:2", true},
+		"the old place, before another one":      {"web", "docs", "docs:1 web:2 other:3", true},
+		"a folder in it":                         {"web", "docs", "docs:1 web/b:2", true},
+		"the folder around it":                   {"web/b", "docs", "docs:1 web:2", true},
+		"the whole bucket":                       {"web", "docs", "docs:1 2", true},
+		"the whole bucket, as a slash":           {"web", "docs", "docs:1 /:2", true},
+		"a place whose name begins like it":      {"web", "docs", "docs:1 website:2", true},
+		"a place with a slash at the start":      {"web", "docs", "docs:1 /web:2", false},
+		"the new place":                          {"web", "docs", "docs:1", false},
+		"the new place twice":                    {"web", "docs", "docs:1 docs:2", false},
+		"the new place in the old one":           {"web", "web/b", "web/b:1", false},
+		"the new place in the old one, twice":    {"web", "web/b", "web/b:1 web/b:2", true},
+		"the new place around the old one":       {"web/b", "web", "web:1", false},
+		"the new place around the old one twice": {"web/b", "web", "web:1 web:2", true},
+		"the new place is the bucket":            {"web", none, "1", false},
+		"the new place is the bucket, twice":     {"web", none, "1 2", true},
+		"the new place begins like the old one":  {"web", "web2", "web2:1", false},
+		"the old place is the bucket":            {none, "web", "web:1", false},
+		"the old place is the bucket, and docs":  {none, "web", "web:1 docs:2", true},
+	} {
+		s := newDeploymentStage(t)
+		s.during("UPDATE_IN_PROGRESS")
+		old := path.Join(test.from, "z.txt")
+		s.buckets["dst"] = map[string]string{old: "old"}
+		for _, tag := range strings.Fields(test.tags) {
+			s.tags["dst"] += " aws-cdk:cr-owned:" + tag
+		}
+		got := s.ask(t, "Update", deploymentProperties("DestinationBucketKeyPrefix", test.to, "RetainOnDelete", "false", "Prune", "false", "DistributionId", nil), deploymentProperties("DestinationBucketKeyPrefix", test.from))
+		if _, kept := s.buckets["dst"][old]; got.Status != "SUCCESS" || kept != test.kept {
+			t.Errorf("%s: %+v, left %q", name, got, slices.Sorted(maps.Keys(s.buckets["dst"])))
+		}
+	}
+	// The tag of the new place says nothing about another bucket.
+	s := newDeploymentStage(t)
+	s.during("UPDATE_IN_PROGRESS")
+	s.tags["former"] = "aws-cdk:cr-owned:web:1"
+	if got := s.ask(t, "Update", deploymentProperties("RetainOnDelete", "false"), deploymentProperties("DestinationBucketName", "former")); got.Status != "SUCCESS" || s.buckets["former"]["web/a"] == "" {
+		t.Errorf("another bucket: %+v, left %q", got, s.buckets["former"])
+	}
+}
+
+// A deployment stored its own files before the operation that ends it, except
+// in the rollback of its creation. So a newer file is one of somebody else.
+func TestAPlaceWithNewerFilesIsKept(t *testing.T) {
+	start := time.Date(2026, 1, 1, 0, 0, 2, 5e8, time.UTC)
+	for name, test := range map[string]struct {
+		kind, state string
+		stored      time.Time
+		kept        bool
+	}{
+		"a move, before":                  {"Update", "UPDATE_IN_PROGRESS", start.Add(-time.Second), false},
+		"a move, in the same second":      {"Update", "UPDATE_IN_PROGRESS", start.Truncate(time.Second), true},
+		"a move, after":                   {"Update", "UPDATE_IN_PROGRESS", start.Add(time.Hour), true},
+		"a removed resource, before":      {"Delete", "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS", start.Add(-time.Second), false},
+		"a removed resource, after":       {"Delete", "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS", start.Add(time.Hour), true},
+		"a failed creation":               {"Delete", "ROLLBACK_IN_PROGRESS", start.Add(time.Hour), false},
+		"a failed creation in an update":  {"Delete", "UPDATE_ROLLBACK_COMPLETE_CLEANUP_IN_PROGRESS", start.Add(time.Hour), false},
+		"a failed creation, then another": {"Delete", "ROLLBACK_IN_PROGRESS", time.Now().Add(time.Hour), true},
+	} {
+		s := newDeploymentStage(t)
+		s.during("UPDATE_IN_PROGRESS")
+		s.state, s.operations["two"], s.stored["/dst/web/old.txt"] = test.state, start, test.stored
+		properties := deploymentProperties("RetainOnDelete", "false", "DistributionId", nil)
+		if test.kind == "Update" {
+			properties["DestinationBucketKeyPrefix"] = "new"
+		}
+		got := s.ask(t, test.kind, properties, deploymentProperties())
+		if _, kept := s.buckets["dst"]["web/old.txt"]; got.Status != "SUCCESS" || kept != test.kept {
+			t.Errorf("%s: %+v, kept %v", name, got, kept)
+		}
+	}
+	for _, stamp := range []string{" ", "today", "2026-01-01"} {
+		for _, kind := range []string{"Update", "Delete"} {
+			s := newDeploymentStage(t)
+			s.during(strings.ToUpper(kind) + "_IN_PROGRESS")
+			s.stamp = stamp
+			properties := deploymentProperties("RetainOnDelete", "false", "Prune", "false", "DistributionId", nil)
+			if kind == "Update" {
+				properties["DestinationBucketKeyPrefix"] = "new"
+			}
+			if got := s.ask(t, kind, properties, deploymentProperties()); got.Status != "FAILED" || !strings.HasSuffix(got.Reason, "without a valid time") || s.buckets["dst"]["web/old.txt"] == "" {
+				t.Errorf("%s with the time %q: %+v", kind, stamp, got)
+			}
+		}
+	}
+}
+
+// A list of a bucket counts whole seconds. The answer to a creation waits until
+// a request to remove its files has a later one.
+func TestAFailedCreationIsRemovedEvenIfTheStackRollsBackAtOnce(t *testing.T) {
+	s := newDeploymentStage(t)
+	s.during("CREATE_IN_PROGRESS")
+	s.clock = time.Time{}
+	s.status["POST /2020-05-31/distribution/E1/invalidation"] = http.StatusInternalServerError
+	properties := deploymentProperties("RetainOnDelete", "false")
+	failed := s.ask(t, "Create", properties, nil)
+	clear(s.status)
+	s.state = "ROLLBACK_IN_PROGRESS"
+	if got := s.remove(t, failed.PhysicalResourceId, properties); failed.Status != "FAILED" || got.Status != "SUCCESS" || len(s.buckets["dst"]) != 1 {
+		t.Errorf("%+v, then %+v, left %q", failed, got, slices.Sorted(maps.Keys(s.buckets["dst"])))
+	}
+}
+
+// The stack takes a move back. Its own files are still at the old place, or it
+// stores them again, so any other file there belongs to somebody else.
+func TestTheRollbackOfAMoveRemovesNothing(t *testing.T) {
+	for name, test := range map[string]struct {
+		old  map[string]any // the properties of the update that failed
+		kept bool
+	}{
+		"from another prefix":               {deploymentProperties("DestinationBucketKeyPrefix", "new"), true},
+		"from another bucket":               {deploymentProperties("DestinationBucketName", "former"), true},
+		"from a folder of the place":        {deploymentProperties("DestinationBucketKeyPrefix", "web/b"), true},
+		"from no valid place":               {deploymentProperties("DestinationBucketName", nil), true},
+		"from the same place":               {deploymentProperties(), false},
+		"from the same place, with a slash": {deploymentProperties("DestinationBucketKeyPrefix", "web/"), false},
+	} {
+		s := newDeploymentStage(t)
+		s.during("UPDATE_IN_PROGRESS")
+		s.state = "UPDATE_ROLLBACK_IN_PROGRESS"
+		got := s.ask(t, "Update", deploymentProperties("RetainOnDelete", "false", "DistributionId", nil), test.old)
+		if _, kept := s.buckets["dst"]["web/old.txt"]; got.Status != "SUCCESS" || kept != test.kept || s.buckets["dst"]["web/index.html"] == "" {
+			t.Errorf("%s: %+v, left %q", name, got, slices.Sorted(maps.Keys(s.buckets["dst"])))
+		}
+	}
+}
+
+// A deployment without a file still ends with an invalidation, because an
+// update can have stored files. They stay.
+func TestADeploymentThatBeganWithoutFilesInvalidatesAtItsEnd(t *testing.T) {
+	s := newDeploymentStage(t)
+	s.during("CREATE_IN_PROGRESS")
+	empty, full := deploymentProperties("Exclude", []string{"*"}, "RetainOnDelete", "false"), deploymentProperties("RetainOnDelete", "false")
+	created := s.ask(t, "Create", empty, nil)
+	if created.Status != "SUCCESS" || created.PhysicalResourceId != "aws.cdk.s3deployment.r1" || len(s.started) != 1 {
+		t.Fatalf("a creation without a file: %+v, %d invalidations", created, len(s.started))
+	}
+	for i, old := range []map[string]any{empty, full} {
+		got := s.send(t, map[string]any{"RequestType": "Update", "ResponseURL": "https://" + s.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r2", "LogicalResourceId": "Deploy",
+			"PhysicalResourceId": created.PhysicalResourceId, "ResourceType": provision.DeploymentType, "ResourceProperties": full, "OldResourceProperties": old})
+		if got.Status != "SUCCESS" || got.PhysicalResourceId != created.PhysicalResourceId || len(s.started) != 2+i {
+			t.Fatalf("an update: %+v, %d invalidations", got, len(s.started))
+		}
+	}
+	s.restart(t)
+	s.during("DELETE_IN_PROGRESS")
+	if got := s.remove(t, created.PhysicalResourceId, full); got.Status != "SUCCESS" || got.PhysicalResourceId != created.PhysicalResourceId || len(s.started) != 4 || s.buckets["dst"]["web/index.html"] == "" {
+		t.Errorf("the end: %+v, %d invalidations, left %q", got, len(s.started), slices.Sorted(maps.Keys(s.buckets["dst"])))
+	}
+	// A creation that failed has nothing to invalidate.
+	s = newDeploymentStage(t)
+	s.during("CREATE_IN_PROGRESS")
+	s.status["POST /2020-05-31/distribution/E1/invalidation"] = http.StatusInternalServerError
+	failed := s.ask(t, "Create", empty, nil)
+	clear(s.status)
+	s.state = "ROLLBACK_IN_PROGRESS"
+	if got := s.remove(t, failed.PhysicalResourceId, empty); failed.Status != "FAILED" || failed.PhysicalResourceId != "Deploy" || got.Status != "SUCCESS" || len(s.started) != 0 {
+		t.Errorf("a failed creation: %+v, then %+v, %d invalidations", failed, got, len(s.started))
+	}
+}
+
+// A new role can have the name of the one that the deployment began with.
+func TestADeploymentEndsWithItsRole(t *testing.T) {
+	for _, operation := range []string{"GET /src/site.zip", "PUT /dst/web/index.html", "GET /dst/"} {
+		s := newDeploymentStage(t)
+		s.during("CREATE_IN_PROGRESS")
+		s.instead(operation, func(http.ResponseWriter, *http.Request) bool {
+			role := s.roles["deploy"]
+			role.id = "AROADEPLOY000002"
+			s.roles["deploy"] = role
+			return false
+		})
+		got := s.ask(t, "Create", deploymentProperties(), nil)
+		if got.Status != "FAILED" || !strings.HasSuffix(got.Reason, "the permissions of the function's role cannot be read") || s.buckets["dst"]["web/old.txt"] == "" || operation == "GET /src/site.zip" && len(s.paths) != 0 {
+			t.Errorf("a new role after %s: %+v, left %q", operation, got, slices.Sorted(maps.Keys(s.buckets["dst"])))
 		}
 	}
 }
@@ -849,23 +1157,31 @@ func TestARoleIsAskedBeforeEachRequest(t *testing.T) {
 		t.Errorf("%d pages: %+v", s.called("GET /dst/"), got)
 	}
 
-	keys, files, objects := make([]string, 2*simulatedResources+1), map[string][]byte{}, []provision.Object{}
-	for i := range keys {
-		keys[i] = fmt.Sprintf("%03d", i)
-		files[keys[i]], objects = nil, append(objects, provision.Object{Key: "web/" + keys[i]})
+	files, keys := map[string][]byte{}, []string{}
+	for i := range 2*simulatedResources + 1 {
+		name := fmt.Sprintf("%03d", i)
+		files[name], keys = nil, append(keys, "web/"+name)
 	}
 	for action, work := range map[string]func(deployment) error{
-		"s3:PutObject":    func(d deployment) error { _, _, err := d.upload(t.Context(), files); return err },
-		"s3:DeleteObject": func(d deployment) error { return d.remove(t.Context(), "dst", objects) },
+		"s3:PutObject":    func(d deployment) error { _, err := d.upload(t.Context(), files); return err },
+		"s3:DeleteObject": func(d deployment) error { return d.remove(t.Context(), "dst", keys) },
 	} {
 		s = newDeploymentStage(t)
-		method := map[string]string{"s3:PutObject": "PUT", "s3:DeleteObject": "DELETE"}[action]
-		s.instead(method+" /dst/web/"+keys[simulatedResources], func(http.ResponseWriter, *http.Request) bool { s.revoke(action); return false })
-		d := deployment{emulator: s.channel.emulator, region: "us-east-1", role: "arn:aws:iam::000000000000:role/deploy"}
+		method, requests := map[string]string{"s3:PutObject": "PUT", "s3:DeleteObject": "DELETE"}[action], 0
+		next := s.more
+		s.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
+			if strings.HasPrefix(operation, method+" /dst/web/") {
+				if requests++; requests == simulatedResources+1 {
+					s.revoke(action)
+				}
+			}
+			return next(w, r, operation, form, body)
+		}
+		d := deployment{emulator: s.channel.emulator, region: "us-east-1", role: rolePrincipal{arn: "arn:aws:iam::000000000000:role/deploy"}}
 		d.DestinationBucketName, d.DestinationBucketKeyPrefix = "dst", "web"
 		err := work(d)
-		if err == nil || !strings.HasPrefix(err.Error(), action+" failed: ") || s.called(method+" /dst/web/"+keys[2*simulatedResources-1]) != 1 || s.called(method+" /dst/web/"+keys[2*simulatedResources]) != 0 {
-			t.Errorf("%s after the second batch: %v", action, err)
+		if err == nil || !strings.HasPrefix(err.Error(), action+" failed: ") || requests != 2*simulatedResources {
+			t.Errorf("%s after %d requests: %v", action, requests, err)
 		}
 	}
 }
@@ -879,8 +1195,11 @@ func TestEachDeploymentStepStatesItsRegion(t *testing.T) {
 		return stated["aws:userid"] == "string AROADEPLOY000001:deployer"
 	}
 	s.roles["deploy"] = role
-	d := deployment{emulator: s.channel.emulator, region: "eu-west-1", role: role.arn}
-	d.TenkaFunction.Name = "deployer"
+	session, err := s.channel.emulator.assume(t.Context(), "eu-west-1", role.arn, "deployer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := deployment{emulator: s.channel.emulator, region: "eu-west-1", role: session}
 	for action, want := range map[string]string{"s3:PutObject": "string eu-west-1", "cloudfront:CreateInvalidation": "string us-east-1", "cloudfront:GetInvalidation": "string us-east-1"} {
 		if err := d.allowed(t.Context(), provision.Word(action), "", "*"); err != nil || regions[action] != want {
 			t.Errorf("%s: %q, %v", action, regions[action], err)
@@ -963,7 +1282,7 @@ func TestBucketDeploymentRefusals(t *testing.T) {
 
 func TestPermissionChecksAreBatched(t *testing.T) {
 	s := newDeploymentStage(t)
-	d := deployment{emulator: s.channel.emulator, region: "us-east-1", role: "arn:aws:iam::000000000000:role/deploy"}
+	d := deployment{emulator: s.channel.emulator, region: "us-east-1", role: rolePrincipal{arn: "arn:aws:iam::000000000000:role/deploy"}}
 	resources := make([]string, simulatedResources+1)
 	for i := range resources {
 		resources[i] = objectARN("dst", fmt.Sprint(i))
@@ -1397,7 +1716,7 @@ func TestOnlyOneDeploymentHasItsFilesInMemory(t *testing.T) {
 			defer copies.Done()
 			d, err := parseDeployment(propertiesOf(t, deploymentProperties("DestinationBucketKeyPrefix", prefix, "DistributionId", nil)))
 			if err == nil {
-				_, _, err = deployment{d, s.channel.emulator, "us-east-1", "arn:aws:iam::000000000000:role/deploy", &s.channel.copying, false}.run(t.Context(), customRequest{RequestType: "Create"})
+				_, _, err = deployment{BucketDeployment: d, emulator: s.channel.emulator, region: "us-east-1", role: rolePrincipal{arn: "arn:aws:iam::000000000000:role/deploy"}, copying: &s.channel.copying}.run(t.Context(), customRequest{RequestType: "Create"})
 			}
 			if err != nil {
 				t.Error(err)
@@ -1422,10 +1741,13 @@ func TestADeploymentWaitsForAnotherOneOnlyForItsOwnTime(t *testing.T) {
 	if got := s.ask(t, "Update", deploymentProperties(), deploymentProperties()); got.Status != "FAILED" || !strings.Contains(got.Reason, "did not finish in time") || s.called("GET /src/site.zip") != 0 {
 		t.Errorf("a copy: %+v", got)
 	}
-	s.channel.deadline = time.Minute
 	s.during("DELETE_IN_PROGRESS")
-	if got := s.ask(t, "Delete", deploymentProperties("RetainOnDelete", false), nil); got.Status != "SUCCESS" || s.buckets["dst"]["web/old.txt"] != "" {
-		t.Errorf("a deletion, which has no files in memory: %+v", got)
+	if got := s.ask(t, "Delete", deploymentProperties("RetainOnDelete", false), nil); got.Status != "FAILED" || !strings.Contains(got.Reason, "did not finish in time") || s.called("GET /dst/") != 0 || s.buckets["dst"]["web/old.txt"] == "" {
+		t.Errorf("a deletion of files: %+v", got)
+	}
+	s.channel.deadline = time.Minute
+	if got := s.ask(t, "Delete", deploymentProperties(), nil); got.Status != "SUCCESS" {
+		t.Errorf("a deletion that keeps the files: %+v", got)
 	}
 }
 
@@ -1477,6 +1799,68 @@ func TestADeploymentEndsInTheMiddleOfItsLocalWork(t *testing.T) {
 	}
 }
 
+// Between two requests, a deployment looks at every file several times.
+func TestEveryPassOverTheFilesEndsWithItsContext(t *testing.T) {
+	const many = 400
+	files, keys, archived := map[string][]byte{}, []string{}, []string{}
+	var page strings.Builder
+	for i := range many {
+		name := strconv.Itoa(1000 + i)
+		files[name], keys, archived = nil, append(keys, "web/"+name), append(archived, name, "")
+		fmt.Fprintf(&page, "<Contents><Key>web/%s</Key><LastModified>2025-01-01T00:00:00.000Z</LastModified><Size>1</Size></Contents>", name)
+	}
+	for name, test := range map[string]struct {
+		after  string // the last request before the passes, or none
+		passes int
+		work   func(ctx context.Context, d deployment) error
+	}{
+		"an upload":  {"", 2, func(ctx context.Context, d deployment) error { _, err := d.upload(ctx, files); return err }},
+		"a deletion": {"", 1, func(ctx context.Context, d deployment) error { return d.remove(ctx, "dst", keys) }},
+		"a publication": {"GET /src/site.zip", 5, func(ctx context.Context, d deployment) error {
+			_, err := d.replace(ctx, provision.BucketDeployment{})
+			return err
+		}},
+		"a pruning": {"GET /dst/", 3, func(ctx context.Context, d deployment) error {
+			return d.prune(ctx, provision.BucketDeployment{}, nil)
+		}},
+		"the end of a place": {"GET /dst/", 3, func(ctx context.Context, d deployment) error {
+			return d.vacate(ctx, customRequest{RequestType: "Delete"}, d.BucketDeployment, nil)
+		}},
+	} {
+		for _, left := range []int{1, test.passes * many / 2, test.passes * many, 0} { // 0: The work comes to its end.
+			s := newDeploymentStage(t)
+			s.buckets["src"]["site.zip"] = zipped(t, archived...)
+			ctx, stop := context.WithCancel(t.Context())
+			working := &stoppingContext{Context: ctx, stop: stop}
+			if test.after == "" {
+				working.left.Store(int64(left))
+			}
+			s.instead(test.after, func(w http.ResponseWriter, r *http.Request) bool {
+				if r.URL.Query().Has("tagging") {
+					return false
+				}
+				working.left.Store(int64(left))
+				if test.after == "GET /dst/" {
+					fmt.Fprintf(w, "<ListBucketResult>%s</ListBucketResult>", page.String())
+				}
+				return test.after == "GET /dst/"
+			})
+			d, err := parseDeployment(propertiesOf(t, deploymentProperties("SourceMarkers", nil, "Prune", strconv.FormatBool(name == "a pruning"))))
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = test.work(working, deployment{BucketDeployment: d, emulator: s.channel.emulator, region: "us-east-1", role: rolePrincipal{arn: "arn:aws:iam::000000000000:role/deploy"}, copying: &s.channel.copying, since: time.Now()})
+			stop()
+			switch last := strings.Join(s.calls[max(len(s.calls)-1, 0):], ""); {
+			case left == 0 && err != nil:
+				t.Errorf("%s: %v", name, err)
+			case left != 0 && (err == nil || test.after == "" && last != "" || !strings.HasSuffix(last, test.after)):
+				t.Errorf("%s: after %d questions: %v, and the last request was %q", name, left, err, last)
+			}
+		}
+	}
+}
+
 func TestAFailedChangeKeepsTheResource(t *testing.T) {
 	s := newDeploymentStage(t)
 	s.during("UPDATE_IN_PROGRESS")
@@ -1519,7 +1903,7 @@ func TestBucketDeploymentSourcesShareOneLimit(t *testing.T) {
 	s := newDeploymentStage(t)
 	s.buckets["src"]["a.zip"], s.buckets["src"]["b.zip"] = "123", "45"
 	s.granted = append(s.granted, "s3:GetObject arn:aws:s3:::src/*")
-	d := deployment{emulator: s.channel.emulator, region: "us-east-1", role: "arn:aws:iam::000000000000:role/deploy"}
+	d := deployment{emulator: s.channel.emulator, region: "us-east-1", role: rolePrincipal{arn: "arn:aws:iam::000000000000:role/deploy"}}
 	d.SourceBucketNames, d.SourceObjectKeys = []string{"src", "src"}, []string{"a.zip", "b.zip"}
 	if _, err := d.sources(t.Context(), 5); err != nil {
 		t.Error(err)

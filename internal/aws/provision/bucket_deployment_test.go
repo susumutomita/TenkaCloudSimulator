@@ -202,14 +202,15 @@ func (c *endingContext) Err() error {
 func TestTheWorkOnFilesEndsWithItsContext(t *testing.T) {
 	const many = 200
 	folders, keys, markers := []string{}, []string{}, map[string]any{}
-	objects := []Object{}
+	objects, empty := []Object{}, []string{}
 	for i := range many {
 		id := strconv.Itoa(1000 + i)
+		empty = append(empty, id, "")
 		folders, keys, markers["<"+id+">"] = append(folders, id+"/", ""), append(keys, id), "x"
 		objects = append(objects, Object{Key: id, Size: "1"})
 	}
 	marked := BucketDeployment{Extract: true, SourceObjectKeys: []string{"s.zip"}, SourceMarkers: []map[string]any{markers}}
-	plain := BucketDeployment{Extract: true, SourceObjectKeys: []string{"s.zip"}, Prune: true}
+	plain := BucketDeployment{DestinationBucketName: "d", Extract: true, SourceObjectKeys: []string{"s.zip"}, Prune: true}
 	random := make([]byte, many<<14)
 	for i := range random {
 		random[i] = byte(rand.Uint32())
@@ -227,25 +228,34 @@ func TestTheWorkOnFilesEndsWithItsContext(t *testing.T) {
 			return err
 		}
 	}
-	for name, work := range map[string]func(context.Context) error{
-		"the entries of an archive": extract(plain, site(t, folders...)),
-		"the content of an entry":   extract(plain, site(t, "a", string(random))),
-		"the markers":               func(ctx context.Context) error { _, err := marked.markers(ctx, 0); return err },
-		"markers that are missing":  replace("text"),
-		"markers that are there":    replace("<1000><1001>"),
-		"the filter":                extract(BucketDeployment{SourceObjectKeys: keys, Exclude: []string{"x"}}, make([][]byte, many)...),
-		"the objects to be pruned":  func(ctx context.Context) error { _, err := plain.Stale(ctx, objects, nil); return err },
+	stale := func(d BucketDeployment) func(context.Context) error {
+		return func(ctx context.Context) error { _, err := d.Stale(ctx, objects, nil, BucketDeployment{}); return err }
+	}
+	filtered := BucketDeployment{DestinationBucketName: "d", Extract: true, Prune: true, SourceObjectKeys: []string{"s.zip"}, Exclude: []string{"x"}}
+	for name, test := range map[string]struct {
+		passes int // over the many items
+		work   func(context.Context) error
+	}{
+		"the entries of an archive": {1, extract(plain, site(t, folders...))},
+		"the content of an entry":   {1, extract(plain, site(t, "a", string(random)))},
+		"the markers":               {2, func(ctx context.Context) error { _, err := marked.markers(ctx, 0); return err }},
+		"markers that are missing":  {1, replace("text")},
+		"markers that are there":    {2, replace("<1000><1001>")}, // Each marker is counted, and then compared with the others.
+		"files without markers":     {2, extract(plain, site(t, empty...))},
+		"files with a marker":       {3, extract(BucketDeployment{Extract: true, SourceObjectKeys: []string{"s.zip"}, SourceMarkers: []map[string]any{{"m": "x"}}}, site(t, empty...))},
+		"the filter":                {3, extract(filtered, site(t, empty...))}, // Each file meets one pattern.
+		"patterns without a file":   {1, extract(BucketDeployment{Exclude: keys})},
+		"patterns for one file":     {3, extract(BucketDeployment{Extract: true, SourceObjectKeys: []string{"s.zip"}, Exclude: append([]string{"a"}, keys...), Include: keys[:many/2]}, site(t, "a", ""))},
+		"the objects to be pruned":  {1, stale(plain)},
+		"the filter for objects":    {2, stale(filtered)},
 	} {
+		work := test.work
 		whole := &endingContext{Context: t.Context(), left: 1 << 30}
 		if err := work(whole); err != nil {
 			t.Fatal(name, err)
 		}
 		asked := 1<<30 - whole.left
-		least := many
-		if name == "markers that are there" {
-			least = 2 * many // Each marker is counted, and then compared with the others.
-		}
-		if asked < least {
+		if asked < test.passes*many {
 			t.Errorf("%s: the context was asked only %d times", name, asked)
 		}
 		for _, left := range []int{0, asked / 2, asked - 1} {
@@ -499,11 +509,18 @@ func TestFilterFollowsTheLastMatch(t *testing.T) {
 		{[]string{"*"}, []string{"a[^]b", "[a"}, []string{"a^b"}},
 		{[]string{"*"}, []string{"a[]^]b", "assets/[a-c].js"}, []string{"assets/a.js", "a^b"}},
 	} {
-		selected, err := BucketDeployment{Exclude: test.exclude, Include: test.include}.filter()
+		selected, err := BucketDeployment{Exclude: test.exclude, Include: test.include}.filter(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := slices.DeleteFunc(slices.Clone(names), func(name string) bool { return !selected(name) }); !slices.Equal(got, test.want) {
+		got := slices.DeleteFunc(slices.Clone(names), func(name string) bool {
+			wanted, err := selected(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return !wanted
+		})
+		if !slices.Equal(got, test.want) {
 			t.Errorf("exclude %q include %q: %q", test.exclude, test.include, got)
 		}
 	}
@@ -511,7 +528,7 @@ func TestFilterFollowsTheLastMatch(t *testing.T) {
 		if _, err := d.Files(t.Context(), nil); err == nil {
 			t.Errorf("%+v: accepted", d)
 		}
-		if _, err := d.Stale(t.Context(), nil, nil); err == nil {
+		if _, err := d.Stale(t.Context(), nil, nil, BucketDeployment{}); err == nil {
 			t.Errorf("%+v: accepted", d)
 		}
 	}
@@ -519,18 +536,30 @@ func TestFilterFollowsTheLastMatch(t *testing.T) {
 
 func TestStale(t *testing.T) {
 	d := deploymentOf(t, `,"DestinationBucketKeyPrefix":"web","Exclude":["keep/*"]`)
-	objects := []Object{{"web/", "1"}, {"web/index.html", "1"}, {"web/old.js", "0"}, {"web/keep/a", "1"}, {"web/keep/", "1"}, {"web/folder/", "0"}, {"web/data/", "1"}, {"website/x", "1"}, {"other", "1"}}
-	got, err := d.Stale(t.Context(), objects, map[string][]byte{"index.html": nil})
-	if err != nil || !slices.Equal(got, []Object{{"web/", "1"}, {"web/old.js", "0"}, {"web/data/", "1"}}) {
-		t.Errorf("%v %v", got, err)
+	var objects []Object
+	for _, object := range []string{"web/ 1", "web/index.html 1", "web/old.js 0", "web/keep/a 1", "web/keep/ 1", "web/folder/ 0", "web/data/ 1", "website/x 1", "other 1"} {
+		key, size, _ := strings.Cut(object, " ")
+		objects = append(objects, Object{Key: key, Size: size})
+	}
+	files := map[string][]byte{"index.html": nil}
+	for old, want := range map[[2]string][]string{
+		{}:                  {"web/", "web/old.js", "web/data/"},
+		{"dst", "web/data"}: {"web/", "web/old.js"},
+		{"dst", ""}:         nil,
+		{"other", ""}:       {"web/", "web/old.js", "web/data/"},
+	} {
+		got, err := d.Stale(t.Context(), objects, files, BucketDeployment{DestinationBucketName: old[0], DestinationBucketKeyPrefix: old[1]})
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("the old place %v: %v %v", old, got, err)
+		}
 	}
 	for _, size := range []string{"", "-1", "+1", " 0", "x"} {
-		if got, err := d.Stale(t.Context(), []Object{{"web/folder/", size}}, nil); err == nil {
+		if got, err := d.Stale(t.Context(), []Object{{Key: "web/folder/", Size: size}}, nil, BucketDeployment{}); err == nil {
 			t.Errorf("the size %q: %v", size, got)
 		}
 	}
 	d.Prune = false
-	if got, err := d.Stale(t.Context(), objects, nil); got != nil || err != nil {
+	if got, err := d.Stale(t.Context(), objects, nil, BucketDeployment{}); got != nil || err != nil {
 		t.Errorf("%v %v", got, err)
 	}
 }

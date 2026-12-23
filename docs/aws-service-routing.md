@@ -312,7 +312,8 @@ resolve:
   and one decision covers one request, one page of a list, or a batch of at most
   50 uploads or deletions. This check covers the policies of the role. It does
   not read the policy of a bucket or a key, so a `Deny` there has no effect on
-  the copy. The deployment fails if a statement for one of its steps has a
+  the copy. The deployment fails if its role was deleted since it began, even if a
+  new role has the same name. It also fails if a statement for one of its steps has a
   condition whose value Tenka does not know, such as `aws:SourceIp`. A statement
   for other actions or other resources does not count, but one with a policy
   variable in its resource does. The deployment also fails if the emulator
@@ -336,21 +337,44 @@ resolve:
   - Metadata whose name HTTP does not allow, or whose value is not printable ASCII
     or has a space at one of its ends. An `expires` must have the form
     `Thu, 01 Jan 2099 00:00:00 GMT`.
-- A bucket deployment with `RetainOnDelete` set to `false` removes the files of
-  a place that it leaves only if Tenka knows that it wrote there. Its physical ID
-  names the place where its creation stored files, and no other place counts:
+- A place belongs to the bucket deployment that stored files there last. While a
+  deployment stores its files and removes others with `Prune`, no other one
+  stores or removes a file. A deployment with `RetainOnDelete` set to `false` also
+  removes the files of a place that it leaves, because it moves or ends. It
+  removes nothing there, and the log of the simulator says so, if one of these
+  shows that a deployment uses the place:
+  - The bucket has a tag of AWS CDK, `aws-cdk:cr-owned`, for the place, for a
+    folder in it or for a folder around it. The tag for the new place of a move
+    does not count once. As in the function, the tag of `website` also counts for
+    `web`. If the whole stack is deleted, its bucket still has the tag of the
+    deployment itself, so the files stay, as with the function. The role of the
+    function needs `s3:GetBucketTagging` for the bucket.
+  - An object at the place was stored after the running stack operation began, or,
+    in a rollback, after the stack sent the request to remove the files. A list
+    counts whole seconds, so the creation of a deployment with `RetainOnDelete`
+    set to `false` takes at least one second.
+
+  Neither shows another deployment that stored its files in a bucket without
+  these tags before the operation began. AWS CDK sets the tags if the bucket is
+  in the same app. Keep `RetainOnDelete` at its default if two deployments share a
+  place in any other bucket.
+- Tenka also has to know that the deployment itself wrote to the place that it
+  leaves. Its physical ID names the place where its creation stored files, and no
+  other place counts:
   - An update from that place to another one stores the new files, reads their
     versions and invalidates the distribution before it removes an old file. So a
     failure of one of these steps removes none. If `DistributionPaths` covers the
     old place, the cache can take an old file again before the removal.
   - If the creation failed before it stored a file, its rollback removes nothing.
   - If the creation stored no file, for example because `Exclude` left none, the
-    deployment never removes the files of a later update. Tenka does not return a
+    deployment never removes the files of a later update. Its end still
+    invalidates the distribution. Tenka does not return a
     new physical ID from an update, because the emulator does not roll a stack
     back by itself if a resource fails after such an update.
   - A deployment that the function created removes nothing when it ends.
   - The rollback of an update removes nothing at the place that it leaves, even
-    if the update had stored files there.
+    if the update had stored files there. If the update had moved the deployment,
+    its rollback also removes nothing at the place to which it returns.
   - A deployment that has moved leaves its files behind when it moves again or
     ends.
 
@@ -363,7 +387,7 @@ goes on while no simulator runs. It includes the wait for an earlier request of
 the same resource, the work and the sending of the answer. The work ends after at
 most five minutes. It leaves 12 seconds for the answer, or half of the time if
 that is less. In each region, up to 16 requests are answered at the same time.
-Only one bucket deployment of all regions holds its files in memory.
+Only one bucket deployment of all regions reads, stores or removes files.
 After a restart, the simulator looks for the queue of a region when it receives
 the first request that describes or lists stacks there. It repeats the look until
 the emulator says clearly whether the queue exists. A client that polls

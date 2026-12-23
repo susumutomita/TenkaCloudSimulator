@@ -775,7 +775,7 @@ func (c *provisionChannel) poolMFA(ctx context.Context, region string, request c
 	if json.Unmarshal(request.ResourceProperties, &policy) != nil {
 		return "", provision.NewFault("SetUserPoolMfaConfig", "ResourceProperties", "invalid MFA policy")
 	}
-	if _, err := c.asks(ctx, region, request); err != nil {
+	if _, _, err := c.asks(ctx, region, request); err != nil {
 		return "", about("SetUserPoolMfaConfig", "UserPoolId", err)
 	}
 	if err := c.owns(ctx, region, request.StackId, strings.TrimSuffix(request.LogicalResourceId, provision.MFASuffix), "AWS::Cognito::UserPool", policy.UserPoolId); err != nil {
@@ -854,8 +854,8 @@ func (c *provisionChannel) listed(ctx context.Context, region, stack, logical st
 // resource do not either, because the AWS Emulator records them ahead of time
 // and drops the older ones of a large stack, even while the operation runs.
 // Each event that is left names the start of its operation. asks returns the
-// status of the stack.
-func (c *provisionChannel) asks(ctx context.Context, region string, request customRequest) (status string, err error) {
+// status of the stack and that start.
+func (c *provisionChannel) asks(ctx context.Context, region string, request customRequest) (status string, start time.Time, err error) {
 	err = c.poll(ctx, func(ctx context.Context) error {
 		var stack struct {
 			Status     string   `xml:"DescribeStacksResult>Stacks>member>StackStatus"`
@@ -884,10 +884,10 @@ func (c *provisionChannel) asks(ctx context.Context, region string, request cust
 		if !answer.Events[0].Start.Before(request.sent.Add(time.Millisecond)) {
 			return errForeign
 		}
-		status = stack.Status
+		status, start = stack.Status, answer.Events[0].Start
 		return nil
 	})
-	return status, err
+	return status, start, err
 }
 
 // describe calls CloudFormation.
