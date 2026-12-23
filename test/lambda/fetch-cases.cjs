@@ -5,7 +5,7 @@
 
 const http = require("node:http");
 const zlib = require("node:zlib");
-const {Readable, Writable} = require("node:stream");
+const {Readable, Writable, ...questions} = require("node:stream");
 
 const address = "https://x.example/p?q=1";
 const post = (body, headers, more) => new Request(address, {method: "POST", body, headers, ...more});
@@ -574,6 +574,26 @@ const streams = {
         return controller.desiredSize;
       }));
   },
+  "the questions of node:stream about a web stream": async () => {
+    const list = [];
+    const ask = one => list.push(["isReadable", "isWritable", "isErrored", "isDisturbed", "isDestroyed"].map(name => questions[name](one)));
+    const read = stream(["a", "b"]), reader = read.getReader(), failed = stream(["a"], new Error("x")), cancelled = stream(["a"]), used = post("a");
+    ask(read);
+    for (let count = 0; count < 3; count++) {
+      await reader.read();
+      ask(read);
+    }
+    ask(failed);
+    await outcome(() => failed.getReader().read());
+    ask(failed);
+    ask(cancelled);
+    await cancelled.cancel();
+    ask(cancelled);
+    ask(used.body);
+    await used.text();
+    ask(used.body);
+    return list;
+  },
   "a stream that failed": async () => {
     const [source, controller] = watched([]);
     controller.enqueue("lost");
@@ -1079,6 +1099,13 @@ const fetches = {
     after.abort();
     return [...results, await outcome(() => response.text()), copied];
   },
+  "fetch cancels the request body if its signal aborted before": () => outcomes(...[false, true].map(made => async () => {
+    const seen = [];
+    const init = {method: "POST", body: new ReadableStream({cancel(reason) { seen.push(reason.message); }}), duplex: "half", signal: AbortSignal.abort(new RangeError("why"))};
+    const result = await outcome(() => made ? fetch(new Request(origin, init)) : fetch(origin, init));
+    await new Promise(resolve => setTimeout(resolve, 5));
+    return [result, seen];
+  })),
   // The signal aborts some steps of promises after the end of the body.
   "fetch and a signal that aborted before": () => outcomes(...["data:,x", origin].flatMap(url => [{}, {method: "POST", body: new ReadableStream(), duplex: "half"}].map(init => async () => (await fetch(url, {...init, signal: AbortSignal.abort(new RangeError("why"))})).status))),
   "fetch and a signal that aborts as the request body ends": () => outcomes(...Array.from({length: 16}, (_, steps) => async () => {

@@ -5,6 +5,8 @@ import {getEventListeners} from "node:events";
 import http from "node:http";
 import {createRequire} from "node:module";
 import test from "node:test";
+import {setFlagsFromString} from "node:v8";
+import {runInNewContext} from "node:vm";
 
 const require = createRequire(import.meta.url);
 const stream = require("node:stream");
@@ -171,6 +173,100 @@ test("fetch stops when its signal aborts as an answer ends", async () => {
     http.request = request;
     server.close();
   }
+});
+
+test("a stream that has ended keeps no chunk that nobody has read", async () => {
+  setFlagsFromString("--expose-gc");
+  const collect = runInNewContext("gc");
+  const later = () => new Promise(resolve => setTimeout(resolve, 2));
+  const ends = {
+    cancel: ({stream}) => stream.cancel(),
+    "cancel of a reader": ({stream}) => stream.getReader().cancel(),
+    error: ({controller}) => controller.error(new Error("broken")),
+    nothing: () => {},
+  };
+  const seen = {}, ended = [];
+  for (const [name, end] of Object.entries(ends)) {
+    const one = {};
+    one.stream = new ReadableStream({start(controller) {
+      one.controller = controller;
+      const chunk = new Array(1000).fill(0);
+      one.chunk = new WeakRef(chunk);
+      controller.enqueue(chunk);
+    }});
+    ended.push(one);
+    await later();
+    await end(one);
+    for (let round = 0; round < 10 && one.chunk.deref(); round++) {
+      await later();
+      collect();
+    }
+    seen[name] = one.chunk.deref() === undefined;
+  }
+  assert.deepEqual(seen, {cancel: true, "cancel of a reader": true, error: true, nothing: false});
+  assert.equal(ended.length, 4); // They are all still there.
+});
+
+test("an answer that has ended keeps no bytes", async () => {
+  setFlagsFromString("--expose-gc");
+  const collect = runInNewContext("gc"), {concat} = Buffer;
+  const later = () => new Promise(resolve => setTimeout(resolve, 2));
+  const server = http.createServer((request, response) => response.setHeader("content-encoding", request.url.slice(1)).end("x".repeat(20_000)));
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const seen = {}, ended = [];
+  let answer;
+  Buffer.concat = (...input) => {
+    const bytes = concat(...input);
+    if (bytes.length === 20_000) answer = new WeakRef(bytes);
+    return bytes;
+  };
+  try {
+    for (const [name, end, encoding] of [
+      ["cancel", response => response.body.cancel()],
+      ["abort", (response, aborter) => aborter.abort()],
+      ["no gzip", response => response.text().catch(() => {}), "gzip"],
+      ["nothing", () => {}],
+    ]) {
+      const aborter = new AbortController();
+      const response = await fetch(`http://127.0.0.1:${server.address().port}/${encoding ?? "identity"}`, {signal: aborter.signal});
+      const bytes = answer;
+      ended.push(response, aborter);
+      await end(response, aborter);
+      for (let round = 0; round < 10 && bytes.deref(); round++) {
+        await later();
+        collect();
+      }
+      seen[name] = bytes.deref() === undefined;
+    }
+  } finally {
+    Buffer.concat = concat;
+    server.close();
+  }
+  assert.deepEqual(seen, {cancel: true, abort: true, "no gzip": true, nothing: false});
+  assert.equal(ended.length, 8); // They are all still there.
+});
+
+// Node.js sends while it reads. If it has a connection, it reads on after the
+// abort. The layer connects after the last byte, so it can stop.
+test("fetch reads no more of a request body once its signal has aborted", async () => {
+  const controller = new AbortController();
+  let pulls = 0, cancelled = false;
+  const body = new ReadableStream({
+    async pull(stream) {
+      if (++pulls === 3) controller.abort(new RangeError("why"));
+      await new Promise(resolve => setTimeout(resolve, 1));
+      if (pulls < 50) stream.enqueue(new Uint8Array(1)); else stream.close();
+    },
+    cancel() { cancelled = true; },
+  }, {highWaterMark: 0});
+  await assert.rejects(fetch("http://127.0.0.1:1", {method: "POST", body, duplex: "half", signal: controller.signal}), {name: "RangeError", message: "why"});
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual([pulls, cancelled], [3, false]);
+  // A source that fails to cancel changes nothing.
+  const broken = new ReadableStream({cancel() { cancelled = true; throw new Error("broken"); }});
+  await assert.rejects(fetch("http://127.0.0.1:1", {method: "POST", body: broken, duplex: "half", signal: controller.signal}), {name: "RangeError", message: "why"});
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(cancelled, true);
 });
 
 test("fetch sends no request after its signal has aborted, and tells the length of an empty body", async () => {

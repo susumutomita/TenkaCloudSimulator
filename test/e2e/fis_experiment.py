@@ -3,13 +3,16 @@
 The experiment throttles a local Kinesis data stream. The script checks the
 fault on the Kinesis data plane, a restart in the middle of the experiment,
 StopExperiment, a target preview, a failed target resolution, an identity
-without permission and a second team. Run by hand: no CI step runs it.
+without permission and a second team. The
+service-scripts job of a manual CI run starts it.
 """
 import tempfile
 
 from botocore.exceptions import ClientError
 
 from aws_catalog import Team
+from aws_catalog_console import expect_record
+from scalar_reference import Reference
 
 ROLE = 'arn:aws:iam::000000000000:role/fis-e2e'
 STREAM = 'fis-e2e-orders'
@@ -80,6 +83,15 @@ def main():
             assert fis.get_experiment(id=experiment)['experiment']['state']['status'] == 'running'
             refused('ProvisionedThroughputExceededException', 400, kinesis.put_record, **record)
             assert [e['id'] for e in fis.list_experiments(experimentTemplateId=runnable)['experiments']] == [preview['id'], experiment]
+
+            # The API reference and the console read the same running experiment.
+            with Reference(team) as reference:
+                seen = reference.rest('fis', 'GetExperiment', 'GET', '/experiments/{id}', {'id': experiment})['experiment']
+                assert (seen['id'], seen['state']['status'], seen['tags']) == (experiment, 'running', {'suite': 'e2e'}), seen
+                with reference.console('AWS Fault Injection Service') as page:
+                    expect_record(page, {'Experiment ID': experiment, 'Status': 'running', 'Template': runnable})
+                    page.get_by_role('radio', name=experiment, exact=True).click()
+                    expect_record(page, {'Action ID': 'aws:kinesis:stream-provisioned-throughput-exception', 'Name': 'throttle', 'Status': 'running'})
 
             # An identity without FIS permissions learns nothing and stops nothing.
             team.control('PUT', '/_simulator/v1/iam/principals/fis-nobody/policy',

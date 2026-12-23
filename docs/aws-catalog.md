@@ -220,6 +220,14 @@ extra tag filters and other resource types remain outside this slice. [AWS suppo
 - Each operation is authorized as `<iam-prefix>:<Operation>` against the
   resource ARN before any disclosure or change. List operations use a wildcard
   ARN for the kind. Participant tokens bind the identity.
+- A write transaction is bound to the request. When the client disconnects or
+  its deadline passes before the commit, the change is rolled back. Work that
+  has already left the database is recorded all the same: a change to the RDS
+  instance whose PostgreSQL process this binary has just stopped, and the result
+  of a Service Catalog provisioning or termination, or of a CodeBuild worker
+  run, that was admitted in an earlier transaction. CloudTrail event history
+  does not record a write that was rolled back this way, because its response is
+  an HTTP 500.
 - Regions follow the credential scope or `X-Simulator-Region`; each region is a
   separate scope. The account is always `000000000000`.
 
@@ -364,6 +372,14 @@ StopPipelineExecution and ListPipelineExecutions; see
 [AWS CodePipeline](aws-codepipeline.md) for what an execution runs.
 See the [AWS console workflow](https://docs.aws.amazon.com/codepipeline/latest/userguide/pipelines-view-console.html)
 and [GetPipeline API](https://docs.aws.amazon.com/codepipeline/latest/APIReference/API_GetPipeline.html).
+
+While a write of the view or of a service panel is open, the service picker and
+the names in the list cannot be chosen, so that its answer is shown. The same
+holds for some reads whose request does not say that it reads, such as
+`ListPackages` of CodeArtifact (`POST /v1/packages`). After an
+edit the view reads the resource again, from the pages of its list when no
+operation reads it alone. When that read fails, the view shows the error and no
+values.
 
 The console cannot clear an optional value in an edit (an empty field is
 refused; use an SDK), does not pre-fill members the description names

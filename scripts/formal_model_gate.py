@@ -12633,6 +12633,8 @@ REQUIRED_SOURCE_SCOPES['EntraTenantSignIn'] = {
     'internal/azure/entragraph/settings_test.go',
     'internal/azure/entragraph/state.go',
     'internal/azure/entragraph/templates.go',
+    'internal/azure/entraidp/interactive.html',
+    'internal/azure/entraidp/interactive_view.go',
     'internal/azure/entraidp/member.go',
     'internal/azure/entraidp/member_test.go',
     'internal/azure/entraidp/message.go',

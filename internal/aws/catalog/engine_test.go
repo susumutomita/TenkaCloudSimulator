@@ -45,6 +45,8 @@ type harness struct {
 	db     *sql.DB
 	policy *policy
 	now    time.Time
+	// ctx, when set, replaces the context of the next requests.
+	ctx context.Context
 }
 
 func newHarness(t *testing.T, services ...*Service) *harness {
@@ -84,6 +86,9 @@ func (h *harness) do(req *http.Request) reply {
 	h.t.Helper()
 	if !h.engine.Owns(req) {
 		h.t.Fatalf("engine does not own %s %s", req.Method, req.URL)
+	}
+	if h.ctx != nil {
+		req = req.WithContext(h.ctx)
 	}
 	recorder := httptest.NewRecorder()
 	h.engine.ServeHTTP(recorder, req)

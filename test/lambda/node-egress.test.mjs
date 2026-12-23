@@ -55,7 +55,8 @@ class ClientRequest extends EventEmitter {
   }
 }
 
-let calls, objects, queues, sent, native, tenka, clock, budget, stores;
+let calls, objects, queues, sent, native, tenka, clock, budget, stores, due;
+const replies = ({environment}) => `${requests}-${createHash("sha256").update(`${session}/${environment}`).digest("hex").slice(0, 32)}`;
 const answered = (status, body = {}) => ({outcome: "answered", status, body: JSON.stringify(body)});
 function awsCall(service, operation, region, text) {
   const input = JSON.parse(text);
@@ -75,13 +76,18 @@ function awsCall(service, operation, region, text) {
       assert.equal(input.QueueUrl, requests);
       if (input.MessageBody.length > 1 << 20) return answered(400);
       const message = JSON.parse(input.MessageBody);
-      const name = `${requests}-${createHash("sha256").update(`${session}/${message.environment}`).digest("hex").slice(0, 32)}`;
+      const name = replies(message);
       sent.push(message);
       tenka(message, reply => queues.set(name, [...queues.get(name) ?? [], {Body: JSON.stringify({id: message.id, headers: [], body: null, ...reply})}]));
       return answered(200);
     }
     case "ReceiveMessage": {
       calls.push(input.WaitTimeSeconds);
+      if (due.at <= clock + input.WaitTimeSeconds * 1000) {
+        const {at, arrive} = due;
+        [clock, due] = [Math.max(clock, at), {}];
+        arrive();
+      }
       const messages = queues.get(input.QueueUrl);
       if (!messages) return answered(400);
       if (messages.length === 0) clock += input.WaitTimeSeconds * 1000;
@@ -94,13 +100,13 @@ function awsCall(service, operation, region, text) {
 
 const load = Module._load;
 const client = {ClientRequest, request: (...input) => new ClientRequest(...input)};
-Module._load = (name, ...rest) => ["node:http", "node:https"].includes(name) ? client : load(name, ...rest);
+Module._load = (name, ...rest) => ["node:http", "node:https"].includes(name) ? client : name === "/opt/nodejs/tenka-compat.cjs" ? {} : load(name, ...rest);
 globalThis.Response = class {}; // The runtime's own has no body.
 require(fetchPath);
 const {end} = ClientRequest.prototype;
 const now = Date.now;
 beforeEach(() => {
-  [calls, sent, native, clock, budget, stores] = [[], [], [], 0, 256, true];
+  [calls, sent, native, clock, budget, stores, due] = [[], [], [], 0, 256, true, {}];
   objects = new Map([["hosts.json", Buffer.from('["api.example.com","files.example.com","codebuild.us-east-1.amazonaws.com"]').toString("base64")]]);
   queues = new Map();
   tenka = (message, reply) => reply({status: 200, reason: "OK", body: Buffer.from("fine").toString("base64")});
@@ -301,9 +307,8 @@ test("requests in parallel share one wait", async () => {
 });
 
 test("a wait costs few calls and ends", async () => {
-  const name = () => `${requests}-${createHash("sha256").update(`${session}/${sent[0].environment}`).digest("hex").slice(0, 32)}`;
   tenka = () => {}; // Tenka creates the queue, and never answers.
-  setTimeout(() => queues.set(name(), []), 30);
+  setTimeout(() => queues.set(replies(sent[0]), []), 30);
   let ticks = 0;
   const timer = setInterval(() => ticks++, 1);
   await assert.rejects(fetch(api), error => error.cause.code === "ETIMEDOUT" && /within 60 seconds/.test(error.cause.message));
@@ -413,4 +418,35 @@ test("Tenka decides about a refused call of the runtime's own AWS SDK too", () =
   clock += 61_000;
   assert.deepEqual(put(), refusal); // Nobody evaluates conditions.
   assert.equal(sent.length, 7);
+});
+
+// The stand-in for a container image asks again and again until the image has
+// its answer. Tenka answers each request after 38 seconds, and its way is slow here.
+const standIn = async (seconds, event) => {
+  objects.set("hosts.json", Buffer.from('["function-images.tenka.internal"]').toString("base64"));
+  const asked = [];
+  tenka = (message, reply) => {
+    const stored = message.stored && objects.get(`${session}/${message.id}/request`);
+    if (!queues.has(replies(message))) setTimeout(() => queues.set(replies(message), []), 200);
+    asked.push([new URL(message.url).pathname, JSON.parse(Buffer.from(stored || message.body, "base64"))]);
+    const at = Math.min(clock + 41_000, seconds * 1000);
+    const answer = at < seconds * 1000 ? {running: true} : {payload: "high tide"};
+    due = {at, arrive: () => reply({status: 200, body: Buffer.from(JSON.stringify(answer)).toString("base64")})};
+  };
+  const {handler} = require("../../internal/aws/provision/function_image.cjs");
+  const context = {awsRequestId: "event-1", getRemainingTimeInMillis: () => 900_000 - clock, invokedFunctionArn: "arn", logGroupName: "group", logStreamName: "stream"};
+  return {asked, answer: await handler(event, context)};
+};
+
+test("a container image can work for 15 minutes", async () => {
+  const {asked, answer} = await standIn(899, {tide: 1});
+  assert.equal(answer, "high tide");
+  assert.deepEqual([asked[0][0], asked[0][1].event, asked.slice(1).every(([path, {id}]) => path === "/wait" && id === "event-1")], ["/invoke", {tide: 1}, true]);
+  assert.ok(budget >= 16, `${256 - budget} calls`);
+});
+
+test("a container image gets the largest event", async () => {
+  const event = "x".repeat((6 << 20) - 2);
+  const {asked, answer} = await standIn(1, event);
+  assert.deepEqual([answer, asked.length, asked[0][1].event === event], ["high tide", 1, true]);
 });

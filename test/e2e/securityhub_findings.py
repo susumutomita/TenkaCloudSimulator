@@ -9,6 +9,8 @@ import tempfile
 
 from botocore.exceptions import ClientError
 from aws_catalog import Team
+from aws_catalog_console import expect_record
+from scalar_reference import Reference
 
 ACCOUNT = '000000000000'
 
@@ -112,6 +114,15 @@ def main():
                 assert [f['Id'] for f in tokyo.get_findings()['Findings']] == ['tokyo-only']
 
             check()
+            # The API reference and the console read the same findings.
+            with Reference(team) as reference:
+                [seen] = reference.rest('securityhub', 'GetFindings', 'POST', '/findings',
+                                        body={'Filters': {'Id': [{'Value': 'bucket-a', 'Comparison': 'EQUALS'}]}})['Findings']
+                assert (seen['Id'], seen['Title'], seen['Workflow']['Status'], seen['Confidence']) == ('bucket-a', 'Bucket a, second report', 'NOTIFIED', 95), seen
+                with reference.console('AWS Security Hub') as page:
+                    expect_record(page, {'Finding ID': 'bucket-a', 'Title': 'Bucket a, second report', 'Severity': 'HIGH', 'Workflow': 'NOTIFIED'})
+                    expect_record(page, {'Finding ID': 'bucket-c', 'Record state': 'ARCHIVED'})
+                    expect_record(page, {'Account ID': '111111111111', 'Status': 'Created', 'Email': 'security@example.com'})
             team.stop()
             team.start()
             hub = team.client('securityhub')

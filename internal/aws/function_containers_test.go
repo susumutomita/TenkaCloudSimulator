@@ -130,7 +130,8 @@ const base = "http://" + process.env.AWS_LAMBDA_RUNTIME_API + "/2020-01-01/exten
 (async () => {
   const answer = await fetch(base + "register", {method: "POST", headers: {"Lambda-Extension-Name": "gauge"}, body: JSON.stringify({events: ["INVOKE"]})});
   const headers = {"Lambda-Extension-Identifier": answer.headers.get("lambda-extension-identifier")};
-  console.log("gauge of", (await answer.json()).functionName);
+  const {functionName, handler} = await answer.json();
+  console.log("gauge of", functionName, "with", handler);
   for (;;) {
     console.log("gauge", (await (await fetch(base + "event/next", {headers})).json()).eventType);
     while (process.env.TIDE_GATE && !require("fs").existsSync(process.env.TIDE_GATE)) await new Promise(done => setTimeout(done, 10));
@@ -285,6 +286,18 @@ func fileText(t *testing.T, parts ...string) string {
 	return string(data)
 }
 
+// askNext asks once every container has ended its event. A container is ready for
+// the next one shortly after its answer, and until then another one would start.
+func askNext(t *testing.T, c *FunctionContainers, limit time.Duration, event string) imageAnswer {
+	t.Helper()
+	eventually(t, "the end of the last event", func() bool {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return !slices.ContainsFunc(c.environments, func(e *functionEnvironment) bool { return e.state == environmentBusy })
+	})
+	return ask(t, c, limit, event)
+}
+
 func TestAContainerHandlesTheEventsOfAFunction(t *testing.T) {
 	cloud := newTideCloud(t)
 	cloud.code = standInLine(`{"Command":["from code"],"WorkingDirectory":"/sea"}`)
@@ -334,17 +347,17 @@ func TestAContainerHandlesTheEventsOfAFunction(t *testing.T) {
 		t.Error("the endpoint does not know the credentials of the function")
 	}
 	// The container serves the next events, an error among them.
-	if second := ask(t, c, 20*time.Second, `{"fail":true}`); second.Error == nil || second.Error.Type != "Ebb" || second.Error.Message != "too low" || second.Error.Trace == nil || second.Payload != nil || second.Log != "event 2\n" {
+	if second := askNext(t, c, 20*time.Second, `{"fail":true}`); second.Error == nil || second.Error.Type != "Ebb" || second.Error.Message != "too low" || second.Error.Trace == nil || second.Payload != nil || second.Log != "event 2\n" {
 		t.Errorf("%+v, %v", second, second.Error)
 	}
-	if third := ask(t, c, 20*time.Second, `{"text":"low"}`); third.Error == nil || third.Error.Type != "TenkaCloudSimulator.ContainerError" || !strings.Contains(third.Error.Message, "did not answer with JSON") {
+	if third := askNext(t, c, 20*time.Second, `{"text":"low"}`); third.Error == nil || third.Error.Type != "TenkaCloudSimulator.ContainerError" || !strings.Contains(third.Error.Message, "did not answer with JSON") {
 		t.Errorf("%+v", third)
 	}
-	if fourth := ask(t, c, 20*time.Second, `{"text":""}`); fourth.Error != nil || fourth.Payload != nil || !slices.Equal(environmentNames(c), names) {
+	if fourth := askNext(t, c, 20*time.Second, `{"text":""}`); fourth.Error != nil || fourth.Payload != nil || !slices.Equal(environmentNames(c), names) {
 		t.Errorf("%+v", fourth)
 	}
 	// Lambda ends the container after a timeout, and so does its own exit.
-	if late := ask(t, c, 1500*time.Millisecond, `{"wait":20000}`); !late.Expired || late.Log != "event 5\n" {
+	if late := askNext(t, c, 1500*time.Millisecond, `{"wait":20000}`); !late.Expired || late.Log != "event 5\n" {
 		t.Errorf("%+v", late)
 	}
 	exited := ask(t, c, 20*time.Second, `{"exit":7}`)
@@ -355,7 +368,7 @@ func TestAContainerHandlesTheEventsOfAFunction(t *testing.T) {
 	ask(t, c, 20*time.Second, `{}`)
 	old := environmentNames(c)
 	cloud.change(func() { cloud.function["RevisionId"] = "two" })
-	if updated := ask(t, c, 20*time.Second, `{}`); updated.Log != "start of spring\nevent 1\n" || slices.Equal(environmentNames(c), old) {
+	if updated := askNext(t, c, 20*time.Second, `{}`); updated.Log != "start of spring\nevent 1\n" || slices.Equal(environmentNames(c), old) {
 		t.Errorf("%+v", updated)
 	}
 	if cloud.reads != 2 {
@@ -496,11 +509,10 @@ func testExtension(t *testing.T, tool string) {
 		}
 	}
 	answer := ask(t, c, 20*time.Second, `{}`)
-	if answer.Error != nil || !strings.Contains(answer.Log, "gauge of high-tide\n") || !strings.Contains(answer.Log, "event 1\n") {
+	if answer.Error != nil || !strings.Contains(answer.Log, "gauge of high-tide with from image\n") || !strings.Contains(answer.Log, "event 1\n") {
 		t.Fatalf("%+v, %v", answer, answer.Error)
 	}
-	time.Sleep(grace)
-	if next := ask(t, c, 20*time.Second, `{}`); !strings.Contains(answer.Log+next.Log, "gauge INVOKE\n") {
+	if next := askNext(t, c, 20*time.Second, `{}`); !strings.Contains(answer.Log+next.Log, "gauge INVOKE\n") {
 		t.Errorf("the extension got no event: %q", answer.Log+next.Log)
 	}
 	name := environmentNames(c)[0]
@@ -744,7 +756,7 @@ func TestTheNumberOfEvents(t *testing.T) {
 	other := tideCaller
 	other.session = "high-tide-2"
 	for i := range eventsPerFunction {
-		c.calls[fmt.Sprintf("us-east-1 %s high-tide %d", tideCaller.id, i)] = &imageCall{done: done}
+		c.calls[fmt.Sprintf("us-east-1 %s high-tide %d", tideCaller.id, i)] = &imageCall{done: done, taken: make(chan struct{})}
 	}
 	event := func(caller roleCaller, id string) functionReply {
 		return c.serve(t.Context(), "us-east-1", caller, functionRequest{Method: "POST", Body: []byte(`{"id":"` + id + `"}`)}, "/wait")
@@ -757,8 +769,31 @@ func TestTheNumberOfEvents(t *testing.T) {
 		t.Errorf("another function read an answer: %+v", reply)
 	}
 	// An answer is delivered once and makes room.
+	answered := c.calls[fmt.Sprintf("us-east-1 %s high-tide 0", tideCaller.id)]
 	if first, second := event(tideCaller, "0"), event(tideCaller, "0"); first.Status != http.StatusOK || second.Refused != "failed" || len(c.calls) != eventsPerFunction-1 {
 		t.Errorf("%+v, %+v, %d answers", first, second, len(c.calls))
+	}
+	select {
+	case <-answered.taken:
+	default:
+		t.Error("the event stays after its answer")
+	}
+	// An event takes its place among all of them until it ends, however many
+	// requests for its answer have ended before.
+	long := fmt.Sprintf("us-east-1 %s high-tide long", tideCaller.id)
+	for i := 0; len(c.calls) < eventsInAll-1; i++ {
+		c.calls[fmt.Sprint("us-east-1 others ", i)] = &imageCall{done: done, taken: make(chan struct{})}
+	}
+	c.calls[long] = &imageCall{done: make(chan struct{}), taken: make(chan struct{})}
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	for range 2 {
+		if reply := c.serve(gone, "us-east-1", tideCaller, functionRequest{Method: "POST", Body: []byte(`{"id":"long"}`)}, "/wait"); reply.Status != http.StatusOK || string(reply.Body) != `{"running":true}` {
+			t.Errorf("%+v %s", reply, reply.Body)
+		}
+		if reply := c.serve(t.Context(), "us-east-1", other, invoke, "/invoke"); reply.Refused != "failed" || !strings.Contains(fmt.Sprint(reply), "256 events of container images wait already") {
+			t.Errorf("%+v", reply)
+		}
 	}
 }
 
@@ -893,10 +928,11 @@ func TestVariablesForTheEngine(t *testing.T) {
 		}
 	}
 	image := &functionImage{entrypoint: []string{"start"}, command: []string{"image"}}
-	for want, config := range map[string]provision.ImageConfig{"start image": {}, "other image": {EntryPoint: []string{"other"}}, "start own": {Command: []string{"own"}}, "a b": {EntryPoint: []string{"a"}, Command: []string{"b"}},
-		"own": {EntryPoint: []string{}, Command: []string{"own"}}, "start": {Command: []string{}}} {
-		if line, err := commandLine(hostedFunction{config: config}, image); strings.Join(line, " ") != want || err != nil {
-			t.Errorf("%+v: %q, %v", config, line, err)
+	// The handler that an extension hears is after the arrow.
+	for want, config := range map[string]provision.ImageConfig{"start image > image": {}, "other image > image": {EntryPoint: []string{"other"}}, "start own > own": {Command: []string{"own"}}, "a b c > b": {EntryPoint: []string{"a"}, Command: []string{"b", "c"}},
+		"own > own": {EntryPoint: []string{}, Command: []string{"own"}}, "start > ": {Command: []string{}}} {
+		if line, handler, err := commandLine(hostedFunction{config: config}, image); strings.Join(line, " ")+" > "+handler != want || err != nil {
+			t.Errorf("%+v: %q, %q, %v", config, line, handler, err)
 		}
 	}
 	killed := exec.Command("/bin/sh", "-c", "exit 137").Run()
@@ -1044,7 +1080,7 @@ func TestAStackWithAContainerImage(t *testing.T) {
 	egress.deliver(tideSession, testMessage(func(m map[string]any) {
 		m["method"], m["url"], m["body"] = "POST", "https://"+provision.ImageHost+"/invoke", []byte(event)
 	}))
-	if reply := egress.reply(tideSession, testEnvironment); reply.Refused != "failed" || !strings.Contains(fmt.Sprint(reply), "256 events of container images wait already") {
+	if reply := egress.reply(tideSession, testEnvironment); reply.Refused != "failed" || !strings.Contains(fmt.Sprint(reply), "512 requests for container images wait already") {
 		t.Errorf("%+v", reply)
 	}
 }

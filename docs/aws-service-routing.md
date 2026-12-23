@@ -1,8 +1,9 @@
 # Select local AWS implementations by signing service
 
 One authenticated TenkaCloud Simulator listener can route ordinary signed AWS
-CLI and SDK calls. Without route flags the simulator is standalone. Start an
-isolated AWS Emulator separately if you want to delegate services. Use one
+CLI and SDK calls. Without route flags, a policy file and `--aws-emulator-dir`,
+the simulator is standalone. Start an isolated AWS Emulator separately if you
+want to delegate services. Use one
 disposable instance per team, with telemetry disabled. Keep both listeners on
 numeric loopback.
 
@@ -173,10 +174,13 @@ for any. A program that reads a parameter that nobody has set gets
   then, reads do not find the settings. A role cannot replace one by accident:
   before a role changes a kept setting, the simulator gives it to the emulator
   again. A role that creates a parameter only if it is missing gets
-  `ParameterAlreadyExists`, as in AWS.
-- If the AWS Emulator refuses a setting, the log says so and the copy stays. What a
-  role then creates under the same name is not kept. Set the value again, or
-  delete it.
+  `ParameterAlreadyExists`, as in AWS. If the emulator answers with a fault of its
+  own, the role gets HTTP 502, and its request is not sent.
+- If the AWS Emulator refuses a setting, or has another value under its name, the
+  log says so and the copy stays. What a role then changes under this name is not
+  kept. Set the value again, or delete it.
+- If the simulator cannot read a change back from the emulator, the log names the
+  setting. The copy follows with the next change that it can read.
 - A setting larger than 1 MiB is not kept, and the log says so.
 - If you overwrite a parameter that a stack has created, the change is not kept,
   and the log says so. The stack could not create its parameter again if it
@@ -186,7 +190,8 @@ for any. A program that reads a parameter that nobody has set gets
 - A parameter with its own KMS key is not kept, because the key ends with the
   AWS Emulator. The log names such a parameter.
 - A function calls the AWS Emulator directly, so the simulator does not see
-  its changes. It keeps the value that it last saw.
+  its changes. It keeps the value that it last saw, also if only the simulator
+  starts again.
 - If the policy gives `ssm` to Tenka, the parameters are in `--state` instead.
 - To forget a setting, delete it with the ordinary command. If the key does not
   open a file, the simulator does not start and names the file.
@@ -255,8 +260,9 @@ With `--aws-emulator-dir` and neither `--aws-route` nor
 contains the policy for the AWS Emulator that it was checked with, and the policy names
 that revision. An emulator does not tell its version, so the simulator
 cannot check it. The default policy leaves everything to the AWS Emulator except
-builds and the types in [Fill gaps in emulator
-stacks](#fill-gaps-in-emulator-stacks). With `--aws-sdk-dir` and `--state
+builds, the types in [Fill gaps in emulator
+stacks](#fill-gaps-in-emulator-stacks) and the [conditions of a role's
+policies](#conditions-of-a-roles-policies). With `--aws-sdk-dir` and `--state
 :memory:`, it also opens the routes for browsers. Print the owners without
 opening a listener. Give the same `--aws-sdk-dir` and `--state` as for the start,
 because they decide about the routes for browsers:
@@ -1548,8 +1554,9 @@ permit (principal == Emulator::"tenka", action == Action::"expose", resource == 
 
 The default policy has this line. A policy of your own needs it, and with flags,
 add `--aws-route iam.policy-conditions=tenka`. The feature needs
-`sts.assumed-roles`, and CloudFormation in the same AWS Emulator. Remove the line
-when the AWS Emulator evaluates the conditions itself.
+`sts.assumed-roles`, and CloudFormation in the same AWS Emulator. To turn it off,
+for example when the AWS Emulator evaluates the conditions itself, start with a
+copy of the default policy without this line.
 
 When a role creates, updates or deletes a stack or executes a change set, Tenka
 takes these steps:

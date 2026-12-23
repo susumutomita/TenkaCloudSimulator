@@ -185,7 +185,8 @@ refuse a role that AWS allows to create a stack. Tenka can
 [evaluate these conditions](docs/aws-service-routing.md#conditions-of-a-roles-policies).
 For each such request it creates a role in the AWS Emulator and deletes it later.
 The default policy turns this on. If you name the owners yourself, it stays off
-until you add `--aws-route iam.policy-conditions=tenka`.
+until you add `--aws-route iam.policy-conditions=tenka`, or the line for it to
+your policy file.
 
 You can also delegate Application Auto Scaling and CodePipeline to inspect
 resources created by the same backend's CloudFormation service.
@@ -287,7 +288,9 @@ with inline policies on a service role when IAM is also native. The policy
 does not install or run the Lambda Insights extension.
 
 Each guide lists the supported operations and limits. An API does not imply a
-console, CloudFormation adapter or Challenge integration.
+console, CloudFormation adapter or Challenge integration. When a client
+disconnects before a write to an AWS catalog service commits, the change is
+normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
 
 - **Storage and data:** [S3](docs/s3.md) ([multipart](docs/s3-multipart.md)),
   [DynamoDB](docs/dynamodb.md), [Parameter Store](docs/ssm-parameters.md).
@@ -555,7 +558,9 @@ console, CloudFormation adapter or Challenge integration.
   rejects schedule settings; a `Scheduled` definition requires a nonblank
   schedule expression. `StartFlow` runs an `OnDemand` flow once, between two
   local S3 buckets, and `DescribeFlowExecutionRecords` lists its runs; there is
-  no scheduler, connector profile or other transfer. [AppFlow](docs/aws-appflow.md)
+  no scheduler or other transfer. Connector profiles store configuration only:
+  credentials are checked and discarded, nothing connects, and no flow can use
+  a profile. [AppFlow](docs/aws-appflow.md)
   AWS IoT FleetWise stores signal catalogs, vehicle models, decoder manifests,
   vehicles with their AWS IoT things, fleets and campaigns, and checks each
   against the others; campaigns move between approval, running and suspended,

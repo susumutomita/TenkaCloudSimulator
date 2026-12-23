@@ -13,6 +13,11 @@ const later = globalThis.setTimeout;
 const bodyLimit = 6 << 20;
 const messageLimit = 1_000_000; // SQS accepts 1 MiB. Larger bodies go through S3.
 const patience = 60_000;
+// The stand-in for a container image calls this host. It waits for up to 15
+// minutes and does nothing else, so it needs few calls and no timers. Its
+// request has the largest event of a function and what belongs to the event.
+const isImage = url => url.hostname === "function-images.tenka.internal";
+const contextLimit = 1 << 20;
 const marker = "x-tenka-answer";
 const random = () => crypto.randomBytes(16).toString("hex");
 
@@ -106,14 +111,15 @@ async function send(url, method, headers, body, stopped, judged) {
   const id = post(url, method, headers, body, judged);
   if (id.refused) return id;
   return new Promise(settle => {
-    pending.set(id, {stopped, end: active + patience, settle});
+    pending.set(id, {stopped, end: Date.now() + patience, settle});
     wait();
   });
 }
 
 // Hands a request to Tenka and returns its ID, or a refusal.
 function post(url, method, headers, body, judged) {
-  if (body.length > bodyLimit) return refuse("a request body can have at most 6 MiB");
+  const image = isImage(new URL(url));
+  if (body.length > bodyLimit + (image ? contextLimit : 0)) return refuse("a request body can have at most 6 MiB");
   const {Bucket, folder, requests} = connect();
   const id = random();
   const request = {id, environment, method, url, headers, body: body.toString("base64"), ...judged};
@@ -122,7 +128,7 @@ function post(url, method, headers, body, judged) {
     Object.assign(request, {body: "", stored: true});
   }
   if (!call("sqs", "SendMessage", {QueueUrl: requests, MessageBody: JSON.stringify(request)})) return refuse("the request was not accepted. Its headers may be too large");
-  active = Date.now();
+  active = image ? 0 : Date.now();
   return id;
 }
 

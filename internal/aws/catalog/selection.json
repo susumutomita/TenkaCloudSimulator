@@ -146,8 +146,11 @@
     "UpdateIngestionDestination"
   ],
   "appflow": [
+    "CreateConnectorProfile",
     "CreateFlow",
+    "DeleteConnectorProfile",
     "DeleteFlow",
+    "DescribeConnectorProfiles",
     "DescribeFlow",
     "DescribeFlowExecutionRecords",
     "ListFlows",
@@ -155,6 +158,7 @@
     "StartFlow",
     "TagResource",
     "UntagResource",
+    "UpdateConnectorProfile",
     "UpdateFlow"
   ],
   "application-autoscaling": [

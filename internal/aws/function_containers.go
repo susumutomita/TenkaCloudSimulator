@@ -28,9 +28,9 @@ const (
 	environmentsInAll       = 8
 	environmentIdle         = 10 * time.Minute
 	environmentAge          = time.Hour
-	environmentStart        = 5 * time.Minute // with the copy of a large image
-	imageUnused             = time.Hour       // how long the engine keeps an image that no function runs
-	imageAnswerTime         = 30 * time.Second
+	environmentStart        = 5 * time.Minute  // with the copy of a large image
+	imageUnused             = time.Hour        // how long the engine keeps an image that no function runs
+	imageAnswerTime         = 38 * time.Second // With the way there and back, this fills eight polls of the stand-in. It has 256 calls for 15 minutes.
 	// imageMargin is what an answer needs to reach the function before Lambda
 	// ends it.
 	imageMargin = 700 * time.Millisecond
@@ -80,7 +80,7 @@ type FunctionContainers struct {
 	change       chan struct{} // closed when an environment changes its state
 	environments []*functionEnvironment
 	calls        map[string]*imageCall
-	slots        chan struct{}            // for events
+	slots        chan struct{}            // for the requests of stand-ins
 	standIns     map[string]standIn       // by the ARN of the function
 	resolved     map[string]resolvedImage // likewise
 	copies       map[string]*imageCopy    // by digest
@@ -144,7 +144,7 @@ func NewFunctionContainers(options FunctionOptions, routes *ServiceRoutes) (*Fun
 		return nil, errors.New("--aws-lambda-engine requires --aws-lambda-agent-image, a local image with node, or --aws-support-dir to build one")
 	}
 	c := &FunctionContainers{engine: options.Engine, later: later, network: "none", routes: routes, runtimePort: 9001, tools: "/usr/bin/", change: make(chan struct{}),
-		calls: map[string]*imageCall{}, slots: make(chan struct{}, eventsInAll), standIns: map[string]standIn{}, resolved: map[string]resolvedImage{}, copies: map[string]*imageCopy{}}
+		calls: map[string]*imageCall{}, slots: make(chan struct{}, 2*eventsInAll), standIns: map[string]standIn{}, resolved: map[string]resolvedImage{}, copies: map[string]*imageCopy{}}
 	if options.Network != "" {
 		if !containerNetwork(options.Network) {
 			return nil, errors.New("--aws-lambda-network must name a network of the container engine other than host")
@@ -241,9 +241,11 @@ type imageAnswer struct {
 	Error   *functionFault  `json:"error,omitempty"`
 }
 
+// imageCall is an event from its request until its answer is taken. It counts
+// for eventsInAll all the time, though several requests can wait for it.
 type imageCall struct {
-	done   chan struct{}
-	answer imageAnswer
+	done, taken chan struct{}
+	answer      imageAnswer
 }
 
 func containerFault(format string, values ...any) *functionFault {
@@ -273,19 +275,20 @@ func (c *FunctionContainers) serve(ctx context.Context, region string, caller ro
 			c.mu.Unlock()
 			return refusedReply("failed", "%d events of this container image wait already", waiting)
 		}
-		call = &imageCall{done: make(chan struct{})}
+		if inAll := len(c.calls); inAll >= eventsInAll {
+			c.mu.Unlock()
+			return refusedReply("failed", "%d events of container images wait already", inAll)
+		}
+		call = &imageCall{done: make(chan struct{}), taken: make(chan struct{})}
 		c.calls[key] = call
 		c.workers.Go(func() {
 			c.run(call, region, caller, in)
 			select {
 			case <-c.ctx.Done():
+			case <-call.taken:
 			case <-time.After(time.Minute): // for a request that got no answer
 			}
-			c.mu.Lock()
-			defer c.mu.Unlock()
-			if c.calls[key] == call {
-				delete(c.calls, key)
-			}
+			c.dismiss(key, call)
 		})
 	}
 	c.mu.Unlock()
@@ -298,9 +301,7 @@ func (c *FunctionContainers) serve(ctx context.Context, region string, caller ro
 	select {
 	case <-call.done:
 		answer = call.answer
-		c.mu.Lock()
-		delete(c.calls, key)
-		c.mu.Unlock()
+		c.dismiss(key, call)
 	case <-wait.C:
 	case <-ctx.Done():
 	}
@@ -309,6 +310,16 @@ func (c *FunctionContainers) serve(ctx context.Context, region string, caller ro
 		return refusedReply("failed", "cannot write the answer of a container image")
 	}
 	return functionReply{Status: http.StatusOK, Reason: "OK", Headers: [][2]string{{"content-type", "application/json"}}, Body: data}
+}
+
+// dismiss makes room for another event.
+func (c *FunctionContainers) dismiss(key string, call *imageCall) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.calls[key] == call {
+		delete(c.calls, key)
+		close(call.taken)
+	}
 }
 
 // run handles one event.

@@ -7,11 +7,14 @@ first team's domain. A second workflow then uses a child execution, a timer,
 an activity cancellation, a signal and a new run, with a restart while the
 timer is running. Run by hand: python3 -B test/e2e/swf_workflow.py
 """
+import re
 import tempfile
 import time
 
 from botocore.exceptions import ClientError
 from aws_catalog import Team
+from aws_catalog_console import expect_record
+from scalar_reference import Reference
 
 DOMAIN = 'billing'
 WORKFLOW = {'name': 'invoice', 'version': '1'}
@@ -129,6 +132,13 @@ def main():
             history = swf.get_workflow_execution_history(domain=DOMAIN, execution={'workflowId': 'invoice-7', 'runId': run})['events']
             last = history[-1]
             assert last['eventType'] == 'WorkflowExecutionCompleted' and last['workflowExecutionCompletedEventAttributes']['result'] == 'draft,review,mail', last
+            # The API reference and the console read the same execution.
+            with Reference(team) as reference:
+                seen = reference.target('swf', 'DescribeWorkflowExecution', {'domain': DOMAIN, 'execution': {'workflowId': 'invoice-7', 'runId': run}})
+                assert seen['executionInfo']['execution'] == {'workflowId': 'invoice-7', 'runId': run} and seen['executionInfo']['closeStatus'] == 'COMPLETED', seen
+                with reference.console('Amazon Simple Workflow Service') as page:
+                    page.get_by_role('row', name=re.compile(DOMAIN)).get_by_role('radio').click()
+                    expect_record(page, {'Workflow ID': 'invoice-7', 'Status': 'CLOSED / COMPLETED'})
             family(team, swf)
             try:
                 other.client('swf').describe_domain(name=DOMAIN)

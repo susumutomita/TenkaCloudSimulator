@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "a52a981406f55422bef4c929cf0199c58360bc18",
+  "base_sha": "18cc2a3093274205c9d492ad24b2356d1e875e4e",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "15e12e9f33d60a3ea51c50ff691ea56d50926927f8a8b702a8e0f3b2796df450",
+      "sha256": "476aa7b91d6c74beff2de8d30c93de03f521395b22c9f5707dd79e839c69e7a4",
       "disposition": "formal-infrastructure",
       "reason": "Runs the tests of the timers.",
       "models": []
@@ -173,25 +173,6 @@
       "reason": "Writes the password of the user to a private file, and its path to the record.",
       "models": [
         {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection",
-            "RenameAuthority",
-            "ReceiptIdentity"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
-        },
-        {
           "id": "EntraTenantSignIn",
           "properties": [
             "ConfigureAuthority",
@@ -220,25 +201,6 @@
       "disposition": "modeled",
       "reason": "Expects the private file and its path in the record.",
       "models": [
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection",
-            "RenameAuthority",
-            "ReceiptIdentity"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
-        },
         {
           "id": "EntraTenantSignIn",
           "properties": [
@@ -571,14 +533,14 @@
     },
     {
       "path": "docs/aws-codebuild.md",
-      "sha256": "89fb971ba9d0fef68e3f37faeea74af9bd6b238e0bd94a8f5734c53dbdd13dd3",
+      "sha256": "513ebd88fbd260fb5bf5d1bcf25f0bcdc94adadd68e27d6885689f481addca8c",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "886420c8de1c301c4c3b328ca7663035040c8a1b79a5a4afa5b16b8d36ae7295",
+      "sha256": "3905f0b9a00b47914d459f60908d7334378341b7c02266a07b0f1a5be75ff86b",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -599,14 +561,14 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "4bf3cd866236913b1190b4403ff054c0e0d4a5cbacb449f42b54a4332f68b6c4",
+      "sha256": "972bfb1194d923061fa968a1ba699eed0f836009752118c4539fe0301074af02",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "a900c8d029702c3e59f94f9951259c635e26194ff7df79784bec50e3e4210bbd",
+      "sha256": "e6b7db5e828ad7c5864ed8ea1fcf0be409794784732a0dcdcc9c4138c1ad3d8c",
       "disposition": "formal-infrastructure",
       "reason": "Adds the new files to the scopes of their models and names what the models leave out.",
       "models": []
@@ -1262,7 +1224,7 @@
     },
     {
       "path": "internal/aws/function_containers.go",
-      "sha256": "34cb2c579696eb6d264f3cc363c73cfa361fc19f59a3d93bd464314d778711c3",
+      "sha256": "9068f2ab4211d88d442cffce1f3955bc71139570bb323c8c1164aaae983c5a59",
       "disposition": "modeled",
       "reason": "Waits until the image is built.",
       "models": [
@@ -1288,7 +1250,7 @@
     },
     {
       "path": "internal/aws/function_containers_test.go",
-      "sha256": "9ececfa701a2918844a69ffbd907f37f46d0f6a2a84fe7ec422833ef4322cc65",
+      "sha256": "5b2a77ce0dd817072e8def74e211ccf6061fc2c5b6eea5e3d2ab46f10caa81c1",
       "disposition": "modeled",
       "reason": "Waits for the end of the first event before it fills every place.",
       "models": [
@@ -1314,7 +1276,7 @@
     },
     {
       "path": "internal/aws/function_egress.go",
-      "sha256": "a2dc5b78f6314baca86cd39220143b8fc6d6a9c37de63eb5d2764cb8d69bc6b2",
+      "sha256": "56a7ea25ef736f7418443ea3a4340697a6590c57b580ecafd53d27ad9a332a5e",
       "disposition": "modeled",
       "reason": "Sends a refused metric of a function again, if the policies of its role allow the namespace. Evaluates the conditions for every refused request. Checks the setting for every other public host.",
       "models": [
@@ -1390,7 +1352,7 @@
     },
     {
       "path": "internal/aws/function_environment.go",
-      "sha256": "3c655cf2f64b6b66d1cd8c67aa046aa2eae92f5cd332fc4d2b6da5593e74d18e",
+      "sha256": "4bd90f3bcc0b8798a9fbf49136bd1fde28f629d79ed400283dba47f9f96bb1ad",
       "disposition": "modeled",
       "reason": "Records that the image is built later.",
       "models": [
@@ -1563,7 +1525,7 @@
     },
     {
       "path": "internal/aws/provision/node_egress.cjs",
-      "sha256": "7047949c9a19fdba23772ed2424cd37e7bbc2f9543d6829cd013d405baba44be",
+      "sha256": "e944a3db61d219b15871d52220b50e051bc1d0df63eab692f2544c8b8743f08c",
       "disposition": "modeled",
       "reason": "Hands a refused request to Tenka and keeps the first answer otherwise. A setting lets every other public host through.",
       "models": [
@@ -1696,32 +1658,6 @@
       "sha256": "f186f50149cfb2abfcfa4ca0b9a80f268a1aa2890876de182d1cb5f83431e4b7",
       "disposition": "modeled",
       "reason": "Exercises a layer without its native modules.",
-      "models": [
-        {
-          "id": "StackPreparation",
-          "properties": [
-            "VerifiedFirst",
-            "CallerReads",
-            "CallerSigns",
-            "MinimalChange",
-            "NoGapSent",
-            "OriginalReadback",
-            "PinnedAnswer",
-            "HonestAnswer",
-            "AnsweredBeforeAck",
-            "OwnPoolOnly",
-            "ServedStack",
-            "GenuineDisplaces"
-          ],
-          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. The evaluation of IAM conditions is symbolic in the model."
-        }
-      ]
-    },
-    {
-      "path": "internal/aws/provision/subject_test.go",
-      "sha256": "bf02c0c4b103715b09a0afe3db4ed5c5070c200220a457337155de3ca1ed971b",
-      "disposition": "modeled",
-      "reason": "Aligns two tables as gofmt does. No test changes.",
       "models": [
         {
           "id": "StackPreparation",
@@ -2250,7 +2186,7 @@
     },
     {
       "path": "internal/aws/support_settings.go",
-      "sha256": "57f4e87bf6bc24e32ec215933cdaf99edf2f8627e4fa4c8143844fd4faf6604a",
+      "sha256": "51f871f87d92565facb0f263f767be762b3c6b9f4bdf681ed0bf864d5c1f963b",
       "disposition": "modeled",
       "reason": "Lets the first parameter of a start replace the one of an earlier start.",
       "models": [
@@ -2270,7 +2206,7 @@
     },
     {
       "path": "internal/aws/support_test.go",
-      "sha256": "27f87a917e2611f51db07a20072169578026b759314b743cba749e8dbc5b05df",
+      "sha256": "8ce80c4f556fd075f59a785421e2368c2da4ad49f319019a68cb2f3c72b3e977",
       "disposition": "modeled",
       "reason": "Exercises the replacement, the later image and the certificate of a local directory.",
       "models": [
@@ -2663,25 +2599,6 @@
       "reason": "Adds the fields for the address, the password and the one-time code.",
       "models": [
         {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection",
-            "RenameAuthority",
-            "ReceiptIdentity"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
-        },
-        {
           "id": "EntraTenantSignIn",
           "properties": [
             "ConfigureAuthority",
@@ -2710,25 +2627,6 @@
       "disposition": "modeled",
       "reason": "Shows the additional fields and their errors.",
       "models": [
-        {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection",
-            "RenameAuthority",
-            "ReceiptIdentity"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
-        },
         {
           "id": "EntraTenantSignIn",
           "properties": [
@@ -2817,25 +2715,6 @@
       "reason": "Accepts a password with a one-time code where it accepts the login code.",
       "models": [
         {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection",
-            "RenameAuthority",
-            "ReceiptIdentity"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
-        },
-        {
           "id": "EntraTenantSignIn",
           "properties": [
             "ConfigureAuthority",
@@ -2865,25 +2744,6 @@
       "reason": "Exercises a sign-in with a password.",
       "models": [
         {
-          "id": "EntraDirectorySAML",
-          "properties": [
-            "TrustedEnrollment",
-            "PatchAuthority",
-            "AssignmentAuthority",
-            "ResourceBinding",
-            "SignCurrent",
-            "SignAssigned",
-            "SignConfigured",
-            "SigningAuthority",
-            "ActivePin",
-            "PolicyAuthority",
-            "PolicyProjection",
-            "RenameAuthority",
-            "ReceiptIdentity"
-          ],
-          "limits": "Abstract decisions for supported SAML configuration and membership after successful authentication. Does not model wire formats, file and TLS mechanics, client issuance, SQLite internals, concurrent storage faults, cryptography, browser behavior or Go refinement. Display text, storage races between lookup and update, and name changes after readback are outside this model."
-        },
-        {
           "id": "EntraTenantSignIn",
           "properties": [
             "ConfigureAuthority",
@@ -2908,7 +2768,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "4c975cb5944ca995052d84ad93df5e358cbf0b718a0cde5b94e921db75eca129",
+      "sha256": "fe4ffa56e553c2c5a22ebe009f341a9d4855d7bca9fbc1a5695af0a3e3143bd7",
       "disposition": "formal-infrastructure",
       "reason": "Requires the new files in the scopes of their models.",
       "models": []
@@ -2929,7 +2789,7 @@
     },
     {
       "path": "test/lambda/node-egress.test.mjs",
-      "sha256": "02998c25eb16cef4af5bc36aa5d05d210115aaf44fed8dc9da3405a16f74b562",
+      "sha256": "10e08714de62518333b5e3e9618e4a4218410ccd8b000ffc978c75d62ae601d5",
       "disposition": "test-support",
       "reason": "Exercises the refused metric.",
       "models": []
