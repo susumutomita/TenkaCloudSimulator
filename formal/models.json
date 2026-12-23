@@ -56472,12 +56472,14 @@
         "NoSelfMember",
         "MemberQuota"
       ],
-      "limits": "The finite model checks refusal frames, Region isolation, suppression at finding creation only, the retained-finding budget, retention of expired findings, detector cascade and member rules. It abstracts the HTTP wire, criteria parsing, sorting, pagination, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/guardduty_findings_test.go and guardduty_members_test.go and by the boto3 script.",
+      "limits": "The finite model checks refusal frames, Region isolation, suppression at finding creation only, the retained-finding budget, retention of expired findings, detector cascade and member rules. It abstracts the HTTP wire, criteria parsing, sorting, pagination, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/guardduty_findings_test.go and guardduty_members_test.go and by the boto3 script. It does not cover the rules over recorded CloudTrail events in guardduty_rules.go.",
       "source_scope": [
         "internal/aws/catalog/guardduty_findings.go",
         "internal/aws/catalog/guardduty_members.go",
         "internal/aws/catalog/guardduty_findings_test.go",
         "internal/aws/catalog/guardduty_members_test.go",
+        "internal/aws/catalog/guardduty_rules.go",
+        "internal/aws/catalog/guardduty_rules_test.go",
         "internal/aws/catalog/services_security2.go",
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/selection.json",

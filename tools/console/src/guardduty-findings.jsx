@@ -165,8 +165,8 @@ export default function GuardDutyFindings({region, request}) {
   if (!detector) return <Alert type="info" action={refresh}>
     {t('Create a detector in this Region to manage findings and member accounts.', 'このリージョンで検出器を作成すると、検出結果とメンバーアカウントを管理できます。')}</Alert>;
   return <SpaceBetween size="m">
-    <Alert type="info">{t('No data source is monitored. Every finding is a sample finding that you generate; filters with the Archive action archive matching new findings.',
-      'データソースは監視しません。検出結果はすべて生成したサンプルです。アーカイブ動作のフィルターは、一致する新しい検出結果をアーカイブします。')}</Alert>
+    <Alert type="info">{t('Findings are samples that you generate, or results of simulator rules over the CloudTrail events recorded in this Region: a trail that was stopped or deleted, and a bucket whose public access block was turned off. No other data source is read. Filters with the Archive action archive matching new findings.',
+      '検出結果は、生成したサンプルか、このリージョンで記録した CloudTrail のイベントに対するシミュレーターのルールの結果です。ルールの対象は、証跡の停止と削除、バケットのパブリックアクセスブロックの無効化です。ほかのデータソースは読みません。アーカイブ動作のフィルターは、一致する新しい検出結果をアーカイブします。')}</Alert>
     <FindingsPanel key={'f' + detector} detector={detector} region={region} request={request}/>
     <MembersPanel key={'m' + detector} detector={detector} region={region} request={request}/>
   </SpaceBetween>;

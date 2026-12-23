@@ -10399,6 +10399,8 @@ REQUIRED_SOURCE_SCOPES['GuardDutyFindings'] = {
     'internal/aws/catalog/guardduty_members.go',
     'internal/aws/catalog/guardduty_findings_test.go',
     'internal/aws/catalog/guardduty_members_test.go',
+    'internal/aws/catalog/guardduty_rules.go',
+    'internal/aws/catalog/guardduty_rules_test.go',
     'internal/aws/catalog/services_security2.go',
     'internal/aws/catalog/engine.go',
     'internal/aws/catalog/selection.json',

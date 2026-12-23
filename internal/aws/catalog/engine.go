@@ -349,7 +349,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec != nil && spec.Model == "guardduty" {
-			if _, err := db.Exec(guardDutySchema); err != nil {
+			if _, err := db.Exec(guardDutySchema + guardDutyEventSchema); err != nil {
 				return nil, err
 			}
 		}

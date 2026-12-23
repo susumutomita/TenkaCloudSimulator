@@ -63,6 +63,9 @@ type request struct {
 	lexErr error
 	// lexAliases holds the aliases DeleteBot authorized lex:DeleteBotAlias on.
 	lexAliases []string
+	// guardDutyRefused names the stored GuardDuty filter that keeps recorded
+	// events from becoming findings.
+	guardDutyRefused error
 }
 
 func (q *request) execute() (map[string]any, error) {
@@ -1942,10 +1945,21 @@ func (q *request) update() (map[string]any, error) {
 func (q *request) beginMutation() (*sql.Tx, error) {
 	q.conductorChecks = nil
 	q.waWrites = waWrites{}
-	if q.ctx == nil {
-		return q.e.store.db.Begin()
+	ctx := q.ctx
+	if ctx == nil {
+		ctx = context.Background()
 	}
-	return q.e.store.db.BeginTx(q.ctx, nil)
+	tx, err := q.e.store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	if q.b != nil && q.b.spec.Model == "guardduty" {
+		if err := q.guardDutyEvaluate(tx); err != nil {
+			_ = tx.Rollback()
+			return nil, err
+		}
+	}
+	return tx, nil
 }
 
 // database/sql checks its own child context at Commit. Its notification may
