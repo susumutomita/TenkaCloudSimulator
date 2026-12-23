@@ -389,6 +389,7 @@ General notes: REST-JSON services sharing a signing name are supported (bySignin
 - Mitigation: a create/describe/list/delete/tag-only subset is possible if updates stay unbound, but the ID format remains the blocker.
 
 ### #254 AWS Directory Service — A (low confidence)
+- Implemented since this assessment for AWS Managed Microsoft AD records, trusts between local directories and ds-data accounts: see [AWS Directory Service](aws-directory-service.md).
 - Models: ds (json 1.1, prefix DirectoryService_20150416, signing ds, 80 operations); ds-data (rest-json, signing ds-data) is data plane (users and groups inside a running directory): C.
 - Only a bounded Directory record is possible: CreateDirectory, CreateMicrosoftAD and ConnectDirectory (three creates), DescribeDirectories (DirectoryIds as Names), DeleteDirectory. Tags use ResourceId, not an ARN. In AWS the creates provision domain controllers, so this is the OpenSearch-domain precedent: no DnsIpAddrs, no domain.
 - Children of the directory: conditionalForwarder (Create, Describe, Update, Delete), logSubscription (Create, List, Delete), ipRoute (Add, List, Remove), event topics. Trusts need a reachable external domain (VerifyTrust), snapshots copy data, and Enable*/Disable* switches are per-directory settings.

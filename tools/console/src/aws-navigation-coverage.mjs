@@ -179,6 +179,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('acm', 'AWS Certificate Manager', 'security', model('acm', 'ListCertificates')),
   product('cloudhsm', 'AWS CloudHSM', 'security', model('cloudhsmv2', 'DescribeClusters')),
   product('cognito', 'Amazon Cognito', 'security', route('cognito-idp')),
+  product('directory-service', 'AWS Directory Service', 'security', model('ds', 'DescribeDirectories'), model('ds-data', 'ListUsers')),
   product('iam', 'AWS Identity and Access Management', 'security', route('iam')),
   product('kms', 'AWS Key Management Service', 'security', route('kms')),
   product('ram', 'AWS Resource Access Manager', 'security', model('ram', 'GetResourceShares')),

@@ -53,8 +53,9 @@ type request struct {
 	useErr error
 	// ancestorRow is the row an operation's Ancestor member resolved to.
 	ancestorRow *row
-	// owner is the new parent of the child that childRows prepares; its row is
-	// not stored yet.
+	// owner is the parent resolved before parentRow runs: the new parent of the
+	// child that childRows prepares, whose row is not stored yet, or the parent
+	// that a Preflight read from another service (Resource.ParentService).
 	owner *row
 	// cacheErr records an ElastiCache row whose lifecycle could not be evaluated.
 	cacheErr error
@@ -128,13 +129,8 @@ func (q *request) execute() (map[string]any, error) {
 			return nil, err
 		}
 	}
-	if q.b.spec.Model == cloudHSMModel {
-		if err := q.commit(q.cloudHSMAge); err != nil {
-			return nil, err
-		}
-	}
-	if q.b.spec.Model == "appsync" {
-		if err := q.appSyncPreflight(); err != nil {
+	if q.b.spec.Preflight != nil {
+		if err := q.b.spec.Preflight(q); err != nil {
 			return nil, err
 		}
 	}

@@ -50,7 +50,7 @@ const (
 )
 
 var cloudHSM = &Service{
-	Model: cloudHSMModel, Title: "AWS CloudHSM", IAMPrefix: "cloudhsm", Issues: []int{116},
+	Model: cloudHSMModel, Title: "AWS CloudHSM", IAMPrefix: "cloudhsm", Issues: []int{116}, Preflight: (*request).cloudHSMAge,
 	Resources: []*Resource{
 		{Kind: "cluster", Shape: "Cluster", ID: "base32:11:cluster-", IDMember: "ClusterId", IdentityOnly: true, Limit: cloudHSMClusters, TagOnCreate: "TagResource",
 			ARN: "arn:{partition}:cloudhsm:{region}:{account}:cluster/{id}",
@@ -373,7 +373,9 @@ func cloudHSMPurged(backup map[string]any, now time.Time) bool {
 
 // cloudHSMAge does, at the start of every request, what AWS does to the backups
 // of a Region as time passes.
-func (q *request) cloudHSMAge(tx *sql.Tx) error {
+func (q *request) cloudHSMAge() error { return q.commit(q.cloudHSMAgeBackups) }
+
+func (q *request) cloudHSMAgeBackups(tx *sql.Tx) error {
 	backups, err := listRegion(tx, cloudHSMModel, q.region, "backup")
 	if err != nil || len(backups) == 0 {
 		return err

@@ -272,6 +272,12 @@ type Resource struct {
 	// member holding the parent's identifier.
 	Parent       string
 	ParentMember string
+	// ParentService names the service that declares Parent, when that is not
+	// the resource's own: a user of AWS Directory Service Data belongs to a
+	// directory of AWS Directory Service. The Preflight of the resource's
+	// service authorizes and resolves such a parent into request.owner, and
+	// the descriptors publish the name so that clients list the parents there.
+	ParentService string
 	// AlsoParent names a second kind whose resources can be the parent, for
 	// children that one operation set serves under both (the links of
 	// requester and responder gateways). The identifiers of the two kinds must
@@ -407,6 +413,10 @@ type Service struct {
 	Global    bool
 	Resources []*Resource
 	Ops       []Op
+	// Preflight runs before every operation of the service, after the
+	// operation's Check and before anything is stored. A step that reads what
+	// the caller may not know authorizes the operation first.
+	Preflight func(*request) error
 	// Questions are local paths that answer what the service would do.
 	Questions []Question
 	// AccountMembers are input members that name the owning account (for

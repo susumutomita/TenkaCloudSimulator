@@ -523,7 +523,7 @@ func networkDevice(input map[string]any) error {
 }
 
 var appSync = &Service{
-	Model: "appsync", Title: "AWS AppSync", IAMPrefix: "appsync", Issues: []int{148},
+	Model: "appsync", Title: "AWS AppSync", IAMPrefix: "appsync", Issues: []int{148}, Preflight: (*request).appSyncPreflight,
 	Resources: []*Resource{
 		{Kind: "graphqlApi", Shape: "GraphqlApi", ID: "alnum:26", ARN: "arn:{partition}:appsync:{region}:{account}:apis/{id}",
 			ARNMember: "arn", NameMember: "name", IDMember: "apiId", Limit: 50, Cascade: true, TagOnCreate: "TagResource",

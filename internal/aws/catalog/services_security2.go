@@ -9,12 +9,12 @@ import (
 // Reviewed bounded specifications for further security, identity and
 // compliance services. Each binds only official operations whose effect is
 // configuration metadata: nothing is scanned or detected, no finding,
-// evidence or key material exists, no directory, identity store or HSM is
-// provisioned, no log is ingested and no external system is contacted.
+// evidence or key material exists, no identity store or HSM is provisioned,
+// no log is ingested and no external system is contacted.
 //
-// AWS Directory Service is not served: every configurable resource belongs to
-// a directory, and creating one provisions infrastructure. AWS CloudHSM
-// (cloudhsm.go) is the control plane of clusters without any HSM.
+// AWS CloudHSM (cloudhsm.go) is the control plane of clusters without any HSM,
+// AWS Directory Service (directoryservice.go) of directories without a domain
+// controller.
 
 var guardDuty = &Service{
 	Model: "guardduty", Title: "Amazon GuardDuty", IAMPrefix: "guardduty", Issues: []int{255},

@@ -270,7 +270,7 @@ import KinesisVideoRetention from './kinesis-video-retention.jsx';
 import {isKinesisVideoRetention,kinesisRetentionEdit,kinesisRetentionUpdate} from './kinesis-video-retention.mjs';
 import {appStreamAppBlockDetailInput,isAppStreamAppBlock} from './appstream-app-block.mjs';
 import {decodeQuery,queryBody} from './catalog-query.mjs';
-import {ancestorInput,catalogAncestry,example,fromWire,parseComplex,parseTagLines,tagPairs,tagShape,tagValue,toWire} from './catalog-input.mjs';
+import {ancestorInput,catalogAncestry,catalogParent,example,fromWire,parseComplex,parseTagLines,tagPairs,tagShape,tagValue,toWire} from './catalog-input.mjs';
 import {humanize,matches,phrase,pickColumns,plural,tableShape} from './catalog-names.mjs';
 import BreadcrumbGroup from '@cloudscape-design/components/breadcrumb-group';
 import ColumnLayout from '@cloudscape-design/components/column-layout';
@@ -515,10 +515,10 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  const batchOperations=batchDefinitionOperations(service,resource);
  const batchARN=item=>batchDefinitionARN(service,resource,item,region);
  const deregisterARN=item=>batchOperations.deregister&&batchOperations.describe&&item?.status==='ACTIVE'?batchARN(item):'';
- const parentResource=resource?.parent?service.resources.find(r=>r.kind===resource.parent):null;
+ const parentOwner=catalogParent(service,resource,services),parentResource=parentOwner?.resource??null;
  // A parent listed under its own parent is chosen within a grandparent,
  // which every operation of the resource also names.
- const ancestry=catalogAncestry(service,resource);
+ const ancestry=catalogAncestry(service,resource,services);
  // Required list members other than the parent and page token select what
  // the official list returns (ListControls controlType, GetResourceShares
  // resourceOwner): enums become a selector, page sizes use their maximum
@@ -565,13 +565,14 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  },[catalog?.descriptors,namedAuthority,initialTimestreamModel,initialTimestreamTable]);
  // Fixed members are the selection the bounded model serves, and required
  // account members name the simulator account; every request of the
- // operation sends them, as SDK clients must.
- async function call(op,input){
+ // operation sends them, as SDK clients must. The parents of a data API are
+ // listed by the service that owns them (target).
+ async function call(op,input,target=service){
   if(!namedReady||!namedCurrent())throw Error(t('The regional Timestream view is unavailable.','リージョンの Timestream ビューは利用できません。'));
-  const account=Object.fromEntries((op.members||[]).filter(m=>m.required&&(service.accountMembers||[]).includes(m.name)).map(m=>[m.name,service.account]));
-  const {path,options}=buildCatalogRequest(service,op,{...account,...(op.fixed||{}),...input},region);
+  const account=Object.fromEntries((op.members||[]).filter(m=>m.required&&(target.accountMembers||[]).includes(m.name)).map(m=>[m.name,target.account]));
+  const {path,options}=buildCatalogRequest(target,op,{...account,...(op.fixed||{}),...input},region);
   const response=await request(path,options);const text=await response.text();
-  if(service.protocol==='query')return decodeQuery(service,op,text);
+  if(target.protocol==='query')return decodeQuery(target,op,text);
   return text?JSON.parse(text):{};
  }
  // List rows carry the list's own serialized identity keys, which may differ
@@ -623,14 +624,14 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   const list=parentResource?.operations.list;if(!list)return {owner:''};
   let ancestor='',moved=false;
   if(ancestry){
-   const top=ancestry.resource.operations.list,page=await call(top,{});if(!valid(epoch))return {owner:''};
+   const top=ancestry.resource.operations.list,page=await call(top,{},ancestry.service);if(!valid(epoch))return {owner:''};
    const rows=listRows(top,page);setGrandparents(rows);
    ancestor=rows.some(r=>rowId(ancestry.resource,r)===above)?above:rowId(ancestry.resource,rows[0]);setGrandparent(ancestor);
    // A selection that disappeared was replaced. Say so before the next read.
    moved=ancestor!==above;if(moved)forgetList();
    if(!ancestor){setParents([]);setParent('');return {owner:''}}
   }
-  const page=await call(list,ancestry?{[ancestry.member]:ancestor}:{});if(!valid(epoch))return {owner:''};
+  const page=await call(list,ancestry?{[ancestry.member]:ancestor}:{},parentOwner.service);if(!valid(epoch))return {owner:''};
   const rows=listRows(list,page);setParents(rows);
   const keep=rows.some(r=>rowId(parentResource,r)===preferred)?preferred:rowId(parentResource,rows[0]);
   setParent(keep);if(keep!==preferred){moved=true;forgetList()}

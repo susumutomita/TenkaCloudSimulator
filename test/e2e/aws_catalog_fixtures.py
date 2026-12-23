@@ -416,6 +416,9 @@ def run_group(fixtures, owner_flags=()):
                     # CSAR archives built per run; see tnb_packages.py.
                     from tnb_packages import fixture_values
                     saved.update(fixture_values())
+                if model in ('ds', 'ds-data'):
+                    # Directory and trust passwords are generated for each run, never kept in the repository.
+                    saved.update(directory_password='Aa1' + secrets.token_hex(8), trust_password=secrets.token_hex(12))
                 if model == 'managedblockchain':
                     # Generated per run so no literal password sits in the fixture.
                     saved['admin_password'] = 'Aa1' + secrets.token_hex(6)

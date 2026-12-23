@@ -149,16 +149,19 @@ type OpDescriptor struct {
 // fields are official member names (input keys); the *Wire fields are the
 // serialized keys that responses carry.
 type ResourceDescriptor struct {
-	Kind       string                  `json:"kind"`
-	ARNMember  string                  `json:"arnMember,omitempty"`
-	NameMember string                  `json:"nameMember,omitempty"`
-	IDMember   string                  `json:"idMember,omitempty"`
-	ARNWire    string                  `json:"arnWire,omitempty"`
-	NameWire   string                  `json:"nameWire,omitempty"`
-	IDWire     string                  `json:"idWire,omitempty"`
-	Parent     string                  `json:"parent,omitempty"`
-	Limit      int                     `json:"limit"`
-	Ops        map[string]OpDescriptor `json:"operations"`
+	Kind       string `json:"kind"`
+	ARNMember  string `json:"arnMember,omitempty"`
+	NameMember string `json:"nameMember,omitempty"`
+	IDMember   string `json:"idMember,omitempty"`
+	ARNWire    string `json:"arnWire,omitempty"`
+	NameWire   string `json:"nameWire,omitempty"`
+	IDWire     string `json:"idWire,omitempty"`
+	Parent     string `json:"parent,omitempty"`
+	// ParentService is the model of the service that lists the parents, when
+	// it is not this one (Resource.ParentService).
+	ParentService string                  `json:"parentService,omitempty"`
+	Limit         int                     `json:"limit"`
+	Ops           map[string]OpDescriptor `json:"operations"`
 	// ARNTemplate is published when the resource shape carries no ARN but
 	// the service tags resources by ARN ({partition}, {region}, {account},
 	// {name} and {id} placeholders, as the simulator forms it).
@@ -281,7 +284,7 @@ func (b *binding) describe() Descriptor {
 		d.Tagging[string(op.Kind)] = od
 	}
 	for _, res := range b.spec.Resources {
-		rd := ResourceDescriptor{Kind: res.Kind, ARNMember: res.ARNMember, NameMember: res.NameMember, IDMember: res.IDMember, Parent: res.Parent, Limit: res.liveLimit(), Ops: map[string]OpDescriptor{},
+		rd := ResourceDescriptor{Kind: res.Kind, ARNMember: res.ARNMember, NameMember: res.NameMember, IDMember: res.IDMember, Parent: res.Parent, ParentService: res.ParentService, Limit: res.liveLimit(), Ops: map[string]OpDescriptor{},
 			ARNWire: b.resourceWire(res, res.ARNMember), NameWire: b.resourceWire(res, res.NameMember), IDWire: b.resourceWire(res, res.IDMember)}
 		if res.Token != "" {
 			rd.TokenWire = b.resourceWire(res, res.Token)
