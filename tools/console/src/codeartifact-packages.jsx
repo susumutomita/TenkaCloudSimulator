@@ -16,6 +16,8 @@ export default function CodeArtifactPackages({request, region, repository, t}) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
+  // The view builds the repository anew on each render; its ARN names it.
+  const {arn} = repository;
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true); setError(''); setVersions(null);
@@ -24,7 +26,7 @@ export default function CodeArtifactPackages({request, region, repository, t}) {
       .catch(e => {if (!controller.signal.aborted) {setPackages([]); setError(e.message);}})
       .finally(() => {if (!controller.signal.aborted) setLoading(false);});
     return () => controller.abort();
-  }, [request, region, repository, revision]);
+  }, [request, region, arn, revision]);
   useEffect(() => {
     if (!selected) return undefined;
     const controller = new AbortController();
@@ -33,7 +35,7 @@ export default function CodeArtifactPackages({request, region, repository, t}) {
       .then(rows => {if (!controller.signal.aborted) setVersions(rows);})
       .catch(e => {if (!controller.signal.aborted) {setVersions([]); setError(e.message);}});
     return () => controller.abort();
-  }, [request, region, repository, selected, revision]);
+  }, [request, region, arn, selected, revision]);
   return <SpaceBetween size="s">
     {error && <Alert type="error">{error}</Alert>}
     <Table items={packages} trackBy="key" wrapLines loading={loading} loadingText={t('Loading packages', 'パッケージを読み込み中')}

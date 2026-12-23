@@ -13,6 +13,8 @@ import tempfile
 
 from botocore.exceptions import ClientError
 from aws_catalog import Team
+from aws_catalog_console import expect_record
+from scalar_reference import Reference
 
 
 def refused(call, code, status=400):
@@ -70,6 +72,15 @@ def main():
             refused(lambda: odb.delete_odb_network(odbNetworkId=network['odbNetworkId'], deleteAssociatedResources=True), 'ValidationException')
             refused(lambda: odb.delete_cloud_exadata_infrastructure(cloudExadataInfrastructureId=infra), 'ConflictException')
             refused(lambda: odb.get_db_server(cloudExadataInfrastructureId=infra, dbServerId='dbs_000001'), 'UnknownOperationException', 501)
+
+            # The API reference and the console read the same cluster.
+            with Reference(team) as reference:
+                seen = reference.target('odb', 'GetCloudVmCluster', {'cloudVmClusterId': vm['cloudVmClusterId']})['cloudVmCluster']
+                assert (seen['cloudVmClusterId'], seen['hostname'], seen['status']) == (vm['cloudVmClusterId'], 'db0', 'FAILED'), seen
+                with reference.console('Oracle Database@AWS') as page:
+                    for cluster in odb.list_cloud_vm_clusters()['cloudVmClusters']:
+                        expect_record(page, {'ID': cluster['cloudVmClusterId'], 'Name': cluster['displayName'], 'Exadata infrastructure': infra,
+                                             'ODB network': network['odbNetworkId']})
 
             # The second team has its own process, database and token.
             peer = other.client('odb')

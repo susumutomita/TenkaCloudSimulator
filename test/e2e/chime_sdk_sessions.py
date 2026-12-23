@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 from botocore.exceptions import ClientError
 from playwright.sync_api import expect, sync_playwright
 from aws_catalog import Team
+from scalar_reference import Reference
 
 
 def refused(code, call, **kwargs):
@@ -72,6 +73,11 @@ def main():
             assert attendees(meetings, mid, 30) == (attendees(meetings, mid, 100)[0], 4) and len(attendees(meetings, mid, 30)[0]) == 101
             members = messaging.list_channel_memberships(ChannelArn=channel, ChimeBearer=users['guest'])['ChannelMemberships']
             assert sorted(m['Member']['Name'] for m in members) == ['Guest', 'Member']
+
+            with Reference(team, pw) as reference:
+                [seen] = reference.rest('chime-sdk-messaging', 'ListChannels', 'GET', '/channels', {'app-instance-arn': app},
+                                        headers={'x-amz-chime-bearer': users['mod']})['Channels']
+                assert (seen['ChannelArn'], seen['Name']) == (channel, 'e2e room'), seen
 
             with pw.chromium.launch(chromium_sandbox=True, executable_path=os.environ.get('CHROMIUM_EXECUTABLE')) as browser:
                 ctx = browser.new_context(service_workers='block', viewport={'width': 1440, 'height': 960})

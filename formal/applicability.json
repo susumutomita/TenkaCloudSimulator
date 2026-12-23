@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "6a9a6a1dcd078d6b5a91c7555c89f18b60c0a1e7",
+  "base_sha": "dde7705fb9c302282e3b7f87da1b14b753f22898",
   "changes": [
     {
       "path": "README.md",
@@ -186,7 +186,7 @@
     },
     {
       "path": "docs/aws-codebuild.md",
-      "sha256": "622af4c01f20f13e1e15fdc71cd427c8abeba9f899b87252c003e61a1f7628ac",
+      "sha256": "ea5747a60e8bc40257afd0d6cebe862aa6453561755393f2bf08004662860299",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
