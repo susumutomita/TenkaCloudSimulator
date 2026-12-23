@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"maps"
 	"slices"
 	"strings"
 )
@@ -46,7 +47,7 @@ func appFlowProfile(document, config map[string]any) error {
 
 func appFlowProfileCreate(input map[string]any) error {
 	if _, ok := input["connectorLabel"]; ok {
-		return Failure("ValidationException", "connectorLabel applies only to a CustomConnector profile, which this simulator does not provide.")
+		return Failure("ValidationException", "connectorLabel is not supported: it names a CustomConnector profile, which this simulator does not provide.")
 	}
 	config, _ := input["connectorProfileConfig"].(map[string]any)
 	return appFlowProfile(input, config)
@@ -55,6 +56,19 @@ func appFlowProfileCreate(input map[string]any) error {
 // appFlowProfileUpdate checks the replacement against the stored type.
 func appFlowProfileUpdate(document, supplied map[string]any) error {
 	return appFlowProfile(document, supplied)
+}
+
+// appFlowTokenDigest identifies an AppFlow write for the replay of its
+// clientToken. The credentials of a connector profile are left out: they are
+// never stored, so they must not persist as a digest that a guess can match.
+func appFlowTokenDigest(input map[string]any) string {
+	config, _ := input["connectorProfileConfig"].(map[string]any)
+	if _, ok := config["connectorProfileCredentials"]; ok {
+		config, input = maps.Clone(config), maps.Clone(input)
+		delete(config, "connectorProfileCredentials")
+		input["connectorProfileConfig"] = config
+	}
+	return fingerprint(input, "clientToken")
 }
 
 // appFlowProfileNamed applies connectorProfileNames, which skips names that

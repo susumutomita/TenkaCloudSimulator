@@ -1299,6 +1299,9 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	}
 	token, _ := q.input[tokenMember].(string)
 	request := fingerprint(q.input, tokenMember)
+	if r.Service == "appflow" {
+		request = appFlowTokenDigest(q.input)
+	}
 	var macieJobPlan *maciePlan
 	if r.Service == "macie2" && r.Kind == "classificationJob" {
 		// The analysis runs before, and outside, the write transaction.

@@ -350,7 +350,7 @@ func (q *request) appFlowUpdateToken(tx *sql.Tx, r row) (replay bool, current ro
 	if token == "" {
 		return false, r, nil
 	}
-	request := fingerprint(q.input, "clientToken")
+	request := appFlowTokenDigest(q.input)
 	var previous string
 	err = tx.QueryRowContext(q.ctx, "SELECT fingerprint FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-int64(appFlowTokenLife/time.Second)).Scan(&previous)
 	if err == nil {
