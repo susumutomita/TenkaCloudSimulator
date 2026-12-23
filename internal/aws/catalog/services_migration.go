@@ -362,7 +362,7 @@ var applicationMigration = &Service{
 		{Name: "ChangeServerLifeCycleState", Kind: Native, Handle: serverAction(mgnLifeCycle, mgnServerOutput)},
 		{Name: "StartTest", Kind: Native, Handle: mgnStart("START_TEST", "READY_FOR_TEST", "TESTING", "lastTest")},
 		{Name: "StartCutover", Kind: Native, Handle: mgnStart("START_CUTOVER", "READY_FOR_CUTOVER", "CUTTING_OVER", "lastCutover")},
-		{Name: "DescribeJobs", Kind: List, Resource: "job", ListRequiresWildcard: true, Newest: true, Accept: []string{"filters"}, Check: launchJobFilter, Keep: launchJobListed},
+		{Name: "DescribeJobs", Kind: List, Resource: "job", ListRequiresWildcard: true, Order: "Descending", Accept: []string{"filters"}, Check: launchJobFilter, Keep: launchJobListed},
 		{Name: "DescribeJobLogItems", Kind: Native, Handle: documentList("job", "jobID", "log")},
 		{Name: "DeleteJob", Kind: Delete, Resource: "job", Lookup: "jobID"},
 		{Name: "GetLaunchConfiguration", Kind: Native, Handle: mgnLaunchSettings.get},
