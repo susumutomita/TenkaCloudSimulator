@@ -17406,8 +17406,8 @@
           "id": "MissingContextDropsDeny",
           "edits": [
             {
-              "old": "ContextOK(i) == i.trusted",
-              "new": "ContextOK(i) == i.trusted \\/ i.deny",
+              "old": "Unevaluated(i) == IF i.deny THEN",
+              "new": "Unevaluated(i) == IF FALSE THEN",
               "count": 1
             }
           ],

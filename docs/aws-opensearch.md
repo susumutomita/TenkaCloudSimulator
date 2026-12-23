@@ -36,7 +36,7 @@ UpdateDomainConfig accepts the options CreateDomain accepts: `AccessPolicies`, `
 
 ## The access policy
 
-Each request to the domain endpoint is decided by the identity policy of the caller together with the access policy, as the table "When policies collide" on the page "Identity and Access Management in Amazon OpenSearch Service" gives it: an explicit deny in either wins, an allow in either is enough, and without either the request is refused with HTTP 403. A change applies from the next request. The refusal says which policy decided, `IAM evaluation` or `Domain access policy evaluation`. A deny for everyone also binds the local administrator on the endpoint; UpdateDomainConfig is not affected by it.
+Each request to the domain endpoint is decided by the identity policy of the caller together with the access policy, as the table "When policies collide" on the page "Identity and Access Management in Amazon OpenSearch Service" gives it: an explicit deny in either wins, an allow in either is enough, and without either the request is refused with HTTP 403. A Deny in the identity policy counts also when its condition or another part of that policy cannot be evaluated here (see [Bounded string conditions](iam-policy-conditions.md)). A change applies from the next request. The refusal says which policy decided, `IAM evaluation` or `Domain access policy evaluation`. A deny for everyone also binds the local administrator on the endpoint; UpdateDomainConfig is not affected by it.
 
 An empty document removes the policy. CreateDomain and UpdateDomainConfig refuse with `ValidationException` what could not be evaluated or could never apply:
 
@@ -44,6 +44,8 @@ An empty document removes the policy. CreateDomain and UpdateDomainConfig refuse
 - A principal other than `*`, the account, or a role or user of the account without a path. An Allow for the account only delegates to its IAM policies, so a caller still needs its own.
 - A resource that matches no path below the domain ARN (the `/*` at the end matters), and an action that matches none of the six `es:ESHttp*` actions. A statement without `Resource` means the whole domain, as in the example of the guide.
 - `NotPrincipal`, `NotAction`, `NotResource`, policy variables, and conditions other than `IpAddress` `aws:SourceIp` and `Bool` `aws:SecureTransport`. The source address is that of the connection, so it is a loopback address here.
+
+`aws:SecureTransport` is true only for a request that reached the simulator over HTTPS, and its listener is plain HTTP, so the key is false here. An Allow that asks for `"true"` therefore never applies, and the usual policy that denies everyone with `"aws:SecureTransport": "false"` blocks every caller at the endpoint, the local administrator too. UpdateDomainConfig still works then and can replace the policy.
 
 Which error AWS answers for such a document is unverified.
 

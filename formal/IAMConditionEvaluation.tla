@@ -16,6 +16,8 @@ Input(c) == [defect |-> CASE c="badOperator" -> "operator" [] c="null" -> "null"
  deny |-> c \in {"deny","deniedMissingContext"}]
 ParseOK(i) == i.defect="none"
 ContextOK(i) == i.trusted
+(* Without context nothing is granted, but a Deny stays an explicit one. *)
+Unevaluated(i) == IF i.deny THEN "explicitDeny" ELSE "implicitDeny"
 KeyOK(i) == i.team \notin {"missing","duplicate"}
 BoundTeam(i) == i.team
 Match(i) == IF i.pattern="${userid}" THEN i.resource=i.user
@@ -31,7 +33,7 @@ Parse == /\ s.phase="parse"
  !.decision=IF ParseOK(s.input) THEN "pending" ELSE "implicitDeny"]
 Context == /\ s.phase="context"
  /\ s'=[s EXCEPT !.phase=IF ContextOK(s.input) THEN "match" ELSE "done",
- !.decision=IF ContextOK(s.input) THEN "pending" ELSE "implicitDeny"]
+ !.decision=IF ContextOK(s.input) THEN "pending" ELSE Unevaluated(s.input)]
 Evaluate == /\ s.phase="match"
  /\ s'=[s EXCEPT !.matched=TermsOK(s.input), !.phase="resolve"]
 Resolve == /\ s.phase="resolve"
@@ -43,7 +45,7 @@ TypeOK == /\ s.case \in Cases /\ s.input=Input(s.case)
  /\ s.decision \in {"pending","allowed","implicitDeny","explicitDeny"}
 StrictAdmission == s.parsed => s.input.defect="none"
 TrustedContextRequired == s.decision="allowed" => s.input.trusted
-AbsentContextDenyNotDiscarded == s.case="deniedMissingContext" /\ s.phase="done" => s.decision="implicitDeny"
+AbsentContextDenyNotDiscarded == s.case="deniedMissingContext" /\ s.phase="done" => s.decision="explicitDeny"
 MissingOrDuplicateKeyRefuses == s.matched => s.input.team \notin {"missing","duplicate"}
 ProviderContextOnly == s.case="requestSpoof" => ~s.matched
 AllTermsRequired == s.matched => s.input.team \in {"a","c"}

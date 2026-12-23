@@ -13,7 +13,29 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
+
+// identityStatements is the Authorizer of the product for one identity policy
+// that every caller but the administrator has.
+func identityStatements(t *testing.T, statements string) Authorizer {
+	t.Helper()
+	policy, err := core.ParsePolicy([]byte(`{"Version":"2012-10-17","Statement":[` + statements + `]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func(_ context.Context, principal, action, resource string) (string, error) {
+		if principal == core.Administrator {
+			return "allowed", nil
+		}
+		return core.Evaluate(policy, action, resource), nil
+	}
+}
+
+// ownSession is an unrelated Allow whose variable needs context that the
+// catalog does not have, so nothing in the policy of the caller is granted.
+const ownSession = `{"Effect":"Allow","Action":"ssm:TerminateSession","Resource":"arn:aws:ssm:*:*:session/${aws:userid}-*"}`
 
 const osDomainARN = "arn:aws:es:us-east-1:000000000000:domain/"
 
@@ -1180,6 +1202,33 @@ func TestOpenSearchConfigurationIsChangedAndDecidesTheEndpoint(t *testing.T) {
 		t.Fatalf("earlier release %v %v", policy, status)
 	}
 	endpoint("simulator-admin", "PUT", 201, "created")
+}
+
+// The access policy of the domain cannot override a Deny of the caller's own
+// policy, whatever else that policy holds.
+func TestOpenSearchAccessPolicyNeverOverridesAnIdentityDeny(t *testing.T) {
+	h := newHarness(t, openSearch)
+	ep := h.osMovies()
+	h.osPut(ep, "films", "1", `{"title":"Heat"}`)
+	expect(t, h.osAPI("POST", "/2021-01-01/opensearch/domain/movies/config", map[string]any{"AccessPolicies": `{"Version":"2012-10-17","Statement":[{"Effect":"Allow",` +
+		`"Principal":{"AWS":"arn:aws:iam::000000000000:role/reader"},"Action":"es:ESHttpGet","Resource":"` + osDomainARN + `movies/*"}]}`}), 200, "")
+	for _, c := range []struct {
+		statements string
+		status     int
+		text       string
+	}{
+		{ownSession, 200, "Heat"},
+		{ownSession + `,{"Effect":"Deny","Action":"es:*","Resource":"*"}`, 403, "IAM evaluation: explicitDeny"},
+		{`{"Effect":"Deny","Action":"es:*","Resource":"*","Condition":{"StringEquals":{"aws:userid":"a"}}}`, 403, "IAM evaluation: explicitDeny"},
+	} {
+		h.engine.cfg.Authorize = identityStatements(t, c.statements)
+		req := httptest.NewRequest("GET", ep+"/films/_doc/1", nil)
+		sign(req, "es", "us-east-1")
+		req.Header.Set("X-Simulator-Principal", "reader")
+		if r := h.do(req); r.status != c.status || !strings.Contains(r.raw, c.text) {
+			t.Errorf("%s: %d %s", c.statements, r.status, r.raw)
+		}
+	}
 }
 
 func TestOpenSearchDomainsAcceptOnlyListedEngineVersions(t *testing.T) {
