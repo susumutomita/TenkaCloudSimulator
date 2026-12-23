@@ -34,6 +34,7 @@ const (
 	egressIdle         = time.Hour // how long a queue of replies stays without a request
 	egressParallel     = 16
 	egressMaxHosts     = 32
+	egressVersionPages = 100 // of 50 versions of a function
 )
 
 var (
@@ -496,11 +497,40 @@ func (e *functionEgress) answer(region, sender string, sent time.Time, message [
 
 // function reports whether the caller can be a function of the region. Every
 // principal of the account can send a message, and only a function has its own
-// name as the name of its session.
+// name as the name of its session. A published version keeps the role that the
+// function had.
 func (e *functionEgress) function(ctx context.Context, region string, caller roleCaller) bool {
-	data, status, err := e.emulator.rest(ctx, region, "lambda", http.MethodGet, "/2015-03-31/functions/"+caller.session, nil, nil)
-	var found struct{ Configuration struct{ Role string } }
-	return err == nil && status == http.StatusOK && json.Unmarshal(data, &found) == nil && found.Configuration.Role == caller.role
+	resource := "/2015-03-31/functions/" + caller.session
+	read := func(path string, query url.Values, into any) bool {
+		data, status, err := e.emulator.rest(ctx, region, "lambda", http.MethodGet, path, query, nil)
+		return err == nil && status == http.StatusOK && json.Unmarshal(data, into) == nil
+	}
+	type configuration struct{ Role string }
+	var latest struct{ Configuration configuration }
+	if !read(resource, nil, &latest) {
+		return false
+	}
+	if latest.Configuration.Role == caller.role {
+		return true
+	}
+	query := url.Values{}
+	for range egressVersionPages {
+		var page struct {
+			NextMarker string
+			Versions   []configuration
+		}
+		if !read(resource+"/versions", query, &page) {
+			return false
+		}
+		if slices.Contains(page.Versions, configuration{caller.role}) {
+			return true
+		}
+		if page.NextMarker == "" {
+			return false
+		}
+		query.Set("Marker", page.NextMarker)
+	}
+	return false
 }
 
 // forget deletes a response body that the function had time to read.

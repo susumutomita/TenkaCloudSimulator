@@ -46,13 +46,14 @@ type egressCloud struct {
 	order   []string                     // "<operation> <queue>" for queue changes
 	allowed map[string]bool              // "<action> <resource>"
 	workers map[string]string            // Lambda function to its role
+	older   map[string][]string          // Lambda function to the roles of its versions
 	created string                       // the last CreateBucket body
-	endless bool                         // lists always name the same next page
+	endless bool                         // lists always name a next page
 }
 
 func newEgressCloud(t *testing.T) *egressCloud {
 	c := &egressCloud{fakeEmulator: newFakeEmulator(t), buckets: map[string]string{}, queues: map[string]map[string]string{}, waiting: map[string][]map[string]any{}, allowed: map[string]bool{},
-		workers: map[string]string{"reports-export": egressTestRole, "reports-import": egressTestRole}}
+		workers: map[string]string{"reports-export": egressTestRole, "reports-import": egressTestRole}, older: map[string][]string{}}
 	c.more = c.serve
 	c.roles["reports"] = fakeRole{arn: egressTestRole, id: "AROATESTROLE0001", allowed: func(action, resource string, _ map[string]string) bool { return c.allowed[action+" "+resource] }}
 	return c
@@ -118,6 +119,17 @@ func (c *egressCloud) serve(w http.ResponseWriter, r *http.Request, operation st
 			}
 		}
 		return answer(map[string]any{"Messages": batch})
+	case strings.HasPrefix(operation, "GET /2015-03-31/functions/") && path.Base(r.URL.Path) == "versions":
+		// Each page has one version.
+		page, _ := strconv.Atoi(r.URL.Query().Get("Marker"))
+		list := map[string]any{"Versions": []any{}}
+		if roles := c.older[path.Base(path.Dir(r.URL.Path))]; page < len(roles) {
+			list["Versions"] = []any{map[string]string{"Version": strconv.Itoa(page + 1), "Role": roles[page]}}
+		}
+		if c.endless || page+1 < len(c.older[path.Base(path.Dir(r.URL.Path))]) {
+			list["NextMarker"] = strconv.Itoa(page + 1)
+		}
+		return answer(list)
 	case strings.HasPrefix(operation, "GET /2015-03-31/functions/"):
 		role := c.workers[path.Base(r.URL.Path)]
 		if role == "" {
@@ -473,7 +485,8 @@ func TestFunctionEgressServesFunctionsOnly(t *testing.T) {
 	limit("ended", -time.Second)
 	c.locked(func() {
 		c.workers["tides"], c.workers["ended"] = egressTestRole, egressTestRole
-		c.workers["ledger"] = other
+		c.workers["ledger"], c.older["ledger"] = other, []string{other, other}
+		c.workers["published"], c.older["published"] = other, []string{other, other, egressTestRole}
 	})
 	for name, test := range map[string]struct {
 		function string
@@ -481,6 +494,7 @@ func TestFunctionEgressServesFunctionsOnly(t *testing.T) {
 		served   bool
 	}{
 		"a function":                       {"reports-export", 0, true},
+		"a published version":              {"published", 0, true},
 		"no function":                      {"narrow", 0, false},
 		"another role":                     {"ledger", 0, false},
 		"a limited session":                {"reports-import", 0, false},
@@ -514,6 +528,11 @@ func TestFunctionEgressServesFunctionsOnly(t *testing.T) {
 		for len(owner.calls) != 0 {
 			<-owner.calls
 		}
+	}
+	c.locked(func() { c.endless = true })
+	egress.answer("us-east-1", "AROATESTROLE0001:ledger", time.Now(), []byte(messages[0]))
+	if pages := c.called("GET /2015-03-31/functions/ledger/versions"); pages != 2*len(messages)+egressVersionPages {
+		t.Errorf("%d pages of versions", pages)
 	}
 }
 

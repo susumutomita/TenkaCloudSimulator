@@ -630,7 +630,7 @@ the message. The roles of the functions stay as they are.
 
 Any session of a role in the account can send a message, but Tenka serves only
 functions. The session must have the name of a function in the same Region, and
-the function must have the role of the session.
+the function or one of its published versions must have the role of the session.
 Tenka ignores other messages. If a session with a session policy, tags or MFA was
 assumed through the simulator under the name of a function, Tenka refuses the
 requests that the function sends until the session ends. Tenka does not know a
