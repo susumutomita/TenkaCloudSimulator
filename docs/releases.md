@@ -55,6 +55,11 @@ The job records the tested binary's SHA-256 and continues with the existing
 startup, authentication and restart checks. These checks do not exercise
 a delegated deployment or a federated sign-in.
 
+GitHub cancels a native smoke job when no hosted runner takes it. The release
+workflow then repeats the checks of every target, up to two more times.
+A check that ran and failed is not repeated. Publication requires one attempt
+that succeeded on all four targets.
+
 ## Prepare from a fixed source
 
 Use Python 3.11+ with tarfile's data filter and Go 1.26.12. The repository embeds

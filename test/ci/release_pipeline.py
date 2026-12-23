@@ -3,6 +3,7 @@ import contextlib
 import hashlib
 import importlib.util
 import io
+import itertools
 import json
 import os
 from pathlib import Path
@@ -427,13 +428,17 @@ class WorkflowTests(unittest.TestCase):
 
     def test_release_publication_retains_all_gates_and_draft_first(self):
         workflow = (ROOT / '.github/workflows/release.yml').read_text()
-        self.assertIn('needs: [validate, formal, build, smoke]', workflow)
+        publish = workflow.split('\n  publish:\n', 1)[1].split('\n    steps:\n', 1)[0]
+        self.assertIn('    needs: [validate, formal, build, native]', publish)
+        condition = ' '.join(publish.split('    if: >-\n', 1)[1].split('\n    needs: ', 1)[0].split())
+        self.assertEqual(condition, ' && '.join([
+            '!cancelled()', "github.event_name == 'push'", "startsWith(github.ref, 'refs/tags/v')",
+            *(f"needs.{gate}.result == 'success'" for gate in ('validate', 'formal', 'build', 'native'))]))
         self.assertIn('uses: ./.github/workflows/ci.yml', workflow)
         release_formal = workflow.split('\n  formal:\n', 1)[1].split('\n  build:\n', 1)[0]
         self.assertIn("if: github.event_name != 'pull_request'", release_formal)
         self.assertIn('uses: ./.github/workflows/formal.yml\n    with:\n      full_suite: true',
                       release_formal)
-        self.assertIn("if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')", workflow)
         called_inputs = (ROOT / '.github/workflows/formal.yml').read_text().split(
             '\n  workflow_call:\n', 1)[1].split('\npermissions:', 1)[0]
         self.assertIn('    inputs:\n      full_suite:', called_inputs)
@@ -443,6 +448,44 @@ class WorkflowTests(unittest.TestCase):
         self.assertLess(workflow.index('--draft '), workflow.index('--draft=false'))
         for target in verify.TARGETS:
             self.assertIn('target: ' + target, workflow)
+
+    def smoke_jobs(self):
+        workflow = (ROOT / '.github/workflows/release.yml').read_text()
+        names = re.findall(r'^  (smoke[\w-]*):$', workflow, re.M)
+        return {name: re.split(r'\n  \w[\w-]*:\n', workflow.split(f'\n  {name}:\n', 1)[1], maxsplit=1)[0]
+                for name in names}
+
+    def test_only_a_cancelled_native_check_gets_another_attempt(self):
+        jobs = self.smoke_jobs()
+        self.assertEqual(list(jobs), ['smoke', 'smoke-second', 'smoke-third'])
+        self.assertNotIn('    if:', jobs['smoke'])
+        for previous, name in (('smoke', 'smoke-second'), ('smoke-second', 'smoke-third')):
+            with self.subTest(name):
+                self.assertIn(f'    needs: [build, {previous}]\n', jobs[name])
+                self.assertIn('    if: "!cancelled() && needs.build.result == \'success\' '
+                              f'&& needs.{previous}.result == \'cancelled\'"\n', jobs[name])
+                # Another attempt repeats the same check on the same targets.
+                self.assertIn('    strategy: *smoke-targets\n', jobs[name])
+                self.assertIn('    steps: *smoke-steps', jobs[name])
+        # A binary that hangs reaches the limit of the step, which is a failure.
+        check = jobs['smoke'].split('- name: Verify every checksum and execute the native artifact\n', 1)[1]
+        step = int(re.search(r'^        timeout-minutes: (\d+)$', check, re.M)[1])
+        job = int(re.search(r'^    timeout-minutes: (\d+)$', jobs['smoke'], re.M)[1])
+        self.assertLessEqual(step + 3, job)
+
+    def test_native_execution_passes_only_after_an_attempt_that_succeeded(self):
+        workflow = (ROOT / '.github/workflows/release.yml').read_text()
+        native = workflow.split('\n  native:\n', 1)[1].split('\n  publish:\n', 1)[0]
+        self.assertIn('    needs: [smoke, smoke-second, smoke-third]\n    if: always()\n', native)
+        self.assertIn('          ATTEMPTS: ${{ needs.smoke.result }} ${{ needs.smoke-second.result }} '
+                      '${{ needs.smoke-third.result }}\n', native)
+        script = '\n'.join(line[10:] for line in native.split('        run: |\n', 1)[1].splitlines())
+        results = ('success', 'failure', 'cancelled', 'skipped', '')
+        passed = {attempts for attempts in itertools.product(results, repeat=3)
+                  if subprocess.run(['bash', '-e', '-c', script], env={'ATTEMPTS': ' '.join(attempts)},
+                                    capture_output=True).returncode == 0}
+        self.assertEqual(passed, {('success', 'skipped', 'skipped'), ('cancelled', 'success', 'skipped'),
+                                  ('cancelled', 'cancelled', 'success')})
 
     def test_release_validation_still_runs_e2e(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
