@@ -127,7 +127,7 @@ func (e *readersEmulator) serve(w http.ResponseWriter, r *http.Request, operatio
 	var in struct {
 		UserPoolId, Username, Password, MfaConfiguration, Domain string
 		Tags, SourceUser                                         map[string]string
-		TagKeys                                                  []string
+		TagKeys, UserAttributeNames                              []string
 	}
 	_ = json.Unmarshal([]byte(body), &in)
 	refuse := func(code string) {
@@ -144,7 +144,7 @@ func (e *readersEmulator) serve(w http.ResponseWriter, r *http.Request, operatio
 	case "ListUserPools":
 		answer["UserPools"] = []map[string]string{{"Id": readersPool}}
 	case "DescribeUserPool":
-		answer["UserPool"] = map[string]any{"Id": readersPool, "Arn": "arn:readers", "Domain": "readers", "MfaConfiguration": e.mode, "UserPoolTags": e.tags,
+		answer["UserPool"] = map[string]any{"Id": readersPool, "Arn": "arn:readers", "Domain": "readers", "MfaConfiguration": e.mode, "UserPoolTags": e.tags, "SchemaAttributes": []map[string]any{{"Name": "zoneinfo", "Mutable": true}},
 			"LambdaConfig": map[string]string{"PreSignUp": "arn:aws:lambda:us-east-1:000000000000:function:guard"}}
 	case "DescribeUserPoolDomain":
 		answer["DomainDescription"] = map[string]string{"Domain": in.Domain, "UserPoolId": readersPool}
@@ -168,6 +168,10 @@ func (e *readersEmulator) serve(w http.ResponseWriter, r *http.Request, operatio
 	case "AdminLinkProviderForUser":
 		identity, _ := json.Marshal([]map[string]string{{"userId": in.SourceUser["ProviderAttributeValue"], "providerName": "Directory"}})
 		e.users["Directory_"+in.SourceUser["ProviderAttributeValue"]]["identities"] = string(identity)
+	case "AdminDeleteUserAttributes":
+		for _, name := range in.UserAttributeNames {
+			delete(user, name)
+		}
 	case "CreateGroup", "AdminAddUserToGroup", "StopUserImportJob":
 	case "AdminSetUserPassword":
 		e.passwords[in.Username] = in.Password

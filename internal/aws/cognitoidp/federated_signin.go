@@ -260,10 +260,12 @@ type userPool struct {
 	LambdaConfig          map[string]any
 	UsernameAttributes    []string
 	UsernameConfiguration struct{ CaseSensitive *bool }
-	SchemaAttributes      []struct {
-		Name     string
-		Required bool
-	}
+	SchemaAttributes      []schemaAttribute
+}
+
+type schemaAttribute struct {
+	Name              string
+	Required, Mutable bool
 }
 
 func (f *FederatedSignIn) pool(ctx context.Context, domain string) (userPool, error) {

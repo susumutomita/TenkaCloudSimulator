@@ -881,6 +881,18 @@ After a valid answer from the identity provider, Tenka does the following:
 4. It signs that user in at the emulator and returns the emulator's code to
    the application.
 
+The emulator finds a user only by name. While a sign-in waits for a trigger, an
+import or its turn, somebody else can replace the user by another one with the
+same name. So Tenka goes by the `sub` of the user that the sign-in found or
+created. Before each group of changes to a user, before the removal of a user
+and before step 4, Tenka reads the user again. If the `sub` is another one or
+the user is gone, Tenka changes, links and removes nobody, and the sign-in ends
+with HTTP 409. From that look to the last change of the group, requests to user
+pools through the simulator wait. Cognito has no conditional change, so a
+request that goes directly to the emulator can still replace the user in
+between. A change can also reach the emulator after Tenka stopped waiting for
+its answer, which it does after ten seconds.
+
 For step 4 Tenka fills in the emulator's sign-in page. The page must arrive
 completely with status 200 and have one form. That form posts to the address of
 the page and has the text field `username`, the password field `password`, the
@@ -954,6 +966,11 @@ Differences from Cognito:
   with HTTP 409 if the role has another trust policy, a permissions boundary, or
   any policy other than the one that Tenka writes. Tenka also checks a role that
   it has just created, and does not change such a role.
+- An import does not report the `sub` of its user. It gives the user a random
+  value of 43 characters in the attribute `zoneinfo`, and only a user with that
+  value counts as the imported one. Tenka then puts the mapped value there, or
+  removes the attribute, before the user gets the link to the identity. A pool
+  with a `PreSignUp` trigger is refused if `zoneinfo` cannot be changed.
 - Sign-ins of the same user run one after another, each until it has its code.
 - There is no Cognito session. Each sign-in goes to the identity provider.
 - Sign-ins in progress are kept in memory and end with the process.
