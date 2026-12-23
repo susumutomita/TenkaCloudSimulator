@@ -184,8 +184,8 @@ references, tenants, partitions).
 
 - `go test ./internal/azure/arm` covers every product hook, routing and
   api-version rule, decoder rule, reference, identity, paging, budget, storage
-  fault and fail-closed specification check, plus the regenerated reference,
-  selection and notice mirror.
+  fault and fail-closed specification check, plus the selection and notice
+  mirror.
 - `test/e2e/azure_catalog_fixtures.py` drives every bound operation through the
   pinned `azure-mgmt-*` SDKs against two binaries with separate databases and
   token authorities. A local azure-core policy adds `X-Simulator-Token` and
@@ -210,7 +210,8 @@ official operation. The formal models do not yet declare these sources in scope.
    and add the swagger files of the api-version to `selection.json`.
 2. Check out the pinned commit (sparse, blobless) outside the repository and run
    `python -I tools/azuremodels/extract.py <checkout>`.
-3. Regenerate the reference with
-   `CATALOG_WRITE_DOCS=1 go test ./internal/azure/arm -run TestServedReference`.
-4. Add native tests, an SDK fixture under `test/e2e/azure_catalog_fixtures/`, pin
+3. Add native tests, an SDK fixture under `test/e2e/azure_catalog_fixtures/`, pin
    the SDK in `scripts/requirements-test.txt` and document the bounds here.
+
+The API reference needs no step: the simulator renders
+`/_simulator/docs/azure-catalog/` from the running engine.
