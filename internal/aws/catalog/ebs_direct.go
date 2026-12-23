@@ -30,7 +30,7 @@ var elasticBlockStore = &Service{
 	},
 	Bounds: []string{
 		"These operations work on the same snapshots as the Amazon EC2 operations CreateSnapshot, CopySnapshot, DescribeSnapshots, DeleteSnapshot and CreateVolume. A block is 524,288 bytes and is stored in the team's SQLite database; PutSnapshotBlock refuses another length, and a body whose SHA-256 checksum is not x-amz-Checksum. Simulator limits per team, not AWS quotas: 500 snapshots, 128 written blocks per snapshot including those of its parent, and 64 blocks with different content (32 MiB), which snapshots and volumes share.",
-		"StartSnapshot creates a pending snapshot of 1 to 65,536 GiB. With ParentSnapshotId it starts with the blocks of that completed snapshot, and VolumeSize must be at least that of the parent. A pending snapshot goes to the error state when no block arrives for Timeout minutes (10 to 4,320, default 60). Encrypted true and KmsKeyArn are refused with ValidationException, because blocks are stored unencrypted. The same ClientToken with the same parameters returns the first snapshot, and with others answers ConflictException.",
+		"StartSnapshot creates a pending snapshot of 1 to 65,536 GiB. With ParentSnapshotId it starts with the blocks of that completed snapshot, and VolumeSize must be at least that of the parent. A pending snapshot goes to the error state when no block arrives for Timeout minutes (10 to 4,320, default 60). Encrypted true and KmsKeyArn are refused with ValidationException, because blocks are stored unencrypted, and so is Encrypted with any value beside ParentSnapshotId. The same ClientToken with the same parameters returns the first snapshot, and with others answers ConflictException.",
 		"CompleteSnapshot refuses a ChangedBlocksCount other than the number of blocks written since StartSnapshot, and a Checksum other than the LINEAR SHA-256 checksum of those blocks; the snapshot then stays pending. Otherwise it is completed at once and Status is completed, never pending. Blocks of a completed snapshot cannot change, and only completed snapshots can be read.",
 		"ListSnapshotBlocks lists the written blocks only. ListChangedBlocks requires FirstSnapshotId and compares two snapshots of one lineage: a volume, its snapshots, volumes made from these, their copies in the same Region and their children by ParentSnapshotId. Block tokens name the snapshot, index and content and expire after 7 days, page tokens after one hour. They are not secrets and grant nothing: every request is authorized by its own IAM action.",
 		"IAM checks ebs:<operation> on arn:aws:ec2:<region>::snapshot/<id>, for ListChangedBlocks on both snapshots, and ec2:CreateTags on the new snapshot when StartSnapshot has Tags. ServiceQuotaExceededException carries the only modeled reason, DEPENDENCY_SERVICE_QUOTA_EXCEEDED. Snapshots are neither shared nor archived, and there is no Recycle Bin.",
@@ -131,6 +131,9 @@ func ebsStartSnapshot(q *request) (map[string]any, error) {
 		if err := q.authorizeAction("ec2:CreateTags", arn); err != nil {
 			return nil, err
 		}
+	}
+	if _, sent := q.input["Encrypted"]; sent && s.ParentID != "" {
+		return nil, ebsInvalid("INVALID_PARAMETER_VALUE", "Encrypted and ParentSnapshotId cannot be specified in the same request.")
 	}
 	if q.input["Encrypted"] == true || q.input["KmsKeyArn"] != nil {
 		return nil, ebsInvalid("INVALID_PARAMETER_VALUE", "The simulator stores blocks unencrypted: Encrypted must not be true and KmsKeyArn is not supported.")

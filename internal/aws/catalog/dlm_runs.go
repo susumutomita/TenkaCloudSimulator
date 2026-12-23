@@ -154,7 +154,7 @@ func dlmRunnable(policy row, role string) (p dlmPolicy, reason string) {
 		rule.count, _ = dlmInt(retain["Count"])
 		rule.age, _ = dlmInt(retain["Interval"])
 		if names[rule.name] {
-			return p, "Two schedules have the same Name, so their snapshots could not be told apart."
+			return p, "Two schedules have the same Name or both have none, so their snapshots could not be told apart."
 		}
 		names[rule.name] = true
 		if len(p.rules) > 0 && (p.rules[0].count > 0) != (rule.count > 0) {
@@ -184,20 +184,68 @@ func dlmRecord(q *request, tx *sql.Tx, policy *row) error {
 	if err != nil {
 		return err
 	}
-	if given, ok := q.input["ExecutionRoleArn"].(string); ok {
+	// Sending the role the policy already runs with passes nothing new.
+	if given, ok := q.input["ExecutionRoleArn"].(string); ok && given != role {
 		role = ""
 		if q.passed[given] {
 			role = given
 		}
 	}
-	if _, ok := q.input["State"]; ok {
-		delete(policy.Document, "StatusMessage")
-	}
+	dlmExplain(policy, role)
 	return dlmPlan(tx, *policy, role, q.now())
 }
 
-// dlmSlot reads the passed role and the next slot of a policy. A policy stored
-// before the simulator ran policies has neither.
+// dlmExplain keeps in StatusMessage why an enabled policy never runs. In the
+// ERROR state it is the reason of the refused run and stays.
+func dlmExplain(policy *row, role string) {
+	state := policy.Document["State"]
+	if state == "ERROR" {
+		return
+	}
+	delete(policy.Document, "StatusMessage")
+	if _, reason := dlmRunnable(*policy, role); reason != "" && state == "ENABLED" {
+		policy.Document["StatusMessage"] = reason
+	}
+}
+
+// dlmAdopt explains, when a database is opened, the policies that were stored
+// before the simulator ran policies: nobody passed their role.
+func (e *Engine) dlmAdopt() error {
+	tx, err := e.store.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	rows, err := tx.Query("SELECT arn FROM aws_catalog_resources WHERE service='dlm' AND kind='lifecyclePolicy' AND arn NOT IN (SELECT policy FROM aws_dlm_slots)")
+	if err != nil {
+		return err
+	}
+	var arns []string
+	for rows.Next() {
+		var arn string
+		if err := rows.Scan(&arn); err != nil {
+			rows.Close()
+			return err
+		}
+		arns = append(arns, arn)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return err
+	}
+	for _, arn := range arns {
+		policy, err := findARN(tx, "dlm", arn)
+		if err != nil {
+			return err
+		}
+		dlmExplain(&policy, "")
+		if err := errors.Join(updateRow(tx, policy), dlmPlan(tx, policy, "", e.cfg.Now())); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// dlmSlot reads the passed role and the next slot of a policy, if it has them.
 func dlmSlot(db querier, policy string) (role string, slot sql.NullInt64, err error) {
 	err = db.QueryRow("SELECT role, slot FROM aws_dlm_slots WHERE policy=?", policy).Scan(&role, &slot)
 	if errors.Is(err, sql.ErrNoRows) {

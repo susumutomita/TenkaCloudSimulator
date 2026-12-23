@@ -3,6 +3,9 @@ package catalog
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -12,7 +15,7 @@ import (
 // A policy snapshots its target volumes at each slot with its execution role,
 // keeps the newest ones, and stops in the ERROR state when the role is refused.
 func TestLifecyclePolicySnapshotsTargetVolumesAndKeepsTheNewest(t *testing.T) {
-	h := newHarness(t, dataLifecycleManager) // 2026-11-06 12:00 UTC
+	h := newHarness(t, dataLifecycleManager, elasticBlockStore) // 2026-11-06 12:00 UTC
 	denied := ""
 	h.engine.cfg.DLMRole = func(_ context.Context, _ *sql.Tx, role string) (func(string, string) bool, error) {
 		if role != dlmRole {
@@ -33,7 +36,11 @@ func TestLifecyclePolicySnapshotsTargetVolumesAndKeepsTheNewest(t *testing.T) {
 		}
 		return v.ID
 	}
-	target := volume(map[string]string{"backup": "daily", "owner": "a"})
+	full := map[string]string{"backup": "daily", "owner": "a"}
+	for i := len(full); i < EBSTagLimit; i++ {
+		full[fmt.Sprint("tag", i)] = ""
+	}
+	target := volume(full)
 	volume(map[string]string{"backup": "Daily"})
 	details := dlmDetails(dlmInterval6()) // 03:00, 09:00, 15:00, 21:00
 	details["Schedules"] = []any{
@@ -47,8 +54,49 @@ func TestLifecyclePolicySnapshotsTargetVolumesAndKeepsTheNewest(t *testing.T) {
 	if view, err := dlmEvaluate(h, "us-east-1", id, 1); err != nil || view.Executes || !strings.Contains(view.NotExecuted, "iam:PassRole") {
 		t.Fatalf("a role nobody passed is used: %+v %v", view, err)
 	}
+	status := func(id, want string) {
+		t.Helper()
+		policy := h.rest("dlm", "GET", "/policies/"+id, nil).body["Policy"].(map[string]any)
+		if got := str(policy["StatusMessage"]); policy["State"] != "ENABLED" || (got == "") != (want == "") || !strings.Contains(got, want) {
+			t.Fatalf("want StatusMessage %q: %v", want, policy)
+		}
+	}
+	role := func(arn string, passed bool, want string) {
+		t.Helper()
+		h.policy.deny["iam:PassRole"] = !passed
+		expect(t, h.rest("dlm", "PATCH", "/policies/"+id, map[string]any{"ExecutionRoleArn": arn}), 200, "")
+		status(id, want)
+	}
+	status(id, "iam:PassRole")
+	role(dlmRole, false, "iam:PassRole")
+	role(dlmRole, true, "")
+	role(dlmRole+"2", false, "iam:PassRole")
+	role(dlmRole, false, "iam:PassRole") // The passed role was replaced.
+	role(dlmRole, true, "")
+	role(dlmRole, false, "") // It runs with this role already.
 	delete(h.policy.deny, "iam:PassRole")
-	expect(t, h.rest("dlm", "PATCH", "/policies/"+id, map[string]any{"ExecutionRoleArn": dlmRole}), 200, "")
+	for want, change := range map[string]func(d, first, second map[string]any){
+		"TargetTags":     func(d, _, _ map[string]any) { delete(d, "TargetTags") },
+		"RetainRule":     func(_, _, s map[string]any) { delete(s, "RetainRule") },
+		"same Name":      func(_, f, s map[string]any) { s["Name"] = f["Name"] },
+		"both have none": func(_, f, s map[string]any) { delete(f, "Name"); delete(s, "Name") },
+		"retention type": func(_, _, s map[string]any) { s["RetainRule"] = map[string]any{"Interval": 1, "IntervalUnit": "DAYS"} },
+		"no AMI":         func(d, _, _ map[string]any) { d["PolicyType"] = "IMAGE_MANAGEMENT" },
+	} {
+		d := dlmDetails(dlmInterval6())
+		first := d["Schedules"].([]any)[0].(map[string]any)
+		second := maps.Clone(first)
+		second["Name"] = "second"
+		d["Schedules"] = []any{first, second}
+		change(d, first, second)
+		never := dlmCreate(h, d, "ENABLED")
+		expect(t, never, 200, "")
+		status(str(never.body["PolicyId"]), want)
+		if _, err := h.db.Exec("DELETE FROM aws_dlm_slots WHERE policy LIKE '%'||?", str(never.body["PolicyId"])); err != nil || h.engine.dlmAdopt() != nil {
+			t.Fatal("a policy stored before is not adopted", err)
+		}
+		status(str(never.body["PolicyId"]), want)
+	}
 
 	worker := &lifecycleWorker{e: h.engine}
 	schedules := func(at string) string {
@@ -95,6 +143,31 @@ func TestLifecyclePolicySnapshotsTargetVolumesAndKeepsTheNewest(t *testing.T) {
 	if got := schedules("2026-11-08T15:00:00Z"); got != "21night 03often 15often" {
 		t.Fatal("enabled again", got)
 	}
+
+	// The snapshot of the night has the 50 tags of its volume and two more.
+	snapshots, err := EBSSnapshots(h.db, "us-east-1", h.now)
+	if err != nil || ebsOwnTags(snapshots[0].Tags) != EBSTagLimit+2 {
+		t.Fatal("copied tags", snapshots, err)
+	}
+	tag := func(change func(map[string]string)) error {
+		tx, err := h.db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		return ChangeEBSTags(tx, "snapshot", "us-east-1", snapshots[0].ID, h.now, change)
+	}
+	if err := tag(func(tags map[string]string) { delete(tags, "owner") }); err != nil {
+		t.Fatal("a tag above the limit cannot be deleted", err)
+	}
+	var refused *EBSFailure
+	if err := tag(func(tags map[string]string) { tags["new"] = "" }); !errors.As(err, &refused) || refused.Code != "TagLimitExceeded" {
+		t.Fatal("a tag above the limit is added", err)
+	}
+	for _, encrypted := range []bool{false, true} {
+		expect(t, h.rest("ebs", "POST", "/snapshots", map[string]any{"VolumeSize": 1, "ParentSnapshotId": snapshots[0].ID, "Encrypted": encrypted}), 400, "ValidationException")
+	}
+	expect(t, h.rest("ebs", "POST", "/snapshots", map[string]any{"VolumeSize": 1, "Encrypted": false}), 201, "")
 
 	age, now := dlmPolicy{id: id, rules: []dlmRule{{name: "old", age: 1, unit: "DAYS"}}}, h.now
 	expired := map[string]string{dlmTagPolicy: id, dlmTagSchedule: "old", dlmTagExpires: now.Format(time.RFC3339)}

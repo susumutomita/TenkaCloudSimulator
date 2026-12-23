@@ -575,23 +575,32 @@ func ebsBlocks(db querier, owner string) ([]ebsBlock, error) {
 
 // CheckEBSTags applies the documented rules to the tags a caller chose. Keys
 // that AWS services set start with aws: and are not counted.
-func CheckEBSTags(tags map[string]string) error {
-	own := 0
+func CheckEBSTags(tags map[string]string) error { return checkEBSTags(tags, EBSTagLimit) }
+
+func checkEBSTags(tags map[string]string, limit int) error {
 	for key, value := range tags {
 		if key == "" || len(key) > 128 || len(value) > 256 {
 			return ebsRefuse("InvalidParameterValue", "Tag keys have 1 to 128 and tag values up to 256 bytes.")
 		}
-		if !strings.HasPrefix(strings.ToLower(key), "aws:") {
-			own++
-		}
 	}
-	if own > EBSTagLimit {
+	if ebsOwnTags(tags) > limit {
 		return ebsRefuse("TagLimitExceeded", "A resource has at most %d tags.", EBSTagLimit)
 	}
 	return nil
 }
 
-// ChangeEBSTags lets change edit the tags of a volume or snapshot.
+func ebsOwnTags(tags map[string]string) (n int) {
+	for key := range tags {
+		if !strings.HasPrefix(strings.ToLower(key), "aws:") {
+			n++
+		}
+	}
+	return n
+}
+
+// ChangeEBSTags lets change edit the tags of a volume or snapshot. A lifecycle
+// policy can give a snapshot more tags than a caller may: a change that adds
+// none is allowed there too.
 func ChangeEBSTags(tx *sql.Tx, kind, region, id string, now time.Time, change func(map[string]string)) error {
 	stored, err := ebsFind(tx, kind, region, id)
 	if err != nil {
@@ -601,8 +610,9 @@ func ChangeEBSTags(tx *sql.Tx, kind, region, id string, now time.Time, change fu
 		if *tags == nil {
 			*tags = map[string]string{}
 		}
+		limit := max(EBSTagLimit, ebsOwnTags(*tags))
 		change(*tags)
-		return CheckEBSTags(*tags)
+		return checkEBSTags(*tags, limit)
 	}
 	if kind == "volume" {
 		v, err := stored.volume()
