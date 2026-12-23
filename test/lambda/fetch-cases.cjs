@@ -845,6 +845,23 @@ const streams = {
     }
     return chunks;
   },
+  "Readable.fromWeb tells its source why it stops": async () => {
+    const seen = [];
+    const make = options => Readable.fromWeb(new ReadableStream({
+      pull(controller) { controller.enqueue(bytes("a")); },
+      cancel(reason) { seen.push(reason?.message ?? reason); },
+    }), options).on("error", () => {});
+    const controller = new AbortController();
+    make({signal: controller.signal});
+    controller.abort();
+    await pause();
+    make().destroy(new RangeError("why"));
+    await pause();
+    for await (const chunk of make()) if (chunk.length > 0) break;
+    make().destroy();
+    await pause();
+    return seen;
+  },
   "Readable.fromWeb that is destroyed": async () => {
     const log = [];
     const readable = Readable.fromWeb(new ReadableStream({

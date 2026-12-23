@@ -400,6 +400,6 @@ set(Readable, "fromWeb", (stream, options = {}) => {
     if (readable.push(done ? null : chunk)) setImmediate(step);
     else reading = false;
   }).catch(error => readable.destroy(error));
-  readable.on("close", () => { reader.cancel().catch(nothing); });
+  readable.on("close", () => { reader.cancel(readable.errored).catch(nothing); });
   return readable;
 });
