@@ -4,6 +4,8 @@ import {changeVpcNativeIPv4Route,deleteVpcNativeRouteTable,disassociateVpcRouteS
 import {deleteVpcNetworkACL,loadVpcNetworkACLs} from './ec2-network-acls.mjs';
 import {deleteVpcNativeSecurityGroup,loadVpcNativeSecurityGroups} from './ec2-native-security-groups.mjs';
 import {changeInternetGatewayAttachment,deleteInternetGateway,describeInternetGateways} from './ec2-internet-gateways.mjs';
+import {readEC2RouteTableReply} from './ec2-route-table-pages.mjs';
+import {parseXML} from './catalog-query.mjs';
 import {elbClient} from './elb.mjs';
 
 // The AWS VPC console reviews and removes the VPC's own components before
@@ -12,11 +14,22 @@ import {elbClient} from './elb.mjs';
 // console cannot read, or that another owner manages, is never removed here.
 export const vpcDeleteOrder=Object.freeze(['route','association','route-table','internet-gateway','security-group','network-acl','subnet']);
 const loadBalancerPages=50;
+// What else keeps DeleteSubnet or DeleteVpc from working and is not removed
+// here: one entry is one EC2 list, read with its filter for the VPC. Each
+// resource in it blocks the deletion, and so does a list that cannot be read,
+// for example without permission. list is its name in plan.unreadable.
+export const vpcAttachmentReads=Object.freeze([
+  {kind:'vpn-gateway',list:'vpn-gateways',action:'DescribeVpnGateways',filter:'attachment.vpc-id',set:'vpnGatewaySet',id:'vpnGatewayId'},
+  {kind:'transit-gateway-attachment',list:'transit-gateway-attachments',action:'DescribeTransitGatewayVpcAttachments',filter:'vpc-id',
+    set:'transitGatewayVpcAttachments',id:'transitGatewayAttachmentId'},
+].map(Object.freeze));
+const attachmentPages=50;
+const attachmentID=/^[a-z]+(?:-[a-z]+)*-[0-9a-f]{17}$/;
 const changed=()=>{throw Error('VpcChanged: The VPC changed after it was reviewed.');};
 
 const realDeps={loadVpcSubnets,deleteVpcNativeSubnet,loadVpcNativeRouteTables,changeVpcNativeIPv4Route,disassociateVpcRouteSubnet,
   deleteVpcNativeRouteTable,loadVpcNetworkACLs,deleteVpcNetworkACL,loadVpcNativeSecurityGroups,deleteVpcNativeSecurityGroup,
-  describeInternetGateways,changeInternetGatewayAttachment,deleteInternetGateway,
+  describeInternetGateways,changeInternetGatewayAttachment,deleteInternetGateway,listVpcAttachments,
   listLoadBalancers:(request,region,marker,signal)=>elbClient(request,region).list('',marker,signal)};
 
 // Cascade only when every component kind DeleteVpc counts can be listed and
@@ -34,6 +47,9 @@ export function vpcDeleteAccess(props) {
 }
 
 const routeOptions=(access,signal)=>({associations:access.associations,routeLimit:access.routeLimit,signal});
+// The routes that DeleteRoute removes: to the internet gateway, and to a virtual
+// private or transit gateway that is no longer attached (blackhole).
+const routesOf=table=>[...table.routes??[],...table.gatewayRoutes??[]];
 const groupOptions=(access,signal)=>({signal,rulesEnabled:access.groupRules});
 const subnetOptions=(access,signal)=>({signal,publicIPv4:access.publicIPv4});
 
@@ -50,6 +66,31 @@ async function listLoadBalancers(deps,request,region,signal) {
   throw Error('The load balancer list could not be read completely.');
 }
 
+export async function listVpcAttachments(request,region,vpc,{action,filter,set,id},signal) {
+  const rows=[];
+  let next='';
+  for (let page=0;page<attachmentPages;page++) {
+    const response=await request('/',{method:'POST',credentials:'same-origin',redirect:'error',signal,
+      headers:{'Content-Type':'application/x-www-form-urlencoded','X-Simulator-Service':'ec2','X-Simulator-Region':region},
+      body:new URLSearchParams({Action:action,Version:'2016-11-15','Filter.1.Name':filter,'Filter.1.Value.1':vpc.id,...(next?{NextToken:next}:{})})});
+    signal?.throwIfAborted();
+    if (!response?.ok) throw Error((response?.status??0)+': '+action+' failed.');
+    const root=parseXML(await readEC2RouteTableReply(response,signal)),member=(node,name)=>node.children.find(child=>child.name===name);
+    const items=member(root,set)?.children;
+    if (root.name!==action+'Response'||!items) throw Error('Invalid '+action+' response.');
+    for (const item of items) {
+      const found=member(item,id)?.text??'';
+      if (!attachmentID.test(found)) throw Error('Invalid '+action+' response.');
+      rows.push({id:found});
+    }
+    const token=member(root,'nextToken')?.text??'';
+    if (!token) return rows;
+    if (token===next) break;
+    next=token;
+  }
+  throw Error('The '+action+' list could not be read completely.');
+}
+
 async function attempt(signal,read) {
   try {return {rows:await read()};}
   catch (error) {
@@ -59,17 +100,19 @@ async function attempt(signal,read) {
 }
 
 // One review: every listed item is an EC2-managed component of this VPC. A
-// read that fails, a load balancer placement and a component managed by
-// CloudFormation are blockers, so nothing is removed until they are resolved.
+// read that fails, a load balancer placement, an attached gateway of
+// vpcAttachmentReads and a component managed by CloudFormation are blockers, so
+// nothing is removed until they are resolved.
 export async function planVpcDeletion(request,region,vpc,access,{signal,deps=realDeps}={}) {
   if (!nativeRouteTableTarget(vpc)||!access?.cascade) throw Error('This VPC cannot be reviewed for deletion here.');
-  const [subnets,tables,gateways,groups,acls,balancers]=await Promise.all([
+  const [subnets,tables,gateways,groups,acls,balancers,...attachments]=await Promise.all([
     attempt(signal,()=>deps.loadVpcSubnets(request,region,vpc,subnetOptions(access,signal))),
     attempt(signal,()=>deps.loadVpcNativeRouteTables(request,region,vpc,routeOptions(access,signal))),
     attempt(signal,()=>deps.describeInternetGateways(request,region,signal)),
     attempt(signal,()=>deps.loadVpcNativeSecurityGroups(request,region,vpc,groupOptions(access,signal))),
     attempt(signal,()=>deps.loadVpcNetworkACLs(request,region,vpc,{signal})),
     attempt(signal,()=>listLoadBalancers(deps,request,region,signal)),
+    ...vpcAttachmentReads.map(kind=>attempt(signal,()=>deps.listVpcAttachments(request,region,vpc,kind,signal))),
   ]);
   signal?.throwIfAborted();
   const items=[],blockers=[],unreadable=[];
@@ -78,7 +121,7 @@ export async function planVpcDeletion(request,region,vpc,access,{signal,deps=rea
     return result.rows??[];
   };
   for (const table of read('route-tables',tables)) {
-    for (const route of table.routes??[]) items.push({kind:'route',id:table.id+'|'+route.cidr,table:table.id,cidr:route.cidr,gateway:route.gateway});
+    for (const route of routesOf(table)) items.push({kind:'route',id:table.id+'|'+route.cidr,table:table.id,cidr:route.cidr,gateway:route.gateway});
   }
   for (const table of tables.rows??[]) {
     for (const association of table.associations??[]) items.push({kind:'association',id:association.id,table:table.id,subnet:association.subnet});
@@ -100,6 +143,9 @@ export async function planVpcDeletion(request,region,vpc,access,{signal,deps=rea
       blockers.push({kind:'load-balancer',id:lb.name,name:lb.name,reason:'placement'});
     }
   }
+  vpcAttachmentReads.forEach(({kind,list},at)=>{
+    for (const row of read(list,attachments[at])) blockers.push({kind,id:row.id,name:'',reason:'attached'});
+  });
   items.sort((a,b)=>vpcDeleteOrder.indexOf(a.kind)-vpcDeleteOrder.indexOf(b.kind));
   return Object.freeze({vpc:Object.freeze({id:vpc.id,cidr:vpc.cidr,managedBy:vpc.managedBy,name:vpc.name??''}),
     items:Object.freeze(items.map(Object.freeze)),blockers:Object.freeze(blockers.map(Object.freeze)),
@@ -149,8 +195,8 @@ export async function executeVpcDeletion(request,region,reviewed,access,{signal,
     if (of('route').length||of('association').length||of('route-table').length) {
       let tables=await deps.loadVpcNativeRouteTables(request,region,vpc,rtOptions);
       for (let table of tables) {
-        while (table.routes?.length) {
-          const route=table.routes[0],item=pending.get('route:'+table.id+'|'+route.cidr);
+        while (routesOf(table).length) {
+          const route=routesOf(table)[0],item=pending.get('route:'+table.id+'|'+route.cidr);
           if (!item) changed();
           await step(item,async()=>{table=await deps.changeVpcNativeIPv4Route(request,region,vpc,table,route,route.cidr,false,rtOptions);});
         }
@@ -174,7 +220,7 @@ export async function executeVpcDeletion(request,region,reviewed,access,{signal,
       tables=await deps.loadVpcNativeRouteTables(request,region,vpc,rtOptions);
       if (!sameIDs(tables.filter(row=>!row.mainAssociation),of('route-table').map(item=>item.id))) changed();
       for (const table of tables.filter(row=>!row.mainAssociation)) {
-        if (table.routes?.length||table.associations?.length) changed();
+        if (routesOf(table).length||table.associations?.length) changed();
         await step(pending.get('route-table:'+table.id),()=>deps.deleteVpcNativeRouteTable(request,region,vpc,table,rtOptions));
       }
     }

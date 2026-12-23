@@ -64,4 +64,4 @@ Only the way to the destination is followed: ask again with a subnet of the dest
 - VPCs and route tables of a CloudFormation stack, and the `AWS::EC2::TransitGateway` family of resource types: the stack would meet a dependency that it does not know.
 - Registration in [AWS Network Manager](aws-cloud-wan.md), and firewalls attached to a transit gateway.
 
-The catalog page of the console lists the resources, and the route table pages show the routes to a transit gateway; only the API changes those.
+The catalog page of the console lists the resources, and the route table pages show the routes to a transit gateway; only the API changes those, except that [Delete VPC](ec2-vpc-console.md#delete-a-vpc-with-its-components) removes the routes that a deleted attachment left.

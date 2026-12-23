@@ -180,8 +180,8 @@ export function parseEC2RouteTableWireRow(item) {
     const prefix=ec2IPv4Prefix(cidr),origin=routePageValue(route,'origin',true),state=routePageValue(route,'state',true);
     if (!prefix||prefix.masked!==cidr||previous&&compareIPv4RoutePrefixes(previous,prefix)>=0) invalid();
     previous=prefix;
-    // A route to a virtual private or transit gateway is shown, but only the API
-    // changes it.
+    // A route to a virtual private or transit gateway is shown, but the console
+    // changes it only when it deletes the VPC.
     if (transit||whole(vpnGatewayId,gateway)) {
       if (origin!=='CreateRoute'||state!=='active'&&state!=='blackhole') invalid();
       gatewayRoutes.push({cidr,gateway,state});

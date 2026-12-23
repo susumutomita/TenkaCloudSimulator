@@ -27,7 +27,7 @@ Actions follow the [service authorization reference](https://docs.aws.amazon.com
 
 [CreateRoute](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateRoute.html) accepts the ID of a virtual private gateway in `GatewayId`, with the same permission as before: `ec2:CreateRoute` on the route table. The gateway must be attached to the VPC of the route table. The destination may contain the VPC's own block, but may not lie inside it or inside `169.254.168.0/22`. The route counts toward the [16 routes of a table](ec2-native-default-route.md), and its state is `active` while the gateway is attached and `blackhole` afterwards. It is configuration: it moves no traffic. Deleting the route table deletes its routes. A VPC with an attached gateway cannot be deleted (`DependencyViolation`).
 
-The route table pages of the console show these routes; only the API creates and deletes them.
+The route table pages of the console show these routes; only the API creates and deletes them, except that [Delete VPC](ec2-vpc-console.md#delete-a-vpc-with-its-components) removes those that a detached gateway left.
 
 ## Keys
 

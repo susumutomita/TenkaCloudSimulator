@@ -3,7 +3,7 @@ import {createRequire} from 'node:module';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
-import {executeVpcDeletion,planVpcDeletion,vpcDeleteAccess,vpcDeleteReady,vpcDeletionFailure,vpcDeletionOrphanedGateway,VpcDeletionStopped}
+import {executeVpcDeletion,listVpcAttachments,planVpcDeletion,vpcAttachmentReads,vpcDeleteAccess,vpcDeleteReady,vpcDeletionFailure,vpcDeletionOrphanedGateway,VpcDeletionStopped}
   from '../src/ec2-vpc-delete.mjs';
 
 const region='us-east-1';
@@ -27,6 +27,7 @@ function world({extra={}}={}) {
     acls:[{id:id('acl','c'),vpc:vpc.id,name:'',mode:'detached-config-only'}],
     subnets:[{id:id('subnet',6),vpc:vpc.id,cidr:'10.0.1.0/24',az:'us-east-1a',owner:'ec2'},{id:id('subnet',9),vpc:vpc.id,cidr:'10.0.2.0/24',az:'us-east-1b',owner:'ec2'}],
     lbs:[{name:'elsewhere',vpc:other,subnets:[{id:id('subnet','d')}],groups:[id('sg','e')]}],
+    attached:{},
     vpcDeleted:false,
     ...extra,
   };
@@ -42,10 +43,10 @@ function world({extra={}}={}) {
       return copy(state.tables.filter(table=>table.vpc===target.id));
     },
     changeVpcNativeIPv4Route:async(_r,_g,_v,table,route,cidr,create)=>{
-      assert.equal(create,false);assert.equal(route.cidr,cidr);assert.deepEqual(table.routes[0],route);
+      assert.equal(create,false);assert.equal(route.cidr,cidr);assert.deepEqual([...table.routes,...table.gatewayRoutes??[]][0],route);
       calls.push(['DeleteRoute',table.id,cidr]);guard('DeleteRoute');
       const saved=state.tables.find(row=>row.id===table.id);
-      saved.routes=saved.routes.filter(row=>row.cidr!==cidr);
+      for (const member of ['routes','gatewayRoutes']) if (saved[member]) saved[member]=saved[member].filter(row=>row.cidr!==cidr);
       return copy(saved);
     },
     disassociateVpcRouteSubnet:async(_r,_g,_v,table,association)=>{
@@ -55,7 +56,7 @@ function world({extra={}}={}) {
       return {rows:copy(state.tables.filter(row=>row.vpc===vpc.id))};
     },
     deleteVpcNativeRouteTable:async(_r,_g,_v,table)=>{
-      assert.ok(!table.mainAssociation&&!table.routes.length&&!table.associations.length);
+      assert.ok(!table.mainAssociation&&!table.routes.length&&!table.gatewayRoutes?.length&&!table.associations.length);
       calls.push(['DeleteRouteTable',table.id]);guard('DeleteRouteTable');
       state.tables=state.tables.filter(row=>row.id!==table.id);
     },
@@ -73,6 +74,9 @@ function world({extra={}}={}) {
     deleteInternetGateway:async(_r,_g,row)=>{
       assert.equal(row.vpc,'');calls.push(['DeleteInternetGateway',row.id]);guard('DeleteInternetGateway');
       state.gateways=state.gateways.filter(g=>g.id!==row.id);
+    },
+    listVpcAttachments:async(_r,_g,target,{kind,list,action})=>{
+      assert.equal(target.id,vpc.id);calls.push(['read',list]);guard(action);return copy(state.attached[kind]??[]);
     },
     listLoadBalancers:async(_r,_g,marker)=>{
       calls.push(['read','load-balancers',marker]);guard('listLoadBalancers');
@@ -128,7 +132,8 @@ test('load balancers, CloudFormation gateways and unreadable lists block the del
   assert.deepEqual(plan.blockers.map(item=>[item.kind,item.id,item.reason]),[['internet-gateway',id('igw',4),'cloudformation']]);
   assert.ok(!plan.items.some(item=>item.kind==='internet-gateway'));
   for (const [name,kind] of [['loadVpcSubnets','subnets'],['loadVpcNativeRouteTables','route-tables'],['describeInternetGateways','internet-gateways'],
-    ['loadVpcNativeSecurityGroups','security-groups'],['loadVpcNetworkACLs','network-acls'],['listLoadBalancers','load-balancers']]) {
+    ['loadVpcNativeSecurityGroups','security-groups'],['loadVpcNetworkACLs','network-acls'],['listLoadBalancers','load-balancers'],
+    ['DescribeVpnGateways','vpn-gateways'],['DescribeTransitGatewayVpcAttachments','transit-gateway-attachments']]) {
     const broken=world();
     broken.fail[name]=Error('403: denied');
     plan=await planVpcDeletion(request,region,vpc,access,{deps:broken.deps});
@@ -136,6 +141,54 @@ test('load balancers, CloudFormation gateways and unreadable lists block the del
     assert.equal(vpcDeleteReady(plan),false);
     await assert.rejects(executeVpcDeletion(request,region,plan,access,{deps:broken.deps,deleteVpc:broken.deleteVpc}),/Review the VPC/);
     assert.deepEqual(broken.writes(),[]);
+  }
+});
+
+test('an attached virtual private gateway or transit gateway blocks the deletion, and the routes it leaves behind are deleted',async()=>{
+  const w=world({extra:{attached:{'vpn-gateway':[{id:id('vgw',1)}],'transit-gateway-attachment':[{id:id('tgw-attach',2)}]}}});
+  w.state.tables[0].gatewayRoutes=[{cidr:'10.0.0.0/8',gateway:id('tgw',3),state:'active'}];
+  w.state.tables[1].gatewayRoutes=[{cidr:'192.168.0.0/16',gateway:id('vgw',1),state:'active'}];
+  let plan=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
+  assert.deepEqual(plan.blockers.map(item=>[item.kind,item.id,item.reason]),
+    [['vpn-gateway',id('vgw',1),'attached'],['transit-gateway-attachment',id('tgw-attach',2),'attached']]);
+  assert.equal(vpcDeleteReady(plan),false);
+  await assert.rejects(executeVpcDeletion(request,region,plan,access,{deps:w.deps,deleteVpc:w.deleteVpc}),/Review the VPC/);
+  assert.deepEqual(w.writes(),[]);
+
+  w.state.attached={};
+  plan=await planVpcDeletion(request,region,vpc,access,{deps:w.deps});
+  assert.deepEqual(plan.items.filter(item=>item.kind==='route').map(item=>[item.table,item.cidr,item.gateway]),[
+    [id('rtb',3),'0.0.0.0/0',id('igw',4)],[id('rtb',3),'10.0.0.0/8',id('tgw',3)],
+    [id('rtb',7),'10.1.0.0/16',id('igw',4)],[id('rtb',7),'0.0.0.0/0',id('igw',4)],[id('rtb',7),'192.168.0.0/16',id('vgw',1)]]);
+  const {deleted}=await executeVpcDeletion(request,region,plan,access,{deps:w.deps,deleteVpc:w.deleteVpc});
+  assert.equal(deleted.length,plan.items.length);
+  assert.equal(w.writes().filter(call=>call[0]==='DeleteRoute').length,5);
+  assert.equal(w.state.vpcDeleted,true);
+});
+
+test('the attachment lists are read from EC2 completely, and a refused or partial answer keeps the deletion disabled',async()=>{
+  const xml=(action,set,member,ids,next='')=>`<${action}Response xmlns="http://ec2.amazonaws.com/doc/2016-11-15/"><requestId>r</requestId><${set}>`+
+    ids.map(value=>`<item><${member}>${value}</${member}></item>`).join('')+`</${set}>${next&&`<nextToken>${next}</nextToken>`}</${action}Response>`;
+  const plan=async answer=>{
+    const w=world(),sent=[];
+    const send=async(_path,{headers,body})=>{
+      const form=Object.fromEntries(body);
+      sent.push([form.Action,form['Filter.1.Name'],form['Filter.1.Value.1'],form.NextToken]);
+      assert.equal(headers['X-Simulator-Service']+headers['X-Simulator-Region'],'ec2'+region);
+      const {set,id:member}=vpcAttachmentReads.find(read=>read.action===form.Action);
+      const [status,ids,next]=answer(form);
+      return new Response(xml(form.Action,set,member,ids,next),{status,headers:{'Content-Type':'text/xml'}});
+    };
+    return {sent,...await planVpcDeletion(send,region,vpc,access,{deps:{...w.deps,listVpcAttachments}})};
+  };
+  const paged=await plan(({Action,NextToken})=>Action==='DescribeVpnGateways'?[200,[]]:NextToken?[200,[id('tgw-attach',2)]]:[200,[id('tgw-attach',1)],'more']);
+  assert.deepEqual(paged.blockers.map(item=>item.id),[id('tgw-attach',1),id('tgw-attach',2)]);
+  assert.deepEqual(paged.sent,[['DescribeVpnGateways','attachment.vpc-id',vpc.id,undefined],
+    ['DescribeTransitGatewayVpcAttachments','vpc-id',vpc.id,undefined],['DescribeTransitGatewayVpcAttachments','vpc-id',vpc.id,'more']]);
+  for (const answer of [()=>[403,[]],()=>[200,['not an ID']],()=>[200,[],'same']]) {
+    const refused=await plan(answer);
+    assert.deepEqual(refused.unreadable,['vpn-gateways','transit-gateway-attachments']);
+    assert.equal(vpcDeleteReady(refused),false);
   }
 });
 
@@ -398,7 +451,7 @@ test('failure categories never turn an unknown error into success',()=>{
   assert.equal(vpcDeletionFailure(undefined),'unconfirmed');
 });
 
-test('the stop notice names a gateway that was detached but not confirmed as deleted',async()=>{
+test('the review page names each blocker and each list that could not be read, and the stop notice names a gateway that was detached but not confirmed as deleted',async()=>{
   const require=createRequire(import.meta.url);
   const {outputFiles}=await build({
     absWorkingDir:fileURLToPath(new URL('..',import.meta.url)),
@@ -409,6 +462,12 @@ test('the stop notice names a gateway that was detached but not confirmed as del
   Function('require','module','exports',outputFiles[0].text)(require,module,module.exports);
   const {createElement}=require('react'),{renderToStaticMarkup}=require('react-dom/server');
   const render=(stopped,review=null)=>renderToStaticMarkup(createElement(module.exports.default,{access,review,progress:null,stopped,busy:false,onRetry(){}}));
+  const blocked=world({extra:{attached:{'vpn-gateway':[{id:id('vgw',1)}]}}});
+  blocked.fail.DescribeTransitGatewayVpcAttachments=Error('403: denied');
+  const page=render(null,{status:'ready',plan:await planVpcDeletion(request,region,vpc,access,{deps:blocked.deps})});
+  for (const text of [id('vgw',1),'Detach it first.','until these can be checked: transit gateway attachments']) assert.ok(page.includes(text),text);
+  assert.ok(!page.includes('are also deleted'));
+
   const orphaned=/is no longer attached to this VPC, and its deletion was not confirmed/;
 
   const w=world();
