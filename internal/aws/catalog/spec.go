@@ -109,6 +109,10 @@ type Op struct {
 	// Keep reports whether a list request selects a stored document, for a
 	// filter Filters cannot express. Accept names the members it reads.
 	Keep func(input, document map[string]any) bool
+	// Order makes a List honour the members SortBy, as CreationTime only, and
+	// SortOrder. It is the order the reference documents as the default,
+	// Ascending or Descending. Without it a list ascends.
+	Order string
 	// Element is the official list element of a List that describes its
 	// resource in a shape other than the Shape and Summary of the resource.
 	Element string

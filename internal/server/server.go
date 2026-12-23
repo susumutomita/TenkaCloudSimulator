@@ -254,6 +254,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.KMSKey = aws.LocalKMSKey
 	catalogConfig.CloudTrailEventHistory = true
 	catalogConfig.ComprehendS3 = aws.LocalComprehendS3
+	catalogConfig.SageMakerS3 = aws.LocalSageMakerS3
 	catalogConfig.BraketResult = aws.LocalBraketResult
 	catalogConfig.AuroraSecret = aws.LocalAuroraSecret
 	catalogConfig.SecureBrowserNetwork = aws.ValidateSecureBrowserNetwork
@@ -561,6 +562,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	go func() { defer close(smsEventsDone); catalogEngine.RunSMSEvents(healthContext) }()
 	lifecycleDone := make(chan struct{})
 	go func() { defer close(lifecycleDone); catalogEngine.RunLifecyclePolicies(healthContext) }()
+	sageMakerDone := make(chan struct{})
+	go func() { defer close(sageMakerDone); catalogEngine.RunSageMaker(healthContext) }()
 	pipesDone := make(chan struct{})
 	go func() {
 		defer close(pipesDone)
@@ -591,6 +594,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		<-schedulesDone
 		<-smsEventsDone
 		<-lifecycleDone
+		<-sageMakerDone
 		<-pipesDone
 		<-scalingDone
 		<-batchDone

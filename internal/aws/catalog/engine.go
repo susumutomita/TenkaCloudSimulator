@@ -229,6 +229,9 @@ type Config struct {
 	// training and analysis with the request's data access role, inside the
 	// caller's transaction. Refusals are *ComprehendS3Error.
 	ComprehendS3 func(context.Context, *sql.Tx, ComprehendS3Request) ([]ComprehendS3Object, error)
+	// SageMakerS3 is the same access for training jobs and endpoints of Amazon
+	// SageMaker AI with their execution role. nil refuses both.
+	SageMakerS3 func(context.Context, *sql.Tx, ComprehendS3Request) ([]ComprehendS3Object, error)
 	// DMS is the trusted native IAM and S3 composition that runs a Database
 	// Migration Service full load between two local S3 endpoints.
 	DMS *DMSBridge
@@ -417,6 +420,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec != nil && spec.Model == "dlm" {
 			if _, err := db.Exec(dlmSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == sageMakerModel {
+			if _, err := db.Exec(sageMakerSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -1813,8 +1821,8 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 // errorFamilies lists, in priority order, exact names or documented name
 // fragments of modeled exceptions for each failure family.
 var errorFamilies = map[string][]string{
-	"validation":    {"ValidationException", "InvalidParameterException", "InvalidParameterValueException", "InvalidParametersException", "InvalidInputException", "InvalidRequestException", "BadRequestException", "InvalidArgumentException", "InvalidParameterCombinationException", "ClientException", "BadRequest", "InvalidInput", "ArgumentException", "InvalidGatewayRequestException", "InvalidParameterValues"},
-	"unsupported":   {"ValidationException", "InvalidParameterException", "InvalidParameterValueException", "InvalidParametersException", "InvalidInputException", "InvalidRequestException", "BadRequestException", "InvalidArgumentException", "ClientException", "BadRequest", "InvalidInput", "ArgumentException", "InvalidGatewayRequestException", "InvalidParameterValues"},
+	"validation":    {"ValidationException", "InvalidParameterException", "InvalidParameterValueException", "InvalidParametersException", "InvalidInputException", "InvalidRequestException", "BadRequestException", "InvalidArgumentException", "InvalidParameterCombinationException", "ClientException", "BadRequest", "InvalidInput", "ArgumentException", "InvalidGatewayRequestException", "InvalidParameterValues", "ValidationError"},
+	"unsupported":   {"ValidationException", "InvalidParameterException", "InvalidParameterValueException", "InvalidParametersException", "InvalidInputException", "InvalidRequestException", "BadRequestException", "InvalidArgumentException", "ClientException", "BadRequest", "InvalidInput", "ArgumentException", "InvalidGatewayRequestException", "InvalidParameterValues", "ValidationError"},
 	"notfound":      {"ResourceNotFoundException", "NotFoundException", "NotFound", "NoSuch", "DoesNotExist", "UnknownResource"},
 	"conflict":      {"ResourceAlreadyExistsException", "AlreadyExistsException", "AlreadyExists", "NameExists", "Duplicate", "NameInUse", "ResourceInUseException"},
 	"dependents":    {"NotEmpty", "ResourceInUseException", "InUse", "DependencyViolation"},

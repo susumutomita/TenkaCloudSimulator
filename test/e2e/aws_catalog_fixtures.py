@@ -414,6 +414,9 @@ def run_group(fixtures, owner_flags=()):
                 if model == 'rds-data':
                     # The Data API secret is generated per run; no password sits in the fixture.
                     saved['secret_string'] = json.dumps({'username': 'admin', 'password': secrets.token_urlsafe(16)})
+                if model == 'sagemaker':
+                    # Rows for a training that is still running when the next step stops it.
+                    saved['long_training'] = '5,1\n' * 100000
                 if model == 'ebs':
                     # Two blocks of the only size the direct APIs take, with their checksums.
                     for name, block in (('a', b'a' * 524288), ('b', b'b' * 524288)):

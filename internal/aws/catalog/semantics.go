@@ -2371,6 +2371,16 @@ func (q *request) list() (map[string]any, error) {
 	if connectFlows {
 		consumed["ContactFlowTypes"] = true
 	}
+	descending := q.op.Order == "Descending"
+	if q.op.Order != "" {
+		consumed["SortBy"], consumed["SortOrder"] = true, true
+		if by, ok := q.input["SortBy"]; ok && by != "CreationTime" {
+			return nil, invalid("SortBy %v is not supported by the simulator: the list is sorted by CreationTime.", by)
+		}
+		if order, ok := q.input["SortOrder"]; ok {
+			descending = order == "Descending"
+		}
+	}
 	if err := q.rejectUnconsumed(consumed); err != nil {
 		return nil, err
 	}
@@ -2528,9 +2538,12 @@ func (q *request) list() (map[string]any, error) {
 		// Named resources keep the order of the request only when one page holds all.
 		slices.SortStableFunc(filtered, func(a, b row) int { return cmp.Compare(a.Seq, b.Seq) })
 	}
+	if descending {
+		slices.SortStableFunc(filtered, func(a, b row) int { return cmp.Compare(b.Seq, a.Seq) })
+	}
 	page := []row{}
 	for _, r := range filtered {
-		if r.Seq > start {
+		if start == 0 || !descending && r.Seq > start || descending && r.Seq < start {
 			page = append(page, r)
 		}
 	}
