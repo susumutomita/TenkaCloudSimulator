@@ -397,7 +397,12 @@ func TestSWFChildAndContinuationFailureCauses(t *testing.T) {
 		"ChildWorkflowExecutionStarted", "DecisionTaskScheduled")
 	h.swfTurnOn("p", swfDo("ContinueAsNewWorkflowExecution", m{}))
 	swfSame(t, h.swfTail("p", run, 2, "cause"), "ContinueAsNewWorkflowExecutionFailed cause=CONTINUE_AS_NEW_WORKFLOW_EXECUTION_RATE_EXCEEDED", "DecisionTaskScheduled")
+	// With room for one, a child and a continuation of one turn do not both fit.
 	inject(t, h.db, `DELETE FROM swf_executions WHERE run_id='f1'`)
+	h.swfTurnOn("p", swfChild("two", nil), swfDo("ContinueAsNewWorkflowExecution", m{}))
+	swfSame(t, h.swfTail("p", run, 4, "cause", "workflowId"), "StartChildWorkflowExecutionInitiated workflowId=two", "ContinueAsNewWorkflowExecutionFailed cause=CONTINUE_AS_NEW_WORKFLOW_EXECUTION_RATE_EXCEEDED",
+		"ChildWorkflowExecutionStarted", "DecisionTaskScheduled")
+	inject(t, h.db, `DELETE FROM swf_executions WHERE run_id='f2'`)
 	h.swfTurnOn("p", swfDo("ContinueAsNewWorkflowExecution", m{}))
 	if info, _ := h.swfInfo("p", run); info["closeStatus"] != "CONTINUED_AS_NEW" {
 		t.Fatalf("not continued %v", info)

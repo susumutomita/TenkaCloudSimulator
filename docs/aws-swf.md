@@ -39,7 +39,7 @@ Polls never hold the connection. When nothing is queued they return the document
 
 ## Timeouts and retention
 
-There is no background worker. Timers and deadlines are applied, oldest first and recorded at their own timestamp, when the execution, its domain or its task is next read or written, so nothing fires while nobody calls: the timers (`TimerFired`), the execution timeout (`WorkflowExecutionTimedOut`, at most one year), the decision task start-to-close timeout (`DecisionTaskTimedOut`, then a new decision task) and the activity schedule-to-start, schedule-to-close, start-to-close and heartbeat timeouts (`ActivityTaskTimedOut`, then a decision task). `NONE` disables a timeout where the model allows it. The decision schedule-to-start timeout is not enforced. A heartbeat timeout applies only when the activity type or the decision sets one. A closed execution stays readable for the domain's `workflowExecutionRetentionPeriodInDays` after closing; `NONE` or `0` removes it with its history the moment it closes.
+There is no background worker. The first call after a long pause therefore applies everything that is due, which takes tens of seconds when thousands of timers, activities or executions are due at once. Timers and deadlines are applied, oldest first and recorded at their own timestamp, when the execution, its domain or its task is next read or written, so nothing fires while nobody calls: the timers (`TimerFired`), the execution timeout (`WorkflowExecutionTimedOut`, at most one year), the decision task start-to-close timeout (`DecisionTaskTimedOut`, then a new decision task) and the activity schedule-to-start, schedule-to-close, start-to-close and heartbeat timeouts (`ActivityTaskTimedOut`, then a decision task). `NONE` disables a timeout where the model allows it. The decision schedule-to-start timeout is not enforced. A heartbeat timeout applies only when the activity type or the decision sets one. A closed execution stays readable for the domain's `workflowExecutionRetentionPeriodInDays` after closing; `NONE` or `0` removes it with its history the moment it closes.
 
 ## Errors
 
@@ -60,11 +60,15 @@ The quotas used are 100 domains per Region, 10000 workflow types and 10000 activ
 * Deprecating a domain makes every type report `DEPRECATED`; undeprecating it restores each type's own status. Registering a type in a deprecated domain answers `ValidationException`.
 * `lambdaRole` is stored and returned but has no effect, since no Lambda task can be scheduled.
 * A new decision task follows `ExternalWorkflowExecutionSignaled`, `ExternalWorkflowExecutionCancelRequested`, `ChildWorkflowExecutionStarted` and the cancellation of a task no worker has taken. It does not follow `TimerCanceled`, or a cancel request for a task a worker holds.
-* `ContinueAsNewWorkflowExecution` takes what the decision leaves out from the defaults of the workflow type, not from the closed run. A continued child keeps its parent, and the parent hears from it when the last run closes.
+* `ContinueAsNewWorkflowExecution` takes what the decision leaves out from the defaults of the workflow type, not from the closed run. A continued child keeps its parent, and the parent hears from it when the last run closes. The children of a run that continues stay with the closed run: the new run does not hear from them, and its child policy does not reach them.
 * The child policy also applies when the event limit terminates an execution. An execution that the policy asks to cancel records the cause and no sender.
 * A decision may set `executionStartToCloseTimeout` to `NONE`, as the model says; the execution still ends after one year. `StartWorkflowExecution` does not accept `NONE`.
 * A cancel request from another execution, on an execution that already has one, succeeds for the sender and records nothing in the target.
 * A second `RequestCancelWorkflowExecution` on an execution that already has a cancel request records nothing new.
+* When the event limit terminates an execution in the middle of a call, what its decisions had only initiated is dropped. When the call closes the execution, the effects still happen, but their outcome is not added to the closed history.
+* A signal that an execution sends to itself in the call that continues it reaches the new run.
+* `initiatedEventId` is 0 in a `Failed` event of a signal, a cancel request or a child start that was refused before it was initiated. The model says so for child starts only.
+* When a parent and its child reach their deadlines in the same millisecond, either may be recorded first, so the child ends as `TERMINATED` or `TIMED_OUT`.
 * `CancelWorkflowExecution` is accepted whether or not a cancel was requested.
 * A timeout of `0` expires at the instant its clock starts.
 * `TerminateWorkflowExecution` records no `cause`.
