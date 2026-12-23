@@ -128,7 +128,7 @@ test('CloudWatch preserves the existing shell navigation without duplicate JSX p
     ["isSystemsManagerRoute(service)?ssmBreadcrumbs():inCloudWatch?cloudWatchBreadcrumbs():", ""],
     ["{text:label,href:'#/'+service}", "{text:service==='ssm'?'AWS Systems Manager':label,href:'#/'+service}"],
     ["href:'#/s3'}]:[])]} onFollow", "href:'#/s3'}]:[]),...(service==='ssm'?[{text:t('Parameter Store','パラメータストア'),href:'#/ssm'},...(detail?[{text:detail.Name,href:location.hash}]:[])]:[])]} onFollow"],
-    ["else if(isSystemsManagerRoute(service)||inCloudWatch){if(href!==location.hash)navigate(serviceFromHash(href))}else navigate(href.slice(2))", "else navigate(href.slice(2))"],
+    ["else if(isSystemsManagerRoute(service)||inCloudWatch){if(!followLogs(href)&&href!==location.hash)navigate(serviceFromHash(href))}else navigate(href.slice(2))", "else navigate(href.slice(2))"],
     ["cloudWatchActive?.href||", ""],
     ["inCloudWatch?cloudWatchNav():", "service==='logs'?[{type:'link',text:t('Log groups','ロググループ'),href:'#/logs'}]:"],
   ];

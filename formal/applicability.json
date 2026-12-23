@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "49e63e3def619f764e828a66dac3fa9b6d524348",
+  "base_sha": "bbbcd80abdbd7781a3005711aee63cb23739cd89",
   "changes": [
     {
       "path": "README.md",
@@ -11,7 +11,7 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "bc6a1aebd93357b9174bdf2906241cd626866928b5477db2d078a9adc519db97",
+      "sha256": "48c20436199e27a8b93a95a0a449159b4f80988fa6ecdc2169827fa401b0e3df",
       "disposition": "documentation",
       "reason": "Describes the lists of delegated resources.",
       "models": []
@@ -92,7 +92,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "126bc6015b45b9b8af070745db27ff1a0d9c76b6d60dbbe772c802f715feb8cf",
+      "sha256": "261dfeb82342c00d7072b04e39dbda4210b6228cdc472593c68a995bdf141303",
       "disposition": "modeled",
       "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
@@ -118,7 +118,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "d800fb06084fd4e154158d3df784eee437ec58f0c48c6727c10519e7a03513d7",
+      "sha256": "a1438e84c1766d35fd7a91f295909dfffc3c0f61ca8a5a8397a98f73d89d64fb",
       "disposition": "modeled",
       "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
@@ -137,7 +137,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "878f2190a45b49829740e55115e7869d59f3ff9e3c4c6494560f10cabacfcbb1",
+      "sha256": "65e2c357f2d6e5dbeaa04b8923211e8744e1da5fccc342217b5a807b821c3fba",
       "disposition": "modeled",
       "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
@@ -232,7 +232,7 @@
     },
     {
       "path": "tools/console/src/main.jsx",
-      "sha256": "2a07dca1b268aee1f4188b63278eaeec99360330f368a0150ed8b07cb71541c3",
+      "sha256": "38f8eb962d8a3d43542fb42132d848b828de4f1026431271508729fdd55a3d91",
       "disposition": "modeled",
       "reason": "Repairs the console's lists: a change of the identity or of the selection, also one that the console makes itself, ends the running read and drops what was selected and counted before, a count is shown only after a list has answered, one click on Next turns one page, a counter and a menu text belong to the current owner, the service picker stays mounted at a change of the owner, and an unreadable answer and a stack in use get a text of their own. Only the reply of the current view is shown, as before.",
       "models": [
