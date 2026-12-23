@@ -1,8 +1,9 @@
 # Select local AWS implementations by signing service
 
 One authenticated TenkaCloud Simulator listener can route ordinary signed AWS
-CLI and SDK calls. Without route flags the simulator is standalone. Start an
-isolated AWS Emulator separately if you want to delegate services. Use one
+CLI and SDK calls. Without route flags, a policy file and `--aws-emulator-dir`,
+the simulator is standalone. Start an isolated AWS Emulator separately if you
+want to delegate services. Use one
 disposable instance per team, with telemetry disabled. Keep both listeners on
 numeric loopback.
 
@@ -214,8 +215,9 @@ With `--aws-emulator-dir` and neither `--aws-route` nor
 contains the policy for the AWS Emulator that it was checked with, and the policy names
 that revision. An emulator does not tell its version, so the simulator
 cannot check it. The default policy leaves everything to the AWS Emulator except
-builds and the types in [Fill gaps in emulator
-stacks](#fill-gaps-in-emulator-stacks). With `--aws-sdk-dir` and `--state
+builds, the types in [Fill gaps in emulator
+stacks](#fill-gaps-in-emulator-stacks) and the [conditions of a role's
+policies](#conditions-of-a-roles-policies). With `--aws-sdk-dir` and `--state
 :memory:`, it also opens the routes for browsers. Print the owners without
 opening a listener. Give the same `--aws-sdk-dir` and `--state` as for the start,
 because they decide about the routes for browsers:
@@ -1483,8 +1485,9 @@ permit (principal == Emulator::"tenka", action == Action::"expose", resource == 
 
 The default policy has this line. A policy of your own needs it, and with flags,
 add `--aws-route iam.policy-conditions=tenka`. The feature needs
-`sts.assumed-roles`, and CloudFormation in the same AWS Emulator. Remove the line
-when the AWS Emulator evaluates the conditions itself.
+`sts.assumed-roles`, and CloudFormation in the same AWS Emulator. To turn it off,
+for example when the AWS Emulator evaluates the conditions itself, start with a
+copy of the default policy without this line.
 
 When a role creates, updates or deletes a stack or executes a change set, Tenka
 takes these steps:

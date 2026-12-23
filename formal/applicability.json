@@ -4,7 +4,7 @@
   "changes": [
     {
       "path": "README.md",
-      "sha256": "79470708fbb78d3b1d2e4173bafac8b1a9da191c1e2bb86c2225d6634ddf6a1f",
+      "sha256": "8d38b981ae3a3da31fb58ca64d87b5d6d7fb9a54ab49ba38906e05e6a33bae0f",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -117,7 +117,7 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "03fad59ba544484fcb0825b79c21012d23a4d7060d179336115da435e07c2ef2",
+      "sha256": "cc265a58ea2215ff9bf6372065fa57fe32c81470210a102e6e7fe56c67dd7aa0",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -302,7 +302,7 @@
       "path": "internal/aws/delegation_routes.go",
       "sha256": "3509f0b87ad4f69ad5a31e2e515edcc05a427aa1eb5d2c6d052c058cb4295d0e",
       "disposition": "modeled",
-      "reason": "Adds the optional evaluation of policy conditions. It is off by default. Reads the default policy with the parser and the checks of a policy file.",
+      "reason": "Adds the evaluation of policy conditions, which the default policy turns on. Reads the default policy with the parser and the checks of a policy file.",
       "models": [
         {
           "id": "AWSDelegationPolicy",
@@ -1341,7 +1341,7 @@
       "path": "internal/aws/support_settings.go",
       "sha256": "75a5395f59af66c740bd7084c05bf8bdb94fabb0b09cd07f649781e95ec7c49a",
       "disposition": "modeled",
-      "reason": "Keeps settings of the operator from start to start, and gives them to the one backend that owns their service: at the start, and before a role changes one that the backend can have lost. The request itself still goes to that backend once, or not at all.",
+      "reason": "Keeps settings of the operator from start to start, and gives them to the one backend that owns their service: at the start, and before a role changes one that the backend can have lost. The request itself still goes only to that backend. A request that the conditions of a role allow can reach it a second time after a refusal, which changed nothing.",
       "models": [
         {
           "id": "AWSServiceRouting",

@@ -185,7 +185,8 @@ refuse a role that AWS allows to create a stack. Tenka can
 [evaluate these conditions](docs/aws-service-routing.md#conditions-of-a-roles-policies).
 For each such request it creates a role in the AWS Emulator and deletes it later.
 The default policy turns this on. If you name the owners yourself, it stays off
-until you add `--aws-route iam.policy-conditions=tenka`.
+until you add `--aws-route iam.policy-conditions=tenka`, or the line for it to
+your policy file.
 
 You can also delegate Application Auto Scaling and CodePipeline to inspect
 resources created by the same backend's CloudFormation service.
