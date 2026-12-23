@@ -14,7 +14,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -33,13 +32,12 @@ var (
 // Only stage new pools without consumers. No client, nested stack or
 // executable resource can run before MFA has been read back.
 func planRoutedPoolMFA(template string) (string, map[string]string, error) {
-	if !strings.Contains(template, routedPoolType) || !strings.Contains(template, "SOFTWARE_TOKEN_MFA") {
-		return template, nil, nil
-	}
-	doc, err := provision.Document([]byte(template))
-	nodes := 0
-	if len(template) > stackIntrinsicStringBytes || err != nil || !validRoutedStackTree(doc.Content[0], 1, &nodes) {
+	doc, err := routedStackTree(template, routedPoolType, "SOFTWARE_TOKEN_MFA")
+	if err != nil {
 		return "", nil, errPoolPlan
+	}
+	if doc == nil {
+		return template, nil, nil
 	}
 	sections := routedStackFields(doc.Content[0])
 	entries := routedStackFields(sections["Resources"])
@@ -88,7 +86,8 @@ func planRoutedPoolMFA(template string) (string, map[string]string, error) {
 	if len(modes) == 0 {
 		return template, nil, nil
 	}
-	if len(modes) > 8 || len(modes) != len(entries) || sections["Transform"] != nil || sections["Globals"] != nil || strings.Contains(template, "Fn::Transform") {
+	transformed := routedStackAny(doc.Content[0], "", func(key string, n *yaml.Node) bool { return key == "Fn::Transform" || n.Tag == "!Transform" })
+	if len(modes) > 8 || len(modes) != len(entries) || sections["Transform"] != nil || sections["Globals"] != nil || transformed {
 		return "", nil, errPoolPlan
 	}
 	var body []byte
