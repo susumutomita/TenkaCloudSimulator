@@ -215,8 +215,9 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 		return nil, nil, err
 	}
 	input, reused := inputOf(form), reusesTemplate(form)
+	var present []byte
 	if reused && input.update && len(input.given) != 0 {
-		if source, err = s.previousTemplate(ctx, region, stack); err != nil {
+		if source, present, err = s.previousTemplate(ctx, region, stack); err != nil {
 			return nil, nil, ssmFailure{"ValidationError", err.Error()}
 		}
 	}
@@ -230,6 +231,8 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 	switch {
 	case rendered == nil && !reused:
 		return body, source, nil
+	case reused && bytes.Equal(rendered, present):
+		return body, nil, nil // The parameters change no stand-in.
 	case rendered == nil:
 		rendered = source
 	}
@@ -251,28 +254,27 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 	return []byte(form.Encode()), rendered, nil
 }
 
-// previousTemplate returns the caller's own template of a stack if the prepared
-// one has the stand-in of a container image. A stand-in holds the values that
-// the parameters had, so other ones need another stand-in. It returns nothing for
-// every other stack.
-func (s *stackProvisioner) previousTemplate(ctx context.Context, region, stack string) ([]byte, error) {
+// previousTemplate returns the caller's own template of a stack and the prepared
+// one that the stack has, if that has the stand-in of a container image. A
+// stand-in holds the values that the parameters had, so other ones need another
+// stand-in. It returns nothing for every other stack.
+func (s *stackProvisioner) previousTemplate(ctx context.Context, region, stack string) (source, present []byte, err error) {
 	if s.images == nil || s.egress == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	question := cfnFields("GetTemplate", stack)
 	question.Set("TemplateStage", "Original") // A transform would break the seal.
-	present, err := s.emulator.presentTemplate(ctx, region, question)
-	if err != nil {
-		return nil, err
+	if present, err = s.emulator.presentTemplate(ctx, region, question); err != nil {
+		return nil, nil, err
 	}
 	if template, err := provision.Parse(present, region); err != nil || !template.HasStandIns() {
-		return nil, nil
+		return nil, nil, nil
 	}
 	source, sealed := provision.Original(present, s.emulator.secret)
 	if !sealed {
-		return nil, errors.New("the parameters can change a function with a container image, and tenka cannot read the original template of the stack. Send the template again instead of UsePreviousTemplate")
+		return nil, nil, errors.New("the parameters can change a function with a container image, and tenka cannot read the original template of the stack. Send the template again instead of UsePreviousTemplate")
 	}
-	return source, nil
+	return source, present, nil
 }
 
 // stackInput is what a request says about its stack besides the template.

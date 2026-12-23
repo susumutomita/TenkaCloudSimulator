@@ -1172,14 +1172,21 @@ func TestAnUpdateWithThePreviousTemplatePreparesItAgain(t *testing.T) {
 	cloud, _ := newTideStackCloud(t)
 	c, _ := tideContainers(t, cloud)
 	c.routes.ServeOwned(http.NotFoundHandler(), "secret")
-	const image = `"Properties":{"Role":"role","PackageType":"Image","Architectures":["arm64"],"Code":{"ImageUri":"000000000000.dkr.ecr.us-east-1.amazonaws.com/tides:low"},"ImageConfig":{"Command":[{"Ref":"Task"}]}}`
-	const template = `{"Description":"満潮","Parameters":{"Task":{"Type":"String","Default":"web"},"Tides":{"Type":"String","Default":"high"}},
+	const image = `"Properties":{"Role":"role","MemorySize":{"Ref":"Size"},"PackageType":"Image","Architectures":["arm64"],"Code":{"ImageUri":"000000000000.dkr.ecr.us-east-1.amazonaws.com/tides:low"},"ImageConfig":{"Command":[{"Ref":"Task"}]}}`
+	const template = `{"Description":"満潮","Parameters":{"Task":{"Type":"String","Default":"web"},"Tides":{"Type":"String","Default":"high"},"Size":{"Type":"Number","Default":512}},
 		"Conditions":{"High":{"Fn::Not":[{"Fn::Equals":[{"Ref":"Tides"},"none"]}]},"Low":{"Fn::Equals":[{"Ref":"Tides"},"both"]}},
 		"Resources":{"High":{"Condition":"High","Type":"AWS::Lambda::Function",` + image + `},"Low":{"Condition":"Low","Type":"AWS::Lambda::Function",` + image + `}}}`
 	if w := operatorCall(t, c.routes, createStack(template)); w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	created := cloud.stack.Get("TemplateBody")
+	// Only TemplateURL can bring a larger one.
+	const file = "/templates/large.json"
+	cloud.objects[file] = strings.Replace(template, "{", `{"Metadata":{"Notes":"`+strings.Repeat("x", inlineTemplateLimit)+`"},`, 1)
+	if w := operatorCall(t, c.routes, url.Values{"Action": {"CreateStack"}, "Version": {"2010-05-15"}, "StackName": {"s"}, "TemplateURL": {"https://s3.us-east-1.amazonaws.com" + file}}); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	large := cloud.objects[strings.TrimPrefix(cloud.stack.Get("TemplateURL"), "https://s3.us-east-1.amazonaws.com")]
 	pinned := cloud.image.digest
 	files := maps.Clone(cloud.image.files)
 	maps.Copy(files, newTideImage("arm64", "none").files)
@@ -1241,12 +1248,17 @@ func TestAnUpdateWithThePreviousTemplatePreparesItAgain(t *testing.T) {
 	}{
 		"no parameter":       {created, previous("UpdateStack")},
 		"the previous value": {created, previous("UpdateStack", key, "Task", "UsePreviousValue", "true")},
+		"another parameter":  {created, previous("UpdateStack", key, "Size", value, "1024")},
+		"a large template":   {large, previous("CreateChangeSet", key, "Size", value, "1024")},
 		"no image":           {`{"Resources":{}}`, previous("UpdateStack", key, "Task", value, "worker")},
 		"no template":        {created, url.Values{"Action": {"UpdateStack"}, "Version": {"2010-05-15"}, "StackName": {"s"}, "UsePreviousTemplate": {"false"}, "Parameters.member.1.ParameterKey": {"Task"}, "Parameters.member.1.ParameterValue": {"worker"}}},
 	} {
 		if w := send(test.present, test.form); w.Code != http.StatusOK || cloud.stack.Encode() != test.form.Encode() {
 			t.Errorf("%s: %d %s, sent %v", name, w.Code, w.Body, cloud.stack)
 		}
+	}
+	if w := send(large, previous("UpdateStack", key, "Task", value, "worker")); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Pass the template with TemplateURL") || cloud.stack != nil {
+		t.Errorf("a large template with another command: %d %s", w.Code, w.Body)
 	}
 	// Another key of the operator, or somebody else's change, breaks the seal.
 	if w := send(strings.Replace(created, `"arm64"`, `"x86_64"`, 1), previous("UpdateStack", key, "Task", value, "worker")); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Send the template again") || cloud.stack != nil {

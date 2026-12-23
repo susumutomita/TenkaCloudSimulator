@@ -798,11 +798,13 @@ turns off need not exist and gets no Node.js function.
 
 The Node.js function holds the values that the parameters had. If an update with
 `UsePreviousTemplate` states the value of a parameter, Tenka prepares your original
-template again, as if you had sent it, and the emulator gets the result. It refuses
-the update if it cannot read the original template, for example after you replaced
-the operator's key. Send the template again then. In a stack without such a Node.js
-function, `UsePreviousTemplate` changes nothing. If a condition turns off its only
-image, send the template again to turn the image on.
+template again, as if you had sent it, and the emulator gets the result if it
+differs. Tenka refuses the update if it cannot read the original template, for
+example after you replaced the operator's key. Send the template again then. It also
+refuses a result of more than 51,200 bytes. Pass the template with `TemplateURL`
+then. In a stack without such a Node.js function, `UsePreviousTemplate` changes
+nothing. If a condition turns off its only image, send the template again to turn
+the image on.
 
 As in Lambda, the function keeps the image that its tag named at the deployment.
 An update with the same `ImageUri` does not notice that the tag moved, as in
