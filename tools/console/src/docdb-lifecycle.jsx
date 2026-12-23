@@ -70,6 +70,7 @@ export default function DocDBLifecycle({region, request, onPending}) {
       [t('Engine', 'エンジン'), t('Cluster', 'クラスター'), t('Type', '種類'), t('Created', '作成日時')]],
   };
   const clusterSelection = {selectionType: 'single', selectedItems: row ? [row] : [], isItemDisabled: () => acting,
+    ariaLabels: {tableLabel: text.clusters[0], selectionGroupLabel: t('Select a cluster', 'クラスターを選択'), itemSelectionLabel: (_, item) => t('Select ', '選択: ') + item.name},
     onSelectionChange: e => { if (!acting) { setSelected(e.detail.selectedItems[0]?.name || ''); setOutcome(null); } }};
   return <Container header={<Header variant="h2">{t('DocumentDB and Neptune lifecycle', 'DocumentDB と Neptune のライフサイクル')}</Header>}>
     <SpaceBetween size="l">
