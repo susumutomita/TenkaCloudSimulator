@@ -78,9 +78,9 @@ var codeGuruReviewer = &Service{
 	Bounds: []string{
 		"AWS creates no new repository associations since November 7, 2025, so AssociateRepository returns UnknownOperationException with HTTP 501. An existing association comes from the simulator operator: POST /_simulator/v1/codeguru-reviewer/associations associates a repository of the local CodeCommit and tags it codeguru-reviewer=enabled, the tag that lets the service read it. No other provider (GitHub, Bitbucket, S3Bucket) is served.",
 		"CreateCodeReview reviews the files at the tip of Type.RepositoryAnalysis.RepositoryHead.BranchName with the simulator's own line rules, not with an Amazon CodeGuru detector: every rule ID begins with tenkacloud-simulator/ and every description says so. As the user guide states, only the language with more files is reviewed, .java or .py, and Java when both have the same number. Comments are ignored and the content of string literals is not reported. The review ends within the request, so Pending and Deleting never appear.",
-		"A review fails, with a StateReason, when its repository is gone, lost the tag or has a customer KMS key, when the branch does not exist, when a reviewed file is not UTF-8, when aws-codeguru-reviewer.yml is at the repository root (its exclusions are not implemented), and beyond the simulator's limits of 100 files, 1 MiB and 100 recommendations. A failed review stores no recommendation. A Region holds at most 100 reviews.",
+		"A review fails, with a StateReason, when its repository is gone, lost the tag or has a customer KMS key, when the branch does not exist, when a reviewed file is not UTF-8, when aws-codeguru-reviewer.yml is at the repository root (its exclusions are not implemented), and beyond the simulator's limits of 100 files, 1 MiB and 100 recommendations. A failed review stores no recommendation. A Region holds at most 100 reviews, failed ones included; CreateCodeReview first deletes those older than 90 days, a simulator choice.",
 		"SourceCodeType (an S3 build artifact, branch or commit difference, request metadata) is refused with ValidationException, and no pull request starts a review. AnalysisTypes is Security and CodeQuality unless the request names one, a simulator choice. MeteredLinesOfCodeCount counts the lines of the reviewed files that are neither blank nor only comment; SuppressedLinesOfCodeCount is 0.",
-		"DisassociateRepository answers with the state Disassociating and removes the association and the repository's codeguru-reviewer tag at once. Its reviews and recommendations stay readable, a simulator choice. ListCodeReviews lists the reviews of the last 90 days. A list returns at most 100 items per page.",
+		"DisassociateRepository answers with the state Disassociating and removes the association and the repository's codeguru-reviewer tag at once. Its reviews and recommendations stay readable until they are deleted, a simulator choice. ListCodeReviews lists the reviews of the last 90 days. A list returns at most 100 items per page.",
 		"Recommendation feedback (PutRecommendationFeedback, DescribeRecommendationFeedback, ListRecommendationFeedback) is not implemented and returns UnknownOperationException with HTTP 501. Tags apply to associations by ARN.",
 	},
 }
@@ -211,6 +211,9 @@ type cgrSource struct{ path, blob string }
 
 // cgrReview reviews the branch in the transaction that stores the review.
 func cgrReview(q *request, tx *sql.Tx, r *row) error {
+	if err := q.cgrDropOld(tx); err != nil {
+		return err
+	}
 	// Its recommendations are stored first, under keys that hold its name.
 	if taken, err := nameTaken(tx, r.Service, r.Region, r.Kind, r.Parent, r.Name); err != nil {
 		return err
@@ -237,6 +240,28 @@ func cgrReview(q *request, tx *sql.Tx, r *row) error {
 			return err
 		}
 		if err := insertRow(tx, found); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// cgrDropOld deletes the reviews that ListCodeReviews no longer lists. No
+// operation deletes a review, so without it a Region would stay full.
+func (q *request) cgrDropOld(tx *sql.Tx) error {
+	res := q.resource()
+	reviews, err := list(tx, q.b.spec.Model, q.region, res.Kind, "")
+	if err != nil {
+		return err
+	}
+	for _, review := range q.current(res, reviews) {
+		if review.Document[cgrOld] != true {
+			continue
+		}
+		if err := deleteChildren(tx, review.Service, review.Region, review.ID, q.children(res)); err != nil {
+			return err
+		}
+		if err := deleteRow(tx, review); err != nil {
 			return err
 		}
 	}
@@ -369,6 +394,8 @@ func cgrCode(text, language string) []string {
 			i, quote = i+len(quote), ""
 		case quote != "" && len(quote) == 1 && rest[0] == '\n':
 			i, quote = i+1, "" // a literal of one quote ends with its line
+		case quote != "" && strings.HasPrefix(rest, "\\\r\n"):
+			i = mask(i, i+3, 'x')
 		case quote != "" && rest[0] == '\\':
 			i = mask(i, i+2, 'x')
 		case quote != "":
@@ -402,7 +429,8 @@ var cgrRules = []cgrRule{
 		regexp.MustCompile(`(?i)(?:password|passwd|secret|api_?key)\w*\s*=\s*["']x+["']`)},
 	{"python-eval", "Call of eval or exec", ".py", "Security", "InputValidations", "High",
 		"eval or exec runs its argument as code. Parse the input instead, for example with ast.literal_eval.",
-		regexp.MustCompile(`(?:^|[^\w.])(?:eval|exec)\s*\(`)},
+		// After a word, only a keyword that precedes an expression: def eval(x) is no call.
+		regexp.MustCompile(`(?:^|[^\w\s.]|\b(?:and|assert|await|del|elif|else|except|from|if|in|is|match|not|or|raise|return|while|with|yield))\s*\b(?:eval|exec)\s*\(`)},
 	{"python-shell-true", "Command run by a shell", ".py", "Security", "SecurityIssues", "High",
 		"shell=True passes the command to a shell. Pass a list of arguments and leave shell out.",
 		regexp.MustCompile(`\bshell\s*=\s*True\b`)},
@@ -411,13 +439,15 @@ var cgrRules = []cgrRule{
 		regexp.MustCompile(`^\s*except\s*:`)},
 	{"python-mutable-default", "Mutable default argument", ".py", "CodeQuality", "PythonBestPractices", "Medium",
 		"All calls share this default list or dictionary. Use None and create the value inside the function.",
-		regexp.MustCompile(`^\s*(?:async\s+)?def\s+\w+\s*\(.*=\s*(?:\[\s*\]|\{\s*\})`)},
+		// The default must end its parameter, inside the parentheses of the parameter list.
+		regexp.MustCompile(`^\s*(?:async\s+)?def\s+\w+\s*\((?:[^()]|\([^()]*\))*(?:[^()=!<>:]|\([^()]*\))=\s*(?:\[\s*\]|\{\s*\})\s*(?:[,)]|$)`)},
 	{"java-runtime-exec", "Command run by Runtime.exec", ".java", "Security", "SecurityIssues", "High",
 		"Runtime.exec starts an operating system command. Use ProcessBuilder with a fixed program and separate arguments.",
 		regexp.MustCompile(`\bgetRuntime\s*\(\s*\)\s*\.\s*exec\s*\(`)},
 	{"java-string-identity", "String compared by reference", ".java", "CodeQuality", "JavaBestPractices", "Medium",
 		"== and != compare the references of strings, not their text. Use equals.",
-		regexp.MustCompile(`"\s*[=!]=|[=!]=\s*"`)},
+		// Not == "abc".length(), which compares what the method returns.
+		regexp.MustCompile(`"\s*[=!]=|[=!]=\s*"[^"]*"\s*(?:[^.\s]|$)`)},
 	{"java-print-stack-trace", "printStackTrace call", ".java", "CodeQuality", "JavaBestPractices", "Low",
 		"printStackTrace writes to the standard error stream. Log the exception or throw it again.",
 		regexp.MustCompile(`\.\s*printStackTrace\s*\(\s*\)`)},

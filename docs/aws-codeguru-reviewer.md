@@ -18,7 +18,7 @@ The repository must exist in the local CodeCommit of that Region. The control an
 | --- | --- | --- |
 | [DescribeRepositoryAssociation](https://docs.aws.amazon.com/codeguru/latest/reviewer-api/API_DescribeRepositoryAssociation.html) | `codeguru-reviewer:DescribeRepositoryAssociation` on the association | Reads one association. |
 | [ListRepositoryAssociations](https://docs.aws.amazon.com/codeguru/latest/reviewer-api/API_ListRepositoryAssociations.html) | `codeguru-reviewer:ListRepositoryAssociations` on `*` | Filters by `ProviderTypes`, `States`, `Names` and `Owners`. |
-| [DisassociateRepository](https://docs.aws.amazon.com/codeguru/latest/reviewer-api/API_DisassociateRepository.html) | `codeguru-reviewer:DisassociateRepository` on the association | Answers with the state `Disassociating`. The association and the repository's `codeguru-reviewer` tag are gone at once. Reviews and recommendations stay readable, a simulator choice. |
+| [DisassociateRepository](https://docs.aws.amazon.com/codeguru/latest/reviewer-api/API_DisassociateRepository.html) | `codeguru-reviewer:DisassociateRepository` on the association | Answers with the state `Disassociating`. The association and the repository's `codeguru-reviewer` tag are gone at once. Reviews and recommendations stay readable until they are deleted (see the limits below), a simulator choice. |
 | [CreateCodeReview](https://docs.aws.amazon.com/codeguru/latest/reviewer-api/API_CreateCodeReview.html) | `codeguru-reviewer:CreateCodeReview` on the association | Reviews the branch in `Type.RepositoryAnalysis.RepositoryHead.BranchName` within the request. The state is `Completed` or `Failed`; `Pending` and `Deleting` never appear. A review name is unique in a Region. |
 | [DescribeCodeReview](https://docs.aws.amazon.com/codeguru/latest/reviewer-api/API_DescribeCodeReview.html) | `codeguru-reviewer:DescribeCodeReview` on the association | Reads one review by its ARN, `<association ARN>:codereview:<name>`, the form of the service authorization reference. |
 | [ListCodeReviews](https://docs.aws.amazon.com/codeguru/latest/reviewer-api/API_ListCodeReviews.html) | `codeguru-reviewer:ListCodeReviews` on `*` | Lists the reviews of the last 90 days. `Type` `PullRequest` is always empty, because no pull request starts a review. |
@@ -39,7 +39,7 @@ Every rule ID is `tenkacloud-simulator/<rule>@v1.0`, and every description begin
 | `python-bare-except` | `.py` | CodeQuality | Medium | `except:` without a type |
 | `python-mutable-default` | `.py` | CodeQuality | Medium | An empty list or dictionary as a default argument |
 | `java-runtime-exec` | `.java` | Security | High | `getRuntime().exec(` |
-| `java-string-identity` | `.java` | CodeQuality | Medium | `==` or `!=` beside a string literal |
+| `java-string-identity` | `.java` | CodeQuality | Medium | `==` or `!=` beside a string literal, unless a method is called on the literal after the operator |
 | `java-print-stack-trace` | `.java` | CodeQuality | Low | `.printStackTrace()` |
 
 As the [user guide](https://docs.aws.amazon.com/codeguru/latest/reviewer-ug/create-code-reviews.html) says, only the language with more files is reviewed, and Java when both have the same number. Both analysis types run unless `AnalysisTypes` names one, a simulator choice. `MeteredLinesOfCodeCount` counts the reviewed lines that are neither blank nor only comment.
@@ -53,7 +53,7 @@ A review is stored as `Failed` with a `StateReason` and without recommendations 
 - a reviewed file is not UTF-8 text;
 - the branch exceeds a simulator limit: 100 files of the reviewed language, 1 MiB of their text, or 100 recommendations.
 
-A Region holds at most 100 associations and 100 reviews.
+A Region holds at most 100 associations and 100 reviews. Failed reviews count. No operation deletes a review, so CreateCodeReview first deletes the reviews older than 90 days, which ListCodeReviews no longer lists, with their recommendations; their names are free again. This is a simulator choice.
 
 ## Not implemented
 

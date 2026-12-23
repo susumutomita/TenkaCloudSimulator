@@ -123,4 +123,44 @@ func TestCodeGuruReviewerReviewsABranchOfAnAssociatedRepository(t *testing.T) {
 	if old := call("GET", "/codereviews?Type=RepositoryAnalysis", nil); len(old.body["CodeReviewSummaries"].([]any)) != 0 || found() != want {
 		t.Fatalf("after 90 days %s", old.raw)
 	}
+	// The next review makes room: the old ones go with their recommendations.
+	if supplied, err = associate(); err != nil {
+		t.Fatal(err)
+	}
+	association = supplied.AssociationARN
+	expect(t, review("first", "main"), 200, "")
+	expect(t, call("GET", path, nil), 404, "ResourceNotFoundException")
+	var reviews, recommendations int
+	if err := h.db.QueryRow("SELECT count(*) FILTER (WHERE kind='codeReview'), count(*) FILTER (WHERE kind='recommendation') FROM aws_catalog_resources").Scan(&reviews, &recommendations); err != nil || reviews != 1 || recommendations != 5 {
+		t.Fatalf("%d reviews and %d recommendations are left, %v", reviews, recommendations, err)
+	}
+
+	for _, line := range []struct{ language, text, want string }{
+		{".py", "def reset(self): self.items = []", ""},
+		{".py", "def same(a): return a == []", ""},
+		{".py", "def same(a, b=c == []): pass", ""},
+		{".py", "def add(x: Dict[str, int], at=(1, 2), seen = { }): pass", "python-mutable-default"},
+		{".py", "def add(item, seen=[],", "python-mutable-default"},
+		{".py", "def eval(self, x):", ""},
+		{".py", "class exec(Base): pass", ""},
+		{".py", "def eval(self, x): return eval(x)", "python-eval"},
+		{".py", "value = -exec (code)", "python-eval"},
+		{".py", "text = 'a \\\r\n shell=True'\r\n", ""},
+		{".java", `if (n == "abc".length())`, ""},
+		{".java", `if (false == "yes" .equals(v))`, ""},
+		{".java", `if (s == "abc" && t.isEmpty())`, "java-string-identity"},
+		{".java", `if ("abc" != s)`, "java-string-identity"},
+	} {
+		got := ""
+		for _, code := range cgrCode(line.text, line.language) {
+			for _, rule := range cgrRules {
+				if (rule.language == "" || rule.language == line.language) && rule.match.MatchString(code) {
+					got += rule.id
+				}
+			}
+		}
+		if got != line.want {
+			t.Errorf("%q reports %q, not %q", line.text, got, line.want)
+		}
+	}
 }
