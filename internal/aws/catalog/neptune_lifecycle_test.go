@@ -188,6 +188,20 @@ func TestNeptuneInstancesJoinOnlyARunningCluster(t *testing.T) {
 	h.neptuneInstance("g1", "graph").result(t, "CreateDBInstance")
 }
 
+func TestNeptuneClusterMembersAreThoseOfItsRegion(t *testing.T) {
+	h := newDocDBHarness(t)
+	const tokyo = "ap-northeast-1"
+	for _, region := range []string{"us-east-1", tokyo} {
+		h.docdbIn(region, "CreateDBCluster", "DBClusterIdentifier", "graph", "Engine", "neptune").result(t, "CreateDBCluster")
+	}
+	h.docdbIn(tokyo, "CreateDBInstance", "DBInstanceIdentifier", "g1", "DBInstanceClass", "db.r6g.large", "Engine", "neptune", "DBClusterIdentifier", "graph").result(t, "CreateDBInstance")
+	h.after(3 * time.Second)
+	expectFault(t, h.docdb("StopDBCluster", "DBClusterIdentifier", "graph"), 400, "InvalidDBInstanceState")
+	expectFault(t, h.docdbIn(tokyo, "DeleteDBCluster", "DBClusterIdentifier", "graph", "SkipFinalSnapshot", "true"), 400, "InvalidDBClusterStateFault")
+	h.docdb("DeleteDBCluster", "DBClusterIdentifier", "graph", "SkipFinalSnapshot", "true").result(t, "DeleteDBCluster")
+	h.docdbIn(tokyo, "StopDBCluster", "DBClusterIdentifier", "graph").result(t, "StopDBCluster")
+}
+
 func TestNeptuneCreateInstanceNeedsTheClusterPermission(t *testing.T) {
 	h := newDocDBHarness(t)
 	h.neptuneCluster("graph")
