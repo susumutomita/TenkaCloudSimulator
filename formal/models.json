@@ -68084,13 +68084,15 @@
         "PositionBudget",
         "RegionIsolation"
       ],
-      "limits": "The finite model checks ENTER and EXIT events against the membership kept for the retention window after the latest update, forgetting deleted geofences, refusal without side effects, authorization, the event log and position budgets and Region isolation. Geometry is abstracted as the set of geofences that hold a position; polygon and circle containment, position filtering, paging, the HTTP wire, SQLite and the console are exercised by the Go tests in internal/aws/catalog/location_test.go and location_boundaries_test.go, the server test and the SDK script.",
+      "limits": "The finite model checks ENTER and EXIT events against the membership kept for the retention window after the latest update, forgetting deleted geofences, refusal without side effects, authorization, the event log and position budgets and Region isolation. Geometry is abstracted as the set of geofences that hold a position; polygon and circle containment, position filtering, paging, the HTTP wire, SQLite and the console are exercised by the Go tests in internal/aws/catalog/location_test.go and location_boundaries_test.go, the server test and the SDK script. Place search over the operator's places is not modelled; internal/aws/catalog/location_places_test.go exercises it.",
       "source_scope": [
         "internal/aws/catalog/location_geofence.go",
         "internal/aws/catalog/location_geometry.go",
+        "internal/aws/catalog/location_places.go",
         "internal/aws/catalog/location_tracker.go",
         "internal/aws/catalog/location_test.go",
         "internal/aws/catalog/location_boundaries_test.go",
+        "internal/aws/catalog/location_places_test.go",
         "internal/aws/catalog/models/location.json",
         "internal/aws/catalog/services_network.go",
         "internal/aws/catalog/selection.json",

@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS aws_location_consumers(tracker TEXT NOT NULL REFERENC
 CREATE INDEX IF NOT EXISTS aws_location_consumers_collection ON aws_location_consumers(collection);
 CREATE TABLE IF NOT EXISTS aws_location_events(seq INTEGER PRIMARY KEY AUTOINCREMENT, region TEXT NOT NULL, at INTEGER NOT NULL, document TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS aws_location_events_region ON aws_location_events(region, seq);
+CREATE TABLE IF NOT EXISTS aws_location_places(seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, document TEXT NOT NULL);
 `
 
 const (
@@ -53,11 +54,11 @@ func locationNotFound(format string, args ...any) error {
 	return &fault{kind: "notfound", code: "ResourceNotFoundException", message: fmt.Sprintf(format, args...)}
 }
 
-// locationRow resolves a collection or tracker by its documented name only.
+// locationRow resolves a collection, tracker or place index by its documented name only.
 func (q *request) locationRow(db querier, kind, name string) (row, error) {
 	r, err := scanRow(db.QueryRow("SELECT "+columns+" FROM aws_catalog_resources WHERE service='location' AND region=? AND kind=? AND parent='' AND name=?", q.region, kind, name))
 	if errors.Is(err, sql.ErrNoRows) {
-		label := map[string]string{"geofenceCollection": "Geofence collection", "tracker": "Tracker"}[kind]
+		label := map[string]string{"geofenceCollection": "Geofence collection", "tracker": "Tracker", "placeIndex": "Place index"}[kind]
 		return row{}, locationNotFound("%s %s does not exist.", label, name)
 	}
 	return r, err

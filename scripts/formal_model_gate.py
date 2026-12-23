@@ -13796,6 +13796,8 @@ REQUIRED_SOURCE_SCOPES['LocationGeofenceEvents'] = {
     'internal/aws/catalog/location_tracker.go',
     'internal/aws/catalog/location_test.go',
     'internal/aws/catalog/location_boundaries_test.go',
+    'internal/aws/catalog/location_places.go',
+    'internal/aws/catalog/location_places_test.go',
     'internal/aws/catalog/models/location.json',
     'internal/aws/catalog/services_network.go',
     'internal/aws/catalog/selection.json',

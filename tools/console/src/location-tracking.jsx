@@ -159,8 +159,8 @@ export default function LocationTracking({region, request, onPending}) {
   const collectionOptions = collections.map(c => ({value: c.CollectionName, label: c.CollectionName}));
   const trackerOptions = trackers.map(k => ({value: k.TrackerName, label: k.TrackerName + ' (' + (k.PositionFiltering || 'TimeBased') + ')'}));
   const linkable = linkableCollections(collections, consumers.items);
-  return <Container header={<Header variant="h2" description={t('Geofences, device positions and ENTER and EXIT events evaluated locally. Events are kept here, not published to EventBridge. Maps, places and routes have no local map data.',
-    'ローカルで評価するジオフェンス、デバイス位置、ENTER と EXIT のイベント。イベントは EventBridge へ送信せずここに保持します。マップ、プレイス、ルートにはローカルの地図データがありません。')}
+  return <Container header={<Header variant="h2" description={t('Geofences, device positions and ENTER and EXIT events evaluated locally. Events are kept here, not published to EventBridge. Maps and routes have no local map data.',
+    'ローカルで評価するジオフェンス、デバイス位置、ENTER と EXIT のイベント。イベントは EventBridge へ送信せずここに保持します。マップとルートにはローカルの地図データがありません。')}
     actions={<Button disabled={busy} onClick={loadLists}>{t('Refresh', '更新')}</Button>}>{t('Geofences and trackers', 'ジオフェンスとトラッカー')}</Header>}>
     <SpaceBetween size="l">
       {listError && <Alert type="error">{listError}</Alert>}

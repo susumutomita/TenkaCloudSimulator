@@ -822,8 +822,6 @@ func TestLocationUnboundOperationsAnswerNotImplemented(t *testing.T) {
 	for _, c := range []struct{ method, path string }{
 		{"GET", "/maps/v0/maps/m/tiles/1/2/3"},
 		{"GET", "/maps/v0/maps/m/style-descriptor"},
-		{"POST", "/places/v0/indexes/i/search/text"},
-		{"GET", "/places/v0/indexes/i/places/p"},
 		{"POST", "/routes/v0/calculators/c/calculate/route"},
 		{"POST", "/geofencing/v0/collections/fences/forecast-geofence-events"},
 		{"POST", "/tracking/v0/trackers/fleet/positions/verify"},
