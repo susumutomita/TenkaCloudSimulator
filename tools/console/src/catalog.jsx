@@ -465,7 +465,8 @@ function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeReques
  const revision=useRef(0),alive=useRef(true),writer=useRef(null),currentNamedAuthority=useRef(null);
  // The work of the service's own panel, a read or a write, keeps the picker and
  // the actions of the list disabled. The panel stays on the page when the
- // resource tab moves, so only a write of this view holds the tabs.
+ // resource tab moves, so only a write of this view holds the tabs. A service
+ // with two panels shares one flag: the panel that ends first clears it.
  const busy=writing||panelPending;
  const onPanelPending=useCallback(value=>{if(alive.current)setPanelPending(value);onSaving(value)},[onSaving]);
  const service=namedReady?(services||[]).find(s=>s.model===model):undefined;

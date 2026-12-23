@@ -29,8 +29,8 @@ export default function DataSyncTransfers({region, request, onPending}) {
   const [feedback, setFeedback] = useState(null);
   const [busy, setBusy] = useState(false);
   const current = useRef(null);
-  // The parent passes a new onPending on every render; a ref keeps work
-  // stable so the initial load runs once.
+  // The ref keeps work stable whatever function the parent passes, so the
+  // initial load runs once.
   const pending = useRef(onPending);
   pending.current = onPending;
   useEffect(() => () => current.current?.abort(), []);
