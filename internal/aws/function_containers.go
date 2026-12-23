@@ -511,14 +511,15 @@ func (c *FunctionContainers) starting(f hostedFunction) *functionEnvironment {
 
 // room reports whether one more environment may start. It ends the one that
 // was idle for the longest time if there are too many, but not one that an event
-// waits for.
+// waits for. One that is ending already makes the room.
 func (c *FunctionContainers) room(f hostedFunction) bool {
-	own := 0
+	own, ending := 0, false
 	var oldest *functionEnvironment
 	for _, e := range c.environments {
 		if e.function.arn == f.arn {
 			own++
 		}
+		ending = ending || e.state == environmentClosing
 		if e.state == environmentWaiting && e.waiters == 0 && (oldest == nil || e.used.Before(oldest.used)) {
 			oldest = e
 		}
@@ -529,7 +530,7 @@ func (c *FunctionContainers) room(f hostedFunction) bool {
 	if len(c.environments) < environmentsInAll {
 		return true
 	}
-	if oldest != nil {
+	if oldest != nil && !ending {
 		c.retire(oldest)
 	}
 	return false

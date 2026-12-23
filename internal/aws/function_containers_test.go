@@ -759,6 +759,9 @@ func TestTheNumberOfContainers(t *testing.T) {
 	if c.room(tide) || c.environments[1].state != environmentWaiting || c.environments[3].state != environmentClosing || c.environments[5].state != environmentWaiting {
 		t.Error("not the container that waited for the longest time ends")
 	}
+	if c.room(tide) || c.environments[5].state != environmentWaiting {
+		t.Error("a second container ends although the first one makes room")
+	}
 	c.mu.Unlock()
 	c.workers.Wait()
 	if !c.room(tide) {
