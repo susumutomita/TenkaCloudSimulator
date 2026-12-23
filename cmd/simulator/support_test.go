@@ -85,6 +85,8 @@ func (o *startedOutput) Write(data []byte) (int, error) {
 	return o.Buffer.Write(data)
 }
 
+func (o *startedOutput) WriteString(text string) (int, error) { return o.Write([]byte(text)) }
+
 func canceled(t *testing.T) context.Context {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
