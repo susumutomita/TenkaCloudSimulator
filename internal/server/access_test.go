@@ -12,6 +12,35 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
+// Without a token the real routes answer only a plain read of one document URL
+// of AWS Artifact, and that read opens nothing without a seal of this process.
+func TestAccessWithoutATokenReachesOnlyTheArtifactDocumentHandler(t *testing.T) {
+	next, closeState, err := New(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = closeState() })
+	a, err := NewAccess(next, strings.Repeat("a", 64), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const document = catalog.ArtifactDocumentPath + "x"
+	// The MAC of an empty claim under a key of zero bytes.
+	const zeroKey = catalog.ArtifactDocumentPath + "6620b31f2924b8c01547745f41825d322336f83ebb13d723678789d554d8a3ef"
+	for request, code := range map[[2]string]int{
+		{"GET", document}: 403, {"HEAD", document}: 403, {"GET", zeroKey}: 403,
+		{"PUT", document}: 401, {"POST", document}: 401,
+		{"GET", document + "/y"}: 401, {"GET", document + "%2Fy"}: 401, {"GET", catalog.ArtifactDocumentPath + "%78"}: 401,
+		{"PUT", "/_simulator%2Fartifact%2Fdocuments%2Fx"}: 401, {"GET", "/_simulator%2Fartifact%2Fdocuments%2Fx"}: 401,
+	} {
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, httptest.NewRequest(request[0], "http://127.0.0.1:4566"+request[1], nil))
+		if w.Code != code {
+			t.Errorf("%s without a token: %d %s", request, w.Code, w.Body)
+		}
+	}
+}
+
 func TestAccessIdentityAndTeamBoundary(t *testing.T) {
 	operator := strings.Repeat("a", 64)
 	var seen string
@@ -43,12 +72,6 @@ func TestAccessIdentityAndTeamBoundary(t *testing.T) {
 	for _, token := range []string{operator, issued.AccessToken} {
 		if got := request(b, "GET", "/", "", token, nil); got.Code != 401 {
 			t.Fatal("cross-team token accepted", got)
-		}
-	}
-	// Only a document URL of AWS Artifact, one segment, is its own credential.
-	for path, code := range map[string]int{catalog.ArtifactDocumentPath + "seal": 204, catalog.ArtifactDocumentPath + "seal/x": 401, "/_simulator/artifact/documents": 401} {
-		if got := request(a, "GET", path, "", "", nil); got.Code != code {
-			t.Fatalf("%s without a token: %d", path, got.Code)
 		}
 	}
 	got := request(a, "GET", "/", "", issued.AccessToken, nil)

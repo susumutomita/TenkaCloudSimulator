@@ -46,7 +46,7 @@ type ArtifactCatalog struct {
 	// documents holds the term and the report document of each report ID, or none.
 	documents map[string]map[string]artifactDocument
 	digest    string
-	// key signs the term tokens and document URLs of this process.
+	// key signs the term tokens and document URLs of one engine: see initArtifact.
 	key [32]byte
 }
 
@@ -115,7 +115,6 @@ func parseArtifactCatalog(data []byte) (*ArtifactCatalog, error) {
 		return nil, err
 	}
 	catalog := &ArtifactCatalog{reports: []map[string]any{}, agreements: []map[string]any{}, documents: map[string]map[string]artifactDocument{}}
-	_, _ = rand.Read(catalog.key[:])
 	for name, value := range root {
 		items, isList := value.([]any)
 		if name != "reports" && name != "customerAgreements" || !isList {
@@ -275,20 +274,22 @@ func artifactReportARN(id, version string) string {
 	return "arn:aws:artifact:" + artifactReportRegion + "::report/" + id + ":" + version
 }
 
-// initArtifact keeps the operator catalog for reads and checks the part of
-// it that depends on the simulator account. It writes no row.
+// initArtifact keeps the operator catalog for reads, or an empty one without a
+// file, and checks the part of it that depends on the simulator account. Every
+// engine makes its own signing key, with or without a file. It writes no row.
 func (e *Engine) initArtifact() error {
-	catalog := e.cfg.Artifact
-	if catalog == nil {
-		catalog = &ArtifactCatalog{}
+	catalog := ArtifactCatalog{}
+	if e.cfg.Artifact != nil {
+		catalog = *e.cfg.Artifact
 	}
+	_, _ = rand.Read(catalog.key[:])
 	prefix := "arn:aws:artifact::" + e.cfg.Account + ":customer-agreement/"
 	for _, agreement := range catalog.agreements {
 		if arn, _ := agreement["arn"].(string); len(arn) <= len(prefix) || !strings.HasPrefix(arn, prefix) {
 			return fmt.Errorf("Artifact documents file: customer agreement %v needs an arn that begins with %s", agreement["id"], prefix)
 		}
 	}
-	e.artifact = catalog
+	e.artifact = &catalog
 	return nil
 }
 

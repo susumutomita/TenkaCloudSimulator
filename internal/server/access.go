@@ -113,6 +113,17 @@ func (a *Access) revokeBrowser(r *http.Request) {
 		delete(a.boundBrowsers, sha256.Sum256([]byte(cookie.Value)))
 	}
 }
+
+// isArtifactDocumentURL reports a read of one document URL of AWS Artifact.
+// That URL is its own credential, as a presigned URL is: the handler serves
+// only what a seal of this process opens. ServeMux routes by the escaped path,
+// so a path that is escaped in any way of its own is not a document URL: it
+// could reach another handler than the decoded path names.
+func isArtifactDocumentURL(r *http.Request) bool {
+	seal, ok := strings.CutPrefix(r.URL.Path, catalog.ArtifactDocumentPath)
+	return ok && !strings.Contains(seal, "/") && r.URL.RawPath == "" && (r.Method == http.MethodGet || r.Method == http.MethodHead)
+}
+
 func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.Path == "/_simulator/login" || r.URL.Path == "/_simulator/v1/capabilities" {
@@ -163,10 +174,7 @@ func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.next.ServeHTTP(w, r)
 		return
 	}
-	// A document URL of AWS Artifact is its own credential, as a presigned URL
-	// is: the handler serves only what a seal of this process opens. The one
-	// path segment after the prefix reaches no other resource.
-	if seal, ok := strings.CutPrefix(r.URL.Path, catalog.ArtifactDocumentPath); ok && !strings.Contains(seal, "/") {
+	if isArtifactDocumentURL(r) {
 		a.next.ServeHTTP(w, r)
 		return
 	}

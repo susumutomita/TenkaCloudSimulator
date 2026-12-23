@@ -125,8 +125,8 @@ func (e *Engine) ServeArtifactDocument(w http.ResponseWriter, r *http.Request) {
 
 // seal returns a text that opens one use of one report for one holder until a
 // time. A document URL has the holder "": whoever has the URL. The key is made
-// when the operator file is loaded and is never stored, so a seal is neither
-// kept anywhere nor valid after a restart. The text fits the pattern and the
+// when the engine starts and is never stored, so a seal is neither kept
+// anywhere nor valid after a restart. The text fits the pattern and the
 // length of the modeled termToken.
 func (c *ArtifactCatalog) seal(use, report, holder string, expires time.Time) string {
 	claim := fmt.Sprintf("%s_%s_%d_%s", use, report, expires.Unix(), rand.Text())
@@ -140,8 +140,10 @@ func (c *ArtifactCatalog) open(seal, holder string, now time.Time) (use, report 
 	if !hmac.Equal([]byte(strings.TrimPrefix(seal[cut:], "_")), []byte(c.mac(seal[:cut], holder))) {
 		return "", "", false
 	}
-	// Only seal makes a claim with a valid MAC, so it has its four parts.
 	claim := strings.Split(seal[:cut], "_")
+	if len(claim) != 4 {
+		return "", "", false
+	}
 	expires, err := strconv.ParseInt(claim[2], 10, 64)
 	return claim[0], claim[1], err == nil && now.Unix() < expires
 }

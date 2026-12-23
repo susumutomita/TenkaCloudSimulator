@@ -6082,7 +6082,7 @@
         "TokenBoundary",
         "UnknownNeverStatic"
       ],
-      "limits": "Original finite admission contract only. Host/origin and authentication results are trusted inputs from existing middleware; no token, browser session, DNS, URL decoding, HTTP parser, ServeMux canonicalization, filesystem, SQLite, rendering, JavaScript, or Chrome feature proof. Exact HTTP composition and negative path cases are separate Go tests. Only fixed static product assets are public; no service credentials or exercise state are represented.",
+      "limits": "Original finite admission contract only. Host/origin and authentication results are trusted inputs from existing middleware; no token, browser session, DNS, URL decoding, HTTP parser, ServeMux canonicalization, filesystem, SQLite, rendering, JavaScript, or Chrome feature proof. Exact HTTP composition and negative path cases are separate Go tests. Of the modeled paths only the fixed static product assets are public. The same middleware also admits one path that this model does not contain: a GET or HEAD of an AWS Artifact document URL, which carries its own signed credential; a Go test through the real routes covers it. No service credentials or exercise state are represented.",
       "source_scope": [
         "internal/server/landing.go",
         "internal/server/access.go",
