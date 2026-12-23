@@ -468,6 +468,12 @@ const failed = cause => new TypeError("fetch failed", {cause: typeof cause === "
 // Sends one request with the clients that tenka-egress.cjs watches.
 const send = ({href, protocol}, {method, cache, mode, signal}, given, bytes) => new Promise((resolve, reject) => {
   const headers = new Headers(given);
+  const refuse = (code, message) => reject(failed(Object.assign(new Error(message), {code})));
+  const sends = ["POST", "PUT", "PATCH"].includes(method);
+  const length = headers.get("content-length");
+  if (length !== null && !/^\d+$/.test(length)) return refuse("UND_ERR_INVALID_ARG", "invalid content-length header");
+  // Node.js takes 0 for no length if the method needs no body.
+  if (length !== null && bytes && Number(length) !== bytes.length && (sends || Number(length) > 0)) return refuse("UND_ERR_REQ_CONTENT_LENGTH_MISMATCH", "Request body length does not match content-length header");
   const usual = {
     accept: "*/*", "accept-language": "*", "sec-fetch-mode": mode, "user-agent": "node",
     "accept-encoding": headers.has("range") ? "identity" : protocol === "https:" ? "br, gzip, deflate" : "gzip, deflate",
@@ -475,8 +481,8 @@ const send = ({href, protocol}, {method, cache, mode, signal}, given, bytes) => 
     ...(cache === "no-cache" && {"cache-control": "max-age=0"}),
   };
   for (const [name, value] of Object.entries(usual)) if (!headers.has(name)) headers.set(name, value);
-  headers.delete("host");
-  if (bytes || ["POST", "PUT", "PATCH"].includes(method)) headers.set("content-length", bytes?.length ?? 0);
+  for (const name of ["host", "content-length"]) headers.delete(name);
+  if (bytes || sends) headers.set("content-length", bytes?.length ?? 0);
   const stop = () => {
     reject(signal.reason);
     request.destroy();

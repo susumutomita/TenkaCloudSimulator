@@ -1066,6 +1066,17 @@ const fetches = {
     const {headers} = await (await fetch(origin, init)).json();
     return ["pragma", "cache-control", "accept-encoding", "content-length"].map(name => headers[name] ?? "none");
   })),
+  "fetch and a content-length of the caller": async () => {
+    const seen = [];
+    for (const [method, body] of [["GET"], ["POST"], ["POST", "abc"], ["POST", ""], ["DELETE"], ["DELETE", "abc"], ["PUT", () => stream([bytes("a"), bytes("bc")])]]) {
+      for (const length of ["3", "5", "text", ""]) seen.push(await reason(async () => {
+        const response = await fetch(origin, {method, body: typeof body === "function" ? body() : body, duplex: "half", headers: {"content-length": length}});
+        const {headers, body: sent} = await response.json();
+        return [method, sent, headers["content-length"] ?? "none"];
+      }));
+    }
+    return [...seen, await told("/", {method: "DELETE", body: "abc", headers: {"content-length": "0"}})];
+  },
   "fetch sends a body that fails": async () => {
     const wrong = new RangeError("broken");
     return reason(() => fetch(origin, {method: "POST", body: stream([bytes("a")], wrong), duplex: "half"}));
