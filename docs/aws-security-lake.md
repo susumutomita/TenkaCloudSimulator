@@ -14,7 +14,7 @@ The local service keeps one data lake per Region, AWS and custom log sources, an
 ## Subscriber access
 
 - **Role.** A subscriber with access type `S3` gets the role `AmazonSecurityLake-<subscriberId>` (`roleArn`). It trusts the root of the subscriber's account under `sts:ExternalId`, as the User Guide describes ([data access](https://docs.aws.amazon.com/security-lake/latest/userguide/subscriber-data-access.html)), and allows `s3:GetObject` and `s3:GetObjectVersion` on the prefixes of the subscriber's sources. The local STS, IAM and S3 enforce it. There is no `s3:ListBucket`, because it would show the keys of other sources; the notification names the key.
-- **Changes.** UpdateSubscriber rewrites the role, or creates it for a subscriber that has none, such as one that an earlier version stored. DeleteSubscriber deletes the role and the queue. A data lake that is deleted and created again gets a new bucket, and its subscribers are moved to it.
+- **Changes.** UpdateSubscriber rewrites the role, or creates it if it is missing, because an earlier version stored the subscriber or someone deleted the role in IAM. No other operation creates a missing role: CreateSubscriberNotification is then `BadRequestException`, and a new data lake leaves that subscriber as it is. DeleteSubscriber deletes the role and the queue. A data lake that is deleted and created again gets a new bucket, and its subscribers are moved to it.
 - **Notification.** [CreateSubscriberNotification](https://docs.aws.amazon.com/security-lake/latest/APIReference/API_CreateSubscriberNotification.html) with `sqsNotificationConfiguration` creates the queue `AmazonSecurityLake-<subscriberId>-Main-Queue` and lets the role poll it. Each new object of a collected source sends the documented message, without `request-id`. A full or deleted queue misses it.
 - **How to read.** Call AssumeRole with the external ID and use the credentials for GetObject. The local S3 refuses `x-amz-checksum-mode`, so boto3 needs `response_checksum_validation='when_required'`. The simulator's operator SDK key belongs to account `999999999999`. The local SQS does not accept the credentials of AssumeRole; poll it with an access token that is bound to the role name.
 
@@ -46,11 +46,25 @@ The local service keeps one data lake per Region, AWS and custom log sources, an
 
 ## Shared rules
 
-- IAM checks follow the [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/securitylake/securitylake.json): the `securitylake:<Operation>` action on the data-lake ARN of each Region the call names (or of the request's Region), on the subscriber ARN for subscriber reads and writes, and on `*` for CreateSubscriber, ListDataLakes, ListLogSources and ListSubscribers, as the reference lists no resource for them. As a simulator choice, `iam:PassRole` is checked on every role ARN the call stores: `metaStoreManagerRoleArn` and replication roles (CreateDataLake and UpdateDataLake) and the crawler role (CreateCustomLogSource). For a subscriber with S3 access the caller also needs the permissions that the User Guide [lists](https://docs.aws.amazon.com/security-lake/latest/userguide/prereqs-creating-subscriber.html): on the role, `iam:CreateRole` and `iam:PutRolePolicy` (CreateSubscriber), `iam:PutRolePolicy` (UpdateSubscriber, with `iam:CreateRole` if there is no role yet, and both notification operations) or `iam:DeleteRolePolicy` (DeleteSubscriber); on the queue, `sqs:CreateQueue` or `sqs:DeleteQueue`. `securitylake:TagResource` is also checked when CreateDataLake or CreateSubscriber carries tags. Authorization runs before anything is read, so a denied caller cannot learn whether a subscriber exists.
+- IAM checks follow the [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/securitylake/securitylake.json): the `securitylake:<Operation>` action on the data-lake ARN of each Region the call names (or of the request's Region), on the subscriber ARN for subscriber reads and writes, and on `*` for CreateSubscriber, ListDataLakes, ListLogSources and ListSubscribers, as the reference lists no resource for them. As a simulator choice, `iam:PassRole` is checked on every role ARN the call stores: `metaStoreManagerRoleArn` and replication roles (CreateDataLake and UpdateDataLake) and the crawler role (CreateCustomLogSource). [IAM actions for S3 access](#iam-actions-for-s3-access) lists what the subscriber operations check besides. `securitylake:TagResource` is also checked when CreateDataLake or CreateSubscriber carries tags. The `securitylake` check runs before anything is read, so a denied caller cannot learn whether a subscriber exists.
 - Errors use the modeled codes and the API reference's statuses: `BadRequestException` 400, `AccessDeniedException` 403, `ResourceNotFoundException` 404 (with `resourceName`), `ConflictException` 409 (with `resourceName`). `resourceType` is never filled, because the reference lists no values for it.
 - Control characters in any text member are `BadRequestException`.
 - Pages hold `maxResults` items, or 100 when it is omitted (a simulator choice). A `nextToken` is bound to the operation, the Region and the filters; any other token is `BadRequestException`.
 - State is kept in SQLite across restarts, and every write is one transaction. One worker looks for new events every second.
+
+## IAM actions for S3 access
+
+Security Lake makes a role and a queue in the account for a subscriber with access type `S3`. The caller therefore needs the following actions besides the `securitylake` action. They come from the permissions that the User Guide [lists](https://docs.aws.amazon.com/security-lake/latest/userguide/prereqs-creating-subscriber.html).
+
+**Three existing operations need more than before.** Earlier versions checked only the `securitylake` action. A policy that grants only `securitylake:*` now gets `AccessDeniedException` from them for a subscriber with S3 access. Without S3 access, nothing changes.
+
+| Operation | On the role `AmazonSecurityLake-<subscriberId>` | On the queue |
+| --- | --- | --- |
+| CreateSubscriber (needs more than before) | `iam:CreateRole`, `iam:PutRolePolicy` | |
+| UpdateSubscriber (needs more than before) | `iam:PutRolePolicy`; also `iam:CreateRole` if the role does not exist at that moment | |
+| DeleteSubscriber (needs more than before) | `iam:DeleteRolePolicy`, if the subscriber was given a role | `sqs:DeleteQueue`, if it has a notification |
+| CreateSubscriberNotification (new) | `iam:PutRolePolicy` | `sqs:CreateQueue` |
+| DeleteSubscriberNotification (new) | `iam:PutRolePolicy` | `sqs:DeleteQueue` |
 
 ## Use
 

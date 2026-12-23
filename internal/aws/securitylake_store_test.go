@@ -3,6 +3,7 @@ package aws
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -119,6 +120,23 @@ func TestSecurityLakeSubscriberReadsOnlyItsSources(t *testing.T) {
 
 	call(admin, "PUT", path, `{"sources":[{"customLogSource":{"sourceName":"app"}}]}`, 200)
 	access("s3:GetObject", bucket+"/"+key, "implicitDeny")
+	access("s3:GetObject", bucket+"/ext/app/record", "allowed")
+
+	// Only a caller with iam:CreateRole brings back a role deleted in IAM.
+	if err := errors.Join(roles.DeletePolicy(t.Context(), roleName, slRolePolicy), roles.Delete(t.Context(), roleName)); err != nil {
+		t.Fatal(err)
+	}
+	policy, _ = core.ParsePolicy([]byte(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["securitylake:*","iam:PutRolePolicy","sqs:*"],"Resource":"*"}]}`))
+	if err := identities.Set("maker", policy); err != nil {
+		t.Fatal(err)
+	}
+	call("maker", "PUT", path, `{"subscriberName":"renamed"}`, 403)
+	call("maker", "DELETE", path+"/notification", "", 200)
+	call("maker", "POST", path+"/notification", `{"configuration":{"sqsNotificationConfiguration":{}}}`, 400)
+	if _, err := roles.Get(t.Context(), roleName); !slMissing(err) {
+		t.Fatalf("a caller without iam:CreateRole made the role: %v", err)
+	}
+	call(admin, "PUT", path, `{"subscriberName":"renamed"}`, 200)
 	access("s3:GetObject", bucket+"/ext/app/record", "allowed")
 	call(admin, "DELETE", path, "", 200)
 	if _, err := roles.Get(t.Context(), roleName); !slMissing(err) {

@@ -21,21 +21,31 @@ var LocalSecurityLake = &catalog.SecurityLakeResources{
 	Bucket: func(ctx context.Context, tx *sql.Tx, region, bucket string) error {
 		return slRefusal(s3CreateBucket(&s3RequestTx{Tx: tx, context: ctx}, bucket, region))
 	},
-	Grant: func(ctx context.Context, tx *sql.Tx, role, trust, policy string) error {
+	RoleExists: func(ctx context.Context, db *sql.DB, role string) (bool, error) {
+		_, err := iamReadRole(ctx, db, role, false)
+		if slMissing(err) {
+			return false, nil
+		}
+		return err == nil, err
+	},
+	Grant: func(ctx context.Context, tx *sql.Tx, role, trust, policy string, create bool) (bool, error) {
 		err := slReplaceTrust(ctx, tx, role, trust)
 		if slMissing(err) {
+			if !create {
+				return false, nil
+			}
 			_, err = iamCreateRoleTx(ctx, tx, role, trust, "Security Lake subscriber access", 3600, "")
 		}
 		if err != nil {
-			return slRefusal(err)
+			return false, slRefusal(err)
 		}
 		if policy != "" {
-			return slRefusal(iamPutRolePolicyTx(ctx, tx, role, slRolePolicy, policy))
+			return true, slRefusal(iamPutRolePolicyTx(ctx, tx, role, slRolePolicy, policy))
 		}
 		if err = iamDeleteRolePolicyTx(ctx, tx, role, slRolePolicy); slMissing(err) {
-			return nil
+			return true, nil
 		}
-		return slRefusal(err)
+		return true, slRefusal(err)
 	},
 	Revoke: func(ctx context.Context, tx *sql.Tx, role string) error {
 		if err := iamDeleteRolePolicyTx(ctx, tx, role, slRolePolicy); err != nil && !slMissing(err) {

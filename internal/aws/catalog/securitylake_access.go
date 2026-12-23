@@ -16,9 +16,14 @@ type SecurityLakeResources struct {
 	// Objects writes records to the bucket.
 	Objects B2BIObjects
 	Bucket  func(ctx context.Context, tx *sql.Tx, region, bucket string) error
-	// Grant creates the role or replaces its trust and its permissions. An
-	// empty policy leaves the role without permissions.
-	Grant func(ctx context.Context, tx *sql.Tx, role, trust, policy string) error
+	// RoleExists reports whether the role is there now. Anyone who may delete
+	// roles can delete it in IAM.
+	RoleExists func(ctx context.Context, db *sql.DB, role string) (bool, error)
+	// Grant replaces the trust and the permissions of the role. An empty policy
+	// leaves the role without permissions. Only with create, which needs a
+	// caller with iam:CreateRole, does it make a role that is missing;
+	// otherwise it changes nothing and reports false.
+	Grant func(ctx context.Context, tx *sql.Tx, role, trust, policy string, create bool) (granted bool, err error)
 	// Revoke deletes the role. A role that is gone is no refusal.
 	Revoke func(ctx context.Context, tx *sql.Tx, role string) error
 	Queue  func(ctx context.Context, tx *sql.Tx, region, queue string) error
@@ -67,8 +72,9 @@ func slBucketARN(tx querier, region string) (string, error) {
 }
 
 // slGiveBucket creates the bucket of a data lake that has none and moves the
-// roles of the Region's subscribers to it. It gives no new role, because only
-// the subscriber operations check that the caller may.
+// roles of the Region's subscribers to it. It makes no role, because it does
+// not check that the caller may: a subscriber whose role is missing stays as
+// it is until UpdateSubscriber.
 func (q *request) slGiveBucket(tx *sql.Tx, l *slLake) error {
 	if q.e.cfg.SecurityLake == nil || l.document["s3BucketArn"] != nil {
 		return nil
@@ -93,7 +99,11 @@ func (q *request) slGiveBucket(tx *sql.Tx, l *slLake) error {
 		if sub.document["roleArn"] == nil {
 			continue
 		}
-		if err := q.slGrant(tx, sub, arn); err != nil {
+		err := q.slGrant(tx, sub, arn, false)
+		if errors.Is(err, errSLRoleGone) {
+			continue
+		}
+		if err != nil {
 			return err
 		}
 		if err := q.slWriteSubscriber(tx, sub, false); err != nil {
@@ -139,10 +149,31 @@ func (q *request) slCheckS3Access(accessTypes, identity any) error {
 	return slBad("S3 access needs the 12-digit account ID of the subscriber as principal; the simulator gives no role to a service.")
 }
 
+// errSLRoleGone says that the role of a subscriber is missing and that the
+// caller was not checked for iam:CreateRole.
+var errSLRoleGone = errors.New("the role of the subscriber does not exist")
+
+// slRoleMissing reports whether a grant to the subscriber would make its role.
+func (q *request) slRoleMissing(id string) (bool, error) {
+	if q.e.cfg.SecurityLake == nil {
+		return false, nil
+	}
+	exists, err := q.e.cfg.SecurityLake.RoleExists(q.ctx, q.e.store.db, slRoleName(id))
+	return !exists, err
+}
+
 // slGrant gives a subscriber with S3 access the role of its account and external
 // ID. The role reads the objects of exactly the subscriber's sources and, with a
-// notification, the messages of its queue.
-func (q *request) slGrant(tx *sql.Tx, sub *slSubscriber, bucketARN string) error {
+// notification, the messages of its queue. An empty bucketARN means the bucket
+// of the Region's data lake. The caller passes create only after a check of
+// iam:CreateRole; without it a missing role is errSLRoleGone.
+func (q *request) slGrant(tx *sql.Tx, sub *slSubscriber, bucketARN string, create bool) error {
+	if bucketARN == "" {
+		var err error
+		if bucketARN, err = slBucketARN(tx, sub.region); err != nil {
+			return err
+		}
+	}
 	if bucketARN == "" {
 		// Without a data lake a subscriber keeps the bucket it had.
 		bucketARN = slString(sub.document["s3BucketArn"])
@@ -176,8 +207,12 @@ func (q *request) slGrant(tx *sql.Tx, sub *slSubscriber, bucketARN string) error
 			return err
 		}
 	}
-	if err := q.e.cfg.SecurityLake.Grant(q.ctx, tx, slRoleName(sub.id), trust, policy); err != nil {
+	granted, err := q.e.cfg.SecurityLake.Grant(q.ctx, tx, slRoleName(sub.id), trust, policy, create)
+	if err != nil {
 		return slRefused(err)
+	}
+	if !granted {
+		return errSLRoleGone
 	}
 	sub.document["roleArn"], sub.document["s3BucketArn"], sub.document["subscriberStatus"] = q.slRoleARN(sub.id), bucketARN, "ACTIVE"
 	return nil
@@ -199,6 +234,7 @@ func (q *request) slAuthorizeGrant(resource string, actions ...string) error {
 
 // slNotification implements CreateSubscriberNotification and
 // DeleteSubscriberNotification: an SQS queue that the subscriber's role polls.
+// Neither makes a role that was deleted in IAM.
 func (q *request) slNotification() (map[string]any, error) {
 	id := slString(q.input["subscriberId"])
 	create := q.op.Name == "CreateSubscriberNotification"
@@ -245,7 +281,11 @@ func (q *request) slNotification() (map[string]any, error) {
 		if err != nil {
 			return slRefused(err)
 		}
-		if err := q.slGrant(tx, sub, ""); err != nil {
+		err = q.slGrant(tx, sub, "", false)
+		if errors.Is(err, errSLRoleGone) && create {
+			return slBad("The role of the subscriber was deleted, so nobody could poll the queue. UpdateSubscriber creates the role again.")
+		}
+		if err != nil && !errors.Is(err, errSLRoleGone) {
 			return err
 		}
 		sub.document["updatedAt"] = q.slStamp()

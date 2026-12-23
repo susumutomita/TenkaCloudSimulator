@@ -216,11 +216,7 @@ func (q *request) slCreateSubscriber() (map[string]any, error) {
 			return err
 		}
 		sub.document["sources"] = resolved
-		bucketARN, err := slBucketARN(tx, q.region)
-		if err != nil {
-			return err
-		}
-		if err := q.slGrant(tx, sub, bucketARN); err != nil {
+		if err := q.slGrant(tx, sub, "", true); err != nil {
 			return err
 		}
 		if sub.seq, err = nextSeq(tx); err != nil {
@@ -266,9 +262,14 @@ func (q *request) slUpdateSubscriber() (map[string]any, error) {
 	if err := q.slCheckS3Access(sub.document["accessTypes"], q.input["subscriberIdentity"]); err != nil {
 		return nil, err
 	}
+	// The role itself decides, not the stored roleArn: it can be deleted in IAM.
+	roleMissing := false
 	if slAsksS3(sub.document["accessTypes"]) {
+		if roleMissing, err = q.slRoleMissing(id); err != nil {
+			return nil, err
+		}
 		actions := []string{"iam:PutRolePolicy"}
-		if sub.document["roleArn"] == nil {
+		if roleMissing {
 			actions = append(actions, "iam:CreateRole")
 		}
 		if err := q.slAuthorizeGrant(q.slRoleARN(id), actions...); err != nil {
@@ -292,11 +293,11 @@ func (q *request) slUpdateSubscriber() (map[string]any, error) {
 			}
 			sub.document["sources"] = resolved
 		}
-		bucketARN, err := slBucketARN(tx, q.region)
-		if err != nil {
-			return err
+		err = q.slGrant(tx, sub, "", roleMissing)
+		if errors.Is(err, errSLRoleGone) {
+			return slConflict("The role of the subscriber was deleted during the request. Send it again.", id)
 		}
-		if err := q.slGrant(tx, sub, bucketARN); err != nil {
+		if err != nil {
 			return err
 		}
 		sub.document["updatedAt"] = q.slStamp()
