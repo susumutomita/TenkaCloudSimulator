@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/retention"
 )
 
 // An operation without an end is PENDING. It waits for its instance or, if
@@ -397,8 +399,7 @@ func (e *Engine) record(tx *sql.Tx, r *row, kind string, child int64, ended stri
 		r.project, op.id, op.kind, op.target, r.seq, child, op.created, op.ended); err != nil {
 		return nil, err
 	}
-	_, err := tx.Exec("DELETE FROM gcp_sql_operations WHERE ended<>'' AND seq<=(SELECT max(seq) FROM gcp_sql_operations)-?", maxOperations)
-	return op.show(r.project), err
+	return op.show(r.project), retention.Newest(tx, "gcp_sql_operations", r.project, maxOperations, "ended<>''")
 }
 
 // begin records an operation that needs the database server.

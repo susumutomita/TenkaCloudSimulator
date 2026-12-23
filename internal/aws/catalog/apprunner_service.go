@@ -14,17 +14,22 @@ import (
 )
 
 // App Runner services keep their configuration in aws_catalog_resources (kind
-// "service") and their asynchronous operations in aws_apprunner_operations.
-// No source is fetched, built or run: an operation is a control-plane record
-// that stays IN_PROGRESS for a fixed window of the engine clock and is
-// SUCCEEDED afterwards. The status of a service is derived on read from its
-// newest operation, so no background work exists and a restart changes
-// nothing.
+// "service") and their asynchronous operations in aws_apprunner_operations. An
+// operation that deploys a version has a row in aws_apprunner_deployments, which
+// apprunner_runs.go ends with the result of a real health check. The others
+// (pause, delete and every operation of an earlier version of the simulator) stay
+// IN_PROGRESS for a fixed window of the engine clock and are SUCCEEDED
+// afterwards. The status of a service is derived on read from its newest
+// operation and from whether it has a healthy version.
 const appRunnerSchema = `
 CREATE TABLE IF NOT EXISTS aws_apprunner_operations(
  service_arn TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE,
  seq INTEGER NOT NULL, id TEXT NOT NULL UNIQUE, type TEXT NOT NULL, started_ms INTEGER NOT NULL,
- PRIMARY KEY(service_arn, seq));`
+ PRIMARY KEY(service_arn, seq));
+CREATE TABLE IF NOT EXISTS aws_apprunner_deployments(
+ operation_id TEXT PRIMARY KEY REFERENCES aws_apprunner_operations(id) ON DELETE CASCADE,
+ ended_ms INTEGER, failed INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS aws_apprunner_deployments_open ON aws_apprunner_deployments(operation_id) WHERE ended_ms IS NULL;`
 
 const (
 	// appRunnerWindow is the simulator's choice: the official API documents no duration.
@@ -88,6 +93,9 @@ func appRunnerCheckSource(source map[string]any) error {
 		return arInvalid("AuthenticationConfiguration.AccessRoleArn is required for an ECR image repository.")
 	}
 	if configuration := arObject(image["ImageConfiguration"]); configuration != nil {
+		if _, reserved := arObject(configuration["RuntimeEnvironmentVariables"])["PORT"]; reserved {
+			return arInvalid("PORT is a reserved environment variable of App Runner.")
+		}
 		if port, ok := configuration["Port"].(string); ok {
 			n, _ := strconv.Atoi(port)
 			if !appRunnerPort.MatchString(port) || n < 1 || n > 65535 {
@@ -182,56 +190,92 @@ func appRunnerCheckTags(input map[string]any) error {
 	return nil
 }
 
-func appRunnerCheckUpdate(input map[string]any) error {
-	if len(input) < 2 {
-		return arInvalid("UpdateService needs at least one configuration member to change.")
-	}
-	return appRunnerCheckConfiguration(input)
-}
-
 // ---- operations ----------------------------------------------------------
 
 type arOperation struct {
 	Seq       int64
 	ID, Type  string
 	StartedMS int64
+	// Deploys is set for an operation whose end the worker records in EndedMS.
+	Deploys bool
+	EndedMS sql.NullInt64
+	Failed  bool
 }
 
-func (o arOperation) endedMS() int64 { return o.StartedMS + appRunnerWindow.Milliseconds() }
+// appRunnerOperationsOf selects the operations of one service.
+const appRunnerOperationsOf = `SELECT o.seq,o.id,o.type,o.started_ms,d.operation_id IS NOT NULL,d.ended_ms,COALESCE(d.failed,0)
+ FROM aws_apprunner_operations o LEFT JOIN aws_apprunner_deployments d ON d.operation_id=o.id WHERE o.service_arn=?`
+
+func (o *arOperation) scan(s scanner) error {
+	return s.Scan(&o.Seq, &o.ID, &o.Type, &o.StartedMS, &o.Deploys, &o.EndedMS, &o.Failed)
+}
+
+func (o arOperation) endedMS() int64 {
+	if o.Deploys {
+		return o.EndedMS.Int64
+	}
+	return o.StartedMS + appRunnerWindow.Milliseconds()
+}
+
 func (o arOperation) finished(nowMS int64) bool {
+	if o.Deploys {
+		return o.EndedMS.Valid
+	}
 	return nowMS >= o.endedMS()
 }
 
 func (o arOperation) status(nowMS int64) string {
-	if o.finished(nowMS) {
-		return "SUCCEEDED"
+	switch {
+	case !o.finished(nowMS):
+		return "IN_PROGRESS"
+	case o.Failed:
+		return "FAILED"
 	}
-	return "IN_PROGRESS"
+	return "SUCCEEDED"
+}
+
+// appRunnerLiveInstance reports whether a deployment of the service ever passed
+// its health check. A service of an earlier version of the simulator has none.
+func appRunnerLiveInstance(service row) bool { return service.Document["_instance"] != nil }
+
+// serves reports whether a service with this newest operation answers requests.
+// The live version stays while another one is deployed.
+func (o arOperation) serves(service row) bool {
+	switch o.Type {
+	case "PAUSE_SERVICE", "DELETE_SERVICE":
+		return false
+	case "RESUME_SERVICE":
+		return o.EndedMS.Valid && !o.Failed
+	}
+	return appRunnerLiveInstance(service)
 }
 
 // appRunnerStatus is the service status implied by its newest operation.
-func appRunnerStatus(latest arOperation, nowMS int64) string {
+func appRunnerStatus(latest arOperation, service row, nowMS int64) string {
 	switch {
 	case !latest.finished(nowMS):
 		return "OPERATION_IN_PROGRESS"
-	case latest.Type == "PAUSE_SERVICE":
+	case latest.Type == "PAUSE_SERVICE" || latest.Type == "RESUME_SERVICE" && latest.Failed:
 		return "PAUSED"
 	case latest.Type == "DELETE_SERVICE":
 		return "DELETED"
+	case !latest.serves(service):
+		return "CREATE_FAILED"
 	}
 	return "RUNNING"
 }
 
 func appRunnerLatest(db querier, arn string) (arOperation, error) {
 	var o arOperation
-	err := db.QueryRow("SELECT seq,id,type,started_ms FROM aws_apprunner_operations WHERE service_arn=? ORDER BY seq DESC LIMIT 1", arn).Scan(&o.Seq, &o.ID, &o.Type, &o.StartedMS)
+	err := o.scan(db.QueryRow(appRunnerOperationsOf+" ORDER BY o.seq DESC LIMIT 1", arn))
 	if errors.Is(err, sql.ErrNoRows) {
 		return o, errors.New("App Runner service has no operation record; preserved for explicit repair")
 	}
 	return o, err
 }
 
-// appRunnerRecord appends an operation inside the transaction that changes the service.
+// appRunnerRecord appends an operation inside the transaction that changes the
+// service. One that starts instances is a deployment, which the worker ends.
 func appRunnerRecord(tx *sql.Tx, arn, kind string, nowMS int64) (string, error) {
 	id, err := newID("uuid", "")
 	if err != nil {
@@ -243,6 +287,11 @@ func appRunnerRecord(tx *sql.Tx, arn, kind string, nowMS int64) (string, error) 
 	}
 	if err := exactlyOne(tx.Exec("INSERT INTO aws_apprunner_operations(service_arn,seq,id,type,started_ms) VALUES(?,?,?,?,?)", arn, seq, id, kind, nowMS)); err != nil {
 		return "", err
+	}
+	if kind != "PAUSE_SERVICE" && kind != "DELETE_SERVICE" {
+		if err := exactlyOne(tx.Exec("INSERT INTO aws_apprunner_deployments(operation_id) VALUES(?)", id)); err != nil {
+			return "", err
+		}
 	}
 	_, err = tx.Exec("DELETE FROM aws_apprunner_operations WHERE service_arn=? AND seq<=?", arn, seq-appRunnerOperationsKept)
 	return id, err
@@ -284,8 +333,9 @@ func appRunnerLive(db querier, region string, deletedBefore int64) ([]row, error
 func appRunnerUses(db querier, region, arn string, deletedBefore int64) (bool, error) {
 	var used bool
 	err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM aws_catalog_resources WHERE service='apprunner' AND region=? AND kind='service' AND NOT `+appRunnerDeleted+`
- AND (json_extract(document,'$.AutoScalingConfigurationArn')=? OR json_extract(document,'$.NetworkConfiguration.EgressConfiguration.VpcConnectorArn')=? OR json_extract(document,'$.ObservabilityConfiguration.ObservabilityConfigurationArn')=?))`,
-		region, deletedBefore, arn, arn, arn).Scan(&used)
+ AND (json_extract(document,'$.AutoScalingConfigurationArn')=? OR json_extract(document,'$.NetworkConfiguration.EgressConfiguration.VpcConnectorArn')=? OR json_extract(document,'$.ObservabilityConfiguration.ObservabilityConfigurationArn')=?
+ OR json_extract(document,'$._rollback.AutoScalingConfigurationArn')=? OR json_extract(document,'$._rollback.NetworkConfiguration.EgressConfiguration.VpcConnectorArn')=? OR json_extract(document,'$._rollback.ObservabilityConfiguration.ObservabilityConfigurationArn')=?))`,
+		region, deletedBefore, arn, arn, arn, arn, arn, arn).Scan(&used)
 	return used, err
 }
 
@@ -499,7 +549,7 @@ func (q *request) appRunnerView(db querier, r row, summary bool) (map[string]any
 		return nil, err
 	}
 	nowMS := q.now().UnixMilli()
-	status := appRunnerStatus(latest, nowMS)
+	status := appRunnerStatus(latest, r, nowMS)
 	out := map[string]any{"Status": status}
 	members := []string{"ServiceName", "ServiceId", "ServiceArn", "ServiceUrl", "CreatedAt"}
 	if !summary {
@@ -712,7 +762,7 @@ func (q *request) appRunnerChange(arn string) (map[string]any, error) {
 	}
 	kinds := map[string]string{"UpdateService": "UPDATE_SERVICE", "PauseService": "PAUSE_SERVICE", "ResumeService": "RESUME_SERVICE", "DeleteService": "DELETE_SERVICE", "StartDeployment": "START_DEPLOYMENT"}
 	// The statuses from which each operation is documented to run.
-	from := map[string][]string{"UpdateService": {"RUNNING"}, "PauseService": {"RUNNING"}, "ResumeService": {"PAUSED"}, "DeleteService": {"RUNNING", "PAUSED"}, "StartDeployment": {"RUNNING"}}
+	from := map[string][]string{"UpdateService": {"RUNNING", "CREATE_FAILED"}, "PauseService": {"RUNNING"}, "ResumeService": {"PAUSED"}, "DeleteService": {"RUNNING", "PAUSED", "CREATE_FAILED"}, "StartDeployment": {"RUNNING"}}
 	var current row
 	var operation string
 	var view map[string]any
@@ -726,7 +776,7 @@ func (q *request) appRunnerChange(arn string) (map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		status := appRunnerStatus(latest, nowMS)
+		status := appRunnerStatus(latest, current, nowMS)
 		allowed := false
 		for _, candidate := range from[q.op.Name] {
 			allowed = allowed || candidate == status
@@ -735,6 +785,11 @@ func (q *request) appRunnerChange(arn string) (map[string]any, error) {
 			return arState("%s cannot run while the service status is %s.", q.op.Name, status)
 		}
 		if q.op.Name == "UpdateService" {
+			// A failed service is rebuilt by an update with or without changes.
+			if len(q.input) < 2 && status != "CREATE_FAILED" {
+				return arInvalid("UpdateService needs at least one configuration member to change.")
+			}
+			appRunnerKeep(current.Document)
 			if err := q.appRunnerApply(tx, current.Document, q.input); err != nil {
 				return err
 			}
@@ -827,7 +882,7 @@ func (q *request) appRunnerOperations() (map[string]any, error) {
 	if !bounded {
 		cursor = 1 << 62
 	}
-	rows, err := q.e.store.db.QueryContext(q.ctx, "SELECT seq,id,type,started_ms FROM aws_apprunner_operations WHERE service_arn=? AND seq<? ORDER BY seq DESC", found.ARN, cursor)
+	rows, err := q.e.store.db.QueryContext(q.ctx, appRunnerOperationsOf+" AND o.seq<? ORDER BY o.seq DESC", found.ARN, cursor)
 	if err != nil {
 		return nil, err
 	}
@@ -836,7 +891,7 @@ func (q *request) appRunnerOperations() (map[string]any, error) {
 	items, next, last := []any{}, "", int64(0)
 	for rows.Next() {
 		var o arOperation
-		if err := rows.Scan(&o.Seq, &o.ID, &o.Type, &o.StartedMS); err != nil {
+		if err := o.scan(rows); err != nil {
 			return nil, err
 		}
 		if limit > 0 && len(items) == limit {

@@ -19,8 +19,8 @@ func TestAgentCoreSessionsRunTheStoredCode(t *testing.T) {
 	object, during := "", func(context.Context) {}
 	h.engine.cfg.AgentCore = &AgentCoreRunner{
 		Role: func(context.Context, *sql.Tx, string) error { return nil },
-		Code: func(_ context.Context, _ *sql.Tx, req AgentCoreCode) ([]byte, error) {
-			if object == "" || req != (AgentCoreCode{"us-east-1", agcRole, "agent-code", "agent.zip", ""}) {
+		Code: func(_ context.Context, _ *sql.Tx, req CodePackage) ([]byte, error) {
+			if object == "" || req != (CodePackage{"us-east-1", agcRole, "agent-code", "agent.zip", ""}) {
 				return nil, &AgentCoreRefusal{"No package."}
 			}
 			return []byte(object), nil

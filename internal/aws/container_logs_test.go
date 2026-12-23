@@ -3,13 +3,15 @@ package aws
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
-// Streams of AWS Batch jobs replace their oldest; those of Amazon ECS tasks stay.
+// Streams of AWS Batch jobs and AWS App Runner services replace their oldest;
+// those of Amazon ECS tasks stay.
 func TestLogsOfContainersKeepTheStreamsOfTasks(t *testing.T) {
 	db, logs := newLogsTest(t)
 	fine := func(err error) {
@@ -53,5 +55,24 @@ func TestLogsOfContainersKeepTheStreamsOfTasks(t *testing.T) {
 	fine(put(catalog.ContainerLog{Group: "/aws/batch/job", Stream: job(1), Messages: []string{"kept"}}))
 	if err := put(catalog.ContainerLog{Group: "/aws/batch/job", Stream: job(0), Messages: []string{"gone"}}); !errors.As(err, &refused) {
 		t.Fatalf("the oldest stream of a job is still there: %v", err)
+	}
+
+	// An AWS App Runner service needs no role. Its newest groups, streams and events stay.
+	service := func(i, stream int, messages ...string) {
+		t.Helper()
+		fine(put(catalog.ContainerLog{Group: fmt.Sprintf("/aws/apprunner/web/%032x/application", i), Stream: fmt.Sprintf("instance/%032x", stream), ServiceOwned: true, Messages: messages}))
+	}
+	for i := range appRunnerLogGroups + 1 {
+		service(i, 0, "old")
+	}
+	newest := appRunnerLogGroups
+	for stream := range appRunnerLogStreams + 1 {
+		service(newest, stream, slices.Repeat([]string{strings.Repeat("x", 1000)}, 500)...)
+	}
+	var groups, streams, events, others int
+	fine(db.Database().QueryRow(`SELECT (SELECT count(*) FROM aws_logs_groups WHERE name GLOB '/aws/apprunner/*'), (SELECT count(*) FROM aws_logs_streams WHERE group_name=?1),
+ (SELECT count(*) FROM aws_logs_events WHERE group_name=?1), (SELECT count(*) FROM aws_logs_groups WHERE name IN ('/tasks','/aws/batch/job'))`, fmt.Sprintf("/aws/apprunner/web/%032x/application", newest)).Scan(&groups, &streams, &events, &others))
+	if groups != appRunnerLogGroups || streams != appRunnerLogStreams || events != appRunnerLogEvents || others != 2 {
+		t.Fatalf("%d groups, %d streams, %d events, %d other groups", groups, streams, events, others)
 	}
 }

@@ -2,6 +2,7 @@ package cloudsql
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -155,7 +156,7 @@ func (e *Engine) handle(w http.ResponseWriter, r *http.Request) (any, error) {
 	subject, known := e.config.Subject(r.Context())
 	foreign := len(q.ids) > 0 && q.ids[0] != e.config.Project
 	if !known || foreign || m.permission != "" && subject != e.config.Owner {
-		return nil, &apiError{403, "notAuthorized", "The client is not authorized to make this request. Only the owner of the local project has its permissions."}
+		return nil, &apiError{403, "notAuthorized", "The client is not authorized to make this request. It needs " + cmp.Or(m.permission, "access") + " on the project. Only the owner of the local project has its permissions."}
 	}
 	if len(q.ids) > 0 {
 		q.ids = q.ids[1:]

@@ -153,7 +153,7 @@ func (s *StackStore) changeNativeInternetGatewayAttachment(ctx context.Context, 
 		if found, err := internetGatewayHasDependents(ctx, tx, region, gatewayID, link.ID); err != nil {
 			return err
 		} else if found {
-			return ec2Invalid("DependencyViolation", "The attachment still has a modeled route reference; it was not detached.")
+			return ec2Invalid("DependencyViolation", "The attachment still has a route or a route table association; it was not detached.")
 		}
 		result, err := tx.ExecContext(ctx, `DELETE FROM aws_ec2_network_resources
 			WHERE region=? AND id=? AND stack_id=? AND kind=? AND revision=?`,

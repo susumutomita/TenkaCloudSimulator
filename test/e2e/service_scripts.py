@@ -38,6 +38,7 @@ SPECIAL = {
     'codebuild_service_routes': 'a folder with the AWS Emulator',
     'cognito_password_console': LOOPBACK,
     'gcp_dns_console_gui': LOOPBACK,
+    'gcp_earth_engine_sdk': 'the earthengine-api package, which conflicts with the pinned google-api-python-client',
     'gcp_license_manager': 'the google-cloud-licensemanager package',
     'kinesis_video_fragments': 'Java and its video libraries; the kinesis_video input of a manual run starts it',
     'kinesis_video_media_console': LOOPBACK + '; run_kinesis_video.py starts it in one',

@@ -62,7 +62,7 @@ export default function GCPCloudSQLView({request, capability}) {
     <Select selectedOption={{value: form[key], label: form[key]}} options={values.map(value => ({value, label: value}))} disabled={loading}
       onChange={event => { const value = event.detail.selectedOption.value; setForm(current => ({...current, [key]: value, ...more(value)})); }}/></FormField>;
   const refresh = <Button iconName="refresh" disabled={loading} onClick={() => page === 'detail' ? open(name) : list()}>{t('Refresh', '更新')}</Button>;
-  const back = <Button disabled={loading} onClick={() => list()}>{t('Back to instances', 'インスタンス一覧に戻る')}</Button>;
+  const back = <Button formAction="none" disabled={loading} onClick={() => list()}>{t('Back to instances', 'インスタンス一覧に戻る')}</Button>;
   const removal = (label, change) => ({id: 'delete', header: t('Action', '操作'), cell: item => <Button variant="inline-link" disabled={loading}
     ariaLabel={label + ' ' + item.name} onClick={() => open(name, signal => change(item, signal))}>{t('Delete', '削除')}</Button>});
   const adding = (submit, ready, label, fields) => <form onSubmit={event => { event.preventDefault(); open(name, submit); }}>

@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	_ "embed"
 	"encoding/json"
-	"errors"
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
@@ -47,47 +46,15 @@ func agentCoreRole(ctx context.Context, tx *sql.Tx, role string) (func(action, r
 		&catalog.AgentCoreRefusal{Message: "The execution role does not exist in this account or does not trust " + agentCoreServicePrincipal + " without a condition."})
 }
 
-// agentCoreCode reads the code package of an agent runtime from the native S3
-// store with the permissions of its execution role. The size is checked before
-// the bytes are read. A refusal is a *catalog.AgentCoreRefusal.
-func agentCoreCode(ctx context.Context, tx *sql.Tx, req catalog.AgentCoreCode) ([]byte, error) {
-	allows, err := agentCoreRole(ctx, tx, req.Role)
+// agentCoreCode reads the code package of an agent runtime as its execution
+// role. A refusal is a *catalog.AgentCoreRefusal.
+func agentCoreCode(ctx context.Context, tx *sql.Tx, from catalog.CodePackage) ([]byte, error) {
+	allows, err := agentCoreRole(ctx, tx, from.Role)
 	if err != nil {
 		return nil, err
 	}
-	action := "s3:GetObject"
-	if req.Version != "" {
-		action = "s3:GetObjectVersion"
-	}
-	if !allows(action, "arn:aws:s3:::"+req.Bucket+"/"+req.Key) {
-		return nil, &catalog.AgentCoreRefusal{Message: "The execution role does not allow " + action + " on the code package."}
-	}
-	q := &s3RequestTx{Tx: tx, context: ctx}
-	missing := &catalog.AgentCoreRefusal{Message: "The code package does not exist in an Amazon S3 bucket of this Region."}
-	if err := codePipelineBucket(q, req.Region, req.Bucket); errors.Is(err, catalog.ErrCodePipelineBucketMissing) {
-		return nil, missing
-	} else if err != nil {
-		return nil, err
-	}
-	if err := s3Import(q, req.Bucket, req.Key); err != nil {
-		return nil, err
-	}
-	var sequence, size int64
-	var marker bool
-	err = q.QueryRow("SELECT seq,marker,length(data) FROM aws_s3_versions WHERE bucket=? AND key=? AND (?='' OR version=?) ORDER BY seq DESC LIMIT 1",
-		req.Bucket, req.Key, req.Version, req.Version).Scan(&sequence, &marker, &size)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && marker {
-		return nil, missing
-	}
-	if err != nil {
-		return nil, err
-	}
-	if size > pythonruntime.MaxCodeBytes {
-		return nil, &catalog.AgentCoreRefusal{Message: "The code package is larger than 256 KiB, the simulator's limit for guest code."}
-	}
-	var data []byte
-	err = q.QueryRow("SELECT data FROM aws_s3_versions WHERE seq=?", sequence).Scan(&data)
-	return data, err
+	return serviceRoleCode(ctx, tx, allows, from, pythonruntime.MaxCodeBytes,
+		func(message string) error { return &catalog.AgentCoreRefusal{Message: message} })
 }
 
 func agentCoreBundle(code []byte, entry string) ([]byte, error) {

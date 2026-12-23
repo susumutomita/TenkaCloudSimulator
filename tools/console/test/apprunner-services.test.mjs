@@ -23,8 +23,8 @@ test('requests use the AppRunner target and refuse other operations', () => {
 
 test('a created service is an image source; private ECR needs an access role and a port is bounded', () => {
   assert.equal(appRunnerImageType('public.ecr.aws/x/y:1'), 'ECR_PUBLIC');
-  assert.deepEqual(appRunnerCreateInput({name: ' web ', image: 'public.ecr.aws/x/y:1', port: '3000'}),
-    {ServiceName: 'web', SourceConfiguration: {ImageRepository: {ImageIdentifier: 'public.ecr.aws/x/y:1', ImageRepositoryType: 'ECR_PUBLIC', ImageConfiguration: {Port: '3000'}}}});
+  assert.deepEqual(appRunnerCreateInput({name: ' web ', image: 'public.ecr.aws/x/y:1', port: '3000', startCommand: ' python3 -c "serve()" '}),
+    {ServiceName: 'web', SourceConfiguration: {ImageRepository: {ImageIdentifier: 'public.ecr.aws/x/y:1', ImageRepositoryType: 'ECR_PUBLIC', ImageConfiguration: {Port: '3000', StartCommand: 'python3 -c "serve()"'}}}});
   assert.throws(() => appRunnerCreateInput({name: 'web', image: '123456789012.dkr.ecr.us-east-1.amazonaws.com/a:1'}), /access role/);
   const input = appRunnerCreateInput({name: 'web', image: '123456789012.dkr.ecr.us-east-1.amazonaws.com/a:1', accessRole: 'arn:aws:iam::123456789012:role/r'});
   assert.equal(input.SourceConfiguration.AuthenticationConfiguration.AccessRoleArn, 'arn:aws:iam::123456789012:role/r');
@@ -36,6 +36,7 @@ test('a created service is an image source; private ECR needs an access role and
 test('actions follow the documented statuses', () => {
   assert.deepEqual(appRunnerActions('RUNNING'), {pause: true, resume: false, deploy: true, delete: true});
   assert.deepEqual(appRunnerActions('PAUSED'), {pause: false, resume: true, deploy: false, delete: true});
+  assert.deepEqual(appRunnerActions('CREATE_FAILED'), {pause: false, resume: false, deploy: false, delete: true});
   for (const status of ['OPERATION_IN_PROGRESS', 'DELETED', '']) assert.deepEqual(appRunnerActions(status), {pause: false, resume: false, deploy: false, delete: false});
 });
 

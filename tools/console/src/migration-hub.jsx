@@ -58,6 +58,46 @@ function pick(label,options,value,change,disabled,placeholder) {
     options={options} disabled={disabled} placeholder={placeholder} onChange={e=>change(e.detail.selectedOption.value)}/></FormField>;
 }
 
+// The servers that an agent found. Only DescribeConfigurations returns their
+// addresses, for up to 100 servers a call.
+export async function collectedServers(call) {
+  const ids=(await pages(call,'discovery','ListConfigurations','configurations',{configurationType:'SERVER'}))
+    .filter(row=>row['server.agentId']).map(row=>row['server.configurationId']);
+  const servers=[];
+  while(ids.length){
+    const {configurations}=await call('discovery','DescribeConfigurations',{configurationIds:ids.splice(0,100)});
+    servers.push(...configurations.map(row=>({id:row['server.configurationId'],name:row['server.hostName'],agent:row['server.agentId'],
+      addresses:JSON.parse(row['server.networkInterfaceInfo']).map(network=>network.ipAddress).join(', ')})));
+  }
+  return servers;
+}
+
+function DiscoveryAgents({request,region,revision,busy,mutate,refresh,t}) {
+  const agents=useSnapshot(signal=>pages(client(request,region,signal),'discovery','DescribeAgents','agentsInfo'),[request,region,revision]);
+  const servers=useSnapshot(signal=>collectedServers(client(request,region,signal)),[request,region,revision]);
+  const error=agents.error||servers.error;
+  const instruct=(op,agent)=>mutate(async call=>{
+    const {agentsConfigurationStatus:[result]}=await call('discovery',op,{agentIds:[agent.agentId]});
+    if(!result.operationSucceeded)throw Error(t('The agent no longer exists: ','エージェントはもう存在しません: ')+agent.agentId);
+  });
+  const action=agent=>{
+    const [op,label]=agent.collectionStatus.startsWith('START')?['StopDataCollectionByAgentIds',t('Stop collection','採取を停止')]:['StartDataCollectionByAgentIds',t('Start collection','採取を開始')];
+    return <Button disabled={busy||agents.loading} ariaLabel={label+' '+agent.agentId} onClick={()=>instruct(op,agent)}>{label}</Button>;
+  };
+  return <Container header={<Header variant="h2" description={t('An instruction takes effect when the agent receives it. Refresh to see the result.','指示はエージェントが受け取ると有効になります。更新して結果を確認してください。')}
+    actions={<Button iconName="refresh" ariaLabel={t('Refresh agents','エージェントを更新')} disabled={busy||agents.loading||servers.loading} onClick={refresh}/>}>{t('Agents and collected servers','エージェントと採取済みサーバー')}</Header>}>
+    <SpaceBetween size="m">{error&&<Alert type="error">{error}</Alert>}
+      <Table variant="embedded" wrapLines loading={agents.loading} items={agents.rows||[]} trackBy="agentId" header={<Header variant="h3">{t('Agents','エージェント')}</Header>} empty={t('No agents','エージェントはありません')}
+        columnDefinitions={[{id:'id',header:t('Agent ID','エージェント ID'),minWidth:180,isRowHeader:true,cell:agent=>agent.agentId},{id:'host',header:t('Host name','ホスト名'),minWidth:180,cell:agent=>agent.hostName},
+          {id:'health',header:t('Health','正常性'),cell:agent=>agent.health},{id:'collection',header:t('Collection status','採取の状態'),cell:agent=>agent.collectionStatus},
+          {id:'ping',header:t('Last heartbeat','最終ハートビート'),minWidth:180,cell:agent=>agent.lastHealthPingTime},{id:'action',header:t('Actions','操作'),minWidth:160,cell:action}]}/>
+      <Table variant="embedded" wrapLines loading={servers.loading} items={servers.rows||[]} trackBy="id" header={<Header variant="h3">{t('Collected servers','採取済みサーバー')}</Header>} empty={t('No collected servers','採取済みサーバーはありません')}
+        columnDefinitions={[{id:'name',header:t('Server name','サーバー名'),minWidth:180,isRowHeader:true,cell:server=>server.name},{id:'addresses',header:t('Addresses','アドレス'),minWidth:140,cell:server=>server.addresses},
+          {id:'agent',header:t('Source agent','採取元エージェント'),minWidth:180,cell:server=>server.agent}]}/>
+    </SpaceBetween>
+  </Container>;
+}
+
 export default function MigrationHub({request,region,discovery,write,t}) {
   const [revision,setRevision]=useState(0),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const [importName,setImportName]=useState(''),[uri,setURI]=useState(''),[remove,setRemove]=useState(null);
@@ -98,8 +138,8 @@ export default function MigrationHub({request,region,discovery,write,t}) {
   const locked=busy||inventory.loading||!rows;
   const refresh=<Button iconName="refresh" ariaLabel={t('Refresh migration inventory','移行インベントリを更新')} disabled={busy||inventory.loading} onClick={()=>setRevision(r=>r+1)}/>;
   const alert=(error||inventory.error||details.error)&&<Alert type="error">{error||inventory.error||details.error}</Alert>;
-  if(discovery)return <Container header={<Header variant="h2" actions={refresh}>{t('Inventory imports','インベントリ取込')}</Header>}>
-    <SpaceBetween size="m">{alert}
+  if(discovery)return <SpaceBetween size="m">{alert}<Container header={<Header variant="h2" actions={refresh}>{t('Inventory imports','インベントリ取込')}</Header>}>
+    <SpaceBetween size="m">
       <ColumnLayout columns={2}><FormField label={t('Import name','取込名')}><Input disabled={busy} value={importName} onChange={e=>setImportName(e.detail.value)}/></FormField>
       <FormField label={t('S3 CSV URL','S3 CSV URL')}><Input disabled={busy} value={uri} placeholder="s3://bucket/servers.csv" onChange={e=>setURI(e.detail.value)}/></FormField></ColumnLayout>
       <Button disabled={locked||!importName||!uri} onClick={()=>mutate(call=>call('discovery','StartImportTask',{name:importName,importUrl:uri,clientRequestToken:crypto.randomUUID()}))}>{t('Import inventory','インベントリを取り込む')}</Button>
@@ -110,9 +150,11 @@ export default function MigrationHub({request,region,discovery,write,t}) {
       {remove&&<Modal visible header={t('Delete import data','取込データを削除')} onDismiss={()=>{if(!busy)setRemove(null)}} footer={<Box float="right"><SpaceBetween direction="horizontal" size="xs">
         <Button disabled={busy} onClick={()=>setRemove(null)}>{t('Cancel','キャンセル')}</Button><Button variant="primary" disabled={busy} onClick={()=>mutate(call=>call('discovery','BatchDeleteImportData',{importTaskIds:[remove.importTaskId],deleteHistory:true}).then(out=>{if(out.errors?.length)throw Error(out.errors[0].errorDescription)}))}>{t('Delete','削除')}</Button></SpaceBetween></Box>}>
         {t('Delete the imported inventory and its migration associations for ','次の取込で作成したインベントリと移行の関連付けを削除します。')}{remove.name}
+        <Box>{t('Servers that an agent also collected stay with their associations.','エージェントも採取したサーバーとその関連付けは残ります。')}</Box>
       </Modal>}
     </SpaceBetween>
-  </Container>;
+  </Container>
+  <DiscoveryAgents request={request} region={region} revision={revision} busy={busy} mutate={mutate} refresh={()=>setRevision(r=>r+1)} t={t}/></SpaceBetween>;
   const app=rows?.apps?.find(row=>row['application.configurationId']===appID);
   const server=rows?.servers?.find(row=>row['server.configurationId']===serverID);
   const state=rows?.states?.find(row=>row.ApplicationId===appID);
@@ -132,7 +174,7 @@ export default function MigrationHub({request,region,discovery,write,t}) {
         <ColumnLayout columns={2}>{pick(t('Task status','タスクの状態'),options(taskStatuses),taskStatus,setTaskStatus,locked||!task)}
           <FormField label={t('Progress percent','進捗率')}><Input value={percent} disabled={locked||!task} type="number" onChange={e=>setPercent(e.detail.value)}/></FormField></ColumnLayout>
         <Button disabled={locked||!task||!validPercent} onClick={()=>mutate(call=>call('mgh','NotifyMigrationTaskState',{...parent,Task:{Status:taskStatus,ProgressPercent:Number(percent)},UpdateDateTime:Date.now()/1000,NextUpdateSeconds:60}))}>{t('Report task progress','タスクの進捗を報告')}</Button>
-        {pick(t('Imported server','取込済みサーバー'),(rows?.servers||[]).map(row=>({value:row['server.configurationId'],label:row['server.hostName'],description:row['server.configurationId']})),serverID,setServerID,locked||!task,t('Select a server','サーバーを選択'))}
+        {pick(t('Discovered server','検出済みサーバー'),(rows?.servers||[]).map(row=>({value:row['server.configurationId'],label:row['server.hostName'],description:row['server.configurationId']})),serverID,setServerID,locked||!task,t('Select a server','サーバーを選択'))}
         <Button disabled={locked||!task||!server||!details.rows} onClick={()=>mutate(call=>linked?call('mgh','DisassociateDiscoveredResource',{...parent,ConfigurationId:serverID}):call('mgh','AssociateDiscoveredResource',{...parent,DiscoveredResource:{ConfigurationId:serverID}}))}>
           {linked?t('Remove server association','サーバーの関連付けを解除'):t('Associate server','サーバーを関連付ける')}</Button>
         {task&&<Table loading={details.loading} items={details.rows?.updates||[]} trackBy="UpdateDateTime"

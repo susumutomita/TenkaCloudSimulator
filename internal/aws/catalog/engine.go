@@ -32,6 +32,10 @@ type Config struct {
 	BuildContainers *BuildContainers
 	// DiscoveryImportObject reads an authorized, bounded S3 object from the transaction snapshot.
 	DiscoveryImportObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
+	// DiscoveryCloudMapService is the ID of the existing Cloud Map HTTP service
+	// that the exercise collector of Application Discovery Service watches. Empty
+	// runs no collector.
+	DiscoveryCloudMapService string
 
 	// MediaTailorOrigin reads a complete same-Region object of at most max
 	// bytes from the local S3 store for the MediaTailor playback data plane,
@@ -105,13 +109,18 @@ type Config struct {
 	// SMSEvents connects the event destinations of AWS End User Messaging SMS
 	// to the native topics and log groups.
 	SMSEvents SMSEventTargets
-	// ContainerPython is the interpreter that runs AWS Batch jobs and Amazon ECS
-	// tasks; without it they wait.
+	// ContainerPython is the interpreter that runs AWS Batch jobs, Amazon ECS
+	// tasks and AWS App Runner services; without it they wait.
 	ContainerPython func(context.Context) (ContainerRunner, error)
-	// ContainerLog performs a step in the log stream of a job or task in the
+	// ContainerLog performs a step in the log stream of a job, task or service in the
 	// caller's transaction. A refusal is an *EventDeliveryFailure. nil means that
 	// CloudWatch Logs is not served here.
 	ContainerLog func(context.Context, *sql.Tx, ContainerLog) error
+	// FirewallLog writes the alerts of an AWS Network Firewall firewall to a
+	// stream of a native log group in the caller's transaction, and creates the
+	// stream. Without messages it only checks that the group exists. A refusal is
+	// an *EventDeliveryFailure. nil means that CloudWatch Logs is not served here.
+	FirewallLog func(ctx context.Context, tx *sql.Tx, region, group, stream string, messages []string) error
 	// Pipes connects EventBridge Pipes to the native queues, topics, functions
 	// and roles. nil refuses every pipe.
 	Pipes              *PipesServices
@@ -290,6 +299,9 @@ type Config struct {
 	// OmicsRole checks inside the caller's transaction that a role exists and
 	// trusts HealthOmics. A refusal is an *OmicsProblem.
 	OmicsRole func(context.Context, *sql.Tx, string) error
+	// Flink is the trusted native IAM and S3 composition of Managed Service for
+	// Apache Flink applications.
+	Flink *FlinkAccess
 	// QuickSightObject reads one bounded object of the native S3 store in the
 	// caller's transaction for a Quick Sight SPICE ingestion.
 	QuickSightObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
@@ -367,6 +379,9 @@ type Engine struct {
 	batchGuest, ecsGuest containerSlot
 	// ecsWake tells RunECSTasks that RunTask accepted a task.
 	ecsWake chan struct{}
+	// appRunnerRequests has a place for each request to App Runner services that
+	// may be in memory at once.
+	appRunnerRequests chan struct{}
 	// notifications is set when AWS User Notifications is served, so actual
 	// service events are matched against its event rules.
 	notifications bool
@@ -409,7 +424,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			return nil, err
 		}
 	}
-	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}, omicsJobs: make(chan struct{}, omicsJobsAtOnce), ecsWake: make(chan struct{}, 1), rekDecoding: make(chan struct{}, 1), largeBodies: make(chan struct{}, largeBodiesAtOnce)}
+	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}, omicsJobs: make(chan struct{}, omicsJobsAtOnce), ecsWake: make(chan struct{}, 1), rekDecoding: make(chan struct{}, 1), largeBodies: make(chan struct{}, largeBodiesAtOnce), appRunnerRequests: make(chan struct{}, appRunnerRequestsAtOnce)}
 	seen := map[string]bool{}
 	for _, spec := range services {
 		if spec != nil && spec.Model == "cloudtrail" {
@@ -1083,6 +1098,9 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		if _, err := db.Exec(migrationInventorySchema); err != nil {
 			return nil, err
 		}
+		if err := e.initDiscoveryCollector(db); err != nil {
+			return nil, err
+		}
 	}
 	if seen["timestream-write"] || seen["timestream-query"] {
 		if _, err := db.Exec(timeRecordSchema); err != nil {
@@ -1461,7 +1479,7 @@ func (e *Engine) Owns(r *http.Request) bool {
 	_, owned := e.bySigning[service]
 	// EC2 is native: its handler checks a request first and hands over the
 	// operations that the catalog implements.
-	if query := e.byQuery[service]; owned || query != nil && !query.model.EC2 || e.healthLakeFHIR(r) != nil || e.dfUploadBinding(r) != nil {
+	if query := e.byQuery[service]; owned || query != nil && !query.model.EC2 || e.healthLakeFHIR(r) != nil || e.dfUploadBinding(r) != nil || e.appRunnerTraffic(r) != nil {
 		return true
 	}
 	b, _ := e.question(r)
@@ -1497,7 +1515,7 @@ func credentialService(r *http.Request) string {
 
 // ServeHTTP decodes, authorizes, executes and encodes one catalog request.
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) || e.serveAppSyncQuery(w, r) || e.serveEFSFiles(w, r) || e.serveGrafanaPanel(w, r) || e.serveHealthLake(w, r) || e.serveRTBTraffic(w, r) || e.serveDeviceFarmUpload(w, r) {
+	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) || e.serveAppSyncQuery(w, r) || e.serveAppRunnerRequest(w, r) || e.serveEFSFiles(w, r) || e.serveGrafanaPanel(w, r) || e.serveHealthLake(w, r) || e.serveRTBTraffic(w, r) || e.serveDeviceFarmUpload(w, r) {
 		return
 	}
 	if b := e.queryBinding(r); b != nil {

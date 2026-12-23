@@ -6,9 +6,10 @@ import (
 	"strings"
 )
 
-// Routes of native VPC route tables whose target is a gateway of this catalog,
-// and the virtual private gateways that may propagate routes to a table. The
-// route tables belong to the native EC2 network store. A route holds no state:
+// Routes of native VPC route tables whose target is a gateway or a firewall
+// endpoint of this catalog, the virtual private gateways that may propagate
+// routes to a table, and the route table that an internet gateway uses for the
+// traffic it brings into its VPC (an edge association). The route tables belong to the native EC2 network store. A route holds no state:
 // whether its gateway still serves the VPC is answered when it is read.
 const ec2RouteSchema = `CREATE TABLE IF NOT EXISTS aws_ec2_gateway_routes(
  region TEXT NOT NULL, route_table TEXT NOT NULL, destination TEXT NOT NULL,
@@ -16,7 +17,11 @@ const ec2RouteSchema = `CREATE TABLE IF NOT EXISTS aws_ec2_gateway_routes(
  PRIMARY KEY(region, route_table, destination));
 CREATE TABLE IF NOT EXISTS aws_ec2_route_propagation(
  region TEXT NOT NULL, route_table TEXT NOT NULL, gateway TEXT NOT NULL,
- PRIMARY KEY(region, route_table, gateway));`
+ PRIMARY KEY(region, route_table, gateway));
+CREATE TABLE IF NOT EXISTS aws_ec2_edge_associations(
+ region TEXT NOT NULL, gateway TEXT NOT NULL, route_table TEXT NOT NULL,
+ vpc TEXT NOT NULL, id TEXT NOT NULL UNIQUE,
+ PRIMARY KEY(region, gateway));`
 
 // InitEC2Routes creates the tables on open, also in an existing database.
 func InitEC2Routes(db *sql.DB) error { _, err := db.Exec(ec2RouteSchema); return err }
@@ -80,17 +85,58 @@ func ForgetEC2RouteTable(tx *sql.Tx, region, routeTable string) error {
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec("DELETE FROM aws_ec2_route_propagation WHERE region=? AND route_table=?", region, routeTable)
+	if _, err = tx.Exec("DELETE FROM aws_ec2_route_propagation WHERE region=? AND route_table=?", region, routeTable); err != nil {
+		return err
+	}
+	_, err = tx.Exec("DELETE FROM aws_ec2_edge_associations WHERE region=? AND route_table=?", region, routeTable)
 	return err
+}
+
+// EC2EdgeAssociation joins an internet gateway to the route table for the
+// traffic that enters the VPC through it.
+type EC2EdgeAssociation struct{ ID, RouteTable, VPC, Gateway string }
+
+// EC2EdgeAssociations lists the edge associations of a Region, at most one for
+// each internet gateway.
+func EC2EdgeAssociations(tx *sql.Tx, region string) ([]EC2EdgeAssociation, error) {
+	rows, err := tx.Query("SELECT id, route_table, vpc, gateway FROM aws_ec2_edge_associations WHERE region=? ORDER BY gateway", region)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []EC2EdgeAssociation
+	for rows.Next() {
+		var a EC2EdgeAssociation
+		if err := rows.Scan(&a.ID, &a.RouteTable, &a.VPC, &a.Gateway); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// PutEC2EdgeAssociation stores an association the native EC2 store has checked.
+func PutEC2EdgeAssociation(tx *sql.Tx, region string, a EC2EdgeAssociation) error {
+	return exactlyOne(tx.Exec("INSERT INTO aws_ec2_edge_associations VALUES(?,?,?,?,?)", region, a.Gateway, a.RouteTable, a.VPC, a.ID))
+}
+
+// DeleteEC2EdgeAssociation removes one stored association.
+func DeleteEC2EdgeAssociation(tx *sql.Tx, region string, a EC2EdgeAssociation) error {
+	return exactlyOne(tx.Exec("DELETE FROM aws_ec2_edge_associations WHERE region=? AND gateway=? AND id=?", region, a.Gateway, a.ID))
 }
 
 // EC2GatewayServes reports whether a gateway exists and is attached to the VPC,
 // as a route to it needs. For a VPC, a transit gateway exists only through its
-// attachment, as in the errors of AWS.
+// attachment, as in the errors of AWS. A firewall endpoint is in the VPC of its
+// firewall.
 func EC2GatewayServes(db querier, region, gateway, vpc string) (exists, attached bool, err error) {
 	if strings.HasPrefix(gateway, "tgw-") {
 		_, attached, err = transitVPCAttachment(db, region, gateway, vpc)
 		return attached, attached, err
+	}
+	if strings.HasPrefix(gateway, "vpce-") {
+		endpoint, exists, err := nfFindEndpoint(db, region, gateway)
+		return exists, exists && endpoint.VPC == vpc, err
 	}
 	found, err := findBy(db, ec2Model, region, vpnGatewayKind, "", gateway, "id")
 	if errors.Is(err, sql.ErrNoRows) {

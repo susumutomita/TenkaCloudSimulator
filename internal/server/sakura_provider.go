@@ -49,6 +49,10 @@ type ProviderConfig struct {
 	// ChatbotWorkspaces is the validated operator-declared synthetic Slack workspaces and Microsoft Teams teams file.
 	ChatbotWorkspaces catalog.ChatbotWorkspaces
 
+	// DiscoveryCloudMapService is the ID of the Cloud Map HTTP service that the
+	// Application Discovery exercise collector watches; empty runs none.
+	DiscoveryCloudMapService string
+
 	FirehoseS3Delivery bool
 	configureInstances func(*sql.DB, *aws.StackStore) error
 	closeInstances     func() error

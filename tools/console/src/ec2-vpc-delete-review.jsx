@@ -18,8 +18,11 @@ const unreadableKinds={subnets:['subnets','サブネット'],'route-tables':['ro
   'vpn-gateways':['virtual private gateways','仮想プライベートゲートウェイ'],
   'transit-gateway-attachments':['transit gateway attachments','トランジットゲートウェイのアタッチメント'],
   'vpc-endpoints':['VPC endpoints','VPC エンドポイント']};
-// One entry for each kind of vpcAttachmentReads: what stands before and after the ID.
+// One entry for each kind of vpcAttachmentReads, and the route table association
+// of an internet gateway: what stands before and after the ID.
 const attachedKinds={
+  'gateway-association':[['Route table association ','ルートテーブルの関連付け '],
+    [' routes the traffic of the internet gateway. Disassociate it first.',' がインターネットゲートウェイのトラフィックをルーティングしています。先に関連付けを解除してください。']],
   'vpn-gateway':[['Virtual private gateway ','仮想プライベートゲートウェイ '],
     [' is attached to this VPC. Detach it first.',' がこの VPC にアタッチされています。先にデタッチしてください。']],
   'transit-gateway-attachment':[['Transit gateway attachment ','トランジットゲートウェイのアタッチメント '],

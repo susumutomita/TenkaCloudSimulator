@@ -36,8 +36,8 @@ export default function GCPProfilerView({request, capability}) {
   const next = result?.nextPageToken;
   const columns = [
     {id: 'type', header: t('Profile type', 'プロファイルの種類'), cell: row => row.type},
-    {id: 'target', header: t('Service', 'サービス'), cell: row => <span style={{overflowWrap: 'anywhere'}}>{row.target}</span>},
-    {id: 'startTime', header: t('Start time', '開始時刻'), cell: row => row.startTime},
+    {id: 'target', header: t('Service', 'サービス'), minWidth: 180, cell: row => <span style={{overflowWrap: 'anywhere'}}>{row.target}</span>},
+    {id: 'startTime', header: t('Start time', '開始時刻'), minWidth: 230, cell: row => row.startTime},
     {id: 'size', header: t('Size (gzip bytes)', 'サイズ（gzip、バイト）'), cell: row => row.size.toLocaleString('en')},
     {id: 'labels', header: t('Deployment labels', 'デプロイのラベル'), cell: row => <span style={{overflowWrap: 'anywhere'}}>
       {Object.entries(row.labels).map(([name, value]) => name + '=' + value).join(', ') || '—'}</span>},
