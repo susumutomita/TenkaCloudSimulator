@@ -34,6 +34,7 @@ type tideAccount struct {
 	stack      string            // the parameter that a stack has created
 	status     string            // of the parameter in that stack
 	lost       bool              // whether a caller gets no answer about a change
+	before     func()            // what happens before a change
 }
 
 func newTideAccount(t *testing.T) *tideAccount {
@@ -83,6 +84,12 @@ func (a *tideAccount) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	answer := func(value any) { _ = json.NewEncoder(w).Encode(value) }
 	if lost {
 		answer = func(any) { panic(http.ErrAbortHandler) }
+	}
+	if a.before != nil && (operation == "PutParameter" || operation == "DeleteParameter") {
+		a.mu.Unlock()
+		a.before()
+		a.mu.Lock()
+		present = a.parameters[region+name]
 	}
 	switch operation {
 	case "AddTagsToResource": // to a document
@@ -455,6 +462,121 @@ func TestACopyIsNeitherLostNorStale(t *testing.T) {
 				t.Errorf("%v at the next start, want %v", got, test.want)
 			}
 		})
+	}
+}
+
+func TestADeletedSettingIsNotRestored(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "support")
+	account := newTideAccount(t)
+	routes, call := account.start(directory)
+	for _, parameter := range []string{"/tide/key", "/tide/old"} {
+		call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": parameter, "Type": "String", "Value": "spring-tide"})
+	}
+	routes.Close()
+	next := newTideAccount(t)
+	next.refuse["PutParameter"] = "InternalErrorException" // The restoration takes long.
+	routes, _ = next.start(directory)
+	eventually(t, "a first attempt", func() bool { return next.count("PutParameter") != 0 })
+	body := []byte(`{"Name":"/tide/old"}`)
+	resp, err := routes.settings.change(t.Context(), sdkSignature{key: "TCSIMOPERATOR", service: "ssm", region: "us-east-1"}, routeTargets["ssm"]+"DeleteParameter", body, func() (*http.Response, error) {
+		resp, err := routes.emulator.invoke(t.Context(), "us-east-1", "ssm", http.MethodPost, "/", cognitoMedia, routeTargets["ssm"]+"DeleteParameter", body)
+		next.mu.Lock()
+		delete(next.refuse, "PutParameter")
+		next.mu.Unlock()
+		time.Sleep(settingRetry + 500*time.Millisecond) // The answer takes long, too.
+		return resp, err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	routes.settings.wait(t.Context())
+	next.mu.Lock()
+	defer next.mu.Unlock()
+	if len(next.parameters) != 1 || next.parameters["us-east-1/tide/key"] == nil {
+		t.Errorf("parameters: %v", next.parameters)
+	}
+}
+
+func TestTheEndDoesNotWaitForAChange(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "support")
+	account := newTideAccount(t)
+	routes, call := account.start(directory)
+	call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Type": "String", "Value": "spring-tide"})
+	routes.Close()
+	next := newTideAccount(t)
+	next.refuse["PutParameter"] = "InternalErrorException"
+	routes, _ = next.start(directory)
+	eventually(t, "a first attempt", func() bool { return next.count("PutParameter") != 0 })
+	sent, answered, changed, ended := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(changed)
+		_, _ = routes.settings.change(t.Context(), sdkSignature{key: "TCSIMOPERATOR", service: "ssm", region: "us-east-1"}, routeTargets["ssm"]+"DeleteParameter", []byte(`{"Name":"/tide/old"}`), func() (*http.Response, error) {
+			close(sent)
+			<-answered
+			return nil, io.ErrUnexpectedEOF
+		})
+	}()
+	<-sent
+	time.Sleep(settingRetry + 500*time.Millisecond) // The restoration waits, too.
+	go func() { defer close(ended); routes.Close() }()
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Error("the end waits for the change")
+	}
+	close(answered)
+	<-changed
+	<-ended
+}
+
+func TestAChangeOutlivesItsCaller(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "support")
+	account := newTideAccount(t)
+	routes, call := account.start(directory)
+	routes.roles = &emulatorRoleGrants{}
+	role := signer{"ASIACALLER01", rolesSecret, rolesToken}
+	defer routes.roles.lend(role, "AROATIDEROLE0001:tide", time.Now().Add(time.Hour))()
+	call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Type": "String", "Value": "spring-tide"})
+	for value, forward := range map[string]func(context.Context, string) bool{
+		"neap-tide": func(ctx context.Context, body string) bool {
+			return routes.Forward(httptest.NewRecorder(), operatorRequest(ctx, "ssm", "PutParameter", body))
+		},
+		"ebb-tide": func(ctx context.Context, body string) bool {
+			return routes.ForwardEmulatorRole(httptest.NewRecorder(), roleRequest(ctx, role, "ssm", "PutParameter", body, time.Now()))
+		},
+	} {
+		ctx, leave := context.WithCancel(t.Context())
+		account.before = func() { leave(); time.Sleep(200 * time.Millisecond) }
+		if !forward(ctx, `{"Name":"/tide/key","Type":"String","Value":"`+value+`","Overwrite":true}`) {
+			t.Fatal("the request was not delegated")
+		}
+		account.before = nil
+		if got := routes.settings.kept[setting{Service: "ssm", Region: "us-east-1", Name: "/tide/key"}.id()].Parameter["Value"]; got != value {
+			t.Errorf("the copy is %v, want %s", got, value)
+		}
+	}
+}
+
+func TestAnImpatientCallerDoesNotReplaceASetting(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "support")
+	account := newTideAccount(t)
+	routes, call := account.start(directory)
+	call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Type": "String", "Value": "spring-tide"})
+	routes.Close()
+	next := newTideAccount(t)
+	next.refuse["PutParameter"] = "InternalErrorException" // The restoration takes long.
+	routes, _ = next.start(directory)
+	eventually(t, "a first attempt", func() bool { return next.count("PutParameter") != 0 })
+	next.mu.Lock()
+	delete(next.refuse, "PutParameter")
+	next.mu.Unlock()
+	ctx, leave := context.WithCancel(t.Context())
+	leave()
+	w := httptest.NewRecorder()
+	routes.Forward(w, operatorRequest(ctx, "ssm", "PutParameter", `{"Name":"/tide/key","Type":"String","Value":"neap-tide"}`))
+	if got := routes.settings.kept[setting{Service: "ssm", Region: "us-east-1", Name: "/tide/key"}.id()].Parameter["Value"]; w.Code != http.StatusBadRequest || got != "spring-tide" {
+		t.Errorf("%d, and the copy is %v", w.Code, got)
 	}
 }
 

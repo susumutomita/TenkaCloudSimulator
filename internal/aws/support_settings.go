@@ -30,6 +30,7 @@ const (
 	settingFileLimit  = 1 << 20
 	settingWait       = 20 * time.Second // for the settings at the start
 	settingCall       = 10 * time.Second
+	settingChange     = time.Minute // with every wait, because others wait for it
 	settingRetry      = time.Second
 	settingRounds     = 5 // for an emulator that answers with a fault of its own
 	shieldTarget      = "AWSShield_20160616."
@@ -186,7 +187,7 @@ type keptSettings struct {
 	gate sync.Mutex
 	away chan struct{} // closed after a round that did not reach the emulator
 
-	mu   sync.Mutex // held while a setting is read and written
+	turn chan struct{} // full while a setting is read and written
 	kept map[string]setting
 }
 
@@ -198,7 +199,7 @@ func (r *ServiceRoutes) keepSettings(support *Support) error {
 		return err
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	s := &keptSettings{emulator: r.emulator, files: support.settings, stop: stop, restored: make(chan struct{}), hurry: make(chan struct{}, 1), away: make(chan struct{}), kept: kept}
+	s := &keptSettings{emulator: r.emulator, files: support.settings, stop: stop, restored: make(chan struct{}), hurry: make(chan struct{}, 1), away: make(chan struct{}), turn: make(chan struct{}, 1), kept: kept}
 	r.settings = s
 	// A policy can have given a service to Tenka since the last start.
 	pending := slices.SortedFunc(func(yield func(setting) bool) {
@@ -258,10 +259,19 @@ func (k *keptSettings) restore(ctx context.Context, pending []setting) {
 }
 
 // add creates one setting unless the emulator already has it. What is there is
-// newer than the copy: only the simulator has started again.
+// newer than the copy: only the simulator has started again. A request can have
+// changed or deleted the setting since the start.
 func (k *keptSettings) add(ctx context.Context, s setting) error {
 	ctx, cancel := context.WithTimeout(ctx, settingCall)
 	defer cancel()
+	if err := k.enter(ctx); err != nil {
+		return err
+	}
+	defer k.leave()
+	s, kept := k.kept[s.id()]
+	if !kept {
+		return nil
+	}
 	operation, input := shieldTarget+"CreateSubscription", map[string]any{}
 	if s.Service == "ssm" {
 		operation, input = "PutParameter", s.Parameter
@@ -271,11 +281,22 @@ func (k *keptSettings) add(ctx context.Context, s setting) error {
 	if !errors.As(err, &refused) || refused.code != "ParameterAlreadyExists" && refused.code != "ResourceAlreadyExistsException" {
 		return err
 	}
-	k.mu.Lock()
-	defer k.mu.Unlock()
 	k.update(ctx, s, false)
 	return nil
 }
+
+// enter waits for whoever reads and writes a setting. The emulator can take long
+// for a change, and the end of the simulator must not wait for it.
+func (k *keptSettings) enter(ctx context.Context) error {
+	select {
+	case k.turn <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (k *keptSettings) leave() { <-k.turn }
 
 // wait gives a request the settings of earlier starts. If the emulator cannot be
 // reached, the request goes on at once and tells so itself.
@@ -312,20 +333,59 @@ func (k *keptSettings) changedBy(service, target string) bool {
 	return k != nil && slices.Contains(settingChanges[service], target)
 }
 
+// lifetime limits a request. A change of a setting goes on when its caller
+// leaves: the emulator could finish it after the read of its copy.
+func (k *keptSettings) lifetime(r *http.Request, service string, limit time.Duration) (context.Context, context.CancelFunc) {
+	ctx := r.Context()
+	if k.changedBy(service, r.Header.Get("X-Amz-Target")) {
+		ctx, limit = context.WithoutCancel(ctx), min(limit, settingChange)
+	}
+	return context.WithTimeout(ctx, limit)
+}
+
+// through sends a request once the emulator has the settings of earlier starts.
+// A change waits for them without its caller, too: it would take the place of
+// a setting that is still missing.
+func (k *keptSettings) through(ctx context.Context, s sdkSignature, target string, body []byte, send func() (*http.Response, error)) (*http.Response, error) {
+	if !k.changedBy(s.service, target) {
+		k.wait(ctx)
+		return send()
+	}
+	k.wait(context.WithoutCancel(ctx))
+	return k.change(ctx, s, target, body, send)
+}
+
+// change has the settings for itself until the copy is right, so neither a
+// restoration nor another change comes in between.
+func (k *keptSettings) change(ctx context.Context, s sdkSignature, target string, body []byte, send func() (*http.Response, error)) (*http.Response, error) {
+	wait, cancel := context.WithTimeout(context.WithoutCancel(ctx), relayDeadline)
+	defer cancel()
+	if err := k.enter(wait); err != nil {
+		return nil, err
+	}
+	defer k.leave()
+	resp, err := send()
+	status := 0
+	if err == nil {
+		status = resp.StatusCode
+	}
+	k.follow(ctx, s, target, status, body)
+	return resp, err
+}
+
 // follow keeps what a request has changed in the emulator, and only the settings
 // that it names: the emulator can lack another one that nobody has deleted. The
 // operator adds settings. A role only changes or removes the ones that are
 // already kept: its own parameters come back with the stack or the program that
 // makes them. The status is 0 if the answer is lost, because the change can have
 // happened. The operator can also delete a setting that the emulator does not
-// take any more, and gets the answer that it does not exist.
+// take any more, and gets the answer that it does not exist. The caller has
+// entered.
 func (k *keptSettings) follow(ctx context.Context, s sdkSignature, target string, status int, body []byte) {
 	operator, deleted := s.key == "TCSIMOPERATOR", strings.Contains(target, ".Delete")
-	if !k.changedBy(s.service, target) || status != http.StatusOK && status != 0 && !(operator && deleted) {
+	if status != http.StatusOK && status != 0 && !(operator && deleted) {
 		return
 	}
-	k.mu.Lock()
-	defer k.mu.Unlock()
 	var input struct {
 		Name, ResourceId, ResourceType string
 		Names                          []string
@@ -360,7 +420,7 @@ func (k *keptSettings) follow(ctx context.Context, s sdkSignature, target string
 }
 
 // update makes the copy of a setting equal to what the emulator has. The caller
-// holds the lock. The setting itself is complete, whatever happens to its copy.
+// has entered. The setting itself is complete, whatever happens to its copy.
 func (k *keptSettings) update(ctx context.Context, s setting, deleted bool) {
 	if err := k.readBack(ctx, s, deleted); err != nil {
 		log.Printf("the next start will not have the change to %v: %v", s, publicFailure(err))
