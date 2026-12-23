@@ -1084,7 +1084,12 @@ func TestProvisioningLeavesSupportedTemplatesAlone(t *testing.T) {
 	if got := object(object(f.sent()["N"])["Properties"])["Layers"]; len(f.layers) != 1 || !reflect.DeepEqual(got, []any{"arn:aws:lambda:us-east-1:000000000000:layer:tenka-node-compat:1"}) {
 		t.Errorf("Node.js layer: %v, published %d times", got, len(f.layers))
 	}
-	operatorCall(t, routes, createStack(testTemplate(`"P":{"Type":"AWS::Lambda::Function","Properties":{"Runtime":"python3.13"}}`)))
+	operatorCall(t, routes, createStack(testTemplate(`"P":{"Type":"AWS::Lambda::Function","Properties":{"Runtime":"python3.13","Handler":"app/index.handler"}},"C":{"Type":"AWS::Lambda::Function","Properties":{"Runtime":"python3.13","Handler":{"Ref":"Entry"}}}`)))
+	for name, want := range map[string]any{"P": "tenka_python/app/index.handler", "C": map[string]any{"Ref": "Entry"}} {
+		if got := object(object(f.sent()[name])["Properties"])["Handler"]; !reflect.DeepEqual(got, want) {
+			t.Errorf("handler of %s: %v", name, got)
+		}
+	}
 	if got := object(object(f.sent()["P"])["Properties"])["Layers"]; len(f.layers) != 2 || !reflect.DeepEqual(got, []any{"arn:aws:lambda:us-east-1:000000000000:layer:tenka-python-compat:2"}) {
 		t.Errorf("Python layer: %v, published %d times", got, len(f.layers))
 	}

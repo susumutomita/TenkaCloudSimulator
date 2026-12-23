@@ -25,6 +25,12 @@ var pydanticCore []byte
 //go:embed python_pkgutil.py
 var pythonCompat []byte
 
+// pythonRuntime is the package that the handler of a function names first. It
+// makes a threading.Timer wait, which the emulator runs at its start.
+//
+//go:embed python_runtime.py
+var pythonRuntime []byte
+
 var (
 	nativePydantic   = regexp.MustCompile(`^((?:.*/)?)pydantic_core/_pydantic_core\.(?:[^/]*\.)?so$`)
 	pydanticRelease  = regexp.MustCompile(`^((?:.*/)?)pydantic_core-([^/]*)\.dist-info/`)

@@ -353,7 +353,7 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::Cognito::UserPool` | An MFA policy that allows only software tokens |
 | `AWS::Lambda::Function` with a `nodejs` runtime | Node.js APIs that a bundled AWS SDK needs, and [streams that work as in Node.js](#streams-in-a-nodejs-function), from a layer that `NODE_OPTIONS` loads |
 | `AWS::Lambda::Function` with a `nodejs` runtime and [selected hosts](#let-functions-reach-selected-hosts) | A way to send HTTPS requests to these hosts |
-| `AWS::Lambda::Function` with a `python` runtime | `pkgutil.get_data`, which finds no file of a function or a layer in the emulator |
+| `AWS::Lambda::Function` with a `python` runtime | `pkgutil.get_data`, which finds no file of a function or a layer in the emulator, and `threading.Timer`, which runs at its start there |
 | `AWS::Lambda::Function` with a layer that holds `pydantic_core` | The same module written in Python, because the emulator cannot load native modules |
 | `AWS::Lambda::Function` with `PackageType: Image` and [a container engine](#run-functions-with-a-container-image) | The execution of the image, which the emulator accepts and then cannot run |
 | `AWS::Cognito::UserPoolIdentityProvider` | Text in place of booleans and numbers in `ProviderDetails` |
@@ -442,6 +442,13 @@ resolve:
   is the one of the runtime, except that `get_data` also reads files of
   packages in the function and its layers. A function stays as it is when it
   has five layers or when a template function computes them.
+- The handler `index.handler` of a Python function becomes
+  `tenka_python/index.handler`, which loads a package of this layer first. The
+  emulator runs a thread to its end inside `start`, so a `threading.Timer` ran at
+  once. Code that watches its own time limit, as `crhelper` does in custom
+  resources, then reported a timeout. With the package, a timer runs when the
+  function sleeps past its time or joins it. Other waits with a time limit still
+  return at once. A handler that a template function computes stays as it is.
 - In a layer that you provide or that Tenka makes, `typing_extensions` uses the
   type variables of the interpreter. The emulator tells the version of the
   runtime, but its `typing` module is that of Python 3.13 or later, and the
@@ -742,6 +749,12 @@ receives the same if the request has an `Origin` and no `Sec-Fetch-Site`. A
 request whose first value is `same-origin` or `none` stays as it is, and so does
 every request to another address. A signature that covers `Sec-Fetch-Site` is
 refused.
+
+The emulator gives a function URL a port of its own, such as
+`https://127.0.0.1:44959/_aws/lambda-url/<id>/`. It serves the function without
+this path too, for code that keeps only the host of a function URL. The layer
+therefore treats every HTTPS address with a port of `127.0.0.1` or `localhost`
+as one.
 
 ### Streams in a Node.js function
 
@@ -1519,7 +1532,8 @@ In all other cases the caller gets the first answer. These rules apply:
   requests](#let-functions-reach-selected-hosts) is the exception. After the emulator's
   refusal, the layer hands the request to Tenka, which asks the emulator's IAM with
   `cloudwatch:namespace` and then sends the request itself. A compressed request
-  keeps the refusal.
+  keeps the refusal. The runtime's own AWS SDK gets its answers at once, so the
+  function stands still for this exchange, for at most 10 seconds.
 - The tags of a resource are unknown if the AWS Emulator does not list it with
   tags. Tenka reads them before it sends the request again, so a change of the
   tags between the two steps has no effect on this request.
