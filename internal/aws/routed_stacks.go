@@ -72,6 +72,7 @@ type routedPlan struct {
 	running                        bool
 	lost                           bool   // no answer has confirmed the execution
 	status                         string // of the backend's part, or empty if the last question got no answer
+	done                           int    // how many pools or logging configurations are confirmed, in their order
 }
 
 // complete is the only condition for showing anything of a stack.

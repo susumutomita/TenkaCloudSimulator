@@ -194,7 +194,9 @@ func (p *routedPlan) configureMFA(ctx context.Context, e *localEmulator) error {
 		return errStackRunning
 	}
 	defer release()
-	for _, logical := range ids {
+	// The time for one request can be too short for all pools. The next one goes on
+	// after the last pool that this plan has confirmed.
+	for _, logical := range ids[p.done:] {
 		pool, mode := p.physical[logical], p.poolMFA[logical]
 		out, err := e.poolOperation(ctx, p.region, "ListUserPoolClients", map[string]any{"UserPoolId": pool, "MaxResults": 1})
 		clients, listed := out["UserPoolClients"].([]any)
@@ -224,6 +226,7 @@ func (p *routedPlan) configureMFA(ctx context.Context, e *localEmulator) error {
 				return errPoolMFA
 			}
 		}
+		p.done++
 	}
 	return nil
 }

@@ -700,3 +700,54 @@ func TestARollbackWaitsForItsQueue(t *testing.T) {
 		t.Errorf("asked for %v", asked)
 	}
 }
+
+// The owners of web ACLs and user pools can be so slow that one request ends
+// before Tenka has reached every item. Each request goes on where the last one
+// stopped, and the stack is complete only after the last item.
+func TestASlowCompositeStackFinishesOverSeveralRequests(t *testing.T) {
+	for name, test := range map[string]struct {
+		kind         string
+		pools        bool
+		count, calls int // of the items, and of the calls that one request can make
+	}{
+		"eight pools": {"CreateStack", true, 8, 7}, "six logging configurations": {"CreateChangeSet", false, 6, 4},
+		"a logging configuration without its last read": {"CreateChangeSet", false, 3, 2},
+	} {
+		b, rs, send := newLife(t, test.kind, lifeTemplate(test.pools, test.count))
+		slowly := func(action string) *httptest.ResponseRecorder {
+			b.budget = test.calls
+			return send(b.ask(action))
+		}
+		if w := slowly(test.kind); w.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", name, w.Code, w.Body)
+		}
+		if test.kind == "CreateChangeSet" {
+			slowly("ExecuteChangeSet")
+		}
+		requests := 0
+		for ; rs.plans[lifeStack].created == ""; requests++ {
+			if requests == 12 {
+				t.Fatalf("%s: never complete, Tenka's part %d, calls %v", name, len(b.owned), b.calls)
+			}
+			if w := slowly("DescribeStacks"); w.Code == http.StatusOK && rs.plans[lifeStack].created == "" {
+				t.Errorf("%s: shown too early: %s", name, w.Body)
+			}
+		}
+		writes := 0
+		for _, call := range b.calls {
+			if call == "SetUserPoolMfaConfig" || call == "PutLoggingConfiguration" {
+				writes++
+			}
+		}
+		if requests == 0 || len(b.owned) != test.count || slices.Contains(b.calls, "DeleteStack "+lifeStack) {
+			t.Errorf("%s: %d requests, Tenka's part %d, calls %v", name, requests, len(b.owned), b.calls)
+		}
+		if most := test.count + requests; writes > most {
+			t.Errorf("%s: %d writes in %d requests", name, writes, requests)
+		}
+		b.budget = 1 << 20
+		if w := send(b.ask("DeleteStack")); w.Code != http.StatusOK || len(rs.plans) != 0 || !test.pools && len(b.owned) != 0 {
+			t.Errorf("%s: %d %s, Tenka's part %v", name, w.Code, w.Body, b.owned)
+		}
+	}
+}

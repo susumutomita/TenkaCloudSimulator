@@ -350,8 +350,13 @@ func (rs *routedStacks) provision(ctx context.Context, e *localEmulator, p *rout
 			acl.logging = config
 			continue
 		}
-		if err := p.createLog(ctx, e, regional, config); err != nil {
-			return err
+		// The time for one request can be too short for all. The next one goes on
+		// after the last configuration that this plan has confirmed.
+		if regional >= p.done {
+			if err := p.createLog(ctx, e, regional, config); err != nil {
+				return err
+			}
+			p.done++
 		}
 		regional++
 	}
