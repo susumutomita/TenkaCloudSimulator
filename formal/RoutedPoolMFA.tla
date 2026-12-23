@@ -9,25 +9,28 @@ Plans == {"eligible", "disabled", "indirect", "update", "mixed-factors"}
 Bindings == {"new", "existing", "foreign-stack", "wrong-pool", "wrong-region"}
 Inventory == {"empty", "occupied", "incomplete"}
 Replies == [mode : Modes \cup {"OFF"}, software : BOOLEAN, extra : BOOLEAN]
-Phases == {"start", "creating", "bound", "empty", "reading", "live", "cleanup", "removed"}
+Phases == {"start", "unproven", "creating", "bound", "empty", "reading", "live", "cleanup", "removed"}
 NoReply == [mode |-> "OFF", software |-> FALSE, extra |-> FALSE]
 VARIABLE s
 
 Init ==
     \E requested \in Modes :
-        s = [phase |-> "start", mode |-> requested, plan |-> None,
+        s = [phase |-> "start", mode |-> requested, plan |-> None, named |-> FALSE,
              pool |-> None, clients |-> None, write |-> None,
              read |-> NoReply, parent |-> None, cause |-> None, visible |-> FALSE]
 
+\* Only an answer names the stack. Without one the same creation is sent again.
 Create(plan) ==
-    /\ s.phase = "start"
+    /\ s.phase \in {"start", "unproven"}
     /\ plan = "eligible"
-    /\ s' = [s EXCEPT !.phase = "creating", !.plan = plan]
+    /\ \E named \in BOOLEAN :
+         s' = [s EXCEPT !.phase = IF named THEN "creating" ELSE "unproven", !.plan = plan, !.named = named]
 
 Abort(cause) == [s EXCEPT !.phase = "cleanup", !.parent = "created-stack", !.cause = cause]
 
 \* An answer that is missing, cut or about something else leaves the pool
-\* unknown, not wrong. The next request for the stack repeats every step.
+\* unknown, not wrong. The next request for the stack repeats every step for a
+\* pool that is not live yet.
 Unanswered == [s EXCEPT !.phase = "bound", !.clients = None, !.write = None]
 
 Bind(pool) ==
@@ -72,7 +75,7 @@ Next ==
     \/ UNCHANGED s
 
 TypeOK ==
-    s \in [phase : Phases, mode : Modes, plan : Plans \cup {None},
+    s \in [phase : Phases, mode : Modes, plan : Plans \cup {None}, named : BOOLEAN,
            pool : Bindings \cup {None}, clients : Inventory \cup {None},
            write : {None, "accepted", "denied", "unanswered"}, read : Replies,
            parent : {None, "created-stack", "other-stack"},
@@ -85,7 +88,7 @@ AcknowledgedWrite == s.phase \in {"reading", "live"} => s.write = "accepted"
 ExactReadback ==
     s.visible => s.phase = "live" /\ s.read = [mode |-> s.mode, software |-> TRUE, extra |-> FALSE]
 RollbackFence ==
-    s.phase \in {"cleanup", "removed"} => s.parent = "created-stack" /\ ~s.visible
+    s.phase \in {"cleanup", "removed"} => s.named /\ s.parent = "created-stack" /\ ~s.visible
 SilenceKeepsStack ==
     s.phase \in {"cleanup", "removed"} => s.cause \in {"refusal", "deletion"}
 =========================================================================

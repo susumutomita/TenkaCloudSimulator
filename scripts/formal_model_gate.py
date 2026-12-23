@@ -12386,6 +12386,9 @@ BASE_INVARIANTS['RoutedStackOwnership'] = {
     'AtomicPublication',
     'OwnLogRemoval',
     'FencedStackDeletion',
+    'ExecutedOnce',
+    'NoForgottenStack',
+    'DeliveredDeletion',
 }
 REQUIRED_MUTANTS['RoutedStackOwnership'] = {
     'RollBackForForeignReply',
@@ -12406,6 +12409,10 @@ REQUIRED_MUTANTS['RoutedStackOwnership'] = {
     'RemoveReplacedLog',
     'DeleteForeignStack',
     'DeleteWithLiveReceipt',
+    'ForgetUnprovenStack',
+    'ExecuteAgainBlindly',
+    'TrustReviewedStack',
+    'DeleteBeforeDelivery',
 }
 REQUIRED_SOURCE_SCOPES['RoutedStackOwnership'] = {
     'internal/aws/routed_stack_plan.go',
@@ -12419,6 +12426,7 @@ REQUIRED_SOURCE_SCOPES['RoutedStackOwnership'] = {
     'internal/aws/routed_stack_wait_test.go',
     'internal/aws/routed_waf_logging_test.go',
     'internal/aws/emulator_resources.go',
+    'internal/aws/routed_stack_life_test.go',
 }
 
 
@@ -12760,6 +12768,7 @@ BASE_INVARIANTS['StackPreparation'] = {
     'HonestAnswer',
     'AnsweredBeforeAck',
     'OwnPoolOnly',
+    'GenuineDisplaces',
 }
 REQUIRED_MUTANTS['StackPreparation'] = {
     'SendWithoutQueue',
@@ -12776,6 +12785,10 @@ REQUIRED_MUTANTS['StackPreparation'] = {
     'ReportFailureAsSuccess',
     'AcknowledgeFirst',
     'ApplyToForeignPool',
+    'ForgetPresentTemplate',
+    'TrustUnfinishedStack',
+    'DisplaceByForgery',
+    'AnswerForgery',
 }
 REQUIRED_SOURCE_SCOPES['StackPreparation'] = {
     'cmd/simulator/main.go',
@@ -12836,6 +12849,7 @@ REQUIRED_MUTANTS['RoutedPoolMFA'] = {
     'AcceptExtraFactor',
     'DeleteAnotherStack',
     'ForgetFailedCleanup',
+    'AbortUnnamedStack',
 }
 REQUIRED_SOURCE_SCOPES['RoutedPoolMFA'] = {
     'internal/aws/routed_pool_mfa.go',
@@ -12844,6 +12858,7 @@ REQUIRED_SOURCE_SCOPES['RoutedPoolMFA'] = {
     'internal/aws/routed_stack_resources.go',
     'internal/aws/service_routes.go',
     'internal/aws/routed_pool_mfa_test.go',
+    'internal/aws/routed_stack_life_test.go',
 }
 
 BASE_MODELS.add('LocalBrowserAdmission')

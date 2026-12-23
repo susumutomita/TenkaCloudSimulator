@@ -1,5 +1,5 @@
 ---------------------- MODULE RoutedStackOwnership ----------------------
-EXTENDS TLC
+EXTENDS Naturals, TLC
 
 \* One inline CREATE and a second generation with recycled display names.
 \* The router compares backend-assigned identities, not display names.
@@ -19,7 +19,7 @@ Policies == {"valid", "bad-version", "reserved-name", "bad-destination", "bad-ou
 Existing == {None, "same", "other"}
 Logs == Existing \cup {"ours"}
 Facets == {"edge-acl", "logging", "outputs", "stack-resources"}
-Phases == {"idle", "pending", "executing", "bound", "prepared", "written",
+Phases == {"idle", "unproven", "pending", "executing", "bound", "prepared", "written",
            "verified", "live", "cleanup", "cancelled", "deleted"}
 VARIABLE s
 
@@ -27,23 +27,39 @@ Init ==
     \E prior \in Existing :
       s = [phase |-> "idle", plan |-> EmptyPair, executed |-> EmptyPair,
            check |-> EmptyCheck, policy |-> None, prior |-> prior,
+           made |-> FALSE, runs |-> 0, lost |-> FALSE, delivered |-> FALSE,
            log |-> prior, wrote |-> FALSE, observed |-> None, owned |-> FALSE,
            visible |-> {}, cause |-> None, deleting |-> None, removed |-> None, deleted |-> None]
 
+\* A creation without an answer can have made the stack. Only an answer names its
+\* identity, so until then nothing else is sent than the same creation again.
 Create(pair) ==
-    /\ s.phase = "idle"
+    /\ s.phase \in {"idle", "unproven"}
     /\ pair = Local
-    /\ s' = [s EXCEPT !.phase = "pending", !.plan = pair]
+    /\ \/ s' = [s EXCEPT !.phase = "pending", !.plan = pair, !.made = TRUE]
+       \/ \E made \in {s.made, TRUE} : s' = [s EXCEPT !.phase = "unproven", !.made = made]
 
+\* A refusal ends the plan only if no earlier creation can have made the stack.
+NothingMade == ~s.made
+Refuse ==
+    /\ s.phase \in {"idle", "unproven"}
+    /\ NothingMade
+    /\ s' = [s EXCEPT !.phase = "cancelled"]
+
+\* An execution without an answer can have begun. It is sent again only while the
+\* backend still holds the stack for review.
+InReview == s.runs = 0
 Execute(request) ==
-    /\ s.phase = "pending"
+    /\ s.phase = "pending" \/ (s.phase = "executing" /\ s.lost /\ InReview)
     /\ request = s.plan
-    /\ s' = [s EXCEPT !.phase = "executing", !.executed = request]
+    /\ \/ s' = [s EXCEPT !.phase = "executing", !.executed = request, !.runs = @ + 1, !.lost = FALSE]
+       \/ \E begun \in {0, 1} :
+            s' = [s EXCEPT !.phase = "executing", !.executed = request, !.runs = @ + begun, !.lost = TRUE]
 
 Cancel(change) ==
     /\ s.phase = "pending"
     /\ change = s.plan.change
-    /\ s' = [s EXCEPT !.phase = "cancelled"]
+    /\ s' = [s EXCEPT !.phase = "cancelled", !.made = FALSE]
 
 \* A complete refusal of a readiness, binding or provider check rolls back this
 \* CREATE by its stored stack ID. An answer that is missing or about another
@@ -53,8 +69,9 @@ Rollback(cause) ==
 Unanswered ==
     [s EXCEPT !.phase = IF @ = "executing" THEN @ ELSE "prepared"]
 
+\* A stack that is still in review has refused nothing.
 Confirm(reply) ==
-    /\ s.phase = "executing"
+    /\ s.phase = "executing" /\ ~InReview
     /\ IF reply.stack = s.plan.stack /\ reply.resource = s.plan.stack /\ reply.ready /\ reply.complete
        THEN s' = [s EXCEPT !.phase = "bound", !.check = reply]
        ELSE s' = IF {reply.stack, reply.resource} = {s.plan.stack} THEN Rollback("refusal") ELSE Unanswered
@@ -115,19 +132,28 @@ Drift(replacement) ==
 BeginDelete(target) ==
     /\ s.phase \in {"pending", "executing", "prepared", "live"}
     /\ target = s.plan.stack
-    /\ s' = [s EXCEPT !.phase = "cleanup", !.visible = {}, !.cause = "deletion", !.deleting = target]
+    /\ s' = [s EXCEPT !.phase = "cleanup", !.visible = {}, !.cause = "deletion", !.deleting = target,
+                     !.delivered = TRUE]
+
+\* While the backend deletes a stack, its custom resources send requests. Before
+\* they arrive for sure, neither part is touched. A caller's deletion is refused
+\* until then. A rollback waits, and the stack stays hidden.
+Deliver ==
+    /\ s.phase = "cleanup" /\ ~s.delivered
+    /\ s' = [s EXCEPT !.delivered = TRUE]
+Arrives == s.delivered
 
 \* Conflict or ambiguous read-back leaves the cleanup fence in place.
 \* A confirmed absence can retire a receipt without deleting anything.
 ReleaseLog ==
-    /\ s.phase = "cleanup" /\ s.owned
+    /\ s.phase = "cleanup" /\ Arrives /\ s.owned
     /\ s.log \in {None, "ours"}
     /\ s' = [s EXCEPT !.removed = s.log, !.log = None, !.owned = FALSE]
 
 DeleteStack ==
-    /\ s.phase = "cleanup"
+    /\ s.phase = "cleanup" /\ Arrives
     /\ ~s.owned
-    /\ s' = [s EXCEPT !.phase = "deleted", !.deleted = s.deleting]
+    /\ s' = [s EXCEPT !.phase = "deleted", !.deleted = s.deleting, !.made = FALSE]
 
 Next ==
     \/ \E pair \in Pairs : Create(pair) \/ Execute(pair) \/ Cancel(pair.change)
@@ -136,11 +162,12 @@ Next ==
     \/ Put \/ Resume \/ Verify \/ NoAnswer \/ Commit \/ Abort
     \/ \E replacement \in {None, "other"} : Drift(replacement)
     \/ \E target \in Stacks : BeginDelete(target)
-    \/ ReleaseLog \/ DeleteStack
+    \/ Refuse \/ Deliver \/ ReleaseLog \/ DeleteStack
     \/ UNCHANGED s
 
 TypeOK ==
     s \in [phase : Phases, plan : Pairs \cup {EmptyPair}, executed : Pairs \cup {EmptyPair},
+           made : BOOLEAN, runs : 0..2, lost : BOOLEAN, delivered : BOOLEAN,
            check : Checks \cup {EmptyCheck}, policy : Policies \cup {None},
            prior : Existing, log : Logs, wrote : BOOLEAN, observed : Logs, owned : BOOLEAN,
            visible : SUBSET Facets, cause : {None, "refusal", "deletion", "silence"}, deleting : Stacks \cup {None}, removed : Logs,
@@ -150,9 +177,16 @@ BoundChangeIdentity ==
     /\ s.plan \in {EmptyPair, Local}
     /\ (s.executed # EmptyPair => s.executed = Local /\ s.executed = s.plan)
 
+ExecutedOnce == s.runs <= 1
+
+\* A plan ends only if the backend has nothing of its stack.
+NoForgottenStack == s.phase \in {"cancelled", "deleted"} => ~s.made
+
+DeliveredDeletion == s.removed # None \/ s.phase = "deleted" => s.delivered
+
 ReadyPhysicalBindings ==
     (s.phase \in {"bound", "prepared", "written", "verified", "live"} \/ s.wrote)
-       => s.check = Expected /\ s.executed = Local
+       => s.check = Expected /\ s.executed = Local /\ s.runs > 0
 
 PrevalidatedPolicy ==
     (s.phase \in {"prepared", "written", "verified", "live"} \/ s.wrote)
