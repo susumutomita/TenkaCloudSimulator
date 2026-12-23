@@ -251,6 +251,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.SocialEventPublish = aws.LocalSocialEventPublish
 	catalogConfig.SMSEvents = aws.LocalSMSEvents(options.AWSRoutes, cloudWatchLogs)
 	catalogConfig.ContainerLog = aws.LocalContainerLog(options.AWSRoutes, cloudWatchLogs)
+	catalogConfig.FirewallLog = aws.LocalFirewallLog(options.AWSRoutes, cloudWatchLogs)
 	catalogConfig.ContainerPython = func(ctx context.Context) (catalog.ContainerRunner, error) { return lambdas.Python(ctx) }
 	catalogConfig.SESDomainDNS = aws.LocalSESDomainDNS
 	catalogConfig.PublicCNAME = aws.LocalPublicCNAME

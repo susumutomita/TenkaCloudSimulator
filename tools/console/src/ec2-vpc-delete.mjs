@@ -49,8 +49,9 @@ export function vpcDeleteAccess(props) {
 }
 
 const routeOptions=(access,signal)=>({associations:access.associations,routeLimit:access.routeLimit,signal});
-// The routes that DeleteRoute removes: to the internet gateway, and to a virtual
-// private or transit gateway that is no longer attached (blackhole).
+// The routes that DeleteRoute removes: to the internet gateway, to a virtual
+// private or transit gateway that is no longer attached (blackhole), and to a
+// firewall endpoint.
 const routesOf=table=>[...table.routes??[],...table.gatewayRoutes??[]];
 const groupOptions=(access,signal)=>({signal,rulesEnabled:access.groupRules});
 const subnetOptions=(access,signal)=>({signal,publicIPv4:access.publicIPv4});
@@ -130,6 +131,7 @@ export async function planVpcDeletion(request,region,vpc,access,{signal,deps=rea
   }
   for (const table of tables.rows??[]) {
     if (!table.mainAssociation) items.push({kind:'route-table',id:table.id,name:table.name});
+    for (const association of table.gatewayAssociations??[]) blockers.push({kind:'gateway-association',id:association.id,name:'',reason:'attached'});
   }
   for (const gateway of read('internet-gateways',gateways).filter(row=>row.vpc===vpc.id)) {
     if (gateway.managedBy==='ec2') items.push({kind:'internet-gateway',id:gateway.id,name:gateway.name});

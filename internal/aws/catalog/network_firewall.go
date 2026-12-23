@@ -9,17 +9,18 @@ import (
 )
 
 // AWS Network Firewall firewalls are catalog rows of kind "firewall" served
-// by the native handlers below. A firewall is stored configuration: no
-// firewall endpoint, VPC route or packet inspection exists, so every firewall
-// reports FirewallStatus PROVISIONING with ConfigurationSyncStateSummary
-// PENDING and no SyncStates. Transit gateway-attached firewalls are refused.
+// by the native handlers below. A firewall has an endpoint in each of its
+// subnets that the native EC2 store holds (network_firewall_endpoints.go), and
+// requests that the route tables send there get the answer of its policy
+// (network_firewall_traffic.go). Without such a subnet it is stored
+// configuration and stays PROVISIONING. Transit gateway-attached firewalls are
+// refused.
 const (
 	nfModel = "network-firewall"
 	// "Firewalls per account per Region: 5" on the Network Firewall quotas page.
-	nfFirewallQuota = 5
-	nfFirewallKind  = "firewall"
-	nfPolicyKind    = "firewallPolicy"
-	// The firewall status the simulator reports: no endpoint is ever created.
+	nfFirewallQuota      = 5
+	nfFirewallKind       = "firewall"
+	nfPolicyKind         = "firewallPolicy"
 	nfStatusProvisioning = "PROVISIONING"
 	nfStatusDeleting     = "DELETING"
 	nfSyncPending        = "PENDING"
@@ -52,6 +53,10 @@ func networkFirewallFirewall(q *request) (map[string]any, error) {
 		return q.nfChangeSubnets()
 	case "UpdateFirewallDescription", "UpdateFirewallDeleteProtection", "UpdateSubnetChangeProtection", "UpdateFirewallPolicyChangeProtection":
 		return q.nfUpdateSetting()
+	case "DescribeLoggingConfiguration":
+		return q.nfDescribeLogging()
+	case "UpdateLoggingConfiguration":
+		return q.nfUpdateLogging()
 	}
 	return nil, errors.New("unknown network firewall operation")
 }
@@ -108,7 +113,7 @@ func (q *request) nfTarget() (string, error) {
 // transaction that uses it.
 func (q *request) nfFirewall(db querier, arn string) (row, error) {
 	// nfTarget has checked the Region and account of the firewall ARN form.
-	r, err := findARN(db, q.b.spec.Model, arn)
+	r, err := findARN(db, nfModel, arn)
 	if errors.Is(err, sql.ErrNoRows) {
 		return row{}, nfNotFound("The firewall " + arn + " does not exist.")
 	}
@@ -117,7 +122,7 @@ func (q *request) nfFirewall(db querier, arn string) (row, error) {
 
 // nfPolicy requires an existing firewall policy of this Region and account.
 func (q *request) nfPolicy(db querier, arn string, missing func(string) error) (row, error) {
-	r, err := findARN(db, q.b.spec.Model, arn)
+	r, err := findARN(db, nfModel, arn)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && (r.Kind != nfPolicyKind || r.Region != q.region) {
 		return row{}, missing("The firewall policy " + arn + " does not exist.")
 	}
@@ -247,6 +252,9 @@ func (q *request) nfCreateFirewall() (map[string]any, error) {
 		if n >= nfFirewallQuota {
 			return &fault{kind: "limit", code: "LimitExceededException", message: "At most 5 firewalls exist per account and Region."}
 		}
+		if err := q.nfPlaceEndpoints(tx, &r); err != nil {
+			return err
+		}
 		if r.Seq, err = nextSeq(tx); err != nil {
 			return err
 		}
@@ -290,11 +298,11 @@ func (q *request) nfDescribeFirewall() (map[string]any, error) {
 	if err := q.authorize(arn); err != nil {
 		return nil, err
 	}
-	r, err := q.nfFirewall(q.readStore(), arn)
+	r, status, err := q.nfDescribeStatus(arn)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"UpdateToken": r.Document["UpdateToken"], "Firewall": q.nfRender(r), "FirewallStatus": nfStatus(nfStatusProvisioning)}, nil
+	return map[string]any{"UpdateToken": r.Document["UpdateToken"], "Firewall": q.nfRender(r), "FirewallStatus": status}, nil
 }
 
 func (q *request) nfListFirewalls() (map[string]any, error) {
@@ -371,7 +379,13 @@ func (q *request) nfMutate(change func(tx *sql.Tx, r *row) error) (row, error) {
 			if err != nil {
 				return err
 			}
-			r.Document["UpdateToken"] = token
+			// The logging configuration has no part in the UpdateToken.
+			if q.op.Name != "UpdateLoggingConfiguration" {
+				r.Document["UpdateToken"] = token
+			}
+			if err := q.nfPlaceEndpoints(tx, &r); err != nil {
+				return err
+			}
 			if err := updateRow(tx, r); err != nil {
 				return err
 			}

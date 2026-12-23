@@ -45,7 +45,7 @@ Nothing is deleted while that review is loading or has failed.
 | --- | --- |
 | Saved IPv4 routes, including those in the main route table | A load balancer that uses a subnet or security group of this VPC |
 | Explicit subnet associations | An internet gateway attached to this VPC and managed by CloudFormation |
-| Route tables other than the main route table | An attached [virtual private gateway](aws-vpn.md): detach it |
+| Route tables other than the main route table | An attached [virtual private gateway](aws-vpn.md): detach it. A route table [associated with the internet gateway](ec2-native-default-route.md#routes-to-a-firewall-endpoint): disassociate it with the API |
 | The attached EC2-managed internet gateway (detached, then deleted) | An attachment to a [transit gateway](aws-transit-gateway.md) |
 | Security groups, network ACLs and subnets | A [VPC endpoint](aws-privatelink.md) |
 

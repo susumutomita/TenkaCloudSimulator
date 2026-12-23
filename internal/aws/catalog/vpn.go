@@ -379,6 +379,13 @@ func vgwPropagation(change string) func(*request) (map[string]any, error) {
 			if attached != gateway {
 				return ec2Refusal("Gateway.NotAttached", "The virtual private gateway is not attached to the VPC of the route table.")
 			}
+			edges, err := EC2EdgeAssociations(tx, q.region)
+			if err != nil {
+				return err
+			}
+			if q.op.Name == "EnableVgwRoutePropagation" && slices.ContainsFunc(edges, func(a EC2EdgeAssociation) bool { return a.RouteTable == table }) {
+				return ec2Refusal("InvalidParameterValue", "The route table is associated with an internet gateway, and such a table takes no propagated routes.")
+			}
 			_, err = tx.Exec(change, q.region, table, gateway)
 			return err
 		})

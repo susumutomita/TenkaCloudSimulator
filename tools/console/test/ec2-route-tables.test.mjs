@@ -56,6 +56,10 @@ test('keeps routes to a virtual private or transit gateway apart from the intern
   assert.deepEqual(row.gatewayRoutes,[{cidr:'192.168.0.0/16',gateway:vgw,state:'blackhole'}]);
   const toTransit=opts=>item({destinationCidrBlock:'10.2.0.0/16',transitGatewayId:id('tgw','b'),origin:'CreateRoute',state:'active',...opts});
   assert.deepEqual(parse(document([table({routeSet:[toTransit()]})]))[0].gatewayRoutes,[{cidr:'10.2.0.0/16',gateway:id('tgw','b'),state:'active'}]);
+  const endpoint=id('vpce','c'),edge=opts=>item({routeTableAssociationId:assoc,routeTableId:tab,gatewayId:gateway,main:'false',...opts});
+  const [firewall]=parse(document([table({routeSet:[toVPN('active',{destinationCidrBlock:'10.0.1.0/24',gatewayId:endpoint})],associationSet:[edge()]})]));
+  assert.deepEqual([firewall.gatewayRoutes,firewall.gatewayAssociations,firewall.associations],[[{cidr:'10.0.1.0/24',gateway:endpoint,state:'active'}],[{id:assoc,gateway}],[]]);
+  assert.throws(()=>parse(document([table({associationSet:[edge({subnetId:subnet})]})])),/Invalid or incomplete EC2 response/);
   for(const bad of [toTransit({gatewayId:vgw}),toTransit({transitGatewayId:vgw}),toVPN('pending'),toVPN('active',{origin:'EnableVgwRoutePropagation'}),toVPN('active',{gatewayId:'vgw-1'})])
     assert.throws(()=>parse(document([table({routeSet:[bad]})])),/Invalid or incomplete EC2 response/);
 });

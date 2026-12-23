@@ -20,7 +20,7 @@ const (
 	// ec2RouteHops bounds the VPCs of one answer, so that route tables which
 	// send an address in a circle end it.
 	ec2RouteHops   = 8
-	ec2RouteNotice = "Computed by a rule of this simulator from the stored route tables: no packet was sent. Only the way to the destination is followed, not the way back; security groups, network ACLs, firewalls and whatever answers at the address are not evaluated. Where an attachment has no subnet in the Availability Zone that an address comes from, AWS picks one of its zones at random and this rule takes its first subnet."
+	ec2RouteNotice = "Computed by a rule of this simulator from the stored route tables: no packet was sent. Only the way to the destination is followed, not the way back; security groups, network ACLs and whatever answers at the address are not evaluated. A route to a firewall endpoint goes on from the subnet of the endpoint; what the rules of the firewall decide is not in this answer. Where an attachment has no subnet in the Availability Zone that an address comes from, AWS picks one of its zones at random and this rule takes its first subnet."
 )
 
 // longestPrefix is the most specific of the routes that contain an address.
@@ -130,12 +130,13 @@ func searchTransitRoutes(q *request) (map[string]any, error) {
 }
 
 // EC2RouteTable is a route table of a VPC as the native EC2 store holds it.
-// Target is the gateway of a route, or "local".
+// Target is the gateway of a route, or "local". Gateways are the internet
+// gateways that use the table for the traffic they bring into the VPC.
 type EC2RouteTable struct {
-	ID      string
-	Main    bool
-	Subnets []string
-	Routes  []EC2Route
+	ID                string
+	Main              bool
+	Subnets, Gateways []string
+	Routes            []EC2Route
 }
 
 type EC2Route struct {
@@ -169,6 +170,10 @@ type ec2RouteAnswer struct {
 	// consulted are the transit gateway route tables that were read, also one
 	// without a route to the address, which is in no step.
 	consulted []string
+	// firewalls are the firewall endpoints on the way, in this order.
+	firewalls []nfEndpoint
+	// tables are the route tables of the VPCs that were read.
+	tables map[string][]EC2RouteTable
 }
 
 func (a *ec2RouteAnswer) end(result, format string, args ...any) error {
@@ -177,8 +182,9 @@ func (a *ec2RouteAnswer) end(result, format string, args ...any) error {
 }
 
 // ec2Route answers ec2RoutePath. It tells what these operations tell, so the
-// caller needs all of them, and SearchTransitGatewayRoutes on each transit
-// gateway route table that was read for the answer.
+// caller needs all of them, SearchTransitGatewayRoutes on each transit gateway
+// route table that was read for the answer, and DescribeFirewall on each
+// firewall that the way goes through.
 func (q *request) ec2Route(query url.Values) (any, error) {
 	for _, action := range []string{"DescribeSubnets", "DescribeRouteTables", "DescribeTransitGatewayAttachments"} {
 		if err := q.authorizeAction("ec2:"+action, "*"); err != nil {
@@ -201,6 +207,11 @@ func (q *request) ec2Route(query url.Values) (any, error) {
 			return nil, err
 		}
 	}
+	for _, endpoint := range answer.firewalls {
+		if err := q.authorizeAction("network-firewall:DescribeFirewall", endpoint.Firewall.ARN); err != nil {
+			return nil, err
+		}
+	}
 	return answer, nil
 }
 
@@ -212,11 +223,16 @@ func (q *request) followEC2Route(tx *sql.Tx, answer *ec2RouteAnswer, destination
 	if !found || source.Kind != "AWS::EC2::Subnet" {
 		return ec2Refusal("InvalidSubnetID.NotFound", "The subnet '%s' does not exist.", clip(answer.Subnet))
 	}
-	// zone is where the address is: behind a transit gateway it is the zone of
-	// the subnet where the address came out, not the one of the source.
-	vpc, subnet, zone := source.VPCID, answer.Subnet, source.AvailabilityZone
+	return q.walkEC2Route(tx, answer, source.VPCID, answer.Subnet, source.AvailabilityZone, destination)
+}
+
+// walkEC2Route follows an address from a subnet, or from an internet gateway
+// with a route table of its own, and adds its steps to the answer. zone is where
+// the address is: behind a transit gateway it is the zone of the subnet where
+// the address came out, not the one of the source.
+func (q *request) walkEC2Route(tx *sql.Tx, answer *ec2RouteAnswer, vpc, subnet, zone string, destination netip.Addr) error {
 	for range ec2RouteHops {
-		table, route, found, err := q.ec2VPCRoute(tx, vpc, subnet, destination)
+		table, route, found, err := q.ec2VPCRoute(tx, answer, vpc, subnet, destination)
 		if err != nil {
 			return err
 		}
@@ -243,6 +259,17 @@ func (q *request) followEC2Route(tx *sql.Tx, answer *ec2RouteAnswer, destination
 			return answer.end("LEAVES", "The route leaves through an internet gateway; nothing behind it is evaluated.")
 		case kind == "vgw":
 			return answer.end("NONE", "The route ends at a virtual private gateway: every VPN tunnel is DOWN, no Direct Connect circuit exists, and nothing is forwarded.")
+		case kind == "vpce":
+			endpoint, exists, err := nfFindEndpoint(tx, q.region, route.Target)
+			if err != nil {
+				return err
+			}
+			if !exists {
+				return answer.end("NONE", "%s does not exist.", route.Target)
+			}
+			answer.firewalls = append(answer.firewalls, endpoint)
+			subnet, zone = endpoint.Subnet, endpoint.Zone
+			continue
 		case kind != "tgw":
 			return answer.end("UNKNOWN", "The simulator does not follow a route to %s.", route.Target)
 		}
@@ -308,10 +335,10 @@ func transitNoRoute(tx *sql.Tx, answer *ec2RouteAnswer, table row) error {
 	return answer.end("NONE", "No route of %s contains the address.", table.ID)
 }
 
-// ec2VPCRoute chooses the route of a subnet to an address. A subnet without an
-// association of its own uses the main route table, and every route table has
-// the local route of the VPC, also one that does not store it.
-func (q *request) ec2VPCRoute(tx *sql.Tx, vpc, subnet string, destination netip.Addr) (table string, route EC2Route, found bool, err error) {
+// ec2VPCRoute chooses the route of a subnet or internet gateway to an address. A
+// subnet without an association of its own uses the main route table, and every
+// route table has the local route of the VPC, also one that does not store it.
+func (q *request) ec2VPCRoute(tx *sql.Tx, answer *ec2RouteAnswer, vpc, subnet string, destination netip.Addr) (table string, route EC2Route, found bool, err error) {
 	network, _, err := cwanReadEC2(tx, q.region, vpc)
 	if err != nil {
 		return "", route, false, err
@@ -320,11 +347,19 @@ func (q *request) ec2VPCRoute(tx *sql.Tx, vpc, subnet string, destination netip.
 	if err != nil {
 		return "", route, false, err
 	}
-	tables, err := q.e.cfg.EC2RouteTables(q.ctx, tx, q.region, vpc)
-	if err != nil {
-		return "", route, false, err
+	tables, read := answer.tables[vpc]
+	if !read {
+		if tables, err = q.e.cfg.EC2RouteTables(q.ctx, tx, q.region, vpc); err != nil {
+			return "", route, false, err
+		}
+		if answer.tables == nil {
+			answer.tables = map[string][]EC2RouteTable{}
+		}
+		answer.tables[vpc] = tables
 	}
-	at := slices.IndexFunc(tables, func(t EC2RouteTable) bool { return slices.Contains(t.Subnets, subnet) })
+	at := slices.IndexFunc(tables, func(t EC2RouteTable) bool {
+		return slices.Contains(t.Subnets, subnet) || slices.Contains(t.Gateways, subnet)
+	})
 	if at < 0 {
 		at = slices.IndexFunc(tables, func(t EC2RouteTable) bool { return t.Main })
 	}

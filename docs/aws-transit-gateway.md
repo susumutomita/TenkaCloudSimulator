@@ -43,8 +43,9 @@ Only `DeleteDirectConnectGatewayAssociation` deletes it: the operations on VPC a
 `GET /_ec2/route?subnet=<subnet ID>&destination=<IPv4 address>` with the header `X-Simulator-Service: ec2` follows the stored route tables. It is a rule of this simulator, not an AWS API, and it changes nothing.
 
 1. The route table of the subnet, or the main one, selects the longest prefix. Every VPC route table has the `local` route.
-2. A route to a transit gateway needs an attachment of the VPC with a subnet in the [Availability Zone](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-vpc-attachments.html) where the address is: the zone of the source subnet at first, and later the zone of the subnet from step 3.
-3. The route table associated with that attachment selects the next attachment. The address comes out in the subnet of that attachment in the same zone, or in its first subnet if it has none there. Step 1 repeats from that subnet, up to 8 times.
+2. A route to a transit gateway needs an attachment of the VPC with a subnet in the [Availability Zone](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-vpc-attachments.html) where the address is: the zone of the source subnet at first, and later the zone of the subnet from step 4.
+3. A route to a [firewall endpoint](aws-network-firewall.md) goes on from the subnet of the endpoint, as if the firewall lets the address pass.
+4. The route table associated with that attachment selects the next attachment. The address comes out in the subnet of that attachment in the same zone, or in its first subnet if it has none there. Step 1 repeats from that subnet, up to 8 times.
 
 Where the simulator takes the first subnet, AWS [uses a random zone](https://docs.aws.amazon.com/vpc/latest/tgw/how-transit-gateways-work.html) of the attachment, and with appliance mode it may use any zone of the attachment. The answer holds for all of them only if the subnets of the attachment have the same routes.
 
@@ -54,10 +55,10 @@ The answer has the chosen routes in `steps`, a `reason` and one `result`:
 | --- | --- |
 | `REACHED` | The address is in a subnet of the simulator, `destinationSubnet`. |
 | `LEAVES` | The route goes to an internet gateway. Nothing behind it is evaluated. |
-| `NONE` | No route, a blackhole, or a virtual private gateway, whose tunnels are always `DOWN`. Nothing is forwarded over Direct Connect, and `reason` says so where a Direct Connect gateway propagates to the route table. |
+| `NONE` | No route, a blackhole, a deleted firewall endpoint, or a virtual private gateway, whose tunnels are always `DOWN`. Nothing is forwarded over Direct Connect, and `reason` says so where a Direct Connect gateway propagates to the route table. |
 | `UNKNOWN` | No route table is recorded, which can be so in a VPC of a CloudFormation stack. |
 
-Only the way to the destination is followed: ask again with a subnet of the destination to check the way back. Security groups, network ACLs and firewalls are not evaluated. The caller needs `ec2:DescribeSubnets`, `ec2:DescribeRouteTables` and `ec2:DescribeTransitGatewayAttachments` on `*`, and `ec2:SearchTransitGatewayRoutes` on each transit gateway route table that was read, also one without a route to the address.
+Only the way to the destination is followed: ask again with a subnet of the destination to check the way back. Security groups, network ACLs and the rules of a firewall are not evaluated. The caller needs `ec2:DescribeSubnets`, `ec2:DescribeRouteTables` and `ec2:DescribeTransitGatewayAttachments` on `*`, and `ec2:SearchTransitGatewayRoutes` on each transit gateway route table that was read, also one without a route to the address. It also needs `network-firewall:DescribeFirewall` on each firewall on the way.
 
 ## Limits
 

@@ -3286,6 +3286,7 @@
     "DeleteTLSInspectionConfiguration",
     "DescribeFirewall",
     "DescribeFirewallPolicy",
+    "DescribeLoggingConfiguration",
     "DescribeRuleGroup",
     "DescribeTLSInspectionConfiguration",
     "DisassociateSubnets",
@@ -3300,6 +3301,7 @@
     "UpdateFirewallDescription",
     "UpdateFirewallPolicy",
     "UpdateFirewallPolicyChangeProtection",
+    "UpdateLoggingConfiguration",
     "UpdateRuleGroup",
     "UpdateSubnetChangeProtection",
     "UpdateTLSInspectionConfiguration"

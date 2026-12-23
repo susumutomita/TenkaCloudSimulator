@@ -114,6 +114,11 @@ type Config struct {
 	// caller's transaction. A refusal is an *EventDeliveryFailure. nil means that
 	// CloudWatch Logs is not served here.
 	ContainerLog func(context.Context, *sql.Tx, ContainerLog) error
+	// FirewallLog writes the alerts of an AWS Network Firewall firewall to a
+	// stream of a native log group in the caller's transaction, and creates the
+	// stream. Without messages it only checks that the group exists. A refusal is
+	// an *EventDeliveryFailure. nil means that CloudWatch Logs is not served here.
+	FirewallLog func(ctx context.Context, tx *sql.Tx, region, group, stream string, messages []string) error
 	// Pipes connects EventBridge Pipes to the native queues, topics, functions
 	// and roles. nil refuses every pipe.
 	Pipes              *PipesServices
