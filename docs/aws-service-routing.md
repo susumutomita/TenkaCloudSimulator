@@ -586,6 +586,11 @@ resolve:
   `<logical ID>TenkaId`, of type `Custom::TenkaWafId`. The emulator gives other
   resources the whole reference `name|id|scope` in its place. This applies if a
   policy gives `AWS::WAFv2::WebACL` to Tenka.
+- The function of a bucket deployment gets no layer if nothing else in the
+  template names the function. Nobody calls it, and the emulator would keep the
+  AWS CLI of such a layer in memory, unpacked, for every function. The layer
+  versions stay, but hold the code of the function in place of the AWS CLI. A
+  layer version that anything else in the template names stays as it is.
 - A bucket deployment calls Tenka instead of its function. Tenka copies the
   files, removes old ones and invalidates the distribution as the function of
   AWS CDK does. The function must be in the same stack. Directly before a
@@ -1243,6 +1248,8 @@ it is killed.
 
 ### Limits of container images
 
+- Tenka keeps [layers of more than 128 MiB](aws-codebuild.md#build-container-images)
+  itself, because the registry of the emulator refuses them.
 - Only stacks get this. A function that you create or update with
   `CreateFunction` or `UpdateFunctionCode` fails as before.
 - `GetFunction` describes the Node.js function. Published versions and aliases

@@ -426,8 +426,24 @@ The emulator replaces that name in the resources of a stack, but not in those
 that it creates after a custom resource, and not in outputs (#1005). The
 Region needs a repository before the build starts. The simulator passes these
 requests to the main endpoint of the emulator. They carry the token of
-`GetAuthorizationToken`, and the emulator checks it. Layers of any size pass,
-because the simulator sends them in parts.
+`GetAuthorizationToken`, and the emulator checks it.
+
+The emulator refuses a layer of more than 128 MiB, as an image with a large
+`node_modules` can have. The simulator keeps such a layer itself, in a temporary
+file without a name, and stores a small mark in the emulator. `docker push`,
+`docker pull` and [functions with a container
+image](aws-service-routing.md#run-functions-with-a-container-image) work as with
+any other layer. Some things differ:
+
+- In the ECR API, for example in `DescribeImages`, an image with such a layer has
+  another digest than `docker push` prints, and its size does not count the
+  layer. A tag names the same image in both.
+- All these layers together may have 10 GiB. A layer that has no room fails with
+  the status 413.
+- A layer stays until the simulator ends, also after the image was deleted. If the
+  emulator runs longer than the simulator, push the image again.
+- `UploadLayerPart` goes to the emulator, which refuses more than 128 MiB. The
+  same is true for a client that sends one layer in several requests.
 
 ```sh
 aws ecr get-login-password | docker login --username AWS --password-stdin "${REPOSITORY_URI%%/*}"

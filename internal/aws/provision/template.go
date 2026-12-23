@@ -958,6 +958,7 @@ func (t *Template) Render(selected []string, replacements Replacements, custom [
 		}
 		return nil
 	})
+	var deploying []string
 	for _, id := range custom {
 		resource := fields(t.resources[id])
 		properties := fields(resource["Properties"])
@@ -1013,6 +1014,7 @@ func (t *Template) Render(selected []string, replacements Replacements, custom [
 			// reference also keeps both until the deployment is deleted.
 			function := t.deploymentFunction(properties)
 			properties["ServiceToken"], properties[sealProperty] = topic, RequestSeal(key, stack, deploymentType, id)
+			deploying = append(deploying, function)
 			properties["TenkaFunction"] = map[string]any{"LogicalId": function, "Name": map[string]any{"Ref": function}}
 			continue
 		}
@@ -1022,6 +1024,8 @@ func (t *Template) Render(selected []string, replacements Replacements, custom [
 		fields(added["Properties"])[sealProperty] = RequestSeal(key, stack, fmt.Sprint(added["Type"]), id+suffix)
 		t.resources[id+suffix] = added
 	}
+	slices.Sort(deploying)
+	t.lighten(slices.Compact(deploying))
 	var packed bytes.Buffer
 	writer := gzip.NewWriter(&packed)
 	_, err := writer.Write(t.source)

@@ -70,7 +70,7 @@ func (e *localEmulator) registry(ctx context.Context, region string) (*emulatorR
 				}
 			}
 		},
-		Transport: e.transport, FlushInterval: -1, ErrorLog: log.New(io.Discard, "", 0),
+		Transport: e.layers.translate(e.transport), FlushInterval: -1, ErrorLog: log.New(io.Discard, "", 0),
 	}
 	return registry, nil
 }
@@ -156,7 +156,18 @@ func (r *emulatorRegistry) ServeHTTP(w http.ResponseWriter, request *http.Reques
 // upload sends the content of a layer in parts. The registry appends each
 // part, and the answer to the last request counts for the client.
 func (r *emulatorRegistry) upload(w http.ResponseWriter, request *http.Request) {
-	content := bufio.NewReader(request.Body)
+	layer, err := r.emulator.layers.content(request.Body)
+	if errors.Is(err, errLayerRoom) {
+		http.Error(w, "the simulator has no room for the layer", http.StatusRequestEntityTooLarge)
+		return
+	}
+	if err != nil {
+		http.Error(w, "the layer is incomplete", http.StatusBadRequest)
+		return
+	}
+	accepted := false
+	defer func() { layer.done(accepted) }()
+	content, transport := bufio.NewReader(layer), r.emulator.layers.translate(r.emulator.transport)
 	buffer := make([]byte, registryPart)
 	target := url.URL{Scheme: "https", Host: r.emulator.host, Path: request.URL.Path}
 	for split := false; ; split = true {
@@ -182,10 +193,11 @@ func (r *emulatorRegistry) upload(w http.ResponseWriter, request *http.Request) 
 		part.Host = strings.ToLower(request.Host)
 		part.Header.Set("Authorization", request.Header.Get("Authorization"))
 		part.Header.Set("Content-Type", "application/octet-stream")
-		if place := request.Header.Get("Content-Range"); place != "" && last && !split {
+		// A range counts the bytes of the layer, and not those of its mark.
+		if place := request.Header.Get("Content-Range"); place != "" && last && !split && !layer.large {
 			part.Header.Set("Content-Range", place)
 		}
-		response, err := r.emulator.transport.RoundTrip(part)
+		response, err := transport.RoundTrip(part)
 		if err != nil {
 			http.Error(w, "the AWS Emulator does not answer", http.StatusBadGateway)
 			return
@@ -193,6 +205,9 @@ func (r *emulatorRegistry) upload(w http.ResponseWriter, request *http.Request) 
 		if last || response.StatusCode >= 300 {
 			for name, values := range response.Header {
 				w.Header()[name] = values
+			}
+			if accepted = response.StatusCode < 300; accepted && layer.large && w.Header().Get("Range") != "" {
+				w.Header().Set("Range", "0-"+strconv.FormatInt(layer.size-1, 10))
 			}
 			w.WriteHeader(response.StatusCode)
 			_, _ = io.Copy(w, response.Body)

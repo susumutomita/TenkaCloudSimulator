@@ -147,7 +147,7 @@ func (i *functionImage) get(ctx context.Context, path string) (*http.Response, e
 	}
 	request.Header.Set("Authorization", "Basic "+i.token)
 	request.Header.Set("Accept", imageTypes)
-	response, err := i.emulator.transport.RoundTrip(request)
+	response, err := i.emulator.layers.translate(i.emulator.transport).RoundTrip(request)
 	if err != nil {
 		return nil, errors.New("the AWS Emulator does not answer")
 	}

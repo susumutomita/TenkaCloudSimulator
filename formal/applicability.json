@@ -533,14 +533,14 @@
     },
     {
       "path": "docs/aws-codebuild.md",
-      "sha256": "513ebd88fbd260fb5bf5d1bcf25f0bcdc94adadd68e27d6885689f481addca8c",
+      "sha256": "4af5edb320e762c2a0482f067fddf3afd1891071755dc55929bf6695f1070485",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "3905f0b9a00b47914d459f60908d7334378341b7c02266a07b0f1a5be75ff86b",
+      "sha256": "6beee852dd36800c1e65d3ac33a8cf9df6dfcee06663bb2d33b2562b7ca5f74e",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -568,7 +568,7 @@
     },
     {
       "path": "formal/models.json",
-      "sha256": "e6b7db5e828ad7c5864ed8ea1fcf0be409794784732a0dcdcc9c4138c1ad3d8c",
+      "sha256": "aded7862ba4d2d53335eaf03f46ba6da97664cd43920dac604c90ff4a32ee142",
       "disposition": "formal-infrastructure",
       "reason": "Adds the new files to the scopes of their models and names what the models leave out.",
       "models": []
@@ -1377,6 +1377,32 @@
       ]
     },
     {
+      "path": "internal/aws/function_source.go",
+      "sha256": "80b70d1ced947d2650cb7ec4c38a731dbec93dd25c027b6a7f566ef9d69e7847",
+      "disposition": "modeled",
+      "reason": "Reads the image of a function the same way as other clients of the registry.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly",
+            "ServedStack",
+            "GenuineDisplaces"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. The evaluation of IAM conditions is symbolic in the model."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/images/Dockerfile",
       "sha256": "bc8d8d5b930c36f2161b376006dac65799caa54e36e66ecfcdb686cef36b8abe",
       "disposition": "modeled",
@@ -1451,6 +1477,58 @@
           ],
           "limits": "Checks observed inventory, local opt-in and forwarding at discrete reconciliation boundaries. Assumes parsed inputs and classified requests. Excludes XML, TLS, socket scheduling, concurrent in-flight requests, polling delay and origin authorization."
         },
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly",
+            "ServedStack",
+            "GenuineDisplaces"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. The evaluation of IAM conditions is symbolic in the model."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/idle_layer.go",
+      "sha256": "2c06e1c64ccedb0f6fac4bfca94b0562ca1f50bc6144725d2e166a06d8f18019",
+      "disposition": "modeled",
+      "reason": "Takes the layers from a function that Tenka replaces and that nothing else names.",
+      "models": [
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly",
+            "ServedStack",
+            "GenuineDisplaces"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. The evaluation of IAM conditions is symbolic in the model."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/provision/idle_layer_test.go",
+      "sha256": "6d00a6e7f2a8ad32f1622f03d99f0b29da4728a56e4a158faa337d587e981cc4",
+      "disposition": "modeled",
+      "reason": "Exercises functions and layer versions that something else names, and the original template.",
+      "models": [
         {
           "id": "StackPreparation",
           "properties": [
@@ -1681,9 +1759,9 @@
     },
     {
       "path": "internal/aws/provision/template.go",
-      "sha256": "221676553bae0e103b15300b6c74f45e328b027fd1ae052fa50d4b18578745a8",
+      "sha256": "2bd26de0ebdde11762b3f0477622bfa6ee721b49aec33590bee87613a3408782",
       "disposition": "modeled",
-      "reason": "Adds a resource for the ID of a WAF resource that the template reads.",
+      "reason": "Adds a resource for the ID of a WAF resource that the template reads, and takes the layers from the functions of bucket deployments.",
       "models": [
         {
           "id": "AWSDelegationPolicy",
@@ -1900,6 +1978,159 @@
       ]
     },
     {
+      "path": "internal/aws/registry.go",
+      "sha256": "c770d26894ae861ea9ff3a26e164b74b4276cb3018afbd5ab3f8285ec75582d5",
+      "disposition": "modeled",
+      "reason": "Hands a layer to the store for large ones before the emulator gets it or its mark.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        },
+        {
+          "id": "CodeBuildBuildLifecycle",
+          "properties": [
+            "LimitHolds",
+            "TimeoutEnds",
+            "TimedOutOnlyWhenLonger",
+            "TerminalIsFinal",
+            "StopOnlyWhileRunning",
+            "DeletedWasComplete",
+            "NumbersNeverReused"
+          ],
+          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+        },
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly",
+            "ServedStack",
+            "GenuineDisplaces"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. The evaluation of IAM conditions is symbolic in the model."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/registry_layers.go",
+      "sha256": "d463350b9143b90852620e7d29e3ffcf9361818448423e0a51f945560beb9f31",
+      "disposition": "modeled",
+      "reason": "Keeps the layers that the emulator refuses for their size, and stores a mark there. The emulator still decides about every request.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        },
+        {
+          "id": "CodeBuildBuildLifecycle",
+          "properties": [
+            "LimitHolds",
+            "TimeoutEnds",
+            "TimedOutOnlyWhenLonger",
+            "TerminalIsFinal",
+            "StopOnlyWhileRunning",
+            "DeletedWasComplete",
+            "NumbersNeverReused"
+          ],
+          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+        },
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly",
+            "ServedStack",
+            "GenuineDisplaces"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. The evaluation of IAM conditions is symbolic in the model."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/registry_layers_test.go",
+      "sha256": "846363db771a2466fea678087016ef6a169f09298dfe6eda9efe205c43443e1f",
+      "disposition": "modeled",
+      "reason": "Exercises layers at and above the limit, their manifests, a caller without access and the room for all of them.",
+      "models": [
+        {
+          "id": "AWSServiceRouting",
+          "properties": [
+            "Authenticated",
+            "OperatorDelegation",
+            "AuthorizedSource",
+            "SelectedOnce",
+            "WorkerAdmitted",
+            "OnlyWorkerSuccess"
+          ],
+          "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries."
+        },
+        {
+          "id": "CodeBuildBuildLifecycle",
+          "properties": [
+            "LimitHolds",
+            "TimeoutEnds",
+            "TimedOutOnlyWhenLonger",
+            "TerminalIsFinal",
+            "StopOnlyWhileRunning",
+            "DeletedWasComplete",
+            "NumbersNeverReused"
+          ],
+          "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+        },
+        {
+          "id": "StackPreparation",
+          "properties": [
+            "VerifiedFirst",
+            "CallerReads",
+            "CallerSigns",
+            "MinimalChange",
+            "NoGapSent",
+            "OriginalReadback",
+            "PinnedAnswer",
+            "HonestAnswer",
+            "AnsweredBeforeAck",
+            "OwnPoolOnly",
+            "ServedStack",
+            "GenuineDisplaces"
+          ],
+          "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior. The evaluation of IAM conditions is symbolic in the model."
+        }
+      ]
+    },
+    {
       "path": "internal/aws/repeated_request.go",
       "sha256": "38297a15ed05fb4d19cf0fa349766b059d239e6347cc2286cd9aaf446b89549f",
       "disposition": "modeled",
@@ -2039,7 +2270,7 @@
     },
     {
       "path": "internal/aws/service_routes.go",
-      "sha256": "216a6d67a54dbd768ec23bd62c783e192cd1e6045a719ec0e60cafd4ffb74d32",
+      "sha256": "06e14603c2bebf93b9d192b640c8395e5b8426b2a91c2e5305937f0e26853adf",
       "disposition": "modeled",
       "reason": "Holds the additional settings. The owner of a request stays the same.",
       "models": [
@@ -2768,7 +2999,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "fe4ffa56e553c2c5a22ebe009f341a9d4855d7bca9fbc1a5695af0a3e3143bd7",
+      "sha256": "f3376fb09c5574482f8b9f00346c600280a5db5a7c002d6ffdab86a41cdb121d",
       "disposition": "formal-infrastructure",
       "reason": "Requires the new files in the scopes of their models.",
       "models": []

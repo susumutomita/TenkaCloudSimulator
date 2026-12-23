@@ -452,7 +452,8 @@ type localEmulator struct {
 	host, key, secret string
 	transport         *http.Transport
 	// pools is held exclusively while a sign-in has changed a user pool.
-	pools gate
+	pools  gate
+	layers largeLayers // of images, for the container registry
 }
 
 const gateReaders = 64
