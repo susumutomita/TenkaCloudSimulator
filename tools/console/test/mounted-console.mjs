@@ -4,12 +4,27 @@
 // handlers.
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
+import {parseXML} from '../src/catalog-query.mjs';
 
 const {outputFiles} = await build({
   absWorkingDir: fileURLToPath(new URL('..', import.meta.url)), entryPoints: ['src/main.jsx'],
   bundle: true, platform: 'node', format: 'cjs', write: false, loader: {'.css': 'empty'},
   external: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', '@cloudscape-design/*'],
 });
+// The part of a DOM document that the console reads. It finds nothing in JSON.
+function xmlDocument(text) {
+  const parsed = {name: '', text: '', children: []};
+  try { parsed.children.push(parseXML(text)); } catch { /* An answer that is not XML. */ }
+  const element = (from, parentNode) => {
+    const it = {localName: from.name, parentNode};
+    it.children = from.children.map(child => element(child, it));
+    it.textContent = from.text + it.children.map(child => child.textContent).join('');
+    it.getElementsByTagName = name => it.children.flatMap(child => [...(child.localName === name ? [child] : []), ...child.getElementsByTagName(name)]);
+    return it;
+  };
+  const document = element(parsed, null);
+  return {...document, documentElement: document.children[0] ?? document};
+}
 const same = (a, b) => !!a && !!b && a.length === b.length && a.every((value, index) => Object.is(value, b[index]));
 
 function runtime() {
@@ -70,11 +85,11 @@ function runtime() {
       const children = expand(output, instance, '');
       for (const [child, gone] of instance.before) if (!instance.now.has(child)) unmount(gone);
       instance.before = instance.now;
-      return {type: node.type.name, props: {children}};
+      return {type: node.type.name, key: node.key, props: {children}};
     }
     const props = {};
     for (const [name, value] of Object.entries(node.props)) props[name] = name === 'ref' ? value : expand(value, parent, place + ':' + name);
-    return {type: node.type, props};
+    return {type: node.type, key: node.key, props};
   }
   function unmount(instance) {
     for (const child of instance.before.values()) unmount(child);
@@ -111,8 +126,7 @@ export async function mountConsole({capabilities, answer, locale = 'en', hash = 
     localStorage: {getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key)},
     sessionStorage: {getItem: () => null, setItem() {}, removeItem() {}},
     history: {pushState(_state, _title, next) { hash = next; }, replaceState(_state, _title, next) { hash = next; }},
-    // The tests answer in JSON. An XML reader finds nothing in that.
-    DOMParser: class { parseFromString() { return node; } },
+    DOMParser: class { parseFromString(text) { return xmlDocument(text); } },
     matchMedia: () => ({matches: false, addEventListener() {}, removeEventListener() {}}),
     requestAnimationFrame: run => setTimeout(run, 0), cancelAnimationFrame: clearTimeout,
     ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
