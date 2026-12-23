@@ -205,7 +205,7 @@ type lack int
 
 const (
 	lackOwed    lack = iota + 1 // The simulator still tries to give it.
-	lackRefused                 // What the emulator has under this name is something else.
+	lackRefused                 // The emulator refuses it, or has another value under this name.
 )
 
 // keepSettings returns the settings of earlier starts to the AWS Emulator and
@@ -254,7 +254,7 @@ func (k *keptSettings) restore(ctx context.Context, pending []setting) {
 			if !reached {
 				return false
 			}
-			err := k.add(ctx, s, late)
+			err := k.add(ctx, s)
 			var failure emulatorFailure
 			reached = err == nil || errors.As(err, &failure)
 			if last && reached && err != nil {
@@ -292,10 +292,8 @@ func (k *keptSettings) restore(ctx context.Context, pending []setting) {
 }
 
 // add creates one setting that the emulator still lacks. A request can have
-// changed or deleted the setting since the start. While requests wait, what is
-// there already is newer than the copy: only the simulator has started again.
-// Later, a program can have created it, because it did not find the setting.
-func (k *keptSettings) add(ctx context.Context, s setting, late bool) error {
+// changed or deleted the setting since the start.
+func (k *keptSettings) add(ctx context.Context, s setting) error {
 	ctx, cancel := context.WithTimeout(ctx, settingCall)
 	defer cancel()
 	if err := k.enter(ctx); err != nil {
@@ -311,9 +309,6 @@ func (k *keptSettings) add(ctx context.Context, s setting, late bool) error {
 	switch {
 	case err == nil:
 		delete(k.lacking, id)
-	case err == errPresentSetting && !late:
-		delete(k.lacking, id)
-		k.update(ctx, s, false)
 	case err == errPresentSetting || final(err):
 		k.refuse(s, err)
 	default:
@@ -324,7 +319,10 @@ func (k *keptSettings) add(ctx context.Context, s setting, late bool) error {
 
 var errPresentSetting = errors.New("the AWS Emulator has another one with this name")
 
-// give creates a setting in the emulator, but never replaces one.
+// give creates a setting in the emulator, but never replaces one. What the
+// emulator has already is this setting only if it has the same value. A program
+// that calls the emulator directly can have created or changed the parameter,
+// and nobody knows whether the emulator had lost it before.
 func (k *keptSettings) give(ctx context.Context, s setting) error {
 	operation, input := shieldTarget+"CreateSubscription", map[string]any{}
 	if s.Service == "ssm" {
@@ -332,10 +330,20 @@ func (k *keptSettings) give(ctx context.Context, s setting) error {
 	}
 	err := k.emulator.jsonCall(ctx, s.Region, s.Service, cognitoMedia, operation, input, nil)
 	var failure emulatorFailure
-	if errors.As(err, &failure) && (failure.code == "ParameterAlreadyExists" || failure.code == "ResourceAlreadyExistsException") {
+	if !errors.As(err, &failure) || failure.code != "ParameterAlreadyExists" && failure.code != "ResourceAlreadyExistsException" {
+		return err
+	}
+	if s.Service != "ssm" {
+		return nil // A subscription has no value.
+	}
+	var present struct{ Parameter struct{ Value string } }
+	if err := k.emulator.jsonCall(ctx, s.Region, s.Service, cognitoMedia, "GetParameter", map[string]any{"Name": s.Name, "WithDecryption": true}, &present); err != nil {
+		return err
+	}
+	if present.Parameter.Value != s.Parameter["Value"] {
 		return errPresentSetting
 	}
-	return err
+	return nil
 }
 
 // final reports whether the emulator refuses a setting itself, so that another
@@ -359,16 +367,13 @@ func (k *keptSettings) ensure(ctx context.Context, settings []setting) ([]settin
 	defer cancel()
 	var present []setting
 	for _, s := range settings {
-		state := k.lacking[s.id()]
-		if state == lackRefused {
+		if k.lacking[s.id()] == lackRefused {
 			continue
 		}
 		err := k.give(ctx, s)
 		switch {
 		case err == nil:
 			delete(k.lacking, s.id())
-			present = append(present, s)
-		case err == errPresentSetting && state != lackOwed:
 			present = append(present, s)
 		case err == errPresentSetting || final(err):
 			k.refuse(s, err)

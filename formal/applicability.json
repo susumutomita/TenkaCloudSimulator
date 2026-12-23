@@ -117,7 +117,7 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "cc265a58ea2215ff9bf6372065fa57fe32c81470210a102e6e7fe56c67dd7aa0",
+      "sha256": "61a375bb17405270359803b4c504f02c1378224f80d9cda6f8b653332d210d5f",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -1339,7 +1339,7 @@
     },
     {
       "path": "internal/aws/support_settings.go",
-      "sha256": "75a5395f59af66c740bd7084c05bf8bdb94fabb0b09cd07f649781e95ec7c49a",
+      "sha256": "547f3f5cba023dee1c58824077afce1373e697ddaabd47a9aaca2ba9ba881b71",
       "disposition": "modeled",
       "reason": "Keeps settings of the operator from start to start, and gives them to the one backend that owns their service: at the start, and before a role changes one that the backend can have lost. The request itself still goes only to that backend. A request that the conditions of a role allow can reach it a second time after a refusal, which changed nothing.",
       "models": [
@@ -1359,7 +1359,7 @@
     },
     {
       "path": "internal/aws/support_test.go",
-      "sha256": "613a43f69cfb89a295cd04caf65e648481da9130cc9bbae4d31b0433542d2170",
+      "sha256": "675d033f17c04bb879259983c8cdecffd5d38c56581f7cd63b15a32b6fb107b6",
       "disposition": "modeled",
       "reason": "Exercises the settings, the images and the local Entra directory.",
       "models": [

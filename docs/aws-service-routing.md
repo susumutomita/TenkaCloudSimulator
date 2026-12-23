@@ -133,10 +133,11 @@ for any. A program that reads a parameter that nobody has set gets
   then, reads do not find the settings. A role cannot replace one by accident:
   before a role changes a kept setting, the simulator gives it to the emulator
   again. A role that creates a parameter only if it is missing gets
-  `ParameterAlreadyExists`, as in AWS.
-- If the AWS Emulator refuses a setting, the log says so and the copy stays. What a
-  role then creates under the same name is not kept. Set the value again, or
-  delete it.
+  `ParameterAlreadyExists`, as in AWS. If the emulator answers with a fault of its
+  own, the role gets HTTP 502, and its request is not sent.
+- If the AWS Emulator refuses a setting, or has another value under its name, the
+  log says so and the copy stays. What a role then changes under this name is not
+  kept. Set the value again, or delete it.
 - A setting larger than 1 MiB is not kept, and the log says so.
 - If you overwrite a parameter that a stack has created, the change is not kept,
   and the log says so. The stack could not create its parameter again if it
@@ -146,7 +147,8 @@ for any. A program that reads a parameter that nobody has set gets
 - A parameter with its own KMS key is not kept, because the key ends with the
   AWS Emulator. The log names such a parameter.
 - A function calls the AWS Emulator directly, so the simulator does not see
-  its changes. It keeps the value that it last saw.
+  its changes. It keeps the value that it last saw, also if only the simulator
+  starts again.
 - If the policy gives `ssm` to Tenka, the parameters are in `--state` instead.
 - To forget a setting, delete it with the ordinary command. If the key does not
   open a file, the simulator does not start and names the file.

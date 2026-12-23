@@ -69,7 +69,13 @@ func (a *tideAccount) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if lost {
 			panic(http.ErrAbortHandler)
 		}
-		w.WriteHeader(map[bool]int{true: http.StatusInternalServerError, false: http.StatusBadRequest}[strings.HasPrefix(code, "Internal")])
+		status := http.StatusBadRequest
+		if strings.HasPrefix(code, "Internal") {
+			status = http.StatusInternalServerError
+		} else if code == "SlowDown" {
+			status = http.StatusTooManyRequests
+		}
+		w.WriteHeader(status)
 		// A service can repeat the input.
 		_ = json.NewEncoder(w).Encode(map[string]string{"__type": "com.amazonaws#" + code, "message": "refused spring-tide"})
 	}
@@ -287,7 +293,8 @@ func TestSettingsReachTheNextEmulator(t *testing.T) {
 	if expected, _ := json.Marshal(want); !bytes.Equal(got, expected) || !second.subscribed {
 		t.Errorf("parameters: %s, subscribed: %t", got, second.subscribed)
 	}
-	// Only the simulator starts again. The emulator has a newer value.
+	// Only the simulator starts again. A program that calls the emulator directly
+	// has changed the value.
 	second.mu.Lock()
 	second.parameters["us-east-1/tide/key"]["Value"] = "slack-tide"
 	second.mu.Unlock()
@@ -295,13 +302,17 @@ func TestSettingsReachTheNextEmulator(t *testing.T) {
 		t.Error("the subscription stays")
 	}
 	routes.Close()
+	output.Reset()
 	routes, _ = second.start(directory)
 	routes.settings.wait(t.Context())
 	routes.Close()
+	if text := output.String(); strings.Count(text, "\n") != 1 || !strings.Contains(text, `the parameter "/tide/key" in us-east-1 of an earlier start: the AWS Emulator has another one with this name`) || second.parameters["us-east-1/tide/key"]["Value"] != "slack-tide" {
+		t.Errorf("log: %s, parameters: %v", text, second.parameters)
+	}
 	third := newTideAccount(t)
 	routes, _ = third.start(directory)
 	routes.settings.wait(t.Context())
-	if third.parameters["us-east-1/tide/key"]["Value"] != "slack-tide" || len(third.parameters) != 2 || third.subscribed {
+	if third.parameters["us-east-1/tide/key"]["Value"] != "ebb-tide" || len(third.parameters) != 2 || third.subscribed {
 		t.Errorf("third emulator: %v %t", third.parameters, third.subscribed)
 	}
 }
@@ -594,6 +605,151 @@ func TestARoleDoesNotReplaceARefusedSetting(t *testing.T) {
 	}
 }
 
+// The emulator loses a setting, and somebody creates another parameter with its
+// name. No start of the simulator and no change by a role takes that for the
+// operator's value.
+func TestAnotherParameterDoesNotReplaceASetting(t *testing.T) {
+	const operator, role = "TCSIMOPERATOR", "ASIACALLER01"
+	tags := map[string]any{"ResourceType": "Parameter", "ResourceId": "/tide/key", "Tags": []any{map[string]string{"Key": "team", "Value": "harbor"}}}
+	for name, test := range map[string]struct {
+		refused bool // The emulator refuses the setting, and a role creates the other one.
+		alone   bool // The simulator starts again.
+	}{
+		"a function creates it, and a role changes it":             {false, false},
+		"a function creates it, and the simulator starts again":    {false, true},
+		"a role creates what is refused":                           {true, false},
+		"a role creates what is refused, and the simulator starts": {true, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			output := captureLog(t)
+			directory := filepath.Join(t.TempDir(), "support")
+			account := newTideAccount(t)
+			routes, call := account.start(directory)
+			call(operator, "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Type": "SecureString", "Value": "spring-tide"})
+			create := map[string]any{"Name": "/tide/key", "Type": "SecureString", "Value": "placeholder"}
+			if test.refused {
+				routes.Close()
+				account = newTideAccount(t)
+				account.refuse["PutParameter"] = "ParameterLimitExceeded"
+				routes, call = account.start(directory)
+				routes.settings.wait(t.Context())
+				delete(account.refuse, "PutParameter")
+				call(role, "ssm", "us-east-1", "PutParameter", create)
+			} else {
+				account.mu.Lock()
+				account.parameters["us-east-1/tide/key"] = create
+				account.mu.Unlock()
+			}
+			if test.alone {
+				routes.Close()
+				routes, call = account.start(directory)
+				routes.settings.wait(t.Context())
+			}
+			if status := call(role, "ssm", "us-east-1", "AddTagsToResource", tags); status != http.StatusOK {
+				t.Errorf("HTTP %d", status)
+			}
+			routes.Close()
+			if got := account.parameters["us-east-1/tide/key"]["Value"]; got != "placeholder" {
+				t.Errorf("the emulator has %v", got)
+			}
+			if text := output.String(); test.refused == !strings.Contains(text, "ParameterLimitExceeded") || (test.alone || !test.refused) == !strings.Contains(text, "the AWS Emulator has another one with this name") || strings.Contains(text, "spring-tide") || strings.Contains(text, "placeholder") {
+				t.Errorf("log: %s", text)
+			}
+			next := newTideAccount(t)
+			routes, _ = next.start(directory)
+			routes.settings.wait(t.Context())
+			if got := next.parameters["us-east-1/tide/key"]["Value"]; got != "spring-tide" {
+				t.Errorf("the next start has %v", got)
+			}
+		})
+	}
+}
+
+// Only the simulator starts again, and the emulator is slow. It still has the
+// setting, so the copy follows it.
+func TestALateRestorationFindsTheSetting(t *testing.T) {
+	shorten(t, &settingWait, 50*time.Millisecond)
+	shorten(t, &settingRetry, 10*time.Millisecond)
+	directory := filepath.Join(t.TempDir(), "support")
+	account := newTideAccount(t)
+	routes, call := account.start(directory)
+	call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Type": "SecureString", "Value": "spring-tide"})
+	routes.Close()
+	account.refuse["PutParameter"] = "ThrottlingException"
+	routes, call = account.start(directory)
+	<-routes.settings.restored
+	account.mu.Lock()
+	delete(account.refuse, "PutParameter")
+	account.mu.Unlock()
+	eventually(t, "the end of the restoration", func() bool {
+		_ = routes.settings.enter(t.Context())
+		defer routes.settings.leave()
+		return len(routes.settings.lacking) == 0
+	})
+	if status := call("ASIACALLER01", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Value": "ebb-tide", "Overwrite": true}); status != http.StatusOK {
+		t.Errorf("HTTP %d", status)
+	}
+	routes.Close()
+	for _, one := range routes.settings.kept {
+		if one.Parameter["Value"] != "ebb-tide" {
+			t.Errorf("the copy is %v", one.Parameter["Value"])
+		}
+	}
+}
+
+// A subscription has no value that could differ.
+func TestASubscriptionThatIsThereIsTheKeptOne(t *testing.T) {
+	output := captureLog(t)
+	directory := filepath.Join(t.TempDir(), "support")
+	account := newTideAccount(t)
+	routes, call := account.start(directory)
+	call("TCSIMOPERATOR", "shield", "us-east-1", "CreateSubscription", nil)
+	routes.Close()
+	routes, call = account.start(directory)
+	routes.settings.wait(t.Context())
+	if len(routes.settings.kept) != 1 {
+		t.Fatalf("%d copies", len(routes.settings.kept))
+	}
+	if status := call("ASIACALLER01", "shield", "us-east-1", "DeleteSubscription", nil); status != http.StatusOK || account.subscribed {
+		t.Errorf("HTTP %d, subscribed %t", status, account.subscribed)
+	}
+	routes.Close()
+	if len(routes.settings.kept) != 0 || output.Len() != 0 {
+		t.Errorf("%d copies, log: %s", len(routes.settings.kept), output)
+	}
+}
+
+// An emulator that ends and starts again while requests wait gets all its time.
+func TestTheWaitBeginsAgainWithTheEmulator(t *testing.T) {
+	shorten(t, &settingWait, 1500*time.Millisecond)
+	shorten(t, &settingRetry, 10*time.Millisecond)
+	directory := filepath.Join(t.TempDir(), "support")
+	account := newTideAccount(t)
+	routes, call := account.start(directory)
+	call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Type": "SecureString", "Value": "spring-tide"})
+	routes.Close()
+	account = newTideAccount(t)
+	account.refuse["PutParameter"] = "InternalServerError"
+	routes, _ = account.start(directory)
+	attempts := func(n int) {
+		n += account.count("PutParameter")
+		eventually(t, "more attempts", func() bool { return account.count("PutParameter") >= n })
+	}
+	attempts(2)
+	account.mu.Lock()
+	account.lost = true
+	account.mu.Unlock()
+	attempts(5)
+	account.mu.Lock()
+	account.lost = false
+	begun := time.Now()
+	account.mu.Unlock()
+	<-routes.settings.restored
+	if waited := time.Since(begun); waited < settingWait {
+		t.Errorf("the requests waited only %v", waited)
+	}
+}
+
 // Nobody knows what the emulator has while it answers with a fault of its own.
 func TestARoleWaitsForAnEmulatorWithAFault(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "support")
@@ -601,13 +757,19 @@ func TestARoleWaitsForAnEmulatorWithAFault(t *testing.T) {
 	routes, call := account.start(directory)
 	call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Type": "SecureString", "Value": "spring-tide"})
 	remove := map[string]any{"Names": []string{"/tide/key"}}
-	for _, code := range []string{"InternalServerError", "ThrottlingException", "TooManyUpdates"} {
+	for _, code := range []string{"InternalServerError", "ThrottlingException", "TooManyUpdates", "SlowDown"} {
 		account.refuse["PutParameter"] = code
 		if status := call("ASIACALLER01", "ssm", "us-east-1", "DeleteParameters", remove); status != http.StatusBadGateway || account.count("DeleteParameters") != 0 {
 			t.Errorf("%s: HTTP %d after %d deletions", code, status, account.count("DeleteParameters"))
 		}
 	}
+	// It has a parameter with this name, but does not show the value.
 	delete(account.refuse, "PutParameter")
+	account.refuse["GetParameter"] = "InternalServerError"
+	if status := call("ASIACALLER01", "ssm", "us-east-1", "DeleteParameters", remove); status != http.StatusBadGateway || account.count("DeleteParameters") != 0 {
+		t.Errorf("an unknown value: HTTP %d after %d deletions", status, account.count("DeleteParameters"))
+	}
+	delete(account.refuse, "GetParameter")
 	if status := call("ASIACALLER01", "ssm", "us-east-1", "DeleteParameters", remove); status != http.StatusOK || len(account.parameters) != 0 || len(routes.settings.kept) != 0 {
 		t.Errorf("HTTP %d, parameters %v, %d copies", status, account.parameters, len(routes.settings.kept))
 	}
