@@ -920,3 +920,36 @@ func TestRAMSharesHoldExistingResourcesUntilTheyAreDeleted(t *testing.T) {
 		t.Fatal("only the resource association may go")
 	}
 }
+
+// Adding a resource also needs the action that AWS asks for in the service of
+// the resource, and a refusal does not tell whether the resource exists.
+func TestRAMAddingAResourceNeedsTheActionOfItsService(t *testing.T) {
+	h := newHarness(t, ram, ec2Networking, vpcLattice)
+	lattice := h.latticeBase("orders")
+	share := h.ramShare("network", "000000000000")
+	change := func(op, member string, values ...string) reply {
+		input := map[string]any{"resourceShareArn": share, member: values}
+		if op == "CreateResourceShare" {
+			input = map[string]any{"name": "x", member: values}
+		}
+		return h.ramCall(op, input)
+	}
+	expect(t, change("AssociateResourceShare", "resourceArns", lattice.serviceARN), 200, "")
+	h.policy.deny["ec2:DescribeTransitGateways *"] = true
+	h.policy.deny["vpc-lattice:PutResourcePolicy "+lattice.serviceARN] = true
+	before := h.ramState()
+	for _, op := range []string{"CreateResourceShare", "AssociateResourceShare"} {
+		for _, denied := range []string{lattice.serviceARN, "arn:aws:ec2:us-east-1:000000000000:transit-gateway/tgw-00000000000000000"} {
+			expect(t, change(op, "resourceArns", lattice.networkARN, denied), 403, "AccessDeniedException")
+		}
+	}
+	if h.ramState() != before {
+		t.Fatal("a denied call changed state")
+	}
+	// Another resource, a request without resources and a removal stay allowed.
+	expect(t, change("CreateResourceShare", "resourceArns", lattice.networkARN), 200, "")
+	expect(t, change("CreateResourceShare", "principals", ramOther), 200, "")
+	expect(t, change("AssociateResourceShare", "resourceArns", lattice.networkARN), 200, "")
+	expect(t, change("AssociateResourceShare", "principals", ramOther), 200, "")
+	expect(t, change("DisassociateResourceShare", "resourceArns", lattice.serviceARN), 200, "")
+}

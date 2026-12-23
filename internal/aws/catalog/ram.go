@@ -117,21 +117,24 @@ func ramCheckPrincipals(input map[string]any) error {
 }
 
 // ramType is a resource type that a resource share can hold: a kind of a
-// catalog service whose specification names a Shareable type. prefix is the ARN
+// catalog service whose specification declares it Shareable. prefix is the ARN
 // of its resources in the Region and account of the request, without the ID.
-type ramType struct{ code, service, kind, prefix string }
+type ramType struct {
+	Shareable
+	service, kind, prefix string
+}
 
 // ramTypes lists the shareable types of the services this engine has, by code.
 func (q *request) ramTypes() []ramType {
 	types := []ramType{}
 	for _, b := range q.e.bindings {
 		for _, res := range b.spec.Resources {
-			if res.Shareable != "" {
-				types = append(types, ramType{res.Shareable, b.spec.Model, res.Kind, q.formatARN(res, "", "", nil)})
+			if res.Shareable != nil {
+				types = append(types, ramType{*res.Shareable, b.spec.Model, res.Kind, q.formatARN(res, "", "", nil)})
 			}
 		}
 	}
-	slices.SortFunc(types, func(a, b ramType) int { return strings.Compare(a.code, b.code) })
+	slices.SortFunc(types, func(a, b ramType) int { return strings.Compare(a.Type, b.Type) })
 	return types
 }
 
@@ -154,11 +157,11 @@ func ramTypeFilter(types []ramType, input map[string]any, exception string) (str
 	if code == "" {
 		return "", nil
 	}
-	at := slices.IndexFunc(types, func(t ramType) bool { return strings.EqualFold(t.code, code) })
+	at := slices.IndexFunc(types, func(t ramType) bool { return strings.EqualFold(t.Type, code) })
 	if at < 0 {
 		return "", ramFault("validation", exception, "The resource type %q is not one that ListResourceTypes returns.", clip(code))
 	}
-	return types[at].code, nil
+	return types[at].Type, nil
 }
 
 // ramCheckResources refuses the resourceArns that no share can hold. Whether
@@ -177,10 +180,32 @@ func (q *request) ramCheckResources() error {
 		if _, ok := ramTypeOf(types, arn); !ok {
 			codes := make([]string, len(types))
 			for i, t := range types {
-				codes[i] = t.code
+				codes[i] = t.Type
 			}
 			return ramFault("validation", "InvalidParameterException", "The resource %s cannot be shared. The simulator shares only resources that the account %s owns in %s, of the types: %s.", clip(arn), q.e.cfg.Account, q.region, strings.Join(codes, ", "))
 		}
+	}
+	return nil
+}
+
+// ramAuthorizeResources checks what AWS asks of a caller who adds resources to a
+// share besides the ram: action. It reads no resource: a caller who is refused
+// does not learn whether the resource exists.
+func (q *request) ramAuthorizeResources() error {
+	types := q.ramTypes()
+	allowed := map[string]bool{}
+	for _, arn := range ramNamed(q.input, ramResourceSide.member) {
+		t, _ := ramTypeOf(types, arn)
+		if t.AnyResource {
+			arn = "*"
+		}
+		if allowed[t.Action+arn] {
+			continue
+		}
+		if err := q.authorizeAction(t.Action, arn); err != nil {
+			return err
+		}
+		allowed[t.Action+arn] = true
 	}
 	return nil
 }
@@ -365,6 +390,9 @@ func (q *request) ramCreate() (map[string]any, error) {
 	if err := q.ramRefuseUnsupported(); err != nil {
 		return nil, err
 	}
+	if err := q.ramAuthorizeResources(); err != nil {
+		return nil, err
+	}
 	tx, err := q.e.store.db.BeginTx(q.ctx, nil)
 	if err != nil {
 		return nil, err
@@ -507,6 +535,13 @@ func (q *request) ramAssociation() (map[string]any, error) {
 	if !external && len(ramSent(q.input, ramResourceSide.member)) == 0 {
 		return nil, ramFault("validation", "InvalidParameterException", "At least one principal or resource is required.")
 	}
+	// AWS documents no action of another service for taking a resource out.
+	associate := q.op.Name == "AssociateResourceShare"
+	if associate {
+		if err := q.ramAuthorizeResources(); err != nil {
+			return nil, err
+		}
+	}
 	tx, err := q.e.store.db.BeginTx(q.ctx, nil)
 	if err != nil {
 		return nil, err
@@ -521,7 +556,7 @@ func (q *request) ramAssociation() (map[string]any, error) {
 		return nil, err
 	}
 	change := q.ramRemove
-	if q.op.Name == "AssociateResourceShare" {
+	if associate {
 		if allow, _ := share.Document["allowExternalPrincipals"].(bool); external && !allow {
 			return nil, ramFault("validation", "InvalidParameterException", "The resource share does not allow external principals and the simulator account is not a member of an organization.")
 		}
@@ -862,7 +897,7 @@ func (q *request) ramReadPrincipals(shares []string) (map[string]any, error) {
 	if q.input["resourceOwner"] == "SELF" {
 		holds, err := q.ramSharesWith(resource+code != "", ramResourceSide, func(e ramEdge) bool {
 			t, _ := ramTypeOf(types, e.entity)
-			return (resource == "" || resource == e.entity) && (code == "" || code == t.code)
+			return (resource == "" || resource == e.entity) && (code == "" || code == t.Type)
 		})
 		if err != nil {
 			return nil, err
@@ -901,14 +936,14 @@ func (q *request) ramReadResources(shares []string) (map[string]any, error) {
 		}
 		if edges, err = q.ramEdges(ramResourceSide, func(e ramEdge) bool {
 			t, _ := ramTypeOf(types, e.entity)
-			return ramAny(shares, e.share) && ramAny(resources, e.entity) && (code == "" || code == t.code) && reaches(e.share)
+			return ramAny(shares, e.share) && ramAny(resources, e.entity) && (code == "" || code == t.Type) && reaches(e.share)
 		}); err != nil {
 			return nil, err
 		}
 	}
 	return q.ramList("resources", edges, func(e ramEdge) map[string]any {
 		t, _ := ramTypeOf(types, e.entity)
-		return map[string]any{"arn": e.entity, "type": t.code, "resourceShareArn": e.share, "resourceRegionScope": "REGIONAL",
+		return map[string]any{"arn": e.entity, "type": t.Type, "resourceShareArn": e.share, "resourceRegionScope": "REGIONAL",
 			"status": "UNAVAILABLE", "statusMessage": ramNoConsumer, "creationTime": ramTime(e.created), "lastUpdatedTime": ramTime(e.updated)}
 	})
 }
@@ -917,7 +952,7 @@ func (q *request) ramReadTypes() (map[string]any, error) {
 	edges := []ramEdge{}
 	if q.input["resourceRegionScope"] != "GLOBAL" {
 		for i, t := range q.ramTypes() {
-			edges = append(edges, ramEdge{seq: int64(i) + 1, entity: t.code})
+			edges = append(edges, ramEdge{seq: int64(i) + 1, entity: t.Type})
 		}
 	}
 	return q.ramList("resourceTypes", edges, func(e ramEdge) map[string]any {

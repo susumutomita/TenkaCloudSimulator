@@ -47,8 +47,9 @@ var (
 
 var transitGatewayResources = []*Resource{
 	{Kind: transitGatewayKind, Shape: "TransitGateway", ID: "hex:17:tgw-", IDMember: "TransitGatewayId", ARNMember: "TransitGatewayArn",
-		ARN: "arn:{partition}:ec2:{region}:{account}:transit-gateway/{id}", Missing: "InvalidTransitGatewayID.NotFound", Shareable: "ec2:TransitGateway",
-		Limit: 5, TagOnCreate: "CreateTags",
+		ARN: "arn:{partition}:ec2:{region}:{account}:transit-gateway/{id}", Missing: "InvalidTransitGatewayID.NotFound",
+		Shareable: &Shareable{Type: "ec2:TransitGateway", Action: "ec2:DescribeTransitGateways", AnyResource: true},
+		Limit:     5, TagOnCreate: "CreateTags",
 		Generate: map[string]any{"State": "available", "OwnerId": "$account", "CreationTime": "$now"}, InitDocument: ec2Options(transitGatewayOptions)},
 	{Kind: transitTableKind, Shape: "TransitGatewayRouteTable", ID: "hex:17:tgw-rtb-", IDMember: "TransitGatewayRouteTableId",
 		ARN: "arn:{partition}:ec2:{region}:{account}:transit-gateway-route-table/{id}", Missing: "InvalidRouteTableID.NotFound",

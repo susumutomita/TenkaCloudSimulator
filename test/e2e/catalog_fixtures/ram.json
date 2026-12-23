@@ -268,6 +268,52 @@
    }
   },
   {
+   "allow": [
+    "ram:CreateResourceShare",
+    "ram:AssociateResourceShare"
+   ],
+   "op": "associate_resource_share",
+   "args": {
+    "resourceShareArn": "${lifecycle}",
+    "resourceArns": [
+     "${tgwArn}"
+    ]
+   },
+   "error": "AccessDeniedException",
+   "status": 403
+  },
+  {
+   "allow": [
+    "ram:CreateResourceShare",
+    "ram:AssociateResourceShare"
+   ],
+   "op": "create_resource_share",
+   "args": {
+    "name": "denied",
+    "resourceArns": [
+     "arn:aws:vpc-lattice:us-east-1:000000000000:service/svc-00000000000000000"
+    ]
+   },
+   "error": "AccessDeniedException",
+   "status": 403
+  },
+  {
+   "allow": [
+    "ram:CreateResourceShare",
+    "ram:AssociateResourceShare",
+    "vpc-lattice:PutResourcePolicy"
+   ],
+   "op": "create_resource_share",
+   "args": {
+    "name": "missing",
+    "resourceArns": [
+     "arn:aws:vpc-lattice:us-east-1:000000000000:service/svc-00000000000000000"
+    ]
+   },
+   "error": "UnknownResourceException",
+   "status": 400
+  },
+  {
    "op": "associate_resource_share",
    "args": {
     "resourceShareArn": "${lifecycle}",
@@ -283,7 +329,11 @@
    },
    "expect_contains": {
     "resourceShareAssociations[0].statusMessage": "no principal of another account can use it"
-   }
+   },
+   "allow": [
+    "ram:AssociateResourceShare",
+    "ec2:DescribeTransitGateways"
+   ]
   },
   {
    "op": "list_resources",
