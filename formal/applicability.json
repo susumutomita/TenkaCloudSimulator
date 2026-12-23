@@ -4,7 +4,7 @@
   "changes": [
     {
       "path": "README.md",
-      "sha256": "c09295656d54592f940df9029ed8e93e4a3ed6c353122bddc8a55cc878e539c0",
+      "sha256": "702c539bb0b9c828a50d96447e87fe9262fc2938d3b6d01ec46d68b3a0039107",
       "disposition": "documentation",
       "reason": "Says that the API reference fills in the service of a request.",
       "models": []
@@ -69,7 +69,7 @@
     },
     {
       "path": "internal/aws/catalog/openapi_test.go",
-      "sha256": "9892bfee0658a1e9e22278e92e84b48d1e1572363ff44a0ed6975cc9167fdf3e",
+      "sha256": "692ff520abc61255b84e6af12dd98ea29ef8c386004a5ba587eccb5d1e53bf8b",
       "disposition": "modeled",
       "reason": "New test: the defaults of each entry route an unsigned request to exactly that operation, for every REST operation.",
       "models": [
