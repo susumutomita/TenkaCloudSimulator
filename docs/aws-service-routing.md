@@ -261,12 +261,15 @@ resolve:
   with `EventTarget.prototype.addEventListener.call` does not keep a combined
   signal. `crypto.sign` and `crypto.createSign` take SHA-256, SHA-384 and
   SHA-512 by their usual names (`sha256`, `sha-256`, `RSA-SHA256`), in any case,
-  and refuse other names. They take an unencrypted PEM key as text or bytes, or
-  `{key}` with no other option than `format` `pem`, `type` `pkcs1` or `pkcs8`
-  and `padding` `RSA_PKCS1_PADDING`, and refuse every other option by name, also
-  one that Node.js ignores. Of the stream options of `crypto.createSign`, the
-  layer takes `defaultEncoding` and refuses the others by name, and it refuses a
-  callback of `write` or `end`. A function stays as it is when it has five
+  and refuse other names. They state what they take and refuse the rest by name,
+  also some inputs that Node.js accepts. A key is a string, a `Buffer` or
+  `Uint8Array` with no property but its bytes, or a plain object with its own
+  `key` of one of these kinds. The only other options of such an object are
+  `format` `pem`, `type` `pkcs1` or `pkcs8` and `padding` `RSA_PKCS1_PADDING`.
+  The key is one unencrypted PEM block: its BEGIN and END line have a line of
+  their own and the same label, only base64 lines are between them, and only
+  empty lines are around them. `crypto.createSign` takes no options, and the
+  layer refuses a callback of `write` or `end`. A function stays as it is when it has five
   layers or when a template function computes its layers or environment.
 - A path parameter in a permission is replaced in plain text and in the text that
   `Fn::Join`, `Fn::Sub` and `Fn::If` return, also in the separator of a

@@ -183,7 +183,7 @@ function combine(sources) {
   for (const [name, added] of [["addEventListener", true], ["removeEventListener", false]]) {
     const method = signal[name];
     Object.defineProperty(signal, name, {configurable: true, writable: true, value(type, listener, options) {
-      method.call(this, type, listener, options);
+      Reflect.apply(method, this, [type, listener, options]);
       note(type, listener, options, added);
     }});
   }
@@ -215,12 +215,12 @@ add(AbortSignal, "any", signals => {
   const method = Object(signals) === signals ? signals[Symbol.iterator] : undefined;
   if (typeof method !== "function") throw invalid("signals", "a sequence");
   const sources = [];
-  // Like Node.js, `next` and each item are read once, the first item that is no
-  // signal ends the reading, and the iterator is not closed.
-  const iterator = method.call(signals);
+  // `next` and each item are read once, as the standard says. Like Node.js, the
+  // first item that is no signal ends the reading, and the iterator stays open.
+  const iterator = Reflect.apply(method, signals, []);
   const next = Object(iterator) === iterator ? iterator.next : undefined;
   for (;;) {
-    const step = typeof next === "function" ? next.call(iterator) : undefined;
+    const step = typeof next === "function" ? Reflect.apply(next, iterator, []) : undefined;
     if (Object(step) !== step) throw invalid("signals", "a sequence of AbortSignal");
     if (step.done) break;
     const item = step.value;
@@ -297,34 +297,47 @@ function* elements(der) {
   }
 }
 
-// The options of a key that the layer takes, each with the values that leave an
-// RSASSA-PKCS1-v1_5 signature as it is. Padding 1 is that one.
+// What the layer takes as a key. It refuses everything else by name, also what
+// Node.js signs with. So no property of a key is ignored without a word.
+// A key is a text, the bytes of a Buffer or Uint8Array without other
+// properties, or a plain object with these own properties. An option that has no
+// entry in `keyOptions` must be undefined.
 const keyOptions = {format: value => value === "pem", type: value => value === "pkcs1" || value === "pkcs8", padding: value => value === 1};
-// What Node.js reads of a key, also from a prototype.
-const readByNode = ["format", "type", "passphrase", "encoding", "padding", "saltLength", "dsaEncoding", "context"];
+const keyNames = new Set(["key", "format", "type", "passphrase", "encoding", "padding", "saltLength", "dsaEncoding", "context"]);
+const refusedKey = (code, what = "this private key") => Object.assign(unsupported(what), {code});
 
-function pemText(input) {
-  if (input === undefined || input === null) throw Object.assign(unsupported("this private key"), {code: "ERR_CRYPTO_SIGN_KEY_REQUIRED"});
-  const direct = typeof input === "string" || ArrayBuffer.isView(input);
-  const pem = direct ? input : input.key;
-  if (typeof pem !== "string" && !ArrayBuffer.isView(pem)) throw Object.assign(unsupported("this private key"), {code: "ERR_INVALID_ARG_TYPE"});
-  if (!direct) {
-    const names = new Set(readByNode);
-    for (const name in input) names.add(name);
-    for (const name of names) {
-      const value = name === "key" ? undefined : input[name];
-      if (value === undefined || (Object.hasOwn(keyOptions, name) && keyOptions[name](value))) continue;
-      throw Object.assign(unsupported(`the option ${name} of this private key`), {code: "ERR_INVALID_ARG_VALUE"});
-    }
-  }
-  return typeof pem === "string" ? pem : copy(pem).toString("latin1");
+function keyText(value) {
+  if (typeof value === "string") return value;
+  // The only own properties of such bytes are their indices.
+  if (![Buffer.prototype, Uint8Array.prototype].includes(Object.getPrototypeOf(value)) ||
+      !Reflect.ownKeys(value).every(key => typeof key === "string" && /^(0|[1-9]\d*)$/.test(key))) throw refusedKey("ERR_INVALID_ARG_VALUE");
+  return copy(value).toString("latin1");
 }
 
+function pemText(input) {
+  if (input === undefined || input === null) throw refusedKey("ERR_CRYPTO_SIGN_KEY_REQUIRED");
+  if (typeof input === "string" || ArrayBuffer.isView(input)) return keyText(input);
+  const {key} = input;
+  if (typeof key !== "string" && !ArrayBuffer.isView(key)) throw refusedKey("ERR_INVALID_ARG_TYPE");
+  if (![Object.prototype, null].includes(Object.getPrototypeOf(input))) throw refusedKey("ERR_INVALID_ARG_VALUE");
+  for (const name of Reflect.ownKeys(input)) {
+    const {value, get, set} = Object.getOwnPropertyDescriptor(input, name);
+    if (!get && !set && keyNames.has(name) && (name === "key" || value === undefined || keyOptions[name]?.(value))) continue;
+    throw refusedKey("ERR_INVALID_ARG_VALUE", `the option ${String(name)} of this private key`);
+  }
+  return keyText(key);
+}
+
+// One PEM block. Its BEGIN and END line each have a line of their own and the
+// same label. Only base64 lines are between them, and only empty lines around.
+const pemBlock = /^(?:\r?\n)*-----BEGIN ((?:RSA )?PRIVATE KEY)-----\r?\n((?:[A-Za-z0-9+/]+\r?\n)*(?:[A-Za-z0-9+/]+={0,2}|={1,2})\r?\n)-----END \1-----(?:\r?\n)*$/;
+
 function rsaKey(input) {
-  const block = /-----BEGIN (RSA )?PRIVATE KEY-----([A-Za-z0-9+/=\s]+)-----END \1?PRIVATE KEY-----/.exec(pemText(input));
-  if (!block) throw unsupported("this private key");
-  let fields = [...elements([...elements(Buffer.from(block[2], "base64"))][0].value)];
-  if (!block[1]) {
+  const block = pemBlock.exec(pemText(input));
+  const base64 = block?.[2].replace(/\r?\n/g, "");
+  if (!block || base64.length % 4) throw unsupported("this private key");
+  let fields = [...elements([...elements(Buffer.from(base64, "base64"))][0].value)];
+  if (block[1] === "PRIVATE KEY") {
     // PKCS #8 wraps the same structure and names the algorithm.
     if (!fields[1].value.toString("hex").startsWith("06092a864886f70d010101")) throw unsupported("this private key type");
     fields = [...elements([...elements(fields[2].value)][0].value)];
@@ -371,17 +384,6 @@ function sign(name, data, input) {
 
 const unknownEncoding = encoding => Object.assign(new TypeError(`Unknown encoding: ${encoding}`), {code: "ERR_UNKNOWN_ENCODING"});
 
-// Of the stream options, only the encoding of written text changes a signature.
-function writtenEncoding(options) {
-  if (typeof options !== "object" || options === null) return "utf8";
-  for (const name in options) {
-    if (name !== "defaultEncoding") throw unsupported(`the option ${name} of a signature stream`);
-  }
-  const encoding = options.defaultEncoding ?? "utf8";
-  if (!Buffer.isEncoding(encoding)) throw unknownEncoding(encoding);
-  return encoding;
-}
-
 add(crypto, "sign", (algorithm, data, key, callback) => {
   if (callback !== undefined && typeof callback !== "function") throw invalid("callback", "of type function");
   const signature = sign(digest(algorithm), copy(data), key);
@@ -390,7 +392,8 @@ add(crypto, "sign", (algorithm, data, key, callback) => {
 });
 add(crypto, "createSign", (algorithm, options) => {
   const name = digest(algorithm);
-  const written = writtenEncoding(options);
+  // A stream option can change the signature, so the layer takes none.
+  if (options !== undefined) throw unsupported("options of crypto.createSign");
   let parts = [];
   let ended = false;
   const state = () => {
@@ -406,7 +409,7 @@ add(crypto, "createSign", (algorithm, options) => {
     const [data, encoding] = values;
     if (last && (data === undefined || data === null)) return; // `end` needs no chunk.
     if (ended) throw Object.assign(new Error("write after end"), {code: "ERR_STREAM_WRITE_AFTER_END"});
-    const chosen = encoding || written;
+    const chosen = encoding || "utf8";
     // "buffer" names the encoding of bytes, not of a text.
     if (!Buffer.isEncoding(chosen) && (chosen !== "buffer" || typeof data === "string")) throw unknownEncoding(chosen);
     if (data === null) throw Object.assign(new TypeError("May not write null values to stream"), {code: "ERR_STREAM_NULL_VALUES"});

@@ -40,6 +40,22 @@ test("lets a bundled SDK extend the frozen awslambda object", () => {
   assert.equal(globalThis.awslambda, own);
 });
 
+// The same error, or the same result.
+const outcome = call => {
+  try {
+    return {result: call()};
+  } catch (error) {
+    return {name: error.name, code: error.code};
+  }
+};
+// Not every version of Node.js gives each of its errors a code. The layer has to
+// give the code of an error that has one.
+const same = (actual, expected, message) => {
+  const [one, other] = [outcome(actual), outcome(expected)];
+  if (other.name !== undefined && other.code === undefined) one.code = undefined;
+  assert.deepEqual(one, other, message);
+};
+
 test("encodes text into a buffer like Node.js", () => {
   assert.notEqual(TextEncoder.prototype.encodeInto, native.encodeInto);
   const encoder = new TextEncoder();
@@ -55,7 +71,7 @@ test("encodes text into a buffer like Node.js", () => {
     assert.throws(() => native.encodeInto.call(encoder, source, new Uint8Array(4)), TypeError);
   }
   for (const [source, destination] of [["x", []], ["x", {}], ["x", new Uint16Array(4)], ["x", new ArrayBuffer(4)], ["x", undefined], [1, new Uint8Array(4)]]) {
-    assert.deepEqual(outcome(() => encoder.encodeInto(source, destination)), outcome(() => native.encodeInto.call(encoder, source, destination)));
+    same(() => encoder.encodeInto(source, destination), () => native.encodeInto.call(encoder, source, destination));
   }
   const foreign = runInNewContext("new Uint8Array(8)");
   assert.deepEqual({...encoder.encodeInto("Hi", foreign)}, {read: 2, written: 2});
@@ -105,15 +121,6 @@ test("refuses keys and algorithms that it cannot sign with", () => {
   assert.throws(() => crypto.sign("RSA-SHA256", Buffer.from("x"), rsa, "no function"), {name: "TypeError", code: "ERR_INVALID_ARG_TYPE"});
 });
 
-// The same error, or the same result.
-const outcome = call => {
-  try {
-    return {result: call()};
-  } catch (error) {
-    return {name: error.name, code: error.code};
-  }
-};
-
 // The layer refuses some options that Node.js ignores or accepts.
 test("takes only the options of a key that leave the signature as it is", () => {
   const key = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
@@ -140,6 +147,49 @@ test("takes only the options of a key that leave the signature as it is", () => 
   for (const [name, value] of [["encoding", "hex"], ["dsaEncoding", "der"], ["saltLength", 32], ["passphrase", ""], ["type", "sec1"], ["padding", 6], ["foo", 1], ["constructor", 1]]) {
     for (const call of both({key, [name]: value})) assert.throws(call, new RegExp(`does not support the option ${name} of this private key`));
   }
+});
+
+// The layer states what it takes as a key. It refuses the rest, also what Node.js signs with.
+test("refuses a key outside the permitted forms by name, also one that Node.js signs with", () => {
+  const key = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
+  const body = key.split("\n").slice(1, -2);
+  const block = lines => `-----BEGIN PRIVATE KEY-----\n${lines}\n-----END PRIVATE KEY-----\n`;
+  const view = (name, value, bytes = Buffer.from(key)) => Object.defineProperty(bytes, name, {value});
+  const expected = native.sign("sha256", "abc", key);
+  const both = input => [
+    [() => native.sign("sha256", "abc", input), () => crypto.sign("sha256", "abc", input)],
+    [() => native.createSign("sha256").update("abc").sign(input), () => crypto.createSign("sha256").update("abc").sign(input)],
+  ];
+  const taken = [key.replaceAll("\n", "\r\n"), `\n\n${key}\n`, key.trimEnd(), block(body.join("")),
+    {__proto__: null, key}, {key: new Uint8Array(Buffer.from(key))}];
+  for (const [at, input] of taken.entries()) {
+    for (const calls of both(input)) for (const call of calls) assert.deepEqual(call(), expected, `${at}`);
+  }
+  const hidden = (name, value) => Object.defineProperty({key}, name, {value});
+  const refused = [
+    // Node.js refuses these, and the layer gives its code.
+    ...["padding", "saltLength", "dsaEncoding"].flatMap(name => [view(name, "bad"), {key: view(name, "bad")}, hidden(name, "bad")]),
+    hidden("format", "der"),
+    // Node.js refuses these texts.
+    key.replaceAll("\n", " "), key.replaceAll("\n", ""), key.replaceAll("\n", "\r"), ` ${key}`, key.replace(/^/gm, "  "),
+    key.replace("END PRIVATE", "END RSA PRIVATE"), key.replace("KEY-----\n", "KEY----- "), key.replace("\n-----END", "-----END"),
+    Buffer.from(key.replaceAll("\n", " ")), {key: key.replaceAll("\n", "")},
+    key.replace(/[A-Za-z0-9+/](={0,2}\n-----END)/, "$1"),
+    // Node.js signs with these.
+    block(body.join("\n\n")), `comment\n${key}`, block(body.join(" \n")), view("name", "x"), view(Symbol("name"), 1),
+    view("padding", undefined), Object.setPrototypeOf(Buffer.from(key), {__proto__: Buffer.prototype}),
+    {key, foo: undefined}, {key, [Symbol("name")]: 1}, {key, get padding() { return 1; }}, {get key() { return key; }},
+    hidden("unknown", 1), Object.create({key}), new (class { key = key; })(),
+  ];
+  let answered = 0;
+  for (const [at, input] of refused.entries()) {
+    for (const [original, added] of both(input)) {
+      const {result, code} = outcome(original);
+      if (result) answered++;
+      assert.throws(added, error => /does not support/.test(error.message) && (Boolean(result) || code === "ERR_OSSL_UNSUPPORTED" || error.code === code), `${at}`);
+    }
+  }
+  assert.ok(answered > 20);
 });
 
 test("signs the bytes of a view like Node.js", () => {
@@ -170,9 +220,9 @@ test("finishes a signature once like Node.js", async () => {
     create => create("sha256").update(new ArrayBuffer(4)),
     create => create("sha256").update(4),
     create => create("sha256").update(),
-  ]) assert.deepEqual(outcome(() => misuse(crypto.createSign)), outcome(() => misuse(native.createSign)));
+  ]) same(() => misuse(crypto.createSign), () => misuse(native.createSign));
   for (const callback of [null, 1]) {
-    assert.deepEqual(outcome(() => crypto.sign("sha256", "x", key, callback)), outcome(() => native.sign("sha256", "x", key, callback)));
+    same(() => crypto.sign("sha256", "x", key, callback), () => native.sign("sha256", "x", key, callback));
   }
   const [error, signature] = await new Promise(resolve => {
     let returned = false;
@@ -226,7 +276,7 @@ test("signs a text as Node.js reads it, on a runtime that reads it otherwise", (
   }
 });
 
-test("reads written text in the encoding of the stream like Node.js", () => {
+test("reads written text like Node.js", () => {
   const key = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
   const writes = [
     signer => signer.end("é1"),
@@ -247,19 +297,21 @@ test("reads written text in the encoding of the stream like Node.js", () => {
       signer => signer.update("é1", encoding), signer => { signer.write("é1", encoding); }, signer => signer.end("é1", encoding),
     ]),
   ];
-  const streams = [undefined, null, {}, "latin1", {defaultEncoding: null}, ...["latin1", "ucs2", "hex", "utf8", "buffer", "bogus", "", 5].map(defaultEncoding => ({defaultEncoding}))];
-  for (const options of streams) {
-    for (const write of writes) {
-      const [actual, expected] = [crypto, native].map(({createSign}) => outcome(() => {
-        const signer = createSign("sha256", options);
-        write(signer);
-        return signer.sign(key, "hex");
-      }));
-      assert.deepEqual(actual, expected, `${JSON.stringify(options)} ${write}`);
-    }
+  for (const write of writes) {
+    const [actual, expected] = [crypto, native].map(({createSign}) => () => {
+      const signer = createSign("sha256", undefined);
+      write(signer);
+      return signer.sign(key, "hex");
+    });
+    same(actual, expected, `${write}`);
   }
-  for (const name of ["decodeStrings", "objectMode", "write"]) {
-    assert.throws(() => crypto.createSign("sha256", {[name]: false}), new RegExp(`does not support the option ${name} of a signature stream`));
+});
+
+test("refuses every option of createSign by name, also one that Node.js accepts", () => {
+  class Options { write(chunk, encoding, done) { done(); } }
+  const hidden = Object.defineProperty({}, "highWaterMark", {value: -1});
+  for (const options of [new Options(), hidden, null, {}, {defaultEncoding: "utf8"}, {defaultEncoding: "latin1"}, {decodeStrings: false}, "latin1", 1]) {
+    assert.throws(() => crypto.createSign("sha256", options), /does not support options of crypto\.createSign/, String(Object.keys(Object(options))));
   }
 });
 
@@ -562,7 +614,7 @@ test("gives a controller without a reason the reason of Node.js", () => {
 
 test("combines only signals", () => {
   for (const value of [undefined, 3, "ab", {length: 0}, null, [AbortSignal.abort(), 1]]) {
-    assert.deepEqual(outcome(() => AbortSignal.any(value)), outcome(() => native.any.call(AbortSignal, value)));
+    same(() => AbortSignal.any(value), () => native.any.call(AbortSignal, value));
   }
   assert.throws(() => AbortSignal.any([{aborted: true, reason: 1}]), TypeError); // Node.js 22 accepts it.
   assert.equal(AbortSignal.any(new Set([AbortSignal.abort("set")])).reason, "set");
@@ -593,13 +645,19 @@ test("reads the items of a sequence like Node.js", () => {
     return [result, reads, closed];
   };
   const live = new AbortController().signal;
-  for (const items of [[1], [live, 1], [AbortSignal.abort("a"), null], [AbortSignal.abort("a")], []]) {
+  // Some versions of Node.js read the whole sequence before they look at an item.
+  for (const items of [[1], [live, 1], [AbortSignal.abort("a"), null]]) {
+    assert.deepEqual(read(AbortSignal.any, items), [{name: "TypeError", code: "ERR_INVALID_ARG_TYPE"}, items.length, 0], String(items.length));
+  }
+  for (const items of [[AbortSignal.abort("a")], []]) {
     assert.deepEqual(read(AbortSignal.any, items), read(native.any.bind(AbortSignal), items), String(items.length));
   }
-  for (const iterator of [1, null, undefined, {}, {next: () => 1}, {next: () => null}]) {
+  for (const iterator of [1, null, undefined, {}, {next: () => null}]) {
     const items = {[Symbol.iterator]: () => iterator};
-    assert.deepEqual(outcome(() => AbortSignal.any(items)), outcome(() => native.any.call(AbortSignal, items)));
+    same(() => AbortSignal.any(items), () => native.any.call(AbortSignal, items));
   }
+  // Some versions of Node.js read on after a step that is no object, so this has no comparison.
+  assert.throws(() => AbortSignal.any({[Symbol.iterator]: () => ({next: () => 1})}), {name: "TypeError", code: "ERR_INVALID_ARG_TYPE"});
   // What is read of a sequence whose item is another signal at each read, and the reason it follows.
   const once = any => {
     const [a, b] = [new AbortController(), new AbortController()];
@@ -615,9 +673,42 @@ test("reads the items of a sequence like Node.js", () => {
     b.abort("second");
     return [log, signal.reason];
   };
-  assert.deepEqual(once(AbortSignal.any), once(native.any.bind(AbortSignal)));
+  // The standard reads `next` once. Some versions of Node.js read it at each step.
+  const [log, reason] = once(AbortSignal.any);
+  const [nativeLog, nativeReason] = once(native.any.bind(AbortSignal));
+  assert.deepEqual(log, ["next", true, "done", "value", true, "done"]);
+  assert.deepEqual([log.filter(entry => entry !== "next"), reason], [nativeLog.filter(entry => entry !== "next"), nativeReason]);
   for (const value of ["", 7, true, {[Symbol.iterator]: 1}]) {
-    assert.deepEqual(outcome(() => AbortSignal.any(value)), outcome(() => native.any.call(AbortSignal, value)), String(value));
+    same(() => AbortSignal.any(value), () => native.any.call(AbortSignal, value), String(value));
+  }
+});
+
+test("calls the functions of a sequence and a signal like Node.js, whatever their call property is", () => {
+  const iterate = reason => [AbortSignal.abort(reason)][Symbol.iterator]();
+  const mislead = (run, wrong) => Object.assign(run, {call: wrong, apply: wrong});
+  const sequences = [
+    {[Symbol.iterator]: mislead(() => iterate("first"), () => iterate("wrong"))},
+    {[Symbol.iterator]: () => {
+      const items = iterate("first");
+      return {next: mislead(() => items.next(), () => ({done: true}))};
+    }},
+  ];
+  for (const items of sequences) {
+    for (const any of [AbortSignal.any, native.any.bind(AbortSignal)]) assert.equal(any(items).reason, "first");
+  }
+  const {addEventListener} = EventTarget.prototype;
+  for (const any of [AbortSignal.any, native.any.bind(AbortSignal)]) {
+    const controller = new AbortController();
+    let heard = 0;
+    try {
+      AbortSignal.prototype.addEventListener = mislead(function (...values) { Reflect.apply(addEventListener, this, values); }, () => {});
+      const signal = any([controller.signal]);
+      signal.addEventListener("abort", () => heard++);
+    } finally {
+      delete AbortSignal.prototype.addEventListener;
+    }
+    controller.abort();
+    assert.equal(heard, 1);
   }
 });
 
