@@ -1889,6 +1889,54 @@ func TestAChangeIsSentOnlyIfItsRequestsArrive(t *testing.T) {
 	}
 }
 
+// A template that Tenka prepared can come back in another request, also after a
+// later policy gives nothing to Tenka. The stack then asks this simulator.
+func TestASavedTemplateIsSentOnlyIfItsRequestsArrive(t *testing.T) {
+	const object, location = "/templates/saved.json", "https://s3.us-east-1.amazonaws.com/templates/saved.json"
+	plain := testTemplate(`"T":{"Type":"AWS::SNS::Topic"}`)
+	for _, action := range []string{"CreateStack", "UpdateStack"} {
+		for _, saved := range []string{testAsking, plain} {
+			for _, byURL := range []bool{false, true} {
+				for _, role := range []bool{false, true} {
+					for _, present := range []string{plain, ""} {
+						f := newFakeEmulator(t)
+						f.state, f.template, f.objects[object] = "UPDATE_COMPLETE", present, saved
+						routes := typedRoutes(t, f, nil)
+						form := url.Values{"Action": {action}, "Version": {"2010-05-15"}, "StackName": {"s"}, "TemplateBody": {saved}}
+						if byURL {
+							form.Del("TemplateBody")
+							form.Set("TemplateURL", location)
+						}
+						send, reader := func() *httptest.ResponseRecorder { return operatorCall(t, routes, form) }, "EmulatorOperator"
+						if role {
+							caller := roleCaller(t, routes)
+							send, reader = func() *httptest.ResponseRecorder {
+								return caller(t.Context(), "cloudformation", "", form.Encode())
+							}, "ExampleRole01"
+						}
+						w := send()
+						name := fmt.Sprintf("%s, asking %v, by URL %v, a role %v, present %v", action, saved == testAsking, byURL, role, present != "")
+						if opened := f.called("CreateQueue") == 1; w.Code != http.StatusOK || opened != (saved == testAsking) || f.called(action) != 1 {
+							t.Errorf("%s: %d %s, calls %v", name, w.Code, w.Body, f.calls)
+						}
+						if read := f.called(reader + " GET " + object); byURL && read == 0 || read != f.called("GET "+object) {
+							t.Errorf("%s: read by somebody else, calls %v", name, f.calls)
+						}
+						if !byURL {
+							continue
+						}
+						// Without the template, nobody knows whether a request comes.
+						f.set(func() { delete(f.objects, object) })
+						if w := send(); w.Code != http.StatusBadRequest || f.called(action) != 1 {
+							t.Errorf("%s, without its object: %d %s, calls %v", name, w.Code, w.Body, f.calls)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
 // Without the status and the templates, nobody knows whether a request comes.
 func TestAChangeOfAnUnreadableStackIsRefused(t *testing.T) {
 	const change = "arn:aws:cloudformation:us-east-1:000000000000:changeSet/c/1"

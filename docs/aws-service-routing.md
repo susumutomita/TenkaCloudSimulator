@@ -396,7 +396,10 @@ the template and no message of the emulator.
 Tenka sets an MFA policy and the tags of a target with the permissions of the
 local operator, also in a stack of a role with fewer permissions.
 A simulator that starts without these statements still answers the requests of
-stacks from an earlier policy.
+stacks from an earlier policy. A template that such a policy prepared can come back
+in a `CreateStack` or `UpdateStack`. So this simulator also reads the
+`TemplateURL` of these two calls, with the caller's own credentials, and refuses the
+call if it cannot read the object.
 After you change the owner of a type, the next update of a stack uses the new
 owner. An update with `UsePreviousTemplate` keeps the earlier changes.
 A bucket deployment that already exists changes its owner only if

@@ -665,8 +665,18 @@ func (routes *ServiceRoutes) prepareStack(ctx context.Context, caller signer, re
 		if body, template, err = routes.provisioner.prepare(ctx, caller, region, form, body); err != nil {
 			return nil, err
 		}
-	} else if err := routes.emulator.guardUpdate(ctx, caller, region, form); err != nil {
-		return nil, ssmFailure{"ValidationError", err.Error()}
+	} else {
+		if err := routes.emulator.guardUpdate(ctx, caller, region, form); err != nil {
+			return nil, ssmFailure{"ValidationError", err.Error()}
+		}
+		// An earlier policy can have prepared the template for this stack. A change
+		// set is read again when somebody executes it.
+		if action := form.Get("Action"); action == "CreateStack" || action == "UpdateStack" {
+			var err error
+			if template, _, err = routes.emulator.namedTemplate(ctx, caller, region, form); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if err := routes.channel.expect(ctx, region, form, template); err != nil {
 		return nil, ssmFailure{"ValidationError", err.Error()}
