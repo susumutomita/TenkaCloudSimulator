@@ -29,7 +29,7 @@ function Pages({operation, base, region, request, revision, columns, empty, labe
     });
     return ()=>controller.abort();
   },[index,revision,region,base.resourceShareArns?.[0]]);
-  return <SpaceBetween size="s">{error&&<Alert type="error">{error}</Alert>}<Table loading={loading} loadingText={t('Loading','読み込み中')} items={rows} columnDefinitions={columns}
+  return <SpaceBetween size="s">{error&&<Alert type="error">{error}</Alert>}<Table wrapLines loading={loading} loadingText={t('Loading','読み込み中')} items={rows} columnDefinitions={columns}
     empty={empty} header={<Header counter={'('+rows.length+')'}>{label}</Header>}
     pagination={<Pagination currentPageIndex={index+1} pagesCount={Math.max(tokens.length,index+1)}
       openEnd={tokens.length>index+1} onChange={({detail})=>setIndex(detail.currentPageIndex-1)}
@@ -74,7 +74,7 @@ export default function RamSharing({request, region, arn}) {
     {id:'entity',header:side.entity,minWidth:180,cell:item=>item.associatedEntity},
     {id:'status',header:t('Status','ステータス'),minWidth:180,cell:item=>item.statusMessage?<div>{item.status}<Box color="text-body-secondary" fontSize="body-s">{item.statusMessage}</Box></div>:item.status},
     {id:'created',header:t('Associated','関連付け日時'),minWidth:200,cell:item=>when(item.creationTime)},
-    {id:'remove',header:t('Actions','操作'),minWidth:130,cell:item=><Button disabled={busy} onClick={()=>act('DisassociateResourceShare',{resourceShareArn:arn,[side.member]:[item.associatedEntity]},side.removed)}>{t('Remove','削除')}</Button>},
+    {id:'remove',header:t('Actions','操作'),minWidth:150,cell:item=><Button wrapText={false} disabled={busy} onClick={()=>act('DisassociateResourceShare',{resourceShareArn:arn,[side.member]:[item.associatedEntity]},side.removed)}>{t('Remove','削除')}</Button>},
   ];
   const invitations = [
     {id:'receiver',header:t('Receiver account','受信アカウント'),minWidth:150,cell:item=>item.receiverAccountId},
