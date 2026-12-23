@@ -60,7 +60,7 @@ Amazon ECS のタスクとサービスは、既存のクラスターとタスク
 
 Amazon WorkSpaces Applications は、Elastic フリート、スタック、その関連付け、ユーザープールとスタックの割り当てをチームごとの SQLite にリージョン別に保存する。イメージもストリーミングインスタンスもないため、イメージを使うフリートは拒否し、フリートは常に STOPPED のまま（StartFleet と StopFleet は 501）、DescribeSessions は常に空を返す。メールを送らないため、ユーザーの作成は MessageAction SUPPRESS だけを受け付ける。[操作と制限](../aws-workspaces-applications.md)
 
-Amazon IVS のチャネルとストリームキーは、チームごとの SQLite の `aws_catalog_resources` に保存する。CreateChannel はチャネルとストリームキー 1 本を同じトランザクションで作成し、キーは 1 チャネル 1 本（公式クォータ）に制限する。参照中の録画設定や再生制限ポリシーの削除は ConflictException で拒否する。インジェスト・トランスコード・再生のサーバーを持たないため、ライブ配信は一度も発生しない。GetStream・StopStream・PutMetadata は ChannelNotBroadcasting を返し、インジェストエンドポイントと再生 URL は返さない。[チャネル・キーと制限](../aws-ivs.md)
+Amazon IVS のチャネルとストリームキーは、チームごとの SQLite の `aws_catalog_resources` に保存する。CreateChannel はチャネルとストリームキー 1 本を同じトランザクションで作成し、キーは 1 チャネル 1 本（公式クォータ）に制限する。参照中の録画設定や再生制限ポリシーの削除は ConflictException で拒否する。再生用公開鍵は P-384 の ECDSA 公開鍵だけを受け付け、指紋だけを保存する（リージョンごとに 3 個）。低遅延とリアルタイムの API は署名名とタグ操作のパスを共有するため、ARN の資源の種類でモデルを選ぶ。インジェスト・トランスコード・再生のサーバーを持たないため、ライブ配信は一度も発生しない。GetStream・StopStream・PutMetadata は ChannelNotBroadcasting を返し、インジェストエンドポイントと再生 URL は返さない。[チャネル・キーと制限](../aws-ivs.md)
 
 Amazon CloudSearch は、ドメインのテキスト索引フィールド（最大 8 個）とその配備済みコピー、文書（最大 1,024 件）をチームごとの SQLite に保存する。索引設定は IndexDocuments で配備されるまで保留され、文書の追加と検索は配備済みフィールドだけを対象とする。DocService と SearchService は、接続を受け付けた数値ループバックのソケットとリージョン・ドメイン・作成世代・用途を含むローカルパスで返し、削除・再作成されたドメインや別リージョン、用途違いのエンドポイントは拒否する。文書操作は `cloudsearch:document`、検索は `cloudsearch:search` を、ドメインの検索より前に評価する。text 以外のフィールド、構造化検索などの検索構文、XML バッチ、Suggest は 501 または明示エラーとする。[仕様](../aws-cloudsearch.md)
 
@@ -234,7 +234,7 @@ AWS の各サービスをどちらのエミュレーターが担当するかは�
 
 AWS Emulator との併用に要る準備は、利用側の起動スクリプトではなく Tenka が受け持つ。`--aws-emulator-dir` だけを指定した場合は、バイナリに同梱した既定のポリシーで担当を決める。既定のポリシーは、確認に使った AWS Emulator のリビジョンとともに Tenka のリリースごとに管理する。エミュレーターは版を答えないため、起動時に版の一致は確かめない。`--aws-support-dir` を指定した場合に限り、公開 Lambda レイヤーと、ビルドと関数のコンテナイメージを用意する。レイヤーは、版と SHA-256 を固定した目録に従って PyPI の公開パッケージから最初の利用時に組み立てる。イメージは、ベースイメージをダイジェストで固定した Dockerfile から最初の起動時にビルドする。同梱しないのは、バイナリを単独で配布できる大きさに保ち、使わない人に取得をさせないためである。本体が外部のクラウドを呼び出さない原則は変わらず、取得先は公開パッケージの配布元だけで、利用者のデータは送らない。[仕様](../aws-service-routing.md#start-next-to-an-aws-emulator)
 
-同じディレクトリに、AWS のアカウントでは一度だけ行う設定も残す。対象は、運営者が登録した Systems Manager のパラメーターと Shield Advanced の契約に限る。変更が成功するたびに AWS Emulator から読み直した内容を AES-256-GCM で暗号化して保存し、次の起動時に、利用者の要求より先に登録し直す。値は画面にもログにも出さない。設定がなくても起動し、使った時点で AWS と同じエラーを返す。スタックや関数が作ったパラメーターは、作った側が作り直すため残さない。運営者がスタックのパラメーターを上書きした場合も残さず、その旨をログに出す。先に登録すると、スタックが同じ名前を作れないためである。
+同じディレクトリに、AWS のアカウントでは一度だけ行う設定も残す。対象は、運営者が登録した Systems Manager のパラメーターと Shield Advanced の契約に限る。変更が成功するたびに AWS Emulator から読み直した内容を AES-256-GCM で暗号化して保存し、次の起動時に、利用者の要求より先に登録し直す。要求が待つのは、AWS Emulator が応答を始めてから 20 秒までとし、エミュレーター側の障害で登録できない設定は、その後も登録を試み続ける。AWS Emulator だけを再起動すると設定が失われるため、ロールが保存済みの設定を変えるときは、先にその設定を登録し直す。こうすると、存在しない場合だけ作る要求が、運営者の値を置き換えることはない。値は画面にもログにも出さない。設定がなくても起動し、使った時点で AWS と同じエラーを返す。スタックや関数が作ったパラメーターは、作った側が作り直すため残さない。運営者がスタックのパラメーターを上書きした場合も残さず、その旨をログに出す。先に登録すると、スタックが同じ名前を作れないためである。
 
 `AWS::StepFunctions::StateMachine` を Tenka に割り当てると、ステートマシンから始まる CodeBuild のビルドを Tenka が実行する。該当する Task は、Step Functions のアクティビティに置き換える。Tenka はそのワーカーとして、実行の履歴とロールの権限を確認してからビルドを 1 回だけ始め、結果を返す。実行の状態と履歴は AWS Emulator が持つ。
 
@@ -321,7 +321,7 @@ Lambda定義/ZIP/region/role/environment/revisionはAWS layerのprovider-owned S
 
 `internal/inference`はprovider中立の有界テキスト生成を持つ。cloud protocol、IAM、問題ID、採点を知らない。AWS layerのBedrock Runtimeが`bedrock:InvokeModel`を評価し、Anthropic Messages/Converseの本文を厳密に検証してから、operatorが対応付けたbackend model名だけを渡す。Ollama adapterは設定されたnumeric loopback `host:port`だけへproxy・redirect・名前解決なしで接続し、同時実行・期限・入出力サイズを制限する。無効・未対応付け・停止中のbackendは明示エラーで、別backendや合成応答へ切り替えない。promptと応答はSQLite・logへ保存しない。Apple Foundation Modelsは任意の別ビルドSwift helper（Apple silicon/macOS 27+）をoperatorが絶対pathで指定した場合だけ使用する。標準Go buildはhelper/Swiftに依存しない。availability失敗やtoken上限で終了を確認できない応答は明示エラーとする。[範囲](../bedrock-runtime.md)。Bedrock の ListFoundationModels は認可後に設定済みの `local.<name>` の ID とリクエストリージョンの ARN を返す。GetFoundationModel は個別の ARN に対して認可する。モデルの一覧と詳細は SDK、Console、Scalar で共有し、モデルの存在確認や推論のためにバックエンドへ接続しない。
 
-Consoleは公式Cloudscape/Reactを開発時にbundleし、fonts/assets/licensesを埋め込む。独自模倣CSSではない。UI/SDK/Scalarはいずれも実HTTPを通り同一SQLite状態を使う。実行時Node/npm、CDN、クラウドproxy不要。UIは実AWS全機能と同一ではない。[比較](../console.md)。
+Consoleは公式Cloudscape/Reactを開発時にbundleし、fonts/assets/licensesを埋め込む。独自模倣CSSではない。UI/SDK/Scalarはいずれも実HTTPを通り同一SQLite状態を使う。AWSのREST形式の参照は、署名のない要求の宛先を決める`X-Simulator-Service`と、同じパスの操作を分ける固定の問い合わせ値を、必須の既定値として埋める。実行時Node/npm、CDN、クラウドproxy不要。UIは実AWS全機能と同一ではない。[比較](../console.md)。
 
 [API Gateway REST のステージ画面](../apigateway.md#console-and-evidence)は、選択中ステージに保存されたデプロイメント ID だけを既存の `GetDeployment` で読み、説明と作成日時を表示する。ステージとデプロイメントは選択リージョンと演習 ID で別々に既存の IAM 判定を通す。後者を読み取れなくても元のステージと呼び出し操作は残り、古い画面の応答を表示しない。デプロイメントの変更、履歴、実行経路は追加しない。
 
@@ -741,7 +741,7 @@ The optional browser embedding build reuses the same console source but writes a
 
 [エミュレーターのユーザープールへの SAML サインイン](../aws-service-routing.md#saml-sign-in-for-emulator-pools) は `cognito.federation` を Tenka に割り当てた場合だけ有効にする。Tenka は SAML の要求と応答の検証、属性の対応付け、サインアップと認証のトリガー呼び出しを受け持つ。ユーザー、認可コード、トークンはエミュレーターが持つ。エミュレーターは MFA を必須にしたプールで認可コードを発行しないため、Tenka は発行の間だけ MFA を任意に変更し、終わると必須に戻す。変更前にプールへ印を付けるので、途中で停止しても次の起動で元に戻せる。
 
-[ロールのポリシーの条件](../aws-service-routing.md#conditions-of-a-roles-policies) は `iam.policy-conditions` を Tenka に割り当てた場合だけ評価する。エミュレーターは、CloudFormation がロールの名前で送る要求の多くで、条件に使う値を評価に渡さない。Tenka はスタックの変更前に、テンプレート、パラメーター、タグから値を作り、条件が成り立つ操作だけを条件なしで許可した使い捨てのロールを作る。元のロールには権限を足さないので、同じロールを使うほかの処理の権限は変わらない。使い捨てのロールは運営者だけが引き受けられ、スタックの変更が終わると消える。ロールが直接送る要求は、先にエミュレーターへ渡す。アイデンティティベースのポリシーに許可がないという理由で断られたときだけ、断られた操作とリソースについて条件を評価し、成り立てばその1つの許可だけを持つ使い捨てのロールで送り直す。評価に使う値は、呼び出し元、リージョン、時刻、要求とリソースのタグ、`PutMetricData` の名前空間である。Lambda 関数がエミュレーターの中で送る要求は Tenka を通らないので、対象にならない。
+[ロールのポリシーの条件](../aws-service-routing.md#conditions-of-a-roles-policies) は `iam.policy-conditions` を Tenka に割り当てた場合だけ評価する。既定のポリシーは割り当てている。エミュレーターは、CloudFormation がロールの名前で送る要求の多くで、条件に使う値を評価に渡さない。Tenka はスタックの変更前に、テンプレート、パラメーター、タグから値を作り、条件が成り立つ操作だけを条件なしで許可した使い捨てのロールを作る。元のロールには権限を足さないので、同じロールを使うほかの処理の権限は変わらない。使い捨てのロールは運営者だけが引き受けられ、スタックの変更が終わると消える。ロールが直接送る要求は、先にエミュレーターへ渡す。アイデンティティベースのポリシーに許可がないという理由で断られたときだけ、断られた操作とリソースについて条件を評価し、成り立てばその1つの許可だけを持つ使い捨てのロールで送り直す。評価に使う値は、呼び出し元、リージョン、時刻、要求とリソースのタグ、`PutMetricData` の名前空間である。Lambda 関数がエミュレーターの中で送る要求は Tenka を通らないので、対象にならない。
 
 [委譲したサービスの一覧](../aws-service-routing.md#see-delegated-resources-in-the-console) は、エミュレーターが持つリソースを Tenka のコンソールに読み取り専用で表示する。エミュレーターはこの照会に自身の運営者の権限で応答する。そのため、演習用の ID を選んでいない運営者のセッションにだけ一覧を返す。ブラウザーには名前と主な属性だけを渡し、エミュレーターの接続先、認証情報、エラーの本文は渡さない。
 

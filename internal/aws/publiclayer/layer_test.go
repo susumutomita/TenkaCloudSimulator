@@ -39,6 +39,20 @@ func wheel(t *testing.T, files ...string) []byte {
 	return data.Bytes()
 }
 
+// claims returns a wheel whose file has a size only in its header.
+func claims(t *testing.T, name string, size uint64) []byte {
+	t.Helper()
+	var data bytes.Buffer
+	writer := zip.NewWriter(&data)
+	if _, err := writer.CreateRaw(&zip.FileHeader{Name: name, UncompressedSize64: size}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return data.Bytes()
+}
+
 // index serves packages and counts the downloads.
 type index struct {
 	server    *httptest.Server
@@ -118,6 +132,24 @@ func TestArchiveInstallsThePackagesOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	reader, err := zip.NewReader(bytes.NewReader(first), int64(len(first)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range reader.File {
+		if want := map[bool]os.FileMode{true: 0o755, false: 0o644}[file.Name == "python/tide/_native.so"]; file.Mode() != want {
+			t.Errorf("%s has the mode %v", file.Name, file.Mode())
+		}
+	}
+	kept, err := os.ReadDir(directory)
+	if err != nil || len(kept) != 2 {
+		t.Errorf("stored %v %v", kept, err)
+	}
+	for _, file := range kept {
+		if info, err := file.Info(); err != nil || info.Mode().Perm() != 0o600 {
+			t.Errorf("%s: %v %v", file.Name(), info, err)
+		}
+	}
 	files := entries(t, first)
 	want := map[string]string{
 		"python/moon/__init__.py": "moon/__init__.py", "python/phase.py": "moon-1.data/purelib/phase.py", "python/moon-1.dist-info/METADATA": "moon-1.dist-info/METADATA",
@@ -163,6 +195,8 @@ func TestArchiveRefusesWhatItCannotTrust(t *testing.T) {
 		"same file":     {map[string][]byte{"a.whl": wheel(t, "a.py"), "b.whl": wheel(t, "b.data/purelib/a.py")}, nil, "unexpected file"},
 		"outside":       {map[string][]byte{"a.whl": wheel(t, "../a.py")}, nil, "unexpected file"},
 		"no zip file":   {map[string][]byte{"a.whl": []byte("text")}, nil, "is not a zip file"},
+		"large package": {map[string][]byte{"a.whl": append(make([]byte, packageLimit), wheel(t, "a.py")...)}, nil, "its SHA-256 differs"},
+		"large layer":   {map[string][]byte{"a.whl": claims(t, "a.py", contentLimit/2), "b.whl": claims(t, "b.py", contentLimit/2+1)}, nil, "exceed 250 MiB"},
 	} {
 		i := newIndex(t, test.packages)
 		if test.change != nil {

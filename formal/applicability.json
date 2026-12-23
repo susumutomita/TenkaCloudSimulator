@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "9573796d4ae63e21d872cd7e4e5ce12506692317",
+  "base_sha": "a52a981406f55422bef4c929cf0199c58360bc18",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -387,7 +387,7 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "aef1cc5e815aa3f2397a87c4dfeb30fa499a9dd82fa7cb29802cf4ff671db426",
+      "sha256": "23aaaf31f9b4ec90e5cb5a551dc407f423d5a26ffa101891fd5d8e241f8f6c85",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -408,14 +408,14 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "fb4901c6bb4022d96ae6b2a54fc5da20ee06753f50d5ce2425a4ac2667df6a5b",
+      "sha256": "4bf3cd866236913b1190b4403ff054c0e0d4a5cbacb449f42b54a4332f68b6c4",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "8ac7509287326fcc564bf63a08b731481bdc5e8b36642bab71f070aff7fbb723",
+      "sha256": "1d219a23c2a7a77fb0ee73cb0a74d0fe365c6d55c801629f4872c3141838c324",
       "disposition": "formal-infrastructure",
       "reason": "Adds the new files to the scopes of their models and names what the models leave out.",
       "models": []
@@ -1790,7 +1790,7 @@
     },
     {
       "path": "internal/aws/support_settings.go",
-      "sha256": "8e75f1fdc459223537a220490895a40796d157889a9fb893e02d9bf19a2e2867",
+      "sha256": "57f4e87bf6bc24e32ec215933cdaf99edf2f8627e4fa4c8143844fd4faf6604a",
       "disposition": "modeled",
       "reason": "Lets the first parameter of a start replace the one of an earlier start.",
       "models": [
@@ -1810,7 +1810,7 @@
     },
     {
       "path": "internal/aws/support_test.go",
-      "sha256": "154ccb306e80b782bbab28eb68d6827e2d8c0dc635de882ff48b371b374fe81e",
+      "sha256": "771b51208008c69ff432dc5449e04b60fbf0788fe84082603f0b15a5065af0c5",
       "disposition": "modeled",
       "reason": "Exercises the replacement and the later image.",
       "models": [
@@ -2198,7 +2198,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "2818e325ea2417938329f2fa026aad5738bae35fb03e4ccd5d9eec37972fce46",
+      "sha256": "77d314240130e27e7c82d21006219f53972de307ec4e2a9e9ef473498eb73e15",
       "disposition": "formal-infrastructure",
       "reason": "Requires the new files in the scopes of their models.",
       "models": []

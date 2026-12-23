@@ -31,7 +31,7 @@ const readable = text => {
 // The address as Node.js writes it. The emulator's URL encodes nothing, changes
 // the query in `href`, and joins only paths.
 const locate = (input, base) => {
-  let text = `${input}`.replace(/^[\0- ]+|[\0- ]+$|[\t\n\r]/g, "").toWellFormed();
+  let text = (/[^\0- ](?:[^]*[^\0- ])?/.exec(`${input}`)?.[0] ?? "").replace(/[\t\n\r]/g, "").toWellFormed();
   // In front of the query, a backslash is a slash, but not in other schemes.
   if (!/^(?!https?:)[a-z][a-z\d+.-]*:/i.test(text)) text = text.replace(/^[^?#]+/, path => path.replace(/\\/g, "/"));
   if (base) {

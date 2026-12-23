@@ -54,6 +54,7 @@ test('the forms offer complex members with a control per kind', () => {
   assert.equal(kinds.Tags, 'tags');
   assert.equal(kinds.UserId, 'text');
   assert.equal(kinds.NoPasswordRequired, 'toggle');
+  assert.equal(control({}, {name: 'publicKeyMaterial', type: 'string'}), 'lines');
   const mode = members.find(m => m.name === 'AuthenticationMode');
   assert.deepEqual(plain(convertField(mode, '{"Type":"iam"}', elasticache)), {Type: 'iam'});
   assert.throws(() => convertField(mode, '{"Type":"cert"}', elasticache), /AuthenticationMode.Type: must be one of password, no-password-required, iam/);

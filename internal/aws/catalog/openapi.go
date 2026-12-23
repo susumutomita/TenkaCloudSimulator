@@ -170,40 +170,35 @@ func (b *binding) openAPI() map[string]any {
 		}
 	} else {
 		service := b.signingName()
-		routeSchema := map[string]any{"type": "string", "enum": []any{service}}
-		routeHeader := map[string]any{"name": "X-Simulator-Service", "in": "header", "required": false,
-			"description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.", "schema": routeSchema}
-		if b.spec.Model == "kafka" || b.spec.Model == "sesv2" || b.spec.Model == "wellarchitected" || b.spec.Model == "bedrock" || b.spec.Model == erModel || b.spec.Model == dlModel || b.spec.Model == "m2" || b.spec.Model == omicsModel || b.spec.Model == miModel || b.spec.Model == "medialive" || b.spec.Model == "ivs" || b.spec.Model == mpModel || b.spec.Model == mpVODModel || b.spec.Model == "mediaconnect" || b.spec.Model == iwModel || b.spec.Model == "outposts" || b.spec.Model == "managedblockchain" || b.spec.Model == reModel || b.spec.Model == "ssm-incidents" || b.spec.Model == dzModel || b.spec.Model == mtModel || b.spec.Model == "dataexchange" || b.spec.Model == mgnModel {
-			// Unsigned requests need the signing service on these shared REST paths;
-			// MGN shares its POST /<Operation> paths with Elastic Disaster Recovery.
-			routeHeader["required"] = true
-			routeHeader["example"] = service
-			routeSchema["default"] = service
-		}
-		if b.spec.Model == "quicksight" {
-			// Quick Sight's /accounts/... paths are routed by the header for
-			// unsigned Send; without it the S3 router claims them.
-			routeHeader["required"] = true
-			routeHeader["example"] = service
-			routeSchema["default"] = service
-		}
-		if b.spec.Model == "chatbot" {
-			// Chatbot's REST paths are routed by the header for unsigned Send.
-			routeHeader["required"] = true
-			routeHeader["example"] = service
-			routeSchema["default"] = service
-		}
+		// Nothing else in an unsigned request names the service of a REST path:
+		// without this header S3 answers it, or no service does.
+		routeHeader := map[string]any{"name": "X-Simulator-Service", "in": "header", "required": true, "example": service,
+			"description": "Routes an unsigned first-party request; SDKs use the SigV4 credential scope instead.",
+			"schema":      map[string]any{"type": "string", "enum": []any{service}, "default": service}}
 		for _, op := range ops {
 			official := m.Operations[op.Name]
-			pathPart, _, _ := strings.Cut(official.HTTP.RequestURI, "?")
+			pathPart, fixedQuery, _ := strings.Cut(official.HTTP.RequestURI, "?")
 			pathPart = strings.ReplaceAll(pathPart, "+}", "}")
+			params := []any{routeHeader}
+			if fixedQuery != "" {
+				// Operations that differ only in a fixed query value share their
+				// path and method, which OpenAPI can name once. As for Query
+				// services, the fragment keeps the entries apart and is not sent.
+				pathPart += "#" + fixedQuery
+				for _, pair := range strings.Split(fixedQuery, "&") {
+					key, value, _ := strings.Cut(pair, "=")
+					params = append(params, map[string]any{"name": key, "in": "query", "required": true, "example": value,
+						"description": "Selects this operation among those on the same path.",
+						"schema":      map[string]any{"type": "string", "enum": []any{value}, "default": value}})
+				}
+			}
 			entry := paths[pathPart]
 			if entry == nil {
 				entry = map[string]any{}
 				paths[pathPart] = entry
 			}
 			operation := map[string]any{"operationId": b.spec.Model + op.Name, "tags": []any{tag}, "summary": op.Name,
-				"parameters": []any{routeHeader},
+				"parameters": params,
 				"responses":  map[string]any{"200": map[string]any{"description": "Projected official output shape."}, "400": map[string]any{"description": "Modeled exception named by X-Amzn-ErrorType."}, "403": map[string]any{"description": "AccessDeniedException."}, "404": map[string]any{"description": "Not found or no matching official route."}}}
 			if b.spec.Model == "bedrock" && op.Resource == "foundationModel" {
 				operation["description"] = "Reads local model aliases explicitly mapped by the operator. Only modelId and the request Region’s modelArn are returned. No vendor, lifecycle, model availability or execution is inferred. Filters are unsupported."
@@ -237,7 +232,6 @@ func (b *binding) openAPI() map[string]any {
 			}
 			if official.Input != "" {
 				shape := m.shape(official.Input)
-				params := operation["parameters"].([]any)
 				body := map[string]any{"type": "object", "properties": map[string]any{}}
 				var required []any
 				var payload map[string]any
