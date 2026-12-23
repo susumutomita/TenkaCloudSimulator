@@ -30,7 +30,6 @@ const (
 	ownedBucketTag     = "aws-cdk:cr-owned"
 	cloudFrontRegion   = "us-east-1" // of every request to CloudFront
 	maxListing         = 64 << 20    // bytes of object names kept in memory
-	listedTime         = time.Second // the unit of the times in a list of Amazon S3
 )
 
 // deployment performs one bucket deployment with the operator's access to the
@@ -42,7 +41,7 @@ type deployment struct {
 	region   string
 	role     rolePrincipal // the one that the function had when the work began
 	copying  *gate         // of everybody who stores or removes files
-	forward  bool          // The stack is in an update, not in the rollback of one.
+	forward  bool          // The stack is not in a rollback.
 	since    time.Time     // A file from this time on, at a place that the deployment leaves, is not its own.
 }
 
@@ -114,19 +113,12 @@ func (c *provisionChannel) deployBucket(ctx context.Context, region string, requ
 	if function.Role == "" {
 		return "", nil, provision.NewFault("GetFunction", "TenkaFunction", "the function has no role or does not exist")
 	}
-	// The AWS Emulator shows the second status to the rest of an update in which
-	// another custom resource got a new physical ID.
-	forward := status == "UPDATE_IN_PROGRESS" || status == "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS"
-	// A creation can still store files after another resource made the stack roll
-	// back.
-	if strings.Contains(status, "ROLLBACK") {
-		since = request.sent
-	}
 	role, err := c.emulator.assume(ctx, region, function.Role, parsed.TenkaFunction.Name)
 	if err != nil {
 		return "", nil, publicly(provision.NewFault("GetRole", "TenkaFunction", unreadableRole), err)
 	}
-	d := deployment{parsed, c.emulator, region, role, &c.copying, forward, since.Truncate(listedTime)}
+	// A list of Amazon S3 counts whole seconds.
+	d := deployment{parsed, c.emulator, region, role, &c.copying, !strings.Contains(status, "ROLLBACK"), since.Truncate(time.Second)}
 	if request.RequestType != "Delete" {
 		// Only the text of the versions is still unknown.
 		answer := request.success(cmp.Or(request.PhysicalResourceId, writtenID(request.RequestId, parsed)), d.data(make([]string, len(parsed.SourceObjectKeys))))
@@ -141,15 +133,15 @@ func (c *provisionChannel) deployBucket(ctx context.Context, region string, requ
 	return physical, result, err
 }
 
-// run returns the physical ID, which stays empty if a creation wrote nothing.
+// run returns a new physical ID only for a creation that succeeded.
 func (d deployment) run(ctx context.Context, request customRequest) (physical string, result map[string]any, err error) {
 	physical = request.PhysicalResourceId
-	old, err := d.leaves(request)
+	old, stay, err := d.leaves(request)
 	if err != nil {
 		return physical, nil, err
 	}
 	if request.RequestType == "Delete" {
-		if err = d.vacate(ctx, request, old, nil); err == nil {
+		if err = d.vacate(ctx, request, old, stay); err == nil {
 			err = d.invalidate(ctx, request)
 		}
 		return physical, nil, err
@@ -157,28 +149,20 @@ func (d deployment) run(ctx context.Context, request customRequest) (physical st
 	if d.returns(request) {
 		d.Prune = false
 	}
-	uploaded, err := d.replace(ctx, old)
-	if len(uploaded) != 0 && request.RequestType == "Create" {
-		physical = writtenID(request.RequestId, d.BucketDeployment)
-		if !d.RetainOnDelete {
-			// If the stack rolls back at once, its request must come later than the
-			// files by a time that a list shows. See vacate.
-			later := time.After(listedTime)
-			defer func() {
-				select {
-				case <-later:
-				case <-ctx.Done():
-				}
-			}()
-		}
-	}
-	complete := cmp.Or(physical, writtenPrefix+request.RequestId)
+	uploaded, err := d.replace(ctx)
 	var versions []string
 	if err == nil && bool(d.OutputObjectVersionIds) {
-		versions, err = d.versions(ctx, old, uploaded)
+		versions, err = d.versions(ctx, uploaded)
 	}
 	if err != nil {
 		return physical, nil, err
+	}
+	complete := physical
+	if request.RequestType == "Create" {
+		complete = writtenPrefix + request.RequestId
+		if len(uploaded) != 0 {
+			complete += placeSuffix(d.BucketDeployment)
+		}
 	}
 	// The files at the old place go last. If anything fails before, the stack
 	// goes back to them.
@@ -187,7 +171,7 @@ func (d deployment) run(ctx context.Context, request customRequest) (physical st
 		err = d.invalidate(ctx, request)
 	}
 	if err == nil {
-		err = d.vacate(ctx, request, old, uploaded)
+		err = d.vacate(ctx, request, old, stay)
 	}
 	if err != nil {
 		return physical, nil, err
@@ -211,19 +195,16 @@ func (d deployment) data(versions []string) map[string]any {
 	return result
 }
 
-// writtenPrefix begins the physical ID of a deployment whose creation succeeded
-// or stored a file. Any other deployment has its logical ID, and nothing to do
-// when it ends. CloudFormation keeps the ID when this process ends, and the
-// properties of a request can name a place that a failed change never reached,
-// so only the ID says which files a deployment may remove:
-//   - A creation that stored a file gets an ID that names their place, even if it
-//     failed later. A successful one without a file gets an ID without a place.
-//   - An update and its rollback return the ID that they got. With another ID, the
-//     AWS Emulator could not roll the stack back when a later resource fails. So
-//     a file that only an update stored stays when the deployment ends.
-//   - An update that goes forward empties the place that it leaves, and a deletion
-//     the place of its properties, if the ID names that place. See vacate for a
-//     place that another deployment uses now.
+// writtenPrefix begins the physical ID of a deployment whose creation succeeded.
+// If the creation stored a file, the ID ends with a digest of the place. After a
+// creation that failed, the deployment has its logical ID and nothing to do when
+// it ends. CloudFormation keeps the ID when this process ends, and the properties
+// of a request can name a place that a failed change never reached. So only the ID
+// says where a deployment may remove files.
+//
+// An update and its rollback return the ID that they got. With another ID, the
+// AWS Emulator could not roll the stack back when a later resource fails. So the
+// place of the creation stays the only one.
 const writtenPrefix = "aws.cdk.s3deployment."
 
 func writtenID(request string, place provision.BucketDeployment) string {
@@ -231,34 +212,45 @@ func writtenID(request string, place provision.BucketDeployment) string {
 }
 
 func placeSuffix(place provision.BucketDeployment) string {
-	digest := sha256.Sum256([]byte(place.DestinationBucketName + "/" + place.Prefix()))
+	digest := sha256.Sum256([]byte(place.Place()))
 	return "." + hex.EncodeToString(digest[:16])
 }
 
-// leaves returns the place whose files this request removes, or none. It needs a
-// physical ID that names the place. An update also needs a stack that goes
-// forward: in a rollback, the old properties are the ones that failed.
-func (d deployment) leaves(request customRequest) (none provision.BucketDeployment, err error) {
-	place := d.BucketDeployment
+// formerPlace returns where the files were before an update.
+func formerPlace(request customRequest) (provision.BucketDeployment, error) {
+	old, err := provision.ParseOldDestination(request.OldResourceProperties)
+	if err == nil && !ValidBucket(old.DestinationBucketName) {
+		err = provision.NewFault(deploys, "OldResourceProperties", "invalid bucket name")
+	}
+	return old, err
+}
+
+// leaves returns the place whose files this request should remove, or none. If
+// they stay, it also says why.
+func (d deployment) leaves(request customRequest) (place provision.BucketDeployment, stay string, err error) {
+	var none provision.BucketDeployment
+	if bool(d.RetainOnDelete) || request.RequestType == "Create" {
+		return none, "", nil
+	}
+	place = d.BucketDeployment
+	if request.RequestType == "Update" {
+		place, err = formerPlace(request)
+		if err == nil && place.Place() == d.Place() {
+			return none, "", nil
+		}
+	}
+	id := request.PhysicalResourceId
 	switch {
-	case bool(d.RetainOnDelete), request.RequestType == "Create", request.RequestType == "Update" && !d.forward:
-		return none, nil
-	case request.RequestType == "Update":
-		if place, err = provision.ParseOldDestination(request.OldResourceProperties); err != nil {
-			return none, err
-		}
-		if !ValidBucket(place.DestinationBucketName) {
-			return none, provision.NewFault(deploys, "OldResourceProperties", "invalid bucket name")
-		}
-		// The function compares the text: a slash at the end is a change.
-		if place.DestinationBucketName == d.DestinationBucketName && place.DestinationBucketKeyPrefix == d.DestinationBucketKeyPrefix {
-			return none, nil
-		}
+	case !d.forward: // The old properties are the ones that failed.
+		return place, "the stack rolls back", nil
+	case err != nil:
+		return none, "", err
+	case request.RequestType == "Update" && (strings.HasPrefix(place.Place(), d.Place()) || strings.HasPrefix(d.Place(), place.Place())):
+		return place, "the new place overlaps it", nil
+	case !strings.HasPrefix(id, writtenPrefix) || !strings.HasSuffix(id, placeSuffix(place)):
+		return place, "the creation of the deployment stored no file there", nil
 	}
-	if id := request.PhysicalResourceId; !strings.HasPrefix(id, writtenPrefix) || !strings.HasSuffix(id, placeSuffix(place)) {
-		return none, nil
-	}
-	return place, nil
+	return place, "", nil
 }
 
 // returns reports a rollback to a place that the failed update left. The
@@ -268,16 +260,16 @@ func (d deployment) returns(request customRequest) bool {
 	if request.RequestType != "Update" || d.forward {
 		return false
 	}
-	failed, err := provision.ParseOldDestination(request.OldResourceProperties)
-	return err != nil || failed.DestinationBucketName != d.DestinationBucketName || failed.Prefix() != d.Prefix()
+	failed, err := formerPlace(request)
+	return err != nil || failed.Place() != d.Place()
 }
 
 // replace stores the new files and removes the others at the destination. A
 // place belongs to the deployment that stored files there last, so both happen
-// before anybody else stores a file. It returns the version of each file that it
-// stored, even if it fails later. The sources and their files can each fill 512
-// MiB, which is another reason why one deployment at a time does this.
-func (d deployment) replace(ctx context.Context, old provision.BucketDeployment) (uploaded map[string]string, err error) {
+// before anybody else stores a file. It returns the version of each file. The
+// sources and their files can each fill 512 MiB, which is another reason why one
+// deployment at a time does this.
+func (d deployment) replace(ctx context.Context) (uploaded map[string]string, err error) {
 	release, err := d.copying.write(ctx)
 	if err != nil {
 		return nil, err
@@ -289,18 +281,21 @@ func (d deployment) replace(ctx context.Context, old provision.BucketDeployment)
 	}
 	uploaded, err = d.upload(ctx, files)
 	if err == nil && bool(d.Prune) {
-		err = d.prune(ctx, old, files)
+		err = d.prune(ctx, files)
 	}
 	return uploaded, err
 }
 
-// vacate removes the objects at old, if it is a place. The deployment stores
-// nothing there now, so another one can have taken the place over since. If a tag
-// or a newer file shows that, everything stays. Nobody else stores or removes
-// files between that decision and the last request. The two places of an update
-// can overlap, so the files that it just uploaded stay and show nothing.
-func (d deployment) vacate(ctx context.Context, request customRequest, old provision.BucketDeployment, uploaded map[string]string) error {
+// vacate removes the objects at old, if it is a place and nothing says that they
+// stay. The deployment stores nothing there now, so another one can have taken
+// the place over since. If a tag or a newer file shows that, everything stays.
+// Nobody else stores or removes files between that decision and the last request.
+func (d deployment) vacate(ctx context.Context, request customRequest, old provision.BucketDeployment, stay string) error {
 	if old.DestinationBucketName == "" {
+		return nil
+	}
+	if stay != "" {
+		request.keepsFiles(stay)
 		return nil
 	}
 	release, err := d.copying.write(ctx)
@@ -309,7 +304,7 @@ func (d deployment) vacate(ctx context.Context, request customRequest, old provi
 	}
 	defer release()
 	var objects []provision.Object
-	taken, err := d.tagged(ctx, old, request.RequestType == "Update")
+	taken, err := d.tagged(ctx, old)
 	if err == nil && !taken {
 		objects, err = d.list(ctx, old.DestinationBucketName, old.Prefix())
 	}
@@ -318,11 +313,6 @@ func (d deployment) vacate(ctx context.Context, request customRequest, old provi
 	}
 	var keys []string
 	if err := provision.Each(ctx, slices.Values(objects), func(object provision.Object) error {
-		if name, below := strings.CutPrefix(object.Key, d.Prefix()); below && old.DestinationBucketName == d.DestinationBucketName {
-			if _, fresh := uploaded[name]; fresh {
-				return nil
-			}
-		}
 		stored, err := time.Parse(time.RFC3339, object.LastModified)
 		if err != nil {
 			return provision.NewFault("s3:ListBucket", "DestinationBucketName", "the list has an object without a valid time")
@@ -334,10 +324,16 @@ func (d deployment) vacate(ctx context.Context, request customRequest, old provi
 		return err
 	}
 	if taken {
-		log.Printf("The bucket deployment %q of the stack %q removes no file from the prefix %q of the bucket %q, because its tags or a newer file show that a deployment uses it.", request.LogicalResourceId, request.StackId, old.Prefix(), old.DestinationBucketName)
+		request.keepsFiles("a tag of the bucket or a newer file shows that another deployment uses it")
 		return nil
 	}
 	return d.remove(ctx, old.DestinationBucketName, keys)
+}
+
+// keepsFiles logs why the files of a deployment stay. It names no property: the
+// value can come from a parameter that nobody may see.
+func (r customRequest) keepsFiles(reason string) {
+	log.Printf("The bucket deployment %q of the stack %q removes no file from the place that it leaves, because %s.", r.LogicalResourceId, r.StackId, reason)
 }
 
 // files reads the sources and returns the files to upload. Before the first
@@ -368,8 +364,7 @@ func (d deployment) files(ctx context.Context) (map[string][]byte, error) {
 	})
 }
 
-// upload stores the files. It returns the version of each file that the emulator
-// stored, even if another one failed.
+// upload stores the files. It returns the version of each one.
 func (d deployment) upload(ctx context.Context, files map[string][]byte) (map[string]string, error) {
 	var names, keys []string
 	if err := provision.Each(ctx, maps.Keys(files), func(name string) error {
@@ -409,14 +404,13 @@ func (d deployment) upload(ctx context.Context, files map[string][]byte) (map[st
 	return uploaded, err
 }
 
-// prune removes the objects at the destination that are not among the files. The
-// ones that are also at the old place go later.
-func (d deployment) prune(ctx context.Context, old provision.BucketDeployment, files map[string][]byte) error {
+// prune removes the objects at the destination that are not among the files.
+func (d deployment) prune(ctx context.Context, files map[string][]byte) error {
 	objects, err := d.list(ctx, d.DestinationBucketName, d.Prefix())
 	if err != nil {
 		return err
 	}
-	stale, err := d.Stale(ctx, objects, files, old)
+	stale, err := d.Stale(ctx, objects, files)
 	if err != nil {
 		return err
 	}
@@ -424,9 +418,8 @@ func (d deployment) prune(ctx context.Context, old provision.BucketDeployment, f
 }
 
 // versions returns the version of the destination object that has the name of
-// each source. An object that this deployment did not write can be there too,
-// unless it is at the old place, where it does not stay.
-func (d deployment) versions(ctx context.Context, old provision.BucketDeployment, uploaded map[string]string) ([]string, error) {
+// each source. An object that this deployment did not write can be there too.
+func (d deployment) versions(ctx context.Context, uploaded map[string]string) ([]string, error) {
 	versions := make([]string, len(d.SourceObjectKeys))
 	for i, source := range d.SourceObjectKeys {
 		name := path.Base(source)
@@ -436,9 +429,6 @@ func (d deployment) versions(ctx context.Context, old provision.BucketDeployment
 			continue
 		}
 		key := d.Prefix() + name
-		if old.Holds(d.DestinationBucketName, key) {
-			continue
-		}
 		if err := d.allowed(ctx, "s3:GetObject", "DestinationBucketName", objectARN(d.DestinationBucketName, key)); err != nil {
 			return nil, err
 		}
@@ -569,9 +559,8 @@ func (d deployment) batches(ctx context.Context, bucket string, keys []string, a
 
 // tagged reports a tag of CDK that says another deployment uses old, a folder
 // of it or a folder around it. The text of such a tag is ownedBucketTag, the
-// prefix after a colon if there is one, and another colon with an ID. The bucket
-// of a move has a tag for the new place of the same deployment, too.
-func (d deployment) tagged(ctx context.Context, old provision.BucketDeployment, moves bool) (bool, error) {
+// prefix after a colon if there is one, and another colon with an ID.
+func (d deployment) tagged(ctx context.Context, old provision.BucketDeployment) (bool, error) {
 	const action, field = "s3:GetBucketTagging", "DestinationBucketName"
 	if err := d.allowed(ctx, action, field, "arn:aws:s3:::"+old.DestinationBucketName); err != nil {
 		return false, err
@@ -598,7 +587,7 @@ func (d deployment) tagged(ctx context.Context, old provision.BucketDeployment, 
 	if old.DestinationBucketKeyPrefix != "" {
 		owner += ":" + old.DestinationBucketKeyPrefix
 	}
-	own, taken := moves && old.DestinationBucketName == d.DestinationBucketName, false
+	taken := false
 	for _, tag := range tags.Set.Tags {
 		if tag.Key == "" {
 			return false, provision.NewFault(action, field, incomplete)
@@ -609,10 +598,6 @@ func (d deployment) tagged(ctx context.Context, old provision.BucketDeployment, 
 		}
 		prefix := strings.TrimPrefix(rest[:max(strings.LastIndexByte(rest, ':'), 0)], ":")
 		place := provision.BucketDeployment{DestinationBucketKeyPrefix: strings.TrimSuffix(prefix, "/")}.Prefix()
-		if own && place == d.Prefix() {
-			own = false
-			continue
-		}
 		taken = taken || strings.HasPrefix(tag.Key, owner) || strings.HasPrefix(old.Prefix(), place)
 	}
 	return taken, nil

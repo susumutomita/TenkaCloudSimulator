@@ -39,7 +39,7 @@ type deploymentStage struct {
 	buckets map[string]map[string]string // bucket to key to content
 	headers map[string]http.Header       // path to upload headers
 	tags    map[string]string            // bucket to tag keys, with a space between two
-	clock   time.Time                    // the time of the next uploads, or none for the present
+	clock   time.Time                    // the time of the next uploads
 	stored  map[string]time.Time         // path to the time of its upload
 	granted []string                     // "<action> <resource pattern>"
 	owner   string                       // the stack of the function
@@ -137,7 +137,7 @@ func (s *deploymentStage) serveObject(w http.ResponseWriter, r *http.Request, bu
 	content, found := objects[key]
 	switch {
 	case r.Method == http.MethodPut:
-		objects[key], s.stored[r.URL.Path] = string(body), cmp.Or(s.clock, time.Now())
+		objects[key], s.stored[r.URL.Path] = string(body), s.clock
 		s.headers[r.URL.Path] = r.Header
 		s.paths = append(s.paths, r.RequestURI)
 		w.Header().Set("X-Amz-Version-Id", "v-"+path.Base(key))
@@ -398,10 +398,9 @@ func TestAPrefixWithALeadingSlashIsAnotherPrefix(t *testing.T) {
 		"delete /, owned by /":   {"Delete", "/", "", "aws-cdk:cr-owned:/:1a2b", []string{"/web/old", "/x", "web/old", "y"}},
 		"move from /web to docs": {"Update", "docs", "/web", "", []string{"/x", "docs/assets/a b+@.js", "docs/index.html", "web/old", "y"}},
 		// The function would remove the keys below a slash. The deployment wrote none.
-		"move from / to docs":    {"Update", "docs", "/", "", []string{"/web/old", "/x", "docs/assets/a b+@.js", "docs/index.html", "web/old", "y"}},
-		"move from web to web/b": {"Update", "web/b", "web", "", []string{"/web/old", "/x", "web/b/assets/a b+@.js", "web/b/index.html", "y"}},
-		"move from none to web":  {"Update", "web", "", "", []string{"web/assets/a b+@.js", "web/index.html"}},
-		"stay in web":            {"Update", "web", "web", "", []string{"/web/old", "/x", "web/assets/a b+@.js", "web/index.html", "y"}},
+		"move from / to docs":   {"Update", "docs", "/", "", []string{"/web/old", "/x", "docs/assets/a b+@.js", "docs/index.html", "web/old", "y"}},
+		"move from web to /web": {"Update", "/web", "web", "", []string{"/web/assets/a b+@.js", "/web/index.html", "/x", "y"}},
+		"stay in web":           {"Update", "web", "web", "", []string{"/web/old", "/x", "web/assets/a b+@.js", "web/index.html", "y"}},
 	} {
 		s := newDeploymentStage(t)
 		s.during(strings.ToUpper(test.kind) + "_IN_PROGRESS")
@@ -413,12 +412,6 @@ func TestAPrefixWithALeadingSlashIsAnotherPrefix(t *testing.T) {
 		if want := "<Path>/" + strings.Trim(test.prefix, "/") + "/*</Path>"; !strings.Contains(s.started[0], strings.Replace(want, "//", "/", 1)) {
 			t.Errorf("%s: invalidated %s", name, s.started[0])
 		}
-	}
-	// The function compares the text of the two prefixes.
-	s := newDeploymentStage(t)
-	s.during("UPDATE_IN_PROGRESS")
-	if got := s.ask(t, "Update", deploymentProperties("DestinationBucketKeyPrefix", "web/", "RetainOnDelete", "false", "Prune", "false"), deploymentProperties()); got.Status != "SUCCESS" || s.buckets["dst"]["web/old.txt"] != "" {
-		t.Errorf("from web to web/: %+v %q", got, s.buckets["dst"])
 	}
 }
 
@@ -562,36 +555,36 @@ func TestAMoveThatFailsKeepsTheOldFiles(t *testing.T) {
 	}
 }
 
-// One of the two places of a move can lie inside the other one.
-func TestAMoveEmptiesAnOverlappingPlaceLast(t *testing.T) {
-	stored := []string{"/assets/a b+@.js", "/index.html"}
+// One of the two places of a move can hold the other one. Then only Prune removes
+// files, and an object with the name of a source can stay.
+func TestAMoveBetweenOverlappingPlacesRemovesOnlyWhatPruneRemoves(t *testing.T) {
+	objects := map[string]string{"other": "0", "web/b/old": "1", "web/b/site.zip": "2", "web/c": "3"}
 	for name, test := range map[string]struct {
-		from, to string
-		kept     []string // after a failure, besides the new files
+		from, to, prune string
+		removed         []string
+		version         string
 	}{
-		"to a folder above": {"web/b", "web", []string{"web/b/old", "web/b/site.zip"}},
-		"to a folder below": {"web", "web/b", []string{"web/b/old", "web/b/site.zip", "web/other"}},
+		"to a folder above":            {"web/b", "web", "false", nil, ""},
+		"to a folder above, pruned":    {"web/b", "web", "true", []string{"web/b/old", "web/b/site.zip", "web/c"}, ""},
+		"to a folder below":            {"web", "web/b", "false", nil, "old-site.zip"},
+		"to a folder below, pruned":    {"web", "web/b", "true", []string{"web/b/old", "web/b/site.zip"}, ""},
+		"to the whole bucket":          {"web", "", "false", nil, ""},
+		"from the whole bucket":        {"", "web", "false", nil, ""},
+		"to the same place, as folder": {"web", "web/", "false", nil, ""},
 	} {
-		for _, fails := range []bool{true, false} {
-			s := newDeploymentStage(t)
-			s.during("UPDATE_IN_PROGRESS")
-			s.granted = append(s.granted, "s3:GetObject arn:aws:s3:::dst/*")
-			s.buckets["dst"] = map[string]string{"web/b/old": "1", "web/b/site.zip": "2", "web/other": "3"}
-			if fails {
-				s.status["POST /2020-05-31/distribution/E1/invalidation"] = http.StatusInternalServerError
+		s := newDeploymentStage(t)
+		s.during("UPDATE_IN_PROGRESS")
+		s.granted = append(s.granted, "s3:GetObject arn:aws:s3:::dst/*")
+		s.buckets["dst"] = maps.Clone(objects)
+		got := s.ask(t, "Update", deploymentProperties("DestinationBucketKeyPrefix", test.to, "RetainOnDelete", "false", "Prune", test.prune, "OutputObjectVersionIds", "true"), deploymentProperties("DestinationBucketKeyPrefix", test.from))
+		var removed []string
+		for _, key := range slices.Sorted(maps.Keys(objects)) {
+			if _, kept := s.buckets["dst"][key]; !kept {
+				removed = append(removed, key)
 			}
-			want := []string{test.to + stored[0], test.to + stored[1]}
-			if fails {
-				want = append(want, test.kept...)
-			}
-			got := s.ask(t, "Update", deploymentProperties("DestinationBucketKeyPrefix", test.to, "RetainOnDelete", "false", "OutputObjectVersionIds", "true"), deploymentProperties("DestinationBucketKeyPrefix", test.from))
-			if keys := slices.Sorted(maps.Keys(s.buckets["dst"])); (got.Status == "FAILED") != fails || !slices.Equal(keys, slices.Sorted(slices.Values(want))) {
-				t.Errorf("%s, failing %v: %+v, left %q", name, fails, got, keys)
-			}
-			// The object with the name of the source does not stay.
-			if !fails && !reflect.DeepEqual(got.Data["SourceObjectVersionIds"], []any{""}) {
-				t.Errorf("%s: versions %v", name, got.Data)
-			}
+		}
+		if got.Status != "SUCCESS" || !slices.Equal(removed, test.removed) || s.buckets["dst"][path.Join(test.to, "index.html")] == "" || !reflect.DeepEqual(got.Data["SourceObjectVersionIds"], []any{test.version}) {
+			t.Errorf("%s: %+v, removed %q", name, got, removed)
 		}
 	}
 }
@@ -641,16 +634,10 @@ func TestAMoveKeepsThePlaceThatAnotherDeploymentTookOver(t *testing.T) {
 			}
 			return false
 		})
-		var written bytes.Buffer
-		log.SetOutput(&written)
 		got := s.ask(t, "Update", deploymentProperties("DestinationBucketKeyPrefix", "new", "RetainOnDelete", "false"), deploymentProperties())
-		log.SetOutput(os.Stderr)
 		_, old := s.buckets["dst"]["web/old.txt"]
 		if got.Status != "SUCCESS" || s.buckets["dst"][test.place+"/index.html"] == "" || s.buckets["dst"]["new/index.html"] == "" || old != test.kept {
 			t.Errorf("%s: %+v, left %q", name, got, slices.Sorted(maps.Keys(s.buckets["dst"])))
-		}
-		if said := strings.Contains(written.String(), `"Deploy" of the stack "`+testStack+`" removes no file from the prefix "web/" of the bucket "dst"`); said != test.kept {
-			t.Errorf("%s: the log has %q", name, written.String())
 		}
 	}
 }
@@ -693,31 +680,22 @@ func TestNobodyStoresFilesWhileAnotherDeploymentRemovesThem(t *testing.T) {
 // also reads the tag of website as one of web. This keeps files that nobody else
 // needs in some of these cases, on purpose.
 func TestATagKeepsEveryPlaceThatItTouches(t *testing.T) {
-	const none = ""
 	for name, test := range map[string]struct {
 		from, to, tags string
 		kept           bool
 	}{
-		"no tag":                                 {"web", "docs", "", false},
-		"the old place":                          {"web", "docs", "docs:1 web:2", true},
-		"the old place, before another one":      {"web", "docs", "docs:1 web:2 other:3", true},
-		"a folder in it":                         {"web", "docs", "docs:1 web/b:2", true},
-		"the folder around it":                   {"web/b", "docs", "docs:1 web:2", true},
-		"the whole bucket":                       {"web", "docs", "docs:1 2", true},
-		"the whole bucket, as a slash":           {"web", "docs", "docs:1 /:2", true},
-		"a place whose name begins like it":      {"web", "docs", "docs:1 website:2", true},
-		"a place with a slash at the start":      {"web", "docs", "docs:1 /web:2", false},
-		"the new place":                          {"web", "docs", "docs:1", false},
-		"the new place twice":                    {"web", "docs", "docs:1 docs:2", false},
-		"the new place in the old one":           {"web", "web/b", "web/b:1", false},
-		"the new place in the old one, twice":    {"web", "web/b", "web/b:1 web/b:2", true},
-		"the new place around the old one":       {"web/b", "web", "web:1", false},
-		"the new place around the old one twice": {"web/b", "web", "web:1 web:2", true},
-		"the new place is the bucket":            {"web", none, "1", false},
-		"the new place is the bucket, twice":     {"web", none, "1 2", true},
-		"the new place begins like the old one":  {"web", "web2", "web2:1", false},
-		"the old place is the bucket":            {none, "web", "web:1", false},
-		"the old place is the bucket, and docs":  {none, "web", "web:1 docs:2", true},
+		"no tag":                              {"web", "docs", "", false},
+		"the new place":                       {"web", "docs", "docs:1", false},
+		"the old place":                       {"web", "docs", "docs:1 web:2", true},
+		"the old place, before another one":   {"web", "docs", "docs:1 web:2 other:3", true},
+		"a folder in it":                      {"web", "docs", "docs:1 web/b:2", true},
+		"the folder around it":                {"web/b", "docs", "docs:1 web:2", true},
+		"the whole bucket":                    {"web", "docs", "docs:1 2", true},
+		"the whole bucket, as a slash":        {"web", "docs", "docs:1 /:2", true},
+		"a place whose name begins like it":   {"web", "docs", "docs:1 website:2", true},
+		"the new place, which begins like it": {"web", "web2", "web2:1", true},
+		"a place with a slash at the start":   {"web", "docs", "docs:1 /web:2", false},
+		"a place whose name begins its own":   {"website", "docs", "docs:1 web:2", false},
 	} {
 		s := newDeploymentStage(t)
 		s.during("UPDATE_IN_PROGRESS")
@@ -731,17 +709,10 @@ func TestATagKeepsEveryPlaceThatItTouches(t *testing.T) {
 			t.Errorf("%s: %+v, left %q", name, got, slices.Sorted(maps.Keys(s.buckets["dst"])))
 		}
 	}
-	// The tag of the new place says nothing about another bucket.
-	s := newDeploymentStage(t)
-	s.during("UPDATE_IN_PROGRESS")
-	s.tags["former"] = "aws-cdk:cr-owned:web:1"
-	if got := s.ask(t, "Update", deploymentProperties("RetainOnDelete", "false"), deploymentProperties("DestinationBucketName", "former")); got.Status != "SUCCESS" || s.buckets["former"]["web/a"] == "" {
-		t.Errorf("another bucket: %+v, left %q", got, s.buckets["former"])
-	}
 }
 
-// A deployment stored its own files before the operation that ends it, except
-// in the rollback of its creation. So a newer file is one of somebody else.
+// A deployment stored its own files before the operation that ends it. So a newer
+// file is one of somebody else.
 func TestAPlaceWithNewerFilesIsKept(t *testing.T) {
 	start := time.Date(2026, 1, 1, 0, 0, 2, 5e8, time.UTC)
 	for name, test := range map[string]struct {
@@ -749,14 +720,11 @@ func TestAPlaceWithNewerFilesIsKept(t *testing.T) {
 		stored      time.Time
 		kept        bool
 	}{
-		"a move, before":                  {"Update", "UPDATE_IN_PROGRESS", start.Add(-time.Second), false},
-		"a move, in the same second":      {"Update", "UPDATE_IN_PROGRESS", start.Truncate(time.Second), true},
-		"a move, after":                   {"Update", "UPDATE_IN_PROGRESS", start.Add(time.Hour), true},
-		"a removed resource, before":      {"Delete", "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS", start.Add(-time.Second), false},
-		"a removed resource, after":       {"Delete", "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS", start.Add(time.Hour), true},
-		"a failed creation":               {"Delete", "ROLLBACK_IN_PROGRESS", start.Add(time.Hour), false},
-		"a failed creation in an update":  {"Delete", "UPDATE_ROLLBACK_COMPLETE_CLEANUP_IN_PROGRESS", start.Add(time.Hour), false},
-		"a failed creation, then another": {"Delete", "ROLLBACK_IN_PROGRESS", time.Now().Add(time.Hour), true},
+		"a move, before":             {"Update", "UPDATE_IN_PROGRESS", start.Add(-time.Second), false},
+		"a move, in the same second": {"Update", "UPDATE_IN_PROGRESS", start.Truncate(time.Second), true},
+		"a move, after":              {"Update", "UPDATE_IN_PROGRESS", start.Add(time.Hour), true},
+		"a removed resource, before": {"Delete", "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS", start.Add(-time.Second), false},
+		"a removed resource, after":  {"Delete", "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS", start.Add(time.Hour), true},
 	} {
 		s := newDeploymentStage(t)
 		s.during("UPDATE_IN_PROGRESS")
@@ -786,37 +754,73 @@ func TestAPlaceWithNewerFilesIsKept(t *testing.T) {
 	}
 }
 
-// A list of a bucket counts whole seconds. The answer to a creation waits until
-// a request to remove its files has a later one.
-func TestAFailedCreationIsRemovedEvenIfTheStackRollsBackAtOnce(t *testing.T) {
-	s := newDeploymentStage(t)
-	s.during("CREATE_IN_PROGRESS")
-	s.clock = time.Time{}
-	s.status["POST /2020-05-31/distribution/E1/invalidation"] = http.StatusInternalServerError
-	properties := deploymentProperties("RetainOnDelete", "false")
-	failed := s.ask(t, "Create", properties, nil)
-	clear(s.status)
-	s.state = "ROLLBACK_IN_PROGRESS"
-	if got := s.remove(t, failed.PhysicalResourceId, properties); failed.Status != "FAILED" || got.Status != "SUCCESS" || len(s.buckets["dst"]) != 1 {
-		t.Errorf("%+v, then %+v, left %q", failed, got, slices.Sorted(maps.Keys(s.buckets["dst"])))
-	}
-}
-
-// Nobody removes these files, so nothing needs a later time.
-func TestACreationThatRetainsItsFilesDoesNotWait(t *testing.T) {
-	s := newDeploymentStage(t)
-	s.during("CREATE_IN_PROGRESS")
-	fastest := time.Hour
-	for range 5 { // The computer can be busy.
-		start := time.Now()
-		if got := s.ask(t, "Create", deploymentProperties(), nil); got.Status != "SUCCESS" {
-			t.Fatalf("%+v", got)
+// A stack removes files only while it goes forward or while its owner deletes it.
+// The log says why other files stay. It shows no property, because the value can
+// come from a parameter that nobody may see.
+func TestTheLogSaysWhyFilesStayAndShowsNoProperty(t *testing.T) {
+	const from, near, away = secret, secret + "/b", "docs"
+	const back = "the stack rolls back"
+	const taken = "a tag of the bucket or a newer file shows that another deployment uses it"
+	start := time.Date(2026, 1, 1, 0, 0, 2, 0, time.UTC)
+	for name, test := range map[string]struct {
+		state   string
+		to      string // the new prefix of an update, or none for a deletion
+		change  func(s *deploymentStage, request map[string]any)
+		removed bool
+		reason  string // or none if nothing is said
+	}{
+		"a move":                    {"UPDATE_IN_PROGRESS", away, nil, true, ""},
+		"a removed resource":        {"UPDATE_COMPLETE_CLEANUP_IN_PROGRESS", "", nil, true, ""},
+		"a deleted stack":           {"DELETE_IN_PROGRESS", "", nil, true, ""},
+		"an update of one place":    {"UPDATE_IN_PROGRESS", from + "/", nil, false, ""},
+		"its rollback":              {"UPDATE_ROLLBACK_IN_PROGRESS", from + "/", nil, false, ""},
+		"the rollback of a stack":   {"ROLLBACK_IN_PROGRESS", "", nil, false, back},
+		"the rollback of an update": {"UPDATE_ROLLBACK_COMPLETE_CLEANUP_IN_PROGRESS", "", nil, false, back},
+		"the rollback of a move":    {"UPDATE_ROLLBACK_IN_PROGRESS", away, nil, false, back},
+		"an overlapping move":       {"UPDATE_IN_PROGRESS", near, nil, false, "the new place overlaps it"},
+		"a place that only an update filled": {"DELETE_IN_PROGRESS", "", func(_ *deploymentStage, request map[string]any) {
+			request["PhysicalResourceId"] = writtenPrefix + "r0"
+		}, false, "the creation of the deployment stored no file there"},
+		"a failed creation": {"DELETE_IN_PROGRESS", "", func(_ *deploymentStage, request map[string]any) {
+			request["PhysicalResourceId"] = "Deploy"
+		}, false, "its creation failed"},
+		"a tag":        {"UPDATE_IN_PROGRESS", away, func(s *deploymentStage, _ map[string]any) { s.tags[secret] = ownedBucketTag + ":" + from + ":1" }, false, taken},
+		"a newer file": {"DELETE_IN_PROGRESS", "", func(s *deploymentStage, _ map[string]any) { s.stored["/"+secret+"/"+from+"/a"] = start }, false, taken},
+		"files that are retained": {"DELETE_IN_PROGRESS", "", func(_ *deploymentStage, request map[string]any) {
+			delete(request["ResourceProperties"].(map[string]any), "RetainOnDelete")
+		}, false, ""},
+	} {
+		s := newDeploymentStage(t)
+		s.during("UPDATE_IN_PROGRESS")
+		s.state, s.operations["two"], s.buckets[secret] = test.state, start, map[string]string{from + "/a": "a"}
+		for _, action := range []string{"s3:PutObject", "s3:DeleteObject", "s3:ListBucket", "s3:GetBucketTagging"} {
+			s.granted = append(s.granted, action+" arn:aws:s3:::"+secret+"*")
 		}
-		if fastest = min(fastest, time.Since(start)); fastest < listedTime {
-			return
+		at := func(prefix string) map[string]any {
+			return deploymentProperties("DestinationBucketName", secret, "DestinationBucketKeyPrefix", prefix, "RetainOnDelete", "false", "Prune", "false", "DistributionId", nil)
+		}
+		request := map[string]any{"RequestType": "Delete", "ResponseURL": "https://" + s.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r1", "LogicalResourceId": "Deploy",
+			"PhysicalResourceId": createdAs(t, at(from)), "ResourceType": provision.DeploymentType, "ResourceProperties": at(from)}
+		if test.to != "" {
+			request["RequestType"], request["ResourceProperties"], request["OldResourceProperties"] = "Update", at(test.to), at(from)
+		}
+		if test.change != nil {
+			test.change(s, request)
+		}
+		want := ""
+		if test.reason != "" {
+			want = `The bucket deployment "Deploy" of the stack "` + testStack + `" removes no file from the place that it leaves, because ` + test.reason + ".\n"
+		}
+		var written bytes.Buffer
+		log.SetOutput(&written)
+		log.SetFlags(0)
+		got := s.send(t, request)
+		log.SetOutput(os.Stderr)
+		log.SetFlags(log.LstdFlags)
+		if _, kept := s.buckets[secret][from+"/a"]; got.Status != "SUCCESS" || kept == test.removed || written.String() != want {
+			t.Errorf("%s: %+v, kept %v, the log has %q", name, got, kept, written.String())
 		}
 	}
-	t.Errorf("the fastest of five creations took %v", fastest)
 }
 
 // The stack takes a move back. Its own files are still at the old place, or it
@@ -963,80 +967,65 @@ func TestTheIDOfADeploymentDecidesWhatItsEndRemoves(t *testing.T) {
 	}
 }
 
-// CloudFormation deletes the resource that a failed creation names. Only the
-// physical ID tells the next process whether the creation wrote there.
-func TestTheEndOfAFailedCreationRemovesOnlyItsOwnPlace(t *testing.T) {
+// CloudFormation deletes the resource that a failed creation names. Nobody can
+// always tell what such a creation stored, so its end removes nothing, even if the
+// owner deletes the stack.
+func TestTheEndOfAFailedCreationRemovesNothing(t *testing.T) {
+	fails := func(operations ...string) func(*deploymentStage) {
+		return func(s *deploymentStage) {
+			for _, operation := range operations {
+				s.status[operation] = http.StatusInternalServerError
+			}
+		}
+	}
 	for name, test := range map[string]struct {
-		more  []any
-		fail  []string // operations of the emulator that fail during the creation
-		sent  time.Duration
-		wrote bool
+		more   []any
+		change func(*deploymentStage) // during the creation
+		sent   time.Duration
+		stored bool
 	}{
 		"a missing source":         {[]any{"SourceObjectKeys", []string{"none.zip"}}, nil, 0, false},
 		"a wrong option":           {[]any{"Prune", "maybe"}, nil, 0, false},
 		"no destination":           {[]any{"DestinationBucketName", nil}, nil, 0, false},
-		"no function":              {nil, []string{"GET /2015-03-31/functions/deployer"}, 0, false},
-		"every upload refused":     {nil, []string{"PUT /dst/web/index.html", "PUT /dst/web/assets/a b+@.js"}, 0, false},
+		"no function":              {nil, fails("GET /2015-03-31/functions/deployer"), 0, false},
+		"every upload refused":     {nil, fails("PUT /dst/web/index.html", "PUT /dst/web/assets/a b+@.js"), 0, false},
 		"a message that came late": {nil, nil, 2 * time.Hour, false},
-		"a list after the uploads": {nil, []string{"GET /dst/"}, 0, true},
-		"the last step":            {nil, []string{"POST /2020-05-31/distribution/E1/invalidation"}, 0, true},
+		"an upload whose answer got lost": {[]any{"Include", []string{"index.html"}, "Exclude", []string{"*"}}, func(s *deploymentStage) {
+			s.instead("PUT /dst/web/index.html", func(w http.ResponseWriter, _ *http.Request) bool {
+				s.buckets["dst"]["web/index.html"] = "stored"
+				breakConnection(w)
+				return true
+			})
+		}, 0, true},
+		"a list after the uploads": {nil, fails("GET /dst/"), 0, true},
+		"the last step":            {nil, fails("POST /2020-05-31/distribution/E1/invalidation"), 0, true},
 	} {
 		s := newDeploymentStage(t)
 		s.during("CREATE_IN_PROGRESS")
-		for _, operation := range test.fail {
-			s.status[operation] = http.StatusInternalServerError
+		if test.change != nil {
+			test.change(s)
 		}
 		properties := deploymentProperties(append([]any{"RetainOnDelete", "false"}, test.more...)...)
-		if err := s.channel.answer(t.Context(), "us-east-1", time.Now().Add(-test.sent), []byte(s.deployment(t, "r1", properties))); err != nil || len(s.answers) != 1 || s.answers[0].Status != "FAILED" {
+		if err := s.channel.answer(t.Context(), "us-east-1", time.Now().Add(-test.sent), []byte(s.deployment(t, "r1", properties))); err != nil || len(s.answers) != 1 || s.answers[0].Status != "FAILED" || s.answers[0].PhysicalResourceId != "Deploy" {
 			t.Fatalf("%s: %v %+v", name, err, s.answers)
 		}
-		created := s.answers[0]
 		clear(s.status)
 		s.restart(t)
-		s.state = "ROLLBACK_IN_PROGRESS"
-		got := s.remove(t, created.PhysicalResourceId, properties)
-		if _, kept := s.buckets["dst"]["web/old.txt"]; got.Status != "SUCCESS" || got.PhysicalResourceId != created.PhysicalResourceId || kept == test.wrote || s.buckets["dst"]["other.txt"] == "" {
-			t.Errorf("%s: %+v after %+v, left %q", name, got, created, s.buckets["dst"])
+		s.state = "DELETE_IN_PROGRESS"
+		before := maps.Clone(s.buckets["dst"])
+		got := s.remove(t, "Deploy", properties)
+		if got.Status != "SUCCESS" || got.PhysicalResourceId != "Deploy" || !maps.Equal(s.buckets["dst"], before) || (before["web/index.html"] != "") != test.stored {
+			t.Errorf("%s: %+v, left %q of %q", name, got, s.buckets["dst"], before)
 		}
-	}
-	// A creation without a file wrote nothing either.
-	s := newDeploymentStage(t)
-	s.during("CREATE_IN_PROGRESS")
-	properties := deploymentProperties("RetainOnDelete", "false", "Exclude", []string{"*"}, "Prune", "false")
-	if got := s.remove(t, s.ask(t, "Create", properties, nil).PhysicalResourceId, properties); got.Status != "SUCCESS" || len(s.buckets["dst"]) != 2 {
-		t.Errorf("no file: %+v, left %q", got, s.buckets["dst"])
 	}
 }
 
 // A stack that undoes a move sends the properties of the failed update as the
 // old ones, even if that update never reached its place.
-func TestOnlyAMoveForwardEmptiesThePlaceOfTheID(t *testing.T) {
+func TestAMoveEmptiesThePlaceOfTheCreationAlsoAfterAMoveThatFailed(t *testing.T) {
 	first, second := deploymentProperties("DestinationBucketName", "former", "RetainOnDelete", "false"), deploymentProperties("RetainOnDelete", "false")
-	for name, test := range map[string]struct {
-		state   string
-		created map[string]any // the properties of the creation
-		emptied bool
-	}{
-		"forward":                           {"UPDATE_IN_PROGRESS", second, true},
-		"forward again, from another place": {"UPDATE_IN_PROGRESS", first, false},
-		"a rollback":                        {"UPDATE_ROLLBACK_IN_PROGRESS", first, false},
-		"a rollback from the place of the creation":       {"UPDATE_ROLLBACK_IN_PROGRESS", second, false},
-		"a requested rollback":                            {"ROLLBACK_IN_PROGRESS", second, false},
-		"forward, after another resource was replaced":    {"UPDATE_COMPLETE_CLEANUP_IN_PROGRESS", second, true},
-		"a rollback, after another resource was replaced": {"UPDATE_ROLLBACK_COMPLETE_CLEANUP_IN_PROGRESS", second, false},
-	} {
-		s := newDeploymentStage(t)
-		s.during("UPDATE_IN_PROGRESS")
-		s.state, s.granted = test.state, append(s.granted, "s3:PutObject arn:aws:s3:::former/*")
-		request := map[string]any{"RequestType": "Update", "ResponseURL": "https://" + s.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r1", "LogicalResourceId": "Deploy", "PhysicalResourceId": createdAs(t, test.created),
-			"ResourceType": provision.DeploymentType, "ResourceProperties": first, "OldResourceProperties": second}
-		got := s.send(t, request)
-		if _, kept := s.buckets["dst"]["web/old.txt"]; got.Status != "SUCCESS" || kept == test.emptied || s.buckets["former"]["web/index.html"] == "" || got.PhysicalResourceId != request["PhysicalResourceId"] {
-			t.Errorf("%s: %+v, left %q", name, got, s.buckets["dst"])
-		}
-	}
-	// The whole way: a creation, a move that fails before its first upload, its
-	// rollback by another process, a move and the end.
+	// A creation, a move that fails before its first upload, its rollback by
+	// another process, and a move.
 	s := newDeploymentStage(t)
 	s.granted = append(s.granted, "s3:PutObject arn:aws:s3:::former/*")
 	s.during("CREATE_IN_PROGRESS")
@@ -1604,7 +1593,7 @@ func TestAnAnswerFitsCloudFormation(t *testing.T) {
 			t.Errorf("%s: %+v after %d uploads", name, got, len(s.paths))
 		}
 		s.state = "ROLLBACK_IN_PROGRESS"
-		if got = s.remove(t, got.PhysicalResourceId, test.properties); got.Status != "SUCCESS" || got.Data != nil || s.buckets["dst"]["web/site.zip"] != "" {
+		if got = s.remove(t, got.PhysicalResourceId, test.properties); got.Status != "SUCCESS" || got.Data != nil {
 			t.Errorf("%s, deletion: %+v", name, got)
 		}
 	}
@@ -1840,14 +1829,14 @@ func TestEveryPassOverTheFilesEndsWithItsContext(t *testing.T) {
 		"an upload":  {"", 2, func(ctx context.Context, d deployment) error { _, err := d.upload(ctx, files); return err }},
 		"a deletion": {"", 1, func(ctx context.Context, d deployment) error { return d.remove(ctx, "dst", keys) }},
 		"a publication": {"GET /src/site.zip", 9, func(ctx context.Context, d deployment) error {
-			_, err := d.replace(ctx, provision.BucketDeployment{})
+			_, err := d.replace(ctx)
 			return err
 		}},
 		"a pruning": {"GET /dst/", 3, func(ctx context.Context, d deployment) error {
-			return d.prune(ctx, provision.BucketDeployment{}, nil)
+			return d.prune(ctx, nil)
 		}},
 		"the end of a place": {"GET /dst/", 3, func(ctx context.Context, d deployment) error {
-			return d.vacate(ctx, customRequest{RequestType: "Delete"}, d.BucketDeployment, nil)
+			return d.vacate(ctx, customRequest{RequestType: "Delete"}, d.BucketDeployment, "")
 		}},
 	} {
 		for _, left := range []int{1, test.passes * many / 2, test.passes * many, 0} { // 0: The work comes to its end.

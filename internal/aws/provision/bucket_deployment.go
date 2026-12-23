@@ -185,11 +185,9 @@ func (d BucketDeployment) Prefix() string {
 	return d.DestinationBucketKeyPrefix + "/"
 }
 
-// Holds reports an object of the destination. Without a destination, there is
-// none.
-func (d BucketDeployment) Holds(bucket, key string) bool {
-	return d.DestinationBucketName == bucket && strings.HasPrefix(key, d.Prefix())
-}
+// Place names the bucket and the prefix. The name of a bucket has no slash, so one
+// of two places holds the other if its text begins the other one.
+func (d BucketDeployment) Place() string { return d.DestinationBucketName + "/" + d.Prefix() }
 
 // Files returns the files to upload by their name below the prefix. sources
 // holds one object for each source. The work fails soon after ctx ends.
@@ -660,9 +658,9 @@ func globs(ctx context.Context, field Word, patterns []string) ([]*regexp.Regexp
 type Object struct{ Key, Size, LastModified string }
 
 // Stale returns the keys of the objects that the deployment removes from its
-// destination. The ones that are also at old go later. An empty object whose key
-// ends with a slash stands for a folder and stays, so every object needs a size.
-func (d BucketDeployment) Stale(ctx context.Context, objects []Object, files map[string][]byte, old BucketDeployment) ([]string, error) {
+// destination. An empty object whose key ends with a slash stands for a folder and
+// stays, so every object needs a size.
+func (d BucketDeployment) Stale(ctx context.Context, objects []Object, files map[string][]byte) ([]string, error) {
 	selected, err := d.filter(ctx)
 	if err != nil || !bool(d.Prune) {
 		return nil, err
@@ -675,7 +673,7 @@ func (d BucketDeployment) Stale(ctx context.Context, objects []Object, files map
 		}
 		name, below := strings.CutPrefix(object.Key, d.Prefix())
 		folder := size == 0 && strings.HasSuffix(object.Key, "/")
-		if _, uploaded := files[name]; !below || uploaded || folder || old.Holds(d.DestinationBucketName, object.Key) {
+		if _, uploaded := files[name]; !below || uploaded || folder {
 			return nil
 		}
 		wanted, err := selected(name)
