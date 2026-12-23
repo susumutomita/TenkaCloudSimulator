@@ -65,8 +65,8 @@ export default function ResilienceHubVersions({request, region, app, busy, write
   const publish = () => !nameProblem && run(signal => publishVersion(request, region, target, name, signal),
     identifier => {setName(''); return t('Published version ', '公開したバージョン: ') + identifier;});
   return <SpaceBetween size="l">
-    <Container header={<Header variant="h2" description={t('A version is a stored topology template. The simulator resolves no resources and runs no assessment.',
-      'バージョンは保存されたトポロジーテンプレートです。シミュレーターはリソースを解決せず、評価も実行しません。')}>{t('Draft and publish', 'ドラフトと公開')}</Header>}>
+    <Container header={<Header variant="h2" description={t('A version is a stored topology template. The simulator resolves no resources. StartAppAssessment assesses a published version with rules of the simulator, not of AWS.',
+      'バージョンは保存されたトポロジーテンプレートです。シミュレーターはリソースを解決しません。StartAppAssessment は公開済みのバージョンを、AWS ではなくシミュレーターの規則で評価します。')}>{t('Draft and publish', 'ドラフトと公開')}</Header>}>
       <SpaceBetween size="m">
         <FormField label={t('Draft template JSON', 'ドラフトテンプレート JSON')} controlId="resiliencehub-draft"
           constraintText={t('PutDraftAppVersionTemplate replaces the draft with this document.', 'PutDraftAppVersionTemplate はドラフトをこの文書で置き換えます。')}

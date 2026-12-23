@@ -691,7 +691,7 @@ SAR のバージョンは、テンプレートの `AWS::Serverless::Application`
 
 ### Resilience Hub のアプリケーションバージョン
 
-AWS catalog は Resilience Hub のポリシー行とアプリケーション行に加え、SQLite の `aws_resiliencehub_versions` にアプリケーションごとのドラフト（identifier 0）と公開済みバージョン（1 から連番）を保存する。`PutDraftAppVersionTemplate` は API リファレンスが列挙するメンバーだけを持つ JSON のトポロジーテンプレートを検証してそのまま保存し、`PublishAppVersion` は同じ書き込みトランザクションの中でドラフトと次の番号を読んで不変のコピーを作る。認可はアプリケーション ARN に対して参照より先に行い、認可後に削除・置換されたアプリケーションへは書き込まない。アプリケーション削除はバージョンを連鎖削除する。評価（assessment）は実リソースの構成と非公開の規則から RTO/RPO を推定する処理であり、ローカルで結果を作ると架空のデータになるため、`StartAppAssessment` などは 501 のままにしている。[操作と制限](../aws-resilience-hub.md)
+AWS catalog は Resilience Hub のポリシー行とアプリケーション行に加え、SQLite の `aws_resiliencehub_versions` にアプリケーションごとのドラフト（identifier 0）と公開済みバージョン（1 から連番）を保存する。`PutDraftAppVersionTemplate` は API リファレンスが列挙するメンバーだけを持つ JSON のトポロジーテンプレートを検証してそのまま保存し、`PublishAppVersion` は同じ書き込みトランザクションの中でドラフトと次の番号を読んで不変のコピーを作る。認可はアプリケーション ARN に対して参照より先に行い、認可後に削除・置換されたアプリケーションへは書き込まない。アプリケーション削除はバージョンと評価を連鎖削除する。AWS の評価（assessment）は実リソースの構成と非公開の規則から RTO/RPO を推定する処理なので模倣しない。`StartAppAssessment` は保存済みの公開バージョンとポリシーに、文書化したシミュレーター独自の少数の規則を適用し、結果の文と規則 ID に AWS の推定ではないことを明記する。規則が扱えない部分は `NotApplicable` とし、満たしたとは報告しない。[操作と制限](../aws-resilience-hub.md)
 
 ### Well-Architected workload reviews
 

@@ -748,7 +748,7 @@ func TestResilienceHubUnboundOperationsAnswer501(t *testing.T) {
 			t.Errorf("%s: %d %s", name, r.status, r.raw)
 		}
 	}
-	if unbound != 63-len(resilienceHub.Ops) || len(resilienceHub.Ops) != 17 {
+	if unbound != 63-len(resilienceHub.Ops) || len(resilienceHub.Ops) != 22 {
 		t.Fatalf("%d unbound and %d bound operations", unbound, len(resilienceHub.Ops))
 	}
 	var assessments int
