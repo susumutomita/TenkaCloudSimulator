@@ -29,6 +29,20 @@ separate process, SQLite, endpoint, credential authority and host authorization.
   evaluated as its saved execution role: the caller's session policy, identity
   and console or terminal boundary are never carried into them. A browser
   session bound to one SSM parameter cannot reach Lambda.
+- One presigned (query-signed) request: the `GET` of exactly `/mqtt` that opens
+  [MQTT over WebSocket](aws-iot-core.md#connect-a-client), signed for the service
+  `iotdevicegateway` in a Region the simulator serves. `host` is the only signed
+  header, and the query holds only the `X-Amz-` parameters of the signature. It
+  accepts the operator key without a session token, or an `AssumeRole` key with
+  its `X-Amz-Security-Token` appended after signing. The request may not carry
+  an `Authorization`, `X-Simulator-` or `X-Amz-` header.
+  The URL opens connections until five minutes after its `X-Amz-Date`, or
+  `X-Amz-Expires` seconds after it when that is shorter; the date may be at most
+  five minutes ahead. It is not single-use. A URL that fails these checks
+  answers 403 before the upgrade. An open connection lasts at most 24 hours.
+  Every packet and delivery checks the session's expiry, its role generation
+  and the role's current policy again, and the first one after the session
+  expired or the role was deleted ends the connection.
 - The authenticated capability document advertises `nativeSdk: {version: 1,
   services: [...]}` with the enabled signing services, so a host can
   check for `lambda` before offering a problem that needs it. An embedding
@@ -44,11 +58,11 @@ separate process, SQLite, endpoint, credential authority and host authorization.
   Expired or invalid credentials fail closed, including expiry while receiving a
   request. Restart invalidates all temporary credentials.
 
-Unsigned payloads, presigned/query authentication, other signing services,
-session policies/managed session policies, session tags, SourceIdentity, MFA,
-web identity and federation are not implemented. Unsupported fields fail instead
-of being ignored. AWS console federation and EC2/SSM shell sessions are not
-enabled by this work.
+Unsigned payloads, presigned/query authentication of any request other than the
+`/mqtt` upgrade, other signing services, session policies/managed session
+policies, session tags, SourceIdentity, MFA, web identity and federation are not
+implemented. Unsupported fields fail instead of being ignored. AWS console
+federation and EC2/SSM shell sessions are not enabled by this work.
 
 The server verifies the signature, body, timestamp, host, dispatch selectors and
 session token before accepting a request. A role's generation and current policy

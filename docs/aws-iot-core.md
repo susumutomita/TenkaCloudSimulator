@@ -4,7 +4,7 @@ This page covers the part of AWS IoT Core (issue #153) that the simulator serves
 
 ## What is not served
 
-No device connects with a certificate: the simulator accepts no TLS client certificate, so no stored certificate authenticates and no AWS IoT policy authorizes a client. MQTT clients sign in with IAM credentials instead. [Device Defender audits](aws-iot-device-defender.md) read the stored certificates and policies. The rules engine and device shadows do not exist. RegisterCertificate, RegisterCACertificate, CreateCertificateFromCsr, certificate transfers, CreatePolicyVersion, AttachPrincipalPolicy, ListThingPrincipalsV2, CreateTopicRule and the other unbound AWS IoT operations answer HTTP 501 `UnknownOperationException`.
+No device connects with a certificate: the simulator accepts no TLS client certificate, so a registered certificate cannot open a connection, whatever its status, and an AWS IoT policy attached to it never authorizes one. MQTT clients sign in with IAM credentials and IAM policies decide what they may do. Registering a certificate and attaching policies and things on one side, and publishing and subscribing on the other, are therefore two separate features here, not one chain. [Device Defender audits](aws-iot-device-defender.md) read the stored certificates and policies. The rules engine and device shadows do not exist. RegisterCertificate, RegisterCACertificate, CreateCertificateFromCsr, certificate transfers, CreatePolicyVersion, AttachPrincipalPolicy, ListThingPrincipalsV2, CreateTopicRule and the other unbound AWS IoT operations answer HTTP 501 `UnknownOperationException`.
 
 ## Operations
 

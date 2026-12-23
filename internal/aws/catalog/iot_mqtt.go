@@ -88,6 +88,8 @@ func mqttEndOf(err error) *mqttEnd {
 		return end
 	case errors.As(err, &refused):
 		return &mqttEnd{1008, refused.message}
+	case errors.Is(err, websocket.ErrProtocol):
+		return &mqttEnd{1002, "The WebSocket frame is not valid."}
 	case errors.Is(err, os.ErrDeadlineExceeded):
 		return &mqttEnd{1008, "The client did not send or read a packet in time."}
 	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF), errors.As(err, &broken):

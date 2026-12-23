@@ -27,8 +27,11 @@ const (
 	Pong         byte = 10
 )
 
-// ErrTooLong refuses a frame before its payload is read.
-var ErrTooLong = errors.New("frame limit")
+// ReadFrame refuses a frame before it reads the payload.
+var (
+	ErrTooLong  = errors.New("frame limit")
+	ErrProtocol = errors.New("invalid WebSocket frame") // answered with status 1002
+)
 
 // Requested reports whether r asks for a WebSocket upgrade, valid or not.
 func Requested(r *http.Request) bool {
@@ -105,7 +108,7 @@ func ReadFrame(r io.Reader, limit int) (Frame, error) {
 	}
 	frame := Frame{Final: header[0]&0x80 != 0, Op: header[0] & 15}
 	if header[0]&0x70 != 0 || header[1]&0x80 == 0 || frame.Op >= Close && !frame.Final {
-		return Frame{}, errors.New("invalid frame")
+		return Frame{}, ErrProtocol
 	}
 	size, smallest := uint64(header[1]&127), uint64(0)
 	var length [8]byte
@@ -121,7 +124,7 @@ func ReadFrame(r io.Reader, limit int) (Frame, error) {
 			return Frame{}, err
 		}
 		if size = binary.BigEndian.Uint64(length[:]); size < smallest {
-			return Frame{}, errors.New("noncanonical frame")
+			return Frame{}, ErrProtocol
 		}
 	}
 	if size > uint64(limit) || frame.Op >= Close && size > 125 {

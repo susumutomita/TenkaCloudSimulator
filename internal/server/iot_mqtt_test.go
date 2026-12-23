@@ -123,4 +123,6 @@ func TestIoTMessagesReachMQTTSubscribers(t *testing.T) {
 	device.expect(mqttPacket(0x32, mqttString("sensor/b")+"\x00\x07on"), "\x40\x02\x00\x07")
 	app.expect("", "\x32\x0e\x00\x08sensor/b\x00\x02on")
 	device.expect(mqttPacket(0x32, mqttString("door")+"\x00\x08open"), "\x03\xf0IAM evaluation")
+	_, _ = app.conn.Write([]byte{0x82, 0}) // an unmasked frame
+	app.expect("", "\x03\xeaThe WebSocket frame")
 }
