@@ -3,6 +3,7 @@ package aws
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -12,13 +13,18 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
-const appSyncTestSchema = `type Query { post(id: ID!, tags: [String!] = ["new"]): Post @aws_api_key @aws_iam  secret: String @aws_iam  old: String }
-type Post @aws_api_key @aws_iam { id: ID!  title: String  ups: Int  meta: AWSJSON  related: [Post!]  author: Author }
+const appSyncTestSchema = `type Query { post(id: ID!, tags: [String!] = ["new"]): Post @aws_api_key @aws_iam  secret: String @aws_iam  old: String  loop: Loop  deep(x: Deep): Int  wide(x: W0 = {}): Int }
+type Post @aws_api_key @aws_iam { id: ID!  title: String  ups: Int  meta: AWSJSON  related: [Post!]  author: Author  hidden: Int @aws_iam }
 interface Author { name: String }
-type Human implements Author @aws_api_key @aws_iam { name: String  email: AWSEmail }`
+type Human implements Author @aws_api_key @aws_iam { name: String  email: AWSEmail }
+interface Loop { a: Loop b: Loop }
+type End implements Loop { a: Int b: Int }
+input Deep { in: Deep = {in: null} }
+input W30 { a: Int = 1 }`
 
 // A query runs a direct Lambda resolver with the caller's authorization mode
-// and the service role of the data source, and nothing runs without either.
+// and the service role of the data source, and nothing runs without either. A
+// small request that asks for gigabytes is refused before they are built.
 func TestAppSyncQueryRunsADirectLambdaResolver(t *testing.T) {
 	db, functions, identities := lambdaState(t)
 	roles, err := NewIAMRoleStore(db.Database())
@@ -77,16 +83,31 @@ def handler(event, context):
 	}
 	api := call("/v1/apis", map[string]any{"name": "shop", "authenticationType": "API_KEY", "additionalAuthenticationProviders": []any{map[string]any{"authenticationType": "AWS_IAM"}}})["graphqlApi"].(map[string]any)["apiId"].(string)
 	base, endpoint := "/v1/apis/"+api, "/_appsync/us-east-1/"+api+"/graphql"
-	call(base+"/schemacreation", map[string]any{"definition": base64.StdEncoding.EncodeToString([]byte(appSyncTestSchema))})
+	upload := func(definition, want string) {
+		t.Helper()
+		call(base+"/schemacreation", map[string]any{"definition": base64.StdEncoding.EncodeToString([]byte(definition))})
+		var details string
+		if err := db.Database().QueryRow("SELECT details FROM aws_appsync_schemas").Scan(&details); err != nil || !strings.Contains(details, want) {
+			t.Fatalf("%.300s\nwant %s, got %s %v", definition, want, details, err)
+		}
+	}
+	schema := appSyncTestSchema
+	var doubling strings.Builder
+	for i := range 30 {
+		schema += fmt.Sprintf("\ninput W%d { a: W%d = {} b: W%d = {} }", i, i+1, i+1) // 2^30 values.
+		fmt.Fprintf(&doubling, " fragment F%d on Loop { a { ...F%d } b { ...F%d } }", i, i+1, i+1)
+	}
+	upload(schema, "The schema was stored")
 	call(base+"/datasources", map[string]any{"name": "posts", "type": "AWS_LAMBDA", "serviceRoleArn": "arn:aws:iam::000000000000:role/appsync-worker", "lambdaConfig": map[string]any{"lambdaFunctionArn": lambdaARN("us-east-1", "posts")}})
 	call(base+"/types/Query/resolvers", map[string]any{"fieldName": "post", "dataSourceName": "posts"})
+	call(base+"/types/Query/resolvers", map[string]any{"fieldName": "loop", "dataSourceName": "posts"})
 	call(base+"/types/Query/resolvers", map[string]any{"fieldName": "old", "dataSourceName": "posts", "requestMappingTemplate": "{}"})
 	key := call(base+"/apikeys", map[string]any{})["apiKey"].(map[string]any)["id"].(string)
 	answer := func(principal, key, query string, variables map[string]any, status int, want string) {
 		t.Helper()
 		w := send(principal, key, "POST", endpoint, map[string]any{"query": query, "variables": variables})
 		if w.Code != status || !strings.Contains(w.Body.String(), want) {
-			t.Fatalf("%s\nwant %d %s\ngot %d %s", query, status, want, w.Code, w.Body.String())
+			t.Fatalf("%.300s\nwant %d %s\ngot %d %.300s", query, status, want, w.Code, w.Body.String())
 		}
 	}
 
@@ -106,4 +127,33 @@ def handler(event, context):
 	answer("", "da2-unknown", `{ post(id: 1) { id } }`, nil, 401, `"errorType":"UnauthorizedException"`)
 	answer("", key, `{ post(id: 1) { id } old }`, nil, 501, "it has requestMappingTemplate")
 	answer("", key, `{ post(id: 1) { missing } }`, nil, 200, `{"data":null,"errors":[{"path":null,"locations":[{"column":17,"line":1,"sourceName":null}],"message":"Validation error: Field missing is not defined on type Post."}]}`)
+
+	// Without the bounds these build 6 MB to 600 MB, or double 30 times.
+	const large = `"errorType":"RequestTooLargeException"`
+	aliases := func(field string, count int) string {
+		var out strings.Builder
+		for i := range count {
+			fmt.Fprintf(&out, " f%d: %s", i, field)
+		}
+		return out.String()
+	}
+	answer("", key, `{ post(id: 1) { `+strings.Repeat("k", 150000)+`: related {`+aliases("id", 4000)+` } } }`, nil, 200, large)
+	answer("", key, `{ loop { ...F0 } } fragment F30 on Loop { a { __typename } }`+doubling.String(), nil, 200, large)
+	answer("", key, `query($v: String!) { post(id: 1, tags: [`+strings.Repeat("$v,", 4000)+`]) { id } }`, map[string]any{"v": strings.Repeat("v", 100000)}, 200, large)
+	answer("", key, `{ `+strings.Repeat("k", 60000)+`: post(id: 1) {`+aliases("hidden", 100)+` } }`, nil, 400, "The response is larger than 5 MiB")
+	nested := map[string]any{}
+	for range 9000 {
+		nested = map[string]any{"in": nested}
+	}
+	answer("", key, `query($v: Deep) { deep(x: $v) }`, map[string]any{"v": nested}, 200, "nest deeper than 32")
+	answer("", key, `{ wide }`, nil, 200, "take more than 2 MiB")
+
+	// A default that contains itself is refused, and stops in a stored schema.
+	const endless = `input A { a: A = {} } type Query { f(x: A = {}): String }`
+	upload(endless, "the default value of the input field A.a contains itself")
+	upload(`input A { b: [B] = [{}] } input B { a: A = {} } type Query { f: Int }`, "A.b contains itself")
+	if _, err := db.Database().Exec("UPDATE aws_appsync_schemas SET definition=?", []byte(endless)); err != nil {
+		t.Fatal(err)
+	}
+	answer("", key, `{ f }`, nil, 200, "nest deeper than 32")
 }

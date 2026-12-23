@@ -25,6 +25,9 @@ const (
 	gqlMaxTokens = 15000 // the documented quota of one GraphQL query
 	gqlMaxDepth  = 75    // nested selection sets: the highest queryDepthLimit
 	gqlMaxNodes  = 10000 // fields and object types, after expanding fragments
+	// The input values of one operation, with the defaults of the schema filled
+	// in: 16 for each value, plus the text of a literal.
+	gqlMaxInput = 2 << 20
 )
 
 // gqlError is a query that the schema or the specification refuses.
@@ -261,6 +264,7 @@ type gqlPlan struct {
 	target func(typeName, fieldName string) *appSyncTarget
 	runs   bool // the operation can reach a resolver
 	nodes  int
+	inputs int                 // spent of gqlMaxInput
 	member map[string][]string // cache of possible
 }
 
@@ -290,7 +294,7 @@ func (c *gqlPlan) build(document *gqlDocument, name string, supplied map[string]
 			gqlFail(v.pos, "Variable $%s needs an input type of the schema, not %s.", v.name, v.typ)
 		}
 		given, present := supplied[v.name]
-		if value, ok := c.input(&sdlField{typ: v.typ, def: v.def}, given, present, gqlSite{v.pos, "Variable $" + v.name, true}); ok {
+		if value, ok := c.input(&sdlField{typ: v.typ, def: v.def}, given, present, &gqlSite{pos: v.pos, what: "Variable $" + v.name, json: true}); ok {
 			c.values[v.name] = value
 		}
 	}
@@ -422,8 +426,9 @@ type gqlMerged struct {
 }
 
 // collect lists the fields that apply to one type, merged by response key in
-// the order of the specification's CollectFields.
-func (c *gqlPlan) collect(typeName string, selections []*gqlSelection) []*gqlMerged {
+// the order of the specification's CollectFields. Unless strict is set, fields
+// that cannot be merged are no refusal.
+func (c *gqlPlan) collect(typeName string, selections []*gqlSelection, strict bool) []*gqlMerged {
 	var out []*gqlMerged
 	keys, spread := map[string]*gqlMerged{}, map[string]bool{}
 	var walk func([]*gqlSelection)
@@ -436,7 +441,7 @@ func (c *gqlPlan) collect(typeName string, selections []*gqlSelection) []*gqlMer
 				out = append(out, keys[s.key])
 			case s.field:
 				merged := keys[s.key]
-				if first := merged.fields[0]; first.name != s.name || !gqlSameArguments(first.args, s.args) {
+				if first := merged.fields[0]; strict && (first.name != s.name || !gqlSameArguments(first.args, s.args)) {
 					gqlFail(s.pos, "The fields named %s in the response differ in their field or arguments; use different aliases.", s.key)
 				}
 				merged.fields = append(merged.fields, s)
@@ -472,7 +477,7 @@ func gqlSameArguments(a, b []sdlArgument) bool {
 func (c *gqlPlan) resolve(typeName string, selections []*gqlSelection, depth int) []*gqlNode {
 	t := c.schema.types[typeName]
 	nodes := []*gqlNode{}
-	fields := c.collect(typeName, selections)
+	fields := c.collect(typeName, selections, true)
 	if c.nodes += 1 + len(fields); c.nodes > gqlMaxNodes {
 		gqlFail(selections[0].pos, "The operation expands to more than %d fields and object types, the simulator's bound.", gqlMaxNodes)
 	}
@@ -511,13 +516,18 @@ func (c *gqlPlan) resolve(typeName string, selections []*gqlSelection, depth int
 }
 
 // paths is info.selectionSetList: the response keys below a node, for the
-// fields that belong to the type of the field itself.
-func (c *gqlPlan) paths(typeName string, selections []*gqlSelection, prefix string, out []string) []string {
-	for _, merged := range c.collect(typeName, selections) {
+// fields that belong to the type of the field itself. It takes the bytes of the
+// JSON from left and stops when that is negative: resolve bounds neither the
+// length of a path nor the fields of an interface that its types do not have.
+func (c *gqlPlan) paths(typeName string, selections []*gqlSelection, prefix string, out []string, left *int) []string {
+	for _, merged := range c.collect(typeName, selections, false) {
+		if *left -= len(prefix) + len(merged.key) + len(`"",`); *left < 0 {
+			return out
+		}
 		out = append(out, prefix+merged.key)
 		field := c.schema.types[typeName].fields[merged.fields[0].name]
 		if inner := merged.inner(); field != nil && inner != nil {
-			out = c.paths(field.typ.base(), inner, prefix+merged.key+"/", out)
+			out = c.paths(field.typ.base(), inner, prefix+merged.key+"/", out, left)
 		}
 	}
 	return out
@@ -550,15 +560,33 @@ func (c *gqlPlan) permitted(t *sdlType, field *sdlField) bool {
 // gqlSite is where an input value stands, for refusals. A value of the JSON
 // variables writes an enum value as a string; a literal does not.
 type gqlSite struct {
-	pos  int
-	what string
-	json bool
+	pos    int
+	what   string
+	json   bool
+	within *gqlSite // the value around it
+	depth  int
+}
+
+func (s *gqlSite) String() string {
+	if s.within == nil {
+		return s.what
+	}
+	return s.within.String() + ", " + s.what
 }
 
 type gqlEnumName string
 type gqlVariableName string
 
-func gqlLiteral(v sdlValue) any {
+// spend counts input values before they take memory.
+func (c *gqlPlan) spend(pos, size int) {
+	if c.inputs += size; c.inputs > gqlMaxInput {
+		gqlFail(pos, "The input values, with the defaults of the schema, take more than 2 MiB, the simulator's bound.")
+	}
+}
+
+// literal is the value of a literal before coercion.
+func (c *gqlPlan) literal(v sdlValue, pos int) any {
+	c.spend(pos, len(v.text))
 	switch v.kind {
 	case 'i', 'f':
 		return json.Number(v.text)
@@ -569,13 +597,13 @@ func gqlLiteral(v sdlValue) any {
 	case '[':
 		items := make([]any, len(v.items))
 		for i, item := range v.items {
-			items[i] = gqlLiteral(item)
+			items[i] = c.literal(item, pos)
 		}
 		return items
 	case '{':
 		object := map[string]any{}
 		for _, field := range v.fields {
-			object[field.name] = gqlLiteral(field.value)
+			object[field.name] = c.literal(field.value, pos)
 		}
 		return object
 	}
@@ -624,17 +652,18 @@ func (c *gqlPlan) arguments(defined map[string]*sdlField, given []sdlArgument, o
 		if defined[arg.name] == nil {
 			gqlFail(arg.pos, "%s has no argument %s.", owner, arg.name)
 		}
-		object[arg.name] = gqlLiteral(arg.value)
+		object[arg.name] = c.literal(arg.value, arg.pos)
 	}
-	return c.members(defined, object, gqlSite{pos, owner, false})
+	return c.members(defined, object, &gqlSite{pos: pos, what: owner, depth: -1}) // An argument has the depth 0.
 }
 
 // members coerces the arguments of a field or the fields of an input object.
-func (c *gqlPlan) members(defined map[string]*sdlField, object map[string]any, site gqlSite) map[string]any {
+func (c *gqlPlan) members(defined map[string]*sdlField, object map[string]any, site *gqlSite) map[string]any {
+	c.spend(site.pos, len(defined))
 	out := map[string]any{}
 	for _, name := range slices.Sorted(maps.Keys(defined)) {
 		value, present := object[name]
-		if value, ok := c.input(defined[name], value, present, gqlSite{site.pos, site.what + ", " + name, site.json}); ok {
+		if value, ok := c.input(defined[name], value, present, &gqlSite{site.pos, name, site.json, site, site.depth + 1}); ok {
 			out[name] = value
 		}
 	}
@@ -642,7 +671,7 @@ func (c *gqlPlan) members(defined map[string]*sdlField, object map[string]any, s
 }
 
 // input coerces one variable, argument or input field, or takes its default.
-func (c *gqlPlan) input(field *sdlField, value any, present bool, site gqlSite) (any, bool) {
+func (c *gqlPlan) input(field *sdlField, value any, present bool, site *gqlSite) (any, bool) {
 	if name, ok := value.(gqlVariableName); ok {
 		c.usable(string(name), field.typ, field.def != nil, site)
 		_, present = c.values[string(name)]
@@ -651,20 +680,22 @@ func (c *gqlPlan) input(field *sdlField, value any, present bool, site gqlSite) 
 		return c.coerce(field.typ, value, site), true
 	}
 	if field.def != nil {
-		return c.coerce(field.typ, gqlLiteral(*field.def), gqlSite{site.pos, site.what, false}), true
+		literal := *site
+		literal.json = false
+		return c.coerce(field.typ, c.literal(*field.def, site.pos), &literal), true
 	}
 	if field.typ.nonNull {
-		gqlFail(site.pos, "%s: a value of type %s is required.", site.what, field.typ)
+		gqlFail(site.pos, "%s: a value of type %s is required.", site, field.typ)
 	}
 	return nil, false
 }
 
 // usable applies the specification's rule that a variable's type must fit the
 // position; a default on either side makes up for a missing "!".
-func (c *gqlPlan) usable(name string, position *sdlTypeRef, hasDefault bool, site gqlSite) {
+func (c *gqlPlan) usable(name string, position *sdlTypeRef, hasDefault bool, site *gqlSite) {
 	v := c.variables[name]
 	if v == nil {
-		gqlFail(site.pos, "%s: variable $%s is not declared.", site.what, name)
+		gqlFail(site.pos, "%s: variable $%s is not declared.", site, name)
 	}
 	v.used = true
 	want := position
@@ -679,18 +710,22 @@ func (c *gqlPlan) usable(name string, position *sdlTypeRef, hasDefault bool, sit
 		return have.of == nil && have.name == want.name || have.of != nil && fits(have.of, want.of)
 	}
 	if !fits(v.typ, want) {
-		gqlFail(site.pos, "%s: variable $%s has the type %s, not %s.", site.what, name, v.typ, position)
+		gqlFail(site.pos, "%s: variable $%s has the type %s, not %s.", site, name, v.typ, position)
 	}
 }
 
 // coerce turns an input value into the value resolvers receive.
-func (c *gqlPlan) coerce(typ *sdlTypeRef, value any, site gqlSite) any {
+func (c *gqlPlan) coerce(typ *sdlTypeRef, value any, site *gqlSite) any {
+	c.spend(site.pos, 16)
+	if site.depth > sdlMaxDepth {
+		gqlFail(site.pos, "Input values, with the defaults of the schema, nest deeper than %d, the simulator's bound.", sdlMaxDepth)
+	}
 	name, variable := value.(gqlVariableName)
 	if variable {
 		value = c.values[string(name)] // Already coerced; an absent one is null.
 	}
 	if value == nil && typ.nonNull {
-		gqlFail(site.pos, "%s: null is not a value of type %s.", site.what, typ)
+		gqlFail(site.pos, "%s: null is not a value of type %s.", site, typ)
 	}
 	if value == nil || variable {
 		return value
@@ -700,12 +735,13 @@ func (c *gqlPlan) coerce(typ *sdlTypeRef, value any, site gqlSite) any {
 		if !ok {
 			items = []any{value}
 		}
-		out := make([]any, len(items))
+		out, inner := make([]any, len(items)), *site
+		inner.depth++
 		for i, item := range items {
 			if name, ok := item.(gqlVariableName); ok {
 				c.usable(string(name), typ.of, false, site)
 			}
-			out[i] = c.coerce(typ.of, item, site)
+			out[i] = c.coerce(typ.of, item, &inner)
 		}
 		return out
 	}
@@ -726,12 +762,12 @@ func (c *gqlPlan) coerce(typ *sdlTypeRef, value any, site gqlSite) any {
 	} else if object, ok := value.(map[string]any); ok {
 		for _, key := range slices.Sorted(maps.Keys(object)) {
 			if t.fields[key] == nil {
-				gqlFail(site.pos, "%s: input type %s has no field %s.", site.what, typ.name, key)
+				gqlFail(site.pos, "%s: input type %s has no field %s.", site, typ.name, key)
 			}
 		}
 		return c.members(t.fields, object, site)
 	}
-	gqlFail(site.pos, "%s: the value is not a valid %s.", site.what, typ.name)
+	gqlFail(site.pos, "%s: the value is not a valid %s.", site, typ.name)
 	return nil
 }
 

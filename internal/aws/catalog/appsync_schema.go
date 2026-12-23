@@ -128,6 +128,9 @@ func appSyncStartSchema(q *request) (map[string]any, error) {
 	definition, _ := q.input["definition"].([]byte)
 	status, details := "SUCCESS", ""
 	schema, problem := parseSDL(definition)
+	if problem == nil {
+		problem = schema.checkDefaults()
+	}
 	err := q.commit(func(tx *sql.Tx) error {
 		api, err := q.appSyncAPI(tx)
 		if err != nil {

@@ -34,8 +34,9 @@ type AppSyncLambda struct {
 	// Ready waits for the function runtime.
 	Ready func(ctx context.Context) error
 	// Invoke runs a function once with the permissions of the service role of
-	// its data source and returns the JSON it answered. An *AppSyncFailure is
-	// what the GraphQL error entry shows.
+	// its data source and returns the JSON it answered. The event has at most
+	// apirouting.MaxProxyEventBytes. An *AppSyncFailure is what the GraphQL
+	// error entry shows.
 	Invoke func(ctx context.Context, call AppSyncCall) ([]byte, error)
 }
 
@@ -48,6 +49,55 @@ type AppSyncCall struct {
 type AppSyncFailure struct{ Type, Message string }
 
 func (f *AppSyncFailure) Error() string { return f.Message }
+
+var errAppSyncEvent = &AppSyncFailure{"RequestTooLargeException", "The resolver context exceeds the local 256 KiB Lambda event limit."}
+
+// appSyncEvent writes the JSON of a resolver context and stops past the limit:
+// one large variable can stand in a list many times.
+func appSyncEvent(value any) ([]byte, error) {
+	var out []byte
+	var write func(any) error
+	write = func(value any) error {
+		switch v := value.(type) {
+		case map[string]any:
+			out = append(out, '{')
+			for i, key := range slices.Sorted(maps.Keys(v)) {
+				if i > 0 {
+					out = append(out, ',')
+				}
+				name, _ := json.Marshal(key)
+				out = append(append(out, name...), ':')
+				if err := write(v[key]); err != nil {
+					return err
+				}
+			}
+			out = append(out, '}')
+		case []any:
+			out = append(out, '[')
+			for i, item := range v {
+				if i > 0 {
+					out = append(out, ',')
+				}
+				if err := write(item); err != nil {
+					return err
+				}
+			}
+			out = append(out, ']')
+		default:
+			raw, err := json.Marshal(v)
+			if err != nil {
+				return err
+			}
+			out = append(out, raw...)
+		}
+		if len(out) > apirouting.MaxProxyEventBytes {
+			return errAppSyncEvent
+		}
+		return nil
+	}
+	err := write(value)
+	return out, err
+}
 
 // appSyncRefusal answers a whole request before, or instead of, GraphQL data.
 type appSyncRefusal struct {
@@ -390,15 +440,23 @@ func (e *Engine) appSyncAnswer(ctx context.Context, w http.ResponseWriter, r *ht
 	}
 	run := &gqlRun{ctx: ctx, source: request.query, depthLimit: int(depthLimit), resolverLimit: int(resolverLimit),
 		call: func(ctx context.Context, n *gqlNode, source any) (any, error) {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			event := maps.Clone(shared)
 			info := map[string]any{"fieldName": n.name, "parentTypeName": n.parent, "variables": plan.values, "selectionSetList": []string{}, "selectionSetGraphQL": ""}
 			if n.children != nil {
+				left := apirouting.MaxProxyEventBytes
+				list := plan.paths(n.typ.base(), n.selections, "", []string{}, &left)
+				if left < 0 {
+					return nil, errAppSyncEvent
+				}
 				var text strings.Builder
 				gqlPrint(&text, n.selections, "")
-				info["selectionSetList"], info["selectionSetGraphQL"] = plan.paths(n.typ.base(), n.selections, "", []string{}), text.String()
+				info["selectionSetList"], info["selectionSetGraphQL"] = list, text.String()
 			}
 			event["arguments"], event["source"], event["info"] = n.args, source, info
-			raw, err := json.Marshal(event)
+			raw, err := appSyncEvent(event)
 			if err != nil {
 				return nil, err
 			}

@@ -743,6 +743,68 @@ func parseSDL(src []byte) (schema *sdlSchema, err error) {
 	return p.schema, nil
 }
 
+// checkDefaults refuses an input field whose default value contains that
+// default again, as the validation of input objects in the GraphQL
+// specification does. An upload calls it. A schema that was stored without it
+// still opens; the query bounds stop its defaults (gqlPlan.coerce).
+func (s *sdlSchema) checkDefaults() (err error) {
+	defer sdlRecover(&err)
+	defaults := map[string][]string{} // the fields still to visit
+	for name, t := range s.types {
+		for _, field := range slices.Sorted(maps.Keys(t.fields)) {
+			if f := t.fields[field]; t.kind == "input" && f.def != nil && !appSyncScalars[f.typ.base()] {
+				defaults[name] = append(defaults[name], field)
+			}
+		}
+	}
+	const open, done = 1, 2
+	state := map[*sdlField]int{}
+	var literal func(typeName string, v sdlValue)
+	visit := func(typeName, name string) {
+		t := s.types[typeName]
+		f := t.fields[name]
+		switch state[f] {
+		case open:
+			sdlFail(t.line, "the default value of the input field %s.%s contains itself", typeName, name)
+		case done:
+			return
+		}
+		state[f] = open
+		literal(f.typ.base(), *f.def)
+		state[f] = done
+	}
+	// literal follows a value of an input type, or a list of such values.
+	literal = func(typeName string, v sdlValue) {
+		for _, item := range v.items {
+			literal(typeName, item)
+		}
+		if v.kind != '{' {
+			return
+		}
+		given := map[string]bool{}
+		for _, field := range v.fields {
+			given[field.name] = true
+			if f := s.types[typeName].fields[field.name]; f != nil && !appSyncScalars[f.typ.base()] {
+				literal(f.typ.base(), field.value)
+			}
+		}
+		for _, name := range defaults[typeName] {
+			if !given[name] {
+				visit(typeName, name)
+			}
+		}
+		defaults[typeName] = slices.DeleteFunc(slices.Clone(defaults[typeName]), func(name string) bool {
+			return state[s.types[typeName].fields[name]] == done
+		})
+	}
+	for _, typeName := range slices.Sorted(maps.Keys(defaults)) {
+		for _, name := range defaults[typeName] {
+			visit(typeName, name)
+		}
+	}
+	return nil
+}
+
 // hasField reports whether an object type of the schema defines the field.
 func (s *sdlSchema) hasField(typeName, fieldName string) (typeFound, fieldFound bool) {
 	t := s.types[typeName]

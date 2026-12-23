@@ -60,27 +60,36 @@ func gqlLocation(source string, pos int) []any {
 	return []any{map[string]any{"line": line, "column": pos - strings.LastIndex(before, "\n"), "sourceName": nil}}
 }
 
+// gqlSize is the length of a value in JSON.
+func gqlSize(value any) int {
+	raw, _ := json.Marshal(value)
+	return len(raw)
+}
+
 func (x *gqlRun) spend(bytes int) {
 	if x.size += bytes; x.size > gqlMaxOutput {
 		panic(&appSyncRefusal{400, "BadRequestException", "The response is larger than 5 MiB, the simulator's bound. The resolvers that ran keep their effects."})
 	}
 }
 
+// record keeps one error. The path of each one repeats the keys above it.
+func (x *gqlRun) record(path []any, rest ...gqlEntry) {
+	entry := append(gqlObject{{"path", slices.Clone(path)}}, rest...)
+	x.spend(gqlSize(entry) + len("null,"))
+	x.errors = append(x.errors, entry)
+}
+
 // misfit records a value that does not fit the schema, in the form that the
 // troubleshooting page of the AWS AppSync Developer Guide shows.
 func (x *gqlRun) misfit(path []any, format string, args ...any) {
-	message := fmt.Sprintf(format, args...)
-	x.spend(256 + len(message) + 16*len(path))
-	x.errors = append(x.errors, gqlObject{{"path", slices.Clone(path)}, {"locations", nil}, {"message", message}})
+	x.record(path, gqlEntry{"locations", nil}, gqlEntry{"message", fmt.Sprintf(format, args...)})
 }
 
 // fail records a field that was not resolved, in the form that the resolver
 // mapping template reference for AWS Lambda shows.
 func (x *gqlRun) fail(n *gqlNode, path []any, errorType, format string, args ...any) {
-	message := fmt.Sprintf(format, args...)
-	x.spend(256 + len(message) + 16*len(path))
-	x.errors = append(x.errors, gqlObject{{"path", slices.Clone(path)}, {"data", nil}, {"errorType", errorType}, {"errorInfo", nil},
-		{"locations", gqlLocation(x.source, n.pos)}, {"message", message}})
+	x.record(path, gqlEntry{"data", nil}, gqlEntry{"errorType", errorType}, gqlEntry{"errorInfo", nil},
+		gqlEntry{"locations", gqlLocation(x.source, n.pos)}, gqlEntry{"message", fmt.Sprintf(format, args...)})
 }
 
 // object completes one object. It reports false when a non-null field has no
@@ -100,6 +109,7 @@ func (x *gqlRun) object(nodes []*gqlNode, source any, path []any) (any, bool) {
 
 func (x *gqlRun) field(n *gqlNode, source any, path []any) (any, bool) {
 	if n.typ == nil {
+		x.spend(gqlSize(n.parent))
 		return n.parent, true
 	}
 	before := len(x.errors)
@@ -213,13 +223,11 @@ func (x *gqlRun) fit(n *gqlNode, typ *sdlTypeRef, value any, path []any) any {
 	text, isText := value.(string)
 	if values := n.values; values != nil {
 		if isText && values[text] {
-			x.spend(len(text))
+			x.spend(gqlSize(text))
 			return text
 		}
 	} else if out, ok := gqlOutputScalar(typ.name, value); ok {
-		if text, isText = out.(string); isText {
-			x.spend(len(text))
-		}
+		x.spend(gqlSize(out))
 		return out
 	}
 	x.misfit(path, "Can't serialize value (%s) : it is not a valid %s.", gqlPath(path), typ.name)
