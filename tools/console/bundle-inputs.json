@@ -29441,7 +29441,7 @@
       "format": "esm"
     },
     "src/lambda.jsx": {
-      "bytes": 28539,
+      "bytes": 28611,
       "imports": [
         {
           "path": "src/i18n.jsx",
@@ -31693,7 +31693,7 @@
       "format": "esm"
     },
     "src/ec2-subnets-console.jsx": {
-      "bytes": 20197,
+      "bytes": 20215,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -32881,7 +32881,7 @@
       "format": "esm"
     },
     "src/iam-legacy.jsx": {
-      "bytes": 9284,
+      "bytes": 9302,
       "imports": [
         {
           "path": "src/i18n.jsx",
@@ -33023,7 +33023,7 @@
       "format": "esm"
     },
     "src/iam-managed.jsx": {
-      "bytes": 25776,
+      "bytes": 25812,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -33134,7 +33134,7 @@
       "format": "esm"
     },
     "src/iam.jsx": {
-      "bytes": 23183,
+      "bytes": 23201,
       "imports": [
         {
           "path": "src/i18n.jsx",
@@ -36416,7 +36416,7 @@
       "format": "esm"
     },
     "src/apigateway.jsx": {
-      "bytes": 21762,
+      "bytes": 21780,
       "imports": [
         {
           "path": "src/i18n.jsx",
@@ -57012,7 +57012,7 @@
       "format": "esm"
     },
     "src/gcp-batch.jsx": {
-      "bytes": 10283,
+      "bytes": 10301,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -57113,7 +57113,7 @@
       "format": "esm"
     },
     "src/gcp-cloudsql.jsx": {
-      "bytes": 13157,
+      "bytes": 13175,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -57386,7 +57386,7 @@
       "format": "esm"
     },
     "src/gcp-bigtable.jsx": {
-      "bytes": 15453,
+      "bytes": 15471,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -57482,7 +57482,7 @@
       "format": "esm"
     },
     "src/gcp-dataflow.jsx": {
-      "bytes": 9619,
+      "bytes": 9637,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -57578,7 +57578,7 @@
       "format": "esm"
     },
     "src/gcp-earth-engine.jsx": {
-      "bytes": 15074,
+      "bytes": 15092,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -58273,7 +58273,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 91645,
+      "bytes": 91663,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -60706,7 +60706,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 68033
+          "bytesInOutput": 68051
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -61888,7 +61888,7 @@
           "bytesInOutput": 1902
         },
         "src/lambda.jsx": {
-          "bytesInOutput": 27571
+          "bytesInOutput": 27643
         },
         "node_modules/@cloudscape-design/components/checkbox/index.js": {
           "bytesInOutput": 237
@@ -62050,7 +62050,7 @@
           "bytesInOutput": 1791
         },
         "src/ec2-subnets-console.jsx": {
-          "bytesInOutput": 17849
+          "bytesInOutput": 17867
         },
         "src/ec2-subnet-network-acl-panel.jsx": {
           "bytesInOutput": 7686
@@ -62080,7 +62080,7 @@
           "bytesInOutput": 304
         },
         "src/iam.jsx": {
-          "bytesInOutput": 22676
+          "bytesInOutput": 22694
         },
         "node_modules/@cloudscape-design/components/wizard/index.js": {
           "bytesInOutput": 847
@@ -62128,13 +62128,13 @@
           "bytesInOutput": 781
         },
         "src/iam-legacy.jsx": {
-          "bytesInOutput": 8668
+          "bytesInOutput": 8686
         },
         "src/iam-access.jsx": {
           "bytesInOutput": 2332
         },
         "src/iam-managed.jsx": {
-          "bytesInOutput": 25578
+          "bytesInOutput": 25614
         },
         "src/kms_aliases.jsx": {
           "bytesInOutput": 17514
@@ -62392,7 +62392,7 @@
           "bytesInOutput": 8408
         },
         "src/apigateway.jsx": {
-          "bytesInOutput": 20881
+          "bytesInOutput": 20899
         },
         "node_modules/@cloudscape-design/components/toggle/index.js": {
           "bytesInOutput": 229
@@ -64102,10 +64102,10 @@
           "bytesInOutput": 8286
         },
         "src/gcp-batch.jsx": {
-          "bytesInOutput": 7874
+          "bytesInOutput": 7892
         },
         "src/gcp-cloudsql.jsx": {
-          "bytesInOutput": 11107
+          "bytesInOutput": 11125
         },
         "src/gcp-media-cdn.jsx": {
           "bytesInOutput": 12285
@@ -64114,13 +64114,13 @@
           "bytesInOutput": 6085
         },
         "src/gcp-bigtable.jsx": {
-          "bytesInOutput": 13041
+          "bytesInOutput": 13059
         },
         "src/gcp-dataflow.jsx": {
-          "bytesInOutput": 7859
+          "bytesInOutput": 7877
         },
         "src/gcp-earth-engine.jsx": {
-          "bytesInOutput": 12418
+          "bytesInOutput": 12436
         },
         "src/sns.jsx": {
           "bytesInOutput": 16970
@@ -64162,7 +64162,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5404195
+      "bytes": 5404483
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

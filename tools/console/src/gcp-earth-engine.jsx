@@ -71,7 +71,7 @@ export default function GCPEarthEngineView({request, capability}) {
     <Select selectedOption={{value: form[key], label: form[key]}} options={image.bands.map(({id}) => ({value: id, label: id}))} disabled={loading}
       onChange={event => change(key, event.detail.selectedOption.value)}/></FormField>;
   const path = image && api.pathOf(image), grid = image?.bands[0].grid;
-  const back = <Button disabled={loading} onClick={() => open(page === 'image' ? parentOf(path) : folder)}>{t('Back to assets', 'アセット一覧に戻る')}</Button>;
+  const back = <Button formAction="none" disabled={loading} onClick={() => open(page === 'image' ? parentOf(path) : folder)}>{t('Back to assets', 'アセット一覧に戻る')}</Button>;
   const removal = (question, name) => removing && <Alert type="warning" dismissible onDismiss={() => setRemoving(false)} header={question}
     action={<Button disabled={loading} onClick={() => open(parentOf(name), signal => api.remove(name, signal))}>{t('Confirm deletion', '削除を確認')}</Button>}>{name}</Alert>;
   const region = {column: Number(form.column), row: Number(form.row), width: Number(form.width), height: Number(form.height)};
