@@ -61,7 +61,11 @@ func (a *tideAccount) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = fmt.Fprintf(w, `<DescribeStackResourcesResponse><DescribeStackResourcesResult><StackResources><member><StackName>harbor</StackName><PhysicalResourceId>%s</PhysicalResourceId><ResourceType>AWS::SSM::Parameter</ResourceType><ResourceStatus>%s</ResourceStatus></member></StackResources></DescribeStackResourcesResult></DescribeStackResourcesResponse>`, a.stack, a.status)
 		return
 	}
+	lost := a.lost && (operation == "PutParameter" || operation == "DeleteParameter")
 	fail := func(code string) {
+		if lost {
+			panic(http.ErrAbortHandler)
+		}
 		w.WriteHeader(map[bool]int{true: http.StatusInternalServerError, false: http.StatusBadRequest}[strings.HasPrefix(code, "Internal")])
 		// A service can repeat the input.
 		_ = json.NewEncoder(w).Encode(map[string]string{"__type": "com.amazonaws#" + code, "message": "refused spring-tide"})
@@ -77,7 +81,7 @@ func (a *tideAccount) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name = strings.TrimPrefix(name, "parameter")
 	present := a.parameters[region+name]
 	answer := func(value any) { _ = json.NewEncoder(w).Encode(value) }
-	if a.lost && (operation == "PutParameter" || operation == "DeleteParameter") {
+	if lost {
 		answer = func(any) { panic(http.ErrAbortHandler) }
 	}
 	switch operation {
@@ -406,22 +410,26 @@ func TestAChangeLeavesTheOtherSettingsAlone(t *testing.T) {
 // The answer to a change can be lost, and an emulator can refuse a setting for
 // good.
 func TestACopyIsNeitherLostNorStale(t *testing.T) {
+	const operator, role = "TCSIMOPERATOR", "ASIACALLER01"
 	type change struct {
-		operation string
-		input     map[string]any
-		status    int
+		caller, operation string
+		input             map[string]any
+		status            int
 	}
 	for name, test := range map[string]struct {
 		lost, refused bool
 		change        change
 		want          any // the value at the next start
 	}{
-		"a lost answer to a change":                {true, false, change{"PutParameter", map[string]any{"Name": "tide", "Value": "ebb-tide", "Overwrite": true}, http.StatusBadGateway}, "ebb-tide"},
-		"a lost answer to a deletion":              {true, false, change{"DeleteParameter", map[string]any{"Name": "tide"}, http.StatusBadGateway}, nil},
-		"a document with the same name":            {false, true, change{"AddTagsToResource", map[string]any{"ResourceType": "Document", "ResourceId": "tide"}, http.StatusOK}, "spring-tide"},
-		"new tags while the emulator lacks it":     {false, true, change{"AddTagsToResource", map[string]any{"ResourceType": "Parameter", "ResourceId": "tide"}, http.StatusOK}, "spring-tide"},
-		"a deletion of what the emulator refuses":  {false, true, change{"DeleteParameter", map[string]any{"Name": "tide"}, http.StatusBadRequest}, nil},
-		"a deletion of a parameter that was there": {false, false, change{"DeleteParameter", map[string]any{"Name": "tide"}, http.StatusOK}, nil},
+		"a lost answer to a change":                {true, false, change{operator, "PutParameter", map[string]any{"Name": "tide", "Value": "ebb-tide", "Overwrite": true}, http.StatusBadGateway}, "ebb-tide"},
+		"a KMS key that ends with the emulator":    {false, false, change{role, "PutParameter", map[string]any{"Name": "tide", "Value": "ebb-tide", "KeyId": "alias/harbor", "Overwrite": true}, http.StatusOK}, nil},
+		"a lost answer to a deletion":              {true, false, change{operator, "DeleteParameter", map[string]any{"Name": "tide"}, http.StatusBadGateway}, nil},
+		"a role that hears no refusal":             {true, true, change{role, "DeleteParameter", map[string]any{"Name": "tide"}, http.StatusBadGateway}, "spring-tide"},
+		"a role that is refused":                   {false, true, change{role, "DeleteParameter", map[string]any{"Name": "tide"}, http.StatusBadRequest}, "spring-tide"},
+		"a document with the same name":            {false, true, change{operator, "AddTagsToResource", map[string]any{"ResourceType": "Document", "ResourceId": "tide"}, http.StatusOK}, "spring-tide"},
+		"new tags while the emulator lacks it":     {false, true, change{operator, "AddTagsToResource", map[string]any{"ResourceType": "Parameter", "ResourceId": "tide"}, http.StatusOK}, "spring-tide"},
+		"a deletion of what the emulator refuses":  {false, true, change{operator, "DeleteParameter", map[string]any{"Name": "tide"}, http.StatusBadRequest}, nil},
+		"a deletion of a parameter that was there": {false, false, change{role, "DeleteParameter", map[string]any{"Name": "tide"}, http.StatusOK}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			directory := filepath.Join(t.TempDir(), "support")
@@ -436,7 +444,7 @@ func TestACopyIsNeitherLostNorStale(t *testing.T) {
 				routes.settings.wait(t.Context())
 			}
 			account.lost = test.lost
-			if status := call("TCSIMOPERATOR", "ssm", "us-east-1", test.change.operation, test.change.input); status != test.change.status {
+			if status := call(test.change.caller, "ssm", "us-east-1", test.change.operation, test.change.input); status != test.change.status {
 				t.Errorf("%s: HTTP %d", test.change.operation, status)
 			}
 			routes.Close()
@@ -447,6 +455,20 @@ func TestACopyIsNeitherLostNorStale(t *testing.T) {
 				t.Errorf("%v at the next start, want %v", got, test.want)
 			}
 		})
+	}
+}
+
+func TestARefusedEndKeepsNoSubscriptionOfARole(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "support")
+	account := newTideAccount(t)
+	account.subscribed, account.refuse["DeleteSubscription"] = true, "LockedSubscriptionException"
+	routes, call := account.start(directory)
+	call("TCSIMOPERATOR", "shield", "us-east-1", "DeleteSubscription", nil)
+	routes.Close()
+	next := newTideAccount(t)
+	routes, _ = next.start(directory)
+	if routes.settings.wait(t.Context()); next.subscribed {
+		t.Error("the next start subscribed")
 	}
 }
 

@@ -343,7 +343,7 @@ func (k *keptSettings) follow(ctx context.Context, s sdkSignature, target string
 			changed = append(changed, one)
 		}
 	}
-	if operator && len(changed) == 0 {
+	if operator && !deleted && len(changed) == 0 {
 		switch {
 		case s.service == "shield":
 			changed = []setting{{Service: "shield", Region: shieldRegion}}
@@ -351,10 +351,11 @@ func (k *keptSettings) follow(ctx context.Context, s sdkSignature, target string
 			changed = []setting{{Service: "ssm", Region: s.region, Name: input.Name}}
 		}
 	}
+	wait, cancel := context.WithTimeout(context.WithoutCancel(ctx), settingCall)
+	defer cancel()
 	for _, one := range changed {
-		wait, cancel := context.WithTimeout(context.WithoutCancel(ctx), settingCall)
-		k.update(wait, one, deleted)
-		cancel()
+		// Without an answer, nobody knows whether the role may delete it.
+		k.update(wait, one, deleted && (operator || status == http.StatusOK))
 	}
 }
 
