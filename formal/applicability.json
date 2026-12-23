@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "b29c51625a2b18d6decde3dc21d8ac764ae9dffd",
+  "base_sha": "b168ff6233af6946b4f2a19db1180a99b6c43f1f",
   "changes": [
     {
       "path": "cmd/simulator/entra_graph.go",
@@ -307,21 +307,21 @@
     },
     {
       "path": "docs/azure-entra-local-saml.md",
-      "sha256": "fed1de6c483669cd3042afb05ccf048e7a90f73d8cc9664ba3ffb32dbcf510d2",
+      "sha256": "06cece5f51b3c6a103c5108ae2f9d91045acc070b7dc1629873682c484e648f2",
       "disposition": "documentation",
       "reason": "Documents which files stay after a run.",
       "models": []
     },
     {
       "path": "docs/local-saml-setup.md",
-      "sha256": "03509377ecc29e91bc2dc6b55d361e7f54e075afcfb1d571d4398bd2a61a6e5f",
+      "sha256": "cd2425748e358b8e004808f53edc3996e2e4c7f6eb3f0bd96cb0d0f02473e4c1",
       "disposition": "documentation",
       "reason": "Documents which files stay after a run.",
       "models": []
     },
     {
       "path": "docs/local-sso.md",
-      "sha256": "820ba1227d5e7ceac1a68106e38f580bbe1fc49c198eb54251d9212e7cf844f5",
+      "sha256": "c8e0d53b56bd0f99bb8514af044f84764dde5191be1a8a4123d9891a8e28fdde",
       "disposition": "documentation",
       "reason": "Documents what happens when nothing reads the output.",
       "models": []

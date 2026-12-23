@@ -12470,6 +12470,7 @@ REQUIRED_SOURCE_SCOPES['EntraApplicationGrant'] = {
     'internal/azure/entragraph/settings_test.go',
     'internal/azure/entragraph/templates.go',
     'internal/azure/entragraph/users.go',
+    'internal/azure/entragraph/users_test.go',
 }
 
 
