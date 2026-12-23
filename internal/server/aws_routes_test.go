@@ -149,6 +149,74 @@ func TestOnlyTheOperatorListsEmulatorResources(t *testing.T) {
 	}
 }
 
+// The map of delegated services and the lists come from one configured server.
+func TestAWSDelegatedListsFollowTheSignIn(t *testing.T) {
+	var calls atomic.Int32
+	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		_, _ = io.WriteString(w, `{"Functions":[]}`)
+	}))
+	defer upstream.Close()
+	routes, err := aws.NewServiceRoutes([]string{"lambda=aws-emulator"}, emulatorDirectory(t, upstream))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer routes.Close()
+	h, closeServer, err := NewWithProviders(filepath.Join(t.TempDir(), "state.db"), ProviderConfig{CloudStorage: DefaultCloudStorageConfig(), AWSRoutes: routes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := closeServer(); err != nil {
+			t.Error(err)
+		}
+	}()
+	operator := strings.Repeat("o", 64)
+	a, err := NewAccessWithRoutes(h, operator, false, routes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	participant := participantCredential(t, a, operator)
+	operatorCookie, participantCookie := browserSignIn(t, a, operator, nil), browserSignIn(t, a, participant, nil)
+	reader := map[string]string{"X-Simulator-Principal": "reader"}
+	for name, tc := range map[string]struct {
+		token            string
+		cookie           *http.Cookie
+		headers          map[string]string
+		capability, list int
+		delegatedShown   bool
+	}{
+		"operator cookie":          {cookie: operatorCookie, capability: 200, list: 200, delegatedShown: true},
+		"operator token":           {token: operator, capability: 200, list: 200, delegatedShown: true},
+		"cookie selecting another": {cookie: operatorCookie, headers: reader, capability: 200, list: 403},
+		"token selecting another":  {token: operator, headers: reader, capability: 200, list: 403},
+		"participant cookie":       {cookie: participantCookie, capability: 200, list: 403},
+		"participant token":        {token: participant, capability: 200, list: 403},
+		"nobody":                   {capability: 401, list: 401},
+		"bearer token":             {headers: map[string]string{"Authorization": "Bearer " + operator}, capability: 401, list: 401},
+	} {
+		before := calls.Load()
+		w := browserRequest(a, http.MethodGet, "/_simulator/v1/capabilities", "", tc.token, tc.cookie, tc.headers)
+		var capabilities struct{ EmulatorResources map[string]string }
+		_ = json.Unmarshal(w.Body.Bytes(), &capabilities)
+		var want map[string]string
+		if tc.delegatedShown {
+			want = map[string]string{"lambda": "all"}
+		}
+		if w.Code != tc.capability || !reflect.DeepEqual(capabilities.EmulatorResources, want) || calls.Load() != before {
+			t.Errorf("%s: capabilities %d %v after %d calls", name, w.Code, capabilities.EmulatorResources, calls.Load()-before)
+		}
+		w = browserRequest(a, http.MethodGet, aws.EmulatorResourcesPath+"lambda?region=us-east-1", "", tc.token, tc.cookie, tc.headers)
+		sent := int32(0)
+		if tc.list == 200 {
+			sent = 1
+		}
+		if w.Code != tc.list || calls.Load()-before != sent {
+			t.Errorf("%s: list %d after %d calls", name, w.Code, calls.Load()-before)
+		}
+	}
+}
+
 func TestCapabilitiesNameDelegatedServicesToTheOperator(t *testing.T) {
 	upstream := httptest.NewTLSServer(http.NotFoundHandler())
 	defer upstream.Close()

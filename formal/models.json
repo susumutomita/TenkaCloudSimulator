@@ -6791,9 +6791,7 @@
       ],
       "limits": "View acceptance and write sequencing only: native request results, DOM rendering, keyboard focus, accessibility, form conversion and React scheduling are covered by browser tests, not this model.",
       "source_scope": [
-        "internal/server/web/app.css",
         "internal/server/web/app.js",
-        "test/console/cloudwatch-metrics.test.mjs",
         "test/e2e/organizations_console.py",
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
@@ -6809,8 +6807,8 @@
         "tools/console/src/main.jsx",
         "tools/console/src/organizations.jsx",
         "tools/console/src/organizations.mjs",
+        "tools/console/src/request-failure.mjs",
         "tools/console/src/resource-group-members.jsx",
-        "tools/console/src/shield-subscription.jsx",
         "tools/console/test/emulator-resources.test.mjs",
         "tools/console/test/mounted-console.mjs"
       ],
@@ -60475,7 +60473,8 @@
         "internal/azure/entragraph/principals.go",
         "internal/azure/entragraph/settings_test.go",
         "internal/azure/entragraph/templates.go",
-        "internal/azure/entragraph/users.go"
+        "internal/azure/entragraph/users.go",
+        "internal/azure/entragraph/users_test.go"
       ],
       "mutants": [
         {

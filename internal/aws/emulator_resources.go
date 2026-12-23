@@ -32,9 +32,11 @@ var resourceDeadline = 25 * time.Second
 // emulator leaves out is null, because zero is a value of its own.
 type resourceItem map[string]any
 
-// homeKey holds the ID or ARN that names the Region of an item. The AWS
-// Emulator lists the user pools, log groups and build projects of every Region
-// in each one. The console does not get this attribute.
+// buildBatchLimit is the most names that one BatchGetProjects call takes.
+const buildBatchLimit = 100
+
+// homeKey holds the Region that the ID or ARN of an item names, or nothing if
+// that identity does not fit the item. The console does not get this attribute.
 const homeKey = "home"
 
 // resourceListing reads one page of a service's main resource. route is the
@@ -42,22 +44,24 @@ const homeKey = "home"
 // page has only names, describe turns them into items. A resource that has been
 // deleted since then has none.
 type resourceListing struct {
-	route    string
-	global   bool
-	page     func(read resourceReader, token string) (items []resourceItem, next string, err error)
-	describe func(read resourceReader, named []resourceItem) ([]resourceItem, error)
+	route  string
+	global bool
+	// The AWS Emulator lists these resources of every Region in each one.
+	everyRegion bool
+	page        func(read resourceReader, token string) (items []resourceItem, next string, err error)
+	describe    func(read resourceReader, named []resourceItem) ([]resourceItem, error)
 }
 
 var resourceListings = map[string]resourceListing{
-	"cloudformation": {"cloudformation", false, listStacks, nil},
-	"codebuild":      {buildProjectGroup, false, listBuildProjects, describeBuildProjects},
-	"cognito-idp":    {"cognito-idp", false, listUserPools, nil},
-	"dynamodb":       {"dynamodb", false, listTables, describeTables},
-	"iam":            {"iam", true, listRoles, nil},
-	"lambda":         {"lambda", false, listFunctions, nil},
-	"logs":           {"logs", false, listLogGroups, nil},
-	"s3":             {"s3", true, listBuckets, nil},
-	"states":         {"states", false, listStateMachines, nil},
+	"cloudformation": {route: "cloudformation", page: listStacks},
+	"codebuild":      {route: buildProjectGroup, everyRegion: true, page: listBuildProjects, describe: describeBuildProjects},
+	"cognito-idp":    {route: "cognito-idp", everyRegion: true, page: listUserPools},
+	"dynamodb":       {route: "dynamodb", page: listTables, describe: describeTables},
+	"iam":            {route: "iam", global: true, page: listRoles},
+	"lambda":         {route: "lambda", page: listFunctions},
+	"logs":           {route: "logs", everyRegion: true, page: listLogGroups},
+	"s3":             {route: "s3", global: true, page: listBuckets},
+	"states":         {route: "states", page: listStateMachines},
 }
 
 // delegated reports whether the AWS Emulator keeps the listed resources.
@@ -110,38 +114,54 @@ func (r *ServiceRoutes) ServeEmulatorResources(w http.ResponseWriter, req *http.
 	if listing.global {
 		signed = "us-east-1"
 	}
-	if service == "cloudformation" && r.stacks != nil {
-		// A call that changes a composite stack holds the lock to its end.
-		release, err := r.stacks.mu.read(ctx)
+	items, truncated, err := r.readList(ctx, service, region, signed)
+	switch {
+	case errors.Is(err, errChangeRunning):
+		resourceError(w, http.StatusServiceUnavailable, "A change is still running. Try again later.")
+	case err != nil:
+		resourceError(w, http.StatusBadGateway, resourceFailure(err))
+	default:
+		resourceAnswer(w, http.StatusOK, map[string]any{"Service": service, "Region": region, "Items": items, "Truncated": truncated})
+	}
+}
+
+// readList reads the whole list before the caller answers, so that a console
+// that reads slowly never holds up a change.
+func (r *ServiceRoutes) readList(ctx context.Context, service, region, signed string) ([]resourceItem, bool, error) {
+	composite := service == "cloudformation" && r.stacks != nil
+	// A call that changes a composite stack or a user pool holds its lock to its end.
+	var changes *gate
+	switch {
+	case composite:
+		changes = &r.stacks.mu
+	case service == "cognito-idp":
+		changes = &r.emulator.pools
+	}
+	if changes != nil {
+		release, err := changes.read(ctx)
 		if err != nil {
-			resourceError(w, http.StatusServiceUnavailable, "A stack is still changing. Try again later.")
-			return
+			return nil, false, errChangeRunning
 		}
 		defer release()
 	}
-	items, truncated, err := listing.read(region, func(call resourceCall, answer any) error {
+	items, truncated, err := resourceListings[service].read(region, func(call resourceCall, answer any) error {
 		return r.emulator.readResources(ctx, signed, call, answer)
 	})
-	if err != nil {
-		resourceError(w, http.StatusBadGateway, resourceFailure(err))
-		return
-	}
-	if service == "cloudformation" {
+	if err == nil && composite {
 		r.stacks.withhold(region, items)
 	}
-	resourceAnswer(w, http.StatusOK, map[string]any{"Service": service, "Region": region, "Items": items, "Truncated": truncated})
+	return items, truncated, err
 }
 
 // withhold replaces the status of each stack of which Tenka still has to make
 // or remove a part. The AWS Emulator knows only its own part, and would report
-// that one as complete. The caller holds rs.mu.
+// that one as complete. A create with a lost result left no ID, so only its
+// name can say which stack it may be. The caller holds rs.mu.
 func (rs *routedStacks) withhold(region string, stacks []resourceItem) {
-	if rs == nil {
-		return
-	}
 	for _, p := range rs.plans {
 		for _, stack := range stacks {
-			if p.region == region && stack["id"] == p.id && (p.failed || p.created == "") {
+			same := stack["id"] == p.id || p.id == "" && stack["name"] == p.name
+			if p.region == region && same && !p.complete() {
 				stack["status"] = "INCOMPLETE"
 			}
 		}
@@ -174,7 +194,8 @@ func resourceFailure(err error) string {
 }
 
 // read follows the pages up to the display limit and describes no resource
-// beyond it. A page token that comes back would never end the list.
+// beyond it. It reports truncated if it leaves a resource or a candidate
+// unread. A page token that comes back would never end the list.
 func (l resourceListing) read(region string, read resourceReader) (items []resourceItem, truncated bool, err error) {
 	items = []resourceItem{}
 	seen := map[[sha256.Size]byte]bool{}
@@ -192,7 +213,12 @@ func (l resourceListing) read(region string, read resourceReader) (items []resou
 		}
 		seen[digest] = true
 		for len(page) != 0 && len(items) < resourceItemLimit {
-			part := page[:min(len(page), resourceItemLimit-len(items))]
+			// A page that needs no description is filtered as a whole, so that
+			// a row of another Region never counts as one left out.
+			part := page
+			if l.describe != nil {
+				part = page[:min(len(page), resourceItemLimit-len(items), buildBatchLimit)]
+			}
 			page = page[len(part):]
 			if l.describe != nil {
 				if part, err = l.describe(read, part); err != nil {
@@ -200,18 +226,19 @@ func (l resourceListing) read(region string, read resourceReader) (items []resou
 				}
 			}
 			for _, item := range part {
-				home, ok := item[homeKey].(string)
+				home, identified := item[homeKey].(string)
 				delete(item, homeKey)
-				if ok && homeRegion(home) == "" {
-					return nil, false, errors.New("the AWS Emulator listed a resource without its Region")
+				if identified && (home == "" || home != region && !l.everyRegion) {
+					return nil, false, errors.New("the AWS Emulator listed a resource with the identity of another one")
 				}
-				if !ok || homeRegion(home) == region {
+				if !identified || home == region {
 					items = append(items, item)
 				}
 			}
 		}
-		if len(items) == resourceItemLimit {
-			return items, len(page) != 0 || next != "", nil
+		if len(items) >= resourceItemLimit {
+			truncated = len(items) > resourceItemLimit || len(page) != 0 || next != ""
+			return items[:resourceItemLimit], truncated, nil
 		}
 		if next == "" {
 			return items, false, nil
@@ -220,13 +247,27 @@ func (l resourceListing) read(region string, read resourceReader) (items []resou
 	}
 }
 
-// homeRegion returns the Region in an ARN or in the ID of a user pool.
-func homeRegion(identity string) string {
-	if parts := strings.SplitN(identity, ":", 5); len(parts) == 5 {
-		return parts[3]
+var (
+	regionName = regexp.MustCompile(`^[a-z]+(-[a-z]+)+-[0-9]+$`)
+	userPoolID = regexp.MustCompile(`^([a-z]+(?:-[a-z]+)+-[0-9]+)_[A-Za-z0-9]+$`)
+)
+
+// poolRegion returns the Region that the ID of a user pool begins with.
+func poolRegion(id string) string {
+	if match := userPoolID.FindStringSubmatch(id); match != nil {
+		return match[1]
 	}
-	region, _, _ := strings.Cut(identity, "_")
-	return region
+	return ""
+}
+
+// arnRegion returns the Region of the ARN of the named resource of a service.
+func arnRegion(arn, service, resource string) string {
+	parts := strings.SplitN(arn, ":", 6)
+	if len(parts) != 6 || parts[0] != "arn" || parts[1] == "" || parts[2] != service ||
+		!regionName.MatchString(parts[3]) || !stsAccount.MatchString(parts[4]) || parts[5] != resource {
+		return ""
+	}
+	return parts[3]
 }
 
 // nameless reports whether a part of the item's identity is empty.
@@ -260,6 +301,7 @@ func (e resourceRefusal) Error() string {
 }
 
 var (
+	errChangeRunning  = errors.New("a change is still running")
 	errNoResourceList = errors.New("the AWS Emulator answered without a list")
 	errOtherResource  = errors.New("the AWS Emulator did not describe the resources that it listed")
 )
@@ -503,7 +545,7 @@ func listUserPools(read resourceReader, token string) ([]resourceItem, string, e
 	}
 	items := make([]resourceItem, len(answer.UserPools))
 	for i, p := range answer.UserPools {
-		items[i] = resourceItem{homeKey: p.Id, "name": p.Name, "id": p.Id, "created": epochTime(p.CreationDate), "modified": epochTime(p.LastModifiedDate)}
+		items[i] = resourceItem{homeKey: poolRegion(p.Id), "name": p.Name, "id": p.Id, "created": epochTime(p.CreationDate), "modified": epochTime(p.LastModifiedDate)}
 	}
 	return items, answer.NextToken, nil
 }
@@ -549,7 +591,7 @@ func describeBuildProjects(read resourceReader, named []resourceItem) ([]resourc
 	}
 	described := map[any]resourceItem{}
 	for _, p := range answer.Projects {
-		described[p.Name] = resourceItem{homeKey: p.Arn, "name": p.Name, "source": p.Source.Type, "image": p.Environment.Image, "modified": epochTime(p.LastModified), "description": p.Description}
+		described[p.Name] = resourceItem{homeKey: arnRegion(p.Arn, "codebuild", "project/"+p.Name), "name": p.Name, "source": p.Source.Type, "image": p.Environment.Image, "modified": epochTime(p.LastModified), "description": p.Description}
 	}
 	for _, name := range answer.Missing {
 		described[name] = nil
@@ -584,7 +626,7 @@ func listStateMachines(read resourceReader, token string) ([]resourceItem, strin
 	}
 	items := make([]resourceItem, len(answer.StateMachines))
 	for i, m := range answer.StateMachines {
-		items[i] = resourceItem{"name": m.Name, "type": m.Type, "created": epochTime(m.CreationDate), "arn": m.StateMachineArn}
+		items[i] = resourceItem{homeKey: arnRegion(m.StateMachineArn, "states", "stateMachine:"+m.Name), "name": m.Name, "type": m.Type, "created": epochTime(m.CreationDate), "arn": m.StateMachineArn}
 	}
 	return items, answer.NextToken, nil
 }
@@ -607,7 +649,7 @@ func listLogGroups(read resourceReader, token string) ([]resourceItem, string, e
 	}
 	items := make([]resourceItem, len(answer.LogGroups))
 	for i, g := range answer.LogGroups {
-		items[i] = resourceItem{homeKey: g.Arn, "name": g.LogGroupName, "retention": g.RetentionInDays, "bytes": g.StoredBytes, "created": epochTime(float64(g.CreationTime) / 1000)}
+		items[i] = resourceItem{homeKey: arnRegion(strings.TrimSuffix(g.Arn, ":*"), "logs", "log-group:"+g.LogGroupName), "name": g.LogGroupName, "retention": g.RetentionInDays, "bytes": g.StoredBytes, "created": epochTime(float64(g.CreationTime) / 1000)}
 	}
 	return items, answer.NextToken, nil
 }

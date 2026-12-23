@@ -12,6 +12,7 @@ export function requestFailure({status, text, errorType, xmlMessage, xmlCode}) {
     message = j.message || (typeof j.error === 'object' ? j.error?.message : j.error) || message;
   } catch {}
   const failure = Error((xmlCode || status) + ': ' + (message || text));
+  failure.status = status;
   failure.code = errorType?.split(':')[0];
   if (typeof detail?.resourceType === 'string') failure.resourceType = detail.resourceType;
   if (typeof detail?.reason === 'string') failure.reason = detail.reason;

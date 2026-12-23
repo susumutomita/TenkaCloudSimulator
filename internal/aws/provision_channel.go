@@ -981,10 +981,8 @@ func (c *provisionChannel) stackFunction(ctx context.Context, region, stack, nam
 	return function.Configuration, nil
 }
 
-var userPoolID = regexp.MustCompile(`^[a-z0-9-]{1,32}_[0-9a-zA-Z]{1,55}$`)
-
 func (c *provisionChannel) applyPoolMFA(ctx context.Context, region, pool, mode string) (string, error) {
-	if !userPoolID.MatchString(pool) || !strings.HasPrefix(pool, region+"_") || mode != "ON" && mode != "OPTIONAL" && mode != "OFF" {
+	if poolRegion(pool) != region || mode != "ON" && mode != "OPTIONAL" && mode != "OFF" {
 		return "", provision.NewFault("SetUserPoolMfaConfig", "ResourceProperties", "invalid MFA policy")
 	}
 	physical := pool + "|mfa"

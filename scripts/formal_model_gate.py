@@ -7369,9 +7369,7 @@ REQUIRED_SOURCE_SCOPES['OrganizationsSCP'] = {
 
 
 REQUIRED_SOURCE_SCOPES['CatalogConsoleEpoch'] = {
-    'internal/server/web/app.css',
     'internal/server/web/app.js',
-    'test/console/cloudwatch-metrics.test.mjs',
     'test/e2e/organizations_console.py',
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
@@ -7387,8 +7385,8 @@ REQUIRED_SOURCE_SCOPES['CatalogConsoleEpoch'] = {
     'tools/console/src/main.jsx',
     'tools/console/src/organizations.jsx',
     'tools/console/src/organizations.mjs',
+    'tools/console/src/request-failure.mjs',
     'tools/console/src/resource-group-members.jsx',
-    'tools/console/src/shield-subscription.jsx',
     'tools/console/test/emulator-resources.test.mjs',
     'tools/console/test/mounted-console.mjs',
 }
@@ -12480,6 +12478,7 @@ REQUIRED_SOURCE_SCOPES['EntraApplicationGrant'] = {
     'internal/azure/entragraph/settings_test.go',
     'internal/azure/entragraph/templates.go',
     'internal/azure/entragraph/users.go',
+    'internal/azure/entragraph/users_test.go',
 }
 
 

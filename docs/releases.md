@@ -55,6 +55,22 @@ The job records the tested binary's SHA-256 and continues with the existing
 startup, authentication and restart checks. These checks do not exercise
 a delegated deployment or a federated sign-in.
 
+GitHub cancels a native smoke job when no hosted runner takes it, most often
+for macOS on arm64. The workflow then publishes nothing. When the run has ended,
+list every job that did not succeed:
+
+```sh
+gh run view <run> --json jobs --jq '.jobs[]
+  | select(.conclusion != "success" and .conclusion != "skipped")
+  | "\(.name): \(.conclusion), \(.steps | length) steps"'
+```
+
+If every line is a native smoke job that was cancelled with 0 steps, and no
+release or draft exists for the tag, `gh run rerun <run> --failed` repeats those
+jobs and publishes after they succeed. The tag, the commit and the built
+artifacts stay the same. The command repeats every unsuccessful job, so do not
+use it when the list has another job: that failure is a defect to correct.
+
 ## Prepare from a fixed source
 
 Use Python 3.11+ with tarfile's data filter and Go 1.26.12. The repository embeds
