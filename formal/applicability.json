@@ -808,7 +808,7 @@
     },
     {
       "path": "internal/aws/service_routes.go",
-      "sha256": "6186060325678058cb4f78985c1c2074e4be463257d24774c5262d2ffc71b22c",
+      "sha256": "ba06e53f345843da591752b043221e438d1ef7132de6af4ed6d543870a8f6935",
       "disposition": "modeled",
       "reason": "Lets requests wait for the settings of an earlier start, and reads a setting back after the operator changed it. The destination of a request does not change.",
       "models": [
@@ -912,7 +912,7 @@
     },
     {
       "path": "internal/aws/support_settings.go",
-      "sha256": "59938f14909a566ddb978008c4141366c4fb3281db786533c32b73babdec5e36",
+      "sha256": "706b81df6dcdad014b7005303c1c4c5ff91d8145c872ae033ebf96e8bbda9bdf",
       "disposition": "modeled",
       "reason": "Keeps settings of the operator from start to start, and gives them to the one backend that owns their service.",
       "models": [
@@ -932,7 +932,7 @@
     },
     {
       "path": "internal/aws/support_test.go",
-      "sha256": "46a71be9d430af7bd8eb154ade6aaebca2c0c4c353ae7d76c0186e5c28d80d28",
+      "sha256": "e97a416c1713a2c039276841119f376b661e8ecf4766bab4e819966abcebecff",
       "disposition": "modeled",
       "reason": "Exercises the settings, the images and the local Entra directory.",
       "models": [
