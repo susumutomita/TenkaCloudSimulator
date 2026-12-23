@@ -202,14 +202,14 @@ class PlainURL {
 test("addresses are right with the emulator's URL", async () => {
   const native = URL;
   const server = http.createServer((request, response) => {
-    const to = new native(request.url, "http://server").searchParams.get("to");
+    const to = new native(`http://server${request.url}`).searchParams.get("to");
     if (to === null) return response.end(request.url);
     response.writeHead(302, {location: to}).end();
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const host = `127.0.0.1:${server.address().port}`;
   const texts = ["https://x.example", "https://x.example/a/b/..", "https://x.example/a/b/.", "HTTPS://X.Example:443/a b/\u00e9?b=c=d&a=1&b=%20+ \u3042#p", "http://x.example:80/a/./b/../../c/..?", "http://x.example:81/..", "https://x.example/%7Ea?q=\"<>#\u00e9"];
-  const joined = ["next", "http:/abs", "http:next", "/abs?q", "?a=b=c&d", "../../up", `//${host}/other`, `http://${host}/a?b`, "#part", ""];
+  const joined = ["next", "http:/abs", "http:next", "/abs?q", "?a=b=c&d", "../../up", `//${host}/other`, `http://${host}/a?b`, "#part", "", "\\abs\\..\\c?d\\e", "a\\b", "http:\\abs", `/\\${host}/other`, `\\\\${host}\\other`, `http:\\\\${host}\\a?b\\c`];
   globalThis.URL = PlainURL;
   try {
     assert.deepEqual(texts.map(text => new Request(text).url.replace(/\?$/, "")), texts.map(text => new native(text).href.replace(/\?$/, "")));

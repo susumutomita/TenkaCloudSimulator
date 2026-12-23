@@ -879,7 +879,7 @@ const serve = (request, response) => {
   const chunks = [];
   request.on("data", chunk => chunks.push(chunk));
   request.on("end", () => {
-    const {pathname, searchParams} = new URL(request.url, "http://server");
+    const {pathname, searchParams} = new URL(`http://server${request.url}`);
     const body = Buffer.concat(chunks);
     const encoded = {gzip: zlib.gzipSync, "X-GZip": zlib.gzipSync, deflate: zlib.deflateSync, raw: zlib.deflateRawSync, br: zlib.brotliCompressSync, "deflate, gzip": text => zlib.gzipSync(zlib.deflateSync(text))};
     if (searchParams.has("status")) {
@@ -996,6 +996,18 @@ const fetches = {
       seen.push(response.url.slice(origin.length), response.status === 200 ? (await response.text()).slice(0, 40) : response.headers.get("location"));
     }
     return seen;
+  },
+  "fetch reads a backslash in an address as a slash": async () => {
+    const other = origin.replace("http://127.0.0.1", "localhost"), secret = `u:p@${other}`;
+    const seen = [];
+    for (const to of ["\\n", "a\\b\\..\\c?d\\e", "?a=b\\c", "http:\\n", "\\", "/\\", "ftp:\\n", ...["/\\", "\\/", "\\\\", "http:\\\\", "http:/\\"].map(start => `${start}${other}\\n?a\\b#c\\d`), `/\\${secret}/n`, `\\\\${secret}/n`]) {
+      seen.push(await reason(async () => {
+        const {type, url, status} = await fetch(redirect(302, to));
+        return [type, url.replace(other, "OTHER"), status];
+      }));
+    }
+    const answer = await fetch(`${origin.replaceAll("/", "\\")}\\a\\b?c\\d`);
+    return [seen, answer.url, (await answer.json()).url, await (await fetch("data:,a\\b")).text(), Response.redirect("https:\\\\x.example\\a#\\").headers.get("location")];
   },
   "fetch drops credentials for another origin": async () => {
     const other = redirect(302, "/next").replace("127.0.0.1", "localhost");

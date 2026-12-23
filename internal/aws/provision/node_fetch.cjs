@@ -25,11 +25,13 @@ const dictionary = init => {
 // the query in `href`, and joins only paths.
 const locate = (input, base) => {
   let text = `${input}`.trim().replace(/[\t\n\r]/g, "").toWellFormed();
+  // In front of the query, a backslash is a slash, but not in other schemes.
+  if (!/^(?!https?:)[a-z][a-z\d+.-]*:/i.test(text)) text = text.replace(/^[^?#]+/, path => path.replace(/\\/g, "/"));
   if (base) {
     const {protocol, host, pathname, search} = new URL(base);
     // With the scheme of the base and no slashes, the rest is relative too.
     const rest = text.slice(protocol.length);
-    const same = text.toLowerCase().startsWith(protocol) && !/^[/\\]{2}/.test(rest);
+    const same = text.toLowerCase().startsWith(protocol) && !rest.startsWith("//");
     if (same) text = rest;
     if (same || !/^[a-z][a-z\d+.-]*:/i.test(text)) {
       const start = {"": pathname + search, "#": pathname + search, "?": pathname, "/": ""}[text.charAt(0)] ?? pathname.replace(/[^/]*$/, "");
