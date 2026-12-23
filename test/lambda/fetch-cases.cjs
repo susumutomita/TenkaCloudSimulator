@@ -890,7 +890,8 @@ const serve = (request, response) => {
   request.on("end", () => {
     const {pathname, searchParams} = new URL(`http://server${request.url}`);
     const body = Buffer.concat(chunks);
-    const encoded = {gzip: zlib.gzipSync, "X-GZip": zlib.gzipSync, deflate: zlib.deflateSync, raw: zlib.deflateRawSync, br: zlib.brotliCompressSync, "deflate, gzip": text => zlib.gzipSync(zlib.deflateSync(text))};
+    const encoded = new Map(Object.entries({gzip: zlib.gzipSync, "X-GZip": zlib.gzipSync, deflate: zlib.deflateSync, raw: zlib.deflateRawSync, br: zlib.brotliCompressSync, "deflate, gzip": text => zlib.gzipSync(zlib.deflateSync(text))}));
+    response.setHeader("content-type", "text/plain");
     if (searchParams.has("status")) {
       const [status, location] = [searchParams.get("status"), searchParams.get("to")];
       response.statusCode = Number(status);
@@ -902,7 +903,9 @@ const serve = (request, response) => {
       const name = searchParams.get("as");
       response.setHeader("content-encoding", name === "raw" ? "deflate" : name);
       const text = searchParams.get("text");
-      return response.end(text === null ? encoded[name]("packed text") : text);
+      const encode = text === null ? encoded.get(name) : text => text;
+      if (typeof encode !== "function") throw new Error(`unknown encoding ${name}`);
+      return response.end(encode(text ?? "packed text"));
     }
     if (pathname === "/status") {
       response.statusCode = Number(searchParams.get("code"));

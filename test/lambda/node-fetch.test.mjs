@@ -242,7 +242,7 @@ test("addresses are right with the emulator's URL", async () => {
   const native = URL;
   const server = http.createServer((request, response) => {
     const to = new native(`http://server${request.url}`).searchParams.get("to");
-    if (to === null) return response.end(request.url);
+    if (to === null) return response.setHeader("content-type", "text/plain").end(request.url);
     response.writeHead(302, {location: to}).end();
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
