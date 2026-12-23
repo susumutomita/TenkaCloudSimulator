@@ -7,12 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -92,7 +94,7 @@ func TestARequestThatComesTooLateDoesNoWork(t *testing.T) {
 	s := newDeploymentStage(t)
 	s.during("CREATE_IN_PROGRESS")
 	body, err := s.channel.result(t.Context(), "us-east-1", customRequest{RequestType: "Create", StackId: testStack, RequestId: "r", LogicalResourceId: "Deploy", ResourceType: provision.DeploymentType,
-		ResourceProperties: []byte(`{"ServiceTimeout":"60"}`), sent: time.Now().Add(-time.Minute)}, []byte("late"))
+		ResourceProperties: sealedProperties(t, provision.DeploymentType, "Deploy", map[string]any{"ServiceTimeout": "60"}), sent: time.Now().Add(-time.Minute)}, []byte("late"))
 	if err != nil || !strings.Contains(string(body), "ServiceTimeout: too little time") || len(s.calls) != 0 {
 		t.Errorf("%s %v, calls %v", body, err, s.calls)
 	}
@@ -325,6 +327,32 @@ func (c *provisionChannel) count() (active int) {
 		active += len(works)
 	}
 	return active
+}
+
+// A request that gets no work cannot be the next one of its resource. The work for
+// an earlier request goes on.
+func TestARequestThatIsRefusedEndsNoWork(t *testing.T) {
+	seal := map[string]any{"TenkaSeal": "forged"}
+	for name, change := range map[string]map[string]any{
+		"a forged seal":        {"ResourceProperties": seal},
+		"no seal":              {"ResourceProperties": []string{}},
+		"another stack's seal": {"ResourceProperties": sealed(map[string]any{"StackId": strings.Replace(testStack, "/s/", "/t/", 1), "ResourceType": provision.MFAType, "LogicalResourceId": "PoolTenkaMfa", "ResourceProperties": map[string]any{}})["ResourceProperties"]},
+		"an unknown request":   {"RequestType": "Replace"},
+		"no physical ID":       {"RequestType": "Delete"},
+		"an unknown type":      {"ResourceType": "Custom::Own"},
+		"a physical ID beyond": {"PhysicalResourceId": strings.Repeat("p", physicalLimit+1)},
+	} {
+		s := newDeploymentStage(t)
+		ended := make(chan struct{})
+		working := &channelWork{sent: time.Now().Add(-time.Second), stop: sync.OnceFunc(func() { t.Errorf("%s ended earlier work", name); close(ended) }), done: ended}
+		s.channel.active[testStack+" PoolTenkaMfa"] = []*channelWork{working}
+		request := map[string]any{"RequestType": "Create", "ResponseURL": "https://" + s.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r2", "LogicalResourceId": "PoolTenkaMfa",
+			"ResourceType": provision.MFAType, "ResourceProperties": map[string]any{"UserPoolId": requestPool, "MfaConfiguration": "ON"}}
+		maps.Copy(request, change)
+		if got := s.send(t, request); got.Status != "FAILED" || len(s.channel.active[testStack+" PoolTenkaMfa"]) != 1 || s.called("SetUserPoolMfaConfig") != 0 {
+			t.Errorf("%s: %+v, calls %v", name, got, s.calls)
+		}
+	}
 }
 
 func TestAWaitEndsWithTheLastCompleteAnswer(t *testing.T) {

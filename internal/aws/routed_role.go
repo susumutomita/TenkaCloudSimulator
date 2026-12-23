@@ -207,6 +207,9 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	request.Host = r.Host
 	for name, values := range r.Header {
 		lower := strings.ToLower(name)
+		if objectMetadata[lower] && !strings.Contains(signed, ";"+lower+";") {
+			continue // The operator's requests keep only what is signed, too.
+		}
 		if forwardedHeader(sig.service, lower) || lower == "authorization" || lower == "amz-sdk-invocation-id" || lower == "amz-sdk-request" {
 			request.Header[name] = values
 		}

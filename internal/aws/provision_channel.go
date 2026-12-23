@@ -161,37 +161,39 @@ func (c *provisionChannel) expect(ctx context.Context, region string, form url.V
 		return err
 	}
 	action := form.Get("Action")
-	templates := [][]byte{template}
+	needed := asksTenka(template, region)
 	switch action {
 	case "CreateStack":
-	case "UpdateStack", "DeleteStack", "RollbackStack", "CancelUpdateStack", "ExecuteChangeSet":
+	case "UpdateStack", "DeleteStack", "RollbackStack", "CancelUpdateStack", "ContinueUpdateRollback", "ExecuteChangeSet":
 		affected, err := c.affected(ctx, region, form)
 		if err != nil {
 			return err
 		}
-		templates = append(templates, affected...)
-	case "ContinueUpdateRollback":
-		// It can end a resource that is in no template and in no list of the stack
-		// any more. The update that made the resource also made the queue.
-		return c.resume(ctx, region)
+		needed = needed || affected
 	default:
 		if strings.HasPrefix(action, "Describe") || strings.HasPrefix(action, "List") {
 			c.drain(region)
 		}
 		return nil
 	}
-	if !slices.ContainsFunc(templates, func(text []byte) bool {
-		template, err := provision.Parse(text, region)
-		return err == nil && template.Calls(provisionName)
-	}) {
+	if !needed {
 		return nil
 	}
 	return c.open(ctx, region)
 }
 
-// affected returns the templates of the resources that a change can reach: what
-// the stack has now, and what the change set brings.
-func (c *provisionChannel) affected(ctx context.Context, region string, form url.Values) (templates [][]byte, err error) {
+// asksTenka reports whether a resource of the template sends its requests to Tenka.
+func asksTenka(text []byte, region string) bool {
+	template, err := provision.Parse(text, region)
+	return err == nil && template.Calls(provisionName)
+}
+
+// affected reports whether the change of a stack that exists can cause a request:
+// for a resource that the stack has now, or that the change set brings. The
+// templates name every resource only while the stack is at rest. An update that has
+// failed or still runs can have left one that is in no template and in no list.
+// So in any other state the answer is yes, also for a stack without such a resource.
+func (c *provisionChannel) affected(ctx context.Context, region string, form url.Values) (bool, error) {
 	stack, change := form.Get("StackName"), form.Get("ChangeSetName")
 	if stack == "" && change != "" {
 		// The ARN of a change set does not name the stack.
@@ -199,11 +201,22 @@ func (c *provisionChannel) affected(ctx context.Context, region string, form url
 			Stack string `xml:"DescribeChangeSetResult>StackId"`
 		}
 		if err := c.describe(ctx, region, "DescribeChangeSet", "", &answer, "ChangeSetName", change); errors.Is(err, errMissing) {
-			return nil, nil
+			return false, nil
 		} else if err != nil || answer.Stack == "" {
-			return nil, errors.New("cannot read the stack of the change set in the AWS Emulator")
+			return false, errors.New("cannot read the stack of the change set in the AWS Emulator")
 		}
 		stack = answer.Stack
+	}
+	var state struct {
+		Status string `xml:"DescribeStacksResult>Stacks>member>StackStatus"`
+	}
+	if err := c.describe(ctx, region, "DescribeStacks", stack, &state); errors.Is(err, errMissing) {
+		return false, nil
+	} else if err != nil || state.Status == "" {
+		return false, errors.New("cannot read the status of the stack in the AWS Emulator")
+	}
+	if !strings.HasSuffix(state.Status, "_COMPLETE") && state.Status != stackInReview {
+		return true, nil
 	}
 	for _, change := range slices.Compact([]string{"", change}) {
 		// This stage exists even if the emulator cannot process the template.
@@ -213,16 +226,15 @@ func (c *provisionChannel) affected(ctx context.Context, region string, form url
 			question.Set("ChangeSetName", change)
 		}
 		template, err := c.emulator.presentTemplate(ctx, region, question)
-		if err != nil {
-			return nil, err
+		if err != nil || asksTenka(template, region) {
+			return err == nil, err
 		}
-		templates = append(templates, template)
 	}
-	return templates, nil
+	return false, nil
 }
 
-// resume restarts the worker for a region that already has a queue. Only the
-// answer that there is none says that no stack there waits for this simulator.
+// resume restarts the worker for a region that already has a queue. Without one,
+// no request waits there for this simulator.
 func (c *provisionChannel) resume(ctx context.Context, region string) error {
 	var queue struct{ QueueUrl string }
 	err := c.sqs(ctx, region, "GetQueueUrl", map[string]string{"QueueName": provisionName}, &queue)
@@ -596,6 +608,9 @@ func (c *provisionChannel) send(ctx context.Context, address string, body []byte
 // result does the work of a request, or returns the answer from an earlier
 // delivery of the same message.
 func (c *provisionChannel) result(ctx context.Context, region string, request customRequest, message []byte) ([]byte, error) {
+	if err := c.check(request); err != nil {
+		return request.success(request.PhysicalResourceId, nil).refuse(err)
+	}
 	// The stack waits until expiry. That time includes the wait for an earlier
 	// request, the work and the sending of the answer.
 	expiry := request.expiry()
@@ -672,12 +687,28 @@ func (c *provisionChannel) keep(id [sha256.Size]byte, work *channelWork) {
 	c.requests[id] = work
 }
 
+// check returns why a request gets no work. Such a request must not end the work
+// for another one of the same resource, so this comes before everything else.
+func (c *provisionChannel) check(request customRequest) error {
+	// The stack must be able to learn how the work ended.
+	if envelope, err := request.success(request.PhysicalResourceId, nil).encode(); err != nil || len(request.PhysicalResourceId) > physicalLimit || len(envelope) > answerLimit-reasonLimit {
+		return provision.NewFault(answers, "", "the IDs of the request are longer than CloudFormation allows")
+	}
+	switch {
+	case !slices.Contains([]string{"Create", "Update", "Delete"}, request.RequestType):
+		return provision.NewFault(answers, "RequestType", "unknown request type")
+	case request.RequestType != "Create" && request.PhysicalResourceId == "":
+		return provision.NewFault(answers, "PhysicalResourceId", "an update or a deletion needs a physical resource ID")
+	case !provision.Sealed(request.ResourceProperties, provision.RequestSeal(c.emulator.secret, request.StackId, request.ResourceType, request.LogicalResourceId)):
+		return provision.NewFault(answers, "TenkaSeal", "the request does not come from a template that Tenka prepared for this stack")
+	case !slices.Contains([]string{provision.DeploymentType, provision.MFAType, provision.TagsType}, request.ResourceType):
+		return provision.NewFault(answers, "ResourceType", "unknown resource type")
+	}
+	return nil
+}
+
 func (c *provisionChannel) work(ctx context.Context, region string, request customRequest) ([]byte, error) {
 	kept := request.success(request.PhysicalResourceId, nil)
-	// The stack must be able to learn how the work ended.
-	if envelope, err := kept.encode(); err != nil || len(request.PhysicalResourceId) > physicalLimit || len(envelope) > answerLimit-reasonLimit {
-		return kept.refuse(provision.NewFault(answers, "", "the IDs of the request are longer than CloudFormation allows"))
-	}
 	if ctx.Err() != nil {
 		return kept.refuse(provision.NewFault(answers, "ServiceTimeout", "too little time is left for this change"))
 	}
@@ -744,19 +775,11 @@ func (r customResponse) refuse(err error) ([]byte, error) {
 
 func (c *provisionChannel) provision(ctx context.Context, region string, request customRequest) (physical string, data map[string]any, err error) {
 	switch {
-	case !slices.Contains([]string{"Create", "Update", "Delete"}, request.RequestType):
-		return "", nil, provision.NewFault(answers, "RequestType", "unknown request type")
-	case request.RequestType != "Create" && request.PhysicalResourceId == "":
-		return "", nil, provision.NewFault(answers, "PhysicalResourceId", "an update or a deletion needs a physical resource ID")
-	case !provision.Sealed(request.ResourceProperties, provision.RequestSeal(c.emulator.secret, request.StackId, request.ResourceType, request.LogicalResourceId)):
-		return "", nil, provision.NewFault(answers, "TenkaSeal", "the request does not come from a template that Tenka prepared for this stack")
 	case request.ResourceType == provision.DeploymentType && request.RequestType == "Delete" && !strings.HasPrefix(request.PhysicalResourceId, writtenPrefix):
 		// The deployment never stored a file. Its properties can be invalid.
 		return request.PhysicalResourceId, nil, nil
 	case request.ResourceType == provision.DeploymentType:
 		return c.deployBucket(ctx, region, request)
-	case request.ResourceType != provision.MFAType && request.ResourceType != provision.TagsType:
-		return "", nil, provision.NewFault(answers, "ResourceType", "unknown resource type")
 	case request.ResourceType == provision.TagsType && request.RequestType == "Delete":
 		return request.PhysicalResourceId, nil, c.untagTarget(ctx, region, request)
 	case request.RequestType == "Delete":
