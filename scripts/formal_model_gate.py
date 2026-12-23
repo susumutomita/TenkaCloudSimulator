@@ -12418,6 +12418,8 @@ REQUIRED_SOURCE_SCOPES['RoutedStackOwnership'] = {
     'internal/aws/edge_waf_policy.go',
     'internal/aws/routed_edge_test.go',
     'internal/aws/routed_stack_wait_test.go',
+    'internal/aws/routed_waf_logging_test.go',
+    'internal/aws/emulator_resources.go',
 }
 
 
@@ -12839,6 +12841,7 @@ REQUIRED_SOURCE_SCOPES['RoutedPoolMFA'] = {
     'internal/aws/routed_stacks.go',
     'internal/aws/routed_stack_resources.go',
     'internal/aws/service_routes.go',
+    'internal/aws/routed_pool_mfa_test.go',
 }
 
 BASE_MODELS.add('LocalBrowserAdmission')
