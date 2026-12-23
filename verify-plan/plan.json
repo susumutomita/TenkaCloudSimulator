@@ -1,0 +1,105 @@
+{
+ "checks": [
+  {
+   "id": "vet",
+   "cmd": "go vet ./internal/aws ./internal/server ./cmd/simulator"
+  },
+  {
+   "id": "race",
+   "cmd": "go test -race ./internal/aws -run 'EmulatorResources|AList|TwoStacks' -count=3"
+  }
+ ],
+ "breaks": [
+  {
+   "id": "stack-name",
+   "file": "internal/aws/emulator_resources.go",
+   "old": "\t\t\"stack/\":        stackCreateName,\n",
+   "new": "\t\t\"stack/\":        regexp.MustCompile(``),\n",
+   "cmd": "go test ./internal/aws -run 'EmulatorResources|AList|TwoStacks' -count=1"
+  },
+  {
+   "id": "project-name",
+   "file": "internal/aws/emulator_resources.go",
+   "old": "regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)",
+   "new": "regexp.MustCompile(``)",
+   "cmd": "go test ./internal/aws -run 'EmulatorResources|AList|TwoStacks' -count=1"
+  },
+  {
+   "id": "machine-colon",
+   "file": "internal/aws/emulator_resources.go",
+   "old": "`$&,;:/]+$\"",
+   "new": "`$&,;/]+$\"",
+   "cmd": "go test ./internal/aws -run 'EmulatorResources|AList|TwoStacks' -count=1"
+  },
+  {
+   "id": "group-colon",
+   "file": "internal/aws/emulator_resources.go",
+   "old": "`^[A-Za-z0-9._/#-]+$`",
+   "new": "`^[A-Za-z0-9._/#:-]+$`",
+   "cmd": "go test ./internal/aws -run 'EmulatorResources|AList|TwoStacks' -count=1"
+  },
+  {
+   "id": "names-unused",
+   "file": "internal/aws/emulator_resources.go",
+   "old": " || !arnNames[kind].MatchString(name) {",
+   "new": " {",
+   "cmd": "go test ./internal/aws -run 'EmulatorResources|AList|TwoStacks' -count=1"
+  },
+  {
+   "id": "second-arn",
+   "file": "internal/aws/emulator_resources.go",
+   "old": " || g.LogGroupArn == arn {",
+   "new": " || true {",
+   "cmd": "go test ./internal/aws -run 'EmulatorResources|AList|TwoStacks' -count=1"
+  },
+  {
+   "id": "second-arn-required",
+   "file": "internal/aws/emulator_resources.go",
+   "old": "if g.LogGroupArn == \"\" || g.LogGroupArn == arn {",
+   "new": "if g.LogGroupArn == arn {",
+   "cmd": "go test ./internal/aws -run 'EmulatorResources|AList|TwoStacks' -count=1"
+  },
+  {
+   "id": "second-arn-refused",
+   "file": "internal/aws/emulator_resources.go",
+   "old": "if g.LogGroupArn == \"\" || g.LogGroupArn == arn {",
+   "new": "if g.LogGroupArn == \"\" {",
+   "cmd": "go test ./internal/aws -run 'EmulatorResources|AList|TwoStacks' -count=1"
+  },
+  {
+   "id": "directive",
+   "file": "internal/aws/emulator_resources.go",
+   "old": "\t\tcase xml.Directive:\n\t\t\treturn errNoResourceList\n",
+   "new": "",
+   "cmd": "go test ./internal/aws -run 'EmulatorResources|AList|TwoStacks' -count=1"
+  },
+  {
+   "id": "second-root",
+   "file": "internal/aws/emulator_resources.go",
+   "old": "\t\tif roots > 1 {\n\t\t\treturn errNoResourceList\n\t\t}\n",
+   "new": "\t\t_ = roots\n",
+   "cmd": "go test ./internal/aws -run 'EmulatorResources|AList|TwoStacks' -count=1"
+  },
+  {
+   "id": "text-after-root",
+   "file": "internal/aws/emulator_resources.go",
+   "old": "if depth == 0 && len(bytes.TrimSpace(token)) != 0 {",
+   "new": "if depth < 0 && len(bytes.TrimSpace(token)) != 0 {",
+   "cmd": "go test ./internal/aws -run 'EmulatorResources|AList|TwoStacks' -count=1"
+  },
+  {
+   "id": "malformed-tail",
+   "file": "internal/aws/emulator_resources.go",
+   "old": "\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t\tswitch token := token.(type) {",
+   "new": "\t\tif err != nil {\n\t\t\treturn xml.Unmarshal(data, answer)\n\t\t}\n\t\tswitch token := token.(type) {",
+   "cmd": "go test ./internal/aws -run 'EmulatorResources|AList|TwoStacks' -count=1"
+  },
+  {
+   "id": "unique-part",
+   "file": "internal/aws/emulator_resources.go",
+   "old": "!stackUnique.MatchString(id[cut+1:])",
+   "new": "id[cut+1:] == \"\"",
+   "cmd": "go test ./internal/aws -run 'EmulatorResources|AList|TwoStacks' -count=1"
+  }
+ ]
+}
