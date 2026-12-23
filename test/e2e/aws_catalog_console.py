@@ -202,6 +202,30 @@ def check_routing_control(page, team):
     config.delete_cluster(ClusterArn=cluster)
 
 
+def check_polly_voices(page, team):
+    """The voice table shows what DescribeVoices answers, page by page and filtered."""
+    voices = team.client('polly').describe_voices()['Voices']
+    expect(page.get_by_text('(%d)' % len(voices), exact=True)).to_be_visible()
+    table = page.get_by_role('table', name='Voices', exact=True)
+    rows = table.locator('tbody tr')
+    expect(rows).to_have_count(10)
+    page.get_by_role('button', name='Page %d' % -(-len(voices) // 10), exact=True).click()
+    expect(rows.last).to_contain_text(voices[-1]['Name'])
+    page.get_by_label('Filter voices', exact=True).fill('hi-in neural')
+    expect(rows).to_have_count(1)
+    expect(page.get_by_text('1 match', exact=True).first).to_be_visible()
+    [kajal] = [v for v in voices if v['Id'] == 'Kajal']
+    expect_record(page, {'Voice ID': 'Kajal', 'Gender': kajal['Gender'], 'Language': '%s (%s)' % (kajal['LanguageName'], kajal['LanguageCode']),
+                         'Additional languages': ', '.join(kajal['AdditionalLanguageCodes']), 'Engines': ', '.join(kajal['SupportedEngines'])})
+    page.get_by_label('Filter voices', exact=True).fill('male')
+    expect(page.get_by_text('%d matches' % sum(v['Gender'] == 'Male' for v in voices), exact=True).first).to_be_visible()
+    page.get_by_label('Filter voices', exact=True).fill('no such voice')
+    expect(page.get_by_text('No voices match your filter.', exact=True)).to_be_visible()
+    page.get_by_label('Filter voices', exact=True).fill('')
+    expect(rows).to_have_count(10)
+    expect(rows.first).to_contain_text(voices[0]['Name'])
+
+
 def check_operation_view(page, team, descriptor):
     model = descriptor['model']
     assert descriptor['operations'] and descriptor['resources'] in (None, [])
@@ -228,6 +252,8 @@ def check_operation_view(page, team, descriptor):
         scope.click()
         expect(page.locator('.catalog-bounds li')).to_have_text(bounds)
         scope.click()
+        if model == 'polly':
+            check_polly_voices(page, team)
     expect_no_error(page)
 
 

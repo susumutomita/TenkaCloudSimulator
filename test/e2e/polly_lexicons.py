@@ -1,7 +1,7 @@
-"""Drive Amazon Polly lexicons through boto3 against the built binary, with a restart.
+"""Drive Amazon Polly lexicons and voices through boto3 against the built binary, with a restart.
 
-Speech synthesis, voices and synthesis tasks are refused with HTTP 501; this
-script proves they stay refused and that nothing reaches S3.
+Speech synthesis and synthesis tasks are refused with HTTP 501; this script
+proves they stay refused and that nothing reaches S3.
 """
 import tempfile
 
@@ -36,12 +36,21 @@ def main():
 
             for name, run in {
                 'SynthesizeSpeech': lambda: call(polly, 'synthesize_speech', OutputFormat='mp3', Text='hi', VoiceId='Joanna'),
-                'DescribeVoices': lambda: call(polly, 'describe_voices'),
                 'StartSpeechSynthesisTask': lambda: call(polly, 'start_speech_synthesis_task', OutputFormat='mp3', OutputS3BucketName='bucket', Text='hi', VoiceId='Joanna'),
                 'GetSpeechSynthesisTask': lambda: call(polly, 'get_speech_synthesis_task', TaskId='task'),
                 'ListSpeechSynthesisTasks': lambda: call(polly, 'list_speech_synthesis_tasks'),
             }.items():
                 refused('UnknownOperationException', run, 501)
+
+            voices = [v for page in polly.get_paginator('describe_voices').paginate() for v in page['Voices']]
+            assert len(voices) == 100, len(voices)
+            joanna = next(v for v in voices if v['Id'] == 'Joanna')
+            assert joanna == {'Id': 'Joanna', 'Name': 'Joanna', 'Gender': 'Female', 'LanguageCode': 'en-US', 'LanguageName': 'US English',
+                              'SupportedEngines': ['generative', 'neural', 'standard']}, joanna
+            hindi = call(polly, 'describe_voices', LanguageCode='hi-IN', IncludeAdditionalLanguageCodes=True)['Voices']
+            assert [(v['Id'], v['AdditionalLanguageCodes']) for v in hindi] == [('Aditi', ['hi-IN']), ('Kajal', ['hi-IN'])], hindi
+            assert call(polly, 'describe_voices', LanguageCode='hi-IN', IncludeAdditionalLanguageCodes=False)['Voices'] == []
+            refused('InvalidNextTokenException', lambda: call(polly, 'describe_voices', NextToken='x'), 400)
 
             s3 = team.client('s3')
             assert call(s3, 'list_buckets')['Buckets'] == [], 'a refused synthesis task created an S3 bucket'
@@ -49,6 +58,7 @@ def main():
 
             other = team.client('polly', region='ap-northeast-1')
             assert call(other, 'list_lexicons')['Lexicons'] == []
+            assert call(other, 'describe_voices', Engine='long-form')['Voices'] == [], 'long-form voices exist only in us-east-1'
             refused('LexiconNotFoundException', lambda: call(other, 'get_lexicon', Name='W3C'), 404)
 
             team.stop()

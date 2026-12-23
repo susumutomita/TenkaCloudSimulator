@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "base_sha": "9d3922551f1269dce99e4a2413b8c5e4c4ff891e",
+  "base_sha": "0cbfb027220965c8f4ef328261e672ec4d019962",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "cd55a58a8bc2198d9dc504026a8d363ecda5a343f1a9d2dcc875545db6c73def",
+      "sha256": "7d662423c33554df66fce893cc15686161d3a7afb1e8295df8c4bb21d15484eb",
       "disposition": "documentation",
       "reason": "Names Neptune next to DocumentDB in the RDS row.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "8d2bfb0906ccb696a9151a3eb050581d6168f39dd20d7c23bd103bc1f6919742",
+      "sha256": "779624a06669fb57ec00efd2eb2b5efddd9b743f3c67f487fd19692fda322dd9",
       "disposition": "documentation",
       "reason": "Regenerated from the changed RDS limits text.",
       "models": []
@@ -25,28 +25,28 @@
     },
     {
       "path": "docs/aws-documentdb.md",
-      "sha256": "d948584671bcfc6736253942726bf246e1c8087548dad8c514e48ef2122a9f1e",
+      "sha256": "e78e062a35f3b1b4526ab0cfccdaa147c4ef02567ddc077eb508409551945f4d",
       "disposition": "documentation",
-      "reason": "Describes the tags a snapshot copies and the shared panel.",
+      "reason": "Describes the tags a snapshot copies, the fixed engine version of an instance and the shared panel.",
       "models": []
     },
     {
       "path": "docs/aws-neptune.md",
-      "sha256": "583fc9c35d63f2a281d1211d99b55babd94bd4a572ea395c55e684b798119a79",
+      "sha256": "48d9f961e0aaa1ac7c5ecb3ea4ae028e6c2d6c1fa096a2e986e4ed51220e37c3",
       "disposition": "documentation",
       "reason": "Adds the Neptune Database section with sources, errors, permissions and limits.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "b9d089aeb5fea8442bddb92b0ab2eec145e0ca2d170ee817bef410ba755b63b0",
+      "sha256": "b79837503d896c1e6aab65071d8e47af1601571967d5f5d8f5fc25b9f5503d61",
       "disposition": "documentation",
       "reason": "States that both engines share one clock-evaluated lifecycle.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "4c42ecedd93cbf49c546f96b39d951807e844e421249b95c93362da87e32ec39",
+      "sha256": "c918a553e1cd2f4df92de7a76eeed82236b5b484e25ab4fa4bff6134bcce18f3",
       "disposition": "formal-infrastructure",
       "reason": "Names the neptune engine in the bounds and scope of the DocumentDB lifecycle model. The model and its properties are unchanged.",
       "models": []
@@ -76,9 +76,9 @@
     },
     {
       "path": "internal/aws/catalog/docdb_lifecycle.go",
-      "sha256": "0fe99f6cf1f4dade062acbf5b159487efb60e901d49f8d785f36ea5dc0edb6f8",
+      "sha256": "3a07c1d465771a3868e2ab0fe96097372e7ecd8bb887fcfaf857c1a4d2f4209c",
       "disposition": "modeled",
-      "reason": "Applies the modeled lifecycle to the neptune engine and pairs an instance with a cluster of its own engine. Guards, clock spans and snapshot rules are unchanged; snapshots also copy cluster tags when asked.",
+      "reason": "Applies the modeled lifecycle to the neptune engine and pairs an instance with a cluster of its own engine. The modeled guards and clock spans are unchanged. Outside the model: an instance keeps its engine version, and a snapshot copies the cluster tags when asked and when the request has none.",
       "models": [
         {
           "id": "DocDBClusterLifecycle",
@@ -101,7 +101,7 @@
       "path": "internal/aws/catalog/docdb_lifecycle_test.go",
       "sha256": "efe7c9a4b95bb4bbce730c93bf3e292fffaa1969d4387d6706bb96b8ded566d6",
       "disposition": "modeled",
-      "reason": "Adjusts the message that names the engine.",
+      "reason": "Uses a mariadb instance as the instance of another engine, because neptune is now inside the lifecycle.",
       "models": [
         {
           "id": "DocDBClusterLifecycle",
@@ -122,7 +122,7 @@
     },
     {
       "path": "internal/aws/catalog/neptune_lifecycle_test.go",
-      "sha256": "f9d0c07095f89cd98a51a5ea6dadde5c8c39a079e9c3b0dd995240b898a8d358",
+      "sha256": "b982e8d8d23d1629d1899e2db5619c1c37ea2517d10a430ea029fd69eebe2100",
       "disposition": "modeled",
       "reason": "New tests of the shared lifecycle with the neptune engine.",
       "models": [
@@ -147,7 +147,7 @@
       "path": "internal/aws/catalog/rds_instance_groups_test.go",
       "sha256": "d10f6fc67a7521fc32cce4ec7c9279b68952867534eb98f6d7870d2720ca7976",
       "disposition": "modeled",
-      "reason": "Uses an engine outside the lifecycles where the test needs a record that stays creating.",
+      "reason": "Creates a neptune cluster for the neptune instance, which must now name one, as the docdb case already did.",
       "models": [
         {
           "id": "DocDBClusterLifecycle",
@@ -183,7 +183,7 @@
     },
     {
       "path": "internal/aws/catalog/services_data.go",
-      "sha256": "c11026d2435195fc80141664ccff851e5514beed4128430adc99032d62302e74",
+      "sha256": "4c6eb6954a33b591ad4744b2721914cc05c07bde6c75e36e257b391250540282",
       "disposition": "modeled",
       "reason": "Changes only the RDS limits text.",
       "models": [
@@ -221,14 +221,14 @@
     },
     {
       "path": "internal/server/apidocs/catalog/rds.json",
-      "sha256": "66f6487bed1887cffee7146e5b019a7a5461da91a65c035de46bedea3e991760",
+      "sha256": "2d84525c8fa2eb920f053bfbe8af0c0a841bcfd0e4c99437a62b46989c77986e",
       "disposition": "presentation",
       "reason": "Regenerated from the changed RDS limits text.",
       "models": []
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "cea7657b086dd4328f0b08ec51ec748a13f038eb34e21cbcbf9b984c89fa6754",
+      "sha256": "d3e2f815f4ee52c0d7e3974e6d622e4a6aa9c4d595a066512152d1269be6bfe7",
       "disposition": "modeled",
       "reason": "Rebuilt console bundle.",
       "models": [
@@ -247,7 +247,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "6f15a51419eca3f6053a5cbc89aa75034ad4645aad2da313cba05b56888c86d5",
+      "sha256": "fd95a2350b4a1de4af5ea0bd7002f4164f15dc8ee1844ac19dd633eff6b7bfd7",
       "disposition": "formal-infrastructure",
       "reason": "Requires the two neptune files in the source scope of the lifecycle model.",
       "models": []
@@ -300,7 +300,7 @@
     },
     {
       "path": "test/e2e/docdb_lifecycle.py",
-      "sha256": "1a01411e6b0cb2858a3b9364324b3767ba6f15830f99cdfe0b50ed13a5175738",
+      "sha256": "a338c7bf98c8da92a0635539d0a22fc987e31a7d20a957a0b75c5ff2bc712e7e",
       "disposition": "modeled",
       "reason": "Runs its workflow once with the docdb client and once with neptune.",
       "models": [
@@ -323,7 +323,7 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "caba61b574c2f342b69a6e21bead24c3e19b80ad9f9dd5076cc3cd4e9e499a11",
+      "sha256": "502d44c44eca306b093eebd8c59b594c0c0f5ae793366e6bcf2b401ced42778f",
       "disposition": "modeled",
       "reason": "Digest of the rebuilt bundle.",
       "models": [
@@ -342,7 +342,7 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "bd3c433bc6607d1c603a05ba6ba43c8d5c40d1ce634bb284a3731cbd8007dc8a",
+      "sha256": "edb70368490cbd101b4183dde5859de04c4179d78b48e2d08eb78950737e8e39",
       "disposition": "modeled",
       "reason": "Inputs of the rebuilt bundle.",
       "models": [
@@ -430,7 +430,7 @@
     },
     {
       "path": "tools/console/tests/fixtures/catalog-descriptors.json",
-      "sha256": "05d6101a8ed2a4442a1b2ca2af2a6ad218de02da50566e9c6d79b91972e1cce0",
+      "sha256": "5f5c07b61d2448250a65d79d0b025fada27537a47cc34cec56faa98d204f02ff",
       "disposition": "modeled",
       "reason": "Regenerated from the changed RDS limits text.",
       "models": [
