@@ -224,8 +224,10 @@ extra tag filters and other resource types remain outside this slice. [AWS suppo
   its deadline passes before the commit, the change is rolled back. Work that
   has already left the database is recorded all the same: a change to the RDS
   instance whose PostgreSQL process this binary has just stopped, and the result
-  of a Service Catalog provisioning or CodeBuild worker run that was admitted in
-  an earlier transaction. CloudTrail event history also keeps the call.
+  of a Service Catalog provisioning or termination, or of a CodeBuild worker
+  run, that was admitted in an earlier transaction. CloudTrail event history
+  does not record a write that was rolled back this way, because its response is
+  an HTTP 500.
 - Regions follow the credential scope or `X-Simulator-Region`; each region is a
   separate scope. The account is always `000000000000`.
 
