@@ -220,6 +220,7 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::WAFv2::LoggingConfiguration` | The logging configuration, which the emulator's CloudFormation cannot create although its WAF API can |
 | `AWS::CloudFront::Distribution` | A domain name, `<distribution ID in lower case>.cloudfront.net`, in place of `127.0.0.1` and a port |
 | `Custom::CDKBucketDeployment` | The work of the function that AWS CDK's `BucketDeployment` creates |
+| `AWS::ApiGateway::Resource` | An update of a stack with [more than three parts in an API path](#update-stacks-with-long-api-paths) |
 | `AWS::StepFunctions::StateMachine` | The builds of `codebuild:startBuild` and `codebuild:startBuild.sync` tasks, which the emulator cannot start, and quotes around the text in a JSONPath filter |
 
 ```cedar
@@ -521,6 +522,29 @@ property. A simulator without these statements does it for every update that
 brings a template. Only a complete answer that repeats the name of the stack and
 says that it does not exist means that there is no such template. After any other
 error, or a present template that is cut or damaged, the update is refused.
+
+### Update stacks with long API paths
+
+The emulator creates a REST API whose paths have more than three parts, such as
+`/desks/{deskId}/loans/{loanId}`. It then refuses every update of that stack,
+because it looks for the parent of a deep part with an ID that is not the
+parent's. An update works if such a part names its parent by the physical ID.
+
+If a policy gives `AWS::ApiGateway::Resource` to Tenka, an update gets these IDs.
+The emulator still makes every part. From the fourth part on, Tenka writes the
+physical ID of the parent in place of `Ref`, if the update leaves that parent and
+every part above it as they are. A part whose parent changes keeps its `Ref`, so
+the emulator makes it anew. `GetTemplate` returns the original text.
+
+Tenka names only a parent that is in the template of the stack before and after
+the update. That parent has no condition, a constant `PathPart`, and an API from
+the same template. Below any other parent the emulator still refuses the update.
+So it does if the template comes with `UsePreviousTemplate`.
+
+A template that is sent again without a change stays without a change. The first
+update after the creation can contain only the new form of these references if
+it states the value of a parameter, or if the template has characters outside
+ASCII. It changes no resource.
 
 ### Builds that a state machine starts
 
