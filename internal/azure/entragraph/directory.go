@@ -51,6 +51,7 @@ type application struct {
 	permission                            string
 	assignmentID                          string
 	secret                                [32]byte
+	password                              map[string]any // what a reader sees of the secret
 }
 
 type grant struct {

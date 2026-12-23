@@ -41,7 +41,9 @@ for `/{tenant-id}/oauth2/v2.0/token` and `/v1.0/applications`. The Graph
 scope string is an identifier only. No client can promote itself to operator.
 
 The API supports fetching one application and listing applications with
-one equality filter on `displayName` or `appId` and a `$select` list.
+one equality filter on `displayName` or `appId` and a `$select` list. The client
+ID also names one application, as in `/v1.0/applications(appId='{id}')`.
+`passwordCredentials` appears only in a `$select` list, without the secret.
 Token lifetime is ten minutes. The directory holds at most 64 applications
 and 256 active grants. Its lifetime is bounded to eight hours.
 
