@@ -2,7 +2,7 @@
 
 The simulator serves AWS HealthImaging data stores, DICOM import jobs and image set metadata with versions. Import jobs read bounded synthetic DICOM P10 files from the local S3 store. The service uses the `rest-json` protocol with signing name `medical-imaging` (model version 2023-07-19). The image set operations carry the official host prefix `runtime-`, which cannot address the loopback endpoint, so SDK clients disable host-prefix injection (botocore `inject_host_prefix=False`).
 
-This is part of issue #171. Pixel data and image frames are not served: `GetImageFrame` and `CopyImageSet` answer HTTP 501 `UnknownOperationException` (see [What remains](#what-remains)).
+This is the first scope of issue #171 (data stores, DICOM import jobs and image set metadata). Pixel data and image frames are not served: `GetImageFrame` and `CopyImageSet` answer HTTP 501 `UnknownOperationException` (see [What remains](#what-remains)).
 
 Sources (read 2026-12-13): the pinned botocore `medical-imaging` 2023-07-19 model and its documentation strings; the [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/medical-imaging/medical-imaging.json); the developer guide pages [concepts](https://docs.aws.amazon.com/healthimaging/latest/devguide/getting-started-concepts.html), [import jobs](https://docs.aws.amazon.com/healthimaging/latest/devguide/understanding-import-jobs.html), [image sets](https://docs.aws.amazon.com/healthimaging/latest/devguide/understanding-image-sets.html), [metadata normalization](https://docs.aws.amazon.com/healthimaging/latest/devguide/metadata-normalization.html), [supported transfer syntaxes](https://docs.aws.amazon.com/healthimaging/latest/devguide/supported-transfer-syntaxes.html), [DICOM element constraints](https://docs.aws.amazon.com/healthimaging/latest/devguide/dicom-element-constraints.html), [DICOM metadata constraints](https://docs.aws.amazon.com/healthimaging/latest/devguide/dicom-metadata-constraints.html), [search](https://docs.aws.amazon.com/healthimaging/latest/devguide/search-image-sets.html), [metadata](https://docs.aws.amazon.com/healthimaging/latest/devguide/get-image-set-metadata.html), [versions](https://docs.aws.amazon.com/healthimaging/latest/devguide/list-image-set-versions.html), [update](https://docs.aws.amazon.com/healthimaging/latest/devguide/update-image-set-metadata.html), [copy](https://docs.aws.amazon.com/healthimaging/latest/devguide/copy-image-set.html), [image frames](https://docs.aws.amazon.com/healthimaging/latest/devguide/get-image-frame.html), [delete image set](https://docs.aws.amazon.com/healthimaging/latest/devguide/delete-image-set.html), [delete data store](https://docs.aws.amazon.com/healthimaging/latest/devguide/delete-data-store.html) and [endpoints and quotas](https://docs.aws.amazon.com/healthimaging/latest/devguide/endpoints-quotas.html); and the API reference [DatastoreProperties](https://docs.aws.amazon.com/healthimaging/latest/APIReference/API_DatastoreProperties.html).
 
@@ -124,7 +124,7 @@ The finite model `formal/HealthImagingImports.tla` checks import atomicity, clie
 
 ## What remains
 
-Issue #171 is not complete:
+Not served, and outside the first scope of issue #171:
 
 - `GetImageFrame` and `CopyImageSet` (HTTP 501). They need stored pixel data and HTJ2K-encoded frames, which are not produced.
 - `ImageFrames` and `StoredTransferSyntaxUID` in metadata.
