@@ -695,6 +695,24 @@ func TestTheTimeOfAnEvent(t *testing.T) {
 	}
 }
 
+func TestTheSimulatorStopsDuringAnEvent(t *testing.T) {
+	c, _ := tideContainers(t, newTideCloud(t))
+	got := make(chan imageAnswer, 1)
+	go func() {
+		defer close(got)
+		got <- ask(t, c, 20*time.Second, `{"wait":20000}`)
+	}()
+	eventually(t, "a container with an event", func() bool {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return len(c.environments) == 1 && c.environments[0].state == environmentBusy
+	})
+	c.stop()
+	if answer := <-got; answer.Expired || answer.Error == nil || !strings.Contains(answer.Error.Message, "the simulator stops") {
+		t.Errorf("%+v", answer)
+	}
+}
+
 func TestTheNumberOfEvents(t *testing.T) {
 	c := &FunctionContainers{change: make(chan struct{}), calls: map[string]*imageCall{}}
 	c.ctx, c.stop = context.WithCancel(t.Context())

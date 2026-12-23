@@ -335,6 +335,8 @@ func (c *FunctionContainers) run(call *imageCall, region string, caller roleCall
 	}
 	call.answer.Log = e.log.take()
 	switch {
+	case !finished && c.ctx.Err() != nil:
+		call.answer.Error = containerFault("the simulator stops").of(in.ID)
 	case !finished:
 		call.answer.Expired = true
 	case event.fault != nil:
