@@ -321,7 +321,7 @@ const forms = {
     () => multipart("--B", `${field}; filename=""`, "", "", "--B--")),
   "formData of multipart text with a wrong frame": () => outcomes(
     () => multipart("xxx--"), () => multipart(`--Bxx${field}`, "", "1", "--B--"), () => multipart("--Bx", field, "", "1", "--B--"), () => multipart("--B", "broken", field, "", "1", "--B--"), () => multipart("--B", "bro/ken: 1", field, "", "1", "--B--"),
-    () => post("--undefined--", {"content-type": "multipart/form-data"}).formData()),
+    () => multipart("0123----B", field, "", "1"), () => post("--undefined--", {"content-type": "multipart/form-data"}).formData()),
   "a File without a name in a form": async () => {
     const text = await new Response(form(["a", new File(["x"], "")])).text();
     return text.split("\r\n").slice(1, -2);
@@ -413,7 +413,7 @@ const requests = {
     const seen = [];
     request.signal.addEventListener("abort", () => seen.push("event"));
     controller.abort("why");
-    return [request.signal === controller.signal, seen, ...[request, copy, clone, other].map(({signal}) => [signal.aborted, signal.reason ?? "none"])];
+    return [request.signal === controller.signal, clone.signal === request.signal, seen, ...[request, copy, clone, other].map(({signal}) => [signal.aborted, signal.reason ?? "none"])];
   },
   "Request with an aborted signal": () => failure(new Request(address, {signal: AbortSignal.abort()}).signal.reason),
 };
@@ -1072,6 +1072,7 @@ const fetches = {
     return [...results, await outcome(() => response.text()), copied];
   },
   // The signal aborts some steps of promises after the end of the body.
+  "fetch and a signal that aborted before": () => outcomes(...["data:,x", origin].flatMap(url => [{}, {method: "POST", body: new ReadableStream(), duplex: "half"}].map(init => async () => (await fetch(url, {...init, signal: AbortSignal.abort(new RangeError("why"))})).status))),
   "fetch and a signal that aborts as the request body ends": () => outcomes(...Array.from({length: 16}, (_, steps) => async () => {
     const controller = new AbortController();
     const body = new ReadableStream({async pull(source) {

@@ -173,6 +173,44 @@ test("fetch stops when its signal aborts as an answer ends", async () => {
   }
 });
 
+test("fetch sends no request after its signal has aborted, and tells the length of an empty body", async () => {
+  const seen = [];
+  const server = http.createServer((request, response) => response.end("x"));
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const {request} = http;
+  try {
+    for (let steps = 0; steps < 24; steps++) {
+      const controller = new AbortController();
+      http.request = (...input) => {
+        seen.push(controller.signal.aborted);
+        return request(...input);
+      };
+      const body = new ReadableStream({async pull(stream) {
+        stream.close();
+        for (let step = 0; step < steps; step++) await undefined;
+        controller.abort(new RangeError("why"));
+      }}, {highWaterMark: 0});
+      await assert.rejects(fetch(`http://127.0.0.1:${server.address().port}`, {method: "POST", body, duplex: "half", signal: controller.signal}), {name: "RangeError", message: "why"}, `${steps} steps`);
+    }
+    // The last of these aborts come after the request.
+    assert.ok(seen.length > 0 && seen.length < 24, `${seen.length} requests`);
+    assert.ok(!seen.includes(true));
+    // The client of the runtime sends only the headers that it gets.
+    const lengths = [];
+    http.request = (...input) => {
+      lengths.push(input[1].headers["content-length"]);
+      return request(...input);
+    };
+    for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE"]) await (await fetch(`http://127.0.0.1:${server.address().port}`, {method})).text();
+    assert.deepEqual(lengths, [undefined, "0", "0", "0", undefined]);
+    // Node.js waits for ever here.
+    await assert.rejects(fetch(`http://127.0.0.1:${server.address().port}`, {method: "POST", body: "abc", headers: {"content-length": "0"}}), ({cause}) => cause.code === "UND_ERR_REQ_CONTENT_LENGTH_MISMATCH");
+  } finally {
+    http.request = request;
+    server.close();
+  }
+});
+
 test("fetch fails for an answer that breaks off and closes a request that is aborted", async () => {
   const closed = [];
   const server = http.createServer((request, response) => {
