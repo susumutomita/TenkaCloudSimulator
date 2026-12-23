@@ -177,6 +177,9 @@ for supported mappings, grants and limitations.
 For read-only access to the synthetic directory member, add
 `--tenant-id UUID --user-permission User.Read.All` at registration.
 See [directory users](docs/azure-entra-graph.md#list-directory-users) for the supported queries.
+Repeat the option with `User.Invite.All` to test how an application handles a
+[refused invitation](docs/azure-entra-graph.md#invite-a-user). No invitation
+succeeds, and none creates a guest or sends mail.
 `--tenant-id UUID --organization-permission Organization.Read.All` allows
 reading the verified domain.
 Readers can list registered service principals and inspect their outgoing

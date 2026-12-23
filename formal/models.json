@@ -60404,19 +60404,23 @@
         "VerifiedBeforeOutput",
         "UserReadAuthority"
       ],
-      "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments model the authorization predicate for an application only. They exclude query parsing, projection and the contents of the directory.",
+      "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation.",
       "source_scope": [
+        "cmd/simulator/entra_graph.go",
+        "cmd/simulator/entra_graph_invitation_test.go",
+        "cmd/simulator/entra_graph_register.go",
         "cmd/simulator/local_identity_transport.go",
+        "cmd/simulator/main.go",
+        "internal/azure/entraclaims/identity.go",
         "internal/azure/entragraph/directory.go",
         "internal/azure/entragraph/graph.go",
+        "internal/azure/entragraph/invitations.go",
+        "internal/azure/entragraph/invitations_test.go",
+        "internal/azure/entragraph/organization.go",
         "internal/azure/entragraph/principals.go",
+        "internal/azure/entragraph/settings_test.go",
         "internal/azure/entragraph/templates.go",
-        "cmd/simulator/main.go",
-        "cmd/simulator/entra_graph.go",
-        "cmd/simulator/entra_graph_register.go",
-        "internal/azure/entragraph/users.go",
-        "internal/azure/entraclaims/identity.go",
-        "internal/azure/entragraph/organization.go"
+        "internal/azure/entragraph/users.go"
       ],
       "mutants": [
         {
@@ -60601,6 +60605,17 @@
             {
               "old": "ConsentFor(resource) == resource",
               "new": "ConsentFor(resource) == IF resource = \"users\" THEN \"organization\" ELSE resource",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UserReadAuthority"
+        },
+        {
+          "id": "InviteWithUserReadConsent",
+          "edits": [
+            {
+              "old": "ConsentFor(resource) == resource",
+              "new": "ConsentFor(resource) == IF resource = \"invitations\" THEN \"users\" ELSE resource",
               "count": 1
             }
           ],
