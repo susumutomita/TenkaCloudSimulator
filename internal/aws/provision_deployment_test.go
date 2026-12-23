@@ -1826,7 +1826,10 @@ func TestADeploymentEndsInTheMiddleOfItsLocalWork(t *testing.T) {
 		}
 		answer, err := s.channel.work(working, "us-east-1", request)
 		stop()
-		if len(s.paths) != 0 {
+		s.mu.Lock() // The first upload can go on after its caller has left.
+		uploads := len(s.paths)
+		s.mu.Unlock()
+		if uploads != 0 {
 			break // The local work before the first upload was done.
 		}
 		ended++
