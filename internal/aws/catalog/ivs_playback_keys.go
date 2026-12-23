@@ -44,8 +44,10 @@ func relaxIVSResourceARN(model *Model) {
 // with an EC key on P-384, the curve of the documented openssl commands and of
 // the ES384 signature that viewer tokens must have.
 func ivsPublicKey(material string) (*pem.Block, error) {
+	// Decode skips what it cannot read before the first good block, a cut off
+	// private key included, so the material may begin only once.
 	block, rest := pem.Decode([]byte(material))
-	if block == nil || strings.TrimSpace(string(rest)) != "" || !strings.HasPrefix(strings.TrimSpace(material), "-----BEGIN ") {
+	if block == nil || strings.TrimSpace(string(rest)) != "" || strings.Count(material, "-----BEGIN") != 1 || !strings.HasPrefix(strings.TrimSpace(material), "-----BEGIN ") {
 		return nil, ivsInvalid("publicKeyMaterial must be one public key in PEM format.")
 	}
 	if block.Type != "PUBLIC KEY" || len(block.Headers) != 0 {

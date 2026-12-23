@@ -129,12 +129,18 @@ func TestIVSPlaybackKeyMaterialIsAPublicP384Key(t *testing.T) {
 	for name, material := range map[string]string{
 		"empty": "", "not PEM": "x", "bare base64": strings.Join(strings.Split(good, "\n")[1:4], ""), "P-256": ivsPublicPEM(t, &small.PublicKey), "RSA": ivsPublicPEM(t, &rsaKey.PublicKey),
 		"Ed25519": ivsPublicPEM(t, ed), "private key": secret, "EC private key": ecSecret, "two blocks": good + good, "private key after the public one": good + secret,
+		"cut private key before": secret[:strings.Index(secret, "-----END")] + good, "mislabeled private key before": strings.Replace(secret, "END PRIVATE", "END OTHER", 1) + good, "unread block before": "-----BEGIN junk\n" + good,
 		"text before": "key:\n" + good, "another label": strings.ReplaceAll(good, "PUBLIC KEY", "CERTIFICATE"), "text after": good + "x", "damaged": ivsPEM(t, "PUBLIC KEY", []byte("damaged"), nil), "relabeled private key": strings.ReplaceAll(secret, "PRIVATE", "PUBLIC"),
 		"headers": strings.Replace(good, "KEY-----\n", "KEY-----\nComment: x\n\n", 1),
 	} {
 		got := h.ivsPost("ImportPlaybackKeyPair", map[string]any{"publicKeyMaterial": material})
 		if got.status != 400 || !strings.Contains(fmt.Sprint(got.body), "publicKeyMaterial") {
 			t.Errorf("%s: %d %v", name, got.status, got.body)
+		}
+		for _, line := range strings.Split(material, "\n") {
+			if len(line) > 1 && strings.Contains(fmt.Sprint(got.body), line) {
+				t.Errorf("%s: the answer repeats the material: %v", name, got.body)
+			}
 		}
 	}
 	expect(t, h.ivsPost("ImportPlaybackKeyPair", map[string]any{"publicKeyMaterial": good, "tags": map[string]any{"AWS:x": "y"}}), 400, "ValidationException")
@@ -162,6 +168,23 @@ func TestIVSPlaybackKeysAreAuthorizedAndStayInTheirRegion(t *testing.T) {
 	expect(t, h.ivsPost("GetPlaybackKeyPair", map[string]any{"arn": arn}), 200, "")
 	if got := strings.Join(h.policy.calls, "|"); got != "simulator-admin ivs:GetPlaybackKeyPair "+arn {
 		t.Fatalf("authorization calls %s", got)
+	}
+	// A tagged import also needs TagResource on the new key.
+	tagged := map[string]any{"publicKeyMaterial": ivsExampleKey, "tags": map[string]any{"team": "a"}}
+	h.policy.deny = map[string]bool{"ivs:TagResource": true}
+	expect(t, h.ivsPost("ImportPlaybackKeyPair", tagged), 403, "AccessDeniedException")
+	h.policy.calls = nil
+	untagged := str(member(t, h.ivsPost("ImportPlaybackKeyPair", map[string]any{"publicKeyMaterial": ivsExampleKey}).body, "keyPair")["arn"])
+	if got := strings.Join(h.policy.calls, "|"); got != "simulator-admin ivs:ImportPlaybackKeyPair "+untagged {
+		t.Fatalf("authorization calls %s", got)
+	}
+	h.policy.deny, h.policy.calls = nil, nil
+	key := str(member(t, h.ivsPost("ImportPlaybackKeyPair", tagged).body, "keyPair")["arn"])
+	if got := strings.Join(h.policy.calls, "|"); got != "simulator-admin ivs:ImportPlaybackKeyPair "+key+"|simulator-admin ivs:TagResource "+key {
+		t.Fatalf("authorization calls %s", got)
+	}
+	for _, made := range []string{untagged, key} {
+		expect(t, h.ivsPost("DeletePlaybackKeyPair", map[string]any{"arn": made}), 200, "")
 	}
 	for _, c := range []struct {
 		op    string
@@ -275,4 +298,5 @@ func ivsTagRoutes(t *testing.T, h *harness) {
 		t.Fatalf("channel %v", got)
 	}
 	expect(t, h.rest("ivs", "GET", "/tags/"+escapeARN("arn:aws:ivs:us-east-1:000000000000:channel"), nil), 400, "ValidationException")
+	expect(t, h.rest("ivs", "GET", "/tags/"+escapeARN("arn:aws:ivs:us-east-1:000000000000:widget/abc"), nil), 404, "ResourceNotFoundException")
 }
