@@ -235,9 +235,5 @@ func LocalSocialEventPublish(ctx context.Context, tx *sql.Tx, topicARN, event st
 	if err == nil {
 		id, err = snsServicePublishTx(ctx, tx, topicARN, event, func(string) error { return nil })
 	}
-	var refused ssmFailure
-	if errors.As(err, &refused) {
-		return "", &catalog.EventDeliveryFailure{Reason: refused.code + ": " + refused.message}
-	}
-	return id, err
+	return id, deliveryRefusal(err)
 }

@@ -6685,7 +6685,10 @@
         "internal/aws/catalog/discovery_tasks.go",
         "internal/aws/catalog/lattice_targets.go",
         "internal/aws/inspector_functions.go",
-        "internal/aws/lattice_target.go"
+        "internal/aws/lattice_target.go",
+        "internal/aws/catalog/models/pipes.json",
+        "internal/aws/catalog/pipes.go",
+        "internal/aws/pipes_bridge.go"
       ],
       "mutants": [
         {

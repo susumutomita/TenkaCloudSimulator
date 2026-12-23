@@ -16864,6 +16864,10 @@
           "MessageRetentionPeriod": {
             "type": "string",
             "description": "Integer string60\u20131209600 seconds; default345600."
+          },
+          "RedrivePolicy": {
+            "type": "string",
+            "description": "JSON text with deadLetterTargetArn (an existing Standard queue of this Region) and maxReceiveCount (1 to 1000; default 10)."
           }
         },
         "additionalProperties": false,
@@ -16963,6 +16967,7 @@
                 "VisibilityTimeout",
                 "DelaySeconds",
                 "MessageRetentionPeriod",
+                "RedrivePolicy",
                 "ApproximateNumberOfMessages",
                 "ApproximateNumberOfMessagesNotVisible"
               ]

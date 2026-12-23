@@ -92,6 +92,9 @@ type Config struct {
 	// caller's transaction, and returns the SNS message ID. A topic that cannot
 	// take the event is an *EventDeliveryFailure.
 	SocialEventPublish func(ctx context.Context, tx *sql.Tx, topicARN, event string) (string, error)
+	// Pipes connects EventBridge Pipes to the native queues, topics, functions
+	// and roles. nil refuses every pipe.
+	Pipes              *PipesServices
 	ApplicationScaling func(context.Context, string, string, string, map[string]any) (map[string]any, string, error)
 	// Cloud9SessionUserID resolves only an issued same-team session for a live
 	// local IAM role generation in the environment transaction.

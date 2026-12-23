@@ -3374,6 +3374,18 @@
     "TagResource",
     "UntagResource"
   ],
+  "pipes": [
+    "CreatePipe",
+    "DeletePipe",
+    "DescribePipe",
+    "ListPipes",
+    "ListTagsForResource",
+    "StartPipe",
+    "StopPipe",
+    "TagResource",
+    "UntagResource",
+    "UpdatePipe"
+  ],
   "polly": [
     "DeleteLexicon",
     "DescribeVoices",

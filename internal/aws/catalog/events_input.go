@@ -40,9 +40,10 @@ var eventsReserved = map[string]bool{
 	"aws.events.event": true, "aws.events.event.json": true,
 }
 
-// eventsTemplateScan calls replace for every placeholder and reports whether
-// it stands inside a JSON string of the template.
-func eventsTemplateScan(template string, replace func(name string, inString bool) (string, error)) (string, error) {
+// eventsTemplateScan calls replace for every placeholder, which the expression
+// recognizes at its start, and reports whether it stands inside a JSON string
+// of the template.
+func eventsTemplateScan(template string, placeholder *regexp.Regexp, replace func(name string, inString bool) (string, error)) (string, error) {
 	var out strings.Builder
 	inString := false
 	for i := 0; i < len(template); i++ {
@@ -56,7 +57,7 @@ func eventsTemplateScan(template string, replace func(name string, inString bool
 			inString = !inString
 			out.WriteByte(c)
 		case c == '<':
-			match := eventsPlaceholder.FindStringSubmatch(template[i:])
+			match := placeholder.FindStringSubmatch(template[i:])
 			if match == nil {
 				out.WriteByte(c)
 				continue
@@ -72,6 +73,19 @@ func eventsTemplateScan(template string, replace func(name string, inString bool
 		}
 	}
 	return out.String(), nil
+}
+
+// eventsTemplateText is what a placeholder becomes: the JSON encoding of the
+// value; inside a string, the string itself or the JSON text without quotes.
+func eventsTemplateText(value any, inString bool) string {
+	if text, isString := value.(string); isString && inString {
+		return text
+	}
+	encoded := string(eventJSON(value))
+	if inString {
+		encoded = strings.ReplaceAll(encoded, `"`, "")
+	}
+	return encoded
 }
 
 // eventsCheckInput validates the input members of a target at PutTargets.
@@ -113,7 +127,7 @@ func eventsCheckInput(target map[string]any) error {
 	if !strings.HasPrefix(trimmed, "{") && !strings.HasPrefix(trimmed, "[") {
 		return invalid("InputTemplate must be a JSON object or array; plain text templates are not supported by the simulator.")
 	}
-	probe, err := eventsTemplateScan(template, func(name string, inString bool) (string, error) {
+	probe, err := eventsTemplateScan(template, eventsPlaceholder, func(name string, inString bool) (string, error) {
 		_, mapped := paths[name]
 		switch {
 		case !mapped && !eventsReserved[name]:
@@ -189,7 +203,7 @@ func eventsTargetBody(target map[string]any, c eventsInputContext) ([]byte, erro
 	}
 	paths, _ := transformer["InputPathsMap"].(map[string]any)
 	template, _ := transformer["InputTemplate"].(string)
-	body, err := eventsTemplateScan(template, func(name string, inString bool) (string, error) {
+	body, err := eventsTemplateScan(template, eventsPlaceholder, func(name string, inString bool) (string, error) {
 		var value any
 		switch name {
 		case "aws.events.rule-arn":
@@ -218,14 +232,7 @@ func eventsTargetBody(target map[string]any, c eventsInputContext) ([]byte, erro
 				return "", nil
 			}
 		}
-		if text, isString := value.(string); isString && inString {
-			return text, nil
-		}
-		encoded := string(eventJSON(value))
-		if inString {
-			encoded = strings.ReplaceAll(encoded, `"`, "")
-		}
-		return encoded, nil
+		return eventsTemplateText(value, inString), nil
 	})
 	if err != nil {
 		return nil, err
