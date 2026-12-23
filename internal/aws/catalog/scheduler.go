@@ -18,7 +18,7 @@ var eventBridgeScheduler = &Service{
 	Resources: []*Resource{
 		{Kind: "scheduleGroup", Shape: "GetScheduleGroupOutput", Summary: "ScheduleGroupSummary", ID: "name",
 			ARN:       "arn:{partition}:scheduler:{region}:{account}:schedule-group/{name}",
-			ARNMember: "Arn", NameMember: "Name", Unique: true, Limit: 500, Cascade: true, BuiltIn: []string{schedulerDefaultGroup},
+			ARNMember: "Arn", NameMember: "Name", Unique: true, Limit: 500, Cascade: true, TagOnCreate: "TagResource", BuiltIn: []string{schedulerDefaultGroup},
 			Generate: map[string]any{"ScheduleGroupArn": "$arn", "State": "ACTIVE", "CreationDate": "$now", "LastModificationDate": "$now"}},
 		{Kind: "schedule", Shape: "GetScheduleOutput", Summary: "ScheduleSummary", Parent: "scheduleGroup", ParentMember: "GroupName", ID: "name",
 			ARN:       "arn:{partition}:scheduler:{region}:{account}:schedule/{parentName}/{name}",

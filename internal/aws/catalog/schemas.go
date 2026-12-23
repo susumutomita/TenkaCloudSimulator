@@ -20,10 +20,10 @@ var eventBridgeSchemas = &Service{
 	Resources: []*Resource{
 		{Kind: "registry", Shape: "DescribeRegistryResponse", Summary: "RegistrySummary", ID: "name",
 			ARN:       "arn:{partition}:schemas:{region}:{account}:registry/{name}",
-			ARNMember: "RegistryArn", NameMember: "RegistryName", Unique: true, Limit: 10},
+			ARNMember: "RegistryArn", NameMember: "RegistryName", Unique: true, Limit: 10, TagOnCreate: "TagResource"},
 		{Kind: "schema", Shape: "DescribeSchemaResponse", Summary: "SchemaSummary", Parent: "registry", ID: "uuid",
 			ARN:       "arn:{partition}:schemas:{region}:{account}:schema/{parentName}/{name}",
-			ARNMember: "SchemaArn", NameMember: "SchemaName", Unique: true, Limit: 100, Cascade: true,
+			ARNMember: "SchemaArn", NameMember: "SchemaName", Unique: true, Limit: 100, Cascade: true, TagOnCreate: "TagResource",
 			Generate:        map[string]any{"RegistryName": "$parentName", "LastModified": "$now"},
 			ProjectResponse: schemasCountVersions},
 		// The ARN of a version is internal: the official one is that of the schema.

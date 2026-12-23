@@ -59,6 +59,9 @@ func TestSchemaRegistryKeepsEveryVersion(t *testing.T) {
 	call("DELETE", "/name/shop", nil, 400, "BadRequestException")
 	h.policy.deny["schemas:DeleteSchema arn:aws:schemas:us-east-1:000000000000:schema/shop/shop@Order"] = true
 	call("DELETE", order, nil, 403, "AccessDeniedException")
+	h.policy.deny["schemas:TagResource"] = true
+	call("POST", "/name/tagged", map[string]any{"tags": map[string]any{"team": "a"}}, 403, "AccessDeniedException")
+	call("POST", "/name/shop/schemas/name/tagged", map[string]any{"Type": "OpenApi3", "Content": `{"openapi":"3.0.0"}`, "tags": map[string]any{"team": "a"}}, 403, "AccessDeniedException")
 	clear(h.policy.deny)
 	call("DELETE", order, nil, 204, "")
 	call("DELETE", "/name/shop", nil, 204, "")

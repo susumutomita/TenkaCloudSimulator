@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"maps"
+	"strings"
 	"testing"
 	"time"
 )
@@ -116,20 +117,27 @@ func TestSchedulesSurviveStopsAndLoad(t *testing.T) {
 	update(nil)
 	f.at("2026-11-06T13:00:03Z", "work 2026-11-06T12:10:00Z ")
 
-	// New times go before a full batch of retries, and are late but not skipped.
+	// New times go before retries, which keep a share of each batch, and are late but not skipped.
 	f.broken = true
 	for n := range schedulerBatch {
 		expect(t, f.schedule("POST", fmt.Sprint("failing-", n), "at(2026-11-06T13:00:00)", nil), 200, "")
 	}
 	f.at("2026-11-06T13:00:04Z")
-	expect(t, f.schedule("POST", "well", "at(2026-11-06T13:00:06)", target("arn:aws:sqs:us-east-1:000000000000:well", nil)), 200, "")
+	for n := range schedulerBatch {
+		expect(t, f.schedule("POST", fmt.Sprint("well-", n), "at(2026-11-06T13:00:06)", target("arn:aws:sqs:us-east-1:000000000000:well", nil)), 200, "")
+	}
 	f.now, f.sent = f.now.Add(time.Hour), nil
 	f.worker.seen = f.now // The loop was busy all the time.
 	f.worker.invokeDue(context.Background())
-	if len(f.sent) != schedulerBatch || f.sent[0] != "well {} " {
+	if n := schedulerBatch - schedulerRetryShare; len(f.sent) != schedulerBatch || f.sent[n-1] != "well {} " || f.sent[n] == "well {} " {
 		t.Fatal(len(f.sent), f.sent)
 	}
-	f.worker.invokeDue(context.Background()) // The last retry.
+	f.worker.invokeDue(context.Background()) // The other new times and retries.
+	// The monotonic clock stands still while a host sleeps, so it must not be compared.
+	awake := &scheduleWorker{e: &Engine{store: f.engine.store, cfg: Config{Now: time.Now}}}
+	if awake.invokeDue(context.Background()); strings.Contains(awake.seen.String(), "m=") {
+		t.Fatal(awake.seen)
+	}
 
 	// An accepted event outlives a stop during the run of its function.
 	expect(t, f.schedule("POST", "function", "at(2026-11-06T13:00:00)", target("arn:aws:lambda:us-east-1:000000000000:function:tick", nil)), 200, "")
@@ -150,6 +158,10 @@ func TestSchedulesSurviveStopsAndLoad(t *testing.T) {
 			t.Fatal(ended, attempts["attempts"][0], err)
 		}
 	}
+
+	f.policy.deny["scheduler:TagResource"] = true
+	expect(t, f.rest("scheduler", "POST", "/schedule-groups/tagged", map[string]any{"Tags": []any{map[string]any{"Key": "team", "Value": "a"}}}), 403, "AccessDeniedException")
+	expect(t, f.rest("scheduler", "POST", "/schedule-groups/plain", nil), 200, "")
 
 	reserved := map[string]any{"EventBridgeParameters": map[string]any{"Source": "aws.ec2", "DetailType": "tick"}}
 	expect(t, f.schedule("POST", "reserved", "rate(1 hour)", target("arn:aws:events:us-east-1:000000000000:event-bus/orders", reserved)), 400, "ValidationException")

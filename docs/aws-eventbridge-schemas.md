@@ -4,7 +4,7 @@ Custom schema registries, their schemas and every version of a schema are stored
 
 ## Operations
 
-The IAM action has the name of the operation.
+The IAM action has the name of the operation. Creating a registry or a schema with tags also needs `schemas:TagResource`.
 
 | Operation | Resource |
 | --- | --- |

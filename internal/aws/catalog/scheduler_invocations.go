@@ -39,6 +39,7 @@ const (
 	schedulerPrecision    = time.Minute // documented precision: an invocation may start 60 seconds late
 	schedulerMaxBackoff   = 10 * time.Minute
 	schedulerBatch        = 100  // attempts of one tick
+	schedulerRetryShare   = 10   // attempts of one tick kept for retries
 	schedulerHistory      = 1000 // kept attempt records per Region
 	schedulerListMax      = 100
 	schedulerEvents       = 1000          // accepted Lambda events whose run has not ended
@@ -222,15 +223,19 @@ type scheduleWorker struct {
 }
 
 // invokeDue makes one attempt for every due invocation, up to a batch: new
-// ones before retries, so that failing targets delay no other schedule. An
-// attempt that the store cannot record is undone and made again.
+// ones before retries, so that failing targets delay no other schedule, with a
+// share of the batch kept for retries, so that these always end. An attempt
+// that the store cannot record is undone and made again.
 func (w *scheduleWorker) invokeDue(ctx context.Context) {
-	now := w.e.cfg.Now()
+	// Wall time without the monotonic clock, which stands still while a host sleeps.
+	now := w.e.cfg.Now().Round(0)
 	if now.Sub(w.seen) > schedulerPrecision {
 		w.since = now // The process has started, or its host was suspended.
 	}
-	defer func() { w.seen = w.e.cfg.Now() }()
-	rows, err := w.e.store.db.QueryContext(ctx, "SELECT schedule, scheduled FROM aws_scheduler_invocations WHERE due<=? ORDER BY attempts>0, due LIMIT ?", now.UnixMilli(), schedulerBatch)
+	defer func() { w.seen = w.e.cfg.Now().Round(0) }()
+	rows, err := w.e.store.db.QueryContext(ctx, `SELECT schedule, scheduled FROM
+ (SELECT schedule, scheduled, due, attempts>0 AS retry, row_number() OVER (PARTITION BY attempts>0 ORDER BY due) AS place FROM aws_scheduler_invocations WHERE due<=?1)
+ ORDER BY place > CASE WHEN retry THEN ?2 ELSE ?3-?2 END, retry, due LIMIT ?3`, now.UnixMilli(), schedulerRetryShare, schedulerBatch)
 	if err != nil {
 		return
 	}

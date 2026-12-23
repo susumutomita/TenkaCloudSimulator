@@ -9,7 +9,7 @@ Schedules and schedule groups are stored in the team's SQLite database, and a wo
 | [CreateSchedule](https://docs.aws.amazon.com/scheduler/latest/APIReference/API_CreateSchedule.html), [UpdateSchedule](https://docs.aws.amazon.com/scheduler/latest/APIReference/API_UpdateSchedule.html) | the action of the same name, and `iam:PassRole` on `Target.RoleArn` | `schedule/{group}/{name}` |
 | [GetSchedule](https://docs.aws.amazon.com/scheduler/latest/APIReference/API_GetSchedule.html), [DeleteSchedule](https://docs.aws.amazon.com/scheduler/latest/APIReference/API_DeleteSchedule.html) | the action of the same name | `schedule/{group}/{name}` |
 | [ListSchedules](https://docs.aws.amazon.com/scheduler/latest/APIReference/API_ListSchedules.html), [ListScheduleGroups](https://docs.aws.amazon.com/scheduler/latest/APIReference/API_ListScheduleGroups.html) | the action of the same name | `*` |
-| [CreateScheduleGroup](https://docs.aws.amazon.com/scheduler/latest/APIReference/API_CreateScheduleGroup.html), [GetScheduleGroup](https://docs.aws.amazon.com/scheduler/latest/APIReference/API_GetScheduleGroup.html) | the action of the same name | `schedule-group/{name}` |
+| [CreateScheduleGroup](https://docs.aws.amazon.com/scheduler/latest/APIReference/API_CreateScheduleGroup.html), [GetScheduleGroup](https://docs.aws.amazon.com/scheduler/latest/APIReference/API_GetScheduleGroup.html) | the action of the same name; `scheduler:TagResource` too when a group is created with tags | `schedule-group/{name}` |
 | [DeleteScheduleGroup](https://docs.aws.amazon.com/scheduler/latest/APIReference/API_DeleteScheduleGroup.html) | `scheduler:DeleteScheduleGroup`, and `scheduler:DeleteSchedule` on every schedule in the group | `schedule-group/{name}` |
 | [TagResource](https://docs.aws.amazon.com/scheduler/latest/APIReference/API_TagResource.html), [UntagResource](https://docs.aws.amazon.com/scheduler/latest/APIReference/API_UntagResource.html), [ListTagsForResource](https://docs.aws.amazon.com/scheduler/latest/APIReference/API_ListTagsForResource.html) | the action of the same name | `schedule-group/{name}` (schedules have no tags) |
 
@@ -28,7 +28,7 @@ Every Region has the group `default`, which is used when a schedule names no gro
 
 The worker looks once per second, within the documented precision of 60 seconds. A time that came while the simulator was stopped or its host suspended is not replayed: it is recorded as `SKIPPED` and the schedule goes on with its next time. A schedule whose last time was skipped is kept; updating it while it is enabled invokes a skipped `at` time at once.
 
-The worker makes at most 100 attempts per second, new times before retries. Under more load a time is invoked late and never skipped, as AWS [describes for its invocation quota](https://docs.aws.amazon.com/scheduler/latest/UserGuide/scheduler-quotas.html).
+The worker makes at most 100 attempts per second, new times before retries; 10 of them are kept for retries, so that these always end. Under more load a time is invoked late and never skipped, as AWS [describes for its invocation quota](https://docs.aws.amazon.com/scheduler/latest/UserGuide/scheduler-quotas.html).
 
 ## Targets
 
