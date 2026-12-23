@@ -497,11 +497,13 @@ type settingOutcome struct {
 
 // meant returns the kept settings that a request names, because the emulator can
 // lack another one that nobody has deleted. If the request creates a setting that
-// is not kept yet, created is that one. The value is the one that it sets.
+// is not kept yet, created is that one. The value is the one that it sets. A role
+// that only creates a missing parameter sets none: the emulator has the kept one.
 func (k *keptSettings) meant(s sdkSignature, target string, body []byte) (kept []setting, created *setting, value string) {
 	var input struct {
 		Name, Value, ResourceId, ResourceType string
 		Names                                 []string
+		Overwrite                             bool
 	}
 	if s.service == "ssm" && json.Unmarshal(body, &input) != nil {
 		return nil, nil, ""
@@ -521,6 +523,9 @@ func (k *keptSettings) meant(s sdkSignature, target string, body []byte) (kept [
 		created = &setting{Service: "shield", Region: shieldRegion}
 	case strings.HasSuffix(target, ".PutParameter"):
 		created = &setting{Service: "ssm", Region: s.region, Name: input.Name}
+	}
+	if s.key != "TCSIMOPERATOR" && !input.Overwrite {
+		input.Value = ""
 	}
 	return kept, created, input.Value
 }
@@ -563,11 +568,14 @@ var errMissingSetting = errors.New("the AWS Emulator does not have it")
 
 // readBack removes the copy of a missing setting only if a request deleted it.
 // The emulator can lose one in other ways, such as a start of its own. What a
-// deletion leaves in the emulator is no news: it can be another parameter.
+// deletion leaves in the emulator is no news: it can be another parameter. After
+// a deletion that succeeded, even what has the name now is another one.
 func (k *keptSettings) readBack(ctx context.Context, s setting, o settingOutcome) error {
 	present := true
 	var err error
-	if s.Service == "shield" {
+	if o.deletion && o.status == http.StatusOK {
+		err = errMissingSetting
+	} else if s.Service == "shield" {
 		var state struct{ SubscriptionState string }
 		err = k.emulator.jsonCall(ctx, s.Region, s.Service, cognitoMedia, shieldTarget+"GetSubscriptionState", map[string]any{}, &state)
 		if err == nil && state.SubscriptionState != "ACTIVE" {
