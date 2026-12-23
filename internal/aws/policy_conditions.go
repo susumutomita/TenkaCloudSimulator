@@ -47,6 +47,9 @@ func (s roleStatement) plain() bool {
 
 var policyVariable = regexp.MustCompile(`\$\{([^},]+)`)
 
+// defaultValue recognizes a variable that has one, such as ${aws:userid, 'a'}.
+var defaultValue = regexp.MustCompile(`\$\{[^}]*,`)
+
 // roleStatements reads the statements of a document.
 func roleStatements(document string) ([]roleStatement, error) {
 	var policy struct {
@@ -442,11 +445,13 @@ func stackViews(caller map[string]contextEntry, present, next []provision.Subjec
 		if sender := name + ".amazonaws.com"; name != "" && !slices.Contains(senders, sender) {
 			senders = append(senders, sender)
 		}
-		regional := name != "" && globalServices[name] == "" && !slices.Contains(informedServices, name)
-		if regional && (subject.Elsewhere || slices.Contains(severalRegions, subject.Type)) {
-			abroad = true
-			for _, service := range slices.Concat(subject.Asks, []string{name}) {
+		several := subject.Elsewhere || slices.Contains(severalRegions, subject.Type)
+		if several && name != "" && !slices.Contains(informedServices, name) {
+			for _, service := range subject.Asks {
 				distributed[service] = true
+			}
+			if globalServices[name] == "" { // Such a service itself has one Region.
+				abroad, distributed[name] = true, true
 			}
 		}
 		foreignKey = foreignKey || subject.Reads == "kms"
@@ -672,8 +677,9 @@ func (s *serviceViews) settle(service string, statements []roleStatement, grante
 		}
 		for k, i := range asked {
 			// Nobody knows which resources a variable names. Without its value, the
-			// emulator finds none. Only for an Allow with Resource, that gives less.
-			if !holds[k] || len(statements[i].variables) == 0 || statements[i].allow && statements[i].field == "Resource" {
+			// emulator finds none, or those of its default value. So only an Allow
+			// with Resource and without such a value gives less.
+			if !holds[k] || len(statements[i].variables) == 0 || statements[i].allow && statements[i].field == "Resource" && !defaultValue.MatchString(statements[i].resources) {
 				applies[i][j] = holds[k]
 			}
 		}

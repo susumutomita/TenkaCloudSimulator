@@ -21,7 +21,7 @@ import (
 // here, because foreignKey finds these.
 var senders = map[string]string{
 	"cloudwatch": `ARCZonalShift::ZonalAutoshiftConfiguration ApplicationAutoScaling::ScalableTarget AutoScaling::AutoScalingGroup
-		AutoScalingPlans::ScalingPlan Cassandra::Keyspace Cassandra::Table Route53::HealthCheck
+		AutoScalingPlans::ScalingPlan Cassandra::Keyspace Cassandra::Table Route53::HealthCheck/AlarmIdentifier
 		StepFunctions::StateMachineAlias`,
 	"cognito-identity": `APIPortal::Portal RUM::AppMonitor`,
 	"cognito-idp": `APIPortal::Portal ElasticLoadBalancingV2::Listener/AuthenticateCognitoConfig
@@ -66,9 +66,9 @@ const hiddenKeys = `Bedrock::AutomatedReasoningPolicyVersion Cognito::UserPoolDo
 
 // hiddenRoles are the types that can pass a role that no property names, such as
 // one in a text, in a list of names and values or in another resource.
-const hiddenRoles = `ApiGateway::RestApi/BodyS3Location Cognito::UserPoolReplica DataPipeline::Pipeline ECS::Daemon
-	ElasticBeanstalk::ConfigurationTemplate ElasticBeanstalk::Environment Logs::AccountPolicy OSIS::Pipeline
-	ObservabilityAdmin::TelemetryPipelines SSM::Document`
+const hiddenRoles = `ApiGateway::RestApi/BodyS3Location Cognito::UserPoolReplica Config::ConformancePack
+	Config::OrganizationConformancePack DataPipeline::Pipeline ECS::Daemon ElasticBeanstalk::ConfigurationTemplate
+	ElasticBeanstalk::Environment Logs::AccountPolicy OSIS::Pipeline ObservabilityAdmin::TelemetryPipelines SSM::Document`
 
 // listed reports whether a list has the type of a resource.
 func listed(list, kind string, properties map[string]any) bool {

@@ -157,8 +157,8 @@ func (v Values) parents(kind string, properties map[string]any) []string {
 }
 
 // regionProperty recognizes a property that names a Region. A colon is in the
-// condition key of a policy.
-var regionProperty = regexp.MustCompile(`(?i)^[^:]*region[^:]*$`)
+// condition key of a policy. A regional certificate or domain is no Region.
+var regionProperty = regexp.MustCompile(`^(?i:[^:]*region)([^:a]|a[^:l]|$)[^:]*$`)
 
 var regionName = regexp.MustCompile(`^[a-z]+(-[a-z]+)+-[0-9]+$`)
 

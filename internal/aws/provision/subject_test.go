@@ -54,6 +54,8 @@ Resources:
   Guests: {Type: AWS::EC2::LaunchTemplate, Properties: {LaunchTemplateData: {IamInstanceProfile: {Arn: p}}}}
   Gate: {Type: AWS::ApiGateway::Method, Properties: {Integration: {Credentials: r}}}
   Room: {Type: AWS::ElasticBeanstalk::Environment}
+  Laws: {Type: AWS::Config::ConformancePack, Properties: {TemplateBody: r}}
+  Orders: {Type: AWS::Config::OrganizationConformancePack, Properties: {TemplateS3Uri: r}}
   Remote: {Type: AWS::ApiGateway::RestApi, Properties: {BodyS3Location: {Bucket: b}}}
   Local: {Type: AWS::ApiGateway::RestApi}
   Own: {Type: 'Custom::Thing', Properties: {Role: r}}
@@ -110,6 +112,8 @@ Resources:
 		"Guests":    `"AWS::EC2::LaunchTemplate","Tags":` + none + `,"Parents":null,"PassedTo":"unknown"`,
 		"Gate":      `"AWS::ApiGateway::Method","Tags":` + none + `,"Parents":null,"PassedTo":"unknown"`,
 		"Room":      `"AWS::ElasticBeanstalk::Environment","Tags":` + none + `,"Parents":null,"PassedTo":"unknown"`,
+		"Laws":      `"AWS::Config::ConformancePack","Tags":` + none + `,"Parents":null,"PassedTo":"unknown"`,
+		"Orders":    `"AWS::Config::OrganizationConformancePack","Tags":` + none + `,"Parents":null,"PassedTo":"unknown"`,
 		"Remote":    `"AWS::ApiGateway::RestApi","Tags":` + none + `,"Parents":null,"PassedTo":"unknown"`,
 		"Local":     `"AWS::ApiGateway::RestApi","Tags":` + none + `,"Parents":null,"PassedTo":""`,
 		"Own":       `"Custom::Thing","Tags":` + none + `,"Parents":null,"PassedTo":""`,
@@ -226,6 +230,7 @@ func TestATemplateTellsWhichServicesAskOthers(t *testing.T) {
 		`"AWS::ImageBuilder::DistributionConfiguration"`:    "ecr ssm",
 		`"AWS::RUM::AppMonitor"`:                            "cognito-identity dynamodb logs",
 		`"AWS::RDS::DBInstance"`:                            "",
+		`"AWS::Route53::HealthCheck"`:                       "",
 		`"AWS::RDS::DBInstance","Properties":{"Rules":[{"ManageMasterUserPassword":true}]}`: "secretsmanager",
 	} {
 		parsed, err := Parse([]byte(`{"Resources":{"A":{"Type":`+resource+`}}}`), "us-east-1")
@@ -262,6 +267,9 @@ func TestATemplateTellsWhichRequestsLeaveItsRegion(t *testing.T) {
 		"the condition of a policy":  {`{"Condition":{"StringEquals":{"aws:RequestedRegion":"eu-west-1"}}}`, false},
 		"no value for such a name":   {`{"Region":{"Ref":"AWS::NoValue"}}`, false},
 		"an object with such a name": {`{"RegionSettings":{"Name":"eu-west-1"}}`, false},
+		"a regional certificate":     {`{"RegionalCertificateArn":{"Ref":"Secret"}}`, false},
+		"one in regional settings":   {`{"RegionalSettings":[{"RegionalCopyRegion":"eu-west-1"}]}`, true},
+		"one that is allowed":        {`{"RegionAllowed":"eu-west-1"}`, true},
 	} {
 		parsed, err := Parse([]byte(`{"Parameters":{"Key":{"Type":"String"},"Secret":{"Type":"String"}},"Conditions":{"Live":{"Fn::Equals":["a","a"]},"Hidden":{"Fn::Equals":[{"Ref":"Secret"},"a"]}},
 			"Resources":{"A":{"Type":"AWS::SNS::Subscription","Properties":{"Rules":`+test.properties+`}}}}`), "us-east-1")
