@@ -236,11 +236,12 @@ const branch = (stream, bytes) => {
   const reasons = new Map();
   const cancelled = deferred();
   let reading = false;
+  let last;
   const each = run => controllers.forEach((controller, at) => { if (!reasons.has(at)) run(controller, at); });
   const pull = () => {
     if (reading) return; // The chunk is for both.
     reading = true;
-    reader.read().then(({value, done}) => {
+    last = reader.read().then(({value, done}) => {
       reading = false;
       if (done) {
         each(controller => controller.close());
@@ -250,7 +251,8 @@ const branch = (stream, bytes) => {
       each(controller => controller.enqueue(value));
     }, nothing);
   };
-  reader.closed.catch(error => {
+  reader.closed.catch(async error => {
+    await last; // The chunk before the failure comes first.
     each(controller => controller.error(error));
     cancelled.resolve();
   });

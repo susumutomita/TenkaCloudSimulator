@@ -38,6 +38,24 @@ const collect = async source => {
   for await (const chunk of source) list.push(plain(chunk));
   return list;
 };
+// What both branches of a source see that enqueues and fails in one turn.
+const lastChunk = async split => {
+  const read = async branch => {
+    const seen = [];
+    seen.push(await outcome(async () => { for await (const chunk of branch) seen.push(plain(chunk)); }));
+    return seen;
+  };
+  let controller;
+  const late = split(new ReadableStream({start(one) { controller = one; }})).map(read);
+  await pause();
+  controller.enqueue(bytes("a"));
+  controller.error(new RangeError("broken"));
+  const early = split(new ReadableStream({async pull(one) {
+    one.enqueue(bytes("b"));
+    throw new RangeError("broken");
+  }}, {highWaterMark: 0})).map(read);
+  return Promise.all([...late, ...early]);
+};
 const form = (...entries) => {
   const result = new FormData();
   for (const entry of entries) result.append(...entry);
@@ -646,6 +664,12 @@ const streams = {
     controller.error(new RangeError("broken"));
     return Promise.all(reads);
   },
+  "tee gives both branches the chunk before a failure": () => lastChunk(source => source.tee()),
+  "Response.clone gives both bodies the chunk before a failure": () => lastChunk(source => {
+    const response = new Response(source);
+    const {body} = response.clone();
+    return [response.body, body];
+  }),
   "for await reads to the end and lets go": async () => {
     const source = counter(3);
     return [await collect(source), source.locked];
