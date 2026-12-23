@@ -71,9 +71,11 @@ Enter the single-use code from `$parent/idp/login-code` at the IdP.
 The command serves only the IdP and does not contact the SP. It stops
 after ten minutes or on interrupt and removes its two temporary files
 and the child directory. If you replaced one of the two files, the command
-leaves it and the directory in place and reports it. It cleans up in the
-same way when nothing reads its standard output any more. It does not provide single logout. Remove any
-registration you made in the SP when the test ends.
+leaves it and the directory in place and reports it. It also cleans up,
+and exits with an error, if nothing reads its standard output when it
+prints a record. A reader that leaves after the last record does not stop
+the command. It does not provide single logout. Remove any registration
+you made in the SP when the test ends.
 
 ### Publish metadata before the service provider exists
 

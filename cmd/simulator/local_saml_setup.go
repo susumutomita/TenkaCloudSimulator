@@ -425,6 +425,11 @@ func runLocalSAMLSetupWithListener(parent context.Context, args []string, output
 	if cfg.preToken || cfg.scopes != nil {
 		subject, email = idp.Public().ObjectID, idp.Public().Email()
 	}
+	// A sign-in also writes to the run directory, so the first write comes
+	// before the listeners start.
+	if err := workspace.write("local-ca.pem", ca); err != nil {
+		return err
+	}
 	hosted.serve(pair.Browser, leaves[1])
 	entra.serve(idp, leaves[2])
 	if _, err := localSSOGet(ctx, httpClient, sp.MetadataURL); err != nil {
@@ -455,9 +460,6 @@ func runLocalSAMLSetupWithListener(parent context.Context, args []string, output
 	scope := "openid email"
 	if cfg.scopes != nil {
 		scope = strings.Join(cfg.scopes, " ")
-	}
-	if err := workspace.write("local-ca.pem", ca); err != nil {
-		return err
 	}
 	if !cfg.interactive {
 		if err := workspace.write(signInCodeFile, []byte(code+"\n")); err != nil {
