@@ -258,6 +258,10 @@ func ampRulesWritten(q *request, tx *sql.Tx, r *row) error {
 	if err := tx.QueryRowContext(q.ctx, "SELECT coalesce(max(evaluated_ms),0) FROM aws_amp_rule_groups WHERE namespace=?", r.ARN).Scan(&last); err != nil {
 		return err
 	}
+	// The former version is not evaluated again, so its state must not use up the team's bound. The times stay for the next change.
+	if _, err := tx.ExecContext(q.ctx, "UPDATE aws_amp_rule_groups SET state='[]' WHERE namespace=?", r.ARN); err != nil {
+		return err
+	}
 	// After the clock went back, the last evaluation is in its future.
 	at := max(q.ampStarted.UnixMilli(), min(last, q.now().UnixMilli()))
 	r.Document["modifiedAt"] = time.UnixMilli(at).UTC().Format(time.RFC3339Nano)
@@ -464,7 +468,8 @@ func (p *ampPass) run(ctx context.Context, g *ampGroup, r *ampRun, budget *int) 
 	}
 	for key := range before {
 		if _, still := live[key]; !still {
-			// Another rule may return the series now; then its sample stays.
+			// Another rule may return the series now; then its sample stays. As in
+			// Prometheus, a later rule of the group cannot replace the marker.
 			p.record(key, ampPoint{at, ampStaleBits})
 		}
 	}

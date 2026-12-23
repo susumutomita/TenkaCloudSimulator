@@ -141,6 +141,12 @@ func TestManagedPrometheusRecordingRulesAndRanges(t *testing.T) {
 	if got := ampCount(t, h, "aws_amp_recorded_series"); got != ampRecordedSeries-1 {
 		t.Fatal(got, "recorded series are stored")
 	}
+	// The state of a replaced rules file does not use up the bound of the team either, also when no group follows it.
+	expect(t, h.rest("amp", "PUT", "/workspaces/"+id+"/rulegroupsnamespaces/ops", map[string]any{"data": ampB64("groups: []\n")}), 202, "")
+	var bytes int
+	if err := h.db.QueryRow("SELECT coalesce(sum(length(state)),0) FROM aws_amp_rule_groups").Scan(&bytes); err != nil || bytes > 2 {
+		t.Fatal(bytes, "bytes of rule state are stored", err)
+	}
 	expect(t, h.rest("amp", "DELETE", "/workspaces/"+id, nil), 202, "")
 	if left := ampCount(t, h, "aws_amp_recorded_series") + ampCount(t, h, "aws_amp_recorded_samples") + ampCount(t, h, "aws_amp_rule_groups"); left != 0 {
 		t.Fatal(left, "rows survived the workspace")
