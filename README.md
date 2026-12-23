@@ -339,6 +339,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [Bigtable tables with real rows, filters and garbage collection through REST (gRPC client libraries do not connect)](docs/gcp-bigtable.md),
   [Media CDN services, origins and keysets with a local path that routes, checks signatures and caches](docs/gcp-media-cdn.md),
   [Dataflow jobs of the classic template Word_Count over Cloud Storage objects](docs/gcp-dataflow.md),
+  [Earth Engine images from GeoTIFF objects, with expressions and region statistics over their pixels](docs/gcp-earth-engine.md),
   [Google Cloud console](docs/gcp-console.md),
   [saved Compute Engine global operations](docs/gcp-catalog.md#console-and-api-reference),
   [Azure console](docs/azure-console.md),

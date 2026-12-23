@@ -54,6 +54,10 @@ The project owner can open **Media CDN**, create services, origins and keysets, 
 
 The project owner can open **Dataflow**, launch a job of the template Word_Count over Cloud Storage objects, follow its messages and metrics, and cancel it. [Dataflow operations and limits](gcp-dataflow.md)
 
+## Earth Engine
+
+The project owner can open **Earth Engine**, create folders, import a GeoTIFF object as an image, and read the values and statistics of a region of a band or of a normalized difference. There is no map and no public data catalog. [Earth Engine operations and limits](gcp-earth-engine.md)
+
 ## Shell, language and integration
 
 ```jsx
