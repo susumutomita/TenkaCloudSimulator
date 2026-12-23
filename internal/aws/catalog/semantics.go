@@ -1540,6 +1540,18 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	return q.output(r, parent), nil
 }
 
+// member is the stored member that a request member writes.
+func (res *Resource) member(key string) string {
+	if alias, ok := res.Aliases[key]; ok {
+		return alias
+	}
+	return key
+}
+
+func (res *Resource) exists(name string) error {
+	return &fault{kind: "conflict", message: fmt.Sprintf("The %s %s already exists.", res.Kind, name)}
+}
+
 func insertNewResource(tx *sql.Tx, res *Resource, r *row, parent *row) error {
 	limit := res.liveLimit()
 	count, err := countKind(tx, r.Service, r.Region, r.Kind, r.Parent)
@@ -1567,7 +1579,7 @@ func insertNewResource(tx *sql.Tx, res *Resource, r *row, parent *row) error {
 			return err
 		}
 		if taken {
-			return &fault{kind: "conflict", message: fmt.Sprintf("The %s %s already exists.", res.Kind, r.Name)}
+			return res.exists(r.Name)
 		}
 	}
 	if err := parentAlive(tx, parent); err != nil {
@@ -1661,6 +1673,45 @@ func (q *request) prepareUpdateDocument(r row, parent *row) (row, error) {
 		return row{}, err
 	}
 	return r, nil
+}
+
+// rename stores the name that an update wrote into the document as the name of
+// the resource, which lookups and the uniqueness rule use. A row that an
+// earlier version renamed only in its document is corrected by the next update
+// that can write the name, unless another resource has taken that name since.
+func (q *request) rename(tx *sql.Tx, res *Resource, r *row) error {
+	if res.NameMember == "" || res.Singleton || !slices.ContainsFunc(q.op.Fields, func(key string) bool { return res.member(key) == res.NameMember }) {
+		return nil
+	}
+	name, _ := r.Document[res.NameMember].(string)
+	if name == "" {
+		name = r.ID
+	}
+	if name == r.Name {
+		return nil
+	}
+	if res.Unique {
+		taken, err := nameTaken(tx, r.Service, r.Region, r.Kind, r.Parent, name)
+		if err != nil {
+			return err
+		}
+		if taken {
+			previous, err := findARN(tx, r.Service, r.ARN)
+			if err != nil {
+				return err
+			}
+			if previous.Document[res.NameMember] == name {
+				return nil // The update keeps the name that an earlier version wrote.
+			}
+			if r.Service == "dms" {
+				// The modify operations document no error for a used name.
+				return dmsState("The %s %s already exists.", res.Kind, name)
+			}
+			return res.exists(name)
+		}
+	}
+	r.Name = name
+	return exactlyOne(tx.Exec("UPDATE aws_catalog_resources SET name=? WHERE service=? AND arn=? AND seq=? AND generation=?", name, r.Service, r.ARN, r.Seq, r.Generation))
 }
 
 func (q *request) update() (map[string]any, error) {
@@ -1783,12 +1834,11 @@ func (q *request) update() (map[string]any, error) {
 				return err
 			}
 		}
+		if err := q.rename(tx, res, &r); err != nil {
+			return err
+		}
 		if r.Service == "billingconductor" && r.Kind == "pricingPlan" {
-			if err := q.updateConductorPlanName(tx, r); err != nil {
-				return err
-			}
 			r.Document["LastModifiedTime"] = q.now().Unix()
-			r.Name = dataText(r.Document["Name"])
 		}
 		if r.Service == "billingconductor" {
 			q.expectConductorRow(r, r.Generation+1)

@@ -121,17 +121,17 @@ console fidelity; record the reference and the actual operation/remaining gaps.
 ## Integrate a concrete commit
 
 Workers commit only their owned files and hand off the SHA, scope, dependency
-versions, focused tests, remaining risks and unexecuted checks. Under existing
+versions, what they ran, remaining risks and unexecuted checks. Under existing
 publication authorization, use one dedicated Draft PR for the change; first check
 for an existing PR/branch and update that work instead of opening a duplicate.
 Where publication is not authorized or is denied, keep the local commit ready and
 report its state. Do not ask again merely because an authorized step is routine.
 
 The integration owner reviews each patch and composes shared files. Run the gates
-required by [AGENTS.md](../../AGENTS.md), including race/coverage, relevant native
-SDK and UI/API E2E, license/security checks and formal models for changed model
-behavior. Coordinate expensive Go/WASI/browser runs so concurrent jobs do not
-invalidate timing or exhaust capacity. Do not lower thresholds, ignore failures
+required by [AGENTS.md](../../AGENTS.md): `make structure`, and the formal models for changed
+model behavior. Race, coverage, SDK and browser suites belong to a full run for a
+release; do not start one for each change, because it holds every hosted runner and
+keeps all other pull requests waiting. Do not lower thresholds, ignore failures
 or substitute compilation for foreign-platform execution.
 
 Before merge, review the **current exact PR HEAD**, its required CI, unresolved

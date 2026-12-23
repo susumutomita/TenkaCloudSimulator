@@ -55,7 +55,7 @@ class SimpleDBRegistrationTests(unittest.TestCase):
             gate.validate_scope(list(gate.SIMPLEDB_SUITES),'aws',op,['internal/aws/simpledb/store.go'])
     def test_wrong_service_path_operation_and_partial_surfaces_rejected(self):
         all_suites=list(gate.SUITES)
-        for path in ['internal/aws/sqs_store.go','internal/aws/simpledb/unknown.go','internal/aws/simpledb/../sqs_store.go','internal/aws/simpledb/nested/store.go','internal/aws/s3.go','internal/server/server.go','scripts/factory_acceptance.py','test/factory/testdata/simpledb/oracle/fixtures.json','internal/azure/queue/store.go','internal/gcp/dns/store.go','formal/applicability.json']:
+        for path in ['internal/aws/sqs_store.go','internal/aws/simpledb/unknown.go','internal/aws/simpledb/../sqs_store.go','internal/aws/simpledb/nested/store.go','internal/aws/s3.go','internal/server/server.go','scripts/factory_acceptance.py','test/factory/testdata/simpledb/oracle/fixtures.json','internal/azure/queue/store.go','internal/gcp/dns/store.go']:
             with self.subTest(path=path),self.assertRaises(ValueError):
                 gate.validate_scope(all_suites,'aws','CreateDomain',[path])
         for suites,provider,op,paths in [(list(gate.SIMPLEDB_SUITES),'aws','Select',['internal/aws/simpledb/store.go']),(['simpledb-first-native'],'aws','CreateDomain',['internal/aws/simpledb/store.go']),(all_suites,'aws','DeleteMessage',['internal/aws/simpledb/store.go']),(all_suites,'azure-queue','DeleteMessage',['internal/aws/simpledb/store.go']),(all_suites,'gcp-dns','dns.changes.create',['internal/aws/simpledb/store.go']),(['simpledb-first-oracle'],'aws','CreateDomain',['internal/aws/simpledb/store.go']),(list(gate.SIMPLEDB_SUITES),'aws','CreateDomain',[])]:

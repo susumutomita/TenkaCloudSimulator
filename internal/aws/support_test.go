@@ -38,6 +38,7 @@ type tideAccount struct {
 	status     string            // of the parameter in that stack
 	lost       string            // the change about which a caller gets no answer
 	before     func()            // what happens before a change
+	reused     map[string]any    // the parameter that takes the name of a deleted one
 }
 
 func newTideAccount(t *testing.T) *tideAccount {
@@ -143,6 +144,9 @@ func (a *tideAccount) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		delete(a.parameters, region+name)
+		if a.reused != nil {
+			a.parameters[region+name] = a.reused
+		}
 		answer(map[string]any{})
 	case "DeleteParameters":
 		deleted, invalid := []string{}, []string{}
@@ -756,6 +760,107 @@ func TestAValueThatCannotBeReadBack(t *testing.T) {
 	}
 }
 
+// A request that creates a parameter only if it is missing. For a role, the kept
+// setting is never missing, so its value stays the one of another parameter. The
+// operator can create the setting again in an emulator that has lost it.
+func TestAValueForAMissingParameter(t *testing.T) {
+	for caller, want := range map[string]string{"ASIACALLER01": "spring-tide", "TCSIMOPERATOR": "neap-tide"} {
+		t.Run(caller, func(t *testing.T) {
+			directory := filepath.Join(t.TempDir(), "support")
+			account := newTideAccount(t)
+			routes, call := account.start(directory)
+			put := func(caller, value string, overwrite bool) int {
+				return call(caller, "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Type": "SecureString", "Value": value, "Overwrite": overwrite})
+			}
+			put("TCSIMOPERATOR", "spring-tide", false)
+			account.mu.Lock()
+			clear(account.parameters)
+			account.refuse["DescribeParameters"] = "ThrottlingException"
+			if caller == "ASIACALLER01" {
+				// The simulator itself puts the setting first. The next answer is lost.
+				account.before = func() {
+					account.mu.Lock()
+					defer account.mu.Unlock()
+					account.lost = "PutParameter"
+				}
+			}
+			account.mu.Unlock()
+			if status := put(caller, "placeholder", false); status != map[string]int{"ASIACALLER01": http.StatusBadGateway, "TCSIMOPERATOR": http.StatusOK}[caller] {
+				t.Errorf("HTTP %d", status)
+			}
+			account.mu.Lock()
+			if n := len(slices.DeleteFunc(slices.Clone(account.calls), func(one string) bool { return one != "PutParameter" })); n != map[string]int{"ASIACALLER01": 3, "TCSIMOPERATOR": 2}[caller] {
+				t.Errorf("%d requests: %v", n, account.calls)
+			}
+			// A role's emulator starts again, and a function creates its own parameter.
+			account.before, account.lost = nil, ""
+			account.parameters["us-east-1/tide/key"] = map[string]any{"Name": "/tide/key", "Type": "SecureString", "Value": "placeholder"}
+			clear(account.refuse)
+			account.mu.Unlock()
+			put("ASIACALLER01", "neap-tide", true)
+			routes.Close()
+			next := newTideAccount(t)
+			routes, _ = next.start(directory)
+			routes.settings.wait(t.Context())
+			if got := next.parameters["us-east-1/tide/key"]["Value"]; got != want {
+				t.Errorf("the next start has %v, want %s", got, want)
+			}
+		})
+	}
+}
+
+// A deletion that succeeded needs no look at the emulator, which can fail or
+// find another parameter with the name.
+func TestADeletionNeedsNoReading(t *testing.T) {
+	const operator, role = "TCSIMOPERATOR", "ASIACALLER01"
+	for name, test := range map[string]struct {
+		caller string
+		reused bool
+	}{
+		"the emulator does not answer a role": {role, false}, "the emulator does not answer the operator": {operator, false},
+		"a function reuses the name after a role": {role, true}, "a function reuses the name after the operator": {operator, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			directory := filepath.Join(t.TempDir(), "support")
+			account := newTideAccount(t)
+			routes, call := account.start(directory)
+			input := map[string]any{"Name": "/tide/key", "Type": "SecureString", "Value": "spring-tide"}
+			call(operator, "ssm", "us-east-1", "PutParameter", input)
+			account.mu.Lock()
+			if test.reused {
+				account.reused = map[string]any{"Name": "/tide/key", "Type": "String", "Value": "placeholder"}
+			} else {
+				account.before = func() {
+					account.mu.Lock()
+					defer account.mu.Unlock()
+					if account.calls[len(account.calls)-1] == "DeleteParameter" {
+						account.refuse["GetParameter"] = "ThrottlingException"
+					}
+				}
+			}
+			account.mu.Unlock()
+			if status := call(test.caller, "ssm", "us-east-1", "DeleteParameter", map[string]any{"Name": "/tide/key"}); status != http.StatusOK {
+				t.Errorf("HTTP %d", status)
+			}
+			account.mu.Lock()
+			account.before = nil
+			clear(account.refuse)
+			account.mu.Unlock()
+			input["Value"] = "neap-tide"
+			if status, want := call(role, "ssm", "us-east-1", "PutParameter", input), map[bool]int{false: http.StatusOK, true: http.StatusBadRequest}[test.reused]; status != want {
+				t.Errorf("HTTP %d for a new parameter, want %d", status, want)
+			}
+			routes.Close()
+			next := newTideAccount(t)
+			routes, _ = next.start(directory)
+			routes.settings.wait(t.Context())
+			if len(next.parameters) != 0 {
+				t.Errorf("the next start has %v", next.parameters)
+			}
+		})
+	}
+}
+
 // The emulator refuses to delete another parameter with the name of a setting.
 func TestARefusedDeletionChangesNoCopy(t *testing.T) {
 	for name, parameter := range map[string]map[string]any{
@@ -857,7 +962,7 @@ func TestTheWaitBeginsAgainWithTheEmulator(t *testing.T) {
 	}
 	attempts(2)
 	account.mu.Lock()
-	account.lost = "DeleteParameter"
+	account.lost = "PutParameter"
 	account.mu.Unlock()
 	attempts(5)
 	account.mu.Lock()

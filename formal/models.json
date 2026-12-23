@@ -6327,7 +6327,7 @@
         "TokenBinding",
         "TokenOnce"
       ],
-      "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap.",
+      "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness of creates and renames, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap.",
       "source_scope": [
         "internal/aws/catalog/appflow_profiles.go",
         "internal/aws/catalog/appflow_profiles_test.go",
@@ -6668,6 +6668,17 @@
           "expect_invariant": "UniqueNames"
         },
         {
+          "id": "RenameToUsedName",
+          "edits": [
+            {
+              "old": "ELSE IF op = \"Update\" /\\ name # before.rows[id].name /\\ taken THEN \"Conflict\"",
+              "new": "ELSE IF FALSE THEN \"Conflict\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UniqueNames"
+        },
+        {
           "id": "DeniedCommits",
           "edits": [
             {
@@ -6704,8 +6715,8 @@
           "id": "UpdateKeepsGeneration",
           "edits": [
             {
-              "old": "!.rows[id] = [@ EXCEPT !.gen = @ + 1]",
-              "new": "!.rows[id] = [@ EXCEPT !.gen = @]",
+              "old": "!.rows[id] = [name |-> name, gen |-> @.gen + 1]",
+              "new": "!.rows[id] = [name |-> name, gen |-> @.gen]",
               "count": 1
             }
           ],
@@ -44108,8 +44119,6 @@
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/semantics.go",
         "internal/aws/catalog/services_ml.go",
-        "internal/server/apidocs/catalog/bedrock.json",
-        "internal/server/apidocs/catalog/index.json",
         "internal/server/server.go",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
@@ -44211,7 +44220,6 @@
         "internal/aws/catalog/services_ops.go",
         "internal/aws/cost_usage_reports.go",
         "internal/server/server.go",
-        "internal/server/apidocs/catalog/cur.json",
         "tools/console/src/catalog.jsx",
         "internal/server/web/app.js"
       ],
@@ -44719,8 +44727,6 @@
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/semantics.go",
         "internal/aws/catalog/services_ops.go",
-        "internal/server/apidocs/catalog/budgets.json",
-        "internal/server/apidocs/catalog/index.json",
         "internal/server/budget_notices.go",
         "internal/server/server.go",
         "internal/server/web/app.js",
@@ -45008,9 +45014,6 @@
         "internal/aws/catalog/selection.json",
         "internal/core/object_snapshot.go",
         "internal/server/server.go",
-        "internal/server/apidocs/catalog/mgh.json",
-        "internal/server/apidocs/catalog/discovery.json",
-        "internal/server/apidocs/catalog/index.json",
         "test/e2e/aws_catalog_fixtures.py",
         "test/e2e/catalog_fixtures/mgh.json",
         "test/e2e/catalog_fixtures/discovery.json",
@@ -46460,8 +46463,6 @@
         "internal/aws/catalog/models/organizations.json",
         "internal/server/server.go",
         "internal/server/sakura_provider.go",
-        "internal/server/apidocs/catalog/index.json",
-        "internal/server/apidocs/catalog/organizations.json",
         "internal/aws/organizations/organizations_test.go",
         "test/e2e/catalog_fixtures/organizations.json",
         "test/e2e/organizations_console.py",
@@ -46675,8 +46676,6 @@
         "internal/aws/catalog/models/organizations.json",
         "internal/server/server.go",
         "internal/server/sakura_provider.go",
-        "internal/server/apidocs/catalog/index.json",
-        "internal/server/apidocs/catalog/organizations.json",
         "internal/aws/organizations/organizations_test.go",
         "test/e2e/catalog_fixtures/organizations.json",
         "test/e2e/organizations_console.py",
@@ -49309,7 +49308,6 @@
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/models/wellarchitected.json",
         "test/e2e/catalog_fixtures/wellarchitected.json",
-        "internal/server/apidocs/catalog/wellarchitected.json",
         "test/e2e/wellarchitected_review.py",
         "internal/aws/catalog/openapi.go",
         "internal/aws/catalog/wellarchitected_boundaries_test.go"
@@ -49738,8 +49736,6 @@
         "test/e2e/xray_traces.py",
         "test/e2e/aws_catalog_fixtures.py",
         "test/e2e/catalog_fixtures/xray.json",
-        "internal/server/apidocs/catalog/xray.json",
-        "internal/server/apidocs/catalog/index.json",
         "tools/console/src/xray-traces.jsx",
         "tools/console/src/xray-traces.mjs",
         "tools/console/src/catalog.jsx",
@@ -49990,8 +49986,6 @@
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/models/glacier.json",
         "internal/aws/glacier_s3_separation_test.go",
-        "internal/server/apidocs/catalog/glacier.json",
-        "internal/server/apidocs/catalog/index.json",
         "test/e2e/aws_catalog_fixtures.py",
         "test/e2e/catalog_fixtures/glacier.json",
         "test/e2e/glacier_archives.py",
@@ -50319,7 +50313,6 @@
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/models/acm-pca.json",
-        "internal/server/apidocs/catalog/index.json",
         "test/e2e/catalog_fixtures/acm-pca.json",
         "test/e2e/acmpca_local_pki.py",
         "test/console/private-ca.test.mjs",
@@ -50670,8 +50663,6 @@
         "internal/aws/kms_catalog_key_test.go",
         "internal/server/server.go",
         "internal/server/dsql_kms_composition_test.go",
-        "internal/server/apidocs/catalog/dsql.json",
-        "internal/server/apidocs/catalog/index.json",
         "test/e2e/dsql_clusters.py",
         "test/e2e/catalog_fixtures/dsql.json",
         "tools/console/src/dsql-cluster.jsx",
@@ -51153,7 +51144,6 @@
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/models/repostspace.json",
         "test/e2e/catalog_fixtures/repostspace.json",
-        "internal/server/apidocs/catalog/repostspace.json",
         "test/e2e/repostspace_access.py"
       ],
       "mutants": [
@@ -51329,8 +51319,6 @@
         "internal/aws/catalog/protocol.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/models/codeartifact.json",
-        "internal/server/apidocs/catalog/codeartifact.json",
-        "internal/server/apidocs/catalog/index.json",
         "test/e2e/catalog_fixtures/codeartifact.json",
         "test/e2e/aws_catalog_fixtures.py",
         "test/e2e/codeartifact_packages.py",
@@ -51784,8 +51772,6 @@
         "internal/aws/catalog/services_ops_test.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/models/ssm-incidents.json",
-        "internal/server/apidocs/catalog/ssm-incidents.json",
-        "internal/server/apidocs/catalog/index.json",
         "test/e2e/catalog_fixtures/ssm-incidents.json",
         "tools/console/src/incident-manager.jsx",
         "tools/console/src/incident-manager.mjs",
@@ -51912,8 +51898,6 @@
         "internal/aws/shield_resource.go",
         "internal/aws/shield_resource_test.go",
         "internal/server/server.go",
-        "internal/server/apidocs/catalog/shield.json",
-        "internal/server/apidocs/catalog/index.json",
         "test/e2e/shield_subscription.py",
         "test/e2e/catalog_fixtures/shield.json",
         "tools/console/src/shield-subscription.jsx",
@@ -52079,7 +52063,6 @@
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/models/acm.json",
-        "internal/server/apidocs/catalog/index.json",
         "test/e2e/catalog_fixtures/acm.json",
         "test/e2e/aws_catalog_fixtures.py",
         "test/e2e/acm_certificates.py",
@@ -52649,8 +52632,6 @@
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/models/serverlessrepo.json",
-        "internal/server/apidocs/catalog/serverlessrepo.json",
-        "internal/server/apidocs/catalog/index.json",
         "test/e2e/catalog_fixtures/serverlessrepo.json",
         "test/e2e/serverlessrepo_versions.py",
         "tools/console/src/serverlessrepo-versions.jsx",
@@ -52857,8 +52838,6 @@
         "test/e2e/events_routing.py",
         "test/e2e/aws_catalog_fixtures.py",
         "test/e2e/catalog_fixtures/events.json",
-        "internal/server/apidocs/catalog/events.json",
-        "internal/server/apidocs/catalog/index.json",
         "tools/console/src/event-deliveries.jsx",
         "tools/console/src/event-deliveries.mjs",
         "tools/console/src/catalog.jsx",
@@ -53006,8 +52985,6 @@
         "internal/aws/pcs_references.go",
         "internal/aws/pcs_references_test.go",
         "internal/server/server.go",
-        "internal/server/apidocs/catalog/pcs.json",
-        "internal/server/apidocs/catalog/index.json",
         "test/e2e/pcs_queue_associations.py",
         "test/e2e/catalog_fixtures/pcs.json",
         "tools/console/src/pcs-cluster.jsx",
@@ -54319,8 +54296,6 @@
         "internal/aws/catalog/spec.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/models/appfabric.json",
-        "internal/server/apidocs/catalog/appfabric.json",
-        "internal/server/apidocs/catalog/index.json",
         "test/e2e/catalog_fixtures/appfabric.json",
         "test/e2e/appfabric_destinations.py",
         "tools/console/src/appfabric-destinations.jsx",
@@ -56169,7 +56144,6 @@
         "test/e2e/aws_catalog.py",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/models/globalaccelerator.json",
-        "internal/server/apidocs/catalog/globalaccelerator.json",
         "test/e2e/catalog_fixtures/globalaccelerator.json",
         "test/e2e/global_accelerator_listeners.py",
         "tools/console/src/global-accelerator.jsx",
@@ -56339,7 +56313,6 @@
         "internal/aws/catalog/openapi.go",
         "internal/server/server.go",
         "internal/server/mediatailor_composition_test.go",
-        "internal/server/apidocs/catalog/mediatailor.json",
         "test/e2e/catalog_fixtures/mediatailor.json",
         "test/e2e/mediatailor_playback.py",
         "tools/console/src/mediatailor-playback.jsx",
@@ -59223,8 +59196,6 @@
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/models/resiliencehub.json",
-        "internal/server/apidocs/catalog/resiliencehub.json",
-        "internal/server/apidocs/catalog/index.json",
         "test/e2e/catalog_fixtures/resiliencehub.json",
         "test/e2e/resiliencehub_versions.py",
         "tools/console/src/resiliencehub-versions.jsx",
@@ -68381,8 +68352,7 @@
         "internal/aws/catalog/services_management.go",
         "internal/aws/catalog/protocol.go",
         "internal/aws/catalog/selection.json",
-        "internal/aws/catalog/models/appconfig.json",
-        "internal/server/apidocs/catalog/appconfig.json"
+        "internal/aws/catalog/models/appconfig.json"
       ],
       "mutants": [
         {
@@ -70203,7 +70173,6 @@
         "internal/aws/catalog/securityir.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/models/networkmanager.json",
-        "internal/server/apidocs/catalog/networkmanager.json",
         "test/e2e/catalog_fixtures/networkmanager.json",
         "test/e2e/cloudwan_core_network.py",
         "tools/console/src/cloud-wan.jsx",
@@ -75084,8 +75053,6 @@
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/engine.go",
         "internal/server/server.go",
-        "internal/server/apidocs/catalog/quicksight.json",
-        "internal/server/apidocs/catalog/index.json",
         "test/e2e/catalog_fixtures/quicksight.json",
         "test/e2e/quicksight_dashboard.py",
         "formal/QuickSightSharing.tla",
@@ -75398,9 +75365,7 @@
         "tools/console/src/catalog.jsx",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json",
-        "internal/server/apidocs/catalog/workspaces-thin-client.json",
-        "internal/server/apidocs/catalog/index.json"
+        "tools/console/bundle-inputs.json"
       ],
       "mutants": [
         {

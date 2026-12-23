@@ -49,12 +49,12 @@ const locate = (input, base) => {
   if (!clients[protocol]) return {protocol, href: text.replace(/[^ -~]+/g, encodeURIComponent)};
   const host = given.toLowerCase().replace(protocol === "https:" ? /:443$/ : /:80$/, "");
   if (host === "") throw new TypeError("Invalid URL");
-  const steps = [];
-  for (const step of pathname.split("/").slice(1)) {
+  const steps = [], dotted = pathname.replace(/(?<=\/)(?:\.|%2e){1,2}(?=\/|$)/gi, step => step.replace(/%2e/gi, "."));
+  for (const step of dotted.split("/").slice(1)) {
     if (step === "..") steps.pop();
     else if (step !== ".") steps.push(step);
   }
-  if (/\/\.\.?$/.test(pathname)) steps.push("");
+  if (/\/\.\.?$/.test(dotted)) steps.push("");
   const encode = part => part.replace(/[^!-~]+|["<>]/g, encodeURIComponent);
   const origin = `${protocol}//${host}`, secret = encode(login(url)), path = `/${encode(steps.join("/") + search)}`;
   return {protocol, origin, path, secret, href: `${protocol}//${secret}${host}${path}`, hash: encode(hash)};

@@ -207,6 +207,49 @@ test("a stream that has ended keeps no chunk that nobody has read", async () => 
   assert.equal(ended.length, 4); // They are all still there.
 });
 
+test("a stream that has ended releases its source, like Node.js", async () => {
+  setFlagsFromString("--expose-gc");
+  const collect = runInNewContext("gc");
+  const later = () => new Promise(resolve => setTimeout(resolve, 2));
+  const ends = {
+    read: async ({stream}) => { for await (const chunk of stream) assert.equal(chunk, "a"); },
+    cancel: ({stream}) => stream.cancel("done"),
+    error: ({controller}) => controller.error(new Error("broken")),
+    nothing: () => {},
+  };
+  // A function of its own, so that nothing but the stream can keep the source.
+  const make = Stream => {
+    const one = {reasons: []}, {reasons} = one, chunks = ["a"];
+    const source = {
+      start(controller) { one.controller = controller; },
+      pull(controller) { chunks.length ? controller.enqueue(chunks.pop()) : controller.close(); },
+      cancel(reason) { reasons.push(reason, this === source); },
+    };
+    const strategy = {highWaterMark: 0, size: () => chunks.length + 1};
+    one.stream = new Stream(source, strategy);
+    return {one, parts: [new WeakRef(source), new WeakRef(strategy.size)]};
+  };
+  const observeWith = async Stream => {
+    const seen = {}, kept = [];
+    for (const [name, end] of Object.entries(ends)) {
+      const {one, parts} = make(Stream);
+      kept.push(one);
+      await later();
+      await end(one);
+      for (let round = 0; round < 10 && parts.some(part => part.deref()); round++) {
+        await later();
+        collect();
+      }
+      seen[name] = [parts.map(part => part.deref() === undefined), one.reasons];
+    }
+    assert.equal(kept.length, 4); // They are all still there.
+    return seen;
+  };
+  const seen = await observeWith(ReadableStream);
+  assert.deepEqual(seen, await observeWith(native[0]));
+  assert.deepEqual(seen, {read: [[true, true], []], cancel: [[true, true], ["done", true]], error: [[true, true], []], nothing: [[false, false], []]});
+});
+
 test("an answer that has ended keeps no bytes", async () => {
   setFlagsFromString("--expose-gc");
   const collect = runInNewContext("gc"), {concat} = Buffer;
@@ -343,8 +386,8 @@ test("addresses are right with the emulator's URL", async () => {
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const host = `127.0.0.1:${server.address().port}`;
-  const texts = ["https://x.example", "https://x.example/a/b/..", "https://x.example/a/b/.", "HTTPS://X.Example:443/a b/\u00e9?b=c=d&a=1&b=%20+ \u3042#p", "http://x.example:80/a/./b/../../c/..?", "http://x.example:81/..", "https://x.example/%7Ea?q=\"<>#\u00e9", "\0 \u001fhttps://x.example/a\u001f \0"];
-  const joined = ["next", "http:/abs", "http:next", "/abs?q", "?a=b=c&d", "../../up", `//${host}/other`, `http://${host}/a?b`, "#part", "", "\\abs\\..\\c?d\\e", "a\\b", "http:\\abs", `/\\${host}/other`, `\\\\${host}\\other`, `http:\\\\${host}\\a?b\\c`];
+  const texts = ["https://x.example", "https://x.example/a/b/..", "https://x.example/a/b/.", "HTTPS://X.Example:443/a b/\u00e9?b=c=d&a=1&b=%20+ \u3042#p", "http://x.example:80/a/./b/../../c/..?", "http://x.example:81/..", "https://x.example/%7Ea?q=\"<>#\u00e9", "https://x.example/a/%2e%2E/b/.%2e/%2e/c/%2E./d?%2e%2e/#%2e", "https://x.example/a/b/%2e%2e", "https://x.example/a/%2E", "https://x.example/%2e%2e%2e/%2ea/a%2e%2e/...", "\0 \u001fhttps://x.example/a\u001f \0"];
+  const joined = ["next", "http:/abs", "http:next", "/abs?q", "?a=b=c&d", "../../up", `//${host}/other`, `http://${host}/a?b`, "#part", "", "\\abs\\..\\c?d\\e", "%2e%2e/a/.%2E/%2e", "a\\b", "http:\\abs", `/\\${host}/other`, `\\\\${host}\\other`, `http:\\\\${host}\\a?b\\c`];
   globalThis.URL = PlainURL;
   try {
     assert.deepEqual(texts.map(text => new Request(text).url.replace(/\?$/, "")), texts.map(text => new native(text).href.replace(/\?$/, "")));

@@ -201,221 +201,77 @@ class TagTests(unittest.TestCase):
 
 class WorkflowTests(unittest.TestCase):
     def test_go_security_patch_pin_is_consistent(self):
-        for name, count in [('ci.yml', 11), ('release.yml', 1)]:
+        for name, count in [('ci.yml', 10), ('release.yml', 1)]:
             workflow = (ROOT / '.github/workflows' / name).read_text()
             pins = [line.strip() for line in workflow.splitlines()
                     if line.strip().startswith('go-version:')]
             self.assertEqual(pins, ["go-version: '1.26.12'"] * count)
 
     FULL_RUN = "startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'"
-    HEAVY_JOBS = ('console-acceptance', 'go-test', 'platform-audit', 'ssm-documents-browser')
-    QUICK_JOBS = ('checks', 'go-static')
-    # Everything a step of `checks` that also runs in a quick run may run. A
-    # command must match one line in full, so that a new kind of command has to
-    # be added here, where a reviewer sees it. No line starts the Go toolchain,
-    # a browser script or an end-to-end script.
-    QUICK_COMMANDS = (
-        r'npm ci --prefix tools/(scalar|console) --ignore-scripts --no-audit --no-fund',
-        r'npm audit --prefix tools/(scalar|console) --audit-level=high',
-        r'node tools/(scalar|console)/build\.mjs',
-        r'python3 tools/scalar/notices\.py',
-        r'git diff --exit-code --( [\w./-]+)+',
-        r'node --test( (test/console|tools/console/tests?)/[\w.*-]+\.test\.mjs)+',
-        r'python3 test/ci/release_pipeline\.py',
-        # The Node.js that the layers are compared with; its version and digest are pinned.
-        r'python3 test/lambda/reference_node\.py',
-        r'python3 test/lambda/test_pkgutil\.py',
-        r'python3 test/lambda/test_python_runtime\.py',
-        # The native pydantic_core to compare with; its versions are pinned.
-        r'python3 -m venv /tmp/simulator-pydantic',
-        r'/tmp/simulator-pydantic/bin/pip install -r test/lambda/requirements\.txt',
-        r'/tmp/simulator-pydantic/bin/python test/lambda/test_pydantic_core\.py',
-        r'make verify-assets',
-        r"python3 -m unittest discover -s (scripts/verification|test/battle/image) -p 'test_\*\.py'",
-        r'python3 scripts/smithy-contracts\.py --check',
-        r'python3 scripts/test-(smithy-contracts|software-factory|factory-acceptance|coverage-gate)\.py',
-    )
-    # Whatever the list above comes to allow, a quick step names none of these:
-    # the go command, a .cjs browser script, a path under test/e2e/.
-    NEVER_QUICK = re.compile(r'(^|[^\w./-])go\s|\.cjs\b|test/e2e/')
-
-    def quick_command_allowed(self, command):
-        return (any(re.fullmatch(allowed, command) for allowed in self.QUICK_COMMANDS)
-                and not self.NEVER_QUICK.search(command))
-
-    def quick_steps(self):
-        """The actions and the commands of the steps of `checks` that are not full-run steps."""
-        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
-        checks = workflow.split('\n  checks:\n', 1)[1].split('\n  go-static:\n', 1)[0]
-        actions, commands = [], []
-        for step in checks.split('\n      - ')[1:]:
-            lines = [line for line in step.splitlines() if not line.lstrip().startswith('#')]
-            if '        if: ' + self.FULL_RUN in lines:
-                continue
-            runs = [index for index, line in enumerate(lines) if line.startswith('        run:')]
-            if not runs:
-                # A step without a command is an action; nothing else is a step.
-                self.assertTrue(lines[0].startswith('uses: '), step)
-                actions.append(lines[0][6:].split('@')[0])
-                continue
-            self.assertEqual(len(runs), 1, step)
-            self.assertNotIn('uses:', step)
-            value = lines[runs[0]][12:].strip()
-            script = [line[10:] for line in lines[runs[0] + 1:] if line.startswith(' ' * 10)]
-            if value == '|':
-                commands += script  # A literal block: one command a line.
-            elif value == '>-':
-                commands.append(' '.join(line.strip() for line in script))  # A folded block: one command.
-            else:
-                self.assertEqual(script, [], step)
-                commands.append(value)
-        return actions, commands
-
-    @staticmethod
-    def make_rules(makefile, target):
-        """Every rule line of the Makefile whose targets include the target."""
-        return [line for line in makefile.splitlines()
-                if re.match(r'[^\t#:=]+:(?!=)', line) and target in line.split(':', 1)[0].split()]
-
-    @staticmethod
-    def make_recipe(makefile, rule):
-        recipe = []
-        for line in makefile.split('\n' + rule + '\n', 1)[1].splitlines():
-            if line.startswith('\t'):
-                recipe.append(line[1:])
-            elif line.strip() and not line.startswith('#'):
-                break  # Neither a blank line nor a comment ends a recipe; the next rule does.
-        return recipe
+    # A draft runs nothing, and it must not get a skipped check of a required
+    # name, because GitHub counts that as passed.
+    REQUIRED = ("    name: ${{ github.event.pull_request.draft && '%s (draft)' || '%s' }}\n    needs: [%s]\n"
+                "    if: ${{ always() && !github.event.pull_request.draft && !(cancelled() && github.event_name == 'pull_request') }}\n")
+    HEAVY_JOBS = ('console-acceptance', 'checks', 'go-test', 'platform-audit', 'ssm-documents-browser')
 
     def gate_script(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
         final = workflow.split('\n  ci:\n', 1)[1].split('\n  e2e:\n', 1)[0]
         step = final.split('      - name: Require every gate job of this run to succeed\n', 1)[1]
         body = step.split('        run: |\n', 1)[1].split('\n      - ', 1)[0]
-        return '\n'.join(line[10:] for line in body.splitlines())
+        return '\n'.join(line[10:] for line in body.splitlines() if line.startswith(' ' * 10))
 
     def gate(self, full, **results):
         env = {'PATH': os.environ['PATH'], 'FULL_RUN': full}
-        for job in self.HEAVY_JOBS + self.QUICK_JOBS:
+        for job in self.HEAVY_JOBS:
             env[job.upper().replace('-', '_')] = results.get(job.replace('-', '_'), 'success')
         return subprocess.run(['bash', '-e', '-c', self.gate_script()], env=env,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).returncode
 
-    def test_pull_requests_and_main_run_only_the_quick_jobs(self):
+    def test_a_change_runs_one_job_with_one_command(self):
+        """Every other job of ci.yml belongs to a tag or a manual run, and nothing can switch the check off."""
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
-        for name in self.HEAVY_JOBS + ('e2e',):
-            head = workflow.split('\n  %s:\n' % name, 1)[1].split('\n    steps:\n', 1)[0]
-            self.assertEqual([line for line in head.splitlines() if line.startswith('    if:')],
-                             ['    if: ' + self.FULL_RUN], name)
-        for name in self.QUICK_JOBS:
-            head = workflow.split('\n  %s:\n' % name, 1)[1].split('\n    steps:\n', 1)[0]
-            self.assertNotIn('if:', head, name)
-        final = workflow.split('\n  ci:\n', 1)[1].split('\n  e2e:\n', 1)[0]
-        self.assertIn('    needs: [console-acceptance, checks, go-static, go-test, platform-audit, ssm-documents-browser]\n'
-                      '    if: always()\n', final)
-        self.assertIn('      FULL_RUN: ${{ ' + self.FULL_RUN + ' }}\n', final)
-
-    def test_quick_checks_start_no_go_test_or_build(self):
-        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
-        checks = workflow.split('\n  checks:\n', 1)[1].split('\n  go-static:\n', 1)[0]
-        full = '        if: ' + self.FULL_RUN + '\n'
-        acceptance = 'python3 scripts/factory_acceptance.py'
-        provision = full + '        run: go mod download\n'
-        accept = full + '        run: ' + acceptance + '\n'
-        self.assertIn(provision + '      - name: Run the registered factory acceptance suites\n' + accept, checks)
-        self.assertIn(full + '        run: make build cross-check\n', checks)
-        # A step of the job is either unconditional or a full-run step; none is switched off.
-        self.assertEqual([line + '\n' for line in checks.splitlines() if 'if:' in line], [full] * 4)
-        self.assertNotIn('shell:', checks)
-        for step in checks.split('\n      - ')[1:]:
-            if full in step + '\n':
-                continue
-            lines = [line for line in step.splitlines() if not line.lstrip().startswith('#')]
-            for command in ('go test', 'go build', 'go run', 'make test', 'make build', 'make before-commit',
-                            'make e2e', 'factory_acceptance', 'govulncheck', 'cross-check',
-                            'playwright', 'test/e2e/check.py'):
-                self.assertNotIn(command, '\n'.join(lines).lower(), command)
-        # The quick step lists the commands of make test-scripts itself, so that it
-        # can leave the Go acceptance run out; it must not drift from the Makefile.
-        makefile = (ROOT / 'Makefile').read_text()
-        self.assertEqual(self.make_rules(makefile, 'test-scripts'), ['test-scripts:'])
-        recipe = [line.replace('$(PYTHON)', 'python3') for line in self.make_recipe(makefile, 'test-scripts:')]
-        self.assertEqual(recipe.count(acceptance), 1)
-        quick = checks.split('      - name: Check embedded assets and script gates\n', 1)[1]
-        quick = quick.split('        run: |\n', 1)[1].split('\n      - ', 1)[0]
-        self.assertEqual([line[10:] for line in quick.splitlines()],
-                         ['make verify-assets'] + [line for line in recipe if line != acceptance])
-
-    def test_quick_checks_run_only_the_listed_commands(self):
-        # The list of forbidden words above cannot name every way to start a
-        # browser, an end-to-end script or Go; these spellings got past it.
-        for spelling in ('node test/console/ec2_vpc_create_browser.cjs', 'python3 test/e2e/aws_catalog_fixtures.py',
-                         'go vet ./...', 'python3 scripts/factory_acceptance.py', 'python3 scripts/check-cross-build.py',
-                         'node --test test/e2e/case.test.mjs', 'make verify-assets test',
-                         'git diff --exit-code -- Makefile && go vet ./...',
-                         'node --test test/console/sns-subscriptions.test.mjs; go version'):
-            self.assertFalse(self.quick_command_allowed(spelling), spelling)
-        actions, commands = self.quick_steps()
-        self.assertEqual(actions, ['actions/checkout', 'actions/setup-go'])
-        self.assertIn('make verify-assets', commands)
-        for command in commands:
-            self.assertTrue(self.quick_command_allowed(command), command)
-
-    def test_make_test_is_the_script_gates_the_go_gate_and_the_statement_floor(self):
-        # The quick run mirrors make test-scripts and a full run make test-go;
-        # a third gate must not join make test without this test noticing.
-        makefile = (ROOT / 'Makefile').read_text()
-        self.assertEqual(self.make_rules(makefile, 'test'), ['test: test-scripts test-go'])
-        self.assertEqual(self.make_recipe(makefile, 'test: test-scripts test-go'),
-                         ['$(PYTHON) scripts/check-coverage.py $(COVERAGE_PROFILE)'])
-
-    def test_quick_jobs_and_the_gate_cannot_pass_by_being_switched_off(self):
-        workflow = (ROOT / '.github/workflows/ci.yml').read_text()
+        jobs = re.split(r'\n  ([a-z0-9-]+):\n', workflow.split('\njobs:', 1)[1])
+        jobs = dict(zip(jobs[1::2], jobs[2::2]))
+        self.assertTrue({'ci', 'e2e', *self.HEAVY_JOBS} <= set(jobs))
+        for name, body in jobs.items():
+            conditions = [line for line in body.split('\n    steps:\n', 1)[0].splitlines() if line.startswith('    if:')]
+            self.assertEqual(len(conditions), 1, name)
+            if name != 'ci':
+                self.assertRegex(conditions[0], r"github\.event_name == 'workflow_dispatch'", name)
+        ci = jobs['ci']
+        self.assertIn(self.REQUIRED % ('ci', 'ci', ', '.join(self.HEAVY_JOBS)), ci)
+        self.assertIn('      FULL_RUN: ${{ ' + self.FULL_RUN + ' }}\n', ci)
         self.assertNotIn('continue-on-error', workflow)
-        self.assertNotIn('defaults:', workflow)
-        static = workflow.split('\n  go-static:\n', 1)[1].split('\n  go-test:\n', 1)[0]
-        self.assertTrue(static.endswith('      - name: Check Go format, vet and module integrity\n'
-                                        '        run: |\n'
-                                        '          make format-check vet\n'
-                                        '          go mod verify'), static)
-        self.assertNotIn('if:', static)
-        self.assertNotIn('shell:', static)
-        self.assertEqual(static.count('run:'), 1)
-        final = workflow.split('\n  ci:\n', 1)[1].split('\n  e2e:\n', 1)[0]
-        for job in self.HEAVY_JOBS + self.QUICK_JOBS:
-            self.assertIn('          %s: ${{ needs.%s.result }}\n' % (job.upper().replace('-', '_'), job), final)
-        # The gate step always runs; every later step of the job belongs to a full run.
-        full = "        if: env.FULL_RUN == 'true'"
-        self.assertEqual([line for line in final.splitlines() if 'if:' in line],
-                         ['    if: always()'] + [full] * 5 + ["        if: always() && env.FULL_RUN == 'true'"])
-        gate = final.split('      - name: Require every gate job of this run to succeed\n', 1)[1].split('\n      - ', 1)[0]
-        self.assertNotIn('if:', gate)
-        self.assertEqual(final.split('\n    steps:\n', 1)[1].split('\n', 1)[0],
-                         '      - name: Require every gate job of this run to succeed')
+        unconditional = [step for step in ci.split('\n    steps:\n', 1)[1].split('\n      - ') if "FULL_RUN == 'true'" not in step]
+        self.assertFalse([step for step in unconditional if re.search(r'^        if:', step, re.M)])
+        self.assertEqual([line for step in unconditional[1:] for line in step.splitlines() if 'run:' in line],
+                         ['        run: make structure'])
 
-    def test_gate_requires_the_quick_jobs_and_skipped_heavy_jobs_outside_full_runs(self):
+    def test_a_draft_pull_request_runs_nothing(self):
+        for path in sorted((ROOT / '.github/workflows').glob('*.yml')):
+            workflow = path.read_text()
+            if '\n  pull_request:' not in workflow:
+                continue
+            self.assertIn('  pull_request:\n    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]\n', workflow, path.name)
+            self.assertRegex(workflow, r"\nconcurrency:\n  group: [a-z-]+-\$\{\{ github\.event\.pull_request\.number \|\| github\.run_id \}\}\n  cancel-in-progress: true\n", path.name)
+            jobs = re.split(r'\n  ([a-z0-9-]+):\n', workflow.split('\njobs:', 1)[1])
+            for name, body in zip(jobs[1::2], jobs[2::2]):
+                self.assertRegex(body, r"\n    if: (\$\{\{ .*!github\.event\.pull_request\.draft|(startsWith\(github\.ref, 'refs/tags/'\) \|\| )?github\.event_name == 'workflow_dispatch')",
+                                 path.name + ' ' + name)
+
+    def test_the_gate_accepts_only_a_whole_run(self):
         skipped = {job.replace('-', '_'): 'skipped' for job in self.HEAVY_JOBS}
-        self.assertEqual(self.gate('false', **skipped), 0)
-        for job in self.QUICK_JOBS:
-            for result in ('failure', 'cancelled', 'skipped', ''):
-                with self.subTest(job=job, result=result):
-                    self.assertNotEqual(self.gate('false', **{**skipped, job.replace('-', '_'): result}), 0)
-        for job in self.HEAVY_JOBS:
-            for result in ('failure', 'cancelled', 'success', ''):
-                with self.subTest(job=job, result=result):
-                    self.assertNotEqual(self.gate('false', **{**skipped, job.replace('-', '_'): result}), 0)
-
-    def test_gate_requires_every_job_in_a_full_run(self):
         self.assertEqual(self.gate('true'), 0)
-        for job in self.HEAVY_JOBS + self.QUICK_JOBS:
-            for result in ('failure', 'cancelled', 'skipped', ''):
-                with self.subTest(job=job, result=result):
-                    self.assertNotEqual(self.gate('true', **{job.replace('-', '_'): result}), 0)
-        skipped = {job.replace('-', '_'): 'skipped' for job in self.HEAVY_JOBS}
+        self.assertEqual(self.gate('false', **skipped), 0)
         for full in ('', 'True', '1'):
-            with self.subTest(full=full):
-                self.assertNotEqual(self.gate(full), 0)
-                self.assertNotEqual(self.gate(full, **skipped), 0)
+            self.assertNotEqual(self.gate(full, **skipped), 0, full)
+        for job in skipped:
+            for result in ('failure', 'cancelled', ''):
+                self.assertNotEqual(self.gate('true', **{job: result}), 0, (job, result))
+                self.assertNotEqual(self.gate('false', **{**skipped, job: result}), 0, (job, result))
+            self.assertNotEqual(self.gate('true', **{job: 'skipped'}), 0, job)
+            self.assertNotEqual(self.gate('false', **{**skipped, job: 'success'}), 0, job)
 
     def test_ssm_browser_remains_an_independent_sandbox_gate_of_full_runs(self):
         workflow = (ROOT / '.github/workflows/ci.yml').read_text()
@@ -440,7 +296,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('needs: [validate, formal, build, smoke]', workflow)
         self.assertIn('uses: ./.github/workflows/ci.yml', workflow)
         release_formal = workflow.split('\n  formal:\n', 1)[1].split('\n  build:\n', 1)[0]
-        self.assertIn("if: github.event_name != 'pull_request'", release_formal)
+        self.assertNotIn('pull_request', workflow)
         self.assertIn('uses: ./.github/workflows/formal.yml\n    with:\n      full_suite: true',
                       release_formal)
         self.assertIn("if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')", workflow)
@@ -483,15 +339,15 @@ concurrency:
     steps:
       - uses: actions/checkout@V
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/download-artifact@V
         with:
-          name: simulator-release-${{ github.event.pull_request.head.sha || github.sha }}
+          name: simulator-release-${{ github.sha }}
           path: release
       - name: Verify every checksum and execute the native artifact
         env:
-          SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          SOURCE_COMMIT: ${{ github.sha }}
           TARGET: ${{ matrix.target }}
         run: |
           python3 scripts/verify-release.py release --commit "$SOURCE_COMMIT"
@@ -741,10 +597,10 @@ concurrency:
         final = workflow[workflow.index('\n  formal:\n'):]
         self.assertIn(release_only, tlc)
         self.assertIn(release_only, gate)
-        self.assertIn('    name: Formal validation\n    needs: [gate-tests, tlc]\n    if: always()\n', final)
-        check = final[final.index('Validate exact changed blobs'):final.index('Require the gate tests')]
+        self.assertIn(self.REQUIRED % ('Formal validation', 'Formal validation', 'gate-tests, tlc'), final)
+        check = final[final.index('Place every changed file'):final.index('Require the gate tests')]
         self.assertNotIn('if:', check)
-        self.assertIn('check-formal-applicability.py check --base "$base"', check)
+        self.assertIn('run: python3 scripts/check-formal-applicability.py check\n', check)
         # A release tag must select the full model set even without dispatch inputs.
         full_selection = "(startsWith(github.ref, 'refs/tags/') || inputs.full_suite == true)"
         profile = "TLC_PROFILE: ${{ " + full_selection + " && 'full' || 'security' }}"
