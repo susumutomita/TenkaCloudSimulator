@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {POLLY_MAX_CONTENT, lexiconCanSave, lexiconContentLength, lexiconError, lexiconModified,
-  lexiconNameValid, lexiconPath, lexiconRow, lexiconRows} from '../src/polly-lexicons.mjs';
+import {POLLY_MAX_CONTENT, filterVoices, lexiconCanSave, lexiconContentLength, lexiconError, lexiconModified,
+  lexiconNameValid, lexiconPath, lexiconRow, lexiconRows, voiceRow, voiceRows} from '../src/polly-lexicons.mjs';
 
 test('lexicon names follow the official pattern', () => {
   for (const name of ['a', 'W3C', 'a'.repeat(20)]) assert.equal(lexiconNameValid(name), true);
@@ -38,4 +38,21 @@ test('errors prefer the service message', () => {
   assert.equal(lexiconError({message: 'No such lexicon'}, 404), 'No such lexicon');
   assert.equal(lexiconError({}, 500), 'HTTP 500');
   assert.equal(lexiconError(null, 502), 'HTTP 502');
+});
+
+test('voices report only what the service returned and are found by any column', () => {
+  const kajal = {Id: 'Kajal', Name: 'Kajal', Gender: 'Female', LanguageCode: 'en-IN', LanguageName: 'English (Indian)',
+    AdditionalLanguageCodes: ['hi-IN'], SupportedEngines: ['generative', 'neural']};
+  const celine = {Id: 'Celine', Name: 'Céline', Gender: 'Female', LanguageCode: 'fr-FR', LanguageName: 'French', SupportedEngines: ['standard']};
+  const rows = voiceRows({Voices: [kajal, celine]});
+  assert.deepEqual(rows[0], {id: 'Kajal', name: 'Kajal', gender: 'Female', language: 'English (Indian) (en-IN)', also: 'hi-IN', engines: 'generative, neural'});
+  assert.equal(rows[1].also, '');
+  assert.deepEqual(voiceRow({Id: 'x'}), {id: 'x', name: '', gender: '', language: '', also: '', engines: ''});
+  assert.deepEqual(voiceRows({}), []);
+  const found = text => filterVoices(rows, text).map(row => row.id).join();
+  assert.equal(found(''), 'Kajal,Celine');
+  assert.equal(found('HI-in'), 'Kajal');
+  assert.equal(found('céline'), 'Celine');
+  assert.equal(found('english neural'), 'Kajal');
+  assert.equal(found('french neural'), '');
 });
