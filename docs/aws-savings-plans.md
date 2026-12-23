@@ -41,7 +41,7 @@ The same file can hold `usage`, the synthetic usage that the plans are applied t
 
 `usage` covers the whole UTC days from `start` until `end` (exclusive). An `hourly` entry says that `quantity` units were used in **every** hour from its `start` until its `end` (whole UTC hours), at the operator's synthetic On-Demand price per unit. An hour of the covered days without an entry had no usage; a day outside them has no data. At most 256 entries are supported. `quantity` and `onDemandRate` are decimals above zero. Every offering of a file with usage has the same currency. An entry that no offering of the file has a rate for could never be covered, so it stops the start. An offering prices an entry when product, service code, usage type, operation and unit are equal and the entry has every property of the offering and of the rate; the first such rate counts.
 
-Two Cost Explorer operations (`ce`, signed for `us-east-1`) then report the stored plans. Every answer is computed at request time and is **synthetic**: the response header `X-Simulator-Provenance` says so, and each detail repeats it as the attribute `simulatorProvenance`.
+Two Cost Explorer operations (`ce`, signed for `us-east-1`) then report the stored plans. Every answer is computed at request time and is **synthetic**: the response header `X-Simulator-Provenance` says so, and each detail that has `Attributes` repeats it as the attribute `simulatorProvenance`. A filter takes at most 16 values.
 
 | Operation | Simulated behaviour |
 | --- | --- |

@@ -212,7 +212,11 @@ func readSPReport(action string, input map[string]any, today time.Time) (spRepor
 	if r.start, r.end, err = cePeriod(input); err != nil {
 		return r, err
 	}
-	if r.start.Before(today.AddDate(0, -ceHistoryMonths, 0)) || r.start.After(today) {
+	oldest := today.AddDate(0, -ceHistoryMonths, 0)
+	if oldest.Day() != today.Day() { // The month is shorter, and the date ran into the next one.
+		oldest = oldest.AddDate(0, 0, -oldest.Day())
+	}
+	if r.start.Before(oldest) || r.start.After(today) {
 		return r, invalid("TimePeriod.Start must be within the last %d months and not after the current UTC date.", ceHistoryMonths)
 	}
 	if !r.details && !r.end.Before(today) {
