@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "4014f71c64ae171ab674b994a410b6ed5a97028b",
+  "base_sha": "eae50fe9d2aef2d6bdc06cdeab22a4d0992522d8",
   "changes": [
     {
       "path": "README.md",
@@ -539,7 +539,7 @@
     },
     {
       "path": "internal/aws/catalog/codebuild_container_test.go",
-      "sha256": "0323f55cf467c01d5fda2f05203c4ec63af2a9917f1b7e0f9333ab5e6486f6ca",
+      "sha256": "3677b1f645b9d242473c5088483d8cabde6f8ead018a50bc67d1c8aba4f31c2e",
       "disposition": "modeled",
       "reason": "Exercises the log of a build with privileged mode.",
       "models": [
