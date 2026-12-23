@@ -745,11 +745,6 @@ func TestDetectiveUnboundOperationsAnswer501(t *testing.T) {
 		"UpdateDatasourcePackages":          {"POST", "/graph/datasources/update", map[string]any{"GraphArn": graph, "DatasourcePackages": []string{"EKS_AUDIT"}}},
 		"BatchGetGraphMemberDatasources":    {"POST", "/graph/datasources/get", map[string]any{"GraphArn": graph, "AccountIds": []string{"111122223333"}}},
 		"BatchGetMembershipDatasources":     {"POST", "/membership/datasources/get", map[string]any{"GraphArns": []string{graph}}},
-		"StartInvestigation":                {"POST", "/investigations/startInvestigation", map[string]any{"GraphArn": graph, "EntityArn": "arn:aws:iam::000000000000:role/r", "ScopeStartTime": "2026-11-01T00:00:00Z", "ScopeEndTime": "2026-11-02T00:00:00Z"}},
-		"GetInvestigation":                  {"POST", "/investigations/getInvestigation", map[string]any{"GraphArn": graph, "InvestigationId": strings.Repeat("1", 21)}},
-		"ListInvestigations":                {"POST", "/investigations/listInvestigations", g},
-		"ListIndicators":                    {"POST", "/investigations/listIndicators", map[string]any{"GraphArn": graph, "InvestigationId": strings.Repeat("1", 21)}},
-		"UpdateInvestigationState":          {"POST", "/investigations/updateInvestigationState", map[string]any{"GraphArn": graph, "InvestigationId": strings.Repeat("1", 21), "State": "ARCHIVED"}},
 		"EnableOrganizationAdminAccount":    {"POST", "/orgs/enableAdminAccount", map[string]any{"AccountId": "111122223333"}},
 		"DisableOrganizationAdminAccount":   {"POST", "/orgs/disableAdminAccount", nil},
 		"ListOrganizationAdminAccounts":     {"POST", "/orgs/adminAccountslist", map[string]any{}},
@@ -769,7 +764,7 @@ func TestDetectiveUnboundOperationsAnswer501(t *testing.T) {
 	}
 	// Every operation of the pinned model is either bound or listed above.
 	b := h.binding("detective")
-	if got, want := len(b.model.Routes), 19+len(detective.Ops); got != want {
+	if got, want := len(b.model.Routes), 14+len(detective.Ops); got != want {
 		t.Fatalf("the pinned model has %d operations, the test covers %d", got, want)
 	}
 }

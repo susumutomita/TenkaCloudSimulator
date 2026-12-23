@@ -1,7 +1,7 @@
 {
  "client": "efs",
  "steps": [
-  {"op": "create_file_system", "args": {"CreationToken": "fixture-efs", "PerformanceMode": "generalPurpose", "Encrypted": true, "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"fs": "FileSystemId", "arn": "FileSystemArn"}, "expect": {"LifeCycleState": "available", "NumberOfMountTargets": 0, "SizeInBytes.Value": 0, "ThroughputMode": "bursting"}},
+  {"op": "create_file_system", "args": {"CreationToken": "fixture-efs", "PerformanceMode": "generalPurpose", "Encrypted": true, "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"fs": "FileSystemId", "arn": "FileSystemArn"}, "expect": {"LifeCycleState": "available", "NumberOfMountTargets": 0, "SizeInBytes.Value": 6144, "ThroughputMode": "bursting"}},
   {"op": "describe_file_systems", "args": {"FileSystemId": "${fs}"}, "expect": {"FileSystems#count": 1, "FileSystems[0].FileSystemArn": "${arn}", "FileSystems[0].Encrypted": true, "FileSystems[0].Tags": [{"Key": "team", "Value": "a"}]}},
   {"op": "update_file_system", "args": {"FileSystemId": "${fs}", "ThroughputMode": "provisioned", "ProvisionedThroughputInMibps": 64}, "expect": {"ThroughputMode": "provisioned", "ProvisionedThroughputInMibps": 64.0}},
   {"op": "update_file_system", "args": {"FileSystemId": "${fs}", "ProvisionedThroughputInMibps": 128}, "expect": {"ThroughputMode": "provisioned", "ProvisionedThroughputInMibps": 128.0}},
@@ -30,6 +30,11 @@
   {"op": "describe_file_systems", "args": {"FileSystemId": "${fs}"}, "expect": {"FileSystems[0].NumberOfMountTargets": 1}},
   {"op": "delete_mount_target", "args": {"MountTargetId": "${mt}"}},
   {"op": "update_file_system_protection", "args": {"FileSystemId": "${fs}", "ReplicationOverwriteProtection": "DISABLED"}, "expect": {"ReplicationOverwriteProtection": "DISABLED"}},
+  {"op": "describe_file_system_policy", "args": {"FileSystemId": "${fs}"}, "error": "PolicyNotFound", "status": 404},
+  {"op": "put_file_system_policy", "args": {"FileSystemId": "${fs}", "Policy": "{\"Statement\":[{\"Effect\":\"Deny\",\"Principal\":\"*\",\"Action\":\"*\"}]}"}, "error": "InvalidPolicyException", "status": 400},
+  {"op": "put_file_system_policy", "args": {"FileSystemId": "${fs}", "Policy": "{\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":\"*\",\"Action\":\"elasticfilesystem:ClientMount\"}]}"}, "expect": {"FileSystemId": "${fs}"}},
+  {"op": "describe_file_system_policy", "args": {"FileSystemId": "${fs}"}, "expect": {"Policy": "{\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":\"*\",\"Action\":\"elasticfilesystem:ClientMount\"}]}"}},
+  {"op": "delete_file_system_policy", "args": {"FileSystemId": "${fs}"}},
   {"op": "put_lifecycle_configuration", "args": {"FileSystemId": "${fs}", "LifecyclePolicies": []}, "error": "UnknownOperationException", "status": 501},
   {"op": "delete_file_system", "args": {"FileSystemId": "fs-0123456789abcdef0"}, "error": "FileSystemNotFound"}
  ],

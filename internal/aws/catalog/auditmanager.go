@@ -46,7 +46,8 @@ const (
 	amDailyEvidence   = 100
 	// Simulator choices: the model and the documentation give no default page size.
 	amDefaultPage = 100
-	// Simulator limits on local storage.
+	// Simulator limits on local storage; the first applies to manual and to
+	// collected evidence separately.
 	amEvidenceBytes = 16 << 20
 	amReportRows    = 1000
 )

@@ -8,7 +8,7 @@ import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {Controller, initialState, isoTime, prettyDefinition} from './m2-versions.mjs';
 
@@ -38,9 +38,10 @@ export default function M2ApplicationVersions({region, request}) {
         </FormField>
         <Button onClick={() => c.loadApps()}>{t('Refresh applications', 'アプリケーションを再読み込み')}</Button>
       </SpaceBetween>
-      {state.appId && <Table header={<Header variant="h3" counter={'(' + state.versions.items.length + ')'}>{t('Versions', 'バージョン')}</Header>}
+      {state.appId && <SelectableTable label={t('Versions', 'バージョン')} rowName={v => String(v.applicationVersion)}
+        header={<Header variant="h3" counter={'(' + state.versions.items.length + ')'}>{t('Versions', 'バージョン')}</Header>}
         loading={state.versions.loading} loadingText={t('Loading versions', 'バージョンを読み込み中')} items={state.versions.items} trackBy="applicationVersion"
-        selectionType="single" selectedItems={state.versions.items.filter(v => v.applicationVersion === state.version)}
+        selectedItems={state.versions.items.filter(v => v.applicationVersion === state.version)}
         onSelectionChange={({detail}) => c.selectVersion(detail.selectedItems[0]?.applicationVersion || 0)}
         empty={<Box textAlign="center">{state.versions.error ? '' : t('No stored versions', '保存されたバージョンはありません')}</Box>}
         columnDefinitions={[

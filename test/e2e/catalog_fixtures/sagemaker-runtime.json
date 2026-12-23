@@ -1,0 +1,38 @@
+{
+ "client": "sagemaker-runtime",
+ "steps": [
+  {"op": "invoke_endpoint", "args": {"EndpointName": "inference-endpoint", "ContentType": "text/csv", "Body": "1"}, "error": "ValidationError", "status": 400},
+  {"client": "s3", "op": "create_bucket", "args": {"Bucket": "fixture-inference"}},
+  {"client": "s3", "op": "put_object", "args": {"Bucket": "fixture-inference", "Key": "train/a.csv", "Body": "5,1\n5,2\n5,3\n"}},
+  {"client": "iam", "op": "create_role", "args": {"RoleName": "fixture-inference", "AssumeRolePolicyDocument": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"sts:AssumeRole\",\"Principal\":{\"Service\":\"sagemaker.amazonaws.com\"}}]}"}},
+  {"client": "iam", "op": "put_role_policy", "args": {"RoleName": "fixture-inference", "PolicyName": "data", "PolicyDocument": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"s3:ListBucket\",\"s3:GetObject\",\"s3:PutObject\"],\"Resource\":[\"arn:aws:s3:::fixture-inference\",\"arn:aws:s3:::fixture-inference/*\"]}]}"}},
+  {"client": "sagemaker", "op": "create_training_job", "args": {"TrainingJobName": "inference-job", "RoleArn": "arn:aws:iam::000000000000:role/fixture-inference", "HyperParameters": {"predictor_type": "regressor"}, "AlgorithmSpecification": {"TrainingImage": "382416733822.dkr.ecr.us-east-1.amazonaws.com/linear-learner:1", "TrainingInputMode": "File"}, "InputDataConfig": [{"ChannelName": "train", "ContentType": "text/csv", "DataSource": {"S3DataSource": {"S3DataType": "S3Prefix", "S3Uri": "s3://fixture-inference/train/"}}}], "OutputDataConfig": {"S3OutputPath": "s3://fixture-inference/models"}, "ResourceConfig": {"InstanceType": "ml.m5.large", "InstanceCount": 1, "VolumeSizeInGB": 1}, "StoppingCondition": {"MaxRuntimeInSeconds": 600}}},
+  {"client": "sagemaker", "op": "describe_training_job", "args": {"TrainingJobName": "inference-job"}, "until": {"TrainingJobStatus": "Completed"}},
+  {"client": "sagemaker", "op": "create_model", "args": {"ModelName": "inference-model", "ExecutionRoleArn": "arn:aws:iam::000000000000:role/fixture-inference", "PrimaryContainer": {"Image": "382416733822.dkr.ecr.us-east-1.amazonaws.com/linear-learner:1", "ModelDataUrl": "s3://fixture-inference/models/inference-job/output/model.tar.gz"}}},
+  {"client": "sagemaker", "op": "create_endpoint_config", "args": {"EndpointConfigName": "inference-config", "ProductionVariants": [{"VariantName": "all", "ModelName": "inference-model", "InstanceType": "ml.m5.large", "InitialInstanceCount": 1}]}},
+  {"client": "sagemaker", "op": "create_endpoint", "args": {"EndpointName": "inference-endpoint", "EndpointConfigName": "inference-config"}},
+  {"client": "sagemaker", "op": "describe_endpoint", "args": {"EndpointName": "inference-endpoint"}, "until": {"EndpointStatus": "InService"}},
+  {"op": "invoke_endpoint", "args": {"EndpointName": "inference-endpoint", "ContentType": "text/csv", "Body": "1\n9\n"}, "expect": {"ContentType": "application/json", "InvokedProductionVariant": "all"}, "expect_utf8_bytes": {"Body": "{\"predictions\":[{\"score\":5},{\"score\":5}]}"}},
+  {"op": "invoke_endpoint", "args": {"EndpointName": "inference-endpoint", "ContentType": "application/json", "Body": "{\"instances\":[{\"features\":[2]}]}", "TargetVariant": "all"}, "expect_utf8_bytes": {"Body": "{\"predictions\":[{\"score\":5}]}"}},
+  {"op": "invoke_endpoint", "args": {"EndpointName": "inference-endpoint", "ContentType": "text/csv", "Body": "1,2"}, "error": "ModelError", "status": 424},
+  {"op": "invoke_endpoint", "args": {"EndpointName": "inference-endpoint", "ContentType": "text/csv", "Body": "1", "TargetVariant": "other"}, "error": "ValidationError", "status": 400}
+ ],
+ "isolation": [
+  {"op": "invoke_endpoint", "args": {"EndpointName": "inference-endpoint", "ContentType": "text/csv", "Body": "1"}, "error": "ValidationError", "status": 400}
+ ],
+ "after_restart": [
+  {"op": "invoke_endpoint", "args": {"EndpointName": "inference-endpoint", "ContentType": "text/csv", "Body": "1"}, "expect_utf8_bytes": {"Body": "{\"predictions\":[{\"score\":5}]}"}}
+ ],
+ "cleanup": [
+  {"client": "sagemaker", "op": "delete_endpoint", "args": {"EndpointName": "inference-endpoint"}},
+  {"client": "sagemaker", "op": "delete_endpoint_config", "args": {"EndpointConfigName": "inference-config"}},
+  {"client": "sagemaker", "op": "delete_model", "args": {"ModelName": "inference-model"}},
+  {"client": "sagemaker", "op": "delete_training_job", "args": {"TrainingJobName": "inference-job"}},
+  {"client": "s3", "op": "delete_object", "args": {"Bucket": "fixture-inference", "Key": "train/a.csv"}},
+  {"client": "s3", "op": "delete_object", "args": {"Bucket": "fixture-inference", "Key": "models/inference-job/output/model.tar.gz"}},
+  {"client": "s3", "op": "delete_bucket", "args": {"Bucket": "fixture-inference"}},
+  {"client": "iam", "op": "delete_role_policy", "args": {"RoleName": "fixture-inference", "PolicyName": "data"}},
+  {"client": "iam", "op": "delete_role", "args": {"RoleName": "fixture-inference"}},
+  {"op": "invoke_endpoint", "args": {"EndpointName": "inference-endpoint", "ContentType": "text/csv", "Body": "1"}, "error": "ValidationError", "status": 400}
+ ]
+}

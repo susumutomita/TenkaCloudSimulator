@@ -11,6 +11,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {gaCall, gaEndpointIds, gaErrorMessages, gaErrorState, gaKeep, gaLoadList, gaPortRanges, gaRegion} from './global-accelerator.mjs';
 
@@ -74,8 +75,8 @@ export default function GlobalAcceleratorListeners({request, onPending}) {
   const truncated = list => list?.truncated &&
     <Alert type="warning">{t('More entries exist than this page follows. The list is truncated.', 'このページが辿る件数を超えるため、一覧は途中で切り詰められています。')}</Alert>;
   const options = (accelerators?.rows || []).map(row => ({value: row.arn, label: row.name || row.arn, description: row.arn}));
-  return <Container header={<Header variant="h2" description={t('Local configuration only: no address is allocated, no health check runs and no traffic is routed.',
-    'ローカル設定のみです。アドレスは割り当てられず、ヘルスチェックは実行されず、トラフィックはルーティングされません。')}
+  return <Container header={<Header variant="h2" description={t('Local configuration only: no address is allocated, Global Accelerator runs no health check of its own, and no traffic is routed.',
+    'ローカル設定のみです。アドレスは割り当てられず、Global Accelerator 自身のヘルスチェックは実行されず、トラフィックはルーティングされません。')}
     actions={<Button onClick={() => setRevision(value => value + 1)} disabled={busy}>{t('Refresh', '更新')}</Button>}>
     {t('Listeners and endpoint groups', 'リスナーとエンドポイントグループ')}</Header>}>
     <SpaceBetween size="m">
@@ -86,10 +87,10 @@ export default function GlobalAcceleratorListeners({request, onPending}) {
         <Select disabled={busy || options.length === 0} selectedOption={options.find(o => o.value === accelerator) || null}
           placeholder={t('No standard accelerators', '標準アクセラレーターはありません')} options={options}
           onChange={({detail}) => { setAccelerator(detail.selectedOption.value); setListener(''); }}/></FormField>}
-      {listeners && <>{truncated(listeners)}<Table variant="embedded" wrapLines items={listeners.rows} trackBy="arn"
-        selectionType="single" selectedItems={listeners.rows.filter(row => row.arn === listener)}
+      {listeners && <>{truncated(listeners)}<SelectableTable label={t('Listeners', 'リスナー')} rowName={row => row.ports}
+        variant="embedded" wrapLines items={listeners.rows} trackBy="arn"
+        selectedItems={listeners.rows.filter(row => row.arn === listener)}
         onSelectionChange={({detail}) => setListener(detail.selectedItems[0]?.arn || '')}
-        ariaLabels={{itemSelectionLabel: (_, row) => row.ports, selectionGroupLabel: t('Listeners', 'リスナー')}}
         header={<Header counter={'(' + listeners.rows.length + ')'} actions={<Button disabled={busy || !listener}
           onClick={() => change('DeleteListener', () => ({ListenerArn: listener}))}>{t('Delete listener', 'リスナーを削除')}</Button>}>
           {t('Listeners', 'リスナー')}</Header>}

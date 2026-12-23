@@ -72,7 +72,7 @@ func TestBatchSchedulingPoliciesAndConsumableResources(t *testing.T) {
 
 	// Unbound operations answer 501.
 	expect(t, h.rest("batch", "POST", "/v1/updateconsumableresource", map[string]any{"consumableResource": "x", "operation": "ADD", "quantity": 1}), 501, "UnknownOperationException")
-	expect(t, h.rest("batch", "POST", "/v1/submitjob", map[string]any{"jobName": "j", "jobQueue": "q", "jobDefinition": "d"}), 501, "UnknownOperationException")
+	expect(t, h.rest("batch", "POST", "/v1/getjobqueuesnapshot", map[string]any{"jobQueue": "q"}), 501, "UnknownOperationException")
 	// Registration is now bound, but its inert container configuration is required.
 	expect(t, h.rest("batch", "POST", "/v1/registerjobdefinition", map[string]any{"jobDefinitionName": "d", "type": "container"}), 400, "ClientException")
 }
@@ -188,7 +188,6 @@ func TestBatchComputeEnvironmentsQueuesAndServiceEnvironments(t *testing.T) {
 	expect(t, h.rest("batch", "POST", "/v1/deletejobqueue", map[string]any{"jobQueue": "q"}), 400, "ClientException")
 	expect(t, h.rest("batch", "POST", "/v1/deletecomputeenvironment", map[string]any{"computeEnvironment": "ce"}), 200, "")
 	expect(t, h.rest("batch", "POST", "/v1/deletecomputeenvironment", map[string]any{"computeEnvironment": "ce"}), 400, "ClientException")
-	expect(t, h.rest("batch", "POST", "/v1/describejobs", map[string]any{"jobs": []any{"x"}}), 501, "UnknownOperationException")
 }
 
 func TestBatchUpdateHookRefusesUnmanagedCapacityOnManagedEnvironments(t *testing.T) {
@@ -574,8 +573,7 @@ func TestServerlessRepositoryApplicationsAndPolicies(t *testing.T) {
 	expect(t, h.rest("serverlessrepo", "DELETE", path, nil), 404, "NotFoundException")
 	expect(t, h.rest("serverlessrepo", "GET", policyPath, nil), 404, "NotFoundException")
 
-	// The CloudFormation hand-off stays unbound and answers 501.
-	expect(t, h.rest("serverlessrepo", "POST", path+"/templates", map[string]any{}), 501, "UnknownOperationException")
+	// The simulator's CloudFormation has no change sets, so none is created.
 	expect(t, h.rest("serverlessrepo", "POST", path+"/changesets", map[string]any{"stackName": "s"}), 501, "UnknownOperationException")
 }
 

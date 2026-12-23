@@ -31,6 +31,9 @@ var httpCodes = map[string]int{
 	"RESOURCE_EXHAUSTED": 429, "INTERNAL": 500, "UNIMPLEMENTED": 501, "UNAVAILABLE": 503,
 }
 
+// codeAborted is ABORTED in google.rpc.Code, for the error of an operation.
+const codeAborted = 10
+
 func invalid(format string, args ...any) *status {
 	return &status{"INVALID_ARGUMENT", fmt.Sprintf(format, args...)}
 }

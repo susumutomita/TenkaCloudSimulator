@@ -9,6 +9,7 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {configTypes, createConfigModel, formatTime, resourceKey} from './config-recording.mjs';
 
 // The recorder, the resources it discovered with their configuration history,
@@ -56,8 +57,9 @@ export default function ConfigRecording({region, request, t}) {
           <Select selectedOption={{value: resources.type, label: resources.type}} options={configTypes.map(value => ({value, label: value}))}
             onChange={({detail}) => model.selectType(detail.selectedOption.value)}/></FormField>
         {failure(resources, 'The resources could not be loaded', 'リソースを読み込めませんでした')}
-        <Table variant="embedded" items={resources.items} loading={resources.loading} loadingText={t('Loading', '読み込み中')} trackBy="resourceId"
-          selectionType="single" selectedItems={selectedResource} onSelectionChange={({detail}) => model.selectResource(detail.selectedItems[0])}
+        <SelectableTable label={t('Discovered resources', '検出されたリソース')} rowName={item => item.resourceId}
+          variant="embedded" items={resources.items} loading={resources.loading} loadingText={t('Loading', '読み込み中')} trackBy="resourceId"
+          selectedItems={selectedResource} onSelectionChange={({detail}) => model.selectResource(detail.selectedItems[0])}
           empty={<Box textAlign="center">{t('No resource of this type has been recorded', 'このタイプのリソースは記録されていません')}</Box>}
           columnDefinitions={[{id: 'id', header: t('Resource ID', 'リソース ID'), cell: item => item.resourceId, minWidth: 260},
             {id: 'name', header: t('Name', '名前'), cell: item => item.resourceName || '-', minWidth: 140},
@@ -77,8 +79,9 @@ export default function ConfigRecording({region, request, t}) {
       {t('Rules', 'ルール')}</Header>}>
       <SpaceBetween size="m">
         {failure(rules, 'The rules could not be loaded', 'ルールを読み込めませんでした')}
-        <Table variant="embedded" items={rules.items} loading={rules.loading} loadingText={t('Loading', '読み込み中')} trackBy="name"
-          selectionType="single" selectedItems={rules.items.filter(rule => rule.name === details.rule)} onSelectionChange={({detail}) => model.selectRule(detail.selectedItems[0]?.name)}
+        <SelectableTable label={t('REQUIRED_TAGS rules', 'REQUIRED_TAGS ルール')} rowName={rule => rule.name}
+          variant="embedded" items={rules.items} loading={rules.loading} loadingText={t('Loading', '読み込み中')} trackBy="name"
+          selectedItems={rules.items.filter(rule => rule.name === details.rule)} onSelectionChange={({detail}) => model.selectRule(detail.selectedItems[0]?.name)}
           header={<Header variant="h3" actions={<Button disabled={busy || !details.rule} onClick={() => model.deleteRule(details.rule, t('Rule deleted', 'ルールを削除しました'))}>{t('Delete rule', 'ルールを削除')}</Button>}>{t('REQUIRED_TAGS rules', 'REQUIRED_TAGS ルール')}</Header>}
           empty={<Box textAlign="center">{t('No rules', 'ルールはありません')}</Box>}
           columnDefinitions={[{id: 'name', header: t('Name', '名前'), cell: rule => rule.name, minWidth: 180},

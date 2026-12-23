@@ -237,6 +237,9 @@ func (s *StackStore) deleteEC2NativeSecurityGroup(ctx context.Context, region, i
 	if inUse {
 		return ec2Invalid("DependencyViolation", "A load balancer still uses this security group.")
 	}
+	if err := ec2EndpointFree(ctx, tx, region, id); err != nil {
+		return err
+	}
 	// The FK atomically removes detached rules after dependencies have cleared.
 	result, err := tx.ExecContext(ctx, `DELETE FROM aws_ec2_native_security_groups WHERE region=? AND id=? AND vpc_id=?`, region, id, g.VPCID)
 	if err != nil {

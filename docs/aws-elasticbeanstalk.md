@@ -16,7 +16,7 @@ Applications, application versions and configuration templates are stored record
 | CreateConfigurationTemplate, UpdateConfigurationTemplate, DeleteConfigurationTemplate | Stored templates of option settings; see [Configuration](#configuration). |
 | DescribeConfigurationSettings | The configuration set of one template or environment. |
 | DescribeConfigurationOptions | The options the simulator serves, with defaults and valid values. |
-| ListTagsForResource | Tags set at creation, for applications, versions, configuration templates and environments. |
+| ListTagsForResource | Tags set at creation, for applications, versions, configuration templates and environments that are not terminated. |
 
 Every other official operation, for example ValidateConfigurationSettings, DeleteEnvironmentConfiguration, DescribeEnvironmentHealth, RebuildEnvironment, SwapEnvironmentCNAMEs, AbortEnvironmentUpdate and UpdateTagsForResource, returns HTTP 501 `UnknownOperationException`.
 

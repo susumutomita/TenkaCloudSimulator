@@ -166,7 +166,7 @@ func TestDirectConnectFaultsAndUnboundOperations(t *testing.T) {
 		expect(t, h.json1("directconnect", "CreateDirectConnectGateway", map[string]any{"directConnectGatewayName": "g"}), 200, "")
 	}
 	expect(t, h.json1("directconnect", "CreateDirectConnectGateway", map[string]any{"directConnectGatewayName": "g"}), 400, "DirectConnectClientException")
-	for _, op := range []string{"DescribeTags", "CreateDirectConnectGatewayAssociation", "DescribeConnections", "CreateConnection", "CreatePublicVirtualInterface"} {
+	for _, op := range []string{"DescribeTags", "DescribeVirtualGateways", "DescribeLocations", "CreateLag", "CreatePublicVirtualInterface"} {
 		expect(t, h.json1("directconnect", op, map[string]any{}), 501, "UnknownOperationException")
 	}
 }
@@ -271,7 +271,6 @@ func TestGroundStationFaultsAndUnboundOperations(t *testing.T) {
 		expect(t, h.rest("groundstation", "POST", "/config", map[string]any{"name": "t", "configData": tracking}), 200, "")
 	}
 	expect(t, h.rest("groundstation", "POST", "/config", map[string]any{"name": "t", "configData": tracking}), 429, "ResourceLimitExceededException")
-	expect(t, h.rest("groundstation", "POST", "/contact", map[string]any{}), 501, "UnknownOperationException")
 	expect(t, h.rest("groundstation", "POST", "/dataflowEndpointGroup", map[string]any{}), 501, "UnknownOperationException")
 	expect(t, h.rest("groundstation", "POST", "/ephemeris", map[string]any{}), 501, "UnknownOperationException")
 }

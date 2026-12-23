@@ -66,6 +66,12 @@ func (s *LambdaStore) Close() error {
 	}
 	return nil
 }
+
+// Python is the one contained interpreter of this process, for a local service
+// of another provider. Its runs take turns with those of Lambda functions.
+func (s *LambdaStore) Python(ctx context.Context) (*pythonruntime.Runtime, error) {
+	return s.runner(ctx)
+}
 func (s *LambdaStore) runner(request context.Context) (*pythonruntime.Runtime, error) {
 	s.mu.Lock()
 	if s.closed {

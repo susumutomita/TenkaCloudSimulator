@@ -341,16 +341,7 @@ func (e *Engine) flushFirehose(ctx context.Context, tx *sql.Tx, s firehoseStream
 // RunFirehoseDelivery owns only this engine's database. Shutdown cancels the
 // current transaction and leaves committed input available for the next run.
 func (e *Engine) RunFirehoseDelivery(ctx context.Context) {
-	tick := time.NewTicker(250 * time.Millisecond)
-	defer tick.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-			e.deliverFirehoseDue(ctx)
-		}
-	}
+	everyTick(ctx, 250*time.Millisecond, func() { e.deliverFirehoseDue(ctx) })
 }
 func (e *Engine) deliverFirehoseDue(ctx context.Context) {
 	now := e.cfg.Now().UTC()

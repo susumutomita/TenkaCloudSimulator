@@ -51,7 +51,10 @@ A required parameter may omit its default. The response omits defaults marked
 Validation does not read SSM parameters, create a stack, or run workloads.
 `CreateStack` also checks concrete parameter values, resolves references,
 validates resource properties, and authorizes provisioning. The local API
-rejects `TemplateURL` and external transforms. See the [AWS Query API reference](https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_ValidateTemplate.html).
+rejects external transforms. `CreateStack` and `ValidateTemplate` accept one kind of
+`TemplateURL`: the unexpired `TemplateUrl` that `CreateCloudFormationTemplate` of the
+local [Serverless Application Repository](aws-serverlessrepo.md#handing-a-version-to-cloudformation)
+returned. Any other location is refused, also one in a local S3 bucket. See the [AWS Query API reference](https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_ValidateTemplate.html).
 
 ## Supported resources and boundaries
 

@@ -11,15 +11,17 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {flowDetail, flowRows, latestSelection, mcAllFlows, mcCall, mcPort, mcProtocols, toggledStatus} from './mediaconnect-flows.mjs';
 
 const exact = value => <code style={{overflowWrap: 'anywhere'}}>{value}</code>;
+const flowStatus = status => <StatusIndicator type={status === 'STANDBY' ? 'stopped' : 'error'}>{status}</StatusIndicator>;
 const protocolOptions = mcProtocols.map(value => ({value, label: value}));
 
 // AWS Elemental MediaConnect flows of the Region with their sources and
-// outputs, read from the native API. Nothing here carries media: StartFlow is
-// not served, so every flow stays in STANDBY.
+// outputs, read from the native API. Nothing here carries media: a started
+// flow is in ERROR, with the reason the service states, until it is stopped.
 export default function MediaConnectFlows({region, request}) {
   const {t} = useLocale();
   const [list, setList] = useState(null), [listError, setListError] = useState(''), [listLoading, setListLoading] = useState(true);
@@ -86,8 +88,8 @@ export default function MediaConnectFlows({region, request}) {
   const truncated = list?.truncated &&
     <Alert type="warning">{t('More flows exist than this page follows. The list is truncated.', 'このページが辿る件数を超えるため、一覧は途中で切り詰められています。')}</Alert>;
   return <SpaceBetween size="l">
-    <Container header={<Header variant="h2" description={t('Flows are stored configuration. No media is received or sent, and flows stay in STANDBY because starting a flow is not served.',
-      'フローは保存された設定です。メディアは受信も送信もされず、フローの開始は提供されないためフローは STANDBY のままです。')}
+    <Container header={<Header variant="h2" description={t('Flows are stored configuration. No media is received or sent, so a started flow is in ERROR and never becomes ACTIVE.',
+      'フローは保存された設定です。メディアは受信も送信もされないため、開始したフローは ERROR になり、ACTIVE にはなりません。')}
       actions={<Button onClick={() => setRevision(value => value + 1)} disabled={listLoading}>{t('Refresh', '更新')}</Button>}>
       {t('MediaConnect flows', 'MediaConnect フロー')}</Header>}>
       <SpaceBetween size="m">
@@ -103,25 +105,30 @@ export default function MediaConnectFlows({region, request}) {
         </SpaceBetween>
         {listLoading && <StatusIndicator type="loading">{t('Loading', '読み込み中')}</StatusIndicator>}
         {truncated}
-        {list && <Table variant="embedded" items={list.rows} trackBy="arn" selectionType="single"
+        {list && <SelectableTable label={t('Flows', 'フロー')} rowName={item => item.name} variant="embedded" items={list.rows} trackBy="arn"
           selectedItems={list.rows.filter(row => row.arn === selected)}
           onSelectionChange={({detail: change}) => setSelected(change.selectedItems[0]?.arn || '')}
-          ariaLabels={{itemSelectionLabel: (_, item) => item.name, selectionGroupLabel: t('Flows', 'フロー')}}
           empty={<Box textAlign="center">{t('No flows', 'フローはありません')}</Box>}
           columnDefinitions={[
             {id: 'name', header: t('Name', '名前'), minWidth: 160, cell: item => item.name},
-            {id: 'status', header: t('Status', '状態'), minWidth: 120, cell: item => <StatusIndicator type="stopped">{item.status}</StatusIndicator>},
+            {id: 'status', header: t('Status', '状態'), minWidth: 120, cell: item => flowStatus(item.status)},
             {id: 'zone', header: t('Availability Zone', 'アベイラビリティーゾーン'), minWidth: 140, cell: item => item.zone}]}/>}
       </SpaceBetween>
     </Container>
-    {selected && <Container header={<Header variant="h2" actions={<Button disabled={busy || !arn}
-      onClick={() => write(arn, async () => { await mcCall(request, region, 'DeleteFlow', {flowArn: arn}); setSelected(''); })}>{t('Delete flow', 'フローを削除')}</Button>}>
+    {selected && <Container header={<Header variant="h2" actions={<SpaceBetween direction="horizontal" size="xs">
+      <Button disabled={busy || !arn}
+        onClick={() => write(arn, () => mcCall(request, region, detail.status === 'STANDBY' ? 'StartFlow' : 'StopFlow', {flowArn: arn}))}>
+        {!detail || detail.status === 'STANDBY' ? t('Start flow', 'フローを開始') : t('Stop flow', 'フローを停止')}</Button>
+      <Button disabled={busy || !arn}
+        onClick={() => write(arn, async () => { await mcCall(request, region, 'DeleteFlow', {flowArn: arn}); setSelected(''); })}>{t('Delete flow', 'フローを削除')}</Button>
+    </SpaceBetween>}>
       {t('Flow details', 'フローの詳細')}</Header>}>
       <SpaceBetween size="m">
         {detailError && <Alert type="error" header={t('The flow details failed', 'フローの詳細の取得に失敗しました')}>{detailError}</Alert>}
         {detailLoading && <StatusIndicator type="loading">{t('Loading', '読み込み中')}</StatusIndicator>}
+        {detail?.errors.length > 0 && <Alert type="error" header={t('The flow is not running', 'フローは動作していません')}>{detail.errors.join(' ')}</Alert>}
         {detail && <KeyValuePairs columns={3} items={[
-          {label: t('Status', '状態'), value: <StatusIndicator type="stopped">{detail.status}</StatusIndicator>},
+          {label: t('Status', '状態'), value: flowStatus(detail.status)},
           {label: t('Availability Zone', 'アベイラビリティーゾーン'), value: detail.zone},
           {label: t('Maintenance window (UTC)', 'メンテナンス時間帯 (UTC)'), value: detail.maintenance},
           {label: t('Flow ARN', 'フロー ARN'), value: exact(detail.arn)}]}/>}

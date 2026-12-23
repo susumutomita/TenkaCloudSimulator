@@ -10,6 +10,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {bundleTypes, codeDeployCall, codeDeployPages, createLatest, deploymentInput, deploymentPage, groupInput, loadSection, pagerAdvance, runWrite,
   stopInput, validGroupName, validRevision, validRole} from './codedeploy-deployments.mjs';
@@ -98,7 +99,8 @@ export default function CodeDeployDeployments({region, request}) {
             placeholder={t('Choose an application', 'アプリケーションを選択')} empty={t('No applications', 'アプリケーションはありません')}
             options={applications.items.map(value => ({value, label: value}))} onChange={e => chooseApplication(e.detail.selectedOption.value)}/></FormField>
         {groups.error && <Alert type="error" header={t('Deployment groups could not be listed', 'デプロイグループを一覧表示できません')}>{groups.error}</Alert>}
-        {application && <Table items={groups.items.map(value => ({name: value}))} loading={groups.loading} trackBy="name" variant="embedded" selectionType="single"
+        {application && <SelectableTable label={t('Deployment groups', 'デプロイグループ')} rowName={item => item.name}
+          items={groups.items.map(value => ({name: value}))} loading={groups.loading} trackBy="name" variant="embedded"
           selectedItems={group ? [{name: group}] : []} onSelectionChange={e => chooseGroup(e.detail.selectedItems[0].name)}
           empty={t('No deployment groups', 'デプロイグループはありません')}
           columnDefinitions={[{id: 'name', header: t('Deployment group', 'デプロイグループ'), minWidth: 200, cell: item => item.name}]}/>}

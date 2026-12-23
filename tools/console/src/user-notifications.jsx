@@ -9,7 +9,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
 import {createNotificationsController, errorText, hasNext, nextPage, parseBody, previousPage, splitRegions} from './user-notifications.mjs';
@@ -75,9 +75,10 @@ export default function UserNotifications({region, request, onPending}) {
   ];
   return <SpaceBetween size="l">
     {notice('configs')}
-    <Table items={configs} columnDefinitions={configColumns} trackBy="arn" selectionType="single" selectedItems={chosen ? configs.filter(item => item.arn === chosen.arn) : []} wrapLines
+    <SelectableTable label={t('Notification configurations', '通知設定')} rowName={item => item.name}
+      items={configs} columnDefinitions={configColumns} trackBy="arn" selectedItems={chosen ? configs.filter(item => item.arn === chosen.arn) : []} wrapLines
       onSelectionChange={({detail: d}) => c.select(d.selectedItems[0])} loading={!!loading.configs && !configs.length} loadingText={t('Loading configurations', '設定を読み込み中')}
-      ariaLabels={{tableLabel: t('Notification configurations', '通知設定'), itemSelectionLabel: (_, item) => item.name, selectionGroupLabel: t('Select', '選択')}}
+      ariaLabels={{tableLabel: t('Notification configurations', '通知設定')}}
       header={<Header counter={'(' + configs.length + (hasNext(configPager) ? '+' : '') + ')'}
         description={t('ListNotificationConfigurations, newest first. Status follows the event rules of each configuration.', 'ListNotificationConfigurations（新しい順）。ステータスは各設定のイベントルールから決まります。')}
         actions={<SpaceBetween direction="horizontal" size="xs">
@@ -95,9 +96,10 @@ export default function UserNotifications({region, request, onPending}) {
       <Box margin={{top: 's'}}><Button variant="primary" disabled={busy || !form.name} onClick={() => c.createConfig(form.name, form.description, t('Configuration created', '設定を作成しました'))}>{t('Create configuration', '設定を作成')}</Button></Box>
     </Container>
     {config && notice('rules')}
-    {config && <Table items={rules} columnDefinitions={ruleColumns} trackBy="arn" selectionType="single" selectedItems={rule} wrapLines
+    {config && <SelectableTable label={t('Event rules', 'イベントルール')} rowName={item => item.arn}
+      items={rules} columnDefinitions={ruleColumns} trackBy="arn" selectedItems={rule} wrapLines
       onSelectionChange={({detail: d}) => setRule(d.selectedItems)}
-      ariaLabels={{tableLabel: t('Event rules', 'イベントルール'), itemSelectionLabel: (_, item) => item.arn, selectionGroupLabel: t('Select', '選択')}}
+      ariaLabels={{tableLabel: t('Event rules', 'イベントルール')}}
       header={<Header counter={'(' + rules.length + (hasNext(rulePager) ? '+' : '') + ')'} description={config.name}
         actions={<SpaceBetween direction="horizontal" size="xs">
           <Pager pager={rulePager} disabled={busy} t={t} onMove={pager => c.moveRules(pager)}/>
@@ -119,9 +121,10 @@ export default function UserNotifications({region, request, onPending}) {
       </SpaceBetween>}
       empty={<Box textAlign="center" color="inherit">{t('No event rule.', 'イベントルールはありません。')}</Box>}/>}
     {config && notice('channels')}
-    {config && <Table items={channels} columnDefinitions={[{id: 'arn', header: t('Channel ARN', 'チャネル ARN'), minWidth: 320, cell: item => exact(item.arn)}]}
-      trackBy="arn" selectionType="single" selectedItems={channel} onSelectionChange={({detail: d}) => setChannel(d.selectedItems)} wrapLines
-      ariaLabels={{tableLabel: t('Channels', 'チャネル'), itemSelectionLabel: (_, item) => item.arn, selectionGroupLabel: t('Select', '選択')}}
+    {config && <SelectableTable label={t('Channels', 'チャネル')} rowName={item => item.arn}
+      items={channels} columnDefinitions={[{id: 'arn', header: t('Channel ARN', 'チャネル ARN'), minWidth: 320, cell: item => exact(item.arn)}]}
+      trackBy="arn" selectedItems={channel} onSelectionChange={({detail: d}) => setChannel(d.selectedItems)} wrapLines
+      ariaLabels={{tableLabel: t('Channels', 'チャネル')}}
       header={<Header counter={'(' + channels.length + (hasNext(channelPager) ? '+' : '') + ')'}
         description={t('Associations are recorded; the simulator delivers nothing to a channel.', '関連付けは記録されますが、シミュレーターはチャネルへ何も配信しません。')}
         actions={<SpaceBetween direction="horizontal" size="xs">
@@ -132,9 +135,10 @@ export default function UserNotifications({region, request, onPending}) {
         <Input value={form.channel} onChange={set('channel')} disabled={busy} placeholder="arn:aws:consoleapp:..."/></FormField>}
       empty={<Box textAlign="center" color="inherit">{t('No channel.', 'チャネルはありません。')}</Box>}/>}
     {notice('events')}
-    <Table items={events} columnDefinitions={eventColumns} trackBy="arn" wrapLines selectionType="single" selectedItems={detail ? events.filter(e => e.arn === detail.arn) : []}
+    <SelectableTable label={t('Notifications', '通知')} rowName={item => item.headline}
+      items={events} columnDefinitions={eventColumns} trackBy="arn" wrapLines selectedItems={detail ? events.filter(e => e.arn === detail.arn) : []}
       onSelectionChange={({detail: d}) => d.selectedItems[0] && c.showEvent(d.selectedItems[0].arn)}
-      ariaLabels={{tableLabel: t('Notifications', '通知'), itemSelectionLabel: (_, item) => item.headline, selectionGroupLabel: t('Select', '選択')}}
+      ariaLabels={{tableLabel: t('Notifications', '通知')}}
       header={<Header counter={'(' + events.length + (hasNext(eventPager) ? '+' : '') + ')'}
         description={t('Notifications stored in this Region from actual CodeCommit branch changes, newest first, kept 90 days.', '実際の CodeCommit ブランチ変更からこのリージョンに保存された通知（新しい順、90 日間保持）。')}
         actions={<SpaceBetween direction="horizontal" size="xs">

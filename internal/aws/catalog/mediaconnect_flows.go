@@ -1,10 +1,11 @@
 package catalog
 
 // AWS Elemental MediaConnect flows, their sources and their outputs (issue
-// #220). A flow is a stored configuration: it is created in STANDBY and stays
-// there, because the simulator carries no media. StartFlow and StopFlow are
-// not bound, so no flow ever reports ACTIVE, no ingest or egress address is
-// assigned and nothing is received or delivered. Flows, sources and outputs
+// #220). A flow is a stored configuration, and the simulator carries no media.
+// The stored status is therefore only ever STANDBY or ERROR: StartFlow puts a
+// flow in ERROR, DescribeFlow states the reason in Messages, and StopFlow
+// returns it to STANDBY. No flow reports ACTIVE, no ingest or egress address
+// is assigned and nothing is received or delivered. Flows, sources and outputs
 // are rows of the shared catalog table, so TagResource, UntagResource and
 // ListTagsForResource address them by ARN like every other MediaConnect row.
 
@@ -28,6 +29,8 @@ const (
 	mcSourceKind      = "source"
 	mcOutputKind      = "output"
 	mcStandby         = "STANDBY"
+	mcError           = "ERROR"
+	mcNoTransport     = "The simulator carries no media, so this flow is not running: no source receives a stream and no output sends one. StopFlow returns the flow to STANDBY."
 	mcRouterDisabled  = "DISABLED"
 	mcOutputEnabled   = "ENABLED"
 	mcOwnedSourceType = "OWNED"
@@ -667,7 +670,45 @@ func mcDescribeFlow(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return q.mcProject(map[string]any{"Flow": rendered})
+	out := map[string]any{"Flow": rendered}
+	// The API reference omits Messages when a flow has no errors.
+	if flow.Document["Status"] == mcError {
+		out["Messages"] = map[string]any{"Errors": []any{mcNoTransport}}
+	}
+	return q.mcProject(out)
+}
+
+// mcSwitch serves StartFlow and StopFlow: it moves a flow from one stored
+// status to the other and answers, as documented, with the status the flow has
+// when the process begins.
+func mcSwitch(from, begins, to string) func(*request) (map[string]any, error) {
+	return func(q *request) (map[string]any, error) {
+		if err := q.mcAuthorize([2]string{q.op.Name, q.mcFlowARNInput()}); err != nil {
+			return nil, err
+		}
+		flow, err := q.mcFlow(q.e.store.db)
+		if err != nil {
+			return nil, err
+		}
+		if err := q.mcInStatus(flow, from); err != nil {
+			return nil, err
+		}
+		flow.Document["Status"] = to
+		if err := q.commit(func(tx *sql.Tx) error { return updateRow(tx, flow) }); err != nil {
+			return nil, err
+		}
+		return q.mcProject(map[string]any{"FlowArn": flow.ARN, "Status": begins})
+	}
+}
+
+// mcInStatus refuses the request when the flow has another status than the
+// operation needs. The write that follows is bound to the generation read
+// here, so a concurrent start or stop cannot pass between the two.
+func (q *request) mcInStatus(flow row, status string) error {
+	if flow.Document["Status"] == status {
+		return nil
+	}
+	return mcBad("%s needs a flow in %s; this flow is in %v.", q.op.Name, status, flow.Document["Status"])
 }
 
 func mcListFlows(q *request) (map[string]any, error) {
@@ -797,6 +838,10 @@ func mcDeleteFlow(q *request) (map[string]any, error) {
 		pairs = append(pairs, [2]string{"RemoveFlowOutput", o.ARN})
 	}
 	if err := q.mcAuthorize(pairs...); err != nil {
+		return nil, err
+	}
+	// Documented: a flow must be stopped before it can be deleted.
+	if err := q.mcInStatus(flow, mcStandby); err != nil {
 		return nil, err
 	}
 	if err := q.commit(func(tx *sql.Tx) error {

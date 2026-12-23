@@ -8,6 +8,7 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {PAGE, REGION, eventRows, hasNext, loadEvent, pageRequest, parseBody, selectionLoader, statusType, storeNextToken, targetFor} from './health-events.mjs';
 
@@ -61,8 +62,9 @@ export default function HealthEvents({request}) {
   return <Container header={<Header variant="h2" description={t('Events are operator-supplied synthetic data, not AWS events. Only events and entities visible to this account are listed.','イベントはオペレーターが用意した合成データであり、AWS のイベントではありません。このアカウントに見えるイベントとエンティティだけを表示します。')}>{t('AWS Health events','AWS Health イベント')}</Header>}>
     <SpaceBetween size="m">
       {listError&&<Alert type="error" header={t('The events could not be listed','イベントを一覧できませんでした')}>{listError}</Alert>}
-      <Table loading={listLoading} loadingText={t('Loading events','イベントを読み込み中')} items={rows} trackBy="arn"
-        selectionType="single" selectedItems={selected?[selected]:[]} onSelectionChange={({detail})=>select(detail.selectedItems[0])}
+      <SelectableTable label={t('Events','イベント')} rowName={row => row.code + ' ' + row.arn}
+        loading={listLoading} loadingText={t('Loading events','イベントを読み込み中')} items={rows} trackBy="arn"
+        selectedItems={selected?[selected]:[]} onSelectionChange={({detail})=>select(detail.selectedItems[0])}
         empty={t('No events. The operator supplies them with --health-events-file.','イベントはありません。オペレーターが --health-events-file で用意します。')}
         header={<Header counter={'('+rows.length+')'} actions={<SpaceBetween direction="horizontal" size="xs">
           <Button disabled={listLoading} onClick={()=>loadList(index,tokens)}>{t('Refresh','更新')}</Button>

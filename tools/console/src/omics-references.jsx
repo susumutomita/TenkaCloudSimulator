@@ -9,6 +9,7 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
 import {SERVICE, canStart, detailResult, errorText, failureAnswer, listAll, listsResult, parseBody, paths, regionSession, selectReference, selectStore, sourceRows, startBody} from './omics-references.mjs';
@@ -163,8 +164,8 @@ export default function OmicsReferences({region, request, onPending}) {
             {id: 'status', header: t('Status', '状態'), cell: r => r.status, minWidth: 100},
             {id: 'message', header: t('Message', 'メッセージ'), cell: r => r.message || r.referenceId, minWidth: 200}]}/>}
         {view.referencesError && <Alert type="error">{view.referencesError}</Alert>}
-        <Table items={view.references} trackBy="id" variant="embedded" selectionType="single" loading={listing}
-          ariaLabels={{tableLabel: t('Imported references', 'インポート済みのリファレンス'), itemSelectionLabel: (_, r) => r.id, selectionGroupLabel: t('Reference selection', 'リファレンスの選択')}}
+        <SelectableTable label={t('Reference selection', 'リファレンスの選択')} rowName={r => r.id} items={view.references} trackBy="id" variant="embedded" loading={listing}
+          ariaLabels={{tableLabel: t('Imported references', 'インポート済みのリファレンス')}}
           selectedItems={view.references.filter(r => r.id === view.reference)} isItemDisabled={() => off}
           onSelectionChange={({detail}) => showReference(detail.selectedItems[0]?.id)}
           empty={<Box>{t('No references in this store', 'このストアにリファレンスはありません')}</Box>}

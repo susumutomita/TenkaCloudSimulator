@@ -151,10 +151,7 @@ func smsSendTextMessage(q *request) (map[string]any, error) {
 	}
 	set, setARN := dataText(q.input["ConfigurationSetName"]), ""
 	if set != "" {
-		setARN = set
-		if !strings.HasPrefix(set, "arn:") {
-			setARN = q.smsARN("configuration-set/" + set)
-		}
+		setARN = q.smsSetARN()
 		if err := q.authorize(setARN); err != nil {
 			return nil, err
 		}
@@ -203,9 +200,12 @@ func smsSendTextMessage(q *request) (map[string]any, error) {
 		if held >= smsMaxMessages {
 			return smsQuota("", "The local sink of this Region already holds 100 messages; the operator can delete messages.")
 		}
-		return exactlyOne(tx.Exec(`INSERT INTO aws_sms_messages(region,id,destination,country,origination,pool,configuration_set,message_type,body,outcome,accepted_ms,feedback_enabled,feedback,feedback_ms)
+		if err := exactlyOne(tx.Exec(`INSERT INTO aws_sms_messages(region,id,destination,country,origination,pool,configuration_set,message_type,body,outcome,accepted_ms,feedback_enabled,feedback,feedback_ms)
 			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'',0)`, q.region, id, number, target.country, sender, pool, setARN, dataText(q.input["MessageType"]),
-			dataText(q.input["MessageBody"]), outcome, q.now().UnixMilli(), feedback))
+			dataText(q.input["MessageBody"]), outcome, q.now().UnixMilli(), feedback)); err != nil || setARN == "" {
+			return err
+		}
+		return exactlyOne(tx.Exec("INSERT INTO aws_sms_progress(message,step) VALUES(?,0)", id))
 	})
 	if err != nil {
 		return nil, err
@@ -245,34 +245,48 @@ type SMSMessage struct {
 	ConfigurationSet    string `json:"configurationSet,omitempty"`
 	MessageType         string `json:"messageType,omitempty"`
 	Body                string `json:"body"`
-	Outcome             string `json:"outcome"`
 	AcceptedAt          string `json:"acceptedAt"`
+	// Status is the documented message status of the last state in History.
+	Status string `json:"status"`
+	// StatusDescription says that the delivery is simulated.
+	StatusDescription string `json:"statusDescription"`
+	// Outcome is SUCCESS or FAILURE once the final state is reached.
+	Outcome string `json:"outcome,omitempty"`
+	// History holds the states reached so far, oldest first.
+	History []SMSTransition `json:"history"`
 	// Feedback is NOT_REQUESTED, PENDING, RECEIVED or FAILED. FeedbackAt is
 	// the time PutMessageFeedback set it, or the end of the one-hour window.
 	Feedback   string `json:"feedback"`
 	FeedbackAt string `json:"feedbackAt,omitempty"`
+	accepted   time.Time
 }
 
-const smsMessageColumns = "SELECT id,destination,country,origination,pool,configuration_set,message_type,body,outcome,accepted_ms,feedback_enabled,feedback,feedback_ms FROM aws_sms_messages"
+const smsMessageColumns = `SELECT id,destination,country,origination,pool,configuration_set,message_type,body,outcome,accepted_ms,feedback_enabled,feedback,feedback_ms,
+ (SELECT json_group_array(json_object('Step',p.step,'Destination',p.destination,'Status',p.status,'Detail',p.detail,'At',p.at_ms)) FROM aws_sms_publications p WHERE p.message=aws_sms_messages.id)
+ FROM aws_sms_messages`
 
 func smsReadMessage(scanner interface{ Scan(...any) error }, now time.Time) (SMSMessage, error) {
 	var m SMSMessage
 	var accepted, feedbackAt int64
 	var enabled bool
-	var feedback string
-	err := scanner.Scan(&m.MessageID, &m.Destination, &m.Country, &m.OriginationIdentity, &m.Pool, &m.ConfigurationSet, &m.MessageType, &m.Body, &m.Outcome, &accepted, &enabled, &feedback, &feedbackAt)
+	var feedback, outcome, publications string
+	err := scanner.Scan(&m.MessageID, &m.Destination, &m.Country, &m.OriginationIdentity, &m.Pool, &m.ConfigurationSet, &m.MessageType, &m.Body, &outcome, &accepted, &enabled, &feedback, &feedbackAt, &publications)
 	if err != nil {
 		return m, err
 	}
-	m.AcceptedAt = time.UnixMilli(accepted).UTC().Format(time.RFC3339Nano)
-	expires := time.UnixMilli(accepted).Add(smsFeedbackWindow)
+	m.accepted = time.UnixMilli(accepted)
+	m.AcceptedAt = smsTime(m.accepted)
+	if err := m.setHistory(outcome, publications, now); err != nil {
+		return m, err
+	}
+	expires := m.accepted.Add(smsFeedbackWindow)
 	switch {
 	case !enabled:
 		m.Feedback = "NOT_REQUESTED"
 	case feedback != "":
-		m.Feedback, m.FeedbackAt = feedback, time.UnixMilli(feedbackAt).UTC().Format(time.RFC3339Nano)
+		m.Feedback, m.FeedbackAt = feedback, smsTime(time.UnixMilli(feedbackAt))
 	case !now.Before(expires):
-		m.Feedback, m.FeedbackAt = "FAILED", expires.UTC().Format(time.RFC3339Nano)
+		m.Feedback, m.FeedbackAt = "FAILED", smsTime(expires)
 	default:
 		m.Feedback = "PENDING"
 	}

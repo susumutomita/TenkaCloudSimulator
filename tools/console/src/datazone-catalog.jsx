@@ -9,7 +9,7 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {assetInput, assetTypeInput, changeSetInput, collectPages, decisionInput, domainOptions, domainPath, dzRequest, errorText,
   latestGuard, listingRows, loadInto, newToken, parseBody, projectOptions, requestRows, statusType, subscriptionRequestInput,
@@ -144,7 +144,8 @@ export default function DataZoneCatalog({region, request, onPending}) {
   const selected = Boolean(domain && project);
   const sectionTable = (state, picked, setPicked, title, columns, actions, extra) => <SpaceBetween size="s">
     {state.error && <Alert type="error" header={title + ': ' + t('could not be listed', '一覧できませんでした')}>{state.error}</Alert>}
-    <Table items={state.rows} loading={state.loading} selectionType="single" selectedItems={picked} trackBy="id" isItemDisabled={() => writing}
+    <SelectableTable label={title} rowName={row => (row.name || row.listing) + ' ' + row.id}
+      items={state.rows} loading={state.loading} selectedItems={picked} trackBy="id" isItemDisabled={() => writing}
       onSelectionChange={({detail}) => setPicked(detail.selectedItems)} columnDefinitions={columns}
       header={<Header variant="h3" counter={'(' + state.rows.length + ')'} actions={actions}>{title}</Header>}
       filter={extra} empty={<Box textAlign="center">{t('No records', 'レコードはありません')}</Box>}/>

@@ -70,7 +70,7 @@ General: no native handler or catalog claim uses any of these JSON target prefix
 
 ### #73 Amazon Managed Service for Apache Flink — B
 - kinesisanalyticsv2 / json / target `KinesisAnalytics_20180523`, signing `kinesisanalytics` (v1 `kinesisanalytics` is SQL, legacy, same signing name).
-- Missing: optimistic version token (CurrentApplicationVersionId, bumping ApplicationVersionId, ConditionalToken), update shape (ApplicationConfigurationUpdate) differing from stored ApplicationConfigurationDescription, and nested child Add*/Delete* operations (outputs, logging, VPC, reference data) that mutate the parent and bump the version. CreateApplication itself stays READY, so the resource is honest once those exist. Start/Stop/Snapshot/Rollback unbound. Matches docs/aws-catalog.md.
+- Missing: optimistic version token (CurrentApplicationVersionId, bumping ApplicationVersionId, ConditionalToken), update shape (ApplicationConfigurationUpdate) differing from stored ApplicationConfigurationDescription, and nested child Add*/Delete* operations (outputs, logging, VPC, reference data) that mutate the parent and bump the version. CreateApplication itself stays READY, so the resource is honest once those exist. A start fails with its reason, and Stop, Snapshot and Rollback answer for an application that is not running; see docs/aws-managed-flink.md.
 
 ### #76 Amazon Quick (Quick Sight) — A (narrow)
 - quicksight / rest-json / signing `quicksight`; AccountMembers AwsAccountId.
@@ -126,8 +126,8 @@ General: no native handler or catalog claim uses any of these JSON target prefix
 ### #105 AWS Batch — A (partial; job definitions B)
 - batch / rest-json (POST /v1/...) / signing `batch`.
 - schedulingPolicy (Create/Describe by arns list (Names)/List/Update/Delete), consumableResource, jobQueue (computeEnvironmentOrder is a list of structures containing ARNs; Refs may not reach nested members, so check or skip refs), computeEnvironment (record that stays CREATING per eks/kafka precedent; managed vs unmanaged stored), tags by ARN.
-- B feature for job definitions: RegisterJobDefinition/DeregisterJobDefinition (no create, automatic name:revision numbering, INACTIVE instead of delete). SubmitJob, ListJobs, Terminate/Cancel, service jobs, snapshots unbound.
-- docs/aws-catalog.md lists Batch as unimplemented; revisit once job definitions are scoped out.
+- B feature for job definitions: RegisterJobDefinition/DeregisterJobDefinition (no create, automatic name:revision numbering, INACTIVE instead of delete). Service jobs, snapshots unbound.
+- Since this assessment: SubmitJob, DescribeJobs, ListJobs, CancelJob and TerminateJob run Python jobs ([AWS Batch](aws-batch.md)).
 
 ### #108 AWS Outposts — A
 - outposts / rest-json / signing `outposts`.
@@ -143,12 +143,13 @@ General: no native handler or catalog claim uses any of these JSON target prefix
 ### #110 AWS Serverless Application Repository — A (with caveat)
 - serverlessrepo / rest-json / signing `serverlessrepo`.
 - application (CreateApplication/GetApplication/ListApplications/UpdateApplication/DeleteApplication; ApplicationId is the ARN, name unique; ARN contains `/` in the path label), version (Parent ApplicationId, CreateApplicationVersion as Put on SemanticVersion, ListApplicationVersions), policy (PutApplicationPolicy/GetApplicationPolicy/UnshareApplication as application member). No tag API.
-- Check must derive Version members (ParameterDefinitions, ResourcesSupported, RequiredCapabilities) from TemplateBody or omit; CreateCloudFormationChangeSet and CreateCloudFormationTemplate (generate artifacts) unbound; ListApplicationDependencies unbound.
+- Check must derive Version members (ParameterDefinitions, ResourcesSupported, RequiredCapabilities) from TemplateBody or omit; CreateCloudFormationChangeSet (generates an artifact) unbound. CreateCloudFormationTemplate and ListApplicationDependencies were added later; see [the service page](aws-serverlessrepo.md).
 
 ### #116 AWS CloudHSM — B
 - cloudhsmv2 / json / target `BaldrApiService`, signing `cloudhsm`; classic cloudhsm / json / target `CloudHsmFrontendService`, signing `cloudhsm` (different JSON prefixes, no clash).
 - Missing: tagging by ResourceId (TagResource/UntagResource/ListTags take a cluster or backup id, not an ARN), DescribeClusters/DescribeBackups use Filters maps. Honest config exists (cluster records that stay UNINITIALIZED, backup attributes, backup resource policy), but backups only arise from clusters.
-- Classic: hapg and Luna client (Create/Describe/Modify/Delete/List, ARN-based tags) are configuration only, but classic CloudHSM is a retired product; I could not confirm its lifecycle from the pinned model. CreateHsm (both) provisions an appliance and stays unbound.
+- Added later: 15 operations of cloudhsmv2, including CreateHsm as an inventory entry that never becomes ACTIVE; see [the service page](aws-cloudhsm.md). The classic API stays unbound.
+- Classic: hapg and Luna client (Create/Describe/Modify/Delete/List, ARN-based tags) are configuration only, but classic CloudHSM is a retired product; I could not confirm its lifecycle from the pinned model. Classic CreateHsm provisions an appliance and stays unbound.
 
 ### #121 AWS re:Post Private — A
 - repostspace / rest-json / signing `repostspace`.
@@ -204,8 +205,8 @@ General notes: REST-JSON services sharing a signing name are supported (bySignin
 
 ### #172 AWS HealthLake — A (thin, datastore container only)
 - healthlake / JSON 1.0 / signing `healthlake`, target `HealthLake`.
-- datastore: CreateFHIRDatastore, DescribeFHIRDatastore, ListFHIRDatastores, DeleteFHIRDatastore, Tag/Untag/ListTags. No update. Refuse PreloadDataConfig (Synthea data is AWS-owned), do not report DatastoreEndpoint. Skeptic note: a FHIR store is a provisioned service; justified only by the dsql/timestream precedent.
-- Unbound: Start/Describe/List FHIR import and export jobs (real data movement).
+- datastore: CreateFHIRDatastore, DescribeFHIRDatastore, ListFHIRDatastores, DeleteFHIRDatastore, Tag/Untag/ListTags. No update. Refuse PreloadDataConfig (Synthea data is AWS-owned). Skeptic note: a FHIR store is a provisioned service; justified only by the dsql/timestream precedent.
+- Added later: a bounded FHIR R4 endpoint per data store, and import and export jobs over the local S3 ([AWS HealthLake](aws-healthlake.md)).
 
 ### #173 AWS HealthOmics — A
 - omics / REST-JSON / signing `omics` (several hostPrefix values; irrelevant locally). Requests carry required requestId.
@@ -244,12 +245,14 @@ General notes: REST-JSON services sharing a signing name are supported (bySignin
 - mediaconnect / REST-JSON / signing `mediaconnect`.
 - flow (ARN contains generated id and name; lookup FlowArn): CreateFlow (output wraps `Flow`, status STANDBY), DescribeFlow, ListFlows, UpdateFlow, DeleteFlow; gateway: CreateGateway, DescribeGateway, ListGateways, DeleteGateway; bridge: CreateBridge, DescribeBridge, ListBridges, UpdateBridge, DeleteBridge; routerInput/routerOutput/routerNetworkInterface: Create/Get/List/Update/Delete (+BatchGet*). Tags: TagResource/ListTagsForResource on /tags/{ResourceArn}, and global variants TagGlobalResource/UntagGlobalResource/ListTagsForGlobalResource for router resources (two tag routes).
 - B: AddFlowSources/Outputs/VpcInterfaces/MediaStreams and Remove*, GrantFlowEntitlements/RevokeFlowEntitlement, AddBridgeOutputs/Sources (child creation as parent-verb operations with lists, not Create on a child kind).
-- Unbound: Start/StopFlow, router Start/Stop/Take/Restart, thumbnails/source metadata, offerings and reservations (purchases), gateway instances (registered by on-prem software).
+- StartFlow and StopFlow were added later: a started flow is in ERROR with the reason, because no media transport exists ([MediaConnect flows](aws-mediaconnect.md)).
+- Unbound: router Start/Stop/Take/Restart, thumbnails/source metadata, offerings and reservations (purchases), gateway instances (registered by on-prem software).
 
 ### #221 AWS Elemental MediaConvert — A
 - mediaconvert / REST-JSON / signing `mediaconvert`, paths /2017-08-29/...
 - queue (name): CreateQueue (output wraps `Queue`; Check refuses PricingPlan RESERVED / ReservationPlanSettings; the Default queue exists in AWS, decide to seed or not), GetQueue, ListQueues, UpdateQueue, DeleteQueue. jobTemplate: Create/Get/List/Update/DeleteJobTemplate. preset: Create/Get/List/Update/DeletePreset (system presets are AWS-owned, omit). policy singleton: PutPolicy/GetPolicy/DeletePolicy. Tags: TagResource (Arn in body), UntagResource, ListTagsForResource returns ResourceTags{Arn,Tags} (verify tag shape).
-- Unbound: CreateJob/CancelJob/GetJob/ListJobs/SearchJobs/StartJobsQuery (transcoding), DescribeEndpoints (AWS-owned), Probe (reads media), AssociateCertificate (ACM), CreateResourceShare, ListVersions.
+- CreateJob, GetJob, ListJobs, SearchJobs and CancelJob and the Default queue were added later: a job converts PCM WAV audio ([MediaConvert jobs](aws-mediaconvert.md)).
+- Unbound: StartJobsQuery, DescribeEndpoints (AWS-owned), Probe (reads media), AssociateCertificate (ACM), CreateResourceShare, ListVersions.
 
 ### #222 AWS Elemental MediaLive — A (selected kinds)
 - medialive / REST-JSON / signing `medialive`, paths /prod/...
@@ -347,6 +350,7 @@ General notes: REST-JSON services sharing a signing name are supported (bySignin
 - Keep unbound: ExportVerifiedAccessInstanceClientConfiguration and GetVerifiedAccessEndpointTargets (live data); no traffic is ever evaluated.
 
 ### #248 AWS Virtual Private Network — B
+- Site-to-Site VPN is served since this assessment: see [AWS Site-to-Site VPN](aws-vpn.md).
 - Model ec2 (same as above); the configuration surface is the VPN portion of the ec2 model.
 - Site-to-Site resources: CustomerGateway (BgpAsn, IpAddress, Type), VpnGateway, VpnConnection, VpnConnectionRoute, ModifyVpnConnection and ModifyVpnConnectionOptions. AttachVpnGateway and DetachVpnGateway need the VPC owned by the native handler.
 - VpnConnection returns an AWS-generated CustomerGatewayConfiguration XML with tunnel addresses and pre-shared keys. Tunnels never come up, and Replace/ModifyVpnTunnel* and GetActiveVpnTunnelStatus would have to be bounded or unbound.
@@ -367,7 +371,8 @@ General notes: REST-JSON services sharing a signing name are supported (bySignin
   - dataflowEndpointGroup (CreateDataflowEndpointGroup and V2, Get, List, Delete; no update).
   - ephemeris (CreateEphemeris, DescribeEphemeris, ListEphemerides, UpdateEphemeris, DeleteEphemeris) stores element metadata only.
   - tags: TagResource, UntagResource, ListTagsForResource.
-- Not servable: ReserveContact, CancelContact, DescribeContact (reserve real satellite time), satellites, ground stations and GetMinuteUsage (AWS-owned), RegisterAgent, UpdateAgentStatus, GetAgentConfiguration.
+- Contacts, satellites and ground stations were added later: the operator supplies synthetic satellites and stations in a start-up file, and a contact is a stored reservation that never becomes a pass ([AWS Ground Station](aws-ground-station.md)).
+- Not servable: GetMinuteUsage (AWS-owned), RegisterAgent, UpdateAgentStatus, GetAgentConfiguration.
 - Check hooks: mission profile dataflowEdges must name existing configs; minimum viable contact duration range.
 
 ### #252 AWS Artifact — A (singleton only)
@@ -386,6 +391,7 @@ General notes: REST-JSON services sharing a signing name are supported (bySignin
 - Mitigation: a create/describe/list/delete/tag-only subset is possible if updates stay unbound, but the ID format remains the blocker.
 
 ### #254 AWS Directory Service — A (low confidence)
+- Implemented since this assessment for AWS Managed Microsoft AD records, trusts between local directories and ds-data accounts: see [AWS Directory Service](aws-directory-service.md).
 - Models: ds (json 1.1, prefix DirectoryService_20150416, signing ds, 80 operations); ds-data (rest-json, signing ds-data) is data plane (users and groups inside a running directory): C.
 - Only a bounded Directory record is possible: CreateDirectory, CreateMicrosoftAD and ConnectDirectory (three creates), DescribeDirectories (DirectoryIds as Names), DeleteDirectory. Tags use ResourceId, not an ARN. In AWS the creates provision domain controllers, so this is the OpenSearch-domain precedent: no DnsIpAddrs, no domain.
 - Children of the directory: conditionalForwarder (Create, Describe, Update, Delete), logSubscription (Create, List, Delete), ipRoute (Add, List, Remove), event topics. Trusts need a reachable external domain (VerifyTrust), snapshots copy data, and Enable*/Disable* switches are per-directory settings.
@@ -432,6 +438,7 @@ General notes: REST-JSON services sharing a signing name are supported (bySignin
 - AWS-owned or real work, unbound: Get* cost and usage, forecasts, recommendations, anomalies, cost allocation tags, commitment and Savings Plans analyses.
 
 ### #291 AWS Transit Gateway — B
+- VPC attachments, route tables and routes are served since this assessment: see [AWS Transit Gateway](aws-transit-gateway.md).
 - Model ec2 (protocol ec2, signing ec2). Native ec2 handlers do not serve any TGW action.
 - Config surface: TransitGateway, TransitGatewayRouteTable, TransitGatewayVpcAttachment, PeeringAttachment, PrefixListReference, static routes (CreateTransitGatewayRoute, ReplaceTransitGatewayRoute), association/propagation, multicast domains, policy tables and metering policies. No packet forwarding is implied.
 - Missing features: the EC2 protocol, per-Action claiming next to native handlers, references to VPCs and subnets owned by the native network actor, and attachment and propagation as edges between resources (Associate/Enable/Disable...). AcceptTransitGateway*/Reject* depend on cross-account state. SearchTransitGatewayRoutes and ExportTransitGatewayRoutes need a route evaluation.

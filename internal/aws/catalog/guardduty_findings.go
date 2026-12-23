@@ -50,7 +50,8 @@ const (
 	guardDutySchemaVersion = "2.0"
 )
 
-// guardDutySampleTypes lists the finding types CreateSampleFindings serves.
+// guardDutySampleTypes lists the finding types CreateSampleFindings serves; the
+// rules over recorded events use some of them.
 // Each one's default severity level and resource type (AccessKey) are those of
 // the official finding-type reference; the number is the simulator's
 // representative value inside the documented range of the level
@@ -86,6 +87,8 @@ type gdFinding struct {
 	created, updated       int64
 	archived               bool
 	feedback               sql.NullString
+	// A finding of a rule names its source event; a sample has none.
+	eventID, rule, record string
 }
 
 // Supported finding criteria attributes and the operators each accepts.
@@ -312,11 +315,16 @@ func (q *request) guardDutyCutoff() int64 {
 	return q.now().Add(-guardDutyRetention).UnixMilli()
 }
 
-const gdFindingColumns = "seq,id,type,resource_type,severity,created_ms,updated_ms,archived,feedback"
-
-// guardDutyFindings returns the retained findings of a detector in creation order.
+// guardDutyFindings returns the retained findings of a detector in creation
+// order, or the reason why recorded events could not become findings.
 func (q *request) guardDutyFindings(tx querier, detector string) ([]gdFinding, error) {
-	rows, err := tx.Query("SELECT "+gdFindingColumns+" FROM aws_guardduty_findings WHERE detector_arn=? AND created_ms>? ORDER BY seq", detector, q.guardDutyCutoff())
+	if q.guardDutyRefused != nil {
+		return nil, q.guardDutyRefused
+	}
+	rows, err := tx.Query(`SELECT seq,id,type,resource_type,severity,created_ms,updated_ms,archived,feedback,
+		COALESCE(event_id,''),COALESCE(rule,''),COALESCE(record,'')
+		FROM aws_guardduty_findings LEFT JOIN aws_guardduty_finding_events ON finding_id=id
+		WHERE detector_arn=? AND created_ms>? ORDER BY seq`, detector, q.guardDutyCutoff())
 	if err != nil {
 		return nil, err
 	}
@@ -324,7 +332,7 @@ func (q *request) guardDutyFindings(tx querier, detector string) ([]gdFinding, e
 	var out []gdFinding
 	for rows.Next() {
 		var f gdFinding
-		if err := rows.Scan(&f.seq, &f.id, &f.kind, &f.resourceType, &f.severity, &f.created, &f.updated, &f.archived, &f.feedback); err != nil {
+		if err := rows.Scan(&f.seq, &f.id, &f.kind, &f.resourceType, &f.severity, &f.created, &f.updated, &f.archived, &f.feedback, &f.eventID, &f.rule, &f.record); err != nil {
 			return nil, err
 		}
 		out = append(out, f)
@@ -336,22 +344,28 @@ func guardDutyTime(ms int64) string {
 	return time.UnixMilli(ms).UTC().Format("2006-01-02T15:04:05.000Z")
 }
 
-func (q *request) guardDutyFindingDocument(detector row, f gdFinding) map[string]any {
+func (q *request) guardDutyFindingDocument(detector row, f gdFinding) (map[string]any, error) {
+	resource := map[string]any{"ResourceType": f.resourceType}
 	service := map[string]any{
 		"Archived": f.archived, "Count": int64(1), "DetectorId": detector.ID, "ServiceName": "guardduty",
 		"EventFirstSeen": guardDutyTime(f.created), "EventLastSeen": guardDutyTime(f.created),
-		// Provenance: every finding the simulator holds is a sample finding.
+		// Provenance: a finding without a source event is a sample.
 		"AdditionalInfo": map[string]any{"Value": `{"sample":true}`},
 	}
 	if f.feedback.Valid {
 		service["UserFeedback"] = f.feedback.String
 	}
+	if f.eventID != "" {
+		if err := f.provenance(resource, service); err != nil {
+			return nil, err
+		}
+	}
 	return map[string]any{
 		"AccountId": q.e.cfg.Account, "Arn": detector.ARN + "/finding/" + f.id, "CreatedAt": guardDutyTime(f.created),
-		"Id": f.id, "Partition": "aws", "Region": q.region, "Resource": map[string]any{"ResourceType": f.resourceType},
+		"Id": f.id, "Partition": "aws", "Region": q.region, "Resource": resource,
 		"SchemaVersion": guardDutySchemaVersion, "Service": service, "Severity": f.severity, "Type": f.kind,
 		"UpdatedAt": guardDutyTime(f.updated),
-	}
+	}, nil
 }
 
 // guardDutySort orders findings by a supported attribute, ties in creation order.
@@ -410,15 +424,11 @@ func guardDutyFindingSample(q *request) (map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		// Findings past the retention period are removed by the next write.
-		if _, err := tx.Exec("DELETE FROM aws_guardduty_findings WHERE detector_arn=? AND created_ms<=?", detector.ARN, q.guardDutyCutoff()); err != nil {
+		room, err := q.guardDutyRoom(tx, detector)
+		if err != nil {
 			return err
 		}
-		var live int
-		if err := tx.QueryRow("SELECT count(*) FROM aws_guardduty_findings WHERE detector_arn=?", detector.ARN).Scan(&live); err != nil {
-			return err
-		}
-		if live+len(types) > guardDutyFindingLimit {
+		if len(types) > room {
 			return guardDutyInvalid("The simulator keeps at most %d findings per detector.", guardDutyFindingLimit)
 		}
 		suppression, err := q.guardDutySuppression(tx, detector)
@@ -426,23 +436,38 @@ func guardDutyFindingSample(q *request) (map[string]any, error) {
 			return err
 		}
 		for _, name := range types {
-			// crypto/rand.Read never returns an error.
-			var raw [16]byte
-			_, _ = rand.Read(raw[:])
-			f := gdFinding{id: hex.EncodeToString(raw[:]), kind: name, resourceType: "AccessKey", severity: guardDutySampleTypes[name], created: now, updated: now}
-			for _, rule := range suppression {
-				if rule.matches(q, f) {
-					f.archived = true
-					break
-				}
-			}
-			if err := exactlyOne(tx.Exec("INSERT INTO aws_guardduty_findings(detector_arn,id,type,severity,resource_type,created_ms,updated_ms,archived) VALUES(?,?,?,?,?,?,?,?)",
-				detector.ARN, f.id, f.kind, f.severity, f.resourceType, f.created, f.updated, f.archived)); err != nil {
+			if err := q.guardDutyStore(tx, detector, suppression, gdFinding{kind: name, created: now}); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+}
+
+// guardDutyRoom removes the findings past the retention period and returns how
+// many more findings the detector can hold.
+func (q *request) guardDutyRoom(tx *sql.Tx, detector row) (int, error) {
+	if _, err := tx.Exec("DELETE FROM aws_guardduty_findings WHERE detector_arn=? AND created_ms<=?", detector.ARN, q.guardDutyCutoff()); err != nil {
+		return 0, err
+	}
+	var live int
+	err := tx.QueryRow("SELECT count(*) FROM aws_guardduty_findings WHERE detector_arn=?", detector.ARN).Scan(&live)
+	return max(0, guardDutyFindingLimit-live), err
+}
+
+// guardDutyStore inserts a new finding of the given type and creation time,
+// archived when a suppression rule matches it, together with its source event.
+func (q *request) guardDutyStore(tx *sql.Tx, detector row, suppression []gdCriteria, f gdFinding) error {
+	// crypto/rand.Read never returns an error.
+	var raw [16]byte
+	_, _ = rand.Read(raw[:])
+	f.id, f.resourceType, f.severity, f.updated = hex.EncodeToString(raw[:]), "AccessKey", guardDutySampleTypes[f.kind], f.created
+	f.archived = slices.ContainsFunc(suppression, func(rule gdCriteria) bool { return rule.matches(q, f) })
+	if err := exactlyOne(tx.Exec("INSERT INTO aws_guardduty_findings(detector_arn,id,type,severity,resource_type,created_ms,updated_ms,archived) VALUES(?,?,?,?,?,?,?,?)",
+		detector.ARN, f.id, f.kind, f.severity, f.resourceType, f.created, f.updated, f.archived)); err != nil || f.eventID == "" {
+		return err
+	}
+	return exactlyOne(tx.Exec("INSERT INTO aws_guardduty_finding_events(event_id,finding_id,rule,record) VALUES(?,?,?,?)", f.eventID, f.id, f.rule, f.record))
 }
 
 // guardDutySuppression parses every ARCHIVE filter of the detector. A stored
@@ -519,7 +544,11 @@ func guardDutyGetFindings(q *request) (map[string]any, error) {
 		}
 		documents := make([]any, 0, len(found))
 		for _, f := range found {
-			documents = append(documents, q.guardDutyFindingDocument(detector, f))
+			document, err := q.guardDutyFindingDocument(detector, f)
+			if err != nil {
+				return nil, err
+			}
+			documents = append(documents, document)
 		}
 		return map[string]any{"Findings": documents}, nil
 	})
@@ -582,25 +611,27 @@ func guardDutyStrings(value any) []string {
 	return out
 }
 
-// guardDutyRead runs a read in one read-only transaction after authorization
-// and projects the result through the official output shape.
+// guardDutyRead runs a read after authorization and projects the result through
+// the official output shape. Its transaction can write, because it starts with
+// turning recorded events into findings.
 func (q *request) guardDutyRead(read func(*sql.Tx, row) (map[string]any, error)) (map[string]any, error) {
-	// A plain transaction: under the storage-fault test driver a read-only one
-	// left the shared connection read-only for the next writer.
-	tx, err := q.e.store.db.BeginTx(q.ctx, nil)
+	var out map[string]any
+	err := q.commit(func(tx *sql.Tx) error {
+		detector, err := q.guardDutyDetector(tx)
+		if err != nil {
+			return err
+		}
+		value, err := read(tx, detector)
+		if err != nil {
+			return err
+		}
+		out, err = q.guardDutyOutput(value)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
-	detector, err := q.guardDutyDetector(tx)
-	if err != nil {
-		return nil, err
-	}
-	out, err := read(tx, detector)
-	if err != nil {
-		return nil, err
-	}
-	return q.guardDutyOutput(out)
+	return out, nil
 }
 
 // guardDutyPage returns one page of rows. The token carries the offset and an

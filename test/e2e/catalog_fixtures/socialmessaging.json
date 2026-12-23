@@ -12,7 +12,9 @@
   {"op": "tag_resource", "args": {"resourceArn": "${phone_arn}", "tags": [{"key": "line", "value": "sales"}, {"key": "cost", "value": "a"}]}, "expect": {"statusCode": 200}},
   {"op": "untag_resource", "args": {"resourceArn": "${phone_arn}", "tagKeys": ["cost"]}, "expect": {"statusCode": 200}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${phone_arn}"}, "expect": {"tags": [{"key": "line", "value": "sales"}]}},
-  {"op": "send_whatsapp_message", "args": {"originationPhoneNumberId": "${phone_id}", "message": "{}", "metaApiVersion": "v20.0"}, "error": "UnknownOperationException", "status": 501}
+  {"op": "send_whatsapp_message", "args": {"originationPhoneNumberId": "${phone_id}", "message": "{\"messaging_product\":\"whatsapp\",\"to\":\"14255550150\",\"type\":\"text\",\"text\":{\"body\":\"Hello\"}}", "metaApiVersion": "v20.0"}},
+  {"op": "send_whatsapp_message", "args": {"originationPhoneNumberId": "${phone_id}", "message": "{\"messaging_product\":\"whatsapp\",\"to\":\"14255550150\",\"type\":\"template\",\"template\":{\"name\":\"statement\"}}", "metaApiVersion": "v20.0"}, "error": "InvalidParametersException", "status": 400},
+  {"op": "list_whatsapp_message_templates", "args": {"id": "${waba_id}"}, "error": "UnknownOperationException", "status": 501}
  ],
  "isolation": [
   {"op": "list_linked_whatsapp_business_accounts", "args": {}, "expect": {"linkedAccounts#count": 0}}

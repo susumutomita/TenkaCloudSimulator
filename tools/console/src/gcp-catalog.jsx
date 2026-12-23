@@ -1,5 +1,6 @@
-import React, {useEffect, useId, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import React, {useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {useLocale} from './i18n.jsx';
+import {GCPConsoleContext} from './gcp-console-shell.jsx';
 import GCPComputeGlobalOperations from './gcp-compute-operations.jsx';
 import {hasComputeGlobalOperations} from './gcp-compute-operations.mjs';
 import GCPLoggingSink from './gcp-logging-sink.jsx';
@@ -80,6 +81,8 @@ export default function GCPCatalogView({request, catalog}) {
   const api = apis.find(a => a.name === apiName) || apis[0];
   const collection = api?.collections.find(c => c.id === collectionId) || api?.collections[0];
   const project = catalog?.project;
+  const shell = useContext(GCPConsoleContext);
+  useEffect(() => { shell?.setProject(project); }, [shell, project]);
   const isLoggingSink = api?.name === 'logging' && collection?.id === 'sinks';
   const sinkScope = projectLoggingSinkScope(project,api,collection);
   const sinkStamp = {scope:sinkScope,request,api,collection,descriptorsPath:catalog?.descriptors};
@@ -91,7 +94,7 @@ export default function GCPCatalogView({request, catalog}) {
   const template = chain[0] || collection ? rootTemplate(chain[0] || collection) : null;
   const placeKind = template?.place || '';
   const locations = catalog?.locations || [];
-  const options = placeKind === 'zone' ? catalog?.zones || [] : placeKind === 'region' ? locations.filter(l => l !== 'global') : locations;
+  const options = placeKind === 'zone' ? (catalog?.zones || []).filter(zone => !api.unavailable?.includes(zone)) : placeKind === 'region' ? locations.filter(l => l !== 'global') : locations;
   // Each API remembers its own location, region and zone choice.
   const placeKey = api?.name + ':' + placeKind;
   const place = !placeKind ? '' : options.includes(places[placeKey]) ? places[placeKey] : options.find(l => l !== 'global') || options[0] || '';
@@ -191,7 +194,7 @@ export default function GCPCatalogView({request, catalog}) {
   async function create(event) {
     event.preventDefault();
     const method = collection.methods.create, scope = listScope; fresh(); setBusy(true); setError(''); setNotice('');
-    let created = false;
+    let created = null;
     try {
       const body = {};
       for (const field of collection.fields || []) {
@@ -202,11 +205,12 @@ export default function GCPCatalogView({request, catalog}) {
       let query = '';
       if (collection.idParam) query = '?' + new URLSearchParams({[collection.idParam]: childId});
       else if (collection.idField) body[collection.idField] = collection.fullName ? scope + '/' + collectionSegment(method) + '/' + childId : childId;
-      await call(collectionURL(api, method, scope) + query, {method: 'POST', body: JSON.stringify(body)});
-      created = true;
+      created = await call(collectionURL(api, method, scope) + query, {method: 'POST', body: JSON.stringify(body)});
     } catch (e) { if (alive.current) setError(e.message); } finally { if (alive.current) setBusy(false); }
     // Reload only after an acknowledged write so a failure stays visible.
-    if (created && alive.current) { await load(); if (alive.current) { setNotice(t('Resource created.', 'リソースを作成しました。')); setForm({}); setChildId(''); } }
+    if (created && alive.current) { await load(); if (alive.current) { setNotice(created.done === false
+      ? t('The request was saved. ', 'リクエストを保存しました。') + (created.metadata?.statusMessage || '')
+      : t('Resource created.', 'リソースを作成しました。')); setForm({}); setChildId(''); } }
   }
   async function remove(item) {
     setPending(''); fresh(); setBusy(true); setError(''); setNotice('');

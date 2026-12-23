@@ -3,7 +3,6 @@ package catalog
 import (
 	"context"
 	"database/sql"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -437,9 +436,9 @@ func TestForecastImportJobsListFilterPageTagAndDelete(t *testing.T) {
 	expect(t, h.fc("ListDatasetImportJobs", map[string]any{"Filters": filter("Status", "DONE", "IS")}), 400, "InvalidInputException")
 	expect(t, h.fc("ListDatasetImportJobs", map[string]any{"Filters": filter("Name", "x", "IS")}), 400, "InvalidInputException")
 	expect(t, h.fc("ListDatasetImportJobs", map[string]any{"NextToken": "bogus"}), 400, "InvalidNextTokenException")
-	// A token in the issued format but with sequence 0 was never issued.
-	zero := base64.RawURLEncoding.EncodeToString([]byte("forecast-import:" + fmt.Sprint(0)))
-	expect(t, h.fc("ListDatasetImportJobs", map[string]any{"NextToken": zero}), 400, "InvalidNextTokenException")
+	// A token issued for one filter does not continue another list.
+	_, unfiltered := names(map[string]any{"MaxResults": 1})
+	expect(t, h.fc("ListDatasetImportJobs", map[string]any{"NextToken": unfiltered, "Filters": filter("Status", "ACTIVE", "IS")}), 400, "InvalidNextTokenException")
 	// Tags of an import job travel with it and the generic tag operations reach it.
 	job0 := "arn:aws:forecast:us-east-1:000000000000:dataset-import-job/sales/job0"
 	if tags := tagsOf(t, h.fc("ListTagsForResource", map[string]any{"ResourceArn": job0}), "Tags", "Key"); tags["n"] != "0" {
@@ -661,10 +660,9 @@ func TestForecastStateIsRegionalSurvivesRestartAndLoadsPreviousRows(t *testing.T
 	}
 }
 
-func TestForecastTrainingAndForecastOperationsStayUnbound(t *testing.T) {
+func TestForecastOtherOperationsStayUnbound(t *testing.T) {
 	h, _ := newForecastHarness(t)
-	for _, op := range []string{"CreatePredictor", "CreateAutoPredictor", "DescribePredictor", "ListPredictors", "CreateForecast", "DescribeForecast", "ListForecasts",
-		"CreateForecastExportJob", "CreateExplainability", "CreateMonitor", "CreateWhatIfAnalysis", "GetAccuracyMetrics", "StopResource", "ResumeResource", "DeleteResourceTree"} {
+	for _, op := range []string{"CreateAutoPredictor", "DescribeAutoPredictor", "CreatePredictorBacktestExportJob", "CreateForecastExportJob", "CreateExplainability", "CreateMonitor", "CreateWhatIfAnalysis", "GetAccuracyMetrics", "StopResource", "ResumeResource", "DeleteResourceTree"} {
 		expect(t, h.fc(op, map[string]any{}), 501, "UnknownOperationException")
 	}
 }

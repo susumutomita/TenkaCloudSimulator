@@ -9,6 +9,7 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {canNext, canPrevious, collectPages, errorText, frameRows, groupNames, groupPath, groupsPath, latestOnly, openListing, parseBody, periods, profilePath, readListingPage, serviceRequest, timeText} from './codeguru-profiler.mjs';
 
@@ -127,7 +128,8 @@ export default function CodeGuruProfiles({region, request}) {
         {label: t('Last agent configuration', '最後のエージェント設定'), value: timeText(status.latestAgentOrchestratedAt)},
         {label: t('Last profile received', '最後に受信したプロファイル'), value: timeText(status.latestAgentProfileReportedAt)}]}/>}
       {timesError && <Alert type="error" header={t('Profile times could not be listed', 'プロファイル時刻を一覧できません')}>{timesError}</Alert>}
-      {group && <Table items={times} trackBy="start" selectionType="single" selectedItems={chosen} loading={loading.times}
+      {group && <SelectableTable label={t('Profile times', 'プロファイル時刻')} rowName={item => timeText(item.start)}
+        items={times} trackBy="start" selectedItems={chosen} loading={loading.times}
         loadingText={t('Loading profile times', 'プロファイル時刻を読み込み中')}
         onSelectionChange={({detail}) => pick(detail.selectedItems)}
         header={<Header variant="h3" description={t('Aggregates of the last 7 days, newest first.', '過去 7 日間の集約、新しい順')}

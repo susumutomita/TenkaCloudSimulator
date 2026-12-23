@@ -14,9 +14,22 @@ import (
 // full is reported as a delivery failure; storage errors abort the request.
 func LocalEventQueueSend(_ context.Context, tx *sql.Tx, region, queue, body string) (string, error) {
 	message, err := sqsSendTx(tx, region, queue, body, nil, -1)
-	var failure sqsFailure
-	if errors.As(err, &failure) {
-		return "", &catalog.EventDeliveryFailure{Reason: failure.code + ": " + failure.message}
+	return message.ID, deliveryRefusal(err)
+}
+
+// deliveryRefusal turns the answer a native queue, topic or log group gives its user into
+// a delivery failure; storage errors stay as they are.
+func deliveryRefusal(err error) error {
+	var queue sqsFailure
+	var topic ssmFailure
+	var logs logsFailure
+	switch {
+	case errors.As(err, &queue):
+		return &catalog.EventDeliveryFailure{Reason: queue.code + ": " + queue.message}
+	case errors.As(err, &topic):
+		return &catalog.EventDeliveryFailure{Reason: topic.code + ": " + topic.message}
+	case errors.As(err, &logs):
+		return &catalog.EventDeliveryFailure{Reason: logs.code + ": " + logs.message}
 	}
-	return message.ID, err
+	return err
 }

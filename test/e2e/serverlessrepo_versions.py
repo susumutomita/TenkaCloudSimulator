@@ -1,7 +1,7 @@
 """Publish, read and list application versions through the SDK across a restart.
 
 Run by hand against the built binary (dist/tenkacloud-simulator); no CI step runs it.
-The unbound CloudFormation hand-off operations stay refused. Nested applications, unsharing and the
+A SAM template gets no CloudFormation template link, and change sets stay refused. Nested applications, unsharing and the
 console panel are driven by serverlessrepo_teams.py.
 """
 import tempfile
@@ -36,10 +36,8 @@ def main():
             refused('ConflictException', lambda: sdk.create_application_version(ApplicationId=arn, SemanticVersion='1.1.0', TemplateBody=TEMPLATE), 409)
             refused('BadRequestException', lambda: sdk.create_application_version(ApplicationId=arn, SemanticVersion='1.2.0', TemplateBody='not: [valid'), 400)
             refused('NotFoundException', lambda: other.client('serverlessrepo').get_application(ApplicationId=arn), 404)
-            for operation, arguments in {'create_cloud_formation_change_set': dict(ApplicationId=arn, StackName='s'),
-                                         'create_cloud_formation_template': dict(ApplicationId=arn),
-                                         'get_cloud_formation_template': dict(ApplicationId=arn, TemplateId='00000000-0000-0000-0000-000000000000')}.items():
-                refused('UnknownOperationException', lambda: getattr(sdk, operation)(**arguments), 501)
+            refused('UnknownOperationException', lambda: sdk.create_cloud_formation_change_set(ApplicationId=arn, StackName='s'), 501)
+            refused('BadRequestException', lambda: sdk.create_cloud_formation_template(ApplicationId=arn, SemanticVersion='1.0.0'), 400)
             team.stop()
             team.start()
             sdk = team.client('serverlessrepo')

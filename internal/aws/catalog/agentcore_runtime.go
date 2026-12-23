@@ -16,8 +16,9 @@ import (
 // Amazon Bedrock AgentCore Runtime control plane: agent runtimes, their
 // immutable versions, runtime endpoints and the workload identity AgentCore
 // creates for each runtime. The simulator stores the configuration and runs
-// the documented lifecycle; it pulls no container image, fetches no code and
-// runs no agent, so no runtime session ever exists.
+// the documented lifecycle; it pulls no container image. A version with a
+// Python ZIP package keeps its code here, and agentcore_sessions.go runs it.
+//
 // Documented quotas ("Quotas for Amazon Bedrock AgentCore"): agents per
 // account, versions per agent and endpoints per agent. Tests lower them.
 var (
@@ -48,7 +49,18 @@ CREATE TABLE IF NOT EXISTS aws_agentcore_endpoints(
 CREATE TABLE IF NOT EXISTS aws_agentcore_tokens(
  region TEXT NOT NULL, operation TEXT NOT NULL, token TEXT NOT NULL,
  fingerprint TEXT NOT NULL, response TEXT NOT NULL, created_ms INTEGER NOT NULL,
- PRIMARY KEY(region, operation, token));`
+ PRIMARY KEY(region, operation, token));
+CREATE TABLE IF NOT EXISTS aws_agentcore_code(
+ region TEXT NOT NULL, runtime TEXT NOT NULL, version INTEGER NOT NULL,
+ bundle BLOB, problem TEXT NOT NULL CHECK((bundle IS NULL) = (problem <> '')),
+ PRIMARY KEY(region, runtime, version),
+ FOREIGN KEY(region, runtime, version) REFERENCES aws_agentcore_versions(region, runtime, version) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS aws_agentcore_sessions(
+ region TEXT NOT NULL, runtime TEXT NOT NULL, endpoint TEXT NOT NULL, id TEXT NOT NULL,
+ version INTEGER NOT NULL, generation TEXT NOT NULL UNIQUE, idle_ms INTEGER NOT NULL,
+ until_ms INTEGER NOT NULL, ends_ms INTEGER NOT NULL CHECK(until_ms <= ends_ms),
+ PRIMARY KEY(region, runtime, endpoint, id),
+ FOREIGN KEY(region, runtime, endpoint) REFERENCES aws_agentcore_endpoints(region, runtime, name) ON DELETE CASCADE);`
 
 const (
 	agcSettle    = 2 * time.Second // the simulator's time for every CREATING and UPDATING state
@@ -90,13 +102,31 @@ func agcQuota(format string, args ...any) error {
 	return &fault{kind: "limit", code: "ServiceQuotaExceededException", message: fmt.Sprintf(format, args...)}
 }
 
-// agcStatus evaluates a pending state against the engine clock.
-func agcStatus(pending string, changed int64, now time.Time) string {
-	if now.UnixMilli() < changed+agcSettle.Milliseconds() {
+// The problem a version was deployed with, "" for one that has none: of a row v
+// of aws_agentcore_versions, and of the target of a row e of
+// aws_agentcore_endpoints. Versions made before agents ran have no code row.
+const (
+	agcVersionProblem = "coalesce((SELECT c.problem FROM aws_agentcore_code c WHERE c.region=v.region AND c.runtime=v.runtime AND c.version=v.version),'')"
+	agcTargetProblem  = "coalesce((SELECT c.problem FROM aws_agentcore_code c WHERE c.region=e.region AND c.runtime=e.runtime AND c.version=e.target),'')"
+)
+
+// agcStatus evaluates a pending state against the engine clock. A version that
+// was deployed with a problem, and the endpoint that moved to it, end as failed.
+func agcStatus(pending, problem string, changed int64, now time.Time) string {
+	switch {
+	case now.UnixMilli() < changed+agcSettle.Milliseconds():
 		return pending
+	case problem == "":
+		return "READY"
+	case pending == "CREATING":
+		return "CREATE_FAILED"
+	default:
+		return "UPDATE_FAILED"
 	}
-	return "READY"
 }
+
+// agcSettled reports whether a change has ended, well or not.
+func agcSettled(status string) bool { return status != "CREATING" && status != "UPDATING" }
 
 // agcNoNUL refuses U+0000 in every string of a stored value: SQLite text
 // functions stop at it, and no documented member carries it.
@@ -268,6 +298,10 @@ func (q *request) agcCreateRuntime() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	bundle, problem, err := q.agcDeployCode(config)
+	if err != nil {
+		return nil, err
+	}
 	identity := q.agcIdentityARN(id)
 	now := q.now().UnixMilli()
 	var out map[string]any
@@ -303,6 +337,9 @@ func (q *request) agcCreateRuntime() (map[string]any, error) {
 		}
 		if _, err := tx.Exec("INSERT INTO aws_agentcore_versions(region,runtime,version,config,pending,changed_ms) VALUES(?,?,1,?,'CREATING',?)",
 			q.region, id, string(configText), now); err != nil {
+			return err
+		}
+		if err := q.agcStoreCode(tx, id, 1, bundle, problem); err != nil {
 			return err
 		}
 		endpointID, err := newID("alnum:10", "")
@@ -354,15 +391,19 @@ func (q *request) agcReadRuntime(db querier, id string) (agcRuntime, error) {
 
 type agcVersion struct {
 	version, changed int64
-	pending          string
+	pending, problem string
 	config           map[string]any
+}
+
+func (v agcVersion) status(now time.Time) string {
+	return agcStatus(v.pending, v.problem, v.changed, now)
 }
 
 func (q *request) agcReadVersion(db querier, id string, version int64) (agcVersion, error) {
 	v := agcVersion{version: version}
 	var text string
-	err := db.QueryRow("SELECT config,pending,changed_ms FROM aws_agentcore_versions WHERE region=? AND runtime=? AND version=?", q.region, id, version).
-		Scan(&text, &v.pending, &v.changed)
+	err := db.QueryRow("SELECT v.config,v.pending,v.changed_ms,"+agcVersionProblem+" FROM aws_agentcore_versions v WHERE v.region=? AND v.runtime=? AND v.version=?", q.region, id, version).
+		Scan(&text, &v.pending, &v.changed, &v.problem)
 	if errors.Is(err, sql.ErrNoRows) {
 		return v, agcNotFound("The agent runtime %s has no version %d.", id, version)
 	}
@@ -390,7 +431,7 @@ func (q *request) agcVersionInput() (int64, bool) {
 func (q *request) agcRuntimeDocument(r agcRuntime, v agcVersion, full bool) map[string]any {
 	out := map[string]any{"agentRuntimeArn": q.agcRuntimeARN(r.id), "agentRuntimeId": r.id, "agentRuntimeName": r.name,
 		"agentRuntimeVersion": strconv.FormatInt(v.version, 10), "lastUpdatedAt": agcTime(v.changed),
-		"status": agcStatus(v.pending, v.changed, q.now())}
+		"status": v.status(q.now())}
 	if d, ok := v.config["description"]; ok {
 		out["description"] = d
 	}
@@ -438,6 +479,10 @@ func (q *request) agcUpdateRuntime() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	bundle, problem, err := q.agcDeployCode(config)
+	if err != nil {
+		return nil, err
+	}
 	now := q.now().UnixMilli()
 	var out map[string]any
 	err = q.commit(func(tx *sql.Tx) error {
@@ -454,8 +499,8 @@ func (q *request) agcUpdateRuntime() (map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		if status := agcStatus(latest.pending, latest.changed, q.now()); status != "READY" {
-			return agcConflict("The agent runtime %s is %s; it can be updated once it is READY.", id, status)
+		if status := latest.status(q.now()); !agcSettled(status) {
+			return agcConflict("The agent runtime %s is %s; it can be updated once that has ended.", id, status)
 		}
 		if r.latest >= agcMaxVersions {
 			return agcQuota("An agent runtime holds at most %d versions (the default AgentCore quota).", agcMaxVersions)
@@ -464,6 +509,9 @@ func (q *request) agcUpdateRuntime() (map[string]any, error) {
 		configText, _ := json.Marshal(config)
 		if _, err := tx.Exec("INSERT INTO aws_agentcore_versions(region,runtime,version,config,pending,changed_ms) VALUES(?,?,?,?,'UPDATING',?)",
 			q.region, id, next, string(configText), now); err != nil {
+			return err
+		}
+		if err := q.agcStoreCode(tx, id, next, bundle, problem); err != nil {
 			return err
 		}
 		if err := exactlyOne(tx.Exec("UPDATE aws_agentcore_runtimes SET latest=? WHERE region=? AND id=? AND latest=?", next, q.region, id, r.latest)); err != nil {
@@ -481,16 +529,16 @@ func (q *request) agcUpdateRuntime() (map[string]any, error) {
 	return out, err
 }
 
-// agcRetarget points an endpoint at a version; the live version is the one
-// it served once its last change settled.
+// agcRetarget points an endpoint at a version; the live version is the one it
+// served once its last change settled, which a failed change leaves as it was.
 func (q *request) agcRetarget(tx *sql.Tx, runtime, name string, version, now int64) error {
 	e, err := q.agcReadEndpoint(tx, runtime, name)
 	if err != nil {
 		return err
 	}
 	status, live := e.status(q.now())
-	if status != "READY" {
-		return agcConflict("The endpoint %s is %s; it can be updated once it is READY.", name, status)
+	if !agcSettled(status) {
+		return agcConflict("The endpoint %s is %s; it can be updated once that has ended.", name, status)
 	}
 	return exactlyOne(tx.Exec("UPDATE aws_agentcore_endpoints SET target=?, live=?, pending='UPDATING', changed_ms=? WHERE region=? AND runtime=? AND name=? AND changed_ms=?",
 		version, live, now, q.region, runtime, name, e.changed))
@@ -545,8 +593,8 @@ func (q *request) agcDeleteRuntime() (map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		if status := agcStatus(latest.pending, latest.changed, q.now()); status != "READY" {
-			return agcConflict("The agent runtime %s is %s; it can be deleted once it is READY.", id, status)
+		if status := latest.status(q.now()); !agcSettled(status) {
+			return agcConflict("The agent runtime %s is %s; it can be deleted once that has ended.", id, status)
 		}
 		if err := exactlyOne(tx.Exec("DELETE FROM aws_agentcore_runtimes WHERE region=? AND id=? AND seq=?", q.region, id, now.seq)); err != nil {
 			return err
@@ -617,11 +665,11 @@ func (q *request) agcListRuntimes() (map[string]any, error) {
 		if after == 0 {
 			after = 1 << 62
 		}
-		rows, err = db.Query(`SELECT r.id,r.name,r.seq,r.latest,r.created_ms,r.identity_arn,r.tags,v.version,v.config,v.pending,v.changed_ms
+		rows, err = db.Query(`SELECT r.id,r.name,r.seq,r.latest,r.created_ms,r.identity_arn,r.tags,v.version,v.config,v.pending,v.changed_ms,`+agcVersionProblem+`
 FROM aws_agentcore_runtimes r JOIN aws_agentcore_versions v ON v.region=r.region AND v.runtime=r.id
 WHERE r.region=? AND r.id=? AND v.version<? ORDER BY v.version DESC LIMIT ?`, q.region, id, after, limit+1)
 	} else {
-		rows, err = db.Query(`SELECT r.id,r.name,r.seq,r.latest,r.created_ms,r.identity_arn,r.tags,v.version,v.config,v.pending,v.changed_ms
+		rows, err = db.Query(`SELECT r.id,r.name,r.seq,r.latest,r.created_ms,r.identity_arn,r.tags,v.version,v.config,v.pending,v.changed_ms,`+agcVersionProblem+`
 FROM aws_agentcore_runtimes r JOIN aws_agentcore_versions v ON v.region=r.region AND v.runtime=r.id AND v.version=r.latest
 WHERE r.region=? AND r.seq>? ORDER BY r.seq LIMIT ?`, q.region, after, limit+1)
 	}
@@ -636,7 +684,7 @@ WHERE r.region=? AND r.seq>? ORDER BY r.seq LIMIT ?`, q.region, after, limit+1)
 		var r agcRuntime
 		var v agcVersion
 		var text string
-		if err := rows.Scan(&r.id, &r.name, &r.seq, &r.latest, &r.created, &r.identity, &r.tags, &v.version, &text, &v.pending, &v.changed); err != nil {
+		if err := rows.Scan(&r.id, &r.name, &r.seq, &r.latest, &r.created, &r.identity, &r.tags, &v.version, &text, &v.pending, &v.changed, &v.problem); err != nil {
 			return nil, err
 		}
 		if len(items) == limit {
@@ -669,14 +717,14 @@ type agcEndpoint struct {
 	description        sql.NullString
 	target             int64
 	live               sql.NullInt64
-	pending            string
+	pending, problem   string
 	seq, changed, born int64
 }
 
 // status evaluates the endpoint against the engine clock: once a change has
-// settled, the target version is live.
+// settled well, the target version is live.
 func (e agcEndpoint) status(now time.Time) (string, any) {
-	status := agcStatus(e.pending, e.changed, now)
+	status := agcStatus(e.pending, e.problem, e.changed, now)
 	if status == "READY" {
 		return status, e.target
 	}
@@ -688,8 +736,8 @@ func (e agcEndpoint) status(now time.Time) (string, any) {
 
 func (q *request) agcReadEndpoint(db querier, runtime, name string) (agcEndpoint, error) {
 	var e agcEndpoint
-	err := db.QueryRow("SELECT name,id,seq,description,target,live,pending,changed_ms,created_ms,tags FROM aws_agentcore_endpoints WHERE region=? AND runtime=? AND name=?",
-		q.region, runtime, name).Scan(&e.name, &e.id, &e.seq, &e.description, &e.target, &e.live, &e.pending, &e.changed, &e.born, &e.tags)
+	err := db.QueryRow("SELECT e.name,e.id,e.seq,e.description,e.target,e.live,e.pending,e.changed_ms,e.created_ms,e.tags,"+agcTargetProblem+" FROM aws_agentcore_endpoints e WHERE e.region=? AND e.runtime=? AND e.name=?",
+		q.region, runtime, name).Scan(&e.name, &e.id, &e.seq, &e.description, &e.target, &e.live, &e.pending, &e.changed, &e.born, &e.tags, &e.problem)
 	if errors.Is(err, sql.ErrNoRows) {
 		return e, agcNotFound("The agent runtime %s has no endpoint named %s.", runtime, name)
 	}
@@ -726,7 +774,15 @@ func (q *request) agcGetEndpoint() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return q.agcEndpointDocument(runtime, e), nil
+	out := q.agcEndpointDocument(runtime, e)
+	reason, err := q.agcFailureReason(db, runtime, e)
+	if err != nil {
+		return nil, err
+	}
+	if reason != "" {
+		out["failureReason"] = reason
+	}
+	return out, nil
 }
 
 func (q *request) agcListEndpoints() (map[string]any, error) {
@@ -742,7 +798,7 @@ func (q *request) agcListEndpoints() (map[string]any, error) {
 	if _, err := q.agcReadRuntime(db, runtime); err != nil {
 		return nil, err
 	}
-	rows, err := db.Query("SELECT name,id,seq,description,target,live,pending,changed_ms,created_ms,tags FROM aws_agentcore_endpoints WHERE region=? AND runtime=? AND seq>? ORDER BY seq LIMIT ?",
+	rows, err := db.Query("SELECT e.name,e.id,e.seq,e.description,e.target,e.live,e.pending,e.changed_ms,e.created_ms,e.tags,"+agcTargetProblem+" FROM aws_agentcore_endpoints e WHERE e.region=? AND e.runtime=? AND e.seq>? ORDER BY e.seq LIMIT ?",
 		q.region, runtime, after, limit+1)
 	if err != nil {
 		return nil, err
@@ -753,7 +809,7 @@ func (q *request) agcListEndpoints() (map[string]any, error) {
 	token := ""
 	for rows.Next() {
 		var e agcEndpoint
-		if err := rows.Scan(&e.name, &e.id, &e.seq, &e.description, &e.target, &e.live, &e.pending, &e.changed, &e.born, &e.tags); err != nil {
+		if err := rows.Scan(&e.name, &e.id, &e.seq, &e.description, &e.target, &e.live, &e.pending, &e.changed, &e.born, &e.tags, &e.problem); err != nil {
 			return nil, err
 		}
 		if len(items) == limit {
@@ -819,8 +875,8 @@ func (q *request) agcChangeEndpoint() (map[string]any, error) {
 			if err != nil {
 				return err
 			}
-			if status := agcStatus(v.pending, v.changed, q.now()); status != "READY" {
-				return agcConflict("Version %d of the agent runtime %s is %s; an endpoint can point at it once it is READY.", version, runtime, status)
+			if status := v.status(q.now()); status != "READY" {
+				return agcConflict("Version %d of the agent runtime %s is %s; an endpoint can point only at a READY version.", version, runtime, status)
 			}
 		}
 		switch q.op.Name {
@@ -873,8 +929,8 @@ func (q *request) agcChangeEndpoint() (map[string]any, error) {
 			if err != nil {
 				return err
 			}
-			if status, _ := e.status(q.now()); status != "READY" {
-				return agcConflict("The endpoint %s is %s; it can be deleted once it is READY.", name, status)
+			if status, _ := e.status(q.now()); !agcSettled(status) {
+				return agcConflict("The endpoint %s is %s; it can be deleted once that has ended.", name, status)
 			}
 			if err := exactlyOne(tx.Exec("DELETE FROM aws_agentcore_endpoints WHERE region=? AND runtime=? AND name=? AND seq=?", q.region, runtime, name, e.seq)); err != nil {
 				return err

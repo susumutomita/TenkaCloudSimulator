@@ -41,7 +41,7 @@ export default function DlmSchedules({region, request}) {
     empty: t('The policy lists no schedule.', 'ポリシーにスケジュールがありません。'),
     unsupported: view?.unsupported,
   };
-  return <Container header={<Header variant="h2" description={t('Schedule slots computed from the saved policy and the simulator clock, not run times: an interval run starts within an hour after its slot. No snapshot is created.', '保存済みポリシーとシミュレーターの時計から計算したスケジュールのスロットです（実行時刻ではありません。間隔スケジュールは、スロットから 1 時間以内に開始されます）。スナップショットは作成されません。')}>{t('Schedule evaluation', 'スケジュール評価')}</Header>}>
+  return <Container header={<Header variant="h2" description={t('Schedule slots computed from the saved policy and the simulator clock, not run times: a run starts within an hour after its slot. Only policies for EBS volumes run.', '保存済みポリシーとシミュレーターの時計から計算したスケジュールのスロットです（実行時刻ではありません。実行はスロットから 1 時間以内に開始されます）。実行されるのは EBS ボリュームのポリシーだけです。')}>{t('Schedule evaluation', 'スケジュール評価')}</Header>}>
     <SpaceBetween size="m">
       <FormField label={t('Policy ID', 'ポリシー ID')} constraintText={t('For example policy-0123456789abcdef0', '例: policy-0123456789abcdef0')}>
         <Input value={policy} onChange={e => setPolicy(e.detail.value)} disabled={busy}/>
@@ -52,6 +52,7 @@ export default function DlmSchedules({region, request}) {
       <Button variant="primary" loading={busy} disabled={!validPolicyId(policy)} onClick={evaluate}>{t('Evaluate schedules', 'スケジュールを評価')}</Button>
       {error && <Alert type="error">{error}</Alert>}
       {notes[note] && <Alert type="info">{notes[note]}</Alert>}
+      {view?.state === 'ENABLED' && view.notExecuted && <Alert type="warning" header={t('This policy does not run', 'このポリシーは実行されません')}>{view.notExecuted}</Alert>}
       {view && <Table variant="embedded" items={scheduleRows(view)} trackBy="key"
         empty={<Box textAlign="center">{t('No schedules', 'スケジュールなし')}</Box>}
         columnDefinitions={[
@@ -59,6 +60,17 @@ export default function DlmSchedules({region, request}) {
           {id: 'kind', header: t('Type', '種別'), cell: r => r.kind === 'cron' ? 'cron' : t('Interval', '間隔'), minWidth: 100},
           {id: 'window', header: t('Run starts within', '実行開始の猶予'), cell: r => r.window ? t(r.window + ' minutes after the slot', 'スロットから ' + r.window + ' 分以内') : '-', minWidth: 180},
           {id: 'at', header: t('Next start (UTC)', '次回開始 (UTC)'), cell: r => r.end ? t('No further start time before ', 'これ以降の開始時刻なし (検索上限): ') + r.end : r.at || t('None in the search horizon', '検索範囲内になし'), minWidth: 220},
+        ]}/>}
+      {view && <Table variant="embedded" items={(view.runs || []).map((run, i) => ({...run, key: String(i)}))} trackBy="key" wrapLines
+        header={<Header variant="h3">{t('Last runs', '最近の実行')}</Header>}
+        ariaLabels={{tableLabel: t('Last runs', '最近の実行')}}
+        empty={<Box textAlign="center">{t('The policy has not run yet.', 'ポリシーはまだ実行されていません。')}</Box>}
+        columnDefinitions={[
+          {id: 'slot', header: t('Slot (UTC)', 'スロット (UTC)'), cell: r => r.slot},
+          {id: 'status', header: t('Status', '状態'), cell: r => r.status},
+          {id: 'created', header: t('Snapshots created', '作成数'), cell: r => r.snapshotsCreated},
+          {id: 'deleted', header: t('Snapshots deleted', '削除数'), cell: r => r.snapshotsDeleted},
+          {id: 'detail', header: t('Details', '詳細'), cell: r => r.detail || '-'},
         ]}/>}
     </SpaceBetween>
   </Container>;

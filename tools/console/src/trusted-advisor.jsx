@@ -11,6 +11,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {REASON_CODES, REGION, SERVICE, checkRows, exclusionFailure, exclusionInput, hasNext, lifecycleInput, lifecycleTargets, listPath,
   parseBody, recommendationPath, recommendationRows, resourceRows, selectionLoader, statusType, storeNextToken} from './trusted-advisor.mjs';
@@ -119,16 +120,18 @@ export default function TrustedAdvisor({request,onPending}) {
     <Button disabled={p.loading||!hasNext(p.tokens,p.index)} onClick={()=>onPage(p.index+1)}>{t('Next','次へ')}</Button></SpaceBetween>;
   const rec = detail?.recommendation;
   const targets = lifecycleTargets(rec).map(value=>({value,label:value}));
-  return <Container header={<Header variant="h2" description={t('Checks, recommendations and resources are operator-supplied synthetic data, not AWS findings. Lifecycle stages and exclusions are stored by the simulator.','チェック、推奨事項、リソースはオペレーターが用意した合成データであり、AWS の検出結果ではありません。ライフサイクルと除外はシミュレーターが保存します。')}>{t('Trusted Advisor','Trusted Advisor')}</Header>}>
+  return <Container header={<Header variant="h2" description={t('Recommendations marked Evaluated are two published checks this simulator applies to its own security groups and buckets. The others are operator-supplied synthetic data. Neither are AWS findings. Lifecycle stages and exclusions are stored by the simulator.','「シミュレーターの評価」の推奨事項は、公開されている 2 つのチェックを、このシミュレーターが自分のセキュリティグループとバケットに適用した結果です。ほかはオペレーターが用意した合成データです。どちらも AWS の検出結果ではありません。ライフサイクルと除外はシミュレーターが保存します。')}>{t('Trusted Advisor','Trusted Advisor')}</Header>}>
     <SpaceBetween size="l">
       {recs.error&&<Alert type="error" header={t('Recommendations could not be listed','推奨事項を一覧できませんでした')}>{recs.error}</Alert>}
-      <Table loading={recs.loading} loadingText={t('Loading recommendations','推奨事項を読み込み中')} items={recs.rows} trackBy="arn"
-        selectionType="single" selectedItems={selected?recs.rows.filter(r=>r.arn===selected.arn):[]} onSelectionChange={({detail:d})=>select(d.selectedItems[0]||null)}
-        empty={t('No recommendations. Without an operator data file there are none.','推奨事項はありません。オペレーターのデータファイルがなければ表示されません。')}
+      <SelectableTable label={t('Recommendations','推奨事項')} rowName={r => r.name + ' ' + r.id}
+        loading={recs.loading} loadingText={t('Loading recommendations','推奨事項を読み込み中')} items={recs.rows} trackBy="arn"
+        selectedItems={selected?recs.rows.filter(r=>r.arn===selected.arn):[]} onSelectionChange={({detail:d})=>select(d.selectedItems[0]||null)}
+        empty={t('No recommendations.','推奨事項はありません。')}
         header={<Header counter={'('+recs.rows.length+')'} actions={pager(recs,page=>recs.load(page,recs.tokens))}>{t('Recommendations','推奨事項')}</Header>}
         columnDefinitions={[
           {id:'name',header:t('Name','名前'),minWidth:200,cell:r=>r.name},
           {id:'status',header:t('Status','ステータス'),minWidth:110,cell:r=><StatusIndicator type={statusType(r.status)}>{r.status}</StatusIndicator>},
+          {id:'origin',header:t('Origin','出どころ'),minWidth:130,cell:r=>r.evaluated?t('Evaluated','シミュレーターの評価'):t('Operator data','オペレーターのデータ')},
           {id:'type',header:t('Type','種類'),minWidth:100,cell:r=>r.type},
           {id:'stage',header:t('Lifecycle','ライフサイクル'),minWidth:150,cell:r=>r.stage||'-'},
           {id:'counts',header:t('Error / warning / ok','エラー / 警告 / OK'),minWidth:160,cell:r=>r.counts},
@@ -164,6 +167,7 @@ export default function TrustedAdvisor({request,onPending}) {
             header={<Header counter={'('+detail.resources.length+')'} actions={pager({loading:detailLoading||writing,index:detail.index,tokens:detail.tokens},page=>loadDetail(detail.arn,page,detail.tokens))}>{t('Resources','リソース')}</Header>}
             columnDefinitions={[
               {id:'resource',header:t('Resource','リソース'),minWidth:180,cell:r=>r.resource},
+              {id:'details',header:t('Details','詳細'),minWidth:220,cell:r=>r.details||'-'},
               {id:'region',header:t('Region','リージョン'),minWidth:120,cell:r=>r.region},
               {id:'status',header:t('Status','ステータス'),minWidth:110,cell:r=><StatusIndicator type={statusType(r.status)}>{r.status}</StatusIndicator>},
               {id:'excluded',header:t('Exclusion','除外'),minWidth:110,cell:r=>r.excluded?t('Excluded','除外'):t('Included','含める')},
@@ -182,7 +186,8 @@ export default function TrustedAdvisor({request,onPending}) {
           {id:'id',header:t('Check ID','チェック ID'),minWidth:160,cell:c=>c.id},
           {id:'source',header:t('Source','ソース'),minWidth:120,cell:c=>c.source},
           {id:'pillars',header:t('Pillars','柱'),minWidth:160,cell:c=>c.pillars},
-          {id:'services',header:t('Services','サービス'),minWidth:140,cell:c=>c.services}
+          {id:'services',header:t('Services','サービス'),minWidth:140,cell:c=>c.services},
+          {id:'provenance',header:t('Provenance','来歴'),minWidth:260,cell:c=>c.provenance}
         ]}/>
     </SpaceBetween>
   </Container>;

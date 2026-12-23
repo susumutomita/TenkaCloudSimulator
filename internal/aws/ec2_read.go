@@ -56,6 +56,9 @@ func (g *Gateway) serveEC2(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if r.Header.Get("X-Amz-Security-Token") == "" && g.serveEC2Question(w, r) {
+		return
+	}
 	if r.Method != "POST" || r.URL.Path != "/" || r.URL.RawQuery != "" || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/x-www-form-urlencoded") || r.Header.Get("X-Amz-Target") != "" {
 		fail("InvalidRequest", "Use POST Query/XML on /.", 400)
 		return
@@ -97,8 +100,11 @@ func (g *Gateway) serveEC2(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	action := fields.Get("Action")
-	if len(fields["Action"]) != 1 || len(fields["Version"]) != 1 || fields.Get("Version") != "2016-11-15" || !slices.Contains(ec2Operations, action) {
-		fail("UnsupportedOperation", "Only "+strings.Join(ec2Operations, ", ")+" version 2016-11-15 are supported.", 400)
+	if ec2OneAction(fields) && !slices.Contains(ec2Operations, action) && g.serveEC2Catalog(w, r, action, raw) {
+		return
+	}
+	if !ec2OneAction(fields) || !slices.Contains(ec2Operations, action) {
+		fail("UnsupportedOperation", "Only "+strings.Join(ec2Operations, ", ")+" version 2016-11-15 and the operations of services.catalog ec2 are supported.", 400)
 		return
 	}
 	request, failure := parseEC2Request(action, fields)
@@ -178,6 +184,10 @@ func (g *Gateway) serveEC2(w http.ResponseWriter, r *http.Request) {
 			request.internetGateway.authorizeCreatedID = func(id string) error {
 				return exactChildGrant(request.internetGateway.createPermissions(region, id), "internet gateway")
 			}
+		case ec2CreateVolume, ec2CreateSnapshot, ec2CopySnapshot:
+			request.blockStore.authorizeCreatedID = func(id string) error {
+				return exactChildGrant(request.blockStore.createPermissions(action, region, id), request.blockStore.kind)
+			}
 		case "CreateRouteTable":
 			request.routeTable.authorizeCreatedID = func(id string) error {
 				return exactChildGrant(request.routeTable.createPermissions(region, id), "route table")
@@ -241,6 +251,13 @@ func (g *Gateway) serveEC2(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		out = gateways
+	case ec2CreateVolume, ec2DescribeVolumes, ec2ModifyVolume, ec2DeleteVolume, ec2CreateSnapshot, ec2CopySnapshot, ec2DescribeSnapshots, ec2DeleteSnapshot:
+		result, err := g.Stacks.executeEC2BlockStore(r.Context(), action, region, *request.blockStore)
+		if err != nil {
+			failChild(err, "Local EBS volumes and snapshots could not be read or changed; nothing was committed.")
+			return
+		}
+		out = result
 	case ec2CreateNativeDefaultRoute, ec2DeleteNativeDefaultRoute:
 		route, err := g.Stacks.executeEC2NativeDefaultRoute(r.Context(), action, region, *request.nativeDefaultRoute)
 		if err != nil {

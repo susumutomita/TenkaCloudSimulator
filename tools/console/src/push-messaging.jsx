@@ -8,6 +8,7 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Textarea from '@cloudscape-design/components/textarea';
 import Toggle from '@cloudscape-design/components/toggle';
 import {PushView, pushPlatforms} from './push-messaging.mjs';
@@ -43,7 +44,8 @@ export default function PushMessaging({region, request, t}) {
       actions={<Button disabled={busy} onClick={() => view.current.loadApps()}>{t('Refresh', '更新')}</Button>}>{t('Projects', 'プロジェクト')}</Header>}>
       <SpaceBetween size="s">
         {state.appsError && <Alert type="error">{state.appsError}</Alert>}
-        <Table items={state.apps || []} loading={state.apps === null} trackBy="Id" variant="embedded" selectionType="single"
+        <SelectableTable label={t('Projects', 'プロジェクト')} rowName={app => app.Name + ' ' + app.Id}
+          items={state.apps || []} loading={state.apps === null} trackBy="Id" variant="embedded"
           selectedItems={selected ? [selected] : []} isItemDisabled={() => busy}
           onSelectionChange={e => view.current.selectApp(e.detail.selectedItems[0].Id)} empty={t('No projects', 'プロジェクトはありません')}
           columnDefinitions={[{id: 'name', header: t('Name', '名前'), minWidth: 160, cell: app => app.Name},

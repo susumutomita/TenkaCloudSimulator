@@ -42,6 +42,8 @@ func newStore(db *sql.DB) (*store, error) {
 CREATE INDEX IF NOT EXISTS gcp_catalog_resources_parent ON gcp_catalog_resources(api, parent, collection, seq);
 CREATE TABLE IF NOT EXISTS gcp_catalog_operations(
  api TEXT NOT NULL, name TEXT NOT NULL PRIMARY KEY, scope TEXT NOT NULL, document TEXT NOT NULL, seq INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS gcp_catalog_waiting(
+ operation TEXT NOT NULL PRIMARY KEY, api TEXT NOT NULL, resource TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS gcp_catalog_requests(
  api TEXT NOT NULL, request_id TEXT NOT NULL, method TEXT NOT NULL, fingerprint TEXT NOT NULL,
  response TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(api, method, request_id));
@@ -83,8 +85,22 @@ func findName(q querier, api, name string) (row, error) {
 	return scanRow(q.QueryRow("SELECT "+columns+" FROM gcp_catalog_resources WHERE api=? AND name=?", api, name))
 }
 
+// Exists reports whether an API of the catalog holds a resource of the
+// collection with this name. Another provider asks it for a reference.
+func Exists(tx *sql.Tx, api, collection, name string) (bool, error) {
+	r, err := findName(tx, api, name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil && r.Collection == collection, err
+}
+
 func listChildren(q querier, api, parent, collection string) ([]row, error) {
-	rows, err := q.Query("SELECT "+columns+" FROM gcp_catalog_resources WHERE api=? AND parent=? AND collection=? ORDER BY seq", api, parent, collection)
+	return scanRows(q.Query("SELECT "+columns+" FROM gcp_catalog_resources WHERE api=? AND parent=? AND collection=? ORDER BY seq", api, parent, collection))
+}
+
+// scanRows reads every resource of a query result and closes it.
+func scanRows(rows *sql.Rows, err error) ([]row, error) {
 	if err != nil {
 		return nil, err
 	}

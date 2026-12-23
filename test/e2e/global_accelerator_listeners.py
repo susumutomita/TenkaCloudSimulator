@@ -2,11 +2,14 @@
 
 Creates a disabled standard accelerator, two listeners and endpoint groups in
 two Regions, adds and removes endpoints, refuses overlapping ports, quotas and
-deletes out of order, restarts the process and cleans up. No AWS account or
-network is used; the SDK is held to the loopback origin. No health check or
-route selection exists: every endpoint reports HealthState INITIAL.
+deletes out of order, asks for a local route selection, restarts the process
+and cleans up. No AWS account or network is used; the SDK is held to the
+loopback origin. The load balancer ARN names nothing here, so it stays INITIAL.
 """
+import json
 import tempfile
+import urllib.parse
+import urllib.request
 
 from botocore.exceptions import ClientError
 from aws_catalog import Team
@@ -20,6 +23,14 @@ def refused(call, code, status=400):
         assert error.response['ResponseMetadata']['HTTPStatusCode'] == status, error.response['ResponseMetadata']
         return error.response
     raise AssertionError(f'expected {code}')
+
+
+def route(team, listener, port, nearest, client):
+    query = urllib.parse.urlencode({'listener': listener, 'client': client, 'port': port, 'nearest': nearest})
+    request = urllib.request.Request(f'{team.endpoint}/_globalaccelerator/route?{query}', headers={
+        'X-Simulator-Token': team.token, 'X-Simulator-Service': 'globalaccelerator', 'X-Simulator-Region': 'us-west-2'})
+    with urllib.request.urlopen(request, timeout=5) as response:
+        return json.load(response)
 
 
 def main():
@@ -61,6 +72,12 @@ def main():
             refused(lambda: ga.add_endpoints(EndpointGroupArn=group, EndpointConfigurations=[{'EndpointId': 'eipalloc-0123456789abcdef0'}]),
                     'LimitExceededException')
             ga.remove_endpoints(EndpointGroupArn=group, EndpointIdentifiers=[{'EndpointId': instances[0]['EndpointId']}])
+            # The dial of 50 percent keeps half of the nearest Region's connections; weight 0 was removed above.
+            asked = [route(team, web['ListenerArn'], 443, 'ap-northeast-1,us-east-1', f'203.0.113.{i}:50000') for i in range(1, 101)]
+            near = [r for r in asked if r['endpointGroupRegion'] == 'ap-northeast-1']
+            assert 25 < len(near) < 75 and {(r['endpointId'], r['endpointPort']) for r in near} == {(alb, 8443)}, len(near)
+            assert all(r['selection'] == 'WEIGHT' and r['healthState'] == 'INITIAL' and not r['trafficMoved'] for r in asked)
+            assert route(team, web['ListenerArn'], 443, 'ap-northeast-1,us-east-1', '203.0.113.1:50000') == asked[0]
             groups = []
             token = None
             while True:

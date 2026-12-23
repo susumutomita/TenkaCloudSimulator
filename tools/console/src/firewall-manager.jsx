@@ -12,6 +12,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {createSelector, fmsAll, fmsCall, fmsResourceTypes, loadAdministrator, loadPolicyDetail, newPolicy, policyRows, writablePolicy} from './firewall-manager.mjs';
 
@@ -84,9 +85,8 @@ export default function FirewallManager({region, account, request, onSaving}) {
           () => fmsCall(request, region, 'DisassociateAdminAccount', {}))}>{t('Remove administrator and all policies', '管理者と全ポリシーを削除')}</Button>}]}/>}
       {listError && <Alert type="error" header={t('The policies could not be listed', 'ポリシーを一覧できませんでした')}>{listError}</Alert>}
       {policies?.truncated && <Alert type="warning">{t('More entries exist than this page follows. The list is truncated.', 'このページが辿る件数を超えるため、一覧は途中で切り詰められています。')}</Alert>}
-      {policies && <Table variant="embedded" items={policies.rows} trackBy="id" selectionType="single"
+      {policies && <SelectableTable label={t('Policies', 'ポリシー')} rowName={row => row.name} variant="embedded" items={policies.rows} trackBy="id"
         selectedItems={policies.rows.filter(row => row.id === view.id)} onSelectionChange={event => choose(event.detail.selectedItems[0]?.id || '')}
-        ariaLabels={{selectionGroupLabel: t('Policies', 'ポリシー'), itemSelectionLabel: (_, row) => row.name}}
         header={<Header counter={'(' + policies.rows.length + ')'}>{t('Policies', 'ポリシー')}</Header>}
         empty={<Box textAlign="center" color="inherit">{t('No policies', 'ポリシーはありません')}</Box>}
         columnDefinitions={[

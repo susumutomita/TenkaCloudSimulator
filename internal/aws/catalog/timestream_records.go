@@ -233,21 +233,37 @@ func (q *request) writeTimeRecords() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	window, err := memoryWindow(tbl)
-	if err != nil {
-		return nil, err
-	}
-	if err = q.pruneTimeRecords(tx, tbl, window); err != nil {
-		return nil, err
-	}
-	var global, local int
-	if err = tx.QueryRowContext(q.ctx, "SELECT COUNT(*),COUNT(CASE WHEN table_seq=? THEN 1 END) FROM aws_timestream_records", tbl.Seq).Scan(&global, &local); err != nil {
-		return nil, err
-	}
 	common, _ := q.input["CommonAttributes"].(map[string]any)
 	records, _ := q.input["Records"].([]any)
 	if len(records) < 1 || len(records) > 100 {
 		return nil, invalid("A batch contains between 1 and 100 records.")
+	}
+	accepted, rejected, err := q.storeTimeRecords(tx, tbl, common, records)
+	if err != nil {
+		return nil, err
+	}
+	if err = q.commitMutation(tx); err != nil {
+		return nil, err
+	}
+	if len(rejected) > 0 {
+		return nil, &rejected
+	}
+	return map[string]any{"RecordsIngested": map[string]any{"MemoryStore": accepted, "MagneticStore": 0, "Total": accepted}}, nil
+}
+
+// storeTimeRecords applies records to the memory store of a table inside tx.
+// It returns how many it stored and why it rejected each of the others.
+func (q *request) storeTimeRecords(tx *sql.Tx, tbl row, common map[string]any, records []any) (int, timeRecordRejections, error) {
+	window, err := memoryWindow(tbl)
+	if err != nil {
+		return 0, nil, err
+	}
+	if err = q.pruneTimeRecords(tx, tbl, window); err != nil {
+		return 0, nil, err
+	}
+	var global, local int
+	if err = tx.QueryRowContext(q.ctx, "SELECT COUNT(*),COUNT(CASE WHEN table_seq=? THEN 1 END) FROM aws_timestream_records", tbl.Seq).Scan(&global, &local); err != nil {
+		return 0, nil, err
 	}
 	now := q.now().UnixNano()
 	accepted := 0
@@ -268,7 +284,7 @@ func (q *request) writeTimeRecords() (map[string]any, error) {
 		err = tx.QueryRowContext(q.ctx, "SELECT version,kind FROM aws_timestream_records WHERE table_seq=? AND stamp=? AND dims=? AND measure=?", tbl.Seq, r.stamp, r.dims, r.measure).Scan(&existing, &kind)
 		newRow := errors.Is(err, sql.ErrNoRows)
 		if err != nil && !newRow {
-			return nil, err
+			return 0, nil, err
 		}
 		if !newRow && (r.version <= existing || r.kind != kind) {
 			rejected = append(rejected, timeRejectedRow{i, "Specify a greater version and preserve the stored measure type.", existing})
@@ -278,7 +294,7 @@ func (q *request) writeTimeRecords() (map[string]any, error) {
 			var storedType string
 			typeErr := tx.QueryRowContext(q.ctx, "SELECT kind FROM aws_timestream_records WHERE table_seq=? AND measure=? LIMIT 1", tbl.Seq, r.measure).Scan(&storedType)
 			if typeErr != nil && !errors.Is(typeErr, sql.ErrNoRows) {
-				return nil, typeErr
+				return 0, nil, typeErr
 			}
 			if typeErr == nil && storedType != r.kind {
 				rejected = append(rejected, timeRejectedRow{i, "Use the existing measure's scalar type.", 0})
@@ -292,7 +308,7 @@ func (q *request) writeTimeRecords() (map[string]any, error) {
 		_, err = tx.ExecContext(q.ctx, `INSERT INTO aws_timestream_records(table_seq,stamp,dims,measure,kind,value,version,expires) VALUES(?,?,?,?,?,?,?,?)
 		ON CONFLICT(table_seq,stamp,dims,measure) DO UPDATE SET value=excluded.value,version=excluded.version,expires=excluded.expires`, tbl.Seq, r.stamp, r.dims, r.measure, r.kind, r.value, r.version, r.stamp+window)
 		if err != nil {
-			return nil, err
+			return 0, nil, err
 		}
 		if newRow {
 			global++
@@ -300,11 +316,5 @@ func (q *request) writeTimeRecords() (map[string]any, error) {
 		}
 		accepted++
 	}
-	if err = q.commitMutation(tx); err != nil {
-		return nil, err
-	}
-	if len(rejected) > 0 {
-		return nil, &rejected
-	}
-	return map[string]any{"RecordsIngested": map[string]any{"MemoryStore": accepted, "MagneticStore": 0, "Total": accepted}}, nil
+	return accepted, rejected, nil
 }

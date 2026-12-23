@@ -107,8 +107,8 @@ func TestForecastDatasetsAndGroups(t *testing.T) {
 	}
 	expect(t, h.json1("forecast", "ListTagsForResource", map[string]any{"ResourceArn": "arn:aws:forecast:us-east-1:000000000000:dataset/none"}), 400, "ResourceNotFoundException")
 
-	// Everything that imports, trains or predicts is unbound.
-	for _, op := range []string{"CreatePredictor", "CreateAutoPredictor", "CreateForecast", "StopResource", "GetAccuracyMetrics", "DeleteResourceTree", "ListPredictors"} {
+	// What the simulator's baseline does not cover is unbound.
+	for _, op := range []string{"CreateAutoPredictor", "CreateForecastExportJob", "StopResource", "GetAccuracyMetrics", "DeleteResourceTree"} {
 		expect(t, h.json1("forecast", op, map[string]any{}), 501, "UnknownOperationException")
 	}
 

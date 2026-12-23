@@ -24,7 +24,7 @@ func TestOmicsObjectReadsWithTheImportRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := iam.PutPolicy(t.Context(), role.RoleName, "read", `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":["arn:aws:s3:::versions-test/ref/*","arn:aws:s3:::absent-bucket/*"]},{"Effect":"Deny","Action":"s3:GetObject","Resource":"arn:aws:s3:::versions-test/ref/secret.fa"}]}`); err != nil {
+	if err := iam.PutPolicy(t.Context(), role.RoleName, "read", `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":["arn:aws:s3:::versions-test/ref/*","arn:aws:s3:::absent-bucket/*"]},{"Effect":"Deny","Action":"s3:GetObject","Resource":"arn:aws:s3:::versions-test/ref/secret.fa"},{"Effect":"Allow","Action":"s3:PutObject","Resource":"arn:aws:s3:::versions-test/out/*"},{"Effect":"Deny","Action":"s3:PutObject","Resource":"arn:aws:s3:::versions-test/out/secret/*"}]}`); err != nil {
 		t.Fatal(err)
 	}
 	body := ">chr1\nACGT\n"
@@ -71,6 +71,31 @@ func TestOmicsObjectReadsWithTheImportRole(t *testing.T) {
 		if !errors.As(err, &problem) || !strings.Contains(problem.Message, c.want) {
 			t.Fatalf("%s: %v, want %q", name, err, c.want)
 		}
+	}
+	// The role check of a run and the write of an export use the same role.
+	tx, err := state.Database().BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for arn, want := range map[string]string{role.Arn: "", other.Arn: "does not trust", role.Arn + "-absent": "does not exist"} {
+		var problem *catalog.OmicsProblem
+		if err := OmicsRole(t.Context(), tx, arn); want == "" && err != nil || want != "" && (!errors.As(err, &problem) || !strings.Contains(problem.Message, want)) {
+			t.Fatalf("%s: %v, want %q", arn, err, want)
+		}
+	}
+	for key, want := range map[string]string{"out/a.gz": "", "out/secret/a.gz": "denied s3:PutObject", "ref/new.gz": "not allowed s3:PutObject"} {
+		var refusal *catalog.ObjectRefusal
+		err := OmicsExport(t.Context(), tx, catalog.OmicsObjectRequest{Region: "us-east-1", RoleARN: role.Arn, Bucket: "versions-test", Key: key}, []byte("x"))
+		if want == "" && err != nil || want != "" && (!errors.As(err, &refusal) || !strings.Contains(refusal.Message, want)) {
+			t.Fatalf("%s: %v, want %q", key, err, want)
+		}
+		written := 0
+		if err := tx.QueryRow("SELECT count(*) FROM objects WHERE key=?", key).Scan(&written); err != nil || (written == 1) != (want == "") {
+			t.Fatalf("%s: %d objects, %v", key, written, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
 	}
 	// A multipart object and a policy document damaged in storage are refused.
 	if _, err := state.Database().Exec(`UPDATE aws_s3_versions SET etag='"abc-2"' WHERE bucket='versions-test' AND key='ref/a.fa'`); err != nil {

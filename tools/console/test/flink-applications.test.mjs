@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {createInput, deleteApplication, errorMessage, flinkCall, flinkOperations, flinkPages, flinkRuntimes, flinkPanel, readBody, updateRole, updateRuntime, upgradeTargets, validApplicationName, validRole} from '../src/flink-applications.mjs';
+import {createInput, deleteApplication, errorMessage, flinkCall, flinkOperations, flinkPages, flinkRuntimes, flinkPanel, lastStart, readBody, updateRole, updateRuntime, upgradeTargets, validApplicationName, validRole} from '../src/flink-applications.mjs';
 
 // A fake request that records calls and answers from a script.
 function fake(answers) {
@@ -32,6 +32,10 @@ test('names and roles follow the official patterns', () => {
   assert.equal(validRole('arn:aws:iam::000000000000:role/r'), true);
   for (const bad of ['', 'role', undefined]) assert.equal(validRole(bad), false, String(bad));
   assert.deepEqual(createInput('a', 'FLINK-1_20', ' arn:aws:iam::000000000000:role/r '), {ApplicationName: 'a', RuntimeEnvironment: 'FLINK-1_20', ServiceExecutionRole: 'arn:aws:iam::000000000000:role/r'});
+  const code = {ApplicationCodeConfiguration: {CodeContentType: 'ZIPFILE', CodeContent: {S3ContentLocation: {BucketARN: 'arn:aws:s3:::code', FileKey: 'job.jar'}}}};
+  assert.deepEqual(createInput('a', 'FLINK-1_20', 'arn:x', 'code', 'job.jar').ApplicationConfiguration, code);
+  assert.equal(createInput('a', 'ZEPPELIN-FLINK-3_0', 'arn:x', 'code', 'job.jar').ApplicationConfiguration, undefined);
+  assert.throws(() => createInput('a', 'FLINK-1_20', 'arn:x', 'code', ''), /bucket and an object key/);
   assert.throws(() => createInput('a b', 'FLINK-1_20', 'arn:x'));
   assert.throws(() => createInput('a', 'FLINK-9', 'arn:x'));
   for (const closed of ['SQL-1_0', 'FLINK-1_6', 'FLINK-1_8', 'FLINK-1_11']) {
@@ -129,6 +133,7 @@ async function panel(request) {
   Function('require', 'module', 'exports', code)(name => {
     if (name === 'react') return react;
     if (name === './flink-applications.mjs') return helpers;
+    if (name === './selectable-table.jsx') return {__esModule: true, default: 'table'};
     assert.match(name, /^@cloudscape-design\/components\/[a-z-]+$/);
     return {__esModule: true, default: name.split('/').pop()};
   }, module, module.exports);
@@ -148,6 +153,7 @@ async function panel(request) {
   await settle();
   return {
     alerts: () => find(render(), node => node.type === 'alert').map(node => ({type: node.props.type, message: label(node)})),
+    start: () => find(render(), node => node.type === 'div').map(label).find(text => text.startsWith('Last start: ')),
     versions: () => find(render(), node => node.type === 'div').map(label).find(text => text.startsWith('Versions of ')),
     async select(name) {
       const table = find(render(), node => node.type === 'table')[0];
@@ -168,8 +174,9 @@ async function panel(request) {
   };
 }
 
-test('a stored SQL application shows no versions and no error alert, also after its role is updated', async () => {
+test('a stored SQL application shows no versions and no error alert, and a started application shows why its start failed', async () => {
   const sent = [];
+  const starts = [];
   const applications = [
     {ApplicationName: 'legacy', RuntimeEnvironment: 'SQL-1_0', ApplicationStatus: 'READY', ApplicationVersionId: 1},
     {ApplicationName: 'stream', RuntimeEnvironment: 'FLINK-1_20', ApplicationStatus: 'READY', ApplicationVersionId: 1},
@@ -186,6 +193,9 @@ test('a stored SQL application shows no versions and no error alert, also after 
         : {body: {ApplicationVersionSummaries: [{ApplicationVersionId: 1, ApplicationStatus: 'READY'}]}},
       DescribeApplication: () => ({body: {ApplicationDetail: {ApplicationVersionId: 1, CreateTimestamp: 1}}}),
       UpdateApplication: () => ({body: {ApplicationDetail: {ApplicationVersionId: 2}}}),
+      StartApplication: () => { starts.push({OperationId: 'op1'}); return {body: {OperationId: 'op1'}}; },
+      ListApplicationOperations: () => ({body: {ApplicationOperationInfoList: starts}}),
+      DescribeApplicationOperation: () => ({body: {ApplicationOperationInfoDetails: {OperationStatus: 'FAILED', EndTime: 0, OperationFailureDetails: {ErrorInfo: {ErrorString: 'No engine.'}}}}}),
     }[operation]();
     return {ok: (answer.status ?? 200) < 400, status: answer.status ?? 200, text: async () => JSON.stringify(answer.body)};
   };
@@ -202,7 +212,13 @@ test('a stored SQL application shows no versions and no error alert, also after 
   await ui.select('stream');
   assert.deepEqual(ui.alerts(), []);
   assert.equal(ui.versions(), 'Versions of stream: 1');
-  assert.deepEqual(sent.splice(0), ['ListApplicationVersions stream']);
+  assert.equal(ui.start(), 'Last start: -');
+  assert.deepEqual(sent.splice(0), ['ListApplicationVersions stream', 'ListApplicationOperations stream']);
+  await ui.click('Start application');
+  assert.deepEqual(ui.alerts(), []);
+  assert.equal(ui.start(), 'Last start: FAILED 1970-01-01T00:00:00.000Z No engine.');
+  const denied = fake({ListApplicationOperations: () => ({status: 403, body: {message: 'Not authorized.'}})});
+  assert.equal(await lastStart(denied.request, 'us-east-1', applications[1]), 'Not authorized.');
 });
 
 test('upgrade targets are the other Flink runtimes; Studio and SQL applications have none', () => {

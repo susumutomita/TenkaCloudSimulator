@@ -45,7 +45,8 @@ export function queryPath(workspace, query) {
   return '/workspaces/' + encodeURIComponent(workspace) + '/api/v1/query?query=' + encodeURIComponent(query);
 }
 
-function labelText(metric) {
+// labelText writes a label set as Prometheus does.
+export function labelText(metric) {
   const entries = Object.entries(metric || {}).filter(([k]) => k !== '__name__').sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
   const name = metric?.__name__ || '';
   return name + '{' + entries.map(([k, v]) => k + '="' + v + '"').join(', ') + '}';

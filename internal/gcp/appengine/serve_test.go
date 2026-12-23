@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/dataplane"
 	pythonruntime "github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
 )
 
@@ -71,7 +72,7 @@ func TestDataPlaneRunsTheDeployedWSGIVersionInTheEmbeddedPythonRuntime(t *testin
 		}
 	}
 	if w.Header().Get("Set-Cookie") != "" || w.Header().Get("X-Custom") != "" || w.Header().Get("ETag") != "abc" ||
-		w.Header().Get("Content-Security-Policy") != dataPlaneSecurity || w.Header().Get("X-Simulator-AppEngine-Version") != "default/v1" {
+		w.Header().Get("Content-Security-Policy") != dataplane.Security || w.Header().Get("X-Simulator-AppEngine-Version") != "default/v1" {
 		t.Fatalf("response headers: %v", w.Header())
 	}
 	// A raised exception is an HTTP 500 naming the error, as a local aid.

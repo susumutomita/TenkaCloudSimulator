@@ -58,11 +58,11 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('kinesis', 'Amazon Kinesis Data Streams', 'analytics', route('kinesis', kinesisStreamsRead), model('kinesis', 'ListStreams')),
   product('opensearch', 'Amazon OpenSearch Service', 'analytics', model('opensearch', 'ListDomainNames')),
   // https://docs.aws.amazon.com/redshift/latest/mgmt/data-api.html
-  product('redshift', 'Amazon Redshift', 'analytics', model('redshift', 'DescribeClusters'), model('redshift-data', 'ListStatements')),
+  product('redshift', 'Amazon Redshift', 'analytics', model('redshift', 'DescribeClusters'), model('redshift-data', 'ListStatements'), model('redshift-serverless', 'ListWorkgroups')),
   // https://docs.aws.amazon.com/iot/latest/developerguide/jobs-http-device-api.html
   product('iot-device-management', 'AWS IoT Device Management', 'iot', model('iot-jobs-data', 'GetPendingJobExecutions')),
 
-  product('eventbridge', 'Amazon EventBridge', 'integration', model('events', 'ListEventBuses')),
+  product('eventbridge', 'Amazon EventBridge', 'integration', model('events', 'ListEventBuses'), model('scheduler', 'ListScheduleGroups'), model('schemas', 'ListRegistries'), model('pipes', 'ListPipes')),
   product('sns', 'Amazon SNS', 'integration', route('sns')),
   product('sqs', 'Amazon SQS', 'integration', route('sqs')),
   product('stepfunctions', 'AWS Step Functions', 'integration', model('stepfunctions', 'ListStateMachines')),
@@ -87,7 +87,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
 
   product('batch', 'AWS Batch', 'compute', model('batch', 'DescribeJobDefinitions')),
   product('lightsail', 'Amazon Lightsail', 'compute', model('lightsail', 'GetDisks')),
-  product('ec2', 'Amazon EC2', 'compute', route('ec2')),
+  product('ec2', 'Amazon EC2', 'compute', route('ec2'), model('ec2', 'DescribeVerifiedAccessInstances')),
   product('elasticbeanstalk', 'AWS Elastic Beanstalk', 'compute', model('elasticbeanstalk', 'DescribeApplications')),
   // https://aws.amazon.com/products/compute/
   product('imagebuilder', 'EC2 Image Builder', 'compute', route('imagebuilder', imageBuilderRead),
@@ -109,6 +109,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
     model('timestream-query', 'Query', 'catalog-bridge')),
 
   product('codebuild', 'AWS CodeBuild', 'developer-tools', model('codebuild', 'ListProjects')),
+  product('codeguru-reviewer', 'Amazon CodeGuru Reviewer', 'developer-tools', model('codeguru-reviewer', 'ListRepositoryAssociations')),
   product('codepipeline', 'AWS CodePipeline', 'developer-tools', model('codepipeline', 'ListPipelines')),
   product('xray', 'AWS X-Ray', 'developer-tools', model('xray', 'GetGroups')),
 
@@ -169,12 +170,16 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('globalaccelerator', 'AWS Global Accelerator', 'networking', model('globalaccelerator', 'ListAccelerators')),
   // https://docs.aws.amazon.com/r53recovery/latest/dg/routing-control.update.api.html
   product('arc-routing-control', 'Amazon Application Recovery Controller routing control', 'networking', model('route53-recovery-cluster', 'ListRoutingControls')),
+  // https://docs.aws.amazon.com/r53recovery/latest/dg/arc-zonal-shift.html
+  product('arc-zonal-shift', 'Amazon Application Recovery Controller zonal shift', 'networking', model('arc-zonal-shift', 'ListManagedResources')),
   product('route53', 'Amazon Route 53', 'networking', route('route53')),
   // EC2 and VPC share a local capability key; their product identities differ.
   product('vpc', 'Amazon VPC', 'networking', route('vpc')),
 
   product('acm', 'AWS Certificate Manager', 'security', model('acm', 'ListCertificates')),
+  product('cloudhsm', 'AWS CloudHSM', 'security', model('cloudhsmv2', 'DescribeClusters')),
   product('cognito', 'Amazon Cognito', 'security', route('cognito-idp')),
+  product('directory-service', 'AWS Directory Service', 'security', model('ds', 'DescribeDirectories'), model('ds-data', 'ListUsers')),
   product('iam', 'AWS Identity and Access Management', 'security', route('iam')),
   product('kms', 'AWS Key Management Service', 'security', route('kms')),
   product('ram', 'AWS Resource Access Manager', 'security', model('ram', 'GetResourceShares')),
@@ -185,6 +190,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('lambda', 'AWS Lambda', 'serverless', route('lambda')),
 
   product('backup', 'AWS Backup', 'storage', model('backup', 'ListBackupVaults')),
+  product('ebs', 'Amazon Elastic Block Store', 'storage', model('ebs', 'ListSnapshotBlocks', 'catalog-panel')),
   product('efs', 'Amazon Elastic File System', 'storage', model('efs', 'DescribeFileSystems')),
   product('fsx', 'Amazon FSx', 'storage', model('fsx', 'DescribeFileSystems')),
   product('s3', 'Amazon S3', 'storage', route('s3')),

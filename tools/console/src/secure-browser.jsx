@@ -7,7 +7,7 @@ import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {sbAssociate, sbDisassociate, sbKinds, sbLoad, sbShort} from './secure-browser.mjs';
 
@@ -56,8 +56,9 @@ export default function SecureBrowser({region, request, onPending}) {
         header={{portals: t('Portals could not be listed', 'ポータルを一覧できません'), userSettings: t('User settings could not be listed', 'ユーザー設定を一覧できません'), networkSettings: t('Network settings could not be listed', 'ネットワーク設定を一覧できません')}[kind]}>{loadErrors[kind]}</Alert>)}
       {actionError && <Alert type="error">{actionError}</Alert>}
       {done && <Alert type="success">{done}</Alert>}
-      <Table loading={data === null} loadingText={t('Loading portals', 'ポータルを読み込み中')} items={data?.portals || []} trackBy="arn" variant="embedded"
-        selectionType="single" selectedItems={selected ? [selected] : []} onSelectionChange={({detail}) => {setPortal(detail.selectedItems[0]?.arn || ''); setDone('');}}
+      <SelectableTable label={t('Portals', 'ポータル')} rowName={p => p.name + ' ' + sbShort(p.arn)}
+        loading={data === null} loadingText={t('Loading portals', 'ポータルを読み込み中')} items={data?.portals || []} trackBy="arn" variant="embedded"
+        selectedItems={selected ? [selected] : []} onSelectionChange={({detail}) => {setPortal(detail.selectedItems[0]?.arn || ''); setDone('');}}
         empty={<Box textAlign="center" color="inherit">{t('No portals in this Region.', 'このリージョンにポータルはありません。')}</Box>}
         columnDefinitions={[
           {id: 'name', header: t('Display name', '表示名'), cell: p => p.name},

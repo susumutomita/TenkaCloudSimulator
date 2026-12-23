@@ -12,6 +12,8 @@ is added.
 Pinned sources:
 - AWS: botocore 1.41.6 service models.
 - Google Cloud: the discovery documents bundled with google-api-python-client 2.199.0.
+  A product that this package lacks may still have a document that Google
+  publishes on its own host, as Managed Lustre (#330) and Earth Engine (#398) have.
 
 ## End of support
 
@@ -54,9 +56,8 @@ The official incident-reporting workflow uses an AWS Support case with `serviceC
 | #244 | AWS Interconnect | No botocore model. |
 | #215 | AWS Well-Architected Agent | No separate API; the Well-Architected Tool (#216) is served. |
 | #285 | VMware Cloud on AWS | No AWS API; `evs` is Amazon Elastic VMware Service, a different product. |
-| #398 | Earth Engine | No discovery document among the 598 pinned documents. |
+| #398 | Earth Engine | No discovery document among the 598 pinned documents; Google publishes that of `earthengine.v1` on its own host. Its assets hold imagery and its other methods compute over it, so the catalog has no configuration to serve. The simulator separately imports GeoTIFF objects of its own Cloud Storage and evaluates expressions over them. [Local workflow](gcp-earth-engine.md) |
 | #393 | Data Studio Pro | No discovery document. |
-| #330 | Cloud Managed Lustre | No `lustre` discovery document; only references from other APIs. |
 | #370 | Telecom Network Automation | No `telcoautomation` discovery document. |
 | #380 | Assured Open Source Software | No discovery document. |
 | #387 | Google Device Cloud | No discovery document. |
@@ -121,25 +122,25 @@ and [onboarding guide](https://docs.cloud.google.com/universal-ledger/getting-st
 
 | Issue | Product | Finding |
 | --- | --- | --- |
-| #167 | Amazon Comprehend Medical | Only Detect*, Infer* and analysis-job operations. AWS analyzes real clinical text. The simulator separately records analysis jobs as FAILED, because it has no analysis engine, and refuses Detect* and Infer*. [Job lifecycle](aws-comprehend-medical.md) |
+| #167 | Amazon Comprehend Medical | Only Detect*, Infer* and analysis-job operations. AWS analyzes real clinical text with a trained model, which the simulator does not have. DetectPHI and PHI detection jobs find only written forms of protected health information with the simulator's own rules; the other jobs are recorded as FAILED, and the other Detect* and Infer* are refused. [Rules and job lifecycle](aws-comprehend-medical.md) |
 | #176 | Amazon Machine Learning | Data sources read S3, RDS or Redshift; models train; predictions infer; endpoints are provisioned. |
 | #230 | Amazon Elastic VMware Service | Every operation provisions VMware Cloud Foundation on bare-metal hosts, VLANs and Elastic IPs. The simulator separately stores environment requests that stay CREATING and answers the documented refusals for hosts and VLANs. [Local workflow](aws-evs.md) |
-| #96 | AWS End User Messaging Social | Every resource links a WhatsApp Business Account through Meta, or sends templates and messages to Meta. |
+| #96 | AWS End User Messaging Social | Every resource links a WhatsApp Business Account through Meta, or sends templates and messages to Meta. The simulator separately links local fixture accounts and keeps text messages in a local sink. [Local workflow](aws-socialmessaging.md) |
 | #102 | Savings Plans | Plans are purchased commitments; offerings and rates are AWS price data. |
-| #213 | AWS Trusted Advisor | Checks and recommendations are AWS-owned data. The simulator separately stores lifecycle stages and resource exclusions over operator-supplied synthetic data. [Local workflow](aws-trusted-advisor.md) |
+| #213 | AWS Trusted Advisor | Checks and recommendations are AWS-owned data. The simulator evaluates two checks with published criteria (HCP4007jGY and R365s2Qddf) over its own security groups and buckets, and separately stores lifecycle stages and resource exclusions, also over operator-supplied synthetic data. [Local workflow](aws-trusted-advisor.md) |
 | #198 | AWS Health | Events and entities are AWS-owned data; the rest is organization-level. The simulator separately serves operator-supplied synthetic events, event types and affected entities read from a file. [Local workflow](aws-health.md) |
 | #217 | AWS Marketplace | Agreements and entitlements are purchases; metering bills buyers; releasing or publishing a listing is reviewed by AWS. The simulator separately serves local draft SaaS products through the Catalog API. [Local workflow](aws-marketplace-catalog.md) |
 | #301 | AWS Support | AWS handles real support cases. The simulator separately stores participant-authored local practice cases, communications and attachments. [Local workflow](aws-support.md) |
-| #195 | AWS Control Tower | Landing zones, controls and baselines deploy across an AWS Organizations organization; catalogs are AWS-owned. |
+| #195 | AWS Control Tower | Landing zones, controls and baselines deploy across an AWS Organizations organization; catalogs are AWS-owned. The simulator separately stores enabled controls and a landing zone as governance records, over operator-supplied synthetic controls. [Local workflow](aws-control-tower.md) |
 | #199 | AWS Launch Wizard | Deployments provision workloads; workloads and patterns are AWS-owned catalogs. |
-| #395 | Dataflow | Jobs, templates and snapshots run or derive from running pipelines. |
+| #395 | Dataflow | Jobs, templates and snapshots run or derive from running pipelines. The simulator separately runs jobs of the classic batch template Word_Count over its own Cloud Storage. [Local workflow](gcp-dataflow.md) |
 | #391 | Cloud Life Sciences | The only resource method, `pipelines.run`, runs a workload. |
-| #319 | Batch (Google Cloud) | Only jobs (which run work) and tasks exist in `batch.v1`. |
+| #319 | Batch (Google Cloud) | Only jobs (which run work) and tasks exist in `batch.v1`. The simulator separately runs jobs with one Python script per task in its contained interpreter. [Local workflow](gcp-batch.md) |
 | #386 | Firebase Test Lab | Test matrices run tests on devices; the environment catalog is Google-owned data. |
 | #378 | Android Device Streaming | Every device session reserves a physical device. |
 | #369 | Spectrum Access System | Alpha only; device registration and signing are regulated real-world actions. |
-| #360 | Media CDN | `networkservices` offers only IAM policy methods for edge cache services, origins and keysets. |
-| #334 | Cloud Storage for Firebase | `addFirebase` links an existing Cloud Storage bucket from another provider; the default bucket provisions a real bucket. |
+| #360 | Media CDN | The pinned `networkservices` document has only IAM policy methods for edge cache services, origins and keysets, but Google publishes their full REST reference. The simulator separately keeps these resources, and a local path of its own evaluates their routes, signed requests and cache over local Cloud Storage buckets. [Local workflow](gcp-media-cdn.md) |
+| #334 | Cloud Storage for Firebase | The default bucket belongs to Google's Spark pricing plan, and Security Rules decide the access of the client SDKs. The simulator separately links the buckets of its own Cloud Storage to a registered project. [Bucket links](gcp-firebase-storage.md) |
 | #383 | Cloud Source Repositories | The `sourcerepo.v1` discovery document states end of sales from 2024-06-17: only projects that enabled the API before then can use it. |
 | #346 | Dedicated Interconnect | [Published colocation facilities](gcp-interconnect-locations.md) can be listed and inspected through Compute v1. Physical circuit and link-count orders require a provider. |
 | #348 | Cross-Cloud Interconnect | [Remote locations and their permitted Google-side facilities](gcp-interconnect-locations.md) are available through Compute v1. Cross-cloud circuit orders and provider-side resources are outside the offline scope. |

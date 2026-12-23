@@ -1,0 +1,3260 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Bigtable v2",
+    "version": "v2",
+    "description": "The Bigtable Admin API v2 and the REST mapping of the Bigtable Data API v2 on the local simulator. **The gRPC client libraries of the Data API, such as google-cloud-bigtable, and the cbt tool do not connect.** Tables hold real rows. Instances and clusters are configuration: no node runs and nothing is replicated. Row keys, column qualifiers and values are bytes, written in base64. The configured project owner can use it. Members that are not listed here are refused by name."
+  },
+  "servers": [
+    {
+      "url": "/_simulator/providers/gcp"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Instances"
+    },
+    {
+      "name": "Clusters"
+    },
+    {
+      "name": "App profiles"
+    },
+    {
+      "name": "Tables"
+    },
+    {
+      "name": "Rows"
+    },
+    {
+      "name": "Operations"
+    }
+  ],
+  "paths": {
+    "/bigtableadmin/v2/projects/{project}/instances": {
+      "post": {
+        "operationId": "projects.instances.create",
+        "summary": "Create an instance",
+        "description": "Stores the instance with its clusters and the app profile default. Google IAM: `bigtable.instances.create`, `bigtable.clusters.create`.",
+        "tags": [
+          "Instances"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/projects.instances/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "parent": {
+                    "type": "string"
+                  },
+                  "instanceId": {
+                    "type": "string",
+                    "description": "6 to 33 lowercase letters, digits and hyphens."
+                  },
+                  "instance": {
+                    "$ref": "#/components/schemas/Instance"
+                  },
+                  "clusters": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/Cluster"
+                    },
+                    "description": "Clusters by their IDs."
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "instanceId",
+                  "instance",
+                  "clusters"
+                ]
+              },
+              "example": {
+                "instanceId": "orders-1",
+                "instance": {
+                  "displayName": "Orders"
+                },
+                "clusters": {
+                  "orders-c1": {
+                    "location": "projects/tenkacloud-local/locations/us-central1-a",
+                    "serveNodes": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "projects.instances.list",
+        "summary": "List instances",
+        "description": "Returns every instance. Google IAM: `bigtable.instances.list`.",
+        "tags": [
+          "Instances"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/projects.instances/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "instances": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Instance"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bigtableadmin/v2/projects/{project}/instances/{instance}": {
+      "get": {
+        "operationId": "projects.instances.get",
+        "summary": "Get an instance",
+        "description": "Returns one instance. Google IAM: `bigtable.instances.get`.",
+        "tags": [
+          "Instances"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/projects.instances/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Instance"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "projects.instances.partialUpdateInstance",
+        "summary": "Update an instance",
+        "description": "Changes the fields in updateMask. Google IAM: `bigtable.instances.update`.",
+        "tags": [
+          "Instances"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/projects.instances/partialUpdateInstance"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "required": true,
+            "description": "displayName, labels, type and edition.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Instance"
+              },
+              "example": {
+                "displayName": "Orders 2"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "projects.instances.delete",
+        "summary": "Delete an instance",
+        "description": "Deletes the instance with its clusters, app profiles, tables and rows. A table with deletionProtection prevents it. Google IAM: `bigtable.instances.delete`.",
+        "tags": [
+          "Instances"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/projects.instances/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bigtableadmin/v2/projects/{project}/instances/{instance}/clusters": {
+      "post": {
+        "operationId": "projects.instances.clusters.create",
+        "summary": "Create a cluster",
+        "description": "Stores one more cluster. Nothing is copied to it. Google IAM: `bigtable.clusters.create`.",
+        "tags": [
+          "Clusters"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/projects.instances.clusters/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "name": "clusterId",
+            "in": "query",
+            "required": true,
+            "description": "6 to 40 lowercase letters, digits and hyphens.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Cluster"
+              },
+              "example": {
+                "location": "projects/tenkacloud-local/locations/us-east1-b",
+                "serveNodes": 1
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "projects.instances.clusters.list",
+        "summary": "List clusters",
+        "description": "Returns every cluster. The instance - is every instance. Google IAM: `bigtable.clusters.list`.",
+        "tags": [
+          "Clusters"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/projects.instances.clusters/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "clusters": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Cluster"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bigtableadmin/v2/projects/{project}/instances/{instance}/clusters/{cluster}": {
+      "get": {
+        "operationId": "projects.instances.clusters.get",
+        "summary": "Get a cluster",
+        "description": "Returns one cluster. Google IAM: `bigtable.clusters.get`.",
+        "tags": [
+          "Clusters"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/projects.instances.clusters/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/cluster"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cluster"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "projects.instances.clusters.partialUpdateCluster",
+        "summary": "Update a cluster",
+        "description": "Changes the stored numbers of nodes. Google IAM: `bigtable.clusters.update`.",
+        "tags": [
+          "Clusters"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/projects.instances.clusters/partialUpdateCluster"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/cluster"
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "required": true,
+            "description": "serveNodes and clusterConfig.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Cluster"
+              },
+              "example": {
+                "serveNodes": 3
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "projects.instances.clusters.delete",
+        "summary": "Delete a cluster",
+        "description": "Refused for the last cluster and for one that an app profile names. Google IAM: `bigtable.clusters.delete`.",
+        "tags": [
+          "Clusters"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/projects.instances.clusters/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/cluster"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bigtableadmin/v2/projects/{project}/instances/{instance}/appProfiles": {
+      "post": {
+        "operationId": "projects.instances.appProfiles.create",
+        "summary": "Create an app profile",
+        "description": "Stores an app profile. Google IAM: `bigtable.appProfiles.create`.",
+        "tags": [
+          "App profiles"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/projects.instances.appProfiles/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "name": "appProfileId",
+            "in": "query",
+            "required": true,
+            "description": "1 to 50 letters, digits, underscores, hyphens and dots.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ignoreWarnings",
+            "in": "query",
+            "required": false,
+            "description": "Changes nothing: the simulator has no safety checks.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppProfile"
+              },
+              "example": {
+                "singleClusterRouting": {
+                  "clusterId": "orders-c1",
+                  "allowTransactionalWrites": true
+                },
+                "description": "Writers"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppProfile"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "projects.instances.appProfiles.list",
+        "summary": "List app profiles",
+        "description": "The instance - is every instance. Google IAM: `bigtable.appProfiles.list`.",
+        "tags": [
+          "App profiles"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/projects.instances.appProfiles/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The server returns at most 100, also the default.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "appProfiles": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AppProfile"
+                      }
+                    },
+                    "nextPageToken": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bigtableadmin/v2/projects/{project}/instances/{instance}/appProfiles/{appProfile}": {
+      "get": {
+        "operationId": "projects.instances.appProfiles.get",
+        "summary": "Get an app profile",
+        "description": "Returns one app profile. Google IAM: `bigtable.appProfiles.get`.",
+        "tags": [
+          "App profiles"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/projects.instances.appProfiles/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/appProfile"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppProfile"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "projects.instances.appProfiles.patch",
+        "summary": "Update an app profile",
+        "description": "Changes the fields in updateMask, or all without one. Google IAM: `bigtable.appProfiles.update`.",
+        "tags": [
+          "App profiles"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/projects.instances.appProfiles/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/appProfile"
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "required": false,
+            "description": "description, singleClusterRouting, multiClusterRoutingUseAny and standardIsolation.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ignoreWarnings",
+            "in": "query",
+            "required": false,
+            "description": "Changes nothing: the simulator has no safety checks.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppProfile"
+              },
+              "example": {
+                "description": "All writers"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "projects.instances.appProfiles.delete",
+        "summary": "Delete an app profile",
+        "description": "The profile default cannot be deleted. Google IAM: `bigtable.appProfiles.delete`.",
+        "tags": [
+          "App profiles"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/projects.instances.appProfiles/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/appProfile"
+          },
+          {
+            "name": "ignoreWarnings",
+            "in": "query",
+            "required": false,
+            "description": "Changes nothing: the simulator has no safety checks.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bigtableadmin/v2/projects/{project}/instances/{instance}/tables": {
+      "post": {
+        "operationId": "projects.instances.tables.create",
+        "summary": "Create a table",
+        "description": "initialSplits is refused, because there are no tablets. Google IAM: `bigtable.tables.create`.",
+        "tags": [
+          "Tables"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/projects.instances.tables/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "parent": {
+                    "type": "string"
+                  },
+                  "tableId": {
+                    "type": "string",
+                    "description": "1 to 50 letters, digits, underscores, hyphens and dots."
+                  },
+                  "table": {
+                    "$ref": "#/components/schemas/Table"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "tableId",
+                  "table"
+                ]
+              },
+              "example": {
+                "tableId": "events",
+                "table": {
+                  "columnFamilies": {
+                    "data": {
+                      "gcRule": {
+                        "maxNumVersions": 3
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Table"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "projects.instances.tables.list",
+        "summary": "List tables",
+        "description": "Returns the names of tables. Google IAM: `bigtable.tables.list`.",
+        "tags": [
+          "Tables"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/projects.instances.tables/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The server returns at most 100, also the default.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "description": "Only the names.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NAME_ONLY"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "tables": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Table"
+                      }
+                    },
+                    "nextPageToken": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bigtableadmin/v2/projects/{project}/instances/{instance}/tables/{table}": {
+      "get": {
+        "operationId": "projects.instances.tables.get",
+        "summary": "Get a table",
+        "description": "Returns the table with its column families. Google IAM: `bigtable.tables.get`.",
+        "tags": [
+          "Tables"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/projects.instances.tables/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/table"
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "description": "Default SCHEMA_VIEW.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SCHEMA_VIEW",
+                "NAME_ONLY"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Table"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "projects.instances.tables.patch",
+        "summary": "Update a table",
+        "description": "Changes deletionProtection. Google IAM: `bigtable.tables.update`.",
+        "tags": [
+          "Tables"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/projects.instances.tables/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/table"
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "required": true,
+            "description": "deletionProtection.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ignoreWarnings",
+            "in": "query",
+            "required": false,
+            "description": "Changes nothing: the simulator has no safety checks.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Table"
+              },
+              "example": {
+                "deletionProtection": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "projects.instances.tables.delete",
+        "summary": "Delete a table",
+        "description": "Deletes the table with its rows. Google IAM: `bigtable.tables.delete`.",
+        "tags": [
+          "Tables"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/projects.instances.tables/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/table"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bigtableadmin/v2/projects/{project}/instances/{instance}/tables/{table}:modifyColumnFamilies": {
+      "post": {
+        "operationId": "projects.instances.tables.modifyColumnFamilies",
+        "summary": "Modify column families",
+        "description": "Applies all modifications in their order, or none. Dropping a family deletes its cells. Google IAM: `bigtable.tables.update`.",
+        "tags": [
+          "Tables"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/projects.instances.tables/modifyColumnFamilies"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/table"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "ignoreWarnings": {
+                    "type": "boolean",
+                    "description": "Changes nothing."
+                  },
+                  "modifications": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "create": {
+                          "$ref": "#/components/schemas/ColumnFamily"
+                        },
+                        "update": {
+                          "$ref": "#/components/schemas/ColumnFamily"
+                        },
+                        "drop": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "updateMask": {
+                          "type": "string",
+                          "description": "gcRule"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "id"
+                      ],
+                      "description": "One of create, update and drop."
+                    },
+                    "minItems": 1,
+                    "maxItems": 200
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "modifications"
+                ]
+              },
+              "example": {
+                "modifications": [
+                  {
+                    "id": "meta",
+                    "create": {
+                      "gcRule": {
+                        "maxAge": "86400s"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Table"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bigtableadmin/v2/projects/{project}/instances/{instance}/tables/{table}:dropRowRange": {
+      "post": {
+        "operationId": "projects.instances.tables.dropRowRange",
+        "summary": "Drop rows",
+        "description": "Deletes the rows with a prefix, or all. Google IAM: `bigtable.tables.mutateRows`.",
+        "tags": [
+          "Tables"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/projects.instances.tables/dropRowRange"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/table"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "rowKeyPrefix": {
+                    "type": "string",
+                    "description": "Base64 of the bytes.",
+                    "contentEncoding": "base64"
+                  },
+                  "deleteAllDataFromTable": {
+                    "type": "boolean",
+                    "description": "false changes nothing."
+                  }
+                },
+                "additionalProperties": false,
+                "description": "One of the two."
+              },
+              "example": {
+                "rowKeyPrefix": "dXNlciMx"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bigtableadmin/v2/operations/projects/{project}/operations": {
+      "get": {
+        "operationId": "operations.projects.operations.list",
+        "summary": "List operations",
+        "description": "The newest first. Google names no IAM permission.",
+        "tags": [
+          "Operations"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/operations.projects.operations/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The server returns at most 100, also the default.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "operations": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Operation"
+                      }
+                    },
+                    "nextPageToken": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bigtableadmin/v2/operations/projects/{project}/instances/{instance}/operations/{operation}": {
+      "get": {
+        "operationId": "operations.get",
+        "summary": "Get an operation",
+        "description": "Returns a kept operation. Google names no IAM permission.",
+        "tags": [
+          "Operations"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/admin/rest/v2/operations/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/operation"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bigtable/v2/projects/{project}/instances/{instance}/tables/{table}:readRows": {
+      "post": {
+        "operationId": "projects.instances.tables.readRows",
+        "summary": "Read rows",
+        "description": "Returns an array with one element for each row, in the order of the bytes of the row keys. At most 8 MiB. Google IAM: `bigtable.tables.readRows`.",
+        "tags": [
+          "Rows"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/data/rpc/google.bigtable.v2#google.bigtable.v2.Bigtable.ReadRows"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/table"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tableName": {
+                    "type": "string",
+                    "description": "The table in the path, or absent."
+                  },
+                  "appProfileId": {
+                    "type": "string",
+                    "description": "Default default."
+                  },
+                  "rows": {
+                    "$ref": "#/components/schemas/RowSet"
+                  },
+                  "filter": {
+                    "$ref": "#/components/schemas/RowFilter"
+                  },
+                  "rowsLimit": {
+                    "type": [
+                      "string",
+                      "integer"
+                    ],
+                    "description": "0 is no limit. A 64-bit integer, returned as a string."
+                  },
+                  "requestStatsView": {
+                    "type": "string",
+                    "enum": [
+                      "REQUEST_STATS_NONE"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              "example": {
+                "rowsLimit": "10",
+                "filter": {
+                  "cellsPerColumnLimitFilter": 1
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "chunks": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "rowKey": {
+                              "type": "string",
+                              "description": "In the first chunk of a row. Base64 of the bytes.",
+                              "contentEncoding": "base64"
+                            },
+                            "familyName": {
+                              "type": "string"
+                            },
+                            "qualifier": {
+                              "type": "string",
+                              "description": "Base64 of the bytes.",
+                              "contentEncoding": "base64"
+                            },
+                            "timestampMicros": {
+                              "type": "string"
+                            },
+                            "value": {
+                              "type": "string",
+                              "description": "Absent if empty. Base64 of the bytes.",
+                              "contentEncoding": "base64"
+                            },
+                            "commitRow": {
+                              "type": "boolean",
+                              "description": "In the last chunk of a row."
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bigtable/v2/projects/{project}/instances/{instance}/tables/{table}:sampleRowKeys": {
+      "get": {
+        "operationId": "projects.instances.tables.sampleRowKeys",
+        "summary": "Sample row keys",
+        "description": "A row key about every 1 MiB, then an empty key for the end of the table. Google IAM: `bigtable.tables.sampleRowKeys`.",
+        "tags": [
+          "Rows"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/data/rpc/google.bigtable.v2#google.bigtable.v2.Bigtable.SampleRowKeys"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/table"
+          },
+          {
+            "name": "appProfileId",
+            "in": "query",
+            "required": false,
+            "description": "Default default.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "rowKey": {
+                        "type": "string",
+                        "description": "Base64 of the bytes.",
+                        "contentEncoding": "base64"
+                      },
+                      "offsetBytes": {
+                        "type": "string",
+                        "description": "Bytes before this key, with 128 for each cell."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bigtable/v2/projects/{project}/instances/{instance}/tables/{table}:mutateRow": {
+      "post": {
+        "operationId": "projects.instances.tables.mutateRow",
+        "summary": "Mutate a row",
+        "description": "Applies all mutations in their order, or none. Google IAM: `bigtable.tables.mutateRows`.",
+        "tags": [
+          "Rows"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/data/rpc/google.bigtable.v2#google.bigtable.v2.Bigtable.MutateRow"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/table"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tableName": {
+                    "type": "string",
+                    "description": "The table in the path, or absent."
+                  },
+                  "appProfileId": {
+                    "type": "string",
+                    "description": "Default default."
+                  },
+                  "rowKey": {
+                    "type": "string",
+                    "description": "Base64 of the bytes.",
+                    "contentEncoding": "base64"
+                  },
+                  "mutations": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Mutation"
+                    },
+                    "minItems": 1,
+                    "maxItems": 5000
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "rowKey",
+                  "mutations"
+                ]
+              },
+              "example": {
+                "rowKey": "dXNlciMx",
+                "mutations": [
+                  {
+                    "setCell": {
+                      "familyName": "data",
+                      "columnQualifier": "bmFtZQ==",
+                      "timestampMicros": "-1",
+                      "value": "QWxpY2U="
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bigtable/v2/projects/{project}/instances/{instance}/tables/{table}:mutateRows": {
+      "post": {
+        "operationId": "projects.instances.tables.mutateRows",
+        "summary": "Mutate rows",
+        "description": "Each entry is applied as a whole or not at all, and has its own status. Google IAM: `bigtable.tables.mutateRows`.",
+        "tags": [
+          "Rows"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/data/rpc/google.bigtable.v2#google.bigtable.v2.Bigtable.MutateRows"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/table"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tableName": {
+                    "type": "string",
+                    "description": "The table in the path, or absent."
+                  },
+                  "appProfileId": {
+                    "type": "string",
+                    "description": "Default default."
+                  },
+                  "entries": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "rowKey": {
+                          "type": "string",
+                          "description": "Base64 of the bytes.",
+                          "contentEncoding": "base64"
+                        },
+                        "mutations": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Mutation"
+                          },
+                          "minItems": 1,
+                          "maxItems": 5000
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "rowKey",
+                        "mutations"
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 1000
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "entries"
+                ]
+              },
+              "example": {
+                "entries": [
+                  {
+                    "rowKey": "dXNlciMx",
+                    "mutations": [
+                      {
+                        "setCell": {
+                          "familyName": "data",
+                          "columnQualifier": "bmFtZQ==",
+                          "timestampMicros": "-1",
+                          "value": "QWxpY2U="
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "entries": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "index": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "object",
+                              "properties": {
+                                "code": {
+                                  "type": "integer",
+                                  "description": "0 is success."
+                                },
+                                "message": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bigtable/v2/projects/{project}/instances/{instance}/tables/{table}:checkAndMutateRow": {
+      "post": {
+        "operationId": "projects.instances.tables.checkAndMutateRow",
+        "summary": "Check and mutate a row",
+        "description": "Applies trueMutations if the filter passes a cell of the row, else falseMutations. The app profile must allow transactional writes. Google IAM: `bigtable.tables.readRows`, `bigtable.tables.mutateRows`.",
+        "tags": [
+          "Rows"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/data/rpc/google.bigtable.v2#google.bigtable.v2.Bigtable.CheckAndMutateRow"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/table"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tableName": {
+                    "type": "string",
+                    "description": "The table in the path, or absent."
+                  },
+                  "appProfileId": {
+                    "type": "string",
+                    "description": "Default default."
+                  },
+                  "rowKey": {
+                    "type": "string",
+                    "description": "Base64 of the bytes.",
+                    "contentEncoding": "base64"
+                  },
+                  "predicateFilter": {
+                    "$ref": "#/components/schemas/RowFilter"
+                  },
+                  "trueMutations": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Mutation"
+                    }
+                  },
+                  "falseMutations": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Mutation"
+                    }
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "rowKey"
+                ]
+              },
+              "example": {
+                "rowKey": "dXNlciMx",
+                "falseMutations": [
+                  {
+                    "setCell": {
+                      "familyName": "data",
+                      "columnQualifier": "bmFtZQ==",
+                      "timestampMicros": "-1",
+                      "value": "QWxpY2U="
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "predicateMatched": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bigtable/v2/projects/{project}/instances/{instance}/tables/{table}:readModifyWriteRow": {
+      "post": {
+        "operationId": "projects.instances.tables.readModifyWriteRow",
+        "summary": "Append or increment",
+        "description": "Applies the rules in their order to the newest cells and returns the new ones. The app profile must allow transactional writes. Google IAM: `bigtable.tables.readRows`, `bigtable.tables.mutateRows`.",
+        "tags": [
+          "Rows"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/bigtable/docs/reference/data/rpc/google.bigtable.v2#google.bigtable.v2.Bigtable.ReadModifyWriteRow"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/table"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tableName": {
+                    "type": "string",
+                    "description": "The table in the path, or absent."
+                  },
+                  "appProfileId": {
+                    "type": "string",
+                    "description": "Default default."
+                  },
+                  "rowKey": {
+                    "type": "string",
+                    "description": "Base64 of the bytes.",
+                    "contentEncoding": "base64"
+                  },
+                  "rules": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "familyName": {
+                          "type": "string"
+                        },
+                        "columnQualifier": {
+                          "type": "string",
+                          "description": "Base64 of the bytes.",
+                          "contentEncoding": "base64"
+                        },
+                        "appendValue": {
+                          "type": "string",
+                          "description": "Base64 of the bytes.",
+                          "contentEncoding": "base64"
+                        },
+                        "incrementAmount": {
+                          "type": [
+                            "string",
+                            "integer"
+                          ],
+                          "description": "For a value of 8 bytes, big-endian, or no value. A 64-bit integer, returned as a string."
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "familyName"
+                      ],
+                      "description": "Either appendValue or incrementAmount."
+                    },
+                    "minItems": 1
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "rowKey",
+                  "rules"
+                ]
+              },
+              "example": {
+                "rowKey": "dXNlciMx",
+                "rules": [
+                  {
+                    "familyName": "data",
+                    "columnQualifier": "dmlzaXRz",
+                    "incrementAmount": "1"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "row": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string",
+                          "description": "Base64 of the bytes.",
+                          "contentEncoding": "base64"
+                        },
+                        "families": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "columns": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "qualifier": {
+                                      "type": "string",
+                                      "description": "Base64 of the bytes.",
+                                      "contentEncoding": "base64"
+                                    },
+                                    "cells": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "timestampMicros": {
+                                            "type": "string"
+                                          },
+                                          "value": {
+                                            "type": "string",
+                                            "description": "Base64 of the bytes.",
+                                            "contentEncoding": "base64"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "project": {
+        "name": "project",
+        "in": "path",
+        "required": true,
+        "description": "Configured local project ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "instance": {
+        "name": "instance",
+        "in": "path",
+        "required": true,
+        "description": "Instance ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "cluster": {
+        "name": "cluster",
+        "in": "path",
+        "required": true,
+        "description": "Cluster ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "appProfile": {
+        "name": "appProfile",
+        "in": "path",
+        "required": true,
+        "description": "App profile ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "table": {
+        "name": "table",
+        "in": "path",
+        "required": true,
+        "description": "Table ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "operation": {
+        "name": "operation",
+        "in": "path",
+        "required": true,
+        "description": "Operation ID.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "Empty": {
+        "type": "object",
+        "properties": {}
+      },
+      "Operation": {
+        "type": "object",
+        "description": "An operation ends in the request that starts it. The newest 500 can be read.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "operations/projects/PROJECT/instances/INSTANCE/operations/ID"
+          },
+          "metadata": {
+            "type": "object"
+          },
+          "done": {
+            "type": "boolean",
+            "description": "Always true."
+          },
+          "response": {
+            "type": "object",
+            "description": "The changed resource."
+          }
+        }
+      },
+      "Instance": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "projects/PROJECT/instances/INSTANCE"
+          },
+          "displayName": {
+            "type": "string",
+            "description": "Required."
+          },
+          "state": {
+            "type": "string",
+            "description": "Output only. READY: the simulator serves the requests to the tables. No node runs.",
+            "readOnly": true
+          },
+          "type": {
+            "type": "string",
+            "description": "Default PRODUCTION.",
+            "enum": [
+              "PRODUCTION",
+              "DEVELOPMENT"
+            ]
+          },
+          "edition": {
+            "type": "string",
+            "description": "Default ENTERPRISE.",
+            "enum": [
+              "ENTERPRISE",
+              "ENTERPRISE_PLUS"
+            ]
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "At most 64 labels."
+          },
+          "createTime": {
+            "type": "string",
+            "description": "Output only. Time of creation.",
+            "readOnly": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "Cluster": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "projects/PROJECT/instances/INSTANCE/clusters/CLUSTER"
+          },
+          "location": {
+            "type": "string",
+            "description": "projects/PROJECT/locations/ZONE. An instance has at most one cluster in a zone."
+          },
+          "state": {
+            "type": "string",
+            "description": "Output only. READY: the simulator serves the requests that are routed to the cluster. No node runs and nothing is replicated.",
+            "readOnly": true
+          },
+          "serveNodes": {
+            "type": "integer",
+            "description": "Requested number of nodes. No node runs.",
+            "minimum": 0
+          },
+          "nodeScalingFactor": {
+            "type": "string",
+            "description": "With 2X every number of nodes is even.",
+            "enum": [
+              "NODE_SCALING_FACTOR_1X",
+              "NODE_SCALING_FACTOR_2X"
+            ]
+          },
+          "defaultStorageType": {
+            "type": "string",
+            "description": "Default SSD.",
+            "enum": [
+              "SSD",
+              "HDD"
+            ]
+          },
+          "clusterConfig": {
+            "type": "object",
+            "properties": {
+              "clusterAutoscalingConfig": {
+                "type": "object",
+                "properties": {
+                  "autoscalingLimits": {
+                    "type": "object",
+                    "properties": {
+                      "minServeNodes": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "maxServeNodes": {
+                        "type": "integer",
+                        "description": "At most ten times minServeNodes.",
+                        "minimum": 1
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "minServeNodes",
+                      "maxServeNodes"
+                    ]
+                  },
+                  "autoscalingTargets": {
+                    "type": "object",
+                    "properties": {
+                      "cpuUtilizationPercent": {
+                        "type": "integer",
+                        "minimum": 10,
+                        "maximum": 80
+                      },
+                      "storageUtilizationGibPerNode": {
+                        "type": "integer",
+                        "description": "2560 to 5120 for SSD, 8192 to 16384 for HDD. 0 is the lowest."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "cpuUtilizationPercent"
+                    ]
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "autoscalingLimits",
+                  "autoscalingTargets"
+                ],
+                "description": "Stored as requested. Nothing is scaled. Not together with serveNodes."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "AppProfile": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "projects/PROJECT/instances/INSTANCE/appProfiles/APP_PROFILE"
+          },
+          "etag": {
+            "type": "string",
+            "description": "Changes with every update. An update with an old etag is refused with ABORTED."
+          },
+          "description": {
+            "type": "string"
+          },
+          "singleClusterRouting": {
+            "type": "object",
+            "properties": {
+              "clusterId": {
+                "type": "string",
+                "description": "A cluster of the instance."
+              },
+              "allowTransactionalWrites": {
+                "type": "boolean",
+                "description": "Allows checkAndMutateRow and readModifyWriteRow."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "clusterId"
+            ]
+          },
+          "multiClusterRoutingUseAny": {
+            "type": "object",
+            "properties": {
+              "clusterIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Clusters of the instance. None is every cluster."
+              }
+            },
+            "additionalProperties": false
+          },
+          "standardIsolation": {
+            "type": "object",
+            "properties": {
+              "priority": {
+                "type": "string",
+                "description": "Stored only. Default PRIORITY_HIGH.",
+                "enum": [
+                  "PRIORITY_LOW",
+                  "PRIORITY_MEDIUM",
+                  "PRIORITY_HIGH"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false,
+        "description": "Either singleClusterRouting or multiClusterRoutingUseAny. All requests reach the same local rows."
+      },
+      "GcRule": {
+        "description": "One rule. An empty object keeps every cell. Cells that a rule selects are never returned.",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "maxNumVersions": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "maxNumVersions"
+            ],
+            "title": "maxNumVersions",
+            "description": "Keeps the newest N versions of a column."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "maxAge": {
+                "type": "string",
+                "description": "Seconds with up to nine decimals, for example 86400s. At least one millisecond; microseconds are kept."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "maxAge"
+            ],
+            "title": "maxAge",
+            "description": "Keeps cells that are not older."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "intersection": {
+                "type": "object",
+                "properties": {
+                  "rules": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/GcRule"
+                    },
+                    "minItems": 1
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "rules"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "intersection"
+            ],
+            "title": "intersection",
+            "description": "Selects what every rule selects."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "union": {
+                "type": "object",
+                "properties": {
+                  "rules": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/GcRule"
+                    },
+                    "minItems": 1
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "rules"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "union"
+            ],
+            "title": "union",
+            "description": "Selects what any rule selects."
+          },
+          {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false,
+            "title": "none"
+          }
+        ]
+      },
+      "ColumnFamily": {
+        "type": "object",
+        "properties": {
+          "gcRule": {
+            "$ref": "#/components/schemas/GcRule"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Table": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "projects/PROJECT/instances/INSTANCE/tables/TABLE"
+          },
+          "columnFamilies": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ColumnFamily"
+            },
+            "description": "At most 100. An ID has 1 to 64 letters, digits, hyphens, underscores and dots."
+          },
+          "granularity": {
+            "type": "string",
+            "description": "Timestamps are milliseconds.",
+            "enum": [
+              "MILLIS"
+            ]
+          },
+          "deletionProtection": {
+            "type": "boolean",
+            "description": "Refuses to delete the table, its column families and its instance."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Mutation": {
+        "description": "One kind. addToCell and mergeToCell are refused.",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "setCell": {
+                "type": "object",
+                "properties": {
+                  "familyName": {
+                    "type": "string"
+                  },
+                  "columnQualifier": {
+                    "type": "string",
+                    "description": "Base64 of the bytes.",
+                    "contentEncoding": "base64"
+                  },
+                  "timestampMicros": {
+                    "type": [
+                      "string",
+                      "integer"
+                    ],
+                    "description": "-1 is the server time, 0 the default. A multiple of 1000. A 64-bit integer, returned as a string."
+                  },
+                  "value": {
+                    "type": "string",
+                    "description": "Base64 of the bytes.",
+                    "contentEncoding": "base64"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "familyName"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "setCell"
+            ],
+            "title": "setCell",
+            "description": "Writes a cell."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "deleteFromColumn": {
+                "type": "object",
+                "properties": {
+                  "familyName": {
+                    "type": "string"
+                  },
+                  "columnQualifier": {
+                    "type": "string",
+                    "description": "Base64 of the bytes.",
+                    "contentEncoding": "base64"
+                  },
+                  "timeRange": {
+                    "$ref": "#/components/schemas/TimestampRange"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "familyName"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "deleteFromColumn"
+            ],
+            "title": "deleteFromColumn",
+            "description": "Deletes cells of a column."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "deleteFromFamily": {
+                "type": "object",
+                "properties": {
+                  "familyName": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "familyName"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "deleteFromFamily"
+            ],
+            "title": "deleteFromFamily",
+            "description": "Deletes the cells of a column family."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "deleteFromRow": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "deleteFromRow"
+            ],
+            "title": "deleteFromRow",
+            "description": "Deletes the row."
+          }
+        ]
+      },
+      "TimestampRange": {
+        "type": "object",
+        "properties": {
+          "startTimestampMicros": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Inclusive. A 64-bit integer, returned as a string."
+          },
+          "endTimestampMicros": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Exclusive. 0 is no end. A 64-bit integer, returned as a string."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RowSet": {
+        "type": "object",
+        "properties": {
+          "rowKeys": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "Base64 of the bytes.",
+              "contentEncoding": "base64"
+            }
+          },
+          "rowRanges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "startKeyClosed": {
+                  "type": "string",
+                  "description": "Base64 of the bytes.",
+                  "contentEncoding": "base64"
+                },
+                "startKeyOpen": {
+                  "type": "string",
+                  "description": "Base64 of the bytes.",
+                  "contentEncoding": "base64"
+                },
+                "endKeyOpen": {
+                  "type": "string",
+                  "description": "Empty is the end of the table. Base64 of the bytes.",
+                  "contentEncoding": "base64"
+                },
+                "endKeyClosed": {
+                  "type": "string",
+                  "description": "Base64 of the bytes.",
+                  "contentEncoding": "base64"
+                }
+              },
+              "additionalProperties": false,
+              "description": "At most one start and one end."
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "At most 2,000 keys and ranges. Absent or empty is every row."
+      },
+      "RowFilter": {
+        "description": "One filter of at most 32 KiB and 20 levels. sink, rowSampleFilter, applyLabelTransformer and valueBitmaskFilter are refused. Regular expressions use RE2 on bytes and must match the whole text; \\C is any byte.",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "chain": {
+                "type": "object",
+                "properties": {
+                  "filters": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/RowFilter"
+                    },
+                    "minItems": 2
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "filters"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "chain"
+            ],
+            "title": "chain",
+            "description": "Each filter reads the output of the one before."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "interleave": {
+                "type": "object",
+                "properties": {
+                  "filters": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/RowFilter"
+                    },
+                    "minItems": 2
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "filters"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "interleave"
+            ],
+            "title": "interleave",
+            "description": "All outputs together, with duplicates."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "condition": {
+                "type": "object",
+                "properties": {
+                  "predicateFilter": {
+                    "$ref": "#/components/schemas/RowFilter"
+                  },
+                  "trueFilter": {
+                    "$ref": "#/components/schemas/RowFilter"
+                  },
+                  "falseFilter": {
+                    "$ref": "#/components/schemas/RowFilter"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "predicateFilter"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "condition"
+            ],
+            "title": "condition",
+            "description": "trueFilter if the predicate passes a cell of the row, else falseFilter. An absent filter passes nothing."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "passAllFilter": {
+                "type": "boolean",
+                "const": true
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "passAllFilter"
+            ],
+            "title": "passAllFilter",
+            "description": "Every cell."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "blockAllFilter": {
+                "type": "boolean",
+                "const": true
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "blockAllFilter"
+            ],
+            "title": "blockAllFilter",
+            "description": "No cell."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "stripValueTransformer": {
+                "type": "boolean",
+                "const": true
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "stripValueTransformer"
+            ],
+            "title": "stripValueTransformer",
+            "description": "Every cell, without its value."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "rowKeyRegexFilter": {
+                "type": "string",
+                "description": "Base64 of the bytes.",
+                "contentEncoding": "base64"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "rowKeyRegexFilter"
+            ],
+            "title": "rowKeyRegexFilter",
+            "description": "Row key."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "familyNameRegexFilter": {
+                "type": "string",
+                "description": "Text, not base64. Without a colon."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "familyNameRegexFilter"
+            ],
+            "title": "familyNameRegexFilter",
+            "description": "Column family."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "columnQualifierRegexFilter": {
+                "type": "string",
+                "description": "Base64 of the bytes.",
+                "contentEncoding": "base64"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "columnQualifierRegexFilter"
+            ],
+            "title": "columnQualifierRegexFilter",
+            "description": "Column qualifier."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "valueRegexFilter": {
+                "type": "string",
+                "description": "Base64 of the bytes.",
+                "contentEncoding": "base64"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "valueRegexFilter"
+            ],
+            "title": "valueRegexFilter",
+            "description": "Value."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "columnRangeFilter": {
+                "type": "object",
+                "properties": {
+                  "familyName": {
+                    "type": "string"
+                  },
+                  "startQualifierClosed": {
+                    "type": "string",
+                    "description": "Base64 of the bytes.",
+                    "contentEncoding": "base64"
+                  },
+                  "startQualifierOpen": {
+                    "type": "string",
+                    "description": "Base64 of the bytes.",
+                    "contentEncoding": "base64"
+                  },
+                  "endQualifierClosed": {
+                    "type": "string",
+                    "description": "Base64 of the bytes.",
+                    "contentEncoding": "base64"
+                  },
+                  "endQualifierOpen": {
+                    "type": "string",
+                    "description": "Base64 of the bytes.",
+                    "contentEncoding": "base64"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "familyName"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "columnRangeFilter"
+            ],
+            "title": "columnRangeFilter",
+            "description": "Columns of one family."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "valueRangeFilter": {
+                "type": "object",
+                "properties": {
+                  "startValueClosed": {
+                    "type": "string",
+                    "description": "Base64 of the bytes.",
+                    "contentEncoding": "base64"
+                  },
+                  "startValueOpen": {
+                    "type": "string",
+                    "description": "Base64 of the bytes.",
+                    "contentEncoding": "base64"
+                  },
+                  "endValueClosed": {
+                    "type": "string",
+                    "description": "Base64 of the bytes.",
+                    "contentEncoding": "base64"
+                  },
+                  "endValueOpen": {
+                    "type": "string",
+                    "description": "Base64 of the bytes.",
+                    "contentEncoding": "base64"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "valueRangeFilter"
+            ],
+            "title": "valueRangeFilter",
+            "description": "Values."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "timestampRangeFilter": {
+                "$ref": "#/components/schemas/TimestampRange"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "timestampRangeFilter"
+            ],
+            "title": "timestampRangeFilter",
+            "description": "Timestamps."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "cellsPerRowOffsetFilter": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "cellsPerRowOffsetFilter"
+            ],
+            "title": "cellsPerRowOffsetFilter",
+            "description": "Skips the first N cells of a row."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "cellsPerRowLimitFilter": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "cellsPerRowLimitFilter"
+            ],
+            "title": "cellsPerRowLimitFilter",
+            "description": "The first N cells of a row."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "cellsPerColumnLimitFilter": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "cellsPerColumnLimitFilter"
+            ],
+            "title": "cellsPerColumnLimitFilter",
+            "description": "The newest N cells of a column."
+          }
+        ]
+      }
+    }
+  }
+}

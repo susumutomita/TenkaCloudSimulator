@@ -40,7 +40,8 @@
  "cleanup": [
   {"op": "delete_stream", "args": {"StreamName": "fixture-clicks", "EnforceConsumerDeletion": true}},
   {"op": "delete_stream", "args": {"StreamARN": "arn:aws:kinesis:us-east-1:000000000000:stream/fixture-events"}},
-  {"op": "list_streams", "args": {}, "expect": {"StreamNames#count": 0}},
+  {"op": "describe_stream_summary", "args": {"StreamName": "fixture-clicks"}, "error": "ResourceNotFoundException"},
+  {"op": "describe_stream_summary", "args": {"StreamName": "fixture-events"}, "error": "ResourceNotFoundException"},
   {"op": "get_records", "args": {"ShardIterator": "${it}"}, "error": "ResourceNotFoundException"}
  ]
 }

@@ -6,7 +6,7 @@ import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
 import {currentToken, firstPager, listFlows, loopCall, loopDetail, loopPage, nextPager, previousPager, startInput} from './a2i-human-loops.mjs';
@@ -99,7 +99,7 @@ function FlowLoops({t, region, request, flow, onPending}) {
   }
   return <SpaceBetween size="m">
     {error && <Alert type="error">{error}</Alert>}
-    <Table loading={loading} loadingText={t('Loading', '読み込み中')} items={items} trackBy="name" selectionType="single"
+    <SelectableTable label={t('Human loops', 'ヒューマンループ')} rowName={item => item.name} loading={loading} loadingText={t('Loading', '読み込み中')} items={items} trackBy="name"
       selectedItems={items.filter(item => item.name === selected)} onSelectionChange={({detail}) => setSelected(detail.selectedItems[0]?.name ?? null)}
       empty={t('No human loops', 'ヒューマンループはありません')}
       header={<Header variant="h3" counter={'(' + items.length + (next ? '+' : '') + ')'} description={<code>ListHumanLoops</code>} actions={<SpaceBetween direction="horizontal" size="xs">
@@ -142,7 +142,8 @@ export default function A2IHumanLoops({region, request, onPending}) {
     <SpaceBetween size="l">
       {error && <Alert type="error">{error}</Alert>}
       {truncated && <Alert type="info">{t('Only the first 20 pages of flow definitions are shown.', 'フロー定義は最初の 20 ページだけを表示しています。')}</Alert>}
-      <Table loading={loading} loadingText={t('Loading', '読み込み中')} items={flows} trackBy="arn" selectionType="single"
+      <SelectableTable label={t('Flow definitions', 'フロー定義')} rowName={item => item.name}
+        loading={loading} loadingText={t('Loading', '読み込み中')} items={flows} trackBy="arn"
         selectedItems={flows.filter(item => item.arn === flow?.arn)} onSelectionChange={({detail}) => setFlow(detail.selectedItems[0] ?? null)}
         empty={t('No flow definitions', 'フロー定義はありません')}
         header={<Header variant="h3" counter={'(' + flows.length + ')'} description={<code>ListFlowDefinitions</code>}>{t('Flow definitions', 'フロー定義')}</Header>}
