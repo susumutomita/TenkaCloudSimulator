@@ -20,6 +20,7 @@ from route53_ptr_reference import project_before_ptr
 from batch_reference_projection import project_batches
 from secret_reference_projection import project_secret_description
 from ssm_document_reference import project_before_ssm_document_versions
+from template_redrive_reference_projection import project_template_url_and_redrive_policy
 
 ROOT = Path(__file__).resolve().parents[2]
 COLLECTION = '/_simulator/providers/sakura/cloud/zone/{zone}/api/cloud/1.1/disk'
@@ -224,6 +225,7 @@ def project_sakura_server_list_only(spec):
 def project_server_list(spec):
     spec = project_sakura_server_list_only(spec)
     project_iam_key_metadata(spec)
+    project_template_url_and_redrive_policy(spec)
     project_before_s3_default_storage_class(spec, digest)
     project_before_kms_grants_and_deletion(spec, digest)
     project_monitoring(spec)
