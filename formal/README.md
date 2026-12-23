@@ -139,8 +139,8 @@ CFNPhysicalResourceACK adds five properties and seven controls for selected SSM/
 
 ## Aggregate CI execution capacity
 
-On pull requests and main pushes the required `Formal validation` job checks
-exact-blob applicability only. Manual runs default to four TLC shards over
+On pull requests and main pushes the required `Formal validation` job only
+places the changed files against the registered models. Manual runs default to four TLC shards over
 the security profile. The release workflow (both tagged and manual candidate
 builds) and explicit full manual **Formal validation** runs start ten TLC
 shards over the complete registry. Each shard visits every Nth case in
@@ -172,10 +172,9 @@ for those models; it is not a proof of implementation security or of models
 outside the selection. An explicit `full_suite` manual run and release runs
 keep the full inventory and full tooling regression suite. A security-only run
 still tests profile selection, immutable input snapshots, shard aggregation
-and exact-blob applicability with negative controls, without running unrelated
-service-model tooling tests. The PR-required check still validates exact-blob
-applicability without running the TLC matrix. Its input inspection batches Git
-blob reads without dropping any file or mode checks.
+and the placement of changed files with negative controls, without running unrelated
+service-model tooling tests. The PR-required check places the changed files
+without running the TLC matrix.
 
 To run only the security profile locally use
 `TLA_JAR=/path/to/tla2tools.jar python3 scripts/check-formal.py --profile security`.
@@ -215,8 +214,8 @@ RESTDeploymentSnapshot.tla bounds one API, two deployment IDs, two handler confi
 
 The executable inventory is now `formal/models.json`; all registered models, including the original five,
 and their exact sensitivity mutations remain mandatory. See
-[formal validation](../docs/formal-validation.md) for exact changed-blob records,
-negative controls, evidence and the distinction between a workflow check,
+[formal validation](../docs/formal-validation.md) for the placement of changed
+files, negative controls, evidence and the distinction between a workflow check,
 human scope review and separately configured repository merge protection.
 New runtime/state transitions are not covered by the existing five models merely
 because this suite passes. No new service, callback or Python/HTTP state-machine
