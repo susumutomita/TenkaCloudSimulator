@@ -87,3 +87,7 @@ class MonitoringQueryReference(unittest.TestCase):
                     next(p for p in post['parameters'] if p.get('name') == 'X-Simulator-Service')['schema']['enum'].append('monitoring')
                 with self.assertRaises(AssertionError):
                     project_monitoring(changed)
+
+
+if __name__ == '__main__':
+    unittest.main()

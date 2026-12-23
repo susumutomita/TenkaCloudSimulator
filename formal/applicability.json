@@ -1,31 +1,31 @@
 {
   "version": 1,
-  "base_sha": "bbbcd80abdbd7781a3005711aee63cb23739cd89",
+  "base_sha": "282dc6f0b7fb8fb50d3a452ee3eef2183e1e7a7f",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "b996c122919f5108f23ba2cbaa40b55ca232e0dfaf920fd3beefcaadaca65454",
+      "sha256": "63a267f2c39b318814f468befb8de26ff14b91cda81a795a8b2cbaf3446ea336",
       "disposition": "documentation",
       "reason": "Names the timers, signals and child workflows that the SWF service now has.",
       "models": []
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "f8338ab8ccc9f515cdc8d5456baf04085f4b273875ed2ecac0b6340055da8a9a",
+      "sha256": "38ed1b36f1d76e493aa766a754184400722f46457792c155c2d9b4de950db0f1",
       "disposition": "documentation",
       "reason": "Regenerated from the changed limits text of SWF.",
       "models": []
     },
     {
       "path": "docs/aws-swf.md",
-      "sha256": "d5dc936bee456ee57da9b2822e957a231a9bb51f5c4ceb1f8305e9577207924d",
+      "sha256": "af1aec70fe70fbe622077988d13ad006553a71952843b7dc0ea2bf16a3914579",
       "disposition": "documentation",
       "reason": "Describes the added decisions, their limits and the choices the official pages leave open.",
       "models": []
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "d701903c8daa51110ea712c8051f5efc8e1af31f0b106c68373af7da881e54cc",
+      "sha256": "77b9100545c4a73ed491f15b70169af9afb5576306a88f73e95d12ed5b4b02e9",
       "disposition": "documentation",
       "reason": "States which SWF decisions run and when their effects on other executions apply.",
       "models": []
@@ -47,7 +47,7 @@
             "TerminatedLeavesNoChild",
             "OpenParentKnowsItsChild"
           ],
-          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that an event arriving during a decision task is held rather than lost, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. It abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. No invariant states that every held event leads to a new decision task; the Go tests check that. The model abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
         }
       ]
     },
@@ -68,13 +68,13 @@
             "TerminatedLeavesNoChild",
             "OpenParentKnowsItsChild"
           ],
-          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that an event arriving during a decision task is held rather than lost, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. It abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. No invariant states that every held event leads to a new decision task; the Go tests check that. The model abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
         }
       ]
     },
     {
       "path": "formal/models.json",
-      "sha256": "c01b124c5c9ccfff4b52dda6a0fb5b1b6be95be5b0c21971e4efd4f618a0b1c0",
+      "sha256": "044b819cf470a34e3780b42a9a88a9567c0713f4bad5e25a51fcabeb85c0184d",
       "disposition": "formal-infrastructure",
       "reason": "Adds two invariants, four required mutations and two source files to the SWF model.",
       "models": []
@@ -96,7 +96,7 @@
             "TerminatedLeavesNoChild",
             "OpenParentKnowsItsChild"
           ],
-          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that an event arriving during a decision task is held rather than lost, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. It abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. No invariant states that every held event leads to a new decision task; the Go tests check that. The model abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
         }
       ]
     },
@@ -117,7 +117,7 @@
             "TerminatedLeavesNoChild",
             "OpenParentKnowsItsChild"
           ],
-          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that an event arriving during a decision task is held rather than lost, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. It abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. No invariant states that every held event leads to a new decision task; the Go tests check that. The model abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
         }
       ]
     },
@@ -138,7 +138,7 @@
             "TerminatedLeavesNoChild",
             "OpenParentKnowsItsChild"
           ],
-          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that an event arriving during a decision task is held rather than lost, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. It abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. No invariant states that every held event leads to a new decision task; the Go tests check that. The model abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
         }
       ]
     },
@@ -159,13 +159,13 @@
             "TerminatedLeavesNoChild",
             "OpenParentKnowsItsChild"
           ],
-          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that an event arriving during a decision task is held rather than lost, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. It abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. No invariant states that every held event leads to a new decision task; the Go tests check that. The model abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/swf_links_test.go",
-      "sha256": "13eb9d3aa1f06f99b7b75eb0d5482cbf0cca8c33950ee85907017b5821da6edc",
+      "sha256": "ed951566d45686af2be28209a905e37891aa55bf452c39532f5b9f9eaeeaf853",
       "disposition": "modeled",
       "reason": "New tests of the added decisions through the HTTP handler.",
       "models": [
@@ -180,7 +180,7 @@
             "TerminatedLeavesNoChild",
             "OpenParentKnowsItsChild"
           ],
-          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that an event arriving during a decision task is held rather than lost, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. It abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. No invariant states that every held event leads to a new decision task; the Go tests check that. The model abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
         }
       ]
     },
@@ -201,7 +201,7 @@
             "TerminatedLeavesNoChild",
             "OpenParentKnowsItsChild"
           ],
-          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that an event arriving during a decision task is held rather than lost, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. It abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. No invariant states that every held event leads to a new decision task; the Go tests check that. The model abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
         }
       ]
     },
@@ -222,13 +222,13 @@
             "TerminatedLeavesNoChild",
             "OpenParentKnowsItsChild"
           ],
-          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that an event arriving during a decision task is held rather than lost, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. It abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. No invariant states that every held event leads to a new decision task; the Go tests check that. The model abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
         }
       ]
     },
     {
       "path": "internal/aws/catalog/swf_test.go",
-      "sha256": "90dd77e69635ad69bafad20aeeb2d2211b2502d8d30ff5860ff9a7e9e178f211",
+      "sha256": "8d94b82ba2d08a1e5e92f30b92476de75d2ca2dcdb30ce9af2023809bc12662f",
       "disposition": "modeled",
       "reason": "The refused decision of the test is now the Lambda decision, and the refusal test also compares the new tables.",
       "models": [
@@ -243,7 +243,7 @@
             "TerminatedLeavesNoChild",
             "OpenParentKnowsItsChild"
           ],
-          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that an event arriving during a decision task is held rather than lost, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. It abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. No invariant states that every held event leads to a new decision task; the Go tests check that. The model abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
         }
       ]
     },
@@ -256,7 +256,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "ebb53d0ef97b368bef328d0f6816455880edd0f07b6fde6e4dd2cb971a080e3b",
+      "sha256": "8e19d3f8ce4b01654000e388bb73a1401fee4caa82e028b8bf51b38ab4a7c4b0",
       "disposition": "formal-infrastructure",
       "reason": "Requires the added invariants, mutations and source files of the SWF model.",
       "models": []
@@ -278,7 +278,7 @@
             "TerminatedLeavesNoChild",
             "OpenParentKnowsItsChild"
           ],
-          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that an event arriving during a decision task is held rather than lost, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. It abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. No invariant states that every held event leads to a new decision task; the Go tests check that. The model abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
         }
       ]
     },
@@ -299,7 +299,7 @@
             "TerminatedLeavesNoChild",
             "OpenParentKnowsItsChild"
           ],
-          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that an event arriving during a decision task is held rather than lost, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. It abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
+          "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. No invariant states that every held event leads to a new decision task; the Go tests check that. The model abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code."
         }
       ]
     }

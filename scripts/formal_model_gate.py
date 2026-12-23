@@ -8963,6 +8963,7 @@ REQUIRED_MUTANTS['PollyLexicons'] = {
 }
 REQUIRED_SOURCE_SCOPES['PollyLexicons'] = {
     'internal/aws/catalog/polly_lexicons.go',
+    'internal/aws/catalog/polly_voices.go',
     'internal/aws/catalog/services_ml.go',
     'internal/aws/catalog/engine.go',
     'tools/console/src/polly-lexicons.jsx',
@@ -11754,6 +11755,11 @@ REQUIRED_SOURCE_SCOPES['CloudTrailEventHistory'] = {
     'formal/CloudTrailEventHistory.tla',
     'formal/CloudTrailEventHistory.cfg',
     'internal/server/cloudtrail_events_test.go',
+    'internal/aws/catalog/cloudtrail_native.go',
+    'internal/aws/catalog/cloudtrail_native_test.go',
+    'internal/aws/cloudtrail_native.go',
+    'internal/server/cloudtrail_native_events_test.go',
+    'test/e2e/cloudtrail_native_events.py',
 }
 
 
@@ -13384,6 +13390,7 @@ REQUIRED_SOURCE_SCOPES['DocDBClusterLifecycle'] = {
     'internal/aws/catalog/docdb_lifecycle.go',
     'internal/aws/catalog/docdb_lifecycle_test.go',
     'internal/aws/catalog/models/rds.json',
+    'internal/aws/catalog/neptune_lifecycle_test.go',
     'internal/aws/catalog/rds_instance_groups_test.go',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/semantics.go',
@@ -13391,6 +13398,7 @@ REQUIRED_SOURCE_SCOPES['DocDBClusterLifecycle'] = {
     'internal/aws/catalog/services_records_test.go',
     'internal/server/web/app.js',
     'test/e2e/catalog_fixtures/docdb.json',
+    'test/e2e/catalog_fixtures/neptune.json',
     'test/e2e/catalog_fixtures/rds.json',
     'test/e2e/docdb_lifecycle.py',
     'tools/console/bundle-digests.json',

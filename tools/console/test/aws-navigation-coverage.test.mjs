@@ -412,8 +412,10 @@ test('AppConfig is a mounted regional child of Systems Manager only for the sign
   for (const actor of [{...browser,principal:'exercise-reader'}, {...browser,authenticationRequired:false}, {...browser,origin:'https://example.test'}]) {
     assert.deepEqual(sidebar('ssm',scope,west,actor),[]);
     const result = audit(browse('CloudTrail',scope,west,actor));
-    assert.equal(result.genericCatalogVisible,true);
-    assert.deepEqual(result.regionalLandings,[]);
+    // The event history is offered to a selected identity too: the server decides what it can read.
+    const offered = actor.principal === 'exercise-reader';
+    assert.deepEqual(result.regionalLandings.map(item => item.routeId),offered ? ['cloudtrail'] : []);
+    assert.equal(result.genericCatalogVisible,!offered);
   }
   for (const [service, consoleScope] of [['ssm',{region:west, parameterName:'/assigned'}],
     ['ssm-inventory',{region:west, inventoryInstanceId:'i-0123456789abcdef0'}],

@@ -1,4 +1,4 @@
-// Pure helpers for the Amazon Polly lexicon panel. Limits are those of the
+// Pure helpers for the Amazon Polly panel. Limits are those of the
 // official quotas page: names [0-9A-Za-z]{1,20}, at most 40,000 characters.
 export const POLLY_MAX_CONTENT = 40000;
 const namePattern = /^[0-9A-Za-z]{1,20}$/;
@@ -37,6 +37,27 @@ export function lexiconRow(item) {
 }
 
 export const lexiconRows = body => Array.isArray(body?.Lexicons) ? body.Lexicons.map(lexiconRow) : [];
+
+export const voiceRow = item => ({
+  id: item?.Id ?? '',
+  name: item?.Name ?? '',
+  gender: item?.Gender ?? '',
+  language: [item?.LanguageName, item?.LanguageCode && '(' + item.LanguageCode + ')'].filter(Boolean).join(' '),
+  also: Array.isArray(item?.AdditionalLanguageCodes) ? item.AdditionalLanguageCodes.join(', ') : '',
+  engines: Array.isArray(item?.SupportedEngines) ? item.SupportedEngines.join(', ') : ''
+});
+
+export const voiceRows = body => Array.isArray(body?.Voices) ? body.Voices.map(voiceRow) : [];
+
+// Every word of the filter must occur in some column as it is shown. The gender
+// is matched from its beginning, because "female" contains "male".
+export function filterVoices(rows, text, genderLabel = gender => gender) {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  return rows.filter(({gender, ...columns}) => {
+    const line = Object.values(columns).join(' ').toLowerCase(), shown = genderLabel(gender).toLowerCase();
+    return words.every(word => shown.startsWith(word) || line.includes(word));
+  });
+}
 
 export function lexiconError(body, status) {
   return typeof body?.message === 'string' && body.message ? body.message : 'HTTP ' + status;
