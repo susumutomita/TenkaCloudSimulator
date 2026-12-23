@@ -72,6 +72,11 @@ func TestAStackChangeSettlesTheConditionsOfItsPolicies(t *testing.T) {
 		address  = `"Condition":{"StringEquals":{"aws:SourceIp":"127.0.0.1"}}`
 		logs     = `"Resource":"arn:aws:logs:us-east-1:000000000000:log-group:*"`
 	)
+	const (
+		everyPool = `"Resource":"arn:aws:cognito-idp:us-east-1:000000000000:userpool/*"`
+		onePool   = `"Resource":"arn:aws:cognito-idp:us-east-1:000000000000:userpool/us-east-1_a"`
+		parts     = `Resource "arn:aws:cognito:us-east-1:000000000000:user-pool-*"`
+	)
 	untagged := strings.ReplaceAll(libraryTemplate, "{team: !Ref Team}", "{}")
 	untagged = strings.ReplaceAll(untagged, "{Key: team, Value: !Ref Team}", "")
 	other := strings.ReplaceAll(libraryTemplate, "Default: books", "Default: films")
@@ -195,6 +200,31 @@ func TestAStackChangeSettlesTheConditionsOfItsPolicies(t *testing.T) {
 		"an unconditional permission for one pool": {"", libraryTemplate, []string{
 			statement("Allow", `"cognito-idp:*"`, `"Resource":"arn:aws:cognito-idp:us-east-1:000000000000:userpool/us-east-1_a"`), statement("Allow", `"cognito-idp:*"`, `"NotResource":"arn:aws:cognito-idp:us-east-1:000000000000:userpool/*"`),
 			statement("Allow", `"cognito-idp:*"`, `"Resource":"arn:aws:cognito-idp:eu-west-1:000000000000:userpool/*"`), statement("Allow", `"cognito-idp:*"`, `"Resource":"*"`)}, nil},
+		"a refusal for one pool stops its action for the parts of every pool": {"", libraryTemplate, []string{
+			statement("Allow", `"cognito-idp:*"`, everyPool), statement("Deny", `["cognito-idp:CreateUserPoolClient","cog*:DeleteGroup","logs:*"]`, onePool)},
+			[]string{`Allow ` + parts + `: cognito-idp:*`, `Deny ` + parts + `: cog*:DeleteGroup cognito-idp:CreateUserPoolClient`}},
+		"a refusal for every pool but one": {"", libraryTemplate, []string{
+			statement("Allow", `"cognito-idp:*"`, everyPool), statement("Deny", `"cognito-idp:DeleteGroup"`, strings.Replace(onePool, "Resource", "NotResource", 1)),
+			statement("Deny", `"cognito-idp:CreateGroup"`, strings.Replace(everyPool, "Resource", "NotResource", 1))},
+			[]string{`Allow ` + parts + `: cognito-idp:*`, `Deny ` + parts + `: cognito-idp:DeleteGroup`}},
+		"a refusal of all but some actions for one pool": {"", libraryTemplate, []string{
+			statement("Allow", `"cognito-idp:CreateGroup"`, everyPool), `{"Effect":"Deny","NotAction":"cognito-idp:Describe*",` + onePool + `}`},
+			[]string{`Allow ` + parts + `: cognito-idp:CreateGroup`, `Deny ` + parts + `: cognito-idp:*`}},
+		"a refusal for a pool that a variable names": {"", libraryTemplate, []string{
+			statement("Allow", `"cognito-idp:*"`, everyPool), statement("Deny", `"cognito-idp:CreateGroup"`, `"Resource":"arn:aws:cognito-idp:${aws:RequestedRegion}:*:userpool/x"`)},
+			[]string{`Allow ` + parts + `: cognito-idp:*`, `Deny ` + parts + `: cognito-idp:CreateGroup`}},
+		"refusals that are about no pool of the Region": {"", libraryTemplate, []string{
+			statement("Allow", `"cognito-idp:*"`, everyPool), statement("Deny", `"*"`, `"Resource":["arn:aws:s3:::shelf/*","arn:aws:cognito-idp:eu-west-1:000000000000:userpool/*"]`),
+			statement("Deny", `"cognito-idp:DeleteGroup"`, `"Resource":"*"`)},
+			[]string{`Allow ` + parts + `: cognito-idp:*`}},
+		"a refusal for one pool without a permission to repeat": {"", libraryTemplate, []string{
+			statement("Allow", `"*"`, `"Resource":"*"`), statement("Deny", `"cognito-idp:CreateGroup"`, onePool)}, nil},
+		"a conditional permission in every pool with a refusal for one": {"", libraryTemplate, []string{
+			statement("Allow", `"cognito-idp:CreateUserPoolClient"`, everyPool+`,`+existing), statement("Deny", `"cognito-idp:CreateUserPoolClient"`, onePool)},
+			[]string{`Allow Resource "arn:aws:cognito-idp:us-east-1:000000000000:userpool/*": cognito-idp:CreateUserPoolClient`,
+				`Allow ` + parts + `: cognito-idp:CreateUserPoolClient`, `Deny ` + parts + `: cognito-idp:CreateUserPoolClient`}},
+		"an unconditional permission next to a refusal that nobody can decide": {"", libraryTemplate, []string{
+			statement("Allow", `"cognito-idp:*"`, everyPool), statement("Deny", `"cognito-idp:CreateUserPoolClient"`, `"Resource":"*",`+address)}, nil},
 		"a stack without pools": {"", journal, []string{
 			statement("Allow", `"cognito-idp:*"`, `"Resource":"arn:aws:cognito-idp:us-east-1:000000000000:userpool/*"`)}, nil},
 	} {
@@ -242,6 +272,19 @@ func TestAStackChangeSettlesTheConditionsOfItsPolicies(t *testing.T) {
 		slices.Sort(test.want)
 		if !slices.Equal(got, test.want) {
 			t.Errorf("%s:\ngot  %s\nwant %s", name, strings.Join(got, "\n     "), strings.Join(test.want, "\n     "))
+		}
+	}
+}
+
+func TestTwoPatternsOverlapIfOneTextMatchesBoth(t *testing.T) {
+	for pair, want := range map[[2]string]bool{
+		{"", ""}: true, {"", "a"}: false, {"", "*"}: true, {"", "?"}: false, {"a", "a"}: true, {"a", "b"}: false, {"a", "ab"}: false,
+		{"a*", "*b"}: true, {"a*c", "ab*"}: true, {"a*c", "*d"}: false, {"a?c", "abc"}: true, {"a?c", "ac"}: false, {"?", "?"}: true, {"?*", ""}: false,
+		{"**", "x"}: true, {"a*b*c", "a?c"}: true, {"a*b*c", "a?"}: false, {"a*b*c", "a??c"}: true, {"*a*", "*b*"}: true, {"pool/x", "pool/*"}: true, {"group/*", "pool/*"}: false,
+		{strings.Repeat("a*", 60), strings.Repeat("*a", 60) + "b"}: true, {strings.Repeat("a*", 60) + "c", strings.Repeat("*a", 60) + "b"}: false,
+	} {
+		if overlap(pair[0], pair[1]) != want || overlap(pair[1], pair[0]) != want {
+			t.Errorf("%q: want %v", pair, want)
 		}
 	}
 }

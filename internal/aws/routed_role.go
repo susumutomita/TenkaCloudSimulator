@@ -225,9 +225,11 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			return routes.emulator.relay(ctx, r, sig, nil, "", r.Body, r.ContentLength)
 		})
 	}
-	held := &heldResponse{ResponseWriter: w}
-	defer held.send() // This runs after every release below.
-	w = held
+	if interpreted {
+		held := &heldResponse{ResponseWriter: w}
+		defer held.send() // This runs after every release below.
+		w = held
+	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, relayedLimit(sig.service)+1))
 	if err != nil || int64(len(body)) > relayedLimit(sig.service) {
 		return deny()

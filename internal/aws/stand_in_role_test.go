@@ -3,6 +3,7 @@ package aws
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -31,7 +32,7 @@ type standInStage struct {
 	values   string                        // the parameters of the stack
 	sent     url.Values                    // the last change of the stack
 	settled  []string                      // the actions that the last role got without a condition
-	asked    func()                        // runs after each DescribeStacks
+	created  func()                        // runs when a role is made, so after Tenka has read the stack
 	changed  string                        // when the stack changed last
 	owner    string                        // the stack of the change set, if it is another one
 	needs    map[string][]neededPermission // what an operation needs, apart from what the policies of the stage allow
@@ -77,6 +78,9 @@ func (s *standInStage) serve(w http.ResponseWriter, r *http.Request, operation s
 	switch operation {
 	case "CreateRole":
 		s.made[name], s.given[name] = form, map[string]string{}
+		if s.created != nil {
+			s.created()
+		}
 	case "PutRolePolicy":
 		s.given[name][form.Get("PolicyName")] = form.Get("PolicyDocument")
 		if form.Get("PolicyName") == name {
@@ -163,9 +167,6 @@ func (s *standInStage) serve(w http.ResponseWriter, r *http.Request, operation s
 			return true
 		}
 		fmt.Fprintf(w, "<R><DescribeStacksResult><Stacks><member><StackId>%s</StackId><StackStatus>%s</StackStatus><LastUpdatedTime>%s</LastUpdatedTime><RoleARN>%s</RoleARN>%s<Tags>%s</Tags></member></Stacks></DescribeStacksResult></R>", stageStack, s.state, s.changed, s.serviceRole, s.values, s.tags)
-		if s.asked != nil {
-			s.asked()
-		}
 	case "DescribeChangeSet":
 		fmt.Fprintf(w, "<R><DescribeChangeSetResult><ChangeSetId>c-id</ChangeSetId><StackId>%s%s</StackId>%s<Tags>%s</Tags></DescribeChangeSetResult></R>", stageStack, s.owner, s.values, s.tags)
 	case "GetTemplate":
@@ -516,6 +517,56 @@ func TestASimulatorRemovesTheRolesOfAnEarlierOne(t *testing.T) {
 	}
 }
 
+// The search for old roles can start long after the first request.
+func TestASimulatorKeepsTheRolesOfItsOwnRequests(t *testing.T) {
+	s := newStandInStage(t)
+	s.routes.standIns.grace = time.Hour
+	s.send(stageRequest("CreateStack", teamParameter...))
+	own, _ := s.role()
+	once := s.routes.standIns.prefix + "once"
+	s.set(func() {
+		for _, name := range []string{"first", once} {
+			s.made[name], s.given[name] = url.Values{"Description": {standInOnce}}, map[string]string{"p": "{}"}
+		}
+	})
+	s.routes.standIns.resume()
+	for s.called("DeleteRole") == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	s.routes.Close()
+	if !slices.Equal(s.gone, []string{"first"}) || s.given[own] == nil || s.given[once] == nil {
+		t.Errorf("deleted %v and kept %v", s.gone, slices.Collect(maps.Keys(s.given)))
+	}
+	if other := newStandIns(s.routes.emulator, s.routes.roles); strings.HasPrefix(own, other.prefix) || len(own) > 64 {
+		t.Errorf("another simulator takes %s for its own", own)
+	}
+}
+
+func TestASimulatorWithoutTheFeatureRemovesOldRoles(t *testing.T) {
+	s := newStandInStage(t)
+	s.set(func() {
+		s.made["first"], s.given["first"] = url.Values{"Description": {standInOnce}}, map[string]string{"p": "{}"}
+	})
+	routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true, "sts": true}, roles: &emulatorRoleGrants{}, emulator: s.routes.emulator}
+	if err := routes.ConfigureProvisioning(nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	routes.ServeOwned(http.NotFoundHandler(), "secret")
+	s.settle()
+	routes.Close()
+	if !slices.Equal(s.gone, []string{"first"}) || routes.standIns != nil {
+		t.Errorf("deleted %v", s.gone)
+	}
+	routes.oldStandIns.work(func() { t.Error("a stopped simulator started to work") })
+
+	without := &ServiceRoutes{external: map[string]bool{"sts": true}, emulator: s.routes.emulator}
+	without.ServeOwned(http.NotFoundHandler(), "secret")
+	without.Close()
+	if without.oldStandIns != nil {
+		t.Error("looked for roles without the stacks of the AWS Emulator")
+	}
+}
+
 func TestAStoppedSimulatorLeavesTheRoleOfARunningChange(t *testing.T) {
 	s := newStandInStage(t)
 	s.set(func() { s.found, s.state = true, "UPDATE_IN_PROGRESS" })
@@ -565,12 +616,13 @@ func TestAStackChangesOnlyAsItWasEvaluated(t *testing.T) {
 	if s.sent.Get("TemplateBody") != source || s.sent.Has("TemplateURL") || s.sent.Get("Parameters.member.1.ParameterValue") != "books" || s.called(standInKey+" CreateStack") != 1 {
 		t.Errorf("sent %v", s.sent)
 	}
-	s.found, s.state, s.template[""] = true, "REVIEW_IN_PROGRESS", stageTemplate
+	// The simulator still asks for the stack of the request before.
+	s.set(func() { s.found, s.state, s.template[""] = true, "REVIEW_IN_PROGRESS", stageTemplate })
 	s.send(stageRequest("ExecuteChangeSet", "ChangeSetName", "c"))
 	if s.sent.Get("ChangeSetName") != "c-id" || s.sent.Get("StackName") != stageStack {
 		t.Errorf("sent %v", s.sent)
 	}
-	s.state = "CREATE_COMPLETE"
+	s.set(func() { s.state = "CREATE_COMPLETE" })
 	s.send(stageRequest("DeleteStack"))
 	if s.sent.Get("StackName") != stageStack || s.called(standInKey+" DeleteStack") != 1 {
 		t.Errorf("sent %v", s.sent)
@@ -587,7 +639,7 @@ func TestAStackThatChangesDuringTheEvaluationNeedsANewRequest(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := newStandInStage(t)
 			s.found, s.template[""] = true, stageTemplate
-			s.asked = func() { change(s) }
+			s.created = func() { change(s) }
 			if w := s.send(stageRequest("DeleteStack")); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "InternalFailure") || s.called("DeleteStack") != 0 {
 				t.Errorf("%d %s", w.Code, w.Body)
 			}

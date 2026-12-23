@@ -31,6 +31,7 @@ type standIns struct {
 	roles    *emulatorRoleGrants
 	ctx      context.Context
 	stop     context.CancelFunc
+	prefix   string // of the names of the roles that this simulator makes
 	workers  sync.WaitGroup
 	mu       sync.Mutex    // held while a worker starts or the simulator stops
 	pause    time.Duration // between two looks at a stack
@@ -50,7 +51,7 @@ const (
 
 func newStandIns(emulator *localEmulator, roles *emulatorRoleGrants) *standIns {
 	ctx, stop := context.WithCancel(context.Background())
-	return &standIns{emulator: emulator, roles: roles, ctx: ctx, stop: stop, pause: 2 * time.Second, grace: 30 * time.Second}
+	return &standIns{emulator: emulator, roles: roles, ctx: ctx, stop: stop, prefix: "tenka-" + strings.ToLower(rand.Text()) + "-", pause: 2 * time.Second, grace: 30 * time.Second}
 }
 
 func (s *standIns) close() {
@@ -450,7 +451,7 @@ func (s *standIns) create(ctx context.Context, region, stack string, session rol
 	if err != nil {
 		return nil, err
 	}
-	made = &standInRole{owner: s, name: "tenka-" + strings.ToLower(rand.Text()), region: region, stack: stack}
+	made = &standInRole{owner: s, name: s.prefix + strings.ToLower(rand.Text()), region: region, stack: stack}
 	defer func() {
 		if err != nil {
 			made.leave()
@@ -610,7 +611,8 @@ func (s *standIns) delete(region, name string) error {
 var standInTask = regexp.MustCompile(`^` + regexp.QuoteMeta(standInPurpose) + `([a-z0-9-]{1,32}) (\S+)$`)
 
 // resume takes care of the roles that an earlier simulator left behind. The
-// AWS Emulator can start after this one.
+// AWS Emulator can start after this one, so roles for new requests can exist by
+// then.
 func (s *standIns) resume() {
 	for {
 		left, err := s.leftovers()
@@ -644,6 +646,9 @@ func (s *standIns) leftovers() ([]*standInRole, error) {
 			return nil, err
 		}
 		for _, role := range page.Roles {
+			if strings.HasPrefix(role.Name, s.prefix) {
+				continue // Its request takes care of it.
+			}
 			if role.Description == standInOnce {
 				left = append(left, &standInRole{owner: s, name: role.Name, region: browserRegion})
 			} else if task := standInTask.FindStringSubmatch(role.Description); task != nil {

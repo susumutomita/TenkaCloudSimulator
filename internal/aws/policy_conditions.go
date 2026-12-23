@@ -417,18 +417,20 @@ type grant struct {
 func settledStatements(statements []roleStatement, services map[string]*serviceViews, region, account string, judge conditionJudge) (string, error) {
 	granted := map[grant]bool{}
 	for name, service := range services {
-		if err := service.settle(name, statements, granted, judge); err != nil {
+		blocked, err := service.settle(name, statements, granted, judge)
+		if err != nil {
 			return "", err
 		}
-	}
-	if services["cognito-idp"] != nil {
-		namePoolParts(statements, granted, region, account)
+		if name == "cognito-idp" && !blocked {
+			namePoolParts(statements, granted, region, account)
+		}
 	}
 	return grantedPolicy(granted)
 }
 
-// settle adds the grants for one service.
-func (s *serviceViews) settle(service string, statements []roleStatement, granted map[grant]bool, judge conditionJudge) error {
+// settle adds the grants for one service. It is blocked if a statement with a
+// condition can deny what another one allows.
+func (s *serviceViews) settle(service string, statements []roleStatement, granted map[grant]bool, judge conditionJudge) (blocked bool, err error) {
 	action := service
 	if service != passRole {
 		action += ":"
@@ -452,7 +454,7 @@ func (s *serviceViews) settle(service string, statements []roleStatement, grante
 		}
 		holds, err := judge(view.entries, conditions)
 		if err != nil {
-			return err
+			return false, err
 		}
 		for k, i := range asked {
 			applies[i][j] = holds[k]
@@ -460,7 +462,6 @@ func (s *serviceViews) settle(service string, statements []roleStatement, grante
 	}
 	// Two statements with the same resources can share the requests.
 	covered, needed := map[grant]map[int]bool{}, map[grant][]int{}
-	blocked := false // A statement can deny what another one allows.
 	for i, statement := range statements {
 		if statement.condition == nil {
 			continue
@@ -501,23 +502,41 @@ func (s *serviceViews) settle(service string, statements []roleStatement, grante
 			granted[key] = true
 		}
 	}
-	return nil
+	return blocked, nil
 }
 
 // namePoolParts repeats what a role may do in every user pool for the names
 // that the emulator gives to the parts of a pool. It asks for a permission on
-// user-pool-client/<name>, where Amazon Cognito asks for one on the pool.
+// user-pool-client/<name>, where Amazon Cognito asks for one on the pool. The
+// name of a part does not tell its pool, so a refusal for some pools then
+// applies to the parts of all pools.
 func namePoolParts(statements []roleStatement, granted map[grant]bool, region, account string) {
 	const service = "cognito-idp"
-	parts, _ := json.Marshal("arn:aws:cognito:" + region + ":" + account + ":user-pool-*")
-	anyPool := "arn:aws:cognito-idp:" + region + ":" + account + ":userpool/\x01"
+	pools := "arn:aws:cognito-idp:" + region + ":" + account + ":userpool/"
+	named := "arn:aws:cognito:" + region + ":" + account + ":user-pool-"
+	parts, _ := json.Marshal(named + "*")
+	var partial []grant // the refusals for some pools
+	allowed := false
 	add := func(key grant) {
 		var resources core.StringList
-		if key.field != "Resource" || json.Unmarshal([]byte(key.resources), &resources) != nil || slices.Contains(resources, "*") || !namesAction(resources, anyPool) {
+		if json.Unmarshal([]byte(key.resources), &resources) != nil {
 			return
 		}
+		every := namesAction(resources, pools+"\x01")
 		key.resources = string(parts)
-		granted[key] = true
+		switch {
+		case key.field != "Resource":
+			if !key.allow && !every {
+				key.field = "Resource"
+				partial = append(partial, key)
+			}
+		case namesAction(resources, named+"\x01"): // The statement itself covers the parts.
+		case every:
+			granted[key] = true
+			allowed = allowed || key.allow
+		case !key.allow && slices.ContainsFunc(resources, func(pattern string) bool { return overlap(anyVariable.ReplaceAllString(pattern, "*"), pools+"*") }):
+			partial = append(partial, key)
+		}
 	}
 	for key := range maps.Clone(granted) {
 		if strings.HasPrefix(key.pattern, service+":") {
@@ -528,12 +547,40 @@ func namePoolParts(statements []roleStatement, granted map[grant]bool, region, a
 		if statement.condition != nil {
 			continue
 		}
+		if len(statement.actions) == 0 && !statement.allow { // It names the actions that it leaves out.
+			add(grant{false, statement.field, statement.resources, service + ":*"})
+		}
 		for _, action := range statement.actions {
-			if prefix, _, _ := strings.Cut(action, ":"); action == "*" || strings.EqualFold(prefix, service) {
+			if prefix, _, _ := strings.Cut(action, ":"); action == "*" || overlap(strings.ToLower(prefix), service) {
 				add(grant{statement.allow, statement.field, statement.resources, action})
 			}
 		}
 	}
+	for _, key := range partial {
+		if allowed {
+			granted[key] = true
+		}
+	}
+}
+
+var anyVariable = regexp.MustCompile(`\$\{[^}]*\}`)
+
+// overlap reports whether a text can match both patterns.
+func overlap(a, b string) bool {
+	// reached[j] tells whether the read part of a overlaps the first j characters of b.
+	reached := make([]bool, len(b)+1)
+	for i := range len(a) + 1 {
+		before := false // reached[j-1] for one character of a less
+		for j := range reached {
+			last := reached[j]
+			reached[j] = i+j == 0 ||
+				i > 0 && a[i-1] == '*' && (last || j > 0 && reached[j-1]) ||
+				j > 0 && b[j-1] == '*' && (reached[j-1] || i > 0 && last) ||
+				i > 0 && j > 0 && before && (a[i-1] == b[j-1] || a[i-1] == '?' || b[j-1] == '?')
+			before = last
+		}
+	}
+	return reached[len(b)]
 }
 
 // grantedPolicy writes the grants with the same resources as one statement.

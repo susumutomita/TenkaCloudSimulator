@@ -251,6 +251,47 @@ func (s *standInStage) regrant(change func(*roleGrant)) {
 	}
 }
 
+// flushedParts tells when a part of an answer has reached the client.
+type flushedParts struct {
+	*httptest.ResponseRecorder
+	parts chan string
+}
+
+func (f flushedParts) FlushError() error {
+	f.parts <- f.Body.String()
+	return nil
+}
+
+func TestTheClientGetsEachPartOfAnAnswerAtOnce(t *testing.T) {
+	s := repeatStage(t, onePolicy(allowIf("logs:*", "*", teamOfResource)), nil)
+	parts := make(chan string, 9)
+	serve := s.more
+	s.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
+		if operation != "StartLiveTail" {
+			return serve(w, r, operation, form, body)
+		}
+		fmt.Fprint(w, "one ")
+		_ = http.NewResponseController(w).Flush()
+		select {
+		case got := <-parts:
+			if got != "one " {
+				t.Errorf("got %q first", got)
+			}
+		case <-time.After(5 * time.Second):
+			t.Error("the first part waits for the rest")
+		}
+		fmt.Fprint(w, "two")
+		return true
+	}
+	w := flushedParts{httptest.NewRecorder(), parts}
+	if !s.routes.ForwardEmulatorRole(w, roleRequest(t.Context(), signer{"ASIACALLER01", rolesSecret, rolesToken}, "logs", "StartLiveTail", "{}", time.Now())) {
+		t.Fatal("the role request was not delegated")
+	}
+	if w.Code != http.StatusOK || w.Body.String() != "one two" {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+}
+
 func TestTheSecondAnswerIsLost(t *testing.T) {
 	s := repeatStage(t, onePolicy(allowIf("*", "*", `{"Bool":{"aws:SecureTransport":"true"}}`)), map[string][]neededPermission{"CreateLogGroup": {{"logs:CreateLogGroup", journalLogs}}})
 	serve := s.more

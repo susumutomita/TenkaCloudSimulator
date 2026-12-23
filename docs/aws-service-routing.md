@@ -1289,7 +1289,8 @@ takes these steps:
    has the statements that apply, without their conditions. Only the operator can
    assume it.
 4. It signs the request with that role. When the stack is at rest, Tenka deletes
-   the role. If Tenka stops earlier, it deletes the role after its next start.
+   the role. If Tenka stops earlier, it deletes the role after its next start, also
+   without this feature, as long as CloudFormation stays in the AWS Emulator.
 
 A statement can hold for one resource of the stack and not for another. Tenka
 then leaves it out, because without its condition it would apply to both. These
@@ -1323,6 +1324,9 @@ Parts of a user pool are a special case. The AWS Emulator checks the creation of
 a client, a domain, a group, an identity provider or a resource server on
 `arn:aws:cognito:<region>:<account>:user-pool-<part>/<name>`, not on the pool. If a
 statement covers every user pool of the Region, Tenka repeats it for these names.
+Such a name does not tell the pool. So if Tenka repeats an `Allow`, a `Deny` for
+some pools applies to the parts of every pool. If a conditional `Deny` can hold for
+some of the requests, Tenka repeats nothing.
 
 Three differences remain while a stack changes:
 

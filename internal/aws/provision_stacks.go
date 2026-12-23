@@ -124,8 +124,15 @@ func (routes *ServiceRoutes) ServeOwned(handler http.Handler, secret string) {
 	if routes == nil || routes.emulator == nil {
 		return
 	}
-	if routes.standIns != nil {
-		routes.standIns.work(routes.standIns.resume)
+	// Roles of an earlier start can be left even if the conditions are now a
+	// matter of the AWS Emulator again.
+	left := routes.standIns
+	if left == nil && routes.external["cloudformation"] {
+		left = newStandIns(routes.emulator, routes.roles)
+		routes.oldStandIns = left
+	}
+	if left != nil {
+		left.work(left.resume)
 	}
 	local := localServer{handler, secret}
 	owners := map[string]functionServer{}

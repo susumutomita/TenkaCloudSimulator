@@ -170,6 +170,12 @@ The AWS Emulator does not run Lambda functions with a container image. With
 [`--aws-lambda-engine`](docs/aws-service-routing.md#run-functions-with-a-container-image),
 Tenka runs these images in a local container engine. This is also off by default.
 
+The AWS Emulator ignores most policy statements that have a condition, so it can
+refuse a role that AWS allows to create a stack. Tenka can
+[evaluate these conditions](docs/aws-service-routing.md#conditions-of-a-roles-policies)
+if you add `--aws-route iam.policy-conditions=tenka`. For each such request it
+creates a role in the AWS Emulator and deletes it later. This is off by default.
+
 You can also delegate Application Auto Scaling and CodePipeline to inspect
 resources created by the same backend's CloudFormation service.
 
