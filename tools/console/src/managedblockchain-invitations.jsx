@@ -53,11 +53,7 @@ export default function ManagedBlockchainInvitations({region, request, onPending
     description={t('Invitations to this account from approved invitation proposals.', '承認された招待提案によるこのアカウントへの招待です。')}>{t('Fabric invitations', 'Fabric 招待')}</Header>}>
     <SpaceBetween size="m">
       <Table items={items} trackBy="InvitationId" selectionType="single" selectedItems={selected ? [selected] : []}
-        onSelectionChange={({detail}) => {
-          // A request in flight keeps the current choice until it ends.
-          if (active.current) return;
-          setChosen(detail.selectedItems[0]?.InvitationId || null);
-        }}
+        isItemDisabled={item => busy && item.InvitationId !== chosen} onSelectionChange={({detail}) => setChosen(detail.selectedItems[0]?.InvitationId || null)}
         loading={busy && !items.length} loadingText={t('Loading', '読み込み中')}
         empty={<Box textAlign="center">{t('No invitations', '招待がありません')}</Box>}
         columnDefinitions={[

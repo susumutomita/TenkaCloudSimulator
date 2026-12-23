@@ -59,7 +59,7 @@ export default function FlinkApplications({region, request, t}) {
       {t('Flink applications', 'Flink アプリケーション')}</Header>}>
       <SpaceBetween size="m">
         <Table items={applications || []} loading={applications === null} trackBy="ApplicationName" variant="embedded"
-          selectionType="single" selectedItems={current ? [current] : []} onSelectionChange={e => choose(e.detail.selectedItems[0])}
+          selectionType="single" selectedItems={current ? [current] : []} isItemDisabled={item => busy && item.ApplicationName !== selected} onSelectionChange={e => choose(e.detail.selectedItems[0])}
           empty={t('No applications', 'アプリケーションはありません')}
           columnDefinitions={[{id: 'name', header: t('Name', '名前'), minWidth: 160, cell: item => item.ApplicationName},
             {id: 'runtime', header: t('Runtime', 'ランタイム'), minWidth: 160, cell: item => item.RuntimeEnvironment},

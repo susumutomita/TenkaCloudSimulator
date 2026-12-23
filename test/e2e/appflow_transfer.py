@@ -1,12 +1,16 @@
 """Run an on-demand AppFlow transfer between two local S3 buckets through the SDK, across a restart.
 
-Run by hand after building dist/tenkacloud-simulator; no CI step runs it.
+Also keeps connector profiles, and reads both in the console and through the API reference.
+Needs dist/tenkacloud-simulator; the service-scripts job of a manual CI run starts it.
 """
 import tempfile
+from pathlib import Path
 
 from botocore.config import Config
 from botocore.exceptions import ClientError
+from playwright.sync_api import expect
 from aws_catalog import Team
+from scalar_reference import Reference
 
 PLAIN_S3 = Config(request_checksum_calculation='when_required', response_checksum_validation='when_required')
 
@@ -24,6 +28,13 @@ def definition(name, trigger='OnDemand', prefix='in/'):
     if trigger == 'Scheduled':
         flow['triggerConfig']['triggerProperties'] = {'Scheduled': {'scheduleExpression': 'rate(1days)'}}
     return flow
+
+
+def profile(name, url='https://crm.example.test', **credentials):
+    config = {'connectorProfileProperties': {'Salesforce': {'instanceUrl': url}}}
+    if credentials:
+        config['connectorProfileCredentials'] = {'Salesforce': credentials}
+    return {'connectorProfileName': name, 'connectionMode': 'Public', 'connectorProfileConfig': config}
 
 
 def code(call):
@@ -62,22 +73,48 @@ def main():
             assert flows.describe_flow(flowName='copy')['lastRunExecutionDetails']['mostRecentExecutionStatus'] == 'Successful'
             assert flows.describe_flow_execution_records(flowName='nightly')['flowExecutions'] == []
 
-            # Records, the token and the copied objects survive a restart.
+            arn = flows.create_connector_profile(connectorType='Salesforce', **profile('crm', accessToken='synthetic-access'))['connectorProfileArn']
+            assert code(lambda: flows.create_connector_profile(connectorType='Salesforce', **profile('crm'))) == ('ConflictException', 409)
+            assert flows.update_connector_profile(**profile('crm', 'https://new.example.test', refreshToken='synthetic-refresh'))['connectorProfileArn'] == arn
+
+            # Records, the token, the copied objects and the profile survive a restart.
             team.stop()
             team.start()
             s3, flows = team.client('s3', config=PLAIN_S3), team.client('appflow')
             assert flows.start_flow(flowName='copy', clientToken='token-1')['executionId'] == run['executionId']
             assert len(flows.describe_flow_execution_records(flowName='copy')['flowExecutions']) == 1
             assert s3.get_object(Bucket='flow-target', Key='out/a.csv')['Body'].read() == b'id\n1\n'
+            stored, = flows.describe_connector_profiles(connectorProfileNames=['crm', 'absent'])['connectorProfileDetails']
+            assert stored['connectorProfileArn'] == arn and stored['connectorProfileProperties'] == {'Salesforce': {'instanceUrl': 'https://new.example.test'}}
+            assert 'credentialsArn' not in stored
+            for file in Path(first_dir).rglob('*'):
+                assert not file.is_file() or b'synthetic-' not in file.read_bytes(), f'{file} holds a credential'
 
             # A second team has its own process, database and token.
             assert code(lambda: other.client('appflow').describe_flow(flowName='copy'))[0] == 'ResourceNotFoundException'
+            assert other.client('appflow').describe_connector_profiles()['connectorProfileDetails'] == []
 
             second = flows.start_flow(flowName='copy')
             page = flows.describe_flow_execution_records(flowName='copy', maxResults=1)
             assert page['flowExecutions'][0]['executionId'] == second['executionId'] and page['nextToken']
             rest = flows.describe_flow_execution_records(flowName='copy', maxResults=1, nextToken=page['nextToken'])
             assert rest['flowExecutions'][0]['executionId'] == run['executionId'] and 'nextToken' not in rest
+
+            with Reference(team) as reference:
+                sent = reference.rest('appflow', 'DescribeFlowExecutionRecords', 'POST', '/describe-flow-execution-records', body={'flowName': 'copy'})
+                assert [r['executionId'] for r in sent['flowExecutions']] == [second['executionId'], run['executionId']], sent
+                sent = reference.rest('appflow', 'DescribeConnectorProfiles', 'POST', '/describe-connector-profiles', body={'connectorType': 'Salesforce'})
+                assert [p['connectorProfileArn'] for p in sent['connectorProfileDetails']] == [arn], sent
+                with reference.console('Amazon AppFlow') as page:
+                    page.get_by_role('link', name='copy', exact=True).click()
+                    for execution in (second, run):
+                        row = page.get_by_role('row').filter(has_text=execution['executionId'])
+                        expect(row).to_contain_text('Successful')
+                        expect(row.get_by_role('cell').last).to_have_text('11')
+                with reference.console('Amazon AppFlow') as page:
+                    page.get_by_role('tab', name='Connector profiles', exact=True).click()
+                    page.get_by_role('link', name='crm', exact=True).click()
+                    expect(page.get_by_text('https://new.example.test').first).to_be_visible()
 
             # A missing destination refuses the whole run.
             for key in ('out/a.csv', 'out/nested/b.csv'):
@@ -86,6 +123,8 @@ def main():
             assert code(lambda: flows.start_flow(flowName='copy')) == ('ResourceNotFoundException', 404)
             assert len(flows.describe_flow_execution_records(flowName='copy')['flowExecutions']) == 2
 
+            flows.delete_connector_profile(connectorProfileName='crm')
+            assert flows.describe_connector_profiles()['connectorProfileDetails'] == []
             flows.delete_flow(flowName='copy')
             flows.delete_flow(flowName='nightly')
             assert code(lambda: flows.describe_flow_execution_records(flowName='copy'))[0] == 'ResourceNotFoundException'
@@ -96,7 +135,7 @@ def main():
             for t in (team, other):
                 if t.process:
                     t.stop()
-    print('On-demand S3 transfer, token replay, history paging, refusals, restart, team isolation and cleanup passed.')
+    print('On-demand S3 transfer, token replay, history paging, connector profiles, refusals, restart, team isolation, console, API reference and cleanup passed.')
 
 
 if __name__ == '__main__':
