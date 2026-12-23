@@ -72,13 +72,13 @@ export default function GCPBatchView({request, capability}) {
     {page === 'list' ? t('Jobs', 'ジョブ') : page === 'create' ? t('Create job', 'ジョブを作成') : id}</Header>}>
     <SpaceBetween size="l">
       {error && <Alert type="error" header={t('The request failed', 'リクエストが失敗しました')}>{error}</Alert>}
-      {page === 'list' && <>
+      {page === 'list' && <SpaceBetween size="l">
         <FormField label={t('Location', 'ロケーション')} controlId="gcp-batch-location">
           <Select selectedOption={{value: location, label: location}} options={capability.locations.map(value => ({value, label: value}))}
             disabled={loading} onChange={event => setLocation(event.detail.selectedOption.value)}/>
         </FormField>
         <Table items={jobs} trackBy="name" loading={loading} loadingText={t('Loading jobs', 'ジョブを読み込み中')} columnDefinitions={[
-          {id: 'name', header: t('Job name', 'ジョブ名'), cell: job => <Button variant="link" onClick={() => open(lastPart(job.name))}>{lastPart(job.name)}</Button>},
+          {id: 'name', header: t('Job name', 'ジョブ名'), minWidth: 180, cell: job => <Button variant="inline-link" onClick={() => open(lastPart(job.name))}>{lastPart(job.name)}</Button>},
           {id: 'state', header: t('State', '状態'), cell: job => job.status.state},
           {id: 'tasks', header: t('Tasks', 'タスク'), cell: job => job.taskGroups[0].taskCount},
           {id: 'created', header: t('Created', '作成日時'), cell: job => job.createTime},
@@ -86,7 +86,7 @@ export default function GCPBatchView({request, capability}) {
           header={<Header variant="h2" counter={'(' + jobs.length + ')'} actions={<SpaceBetween direction="horizontal" size="s">{refresh}
             <Button variant="primary" disabled={loading} onClick={() => { setForm(emptyForm); setError(''); setPage('create'); }}>{t('Create job', 'ジョブを作成')}</Button></SpaceBetween>}>{t('Jobs', 'ジョブ')}</Header>}
           empty={<Box textAlign="center">{t('No jobs in this location.', 'このロケーションにジョブはありません。')}</Box>}/>
-      </>}
+      </SpaceBetween>}
       {page === 'create' && <form onSubmit={event => { event.preventDefault(); open(form.id, signal => api.create(form.id, jobFromForm(form), signal)); }}>
         <Form actions={<SpaceBetween direction="horizontal" size="s">{back}<Button variant="primary" formAction="submit" loading={loading} disabled={!form.id}>{t('Create', '作成')}</Button></SpaceBetween>}>
           <Container header={<Header variant="h2">{location}</Header>}><SpaceBetween size="m">
@@ -98,7 +98,7 @@ export default function GCPBatchView({request, capability}) {
           </SpaceBetween></Container>
         </Form>
       </form>}
-      {page === 'detail' && <>
+      {page === 'detail' && <SpaceBetween size="l">
         <SpaceBetween direction="horizontal" size="s">{back}{refresh}
           <Button disabled={loading || !cancellable(status.state)} onClick={() => open(id, signal => api.cancel(id, signal))}>{t('Cancel job', 'ジョブをキャンセル')}</Button>
           <Button disabled={loading || !deletable(status.state)} onClick={() => setRemoving(true)}>{t('Delete job', 'ジョブを削除')}</Button>
@@ -113,11 +113,11 @@ export default function GCPBatchView({request, capability}) {
           {id: 'state', header: t('State', '状態'), cell: task => task.status.state},
           {id: 'exit', header: t('Exit code of the last failure', '最後の失敗の終了コード'), cell: task => exitCode(task) ?? '—'}]}/>
         <Table items={history(detail.job, detail.tasks)} wrapLines header={<Header variant="h2">{t('Events', 'イベント')}</Header>} columnDefinitions={[
-          {id: 'time', header: t('Time', '時刻'), cell: event => event.eventTime},
+          {id: 'time', header: t('Time', '時刻'), minWidth: 230, cell: event => event.eventTime},
           {id: 'subject', header: t('Subject', '対象'), cell: event => event.subject ? t('Task', 'タスク') + ' ' + event.subject : t('Job', 'ジョブ')},
           {id: 'description', header: t('Description', '説明'), cell: event => event.description}]}
           empty={<Box textAlign="center">{t('No events yet.', 'イベントはまだありません。')}</Box>}/>
-      </>}
+      </SpaceBetween>}
     </SpaceBetween>
   </ContentLayout>;
 }

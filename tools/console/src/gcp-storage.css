@@ -14,8 +14,7 @@
 .gcp-console-resource-nav>button{display:block;border:0;border-radius:0 24px 24px 0;background:#e8f0fe;color:#174ea6;font:inherit;font-weight:600;text-align:left;padding:12px 24px;width:100%;cursor:pointer}
 .gcp-console-resource-nav>p{padding:12px;font-size:12px;color:var(--gcp-muted)}
 .gcp-console-mobile-toggle{display:none}
-.gcp-console-content{flex:1;min-width:0;max-width:100%}
-.gcp-storage{padding:20px 28px}
+.gcp-console-content{flex:1;min-width:0;max-width:100%;box-sizing:border-box;padding:20px 28px}
 .gcp-storage *{box-sizing:border-box}
 .gcp-storage h1{font-size:24px;font-weight:400;margin:16px 0}
 .gcp-storage h2{font-size:20px;font-weight:500}
@@ -74,7 +73,7 @@
 .gcp-storage-metadata{display:grid;grid-template-columns:minmax(100px,160px) minmax(0,1fr);max-width:800px;margin:20px 0}
 .gcp-storage-metadata dt,.gcp-storage-metadata dd{margin:0;padding:12px;border-bottom:1px solid #e8eaed;overflow-wrap:anywhere}
 .gcp-storage-metadata dt{font-weight:600}
-@media(max-width:760px){.gcp-console-header,.gcp-console-scope{padding:12px 16px}.gcp-console-header{gap:12px}.gcp-console-brand{font-size:20px}.gcp-console-workspace{flex-direction:column}.gcp-console-rail{width:100%;flex:0 0 auto;border-right:0;border-bottom:1px solid var(--gcp-border)}.gcp-console-product{padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}.gcp-console-mobile-toggle{display:block}.gcp-console-resource-nav{display:none}.gcp-console-resource-nav.is-open{display:block}.gcp-storage{padding:16px}.gcp-storage-title{align-items:flex-start;gap:8px}.gcp-storage h1{font-size:22px}.gcp-storage table{min-width:600px}.gcp-storage-pagination{justify-content:flex-start}.gcp-storage-form input[type=file]{font-size:14px}.gcp-storage-metadata{grid-template-columns:minmax(80px,110px) minmax(0,1fr)}.gcp-storage-metadata dt,.gcp-storage-metadata dd{padding:10px 6px}}
+@media(max-width:760px){.gcp-console-header,.gcp-console-scope{padding:12px 16px}.gcp-console-header{gap:12px}.gcp-console-brand{font-size:20px}.gcp-console-workspace{flex-direction:column}.gcp-console-rail{width:100%;flex:0 0 auto;border-right:0;border-bottom:1px solid var(--gcp-border)}.gcp-console-product{padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}.gcp-console-mobile-toggle{display:block}.gcp-console-resource-nav{display:none}.gcp-console-resource-nav.is-open{display:block}.gcp-console-content{padding:16px}.gcp-storage-title{align-items:flex-start;gap:8px}.gcp-storage h1{font-size:22px}.gcp-storage table{min-width:600px}.gcp-storage-pagination{justify-content:flex-start}.gcp-storage-form input[type=file]{font-size:14px}.gcp-storage-metadata{grid-template-columns:minmax(80px,110px) minmax(0,1fr)}.gcp-storage-metadata dt,.gcp-storage-metadata dd{padding:10px 6px}}
 
 /* Shared simulator controls inherit this provider's chrome, not AWS styling. */
 .gcp-console-controls .cloud-global-nav{background:transparent;color:var(--gcp-ink);padding:0;font:14px/1.5 Arial,system-ui,sans-serif}

@@ -39,7 +39,7 @@ export default function EC2Volumes({request, region}) {
       'シミュレーターのインスタンスはボリュームをアタッチしません。作成と削除は EC2 API で行い、スナップショットのブロックは EBS direct API で読み書きします。')}
       actions={<Button iconName="refresh" loading={state.status === 'loading'} onClick={() => setRefresh(n => n + 1)}>{t('Refresh volumes', 'ボリュームを更新')}</Button>}>
       {t('Elastic Block Store', 'Elastic Block Store')}</Header>
-    {state.status === 'error' ? <Alert type="error" header={t('Could not read volumes and snapshots', 'ボリュームとスナップショットを読み取れませんでした')}>{state.message}</Alert> : <>
+    {state.status === 'error' ? <Alert type="error" header={t('Could not read volumes and snapshots', 'ボリュームとスナップショットを読み取れませんでした')}>{state.message}</Alert> : <SpaceBetween size="m">
       {table(t('Volumes', 'ボリューム'), state.volumes, [
         {id: 'id', header: t('Volume ID', 'ボリューム ID'), cell: row => wrap(row.id)}, status, size,
         {id: 'type', header: t('Volume type', 'ボリュームタイプ'), cell: row => row.type},
@@ -52,6 +52,6 @@ export default function EC2Volumes({request, region}) {
         {id: 'started', header: t('Started', '開始日時'), cell: row => row.started},
         {id: 'description', header: t('Description', '説明'), cell: row => wrap(row.description)}, tags,
       ], t('No snapshots are recorded in this Region.', 'このリージョンに記録されたスナップショットはありません。'))}
-    </>}
+    </SpaceBetween>}
   </SpaceBetween>;
 }

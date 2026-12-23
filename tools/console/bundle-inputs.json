@@ -31181,7 +31181,7 @@
       "format": "esm"
     },
     "src/ec2-volumes.jsx": {
-      "bytes": 4458,
+      "bytes": 4491,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -37981,7 +37981,7 @@
       "format": "esm"
     },
     "src/gcp-storage.css": {
-      "bytes": 8954,
+      "bytes": 8970,
       "imports": []
     },
     "src/gcp-console-shell.jsx": {
@@ -56708,7 +56708,7 @@
       "format": "esm"
     },
     "src/gcp-trace.jsx": {
-      "bytes": 10772,
+      "bytes": 10838,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -56799,7 +56799,7 @@
       "format": "esm"
     },
     "src/gcp-batch.jsx": {
-      "bytes": 10180,
+      "bytes": 10283,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -61220,7 +61220,7 @@
           "bytesInOutput": 10556
         },
         "src/ec2-volumes.jsx": {
-          "bytesInOutput": 3791
+          "bytesInOutput": 3779
         },
         "src/ec2-vpc-delete-review.jsx": {
           "bytesInOutput": 9743
@@ -63263,10 +63263,10 @@
           "bytesInOutput": 5508
         },
         "src/gcp-trace.jsx": {
-          "bytesInOutput": 8310
+          "bytesInOutput": 8286
         },
         "src/gcp-batch.jsx": {
-          "bytesInOutput": 7865
+          "bytesInOutput": 7874
         },
         "src/sns.jsx": {
           "bytesInOutput": 16970
@@ -63308,7 +63308,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5287163
+      "bytes": 5287136
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
@@ -63865,7 +63865,7 @@
           "bytesInOutput": 2526
         },
         "src/gcp-storage.css": {
-          "bytesInOutput": 8526
+          "bytesInOutput": 8543
         },
         "src/azure-queue.css": {
           "bytesInOutput": 2749
@@ -63955,7 +63955,7 @@
           "bytesInOutput": 60
         }
       },
-      "bytes": 1406562
+      "bytes": 1406579
     }
   }
 }

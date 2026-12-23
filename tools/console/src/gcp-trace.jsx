@@ -99,7 +99,7 @@ export default function GCPTraceView({request, capability}) {
   return <ContentLayout header={header}>
     <SpaceBetween size="l">
       {error && <Alert type="error" header={t('Could not load trace data', 'トレースを取得できませんでした')}>{error}</Alert>}
-      {page === 'list' ? <>
+      {page === 'list' ? <SpaceBetween size="l">
         <form onSubmit={openTrace} aria-label={t('Open a saved trace', '保存済みトレースを開く')}>
           <Form actions={<Button formAction="submit" disabled={loading}>{t('Open trace', 'トレースを開く')}</Button>}>
             <Container header={<Header variant="h2">{t('Open a saved trace', '保存済みトレースを開く')}</Header>}>
@@ -138,7 +138,7 @@ export default function GCPTraceView({request, capability}) {
             <Box>{t('Page', 'ページ')} {pageIndex + 1}</Box>
             <Button disabled={loading || !next} onClick={() => load(range, next, pageIndex + 1, [...tokens.slice(0, pageIndex + 1), next])}>{t('Next page', '次のページ')}</Button>
           </SpaceBetween>}/>
-      </> : <>
+      </SpaceBetween> : <SpaceBetween size="l">
         <SpaceBetween direction="horizontal" size="s">
           <Button onClick={back}>{t('Back to traces', 'トレース一覧に戻る')}</Button>
           <Button iconName="refresh" disabled={loading} onClick={() => choose(selected)}>{t('Refresh trace', 'トレースを更新')}</Button>
@@ -151,7 +151,7 @@ export default function GCPTraceView({request, capability}) {
             {t('Span observations', 'スパンの観測')}
           </Header>}
           empty={<Box textAlign="center">{t('No span observations loaded.', 'スパンの観測は読み込まれていません。')}</Box>}/>
-      </>}
+      </SpaceBetween>}
     </SpaceBetween>
   </ContentLayout>;
 }
