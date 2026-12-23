@@ -41,6 +41,7 @@ type ServiceRoutes struct {
 	calls           *roleCalls // nil until ServeOwned
 	conditions      bool       // Tenka evaluates the conditions that the emulator cannot
 	standIns        *standIns  // nil unless conditions
+	oldStandIns     *standIns  // removes what an earlier start left, if standIns is nil
 	provisioner     *stackProvisioner
 	channel         *provisionChannel
 	settings        *keptSettings      // nil without a support directory
@@ -301,6 +302,9 @@ func (r *ServiceRoutes) Close() {
 	}
 	if r != nil && r.standIns != nil {
 		r.standIns.close()
+	}
+	if r != nil && r.oldStandIns != nil {
+		r.oldStandIns.close()
 	}
 	if r != nil && r.emulator != nil {
 		r.emulator.transport.CloseIdleConnections()

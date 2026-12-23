@@ -48,7 +48,7 @@ test("the region of the Cognito API is the region of the domain", () => {
 
 test("an unknown domain or a refused second request gives the first refusal", () => {
   assert.equal(send("https://writers.auth.us-east-1.amazoncognito.com/oauth2/token"), refused);
-  answers = url => url.startsWith(api) ? JSON.stringify({refused: "unknown_service", detail: "rewritten address"}) : refused;
+  answers = url => url.startsWith(`${api}/`) ? JSON.stringify({refused: "unknown_service", detail: "rewritten address"}) : refused;
   assert.equal(send(`${domain}/oauth2/token`), refused);
   assert.equal(sent.length, 4);
 });
@@ -56,7 +56,7 @@ test("an unknown domain or a refused second request gives the first refusal", ()
 test("another error of the token endpoint is the answer", () => {
   for (const [status, body] of [[400, '{"error":"invalid_request"}'], [400, '{"__type":"SerializationException","message":"bad body"}'], [400, '{"error":"invalid_request","error_description":"x-amz-target"}'], [500, "x-amz-target SerializationException"]]) {
     const answer = JSON.stringify({status, headers: [], body: encode(body)});
-    answers = url => url.startsWith(api) ? answer : refused;
+    answers = url => url.startsWith(`${api}/`) ? answer : refused;
     assert.equal(send(`${domain}/oauth2/token`), answer);
   }
 });

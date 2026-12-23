@@ -21,17 +21,32 @@ const dictionary = init => {
   return init;
 };
 
+const login = ({username, password}) => username || password ? `${username}${password && `:${password}`}@` : "";
+// Servers write addresses in UTF-8, and a header has each byte as a character.
+const readable = text => {
+  const bytes = Buffer.from(text, "latin1"), read = bytes.toString();
+  return Buffer.from(read).equals(bytes) ? read : text;
+};
+
 // The address as Node.js writes it. The emulator's URL encodes nothing, changes
 // the query in `href`, and joins only paths.
 const locate = (input, base) => {
-  let text = `${input}`.trim().toWellFormed();
-  if (base && !/^[a-z][a-z\d+.-]*:/i.test(text)) {
-    const {protocol, host, pathname, search} = new URL(base);
-    const start = {"": pathname + search, "#": pathname + search, "?": pathname, "/": ""}[text.charAt(0)] ?? pathname.replace(/[^/]*$/, "");
-    text = protocol + (text.startsWith("//") ? "" : `//${host}${start}`) + text;
+  let text = `${input}`.replace(/^[\0- ]+|[\0- ]+$|[\t\n\r]/g, "").toWellFormed();
+  // In front of the query, a backslash is a slash, but not in other schemes.
+  if (!/^(?!https?:)[a-z][a-z\d+.-]*:/i.test(text)) text = text.replace(/^[^?#]+/, path => path.replace(/\\/g, "/"));
+  if (base) {
+    const from = new URL(base), {protocol, host, pathname, search} = from;
+    // With the scheme of the base and no slashes, the rest is relative too.
+    const rest = text.slice(protocol.length);
+    const same = text.toLowerCase().startsWith(protocol) && !rest.startsWith("//");
+    if (same) text = rest;
+    if (same || !/^[a-z][a-z\d+.-]*:/i.test(text)) {
+      const start = {"": pathname + search, "#": pathname + search, "?": pathname, "/": ""}[text.charAt(0)] ?? pathname.replace(/[^/]*$/, "");
+      text = protocol + (text.startsWith("//") ? "" : `//${login(from)}${host}${start}`) + text;
+    }
   }
-  const {protocol, username, password, host: given, pathname, search, hash} = new URL(text);
-  if (!clients[protocol]) return {protocol, href: text};
+  const url = new URL(text), {protocol, host: given, pathname, search, hash} = url;
+  if (!clients[protocol]) return {protocol, href: text.replace(/[^ -~]+/g, encodeURIComponent)};
   const host = given.toLowerCase().replace(protocol === "https:" ? /:443$/ : /:80$/, "");
   if (host === "") throw new TypeError("Invalid URL");
   const steps = [];
@@ -41,8 +56,8 @@ const locate = (input, base) => {
   }
   if (/\/\.\.?$/.test(pathname)) steps.push("");
   const encode = part => part.replace(/[^!-~]+|["<>]/g, encodeURIComponent);
-  const origin = `${protocol}//${host}`;
-  return {protocol, origin, secret: username !== "" || password !== "", href: `${origin}/${encode(steps.join("/") + search)}`, hash: encode(hash)};
+  const origin = `${protocol}//${host}`, secret = encode(login(url)), path = `/${encode(steps.join("/") + search)}`;
+  return {protocol, origin, path, secret, href: `${protocol}//${secret}${host}${path}`, hash: encode(hash)};
 };
 const parsed = input => {
   try {
@@ -270,11 +285,11 @@ const extract = (body, keepalive) => {
   if (body instanceof Blob) return own([body], body.type || undefined);
   if (typeof body[Symbol.asyncIterator] !== "function") return own([Buffer.from(`${body}`.toWellFormed())], "text/plain;charset=UTF-8");
   if (keepalive) throw new TypeError("A request with keepalive cannot send a stream");
+  if (unusable({stream: body}) || body.readableDidRead || body.readableAborted) throw new TypeError("Response body object should not be disturbed or locked");
   if (!(body instanceof ReadableStream)) {
     const chunks = async function* () { for await (const chunk of body) if (chunk.length !== 0) yield new Uint8Array(Buffer.from(chunk)); };
     return {stream: ReadableStream.from(chunks()), kept: false};
   }
-  if (unusable({stream: body})) throw new TypeError("Response body object should not be disturbed or locked");
   return {stream: body, kept: false};
 };
 
@@ -439,6 +454,8 @@ class Request {
     const signals = [init.signal === undefined ? from?.signal : init.signal].filter(signal => signal !== undefined && signal !== null);
     if (!signals.every(signal => signal instanceof AbortSignal)) throw new TypeError("The signal must be an AbortSignal");
     state.signal = AbortSignal.any(signals);
+    // The message is the one of Node.js. It does not check the mode of another Request.
+    if (init.mode !== undefined && state.mode === "no-cors" && !["GET", "HEAD", "POST"].includes(state.method)) throw new TypeError(`'${state.method} is unsupported in no-cors mode.`);
     state.headers = new Headers(init.headers === undefined ? from?.headers : init.headers);
     const given = init.body !== undefined && init.body !== null;
     if ((given || from?.body) && ["GET", "HEAD"].includes(state.method)) throw new TypeError("Request with GET/HEAD method cannot have body.");
@@ -459,9 +476,16 @@ complete(Request, ["method", "url", "headers", "destination", "referrer", "refer
 
 const failed = cause => new TypeError("fetch failed", {cause: typeof cause === "string" ? new Error(cause) : cause});
 
-// Sends one request with the clients that tenka-egress.cjs watches.
-const send = ({href, protocol}, {method, cache, mode, signal}, given, bytes) => new Promise((resolve, reject) => {
+// Sends one request with the clients that tenka-egress.cjs watches. Like Node.js,
+// it does not send the credentials of an address.
+const send = ({origin, path, protocol}, {method, cache, mode, signal}, given, bytes) => new Promise((resolve, reject) => {
   const headers = new Headers(given);
+  const refuse = (code, message) => reject(failed(Object.assign(new Error(message), {code})));
+  const sends = ["POST", "PUT", "PATCH"].includes(method);
+  const length = headers.get("content-length");
+  if (length !== null && !/^\d+$/.test(length)) return refuse("UND_ERR_INVALID_ARG", "invalid content-length header");
+  // Node.js takes 0 for no length if the method needs no body.
+  if (length !== null && bytes && Number(length) !== bytes.length && (sends || Number(length) > 0)) return refuse("UND_ERR_REQ_CONTENT_LENGTH_MISMATCH", "Request body length does not match content-length header");
   const usual = {
     accept: "*/*", "accept-language": "*", "sec-fetch-mode": mode, "user-agent": "node",
     "accept-encoding": headers.has("range") ? "identity" : protocol === "https:" ? "br, gzip, deflate" : "gzip, deflate",
@@ -469,8 +493,8 @@ const send = ({href, protocol}, {method, cache, mode, signal}, given, bytes) => 
     ...(cache === "no-cache" && {"cache-control": "max-age=0"}),
   };
   for (const [name, value] of Object.entries(usual)) if (!headers.has(name)) headers.set(name, value);
-  headers.delete("host");
-  if (bytes || ["POST", "PUT", "PATCH"].includes(method)) headers.set("content-length", bytes?.length ?? 0);
+  for (const name of ["host", "content-length"]) headers.delete(name);
+  if (bytes || sends) headers.set("content-length", bytes?.length ?? 0);
   const stop = () => {
     reject(signal.reason);
     request.destroy();
@@ -479,7 +503,7 @@ const send = ({href, protocol}, {method, cache, mode, signal}, given, bytes) => 
     signal.removeEventListener("abort", stop);
     reject(failed(error));
   };
-  const request = clients[protocol].request(href, {method, headers: Object.fromEntries(headers)}, response => {
+  const request = clients[protocol].request(origin + path, {method, headers: Object.fromEntries(headers)}, response => {
     const chunks = [];
     response.on("data", chunk => chunks.push(chunk));
     response.on("error", fail);
@@ -511,9 +535,11 @@ const unpack = (bytes, encoding) => {
   if (!names.every(name => Object.hasOwn(unpackers, name))) return bytes; // Node.js returns such a body as it is.
   return names.reduce((packed, name) => packed.length > 0 ? unpackers[name](packed) : packed, bytes);
 };
-// The body of an answer. A signal can still end it before somebody reads it.
+// The body of an answer. Its end comes with the read after the chunk, so that a
+// signal can still end it before.
 const received = ({bytes, headers}, signal) => {
   let stop;
+  const forget = () => signal.removeEventListener("abort", stop);
   return new ReadableStream({
     type: "bytes",
     start(controller) {
@@ -521,17 +547,19 @@ const received = ({bytes, headers}, signal) => {
       signal.addEventListener("abort", stop);
     },
     pull(controller) {
-      signal.removeEventListener("abort", stop);
       let content;
       try {
-        content = unpack(bytes, headers.get("content-encoding"));
+        content = bytes && unpack(bytes, headers.get("content-encoding"));
       } catch (cause) {
+        forget();
         throw new TypeError("terminated", {cause});
       }
-      if (content.length > 0) controller.enqueue(new Uint8Array(content));
+      bytes = undefined;
+      if (content?.length > 0) return controller.enqueue(new Uint8Array(content));
+      forget();
       controller.close();
     },
-    cancel() { signal.removeEventListener("abort", stop); },
+    cancel: forget,
   });
 };
 
@@ -551,37 +579,48 @@ const fetch = async (input, init) => {
   if (!["about:client", ""].includes(request.referrer)) throw unsupported("the option referrer of fetch");
   let address = locate(request.url);
   if (address.protocol === "data:") return dataOf(address.href);
+  if (address.protocol === "blob:") throw unsupported("a blob: address in fetch");
   if (!clients[address.protocol]) throw failed("unknown scheme");
   let {method} = request;
   let bytes = request.body && await new Promise((resolve, reject) => {
-    signal.addEventListener("abort", () => reject(signal.reason));
-    readAll(request.body.stream).then(resolve, error => reject(failed(error)));
+    const stop = () => reject(signal.reason);
+    signal.addEventListener("abort", stop, {once: true});
+    readAll(request.body.stream).then(resolve, error => reject(failed(error))).finally(() => signal.removeEventListener("abort", stop));
   });
+  signal.throwIfAborted(); // Nobody listens between two steps.
   const headers = new Headers(request.headers);
+  let type = "basic";
   for (let hops = 0; ; hops++) {
     const answer = await send(address, {...request, method}, headers, bytes);
+    signal.throwIfAborted();
     const {status, statusText} = answer;
     const location = answer.headers.get("location");
     if (redirects.includes(status) && redirect === "error") throw failed("unexpected redirect");
     if (!redirects.includes(status) || redirect === "manual" || location === null) {
+      const state = {type, url: address.href, redirected: hops > 0, headers: answer.headers};
+      if (type === "opaque") return make(Response, {...state, status: 0, statusText: ""});
       const body = bodiless.includes(status) || method === "HEAD" ? undefined : {stream: received(answer, signal)};
-      return make(Response, {type: "basic", url: address.href, redirected: hops > 0, status, statusText, headers: answer.headers, body});
+      return make(Response, {...state, status, statusText, body});
     }
     let next;
     try {
-      next = locate(location, address.href);
+      next = locate(readable(location), address.href);
     } catch (error) {
       throw failed(error);
     }
     if (!clients[next.protocol]) throw failed("URL scheme must be a HTTP(S) scheme");
     if (hops === 20) throw failed("redirect count exceeded");
-    if (next.secret) throw failed('cross origin not allowed for request mode "cors"');
+    if (next.secret && request.mode === "cors") throw failed('cross origin not allowed for request mode "cors"');
     if (status !== 303 && request.body && bytes && !request.body.kept) throw failed("");
     if (status === 303 && !["GET", "HEAD"].includes(method) || status < 303 && method === "POST") {
       [method, bytes] = ["GET", undefined];
       for (const name of ["encoding", "language", "location", "type", "length"]) headers.delete(`content-${name}`);
     }
-    if (next.origin !== address.origin) for (const name of ["authorization", "proxy-authorization", "cookie"]) headers.delete(name);
+    if (next.origin !== address.origin) {
+      if (request.mode === "same-origin") throw failed('request mode cannot be "same-origin"');
+      type = request.mode === "no-cors" ? "opaque" : "cors";
+      for (const name of ["authorization", "proxy-authorization", "cookie"]) headers.delete(name);
+    }
     address = next;
   }
 };

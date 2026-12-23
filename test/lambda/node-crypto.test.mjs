@@ -176,7 +176,7 @@ test("reads PEM texts like Node.js", () => {
     "with an empty line inside": text => text.replace(/\n(.{64})\n(?=[\s\S]*\n.{64}\n)/, "\n$1\n\n"), "with long lines": text => text.replace(/([^-])\n(?!-)/g, "$1"), "with spaces at the end": text => text.replaceAll("\n", " \t\n"),
     "with a space in front": text => ` ${text}`, "after a mark of the byte order": text => `\ufeff${text}`, "without an end": text => text.slice(0, text.indexOf("-----END")), "with another end": text => text.replace(/END /, "END X"), "with a start as its end": text => text.replace("-----END", "-----BEGIN"),
     "with a wrong digit": text => text.replace(/\n(.{9})./, "\n$1*"), "with too much padding": text => text.replace("\n-----END", "=\n-----END"), "with a digit too many": text => text.replace("\n-----END", "A\n-----END"),
-    "after another block": text => pem("OTHER", message) + text, "after a block without an end": text => `-----BEGIN OTHER-----\n${text}`, "twice": text => text + text, "with its first line twice": text => text.replace("\n", `\n${text.split("\n", 1)[0]}\n`), "with four wrong digits": text => text.replace(/\n(.{8})/, "\n$1****"), "with padding inside": text => text.replace(/\n(.{8})/, "\n$1===="),
+    "after another block": text => pem("OTHER", message) + text, "after a block without an end": text => `-----BEGIN OTHER-----\n${text}`, "twice": text => text + text, "with its first line twice": text => `${text.split("\n", 1)[0]}\n${text}`, "with four wrong digits": text => text.replace(/\n(.{8})/, "\n$1****"), "with padding inside": text => text.replace(/\n(.{8})/, "\n$1===="),
      "with other data": text => text.replace(/\n[\s\S]*\n-----END/, "\nAAAA\n-----END"),
     "with another kind of private key": text => text.replace(/(BEGIN|END) .*?PRIVATE/g, "$1 OTHER PRIVATE"), "with nothing": text => text.replace(/\n[\s\S]*\n-----END/, "\n-----END"), "with bytes at the end": text => pem(/BEGIN (.*?)-/.exec(text)[1], Buffer.concat([Buffer.from(text.replace(/-----.*-----|\n/g, ""), "base64"), zero])),
   };
@@ -819,6 +819,7 @@ const rsaIds = {md5: 4, sha1: 5, sha256: 11, sha384: 12, sha512: 13};
 const algorithmOf = (key, hash) => key.jwk.kty === "OKP" ? tlv(0x30, ids.edwards) : key.jwk.kty === "EC" ? tlv(0x30, tlv(6, hex(keyIds[hash]))) : tlv(0x30, tlv(6, hex("2a864886f70d0101"), Buffer.from([rsaIds[hash]])), nothing);
 const nameOf = (...parts) => tlv(0x30, ...parts.map(([id, text, tag = 12]) => tlv(0x31, tlv(0x30, tlv(6, hex(id)), tlv(tag, Buffer.from(text))))));
 const extension = (last, value, ...critical) => tlv(0x30, tlv(6, Buffer.from([0x55, 0x1d, last])), ...critical, tlv(4, value));
+const otherNames = [tlv(0xa0, tlv(6, hex("2a03")), tlv(0xa0, nothing)), tlv(0xa3, nothing), tlv(0xa5, tlv(0xa0, tlv(12, zero)), tlv(0xa1, tlv(12, zero)))]; // Of kinds that have no text here.
 const time = text => tlv(text.length === 13 ? 23 : 24, Buffer.from(text));
 const parts = {version: tlv(0xa0, integer(2n)), serial: integer(4242n), issuer: nameOf(["550403", "issuer"]), subject: nameOf(["550406", "JP", 19], ["55040a", "Example, Inc."], ["550403", "日本"]), from: "260101000000Z", to: "20500228010203Z", extensions: []};
 const certify = (key, {hash = "sha256", algorithm = algorithmOf(key, hash), outer = algorithm, signature, subjectKey = key, validity, rest = [], ...changes} = {}) => {
@@ -970,7 +971,7 @@ const parsed = der => {
   while (der.length > 0) {
     const size = der[1] < 0x80 ? 0 : der[1] & 0x7f;
     const start = 2 + size, end = start + (size > 0 ? Number(number(der.subarray(2, start))) : der[1]);
-    if (der.length < 2 || size > 2 || end > der.length || ![1, 2, 3, 4, 5, 6, 12, 19, 23, 24, 0x30, 0x31, 0x82, 0xa0, 0xa1, 0xa3].includes(der[0])) throw new Error("no DER");
+    if (der.length < 2 || size > 2 || end > der.length || ![1, 2, 3, 4, 5, 6, 12, 19, 23, 24, 0x30, 0x31, 0x80, 0x81, 0x82, 0x86, 0xa0, 0xa1, 0xa2, 0xa3, 0xa5].includes(der[0])) throw new Error("no DER");
     const node = {tag: der[0], front: Buffer.alloc(0), value: der.subarray(start, end)};
     const inner = {3: 1, 4: 0}[node.tag] ?? (node.tag & 0x20 ? 0 : undefined);
     try {
@@ -1003,7 +1004,11 @@ test("reads keys and certificates with a changed structure only when Node.js doe
     }
   });
   curves["P-256"].ourKey = ours.createPublicKey(curves["P-256"].public);
-  const inputs = [[certify(curves["P-256"], {extensions}), crypto => der => describe(new crypto.X509Certificate(der))]];
+  // The numbers of a key, the constraints of names, and the places of revocation lists.
+  const [name, other] = [tlv(0x82, Buffer.from("a")), tlv(0x86, Buffer.from("b:"))];
+  const forms = [[35, tlv(0x80, Buffer.from("k")), tlv(0xa1, name, ...otherNames), tlv(0x82, Buffer.from([1]))], [30, tlv(0xa0, tlv(0x30, name, tlv(0x80, zero), tlv(0x81, Buffer.from([1])))), tlv(0xa1, tlv(0x30, other))],
+    [31, tlv(0x30, tlv(0xa0, tlv(0xa0, name, other)), tlv(0x81, Buffer.from([1, 6])), tlv(0xa2, name)), tlv(0x30, tlv(0xa0, tlv(0xa1, tlv(0x30, tlv(6, hex("550403")), tlv(12, Buffer.from("n"))))))]].map(([last, ...content]) => extension(last, tlv(0x30, ...content)));
+  const inputs = [extensions, ...forms.map(form => [extensions[0], form])].map(extensions => [certify(curves["P-256"], {extensions}), crypto => der => describe(new crypto.X509Certificate(der))]);
   for (const {publicKey, privateKey} of [odd[0], curves["P-256"], edwards]) {
     for (const [key, create, types] of [[publicKey, "createPublicKey", ["spki", "pkcs1"]], [privateKey, "createPrivateKey", ["pkcs8", "pkcs1", "sec1"]]]) {
       for (const type of types) {
@@ -1173,7 +1178,7 @@ test("names what it does not support", async () => {
   for (const name of ["infoAccess", "keyUsage"]) unsupported(() => certificate[name], name);
   for (const name of ["checkHost", "checkIssued", "checkPrivateKey", "toLegacyObject"]) unsupported(() => certificate[name](), name);
   await assert.rejects(ours.subtle.importKey("spki", strange.publicKey.export({type: "spki", format: "der"}), {name: "ECDSA", namedCurve: "P-256"}, true, ["verify"]), {name: "NotSupportedError", message: /elliptic curve/});
-  for (const tag of [0xa0, 0xa3, 0xa5]) unsupported(() => new ours.X509Certificate(certify(curves["P-256"], {extensions: [extension(17, tlv(0x30, tlv(tag, nothing)))]})).subjectAltName, "alternative name");
+  for (const name of otherNames) unsupported(() => new ours.X509Certificate(certify(curves["P-256"], {extensions: [extension(17, tlv(0x30, name))]})).subjectAltName, "alternative name");
   for (const algorithm of ["Ed25519", {name: "RSA-PSS"}]) await assert.rejects(ours.subtle.generateKey(algorithm, true, ["sign"]), {name: "NotSupportedError", message: /key generation/});
 });
 
@@ -1239,15 +1244,16 @@ const values = {
 };
 (async () => {
   const imported = await crypto.subtle.importKey("jwk", ${JSON.stringify(token.key)}, {name: "RSASSA-PKCS1-v1_5", hash: "SHA-256"}, true, ["verify"]);
-  values.web = [imported instanceof CryptoKey, await crypto.subtle.verify("RSASSA-PKCS1-v1_5", imported, Buffer.from(${JSON.stringify(token.signature)}, "base64url"), Buffer.from("header.payload"))];
+  values.web = [[globalThis, crypto.webcrypto].every(owner => imported instanceof owner.CryptoKey), await crypto.subtle.verify("RSASSA-PKCS1-v1_5", imported, Buffer.from(${JSON.stringify(token.signature)}, "base64url"), Buffer.from("header.payload"))];
   const hmac = await crypto.subtle.importKey("raw", Buffer.from("secret"), {name: "HMAC", hash: "SHA-256"}, true, ["sign"]);
   values.web.push(Buffer.from(await crypto.subtle.sign("HMAC", hmac, Buffer.from("x"))).toString("hex") === crypto.createHmac("sha256", "secret").update("x").digest("hex"));
+  values.web.push(await crypto.subtle.generateKey("Ed25519", true, ["sign"]).catch(error => error.message.includes("does not support")));
   console.log(JSON.stringify(values));
 })();
 `, {STAND_IN: "1"});
   assert.deepEqual(result, {
     steps: [false, false, true, true, false], now: true, right: true, wrong: false, names: [], hmac: true, confused: "ERR_CRYPTO_INVALID_KEY_OBJECT_TYPE", derived: true, types: [true, false, false],
-    constants: [6, -1, -2], scrypt: "The AWS Emulator's Lambda runtime does not support scrypt (crypto.scryptSync)", hash: "kept", same: true, spaced: [true, true], texts: texts.map(text => shortest(Buffer.from(text, "base64")).toString("base64url")), own: 1, web: [true, true, true],
+    constants: [6, -1, -2], scrypt: "The AWS Emulator's Lambda runtime does not support scrypt (crypto.scryptSync)", hash: "kept", same: true, spaced: [true, true], texts: texts.map(text => shortest(Buffer.from(text, "base64")).toString("base64url")), own: 1, web: [true, true, true, true],
   });
 });
 

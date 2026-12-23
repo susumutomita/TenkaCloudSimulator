@@ -5,7 +5,7 @@
 
 const http = require("node:http");
 const zlib = require("node:zlib");
-const {Readable} = require("node:stream");
+const {Readable, Writable} = require("node:stream");
 
 const address = "https://x.example/p?q=1";
 const post = (body, headers, more) => new Request(address, {method: "POST", body, headers, ...more});
@@ -37,6 +37,24 @@ const collect = async source => {
   const list = [];
   for await (const chunk of source) list.push(plain(chunk));
   return list;
+};
+// What both branches of a source see that enqueues and fails in one turn.
+const lastChunk = async split => {
+  const read = async branch => {
+    const seen = [];
+    seen.push(await outcome(async () => { for await (const chunk of branch) seen.push(plain(chunk)); }));
+    return seen;
+  };
+  let controller;
+  const late = split(new ReadableStream({start(one) { controller = one; }})).map(read);
+  await pause();
+  controller.enqueue(bytes("a"));
+  controller.error(new RangeError("broken"));
+  const early = split(new ReadableStream({async pull(one) {
+    one.enqueue(bytes("b"));
+    throw new RangeError("broken");
+  }}, {highWaterMark: 0})).map(read);
+  return Promise.all([...late, ...early]);
 };
 const form = (...entries) => {
   const result = new FormData();
@@ -127,7 +145,7 @@ const responses = {
     return [plainJson.status, plainJson.headers.get("content-type"), await plainJson.text(), typed.headers.get("content-type"), await typed.text()];
   },
   "Response.json refuses": () => outcomes(() => Response.json(undefined), () => Response.json(1n), () => Response.json(Symbol("a")), () => Response.json({}, {status: 204}), () => Response.json({}, {status: 600})),
-  "Response.redirect": () => outcomes(...[["https://x.example/n é"], ["https://x.example/n", 303], ["https://x.example/n", 200], ["/n"], [new URL(address), 308]].map(input => () => {
+  "Response.redirect": () => outcomes(...[["https://x.example/n é"], ["https://u é:p@x.example/n"], ["https://x.example/n", 303], ["https://x.example/n", 200], ["/n"], [new URL(address), 308]].map(input => () => {
     const response = Response.redirect(...input);
     return [response.status, response.headers.get("location"), response.body, response.type];
   })),
@@ -223,6 +241,25 @@ const contents = {
     return [first, response.bodyUsed, await outcome(() => response.text())];
   },
   "an iterable as a body": () => outcomes(...[["a", Buffer.from("b"), bytes("c")], []].map(list => () => new Response((async function* () { yield* list; })()).text())),
+  "a Node.js stream that somebody has read as a body": async () => {
+    const ways = {
+      none: () => {},
+      seen: readable => readable.once("readable", () => {}),
+      part: readable => new Promise(resolve => readable.once("data", () => resolve(readable.pause()))),
+      all: readable => readable.resume(),
+      destroyed: readable => readable.destroy(),
+    };
+    const make = async way => {
+      const readable = Readable.from([Buffer.from("a"), Buffer.from("b")]);
+      await way(readable);
+      await pause();
+      return readable;
+    };
+    return Promise.all(Object.values(ways).map(async way => {
+      const [one, two] = [await make(way), await make(way)];
+      return outcomes(() => new Response(one).text(), () => post(two, {}, {duplex: "half"}).text());
+    }));
+  },
   "an iterable with empty text as a body": async () => new Response((async function* () { yield* ["", "d"]; })()).text(),
   "an iterable with a number as a body": () => outcome(() => new Response((async function* () { yield 1; })()).text()).then(text => text.startsWith("ERR TypeError")),
   "a Node.js stream as a body": async () => [await new Response(Readable.from([Buffer.from("a"), Buffer.from("b")])).text(), new Response(Readable.from([])).headers.get("content-type")],
@@ -283,8 +320,8 @@ const forms = {
     () => multipart("--B", field, "", "a\r\nb", "--B--"),
     () => multipart("--B", `${field}; filename=""`, "", "", "--B--")),
   "formData of multipart text with a wrong frame": () => outcomes(
-    () => multipart("xxx--"), () => multipart(`--Bxx${field}`, "", "1", "--B--"), () => multipart("--Bx", field, "", "1", "--B--"), () => multipart("--B", "broken", field, "", "1", "--B--"), () => multipart("--B", "bro/ken: 1", field, "", "1", "--B--"),
-    () => post("--undefined--", {"content-type": "multipart/form-data"}).formData()),
+    () => multipart("xx--"), () => multipart("xxx--"), () => multipart(`--Bxx${field}`, "", "1", "--B--"), () => multipart("--Bx", field, "", "1", "--B--"), () => multipart("--B", "broken", field, "", "1", "--B--"), () => multipart("--B", "bro/ken: 1", field, "", "1", "--B--"),
+    () => multipart("0123----B", field, "", "1"), () => post("--undefined--", {"content-type": "multipart/form-data"}).formData()),
   "a File without a name in a form": async () => {
     const text = await new Response(form(["a", new File(["x"], "")])).text();
     return text.split("\r\n").slice(1, -2);
@@ -319,6 +356,15 @@ const requests = {
     .map(init => () => new Request(address, init).method)),
   "Request init": () => outcomes(...[null, undefined, 1, "a", {redirect: undefined, method: undefined, body: undefined, signal: undefined, headers: undefined}].map(init => () => new Request(address, init).method)),
   "Request methods": () => ["get", "post", "Put", "delete", "head", "options", "patch", "PATCH", "purge"].map(method => new Request(address, {method}).method),
+  "Request without CORS has a simple method": async () => {
+    const mode = "no-cors", hidden = new Request(address, {mode});
+    const inits = ["get", "HEAD", "post", "put", "DELETE", "options", "patch", "PURGE"].map(method => ({mode, method}));
+    return Promise.all([
+      ...[...inits, {mode, method: "PUT", headers: {"a b": "1"}}].map(init => reason(() => new Request(address, init).method)), reason(() => new Request(new Request(address, {method: "PUT"}), {mode})),
+      ...[{method: "PUT"}, {method: "PUT", mode: "cors"}].map(init => reason(() => { const {mode, method} = new Request(hidden, init); return [mode, method]; })),
+      ...["PUT", "POST"].map(method => reason(async () => (await fetch("data:,x", {mode, method})).text())),
+    ]);
+  },
   "Request addresses": () => outcomes(...[new URL(address), new String(address), "HTTPS://X.example/a b#c", {toString: () => address}, "/p", "", "https://u:p@x.example/", "https://u@x.example/", "mailto:a@b"].map(input => () => new Request(input).url)),
   "Request with an address that is wrong": () => {
     try {
@@ -367,7 +413,7 @@ const requests = {
     const seen = [];
     request.signal.addEventListener("abort", () => seen.push("event"));
     controller.abort("why");
-    return [request.signal === controller.signal, seen, ...[request, copy, clone, other].map(({signal}) => [signal.aborted, signal.reason ?? "none"])];
+    return [request.signal === controller.signal, clone.signal === request.signal, seen, ...[request, copy, clone, other].map(({signal}) => [signal.aborted, signal.reason ?? "none"])];
   },
   "Request with an aborted signal": () => failure(new Request(address, {signal: AbortSignal.abort()}).signal.reason),
 };
@@ -646,6 +692,12 @@ const streams = {
     controller.error(new RangeError("broken"));
     return Promise.all(reads);
   },
+  "tee gives both branches the chunk before a failure": () => lastChunk(source => source.tee()),
+  "Response.clone gives both bodies the chunk before a failure": () => lastChunk(source => {
+    const response = new Response(source);
+    const {body} = response.clone();
+    return [response.body, body];
+  }),
   "for await reads to the end and lets go": async () => {
     const source = counter(3);
     return [await collect(source), source.locked];
@@ -690,6 +742,17 @@ const streams = {
     return [reads, log, await collect(ReadableStream.from(["a", "b"])), await collect(ReadableStream.from("cd")), await collect(ReadableStream.from(stream([5]))), ...await outcomes(() => ReadableStream.from(1), () => ReadableStream.from(null), () => ReadableStream.from({}),
       () => collect(ReadableStream.from((async function* () { yield 1; throw new RangeError("broken"); })())))];
   },
+  "ReadableStream.from waits for the promises of an iterator": async () => {
+    const promise = Promise.resolve(1);
+    const failed = Promise.reject(new RangeError("broken"));
+    failed.catch(() => {});
+    const iterable = values => ({[Symbol.asyncIterator]: () => ({next: async () => values.length > 0 ? {value: values.shift(), done: false} : {done: true}})});
+    const read = async source => {
+      const {value} = await ReadableStream.from(source).getReader().read();
+      return value === promise ? "a promise" : value;
+    };
+    return outcomes(() => read([promise]), () => read(iterable([promise])), () => read(stream([promise])), () => read([failed]), () => read(iterable([failed])));
+  },
   "a start that is no function": () => outcome(() => new ReadableStream({start: 1})).then(text => text.startsWith("ERR TypeError")),
   "sources and strategies that are wrong": () => outcomes(() => new ReadableStream(null), () => new ReadableStream(1), () => new ReadableStream({pull: "a"}), () => new ReadableStream({cancel: {}}), () => new ReadableStream({type: "x"}), () => new ReadableStream({}, {highWaterMark: -1}), () => new ReadableStream({}, {highWaterMark: "a"}),
     () => new ReadableStream({}, {highWaterMark: "2"}).locked, () => new ReadableStream({}, {size: 1}), () => new ReadableStream({}, {highWaterMark: Infinity}).locked, () => new ReadableStream({}, null).locked, () => stream([]).getReader({mode: "x"}), () => stream([]).getReader({}).constructor.name, () => new ReadableStream({type: "bytes"}, {size: () => 1})),
@@ -728,6 +791,23 @@ const streams = {
     const failed = await new Promise(resolve => Readable.fromWeb(new ReadableStream({pull() { throw new RangeError("broken"); }})).on("error", error => resolve(failure(error))).resume());
     return [list, Buffer.isBuffer(chunk), String(chunk), failed];
   },
+  "Readable.fromWeb keeps the bytes of every view": async () => {
+    const views = [new Uint16Array([0x4443]), new DataView(Uint8Array.of(120, 97, 98, 120).buffer, 1, 2), Uint8Array.of(120, 99, 100).subarray(1)];
+    return (await collect(Readable.fromWeb(stream(views)))).join("");
+  },
+  "Readable.fromWeb with options": async () => {
+    const list = [{a: 1}, "b", 2, new Uint16Array([3])];
+    const objects = await collect(Readable.fromWeb(stream(list), {objectMode: true}).map(chunk => list.indexOf(chunk)));
+    const parts = [bytes("é").subarray(0, 1), bytes("é").subarray(1)];
+    const text = await collect(Readable.fromWeb(stream(parts), {encoding: "utf8"}));
+    const {readableHighWaterMark, readableObjectMode} = Readable.fromWeb(stream([]), {highWaterMark: 5});
+    const controller = new AbortController();
+    const stopped = outcome(() => collect(Readable.fromWeb(new ReadableStream(), {signal: controller.signal})));
+    controller.abort();
+    const source = stream([]);
+    const wrong = await outcomes(...[null, 1, [], {objectMode: 1}, {encoding: "x"}].map(options => () => Readable.fromWeb(source, options)));
+    return [objects, text, readableHighWaterMark, readableObjectMode, await stopped, wrong, source.locked, await outcome(() => collect(Readable.fromWeb(stream([{a: 1}]))))];
+  },
   "Readable.toWeb that is cancelled": async () => {
     const readable = Readable.from([Buffer.from("a"), Buffer.from("b"), Buffer.from("c")]);
     readable.on("error", () => {});
@@ -748,6 +828,21 @@ const streams = {
     };
     return [await make(readable => readable.destroy()), await make(readable => readable.destroy(new RangeError("broken"))), await make(readable => readable.push(null))];
   },
+  "Readable.toWeb of a source that is over": async () => {
+    const make = async (end, options) => {
+      const readable = new Readable({read() {}, ...options}).on("error", () => {}).resume();
+      end(readable);
+      await pause();
+      const reader = Readable.toWeb(readable).getReader();
+      return Promise.race([Promise.all([reader.read(), reader.closed]), pause().then(() => "waits")]);
+    };
+    const last = readable => readable.push(null);
+    const ended = Readable.from([]).resume();
+    await new Promise(resolve => ended.on("close", resolve));
+    const [unread, destroyed] = [Readable.toWeb(ended), new Readable({read() {}}).destroy()];
+    return [await make(last), await make(last, {autoDestroy: false}), await make(readable => readable.destroy()), await make(readable => readable.destroy(new RangeError("broken"))), await collect(Readable.toWeb(destroyed)), await outcome(() => new Response(unread)), String(await unread.cancel())];
+  },
+  "Readable.toWeb of other values": () => outcomes(...[stream(["a"]), new Response("a").body, new Writable(), {}, "a", undefined, null].map(value => () => Readable.toWeb(value))),
   "Readable.toWeb that is read late": async () => {
     const readable = new Readable({read() {}});
     const reader = Readable.toWeb(readable).getReader();
@@ -758,6 +853,23 @@ const streams = {
       chunks.push(plain((await reader.read()).value) ?? "end");
     }
     return chunks;
+  },
+  "Readable.fromWeb tells its source why it stops": async () => {
+    const seen = [];
+    const make = options => Readable.fromWeb(new ReadableStream({
+      pull(controller) { controller.enqueue(bytes("a")); },
+      cancel(reason) { seen.push(reason?.message ?? reason); },
+    }), options).on("error", () => {});
+    const controller = new AbortController();
+    make({signal: controller.signal});
+    controller.abort();
+    await pause();
+    make().destroy(new RangeError("why"));
+    await pause();
+    for await (const chunk of make()) if (chunk.length > 0) break;
+    make().destroy();
+    await pause();
+    return seen;
   },
   "Readable.fromWeb that is destroyed": async () => {
     const log = [];
@@ -776,21 +888,24 @@ const serve = (request, response) => {
   const chunks = [];
   request.on("data", chunk => chunks.push(chunk));
   request.on("end", () => {
-    const {pathname, searchParams} = new URL(request.url, "http://server");
+    const {pathname, searchParams} = new URL(`http://server${request.url}`);
     const body = Buffer.concat(chunks);
-    const encoded = {gzip: zlib.gzipSync, "X-GZip": zlib.gzipSync, deflate: zlib.deflateSync, raw: zlib.deflateRawSync, br: zlib.brotliCompressSync, "deflate, gzip": text => zlib.gzipSync(zlib.deflateSync(text))};
+    const encoded = new Map(Object.entries({gzip: zlib.gzipSync, "X-GZip": zlib.gzipSync, deflate: zlib.deflateSync, raw: zlib.deflateRawSync, br: zlib.brotliCompressSync, "deflate, gzip": text => zlib.gzipSync(zlib.deflateSync(text))}));
+    response.setHeader("content-type", "text/plain");
     if (searchParams.has("status")) {
       const [status, location] = [searchParams.get("status"), searchParams.get("to")];
       response.statusCode = Number(status);
       if (location !== null) response.setHeader("location", location);
       response.setHeader("content-encoding", "gzip");
-      return response.end("moved");
+      return response.end(Buffer.from("moved")); // With text, Node.js would write the headers in UTF-8.
     }
     if (pathname === "/encoded") {
       const name = searchParams.get("as");
       response.setHeader("content-encoding", name === "raw" ? "deflate" : name);
       const text = searchParams.get("text");
-      return response.end(text === null ? encoded[name]("packed text") : text);
+      const encode = text === null ? encoded.get(name) : text => text;
+      if (typeof encode !== "function") throw new Error(`unknown encoding ${name}`);
+      return response.end(encode(text ?? "packed text"));
     }
     if (pathname === "/status") {
       response.statusCode = Number(searchParams.get("code"));
@@ -816,6 +931,19 @@ const reason = async run => {
   } catch (error) {
     return [failure(error), error.message, ...(error.cause ? [error.cause.message] : [])];
   }
+};
+
+// Goes to the same origin, to another one, and to another one and back, also
+// with credentials in the address.
+const crossing = mode => {
+  const other = origin.replace("127.0.0.1", "localhost");
+  const [own, foreign] = [origin, other].map(address => address.replace("//", "//u:p@"));
+  return ["/next", `${other}/next`, redirect(302, `${origin}/next`).replace(origin, other), `${own}/next`, `${foreign}/next`, redirect(302, "/next").replace(origin, own), redirect(302, `${own}/next`).replace(origin, other)].map(to => reason(async () => {
+    const response = await fetch(redirect(302, to), {mode});
+    const {type, status, statusText, ok, url, redirected, body} = response;
+    const [clone, text] = [response.clone().type, await response.text()];
+    return [type, clone, status, statusText, ok, url.replace(other.slice(7), "OTHER").replace(origin.slice(7), "OWN"), redirected, body === null, text.length > 0, text.includes("authorization")];
+  }));
 };
 
 const fetches = {
@@ -878,18 +1006,37 @@ const fetches = {
   },
   "fetch joins the address of a redirect": async () => {
     const seen = [];
-    for (const to of ["next", "?a=b=c&d", "../up", "./a/./b/..", `${origin.replace("http:", "")}/other`, `${origin}/a b?c d`, "#part"]) {
+    for (const to of ["next", "?a=b=c&d", "../up", "./a/./b/..", "http:/end", "HTTP:end", "http:?q", "http:ftp://x", `${origin.replace("http:", "")}/other`, `${origin}/a b?c d`, "#part"]) {
       const response = await fetch(`${origin}/redirect/../redirect?status=302&to=${encodeURIComponent(to)}`, {redirect: to.startsWith("#") ? "manual" : "follow"});
-      seen.push(response.url.slice(origin.length), (await response.text()).slice(0, 40));
+      seen.push(response.url.slice(origin.length), response.status === 200 ? (await response.text()).slice(0, 40) : response.headers.get("location"));
     }
     return seen;
   },
+  "fetch reads a backslash in an address as a slash": async () => {
+    const other = origin.replace("http://127.0.0.1", "localhost"), secret = `u:p@${other}`;
+    const seen = [];
+    for (const to of ["\\n", "a\\b\\..\\c?d\\e", "?a=b\\c", "http:\\n", "\\", "/\\", "ftp:\\n", ...["/\\", "\\/", "\\\\", "http:\\\\", "http:/\\"].map(start => `${start}${other}\\n?a\\b#c\\d`), `/\\${secret}/n`, `\\\\${secret}/n`]) {
+      seen.push(await reason(async () => {
+        const {type, url, status} = await fetch(redirect(302, to));
+        return [type, url.replace(other, "OTHER"), status];
+      }));
+    }
+    const answer = await fetch(`${origin.replaceAll("/", "\\")}\\a\\b?c\\d`);
+    return [seen, answer.url, (await answer.json()).url, await (await fetch("data:,a\\b")).text(), Response.redirect("https:\\\\x.example\\a#\\").headers.get("location")];
+  },
+  "an address with space around it": () => Promise.all(["\0 \t\nhttp://x.example/a\u001f \r", "http://x.example/a\u00a0 ", "http://x.example/a?b\u3000", "http://x.example/a#\ufeff", "\u3000http://x.example/a", "\ufeffhttp://x.example/a"].map(to => reason(() => new Request(to).url))),
+  "fetch reads the address of a redirect as UTF-8": () => Promise.all(["/\u65e5\u672c", "\u3042/..//\u00fc?q=\u00e9&r=\ud83d\ude00#\u3042", `//u\u00e9@${origin.slice(7)}/Z\u00fcrich/\u3042`, "/\ufeffa", "\ufeffa", "/\u65e5\u3000", "/a\u00a0", "/%E6%97%A5"].map(to => reason(async () => {
+    const response = await fetch(redirect(302, Buffer.from(to).toString("latin1")), {mode: "same-origin"});
+    return [response.url.replace(origin.slice(7), "OWN"), (await response.json()).url];
+  }))),
   "fetch drops credentials for another origin": async () => {
     const other = redirect(302, "/next").replace("127.0.0.1", "localhost");
     const response = await fetch(redirect(302, other), {headers: {authorization: "t", cookie: "c", "proxy-authorization": "p", "x-kept": "1"}});
     const {headers} = await response.json();
     return ["authorization", "cookie", "proxy-authorization", "x-kept"].map(name => headers[name] ?? "none");
   },
+  "fetch tells that an answer comes from another origin": () => Promise.all(["cors", "same-origin"].flatMap(crossing)),
+  "fetch hides an answer from another origin without CORS": () => Promise.all(crossing("no-cors")),
   "fetch and other redirects": () => Promise.all([
     [redirect(302, "/next"), {redirect: "manual"}], [redirect(302, "/next"), {redirect: "error"}], [redirect(302)], [redirect(302), {redirect: "error"}], [redirect(302, "http://")], [redirect(302, "ftp://x/")], [redirect(300, "/next")], [redirect(304, "/next")], [redirect(302, `${origin.replace("//", "//u:p@")}/next`)], [redirect(302, `${origin.replace("//127.0.0.1", "//u:p@localhost")}/next`)],
     [redirect(307, "/next"), {method: "POST", body: stream([bytes("a")]), duplex: "half"}], [redirect(307, "/next"), {method: "POST", body: Readable.from([Buffer.from("n")]), duplex: "half"}], [redirect(303, "/next"), {method: "POST", body: stream([bytes("a")]), duplex: "half"}],
@@ -897,6 +1044,7 @@ const fetches = {
     const response = await fetch(...input);
     return [response.status, response.type, response.redirected, response.headers.get("location")];
   }))),
+  "fetch gives up after twenty redirects to the scheme alone": () => Promise.all(["http:", "http:#part"].map(to => reason(() => fetch(redirect(302, to))))),
   "fetch gives up after twenty redirects": async () => {
     let path = "/end";
     const steps = [];
@@ -931,6 +1079,33 @@ const fetches = {
     after.abort();
     return [...results, await outcome(() => response.text()), copied];
   },
+  // The signal aborts some steps of promises after the end of the body.
+  "fetch and a signal that aborted before": () => outcomes(...["data:,x", origin].flatMap(url => [{}, {method: "POST", body: new ReadableStream(), duplex: "half"}].map(init => async () => (await fetch(url, {...init, signal: AbortSignal.abort(new RangeError("why"))})).status))),
+  "fetch and a signal that aborts as the request body ends": () => outcomes(...Array.from({length: 16}, (_, steps) => async () => {
+    const controller = new AbortController();
+    const body = new ReadableStream({async pull(source) {
+      source.close();
+      for (let step = 0; step < steps; step++) await undefined;
+      controller.abort(new RangeError("why"));
+    }}, {highWaterMark: 0});
+    return (await fetch(origin, {method: "POST", duplex: "half", body, signal: controller.signal})).status;
+  })),
+  "fetch and a signal that aborts between two reads": async () => {
+    const seen = [];
+    for (const time of [0, 20]) {
+      const controller = new AbortController();
+      const reader = (await fetch(origin, {signal: controller.signal})).body.getReader();
+      seen.push(plain((await reader.read()).value).slice(0, 9));
+      if (time) await new Promise(resolve => setTimeout(resolve, time));
+      controller.abort(new RangeError("why"));
+      seen.push(await outcome(() => reader.read()), await outcome(() => reader.closed));
+    }
+    const late = new AbortController();
+    const reader = (await fetch(origin, {signal: late.signal})).body.getReader();
+    const ends = [await reader.read(), await reader.read()].map(({done}) => done);
+    late.abort();
+    return [...seen, ends, await reader.read(), await outcome(() => reader.closed)];
+  },
   "fetch and a signal with a reason after the answer": async () => {
     const controller = new AbortController();
     const response = await fetch(origin, {signal: controller.signal});
@@ -953,10 +1128,33 @@ const fetches = {
     const response = await fetch(input);
     return [response.status, response.statusText, response.headers.get("content-type"), response.type, response.redirected, response.url, await response.text(), await outcome(() => response.text())];
   })),
+  "fetch of data addresses with other text than ASCII": () => outcomes(...["data:text/plain,こんにちは", "data:,é%C3%A9%ffÿ\x01\x7f#é", "data:text/x;a=あ,b", "data:,😀\ud800"].map(input => async () => {
+    const response = await fetch(input);
+    return [response.url, new Request(input).url, response.headers.get("content-type"), Buffer.from(await response.arrayBuffer()).toString("hex")];
+  })),
+  "addresses lose their tabs and line ends": async () => {
+    const texts = ["data:text/plain,a\nb\tc\rd%0Ae", "data:text/plain;\n base64,aG\r\nk=", "da\nta:,x\n"];
+    const answers = await Promise.all(texts.map(async text => {
+      const response = await fetch(text);
+      return [response.url, response.headers.get("content-type"), await response.text()];
+    }));
+    return [answers, new Request("http://x.ex\nample/a\tb?c\r\nd#e\nf").url, Response.redirect("https://x.example/a\nb").headers.get("location")];
+  },
   "fetch sends what the options of a cache need": () => Promise.all([{cache: "no-store"}, {cache: "reload"}, {cache: "no-cache"}, {cache: "force-cache"}, {headers: {range: "bytes=0-1"}}, {method: "POST", body: "é"}, {method: "POST"}, {method: "DELETE"}, {method: "DELETE", body: "é"}].map(async init => {
     const {headers} = await (await fetch(origin, init)).json();
     return ["pragma", "cache-control", "accept-encoding", "content-length"].map(name => headers[name] ?? "none");
   })),
+  "fetch and a content-length of the caller": async () => {
+    const seen = [];
+    for (const [method, body] of [["GET"], ["POST"], ["POST", "abc"], ["POST", ""], ["DELETE"], ["DELETE", "abc"], ["PUT", () => stream([bytes("a"), bytes("bc")])]]) {
+      for (const length of ["3", "5", "text", ""]) seen.push(await reason(async () => {
+        const response = await fetch(origin, {method, body: typeof body === "function" ? body() : body, duplex: "half", headers: {"content-length": length}});
+        const {headers, body: sent} = await response.json();
+        return [method, sent, headers["content-length"] ?? "none"];
+      }));
+    }
+    return [...seen, await told("/", {method: "DELETE", body: "abc", headers: {"content-length": "0"}})];
+  },
   "fetch sends a body that fails": async () => {
     const wrong = new RangeError("broken");
     return reason(() => fetch(origin, {method: "POST", body: stream([bytes("a")], wrong), duplex: "half"}));

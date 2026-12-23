@@ -6,7 +6,7 @@ const targetPrefix = 'com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101';
 const mediaType = 'application/x-amz-json-1.1';
 
 // The lookup attributes the simulator accepts. ResourceType and ResourceName
-// are refused by the server because no resources are recorded.
+// are refused by the server because few operations record resources.
 export const CLOUDTRAIL_LOOKUP_KEYS = Object.freeze(['EventName', 'EventSource', 'ReadOnly', 'Username', 'EventId', 'AccessKeyId']);
 
 const object = value => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -30,12 +30,13 @@ export function cloudTrailEventRows(body) {
     if (!object(event) || typeof event.EventId !== 'string' || event.EventId === '' || typeof event.EventName !== 'string' ||
         typeof event.EventSource !== 'string' || typeof event.EventTime !== 'number' || !Number.isFinite(event.EventTime) ||
         typeof event.CloudTrailEvent !== 'string' || (event.ReadOnly !== 'true' && event.ReadOnly !== 'false') ||
-        (event.Username !== undefined && typeof event.Username !== 'string')) throw invalid();
+        (event.Username !== undefined && typeof event.Username !== 'string') || !Array.isArray(event.Resources) ||
+        !event.Resources.every(item => object(item) && typeof item.ResourceType === 'string' && typeof item.ResourceName === 'string')) throw invalid();
     let record;
     try { record = JSON.parse(event.CloudTrailEvent); } catch { throw invalid(); }
     if (!object(record) || (record.errorCode !== undefined && typeof record.errorCode !== 'string')) throw invalid();
     return Object.freeze({id:event.EventId, name:event.EventName, source:event.EventSource, time:new Date(event.EventTime * 1000).toISOString(),
-      user:event.Username ?? '', readOnly:event.ReadOnly === 'true', errorCode:record.errorCode ?? '', record:event.CloudTrailEvent});
+      user:event.Username ?? '', readOnly:event.ReadOnly === 'true', errorCode:record.errorCode ?? '', resources:Object.freeze(event.Resources.map(item => Object.freeze({type:item.ResourceType, name:item.ResourceName}))), record:event.CloudTrailEvent});
   });
   if (new Set(events.map(event => event.id)).size !== events.length) throw invalid();
   return {events:Object.freeze(events), next:body.NextToken};

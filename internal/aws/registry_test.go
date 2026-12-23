@@ -249,7 +249,7 @@ func TestTheRelaySplitsALayer(t *testing.T) {
 	const start = "/v2/tides/blobs/uploads/"
 	var stored bytes.Buffer
 	var seen []string
-	next, full, host := 0, false, tideRegistry+":45489"
+	next, full, away, host := 0, false, false, tideRegistry+":45489"
 	registry, err := tideEmulator(t, tideRegistry+":45489/tides", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		seen = append(seen, fmt.Sprintf("%s %s %d%s", r.Method, r.URL, len(body), r.Header.Get("Content-Range")))
@@ -259,7 +259,9 @@ func TestTheRelaySplitsALayer(t *testing.T) {
 		}
 		stored.Write(body)
 		next++
-		w.Header().Set("Location", start+"part-"+strconv.Itoa(next))
+		if w.Header().Set("Location", start+"part-"+strconv.Itoa(next)); away {
+			w.Header().Set("Location", "/2015-03-31/functions/tides")
+		}
 		w.Header().Set("Range", "0-"+strconv.Itoa(stored.Len()-1))
 		w.WriteHeader(http.StatusCreated)
 	}).registry(t.Context(), "us-east-1")
@@ -303,6 +305,12 @@ func TestTheRelaySplitsALayer(t *testing.T) {
 	if w := send("PATCH", start+"a", "", bytes.NewReader(layer)); w.Code != http.StatusCreated || !bytes.Equal(stored.Bytes(), layer) {
 		t.Errorf("%d under the name in AWS, %v", w.Code, seen)
 	}
+	// No answer leads the relay to another API behind the same endpoint.
+	away = true
+	if w := send("PATCH", start+"a", "", bytes.NewReader(layer[:9<<20])); w.Code != http.StatusCreated || !slices.Equal(seen, []string{"PATCH " + start + "a 8388608", "PATCH " + start + "a 1048576"}) {
+		t.Errorf("%d after an answer with another path, %v", w.Code, seen)
+	}
+	away = false
 	// A refused part ends the upload.
 	full = true
 	if w := send("PATCH", start+"a", "", bytes.NewReader(layer)); w.Code != http.StatusRequestEntityTooLarge || len(seen) != 2 {

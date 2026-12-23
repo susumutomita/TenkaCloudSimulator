@@ -661,7 +661,10 @@ func TestNobodyStoresFilesWhileAnotherDeploymentRemovesThem(t *testing.T) {
 			return false
 		})
 		got := s.ask(t, kind, properties, deploymentProperties())
-		<-other
+		if other == nil {
+			t.Fatalf("%s: the old place was not listed", kind)
+		}
+		soon(t, "the other deployment", other)
 		last := 0
 		for i, call := range s.calls {
 			if strings.Contains(call, "DELETE /dst/web/") {
@@ -1304,6 +1307,31 @@ func TestPermissionChecksAreBatched(t *testing.T) {
 	resources[simulatedResources] = objectARN("src", "x")
 	if err := d.allowed(t.Context(), "s3:PutObject", "", resources...); err == nil {
 		t.Error("the last batch was not checked")
+	}
+}
+
+// Somebody else can store files at the place after the answer. A deletion that is
+// still under way then would remove them.
+func TestAFailedDeploymentAnswersAfterItsLastRequest(t *testing.T) {
+	s := newDeploymentStage(t)
+	s.during("DELETE_IN_PROGRESS")
+	s.buckets["dst"]["web/index.html"] = "value"
+	s.status["DELETE /dst/web/old.txt"] = http.StatusInternalServerError
+	var ended atomic.Bool
+	both, handler := make(chan struct{}), s.server.Config.Handler
+	s.server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "DELETE /dst/web/old.txt":
+			<-both
+		case "DELETE /dst/web/index.html":
+			close(both)
+			time.Sleep(300 * time.Millisecond) // The other deletion fails in this time.
+			defer ended.Store(true)
+		}
+		handler.ServeHTTP(w, r)
+	})
+	if got := s.ask(t, "Delete", deploymentProperties("RetainOnDelete", "false"), nil); got.Status != "FAILED" || !ended.Load() || len(s.buckets["dst"]) != 2 {
+		t.Errorf("%+v before the last answer, left %q", got, s.buckets["dst"])
 	}
 }
 

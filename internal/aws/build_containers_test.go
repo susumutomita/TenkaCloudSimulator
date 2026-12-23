@@ -264,6 +264,21 @@ func TestBuildHostRunsCommandsForTheRole(t *testing.T) {
 	if code := run("sleep 30 & echo back", nil, nil); code != 0 || time.Since(begun) > 10*time.Second {
 		t.Errorf("%d after %v", code, time.Since(begun))
 	}
+	// The scripts of the log share a shell until one ends it or brings an
+	// environment. A script with a writer has its own.
+	for i, step := range []struct {
+		script string
+		env    map[string]string
+		code   int
+	}{{"kept() { return 6; }", nil, 0}, {"kept", nil, 6}, {"kept; exit $(($? + 1))", nil, 7}, {"kept", nil, 127}, {"kept() { return $CODE; }", map[string]string{"CODE": "8"}, 0}, {"kept", nil, 8}, {"kept", map[string]string{"CODE": "9"}, 127}, {"exec 3>&1", nil, 0}, {"echo >&3", nil, 0}} {
+		if code := run(step.script, step.env, nil); code != step.code {
+			t.Errorf("step %d: exit status %d instead of %d", i, code, step.code)
+		}
+	}
+	run("kept() { return 6; }", nil, nil)
+	if code := run("kept", nil, io.Discard); code != 127 {
+		t.Errorf("exit status %d of a script with a writer", code)
+	}
 	// The credential endpoint answers the build's token only.
 	fetch := `curl --silent --write-out ' %{http_code}' --header "Authorization: $TOKEN" "$URI"`
 	out.Reset()
@@ -461,6 +476,23 @@ func TestBuildHostLeadsNamesToLocalServices(t *testing.T) {
 	if leaf, err := x509.ParseCertificate(certificate.Certificate[0]); err != nil || leaf.VerifyHostname("sea.example.test") == nil {
 		t.Error("the certificate holds for an unmapped name")
 	}
+	status := func(proxy http.Handler, name string) int {
+		w := httptest.NewRecorder()
+		proxy.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "https://"+name+"/", nil))
+		return w.Code
+	}
+	if got := status(proxy, "sea.example.test"); got != http.StatusMisdirectedRequest {
+		t.Errorf("an unmapped name: HTTP %d", got)
+	}
+	if err := os.WriteFile(ca, []byte(authority), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if proxy, err = h.builds.hostProxy(); err != nil {
+		t.Fatal(err)
+	}
+	if got := status(proxy, "sky.example.test"); got != http.StatusBadGateway {
+		t.Errorf("a service with a certificate of another CA: HTTP %d", got)
+	}
 }
 
 func TestBuildLogEvents(t *testing.T) {
@@ -504,6 +536,15 @@ func TestBuildLogEvents(t *testing.T) {
 				t.Errorf("a part of %d bytes shows a hidden value", len(event.Message))
 			}
 		}
+	}
+	// The braces of a JSON secret say nothing, but a value of signs alone does.
+	batches = nil
+	l.hide("{\n  \"pin\": \"four\"\n}\n")
+	l.hide("--!--\n")
+	_, _ = l.Write([]byte("if x { y }\n  \"pin\": \"four\"\n--!--\n"))
+	l.close()
+	if len(batches) != 1 || len(batches[0]) != 3 || batches[0][0].Message != "if x { y }\n" || batches[0][1].Message != "***\n" || batches[0][2].Message != "***\n" {
+		t.Errorf("%+v", batches)
 	}
 	silent := newBuildLog(func([]LogsInputEvent) { t.Error("a disabled log was sent") }, false)
 	silent.line("text")

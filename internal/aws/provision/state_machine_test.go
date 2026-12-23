@@ -162,6 +162,7 @@ func TestDefinitionsTheOwnerCanRunStayAsTheyAre(t *testing.T) {
 		"other tasks":            {flow(`"DefinitionString":` + quoted(other)), Types},
 		"a file":                 {flow(`"DefinitionS3Location":{"Bucket":"b","Key":"k"}`), Types},
 		"text that is not JSON":  {flow(`"DefinitionString":"{"`), Types},
+		"a call without a text":  {flow(`"DefinitionString":{"Fn::Sub":[]}`), Types},
 		"data after the machine": {flow(`"DefinitionString":` + quoted(strings.Replace(other, "'c'", "c", 1)+"{}")), Types},
 		"the owner's own type":   {flow(`"DefinitionString":` + quoted(taskHead+"aws"+taskTail+"archive"+taskEnd)), []string{roleType}},
 	} {

@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "996de80c4212e6b32278cca219d9dd4cae7a7df6",
+  "base_sha": "9573796d4ae63e21d872cd7e4e5ce12506692317",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "9c81b58d0ece933922466e5e49669413ef1b3a4d211dfc7fffab1442c49b4a57",
+      "sha256": "15e12e9f33d60a3ea51c50ff691ea56d50926927f8a8b702a8e0f3b2796df450",
       "disposition": "formal-infrastructure",
       "reason": "Runs the tests of the timers.",
       "models": []
@@ -245,7 +245,7 @@
     },
     {
       "path": "cmd/simulator/main.go",
-      "sha256": "d3d5e8b63e06b8580df8420a185a09dd87382026683ceb75e26153151aad36db",
+      "sha256": "f3ec46a0ab44596d10b3fbd223e8a6dac2aec345eb1d8023907b500e0604d0d9",
       "disposition": "modeled",
       "reason": "Completes the options of a start that names only the emulator, before the existing admission checks.",
       "models": [
@@ -387,7 +387,7 @@
     },
     {
       "path": "docs/aws-service-routing.md",
-      "sha256": "2ab2e94b16cb9d614f010706247fd41cc40d7a7cd24281b16c5002d911f28f0c",
+      "sha256": "aef1cc5e815aa3f2397a87c4dfeb30fa499a9dd82fa7cb29802cf4ff671db426",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -408,14 +408,14 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "0c52b85b7d063ba1ff3270f4026396c64d89774bb2145aff044e0f43f1613f9b",
+      "sha256": "fb4901c6bb4022d96ae6b2a54fc5da20ee06753f50d5ce2425a4ac2667df6a5b",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "17d2060fef8a264b7beccadd37b429fb89bdc6d53ad064a9cefb36701179d062",
+      "sha256": "8ac7509287326fcc564bf63a08b731481bdc5e8b36642bab71f070aff7fbb723",
       "disposition": "formal-infrastructure",
       "reason": "Adds the new files to the scopes of their models and names what the models leave out.",
       "models": []
@@ -499,7 +499,7 @@
     },
     {
       "path": "internal/aws/build_host.go",
-      "sha256": "447c5a8fbf24d234e88e33e2f5ecaccf22b9ae4f1df35a086f4e9da02ad9e85b",
+      "sha256": "fb257d8bf9624a921b9a374827ec14b13e050aadc43645946b8c1825d7bb0983",
       "disposition": "modeled",
       "reason": "Knows the distributions that have a name.",
       "models": [
@@ -563,7 +563,7 @@
     },
     {
       "path": "internal/aws/cloudfront_names_test.go",
-      "sha256": "41001fda3150e1ffab158af486a196b585c58e2eecc8e6264a1774937c86a773",
+      "sha256": "b9c14e6c4d927828b5153bc6d16ee41b2e2f6a3155b52d01850881be450749ee",
       "disposition": "modeled",
       "reason": "Exercises the ID of a WAF resource next to the name of a distribution, and distributions without a name.",
       "models": [
@@ -802,7 +802,7 @@
     },
     {
       "path": "internal/aws/function_containers.go",
-      "sha256": "f235dffe3cc77fbf798bd8931ef18e51bdc077d97cbff5d7404b07abeb00b0ed",
+      "sha256": "34cb2c579696eb6d264f3cc363c73cfa361fc19f59a3d93bd464314d778711c3",
       "disposition": "modeled",
       "reason": "Waits until the image is built.",
       "models": [
@@ -828,7 +828,7 @@
     },
     {
       "path": "internal/aws/function_containers_test.go",
-      "sha256": "4768ea0b5574eb4940debfd81de44dac1b94afa85f7a81ff041fb9e45f803826",
+      "sha256": "9ececfa701a2918844a69ffbd907f37f46d0f6a2a84fe7ec422833ef4322cc65",
       "disposition": "modeled",
       "reason": "Waits for the end of the first event before it fills every place.",
       "models": [
@@ -854,7 +854,7 @@
     },
     {
       "path": "internal/aws/function_egress.go",
-      "sha256": "b90f6467944b1118702b6c86133ae378718d0b903c4fb1591771b774ce29c3f1",
+      "sha256": "c23ee7d3a61db7d830e60aceeb5d37f5d16582d97f99a56c9fb3f727e700568e",
       "disposition": "modeled",
       "reason": "Sends a refused metric of a function again, if the policies of its role allow the namespace. Checks the setting for every other public host.",
       "models": [
@@ -892,7 +892,7 @@
     },
     {
       "path": "internal/aws/function_egress_test.go",
-      "sha256": "559cd02d94a3d71597b5e0f88364ee771ede170fa8df5837055239157381285f",
+      "sha256": "1de852786e6d4e90b37e66f15af573ec4acd239e1870ac1c4442c91fbef575ac",
       "disposition": "modeled",
       "reason": "Exercises allowed, refused and unclear namespaces, and the setting for public hosts.",
       "models": [
@@ -1103,7 +1103,7 @@
     },
     {
       "path": "internal/aws/provision/node_egress.cjs",
-      "sha256": "932160f4a48efc33a27bc4016420de86b99e82ba02a9989692f096a4ef6923f7",
+      "sha256": "08df642e6c25ec467624bba5d77c0d5ed33a79c0059228097d2cb728603f8be0",
       "disposition": "modeled",
       "reason": "Hands a refused metric to Tenka and keeps the first answer otherwise. A setting lets every other public host through.",
       "models": [
@@ -1323,7 +1323,7 @@
     },
     {
       "path": "internal/aws/provision_channel.go",
-      "sha256": "d80d7721723f8e7dc37631946a4aa5bd9c98d61ef190c7dc70b6c5d12a4dfc7c",
+      "sha256": "11a6e63badaf78944c59508b3443842e56dd913b0e3e903db85cde9d67e06f0c",
       "disposition": "modeled",
       "reason": "Answers for the additional resource, and knows the distributions that have a name. It calls no service.",
       "models": [
@@ -1363,7 +1363,7 @@
     },
     {
       "path": "internal/aws/provision_stacks.go",
-      "sha256": "325cb6ff9ef1aae4bcf281c67b2c4688352ae9872fde06547b62e779e4490721",
+      "sha256": "435b89770f35b380d18d6c02e13563f36163aef1c4f492c9490fef45197038b9",
       "disposition": "modeled",
       "reason": "Prepares a layer without its native modules, and knows the distributions that have a name.",
       "models": [
@@ -1401,7 +1401,7 @@
     },
     {
       "path": "internal/aws/provision_stacks_test.go",
-      "sha256": "8cc7bd884f87f1c03b47cd234fa12dfd27a2675afa76e0c418b672167a5ee01c",
+      "sha256": "b5b18349458e25530721cea1917c7aa80e6b02fbba59a7d3e07833e9f88ca99a",
       "disposition": "modeled",
       "reason": "Expects the package before the handler of a prepared function.",
       "models": [
@@ -1427,7 +1427,7 @@
     },
     {
       "path": "internal/aws/provision_web_acl.go",
-      "sha256": "22961ff256a5976b9284edc94591001db4855d5e002902237de4c70ac82a721d",
+      "sha256": "4d8a17d2787c8583075d542ee9d2d2356e7ca9678db554f57de604637c2bad75",
       "disposition": "modeled",
       "reason": "Reads the ID of a WAF resource from its reference.",
       "models": [
@@ -1479,7 +1479,7 @@
     },
     {
       "path": "internal/aws/repeated_request.go",
-      "sha256": "93cb95223e9a4b1ca666880c386f0e8a07c4c2db8cfee4a0ed93b0584dc1a7d7",
+      "sha256": "38297a15ed05fb4d19cf0fa349766b059d239e6347cc2286cd9aaf446b89549f",
       "disposition": "modeled",
       "reason": "Reads one more condition key from a request, and recognizes a refusal that names no resource.",
       "models": [
@@ -1504,7 +1504,7 @@
     },
     {
       "path": "internal/aws/repeated_request_test.go",
-      "sha256": "803b5b0959d5578fdd1dc6cee5e8612a3218754eb744764edd7a1ba95fd486fb",
+      "sha256": "8dd6a10eab728c1cac9d1da6d2f540dc576cd38a4f60b6642532cf0cb67a861e",
       "disposition": "modeled",
       "reason": "Exercises the condition key in both protocols, unclear requests and denials.",
       "models": [
@@ -1617,7 +1617,7 @@
     },
     {
       "path": "internal/aws/service_routes.go",
-      "sha256": "d711958c785ec94e171327c5ac967c4ecdeb60e44dc90c6a1d7be3e6049144e2",
+      "sha256": "af5825906a3867fe61739f90775331f264278c8f7b053fc53f3ed4b4218283ed",
       "disposition": "modeled",
       "reason": "Holds the additional settings. The owner of a request stays the same.",
       "models": [
@@ -1680,7 +1680,7 @@
     },
     {
       "path": "internal/aws/stand_in_role_test.go",
-      "sha256": "0ebcaaecd9b0291e8eca0ea03eec9de652864e3c88cad56ac84d304f08ff4a14",
+      "sha256": "2d87912ebfa9c3060610d0449b6818490d58d0e92806ffcb320c675d965f50c2",
       "disposition": "modeled",
       "reason": "Refuses an action without a resource as the emulator does, and changes a stack during the evaluation.",
       "models": [
@@ -2172,14 +2172,14 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "a51efa2c1ee38c00adfc6a0df3a5606ec07c9669e851596a6fef369c092933f6",
+      "sha256": "2818e325ea2417938329f2fa026aad5738bae35fb03e4ccd5d9eec37972fce46",
       "disposition": "formal-infrastructure",
       "reason": "Requires the new files in the scopes of their models.",
       "models": []
     },
     {
       "path": "test/ci/release_pipeline.py",
-      "sha256": "e2322134c5b28efef100799d77f3ec39a0038362ca9372958ffcd8d5d39cc22e",
+      "sha256": "dddf7c7c8816e985712e123bf482dcb9ab32a62c935af22df4a881b7db3dd4a0",
       "disposition": "test-support",
       "reason": "Names one more quick test of the workflow.",
       "models": []
@@ -2193,7 +2193,7 @@
     },
     {
       "path": "test/lambda/node-egress.test.mjs",
-      "sha256": "6795a53abb0ccea6cd2ef5f7268d57728bdc07390c1032d4f9a1b5f4a133014c",
+      "sha256": "2e00d4a20fab813b690faaaa32595dff477a53ba562cc0fd478f8298f518f2b0",
       "disposition": "test-support",
       "reason": "Exercises the refused metric.",
       "models": []

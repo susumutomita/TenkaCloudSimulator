@@ -138,6 +138,15 @@ const only = ({value}) => {
   if (!part || rest.length > 0) throw new Broken();
   return part;
 };
+// Reads parts that can be missing, each with its tag and its reader, in this order.
+const optional = (parts, forms) => {
+  let at = 0;
+  for (const part of parts) {
+    at = forms.findIndex(([tag], index) => index >= at && tag === part.tag) + 1;
+    if (at === 0) throw new Broken();
+    forms[at - 1][1](part);
+  }
+};
 // The digits of a number have no needless byte in front.
 function integer(part) {
   const value = inside(part, 2);
@@ -982,9 +991,23 @@ const alternativeName = ({tag, value}) => {
     }
     case 0x88: return `Registered ID:${objectId(value)}`;
     case 0xa4: return `DirName:${quoted(nameLine(readName(element(value))), /[\0-\x1f\x7f]/)}`;
-    case 0xa0: case 0xa3: case 0xa5: throw unsupported("this kind of an alternative name");
+    case 0xa0: {
+      const [id, content, ...rest] = elements(value);
+      objectId(inside(id, 6));
+      if (content?.tag !== 0xa0 || rest.length > 0) throw new Broken();
+      only(content);
+      break;
+    }
+    case 0xa5: {
+      const parts = elements(value), text = part => { if (!Object.hasOwn(characters, only(part).tag)) throw new Broken(); };
+      optional(parts, [[0xa0, text], [0xa1, text]]);
+      if (parts.at(-1)?.tag !== 0xa1) throw new Broken();
+      break;
+    }
+    case 0xa3: break;
     default: throw new Broken();
   }
+  throw unsupported("this kind of an alternative name");
 };
 
 function time(part) {
@@ -1088,18 +1111,46 @@ const extensionOf = (certificate, id, read, broken) => {
   }
 };
 
+// The forms of extensions, as far as OpenSSL reads them.
+const each = read => ({value}) => { for (const part of elements(value)) read(part); };
+const soundName = part => {
+  try {
+    alternativeName(part);
+  } catch (error) {
+    if (!(error instanceof Unsupported)) throw error; // Only the text of such a name is not supported.
+  }
+};
+const soundNames = each(soundName);
+const implied = ({value}) => integer({tag: 2, value}); // Its tag tells its place.
+const subtrees = each(tree => {
+  const [base = {}, ...range] = sequence(tree);
+  soundName(base);
+  optional(range, [[0x80, implied], [0x81, implied]]);
+});
+const reasons = ({value}) => { if (!(value[0] < 8)) throw new Broken(); };
+const revocationList = point => {
+  const parts = sequence(point);
+  const place = part => optional([only(part)], [[0xa0, soundNames], [0xa1, ({value}) => readName({tag: 0x30, value: tlv(0x31, value)})]]);
+  optional(parts, [[0xa0, place], [0x81, reasons], [0xa2, soundNames]]);
+  if (!parts.some(({tag, value}) => tag === 0xa0 || tag === 0xa2 && value.length > 0)) throw new Broken(); // Neither a place nor an issuer.
+};
 // Like OpenSSL, this takes no certificate for an authority that has an extension
 // twice, or one of these in another form: the numbers of the keys, names,
 // constraints, places of revocation lists, and uses.
 const extensionForms = {
-  "2.5.29.14": part => inside(part, 4), "2.5.29.17": names => sequence(names).map(alternativeName), "2.5.29.30": sequence, "2.5.29.31": sequence, "2.5.29.35": sequence, "2.5.29.37": uses => sequence(uses).map(use => objectId(inside(use, 6))),
+  "2.5.29.14": part => inside(part, 4), "2.5.29.17": part => sequence(part).map(soundName),
+  "2.5.29.30": part => optional(sequence(part), [[0xa0, subtrees], [0xa1, subtrees]]),
+  "2.5.29.31": part => sequence(part).map(revocationList),
+  "2.5.29.35": part => optional(sequence(part), [[0x80, () => {}], [0xa1, soundNames], [0x82, implied]]),
+  "2.5.29.37": uses => sequence(uses).map(use => objectId(inside(use, 6))),
 };
 const sound = ({extensions}) => new Set(extensions.map(({id}) => id)).size === extensions.length && extensions.every(({id, value}) => {
   try {
     extensionForms[id]?.(element(value));
     return true;
   } catch (error) {
-    return !(error instanceof Broken);
+    if (error instanceof Broken) return false;
+    throw error;
   }
 });
 

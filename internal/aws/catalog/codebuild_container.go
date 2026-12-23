@@ -25,9 +25,13 @@ const cbMaxContainers = 8
 
 const (
 	cbSourceDir = "/codebuild/output/src/src"
-	// cbStateFile holds the environment and the working directory that one
-	// command leaves for the next one.
+	// cbStateFile holds the environment, the options and the working directory
+	// that a command leaves for a shell that starts after it.
 	cbStateFile = "/codebuild/output/tmp/env.sh"
+	// cbTrapFile holds the EXIT trap of the build, and cbTrapsFile the answer
+	// of the shell to the question which traps it has.
+	cbTrapFile  = "/codebuild/output/tmp/trap.sh"
+	cbTrapsFile = "/codebuild/output/tmp/traps.sh"
 )
 
 // BuildOrder names one admitted container build.
@@ -70,8 +74,10 @@ type BuildHost interface {
 	Secret(ctx context.Context, id, stage, version string) (string, error)
 	Place(context.Context, []BuildFile) error
 	// Run runs a script with a shell of the container and returns its exit
-	// status. Without a writer the output goes to the log. An environment is
-	// added to that of the image. Without one the script starts empty.
+	// status. An environment is added to that of the image, and without one a
+	// shell starts empty. A script with a writer has a shell of its own. The
+	// others share one, and their output goes to the log. An environment starts
+	// a new shared shell, and so does the first script after one that ended it.
 	Run(ctx context.Context, shell, script string, env map[string]string, output io.Writer) (int, error)
 	// Files streams a directory of the container as a TAR archive whose names
 	// are relative to it.

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -31,6 +32,9 @@ type emulatorRoleGrants struct {
 	mu     sync.Mutex
 	keep   bool
 	grants map[[32]byte]roleGrant
+	// narrow holds the ends of limited sessions by their names. A message that
+	// such a session sent to Tenka can outlive its grant.
+	narrow map[string]time.Time
 }
 
 // roleGrant is one issued session.
@@ -93,6 +97,19 @@ func (g *emulatorRoleGrants) find(key, token string, now time.Time) (roleGrant, 
 		return grant, true
 	}
 	return roleGrant{}, false
+}
+
+// limits reports whether a session with this name can have been limited when it
+// sent a message. The queue can stamp a message after the end of the session
+// that it accepted it from.
+func (g *emulatorRoleGrants) limits(session string, sent time.Time) bool {
+	if g == nil {
+		return false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	end, known := g.narrow[session]
+	return known && sent.Before(end.Add(egressPatience))
 }
 
 func roleGrantID(key, token string) [32]byte {
@@ -164,6 +181,15 @@ func (g *emulatorRoleGrants) remember(request, response []byte, limited bool, no
 		})
 	}
 	g.grants[id] = grant
+	// The last message is stamped within the margin of limits, leaves the queue
+	// after a minute, and then waits for others.
+	maps.DeleteFunc(g.narrow, func(_ string, end time.Time) bool { return now.After(end.Add(10 * egressPatience)) })
+	if grant.limited && exp.After(g.narrow[grant.session]) {
+		if g.narrow == nil {
+			g.narrow = map[string]time.Time{}
+		}
+		g.narrow[grant.session] = exp
+	}
 	return true
 }
 
@@ -225,9 +251,11 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			return routes.emulator.relay(ctx, r, sig, nil, "", r.Body, r.ContentLength)
 		})
 	}
-	held := &heldResponse{ResponseWriter: w}
-	defer held.send() // This runs after every release below.
-	w = held
+	if interpreted {
+		held := &heldResponse{ResponseWriter: w}
+		defer held.send() // This runs after every release below.
+		w = held
+	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, relayedLimit(sig.service)+1))
 	if err != nil || int64(len(body)) > relayedLimit(sig.service) {
 		return deny()

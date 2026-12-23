@@ -3,16 +3,21 @@ package catalog
 import (
 	"archive/tar"
 	"archive/zip"
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -37,6 +42,17 @@ type shellHost struct {
 	hidden []string
 	stored map[string][]byte
 	closed int
+	shared *sharedShell
+}
+
+// sharedShell runs scripts one after the other, with the loop of the agent in a
+// container: a line on descriptor 9 starts one, and descriptor 8 tells its status.
+type sharedShell struct {
+	command *exec.Cmd
+	name    string
+	start   io.WriteCloser
+	status  *bufio.Reader
+	read    int64
 }
 
 func (h *shellHost) here(text string) string {
@@ -98,25 +114,90 @@ func (h *shellHost) Run(ctx context.Context, shell, script string, env map[strin
 		<-ctx.Done()
 		return 0, context.Cause(ctx)
 	}
+	if output == nil {
+		return h.share(ctx, shell, script, env)
+	}
 	command := exec.CommandContext(ctx, shell, "-c", h.here(script))
-	command.Dir, command.Env = h.root, []string{"PATH=" + os.Getenv("PATH")}
-	for name, value := range env {
-		command.Env = append(command.Env, name+"="+h.here(value))
-	}
+	command.Dir, command.Env = h.root, h.environment(env)
 	var text bytes.Buffer
-	command.Stdout, command.Stderr = &text, &text
-	if output != nil {
-		command.Stdout = output
-	}
+	command.Stdout, command.Stderr = output, &text
 	err := command.Run()
-	for line := range strings.Lines(text.String()) {
-		h.Log(strings.TrimSuffix(line, "\n"))
-	}
+	h.print(text.String())
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
 		return exit.ExitCode(), nil
 	}
 	return 0, err
+}
+func (h *shellHost) environment(env map[string]string) []string {
+	all := []string{"PATH=" + os.Getenv("PATH")}
+	for name, value := range env {
+		all = append(all, name+"="+h.here(value))
+	}
+	return all
+}
+func (h *shellHost) print(text string) {
+	for line := range strings.Lines(text) {
+		h.Log(strings.TrimSuffix(line, "\n"))
+	}
+}
+func (h *shellHost) share(ctx context.Context, shell, script string, env map[string]string) (int, error) {
+	file, log := filepath.Join(h.root, "script.sh"), filepath.Join(h.root, "log")
+	if err := os.WriteFile(file, []byte(h.here(script)), 0o600); err != nil {
+		return 0, err
+	}
+	if h.shared != nil && (env != nil || h.shared.name != shell) {
+		h.shared.end()
+		h.shared = nil
+	}
+	if h.shared == nil {
+		text, err := os.Create(log)
+		if err != nil {
+			return 0, err
+		}
+		status, told, err := os.Pipe()
+		if err != nil {
+			return 0, err
+		}
+		wait, start, err := os.Pipe()
+		if err != nil {
+			return 0, err
+		}
+		agent, err := os.ReadFile("../build_agent.cjs")
+		loop := regexp.MustCompile(`(?m)^const loop = '(.*)';$`).FindSubmatch(agent)
+		if err != nil || loop == nil {
+			return 0, errors.Join(errors.New("the agent has no loop"), err)
+		}
+		command := exec.Command(shell, "-c", string(loop[1]), file)
+		command.Dir, command.Env, command.ExtraFiles = h.root, h.environment(env), []*os.File{8 - 3: told, 9 - 3: wait}
+		command.Stdout, command.Stderr = text, text
+		err = command.Start()
+		_, _, _ = text.Close(), told.Close(), wait.Close()
+		if err != nil {
+			return 0, err
+		}
+		h.shared = &sharedShell{command: command, name: shell, start: start, status: bufio.NewReader(status)}
+	}
+	s := h.shared
+	defer context.AfterFunc(ctx, func() { _ = s.command.Process.Kill() })()
+	_, _ = io.WriteString(s.start, "\n")
+	line, ended := s.status.ReadString('\n')
+	text, err := os.ReadFile(log)
+	if err != nil {
+		return 0, err
+	}
+	h.print(string(text[s.read:]))
+	s.read = int64(len(text))
+	if ended == nil {
+		return strconv.Atoi(strings.TrimSpace(line))
+	}
+	h.shared = nil
+	return s.end(), nil
+}
+func (s *sharedShell) end() int {
+	_ = s.start.Close()
+	_ = s.command.Wait()
+	return s.command.ProcessState.ExitCode()
 }
 func (h *shellHost) Files(_ context.Context, dir string) (io.ReadCloser, error) {
 	var out bytes.Buffer
@@ -135,6 +216,10 @@ func (h *shellHost) Close() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.closed++
+	if h.shared != nil {
+		h.shared.end()
+		h.shared = nil
+	}
 }
 
 func (h *shellHost) said(text string) bool {
@@ -224,6 +309,102 @@ phases:
 	}
 }
 
+// Version 0.2 runs all commands in the same shell, so that one can use what
+// another one defined.
+func TestContainerBuildCommandsShareTheirShell(t *testing.T) {
+	for _, shell := range []string{"bash", "/bin/sh"} {
+		c, h := containerTest(t)
+		c.project("shared", `version: 0.2
+env: {shell: `+shell+`}
+phases:
+  install:
+    commands:
+      - |-
+        say() { echo "said $1 $count"; }
+        exec 3>>notes
+        trap 'echo "tidied $count $?"' EXIT
+      - set -u
+  pre_build:
+    commands: [count=2, say hello, 'echo noted >&3; cat notes', 'echo "options $-"']
+  build:
+    commands:
+      - set -e
+      - |-
+        count=3
+        false
+        echo published
+  post_build:
+    commands: ['echo "after $count $-"; trap "echo tidied last" EXIT']
+`)
+		build := c.run("shared", nil)
+		if got := statuses(build); !strings.Contains(got, "PRE_BUILD=SUCCEEDED BUILD=FAILED POST_BUILD=SUCCEEDED") {
+			t.Errorf("%s: %s", shell, got)
+		}
+		var said []string
+		for _, line := range h.lines {
+			if word, _, _ := strings.Cut(line, " "); slices.Contains([]string{"said", "noted", "published", "tidied"}, word) {
+				said = append(said, line)
+			}
+		}
+		if want := []string{"said hello 2", "noted", "tidied 3 1", "tidied last"}; !slices.Equal(said, want) {
+			t.Errorf("%s: %q", shell, said)
+		}
+		for before, option := range map[string]string{"options ": "u", "after 3 ": "e"} {
+			if !slices.ContainsFunc(h.lines, func(line string) bool {
+				options, found := strings.CutPrefix(line, before)
+				return found && strings.Contains(options, option)
+			}) {
+				t.Errorf("%s: no option %s\n%s", shell, option, strings.Join(h.lines, "\n"))
+			}
+		}
+	}
+}
+
+// The file of the first command ends the export of all variables.
+func TestContainerBuildExportsAfterAnotherCommandEndedIt(t *testing.T) {
+	for _, shell := range []string{"bash", "/bin/sh"} {
+		c, h := containerTest(t)
+		c.project("dotenv", `version: 0.2
+env: {shell: `+shell+`, exported-variables: [STAGE, VERSION]}
+phases:
+  build:
+    commands: [echo STAGE=beta >.env, set -a; . ./.env; set +a, VERSION=1.2.3, "sh -c 'echo child $VERSION'"]
+`)
+		build := c.run("dotenv", nil)
+		if exported, _ := json.Marshal(build["exportedEnvironmentVariables"]); string(exported) != `[{"name":"STAGE","value":"beta"},{"name":"VERSION","value":"1.2.3"}]` || !h.said("child 1.2.3") {
+			t.Errorf("%s: %s, %s\n%s", shell, statuses(build), exported, strings.Join(h.lines, "\n"))
+		}
+	}
+}
+
+func TestContainerBuildReportsAnErrorOnceToItsTrap(t *testing.T) {
+	c, h := containerTest(t)
+	c.project("trapped", `version: 0.2
+env: {shell: bash}
+phases:
+  pre_build:
+    commands:
+      - trap 'echo "oops $?"' ERR
+      - echo no error
+  build:
+    commands:
+      - (exit 6)
+  post_build:
+    commands:
+      - env | grep __build || echo clean
+`)
+	build := c.run("trapped", nil)
+	oops := 0
+	for _, line := range h.lines {
+		if line == "oops 6" {
+			oops++
+		}
+	}
+	if oops != 1 || !h.said("COMMAND_EXECUTION_ERROR Message: Error while executing command: (exit 6). Reason: exit status 6") || !slices.Contains(h.lines, "clean") || build["buildStatus"] != "FAILED" {
+		t.Errorf("%s, %d errors\n%s", statuses(build), oops, strings.Join(h.lines, "\n"))
+	}
+}
+
 func TestContainerBuildPhaseTransitions(t *testing.T) {
 	after := cbBefore + "DOWNLOAD_SOURCE=SUCCEEDED "
 	for name, tc := range map[string]struct{ phases, want, said, silent string }{
@@ -300,6 +481,35 @@ phases:
 	}
 }
 
+func TestContainerBuildReadsOnlyTheVariablesThatCount(t *testing.T) {
+	c, h := containerTest(t)
+	h.secrets = map[string]string{"/ledger/unused": "overridden", "/ledger/key": "parameter-value"}
+	expect(t, c.call("CreateProject", cbProject("ledger", `version: 0.2
+env:
+  parameter-store: {REGION_NAME: /ledger/missing, KEY: /ledger/missing}
+  secrets-manager: {PIN: "missing:pin", MODE: "missing:mode"}
+phases:
+  build:
+    commands:
+      - test "$REGION_NAME $KEY $PIN $MODE" = "north parameter-value 7 fast"
+`, func(p map[string]any) {
+		p["environment"].(map[string]any)["environmentVariables"] = []any{
+			map[string]any{"name": "REGION_NAME", "value": "/ledger/missing", "type": "PARAMETER_STORE"},
+			map[string]any{"name": "KEY", "value": "/ledger/key", "type": "PARAMETER_STORE"},
+			map[string]any{"name": "PIN", "value": "/ledger/unused", "type": "PARAMETER_STORE"},
+			map[string]any{"name": "MODE", "value": "fast"},
+		}
+	})), 200, "")
+	override := map[string]any{"environmentVariablesOverride": []any{map[string]any{"name": "REGION_NAME", "value": "north"}, map[string]any{"name": "PIN", "value": "7", "type": "PLAINTEXT"}}}
+	if build := c.run("ledger", override); build["buildStatus"] != "SUCCEEDED" || !slices.Equal(h.hidden, []string{"parameter-value"}) {
+		t.Errorf("%s, hidden %q\n%s", statuses(build), h.hidden, strings.Join(h.lines, "\n"))
+	}
+	// Without the request, the project's reference counts and cannot be read.
+	if got := statuses(c.run("ledger", nil)); got != "FAILED: "+cbBefore+"DOWNLOAD_SOURCE=FAILED COMPLETED=" {
+		t.Error(got)
+	}
+}
+
 func TestContainerBuildSourceAndArtifacts(t *testing.T) {
 	c, h := containerTest(t)
 	h.objects["inbox/source.zip"] = sourceArchive(t, "ci/build.yml", `version: 0.2
@@ -370,6 +580,68 @@ artifacts:
 	missing := map[string]any{"buildspecOverride": "version: 0.2\nphases: {build: {commands: [echo built]}}\nartifacts: {files: [absent.txt]}\n"}
 	if got := statuses(c.run("plain", missing)); !strings.Contains(got, "UPLOAD_ARTIFACTS=FAILED") || !strings.HasPrefix(got, "FAILED") {
 		t.Error(got)
+	}
+}
+
+// linkHost archives the files as a container engine does: a further name of a
+// file is a hard link to the first one. The names are sorted.
+type linkHost struct{ *shellHost }
+
+func (h linkHost) Files(_ context.Context, dir string) (io.ReadCloser, error) {
+	args := []string{"-C", h.here(dir), "-cf", "-"}
+	err := fs.WalkDir(os.DirFS(h.here(dir)), ".", func(name string, entry fs.DirEntry, err error) error {
+		if !entry.IsDir() {
+			args = append(args, "./"+name)
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	out, err := exec.Command("tar", args...).Output()
+	return io.NopCloser(bytes.NewReader(out)), err
+}
+
+func TestContainerBuildStoresHardLinks(t *testing.T) {
+	c, h := containerTest(t)
+	c.engine.cfg.BuildContainers = NewBuildContainers([]string{"aws/codebuild/standard:7.0"}, func(order BuildOrder) BuildHost {
+		h.order = order
+		return linkHost{h}
+	})
+	expect(t, c.call("CreateProject", cbProject("links", `version: 0.2
+phases:
+  build:
+    commands:
+      - mkdir -p dist/a; echo out >all.txt; cd dist
+      - ln ../all.txt outside; echo cut >a/cut; ln a/cut excluded; echo two >b1; ln b1 b2; ln b1 b3; touch c1; ln c1 c2; ln -s b1 d1; ln d1 d2
+artifacts: {files: ['**/*'], exclude-paths: ['a/*'], base-directory: dist}
+`, func(p map[string]any) {
+		p["artifacts"] = map[string]any{"type": "S3", "location": "outbox", "name": "out", "packaging": "NONE"}
+	})), 200, "")
+	build := c.run("links", nil)
+	got := map[string]string{}
+	for name, data := range h.stored {
+		got[strings.TrimPrefix(name, "outbox/out/")] = string(data)
+	}
+	if want := map[string]string{"outside": "out\n", "excluded": "cut\n", "b1": "two\n", "b2": "two\n", "b3": "two\n", "c1": "", "c2": ""}; build["buildStatus"] != "SUCCEEDED" || !maps.Equal(got, want) {
+		t.Errorf("%s: %q\n%s", statuses(build), got, strings.Join(h.lines, "\n"))
+	}
+}
+
+func TestContainerBuildReadsALongBuildspecOfItsSource(t *testing.T) {
+	c, h := containerTest(t)
+	expect(t, c.call("CreateProject", cbProject("long", "", func(p map[string]any) {
+		p["source"] = map[string]any{"type": "S3", "location": "inbox/source.zip"}
+	})), 200, "")
+	spec := "version: 0.2\nphases: {build: {commands: [echo built]}}\n#"
+	for size, want := range map[int]string{
+		cbMaxContainerSpec:     "SUCCEEDED: " + cbBefore + "DOWNLOAD_SOURCE=SUCCEEDED INSTALL=SUCCEEDED PRE_BUILD=SUCCEEDED BUILD=SUCCEEDED POST_BUILD=SUCCEEDED UPLOAD_ARTIFACTS=SUCCEEDED FINALIZING=SUCCEEDED COMPLETED=",
+		cbMaxContainerSpec + 1: "FAILED: " + cbBefore + "DOWNLOAD_SOURCE=FAILED COMPLETED=",
+	} {
+		h.objects["inbox/source.zip"] = sourceArchive(t, "buildspec.yml", spec+strings.Repeat("x", size-len(spec)))
+		if got := statuses(c.run("long", nil)); got != want {
+			t.Errorf("a buildspec of %d bytes: %s", size, got)
+		}
 	}
 }
 
@@ -455,6 +727,13 @@ func TestContainerBuildStopsAtAnyTime(t *testing.T) {
 	}
 	if build := c.run("wait", nil); build["buildStatus"] != "SUCCEEDED" {
 		t.Error(statuses(build))
+	}
+
+	// Nobody would end a build that starts after Close.
+	containers.Close()
+	before = c.dump()
+	if r := c.call("StartBuild", map[string]any{"projectName": "wait"}); r.status != 500 || c.dump() != before {
+		t.Errorf("a build after Close: HTTP %d", r.status)
 	}
 }
 

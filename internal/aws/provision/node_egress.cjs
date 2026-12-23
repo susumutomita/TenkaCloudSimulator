@@ -66,8 +66,8 @@ function receive(WaitTimeSeconds) {
     const request = pending.get(id);
     if (!request) continue;
     active = Date.now();
-    pending.delete(id);
     const body = stored ? read(`${connect().folder}/${id}/response`) : answer.body ?? "";
+    pending.delete(id); // Only now: a read that throws refuses every pending request.
     request.settle(body === undefined ? refuse("cannot read the response body") : {...answer, body});
   }
   return batch !== undefined;

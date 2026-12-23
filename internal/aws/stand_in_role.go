@@ -31,6 +31,7 @@ type standIns struct {
 	roles    *emulatorRoleGrants
 	ctx      context.Context
 	stop     context.CancelFunc
+	prefix   string // of the names of the roles that this simulator makes
 	workers  sync.WaitGroup
 	mu       sync.Mutex    // held while a worker starts or the simulator stops
 	pause    time.Duration // between two looks at a stack
@@ -48,9 +49,13 @@ const (
 	awaitsChangeSet = "REVIEW_IN_PROGRESS" // a stack that has no resources yet
 )
 
+// evaluatedCalls start from a stack whose resources its template names. That is
+// not so for RollbackStack and ContinueUpdateRollback.
+var evaluatedCalls = []string{"CreateStack", "UpdateStack", "DeleteStack", "ExecuteChangeSet"}
+
 func newStandIns(emulator *localEmulator, roles *emulatorRoleGrants) *standIns {
 	ctx, stop := context.WithCancel(context.Background())
-	return &standIns{emulator: emulator, roles: roles, ctx: ctx, stop: stop, pause: 2 * time.Second, grace: 30 * time.Second}
+	return &standIns{emulator: emulator, roles: roles, ctx: ctx, stop: stop, prefix: "tenka-" + strings.ToLower(rand.Text()) + "-", pause: 2 * time.Second, grace: 30 * time.Second}
 }
 
 func (s *standIns) close() {
@@ -117,7 +122,7 @@ func (s stackState) tags() map[string]string {
 // back: it names what Tenka has read, so nobody can exchange that.
 func (s *standIns) forChange(ctx context.Context, region string, caller roleGrant, body []byte) (*standInRole, []byte, error) {
 	form, err := url.ParseQuery(string(body))
-	if err != nil || !slices.Contains(stackCalls, form.Get("Action")) || form.Get("RoleARN") != "" || !readsOneWay(form) {
+	if err != nil || !slices.Contains(evaluatedCalls, form.Get("Action")) || form.Get("RoleARN") != "" || !readsOneWay(form) {
 		return nil, body, nil
 	}
 	made, err := s.forForm(ctx, region, caller, form)
@@ -205,7 +210,7 @@ func (s *standIns) forForm(ctx context.Context, region string, caller roleGrant,
 			State stackState `xml:"DescribeChangeSetResult"`
 		}
 		if err := s.read(ctx, region, "DescribeChangeSet", "", form.Get("ChangeSetName"), &change); err != nil {
-			return nil, err
+			return nil, unlessMissing(err)
 		}
 		form.Set("StackName", change.State.ID)
 	}
@@ -251,6 +256,11 @@ type callerPolicies struct {
 
 func (c *callerPolicies) account() string { return strings.Split(c.principal.arn, ":")[4] }
 
+// sessionOf returns the ARN of this session as one of the role with a name.
+func (c *callerPolicies) sessionOf(role string) string {
+	return roleCaller{account: c.account(), role: role, session: c.principal.session}.arn()
+}
+
 // callerPolicies returns nil if no other role can stand in for this one.
 func (s *standIns) callerPolicies(ctx context.Context, region string, caller roleGrant, forwarded bool) (*callerPolicies, error) {
 	session := roleSessionID.FindStringSubmatch(caller.session)
@@ -275,9 +285,9 @@ func (s *standIns) callerPolicies(ctx context.Context, region string, caller rol
 			return nil, err
 		}
 		for _, statement := range read {
-			if slices.ContainsFunc(statement.keys, namesCaller) {
-				// The emulator would compare the name of the other role.
-				log.Printf("a policy of %s has a condition on the caller itself. The AWS Emulator evaluates the conditions of this role alone", arn)
+			if i := slices.IndexFunc(statement.keys, namesCaller); i >= 0 {
+				// The emulator would compare the value of the other role.
+				log.Printf("a policy of %s has a condition on %s, which another role cannot have. The AWS Emulator evaluates the conditions of this role alone", arn, statement.keys[i])
 				return nil, nil
 			}
 			if !policy.limits || !statement.allow {
@@ -289,19 +299,22 @@ func (s *standIns) callerPolicies(ctx context.Context, region string, caller rol
 }
 
 // namesCaller recognizes a condition key that differs between two roles with
-// the same policies and tags.
+// the same policies and tags, or between a request and the one that Tenka sends
+// instead. Only AWS can set a tag that starts with aws:.
 func namesCaller(key string) bool {
-	return slices.Contains([]string{"aws:principalarn", "aws:userid", "aws:sourceidentity", "sts:rolesessionname"}, key)
+	return strings.HasPrefix(key, principalTag+"aws:") || slices.Contains([]string{"aws:principalarn", "aws:userid", "aws:sourceidentity", "aws:tokenissuetime",
+		"sts:rolesessionname", "cloudformation:changesetname", "cloudformation:templateurl"}, key)
 }
 
 // subjects returns the resources that the stack has and those that the request
-// gives it. There are none if the emulator can tell what is wrong, or if the
-// stack has a service role. The request then names the stack by its ID, which
-// no other stack gets.
+// gives it. There are none if the emulator can tell what is wrong, if the stack
+// has a service role, or if it is not at rest, because a failed update can leave
+// resources that no template names. Otherwise the request names the stack by its
+// ID, which no other stack gets.
 func (s *standIns) subjects(ctx context.Context, region string, caller signer, now stackState, form url.Values) (present, next []provision.Subject, err error) {
 	stack, found := form.Get("StackName"), now.ID != ""
 	name := stackNameOf(stack)
-	if now.Role != "" || found == (form.Get("Action") == "CreateStack") {
+	if now.Role != "" || found == (form.Get("Action") == "CreateStack") || found && !strings.HasSuffix(now.Status, "_COMPLETE") && now.Status != awaitsChangeSet {
 		return nil, nil, nil
 	}
 	if found {
@@ -353,7 +366,7 @@ func (s *standIns) subjects(ctx context.Context, region string, caller signer, n
 			} `xml:"DescribeChangeSetResult"`
 		}
 		if err := s.read(ctx, region, "DescribeChangeSet", stack, form.Get("ChangeSetName"), &change); err != nil {
-			return nil, nil, err
+			return nil, nil, unlessMissing(err)
 		}
 		if change.State.ChangeSet == "" || change.State.ID != now.ID {
 			return nil, nil, fmt.Errorf("the change set does not belong to the stack %s", stack)
@@ -421,6 +434,15 @@ func (s *standIns) describe(ctx context.Context, region, stack string) (state st
 	return answer.Stacks[0], true, nil
 }
 
+// unlessMissing drops the error about something that does not exist. The
+// emulator tells it to the caller.
+func unlessMissing(err error) error {
+	if errors.Is(err, errMissing) {
+		return nil
+	}
+	return err
+}
+
 // read asks about one change set.
 func (s *standIns) read(ctx context.Context, region, action, stack, changeSet string, answer any) error {
 	form := cfnFields(action, stack)
@@ -428,6 +450,9 @@ func (s *standIns) read(ctx context.Context, region, action, stack, changeSet st
 		form.Del("StackName")
 	}
 	data, status, err := s.emulator.query(ctx, region, "cloudformation", form)
+	if err == nil && unknownToStacks(form, status, data) {
+		return errMissing
+	}
 	if err == nil && (status != http.StatusOK || xml.Unmarshal(data, answer) != nil) {
 		err = fmt.Errorf("cannot read the change set of the stack %s (HTTP %d)", stack, status)
 	}
@@ -450,7 +475,7 @@ func (s *standIns) create(ctx context.Context, region, stack string, session rol
 	if err != nil {
 		return nil, err
 	}
-	made = &standInRole{owner: s, name: "tenka-" + strings.ToLower(rand.Text()), region: region, stack: stack}
+	made = &standInRole{owner: s, name: s.prefix + strings.ToLower(rand.Text()), region: region, stack: stack}
 	defer func() {
 		if err != nil {
 			made.leave()
@@ -610,7 +635,8 @@ func (s *standIns) delete(region, name string) error {
 var standInTask = regexp.MustCompile(`^` + regexp.QuoteMeta(standInPurpose) + `([a-z0-9-]{1,32}) (\S+)$`)
 
 // resume takes care of the roles that an earlier simulator left behind. The
-// AWS Emulator can start after this one.
+// AWS Emulator can start after this one, so roles for new requests can exist by
+// then.
 func (s *standIns) resume() {
 	for {
 		left, err := s.leftovers()
@@ -644,6 +670,9 @@ func (s *standIns) leftovers() ([]*standInRole, error) {
 			return nil, err
 		}
 		for _, role := range page.Roles {
+			if strings.HasPrefix(role.Name, s.prefix) {
+				continue // Its request takes care of it.
+			}
 			if role.Description == standInOnce {
 				left = append(left, &standInRole{owner: s, name: role.Name, region: browserRegion})
 			} else if task := standInTask.FindStringSubmatch(role.Description); task != nil {

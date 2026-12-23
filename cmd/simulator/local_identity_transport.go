@@ -33,9 +33,9 @@ var (
 	errLocalSSORemoveState   = errors.New("could not remove private local SSO state")
 )
 
-// A write to a closed pipe on the standard output would end the process by a
-// signal, before it removes its private files. Until the returned function runs,
-// such a write returns an error instead.
+// A write to a closed pipe on the standard output or error would end the process
+// by a signal, before it removes its private files. Until the returned function
+// runs, such a write returns an error instead.
 func reportBrokenPipes() func() {
 	broken := make(chan os.Signal, 1)
 	signal.Notify(broken, syscall.SIGPIPE)

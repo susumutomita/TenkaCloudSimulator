@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // Subject is what the conditions of a policy can ask about a resource of a
@@ -21,6 +22,18 @@ type Subject struct {
 	// PassedTo is the service that gets a role from this resource. It is
 	// UnknownService if Tenka does not know the service, and empty without a role.
 	PassedTo string
+	// Reads is a service that gets requests to read a resource that can belong to
+	// anybody, such as the value of a secret or a key for encryption. Only a
+	// subject that is no resource of the template has it.
+	Reads string `json:",omitempty"`
+	// Asks are the services that get requests from the service of this resource, in
+	// the name of the role, about resources that the template does not show.
+	Asks []string `json:",omitempty"`
+	// Elsewhere is true if the service can send requests to another Region.
+	Elsewhere bool `json:",omitempty"`
+	// Further are the operations whose requests are also about a resource that the
+	// template does not show.
+	Further []string `json:",omitempty"`
 }
 
 // UnknownService stands for a service that Tenka cannot name.
@@ -82,6 +95,7 @@ var roleTakers = map[string]string{
 	"AWS::ApiGateway::Account":         "apigateway.amazonaws.com",
 	"AWS::CodeBuild::Project":          "codebuild.amazonaws.com",
 	"AWS::Cognito::UserPool":           "cognito-idp.amazonaws.com",
+	"AWS::EC2::Instance":               "ec2.amazonaws.com",
 	"AWS::ECS::TaskDefinition":         "ecs-tasks.amazonaws.com",
 	"AWS::Events::Rule":                "events.amazonaws.com",
 	"AWS::Lambda::Function":            "lambda.amazonaws.com",
@@ -90,8 +104,9 @@ var roleTakers = map[string]string{
 	"AWS::StepFunctions::StateMachine": "states.amazonaws.com",
 }
 
-// roleProperty recognizes a property with a role that a service can take.
-var roleProperty = regexp.MustCompile(`(?i)(role(arn|name)?s?|snscallerarn)$`)
+// roleProperty recognizes a property with a role that a service can take. Amazon
+// EC2 takes one in an instance profile, and API Gateway as credentials.
+var roleProperty = regexp.MustCompile(`(?i)(role(arn|name)?s?|snscallerarn|instanceprofile(arn|name)?|credentials(arn)?)$`)
 
 // ErrOpaque reports a template that does not show every resource of its stack.
 var ErrOpaque = errors.New("the template has a nested stack or a macro")
@@ -106,13 +121,16 @@ func (t *Template) Subjects(values Values, stack string, tags map[string]string)
 	for _, id := range slices.Sorted(maps.Keys(t.resources)) {
 		resource := fields(t.resources[id])
 		if name, conditional := resource["Condition"].(string); conditional {
-			if holds, known := values.condition(name, 0); known && !holds {
+			if holds, known := values.condition(name); known && !holds {
 				continue
 			}
 		}
 		kind, _ := resource["Type"].(string)
 		properties := fields(resource["Properties"])
-		subject := Subject{ID: id, Type: kind, PassedTo: passedTo(kind, properties)}
+		subject := Subject{ID: id, Type: kind, PassedTo: passedTo(kind, properties), Asks: asks(kind, properties), Elsewhere: values.elsewhere(properties, false)}
+		if kind == "AWS::Logs::SubscriptionFilter" && values.logDestination(properties["DestinationArn"]) {
+			subject.Further = []string{"PutSubscriptionFilter"}
+		}
 		if name := tagProperties[kind]; name != "" {
 			subject.Tags = values.tags(properties[name])
 		} else if slices.Contains(taggedTypes, kind) {
@@ -121,12 +139,201 @@ func (t *Template) Subjects(values Values, stack string, tags map[string]string)
 		if subject.Tags.Complete {
 			subject.Tags.inherit(stack, id, tags)
 		}
-		if owner, belongs := owners[kind]; belongs {
-			subject.Parents = values.resources(properties[owner.property], owner.kind)
-		}
+		subject.Parents = values.parents(kind, properties)
 		subjects = append(subjects, subject)
 	}
+	for _, service := range values.reads(tags) {
+		subjects = append(subjects, Subject{Reads: service})
+	}
 	return subjects, nil
+}
+
+func (v Values) parents(kind string, properties map[string]any) []string {
+	owner, belongs := owners[kind]
+	if !belongs {
+		return nil
+	}
+	return v.resources(properties[owner.property], owner.kind)
+}
+
+// regionProperty recognizes a property that names a Region. A colon is in the
+// condition key of a policy. A regional certificate or domain is no Region.
+var regionProperty = regexp.MustCompile(`^(?i:[^:]*region)([^:a]|a[^:l]|$)[^:]*$`)
+
+var regionName = regexp.MustCompile(`^[a-z]+(-[a-z]+)+-[0-9]+$`)
+
+// elsewhere reports a property with another Region than that of the stack, or
+// with one that nobody can read. named is true for the value of such a property.
+func (v Values) elsewhere(value any, named bool) bool {
+	settled, stated, known := v.settle(value)
+	if known {
+		value = settled
+	}
+	switch value := value.(type) {
+	case []any:
+		return slices.ContainsFunc(value, func(item any) bool { return v.elsewhere(item, named) })
+	case map[string]any:
+		if !named || !computed(value) {
+			for name, item := range value {
+				if v.elsewhere(item, regionProperty.MatchString(name)) {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	text, readable := v.text(value)
+	return named && (!known || stated) && (!readable || dynamic(text) || regionName.MatchString(text) && text != v.template.region)
+}
+
+// logDestination reports a value that can be a destination of CloudWatch Logs.
+// Such a one can be in another account, and has tags of its own.
+func (v Values) logDestination(value any) bool {
+	for _, kind := range []string{"AWS::Kinesis::Stream", "AWS::KinesisFirehose::DeliveryStream", "AWS::Lambda::Alias", "AWS::Lambda::Function", "AWS::Lambda::Version"} {
+		if v.resources(value, kind) != nil {
+			return false
+		}
+	}
+	text, readable := v.text(value)
+	return !readable || dynamic(text) || strings.Contains(text, ":logs:")
+}
+
+// reference finds each dynamic reference with its service, if the text states
+// it. The start of one at the end of a text counts, too, because a function can
+// add the rest. Amazon EC2 knows a form without braces for the ID of an image.
+var reference = regexp.MustCompile(`\{(?:resolve:(?:(ssm)(?:-secure)?:|(secretsmanager):)?|r?e?s?o?l?v?e?(?:\$\{|$))|resolve:(?:(ssm):|\$\{|$)`)
+
+// readFunctions return a text that the template states, or none of a reference.
+// Any other function, such as Fn::ImportValue, can return one from elsewhere.
+var readFunctions = strings.Fields(`Fn::And Fn::Base64 Fn::Cidr Fn::Contains Fn::EachMemberEquals Fn::EachMemberIn Fn::Equals
+	Fn::FindInMap Fn::GetAZs Fn::GetAtt Fn::If Fn::Join Fn::Not Fn::Or Fn::RefAll Fn::Select Fn::Split Fn::Sub Fn::ValueOf Fn::ValueOfAll`)
+
+// foreignText reports a type whose Ref or attributes can return any text from
+// outside of the template: that of a function, an extension or another stack.
+func foreignText(kind string) bool {
+	return !strings.HasPrefix(kind, "AWS::") || slices.Contains([]string{"AWS::CloudFormation::CustomResource",
+		"AWS::CloudFormation::WaitCondition", "AWS::ServiceCatalog::CloudFormationProvisionedProduct"}, kind)
+}
+
+// cuts returns the characters where a function can divide a text of the
+// template, and whether these are all.
+func (v Values) cuts() (first string, known bool) {
+	known = true
+	for _, declaration := range fields(v.template.document["Parameters"]) {
+		if kind, _ := fields(declaration)["Type"].(string); strings.Contains(kind, "List<") || kind == "CommaDelimitedList" {
+			first += ","
+		}
+	}
+	var look func(value any)
+	look = func(value any) {
+		switch value := value.(type) {
+		case []any:
+			for _, item := range value {
+				look(item)
+			}
+		case map[string]any:
+			if arguments, _ := value["Fn::Split"].([]any); len(arguments) != 0 {
+				separator, _ := arguments[0].(string)
+				start, _ := utf8.DecodeRuneInString(separator)
+				first, known = first+string(start), known && separator != ""
+			}
+			for _, item := range value {
+				look(item)
+			}
+		}
+	}
+	look(v.template.document)
+	return first, known
+}
+
+// keyProperty recognizes a property with a key of AWS KMS.
+var keyProperty = regexp.MustCompile(`(?i)^([^:]*(kms|cmk|encryption\w*key|managedkey|keymanagement)[^:]*|key(arn|id))$`)
+
+// foreignKey reports a property with a key of AWS KMS that is none of the stack,
+// as far as the template tells. Its service then asks AWS KMS about that key.
+func (v Values) foreignKey(value any) bool {
+	switch value := value.(type) {
+	case []any:
+		return slices.ContainsFunc(value, v.foreignKey)
+	case map[string]any:
+		for name, item := range value {
+			settled, stated, known := v.settle(item)
+			_, text := settled.(string)
+			if key := keyProperty.MatchString(name) && (!known || stated && (text || computed(fields(settled)))); key && v.resources(item, "AWS::KMS::Key") == nil || !key && v.foreignKey(item) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// reads returns the services that CloudFormation asks for the values of dynamic
+// references and of parameters in AWS Systems Manager, and AWS KMS if a resource
+// uses a foreign key. A text that nobody can read here can be a reference to
+// both of the first.
+func (v Values) reads(tags map[string]string) []string {
+	services := map[string]bool{}
+	unread := func() { services["ssm"], services["secretsmanager"] = true, true }
+	first, known := v.cuts()
+	if !known {
+		unread()
+	}
+	for _, name := range references(v.template.document) {
+		if kind, stated := fields(v.template.resources[name])["Type"].(string); stated && foreignText(kind) {
+			unread()
+		}
+	}
+	var look func(value any)
+	look = func(value any) {
+		switch value := value.(type) {
+		case string:
+			// A part of a divided text can be the start of a reference.
+			parts := strings.FieldsFunc(value, func(r rune) bool { return strings.ContainsRune(first, r) })
+			for _, part := range append(parts, value) {
+				for _, match := range reference.FindAllStringSubmatch(part, -1) {
+					name := match[1] + match[2] + match[3]
+					services["ssm"] = services["ssm"] || name != "secretsmanager"
+					services["secretsmanager"] = services["secretsmanager"] || name != "ssm"
+				}
+			}
+		case []any:
+			for _, item := range value {
+				look(item)
+			}
+		case map[string]any:
+			if text, readable := v.text(value); readable {
+				look(text) // A function can join the parts of a reference.
+			}
+			for name, item := range value {
+				if strings.HasPrefix(name, "Fn::") && !slices.Contains(readFunctions, name) {
+					unread()
+				}
+				look(name)
+				look(item)
+			}
+		}
+	}
+	look(v.template.document)
+	for name, declaration := range fields(v.template.document["Parameters"]) {
+		look(v.given[name])
+		kind, _ := fields(declaration)["Type"].(string)
+		if slices.Contains(v.kept, name) || strings.HasPrefix(kind, "AWS::SSM::Parameter::Value<") {
+			unread()
+		}
+		services["ssm"] = services["ssm"] || strings.HasPrefix(kind, "AWS::SSM::Parameter::")
+	}
+	for name, value := range tags {
+		look(name)
+		look(value)
+	}
+	services["kms"] = slices.ContainsFunc(slices.Collect(maps.Values(v.template.resources)), func(resource any) bool {
+		kind, _ := fields(resource)["Type"].(string)
+		properties := fields(fields(resource)["Properties"])
+		// The key for a usage plan is one of Amazon API Gateway.
+		return kind != "AWS::ApiGateway::UsagePlanKey" && v.foreignKey(properties) || listed(hiddenKeys, kind, properties) && v.parents(kind, properties) == nil
+	})
+	maps.DeleteFunc(services, func(_ string, asked bool) bool { return !asked })
+	return slices.Sorted(maps.Keys(services))
 }
 
 // calls reports whether a value uses a template function.
@@ -183,7 +390,13 @@ func (v Values) resources(value any, kind string) []string {
 // passedTo returns the service that gets a role from a resource. IAM itself
 // takes a role only for an instance profile, and a custom resource none.
 func passedTo(kind string, properties map[string]any) string {
-	if strings.HasPrefix(kind, "AWS::IAM::") && kind != "AWS::IAM::InstanceProfile" || !strings.HasPrefix(kind, "AWS::") || kind == "AWS::CloudFormation::CustomResource" || !namesRole(properties) {
+	if strings.HasPrefix(kind, "AWS::IAM::") && kind != "AWS::IAM::InstanceProfile" || !strings.HasPrefix(kind, "AWS::") || kind == "AWS::CloudFormation::CustomResource" {
+		return ""
+	}
+	if listed(hiddenRoles, kind, properties) {
+		return UnknownService
+	}
+	if !namesRole(properties) {
 		return ""
 	}
 	if service := roleTakers[kind]; service != "" {

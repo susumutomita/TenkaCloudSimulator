@@ -3,7 +3,7 @@
 // A frame is an ID (4 bytes), a type (1 byte), a length (4 bytes) and data.
 const net = require("net"), fs = require("fs"), path = require("path"), os = require("os");
 const { spawn } = require("child_process");
-const home = "/codebuild/output/tmp", bundle = "/codebuild/ca-bundle.pem", sockets = new Map();
+const home = "/codebuild/output/tmp", file = home + "/script.sh", bundle = "/codebuild/ca-bundle.pem", sockets = new Map();
 let nextSocket = 1;
 
 const send = (type, id, data = "") => {
@@ -27,6 +27,32 @@ const listen = (port, target) => new Promise((ready, failed) => {
   server.listen(port, "127.0.0.1", () => ready(server.address().port));
 });
 
+// run starts a shell and reports its output and its end for the request child.id.
+const run = (id, shell, args, env, stdio) => {
+  const child = spawn(shell, args, { env: env ? { ...process.env, ...env } : { PATH: process.env.PATH }, stdio });
+  child.id = id;
+  let status = 127, done = false;
+  const finish = () => { if (!done) { done = true; send("x", child.id, String(status)); } };
+  child.stdout.on("data", text => send("p", child.id, text));
+  child.stderr.on("data", text => send("q", child.id, text));
+  child.on("error", error => { send("q", child.id, error.message + "\n"); finish(); });
+  child.on("exit", (code, signal) => {
+    status = signal ? 128 + os.constants.signals[signal] : code;
+    // A background process may keep the output open after its command.
+    setTimeout(finish, 500);
+  });
+  child.on("close", finish);
+  return child;
+};
+
+// The commands of a build share one shell. It runs the script once for each
+// line on descriptor 9, and writes the exit status to descriptor 8. The script
+// sees neither of them. It can keep a status in __build_status and succeed, so
+// that the status of a command is no second error for an ERR trap.
+const loop = 'while command read -r _ <&9; do command unset __build_status; . "$0" 8>&- 9<&-; command echo "${__build_status:-$?}" >&8; done';
+const loopStdio = ["ignore", "pipe", "pipe", null, null, null, null, null, "pipe", "pipe"];
+let shared;
+
 const receive = {
   async c(id, data) {
     const config = JSON.parse(data), ports = [];
@@ -48,20 +74,22 @@ const receive = {
     if (id) send("f", id);
   },
   x(id, data) {
-    const { shell, script, env } = JSON.parse(data), file = home + "/script.sh";
+    const { shell, script, env } = JSON.parse(data);
     fs.writeFileSync(file, script);
-    const child = spawn(shell, [file], { env: env ? { ...process.env, ...env } : { PATH: process.env.PATH }, stdio: ["ignore", "pipe", "pipe"] });
-    let status = 127, done = false;
-    const finish = () => { if (!done) { done = true; send("x", id, String(status)); } };
-    child.stdout.on("data", text => send("p", id, text));
-    child.stderr.on("data", text => send("q", id, text));
-    child.on("error", error => { send("q", id, error.message + "\n"); finish(); });
-    child.on("exit", (code, signal) => {
-      status = signal ? 128 + os.constants.signals[signal] : code;
-      // A background process may keep the output open after its command.
-      setTimeout(finish, 500);
-    });
-    child.on("close", finish);
+    run(id, shell, [file], env, ["ignore", "pipe", "pipe"]);
+  },
+  s(id, data) {
+    const { shell, script, env } = JSON.parse(data);
+    fs.writeFileSync(file, script);
+    if (env || shared?.spawnfile !== shell || shared.exitCode !== null || shared.signalCode !== null) {
+      shared?.stdio[9].end();
+      const child = shared = run(id, shell, ["-c", loop, file], env, loopStdio);
+      // The output of the script is in the pipes already. Send it first.
+      child.stdio[8].on("data", status => setImmediate(() => send("x", child.id, String(status).trim())));
+      child.stdio[9].on("error", () => {}); // The shell has ended.
+    }
+    shared.id = id;
+    shared.stdio[9].write("\n");
   },
   // Names that lead to a listener of this container from now on.
   h(id, data) { fs.appendFileSync("/etc/hosts", JSON.parse(data).map(name => `127.0.0.1 ${name}\n`).join("")); },

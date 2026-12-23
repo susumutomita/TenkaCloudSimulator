@@ -600,3 +600,35 @@ func TestRequestsBehindACompositeStackCanBeCancelled(t *testing.T) {
 		}
 	}
 }
+
+// A request can wait twice for a composite stack and once for its preparation.
+// The call to the emulator still has its own time after the longest waits.
+func TestAnAdmittedCallHasItsWholeTime(t *testing.T) {
+	backend, emulator := slowEmulator(t)
+	backend.set("CREATE_COMPLETE")
+	rs := &routedStacks{plans: map[string]*routedPlan{}}
+	routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true}, emulator: emulator, stacks: rs}
+	ends := make(chan time.Time, 1)
+	emulator.transport.Proxy = func(r *http.Request) (*url.URL, error) {
+		end, _ := r.Context().Deadline()
+		ends <- end
+		short, stop := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		defer stop()
+		if _, err := rs.mu.write(short); err == nil {
+			t.Error("another stack begins during the call")
+		}
+		return nil, nil
+	}
+	start, w := time.Now(), httptest.NewRecorder()
+	if !routes.Forward(w, operatorRequest(t.Context(), "cloudformation", "", cfnFields("DescribeStacks", "Other").Encode())) || w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if left := (<-ends).Sub(start) - 2*relayDeadline - provisionDeadline; left < relayDeadline {
+		t.Errorf("the call has only %v after the longest waits", left)
+	}
+	if finish, err := rs.mu.write(briefly(t)); err != nil {
+		t.Errorf("after the call: %v", err)
+	} else {
+		finish()
+	}
+}

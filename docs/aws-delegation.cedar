@@ -40,23 +40,24 @@ permit (principal == Emulator::"tenka", action == Action::"expose", resource == 
 // only software tokens, booleans in identity provider details, tags of a scalable
 // target, the file copy of AWS CDK's BucketDeployment, the name of an origin
 // access identity in a bucket policy, the path in an API Gateway permission,
-// function URLs, the builds that a state machine starts, published versions of
-// managed rule groups, the logging of a web ACL and long paths of an API.
+// updates of a stack with long API paths, function URLs, the builds that a state
+// machine starts, published versions of managed rule groups and the logging of a
+// web ACL.
 forbid (principal == Emulator::"aws", action == Action::"provision", resource)
 when {
   [ResourceType::"AWS::IAM::Role", ResourceType::"AWS::Lambda::Function", ResourceType::"AWS::Cognito::UserPool",
    ResourceType::"AWS::Cognito::UserPoolIdentityProvider", ResourceType::"AWS::ApplicationAutoScaling::ScalableTarget",
    ResourceType::"Custom::CDKBucketDeployment", ResourceType::"AWS::S3::BucketPolicy",
-   ResourceType::"AWS::Lambda::Permission", ResourceType::"AWS::Lambda::Url", ResourceType::"AWS::StepFunctions::StateMachine",
-   ResourceType::"AWS::WAFv2::WebACL", ResourceType::"AWS::WAFv2::LoggingConfiguration",
-   ResourceType::"AWS::ApiGateway::Resource"].contains(resource)
+   ResourceType::"AWS::Lambda::Permission", ResourceType::"AWS::ApiGateway::Resource", ResourceType::"AWS::Lambda::Url",
+   ResourceType::"AWS::StepFunctions::StateMachine", ResourceType::"AWS::WAFv2::WebACL",
+   ResourceType::"AWS::WAFv2::LoggingConfiguration"].contains(resource)
 };
 permit (principal == Emulator::"tenka", action == Action::"provision", resource)
 when {
   [ResourceType::"AWS::IAM::Role", ResourceType::"AWS::Lambda::Function", ResourceType::"AWS::Cognito::UserPool",
    ResourceType::"AWS::Cognito::UserPoolIdentityProvider", ResourceType::"AWS::ApplicationAutoScaling::ScalableTarget",
    ResourceType::"Custom::CDKBucketDeployment", ResourceType::"AWS::S3::BucketPolicy",
-   ResourceType::"AWS::Lambda::Permission", ResourceType::"AWS::Lambda::Url", ResourceType::"AWS::StepFunctions::StateMachine",
-   ResourceType::"AWS::WAFv2::WebACL", ResourceType::"AWS::WAFv2::LoggingConfiguration",
-   ResourceType::"AWS::ApiGateway::Resource"].contains(resource)
+   ResourceType::"AWS::Lambda::Permission", ResourceType::"AWS::ApiGateway::Resource", ResourceType::"AWS::Lambda::Url",
+   ResourceType::"AWS::StepFunctions::StateMachine", ResourceType::"AWS::WAFv2::WebACL",
+   ResourceType::"AWS::WAFv2::LoggingConfiguration"].contains(resource)
 };

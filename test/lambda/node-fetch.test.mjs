@@ -26,8 +26,11 @@ const kept = present();
 const recorded = {
   "an iterable with empty text as a body": "d",
   "formData of unusual multipart text": [[["a", ""]], [["a\r\nb\"", "File", "\"\r\n.txt", "text/plain", "x"]], [["a", "File", "あ.txt", "text/plain", "x"]], [["a", "File", "c", "text/plain", "x"]], "ERR TypeError", [["a", "\ufeffa"]]],
+  "ReadableStream.from waits for the promises of an iterator": [1, 1, 1, "ERR RangeError", "ERR RangeError"],
   "Request copies have the usual referrer": ["about:client", ""],
   "fetch and a signal with a reason after the answer": "ERR RangeError",
+  "fetch hides an answer from another origin without CORS": [[true, "OWN"], [false, "OTHER"], [false, "OWN"], [true, "u:p@OWN"], [false, "u:p@OTHER"], [true, "u:p@OWN"], [false, "u:p@OWN"]]
+    .map(([shown, host]) => [...shown ? ["basic", "basic", 200, "OK", true] : ["opaque", "opaque", 0, "", false], `http://${host}/next`, true, !shown, shown, false]),
 };
 const seen = await observe();
 const expected = {...seen, ...recorded};
@@ -58,6 +61,7 @@ test("what the layer lacks is refused by name", async () => {
     "ReadableStream.pipeTo": () => body().pipeTo({}),
     'a "byob" reader of a ReadableStream': async () => body().getReader({mode: "byob"}),
     "autoAllocateChunkSize of a ReadableStream": async () => new ReadableStream({type: "bytes", autoAllocateChunkSize: 8}),
+    "a blob: address in fetch": () => fetch(URL.createObjectURL(new Blob(["a"]))),
     "the option integrity of fetch": () => fetch(address, {integrity: "sha256-x"}),
     "the option referrer of fetch": () => fetch(address, {referrer: address}),
     "the content encoding zstd": async () => (await pack("zstd")).text().catch(error => { throw error.cause; }),
@@ -119,7 +123,11 @@ test("fetch leaves no listener on a signal when it has failed or its body is rea
     signals.push(any.call(AbortSignal, sources));
     return signals.at(-1);
   };
-  const server = http.createServer((request, response) => request.url === "/broken" ? request.destroy() : response.end("x"));
+  const server = http.createServer((request, response) => {
+    if (request.url === "/broken") return request.destroy();
+    if (request.url === "/packed") response.setHeader("content-encoding", "gzip");
+    response.end("x");
+  });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const count = () => signals.map(signal => getEventListeners(signal, "abort").length);
   try {
@@ -130,8 +138,75 @@ test("fetch leaves no listener on a signal when it has failed or its body is rea
     await answers[0].text();
     await answers[1].body.cancel();
     assert.deepEqual(count(), [0, 0, 0]);
+    signals.length = 0;
+    await assert.rejects((await fetch(`${origin}/packed`)).text(), {message: "terminated"});
+    const send = (body, more) => fetch(origin, {method: "POST", body, duplex: "half", ...more});
+    await (await send("a")).text();
+    await assert.rejects(send(new ReadableStream({pull(controller) { controller.error(new RangeError("broken")); }})), {message: "fetch failed"});
+    await assert.rejects(send(new ReadableStream(), {signal: AbortSignal.timeout(5)}), {name: "TimeoutError"});
+    assert.deepEqual(count(), [0, 0, 0, 0]);
   } finally {
     AbortSignal.any = any;
+    server.close();
+  }
+});
+
+test("fetch stops when its signal aborts as an answer ends", async () => {
+  const seen = [];
+  const server = http.createServer((request, response) => {
+    seen.push(request.url);
+    response.writeHead(request.url === "/moved" ? 302 : 200, {location: "/next"}).end("x");
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const {request} = http;
+  try {
+    for (const path of ["/moved", "/last"]) {
+      const controller = new AbortController();
+      // This listener runs after the one of the layer, and before fetch goes on.
+      http.request = (...input) => request(...input).on("response", response => response.on("end", () => controller.abort(new RangeError("why"))));
+      await assert.rejects(fetch(`http://127.0.0.1:${server.address().port}${path}`, {signal: controller.signal}), {name: "RangeError", message: "why"});
+    }
+    assert.deepEqual(seen, ["/moved", "/last"]);
+  } finally {
+    http.request = request;
+    server.close();
+  }
+});
+
+test("fetch sends no request after its signal has aborted, and tells the length of an empty body", async () => {
+  const seen = [];
+  const server = http.createServer((request, response) => response.end("x"));
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const {request} = http;
+  try {
+    for (let steps = 0; steps < 24; steps++) {
+      const controller = new AbortController();
+      http.request = (...input) => {
+        seen.push(controller.signal.aborted);
+        return request(...input);
+      };
+      const body = new ReadableStream({async pull(stream) {
+        stream.close();
+        for (let step = 0; step < steps; step++) await undefined;
+        controller.abort(new RangeError("why"));
+      }}, {highWaterMark: 0});
+      await assert.rejects(fetch(`http://127.0.0.1:${server.address().port}`, {method: "POST", body, duplex: "half", signal: controller.signal}), {name: "RangeError", message: "why"}, `${steps} steps`);
+    }
+    // The last of these aborts come after the request.
+    assert.ok(seen.length > 0 && seen.length < 24, `${seen.length} requests`);
+    assert.ok(!seen.includes(true));
+    // The client of the runtime sends only the headers that it gets.
+    const lengths = [];
+    http.request = (...input) => {
+      lengths.push(input[1].headers["content-length"]);
+      return request(...input);
+    };
+    for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE"]) await (await fetch(`http://127.0.0.1:${server.address().port}`, {method})).text();
+    assert.deepEqual(lengths, [undefined, "0", "0", "0", undefined]);
+    // Node.js waits for ever here.
+    await assert.rejects(fetch(`http://127.0.0.1:${server.address().port}`, {method: "POST", body: "abc", headers: {"content-length": "0"}}), ({cause}) => cause.code === "UND_ERR_REQ_CONTENT_LENGTH_MISMATCH");
+  } finally {
+    http.request = request;
     server.close();
   }
 });
@@ -166,14 +241,14 @@ class PlainURL {
 test("addresses are right with the emulator's URL", async () => {
   const native = URL;
   const server = http.createServer((request, response) => {
-    const to = new native(request.url, "http://server").searchParams.get("to");
-    if (to === null) return response.end(request.url);
+    const to = new native(`http://server${request.url}`).searchParams.get("to");
+    if (to === null) return response.setHeader("content-type", "text/plain").end(request.url);
     response.writeHead(302, {location: to}).end();
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const host = `127.0.0.1:${server.address().port}`;
   const texts = ["https://x.example", "https://x.example/a/b/..", "https://x.example/a/b/.", "HTTPS://X.Example:443/a b/\u00e9?b=c=d&a=1&b=%20+ \u3042#p", "http://x.example:80/a/./b/../../c/..?", "http://x.example:81/..", "https://x.example/%7Ea?q=\"<>#\u00e9"];
-  const joined = ["next", "/abs?q", "?a=b=c&d", "../../up", `//${host}/other`, `http://${host}/a?b`, "#part", ""];
+  const joined = ["next", "http:/abs", "http:next", "/abs?q", "?a=b=c&d", "../../up", `//${host}/other`, `http://${host}/a?b`, "#part", "", "\\abs\\..\\c?d\\e", "a\\b", "http:\\abs", `/\\${host}/other`, `\\\\${host}\\other`, `http:\\\\${host}\\a?b\\c`];
   globalThis.URL = PlainURL;
   try {
     assert.deepEqual(texts.map(text => new Request(text).url.replace(/\?$/, "")), texts.map(text => new native(text).href.replace(/\?$/, "")));
@@ -183,6 +258,8 @@ test("addresses are right with the emulator's URL", async () => {
       const response = await fetch(start, {redirect: ["#part", ""].includes(to) ? "manual" : "follow"});
       if (response.status === 200) assert.deepEqual([response.url, await response.text()], [new native(to, start).href, new native(to, start).href.slice(`http://${host}`.length)]);
     }
+    const {url} = await fetch(`http://${host}/dir/page?to=${encodeURIComponent(`//u:p@${host}/dir/page?to=next`)}`, {mode: "same-origin"});
+    assert.equal(url, `http://u:p@${host}/dir/next`);
     await assert.rejects(fetch(`http://${host}/dir/page?to=${encodeURIComponent("#part")}`), error => error.cause.message === "redirect count exceeded");
   } finally {
     globalThis.URL = native;

@@ -129,11 +129,18 @@ func TestARequestThatNeedsTwoPermissionsRunsAfterBoth(t *testing.T) {
 
 func TestOnlyAPermissionWhoseConditionHoldsIsGiven(t *testing.T) {
 	const (
-		create   = "logs:CreateLogGroup"
-		remove   = "logs:UntagResource"
-		team     = `{"StringEquals":{"aws:RequestTag/team":"books"}}`
-		justTeam = `{"ForAllValues:StringEquals":{"aws:TagKeys":["team"]},"Null":{"aws:TagKeys":"false"}}`
+		create     = "logs:CreateLogGroup"
+		remove     = "logs:UntagResource"
+		team       = `{"StringEquals":{"aws:RequestTag/team":"books"}}`
+		ownAccount = `{"StringEquals":{"aws:ResourceAccount":"000000000000"}}`
+		ownTeam    = `{"StringEquals":{"aws:RequestTag/team":"${aws:PrincipalTag/team}"}}`
+		bookLogs   = "arn:aws:logs:us-east-1:000000000000:log-group:/books/"
+		locked     = `{"Effect":"Deny","Action":"logs:CreateLogGroup","Resource":"arn:aws:logs:*:*:log-group:/${aws:RequestTag/team}/locked"}`
+		justTeam   = `{"ForAllValues:StringEquals":{"aws:TagKeys":["team"]},"Null":{"aws:TagKeys":"false"}}`
 	)
+	oldPolicy := func(statements ...string) string {
+		return strings.Replace(onePolicy(statements...), "2012", "2008", 1)
+	}
 	group, ungroup := []neededPermission{{create, journalLogs}}, []neededPermission{{remove, journalLogs}}
 	for name, tc := range map[string]struct {
 		policy, service, operation, body string
@@ -170,11 +177,28 @@ func TestOnlyAPermissionWhoseConditionHoldsIsGiven(t *testing.T) {
 		"a denial that does not apply":               {onePolicy(allowIf(create, "*", team), strings.Replace(allowIf("logs:*", "*", `{"Bool":{"aws:SecureTransport":"false"}}`), "Allow", "Deny", 1)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, true},
 		"a denial that nobody can evaluate":          {onePolicy(allowIf(create, "*", team), strings.Replace(allowIf("logs:*", "*", `{"StringEquals":{"logs:LogGeneratingResourceArns":"x"}}`), "Allow", "Deny", 1)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, false},
 		"a denial of all actions but some":           {onePolicy(allowIf(create, "*", team), `{"Effect":"Deny","NotAction":"iam:*","Resource":"*","Condition":{"Bool":{"aws:SecureTransport":"true"}}}`), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, false},
+		"a denial of the actions of other services":  {onePolicy(allowIf(create, "*", team), `{"Effect":"Deny","NotAction":["Logs:*","iam:*"],"Resource":"*","Condition":{"Bool":{"aws:SecureTransport":"true"}}}`), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, true},
+		"a denial for a name with a tag":             {onePolicy(allowIf(create, "*", team), locked), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, []neededPermission{{create, bookLogs + "locked"}}, false},
+		"such a denial for another name":             {onePolicy(allowIf(create, "*", team), locked), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, []neededPermission{{create, bookLogs + "open"}}, true},
+		"such a denial without the tag":              {onePolicy(allowIf(create, "*", team), strings.Replace(locked, "/team", "/office", 1)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, []neededPermission{{create, bookLogs + "open"}}, false},
+		"such a denial for a tag with a wildcard":    {onePolicy(allowIf(create, "*", team), strings.Replace(locked, "/team", "/office", 1)), "logs", "CreateLogGroup", `{"tags":{"team":"books","office":"*"}}`, []neededPermission{{create, bookLogs + "open"}}, false},
+		"a permission for a name with a tag":         {onePolicy(`{"Effect":"Allow","Action":"logs:*","Resource":"arn:aws:logs:*:*:log-group:/${aws:RequestTag/team}/*"}`), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, []neededPermission{{create, bookLogs + "open"}}, true},
+		"a variable in a condition":                  {onePolicy(allowIf(create, "*", ownTeam)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, true},
+		"its text in an old policy":                  {oldPolicy(allowIf(create, "*", ownTeam)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, false},
+		"an old policy":                              {oldPolicy(allowIf(create, "*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, true},
+		"a denial in an old policy":                  {oldPolicy(allowIf(create, "*", team), locked), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, group, false},
 		"a tag of the resource":                      {onePolicy(allowIf("logs:*", "*", teamOfResource)), "logs", "DeleteLogGroup", `{}`, []neededPermission{{"logs:DeleteLogGroup", journalLogs}}, true},
 		"a tag of the group of a stream":             {onePolicy(allowIf("logs:*", "*", teamOfResource)), "logs", "GetLogEvents", `{}`, []neededPermission{{"logs:GetLogEvents", journalLogs + ":log-stream:today"}}, true},
 		"a tag of a group with its streams":          {onePolicy(allowIf("logs:*", "*", teamOfResource)), "logs", "TagResource", `{}`, []neededPermission{{"logs:TagResource", journalLogs + ":*"}}, true},
 		"a resource that the emulator does not list": {onePolicy(allowIf("logs:*", "*", `{"Null":{"aws:ResourceTag/team":"true"}}`)), "logs", "DeleteLogGroup", `{}`, []neededPermission{{"logs:DeleteLogGroup", journalLogs + "s"}}, false},
 		"the tags of another resource":               {onePolicy(allowIf("logs:*", "*", teamOfResource)), "logs", "DeleteLogGroup", `{}`, []neededPermission{{"logs:DeleteLogGroup", journalLogs + "/other"}}, false},
+		"a resource of this account":                 {onePolicy(allowIf("logs:*", "*", ownAccount)), "logs", "DeleteLogGroup", `{}`, []neededPermission{{"logs:DeleteLogGroup", journalLogs}}, true},
+		"a request without a resource":               {onePolicy(allowIf("logs:*", "*", ownAccount)), "logs", "DescribeLogGroups", `{}`, []neededPermission{{"logs:DescribeLogGroups", "*"}}, true},
+		"a resource of another account":              {onePolicy(allowIf("logs:*", "*", ownAccount)), "logs", "DeleteLogGroup", `{}`, []neededPermission{{"logs:DeleteLogGroup", strings.Replace(journalLogs, "000000000000", "111111111111", 1)}}, false},
+		"a resource that does not tell its account":  {onePolicy(allowIf("s3:*", "*", ownAccount)), "logs", "CreateExportTask", `{}`, []neededPermission{{"s3:GetBucketAcl", "arn:aws:s3:::shelf"}}, false},
+		"tags of a request that the service sends":   {onePolicy(allowIf("kms:*", "*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, []neededPermission{{"kms:DescribeKey", "arn:aws:kms:us-east-1:000000000000:key/films"}}, false},
+		"the sender of such a request":               {onePolicy(allowIf("kms:*", "*", `{"Bool":{"aws:ViaAWSService":"false"}}`)), "logs", "CreateLogGroup", `{}`, []neededPermission{{"kms:DescribeKey", "arn:aws:kms:us-east-1:000000000000:key/films"}}, false},
+		"such a request in this Region":              {onePolicy(allowIf("kms:*", "*", `{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}`)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, []neededPermission{{"kms:DescribeKey", "arn:aws:kms:us-east-1:000000000000:key/films"}}, true},
 		"a user pool without tags":                   {onePolicy(allowIf("cognito-idp:*", "*", `{"Null":{"aws:ResourceTag/team":"true"}}`)), "cognito-idp", "DeleteUserPool", `{}`, []neededPermission{{"cognito-idp:DeleteUserPool", readerPool[:len(readerPool)-1]}}, true},
 		"a user pool of another team":                {onePolicy(allowIf("cognito-idp:*", "*", teamOfResource)), "cognito-idp", "DeleteUserPool", `{}`, []neededPermission{{"cognito-idp:DeleteUserPool", readerPool[:len(readerPool)-1]}}, false},
 	} {
@@ -291,6 +315,47 @@ func (s *standInStage) regrant(change func(*roleGrant)) {
 	}
 }
 
+// flushedParts tells when a part of an answer has reached the client.
+type flushedParts struct {
+	*httptest.ResponseRecorder
+	parts chan string
+}
+
+func (f flushedParts) FlushError() error {
+	f.parts <- f.Body.String()
+	return nil
+}
+
+func TestTheClientGetsEachPartOfAnAnswerAtOnce(t *testing.T) {
+	s := repeatStage(t, onePolicy(allowIf("logs:*", "*", teamOfResource)), nil)
+	parts := make(chan string, 9)
+	serve := s.more
+	s.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
+		if operation != "StartLiveTail" {
+			return serve(w, r, operation, form, body)
+		}
+		fmt.Fprint(w, "one ")
+		_ = http.NewResponseController(w).Flush()
+		select {
+		case got := <-parts:
+			if got != "one " {
+				t.Errorf("got %q first", got)
+			}
+		case <-time.After(5 * time.Second):
+			t.Error("the first part waits for the rest")
+		}
+		fmt.Fprint(w, "two")
+		return true
+	}
+	w := flushedParts{httptest.NewRecorder(), parts}
+	if !s.routes.ForwardEmulatorRole(w, roleRequest(t.Context(), signer{"ASIACALLER01", rolesSecret, rolesToken}, "logs", "StartLiveTail", "{}", time.Now())) {
+		t.Fatal("the role request was not delegated")
+	}
+	if w.Code != http.StatusOK || w.Body.String() != "one two" {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+}
+
 func TestTheSecondAnswerIsLost(t *testing.T) {
 	s := repeatStage(t, onePolicy(allowIf("*", "*", `{"Bool":{"aws:SecureTransport":"true"}}`)), map[string][]neededPermission{"CreateLogGroup": {{"logs:CreateLogGroup", journalLogs}}})
 	serve := s.more
@@ -307,42 +372,100 @@ func TestTheSecondAnswerIsLost(t *testing.T) {
 }
 
 func TestARefusalNamesOneActionOnOneResource(t *testing.T) {
-	const text = "User: x is not authorized to perform: logs:TagResource on resource: %s because no identity-based policy allows the logs:TagResource action"
+	const (
+		text = `{"__type":"AccessDeniedException","message":"User: x is not authorized to perform: logs:TagResource on resource: %s because no identity-based policy allows the logs:TagResource action"}`
+		xml  = `<ErrorResponse><Error><Type>Sender</Type><Code>AccessDenied</Code><Message>User: x is not authorized to perform: logs:TagResource on resource: * because no identity-based policy allows the logs:TagResource action</Message></Error></ErrorResponse>`
+	)
 	for name, tc := range map[string]struct {
 		status int
 		body   string
 		want   neededPermission
 	}{
+		"a code with a namespace":  {400, strings.Replace(fmt.Sprintf(text, "*"), "Access", "com.amazon.coral.service#Access", 1), neededPermission{"logs:TagResource", "*"}},
+		"a code as another member": {403, strings.Replace(fmt.Sprintf(text, "*"), "__type", "code", 1), neededPermission{"logs:TagResource", "*"}},
+		"a refusal in XML":         {403, xml, neededPermission{"logs:TagResource", "*"}},
+		"another code in XML":      {403, strings.Replace(xml, "AccessDenied", "InvocationFailure", 1), neededPermission{}},
+		"another code":             {400, strings.Replace(fmt.Sprintf(text, "*"), "AccessDenied", "UserLambdaValidation", 1), neededPermission{}},
+		"no code":                  {400, strings.Replace(fmt.Sprintf(text, "*"), "__type", "kind", 1), neededPermission{}},
+		"a text":                   {400, "AccessDenied: User: x is not authorized to perform: logs:TagResource on resource: * because no identity-based policy allows the logs:TagResource action", neededPermission{}},
 		"a refusal":                {403, fmt.Sprintf(text, journalLogs), neededPermission{"logs:TagResource", journalLogs}},
 		"a refusal with 400":       {400, fmt.Sprintf(text, "*"), neededPermission{"logs:TagResource", "*"}},
 		"a group with its streams": {400, fmt.Sprintf(text, journalLogs+":*"), neededPermission{"logs:TagResource", journalLogs + ":*"}},
-		"an action without one":    {403, "User: x is not authorized to perform: cloudwatch:PutMetricData because no identity-based policy allows the cloudwatch:PutMetricData action", neededPermission{"cloudwatch:PutMetricData", ""}},
-		"an unclear resource":      {403, "User: x is not authorized to perform: logs:TagResource on resource:  because no identity-based policy allows the logs:TagResource action", neededPermission{}},
+		"an action without one":    {403, strings.ReplaceAll(strings.Replace(text, " on resource: %s", "", 1), "logs:TagResource", "cloudwatch:PutMetricData"), neededPermission{"cloudwatch:PutMetricData", ""}},
+		"an unclear resource":      {403, fmt.Sprintf(text, ""), neededPermission{}},
 		"another status":           {500, fmt.Sprintf(text, journalLogs), neededPermission{}},
 		"a success":                {200, fmt.Sprintf(text, journalLogs), neededPermission{}},
 		"many resources":           {403, fmt.Sprintf(text, "arn:aws:logs:*"), neededPermission{}},
 		"a pattern":                {403, fmt.Sprintf(text, journalLogs+"?"), neededPermission{}},
 		"a variable":               {403, fmt.Sprintf(text, journalLogs+"${aws:username}"), neededPermission{}},
 		"another action":           {403, strings.Replace(fmt.Sprintf(text, journalLogs), "allows the logs:Tag", "allows the logs:Untag", 1), neededPermission{}},
-		"an explicit deny":         {403, "User: x is not authorized to perform: logs:TagResource on resource: " + journalLogs + " with an explicit deny in an identity-based policy", neededPermission{}},
+		"an explicit deny":         {403, strings.Replace(fmt.Sprintf(text, journalLogs), "because no identity-based policy allows the logs:TagResource action", "with an explicit deny in an identity-based policy", 1), neededPermission{}},
 		"a boundary":               {403, strings.Replace(fmt.Sprintf(text, journalLogs), "identity-based policy", "permissions boundary", 1), neededPermission{}},
 		"a late refusal":           {403, strings.Repeat(" ", refusalBody) + fmt.Sprintf(text, journalLogs), neededPermission{}},
 	} {
 		resp := &http.Response{StatusCode: tc.status, Body: io.NopCloser(strings.NewReader(tc.body))}
-		need, refused := missing(resp)
-		if need != tc.want || refused != (tc.want != neededPermission{}) {
-			t.Errorf("%s: %v %t", name, need, refused)
+		need, who, refused := missing(resp)
+		if need != tc.want || refused != (tc.want != neededPermission{}) || refused != (who == "x") {
+			t.Errorf("%s: %v %q %t", name, need, who, refused)
 		}
 		if left, err := io.ReadAll(resp.Body); err != nil || string(left) != tc.body {
 			t.Errorf("%s: %d bytes of the answer are left: %v", name, len(left), err)
 		}
 	}
 	resp := &http.Response{StatusCode: 403, Body: io.NopCloser(io.MultiReader(strings.NewReader("half"), iotest.ErrReader(io.ErrUnexpectedEOF)))}
-	if _, refused := missing(resp); refused {
+	if _, _, refused := missing(resp); refused {
 		t.Error("half of an answer is a refusal")
 	}
 	if left, err := io.ReadAll(resp.Body); err != io.ErrUnexpectedEOF || string(left) != "half" {
 		t.Errorf("left %q: %v", left, err)
+	}
+	// The code of some services is only in a header, with a URL after it.
+	resp = &http.Response{StatusCode: 403, Header: http.Header{"X-Amzn-Errortype": {"AccessDeniedException:http://internal.amazon.com/coral/"}}, Body: io.NopCloser(strings.NewReader(strings.Replace(fmt.Sprintf(text, "*"), "__type", "kind", 1)))}
+	if _, _, refused := missing(resp); !refused {
+		t.Error("the header does not count")
+	}
+}
+
+// Something that a request starts can miss a permission, too. The request must
+// not run a second time then.
+func TestARefusalInsideOfAnAnswerIsNotRepeated(t *testing.T) {
+	const foreign = "arn:aws:sts::000000000000:assumed-role/trigger/trigger"
+	policy := onePolicy(allowIf("*", "*", `{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}`))
+	for name, tc := range map[string]struct {
+		code, first, second string // the sessions that the first and the second answer name
+		runs                int
+	}{
+		"the caller misses a permission":       {"AccessDeniedException", callerSession, "", 2},
+		"a function of the request misses it":  {"UserLambdaValidationException", foreign, "", 1},
+		"another code about the caller":        {"UserLambdaValidationException", callerSession, "", 1},
+		"another session":                      {"AccessDeniedException", foreign, "", 1},
+		"another session of the caller's role": {"AccessDeniedException", callerSession + "2", "", 1},
+		"another session after the second run": {"AccessDeniedException", callerSession, foreign, 2},
+		"the caller after the second run":      {"AccessDeniedException", callerSession, callerSession, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := repeatStage(t, policy, nil)
+			serve, runs := s.more, 0
+			s.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
+				if operation != "AdminConfirmSignUp" {
+					return serve(w, r, operation, form, body)
+				}
+				runs++
+				who := []string{tc.first, tc.second}[min(runs, 2)-1]
+				if who == "" {
+					fmt.Fprint(w, `{}`)
+					return true
+				}
+				w.WriteHeader(http.StatusBadRequest)
+				fmt.Fprintf(w, `{"__type":%q,"message":"PostConfirmation failed with error User: %s is not authorized to perform: dynamodb:PutItem on resource: arn:aws:dynamodb:us-east-1:000000000000:table/members%d because no identity-based policy allows the dynamodb:PutItem action."}`, tc.code, who, runs)
+				return true
+			}
+			s.call("cognito-idp", "AdminConfirmSignUp", `{"UserPoolId":"us-east-1_readers","Username":"u"}`)
+			s.settle()
+			if runs != tc.runs {
+				t.Errorf("the request ran %d times", runs)
+			}
+		})
 	}
 }
 

@@ -127,8 +127,15 @@ func (routes *ServiceRoutes) ServeOwned(handler http.Handler, secret string) {
 	if routes == nil || routes.emulator == nil {
 		return
 	}
-	if routes.standIns != nil {
-		routes.standIns.work(routes.standIns.resume)
+	// Roles of an earlier start can be left even if the conditions are now a
+	// matter of the AWS Emulator again.
+	left := routes.standIns
+	if left == nil && routes.external["cloudformation"] {
+		left = newStandIns(routes.emulator, routes.roles)
+		routes.oldStandIns = left
+	}
+	if left != nil {
+		left.work(left.resume)
 	}
 	local := localServer{handler, secret}
 	owners := map[string]functionServer{}
@@ -196,11 +203,15 @@ func stackForm(body []byte) (url.Values, error) {
 	if !takesTemplate(form) {
 		return form, nil
 	}
-	previous := form.Get("UsePreviousTemplate")
-	if reused := previous != "" && !strings.EqualFold(previous, "false"); form.Get("StackName") == "" || form.Has("TemplateBody") && form.Has("TemplateURL") || reused && (form.Has("TemplateBody") || form.Has("TemplateURL")) {
+	if reused := reusesTemplate(form); form.Get("StackName") == "" || form.Has("TemplateBody") && form.Has("TemplateURL") || reused && (form.Has("TemplateBody") || form.Has("TemplateURL")) {
 		return nil, ssmFailure{"ValidationError", "Specify one StackName and only one of TemplateBody, TemplateURL and UsePreviousTemplate."}
 	}
 	return form, nil
+}
+
+func reusesTemplate(form url.Values) bool {
+	previous := form.Get("UsePreviousTemplate")
+	return previous != "" && !strings.EqualFold(previous, "false")
 }
 
 func takesTemplate(form url.Values) bool {
@@ -219,16 +230,29 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(source) == 0 || location == "" && len(source) > inlineTemplateLimit {
+	input, reused := inputOf(form), reusesTemplate(form)
+	var present []byte
+	if reused && input.update && len(input.given) != 0 {
+		if source, present, err = s.previousTemplate(ctx, region, stack); err != nil {
+			return nil, nil, ssmFailure{"ValidationError", err.Error()}
+		}
+	}
+	if len(source) == 0 || !reused && location == "" && len(source) > inlineTemplateLimit {
 		return body, nil, nil // UsePreviousTemplate, or a template that the emulator refuses
 	}
-	rendered, err := s.render(ctx, region, stack, source, inputOf(form))
+	rendered, err := s.render(ctx, region, stack, source, input)
 	if err != nil {
 		return nil, nil, ssmFailure{"ValidationError", err.Error()}
 	}
-	if rendered == nil {
+	switch {
+	case rendered == nil && !reused:
 		return body, source, nil
+	case reused && bytes.Equal(rendered, present):
+		return body, nil, nil // The parameters change no stand-in.
+	case rendered == nil:
+		rendered = source
 	}
+	form.Del("UsePreviousTemplate")
 	if location == "" {
 		if len(rendered) > inlineTemplateLimit {
 			return nil, nil, ssmFailure{"ValidationError", "The prepared template exceeds 51200 bytes. Pass the template with TemplateURL."}
@@ -244,6 +268,29 @@ func (s *stackProvisioner) prepare(ctx context.Context, caller signer, region st
 	}
 	form.Set("TemplateURL", object.url())
 	return []byte(form.Encode()), rendered, nil
+}
+
+// previousTemplate returns the caller's own template of a stack and the prepared
+// one that the stack has, if that has the stand-in of a container image. A
+// stand-in holds the values that the parameters had, so other ones need another
+// stand-in. It returns nothing for every other stack.
+func (s *stackProvisioner) previousTemplate(ctx context.Context, region, stack string) (source, present []byte, err error) {
+	if s.images == nil || s.egress == nil {
+		return nil, nil, nil
+	}
+	question := cfnFields("GetTemplate", stack)
+	question.Set("TemplateStage", "Original") // A transform would break the seal.
+	if present, err = s.emulator.presentTemplate(ctx, region, question); err != nil {
+		return nil, nil, err
+	}
+	if template, err := provision.Parse(present, region); err != nil || !template.HasStandIns() {
+		return nil, nil, nil
+	}
+	source, sealed := provision.Original(present, s.emulator.secret)
+	if !sealed {
+		return nil, nil, errors.New("the parameters can change a function with a container image, and tenka cannot read the original template of the stack. Send the template again instead of UsePreviousTemplate")
+	}
+	return source, present, nil
 }
 
 // stackInput is what a request says about its stack besides the template.
@@ -385,7 +432,8 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 	}
 	var present []byte
 	deep := s.provisions(provision.PathType) && template.HasDeepPaths()
-	if input.update && (template.Succeeds() || deep) {
+	images := s.images != nil && s.egress != nil && template.HasImages(s.types)
+	if input.update && (template.Succeeds() || deep || images) {
 		if present, err = s.emulator.presentTemplate(ctx, region, cfnFields("GetTemplate", stack)); err != nil {
 			return nil, err
 		}
@@ -422,12 +470,18 @@ func (s *stackProvisioner) render(ctx context.Context, region, stack string, sou
 			return nil, err
 		}
 	}
-	functions, err := template.ImageFunctions(s.types, template.Values(input.given, input.kept))
-	if err != nil {
-		return nil, err
+	var functions []provision.ImageFunction
+	account := ""
+	if images {
+		if account, err = s.emulator.account(ctx, region); err != nil {
+			return nil, err
+		}
+		if functions, err = s.imageFunctions(ctx, region, account, stack, template, present, input); err != nil {
+			return nil, err
+		}
 	}
 	adapted := template.Adapt(s.types, layers)
-	replaced, err := s.prepareImages(ctx, region, functions)
+	replaced, err := s.prepareImages(ctx, region, account, functions)
 	if err != nil {
 		return nil, err
 	}

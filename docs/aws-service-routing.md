@@ -719,7 +719,9 @@ call if it cannot read the object. Every template with the word `TenkaSeal` as a
 or a value counts as one that Tenka prepared. So does one that Tenka cannot read, if
 it has this word or a backslash. Before such a call, Tenka prepares its queue.
 After you change the owner of a type, the next update of a stack uses the new
-owner. An update with `UsePreviousTemplate` keeps the earlier changes.
+owner. An update with `UsePreviousTemplate` keeps the earlier changes, except in a
+stack with [a container image](#run-functions-with-a-container-image) if it states
+the value of a parameter.
 To change the owner of `AWS::Lambda::Url` or `AWS::WAFv2::LoggingConfiguration`,
 create the stack again.
 `AWS::WAFv2::WebACL` stays with Tenka once an update has changed a web ACL of the
@@ -815,7 +817,8 @@ These parts work as in Node.js:
   `filter`, `forEach`, `flatMap`, `reduce`, `some`, `every`, `find`, `take` and
   `drop`.
 - `read(n)`, `unshift`, `setEncoding`, `pipe`, `highWaterMark`, `cork`, `writev`,
-  `final`, `drain`, `destroy`, `construct` and `autoDestroy`.
+  `final`, `drain`, `destroy`, `construct`, `autoDestroy` and
+  `Symbol.asyncDispose`, which `await using` calls.
 - `compose`, `addAbortSignal`, `Duplex.from`, `isReadable`, `isErrored`,
   `isDisturbed` and `getDefaultHighWaterMark`.
 - The functions of `stream/consumers`, `events.once` and `events.on`. An ES module
@@ -1040,8 +1043,8 @@ These raise an error that names them:
 
 - `pipeThrough`, `pipeTo`, `"byob"` readers and `autoAllocateChunkSize` of a
   stream.
-- The options `integrity` and `referrer` of `fetch`, and an answer in the encoding
-  `zstd`.
+- The options `integrity` and `referrer` of `fetch`, an address that starts with
+  `blob:`, and an answer in the encoding `zstd`.
 
 These differ from Node.js:
 
@@ -1108,6 +1111,15 @@ queues and the bucket deny everything else. Tenka takes the identity of the
 function from SQS and not from the message. The roles of the functions stay as
 they are.
 
+Any session of a role in the account can send a message, but Tenka serves only
+functions. The session must have the name of a function in the same Region, and
+the function or one of its published versions must have the role of the session.
+Tenka ignores other messages. If a session with a session policy, tags or MFA was
+assumed through the simulator under the name of a function, Tenka refuses the
+requests that the function sends until one minute after the session ends. Tenka
+does not know a session that was assumed directly at the AWS Emulator or before
+the simulator started, so do not let others assume the role of a function there.
+
 ### Limits
 
 - Python functions get no access. A Node.js function that keeps its layers, as
@@ -1139,7 +1151,8 @@ in the emulator.
 The AWS Emulator accepts a function with `PackageType: Image`, and every
 invocation then fails with `InvalidRuntimeException`. If Tenka may `provision`
 `AWS::Lambda::Function`, it can run these images with a local container engine.
-This is off by default, and the simulator needs no engine without it.
+This is off by default, and the simulator needs no engine without it. A stack
+with such a function then goes to the emulator without a change for the image.
 
 ```sh
 --aws-sdk-dir /path/to/new/profile \
@@ -1157,17 +1170,37 @@ This is off by default, and the simulator needs no engine without it.
   reaches the simulator and nothing else. `--aws-lambda-host` has no effect on
   these functions.
 
-The image must be in an Amazon ECR repository of the same AWS Emulator, for
-example from [a privileged build](aws-codebuild.md) that ran `docker push`. A stack with an image that does not exist fails before the
+The image must be in an Amazon ECR repository of the same account in the AWS
+Emulator, for example from [a privileged build](aws-codebuild.md) that ran
+`docker push`. A stack with an image that does not exist fails before the
 emulator creates anything.
 
 In the stack, a small Node.js function takes the place of the image. It keeps
 the name, role, variables, memory, timeout, permissions, triggers and log group
 of your function. For each event it asks Tenka, which starts the image and
 returns its answer, its error and its log. The first line of its code names the
-image and the `ImageConfig`. `Code`, `PackageType` and `ImageConfig`
-can depend on a condition of the template. Tenka evaluates the condition, or
-leaves it to the emulator if it depends on the stack.
+image and the `ImageConfig`. The function, or only its `Code`, `PackageType` and
+`ImageConfig`, can depend on a condition of the template. Tenka evaluates the
+condition, or leaves it to the emulator if it depends on the stack. The `Code`
+must not choose an image under a condition within another condition. A condition
+within `ImageConfig` must not depend on the stack. An image that the condition
+turns off need not exist and gets no Node.js function.
+
+The Node.js function holds the values that the parameters had. If an update with
+`UsePreviousTemplate` states the value of a parameter, Tenka prepares your original
+template again, as if you had sent it, and the emulator gets the result if it
+differs. Tenka refuses the update if it cannot read the original template, for
+example after you replaced the operator's key. Send the template again then. It also
+refuses a result of more than 51,200 bytes. Pass the template with `TemplateURL`
+then. In a stack without such a Node.js function, `UsePreviousTemplate` changes
+nothing. If a condition turns off its only image, send the template again to turn
+the image on.
+
+As in Lambda, the function keeps the image that its tag named at the deployment.
+An update with the same `ImageUri` does not notice that the tag moved, as in
+CloudFormation. Name another tag or a digest to change the image. If `ImageUri`
+depends on the stack, Tenka cannot look the tag up at the deployment. It does so
+with the first event after each update and each start of the simulator.
 
 The container has what Lambda gives an image:
 
@@ -1178,11 +1211,13 @@ The container has what Lambda gives an image:
 - A user without privileges, a read-only file system, and `/tmp` with the size
   from `EphemeralStorage`.
 
-A container handles one event at a time and stays for the next one. It ends
-after a timeout, an update of the function, 10 minutes without an event, or one
-hour. A function has up to two containers, and all functions together up to
-eight. Further events wait. The containers end with the simulator, also when it
-is killed.
+A container handles one event at a time and stays for the next one. It takes that
+one when its runtime and all of its extensions ask for it. The answer does not wait
+for the extensions, but their work counts for the timeout of the function. A
+container ends after a timeout, an update of the function, 10 minutes without an
+event, or one hour. A function has up to two containers, and all functions together
+up to eight. Further events wait. The containers end with the simulator, also when
+it is killed.
 
 ### Limits of container images
 
@@ -1240,18 +1275,19 @@ list is the same in every Region.
 
 A value that the emulator does not report appears as a dash. Only a log group
 without a retention shows "Never expire", because CloudWatch Logs reports none
-then. A list that the emulator does not answer, or answers with an ID or ARN
-that does not fit its resource, shows an error, not an empty table.
-
-The lists of stacks and of user pools wait while Tenka changes one. If the change
-takes too long, the list says so instead of showing a half of it.
+then. A list that the emulator does not answer shows an error, not an empty
+table. So does a list with an identity that does not fit: the ID of a stack or
+user pool, or the ARN of a build project, state machine or log group. Tenka does
+not check, or show, other IDs and ARNs in the answers.
 
 A stack whose resources are shared between the emulator and Tenka has the
 status `INCOMPLETE` while Tenka's part is missing or failed, even if the
 emulator reports its own part as complete. If the result of creating a stack
 with software token MFA is unknown, the stack with that name in that Region has
-the same status. While a change of such a stack is running, the CloudFormation
-list waits, and after 25 seconds it shows an error.
+the same status. While another request uses such stacks, for example to change
+one, the CloudFormation list waits. The list of user pools waits in the same way
+while a sign-in has changed a pool. After 25 seconds the list endpoint answers
+with HTTP 503, and the console asks the operator to try again.
 
 When the policy gives the service to Tenka, the same page shows Tenka's own view
 again. If only the CodeBuild projects are delegated, their list appears above
@@ -1325,7 +1361,9 @@ that profile, add `--sdk-profile` to the [cross-service test](aws-codebuild.md#r
 For a Node.js SDK client, pass the same CA file via `NODE_EXTRA_CA_CERTS`.
 The listener binds to `127.0.0.1`. Its certificate lasts 24 hours. The
 directory must be absent at startup. Files are private and removed at clean
-shutdown. Protect the directory after an interrupted run. Never commit the
+shutdown. If the standard output is a pipe whose reader has already gone, the
+start fails and removes them too. Protect the directory after the
+terminal closes, a forced stop or a host crash. Never commit the
 profile, operator token, key or database. Keep the profile outside any
 application bundle or guest filesystem.
 
@@ -1378,7 +1416,7 @@ is sent, without a buffer. Native operations keep their own limits.
 | Content for Lambda | 96 MiB |
 | Content for other services | 16 MiB |
 | Time for S3, Lambda and Step Functions | 15 minutes |
-| Time for other services | 3 minutes |
+| Time for other services | 195 seconds: up to 50 to wait for a composite stack, 120 to prepare a stack and at least 25 for the call |
 
 Use header SigV4 in a region that the simulator supports. A presigned URL has
 no such header, so Tenka does not forward one. Tenka refuses the following
@@ -1506,10 +1544,11 @@ takes these steps:
 2. It asks IAM's `SimulateCustomPolicy` which conditions hold for each request.
 3. It creates a role under the path `/tenka/stand-in/`. This role has the
    policies, the permissions boundary and the tags of the caller's role. It also
-   has the statements that apply, without their conditions. Only the operator can
+   has the permissions whose conditions hold, without these conditions. Only the operator can
    assume it.
 4. It signs the request with that role. When the stack is at rest, Tenka deletes
-   the role. If Tenka stops earlier, it deletes the role after its next start.
+   the role. If Tenka stops earlier, it deletes the role after its next start, also
+   without this feature, as long as CloudFormation stays in the AWS Emulator.
 
 A statement can hold for one resource of the stack and not for another. Tenka
 then leaves it out, because without its condition it would apply to both. These
@@ -1517,15 +1556,79 @@ rules follow from that:
 
 - A condition that Tenka cannot decide counts as one that does not hold. Examples
   are `aws:SourceIp`, a tag with the value of another resource or of a dynamic
-  reference, and the tags of a resource outside of the template.
+  reference, and the tags and the account of a resource outside of the template.
+  The time is another one, because the role stays until the stack is at rest.
+- Tenka takes the tags of the stack's resources from the template. It does not see
+  tags that somebody changed outside of the stack.
+- An action such as `kms:Create*` names more operations than those that
+  CloudFormation uses for the resources of the stack. Tenka gives the whole
+  pattern only if the condition holds whatever the operation is, for example with
+  a condition on the Region. Otherwise, it gives the operations of the stack's
+  resource types that it knows, one by one. So with a condition on
+  `aws:RequestTag`, `kms:Create*` becomes `kms:CreateKey`, without
+  `kms:CreateGrant`. The list follows the resource types of AWS CloudFormation and
+  the Service Authorization Reference of December 2026. Tenka does not notice when
+  AWS changes them.
+- `s3files:CreateAccessPoint` asks for the tags of the file system, not for those of
+  the access point. Tenka does not give it for a condition on the tags or the
+  account of a resource, also if the file system is in the stack. The same applies
+  to `logs:PutSubscriptionFilter` if the filter can send to a destination of
+  CloudWatch Logs, which can be in another account.
+- Some operations show a policy no tags, for example `logs:DescribeLogGroups` and
+  `kms:ListKeys`. A condition that needs a tag does not hold for them.
+- Another service can send requests in the name of the role, too. A DB instance
+  with `ManageMasterUserPassword` creates a secret, and a scalable target creates
+  alarms. If a stack has such a resource, no condition on the tags, the account or
+  `aws:CalledViaLast` holds for requests to the service that gets them. The same
+  applies to requests that read from KMS if a resource uses a key that is not in
+  the template.
+- Some resources need requests to another Region, for example a subscription with
+  `Region` or a DB instance with `AutomaticBackupReplicationRegion`. If a property
+  names another Region than that of the stack, or one that Tenka cannot read, no
+  condition on the Region holds for that service and the services that it asks, not
+  even one that allows both Regions. The same applies to a global table of DynamoDB
+  and to a replica key of KMS. A global service such as Route 53 keeps its own
+  Region.
+- Tenka does not see another Region that only an ARN names, such as that in
+  `SourceDBInstanceIdentifier` of a replica or in the ARN of a KMS key. A condition
+  on the Region can then give more than AWS does.
+- Some resources can pass a role that no property names, for example an environment
+  of Elastic Beanstalk in `OptionSettings` or a conformance pack of AWS Config in
+  its template. If a stack has a resource of a type that Tenka knows for this, no
+  condition on `iam:PassedToService` holds.
+- For more than 20 other types, such as `AWS::Glue::Table` and `AWS::RDS::Deployment`, the
+  schema asks for `iam:PassRole` but no property names a role. Tenka does not count
+  them, so a condition on `iam:PassedToService` can give more than AWS does.
+- A dynamic reference to Secrets Manager or Systems Manager, or a parameter with a
+  type of Systems Manager, can name a resource of anybody. If a stack has one, no
+  condition on the tags or the account of a resource holds for requests that read
+  from this service.
+- A text that Tenka cannot read counts as a dynamic reference to both services.
+  This is a parameter with `NoEcho`, the value of a parameter in Systems Manager,
+  `Fn::ImportValue`, a function that Tenka does not know, and what `Ref` or
+  `Fn::GetAtt` returns for a custom resource, a private type, a wait condition or a
+  provisioned product. A text that `Fn::Split` or a list parameter can cut inside
+  of `{{resolve:` counts, too. `Ref` and `Fn::GetAtt` of other resources do not.
 - A conditional `Deny` applies without its condition if it holds for every
   request. If it can hold for some of them, Tenka adds no permission for that
   service. The same applies to a `Deny` whose actions Tenka cannot assign to its
-  requests.
+  requests, and to one with a policy variable in `Resource` or `NotResource`, also
+  if it has no condition. An `Allow` adds nothing if such a variable has a default
+  value.
+- Only policies with the version `2012-10-17` have policy variables. If a statement
+  of another policy contains `${`, Tenka does not evaluate it: an `Allow` adds
+  nothing, and a `Deny` counts as one that can hold. Tenka reads the text without
+  the escapes of JSON, so `\u0024{` is the same as `${`.
 - Tenka does not evaluate stacks with a service role, a nested stack or a macro,
-  and sessions with a session policy, tags or MFA. It also leaves out roles with a
-  condition on the caller itself, such as `aws:PrincipalArn` or `aws:userid`. The
-  AWS Emulator alone decides about them.
+  and sessions with a session policy, tags or MFA. It also leaves out stacks that
+  still change or whose last change failed without a complete rollback, and the
+  operations `RollbackStack` and `ContinueUpdateRollback`, because such a stack can
+  have resources that no template names. The AWS Emulator alone decides about them.
+- The same applies to roles with a condition that would see another value if the
+  other role sends the request. These are conditions on the caller, such as
+  `aws:PrincipalArn`, `aws:userid`, `aws:TokenIssueTime` or a tag of the role whose
+  key starts with `aws:`, and those on `cloudformation:TemplateUrl` and
+  `cloudformation:ChangeSetName`.
 - In a permissions boundary, Tenka evaluates each conditional `Deny`. A
   conditional `Allow` there stays as the AWS Emulator evaluates it.
 - Tenka sends the template that it evaluated, not its URL, and names the stack by
@@ -1535,36 +1638,54 @@ rules follow from that:
   URL. To use such a template, create a change set and execute it.
 - Tenka leaves requests alone that two readers could understand in different ways,
   for example with the same field, parameter or tag twice, or a list with a gap.
-- IAM limits the inline policies of a role to 10,240 bytes together. If the
-  statements do not fit next to those of the caller's role, the request fails and
-  the log names the reason.
+- IAM limits the inline policies of a role to 10,240 characters together, with those
+  of the caller's role. If the permissions do not fit, the request fails and the log
+  names the reason. A statement for all actions needs the most space, because Tenka
+  names each service of the stack. With `Allow` for `*` on `*` and a condition on the
+  Region, a stack with resources of 15 services needs 8,867 characters, one with 17
+  services 10,027, and one with 20 services 11,703. Name fewer actions, or put the
+  inline policies of the role into managed ones.
 
 Parts of a user pool are a special case. The AWS Emulator checks the creation of
 a client, a domain, a group, an identity provider or a resource server on
 `arn:aws:cognito:<region>:<account>:user-pool-<part>/<name>`, not on the pool. If a
 statement covers every user pool of the Region, Tenka repeats it for these names.
+Such a name does not tell the pool. So if Tenka repeats an `Allow`, a `Deny` for
+some pools applies to the parts of every pool. If a `Deny` stops the permissions for
+Amazon Cognito as above, Tenka repeats nothing.
 
 Three differences remain while a stack changes:
 
 - Events of the stack and CloudTrail show the name of the other role.
-- A resource policy that names the caller's role does not match the other role.
+- A resource policy that names the caller's role does not match the other role. So
+  an explicit `Deny` for the caller's role in such a policy has no effect, either.
 - The AWS Emulator checks the creation of an alarm as `monitoring:DescribeAlarms`.
   The role needs that permission.
 
 A role's own requests go to the AWS Emulator first. If it answers that no
 identity-based policy allows an action on a resource, Tenka evaluates the
-statements with a condition for exactly this action and this resource. If one
-allows it and none denies it, Tenka makes a role as for a stack. This role gets
-the one permission that was missing and sends the request again. Then Tenka
-deletes the role. It repeats this for at most four permissions for each request.
-In all other cases the caller gets the first answer. These rules apply:
+statements with a condition or a policy variable for exactly this action and this
+resource. If one allows it and none denies it, Tenka makes a role as for a stack.
+This role gets the one permission that was missing and sends the request again.
+Then Tenka deletes the role. It repeats this for at most four permissions for each
+request. In all other cases the caller gets the answer to the last request. These
+rules apply:
 
-- Tenka knows the caller, the Region, the time, the tags in the request and the
-  tags of the resource. For `PutMetricData`, it also knows `cloudwatch:namespace`.
-  A statement with another condition key does not apply, and a `Deny` with such a
-  key keeps the refusal.
+- Tenka knows the caller, the Region, the time, the tags in the request, the tags of
+  the resource and the account in its ARN. For `PutMetricData`, it also knows
+  `cloudwatch:namespace`. A statement with another condition key does not apply, and
+  a `Deny` with such a key keeps the refusal. The same applies to a policy variable
+  in `Resource` or `NotResource` if the request has no value for it, and to `${` in a
+  policy without the version `2012-10-17`.
 - The AWS Emulator names no resource if an action such as `PutMetricData` has none.
   Then a conditional `Deny` for anything but `*` keeps the refusal.
+- If the missing permission belongs to another service than the request, the
+  called service has sent a request of its own. Tenka does not know the tags in it.
+- The answer must have the error code `AccessDenied` or `AccessDeniedException` and
+  name the session that sent the request. A function that the request started can
+  miss a permission, too. Tenka does not send such a request again, so nothing runs
+  twice.
+- Tenka does not evaluate a session or a role that it leaves out for stacks.
 - Tenka reads the tags of a request only in the member that the operation defines
   for them. It knows the operations that create, change and tag resources of
   Amazon Cognito, CloudWatch Logs, DynamoDB, EventBridge, KMS, Lambda, Secrets

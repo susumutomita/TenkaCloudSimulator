@@ -146,8 +146,10 @@ func (t *Template) definitionText(value any) (string, func(string) any) {
 	case string:
 		return substitution, func(text string) any { return map[string]any{"Fn::Sub": text} }
 	case []any:
-		if text, ok := substitution[0].(string); ok && len(substitution) == 2 {
-			return text, func(text string) any { return map[string]any{"Fn::Sub": []any{text, substitution[1]}} }
+		if len(substitution) == 2 {
+			if text, ok := substitution[0].(string); ok {
+				return text, func(text string) any { return map[string]any{"Fn::Sub": []any{text, substitution[1]}} }
+			}
 		}
 	}
 	var holes []any

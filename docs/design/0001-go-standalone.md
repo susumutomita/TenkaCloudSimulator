@@ -24,7 +24,7 @@ AWS Audit Manager は、カスタムコントロール、カスタムフレー�
 
 Amazon Fraud Detector は、変数、イベントタイプ、ディテクター、ルールバージョン、ディテクターバージョン、モデルのメタデータを共有カタログ表の行として保存し、GetEventPrediction で 1 つのディテクターバージョンのルール式をローカルで評価する。モデルは学習せず、イベントも保存しないため、モデルバージョン、外部モデル、イベント保存、バッチジョブは未対応として HTTP 501 を返す。ACTIVE にできるバージョンは 1 つで、参照中の変数、ラベル、結果、ルールバージョンの削除は ConflictException で拒否する。[操作と制限](../aws-fraud-detector.md)
 
-AWS CloudTrail は、カタログエンジンが実行した各リクエストを管理イベントとしてチームごとの SQLite に 1 件ずつ保存し、LookupEvents がリージョン単位で過去 90 日分を返す。リクエストとレスポンスの本文は保存しない。証跡は設定とログ記録状態だけを保存し、ログファイルは配信しない。カタログエンジン外のサービスへのリクエストは記録しない。[イベント履歴と制限](../aws-cloudtrail.md)
+AWS CloudTrail は、カタログエンジンが実行した各リクエストを管理イベントとしてチームごとの SQLite に 1 件ずつ保存し、LookupEvents がリージョン単位で過去 90 日分を返す。リクエストとレスポンスの本文は保存しない。証跡は設定とログ記録状態だけを保存し、ログファイルは配信しない。カタログエンジン外のサービスでは、AWS Lambda の UpdateFunctionCode、IAM の UpdateAccessKey、S3 バケットのパブリックアクセスブロックの変更だけを、実際のハンドラーの成功と拒否から記録し、値は決めた一覧だけを残す。それ以外のリクエストと S3 のオブジェクト操作は記録しない。[イベント履歴と制限](../aws-cloudtrail.md)
 
 AWS IAM Identity Center は、インスタンス、許可セット、アカウント割り当て、その作成・削除リクエストをチームごとの SQLite に保存する。割り当て先はシミュレーターのアカウントだけで、リクエストはエンジン時刻で固定 2 秒間 IN_PROGRESS となり、読み取り時に SUCCEEDED と判定する。ID ストア、IAM ロール、ポータル、SSO トークンは作らないため、割り当ては記録にとどまる。[操作と制限](../aws-iam-identity-center.md)
 
@@ -92,7 +92,7 @@ AWS Artifact は、AWS が公開するコンプライアンスレポートと、
 
 Amazon Managed Blockchain は、Hyperledger Fabric のネットワーク、最初のメンバー、ピアノードのコントロールプレーンだけをチームごとの SQLite に保存する。台帳・ピア・認証局は動作しないためトランザクションは存在せず、台帳照会を担う別サービスは実装しない。メンバーの追加と削除は提案と投票で行い、提案作成時のメンバーが一度ずつ投票し、ネットワークの ApprovalThresholdPolicy（閾値と比較演算子）を投票のたびに評価して承認・否決を決め、期限切れはエンジン時計で読み取り時に判定する。承認された招待は同じアカウントの招待として CreateMember で受諾または RejectInvitation で拒否でき、他アカウントへの招待は提案の記録にだけ残る。最後のメンバーの削除がネットワークと提案・招待の削除を兼ねる。[仕様と制限](../aws-managed-blockchain.md)
 
-Amazon Simple Workflow Service は、ドメイン、ワークフロー／アクティビティタイプ、実行、履歴イベント、決定タスクとアクティビティタスクをチームごとの SQLite にリージョン別に保存する。デシジョン（ScheduleActivityTask、RecordMarker、実行の完了・失敗・キャンセル）のみ実行し、それ以外の決定は全体を ValidationException で拒否する。バックグラウンドワーカーは持たず、タイムアウトと保持期間は次に読み書きされた時点の注入時計で確定する。ポーリングは接続を保持せず即座に空の結果を返す。[操作と制限](../aws-swf.md)
+Amazon Simple Workflow Service は、ドメイン、ワークフロー／アクティビティタイプ、実行、履歴イベント、決定タスクとアクティビティタスクをチームごとの SQLite にリージョン別に保存する。決定は ScheduleLambdaFunction 以外の 12 種類を実行する。タイマー、アクティビティの取り消し要求、同じドメインの別の実行へのシグナルと取り消し要求、子ワークフロー、新しい実行としての継続を含む。ScheduleLambdaFunction と sticky の taskList は全体を ValidationException で拒否する。別の実行への効果は、1 回の応答の決定をすべて記録したあとに、同じトランザクションで適用する。バックグラウンドワーカーは持たず、タイムアウトと保持期間は次に読み書きされた時点の注入時計で確定する。ポーリングは接続を保持せず即座に空の結果を返す。[操作と制限](../aws-swf.md)
 
 Amazon Cloud Directory は、開発スキーマとファセット、公開スキーマ、ディレクトリ、オブジェクトとその型付き属性、名前付きの親子リンクをチームごとの SQLite にリージョン別に保存する。ディレクトリは公開スキーマを適用スキーマとしてコピーしてルートノードとともに作成し、ENABLED・DISABLED・DELETED の状態は API リファレンスどおりに遷移する。オブジェクトはパスまたはオブジェクト識別子で参照し、ノードの親は 1 つ、リーフノードは子を持たない、ルートは子にならない、自分の下には付けない、同じ親の下でリンク名は一意、パスの深さは 15 リンクまで、という規則を書き込みトランザクション内で検査する。別のディレクトリのオブジェクトは見つからない。インデックス、ポリシー、型付きリンク、バッチ操作、インプレースのスキーマ更新は未対応で HTTP 501 を返す。AWS は新規顧客の受付を終了しており、2027 年 7 月 24 日にサポートを終了する。[操作と制限](../aws-clouddirectory.md)
 
@@ -145,6 +145,8 @@ AWS End User Messaging SMS は、送信者 ID、送信者 ID のプール、設�
 AWS Fault Injection Service は、実験テンプレートから実験を開始・停止する。実行できるアクションは `aws:fis:wait` と `aws:kinesis:stream-provisioned-throughput-exception` の 2 つだけで、後者は解決したローカルの Kinesis データストリームに対する GetRecords・GetShardIterator・PutRecord・PutRecords を、アクションの終了か StopExperiment まで ProvisionedThroughputExceededException にする。実験の状態はバックグラウンド処理を持たず、開始時に保存したスケジュールとエンジンの時計から読み取りのたびに導出する。対象は ARN 指定のストリームのみで、存在しない ARN の実験は InvalidTarget で失敗する。ロールは引き受けず、他のアクション、CloudWatch アラームの停止条件、ログ、レポート、マルチアカウント、セーフティレバーは拒否する。公式クォータ（リージョンあたり実行中 5、テンプレート 500、保持 120 日など）を適用する。[操作と制限](../aws-fis.md)
 
 Amazon DocumentDB は、docdb SDK クライアントが使う RDS API（署名名 rds、API 2014-10-31）を通じ、エンジンが docdb の DB クラスター・DB インスタンス・手動クラスタースナップショットをチームごとの SQLite に保存する。状態はバックグラウンド処理なしで読み取りのたびにエンジン時計で評価し、creating・stopping・starting は 3 秒（シミュレーターの選択）、停止したクラスターは 7 日後に自動で起動する。インスタンスは既存の docdb クラスターに属し、停止中のクラスターは変更・削除・スナップショット取得ができず、削除はインスタンスのない available のクラスターだけで、最終スナップショットは削除と同じトランザクションで保存する。以前のリリースが保存した行はライフサイクルを持たず creating のまま残る。エンジン、エンドポイント、MongoDB プロトコルは存在しないため Issue #124 は一部のみを満たす。[仕様と制限](../aws-documentdb.md)
+
+Amazon Neptune Database は、neptune SDK クライアントが使う同じ RDS API を通じ、エンジンが neptune の DB クラスターと DB インスタンスを、DocumentDB と同じ状態遷移（時計による評価、停止と開始、7 日後の自動起動、最大 16 インスタンス、手動スナップショットと削除時の最終スナップショット）で保存する。両サービスの公式ガイドが同じ規則を記しているため、実装を分けず、エンジン名だけで区別する。インスタンスは同じエンジンの既存クラスターにだけ属し、作成にはクラスターの ARN に対する `rds:CreateDBInstance` も必要とする。クラスターの `CopyTagsToSnapshot` が true で、要求にタグが無いときは、クラスターのタグをスナップショットへ写す。以前のリリースの行は creating のまま残る。Neptune Database のエンジン、エンドポイント、`neptunedata` のデータ操作は存在せず、グラフの問い合わせは Neptune Analytics の openCypher サブセットだけが動く。[仕様と制限](../aws-neptune.md)
 
 Amazon Lex V2 は、モデル構築 API（lexv2-models）とランタイム API（lexv2-runtime、どちらも署名名 lex）を提供する。インテント、カスタムスロットタイプ、スロットは DRAFT のロケールに保存し、ビルドはその定義のスナップショットを取る（3 秒間 Building の後 Built または Failed）。番号付きバージョンは最後に成功したビルドを複製し、エイリアスは既存のバージョンを指す。RecognizeText はエイリアスが指すバージョンの定義に対して固定の規則で会話を進める。サンプル発話との単語単位の一致でインテントを選び、必須スロットをプロンプトで聞き取り、maxRetries を使い切ると AMAZON.FallbackIntent に移り、すべての必須スロットがそろうと ReadyForFulfillment で終える。機械学習モデル、音声、Lambda 関数は存在せず、Fulfilled を報告することはない。セッションは idleSessionTTLInSeconds で読み取り時に失効する。[仕様と制限](../aws-lex.md)
 
@@ -276,7 +278,7 @@ AWS Deadline Cloud は、ファーム、キュー、フリートを汎用カタ�
 
 Amazon Chime SDK は、meetings の会議と参加者、identity の AppInstanceUser、messaging のチャネルとメンバーシップをチームごとの SQLite の専用テーブルに保存する。メディアサーバーを持たないため、会議には MediaPlacement を返さず、参加者の JoinToken はランダムな値として保存するだけで受け付けるものはない。会議は DeleteMeeting でだけ終了し、参加者と JoinToken も同時に削除する。文字起こし、メッセージ、モデレーター、チャネルフローなどは HTTP 501 のままにする。参加者数は MeetingFeatures の MaxCount（既定 250、FHD/UHD では 25）、同時会議数は 250、チャネルのメンバーシップは 10,000、AppInstanceUser は 100,000 という公式の上限で拒否する。messaging の操作は x-amz-chime-bearer が同じアプリインスタンスの AppInstanceUser であることを要求し、IAM は bearer とチャネルの ARN に対して状態を読む前に評価する。RESTRICTED チャネルにメンバーを追加できるのはモデレーターだけという公式の規則を守り、作成者を唯一のモデレーターとする扱いはシミュレーターの選択として明記する。[仕様](../aws-chime-sdk.md)
 
-Amazon Polly は発音レキシコン（PutLexicon、GetLexicon、ListLexicons、DeleteLexicon）だけを、チームごとの SQLite の専用テーブルに保存する。PLS 文書は検証し、Alphabet、LanguageCode、LexemesCount、Size を保存時に導出する。音声エンジンを持たないため、SynthesizeSpeech、音声合成タスク、DescribeVoices は HTTP 501 で拒否し、音声の生成、S3 への書き込み、完了済みタスクの報告は行わない。[仕様](../aws-polly.md)
+Amazon Polly は発音レキシコン（PutLexicon、GetLexicon、ListLexicons、DeleteLexicon）を、チームごとの SQLite の専用テーブルに保存する。PLS 文書は検証し、Alphabet、LanguageCode、LexemesCount、Size を保存時に導出する。DescribeVoices は、固定したモデルが知る 100 の音声について、公式ガイドの表にある言語、性別、エンジンを参照データとして返す。エンジンはリージョンごとの提供範囲に従う。音声エンジンを持たないため、一覧の音声は発話できず、SynthesizeSpeech と音声合成タスクは HTTP 501 で拒否し、音声の生成、S3 への書き込み、完了済みタスクの報告は行わない。[仕様](../aws-polly.md)
 
 [AWS Security Hub](../aws-security-hub.md) は、Security Hub CSPM のハブ、3 つの標準とそのコントロールの有効・無効、メンバー記録、既定 product ARN のカスタム finding を Region ごとにチームの SQLite に保存する。BatchImportFindings は公式の ASFF 形状と文書化された規則で検証し、UpdatedAt が新しい場合だけ更新し、顧客が BatchUpdateFindings で変更した属性を上書きしない。finding は ACTIVE で 90 日、ARCHIVED で 30 日後に読み取り時の時計で失効する。セキュリティチェックの実行、他アカウントへの招待、EventBridge への送信、V2 操作は行わず、未対応の操作は 501 を返す。
 
@@ -591,6 +593,8 @@ CFNの[native IAM role/profile構成](../cloudformation-iam-profiles.md)はactiv
 
 委譲したサービスの要求は、操作の種類を問わず転送する。操作、引数、エラーの判定は委譲先が行い、S3 のオブジェクトはメモリにためずに中継する。Tenka が内容を読むのは、一部の操作を補う `cloudformation`、`cognito-idp`、`sts`、`wafv2` だけである。この 4 つは、操作名を書ける場所が 2 か所あると確認をすり抜けられるため、クエリのない `/` への POST に限る。
 
+運営者のコンソールは、委譲したサービスのリソースを読み取り専用で一覧する。[照合に使う識別子](../aws-service-routing.md#see-delegated-resources-in-the-console)がリソースと合わない応答は、空の一覧ではなくエラーにする。CloudFormation の一覧は、AWS Emulator と Tenka が分担するスタックを別の要求が使っている間は待つ。ユーザープールの一覧は、サインインがプールを一時的に変えている間は待つ。その待ちが一覧の期限の 25 秒を超えたときだけ HTTP 503 を返す。読み始めてから期限を超えたときは HTTP 502 を返す。
+
 委譲先の CloudFormation が S3 のテンプレートから他サービスを直接呼ぶ場合、[専用ビルド手順](../../tools/aws-emulator-provider/)で同じ AWS Emulator プロセスに IAM の管理ポリシー、ソフトウェア MFA 設定、版とハッシュを固定した公開 Lambda レイヤーを追加できる。このビルドは任意で、通常の Go バイナリにビルドツールや追加プロセスへの依存を加えない。SDK 署名、スタック、作成したリソースの所有者は変更しない。
 
 AWS Emulator の Lambda 関数は、ユーザープールのドメインの名前に接続できない。同じ処理は Cognito の API のホストが `/<ドメイン>/oauth2/…` で受け付ける。Tenka の Node.js レイヤーは、ランタイムがドメイン宛ての `/oauth2/token` と `/oauth2/revoke` を拒否した場合に限り、この URL へ送り直す。ランタイムはこの要求の `Authorization` ヘッダーを落とすため、クライアントシークレットは本文で送る必要があり、`/oauth2/userInfo` は対象にしない。[仕様](../aws-service-routing.md#token-endpoints-of-user-pool-domains)
@@ -737,7 +741,7 @@ The optional browser embedding build reuses the same console source but writes a
 
 [エミュレーターのユーザープールへの SAML サインイン](../aws-service-routing.md#saml-sign-in-for-emulator-pools) は `cognito.federation` を Tenka に割り当てた場合だけ有効にする。Tenka は SAML の要求と応答の検証、属性の対応付け、サインアップと認証のトリガー呼び出しを受け持つ。ユーザー、認可コード、トークンはエミュレーターが持つ。エミュレーターは MFA を必須にしたプールで認可コードを発行しないため、Tenka は発行の間だけ MFA を任意に変更し、終わると必須に戻す。変更前にプールへ印を付けるので、途中で停止しても次の起動で元に戻せる。
 
-[ロールのポリシーの条件](../aws-service-routing.md#conditions-of-a-roles-policies) は `iam.policy-conditions` を Tenka に割り当てた場合だけ評価する。エミュレーターは、CloudFormation がロールの名前で送る要求の多くで、条件に使う値を評価に渡さない。Tenka はスタックの変更前に、テンプレート、パラメーター、タグから値を作り、成り立つ文だけを条件なしで加えた使い捨てのロールを作る。元のロールには権限を足さないので、同じロールを使うほかの処理の権限は変わらない。使い捨てのロールは運営者だけが引き受けられ、スタックの変更が終わると消える。ロールが直接送る要求は、先にエミュレーターへ渡す。アイデンティティベースのポリシーに許可がないという理由で断られたときだけ、断られた操作とリソースについて条件を評価し、成り立てばその1つの許可だけを持つ使い捨てのロールで送り直す。評価に使う値は、呼び出し元、リージョン、時刻、要求とリソースのタグ、`PutMetricData` の名前空間である。Lambda 関数がエミュレーターの中で送る要求は Tenka を通らないので、対象にならない。
+[ロールのポリシーの条件](../aws-service-routing.md#conditions-of-a-roles-policies) は `iam.policy-conditions` を Tenka に割り当てた場合だけ評価する。エミュレーターは、CloudFormation がロールの名前で送る要求の多くで、条件に使う値を評価に渡さない。Tenka はスタックの変更前に、テンプレート、パラメーター、タグから値を作り、条件が成り立つ操作だけを条件なしで許可した使い捨てのロールを作る。元のロールには権限を足さないので、同じロールを使うほかの処理の権限は変わらない。使い捨てのロールは運営者だけが引き受けられ、スタックの変更が終わると消える。ロールが直接送る要求は、先にエミュレーターへ渡す。アイデンティティベースのポリシーに許可がないという理由で断られたときだけ、断られた操作とリソースについて条件を評価し、成り立てばその1つの許可だけを持つ使い捨てのロールで送り直す。評価に使う値は、呼び出し元、リージョン、時刻、要求とリソースのタグ、`PutMetricData` の名前空間である。Lambda 関数がエミュレーターの中で送る要求は Tenka を通らないので、対象にならない。
 
 [委譲したサービスの一覧](../aws-service-routing.md#see-delegated-resources-in-the-console) は、エミュレーターが持つリソースを Tenka のコンソールに読み取り専用で表示する。エミュレーターはこの照会に自身の運営者の権限で応答する。そのため、演習用の ID を選んでいない運営者のセッションにだけ一覧を返す。ブラウザーには名前と主な属性だけを渡し、エミュレーターの接続先、認証情報、エラーの本文は渡さない。
 

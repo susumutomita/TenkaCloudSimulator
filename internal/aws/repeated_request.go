@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"io"
 	"log"
@@ -33,12 +34,13 @@ const (
 // The resource is empty if the refusal names none.
 type neededPermission struct{ action, resource string }
 
-var missingPermission = regexp.MustCompile(`is not authorized to perform: ([a-z0-9-]{1,64}:[A-Za-z0-9]{1,128})(?: on resource: (\*|arn:aws:[a-z0-9-]+:[a-z0-9-]*:[0-9]*:[^\s"<>&*?$\\]+(?::\*)?))? because no identity-based policy allows the ([a-z0-9-]{1,64}:[A-Za-z0-9]{1,128}) action`)
+var missingPermission = regexp.MustCompile(`User: (\S+) is not authorized to perform: ([a-z0-9-]{1,64}:[A-Za-z0-9]{1,128})(?: on resource: (\*|arn:aws:[a-z0-9-]+:[a-z0-9-]*:[0-9]*:[^\s"<>&*?$\\]+(?::\*)?))? because no identity-based policy allows the ([a-z0-9-]{1,64}:[A-Za-z0-9]{1,128}) action`)
 
-// missing reads the permission from an answer and leaves the answer as it was.
-func missing(resp *http.Response) (neededPermission, bool) {
+// missing reads the permission and who does not have it from an answer, and
+// leaves the answer as it was.
+func missing(resp *http.Response) (need neededPermission, who string, refused bool) {
 	if resp.StatusCode != http.StatusBadRequest && resp.StatusCode != http.StatusForbidden {
-		return neededPermission{}, false
+		return need, "", false
 	}
 	// After an error, the body gives the same error to the next reader.
 	start, _ := io.ReadAll(io.LimitReader(resp.Body, refusalBody))
@@ -46,11 +48,28 @@ func missing(resp *http.Response) (neededPermission, bool) {
 		io.Reader
 		io.Closer
 	}{io.MultiReader(bytes.NewReader(start), resp.Body), resp.Body}
+	// An error with another code can quote the refusal of a later request.
+	code := errorCode(resp.Header, start)
 	match := missingPermission.FindSubmatch(start)
-	if match == nil || !bytes.Equal(match[1], match[3]) {
-		return neededPermission{}, false
+	if match == nil || !bytes.Equal(match[2], match[4]) || code != "AccessDenied" && code != "AccessDeniedException" {
+		return need, "", false
 	}
-	return neededPermission{string(match[1]), string(match[2])}, true
+	return neededPermission{string(match[2]), string(match[3])}, string(match[1]), true
+}
+
+// errorCode reads the code of an error as an SDK does: from the header, a JSON
+// object or an XML document.
+func errorCode(header http.Header, body []byte) string {
+	var failure struct {
+		Type string `json:"__type" xml:"-"`
+		Code string `json:"code" xml:"Error>Code"`
+	}
+	if json.Unmarshal(body, &failure) != nil {
+		_ = xml.Unmarshal(body, &failure)
+	}
+	// Some have a namespace before the code or a URL after it.
+	code, _, _ := strings.Cut(cmp.Or(header.Get("X-Amzn-ErrorType"), failure.Type, failure.Code), ":")
+	return code[strings.LastIndexByte(code, '#')+1:]
 }
 
 // neverRepeated services need the caller's own role or do not need another one:
@@ -71,19 +90,20 @@ func (s *standIns) repeatable(r *http.Request, sig sdkSignature, grant roleGrant
 // permission that was missing.
 func (s *standIns) repeat(ctx context.Context, r *http.Request, sig sdkSignature, session roleGrant, body []byte, answer *http.Response) (*http.Response, error) {
 	var found []neededPermission
+	sender := "" // the other role, if it sent the request
 	for range permissionsPerRequest {
-		need, refused := missing(answer)
+		need, who, refused := missing(answer)
 		if !refused || slices.Contains(found, need) {
 			return answer, nil
 		}
-		role, err := s.forRequest(ctx, r, sig, session, body, append(found, need))
+		role, err := s.forRequest(ctx, r, sig, session, body, append(found, need), who, sender)
 		if err != nil {
 			log.Printf("cannot evaluate the conditions of a role for %s: %v", need.action, err)
 		}
 		if role == nil {
 			return answer, nil
 		}
-		found = append(found, need)
+		found, sender = append(found, need), role.name
 		next, err := s.emulator.relay(ctx, r, sig, &role.signer, payloadHash(body), bytes.NewReader(body), int64(len(body)))
 		role.leave()
 		_ = answer.Body.Close()
@@ -97,9 +117,12 @@ func (s *standIns) repeat(ctx context.Context, r *http.Request, sig sdkSignature
 
 // forRequest returns a role with the last of these permissions if the
 // conditions of the caller's role allow it. The others have been checked before.
-func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSignature, session roleGrant, body []byte, needs []neededPermission) (*standInRole, error) {
+// who misses the permission, and sender is the role that sent the request, if it
+// was not the caller's. Another session can be refused for something that the
+// request has started. Then it must not run again.
+func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSignature, session roleGrant, body []byte, needs []neededPermission, who, sender string) (*standInRole, error) {
 	caller, err := s.callerPolicies(ctx, sig.region, session, false)
-	if caller == nil {
+	if caller == nil || who != caller.sessionOf(cmp.Or(sender, caller.role.name())) {
 		return nil, err
 	}
 	need := needs[len(needs)-1]
@@ -108,16 +131,29 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 	var asked []roleStatement
 	tagged := false // whether the tags of the resource matter
 	for _, statement := range caller.statements {
-		if statement.condition == nil {
+		if statement.plain() {
 			continue
 		}
-		if len(statement.actions) == 0 && statement.allow || len(statement.actions) != 0 && !namesAction(statement.actions, need.action) {
+		if len(statement.actions) == 0 && statement.allow || !applies("(?i)", statement.actions, statement.except, need.action) {
 			continue
 		}
 		asked = append(asked, statement)
 		tagged = tagged || slices.ContainsFunc(statement.keys, func(key string) bool { return strings.HasPrefix(key, resourceTag) })
 	}
-	view := requestTags(r, sig.service, body).in(requestView{entries: callerContext(sig.region, caller.principal, caller.role)})
+	entries := callerContext(sig.region, caller.principal, caller.role)
+	if parts := strings.SplitN(need.resource, ":", 6); len(parts) == 6 {
+		delete(entries, ownerKey) // Not every ARN tells the account.
+		if parts[4] != "" {
+			entries[ownerKey] = oneValue("string", parts[4])
+		}
+	}
+	sent := requestTags(r, sig.service, body)
+	if service, _, _ := strings.Cut(need.action, ":"); service != sig.service {
+		// The service has sent another request for the caller, with tags of its own.
+		sent = sentTags{}
+		delete(entries, "aws:viaawsservice")
+	}
+	view := sent.in(requestView{entries: entries})
 	var resource provision.Tags
 	if tagged {
 		resource = s.emulator.resourceTags(ctx, sig.region, need.resource)
@@ -125,7 +161,9 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 	view = view.withTags(resourceTag, resource).withMember(r, sig.service, body)
 	allowed := false
 	for _, statement := range asked {
-		if slices.ContainsFunc(statement.keys, func(key string) bool { return !view.tells(key, need.action) }) {
+		unknown := slices.ContainsFunc(statement.keys, func(key string) bool { return !view.tells(key, need.action) }) ||
+			slices.ContainsFunc(statement.variables, func(key string) bool { return !view.names(key) })
+		if unknown || statement.literal {
 			if !statement.allow {
 				return nil, nil // It can deny the request.
 			}
@@ -163,8 +201,11 @@ func (s *standIns) forRequest(ctx context.Context, r *http.Request, sig sdkSigna
 
 // applies asks the AWS Emulator whether a statement is about this request.
 func (e *localEmulator) applies(ctx context.Context, region string, entries map[string]contextEntry, statement roleStatement, need neededPermission) (bool, error) {
-	document, err := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": []map[string]any{{
-		"Effect": "Allow", "Action": need.action, statement.field: json.RawMessage(statement.resources), "Condition": statement.condition}}})
+	asked := map[string]any{"Effect": "Allow", "Action": need.action, statement.field: json.RawMessage(statement.resources)}
+	if statement.condition != nil {
+		asked["Condition"] = statement.condition
+	}
+	document, err := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": []any{asked}})
 	if err != nil {
 		return false, err
 	}
