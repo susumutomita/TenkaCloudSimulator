@@ -59,8 +59,11 @@ func TestTrustedAdvisorEvaluatesNativeResourcesBesideAuthoredData(t *testing.T) 
 		}
 		return func(method, path string, input any, status int) map[string]any {
 			t.Helper()
-			raw, _ := json.Marshal(input)
-			req := httptest.NewRequest(method, "/v1/"+path, bytes.NewReader(raw))
+			var body bytes.Buffer
+			if input != nil {
+				_ = json.NewEncoder(&body).Encode(input)
+			}
+			req := httptest.NewRequest(method, "/v1/"+path, &body)
 			req.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential=TCSIMEXAMPLE/20260315/us-east-1/trustedadvisor/aws4_request, SignedHeaders=host, Signature=0")
 			w, out := httptest.NewRecorder(), map[string]any{}
 			engine.ServeHTTP(w, req)
