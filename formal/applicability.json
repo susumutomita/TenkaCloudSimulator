@@ -8,6 +8,13 @@
       "disposition": "test-support",
       "reason": "The foreign-object sweep checks its tables in parallel subtests instead of one after another. Every table, every assertion and the minimum number of refusals are unchanged.",
       "models": []
+    },
+    {
+      "path": "test/e2e/console_language.py",
+      "sha256": "074c4583204b18700a80f3c23e5b8baf9b6bf1f14d92cd37c45d3b5527c802a6",
+      "disposition": "test-support",
+      "reason": "Browser test only. It waits until the Services and provider buttons are enabled before it sends a key press. No assertion is removed or weakened.",
+      "models": []
     }
   ]
 }
