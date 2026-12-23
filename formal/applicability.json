@@ -4,9 +4,9 @@
   "changes": [
     {
       "path": "test/ci/release_pipeline.py",
-      "sha256": "aa2e415588ae02e87ecb99f26a8326ce9a7c1f905ca35b38411175b006f0f706",
+      "sha256": "973b809b0780ae5b752e13157ec72e48855ef977accaf28b64f2228bcbaeadeb",
       "disposition": "test-support",
-      "reason": "The release test compares the verification parts of release.yml with a fixed text and refuses 17 broken variants of the workflow. The workflow itself is unchanged.",
+      "reason": "The release test compares the verification parts of release.yml with a fixed text and refuses 23 broken variants of the workflow. The workflow itself is unchanged.",
       "models": []
     }
   ]
