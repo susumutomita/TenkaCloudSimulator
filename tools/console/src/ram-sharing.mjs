@@ -11,6 +11,9 @@ export const ramOperations = {
 // The simulator accepts only 12-digit account IDs as principals.
 export const validPrincipal = text => /^[0-9]{12}$/.test(text);
 
+// The simulator decides whether the ARN names a resource that can be shared.
+export const validResource = text => /^arn:[^:\s]+:[^:\s]+:[^:\s]+:[0-9]{12}:\S+$/.test(text);
+
 export const pageSize = 20;
 
 // The first page carries no token; the token a page returns is stored at the

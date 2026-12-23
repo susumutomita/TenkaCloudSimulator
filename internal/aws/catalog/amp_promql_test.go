@@ -179,34 +179,6 @@ func TestManagedPrometheusSeriesSearchIsBounded(t *testing.T) {
 	}
 }
 
-func TestManagedPrometheusAlertReplay(t *testing.T) {
-	store := []ampStored{{labels: []ampLabel{{"__name__", "up"}, {"job", "a"}}, samples: []ampPoint{
-		{ts: 0, bits: math.Float64bits(0)}, {ts: 60_000, bits: math.Float64bits(0)}, {ts: 120_000, bits: math.Float64bits(1)}, {ts: 180_000, bits: math.Float64bits(0)},
-	}}}
-	expr, err := ampParse(`up == 0`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rule := ampRule{Alert: "Down", For: 60_000 * 1e6}
-	alerts, err := ampEvaluateAlert(t.Context(), expr, rule, store, []int64{0, 60_000})
-	if err != nil || len(alerts) != 1 || !alerts[0].firing || alerts[0].activeAt != 0 {
-		t.Fatal(alerts, err)
-	}
-	// The run breaks at 120 s, so the alert restarts as pending at 180 s.
-	alerts, err = ampEvaluateAlert(t.Context(), expr, rule, store, []int64{0, 60_000, 120_000, 180_000})
-	if err != nil || len(alerts) != 1 || alerts[0].firing || alerts[0].activeAt != 180_000 {
-		t.Fatal(alerts, err)
-	}
-	if _, err := ampEvaluateAlert(t.Context(), &ampNumber{1}, rule, store, []int64{0}); err == nil {
-		t.Fatal("a scalar alert expression was accepted")
-	}
-	// Rule labels may collapse two series into one alert labelset.
-	two := append(store, ampStored{labels: []ampLabel{{"__name__", "up"}, {"job", "b"}}, samples: []ampPoint{{ts: 0, bits: math.Float64bits(0)}}})
-	if _, err := ampEvaluateAlert(t.Context(), expr, ampRule{Alert: "Down", Labels: map[string]string{"job": "x"}}, two, []int64{0}); err == nil {
-		t.Fatal("duplicate alert labelsets were accepted")
-	}
-}
-
 func TestManagedPrometheusSnappyAndProtobufDecoding(t *testing.T) {
 	// "abcd" then copies: copy1 (length 4, offset 4), copy2 (length 8,
 	// offset 4), copy4 (length 2, offset 1), and a 61-byte literal (tag 60).

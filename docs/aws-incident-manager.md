@@ -69,7 +69,7 @@ No other service is required: the replication set, which Incident Manager owns, 
 | Amazon CloudWatch alarms | Incidents started by an alarm | Not connected; `triggerDetails` is refused | #58 (closed) |
 | Amazon EventBridge | Incidents started by an event rule | Not connected; `triggerDetails` is refused | #79 (open) |
 | AWS CodeDeploy and AWS CloudFormation | Incident findings | Findings operations answer HTTP 501 | #138 (open) for CodeDeploy; no dedicated CloudFormation service issue found |
-| AWS Resource Access Manager | Resource policies that share a response plan | Resource policy operations answer HTTP 501 | #265 (open) |
+| AWS Resource Access Manager | Resource policies that share a response plan | Resource policy operations answer HTTP 501, and a [resource share](aws-resource-access-manager.md#shared-resources) cannot hold a response plan | #265 covers resource shares, not response plans |
 | PagerDuty (third party) | Plan integrations and PagerDuty related items | Refused with `ValidationException` | Not an AWS service |
 
 ## Replication set prerequisite

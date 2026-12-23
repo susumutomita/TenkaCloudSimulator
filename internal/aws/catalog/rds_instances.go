@@ -364,6 +364,12 @@ func rdsCopySnapshot(q *request, tx *sql.Tx, snapshot *row) error {
 	}
 	delete(snapshot.Document, "OriginalSnapshotCreateTime")
 	rdsMissing(snapshot.Document, source.Document)
+	return q.rdsCopyTags(snapshot, source)
+}
+
+// rdsCopyTags gives a snapshot copy the tags of its source with CopyTags; a tag
+// of the request replaces one with the same key.
+func (q *request) rdsCopyTags(snapshot *row, source row) error {
 	if copied, _ := q.input["CopyTags"].(bool); copied {
 		tags := maps.Clone(source.Tags)
 		maps.Copy(tags, snapshot.Tags)

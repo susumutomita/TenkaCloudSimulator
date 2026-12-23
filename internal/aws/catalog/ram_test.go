@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -68,6 +69,7 @@ func (h *harness) ramState() string {
 	for _, query := range []string{
 		"SELECT arn,document,tags,generation FROM aws_catalog_resources WHERE service='ram' ORDER BY arn",
 		"SELECT share,principal,created_ms,updated_ms FROM aws_ram_associations ORDER BY seq",
+		"SELECT share,resource,created_ms,updated_ms FROM aws_ram_resources ORDER BY seq",
 		"SELECT id,share,receiver,sent_ms,status FROM aws_ram_invitations ORDER BY seq",
 		"SELECT region,operation,token,fingerprint,result FROM aws_ram_tokens ORDER BY token",
 	} {
@@ -266,7 +268,7 @@ func TestRAMRefusesWhatItCannotDo(t *testing.T) {
 		{"GetResourceShareAssociations", map[string]any{"associationType": "PRINCIPAL", "resourceShareArns": []string{"arn:aws:ram:us-east-1:000000000000:resource-share/00000000-0000-4000-8000-000000000000"}}, "UnknownResourceException"},
 		{"GetResourceShareAssociations", map[string]any{"associationType": "PRINCIPAL", "resourceShareArns": []string{"x"}}, "MalformedArnException"},
 		{"GetResourceShareAssociations", map[string]any{"associationType": "SOMETHING"}, ""},
-		{"ListPrincipals", map[string]any{"resourceOwner": "SELF", "resourceArn": "arn:aws:ec2:us-east-1:000000000000:subnet/subnet-0123456789abcdef0"}, "InvalidParameterException"},
+		{"ListPrincipals", map[string]any{"resourceOwner": "SELF", "resourceArn": "nonsense"}, "MalformedArnException"},
 		{"ListPrincipals", map[string]any{"resourceOwner": "SELF", "resourceType": "ec2:Subnet"}, "InvalidParameterException"},
 		{"GetResourceShareInvitations", map[string]any{"resourceShareInvitationArns": []string{"nonsense"}}, "MalformedArnException"},
 		{"GetResourceShareInvitations", map[string]any{"nextToken": "forged"}, "InvalidNextTokenException"},
@@ -281,7 +283,7 @@ func TestRAMRefusesWhatItCannotDo(t *testing.T) {
 		t.Fatal("a refused call changed state")
 	}
 	// An unbound operation is reported, never faked.
-	expect(t, h.ramCall("ListResources", map[string]any{"resourceOwner": "SELF"}), 501, "UnknownOperationException")
+	expect(t, h.ramCall("ListPendingInvitationResources", map[string]any{"resourceShareInvitationArn": "x"}), 501, "UnknownOperationException")
 	expect(t, h.ramCall("CreatePermission", map[string]any{"name": "p", "resourceType": "ec2:Subnet", "policyTemplate": "{}"}), 501, "UnknownOperationException")
 }
 
@@ -823,4 +825,131 @@ func TestRAMReadsReportStorageFaults(t *testing.T) {
 	} {
 		t.Run(op, func(t *testing.T) { sweepFaultsMode(t, faultReported, setup(op, input)) })
 	}
+}
+
+// A share holds resources that the account really has, says that nobody else can
+// use them, and loses them with the resource.
+func TestRAMSharesHoldExistingResourcesUntilTheyAreDeleted(t *testing.T) {
+	h := newHarness(t, ram, ec2Networking, vpcLattice)
+	ec2 := func(form string) string {
+		t.Helper()
+		request := httptest.NewRequest("POST", "/", strings.NewReader("Version=2016-11-15&Action="+form))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		sign(request, "ec2", "us-east-1")
+		r := h.send(request)
+		if r.status != 200 {
+			t.Fatalf("%s: %d %s", form, r.status, r.raw)
+		}
+		_, id, _ := strings.Cut(r.raw, "<transitGatewayId>")
+		id, _, _ = strings.Cut(id, "<")
+		return id
+	}
+	call := func(op, member string, input map[string]any) []map[string]any {
+		t.Helper()
+		r := h.ramCall(op, input)
+		expect(t, r, 200, "")
+		return ramItems(t, r, member)
+	}
+	hub := ec2("CreateTransitGateway")
+	hubARN := "arn:aws:ec2:us-east-1:000000000000:transit-gateway/" + hub
+	lattice := h.latticeBase("orders")
+
+	created := h.ramCall("CreateResourceShare", map[string]any{"name": "network", "principals": []string{ramOther}, "resourceArns": []string{hubARN, hubARN}})
+	expect(t, created, 200, "")
+	share := str(created.body["resourceShare"].(map[string]any)["resourceShareArn"])
+	h.ramShare("empty", "000000000000")
+	both := map[string]any{"resourceShareArn": share, "resourceArns": []string{lattice.serviceARN, lattice.networkARN, hubARN}}
+	if added := call("AssociateResourceShare", "resourceShareAssociations", both); len(added) != 3 || added[0]["associationType"] != "RESOURCE" ||
+		added[0]["associatedEntity"] != lattice.serviceARN || added[0]["status"] != "ASSOCIATED" || added[0]["external"] != false || added[0]["statusMessage"] != ramNoConsumer {
+		t.Fatalf("associated: %v", added)
+	}
+	list := call("ListResources", "resources", map[string]any{"resourceOwner": "SELF", "resourceType": "EC2:transitgateway", "principal": ramOther})
+	if len(list) != 1 || list[0]["arn"] != hubARN || list[0]["type"] != "ec2:TransitGateway" || list[0]["resourceShareArn"] != share ||
+		list[0]["status"] != "UNAVAILABLE" || list[0]["statusMessage"] != ramNoConsumer || list[0]["resourceRegionScope"] != "REGIONAL" {
+		t.Fatalf("resources: %v", list)
+	}
+	for _, none := range []map[string]any{{"resourceOwner": "OTHER-ACCOUNTS"}, {"resourceOwner": "SELF", "resourceRegionScope": "GLOBAL"}, {"resourceOwner": "SELF", "principal": "000000000000"}} {
+		if got := call("ListResources", "resources", none); len(got) != 0 {
+			t.Fatalf("%v selects %v", none, got)
+		}
+	}
+	if got := call("ListPrincipals", "principals", map[string]any{"resourceOwner": "SELF", "resourceArn": hubARN}); len(got) != 1 || got[0]["id"] != ramOther {
+		t.Fatalf("principals of the transit gateway: %v", got)
+	}
+	types := call("ListResourceTypes", "resourceTypes", map[string]any{})
+	if len(types) != 3 || types[0]["resourceType"] != "ec2:TransitGateway" || types[0]["serviceName"] != "ec2" || types[2]["resourceType"] != "vpc-lattice:ServiceNetwork" {
+		t.Fatalf("types: %v", types)
+	}
+
+	// Each refusal leaves the whole request undone.
+	before := h.ramState()
+	missing := hubARN[:len(hubARN)-1] + "g"
+	for resource, code := range map[string]string{
+		missing: "UnknownResourceException", "nonsense": "MalformedArnException",
+		"arn:aws:ec2:us-east-1:000000000000:subnet/subnet-0123456789abcdef0": "InvalidParameterException",
+		strings.Replace(hubARN, "000000000000", ramOther, 1):                 "InvalidParameterException",
+		strings.Replace(hubARN, "us-east-1", "ap-northeast-1", 1):            "InvalidParameterException",
+		lattice.serviceARN + "/listener/" + lattice.listener:                 "InvalidParameterException",
+	} {
+		expect(t, h.ramCall("CreateResourceShare", map[string]any{"name": "x", "principals": []string{ramOther}, "resourceArns": []string{hubARN, resource}}), 400, code)
+	}
+	expect(t, h.ramCall("AssociateResourceShare", map[string]any{"resourceShareArn": share, "resourceArns": slices.Repeat([]string{hubARN}, 101)}), 400, "ResourceShareLimitExceededException")
+	expect(t, h.ramCall("ListResources", map[string]any{"resourceOwner": "SELF", "resourceType": "ec2:Subnet"}), 400, "InvalidResourceTypeException")
+	for op, input := range map[string]map[string]any{"ListResources": {"resourceOwner": "SELF"}, "ListResourceTypes": {}, "AssociateResourceShare": both} {
+		h.policy.deny["ram:"+op] = true
+		expect(t, h.ramCall(op, input), 403, "AccessDeniedException")
+	}
+	h.policy.deny = map[string]bool{}
+	if h.ramState() != before {
+		t.Fatal("a refused call changed state")
+	}
+
+	// A deleted resource leaves its shares, and a disassociated one stays.
+	ec2("DeleteTransitGateway&TransitGatewayId=" + hub)
+	h.latticeOK("DELETE", "/services/"+lattice.service, nil)
+	held := map[string]any{"associationType": "RESOURCE", "resourceShareArns": []string{share}}
+	if left := call("GetResourceShareAssociations", "resourceShareAssociations", held); len(left) != 1 || left[0]["associatedEntity"] != lattice.networkARN {
+		t.Fatalf("after the deletion: %v", left)
+	}
+	drop := map[string]any{"resourceShareArn": share, "resourceArns": []string{lattice.networkARN}}
+	if gone := call("DisassociateResourceShare", "resourceShareAssociations", drop); len(gone) != 1 || gone[0]["status"] != "DISASSOCIATED" || gone[0]["statusMessage"] != nil {
+		t.Fatalf("disassociated: %v", gone)
+	}
+	expect(t, h.ramCall("DisassociateResourceShare", drop), 400, "UnknownResourceException")
+	if h.ramCount("aws_ram_resources") != 0 || h.ramCount("aws_ram_associations") != 2 || h.latticeRows("serviceNetwork") != 1 {
+		t.Fatal("only the resource association may go")
+	}
+}
+
+// Adding a resource also needs the action that AWS asks for in the service of
+// the resource, and a refusal does not tell whether the resource exists.
+func TestRAMAddingAResourceNeedsTheActionOfItsService(t *testing.T) {
+	h := newHarness(t, ram, ec2Networking, vpcLattice)
+	lattice := h.latticeBase("orders")
+	share := h.ramShare("network", "000000000000")
+	change := func(op, member string, values ...string) reply {
+		input := map[string]any{"resourceShareArn": share, member: values}
+		if op == "CreateResourceShare" {
+			input = map[string]any{"name": "x", member: values}
+		}
+		return h.ramCall(op, input)
+	}
+	expect(t, change("AssociateResourceShare", "resourceArns", lattice.serviceARN), 200, "")
+	h.policy.deny["ec2:DescribeTransitGateways *"] = true
+	h.policy.deny["vpc-lattice:PutResourcePolicy "+lattice.serviceARN] = true
+	before := h.ramState()
+	for _, op := range []string{"CreateResourceShare", "AssociateResourceShare"} {
+		for _, denied := range []string{lattice.serviceARN, "arn:aws:ec2:us-east-1:000000000000:transit-gateway/tgw-00000000000000000"} {
+			expect(t, change(op, "resourceArns", lattice.networkARN, denied), 403, "AccessDeniedException")
+		}
+	}
+	if h.ramState() != before {
+		t.Fatal("a denied call changed state")
+	}
+	// Another resource, a request without resources and a removal stay allowed.
+	expect(t, change("CreateResourceShare", "resourceArns", lattice.networkARN), 200, "")
+	expect(t, change("CreateResourceShare", "principals", ramOther), 200, "")
+	expect(t, change("AssociateResourceShare", "resourceArns", lattice.networkARN), 200, "")
+	expect(t, change("AssociateResourceShare", "principals", ramOther), 200, "")
+	expect(t, change("DisassociateResourceShare", "resourceArns", lattice.serviceARN), 200, "")
 }

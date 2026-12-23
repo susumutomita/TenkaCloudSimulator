@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -9,14 +8,13 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 )
 
 // grafanaPanelPath draws one panel: a PromQL expression over a time range,
 // answered from the samples the local Amazon Managed Service for Prometheus
 // stores. It is a control of this simulator, not the Grafana HTTP API: no
-// dashboard or data source object exists and nothing is stored.
+// dashboard or data source object exists, and the panel is not stored.
 // GET /_grafana/panel?workspaceId=&userId=&prometheusWorkspaceId=&query=&start=&end=&step=
 // The request names the IAM Identity Center user because AWS takes it from
 // the sign-in to the workspace URL, and the simulator has neither.
@@ -27,9 +25,6 @@ const (
 	grafanaPanelPoints = 300
 	// grafanaPanelSeries is how many lines one panel can show and still be read.
 	grafanaPanelSeries = 8
-	// grafanaPanelWork bounds the ampWork of all points of a panel, about
-	// three seconds of one core.
-	grafanaPanelWork = 10_000_000
 )
 
 const grafanaPanelNotice = "Evaluated by this simulator from the samples stored in its local Amazon Managed Service for Prometheus workspace. No Grafana server, dashboard or Grafana HTTP API took part, and the named user did not sign in."
@@ -40,11 +35,10 @@ var (
 	grafanaPanelParameter = []string{"workspaceId", "userId", "prometheusWorkspaceId", "query", "start", "end", "step"}
 )
 
+// grafanaSeries is an ampLine under the names of a panel.
 type grafanaSeries struct {
 	Labels map[string]string `json:"labels"`
-	// Points holds [Unix seconds, value] as the Prometheus API writes them. A
-	// step without a sample in the lookback window has no point.
-	Points [][2]any `json:"points"`
+	Points [][2]any          `json:"points"`
 	key    string
 }
 
@@ -63,7 +57,8 @@ type grafanaPanel struct {
 }
 
 // serveGrafanaPanel answers grafanaPanelPath behind the local token perimeter.
-// Nothing is written.
+// As every query of a Prometheus workspace, it has the due rules of the
+// workspace evaluated first; nothing else is written.
 func (e *Engine) serveGrafanaPanel(w http.ResponseWriter, r *http.Request) bool {
 	bindings := e.bySigning["grafana"]
 	if len(bindings) == 0 || r.URL.Path != grafanaPanelPath || restService(r) != "grafana" || r.Header.Get("X-Amz-Target") != "" {
@@ -133,11 +128,21 @@ func (q *request) grafanaPanel(raw string) (grafanaPanel, error) {
 	if err != nil {
 		return panel, grafanaQueryFailure(err)
 	}
+	if _, _, err := q.e.ampEvaluate(q.ctx, prometheus, q.region, panel.PrometheusID); err != nil {
+		return panel, grafanaQueryFailure(err)
+	}
 	samples, err := q.grafanaSamples(&panel, workspace, prometheus, start-ampLookback.Milliseconds(), end)
 	if err != nil {
 		return panel, err
 	}
-	panel.Series, err = grafanaEvaluate(q.ctx, expr, samples, start, end, step*1000)
+	if len(ampSelectors(expr, nil)) == 0 {
+		return panel, invalid("query: select at least one series; a constant shows no stored data.")
+	}
+	lines, err := ampRange(q.ctx, expr, samples, start, end, step*1000, grafanaPanelSeries)
+	panel.Series = make([]grafanaSeries, 0, len(lines))
+	for _, line := range lines {
+		panel.Series = append(panel.Series, grafanaSeries(*line))
+	}
 	return panel, grafanaQueryFailure(err)
 }
 
@@ -179,46 +184,6 @@ func (q *request) grafanaSamples(panel *grafanaPanel, workspace, prometheus stri
 		return nil, grafanaQueryFailure(err)
 	}
 	return ampLoad(tx, prometheus, from, to, q.now().UnixMilli())
-}
-
-// grafanaEvaluate runs the instant query of the Prometheus workspace at every
-// step of the range and joins the results that share a label set.
-func grafanaEvaluate(ctx context.Context, expr ampExpr, samples []ampStored, start, end, step int64) ([]grafanaSeries, error) {
-	selected, err := ampSelect(ctx, expr, samples)
-	if err != nil {
-		return nil, err
-	}
-	if work, _, _ := ampWork(expr, selected); work > grafanaPanelWork/int((end-start)/step+1) {
-		return nil, invalid("query: evaluating it over this many series and points is more work than the simulator does for one panel; use fewer points or operators, or narrower matchers.")
-	}
-	series, index := []grafanaSeries{}, map[string]int{}
-	for at := start; at <= end; at += step {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		value, err := ampEval(expr, selected, at)
-		if err != nil {
-			return nil, err
-		}
-		if value.scalar {
-			return nil, invalid("query: select at least one series; a constant shows no stored data.")
-		}
-		for _, sample := range value.vector {
-			key := ampEncodeLabels(sample.labels)
-			i, known := index[key]
-			if !known {
-				if len(series) == grafanaPanelSeries {
-					return nil, invalid("query: the result has more than %d series; aggregate it or use narrower matchers.", grafanaPanelSeries)
-				}
-				i = len(series)
-				index[key] = i
-				series = append(series, grafanaSeries{Labels: ampLabelMap(sample.labels), key: key})
-			}
-			series[i].Points = append(series[i].Points, [2]any{ampSeconds(at), ampFormat(sample.value)})
-		}
-	}
-	sort.Slice(series, func(i, j int) bool { return series[i].key < series[j].key })
-	return series, nil
 }
 
 // grafanaQueryFailure reports a refusal of the Prometheus evaluator as an

@@ -233,42 +233,6 @@ func (q *request) sbNetworkChanged() bool {
 	return false
 }
 
-// sbUpdateToken records the client token of an update for the same lifetime
-// as create tokens, which is also the age the shared purge uses. A replay with
-// the same parameters answers the current resource without writing; another
-// request with the token is refused.
-func (q *request) sbUpdateToken(tx *sql.Tx, r row) (replay bool, current row, err error) {
-	token, _ := q.input["clientToken"].(string)
-	if token == "" {
-		return false, r, nil
-	}
-	request := fingerprint(q.input, "clientToken")
-	var previous string
-	err = tx.QueryRowContext(q.ctx, "SELECT fingerprint FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-idempotencyLifetime).Scan(&previous)
-	if err == nil {
-		if previous != request {
-			return false, r, &fault{kind: "mismatch", message: "The client token was already used with different parameters."}
-		}
-		current, err = findARN(tx, r.Service, r.ARN)
-		return true, current, err
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return false, r, err
-	}
-	if _, err = tx.ExecContext(q.ctx, "DELETE FROM aws_catalog_idempotency WHERE created<=?", q.now().Unix()-idempotencyLifetime); err != nil {
-		return false, r, err
-	}
-	var rows int
-	if err = tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_catalog_idempotency").Scan(&rows); err != nil {
-		return false, r, err
-	}
-	if rows >= maxIdempotencyRows {
-		return false, r, &fault{kind: "limit", message: "The simulator client-token budget is exhausted."}
-	}
-	err = exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO aws_catalog_idempotency VALUES(?,?,?,?,?,?,?)", r.Service, r.Region, q.op.Name, token, request, r.ARN, q.now().Unix()))
-	return false, r, err
-}
-
 // sbNoCustomerKey refuses customer managed keys: the simulator does not
 // encrypt portal or user settings data with them.
 func sbNoCustomerKey(input map[string]any) error {

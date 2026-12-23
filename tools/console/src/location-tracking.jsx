@@ -12,11 +12,11 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import {useLocale} from './i18n.jsx';
 import {SERVICE, batchFailures, canWrite, collectPages, errorText, eventRows, eventsPath, failureAnswer, fenceRows, geometryInput, linkableCollections, pageBody, parseBody,
-  positionRows, sectionResult, selectResource} from './location-tracking.mjs';
+  placeRows, positionRows, sectionResult, selectResource} from './location-tracking.mjs';
 
 // Geofences of one collection, positions and linked collections of one
-// tracker, and the local geofence event log. Collections and trackers
-// themselves are created and deleted in the catalog view.
+// tracker, a text search of one place index, and the local geofence event
+// log. The resources themselves are created and deleted in the catalog view.
 export default function LocationTracking({region, request, onPending}) {
   const {t} = useLocale();
   const [collections, setCollections] = useState([]);
@@ -31,6 +31,9 @@ export default function LocationTracking({region, request, onPending}) {
   const [trackerNotice, setTrackerNotice] = useState(null);
   const [events, setEvents] = useState({items: [], error: null});
   const [linkChoice, setLinkChoice] = useState(null);
+  const [indexes, setIndexes] = useState([]);
+  const [places, setPlaces] = useState(selectResource(''));
+  const [placeText, setPlaceText] = useState('');
   const [busy, setBusy] = useState(false);
   const active = useRef(null);
   useEffect(() => () => { active.current?.abort(); active.current = null; onPending?.(false); }, []);
@@ -69,6 +72,10 @@ export default function LocationTracking({region, request, onPending}) {
   }
 
   const loadLists = () => run(async signal => {
+    // Its own section, read first: places and geofences each stay usable when the other is denied.
+    await list('/places/v0/list-indexes', 'Entries', {}, signal).then(items => {
+      setIndexes(items); setPlaces(state => items.some(x => x.IndexName === state.name) ? state : selectResource(''));
+    }, error => { if (error.name === 'AbortError') throw error; setIndexes([]); setPlaces({...selectResource(''), error: error.message}); });
     const [c, k] = [await list('/geofencing/v0/list-collections', 'Entries', {}, signal), await list('/tracking/v0/list-trackers', 'Entries', {}, signal)];
     setListError(null); setCollections(c); setTrackers(k);
     setFences(state => c.some(x => x.CollectionName === state.name) ? state : selectResource(''));
@@ -151,6 +158,16 @@ export default function LocationTracking({region, request, onPending}) {
     setTrackerNotice({type: 'success', message: t('Collection unlinked', 'コレクションの関連付けを解除しました')});
   }, message => setTrackerNotice({type: 'error', message}));
 
+  const searchPlaces = () => {
+    const name = places.name;
+    setPlaces(selectResource(name));
+    run(async signal => {
+      const r = await call('/places/v0/indexes/' + encodeURIComponent(name) + '/search/text', {method: 'POST', body: JSON.stringify({Text: placeText.trim()})}, signal);
+      if (!r.ok) throw Error(errorText(r.status, r.body));
+      setPlaces(state => sectionResult(state, name, placeRows(r.body.Results), null));
+    }, message => setPlaces(state => sectionResult(state, name, [], message)));
+  };
+
   const loadEvents = () => run(async signal => {
     const response = await request(eventsPath(region), {signal});
     setEvents({items: eventRows(JSON.parse(await response.text())), error: null});
@@ -158,10 +175,11 @@ export default function LocationTracking({region, request, onPending}) {
 
   const collectionOptions = collections.map(c => ({value: c.CollectionName, label: c.CollectionName}));
   const trackerOptions = trackers.map(k => ({value: k.TrackerName, label: k.TrackerName + ' (' + (k.PositionFiltering || 'TimeBased') + ')'}));
+  const indexOptions = indexes.map(x => ({value: x.IndexName, label: x.IndexName + ' (' + x.DataSource + ')'}));
   const linkable = linkableCollections(collections, consumers.items);
-  return <Container header={<Header variant="h2" description={t('Geofences, device positions and ENTER and EXIT events evaluated locally. Events are kept here, not published to EventBridge. Maps, places and routes have no local map data.',
-    'ローカルで評価するジオフェンス、デバイス位置、ENTER と EXIT のイベント。イベントは EventBridge へ送信せずここに保持します。マップ、プレイス、ルートにはローカルの地図データがありません。')}
-    actions={<Button disabled={busy} onClick={loadLists}>{t('Refresh', '更新')}</Button>}>{t('Geofences and trackers', 'ジオフェンスとトラッカー')}</Header>}>
+  return <Container header={<Header variant="h2" description={t('Geofences, device positions and ENTER and EXIT events evaluated locally. Events are kept here, not published to EventBridge. Maps and routes have no local map data.',
+    'ローカルで評価するジオフェンス、デバイス位置、ENTER と EXIT のイベント。イベントは EventBridge へ送信せずここに保持します。マップとルートにはローカルの地図データがありません。')}
+    actions={<Button disabled={busy} onClick={loadLists}>{t('Refresh', '更新')}</Button>}>{t('Geofences, trackers and places', 'ジオフェンス、トラッカー、場所')}</Header>}>
     <SpaceBetween size="l">
       {listError && <Alert type="error">{listError}</Alert>}
       <SpaceBetween size="s">
@@ -226,6 +244,22 @@ export default function LocationTracking({region, request, onPending}) {
           </SpaceBetween>
           {trackerNotice && <Alert type={trackerNotice.type}>{trackerNotice.message}</Alert>}
         </>}
+      </SpaceBetween>
+      <SpaceBetween size="s">
+        <Header variant="h3" description={t('Places come from the operator of this simulator, not from Esri, HERE or Grab.', '場所はこのシミュレーターの運用者が登録したもので、Esri、HERE、Grab のデータではありません。')}>{t('Place search', '場所の検索')}</Header>
+        <FormField label={t('Place index', 'プレイスインデックス')}>
+          <Select selectedOption={indexOptions.find(o => o.value === places.name) || null} disabled={busy || !indexOptions.length} options={indexOptions}
+            placeholder={indexOptions.length ? t('Choose a place index', 'プレイスインデックスを選択') : t('No place indexes in this Region', 'このリージョンにプレイスインデックスはありません')}
+            onChange={({detail}) => setPlaces({...selectResource(detail.selectedOption.value), status: 'none'})}/>
+        </FormField>
+        {places.name && <FormField label={t('Text', '検索する文字')}><Input value={placeText} disabled={busy} onChange={({detail}) => setPlaceText(detail.value)}/></FormField>}
+        {places.name && <Button disabled={busy || !placeText.trim()} onClick={searchPlaces}>{t('Search places', '場所を検索')}</Button>}
+        {places.error && <Alert type="error">{places.error}</Alert>}
+        {(places.status === 'loading' || places.status === 'loaded') && <Table items={places.items} trackBy="key" variant="embedded" loading={places.status === 'loading'}
+          empty={<Box>{t('No place of the operator matches', '一致する場所は運用者の登録にありません')}</Box>}
+          columnDefinitions={[{id: 'label', header: t('Label', 'ラベル'), cell: r => r.label, minWidth: 180, isRowHeader: true},
+            {id: 'position', header: t('Longitude, latitude', '経度, 緯度'), cell: r => r.position, minWidth: 180},
+            {id: 'relevance', header: t('Relevance', '関連度'), cell: r => r.relevance, minWidth: 100}]}/>}
       </SpaceBetween>
       {events.error && <Alert type="error">{events.error}</Alert>}
       <Table items={events.items} trackBy="key" variant="embedded" empty={<Box>{t('No events loaded', 'イベントは読み込まれていません')}</Box>}
