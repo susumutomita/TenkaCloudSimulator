@@ -155,7 +155,7 @@ export default function GreengrassV2({region, request, onPending}) {
         }, t('Deployment created', 'デプロイを作成しました'))}>CreateDeployment</Button>
       </SpaceBetween>
     </Container>
-    <Container header={<Header variant="h2" description={t('Only the Greengrass nucleus running on a device registers a core device; the simulator runs none.', 'コアデバイスはデバイス上で動作する Greengrass nucleus だけが登録します。シミュレーターでは動作しません。')}>{t('Core devices', 'コアデバイス')}</Header>}>
+    <Container header={<Header variant="h2" description={t('Synthetic core devices that the simulator operator reported. No Greengrass nucleus runs and no deployment is delivered to them.', 'シミュレーターの運営者が報告した合成のコアデバイスです。Greengrass nucleus は動作せず、デプロイは届きません。')}>{t('Core devices', 'コアデバイス')}</Header>}>
       <SpaceBetween size="m">
         {failed(cores)}
         <Table items={cores.items} trackBy="coreDeviceThingName" loading={cores.loading} loadingText={t('Loading', '読み込み中')}

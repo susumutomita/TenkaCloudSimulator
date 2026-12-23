@@ -1954,6 +1954,8 @@
     "ListComponents",
     "ListCoreDevices",
     "ListDeployments",
+    "ListEffectiveDeployments",
+    "ListInstalledComponents",
     "ListTagsForResource",
     "TagResource",
     "UntagResource",

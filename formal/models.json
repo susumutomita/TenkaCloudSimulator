@@ -72508,6 +72508,8 @@
       "source_scope": [
         "internal/aws/catalog/greengrass.go",
         "internal/aws/catalog/greengrass_components.go",
+        "internal/aws/catalog/greengrass_core.go",
+        "internal/aws/catalog/greengrass_core_test.go",
         "internal/aws/catalog/greengrass_deployments.go",
         "internal/aws/catalog/greengrass_test.go",
         "internal/aws/catalog/greengrass_deployments_test.go",
@@ -72516,6 +72518,7 @@
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/models/greengrassv2.json",
+        "internal/server/operator_control.go",
         "test/e2e/catalog_fixtures/greengrassv2.json",
         "test/e2e/greengrass_deployments.py",
         "tools/console/src/greengrass-v2.jsx",

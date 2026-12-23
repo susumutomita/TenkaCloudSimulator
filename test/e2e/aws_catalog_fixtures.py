@@ -25,6 +25,9 @@ starts with that file and team B without it.
 
 A step with "control" instead of "op" posts its "args" to that operator-only
 simulator control, which supplies what AWS takes from people or hardware.
+
+A step with "control" in place of "op" posts its args to an operator-only
+simulator control. It is no AWS operation and counts for none.
 """
 from datetime import datetime, timedelta, timezone
 from email import policy
@@ -95,6 +98,11 @@ def run_steps(team, fixture, steps, saved, called, token=None):
             saved.update({name: lookup(response, path) for name, path in step.get('save', {}).items()})
             for path, expected in step.get('expect', {}).items():
                 assert lookup(response, path) == substitute(expected, saved), (step['control'], response)
+            continue
+        if 'control' in step:
+            response = team.control('POST', step['control'], substitute(step['args'], saved), token)
+            for path, expected in step['expect'].items():
+                assert lookup(response, path) == substitute(expected, saved), (step['control'], path, response)
             continue
         name = step.get('client', fixture['client'])
         if name not in clients:
