@@ -46,6 +46,10 @@ The project owner can open **BigQuery**, run a GoogleSQL `SELECT` query in the e
 
 The project owner can open **Bigtable → Instances**, create an instance and its tables, write a cell, and read rows by a key prefix. No node runs, and the gRPC client libraries do not connect. [Bigtable operations and limits](gcp-bigtable.md)
 
+## Media CDN
+
+The project owner can open **Media CDN**, create services, origins and keysets, read the routes of a service, and send a request through its local path to see the route, the origin and the cache result. [Media CDN operations and limits](gcp-media-cdn.md)
+
 ## Shell, language and integration
 
 ```jsx

@@ -325,26 +325,33 @@ func (q *request) storeOperation(tx *sql.Tx, opName, scope string, op map[string
 	if q.params["validateOnly"] == true {
 		return op, nil
 	}
-	seq, err := nextSeq(tx)
-	if err != nil {
-		return nil, err
-	}
-	var count int
-	if err := tx.QueryRow("SELECT count(*) FROM gcp_catalog_operations").Scan(&count); err != nil {
-		return nil, err
-	}
-	if count >= maxOperations {
-		if _, err := tx.Exec("DELETE FROM gcp_catalog_operations WHERE seq=(SELECT min(seq) FROM gcp_catalog_operations WHERE name NOT IN (SELECT operation FROM gcp_catalog_waiting))"); err != nil {
-			return nil, err
-		}
-	}
-	if err := exactlyOne(tx.Exec("INSERT INTO gcp_catalog_operations VALUES(?,?,?,?,?)", q.b.model.Name, opName, scope, mustJSON(op), seq)); err != nil {
+	if err := RecordOperation(tx, q.b.model.Name, opName, scope, op); err != nil {
 		return nil, err
 	}
 	if op["done"] == false {
 		return op, exactlyOne(tx.Exec("INSERT INTO gcp_catalog_waiting VALUES(?,?,?)", opName, q.b.model.Name, q.targetName))
 	}
 	return op, nil
+}
+
+// RecordOperation keeps a completed operation readable through the operations
+// methods of an API. A provider that serves other resources of the API calls
+// it in the transaction of the change.
+func RecordOperation(tx *sql.Tx, api, name, scope string, op map[string]any) error {
+	seq, err := nextSeq(tx)
+	if err != nil {
+		return err
+	}
+	var count int
+	if err := tx.QueryRow("SELECT count(*) FROM gcp_catalog_operations").Scan(&count); err != nil {
+		return err
+	}
+	if count >= maxOperations {
+		if _, err := tx.Exec("DELETE FROM gcp_catalog_operations WHERE seq=(SELECT min(seq) FROM gcp_catalog_operations WHERE name NOT IN (SELECT operation FROM gcp_catalog_waiting))"); err != nil {
+			return err
+		}
+	}
+	return exactlyOne(tx.Exec("INSERT INTO gcp_catalog_operations VALUES(?,?,?,?,?)", api, name, scope, mustJSON(op), seq))
 }
 
 // withdraw ends the operations that wait for a deleted resource or for one

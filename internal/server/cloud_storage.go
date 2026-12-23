@@ -18,6 +18,7 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/errorreporting"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/firebasestorage"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/licensemanager"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/mediacdn"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/profiler"
 	gcpstorage "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/storage"
 	gcptrace "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/trace"
@@ -110,6 +111,10 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
+	mediaCDN, err := newGCPMediaCDN(db, cfg)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
 	errorReports, err := errorreporting.New(db, errorreporting.Config{
 		Project: cfg.GCPProject, Owner: cfg.GCPOwner,
 		Subject: func(ctx context.Context) (string, bool) {
@@ -181,6 +186,8 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			bigQuery.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.EscapedPath(), bigtable.AdminPrefix) || strings.HasPrefix(r.URL.EscapedPath(), bigtable.DataPrefix):
 			tables.ServeHTTP(w, r)
+		case mediacdn.Owns(r):
+			mediaCDN.ServeHTTP(w, r)
 		case appEngine.Owns(r):
 			appEngine.ServeHTTP(w, r)
 		case errorreporting.Owns(r):
