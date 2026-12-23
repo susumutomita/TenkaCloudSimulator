@@ -51,13 +51,20 @@ func TestFSxUpdatesFileSystemsAndRestoresBackups(t *testing.T) {
 		update(map[string]any{"DiskIopsConfiguration": map[string]any{}}), update(provisioned(300), "StorageCapacity", 110), update(map[string]any{"AddRouteTableIds": []any{"rtb-0a1b2c3d"}})} {
 		refused("UpdateFileSystem", input, 400, "BadRequest")
 	}
-	changed := call("UpdateFileSystem", update(map[string]any{"CopyTagsToBackups": true, "AutomaticBackupRetentionDays": 0, "ThroughputCapacity": 64}))["FileSystem"].(map[string]any)
+	// A client may send back the values it read, also while an update waits.
+	present := update(map[string]any{"CopyTagsToBackups": true, "AutomaticBackupRetentionDays": 0, "ThroughputCapacity": 64, "DiskIopsConfiguration": map[string]any{"Mode": "AUTOMATIC", "Iops": 300}}, "StorageCapacity", 100, "NetworkType", "IPV4")
+	changed := call("UpdateFileSystem", present)["FileSystem"].(map[string]any)
 	if settings := changed["OpenZFSConfiguration"].(map[string]any); settings["CopyTagsToBackups"] != true || num(settings["AutomaticBackupRetentionDays"]) != "0" || changed["AdministrativeActions"] != nil {
 		t.Fatalf("changed settings %v", changed)
 	}
+	// Creation tokens of EFS file systems outlive the purge of old tokens.
+	inject(t, h.db, "INSERT INTO aws_catalog_idempotency VALUES('efs','us-east-1','CreateFileSystem','old','f','a',0)")
 	grow := update(provisioned(400), "StorageCapacity", 110, "ClientRequestToken", "token-1")
 	for range 2 { // The second request is a replay.
 		changed = call("UpdateFileSystem", grow)["FileSystem"].(map[string]any)
+	}
+	if kept := 0; h.db.QueryRow("SELECT count(*) FROM aws_catalog_idempotency WHERE service='efs'").Scan(&kept) != nil || kept != 1 {
+		t.Fatalf("%d EFS creation tokens", kept)
 	}
 	actions := changed["AdministrativeActions"].([]any)
 	action := actions[0].(map[string]any)
@@ -66,6 +73,7 @@ func TestFSxUpdatesFileSystemsAndRestoresBackups(t *testing.T) {
 		t.Fatalf("waiting update %v", changed)
 	}
 	refused("UpdateFileSystem", update(map[string]any{"ThroughputCapacity": 128}), 400, "BadRequest")
+	call("UpdateFileSystem", present)
 	call("UpdateFileSystem", update(nil, "NetworkType", "DUAL"))
 
 	// The final backup needs the permissions of a backup and keeps the volumes.

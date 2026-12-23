@@ -1169,8 +1169,20 @@ func fingerprint(input map[string]any, skip ...string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// purgeTokens deletes the client tokens that no request replays any more: the
+// operation's own at its tokenLifetime, where a row left until 24 hours would
+// collide with the insert that follows, and all others at 24 hours. Creation
+// tokens of EFS file systems stay, because a file system of an earlier release
+// has its token only there (efsLegacyTokens).
+func (q *request) purgeTokens(tx *sql.Tx, service string) error {
+	now := q.now().Unix()
+	_, err := tx.Exec("DELETE FROM aws_catalog_idempotency WHERE (service!='efs' OR operation!='CreateFileSystem') AND (created<=? OR service=? AND operation=? AND created<=?)",
+		now-idempotencyLifetime, service, q.op.Name, now-tokenLifetime(service, q.op.Name))
+	return err
+}
+
 // updateToken records the client token of an update for the same lifetime
-// as create tokens, which is also the age the shared purge uses. A replay with
+// as create tokens, which is also the age purgeTokens uses. A replay with
 // the same parameters answers the current resource without writing; another
 // request with the token is refused.
 func (q *request) updateToken(tx *sql.Tx, r row) (replay bool, current row, err error) {
@@ -1181,7 +1193,7 @@ func (q *request) updateToken(tx *sql.Tx, r row) (replay bool, current row, err 
 	}
 	request := fingerprint(q.input, member)
 	var previous string
-	err = tx.QueryRowContext(q.ctx, "SELECT fingerprint FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-idempotencyLifetime).Scan(&previous)
+	err = tx.QueryRowContext(q.ctx, "SELECT fingerprint FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-tokenLifetime(r.Service, q.op.Name)).Scan(&previous)
 	if err == nil {
 		if previous != request {
 			return false, r, &fault{kind: "mismatch", message: "The client token was already used with different parameters."}
@@ -1192,7 +1204,7 @@ func (q *request) updateToken(tx *sql.Tx, r row) (replay bool, current row, err 
 	if !errors.Is(err, sql.ErrNoRows) {
 		return false, r, err
 	}
-	if _, err = tx.ExecContext(q.ctx, "DELETE FROM aws_catalog_idempotency WHERE created<=?", q.now().Unix()-idempotencyLifetime); err != nil {
+	if err = q.purgeTokens(tx, r.Service); err != nil {
 		return false, r, err
 	}
 	var rows int
@@ -1729,9 +1741,7 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 		}
 	}
 	if token != "" {
-		// The operation's own tokens leave at its tokenLifetime: a row left
-		// until 24 hours would collide with the insert below.
-		if _, err := tx.Exec("DELETE FROM aws_catalog_idempotency WHERE (service!='efs' OR operation!='CreateFileSystem') AND (created<=? OR service=? AND operation=? AND created<=?)", q.now().Unix()-idempotencyLifetime, r.Service, q.op.Name, q.now().Unix()-tokenLifetime(r.Service, q.op.Name)); err != nil {
+		if err := q.purgeTokens(tx, r.Service); err != nil {
 			return nil, err
 		}
 		var rows int

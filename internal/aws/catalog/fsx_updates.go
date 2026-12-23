@@ -68,8 +68,9 @@ func fsxChangeFileSystem(q *request, tx *sql.Tx, r *row) error {
 	return nil
 }
 
-// fsxTarget checks the hardware that an update asks for and returns the values
-// that differ from the present ones, in the form of a file system.
+// fsxTarget checks the hardware that an update asks for and returns the wanted
+// values in the form of a file system. A value equal to the present one asks for
+// nothing, also while an update waits: a client may send back what it read.
 func fsxTarget(input, asked, document, zfs map[string]any) (map[string]any, error) {
 	generation := fsxDeployments[zfs["DeploymentType"]]
 	present, _ := Number(document["StorageCapacity"])
@@ -77,6 +78,17 @@ func fsxTarget(input, asked, document, zfs map[string]any) (map[string]any, erro
 	throughput, scales := Number(asked["ThroughputCapacity"])
 	disk, provisions := asked["DiskIopsConfiguration"].(map[string]any)
 	network, connects := input["NetworkType"]
+	grows, connects = grows && capacity != present, connects && network != document["NetworkType"]
+	if before, _ := Number(zfs["ThroughputCapacity"]); throughput == before {
+		scales = false
+	}
+	mode := lookupPath(zfs, "DiskIopsConfiguration.Mode")
+	before, _ := Number(lookupPath(zfs, "DiskIopsConfiguration.Iops"))
+	named, given := Number(disk["Iops"])
+	same := provisions && disk["Mode"] == mode && (named == before || mode == "AUTOMATIC" && !given)
+	if same && (mode == "AUTOMATIC" || !grows) {
+		provisions = false // USER_PROVISIONED IOPS must fit new storage, even if they stay.
+	}
 
 	waiting := func(path string) bool {
 		return len(refItems(document, "AdministrativeActions[].TargetFileSystemValues."+path)) > 0
@@ -89,7 +101,7 @@ func fsxTarget(input, asked, document, zfs map[string]any) (map[string]any, erro
 		return nil, Failure("BadRequest", "An update of the same setting is waiting. "+fsxWaits)
 	case grows && (capacity*10 < present*11 || capacity > fsxMaxStorage):
 		return nil, Failure("BadRequest", "StorageCapacity must be at least 10 percent greater than the present value, and at most 524288 GiB.")
-	case grows && !provisions && lookupPath(zfs, "DiskIopsConfiguration.Mode") == "USER_PROVISIONED":
+	case grows && !provisions && mode == "USER_PROVISIONED":
 		return nil, Failure("BadRequest", "DiskIopsConfiguration is required to increase the storage capacity of a file system with USER_PROVISIONED SSD IOPS.")
 	case provisions && disk["Mode"] == nil:
 		return nil, Failure("BadRequest", "DiskIopsConfiguration needs a Mode.")
@@ -105,9 +117,7 @@ func fsxTarget(input, asked, document, zfs map[string]any) (map[string]any, erro
 		if err != nil {
 			return nil, err
 		}
-		iops, _ := Number(disk["Iops"])
-		before, _ := Number(lookupPath(zfs, "DiskIopsConfiguration.Iops"))
-		if iops != before || disk["Mode"] != lookupPath(zfs, "DiskIopsConfiguration.Mode") {
+		if !same {
 			hardware["DiskIopsConfiguration"] = disk
 		}
 	}
@@ -115,14 +125,12 @@ func fsxTarget(input, asked, document, zfs map[string]any) (map[string]any, erro
 		if err := generation.serves(throughput); err != nil {
 			return nil, err
 		}
-		if before, _ := Number(zfs["ThroughputCapacity"]); throughput != before {
-			hardware["ThroughputCapacity"] = asked["ThroughputCapacity"]
-		}
+		hardware["ThroughputCapacity"] = asked["ThroughputCapacity"]
 	}
 	if len(hardware) > 0 {
 		target["OpenZFSConfiguration"] = hardware
 	}
-	if connects && network != document["NetworkType"] {
+	if connects {
 		target["NetworkType"] = network
 	}
 	return target, nil

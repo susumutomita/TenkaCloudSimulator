@@ -79,7 +79,7 @@ UpdateFileSystem serves OpenZFS file systems. A Lustre file system and the confi
 - SSD IOPS need a `Mode` and follow the rules above, for the new storage capacity if the request has one.
 - [Throughput](https://docs.aws.amazon.com/fsx/latest/OpenZFSGuide/managing-throughput-capacity.html) must be a value of the deployment type. The API reference allows 64 MB/s for `SINGLE_AZ_HA_1` and the guide starts at 128; the simulator follows the reference.
 - While a storage or IOPS update waits, storage, IOPS and throughput cannot be updated, as in AWS while such an update is in progress. The six hours that AWS asks for between two storage updates are therefore never reached. A second update of a waiting throughput or network type is refused too, a simulator choice.
-- A throughput, IOPS or network value equal to the present one records nothing, a simulator choice.
+- A storage, throughput, IOPS or network value equal to the present one is ignored, also while an update waits, so a client can send back what it read (a simulator choice). Only `USER_PROVISIONED` SSD IOPS sent with new storage are still checked against that storage.
 - `AddRouteTableIds`, `RemoveRouteTableIds`, `EndpointIpv6AddressRange` and `ReadCacheConfiguration` belong to Multi-AZ or Intelligent-Tiering file systems and are refused.
 
 ## Backups

@@ -146,12 +146,15 @@ func fsxRestore(q *request, tx *sql.Tx, r *row) error {
 			return err
 		}
 		fsxCopyTags(&volume, *r, "CopyTagsToVolumes")
-		if err := insertNewResource(tx, q.b.spec.resource("volume"), &volume, nil); err != nil {
+		if err := admitNewResource(tx, q.b.spec.resource("volume"), &volume, nil); err != nil {
+			return err
+		}
+		if err := insertUnchecked(tx, volume); err != nil {
 			return err
 		}
 		ids[kept["VolumeId"]] = volume.ID
 	}
-	return nil
+	return withinBudget(tx) // It reads every stored row, so once for all volumes.
 }
 
 // fsxInherit gives a configuration in the request the members of the backed up
