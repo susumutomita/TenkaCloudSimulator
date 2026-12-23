@@ -173,36 +173,35 @@ func TestAppConfigSchemaWorkIsBounded(t *testing.T) {
 }
 
 // Each charge to the step cap is pinned by an input that is expensive only
-// through that loop, so removing the charge makes the validation run on.
+// through that loop, so removing the charge makes the validation run on. The
+// work after the charge finds a violation, so one after "bound" shows that the
+// validation ran on after the cap.
 func TestAppConfigEachChargeIsPinned(t *testing.T) {
-	bounded := func(violations []acViolation) bool {
-		for _, v := range violations {
-			if v.Constraint == "bound" {
-				return true
-			}
-		}
-		return false
-	}
 	copies := func(n int, member string) string {
 		return `{"allOf":[` + strings.TrimSuffix(strings.Repeat(member+",", n), ",") + `]}`
 	}
-	run := func(name, schema string, instance any, within time.Duration) {
+	run := func(name, schema string, instance any) {
 		t.Helper()
 		s, err := acCompileSchema(schema)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		start := time.Now()
-		violations := s.validate(instance)
-		if !bounded(violations) {
-			t.Errorf("%s: the validation was not stopped by the step cap", name)
-		}
-		if elapsed := time.Since(start); elapsed > within {
-			t.Errorf("%s took %s", name, elapsed)
+		done := make(chan []acViolation, 1)
+		go func() { done <- s.validate(instance) }()
+		select {
+		case violations := <-done:
+			// The list of violations must not be full, or it hides the later ones.
+			if n := len(violations); n == 0 || n >= acMaxViolations || violations[n-1].Constraint != "bound" {
+				t.Errorf("%s: the validation did not stop at the step cap (%d violations)", name, n)
+			}
+		// Only a validation without an end takes this long. The step cap, not
+		// the speed of the machine, decides whether the test passes.
+		case <-time.After(2 * time.Minute):
+			t.Fatalf("%s: the validation does not end", name)
 		}
 	}
 	// A pattern is charged by text length times its compiled program.
-	run("pattern", copies(20, `{"pattern":"(a{0,200}){0,1}b{0,200}c{0,200}$"}`), strings.Repeat("a", 200000), time.Second)
+	run("pattern", copies(20, `{"pattern":"(a{0,200}){0,1}b{0,200}c{0,200}d$"}`), strings.Repeat("a", 200000))
 	if _, err := acCompileSchema(copies(20, `{"pattern":"(a{0,999}){0,1}b{0,999}c{0,999}$"}`)); err == nil {
 		t.Error("the 3,000-instruction pattern was accepted")
 	}
@@ -214,26 +213,28 @@ func TestAppConfigEachChargeIsPinned(t *testing.T) {
 	for i := range wide {
 		wide[i] = json.Number("1")
 	}
-	run("canonical", copies(30, `{"uniqueItems":true}`), []any{wide, wide}, 3*time.Second)
-	// An enum is charged by the size of its candidates; 500 references reuse one enum.
+	run("canonical", copies(30, `{"uniqueItems":true}`), []any{wide, wide})
+	// An enum is charged by the size of its candidates; 45 references reuse one enum.
 	var enum strings.Builder
 	enum.WriteString(`{"definitions":{"e":{"enum":[`)
-	for i := 0; i < 5000; i++ {
+	for i := 0; i < 30000; i++ {
 		if i > 0 {
 			enum.WriteString(",")
 		}
 		fmt.Fprint(&enum, i)
 	}
 	enum.WriteString(`]}},"allOf":[`)
-	enum.WriteString(strings.TrimSuffix(strings.Repeat(`{"$ref":"#/definitions/e"},`, 500), ","))
+	enum.WriteString(strings.TrimSuffix(strings.Repeat(`{"$ref":"#/definitions/e"},`, 45), ","))
 	enum.WriteString(`]}`)
-	run("enum", enum.String(), "x", 3*time.Second)
-	// Sorting the keys of a large object is charged n log n.
+	run("enum", enum.String(), "x")
+	// Sorting the keys of a large object is charged n log n. Fourteen copies stay
+	// under the cap. The sort of the last copy exceeds it, so that copy must not
+	// go on to refuse the keys.
 	object := map[string]any{}
 	for i := 0; i < 5000; i++ {
 		object[fmt.Sprint("k", i)] = json.Number("1")
 	}
-	run("sort", copies(100, `{"properties":{"a":{}}}`), object, 3*time.Second)
+	run("sort", `{"allOf":[`+strings.Repeat(`{"properties":{"a":{}}},`, 14)+`{"additionalProperties":false}]}`, object)
 }
 
 func TestAppConfigPatternAndListChargesArePinnedByRate(t *testing.T) {

@@ -76331,6 +76331,17 @@
             }
           ],
           "expect_invariant": "OneUse"
+        },
+        {
+          "id": "AcceptEmptyStranger",
+          "edits": [
+            {
+              "old": "Takes(a) == pending /\\ a.own",
+              "new": "Takes(a) == pending /\\ (a.own \\/ a = NoAnswer)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OwnBrowserOnly"
         }
       ]
     },
@@ -76565,8 +76576,8 @@
           "id": "DisplaceByForgery",
           "edits": [
             {
-              "old": "template.pool /\\ Genuine /\\ earlier = \"working\"",
-              "new": "template.pool /\\ earlier = \"working\"",
+              "old": "Displaces == Genuine /\\ Destination",
+              "new": "Displaces == Destination",
               "count": 1
             }
           ],
@@ -76582,6 +76593,39 @@
             }
           ],
           "expect_invariant": "HonestAnswer"
+        },
+        {
+          "id": "DisplaceForAnotherHost",
+          "edits": [
+            {
+              "old": "Displaces == Genuine /\\ Destination",
+              "new": "Displaces == Genuine",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "GenuineDisplaces"
+        },
+        {
+          "id": "AnswerDuringEarlierWork",
+          "edits": [
+            {
+              "old": "(earlier = \"ended\" /\\ (message.kind = ",
+              "new": "((message.kind = ",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HonestAnswer"
+        },
+        {
+          "id": "AskOnlyForHidden",
+          "edits": [
+            {
+              "old": "CanAsk == template.pool \\/ present.pool \\/ ~present.rest",
+              "new": "CanAsk == template.pool \\/ present.pool \\/ present.hidden",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ServedStack"
         }
       ]
     }
