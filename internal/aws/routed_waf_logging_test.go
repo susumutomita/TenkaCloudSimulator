@@ -159,22 +159,45 @@ func TestRoutedWAFLoggingLifecycle(t *testing.T) {
 	present := routedWAFStep{"Get", 200, string(wire)}
 	put := routedWAFStep{"Put", 200, string(wire)}
 	del := routedWAFStep{"Delete", 200, "{}"}
+	busy := routedWAFStep{"Get", 400, "{\"__type\":\"ThrottlingException\"}"}
 	denied := routedWAFStep{"Get", 403, "{\"__type\":\"AccessDeniedException\",\"message\":\"private-detail\"}"}
 	changed := routedWAFStep{"Get", 200, strings.Replace(string(wire), "x-trace", "x-other", 1)}
-	t.Run("only the acknowledged write survives failed cleanup", func(t *testing.T) {
-		owner := routedTestWAFOwner(t, config, present, absent, put, denied, denied, changed, present, del, absent)
+	t.Run("a write without an answer stays an obligation", func(t *testing.T) {
+		lost := routedWAFStep{"Put", 500, "{}"}
+		owner := routedTestWAFOwner(t, config, present, busy, absent, lost, busy, present, changed, changed, present, del, absent)
 		p := &routedPlan{region: "us-east-1"}
-		if err := p.createLog(t.Context(), owner, config); !errors.Is(err, errRoutedWAFLogConflict) || len(p.owned) != 0 {
-			t.Fatal("adopted a pre-existing log configuration")
-		}
-		if err := p.createLog(t.Context(), owner, config); !errors.Is(err, errRoutedWAFLogPending) || len(p.owned) != 1 {
-			t.Fatal("lost acknowledged write after unreadable verification and rollback")
+		for _, step := range []struct {
+			want  error
+			owned int
+		}{
+			{errRoutedWAFLogConflict, 0}, // It was there before the first write.
+			{errStackRunning, 0}, {errStackRunning, 1}, {errStackRunning, 1}, {nil, 1}, {errRoutedWAFLogPending, 1},
+		} {
+			if err := p.createLog(t.Context(), owner, 0, config); !errors.Is(err, step.want) || len(p.owned) != step.owned {
+				t.Fatalf("%v with %d obligations, want %v with %d", err, len(p.owned), step.want, step.owned)
+			}
 		}
 		if err := p.cleanup(t.Context(), owner); !errors.Is(err, errRoutedWAFLogConflict) || len(p.owned) != 1 {
 			t.Fatal("failed to keep changed resource fenced")
 		}
 		if err := p.cleanup(t.Context(), owner); err != nil || len(p.owned) != 0 {
 			t.Fatal("cleanup did not finish after exact owner readback")
+		}
+	})
+	t.Run("a second configuration of one web ACL is not the first one", func(t *testing.T) {
+		owner := routedTestWAFOwner(t, config, absent, put, present, present)
+		p := &routedPlan{region: "us-east-1"}
+		if err := p.createLog(t.Context(), owner, 0, config); err != nil {
+			t.Fatal(err)
+		}
+		if err := p.createLog(t.Context(), owner, 1, config); !errors.Is(err, errRoutedWAFLogConflict) || len(p.owned) != 1 {
+			t.Fatal("adopted the configuration of another resource")
+		}
+	})
+	t.Run("a write that did not arrive is sent again", func(t *testing.T) {
+		owner := routedTestWAFOwner(t, config, absent, put, present)
+		if sent, err := owner.createRoutedWAFLog(t.Context(), "us-east-1", config, true); err != nil || !sent {
+			t.Fatal(sent, err)
 		}
 	})
 	t.Run("optional fields and empty delete response", func(t *testing.T) {
@@ -193,10 +216,10 @@ func TestRoutedWAFLoggingLifecycle(t *testing.T) {
 	})
 	t.Run("create read back refuse adoption and delete once", func(t *testing.T) {
 		e := routedTestWAFOwner(t, config, absent, put, present, present, present, del, absent, absent)
-		if err := e.createRoutedWAFLog(t.Context(), "us-east-1", config); err != nil {
-			t.Fatal(err)
+		if sent, err := e.createRoutedWAFLog(t.Context(), "us-east-1", config, false); err != nil || !sent {
+			t.Fatal(sent, err)
 		}
-		if err := e.createRoutedWAFLog(t.Context(), "us-east-1", config); err == nil {
+		if sent, err := e.createRoutedWAFLog(t.Context(), "us-east-1", config, false); err == nil || sent {
 			t.Fatal("adopted existing configuration")
 		}
 		for range 2 {
@@ -206,39 +229,53 @@ func TestRoutedWAFLoggingLifecycle(t *testing.T) {
 		}
 	})
 	for _, tc := range []struct {
-		name     string
-		deleting bool
-		steps    []routedWAFStep
+		name  string
+		want  error
+		sent  bool
+		steps []routedWAFStep
 	}{
-		{"read denied", false, []routedWAFStep{denied}},
-		{"plain 404", false, []routedWAFStep{{"Get", 404, "{}"}}},
-		{"misleading failure text", false, []routedWAFStep{{"Get", 400, "{\"message\":\"WAFNonexistentItemException\"}"}}},
-		{"duplicate member", false, []routedWAFStep{{"Get", 400, "{\"__type\":\"Denied\",\"__type\":\"WAFNonexistentItemException\"}"}}},
-		{"large error", false, []routedWAFStep{{"Get", 400, strings.Repeat("z", (64<<10)+1)}}},
-		{"empty success", false, []routedWAFStep{{"Get", 200, "{}"}}},
-		{"create denied", false, []routedWAFStep{absent, {"Put", 403, denied.body}}},
-		{"conflicting create response", false, []routedWAFStep{absent, {"Put", 200, changed.body}}},
-		{"missing after create", false, []routedWAFStep{absent, put, absent}},
-		{"changed after create", false, []routedWAFStep{absent, put, changed}},
-		{"cleanup after failed verification", false, []routedWAFStep{absent, put, denied, present, del, absent}},
-		{"cleanup ownership lost", false, []routedWAFStep{absent, put, denied, changed}},
-		{"changed redaction", true, []routedWAFStep{changed}},
-		{"changed destination", true, []routedWAFStep{{"Get", 200, strings.Replace(present.body, routedTestGroup, routedTestGroup+"-other", 1)}}},
-		{"different manager", true, []routedWAFStep{{"Get", 200, strings.Replace(present.body, "false", "true", 1)}}},
-		{"different scope", true, []routedWAFStep{{"Get", 200, strings.Replace(present.body, "CUSTOMER", "SECURITY_LAKE", 1)}}},
-		{"different log type", true, []routedWAFStep{{"Get", 200, strings.Replace(present.body, "WAF_LOGS", "OTHER", 1)}}},
-		{"unowned settings", true, []routedWAFStep{{"Get", 200, strings.Replace(present.body, `"LogScope"`, `"LoggingFilter":{},"LogScope"`, 1)}}},
-		{"delete denied", true, []routedWAFStep{present, {"Delete", 403, denied.body}}},
-		{"delete ignored", true, []routedWAFStep{present, del, present}},
-		{"delete not verified", true, []routedWAFStep{present, del, denied}},
+		{"read denied", errRoutedWAFLogOwner, false, []routedWAFStep{denied}},
+		{"plain 404", errStackRunning, false, []routedWAFStep{{"Get", 404, "{}"}}},
+		{"misleading failure text", errStackRunning, false, []routedWAFStep{{"Get", 400, "{\"message\":\"WAFNonexistentItemException\"}"}}},
+		{"duplicate member", errStackRunning, false, []routedWAFStep{{"Get", 400, "{\"__type\":\"Denied\",\"__type\":\"WAFNonexistentItemException\"}"}}},
+		{"absence with a configuration", errStackRunning, false, []routedWAFStep{{"Get", 400, strings.Replace(string(wire), "{", "{\"__type\":\"WAFNonexistentItemException\",", 1)}}},
+		{"absence from a broken server", errStackRunning, false, []routedWAFStep{{"Get", 500, absent.body}}},
+		{"large error", errStackRunning, false, []routedWAFStep{{"Get", 400, strings.Repeat("z", (64<<10)+1)}}},
+		{"empty success", errStackRunning, false, []routedWAFStep{{"Get", 200, "{}"}}},
+		{"half an answer", errStackRunning, false, []routedWAFStep{{"Get", 200, string(wire[:len(wire)/2])}}},
+		{"create denied", errRoutedWAFLogOwner, false, []routedWAFStep{absent, {"Put", 403, denied.body}}},
+		{"create for a missing web ACL", errRoutedWAFLogOwner, false, []routedWAFStep{absent, {"Put", 400, absent.body}}},
+		{"create without an answer", errStackRunning, true, []routedWAFStep{absent, {"Put", 503, ""}}},
+		{"conflicting create response", errRoutedWAFLogConflict, false, []routedWAFStep{absent, {"Put", 200, changed.body}}},
+		{"missing after create", errRoutedWAFLogVerify, true, []routedWAFStep{absent, put, absent}},
+		{"changed after create", errRoutedWAFLogPending, true, []routedWAFStep{absent, put, changed}},
+		{"denied after create", errRoutedWAFLogPending, true, []routedWAFStep{absent, put, denied}},
+		{"no answer after create", errStackRunning, true, []routedWAFStep{absent, put, busy}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			e := routedTestWAFOwner(t, config, tc.steps...)
-			apply := e.createRoutedWAFLog
-			if tc.deleting {
-				apply = e.deleteRoutedWAFLog
+			sent, err := routedTestWAFOwner(t, config, tc.steps...).createRoutedWAFLog(t.Context(), "us-east-1", config, false)
+			if !errors.Is(err, tc.want) || sent != tc.sent || len(err.Error()) > 128 || strings.Contains(err.Error(), "private-detail") {
+				t.Fatalf("%v, sent %v; want %v, sent %v", err, sent, tc.want, tc.sent)
 			}
-			err := apply(t.Context(), "us-east-1", config)
+		})
+	}
+	for _, tc := range []struct {
+		name  string
+		steps []routedWAFStep
+	}{
+		{"changed redaction", []routedWAFStep{changed}},
+		{"changed destination", []routedWAFStep{{"Get", 200, strings.Replace(present.body, routedTestGroup, routedTestGroup+"-other", 1)}}},
+		{"different manager", []routedWAFStep{{"Get", 200, strings.Replace(present.body, "false", "true", 1)}}},
+		{"different scope", []routedWAFStep{{"Get", 200, strings.Replace(present.body, "CUSTOMER", "SECURITY_LAKE", 1)}}},
+		{"different log type", []routedWAFStep{{"Get", 200, strings.Replace(present.body, "WAF_LOGS", "OTHER", 1)}}},
+		{"unowned settings", []routedWAFStep{{"Get", 200, strings.Replace(present.body, `"LogScope"`, `"LoggingFilter":{},"LogScope"`, 1)}}},
+		{"delete denied", []routedWAFStep{present, {"Delete", 403, denied.body}}},
+		{"delete ignored", []routedWAFStep{present, del, present}},
+		{"delete not verified", []routedWAFStep{present, del, denied}},
+		{"delete without an answer", []routedWAFStep{present, {"Delete", 200, "["}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := routedTestWAFOwner(t, config, tc.steps...).deleteRoutedWAFLog(t.Context(), "us-east-1", config)
 			if err == nil || len(err.Error()) > 128 || strings.Contains(err.Error(), "private-detail") {
 				t.Fatal("expected bounded failure")
 			}
@@ -277,9 +314,115 @@ func TestRoutedWAFLoggingConcurrentChange(t *testing.T) {
 		t.Fatalf("first mutation ended before owner read: %v", err)
 	case <-entered:
 	}
-	err := e.createRoutedWAFLog(t.Context(), "us-east-1", routedTestWAFConfig())
+	_, err := e.createRoutedWAFLog(t.Context(), "us-east-1", routedTestWAFConfig(), false)
 	close(release)
 	if first := <-done; first != nil || err == nil || calls.Load() != 1 {
 		t.Fatal("overlapping requests were not isolated")
+	}
+}
+
+// Every call to the owner of the web ACLs can stay without an answer, whether it
+// was carried out or not. The stack waits, and the next request finishes it.
+func TestARegionalStackSurvivesALoggingCallWithoutAnAnswer(t *testing.T) {
+	const stack = "arn:aws:cloudformation:us-east-1:123456789012:stack/Traffic/one"
+	const template = `Resources:
+  First: {Type: AWS::WAFv2::WebACL, Properties: {Scope: REGIONAL}}
+  Second: {Type: AWS::WAFv2::WebACL, Properties: {Scope: REGIONAL}}
+  Archive: {Type: AWS::Logs::LogGroup}
+  FirstLog: {Type: AWS::WAFv2::LoggingConfiguration, Properties: {ResourceArn: !GetAtt First.Arn, LogDestinationConfigs: [!GetAtt Archive.Arn]}}
+  SecondLog: {Type: AWS::WAFv2::LoggingConfiguration, Properties: {ResourceArn: !GetAtt Second.Arn, LogDestinationConfigs: [!GetAtt Archive.Arn]}}
+`
+	row := func(id, kind, physical string) string {
+		return "<member><StackId>" + stack + "</StackId><LogicalResourceId>" + id + "</LogicalResourceId><ResourceType>" + kind + "</ResourceType><PhysicalResourceId>" + physical + "</PhysicalResourceId><ResourceStatus>CREATE_COMPLETE</ResourceStatus></member>"
+	}
+	result := func(action, inner string) string {
+		return "<" + action + "Response><" + action + "Result>" + inner + "</" + action + "Result></" + action + "Response>"
+	}
+	answers := map[string]string{
+		"CreateChangeSet":  result("CreateChangeSet", "<StackId>"+stack+"</StackId><Id>arn:aws:cloudformation:us-east-1:123456789012:changeSet/New/one</Id>"),
+		"ExecuteChangeSet": "<ExecuteChangeSetResponse/>",
+		"DescribeStacks":   result("DescribeStacks", "<Stacks><member><StackName>Traffic</StackName><StackId>"+stack+"</StackId><StackStatus>CREATE_COMPLETE</StackStatus></member></Stacks>"),
+		"DescribeStackResources": result("DescribeStackResources", "<StackResources>"+
+			row("First", stackWebACL, "first|11111111-1111-4111-8111-111111111111|REGIONAL")+
+			row("Second", stackWebACL, "second|22222222-2222-4222-8222-222222222222|REGIONAL")+
+			row("Archive", "AWS::Logs::LogGroup", "aws-waf-logs-traffic")+"</StackResources>"),
+		"DeleteStack": "<DeleteStackResponse/>",
+	}
+	for lost := range 6 {
+		for _, carriedOut := range []bool{false, true} {
+			for _, then := range []string{"DescribeStacks", "DeleteStack"} {
+				t.Run(strconv.Itoa(lost)+" "+strconv.FormatBool(carriedOut)+" "+then, func(t *testing.T) {
+					stored, calls, deletions := map[string]any{}, 0, 0
+					backend := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+						_, operation, waf := strings.Cut(r.Header.Get("X-Amz-Target"), "AWSWAF_20190729.")
+						if !waf {
+							action := r.FormValue("Action")
+							if action == "DeleteStack" {
+								deletions++
+							}
+							_, _ = io.WriteString(w, answers[action])
+							return
+						}
+						calls++
+						silent := calls == lost+1
+						var in map[string]any
+						_ = json.NewDecoder(r.Body).Decode(&in)
+						acl := stringValue(in["ResourceArn"])
+						reply := map[string]any{}
+						if config := object(in["LoggingConfiguration"]); config != nil {
+							acl = stringValue(config["ResourceArn"])
+							if !silent || carriedOut {
+								stored[acl] = config
+							}
+						}
+						switch {
+						case silent:
+							w.WriteHeader(http.StatusServiceUnavailable)
+						case operation == "DeleteLoggingConfiguration":
+							delete(stored, acl)
+						case stored[acl] == nil:
+							w.WriteHeader(http.StatusBadRequest)
+							reply["__type"] = "WAFNonexistentItemException"
+						default:
+							reply["LoggingConfiguration"] = stored[acl]
+						}
+						_ = json.NewEncoder(w).Encode(reply)
+					}))
+					defer backend.Close()
+					e := &localEmulator{host: backend.Listener.Addr().String(), transport: backend.Client().Transport.(*http.Transport), key: "LOCALTEST", secret: "test-only-synthetic-owner"}
+					rs := &routedStacks{waf: true, plans: map[string]*routedPlan{}}
+					call := func(action string) string {
+						fields := cfnFields(action, "Traffic")
+						if strings.HasSuffix(action, "ChangeSet") {
+							fields.Set("ChangeSetName", "New")
+						}
+						if action == "CreateChangeSet" {
+							fields.Set("ChangeSetType", "CREATE")
+							fields.Set("TemplateBody", template)
+						}
+						w := httptest.NewRecorder()
+						if !rs.serve(t.Context(), w, e, "us-east-1", []byte(fields.Encode())) || w.Code != http.StatusOK {
+							t.Fatalf("%s: %d %s, %d calls", action, w.Code, w.Body, calls)
+						}
+						return w.Body.String()
+					}
+					call("CreateChangeSet")
+					call("ExecuteChangeSet")
+					if p := rs.plans[stack]; p == nil || !p.running || p.failed || calls != lost+1 {
+						t.Fatalf("%d calls, plan %+v", calls, p)
+					}
+					call(then)
+					if then == "DescribeStacks" {
+						if p := rs.plans[stack]; p == nil || p.running || p.created == "" || len(p.owned) != 2 || len(stored) != 2 || deletions != 0 {
+							t.Fatalf("stored %v, %d deletions, plan %+v", stored, deletions, p)
+						}
+						call("DeleteStack")
+					}
+					if len(rs.plans)+len(stored) != 0 || deletions != 1 {
+						t.Fatalf("stored %v, %d deletions, plans %v", stored, deletions, rs.plans)
+					}
+				})
+			}
+		}
 	}
 }

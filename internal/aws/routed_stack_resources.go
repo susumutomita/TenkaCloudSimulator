@@ -319,24 +319,28 @@ func (rs *routedStacks) provision(ctx context.Context, e *localEmulator, p *rout
 		}
 		p.physical[leaf.LogicalID] = arn
 	}
+	regional := 0
 	for _, config := range configs {
 		if acl := p.edgeOwner(stringValue(config["ResourceArn"])); acl != nil {
 			acl.logging = config
 			continue
 		}
-		if err := p.createLog(ctx, e, config); err != nil {
+		if err := p.createLog(ctx, e, regional, config); err != nil {
 			return err
 		}
+		regional++
 	}
 	p.created = time.Now().UTC().Format(time.RFC3339)
 	return nil
 }
 
-// An acknowledged Put remains a cleanup obligation until the owner
-// confirms absence. A pre-existing configuration is never adopted.
-func (p *routedPlan) createLog(ctx context.Context, e *localEmulator, config map[string]any) error {
-	err := e.createRoutedWAFLog(ctx, p.region, config)
-	if err == nil || errors.Is(err, errRoutedWAFLogPending) {
+// createLog creates the configuration with this place in the plan. One that a Put
+// can have stored remains a cleanup obligation until the owner confirms absence,
+// so p.owned also tells a later run which ones were sent.
+func (p *routedPlan) createLog(ctx context.Context, e *localEmulator, place int, config map[string]any) error {
+	before := place < len(p.owned)
+	sent, err := e.createRoutedWAFLog(ctx, p.region, config, before)
+	if sent && !before {
 		p.owned = append(p.owned, config)
 	}
 	return err
