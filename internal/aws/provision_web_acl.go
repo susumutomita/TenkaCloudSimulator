@@ -37,6 +37,22 @@ var wafKinds = map[string]string{stackWebACL: "webacl", "AWS::WAFv2::IPSet": "ip
 // wafScopes are the scopes of the WAF API, by their part of an ARN.
 var wafScopes = map[string]string{"global": "CLOUDFRONT", "regional": "REGIONAL"}
 
+var wafReference = regexp.MustCompile(`^[\w-]{1,128}\|([0-9a-f-]{36})\|(?:CLOUDFRONT|REGIONAL)$`)
+
+// wafID reads the ID of a WAF resource from its reference.
+func wafID(request customRequest) (string, map[string]any, error) {
+	if request.RequestType == "Delete" {
+		return request.PhysicalResourceId, nil, nil
+	}
+	var wanted struct{ Reference string }
+	_ = json.Unmarshal(request.ResourceProperties, &wanted)
+	parts := wafReference.FindStringSubmatch(wanted.Reference)
+	if parts == nil {
+		return "", nil, provision.NewFault(answers, "Reference", "invalid reference to a WAF resource")
+	}
+	return parts[1], map[string]any{"Id": parts[1]}, nil
+}
+
 // keepWebACLs returns the web ACLs whose settings the update changes. The
 // emulator takes the value that a parameter has now, if the request does not
 // state another one.

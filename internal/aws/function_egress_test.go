@@ -709,6 +709,37 @@ func TestFunctionsUseTenkasServicesWithTheirRole(t *testing.T) {
 	}
 }
 
+func TestTenkaEvaluatesTheNamespaceForAFunction(t *testing.T) {
+	c := newEgressCloud(t)
+	puts := make(chan string, 4)
+	more := c.more
+	c.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
+		if operation != "PutMetricData" {
+			return more != nil && more(w, r, operation, form, body)
+		}
+		puts <- string(body)
+		_, _ = w.Write([]byte("{}"))
+		return true
+	}
+	c.roles["reports"] = fakeRole{arn: egressTestRole, id: "AROATESTROLE0001", allowed: func(action, resource string, stated map[string]string) bool {
+		return action+resource == "cloudwatch:PutMetricData*" && stated["cloudwatch:namespace"] == "string Library/Loans"
+	}}
+	egress := egressRoutes(t, c, http.NotFoundHandler(), nil)
+	egress.judges = true
+	for body, want := range map[string]int{`{"Namespace":"Library/Loans","MetricData":[]}`: http.StatusOK, `{"Namespace":"Library/Films"}`: 0, `{"MetricData":[]}`: 0} {
+		c.deliver(egressTestSender, testMessage(func(m map[string]any) {
+			m["method"], m["url"], m["body"] = "POST", "https://monitoring.us-east-1.amazonaws.com/", base64.StdEncoding.EncodeToString([]byte(body))
+			m["headers"] = [][2]string{{"x-amz-target", "PutMetricData"}, {"content-type", "application/x-amz-json-1.0"}}
+		}))
+		if reply := c.reply(egressTestSender, testEnvironment); reply.Status != want || (want == 0) != (reply.Refused != "") {
+			t.Errorf("%s: %+v %s", body, reply, reply.Body)
+		}
+	}
+	if len(puts) != 1 {
+		t.Errorf("the emulator got %d requests", len(puts))
+	}
+}
+
 func TestFunctionHostsAreChecked(t *testing.T) {
 	text := filepath.Join(t.TempDir(), "text")
 	if err := os.WriteFile(text, []byte("x"), 0o600); err != nil {

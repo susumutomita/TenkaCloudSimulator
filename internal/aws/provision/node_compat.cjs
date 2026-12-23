@@ -324,6 +324,28 @@ for (const client of [require("node:http"), require("node:https")]) {
   }
 }
 
+// The runtime's own document client refuses a request with an undefined member. The
+// AWS SDK leaves such a member out, but not an undefined value inside an item.
+const items = ["Item", "Key", "Keys", "ExpressionAttributeValues", "ExclusiveStartKey", "Parameters"];
+const stated = value => {
+  if (Array.isArray(value)) return value.map(stated);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).filter(([, held]) => held !== undefined).map(([name, held]) => [name, items.includes(name) ? held : stated(held)]));
+};
+let documents;
+try {
+  documents = require("@aws-sdk/lib-dynamodb").DynamoDBDocumentClient?.prototype;
+} catch {
+  // This runtime has no document client.
+}
+if (documents) {
+  const {send} = documents;
+  documents.send = function (command, ...rest) {
+    // Only the commands of the runtime's own client have this mark.
+    return send.call(this, command?.documentCommand === true ? {...command, input: stated(command.input)} : command, ...rest);
+  };
+}
+
 // The runtime refuses the host of a user pool domain, but serves its token
 // endpoints under the host of the Cognito API. Every HTTP client of a function
 // ends in httpSend, and keeps the address that the function asked for.

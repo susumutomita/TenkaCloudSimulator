@@ -364,6 +364,7 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::WAFv2::WebACL` | The default version of an AWS managed rule group, in place of a published version that the emulator does not have |
 | `AWS::WAFv2::WebACL` that exists | [Changes of its rules and other settings](#change-a-web-acl-that-exists), which the emulator's CloudFormation refuses although its WAF API can make them |
 | `AWS::WAFv2::WebACL` with the scope `CLOUDFRONT` | `Count` as the action of the rule `Host_localhost_HEADER`, which otherwise refuses every request of a distribution in the emulator |
+| `AWS::WAFv2::IPSet`, `AWS::WAFv2::RegexPatternSet` and `AWS::WAFv2::RuleGroup`, together with `AWS::WAFv2::WebACL` | The ID as the attribute `Id`, in place of the whole reference |
 | `AWS::WAFv2::LoggingConfiguration` | The logging configuration, which the emulator's CloudFormation cannot create although its WAF API can |
 | `AWS::CloudFront::Distribution` | A domain name, `<distribution ID in lower case>.cloudfront.net`, in place of `127.0.0.1` and a port |
 | `Custom::CDKBucketDeployment` | The work of the function that AWS CDK's `BucketDeployment` creates |
@@ -408,7 +409,8 @@ resolve:
   `AbortSignal.any`, `AbortSignal.timeout`, `TextEncoder.encodeInto`,
   `URL.canParse`, `URL.parse` and [public keys](#public-keys-in-nodejs-functions)
   for `crypto`, sends the headers that code gives to `fetch`, and lets code
-  extend `globalThis.awslambda`. It leaves every API that the runtime
+  extend `globalThis.awslambda`. The runtime's own `DynamoDBDocumentClient` then
+  leaves out a member of a request that is `undefined`, as the AWS SDK does. It leaves every API that the runtime
   already has. Only a runtime without `AbortSignal.any` also gets another
   `AbortSignal.timeout` and `AbortController.prototype.abort`, because a
   combined signal must abort before the listeners of its sources run. The layer
@@ -509,6 +511,11 @@ resolve:
   `Custom::TenkaDistributionDomain`. The answers of the CloudFront API have the
   same name. [The browser entry](#names-of-distributions) serves it, so this type
   needs the route `browser.endpoints`.
+- Every `Fn::GetAtt` and `Fn::Sub` that reads the `Id` of an IP set, a regex
+  pattern set or a rule group of AWS WAF reads it from an extra resource,
+  `<logical ID>TenkaId`, of type `Custom::TenkaWafId`. The emulator gives other
+  resources the whole reference `name|id|scope` in its place. This applies if a
+  policy gives `AWS::WAFv2::WebACL` to Tenka.
 - A bucket deployment calls Tenka instead of its function. Tenka copies the
   files, removes old ones and invalidates the distribution as the function of
   AWS CDK does. The function must be in the same stack. Directly before a
@@ -996,7 +1003,8 @@ These differ from Node.js:
 A Lambda function in the AWS Emulator reaches no host outside the emulator. If
 Tenka may `provision` `AWS::Lambda::Function`, you can select hosts that its
 Node.js functions may call over HTTPS. Without these flags, Tenka sends nothing
-and changes no function for this purpose.
+to such a host. The same layer carries requests for services of Tenka, and metrics
+for which Tenka [evaluates a condition](#conditions-of-a-roles-policies).
 
 ```sh
 --aws-lambda-host api.github.com=direct \
@@ -1507,7 +1515,11 @@ In all other cases the caller gets the first answer. These rules apply:
   mentions tags makes them unknown.
 - A function in the AWS Emulator sends its requests directly to the emulator. They
   do not pass through Tenka, so a condition in the policies of its role does not
-  hold there. An example is `cloudwatch:namespace` for `PutMetricData`.
+  hold there. `PutMetricData` of a Node.js function with [the layer for
+  requests](#let-functions-reach-selected-hosts) is the exception. After the emulator's
+  refusal, the layer hands the request to Tenka, which asks the emulator's IAM with
+  `cloudwatch:namespace` and then sends the request itself. A compressed request
+  keeps the refusal.
 - The tags of a resource are unknown if the AWS Emulator does not list it with
   tags. Tenka reads them before it sends the request again, so a change of the
   tags between the two steps has no effect on this request.
@@ -1800,7 +1812,8 @@ A browser that opens `/oauth2/authorize` with `identity_provider`, or
 `/logout`, moves to this listener. Without `identity_provider` it reaches the
 emulator's own page. As in Cognito, PKCE is optional. A request that uses it
 needs `code_challenge_method=S256` and a valid `code_challenge`, or it is
-refused at once. So is a callback URL with a query or a fragment, because the
+refused at once. A `login_hint` is accepted and has no effect, because Cognito does
+not forward it to a SAML provider. Refused is also a callback URL with a query or a fragment, because the
 emulator appends `?code=` to it as it is, and an empty `state`, because the
 emulator does not return it. A callback or sign-out address of another scheme
 than HTTP and HTTPS is also refused at once. A client can register one that

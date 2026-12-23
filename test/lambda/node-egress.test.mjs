@@ -316,3 +316,26 @@ test("the end of the call budget is an error, not a wait", async () => {
   assert.equal((await fetch(api)).status, 200);
   assert.deepEqual(native, []);
 });
+
+test("a refused metric goes to Tenka, which decides about its namespace", async () => {
+  const url = "https://monitoring.us-east-1.amazonaws.com/";
+  const options = {method: "POST", headers: {authorization: "AWS4-HMAC-SHA256 Credential=ASIAOWNKEY/x", "x-amz-target": "GraniteServiceVersion20100801.PutMetricData"}};
+  const refusal = action => ({status: 400, headers: [], body: Buffer.from(`{"message":"User: x is not authorized to perform: ${action} because no identity-based policy allows the ${action} action"}`).toString("base64")});
+  objects.set("hosts.json", Buffer.from('["monitoring.us-east-1.amazonaws.com"]').toString("base64"));
+  let first = refusal("cloudwatch:PutMetricData");
+  globalThis.__lambdaRuntime = Object.freeze({
+    awsCall: (...request) => JSON.stringify(awsCall(...request)),
+    httpSend: (...request) => { native.push(request); return JSON.stringify(first); },
+  });
+  ClientRequest.prototype.end = end;
+  delete require.cache[require.resolve(path)];
+  require(path);
+  assert.equal((await send(url, options, "{}")).statusCode, 200);
+  assert.deepEqual([native.length, sent.length, text(sent[0])], [1, 1, "{}"]);
+  tenka = (message, reply) => reply({refused: "failed", detail: "no"});
+  assert.equal((await send(url, options, "{}")).statusCode, 400); // The function sees the first answer.
+  for (first of [{status: 200, headers: [], body: ""}, {status: 400, headers: [], body: Buffer.from("other").toString("base64")}]) {
+    assert.equal((await send(url, options, "{}")).statusCode, first.status);
+  }
+  assert.equal(sent.length, 2);
+});

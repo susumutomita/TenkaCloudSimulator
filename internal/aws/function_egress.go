@@ -59,6 +59,7 @@ type functionEgress struct {
 	emulator *localEmulator
 	hosts    map[string]functionHost
 	images   *FunctionContainers // nil if nobody runs container images
+	judges   bool                // whether Tenka evaluates conditions for the emulator
 	calls    *roleCalls
 	ctx      context.Context
 	stop     context.CancelFunc
@@ -108,13 +109,14 @@ func (r *ServiceRoutes) SelectFunctionHosts(hosts []string, ca string) error {
 }
 
 // serveFunctions opens the way out for functions that have one: to a selected
-// host, to a service that Tenka owns, or to a container image.
+// host, to a service that Tenka owns, to a container image, or to a service whose
+// conditions Tenka evaluates.
 func (r *ServiceRoutes) serveFunctions() {
-	if !r.provisioner.provisions("AWS::Lambda::Function") || len(r.provisioner.hosts) == 0 && len(r.calls.owners) == 0 && r.provisioner.images == nil {
+	if !r.provisioner.provisions("AWS::Lambda::Function") || len(r.provisioner.hosts) == 0 && len(r.calls.owners) == 0 && r.provisioner.images == nil && r.standIns == nil {
 		return
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	egress := &functionEgress{emulator: r.emulator, hosts: r.provisioner.hosts, calls: r.calls, images: r.provisioner.images, ctx: ctx, stop: stop, patience: egressPatience, regions: map[string]bool{}, replies: map[string]replyQueue{}}
+	egress := &functionEgress{emulator: r.emulator, hosts: r.provisioner.hosts, calls: r.calls, images: r.provisioner.images, judges: r.standIns != nil, ctx: ctx, stop: stop, patience: egressPatience, regions: map[string]bool{}, replies: map[string]replyQueue{}}
 	r.provisioner.egress = egress
 	egress.workers.Go(egress.resume)
 }
@@ -294,6 +296,11 @@ func (e *functionEgress) open(ctx context.Context, region string) error {
 	}
 	if e.images != nil {
 		names = append(names, provision.ImageHost)
+	}
+	if e.judges {
+		for _, region := range Regions {
+			names = append(names, "monitoring."+region+".amazonaws.com")
+		}
 	}
 	slices.Sort(names)
 	hosts, err := json.Marshal(names)
@@ -571,6 +578,8 @@ func (e *functionEgress) send(ctx context.Context, region string, caller roleCal
 	service, rest, _ := strings.Cut(target.Hostname(), ".")
 	if region, ok := strings.CutSuffix(rest, ".amazonaws.com"); ok && e.calls.serves(service) && slices.Contains(Regions, region) {
 		return e.call(ctx, region, service, caller, request)
+	} else if ok && e.judges && service == "monitoring" && slices.Contains(Regions, region) {
+		return e.judge(ctx, region, service, caller, request, target)
 	}
 	if e.images != nil && target.Hostname() == provision.ImageHost {
 		if request.crowded {
@@ -628,6 +637,40 @@ func (h functionHost) send(ctx context.Context, request functionRequest, target 
 		}
 	}
 	return reply
+}
+
+// judge sends a request again that the AWS Emulator refused, if the policies of
+// the role allow it. The condition key that the request states decides. Without a
+// status in the reply, the function keeps the first answer.
+func (e *functionEgress) judge(ctx context.Context, region, service string, caller roleCaller, request functionRequest, target *url.URL) functionReply {
+	sent := &http.Request{Method: request.Method, URL: target, Header: http.Header{}}
+	for _, header := range request.Headers {
+		sent.Header.Add(header[0], header[1])
+	}
+	view := requestView{entries: map[string]contextEntry{}}.withMember(sent, service, request.Body)
+	for operation, stated := range memberKeys {
+		entry, known := view.entries[stated.key]
+		if !known || request.Method != http.MethodPost || target.EscapedPath() != "/" {
+			continue
+		}
+		prefix, _, _ := strings.Cut(stated.key, ":")
+		_, name, _ := strings.Cut(operation, " ")
+		principal := rolePrincipal{arn: caller.role, id: caller.id, session: caller.session, stated: map[string]string{stated.key: entry.values[0]}}
+		if refused, err := e.emulator.refusal(ctx, region, principal, prefix+":"+name, "*"); err != nil || refused != "" {
+			return refusedReply("failed", "the policies of the role do not allow this request")
+		}
+		response, err := e.emulator.invoke(ctx, region, service, request.Method, "/", sent.Header.Get("Content-Type"), sent.Header.Get("X-Amz-Target"), request.Body)
+		if err != nil {
+			return refusedReply("failed", "cannot reach the AWS Emulator")
+		}
+		defer response.Body.Close()
+		content, err := io.ReadAll(io.LimitReader(response.Body, egressBodyLimit))
+		if err != nil {
+			return refusedReply("failed", "cannot read the answer of the AWS Emulator")
+		}
+		return functionReply{Status: response.StatusCode, Reason: http.StatusText(response.StatusCode), Headers: [][2]string{{"content-type", response.Header.Get("Content-Type")}}, Body: content}
+	}
+	return refusedReply("failed", "TenkaCloud Simulator does not evaluate this request")
 }
 
 // call sends a request to a service that Tenka owns.

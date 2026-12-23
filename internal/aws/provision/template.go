@@ -669,8 +669,9 @@ func computed(value map[string]any) bool {
 
 // Custom returns the resources that need work through Tenka's custom resource
 // topic: pools that ask only for software tokens, scalable targets with tags,
-// function URLs, logging configurations of web ACLs, bucket deployments and
-// distributions whose domain name the template reads.
+// function URLs, logging configurations of web ACLs, bucket deployments,
+// distributions whose domain name the template reads and WAF resources whose ID
+// it reads.
 func (t *Template) Custom(selected []string) ([]string, error) {
 	ids, err := t.softwareTokenPools(selected)
 	if err != nil {
@@ -683,7 +684,7 @@ func (t *Template) Custom(selected []string) ([]string, error) {
 				return err
 			}
 			ids = append(ids, id)
-		case kind == distributionType && t.readsDomain(id, ""):
+		case kind == distributionType && t.reads(id, domainName, ""):
 			if err := t.free(id + DomainSuffix); err != nil {
 				return err
 			}
@@ -711,6 +712,16 @@ func (t *Template) Custom(selected []string) ([]string, error) {
 			ids = append(ids, id)
 		}
 		return nil
+	})
+	if err != nil || !slices.Contains(selected, webACLType) {
+		return ids, err
+	}
+	err = t.each(wafTypes, func(id, _ string, _, _ map[string]any) error {
+		if !t.reads(id, wafID, "") {
+			return nil
+		}
+		ids = append(ids, id)
+		return t.free(id + WAFIDSuffix)
 	})
 	return ids, err
 }
@@ -973,7 +984,12 @@ func (t *Template) Render(selected []string, replacements Replacements, custom [
 			suffix, added = DomainSuffix, map[string]any{"Type": DomainType, "Properties": map[string]any{
 				"ServiceToken": topic, "DistributionId": map[string]any{"Ref": id},
 			}}
-			t.readsDomain(id, id+suffix)
+			t.reads(id, domainName, id+suffix)
+		case wafTypes[0], wafTypes[1], wafTypes[2]:
+			suffix, added = WAFIDSuffix, map[string]any{"Type": WAFIDType, "Properties": map[string]any{
+				"ServiceToken": topic, "Reference": map[string]any{"Ref": id},
+			}}
+			t.reads(id, wafID, id+suffix)
 		case webACLType:
 			if after := t.after(resource); len(after) != 0 {
 				resource["DependsOn"] = after

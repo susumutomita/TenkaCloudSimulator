@@ -2,7 +2,7 @@
 // compares its versions with the originals of this Node.js.
 import assert from "node:assert/strict";
 import {getEventListeners} from "node:events";
-import {createRequire} from "node:module";
+import Module, {createRequire} from "node:module";
 import {setTimeout as sleep} from "node:timers/promises";
 import test from "node:test";
 import {setFlagsFromString} from "node:v8";
@@ -547,4 +547,23 @@ test("gives the clients of the runtime a table of headers", () => {
       assert.deepEqual(last().slice(3), ["https://host.example/", done]);
     }
   }
+});
+
+test("leaves an undefined member out of a request of the document client", async () => {
+  const load = Module._load;
+  class DynamoDBDocumentClient { send(command) { return command; } }
+  Module._load = (name, ...rest) => name === "@aws-sdk/lib-dynamodb" ? {DynamoDBDocumentClient} : load(name, ...rest);
+  delete require.cache[require.resolve(path)];
+  require(path);
+  Module._load = load;
+  const client = new DynamoDBDocumentClient();
+  const input = {TableName: "loans", ExclusiveStartKey: undefined, Limit: 5, TransactItems: [{Put: {Item: {id: undefined}, ConditionExpression: undefined}}]};
+  const {input: sentInput, operation} = client.send({documentCommand: true, operation: "Query", input});
+  assert.deepEqual(Object.keys(sentInput), ["TableName", "Limit", "TransactItems"]);
+  assert.deepEqual(Object.keys(sentInput.TransactItems[0].Put), ["Item"]);
+  assert.deepEqual(Object.keys(sentInput.TransactItems[0].Put.Item), ["id"]); // The client's own rule.
+  assert.equal(operation, "Query");
+  assert.ok("ExclusiveStartKey" in input);
+  const other = {input};
+  assert.equal(client.send(other), other);
 });

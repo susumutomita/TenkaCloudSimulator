@@ -69,3 +69,39 @@ func TestOnlyASelectedDistributionThatIsReadGetsAName(t *testing.T) {
 		}
 	}
 }
+
+func TestTheIDOfAWAFResourceComesFromItsReference(t *testing.T) {
+	const source = `{"Resources":{
+	 "Allowed":{"Type":"AWS::WAFv2::IPSet","Properties":{"Scope":"REGIONAL"}},
+	 "Quiet":{"Type":"AWS::WAFv2::RuleGroup","Properties":{}},
+	 "App":{"Type":"AWS::SSM::Parameter","Properties":{"Value":{"Fn::GetAtt":["Allowed","Id"]},"Description":{"Fn::GetAtt":["Allowed","Arn"]},"Name":{"Fn::Sub":"/${Allowed.Id}/${Quiet.Arn}"}}}}}`
+	template := parse(t, source)
+	ids, err := template.Custom(Types)
+	if err != nil || !reflect.DeepEqual(ids, []string{"Allowed"}) {
+		t.Fatal(ids, err)
+	}
+	rendered, err := template.Render(Types, nil, ids, "topic", "s", "key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := decoded(t, rendered)
+	for _, check := range []struct{ value, want any }{
+		{at(got, "Resources", "AllowedTenkaId"), map[string]any{"Type": WAFIDType, "Properties": map[string]any{
+			"ServiceToken": "topic", "Reference": map[string]any{"Ref": "Allowed"}, "TenkaSeal": RequestSeal("key", "s", WAFIDType, "AllowedTenkaId")}}},
+		{at(got, "Resources", "Allowed", "Properties"), map[string]any{"Scope": "REGIONAL"}},
+		{at(got, "Resources", "QuietTenkaId"), nil},
+		{at(got, "Resources", "App", "Properties"), map[string]any{"Value": map[string]any{"Fn::GetAtt": []any{"AllowedTenkaId", "Id"}},
+			"Description": map[string]any{"Fn::GetAtt": []any{"Allowed", "Arn"}}, "Name": map[string]any{"Fn::Sub": "/${AllowedTenkaId.Id}/${Quiet.Arn}"}}},
+	} {
+		if !reflect.DeepEqual(check.value, check.want) {
+			t.Errorf("got %v, want %v", check.value, check.want)
+		}
+	}
+	if ids, err := parse(t, source).Custom([]string{roleType}); err != nil || len(ids) != 0 {
+		t.Errorf("a policy that leaves WAF to the emulator: %v %v", ids, err)
+	}
+	taken := strings.Replace(source, `"App"`, `"AllowedTenkaId"`, 1)
+	if _, err := parse(t, taken).Custom(Types); err == nil || !strings.Contains(err.Error(), "AllowedTenkaId") {
+		t.Errorf("a taken logical ID was accepted: %v", err)
+	}
+}

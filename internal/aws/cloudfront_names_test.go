@@ -240,6 +240,23 @@ func TestAStackLearnsTheNameOfItsDistribution(t *testing.T) {
 	}
 }
 
+func TestAStackLearnsTheIDOfAWAFResource(t *testing.T) {
+	const id = "4f14f52e-5be8-47ba-8236-9ddb00211f58"
+	channel := provisioningRoutes(t, newFakeEmulator(t)).channel
+	for _, test := range []struct{ kind, reference, want string }{
+		{"Create", "allowed|" + id + "|REGIONAL", id}, {"Update", "allowed|" + id + "|CLOUDFRONT", id},
+		{"Create", id, ""}, {"Create", "allowed|" + id + "|OTHER", ""}, {"Update", "", ""}, {"Delete", "", "old"},
+	} {
+		properties, _ := json.Marshal(map[string]any{"Reference": test.reference,
+			"TenkaSeal": provision.RequestSeal("operator-secret", testStack, provision.WAFIDType, "AllowedTenkaId")})
+		physical, data, err := channel.provision(t.Context(), "us-east-1", customRequest{RequestType: test.kind, StackId: testStack,
+			LogicalResourceId: "AllowedTenkaId", PhysicalResourceId: "old", ResourceType: provision.WAFIDType, ResourceProperties: properties})
+		if physical != test.want || (err != nil) != (test.want == "") || test.want == id && data["Id"] != id {
+			t.Errorf("%+v: %s %v %v", test, physical, data, err)
+		}
+	}
+}
+
 func TestNamesOfDistributionsNeedTheBrowserEntry(t *testing.T) {
 	routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true}, emulator: &localEmulator{}}
 	if err := routes.ConfigureProvisioning([]string{"AWS::CloudFront::Distribution"}, nil); err == nil || !strings.Contains(err.Error(), "browser.endpoints") {

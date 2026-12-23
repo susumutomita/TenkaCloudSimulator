@@ -125,6 +125,17 @@ globalThis.__lambdaRuntime = {...runtime, httpSend(method, url, headers, body) {
   return JSON.stringify(answer);
 }};
 
+// The emulator owns these services, but cannot evaluate every condition in the
+// policies of a role. Tenka gets a request only after such a refusal.
+const evaluated = /^monitoring\.[a-z0-9-]+\.amazonaws\.com$/;
+const lacking = /is not authorized to perform: ([a-z0-9-]+:[A-Za-z0-9]+) because no identity-based policy allows the \1 action/;
+async function repeat(url, method, headers, body, stopped) {
+  const first = JSON.parse(runtime.httpSend(method, url, JSON.stringify(headers), body.toString("base64")));
+  if (![400, 403].includes(first.status) || !lacking.test(Buffer.from(first.body, "base64").toString())) return first;
+  const second = await exchange(url, method, headers, body, stopped);
+  return second.refused ? first : second;
+}
+
 const {prototype} = https.ClientRequest;
 const {end} = prototype;
 prototype.end = function (chunk, encoding, callback) {
@@ -134,7 +145,8 @@ prototype.end = function (chunk, encoding, callback) {
   if (chunk !== undefined && chunk !== null && chunk !== done) this.write(chunk, typeof encoding === "string" ? encoding : undefined);
   this._ended = this.writableEnded = true;
   const headers = Object.entries(this.getHeaders()).flatMap(([name, value]) => [value].flat().map(one => [name, String(one)]));
-  exchange(url, this.method, headers, Buffer.concat(this._chunks), () => this.destroyed).then(answer => {
+  const ask = evaluated.test(this.host) ? repeat : exchange;
+  ask(url, this.method, headers, Buffer.concat(this._chunks), () => this.destroyed).then(answer => {
     const id = random();
     answers.set(id, answer);
     this._ended = false;
