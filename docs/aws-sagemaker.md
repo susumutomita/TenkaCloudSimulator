@@ -26,9 +26,9 @@ A Linear Learner model can be trained on CSV files in the local Amazon S3, hoste
 | [DescribeTrainingJob](https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_DescribeTrainingJob.html), [ListTrainingJobs](https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_ListTrainingJobs.html), [StopTrainingJob](https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_StopTrainingJob.html), [DeleteTrainingJob](https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_DeleteTrainingJob.html) | the action on `training-job/<name>`; the list on `*` | A stop is accepted for an `InProgress` job, a deletion in a terminal state only (`ResourceInUse`). |
 | [CreateModel](https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_CreateModel.html) | `sagemaker:CreateModel` and `sagemaker:AddTags` on `model/<name>`; `iam:PassRole` on `ExecutionRoleArn` | Stores the image and `ModelDataUrl`. The artifact is read when an endpoint loads it. |
 | [CreateEndpointConfig](https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_CreateEndpointConfig.html) | `sagemaker:CreateEndpointConfig` and `sagemaker:AddTags` on `endpoint-config/<name>` | 1 to 10 variants, each with an existing model. |
-| [CreateEndpoint](https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_CreateEndpoint.html), [UpdateEndpoint](https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_UpdateEndpoint.html) | the action on `endpoint/<name>` and on `endpoint-config/<name>`; `sagemaker:AddTags` with tags | `Creating` or `Updating`, then `InService` once the artifact of every variant is loaded with the role of its model, else `Failed` with `FailureReason`. |
+| [CreateEndpoint](https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_CreateEndpoint.html), [UpdateEndpoint](https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_UpdateEndpoint.html) | the action on `endpoint/<name>` and on `endpoint-config/<name>`; `sagemaker:AddTags` with tags | `Creating` or `Updating`, then `InService` once the artifact of every variant is loaded with the role of its model, else `Failed` with `FailureReason`. A failed update leaves the earlier variants serving, and DescribeEndpoint returns them. |
 | [DescribeModel](https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_DescribeModel.html), [ListModels](https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_ListModels.html), [DeleteModel](https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_DeleteModel.html), [DescribeEndpointConfig](https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_DescribeEndpointConfig.html), [ListEndpointConfigs](https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_ListEndpointConfigs.html), [DeleteEndpointConfig](https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_DeleteEndpointConfig.html), [DescribeEndpoint](https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_DescribeEndpoint.html), [ListEndpoints](https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_ListEndpoints.html), [DeleteEndpoint](https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_DeleteEndpoint.html) | the action on the resource; the lists on `*` | An `InService` endpoint keeps its loaded models when the artifact, model or configuration is deleted. |
-| [InvokeEndpoint](https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_runtime_InvokeEndpoint.html) | `sagemaker:InvokeEndpoint` on `endpoint/<name>` | Answers from the loaded model, also while the endpoint is `Updating`. |
+| [InvokeEndpoint](https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_runtime_InvokeEndpoint.html) | `sagemaker:InvokeEndpoint` on `endpoint/<name>` | Answers from the loaded model, also while the endpoint is `Updating` and after a failed update. |
 
 ### Image
 
@@ -42,14 +42,14 @@ The image is `<registry>.dkr.ecr.<region>.amazonaws.com/linear-learner:1`, with 
 - [Hyperparameters](https://docs.aws.amazon.com/sagemaker/latest/dg/ll_hyperparameters.html): `predictor_type`, `feature_dim`, `epochs`, `mini_batch_size`, `learning_rate`, `optimizer` (`auto`, `adam`, `sgd`), `l1`, `wd`, `beta_1`, `beta_2`, `loss` (`auto`, `logistic`, `squared_loss`), `normalize_data`, `normalize_label`, `use_bias`, `early_stopping_patience`, `early_stopping_tolerance`, `num_models` (`auto`, `1`). Every other hyperparameter or value, including `multiclass_classifier`, is refused.
 - `FinalMetricDataList` holds `objective_loss` and `mse` or `binary_classification_accuracy` for each channel. AWS documents these [names](https://docs.aws.amazon.com/sagemaker/latest/dg/linear-learner-tuning.html) for `validation:` and `test:`; `train:` is the simulator's addition.
 - The artifact holds `linear-learner.json`, a format of the simulator. AWS writes a serialized MXNet object, so neither side can load the other's artifact.
-- A problem with the role, the data or the output is `Failed` with `FailureReason`. `MaxRuntimeInSeconds` ends a job as `Stopped` with `MaxRuntimeExceeded`. Neither leaves an artifact.
+- A problem with the role, the data or the output is `Failed` with `FailureReason`, and so is a metric that is not a finite 32-bit number. `MaxRuntimeInSeconds` ends a job as `Stopped` with `MaxRuntimeExceeded`. Neither leaves an artifact. A job or endpoint whose result cannot be stored also ends as `Failed`, and its work is not repeated.
 - Jobs run one after another. A job or endpoint that a stop of the simulator interrupts starts again with it.
 
 ### Inference
 
 - Request: `text/csv` rows of features, or `application/json` as `{"instances": [{"features": [1, 2]}]}`. Response: `application/json` in the [documented format](https://docs.aws.amazon.com/sagemaker/latest/dg/LL-in-formats.html). `predicted_label` is 1 from a score of 0.5; the threshold is not calibrated.
 - Without `TargetVariant` the weights of the variants decide at random.
-- A body the model cannot read is `ModelError` (HTTP 424) with `OriginalStatusCode` 400, another content type 415, another `Accept` 406. A missing endpoint, or one that serves nothing, is `ValidationError`.
+- A body the model cannot read, such as one with an empty cell or a `null` feature, is `ModelError` (HTTP 424) with `OriginalStatusCode` 400, another content type 415, another `Accept` 406. A missing endpoint, or one that serves nothing, is `ValidationError`.
 
 ### Limits of the simulator
 
@@ -58,16 +58,16 @@ The image is `<registry>.dkr.ecr.<region>.amazonaws.com/linear-learner:1`, with 
 | Input of one training job | 8 MiB, 100 objects and 100,000 rows per channel, 1,000 features |
 | Training | 1,000 epochs, 60 seconds |
 | Artifact | 1 MiB |
+| Description of a training job or endpoint | 48 KiB, so that its outcome fits |
 | InvokeEndpoint body | 256 KiB, 5,000 rows (AWS: 6,291,456 bytes) |
 | Training jobs, models, endpoint configurations, endpoints | 100 each per Region |
 
 ### Not done
 
 - Other algorithms, own containers, recordIO-protobuf, Pipe and FastFile input, multi-instance, spot, warm pools, checkpoints, VPC, KMS, debugger and profiler. Send `ProfilerConfig` with `DisableProfiler` true, or none; the SageMaker Python SDK needs `disable_profiler=True` and `debugger_hook_config=False`.
-- Pipelines of containers, multi-model, serverless, asynchronous and streaming inference, shadow variants, data capture, deployment and rollback settings, UpdateEndpointWeightsAndCapacities. An endpoint whose update fails is `Failed` and stops serving.
+- Pipelines of containers, multi-model, serverless, asynchronous and streaming inference, shadow variants, data capture, deployment and rollback settings, UpdateEndpointWeightsAndCapacities.
 - Instance counts of an endpoint and `BillableTimeInSeconds` are not returned, because no instance runs.
 - Lists sort by `CreationTime` only. AWS documents the default page of 10 for ListEndpoints; the simulator uses it for all four.
-- Not verified: the error of AWS for a duplicate or missing model, endpoint configuration or endpoint, which the API model does not name. The simulator answers `ValidationException` and `ResourceNotFoundException`.
 
 ## Refusals
 
@@ -96,7 +96,9 @@ Open **AWS service catalog**, select **Amazon SageMaker**. The **Projects and do
 - How UpdateDomain merges `DefaultUserSettings`; the simulator replaces it as sent.
 - Whether SageMaker keeps the case of a project name in its ARN; the simulator does.
 - The domain quota of 2 in some Regions.
+- The error of AWS for a duplicate or missing model, endpoint configuration or endpoint, which the API model does not name. The simulator answers `ValidationException` and `ResourceNotFoundException`.
+- What InvokeEndpoint does on an endpoint that is `Failed` after an update. The [DescribeEndpoint page](https://docs.aws.amazon.com/sagemaker/latest/APIReference/API_DescribeEndpoint.html) says "DeleteEndpoint is the only operation that can be performed on a failed endpoint", and no page read names InvokeEndpoint or the old variants. The simulator applies the sentence to changes: it refuses UpdateEndpoint, and InvokeEndpoint keeps answering from the earlier variants. `EndpointConfigName` then names the configuration of the failed update, which is also not verified.
 
 ## Checks
 
-`go test ./internal/aws/catalog -run 'TestSageMakerTrains'` covers training, hosting and inference. `go test -race ./internal/aws/catalog -run 'TestSageMaker'` covers wire shapes, refusals, limits, pagination, Region isolation, IAM, restart and concurrent writers. `test/e2e/catalog_fixtures/sagemaker.json` and `sagemaker-runtime.json` run in `test/e2e/aws_catalog_fixtures.py`. `test/e2e/sagemaker_studio.py` drives the SDK workflow including a restart; run it by hand against the built binary because no CI step runs it. `formal/SageMakerStudio.tla` checks the finite model of record identity; a bounded model is not a proof of the implementation.
+`go test ./internal/aws/catalog -run 'TestSageMakerTrains|TestSageMakerWork'` covers training, hosting, inference and work whose result cannot be stored. `go test ./internal/aws -run TestSageMakerTraining` covers the execution role and a restart in the middle of a training job. `go test -race ./internal/aws/catalog -run 'TestSageMaker'` covers wire shapes, refusals, limits, pagination, Region isolation, IAM, restart and concurrent writers. `test/e2e/catalog_fixtures/sagemaker.json` and `sagemaker-runtime.json` run in `test/e2e/aws_catalog_fixtures.py`. `test/e2e/sagemaker_studio.py` drives the SDK workflow including a restart; run it by hand against the built binary because no CI step runs it. `formal/SageMakerStudio.tla` checks the finite model of record identity; a bounded model is not a proof of the implementation.

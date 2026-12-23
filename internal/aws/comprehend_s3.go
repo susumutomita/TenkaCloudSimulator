@@ -78,6 +78,9 @@ func roleObjects(ctx context.Context, tx *sql.Tx, service, noun string, req cata
 		if core.Evaluate(policy, "s3:PutObject", resource) != "allowed" {
 			return deny("Access denied: role %s may not write %s.", name, resource)
 		}
+		if !validS3Key(req.Key) {
+			return deny("The output key is not a valid S3 key of 1 to 1024 bytes. Shorten the output location.")
+		}
 		if len(req.Data) > core.MaxObjectBytes {
 			return deny("The output exceeds the object size limit.")
 		}

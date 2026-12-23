@@ -8,7 +8,7 @@
 
 Amazon SageMaker のプロジェクトとドメインは、リージョンごとのメタデータとして共有カタログの SQLite に保存する。Service Catalog 製品や Studio アプリケーション、EFS、計算資源は作成せず、それらを必要とする入力は ValidationException で拒否し、実装していない操作は HTTP 501 を返す。[仕様と未確認事項](../aws-sagemaker.md)
 
-Amazon SageMaker AI のトレーニングジョブとエンドポイントは、組み込みアルゴリズム Linear Learner の公式イメージ URI だけを受け付ける。コンテナーは動かさず、`internal/aws/catalog/sagemaker_linear.go` の独自のトレーナーが計算するため、数値は AWS のアルゴリズムと一致しない。作成要求は、リソースと作業の行（`aws_sagemaker_work`）を同じトランザクションで保存する。ワーカーは、実行ロールの権限でローカル S3 を読み、トランザクションの外で計算し、成果物と結果の状態を一緒に保存する。中断した作業は再起動後に最初からやり直す。エンドポイントは、全バリアントの成果物を読み込めたときだけ InService になり、読み込んだモデル（`aws_sagemaker_loaded`）で InvokeEndpoint に答える。[対応範囲と上限](../aws-sagemaker.md#training-and-inference)
+Amazon SageMaker AI のトレーニングジョブとエンドポイントは、組み込みアルゴリズム Linear Learner の公式イメージ URI だけを受け付ける。コンテナーは動かさず、`internal/aws/catalog/sagemaker_linear.go` の独自のトレーナーが計算するため、数値は AWS のアルゴリズムと一致しない。作成要求は、リソースと作業の行（`aws_sagemaker_work`）を同じトランザクションで保存する。ワーカーは、実行ロールの権限でローカル S3 を読み、トランザクションの外で計算し、成果物と結果の状態を一緒に保存する。再起動で中断した作業は最初からやり直す。結果を保存できない作業は Failed で終え、同じ計算を繰り返さない。エンドポイントは、全バリアントの成果物を読み込めたときだけ InService になり、更新に失敗すると Failed になるが以前のバリアントで応答を続ける。InvokeEndpoint には、読み込んだモデル（`aws_sagemaker_loaded`）で答える。[対応範囲と上限](../aws-sagemaker.md#training-and-inference)
 
 EC2 Image Builder は、コンポーネント、イメージレシピ、インフラストラクチャ設定、イメージパイプライン、イメージをチームごとの SQLite に保存し、イメージのビルド状態を時計から読み取り時に計算する。インスタンスの起動、コンポーネントの実行、配布、AMI の作成は行わず、`AVAILABLE` のイメージも `outputResources` を持たない。インフラストラクチャ設定とイメージパイプラインはネイティブ API で更新でき、手動開始はパイプラインの有効・無効に依存しない。ワークフロー、コンテナレシピ、インポートは HTTP 501 で拒否する。[操作と制限](../aws-imagebuilder.md)
 

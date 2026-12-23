@@ -3,10 +3,12 @@ package catalog
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -17,7 +19,8 @@ import (
 // (sagemaker_hosting.go). A request that starts work stores its resource and a
 // row of aws_sagemaker_work in one transaction, and the worker removes that row
 // in the transaction that stores the outcome. Work that a stop of the simulator
-// interrupts therefore starts again from the beginning.
+// interrupts therefore starts again from the beginning. Work that ends in any
+// other way is not repeated: without an outcome of its own it ends as Failed.
 
 // aws_sagemaker_loaded holds the models an endpoint serves with. Its rows exist
 // exactly while the endpoint can answer.
@@ -219,6 +222,11 @@ func sageMakerPhase(document map[string]any, now time.Time, status, message stri
 	document["SecondaryStatus"], document["LastModifiedTime"] = status, at
 }
 
+// sageMakerOutcomeBytes is the room that accepted work keeps in the document of
+// its resource. The longest outcome, with a FailureReason of 1024 characters
+// that JSON escapes, needs less, so every outcome can be stored.
+const sageMakerOutcomeBytes = 16 << 10
+
 // sageMakerAccept queues the work that a create or update starts.
 func sageMakerAccept(q *request, tx *sql.Tx, r *row) error {
 	if q.e.cfg.SageMakerS3 == nil {
@@ -227,7 +235,14 @@ func sageMakerAccept(q *request, tx *sql.Tx, r *row) error {
 	if r.Kind == "trainingJob" {
 		sageMakerPhase(r.Document, q.now(), "Starting", "The job waits for the simulator's trainer. No instance is launched.")
 	}
-	_, err := tx.Exec("INSERT INTO aws_sagemaker_work(kind, resource) VALUES(?,?)", r.Kind, r.ARN)
+	document, err := json.Marshal(r.Document)
+	if err != nil {
+		return err
+	}
+	if most := maxDocumentBytes - sageMakerOutcomeBytes; len(document) > most {
+		return Failure("ValidationException", fmt.Sprintf("The description of the resource is longer than %d bytes, the simulator's limit.", most))
+	}
+	_, err = tx.Exec("INSERT INTO aws_sagemaker_work(kind, resource) VALUES(?,?)", r.Kind, r.ARN)
 	return err
 }
 
@@ -281,7 +296,7 @@ func (e *Engine) RunSageMaker(ctx context.Context) {
 	}
 	var running sync.WaitGroup
 	for _, kind := range []string{"trainingJob", "endpoint"} {
-		worker := &sageMakerWorker{e: e, kind: kind, unreadable: map[string]bool{}}
+		worker := newSageMakerWorker(e, kind)
 		running.Go(func() { everyTick(ctx, time.Second, func() { worker.work(ctx) }) })
 	}
 	running.Wait()
@@ -292,6 +307,11 @@ type sageMakerWorker struct {
 	e          *Engine
 	kind       string
 	unreadable map[string]bool
+	lost       map[int64]bool // Seq of the resources whose work ended without a stored outcome
+}
+
+func newSageMakerWorker(e *Engine, kind string) *sageMakerWorker {
+	return &sageMakerWorker{e: e, kind: kind, unreadable: map[string]bool{}, lost: map[int64]bool{}}
 }
 
 func (w *sageMakerWorker) work(ctx context.Context) {
@@ -324,7 +344,20 @@ func (w *sageMakerWorker) work(ctx context.Context) {
 			w.unreadable[arn] = true
 			continue
 		}
-		_ = perform(ctx, r) // Work whose outcome cannot be stored is undone and done again.
+		if !w.lost[r.Seq] {
+			if err = perform(ctx, r); err == nil || ctx.Err() != nil {
+				continue // Done, or interrupted by a stop of the simulator.
+			}
+			log.Printf("sagemaker: the work on %s ended without an outcome and is not repeated: %v", arn, err)
+			w.lost[r.Seq] = true
+		}
+		// While even this outcome cannot be stored, only storing it is repeated.
+		if w.finish(ctx, r, func(_ *sql.Tx, document map[string]any) error {
+			sageMakerFailed(document, w.e.cfg.Now(), w.kind, errSageMakerLost)
+			return nil
+		}) == nil {
+			delete(w.lost, r.Seq)
+		}
 	}
 }
 
@@ -373,6 +406,7 @@ func (w *sageMakerWorker) read(ctx context.Context, tx *sql.Tx, region string, r
 var (
 	errSageMakerStopped = errors.New("the job was stopped")
 	errSageMakerRuntime = errors.New("the job reached MaxRuntimeInSeconds")
+	errSageMakerLost    = errors.New("the simulator could not store the result of this work; its log says why")
 )
 
 // train performs one training job: it reads the channels in a transaction that
@@ -463,10 +497,20 @@ func (w *sageMakerWorker) train(ctx context.Context, job row) error {
 			}
 			failure = fmt.Errorf("the model artifact could not be written: %s", refused)
 		}
-		document["FailureReason"] = sageMakerReason(failure)
-		sageMakerPhase(document, now, "Failed", "The training job failed. FailureReason says why.")
+		sageMakerFailed(document, now, w.kind, failure)
 		return nil
 	})
+}
+
+// sageMakerFailed is the outcome of work that failed. It leaves an endpoint
+// whose update failed with the variants that it serves.
+func sageMakerFailed(document map[string]any, now time.Time, kind string, failure error) {
+	document["FailureReason"] = sageMakerReason(failure)
+	if kind == "endpoint" {
+		document["EndpointStatus"], document["LastModifiedTime"] = "Failed", now.UTC().Format(time.RFC3339Nano)
+		return
+	}
+	sageMakerPhase(document, now, "Failed", "The training job failed. FailureReason says why.")
 }
 
 // sageMakerReason bounds a failure to the 1024 characters of FailureReason.
@@ -524,6 +568,9 @@ func (w *sageMakerWorker) fit(ctx context.Context, job row, channels map[string]
 				named = map[string]float64{"objective_loss": loss, "binary_classification_accuracy": accuracy}
 			}
 			for _, metric := range slices.Sorted(maps.Keys(named)) {
+				if !(named[metric] <= math.MaxFloat32) { // Also not a number. Value of MetricData is a 32-bit float.
+					return nil, nil, fmt.Errorf("channel %s: the metric %s is not a finite 32-bit number. Scale the data", name, metric)
+				}
 				metrics = append(metrics, map[string]any{"MetricName": name + ":" + metric, "Value": named[metric], "Timestamp": at.Format(time.RFC3339Nano)})
 			}
 		}

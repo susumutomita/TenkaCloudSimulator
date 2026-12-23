@@ -17,7 +17,8 @@ import (
 // Amazon SageMaker AI models, endpoint configurations and endpoints, and the
 // InvokeEndpoint operation of Amazon SageMaker Runtime. The worker loads the
 // artifact of every variant with the execution role of its model; an endpoint
-// is InService only with all of them loaded, and it answers from those copies.
+// is InService only with all of them loaded, and it answers from those copies
+// until an update has loaded others.
 
 const (
 	sageMakerRuntimeModel = "sagemaker-runtime"
@@ -29,7 +30,7 @@ var sageMakerRuntime = &Service{
 	Ops: []Op{{Name: "InvokeEndpoint", Kind: Native, Handle: sageMakerInvoke}},
 	Bounds: []string{
 		"InvokeEndpoint answers from the models that an endpoint of Amazon SageMaker AI loaded: Linear Learner models that the simulator's own trainer wrote, never the AWS algorithm. The body is text/csv (rows of features without a label and without a header) or application/json ({\"instances\": [{\"features\": [..]}]}), at most 256 KiB and 5000 rows, which are simulator limits below the 6291456 bytes of the model. The answer is application/json in the documented Linear Learner format: a score for a regressor, a score and a predicted_label for a binary classifier, whose threshold is always 0.5. TargetVariant selects a variant; otherwise the weights of the variants decide at random. Every other request header of the operation is refused with ValidationError.",
-		"A body the model cannot read is ModelError (HTTP 424) with OriginalStatusCode 400, another ContentType is 415 and another Accept is 406. An endpoint that does not exist or is not in service is ValidationError. sagemaker:InvokeEndpoint is authorized on the endpoint before any lookup. InvokeEndpointAsync and InvokeEndpointWithResponseStream return UnknownOperationException with HTTP 501.",
+		"A body the model cannot read is ModelError (HTTP 424) with OriginalStatusCode 400, another ContentType is 415 and another Accept is 406. An endpoint that does not exist or has no loaded model is ValidationError. An endpoint whose update runs or failed answers from the models it had before. sagemaker:InvokeEndpoint is authorized on the endpoint before any lookup. InvokeEndpointAsync and InvokeEndpointWithResponseStream return UnknownOperationException with HTTP 501.",
 	},
 }
 
@@ -155,16 +156,13 @@ func (w *sageMakerWorker) load(ctx context.Context, endpoint row) error {
 		}
 	}
 	return w.finish(ctx, endpoint, func(tx *sql.Tx, document map[string]any) error {
-		// The endpoint served with its earlier models until here. A failure
-		// leaves none, so an endpoint that is Failed answers nothing.
+		if failure != nil {
+			sageMakerFailed(document, w.e.cfg.Now(), w.kind, failure)
+			return nil
+		}
+		// The endpoint served with its earlier models until here.
 		if _, err := tx.Exec("DELETE FROM aws_sagemaker_loaded WHERE endpoint=?", endpoint.ARN); err != nil {
 			return err
-		}
-		document["LastModifiedTime"] = w.e.cfg.Now().UTC().Format(time.RFC3339Nano)
-		delete(document, "ProductionVariants")
-		if failure != nil {
-			document["EndpointStatus"], document["FailureReason"] = "Failed", sageMakerReason(failure)
-			return nil
 		}
 		summaries := []any{}
 		for _, v := range variants {
@@ -174,6 +172,7 @@ func (w *sageMakerWorker) load(ctx context.Context, endpoint row) error {
 			summaries = append(summaries, map[string]any{"VariantName": v.name, "CurrentWeight": v.weight, "DesiredWeight": v.weight})
 		}
 		document["EndpointStatus"], document["ProductionVariants"] = "InService", summaries
+		document["LastModifiedTime"] = w.e.cfg.Now().UTC().Format(time.RFC3339Nano)
 		return nil
 	})
 }
@@ -292,7 +291,7 @@ func sageMakerInstances(contentType string, body []byte, width int) (*linearData
 	} else {
 		var request struct {
 			Instances []struct {
-				Features []float64 `json:"features"`
+				Features []*float64 `json:"features"` // nil for null, which is no number
 			} `json:"instances"`
 		}
 		decoder := json.NewDecoder(bytes.NewReader(body))
@@ -304,7 +303,12 @@ func sageMakerInstances(contentType string, body []byte, width int) (*linearData
 			if len(instance.Features) != width {
 				return nil, sageMakerModelError(400, fmt.Sprintf("instance %d has %d features, not %d", i+1, len(instance.Features), width))
 			}
-			data.values = append(data.values, instance.Features...)
+			for _, value := range instance.Features {
+				if value == nil {
+					return nil, sageMakerModelError(400, fmt.Sprintf("instance %d has a feature that is null", i+1))
+				}
+				data.values = append(data.values, *value)
+			}
 		}
 	}
 	if data.rows() == 0 {
