@@ -4,7 +4,7 @@ on:
     branches: [main]
   # A draft runs nothing: the checks start when it is marked ready for review.
   pull_request:
-    types: [opened, reopened, synchronize, ready_for_review]
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
   merge_group:
   workflow_dispatch:
     inputs:
@@ -20,7 +20,7 @@ on:
         default: false
 permissions:
   contents: read
-# A newer push replaces the run of an older one of the same pull request.
+# A newer push, or going back to a draft, stops the older run of the same pull request.
 concurrency:
   group: formal-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true

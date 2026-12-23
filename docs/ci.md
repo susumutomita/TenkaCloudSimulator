@@ -20,8 +20,9 @@ Open a pull request as a draft, finish the work and the review there with
 `make before-commit`, and mark it ready once: that starts the checks for the first
 time. Going back to a draft stops them again. The names of the two required jobs
 depend on the draft state, because GitHub counts a skipped required check as passed:
-a draft has no check named `ci` or `Formal validation`, so it cannot be merged in the
-moment between ready for review and the start of the run. A newer push cancels the run of the
+a draft has no check named `ci` or `Formal validation`, so marking it ready does not
+make it mergeable before the run ends (unless a manual full run already passed on the
+same commit). A newer push cancels the run of the
 older one. The CodeQL analysis is a repository setting and not one of these
 workflows, so it also runs for drafts.
 

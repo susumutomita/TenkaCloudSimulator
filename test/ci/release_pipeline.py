@@ -253,7 +253,8 @@ class WorkflowTests(unittest.TestCase):
             workflow = path.read_text()
             if '\n  pull_request:' not in workflow:
                 continue
-            self.assertIn('  pull_request:\n    types: [opened, reopened, synchronize, ready_for_review]\n', workflow, path.name)
+            self.assertIn('  pull_request:\n    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]\n', workflow, path.name)
+            self.assertRegex(workflow, r"\nconcurrency:\n  group: [a-z-]+-\$\{\{ github\.event\.pull_request\.number \|\| github\.run_id \}\}\n  cancel-in-progress: true\n", path.name)
             jobs = re.split(r'\n  ([a-z0-9-]+):\n', workflow.split('\njobs:', 1)[1])
             for name, body in zip(jobs[1::2], jobs[2::2]):
                 self.assertRegex(body, r"\n    if: (\$\{\{ .*!github\.event\.pull_request\.draft|(startsWith\(github\.ref, 'refs/tags/'\) \|\| )?github\.event_name == 'workflow_dispatch')",
