@@ -94,8 +94,8 @@ export default function WirelessDevices({request, region, t}) {
         {id: 'lastUplink', header: t('Last uplink', '最終アップリンク'), minWidth: 200, cell: d => d.lastUplink || '-'},
       ]}/>
     {selected && <Container header={<Header variant="h3"
-      description={t('Sends the documented Hello uplink to the device destination. The simulator has no AWS IoT rules engine or MQTT broker, so no rule action runs.',
-        '公式に定義された Hello アップリンクをデバイスの送信先へ送ります。シミュレーターには AWS IoT ルールエンジンも MQTT ブローカーもないため、ルールアクションは実行されません。')}
+      description={t('Sends the documented Hello uplink to the device destination. The simulator has no AWS IoT rules engine and publishes no uplink to an MQTT topic, so no rule action runs.',
+        '公式に定義された Hello アップリンクをデバイスの送信先へ送ります。シミュレーターには AWS IoT ルールエンジンがなく、アップリンクを MQTT トピックにも発行しないため、ルールアクションは実行されません。')}
       actions={<Button loading={testing} disabled={testing} onClick={runTest}>{t('Send test uplink', 'テストアップリンクを送信')}</Button>}>
       <span className="catalog-key">{selected.id}</span></Header>}>
       <SpaceBetween size="s">

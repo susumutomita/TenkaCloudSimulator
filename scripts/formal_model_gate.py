@@ -1417,7 +1417,7 @@ REQUIRED_SOURCE_SCOPES['CFNParameterSnapshot'] = {'internal/aws/cloudformation.g
 BASE_MODELS.add('ConsoleHandoff')
 BASE_INVARIANTS['ConsoleHandoff'] = {'LogoutRejectsReplay', 'TypeOK', 'RedeemRequiresFreshParent', 'OperatorRefused', 'ExactDestination', 'ParentLifetimeBound', 'AttemptConsumesCode', 'UseRequiresFreshAuthority', 'SDKAuthorityPreserved', 'UnrelatedSessionsPreserved', 'OneTimeRedemption', 'TerminalRequiresRelay'}
 REQUIRED_MUTANTS['ConsoleHandoff'] = {'SkipParameter', 'RevokeSDK', 'SkipRedeemExpiry', 'SkipUseGeneration', 'CachePolicy', 'ExtendHandoff', 'SkipRedeemGeneration', 'SkipCookie', 'SkipRegion', 'SkipBrowserExpiry', 'ReuseCode', 'SkipAction', 'SkipRedeemParent', 'RevokePeer', 'KeepLoggedOutCookie', 'ExtendBrowser', 'IgnoreConsumedCode', 'SkipUseParent', 'GrantBrowserSDK', 'AllowOperator', 'CrossKindAction', 'SkipRelay'}
-REQUIRED_SOURCE_SCOPES['ConsoleHandoff'] = {'internal/aws/sts_terminal_binding.go', 'internal/aws/ec2_read.go', 'internal/aws/ssm_sessions.go', 'internal/server/terminal_channel.go', 'internal/server/terminal_handoff.go', 'internal/server/console_instance_handoff_test.go', 'internal/server/console_handoff.go', 'internal/aws/sts_credentials_test.go', 'internal/server/console_handoff_test.go', 'internal/server/access.go', 'internal/aws/sts_roles.go', 'internal/aws/sts_credentials.go', 'internal/server/server.go', 'internal/aws/ssm.go'}
+REQUIRED_SOURCE_SCOPES['ConsoleHandoff'] = {'internal/aws/sts_terminal_binding.go', 'internal/aws/ec2_read.go', 'internal/aws/ssm_sessions.go', 'internal/server/terminal_channel.go', 'internal/websocket/websocket.go', 'internal/server/terminal_handoff.go', 'internal/server/console_instance_handoff_test.go', 'internal/server/console_handoff.go', 'internal/aws/sts_credentials_test.go', 'internal/server/console_handoff_test.go', 'internal/server/access.go', 'internal/aws/sts_roles.go', 'internal/aws/sts_credentials.go', 'internal/server/server.go', 'internal/aws/ssm.go'}
 
 
 # Bounded opt-in Lambda response and UI request-lifetime disclosure contract.
@@ -2507,6 +2507,7 @@ BATTLE_INTEGRATION_EXPECTED = {'CanonicalVMComposition': {'bounds': 'Five disjoi
                                                   'internal/aws/ssm_sessions_state.go',
                                                   'internal/aws/sts_terminal_binding.go',
                                                   'internal/server/terminal_channel.go',
+                                                  'internal/websocket/websocket.go',
                                                   'internal/server/terminal_handoff.go',
                                                   'internal/server/terminal_json.go',
                                                   'internal/workload/guestsession/driver.go',
@@ -14787,7 +14788,12 @@ REQUIRED_MUTANTS['IoTCertificateAttachments'] = {
 REQUIRED_SOURCE_SCOPES['IoTCertificateAttachments'] = {
     'internal/aws/catalog/iot_defender.go',
     'internal/aws/catalog/iot_defender_detect.go',
+    'internal/aws/catalog/iot_data.go',
     'internal/aws/catalog/iot_defender_test.go',
+    'internal/aws/catalog/iot_mqtt.go',
+    'internal/aws/catalog/models/iot-data.json',
+    'internal/server/iot_mqtt_test.go',
+    'test/e2e/catalog_fixtures/iot-data.json',
     'internal/server/operator_control.go',
     'internal/aws/catalog/iot_certificates.go',
     'internal/aws/catalog/iot_certificates_test.go',

@@ -2,7 +2,7 @@
 
 This page covers the part of AWS IoT Device Defender (issue #154) that the simulator serves: on-demand audits of the certificates and policies stored in [AWS IoT Core](aws-iot-core.md), and security profiles that judge metrics the team's operator reports for a device. The operations belong to the `iot` model of the pinned botocore 1.41.6. Each team has its own process, database and token authority, and all state belongs to one Region. AWS closed Detect to new customers on August 31, 2026; the API is unchanged.
 
-No device can connect to the simulator. Nothing here observes traffic, and no result comes from AWS: results are computed by the rules on this page from the stored state and the reported values.
+No device can connect with a certificate, and the [MQTT clients](aws-iot-core.md#messages) that sign in with IAM credentials are not judged as devices. Nothing here observes their traffic, and no result comes from AWS: results are computed by the rules on this page from the stored state and the reported values.
 
 ## Audit
 
@@ -23,7 +23,7 @@ Three checks can be enabled. Names, severities, reason codes and thresholds are 
 | [DEVICE_CERTIFICATE_EXPIRING_CHECK](https://docs.aws.amazon.com/iot-device-defender/latest/devguide/audit-chk-device-cert-approaching-expiration.html) | `ACTIVE` certificates that expired or expire within `CERT_EXPIRATION_THRESHOLD_IN_DAYS` (30 to 3652, default 30). |
 | [DEVICE_CERTIFICATE_AGE_CHECK](https://docs.aws.amazon.com/iot-device-defender/latest/devguide/device-certificate-age-check.html) | Certificates `ACTIVE` for `CERT_AGE_THRESHOLD_IN_DAYS` or more (30 to 3652, default 365), counted from when the certificate last became `ACTIVE`. |
 
-Enabling any of the 14 others is refused with the reason: no device connects, no CA certificate, role alias or logging option exists, identity pools are not audited, or the rule is not implemented. `REVOKED_DEVICE_CERTIFICATE_STILL_ACTIVE_CHECK` is among them, because it compares certificates with the revocation list of their CA and the simulator stores neither.
+Enabling any of the 14 others is refused with the reason: no device connects with a certificate, the client IDs of connections are not recorded, no CA certificate, role alias or logging option exists, identity pools are not audited, or the rule is not implemented. `REVOKED_DEVICE_CERTIFICATE_STILL_ACTIVE_CHECK` is among them, because it compares certificates with the revocation list of their CA and the simulator stores neither.
 
 Audits are kept for 90 days, as documented, and at most 100 audits and 25000 findings per Region (simulator choices). The oldest go first.
 
@@ -31,7 +31,7 @@ Audits are kept for 90 days, as documented, and at most 100 audits and 25000 fin
 
 | Operation | Behavior |
 | --- | --- |
-| [AttachSecurityProfile](https://docs.aws.amazon.com/iot/latest/apireference/API_AttachSecurityProfile.html), [DetachSecurityProfile](https://docs.aws.amazon.com/iot/latest/apireference/API_DetachSecurityProfile.html) | Targets are a static thing group, `all/registered-things` or `all/things`. `all/unregistered-things` is refused, because no unregistered device exists. A target takes 5 profiles, the documented quota. |
+| [AttachSecurityProfile](https://docs.aws.amazon.com/iot/latest/apireference/API_AttachSecurityProfile.html), [DetachSecurityProfile](https://docs.aws.amazon.com/iot/latest/apireference/API_DetachSecurityProfile.html) | Targets are a static thing group, `all/registered-things` or `all/things`. `all/unregistered-things` is refused, because MQTT clients are not observed as devices. A target takes 5 profiles, the documented quota. |
 | [ListTargetsForSecurityProfile](https://docs.aws.amazon.com/iot/latest/apireference/API_ListTargetsForSecurityProfile.html), [ListSecurityProfilesForTarget](https://docs.aws.amazon.com/iot/latest/apireference/API_ListSecurityProfilesForTarget.html) | Read the attachments back in the order they were made. |
 | [ListActiveViolations](https://docs.aws.amazon.com/iot/latest/apireference/API_ListActiveViolations.html) | Violations that have not cleared, by thing or profile. |
 | [ListViolationEvents](https://docs.aws.amazon.com/iot/latest/apireference/API_ListViolationEvents.html) | `in-alarm` and `alarm-cleared` events of a period. Events are kept for 30 days, as documented, and at most 10000 per Region. |

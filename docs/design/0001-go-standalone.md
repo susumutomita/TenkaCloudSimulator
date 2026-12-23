@@ -36,7 +36,7 @@ Amazon WorkSpaces Thin Client は、チームごとの SQLite に環境を保存
 
 AWS Clean Rooms は、コラボレーション、作成者のメンバーシップ、集計分析ルール付きの設定済みテーブルと関連付けを `aws_catalog_resources` と専用テーブルに保存する。保護クエリはリクエスト内で、関連付けのロールが読めるローカル S3 上の Glue テキストテーブルに対して限定 SQL を実行し、ルールの最小値を満たさないグループを除いた CSV を結果ロールまたは呼び出し元の権限でローカル S3 に書く。単一アカウントのため招待メンバーは参加せず、結合、分析テンプレート、ML は 501 または拒否とする。[範囲と制限](../aws-clean-rooms.md)
 
-AWS IoT Core は、証明書を専用の SQLite テーブルに Region ごとに保存し、ポリシーとモノへのアタッチを ARN で参照する。CreateKeysAndCertificate の秘密鍵は応答で一度だけ返し、保存しない。MQTT エンドポイントと iot-data のデータプレーンは持たないため、パブリッシュとサブスクライブは提供しない。[証明書とアタッチの仕様](../aws-iot-core.md)
+AWS IoT Core は、証明書を専用の SQLite テーブルに Region ごとに保存し、ポリシーとモノへのアタッチを ARN で参照する。CreateKeysAndCertificate の秘密鍵は応答で一度だけ返し、保存しない。メッセージは iot-data の Publish と、既存の HTTP ポートの `/mqtt`（WebSocket 上の MQTT 3.1.1、QoS 0 と 1）で送受信する。`/mqtt` は、シミュレーターの STS セッションまたは運用者のキーによる署名付き URL を検証し、`iot:Connect`、`iot:Publish`、`iot:RetainPublish`、`iot:Subscribe`、`iot:Receive` を IAM ポリシーで評価する。資格情報は、パケットの受信と配信のたびに確認し直す。保持メッセージだけを SQLite に保存し、接続、サブスクリプション、未配信のメッセージはメモリに置いてプロセスとともに終える。パブリッシュは購読者ごとの上限付きキューに積むだけなので、遅い購読者はほかの接続を待たせない。WebSocket のハンドシェイクとフレームは `internal/websocket` にまとめ、ターミナルと共用する。X.509 クライアント証明書による接続、MQTT 5、永続セッション、ルールエンジン、デバイスシャドウは提供しない。[証明書、メッセージの仕様](../aws-iot-core.md)
 
 AWS IoT Device Defender は、保存済みの証明書とポリシーを公式の 17 の検査のうち 3 つで監査し、監査とその検出結果を 1 つのトランザクションで保存する。残りの検査は理由を付けて拒否する。セキュリティプロファイルの違反は、運営者だけが使える `POST /_simulator/v1/iot/device-metrics` で報告した合成の値から計算し、通信は観測しない。[監査と違反の仕様](../aws-iot-device-defender.md)
 
@@ -745,7 +745,7 @@ Amazon Kendra は、インデックスとデータソースの設定に加え、
 
 ### AWS IoT Wireless のテストアップリンク
 
-AWS IoT Wireless の宛先、LoRaWAN のデバイスプロファイルとサービスプロファイル、ワイヤレスゲートウェイ、ワイヤレスデバイスは、チームごとの SQLite にリージョン単位で保存する。`TestWirelessDevice` は公式に定義された `Hello` ペイロードをデバイスが指定する宛先まで届け、デバイスごとに最後の 1 件だけを外部キー付きのテーブルに記録する。統計 API と一覧はその時刻を返す。無線、LoRaWAN ネットワークサーバー、AWS IoT ルールエンジン、MQTT ブローカーはないため、ルールアクションは実行せず、メッセージも発行しない。ダウンリンク、FUOTA、マルチキャスト、位置情報、Sidewalk は 501 または検証エラーで拒否する。[保存と認可の仕様](../aws-iot-wireless.md)
+AWS IoT Wireless の宛先、LoRaWAN のデバイスプロファイルとサービスプロファイル、ワイヤレスゲートウェイ、ワイヤレスデバイスは、チームごとの SQLite にリージョン単位で保存する。`TestWirelessDevice` は公式に定義された `Hello` ペイロードをデバイスが指定する宛先まで届け、デバイスごとに最後の 1 件だけを外部キー付きのテーブルに記録する。統計 API と一覧はその時刻を返す。無線、LoRaWAN ネットワークサーバー、AWS IoT ルールエンジンはなく、アップリンクを MQTT トピックにも発行しないため、ルールアクションは実行せず、メッセージも届かない。ダウンリンク、FUOTA、マルチキャスト、位置情報、Sidewalk は 501 または検証エラーで拒否する。[保存と認可の仕様](../aws-iot-wireless.md)
 
 ### AWS IoT Greengrass V2 のコンポーネントとデプロイ
 

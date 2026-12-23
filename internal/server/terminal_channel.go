@@ -3,9 +3,7 @@ package server
 import (
 	"bufio"
 	"context"
-	"crypto/sha1" // RFC 6455 handshake, not credential hashing.
 	"encoding/base64"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"io"
@@ -17,6 +15,7 @@ import (
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/websocket"
 )
 
 // terminalHandler accepts only the private Access-created terminal context.
@@ -132,6 +131,8 @@ func (h terminalHandler) control(w http.ResponseWriter, r *http.Request, scope t
 	_ = json.NewEncoder(w).Encode(value)
 }
 
+const terminalFrameLimit = 12000
+
 // Single-message, masked text subset. Fragmentation and extensions are rejected,
 // not silently interpreted as the AWS ssmmessages protocol.
 type terminalWire struct {
@@ -152,56 +153,27 @@ func (t *terminalWire) alive() error {
 
 func (t *terminalWire) receive() ([]byte, error) {
 	for {
-		var header [2]byte
-		if _, e := io.ReadFull(t.read, header[:]); e != nil {
+		frame, e := websocket.ReadFrame(t.read, terminalFrameLimit)
+		if e != nil {
 			return nil, e
 		}
-		op := header[0] & 15
-		if header[0]&0xf0 != 0x80 || header[1]&0x80 == 0 {
+		if !frame.Final {
 			return nil, errors.New("invalid terminal frame")
 		}
-		marker := header[1] & 127
-		if marker == 127 {
-			return nil, errors.New("64-bit frame lengths unsupported")
-		}
-		size := uint64(marker)
-		if size == 126 {
-			var b [2]byte
-			if _, e := io.ReadFull(t.read, b[:]); e != nil {
-				return nil, e
-			}
-			size = uint64(binary.BigEndian.Uint16(b[:]))
-			if size < 126 {
-				return nil, errors.New("noncanonical frame")
-			}
-		}
-		if size > 12000 || (op >= 8 && size > 125) {
-			return nil, errors.New("frame limit")
-		}
-		var mask [4]byte
-		if _, e := io.ReadFull(t.read, mask[:]); e != nil {
-			return nil, e
-		}
-		data := make([]byte, int(size))
-		if _, e := io.ReadFull(t.read, data); e != nil {
-			return nil, e
-		}
-		for i := range data {
-			data[i] ^= mask[i%4]
-		}
-		switch op {
-		case 1:
+		data := frame.Data
+		switch frame.Op {
+		case websocket.Text:
 			return data, nil
-		case 8:
+		case websocket.Close:
 			return nil, io.EOF
-		case 9:
-			if e := t.sendFrame(10, data); e != nil {
+		case websocket.Ping:
+			if e := t.sendFrame(websocket.Pong, data); e != nil {
 				return nil, e
 			}
 			if e := t.alive(); e != nil {
 				return nil, e
 			}
-		case 10:
+		case websocket.Pong:
 			if e := t.alive(); e != nil {
 				return nil, e
 			}
@@ -213,76 +185,40 @@ func (t *terminalWire) receive() ([]byte, error) {
 func (t *terminalWire) sendFrame(op byte, data []byte) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if len(data) > 12000 {
+	if len(data) > terminalFrameLimit {
 		return errors.New("output limit")
 	}
 	if err := t.conn.SetWriteDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		return err
 	}
-	header := []byte{0x80 | op, byte(len(data))}
-	if len(data) >= 126 {
-		header = []byte{0x80 | op, 126, byte(len(data) >> 8), byte(len(data))}
-	}
-	payload := append(header, data...)
-	for len(payload) > 0 {
-		n, e := t.conn.Write(payload)
-		if e != nil {
-			return e
-		}
-		if n <= 0 {
-			return io.ErrShortWrite
-		}
-		payload = payload[n:]
-	}
-	return nil
+	return websocket.WriteFrame(t.conn, op, data)
 }
 func (t *terminalWire) send(value any) error {
 	raw, e := json.Marshal(value)
 	if e != nil {
 		return e
 	}
-	return t.sendFrame(1, raw)
+	return t.sendFrame(websocket.Text, raw)
 }
 func (h terminalHandler) channel(w http.ResponseWriter, r *http.Request, id string) {
-	for _, name := range []string{"Origin", "Connection", "Upgrade", "Sec-WebSocket-Key", "Sec-WebSocket-Version"} {
-		if len(r.Header.Values(name)) != 1 {
-			http.Error(w, "Ambiguous terminal upgrade", 400)
-			return
-		}
+	if len(r.Header.Values("Origin")) != 1 || r.Header.Get("Origin") == "" || websocket.Check(r) != nil {
+		http.Error(w, "Unsupported terminal upgrade", 400)
+		return
 	}
 	if r.Header.Get("Sec-WebSocket-Protocol") != "" {
 		http.Error(w, "Unsupported terminal subprotocol", 400)
 		return
 	}
-
-	key, err := base64.StdEncoding.DecodeString(r.Header.Get("Sec-WebSocket-Key"))
-	connection := false
-	for _, v := range strings.Split(r.Header.Get("Connection"), ",") {
-		connection = connection || strings.EqualFold(strings.TrimSpace(v), "upgrade")
-	}
-	if !connection || !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") || r.Header.Get("Sec-WebSocket-Version") != "13" || err != nil || len(key) != 16 || r.Header.Get("Origin") == "" {
-		http.Error(w, "Unsupported terminal upgrade", 400)
-		return
-	}
-	hijack, ok := w.(http.Hijacker)
-	if !ok {
+	conn, read, err := websocket.Accept(w, r, "", 5*time.Second)
+	if errors.Is(err, http.ErrNotSupported) {
 		http.Error(w, "Terminal upgrade unavailable", 500)
 		return
 	}
-	conn, rw, err := hijack.Hijack()
 	if err != nil {
 		return
 	}
 	defer conn.Close()
-	if err := conn.SetWriteDeadline(time.Now().Add(5 * time.Second)); err != nil {
-		return
-	}
-	sum := sha1.Sum([]byte(r.Header.Get("Sec-WebSocket-Key") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
-	_, err = rw.WriteString("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + base64.StdEncoding.EncodeToString(sum[:]) + "\r\n\r\n")
-	if err != nil || rw.Flush() != nil {
-		return
-	}
-	wire := terminalWire{conn: conn, read: rw.Reader}
+	wire := terminalWire{conn: conn, read: read}
 	if err := conn.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
 		return
 	}
@@ -325,7 +261,7 @@ func (h terminalHandler) channel(w http.ResponseWriter, r *http.Request, id stri
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				if wire.sendFrame(9, nil) != nil {
+				if wire.sendFrame(websocket.Ping, nil) != nil {
 					cancel()
 					_ = conn.Close()
 					return
