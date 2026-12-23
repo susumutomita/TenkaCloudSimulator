@@ -8,11 +8,12 @@ import (
 	"errors"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 // The caller may go away at the last moment, when the change is made and only
-// the commit is left. No service keeps such a change, apart from RDS, which
-// has torn down its runtime by then.
+// the commit is left. No service keeps such a change, and the transaction ends
+// by itself instead of holding the database until the write is finished.
 func TestCanceledRequestRollsBackForEveryService(t *testing.T) {
 	h := newHarness(t)
 	if _, err := h.db.Exec(`CREATE TABLE canceled_probe(service TEXT)`); err != nil {
@@ -21,16 +22,24 @@ func TestCanceledRequestRollsBackForEveryService(t *testing.T) {
 	for _, b := range h.engine.bindings {
 		ctx, cancel := context.WithCancel(t.Context())
 		q := &request{e: h.engine, b: b, op: &Op{Name: "Probe"}, ctx: ctx}
+		ended := false
 		err := q.commit(func(tx *sql.Tx) error {
 			_, err := tx.Exec(`INSERT INTO canceled_probe VALUES(?)`, b.spec.Model)
 			cancel()
+			for end := time.Now().Add(10 * time.Second); !ended && time.Now().Before(end); time.Sleep(time.Millisecond) {
+				_, late := tx.Exec(`INSERT INTO canceled_probe VALUES(?)`, b.spec.Model)
+				ended = late != nil
+			}
 			return err
 		})
 		var kept int
 		if err := h.db.QueryRow(`SELECT COUNT(*) FROM canceled_probe WHERE service=?`, b.spec.Model).Scan(&kept); err != nil {
 			t.Fatal(err)
 		}
-		if recorded := b.spec.Model == "rds"; recorded != (err == nil) || recorded != (kept == 1) || !recorded && !errors.Is(err, context.Canceled) {
+		if !ended {
+			t.Fatalf("%s: the transaction outlives its request", b.spec.Model)
+		}
+		if kept != 0 || !errors.Is(err, context.Canceled) {
 			t.Errorf("%s: %d rows kept after the cancellation, error %v", b.spec.Model, kept, err)
 		}
 	}
@@ -144,6 +153,13 @@ func TestCanceledWritesChangeNothing(t *testing.T) {
 			id := ampWorkspaceID(t, h, "us-east-1")
 			return on(h, func() reply {
 				return h.rest("amp", "POST", "/workspaces/"+id+"/rulegroupsnamespaces", map[string]any{"name": "n", "data": ampB64(ampRulesFixture)})
+			})
+		},
+		"rds CreateDBCluster": func(t *testing.T) (*Engine, func(context.Context) reply) {
+			h := newHarness(t, rds)
+			return on(h, func() reply {
+				r := h.query("CreateDBCluster", "DBClusterIdentifier", "docs", "Engine", "docdb", "DBSubnetGroupName", "default")
+				return reply{status: r.status, raw: r.raw}
 			})
 		},
 		"securityhub BatchImportFindings": func(t *testing.T) (*Engine, func(context.Context) reply) {
