@@ -853,6 +853,7 @@ func TestAStackWithAContainerImage(t *testing.T) {
 		t.Errorf("%+v %s", reply, reply.Body)
 	}
 	// Events of images do not take the places of other requests, and have a limit.
+	eventually(t, "the end of the first event", func() bool { return len(c.slots) == 0 }) // It ends after its answer.
 	for cap(c.slots) > len(c.slots) {
 		c.slots <- struct{}{}
 	}

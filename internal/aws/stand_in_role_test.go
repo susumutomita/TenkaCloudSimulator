@@ -31,7 +31,7 @@ type standInStage struct {
 	values   string                        // the parameters of the stack
 	sent     url.Values                    // the last change of the stack
 	settled  []string                      // the actions that the last role got without a condition
-	asked    func()                        // runs after each DescribeStacks
+	making   func()                        // runs when Tenka makes a role, so after it has read the stack
 	changed  string                        // when the stack changed last
 	owner    string                        // the stack of the change set, if it is another one
 	needs    map[string][]neededPermission // what an operation needs, apart from what the policies of the stage allow
@@ -77,6 +77,9 @@ func (s *standInStage) serve(w http.ResponseWriter, r *http.Request, operation s
 	switch operation {
 	case "CreateRole":
 		s.made[name], s.given[name] = form, map[string]string{}
+		if s.making != nil {
+			s.making()
+		}
 	case "PutRolePolicy":
 		s.given[name][form.Get("PolicyName")] = form.Get("PolicyDocument")
 		if form.Get("PolicyName") == name {
@@ -163,9 +166,6 @@ func (s *standInStage) serve(w http.ResponseWriter, r *http.Request, operation s
 			return true
 		}
 		fmt.Fprintf(w, "<R><DescribeStacksResult><Stacks><member><StackId>%s</StackId><StackStatus>%s</StackStatus><LastUpdatedTime>%s</LastUpdatedTime><RoleARN>%s</RoleARN>%s<Tags>%s</Tags></member></Stacks></DescribeStacksResult></R>", stageStack, s.state, s.changed, s.serviceRole, s.values, s.tags)
-		if s.asked != nil {
-			s.asked()
-		}
 	case "DescribeChangeSet":
 		fmt.Fprintf(w, "<R><DescribeChangeSetResult><ChangeSetId>c-id</ChangeSetId><StackId>%s%s</StackId>%s<Tags>%s</Tags></DescribeChangeSetResult></R>", stageStack, s.owner, s.values, s.tags)
 	case "GetTemplate":
@@ -565,12 +565,12 @@ func TestAStackChangesOnlyAsItWasEvaluated(t *testing.T) {
 	if s.sent.Get("TemplateBody") != source || s.sent.Has("TemplateURL") || s.sent.Get("Parameters.member.1.ParameterValue") != "books" || s.called(standInKey+" CreateStack") != 1 {
 		t.Errorf("sent %v", s.sent)
 	}
-	s.found, s.state, s.template[""] = true, "REVIEW_IN_PROGRESS", stageTemplate
+	s.set(func() { s.found, s.state, s.template[""] = true, "REVIEW_IN_PROGRESS", stageTemplate })
 	s.send(stageRequest("ExecuteChangeSet", "ChangeSetName", "c"))
 	if s.sent.Get("ChangeSetName") != "c-id" || s.sent.Get("StackName") != stageStack {
 		t.Errorf("sent %v", s.sent)
 	}
-	s.state = "CREATE_COMPLETE"
+	s.set(func() { s.state = "CREATE_COMPLETE" })
 	s.send(stageRequest("DeleteStack"))
 	if s.sent.Get("StackName") != stageStack || s.called(standInKey+" DeleteStack") != 1 {
 		t.Errorf("sent %v", s.sent)
@@ -587,7 +587,7 @@ func TestAStackThatChangesDuringTheEvaluationNeedsANewRequest(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := newStandInStage(t)
 			s.found, s.template[""] = true, stageTemplate
-			s.asked = func() { change(s) }
+			s.making = func() { change(s) }
 			if w := s.send(stageRequest("DeleteStack")); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "InternalFailure") || s.called("DeleteStack") != 0 {
 				t.Errorf("%d %s", w.Code, w.Body)
 			}
