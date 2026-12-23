@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/tetratelabs/wazero/api"
 	"github.com/tetratelabs/wazero/experimental"
@@ -162,6 +163,23 @@ def handler(event, context):
 			}()
 		}
 		wg.Wait()
+	})
+	t.Run("background-runs-take-turns", func(t *testing.T) {
+		begun := errors.New("begun")
+		run := func(background bool) error {
+			_, err := r.Run(context.Background(), Invocation{Code: sourceZIP(t, "def handler(event, context): return 1"), Handler: "index.handler", Event: json.RawMessage(`{}`), Timeout: 20 * time.Millisecond, Background: background, Begin: func() error { return begun }})
+			return err
+		}
+		r.turn <- struct{}{} // Another background run holds the turn, and one sandbox is free.
+		r.slots <- struct{}{}
+		if err := run(false); err != begun {
+			t.Errorf("a client waits for background work: %v", err)
+		}
+		time.AfterFunc(100*time.Millisecond, func() { <-r.turn })
+		if err := run(true); err != begun {
+			t.Errorf("the wait counts against the timeout: %v", err)
+		}
+		<-r.slots
 	})
 	t.Run("validation-and-cancellation", func(t *testing.T) {
 		valid := Invocation{Code: sourceZIP(t, "def handler(event, context): return 1"), Handler: "index.handler", Event: json.RawMessage(`{}`), Timeout: time.Second}
