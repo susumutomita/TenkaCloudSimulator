@@ -450,7 +450,7 @@ func (g *Gateway) serveLambda(w http.ResponseWriter, r *http.Request) {
 	updating := len(parts) == 2 && parts[1] == "code" && r.Method == "PUT"
 	if updating {
 		var done func()
-		w, done = g.audit(w, r, auditLambdaCode(region, name))
+		w, done = g.audit(w, r, g.auditLambdaCode(r, region, name))
 		defer done()
 	}
 	if creating || updating {
@@ -469,7 +469,7 @@ func (g *Gateway) serveLambda(w http.ResponseWriter, r *http.Request) {
 			Tags         map[string]string
 			RevisionId   string
 		}
-		data, e := io.ReadAll(http.MaxBytesReader(w, r.Body, 384<<10))
+		data, e := io.ReadAll(catalog.MaxBytesReader(w, r.Body, 384<<10))
 		if e != nil {
 			invalid("Function request exceeds 384 KiB.")
 			return

@@ -17,7 +17,7 @@ export default function CloudTrailTrails({request, capabilities, authenticationR
   const {t} = useLocale();
   if (typeof request !== 'function' || !cloudTrailTrailsAvailable(capabilities, authenticationRequired, region, principal, origin)) return (
     <Alert type="warning" header={t('CloudTrail Trails unavailable', 'CloudTrail 証跡を表示できません')}>
-      {t('Use a normal signed-in local operator session in a supported Region.', '対応リージョンで通常のローカル運営者セッションにサインインしてください。')}
+      {t('Use a normal signed-in local session in a supported Region.', '対応リージョンで通常のローカルセッションにサインインしてください。')}
     </Alert>
   );
   // Retire the old view before painting a changed Region or session.

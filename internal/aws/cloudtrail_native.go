@@ -1,9 +1,10 @@
 package aws
 
 import (
+	"context"
+	"database/sql"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
@@ -18,42 +19,46 @@ func (g *Gateway) audit(w http.ResponseWriter, r *http.Request, call catalog.Nat
 	if g.Audit == nil {
 		return w, func() {}
 	}
+	// The handlers authorize this identity, so the event names it. For a session
+	// it is the one that signed: the access boundary has put it here.
 	principal := r.Header.Get("X-Simulator-Principal")
-	if identity, ok := SDKIdentityFromContext(r.Context()); ok {
-		principal = identity.Principal
-	}
 	if principal == "" {
 		principal = core.Administrator
 	}
 	return g.Audit(w, r, principal, call)
 }
 
+// audited adds a name to an event when the row that query selects exists, and
+// takes the name from that row. Any other name is left out: a caller can put
+// anything there, also a secret in the wrong field. A client that has gone away
+// does not stop the query, because its request is recorded too.
+func audited(r *http.Request, db *sql.DB, call *catalog.NativeCall, parameter, resource, query string, args ...any) {
+	var name string
+	if db == nil || db.QueryRowContext(context.WithoutCancel(r.Context()), query, args...).Scan(&name) != nil {
+		return
+	}
+	call.Parameters[parameter] = name
+	call.Resources = append(call.Resources, catalog.NativeResource{Type: resource, Name: name})
+}
+
 // auditLambdaCode describes UpdateFunctionCode. CloudTrail adds the API date to
 // the event name and leaves the ZipFile parameter out.
 // https://docs.aws.amazon.com/lambda/latest/dg/logging-using-cloudtrail.html
-func auditLambdaCode(region, function string) catalog.NativeCall {
-	return catalog.NativeCall{Source: "lambda.amazonaws.com", Name: "UpdateFunctionCode20150331v2", Region: region,
-		Parameters: map[string]any{"functionName": function},
-		Resources:  []catalog.NativeResource{{Type: "AWS::Lambda::Function", Name: function}}}
+func (g *Gateway) auditLambdaCode(r *http.Request, region, function string) catalog.NativeCall {
+	call := catalog.NativeCall{Source: "lambda.amazonaws.com", Name: "UpdateFunctionCode20150331v2", Region: region, Parameters: map[string]any{}}
+	if g.Lambdas != nil {
+		audited(r, g.Lambdas.db, &call, "functionName", "AWS::Lambda::Function",
+			"SELECT name FROM aws_lambda_functions WHERE region=? AND name=?", region, function)
+	}
+	return call
 }
 
-// auditedAccessKeyID is narrower than what UpdateAccessKey accepts: a secret
-// access key that was put into the ID field does not match it.
-var auditedAccessKeyID = regexp.MustCompile(`^[A-Z0-9]{16,32}$`)
-
 // auditAccessKeyStatus describes UpdateAccessKey. IAM is a global service, whose
-// events are logged in US East (N. Virginia). A value that is not well formed
-// is left out: it could be anything, also a secret in the wrong field.
-func auditAccessKeyStatus(in url.Values, validUser bool) catalog.NativeCall {
+// events are logged in US East (N. Virginia).
+func (g *Gateway) auditAccessKeyStatus(r *http.Request, in url.Values) catalog.NativeCall {
 	call := catalog.NativeCall{Source: "iam.amazonaws.com", Name: "UpdateAccessKey", Region: "us-east-1", Parameters: map[string]any{}}
-	if user := in.Get("UserName"); validUser {
-		call.Parameters["userName"] = user
-		call.Resources = append(call.Resources, catalog.NativeResource{Type: "AWS::IAM::User", Name: user})
-	}
-	if id := in.Get("AccessKeyId"); auditedAccessKeyID.MatchString(id) {
-		call.Parameters["accessKeyId"] = id
-		call.Resources = append(call.Resources, catalog.NativeResource{Type: "AWS::IAM::AccessKey", Name: id})
-	}
+	audited(r, g.Roles.db, &call, "userName", "AWS::IAM::User", "SELECT name FROM aws_iam_users WHERE name=?", in.Get("UserName"))
+	audited(r, g.Roles.db, &call, "accessKeyId", "AWS::IAM::AccessKey", "SELECT key_id FROM aws_iam_access_keys WHERE key_id=?", in.Get("AccessKeyId"))
 	if status := in.Get("Status"); status == "Active" || status == "Inactive" {
 		call.Parameters["status"] = status
 	}
@@ -70,15 +75,14 @@ func (g *Gateway) auditPublicAccess(r *http.Request, query url.Values) (catalog.
 	if name == "" || key != "" || !query.Has("publicAccessBlock") || !ValidBucket(bucket) {
 		return catalog.NativeCall{}, false
 	}
-	region := s3RequestRegion(r)
+	call := catalog.NativeCall{Source: "s3.amazonaws.com", Name: name, Region: s3RequestRegion(r), Parameters: map[string]any{}}
 	if g.Store != nil {
-		if found, err := g.Store.BucketContext(r.Context(), bucket); err == nil {
-			region = found.Region
+		if found, err := g.Store.BucketContext(context.WithoutCancel(r.Context()), bucket); err == nil {
+			call.Region, call.Parameters["bucketName"] = found.Region, found.Name
+			call.Resources = []catalog.NativeResource{{Type: "AWS::S3::Bucket", Name: found.Name}}
 		}
 	}
-	return catalog.NativeCall{Source: "s3.amazonaws.com", Name: name, Region: region,
-		Parameters: map[string]any{"bucketName": bucket},
-		Resources:  []catalog.NativeResource{{Type: "AWS::S3::Bucket", Name: bucket}}}, true
+	return call, true
 }
 
 // s3RequestRegion is the Region a request for an unknown bucket was sent to.

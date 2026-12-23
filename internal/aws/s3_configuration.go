@@ -105,7 +105,7 @@ func (g *Gateway) bucketConfiguration(w http.ResponseWriter, r *http.Request, bu
 	// slow configuration client must not hold the sole state connection hostage.
 	status, publicJSON, defaultClass := "", "", ""
 	if r.Method == "PUT" {
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+		body, err := io.ReadAll(catalog.MaxBytesReader(w, r.Body, 4096))
 		if err != nil {
 			fail(w, r, "MalformedXML", "Configuration exceeds 4 KiB.")
 			return

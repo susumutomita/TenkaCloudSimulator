@@ -73,7 +73,7 @@ func (g *Gateway) serveIAMAccess(w http.ResponseWriter, r *http.Request, action 
 	}
 	if action == "UpdateAccessKey" {
 		var done func()
-		w, done = g.audit(w, r, auditAccessKeyStatus(in, validName(name)))
+		w, done = g.audit(w, r, g.auditAccessKeyStatus(r, in))
 		defer done()
 	}
 	if action != "ListUsers" && !validName(name) {

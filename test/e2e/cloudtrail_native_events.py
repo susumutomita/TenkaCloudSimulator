@@ -82,14 +82,15 @@ def check_events(events, changes):
         assert record['userIdentity']['type'] == 'Unknown' and 'arn' not in record['userIdentity'] and 'errorCode' not in record, record
 
 
-def check_console(team, events):
+def check_console(team, token, events, trails):
+    """Read the events in a browser that is signed in with the given token only."""
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE') or shutil.which('chromium'), args=['--no-sandbox'])
         try:
             page = browser.new_page(viewport={'width': 1680, 'height': 1000})
             page.route('**/*', lambda route: route.continue_() if route.request.url.startswith(team.endpoint + '/') else route.abort())
             page.goto(team.endpoint + '/_simulator/console/')
-            page.get_by_label('Access token', exact=True).fill(team.token)
+            page.get_by_label('Access token', exact=True).fill(token)
             page.get_by_role('button', name='Open sandbox', exact=True).click()
             page.get_by_role('button', name='Services', exact=True).click()
             page.get_by_role('menuitem', name='CloudTrail', exact=True).click()
@@ -100,6 +101,8 @@ def check_console(team, events):
                 for value in (event['EventName'], event['EventSource'], event['Username'], *(item['ResourceName'] for item in event['Resources']),
                               *(item['ResourceType'] for item in event['Resources'])):
                     expect(row.get_by_text(value, exact=True)).to_be_visible()
+            # The identity that may only look up events is told that it cannot list trails.
+            expect(page.get_by_text('Could not load trails', exact=True)).to_have_count(0 if trails else 1)
             page.get_by_role('button', name=re.compile('^Lookup attribute')).click()
             page.get_by_role('option', name='EventName', exact=True).click()
             page.get_by_label('Attribute value', exact=True).fill('PutBucketPublicAccessBlock')
@@ -149,12 +152,13 @@ def main():
             assert denied[:3] == events and len(denied) == 4 and denied[3]['Username'] == 'auditor'
             assert json.loads(denied[3]['CloudTrailEvent'])['errorCode'] == 'AccessDeniedException'
 
-            check_console(team, events)
+            check_console(team, team.token, events, trails=True)
+            check_console(team, auditor, events, trails=False)
             team.stop()
             team.start()
             auditor = team.control('POST', '/_simulator/v1/access', {'Principal': 'auditor'})['AccessToken']
             assert history(team, auditor) == denied, 'the event history survives a restart'
-            check_console(team, events)
+            check_console(team, auditor, events, trails=False)
         finally:
             other.stop()
             team.stop()

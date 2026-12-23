@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"bytes"
+	"io"
 	"net/http"
 )
 
@@ -61,6 +62,16 @@ func NoteParameter(w http.ResponseWriter, name string, value any) {
 	if a, ok := w.(*nativeAuditWriter); ok {
 		a.call.Parameters[name] = value
 	}
+}
+
+// MaxBytesReader is http.MaxBytesReader for a handler whose request may be
+// audited. The original writer has to see a body that is too large, because it
+// then closes the connection.
+func MaxBytesReader(w http.ResponseWriter, body io.ReadCloser, limit int64) io.ReadCloser {
+	if a, ok := w.(*nativeAuditWriter); ok {
+		w = a.ResponseWriter
+	}
+	return http.MaxBytesReader(w, body, limit)
 }
 
 // AuditNative records one native call that changes something in the event

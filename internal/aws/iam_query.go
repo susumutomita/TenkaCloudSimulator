@@ -1,10 +1,10 @@
 package aws
 
 import (
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/xml"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -82,8 +82,9 @@ func iamError(w http.ResponseWriter, err error) {
 }
 
 // iamRequestID names the response in its body and, as AWS does, in a header.
+// It is random, because the event history keeps it across restarts.
 func iamRequestID(w http.ResponseWriter) string {
-	id := fmt.Sprintf("iam-local-%016x", sequence.Add(1))
+	id := "iam-local-" + rand.Text()
 	w.Header().Set("X-Amzn-RequestId", id)
 	return id
 }

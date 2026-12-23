@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/md5"
+	"crypto/rand"
 	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/base64"
@@ -168,7 +169,8 @@ func acceptsExplicitStorageClass(r *http.Request, query url.Values) bool {
 }
 
 func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("x-amz-request-id", fmt.Sprintf("TCSIM%016x", sequence.Add(1)))
+	// Random: the event history keeps request IDs across restarts.
+	w.Header().Set("x-amz-request-id", rand.Text()[:16])
 	if a := r.Header.Get("Authorization"); a != "" {
 		_, credential, ok := strings.Cut(a, "Credential=")
 		key, _, _ := strings.Cut(credential, "/")

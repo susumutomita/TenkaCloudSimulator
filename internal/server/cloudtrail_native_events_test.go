@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -11,6 +12,10 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
 // nativeTrail drives the natively served calls that enter the CloudTrail event
@@ -113,7 +118,7 @@ func (n *nativeTrail) check(event map[string]any, source, name, region, principa
 		record["eventCategory"] != "Management" || record["managementEvent"] != true || record["userAgent"] != "native-trail/1.0" || record["responseElements"] != nil {
 		n.t.Fatalf("%s: record %v", name, record)
 	}
-	if !reflect.DeepEqual(record["requestParameters"], any(parameters)) {
+	if len(parameters) == 0 && record["requestParameters"] != nil || len(parameters) > 0 && !reflect.DeepEqual(record["requestParameters"], any(parameters)) {
 		n.t.Fatalf("%s: parameters %v", name, record["requestParameters"])
 	}
 	if requestID == "" || record["requestID"] != requestID {
@@ -166,7 +171,8 @@ func TestCloudTrailRecordsNativeSecurityChanges(t *testing.T) {
 		map[string]any{"bucketName": "practice-records"}, [2]string{"AWS::S3::Bucket", "practice-records"})
 }
 
-// A refused change is recorded with its error code and changes nothing.
+// A refused change is recorded with its error code and changes nothing. A name
+// is recorded only when it names something that exists.
 func TestCloudTrailRecordsRefusedNativeSecurityChanges(t *testing.T) {
 	n := newNativeTrail(t)
 	update := func(principal, user, id, status string, want int) http.Header {
@@ -204,9 +210,9 @@ func TestCloudTrailRecordsRefusedNativeSecurityChanges(t *testing.T) {
 		resources                     [][2]string
 	}{
 		{"lambda", "UpdateFunctionCode20150331v2", "bystander", "AccessDeniedException", function("checkout"), [][2]string{{"AWS::Lambda::Function", "checkout"}}},
-		{"lambda", "UpdateFunctionCode20150331v2", "defender", "ResourceNotFoundException", function("absent"), [][2]string{{"AWS::Lambda::Function", "absent"}}},
+		{"lambda", "UpdateFunctionCode20150331v2", "defender", "ResourceNotFoundException", nil, nil},
 		{"iam", "UpdateAccessKey", "bystander", "AccessDenied", map[string]any{"userName": "deployer", "accessKeyId": n.keyID, "status": "Inactive"}, [][2]string{deployer, key}},
-		{"iam", "UpdateAccessKey", "defender", "NoSuchEntity", map[string]any{"userName": "nobody", "accessKeyId": n.keyID, "status": "Inactive"}, [][2]string{{"AWS::IAM::User", "nobody"}, key}},
+		{"iam", "UpdateAccessKey", "defender", "NoSuchEntity", map[string]any{"accessKeyId": n.keyID, "status": "Inactive"}, [][2]string{key}},
 		{"iam", "UpdateAccessKey", "defender", "NoSuchEntity", map[string]any{"userName": "deployer", "status": "Inactive"}, [][2]string{deployer}},
 	} {
 		n.check(events[len(events)-1-i], want.source+".amazonaws.com", want.name, "us-east-1", want.principal, want.code, requests[i].Get("X-Amzn-RequestId"), want.parameters, want.resources...)
@@ -227,8 +233,7 @@ func TestCloudTrailRecordsRefusedNativeSecurityChanges(t *testing.T) {
 		t.Fatalf("us-west-2: %v", oregon)
 	}
 	n.check(oregon[0], "s3.amazonaws.com", "PutBucketPublicAccessBlock", "us-west-2", "defender", "NoSuchBucket", absent.Get("X-Amz-Request-Id"),
-		map[string]any{"bucketName": "absent-bucket", "PublicAccessBlockConfiguration": map[string]any{"BlockPublicAcls": true, "IgnorePublicAcls": true, "BlockPublicPolicy": false, "RestrictPublicBuckets": false}},
-		[2]string{"AWS::S3::Bucket", "absent-bucket"})
+		map[string]any{"PublicAccessBlockConfiguration": map[string]any{"BlockPublicAcls": true, "IgnorePublicAcls": true, "BlockPublicPolicy": false, "RestrictPublicBuckets": false}})
 
 	_, listed := n.iam("", url.Values{"Action": {"ListAccessKeys"}, "UserName": {"deployer"}}, 200)
 	if !strings.Contains(listed, "<Status>Active</Status>") {
@@ -255,9 +260,13 @@ func TestCloudTrailKeepsObjectRequestsAndSecretsOutOfTheHistory(t *testing.T) {
 	signature := "AWS4-HMAC-SHA256 Credential=TCSIMDEFENDER/20261223/us-east-1/lambda/aws4_request, SignedHeaders=host, Signature=0123456789abcdef"
 	body, _ := json.Marshal(map[string]any{"ZipFile": lambdaZIP(t, n.replacement)})
 	n.send("defender", "PUT", functionRoot+"/checkout/code", string(body), 200, map[string]string{"X-Simulator-Service": "lambda", "Content-Type": "application/json", "Authorization": signature})
+	// The secret access key has the form of a user, function and bucket name.
 	n.iam("defender", url.Values{"Action": {"UpdateAccessKey"}, "UserName": {"deployer"}, "AccessKeyId": {n.secret}, "Status": {"Inactive"}}, 404)
+	n.iam("defender", url.Values{"Action": {"UpdateAccessKey"}, "UserName": {n.secret}, "AccessKeyId": {n.keyID}, "Status": {"Inactive"}}, 404)
+	n.code("defender", n.secret, n.replacement, 404)
+	n.send("defender", "PUT", "/"+n.secret+"?publicAccessBlock", allowPublicPolicy, 404, nil)
 	events := n.events("us-east-1")
-	if len(events) != 2 || events[1]["AccessKeyId"] != "TCSIMDEFENDER" {
+	if len(events) != 5 || events[4]["AccessKeyId"] != "TCSIMDEFENDER" {
 		t.Fatalf("history: %v", events)
 	}
 	stored := fmt.Sprint(events)
@@ -268,4 +277,148 @@ func TestCloudTrailKeepsObjectRequestsAndSecretsOutOfTheHistory(t *testing.T) {
 	}
 	n.send("defender", "POST", "/", `{}`, 403, map[string]string{"Content-Type": "application/x-amz-json-1.1", "X-Simulator-Service": "cloudtrail",
 		"X-Amz-Target": "com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101.LookupEvents"})
+}
+
+// The console saves inline code through its own route. That is the same change
+// of the function, so it is in the history too; reading the source is not.
+func TestCloudTrailRecordsCodeDeployedInTheConsole(t *testing.T) {
+	n := newNativeTrail(t)
+	n.policy("developer", `{"Effect":"Allow","Action":["lambda:GetFunction","lambda:UpdateFunctionCode"],"Resource":"*"}`)
+	n.policy("reader", `{"Effect":"Allow","Action":"lambda:GetFunction","Resource":"*"}`)
+	const path = "/_simulator/v1/lambda/checkout/source"
+	_, data := n.send("reader", "GET", path, "", 200, nil)
+	var source map[string]any
+	if err := json.Unmarshal([]byte(data), &source); err != nil {
+		t.Fatal(err)
+	}
+	edit, _ := json.Marshal(map[string]any{"RevisionId": source["RevisionId"], "Source": n.replacement})
+	refused, _ := n.send("reader", "PUT", path, string(edit), 403, nil)
+	saved, _ := n.send("developer", "PUT", path, string(edit), 200, nil)
+	stale, _ := n.send("developer", "PUT", path, string(edit), 412, nil)
+	events := n.events("us-east-1")
+	if len(events) != 3 || strings.Contains(fmt.Sprint(events), "after-source") {
+		t.Fatalf("history: %v", events)
+	}
+	for i, want := range []struct {
+		principal, code string
+		header          http.Header
+	}{{"reader", "AccessDeniedException", refused}, {"developer", "", saved}, {"developer", "PreconditionFailedException", stale}} {
+		n.check(events[2-i], "lambda.amazonaws.com", "UpdateFunctionCode20150331v2", "us-east-1", want.principal, want.code, want.header.Get("X-Amzn-RequestId"),
+			map[string]any{"functionName": "checkout"}, [2]string{"AWS::Lambda::Function", "checkout"})
+	}
+}
+
+// The event names the identity whose permissions decided the call: the one the
+// operator selected, the one of a session, else the local administrator.
+func TestCloudTrailNamesTheIdentityThatWasAuthorized(t *testing.T) {
+	n := newNativeTrail(t)
+	operator := strings.Repeat("a", 64)
+	access, err := NewAccess(n.s.Config.Handler, operator, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := json.Marshal(map[string]any{"ZipFile": lambdaZIP(t, n.replacement)})
+	for _, want := range []struct {
+		name     string
+		code     int
+		selected []string
+	}{{"simulator-admin", 200, nil}, {"defender", 200, []string{"defender"}}, {"bystander", 403, []string{"bystander"}}} {
+		w := httptest.NewRecorder()
+		access.ServeHTTP(w, signedLambdaREST("TCSIMOPERATOR", operator, "", "PUT", functionRoot+"/checkout/code", body, want.selected...))
+		if w.Code != want.code {
+			t.Fatalf("%s: %d %s", want.name, w.Code, w.Body)
+		}
+		if event := n.events("us-east-1")[0]; event["Username"] != want.name || event["AccessKeyId"] != "TCSIMOPERATOR" {
+			t.Fatalf("want %s: %v", want.name, event)
+		}
+	}
+	// A role session signs with its own key and selects nobody.
+	session, err := access.sdk.Issue(aws.STSSessionRequest{Principal: "responder", RoleARN: "arn:aws:iam::000000000000:role/responder", RoleID: "AROA-responder", SessionName: "drill", Duration: 15 * time.Minute,
+		Validate: func(context.Context) error { return nil }, Snapshot: func(context.Context) (core.Policy, error) {
+			return core.Policy{Version: "2012-10-17", Statement: core.Statements{{Effect: "Allow", Action: core.StringList{"lambda:UpdateFunctionCode"}, Resource: core.StringList{"*"}}}}, nil
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	access.ServeHTTP(w, signedLambdaREST(session.AccessKeyID, session.SecretAccessKey, session.SessionToken, "PUT", functionRoot+"/checkout/code", body))
+	if event := n.events("us-east-1")[0]; w.Code != 200 || event["Username"] != "responder" || event["AccessKeyId"] != session.AccessKeyID || strings.Contains(fmt.Sprint(event), session.SessionToken) {
+		t.Fatalf("role session: %d %v", w.Code, event)
+	}
+	n.code("", "checkout", n.source, 200)
+	if event := n.events("us-east-1")[0]; event["Username"] != "simulator-admin" {
+		t.Fatalf("no identity: %v", event)
+	}
+}
+
+// A caller that has gone away does not keep its change out of the history.
+func TestCloudTrailRecordsAChangeWhoseClientDisconnected(t *testing.T) {
+	n := newNativeTrail(t)
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	body, _ := json.Marshal(map[string]any{"ZipFile": lambdaZIP(t, n.replacement)})
+	code := httptest.NewRequest("PUT", functionRoot+"/checkout/code", strings.NewReader(string(body))).WithContext(gone)
+	code.Header.Set("X-Simulator-Principal", "defender")
+	code.Header.Set("X-Simulator-Service", "lambda")
+	w := httptest.NewRecorder()
+	n.s.Config.Handler.ServeHTTP(w, code)
+	events := n.events("us-east-1")
+	if w.Code != 200 || len(events) != 1 || fmt.Sprint(events[0]["Resources"]) != "[map[ResourceName:checkout ResourceType:AWS::Lambda::Function]]" {
+		t.Fatalf("status %d, history: %v", w.Code, events)
+	}
+}
+
+// The Region of a request for an unknown bucket comes from its signature, else
+// from the header; a value that is no Region is not recorded.
+func TestCloudTrailPlacesAnUnknownBucketInTheRegionOfTheRequest(t *testing.T) {
+	n := newNativeTrail(t)
+	for _, c := range []struct{ header, scope, want string }{
+		{"eu-west-1", "", "eu-west-1"}, {"us-west-2", "eu-west-1", "eu-west-1"}, {"not-a-region", "", "us-east-1"}, {"", "not-a-region", "us-east-1"}, {"", "", "us-east-1"},
+	} {
+		before := len(n.events(c.want))
+		headers := map[string]string{"X-Simulator-Region": c.header}
+		if c.scope != "" {
+			headers["Authorization"] = "AWS4-HMAC-SHA256 Credential=TCSIMDEFENDER/20261223/" + c.scope + "/s3/aws4_request, SignedHeaders=host, Signature=00"
+		}
+		n.send("defender", "PUT", "/absent-bucket?publicAccessBlock", allowPublicPolicy, 404, headers)
+		if after := n.events(c.want); len(after) != before+1 || n.record(after[0])["awsRegion"] != c.want {
+			t.Fatalf("%+v: %v", c, after)
+		}
+	}
+	// A name that no bucket can have is refused before it is a call on a bucket.
+	before := len(n.events("us-east-1"))
+	n.send("defender", "PUT", "/Not_A_Bucket?publicAccessBlock", allowPublicPolicy, 400, nil)
+	if after := n.events("us-east-1"); len(after) != before {
+		t.Fatalf("invalid bucket name: %v", after[0])
+	}
+}
+
+// The history survives a restart, so request IDs must not start again.
+func TestCloudTrailRequestIDsDoNotRepeatAcrossProcesses(t *testing.T) {
+	seen := map[string]bool{}
+	for range 2 {
+		s := instance(t)
+		_, body := call(t, s, "POST", "/", "Action=ListUsers&Version=2010-05-08", map[string]string{"X-Simulator-Service": "iam", "Content-Type": "application/x-www-form-urlencoded"})
+		resp, _ := call(t, s, "GET", "/absent-bucket", "", nil)
+		for _, id := range []string{regexp.MustCompile(`<RequestId>([^<]+)`).FindStringSubmatch(string(body))[1], resp.Header.Get("X-Amz-Request-Id")} {
+			if len(id) < 16 || seen[id] {
+				t.Fatalf("request ID %q repeats or is short", id)
+			}
+			seen[id] = true
+		}
+	}
+}
+
+// Recording a call does not change how a body that is too large is answered.
+func TestCloudTrailKeepsClosingTheConnectionOfAnOversizedBody(t *testing.T) {
+	n := newNativeTrail(t)
+	for _, c := range []struct {
+		service, path string
+		size          int
+	}{{"lambda", functionRoot + "/checkout/code", 500 << 10}, {"s3", "/practice-records?publicAccessBlock", 8 << 10}} {
+		resp, body := call(t, n.s, "PUT", c.path, strings.Repeat("x", c.size), map[string]string{"X-Simulator-Principal": "defender", "X-Simulator-Service": c.service})
+		if resp.StatusCode != 400 || !resp.Close {
+			t.Errorf("%s: status %d, connection closed %v: %s", c.path, resp.StatusCode, resp.Close, body)
+		}
+	}
 }
