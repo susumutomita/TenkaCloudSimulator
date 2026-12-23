@@ -1309,7 +1309,12 @@ rules follow from that:
   resource types that it knows, one by one. So with a condition on
   `aws:RequestTag`, `kms:Create*` becomes `kms:CreateKey`, without
   `kms:CreateGrant`. The list follows the resource types of AWS CloudFormation and
-  the Service Authorization Reference.
+  the Service Authorization Reference of December 2026. Tenka does not notice when
+  AWS changes them.
+- `s3files:CreateAccessPoint` asks for the tags of the file system, not for those of
+  the access point. Tenka does not give it for a condition on tags. The same
+  applies to `logs:PutSubscriptionFilter` if the filter can send to a destination
+  of CloudWatch Logs, which can be in another account.
 - Some operations show a policy no tags, for example `logs:DescribeLogGroups` and
   `kms:ListKeys`. A condition that needs a tag does not hold for them.
 - Another service can send requests in the name of the role, too. A DB instance
@@ -1318,8 +1323,14 @@ rules follow from that:
   `aws:CalledViaLast` holds for requests to the service that gets them. The same
   applies to requests that read from KMS if a resource uses a key that is not in
   the template.
-- A global table of DynamoDB and a replica key of KMS send requests to several
-  Regions. If a stack has one, no condition on the Region holds for that service.
+- Some resources need requests to another Region, for example a subscription with
+  `Region` or a DB instance with `AutomaticBackupReplicationRegion`. If a property
+  names another Region than that of the stack, or one that Tenka cannot read, no
+  condition on the Region holds for that service. The same applies to a global
+  table of DynamoDB and to a replica key of KMS.
+- Some resources can pass a role that no property names, for example an environment
+  of Elastic Beanstalk in `OptionSettings`. If a stack has one, no condition on
+  `iam:PassedToService` holds.
 - A dynamic reference to Secrets Manager or Systems Manager, or a parameter with a
   type of Systems Manager, can name a resource of anybody. If a stack has one, no
   condition on the tags or the account of a resource holds for requests that read
@@ -1358,9 +1369,13 @@ rules follow from that:
   URL. To use such a template, create a change set and execute it.
 - Tenka leaves requests alone that two readers could understand in different ways,
   for example with the same field, parameter or tag twice, or a list with a gap.
-- IAM limits the inline policies of a role to 10,240 bytes together. If the
-  statements do not fit next to those of the caller's role, the request fails and
-  the log names the reason.
+- IAM limits the inline policies of a role to 10,240 characters together, with those
+  of the caller's role. If the permissions do not fit, the request fails and the log
+  names the reason. A statement for all actions needs the most space, because Tenka
+  names each service of the stack. With `Allow` for `*` on `*` and a condition on the
+  Region, a stack with resources of 15 services needs 8,867 characters, one with 17
+  services 10,027, and one with 20 services 11,703. Name fewer actions, or put the
+  inline policies of the role into managed ones.
 
 Parts of a user pool are a special case. The AWS Emulator checks the creation of
 a client, a domain, a group, an identity provider or a resource server on
