@@ -97,11 +97,14 @@ func TestLifecyclePolicySnapshotsTargetVolumesAndKeepsTheNewest(t *testing.T) {
 		}
 		status(str(never.body["PolicyId"]), want)
 		// An unreadable policy neither stops the start nor keeps others from it.
-		if _, err := h.db.Exec("UPDATE aws_catalog_resources SET document='{' WHERE arn LIKE '%'||?1; DELETE FROM aws_dlm_slots WHERE policy LIKE '%'||?1", str(never.body["PolicyId"])); err != nil || h.engine.dlmAdopt() != nil {
-			t.Fatal("an unreadable policy stops the start", err)
-		}
-		if _, err := h.db.Exec("DELETE FROM aws_catalog_resources WHERE arn LIKE '%'||?", str(never.body["PolicyId"])); err != nil {
-			t.Fatal(err)
+		for _, statement := range []string{
+			"UPDATE aws_catalog_resources SET document='{' WHERE arn LIKE '%'||?",
+			"DELETE FROM aws_dlm_slots WHERE policy LIKE '%'||?",
+			"DELETE FROM aws_catalog_resources WHERE arn LIKE '%'||?",
+		} {
+			if err := errors.Join(h.engine.dlmAdopt(), exactlyOne(h.db.Exec(statement, str(never.body["PolicyId"])))); err != nil {
+				t.Fatal(statement, err)
+			}
 		}
 	}
 
