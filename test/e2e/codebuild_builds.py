@@ -8,13 +8,16 @@ and cleanup. The five-minute minimum build timeout, the
 one-year retention and the 1000-build cap are not waited for here; the Go
 tests drive them on the engine clock. No AWS account or network.
 
-Run by hand: SIMULATOR_BINARY=dist/tenkacloud-simulator python3 -B test/e2e/codebuild_builds.py
+Run it with SIMULATOR_BINARY=dist/tenkacloud-simulator python3 -B test/e2e/codebuild_builds.py
 """
+import re
 import tempfile
 import time
 
 from botocore.exceptions import ClientError
 from aws_catalog import Team
+from aws_catalog_console import expect_record
+from scalar_reference import Reference
 
 ROLE = 'arn:aws:iam::000000000000:role/codebuild-e2e'
 ENVIRONMENT = {'type': 'LINUX_CONTAINER', 'image': 'aws/codebuild/standard:7.0', 'computeType': 'BUILD_GENERAL1_SMALL'}
@@ -82,6 +85,16 @@ def main():
             assert failed['phases'][2]['contexts'][0]['statusCode'] == 'COMMAND_EXECUTION_ERROR'
             late = settle(sdk, sdk.start_build(projectName='e2e-build', buildspecOverride=buildspec(build=['false'], post_build=['sleep 1']))['build']['id'])
             assert late['buildStatus'] == 'FAILED' and phases(late)[3:] == [('BUILD', 'FAILED'), ('POST_BUILD', 'SUCCEEDED'), ('COMPLETED', None)], phases(late)
+
+            # The API reference and the console read the same builds.
+            with Reference(a) as reference:
+                [seen] = reference.target('codebuild', 'BatchGetBuilds', {'ids': [failed['id']]})['builds']
+                assert (seen['id'], seen['buildStatus']) == (failed['id'], 'FAILED') and phases(seen) == phases(failed), seen
+                with reference.console('AWS CodeBuild') as page:
+                    page.get_by_role('button', name=re.compile('^Build project')).click()
+                    page.get_by_role('option', name='e2e-build', exact=True).click()
+                    expect_record(page, {'Build': '#1', 'Status': 'SUCCEEDED', 'Current phase': 'COMPLETED'})
+                    expect_record(page, {'Build': '#2', 'Status': 'FAILED', 'Current phase': 'COMPLETED'})
 
             # Nothing outside the fixture starts, and nothing is stored for it.
             refused('InvalidInputException', lambda: sdk.start_build(projectName='e2e-build', buildspecOverride=buildspec(build=['make test'])), 400)

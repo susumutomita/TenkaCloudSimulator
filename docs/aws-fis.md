@@ -93,4 +93,10 @@ Open **AWS service catalog** and select **AWS Fault Injection Service**. Templat
 
 ## Verification
 
-`internal/aws/catalog/fis_experiments_test.go` covers the wire shapes, the fault windows on the Kinesis data plane, refusals without side effects, quotas, IAM decisions including the three dependent actions, pagination (one page decodes only its own rows), Region isolation, restart, rows of the previous release, damaged rows, storage faults and concurrent requests. `test/e2e/catalog_fixtures/fis.json` runs in the catalog fixture e2e. `test/e2e/fis_experiment.py` drives the workflow with boto3 against the built binary, including a restart; no CI step runs it, so it is run by hand. `formal/FISExperimentFault.tla` is a bounded model of the fault window and the active-experiment quota; it is not a proof of the Go code.
+`internal/aws/catalog/fis_experiments_test.go` covers the wire shapes, the fault windows on the Kinesis data plane, refusals without side effects, quotas, IAM decisions including the three dependent actions, pagination (one page decodes only its own rows), Region isolation, restart, rows of the previous release, damaged rows, storage faults and concurrent requests. `test/e2e/catalog_fixtures/fis.json` runs in the catalog fixture e2e. `test/e2e/fis_experiment.py` drives the workflow with boto3 against the built binary, including a restart, and reads the experiment in the console and through the API reference; the `service-scripts` job of a manual CI run starts it. `formal/FISExperimentFault.tla` is a bounded model of the fault window and the active-experiment quota; it is not a proof of the Go code.
+
+## Official pages of the operations
+
+Operations that the sections above name without a link:
+
+[DeleteExperimentTemplate](https://docs.aws.amazon.com/fis/latest/APIReference/API_DeleteExperimentTemplate.html), [GetExperimentTemplate](https://docs.aws.amazon.com/fis/latest/APIReference/API_GetExperimentTemplate.html), [ListExperimentTemplates](https://docs.aws.amazon.com/fis/latest/APIReference/API_ListExperimentTemplates.html), [ListTagsForResource](https://docs.aws.amazon.com/fis/latest/APIReference/API_ListTagsForResource.html), [TagResource](https://docs.aws.amazon.com/fis/latest/APIReference/API_TagResource.html), [UntagResource](https://docs.aws.amazon.com/fis/latest/APIReference/API_UntagResource.html).
