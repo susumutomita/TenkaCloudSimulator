@@ -262,10 +262,13 @@ func TestPolicyKeepsItsOwnUniverse(t *testing.T) {
 
 func TestMalformedResourceTypesHaveNoOwner(t *testing.T) {
 	p := parse(t, base+ec2)
-	for _, kind := range []string{"", "Custom::Thing", "AWS::EC2", "AWS::EC2::VPC::Extra", "aws::ec2::vpc", "AWS::EC2::*"} {
+	for _, kind := range []string{"", "Custom::", "Custom::Thing::Extra", "Custom::*", "custom::Thing", "AWS::EC2", "AWS::EC2::VPC::Extra", "aws::ec2::vpc", "AWS::EC2::*"} {
 		if _, err := p.Provision(kind); err == nil {
 			t.Errorf("accepted resource type %q", kind)
 		}
+	}
+	if owner, err := p.Provision("Custom::Thing"); owner != AWS || err != nil {
+		t.Errorf("custom resource type: %q %v", owner, err)
 	}
 }
 

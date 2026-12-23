@@ -3,7 +3,6 @@ package aws
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"regexp"
 	"strings"
 
@@ -15,17 +14,12 @@ var routedEdgeResourceType = regexp.MustCompile(`^(?:Custom::|[A-Za-z0-9_-]+::[A
 // Called only for opted-in new stacks after the logging leaves are removed.
 // The backend owns every other resource and the original parameter declarations.
 func planRoutedEdge(template string) (string, []routedStackLeaf, map[string]any, error) {
-	hint := strings.Contains(template, stackWebACL) && strings.Contains(template, "CLOUDFRONT")
-	if !hint && !strings.Contains(template, "\\") {
-		return template, nil, nil, nil
+	doc, err := routedStackTree(template, stackWebACL, "CLOUDFRONT")
+	if err != nil {
+		return "", nil, nil, err
 	}
-	var doc, extra yaml.Node
-	decoder := yaml.NewDecoder(strings.NewReader(template))
-	if len(template) > stackIntrinsicStringBytes || decoder.Decode(&doc) != nil || len(doc.Content) != 1 || decoder.Decode(&extra) != io.EOF {
-		if !hint {
-			return template, nil, nil, nil
-		}
-		return "", nil, nil, errors.New("expected one bounded routed edge template")
+	if doc == nil {
+		return template, nil, nil, nil
 	}
 	root := doc.Content[0]
 	sections := routedStackFields(root)
@@ -39,10 +33,6 @@ func planRoutedEdge(template string) (string, []routedStackLeaf, map[string]any,
 		if kind != nil && kind.Value == stackWebACL && scope != nil && scope.Value == "CLOUDFRONT" {
 			removed[id] = true
 		}
-	}
-	nodes := 0
-	if (hint || len(removed) > 0) && !validRoutedStackTree(root, 1, &nodes) {
-		return "", nil, nil, errors.New("invalid, duplicate, aliased or oversized routed edge nodes")
 	}
 	if len(removed) == 0 {
 		return template, nil, nil, nil
@@ -101,7 +91,7 @@ func planRoutedEdge(template string) (string, []routedStackLeaf, map[string]any,
 	if routedStackReferencesLeaf(root, "", removed) {
 		return "", nil, nil, errors.New("backend template cannot transform or depend on native WebACLs")
 	}
-	remaining, err := routedStackEncode(template, &doc, removed)
+	remaining, err := routedStackEncode(template, doc, removed)
 	if err == nil && sections["Outputs"] != nil && json.Valid([]byte(template)) {
 		remaining, err = routedEdgeJSONOutputs(remaining, outputs)
 	}

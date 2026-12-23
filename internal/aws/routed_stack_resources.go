@@ -9,10 +9,11 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
-	"go.yaml.in/yaml/v3"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
 
 type delegatedResource struct {
@@ -23,8 +24,8 @@ type delegatedResource struct {
 // The plan has already validated the syntax and bounds. Remember exactly
 // which resources the backend should create, including conditional ones.
 func routedDelegates(template string) (map[string]delegatedResource, error) {
-	var root yaml.Node
-	if err := yaml.Unmarshal([]byte(template), &root); err != nil || len(root.Content) != 1 {
+	root, err := provision.Document([]byte(template))
+	if err != nil {
 		return nil, errors.New("invalid delegated template")
 	}
 	resources := routedStackFields(routedStackFields(root.Content[0])["Resources"])
@@ -113,6 +114,20 @@ func (e *localEmulator) stackQuery(ctx context.Context, region string, fields ur
 	return data, resp.StatusCode, nil
 }
 
+// stackAnswer reads the answer to one request. An answer is a complete result of
+// the operation or an error with its status. Everything else is an error here.
+func (e *localEmulator) stackAnswer(ctx context.Context, region string, fields url.Values) ([]byte, int, *routedResult, error) {
+	data, status, err := e.stackQuery(ctx, region, fields)
+	if err != nil || status >= http.StatusBadRequest {
+		return data, status, nil, err
+	}
+	result, err := routedResponse(fields.Get("Action"), data)
+	if err == nil && status != http.StatusOK {
+		err = errors.New("unexpected delegated stack status")
+	}
+	return data, status, result, err
+}
+
 type resolvedParameter struct {
 	Key   string `xml:"ParameterKey"`
 	Value string `xml:"ParameterValue"`
@@ -176,36 +191,116 @@ func routedResponse(action string, data []byte) (*routedResult, error) {
 	return &response.Results[0], nil
 }
 
+var (
+	errStackUnread  = errors.New("the delegated stack did not answer")
+	errStackRunning = errors.New("the delegated stack is still being created")
+	// errStackPending is the answer while only Tenka's part is missing. A client
+	// repeats a throttled request by itself.
+	errStackPending = ssmFailure{"Throttling", "The stack is complete in the AWS Emulator, but Tenka has not finished its part. Retry later."}
+	errStackSilent  = ssmFailure{"Throttling", "The AWS Emulator did not describe the stack. Retry later."}
+	errStackGone    = errors.New("the delegated stack does not exist")
+)
+
+// stackInReview is the status of a stack whose change set nobody has executed.
+const stackInReview = "REVIEW_IN_PROGRESS"
+
+// query asks the backend about the stack of the plan. Only a complete answer
+// about this stack decides: a result, or the error that there is no such stack.
+// Every other one is errStackUnread, because its effect is a rollback of a stack
+// that can be in order.
 func (p *routedPlan) query(ctx context.Context, e *localEmulator, action string) (*routedResult, error) {
-	response, status, err := e.stackQuery(ctx, p.region, cfnFields(action, p.id))
-	if err != nil || status != 200 {
-		return nil, errors.New("cannot verify delegated stack")
+	question := cfnFields(action, p.id)
+	response, status, err := e.stackQuery(ctx, p.region, question)
+	if err != nil {
+		return nil, errStackUnread
 	}
-	return routedResponse(action, response)
+	if unknownToStacks(question, status, response) {
+		return nil, errStackGone
+	}
+	result, err := routedResponse(action, response)
+	if status != http.StatusOK || err != nil || !p.describes(action, result) {
+		return nil, errStackUnread
+	}
+	return result, nil
 }
 
-func (rs *routedStacks) provision(ctx context.Context, e *localEmulator, p *routedPlan) error {
+// describes reports whether a result is about the stack of the plan. One that
+// leaves the stack, its status or one of its resources out, or names another stack,
+// says nothing about it.
+func (p *routedPlan) describes(action string, result *routedResult) bool {
+	switch action {
+	case "DescribeStacks":
+		return len(result.Stacks) == 1 && result.Stacks[0].ID == p.id && result.Stacks[0].Status != ""
+	case "DescribeStackResources":
+		for id, spec := range p.delegates {
+			if !spec.conditional && !slices.ContainsFunc(result.Resources, func(resource routedResource) bool { return resource.ID == id }) {
+				return false
+			}
+		}
+		return len(result.Resources) != 0 && !slices.ContainsFunc(result.Resources, func(resource routedResource) bool { return resource.StackID != p.id })
+	}
+	return true
+}
+
+// commit finishes a stack that the backend creates, or rolls it back if that
+// fails. The backend can need minutes for one resource, so a stack that is still
+// in progress when ctx ends, or at once without wait, stays as it is. A later
+// request for the stack calls commit again. The result is a refusal or "".
+func (rs *routedStacks) commit(ctx context.Context, e *localEmulator, p *routedPlan, wait bool) string {
+	err := rs.provision(ctx, e, p, wait)
+	if p.running = errors.Is(err, errStackRunning); err == nil || p.running {
+		return ""
+	}
+	p.failed = true
+	// A logging configuration that somebody else can have changed stays, and the
+	// stack with it, until an explicit DeleteStack.
+	if !errors.Is(err, errRoutedWAFLogPending) {
+		rollback, cancel := context.WithTimeout(context.WithoutCancel(ctx), relayDeadline)
+		defer cancel()
+		_, _, _ = rs.end(rollback, e, p, cfnFields("DeleteStack", p.id))
+		if rs.plans[p.id] != p {
+			return "Resource provisioning failed (" + err.Error() + "). Stack rollback requested."
+		}
+	}
+	return "Resource provisioning failed. Stack cleanup remains pending. Retry DeleteStack."
+}
+
+// provision returns errStackRunning until the backend has created its resources
+// and has said which.
+func (rs *routedStacks) provision(ctx context.Context, e *localEmulator, p *routedPlan, wait bool) error {
 	var parameters []resolvedParameter
 	for {
+		p.status = ""
 		stack, err := p.query(ctx, e, "DescribeStacks")
-		if err != nil || len(stack.Stacks) != 1 || stack.Stacks[0].ID != p.id {
-			return errors.New("unexpected delegated stack id")
+		if !errors.Is(err, errStackUnread) {
+			if err != nil {
+				return err
+			}
+			p.status = stack.Stacks[0].Status
+			if p.status == "CREATE_COMPLETE" {
+				parameters = stack.Stacks[0].Parameters
+				break
+			}
+			if p.status != "CREATE_IN_PROGRESS" && p.status != stackInReview {
+				return errors.New("delegated resources did not complete")
+			}
 		}
-		state := stack.Stacks[0].Status
-		if state == "CREATE_COMPLETE" {
-			parameters = stack.Stacks[0].Parameters
-			break
-		}
-		if state != "CREATE_IN_PROGRESS" && state != "REVIEW_IN_PROGRESS" {
-			return errors.New("delegated resources did not complete")
+		if !wait {
+			return errStackRunning
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return errStackRunning
 		case <-time.After(200 * time.Millisecond):
 		}
 	}
+	// A caller that leaves now must not cause a rollback.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), relayDeadline)
+	defer cancel()
 	list, err := p.query(ctx, e, "DescribeStackResources")
+	if errors.Is(err, errStackUnread) {
+		return errStackRunning // Nothing has changed yet, so the next request can try again.
+	}
 	if err != nil {
 		return err
 	}
@@ -249,24 +344,33 @@ func (rs *routedStacks) provision(ctx context.Context, e *localEmulator, p *rout
 		}
 		p.physical[leaf.LogicalID] = arn
 	}
+	regional := 0
 	for _, config := range configs {
 		if acl := p.edgeOwner(stringValue(config["ResourceArn"])); acl != nil {
 			acl.logging = config
 			continue
 		}
-		if err := p.createLog(ctx, e, config); err != nil {
-			return err
+		// The time for one request can be too short for all. The next one goes on
+		// after the last configuration that this plan has confirmed.
+		if regional >= p.done {
+			if err := p.createLog(ctx, e, regional, config); err != nil {
+				return err
+			}
+			p.done++
 		}
+		regional++
 	}
 	p.created = time.Now().UTC().Format(time.RFC3339)
 	return nil
 }
 
-// An acknowledged Put remains a cleanup obligation until the owner
-// confirms absence. A pre-existing configuration is never adopted.
-func (p *routedPlan) createLog(ctx context.Context, e *localEmulator, config map[string]any) error {
-	err := e.createRoutedWAFLog(ctx, p.region, config)
-	if err == nil || errors.Is(err, errRoutedWAFLogPending) {
+// createLog creates the configuration with this place in the plan. One that a Put
+// can have stored remains a cleanup obligation until the owner confirms absence,
+// so p.owned also tells a later run which ones were sent.
+func (p *routedPlan) createLog(ctx context.Context, e *localEmulator, place int, config map[string]any) error {
+	before := place < len(p.owned)
+	sent, err := e.createRoutedWAFLog(ctx, p.region, config, before)
+	if sent && !before {
 		p.owned = append(p.owned, config)
 	}
 	return err
