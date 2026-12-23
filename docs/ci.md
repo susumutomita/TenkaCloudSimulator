@@ -42,17 +42,21 @@ Go govulncheck. Its required `ci` job passes only when
 `checks`, `go-static`, `console-acceptance`, every `go-test` shard,
 `platform-audit` and `ssm-documents-browser` succeeded:
 
-3. `go-test`: eight shards run the full-module race tests with `-coverpkg=./...`.
+3. `go-test`: fifteen shards run the full-module race tests with `-coverpkg=./...`.
    Each shard runs its packages with `-p 1` and records its head and package list.
-   `internal/server` is split into three shards and `internal/aws` into two: each
-   lists the package's tests with `go test -list`, runs every third (or every
-   second) name with `-run`, and fails unless the verbose log shows that exactly
-   those top-level tests ran. Every shard gives a package 15 minutes instead of
-   the 10-minute `go test` default (`GOFLAGS=-timeout=15m`). The tests in the
-   largest share of `internal/server` took about 385 seconds together on an
-   ordinary hosted runner, a slow one has run the same tests 1.5 times slower,
-   and the composition sweep, which two of the three shares hold a part of, grows
-   with every service that adds a table. The job's 20-minute limit still applies.
+   `internal/server` is split into four shards, `internal/aws` into two and
+   `internal/aws/catalog` into five: each lists the package's tests with
+   `go test -list`, runs every fourth, second or fifth name with `-run`, and fails
+   unless the verbose log shows that exactly those top-level tests ran. Every shard
+   gives a package 15 minutes instead of the 10-minute `go test` default
+   (`GOFLAGS=-timeout=15m`). The tests in the largest share of `internal/server`
+   took about 385 seconds together on an ordinary hosted runner, a slow one has run
+   the same tests 1.5 times slower, and the composition sweep, which more than one
+   share holds a part of, grows with every service that adds a table. The tests of
+   `internal/aws/catalog` take about 1,300 seconds together, and each new test
+   shifts the shares, so slow tests can gather in one: of three shares, the largest
+   took 600 seconds on an ordinary runner and passed 15 minutes on a slower one.
+   The job's 20-minute limit still applies.
 4. `platform-audit`: the actual platform hello-world lifecycle, participant browser,
    responsive reflow, the `make start` token check and the existing console
    accessibility audit. `console-acceptance` runs the focused service console checks,

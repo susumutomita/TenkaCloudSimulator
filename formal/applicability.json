@@ -3,6 +3,13 @@
   "base_sha": "415b54d43c68f70110237f536c9d48277fae1836",
   "changes": [
     {
+      "path": ".github/workflows/ci.yml",
+      "sha256": "9eec05f417ffeadeb92abb1368ca313e51f24374f2a046594c07323d03cd7fde",
+      "disposition": "formal-infrastructure",
+      "reason": "Runs the race tests of the AWS catalog in five shards instead of three. The tests, their timeout and the check that each runs once are unchanged.",
+      "models": []
+    },
+    {
       "path": "docs/aws-backup.md",
       "sha256": "0c2384df07e4eb8d786e20447d05b19580719a55bd126dc405f11aa4ab6a9e8b",
       "disposition": "documentation",
@@ -49,6 +56,13 @@
       "sha256": "cd52c5095d389a58f9cd38d719aafd01f60976a43a34caaedb9427a3985865b4",
       "disposition": "documentation",
       "reason": "Says how CI starts the script and links the official pages of the operations. No behavior changes.",
+      "models": []
+    },
+    {
+      "path": "docs/aws-end-user-messaging-push.md",
+      "sha256": "fb152fcb4b45331f75e6420ec16cf1863fef88bf429642a9cd4c88075aa5c9d9",
+      "disposition": "documentation",
+      "reason": "Links the official page of every operation and says how CI starts the script. No behavior changes.",
       "models": []
     },
     {
@@ -112,6 +126,13 @@
       "sha256": "bd37229267e94b20a76115f08845f2341f97cde67d89d65302f61747639d4480",
       "disposition": "documentation",
       "reason": "Says how CI starts the script and links the official pages of the operations. No behavior changes.",
+      "models": []
+    },
+    {
+      "path": "docs/ci.md",
+      "sha256": "9cc5384a252f4ca85a39215df6370850a670410b09c7b7d74b829dc4837e80b9",
+      "disposition": "documentation",
+      "reason": "States the current shards and why the catalog has five.",
       "models": []
     },
     {
@@ -434,6 +455,25 @@
       "disposition": "test-support",
       "reason": "The service script also reads its state through the API reference, and in the console where it did not. No simulator code changes.",
       "models": []
+    },
+    {
+      "path": "test/e2e/push_messaging.py",
+      "sha256": "390d61142e3cc6e23bfd0d777b9b8a244f8249e0cb830b0c0f9520b01c5d224d",
+      "disposition": "modeled",
+      "reason": "The service script also reads the channels and the delivery records in the console and through the API reference. No simulator code changes.",
+      "models": [
+        {
+          "id": "PushLocalSink",
+          "properties": [
+            "SuccessOnlyWhenEnabled",
+            "RecordsBounded",
+            "RefusedChangesNothing",
+            "RegionIsolation",
+            "NoOrphans"
+          ],
+          "limits": "The finite model checks delivery status against the channel state at send time, the retention bound of local delivery records, that denied, invalid or missing-project requests change nothing, Region isolation and the removal of channels and records with their project. It abstracts the HTTP wire, credential completeness, payload rendering, pagination, SQLite and the console, which the Go tests in internal/aws/catalog/pinpoint_push_test.go and internal/server/push_sink_test.go and the boto3 script test/e2e/push_messaging.py exercise."
+        }
+      ]
     },
     {
       "path": "test/e2e/scalar_reference.py",
