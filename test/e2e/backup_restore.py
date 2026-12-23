@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 from aws_catalog import Team, refused
+from scalar_reference import Reference
 
 ROLE = 'arn:aws:iam::000000000000:role/backup'
 
@@ -64,6 +65,10 @@ def main():
             described = backup.describe_restore_job(RestoreJobId=restored['RestoreJobId'])
             assert described['Status'] == 'COMPLETED', described
             assert count_rows(query, 'metrics', 'cpu_sdk') == 3
+            with Reference(team, pw) as reference:
+                [seen] = reference.rest('backup', 'ListRecoveryPointsByBackupVault', 'GET', '/backup-vaults/{backupVaultName}/recovery-points',
+                                        {'backupVaultName': 'vault-a'})['RecoveryPoints']
+                assert (seen['RecoveryPointArn'], seen['Status'], seen['ResourceArn']) == (point, 'COMPLETED', table), seen
             with pw.chromium.launch(chromium_sandbox=os.environ.get('CHROMIUM_NO_SANDBOX') != '1', executable_path=os.environ.get('CHROMIUM_EXECUTABLE')) as browser:
                 ctx = browser.new_context(service_workers='block', viewport={'width': 1440, 'height': 960})
                 outside, errors = [], []

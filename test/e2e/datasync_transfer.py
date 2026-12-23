@@ -8,6 +8,7 @@ import time
 
 from botocore.config import Config
 from aws_catalog import Team, refused
+from scalar_reference import Reference
 
 S3 = Config(request_checksum_calculation='when_required', response_checksum_validation='when_required',
             s3={'addressing_style': 'path'})
@@ -83,6 +84,9 @@ def main():
             assert done['FilesVerified'] == len(copied) and done['BytesWritten'] == sum(map(len, copied.values())), done
             want = {'backup/' + k.removeprefix('photos/'): v for k, v in copied.items()}
             assert destination(s3) == {**before, **want}
+            with Reference(team) as reference:
+                seen = reference.target('datasync', 'DescribeTaskExecution', {'TaskExecutionArn': queued})
+                assert (seen['Status'], seen['FilesTransferred'], seen['BytesWritten']) == ('SUCCESS', len(copied), done['BytesWritten']), seen
 
             # A changed source object is the only one copied by the next run.
             s3.put_object(Bucket='ds-e2e-src', Key='photos/2025/img-0.jpg', Body=b'edited')

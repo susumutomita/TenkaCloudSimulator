@@ -6,10 +6,13 @@ stopped first, and a requested rollback must report that nothing can be
 rolled back. The script waits for real time, restarts the process in the
 middle and cleans up. It is run by hand; no CI step runs it.
 """
+import re
 import tempfile
 import time
 
 from aws_catalog import Team, refused
+from aws_catalog_console import expect_record
+from scalar_reference import Reference
 
 ROLE = 'arn:aws:iam::000000000000:role/deploy'
 REVISION = {'revisionType': 'S3', 's3Location': {'bucket': 'artifacts', 'key': 'web.zip', 'bundleType': 'zip'}}
@@ -72,6 +75,16 @@ def main():
             assert sdk.list_deployments(includeOnlyStatuses=['Failed'])['deployments'] == [first]
             infos = sdk.batch_get_deployments(deploymentIds=[first, third])['deploymentsInfo']
             assert [i['status'] for i in infos] == ['Failed', 'Stopped'], infos
+            # The API reference and the console read the same deployments.
+            with Reference(team) as reference:
+                seen = reference.target('codedeploy', 'GetDeployment', {'deploymentId': first})['deploymentInfo']
+                assert (seen['deploymentId'], seen['status'], seen['errorInformation']['code']) == (first, 'Failed', 'NO_INSTANCES'), seen
+                with reference.console('AWS CodeDeploy') as page:
+                    page.get_by_role('button', name=re.compile('^Application')).click()
+                    page.get_by_role('option', name='web', exact=True).click()
+                    page.get_by_role('radio', name='prod', exact=True).click()
+                    expect_record(page, {'Deployment ID': first, 'Status': 'Failed', 'Error code': 'NO_INSTANCES'})
+                    expect_record(page, {'Deployment ID': third, 'Status': 'Stopped', 'Error code': '-'})
             info = sdk.get_deployment_group(applicationName='web', deploymentGroupName='prod')['deploymentGroupInfo']
             assert info['deploymentGroupId'] == group and info['lastAttemptedDeployment']['deploymentId'] == third, info
             assert 'lastSuccessfulDeployment' not in info

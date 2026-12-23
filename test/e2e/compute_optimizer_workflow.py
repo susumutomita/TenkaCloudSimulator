@@ -12,6 +12,7 @@ from botocore.exceptions import ClientError
 from playwright.sync_api import expect, sync_playwright
 from aws_catalog import Team
 from compute_optimizer import BATCH, TOKYO, WEB, recommendations_flags
+from scalar_reference import Reference
 
 
 def choose(page, label, option):
@@ -94,6 +95,10 @@ def main():
             assert arns(reader.get_ec2_instance_recommendations(filters=[{'name': 'Finding', 'values': ['Underprovisioned']}])) == [BATCH]
             cpu = listed['instanceRecommendations'][0]['utilizationMetrics'][0]
             assert cpu == {'name': 'Cpu', 'statistic': 'Maximum', 'value': 40.125}, cpu
+            with Reference(team, pw) as reference:
+                assert reference.target('compute-optimizer', 'GetEnrollmentStatus', {})['status'] == 'Active'
+                seen = reference.target('compute-optimizer', 'GetEC2InstanceRecommendations', {})
+                assert arns(seen) == [WEB, BATCH] and seen['instanceRecommendations'][0]['utilizationMetrics'][0] == cpu, seen
             # Regions and teams are isolated: neither Tokyo nor the other team's process opted in.
             tokyo = team.client('compute-optimizer', region='ap-northeast-1')
             refused(tokyo.get_ec2_instance_recommendations, 'OptInRequiredException', 403)
