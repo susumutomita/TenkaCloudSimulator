@@ -6693,7 +6693,9 @@
         "internal/aws/catalog/healthlake_jobs.go",
         "internal/aws/catalog/healthlake_search.go",
         "internal/aws/catalog/healthlake_test.go",
-        "internal/aws/catalog/healthlake_types.go"
+        "internal/aws/catalog/healthlake_types.go",
+        "internal/aws/catalog/rtbfabric.go",
+        "internal/aws/rtb_responder.go"
       ],
       "mutants": [
         {

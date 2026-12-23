@@ -265,6 +265,11 @@ type Config struct {
 	// AppSyncLambda is the trusted native Lambda composition of AWS AppSync
 	// direct Lambda resolvers. nil refuses a query of an API with resolvers.
 	AppSyncLambda *AppSyncLambda
+	// RTBResponder delivers one RTB Fabric bid request to the endpoint of a
+	// responder gateway and writes its answer. When it wrote nothing it returns
+	// the status and the reason: 408 when the responder missed the limit and 503
+	// when the request could not be delivered. nil delivers none.
+	RTBResponder func(w http.ResponseWriter, r *http.Request, f RTBForward) (int, string)
 }
 
 // binding joins one reviewed specification with its official model.
@@ -1153,7 +1158,7 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 				return nil, fmt.Errorf("catalog %s resource %s references unknown kind %s", spec.Model, res.Kind, ref.kind)
 			}
 		}
-		if res.Parent != "" && spec.resource(res.Parent) == nil {
+		if res.Parent != "" && spec.resource(res.Parent) == nil || res.AlsoParent != "" && (res.Parent == "" || spec.resource(res.AlsoParent) == nil) {
 			return nil, fmt.Errorf("catalog %s resource %s has an unknown parent", spec.Model, res.Kind)
 		}
 		if !strings.HasPrefix(res.ARN, "arn:{partition}:") || res.ARNMember == "" && res.NameMember == "" && res.IDMember == "" {
@@ -1352,7 +1357,7 @@ func credentialService(r *http.Request) string {
 
 // ServeHTTP decodes, authorizes, executes and encodes one catalog request.
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) || e.serveAppSyncQuery(w, r) || e.serveEFSFiles(w, r) || e.serveGrafanaPanel(w, r) || e.serveHealthLake(w, r) {
+	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) || e.serveAppSyncQuery(w, r) || e.serveEFSFiles(w, r) || e.serveGrafanaPanel(w, r) || e.serveHealthLake(w, r) || e.serveRTBTraffic(w, r) {
 		return
 	}
 	if b := e.queryBinding(r); b != nil {

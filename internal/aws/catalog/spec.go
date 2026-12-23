@@ -255,6 +255,11 @@ type Resource struct {
 	// member holding the parent's identifier.
 	Parent       string
 	ParentMember string
+	// AlsoParent names a second kind whose resources can be the parent, for
+	// children that one operation set serves under both (the links of
+	// requester and responder gateways). The identifiers of the two kinds must
+	// not collide.
+	AlsoParent string
 	// Generate assigns stored members at creation. Values starting with $
 	// are generators: $arn, $id, $name, $now, $account, $region, $parentArn,
 	// $parentId, $parentName. Other values are stored literally.

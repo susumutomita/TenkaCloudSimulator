@@ -39,7 +39,7 @@ func LocalPipes(gateway func() *Gateway) *catalog.PipesServices {
 			if err != nil {
 				return refuse("is not a function of this Region and account.")
 			}
-			result, err := gateway().runLambda(ctx, region, name, event, 0, func(tx *sql.Tx) error {
+			result, err := gateway().runLambda(ctx, region, name, event, 0, 0, func(tx *sql.Tx) error {
 				allowed, err := pipesRole(ctx, tx, roleARN)
 				if err == nil && !allowed("lambda:InvokeFunction", function) {
 					err = &catalog.EventDeliveryFailure{Reason: "The pipe's role is not allowed to perform lambda:InvokeFunction on " + function + "."}

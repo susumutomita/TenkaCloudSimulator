@@ -775,6 +775,9 @@ func (q *request) parentRow(res *Resource) (*row, error) {
 		q.ancestorRow = &ancestor
 	}
 	found, err := find(q.e.store.db, q.b.spec.Model, q.region, parentRes.Kind, ancestorID, identifier)
+	if errors.Is(err, sql.ErrNoRows) && res.AlsoParent != "" {
+		found, err = find(q.e.store.db, q.b.spec.Model, q.region, res.AlsoParent, "", identifier)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		if q.op.AuthorizeChain && q.ancestorRow != nil {
 			if err := q.authorize(q.ancestorRow.ARN); err != nil {
@@ -2095,7 +2098,7 @@ func (q *request) commit(change func(*sql.Tx) error) error {
 func (q *request) children(res *Resource) []string {
 	var kinds []string
 	for _, child := range q.b.spec.Resources {
-		if child.Parent == res.Kind {
+		if child.Parent == res.Kind || child.AlsoParent == res.Kind {
 			kinds = append(kinds, child.Kind)
 		}
 	}

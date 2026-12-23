@@ -13,16 +13,36 @@
   {"op": "tag_resource", "args": {"resourceArn": "arn:aws:rtbfabric:us-east-1:000000000000:gateway/${req}", "tags": {"k": "v"}}},
   {"op": "untag_resource", "args": {"resourceArn": "arn:aws:rtbfabric:us-east-1:000000000000:gateway/${req}", "tagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "arn:aws:rtbfabric:us-east-1:000000000000:gateway/${req}"}, "expect": {"tags": {"team": "a"}}},
-  {"op": "create_link", "args": {"gatewayId": "${req}", "peerGatewayId": "${resp}", "logSettings": {"applicationLogs": {"sampling": {"errorLog": 1, "filterLog": 1}}}}, "error": "UnknownOperationException", "status": 501}
+  {"op": "create_link", "args": {"gatewayId": "${req}", "peerGatewayId": "${resp}", "httpResponderAllowed": true, "attributes": {"customerProvidedId": "ssp-1"}, "tags": {"team": "a"}, "logSettings": {"applicationLogs": {"sampling": {"errorLog": 1, "filterLog": 1}}}}, "save": {"link": "linkId"}, "expect": {"status": "REQUESTED", "direction": "REQUEST", "peerGatewayId": "${resp}"}},
+  {"op": "create_link", "args": {"gatewayId": "${resp}", "peerGatewayId": "${req}", "logSettings": {"applicationLogs": {"sampling": {"errorLog": 1, "filterLog": 1}}}}, "error": "ValidationException", "status": 400},
+  {"op": "create_link", "args": {"gatewayId": "${req}", "peerGatewayId": "${req}", "logSettings": {"applicationLogs": {"sampling": {"errorLog": 1, "filterLog": 1}}}}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "create_link", "args": {"gatewayId": "${req}", "peerGatewayId": "${resp}", "attributes": {"responderErrorMasking": [{"httpCode": "5XX", "action": "NO_BID", "loggingTypes": ["NONE"]}]}, "logSettings": {"applicationLogs": {"sampling": {"errorLog": 1, "filterLog": 1}}}}, "error": "ValidationException", "status": 400},
+  {"op": "accept_link", "args": {"gatewayId": "${req}", "linkId": "${link}", "logSettings": {"applicationLogs": {"sampling": {"errorLog": 1, "filterLog": 1}}}}, "error": "ValidationException", "status": 400},
+  {"op": "accept_link", "args": {"gatewayId": "${resp}", "linkId": "${link}", "attributes": {"customerProvidedId": "dsp-1"}, "logSettings": {"applicationLogs": {"sampling": {"errorLog": 1, "filterLog": 1}}}}, "expect": {"status": "ACTIVE", "direction": "RESPONSE", "attributes.customerProvidedId": "dsp-1"}},
+  {"op": "accept_link", "args": {"gatewayId": "${resp}", "linkId": "${link}", "logSettings": {"applicationLogs": {"sampling": {"errorLog": 1, "filterLog": 1}}}}, "error": "ConflictException", "status": 409},
+  {"op": "create_link", "args": {"gatewayId": "${req}", "peerGatewayId": "${resp}", "logSettings": {"applicationLogs": {"sampling": {"errorLog": 1, "filterLog": 1}}}}, "save": {"second": "linkId"}},
+  {"op": "create_link", "args": {"gatewayId": "${req}", "peerGatewayId": "${resp}", "logSettings": {"applicationLogs": {"sampling": {"errorLog": 1, "filterLog": 1}}}}, "error": "ServiceQuotaExceededException", "status": 402},
+  {"op": "reject_link", "args": {"gatewayId": "${resp}", "linkId": "${second}"}, "expect": {"status": "REJECTED"}},
+  {"op": "list_links", "args": {"gatewayId": "${req}"}, "expect": {"links#count": 2, "links[0].status": "ACTIVE", "links[1].status": "REJECTED"}},
+  {"op": "delete_link", "args": {"gatewayId": "${resp}", "linkId": "${second}"}, "expect": {"linkId": "${second}", "status": "DELETED"}},
+  {"op": "get_link", "args": {"gatewayId": "${req}", "linkId": "${second}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "update_link", "args": {"gatewayId": "${req}", "linkId": "${link}", "logSettings": {"applicationLogs": {"sampling": {"errorLog": 50, "filterLog": 0}}}}, "expect": {"linkId": "${link}", "status": "ACTIVE"}},
+  {"op": "tag_resource", "args": {"resourceArn": "arn:aws:rtbfabric:us-east-1:000000000000:gateway/${resp}/link/${link}", "tags": {"side": "dsp"}}},
+  {"op": "get_requester_gateway", "args": {"gatewayId": "${req}"}, "expect": {"activeLinksCount": 1, "totalLinksCount": 1}},
+  {"op": "delete_responder_gateway", "args": {"gatewayId": "${resp}"}, "error": "ValidationException", "status": 400},
+  {"op": "update_link_module_flow", "args": {"clientToken": "fixture-5", "gatewayId": "${req}", "linkId": "${link}", "modules": []}, "error": "UnknownOperationException", "status": 501}
  ],
  "isolation": [
   {"op": "list_requester_gateways", "args": {}, "expect": {"gatewayIds#count": 0}}
  ],
  "after_restart": [
   {"op": "get_requester_gateway", "args": {"gatewayId": "${req}"}, "expect": {"description": "updated"}},
-  {"op": "get_responder_gateway", "args": {"gatewayId": "${resp}"}, "expect": {"port": 8443}}
+  {"op": "get_responder_gateway", "args": {"gatewayId": "${resp}"}, "expect": {"port": 8443}},
+  {"op": "get_link", "args": {"gatewayId": "${req}", "linkId": "${link}"}, "expect": {"status": "ACTIVE", "direction": "REQUEST", "attributes.customerProvidedId": "ssp-1", "tags": {"team": "a"}, "logSettings.applicationLogs.sampling.errorLog": 50.0}},
+  {"op": "get_link", "args": {"gatewayId": "${resp}", "linkId": "${link}"}, "expect": {"status": "ACTIVE", "direction": "RESPONSE", "tags": {"side": "dsp"}, "logSettings.applicationLogs.sampling.errorLog": 1.0}}
  ],
  "cleanup": [
+  {"op": "delete_link", "args": {"gatewayId": "${req}", "linkId": "${link}"}, "expect": {"status": "DELETED"}},
   {"op": "delete_requester_gateway", "args": {"gatewayId": "${req}"}, "expect": {"status": "DELETED"}},
   {"op": "delete_responder_gateway", "args": {"gatewayId": "${resp}"}, "expect": {"status": "DELETED"}},
   {"op": "list_responder_gateways", "args": {}, "expect": {"gatewayIds#count": 0}}
