@@ -866,9 +866,6 @@ func TestAStackWithAContainerImage(t *testing.T) {
 	c, dir := tideContainers(t, cloud)
 	routes := c.routes
 	repository := tideRegistry + ":45489/tides"
-	if w := operatorCall(t, routes, tideStack(repository)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Start the simulator with --aws-lambda-engine") {
-		t.Errorf("before the simulator serves functions: %d %s", w.Code, w.Body)
-	}
 	routes.ServeOwned(http.NotFoundHandler(), "secret")
 	for name, want := range map[string]string{repository + "x": "the registry does not have it", "docker.io/tides": "not in an Amazon ECR repository of this account"} {
 		if w := operatorCall(t, routes, tideStack(name)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "the source image "+name+":low is not usable") || !strings.Contains(w.Body.String(), want) {
@@ -917,13 +914,19 @@ func TestAStackWithAContainerImage(t *testing.T) {
 	if reply := egress.reply(tideSession, testEnvironment); reply.Refused != "failed" || !strings.Contains(fmt.Sprint(reply), "256 events of container images wait already") {
 		t.Errorf("%+v", reply)
 	}
-	// Without an engine the reason is clear, unless a condition decides later.
-	routes.provisioner.images = nil
-	if w := operatorCall(t, routes, tideStack(repository)); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "--aws-lambda-engine") {
-		t.Errorf("%d %s", w.Code, w.Body)
-	}
-	if changed, err := routes.provisioner.prepareImages(t.Context(), "us-east-1", []provision.ImageFunction{{}}); changed || err != nil {
-		t.Errorf("%v, %v", changed, err)
+}
+
+func TestWithoutAnEngineTheEmulatorKeepsAContainerImage(t *testing.T) {
+	cloud, _ := newTideStackCloud(t)
+	routes := provisioningRoutes(t, cloud.fakeEmulator)
+	routes.ServeOwned(http.NotFoundHandler(), "secret")
+	for name, config := range map[string]string{"an image that does not exist": "", "a setting that depends on the stack": `"ImageConfig":{"Command":[{"Fn::GetAtt":["Other","Arn"]}]},`} {
+		form := tideStack(tideRegistry + ":45489/none")
+		form.Set("TemplateBody", strings.Replace(form.Get("TemplateBody"), `"MemorySize"`, config+`"MemorySize"`, 1))
+		if w := operatorCall(t, routes, form); w.Code != http.StatusOK || cloud.stack.Get("TemplateBody") != form.Get("TemplateBody") {
+			t.Errorf("%s: %d %s, sent %v", name, w.Code, w.Body, cloud.stack)
+		}
+		cloud.change(func() { cloud.stack = nil })
 	}
 }
 

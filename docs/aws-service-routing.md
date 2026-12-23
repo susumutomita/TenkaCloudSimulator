@@ -761,7 +761,8 @@ in the emulator.
 The AWS Emulator accepts a function with `PackageType: Image`, and every
 invocation then fails with `InvalidRuntimeException`. If Tenka may `provision`
 `AWS::Lambda::Function`, it can run these images with a local container engine.
-This is off by default, and the simulator needs no engine without it.
+This is off by default, and the simulator needs no engine without it. A stack
+with such a function then goes to the emulator without a change for the image.
 
 ```sh
 --aws-sdk-dir /path/to/new/profile \

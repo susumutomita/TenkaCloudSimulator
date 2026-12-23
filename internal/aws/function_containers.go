@@ -692,12 +692,6 @@ func (e *localEmulator) identity(ctx context.Context, region string, as signer) 
 func (s *stackProvisioner) prepareImages(ctx context.Context, region string, functions []provision.ImageFunction) (bool, error) {
 	changed := false
 	for _, f := range functions {
-		if s.images == nil || s.egress == nil {
-			if f.Certain {
-				return false, errors.New("the AWS Emulator cannot run the container image of a function. Start the simulator with --aws-lambda-engine")
-			}
-			continue // The emulator decides when it knows the condition.
-		}
 		if f.URI != "" && f.Architecture != "" {
 			name := f.URI
 			if f.Pin.Name == name {
