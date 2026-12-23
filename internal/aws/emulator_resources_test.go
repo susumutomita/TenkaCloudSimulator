@@ -524,7 +524,7 @@ func TestAListWaitsForAChange(t *testing.T) {
 		defer server.Close()
 		routes := delegatedToEmulator(&localEmulator{host: server.Listener.Addr().String(), key: "EMULATORONLY", secret: "synthetic", transport: server.Client().Transport.(*http.Transport)})
 		routes.stacks = &routedStacks{}
-		finish, err := tc.lock(routes).write(t.Context())
+		finish, err := tc.lock(routes).write(briefly(t))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -634,7 +634,7 @@ func TestAListStopsWaitingAtItsDeadline(t *testing.T) {
 	for service, tc := range changeLocks {
 		routes := delegatedToEmulator(resourceEmulator(t, nil))
 		routes.stacks = &routedStacks{}
-		finish, err := tc.lock(routes).write(t.Context())
+		finish, err := tc.lock(routes).write(briefly(t))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -693,7 +693,7 @@ func TestEmulatorResourcesEndWithTheRequest(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if calls.Add(1) == 2 {
 			cancel()
-			<-r.Context().Done()
+			left(t, r)
 			return
 		}
 		_, _ = io.WriteString(w, functionPage("a", 1, "a"))

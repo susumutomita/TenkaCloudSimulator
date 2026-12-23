@@ -436,6 +436,13 @@ func soon[T any](t *testing.T, what string, values <-chan T) (value T) {
 	return value
 }
 
+// briefly bounds a call that would wait without end if a turn got lost.
+func briefly(t *testing.T) context.Context {
+	ctx, done := context.WithTimeout(t.Context(), 10*time.Second)
+	t.Cleanup(done)
+	return ctx
+}
+
 // repaired waits until nothing is left to put back.
 func (d readingDesk) repaired() {
 	d.t.Helper()
@@ -1596,10 +1603,12 @@ func TestASignInHoldsItsUserUntilItHasTheCode(t *testing.T) {
 func TestSignInsOfOneUserRunAfterEachOther(t *testing.T) {
 	d := openReadingDesk(t)
 	user := libraryPool + " " + libraryReader
-	release, err := d.signIn.hold(t.Context(), user)
+	release, err := d.signIn.hold(briefly(t), user)
 	if err != nil {
 		t.Fatal(err)
 	}
+	release = sync.OnceFunc(release)
+	defer release()
 	login := d.begin(libraryQuery())
 	request := hostedACSRequest(login, d.idp.signedAssertionForm(t, login, "", saml.NameID{Value: "reader-1"}, nil))
 	done := make(chan *httptest.ResponseRecorder, 1)
@@ -1609,7 +1618,7 @@ func TestSignInsOfOneUserRunAfterEachOther(t *testing.T) {
 		t.Fatalf("the second sign-in did not wait: %d", w.Code)
 	case <-time.After(50 * time.Millisecond):
 	}
-	other, err := d.signIn.hold(t.Context(), user+"2")
+	other, err := d.signIn.hold(briefly(t), user+"2")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1621,10 +1630,11 @@ func TestSignInsOfOneUserRunAfterEachOther(t *testing.T) {
 	if returned(t, soon(t, "the second sign-in", done)).Get("code") == "" || d.imports != 0 || d.sources()[0] != "guard PreAuthentication_Authentication" || len(d.signIn.busy) != 0 {
 		t.Fatalf("%d imports, ran %v", d.imports, d.sources())
 	}
-	if release, err = d.signIn.hold(t.Context(), user); err != nil {
+	again, err := d.signIn.hold(briefly(t), user)
+	if err != nil {
 		t.Fatal(err)
 	}
-	defer release()
+	defer again()
 	gone, leave := context.WithCancel(t.Context())
 	leave()
 	if _, err := d.signIn.hold(gone, user); !errors.Is(err, context.Canceled) {

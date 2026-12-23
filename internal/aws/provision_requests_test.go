@@ -111,7 +111,7 @@ func TestAnAnswerMeetsAShortTimeout(t *testing.T) {
 			}
 			first = false
 			s.mu.Unlock()
-			<-r.Context().Done()
+			left(t, r)
 			s.mu.Lock()
 			return true
 		})
@@ -362,7 +362,7 @@ func TestAWaitEndsWithTheLastCompleteAnswer(t *testing.T) {
 		if attempts++; attempts == 1 {
 			return errForeign
 		}
-		<-ctx.Done()
+		soon(t, "the end of an attempt", ctx.Done())
 		return errUnread
 	})
 	if err != errForeign || attempts != 2 {

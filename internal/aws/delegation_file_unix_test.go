@@ -71,7 +71,7 @@ func TestAPipeInPlaceOfAnInputKeepsNobodyWaiting(t *testing.T) {
 			t.Errorf("%s: the reader waits for a writer", name)
 		}
 		close(stop)
-		<-stopped
+		soon(t, "the end of the exchanges", stopped)
 		for waiting := true; waiting; {
 			// Let a blocked open return, so that the folder can be removed.
 			if writer, err := os.OpenFile(path+".pipe", os.O_WRONLY|syscall.O_NONBLOCK, 0); err == nil {

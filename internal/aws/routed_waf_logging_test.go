@@ -332,14 +332,10 @@ func TestRoutedWAFLoggingConcurrentChange(t *testing.T) {
 	go func() {
 		done <- e.deleteRoutedWAFLog(t.Context(), "us-east-1", routedTestWAFConfig())
 	}()
-	select {
-	case err := <-done:
-		t.Fatalf("first mutation ended before owner read: %v", err)
-	case <-entered:
-	}
-	_, err := e.createRoutedWAFLog(t.Context(), "us-east-1", routedTestWAFConfig(), false)
+	soon(t, "the read of the first mutation", entered)
+	_, err := e.createRoutedWAFLog(briefly(t), "us-east-1", routedTestWAFConfig(), false)
 	close(release)
-	if first := <-done; first != nil || err == nil || calls.Load() != 1 {
+	if first := soon(t, "the first mutation", done); first != nil || err == nil || calls.Load() != 1 {
 		t.Fatal("overlapping requests were not isolated")
 	}
 }
