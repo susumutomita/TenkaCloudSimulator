@@ -56,6 +56,19 @@ CREATE TABLE IF NOT EXISTS swf_tasks(
 	to_start TEXT NOT NULL, to_close TEXT NOT NULL, start_to_close TEXT NOT NULL, heartbeat TEXT NOT NULL,
 	FOREIGN KEY(region, domain, run_id) REFERENCES swf_executions(region, domain, run_id) ON DELETE CASCADE);
 CREATE INDEX IF NOT EXISTS swf_task_queue ON swf_tasks(region, domain, kind, task_list, started_event, priority DESC, seq);
+CREATE TABLE IF NOT EXISTS swf_timers(
+	region TEXT NOT NULL, domain TEXT NOT NULL, run_id TEXT NOT NULL, timer_id TEXT NOT NULL,
+	started_event INTEGER NOT NULL, fire_ms INTEGER NOT NULL,
+	PRIMARY KEY(region, domain, run_id, timer_id),
+	FOREIGN KEY(region, domain, run_id) REFERENCES swf_executions(region, domain, run_id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS swf_activity_cancels(
+	token TEXT PRIMARY KEY REFERENCES swf_tasks(token) ON DELETE CASCADE, requested_event INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS swf_children(
+	region TEXT NOT NULL, domain TEXT NOT NULL, run_id TEXT NOT NULL,
+	parent_workflow_id TEXT NOT NULL, parent_run_id TEXT NOT NULL, initiated_event INTEGER NOT NULL, started_event INTEGER NOT NULL,
+	PRIMARY KEY(region, domain, run_id),
+	FOREIGN KEY(region, domain, run_id) REFERENCES swf_executions(region, domain, run_id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS swf_children_of ON swf_children(region, domain, parent_run_id);
 `
 
 // Simulator bounds. They are local choices, not AWS quotas, except where the
@@ -66,6 +79,8 @@ const (
 	swfMaxExecutions           = 5000
 	swfMaxEvents               = 25000
 	swfMaxOpenActivities       = 1000
+	swfMaxOpenTimers           = 1000
+	swfMaxOpenChildren         = 1000
 	swfMaxTags                 = 50
 	swfPageDefault             = 1000
 	swfTokenLifetime           = 24 * time.Hour
@@ -98,13 +113,13 @@ var simpleWorkflow = &Service{
 	Bounds: []string{
 		"All 39 official operations are bound. Domains, workflow types, activity types, domain tags, workflow executions, decision tasks and activity tasks are stored in the team's SQLite database, per Region, and survive a restart. There is no background worker: task, execution and retention deadlines are settled against the engine clock whenever the affected domain or execution is next read or written.",
 		"PollForDecisionTask and PollForActivityTask answer at once. They never hold the connection for the documented 60 seconds: with no task queued they return the documented empty result (an empty taskToken). Decision tasks are matched to the polled task list by priority (higher first) and then in scheduling order.",
-		"RespondDecisionTaskCompleted supports the ScheduleActivityTask, RecordMarker, CompleteWorkflowExecution, FailWorkflowExecution and CancelWorkflowExecution decisions. Any other decision type (timers, child workflows, external signals and cancellations, continue-as-new, Lambda tasks, RequestCancelActivityTask), a sticky taskList and taskListScheduleToStartTimeout are refused with ValidationException before anything is recorded, and a close decision must be the last decision. Because RequestCancelActivityTask is unsupported, an activity heartbeat always reports cancelRequested=false.",
-		"Timeouts are enforced when next observed: the execution timeout (at most one year), the decision task StartToClose timeout, and the activity ScheduleToStart, ScheduleToClose, StartToClose and heartbeat timeouts, each recorded as the documented history event at its deadline. The decision ScheduleToStart timeout is not enforced. A heartbeat timeout is applied only when one is set on the type or the decision.",
+		"RespondDecisionTaskCompleted supports every decision type except ScheduleLambdaFunction: activity tasks and their cancellation, timers, markers, signals and cancel requests to another execution of the same domain, child workflow executions, continue-as-new, and the three close decisions. ScheduleLambdaFunction, a sticky taskList and taskListScheduleToStartTimeout are refused with ValidationException before anything is recorded, and a close decision must be the last decision.",
+		"Timeouts and timers are applied when next observed: a timer, the execution timeout (at most one year), the decision task StartToClose timeout, and the activity ScheduleToStart, ScheduleToClose, StartToClose and heartbeat timeouts, each recorded as the documented history event at its deadline. The decision ScheduleToStart timeout is not enforced. A heartbeat timeout is applied only when one is set on the type or the decision.",
 		"A closed execution is kept for the domain's workflowExecutionRetentionPeriodInDays (0 or NONE deletes it as soon as it closes) and is then removed on the next access. Events that arrive while a decision task is open are held and a new decision task is scheduled when it completes; a close decision made while such events are pending records the documented UNHANDLED_DECISION failure event instead of closing the execution.",
 		"Deprecating a domain makes every type in it report DEPRECATED, and undeprecating it restores each type's own status (the official page does not say how types are restored; this is the simulator's choice). Registering a type in a deprecated domain answers ValidationException because the operation models no domain-deprecated fault. Starting an execution in a deprecated domain answers TypeDeprecatedFault.",
 		"The domain is authorized on both published ARN forms, arn:aws:swf::ACCOUNT:/domain/NAME (the service authorization reference, no Region) and arn:aws:swf:REGION:ACCOUNT:/domain/NAME (the Developer Guide); an Allow on the Region form for the request's Region or on the Region-less form grants, and an explicit deny on either wins. The Region-less form names no Region, so an Allow on it grants the domain in every Region (the simulator's reading of the authorization reference, not verified against AWS), while the domains themselves are isolated per Region. Each operation is authorized as swf:<Operation> on the domain, RegisterDomain on the domain being registered and ListDomains on arn:aws:swf::ACCOUNT:/domain/* or on the model's form arn:aws:swf::ACCOUNT:domain/*. Task tokens are authorized on the domain that issued them. IAM condition keys (swf:name, swf:taskList.name, tag filters and similar) are not evaluated. An IAM denial answers OperationNotPermittedFault, which every operation models for a caller without sufficient permissions, with HTTP 400, the status the API reference lists for these faults. The same swf:<Decision> actions are evaluated for each decision of RespondDecisionTaskCompleted; a refused decision records the matching failed event with cause OPERATION_NOT_PERMITTED instead of running.",
-		"The bounds are 100 domains per Region, 10000 workflow types and 10000 activity types per domain, 25000 history events per execution (at the 25000th event the execution is terminated with cause EVENT_LIMIT_EXCEEDED), 1000 open activity tasks per execution (the ScheduleActivityTask failure cause OPEN_ACTIVITIES_LIMIT_EXCEEDED) and 50 tags per domain (the TagResource documentation). AWS documents 100,000 open executions per domain; the simulator keeps at most 5000 executions per domain, retained closed ones included. How AWS answers the call that reaches the event limit is unverified: here that call returns success. Pagination tokens are bound to the operation, Region and filters, expire after 24 hours, are unsigned, and pages hold at most 1000 items (the model's maximum; also the default).",
-		"The workflow execution lambdaRole and childPolicy are stored and returned but have no effect: no child workflow or Lambda task can be started. Visibility reads are exact rather than eventually consistent, counts are never truncated, and ListOpen/ListClosed accept at most one of the executionFilter, typeFilter, tagFilter and closeStatusFilter.",
+		"The bounds are 100 domains per Region, 10000 workflow types and 10000 activity types per domain, 25000 history events per execution (at the 25000th event the execution is terminated with cause EVENT_LIMIT_EXCEEDED), 1000 open activity tasks, 1000 open timers and 1000 open child executions per execution (the failure causes OPEN_ACTIVITIES_LIMIT_EXCEEDED, OPEN_TIMERS_LIMIT_EXCEEDED and OPEN_CHILDREN_LIMIT_EXCEEDED) and 50 tags per domain (the TagResource documentation). AWS documents 100,000 open executions per domain; the simulator keeps at most 5000 executions per domain, retained closed ones included. How AWS answers the call that reaches the event limit is unverified: here that call returns success. Pagination tokens are bound to the operation, Region and filters, expire after 24 hours, are unsigned, and pages hold at most 1000 items (the model's maximum; also the default).",
+		"The childPolicy of an execution that is terminated or times out is applied to its open child executions. The lambdaRole is stored and returned but has no effect, because no Lambda task can be scheduled. Visibility reads are exact rather than eventually consistent, counts are never truncated, and ListOpen/ListClosed accept at most one of the executionFilter, typeFilter, tagFilter and closeStatusFilter.",
 	},
 }
 

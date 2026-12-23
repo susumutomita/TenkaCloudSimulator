@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "base_sha": "d440743d7eef5fb9649652c3b93684290da8adf6",
+  "base_sha": "60089c2c63cc0fe00750d6407d648edb1afef975",
   "changes": [
     {
       "path": "README.md",
-      "sha256": "702c539bb0b9c828a50d96447e87fe9262fc2938d3b6d01ec46d68b3a0039107",
+      "sha256": "66bdd0192f2d47a0bfe7a6e32ca2af47b9f6fcd5c0f2da537abb3764570da926",
       "disposition": "documentation",
       "reason": "Says that the API reference fills in the service of a request.",
       "models": []
@@ -18,7 +18,7 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "b9e21573234bb91636ec6420b3f2ceff58b8ee477f3c30e2f50e2ac528c848b7",
+      "sha256": "aa0e4515f2d5b048f32a9cd5c139f9405c6cec17d1bc0643ef334e790e9df91f",
       "disposition": "documentation",
       "reason": "States the values that the REST references fill in.",
       "models": []
