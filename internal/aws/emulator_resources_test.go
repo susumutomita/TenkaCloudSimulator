@@ -171,15 +171,15 @@ func TestEmulatorResourcesListEachService(t *testing.T) {
 		}},
 		"cognito-idp": {map[string]string{
 			askPools: `{"UserPools":[{"Id":"us-east-1_A","Name":"readers","CreationDate":` + seconds + `.123,"LastModifiedDate":` + seconds + `}],"NextToken":"u2"}`,
-			`cognito-idp@us-east-1 1.1 AWSCognitoIdentityProviderService.ListUserPools {"MaxResults":60,"NextToken":"u2"}`: `{"UserPools":[{"Id":"us-east-1_B","Name":"readers"}]}`,
+			`cognito-idp@us-east-1 1.1 AWSCognitoIdentityProviderService.ListUserPools {"MaxResults":60,"NextToken":"u2"}`: `{"UserPools":[{"Id":"us-west-2_C","Name":"western"},{"Id":"us-east-1_B","Name":"readers"}]}`,
 		}, []any{
 			map[string]any{"name": "readers", "id": "us-east-1_A", "created": "2026-12-01T00:00:00.123Z", "modified": day},
 			map[string]any{"name": "readers", "id": "us-east-1_B", "created": "", "modified": ""},
 		}},
 		"codebuild": {map[string]string{
-			askProjects: `{"projects":["gone","bind","cut"],"nextToken":"t2"}`,
+			askProjects: `{"projects":["gone","bind","cut","west"],"nextToken":"t2"}`,
 			`codebuild@us-east-1 1.1 CodeBuild_20161006.ListProjects {"nextToken":"t2"}`: `{"projects":[]}`,
-			askProject + `{"names":["gone","bind","cut"]}`:                               `{"projectsNotFound":["gone"],"projects":[{"name":"cut","lastModified":` + seconds + `},{"name":"bind","source":{"type":"S3"},"environment":{"image":"standard:7.0","environmentVariables":[{"name":"K","value":"private"}]},"created":` + seconds + `}]}`,
+			askProject + `{"names":["gone","bind","cut","west"]}`:                        `{"projectsNotFound":["gone"],"projects":[{"arn":"arn:aws:codebuild:us-west-2:000000000000:project/west","name":"west"},{"arn":"arn:aws:codebuild:us-east-1:000000000000:project/cut","name":"cut","lastModified":` + seconds + `},{"arn":"arn:aws:codebuild:us-east-1:000000000000:project/bind","name":"bind","source":{"type":"S3"},"environment":{"image":"standard:7.0","environmentVariables":[{"name":"K","value":"private"}]},"created":` + seconds + `}]}`,
 		}, []any{
 			map[string]any{"name": "bind", "source": "S3", "image": "standard:7.0", "modified": "", "description": ""},
 			map[string]any{"name": "cut", "source": "", "image": "", "modified": day, "description": ""},
@@ -189,8 +189,8 @@ func TestEmulatorResourcesListEachService(t *testing.T) {
 			`states@us-east-1 1.0 AWSStepFunctions.ListStateMachines {"nextToken":"s2"}`: `{"stateMachines":[]}`,
 		}, []any{map[string]any{"name": "lending", "type": "STANDARD", "created": day, "arn": "arn:aws:states:us-east-1:000000000000:stateMachine:lending"}}},
 		"logs": {map[string]string{
-			askLogGroups: `{"logGroups":[{"logGroupName":"/desk","retentionInDays":30,"storedBytes":0,"creationTime":` + seconds + `045}],"nextToken":"l2"}`,
-			`logs@us-east-1 1.1 Logs_20140328.DescribeLogGroups {"nextToken":"l2"}`: `{"logGroups":[{"logGroupName":"/door"}]}`,
+			askLogGroups: `{"logGroups":[{"arn":"arn:aws:logs:us-east-1:000000000000:log-group:/desk:*","logGroupName":"/desk","retentionInDays":30,"storedBytes":0,"creationTime":` + seconds + `045}],"nextToken":"l2"}`,
+			`logs@us-east-1 1.1 Logs_20140328.DescribeLogGroups {"nextToken":"l2"}`: `{"logGroups":[{"arn":"arn:aws:logs:eu-west-1:000000000000:log-group:/west:*","logGroupName":"/west"},{"arn":"arn:aws:logs:us-east-1:000000000000:log-group:/door:*","logGroupName":"/door"}]}`,
 		}, []any{
 			map[string]any{"name": "/desk", "retention": 30.0, "bytes": 0.0, "created": "2026-12-01T00:00:00.045Z"},
 			map[string]any{"name": "/door", "retention": 0.0, "bytes": nil, "created": ""},
@@ -295,9 +295,10 @@ func TestEmulatorResourcesNeedACompleteAnswer(t *testing.T) {
 			{askProjects: `{"projects":["bind"]}`, bind: `{"projects":[{"name":"other"}]}`},
 			{askProjects: `{"projects":["bind"]}`, bind: `{"projects":[{"name":"bind"},{"name":"other"}]}`},
 			{askProjects: `{"projects":["bind"]}`, bind: `{"projects":[{"name":"bind"}],"projectsNotFound":["bind"]}`},
+			{askProjects: `{"projects":["bind"]}`, bind: `{"projects":[{"name":"bind"}]}`},
 			{askProjects: `{"projects":["bind","bind"]}`, askProject + `{"names":["bind","bind"]}`: `{"projects":[{"name":"bind"},{"name":"other"}]}`}},
 		"states": {{askMachines: `{}`}, {askMachines: `{"stateMachines":[{"name":"lending"}]}`}, {askMachines: `{"stateMachines":[{"stateMachineArn":"arn"}]}`}},
-		"logs":   {{askLogGroups: `{}`}, {askLogGroups: `{"logGroups":[{"storedBytes":1}]}`}},
+		"logs":   {{askLogGroups: `{}`}, {askLogGroups: `{"logGroups":[{"arn":"arn:aws:logs:us-east-1:000000000000:log-group::*"}]}`}, {askLogGroups: `{"logGroups":[{"logGroupName":"/desk"}]}`}},
 	} {
 		for _, pages := range answers {
 			status, answer := askResources(delegatedToEmulator(resourceEmulator(t, pages)), http.MethodGet, EmulatorResourcesPath+service+"?region=us-east-1")
@@ -346,7 +347,8 @@ func TestEmulatorResourcesDescribeOnlyWhatTheyShow(t *testing.T) {
 		return strings.Join(quoted, ",")
 	}
 	projects := func(from, to int) string {
-		return `{"name":` + strings.ReplaceAll(names(from, to), ",", `},{"name":`) + `}`
+		const project = `{"arn":"arn:aws:codebuild:us-east-1:000000000000:project/n","name":`
+		return project + strings.ReplaceAll(names(from, to), ",", `},`+project) + `}`
 	}
 	tables := map[string]string{askTables: `{"TableNames":[` + names(0, resourceItemLimit+2) + `]}`}
 	for i := range resourceItemLimit + 1 {
@@ -359,7 +361,7 @@ func TestEmulatorResourcesDescribeOnlyWhatTheyShow(t *testing.T) {
 		"codebuild": {
 			askProjects: `{"projects":[` + names(0, resourceItemLimit+2) + `]}`,
 			askProject + `{"names":[` + names(0, resourceItemLimit) + `]}`: `{"projects":[` + projects(1, resourceItemLimit) + `],"projectsNotFound":["n0"]}`,
-			askProject + `{"names":["n500"]}`:                              `{"projects":[{"name":"n500"}]}`,
+			askProject + `{"names":["n500"]}`:                              `{"projects":[` + projects(500, 501) + `]}`,
 		},
 	} {
 		status, answer := askResources(delegatedToEmulator(resourceEmulator(t, pages)), http.MethodGet, EmulatorResourcesPath+service+"?region=us-east-1")

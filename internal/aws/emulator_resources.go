@@ -32,6 +32,11 @@ var resourceDeadline = 25 * time.Second
 // emulator leaves out is null, because zero is a value of its own.
 type resourceItem map[string]any
 
+// homeKey holds the ID or ARN that names the Region of an item. The AWS
+// Emulator lists the user pools, log groups and build projects of every Region
+// in each one. The console does not get this attribute.
+const homeKey = "home"
+
 // resourceListing reads one page of a service's main resource. route is the
 // delegation that owns the calls. An empty next token ends the list. Where a
 // page has only names, describe turns them into items. A resource that has been
@@ -110,7 +115,7 @@ func (r *ServiceRoutes) ServeEmulatorResources(w http.ResponseWriter, req *http.
 		r.stacks.mu.RLock()
 		defer r.stacks.mu.RUnlock()
 	}
-	items, truncated, err := listing.read(func(call resourceCall, answer any) error {
+	items, truncated, err := listing.read(region, func(call resourceCall, answer any) error {
 		return r.emulator.readResources(ctx, signed, call, answer)
 	})
 	if err != nil {
@@ -166,7 +171,7 @@ func resourceFailure(err error) string {
 
 // read follows the pages up to the display limit and describes no resource
 // beyond it. A page token that comes back would never end the list.
-func (l resourceListing) read(read resourceReader) (items []resourceItem, truncated bool, err error) {
+func (l resourceListing) read(region string, read resourceReader) (items []resourceItem, truncated bool, err error) {
 	items = []resourceItem{}
 	seen := map[[sha256.Size]byte]bool{}
 	for token := ""; ; {
@@ -190,7 +195,16 @@ func (l resourceListing) read(read resourceReader) (items []resourceItem, trunca
 					return nil, false, err
 				}
 			}
-			items = append(items, part...)
+			for _, item := range part {
+				home, ok := item[homeKey].(string)
+				delete(item, homeKey)
+				if ok && homeRegion(home) == "" {
+					return nil, false, errors.New("the AWS Emulator listed a resource without its Region")
+				}
+				if !ok || homeRegion(home) == region {
+					items = append(items, item)
+				}
+			}
 		}
 		if len(items) == resourceItemLimit {
 			return items, len(page) != 0 || next != "", nil
@@ -200,6 +214,15 @@ func (l resourceListing) read(read resourceReader) (items []resourceItem, trunca
 		}
 		token = next
 	}
+}
+
+// homeRegion returns the Region in an ARN or in the ID of a user pool.
+func homeRegion(identity string) string {
+	if parts := strings.SplitN(identity, ":", 5); len(parts) == 5 {
+		return parts[3]
+	}
+	region, _, _ := strings.Cut(identity, "_")
+	return region
 }
 
 // nameless reports whether a part of the item's identity is empty.
@@ -476,7 +499,7 @@ func listUserPools(read resourceReader, token string) ([]resourceItem, string, e
 	}
 	items := make([]resourceItem, len(answer.UserPools))
 	for i, p := range answer.UserPools {
-		items[i] = resourceItem{"name": p.Name, "id": p.Id, "created": epochTime(p.CreationDate), "modified": epochTime(p.LastModifiedDate)}
+		items[i] = resourceItem{homeKey: p.Id, "name": p.Name, "id": p.Id, "created": epochTime(p.CreationDate), "modified": epochTime(p.LastModifiedDate)}
 	}
 	return items, answer.NextToken, nil
 }
@@ -502,10 +525,10 @@ func describeBuildProjects(read resourceReader, named []resourceItem) ([]resourc
 	}
 	var answer struct {
 		Projects []struct {
-			Name, Description string
-			Source            struct{ Type string }
-			Environment       struct{ Image string }
-			LastModified      float64
+			Arn, Name, Description string
+			Source                 struct{ Type string }
+			Environment            struct{ Image string }
+			LastModified           float64
 		}
 		Missing []string `json:"projectsNotFound"`
 	}
@@ -522,7 +545,7 @@ func describeBuildProjects(read resourceReader, named []resourceItem) ([]resourc
 	}
 	described := map[any]resourceItem{}
 	for _, p := range answer.Projects {
-		described[p.Name] = resourceItem{"name": p.Name, "source": p.Source.Type, "image": p.Environment.Image, "modified": epochTime(p.LastModified), "description": p.Description}
+		described[p.Name] = resourceItem{homeKey: p.Arn, "name": p.Name, "source": p.Source.Type, "image": p.Environment.Image, "modified": epochTime(p.LastModified), "description": p.Description}
 	}
 	for _, name := range answer.Missing {
 		described[name] = nil
@@ -565,10 +588,10 @@ func listStateMachines(read resourceReader, token string) ([]resourceItem, strin
 func listLogGroups(read resourceReader, token string) ([]resourceItem, string, error) {
 	var answer struct {
 		LogGroups []struct {
-			LogGroupName    string
-			RetentionInDays int // CloudWatch Logs leaves it out if the events never expire.
-			StoredBytes     *int64
-			CreationTime    int64
+			Arn, LogGroupName string
+			RetentionInDays   int // CloudWatch Logs leaves it out if the events never expire.
+			StoredBytes       *int64
+			CreationTime      int64
 		}
 		NextToken string
 	}
@@ -580,7 +603,7 @@ func listLogGroups(read resourceReader, token string) ([]resourceItem, string, e
 	}
 	items := make([]resourceItem, len(answer.LogGroups))
 	for i, g := range answer.LogGroups {
-		items[i] = resourceItem{"name": g.LogGroupName, "retention": g.RetentionInDays, "bytes": g.StoredBytes, "created": epochTime(float64(g.CreationTime) / 1000)}
+		items[i] = resourceItem{homeKey: g.Arn, "name": g.LogGroupName, "retention": g.RetentionInDays, "bytes": g.StoredBytes, "created": epochTime(float64(g.CreationTime) / 1000)}
 	}
 	return items, answer.NextToken, nil
 }

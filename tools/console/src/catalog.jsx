@@ -78,6 +78,8 @@ import DmsReplication from './dms-replication.jsx';
 import {dmsOperations} from './dms-replication.mjs';
 import StorageGatewayPanel from './storagegateway.jsx';
 import A2IHumanLoops from './a2i-human-loops.jsx';
+import EmulatorResources,{aboveNative} from './emulator-resources.jsx';
+import {emulatorList} from './emulator-resources.mjs';
 import {a2iOperations} from './a2i-human-loops.mjs';
 import RedshiftStatements,{redshiftDataOperations} from './redshift-data.jsx';
 import DataZoneCatalog from './datazone-catalog.jsx';
@@ -431,7 +433,7 @@ export default function CatalogView(props){
  return <CatalogViewBody key={scope==='named'?JSON.stringify([model,resource,region]):'catalog'} {...props}/>;
 }
 
-function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeRequest,ecrSettingsRequest,authenticationRequired,principal,catalog,onSaving,capabilities,initialTimestreamModel,initialTimestreamTable,initialAIOpsCatalog,onModel}){
+function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeRequest,ecrSettingsRequest,authenticationRequired,principal,catalog,onSaving,capabilities,initialTimestreamModel,initialTimestreamTable,initialAIOpsCatalog}){
  const {t}=useLocale();
  // Capabilities list compact summaries; the full native descriptors are
  // served separately so the capability document stays bounded.
@@ -442,7 +444,9 @@ function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeReques
  const services=currentDiscovery?.services??null,descriptorError=currentDiscovery?.error;
  const namedReady=!named||currentDiscovery?.admitted===true;
  const [model,setModel]=useState(initialTimestreamModel??(initialAIOpsCatalog?'aiops':'')),[kind,setKind]=useState(initialTimestreamTable==='table'?'table':'');
- useEffect(()=>{onModel?.(model)},[model,onModel]);
+ // The owner follows from the selection of this render, so that a service of
+ // the AWS Emulator never starts a read of the simulator.
+ const delegated=emulatorList(capabilities,'catalog',model),delegatedWhole=!!delegated&&!delegated.partial;
  const [parents,setParents]=useState([]),[parent,setParent]=useState(''),[items,setItems]=useState([]),[next,setNext]=useState('');
  const [grandparents,setGrandparents]=useState([]),[grandparent,setGrandparent]=useState('');
  // page is the view: list, create, detail or edit (as an AWS console's
@@ -599,8 +603,8 @@ function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeReques
   }catch(e){if(valid(epoch)){setItems([]);setNext('');setLoadError(e.message)}}finally{if(valid(epoch))setLoading(false)}
  }
  useEffect(()=>{const values=scopeDefaults();setScope(values);setFilter('');setError('');setNotice('');setDeregisterTarget(null);
-  if(!namedReady||(legacyAIOpsSelected&&!legacyAIOpsReady)){fresh();setLoading(false);return}
-  load('',parent,values)},[model,kind,region,namedReady,legacyAIOpsReady]);
+  if(delegatedWhole||!namedReady||(legacyAIOpsSelected&&!legacyAIOpsReady)){fresh();setLoading(false);return}
+  load('',parent,values)},[model,kind,region,namedReady,legacyAIOpsReady,delegatedWhole]);
  // Service tokens page forward; earlier pages are reached by their tokens.
  function turnPage(index){
   if(index===pager.index+1&&next){setPager(p=>({tokens:[...p.tokens.slice(0,p.index+1),next],index:p.index+1}));load(next);return}
@@ -836,6 +840,12 @@ function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeReques
  const kindName=res=>humanize(res?.kind||'');
  const columnKeys=useMemo(()=>pickColumns(items,[keys.name,keys.id,keys.arn].filter(Boolean)),[items,keys.name,keys.id,keys.arn]);
  const shown=useMemo(()=>items.filter(row=>matches(row,filter)),[items,filter]);
+ const resources=delegated&&<EmulatorResources key={JSON.stringify([delegated.service,region])} view={delegated} label={delegated.label} region={region} request={request}/>;
+ if(delegatedWhole)return <SpaceBetween size="l">
+  <FormField label={t('Catalog service','カタログサービス')}><Select disabled={busy} selectedOption={{value:model,label:service?.title}} filteringType="auto" onChange={({detail})=>{setModel(detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>
+  {resources}</SpaceBetween>;
+ return aboveNative(resources,nativeView());
+ function nativeView(){
  if(descriptorError)return <Alert type="error">{descriptorError}</Alert>;
  if(services===null)return <Box>{t('Loading','読み込み中')}</Box>;
  if(legacyAIOpsSelected&&!legacyAIOpsReady)return <Alert type="info">{t('The legacy AI Operations catalog view is unavailable.','従来の AI オペレーションのカタログビューは利用できません。')}</Alert>;
@@ -1307,9 +1317,9 @@ function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeReques
       {!batchDefinition&&resource.operations.delete&&<Button disabled={!pick||busy} onClick={()=>setConfirm(pick)}>{t('Delete','削除')}</Button>}
       {createButton}</SpaceBetween>}>{many}</Header>}
     filter={<TextFilter filteringText={filter} filteringPlaceholder={t('Find ','検索: ')+phrase(many)} filteringAriaLabel={t('Filter loaded ','読み込んだ項目を絞り込む: ')+phrase(many)}
-     countText={filter?shown.length+' '+t('matches','件一致'):''} onChange={e=>setFilter(e.detail.filteringText)}/>}
+     countText={filter?shown.length+t(shown.length===1?' match':' matches',' 件一致'):''} onChange={e=>setFilter(e.detail.filteringText)}/>}
     pagination={resource.operations.list?.outputToken||resource.operations.list?.moreResults?<Pagination currentPageIndex={pager.index+1} pagesCount={pager.tokens.length} openEnd={!!next} disabled={loading||busy}
-     ariaLabels={{nextPageLabel:t('Next page','次のページ'),previousPageLabel:t('Previous page','前のページ'),pageLabel:n=>t('Page ','ページ ')+n}}
+     ariaLabels={{paginationLabel:many,nextPageLabel:t('Next page','次のページ'),previousPageLabel:t('Previous page','前のページ'),pageLabel:n=>t('Page ','ページ ')+n}}
      onChange={e=>turnPage(e.detail.currentPageIndex-1)} onNextPageClick={e=>{if(!e.detail.requestedPageAvailable)turnPage(pager.index+1)}}/>:undefined}
     empty={scopeMembers.some(m=>!scope[m.name])?<Box textAlign="center" color="inherit">{(names=>t('Enter '+names+' to list '+phrase(many)+'.','一覧表示するには次を入力してください: '+names))(scopeMembers.filter(m=>!scope[m.name]).map(m=>humanize(m.name)).join(', '))}</Box>:loadError?<Box textAlign="center" color="inherit"><SpaceBetween size="xs"><StatusIndicator type="error">{loadError}</StatusIndicator><Button onClick={()=>load(pager.tokens[pager.index])}>{t('Retry','再試行')}</Button></SpaceBetween></Box>
      :<Box textAlign="center" color="inherit"><SpaceBetween size="xs"><b>{t('No ','')+phrase(many)+t('','はありません')}</b>{createOp&&<Button disabled={busy||!!parentResource&&!parent} onClick={openCreate}>{createLabel}</Button>}</SpaceBetween></Box>}
@@ -1318,4 +1328,5 @@ function CatalogViewBody({region,request,mediaRequest:rawRequest,ecrNativeReques
    </>}
   </SpaceBetween>
  </ContentLayout>;
+ }
 }

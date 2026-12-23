@@ -203,11 +203,19 @@ operator's console lists what the emulator stores:
 | Service catalog, AWS CodeBuild | Build projects |
 | Service catalog, AWS Step Functions | State machines |
 
-The lists are read-only and show at most 500 resources. A list that the
-emulator does not answer shows an error, not an empty table. When the policy
-gives the service to Tenka, the same page shows Tenka's own view again. If only
-the CodeBuild projects are delegated, their list appears above Tenka's view,
-which does not show them.
+The lists are read-only and show at most 500 resources. A list shows the
+resources of the selected Region, except that the S3 list shows the buckets of
+every Region and the IAM list is the same in every Region. A value that the
+emulator does not report appears as a dash. A list that the emulator does not
+answer shows an error, not an empty table.
+
+A stack whose resources are shared between the emulator and Tenka has the
+status `INCOMPLETE` while Tenka's part is missing or failed, even if the
+emulator reports its own part as complete.
+
+When the policy gives the service to Tenka, the same page shows Tenka's own view
+again. If only the CodeBuild projects are delegated, their list appears above
+Tenka's view, which does not show them.
 
 Only the operator sees these lists. A participant, or an operator who selected
 an exercise identity, does not, because the emulator answers with its own

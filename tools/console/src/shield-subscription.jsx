@@ -70,7 +70,7 @@ export default function ShieldSubscription({region, request}) {
         <Button variant="primary" onClick={subscribe}>{t('Create subscription', 'サブスクリプションを作成')}</Button></SpaceBetween>}
       {facts && <KeyValuePairs columns={3} items={[
         {label: t('State', '状態'), value: <StatusIndicator type="success">ACTIVE</StatusIndicator>},
-        {label: t('Term (UTC)', '期間 (UTC)'), value: facts.start.slice(0, 10) + ' - ' + facts.end.slice(0, 10) + ' (' + facts.termDays + ' ' + t('days', '日') + ')'},
+        {label: t('Term (UTC)', '期間 (UTC)'), value: facts.start.slice(0, 10) + ' - ' + facts.end.slice(0, 10) + ' (' + facts.termDays + ' ' + t(facts.termDays === 1 ? 'day' : 'days', '日') + ')'},
         {label: t('Auto renew', '自動更新'), value: facts.autoRenew},
         {label: t('Proactive engagement', 'プロアクティブエンゲージメント'), value: facts.proactive || '-'},
         {label: t('Subscription ARN', 'サブスクリプション ARN'), value: exact(facts.arn)}]}/>}
