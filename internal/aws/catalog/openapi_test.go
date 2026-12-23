@@ -38,6 +38,10 @@ func TestReferenceDefaultsRouteEveryRESTOperation(t *testing.T) {
 					continue // The media endpoints of Kinesis Video Streams have their own hosts.
 				}
 				target, _, _ := strings.Cut(path, "#")
+				// Amazon IVS shares one signing name: the type in the ARN picks the tag operation.
+				if b.spec.Model == "ivs-realtime" {
+					target = strings.Replace(target, "{resourceArn}", "arn:aws:ivs:us-east-1:000000000000:stage%2Fx", 1)
+				}
 				r := httptest.NewRequest(strings.ToUpper(method), regexp.MustCompile(`{[^}]*}`).ReplaceAllString(target, "x"), nil)
 				if h.engine.Owns(r) {
 					t.Errorf("%s: an unsigned request without the header is routed", operation["operationId"])

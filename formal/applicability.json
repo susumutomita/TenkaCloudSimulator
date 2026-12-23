@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "64dbff8bbe0fa584984c7283bc672ee6bdab7716",
+  "base_sha": "86ee9e7332d3505f9ab9dc8e72d1565557e9dfae",
   "changes": [
     {
       "path": ".github/workflows/ci.yml",
@@ -11,7 +11,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "ed626bb1d964134889308c05db17e86d21f74aa313c04d67efaed644fde3a2b2",
+      "sha256": "799ef54fad5442a0647f2e1afdb1b0dd1dc8d96258f42e2a651fd389b38e42d3",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -154,7 +154,7 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "3c4c1bf6ec44d8c817ded1bc6cd19f7986c6128ca32cbf61144d16458ce99e43",
+      "sha256": "122785d661710a416bda33bc92c3b0ed2b6eff1f326d5330c1d0d8859c8f27d1",
       "disposition": "documentation",
       "reason": "Documents the behavior without changing it.",
       "models": []
@@ -189,14 +189,14 @@
     },
     {
       "path": "docs/design/0001-go-standalone.md",
-      "sha256": "ea8120661862cb314a4ac4a1699331db6274f6431a002ecb987a3e1f2a82caed",
+      "sha256": "471a06db09780a92326bc0e8af5497ac9bf8f213f01044f883bbfa4793808e75",
       "disposition": "documentation",
       "reason": "Describes container builds and the requests of functions.",
       "models": []
     },
     {
       "path": "formal/models.json",
-      "sha256": "3c83eaadcaf4af3de25aecc21eeb0e9c48eabd631fea0077edba7fe396f45acc",
+      "sha256": "dff739f00b4a78922b9601b840fd1475061228554b7d245ba0bea70bc76373db",
       "disposition": "formal-infrastructure",
       "reason": "Adds the new files to the scope of their models.",
       "models": []
@@ -672,7 +672,7 @@
     },
     {
       "path": "internal/aws/catalog/engine.go",
-      "sha256": "13cce2c54dc83596f63fcfcc209ad2a792449621b26ce64132204098e7307aee",
+      "sha256": "98a8281c19d909deec98eafa7d98ebaeb78b0b4680f33470e6596c9d6dc65711",
       "disposition": "modeled",
       "reason": "Adds the optional container runner and ends the builds of an earlier process at startup.",
       "models": [
@@ -2330,7 +2330,7 @@
     },
     {
       "path": "scripts/formal_model_gate.py",
-      "sha256": "ef69a2844fd79599a53c49f2794d3704b8a8b2c708438aef9f852ab2d9b2d84f",
+      "sha256": "7b5ea39914b267c94274c1cdfac2295ba2c410ffb2710b897f9103779268aef3",
       "disposition": "formal-infrastructure",
       "reason": "Requires the new files in the scope of their models.",
       "models": []

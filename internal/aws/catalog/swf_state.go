@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"slices"
 )
 
 // swfExec is one workflow execution row with its mutable bookkeeping.
@@ -18,6 +20,17 @@ type swfExec struct {
 	cancelRequested, pending, gone                           bool
 	changed                                                  bool
 	runs                                                     *swfRuns
+	agenda                                                   *swfAgenda
+}
+
+// swfAgenda keeps the open tasks and timers of an execution in memory while
+// settle applies one deadline after the other, so that each deadline does not
+// read them all again. The changes that settle makes to an open execution
+// update it. Nothing else changes a task or a timer afterwards: settle is the
+// last step of a transaction.
+type swfAgenda struct {
+	tasks  []*swfTask
+	timers []*swfTimer
 }
 
 // swfRuns holds the executions of one domain that one transaction works on. A
@@ -27,6 +40,7 @@ type swfRuns struct {
 	region, domain string
 	retentionMs    int64
 	loaded         map[string]*swfExec
+	settling       bool
 }
 
 func swfNewRuns(region string, d *swfDomain) *swfRuns {
@@ -83,12 +97,13 @@ func (r *swfRuns) save(tx *sql.Tx) error {
 // time and oldest first, so that the history of a parent and of its children
 // stay in time order. It also saves every changed execution.
 func (r *swfRuns) settle(tx *sql.Tx, now int64) error {
+	r.settling = true
 	for {
 		if err := r.save(tx); err != nil {
 			return err
 		}
 		var run string
-		err := tx.QueryRow(`SELECT run_id FROM swf_executions WHERE region=? AND domain=? AND status='OPEN' AND deadline_ms<=? ORDER BY deadline_ms, run_id LIMIT 1`, r.region, r.domain, now).Scan(&run)
+		err := tx.QueryRow(swfDueExecution, r.region, r.domain, now).Scan(&run)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -246,20 +261,82 @@ type swfTask struct {
 	token, kind, taskList, activityID, activityName, activityVersion, input    string
 	priority, seq, scheduledEvent, startedEvent, scheduled, started, heartbeat int64
 	details, toStart, toClose, startToClose, heartbeatTimeout                  string
+	due                                                                        int64
+	dueType                                                                    string
+}
+
+// plan sets the first time limit of the task that ends, and its type. A task
+// without a running limit is never due.
+func (t *swfTask) plan() {
+	t.due, t.dueType = math.MaxInt64, ""
+	offer := func(from int64, text, name string) {
+		if d, ok := swfLimit(text); ok && from+d < t.due {
+			t.due, t.dueType = from+d, name
+		}
+	}
+	switch {
+	case t.kind == "decision":
+		if t.startedEvent != 0 {
+			offer(t.started, t.startToClose, "START_TO_CLOSE")
+		}
+	case t.startedEvent == 0:
+		offer(t.scheduled, t.toStart, "SCHEDULE_TO_START")
+		offer(t.scheduled, t.toClose, "SCHEDULE_TO_CLOSE")
+	default:
+		offer(t.started, t.startToClose, "START_TO_CLOSE")
+		offer(max(t.started, t.heartbeat), t.heartbeatTimeout, "HEARTBEAT")
+		offer(t.scheduled, t.toClose, "SCHEDULE_TO_CLOSE")
+	}
 }
 
 const swfTaskColumns = `token, kind, task_list, priority, seq, activity_id, activity_name, activity_version, input, scheduled_event, started_event,
 	scheduled_ms, started_ms, heartbeat_ms, heartbeat_details, to_start, to_close, start_to_close, heartbeat`
 
+// The queries that settle repeats. Each one finds its rows through an index.
+const (
+	swfDueExecution = `SELECT run_id FROM swf_executions WHERE region=? AND domain=? AND status='OPEN' AND deadline_ms<=? ORDER BY deadline_ms, run_id LIMIT 1`
+	swfRunTasks     = `SELECT ` + swfTaskColumns + ` FROM swf_tasks WHERE region=? AND domain=? AND run_id=? ORDER BY seq`
+	swfNextTaskSeq  = `SELECT COALESCE(MAX(seq),0)+1 FROM swf_tasks`
+)
+
 func swfScanTask(row interface{ Scan(...any) error }) (*swfTask, error) {
 	t := &swfTask{}
 	err := row.Scan(&t.token, &t.kind, &t.taskList, &t.priority, &t.seq, &t.activityID, &t.activityName, &t.activityVersion, &t.input,
 		&t.scheduledEvent, &t.startedEvent, &t.scheduled, &t.started, &t.heartbeat, &t.details, &t.toStart, &t.toClose, &t.startToClose, &t.heartbeatTimeout)
+	t.plan()
 	return t, err
 }
 
+// upcoming returns the agenda of the execution, or nil outside settle.
+func (x *swfExec) upcoming(tx *sql.Tx) (*swfAgenda, error) {
+	if x.agenda != nil || x.runs == nil || !x.runs.settling {
+		return x.agenda, nil
+	}
+	tasks, err := x.readTasks(tx)
+	if err != nil {
+		return nil, err
+	}
+	timers, err := x.readTimers(tx)
+	if err != nil {
+		return nil, err
+	}
+	x.agenda = &swfAgenda{tasks: tasks, timers: timers}
+	return x.agenda, nil
+}
+
 func (x *swfExec) tasks(tx *sql.Tx) ([]*swfTask, error) {
-	rows, err := tx.Query(`SELECT `+swfTaskColumns+` FROM swf_tasks WHERE region=? AND domain=? AND run_id=? ORDER BY seq`, x.region, x.domain, x.runID)
+	a, err := x.upcoming(tx)
+	if err != nil {
+		return nil, err
+	}
+	if a != nil {
+		return a.tasks, nil
+	}
+	return x.readTasks(tx)
+}
+
+func (x *swfExec) readTasks(tx *sql.Tx) ([]*swfTask, error) {
+	rows, err := tx.Query(swfRunTasks, x.region, x.domain, x.runID)
 	if err != nil {
 		return nil, err
 	}
@@ -281,7 +358,7 @@ func (x *swfExec) insertTask(tx *sql.Tx, t *swfTask) error {
 		return err
 	}
 	t.token = token
-	if err := tx.QueryRow(`SELECT COALESCE(MAX(seq),0)+1 FROM swf_tasks`).Scan(&t.seq); err != nil {
+	if err := tx.QueryRow(swfNextTaskSeq).Scan(&t.seq); err != nil {
 		return err
 	}
 	_, err = tx.Exec(`INSERT INTO swf_tasks(token,region,domain,run_id,kind,task_list,priority,seq,activity_id,activity_name,activity_version,input,
@@ -289,6 +366,10 @@ func (x *swfExec) insertTask(tx *sql.Tx, t *swfTask) error {
 		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		t.token, x.region, x.domain, x.runID, t.kind, t.taskList, t.priority, t.seq, t.activityID, t.activityName, t.activityVersion, t.input,
 		t.scheduledEvent, t.startedEvent, t.scheduled, t.started, t.heartbeat, t.details, t.toStart, t.toClose, t.startToClose, t.heartbeatTimeout)
+	if err == nil && x.agenda != nil {
+		t.plan()
+		x.agenda.tasks = append(x.agenda.tasks, t)
+	}
 	return err
 }
 
@@ -371,40 +452,9 @@ func (x *swfExec) next(tx *sql.Tx) (swfExpiry, error) {
 	if err != nil {
 		return best, err
 	}
-	offer := func(at int64, t *swfTask, kind string) {
-		if at < best.at {
-			best = swfExpiry{at: at, task: t, timeoutType: kind}
-		}
-	}
 	for _, t := range tasks {
-		switch {
-		case t.kind == "decision":
-			if t.startedEvent != 0 {
-				if d, ok := swfLimit(t.startToClose); ok {
-					offer(t.started+d, t, "START_TO_CLOSE")
-				}
-			}
-		case t.startedEvent == 0:
-			if d, ok := swfLimit(t.toStart); ok {
-				offer(t.scheduled+d, t, "SCHEDULE_TO_START")
-			}
-			if d, ok := swfLimit(t.toClose); ok {
-				offer(t.scheduled+d, t, "SCHEDULE_TO_CLOSE")
-			}
-		default:
-			if d, ok := swfLimit(t.startToClose); ok {
-				offer(t.started+d, t, "START_TO_CLOSE")
-			}
-			if d, ok := swfLimit(t.heartbeatTimeout); ok {
-				base := t.started
-				if t.heartbeat > base {
-					base = t.heartbeat
-				}
-				offer(base+d, t, "HEARTBEAT")
-			}
-			if d, ok := swfLimit(t.toClose); ok {
-				offer(t.scheduled+d, t, "SCHEDULE_TO_CLOSE")
-			}
+		if t.due < best.at {
+			best = swfExpiry{at: t.due, task: t, timeoutType: t.dueType}
 		}
 	}
 	for _, t := range timers {
@@ -427,6 +477,7 @@ func (x *swfExec) expire(tx *sql.Tx, now int64) error {
 		if err := x.deleteTimer(tx, expiry.timer.id); err != nil {
 			return err
 		}
+		x.agenda.timers = slices.DeleteFunc(x.agenda.timers, func(t *swfTimer) bool { return t == expiry.timer })
 		_, err = x.event(tx, expiry.at, "TimerFired", map[string]any{"timerId": expiry.timer.id, "startedEventId": expiry.timer.started})
 	case t == nil:
 		return x.finish(tx, expiry.at, "TIMED_OUT", map[string]any{"timeoutType": "START_TO_CLOSE", "childPolicy": x.cfg["childPolicy"]})
@@ -434,6 +485,7 @@ func (x *swfExec) expire(tx *sql.Tx, now int64) error {
 		if err := swfDeleteTask(tx, t.token); err != nil {
 			return err
 		}
+		x.agenda.tasks = slices.DeleteFunc(x.agenda.tasks, func(other *swfTask) bool { return other == t })
 		attrs := map[string]any{"timeoutType": expiry.timeoutType, "scheduledEventId": t.scheduledEvent, "startedEventId": t.startedEvent}
 		if t.kind == "decision" {
 			_, err = x.event(tx, expiry.at, "DecisionTaskTimedOut", attrs)

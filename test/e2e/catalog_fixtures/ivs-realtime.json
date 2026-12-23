@@ -11,6 +11,9 @@
   {"op": "get_stage", "args": {"arn": "${stage}"}, "expect": {"stage.name": "fixture-stage"}},
   {"op": "list_stages", "args": {}, "expect": {"stages#count": 1}},
   {"op": "update_stage", "args": {"arn": "${stage}", "name": "fixture-stage-2", "autoParticipantRecordingConfiguration": {"storageConfigurationArn": "${storage}"}}, "expect": {"stage.name": "fixture-stage-2"}},
+  {"op": "tag_resource", "args": {"resourceArn": "${stage}", "tags": {"env": "dev"}}},
+  {"op": "untag_resource", "args": {"resourceArn": "${stage}", "tagKeys": ["team"]}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${stage}"}, "expect": {"tags": {"env": "dev"}}},
   {"op": "create_stage", "args": {"participantTokenConfigurations": [{"userId": "u"}]}, "error": "ValidationException"},
   {"op": "get_stage", "args": {"arn": "arn:aws:ivs:us-east-1:000000000000:stage/missing"}, "error": "ResourceNotFoundException", "status": 404}
  ],

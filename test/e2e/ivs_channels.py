@@ -1,12 +1,41 @@
-"""Drive IVS channels and stream keys through the built simulator with the pinned boto3, across a restart.
+"""Drive IVS channels, stream keys, playback keys and tags through the built simulator with the pinned boto3, across a restart.
 
 Run by hand: python3 -B test/e2e/ivs_channels.py (needs dist/tenkacloud-simulator).
 No CI step runs this script; aws_catalog_fixtures.py (make e2e) covers the same operations with the ivs fixture.
 """
 import re
+import subprocess
 import tempfile
 
 from aws_catalog import Team, refused
+
+
+def key_pair():
+    """The documented commands: a private key on P-384 and its public half."""
+    private = subprocess.run(['openssl', 'ecparam', '-name', 'secp384r1', '-genkey', '-noout'], check=True, capture_output=True).stdout
+    return private.decode(), subprocess.run(['openssl', 'ec', '-pubout'], input=private, check=True, capture_output=True).stdout.decode()
+
+
+def playback_keys(team, channel):
+    sdk, realtime = team.client('ivs'), team.client('ivs-realtime')
+    private, public = key_pair()
+    refused('ValidationException', lambda: sdk.import_playback_key_pair(publicKeyMaterial=private), 400)
+    pair = sdk.import_playback_key_pair(name='e2e-viewer', publicKeyMaterial=public, tags={'team': 'a'})['keyPair']
+    assert re.fullmatch('([0-9a-f]{2}:){15}[0-9a-f]{2}', pair['fingerprint']) and pair['tags'] == {'team': 'a'}, pair
+    assert sdk.list_playback_key_pairs()['keyPairs'] == [{key: pair[key] for key in ('arn', 'name', 'tags')}]
+    for _ in range(2):
+        sdk.import_playback_key_pair(publicKeyMaterial=public)
+    refused('ServiceQuotaExceededException', lambda: sdk.import_playback_key_pair(publicKeyMaterial=public), 402)
+    stage = realtime.create_stage(tags={'team': 'a'})['stage']['arn']
+    # Both clients sign as ivs and use the same tag path.
+    for client in (sdk, realtime):
+        for arn in (pair['arn'], channel, stage):
+            client.tag_resource(resourceArn=arn, tags={'env': 'dev'})
+            assert client.list_tags_for_resource(resourceArn=arn)['tags'] == {'team': 'a', 'env': 'dev'}
+            client.untag_resource(resourceArn=arn, tagKeys=['env'])
+    refused('ResourceNotFoundException', lambda: sdk.list_tags_for_resource(resourceArn=stage + 'x'), 404)
+    realtime.delete_stage(arn=stage)
+    return pair
 
 
 def main():
@@ -28,9 +57,14 @@ def main():
             refused('ValidationException', lambda: sdk.create_channel(tags={'aws:reserved': 'x'}), 400)
             other = team.client('ivs', region='ap-northeast-1')
             refused('ResourceNotFoundException', lambda: other.get_channel(arn=channel['arn']), 404)
+            pair = playback_keys(team, channel['arn'])
             team.stop()
             team.start()
             sdk = team.client('ivs')
+            assert sdk.get_playback_key_pair(arn=pair['arn'])['keyPair'] == pair
+            for item in sdk.list_playback_key_pairs()['keyPairs']:
+                sdk.delete_playback_key_pair(arn=item['arn'])
+            assert sdk.list_playback_key_pairs()['keyPairs'] == []
             assert sdk.get_stream_key(arn=key['arn'])['streamKey']['value'] == key['value']
             sdk.delete_stream_key(arn=key['arn'])
             renewed = sdk.create_stream_key(channelArn=channel['arn'])['streamKey']
@@ -43,7 +77,7 @@ def main():
             assert sdk.list_channels()['channels'] == []
         finally:
             team.stop()
-    print('IVS channel and stream key lifecycle, offline stream answers, quota and reference conflicts, restart, Region isolation and cleanup passed.')
+    print('IVS channel, stream key, playback key and tag lifecycle, offline stream answers, quota and reference conflicts, restart, Region isolation and cleanup passed.')
 
 
 if __name__ == '__main__':
