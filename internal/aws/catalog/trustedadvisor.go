@@ -123,19 +123,19 @@ func taList(items []string) []any {
 	return out
 }
 
-// taStates is everything one request sees: the recommendations of the file and
-// then the evaluated ones, each with its stored lifecycle and exclusions, read
-// in one transaction.
-func (q *request) taStates(tx *sql.Tx) ([]*taRecState, error) {
+// taRecs lists the recommendations of the file and then the evaluated ones.
+func (q *request) taRecs(tx *sql.Tx) ([]TrustedAdvisorRecommendation, error) {
 	var recs []TrustedAdvisorRecommendation
 	if q.e.taData != nil {
 		recs = append(recs, q.e.taData.Recommendations...)
 	}
 	evaluated, err := q.taEvaluate(tx)
-	if err != nil {
-		return nil, err
-	}
-	recs = append(recs, evaluated...)
+	return append(recs, evaluated...), err
+}
+
+// taStates gives each recommendation its stored lifecycle and exclusions, read
+// in the transaction that listed them.
+func (q *request) taStates(tx *sql.Tx, recs []TrustedAdvisorRecommendation) ([]*taRecState, error) {
 	states, byID := make([]*taRecState, len(recs)), map[string]*taRecState{}
 	for i := range recs {
 		r := &recs[i]
@@ -285,7 +285,11 @@ func (q *request) taDispatch() (map[string]any, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	states, err := q.taStates(tx)
+	recs, err := q.taRecs(tx)
+	if err != nil {
+		return nil, err
+	}
+	states, err := q.taStates(tx, recs)
 	if err != nil {
 		return nil, err
 	}
@@ -443,7 +447,11 @@ func (q *request) taLifecycle() (map[string]any, error) {
 		return nil, err
 	}
 	return map[string]any{}, q.commit(func(tx *sql.Tx) error {
-		states, err := q.taStates(tx)
+		recs, err := q.taRecs(tx)
+		if err != nil {
+			return err
+		}
+		states, err := q.taStates(tx, recs)
 		if err != nil {
 			return err
 		}
@@ -478,7 +486,7 @@ func (q *request) taLifecycle() (map[string]any, error) {
 			updated_ms=excluded.updated_ms, resolved_ms=excluded.resolved_ms`, s.rec.ID, stage, storedReason, storedCode, now.UnixMilli(), resolved); err != nil {
 			return err
 		}
-		return q.taPrune(tx, states)
+		return q.taPrune(tx, recs)
 	})
 }
 
@@ -508,14 +516,15 @@ func (q *request) taExclusions() (map[string]any, error) {
 	failures := []any{}
 	err := q.commit(func(tx *sql.Tx) error {
 		failures = failures[:0]
-		states, err := q.taStates(tx)
+		// Stored state is not read: a damaged row does not refuse the batch.
+		recs, err := q.taRecs(tx)
 		if err != nil {
 			return err
 		}
 		now := q.now().UnixMilli()
 		stored := false
 		for _, e := range unique {
-			code, message := q.taExclusionTarget(states, e.arn)
+			code, message := q.taExclusionTarget(recs, e.arn)
 			if code != "" {
 				failures = append(failures, map[string]any{"arn": e.arn, "errorCode": code, "errorMessage": message})
 				continue
@@ -532,7 +541,7 @@ func (q *request) taExclusions() (map[string]any, error) {
 			// not the write that removes stale state.
 			return nil
 		}
-		return q.taPrune(tx, states)
+		return q.taPrune(tx, recs)
 	})
 	if err != nil {
 		return nil, err
@@ -542,14 +551,14 @@ func (q *request) taExclusions() (map[string]any, error) {
 
 // taExclusionTarget names the per-entry error of an ARN, or "" when the
 // simulator can store its exclusion.
-func (q *request) taExclusionTarget(states []*taRecState, arn string) (string, string) {
+func (q *request) taExclusionTarget(recs []TrustedAdvisorRecommendation, arn string) (string, string) {
 	rest, found := strings.CutPrefix(arn, q.taResPrefix())
 	rec, res, _ := strings.Cut(rest, "/")
-	for _, s := range states {
-		if !found || s.rec.ID != rec || !slices.ContainsFunc(s.rec.Resources, func(x TrustedAdvisorResource) bool { return x.ID == res }) {
+	for _, r := range recs {
+		if !found || r.ID != rec || !slices.ContainsFunc(r.Resources, func(x TrustedAdvisorResource) bool { return x.ID == res }) {
 			continue
 		}
-		if s.rec.Type == "priority" {
+		if r.Type == "priority" {
 			return "400", "This API currently doesn't support prioritized recommendation resources."
 		}
 		return "", ""
@@ -565,17 +574,17 @@ const taStale = " NOT IN (SELECT value FROM json_each(?)) AND CASE WHEN recommen
 
 // taPrune removes stored state of recommendations and resources that no longer
 // exist, so the tables stay bounded.
-func (q *request) taPrune(tx *sql.Tx, states []*taRecState) error {
-	recs, resources := []string{}, []string{}
-	for _, s := range states {
-		recs = append(recs, s.rec.ID)
-		for _, res := range s.rec.Resources {
+func (q *request) taPrune(tx *sql.Tx, recs []TrustedAdvisorRecommendation) error {
+	ids, resources := []string{}, []string{}
+	for _, r := range recs {
+		ids = append(ids, r.ID)
+		for _, res := range r.Resources {
 			// Identifiers hold no slash, so the joined pair is unambiguous.
-			resources = append(resources, s.rec.ID+"/"+res.ID)
+			resources = append(resources, r.ID+"/"+res.ID)
 		}
 	}
 	// Lists of strings always encode.
-	rawRecs, _ := json.Marshal(recs)
+	rawRecs, _ := json.Marshal(ids)
 	rawResources, _ := json.Marshal(resources)
 	evaluates, loaded := q.e.cfg.TrustedAdvisorFacts != nil, q.e.taData != nil
 	if _, err := tx.ExecContext(q.ctx, "DELETE FROM aws_ta_exclusions WHERE recommendation||'/'||resource"+taStale, string(rawResources), evaluates, loaded); err != nil {
