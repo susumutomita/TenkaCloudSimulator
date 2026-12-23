@@ -450,11 +450,20 @@ func (e *localEmulator) operator(ctx context.Context, region string) (string, er
 // queuedMessage is a message of the queue with the time when it was sent.
 type queuedMessage struct {
 	Body, ReceiptHandle string
-	Attributes          struct{ SenderId, SentTimestamp string }
+	Attributes          struct{ SenderId, SentTimestamp, ApproximateFirstReceiveTimestamp string }
 }
 
-func (m queuedMessage) sent() time.Time {
-	milliseconds, _ := strconv.ParseInt(m.Attributes.SentTimestamp, 10, 64)
+func (m queuedMessage) sent() time.Time { return queueTime(m.Attributes.SentTimestamp) }
+
+// waited returns the time that a message was in the queue. Both ends of it are
+// times of the emulator, whose clock can differ from the one of this process. If
+// it does not tell when somebody first received the message, this is zero.
+func (m queuedMessage) waited() time.Duration {
+	return max(0, queueTime(m.Attributes.ApproximateFirstReceiveTimestamp).Sub(m.sent()))
+}
+
+func queueTime(text string) time.Time {
+	milliseconds, _ := strconv.ParseInt(text, 10, 64)
 	return time.UnixMilli(milliseconds)
 }
 
