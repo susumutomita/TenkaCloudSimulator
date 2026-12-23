@@ -61,13 +61,19 @@ func TestAppFlowConnectorProfileLifecycle(t *testing.T) {
 	}
 	// The stored connector type decides which configuration an update may carry.
 	expect(t, call("/update-connector-profile", profileUpdate("crm/eu", "Slack", map[string]any{"instanceUrl": "https://chat.example.test"}, nil)), 400, "ValidationException")
+	private := profileUpdate("crm/eu", "Salesforce", map[string]any{}, nil)
+	private["connectionMode"] = "Private"
+	expect(t, call("/update-connector-profile", private), 400, "ValidationException")
+	foreign := profileUpdate("crm/eu", "Salesforce", map[string]any{}, nil)
+	foreign["connectorProfileConfig"].(map[string]any)["connectorProfileCredentials"] = map[string]any{"Datadog": map[string]any{"apiKey": "synthetic", "applicationKey": "synthetic"}}
+	expect(t, call("/update-connector-profile", foreign), 400, "ValidationException")
 	expect(t, call("/update-connector-profile", profileUpdate("absent", "Salesforce", map[string]any{}, nil)), 404, "ResourceNotFoundException")
 	if after := list(map[string]any{})[0]; fmt.Sprint(after) != fmt.Sprint(second) {
 		t.Fatalf("a refused update changed %v", after)
 	}
 
-	// Tables of the database, the token digests included, hold no credential.
-	rows, err := h.db.Query("SELECT document FROM aws_catalog_resources UNION ALL SELECT fingerprint FROM aws_catalog_idempotency")
+	// The stored record holds no credential. TokensApplyOnce covers the token digests.
+	rows, err := h.db.Query("SELECT document FROM aws_catalog_resources")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,8 +141,10 @@ func TestAppFlowConnectorProfileRefusals(t *testing.T) {
 	// The two members spell these connectors in a different letter case.
 	expect(t, call("/create-connector-profile", map[string]any{"connectorProfileName": "desk", "connectorType": "Servicenow", "connectionMode": "Public", "connectorProfileConfig": map[string]any{
 		"connectorProfileProperties": map[string]any{"ServiceNow": map[string]any{"instanceUrl": "https://desk.example.test"}}}}), 200, "")
-	arn := "arn:aws:appflow:us-east-1:000000000000:connectorprofile/desk"
-	expect(t, h.rest("appflow", "POST", "/tags/"+strings.NewReplacer(":", "%3A", "/", "%2F").Replace(arn), map[string]any{"tags": map[string]any{"a": "b"}}), 400, "ValidationException")
+	tags := "/tags/" + strings.NewReplacer(":", "%3A", "/", "%2F").Replace("arn:aws:appflow:us-east-1:000000000000:connectorprofile/desk")
+	expect(t, h.rest("appflow", "POST", tags, map[string]any{"tags": map[string]any{"a": "b"}}), 400, "ValidationException")
+	expect(t, h.rest("appflow", "DELETE", tags+"?tagKeys=a", nil), 400, "ValidationException")
+	expect(t, h.rest("appflow", "GET", tags, nil), 400, "ValidationException")
 	flow := runnableFlow("joined")
 	flow["sourceFlowConfig"].(map[string]any)["connectorProfileName"] = "desk"
 	expect(t, call("/create-flow", flow), 400, "ValidationException")
@@ -204,14 +212,33 @@ func TestAppFlowConnectorProfileTokensApplyOnce(t *testing.T) {
 	create["clientToken"] = "one"
 	expect(t, call("/create-connector-profile", create), 200, "")
 	expect(t, call("/create-connector-profile", create), 200, "")
-	create["connectorProfileConfig"].(map[string]any)["connectorProfileCredentials"].(map[string]any)["Salesforce"].(map[string]any)["accessToken"] = "synthetic-other"
+	// A digest of a password can be guessed offline, so none covers the
+	// credentials: a retry that differs only in them is the same request.
+	config := create["connectorProfileConfig"].(map[string]any)
+	digest := func(operation string) (out string) {
+		if err := h.db.QueryRow("SELECT fingerprint FROM aws_catalog_idempotency WHERE service='appflow' AND operation=?", operation).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	config["connectorProfileCredentials"].(map[string]any)["Salesforce"].(map[string]any)["accessToken"] = "synthetic-other"
+	expect(t, call("/create-connector-profile", create), 200, "")
+	delete(config, "connectorProfileCredentials")
+	if want := fingerprint(create, "clientToken"); digest("CreateConnectorProfile") != want {
+		t.Fatal("the stored token digest of a create covers its credentials")
+	}
+	config["connectorProfileProperties"] = map[string]any{"Salesforce": map[string]any{"instanceUrl": "https://other.example.test"}}
 	expect(t, call("/create-connector-profile", create), 409, "ConflictException")
 
 	h.now = h.now.Add(time.Minute)
-	update := profileUpdate("once", "Salesforce", map[string]any{"instanceUrl": "https://new.example.test"}, nil)
+	update := profileUpdate("once", "Salesforce", map[string]any{"instanceUrl": "https://new.example.test"}, map[string]any{"accessToken": "synthetic-update"})
 	update["clientToken"] = "one"
 	expect(t, call("/update-connector-profile", update), 200, "")
 	applied := stamp()
+	delete(update["connectorProfileConfig"].(map[string]any), "connectorProfileCredentials")
+	if want := fingerprint(update, "clientToken"); digest("UpdateConnectorProfile") != want {
+		t.Fatal("the stored token digest of an update covers its credentials")
+	}
 	h.now = h.now.Add(time.Minute)
 	expect(t, call("/update-connector-profile", update), 200, "")
 	if stamp() != applied {
