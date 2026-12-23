@@ -223,6 +223,7 @@ class WorkflowTests(unittest.TestCase):
         # The Node.js that the layers are compared with; its version and digest are pinned.
         r'python3 test/lambda/reference_node\.py',
         r'python3 test/lambda/test_pkgutil\.py',
+        r'python3 test/lambda/test_python_runtime\.py',
         # The native pydantic_core to compare with; its versions are pinned.
         r'python3 -m venv /tmp/simulator-pydantic',
         r'/tmp/simulator-pydantic/bin/pip install -r test/lambda/requirements\.txt',
