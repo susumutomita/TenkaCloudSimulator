@@ -75,23 +75,12 @@ def _unsupported(what):
 
 def _not_too_deep(exc):
     """Starts each handler that takes any error for an answer about a value or a schema. A refusal is no answer, and
-    neither is the end of the stack that this module has used up, because the native module needs no frames of it."""
-    if isinstance(exc, _Unsupported) or (isinstance(exc, RecursionError) and _used_up(exc)):
+    neither is the end of the stack: this module needs frames of it and the native module does not, so it cannot tell
+    whose frames filled it."""
+    if isinstance(exc, _Unsupported):
         raise exc
-
-
-def _used_up(exc):
-    """Whether the last frame of this module was in the second half of the stack. If it was not, a function of the
-    caller has filled the rest, or `repr` or the like has met a limit of its own. The native module meets both too."""
-    frame, trace, depth, last = sys._getframe(), exc.__traceback__, 0, 0
-    while frame is not None:
-        frame, depth = frame.f_back, depth + 1
-    while trace is not None:
-        depth += 1
-        if trace.tb_frame.f_code.co_filename == _used_up.__code__.co_filename:
-            last = depth
-        trace = trace.tb_next
-    return last * 2 > sys.getrecursionlimit()
+    if isinstance(exc, RecursionError):
+        _unsupported(_DEEPER)
 
 
 _DEEPER = 'a value or a schema that nests deeper than this interpreter allows'
@@ -99,15 +88,13 @@ _DEEPER = 'a value or a schema that nests deeper than this interpreter allows'
 
 def _guarded(function):
     """The way into each part of this module that calls itself or many others. It refuses what needs more frames than
-    there are."""
+    there are, also when a function of the caller raises the RecursionError."""
     @functools.wraps(function)
     def run(*args, **kwargs):
         try:
             return function(*args, **kwargs)
-        except RecursionError as exc:
-            if _used_up(exc):
-                _unsupported(_DEEPER)
-            raise
+        except RecursionError:
+            _unsupported(_DEEPER)
 
     return run
 
@@ -681,8 +668,8 @@ def _shows_urls():
         return os.environ.get('PYDANTIC_ERRORS_INCLUDE_URL', '1').lower() in ('1', 'true')
     try:
         _warnings.warn('PYDANTIC_ERRORS_OMIT_URL is deprecated, use PYDANTIC_ERRORS_INCLUDE_URL instead', DeprecationWarning, 2)
-    except Exception:  # a filter that turns warnings into errors
-        pass
+    except Exception as exc:  # a filter that turns warnings into errors
+        _not_too_deep(exc)
     return not old
 
 
@@ -1453,7 +1440,7 @@ def _from_json(data, collect, allow_inf_nan=True):
             _JsonScanner(raw, allow_inf_nan).document()
         if raw.startswith(b'\xef\xbb\xbf'):
             raise ValueError('BOM')
-        return _json_loads(raw.decode(), parse_constant=constant, object_pairs_hook=collect)
+        return _json_loads(raw.decode(), parse_int=_int_of, parse_constant=constant, object_pairs_hook=collect)
     except (JSONDecodeError, UnicodeDecodeError, ValueError):
         _JsonScanner(raw, allow_inf_nan).document()
         raise
@@ -1518,11 +1505,12 @@ class _State:
 
 
 class ValidationInfo:
-    __slots__ = 'config', 'context', 'data', 'field_name', 'mode'
+    __slots__ = '_config', '_context', '_data', '_field_name', '_mode'
+    config, context, data, field_name, mode = map(property, map(operator.attrgetter, __slots__))
 
     def __init__(self, config, state, field_name):
-        self.config, self.context, self.mode = None if config is _NO_CONFIG else config.given, state.context, state.mode
-        self.data, self.field_name = state.data, field_name if state.field_name is None else state.field_name
+        self._config, self._context, self._mode = None if config is _NO_CONFIG else config.given, state.context, state.mode
+        self._data, self._field_name = state.data, field_name if state.field_name is None else state.field_name
 
     def __repr__(self):
         return (f'ValidationInfo(config={self.config!r}, context={self.context!r}, '
@@ -1756,6 +1744,14 @@ def _cleaned_int(text):
     return sign + joined
 
 
+def _int_of(text):
+    """`int` for a number of at most `_JSON_DIGITS` digits, whatever `sys.set_int_max_str_digits` allows."""
+    try:
+        return int(text)
+    except ValueError:
+        return int(decimal.Decimal(text))
+
+
 def _int_from_text(text, original):
     if _LONG_INT_TEXT.match(text):
         _fail('int_parsing_size', original)
@@ -1763,7 +1759,7 @@ def _int_from_text(text, original):
         text = _cleaned_int(text) or ''
         if not _INT_TEXT.match(text) or _LONG_INT_TEXT.match(text):
             _fail('int_parsing', original)
-    return int(text)
+    return _int_of(text)
 
 
 def _int_from_float(number, original):
@@ -2168,11 +2164,13 @@ class _RustPattern:
     def char_class(self, flags):
         negated = self.take(r'\[(\^?)')[1]
         ranges, posix, inside, outside = [], [], [], []
+        if self.peek() == ']':  # a literal here, which starts no range
+            self.at += 1
+            ranges.append((']', ']'))
         while True:
-            first = not (ranges or posix or inside or outside)
             if self.at >= len(self.text) or self.peek(2) in ('&&', '--', '~~'):
                 self.refuse()
-            if self.peek() == ']' and not first:
+            if self.peek() == ']':
                 self.at += 1
                 return self.members(ranges, inside, outside, negated, flags, ''.join(posix))
             if self.peek() == '[':
@@ -5132,8 +5130,7 @@ def _function_serializer(c, s, spec, config, wrap):
                 return _MISSING
             if isinstance(exc, PydanticSerializationError):
                 raise PydanticSerializationError(exc._message) from None
-            reason = 'RecursionError' if isinstance(exc, RecursionError) else _shown_error(exc)
-            raise PydanticSerializationError(f'Error calling function `{label}`: {reason}') from exc
+            raise PydanticSerializationError(f'Error calling function `{label}`: {_shown_error(exc)}') from exc
 
     def ser(v, ex, include=None, exclude=None):
         if not _is_used(when, v, ex):
@@ -5231,7 +5228,7 @@ class _OutFields(_Out):
             return _infer(v, ex, include, exclude)
         if ex.model is None:
             raise PydanticSerializationUnexpectedValue('No model found for fields serialization')
-        return self.emit(ex.model, list(dict.items(values)), dict.items(extra or {}), ex, include, exclude)
+        return self.emit(ex.model, list(dict.items(values)), dict.items(extra) if extra is not None else (), ex, include, exclude)
 
     def emit(self, model, values, extra, ex, include, exclude):
         out, outer, found = _Object(ex), ex.field_name, 0

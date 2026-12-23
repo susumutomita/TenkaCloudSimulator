@@ -283,7 +283,9 @@ resolve:
   host name or an iterator in the output of `model_dump`. It is written in
   Python and needs frames of the stack, so a value or a schema that nests deeper
   than the interpreter allows gets this error too, even where the native module
-  has an answer. As the native module, it keeps the schema and the configuration
+  has an answer. So does every `RecursionError` that reaches the module, also
+  one that a function of the caller raises, before it can lead to a default
+  value or another choice. As the native module, it keeps the schema and the configuration
   that a validator or a serializer was made with, even if the caller changes its
   dicts later. Only a validator function that reads `info.config` sees the dict
   of the caller as it is now. Three things differ from the native module: a
