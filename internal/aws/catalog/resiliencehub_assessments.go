@@ -330,11 +330,15 @@ func rhComponentCompliances(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	first := min(int(after), len(components))
-	last := min(first+limit, len(components))
-	out := map[string]any{"componentCompliances": components[first:last]}
-	if last < len(components) {
-		out["nextToken"] = pageToken(q.op.Name, q.region, r.ARN, int64(last))
+	page := []any{}
+	for i, component := range components {
+		if int64(i) >= after && len(page) < limit {
+			page = append(page, component)
+		}
+	}
+	out := map[string]any{"componentCompliances": page}
+	if last := after + int64(len(page)); last < int64(len(components)) {
+		out["nextToken"] = pageToken(q.op.Name, q.region, r.ARN, last)
 	}
 	return q.rhOutput(out), nil
 }

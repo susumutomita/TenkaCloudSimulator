@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -520,7 +519,7 @@ func (q *request) rhPage(scope string) (limit int, after int64, err error) {
 	}
 	if token, sent := q.input["nextToken"].(string); sent {
 		var ok bool
-		if after, ok = pageAfter(token, q.op.Name, q.region, scope); !ok || after > math.MaxInt32 {
+		if after, ok = pageAfter(token, q.op.Name, q.region, scope); !ok {
 			return 0, 0, invalid("The nextToken does not belong to this %s request.", q.op.Name)
 		}
 	}
