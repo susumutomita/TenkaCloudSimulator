@@ -1,6 +1,6 @@
 """Copy a bounded S3 fixture with AWS DataSync through the real binary, with failure, cancel and a restart.
 
-Run by hand: it is not part of test/e2e/check.py or CI.
+The service-scripts job of a manual CI run starts it.
 """
 import json
 import tempfile

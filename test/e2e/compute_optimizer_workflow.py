@@ -1,6 +1,6 @@
 """Drive the Compute Optimizer workflow through boto3 and the real console, across a restart.
 
-Run by hand against dist/tenkacloud-simulator (no CI step runs it). The
+The service-scripts job of a manual CI run starts it. The
 recommendations are operator-supplied synthetic fixture data, not AWS findings.
 """
 import os

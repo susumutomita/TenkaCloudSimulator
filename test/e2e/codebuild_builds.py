@@ -8,7 +8,7 @@ and cleanup. The five-minute minimum build timeout, the
 one-year retention and the 1000-build cap are not waited for here; the Go
 tests drive them on the engine clock. No AWS account or network.
 
-Run by hand: SIMULATOR_BINARY=dist/tenkacloud-simulator python3 -B test/e2e/codebuild_builds.py
+Run it with SIMULATOR_BINARY=dist/tenkacloud-simulator python3 -B test/e2e/codebuild_builds.py
 """
 import re
 import tempfile

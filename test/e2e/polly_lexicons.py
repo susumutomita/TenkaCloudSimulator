@@ -6,6 +6,8 @@ proves they stay refused and that nothing reaches S3.
 import tempfile
 
 from aws_catalog import Team, call, refused
+from aws_catalog_console import expect_record
+from scalar_reference import Reference
 
 ENTRY = '<lexeme><grapheme>W3C</grapheme><alias>World Wide Web Consortium</alias></lexeme>'
 
@@ -55,6 +57,14 @@ def main():
             s3 = team.client('s3')
             assert call(s3, 'list_buckets')['Buckets'] == [], 'a refused synthesis task created an S3 bucket'
             refused('NoSuchBucket', lambda: call(s3, 'list_objects_v2', Bucket='bucket'), 404)
+
+            # The API reference and the console read the same lexicon and voices.
+            with Reference(team) as reference:
+                seen = reference.rest('polly', 'GetLexicon', 'GET', '/v1/lexicons/{LexiconName}', {'LexiconName': 'W3C'})
+                assert seen['Lexicon']['Content'] == content and seen['LexiconAttributes']['LexemesCount'] == 1, seen
+                assert reference.rest('polly', 'DescribeVoices', 'GET', '/v1/voices')['Voices'] == voices
+                with reference.console('Amazon Polly') as page:
+                    expect_record(page, {'Name': 'W3C', 'Alphabet': 'ipa', 'Language': 'en-US', 'Lexemes': '1', 'Size (characters)': str(len(content))})
 
             other = team.client('polly', region='ap-northeast-1')
             assert call(other, 'list_lexicons')['Lexicons'] == []

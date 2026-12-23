@@ -110,6 +110,12 @@ Open **AWS service catalog** and select **AWS CodeDeploy**. The **Deployment gro
 ## Evidence and limits of the evidence
 
 - Go tests: `internal/aws/catalog/codedeploy_test.go` (wire shapes, refusals without side effects, the clock, rollback state, quotas, pagination tokens, Region isolation, restart, rows of the previous release, damaged rows, storage faults, concurrent calls, IAM allow, implicit and explicit deny for every check).
-- SDK: `test/e2e/catalog_fixtures/codedeploy.json` runs with `test/e2e/aws_catalog_fixtures.py`. `test/e2e/codedeploy_deployments.py` drives the deployment workflow with boto3 across a restart; it is run by hand and no CI step runs it.
+- SDK: `test/e2e/catalog_fixtures/codedeploy.json` runs with `test/e2e/aws_catalog_fixtures.py`. `test/e2e/codedeploy_deployments.py` drives the deployment workflow with boto3 across a restart and reads the deployments in the console and through the API reference; the `service-scripts` job of a manual CI run starts it.
 - Finite model: `formal/CodeDeployDeployments.tla` checks, for two groups, two deployments and a four-step clock, that a refused call changes nothing, that a group has at most one deployment that is not completed, that deleting a group removes its deployments, that a completed deployment keeps its status and that a stop records the rollback flag. It is bounded model checking of an abstraction, not a proof of the Go code.
 - Not verified against a real AWS account: every statement above that is marked as the simulator's choice, reading or inference.
+
+## Official pages of the operations
+
+Operations that the sections above name without a link:
+
+[CreateDeploymentConfig](https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_CreateDeploymentConfig.html), [DeleteApplication](https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_DeleteApplication.html), [DeleteDeploymentConfig](https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_DeleteDeploymentConfig.html), [GetApplication](https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_GetApplication.html), [GetDeploymentConfig](https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_GetDeploymentConfig.html), [ListApplications](https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_ListApplications.html), [ListDeploymentConfigs](https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_ListDeploymentConfigs.html), [ListTagsForResource](https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_ListTagsForResource.html), [TagResource](https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_TagResource.html), [UntagResource](https://docs.aws.amazon.com/codedeploy/latest/APIReference/API_UntagResource.html).

@@ -3,7 +3,8 @@
 The experiment throttles a local Kinesis data stream. The script checks the
 fault on the Kinesis data plane, a restart in the middle of the experiment,
 StopExperiment, a target preview, a failed target resolution, an identity
-without permission and a second team. Run by hand: no CI step runs it.
+without permission and a second team. The
+service-scripts job of a manual CI run starts it.
 """
 import tempfile
 
@@ -90,7 +91,7 @@ def main():
                 with reference.console('AWS Fault Injection Service') as page:
                     expect_record(page, {'Experiment ID': experiment, 'Status': 'running', 'Template': runnable})
                     page.get_by_role('radio', name=experiment, exact=True).click()
-                    expect_record(page, {'Name': 'throttle', 'Action ID': 'aws:kinesis:stream-provisioned-throughput-exception', 'Status': 'running'})
+                    expect_record(page, {'Action ID': 'aws:kinesis:stream-provisioned-throughput-exception', 'Name': 'throttle', 'Status': 'running'})
 
             # An identity without FIS permissions learns nothing and stops nothing.
             team.control('PUT', '/_simulator/v1/iam/principals/fis-nobody/policy',

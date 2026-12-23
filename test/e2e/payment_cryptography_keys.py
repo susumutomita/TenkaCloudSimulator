@@ -1,7 +1,7 @@
 """AWS Payment Cryptography through the real binary and boto3: keys, aliases,
 cryptographic requests, a participant policy, a restart and cleanup.
 
-Run by hand; no CI step runs it:
+The service-scripts job of a manual CI run starts it. By hand:
     SIMULATOR_BINARY=dist/tenkacloud-simulator python -B test/e2e/payment_cryptography_keys.py
 No AWS account, credentials or network.
 """

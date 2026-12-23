@@ -110,7 +110,13 @@ Open **AWS service catalog** and select **AWS Payment Cryptography**. The panel 
 
 - Go tests in `internal/aws/catalog/paymentcrypto_*_test.go` and the console unit test `tools/console/test/payment-cryptography.test.mjs` run in CI.
 - `test/e2e/catalog_fixtures/payment-cryptography.json` and `payment-cryptography-data.json` drive every bound operation with boto3 against two real binaries, including a restart; `make e2e` runs them.
-- `test/e2e/payment_cryptography_keys.py` checks the relation between CBC and ECB, CMAC truncation, CVV2, a participant policy limited to one key and alias, a restart and cleanup. No CI step runs it; run it by hand with `SIMULATOR_BINARY=dist/tenkacloud-simulator`.
+- `test/e2e/payment_cryptography_keys.py` checks the relation between CBC and ECB, CMAC truncation, CVV2, a participant policy limited to one key and alias, a restart and cleanup. It also sends GetKey and EncryptData from the API reference. The `service-scripts` job of a manual CI run starts it.
 - `formal/PaymentCryptographyKeys.tla` is a finite model of the key state, alias resolution and erasure with seven mutants. It is not a proof of the Go code.
 
 The table of contents of the user guide has no end-of-support or discontinuation page for this service.
+
+## Official pages of the operations
+
+Operations that the sections above name without a link:
+
+[DeleteAlias](https://docs.aws.amazon.com/payment-cryptography/latest/APIReference/API_DeleteAlias.html), [GetAlias](https://docs.aws.amazon.com/payment-cryptography/latest/APIReference/API_GetAlias.html), [ListAliases](https://docs.aws.amazon.com/payment-cryptography/latest/APIReference/API_ListAliases.html), [ListTagsForResource](https://docs.aws.amazon.com/payment-cryptography/latest/APIReference/API_ListTagsForResource.html), [UntagResource](https://docs.aws.amazon.com/payment-cryptography/latest/APIReference/API_UntagResource.html).

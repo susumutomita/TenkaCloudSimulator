@@ -4,7 +4,7 @@ The simulator deploys to no instance, so a deployment must end Failed with
 NO_INSTANCES ten seconds of the engine clock after its creation, unless it is
 stopped first, and a requested rollback must report that nothing can be
 rolled back. The script waits for real time, restarts the process in the
-middle and cleans up. It is run by hand; no CI step runs it.
+middle and cleans up. The service-scripts job of a manual CI run starts it.
 """
 import re
 import tempfile
@@ -82,7 +82,7 @@ def main():
                 with reference.console('AWS CodeDeploy') as page:
                     page.get_by_role('button', name=re.compile('^Application')).click()
                     page.get_by_role('option', name='web', exact=True).click()
-                    page.get_by_role('radio', name='prod', exact=True).click()
+                    page.get_by_role('row', name='prod', exact=True).get_by_role('radio').click()
                     expect_record(page, {'Deployment ID': first, 'Status': 'Failed', 'Error code': 'NO_INSTANCES'})
                     expect_record(page, {'Deployment ID': third, 'Status': 'Stopped', 'Error code': '-'})
             info = sdk.get_deployment_group(applicationName='web', deploymentGroupName='prod')['deploymentGroupInfo']
