@@ -138,6 +138,8 @@ for any. A program that reads a parameter that nobody has set gets
 - If the AWS Emulator refuses a setting, or has another value under its name, the
   log says so and the copy stays. What a role then changes under this name is not
   kept. Set the value again, or delete it.
+- If the simulator cannot read a change back from the emulator, the log names the
+  setting. The copy follows with the next change that it can read.
 - A setting larger than 1 MiB is not kept, and the log says so.
 - If you overwrite a parameter that a stack has created, the change is not kept,
   and the log says so. The stack could not create its parameter again if it

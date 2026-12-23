@@ -198,6 +198,9 @@ type keptSettings struct {
 	turn    chan struct{} // full while a setting is read and written
 	kept    map[string]setting
 	lacking map[string]lack // the kept ones that the emulator does not have
+	// The values that the emulator can have got after the copy, because nobody
+	// could read them back.
+	unread map[string][]string
 }
 
 // lack says why the emulator does not have a kept setting.
@@ -216,7 +219,7 @@ func (r *ServiceRoutes) keepSettings(support *Support) error {
 		return err
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	s := &keptSettings{emulator: r.emulator, files: support.settings, stop: stop, restored: make(chan struct{}), hurry: make(chan struct{}, 1), away: make(chan struct{}), turn: make(chan struct{}, 1), kept: kept, lacking: map[string]lack{}}
+	s := &keptSettings{emulator: r.emulator, files: support.settings, stop: stop, restored: make(chan struct{}), hurry: make(chan struct{}, 1), away: make(chan struct{}), turn: make(chan struct{}, 1), kept: kept, lacking: map[string]lack{}, unread: map[string][]string{}}
 	r.settings = s
 	// A policy can have given a service to Tenka since the last start.
 	pending := slices.SortedFunc(func(yield func(setting) bool) {
@@ -320,9 +323,10 @@ func (k *keptSettings) add(ctx context.Context, s setting) error {
 var errPresentSetting = errors.New("the AWS Emulator has another one with this name")
 
 // give creates a setting in the emulator, but never replaces one. What the
-// emulator has already is this setting only if it has the same value. A program
-// that calls the emulator directly can have created or changed the parameter,
-// and nobody knows whether the emulator had lost it before.
+// emulator has already is this setting only if it has the same value, or one that
+// went through the simulator. A program that calls the emulator directly can have
+// created or changed the parameter, and nobody knows whether the emulator had
+// lost it before.
 func (k *keptSettings) give(ctx context.Context, s setting) error {
 	operation, input := shieldTarget+"CreateSubscription", map[string]any{}
 	if s.Service == "ssm" {
@@ -340,7 +344,7 @@ func (k *keptSettings) give(ctx context.Context, s setting) error {
 	if err := k.emulator.jsonCall(ctx, s.Region, s.Service, cognitoMedia, "GetParameter", map[string]any{"Name": s.Name, "WithDecryption": true}, &present); err != nil {
 		return err
 	}
-	if present.Parameter.Value != s.Parameter["Value"] {
+	if value := present.Parameter.Value; value != s.Parameter["Value"] && !slices.Contains(k.unread[s.id()], value) {
 		return errPresentSetting
 	}
 	return nil
@@ -464,36 +468,43 @@ func (k *keptSettings) change(ctx context.Context, s sdkSignature, target string
 		return nil, err
 	}
 	defer k.leave()
-	operator, deleted := s.key == "TCSIMOPERATOR", strings.Contains(target, ".Delete")
-	changed, created := k.meant(s, target, body)
-	if !operator || strings.Contains(target, "Tags") {
+	outcome := settingOutcome{operator: s.key == "TCSIMOPERATOR", deletion: strings.Contains(target, ".Delete")}
+	changed, created, value := k.meant(s, target, body)
+	outcome.value = value
+	if !outcome.operator || strings.Contains(target, "Tags") {
 		var err error
 		if changed, err = k.ensure(ctx, changed); err != nil {
 			return nil, err
 		}
 	}
-	if operator && !deleted && created != nil {
+	if outcome.operator && !outcome.deletion && created != nil {
 		changed = append(changed, *created)
 	}
 	resp, err := send()
-	status := 0
 	if err == nil {
-		status = resp.StatusCode
+		outcome.status = resp.StatusCode
 	}
-	k.follow(ctx, changed, operator, deleted, status)
+	k.follow(ctx, changed, outcome)
 	return resp, err
+}
+
+// settingOutcome is what a request did to its settings.
+type settingOutcome struct {
+	operator, deletion bool
+	value              string // that it sets, if any
+	status             int    // 0 if the answer is lost, because the change can have happened
 }
 
 // meant returns the kept settings that a request names, because the emulator can
 // lack another one that nobody has deleted. If the request creates a setting that
-// is not kept yet, created is that one.
-func (k *keptSettings) meant(s sdkSignature, target string, body []byte) (kept []setting, created *setting) {
+// is not kept yet, created is that one. The value is the one that it sets.
+func (k *keptSettings) meant(s sdkSignature, target string, body []byte) (kept []setting, created *setting, value string) {
 	var input struct {
-		Name, ResourceId, ResourceType string
-		Names                          []string
+		Name, Value, ResourceId, ResourceType string
+		Names                                 []string
 	}
 	if s.service == "ssm" && json.Unmarshal(body, &input) != nil {
-		return nil, nil
+		return nil, nil, ""
 	}
 	names := append(input.Names, input.Name)
 	if input.ResourceType == "Parameter" {
@@ -511,40 +522,49 @@ func (k *keptSettings) meant(s sdkSignature, target string, body []byte) (kept [
 	case strings.HasSuffix(target, ".PutParameter"):
 		created = &setting{Service: "ssm", Region: s.region, Name: input.Name}
 	}
-	return kept, created
+	return kept, created, input.Value
 }
 
 // follow keeps what a request has changed in the emulator. The operator adds
 // settings. A role only changes or removes the ones that are already kept: its
 // own parameters come back with the stack or the program that makes them. The
-// status is 0 if the answer is lost, because the change can have happened. The
 // operator can also delete a setting that the emulator does not take any more,
 // and gets the answer that it does not exist. The caller has entered.
-func (k *keptSettings) follow(ctx context.Context, changed []setting, operator, deleted bool, status int) {
-	if status != http.StatusOK && status != 0 && !(operator && deleted) {
+func (k *keptSettings) follow(ctx context.Context, changed []setting, o settingOutcome) {
+	if o.status != http.StatusOK && o.status != 0 && !(o.operator && o.deletion) {
 		return
 	}
 	wait, cancel := context.WithTimeout(context.WithoutCancel(ctx), settingCall)
 	defer cancel()
 	for _, one := range changed {
-		// Without an answer, nobody knows whether the role may delete it.
-		k.update(wait, one, deleted && (operator || status == http.StatusOK))
+		k.update(wait, one, o)
 	}
 }
 
 // update makes the copy of a setting equal to what the emulator has. The caller
 // has entered. The setting itself is complete, whatever happens to its copy.
-func (k *keptSettings) update(ctx context.Context, s setting, deleted bool) {
-	if err := k.readBack(ctx, s, deleted); err != nil {
-		log.Printf("the next start will not have the change to %v: %v", s, publicFailure(err))
+// Without a new copy, the next change still has to find the setting.
+func (k *keptSettings) update(ctx context.Context, s setting, o settingOutcome) {
+	err := k.readBack(ctx, s, o)
+	if err == nil {
+		return
+	}
+	log.Printf("the next start will not have the change to %v: %v", s, publicFailure(err))
+	if id := s.id(); o.value != "" {
+		if o.status == http.StatusOK {
+			delete(k.unread, id)
+			delete(k.lacking, id)
+		}
+		k.unread[id] = append(k.unread[id], o.value)
 	}
 }
 
 var errMissingSetting = errors.New("the AWS Emulator does not have it")
 
 // readBack removes the copy of a missing setting only if a request deleted it.
-// The emulator can lose one in other ways, such as a start of its own.
-func (k *keptSettings) readBack(ctx context.Context, s setting, deleted bool) error {
+// The emulator can lose one in other ways, such as a start of its own. What a
+// deletion leaves in the emulator is no news: it can be another parameter.
+func (k *keptSettings) readBack(ctx context.Context, s setting, o settingOutcome) error {
 	present := true
 	var err error
 	if s.Service == "shield" {
@@ -562,11 +582,14 @@ func (k *keptSettings) readBack(ctx context.Context, s setting, deleted bool) er
 			}
 		}
 	}
-	if deleted && err == errMissingSetting {
-		present, err = false, nil
-	}
-	if err != nil {
+	switch {
+	// Without an answer, nobody knows whether the role may delete it.
+	case err == errMissingSetting && o.deletion && (o.operator || o.status == http.StatusOK):
+		present = false
+	case err != nil:
 		return err
+	case o.deletion:
+		return nil
 	}
 	if present {
 		if err := k.files.write(s); err != nil {
@@ -574,6 +597,7 @@ func (k *keptSettings) readBack(ctx context.Context, s setting, deleted bool) er
 		}
 		k.kept[s.id()] = s
 		delete(k.lacking, s.id())
+		delete(k.unread, s.id())
 		return nil
 	}
 	if err := k.files.remove(s); err != nil {
@@ -581,6 +605,7 @@ func (k *keptSettings) readBack(ctx context.Context, s setting, deleted bool) er
 	}
 	delete(k.kept, s.id())
 	delete(k.lacking, s.id())
+	delete(k.unread, s.id())
 	return nil
 }
 
