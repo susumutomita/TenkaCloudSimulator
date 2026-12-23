@@ -188,6 +188,13 @@ func TestCloudTrailRecordsRefusedNativeSecurityChanges(t *testing.T) {
 		update("defender", "deployer", n.secret, "Inactive", 404),
 		update("defender", "not a user", "key with spaces", "secret-status", 400),
 	}
+	// The function exists in another Region, and the user under a name in other letter case.
+	elsewhere, _ := json.Marshal(map[string]any{"ZipFile": lambdaZIP(t, n.replacement)})
+	n.send("defender", "PUT", functionRoot+"/checkout/code", string(elsewhere), 404, map[string]string{"X-Simulator-Service": "lambda", "X-Simulator-Region": "eu-west-1"})
+	if ireland := n.events("eu-west-1"); len(ireland) != 1 || len(ireland[0]["Resources"].([]any)) != 0 || n.record(ireland[0])["requestParameters"] != nil {
+		t.Fatalf("a function of another Region was named: %v", ireland)
+	}
+	requests = append(requests, update("bystander", "DEPLOYER", n.keyID, "Inactive", 403))
 	put := func(principal, bucket, body string, want int) http.Header {
 		header, _ := n.send(principal, "PUT", "/"+bucket+"?publicAccessBlock", body, want, map[string]string{"X-Simulator-Region": "us-west-2"})
 		return header
@@ -214,11 +221,16 @@ func TestCloudTrailRecordsRefusedNativeSecurityChanges(t *testing.T) {
 		{"iam", "UpdateAccessKey", "bystander", "AccessDenied", map[string]any{"userName": "deployer", "accessKeyId": n.keyID, "status": "Inactive"}, [][2]string{deployer, key}},
 		{"iam", "UpdateAccessKey", "defender", "NoSuchEntity", map[string]any{"accessKeyId": n.keyID, "status": "Inactive"}, [][2]string{key}},
 		{"iam", "UpdateAccessKey", "defender", "NoSuchEntity", map[string]any{"userName": "deployer", "status": "Inactive"}, [][2]string{deployer}},
+		{}, // the malformed change, checked below
+		{"iam", "UpdateAccessKey", "bystander", "AccessDenied", map[string]any{"userName": "deployer", "accessKeyId": n.keyID, "status": "Inactive"}, [][2]string{deployer, key}},
 	} {
+		if want.name == "" {
+			continue
+		}
 		n.check(events[len(events)-1-i], want.source+".amazonaws.com", want.name, "us-east-1", want.principal, want.code, requests[i].Get("X-Amzn-RequestId"), want.parameters, want.resources...)
 	}
-	if last := n.record(events[0]); last["requestParameters"] != nil || last["errorCode"] != "ValidationError" || len(events[0]["Resources"].([]any)) != 0 {
-		t.Fatalf("malformed key change: %v", events[0])
+	if malformed := n.record(events[1]); malformed["requestParameters"] != nil || malformed["errorCode"] != "ValidationError" || len(events[1]["Resources"].([]any)) != 0 {
+		t.Fatalf("malformed key change: %v", events[1])
 	}
 	tokyo := n.events("ap-northeast-1")
 	if len(tokyo) != 2 {
@@ -366,6 +378,12 @@ func TestCloudTrailRecordsAChangeWhoseClientDisconnected(t *testing.T) {
 	if w.Code != 200 || len(events) != 1 || fmt.Sprint(events[0]["Resources"]) != "[map[ResourceName:checkout ResourceType:AWS::Lambda::Function]]" {
 		t.Fatalf("status %d, history: %v", w.Code, events)
 	}
+	block := httptest.NewRequest("PUT", "/practice-records?publicAccessBlock", strings.NewReader(allowPublicPolicy)).WithContext(gone)
+	w = httptest.NewRecorder()
+	n.s.Config.Handler.ServeHTTP(w, block)
+	if events = n.events("ap-northeast-1"); w.Code != 200 || len(events) != 1 || fmt.Sprint(events[0]["Resources"]) != "[map[ResourceName:practice-records ResourceType:AWS::S3::Bucket]]" {
+		t.Fatalf("status %d, history of the bucket: %v", w.Code, events)
+	}
 }
 
 // The Region of a request for an unknown bucket comes from its signature, else
@@ -412,11 +430,12 @@ func TestCloudTrailRequestIDsDoNotRepeatAcrossProcesses(t *testing.T) {
 // Recording a call does not change how a body that is too large is answered.
 func TestCloudTrailKeepsClosingTheConnectionOfAnOversizedBody(t *testing.T) {
 	n := newNativeTrail(t)
+	n.policy("developer", `{"Effect":"Allow","Action":["lambda:GetFunction","lambda:UpdateFunctionCode","s3:PutBucketPublicAccessBlock"],"Resource":"*"}`)
 	for _, c := range []struct {
 		service, path string
 		size          int
-	}{{"lambda", functionRoot + "/checkout/code", 500 << 10}, {"s3", "/practice-records?publicAccessBlock", 8 << 10}} {
-		resp, body := call(t, n.s, "PUT", c.path, strings.Repeat("x", c.size), map[string]string{"X-Simulator-Principal": "defender", "X-Simulator-Service": c.service})
+	}{{"lambda", functionRoot + "/checkout/code", 500 << 10}, {"", "/_simulator/v1/lambda/checkout/source", 8 << 20}, {"s3", "/practice-records?publicAccessBlock", 8 << 10}} {
+		resp, body := call(t, n.s, "PUT", c.path, strings.Repeat("x", c.size), map[string]string{"X-Simulator-Principal": "developer", "X-Simulator-Service": c.service})
 		if resp.StatusCode != 400 || !resp.Close {
 			t.Errorf("%s: status %d, connection closed %v: %s", c.path, resp.StatusCode, resp.Close, body)
 		}

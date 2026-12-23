@@ -76,10 +76,11 @@ func (g *Gateway) auditPublicAccess(r *http.Request, query url.Values) (catalog.
 		return catalog.NativeCall{}, false
 	}
 	call := catalog.NativeCall{Source: "s3.amazonaws.com", Name: name, Region: s3RequestRegion(r), Parameters: map[string]any{}}
-	if g.Store != nil {
-		if found, err := g.Store.BucketContext(context.WithoutCancel(r.Context()), bucket); err == nil {
-			call.Region, call.Parameters["bucketName"] = found.Region, found.Name
-			call.Resources = []catalog.NativeResource{{Type: "AWS::S3::Bucket", Name: found.Name}}
+	if g.S3 != nil {
+		var region string
+		if g.S3.db.QueryRowContext(context.WithoutCancel(r.Context()), "SELECT region FROM buckets WHERE name=?", bucket).Scan(&region) == nil {
+			call.Region, call.Parameters["bucketName"] = region, bucket
+			call.Resources = []catalog.NativeResource{{Type: "AWS::S3::Bucket", Name: bucket}}
 		}
 	}
 	return call, true
