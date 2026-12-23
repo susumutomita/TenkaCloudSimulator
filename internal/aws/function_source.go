@@ -183,8 +183,6 @@ func (i *functionImage) name() string {
 // load copies the image into the container engine. The engine needs no access
 // to the registry.
 func (i *functionImage) load(ctx context.Context, engine string) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
 	process := exec.CommandContext(ctx, engine, "load", "--quiet")
 	var reason tailWriter
 	process.Stderr = &reason
@@ -197,7 +195,9 @@ func (i *functionImage) load(ctx context.Context, engine string) error {
 	}
 	err = i.archive(ctx, input)
 	if err != nil {
-		cancel() // A half image must not look like a whole one.
+		// A half image must not look like a whole one, so the engine ends before
+		// its input does.
+		_ = process.Process.Kill()
 	}
 	_ = input.Close()
 	if failed := process.Wait(); failed != nil && (err == nil || reason.String() != "") {
