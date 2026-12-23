@@ -1262,7 +1262,7 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if (op.Kind == Read || op.Kind == Update || op.Kind == Delete || op.Kind == Put || op.Kind == Tag || op.Kind == Untag || op.Kind == ListTags) && op.Lookup == "" && !singleton {
 			return nil, fmt.Errorf("catalog %s operation %s needs an identifying input member", spec.Model, op.Name)
 		}
-		if op.EveryRegion && op.Kind != List || op.AuthorizeEach != nil && op.AuthorizeResource != nil {
+		if (op.EveryRegion || op.Order != "") && op.Kind != List || op.AuthorizeEach != nil && op.AuthorizeResource != nil {
 			return nil, fmt.Errorf("catalog %s operation %s declares options that exclude each other", spec.Model, op.Name)
 		}
 		if op.Record != nil && (op.Handle != nil || singleton || op.Kind != Create && op.Kind != Update && op.Kind != Delete) {

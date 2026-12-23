@@ -479,7 +479,7 @@ func TestElasticDisasterRecoveryTemplatesAndLaunchActions(t *testing.T) {
 
 func TestElasticDisasterRecoveryUnboundOperationsAnswer501(t *testing.T) {
 	h := newHarness(t, elasticDisasterRecovery)
-	for _, path := range []string{"/StartRecovery", "/StartReplication", "/DescribeSourceServers", "/InitializeService", "/CreateSourceNetwork"} {
+	for _, path := range []string{"/DescribeRecoveryInstances", "/ReverseReplication", "/RetryDataReplication", "/InitializeService", "/CreateSourceNetwork"} {
 		expect(t, h.rest("drs", "POST", path, map[string]any{}), 501, "UnknownOperationException")
 	}
 }

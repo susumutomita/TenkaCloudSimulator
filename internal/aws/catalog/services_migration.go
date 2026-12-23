@@ -7,8 +7,9 @@ import (
 
 // Reviewed bounded specifications for migration and transfer services. Each
 // binds only official operations whose effect is stored configuration: no
-// mainframe workload runs, no migration tool reports, no file moves, no
-// source server replicates and no recovery instance launches.
+// mainframe workload runs, no migration tool reports, no file moves and no
+// instance launches. Source servers (source_servers.go) hold real disk blocks,
+// which the team operator supplies in place of a replication agent.
 
 // mainframeModernization serves AWS Mainframe Modernization applications
 // with their stored versions, and runtime environments whose networking is
@@ -349,17 +350,17 @@ var applicationMigration = &Service{
 		{Name: "DeleteReplicationConfigurationTemplate", Kind: Delete, Resource: "replicationConfigurationTemplate", Lookup: "replicationConfigurationTemplateID"},
 		{Name: "StartImport", Kind: Native, Handle: mgnStartImport},
 		{Name: "ListImports", Kind: Native, Handle: mgnListImports},
-		{Name: "ListImportErrors", Kind: Native, Handle: mgnListImportErrors},
+		{Name: "ListImportErrors", Kind: Native, Handle: documentList("import", "importID", "errors")},
 		{Name: "DescribeSourceServers", Kind: Native, Handle: mgnDescribeServers},
-		{Name: "UpdateSourceServer", Kind: Native, Handle: mgnServerAction(mgnUpdateServer, false)},
-		{Name: "DisconnectFromService", Kind: Native, Handle: mgnServerAction(mgnDisconnect, false)},
-		{Name: "MarkAsArchived", Kind: Native, Handle: mgnServerAction(mgnArchive, false)},
-		{Name: "DeleteSourceServer", Kind: Native, Handle: mgnServerAction(mgnDelete, true)},
-		{Name: "ChangeServerLifeCycleState", Kind: Native, Handle: mgnServerAction(mgnLifeCycle, false)},
-		{Name: "GetLaunchConfiguration", Kind: Native, Handle: mgnConfiguration("launchConfiguration", mgnLaunchMembers, false)},
-		{Name: "UpdateLaunchConfiguration", Kind: Native, Handle: mgnConfiguration("launchConfiguration", mgnLaunchMembers, true)},
-		{Name: "GetReplicationConfiguration", Kind: Native, Handle: mgnConfiguration("replicationConfiguration", mgnReplicationMembers, false)},
-		{Name: "UpdateReplicationConfiguration", Kind: Native, Handle: mgnConfiguration("replicationConfiguration", mgnReplicationMembers, true)},
+		{Name: "UpdateSourceServer", Kind: Native, Handle: serverAction(mgnUpdateServer, mgnServerOutput)},
+		{Name: "DisconnectFromService", Kind: Native, Handle: serverAction(mgnDisconnect, mgnServerOutput)},
+		{Name: "MarkAsArchived", Kind: Native, Handle: serverAction(mgnArchive, mgnServerOutput)},
+		{Name: "DeleteSourceServer", Kind: Native, Handle: serverAction(mgnDelete, noOutput)},
+		{Name: "ChangeServerLifeCycleState", Kind: Native, Handle: serverAction(mgnLifeCycle, mgnServerOutput)},
+		{Name: "GetLaunchConfiguration", Kind: Native, Handle: mgnLaunchSettings.get},
+		{Name: "UpdateLaunchConfiguration", Kind: Native, Handle: mgnLaunchSettings.update},
+		{Name: "GetReplicationConfiguration", Kind: Native, Handle: mgnReplicationSettings.get},
+		{Name: "UpdateReplicationConfiguration", Kind: Native, Handle: mgnReplicationSettings.update},
 		{Name: "AssociateSourceServers", Kind: Native, Handle: mgnAssociate(mgnServersOfApplication, true)},
 		{Name: "DisassociateSourceServers", Kind: Native, Handle: mgnAssociate(mgnServersOfApplication, false)},
 		{Name: "AssociateApplications", Kind: Native, Handle: mgnAssociate(mgnApplicationsOfWave, true)},
@@ -378,7 +379,8 @@ var applicationMigration = &Service{
 
 // elasticDisasterRecovery serves Elastic Disaster Recovery launch and
 // replication configuration templates and their launch actions as stored
-// configuration. No source server replicates and no recovery runs.
+// configuration, and source servers, points in time and launch jobs whose
+// disks are real EBS snapshots and volumes.
 var elasticDisasterRecovery = &Service{
 	Model: "drs", Title: "AWS Elastic Disaster Recovery", IAMPrefix: "drs", Issues: []int{276},
 	Resources: []*Resource{
@@ -391,6 +393,10 @@ var elasticDisasterRecovery = &Service{
 		{Kind: "launchAction", Shape: "LaunchAction", ID: "name", Parent: "launchConfigurationTemplate",
 			ARN:        "arn:{partition}:drs:{region}:{account}:launch-configuration-template/{parent}/launch-action/{name}",
 			NameMember: "actionId", Unique: true, Limit: 50, Generate: map[string]any{"resourceId": "$parentId"}},
+		{Kind: "sourceServer", Shape: "SourceServer", ID: "alnum:17:s-", ARN: "arn:{partition}:drs:{region}:{account}:source-server/{id}",
+			ARNMember: "arn", IDMember: "sourceServerID", Limit: 20, At: replicationLag},
+		{Kind: "job", Shape: "Job", ID: "alnum:17:drsjob-", ARN: "arn:{partition}:drs:{region}:{account}:job/{id}",
+			ARNMember: "arn", IDMember: "jobID", Limit: launchJobLimit},
 	},
 	Ops: []Op{
 		{Name: "CreateLaunchConfigurationTemplate", Kind: Create, Resource: "launchConfigurationTemplate"},
@@ -409,13 +415,28 @@ var elasticDisasterRecovery = &Service{
 		{Name: "PutLaunchAction", Kind: Put, Resource: "launchAction", Parent: "resourceId", Lookup: "actionId"},
 		{Name: "ListLaunchActions", Kind: List, Resource: "launchAction", Parent: "resourceId"},
 		{Name: "DeleteLaunchAction", Kind: Delete, Resource: "launchAction", Parent: "resourceId", Lookup: "actionId"},
+		{Name: "DescribeSourceServers", Kind: List, Resource: "sourceServer", ListRequiresWildcard: true, Accept: []string{"filters"}, Keep: drsServerListed},
+		{Name: "GetReplicationConfiguration", Kind: Native, Handle: drsReplication.get},
+		{Name: "UpdateReplicationConfiguration", Kind: Native, Handle: drsReplication.update},
+		{Name: "StopReplication", Kind: Update, Resource: "sourceServer", Lookup: "sourceServerID", Record: drsEndReplication(replicationStopped)},
+		{Name: "StartReplication", Kind: Update, Resource: "sourceServer", Lookup: "sourceServerID", Record: drsStartReplication},
+		{Name: "DisconnectSourceServer", Kind: Update, Resource: "sourceServer", Lookup: "sourceServerID", Record: drsEndReplication(replicationDisconnected)},
+		{Name: "DeleteSourceServer", Kind: Delete, Resource: "sourceServer", Lookup: "sourceServerID", CheckDelete: drsDeletable},
+		{Name: "DescribeRecoverySnapshots", Kind: Native, Handle: drsRecoverySnapshots},
+		{Name: "StartRecovery", Kind: Native, Handle: drsStartRecovery},
+		{Name: "DescribeJobs", Kind: List, Resource: "job", ListRequiresWildcard: true, Order: "Descending", Accept: []string{"filters"}, Check: launchJobFilter, Keep: launchJobListed},
+		{Name: "DescribeJobLogItems", Kind: Native, Handle: documentList("job", "jobID", "log")},
+		{Name: "DeleteJob", Kind: Delete, Resource: "job", Lookup: "jobID"},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Launch and replication configuration templates and the launch actions of launch templates are stored configuration: no source server, replication agent, staging area, replication server, recovery instance, drill, recovery or failback job exists, nothing replicates, and every source server, recovery instance, job, source network and extensible source server operation, StartRecovery, StartReplication, ReverseReplication, InitializeService and the other official operations return UnknownOperationException with HTTP 501. UninitializedAccountException is never returned because no service-linked role is needed.",
-		"PutLaunchAction accepts only a launch configuration template ID as resourceId; a source server ID does not exist and fails with ResourceNotFoundException. The action type member is never reported because the service derives it from the SSM document, which is not resolved, and the filters member of ListLaunchActions is refused instead of being ignored. Deleting a launch configuration template deletes its launch actions.",
+		"Launch and replication configuration templates and the launch actions of launch templates are stored configuration that nothing applies: no replication server, conversion server or recovery instance is ever launched. Recovery instance, failback, reverse replication, source network and extended source server operations, the launch configuration of a source server, RetryDataReplication, InitializeService and the other official operations return UnknownOperationException with HTTP 501. UninitializedAccountException is never returned because no service-linked role is needed.",
+		"No AWS Replication Agent can connect. The team operator reports the disk blocks of a source server through the operator-only control /_simulator/v1/source-servers/disks (at most 4 disks and 16 blocks of 512 KiB per report), and each report becomes one point in time with one completed EBS snapshot per disk. A source server is therefore STALLED with AGENT_NOT_SEEN, STOPPED or DISCONNECTED, never CONTINUOUS. The 10 newest points in time of a server are kept, and at most 20 source servers and 100 jobs per Region. The EBS limits of the team also apply.",
+		"StartRecovery creates one gp3 EBS volume per disk from the chosen or newest point in time, compares its block checksums with those recorded at the report, and finishes inside the request. The job is COMPLETED and the launch status of every server is FAILED, because no conversion runs and no instance is launched; the job log names the volumes. The caller also needs ec2:CreateVolume on each volume and snapshot and ec2:CreateTags on each volume. One job takes at most 20 source servers, and the volumes stay until ec2:DeleteVolume deletes them.",
+		"UpdateReplicationConfiguration stores the staging area settings of a source server. Only stagingAreaTags has an effect: the EBS snapshots of later reports carry them. ebsEncryption other than NONE, ebsEncryptionKeyArn, pitPolicy, autoReplicateNewDisks and replicatedDisks are refused.",
+		"PutLaunchAction accepts only a launch configuration template ID as resourceId; a source server ID fails with ResourceNotFoundException, because the simulator keeps no launch configuration of a source server. The action type member is never reported because the service derives it from the SSM document, which is not resolved, and the filters member of ListLaunchActions is refused instead of being ignored. Deleting a launch configuration template deletes its launch actions.",
 		"Template members that are not supplied are not defaulted, and subnet, security group, KMS key, S3 bucket and SSM document references are stored as given and never resolved. The ARN forms launch-configuration-template/{id}, replication-configuration-template/{id} and launch-configuration-template/{id}/launch-action/{actionId} are the simulator's reading of the authorization reference. At most 20 templates of each kind and 50 launch actions per template exist per Region as local limits.",
 	},
 }

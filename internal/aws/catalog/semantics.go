@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"net/http"
 	"regexp"
 	"slices"
@@ -2534,23 +2535,24 @@ func (q *request) list() (map[string]any, error) {
 		}
 		start = after
 	}
-	if start > 0 || outputToken != "" && len(filtered) > limit {
-		// Named resources keep the order of the request only when one page holds all.
-		slices.SortStableFunc(filtered, func(a, b row) int { return cmp.Compare(a.Seq, b.Seq) })
-	}
+	position := func(r row) int64 { return r.Seq }
 	if descending {
-		slices.SortStableFunc(filtered, func(a, b row) int { return cmp.Compare(b.Seq, a.Seq) })
+		position = func(r row) int64 { return math.MaxInt64 - r.Seq }
+	}
+	if start > 0 || descending || outputToken != "" && len(filtered) > limit {
+		// Named resources keep the order of the request only when one page holds all.
+		slices.SortStableFunc(filtered, func(a, b row) int { return cmp.Compare(position(a), position(b)) })
 	}
 	page := []row{}
 	for _, r := range filtered {
-		if start == 0 || !descending && r.Seq > start || descending && r.Seq < start {
+		if position(r) > start {
 			page = append(page, r)
 		}
 	}
 	next := ""
 	if outputToken != "" && len(page) > limit {
 		page = page[:limit]
-		next = pageToken(q.op.Name, q.region, scope, page[len(page)-1].Seq)
+		next = pageToken(q.op.Name, q.region, scope, position(page[len(page)-1]))
 	}
 	out := q.listOutput(page, parent, outputToken, next)
 	if q.op.HasMore != "" {

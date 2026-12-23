@@ -17,8 +17,10 @@ import (
 
 // Amazon EBS volumes, snapshots and their blocks. This file is their only
 // writer. The EC2 Query API (internal/aws/ec2_volumes.go), the EBS direct APIs
-// (ebs_direct.go) and Amazon Data Lifecycle Manager call it inside their own
-// transaction, so a snapshot is the same resource whichever API made it.
+// (ebs_direct.go), Amazon Data Lifecycle Manager and the source servers of
+// AWS Elastic Disaster Recovery and AWS Transform MGN (source_servers.go) call
+// it inside their own transaction, so a snapshot is the same resource whichever
+// API made it.
 //
 // A block's content is stored once, under its SHA-256 checksum, and volumes
 // and snapshots map block indexes to it. A volume made from a snapshot, a
@@ -547,6 +549,34 @@ ON CONFLICT(owner,block) DO UPDATE SET checksum=excluded.checksum, changed=1`, s
 	}
 	s.Deadline = now.Add(s.Timeout)
 	return ebsUpdate(tx, s.ID, s)
+}
+
+func ebsFinish(tx *sql.Tx, now time.Time, s EBSSnapshot) error {
+	s.State, s.Completed = EBSCompleted, now
+	return ebsUpdate(tx, s.ID, s)
+}
+
+// ebsContent is one block that came from outside the store.
+type ebsContent struct {
+	index int64
+	sum   [sha256.Size]byte
+	data  []byte
+}
+
+// importEBSSnapshot stores s as a completed snapshot of a disk outside Amazon
+// EBS. With a ParentID, blocks are the changes to that snapshot.
+func importEBSSnapshot(tx *sql.Tx, now time.Time, s EBSSnapshot, blocks []ebsContent) error {
+	s.VolumeID = ebsArbitraryVolume
+	s, err := startEBSSnapshot(tx, now, s, "")
+	if err != nil {
+		return err
+	}
+	for _, block := range blocks {
+		if err := putEBSBlock(tx, now, s, block.index, block.sum, block.data); err != nil {
+			return err
+		}
+	}
+	return ebsFinish(tx, now, s)
 }
 
 // ebsBlock is one entry of the block map of a volume or snapshot.

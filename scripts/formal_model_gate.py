@@ -14724,6 +14724,7 @@ REQUIRED_SOURCE_SCOPES['MGNInventory'] = {
     'internal/aws/catalog/services_migration.go',
     'internal/aws/catalog/services_migration_test.go',
     'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/source_servers.go',
     'internal/aws/catalog/openapi.go',
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/models/mgn.json',
