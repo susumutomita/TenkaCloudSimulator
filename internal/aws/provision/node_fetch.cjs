@@ -560,6 +560,7 @@ const fetch = async (input, init) => {
   });
   signal.throwIfAborted(); // Nobody listens between two steps.
   const headers = new Headers(request.headers);
+  let type = "basic";
   for (let hops = 0; ; hops++) {
     const answer = await send(address, {...request, method}, headers, bytes);
     signal.throwIfAborted();
@@ -567,8 +568,10 @@ const fetch = async (input, init) => {
     const location = answer.headers.get("location");
     if (redirects.includes(status) && redirect === "error") throw failed("unexpected redirect");
     if (!redirects.includes(status) || redirect === "manual" || location === null) {
+      const state = {type, url: address.href, redirected: hops > 0, headers: answer.headers};
+      if (type === "opaque") return make(Response, {...state, status: 0, statusText: ""});
       const body = bodiless.includes(status) || method === "HEAD" ? undefined : {stream: received(answer, signal)};
-      return make(Response, {type: "basic", url: address.href, redirected: hops > 0, status, statusText, headers: answer.headers, body});
+      return make(Response, {...state, status, statusText, body});
     }
     let next;
     try {
@@ -584,7 +587,11 @@ const fetch = async (input, init) => {
       [method, bytes] = ["GET", undefined];
       for (const name of ["encoding", "language", "location", "type", "length"]) headers.delete(`content-${name}`);
     }
-    if (next.origin !== address.origin) for (const name of ["authorization", "proxy-authorization", "cookie"]) headers.delete(name);
+    if (next.origin !== address.origin) {
+      if (request.mode === "same-origin") throw failed('request mode cannot be "same-origin"');
+      type = request.mode === "no-cors" ? "opaque" : "cors";
+      for (const name of ["authorization", "proxy-authorization", "cookie"]) headers.delete(name);
+    }
     address = next;
   }
 };

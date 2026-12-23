@@ -884,6 +884,16 @@ const reason = async run => {
   }
 };
 
+// Goes to the same origin, to another one, and to another one and back.
+const crossing = mode => {
+  const other = origin.replace("127.0.0.1", "localhost");
+  return ["/next", `${other}/next`, redirect(302, `${origin}/next`).replace(origin, other)].map(to => reason(async () => {
+    const response = await fetch(redirect(302, to), {mode});
+    const {type, status, statusText, ok, url, redirected, body} = response;
+    return [type, response.clone().type, status, statusText, ok, url.replace(other, "OTHER"), redirected, body === null, (await response.text()).length > 0];
+  }));
+};
+
 const fetches = {
   "fetch sends its body with a type": async () => [await told("/a?b=1"), await told("/", {method: "POST", body: "é"}), await told("/", {method: "POST", body: new URLSearchParams({a: "b c"})}), await told("/", {method: "PUT", body: new Uint8Array([65])}), await told("/", {method: "POST", body: new Blob(["q"], {type: "a/b"})}),
     await told("/", {method: "POST", body: "x", headers: {"Content-Type": "own/type"}}), await told("/", {method: "POST"}), await told("/", {method: "DELETE"}), await told("/", {method: "PATCH"})],
@@ -956,6 +966,8 @@ const fetches = {
     const {headers} = await response.json();
     return ["authorization", "cookie", "proxy-authorization", "x-kept"].map(name => headers[name] ?? "none");
   },
+  "fetch tells that an answer comes from another origin": () => Promise.all(["cors", "same-origin"].flatMap(crossing)),
+  "fetch hides an answer from another origin without CORS": () => Promise.all(crossing("no-cors")),
   "fetch and other redirects": () => Promise.all([
     [redirect(302, "/next"), {redirect: "manual"}], [redirect(302, "/next"), {redirect: "error"}], [redirect(302)], [redirect(302), {redirect: "error"}], [redirect(302, "http://")], [redirect(302, "ftp://x/")], [redirect(300, "/next")], [redirect(304, "/next")], [redirect(302, `${origin.replace("//", "//u:p@")}/next`)], [redirect(302, `${origin.replace("//127.0.0.1", "//u:p@localhost")}/next`)],
     [redirect(307, "/next"), {method: "POST", body: stream([bytes("a")]), duplex: "half"}], [redirect(307, "/next"), {method: "POST", body: Readable.from([Buffer.from("n")]), duplex: "half"}], [redirect(303, "/next"), {method: "POST", body: stream([bytes("a")]), duplex: "half"}],

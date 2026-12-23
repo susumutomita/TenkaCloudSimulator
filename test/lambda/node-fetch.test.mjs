@@ -29,6 +29,7 @@ const recorded = {
   "ReadableStream.from waits for the promises of an iterator": [1, 1, 1, "ERR RangeError", "ERR RangeError"],
   "Request copies have the usual referrer": ["about:client", ""],
   "fetch and a signal with a reason after the answer": "ERR RangeError",
+  "fetch hides an answer from another origin without CORS": [["basic", "basic", 200, "OK", true, "ORIGIN/next", true, false, true], ["opaque", "opaque", 0, "", false, "OTHER/next", true, true, false], ["opaque", "opaque", 0, "", false, "ORIGIN/next", true, true, false]],
 };
 const seen = await observe();
 const expected = {...seen, ...recorded};
