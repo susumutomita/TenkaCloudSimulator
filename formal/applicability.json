@@ -11,16 +11,23 @@
     },
     {
       "path": "docs/aws-catalog-services.md",
-      "sha256": "eb59b24332d403c74a088ced0d95e20ce7633873e761562862a973f34f0466ca",
+      "sha256": "34847711e14f309870ac4fd2385e919245474fa10df3a078dfac7be9d3ecc372",
       "disposition": "documentation",
       "reason": "Regenerated from the changed bounds text of the service.",
       "models": []
     },
     {
       "path": "docs/aws-cloudtrail.md",
-      "sha256": "5937d2bbfe484b91273d0b121ca9bfe32612c94dd9d56800e7fb3c8c0a815b53",
+      "sha256": "846ae55a3422384384efcc8da434e892d940fce948bf19e680519e5a8aa0ae14",
       "disposition": "documentation",
       "reason": "Describes the four native calls, their recorded values and what stays unrecorded.",
+      "models": []
+    },
+    {
+      "path": "docs/aws-console-navigation-coverage.md",
+      "sha256": "78836810671ba0841e1d41384f428b399b42a442d29beef8d6ec09e91af712b6",
+      "disposition": "documentation",
+      "reason": "States that every normal session can open the CloudTrail page and that the server checks each read.",
       "models": []
     },
     {
@@ -83,7 +90,7 @@
     },
     {
       "path": "internal/aws/catalog/cloudtrail_native.go",
-      "sha256": "0160abce22958b59200a792f637889181c17c56a19edcc1cb544f3886cc8012d",
+      "sha256": "9c85e84d6f3d9dc0919063b0c9203d80b9e676b503650705dc458a760789df22",
       "disposition": "modeled",
       "reason": "Runs a native handler, then stores one event with its final status before the held response is sent. Status 5xx and a panic store nothing, as for a catalog request.",
       "models": [
@@ -167,7 +174,7 @@
     },
     {
       "path": "internal/aws/catalog/services_management.go",
-      "sha256": "be0f3f4db6bf4bcd14524b57f7b103eac3d14ec77f2367f788148a812ff0a652",
+      "sha256": "8dfbd58c8dbd3f78c7b8c3dfb1050d0811682ff9f8a7e173e9750b3f02708aa6",
       "disposition": "modeled",
       "reason": "Bounds text of CloudTrail only.",
       "models": [
@@ -189,9 +196,9 @@
     },
     {
       "path": "internal/aws/cloudtrail_native.go",
-      "sha256": "145a338b2611c60bb8ec4389d788abd206a1dd3fd7bf805aa22871cb602b7ff6",
+      "sha256": "e8cd332d9a6ef936722eb4355c4960985c47da43703a12a1195124e94c8c9ffb",
       "disposition": "modeled",
-      "reason": "Builds the fixed list of recorded values for the four calls. It reads parsed input, adds no permission check and changes no state.",
+      "reason": "Builds the fixed list of recorded values for the four calls. It takes names only from stored rows, adds no permission check and changes no state.",
       "models": [
         {
           "id": "CloudTrailEventHistory",
@@ -211,7 +218,7 @@
     },
     {
       "path": "internal/aws/iam_access_keys.go",
-      "sha256": "9692adb22a95632f98dbd223c86d2b5d6eb655a14be9a66c929cd92a6359a279",
+      "sha256": "fe67e1decebb565a10e64d3a763282bc9ec5e5f8639d8dffc79dff3e68bfe1ba",
       "disposition": "modeled",
       "reason": "Runs UpdateAccessKey inside the recorder. Authorization, the ownership check and the key state are unchanged.",
       "models": [
@@ -230,9 +237,9 @@
     },
     {
       "path": "internal/aws/iam_query.go",
-      "sha256": "4fb8c3d3018b494820513cfa9cf7f609145720fc8f44969991bbd72cc6733248",
+      "sha256": "966258c0458ac6dc18c30d5f7b8d0d9228a069f28bd915909e9f2d2efd5946a2",
       "disposition": "modeled",
-      "reason": "Sends the request ID of the body in the response header too, and passes an error code to the recorder. Ownership, authorization and state are unchanged.",
+      "reason": "Sends the request ID of the body in the response header too, makes it random, and passes an error code to the recorder. Ownership, authorization and state are unchanged.",
       "models": [
         {
           "id": "NativeIAMOwnership",
@@ -274,9 +281,9 @@
     },
     {
       "path": "internal/aws/lambda.go",
-      "sha256": "c10c51c02edb6804c12109101208db3ac607471caf7162dd1c778be051c5fd70",
+      "sha256": "586061a715faed3011c803c926e93ceae9379f78be9383865ddfe70954782b25",
       "disposition": "modeled",
-      "reason": "Runs UpdateFunctionCode inside the recorder and passes an error code to it. Invocation, log tail and authorization are unchanged.",
+      "reason": "Runs UpdateFunctionCode inside the recorder and passes an error code to it. The body limit, invocation, log tail and authorization are unchanged.",
       "models": [
         {
           "id": "LambdaLogTailDisclosure",
@@ -293,10 +300,29 @@
       ]
     },
     {
-      "path": "internal/aws/s3.go",
-      "sha256": "47682da36127c251ec46793e8fb1034b6ce828262f1d42092300690bab32807c",
+      "path": "internal/aws/lambda_source.go",
+      "sha256": "82fa288586225a19557dac4c5d5dec125939952ab625afbbc0ab7db1bdacc93b",
       "disposition": "modeled",
-      "reason": "Runs the two public access changes of a bucket inside the recorder and passes an error code to it. Object routes, authorization and storage are unchanged.",
+      "reason": "Runs a source edit inside the recorder as UpdateFunctionCode, for success and refusal. Admission, revision check and stored package are unchanged.",
+      "models": [
+        {
+          "id": "LambdaSourceEdit",
+          "properties": [
+            "AuthorizedRead",
+            "AuthorizedWrite",
+            "FreshWrite",
+            "ValidWrite",
+            "PreservedPackage"
+          ],
+          "limits": "Admission and frame-condition abstraction only. Revision identities abstract nonreused generation tokens. ZIP parsing, UTF8, compression, source text, cryptographic token generation, SQL concurrency and browser/CSP behavior require implementation regression tests; not a Go refinement proof."
+        }
+      ]
+    },
+    {
+      "path": "internal/aws/s3.go",
+      "sha256": "b9fe8ddda49153dbfd94318432d65f78de66f69303018213ec8d099686ebcbf1",
+      "disposition": "modeled",
+      "reason": "Runs the two public access changes of a bucket inside the recorder, passes an error code to it and makes request IDs random. Object routes, authorization and storage are unchanged.",
       "models": [
         {
           "id": "ObjectStore",
@@ -339,9 +365,9 @@
     },
     {
       "path": "internal/aws/s3_configuration.go",
-      "sha256": "fbb91029acfd0f6960fca23900c5ba4e78f94542f5d025967190b67c16a5f4ea",
+      "sha256": "1a334aeafecafe8c936a95ae8ea2bc3caaf97ef5d61471385368d81fc27c6c76",
       "disposition": "modeled",
-      "reason": "Passes the four parsed public access settings to the recorder. The stored configuration is unchanged.",
+      "reason": "Passes the four parsed public access settings to the recorder. The body limit and the stored configuration are unchanged.",
       "models": [
         {
           "id": "S3Versions",
@@ -362,9 +388,9 @@
     },
     {
       "path": "internal/server/cloudtrail_native_events_test.go",
-      "sha256": "6f15b5b3c0428b6a6e973474b0d4d79922af363c5df20bfa45817383375d15dc",
+      "sha256": "41968d3797f178d68c3decc1cad1df89516ddb29cdc1cc5784f65850a432d587",
       "disposition": "modeled",
-      "reason": "Tests the four calls over HTTP: success, refusal, Region, identity, omitted values and two teams.",
+      "reason": "Tests the calls over HTTP: success, refusal, console edits, Region, identity, disconnects, request IDs, omitted values and two teams.",
       "models": [
         {
           "id": "CloudTrailEventHistory",
@@ -381,6 +407,13 @@
           "limits": "The finite model checks which requests store an event and where, the per-Region bound and frame, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request or one of the four recorded native calls. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code."
         }
       ]
+    },
+    {
+      "path": "internal/server/lambda_sdk_session_test.go",
+      "sha256": "3931e5ba3a5df6720c553ab64b220c454ad29ebd6e346fe20dc91ae03e6a35b4",
+      "disposition": "test-support",
+      "reason": "The test signer can sign a selected identity. Existing callers are unchanged.",
+      "models": []
     },
     {
       "path": "internal/server/server.go",
@@ -450,7 +483,7 @@
     },
     {
       "path": "internal/server/web/app.js",
-      "sha256": "4935d0303f006715a10f136a2a9f9cba50a0e0d5f87a35983568e256b2c755cc",
+      "sha256": "33c04dc1a4900492ccc95a9b7f4a353f759fdd9f48c4251d274698e41bd35079",
       "disposition": "modeled",
       "reason": "Rebuilt from the changed CloudTrail sources with the pinned build. Only the text and columns of the CloudTrail pages change. Requests, response checks and authority are unchanged.",
       "models": [
@@ -499,9 +532,9 @@
     },
     {
       "path": "test/e2e/cloudtrail_native_events.py",
-      "sha256": "f27140a2a98e4bf4ece97120c8416dbb653925e392f3444dedbd0b720ec2d9ab",
+      "sha256": "6a1d5e014782e14ee459ff20801a766cc5100b0ae258f53c17134aa66afc6521",
       "disposition": "modeled",
-      "reason": "Makes the changes with an SDK and compares the events in the SDK and the console, also after a restart and in a second team.",
+      "reason": "Makes the changes with an SDK and compares the events in the SDK and the console, also as an identity that may only look up events, after a restart and in a second team.",
       "models": [
         {
           "id": "CloudTrailEventHistory",
@@ -521,9 +554,9 @@
     },
     {
       "path": "tools/console/bundle-digests.json",
-      "sha256": "7d09826f01c5db33a9cdc77a405b3869749d095f92dd69b113df8a6de158d96e",
+      "sha256": "f0d539eacccdda1c0a1af52522f8b3c779821fb39b394260b0e26f87ed0673e4",
       "disposition": "modeled",
-      "reason": "Rebuilt from the changed CloudTrail sources with the pinned build. Only the text and columns of the CloudTrail pages change.",
+      "reason": "Rebuilt from the changed CloudTrail sources with the pinned build. Only the CloudTrail pages and who is offered them change.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -540,9 +573,9 @@
     },
     {
       "path": "tools/console/bundle-inputs.json",
-      "sha256": "4331b3f86a9b61410591da516c99d65c3c5d0d734fdc2c3ae19226faffb1ac2e",
+      "sha256": "576b5f08fc56984cd8822ba30f4fb7cec63cfd29cd906aa10a5988a41de4cd02",
       "disposition": "modeled",
-      "reason": "Rebuilt from the changed CloudTrail sources with the pinned build. Only the text and columns of the CloudTrail pages change.",
+      "reason": "Rebuilt from the changed CloudTrail sources with the pinned build. Only the CloudTrail pages and who is offered them change.",
       "models": [
         {
           "id": "CatalogConsoleEpoch",
@@ -573,9 +606,16 @@
     },
     {
       "path": "tools/console/src/cloudtrail-trails.jsx",
-      "sha256": "9b89d2d88bd91f6715024acecc665c17ed3ec35f39c16fa89a3c58b3d5dba314",
+      "sha256": "f13854aef415280856d2e32d1606c2ab36b95fe94e53b4faba5cb35e1b90b384",
       "disposition": "presentation",
-      "reason": "Text only: the event history does not depend on a trail.",
+      "reason": "Text only: the event history does not depend on a trail, and the page is not limited to the operator.",
+      "models": []
+    },
+    {
+      "path": "tools/console/src/cloudtrail-trails.mjs",
+      "sha256": "fb1669128ac7307af443901b987bbd3672172643b078a4b2a6d88627beebbfde",
+      "disposition": "presentation",
+      "reason": "Offers the CloudTrail page to every unscoped session with its own identity, not only to the operator. The server still authorizes each read.",
       "models": []
     },
     {
@@ -583,6 +623,13 @@
       "sha256": "fabc6b3e3f4ab5515f882a4353bff20222dcfbd6f52b7c551df9d9f43375adca",
       "disposition": "presentation",
       "reason": "Tests the resources of an event and refuses a malformed one.",
+      "models": []
+    },
+    {
+      "path": "tools/console/test/cloudtrail-trails.test.mjs",
+      "sha256": "426304565f0601aaa8189fa8b9db64933efacfe2aaf9f636f9d4ff360681a934",
+      "disposition": "presentation",
+      "reason": "Tests which sessions are offered the CloudTrail page.",
       "models": []
     }
   ]
