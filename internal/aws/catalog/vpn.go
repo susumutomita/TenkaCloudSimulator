@@ -228,8 +228,13 @@ func detachVPNGateway(q *request, tx *sql.Tx, r *row) error {
 		return ec2Refusal("InvalidVpnGatewayAttachment.NotFound", "The virtual private gateway is not attached to this VPC.")
 	}
 	r.Document["VpcAttachments"] = []any{}
-	_, err := tx.Exec("DELETE FROM aws_ec2_route_propagation WHERE region=? AND gateway=?", q.region, r.ID)
-	return err
+	if _, err := tx.Exec("DELETE FROM aws_ec2_route_propagation WHERE region=? AND gateway=?", q.region, r.ID); err != nil {
+		return err
+	}
+	// "Detaching a virtual private gateway from a VPC also disassociates the
+	// virtual private gateway from a Direct Connect gateway."
+	// https://docs.aws.amazon.com/directconnect/latest/UserGuide/virtualgateways.html
+	return directConnectDrop(tx, directConnectAssociation, func(document map[string]any) bool { return document["virtualGatewayId"] == r.ID })
 }
 
 // vpnOptionDefaults are the documented defaults of VPN connection options. The

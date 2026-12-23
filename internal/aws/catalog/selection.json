@@ -1364,15 +1364,22 @@
     "UpdateResourceCollection"
   ],
   "directconnect": [
+    "AcceptDirectConnectGatewayAssociationProposal",
     "AssociateVirtualInterface",
     "CreateConnection",
     "CreateDirectConnectGateway",
+    "CreateDirectConnectGatewayAssociation",
+    "CreateDirectConnectGatewayAssociationProposal",
     "CreatePrivateVirtualInterface",
     "CreateTransitVirtualInterface",
     "DeleteConnection",
     "DeleteDirectConnectGateway",
+    "DeleteDirectConnectGatewayAssociation",
+    "DeleteDirectConnectGatewayAssociationProposal",
     "DeleteVirtualInterface",
     "DescribeConnections",
+    "DescribeDirectConnectGatewayAssociationProposals",
+    "DescribeDirectConnectGatewayAssociations",
     "DescribeDirectConnectGatewayAttachments",
     "DescribeDirectConnectGateways",
     "DescribeVirtualInterfaces",
@@ -1380,6 +1387,7 @@
     "UntagResource",
     "UpdateConnection",
     "UpdateDirectConnectGateway",
+    "UpdateDirectConnectGatewayAssociation",
     "UpdateVirtualInterfaceAttributes"
   ],
   "discovery": [

@@ -242,7 +242,7 @@ func (q *request) followEC2Route(tx *sql.Tx, answer *ec2RouteAnswer, destination
 		case kind == "igw":
 			return answer.end("LEAVES", "The route leaves through an internet gateway; nothing behind it is evaluated.")
 		case kind == "vgw":
-			return answer.end("NONE", "The route ends at a virtual private gateway: every VPN tunnel is DOWN.")
+			return answer.end("NONE", "The route ends at a virtual private gateway: every VPN tunnel is DOWN, no Direct Connect circuit exists, and nothing is forwarded.")
 		case kind != "tgw":
 			return answer.end("UNKNOWN", "The simulator does not follow a route to %s.", route.Target)
 		}
@@ -274,7 +274,7 @@ func (q *request) followEC2Route(tx *sql.Tx, answer *ec2RouteAnswer, destination
 		}
 		next, found := longestPrefix(routes, transitRoute.block, destination)
 		if !found {
-			return answer.end("NONE", "No route of %s contains the address.", transit.ID)
+			return transitNoRoute(tx, answer, transit)
 		}
 		target := strings.Join(refValues(next.document, "TransitGatewayAttachments[].TransitGatewayAttachmentId"), "")
 		answer.Steps = append(answer.Steps, ec2RouteStep{TransitGateway: route.Target, RouteTable: transit.ID, Destination: next.prefix.String(), Target: target, State: dataText(next.document["State"])})
@@ -291,6 +291,21 @@ func (q *request) followEC2Route(tx *sql.Tx, answer *ec2RouteAnswer, destination
 		}
 	}
 	return answer.end("NONE", "The route tables pass the address on more than %d times.", ec2RouteHops)
+}
+
+// transitNoRoute ends at a transit gateway route table without a route to the
+// address, and names the Direct Connect gateway that could have brought one.
+func transitNoRoute(tx *sql.Tx, answer *ec2RouteAnswer, table row) error {
+	attachments, err := listRegion(tx, ec2Model, table.Region, transitAttachmentKind)
+	if err != nil {
+		return err
+	}
+	for _, attachment := range attachments {
+		if attachment.Document["ResourceType"] == transitDirectConnect && slices.Contains(refValues(attachment.Document, "Propagations[]"), table.ID) {
+			return answer.end("NONE", "No route of %s contains the address. The Direct Connect gateway of %s propagates to it but brings no route: no BGP session exists, and nothing is forwarded over Direct Connect.", table.ID, attachment.ID)
+		}
+	}
+	return answer.end("NONE", "No route of %s contains the address.", table.ID)
 }
 
 // ec2VPCRoute chooses the route of a subnet to an address. A subnet without an

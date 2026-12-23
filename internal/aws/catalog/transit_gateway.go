@@ -23,6 +23,11 @@ const (
 	transitTableKind      = "transitGatewayRouteTable"
 	transitAttachmentKind = "transitGatewayAttachment"
 
+	// transitDirectConnect is the resource type of the attachment that an
+	// association with a Direct Connect gateway makes and deletes
+	// (directconnect_associations.go). Any other attachment is to a VPC.
+	transitDirectConnect = "direct-connect-gateway"
+
 	// Quotas of AWS: https://docs.aws.amazon.com/vpc/latest/tgw/transit-gateway-quotas.html
 	transitTablesPerGateway = 20
 	transitGatewaysPerVPC   = 5
@@ -77,13 +82,14 @@ var transitGatewayOps = []Op{
 		"association.state": "Association.State", "association.transit-gateway-route-table-id": "Association.TransitGatewayRouteTableId",
 		"resource-id": "ResourceId", "resource-owner-id": "ResourceOwnerId", "resource-type": "ResourceType", "state": "State",
 		"transit-gateway-attachment-id": "TransitGatewayAttachmentId", "transit-gateway-id": "TransitGatewayId", "transit-gateway-owner-id": "TransitGatewayOwnerId"}),
-	ec2Describe("DescribeTransitGatewayVpcAttachments", transitAttachmentKind, "TransitGatewayAttachmentIds", map[string]string{
-		"state": "State", "transit-gateway-attachment-id": "TransitGatewayAttachmentId", "transit-gateway-id": "TransitGatewayId", "vpc-id": "VpcId"}),
+	{Name: "DescribeTransitGatewayVpcAttachments", Kind: List, Resource: transitAttachmentKind, Names: "TransitGatewayAttachmentIds", ListRequiresWildcard: true,
+		Keep: func(_, document map[string]any) bool { return document["ResourceType"] != transitDirectConnect }, Filters: map[string]string{
+			"state": "State", "transit-gateway-attachment-id": "TransitGatewayAttachmentId", "transit-gateway-id": "TransitGatewayId", "vpc-id": "VpcId"}},
 	{Name: "ModifyTransitGatewayVpcAttachment", Kind: Update, Resource: transitAttachmentKind, Lookup: "TransitGatewayAttachmentId", By: "id",
 		Accept: []string{"AddSubnetIds", "RemoveSubnetIds", "Options"}, Check: checkTransitAttachmentInput, AuthorizeEach: func(q *request) []string {
 			return slices.Concat(q.ec2ARNs("transit-gateway-attachment/"+dataText(q.input["TransitGatewayAttachmentId"])), q.transitSubnetARNs("AddSubnetIds"), q.transitSubnetARNs("RemoveSubnetIds"))
-		}, Record: modifyTransitAttachment},
-	{Name: "DeleteTransitGatewayVpcAttachment", Kind: Delete, Resource: transitAttachmentKind, Lookup: "TransitGatewayAttachmentId", By: "id", Set: transitDeleted},
+		}, Guard: transitVPCOnly, Record: modifyTransitAttachment},
+	{Name: "DeleteTransitGatewayVpcAttachment", Kind: Delete, Resource: transitAttachmentKind, Lookup: "TransitGatewayAttachmentId", By: "id", Guard: transitVPCOnly, Set: transitDeleted},
 
 	{Name: "CreateTransitGatewayRouteTable", Kind: Create, Resource: transitTableKind, AuthorizeEach: func(q *request) []string {
 		return q.ec2ARNs("transit-gateway/"+dataText(q.input["TransitGatewayId"]), "transit-gateway-route-table/*")
@@ -121,7 +127,7 @@ var transitDeleted = map[string]any{"State": "deleted"}
 // transitGatewayBounds states what the operations above leave out.
 var transitGatewayBounds = []string{
 	"Transit gateways, VPC attachments and transit gateway route tables are configuration: they are available at once and no packet moves. GET " + ec2RoutePath + " answers where the stored route tables send an address; it is a rule of the simulator, not an AWS API.",
-	"Attachments are to VPCs that EC2 created; VPN, Direct Connect, Connect and peering attachments, multicast, prefix lists, policy tables, IPv6 and sharing with other accounts are refused. Options other than the default route table association and propagation are stored and change nothing here.",
+	"Attachments are to VPCs that EC2 created. An association in AWS Direct Connect makes and deletes the attachment of a Direct Connect gateway: it stays pending, can be associated with a route table and propagate to it, and brings no route. VPN, Connect and peering attachments, multicast, prefix lists, policy tables, IPv6 and sharing with other accounts are refused. Options other than the default route table association and propagation are stored and change nothing here.",
 	"A route table keeps at most 100 static IPv4 routes. Propagated routes are derived from the attached VPCs on every read; of overlapping VPCs that propagate to one table only the one attached first appears, and a static route wins over a propagated one to the same block.",
 }
 
@@ -338,6 +344,17 @@ func joinDefaultTransitTables(_ *request, tx *sql.Tx, r *row) error {
 	return nil
 }
 
+// transitVPCOnly keeps the operations on VPC attachments, and static routes,
+// away from the attachment of a Direct Connect gateway. AWS documents static
+// routes to VPC, VPN and peering attachments only.
+// https://docs.aws.amazon.com/vpc/latest/tgw/tgw-create-static-route.html
+func transitVPCOnly(_ *request, attachment row, _ *row) error {
+	if attachment.Document["ResourceType"] == transitDirectConnect {
+		return invalid("%s is the attachment of a Direct Connect gateway, not of a VPC: it takes no static route, and DeleteDirectConnectGatewayAssociation deletes it.", attachment.ID)
+	}
+	return nil
+}
+
 func modifyTransitAttachment(q *request, tx *sql.Tx, r *row) error {
 	added, removed := refValues(q.input, "AddSubnetIds[]"), refValues(q.input, "RemoveSubnetIds[]")
 	changed, _ := q.input["Options"].(map[string]any)
@@ -508,6 +525,9 @@ func putTransitRoute(replace bool) func(q *request, tx *sql.Tx, r *row) error {
 			if attachment.Document["TransitGatewayId"] != r.Document["TransitGatewayId"] {
 				return invalid("%s and %s belong to different transit gateways.", attachment.ID, r.ID)
 			}
+			if err := transitVPCOnly(q, attachment, nil); err != nil {
+				return err
+			}
 			route["State"], route["TransitGatewayAttachments"] = "active", []any{transitAttached(attachment)}
 		}
 		routes, _ := r.Document["StaticRoutes"].([]any)
@@ -572,7 +592,8 @@ type transitRoute struct {
 
 // transitRoutes is the content of a route table, in the order of the blocks: its
 // static routes, blackhole once their attachment is gone, and the CIDR blocks of
-// the VPCs whose attachments propagate to it.
+// the VPCs whose attachments propagate to it. A Direct Connect gateway that
+// propagates brings no route, because no BGP session exists.
 // https://docs.aws.amazon.com/vpc/latest/tgw/how-transit-gateways-work.html#tgw-route-evaluation-overview
 func transitRoutes(db querier, table row) ([]transitRoute, error) {
 	attachments, err := listRegion(db, ec2Model, table.Region, transitAttachmentKind)

@@ -68,10 +68,10 @@ func (q *request) ec2KindARNs(kind string, ids ...string) []string {
 	return arns
 }
 
-// ec2Listed applies the Add and Remove members of a Modify request to a list.
-// Adding a present value or removing an absent one is refused, so an answer
-// never reports a change that did not happen.
-func ec2Listed(what string, current, add, remove []string) ([]string, error) {
+// listedChange adds values to a list and removes others. Adding a present value
+// or removing an absent one is refused, so an answer never reports a change
+// that did not happen.
+func listedChange(what string, current, add, remove []string) ([]string, error) {
 	next := slices.Clone(current)
 	for _, value := range add {
 		if slices.Contains(next, value) {
@@ -85,6 +85,16 @@ func ec2Listed(what string, current, add, remove []string) ([]string, error) {
 			return nil, invalid("The %s %s is not in use here.", what, clip(value))
 		}
 		next = slices.Delete(next, i, i+1)
+	}
+	return next, nil
+}
+
+// ec2Listed applies the Add and Remove members of a Modify request to a list
+// that keeps 1 to ec2EachLimit values.
+func ec2Listed(what string, current, add, remove []string) ([]string, error) {
+	next, err := listedChange(what, current, add, remove)
+	if err != nil {
+		return nil, err
 	}
 	if len(next) == 0 {
 		return nil, invalid("At least one %s must remain.", what)

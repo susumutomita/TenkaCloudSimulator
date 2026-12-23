@@ -6351,6 +6351,7 @@
         "internal/aws/catalog/detective_investigations.go",
         "internal/aws/catalog/detective_investigations_test.go",
         "internal/aws/catalog/directconnect.go",
+        "internal/aws/catalog/directconnect_associations.go",
         "internal/aws/catalog/directconnect_test.go",
         "internal/aws/catalog/directoryservice.go",
         "internal/aws/catalog/directoryservice_data.go",
