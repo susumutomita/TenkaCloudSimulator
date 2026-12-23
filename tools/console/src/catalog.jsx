@@ -201,6 +201,8 @@ import AppStreamAppBlockForm from './appstream-app-block.jsx';
 import ResourceGroupMembers from './resource-group-members.jsx';
 import BudgetUsage from './budget-usage.jsx';
 import BatchJobDefinitionForm from './batch-job-definition-form.jsx';
+import BatchQueueEnvironments from './batch-queue-environments.jsx';
+import {batchQueuePanel} from './batch-queue-environments.mjs';
 import {batchDefinitionARN,batchDefinitionOperations,isBatchJobDefinition} from './batch-job-definitions.mjs';
 import CodeCommitContent from './codecommit-content.jsx';
 import CodePipelineStages from './codepipeline-stages.jsx';
@@ -1379,6 +1381,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
      :<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)} secondaryControl={<Button disabled={busy||loading||!scope[m.name]} onClick={()=>{newSelection();load('',parent,scope)}}>{t('List','一覧表示')}</Button>}><Input value={scope[m.name]??''} onChange={e=>setScope(v=>({...v,[m.name]:e.detail.value}))}/></FormField>)}</ColumnLayout>}
    {service.model==='resource-explorer-2'&&service.operations.includes('Search')&&<ResourceSearch key={region} request={request} region={region}/>}
    {service.model==='chatbot'&&<ChatbotNotifications request={request}/>}
+   {batchQueuePanel(service,resource)&&<BatchQueueEnvironments key={region} region={region} request={request} t={t}/>}
    {service.model==='mediapackage'&&service.operations.includes('ListOriginEndpoints')&&<MediaPackageOrigins key={'mp'+region} kind="endpoints" region={region} request={request}/>}
    {service.model==='mediapackage-vod'&&service.operations.includes('ListPackagingConfigurations')&&<MediaPackageOrigins key={'vod'+region} kind="configurations" region={region} request={request}/>}
    {service.model==='gamelift'&&['ListBuilds','DescribeFleetAttributes','ListCompute'].every(op=>service.operations.includes(op))&&<GameLiftHosting key={region} region={region} request={request}/>}

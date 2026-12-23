@@ -20,9 +20,10 @@ const (
 	// batchRunLimit is the most that the interpreter gives one run. AWS Batch
 	// allows no timeout under 60 seconds, so this limit always comes first.
 	batchRunLimit = 30 * time.Second
-	// batchLogLines bounds the events of one attempt: CloudWatch Logs takes at
-	// most this many in one request.
-	batchLogLines = 10000
+	// batchLogLines bounds the events of one attempt. With the number of kept
+	// streams (Config.BatchLog) it leaves room in the CloudWatch Logs store,
+	// which the whole team shares.
+	batchLogLines = 500
 )
 
 // batchGuest is the job that the interpreter runs, for the request that stops it.
@@ -480,7 +481,7 @@ func (j *batchJob) retries(end batchEnd) bool {
 		rule, _ := item.(map[string]any)
 		if !slices.ContainsFunc([]string{"onStatusReason", "onReason", "onExitCode"}, func(member string) bool {
 			pattern, given := rule[member].(string)
-			return given && (observed[member] == "" || !batchMatches(pattern, observed[member]))
+			return given && !batchMatches(pattern, observed[member])
 		}) {
 			return strings.EqualFold(dataText(rule["action"]), "RETRY")
 		}

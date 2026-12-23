@@ -124,6 +124,21 @@ func TestBatchJobsRunRetryAndEnd(t *testing.T) {
 	work()
 	described(lost, "FAILED", 1)
 
+	// "*" also matches a reason that is not there.
+	exits := submit("python", map[string]any{"retryStrategy": map[string]any{"attempts": 3, "evaluateOnExit": []any{map[string]any{"onReason": "*", "action": "EXIT"}}}})
+	program.run = func(context.Context, pythonruntime.Invocation) error { return sys.NewExitError(1) }
+	work()
+	described(exits, "FAILED", 1)
+
+	// A full queue gives up its oldest ended job, but not one that is needed.
+	for range batchJobsPerQueue - 6 {
+		submit("python", nil)
+	}
+	submit("python", map[string]any{"dependsOn": []any{map[string]any{"jobId": first}}})
+	if left := call("describejobs", map[string]any{"jobs": []any{first, second}}, 200)["jobs"].([]any); len(left) != 1 || left[0].(map[string]any)["jobId"] != first {
+		t.Fatalf("jobs left %v", left)
+	}
+
 	if listed := call("listjobs", map[string]any{"jobQueue": "jobs", "jobStatus": "FAILED", "maxResults": 2}, 200); len(listed["jobSummaryList"].([]any)) != 2 || listed["nextToken"] == nil {
 		t.Fatalf("list %v", listed)
 	}

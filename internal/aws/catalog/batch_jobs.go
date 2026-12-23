@@ -286,14 +286,15 @@ func batchSubmitJob(q *request) (map[string]any, error) {
 		if err := batchAccepts(current.Document); err != nil {
 			return err
 		}
-		for _, dependency := range refValues(job.Document, "dependsOn[].jobId") {
+		dependencies := refValues(job.Document, "dependsOn[].jobId")
+		for _, dependency := range dependencies {
 			if _, err := findARN(tx, job.Service, q.formatARN(res, dependency, "", queue)); errors.Is(err, sql.ErrNoRows) {
 				return invalid("The job %s of dependsOn does not exist.", dependency)
 			} else if err != nil {
 				return err
 			}
 		}
-		if err := batchMakeRoom(tx, job.Region, queue.ID); err != nil {
+		if err := batchMakeRoom(tx, job.Region, queue.ID, dependencies); err != nil {
 			return err
 		}
 		return insertNewResource(tx, res, &job, queue)
@@ -337,9 +338,10 @@ func batchOverridden(definition map[string]any, overrides any) (map[string]any, 
 	return container, batchContainer(container, dataText(append(platforms, "EC2")[0]))
 }
 
-// batchMakeRoom removes the oldest finished job of a full queue that no
-// unfinished job depends on. Without one, the limit of the kind refuses.
-func batchMakeRoom(tx *sql.Tx, region, queue string) error {
+// batchMakeRoom removes the oldest finished job of a full queue on which
+// neither the new job, with its dependencies, nor an unfinished job depends.
+// Without one, the limit of the kind refuses.
+func batchMakeRoom(tx *sql.Tx, region, queue string, dependencies []string) error {
 	count, err := countKind(tx, "batch", region, "job", queue)
 	if err != nil || count < batchJobsPerQueue {
 		return err
@@ -352,14 +354,11 @@ func batchMakeRoom(tx *sql.Tx, region, queue string) error {
 	if err != nil {
 		return err
 	}
-	needed := map[string]bool{}
 	for _, job := range unfinished {
-		for _, dependency := range refValues(job.Document, "dependsOn[].jobId") {
-			needed[dependency] = true
-		}
+		dependencies = append(dependencies, refValues(job.Document, "dependsOn[].jobId")...)
 	}
 	for _, job := range jobs {
-		if job.ended() && !needed[job.ID] {
+		if job.ended() && !slices.Contains(dependencies, job.ID) {
 			return deleteRow(tx, job.row)
 		}
 	}

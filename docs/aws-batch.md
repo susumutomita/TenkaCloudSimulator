@@ -18,7 +18,7 @@ The command is the one after overrides and [`Ref::` substitution](https://docs.a
 
 | Environment | `status` |
 | --- | --- |
-| `MANAGED`, `FARGATE` or `FARGATE_SPOT`, with `subnets` and `securityGroupIds` | `VALID`. The subnets and groups are not looked up |
+| `MANAGED`, `FARGATE` or `FARGATE_SPOT`, with `subnets` and `securityGroupIds` | `VALID`. The subnets and groups are not looked up, so an ID that does not exist is not noticed |
 | The same without one of the two, or with a member that [does not apply to Fargate](https://docs.aws.amazon.com/batch/latest/APIReference/API_ComputeResource.html), such as `minvCpus` | `INVALID` with a `statusReason` |
 | `EC2`, `SPOT`, EKS and `UNMANAGED` | `CREATING` with a `statusReason`, because no instance or node exists |
 
@@ -41,7 +41,7 @@ A job takes the first environment, by `order`, that is `ENABLED` and `VALID` and
 
 - The job is saved in the transaction that accepts it. A job with `dependsOn` is `PENDING` until those jobs have ended, and fails if one did not succeed. After a restart with `--state` the work continues. An attempt that the stop interrupted is recorded as failed and follows the retry rule.
 - One job of the whole simulator runs at a time: from the queue with the highest `priority`, the oldest `RUNNABLE` job. A job that no environment can take blocks its queue until it is cancelled or an environment fits.
-- `retryStrategy` gives up to 10 attempts, with `evaluateOnExit`. A failed attempt that matches no condition is retried, as documented.
+- `retryStrategy` gives up to 10 attempts, with `evaluateOnExit`. A failed attempt that matches no condition is retried, as documented. The pattern `*` also matches a reason that is absent, as the [example with `AGENT`](https://docs.aws.amazon.com/batch/latest/userguide/job_retries.html) needs.
 - An attempt has 30 seconds, which include the start of the interpreter. AWS allows no timeout under 60 seconds, so `attemptDurationSeconds` is checked and stored but this limit always comes first. A job that reaches it is not retried.
 - The program finds the variables of the definition and the overrides, and `AWS_BATCH_JOB_ID`, `AWS_BATCH_JOB_ATTEMPT`, `AWS_BATCH_JQ_NAME` and `AWS_BATCH_CE_NAME`.
 - CancelJob ends a job that has not started. A `PENDING` job ends when the jobs it waits for have ended. For a started job it succeeds and changes nothing. TerminateJob also stops a running job, which then is `FAILED` with the reason of the request.
@@ -51,17 +51,25 @@ A job takes the first environment, by `order`, that is `ENABLED` and `VALID` and
 
 Each attempt gets a log stream `<definition>/default/<id>` in the log group `/aws/batch/job` of the simulator's CloudWatch Logs, and `logStreamName` names it. The stream is written with the `executionRoleArn`: the role must exist, trust `ecs-tasks.amazonaws.com` without a condition, and allow `logs:CreateLogStream` and `logs:PutLogEvents`. Otherwise the attempt fails with `ResourceInitializationError`, as a Fargate task does.
 
-Each line that is not empty is one event, first standard output and then standard error, with the time at which the attempt ended. At most 64 KiB are kept; `container.reason` says when output is missing. When CloudWatch Logs is delegated to another backend, jobs have no log stream and their output is not kept.
+Each line that is not empty is one event, first standard output and then standard error, with the time at which the attempt ended. At most 64 KiB and 500 lines are kept; `container.reason` says when output is missing. When CloudWatch Logs is delegated to another backend, jobs have no log stream and their output is not kept.
 
 ## Limits
 
 | Item | Limit |
 | --- | --- |
-| Jobs of a queue | 100. A new job replaces the oldest ended one that no waiting job depends on; without one, SubmitJob is refused |
+| Jobs of a queue | 100. A new job replaces the oldest ended one on which neither it nor an unfinished job depends; without one, SubmitJob is refused |
 | Definition, overrides and parameters of a job | 40 KiB |
 | Environment variables | 50, with 7 KiB in all |
 | Dependencies of a job | 20 |
+| Log streams of attempts | 100, over all queues and Regions. Beyond that, a new attempt removes the oldest stream with its events. The job still names it in `logStreamName`, but GetLogEvents answers `ResourceNotFoundException`. AWS keeps the streams. A stream with another form of name in the same group stays |
+| Log events of an attempt | 500 lines, within the first 64 KiB of output |
+| CloudWatch Logs of the simulator | 1,000 log streams and 100,000 events (64 MiB) for everything that the team runs. Jobs take at most 100 streams and 50,000 events of them. When the others have used up the streams, an attempt fails with `ResourceInitializationError`; when they have used up the events, the job ends as usual and `container.reason` says that its output was not stored |
 | One attempt | 128 MiB of memory, 256 KiB each of standard output and standard error. `VCPU` and `MEMORY` must be a Fargate size but do not change this |
+
+## Console
+
+- The form for a job definition makes a Fargate definition that runs the Python program in the form, with the image `python:3.12` and an execution role. For EC2 it stores the image name, vCPUs and memory; such a job does not run.
+- The page of the job queues has a panel that shows the compute environments of a queue in their order. It moves, adds and removes them, and saves with UpdateJobQueue. It offers only environments that are `ENABLED` and `VALID`. One that the queue already names stays in the list with the reason why it takes no jobs.
 
 ## What is not done
 
@@ -69,4 +77,4 @@ Each line that is not empty is one event, first standard output and then standar
 - Refused by name in RegisterJobDefinition: `secrets`, `jobRoleArn`, `volumes`, `mountPoints`, `logConfiguration`, `networkConfiguration`, `fargatePlatformConfiguration`, `runtimePlatform`, `tags` and every other member that is not in the first table or the notes above.
 - Service jobs, GetJobQueueSnapshot, ListJobsByConsumableResource and UpdateConsumableResource answer HTTP 501 `UnknownOperationException`. `jobStateTimeLimitActions` of a queue are stored and not executed.
 - Deleting a `DISABLED` queue stops its running job and deletes the records of its jobs. AWS Batch terminates the jobs and keeps the records for a time.
-- The console lists and submits jobs with the general forms of the service catalog. It has no form to choose and reorder the environments of a queue, and no buttons for CancelJob and TerminateJob; use the SDK or the API reference.
+- The console lists and submits jobs with the general forms of the service catalog. It has no buttons for CancelJob and TerminateJob; use the SDK or the API reference.
