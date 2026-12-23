@@ -603,7 +603,8 @@ These parts work as in Node.js:
   `filter`, `forEach`, `flatMap`, `reduce`, `some`, `every`, `find`, `take` and
   `drop`.
 - `read(n)`, `unshift`, `setEncoding`, `pipe`, `highWaterMark`, `cork`, `writev`,
-  `final`, `drain`, `destroy`, `construct` and `autoDestroy`.
+  `final`, `drain`, `destroy`, `construct`, `autoDestroy` and
+  `Symbol.asyncDispose`, which `await using` calls.
 - `compose`, `addAbortSignal`, `Duplex.from`, `isReadable`, `isErrored`,
   `isDisturbed` and `getDefaultHighWaterMark`.
 - The functions of `stream/consumers`, `events.once` and `events.on`. An ES module

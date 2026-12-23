@@ -14,7 +14,7 @@ const {Readable, Writable, Duplex, Transform, PassThrough} = stream;
 
 const none = () => {};
 const later = process.nextTick;
-const {asyncIterator, iterator, hasInstance} = Symbol;
+const {asyncIterator, iterator, hasInstance, asyncDispose = Symbol.for("nodejs.asyncDispose")} = Symbol;
 const given = value => value !== undefined && value !== null;
 
 const fault = (code, message, Kind = Error) => Object.assign(new Kind(message), {code});
@@ -1042,6 +1042,14 @@ const finishedPromise = (one, options) => {
   });
 };
 
+// Stops a stream at the end of a block that has it with `await using`. `over`
+// names the field that tells whether the stream did all of its work.
+const disposing = (over, expected) => async function () {
+  const error = this.destroyed || this[over] ? undefined : aborted();
+  if (!this.destroyed) this.destroy(error);
+  await new Promise((resolve, reject) => finished(this, {}, failure => failure && !expected(failure, error) ? reject(failure) : resolve()));
+};
+
 // ---- pipeline
 
 // Writes what `source` gives and calls `done` when the sink has taken it.
@@ -1780,6 +1788,7 @@ function repair() {
     expose(prototype, writingFields, one => one._writableState);
   }
   expose(Writable.prototype, {writableAborted}, one => one._writableState);
+  define(Writable.prototype, {[asyncDispose]: disposing("writableFinished", failure => failure.name === "AbortError")}); // A Duplex has that of Readable.
   for (const {prototype} of [Transform, PassThrough]) define(prototype, transforming);
   for (const {prototype} of [Readable, Writable]) {
     expose(prototype, sharedFields, one => sides(one).length > 0 && sides(one));
@@ -1789,6 +1798,7 @@ function repair() {
     ...answering,
     ...Object.fromEntries(Object.entries(giving).map(([name, method]) => [name, {[name](...input) { return from(method.apply(this, input)); }}[name]])),
     [asyncIterator]() { return chunks(this); },
+    [asyncDispose]: disposing("readableEnded", (failure, error) => failure === error),
     iterator(options) {
       if (options !== undefined) record(options, "options");
       return chunks(this, options);

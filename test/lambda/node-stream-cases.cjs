@@ -10,6 +10,7 @@
 const cases = load => {
   const stream = load("node:stream"), promises = load("node:stream/promises"), consumers = load("node:stream/consumers"), events = load("node:events");
   const {Readable, Writable, Transform, PassThrough, Duplex} = stream;
+  const none = () => {};
   const wait = (time = 5) => new Promise(resolve => setTimeout(resolve, time));
   const source = (...values) => Readable.from(values);
   const bytes = (...values) => {
@@ -1473,6 +1474,26 @@ const cases = load => {
       return [...list, tell(one), tell(last), tell(broken), tell({}), tell(null)];
     },
 
+    "a stream at the end of its block": async () => {
+      const done = one => { one.end?.("a"); one.resume?.(); return wait(); };
+      const stopped = one => { one.destroy(); return wait(); };
+      const failed = one => { one.destroy(fails("f")); return wait(); };
+      const broken = {destroy(error, callback) { callback(fails("d")); }}, kept = {autoDestroy: false};
+      const list = [];
+      for (const [make, ...ways] of [
+        [() => steps(["a"]), none, done, stopped, failed], [() => steps(["a"], kept), done], [() => steps(["a"], broken), none],
+        [() => sink([]), none, one => { one.end("a"); }, done, stopped, failed], [() => sink([], kept), done], [() => sink([], broken), none],
+        [() => new PassThrough(), none, done, one => { one.end("a"); }, stopped], [upper, one => { one.write("a"); }],
+      ]) {
+        for (const way of ways) {
+          const seen = [], one = follow(seen, make(), "", ["end", "finish", "error", "close"]);
+          const waits = way(one);
+          if (waits) await waits; // The others stop before the next tick.
+          list.push([await failure(one[Symbol.asyncDispose]()), one.destroyed, ...seen]);
+        }
+      }
+      return list;
+    },
     // ---- stream/consumers
     "consumers": async () => {
       const split = () => steps([Buffer.from([0xef, 0xbb, 0xbf, 0xe3]), Buffer.from([0x81, 0x82])]);
