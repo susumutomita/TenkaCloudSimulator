@@ -551,6 +551,14 @@ for (const [locale, words] of [
     assert.equal(description(opened, menuEntry(opened, 'CloudWatch')), words.groups);
   });
 
+  test('the menu of another cloud says which entry is the current one (' + locale + ')', async () => {
+    const opened = await mountConsole({hash: '#/gcp-storage', locale, answer: () => '', capabilities: {services: {}, ...delegated,
+      cloudStorage: {gcp: {project: 'reading', endpoint: 'http://127.0.0.1:4443'}}, gcpCatalog: {apis: [{title: 'Reading API', name: 'reading'}]}}});
+    await press(opened, words.services);
+    assert.equal(description(opened, menuEntry(opened, 'Cloud Storage')), words.current);
+    assert.equal(menuEntry(opened, 'Service catalog').props['aria-describedby'], undefined);
+  });
+
   test('a CloudWatch that only has logs is described by the delegated list (' + locale + ')', async () => {
     const opened = await openMenu({logs: {console: true}});
     assert.equal(description(opened, menuEntry(opened, 'CloudWatch')), words.groups);
