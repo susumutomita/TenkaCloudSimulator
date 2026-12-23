@@ -60,8 +60,11 @@ var guardDutyRules = map[string]guardDutyRule{
 }
 
 // guardDutyEnabled is the event of enabling GuardDuty: what the history holds
-// before it happened without a detector.
-const guardDutyEnabled = "guardduty.amazonaws.com/CreateDetector"
+// before it happened without a detector. guardDutyDisabled ends that detector.
+const (
+	guardDutyEnabled  = "guardduty.amazonaws.com/CreateDetector"
+	guardDutyDisabled = "guardduty.amazonaws.com/DeleteDetector"
+)
 
 // guardDutyEvaluate turns the recorded events that no finding names yet into
 // findings of the Region's detector. Every GuardDuty transaction starts with
@@ -111,7 +114,7 @@ func (q *request) guardDutyPending(tx querier, detector row) ([]gdFinding, error
 	if err != nil {
 		return nil, fmt.Errorf("the creation time of detector %s cannot be read: %w", detector.ID, err)
 	}
-	watched, _ := json.Marshal(append(slices.Collect(maps.Keys(guardDutyRules)), guardDutyEnabled))
+	watched, _ := json.Marshal(append(slices.Collect(maps.Keys(guardDutyRules)), guardDutyEnabled, guardDutyDisabled))
 	rows, err := tx.Query(`SELECT e.event_id, e.event_s, e.source||'/'||e.name, e.record FROM aws_cloudtrail_events e
 		WHERE e.region=? AND e.event_s>=? AND e.source||'/'||e.name IN (SELECT value FROM json_each(?))
 		AND json_extract(e.record,'$.errorCode') IS NULL
@@ -122,15 +125,20 @@ func (q *request) guardDutyPending(tx querier, detector row) ([]gdFinding, error
 	}
 	defer rows.Close()
 	var pending []gdFinding
+	started := false
 	for rows.Next() {
 		var id, key, record string
 		var second int64
 		if err := rows.Scan(&id, &second, &key, &record); err != nil {
 			return nil, err
 		}
-		if key == guardDutyEnabled {
-			// Event times are whole seconds: the order decides within one.
-			pending = nil
+		// Event times are whole seconds: the order decides within one. The first
+		// event after a deletion made the detector, later ones replay its token.
+		if key == guardDutyEnabled || key == guardDutyDisabled {
+			if key == guardDutyDisabled || !started {
+				pending = nil
+			}
+			started = key == guardDutyEnabled
 			continue
 		}
 		var event guardDutyEvent

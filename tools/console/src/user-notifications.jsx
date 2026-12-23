@@ -75,7 +75,7 @@ export default function UserNotifications({region, request, onPending}) {
   ];
   return <SpaceBetween size="l">
     {notice('configs')}
-    <SelectableTable label={t('Select', '選択')} rowName={item => item.name}
+    <SelectableTable label={t('Notification configurations', '通知設定')} rowName={item => item.name}
       items={configs} columnDefinitions={configColumns} trackBy="arn" selectedItems={chosen ? configs.filter(item => item.arn === chosen.arn) : []} wrapLines
       onSelectionChange={({detail: d}) => c.select(d.selectedItems[0])} loading={!!loading.configs && !configs.length} loadingText={t('Loading configurations', '設定を読み込み中')}
       ariaLabels={{tableLabel: t('Notification configurations', '通知設定')}}
@@ -96,7 +96,7 @@ export default function UserNotifications({region, request, onPending}) {
       <Box margin={{top: 's'}}><Button variant="primary" disabled={busy || !form.name} onClick={() => c.createConfig(form.name, form.description, t('Configuration created', '設定を作成しました'))}>{t('Create configuration', '設定を作成')}</Button></Box>
     </Container>
     {config && notice('rules')}
-    {config && <SelectableTable label={t('Select', '選択')} rowName={item => item.arn}
+    {config && <SelectableTable label={t('Event rules', 'イベントルール')} rowName={item => item.arn}
       items={rules} columnDefinitions={ruleColumns} trackBy="arn" selectedItems={rule} wrapLines
       onSelectionChange={({detail: d}) => setRule(d.selectedItems)}
       ariaLabels={{tableLabel: t('Event rules', 'イベントルール')}}
@@ -121,7 +121,7 @@ export default function UserNotifications({region, request, onPending}) {
       </SpaceBetween>}
       empty={<Box textAlign="center" color="inherit">{t('No event rule.', 'イベントルールはありません。')}</Box>}/>}
     {config && notice('channels')}
-    {config && <SelectableTable label={t('Select', '選択')} rowName={item => item.arn}
+    {config && <SelectableTable label={t('Channels', 'チャネル')} rowName={item => item.arn}
       items={channels} columnDefinitions={[{id: 'arn', header: t('Channel ARN', 'チャネル ARN'), minWidth: 320, cell: item => exact(item.arn)}]}
       trackBy="arn" selectedItems={channel} onSelectionChange={({detail: d}) => setChannel(d.selectedItems)} wrapLines
       ariaLabels={{tableLabel: t('Channels', 'チャネル')}}
@@ -135,7 +135,7 @@ export default function UserNotifications({region, request, onPending}) {
         <Input value={form.channel} onChange={set('channel')} disabled={busy} placeholder="arn:aws:consoleapp:..."/></FormField>}
       empty={<Box textAlign="center" color="inherit">{t('No channel.', 'チャネルはありません。')}</Box>}/>}
     {notice('events')}
-    <SelectableTable label={t('Select', '選択')} rowName={item => item.headline}
+    <SelectableTable label={t('Notifications', '通知')} rowName={item => item.headline}
       items={events} columnDefinitions={eventColumns} trackBy="arn" wrapLines selectedItems={detail ? events.filter(e => e.arn === detail.arn) : []}
       onSelectionChange={({detail: d}) => d.selectedItems[0] && c.showEvent(d.selectedItems[0].arn)}
       ariaLabels={{tableLabel: t('Notifications', '通知')}}

@@ -37854,7 +37854,7 @@
       "format": "esm"
     },
     "src/s3-multipart.jsx": {
-      "bytes": 12652,
+      "bytes": 12671,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -39256,7 +39256,7 @@
       "format": "esm"
     },
     "src/catalog-writes.mjs": {
-      "bytes": 2205,
+      "bytes": 2448,
       "imports": [],
       "format": "esm"
     },
@@ -40737,7 +40737,7 @@
       "format": "esm"
     },
     "src/service-catalog.jsx": {
-      "bytes": 11563,
+      "bytes": 11616,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -45704,7 +45704,7 @@
       "format": "esm"
     },
     "src/global-accelerator.jsx": {
-      "bytes": 10634,
+      "bytes": 10693,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -46438,7 +46438,7 @@
       "format": "esm"
     },
     "src/user-notifications.jsx": {
-      "bytes": 13822,
+      "bytes": 13884,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -50590,7 +50590,7 @@
       "format": "esm"
     },
     "src/iotwireless-devices.jsx": {
-      "bytes": 6843,
+      "bytes": 6874,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -50656,7 +50656,7 @@
       "format": "esm"
     },
     "src/vpc-lattice.jsx": {
-      "bytes": 7967,
+      "bytes": 8077,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -52342,7 +52342,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 127783,
+      "bytes": 127775,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -59078,7 +59078,7 @@
           "bytesInOutput": 1394
         },
         "src/s3-multipart.jsx": {
-          "bytesInOutput": 11926
+          "bytesInOutput": 11981
         },
         "src/s3-multipart-parts.mjs": {
           "bytesInOutput": 1769
@@ -59264,10 +59264,10 @@
           "bytesInOutput": 3262
         },
         "src/catalog-writes.mjs": {
-          "bytesInOutput": 1053
+          "bytesInOutput": 1181
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 79744
+          "bytesInOutput": 79724
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10385
@@ -59381,7 +59381,7 @@
           "bytesInOutput": 2954
         },
         "src/service-catalog.jsx": {
-          "bytesInOutput": 8402
+          "bytesInOutput": 8494
         },
         "src/service-catalog.mjs": {
           "bytesInOutput": 2948
@@ -59768,7 +59768,7 @@
           "bytesInOutput": 2349
         },
         "src/global-accelerator.jsx": {
-          "bytesInOutput": 8113
+          "bytesInOutput": 8181
         },
         "src/global-accelerator.mjs": {
           "bytesInOutput": 3698
@@ -59822,7 +59822,7 @@
           "bytesInOutput": 689
         },
         "src/user-notifications.jsx": {
-          "bytesInOutput": 11983
+          "bytesInOutput": 12072
         },
         "src/user-notifications.mjs": {
           "bytesInOutput": 5825
@@ -60155,13 +60155,13 @@
           "bytesInOutput": 2411
         },
         "src/iotwireless-devices.jsx": {
-          "bytesInOutput": 4669
+          "bytesInOutput": 4721
         },
         "src/iotwireless-devices.mjs": {
           "bytesInOutput": 2009
         },
         "src/vpc-lattice.jsx": {
-          "bytesInOutput": 7056
+          "bytesInOutput": 7208
         },
         "src/vpc-lattice.mjs": {
           "bytesInOutput": 4853
@@ -60413,7 +60413,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5139675
+      "bytes": 5140291
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

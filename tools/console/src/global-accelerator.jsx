@@ -75,8 +75,8 @@ export default function GlobalAcceleratorListeners({request, onPending}) {
   const truncated = list => list?.truncated &&
     <Alert type="warning">{t('More entries exist than this page follows. The list is truncated.', 'このページが辿る件数を超えるため、一覧は途中で切り詰められています。')}</Alert>;
   const options = (accelerators?.rows || []).map(row => ({value: row.arn, label: row.name || row.arn, description: row.arn}));
-  return <Container header={<Header variant="h2" description={t('Local configuration only: no address is allocated, no health check runs and no traffic is routed.',
-    'ローカル設定のみです。アドレスは割り当てられず、ヘルスチェックは実行されず、トラフィックはルーティングされません。')}
+  return <Container header={<Header variant="h2" description={t('Local configuration only: no address is allocated, Global Accelerator runs no health check of its own, and no traffic is routed.',
+    'ローカル設定のみです。アドレスは割り当てられず、Global Accelerator 自身のヘルスチェックは実行されず、トラフィックはルーティングされません。')}
     actions={<Button onClick={() => setRevision(value => value + 1)} disabled={busy}>{t('Refresh', '更新')}</Button>}>
     {t('Listeners and endpoint groups', 'リスナーとエンドポイントグループ')}</Header>}>
     <SpaceBetween size="m">

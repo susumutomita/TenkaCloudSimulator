@@ -638,6 +638,7 @@ func TestGameLiftStreamsSessionsEndWithoutMedia(t *testing.T) {
 		!strings.HasPrefix(sessionARN, "arn:aws:gameliftstreams:us-east-1:000000000000:streamsession/"+id+"/") {
 		t.Fatalf("started: %v", session)
 	}
+	expect(t, g.call("POST", "/tags/"+url.PathEscape(sessionARN), map[string]any{"Tags": map[string]any{"a": "b"}}), 400, "ValidationException")
 	for _, media := range []string{"SignalRequest", "SignalResponse", "WebSdkProtocolUrl", "Location", "LogFileLocationUri", "ExportFilesMetadata"} {
 		if session[media] != nil {
 			t.Fatalf("a session without a stream reports %s: %v", media, session)

@@ -6,8 +6,8 @@ import (
 )
 
 func fileCacheInput(extra map[string]any) map[string]any {
-	input := map[string]any{"FileCacheType": "LUSTRE", "FileCacheTypeVersion": "2.12", "StorageCapacity": 1200, "SubnetIds": []any{"subnet-0a1b2c3d"},
-		"LustreConfiguration": map[string]any{"PerUnitStorageThroughput": 1000, "DeploymentType": "CACHE_1", "MetadataConfiguration": map[string]any{"StorageCapacity": 2400}}}
+	input := map[string]any{"FileCacheType": "LUSTRE", "FileCacheTypeVersion": "2.12", "StorageCapacity": 1200.0, "SubnetIds": []any{"subnet-0a1b2c3d"},
+		"LustreConfiguration": map[string]any{"PerUnitStorageThroughput": 1000.0, "DeploymentType": "CACHE_1", "MetadataConfiguration": map[string]any{"StorageCapacity": 2400.0}}}
 	maps.Copy(input, extra)
 	return input
 }
@@ -73,6 +73,34 @@ func TestFileCacheStoresItsDataRepositoryAssociations(t *testing.T) {
 	expect(t, h.json1("fsx", "DeleteFileCache", map[string]any{"FileCacheId": id}), 200, "")
 	if left := associations(map[string]any{}); len(left) != 0 {
 		t.Fatalf("associations outlived their cache: %v", left)
+	}
+}
+
+func TestFileCacheRefusesUndocumentedValues(t *testing.T) {
+	lustre := func(throughput, metadata int) map[string]any {
+		return map[string]any{"LustreConfiguration": map[string]any{"PerUnitStorageThroughput": throughput, "DeploymentType": "CACHE_1",
+			"MetadataConfiguration": map[string]any{"StorageCapacity": metadata}}}
+	}
+	h := newHarness(t, fsx)
+	for name, c := range map[string]struct {
+		change map[string]any
+		code   string
+	}{
+		"smallest":           {nil, ""},
+		"increment":          {map[string]any{"StorageCapacity": 7200}, ""},
+		"no storage":         {map[string]any{"StorageCapacity": 0}, "BadRequest"},
+		"between increments": {map[string]any{"StorageCapacity": 3600}, "BadRequest"},
+		"another version":    {map[string]any{"FileCacheTypeVersion": "2.15"}, "BadRequest"},
+		"throughput":         {lustre(125, 2400), "InvalidPerUnitStorageThroughput"},
+		"metadata storage":   {lustre(1000, 1200), "BadRequest"},
+	} {
+		status := 200
+		if c.code != "" {
+			status = 400
+		}
+		t.Run(name, func(t *testing.T) {
+			expect(t, h.json1("fsx", "CreateFileCache", fileCacheInput(c.change)), status, c.code)
+		})
 	}
 }
 

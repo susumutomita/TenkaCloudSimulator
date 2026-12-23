@@ -12,6 +12,8 @@ A file cache and its data repository associations are records of the Amazon FSx 
 
 The actions are the ones the [service authorization reference](https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonfsx.html) lists for each operation. The ARN of an association is `arn:aws:fsx:<region>:<account>:association/<cache ID>/<association ID>`.
 
+CreateFileCache accepts only the values its reference documents: `FileCacheTypeVersion` 2.12, `StorageCapacity` 1200, 2400 or a multiple of 2400 GiB, `PerUnitStorageThroughput` 1000 (another value answers `InvalidPerUnitStorageThroughput`) and a metadata `StorageCapacity` of 2400 GiB. Other refusals answer `BadRequest`.
+
 ## Data repository associations
 
 The rules come from [CreateFileCache](https://docs.aws.amazon.com/fsx/latest/APIReference/API_CreateFileCache.html) and [Creating a link to a data repository](https://docs.aws.amazon.com/fsx/latest/FileCacheGuide/create-linked-repo.html):

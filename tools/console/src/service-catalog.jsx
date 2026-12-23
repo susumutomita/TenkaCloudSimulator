@@ -125,7 +125,7 @@ export default function ServiceCatalog({region, request}) {
       </SpaceBetween>
       <Button disabled={busy} onClick={share}>{t('Grant access', 'アクセスを付与')}</Button>
       {listErrors.provisioned && <Alert type="error">{listErrors.provisioned}</Alert>}
-      <SelectableTable label={t('Select', '選択')} rowName={item => item.name}
+      <SelectableTable label={t('Provisioned products', 'プロビジョニング済みプロダクト')} rowName={item => item.name}
         variant="embedded" items={provisioned} trackBy="id" selectedItems={chosen} onSelectionChange={({detail}) => setChosen(detail.selectedItems)}
         header={<Header counter={'(' + provisioned.length + (hasNext(ppPager) ? '+' : '') + ')'} actions={<SpaceBetween direction="horizontal" size="xs">
           {pagerButtons(ppPager, loadProvisioned, 'provisioned')}

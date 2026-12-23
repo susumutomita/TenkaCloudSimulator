@@ -103,9 +103,9 @@ var gameLiftStreams = &Service{
 			DefaultPage: glsDefaultPage, Filters: glsSessionFilters},
 		{Name: "TerminateStreamSession", Kind: Update, Resource: "streamSession", Parent: "Identifier", AuthorizeChain: true, AuthorizeParent: true, Lookup: "StreamSessionIdentifier",
 			Touch: []string{"LastUpdatedAt"}, Set: map[string]any{"Status": "TERMINATED", "StatusReason": "apiTerminated"}},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
+		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn", Check: glsTaggable},
+		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn", Check: glsTaggable},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn", Check: glsTaggable},
 	},
 	Bounds: []string{
 		"CreateApplication checks that the executable exists in a local S3 bucket of the same Region: the application is READY when it does and ERROR with StatusReason accessDenied when it does not. Nothing is copied, cached or replicated, bucket policies are not evaluated, the executable's content is not inspected, and nothing is written to ApplicationLogOutputUri. Applications stored by an earlier version stay INITIALIZED and can be deleted but not associated.",
@@ -118,6 +118,16 @@ var gameLiftStreams = &Service{
 
 func glsValidation(format string, args ...any) error {
 	return &fault{kind: "validation", code: "ValidationException", message: fmt.Sprintf(format, args...)}
+}
+
+// glsTaggable keeps tags to applications and stream groups, the resources the
+// tagging operations name.
+func glsTaggable(input map[string]any) error {
+	arn, _ := input["ResourceArn"].(string)
+	if parts := strings.SplitN(arn, ":", 6); len(parts) == 6 && strings.HasPrefix(parts[5], "streamsession/") {
+		return glsValidation("A stream session cannot be tagged.")
+	}
+	return nil
 }
 
 func glsNotFound(format string, args ...any) error {

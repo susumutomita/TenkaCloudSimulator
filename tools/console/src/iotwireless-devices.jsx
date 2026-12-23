@@ -73,7 +73,7 @@ export default function WirelessDevices({request, region, t}) {
 
   return <SpaceBetween size="m">
     {listError && <Alert type="error">{listError}</Alert>}
-    <SelectableTable label={t('Select', '選択')} rowName={item => item.id}
+    <SelectableTable label={t('Wireless devices', 'ワイヤレスデバイス')} rowName={item => item.id}
       items={rows} trackBy="id" wrapLines loading={loading} loadingText={t('Loading wireless devices', 'ワイヤレスデバイスを読み込み中')}
       selectedItems={selected ? rows.filter(r => r.id === selected.id) : []}
       onSelectionChange={e => {if (!testing) select(e.detail.selectedItems[0] ?? null);}}

@@ -15,9 +15,26 @@ import (
 // fsxRepositoryPath splits a data repository path into its host and path.
 var fsxRepositoryPath = regexp.MustCompile(`^(s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]|nfs://[^/\s]+)(/.*)?$`)
 
+// fsxFileCache applies the values the CreateFileCache reference documents; the
+// model alone accepts wider ranges.
 func fsxFileCache(input map[string]any) error {
-	if _, ok := input["LustreConfiguration"]; !ok {
+	lustre, ok := input["LustreConfiguration"].(map[string]any)
+	if !ok {
 		return Failure("MissingFileCacheConfiguration", "LustreConfiguration is required for a LUSTRE cache.")
+	}
+	metadata, _ := lustre["MetadataConfiguration"].(map[string]any)
+	storage, _ := Number(input["StorageCapacity"])
+	throughput, _ := Number(lustre["PerUnitStorageThroughput"])
+	mdt, _ := Number(metadata["StorageCapacity"])
+	switch {
+	case input["FileCacheTypeVersion"] != "2.12":
+		return Failure("BadRequest", "FileCacheTypeVersion must be 2.12.")
+	case storage != 1200 && (storage <= 0 || int64(storage)%2400 != 0):
+		return Failure("BadRequest", "StorageCapacity must be 1200, 2400 or a multiple of 2400 GiB.")
+	case throughput != 1000:
+		return Failure("InvalidPerUnitStorageThroughput", "PerUnitStorageThroughput must be 1000.")
+	case mdt != 2400:
+		return Failure("BadRequest", "MetadataConfiguration.StorageCapacity must be 2400 GiB.")
 	}
 	if err := fsxAssociations(input); err != nil {
 		return err

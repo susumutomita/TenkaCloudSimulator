@@ -278,6 +278,8 @@ var reReferenceFormats = map[string]bool{
 	"rds:og:*":                                                    true,
 	"rds:pg:*":                                                    true,
 	"rds:subgrp:*":                                                true,
+	"redshift-serverless:namespace/*":                             true,
+	"redshift-serverless:workgroup/*":                             true,
 	"redshift:cluster:*":                                          true,
 	"redshift:parametergroup:*":                                   true,
 	"redshift:subnetgroup:*":                                      true,

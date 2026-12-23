@@ -22,6 +22,35 @@ func publicAccessCall(h *harness, name string, settings map[string]any, status i
 	done()
 }
 
+// Repeating the request that made the detector with its token starts nothing
+// anew. A deleted detector leaves nothing to the next one of the same second.
+func TestGuardDutyRepeatedCreationKeepsPendingEvents(t *testing.T) {
+	h := newTrailHarness(t, cloudTrail, guardDuty)
+	create := func() string {
+		created := h.gd("POST", "/detector", map[string]any{"enable": true, "clientToken": "once"})
+		expect(t, created, 200, "")
+		return str(created.body["detectorId"])
+	}
+	expect(t, h.json1("cloudtrail", "CreateTrail", map[string]any{"Name": "audit", "S3BucketName": "logs"}), 200, "")
+	old := h.gdDetector("us-east-1")
+	expect(t, h.json1("cloudtrail", "StopLogging", map[string]any{"Name": "audit"}), 200, "")
+	expect(t, h.gd("DELETE", "/detector/"+old, nil), 200, "")
+	detector := create()
+	if ids := h.gdList(detector, map[string]any{}); len(ids) != 0 {
+		t.Fatalf("findings of the deleted detector: %v", ids)
+	}
+	for _, wait := range []time.Duration{0, time.Minute} {
+		h.now = h.now.Add(wait)
+		expect(t, h.json1("cloudtrail", "StopLogging", map[string]any{"Name": "audit"}), 200, "")
+		if again := create(); again != detector {
+			t.Fatalf("replayed %q, not %q", again, detector)
+		}
+	}
+	if ids := h.gdList(detector, map[string]any{}); len(ids) != 2 {
+		t.Fatalf("findings after the repeated creation: %v", ids)
+	}
+}
+
 // Only a successful recorded call that disables a trail or a public access
 // block gives a finding, once, with the event it was made from.
 func TestGuardDutyRulesFindRecordedEventsOnce(t *testing.T) {

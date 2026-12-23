@@ -79,7 +79,7 @@ def main():
             refused('ResourceNotFoundException', lambda: sdk.get_environment(id=second['id']), 404)
 
             # The console panel lists the same environment and deletes it.
-            with pw.chromium.launch(chromium_sandbox=True, executable_path=os.environ.get('CHROMIUM_EXECUTABLE')) as browser:
+            with pw.chromium.launch(chromium_sandbox=os.environ.get('CHROMIUM_NO_SANDBOX') != '1', executable_path=os.environ.get('CHROMIUM_EXECUTABLE')) as browser:
                 for viewport in ({'width': 1440, 'height': 960}, {'width': 390, 'height': 844}):
                     ctx = browser.new_context(service_workers='block', viewport=viewport)
                     outside, errors = [], []
