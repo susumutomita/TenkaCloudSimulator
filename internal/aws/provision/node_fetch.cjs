@@ -24,7 +24,7 @@ const dictionary = init => {
 // The address as Node.js writes it. The emulator's URL encodes nothing, changes
 // the query in `href`, and joins only paths.
 const locate = (input, base) => {
-  let text = `${input}`.trim().toWellFormed();
+  let text = `${input}`.trim().replace(/[\t\n\r]/g, "").toWellFormed();
   if (base) {
     const {protocol, host, pathname, search} = new URL(base);
     // With the scheme of the base and no slashes, the rest is relative too.
