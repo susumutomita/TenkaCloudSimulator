@@ -205,12 +205,14 @@ operator's console lists what the emulator stores:
 
 The lists are read-only and show at most 500 resources. A list that stops at
 500 while resources are still unread says that there can be more, although none
-of them may belong to the list. A list shows the
-resources of the selected Region, except that the S3 list shows the buckets of
-every Region and the IAM list is the same in every Region. A value that the
-emulator does not report appears as a dash. A list that the emulator does not
-answer, or answers with an ID or ARN that does not fit its resource, shows an
-error, not an empty table.
+of them may belong to the list. A list shows the resources of the selected
+Region, except that the S3 list shows the buckets of every Region and the IAM
+list is the same in every Region.
+
+A value that the emulator does not report appears as a dash. Only a log group
+without a retention shows "Never expire", because CloudWatch Logs reports none
+then. A list that the emulator does not answer, or answers with an ID or ARN
+that does not fit its resource, shows an error, not an empty table.
 
 A stack whose resources are shared between the emulator and Tenka has the
 status `INCOMPLETE` while Tenka's part is missing or failed, even if the
