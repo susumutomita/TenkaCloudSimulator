@@ -255,6 +255,12 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 			body, as = completed, &grant.signer
 		}
 	}
+	left, err := routes.enterStacks(ctx, sig, stack)
+	if err != nil {
+		cfnError(w, err)
+		return true
+	}
+	defer left()
 	return routes.finish(w, r, sig, grant, body, func() (*http.Response, error) {
 		return routes.emulator.relay(ctx, r, sig, as, payloadHash(body), bytes.NewReader(body), int64(len(body)))
 	})
@@ -269,13 +275,14 @@ func (rs *routedStacks) reserved(ctx context.Context, service, region string, bo
 		if err != nil {
 			return true, nil
 		}
-		release, err := rs.mu.read(ctx)
+		release, err := rs.admit(ctx, region, fields)
+		if errors.Is(err, errStackReserved) {
+			return true, nil
+		}
 		if err != nil {
 			return false, err
 		}
-		defer release()
-		p, err := rs.lookup(region, fields.Get("StackName"), fields.Get("ChangeSetName"))
-		return err != nil || p != nil || rs.partialRead(region, fields), nil
+		release()
 	case "wafv2":
 		return rs.edge, nil
 	}

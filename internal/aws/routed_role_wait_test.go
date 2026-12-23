@@ -34,7 +34,7 @@ func TestRoleRequestsBehindACompositeStackCanBeCancelled(t *testing.T) {
 	backend, emulator := slowEmulator(t)
 	routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true, "cognito-idp": true}, emulator: emulator, stacks: &routedStacks{poolMFA: true, plans: map[string]*routedPlan{}}}
 	send := roleSender(t, routes)
-	release, err := routes.stacks.mu.write(t.Context())
+	release, err := routes.stacks.mu.write(briefly(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestRoleRequestsBehindACompositeStackCanBeCancelled(t *testing.T) {
 	}
 	release()
 	for name, request := range waiting {
-		if w := send(t.Context(), request[0], request[1], request[2]); w.Code != http.StatusOK {
+		if w := send(briefly(t), request[0], request[1], request[2]); w.Code != http.StatusOK {
 			t.Errorf("%s after the stack: %d %s", name, w.Code, w.Body)
 		}
 	}

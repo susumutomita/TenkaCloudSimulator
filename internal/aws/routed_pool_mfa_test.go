@@ -32,7 +32,8 @@ Outputs:
 `
 
 func TestRoutedPoolMFAPlan(t *testing.T) {
-	for _, input := range []string{totpPoolStack, `{"Resources":{"Survey":{"Type":"AWS::Cognito::UserPool","Properties":{"MfaConfiguration":"ON","UserPoolName":"survey-members","EnabledMfas":["SOFTWARE_TOKEN_MFA"],"Policies":{"PasswordPolicy":{"MinimumLength":14}}}}}}`} {
+	const literalPool = `{"Resources":{"Survey":{"Type":"AWS::Cognito::UserPool","Properties":{"MfaConfiguration":"ON","UserPoolName":"survey-members","EnabledMfas":["SOFTWARE_TOKEN_MFA"],"Policies":{"PasswordPolicy":{"MinimumLength":14}}}}}}`
+	for _, input := range []string{totpPoolStack, literalPool} {
 		for _, mode := range []string{"ON", "OPTIONAL"} {
 			template := strings.Replace(input, "ON", mode, 1)
 			rest, plan, err := planRoutedPoolMFA(template)
@@ -52,8 +53,25 @@ func TestRoutedPoolMFAPlan(t *testing.T) {
 			}
 		}
 	}
+	// Another spelling of the same template has the same plan. A text about a pool or a
+	// transform is neither.
+	for name, spelled := range map[string]string{
+		"a factor in JSON":    strings.Replace(literalPool, "SOFTWARE_TOKEN_MFA", `SOFTWARE_TOKEN_MF\u0041`, 1),
+		"a type in JSON":      strings.Replace(literalPool, "AWS::Cognito::UserPool", `AWS::Cognito::UserPoo\u006c`, 1),
+		"a description":       strings.Replace(literalPool, "{", `{"Description":"Fn::Transform and Transform",`, 1),
+		"a factor in YAML":    strings.Replace(totpPoolStack, "SOFTWARE_TOKEN_MFA", `"SOFTWARE_TOKEN_MF\x41"`, 1),
+		"a type in YAML":      strings.Replace(totpPoolStack, "AWS::Cognito::UserPool", `"AWS::Cognito::UserPoo\u006c"`, 1),
+		"a comment in YAML":   totpPoolStack + "# Fn::Transform\n",
+		"a description, YAML": "Description: Fn::Transform\n" + totpPoolStack,
+	} {
+		rest, plan, err := planRoutedPoolMFA(spelled)
+		if err != nil || len(plan) != 1 || plan["Survey"] != "ON" || strings.Contains(rest, "EnabledMfas") || strings.Contains(rest, "MfaConfiguration") {
+			t.Errorf("%s: plan %v, %v, sent %s", name, plan, err, rest)
+		}
+	}
 	for _, s := range []string{
 		"Resources: {}", strings.ReplaceAll(totpPoolStack, "SOFTWARE_TOKEN_MFA", "SMS_MFA"),
+		"Description: a text about SOFTWARE_TOKEN_MFA and AWS::Cognito::UserPool\nMetadata: {A: &a 1, B: *a}\nResources: {}\n",
 		strings.ReplaceAll(totpPoolStack, "AWS::Cognito::UserPool", "Other::Resource"),
 	} {
 		if rest, plan, err := planRoutedPoolMFA(s); err != nil || len(plan) != 0 || rest != s {
@@ -69,6 +87,8 @@ func TestRoutedPoolMFAPlan(t *testing.T) {
 		strings.Replace(totpPoolStack, "Policies:", "MfaConfiguration: OPTIONAL\n      Policies:", 1),
 		strings.Replace(totpPoolStack, "Outputs:", "  Access:\n    Type: AWS::Cognito::UserPoolClient\nOutputs:", 1),
 		"Transform: test\n" + totpPoolStack, totpPoolStack + "---\nResources: {}\n",
+		totpPoolStack + "Metadata: {Fn::Transform: {Name: Synthetic}}\n", totpPoolStack + "Metadata: {A: !Transform {Name: Synthetic}}\n", totpPoolStack + "Metadata: {\"Fn::Transf\\x6frm\": {Name: Synthetic}}\n",
+		"%YAML 1.2\n---\n" + totpPoolStack, totpPoolStack + strings.Repeat("#", stackIntrinsicStringBytes),
 	} {
 		if _, _, err := planRoutedPoolMFA(s); err == nil {
 			t.Fatal("unverified pool or unsupported factor accepted")
@@ -152,7 +172,7 @@ func TestRoutedPoolMFAOwnership(t *testing.T) {
 				switch step.reply {
 				case "leave":
 					leave()
-					<-r.Context().Done()
+					left(t, r)
 					return
 				case "cut":
 					w.Header().Set("Content-Length", "200")
@@ -264,7 +284,7 @@ func TestRoutedPoolMFAStack(t *testing.T) {
 					}
 					result = "<StackResources><member>" + id + "<LogicalResourceId>Survey</LogicalResourceId><ResourceType>AWS::Cognito::UserPool</ResourceType><PhysicalResourceId>" + pool + "</PhysicalResourceId><ResourceStatus>CREATE_COMPLETE</ResourceStatus></member></StackResources>"
 				case "DeleteStack":
-					deletes <- true
+					report(t, "a deletion", deletes, true)
 					if scenario == "cleanup pending" && len(deletes) == 1 {
 						w.WriteHeader(503)
 						return

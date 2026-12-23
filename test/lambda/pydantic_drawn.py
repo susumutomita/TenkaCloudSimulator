@@ -395,16 +395,16 @@ def every_wrong_setting():
     for key in [*CONFIG, 'validation_error_cause', 'ser_json_bytes', 'val_temporal_unit', 'polymorphic_serialization', 'frozen', 'extra_behavior']:
         for value in [*WRONG, 'utf8', 'infer', Text('utf8')]:
             for schema, given in configured:
-                yield f'config {key} {value!r} {schema["type"]}', lambda: SchemaValidator(schema, {key: value}).validate_python(given), lacking(schema, {key: value})
+                yield f'config {key} {value!r} {schema["type"]}', lambda: SchemaValidator(schema, {key: value}).validate_python(given), lacking(schema, {key: value}, ('validation',))
     for key in pydantic_written.CONFIGURED:
         for value in pydantic_written.WRONG:
             yield (f'serializer config {key} {ascii(value)}', lambda: SchemaSerializer(cs.any_schema(), {key: value}).to_json({'a': float('inf')}),
-                   lacking({}, {key: value}))
+                   lacking({}, {key: value}, ('serialization',)))
     for key in pydantic_written.FLAGS:
         for value in pydantic_written.WRONG:
             for way in ('to_json', 'to_python', 'function'):
                 yield (f'{way} {key} {ascii(value)}', lambda: pydantic_written.called(way, cs.dict_schema(), None, {'a': float('inf')}, {key: value}),
-                       pydantic_written.LACKING_FLAGS & {key})
+                       pydantic_written.lacking_flags({key: value}))
 
 
 def drawn_schema(rng):

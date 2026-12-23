@@ -11,10 +11,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -33,13 +31,12 @@ var (
 // Only stage new pools without consumers. No client, nested stack or
 // executable resource can run before MFA has been read back.
 func planRoutedPoolMFA(template string) (string, map[string]string, error) {
-	if !strings.Contains(template, routedPoolType) || !strings.Contains(template, "SOFTWARE_TOKEN_MFA") {
-		return template, nil, nil
-	}
-	doc, err := provision.Document([]byte(template))
-	nodes := 0
-	if len(template) > stackIntrinsicStringBytes || err != nil || !validRoutedStackTree(doc.Content[0], 1, &nodes) {
+	doc, err := routedStackTree(template, routedPoolType, "SOFTWARE_TOKEN_MFA")
+	if err != nil {
 		return "", nil, errPoolPlan
+	}
+	if doc == nil {
+		return template, nil, nil
 	}
 	sections := routedStackFields(doc.Content[0])
 	entries := routedStackFields(sections["Resources"])
@@ -88,7 +85,8 @@ func planRoutedPoolMFA(template string) (string, map[string]string, error) {
 	if len(modes) == 0 {
 		return template, nil, nil
 	}
-	if len(modes) > 8 || len(modes) != len(entries) || sections["Transform"] != nil || sections["Globals"] != nil || strings.Contains(template, "Fn::Transform") {
+	transformed := routedStackAny(doc.Content[0], "", func(key string, n *yaml.Node) bool { return key == "Fn::Transform" || n.Tag == "!Transform" })
+	if len(modes) > 8 || len(modes) != len(entries) || sections["Transform"] != nil || sections["Globals"] != nil || transformed {
 		return "", nil, errPoolPlan
 	}
 	var body []byte
@@ -193,37 +191,31 @@ func (p *routedPlan) configureMFA(ctx context.Context, e *localEmulator) error {
 		return errStackRunning
 	}
 	defer release()
-	// The time for one request can be too short for all pools. The next one goes on
-	// after the last pool that this plan has confirmed.
-	for _, logical := range ids[p.done:] {
-		pool, mode := p.physical[logical], p.poolMFA[logical]
-		out, err := e.poolOperation(ctx, p.region, "ListUserPoolClients", map[string]any{"UserPoolId": pool, "MaxResults": 1})
-		clients, listed := out["UserPoolClients"].([]any)
-		if err == nil && (!listed || len(clients) == 0 && len(out) != 1) {
-			err = errPoolUnread // There can be a client that this answer leaves out.
+	// The time for one request can be too short for all steps. The next one goes on
+	// after the last step that the owner has confirmed.
+	steps := []string{"ListUserPoolClients", "SetUserPoolMfaConfig", "GetUserPoolMfaConfig"}
+	for p.done < len(ids)*len(steps) {
+		logical, op := ids[p.done/len(steps)], steps[p.done%len(steps)]
+		mode, in := p.poolMFA[logical], map[string]any{"UserPoolId": p.physical[logical]}
+		switch op {
+		case "ListUserPoolClients":
+			in["MaxResults"] = 1
+		case "SetUserPoolMfaConfig":
+			in["MfaConfiguration"], in["SoftwareTokenMfaConfiguration"] = mode, map[string]bool{"Enabled": true}
 		}
-		if errors.Is(err, errPoolUnread) {
+		result, err := e.poolOperation(ctx, p.region, op, in)
+		_, said := result["MfaConfiguration"].(string)
+		confirmed := matchesPoolMFA(result, mode)
+		if op == "ListUserPoolClients" {
+			// There can be a client that an answer with more in it leaves out.
+			clients, listed := result["UserPoolClients"].([]any)
+			said, confirmed = listed && (len(clients) != 0 || len(result) == 1), len(clients) == 0
+		}
+		if errors.Is(err, errPoolUnread) || err == nil && !said {
 			return errStackRunning
 		}
-		if err != nil || len(clients) != 0 {
+		if err != nil || !confirmed {
 			return errPoolMFA
-		}
-		for _, op := range []string{"SetUserPoolMfaConfig", "GetUserPoolMfaConfig"} {
-			in := map[string]any{"UserPoolId": pool}
-			if op == "SetUserPoolMfaConfig" {
-				in["MfaConfiguration"] = mode
-				in["SoftwareTokenMfaConfiguration"] = map[string]bool{"Enabled": true}
-			}
-			result, err := e.poolOperation(ctx, p.region, op, in)
-			if _, said := result["MfaConfiguration"].(string); err == nil && !said {
-				err = errPoolUnread
-			}
-			if errors.Is(err, errPoolUnread) {
-				return errStackRunning
-			}
-			if err != nil || !matchesPoolMFA(result, mode) {
-				return errPoolMFA
-			}
 		}
 		p.done++
 	}
@@ -261,31 +253,6 @@ func (e *localEmulator) poolOperation(ctx context.Context, region, op string, in
 		return nil, errPoolMFA
 	}
 	return nil, errPoolUnread
-}
-
-// DeleteStack acknowledges the request before deletion finishes.
-func (p *routedPlan) confirmPoolDeletion(ctx context.Context, e *localEmulator) bool {
-	if len(p.poolMFA) == 0 {
-		return true
-	}
-	for {
-		state, err := p.query(ctx, e, "DescribeStacks")
-		if err != nil {
-			return errors.Is(err, errStackGone)
-		}
-		switch state.Stacks[0].Status {
-		case "DELETE_COMPLETE":
-			return true
-		case "DELETE_IN_PROGRESS":
-			select {
-			case <-ctx.Done():
-				return false
-			case <-time.After(100 * time.Millisecond):
-			}
-		default:
-			return false
-		}
-	}
 }
 
 // Both signed request paths hold the read lock through the provider call.

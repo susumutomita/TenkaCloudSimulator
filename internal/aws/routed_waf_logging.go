@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 	"unicode/utf8"
 )
 
@@ -91,7 +90,8 @@ type routedWAFLog struct {
 // run before in sent: whether a Put can have stored this configuration. One that
 // was there before the first Put is never adopted.
 func (e *localEmulator) createRoutedWAFLog(ctx context.Context, region string, config map[string]any, sent bool) (bool, error) {
-	err := (routedWAFLog{e, region, config}).change(ctx, func(ctx context.Context, log routedWAFLog) (err error) {
+	log := routedWAFLog{e, region, config}
+	err := log.change(func() (err error) {
 		sent, err = log.create(ctx, sent)
 		return err
 	})
@@ -99,10 +99,11 @@ func (e *localEmulator) createRoutedWAFLog(ctx context.Context, region string, c
 }
 
 func (e *localEmulator) deleteRoutedWAFLog(ctx context.Context, region string, config map[string]any) error {
-	return (routedWAFLog{e, region, config}).change(ctx, func(ctx context.Context, log routedWAFLog) error { return log.remove(ctx) })
+	log := routedWAFLog{e, region, config}
+	return log.change(func() error { return log.remove(ctx) })
 }
 
-func (log routedWAFLog) change(ctx context.Context, apply func(context.Context, routedWAFLog) error) error {
+func (log routedWAFLog) change(apply func() error) error {
 	if log.emulator == nil || log.emulator.transport == nil || !validRoutedWAFLog(log.region, log.config) {
 		return errors.New("invalid local WAF logging configuration")
 	}
@@ -113,9 +114,7 @@ func (log routedWAFLog) change(ctx context.Context, apply func(context.Context, 
 		return errors.New("local WAF logging change already in progress")
 	}
 	defer routedWAFLogActive.Delete(key)
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	return apply(ctx, log)
+	return apply()
 }
 
 // create fails only after a complete answer. Every other one leaves the

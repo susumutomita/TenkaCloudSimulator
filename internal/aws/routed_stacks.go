@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Explicit, disposable extension of delegated CloudFormation. The backend
@@ -70,23 +71,32 @@ type routedPlan struct {
 	created                        string
 	failed                         bool
 	running                        bool
-	lost                           bool   // no answer has confirmed the execution
+	lost                           string // the execution that no answer has confirmed, or empty
 	status                         string // of the backend's part, or empty if the last question got no answer
-	done                           int    // how many pools or logging configurations are confirmed, in their order
+	done                           int    // how many steps for pools, or logging configurations, are confirmed, in their order
 }
 
 // complete is the only condition for showing anything of a stack.
 func (p *routedPlan) complete() bool { return p.created != "" && !p.failed }
 
+// lookup returns the plan that a request is about, or nil. A plan that owns an exact
+// ARN comes before an unconfirmed creation, which has no ID and can only be suspected.
 func (rs *routedStacks) lookup(region, stack, change string) (*routedPlan, error) {
+	if p, err := rs.match(region, stack, change, false); p != nil || err != nil {
+		return p, err
+	}
+	return rs.match(region, stack, change, true)
+}
+
+func (rs *routedStacks) match(region, stack, change string, unproven bool) (*routedPlan, error) {
 	var found *routedPlan
 	for _, p := range rs.plans {
-		if p.region != region {
+		if p.region != region || unproven != (p.id == "") {
 			continue
 		}
 		matchStack := stack != "" && (stack == p.id || stack == p.name)
 		matchChange := change != "" && (change == p.changeID || change == p.change && matchStack)
-		if p.id == "" {
+		if unproven {
 			// An unconfirmed creation has no authority over an ARN. Fence
 			// references by either name or ARN without adopting the ARN.
 			matchStack = matchStack || strings.Contains(stack, ":stack/"+p.name+"/")
@@ -129,6 +139,26 @@ func (rs *routedStacks) partialRead(region string, fields url.Values) bool {
 		}
 	}
 	return false
+}
+
+// errStackReserved is the answer to a request for a composite stack from somebody who
+// may not send it to the backend as it is.
+var errStackReserved = ssmFailure{"Throttling", "Tenka makes a part of this stack, or of one in this list. Retry later."}
+
+// admit lets a request that is about no composite stack go to the backend as it is. No
+// such stack can begin before release: the backend could already show it, without the
+// part of Tenka. So the caller releases only after it has read the whole answer.
+func (rs *routedStacks) admit(ctx context.Context, region string, fields url.Values) (release func(), err error) {
+	release, err = rs.mu.read(ctx)
+	if err != nil {
+		return nil, ssmFailure{"Throttling", "A change of a composite stack did not finish in time. Retry later."}
+	}
+	p, err := rs.lookup(region, fields.Get("StackName"), fields.Get("ChangeSetName"))
+	if err != nil || p != nil || rs.partialRead(region, fields) {
+		release()
+		return nil, errStackReserved
+	}
+	return release, nil
 }
 
 func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *localEmulator, region string, body []byte) bool {
@@ -268,7 +298,18 @@ func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *
 		if fields.Has("NextToken") || fields.Has("LogicalResourceId") || fields.Has("PhysicalResourceId") {
 			return reject("Filtered or paged composite reads are unsupported.")
 		}
-		repeated := action == "ExecuteChangeSet" && p.lost
+		switch action {
+		case "ExecuteChangeSet", "DeleteChangeSet", "DescribeChangeSet":
+			if p.changeID == "" || change == "" || fields.Get("DisableRollback") == "true" {
+				return reject("This change set cannot be modified.")
+			}
+			fields.Set("ChangeSetName", p.changeID)
+		}
+		if action == "ExecuteChangeSet" {
+			// With both IDs, one execution is the same in every spelling of its names.
+			fields.Set("StackName", p.id)
+		}
+		repeated := action == "ExecuteChangeSet" && p.lost == fields.Encode()
 		if p.running && action != "DescribeStacks" && action != "DescribeStackEvents" && action != "GetTemplate" && action != "DeleteStack" {
 			if refusal := rs.commit(ctx, e, p, false); refusal != "" {
 				return reject(refusal)
@@ -283,7 +324,7 @@ func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *
 		}
 		if repeated && p.status != stackInReview {
 			// The execution without an answer has taken effect. This is its answer.
-			p.lost = false
+			p.lost = ""
 			w.Header().Set("X-Simulator-AWS-Backend", "tenka+aws-emulator")
 			cfnResponse(w, action, "")
 			return true
@@ -297,10 +338,9 @@ func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *
 			cfnResponse(w, action, "<StackId>"+xmlText(p.id)+"</StackId>")
 			return true
 		case "ExecuteChangeSet", "DeleteChangeSet", "DescribeChangeSet":
-			if p.changeID == "" || change == "" || (action != "DescribeChangeSet" && p.created != "") || fields.Get("DisableRollback") == "true" {
+			if action != "DescribeChangeSet" && p.created != "" {
 				return reject("This change set cannot be modified.")
 			}
-			fields.Set("ChangeSetName", p.changeID)
 		case "DescribeStacks", "DescribeStackResources", "ListStackResources", "DescribeStackEvents":
 			if stack == "" || change != "" {
 				return reject("Expected a named stack request.")
@@ -341,7 +381,7 @@ func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *
 		return reject(err.Error())
 	}
 	if action == "ExecuteChangeSet" {
-		p.running, p.lost = true, true
+		p.running, p.lost = true, fields.Encode()
 	}
 	data, status, result, err := e.stackAnswer(ctx, region, fields)
 	if err != nil {
@@ -349,14 +389,15 @@ func (rs *routedStacks) serve(caller context.Context, w http.ResponseWriter, e *
 		return true
 	}
 	// Only a change set that has not run gets here. If one was executed without an
-	// answer and is unknown now, its stack can be there.
-	if action == "DeleteChangeSet" && (status == http.StatusOK || !p.running && unknownToStacks(fields, status, data)) {
+	// answer and is unknown now, it can have run since the last look. A stack that is
+	// still in review after this answer has not run it, and never will.
+	if action == "DeleteChangeSet" && (status == http.StatusOK || unknownToStacks(fields, status, data) && (!p.running || p.inReview(ctx, e))) {
 		delete(rs.plans, p.id)
 	}
 	if status == http.StatusOK {
 		switch action {
 		case "ExecuteChangeSet":
-			p.lost = false
+			p.lost = ""
 			if refusal := rs.commit(ctx, e, p, true); refusal != "" {
 				return reject(refusal)
 			}
@@ -474,13 +515,40 @@ func (rs *routedStacks) end(ctx context.Context, e *localEmulator, p *routedPlan
 		return nil, 0, err
 	}
 	gone := unknownToStacks(fields, status, data)
-	if status == http.StatusOK && !p.confirmPoolDeletion(ctx, e) {
-		return nil, 0, ssmFailure{"ValidationError", "Pool stack deletion is unconfirmed. Retry DeleteStack."}
+	if status == http.StatusOK && !p.confirmDeletion(ctx, e) {
+		return nil, 0, ssmFailure{"ValidationError", "The deletion of the stack is unconfirmed. Retry DeleteStack."}
 	}
 	if gone || status == http.StatusOK {
 		delete(rs.plans, p.id)
 	}
 	return data, status, nil
+}
+
+// DeleteStack acknowledges the request before deletion finishes.
+func (p *routedPlan) confirmDeletion(ctx context.Context, e *localEmulator) bool {
+	for {
+		state, err := p.query(ctx, e, "DescribeStacks")
+		if err != nil {
+			return errors.Is(err, errStackGone)
+		}
+		switch state.Stacks[0].Status {
+		case "DELETE_COMPLETE":
+			return true
+		case "DELETE_IN_PROGRESS":
+			select {
+			case <-ctx.Done():
+				return false
+			case <-time.After(100 * time.Millisecond):
+			}
+		default:
+			return false
+		}
+	}
+}
+
+func (p *routedPlan) inReview(ctx context.Context, e *localEmulator) bool {
+	stack, err := p.query(ctx, e, "DescribeStacks")
+	return err == nil && stack.Stacks[0].Status == stackInReview
 }
 
 // Called under the same lock as named reads and lifecycle changes. Only
