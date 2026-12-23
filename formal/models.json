@@ -55403,24 +55403,28 @@
       "id": "SimpleWorkflowExecution",
       "model": "formal/SimpleWorkflowExecution.tla",
       "config": "formal/SimpleWorkflowExecution.cfg",
-      "bounds": "Two runs sharing one workflowId, one decision task and one activity task per run, at most two activity tasks scheduled and two finished per run, and the actions start, poll, signal or activity completion, schedule, close decision and terminate.",
+      "bounds": "Two runs sharing one workflowId, one decision task, one activity task, one timer and one child execution per run, at most two activity tasks scheduled and two finished per run, and the actions start, poll, signal, schedule, activity completion, timer start and firing, child start and close, close decision, continue as new and terminate. The child policy is TERMINATE.",
       "properties": [
         "TypeOK",
         "OneOpenPerWorkflowId",
         "ClosedHasNoOpenTasks",
         "HeldEventNeedsOpenDecision",
         "NoEventLostToClose",
-        "ActivityTokenSingleUse"
+        "ActivityTokenSingleUse",
+        "TerminatedLeavesNoChild",
+        "OpenParentKnowsItsChild"
       ],
-      "limits": "The finite model checks that one workflowId has one open execution, that a closed execution holds no task, that an event arriving during a decision task is held rather than lost, that a close decision made with a held event does not close the execution, and that an activity task answers once. It abstracts the HTTP wire, SQLite, timeouts and retention, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code.",
+      "limits": "The finite model checks that one workflowId has one open execution, also when a run continues as new, that a closed execution holds no task and no timer, that a close decision made with a held event does not close the execution, that an activity task answers once, that a terminated parent leaves no open child under the TERMINATE policy, and that an open parent is told once that its child closed. No invariant states that every held event leads to a new decision task; the Go tests check that. The model abstracts the HTTP wire, SQLite, timeouts and retention, the other child policies, grandchildren, signals and cancellation between executions, activity cancellation, the event limit, task lists, priorities, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/swf.go",
         "internal/aws/catalog/swf_decide.go",
         "internal/aws/catalog/swf_exec.go",
+        "internal/aws/catalog/swf_links.go",
         "internal/aws/catalog/swf_state.go",
         "internal/aws/catalog/swf_tasks.go",
         "internal/aws/catalog/swf_types.go",
         "internal/aws/catalog/swf_test.go",
+        "internal/aws/catalog/swf_links_test.go",
         "internal/aws/catalog/models/swf.json",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/services.go",
@@ -55457,7 +55461,7 @@
             {
               "old": "pend'=[pend EXCEPT ![r]=(dec[r]=\"started\")]",
               "new": "pend'=[pend EXCEPT ![r]=TRUE]",
-              "count": 2
+              "count": 1
             }
           ],
           "expect_invariant": "HeldEventNeedsOpenDecision"
@@ -55483,6 +55487,50 @@
             }
           ],
           "expect_invariant": "ActivityTokenSingleUse"
+        },
+        {
+          "id": "ContinueAsNewKeepsTheClosedRun",
+          "edits": [
+            {
+              "old": "ContinuedStatus(r) == \"closed\"",
+              "new": "ContinuedStatus(r) == \"open\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneOpenPerWorkflowId"
+        },
+        {
+          "id": "CloseKeepsTimer",
+          "edits": [
+            {
+              "old": "ClosedTimer(r) == FALSE",
+              "new": "ClosedTimer(r) == timer[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ClosedHasNoOpenTasks"
+        },
+        {
+          "id": "TerminateAbandonsChild",
+          "edits": [
+            {
+              "old": "PolicyApplied(r) == IF kid[r]=\"open\" THEN \"terminated\" ELSE kid[r]",
+              "new": "PolicyApplied(r) == kid[r]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TerminatedLeavesNoChild"
+        },
+        {
+          "id": "ParentNotTold",
+          "edits": [
+            {
+              "old": "told'=[told EXCEPT ![r]=told[r]+1]",
+              "new": "UNCHANGED told",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OpenParentKnowsItsChild"
         }
       ]
     },
