@@ -111,7 +111,7 @@ func (e *Engine) importImage(q *request) (any, error) {
 		return nil, err
 	}
 	metadata := object{"@type": "type.googleapis.com/google.earthengine.v1.OperationMetadata", "type": "INGEST_IMAGE", "state": "SUCCEEDED", "attempt": 1, "priority": 100, "progress": 1,
-		"description": given.Description, "createTime": began, "startTime": began, "stages": []object{{"displayName": "Read the source", "description": said, "completeWorkUnits": 1, "totalWorkUnits": 1}}}
+		"description": given.Description, "createTime": began, "startTime": began, "stages": []object{{"displayName": "Read the source", "description": said, "completeWorkUnits": 1, "totalWorkUnits": "1"}}}
 	if given.Description == "" {
 		metadata["description"] = `Ingest image: "` + m.Name + `"`
 	}

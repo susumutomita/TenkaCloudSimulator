@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"regexp/syntax"
 	"slices"
 	"strconv"
 	"strings"
@@ -188,6 +189,34 @@ func selectImage(c *computation, a map[string]any) (any, error) {
 	return some(c.selectBands("Image.select", a["input"].(image), a["bandSelectors"].([]any), names, true))
 }
 
+// Bounds of an expression for band names: its bytes, and the instructions of
+// its program. A repetition multiplies those, and a match can run all of them
+// for every byte of a name.
+const (
+	maxPattern = 200
+	maxProgram = 2000
+)
+
+// bandPattern compiles an RE2 expression to match a whole name. It returns nil
+// for one that is malformed or too large.
+func bandPattern(text string) *regexp.Regexp {
+	if len(text) > maxPattern {
+		return nil
+	}
+	parsed, err := syntax.Parse(text, syntax.Perl) // Alone: it must not close the group below.
+	if err != nil {
+		return nil
+	}
+	if program, err := syntax.Compile(parsed.Simplify()); err != nil || len(program.Inst) > maxProgram {
+		return nil
+	}
+	pattern, err := regexp.Compile(`^(?:` + text + `)$`)
+	if err != nil {
+		return nil
+	}
+	return pattern
+}
+
 // selectBands selects by index, by name or, with patterns, by an RE2
 // expression that matches a whole name. Two bands never get the same name.
 func (c *computation) selectBands(function string, bands image, selectors, names []any, patterns bool) (image, error) {
@@ -201,13 +230,16 @@ func (c *computation) selectBands(function string, bands image, selectors, names
 		case string:
 			matches := func(id string) bool { return id == want }
 			if patterns && !bandName.MatchString(want) {
-				pattern, err := regexp.Compile(`^(?:` + want + `)$`)
-				if err != nil || len(want) > 200 {
-					return nil, invalid(function + ": " + strconv.Quote(clip(want)) + " is not an RE2 expression of at most 200 bytes.")
+				pattern := bandPattern(want)
+				if pattern == nil {
+					return nil, invalid(fmt.Sprintf("%s: %q is not an RE2 expression of at most %d bytes and %d instructions.", function, clip(want), maxPattern, maxProgram))
 				}
 				matches = pattern.MatchString
 			}
 			for _, b := range bands {
+				if c.ctx.Err() != nil {
+					return nil, c.ctx.Err()
+				}
 				if matches(b.id) {
 					chosen = append(chosen, b)
 				}
@@ -311,6 +343,10 @@ func reduceRegion(c *computation, a map[string]any) (any, error) {
 	return out, nil
 }
 
+// slack lets an edge that a client computes from a pixel grid miss the end of
+// the world by the rounding of doubles, in degrees.
+const slack = 1e-9
+
 // region checks the arguments that the constructors share.
 func region(function string, a map[string]any, west, south, east, north float64) (any, error) {
 	r := rectangle{"EPSG:4326", west, south, east, north}
@@ -320,7 +356,7 @@ func region(function string, a map[string]any, west, south, east, north float64)
 	if straight, given := a["geodesic"].(bool); !given || straight {
 		return nil, invalid(function + ": The simulator has only straight edges. Set geodesic to false; Earth Engine curves the edges when it is left out.")
 	}
-	if !(west < east) || !(south < north) || r.crs == "EPSG:4326" && (west < -180 || east > 180 || south < -90 || north > 90) {
+	if !(west < east) || !(south < north) || r.crs == "EPSG:4326" && (west < -180-slack || east > 180+slack || south < -90-slack || north > 90+slack) {
 		return nil, invalid(function + ": The rectangle must have its low corner first and lie between -180 and 180 degrees of longitude and -90 and 90 of latitude.")
 	}
 	return r, nil

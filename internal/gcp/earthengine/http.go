@@ -97,7 +97,7 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // request is an authorized request to a served method.
 type request struct {
 	ctx   context.Context
-	path  string // the asset ID or operation ID after the project
+	path  string // the name in the collection of the method
 	query url.Values
 	body  []byte
 }
@@ -105,19 +105,22 @@ type request struct {
 // method is a served method, as the discovery document of Google has it. The
 // same path routes a request and describes the method to a client.
 type method struct {
-	id, verb, path, parameter string // path holds {+parameter}
-	permission                string
-	query                     []string // the query parameters it reads
-	body                      int64    // the most bytes of a body, 0 for none
-	serve                     func(*Engine, *request) (any, error)
-	route                     *regexp.Regexp
+	id, verb, path string // path holds {+parameter}
+	collection     string // of the resource that the parameter names, empty for the project
+	permission     string
+	query          []string // the query parameters it reads
+	body           int64    // the most bytes of a body, 0 for none
+	serve          func(*Engine, *request) (any, error)
+	route          *regexp.Regexp // captures the project and the name in the collection
 }
 
-const (
-	inProject = `projects/[^/]+`
-	inAssets  = `projects/[^/]+/assets/.*`
-	inTasks   = `projects/[^/]+/operations/.*`
-)
+// parameter is the pattern of the resource in the path, with its two parts.
+func (m *method) parameter() string {
+	if m.collection == "" {
+		return `projects/([^/]+)`
+	}
+	return `projects/([^/]+)/` + m.collection + `/(.*)`
+}
 
 // methods is in the order of the match: a custom verb before the plain name.
 var methods []method
@@ -126,24 +129,24 @@ func init() {
 	paging := []string{"pageSize", "pageToken"}
 	listing := append(slices.Clone(paging), "view", "filter")
 	methods = []method{
-		{id: "projects.assets.create", verb: "POST", path: "v1/{+parent}/assets", parameter: inProject, permission: "assets.create", query: []string{"assetId", "overwrite"}, body: smallBody, serve: (*Engine).createAsset},
-		{id: "projects.listAssets", verb: "GET", path: "v1/{+parent}:listAssets", parameter: inProject, permission: "assets.list", query: listing, serve: (*Engine).listAssets},
-		{id: "projects.assets.listAssets", verb: "GET", path: "v1/{+parent}:listAssets", parameter: inAssets, permission: "assets.list", query: listing, serve: (*Engine).listAssets},
-		{id: "projects.assets.getPixels", verb: "POST", path: "v1/{+name}:getPixels", parameter: inAssets, permission: "assets.get", body: smallBody, serve: (*Engine).getPixels},
-		{id: "projects.assets.get", verb: "GET", path: "v1/{+name}", parameter: inAssets, permission: "assets.get", serve: (*Engine).getAsset},
-		{id: "projects.assets.patch", verb: "PATCH", path: "v1/{+name}", parameter: inAssets, permission: "assets.update", body: smallBody, serve: (*Engine).patchAsset},
-		{id: "projects.assets.delete", verb: "DELETE", path: "v1/{+name}", parameter: inAssets, permission: "assets.delete", serve: (*Engine).deleteAsset},
-		{id: "projects.image.import", verb: "POST", path: "v1/{+project}/image:import", parameter: inProject, permission: "imports.create", body: smallBody, serve: (*Engine).importImage},
-		{id: "projects.image.computePixels", verb: "POST", path: "v1/{+project}/image:computePixels", parameter: inProject, permission: "computations.create", body: maxExpression, serve: (*Engine).computePixels},
-		{id: "projects.value.compute", verb: "POST", path: "v1/{+project}/value:compute", parameter: inProject, permission: "computations.create", body: maxExpression, serve: (*Engine).computeValue},
-		{id: "projects.algorithms.list", verb: "GET", path: "v1/{+parent}/algorithms", parameter: inProject, permission: "computations.create", serve: (*Engine).listAlgorithms},
-		{id: "projects.operations.get", verb: "GET", path: "v1/{+name}", parameter: inTasks, permission: "operations.get", serve: (*Engine).getOperation},
-		{id: "projects.operations.list", verb: "GET", path: "v1/{+name}/operations", parameter: inProject, permission: "operations.list", query: paging, serve: (*Engine).listOperations},
+		{id: "projects.assets.create", verb: "POST", path: "v1/{+parent}/assets", permission: "assets.create", query: []string{"assetId", "overwrite"}, body: smallBody, serve: (*Engine).createAsset},
+		{id: "projects.listAssets", verb: "GET", path: "v1/{+parent}:listAssets", permission: "assets.list", query: listing, serve: (*Engine).listAssets},
+		{id: "projects.assets.listAssets", verb: "GET", path: "v1/{+parent}:listAssets", collection: "assets", permission: "assets.list", query: listing, serve: (*Engine).listAssets},
+		{id: "projects.assets.getPixels", verb: "POST", path: "v1/{+name}:getPixels", collection: "assets", permission: "assets.get", body: smallBody, serve: (*Engine).getPixels},
+		{id: "projects.assets.get", verb: "GET", path: "v1/{+name}", collection: "assets", permission: "assets.get", serve: (*Engine).getAsset},
+		{id: "projects.assets.patch", verb: "PATCH", path: "v1/{+name}", collection: "assets", permission: "assets.update", body: smallBody, serve: (*Engine).patchAsset},
+		{id: "projects.assets.delete", verb: "DELETE", path: "v1/{+name}", collection: "assets", permission: "assets.delete", serve: (*Engine).deleteAsset},
+		{id: "projects.image.import", verb: "POST", path: "v1/{+project}/image:import", permission: "imports.create", body: smallBody, serve: (*Engine).importImage},
+		{id: "projects.image.computePixels", verb: "POST", path: "v1/{+project}/image:computePixels", permission: "computations.create", body: maxExpression, serve: (*Engine).computePixels},
+		{id: "projects.value.compute", verb: "POST", path: "v1/{+project}/value:compute", permission: "computations.create", body: maxExpression, serve: (*Engine).computeValue},
+		{id: "projects.algorithms.list", verb: "GET", path: "v1/{+parent}/algorithms", permission: "computations.create", serve: (*Engine).listAlgorithms},
+		{id: "projects.operations.get", verb: "GET", path: "v1/{+name}", collection: "operations", permission: "operations.get", serve: (*Engine).getOperation},
+		{id: "projects.operations.list", verb: "GET", path: "v1/{+name}/operations", permission: "operations.list", query: paging, serve: (*Engine).listOperations},
 	}
 	parameter := regexp.MustCompile(`\{\+\w+\}`)
 	for i, m := range methods {
 		at := parameter.FindStringIndex(m.path)
-		methods[i].route = regexp.MustCompile("^" + regexp.QuoteMeta(m.path[:at[0]]) + "(" + m.parameter + ")" + regexp.QuoteMeta(m.path[at[1]:]) + "$")
+		methods[i].route = regexp.MustCompile("^" + regexp.QuoteMeta(m.path[:at[0]]) + m.parameter() + regexp.QuoteMeta(m.path[at[1]:]) + "$")
 	}
 }
 
@@ -159,27 +162,36 @@ func Methods() []string {
 const smallBody = 64 << 10
 
 var (
-	projectPath = regexp.MustCompile(`^v1/projects/([^/:]+)(?:[/:].*)?$`)
-	exports     = regexp.MustCompile(`:export$`)
-	renderings  = regexp.MustCompile(`/(?:maps|thumbnails|filmstripThumbnails|videoThumbnails|featureViews?|tables)(?:[/:]|$)`)
+	ungrouped  = strings.NewReplacer("(", "", ")", "")
+	exports    = regexp.MustCompile(`:export$`)
+	renderings = regexp.MustCompile(`/(?:maps|thumbnails|filmstripThumbnails|videoThumbnails|featureViews?|tables)(?:[/:]|$)`)
 )
 
-// match finds the served method of a request and the resource that it names.
-func match(verb, path string) (*method, string) {
+// match finds the served method of a request, its project and the name of its
+// resource in the collection of the method. A path of no served method has a
+// project only below projects/.
+func match(verb, path string) (m *method, project, name string) {
 	for i := range methods {
 		if found := methods[i].route.FindStringSubmatch(path); methods[i].verb == verb && found != nil {
-			return &methods[i], found[1]
+			return &methods[i], found[1], strings.Join(found[2:], "")
 		}
 	}
-	return nil, ""
+	rest, below := strings.CutPrefix(path, "v1/projects/")
+	if !below {
+		return nil, "", ""
+	}
+	project, _, inside := strings.Cut(rest, "/")
+	if !inside { // A custom verb can follow the project.
+		project, _, _ = strings.Cut(project, ":")
+	}
+	return nil, project, ""
 }
 
 func (e *Engine) handle(w http.ResponseWriter, r *http.Request) (any, error) {
 	path := strings.TrimPrefix(r.URL.Path, Prefix)
 	subject, known := e.config.Subject(r.Context())
-	m, resource := match(r.Method, path)
-	project := projectPath.FindStringSubmatch(path)
-	if !known || subject != e.config.Owner || project != nil && project[1] != e.config.Project {
+	m, project, name := match(r.Method, path)
+	if !known || subject != e.config.Owner || project != "" && project != e.config.Project {
 		message := "The local project owner is required."
 		if m != nil {
 			w.Header().Set("X-Simulator-GCP-Permission", "earthengine."+m.permission)
@@ -198,12 +210,7 @@ func (e *Engine) handle(w http.ResponseWriter, r *http.Request) (any, error) {
 	default:
 		return nil, unserved("The simulator does not serve this Earth Engine method.")
 	}
-	q := &request{ctx: r.Context()}
-	for _, collection := range []string{"/assets/", "/operations/"} {
-		if _, after, found := strings.Cut(resource, collection); found {
-			q.path = after
-		}
-	}
+	q := &request{ctx: r.Context(), path: name}
 	var err error
 	if q.query, err = readQuery(r, m.query); err != nil {
 		return nil, err
@@ -285,7 +292,7 @@ func (e *Engine) discovery(r *http.Request) object {
 	for _, m := range methods {
 		_, name, _ := strings.Cut(m.path, "{+")
 		name, _, _ = strings.Cut(name, "}")
-		parameters := object{name: object{"type": "string", "location": "path", "required": true, "pattern": "^" + m.parameter + "$"}}
+		parameters := object{name: object{"type": "string", "location": "path", "required": true, "pattern": "^" + ungrouped.Replace(m.parameter()) + "$"}}
 		for _, key := range m.query {
 			parameters[key] = object{"type": "string", "location": "query"}
 		}

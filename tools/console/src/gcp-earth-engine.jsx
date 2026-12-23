@@ -144,7 +144,7 @@ export default function GCPEarthEngineView({request, capability}) {
             <KeyValuePairs columns={4} items={result.statistics.map(({name, value}) => ({label: name, value: value ?? t('No valid pixel', '有効なピクセルなし')}))}/></Container>
           <Table items={result.rows.map((cells, index) => ({index: result.region.row + index, cells}))} trackBy="index" header={<Header variant="h2" description={t('A masked pixel appears as 0, as in the NPY file of the API.', 'マスクされたピクセルは、API の NPY ファイルと同じく 0 と表示します。')}>{t('Pixels', 'ピクセル')}</Header>}
             columnDefinitions={[{id: 'row', header: t('Row', '行'), isRowHeader: true, cell: item => item.index},
-              ...result.rows[0].map((_, index) => ({id: 'c' + index, header: String(result.region.column + index), minWidth: 90, cell: item => Number(item.cells[index].toPrecision(6))}))]}/>
+              ...result.rows[0].map((_, index) => ({id: 'c' + index, header: String(result.region.column + index), minWidth: 90, cell: item => String(item.cells[index])}))]}/>
         </SpaceBetween>}
       </SpaceBetween>}
     </SpaceBetween>

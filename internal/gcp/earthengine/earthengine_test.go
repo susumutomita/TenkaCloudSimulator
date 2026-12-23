@@ -50,23 +50,28 @@ func geotiff(pixels [2][8]uint16) []byte {
 }
 
 func TestExpressionsRunOverImportedPixels(t *testing.T) {
-	db, err := core.New(filepath.Join(t.TempDir(), "state.db"))
+	state := filepath.Join(t.TempDir(), "state.db")
+	db, err := core.New(state)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() { db.Close() }()
 	if _, err := storage.New(db.Database(), storage.Config{Environment: "local", Projects: []storage.Project{{ID: "demo-project", Number: "1"}},
 		AuthorizeTx: func(context.Context, *sql.Tx, storage.Actor, string, storage.Resource) error { return nil }}); err != nil {
 		t.Fatal(err)
 	}
-	subject := "owner"
-	e, err := New(db.Database(), Config{Environment: "local", Project: "demo-project", Owner: "owner", Endpoint: "/gcp/earthengine", Subject: func(context.Context) (string, bool) { return subject, true }})
-	if err != nil {
-		t.Fatal(err)
+	subject, project := "owner", "demo-project" // of the next request
+	open := func(project string) *Engine {
+		e, err := New(db.Database(), Config{Environment: "local", Project: project, Owner: "owner", Endpoint: "/gcp/earthengine", Subject: func(context.Context) (string, bool) { return subject, true }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e
 	}
+	e := open(project)
 	send := func(code int, method, path, body string) *httptest.ResponseRecorder {
 		t.Helper()
-		r, w := httptest.NewRequest(method, Prefix+"v1/projects/demo-project"+path, strings.NewReader(body)), httptest.NewRecorder()
+		r, w := httptest.NewRequest(method, Prefix+"v1/projects/"+project+path, strings.NewReader(body)), httptest.NewRecorder()
 		r.Header.Set("Content-Type", "application/json")
 		if e.ServeHTTP(w, r); w.Code != code {
 			t.Fatalf("%s %s: %d %s, want %d", method, path, w.Code, w.Body, code)
@@ -128,6 +133,36 @@ func TestExpressionsRunOverImportedPixels(t *testing.T) {
 	}
 	says(compute(501, call("Image.focal_mean", `"image":{"valueReference":"i"}`)), "UNIMPLEMENTED", "Image.focal_mean")
 	says(compute(400, call("Number.add", `"left":{"valueReference":"r"},"right":{"constantValue":1}`)), "refers to itself")
+	says(compute(400, call("Image.select", `"input":{"valueReference":"i"},"bandSelectors":{"constantValue":[".{1000}.{1000}.{1000}"]}`)), "2000 instructions")
+	says(compute(400, call("Image.select", `"input":{"valueReference":"i"},"bandSelectors":{"constantValue":["none)|(?:NIR"]}`)), "is not an RE2 expression")
+
+	// A folder may have the name of another collection.
+	for _, path := range []string{"empty", "operations", "operations/empty"} {
+		send(200, "POST", "/assets?assetId="+path, `{"type":"FOLDER"}`)
+	}
+	send(200, "DELETE", "/assets/operations/empty", "")
+	send(404, "GET", "/assets/operations/empty", "")
+	send(200, "GET", "/assets/empty", "")
+	for _, project = range []string{"other-project", ":x", "demo-project:x"} {
+		says(send(403, "GET", "/assets/empty", ""), "Permission earthengine.assets.get denied")
+	}
+
+	// The state outlives the process, and another project of it has its own.
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if db, err = core.New(state); err != nil {
+		t.Fatal(err)
+	}
+	project = "other-project"
+	e = open(project)
+	send(404, "GET", "/assets/field/scene", "")
+	says(send(200, "GET", ":listAssets", ""), `"assets":[]`)
+	says(send(200, "GET", "/operations", ""), `"operations":[]`)
+	project = "demo-project"
+	e = open(project)
+	says(compute(200, reduce("max", "i")), `{"result":{"NIR":20,"RED":20}}`)
+	says(send(200, "GET", "/operations?pageSize=1", ""), `"totalWorkUnits":"1"`, "nextPageToken")
 	subject = "participant"
 	for _, path := range []string{"/assets/field/scene", "/assets/none"} {
 		says(send(403, "GET", path, ""), "PERMISSION_DENIED", "Permission earthengine.assets.get denied")

@@ -38,9 +38,11 @@ ee.Initialize(google.auth.credentials.AnonymousCredentials(), project="PROJECT",
 
 A function of the client that needs an algorithm outside the list below stops in the client.
 
+`test/e2e/gcp_earth_engine_sdk.py` runs version 1.7.57 of this client against the binary: an import, a restart, statistics and pixels compared with the file, two refusals and the cleanup. It is not part of `make e2e` or CI, because this client asks for a newer `google-api-python-client` than the pinned one.
+
 ## Assets
 
-- `projects/PROJECT/assets` is the root folder. It always exists, and `assets.get` returns the quota with it. Another asset needs its folder first.
+- The root folder always exists. Its name is `projects/PROJECT/assets/`, with the slash: the discovery document has no method for the path without it, and the simulator returns `501` there. `assets.get` returns the quota with it. `projects/PROJECT:listAssets` lists it as well. Another asset needs its folder first.
 - A part of a name has 1 to 100 letters, digits, hyphens and underscores.
 - A list of a folder has the `BASIC` view: type, name and ID. The reference says so and ignores `view` and `filter` for folders.
 - `assets.patch` changes `startTime`, `endTime` and `properties`. `updateMask` is a text or, as the official client sends it, an object with `paths`. `properties.NAME` changes one property, and deletes it if the asset of the request does not have it. Without a mask all three are replaced.
@@ -111,6 +113,7 @@ The reference leaves these open, or the simulator is narrower:
 - The normalized difference of two zeros is masked.
 - An integer result has the range that its inputs allow. The quotient of two integers is a `FLOAT`. The reference says only that the type is the union of the input types.
 - A result that is too large for its type is an error.
+- A rectangle in `EPSG:4326` lies between -180 and 180 and between -90 and 90 degrees. An edge that misses these ends by at most 1e-9 degrees, the rounding of a computed edge, is accepted. An image can reach past them by part of a pixel; without a `geometry` its whole area is reduced.
 - The size of a pixel in degrees is taken at the equator, 111,319.49 metres for a degree.
 
 ## Limits
@@ -124,6 +127,7 @@ Earth Engine has [250 GB and 10,000 assets](https://developers.google.com/earth-
 | Properties of an asset | 100, and 64 KiB with the rest of its metadata |
 | Stored operations | The newest 100 |
 | Expression | 256 KiB and 200 levels. A function takes one, or two through a `valueReference` |
+| Expression for band names | 200 bytes, and 2,000 instructions when compiled |
 | One computation | 10 seconds, 64 MiB of pixels, 100 bands of an image. One runs at a time |
 | Pixels of a reply | 4 MiB |
 | Value of a reply | 1 MiB |
