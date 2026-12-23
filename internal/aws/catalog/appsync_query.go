@@ -747,6 +747,9 @@ func (c *gqlPlan) coerce(typ *sdlTypeRef, value any, site *gqlSite) any {
 		return out
 	}
 	if appSyncScalars[typ.name] {
+		if text, ok := value.(string); ok && typ.name == "AWSJSON" && !site.json {
+			c.spend(site.pos, len(text)) // Each use of a literal or default is decoded anew, into far more memory than its text.
+		}
 		if out, ok := gqlInputScalar(typ.name, value); ok {
 			return out
 		}

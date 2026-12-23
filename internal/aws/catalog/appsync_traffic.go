@@ -422,14 +422,22 @@ func (e *Engine) appSyncAnswer(ctx context.Context, w http.ResponseWriter, r *ht
 // that is not allowed becomes an Unauthorized field error, and its resolver
 // does not run. The Developer Guide's example policies name root fields only.
 func (e *Engine) appSyncAuthorize(ctx context.Context, w http.ResponseWriter, api, principal string, nodes []*gqlNode) error {
-	overall := ""
+	if e.cfg.AuthorizeSnapshot == nil {
+		return errors.New("AppSync needs a policy revision")
+	}
+	decide, err := e.cfg.AuthorizeSnapshot(ctx, principal)
+	if err != nil {
+		return err
+	}
+	overall, decisions := "", map[string]string{} // One policy revision and one decision per field, however many aliases it has.
 	for _, n := range nodes {
 		if n.typ == nil {
 			continue // __typename names a type of the request's own operation.
 		}
-		decision, err := e.cfg.Authorize(ctx, principal, "appsync:GraphQL", api+"/types/"+n.parent+"/fields/"+n.name)
-		if err != nil {
-			return err
+		decision, known := decisions[n.name]
+		if !known {
+			decision = decide("appsync:GraphQL", api+"/types/"+n.parent+"/fields/"+n.name)
+			decisions[n.name] = decision
 		}
 		if decision != "allowed" {
 			n.denied = true

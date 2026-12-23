@@ -39,7 +39,7 @@ func TestAppSyncQueryRunsADirectLambdaResolver(t *testing.T) {
 	var gateway *Gateway
 	services := slices.DeleteFunc(catalog.Services(), func(s *catalog.Service) bool { return s.Model != "appsync" })
 	engine, err := catalog.New(db.Database(), catalog.Config{Regions: Regions, Account: "000000000000", DefaultPrincipal: core.Administrator,
-		Authorize: identities.DecisionContext, AppSyncLambda: AppSyncLambda(func() *Gateway { return gateway })}, services)
+		Authorize: identities.DecisionContext, AuthorizeSnapshot: identities.DecisionSnapshot, AppSyncLambda: AppSyncLambda(func() *Gateway { return gateway })}, services)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,6 +165,10 @@ def handler(event, context):
 	}
 	store(endless)
 	answer("", key, `{ f }`, nil, 200, "nest deeper than 32")
+
+	// A default of 25,000 small objects, decoded at every use.
+	store("type Query { f(x: AWSJSON = \"\"\"[" + strings.Repeat(`{"":0},`, 24999) + "{}]\"\"\"): ID }")
+	answer("", key, `{ `+aliases("f", 23)+` }`, nil, 200, steps)
 
 	// Two unions of 5300 types that share the last one, and 7480 fragments.
 	var types, u, v strings.Builder
