@@ -284,7 +284,7 @@ func (b *binding) openAPI() map[string]any {
 							}},
 						}
 					}
-					if b.spec.Model == "chatbot" && (op.Name == "DescribeChimeWebhookConfigurations" || op.Name == "ListCustomActions") {
+					if b.spec.Model == "chatbot" && required == nil && op.Kind != Update {
 						media["example"] = map[string]any{}
 					}
 					if b.spec.Model == reModel && op.Name == "Search" {

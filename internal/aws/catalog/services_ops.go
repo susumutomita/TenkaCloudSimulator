@@ -46,6 +46,12 @@ func standaloneAccount(input map[string]any) error {
 	return nil
 }
 
+// chatbotChannelDefaults are the members of a Slack or Microsoft Teams channel
+// configuration that the caller left out. The API reference says that
+// AdministratorAccess "is applied by default" as the guardrail policy.
+var chatbotChannelDefaults = map[string]any{"State": "ENABLED", "SnsTopicArns": []any{},
+	"GuardrailPolicyArns": []any{"arn:aws:iam::aws:policy/AdministratorAccess"}}
+
 var chatbot = &Service{
 	Model: "chatbot", Title: "AWS Chatbot", IAMPrefix: "chatbot", Issues: []int{189}, Global: true,
 	Resources: []*Resource{
@@ -53,6 +59,14 @@ var chatbot = &Service{
 			ARN:       "arn:{partition}:chatbot::{account}:chat-configuration/chime-webhook/{name}",
 			ARNMember: "ChatConfigurationArn", NameMember: "ConfigurationName", Unique: true, Limit: 50, TagOnCreate: "TagResource",
 			Generate: map[string]any{"State": "ENABLED"}},
+		{Kind: "slackChannelConfiguration", Shape: "SlackChannelConfiguration", ID: "name",
+			ARN:       "arn:{partition}:chatbot::{account}:chat-configuration/slack-channel/{name}",
+			ARNMember: "ChatConfigurationArn", NameMember: "ConfigurationName", Unique: true, Limit: 50, TagOnCreate: "TagResource",
+			Generate: chatbotChannelDefaults},
+		{Kind: "teamsChannelConfiguration", Shape: "TeamsChannelConfiguration", ID: "name",
+			ARN:       "arn:{partition}:chatbot::{account}:chat-configuration/ms-teams-channel/{name}",
+			ARNMember: "ChatConfigurationArn", NameMember: "ConfigurationName", Unique: true, Limit: 50, TagOnCreate: "TagResource",
+			Generate: chatbotChannelDefaults},
 		{Kind: "customAction", Shape: "CustomAction", ID: "name", ARN: "arn:{partition}:chatbot::{account}:custom-action/{name}",
 			ARNMember: "CustomActionArn", NameMember: "ActionName", Unique: true, Limit: 50, TagOnCreate: "TagResource"},
 		{Kind: "accountPreferences", Shape: "AccountPreferences", Singleton: true, ID: "name",
@@ -64,6 +78,22 @@ var chatbot = &Service{
 		{Name: "UpdateChimeWebhookConfiguration", Kind: Update, Resource: "chimeWebhookConfiguration", Lookup: "ChatConfigurationArn", Accept: []string{"WebhookUrl"},
 			Fields: []string{"WebhookDescription", "SnsTopicArns", "IamRoleArn", "LoggingLevel"}},
 		{Name: "DeleteChimeWebhookConfiguration", Kind: Delete, Resource: "chimeWebhookConfiguration", Lookup: "ChatConfigurationArn"},
+		{Name: "DescribeSlackWorkspaces", Kind: Native, Handle: chatbotDeclared},
+		{Name: "CreateSlackChannelConfiguration", Kind: Create, Resource: "slackChannelConfiguration", AuthorizeResource: chatbotUnscoped, Check: chatbotGuardrails},
+		{Name: "DescribeSlackChannelConfigurations", Kind: List, Resource: "slackChannelConfiguration", ListRequiresWildcard: true, Filters: map[string]string{"ChatConfigurationArn": "ChatConfigurationArn"}},
+		{Name: "UpdateSlackChannelConfiguration", Kind: Update, Resource: "slackChannelConfiguration", Lookup: "ChatConfigurationArn", Check: chatbotGuardrails,
+			Fields: []string{"SlackChannelId", "SlackChannelName", "SnsTopicArns", "IamRoleArn", "LoggingLevel", "GuardrailPolicyArns", "UserAuthorizationRequired"}},
+		{Name: "DeleteSlackChannelConfiguration", Kind: Delete, Resource: "slackChannelConfiguration", Lookup: "ChatConfigurationArn"},
+		{Name: "ListMicrosoftTeamsConfiguredTeams", Kind: Native, Handle: chatbotDeclared},
+		{Name: "CreateMicrosoftTeamsChannelConfiguration", Kind: Create, Resource: "teamsChannelConfiguration", AuthorizeResource: chatbotUnscoped, Check: chatbotGuardrails},
+		{Name: "GetMicrosoftTeamsChannelConfiguration", Kind: Read, Resource: "teamsChannelConfiguration", Lookup: "ChatConfigurationArn", AuthorizeResource: chatbotUnscoped},
+		{Name: "ListMicrosoftTeamsChannelConfigurations", Kind: List, Resource: "teamsChannelConfiguration", ListRequiresWildcard: true, Filters: map[string]string{"TeamId": "TeamId"}},
+		{Name: "UpdateMicrosoftTeamsChannelConfiguration", Kind: Update, Resource: "teamsChannelConfiguration", Lookup: "ChatConfigurationArn", Check: chatbotGuardrails,
+			Fields: []string{"ChannelId", "ChannelName", "SnsTopicArns", "IamRoleArn", "LoggingLevel", "GuardrailPolicyArns", "UserAuthorizationRequired"}},
+		{Name: "DeleteMicrosoftTeamsChannelConfiguration", Kind: Delete, Resource: "teamsChannelConfiguration", Lookup: "ChatConfigurationArn"},
+		{Name: "AssociateToConfiguration", Kind: Native, Handle: chatbotAssociate},
+		{Name: "DisassociateFromConfiguration", Kind: Native, Handle: chatbotAssociate},
+		{Name: "ListAssociations", Kind: Native, Handle: chatbotAssociations},
 		{Name: "CreateCustomAction", Kind: Create, Resource: "customAction"},
 		{Name: "GetCustomAction", Kind: Read, Resource: "customAction", Lookup: "CustomActionArn"},
 		{Name: "ListCustomActions", Kind: List, Resource: "customAction", ListValue: "CustomActionArn"},
@@ -76,10 +106,13 @@ var chatbot = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN"},
 	},
 	Bounds: []string{
-		"Amazon Chime webhook configurations, custom actions and account preferences are stored in the team's database. Nothing is ever posted to Amazon Chime or any chat client, no command or custom action runs and no role is assumed: WebhookUrl is checked against the model pattern but neither stored nor contacted, as AWS never returns it.",
-		"Local notification sink: when the simulator's own SNS service records a Publish to a topic, the same transaction records one delivery for every stored Amazon Chime webhook configuration whose SnsTopicArns names that exact topic ARN (any Region); a refused or failed publication records none, and a configuration whose stored document cannot be read fails the publication. No SNS subscription is created, so ListSubscriptionsByTopic does not show one. Deliveries start when the topic is named and stop when an update removes it. Each delivery holds its own copy of the message, subject, topic and publication time, so deleting the topic does not remove it; a configuration keeps its newest 100 deliveries and older ones are discarded (a simulator choice), and all of them are removed when the configuration is deleted. The kept copies of all configurations hold at most 64 MiB of message and subject bytes, the bound of the simulator's SNS message store; a Publish that would exceed it fails with LimitExceededException and records nothing. The team operator reads the kept deliveries of a configuration, newest first, at GET /_simulator/v1/chatbot/sink/chime-webhook/{ConfigurationName}/notifications (a simulator endpoint, not an AWS API), and truncated says whether older ones were discarded. SNS topic ARNs are not checked for existence, as the API reference does not say they must exist; a topic of another account or one that does not exist simply never delivers.",
-		"CreateChimeWebhookConfiguration and UpdateChimeWebhookConfiguration check iam:PassRole on IamRoleArn (on an update only when IamRoleArn is supplied), and CreateChimeWebhookConfiguration and CreateCustomAction with Tags check chatbot:TagResource, as the service authorization reference lists; the role is not assumed. AccessDeniedException is HTTP 403 as the Common Errors page lists.",
-		"Slack and Microsoft Teams channel configurations, workspaces, teams and user identities, and therefore guardrail policies (GuardrailPolicyArns exists only on Slack and Teams configurations), return UnknownOperationException with HTTP 501: they need a workspace or team authorized through OAuth with the external chat service. AssociateToConfiguration, DisassociateFromConfiguration and ListAssociations also return 501, because custom actions are available only in Slack and Microsoft Teams configurations (custom actions page of the admin guide).",
+		"Amazon Chime webhook, Slack channel and Microsoft Teams channel configurations, their associations with custom actions, custom actions and account preferences are stored in the team's database. Nothing is ever posted to Amazon Chime, Slack, Microsoft Teams or any chat client, no command or custom action runs and no role is assumed: WebhookUrl is checked against the model pattern but neither stored nor contacted, as AWS never returns it.",
+		"Local notification sink: when the simulator's own SNS service records a Publish to a topic, the same transaction records one delivery for every stored chat configuration (Amazon Chime webhook, Slack channel or Microsoft Teams channel) whose SnsTopicArns names that exact topic ARN (any Region); a refused or failed publication records none, and a configuration whose stored document cannot be read fails the publication. No SNS subscription is created, so ListSubscriptionsByTopic does not show one. Deliveries start when the topic is named and stop when an update removes it. Each delivery holds its own copy of the message, subject, topic and publication time, so deleting the topic does not remove it; a configuration keeps its newest 100 deliveries and older ones are discarded (a simulator choice), and all of them are removed when the configuration is deleted. The kept copies of all configurations hold at most 64 MiB of message and subject bytes, the bound of the simulator's SNS message store; a Publish that would exceed it fails with LimitExceededException and records nothing. The team operator reads the kept deliveries of a configuration, newest first, at GET /_simulator/v1/chatbot/sink/{chime-webhook, slack-channel or ms-teams-channel}/{ConfigurationName}/notifications (a simulator endpoint, not an AWS API), and truncated says whether older ones were discarded. SNS topic ARNs are not checked for existence, as the API reference does not say they must exist; a topic of another account or one that does not exist simply never delivers.",
+		"Creating a chat configuration, and updating one with IamRoleArn, checks iam:PassRole on IamRoleArn, and creating a chat configuration or a custom action with Tags checks chatbot:TagResource, as the service authorization reference lists; the role is not assumed. AccessDeniedException is HTTP 403 as the Common Errors page lists.",
+		"Slack workspaces and Microsoft Teams teams are synthetic: AWS authorizes one through OAuth with the chat service, which the simulator never contacts, so the operator declares them in a JSON file named with --chatbot-workspaces-file and no participant can add one. DescribeSlackWorkspaces and ListMicrosoftTeamsConfiguredTeams answer the file's entries with State ENABLED, and creating a channel configuration in any other workspace, team or tenant answers InvalidRequestException. SlackTeamName, and TeamName when the caller leaves it out, come from the file. The channel is not looked up: SlackChannelId, ChannelId and their names are stored as given, a name never given is left out, and an update that moves to another channel without a name drops the old one. A configuration stays when a later start no longer declares its workspace. The configuration type ms-teams-channel in the ARN of a Teams configuration is taken from the API paths, because no AWS document read for this change shows such an ARN.",
+		"GuardrailPolicyArns is stored with a Slack or Teams channel configuration, and arn:aws:iam::aws:policy/AdministratorAccess is stored when a create leaves it out, as the API reference says it is applied by default. An ARN that is not an IAM ARN or names an AWS service role policy is refused; the policy is not checked for existence. Guardrail policies restrict what channel members run, and no channel member and no command exists here, so they are stored and never evaluated; the same holds for UserAuthorizationRequired.",
+		"AssociateToConfiguration links a stored custom action to a stored Slack or Teams channel configuration and ListAssociations lists the links in the order they were made; an Amazon Chime webhook configuration is refused, because custom actions are available only in Slack and Microsoft Teams configurations (custom actions page of the admin guide). Associating a linked pair again changes nothing and succeeds, disassociating a pair that is not linked is refused, and deleting either end removes the link (the API reference states none of the three). Both AssociateToConfiguration and DisassociateFromConfiguration check their action on the configuration ARN and on the custom action ARN.",
+		"Slack and Microsoft Teams user identities (a chat user mapped to a role) and the removal of a workspace or team authorization return UnknownOperationException with HTTP 501: no chat user exists, and the operator's file holds the authorizations. Organization chat applications policies are not evaluated, so State is always ENABLED.",
 		"GetAccountPreferences omits preferences that were never updated instead of reporting service defaults.",
 	},
 }

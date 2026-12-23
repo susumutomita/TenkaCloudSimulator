@@ -107,6 +107,8 @@ type Config struct {
 	Artifact *ArtifactCatalog
 	// GroundStation holds the operator-supplied synthetic satellites and ground stations. nil means none.
 	GroundStation *GroundStationData
+	// ChatbotWorkspaces holds the operator-declared synthetic Slack workspaces and Microsoft Teams teams.
+	ChatbotWorkspaces ChatbotWorkspaces
 	// DeliverCURReport writes the native S3 usage report in the definition transaction.
 	DeliverCURReport    func(context.Context, *sql.Tx, CURDelivery) error
 	BudgetActionTargets func(context.Context, *sql.Tx, string, string, string) (BudgetTargetIdentity, error)
@@ -442,7 +444,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			if err := chatbotSinkMigrate(db); err != nil {
 				return nil, err
 			}
-			if _, err := db.Exec(chatbotSinkSchema); err != nil {
+			if _, err := db.Exec(chatbotSinkSchema + ";" + chatbotAssociationSchema); err != nil {
 				return nil, err
 			}
 		}

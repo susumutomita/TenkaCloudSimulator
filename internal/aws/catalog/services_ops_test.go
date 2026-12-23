@@ -171,7 +171,7 @@ func TestChatbotWebhooksCustomActionsAndPreferences(t *testing.T) {
 	if prefs := h.rest("chatbot", "POST", "/get-account-preferences", nil).body["AccountPreferences"].(map[string]any); prefs["UserAuthorizationRequired"] != true {
 		t.Fatalf("preferences %v", prefs)
 	}
-	expect(t, h.rest("chatbot", "POST", "/create-slack-channel-configuration", map[string]any{}), 501, "UnknownOperationException")
+	expect(t, h.rest("chatbot", "POST", "/describe-slack-user-identities", map[string]any{}), 501, "UnknownOperationException")
 	expect(t, h.rest("chatbot", "POST", "/delete-chime-webhook-configuration", map[string]any{"ChatConfigurationArn": arn}), 204, "")
 	expect(t, h.rest("chatbot", "POST", "/delete-custom-action", map[string]any{"CustomActionArn": actionArn}), 204, "")
 	expect(t, h.rest("chatbot", "POST", "/get-custom-action", map[string]any{"CustomActionArn": actionArn}), 404, "ResourceNotFoundException")

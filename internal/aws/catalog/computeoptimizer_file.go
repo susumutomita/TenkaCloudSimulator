@@ -134,21 +134,30 @@ func init() {
 // that is not a regular file, is too large or has any invalid content is
 // refused whole: nothing is loaded from it.
 func LoadComputeOptimizerFixture(path string) (*ComputeOptimizerFixture, error) {
+	data, err := coRead("Compute Optimizer recommendations file", path)
+	if err != nil {
+		return nil, err
+	}
+	return ParseComputeOptimizerFixture(data)
+}
+
+// coRead reads an operator file: a regular file of at most coFileLimit bytes.
+func coRead(what, path string) ([]byte, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
-		return nil, fmt.Errorf("Compute Optimizer recommendations file: %w", err)
+		return nil, fmt.Errorf("%s: %w", what, err)
 	}
 	if !info.Mode().IsRegular() {
-		return nil, errors.New("Compute Optimizer recommendations file must be a regular file, not a link or device")
+		return nil, fmt.Errorf("%s must be a regular file, not a link or device", what)
 	}
 	if info.Size() > coFileLimit {
-		return nil, fmt.Errorf("Compute Optimizer recommendations file is larger than %d bytes", coFileLimit)
+		return nil, fmt.Errorf("%s is larger than %d bytes", what, coFileLimit)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("Compute Optimizer recommendations file: %w", err)
+		return nil, fmt.Errorf("%s: %w", what, err)
 	}
-	return ParseComputeOptimizerFixture(data)
+	return data, nil
 }
 
 // ParseComputeOptimizerFixture validates the document of the operator file.
@@ -156,16 +165,8 @@ func ParseComputeOptimizerFixture(data []byte) (*ComputeOptimizerFixture, error)
 	if len(data) > coFileLimit {
 		return nil, fmt.Errorf("Compute Optimizer recommendations file is larger than %d bytes", coFileLimit)
 	}
-	// encoding/json keeps the last of two equal keys and matches names in any
-	// letter case, so walk the tokens first: every key must be an exact member
-	// name, appear once per object, and exactly one document must follow.
-	if err := coStrict(data); err != nil {
-		return nil, fmt.Errorf("Compute Optimizer recommendations file is not valid: %w", err)
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
 	var fixture ComputeOptimizerFixture
-	if err := decoder.Decode(&fixture); err != nil {
+	if err := coDecode(data, coKeys, &fixture); err != nil {
 		return nil, fmt.Errorf("Compute Optimizer recommendations file is not valid: %w", err)
 	}
 	if err := fixture.validate(); err != nil {
@@ -176,18 +177,24 @@ func ParseComputeOptimizerFixture(data []byte) (*ComputeOptimizerFixture, error)
 	return &fixture, nil
 }
 
-func coStrict(data []byte) error {
+// coDecode decodes an operator document whose member names are keys.
+// encoding/json keeps the last of two equal keys and matches names in any
+// letter case, so it walks the tokens first: every key must be an exact member
+// name, appear once per object, and exactly one document must follow.
+func coDecode(data []byte, keys map[string]bool, into any) error {
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	if err := coWalk(decoder, 0); err != nil {
+	if err := coWalk(decoder, keys, 0); err != nil {
 		return err
 	}
 	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
 		return errors.New("the file must hold exactly one JSON document")
 	}
-	return nil
+	decoder = json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(into)
 }
 
-func coWalk(decoder *json.Decoder, depth int) error {
+func coWalk(decoder *json.Decoder, keys map[string]bool, depth int) error {
 	if depth > coMaxDepth {
 		return errors.New("the document is nested too deeply")
 	}
@@ -212,7 +219,7 @@ func coWalk(decoder *json.Decoder, depth int) error {
 				return err
 			}
 			name, _ := key.(string)
-			if !coKeys[name] {
+			if !keys[name] {
 				return fmt.Errorf("member %q is not a member of the file (names are exact and case-sensitive)", name)
 			}
 			if seen[name] {
@@ -220,7 +227,7 @@ func coWalk(decoder *json.Decoder, depth int) error {
 			}
 			seen[name] = true
 		}
-		if err := coWalk(decoder, depth+1); err != nil {
+		if err := coWalk(decoder, keys, depth+1); err != nil {
 			return err
 		}
 	}

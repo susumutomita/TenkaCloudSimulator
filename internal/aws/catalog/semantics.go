@@ -1296,8 +1296,8 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			return nil, err
 		}
 	}
-	if r.Service == "chatbot" && r.Kind == "chimeWebhookConfiguration" {
-		if err := q.grafanaPassRole(r.Document["IamRoleArn"]); err != nil {
+	if r.Service == "chatbot" {
+		if err := q.chatbotCreating(r); err != nil {
 			return nil, err
 		}
 	}
@@ -1773,8 +1773,8 @@ func (q *request) update() (map[string]any, error) {
 			return nil, err
 		}
 	}
-	if r.Service == "chatbot" && r.Kind == "chimeWebhookConfiguration" {
-		if err := q.grafanaPassRole(q.input["IamRoleArn"]); err != nil {
+	if r.Service == "chatbot" {
+		if err := q.chatbotUpdating(r); err != nil {
 			return nil, err
 		}
 	}

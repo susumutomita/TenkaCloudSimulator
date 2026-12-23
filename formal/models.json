@@ -6333,6 +6333,8 @@
         "internal/aws/catalog/appflow_profiles_test.go",
         "internal/aws/catalog/batch_job_definitions.go",
         "internal/aws/catalog/canceled_writes_test.go",
+        "internal/aws/catalog/chatbot_channels.go",
+        "internal/aws/catalog/chatbot_channels_test.go",
         "internal/aws/catalog/describe.go",
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/groundstation_contacts.go",

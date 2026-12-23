@@ -677,7 +677,7 @@ Firehose の `--firehose-s3-delivery` は、ストリーム作成時に同一チ
 
 ### Amazon Q Developer in chat applications のローカル通知
 
-Amazon Q Developer in chat applications（旧 AWS Chatbot）は Amazon Chime Webhook 構成とカスタムアクションを保存し、外部のチャットには何も送らない。ネイティブ SNS が `Publish` を記録するとき、同じトランザクションで、そのトピック ARN を `SnsTopicArns` に持つ Chime Webhook 構成ごとに受信記録を残す。発行が失敗すれば記録も残らない。受信記録はメッセージの写しを持つため、トピックを削除しても残る。構成ごとに新しい 100 件を保持し、全体で 64 MiB を超える発行は `LimitExceededException` で拒否する。チームのオペレーターは `/_simulator/v1/chatbot/sink/chime-webhook/{ConfigurationName}/notifications` で保持分を読める。構成の作成と更新は `IamRoleArn` に対する `iam:PassRole` を、タグ付きの作成は `chatbot:TagResource` を検査する。Slack と Microsoft Teams の構成、ガードレール、関連付けは外部の OAuth 認可が必要なため 501 を返す。[構成とローカル受信先](../aws-chatbot.md)
+Amazon Q Developer in chat applications（旧 AWS Chatbot）は Amazon Chime Webhook、Slack チャンネル、Microsoft Teams チャンネルの構成と、カスタムアクションおよびその関連付けを保存し、外部のチャットには何も送らない。ネイティブ SNS が `Publish` を記録するとき、同じトランザクションで、そのトピック ARN を `SnsTopicArns` に持つ構成ごとに受信記録を残す。発行が失敗すれば記録も残らない。受信記録はメッセージの写しを持つため、トピックを削除しても残る。構成ごとに新しい 100 件を保持し、全体で 64 MiB を超える発行は `LimitExceededException` で拒否する。チームのオペレーターは `/_simulator/v1/chatbot/sink/{chime-webhook、slack-channel、ms-teams-channel のいずれか}/{ConfigurationName}/notifications` で保持分を読める。構成の作成と更新は `IamRoleArn` に対する `iam:PassRole` を、タグ付きの作成は `chatbot:TagResource` を検査する。Slack のワークスペースと Teams のチームは外部の OAuth 認可を行わず、オペレーターが `--chatbot-workspaces-file` で宣言した合成データだけを使う。宣言のない場所への構成の作成は `InvalidRequestException` で拒否する。ガードレールポリシーは ARN を保存するだけで、コマンドを実行しないため評価しない。関連付けは外部キーで構成とカスタムアクションに結び、どちらかを削除すれば消える。チャット利用者の ID と認可の削除は 501 を返す。[構成とローカル受信先](../aws-chatbot.md)
 
 ### Resource Explorer の検索
 

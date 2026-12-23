@@ -188,7 +188,13 @@ def main(selected=None):
         # SWF holds a decision across restart. Other fixtures can exhaust
         # its 60-second deadline before the team comes back up.
         holds_task = any('taskToken' in step.get('args', {}) for step in data.get('after_restart', []))
-        if creates_org or holds_task:
+        if 'operator_file' in data:
+            # Synthetic data only the operator supplies; team B starts without it.
+            with tempfile.TemporaryDirectory(prefix='tcsim-operator-') as directory:
+                path = Path(directory) / 'data.json'
+                path.write_text(json.dumps(data['operator_file']['content']))
+                run_group([fixture], (data['operator_file']['flag'], str(path)))
+        elif creates_org or holds_task:
             run_group([fixture])
         else:
             shared.append(fixture)

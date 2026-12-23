@@ -40,6 +40,8 @@ type ProviderConfig struct {
 	TrustedAdvisor *catalog.TrustedAdvisorData
 	// ComputeOptimizer is the validated operator-supplied synthetic recommendations file; nil means none.
 	ComputeOptimizer *catalog.ComputeOptimizerFixture
+	// ChatbotWorkspaces is the validated operator-declared synthetic Slack workspaces and Microsoft Teams teams file.
+	ChatbotWorkspaces catalog.ChatbotWorkspaces
 
 	FirehoseS3Delivery bool
 	configureInstances func(*sql.DB, *aws.StackStore) error

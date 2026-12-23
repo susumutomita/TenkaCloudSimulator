@@ -198,7 +198,7 @@
  {
   "model": "chatbot",
   "official": 34,
-  "operations": 14,
+  "operations": 28,
   "protocol": "rest-json",
   "title": "AWS Chatbot"
  },
