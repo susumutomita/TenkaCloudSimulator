@@ -293,6 +293,50 @@ func TestCloudTrailKeepsObjectRequestsAndSecretsOutOfTheHistory(t *testing.T) {
 		"X-Amz-Target": "com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101.LookupEvents"})
 }
 
+// A parameter value is free text and often a secret: the event names the
+// parameter that was changed, never what was sent.
+func TestCloudTrailRecordsParameterChangesWithoutTheirValues(t *testing.T) {
+	n := newNativeTrail(t)
+	n.policy("operator", `{"Effect":"Allow","Action":["ssm:PutParameter","ssm:GetParameter"],"Resource":"*"}`)
+	ssm := func(principal, operation, input string, want int) http.Header {
+		header, _ := n.send(principal, "POST", "/", input, want, map[string]string{"Content-Type": "application/x-amz-json-1.1", "X-Amz-Target": "AmazonSSM." + operation, "X-Simulator-Region": "eu-west-1"})
+		return header
+	}
+	const created, updated = `{"Name":"/kitchen/setpoint","Type":"String","Value":"private-value","Description":"private-note"}`, `{"Name":"/kitchen/setpoint","Value":"private-value","Overwrite":true}`
+	requests := []http.Header{
+		ssm("operator", "PutParameter", created, 200),
+		ssm("operator", "PutParameter", updated, 200),
+		ssm("operator", "PutParameter", created, 400),
+		ssm("bystander", "PutParameter", updated, 403),
+		ssm("operator", "PutParameter", `{"Name":"private value","Type":"private-type","Value":"x"}`, 400),
+		ssm("bystander", "PutParameter", `{"Name":"/private-value","Type":"String","Value":"x"}`, 403),
+	}
+	ssm("operator", "GetParameter", `{"Name":"/kitchen/setpoint"}`, 200)
+	events := n.events("eu-west-1")
+	if len(events) != len(requests) {
+		t.Fatalf("%d events for %d changes: %v", len(events), len(requests), events)
+	}
+	const name, kind = "/kitchen/setpoint", "String"
+	parameter := [][2]string{{"AWS::SSM::Parameter", name}}
+	for i, want := range []struct {
+		principal, code string
+		parameters      map[string]any
+		resources       [][2]string
+	}{
+		{"operator", "", map[string]any{"name": name, "type": kind}, parameter},
+		{"operator", "", map[string]any{"name": name, "overwrite": true}, parameter},
+		{"operator", "ParameterAlreadyExists", map[string]any{"name": name, "type": kind}, parameter},
+		{"bystander", "AccessDeniedException", map[string]any{"name": name, "overwrite": true}, parameter},
+		{"operator", "ValidationException", nil, nil},
+		{"bystander", "AccessDeniedException", map[string]any{"type": kind}, nil},
+	} {
+		n.check(events[len(events)-1-i], "ssm.amazonaws.com", "PutParameter", "eu-west-1", want.principal, want.code, requests[i].Get("X-Amzn-RequestId"), want.parameters, want.resources...)
+	}
+	if strings.Contains(fmt.Sprint(events), "private") {
+		t.Fatalf("the history repeats free text of a request: %v", events)
+	}
+}
+
 // The console saves inline code through its own route. That is the same change
 // of the function, so it is in the history too; reading the source is not.
 func TestCloudTrailRecordsCodeDeployedInTheConsole(t *testing.T) {

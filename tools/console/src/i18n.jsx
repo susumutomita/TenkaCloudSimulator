@@ -12,13 +12,17 @@ function initialLocale() {
 
 // Localize presentation only. API identifiers, user data and server messages
 // must never be used as translation keys or rewritten by this provider.
-export function LocaleProvider({ children }) {
-  const [locale, updateLocale] = useState(initialLocale);
+// A host that chose the language keeps that choice: the saved preference of the
+// standalone console is neither read nor changed.
+export function LocaleProvider({ children, hostLanguage }) {
+  const hosted = hostLanguage === 'en' || hostLanguage === 'ja';
+  const [locale, updateLocale] = useState(() => hosted ? hostLanguage : initialLocale());
   function setLocale(next) { if (next === 'en' || next === 'ja') updateLocale(next); }
   useEffect(() => {
     document.documentElement.lang = locale;
+    if (hosted) return;
     try { localStorage.setItem(preferenceKey, locale); } catch { /* Storage may be disabled. */ }
-  }, [locale]);
+  }, [locale, hosted]);
   const t = (english, japanese) => locale === 'ja' ? japanese : english;
   return <LocaleContext.Provider value={{ locale, setLocale, t }}>
     <I18nProvider locale={locale} messages={[enMessages, jaMessages]}>{children}</I18nProvider>

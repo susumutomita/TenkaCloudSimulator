@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   CLOUDTRAIL_LOOKUP_KEYS, cloudTrailEventHistory, cloudTrailEventRows, cloudTrailEventsClient,
-  cloudTrailLoggingState, cloudTrailLookupInput, cloudTrailStatusRow,
+  cloudTrailLoggingState, cloudTrailLookupInput, cloudTrailRecordText, cloudTrailStatusRow,
 } from '../src/cloudtrail-events.mjs';
 
 const target = 'com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101.';
@@ -27,6 +27,7 @@ test('event rows read epoch seconds and the error code of the record, and refuse
   assert.deepEqual(events.map(event => [event.id, event.time, event.readOnly, event.errorCode, event.user]),
     [['a', '2026-11-06T12:00:00.000Z', true, '', 'simulator-admin'], ['b', '2026-11-06T12:00:00.000Z', false, 'AccessDeniedException', '']]);
   assert.deepEqual(events[0].resources, []);
+  assert.deepEqual(JSON.parse(cloudTrailRecordText(events[1])), {eventID:'b', errorCode:'AccessDeniedException'});
   const named = [{ResourceType:'AWS::IAM::User', ResourceName:'deployer'}, {ResourceType:'AWS::IAM::AccessKey', ResourceName:'SIMK0'}];
   assert.deepEqual(cloudTrailEventRows({Events:[wire('a', {Resources:named})]}).events[0].resources, [{type:'AWS::IAM::User', name:'deployer'}, {type:'AWS::IAM::AccessKey', name:'SIMK0'}]);
   assert.deepEqual(cloudTrailEventRows({Events:[]}), {events:[], next:undefined});

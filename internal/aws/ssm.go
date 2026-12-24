@@ -13,6 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
@@ -174,6 +175,7 @@ func ssmError(w http.ResponseWriter, err error) {
 			status = 501
 		}
 	}
+	catalog.NoteError(w, code, message)
 	ssmJSON(w, status, map[string]string{"__type": code, "message": message})
 }
 
@@ -305,6 +307,11 @@ func (g *Gateway) serveSSM(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	input.Name = strings.TrimSpace(input.Name)
+	if op == "PutParameter" {
+		var done func()
+		w, done = g.audit(w, r, g.auditParameter(r, region, input))
+		defer done()
+	}
 	if (op == "PutParameter" || op == "GetParameter" || op == "DeleteParameter") && !validParameterName(input.Name) {
 		invalid("Use a parameter name of up to 1011 characters and at most 15 path levels; labels/versions/ARN selectors are not supported.")
 		return
@@ -445,6 +452,10 @@ func (g *Gateway) serveSSM(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			ssmError(w, err)
 			return
+		}
+		if version == 1 { // The name did not exist when the call arrived.
+			catalog.NoteParameter(w, "name", input.Name)
+			catalog.NoteResource(w, cloudControlParameterType, input.Name)
 		}
 		ssmJSON(w, 200, map[string]any{"Version": version, "Tier": "Standard"})
 	case "GetParameter":

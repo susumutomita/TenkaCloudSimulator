@@ -7,7 +7,8 @@ test('embedded direct routes admit only panels that use its transport', () => {
   for (const hash of ['#/session-manager', '#/ssm-inventory', '#/cognito-idp', '#/terminal', '#/unknown']) {
     assert.equal(embeddedConsoleRoute(serviceFromHash(hash)), 'home', hash);
   }
-  for (const [hash, view] of [['#/cloudwatch/logs', 'logs'], ['#/s3', 's3'], ['#/iam', 'iam'], ['#/lambda', 'lambda']]) {
+  for (const [hash, view] of [['#/cloudwatch/logs', 'logs'], ['#/s3', 's3'], ['#/iam', 'iam'], ['#/lambda', 'lambda'],
+    ['#/cloudtrail?region=us-east-1', 'cloudtrail']]) {
     assert.equal(embeddedConsoleRoute(serviceFromHash(hash)), view);
   }
 });
@@ -23,6 +24,16 @@ test('embedded home discovery projects only supported advertised services', () =
   assert.deepEqual(cloudWatchSections(capability, 'ap-northeast-1', {}).map(({id}) => id), ['logs']);
   assert.equal(capability.identitySelection, undefined);
   assert.equal(capability.principal, 'scoped-participant');
+});
+
+test('an embedding host offers the CloudTrail event history without any trail', () => {
+  const session = {authenticationRequired: true, principal: 'scoped-participant', origin: 'https://exercise.example'};
+  const shown = (services, region = 'us-east-1', scope = {}) => servicesForProvider('aws', embeddedConsoleCapabilities(
+    {principal: 'scoped-participant', services, ...scope}), '', region, session).map(({id, href}) => href ?? id);
+  assert.deepEqual(shown({cloudtrail: {eventHistory: true}}), ['#/cloudtrail?region=us-east-1']);
+  for (const value of [{}, {eventHistory: 'true'}, {console: true}, true, null]) assert.deepEqual(shown({cloudtrail: value}), []);
+  assert.deepEqual(shown({cloudtrail: {eventHistory: true}}, 'unknown-region'), []);
+  assert.deepEqual(shown({cloudtrail: {eventHistory: true}}, 'us-east-1', {consoleScope: {region: 'us-east-1'}}), []);
 });
 
 test('a native handoff never becomes a general embedded session', () => {

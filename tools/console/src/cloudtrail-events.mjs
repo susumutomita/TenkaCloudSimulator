@@ -42,6 +42,11 @@ export function cloudTrailEventRows(body) {
   return {events:Object.freeze(events), next:body.NextToken};
 }
 
+// The stored record in full, as the lookup-events command returns it.
+export function cloudTrailRecordText(event) {
+  return JSON.stringify(JSON.parse(event.record), null, 2);
+}
+
 function time(value) {
   if (value === undefined) return '';
   if (typeof value !== 'number' || !Number.isFinite(value)) throw invalid();

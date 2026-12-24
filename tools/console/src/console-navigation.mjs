@@ -1,7 +1,7 @@
 import {AMPLIFY_APPS_PRODUCT,amplifyAppsAlias,amplifyAppsAvailable,amplifyAppsHref,amplifyAppsRoute} from './amplify-apps.mjs';
 import {KINESIS_DATA_STREAMS_PRODUCT,kinesisDataStreamsAlias,kinesisDataStreamsAvailable,kinesisDataStreamsHref,kinesisDataStreamsRoute} from './kinesis-data-streams.mjs';
 import {imageBuilderDefinitionsAvailable,imageBuilderDefinitionsHref,imageBuilderDefinitionsRoute} from './image-builder-definitions.mjs';
-import {cloudTrailTrailsAvailable,cloudTrailTrailsHref,cloudTrailTrailsRoute} from './cloudtrail-trails.mjs';
+import {cloudTrailHistoryOnly,cloudTrailTrailsAvailable,cloudTrailTrailsHref,cloudTrailTrailsRoute} from './cloudtrail-trails.mjs';
 import {cloudWatchAIOpsAvailable,cloudWatchAIOpsLegacyCatalogRoute,cloudWatchAIOpsRoute} from './cloudwatch-ai-ops.mjs';
 import {appConfigApplicationsRoute} from './appconfig-applications.mjs';
 import {TIMESTREAM_CATALOG_PRODUCT, TIMESTREAM_PRODUCT_ID, timestreamCatalogLandingHref, timestreamCatalogProduct} from './timestream-catalog-route.mjs';
@@ -356,7 +356,7 @@ export function servicesForProvider(provider, capabilities, query = '', region =
     if(imageBuilderAlias)return found.filter(service=>service.id!=='catalog');
   }
   const trailAlias=['cloudtrail','cloud trail','aws cloudtrail','trails','証跡'].includes(search);
-  if (provider==='aws' && (!search||trailAlias) && cloudTrailTrailsAvailable(capabilities,browser.authenticationRequired,region,browser.principal,browser.origin)) {
+  if (provider==='aws' && (!search||trailAlias) && (cloudTrailHistoryOnly(capabilities,region) || cloudTrailTrailsAvailable(capabilities,browser.authenticationRequired,region,browser.principal,browser.origin))) {
     found.push({...cloudTrailProduct,href:cloudTrailTrailsHref(region)});
     if(trailAlias)return found.filter(service=>service.id!=='catalog');
   }

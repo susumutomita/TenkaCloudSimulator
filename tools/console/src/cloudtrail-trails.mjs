@@ -58,6 +58,12 @@ export function cloudTrailTrailsAvailable(capabilities, authenticationRequired, 
     Number.isSafeInteger(entry.operations) && entry.operations >= 2;
 }
 
+// A host that embeds the console without the catalog advertises the event
+// history alone. That page looks up events; it reads and changes no trail.
+export function cloudTrailHistoryOnly(capabilities, region) {
+  return capabilities?.services?.cloudtrail?.eventHistory === true && capabilities.consoleScope == null && regions.has(region);
+}
+
 // The generic catalog selects DescribeTrails in this revision. The dedicated
 // view binds the fixed ListTrails AWS action only when that reviewed action is
 // also advertised. Do not reinterpret or replace the generic catalog choice.
