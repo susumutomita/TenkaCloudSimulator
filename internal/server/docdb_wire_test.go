@@ -141,6 +141,7 @@ func mongoMessage(op uint32, size int, body []byte) []byte {
 // because the connection ended. The system can say that in several ways.
 func (c *mongoClient) raw(op uint32, size int, body []byte) string {
 	head := make([]byte, 16)
+	_ = c.SetDeadline(time.Now().Add(20 * time.Second)) // for each reply, not for the test
 	_, err := c.Write(mongoMessage(op, size, body))
 	if err == nil {
 		_, err = io.ReadFull(c, head)
@@ -424,10 +425,11 @@ func TestADocumentDBClusterServesMongoClients(t *testing.T) {
 	c.expect(mongoSemantics)
 
 	// A cursor belongs to its user, and to the cluster and the collection.
-	open := func(find string) string {
-		return regexp.MustCompile(` id:(\d+) `).FindStringSubmatch(c.send(find))[1]
+	open := func(c *mongoClient, collection string) string {
+		return regexp.MustCompile(` id:(\d+) `).FindStringSubmatch(c.send(`{"find":"` + collection + `","batchSize":2}`))[1]
 	}
-	id, killed, dropped, all := open(`{"find":"c","batchSize":2}`), open(`{"find":"c","batchSize":2}`), open(`{"find":"compared","batchSize":1}`), open(`{"find":"groups","batchSize":1}`)
+	five.expect(`{"insert":"compared","documents":[{},{},{}]} => {n:3 ok`)
+	id, killed, dropped, all, kept := open(c, "c"), open(c, "c"), open(c, "compared"), open(c, "groups"), open(five, "compared")
 	for _, other := range []*mongoClient{app, five} {
 		other.expect(`{"getMore":` + id + `,"collection":"c"} => code:43`)
 	}
@@ -444,6 +446,9 @@ func TestADocumentDBClusterServesMongoClients(t *testing.T) {
 		{"dropDatabase":1} => {dropped:shop ok
 		{"getMore":` + all + `,"collection":"groups"} => code:43
 		{"insert":"c","documents":[{}]} => {n:1 ok`)
+	five.expect(`
+		{"getMore":` + kept + `,"collection":"compared"} => nextBatch:[{_id:id}] id:0
+		{"dropDatabase":1} => {dropped:shop ok`)
 
 	action.Store("rds:DescribeDBClusters")
 	app.expect(`
@@ -543,9 +548,10 @@ const mongoSemantics = `
 	{"dropIndexes":"unique","index":"_id_"} => code:72
 	{"insert":"c","documents":[{"_id":1,"k":"a"}],"$db":"size"} => {n:1 ok
 	{"createIndexes":"c","indexes":[{"key":{"k":1},"name":"k","unique":true}],"$db":"size"} => numIndexesAfter:2
-	{"listDatabases":1,"$db":"admin"} => {name:size sizeOnDisk:90 empty
+	{"insert":"c","documents":[{"_id":2,"k":"b"}],"$db":"size"} => {n:1 ok
+	{"listDatabases":1,"$db":"admin"} => {name:size sizeOnDisk:180 empty
 	{"dropIndexes":"c","index":"k","$db":"size"} => nIndexesWas:2
-	{"listDatabases":1,"$db":"admin"} => {name:size sizeOnDisk:23 empty
+	{"listDatabases":1,"$db":"admin"} => {name:size sizeOnDisk:46 empty
 
 	{"insert":"compared","documents":[{"_id":1,"v":NAN},{"_id":2,"v":1},{"_id":"ab","v":[[{"b":1}],{"b":2},5,[7],1,1.0]}]} => {n:3 ok
 	{"count":"compared","query":{"v":{"$gt":NAN}}} => {n:0 ok
@@ -557,6 +563,7 @@ const mongoSemantics = `
 	{"count":"compared","query":{"_id":{"$in":[REGEX]}}} => {n:1 ok
 	{"count":"compared","query":{"_id":{"$in":[33000IDS]}}} => {n:2 ok
 	{"count":"compared","skip":2} => {n:1 ok
+	{"count":"compared","skip":1,"limit":1} => {n:1 ok
 	{"find":"compared","skip":2,"projection":{"_id":1}} => firstBatch:[{_id:ab}]
 	{"find":"compared","batchSize":1,"singleBatch":true} => id:0 ns
 	{"find":"compared","projection":{"v":1,"x":0}} => code:31254
@@ -604,6 +611,7 @@ func TestDocumentDBRefusesWhatCostsTooMuch(t *testing.T) {
 		{"distinct":"big","key":"m"} => distinct returns at most 3 MB
 		{"update":"big","updates":[` + repeated(40, func(int) string { return `{"q":{"m":"none"},"u":{"$set":{"x":1}}}` }) + `,{"q":{"_id":1},"u":{"m":1}}]} => code:39
 		{"update":"big","updates":[{"q":{"_id":1},"u":{"m":1}},` + repeated(40, func(int) string { return `{"q":{"m":"none"},"u":{"$set":{"x":1}}}` }) + `]} => code:39
+		{"update":"big","updates":[` + repeated(10, func(int) string { return `{"q":{"_id":13},"u":{"$set":{"x":1}}}` }) + `]} => {n:10 nModified:1 ok
 		{"count":"big","query":{"m":1}} => {n:0 ok
 		{"count":"big","query":{"m":1},"maxTimeMS":1} => code:39
 		{"delete":"big","deletes":[{"q":{"_id":{"$gt":13}},"limit":0}]} => {n:2 ok

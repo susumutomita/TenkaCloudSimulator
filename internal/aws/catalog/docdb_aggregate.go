@@ -109,10 +109,7 @@ func docdbAt(w *docdbWork, value any, path []string) any {
 			if !w.spend(1) {
 				break
 			}
-			d, isDocument := item.(bsonD)
-			if !isDocument {
-				continue
-			}
+			d, _ := item.(bsonD)
 			if found := docdbAt(w, d, path); found != any(bsonNone{}) {
 				out = docdbPut(w, out, found)
 			}

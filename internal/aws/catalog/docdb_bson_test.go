@@ -3,6 +3,7 @@ package catalog
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/binary"
@@ -72,6 +73,13 @@ func TestDocumentDBComparesAndEncodesValuesConsistently(t *testing.T) {
 		}
 		if refusal := (*docdbError)(nil); err != nil && !errors.As(err, &refusal) {
 			t.Fatal(err)
+		}
+	}
+	// Names of the paths of an update, in the order that they are applied in.
+	for names, i := []string{"0", "9", "10", "", "01", "1a", "a"}, 0; i < len(names)*len(names); i++ {
+		a, b := i/len(names), i%len(names)
+		if docdbOrder([]string{"x", names[a]}, []string{"x", names[b]}) != cmp.Compare(a, b) {
+			t.Fatalf("no order: %q %q", names[a], names[b])
 		}
 	}
 	deep := bsonD{}
