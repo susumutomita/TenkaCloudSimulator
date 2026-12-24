@@ -141,6 +141,14 @@ func TestLandingCompositionPreservesSDKRootAndConsoleLogin(t *testing.T) {
 	if w := request("/_simulator/console/", ""); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/_simulator/login" {
 		t.Fatal("console login requirement changed")
 	}
+	// The router takes an encoded separator for part of a name and hands the path to the services.
+	for _, encoded := range []string{"/_simulator%2F", "/_simulator%2Flanding%2Flanding.css", "/_simulator%2Fconsole%2Fapp.js", "/%5Fsimulator/v1/terminal-channel/x"} {
+		for _, credential := range []string{"", token} {
+			if w := request(encoded, credential); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Encoded") {
+				t.Errorf("%s: status %d", encoded, w.Code)
+			}
+		}
+	}
 	if w := request("/_simulator/landing/unknown.mjs", token); w.Code != http.StatusNotFound {
 		t.Fatal("unknown landing asset was served")
 	}
