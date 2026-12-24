@@ -541,6 +541,7 @@ func TestServiceCatalogDamagedRowsFailWithoutChange(t *testing.T) {
 
 func TestServiceCatalogConcurrentRequestsDoNotFail(t *testing.T) {
 	h, fake := newSCHarness(t)
+	h.faults = nil // The test counts what its doubles are asked.
 	portfolio, product, artifact := h.scSetup("alice")
 	var wg sync.WaitGroup
 	results := make(chan reply, 40)
