@@ -212,8 +212,11 @@ func TestCQLClientsReadAndWriteRows(t *testing.T) {
 	check("UPDATE t USING TTL 1 SET v = 'x' WHERE p = 'u' AND c = 1 AND d = 'u'", "error 2200")
 	h.keyspaces(h.token, "UpdateTable", `{"keyspaceName":"shop","tableName":"t","ttl":{"status":"ENABLED"}}`, 200)
 	check("UPDATE t USING TTL 1 SET v = 'x' WHERE p = 'u' AND c = 1 AND d = 'u'", "ok")
+	check("UPDATE t USING TTL 1 SET v = 'x' WHERE p = 'q' AND c = 1 AND d = 'one'", "ok")
+	check("SELECT v, n FROM t WHERE p = 'q'", "x 1")
 	time.Sleep(2 * time.Second)
 	check("SELECT COUNT(*) FROM t WHERE p = 'u'", "0000000000000000")
+	check("SELECT v, n FROM t WHERE p = 'q'", "null 1")
 
 	h.stop()
 	h = startPorts(t, path)

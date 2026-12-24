@@ -110,7 +110,7 @@ def main():
         finally:
             if team.process is not None:
                 team.stop()
-    print('Keyspaces schema, user-defined types, tags, restart, Region isolation, restricted identities and cleanup passed. No CQL statement was run: the simulator has no CQL endpoint.')
+    print('Keyspaces schema, user-defined types, tags, restart, Region isolation, restricted identities and cleanup passed. No CQL statement was run.')
 
 
 if __name__ == '__main__':
