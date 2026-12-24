@@ -101,7 +101,7 @@ A client whose connection ended before the reply to a CREATE, MKDIR, REMOVE, RMD
 - the first or the new connection made another of these calls for the same name (the old one of a RENAME, the file of a SETATTR) after the first call, or
 - the first connection wrote to the file after the first call.
 
-The last rule takes the WRITE as a sign that the client has the reply. A client can also send a SETATTR, or a CREATE of a file that exists, and then a WRITE without waiting. If its connection ends before the replies, the first call runs again: it truncates what the WRITE stored when its size is 0 and the client sends the WRITE again first, and a SETATTR with a guard answers `NFS3ERR_NOT_SYNC`.
+The last rule takes the WRITE as a sign that the client has the reply. A client can also send a SETATTR, or a CREATE of a file that exists, and then a WRITE without waiting. Programs that use the asynchronous functions of libnfs can do this; a client that waits for the reply before it writes does not. If its connection ends before the replies, the first call runs again: it truncates what the WRITE stored when its size is 0 and the client sends the WRITE again first, and a SETATTR with a guard answers `NFS3ERR_NOT_SYNC`.
 
 In any other case the simulator cannot tell a new call with an old ID from one that is sent again, so a client must not use an ID twice. If it does, the call answers with success and does nothing. Two programs that make the same lock file with the same ID, one after the other, then both succeed; and when a third program removed the lock in between, the second one gets a success and no lock exists.
 

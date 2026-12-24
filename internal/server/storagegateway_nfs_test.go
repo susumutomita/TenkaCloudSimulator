@@ -564,6 +564,16 @@ func TestNFSClientsKeepWhatS3Has(t *testing.T) {
 		}
 	}
 
+	// A write of another client is no sign, so the call that empties the file runs once.
+	empty := []any{file, 0, 0, 0, 1, uint64(0), 0, 0, 0}
+	first = send(0, "host", 1, 905, 2, empty...)
+	c.write(file, "of another client", fileSync)
+	first.Close()
+	send(0, "host", 1, 905, 2, empty...)
+	if got := h.s3("GET", "/team-files/in/file", "", 200); got != "of another client" {
+		t.Fatal(got)
+	}
+
 	// An equal call waits for the end of the first connection. It does not hold
 	// up others, and what they change meanwhile counts.
 	c.want(0, 12, root, "lock")
