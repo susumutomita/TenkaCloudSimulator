@@ -103,6 +103,10 @@ func (e *Engine) SupplyCloudTrailEvents(ctx context.Context, set CloudTrailSynth
 	}
 	done.Synthetic = true
 	if err := (&request{e: e, ctx: ctx}).commit(func(tx *sql.Tx) error {
+		// An event that no lookup can return any more takes no place.
+		if _, err := tx.ExecContext(ctx, cloudTrailPruneExpired, set.Region, now.Add(-cloudTrailRetention).Unix()); err != nil {
+			return err
+		}
 		var held int
 		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM aws_cloudtrail_events WHERE region=? AND synthetic=1", set.Region).Scan(&held); err != nil {
 			return err

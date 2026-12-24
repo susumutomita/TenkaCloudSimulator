@@ -52,7 +52,7 @@ An investigation exercise starts with events from before the player arrives: pas
 ```
 
 - Only the operator acting as the administrator may call it. A participant token, a role session, an embedded console and an operator who selected an exercise identity are refused.
-- It only adds: no operation edits or deletes an event. A Region holds at most 1,000 supplied events; a request beyond that is refused with HTTP status 409. They do not count toward the 10,000 recorded events of [Retention](#event-history), so supplied and recorded events never push each other out. Both leave after 90 days.
+- It only adds: no operation edits or deletes an event. A Region holds at most 1,000 supplied events; a request beyond that is refused with HTTP status 409. They do not count toward the 10,000 recorded events of [Retention](#event-history), so supplied and recorded events never push each other out. A supplied event leaves 90 days after its `eventTime`, like a recorded one.
 - Every supplied record holds `"additionalEventData": {"synthetic": true}`. A recorded call never does.
 - `principalArn` is an IAM user or an assumed-role session of the local account. `userIdentity.type`, `userIdentity.userName` of a user and the `Username` of a lookup come from it; for a session, `Username` is the session name.
 - `accessKeyId` is optional and must have the form of a key ID of the local IAM (`SIMK` and 16 hexadecimal digits); it is not checked that the key exists. Such a key signs no request, and the ID of a real AWS key is refused.

@@ -154,6 +154,11 @@ func TestCloudTrailSyntheticEventsHaveTheirOwnBound(t *testing.T) {
 	if count(1) != cloudTrailSyntheticStored || count(0) != cloudTrailEventLimit {
 		t.Fatalf("after pruning: %d supplied and %d recorded", count(1), count(0))
 	}
+	// Supplied events that no lookup returns any more leave their places.
+	h.now = h.now.Add(cloudTrailRetention)
+	if _, err := supply(h, "us-east-1", syntheticEvent(h, time.Hour)); err != nil || count(1) != 1 {
+		t.Fatalf("after 90 days: %v, %d supplied", err, count(1))
+	}
 }
 
 // A database of the previous release has no supplied events and prunes by an
