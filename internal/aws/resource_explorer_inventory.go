@@ -141,6 +141,15 @@ var reInventorySources = []reInventorySource{
 			}
 			return catalog.InventoryResource{ARN: networkARN(values[0], kind, values[1]), ResourceType: "ec2:" + kind, Region: values[0], Tags: tags}, true, nil
 		}},
+	{table: "aws_ebs_resources", query: `SELECT region, id, kind, document FROM aws_ebs_resources`,
+		row: func(scan func(...any) error) (catalog.InventoryResource, bool, error) {
+			values, targets := reStringColumns(4)
+			if err := scan(targets...); err != nil {
+				return catalog.InventoryResource{}, false, err
+			}
+			tags, err := reJSONTags(values[3])
+			return catalog.InventoryResource{ARN: networkARN(values[0], values[2], values[1]), ResourceType: "ec2:" + values[2], Region: values[0], Tags: tags}, err == nil, err
+		}},
 	{table: "aws_lambda_functions", query: `SELECT region, name, document FROM aws_lambda_functions`, row: reDocumentRow("lambda:function", lambdaARN)},
 	reSimple("aws_sqs_queues", `SELECT region, name FROM aws_sqs_queues`, "sqs:queue", func(region, name string) string {
 		return fmt.Sprintf("arn:aws:sqs:%s:000000000000:%s", region, name)
@@ -154,7 +163,8 @@ var reInventorySources = []reInventorySource{
 	reSimple("aws_ssm_parameters", `SELECT region, name FROM aws_ssm_parameters`, "ssm:parameter", func(region, name string) string {
 		return fmt.Sprintf("arn:aws:ssm:%s:000000000000:parameter/%s", region, trimParameterSlash(name))
 	}),
-	{table: "aws_elb_load_balancers", query: `SELECT region, arn FROM aws_elb_load_balancers`, row: reARNRow("elasticloadbalancing:loadbalancer/app")},
+	{table: "aws_elb_load_balancers", query: "SELECT region, arn FROM aws_elb_load_balancers WHERE " + elbApplicationRows, row: reARNRow("elasticloadbalancing:loadbalancer/app")},
+	{table: "aws_elb_load_balancers", query: `SELECT region, arn FROM aws_elb_load_balancers WHERE instr(arn,':loadbalancer/net/')>0`, row: reARNRow("elasticloadbalancing:loadbalancer/net")},
 	{table: "aws_elb_target_groups", query: `SELECT region, arn FROM aws_elb_target_groups`, row: reARNRow("elasticloadbalancing:targetgroup")},
 	reSimple("aws_route53_zones", `SELECT '', id FROM aws_route53_zones`, "route53:hostedzone", func(_, id string) string {
 		return "arn:aws:route53:::hostedzone/" + id

@@ -36,6 +36,8 @@ var (
 	errELBTargetTimeout = errors.New("the Lambda target did not respond before the deadline")
 	errELBTargetFailed  = errors.New("the Lambda target invocation failed")
 	errELBInternal      = errors.New("the simulator could not read or run the target")
+	errLambdaMissing    = errors.New("the function does not exist")
+	errLambdaStopped    = errors.New("the sandbox stopped the function")
 )
 
 type elbEventContext struct {
@@ -230,68 +232,116 @@ func elbTargetError(err error, missing ...error) error {
 }
 
 func (g *Gateway) invokeELBTarget(ctx context.Context, region, targetGroup, function string, event []byte, limit time.Duration) ([]byte, error) {
-	return g.invokeLambdaTarget(ctx, region, lambdaELBPrincipal, targetGroup, function, event, limit)
+	return g.invokeLambdaTarget(ctx, region, lambdaELBPrincipal, targetGroup, function, event, limit, 0)
 }
 
 // invokeLambdaTarget runs the registered function with the calling service's
 // authority: the function's resource policy must allow that service principal
-// for this exact target group. Function, policy and execution role are
-// captured in one read transaction, which closes before guest code runs and
-// may call the same database.
-func (g *Gateway) invokeLambdaTarget(ctx context.Context, region, principal, targetGroup, function string, event []byte, limit time.Duration) ([]byte, error) {
+// for this exact target group. A positive limit bounds the whole run, a
+// positive answer only the function once its interpreter has started.
+func (g *Gateway) invokeLambdaTarget(ctx context.Context, region, principal, targetGroup, function string, event []byte, limit, answer time.Duration) ([]byte, error) {
 	name, err := elbFunctionName(region, function)
 	if err != nil {
 		return nil, errELBTargetFailed
 	}
+	result, err := g.runLambda(ctx, region, name, event, lambdaBounds{limit: limit, answer: answer}, func(tx *sql.Tx) error {
+		policy, _, err := lambdaPolicyRead(ctx, tx, region, name)
+		if err == nil && !lambdaPolicyAllows(policy, region, name, principal, targetGroup) {
+			err = errELBTargetFailed
+		}
+		return err
+	})
+	if errors.Is(err, errELBTargetTimeout) {
+		return nil, errELBTargetTimeout
+	}
+	if err != nil {
+		return nil, elbTargetError(err, errELBTargetFailed, errLambdaMissing, errLambdaStopped)
+	}
+	if result.FunctionError {
+		return nil, errELBTargetFailed
+	}
+	return result.Payload, nil
+}
+
+// lambdaBounds says how the calling service waits for a function.
+type lambdaBounds struct {
+	limit      time.Duration // shortens the function's own timeout
+	answer     time.Duration // bounds only the function once its interpreter has started
+	background bool          // no client waits: see Invocation.Background
+}
+
+// runLambda runs one saved function for a trusted local service. permit
+// decides, before anything about the function is told, whether that service may
+// invoke it. The decision, the function and its execution role are captured in
+// one read transaction, which closes before guest code runs and may call the
+// same database.
+func (g *Gateway) runLambda(ctx context.Context, region, name string, event []byte, bounds lambdaBounds, permit func(*sql.Tx) error) (pythonruntime.Result, error) {
+	var none pythonruntime.Result
 	if g.Lambdas == nil {
-		return nil, errELBInternal
+		return none, errELBInternal
 	}
 	tx, err := g.Lambdas.db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, errELBInternal
+		return none, err
 	}
 	defer tx.Rollback()
-	var data string
-	if err = tx.QueryRowContext(ctx, "SELECT document FROM aws_lambda_functions WHERE region=? AND name=?", region, name).Scan(&data); err != nil {
-		return nil, elbTargetError(err, sql.ErrNoRows)
+	if err = permit(tx); err != nil {
+		return none, err
 	}
-	var saved LambdaFunction
-	if err = json.Unmarshal([]byte(data), &saved); err != nil || saved.Name != name || saved.Region != region {
-		return nil, errELBInternal
+	saved, err := lambdaSavedFunction(ctx, tx, region, name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return none, errLambdaMissing
 	}
-	policy, _, err := lambdaPolicyRead(ctx, tx, region, name)
 	if err != nil {
-		return nil, elbTargetError(err)
-	}
-	if !lambdaPolicyAllows(policy, region, name, principal, targetGroup) {
-		return nil, errELBTargetFailed
+		return none, err
 	}
 	if err = iamExecutionRole(ctx, tx, saved.Role); err != nil {
-		return nil, elbTargetError(err)
+		return none, err
 	}
 	if err = tx.Commit(); err != nil {
-		return nil, errELBInternal
+		return none, err
 	}
 	timeout := time.Duration(saved.Timeout) * time.Second
-	bounded := limit > 0 && limit <= timeout
+	bounded := bounds.limit > 0 && bounds.limit <= timeout
 	if bounded {
-		timeout = limit
+		timeout = bounds.limit
 	}
 	guest, cancel := elbGuestContext(ctx)
 	defer cancel()
 	// One-time runtime initialization is not charged to the target deadline.
 	runner, err := g.Lambdas.runner(guest)
 	if err != nil {
-		return nil, errELBInternal
+		return none, errELBInternal
 	}
-	result, err := runner.Run(guest, pythonruntime.Invocation{Exchange: g.lambdaExchange(saved, region), Modules: lambdaSDKFiles(), Code: saved.Code, Handler: saved.Handler, Event: event, Environment: saved.Environment, Context: map[string]string{"function_name": saved.Name, "function_version": "$LATEST", "invoked_function_arn": lambdaARN(region, name)}, Timeout: timeout})
-	if err != nil && bounded && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
-		return nil, errELBTargetTimeout // The health check timeout, not the function's own.
+	run := g.savedInvocation(saved, event, timeout)
+	run.Answer, run.Background = bounds.answer, bounds.background
+	result, err := runner.Run(guest, run)
+	if errors.Is(err, pythonruntime.ErrAnswer) || err != nil && bounded && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+		return none, errELBTargetTimeout // The caller's limit, not the function's own timeout.
 	}
-	if err != nil || result.FunctionError {
-		return nil, errELBTargetFailed
+	if err != nil {
+		return none, errLambdaStopped
 	}
-	return result.Payload, nil
+	return result, nil
+}
+
+// lambdaSavedFunction reads a function in the caller's transaction. A function
+// that does not exist is sql.ErrNoRows.
+func lambdaSavedFunction(ctx context.Context, tx *sql.Tx, region, name string) (LambdaFunction, error) {
+	var data string
+	if err := tx.QueryRowContext(ctx, "SELECT document FROM aws_lambda_functions WHERE region=? AND name=?", region, name).Scan(&data); err != nil {
+		return LambdaFunction{}, err
+	}
+	var saved LambdaFunction
+	if err := json.Unmarshal([]byte(data), &saved); err != nil || saved.Name != name || saved.Region != region {
+		return LambdaFunction{}, errors.New("stored Lambda function is corrupt; preserved for explicit repair")
+	}
+	return saved, nil
+}
+
+// savedInvocation runs a saved function under its own execution role.
+func (g *Gateway) savedInvocation(saved LambdaFunction, event []byte, timeout time.Duration) pythonruntime.Invocation {
+	return pythonruntime.Invocation{Exchange: g.lambdaExchange(saved, saved.Region), Modules: lambdaSDKFiles(), Code: saved.Code, Handler: saved.Handler, Event: event, Environment: saved.Environment, Context: map[string]string{"function_name": saved.Name, "function_version": "$LATEST", "invoked_function_arn": lambdaARN(saved.Region, saved.Name)}, Timeout: timeout}
 }
 
 func elbPlainError(w http.ResponseWriter, status int, reason string) {
@@ -304,6 +354,7 @@ func elbPlainError(w http.ResponseWriter, status int, reason string) {
 type elbRoute struct {
 	listener ELBListener
 	target   string
+	port     int // of the listener
 }
 
 // resolveELBRoute reads one consistent snapshot of the route: load balancer,
@@ -318,11 +369,16 @@ func (s *ELBStore) resolveELBRoute(ctx context.Context, region, name string, por
 	if err != nil {
 		return elbRoute{}, err
 	}
-	route := elbRoute{}
+	route := elbRoute{port: port}
 	if route.listener, err = elbReadListener(ctx, tx, "load_balancer=? AND port=?", lb.ARN, port); err != nil {
 		return elbRoute{}, err
 	}
-	if route.listener.Action.Type == "forward" {
+	if lb.Type == elbNetwork {
+		if route, err = elbThroughNetwork(ctx, tx, route); err != nil {
+			return elbRoute{}, err
+		}
+	}
+	if route.listener.Protocol != "TCP" && route.listener.Action.Type == "forward" {
 		err = tx.QueryRowContext(ctx, "SELECT function_arn FROM aws_elb_targets WHERE target_group=?", route.listener.Action.TargetGroupARN).Scan(&route.target)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return elbRoute{}, err
@@ -351,65 +407,74 @@ func (g *Gateway) serveELBTraffic(w http.ResponseWriter, r *http.Request) {
 		elbPlainError(w, 404, "Unsupported or mismatched local region.")
 		return
 	}
-	if !slices.Contains(elbMethods, r.Method) {
-		elbPlainError(w, 405, "Unsupported request method.")
-		return
-	}
-	if g.ELB == nil {
-		elbPlainError(w, 503, "Elastic Load Balancing state is not configured.")
-		return
-	}
 	path := "/"
 	if len(parts) == 4 {
 		path += parts[3]
 	}
+	r, status, reason := g.filterELBRequest(w, r, region, name, uint16(port))
+	if status == 0 {
+		status, reason = g.answerELB(w, r, region, name, port, path, 0)
+	}
+	if status != 0 {
+		elbPlainError(w, status, reason)
+	}
+}
+
+// answerELB sends one request to a listener of a load balancer. When it wrote
+// nothing it returns the status and the reason: 404 only when nothing listens
+// on this name and port, 504 only when the target missed a positive answer limit.
+func (g *Gateway) answerELB(w http.ResponseWriter, r *http.Request, region, name string, port int, path string, answer time.Duration) (int, string) {
+	if g.ELB == nil {
+		return 503, "Elastic Load Balancing state is not configured."
+	}
+	if !slices.Contains(elbMethods, r.Method) {
+		return 405, "Unsupported request method."
+	}
 	route, err := g.ELB.resolveELBRoute(r.Context(), region, name, port)
 	if errors.Is(err, sql.ErrNoRows) {
-		elbPlainError(w, 404, "No load balancer has an HTTP listener on this name and port.")
-		return
+		return 404, "No load balancer has a listener on this name and port."
+	} else if errors.Is(err, errELBNoBackend) {
+		return 503, err.Error()
 	} else if err != nil {
-		elbPlainError(w, 500, "Load balancer state could not be read.")
-		return
+		return 500, "Load balancer state could not be read."
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, elbEventBytes))
 	if err != nil {
-		elbPlainError(w, 413, "Request body exceeds the local 256 KiB Lambda event limit.")
-		return
+		return 413, "Request body exceeds the local 256 KiB Lambda event limit."
 	}
 	action := route.listener.Action
 	if action.Type == "fixed-response" {
 		status, _ := strconv.Atoi(action.FixedStatus)
 		headers := map[string]string{}
 		elbWrite(w, r, status, headers, []byte(action.FixedBody))
-		return
+		return 0, ""
 	}
 	if route.target == "" {
-		elbPlainError(w, 503, "The target group has no registered targets.")
-		return
+		return 503, "The target group has no registered targets."
 	}
-	event, err := elbBuildEvent(r, action.TargetGroupARN, path, port, body)
+	event, err := elbBuildEvent(r, action.TargetGroupARN, path, route.port, body)
 	if err != nil {
-		elbPlainError(w, 400, "Request headers, query or body cannot form a bounded Lambda event.")
-		return
+		return 400, "Request headers, query or body cannot form a bounded Lambda event."
 	}
-	if status, reason := g.serveLambdaTarget(w, r, region, lambdaELBPrincipal, action.TargetGroupARN, route.target, event); status != 0 {
-		elbPlainError(w, status, reason)
-	}
+	return g.serveLambdaTarget(w, r, region, lambdaELBPrincipal, action.TargetGroupARN, route.target, event, answer)
 }
 
 // serveLambdaTarget runs the function registered with a target group under one
 // response deadline and writes its answer. When it wrote nothing it returns
-// the status and the reason of the refusal, which the calling service words.
-func (g *Gateway) serveLambdaTarget(w http.ResponseWriter, r *http.Request, region, principal, targetGroup, function string, event []byte) (int, string) {
+// the status and the reason of the refusal, which the calling service words. A
+// positive answer bounds the function, not the start of its interpreter.
+func (g *Gateway) serveLambdaTarget(w http.ResponseWriter, r *http.Request, region, principal, targetGroup, function string, event []byte, answer time.Duration) (int, string) {
 	deadline := time.Now().Add(elbInvocationBudget)
 	if err := http.NewResponseController(w).SetWriteDeadline(deadline.Add(elbResponseGrace)); err != nil && !errors.Is(err, http.ErrNotSupported) {
 		return 500, "The response deadline could not be configured."
 	}
 	ctx, cancel := context.WithDeadline(r.Context(), deadline)
 	defer cancel()
-	payload, err := g.invokeLambdaTarget(ctx, region, principal, targetGroup, function, event, 0)
+	payload, err := g.invokeLambdaTarget(ctx, region, principal, targetGroup, function, event, 0, answer)
 	if errors.Is(err, errELBInternal) {
 		return 500, "The simulator could not read or run the Lambda target."
+	} else if errors.Is(err, errELBTargetTimeout) {
+		return 504, "The Lambda target did not answer within the limit of the caller."
 	} else if err != nil {
 		return 502, "The Lambda target failed, timed out, was not permitted or no longer exists."
 	}
@@ -460,7 +525,14 @@ func (g *Gateway) RunELBHealthChecks(ctx context.Context, now func() time.Time, 
 	for _, check := range checks {
 		region := elbTGARNPattern.FindStringSubmatch(check.group)[1]
 		started := now()
-		payload, err := g.invokeELBTarget(ctx, region, check.group, check.function, elbHealthEvent(check.group, check.health.Path), time.Duration(check.health.Timeout)*time.Second)
+		var status int
+		var payload []byte
+		network := elbLBARNPattern.MatchString(check.function)
+		if network {
+			status, err = g.checkLoadBalancerTarget(ctx, region, check)
+		} else {
+			payload, err = g.invokeELBTarget(ctx, region, check.group, check.function, elbHealthEvent(check.group, check.health.Path), time.Duration(check.health.Timeout)*time.Second)
+		}
 		reason, description := "", ""
 		switch {
 		case errors.Is(err, errELBTargetTimeout):
@@ -470,7 +542,10 @@ func (g *Gateway) RunELBHealthChecks(ctx context.Context, now func() time.Time, 
 		case err != nil:
 			reason, description = "Target.FailedHealthChecks", "Health checks failed"
 		default:
-			status, _, _, parseErr := elbParseResponse(payload)
+			var parseErr error
+			if !network {
+				status, _, _, parseErr = elbParseResponse(payload)
+			}
 			if parseErr != nil {
 				reason, description = "Target.FailedHealthChecks", "Health checks failed"
 			} else if !elbMatches(check.health.Matcher, status) {
@@ -552,7 +627,7 @@ func (s *ELBStore) recordCheck(ctx context.Context, check elbCheck, now time.Tim
 }
 
 // ELBHealthLoop runs due checks until ctx ends. Each pass is bounded and runs
-// guest code only for health-enabled Lambda target groups used by a listener.
+// guest code only for health-enabled target groups used by a listener.
 func (g *Gateway) ELBHealthLoop(ctx context.Context, tick time.Duration) {
 	ticker := time.NewTicker(tick)
 	defer ticker.Stop()

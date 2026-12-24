@@ -21,6 +21,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -46,6 +47,7 @@ type library struct {
 	t         *testing.T
 	mu        sync.Mutex                   // a repair runs in the background
 	during    func(operation string) error // runs when an operation starts
+	neighbour string                       // another provider of the pool
 	asked     url.Values                   // the query of the last sign-in page
 	created   int
 	pool      map[string]any
@@ -65,6 +67,7 @@ type library struct {
 	modes     []string
 	home      string          // the pool that answers for the domain
 	forgets   map[string]bool // operations that report success and change nothing
+	resolves  bool            // finds a linked user by the name of the identity
 	edits     func(operation string, answer map[string]any)
 	asks      func() // runs before somebody reserves the pool
 	leaves    func() // runs when the pool is reserved
@@ -169,14 +172,14 @@ func (l *library) perform(ctx context.Context, operation string, input, output a
 		l.t.Fatal(err)
 	}
 	var in struct {
-		UserPoolId, Domain, ClientId, ProviderName, Username, GroupName, Password, MfaConfiguration, ResourceArn string
-		SoftwareTokenMfaConfiguration                                                                            map[string]any
-		UserAttributes                                                                                           []poolAttribute
-		UserAttributeNames, TagKeys                                                                              []string
-		Tags                                                                                                     map[string]string
-		DestinationUser, SourceUser                                                                              map[string]string
-		MessageAction                                                                                            string
-		Permanent                                                                                                bool
+		UserPoolId, Domain, ClientId, ProviderName, Username, GroupName, Password, MfaConfiguration, ResourceArn, NextToken, PaginationToken string
+		SoftwareTokenMfaConfiguration                                                                                                        map[string]any
+		UserAttributes                                                                                                                       []poolAttribute
+		UserAttributeNames, TagKeys                                                                                                          []string
+		Tags                                                                                                                                 map[string]string
+		DestinationUser, SourceUser                                                                                                          map[string]string
+		MessageAction                                                                                                                        string
+		Permanent                                                                                                                            bool
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		l.t.Fatal(err)
@@ -235,11 +238,36 @@ func (l *library) perform(ctx context.Context, operation string, input, output a
 		provider := l.provider
 		provider.UserPoolId = in.UserPoolId
 		answer = map[string]any{"IdentityProvider": provider}
+	case "ListIdentityProviders":
+		page := map[string]any{"Providers": []map[string]string{{"ProviderName": cmp.Or(l.neighbour, l.provider.ProviderName)}}}
+		if l.neighbour != "" {
+			page["NextToken"] = "2"
+		}
+		answer = page
 	case "AdminGetUser":
+		for name, linked := range l.users {
+			if user == nil && l.resolves && linked["identities"] == readerIdentity && in.Username == libraryReader {
+				in.Username, user = name, linked
+			}
+		}
 		if user == nil {
 			return OwnerFailure{"UserNotFoundException", "no user"}
 		}
 		answer = map[string]any{"Username": in.Username, "UserAttributes": attributeList(user), "Enabled": !l.disabled[in.Username]}
+	case "ListUsers":
+		// One user on each page.
+		names, users := slices.Sorted(maps.Keys(l.users)), []map[string]any{}
+		at, _ := strconv.Atoi(in.PaginationToken)
+		page := map[string]any{}
+		if at < len(names) {
+			listed := l.users[names[at]]
+			created, _ := strconv.ParseFloat(listed["test:created"], 64)
+			users = append(users, map[string]any{"Username": names[at], "Attributes": attributeList(listed), "Enabled": !l.disabled[names[at]],
+				"UserStatus": cmp.Or(listed["test:status"], "CONFIRMED"), "UserCreateDate": created})
+			page["PaginationToken"] = strconv.Itoa(at + 1)
+		}
+		page["Users"] = users
+		answer = page
 	case "AdminCreateUser":
 		if triggers, _ := l.pool["LambdaConfig"].(map[string]any); triggers["PreSignUp"] != nil {
 			l.t.Error("the owner would run the PreSignUp trigger again")
@@ -271,6 +299,13 @@ func (l *library) perform(ctx context.Context, operation string, input, output a
 			return OwnerFailure{"GroupExistsException", "exists"}
 		}
 		l.groups = append(l.groups, in.GroupName)
+	case "AdminListGroupsForUser":
+		// One group on each page.
+		page := map[string]any{"Groups": []map[string]string{{"GroupName": user["test:group"]}}, "NextToken": "2"}
+		if in.NextToken == "2" {
+			page = map[string]any{"Groups": []map[string]string{{"GroupName": "curators", "RoleArn": "arn:aws:iam::000000000000:role/curator"}}}
+		}
+		answer = page
 	case "AdminAddUserToGroup":
 		user["test:group"] = in.GroupName
 	case "AdminSetUserPassword":
@@ -647,6 +682,7 @@ func TestFederatedSignInRefusesUnregisteredRequests(t *testing.T) {
 		"unknown provider":           {query: libraryQuery("identity_provider", "Other")},
 		"implicit flow":              {query: libraryQuery("response_type", "token")},
 		"unsupported parameter":      {query: libraryQuery("prompt", "none")},
+		"repeated hint":              {query: url.Values{"login_hint": {"ada@example.com", "bob@example.com"}}},
 		"repeated parameter":         {query: url.Values{"client_id": {libraryClient, libraryClient}}},
 		"challenge without method":   {query: without("code_challenge_method"), text: "PKCE"},
 		"method without challenge":   {query: without("code_challenge"), text: "PKCE"},
@@ -660,10 +696,19 @@ func TestFederatedSignInRefusesUnregisteredRequests(t *testing.T) {
 		"client without code flow":   {change: func(d readingDesk) { d.client.AllowedOAuthFlows = []string{"implicit"} }},
 		"provider of another type":   {change: func(d readingDesk) { d.provider.ProviderType = "OIDC" }},
 		"encrypted responses":        {change: func(d readingDesk) { d.provider.ProviderDetails["EncryptedResponses"] = "true" }},
-		"token trigger":              {change: func(d readingDesk) { d.pool["LambdaConfig"].(map[string]any)["PreTokenGeneration"] = "f" }},
-		"versioned token trigger": {change: func(d readingDesk) {
+		"later token trigger": {change: func(d readingDesk) {
+			d.pool["LambdaConfig"].(map[string]any)["PreTokenGenerationConfig"] = map[string]string{"LambdaArn": "f", "LambdaVersion": "V2_0"}
+		}, text: "Only version V1_0"},
+		"token trigger without a version": {change: func(d readingDesk) {
 			d.pool["LambdaConfig"].(map[string]any)["PreTokenGenerationConfig"] = map[string]string{"LambdaArn": "f"}
-		}},
+		}, text: "Only version V1_0"},
+		"token trigger without a function": {change: func(d readingDesk) {
+			d.pool["LambdaConfig"].(map[string]any)["PreTokenGenerationConfig"] = map[string]string{"LambdaVersion": "V1_0"}
+		}, text: "Only version V1_0"},
+		"two token triggers": {change: func(d readingDesk) {
+			d.pool["LambdaConfig"].(map[string]any)["PreTokenGeneration"] = "f"
+			d.pool["LambdaConfig"].(map[string]any)["PreTokenGenerationConfig"] = map[string]string{"LambdaArn": "g", "LambdaVersion": "V1_0"}
+		}, text: "Only version V1_0"},
 		"import without a mark": {change: func(d readingDesk) { d.pool["SchemaAttributes"] = nil }, text: "attribute zoneinfo cannot be changed"},
 		"import with a mark that stays": {change: func(d readingDesk) {
 			d.pool["SchemaAttributes"] = []map[string]any{{"Name": "zoneinfo", "Mutable": false}, {"Name": "locale", "Mutable": true}}
@@ -802,7 +847,7 @@ func TestFederatedSignInAcceptsOneValidAnswer(t *testing.T) {
 				a.Conditions.AudienceRestrictions[0].Audience.Value = "urn:amazon:cognito:sp:us-east-1_archive"
 			},
 		},
-		"trigger added": {change: func(d readingDesk) { d.pool["LambdaConfig"].(map[string]any)["PreTokenGeneration"] = "f" }},
+		"trigger added": {change: func(d readingDesk) { d.pool["LambdaConfig"].(map[string]any)["InboundFederation"] = "f" }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := openReadingDesk(t)
@@ -1020,6 +1065,7 @@ func TestFederatedSignInNamesTheScopesThatTheOwnersPageNames(t *testing.T) {
 		"empty":        {libraryQuery("scope", ""), "openid library/read"},
 		"only spaces":  {libraryQuery("scope", "  "), "openid library/read"},
 		"one":          {libraryQuery("scope", "openid"), "openid"},
+		"with a hint":  {libraryQuery("scope", "openid", "login_hint", "ada@example.com"), "openid"},
 		"other order":  {libraryQuery("scope", "library/read openid"), "library/read openid"},
 		"extra spaces": {libraryQuery("scope", " openid  library/read "), "openid library/read"},
 	} {
@@ -1107,23 +1153,32 @@ func TestFederatedSignInAcceptsAnEmptyTriggerSetting(t *testing.T) {
 }
 
 func TestFederatedSignInKeepsOtherUsersApart(t *testing.T) {
-	for name, change := range map[string]func(readingDesk){
-		"user of the pool itself": func(d readingDesk) { delete(d.users[libraryReader], "identities") },
-		"user of another provider": func(d readingDesk) {
+	for name, tc := range map[string]struct {
+		change func(readingDesk)
+		reason string
+	}{
+		"user of the pool itself": {func(d readingDesk) { delete(d.users[libraryReader], "identities") }, "without its identity"},
+		"user of another provider": {func(d readingDesk) {
 			d.users[libraryReader]["identities"] = `[{"userId":"reader-1","providerName":"Other"}]`
-		},
-		"disabled user": func(d readingDesk) { d.disabled[libraryReader] = true },
-		"immutable attribute": func(d readingDesk) {
+		}, "another user with the name"},
+		"disabled user": {func(d readingDesk) { d.disabled[libraryReader] = true }, "is disabled"},
+		"immutable attribute": {func(d readingDesk) {
 			d.broken["AdminUpdateUserAttributes"] = OwnerFailure{"InvalidParameterException", ""}
-		},
+		}, "did not accept a mapped attribute"},
 	} {
 		d := openReadingDesk(t)
 		returned(t, d.answer(d.begin(libraryQuery()), nil))
-		change(d)
+		tc.change(d)
 		d.passwords = map[string]string{}
-		if w := d.answer(d.begin(libraryQuery()), nil, mailbox("two@example.invalid")); w.Code != http.StatusBadRequest || len(d.passwords) != 0 {
-			t.Errorf("%s: status %d, passwords %d", name, w.Code, len(d.passwords))
+		if w := d.answer(d.begin(libraryQuery()), nil, mailbox("two@example.invalid")); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), tc.reason) || len(d.passwords) != 0 {
+			t.Errorf("%s: status %d %s, passwords %d", name, w.Code, w.Body, len(d.passwords))
 		}
+	}
+	// The mapped value takes the place of the mark of an import.
+	d := openReadingDesk(t)
+	d.broken["AdminDeleteUserAttributes"] = OwnerFailure{"InvalidParameterException", ""}
+	if w := d.answer(d.begin(libraryQuery()), nil); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "did not accept a mapped attribute") || len(d.users) != 0 {
+		t.Errorf("a mark that stays: status %d %s, users %v", w.Code, w.Body, d.users)
 	}
 }
 
@@ -1334,6 +1389,7 @@ func TestAUserWhoReplacesTheOneOfASignInKeepsEverything(t *testing.T) {
 		clear(d.passwords)
 	}
 	unlinked := func(d readingDesk) { d.broken["AdminLinkProviderForUser"] = errors.New("down") }
+	claims := func(d readingDesk) { d.grantsClaims(`{"claimsToAddOrOverride":{"custom:branch":"north"}}`) }
 	for name, tc := range map[string]struct {
 		prepare func(d readingDesk)
 		mail    string
@@ -1344,10 +1400,17 @@ func TestAUserWhoReplacesTheOneOfASignInKeepsEverything(t *testing.T) {
 		"returning":                  {known, "two@example.invalid", 4},
 		"returning without a change": {known, "one@example.invalid", 4},
 		"losing an attribute":        {known, "", 4},
-		"created, but not linked":    {func(d readingDesk) { simple(d); unlinked(d) }, "two@example.invalid", 2},
-		"imported, but not linked":   {unlinked, "two@example.invalid", 3},
+		"created with a claim":       {func(d readingDesk) { simple(d); claims(d) }, "two@example.invalid", 5},
+		"returning with a claim":     {func(d readingDesk) { known(d); claims(d) }, "two@example.invalid", 6},
+		"losing a claim": {func(d readingDesk) {
+			claims(d)
+			known(d)
+			d.pool["LambdaConfig"].(map[string]any)["PreTokenGeneration"] = ""
+		}, "two@example.invalid", 5},
+		"created, but not linked":  {func(d readingDesk) { simple(d); unlinked(d) }, "two@example.invalid", 2},
+		"imported, but not linked": {unlinked, "two@example.invalid", 3},
 	} {
-		for moment := 1; moment <= tc.moments; moment++ {
+		for moment := range tc.moments + 1 { // At 0, nobody replaces the user.
 			d := openReadingDesk(t)
 			tc.prepare(d)
 			d.events = nil
@@ -1372,6 +1435,15 @@ func TestAUserWhoReplacesTheOneOfASignInKeepsEverything(t *testing.T) {
 				act()
 			}
 			w := d.answer(d.begin(libraryQuery()), nil, mailbox(tc.mail))
+			if moment == 0 {
+				if w.Code == http.StatusOK {
+					seen-- // The last one is after the code, before the last look at the client.
+				}
+				if seen != tc.moments {
+					t.Errorf("%s: %d moments, want %d", name, seen, tc.moments)
+				}
+				continue
+			}
 			if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "replaced or removed this user") || !maps.Equal(d.users[libraryReader], other) || len(d.passwords) != 0 || seen < moment {
 				t.Errorf("%s, replaced at moment %d of %d: status %d %s, user %v, %d passwords", name, moment, seen, w.Code, w.Body, d.users[libraryReader], len(d.passwords))
 			}
@@ -1527,8 +1599,10 @@ func TestOnlyACompleteDescriptionOfTheUserCounts(t *testing.T) {
 		"no sub": func(answer map[string]any) {
 			answer["UserAttributes"] = []poolAttribute{{"identities", readerIdentity}}
 		},
-		"another user": func(answer map[string]any) { answer["Username"] = "OperatorDirectory_reader-2" },
-		"no state":     func(answer map[string]any) { delete(answer, "Enabled") },
+		"another user": func(answer map[string]any) {
+			answer["Username"], answer["UserAttributes"] = "OperatorDirectory_reader-2", []poolAttribute{{"sub", "sub-2"}}
+		},
+		"no state": func(answer map[string]any) { delete(answer, "Enabled") },
 	} {
 		d := openReadingDesk(t)
 		d.pool["LambdaConfig"] = map[string]any{}
@@ -1560,8 +1634,18 @@ func TestOnlyACompleteDescriptionOfTheUserCounts(t *testing.T) {
 // The second sign-in of a user must not change the user, or run a trigger,
 // before the first one has its code.
 func TestASignInHoldsItsUserUntilItHasTheCode(t *testing.T) {
+	t.Run("one identity", func(t *testing.T) { testHeldUser(t, libraryReader, "reader-1") })
+	t.Run("two identities of a linked user", func(t *testing.T) { testHeldUser(t, "curator", "reader-2") })
+}
+
+func testHeldUser(t *testing.T, name, subject string) {
 	d := openReadingDesk(t)
 	d.client.WriteAttributes = []string{"email"}
+	want := []string{"guard PreSignUp_ExternalProvider", "welcome PostConfirmation_ConfirmSignUp"}
+	if name != libraryReader {
+		want = []string{"guard PreAuthentication_Authentication", "log PostAuthentication_Authentication"}
+		d.invite(name, "zero@example.invalid", "identities", `[{"providerName":"OperatorDirectory","userId":"reader-1"},{"providerName":"OperatorDirectory","userId":"`+subject+`"}]`)
+	}
 	// Each sign-in reserves the pools twice after its triggers.
 	reached, held := make(chan struct{}, 4), make(chan struct{})
 	release := sync.OnceFunc(func() { close(held) })
@@ -1572,28 +1656,28 @@ func TestASignInHoldsItsUserUntilItHasTheCode(t *testing.T) {
 			<-held
 		}
 	}
-	begin := func(address string) chan *httptest.ResponseRecorder {
+	begin := func(subject, address string) chan *httptest.ResponseRecorder {
 		login := d.begin(libraryQuery())
-		request := hostedACSRequest(login, d.idp.signedAssertionForm(t, login, "", saml.NameID{Value: "reader-1"}, nil, mailbox(address)))
+		request := hostedACSRequest(login, d.idp.signedAssertionForm(t, login, "", saml.NameID{Value: subject}, nil, mailbox(address)))
 		done := make(chan *httptest.ResponseRecorder, 1)
 		go func() { done <- d.serve(request) }()
 		return done
 	}
-	first := begin("one@example.invalid")
+	first := begin("reader-1", "one@example.invalid")
 	soon(t, "the first sign-in", reached)
-	second := begin("two@example.invalid")
+	second := begin(subject, "two@example.invalid")
 	select {
 	case <-reached:
 		t.Error("the second sign-in asked for its code")
 	case <-time.After(100 * time.Millisecond):
 	}
 	d.mu.Lock()
-	if want := []string{"guard PreSignUp_ExternalProvider", "welcome PostConfirmation_ConfirmSignUp"}; !slices.Equal(d.sources(), want) || d.users[libraryReader]["email"] != "one@example.invalid" {
-		t.Errorf("during the first sign-in: ran %v, user %v", d.sources(), d.users[libraryReader])
+	if !slices.Equal(d.sources(), want) || d.users[name]["email"] != "one@example.invalid" {
+		t.Errorf("during the first sign-in: ran %v, user %v", d.sources(), d.users[name])
 	}
 	d.mu.Unlock()
 	release()
-	if returned(t, soon(t, "the first code", first)).Get("code") == "" || returned(t, soon(t, "the second code", second)).Get("code") == "" || d.users[libraryReader]["email"] != "two@example.invalid" || len(d.signIn.busy) != 0 {
+	if returned(t, soon(t, "the first code", first)).Get("code") == "" || returned(t, soon(t, "the second code", second)).Get("code") == "" || d.users[name]["email"] != "two@example.invalid" || len(d.signIn.busy) != 0 {
 		t.Errorf("users %v, busy %v", d.users, d.signIn.busy)
 	}
 }

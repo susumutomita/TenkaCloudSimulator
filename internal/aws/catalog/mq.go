@@ -101,6 +101,15 @@ func (b *mqBroker) state(now time.Time) (state string, gone bool) {
 	return "RUNNING", false
 }
 
+func mqGone(q *request, _ querier, r row) (bool, error) {
+	b, err := q.mqBrokerOf(r)
+	if err != nil {
+		return false, err
+	}
+	_, gone := b.state(q.now())
+	return gone, nil
+}
+
 func mqNotFound(what string) error {
 	return &fault{kind: "notfound", message: what + " was not found."}
 }

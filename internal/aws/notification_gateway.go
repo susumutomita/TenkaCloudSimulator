@@ -223,21 +223,23 @@ func snsServicePublishTx(ctx context.Context, tx *sql.Tx, topicARN, body string,
 	return snsPublishQueuesTx(tx, topic, body, "", allowQueue)
 }
 
-// LocalSocialEventPublish publishes one AWS End User Messaging Social event on
-// a Standard topic whose policy allows the service. SQS queue policies are not
-// implemented, so the operator who supplies the message authorizes the fanout.
-func LocalSocialEventPublish(ctx context.Context, tx *sql.Tx, topicARN, event string) (string, error) {
-	_, allowed, err := snsServiceTopicGrant(ctx, tx, topicARN, snsSocialService)
-	if err == nil && !allowed {
-		return "", &catalog.EventDeliveryFailure{Reason: "The topic policy does not allow " + snsSocialService + " to publish (SNS:Publish)."}
+// LocalSocialEventPublish publishes one AWS End User Messaging Social event.
+var LocalSocialEventPublish = localEventPublisher(snsSocialService)
+
+// localEventPublisher publishes the events of an AWS service on Standard topics
+// whose policy allows the service. SQS queue policies are not implemented:
+// whoever subscribed a queue needed sqs:SendMessage on it, which authorizes the
+// fanout.
+func localEventPublisher(service string) func(ctx context.Context, tx *sql.Tx, topicARN, event string) (string, error) {
+	return func(ctx context.Context, tx *sql.Tx, topicARN, event string) (string, error) {
+		_, allowed, err := snsServiceTopicGrant(ctx, tx, topicARN, service)
+		if err == nil && !allowed {
+			return "", &catalog.EventDeliveryFailure{Reason: "The topic policy does not allow " + service + " to publish (SNS:Publish)."}
+		}
+		id := ""
+		if err == nil {
+			id, err = snsServicePublishTx(ctx, tx, topicARN, event, func(string) error { return nil })
+		}
+		return id, deliveryRefusal(err)
 	}
-	id := ""
-	if err == nil {
-		id, err = snsServicePublishTx(ctx, tx, topicARN, event, func(string) error { return nil })
-	}
-	var refused ssmFailure
-	if errors.As(err, &refused) {
-		return "", &catalog.EventDeliveryFailure{Reason: refused.code + ": " + refused.message}
-	}
-	return id, err
 }

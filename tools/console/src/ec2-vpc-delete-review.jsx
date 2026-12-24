@@ -14,7 +14,22 @@ const kinds={
 };
 const unreadableKinds={subnets:['subnets','サブネット'],'route-tables':['route tables','ルートテーブル'],
   'internet-gateways':['internet gateways','インターネットゲートウェイ'],'security-groups':['security groups','セキュリティグループ'],
-  'network-acls':['network ACLs','ネットワーク ACL'],'load-balancers':['load balancers','ロードバランサー']};
+  'network-acls':['network ACLs','ネットワーク ACL'],'load-balancers':['load balancers','ロードバランサー'],
+  'vpn-gateways':['virtual private gateways','仮想プライベートゲートウェイ'],
+  'transit-gateway-attachments':['transit gateway attachments','トランジットゲートウェイのアタッチメント'],
+  'vpc-endpoints':['VPC endpoints','VPC エンドポイント']};
+// One entry for each kind of vpcAttachmentReads, and the route table association
+// of an internet gateway: what stands before and after the ID.
+const attachedKinds={
+  'gateway-association':[['Route table association ','ルートテーブルの関連付け '],
+    [' routes the traffic of the internet gateway. Disassociate it first.',' がインターネットゲートウェイのトラフィックをルーティングしています。先に関連付けを解除してください。']],
+  'vpn-gateway':[['Virtual private gateway ','仮想プライベートゲートウェイ '],
+    [' is attached to this VPC. Detach it first.',' がこの VPC にアタッチされています。先にデタッチしてください。']],
+  'transit-gateway-attachment':[['Transit gateway attachment ','トランジットゲートウェイのアタッチメント '],
+    [' connects this VPC to a transit gateway. Delete it first.',' がこの VPC をトランジットゲートウェイに接続しています。先に削除してください。']],
+  'vpc-endpoint':[['VPC endpoint ','VPC エンドポイント '],
+    [' uses a subnet of this VPC. Delete it first.',' がこの VPC のサブネットを使っています。先に削除してください。']],
+};
 const code=value=><span className="resource-identifier">{value}</span>;
 
 function describe(item,t) {
@@ -44,6 +59,10 @@ function Group({items,t}) {
 }
 
 function blockerText(item,t) {
+  if (attachedKinds[item.kind]) {
+    const [before,after]=attachedKinds[item.kind];
+    return <>{t(...before)}{code(item.id)}{t(...after)}</>;
+  }
   if (item.kind==='load-balancer') {
     return <>{t('Load balancer ','ロードバランサー ')}{code(item.id)}{t(' uses a subnet or security group of this VPC. Delete it in Elastic Load Balancing first.',
       ' がこの VPC のサブネットまたはセキュリティグループを使っています。先に Elastic Load Balancing で削除してください。')}</>;
@@ -84,14 +103,17 @@ export default function VpcDeleteReview({access,review,progress,stopped,busy,onR
     {progress&&<StatusIndicator type="in-progress">{t('Deleting ','削除中: ')}{label(progress.item,t)}{' ('+(progress.done+1)+' / '+progress.total+')'}</StatusIndicator>}
     {(!review||review.status==='loading')&&<StatusIndicator type="loading">{t('Checking the resources in this VPC','この VPC のリソースを確認しています')}</StatusIndicator>}
     {review?.status==='error'&&<Alert type="error" header={t('Could not review this VPC','この VPC を確認できませんでした')}
-      action={<Button disabled={busy} onClick={onRetry}>{t('Check again','再確認')}</Button>}>
+      action={<Button formAction="none" disabled={busy} onClick={onRetry}>{t('Check again','再確認')}</Button>}>
       {t('Nothing was deleted. Check again before deleting this VPC.','何も削除していません。この VPC を削除する前に再確認してください。')}</Alert>}
     {plan?.unreadable.length>0&&<Alert type="error" header={t('Could not check all resources','すべてのリソースを確認できませんでした')}
-      action={<Button disabled={busy} onClick={onRetry}>{t('Check again','再確認')}</Button>}>
+      action={<Button formAction="none" disabled={busy} onClick={onRetry}>{t('Check again','再確認')}</Button>}>
       {t('Nothing is deleted until these can be checked: ','次を確認できるまで、何も削除しません: ')+
         plan.unreadable.map(kind=>t(...(unreadableKinds[kind]??[kind,kind]))).join(t(', ','、'))}</Alert>}
+    {plan?.unchecked.length>0&&<Alert type="warning" header={t('You are not allowed to check some resources','確認する権限がないリソースがあります')}>
+      {t('If this VPC has any of these, the deletion stops after the resources listed below are deleted: ','この VPC に次のものがあると、下のリソースを削除した後で中断します: ')+
+        plan.unchecked.map(kind=>t(...unreadableKinds[kind])).join(t(', ','、'))}</Alert>}
     {plan?.blockers.length>0&&<Alert type="error" header={t('Delete these resources first','先に次のリソースを削除してください')}
-      action={<Button disabled={busy} onClick={onRetry}>{t('Check again','再確認')}</Button>}>
+      action={<Button formAction="none" disabled={busy} onClick={onRetry}>{t('Check again','再確認')}</Button>}>
       <ul className="vpc-delete-list">{plan.blockers.map(item=><li key={item.kind+':'+item.id}>{blockerText(item,t)}</li>)}</ul></Alert>}
     {plan&&!plan.unreadable.length&&!plan.blockers.length&&(plan.items.length
       ? <SpaceBetween size="xs"><Box>{t('These resources in this VPC are also deleted, in this order:','この VPC の次のリソースも、この順序で削除します:')}</Box>

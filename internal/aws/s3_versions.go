@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"strings"
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
@@ -23,6 +24,8 @@ type S3Version struct {
 	// StorageClass is the class chosen when this version was written. A delete
 	// marker and a legacy object written before classes were saved are STANDARD.
 	StorageClass string
+	// Attributes are the checksum and metadata saved with this version.
+	Attributes s3Attributes
 }
 
 // Storage classes this simulator saves. The label is metadata only: no
@@ -38,39 +41,43 @@ func s3SavedStorageClass(class string) bool {
 
 func NewS3Store(db *sql.DB) (*S3Store, error) {
 	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS aws_s3_config(bucket TEXT PRIMARY KEY REFERENCES buckets(name) ON DELETE CASCADE,status TEXT NOT NULL CHECK(status IN ('','Enabled','Suspended')),public_access TEXT,default_storage_class TEXT NOT NULL DEFAULT 'STANDARD' CHECK(default_storage_class IN ('STANDARD','INTELLIGENT_TIERING')));
- CREATE TABLE IF NOT EXISTS aws_s3_versions(seq INTEGER PRIMARY KEY AUTOINCREMENT,bucket TEXT NOT NULL REFERENCES buckets(name) ON DELETE RESTRICT,key TEXT NOT NULL,version TEXT NOT NULL,marker INTEGER NOT NULL CHECK(marker IN (0,1)),content_type TEXT NOT NULL,etag TEXT NOT NULL,modified TEXT NOT NULL,data BLOB NOT NULL,storage_class TEXT NOT NULL DEFAULT 'STANDARD' CHECK(storage_class IN ('STANDARD','INTELLIGENT_TIERING')),UNIQUE(bucket,key,version));
+ CREATE TABLE IF NOT EXISTS aws_s3_versions(seq INTEGER PRIMARY KEY AUTOINCREMENT,bucket TEXT NOT NULL REFERENCES buckets(name) ON DELETE RESTRICT,key TEXT NOT NULL,version TEXT NOT NULL,marker INTEGER NOT NULL CHECK(marker IN (0,1)),content_type TEXT NOT NULL,etag TEXT NOT NULL,modified TEXT NOT NULL,data BLOB NOT NULL,storage_class TEXT NOT NULL DEFAULT 'STANDARD' CHECK(storage_class IN ('STANDARD','INTELLIGENT_TIERING')),attributes TEXT NOT NULL DEFAULT '{}',UNIQUE(bucket,key,version));
  CREATE TABLE IF NOT EXISTS aws_s3_bucket_generations(bucket TEXT PRIMARY KEY REFERENCES buckets(name) ON DELETE CASCADE,generation TEXT NOT NULL UNIQUE CHECK(length(generation)=32));
  CREATE TABLE IF NOT EXISTS aws_s3_tags(bucket TEXT PRIMARY KEY REFERENCES buckets(name) ON DELETE CASCADE,document TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS aws_s3_version_keys ON aws_s3_versions(bucket,key,seq DESC);
- CREATE TABLE IF NOT EXISTS aws_s3_uploads(id TEXT PRIMARY KEY,bucket TEXT NOT NULL REFERENCES buckets(name) ON DELETE RESTRICT,key TEXT NOT NULL,content_type TEXT NOT NULL,initiated TEXT NOT NULL,storage_class TEXT NOT NULL DEFAULT 'STANDARD' CHECK(storage_class IN ('STANDARD','INTELLIGENT_TIERING')));
+ CREATE TABLE IF NOT EXISTS aws_s3_uploads(id TEXT PRIMARY KEY,bucket TEXT NOT NULL REFERENCES buckets(name) ON DELETE RESTRICT,key TEXT NOT NULL,content_type TEXT NOT NULL,initiated TEXT NOT NULL,storage_class TEXT NOT NULL DEFAULT 'STANDARD' CHECK(storage_class IN ('STANDARD','INTELLIGENT_TIERING')),attributes TEXT NOT NULL DEFAULT '{}');
  CREATE INDEX IF NOT EXISTS aws_s3_upload_keys ON aws_s3_uploads(bucket,key,id);
- CREATE TABLE IF NOT EXISTS aws_s3_parts(upload TEXT NOT NULL REFERENCES aws_s3_uploads(id) ON DELETE CASCADE,number INTEGER NOT NULL CHECK(number BETWEEN 1 AND 10000),etag TEXT NOT NULL,modified TEXT NOT NULL,data BLOB NOT NULL,PRIMARY KEY(upload,number));`)
+ CREATE TABLE IF NOT EXISTS aws_s3_parts(upload TEXT NOT NULL REFERENCES aws_s3_uploads(id) ON DELETE CASCADE,number INTEGER NOT NULL CHECK(number BETWEEN 1 AND 10000),etag TEXT NOT NULL,modified TEXT NOT NULL,data BLOB NOT NULL,checksum TEXT NOT NULL DEFAULT '',PRIMARY KEY(upload,number));`)
 	if err == nil {
-		err = s3AddStorageClassColumns(db)
+		err = s3AddColumns(db)
 	}
 	return &S3Store{db}, err
 }
 
-// Databases written before storage classes were saved lack these columns.
-// Every earlier bucket default, version and multipart upload was STANDARD, so
-// the column default is the exact prior state. One transaction adds all three.
-func s3AddStorageClassColumns(db *sql.DB) error {
+// Databases of older releases lack these columns. Every earlier bucket default,
+// version and multipart upload was STANDARD and had no checksum or metadata, so
+// each default is the exact prior state. One transaction adds them all.
+func s3AddColumns(db *sql.DB) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	for _, change := range []struct{ table, column string }{
-		{"aws_s3_config", "default_storage_class"},
-		{"aws_s3_versions", "storage_class"},
-		{"aws_s3_uploads", "storage_class"},
+	const class, attributes = "TEXT NOT NULL DEFAULT 'STANDARD' CHECK(%s IN ('STANDARD','INTELLIGENT_TIERING'))", "TEXT NOT NULL DEFAULT '{}'"
+	for _, change := range []struct{ table, column, definition string }{
+		{"aws_s3_config", "default_storage_class", class},
+		{"aws_s3_versions", "storage_class", class},
+		{"aws_s3_uploads", "storage_class", class},
+		{"aws_s3_versions", "attributes", attributes},
+		{"aws_s3_uploads", "attributes", attributes},
+		{"aws_s3_parts", "checksum", "TEXT NOT NULL DEFAULT ''"},
 	} {
 		var present bool
 		if err = tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info(?) WHERE name=?)`, change.table, change.column).Scan(&present); err != nil {
 			return err
 		}
 		if !present {
-			if _, err = tx.Exec("ALTER TABLE " + change.table + " ADD COLUMN " + change.column + " TEXT NOT NULL DEFAULT 'STANDARD' CHECK(" + change.column + " IN ('STANDARD','INTELLIGENT_TIERING'))"); err != nil {
+			if _, err = tx.Exec("ALTER TABLE " + change.table + " ADD COLUMN " + change.column + " " + strings.ReplaceAll(change.definition, "%s", change.column)); err != nil {
 				return err
 			}
 		}
@@ -162,9 +169,12 @@ func s3Import(tx s3Query, bucket, key string) error {
 }
 func s3Scan(row interface{ Scan(...any) error }, key string) (S3Version, error) {
 	v := S3Version{Object: core.Object{Key: key}}
-	var modified string
-	err := row.Scan(&v.Sequence, &v.ID, &v.Marker, &v.ContentType, &v.ETag, &modified, &v.Data, &v.StorageClass)
+	var modified, attributes string
+	err := row.Scan(&v.Sequence, &v.ID, &v.Marker, &v.ContentType, &v.ETag, &modified, &v.Data, &v.StorageClass, &attributes)
 	if err != nil {
+		return v, err
+	}
+	if v.Attributes, err = s3LoadAttributes(attributes); err != nil {
 		return v, err
 	}
 	v.Size = len(v.Data)
@@ -172,7 +182,7 @@ func s3Scan(row interface{ Scan(...any) error }, key string) (S3Version, error) 
 	return v, err
 }
 
-const s3VersionColumns = "seq,version,marker,content_type,etag,modified,data,storage_class"
+const s3VersionColumns = "seq,version,marker,content_type,etag,modified,data,storage_class,attributes"
 
 func s3Latest(tx s3Query, bucket, key string) (S3Version, error) {
 	return s3Scan(tx.QueryRow("SELECT "+s3VersionColumns+" FROM aws_s3_versions WHERE bucket=? AND key=? ORDER BY seq DESC LIMIT 1", bucket, key), key)
@@ -193,10 +203,7 @@ func s3Refresh(tx s3Query, bucket, key string) error {
 // Logical quota counts every retained version/marker and untouched legacy object,
 // excluding the duplicate current-object view. Replacement frees its null version.
 func s3Quota(tx s3Query, bytes, count int) error {
-	var stored, versions int
-	err := tx.QueryRow(`SELECT
- (SELECT coalesce(sum(length(data)),0) FROM aws_s3_parts)+(SELECT coalesce(sum(length(data)),0) FROM aws_s3_versions)+(SELECT coalesce(sum(length(data)),0) FROM objects o WHERE NOT EXISTS(SELECT 1 FROM aws_s3_versions v WHERE v.bucket=o.bucket AND v.key=o.key)),
- (SELECT count(*) FROM aws_s3_parts)+(SELECT count(*) FROM aws_s3_versions)+(SELECT count(*) FROM objects o WHERE NOT EXISTS(SELECT 1 FROM aws_s3_versions v WHERE v.bucket=o.bucket AND v.key=o.key))`).Scan(&stored, &versions)
+	stored, versions, err := s3Usage(tx)
 	if err != nil {
 		return err
 	}
@@ -204,6 +211,12 @@ func s3Quota(tx s3Query, bytes, count int) error {
 		return core.Fail("ServiceUnavailable", "Simulator retained-version storage limit reached.")
 	}
 	return nil
+}
+func s3Usage(tx s3Query) (stored, versions int, err error) {
+	err = tx.QueryRow(`SELECT
+ (SELECT coalesce(sum(length(data)),0) FROM aws_s3_parts)+(SELECT coalesce(sum(length(data)),0) FROM aws_s3_versions)+(SELECT coalesce(sum(length(data)),0) FROM objects o WHERE NOT EXISTS(SELECT 1 FROM aws_s3_versions v WHERE v.bucket=o.bucket AND v.key=o.key)),
+ (SELECT count(*) FROM aws_s3_parts)+(SELECT count(*) FROM aws_s3_versions)+(SELECT count(*) FROM objects o WHERE NOT EXISTS(SELECT 1 FROM aws_s3_versions v WHERE v.bucket=o.bucket AND v.key=o.key))`).Scan(&stored, &versions)
+	return stored, versions, err
 }
 func s3NewID() (string, error) {
 	var b [16]byte
@@ -222,37 +235,61 @@ func (s *S3Store) PutContext(ctx context.Context, bucket, key, contentType strin
 // PutClassContext writes with an explicit storage class, or the bucket default
 // when class is empty. The default is read in the write transaction.
 func (s *S3Store) PutClassContext(ctx context.Context, bucket, key, contentType string, data []byte, match, none, class string) (S3Version, error) {
-	if len(contentType) > 1024 {
+	return s.PutObjectContext(ctx, bucket, key, s3Write{ContentType: contentType, Data: data, Match: match, None: none, Class: class})
+}
+
+// s3Write is a new object version. The conditions apply to the current object
+// and an empty Class is the bucket default. The caller of s3WriteTx names the
+// ETag, which is the MD5 of the body unless the object was made from parts.
+type s3Write struct {
+	ContentType, ETag, Class, Match, None string
+	Data                                  []byte
+	Attributes                            s3Attributes
+}
+
+// PutObjectContext writes an object with its checksum and metadata.
+func (s *S3Store) PutObjectContext(ctx context.Context, bucket, key string, write s3Write) (S3Version, error) {
+	if len(write.ContentType) > 1024 {
 		return S3Version{}, core.Fail("InvalidArgument", "Content-Type exceeds the 1024-byte simulator limit.")
 	}
-	if len(data) > core.MaxObjectBytes {
+	if len(write.Data) > core.MaxObjectBytes {
 		return S3Version{}, core.Fail("EntityTooLarge", "Object exceeds the 8 MiB simulator limit.")
 	}
+	write.ETag = s3BodyETag(write.Data)
 	tx, err := beginS3Request(ctx, s.db)
 	if err != nil {
 		return S3Version{}, err
 	}
 	defer tx.Rollback()
-	sum := md5.Sum(data)
-	v, err := s3PutClassTx(tx, bucket, key, contentType, data, match, none, `"`+hex.EncodeToString(sum[:])+`"`, class)
+	v, err := s3WriteTx(tx, bucket, key, write)
 	if err == nil {
 		err = tx.Commit()
 	}
 	return v, err
 }
+func s3BodyETag(data []byte) string {
+	sum := md5.Sum(data)
+	return `"` + hex.EncodeToString(sum[:]) + `"`
+}
 
-// The native PUT and multipart completion share version/quota/current-view logic.
-// The caller owns the transaction, so part release and object creation are atomic.
-// Writers that do not choose a class (service deliveries) use the bucket default.
+// Writers that do not choose a class (service deliveries) use the bucket
+// default. Their objects have no checksum or metadata, like a PUT without any.
 func s3PutTx(tx s3Query, bucket, key, contentType string, data []byte, match, none, etag string) (S3Version, error) {
 	return s3PutClassTx(tx, bucket, key, contentType, data, match, none, etag, "")
 }
 func s3PutClassTx(tx s3Query, bucket, key, contentType string, data []byte, match, none, etag, explicitClass string) (S3Version, error) {
+	return s3WriteTx(tx, bucket, key, s3Write{ContentType: contentType, Data: data, Match: match, None: none, ETag: etag, Class: explicitClass})
+}
+
+// The native PUT, the copy and the multipart completion share the version,
+// quota and current-view logic. The caller owns the transaction, so part
+// release or the read of a source and the new object are atomic.
+func s3WriteTx(tx s3Query, bucket, key string, write s3Write) (S3Version, error) {
 	state, err := s3State(tx, bucket)
 	if err != nil {
 		return S3Version{}, err
 	}
-	class, err := s3WriteStorageClass(tx, bucket, explicitClass)
+	class, err := s3WriteStorageClass(tx, bucket, write.Class)
 	if err != nil {
 		return S3Version{}, err
 	}
@@ -264,7 +301,7 @@ func s3PutClassTx(tx s3Query, bucket, key, contentType string, data []byte, matc
 	if err != nil && err != sql.ErrNoRows {
 		return S3Version{}, err
 	}
-	if (match != "" && (!found || (match != "*" && match != old.ETag))) || (none != "" && found && (none == "*" || none == old.ETag)) {
+	if (write.Match != "" && (!found || (write.Match != "*" && write.Match != old.ETag))) || (write.None != "" && found && (write.None == "*" || write.None == old.ETag)) {
 		return S3Version{}, core.Fail("PreconditionFailed", "An object precondition failed.")
 	}
 	id := "null"
@@ -284,14 +321,18 @@ func s3PutClassTx(tx s3Query, bucket, key, contentType string, data []byte, matc
 			return S3Version{}, err
 		}
 	}
-	if err = s3Quota(tx, len(data), 1); err != nil {
+	if err = s3Quota(tx, len(write.Data), 1); err != nil {
 		return S3Version{}, err
 	}
-	v := S3Version{Object: core.Object{Key: key, Size: len(data), ETag: etag, Modified: time.Now().UTC(), ContentType: contentType, Data: data}, ID: id, Latest: true, StorageClass: class}
+	v := S3Version{Object: core.Object{Key: key, Size: len(write.Data), ETag: write.ETag, Modified: time.Now().UTC(), ContentType: write.ContentType, Data: write.Data}, ID: id, Latest: true, StorageClass: class, Attributes: write.Attributes}
 	if v.Data == nil {
 		v.Data = []byte{}
 	}
-	if err = mpWrite(tx, "INSERT INTO aws_s3_versions(bucket,key,version,marker,content_type,etag,modified,data,storage_class) VALUES(?,?,?,0,?,?,?,?,?)", bucket, key, id, v.ContentType, v.ETag, v.Modified.Format(time.RFC3339Nano), v.Data, class); err != nil {
+	attributes, err := write.Attributes.save()
+	if err != nil {
+		return S3Version{}, err
+	}
+	if err = mpWrite(tx, "INSERT INTO aws_s3_versions(bucket,key,version,marker,content_type,etag,modified,data,storage_class,attributes) VALUES(?,?,?,0,?,?,?,?,?,?)", bucket, key, id, v.ContentType, v.ETag, v.Modified.Format(time.RFC3339Nano), v.Data, class, attributes); err != nil {
 		return S3Version{}, err
 	}
 	if err = s3Refresh(tx, bucket, key); err != nil {
@@ -318,19 +359,7 @@ func (s *S3Store) GetContext(ctx context.Context, bucket, key, id string) (S3Ver
 	if err = s3Import(tx, bucket, key); err != nil {
 		return S3Version{}, err
 	}
-	var v S3Version
-	if id == "" {
-		v, err = s3Latest(tx, bucket, key)
-	} else {
-		v, err = s3Scan(tx.QueryRow("SELECT "+s3VersionColumns+" FROM aws_s3_versions WHERE bucket=? AND key=? AND version=?", bucket, key, id), key)
-	}
-	if err == sql.ErrNoRows {
-		code := "NoSuchKey"
-		if id != "" {
-			code = "NoSuchVersion"
-		}
-		return v, core.Fail(code, "The specified object or version does not exist.")
-	}
+	v, err := s3Version(tx, bucket, key, id)
 	if err != nil {
 		return v, err
 	}
@@ -355,52 +384,97 @@ func (s *S3Store) DeleteContext(ctx context.Context, bucket, key, id string) (S3
 	if err != nil {
 		return S3Version{}, err
 	}
-	if err = s3Import(tx, bucket, key); err != nil {
+	v, err := s3DeleteTx(tx, bucket, state, key, id, &s3Rows{})
+	if err != nil {
+		return v, err
+	}
+	return v, tx.Commit()
+}
+
+// s3Rows is the number of saved versions, counted when a transaction adds its
+// first delete marker and then followed, so a batch does not count per key.
+type s3Rows struct {
+	counted bool
+	n       int
+}
+
+func (rows *s3Rows) remove(tx s3Query, query string, args ...any) error {
+	result, err := tx.Exec(query, args...)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	rows.n -= int(n)
+	return err
+}
+func (rows *s3Rows) add(tx s3Query) error {
+	if !rows.counted {
+		_, n, err := s3Usage(tx)
+		if err != nil {
+			return err
+		}
+		rows.counted, rows.n = true, n
+	}
+	if rows.n++; rows.n > core.MaxObjects {
+		return core.Fail("ServiceUnavailable", "Simulator retained-version storage limit reached.")
+	}
+	return nil
+}
+
+// s3DeleteTx removes a version, or hides or removes the current object. The
+// result names the version that was removed or the delete marker that was added.
+func s3DeleteTx(tx s3Query, bucket, state, key, id string, rows *s3Rows) (S3Version, error) {
+	if err := s3Import(tx, bucket, key); err != nil {
 		return S3Version{}, err
 	}
 	v := S3Version{ID: id}
 	if id != "" {
-		v, err = s3Scan(tx.QueryRow("SELECT "+s3VersionColumns+" FROM aws_s3_versions WHERE bucket=? AND key=? AND version=?", bucket, key, id), key)
+		// The body of the removed version is not read, but its row must be sound.
+		var latest bool
+		var modified string
+		err := tx.QueryRow("SELECT marker,modified,seq=(SELECT max(seq) FROM aws_s3_versions WHERE bucket=? AND key=?) FROM aws_s3_versions WHERE bucket=? AND key=? AND version=?", bucket, key, bucket, key, id).Scan(&v.Marker, &modified, &latest)
 		if err == sql.ErrNoRows {
-			v = S3Version{ID: id}
-		} else if err != nil {
+			return v, nil
+		}
+		if err == nil {
+			_, err = time.Parse(time.RFC3339Nano, modified)
+		}
+		if err == nil {
+			err = rows.remove(tx, "DELETE FROM aws_s3_versions WHERE bucket=? AND key=? AND version=?", bucket, key, id)
+		}
+		if err == nil && latest {
+			err = s3Refresh(tx, bucket, key)
+		}
+		return v, err
+	}
+	if state == "" {
+		if err := rows.remove(tx, "DELETE FROM aws_s3_versions WHERE bucket=? AND key=?", bucket, key); err != nil {
 			return v, err
 		}
-		if _, err = tx.Exec("DELETE FROM aws_s3_versions WHERE bucket=? AND key=? AND version=?", bucket, key, id); err != nil {
-			return v, err
-		}
-	} else if state == "" {
-		if _, err = tx.Exec("DELETE FROM aws_s3_versions WHERE bucket=? AND key=?", bucket, key); err != nil {
+		return v, s3Refresh(tx, bucket, key)
+	}
+	v.ID = "null"
+	v.Marker = true
+	var err error
+	if state == "Enabled" {
+		if v.ID, err = s3NewID(); err != nil {
 			return v, err
 		}
 	} else {
-		v.ID = "null"
-		v.Marker = true
-		if state == "Enabled" {
-			v.ID, err = s3NewID()
-			if err != nil {
-				return v, err
-			}
-		} else {
-			if _, err = tx.Exec("DELETE FROM aws_s3_versions WHERE bucket=? AND key=? AND version='null'", bucket, key); err != nil {
-				return v, err
-			}
-			if _, err = tx.Exec("DELETE FROM objects WHERE bucket=? AND key=?", bucket, key); err != nil {
-				return v, err
-			}
-		}
-		if err = s3Quota(tx, 0, 1); err != nil {
+		if err = rows.remove(tx, "DELETE FROM aws_s3_versions WHERE bucket=? AND key=? AND version='null'", bucket, key); err != nil {
 			return v, err
 		}
-		_, err = tx.Exec("INSERT INTO aws_s3_versions(bucket,key,version,marker,content_type,etag,modified,data) VALUES(?,?,?,1,'','',?,X'')", bucket, key, v.ID, time.Now().UTC().Format(time.RFC3339Nano))
-		if err != nil {
+		if _, err = tx.Exec("DELETE FROM objects WHERE bucket=? AND key=?", bucket, key); err != nil {
 			return v, err
 		}
 	}
-	if err = s3Refresh(tx, bucket, key); err != nil {
+	if err = rows.add(tx); err != nil {
 		return v, err
 	}
-	return v, tx.Commit()
+	if _, err = tx.Exec("INSERT INTO aws_s3_versions(bucket,key,version,marker,content_type,etag,modified,data) VALUES(?,?,?,1,'','',?,X'')", bucket, key, v.ID, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+		return v, err
+	}
+	return v, s3Refresh(tx, bucket, key)
 }
 func (s *S3Store) DeleteBucket(bucket string) error {
 	tx, err := s.db.Begin()

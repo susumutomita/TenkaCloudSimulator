@@ -99,6 +99,16 @@ func PrepareInteractive(origin string, publish func(string) error) (*Fixture, fu
 	return prepareInteractive(origin, publish, nil)
 }
 
+// PrepareInteractiveUser serves the user of a local directory, so that a person
+// has one address in every local application. The fixture keeps its own issuer
+// and signing key.
+func PrepareInteractiveUser(origin string, publish func(string) error, tenant, user string) (*Fixture, func(ServiceProvider) error, error) {
+	return prepareInteractive(origin, publish, knownUser{tenant, user})
+}
+
+// knownUser names the user of a fixture that has no access to a directory.
+type knownUser struct{ tenant, user string }
+
 // PrepareDirectoryInteractive requires a live, explicitly bound resource.
 // No standalone signing material is generated if the directory is unavailable.
 func PrepareDirectoryInteractive(origin string, publish func(string) error, access DirectoryAccess) (*Fixture, func(ServiceProvider) error, error) {
@@ -108,12 +118,14 @@ func PrepareDirectoryInteractive(origin string, publish func(string) error, acce
 	return prepareInteractive(origin, publish, access)
 }
 
-func prepareInteractive(origin string, publish func(string) error, access DirectoryAccess) (*Fixture, func(ServiceProvider) error, error) {
+func prepareInteractive(origin string, publish func(string) error, subject any) (*Fixture, func(ServiceProvider) error, error) {
 	if publish == nil {
 		return nil, nil, errors.New("missing private login code publisher")
 	}
 	mode := &interactiveLogin{publish: publish, requests: make(map[string]time.Time), sessions: make(map[string]*logoutSession)}
-	f, _, err := prepareFixture(origin, true, true, mode, access)
+	access, _ := subject.(DirectoryAccess)
+	known, _ := subject.(knownUser)
+	f, _, err := prepareFixture(origin, true, true, mode, access, known)
 	if err != nil {
 		return nil, nil, err
 	}

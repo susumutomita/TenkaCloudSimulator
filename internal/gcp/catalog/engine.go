@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -121,6 +122,11 @@ func bindAPI(api *API, model *Model) (*binding, error) {
 		if c.Zonal && api.Scope == "zonal" {
 			return nil, fmt.Errorf("GCP catalog %s collection %s is zonal in a flat API, whose paths name zones", api.Key, c.ID)
 		}
+		for _, field := range strings.Split(strings.Join(c.Needs, "|"), "|") {
+			if p := model.Schemas[c.Schema].Properties[field]; len(c.Needs) > 0 && (p == nil || p.ReadOnly) {
+				return nil, fmt.Errorf("GCP catalog %s collection %s needs unknown field %s", api.Key, c.ID, field)
+			}
+		}
 		for path, ref := range c.References {
 			if !model.referencePath(model.Schemas[c.Schema], path) {
 				return nil, fmt.Errorf("GCP catalog %s collection %s references through unknown field %s", api.Key, c.ID, path)
@@ -150,7 +156,8 @@ func bindAPI(api *API, model *Model) (*binding, error) {
 		}
 		switch bound.Kind {
 		case Create, Get, List, Patch, Replace, Delete, Set:
-			if api.collection(bound.Collection) == nil {
+			directory := bound.Read != nil && bound.Collection == "" && bound.Permission != ""
+			if api.collection(bound.Collection) == nil && !directory {
 				return nil, fmt.Errorf("GCP catalog %s method %s names an unknown collection", api.Key, bound.Method)
 			}
 		case OperationGet, OperationList:
@@ -165,6 +172,15 @@ func bindAPI(api *API, model *Model) (*binding, error) {
 	for id := range model.Methods {
 		if b.bindings[id] == nil {
 			return nil, fmt.Errorf("GCP catalog %s embeds method %s without a reviewed binding", api.Key, id)
+		}
+	}
+	for id := range api.Unserved {
+		refused := false
+		for method := range model.Routes {
+			refused = refused || b.bindings[method] == nil && refusedBy(id, method)
+		}
+		if !refused {
+			return nil, fmt.Errorf("GCP catalog %s refuses %s, which is no unreviewed official method", api.Key, id)
 		}
 	}
 	b.prefix = splitPath(model.ServicePath)
@@ -285,7 +301,7 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !rt.reviewed {
-		fail(w, &status{"UNIMPLEMENTED", "Method " + b.model.Name + "." + rt.method + " is not implemented by the simulator."})
+		fail(w, &status{"UNIMPLEMENTED", b.refusal(rt.method)})
 		return
 	}
 	q, err := e.prepare(w, r, b, rt, decoded)
@@ -401,7 +417,7 @@ func (e *Engine) prepare(w http.ResponseWriter, r *http.Request, b *binding, rt 
 		default:
 			return nil, invalid("Resource paths must name global, regions/{region} or zones/{zone}.")
 		}
-	} else if b.api.Scope == "location" && bound.Kind != OperationGet && bound.Kind != OperationList || strings.Contains(q.path, "/locations/") {
+	} else if b.api.Scope == "location" && bound.Collection != "" || strings.Contains(q.path, "/locations/") {
 		if start+3 >= len(segments) || segments[start+2] != "locations" {
 			return nil, invalid("Resource names must include locations/{location}.")
 		}
@@ -485,13 +501,17 @@ func (e *Engine) authorize(q *request) error {
 	if (q.project != e.cfg.Project && q.project != e.cfg.ProjectNumber) || q.subject != e.cfg.Owner {
 		return &status{"PERMISSION_DENIED", fmt.Sprintf("Permission '%s' denied on resource '%s' (or it may not exist).", permission, q.path)}
 	}
+	if q.location == "-" && q.bound.Kind == List && q.bound.Collection != "" && q.collection().EveryLocation {
+		return nil
+	}
 	if q.location != "" {
 		// A flat path says whether it names a zone. An AIP location is a
 		// zone for zonal collections and a region (or global) otherwise,
-		// and either for the operations of an API with zonal collections.
+		// and either for the operations and locations of an API with zonal
+		// collections.
 		regional, zonal := !q.zone, q.zone
 		if q.b.api.Scope != "zonal" {
-			if q.bound.Kind == OperationGet || q.bound.Kind == OperationList {
+			if q.bound.Collection == "" {
 				for _, c := range q.b.api.Collections {
 					zonal = zonal || c.Zonal
 				}
@@ -501,6 +521,7 @@ func (e *Engine) authorize(q *request) error {
 			}
 		}
 		region, isZone := zoneRegion(q.location)
+		isZone = isZone && !slices.Contains(q.b.api.Unavailable, q.location)
 		for _, l := range e.cfg.Locations {
 			if regional && l == q.location && !(q.scopePath != "" && l == "global") || zonal && isZone && l == region {
 				return nil

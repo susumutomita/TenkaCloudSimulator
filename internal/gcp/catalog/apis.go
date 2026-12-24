@@ -7,7 +7,7 @@ func APIs() []*API {
 		// Developer tools and compute configuration.
 		artifactRegistry, cloudBuild, cloudDeploy, workstations, developerConnect, secureSourceManager, appHosting, blockchainNodeEngine, clusterDirector, vmwareEngine, osConfig, workloadManager,
 		// Storage, cache, backup and databases.
-		filestore, netAppVolumes, memorystoreRedis, memorystoreMemcached, backupAndDR, backupForGKE, firestoreAdmin, spanner,
+		filestore, managedLustre, netAppVolumes, memorystoreRedis, memorystoreMemcached, backupAndDR, backupForGKE, firestoreAdmin, spanner,
 		// Data analytics.
 		managedKafka, datastream, dataprocMetastore, dataform, dataFusion, looker, composer, dataplex, bigLake, dataproc,
 		// Networking, network security and operations.

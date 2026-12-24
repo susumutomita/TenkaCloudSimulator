@@ -16,7 +16,7 @@ upload IDは権限を付与せず、principal選択も認証やチーム分離�
 
 | 操作・AWS一次資料 | Methodとquery | 要求・成功応答 | IAM action / resource |
 | --- | --- | --- | --- |
-| [CreateMultipartUpload](https://docs.aws.amazon.com/AmazonS3/latest/API/API_CreateMultipartUpload.html) | `POST /{bucket}/{key}?uploads` | 空body。`Content-Type`を完成objectへ保存し、省略時は`application/octet-stream`。200 XMLのBucket、Key、UploadId | `s3:PutObject` / `arn:aws:s3:::{bucket}/{key}` |
+| [CreateMultipartUpload](https://docs.aws.amazon.com/AmazonS3/latest/API/API_CreateMultipartUpload.html) | `POST /{bucket}/{key}?uploads` | 空body。`Content-Type`とメタデータを完成objectへ保存し、`Content-Type`の省略時は`application/octet-stream`。200 XMLのBucket、Key、UploadId | `s3:PutObject` / `arn:aws:s3:::{bucket}/{key}` |
 | [UploadPart](https://docs.aws.amazon.com/AmazonS3/latest/API/API_UploadPart.html) | `PUT /{bucket}/{key}?uploadId={id}&partNumber={n}` | bytes body。同じpart番号は置換。200、quoted MD5の`ETag` header | `s3:PutObject` / object ARN |
 | [ListParts](https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListParts.html) | `GET /{bucket}/{key}?uploadId={id}` | 空body。200 XMLのPartNumber、ETag、LastModified、Sizeとcursor | `s3:ListMultipartUploadParts` / object ARN |
 | [ListMultipartUploads](https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListMultipartUploads.html) | `GET /{bucket}?uploads` | 空body。200 XMLのKey、UploadId、Initiatedとcursor | `s3:ListBucketMultipartUploads` / `arn:aws:s3:::{bucket}` |
@@ -133,9 +133,10 @@ object条件headerを有効にするものではない。
 | 400 `InvalidArgument` | 不正なID形式、part番号、cursor、空body制約、region/service scopeなど |
 | 400 `MalformedXML` | 不正・空のComplete文書、未知field、field textの64 bytes超過、bodyの1 MiB超過など |
 | 400 `InvalidPart` | 未保存part、ETagの形式・保存値との不一致 |
-| 400 `InvalidPartOrder` | Completeの番号が範囲外、重複または降順 |
+| 400 `InvalidPartOrder` | Completeの番号が範囲外、重複または降順。COMPOSITEのchecksumでは1からの連番でない場合も |
 | 400 `EntityTooSmall` | Completeの最後以外に5 MiB未満のpart |
-| 400 `BadDigest` | 指定したContent-MD5がUploadPartまたはCompleteのbodyと不一致 |
+| 400 `BadDigest` | Content-MD5またはchecksumがUploadPartまたはCompleteのbody、完成objectと不一致 |
+| 400 `InvalidRequest` | checksumのalgorithm・typeの組合せ、またはuploadのalgorithmとpartの不一致、`x-amz-mp-object-size`の不一致 |
 | 403 `AccessDenied` | IAM拒否。token等のアクセス制御も別途適用 |
 | 404 `NoSuchBucket` / `NoSuchUpload` | bucketなし、または指定bucket/key/idのactive uploadなし |
 | 409 `BucketNotEmpty` | bucket削除時にobject、version、marker、active uploadが残る |
@@ -146,9 +147,8 @@ object条件headerを有効にするものではない。
 | 500 `InternalError` | 保存データの整合性・SQL等の内部失敗 |
 
 UploadPartとCompleteは任意指定のbase64 `Content-MD5`を検証する。
-multipart checksum extensions（`x-amz-checksum-*`、
-`x-amz-sdk-checksum-algorithm`）、`if-*`条件header、UploadPartCopy、
-copy-source、ACL、object tagging、任意metadata、下記以外のstorage class、暗号化/KMS/SSE-C、
+`if-*`条件header、UploadPartCopy、
+copy-source、ACL、object tagging、下記以外のstorage class、暗号化/KMS/SSE-C、
 expected-bucket-owner、request-payerは未対応。streaming署名/aws-chunked、
 presigned URL、AWS session token、virtual-hosted-styleや実AWS規模のobjectも未対応。
 開始時の`x-amz-storage-class`は`STANDARD`か`INTELLIGENT_TIERING`の1指定だけを受け付け、
@@ -156,12 +156,31 @@ presigned URL、AWS session token、virtual-hosted-styleや実AWS規模のobject
 決めたクラスはuploadに保存し、ListMultipartUploads・ListPartsの`StorageClass`で返し、結合後のobjectへ引き継ぐ。
 途中でデフォルトを変えても変わらない。これは[CreateMultipartUpload](https://docs.aws.amazon.com/AmazonS3/latest/API/API_CreateMultipartUpload.html)だけに適用し、
 UploadPart・Complete・Abortでの当該headerや他のstorage classは有効にしない。
-作成時はContent-Type以外のobject metadataとしてCache-Control、
-Content-Disposition、Content-Encoding、Content-Language、Expiresを指定すると
-501 `NotImplemented`を返す。
+作成時のユーザーメタデータと、Cache-Control、Content-Disposition、Content-Encoding、
+Content-Language、Expiresは[PutObjectと同じ規則](s3.md#チェックサムとメタデータ)で検証し、完成objectへ保存する。
 未知fieldを黙って保存したり暗号化済み扱いにしたりしない。
 bucket policy、暗号化設定、lifecycle、replication、Object Lock、access pointsなど
 Issue51に含まれる他のS3拡張は、このmultipart対応によって有効にはならない。
+
+## Checksum
+
+[multipartのchecksum](https://docs.aws.amazon.com/AmazonS3/latest/userguide/checking-object-integrity-upload.html)は、
+開始時の`x-amz-checksum-algorithm`と`x-amz-checksum-type`で決まる。partのchecksumは保存し、ListPartsで返す。
+
+| algorithm | 使えるtype（先頭が既定） |
+| --- | --- |
+| CRC32、CRC32C | `COMPOSITE`、`FULL_OBJECT` |
+| CRC64NVME | `FULL_OBJECT` |
+| SHA1、SHA256 | `COMPOSITE` |
+
+- `COMPOSITE`はpartのchecksumをつないだものから計算し、末尾に`-part数`が付く。Completeは全partのchecksumと1からの連番を必要とする。
+  連番でない場合の応答は400 `InvalidPartOrder`（AWSの文書では500）。
+- `FULL_OBJECT`は完成objectの全bytesから計算する。Completeで送った値と一致しなければ400 `BadDigest`で、uploadは残る。
+- 開始時にalgorithmを指定しないuploadも、SDKが既定で付けるpartのchecksumを照合して受け付けるが、保存はしない。
+  Completeの`x-amz-checksum-crc64nvme`は照合して保存し、AWSの文書のとおり他のalgorithmの値は検証も保存もしない。
+  完成objectへCRC64NVMEを自動では付けない。
+
+`upload_fileobj`は8 MiB以上をmultipartで送る。完成objectの上限が8 MiBなので、使えるのはちょうど8 MiBまで。
 
 ## 操作画面と検証範囲
 

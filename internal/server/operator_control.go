@@ -28,7 +28,20 @@ func operatorControls(engine *catalog.Engine) map[string]http.Handler {
 		"/_simulator/v1/discovery/agents":        operatorControl(4<<10, `{"hostName", "ipAddress", "macAddress", "version", "health"}`, engine.ReportDiscoveryAgent),
 		"/_simulator/v1/iot/device-metrics":      operatorControl(16<<10, `{"region", "thingName", "metrics": {"aws:num-messages-sent": {"count": 1}}}`, engine.IoTReportDeviceMetrics),
 		"/_simulator/v1/greengrass/core-devices": operatorControl(1<<20, `{"region", "coreDevice": {"coreDeviceThingName", "coreVersion", "platform", "architecture", "runtime", "status"}, "installedComponents": [{"componentName", "componentVersion", "lifecycleState", "isRoot"}]}`, engine.ReportGreengrassCoreDevice),
+		"/_simulator/v1/scheduler/invocations":   operatorControl(4<<10, `{"region"}`, engine.ScheduleAttempts),
+		// What a game server process tells AWS through the server SDK over a WebSocket.
+		"/_simulator/v1/gamelift/server-reports": operatorControl(4<<10, `{"region", "fleetId", "computeName", "processId", "action"} and "port" for ProcessReady or "playerSessionId" for AcceptPlayerSession and RemovePlayerSession`, engine.GameLiftServerReport),
 		socialInboundPath:                        operatorControl(64<<10, `{"region", "phoneNumberId", "from", "text"} and optionally "profileName"`, engine.SocialReceive),
+		// The disk blocks of a source server, which AWS receives from its Replication Agent.
+		"/_simulator/v1/source-servers/disks": operatorControl(12<<20, `{"service", "region", "disks": [{"deviceName", "bytes", "blocks": [{"index", "data": base64}]}]} and "sourceServerID" for an existing server, "sourceProperties" in its first report or "full": true for whole disks`, engine.ReportSourceDisks),
+		// What Verified Access learns from trust providers about one request. Nothing is stored.
+		"/_simulator/v1/verified-access/evaluations": operatorControl(64<<10, `{"region", "verifiedAccessEndpointId", "context": {"http_request": {...}, "<policy reference name>": {...}}}`, engine.EvaluateVerifiedAccess),
+		// What a face, label or person model would find in a generated file; the simulator has no such model.
+		"/_simulator/v1/rekognition/media": operatorControl(1<<20, `{"synthetic": true, "media": [{"sha256", "faces": [{"vector": [8 numbers], "detail": FaceDetail}], "labels": [Label]} or {"sha256", "video": {"metadata": VideoMetadata, "persons": [{"timestampMs", "index", "vector", "detail"}]}}]}`, engine.RekognitionDeclareMedia),
+		// The places of a map data provider, for every place index of Amazon Location Service.
+		"/_simulator/v1/location/places": operatorControl(1<<20, `{"places": [{"place": Place}]} and optionally "languages": {"<BCP 47 tag>": {"Label": "..."}} beside each place`, engine.LocationSetPlaces),
+		// An association made before AWS closed them to customers on November 7, 2025.
+		"/_simulator/v1/codeguru-reviewer/associations": operatorControl(4<<10, `{"region", "repositoryName"}`, engine.SupplyCodeGuruAssociation),
 	}
 }
 

@@ -31,7 +31,7 @@ func TestAccessWithoutATokenReachesOnlyTheArtifactDocumentHandler(t *testing.T) 
 		{"GET", document}: 403, {"HEAD", document}: 403, {"GET", zeroKey}: 403,
 		{"PUT", document}: 401, {"POST", document}: 401,
 		{"GET", document + "/y"}: 401, {"GET", document + "%2Fy"}: 401, {"GET", catalog.ArtifactDocumentPath + "%78"}: 401,
-		{"PUT", "/_simulator%2Fartifact%2Fdocuments%2Fx"}: 401, {"GET", "/_simulator%2Fartifact%2Fdocuments%2Fx"}: 401,
+		{"PUT", "/_simulator%2Fartifact%2Fdocuments%2Fx"}: 400, {"GET", "/_simulator%2Fartifact%2Fdocuments%2Fx"}: 400,
 	} {
 		w := httptest.NewRecorder()
 		a.ServeHTTP(w, httptest.NewRequest(request[0], "http://127.0.0.1:4566"+request[1], nil))

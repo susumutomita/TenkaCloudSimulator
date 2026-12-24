@@ -11,7 +11,7 @@ Use `--state <file>` to retain queues and messages across process restarts.
 
 | Operation | Notes |
 | --- | --- |
-| CreateQueue | Attributes: `VisibilityTimeout` (0–43200), `DelaySeconds` (0–900), `MessageRetentionPeriod` (60–1209600). Idempotent for identical attributes; different attributes fail with `QueueNameExists`. |
+| CreateQueue | Attributes: `VisibilityTimeout` (0–43200), `DelaySeconds` (0–900), `MessageRetentionPeriod` (60–1209600), `RedrivePolicy` (see [Dead-letter queue](#dead-letter-queue)). Idempotent for identical attributes; different attributes fail with `QueueNameExists`. |
 | ListQueues | `QueueNamePrefix`, `MaxResults` (1–1000) and opaque `NextToken` pagination. |
 | GetQueueUrl | Resolves a queue name in the request region. |
 | DeleteQueue | Deletes the queue and all of its messages. Missing queue: `AWS.SimpleQueueService.NonExistentQueue`. |
@@ -20,7 +20,7 @@ Use `--state <file>` to retain queues and messages across process restarts.
 | DeleteMessage | Requires the current receipt handle; a stale/unknown handle fails with `ReceiptHandleIsInvalid`. |
 | DeleteMessageBatch | 1–10 entries with distinct IDs; uses `sqs:DeleteMessage`, returns both `Successful` and `Failed` arrays. See the batch contract below. |
 | ChangeMessageVisibility | Sets a claimed message's invisibility deadline (0 makes it deliverable again). |
-| GetQueueAttributes | `All` or a subset of `QueueArn`, `CreatedTimestamp`, `VisibilityTimeout`, `DelaySeconds`, `MessageRetentionPeriod`, `ApproximateNumberOfMessages`, `ApproximateNumberOfMessagesNotVisible`. Unknown names fail with `InvalidAttributeName`. |
+| GetQueueAttributes | `All` or a subset of `QueueArn`, `CreatedTimestamp`, `VisibilityTimeout`, `DelaySeconds`, `MessageRetentionPeriod`, `ApproximateNumberOfMessages`, `ApproximateNumberOfMessagesNotVisible`, `RedrivePolicy` (returned only when the queue has one). Unknown names fail with `InvalidAttributeName`. |
 
 
 Receive returns a fresh opaque receipt on every delivery. Delete and visibility
@@ -30,6 +30,18 @@ receipt cannot extend a visibility window; redelivery invalidates the old handle
 Explicit zero list/receive counts fail; omitted counts retain defaults of 1000/1.
 Unknown operations return 501; unsupported request fields, nested attribute
 members and invalid types return errors rather than being silently discarded.
+
+## Dead-letter queue
+
+`RedrivePolicy` in CreateQueue is a JSON text with `deadLetterTargetArn`, the ARN
+of another existing Standard queue of the same Region, and `maxReceiveCount`
+(1–1000, default 10). A message that was received `maxReceiveCount` times without
+being deleted moves to that queue when a receive finds it visible again. It keeps
+its message ID and send time, so the retention period of the dead-letter queue
+counts from the original send; its receive count goes on as well. If the
+dead-letter queue was deleted, messages stay in the source queue. The policy
+cannot be changed after creation, because SetQueueAttributes is not implemented.
+[SQS dead-letter queues](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html)
 
 ## DeleteMessageBatch
 
@@ -136,8 +148,8 @@ security policy excludes.
 - Stale receipt deletion is strictly rejected locally. AWS documents that old
   receipt deletion may succeed without deleting the message. No distributed
   replicas, probabilistic delivery or exactly-once processing is simulated.
-- FIFO, SendMessageBatch, ChangeMessageVisibilityBatch, Query/XML, DLQ/redrive,
-  encryption, queue tags/policies,
+- FIFO, SendMessageBatch, ChangeMessageVisibilityBatch, Query/XML, RedriveAllowPolicy,
+  message move tasks, encryption, queue tags/policies,
   PurgeQueue, CloudFormation SQS resources and Lambda SQS event sources/guest SDK
   capability are not implemented. Existing unsupported
   Challenge problems are not marked runnable by this native API increment.

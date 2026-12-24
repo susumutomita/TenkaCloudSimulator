@@ -1,0 +1,43 @@
+{
+ "client": "ds",
+ "steps": [
+  {"op": "describe_directories", "args": {}},
+  {"client": "ec2", "op": "create_vpc", "args": {"CidrBlock": "10.61.0.0/16"}, "save": {"vpc": "Vpc.VpcId"}},
+  {"client": "ec2", "op": "create_subnet", "args": {"VpcId": "${vpc}", "CidrBlock": "10.61.1.0/24", "AvailabilityZone": "us-east-1a"}, "save": {"subnet_a": "Subnet.SubnetId"}},
+  {"client": "ec2", "op": "create_subnet", "args": {"VpcId": "${vpc}", "CidrBlock": "10.61.2.0/24", "AvailabilityZone": "us-east-1b"}, "save": {"subnet_b": "Subnet.SubnetId"}},
+  {"op": "create_microsoft_ad", "args": {"Name": "corp.fixture.example", "Password": "${directory_password}", "VpcSettings": {"VpcId": "${vpc}", "SubnetIds": ["${subnet_a}", "subnet-0000000f"]}}, "error": "InvalidParameterException", "status": 400},
+  {"op": "create_microsoft_ad", "args": {"Name": "corp.fixture.example", "Password": "${directory_password}", "Edition": "Standard", "VpcSettings": {"VpcId": "${vpc}", "SubnetIds": ["${subnet_a}", "${subnet_b}"]}, "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"corp": "DirectoryId"}},
+  {"op": "create_microsoft_ad", "args": {"Name": "lab.fixture.example", "Password": "${directory_password}", "VpcSettings": {"VpcId": "${vpc}", "SubnetIds": ["${subnet_a}", "${subnet_b}"]}}, "save": {"lab": "DirectoryId"}},
+  {"op": "describe_directories", "args": {"DirectoryIds": ["${corp}"]}, "expect": {"DirectoryDescriptions[0].ShortName": "CORP", "DirectoryDescriptions[0].Stage": "Active", "DirectoryDescriptions[0].Edition": "Standard", "DirectoryDescriptions[0].VpcSettings.AvailabilityZones": ["us-east-1a", "us-east-1b"]}},
+  {"op": "create_alias", "args": {"DirectoryId": "${corp}", "Alias": "fixture-corp"}, "expect": {"Alias": "fixture-corp"}},
+  {"op": "create_alias", "args": {"DirectoryId": "${lab}", "Alias": "fixture-corp"}, "error": "EntityAlreadyExistsException", "status": 400},
+  {"op": "add_tags_to_resource", "args": {"ResourceId": "${corp}", "Tags": [{"Key": "stage", "Value": "test"}]}},
+  {"op": "remove_tags_from_resource", "args": {"ResourceId": "${corp}", "TagKeys": ["team"]}},
+  {"op": "list_tags_for_resource", "args": {"ResourceId": "${corp}"}, "expect": {"Tags": [{"Key": "stage", "Value": "test"}]}},
+  {"op": "create_trust", "args": {"DirectoryId": "${corp}", "RemoteDomainName": "lab.fixture.example", "TrustPassword": "${trust_password}", "TrustDirection": "Two-Way"}, "save": {"trust": "TrustId"}},
+  {"op": "create_trust", "args": {"DirectoryId": "${corp}", "RemoteDomainName": "lab.fixture.example", "TrustPassword": "${trust_password}", "TrustDirection": "Two-Way"}, "error": "EntityAlreadyExistsException", "status": 400},
+  {"op": "verify_trust", "args": {"TrustId": "${trust}"}},
+  {"op": "describe_trusts", "args": {"DirectoryId": "${corp}"}, "expect": {"Trusts#count": 1, "Trusts[0].TrustState": "VerifyFailed"}},
+  {"op": "create_trust", "args": {"DirectoryId": "${lab}", "RemoteDomainName": "corp.fixture.example", "TrustPassword": "${trust_password}", "TrustDirection": "Two-Way"}, "save": {"back": "TrustId"}},
+  {"op": "describe_directory_data_access", "args": {"DirectoryId": "${corp}"}, "expect": {"DataAccessStatus": "Disabled"}},
+  {"op": "enable_directory_data_access", "args": {"DirectoryId": "${corp}"}},
+  {"op": "disable_directory_data_access", "args": {"DirectoryId": "${corp}"}},
+  {"op": "reset_user_password", "args": {"DirectoryId": "${corp}", "UserName": "Admin", "NewPassword": "${directory_password}"}},
+  {"op": "reset_user_password", "args": {"DirectoryId": "${corp}", "UserName": "nobody", "NewPassword": "${directory_password}"}, "error": "UserDoesNotExistException", "status": 400}
+ ],
+ "isolation": [
+  {"op": "describe_directories", "args": {}, "expect": {"DirectoryDescriptions#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "verify_trust", "args": {"TrustId": "${trust}"}},
+  {"op": "describe_trusts", "args": {"TrustIds": ["${trust}"]}, "expect": {"Trusts[0].TrustState": "Verified", "Trusts[0].RemoteDomainName": "lab.fixture.example"}}
+ ],
+ "cleanup": [
+  {"op": "delete_trust", "args": {"TrustId": "${trust}"}},
+  {"op": "delete_directory", "args": {"DirectoryId": "${corp}"}},
+  {"op": "delete_directory", "args": {"DirectoryId": "${lab}"}},
+  {"op": "describe_trusts", "args": {}, "expect": {"Trusts#count": 0}},
+  {"op": "describe_directories", "args": {"DirectoryIds": ["${corp}"]}, "error": "EntityDoesNotExistException", "status": 400},
+  {"op": "delete_directory", "args": {"DirectoryId": "${corp}"}, "error": "EntityDoesNotExistException", "status": 400}
+ ]
+}

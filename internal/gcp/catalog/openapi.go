@@ -69,7 +69,7 @@ func (b *binding) openAPI() map[string]any {
 			parameters = append(parameters, map[string]any{"name": name, "in": "query", "required": p.Required, "schema": map[string]any{"type": kind}})
 		}
 		op := map[string]any{"operationId": b.model.Name + "." + id, "tags": []any{b.api.Title}, "summary": id, "parameters": parameters,
-			"responses": map[string]any{"200": map[string]any{"description": "Stored resource, list or completed long-running operation."},
+			"responses": map[string]any{"200": map[string]any{"description": "Stored resource, list or long-running operation."},
 				"400": map[string]any{"description": "INVALID_ARGUMENT or FAILED_PRECONDITION google.rpc.Status."},
 				"403": map[string]any{"description": "PERMISSION_DENIED for a project or subject other than the configured owner."},
 				"404": map[string]any{"description": "NOT_FOUND."}, "409": map[string]any{"description": "ALREADY_EXISTS or ABORTED."}}}

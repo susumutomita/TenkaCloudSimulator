@@ -2,10 +2,13 @@ package catalog
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
+	"io"
 	"mime"
 	"net/http"
 	"net/url"
@@ -130,9 +133,83 @@ func readBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, erro
 	var buffer bytes.Buffer
 	reader := http.MaxBytesReader(w, r.Body, limit)
 	if _, err := buffer.ReadFrom(reader); err != nil {
+		var tooLarge *http.MaxBytesError
+		if !errors.As(err, &tooLarge) {
+			message = "The request body did not arrive completely."
+		}
 		return nil, invalid("%s", message)
 	}
 	return buffer.Bytes(), nil
+}
+
+// largeBodiesAtOnce bounds the requests whose bodies exceed the ordinary
+// catalog bound and are in memory at one time. A body is read and decoded
+// before its caller is authorized.
+const largeBodiesAtOnce = 2
+
+// largeBody is a request body that waits for a place before more than
+// maxRequestBytes of it are read.
+type largeBody struct {
+	io.ReadCloser
+	ctx    context.Context
+	places chan struct{}
+	free   int // bytes that still need no place
+	held   bool
+}
+
+func (b *largeBody) Read(p []byte) (int, error) {
+	if b.held {
+		return b.ReadCloser.Read(p)
+	}
+	if b.free == 0 {
+		select {
+		case b.places <- struct{}{}:
+			b.held = true
+			return b.ReadCloser.Read(p)
+		case <-b.ctx.Done():
+			return 0, b.ctx.Err()
+		}
+	}
+	n, err := b.ReadCloser.Read(p[:min(len(p), b.free)])
+	b.free -= n
+	return n, err
+}
+
+func (b *largeBody) release() {
+	if b.held {
+		<-b.places
+	}
+}
+
+// placeLargeBody makes r wait for a place when its body turns out to be large.
+// The caller releases the place when the request has been answered. One byte
+// more than the bound is free, so that a body of exactly the bound ends without
+// a place.
+func (e *Engine) placeLargeBody(r *http.Request) (release func()) {
+	body := &largeBody{ReadCloser: r.Body, ctx: r.Context(), places: e.largeBodies, free: maxRequestBytes + 1}
+	r.Body = body
+	return body.release
+}
+
+// boundedJSON reports whether a JSON text holds few enough values for the
+// request decoder, without building any of them. Each value other than the
+// first follows a comma or an opening bracket, so the number of those outside
+// strings is an upper bound.
+func boundedJSON(data []byte) bool {
+	values, quoted := 1, false
+	for i := 0; i < len(data); i++ {
+		switch c := data[i]; {
+		case quoted && c == '\\':
+			i++
+		case c == '"':
+			quoted = !quoted
+		case !quoted && (c == ',' || c == '[' || c == '{'):
+			if values++; values > maxNodes {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func decodeJSONObject(data []byte) (map[string]any, error) {
@@ -651,7 +728,11 @@ func queryInput(model *Model, op *Operation, form url.Values) (map[string]any, e
 		raw = value.(map[string]any)
 	}
 	if path := root.unused(); path != "" {
-		return nil, invalid("Unknown parameter %s is not part of the official input shape.", path)
+		unknown := invalid("Unknown parameter %s is not part of the official input shape.", path)
+		if model.EC2 {
+			unknown.kind = "unsupported" // The code of the native EC2 operations.
+		}
+		return nil, unknown
 	}
 	return raw, nil
 }
@@ -855,13 +936,18 @@ func queryRequestID() string {
 }
 
 // writeQueryOutput serializes a projected output as <Action>Response with
-// the operation's result wrapper and ResponseMetadata/RequestId.
+// the operation's result wrapper and ResponseMetadata/RequestId, or as the EC2
+// variant: requestId, then the members without a wrapper.
 func writeQueryOutput(w http.ResponseWriter, model *Model, op *Operation, output map[string]any) {
 	var buffer bytes.Buffer
 	buffer.WriteString(xml.Header)
 	buffer.WriteString("<" + op.Name + "Response xmlns=\"")
 	xmlText(&buffer, xmlNamespace(model))
 	buffer.WriteString("\">")
+	id := queryRequestID()
+	if model.EC2 {
+		buffer.WriteString("<requestId>" + id + "</requestId>")
+	}
 	if op.Output != "" {
 		shape := model.shape(op.Output)
 		wire := map[string]any{}
@@ -876,8 +962,10 @@ func writeQueryOutput(w http.ResponseWriter, model *Model, op *Operation, output
 			buffer.WriteString("</" + op.ResultWrapper + ">")
 		}
 	}
-	id := queryRequestID()
-	buffer.WriteString("<ResponseMetadata><RequestId>" + id + "</RequestId></ResponseMetadata></" + op.Name + "Response>")
+	if !model.EC2 {
+		buffer.WriteString("<ResponseMetadata><RequestId>" + id + "</RequestId></ResponseMetadata>")
+	}
+	buffer.WriteString("</" + op.Name + "Response>")
 	status := http.StatusOK
 	if op.HTTP.ResponseCode != 0 {
 		status = op.HTTP.ResponseCode
@@ -979,7 +1067,8 @@ func xmlElement(buffer *bytes.Buffer, model *Model, tag, shapeName string, value
 
 // writeQueryError serializes ErrorResponse/Error with the modeled error's
 // official wire code (for example DBParameterGroupNotFound for the
-// DBParameterGroupNotFoundFault shape), so botocore raises that exception.
+// DBParameterGroupNotFoundFault shape), so botocore raises that exception. EC2
+// answers Response/Errors/Error.
 func writeQueryError(w http.ResponseWriter, model *Model, code string, status int, message string) {
 	if shape := model.Shapes[code]; shape != nil && shape.Error != nil && shape.Error.Code != "" {
 		code = shape.Error.Code
@@ -993,13 +1082,22 @@ func writeQueryError(w http.ResponseWriter, model *Model, code string, status in
 	}
 	var buffer bytes.Buffer
 	buffer.WriteString(xml.Header)
+	id := queryRequestID()
+	if model.EC2 {
+		buffer.WriteString("<Response><Errors><Error><Code>")
+		xmlText(&buffer, code)
+		buffer.WriteString("</Code><Message>")
+		xmlText(&buffer, message)
+		buffer.WriteString("</Message></Error></Errors><RequestID>" + id + "</RequestID></Response>")
+		writeXML(w, status, id, buffer.Bytes())
+		return
+	}
 	buffer.WriteString("<ErrorResponse xmlns=\"")
 	xmlText(&buffer, xmlNamespace(model))
 	buffer.WriteString("\"><Error><Type>" + party + "</Type><Code>")
 	xmlText(&buffer, code)
 	buffer.WriteString("</Code><Message>")
 	xmlText(&buffer, message)
-	id := queryRequestID()
 	buffer.WriteString("</Message></Error><RequestId>" + id + "</RequestId></ErrorResponse>")
 	writeXML(w, status, id, buffer.Bytes())
 }

@@ -51,7 +51,7 @@ func TestStorageHTTPRejectionBoundariesPreserveState(t *testing.T) {
 		{"POST", "/storage/v1/b?project=project-one", `{"name":"another-bucket","location":"MOON1"}`, "application/json", 400},
 		{"PATCH", "/storage/v1/b", "", "", 405}, {"GET", "/unknown", "", "", 404},
 		{"GET", "/storage/v1/unknown", "", "", 404}, {"GET", "/storage/v1/b/INVALID", "", "", 400},
-		{"PATCH", "/storage/v1/b/boundary-bucket", "", "", 405},
+		{"PATCH", "/storage/v1/b/boundary-bucket", "", "", 501},
 		{"POST", "/storage/v1/b/boundary-bucket/o", "", "", 405},
 		{"GET", "/upload/storage/v1/b", "", "", 400},
 		{"POST", "/upload/storage/v1/b/boundary-bucket", "", "", 400},
@@ -59,8 +59,8 @@ func TestStorageHTTPRejectionBoundariesPreserveState(t *testing.T) {
 		{"GET", "/storage/v1/b/boundary-bucket/unknown", "", "", 404},
 		{"GET", "/storage/v1/b/boundary-bucket/o/.", "", "", 400},
 		{"GET", "/storage/v1/b/boundary-bucket/o/saved?alt=unknown", "", "", 400},
-		{"DELETE", "/storage/v1/b/boundary-bucket/o/saved?alt=json", "", "", 400},
-		{"PATCH", "/storage/v1/b/boundary-bucket/o/saved", "", "", 405},
+		{"DELETE", "/storage/v1/b/boundary-bucket/o/saved?alt=media", "", "", 400},
+		{"PATCH", "/storage/v1/b/boundary-bucket/o/saved", "null", "", 400},
 		{"GET", "/storage/v1/b/boundary-bucket/o?prettyPrint=maybe", "", "", 400},
 		{"GET", "/storage/v1/b/boundary-bucket/o?prefix=%FF", "", "", 400},
 		{"GET", "/storage/v1/b/boundary-bucket/o?prefix=%", "", "", 400},
@@ -277,7 +277,7 @@ func TestStorageConstructorValidationAndForeignKeyDrift(t *testing.T) {
 	if _, err = New(db.Database(), base); err == nil {
 		t.Fatal("unknown persisted bucket owner accepted")
 	}
-	if _, err = db.Database().Exec("PRAGMA foreign_keys=OFF; UPDATE gcp_storage_buckets SET project='project-one'; INSERT INTO gcp_storage_objects VALUES('constructor','missing-parent','key',X'','text/plain','{}',1,'AAAAAA==','1B2M2Y8AsgTpgAmY7PhCfg==','time','time'); PRAGMA foreign_keys=ON"); err != nil {
+	if _, err = db.Database().Exec("PRAGMA foreign_keys=OFF; UPDATE gcp_storage_buckets SET project='project-one'; INSERT INTO gcp_storage_objects(environment,bucket,name,data,content_type,metadata,generation,crc32c,md5,created,updated) VALUES('constructor','missing-parent','key',X'','text/plain','{}',1,'AAAAAA==','1B2M2Y8AsgTpgAmY7PhCfg==','time','time'); PRAGMA foreign_keys=ON"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = New(db.Database(), base); err == nil {

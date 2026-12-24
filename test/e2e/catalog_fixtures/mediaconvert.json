@@ -3,30 +3,42 @@
  "steps": [
   {"op": "create_queue", "args": {"Name": "fixture-queue", "Description": "fixture batch", "ConcurrentJobs": 2}, "save": {"queue_arn": "Queue.Arn"}, "expect": {"Queue.Status": "ACTIVE", "Queue.PricingPlan": "ON_DEMAND", "Queue.Type": "CUSTOM"}},
   {"op": "get_queue", "args": {"Name": "fixture-queue"}, "expect": {"Queue.Arn": "${queue_arn}", "Queue.Description": "fixture batch", "Queue.ConcurrentJobs": 2}},
-  {"op": "list_queues", "args": {}, "expect": {"Queues#count": 1, "Queues[0].Name": "fixture-queue"}},
+  {"op": "list_queues", "args": {}, "expect": {"Queues#count": 2, "Queues[0].Name": "Default", "Queues[0].Type": "SYSTEM", "Queues[1].Name": "fixture-queue"}},
   {"op": "update_queue", "args": {"Name": "fixture-queue", "Status": "PAUSED", "ConcurrentJobs": 4}, "expect": {"Queue.Status": "PAUSED", "Queue.ConcurrentJobs": 4}},
   {"op": "create_job_template", "args": {"Name": "fixture-template", "Category": "fixture", "Queue": "${queue_arn}", "Priority": 5, "Settings": {"OutputGroups": []}}, "expect": {"JobTemplate.Type": "CUSTOM", "JobTemplate.Queue": "${queue_arn}"}},
   {"op": "get_job_template", "args": {"Name": "fixture-template"}, "expect": {"JobTemplate.Category": "fixture", "JobTemplate.Priority": 5}},
   {"op": "list_job_templates", "args": {"Category": "fixture"}, "expect": {"JobTemplates#count": 1}},
   {"op": "list_job_templates", "args": {"Category": "other"}, "expect": {"JobTemplates#count": 0}},
   {"op": "update_job_template", "args": {"Name": "fixture-template", "Description": "fixture changed", "Priority": 7}, "expect": {"JobTemplate.Description": "fixture changed", "JobTemplate.Priority": 7}},
-  {"op": "create_preset", "args": {"Name": "fixture-preset", "Category": "fixture", "Settings": {}}, "expect": {"Preset.Type": "CUSTOM"}},
+  {"op": "create_preset", "args": {"Name": "fixture-preset", "Category": "fixture", "Settings": {"ContainerSettings": {"Container": "RAW"}, "AudioDescriptions": [{"CodecSettings": {"Codec": "WAV", "WavSettings": {"BitDepth": 16, "Channels": 1}}}]}}, "expect": {"Preset.Type": "CUSTOM"}},
   {"op": "get_preset", "args": {"Name": "fixture-preset"}, "expect": {"Preset.Category": "fixture"}},
   {"op": "list_presets", "args": {}, "expect": {"Presets#count": 1}},
   {"op": "update_preset", "args": {"Name": "fixture-preset", "Description": "fixture web"}, "expect": {"Preset.Description": "fixture web"}},
   {"op": "put_policy", "args": {"Policy": {"HttpInputs": "DISALLOWED", "S3Inputs": "ALLOWED"}}, "expect": {"Policy.HttpInputs": "DISALLOWED"}},
   {"op": "get_policy", "args": {}, "expect": {"Policy.HttpInputs": "DISALLOWED", "Policy.S3Inputs": "ALLOWED"}},
+  {"op": "create_job", "args": {"Queue": "fixture-queue", "Role": "arn:aws:iam::000000000000:role/fixture-mediaconvert", "Settings": {"Inputs": [{"FileInput": "s3://fixture-media/first.wav", "AudioSelectors": {"Audio Selector 1": {"DefaultSelection": "DEFAULT"}}}], "OutputGroups": [{"OutputGroupSettings": {"Type": "FILE_GROUP_SETTINGS", "FileGroupSettings": {"Destination": "s3://fixture-media/out/"}}, "Outputs": [{"Preset": "fixture-preset"}]}]}}, "save": {"job": "Job.Id"}, "expect": {"Job.Status": "SUBMITTED", "Job.Queue": "${queue_arn}", "Job.Priority": 0}},
+  {"op": "create_job", "args": {"Queue": "fixture-queue", "Role": "arn:aws:iam::000000000000:role/fixture-mediaconvert", "Settings": {"Inputs": [{"FileInput": "s3://fixture-media/second.wav", "AudioSelectors": {"Audio Selector 1": {"DefaultSelection": "DEFAULT"}}}], "OutputGroups": [{"OutputGroupSettings": {"Type": "FILE_GROUP_SETTINGS", "FileGroupSettings": {"Destination": "s3://fixture-media/out/"}}, "Outputs": [{"Preset": "fixture-preset"}]}]}}, "save": {"canceled": "Job.Id"}},
+  {"op": "create_job", "args": {"Queue": "fixture-queue", "Role": "arn:aws:iam::000000000000:role/fixture-mediaconvert", "Settings": {"Inputs": [{"FileInput": "s3://fixture-media/video.wav", "AudioSelectors": {"Audio Selector 1": {"DefaultSelection": "DEFAULT"}}}], "OutputGroups": [{"OutputGroupSettings": {"Type": "FILE_GROUP_SETTINGS", "FileGroupSettings": {"Destination": "s3://fixture-media/out/"}}, "Outputs": [{"ContainerSettings": {"Container": "MP4"}, "VideoDescription": {}}]}]}}, "error": "BadRequestException", "status": 400},
+  {"op": "get_queue", "args": {"Name": "fixture-queue"}, "expect": {"Queue.SubmittedJobsCount": 2, "Queue.ProgressingJobsCount": 0}},
+  {"op": "delete_queue", "args": {"Name": "fixture-queue"}, "error": "ConflictException", "status": 409},
+  {"op": "cancel_job", "args": {"Id": "${canceled}"}},
+  {"op": "cancel_job", "args": {"Id": "${canceled}"}, "error": "ConflictException", "status": 409},
+  {"op": "get_job", "args": {"Id": "${canceled}"}, "expect": {"Job.Status": "CANCELED"}},
+  {"op": "list_jobs", "args": {"Queue": "fixture-queue"}, "expect": {"Jobs#count": 2, "Jobs[0].Id": "${canceled}", "Jobs[1].Id": "${job}"}},
+  {"op": "search_jobs", "args": {"InputFile": "first", "Status": "SUBMITTED"}, "expect": {"Jobs#count": 1, "Jobs[0].Id": "${job}"}},
   {"op": "create_queue", "args": {"Name": "fixture-reserved", "PricingPlan": "RESERVED"}, "error": "BadRequestException", "status": 400},
   {"op": "create_queue", "args": {"Name": "fixture-queue"}, "error": "ConflictException", "status": 409},
   {"op": "create_job_template", "args": {"Name": "fixture-orphan", "Queue": "arn:aws:mediaconvert:us-east-1:000000000000:queues/missing", "Settings": {"OutputGroups": []}}, "error": "NotFoundException", "status": 404},
   {"op": "get_queue", "args": {"Name": "fixture-missing"}, "error": "NotFoundException", "status": 404}
  ],
  "isolation": [
-  {"op": "list_queues", "args": {}, "expect": {"Queues#count": 0}},
+  {"op": "list_queues", "args": {}, "expect": {"Queues#count": 1}},
+  {"op": "list_jobs", "args": {}, "expect": {"Jobs#count": 0}},
   {"op": "list_presets", "args": {}, "expect": {"Presets#count": 0}}
  ],
  "after_restart": [
   {"op": "get_queue", "args": {"Name": "fixture-queue"}, "expect": {"Queue.Status": "PAUSED"}},
+  {"op": "get_job", "args": {"Id": "${job}"}, "expect": {"Job.Status": "SUBMITTED"}},
   {"op": "get_job_template", "args": {"Name": "fixture-template"}, "expect": {"JobTemplate.Description": "fixture changed"}},
   {"op": "get_policy", "args": {}, "expect": {"Policy.HttpInputs": "DISALLOWED"}}
  ],
@@ -34,7 +46,8 @@
   {"op": "delete_policy", "args": {}},
   {"op": "delete_preset", "args": {"Name": "fixture-preset"}},
   {"op": "delete_job_template", "args": {"Name": "fixture-template"}},
+  {"op": "cancel_job", "args": {"Id": "${job}"}},
   {"op": "delete_queue", "args": {"Name": "fixture-queue"}},
-  {"op": "list_queues", "args": {}, "expect": {"Queues#count": 0}}
+  {"op": "list_queues", "args": {}, "expect": {"Queues#count": 1}}
  ]
 }

@@ -135,7 +135,7 @@ func (e *Engine) latticeAuthorize(ctx context.Context, w http.ResponseWriter, pr
 		if err != nil {
 			return "", errors.New("stored VPC Lattice auth policy is not valid")
 		}
-		if latticeDecide(statements, e.cfg.Account, principal, resource) != "allowed" {
+		if latticeDecide(statements, e.cfg.Account, principal, "vpc-lattice-svcs:Invoke", resource, nil) != "allowed" {
 			return level.reason, nil
 		}
 	}

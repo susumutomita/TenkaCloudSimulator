@@ -128,12 +128,16 @@ func (b *Handler) credentials(w http.ResponseWriter, r *http.Request, dest url.U
 	case domain != "" && r.URL.Path == "/oauth2/token" && r.Method == "POST" && len(auth) == 0 && b.Pools[r.Host] != "" && b.Receipts != nil:
 		body, valid = exchangeBody(r, origin)
 		dest.Path = "/" + domain + "/oauth2/token"
-	case b.APIs[r.Host] != "" && len(auth) == 1 && slices.Contains([]string{"GET", "DELETE", "POST", "PUT", "PATCH"}, r.Method):
-		if !b.issuedHere(origin, auth[0]) {
+	case b.APIs[r.Host] != "" && len(auth) <= 1 && slices.Contains([]string{"GET", "DELETE", "POST", "PUT", "PATCH"}, r.Method):
+		// Without a token, the API's own authorizer decides, as for a route that
+		// is open to everybody. ServeHTTP has matched the origin with a viewer.
+		if len(auth) == 0 && origin == "" || len(auth) == 1 && !b.issuedHere(origin, auth[0]) {
 			w.WriteHeader(403)
 			return
 		}
-		bearer = auth[0]
+		if len(auth) == 1 {
+			bearer = auth[0]
+		}
 		dest.Path = "/_aws/execute-api/" + b.APIs[r.Host] + r.URL.Path
 		valid = r.ContentLength == 0
 		if !valid && r.Method != "GET" && r.Method != "DELETE" && mediaType(r, "application/json") {

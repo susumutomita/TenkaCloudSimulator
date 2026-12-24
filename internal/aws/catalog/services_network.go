@@ -231,6 +231,7 @@ var globalAccelerator = &Service{
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
+	Questions: []Question{{Path: gaRoutePath, Op: "DescribeListener", Required: []string{"listener", "client", "port", "nearest"}, Answer: (*request).gaRoute}},
 	Bounds: []string{
 		"AWS runs every Global Accelerator API operation in us-west-2 only; a request signed for another Region is refused with InvalidArgumentException before it is authorized (a simulator choice of error). Standard and custom routing accelerators are global configuration metadata reported DEPLOYED with no IpSets, DnsName or DualStackDnsName: no anycast address is allocated and no traffic is accepted or routed. Accelerators must stay disabled, so Enabled must be false at creation and cannot become true; IpAddresses (bring your own IP) is refused. At most 20 standard and 10 custom routing accelerators exist, the documented quotas (LimitExceededException). DeleteAccelerator refuses an accelerator that still has listeners with AssociatedListenerFoundException.",
 		"Standard accelerators take listeners and endpoint groups stored in this team's SQLite store and looked up only by their ARNs. Listener port ranges need FromPort and ToPort with FromPort at most ToPort and may not share a port with another range or another listener of the accelerator, whatever the protocol (InvalidPortRangeException); ClientAffinity defaults to NONE. At most 10 listeners per accelerator and 10 endpoints per endpoint group (LimitExceededException), one endpoint group per listener and Region (EndpointGroupAlreadyExistsException); EndpointGroupRegion must be a Region this simulator serves, so the quota of 42 endpoint groups per accelerator cannot be reached and is not checked. DeleteListener refuses a listener with endpoint groups (AssociatedEndpointGroupFoundException).",
@@ -265,34 +266,50 @@ func acceleratorUpdate(input map[string]any) error {
 var rtbFabric = &Service{
 	Model: "rtbfabric", Title: "AWS RTB Fabric", IAMPrefix: "rtbfabric", Issues: []int{246},
 	Resources: []*Resource{
-		{Kind: "requesterGateway", Shape: "GetRequesterGatewayResponse", ID: "alnum:16:rtb-gw-",
+		{Kind: rtbRequester, Shape: "GetRequesterGatewayResponse", ID: "alnum:16:rtb-gw-",
 			ARN: "arn:{partition}:rtbfabric:{region}:{account}:gateway/{id}", IDMember: "gatewayId", Limit: 20,
-			Generate: map[string]any{"status": "ACTIVE", "createdAt": "$now", "updatedAt": "$now", "activeLinksCount": 0, "totalLinksCount": 0}},
-		{Kind: "responderGateway", Shape: "GetResponderGatewayResponse", ID: "alnum:16:rtb-gw-",
+			Generate: map[string]any{"status": "ACTIVE", "createdAt": "$now", "updatedAt": "$now"}},
+		{Kind: rtbResponder, Shape: "GetResponderGatewayResponse", ID: "alnum:16:rtb-gw-",
 			ARN: "arn:{partition}:rtbfabric:{region}:{account}:gateway/{id}", IDMember: "gatewayId", Limit: 20,
-			Generate: map[string]any{"status": "ACTIVE", "createdAt": "$now", "updatedAt": "$now", "activeLinksCount": 0, "totalLinksCount": 0, "inboundLinksCount": 0}},
+			Generate: map[string]any{"status": "ACTIVE", "createdAt": "$now", "updatedAt": "$now", "inboundLinksCount": 0}},
+		// Limit is the documented default quota of links created from one gateway.
+		{Kind: rtbLink, Shape: "GetLinkResponse", Summary: "ListLinksResponseStructure", Parent: rtbRequester, AlsoParent: rtbResponder, ParentMember: "gatewayId",
+			ID: "alnum:16:link-", ARN: "arn:{partition}:rtbfabric:{region}:{account}:gateway/{parent}/link/{id}", IDMember: "linkId", Limit: 2,
+			Beside: []string{"httpResponderAllowed"}, At: rtbLinkAt,
+			Generate: map[string]any{"gatewayId": "$parentId", "direction": "REQUEST", "status": "REQUESTED", "createdAt": "$now", "updatedAt": "$now"}},
 	},
 	Ops: []Op{
 		{Name: "CreateRequesterGateway", Kind: Create, Resource: "requesterGateway"},
-		{Name: "GetRequesterGateway", Kind: Read, Resource: "requesterGateway", Lookup: "gatewayId"},
+		{Name: "GetRequesterGateway", Kind: Read, Resource: "requesterGateway", Lookup: "gatewayId", Handle: rtbGateway, Described: true},
 		{Name: "ListRequesterGateways", Kind: List, Resource: "requesterGateway", ListValue: "gatewayId"},
 		{Name: "UpdateRequesterGateway", Kind: Update, Resource: "requesterGateway", Lookup: "gatewayId", Fields: []string{"description"},
 			Accept: []string{"clientToken"}, Touch: []string{"updatedAt"}},
 		{Name: "DeleteRequesterGateway", Kind: Delete, Resource: "requesterGateway", Lookup: "gatewayId", Set: map[string]any{"status": "DELETED"}},
 		{Name: "CreateResponderGateway", Kind: Create, Resource: "responderGateway"},
-		{Name: "GetResponderGateway", Kind: Read, Resource: "responderGateway", Lookup: "gatewayId"},
+		{Name: "GetResponderGateway", Kind: Read, Resource: "responderGateway", Lookup: "gatewayId", Handle: rtbGateway, Described: true},
 		{Name: "ListResponderGateways", Kind: List, Resource: "responderGateway", ListValue: "gatewayId"},
 		{Name: "UpdateResponderGateway", Kind: Update, Resource: "responderGateway", Lookup: "gatewayId",
 			Fields: []string{"domainName", "port", "protocol", "trustStoreConfiguration", "managedEndpointConfiguration", "description"},
 			Accept: []string{"clientToken"}, Touch: []string{"updatedAt"}},
 		{Name: "DeleteResponderGateway", Kind: Delete, Resource: "responderGateway", Lookup: "gatewayId", Set: map[string]any{"status": "DELETED"}},
+		{Name: "CreateLink", Kind: Create, Resource: rtbLink, Parent: "gatewayId", AuthorizeResource: rtbAnyResource, Check: rtbNoMasking, Record: rtbRequestLink},
+		{Name: "GetLink", Kind: Read, Resource: rtbLink, Parent: "gatewayId", Lookup: "linkId"},
+		{Name: "ListLinks", Kind: List, Resource: rtbLink, Parent: "gatewayId", AuthorizeResource: rtbAnyResource},
+		{Name: "AcceptLink", Kind: Update, Resource: rtbLink, Parent: "gatewayId", Lookup: "linkId", Fields: []string{"attributes", "logSettings"}, Touch: []string{"updatedAt"},
+			Set: map[string]any{"status": "ACTIVE"}, Check: rtbNoMasking, CheckUpdate: rtbAnswerable, Record: rtbAnswerLink},
+		{Name: "RejectLink", Kind: Update, Resource: rtbLink, Parent: "gatewayId", Lookup: "linkId", Touch: []string{"updatedAt"},
+			Set: map[string]any{"status": "REJECTED"}, CheckUpdate: rtbAnswerable, Record: rtbAnswerLink},
+		{Name: "UpdateLink", Kind: Update, Resource: rtbLink, Parent: "gatewayId", Lookup: "linkId", Fields: []string{"logSettings"}, Touch: []string{"updatedAt"}},
+		{Name: "DeleteLink", Kind: Delete, Resource: rtbLink, Parent: "gatewayId", Lookup: "linkId", Set: map[string]any{"status": "DELETED"}, Record: rtbUnlink},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Requester and responder gateways are ACTIVE configuration metadata: VPC, subnet, security group, Auto Scaling group, EKS endpoint and trust store settings are stored without checking them, no network interface or endpoint is created, no domain name is assigned to a requester gateway and no bid request is accepted or forwarded.",
-		"Links, inbound and outbound external links and link module flows are not implemented, so link counts stay 0; CreateLink, AcceptLink, CreateInboundExternalLink and their other operations return UnknownOperationException with HTTP 501. Update client tokens are accepted but not recorded.",
+		"Requester and responder gateways are ACTIVE configuration metadata: VPC, subnet, security group, Auto Scaling group, EKS endpoint and trust store settings are stored without checking them, no network interface or endpoint is created and no domain name is assigned to a requester gateway. A gateway that still has links cannot be deleted (ValidationException). Update client tokens are accepted but not recorded.",
+		"A requester gateway requests a link to a responder gateway of the same Region and account (REQUESTED); the responder gateway accepts (ACTIVE) or rejects it (REJECTED), once. Both gateways see the link under one link ID with their own ARN, tags, attributes and log settings, and deleting it from either side removes it from both. A request nobody answered in 7 days times out; the simulator reports it FAILED, a status AWS does not document for it. A gateway creates at most 2 links, the documented default quota (ServiceQuotaExceededException, HTTP 402). Log settings are stored and no log is delivered; responderErrorMasking is refused with ValidationException.",
+		"POST /_rtbfabric/{Region}/{requester gateway ID}/link/{link ID}/{path}, sent with X-Simulator-Service: rtbfabric, is the simulator's form of the gateway URL inside the VPC. A bid request crosses an ACTIVE link to the one responder endpoint the simulator can call: a responder gateway with protocol HTTP whose domainName is the DNS name of a local Application Load Balancer of the Region and whose port is one of its HTTP listeners, on a link created with httpResponderAllowed true. The load balancer answers with its fixed response or its registered Lambda function. The responder has 1.5 seconds, the documented limit, not counting the start of a function's interpreter; then the answer is HTTP 408, and HTTP 503 when the request cannot be delivered. The request body holds at most 256 KiB.",
+		"Not implemented, UnknownOperationException with HTTP 501: UpdateLinkModuleFlow (modules) and the inbound and outbound external link operations. The pinned API version has no link routing rules, link timeout setting or link flows. HTTPS responders, Auto Scaling group and EKS endpoints receive no bid request.",
 	},
 }
 
@@ -309,11 +326,11 @@ var vpcLattice = &Service{
 	Resources: []*Resource{
 		{Kind: "serviceNetwork", Shape: "GetServiceNetworkResponse", Summary: "ServiceNetworkSummary", ID: "alnum:17:sn-",
 			ARN: "arn:{partition}:vpc-lattice:{region}:{account}:servicenetwork/{id}", ARNMember: "arn", NameMember: "name", IDMember: "id", Unique: true, Limit: 50,
-			IdentityOnly: true, TagOnCreate: "TagResource",
+			IdentityOnly: true, TagOnCreate: "TagResource", Shareable: &Shareable{Type: "vpc-lattice:ServiceNetwork", Action: "vpc-lattice:PutResourcePolicy"},
 			Generate: latticeTimes(map[string]any{"authType": "NONE", "numberOfAssociatedVPCs": 0, "numberOfAssociatedServices": 0, "numberOfAssociatedResourceConfigurations": 0})},
 		{Kind: "service", Shape: "GetServiceResponse", Summary: "ServiceSummary", ID: "alnum:17:svc-",
 			ARN: "arn:{partition}:vpc-lattice:{region}:{account}:service/{id}", ARNMember: "arn", NameMember: "name", IDMember: "id", Unique: true, Limit: 2000,
-			IdentityOnly: true, TagOnCreate: "TagResource",
+			IdentityOnly: true, TagOnCreate: "TagResource", Shareable: &Shareable{Type: "vpc-lattice:Service", Action: "vpc-lattice:PutResourcePolicy"},
 			Cascade: true, Generate: latticeTimes(map[string]any{"authType": "NONE", "status": "ACTIVE"})},
 		{Kind: "listener", Shape: "GetListenerResponse", Summary: "ListenerSummary", Parent: "service", ParentMember: "serviceId", ID: "alnum:17:listener-",
 			ARN: "arn:{partition}:vpc-lattice:{region}:{account}:service/{parent}/listener/{id}", ARNMember: "arn", NameMember: "name", IDMember: "id", Unique: true, Limit: 2,
@@ -506,7 +523,7 @@ func networkDevice(input map[string]any) error {
 }
 
 var appSync = &Service{
-	Model: "appsync", Title: "AWS AppSync", IAMPrefix: "appsync", Issues: []int{148},
+	Model: "appsync", Title: "AWS AppSync", IAMPrefix: "appsync", Issues: []int{148}, Preflight: (*request).appSyncPreflight,
 	Resources: []*Resource{
 		{Kind: "graphqlApi", Shape: "GraphqlApi", ID: "alnum:26", ARN: "arn:{partition}:appsync:{region}:{account}:apis/{id}",
 			ARNMember: "arn", NameMember: "name", IDMember: "apiId", Limit: 50, Cascade: true, TagOnCreate: "TagResource",
@@ -514,6 +531,8 @@ var appSync = &Service{
 				"introspectionConfig": "ENABLED", "queryDepthLimit": 0, "resolverCountLimit": 0}},
 		{Kind: "dataSource", Shape: "DataSource", Parent: "graphqlApi", ID: "name", ARN: "arn:{partition}:appsync:{region}:{account}:apis/{parent}/datasources/{name}",
 			ARNMember: "dataSourceArn", NameMember: "name", Unique: true, Limit: 50},
+		{Kind: "apiKey", Shape: "ApiKey", Parent: "graphqlApi", ID: "alnum:26:da2-", ARN: "arn:{partition}:appsync:{region}:{account}:apis/{parent}/apikeys/{id}",
+			IDMember: "id", Limit: 50},
 		{Kind: "api", Shape: "Api", ID: "alnum:26", ARN: "arn:{partition}:appsync:{region}:{account}:apis/{id}",
 			ARNMember: "apiArn", NameMember: "name", IDMember: "apiId", Limit: 25, Cascade: true, TagOnCreate: "TagResource", Generate: map[string]any{"created": "$now", "xrayEnabled": false}},
 		{Kind: "channelNamespace", Shape: "ChannelNamespace", Parent: "api", ParentMember: "apiId", ID: "name",
@@ -535,6 +554,11 @@ var appSync = &Service{
 		{Name: "UpdateDataSource", Kind: Update, Resource: "dataSource", Parent: "apiId", Lookup: "name", Check: appSyncDataSource,
 			Fields: appSyncDataSourceFields, Merged: appSyncReplaceDataSource, CheckUpdate: appSyncDataSourceUpdate},
 		{Name: "DeleteDataSource", Kind: Delete, Resource: "dataSource", Parent: "apiId", Lookup: "name", CheckDelete: appSyncDataSourceInUse},
+		{Name: "CreateApiKey", Kind: Create, Resource: "apiKey", Parent: "apiId", AuthorizeResource: appSyncKeyOwner, Record: appSyncKeyValidity},
+		{Name: "ListApiKeys", Kind: List, Resource: "apiKey", Parent: "apiId", AuthorizeResource: appSyncKeyOwner},
+		{Name: "UpdateApiKey", Kind: Update, Resource: "apiKey", Parent: "apiId", Lookup: "id", Fields: []string{"description", "expires"},
+			AuthorizeResource: appSyncKeyOwner, Record: appSyncKeyValidity},
+		{Name: "DeleteApiKey", Kind: Delete, Resource: "apiKey", Parent: "apiId", Lookup: "id", AuthorizeResource: appSyncKeyOwner},
 		{Name: "StartSchemaCreation", Kind: Native, Handle: appSyncStartSchema},
 		{Name: "GetSchemaCreationStatus", Kind: Native, Handle: appSyncSchemaStatus},
 		{Name: "GetIntrospectionSchema", Kind: Native, Handle: appSyncIntrospection, Check: appSyncIntrospectionCheck},
@@ -559,13 +583,15 @@ var appSync = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"GraphQL APIs, schemas, data sources, resolvers, Event APIs and channel namespaces are configuration metadata: no GraphQL, real-time or event endpoint is served (uris and dns are not returned), no query, mutation, subscription, publish, mapping template, resolver code or handler code runs, and Cognito user pools, OIDC issuers, Lambda authorizers, roles, log groups and data source targets are stored without contacting or checking them. A resolver path can be created, configured, read and deleted, but not queried.",
-		"StartSchemaCreation parses the definition before it answers and returns the final status, SUCCESS or FAILED, never PROCESSING; GetSchemaCreationStatus returns that status with details, or NOT_APPLICABLE before the first attempt. The simulator checks the type-system grammar of the GraphQL specification and these rules: no user-defined scalars and no object type name starting with AWS (AWS AppSync Developer Guide, Scalar types in GraphQL); the default GraphQL scalars and the nine AWS scalars of that page are the only scalars; type, field, argument, enum value and union member names are unique and do not start with two underscores; every named type is defined and is used in a position of its kind (input or output); interfaces and union members exist; object, interface and input types have fields; a query root operation type exists and root types are distinct object types. Directive names and arguments, interface conformance and default value types are not checked, type system extensions are refused, and rules AWS applies beyond these are not known to the simulator. A document is bounded by the 256 KiB request body (the AWS quota is 1 MB), 100000 tokens and 32 levels of nesting.",
+		"GraphQL APIs, schemas, data sources, resolvers, Event APIs and channel namespaces are configuration metadata: uris and dns are not returned, no real-time or event endpoint is served, no subscription, publish, mapping template, resolver code or handler code runs, and Cognito user pools, OIDC issuers, Lambda authorizers and log groups are stored without contacting or checking them.",
+		"POST /_appsync/{region}/{apiId}/graphql on the simulator port answers GraphQL queries and mutations with direct Lambda resolvers: AWS_LAMBDA data sources without mapping templates (blank ones count as absent), code, maxBatchSize, cachingConfig or syncConfig, run in the native Lambda store with the service role of the data source (it must trust appsync.amazonaws.com and allow lambda:InvokeFunction). A request whose operation can reach any other resolver, a subscription, introspection fields, PRIVATE and MERGED APIs answer HTTP 501 before a function runs. A request with the x-api-key header uses API_KEY, any other one AWS_IAM with the simulator identity, which needs appsync:GraphQL on each root field; the other authorization modes are not served. Simulator bounds: 256 KiB per request and per function event, 75 nested selection sets, 32 levels of input values with their defaults, 524288 steps to check an operation (32 for each field to resolve after expanding fragments) and a 5 MiB response.",
+		"An API key lasts 7 days by default and 1 to 365 days on request, rounded down to the hour; an expired key authorizes nothing. The simulator reports deletes (60 days after expires) but keeps the key until DeleteApiKey. The 51st key of an API answers LimitExceededException with HTTP 429. API key operations authorize their action on the ARN of the GraphQL API and do not serve Event APIs.",
+		"StartSchemaCreation parses the definition before it answers and returns the final status, SUCCESS or FAILED, never PROCESSING; GetSchemaCreationStatus returns that status with details, or NOT_APPLICABLE before the first attempt. The simulator checks the type-system grammar of the GraphQL specification and these rules: no user-defined scalars and no object type name starting with AWS (AWS AppSync Developer Guide, Scalar types in GraphQL); the default GraphQL scalars and the nine AWS scalars of that page are the only scalars; type, field, argument, enum value and union member names are unique and do not start with two underscores; every named type is defined and is used in a position of its kind (input or output); interfaces and union members exist; object, interface and input types have fields; no input field default contains itself; a query root operation type exists and root types are distinct object types. Directive names and arguments, interface conformance and default value types are not checked, type system extensions are refused, and rules AWS applies beyond these are not known to the simulator. A document is bounded by the 256 KiB request body (the AWS quota is 1 MB), 100000 tokens and 32 levels of nesting.",
 		"A FAILED attempt keeps the last accepted definition and every resolver; a definition that no longer defines a field with a resolver is FAILED (a simulator rule: the AWS behaviour was not verified). GetIntrospectionSchema returns the accepted definition byte for byte in SDL format only: format JSON and includeDirectives false answer ValidationException with HTTP 400, and an API without an accepted definition answers NotFoundException. Schemas and resolvers of a MERGED API answer BadRequestException or NotFoundException because merged API associations are not implemented.",
 		"Only UNIT resolvers are stored: kind PIPELINE and pipelineConfig answer BadRequestException because functions are not implemented. CreateResolver and UpdateResolver need an object type and field of the accepted schema and an existing data source (NotFoundException otherwise; the API reference does not say when AWS returns it), code together with runtime APPSYNC_JS 1.0.0, both VTL mapping templates unless the data source is AWS_LAMBDA or code is given, cachingConfig.ttl of 1 to 3600 and at most 25 caching keys that are entries of $context.arguments, $context.source or $context.identity; U+0000 is refused in templates, code and every other stored text member of the AppSync write operations. A second resolver on a field answers BadRequestException. UpdateResolver replaces the resolver. ListResolvers pages by maxResults (0 to 25; omitted or 0 gives 25, a simulator rule: the model states no default) and returns an empty list for a type without resolvers. A GraphQL API stores at most 200 resolvers (a simulator bound; the AWS quota table names none).",
-		"UpdateDataSource replaces the data source and is refused while a resolver that uses it would lose required mapping templates; DeleteDataSource is refused with BadRequestException while a resolver uses the data source (simulator rules: the AWS behaviour was not verified). A write whose row another request changed between its read and its write answers ConcurrentModificationException (HTTP 409) and writes nothing. Schema and resolver operations authorize their one IAM action on resource * (the service authorization reference lists no resource type and no dependent action for them). CreateGraphqlApi, UpdateGraphqlApi, CreateDataSource, UpdateDataSource, CreateApi and UpdateApi also check iam:PassRole on each role ARN they pass (logConfig.cloudWatchLogsRoleArn, mergedApiExecutionRoleArn, serviceRoleArn, eventConfig.logConfig.cloudWatchLogsRoleArn), with no iam:PassedToService value, and CreateGraphqlApi, CreateApi and CreateChannelNamespace with tags check appsync:TagResource on the new resource; the dependent lambda:PassNetworkConnector is not checked because no member of the pinned model names a network connector. Tag keys follow the whole model TagKey pattern, including the aws: prefix rule (BadRequestException). Schema and resolver operations identify the API by apiId only; the data source and channel namespace operations also accept the API name in apiId.",
-		"Types, functions, API keys, caches, custom domain names, environment variables, merged API associations, data source introspection, EvaluateCode and EvaluateMappingTemplate return UnknownOperationException with HTTP 501.",
-		"Each authentication type needs its own configuration (user pool, OpenID Connect or Lambda authorizer), merged APIs need mergedApiExecutionRoleArn, and each data source type needs exactly its own configuration. UpdateGraphqlApi changes only the supplied members. Deleting a GraphQL API deletes its schema, resolvers and data sources, and deleting an Event API deletes its channel namespaces. ListGraphqlApis refuses owner. A Region holds at most 50 GraphQL APIs (the documented quota); one more answers LimitExceededException with HTTP 429.",
+		"UpdateDataSource replaces the data source and is refused while a resolver that uses it would lose required mapping templates; DeleteDataSource is refused with BadRequestException while a resolver uses the data source (simulator rules: the AWS behaviour was not verified). A write whose row another request changed between its read and its write answers ConcurrentModificationException (HTTP 409) and writes nothing. Schema and resolver operations authorize their one IAM action on resource * (the service authorization reference lists no resource type and no dependent action for them). CreateGraphqlApi, UpdateGraphqlApi, CreateDataSource, UpdateDataSource, CreateApi and UpdateApi also check iam:PassRole on each role ARN they pass (logConfig.cloudWatchLogsRoleArn, mergedApiExecutionRoleArn, serviceRoleArn, eventConfig.logConfig.cloudWatchLogsRoleArn), with no iam:PassedToService value, and CreateGraphqlApi, CreateApi and CreateChannelNamespace with tags check appsync:TagResource on the new resource; the dependent lambda:PassNetworkConnector is not checked because no member of the pinned model names a network connector. Tag keys follow the whole model TagKey pattern, including the aws: prefix rule (BadRequestException). Schema and resolver operations identify the API by apiId only; the data source, API key and channel namespace operations also accept the API name in apiId.",
+		"Types, functions, caches, custom domain names, environment variables, merged API associations, data source introspection, EvaluateCode and EvaluateMappingTemplate return UnknownOperationException with HTTP 501.",
+		"Each authentication type needs its own configuration (user pool, OpenID Connect or Lambda authorizer), merged APIs need mergedApiExecutionRoleArn, and each data source type needs exactly its own configuration. UpdateGraphqlApi changes only the supplied members. Deleting a GraphQL API deletes its schema, resolvers, data sources and API keys, and deleting an Event API deletes its channel namespaces. ListGraphqlApis refuses owner. A Region holds at most 50 GraphQL APIs (the documented quota); one more answers LimitExceededException with HTTP 429.",
 	},
 }
 
@@ -651,6 +677,10 @@ var location = &Service{
 		{Name: "UpdatePlaceIndex", Kind: Update, Resource: "placeIndex", Lookup: "IndexName", Fields: []string{"PricingPlan", "Description", "DataSourceConfiguration"},
 			Touch: []string{"UpdateTime"}, Check: locationPricing},
 		{Name: "DeletePlaceIndex", Kind: Delete, Resource: "placeIndex", Lookup: "IndexName"},
+		{Name: "SearchPlaceIndexForText", Kind: Native, Handle: locationSearchText, Check: locationPlaceRequest},
+		{Name: "SearchPlaceIndexForPosition", Kind: Native, Handle: locationSearchPosition, Check: locationPlaceRequest},
+		{Name: "SearchPlaceIndexForSuggestions", Kind: Native, Handle: locationSearchSuggestions, Check: locationPlaceRequest},
+		{Name: "GetPlace", Kind: Native, Handle: locationGetPlace, Check: locationPlaceRequest},
 		{Name: "CreateRouteCalculator", Kind: Create, Resource: "routeCalculator", Check: locationProvider},
 		{Name: "DescribeRouteCalculator", Kind: Read, Resource: "routeCalculator", Lookup: "CalculatorName"},
 		{Name: "ListRouteCalculators", Kind: List, Resource: "routeCalculator"},
@@ -689,7 +719,8 @@ var location = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceArn"},
 	},
 	Bounds: []string{
-		"Maps, place indexes and route calculators are configuration metadata: no map tile, style descriptor, glyph, sprite, geocode, place, route or route matrix is produced, because that needs map data from Esri, HERE, Grab or Open Data that the simulator does not have; no data provider is contacted and KMS keys are stored without checks. GetMapTile, GetMapStyleDescriptor, GetMapGlyphs, GetMapSprites, SearchPlaceIndexForText, SearchPlaceIndexForPosition, SearchPlaceIndexForSuggestions, GetPlace, CalculateRoute and CalculateRouteMatrix return UnknownOperationException with HTTP 501, as do ForecastGeofenceEvents, VerifyDevicePosition and the API key operations.",
+		"Maps and route calculators are configuration metadata: no map tile, style descriptor, glyph, sprite, route or route matrix is produced, because that needs map data from Esri, HERE, Grab or Open Data that the simulator does not have; no data provider is contacted and KMS keys are stored without checks. GetMapTile, GetMapStyleDescriptor, GetMapGlyphs, GetMapSprites, CalculateRoute and CalculateRouteMatrix return UnknownOperationException with HTTP 501, as do ForecastGeofenceEvents, VerifyDevicePosition and the API key operations.",
+		"SearchPlaceIndexForText, SearchPlaceIndexForPosition, SearchPlaceIndexForSuggestions and GetPlace answer with the places that the team operator supplied at POST /_simulator/v1/location/places, a control for the administrator token that is not an AWS API (at most 1 MiB and 1,000 places, the same for every place index and Region). They are never places of Esri, HERE or Grab: DataSource in the Summary, a supplemental category of every place and the PlaceId say SimulatorOperatorData. Until places are supplied a search answers ValidationException with the reason Other, not an empty list. A text finds the places that have at least half of its words, in any language, and Relevance is that share; suggestions also take the beginnings of words. The nearest place comes first among equals. This rule is the simulator's own: spelling mistakes are not corrected. Which members and category filters an index has follows the documentation of its data provider. Suggestions refuse an index with the IntendedUse Storage, and GetPlace a Grab index with it. The key parameter is refused.",
 		"Map styles must name the Esri, HERE, Grab or Open Data provider, which is reported as DataSource; place indexes and route calculators accept the Esri, Grab and Here data sources. PricingPlan is no longer used: it is reported as RequestBasedUsage, the only value accepted. UpdateMap refuses ConfigurationUpdate. Resource quotas follow the Amazon Location quotas page: 40 maps, 40 place indexes, 40 route calculators, 500 trackers and 1,500 geofence collections per Region (ServiceQuotaExceededException). A create that carries Tags is also authorized as geo:TagResource on the new resource.",
 		"Geofences are stored natively: PutGeofence, BatchPutGeofence (up to 10 entries, each refused alone as ValidationError), GetGeofence (Status ACTIVE, geometry as stored), ListGeofences (ordered by GeofenceId, MaxResults 1-100, default 100, NextToken) and BatchDeleteGeofence (ResourceNotFoundError for a missing ID); DescribeGeofenceCollection reports GeofenceCount. Polygon and MultiPolygon follow the documented rules (closed rings of 4 or more vertices, counter-clockwise exterior and clockwise interior rings, no ring that touches, crosses or intersects itself, interior rings inside the exterior and not nested, at most 1,000 vertices, at most 5 crossing edges per MultiPolygon edge) and Circle a radius above 0 and up to 100,000 m; positions must be WGS 84 longitude -180..180 and latitude -90..90. Geobuf is refused with ValidationException because the simulator does not decode it. The 50,000 geofences per collection quota and the simulator's 16 MiB budget of stored geometry and properties per team answer ValidationException.",
 		"Evaluation is local: a polygon holds a position on or inside its exterior ring and outside its holes, tested in the plane of longitude and latitude degrees; a circle holds a position whose haversine distance on a 6,371,008.8 m sphere is at most its radius. These are the simulator's rules; AWS does not document its own. BatchEvaluateGeofences and BatchUpdateDevicePosition on a tracker linked by AssociateTrackerConsumer compare the geofences that hold a position with those the device was last observed within, kept for 30 days after its most recent update, and record an EXIT for each geofence left and an ENTER for each geofence entered; a geofence deleted since is forgotten without an event. Events are not published to EventBridge (the simulator routes only custom event buses): they are kept in the documented EventBridge event shape, the last 1,000 per Region, and listed newest first (at most 100) at /_simulator/v1/location/{region}/events for the team operator. A tracker with EventBridgeEnabled also records a Location Device Position Event for each stored position.",
@@ -703,8 +734,12 @@ var location = &Service{
 var locationStyleProviders = []string{"Esri", "Here", "Grab", "OpenData"}
 
 // locationPricing accepts only RequestBasedUsage, the one value the
-// official API still allows for its unused pricing plan.
+// official API still allows for its unused pricing plan, and completes the
+// data storage option of a place index with the documented default.
 func locationPricing(input map[string]any) error {
+	if option, ok := input["DataSourceConfiguration"].(map[string]any); ok && option["IntendedUse"] == nil {
+		option["IntendedUse"] = "SingleUse"
+	}
 	if plan, ok := input["PricingPlan"]; ok && plan != "RequestBasedUsage" {
 		return Failure("ValidationException", "PricingPlan is no longer used; the only allowed value is RequestBasedUsage.")
 	}
@@ -747,6 +782,11 @@ var deviceFarm = &Service{
 			ARNMember: "arn", NameMember: "name", Limit: 50, IdentityOnly: true, Cascade: true, Generate: map[string]any{"defaultJobTimeoutMinutes": 150, "created": "$now"}},
 		{Kind: "devicePool", Shape: "DevicePool", ID: "uuid", Parent: "project", ARN: "arn:{partition}:devicefarm:{region}:{account}:devicepool:{parent}/{id}",
 			ARNMember: "arn", NameMember: "name", Limit: dfPoolsPerProject},
+		{Kind: "upload", Shape: "Upload", ID: "uuid", Parent: "project", ARN: "arn:{partition}:devicefarm:{region}:{account}:upload:{parent}/{id}",
+			ARNMember: "arn", NameMember: "name", Limit: 100, Generate: map[string]any{"created": "$now", "status": "INITIALIZED", "category": "PRIVATE"}},
+		{Kind: "run", Shape: "Run", ID: "uuid", Parent: "project", ARN: "arn:{partition}:devicefarm:{region}:{account}:run:{parent}/{id}",
+			ARNMember: "arn", NameMember: "name", Limit: 100, Aliases: map[string]string{"appArn": "appUpload"}, At: dfRunAt, Generate: dfRunGenerated,
+			Beside: []string{"test", "configuration", "executionConfiguration", "deviceSelectionConfiguration"}},
 		{Kind: "instanceProfile", Shape: "InstanceProfile", ID: "uuid", ARN: "arn:{partition}:devicefarm:{region}:{account}:instanceprofile:{id}",
 			ARNMember: "arn", NameMember: "name", Limit: 50, Generate: map[string]any{"packageCleanup": false, "rebootAfterUse": true, "excludeAppPackagesFromCleanup": []any{}}},
 		{Kind: "testGridProject", Shape: "TestGridProject", ID: "uuid", ARN: "arn:{partition}:devicefarm:{region}:{account}:testgrid-project:{id}",
@@ -760,7 +800,19 @@ var deviceFarm = &Service{
 		{Name: "ListProjects", Kind: List, Resource: "project", Filters: map[string]string{"arn": "arn"}},
 		{Name: "UpdateProject", Kind: Update, Resource: "project", Lookup: "arn",
 			Fields: []string{"name", "defaultJobTimeoutMinutes", "vpcConfig", "environmentVariables", "executionRoleArn"}},
-		{Name: "DeleteProject", Kind: Delete, Resource: "project", Lookup: "arn"},
+		{Name: "DeleteProject", Kind: Delete, Resource: "project", Lookup: "arn", CheckInUse: dfDeleteProject},
+		{Name: "CreateUpload", Kind: Create, Resource: "upload", Parent: "projectArn", Check: dfUploadRequest, AuthorizeEach: dfNamed("projectArn")},
+		{Name: "GetUpload", Kind: Read, Resource: "upload", EveryParent: true, Lookup: "arn"},
+		{Name: "ListUploads", Kind: List, Resource: "upload", Parent: "arn", AuthorizeEach: dfNamed("arn"), Filters: map[string]string{"type": "type"}},
+		{Name: "DeleteUpload", Kind: Delete, Resource: "upload", EveryParent: true, Lookup: "arn"},
+		{Name: "ScheduleRun", Kind: Create, Resource: "run", Parent: "projectArn", Check: dfRunRequest, Record: dfSchedule, PassRoles: []string{"configuration.executionRoleArn"},
+			AuthorizeEach: dfNamed("projectArn", "devicePoolArn", "appArn", "test.testPackageArn", "test.testSpecArn", "configuration.extraDataPackageArn", "configuration.auxiliaryApps[]")},
+		{Name: "GetRun", Kind: Read, Resource: "run", EveryParent: true, Lookup: "arn"},
+		{Name: "ListRuns", Kind: List, Resource: "run", Parent: "arn", AuthorizeEach: dfNamed("arn")},
+		{Name: "StopRun", Kind: Update, Resource: "run", EveryParent: true, Lookup: "arn", CheckReplacement: dfStoppable,
+			Set: map[string]any{"status": "COMPLETED", "result": "STOPPED", "stopped": "$now", "message": dfRunStopped}},
+		{Name: "DeleteRun", Kind: Delete, Resource: "run", EveryParent: true, Lookup: "arn", CheckInUse: dfDeleteRun},
+		{Name: "ListJobs", Kind: Native, Handle: (*request).dfListJobs},
 		{Name: "CreateDevicePool", Kind: Native, Handle: (*request).deviceFarmOperation},
 		{Name: "GetDevicePool", Kind: Native, Handle: (*request).deviceFarmOperation},
 		{Name: "ListDevicePools", Kind: Native, Handle: (*request).deviceFarmOperation},
@@ -783,14 +835,18 @@ var deviceFarm = &Service{
 		{Name: "UpdateVPCEConfiguration", Kind: Update, Resource: "vpceConfiguration", Lookup: "arn",
 			Fields: []string{"vpceConfigurationName", "vpceServiceName", "serviceDnsName", "vpceConfigurationDescription"}},
 		{Name: "DeleteVPCEConfiguration", Kind: Delete, Resource: "vpceConfiguration", Lookup: "arn"},
-		{Name: "TagResource", Kind: Tag, Lookup: "ResourceARN"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceARN"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN"},
+		{Name: "TagResource", Kind: Tag, Lookup: "ResourceARN", Check: dfTaggable},
+		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceARN", Check: dfTaggable},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "ResourceARN", Check: dfTaggable},
 	},
 	Bounds: []string{
-		"AWS Device Farm has one API endpoint, in us-west-2 (\"AWS Device Farm endpoints and quotas\"); a request signed for another Region is refused with ArgumentException before it is authorized (a simulator choice of error). Project rows an earlier release stored in another Region are kept in the database but not served. Projects, instance profiles, Selenium test grid projects and VPC endpoint configurations are configuration metadata: no device, device slot, remote access session or test grid session exists, no test runs, no Selenium endpoint is served and no VPC endpoint service is contacted. Projects are looked up by ARN only, and DeleteProject also deletes the project's device pools and their tags.",
+		"AWS Device Farm has one API endpoint, in us-west-2 (\"AWS Device Farm endpoints and quotas\"); a request signed for another Region is refused with ArgumentException before it is authorized (a simulator choice of error). Project rows an earlier release stored in another Region are kept in the database but not served. Projects, instance profiles, Selenium test grid projects and VPC endpoint configurations are configuration metadata: no device, device slot, remote access session or test grid session exists, no test is executed, no Selenium endpoint is served and no VPC endpoint service is contacted. Projects are looked up by ARN only. DeleteProject refuses a project with an active run (ArgumentException) and otherwise also deletes the project's device pools, uploads, stored files and runs, with their tags.",
 		"Device pools are stored per project and looked up only by their own ARN (devicepool:<project id>/<pool id>). CreateDevicePool and ListDevicePools are authorized on the project ARN, the other pool operations on the pool ARN, as the service authorization reference lists. Each rule needs attribute, operator and value (a simulator choice), and the operator must be one the model's documentation lists for the attribute; names, rule values and descriptions may not hold control characters (a description may hold tabs and line breaks); these refusals are ArgumentException. UpdateDevicePool replaces the whole rule list when rules is given, and refuses maxDevices together with clearMaxDevices (whatever its value); clearMaxDevices true removes maxDevices. Every pool is PRIVATE: the simulator holds no curated pool, so ListDevicePools with type CURATED returns an empty list. A project holds at most 100 pools and ListDevicePools returns pages of 50 with nextToken; AWS documents neither number, so both are simulator choices (LimitExceededException).",
-		"No device fleet exists, so a pool's rules and maxDevices are stored and returned but never evaluated and no device is ever selected. Runs need devices and uploads need a presigned Amazon S3 upload URL and package processing, which the simulator does not have: ScheduleRun, GetRun, ListRuns, StopRun, DeleteRun, CreateUpload, GetUpload, ListUploads, UpdateUpload, DeleteUpload, GetDevicePoolCompatibility, ListDevices, GetDevice, network profiles, GetAccountSettings, the offering APIs, CreateTestGridUrl and the other job, suite, test, artifact and session APIs return UnknownOperationException with HTTP 501.",
+		"CreateUpload returns an INITIALIZED upload whose url is an address of this simulator in place of a presigned Amazon S3 URL. An HTTP PUT with the file, within 24 hours and once, stores the bytes; GET returns them. The url carries no authority: like every request it needs the simulator token, and the PUT is authorized as devicefarm:CreateUpload on the project, the GET as devicefarm:GetUpload on the upload. The Content-Type of the PUT is not compared with contentType. A file holds at most 8 MiB and all files together 64 MiB (simulator bounds; AWS documents 4 GB for an app).",
+		"The simulator processes a file while it answers the PUT, so PROCESSING is never reported. It reads only the names in the archive (AndroidManifest.xml in an .apk; Payload, the .app directory and Info.plist in an .ipa; the dependency-jars, tests, .xctest and similar entries of each test package) or the outline of a YAML test spec (version 0.1 and the four phase names). The upload is SUCCEEDED, or FAILED with a message; for an archive it starts with a code named as in the AWS troubleshooting guide. Contents are not parsed: signatures, manifest and Info.plist values, class files and Python dependencies are not checked, and metadata is never returned. Names must end with .apk for ANDROID_APP, .ipa for IOS_APP, .yml or .yaml for a test spec, .apk or .zip for INSTRUMENTATION_TEST_PACKAGE, .ipa or .zip for XCTEST_UI_TEST_PACKAGE and .zip otherwise. WEB_APP and the Calabash, UI Automation and UI Automator types, which the API reference no longer lists, are ArgumentException.",
+		"No device exists, so no run ever starts. ScheduleRun checks its uploads (SUCCEEDED, of this project and of the type the test needs), device pool, VPC endpoint configurations and settings, then stores a run that is PENDING_DEVICE with result PENDING. After 5 minutes on the simulator clock (a simulator choice) it is COMPLETED with result ERRORED and a message that no device exists and no test ran; StopRun ends it earlier with result STOPPED. No run is ever PASSED, has a start time, counts a test or uses device minutes; totalJobs is 0, matchedDevicesCount is 0 and ListJobs returns an empty list for a run that exists. DeleteRun refuses an active run, and StopRun a run that ended (ArgumentException).",
+		"ScheduleRun needs exactly one of devicePoolArn and deviceSelectionConfiguration, an appArn except for APPIUM_WEB tests, which refuse it, and a testPackageArn except for BUILTIN_FUZZ. networkProfileArn, reserved for internal use, and environment variables that start with DEVICEFARM_ are refused. The run's executionRoleArn, environmentVariables and jobTimeoutMinutes replace those of the project. Other settings (locale, location, radios, proxy, artifact paths, test filter and parameters, extra data, auxiliary apps, clean-up and video options) are stored and have no effect, and those that the Run shape does not have are not returned. A project holds at most 100 uploads and 100 runs (simulator choices, LimitExceededException); neither expires.",
+		"A pool's rules, maxDevices and device filters are stored and returned but never evaluated. UpdateUpload, GetDevicePoolCompatibility, ListDevices, GetDevice, network profiles, GetAccountSettings, the offering APIs, CreateTestGridUrl and the other job, suite, test, artifact and session APIs return UnknownOperationException with HTTP 501.",
 		"VPC, subnet, security group and role identifiers of projects and test grid projects are stored without checks. ListTestGridProjects refuses maxResult.",
 	},
 }

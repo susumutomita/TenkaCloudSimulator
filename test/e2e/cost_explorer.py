@@ -15,8 +15,8 @@ DESTINATION = 'ce-delivered-reports'
 NAME = 'ce-observed-bytes'
 
 
-def utc_period():
-    day = datetime.now(timezone.utc).date()
+def utc_period(days_ago=0):
+    day = datetime.now(timezone.utc).date() - timedelta(days=days_ago)
     return {'Start': day.isoformat(), 'End': (day + timedelta(days=1)).isoformat()}
 
 
@@ -66,7 +66,7 @@ def capture_twice(team):
         row, = list(csv.DictReader(io.StringIO(gzip.decompress(body).decode())))
         assert row['lineItem/ResourceId'] == 'arn:aws:s3:::' + SOURCE
         assert int(row['lineItem/UsageAmount']) == len(payload)
-    return {'cePeriod': utc_period()}
+    return {'cePeriod': utc_period(), 'cePastPeriod': utc_period(days_ago=2)}
 
 
 def cleanup(team):

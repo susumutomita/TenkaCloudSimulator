@@ -287,6 +287,9 @@ func deleteDiscoveryImports(q *request, tx *sql.Tx) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		if err := keepCollectedServers(q, tx, id); err != nil {
+			return nil, err
+		}
 		var expected int64
 		if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_ads_configurations WHERE region=? AND import_id=?", q.region, id).Scan(&expected); err != nil {
 			return nil, err

@@ -49,7 +49,7 @@ def main():
             pca.import_certificate_authority_certificate(CertificateAuthorityArn=root, Certificate=root_pem)
             root_cert = x509.load_pem_x509_certificate(root_pem.encode())
 
-            # A public request has nothing to issue it.
+            # A public request without DNS validation has nothing to issue it.
             public = acm.request_certificate(DomainName='public.lab.example')['CertificateArn']
             assert acm.describe_certificate(CertificateArn=public)['Certificate']['Status'] == 'PENDING_VALIDATION'
             refused('RequestInProgressException', lambda: acm.get_certificate(CertificateArn=public), 400)

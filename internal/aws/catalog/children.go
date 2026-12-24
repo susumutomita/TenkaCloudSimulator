@@ -38,6 +38,17 @@ func bindChildren(spec *Service, model *Model, op *Op, input *Shape) error {
 	return nil
 }
 
+// childRow prepares one child of a new parent, as a create request with the
+// given input shape and members would.
+func (q *request) childRow(parent *row, kind, shape string, input map[string]any) (row, error) {
+	one := *q
+	one.op = &Op{Name: q.op.Name, Kind: Create, Resource: kind}
+	one.official = &Operation{Name: q.op.Name, Input: shape}
+	one.input, one.owner = input, parent
+	child, _, err := one.prepareCreate(0)
+	return child, err
+}
+
 // childRows prepares one child per structure of the declared request member,
 // as a create request of its own would, authorizes it and names it in parent.
 func (q *request) childRows(parent *row) ([]row, error) {
@@ -50,11 +61,7 @@ func (q *request) childRows(parent *row) ([]row, error) {
 	list := q.b.model.shape(q.b.model.shape(q.official.Input).Members[with.Member].Shape)
 	children, ids := []row{}, []any{}
 	for _, item := range items {
-		one := *q
-		one.op = &Op{Name: q.op.Name, Kind: Create, Resource: with.Kind}
-		one.official = &Operation{Name: q.op.Name, Input: list.Member.Shape}
-		one.input, one.owner = item.(map[string]any), parent
-		child, _, err := one.prepareCreate(0)
+		child, err := q.childRow(parent, with.Kind, list.Member.Shape, item.(map[string]any))
 		if err != nil {
 			return nil, err
 		}

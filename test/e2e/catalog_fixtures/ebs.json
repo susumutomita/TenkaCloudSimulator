@@ -1,0 +1,45 @@
+{
+ "client": "ebs",
+ "steps": [
+  {"op": "start_snapshot", "args": {"VolumeSize": 1, "Encrypted": true}, "error": "ValidationException", "status": 400},
+  {"op": "start_snapshot", "args": {"VolumeSize": 1, "Description": "fixture origin", "ClientToken": "fixture-origin", "Tags": [{"Key": "Name", "Value": "origin"}]}, "save": {"origin": "SnapshotId"}, "expect": {"Status": "pending", "VolumeSize": 1, "BlockSize": 524288}},
+  {"op": "start_snapshot", "args": {"VolumeSize": 1, "Description": "fixture origin", "ClientToken": "fixture-origin", "Tags": [{"Key": "Name", "Value": "origin"}]}, "expect": {"SnapshotId": "${origin}"}},
+  {"op": "start_snapshot", "args": {"VolumeSize": 2, "ClientToken": "fixture-origin"}, "error": "ConflictException", "status": 409},
+  {"op": "put_snapshot_block", "args": {"SnapshotId": "${origin}", "BlockIndex": 7, "BlockData": "${block_a}", "DataLength": 524288, "Checksum": "${sum_b}", "ChecksumAlgorithm": "SHA256"}, "error": "ValidationException", "status": 400},
+  {"op": "put_snapshot_block", "args": {"SnapshotId": "${origin}", "BlockIndex": 7, "BlockData": "${block_a}", "DataLength": 524288, "Checksum": "${sum_a}", "ChecksumAlgorithm": "SHA256"}, "expect": {"Checksum": "${sum_a}", "ResponseMetadata.HTTPStatusCode": 201}},
+  {"op": "list_snapshot_blocks", "args": {"SnapshotId": "${origin}"}, "error": "ValidationException"},
+  {"op": "complete_snapshot", "args": {"SnapshotId": "${origin}", "ChangedBlocksCount": 2}, "error": "ValidationException"},
+  {"op": "complete_snapshot", "args": {"SnapshotId": "${origin}", "ChangedBlocksCount": 1}, "expect": {"Status": "completed", "ResponseMetadata.HTTPStatusCode": 202}},
+  {"client": "ec2", "op": "create_volume", "args": {"AvailabilityZone": "us-east-1a", "SnapshotId": "${origin}", "VolumeType": "gp3", "TagSpecifications": [{"ResourceType": "volume", "Tags": [{"Key": "backup", "Value": "daily"}]}]}, "save": {"volume": "VolumeId"}, "expect": {"Size": 1, "Iops": 3000, "Throughput": 125, "State": "available"}},
+  {"client": "ec2", "op": "modify_volume", "args": {"VolumeId": "${volume}", "Size": 4, "VolumeType": "io2", "Iops": 1000}, "expect": {"VolumeModification.ModificationState": "completed", "VolumeModification.OriginalVolumeType": "gp3", "VolumeModification.TargetIops": 1000}},
+  {"client": "ec2", "op": "modify_volume", "args": {"VolumeId": "${volume}", "Size": 3}, "error": "InvalidParameterValue", "status": 400},
+  {"client": "ec2", "op": "attach_volume", "args": {"VolumeId": "${volume}", "InstanceId": "i-0123456789abcdef0", "Device": "/dev/sdf"}, "error": "UnsupportedOperation", "status": 400},
+  {"client": "ec2", "op": "create_snapshot", "args": {"VolumeId": "${volume}", "Description": "fixture second"}, "save": {"second": "SnapshotId"}, "expect": {"VolumeSize": 4, "State": "completed"}, "waiter": {"name": "snapshot_completed", "args": {"SnapshotIds": ["${second}"]}}},
+  {"client": "ec2", "op": "copy_snapshot", "args": {"SourceRegion": "us-east-1", "SourceSnapshotId": "${second}", "TagSpecifications": [{"ResourceType": "snapshot", "Tags": [{"Key": "copy", "Value": "yes"}]}]}, "save": {"copy": "SnapshotId"}, "expect": {"Tags[0].Key": "copy"}},
+  {"client": "ec2", "op": "create_tags", "args": {"Resources": ["${second}"], "Tags": [{"Key": "keep", "Value": "no"}]}},
+  {"client": "ec2", "op": "describe_volumes", "args": {"Filters": [{"Name": "tag:backup", "Values": ["dai*"]}]}, "expect": {"Volumes#count": 1, "Volumes[0].VolumeId": "${volume}", "Volumes[0].Attachments": []}},
+  {"client": "ec2", "op": "describe_snapshots", "args": {"OwnerIds": ["self"], "Filters": [{"Name": "volume-id", "Values": ["${volume}"]}]}, "expect": {"Snapshots#count": 1, "Snapshots[0].SnapshotId": "${second}", "Snapshots[0].FullSnapshotSizeInBytes": 524288, "Snapshots[0].Tags[0].Key": "keep"}},
+  {"client": "ec2", "op": "delete_snapshot", "args": {"SnapshotId": "${origin}"}},
+  {"client": "ec2", "op": "delete_volume", "args": {"VolumeId": "${volume}"}},
+  {"client": "ec2", "op": "delete_volume", "args": {"VolumeId": "${volume}"}, "error": "InvalidVolume.NotFound", "status": 400},
+  {"op": "start_snapshot", "args": {"VolumeSize": 4, "ParentSnapshotId": "${second}"}, "save": {"child": "SnapshotId"}, "expect": {"ParentSnapshotId": "${second}"}},
+  {"op": "put_snapshot_block", "args": {"SnapshotId": "${child}", "BlockIndex": 0, "BlockData": "${block_b}", "DataLength": 524288, "Checksum": "${sum_b}", "ChecksumAlgorithm": "SHA256"}},
+  {"op": "complete_snapshot", "args": {"SnapshotId": "${child}", "ChangedBlocksCount": 1, "Checksum": "${linear_b}", "ChecksumAlgorithm": "SHA256", "ChecksumAggregationMethod": "LINEAR"}, "expect": {"Status": "completed"}},
+  {"op": "list_changed_blocks", "args": {"FirstSnapshotId": "${copy}", "SecondSnapshotId": "${child}"}, "expect": {"ChangedBlocks#count": 1, "ChangedBlocks[0].BlockIndex": 0, "VolumeSize": 4}},
+  {"op": "list_snapshot_blocks", "args": {"SnapshotId": "${child}"}, "save": {"token": "Blocks[1].BlockToken"}, "expect": {"Blocks#count": 2, "Blocks[1].BlockIndex": 7}},
+  {"op": "get_snapshot_block", "args": {"SnapshotId": "${child}", "BlockIndex": 0, "BlockToken": "${token}"}, "error": "ValidationException"}
+ ],
+ "isolation": [
+  {"client": "ec2", "op": "describe_snapshots", "args": {}, "expect": {"Snapshots#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "get_snapshot_block", "args": {"SnapshotId": "${child}", "BlockIndex": 7, "BlockToken": "${token}"}, "expect": {"DataLength": 524288, "Checksum": "${sum_a}"}, "expect_saved_bytes": {"BlockData": "block_a"}}
+ ],
+ "cleanup": [
+  {"client": "ec2", "op": "delete_snapshot", "args": {"SnapshotId": "${child}"}},
+  {"client": "ec2", "op": "delete_snapshot", "args": {"SnapshotId": "${copy}"}},
+  {"client": "ec2", "op": "delete_snapshot", "args": {"SnapshotId": "${second}"}},
+  {"op": "list_snapshot_blocks", "args": {"SnapshotId": "${child}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"client": "ec2", "op": "describe_snapshots", "args": {}, "expect": {"Snapshots#count": 0}}
+ ]
+}

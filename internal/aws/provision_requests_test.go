@@ -311,7 +311,8 @@ func TestALateRequestDoesNotUndoARollback(t *testing.T) {
 	s.state = "UPDATE_ROLLBACK_IN_PROGRESS"
 	forward := time.Now().Add(-10 * time.Second).Truncate(time.Millisecond)
 	back := forward.Add(time.Second + 300*time.Microsecond)
-	s.last, s.operations = []string{"rollback", "update"}, map[string]time.Time{"rollback": back, "update": forward}
+	s.trail = []trailEvent{{int(forward.Sub(trailStart) / time.Second), trailCall("UpdateStack", "EmulatorOperator", `"responseElements":{"operationId":"update"}`)}}
+	s.operations = []fakeOperation{{"rollback", "ROLLBACK", back, time.Time{}}, {"update", "UPDATE_STACK", forward, back}, {"older", "CREATE_STACK", forward.Add(-time.Hour), forward.Add(-time.Minute)}}
 	answer := func(message string, sent time.Time) customResponse {
 		t.Helper()
 		s.answers = nil
@@ -579,7 +580,7 @@ func TestTagsThatNobodyCanCheckFailTheDeletion(t *testing.T) {
 	} {
 		s := newDeploymentStage(t)
 		s.resources = map[string]string{"Scale": listed(provision.TargetType, "UPDATE_COMPLETE", target), "ScaleTenkaTags": listed(provision.TagsType, "DELETE_IN_PROGRESS", target+"|tags")}
-		s.template, s.failing[test.operation] = test.template, test.failures
+		s.template, s.failing[test.operation], s.tagged = test.template, test.failures, map[string]string{"a": "1"}
 		got := s.send(t, map[string]any{"RequestType": "Delete", "ResponseURL": "https://" + s.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r1", "LogicalResourceId": "ScaleTenkaTags", "PhysicalResourceId": target + "|tags",
 			"ResourceType": provision.TagsType, "ResourceProperties": map[string]any{"Target": target, "Tags": []any{map[string]string{"Key": "a", "Value": "1"}}}})
 		if untagged := slices.ContainsFunc(s.scaling, func(call string) bool { return strings.HasPrefix(call, "UntagResource") }); got.Status != test.status || untagged != (test.status == "SUCCESS") || got.PhysicalResourceId != target+"|tags" {
@@ -753,13 +754,16 @@ func TestALostAnswerStillServesTheQueue(t *testing.T) {
 			return operation == "DeleteStack"
 		}
 		form := url.Values{"Action": {"DeleteStack"}, "Version": {"2010-05-15"}, "StackName": {"s"}}
-		if test.role {
-			f.secrets[key] = secret
-			grantRole(t, routes, signer{key, secret, token}, time.Now().Add(time.Hour))
-			routes.ForwardEmulatorRole(httptest.NewRecorder(), roleRequest(ctx, signer{key, secret, token}, "cloudformation", "", form.Encode(), time.Now()))
-		} else {
-			routes.Forward(httptest.NewRecorder(), operatorRequest(ctx, "cloudformation", "", form.Encode()))
-		}
+		func() {
+			defer func() { _ = recover() }() // The relay ends the connection to the client, too.
+			if test.role {
+				f.secrets[key] = secret
+				grantRole(t, routes, signer{key, secret, token}, time.Now().Add(time.Hour))
+				routes.ForwardEmulatorRole(httptest.NewRecorder(), roleRequest(ctx, signer{key, secret, token}, "cloudformation", "", form.Encode(), time.Now()))
+			} else {
+				routes.Forward(httptest.NewRecorder(), operatorRequest(ctx, "cloudformation", "", form.Encode()))
+			}
+		}()
 		f.until(t, 5*time.Second, name, func() bool { return len(f.answers) == 1 && f.answers[0].Status == "SUCCESS" && f.mfa == "ON" })
 		stop()
 	}

@@ -33,7 +33,14 @@
   {"op": "create_flow", "args": {"Name": "bad", "Source": {"Name": "s", "Protocol": "rtp", "Decryption": {"RoleArn": "arn:aws:iam::000000000000:role/r"}}}, "error": "BadRequestException"},
   {"op": "remove_flow_source", "args": {"FlowArn": "${flow}", "SourceArn": "${source}"}, "error": "BadRequestException"},
   {"op": "tag_resource", "args": {"ResourceArn": "${flow}", "Tags": {"aws:reserved": "v"}}, "error": "BadRequestException"},
-  {"op": "start_flow", "args": {"FlowArn": "${flow}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "stop_flow", "args": {"FlowArn": "${flow}"}, "error": "BadRequestException"},
+  {"op": "start_flow", "args": {"FlowArn": "${flow}"}, "expect": {"FlowArn": "${flow}", "Status": "STARTING"}},
+  {"op": "describe_flow", "args": {"FlowArn": "${flow}"}, "expect": {"Flow.Status": "ERROR", "Messages.Errors#count": 1}},
+  {"op": "delete_flow", "args": {"FlowArn": "${flow}"}, "error": "BadRequestException"},
+  {"op": "stop_flow", "args": {"FlowArn": "${flow}"}, "expect": {"FlowArn": "${flow}", "Status": "STOPPING"}},
+  {"op": "describe_flow", "args": {"FlowArn": "${flow}"}, "expect": {"Flow.Status": "STANDBY"}},
+  {"op": "start_flow", "args": {"FlowArn": "${flow}"}, "expect": {"Status": "STARTING"}},
+  {"op": "describe_flow_source_metadata", "args": {"FlowArn": "${flow}"}, "error": "UnknownOperationException", "status": 501},
   {"op": "describe_flow", "args": {"FlowArn": "arn:aws:mediaconnect:us-east-1:000000000000:flow:none:none"}, "error": "NotFoundException", "status": 404}
  ],
  "isolation": [
@@ -44,9 +51,10 @@
  "after_restart": [
   {"op": "describe_gateway", "args": {"GatewayArn": "${gateway}"}, "expect": {"Gateway.Name": "fixture-gateway"}},
   {"op": "get_router_network_interface", "args": {"Arn": "${nic}"}, "expect": {"RouterNetworkInterface.Name": "fixture-edge-2"}},
-  {"op": "describe_flow", "args": {"FlowArn": "${flow}"}, "expect": {"Flow.Status": "STANDBY", "Flow.Outputs#count": 1, "Flow.Source.Description": "studio"}}
+  {"op": "describe_flow", "args": {"FlowArn": "${flow}"}, "expect": {"Flow.Status": "ERROR", "Messages.Errors#count": 1, "Flow.Outputs#count": 1, "Flow.Source.Description": "studio"}}
  ],
  "cleanup": [
+  {"op": "stop_flow", "args": {"FlowArn": "${flow}"}, "expect": {"Status": "STOPPING"}},
   {"op": "delete_flow", "args": {"FlowArn": "${flow}"}, "expect": {"FlowArn": "${flow}", "Status": "STANDBY"}},
   {"op": "list_flows", "args": {}, "expect": {"Flows#count": 0}},
   {"op": "delete_router_network_interface", "args": {"Arn": "${nic}"}, "expect": {"State": "ACTIVE"}},

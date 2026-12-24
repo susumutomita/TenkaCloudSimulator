@@ -1,9 +1,12 @@
 package catalog
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"os"
 	"slices"
 	"time"
@@ -79,6 +82,10 @@ func readOperatorDocument(what, path string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	return operatorDocument(what, data)
+}
+
+func operatorDocument(what string, data []byte) (map[string]any, error) {
 	document, err := decodeJSONObject(data)
 	if err != nil || !uniqueGroupJSON(data) {
 		return nil, fmt.Errorf("%s must hold exactly one JSON object, and no object may repeat a member", what)
@@ -117,4 +124,32 @@ func operatorRecords(model *Model, document map[string]any, list, shape string, 
 		records = append(records, record)
 	}
 	return records, nil
+}
+
+// operatorRequest is the request of an operator control to the service of a
+// model in a Region. It has no principal and no operation: only the server's
+// operator check admits it.
+func (e *Engine) operatorRequest(ctx context.Context, model, region string) (*request, error) {
+	at := slices.IndexFunc(e.bindings, func(b *binding) bool { return b.spec.Model == model })
+	if at < 0 || !slices.Contains(e.cfg.Regions, region) {
+		return nil, controlRefusal(http.StatusBadRequest, "Region %q is not served.", region)
+	}
+	return &request{e: e, b: e.bindings[at], region: region, ctx: ctx}, nil
+}
+
+// operatorRefusal answers an operator control with the service's own refusal:
+// 404 for a missing resource, 409 for a reached limit and 400 for the rest.
+func operatorRefusal(err error) error {
+	var refused *fault
+	if !errors.As(err, &refused) {
+		return err
+	}
+	status := http.StatusBadRequest
+	switch refused.kind {
+	case "notfound":
+		status = http.StatusNotFound
+	case "limit":
+		status = http.StatusConflict
+	}
+	return controlRefusal(status, "%s", refused.message)
 }

@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -21,7 +20,8 @@ import (
 // their stored status.
 
 const (
-	// docdbTransitionMS is how long creating, stopping and starting last.
+	// docdbTransitionMS is how long creating, rebooting, stopping and starting
+	// last.
 	// It is a simulator choice, not an AWS duration.
 	docdbTransitionMS = 3000
 	// docdbAutoStart is the rule of "Stopping and starting an Amazon DocumentDB
@@ -69,7 +69,7 @@ func docdbStatus(document map[string]any, now time.Time) (string, error) {
 	}
 	elapsed, t := now.Sub(since), docdbTransition()
 	switch state {
-	case "creating", "starting":
+	case "creating", "rebooting", "starting":
 		if elapsed < t {
 			return state, nil
 		}
@@ -451,83 +451,6 @@ func (q *request) docdbAvailableCluster(tx querier, name string, want string) (r
 	return cluster, nil
 }
 
-// docdbTakeSnapshot stores the configuration of a cluster as a manual
-// cluster snapshot row, in the caller's transaction. No data is copied: no
-// database engine runs. A cluster with CopyTagsToSnapshot gives its tags to
-// the snapshot, unless the request names at least one tag: then none is copied,
-// as "Tagging Amazon Neptune resources" states.
-func (q *request) docdbTakeSnapshot(tx *sql.Tx, name string, requested map[string]string, cluster row) (row, error) {
-	now := q.now()
-	tags := map[string]string{}
-	maps.Copy(tags, requested)
-	if copied, _ := cluster.Document["CopyTagsToSnapshot"].(bool); copied && len(requested) == 0 {
-		maps.Copy(tags, cluster.Tags)
-	}
-	if len(tags) > maxTagsPerResource {
-		return row{}, invalid("A cluster snapshot holds at most %d tags.", maxTagsPerResource)
-	}
-	document := map[string]any{"DBClusterSnapshotIdentifier": name, "DBClusterIdentifier": cluster.Name, "SnapshotType": "manual",
-		"SnapshotCreateTime": now.Format(time.RFC3339Nano)}
-	for _, member := range []string{"Engine", "EngineVersion", "ClusterCreateTime", "MasterUsername", "StorageEncrypted", "KmsKeyId", "AvailabilityZones", "StorageType",
-		"IAMDatabaseAuthenticationEnabled"} {
-		if value, ok := cluster.Document[member]; ok {
-			document[member] = value
-		}
-	}
-	docdbMark(document, "creating", now)
-	r := row{Service: "rds", Region: q.region, Kind: "dbClusterSnapshot", ID: name, Name: name, ARN: q.docdbARN("dbClusterSnapshot", name), Document: document, Tags: tags}
-	document["DBClusterSnapshotArn"] = r.ARN
-	err := insertNewResource(tx, q.b.spec.resource("dbClusterSnapshot"), &r, nil)
-	var f *fault
-	if errors.As(err, &f) {
-		switch f.kind {
-		case "limit":
-			f.code, f.message = "SnapshotQuotaExceededFault", fmt.Sprintf("A Region holds at most %d manual cluster snapshots.", docdbSnapshotLimit)
-		case "conflict":
-			f.code, f.message = "DBClusterSnapshotAlreadyExistsFault", fmt.Sprintf("The cluster snapshot %s already exists.", name)
-		}
-	}
-	return r, err
-}
-
-// docdbCreateSnapshot authorizes the cluster and the new snapshot, which the
-// request fully determines, before anything is read.
-func docdbCreateSnapshot(q *request) (map[string]any, error) {
-	name, _ := q.input["DBClusterSnapshotIdentifier"].(string)
-	clusterName, _ := q.input["DBClusterIdentifier"].(string)
-	target := q.docdbARN("dbClusterSnapshot", name)
-	for _, arn := range []string{q.docdbARN("dbCluster", clusterName), target} {
-		if err := q.authorize(arn); err != nil {
-			return nil, err
-		}
-	}
-	tags := map[string]string{}
-	if value, ok := q.input["Tags"]; ok {
-		tags = q.tagsFrom(q.b.model.shape(q.official.Input).Members["Tags"].Shape, value)
-	}
-	if len(tags) > maxTagsPerResource {
-		return nil, invalid("A cluster snapshot holds at most %d tags.", maxTagsPerResource)
-	}
-	if len(tags) > 0 {
-		if err := q.authorizeAction("rds:AddTagsToResource", target); err != nil {
-			return nil, err
-		}
-	}
-	var snapshot row
-	err := q.commit(func(tx *sql.Tx) error {
-		cluster, err := q.docdbAvailableCluster(tx, clusterName, "available")
-		if err != nil {
-			return err
-		}
-		snapshot, err = q.docdbTakeSnapshot(tx, name, tags, cluster)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	return q.output(snapshot, nil), nil
-}
-
 // docdbStartStop moves a cluster between available and stopped.
 func docdbStartStop(start bool) func(*request) (map[string]any, error) {
 	return func(q *request) (map[string]any, error) {
@@ -575,7 +498,8 @@ func docdbStartStop(start bool) func(*request) (map[string]any, error) {
 
 // docdbDeleteCluster deletes a tracked cluster that is available and
 // has no instances, taking the final snapshot in the same transaction. Any
-// other DB cluster keeps the generic delete, which takes no snapshot.
+// other DB cluster takes the generic delete, whose auroraClusterDeletable does
+// the same for an Aurora DB cluster.
 func docdbDeleteCluster(q *request) (map[string]any, error) {
 	name, _ := q.input["DBClusterIdentifier"].(string)
 	arn := q.docdbARN("dbCluster", name)
@@ -602,9 +526,6 @@ func docdbDeleteCluster(q *request) (map[string]any, error) {
 		}
 	}
 	if !ok || !docdbTracked(found.Document) {
-		if snapshots {
-			return nil, invalid("The simulator takes a final snapshot only of a docdb or neptune cluster created by this release: omit FinalDBSnapshotIdentifier and set SkipFinalSnapshot to true.")
-		}
 		return q.executeKind()
 	}
 	var removed row
@@ -623,10 +544,8 @@ func docdbDeleteCluster(q *request) (map[string]any, error) {
 		if len(members) > 0 {
 			return docdbClusterState(fmt.Sprintf("The cluster %s still has %d instances; delete them first.", name, len(members)))
 		}
-		if snapshots {
-			if _, err := q.docdbTakeSnapshot(tx, final, map[string]string{}, removed); err != nil {
-				return err
-			}
+		if err := q.rdsFinalClusterSnapshot(tx, removed); err != nil {
+			return err
 		}
 		return deleteRow(tx, removed)
 	})

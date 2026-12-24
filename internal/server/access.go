@@ -151,6 +151,14 @@ func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// The rules here read the decoded path and the router the written one. One
+	// that only decodes into the simulator's own prefix would be judged as a
+	// page and answered by a cloud service.
+	const own = "/_simulator/"
+	if strings.HasPrefix(r.URL.Path, own) && !strings.HasPrefix(r.URL.EscapedPath(), own) {
+		http.Error(w, "Encoded simulator path rejected", 400)
+		return
+	}
 	loginNavigation := r.Method == "GET" && r.URL.Path == "/_simulator/login" && r.URL.RawQuery == "" && r.Header.Get("Sec-Fetch-Mode") == "navigate" && r.Header.Get("Sec-Fetch-Dest") == "document"
 	terminalNavigation := r.Method == "GET" && r.URL.Path == "/_simulator/terminal" && r.URL.RawQuery == "" && r.Header.Get("Sec-Fetch-Mode") == "navigate" && r.Header.Get("Sec-Fetch-Dest") == "document"
 	if r.Header.Get("Sec-Fetch-Site") == "cross-site" && !loginNavigation && !terminalNavigation {

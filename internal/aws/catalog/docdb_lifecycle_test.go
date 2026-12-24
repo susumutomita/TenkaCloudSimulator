@@ -175,7 +175,7 @@ func TestDocDBClusterInstanceAndSnapshotLifecycleOverTheWire(t *testing.T) {
 	}
 	h.now = h.now.Add(docdbTransition())
 	removed := h.docdb("DeleteDBClusterSnapshot", "DBClusterSnapshotIdentifier", "SNAP-1").result(t, "DeleteDBClusterSnapshot")
-	if nodeText(removed, "DBClusterSnapshot", "DBClusterSnapshotIdentifier") != "snap-1" {
+	if nodeText(removed, "DBClusterSnapshot", "DBClusterSnapshotIdentifier") != "snap-1" || nodeText(removed, "DBClusterSnapshot", "Status") != "available" {
 		t.Fatalf("delete snapshot %v", removed)
 	}
 	expectFault(t, h.docdb("DescribeDBClusterSnapshots", "DBClusterSnapshotIdentifier", "snap-1"), 404, "DBClusterSnapshotNotFoundFault")
@@ -244,10 +244,10 @@ func TestDocDBInstancesBelongToADocDBCluster(t *testing.T) {
 		t.Fatalf("refused creates stored rows: %d", n)
 	}
 	// An Aurora cluster follows the Aurora lifecycle, not DocumentDB's: the
-	// DocumentDB stop and final-snapshot rules do not apply to it.
+	// DocumentDB stop rules do not apply to it.
 	h.now = h.now.Add(docdbTransition())
 	expectFault(t, h.docdb("StopDBCluster", "DBClusterIdentifier", "aurora"), 400, "InvalidDBClusterStateFault")
-	expectRefusal(t, h.docdb("DeleteDBCluster", "DBClusterIdentifier", "aurora", "FinalDBSnapshotIdentifier", "f"), 400, "InvalidParameterValue", "final snapshot only")
+	expectRefusal(t, h.docdb("DeleteDBCluster", "DBClusterIdentifier", "aurora", "FinalDBSnapshotIdentifier", "f"), 400, "InvalidDBClusterStateFault", "still contains DB instances")
 	h.docdb("DeleteDBInstance", "DBInstanceIdentifier", "i1", "SkipFinalSnapshot", "true").result(t, "DeleteDBInstance")
 	h.docdb("DeleteDBCluster", "DBClusterIdentifier", "aurora", "SkipFinalSnapshot", "true").result(t, "DeleteDBCluster")
 }
@@ -476,7 +476,7 @@ func TestDocDBConcurrentWritesNeverFailInternally(t *testing.T) {
 
 func TestDocDBUnboundOperationsStayUnimplemented(t *testing.T) {
 	h := newDocDBHarness(t)
-	for _, action := range []string{"CopyDBClusterSnapshot", "RestoreDBClusterFromSnapshot", "RestoreDBClusterToPointInTime", "FailoverDBCluster", "RebootDBInstance",
+	for _, action := range []string{"RestoreDBClusterToPointInTime", "FailoverDBCluster",
 		"ModifyDBClusterSnapshotAttribute", "DescribeDBClusterSnapshotAttributes", "DescribeDBEngineVersions", "DescribeOrderableDBInstanceOptions",
 		"CreateGlobalCluster", "CreateEventSubscription", "DescribePendingMaintenanceActions", "DescribeCertificates"} {
 		expectFault(t, h.docdb(action, "DBClusterIdentifier", "x"), 501, "UnknownOperationException")
@@ -507,7 +507,7 @@ func TestDocDBSnapshotTagLimit(t *testing.T) {
 	for i := 1; i <= maxTagsPerResource+1; i++ {
 		pairs = append(pairs, fmt.Sprintf("Tags.Tag.%d.Key", i), fmt.Sprintf("k%d", i), fmt.Sprintf("Tags.Tag.%d.Value", i), "v")
 	}
-	expectRefusal(t, h.docdb("CreateDBClusterSnapshot", pairs...), 400, "InvalidParameterValue", "at most 50 tags")
+	expectRefusal(t, h.docdb("CreateDBClusterSnapshot", pairs...), 400, "InvalidParameterValue", "most 50 tags")
 	h.docdb("CreateDBClusterSnapshot", pairs[:len(pairs)-4]...).result(t, "CreateDBClusterSnapshot")
 }
 

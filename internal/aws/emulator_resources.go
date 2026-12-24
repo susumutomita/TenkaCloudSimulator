@@ -67,9 +67,12 @@ var resourceListings = map[string]resourceListing{
 	"states":         {route: "states", page: listStateMachines},
 }
 
-// delegated reports whether the AWS Emulator keeps the listed resources.
-func (r *ServiceRoutes) delegated(l resourceListing) bool {
-	return r != nil && r.emulator != nil && (r.external[l.route] || l.route == buildProjectGroup && r.external["codebuild"])
+// keeps reports whether the AWS Emulator keeps the listed resources.
+func (r *ServiceRoutes) keeps(l resourceListing) bool {
+	if r == nil || r.emulator == nil {
+		return false
+	}
+	return r.delegated(l.route) || l.route == buildProjectGroup && (r.external[l.route] || r.delegated("codebuild"))
 }
 
 // EmulatorResources names the services whose resources the AWS Emulator keeps.
@@ -77,11 +80,11 @@ func (r *ServiceRoutes) delegated(l resourceListing) bool {
 func (r *ServiceRoutes) EmulatorResources() map[string]string {
 	services := map[string]string{}
 	for service, listing := range resourceListings {
-		if !r.delegated(listing) {
+		if !r.keeps(listing) {
 			continue
 		}
 		services[service] = "all"
-		if !r.external[service] {
+		if !r.delegated(service) {
 			services[service] = "part"
 		}
 	}
@@ -107,7 +110,7 @@ func (r *ServiceRoutes) ServeEmulatorResources(w http.ResponseWriter, req *http.
 	case unreadable != nil || len(query["region"]) != 1 || !slices.Contains(Regions, region):
 		resourceError(w, http.StatusBadRequest, "Name one Region of the simulator.")
 		return
-	case !r.delegated(listing):
+	case !r.keeps(listing):
 		resourceError(w, http.StatusConflict, "The AWS Emulator does not own this service.")
 		return
 	}
@@ -384,7 +387,7 @@ func (e *localEmulator) readResources(ctx context.Context, region string, call r
 		// A signature covers the query with %20 in place of a plus sign.
 		method, path, query = http.MethodGet, call.path, strings.ReplaceAll(call.parameters.Encode(), "+", "%20")
 	}
-	response, err := e.send(ctx, signature, method, path, query, headers, body)
+	response, err := e.sendAs(ctx, signer{e.key, e.secret, ""}, signature, method, path, query, headers, body)
 	if err != nil {
 		return err
 	}

@@ -49,11 +49,13 @@ unimplemented operations (HTTP 400), `NotFound` (404),
 
 On an existing Standard topic, send an authenticated SNS Query
 `SetTopicAttributes` with its `TopicArn`, `AttributeName=Policy` and a JSON
-policy string in `AttributeValue`. A policy grants access to the two services
+policy string in `AttributeValue`. A policy grants access to the three services
 that publish on local topics: `codestar-notifications.amazonaws.com`
-([CodeStar Notifications](aws-codestar-notifications.md)) and
+([CodeStar Notifications](aws-codestar-notifications.md)),
 `social-messaging.amazonaws.com`
-([AWS End User Messaging Social](aws-socialmessaging.md#receiving)). The AWS
+([AWS End User Messaging Social](aws-socialmessaging.md#receiving)) and
+`sms-voice.amazonaws.com`
+([AWS End User Messaging SMS](aws-end-user-messaging-sms.md#event-destinations)). The AWS
 notification guide uses this statement for an existing topic:
 
 ```json
@@ -68,7 +70,7 @@ created topic with the same ARN starts without a policy.
 
 The document accepts versions `2008-10-17` and `2012-10-17`. `Statement` can
 be an object or a list of one to eight objects. Each statement applies only
-to the exact local topic ARN, one of the two service principals and the publish
+to the exact local topic ARN, one of the three service principals and the publish
 action shown above. It decides for its own service only.
 The three values accept either a string or a singleton string list. Action
 names are ASCII case-insensitive. Optional document `Id` and statement `Sid`

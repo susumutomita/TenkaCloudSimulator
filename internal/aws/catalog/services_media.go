@@ -6,15 +6,16 @@ import (
 )
 
 // Reviewed bounded specifications for AWS Elemental media services. Each binds
-// only official operations whose effect is configuration metadata: no media is
-// transcoded, ingested, packaged, stitched or delivered, and no ingest,
-// playback or manifest URL, credential or key is generated.
+// only official operations. MediaConvert converts PCM WAV audio
+// (mediaconvert_jobs.go); every other effect is configuration metadata: no
+// media is ingested, packaged, stitched or delivered, and no ingest, playback
+// or manifest URL, credential or key is generated.
 
 var mediaConvert = &Service{
 	Model: "mediaconvert", Title: "AWS Elemental MediaConvert", IAMPrefix: "mediaconvert", Issues: []int{221},
 	Resources: []*Resource{
 		{Kind: "queue", Shape: "Queue", ID: "name", ARN: "arn:{partition}:mediaconvert:{region}:{account}:queues/{name}",
-			ARNMember: "Arn", NameMember: "Name", Unique: true, Limit: 10,
+			ARNMember: "Arn", NameMember: "Name", Unique: true, Limit: 11, BuiltIn: []string{mjDefaultQueue}, At: mediaConvertSystem,
 			Generate: map[string]any{"CreatedAt": "$now", "LastUpdated": "$now", "PricingPlan": "ON_DEMAND", "Status": "ACTIVE",
 				"Type": "CUSTOM", "ProgressingJobsCount": 0, "SubmittedJobsCount": 0}},
 		{Kind: "jobTemplate", Shape: "JobTemplate", ID: "name", ARN: "arn:{partition}:mediaconvert:{region}:{account}:jobTemplates/{name}",
@@ -25,14 +26,19 @@ var mediaConvert = &Service{
 			Generate: map[string]any{"CreatedAt": "$now", "LastUpdated": "$now", "Type": "CUSTOM"}},
 		{Kind: "policy", Shape: "Policy", Singleton: true, ID: "name",
 			ARN: "arn:{partition}:mediaconvert:{region}:{account}:policy", NameMember: "HttpInputs"},
+		{Kind: "job", Shape: "Job", ID: "uuid", ARN: "arn:{partition}:mediaconvert:{region}:{account}:jobs/{id}",
+			ARNMember: "Arn", IDMember: "Id", Limit: mjMaxKept + mjMaxWaiting,
+			Generate: map[string]any{"CreatedAt": "$now", "Status": "SUBMITTED", "Priority": 0, "AccelerationStatus": "NOT_APPLICABLE",
+				"Timing": map[string]any{"SubmitTime": "$now"}}},
 	},
+	Preflight: mediaConvertPrepare,
 	Ops: []Op{
 		{Name: "CreateQueue", Kind: Create, Resource: "queue", Check: mediaConvertQueue},
 		{Name: "GetQueue", Kind: Read, Resource: "queue", Lookup: "Name"},
 		{Name: "ListQueues", Kind: List, Resource: "queue"},
-		{Name: "UpdateQueue", Kind: Update, Resource: "queue", Lookup: "Name", Touch: []string{"LastUpdated"}, Check: mediaConvertQueue,
+		{Name: "UpdateQueue", Kind: Update, Resource: "queue", Lookup: "Name", Touch: []string{"LastUpdated"}, Check: mediaConvertQueue, Merged: mediaConvertQueueChange,
 			Fields: []string{"ConcurrentJobs", "Description", "ReservationPlanSettings", "Status"}},
-		{Name: "DeleteQueue", Kind: Delete, Resource: "queue", Lookup: "Name"},
+		{Name: "DeleteQueue", Kind: Delete, Resource: "queue", Lookup: "Name", CheckInUse: mediaConvertQueueInUse},
 		{Name: "CreateJobTemplate", Kind: Create, Resource: "jobTemplate", Check: mediaConvertUntagged},
 		{Name: "GetJobTemplate", Kind: Read, Resource: "jobTemplate", Lookup: "Name"},
 		{Name: "ListJobTemplates", Kind: List, Resource: "jobTemplate", Filters: map[string]string{"Category": "Category"}},
@@ -47,13 +53,21 @@ var mediaConvert = &Service{
 		{Name: "GetPolicy", Kind: Read, Resource: "policy"},
 		{Name: "PutPolicy", Kind: Put, Resource: "policy", From: "Policy"},
 		{Name: "DeletePolicy", Kind: Delete, Resource: "policy"},
+		{Name: "CreateJob", Kind: Create, Resource: "job", PassRoles: []string{"Role"}, Check: mediaConvertUntagged,
+			AuthorizeEach: mediaConvertUses, Record: mediaConvertSubmit},
+		{Name: "GetJob", Kind: Read, Resource: "job", Lookup: "Id"},
+		{Name: "ListJobs", Kind: List, Resource: "job", Order: "Descending", Filters: map[string]string{"Status": "Status"},
+			Accept: []string{"Queue"}, Keep: mediaConvertListed, AuthorizeResource: mediaConvertQueueScope},
+		{Name: "SearchJobs", Kind: List, Resource: "job", Order: "Descending", Filters: map[string]string{"Status": "Status"},
+			Accept: []string{"Queue", "InputFile"}, Keep: mediaConvertListed, AuthorizeResource: mediaConvertQueueScope},
+		{Name: "CancelJob", Kind: Update, Resource: "job", Lookup: "Id", Set: map[string]any{"Status": "CANCELED"}, Record: mediaConvertCancel},
 	},
 	Bounds: []string{
-		"Queues, job templates, presets and the account policy are stored records: no transcoding job, endpoint, certificate or resource share exists, and no input is read from or output written to Amazon S3, HTTP or HTTPS. CreateJob, GetJob, ListJobs, SearchJobs, CancelJob, StartJobsQuery, GetJobsQueryResults, DescribeEndpoints, Probe, AssociateCertificate, DisassociateCertificate, CreateResourceShare and ListVersions return UnknownOperationException with HTTP 501.",
-		"Queues are ON_DEMAND, CUSTOM and ACTIVE or PAUSED with zero submitted and progressing jobs; PricingPlan RESERVED and ReservationPlanSettings are refused because a reservation is a purchase. The account's Default queue and the system presets and job templates that AWS owns are not served, so a job template Queue must name a queue created here, and the queues named in HopDestinations are stored without being resolved. Every custom queue is limited to 10 per Region and every job template or preset to 100 by the simulator, which are not AWS quotas.",
-		"The tag operations are not implemented because MediaConvert reads tags only through ListTagsForResource, whose nested ResourceTags output the catalog cannot render: TagResource, UntagResource and ListTagsForResource return HTTP 501, and Tags at creation are refused instead of being stored unreadable. The list members ListBy and Order are refused and listing returns creation order; Category filters job templates and presets.",
+		"A job converts one PCM WAV object of the local Amazon S3 into up to 4 WAV objects as its Role: 16 or 24 bits, 1 or 2 channels, the sample rate of the input, at most 8 MiB per file. Reduced bit depths and the mono downmix (left+right)/2 are rounded once to the nearest value, ties to even, without dither. CreateJob refuses every other codec, container, output group and setting by name; an input that cannot be converted ends the job in ERROR with an official ErrorCode. The simulator does not resample or clip. One job runs at a time, by priority and then submission; a Region holds 100 jobs that have not ended and the newest 100 that have, each with at most 16 KiB of settings and metadata. No EventBridge event is sent. StartJobsQuery, GetJobsQueryResults, DescribeEndpoints, Probe, AssociateCertificate, DisassociateCertificate, CreateResourceShare and ListVersions return UnknownOperationException with HTTP 501.",
+		"Queues are ON_DEMAND and ACTIVE or PAUSED; a PAUSED queue holds its jobs back, ConcurrentJobs is stored and has no effect, and a queue with unprocessed jobs cannot be deleted. PricingPlan RESERVED and ReservationPlanSettings are refused because a reservation is a purchase. Every Region has the SYSTEM queue Default, which cannot be changed or deleted; the system presets and job templates that AWS owns are not served, and the queues named in the HopDestinations of a job template are stored without being resolved. Custom queues are limited to 10 per Region and every job template or preset to 100 by the simulator, which are not AWS quotas.",
+		"The tag operations are not implemented because MediaConvert reads tags only through ListTagsForResource, whose nested ResourceTags output the catalog cannot render: TagResource, UntagResource and ListTagsForResource return HTTP 501, and Tags at creation are refused instead of being stored unreadable. Except in ListJobs and SearchJobs, the list members ListBy and Order are refused and listing returns creation order; Category filters job templates and presets.",
 		"A job template stores and returns its settings as given, including a static encryption key value in hlsGroupSettings or another group, in plaintext and unmasked: use only throwaway values, never a real key.",
-		"GetPolicy before PutPolicy returns an empty policy instead of the account default, and the stored policy limits no input. PutPolicy replaces only the members it supplies, and DeletePolicy fails with NotFoundException (HTTP 404) when no policy was stored.",
+		"GetPolicy before PutPolicy returns an empty policy instead of the account default, and of the stored policy only S3Inputs DISALLOWED has an effect: jobs end in ERROR 3457. PutPolicy replaces only the members it supplies, and DeletePolicy fails with NotFoundException (HTTP 404) when no policy was stored.",
 	},
 }
 

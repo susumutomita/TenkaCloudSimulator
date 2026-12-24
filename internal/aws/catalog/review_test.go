@@ -2,10 +2,12 @@ package catalog
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -193,6 +195,47 @@ func TestReferenceDocumentsPayloadMembersAsWholeBodies(t *testing.T) {
 	response := create["responses"].(map[string]any)["200"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)["schema"].(map[string]any)
 	if response["$ref"] != "#/components/schemas/ApplicationResponse" {
 		t.Fatalf("response body %v", response)
+	}
+}
+
+// TestDescriptorsNameEveryValueOfAList walks all services: the console lists a
+// kind with its parent, the fixed members and what it asks the reader for.
+func TestDescriptorsNameEveryValueOfAList(t *testing.T) {
+	for _, spec := range Services() {
+		b, err := bind(spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := b.describe()
+		kinds := map[string]ResourceDescriptor{}
+		for _, r := range d.Resources {
+			kinds[r.Kind] = r
+		}
+		// open names the members that a list requires beyond the known ones.
+		open := func(list OpDescriptor, known ...string) (names []string) {
+			for _, m := range list.Members {
+				if m.Required && list.Fixed[m.Name] == nil && !slices.Contains(d.AccountMembers, m.Name) && !slices.Contains(known, m.Name) {
+					names = append(names, m.Name)
+				}
+			}
+			return names
+		}
+		for _, r := range d.Resources {
+			list := r.Ops["list"]
+			if list.Parent != "" && r.Parent == "" && slices.Contains(open(list), list.Parent) {
+				t.Errorf("%s %s: %s needs %s, but no parent kind is published", d.Model, r.Kind, list.Name, list.Parent)
+			}
+			// The parents are listed without asking.
+			if parent, ok := kinds[r.Parent]; ok && r.ParentService == "" {
+				if missing := open(parent.Ops["list"], parent.Ops["list"].Parent); len(missing) != 0 {
+					t.Errorf("%s %s: its parents need %v to be listed", d.Model, r.Kind, missing)
+				}
+				// The console sends a parent's ID, else its name, else its ARN.
+				if p := parent.Ops["list"]; strings.HasSuffix(list.Parent, "Arn") && (p.ItemID != "" || p.ItemName != "") && p.ItemID != p.ItemARN {
+					t.Errorf("%s %s: %s takes an ARN, but its parents are offered by %q", d.Model, r.Kind, list.Name, cmp.Or(p.ItemID, p.ItemName))
+				}
+			}
+		}
 	}
 }
 
@@ -435,6 +478,37 @@ func TestDescriptorsPublishFixedListInputs(t *testing.T) {
 		}
 	}
 	t.Fatal("no inference profile descriptor")
+}
+
+// A console list opens without a value its service refuses to miss: it names no
+// parent when an official operation reaches every parent, and asks for a filter
+// that the service needs one of.
+func TestListDescriptorsAskForWhatTheServiceNeeds(t *testing.T) {
+	h := newHarness(t, codeGuruReviewer, directConnect, gameLiftStreams)
+	got := map[string]string{}
+	for _, d := range h.engine.Describe() {
+		for _, r := range d.Resources {
+			list := r.Ops["list"]
+			text := list.Name + " " + list.Parent
+			for _, m := range list.Members {
+				if m.Required {
+					text += " " + m.Name
+				}
+			}
+			got[d.Model+" "+r.Kind] = text
+			if r.Kind == "codeReview" && list.Fixed["Type"] != "RepositoryAnalysis" {
+				t.Error("the console does not name the type of the code reviews:", list.Fixed)
+			}
+		}
+	}
+	for kind, want := range map[string]string{
+		"gameliftstreams streamSession": "ListStreamSessions Identifier Identifier",
+		"directconnect association":     "DescribeDirectConnectGatewayAssociations  directConnectGatewayId",
+	} {
+		if got[kind] != want {
+			t.Errorf("%s lists with %q, want %q", kind, got[kind], want)
+		}
+	}
 }
 
 // Descriptors publish the simulator account and each service's account
