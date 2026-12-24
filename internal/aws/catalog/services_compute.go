@@ -358,13 +358,16 @@ func fargateSize(cpu, memory int64) bool {
 }
 
 var eks = &Service{
-	Model: "eks", Title: "Amazon Elastic Kubernetes Service", IAMPrefix: "eks", Issues: []int{113},
+	Model: "eks", Title: "Amazon Elastic Kubernetes Service", IAMPrefix: "eks", Issues: []int{113, 273},
 	Resources: []*Resource{
 		{Kind: "cluster", Shape: "Cluster", ID: "name", ARN: "arn:{partition}:eks:{region}:{account}:cluster/{name}",
 			ARNMember: "arn", NameMember: "name", Unique: true, Limit: eksClusterQuota, Gone: eksGone},
 		{Kind: "nodegroup", Shape: "Nodegroup", Parent: "cluster", ParentMember: "clusterName", ID: "uuid",
 			ARN: "arn:{partition}:eks:{region}:{account}:nodegroup/{parent}/{name}/{id}", ARNMember: "nodegroupArn", NameMember: "nodegroupName",
 			Unique: true, Limit: eksNodegroupQuota, Gone: eksGone},
+		{Kind: "fargateProfile", Shape: "FargateProfile", Parent: "cluster", ParentMember: "clusterName", ID: "uuid",
+			ARN: "arn:{partition}:eks:{region}:{account}:fargateprofile/{parent}/{name}/{id}", ARNMember: "fargateProfileArn", NameMember: "fargateProfileName",
+			Unique: true, Limit: eksFargateProfileQuota, Gone: eksGone},
 		{Kind: "accessEntry", Shape: "AccessEntry", Parent: "cluster", ParentMember: "clusterName", ID: "uuid",
 			ARN: "arn:{partition}:eks:{region}:{account}:access-entry/{parent}/{id}", ARNMember: "accessEntryArn", NameMember: "principalArn",
 			Unique: true, Limit: eksAccessEntryQuota},
@@ -378,6 +381,10 @@ var eks = &Service{
 		{Name: "DescribeNodegroup", Kind: Native, Handle: eksDescribeNodegroup},
 		{Name: "ListNodegroups", Kind: Native, Handle: eksListNodegroups},
 		{Name: "DeleteNodegroup", Kind: Native, Handle: eksDeleteNodegroup},
+		{Name: "CreateFargateProfile", Kind: Native, Handle: eksCreateFargateProfile},
+		{Name: "DescribeFargateProfile", Kind: Native, Handle: eksDescribeFargateProfile},
+		{Name: "ListFargateProfiles", Kind: Native, Handle: eksListFargateProfiles},
+		{Name: "DeleteFargateProfile", Kind: Native, Handle: eksDeleteFargateProfile},
 		{Name: "CreateAccessEntry", Kind: Native, Handle: eksCreateAccessEntry},
 		{Name: "DescribeAccessEntry", Kind: Native, Handle: eksDescribeAccessEntry},
 		{Name: "ListAccessEntries", Kind: Native, Handle: eksListAccessEntries},
@@ -392,11 +399,13 @@ var eks = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn", Handle: eksTagged},
 	},
 	Bounds: []string{
-		"Clusters, managed node groups and access entries are control-plane metadata: no Kubernetes API server, endpoint, certificate authority, OIDC issuer, platform version, network interface, EC2 instance, Auto Scaling group or add-on exists, so DescribeCluster omits endpoint, certificateAuthority, identity and platformVersion and DescribeNodegroup omits releaseVersion and resources. Subnet, security group and IAM role IDs are stored as given without resolving them in EC2 or IAM.",
+		"Clusters and managed node groups are control-plane metadata: no certificate authority, OIDC issuer, platform version, network interface, EC2 instance, Auto Scaling group or add-on exists, so DescribeCluster omits certificateAuthority, identity and platformVersion and DescribeNodegroup omits releaseVersion and resources. Subnet, security group and IAM role IDs are stored as given without resolving them in EC2 or IAM.",
 		"Creation and deletion each take five seconds on the engine clock (a simulator choice; AWS documents no duration): CREATING then ACTIVE, DELETING then gone. Status is evaluated on read; the next EKS write in the Region removes finished deletions. Clusters stored by the earlier catalog-only release keep their stored status (they were never checked by these rules) and can be described, listed, tagged and deleted.",
-		"CreateCluster requires version (AWS publishes no default) and accepts the Kubernetes versions of the Amazon EKS release calendar from their release until the end of extended support (1.32 to 1.37 as read on 2026-12-13), at least two subnets, up to five security groups and at most 40 public access CIDR blocks. It refuses log export, KMS envelope encryption, Outposts, Hybrid Nodes networks, Auto Mode, zonal shift, provisioned control plane tiers, deletion protection and, in the API modes, bootstrapClusterCreatorAdminPermissions true (the simulator does not know the caller's IAM ARN) with InvalidParameterException. DeleteCluster refuses a cluster with node groups with ResourceInUseException and deletes its access entries.",
+		"CreateCluster requires version (AWS publishes no default) and accepts the Kubernetes versions of the Amazon EKS release calendar from their release until the end of extended support (1.32 to 1.37 as read on 2026-12-13), at least two subnets, up to five security groups and at most 40 public access CIDR blocks. It refuses log export, KMS envelope encryption, Outposts, Hybrid Nodes networks, Auto Mode, zonal shift, provisioned control plane tiers, deletion protection and, in the API modes, bootstrapClusterCreatorAdminPermissions true (the simulator does not know the caller's IAM ARN) with InvalidParameterException. DeleteCluster refuses a cluster with node groups or Fargate profiles with ResourceInUseException and deletes its access entries, namespaces and Pods.",
 		"CreateNodegroup requires an ACTIVE cluster (InvalidRequestException), the cluster's version, and a complete scalingConfig (AWS publishes no defaults) with maxSize up to the 450-node quota; it refuses launch templates, remote access, release versions, node repair, CUSTOM AMIs and capacity blocks. Quotas: 100 clusters per Region, 30 node groups per cluster, 3000 access entries per cluster (ResourceLimitExceededException).",
-		"Access entries need an ACTIVE cluster in the API or API_AND_CONFIG_MAP mode (InvalidRequestException otherwise; the error is a simulator choice) and accept the types STANDARD, EC2_LINUX and EC2_WINDOWS. Access policies come from the documented list, are associated only with STANDARD entries at cluster or namespace scope, are not evaluated against any Kubernetes request, and the seven policies designated for service-linked roles are refused. Cluster updates, node group updates, Fargate profiles, add-ons, capabilities, identity provider configs, pod identity associations, insights, connected clusters and EKS Anywhere subscriptions answer UnknownOperationException with HTTP 501.",
+		"Access entries need an ACTIVE cluster in the API or API_AND_CONFIG_MAP mode (InvalidRequestException otherwise; the error is a simulator choice) and accept the types STANDARD, EC2_LINUX and EC2_WINDOWS. Access policies come from the documented list, are associated only with STANDARD entries at cluster or namespace scope, and the seven policies designated for service-linked roles are refused. Cluster updates, node group updates, add-ons, capabilities, identity provider configs, pod identity associations, insights, connected clusters and EKS Anywhere subscriptions answer UnknownOperationException with HTTP 501.",
+		"DescribeCluster of an ACTIVE cluster has an endpoint below /_eks/ of the simulator, which serves a small part of the Kubernetes API over the same HTTP listener: discovery, and create, get, list and delete of namespaces and Pods with the status and log of a Pod. The only credential is the token of aws eks get-token (a presigned sts:GetCallerIdentity with the cluster name) signed by a role session of the simulator, valid for 15 minutes. The access entry of the role and its access policies decide; Kubernetes groups and RBAC grant nothing. There is no TLS certificate, so kubectl does not send its token to this endpoint. Watch, patch, update, other resources and requests over 32 KiB are refused.",
+		"A Pod runs only when an ACTIVE Fargate profile of its cluster matches its namespace and labels at its creation (quotas: 10 profiles per cluster, 5 selectors per profile, 5 label pairs per selector); any other Pod stays Pending with the reason Unschedulable. A Pod is one container of the image python:3.12 with python3 -c and a source, restartPolicy Never and literal variables; volumes, init containers, probes, ports, service accounts and every other member are refused with HTTP 422. It runs in the simulator's contained Python for at most 30 seconds, 128 MiB of memory and 64 KiB of log, one Pod at a time, without network or AWS credentials. At most 50 namespaces and 100 Pods are kept for a cluster and 300 Pods for all clusters.",
 	},
 }
 

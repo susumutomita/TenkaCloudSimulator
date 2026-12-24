@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
 )
 
@@ -16,6 +17,14 @@ type sdkAuthority = aws.STSAuthority
 // SDK mode is opt-in through reserved local access-key names. Existing browser
 // sessions and documented dummy SDK + local-header clients retain their paths.
 func (a *Access) sdkAuthentication(w http.ResponseWriter, r *http.Request) (*http.Request, string, bool) {
+	if strings.HasPrefix(r.URL.Path, catalog.KubernetesPath) {
+		// Only the token for its cluster opens a Kubernetes API, as in AWS.
+		request, identity, err := a.sdk.AuthenticateKubernetes(r)
+		if err != nil {
+			catalog.RefuseKubernetes(w)
+		}
+		return request, identity.Principal, true
+	}
 	if a.routes.ForwardEmulatorRole(w, r) {
 		return r, "", true
 	}

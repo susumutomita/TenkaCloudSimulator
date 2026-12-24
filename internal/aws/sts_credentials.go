@@ -235,7 +235,7 @@ func (a *STSAuthority) live(ctx context.Context, key string, identity SDKIdentit
 
 // Authenticate verifies a header-signed native request, then binds its immutable
 // credential identity. Query/presigned authentication is intentionally refused;
-// AuthenticateMQTT holds the one exception.
+// AuthenticateMQTT and AuthenticateKubernetes hold the exceptions.
 // The returned cloned request omits the now-verified session token so legacy
 // service adapters cannot misinterpret it as an unverified real AWS credential.
 func (a *STSAuthority) Authenticate(r *http.Request) (*http.Request, SDKIdentity, error) {

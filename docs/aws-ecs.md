@@ -21,7 +21,7 @@ AWS Fargate is used through ECS and EKS; the pinned botocore models have no serv
 
 Any other member, such as `portMappings`, `secrets`, `healthCheck`, `volumes` or `taskRoleArn`, is not ignored: the task stops with `TaskFailedToStart`, and `stoppedReason` names the member. An empty list, `false` and an empty string count as absent. RunTask itself still accepts every request that it accepted before, with the same permissions.
 
-Not part of this support: EKS pods and [EKS Fargate profiles](aws-eks.md), service tasks, more than one container, network interfaces, the task metadata endpoint and credentials for the program.
+Pods on [EKS Fargate profiles](aws-eks.md#pods) run the same way. Not part of this support: service tasks, more than one container, network interfaces, the task metadata endpoint and credentials for the program.
 
 ## From RunTask to the end
 

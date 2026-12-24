@@ -15,11 +15,11 @@ import (
 	pythonruntime "github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
 )
 
-// AWS Batch jobs, Amazon ECS tasks on Fargate and AWS App Runner services run
-// the command of one container in the contained interpreter. This file has what
-// they share: which containers that is, one run and how it ended, and the log
-// stream. When a run begins and what follows from its end is up to
-// batch_worker.go, ecs_worker.go and apprunner_runs.go.
+// AWS Batch jobs, Amazon ECS tasks and Amazon EKS Pods on Fargate and AWS App
+// Runner services run the command of one container in the contained interpreter.
+// This file has what they share: which containers that is, one run and how it
+// ended, and the log stream. When a run begins and what follows from its end is up
+// to batch_worker.go, ecs_worker.go, eks_pods.go and apprunner_runs.go.
 const (
 	// containerRunLimit is the most that the interpreter gives one run.
 	containerRunLimit = 30 * time.Second
@@ -30,6 +30,8 @@ const (
 	// for the variables that a service sets.
 	containerVariables     = 50
 	containerVariableBytes = 7 << 10
+	// containerLost is the reason of a run whose end is not known.
+	containerLost = "The simulator stopped during the run or could not record its end."
 )
 
 var (
@@ -103,6 +105,35 @@ func workEverySecond(ctx context.Context, failed string, step func(context.Conte
 			}
 		}
 	})
+}
+
+// workWhenWoken takes the steps of a worker that a request wakes, as long as
+// there is another one, until ctx ends. failed introduces an error in the
+// process log, and the step is tried again after a second.
+func workWhenWoken(ctx context.Context, woken <-chan struct{}, failed string, step func(context.Context) (bool, error)) {
+	for ctx.Err() == nil {
+		worked, err := step(ctx)
+		if worked && err == nil {
+			continue
+		}
+		var again <-chan time.Time
+		if err != nil && ctx.Err() == nil {
+			log.Printf("%s: %v", failed, err)
+			again = time.After(time.Second)
+		}
+		select {
+		case <-ctx.Done():
+		case <-woken:
+		case <-again:
+		}
+	}
+}
+
+func wake(worker chan<- struct{}) {
+	select {
+	case worker <- struct{}{}:
+	default: // It is awake already.
+	}
 }
 
 // containerGuest is the run that a service has or waits for, for the request

@@ -22,6 +22,11 @@
   {"op": "describe_nodegroup", "args": {"clusterName": "fixture-eks", "nodegroupName": "fixture-ng"}, "until": {"nodegroup.status": "ACTIVE"},
    "expect": {"nodegroup.scalingConfig.desiredSize": 2, "nodegroup.labels.role": "web"}},
   {"op": "list_nodegroups", "args": {"clusterName": "fixture-eks"}, "expect": {"nodegroups": ["fixture-ng"]}},
+  {"op": "create_fargate_profile", "args": {"clusterName": "fixture-eks", "fargateProfileName": "fixture-fp", "podExecutionRoleArn": "arn:aws:iam::000000000000:role/fixture-pods",
+    "selectors": [{"namespace": "dev-*", "labels": {"tier": "web"}}]}, "expect": {"fargateProfile.status": "CREATING", "fargateProfile.selectors[0].namespace": "dev-*"}},
+  {"op": "describe_fargate_profile", "args": {"clusterName": "fixture-eks", "fargateProfileName": "fixture-fp"}, "until": {"fargateProfile.status": "ACTIVE"},
+   "expect": {"fargateProfile.podExecutionRoleArn": "arn:aws:iam::000000000000:role/fixture-pods"}},
+  {"op": "list_fargate_profiles", "args": {"clusterName": "fixture-eks"}, "expect": {"fargateProfileNames": ["fixture-fp"]}},
   {"op": "delete_cluster", "args": {"name": "fixture-eks"}, "error": "ResourceInUseException", "status": 409},
   {"op": "create_access_entry", "args": {"clusterName": "fixture-eks", "principalArn": "arn:aws:iam::000000000000:role/fixture-admin", "kubernetesGroups": ["viewers"]},
    "expect": {"accessEntry.type": "STANDARD", "accessEntry.username": "arn:aws:sts::000000000000:assumed-role/fixture-admin/{{SessionName}}"}},
@@ -56,6 +61,8 @@
   {"op": "delete_access_entry", "args": {"clusterName": "fixture-eks", "principalArn": "arn:aws:iam::000000000000:role/fixture-admin"}},
   {"op": "delete_nodegroup", "args": {"clusterName": "fixture-eks", "nodegroupName": "fixture-ng"}, "expect": {"nodegroup.status": "DELETING"}},
   {"op": "list_nodegroups", "args": {"clusterName": "fixture-eks"}, "until": {"nodegroups": []}},
+  {"op": "delete_fargate_profile", "args": {"clusterName": "fixture-eks", "fargateProfileName": "fixture-fp"}, "expect": {"fargateProfile.status": "DELETING"}},
+  {"op": "list_fargate_profiles", "args": {"clusterName": "fixture-eks"}, "until": {"fargateProfileNames": []}},
   {"op": "delete_cluster", "args": {"name": "fixture-eks"}, "expect": {"cluster.status": "DELETING"}},
   {"op": "list_clusters", "args": {}, "until": {"clusters": []}, "expect": {"clusters#count": 0}}
  ]

@@ -232,7 +232,7 @@ func ecsRunTask(q *request) (map[string]any, error) {
 	if replay != nil {
 		rows = replay
 	}
-	q.e.wakeECSTasks()
+	wake(q.e.ecsWake)
 	tasks := []any{}
 	for _, r := range rows {
 		tasks = append(tasks, q.ecsTaskView(r, now, false))

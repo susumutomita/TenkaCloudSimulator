@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // A task of a Python container runs in the contained interpreter. Its document
@@ -229,29 +228,7 @@ func (e *Engine) RunECSTasks(ctx context.Context) {
 	if _, err := readableRows(e.store.db, "service='ecs' AND kind='task'"); err != nil {
 		log.Printf("Amazon ECS could not read its stored tasks: %v", err)
 	}
-	for ctx.Err() == nil {
-		worked, err := e.runECSTask(ctx)
-		if worked && err == nil {
-			continue
-		}
-		var again <-chan time.Time
-		if err != nil && ctx.Err() == nil {
-			log.Printf("Amazon ECS could not run its next task: %v", err)
-			again = time.After(time.Second)
-		}
-		select {
-		case <-ctx.Done():
-		case <-e.ecsWake:
-		case <-again:
-		}
-	}
-}
-
-func (e *Engine) wakeECSTasks() {
-	select {
-	case e.ecsWake <- struct{}{}:
-	default: // It is awake already.
-	}
+	workWhenWoken(ctx, e.ecsWake, "Amazon ECS could not run its next task", e.runECSTask)
 }
 
 // runECSTask runs the next task and reports whether there may be another.
@@ -287,7 +264,6 @@ func (e *Engine) runECSTask(ctx context.Context) (bool, error) {
 // takeECSTask makes every waiting task PENDING, ends the run that a stop of the
 // simulator interrupted, and returns the task that waited longest.
 func (e *Engine) takeECSTask(ctx context.Context) (next *row, program ecsProgram, err error) {
-	const lost = "The simulator stopped during the run or could not record its end."
 	tx, err := e.store.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, program, err
@@ -304,7 +280,7 @@ func (e *Engine) takeECSTask(ctx context.Context) (next *row, program ecsProgram
 		switch task.Document["_status"] {
 		case "RUNNING":
 			// The worker comes here only between two runs.
-			ecsFinish(task.Document, now, containerEnd{began: true, reason: lost, status: lost})
+			ecsFinish(task.Document, now, containerEnd{began: true, reason: containerLost, status: containerLost})
 		case "PENDING":
 		default:
 			ecsEnter(task.Document, "PENDING")

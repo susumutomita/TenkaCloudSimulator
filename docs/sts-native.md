@@ -44,6 +44,10 @@ separate process, SQLite, endpoint, credential authority and host authorization.
   Every packet and delivery checks the session's expiry, its role generation
   and the role's current policy again, and the first one after the session
   expired or the role was deleted ends the connection.
+- The token of `aws eks get-token`, only as the bearer token of the
+  [Kubernetes API of an EKS cluster](aws-eks.md#kubernetes-api). It holds a
+  presigned `GetCallerIdentity`, whose signature the simulator checks itself. It
+  opens nothing below another path.
 - A header-signed JSON 1.1 POST at `/` for CloudTrail `LookupEvents`, which the
   operator or the policy of the role session has to be allowed. See the
   [event history](aws-cloudtrail.md#console-and-checks).
@@ -63,7 +67,7 @@ separate process, SQLite, endpoint, credential authority and host authorization.
   request. Restart invalidates all temporary credentials.
 
 Unsigned payloads, presigned/query authentication of any request other than the
-`/mqtt` upgrade, other signing services, session policies/managed session
+`/mqtt` upgrade and the token above, other signing services, session policies/managed session
 policies, session tags, SourceIdentity, MFA, web identity and federation are not
 implemented. Unsupported fields fail instead of being ignored. AWS console
 federation and EC2/SSM shell sessions are not enabled by this work.
