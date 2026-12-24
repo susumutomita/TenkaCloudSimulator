@@ -94,6 +94,7 @@ type FederatedSignIn struct {
 	repairs context.Context
 	stop    context.CancelFunc
 	repair  sync.WaitGroup
+	linked  func(Link) // see LinkInvited
 
 	mu       sync.Mutex
 	busy     map[string]chan struct{} // users of sign-ins in progress
@@ -161,6 +162,37 @@ func (f *FederatedSignIn) hold(ctx context.Context, user string) (release func()
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
+	}
+}
+
+// turn is the right of one sign-in to work on users of a pool: on the one that
+// its identity names, and on the one to whom the identity is linked.
+type turn struct {
+	signIn   *FederatedSignIn
+	pool     string
+	sameCase bool // The pool tells names apart by their case, too.
+	names    []string
+	releases []func()
+}
+
+func (t *turn) take(ctx context.Context, name string) error {
+	if !t.sameCase {
+		name = strings.ToLower(name)
+	}
+	if slices.Contains(t.names, name) {
+		return nil
+	}
+	release, err := t.signIn.hold(ctx, t.pool+" "+name)
+	if err != nil {
+		return errors.Join(err, refusal{http.StatusServiceUnavailable, "An earlier sign-in of this user has not finished. Retry later."})
+	}
+	t.names, t.releases = append(t.names, name), append(t.releases, release)
+	return nil
+}
+
+func (t *turn) end() {
+	for _, release := range t.releases {
+		release()
 	}
 }
 
@@ -249,6 +281,7 @@ type poolProvider struct {
 	UserPoolId                        string
 	ProviderName, ProviderType        string
 	ProviderDetails, AttributeMapping map[string]string
+	IdpIdentifiers                    []string
 }
 
 // trustedMetadata identifies where a provider's keys come from: an address or
@@ -326,10 +359,11 @@ func findProvider(ctx context.Context, pools poolCaller, pool, name string) (poo
 	return described.IdentityProvider, err
 }
 
-// signInQuery accepts the parameters of an authorization code request.
+// signInQuery accepts the parameters of an authorization code request. Cognito
+// forwards a login_hint to other kinds of providers, but not to a SAML one.
 func signInQuery(raw string) (url.Values, error) {
 	q, err := url.ParseQuery(raw)
-	if err != nil || !hostedStrictFields(q, "response_type client_id redirect_uri scope state nonce code_challenge code_challenge_method identity_provider lang", 4096) {
+	if err != nil || !hostedStrictFields(q, "response_type client_id redirect_uri scope state nonce code_challenge code_challenge_method identity_provider lang login_hint", 4096) {
 		return nil, refuse("The sign-in request has a repeated, oversized or unsupported parameter.")
 	}
 	if q.Has("state") && q.Get("state") == "" {

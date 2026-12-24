@@ -44,6 +44,7 @@ type roleGrant struct {
 	session string // the ID of the role and the name of the session
 	limited bool   // the session may do less, or something else, than its role
 	lent    int    // how many containers use the session, 0 for one that STS issued here
+	told    bool   // the holder says itself what the AWS Emulator refused
 }
 
 // lend admits a session of a role that the AWS Emulator issued without this

@@ -31,6 +31,12 @@ func (a *application) applicationFields(selected map[string]bool) map[string]any
 	if a.TemplateID != "" || selected != nil {
 		a.settings.applicationFields(fields)
 	}
+	if selected["passwordCredentials"] {
+		fields["passwordCredentials"] = []any{}
+		if a.password != nil {
+			fields["passwordCredentials"] = []any{a.password}
+		}
+	}
 	return fields
 }
 
@@ -69,7 +75,7 @@ func (q directoryQuery) matches(a *application) bool {
 const sharedSelect = "id appId displayName applicationTemplateId appRoles "
 
 var (
-	applicationSelect = strings.Fields(sharedSelect + "identifierUris groupMembershipClaims api web")
+	applicationSelect = strings.Fields(sharedSelect + "identifierUris groupMembershipClaims api web passwordCredentials")
 	principalSelect   = strings.Fields(sharedSelect + "keyCredentials preferredSingleSignOnMode appRoleAssignmentRequired " +
 		"preferredTokenSigningKeyThumbprint replyUrls loginUrl servicePrincipalNames")
 )

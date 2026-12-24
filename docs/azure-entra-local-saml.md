@@ -93,6 +93,16 @@ unchanged across enrollment. Open the SP first and read the new private
 login code only after the interactive sign-in form appears. Each sign-in
 still requires a valid signed request. The binding cannot be replaced.
 
+If an [`entra-graph serve`](azure-entra-graph.md#sign-in-to-every-enterprise-application)
+with SAML sign-in has its directory in the same private parent, the provider starts
+with the tenant, the user and the email address of that directory.
+
+If the parent also holds the SDK directory of a simulator that
+[completes an AWS Emulator](aws-service-routing.md#a-start-script-that-knows-only-the-emulator),
+the binding can name the address of the emulator. The provider then sends the
+browser to the simulator's listener, which completes the sign-in for the
+emulator's user pool.
+
 ## Wire contract
 
 - All requests must arrive directly via HTTPS on the exact configured

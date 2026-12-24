@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"sync"
 	"time"
 )
 
@@ -22,14 +23,80 @@ var supportImages []byte
 const (
 	buildImageTarget = "build"
 	agentImageTarget = "agent"
-	everyBuildImage  = "aws/codebuild/*"
 
 	supportImageTime = 20 * time.Minute // for downloads on a slow connection
 )
 
+// buildImageTargets has the target for each group of CodeBuild images. Their
+// build commands expect the package manager of the group.
+var buildImageTargets = map[string]string{
+	"aws/codebuild/*":            buildImageTarget,
+	"aws/codebuild/amazonlinux*": "build-amazonlinux",
+}
+
 // ImageBuilder returns a local image for a target of the simulator's own
 // Dockerfile.
 type ImageBuilder func(engine, target string) (string, error)
+
+// laterImage is an image that is built while the simulator already serves. The
+// first container that needs it waits. A build that failed runs again for the
+// next container.
+type laterImage struct {
+	build func() (string, error)
+
+	mu      sync.Mutex
+	attempt *imageAttempt
+}
+
+type imageAttempt struct {
+	done chan struct{}
+	id   string
+	err  error
+}
+
+func prepareLater(engine, target string, build ImageBuilder) *laterImage {
+	image := &laterImage{build: func() (string, error) {
+		tag, err := build(engine, target)
+		if err != nil {
+			return "", err
+		}
+		return localImage(engine, tag)
+	}}
+	image.start()
+	return image
+}
+
+func (l *laterImage) start() *imageAttempt {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.attempt != nil {
+		select {
+		case <-l.attempt.done:
+			if l.attempt.err == nil {
+				return l.attempt
+			}
+		default:
+			return l.attempt
+		}
+	}
+	attempt := &imageAttempt{done: make(chan struct{})}
+	l.attempt = attempt
+	go func() {
+		defer close(attempt.done)
+		attempt.id, attempt.err = l.build()
+	}()
+	return attempt
+}
+
+func (l *laterImage) wait(ctx context.Context) (string, error) {
+	attempt := l.start()
+	select {
+	case <-attempt.done:
+		return attempt.id, attempt.err
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
 
 // BuildImages returns a builder that builds each image once and leaves it in the
 // container engine for the next start. A tag names the content of the

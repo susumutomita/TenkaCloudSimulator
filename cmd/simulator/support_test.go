@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -51,13 +52,32 @@ cd '`+root+`'
 			t.Errorf("%v: %v, want %q", args, err, want)
 		}
 	}
-	for i, builds := range []int{2, 0} {
+	for i, builds := range []int{3, 0} { // Two images for builds and one for functions.
 		ctx, stop := context.WithTimeout(t.Context(), time.Minute)
 		output := &startedOutput{stop: stop}
 		err := run(ctx, slices.Concat(base, emulator, profile, engines, []string{"--aws-support-dir", support, "--entra-directory", filepath.Join(root, "entra")}), output)
 		stop()
 		if err != nil || strings.Count(output.String(), "Building the container image tenkacloud-simulator/aws-") != builds {
 			t.Errorf("start %d: %v\n%s", i+1, err, output.String())
+		}
+		_, address, _ := strings.Cut(output.String(), "AWS simulation endpoint https://127.0.0.1:")
+		address, _, _ = strings.Cut(address, "\n")
+		if port, err := strconv.Atoi(address); err != nil || port < apartFrom || port >= apartTo {
+			t.Errorf("start %d has the port %q, which a function can also get", i+1, address)
+		}
+	}
+	// A start script can add owners of its own to the two routes of a companion.
+	if err := os.Rename(engine, filepath.Join(root, "docker")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", root+string(filepath.ListSeparator)+os.Getenv("PATH"))
+	for _, service := range []string{"codebuild", "ecr", "iam", "s3", "sts"} {
+		ctx, stop := context.WithTimeout(t.Context(), time.Minute)
+		output := &startedOutput{stop: stop}
+		err := run(ctx, slices.Concat(base, emulator, profile, []string{"--aws-support-dir", support, "--build-privileged=false", "--aws-route=*=aws-emulator", "--aws-route=cloudformation.resources=tenka", "--aws-route=" + service + "=tenka"}), output)
+		stop()
+		if err != nil || !strings.Contains(output.String(), "completes the AWS Emulator") || strings.Contains(output.String(), "privileged") {
+			t.Errorf("with %s: %v\n%s", service, err, output.String())
 		}
 	}
 	// A state in a file has the default policy without the routes for browsers.
@@ -85,6 +105,7 @@ func (o *startedOutput) Write(data []byte) (int, error) {
 	return o.Buffer.Write(data)
 }
 
+// WriteString hides the method of the buffer, which io.WriteString prefers.
 func (o *startedOutput) WriteString(text string) (int, error) { return o.Write([]byte(text)) }
 
 func canceled(t *testing.T) context.Context {

@@ -3,6 +3,7 @@ package aws
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -1226,6 +1227,88 @@ func TestAnImpatientCallerDoesNotReplaceASetting(t *testing.T) {
 	}
 }
 
+// A program that sets up its own account knows nothing of an earlier start.
+func TestAParameterOfAnEarlierStartGivesWay(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "support")
+	put := func(call func(caller, service, region, operation string, input any) int, caller, value string) int {
+		return call(caller, "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Type": "String", "Value": value})
+	}
+	account := newTideAccount(t)
+	routes, call := account.start(directory)
+	put(call, "TCSIMOPERATOR", "spring-tide")
+	routes.Close()
+
+	account = newTideAccount(t)
+	support, err := OpenSupport(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := support.Accompany(); err != nil {
+		t.Fatal(err)
+	}
+	support.Close()
+	routes, call = account.start(directory)
+	routes.settings.wait(t.Context())
+	if !account.subscribed {
+		t.Error("the account has no Shield Advanced subscription")
+	}
+	if status := put(call, "TCSIMOPERATOR", "neap-tide"); status != http.StatusBadRequest {
+		t.Errorf("without Accompany: %d", status)
+	}
+	routes.settings.yields = true
+	if status := put(call, "AROASHIP", "neap-tide"); status != http.StatusBadRequest {
+		t.Errorf("a role replaced the parameter: %d", status)
+	}
+	// A refusal leaves the parameter as it was, whichever request gets it.
+	for _, operation := range []string{"DeleteParameter", "PutParameter"} {
+		account.mu.Lock()
+		account.refuse[operation] = "ThrottlingException"
+		account.mu.Unlock()
+		if status := call("TCSIMOPERATOR", "ssm", "us-east-1", "PutParameter", map[string]any{"Name": "/tide/key", "Type": "String", "Value": "neap-tide", "Overwrite": operation == "PutParameter"}); status != http.StatusBadRequest {
+			t.Errorf("a refused %s: %d", operation, status)
+		}
+		account.mu.Lock()
+		account.refuse[operation] = ""
+		account.mu.Unlock()
+	}
+	// The answer to the first one gets lost, whether the emulator has done it or not.
+	for _, refusal := range []string{"", "ThrottlingException"} {
+		account.mu.Lock()
+		account.lost, account.refuse["PutParameter"] = "PutParameter", refusal
+		account.mu.Unlock()
+		if status := put(call, "TCSIMOPERATOR", "neap-tide"); status != http.StatusBadGateway {
+			t.Errorf("a lost answer: %d", status)
+		}
+	}
+	account.mu.Lock()
+	account.lost, account.refuse["PutParameter"] = "", ""
+	account.mu.Unlock()
+	if status := put(call, "TCSIMOPERATOR", "neap-tide"); status != http.StatusOK || account.parameters["us-east-1/tide/key"]["Value"] != "neap-tide" {
+		t.Errorf("the first one of this start: %d", status)
+	}
+	if status := put(call, "TCSIMOPERATOR", "low-tide"); status != http.StatusBadRequest {
+		t.Errorf("a second one: %d", status)
+	}
+	routes.Close()
+
+	// The operator has deleted the parameter in this start, so a new one is theirs.
+	account = newTideAccount(t)
+	routes, call = account.start(directory)
+	routes.settings.wait(t.Context())
+	routes.settings.yields = true
+	for n, want := range []int{http.StatusOK, http.StatusOK, http.StatusBadRequest} {
+		status := 0
+		if n == 0 {
+			status = call("TCSIMOPERATOR", "ssm", "us-east-1", "DeleteParameter", map[string]any{"Name": "/tide/key"})
+		} else {
+			status = put(call, "TCSIMOPERATOR", fmt.Sprint("tide-", n))
+		}
+		if status != want {
+			t.Errorf("request %d after a deletion: %d, want %d", n, status, want)
+		}
+	}
+}
+
 func TestARefusedEndKeepsNoSubscriptionOfARole(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "support")
 	account := newTideAccount(t)
@@ -1405,6 +1488,31 @@ func TestAnImageBuildEndsWithTheSimulator(t *testing.T) {
 	}
 }
 
+func TestAnImageIsReadyLater(t *testing.T) {
+	engine := filepath.Join(t.TempDir(), "engine")
+	if err := os.WriteFile(engine, []byte("#!/bin/sh\necho "+fakeImageID+"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan error)
+	image := prepareLater(engine, buildImageTarget, func(string, string) (string, error) { return "tide", <-results })
+	ctx, leave := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer leave()
+	if _, err := image.wait(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("before the end of the build: %v", err)
+	}
+	first := image.start()
+	results <- errors.New("no space left")
+	if <-first.done; first.err == nil {
+		t.Error("a failed build is ready")
+	}
+	go func() { results <- nil }()
+	for range 2 { // The next container builds again, and the one after it does not.
+		if id, err := image.wait(t.Context()); err != nil || id != fakeImageID {
+			t.Errorf("%s %v", id, err)
+		}
+	}
+}
+
 func TestSupportBuildsAnImageOnce(t *testing.T) {
 	directory := t.TempDir()
 	engine := filepath.Join(directory, "engine")
@@ -1440,20 +1548,22 @@ esac
 		if err != nil {
 			t.Fatal(err)
 		}
-		if builds.image("aws/codebuild/standard:7.0") != fakeImageID || builds.image("other/image:1") != "" {
+		known, _ := builds.image(t.Context(), "aws/codebuild/standard:7.0")
+		linux, _ := builds.image(t.Context(), "aws/codebuild/amazonlinux2-x86_64-standard:5.0")
+		if other, _ := builds.image(t.Context(), "other/image:1"); linux != fakeImageID || known != fakeImageID || other != "" {
 			t.Errorf("images: %v", builds.images)
 		}
 	}
 	calls, _ := os.ReadFile(filepath.Join(directory, "calls"))
 	sent, _ := os.ReadFile(filepath.Join(directory, "dockerfile"))
 	lines := strings.Split(strings.TrimSpace(string(calls)), "\n")
-	if len(lines) != 3 || !strings.HasPrefix(lines[2], "build --target build --tag tenkacloud-simulator/aws-build:") || !strings.HasSuffix(lines[2], " -") || !bytes.Equal(sent, supportImages) {
+	if len(lines) != 4 || !strings.HasPrefix(lines[2], "build --target build --tag tenkacloud-simulator/aws-build:") || !strings.HasPrefix(lines[3], "build --target build-amazonlinux --tag tenkacloud-simulator/aws-build-amazonlinux:") || !strings.HasSuffix(lines[2], " -") || !bytes.Equal(sent, supportImages) {
 		t.Errorf("engine calls: %q", lines)
 	}
-	if strings.Count(progress.String(), "Building the container image") != 3 {
+	if strings.Count(progress.String(), "Building the container image") != 4 {
 		t.Errorf("progress: %s", progress.String())
 	}
-	for _, target := range []string{buildImageTarget, agentImageTarget} {
+	for _, target := range append(slices.Collect(maps.Values(buildImageTargets)), agentImageTarget) {
 		if !bytes.Contains(supportImages, []byte(" AS "+target+"\n")) {
 			t.Errorf("the Dockerfile has no target %s", target)
 		}
@@ -1494,8 +1604,8 @@ func TestEntraDirectoryFollowsEachRun(t *testing.T) {
 	if err := routes.UseEntraDirectory(directory, false); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(routes.metadataCAs, []string{filepath.Join(directory, "ca.pem")}) {
-		t.Errorf("metadata CAs: %v", routes.metadataCAs)
+	if authorities := routes.entra.authorities(); !slices.Equal(authorities, []string{filepath.Join(directory, "ca.pem")}) {
+		t.Errorf("metadata CAs: %v", authorities)
 	}
 	if host := routes.provisioner.hosts["login.microsoftonline.com"]; host.transport == hostTransport(routes.entra) {
 		t.Error("the operator's host was replaced")
@@ -1534,6 +1644,49 @@ func TestEntraDirectoryFollowsEachRun(t *testing.T) {
 		t.Errorf("another address: %+v", reply)
 	}
 	graph.transport.CloseIdleConnections()
+}
+
+func TestABrowserLearnsOnlyAValidPinOfTheEntraDirectory(t *testing.T) {
+	parent := t.TempDir()
+	directory := filepath.Join(parent, "entra")
+	routes := &ServiceRoutes{}
+	if none := routes.EntraSignIn(); none != (EntraSignIn{}) {
+		t.Errorf("without a directory: %+v", none)
+	}
+	routes.UseNeighbours(parent)
+	entraRun(t, directory, "tide")
+	write := func(name, data string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(directory, name), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("graph-id", "tide")
+	pin := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32))
+	ca, err := os.ReadFile(filepath.Join(directory, "ca.pem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if nobody := routes.EntraSignIn(); nobody != (EntraSignIn{}) {
+		t.Errorf("a directory that signs nobody in: %+v", nobody)
+	}
+	for record, want := range map[string]EntraSignIn{
+		`{"tlsPin":"` + pin + `"}`:                      {pin, string(ca)},
+		`{"tlsPin":"` + pin[:9] + `\n` + pin[9:] + `"}`: {pin, string(ca)},
+		`{"tlsPin":"` + pin + `,` + pin + `"}`:          {},
+		`{"tlsPin":"dGlkZQ=="}`:                         {},
+		`{"tlsPin":7}`:                                  {},
+		`{}`:                                            {},
+	} {
+		if write("saml.json", record); routes.EntraSignIn() != want {
+			t.Errorf("%s: %+v", record, routes.EntraSignIn())
+		}
+	}
+	write("saml.json", `{"tlsPin":"`+pin+`"}`)
+	write("ca.pem", "tide")
+	if broken := routes.EntraSignIn(); broken != (EntraSignIn{}) {
+		t.Errorf("a file that is no CA: %+v", broken)
+	}
 }
 
 func TestEntraDirectoryOptions(t *testing.T) {

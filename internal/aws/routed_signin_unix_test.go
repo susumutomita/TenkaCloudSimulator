@@ -17,7 +17,7 @@ func TestAnAuthorityFromAPipeIsRefusedAtOnce(t *testing.T) {
 	}
 	result := make(chan error, 1)
 	go func() {
-		_, err := metadataAuthorities([]string{path})()
+		_, err := metadataAuthorities(func() []string { return []string{path} })()
 		result <- err
 	}()
 	select {

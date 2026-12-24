@@ -73,6 +73,7 @@ func onePolicy(statements ...string) string {
 	return `{"Version":"2012-10-17","Statement":[` + strings.Join(statements, ",") + `]}`
 }
 
+const onlyTeam = `{"ForAllValues:StringEquals":{"aws:TagKeys":["team"]}}`
 const teamOfResource = `{"StringEquals":{"aws:ResourceTag/team":"books"}}`
 
 func TestARefusedRequestRunsAgainIfAConditionHolds(t *testing.T) {
@@ -199,6 +200,12 @@ func TestOnlyAPermissionWhoseConditionHoldsIsGiven(t *testing.T) {
 		"tags of a request that the service sends":   {onePolicy(allowIf("kms:*", "*", team)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, []neededPermission{{"kms:DescribeKey", "arn:aws:kms:us-east-1:000000000000:key/films"}}, false},
 		"the sender of such a request":               {onePolicy(allowIf("kms:*", "*", `{"Bool":{"aws:ViaAWSService":"false"}}`)), "logs", "CreateLogGroup", `{}`, []neededPermission{{"kms:DescribeKey", "arn:aws:kms:us-east-1:000000000000:key/films"}}, false},
 		"such a request in this Region":              {onePolicy(allowIf("kms:*", "*", `{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}`)), "logs", "CreateLogGroup", `{"tags":{"team":"books"}}`, []neededPermission{{"kms:DescribeKey", "arn:aws:kms:us-east-1:000000000000:key/films"}}, true},
+		"such a request in another Region":           {onePolicy(allowIf("kms:*", "*", `{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}`)), "logs", "CreateLogGroup", `{}`, []neededPermission{{"kms:DescribeKey", "arn:aws:kms:eu-west-1:000000000000:key/films"}}, false},
+		"a role to pass in this Region":              {onePolicy(allowIf("*", "*", `{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}`)), "logs", "CreateLogGroup", `{}`, []neededPermission{{"iam:PassRole", "arn:aws:iam::000000000000:role/tide"}}, true},
+		"tags after a separator":                     {onePolicy(allowIf("logs:*", "*", onlyTeam)), "logs", "CreateLogGroup", `{"logGroupName":"100% R&D","tags":{"team":"books"}}`, []neededPermission{{"logs:CreateLogGroup", journalLogs}}, true},
+		"tags in a form with errors":                 {onePolicy(allowIf("logs:*", "*", onlyTeam)), "logs", "CreateLogGroup", `{"logGroupName":"&Tags.member.1.Key=shelf%&x=%"}`, []neededPermission{{"logs:CreateLogGroup", journalLogs}}, false},
+		"no tags beside a separator":                 {onePolicy(allowIf("logs:*", "*", onlyTeam)), "logs", "CreateLogGroup", `{"logGroupName":"tide & wave = 1"}`, []neededPermission{{"logs:CreateLogGroup", journalLogs}}, true},
+		"tags that only a reader of forms finds":     {onePolicy(allowIf("logs:*", "*", onlyTeam)), "logs", "CreateLogGroup", `{"logGroupName":"&T%61gs.member.1.Key=shelf&x="}`, []neededPermission{{"logs:CreateLogGroup", journalLogs}}, false},
 		"a user pool without tags":                   {onePolicy(allowIf("cognito-idp:*", "*", `{"Null":{"aws:ResourceTag/team":"true"}}`)), "cognito-idp", "DeleteUserPool", `{}`, []neededPermission{{"cognito-idp:DeleteUserPool", readerPool[:len(readerPool)-1]}}, true},
 		"a user pool of another team":                {onePolicy(allowIf("cognito-idp:*", "*", teamOfResource)), "cognito-idp", "DeleteUserPool", `{}`, []neededPermission{{"cognito-idp:DeleteUserPool", readerPool[:len(readerPool)-1]}}, false},
 	} {
@@ -210,6 +217,46 @@ func TestOnlyAPermissionWhoseConditionHoldsIsGiven(t *testing.T) {
 			}
 			if !tc.runs && (!strings.Contains(w.Body.String(), "AccessDeniedException") || len(s.bodies) != 1 || s.called("CreateRole") != 0) {
 				t.Errorf("%d requests, %s, %v", len(s.bodies), w.Body, s.calls)
+			}
+			s.settle()
+		})
+	}
+}
+
+func TestAConditionCanNameTheNamespaceOfAMetric(t *testing.T) {
+	const publish = "cloudwatch:PutMetricData"
+	library := allowIf(publish, "*", `{"StringEquals":{"cloudwatch:namespace":"Library/Loans"}}`)
+	for name, tc := range map[string]struct {
+		policy, operation, body string
+		runs                    bool
+	}{
+		"the namespace":                    {library, "PutMetricData", `{"Namespace":"Library/Loans","MetricData":[{"MetricName":"Late","Value":1}]}`, true},
+		"another namespace":                {library, "PutMetricData", `{"Namespace":"Library/Films"}`, false},
+		"no namespace":                     {library, "PutMetricData", `{"MetricData":[]}`, false},
+		"a namespace that is no text":      {library, "PutMetricData", `{"Namespace":["Library/Loans"]}`, false},
+		"the namespace twice":              {library, "PutMetricData", `{"Namespace":"Library/Films","Namespace":"Library/Loans"}`, false},
+		"the namespace in two spellings":   {library, "PutMetricData", `{"Namespace":"Library/Loans","namespace":"Library/Films"}`, false},
+		"the namespace deeper":             {library, "PutMetricData", `{"MetricData":[{"Namespace":"Library/Loans"}]}`, false},
+		"another operation":                {library, "PutDashboard", `{"Namespace":"Library/Loans"}`, false},
+		"a form":                           {library, "", "Action=PutMetricData&Version=2010-08-01&Namespace=Library%2FLoans&MetricData.member.1.MetricName=Late", true},
+		"a form with another namespace":    {library, "", "Action=PutMetricData&Version=2010-08-01&Namespace=Library%2FFilms", false},
+		"a form with two namespaces":       {library, "", "Action=PutMetricData&Version=2010-08-01&Namespace=Library%2FLoans&Namespace=Library%2FFilms", false},
+		"a form with two operations":       {library, "", "Action=PutMetricData&Action=PutMetricData&Namespace=Library%2FLoans", false},
+		"a denial of another namespace":    {allowIf(publish, "*", `{"StringEquals":{"cloudwatch:namespace":["Library/Loans","Library/Films"]}}`) + "," + strings.Replace(library, "Allow", "Deny", 1), "PutMetricData", `{"Namespace":"Library/Films"}`, true},
+		"a denial of exactly this one":     {allowIf(publish, "*", `{"StringEquals":{"cloudwatch:namespace":["Library/Loans","Library/Films"]}}`) + "," + strings.Replace(library, "Allow", "Deny", 1), "PutMetricData", `{"Namespace":"Library/Loans"}`, false},
+		"a denial for one resource":        {library + "," + strings.Replace(allowIf(publish, "arn:aws:cloudwatch:us-east-1:000000000000:alarm:late", `{"StringEquals":{"cloudwatch:namespace":"Library/Films"}}`), "Allow", "Deny", 1), "PutMetricData", `{"Namespace":"Library/Loans"}`, false},
+		"a request that states no key yet": {allowIf(publish, "*", `{"StringEquals":{"cloudwatch:other":"x"}}`), "PutMetricData", `{"Namespace":"Library/Loans"}`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			need := []neededPermission{{publish, "*"}}
+			s := repeatStage(t, onePolicy(tc.policy), map[string][]neededPermission{"PutMetricData": need, "PutDashboard": need})
+			s.routes.external["monitoring"] = true
+			w := s.call("monitoring", tc.operation, tc.body)
+			if runs := w.Code == http.StatusOK; runs != tc.runs {
+				t.Errorf("%d %s after %v", w.Code, w.Body, s.calls)
+			}
+			if !tc.runs && (len(s.bodies) != 1 || s.called("CreateRole") != 0) {
+				t.Errorf("%d requests, %v", len(s.bodies), s.calls)
 			}
 			s.settle()
 		})
@@ -351,6 +398,8 @@ func TestARefusalNamesOneActionOnOneResource(t *testing.T) {
 		"a refusal":                {403, fmt.Sprintf(text, journalLogs), neededPermission{"logs:TagResource", journalLogs}},
 		"a refusal with 400":       {400, fmt.Sprintf(text, "*"), neededPermission{"logs:TagResource", "*"}},
 		"a group with its streams": {400, fmt.Sprintf(text, journalLogs+":*"), neededPermission{"logs:TagResource", journalLogs + ":*"}},
+		"an action without one":    {403, strings.ReplaceAll(strings.Replace(text, " on resource: %s", "", 1), "logs:TagResource", "cloudwatch:PutMetricData"), neededPermission{"cloudwatch:PutMetricData", ""}},
+		"an unclear resource":      {403, fmt.Sprintf(text, ""), neededPermission{}},
 		"another status":           {500, fmt.Sprintf(text, journalLogs), neededPermission{}},
 		"a success":                {200, fmt.Sprintf(text, journalLogs), neededPermission{}},
 		"many resources":           {403, fmt.Sprintf(text, "arn:aws:logs:*"), neededPermission{}},

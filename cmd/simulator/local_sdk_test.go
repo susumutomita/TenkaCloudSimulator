@@ -7,7 +7,9 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -260,4 +262,26 @@ func TestLocalSDKProfileIsRemovedAfterABrokenPipe(t *testing.T) {
 		}
 		removed(t, profile)
 	})
+}
+
+func TestTheListenerHasNoPortOfAFunction(t *testing.T) {
+	port := func(address string, emulator bool) int {
+		l, err := listenApart(address, emulator)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := l.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return l.Addr().(*net.TCPAddr).Port
+	}
+	for range 20 {
+		if got := port("127.0.0.1:0", true); got < apartFrom || got >= apartTo {
+			t.Fatalf("port %d", got)
+		}
+	}
+	chosen := port("127.0.0.1:0", false)
+	if got := port(fmt.Sprintf("127.0.0.1:%d", chosen), true); got != chosen {
+		t.Errorf("port %d in place of %d", got, chosen)
+	}
 }

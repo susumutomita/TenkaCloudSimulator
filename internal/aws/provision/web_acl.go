@@ -22,7 +22,19 @@ const (
 	WebACLSettingsType = "Custom::TenkaWebAclSettings"
 	// WebACLSettingsSuffix ends its logical ID, after the web ACL's own.
 	WebACLSettingsSuffix = "TenkaSettings"
+
+	// WAFIDType is the resource that knows the ID of a WAF resource. The emulator
+	// gives other resources of the stack the whole reference in its place.
+	WAFIDType = "Custom::TenkaWafId"
+	// WAFIDSuffix ends its logical ID, after the WAF resource's own.
+	WAFIDSuffix = "TenkaId"
+
+	wafID = "Id"
 )
+
+// wafTypes are the resources that a web ACL can name. Their reference is
+// "name|id|scope".
+var wafTypes = []string{"AWS::WAFv2::IPSet", "AWS::WAFv2::RegexPatternSet", "AWS::WAFv2::RuleGroup"}
 
 // loggingProperties lists every property of a logging configuration.
 var loggingProperties = []string{"LogDestinationConfigs", "LoggingFilter", "RedactedFields", "ResourceArn"}

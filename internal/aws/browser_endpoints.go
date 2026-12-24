@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"regexp"
@@ -28,6 +29,12 @@ type BrowserEndpoints struct {
 
 const browserRegion = "us-east-1"
 const discoveryHost = "cognito-idp." + browserRegion + ".amazonaws.com"
+
+// The zones of the names of APIs and of the sign-in domains of user pools.
+const (
+	apiZone    = ".execute-api." + browserRegion + ".amazonaws.com"
+	signInZone = ".auth." + browserRegion + ".amazoncognito.com"
+)
 
 var apiIDPattern = regexp.MustCompile("^[a-z0-9]{6,32}$")
 var poolIDPattern = regexp.MustCompile("^us-east-1_[A-Za-z0-9]{1,64}$")
@@ -54,13 +61,14 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 		return nil, errInventory
 	}
 	e := r.emulator
-	viewers, err := e.viewerInventory(ctx, r.namesDistributions())
+	viewers, err := e.viewerInventory(ctx, r.naming())
 	if err != nil {
 		return nil, errInventory
 	}
 	b := &BrowserEndpoints{emulator: e, apis: map[string]string{}, domains: map[string]string{}, discovery: map[string]string{}, origins: viewers, pools: map[string]string{}, receipts: &r.browserReceipts, signIn: r.signInOrigin}
 	if r.namesDistributions() {
-		b.sites = viewers
+		b.sites = maps.Clone(viewers)
+		maps.DeleteFunc(b.sites, func(name, _ string) bool { return !named(name) })
 	}
 	var rest struct {
 		Item []struct {
@@ -90,7 +98,7 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 		}
 		seen[id] = true
 		if enabled {
-			b.apis[id+".execute-api."+browserRegion+".amazonaws.com"] = id
+			b.apis[id+apiZone] = id
 		}
 		return true
 	}
@@ -131,7 +139,7 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 			if !poolDomainPattern.MatchString(d) {
 				return nil, errInventory
 			}
-			host := d + ".auth." + browserRegion + ".amazoncognito.com"
+			host := d + signInZone
 			if b.domains[host] != "" {
 				return nil, errInventory
 			}
