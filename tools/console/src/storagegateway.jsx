@@ -217,15 +217,15 @@ export default function StorageGatewayPanel({region, request, onPending}) {
             empty={<Box textAlign="center">{t('No file shares', 'ファイル共有はありません')}</Box>}
             columnDefinitions={[
               {id: 'id', header: t('File share ID', 'ファイル共有 ID'), cell: s => s.FileShareId, minWidth: 160},
-              {id: 'name', header: t('Name', '名前'), cell: s => s.FileShareName, minWidth: 140},
-              {id: 'location', header: t('Location', '場所'), cell: s => s.LocationARN, minWidth: 220},
+              {id: 'name', header: t('Name', '名前'), cell: s => s.FileShareName, minWidth: 120},
+              {id: 'location', header: t('Location', '場所'), cell: s => s.LocationARN, minWidth: 180},
               {id: 'status', header: t('Status', 'ステータス'), cell: s => <StatusIndicator type={stateType(s.FileShareStatus)}>{s.FileShareStatus}</StatusIndicator>, minWidth: 140},
               {id: 'mount', header: t('Mount', 'マウント'), minWidth: 190, cell: s => {
                 const command = mountCommand(s, detail.ports);
                 return command ? <CopyToClipboard copyButtonText={t('Copy mount command', 'マウントコマンドをコピー')} textToCopy={command}
                   copySuccessText={t('Copied', 'コピーしました')} copyErrorText={t('Could not copy', 'コピーできませんでした')}/> : '-';
               }},
-              {id: 'delete', header: '', cell: s => <Button disabled={busy} onClick={() => act('DeleteFileShare', {FileShareARN: s.FileShareARN}, t('File share deleted.', 'ファイル共有を削除しました。'))}>{t('Delete', '削除')}</Button>, minWidth: 100}]}/>
+              {id: 'delete', header: '', cell: s => <Button disabled={busy} onClick={() => act('DeleteFileShare', {FileShareARN: s.FileShareARN}, t('File share deleted.', 'ファイル共有を削除しました。'))}>{t('Delete', '削除')}</Button>, minWidth: 130}]}/>
         </SpaceBetween>}
       </SpaceBetween>}
       {feedback && <Alert type={feedback.type}>{feedback.message}</Alert>}
