@@ -44,10 +44,11 @@ The decision comes before anything is read, so a caller without the permission d
 - PUT only. The simulator removes old segments by itself; DELETE and WebDAV methods answer HTTP 405.
 - `channel.m3u8` is the multivariant playlist and is required for playback. Other `.m3u8` files are media playlists and `.ts` files are segments. All are in one directory, and their names have letters, digits, dots, hyphens and underscores.
 - A segment must be clear MPEG-TS with one program, H.264 or H.265 video and AAC, AC-3 or E-AC-3 audio; timed metadata and SCTE-35 streams are allowed. Packets, the program association table and the program map table are checked; pictures and sound are not decoded.
-- A segment arrives before the playlist that lists it. A playlist waits up to 5 seconds for a listed segment, because an encoder may send both at once, and then answers HTTP 409 and changes nothing.
-- A playlist that continues appends its new segments. A gap in the encoder's media sequence, a restart after `EXT-X-ENDLIST` or an `EXT-X-DISCONTINUITY` of the encoder becomes a discontinuity.
+- A segment arrives before the playlist that lists it. A playlist waits up to 5 seconds for a listed segment, because an encoder may send both at once, and then answers HTTP 409 and changes nothing; so an encoder that lost a segment goes on when its playlist no longer lists that one. Only the first playlist of a rendition may begin with segments that never arrived, because a channel can join a running encoder; it starts after them. A playlist is processed to the end even when its sender closed the connection, as FFmpeg does.
+- A playlist that lists the last segment again, with the same name, media sequence number and content, appends what follows it. Any other playlist comes from an encoder that started again: all segments it lists must have arrived since, and they are appended even when their names and content are those of the run before. An encoder that starts again after a single segment therefore looks like one that repeats a request.
+- A gap in the encoder's media sequence, a restart or an `EXT-X-DISCONTINUITY` of the encoder becomes a discontinuity. A playlist with `EXT-X-ENDLIST` ends the stream, also when it lists nothing new. A playlist that a later one overtook changes nothing.
 - A segment's time is its `EXT-X-PROGRAM-DATE-TIME`, or continues from the segment before, or is its arrival less its duration.
-- A new `channel.m3u8` removes the renditions it does not list, with their segments.
+- A new `channel.m3u8` removes the renditions it does not list, with their segments. A rendition number is not used again in its channel, so a playback URL never leads to other content.
 - RFC 8216 makes a client ignore tags and attributes it does not know, and the simulator does. It refuses, with the reason, what it would have to act on: `EXT-X-KEY` other than `NONE`, `EXT-X-MAP`, `EXT-X-BYTERANGE`, `EXT-X-I-FRAMES-ONLY`, `EXT-X-GAP`, `EXT-X-DATERANGE`, `EXT-X-I-FRAME-STREAM-INF`, `EXT-X-SESSION-KEY`, `EXT-X-SESSION-DATA`, and `SUBTITLES` and `VIDEO` renditions. `EXT-X-START` and `EXT-X-PLAYLIST-TYPE` of the encoder have no effect on the output.
 
 ### Settings of an origin endpoint
@@ -61,7 +62,7 @@ Every stored setting either takes effect or makes the endpoint answer why it is 
 | `Whitelist` | The address of the connection must be in one of the CIDR blocks, otherwise HTTP 403. In the simulator that address is on the loopback interface. |
 | `Authorization` | HTTP 501: the simulator does not read the CDN secret. |
 | `TimeDelaySeconds` | 5 to 86,400, documented; shows only segments that arrived that long ago. It must be less than the startover window, otherwise HTTP 422. |
-| `StartoverWindowSeconds` | Up to 14 days, documented. `?start=` and `&end=` (ISO 8601 or seconds since 1970, at most 24 hours apart) give that period; a start outside the window answers HTTP 404. `end` alone has no effect, as documented. The path form of these parameters answers HTTP 404. |
+| `StartoverWindowSeconds` | Up to 14 days, documented. `?start=` and `&end=` (ISO 8601 or seconds since 1970, at most 24 hours apart) give that period; a start outside the window answers HTTP 404. The playlist has every segment from the first to the last of the period, also when the encoder set its clock back in between. `end` alone has no effect, as documented. The path form of these parameters answers HTTP 404. |
 | `HlsPackage.PlaylistWindowSeconds` | 1 to 300 (the documented quota is 5 minutes); 60 when absent, a simulator choice. A playlist keeps at least three target durations, as RFC 8216 requires. |
 | `HlsPackage.SegmentDurationSeconds` | AWS rounds it to a multiple of the ingested segment duration. The simulator delivers when that multiple is one and answers HTTP 501 otherwise. |
 | `HlsPackage.ProgramDateTimeIntervalSeconds` | `EXT-X-PROGRAM-DATE-TIME` on the first segment, after discontinuities and at this interval; none when 0 or absent. |
@@ -84,9 +85,12 @@ The first audio and the first captions rendition get `DEFAULT=YES` and `AUTOSELE
 | Playlist | 256 KiB, 2,000 segments, target duration of 60 seconds, 8 KiB of ad markers per segment | simulator |
 | Segments held per channel | 5,000 and 256 MiB | simulator |
 | Segments held in all | 512 MiB | simulator |
-| Segments read into memory for players at one time | 8 | simulator |
+| Ingest requests in memory at one time | 128 MiB, otherwise HTTP 503 | simulator |
+| Playlists that wait for a segment at one time | 64, otherwise HTTP 503; one whose sender closed the connection gives way first | simulator |
 
-A channel keeps, for each rendition, the longest time delay and startover window of its endpoints plus two playlist windows and a target duration; what is older is removed when new segments arrive. In a full channel the oldest part of the startover window is removed first, and a `start` before what is left answers HTTP 404. When only live content is left to remove, a new segment answers HTTP 507. A segment that no playlist lists within 10 minutes is removed.
+A segment is stored and read in parts of 256 KiB, so a slow player holds one part and neither the database nor a place that another player needs. The listener ends a request or an answer after 30 seconds.
+
+A channel keeps, for each rendition, the longest time delay and startover window of its endpoints plus two playlist windows and a target duration; what is older is removed when the rendition gets a playlist. In a full channel the oldest part of the startover window is removed first, and a `start` before what is left answers HTTP 404. When only live content is left to remove, or when other channels hold the 512 MiB, a new segment answers HTTP 507 and says which. A segment that no playlist listed for 10 minutes is removed when the next segment arrives in any channel.
 
 ## Sources
 
@@ -160,12 +164,12 @@ Unsigned console and API reference requests must send `X-Simulator-Service: medi
 
 ## Restart and upgrade
 
-Origin endpoints and packaging configurations are rows of the shared catalog table (kinds `originEndpoint` and `packagingConfiguration`), so they survive a restart and the generic tag operations reach them by ARN. Channels and packaging groups stored by earlier releases load unchanged; start-up writes no row. Ingested media is in the tables `aws_mediapackage_playlists` and `aws_mediapackage_segments` and survives a restart; a database trigger deletes it with the row of its channel.
+Origin endpoints and packaging configurations are rows of the shared catalog table (kinds `originEndpoint` and `packagingConfiguration`), so they survive a restart and the generic tag operations reach them by ARN. Channels and packaging groups stored by earlier releases load unchanged; start-up writes no row. Ingested media is in the tables `aws_mediapackage_channels`, `aws_mediapackage_playlists`, `aws_mediapackage_segments` and `aws_mediapackage_parts` and survives a restart; database triggers delete it with the row of its channel.
 
 ## Verification
 
 - Go tests: `internal/aws/catalog/mediapackage_endpoints_test.go` (wire shapes, defaults and update reset, DRM refusals, quotas pinned by literal, paging tokens, parent protection, `ForbiddenException`, the TagResource and PassRole dependent actions with allow, explicit deny and implicit deny, authorization before disclosure, Region isolation, concurrent updates, restart, 501 for unbound operations).
-- Go tests of HLS: `internal/aws/catalog/mediapackage_hls_test.go` (playlists, discontinuity, time delay, startover, refused settings and input, storage limits, deletion) and `internal/server/mediapackage_hls_test.go` (credentials, IAM and a restart through the authenticated listener).
+- Go tests of HLS: `internal/aws/catalog/mediapackage_hls_test.go` (playlists, discontinuity, the same stream again, missing and late segments, time delay, startover, refused settings and input, limits, deletion) and `internal/server/mediapackage_hls_test.go` (credentials, IAM and a restart through the authenticated listener).
 - `test/e2e/mediapackage_hls.py` sends a synthetic picture and tone with FFmpeg and plays them with FFmpeg and ffprobe against the built binary; no CI step runs it.
 - `test/e2e/catalog_fixtures/mediapackage.json` and `mediapackage-vod.json` run in `test/e2e/aws_catalog_fixtures.py`. `test/e2e/mediapackage_origins.py` drives both services with boto3 against the built binary for two teams with a restart; no CI step runs it, so it is run by hand.
 - The console panels in `tools/console/src/mediapackage-origins.jsx` list, create and delete endpoints and packaging configurations with their own paging; helpers are tested in `tools/console/test/mediapackage-origins.test.mjs`.

@@ -3,8 +3,8 @@
 FFmpeg encodes a synthetic picture and tone in two bitrates and PUTs them to
 the ingest URL of the channel as a participant who may only ingest; FFmpeg and
 ffprobe play the endpoint URL as a participant who may only watch. The script
-checks the refusals, a restart, a running live stream, time shifting and that
-deleting the channel deletes its media. Run by hand:
+checks the refusals, a restart, a running live stream, the same stream sent
+again, time shifting and that deleting the channel deletes its media. Run by hand:
 
     python -B test/e2e/mediapackage_hls.py   (needs dist/tenkacloud-simulator, ffmpeg and ffprobe)
 """
@@ -62,7 +62,9 @@ def play(url, token, *extra):
     """Decode a presentation and return the number of frames of its first video."""
     out = subprocess.run(['ffmpeg', '-nostdin', '-loglevel', 'error', '-progress', '-', '-headers', f'X-Simulator-Token: {token}\r\n', *extra, '-i', url, '-map', '0:v:0', '-map', '0:a:0', '-f', 'null', '-'],
                          capture_output=True, text=True, timeout=90)
-    assert out.returncode == 0 and not out.stderr, out.stderr
+    # The sound of a run ends some samples after its picture and overlaps the next run.
+    errors = [line for line in out.stderr.splitlines() if line and 'non monotonically increasing dts' not in line]
+    assert out.returncode == 0 and not errors, errors
     return int([line for line in out.stdout.splitlines() if line.startswith('frame=')][-1][6:])
 
 
@@ -123,6 +125,15 @@ def main():
             status, shifted, _ = fetch(f'{media}?start={times[0]}&end={times[1]}', viewer)
             assert status == 200 and shifted.count(b'#EXTINF') == 2 and shifted.endswith(b'#EXT-X-ENDLIST\n'), shifted
             assert play(f'{endpoint["Url"]}?start={times[0]}&end={times[1]}', viewer) == 4 * RATE
+
+            # The same files a third time, to their end: nothing is taken for a repeated request.
+            finish(encoder(ingest['Url'], sender))
+            ended(endpoint['Url'], viewer)
+            text, count = fetch(media, viewer)[1].decode(), SECONDS // 2
+            assert text.count('#EXTINF') == 3 * count and text.count('#EXT-X-DISCONTINUITY\n') == 2, text
+            runs = [fetch(media.replace('.m3u8', f'_{1 + run * count}.ts'), viewer)[1] for run in range(3)]
+            assert runs[0] == runs[1] == runs[2] and len(runs[0]) > 188, 'FFmpeg did not repeat its files'
+            assert play(endpoint['Url'], viewer) == 3 * SECONDS * RATE
 
             # Audio as a rendition of its own needs an endpoint that says so.
             sound = api.create_channel(Id='sound')['HlsIngest']['IngestEndpoints'][0]['Url']

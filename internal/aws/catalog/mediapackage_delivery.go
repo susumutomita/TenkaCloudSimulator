@@ -1,13 +1,13 @@
 package catalog
 
 import (
-	"bytes"
 	"cmp"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"math"
 	"net/http"
@@ -33,9 +33,6 @@ const (
 	mpDefaultWindow = 60
 	mpClock         = "2006-01-02T15:04:05.000Z"
 )
-
-// mpDownloads bounds the segments in memory for players at one time.
-var mpDownloads = make(chan struct{}, 8)
 
 // mpEgress is what follows the manifest name: nothing for the multivariant
 // playlist, _rendition for a media playlist, _rendition_number for a segment.
@@ -438,9 +435,16 @@ func (d *mpDelivery) media(w http.ResponseWriter, rendition mpRendition, target 
 			end = d.start + mpMaxShift.Milliseconds()
 		}
 		ended = ended || last.end() >= end
-		held = slices.DeleteFunc(held, func(s mpHeldSegment) bool { return s.end() <= d.start || s.at >= end })
-		if len(held) == 0 {
+		// All segments from the first to the last of the period, because the
+		// encoder may set its clock back in between.
+		inside := func(s mpHeldSegment) bool { return s.end() > d.start && s.at < end }
+		first := slices.IndexFunc(held, inside)
+		if first < 0 {
 			return mpFail(http.StatusNotFound, "The period has no content.")
+		}
+		held = held[first:]
+		for !inside(held[len(held)-1]) {
+			held = held[:len(held)-1]
 		}
 	}
 	var text strings.Builder
@@ -487,15 +491,10 @@ func mpWritePlaylist(w http.ResponseWriter, text string) error {
 }
 
 func (q *request) mpSendSegment(w http.ResponseWriter, r *http.Request, channel row, rendition int64, number string, visible int64) error {
-	select {
-	case mpDownloads <- struct{}{}:
-		defer func() { <-mpDownloads }()
-	case <-q.ctx.Done():
-		return q.ctx.Err()
-	}
-	var body, digest []byte
+	content := &mpContent{q: q}
+	var digest []byte
 	var received int64
-	err := q.e.store.db.QueryRowContext(q.ctx, "SELECT received_ms, digest, body FROM aws_mediapackage_segments WHERE owner=? AND rendition=? AND number=? AND received_ms<=?", channel.Seq, rendition, number, visible).Scan(&received, &digest, &body)
+	err := q.e.store.db.QueryRowContext(q.ctx, "SELECT id, length, received_ms, digest FROM aws_mediapackage_segments WHERE owner=? AND rendition=? AND number=? AND received_ms<=?", channel.Seq, rendition, number, visible).Scan(&content.segment, &content.length, &received, &digest)
 	if errors.Is(err, sql.ErrNoRows) {
 		return mpFail(http.StatusNotFound, "This segment is not available, or no longer.")
 	}
@@ -504,6 +503,41 @@ func (q *request) mpSendSegment(w http.ResponseWriter, r *http.Request, channel 
 	}
 	w.Header().Set("Content-Type", "video/MP2T")
 	w.Header().Set("ETag", `"`+hex.EncodeToString(digest)+`"`)
-	http.ServeContent(w, r, "", time.UnixMilli(received), bytes.NewReader(body))
+	http.ServeContent(w, r, "", time.UnixMilli(received), content)
 	return nil
+}
+
+// mpContent reads a stored segment part by part, so that a player that reads
+// slowly keeps neither the database nor more than one part.
+type mpContent struct {
+	q               *request
+	segment, length int64
+	at, held        int64
+	part            []byte
+}
+
+func (c *mpContent) Read(p []byte) (int, error) {
+	if c.at >= c.length {
+		return 0, io.EOF
+	}
+	if number := c.at / mpPartBytes; c.part == nil || c.held != number {
+		if err := c.q.e.store.db.QueryRowContext(c.q.ctx, "SELECT content FROM aws_mediapackage_parts WHERE id=?", c.segment*mpParts+number).Scan(&c.part); err != nil {
+			return 0, err // The segment was removed meanwhile.
+		}
+		c.held = number
+	}
+	n := copy(p, c.part[c.at%mpPartBytes:])
+	c.at += int64(n)
+	return n, nil
+}
+
+func (c *mpContent) Seek(offset int64, whence int) (int64, error) {
+	switch whence {
+	case io.SeekCurrent:
+		offset += c.at
+	case io.SeekEnd:
+		offset += c.length
+	}
+	c.at = offset
+	return offset, nil
 }

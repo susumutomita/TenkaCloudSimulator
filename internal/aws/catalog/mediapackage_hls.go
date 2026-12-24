@@ -31,21 +31,29 @@ const (
 )
 
 // A segment belongs to a rendition once a media playlist lists it; until then
-// rendition and what follows are NULL. body comes last, so that reading the
-// other columns never touches it. owner is the seq of the channel's row.
-const mpStreamSchema = `CREATE TABLE IF NOT EXISTS aws_mediapackage_playlists(
+// rendition and what follows are NULL. Its content is in parts of mpPartBytes
+// with the ids segment*mpParts and up, so a segment changes without its content
+// and a player holds one part of it in memory. The ids of segments and the
+// numbers of renditions are never used again: a URL keeps its content. owner is
+// the seq of the channel's row.
+const mpStreamSchema = `CREATE TABLE IF NOT EXISTS aws_mediapackage_channels(owner INTEGER PRIMARY KEY, renditions INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS aws_mediapackage_playlists(
 	owner INTEGER NOT NULL, name TEXT NOT NULL, number INTEGER NOT NULL, state TEXT NOT NULL,
 	PRIMARY KEY(owner,name), UNIQUE(owner,number)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS aws_mediapackage_segments(
-	id INTEGER PRIMARY KEY, owner INTEGER NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL,
+	id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER NOT NULL, name TEXT NOT NULL, length INTEGER NOT NULL, size INTEGER NOT NULL,
 	received_ms INTEGER NOT NULL, digest BLOB NOT NULL, video INTEGER NOT NULL,
-	rendition INTEGER, number INTEGER, source INTEGER, duration REAL, at_ms INTEGER, clock REAL, breaks INTEGER, markers TEXT,
-	body BLOB NOT NULL);
+	rendition INTEGER, number INTEGER, source INTEGER, duration REAL, at_ms INTEGER, clock REAL, breaks INTEGER, markers TEXT);
+CREATE TABLE IF NOT EXISTS aws_mediapackage_parts(id INTEGER PRIMARY KEY, content BLOB NOT NULL);
 CREATE INDEX IF NOT EXISTS aws_mediapackage_segment_names ON aws_mediapackage_segments(owner,name);
 CREATE INDEX IF NOT EXISTS aws_mediapackage_segment_sizes ON aws_mediapackage_segments(owner,size);
+CREATE INDEX IF NOT EXISTS aws_mediapackage_segment_unlisted ON aws_mediapackage_segments(received_ms) WHERE rendition IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS aws_mediapackage_segment_numbers ON aws_mediapackage_segments(owner,rendition,number) WHERE rendition IS NOT NULL;
+CREATE TRIGGER IF NOT EXISTS aws_mediapackage_content AFTER DELETE ON aws_mediapackage_segments
+BEGIN DELETE FROM aws_mediapackage_parts WHERE id>=OLD.id*256 AND id<OLD.id*256+256; END;
 CREATE TRIGGER IF NOT EXISTS aws_mediapackage_owner AFTER DELETE ON aws_catalog_resources WHEN OLD.service='mediapackage'
 BEGIN
+	DELETE FROM aws_mediapackage_channels WHERE owner=OLD.seq;
 	DELETE FROM aws_mediapackage_playlists WHERE owner=OLD.seq;
 	DELETE FROM aws_mediapackage_segments WHERE owner=OLD.seq;
 END;`
@@ -61,9 +69,11 @@ type mpRendition struct {
 	Video       bool
 	// Count and Breaks are the segments and discontinuities so far.
 	Count, Breaks int64
-	// Source is the encoder's media sequence number of the last segment, End
-	// the time in milliseconds at which that segment ends, and Clock the
-	// seconds of media so far.
+	// Last, Digest and Source are the name, the SHA-256 digest and the encoder's
+	// media sequence number of the last segment, End the time in milliseconds at
+	// which it ends, and Clock the seconds of media so far.
+	Last        string
+	Digest      []byte
 	Source, End int64
 	Clock       float64
 }
@@ -111,7 +121,7 @@ func mpSavePlaylist(tx *sql.Tx, channel row, name string, number int64, state an
 func mpFail(status int, format string, args ...any) error {
 	code := strings.ReplaceAll(http.StatusText(status), " ", "")
 	switch status {
-	case http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests:
+	case http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests, http.StatusServiceUnavailable:
 		code += "Exception"
 	case http.StatusUnprocessableEntity:
 		code = "UnprocessableEntityException"
@@ -127,7 +137,9 @@ func mpFail(status int, format string, args ...any) error {
 type mpAddress struct{ region, kind, id, generation, file string }
 
 func mpAddressOf(path string) (mpAddress, bool) {
-	parts := strings.Split(strings.TrimPrefix(path, mpStreamPath), "/")
+	// A ManifestName may have a slash; the endpoint then says why it is not
+	// delivered.
+	parts := strings.SplitN(strings.TrimPrefix(path, mpStreamPath), "/", 6)
 	if len(parts) != 6 {
 		return mpAddress{}, false
 	}

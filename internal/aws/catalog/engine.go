@@ -401,6 +401,7 @@ type Engine struct {
 	cloudTrailMu     sync.Mutex
 	cloudTrailStored map[string]int
 	mqtt             iotBroker
+	mediaPackage     mpIngesting
 	// ampRuling has the one place for a request that evaluates Prometheus rule
 	// groups.
 	ampRuling chan struct{}

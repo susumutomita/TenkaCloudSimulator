@@ -2,16 +2,19 @@ package catalog
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
 	"math"
 	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -29,20 +32,107 @@ const (
 	mpPlaylistSegments = 2000
 	mpMarkerBytes      = 8 << 10
 	mpMaxTarget        = 60
-	mpStoredBytes      = 512 << 20
-	mpChannelSegments  = 5000
+	mpPartBytes        = 256 << 10
+	mpParts            = 256 // as in mpStreamSchema
 	// mpUnlisted is how long a segment waits for a playlist that lists it.
 	mpUnlisted = 10 * time.Minute
 )
 
-// Tests lower these two simulator limits.
-var (
-	// mpChannelBytes bounds the segments of one channel.
-	mpChannelBytes int64 = 256 << 20
-	// mpArrival is how long a playlist waits for a segment it lists: an encoder
-	// may send both at once on two connections.
-	mpArrival = 5 * time.Second
-)
+// mpLimits are simulator limits that tests lower.
+var mpLimits = struct {
+	channelBytes, storedBytes, channelSegments int64
+	// arriving bounds the bytes of requests in memory at one time.
+	arriving int64
+	// arrival is how long a playlist waits for a segment it lists, because an
+	// encoder may send both at once on two connections, and waiting how many do.
+	arrival time.Duration
+	waiting int
+}{256 << 20, 512 << 20, 5000, 128 << 20, 5 * time.Second, 64}
+
+// mpIngesting is what the ingest requests of one process share.
+type mpIngesting struct {
+	mu       sync.Mutex
+	arriving int64
+	waiting  map[*mpWaiter]bool
+	// placing is held by the one playlist that is compared with the segments:
+	// many that wait for the same one would otherwise fill the queue for the database.
+	placing sync.Mutex
+}
+
+// mpWaiter is a playlist that waits for a segment.
+type mpWaiter struct {
+	ctx   context.Context
+	since time.Time
+	owner int64
+	name  string        // the segment, or "" for any of the channel
+	came  chan struct{} // holds one arrival
+	gone  chan struct{} // closed when another playlist took its place
+}
+
+// room takes bytes of memory for arriving requests, or returns them when n is
+// negative. It never waits: an encoder writes its renditions in turn, so one
+// that waited for another to end would stop both.
+func (m *mpIngesting) room(n int64) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if n > 0 && m.arriving+n > mpLimits.arriving {
+		return false
+	}
+	m.arriving += n
+	return true
+}
+
+// wait finds a place for a playlist. FFmpeg ends its request as soon as it sent
+// a playlist, so one whose request ended waits on, but gives way when all
+// places are taken.
+func (m *mpIngesting) wait(ctx context.Context, owner int64) *mpWaiter {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.waiting) >= mpLimits.waiting {
+		var oldest *mpWaiter
+		for w := range m.waiting {
+			if w.ctx.Err() != nil && (oldest == nil || w.since.Before(oldest.since)) {
+				oldest = w
+			}
+		}
+		if oldest == nil {
+			return nil
+		}
+		delete(m.waiting, oldest)
+		close(oldest.gone)
+	}
+	w := &mpWaiter{ctx: ctx, since: time.Now(), owner: owner, came: make(chan struct{}, 1), gone: make(chan struct{})}
+	if m.waiting == nil {
+		m.waiting = map[*mpWaiter]bool{}
+	}
+	m.waiting[w] = true
+	return w
+}
+
+func (m *mpIngesting) leave(w *mpWaiter) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.waiting, w)
+}
+
+func (m *mpIngesting) await(w *mpWaiter, name string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	w.name = name
+}
+
+func (m *mpIngesting) arrived(owner int64, name string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for w := range m.waiting {
+		if w.owner == owner && (w.name == "" || w.name == name) {
+			select {
+			case w.came <- struct{}{}:
+			default:
+			}
+		}
+	}
+}
 
 var (
 	mpFile      = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$`)
@@ -64,8 +154,9 @@ func (q *request) mpIngest(w http.ResponseWriter, r *http.Request, channel row, 
 	if playlist {
 		limit = mpPlaylistBytes
 	}
-	defer q.e.placeLargeBody(r)()
-	body, err := readBody(w, r, limit)
+	var held int64
+	defer func() { q.e.mediaPackage.room(-held) }()
+	body, err := q.mpReadBody(http.MaxBytesReader(w, r.Body, limit), limit, &held)
 	if err != nil {
 		return err
 	}
@@ -85,6 +176,33 @@ func (q *request) mpIngest(w http.ResponseWriter, r *http.Request, channel row, 
 	}
 	w.WriteHeader(http.StatusCreated)
 	return nil
+}
+
+// mpReadBody reads a request body of at most limit bytes and counts the memory
+// it takes in held. A slow encoder holds no more than twice what it sent.
+func (q *request) mpReadBody(body io.Reader, limit int64, held *int64) ([]byte, error) {
+	var read []byte
+	for {
+		if len(read) == cap(read) {
+			more := min(max(*held, 64<<10), limit+1-*held)
+			if !q.e.mediaPackage.room(more) {
+				return nil, mpFail(http.StatusServiceUnavailable, "Requests of %d MiB arrive at this moment, the most the simulator holds in memory. Send this one again.", mpLimits.arriving>>20)
+			}
+			*held += more
+			read = append(make([]byte, 0, *held), read...)
+		}
+		n, err := body.Read(read[len(read):cap(read)])
+		read = read[:len(read)+n]
+		var tooLarge *http.MaxBytesError
+		switch {
+		case err == io.EOF:
+			return read, nil
+		case errors.As(err, &tooLarge):
+			return nil, mpFail(http.StatusRequestEntityTooLarge, "The simulator takes at most %d KiB here.", limit>>10)
+		case err != nil:
+			return nil, mpFail(http.StatusBadRequest, "The request body did not arrive completely.")
+		}
+	}
 }
 
 // mpNeed is how many seconds of each rendition the endpoints of a channel can
@@ -109,6 +227,8 @@ func mpNeed(tx *sql.Tx, channel row, target int64) (live, kept float64, err erro
 	return live, live + longest("StartoverWindowSeconds", 0, mpMaxStartover), nil
 }
 
+// mpReceiveSegment stores a segment until a playlist lists it, in place of one
+// of the same name that no playlist listed.
 func (q *request) mpReceiveSegment(channel row, name string, body []byte) error {
 	video, err := mpTransportStream(body)
 	if err != nil {
@@ -116,32 +236,34 @@ func (q *request) mpReceiveSegment(channel row, name string, body []byte) error 
 	}
 	digest := sha256.Sum256(body)
 	now := q.now().UnixMilli()
-	return q.e.owned(channel, func(tx *sql.Tx, _ row) error {
-		var id int64
-		var held []byte
-		var listed, ended bool
-		err := tx.QueryRow(`SELECT s.id, s.digest, s.rendition IS NOT NULL, coalesce(json_extract(p.state,'$.Ended'),0) FROM aws_mediapackage_segments s
-			LEFT JOIN aws_mediapackage_playlists p ON p.owner=s.owner AND p.number=s.rendition WHERE s.owner=? AND s.name=? ORDER BY s.id DESC LIMIT 1`, channel.Seq, name).Scan(&id, &held, &listed, &ended)
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
-		case err != nil:
+	err = q.e.owned(channel, func(tx *sql.Tx, _ row) error {
+		if _, err := tx.Exec("DELETE FROM aws_mediapackage_segments WHERE rendition IS NULL AND received_ms<?", now-mpUnlisted.Milliseconds()); err != nil {
 			return err
-		case listed && !ended && bytes.Equal(held, digest[:]):
-			return nil // The encoder sent a segment again.
-		case !listed:
-			if _, err := tx.Exec("DELETE FROM aws_mediapackage_segments WHERE id=?", id); err != nil {
-				return err
-			}
 		}
-		if _, err := tx.Exec("DELETE FROM aws_mediapackage_segments WHERE owner=? AND rendition IS NULL AND received_ms<?", channel.Seq, now-mpUnlisted.Milliseconds()); err != nil {
+		if _, err := tx.Exec("DELETE FROM aws_mediapackage_segments WHERE owner=? AND name=? AND rendition IS NULL", channel.Seq, name); err != nil {
 			return err
 		}
 		if err := mpMakeRoom(tx, channel, int64(len(body))); err != nil {
 			return err
 		}
-		_, err = tx.Exec("INSERT INTO aws_mediapackage_segments(owner,name,size,received_ms,digest,video,body) VALUES(?,?,?,?,?,?,?)", channel.Seq, name, len(body), now, digest[:], video, body)
-		return err
+		var id int64
+		if err := tx.QueryRow("INSERT INTO aws_mediapackage_segments(owner,name,length,size,received_ms,digest,video) VALUES(?,?,?,?,?,?,?) RETURNING id",
+			channel.Seq, name, len(body), len(body), now, digest[:], video).Scan(&id); err != nil {
+			return err
+		}
+		part := id * mpParts
+		for content := range slices.Chunk(body, mpPartBytes) {
+			if _, err := tx.Exec("INSERT INTO aws_mediapackage_parts(id,content) VALUES(?,?)", part, content); err != nil {
+				return err
+			}
+			part++
+		}
+		return nil
 	})
+	if err == nil {
+		q.e.mediaPackage.arrived(channel.Seq, name)
+	}
+	return err
 }
 
 // mpMakeRoom removes the oldest segments of a full channel that only a
@@ -151,10 +273,9 @@ func mpMakeRoom(tx *sql.Tx, channel row, size int64) error {
 	if err := tx.QueryRow(`SELECT coalesce(sum(size),0), coalesce(sum(size) FILTER (WHERE owner=?1),0), count(*) FILTER (WHERE owner=?1) FROM aws_mediapackage_segments`, channel.Seq).Scan(&stored, &held, &count); err != nil {
 		return err
 	}
-	full := func() bool {
-		return stored+size > mpStoredBytes || held+size > mpChannelBytes || count >= mpChannelSegments
-	}
-	if !full() {
+	excess := max(stored+size-mpLimits.storedBytes, held+size-mpLimits.channelBytes)
+	surplus := count + 1 - mpLimits.channelSegments
+	if excess <= 0 && surplus <= 0 {
 		return nil
 	}
 	_, renditions, err := mpRenditions(tx, channel)
@@ -165,18 +286,41 @@ func mpMakeRoom(tx *sql.Tx, channel row, size int64) error {
 	if err != nil {
 		return err
 	}
-	for full() {
-		var freed int64
-		err := tx.QueryRow(`DELETE FROM aws_mediapackage_segments WHERE id=(SELECT s.id FROM aws_mediapackage_segments s
-			JOIN aws_mediapackage_playlists p ON p.owner=s.owner AND p.number=s.rendition
-			WHERE s.owner=? AND s.clock<=json_extract(p.state,'$.Clock')-? ORDER BY s.id LIMIT 1) RETURNING size`, channel.Seq, live).Scan(&freed)
-		if errors.Is(err, sql.ErrNoRows) {
-			return mpFail(http.StatusInsufficientStorage, "The simulator keeps at most %d MiB and %d segments per channel and %d MiB in all, and every segment held is still in a live manifest.", mpChannelBytes>>20, mpChannelSegments, mpStoredBytes>>20)
-		}
-		if err != nil {
+	past := map[int64]float64{}
+	for _, rendition := range renditions {
+		past[rendition.Number] = rendition.Clock - live
+	}
+	rows, err := tx.Query("SELECT rendition, number, size, clock FROM aws_mediapackage_segments WHERE owner=? AND rendition IS NOT NULL ORDER BY id", channel.Seq)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	removed := map[int64]int64{} // the last number to remove of each rendition
+	for (excess > 0 || surplus > 0) && rows.Next() {
+		var rendition, number, bytes int64
+		var clock float64
+		if err := rows.Scan(&rendition, &number, &bytes, &clock); err != nil {
 			return err
 		}
-		stored, held, count = stored-freed, held-freed, count-1
+		if clock <= past[rendition] {
+			removed[rendition] = max(removed[rendition], number)
+			excess, surplus = excess-bytes, surplus-1
+		}
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return err
+	}
+	switch {
+	case excess <= 0 && surplus <= 0:
+	case surplus <= 0 && held+size <= mpLimits.channelBytes:
+		return mpFail(http.StatusInsufficientStorage, "The simulator keeps at most %d MiB of segments of all channels, and other channels hold %d MiB. Delete a channel that is no longer needed.", mpLimits.storedBytes>>20, (stored-held)>>20)
+	default:
+		return mpFail(http.StatusInsufficientStorage, "The simulator keeps at most %d MiB and %d segments of a channel, and every segment held is still in a live manifest or waits for a playlist.", mpLimits.channelBytes>>20, mpLimits.channelSegments)
+	}
+	for rendition, number := range removed {
+		if _, err := tx.Exec("DELETE FROM aws_mediapackage_segments WHERE owner=? AND rendition=? AND number<=?", channel.Seq, rendition, number); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -219,27 +363,51 @@ func (q *request) mpReceiveMaster(channel row, body []byte) error {
 
 func (q *request) mpReceivePlaylist(channel row, name string, body []byte) error {
 	list, err := mpParseMedia(body)
-	if err != nil || len(list.Segments) == 0 {
+	if err != nil {
 		return err
 	}
-	for deadline := time.Now().Add(mpArrival); ; {
-		absent, err := q.mpPlace(channel, name, list)
+	absent, err := q.mpPlace(channel, name, list, false)
+	if err != nil || absent == "" {
+		return err
+	}
+	full := mpFail(http.StatusServiceUnavailable, "The playlist lists %s, which did not arrive, and %d playlists wait for a segment already. Send it again.", absent, mpLimits.waiting)
+	waiter := q.e.mediaPackage.wait(q.ctx, channel.Seq)
+	if waiter == nil {
+		return full
+	}
+	defer q.e.mediaPackage.leave(waiter)
+	timer := time.NewTimer(mpLimits.arrival)
+	defer timer.Stop()
+	for late := false; ; {
+		// An arrival during the look counts, whatever the look finds absent.
+		q.e.mediaPackage.await(waiter, "")
+		absent, err = q.mpPlace(channel, name, list, late)
 		if err != nil || absent == "" {
 			return err
 		}
-		if time.Now().After(deadline) {
-			return mpFail(http.StatusConflict, "The playlist lists %s, which did not arrive. Send each segment before the playlist that lists it.", absent)
+		if late {
+			return mpFail(http.StatusConflict, "The playlist lists %s, which did not arrive or is in another playlist. Send each segment before the playlist that lists it.", absent)
 		}
-		// Not until the request ends: FFmpeg closes the connection as soon as it
-		// sent a playlist, and the last one ends the stream.
-		time.Sleep(100 * time.Millisecond)
+		q.e.mediaPackage.await(waiter, absent)
+		select {
+		case <-waiter.came:
+		case <-waiter.gone:
+			return full
+		case <-timer.C:
+			late = true
+		}
 	}
 }
 
-// mpPlace appends the segments a playlist lists after the last one already in
-// the rendition. It changes nothing and names the segment when one of them has
-// not arrived.
-func (q *request) mpPlace(channel row, name string, list *mpMediaPlaylist) (absent string, err error) {
+// mpPlace appends to a rendition the segments that a playlist lists after the
+// last one so far. The playlist goes on from that one when it lists it, by name,
+// media sequence number and content. Otherwise the encoder started again, and
+// all segments it lists are new, whatever their names and content. absent is a
+// segment that is needed and did not arrive; nothing changed then. late says
+// that no more segments are awaited.
+func (q *request) mpPlace(channel row, name string, list *mpMediaPlaylist, late bool) (absent string, err error) {
+	q.e.mediaPackage.placing.Lock()
+	defer q.e.mediaPackage.placing.Unlock()
 	err = q.e.owned(channel, func(tx *sql.Tx, _ row) error {
 		_, renditions, err := mpRenditions(tx, channel)
 		if err != nil {
@@ -250,46 +418,80 @@ func (q *request) mpPlace(channel row, name string, list *mpMediaPlaylist) (abse
 			if len(renditions) >= mpStreams {
 				return mpFail(http.StatusTooManyRequests, "A channel has at most %d ingest streams.", mpStreams)
 			}
-			rendition = &mpRendition{Name: name, Number: 1}
-			for _, other := range renditions {
-				rendition.Number = max(rendition.Number, other.Number+1)
-			}
+			rendition = &mpRendition{Name: name}
 			renditions[name] = rendition
 		}
 		type upload struct {
 			id, received int64
 			video        bool
+			digest       []byte
+			rendition    sql.NullInt64
+		}
+		newest := func(i int) (u upload, err error) {
+			err = tx.QueryRow("SELECT id, received_ms, video, digest, rendition FROM aws_mediapackage_segments WHERE owner=? AND name=? ORDER BY id DESC LIMIT 1", channel.Seq, list.Segments[i].Name).Scan(&u.id, &u.received, &u.video, &u.digest, &u.rendition)
+			if errors.Is(err, sql.ErrNoRows) {
+				err = nil
+			}
+			return u, err
 		}
 		uploads := make([]upload, len(list.Segments))
-		first, missing := 0, -1
-		for i := len(uploads) - 1; i >= 0; i-- {
-			var in, number sql.NullInt64
-			u := &uploads[i]
-			err := tx.QueryRow("SELECT id, received_ms, video, rendition, number FROM aws_mediapackage_segments WHERE owner=? AND name=? ORDER BY id DESC LIMIT 1", channel.Seq, list.Segments[i].Name).Scan(&u.id, &u.received, &u.video, &in, &number)
-			if errors.Is(err, sql.ErrNoRows) {
-				missing = max(missing, i)
-				continue
-			}
-			if err != nil {
+		first, goesOn := len(uploads), len(uploads) == 0
+		var before upload // of the segment before first
+		for first > 0 {
+			if before, err = newest(first - 1); err != nil {
 				return err
 			}
-			if in.Valid && in.Int64 != rendition.Number {
-				return mpFail(http.StatusConflict, "Two playlists list %s.", list.Segments[i].Name)
-			}
-			if in.Valid {
-				first = i + 1
-				if first == len(uploads) && number.Int64 == rendition.Count {
-					rendition.Ended = rendition.Ended || list.Ended
+			goesOn = rendition.Count > 0 && list.Sequence+int64(first-1) == rendition.Source && list.Segments[first-1].Name == rendition.Last && bytes.Equal(before.digest, rendition.Digest)
+			if goesOn && !before.rendition.Valid && first > 1 {
+				// With the segment before it, the encoder sent more than a retry.
+				previous, err := newest(first - 2)
+				if err != nil {
+					return err
 				}
+				goesOn = previous.id == 0 || previous.rendition.Valid
+			}
+			if goesOn || before.id == 0 || before.rendition.Valid {
 				break
 			}
+			first--
+			uploads[first] = before
 		}
-		if missing == len(uploads)-1 || first > 0 && missing >= first {
-			absent = list.Segments[missing].Name
-			return nil
+		if goesOn && before.id != 0 && !before.rendition.Valid {
+			// The encoder sent the last segment again.
+			if _, err := tx.Exec("DELETE FROM aws_mediapackage_segments WHERE id=?", before.id); err != nil {
+				return err
+			}
 		}
-		// A playlist may begin with segments sent before the channel took part.
-		first = max(first, missing+1)
+		if first > 0 && !goesOn {
+			absent = list.Segments[first-1].Name
+			if !late {
+				return nil
+			}
+			if first == len(uploads) {
+				if before.rendition.Valid && before.rendition.Int64 == rendition.Number && list.Sequence+int64(first-1) <= rendition.Source {
+					absent = "" // A playlist that a later one overtook.
+				}
+				return nil
+			}
+			// A channel that joins a running encoder lacks the segments before.
+			for i := range first {
+				if u, err := newest(i); err != nil || rendition.Count > 0 || u.id != 0 {
+					return err
+				}
+			}
+			absent = ""
+		}
+		if rendition.Count == 0 && first == len(uploads) {
+			if !list.Ended {
+				return nil
+			}
+			return mpFail(http.StatusConflict, "The playlist ends a stream that has no segment.")
+		}
+		if rendition.Number == 0 {
+			if err := tx.QueryRow("INSERT INTO aws_mediapackage_channels(owner,renditions) VALUES(?,1) ON CONFLICT(owner) DO UPDATE SET renditions=renditions+1 RETURNING renditions", channel.Seq).Scan(&rendition.Number); err != nil {
+				return err
+			}
+		}
 		rendition.Target = max(rendition.Target, list.Target)
 		rendition.Independent = list.Independent
 		for i := first; i < len(uploads); i++ {
@@ -314,7 +516,8 @@ func (q *request) mpPlace(channel row, name string, list *mpMediaPlaylist) (abse
 			}
 			rendition.Count++
 			rendition.Clock += segment.Duration
-			rendition.Source, rendition.End, rendition.Ended, rendition.Video = source, at+length, false, u.video
+			rendition.Last, rendition.Digest, rendition.Source, rendition.End = segment.Name, u.digest, source, at+length
+			rendition.Ended, rendition.Video = false, u.video
 			markers, err := json.Marshal(segment.Markers)
 			if err != nil {
 				return err
@@ -324,9 +527,7 @@ func (q *request) mpPlace(channel row, name string, list *mpMediaPlaylist) (abse
 				return err
 			}
 		}
-		if first < len(uploads) {
-			rendition.Ended = list.Ended
-		}
+		rendition.Ended = rendition.Ended || list.Ended
 		_, kept, err := mpNeed(tx, channel, mpTarget(renditions))
 		if err != nil {
 			return err
