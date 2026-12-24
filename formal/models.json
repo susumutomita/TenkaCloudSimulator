@@ -64790,9 +64790,17 @@
         "TablesPerTypeBound",
         "FailedWriteFrame"
       ],
-      "limits": "The finite model checks that type references stay resolvable, that a deleted table or type frees its references, the scaled-down type quotas, and that a denied, invalid or failed write changes nothing. It does not model Regions, tags, table settings, IAM resources, pagination, rows stored by earlier versions, the HTTP wire, SQLite or the console, which the Go tests and the boto3 fixtures exercise. It is not a proof of the Go implementation.",
+      "limits": "The finite model checks that type references stay resolvable, that a deleted table or type frees its references, the scaled-down type quotas, and that a denied, invalid or failed write changes nothing. It does not model Regions, tags, table settings, IAM resources, pagination, rows stored by earlier versions, the HTTP wire, SQLite or the console, which the Go tests and the boto3 fixtures exercise. It is not a proof of the Go implementation, and it does not model the CQL clients and the rows of a table, which internal/server/keyspaces_cql_test.go exercises.",
       "source_scope": [
         "internal/aws/catalog/keyspaces.go",
+        "internal/aws/catalog/keyspaces_cql.go",
+        "internal/aws/catalog/keyspaces_rows.go",
+        "internal/aws/catalog/keyspaces_rows_test.go",
+        "internal/aws/catalog/keyspaces_statement.go",
+        "internal/aws/catalog/keyspaces_system.go",
+        "internal/aws/catalog/keyspaces_types.go",
+        "internal/server/keyspaces_cql_test.go",
+        "test/e2e/keyspaces_cql.py",
         "internal/aws/catalog/keyspaces_test.go",
         "internal/aws/catalog/services_health.go",
         "internal/aws/catalog/services_health_test.go",
