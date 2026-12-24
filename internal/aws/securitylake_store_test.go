@@ -61,6 +61,11 @@ func TestSecurityLakeSubscriberReadsOnlyItsSources(t *testing.T) {
 	lake := call(admin, "POST", "/v1/datalake", `{"configurations":[{"region":"us-east-1"}],"metaStoreManagerRoleArn":"arn:aws:iam::000000000000:role/meta"}`, 200)
 	bucket := lake["dataLakes"].([]any)[0].(map[string]any)["s3BucketArn"].(string)
 	call(admin, "POST", "/v1/datalake/logsources/aws", `{"sources":[{"sourceName":"CLOUD_TRAIL_MGMT","regions":["us-east-1"]}]}`, 200)
+	// An event that the operator supplied for an earlier day is no record of a call.
+	if _, err := engine.SupplyCloudTrailEvents(t.Context(), catalog.CloudTrailSyntheticEvents{Synthetic: true, Region: "us-east-1", Events: []catalog.CloudTrailSyntheticEvent{{
+		EventTime: now.Add(-24 * time.Hour), EventSource: "s3.amazonaws.com", EventName: "PutBucketPublicAccessBlock", PrincipalARN: "arn:aws:iam::000000000000:user/operations", SourceIPAddress: "203.0.113.77"}}}); err != nil {
+		t.Fatal(err)
+	}
 	call(admin, "POST", "/v1/datalake/logsources/custom", `{"sourceName":"app","configuration":{"crawlerConfiguration":{"roleArn":"arn:aws:iam::000000000000:role/crawler"},"providerIdentity":{"principal":"111122223333","externalId":"provider"}}}`, 200)
 	const subscriber = `{"subscriberName":"siem","accessTypes":["S3"],"sources":[{"awsLogSource":{"sourceName":"CLOUD_TRAIL_MGMT"}}],"subscriberIdentity":{"principal":"444455556666","externalId":"siem-ext"}}`
 

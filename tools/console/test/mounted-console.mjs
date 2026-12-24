@@ -129,6 +129,8 @@ export async function mountConsole({capabilities, answer, locale = 'en', hash = 
     history: {pushState(_state, _title, next) { hash = next; }, replaceState(_state, _title, next) { hash = next; }},
     DOMParser: class { parseFromString(text) { return xmlDocument(text); } },
     matchMedia: () => ({matches: false, addEventListener() {}, removeEventListener() {}}),
+    // A page that looks again and again does not keep the test process.
+    setTimeout(run, wait, ...values) { const timer = setTimeout(run, wait, ...values); timer.unref?.(); return timer; },
     requestAnimationFrame: run => setTimeout(run, 0), cancelAnimationFrame: clearTimeout,
     ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
     fetch: async (path, options = {}) => {

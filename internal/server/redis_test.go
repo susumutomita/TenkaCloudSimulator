@@ -198,9 +198,11 @@ func TestACacheServesRedisClients(t *testing.T) {
 			t.Fatal(i, got)
 		}
 	}
+	other.expect("SELECT 0 => +OK\nWATCH small => +OK")
 	if got := c.send("MSET", "small", "1", "large", strings.Repeat("m", 1<<19)); !strings.HasPrefix(got, "-OOM") || c.send("EXISTS", "small") != ":0" {
 		t.Fatal(got)
 	}
+	other.expect("MULTI => +OK\nEXEC => []\nSELECT 5 => +OK") // small was not written
 	if got := c.send(append([]string{"MGET"}, slices.Repeat([]string{"big0"}, 40)...)...); !strings.HasPrefix(got, "-ERR nothing was changed") {
 		t.Fatal(len(got))
 	}
@@ -225,6 +227,8 @@ func TestACacheServesRedisClients(t *testing.T) {
 		t.Fatal(slots)
 	}
 
+	cluster.expect("SET gone 1 PX 1 => +OK")
+
 	// The endpoint and the keys outlive a restart, and end with the cache.
 	h.stop()
 	h = startPorts(t, path)
@@ -234,6 +238,14 @@ func TestACacheServesRedisClients(t *testing.T) {
 		t.Fatal("the endpoint changed", describe(h))
 	}
 	c.expect("AUTH " + h.token + " => +OK\nGET b => 3")
+	cluster = h.redis("replicationgroup:safe")
+	cluster.expect("AUTH " + h.token + " => +OK\nSELECT 1 => -ERR SELECT")
+	h.aws(h.token, "elasticache", cacheAPI, "Action=ModifyReplicationGroup&ReplicationGroupId=safe&ClusterMode=compatible", 200)
+	for deadline := time.Now().Add(10 * time.Second); cluster.send("PING") != "EOF"; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) { // before the client itself gives up
+			t.Fatal("a client stays in the cluster mode that ended")
+		}
+	}
 	old := h.redis("cluster:app")
 	old.expect("AUTH " + h.token + " => +OK")
 	refused := func(c *redisClient) {
@@ -252,7 +264,7 @@ func TestACacheServesRedisClients(t *testing.T) {
 	for deadline := time.Now().Add(20 * time.Second); c.send("AUTH", h.token) != "+OK" && time.Now().Before(deadline); c = h.redis("cluster:app") {
 		time.Sleep(50 * time.Millisecond) // the port of the deleted cache closes
 	}
-	c.expect("DBSIZE => :0")
+	c.expect("DBSIZE => :0\nSET last 1 => +OK")
 	h.stop()
 	db, err := sql.Open("sqlite3", "file:"+path)
 	if err != nil {
@@ -260,8 +272,8 @@ func TestACacheServesRedisClients(t *testing.T) {
 	}
 	defer db.Close()
 	var left int
-	if err := db.QueryRow("SELECT count(*) FROM aws_catalog_redis WHERE owner NOT IN (SELECT seq FROM aws_catalog_resources)").Scan(&left); err != nil || left != 0 {
-		t.Fatal("keys outlive their cache:", left, err)
+	if err := db.QueryRow("SELECT count(*) FROM aws_catalog_redis WHERE owner NOT IN (SELECT seq FROM aws_catalog_resources) OR expires_ms IS NOT NULL").Scan(&left); err != nil || left != 0 {
+		t.Fatal("keys outlive their cache or their time:", left, err)
 	}
 }
 

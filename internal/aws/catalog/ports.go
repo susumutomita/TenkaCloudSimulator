@@ -111,6 +111,9 @@ type portTarget struct {
 	// action on resource lets an identity see the port in the list of ports.
 	action string
 	secure bool
+	// mode is what else a client learns once, when it connects. A change of
+	// secure or mode ends the connections; the port keeps its number.
+	mode string
 	// serve speaks the protocol until the client or the port ends.
 	serve func(*portClient)
 }
@@ -248,7 +251,7 @@ func (e *Engine) matchPorts(ctx context.Context) {
 		for _, target := range targets {
 			wanted[target.id] = true
 			if open := p.open[target.id]; open != nil {
-				if open.target.secure == target.secure {
+				if open.target.secure == target.secure && open.target.mode == target.mode {
 					p.mu.Lock()
 					open.target = target // the next clients see what was modified
 					p.mu.Unlock()

@@ -10,6 +10,8 @@ import Table from '@cloudscape-design/components/table';
 import TextFilter from '@cloudscape-design/components/text-filter';
 import {useLocale} from './i18n.jsx';
 import {EMULATOR_COLUMNS, InvalidList, compareResources, matchesResource, readEmulatorResources, resourceText, statusKind} from './emulator-resources.mjs';
+import StackDetails from './stack-details.jsx';
+import {pause} from './use-reading.mjs';
 
 const pageSize = 20;
 const loading = Object.freeze({items: [], truncated: false, busy: true, error: null});
@@ -19,20 +21,30 @@ const loading = Object.freeze({items: [], truncated: false, busy: true, error: n
 export default function EmulatorResources({view, label, region, request}) {
   const {locale, t} = useLocale();
   const [state, setState] = useState(loading), [filter, setFilter] = useState(''), [page, setPage] = useState(1);
-  const [sort, setSort] = useState({column: 'name', descending: false});
+  const [sort, setSort] = useState({column: 'name', descending: false}), [opened, setOpened] = useState(null);
   const pending = useRef(null);
-  const load = useCallback(async () => {
+  const load = useCallback(async quiet => {
     pending.current?.abort();
     const current = pending.current = new AbortController();
-    setState(previous => ({...previous, busy: true, error: null}));
+    if (!quiet) setState(previous => ({...previous, busy: true, error: null}));
     try {
       const answer = await readEmulatorResources(request, view.service, region, current.signal);
-      if (!current.signal.aborted) setState({...answer, busy: false, error: null});
+      if (current.signal.aborted) return;
+      setState({...answer, busy: false, error: null});
+      // CloudFormation lists no deleted stack.
+      setOpened(old => old && (answer.items.find(item => item.id === old.id) ?? (answer.truncated ? old : {...old, status: 'DELETE_COMPLETE'})));
     } catch (failure) {
-      if (!current.signal.aborted) setState({items: [], truncated: false, busy: false, error: failure});
+      if (current.signal.aborted) return;
+      // The change that the list waits for can hold it. The rows stay until the next look.
+      setState(previous => quiet && failure.status === 503 ? {...previous} : {items: [], truncated: false, busy: false, error: failure});
     }
   }, [request, view.service, region]);
-  useEffect(() => { load(); return () => pending.current?.abort(); }, [load]);
+  useEffect(() => { load(false); return () => pending.current?.abort(); }, [load]);
+  useEffect(() => {
+    if (state.busy || !view.follow && !state.items.some(item => item.status && statusKind(item.status) === 'in-progress')) return undefined;
+    const timer = setTimeout(load, pause, true);
+    return () => clearTimeout(timer);
+  }, [load, state, view.follow]);
 
   const words = filter.trim().toLowerCase(), tag = locale === 'ja' ? 'ja-JP' : 'en-US';
   const found = state.items.filter(item => matchesResource(view, item, words, tag))
@@ -51,8 +63,10 @@ export default function EmulatorResources({view, label, region, request}) {
     minWidth: column === 'status' ? 240 : 160,
     cell: item => column === 'status' && item.status
       ? <StatusIndicator type={statusKind(item.status)}>{item.status}</StatusIndicator>
+      : column === 'name' && view.follow ? <Button variant="inline-link" onClick={() => setOpened(item)}>{item.name}</Button>
       : resourceText(column, item[column], tag),
   }));
+  if (opened) return <StackDetails key={opened.id} stack={opened} region={region} request={request} onClose={() => setOpened(null)}/>;
   return <Table variant="container" wrapLines loading={state.busy} loadingText={t('Loading resources', 'リソースを読み込み中')}
     trackBy={item => item.id ?? item.arn ?? item.name} columnDefinitions={columns} items={found.slice((shown - 1) * pageSize, shown * pageSize)}
     sortingColumn={{sortingField: sort.column}} sortingDescending={sort.descending}
@@ -66,7 +80,7 @@ export default function EmulatorResources({view, label, region, request}) {
           : t('The AWS Emulator owns this service.', 'このサービスは AWS Emulator が担当しています。')) + extent + t(
           ' This list is read-only. With the AWS CLI or an SDK, you can change resources only through the operations supported for this service.',
           '一覧は読み取り専用です。AWS CLI や SDK で変更できるのは、このサービスで対応している操作の範囲だけです。')}
-        actions={<Button iconName="refresh" ariaLabel={t('Refresh the list', '一覧を更新')} disabled={state.busy} onClick={load}/>}>{title}</Header>
+        actions={<Button iconName="refresh" ariaLabel={t('Refresh the list', '一覧を更新')} disabled={state.busy} onClick={() => load(false)}/>}>{title}</Header>
       {state.truncated && <Alert type="info">{t('Only the first ' + state.items.length + ' resources are shown. There can be more.', '先頭の ' + state.items.length + ' 件を表示しています。ほかにもある可能性があります。')}</Alert>}
     </SpaceBetween>}
     filter={<TextFilter filteringText={filter} filteringPlaceholder={t('Find resources', 'リソースを検索')} filteringAriaLabel={t('Find resources', 'リソースを検索')}
@@ -76,7 +90,7 @@ export default function EmulatorResources({view, label, region, request}) {
         pageLabel: n => t('Page ' + n + ' of ', 'ページ ' + n + ': ') + title}}/>}
     empty={state.error
       ? <Alert type="error" header={inUse ? t('Another request is using these resources.', 'ほかの要求がこれらの資源を使っています。') : t('Could not read the AWS Emulator', 'AWS Emulator から読み込めませんでした')}
-        action={<Button onClick={load}>{t('Try again', '再試行')}</Button>}>
+        action={<Button onClick={() => load(false)}>{t('Try again', '再試行')}</Button>}>
         {inUse ? <Box>{t('Try again later.', 'しばらくしてから、もう一度お試しください。')}</Box> : <>
           <Box>{t('Check that the AWS Emulator is running, then try again.', 'AWS Emulator が動作していることを確認してから、再試行してください。')}</Box>
           <Box>{state.error instanceof InvalidList ? t('The simulator returned an invalid list.', 'シミュレーターが返した一覧の形式が正しくありません。') : state.error.message}</Box></>}</Alert>
