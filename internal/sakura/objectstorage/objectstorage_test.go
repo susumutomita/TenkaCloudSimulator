@@ -1,0 +1,260 @@
+package objectstorage
+
+import (
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
+)
+
+type harness struct {
+	*testing.T
+	*Handler
+	owner string // the identity of the next requests
+}
+
+func newHarness(t *testing.T) *harness {
+	store, err := core.New(filepath.Join(t.TempDir(), "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	h, err := New(store.Database(), "learner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &harness{t, h, "learner"}
+}
+
+func (h *harness) send(r *http.Request, status int) *httptest.ResponseRecorder {
+	h.Helper()
+	r = r.WithContext(provider.WithActor(r.Context(), provider.Actor{CredentialIdentity: h.owner, ExerciseIdentity: h.owner, CredentialRole: provider.CredentialParticipant}))
+	w := httptest.NewRecorder()
+	if strings.HasPrefix(r.URL.Path, ManagementPath) {
+		h.ServeManagement(w, r)
+	} else if !h.ServeData(w, r) {
+		h.Fatalf("%s names no site", r.URL.Path)
+	}
+	if w.Code != status {
+		h.Fatalf("%s %s: %d, want %d: %s", r.Method, r.RequestURI, w.Code, status, w.Body)
+	}
+	return w
+}
+
+func (h *harness) manage(method, path, body string, status int) map[string]any {
+	h.Helper()
+	r := httptest.NewRequest(method, ManagementPath+path, strings.NewReader(body))
+	r.SetBasicAuth("TCSIMSAKURA", "dummy-local-only")
+	w := h.send(r, status)
+	var out map[string]any
+	if w.Body.Len() != 0 {
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			h.Fatal(err)
+		}
+	}
+	return out
+}
+
+func (h *harness) key(path string) [2]string {
+	h.Helper()
+	data := h.manage("POST", path, "", 201)["data"].(map[string]any)
+	return [2]string{data["id"].(string), data["secret"].(string)}
+}
+
+// data sends a request signed as a client does; a header "name: value" follows
+// the body.
+func (h *harness) data(key [2]string, method, path, body string, status int, headers ...string) *httptest.ResponseRecorder {
+	h.Helper()
+	r := httptest.NewRequest(method, "/s3.isk01.sakurastorage.jp/"+path, strings.NewReader(body))
+	stamp := h.now().UTC().Format(stampFormat)
+	r.Header.Set("X-Amz-Date", stamp)
+	r.Header.Set("X-Amz-Content-Sha256", digest([]byte(body)))
+	signed := []string{"host"}
+	for _, header := range headers {
+		name, value, _ := strings.Cut(header, ": ")
+		r.Header.Set(name, value)
+	}
+	for name := range r.Header {
+		if strings.HasPrefix(name, "X-Amz-") {
+			signed = append(signed, strings.ToLower(name))
+		}
+	}
+	slices.Sort(signed)
+	names, lines := strings.Join(signed, ";"), "host:"+r.Host+"\n"
+	for _, name := range signed[1:] {
+		lines += name + ":" + r.Header.Get(name) + "\n"
+	}
+	if key[0] != "" {
+		uri, query, _ := strings.Cut(r.RequestURI, "?")
+		if query != "" && !strings.Contains(query, "=") {
+			query += "="
+		}
+		scope := stamp[:8] + "/jp-north-1/s3/aws4_request"
+		text := digest([]byte(strings.Join([]string{method, uri, query, lines, names, digest([]byte(body))}, "\n")))
+		signing := []byte("AWS4" + key[1])
+		for part := range strings.SplitSeq(scope, "/") {
+			signing = mac(signing, part)
+		}
+		value := hex.EncodeToString(mac(signing, algorithm+"\n"+stamp+"\n"+scope+"\n"+text))
+		r.Header.Set("Authorization", algorithm+" Credential="+key[0]+"/"+scope+", SignedHeaders="+names+", Signature="+value)
+	}
+	return h.send(r, status)
+}
+
+func TestSitesAccountsBucketsAndPermissions(t *testing.T) {
+	h := newHarness(t)
+	site := h.manage("GET", "fed/v1/clusters/isk01", "", 200)["data"].(map[string]any)
+	if site["region"] != "jp-north-1" || site["s3_endpoint"] != "example.com/s3.isk01.sakurastorage.jp" {
+		t.Fatalf("site %v", site)
+	}
+	h.manage("GET", "fed/v1/clusters/arc02", "", 404)
+	h.manage("PUT", "fed/v1/buckets/first", `{"cluster_id":"isk01"}`, 404) // no site account yet
+	h.manage("POST", "isk01/v2/account", "", 201)
+	h.manage("POST", "isk01/v2/account", "", 409)
+	h.manage("PUT", "fed/v1/buckets/Bad", `{"cluster_id":"isk01"}`, 400)
+	h.manage("PUT", "fed/v1/buckets/first", `{"cluster_id":"isk01","plan":{"type":"archive","service_class_path":"objectstorage/arc02/bucket/2t"}}`, 400)
+	h.manage("PUT", "fed/v1/buckets/first", `{"cluster_id":"isk01","plan":{"type":"standard","service_class_path":"objectstorage/isk01/bucket"}}`, 201)
+	h.manage("PUT", "fed/v1/buckets/first", `{"cluster_id":"isk01"}`, 409)
+	h.manage("DELETE", "isk01/v2/account", "", 409)
+	h.key("isk01/v2/account/keys")
+	h.manage("POST", "isk01/v2/account/keys", "", 409)
+
+	h.manage("POST", "isk01/v2/permissions", `{"display_name":"p","bucket_controls":[{"bucket_name":"other","can_read":true,"can_write":true}]}`, 404)
+	if left := h.manage("GET", "isk01/v2/permissions", "", 200)["data"].([]any); len(left) != 0 {
+		t.Fatal("a refused permission was saved")
+	}
+	h.manage("POST", "isk01/v2/permissions", `{"display_name":"p","bucket_controls":[{"bucket_name":"first","can_read":true,"can_write":false}]}`, 201)
+	h.key("isk01/v2/permissions/1/keys")
+	if keys := h.manage("GET", "isk01/v2/permissions/1/keys", "", 200)["data"].([]any); len(keys) != 1 || keys[0].(map[string]any)["secret"] != nil {
+		t.Fatalf("keys %v", keys)
+	}
+
+	h.manage("GET", "isk01/v2/buckets/first/plan", "", 405)
+	h.manage("GET", "isk01/v2/plans", "", 501)
+	h.owner = "other"
+	h.manage("GET", "isk01/v2/buckets", "", 403)
+	h.owner = "learner"
+
+	h.manage("DELETE", "fed/v1/buckets/first", "", 204)
+	h.manage("PUT", "fed/v1/buckets/first", `{"cluster_id":"isk01"}`, 409) // the same month
+	h.now = func() time.Time { return time.Now().AddDate(0, 1, 5) }
+	h.manage("PUT", "fed/v1/buckets/first", `{"cluster_id":"isk01"}`, 201)
+	controls := h.manage("GET", "isk01/v2/permissions/1", "", 200)["data"].(map[string]any)["bucket_controls"].([]any)
+	if len(controls) != 0 {
+		t.Fatal("a permission outlived its bucket")
+	}
+}
+
+func TestAccessKeysDecideDataRequests(t *testing.T) {
+	h := newHarness(t)
+	h.manage("POST", "isk01/v2/account", "", 201)
+	for _, name := range []string{"first", "second"} {
+		h.manage("PUT", "fed/v1/buckets/"+name, `{"cluster_id":"isk01"}`, 201)
+	}
+	root := h.key("isk01/v2/account/keys")
+	h.manage("POST", "isk01/v2/permissions", `{"display_name":"reader","bucket_controls":[{"bucket_name":"first","can_read":true,"can_write":false}]}`, 201)
+	reader := h.key("isk01/v2/permissions/1/keys")
+
+	h.data(root, "PUT", "first/a.txt", "hello", 200, "x-amz-meta-kind: text")
+	got := h.data(reader, "GET", "first/a.txt", "", 206, "Range: bytes=1-2")
+	if got.Body.String() != "el" {
+		t.Fatal(got.Body)
+	}
+	h.data(reader, "PUT", "first/a.txt", "changed", 403)
+	h.data(reader, "DELETE", "first/a.txt", "", 403)
+	h.data(reader, "GET", "second/a.txt", "", 403)
+	h.data(reader, "GET", "", "", 403) // only the key of the account lists buckets
+	h.data(reader, "GET", "first?acl", "", 403)
+	h.data([2]string{root[0], root[1] + "x"}, "GET", "first/a.txt", "", 403)
+	h.data([2]string{"SAKURASIMNONE", root[1]}, "GET", "first/a.txt", "", 403)
+
+	none := [2]string{}
+	h.data(none, "GET", "first/a.txt", "", 403)
+	h.data(none, "PUT", "first/b.txt", "x", 403)
+	h.data(root, "PUT", "first/a.txt?acl", "", 200, "x-amz-acl: public-read")
+	if open := h.data(none, "GET", "first/a.txt", "", 200); open.Body.String() != "hello" {
+		t.Fatal(open.Body)
+	}
+	h.owner = "other"
+	h.data(none, "GET", "first/a.txt", "", 403)
+	h.data(root, "GET", "first/a.txt", "", 403)
+	h.owner = "learner"
+
+	h.manage("DELETE", "fed/v1/buckets/first", "", 409)
+	h.manage("DELETE", "isk01/v2/permissions/1", "", 204)
+	h.data(reader, "GET", "first/a.txt", "", 403)
+	h.data(root, "PUT", "first", "", 501) // CreateBucket is not in the documented list
+	h.data(root, "PUT", "first/a.txt", "x", 501, "x-amz-server-side-encryption: AES256")
+}
+
+func TestVersionsHideDeleteAndPage(t *testing.T) {
+	h := newHarness(t)
+	h.manage("POST", "isk01/v2/account", "", 201)
+	h.manage("PUT", "fed/v1/buckets/first", `{"cluster_id":"isk01"}`, 201)
+	root := h.key("isk01/v2/account/keys")
+	h.data(root, "PUT", "first/a/1", "null", 200)
+	h.data(root, "PUT", "first?versioning", "<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>", 200)
+	second := h.data(root, "PUT", "first/a/1", "second", 200).Header().Get("x-amz-version-id")
+	h.data(root, "DELETE", "first/a/1", "", 204)
+	h.data(root, "GET", "first/a/1", "", 404)
+	if old := h.data(root, "GET", "first/a/1?versionId=null", "", 200); old.Body.String() != "null" {
+		t.Fatal(old.Body)
+	}
+	all := h.data(root, "GET", "first?versions=", "", 200).Body.String()
+	if strings.Count(all, "<Version>") != 2 || strings.Count(all, "<DeleteMarker>") != 1 || strings.Count(all, "<IsLatest>true") != 1 {
+		t.Fatal(all)
+	}
+	h.manage("DELETE", "fed/v1/buckets/first", "", 409)
+	h.data(root, "DELETE", "first/a/1?versionId="+second, "", 204)
+	h.data(root, "PUT", "first/a/2", "", 200)
+	h.data(root, "PUT", "first/b", "", 200)
+	page := h.data(root, "GET", "first?delimiter=%2F&list-type=2&max-keys=1", "", 200).Body.String()
+	if !strings.Contains(page, "<Prefix>a/</Prefix>") || !strings.Contains(page, "<IsTruncated>true") || strings.Contains(page, "<Key>") {
+		t.Fatal(page)
+	}
+	_, token, _ := strings.Cut(page, "<NextContinuationToken>")
+	token, _, _ = strings.Cut(token, "<")
+	page = h.data(root, "GET", "first?continuation-token="+escape(token)+"&delimiter=%2F&list-type=2", "", 200).Body.String()
+	if strings.Contains(page, "<Prefix>a/</Prefix>") || !strings.Contains(page, "<Key>b</Key>") || !strings.Contains(page, "<IsTruncated>false") {
+		t.Fatal(page)
+	}
+}
+
+func TestMultipartJoinsOnlyWhatWasUploaded(t *testing.T) {
+	h := newHarness(t)
+	h.manage("POST", "isk01/v2/account", "", 201)
+	h.manage("PUT", "fed/v1/buckets/first", `{"cluster_id":"isk01"}`, 201)
+	root := h.key("isk01/v2/account/keys")
+	_, id, _ := strings.Cut(h.data(root, "POST", "first/big?uploads", "", 200).Body.String(), "<UploadId>")
+	id, _, _ = strings.Cut(id, "<")
+	part := func(number, body string) string {
+		return h.data(root, "PUT", "first/big?partNumber="+number+"&uploadId="+id, body, 200).Header().Get("ETag")
+	}
+	large, last := part("1", strings.Repeat("x", minPartBytes)), part("2", "end")
+	complete := func(status int, parts ...string) string {
+		body := "<CompleteMultipartUpload>"
+		for i, etag := range parts {
+			body += "<Part><PartNumber>" + string(rune('1'+i)) + "</PartNumber><ETag>" + etag + "</ETag></Part>"
+		}
+		return h.data(root, "POST", "first/big?uploadId="+id, body+"</CompleteMultipartUpload>", status).Body.String()
+	}
+	complete(400, last, large) // each tag names the other part
+	h.manage("DELETE", "fed/v1/buckets/first", "", 409)
+	if out := complete(200, large, last); !strings.Contains(out, "-2&#34;</ETag>") {
+		t.Fatal(out)
+	}
+	if got := h.data(root, "GET", "first/big", "", 206, "Range: bytes=-4").Body.String(); got != "xend" {
+		t.Fatal(got)
+	}
+	complete(404, large, last)
+	h.data(root, "DELETE", "first/big", "", 204)
+	h.manage("DELETE", "fed/v1/buckets/first", "", 204)
+}

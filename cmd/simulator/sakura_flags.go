@@ -25,7 +25,7 @@ func registerSakuraFlags(set *flag.FlagSet) (*sakuraCLIFlags, error) {
 		return nil, errors.New("Sakura flag registration requires a flag set")
 	}
 	values := &sakuraCLIFlags{}
-	set.BoolVar(&values.enabled, "enable-sakura-disks", false, "Enable Sakura Disk configuration metadata only (no VM or block storage)")
+	set.BoolVar(&values.enabled, "enable-sakura-disks", false, "Enable Sakura Disk and Server metadata, Object Storage and AppRun configuration (no VM, block storage or container)")
 	set.BoolVar(&values.serverConsole, "enable-sakura-server-console", false, "Expose the local authenticated Sakura Server read-only console to the configured owner")
 	for _, field := range []struct {
 		name, help string

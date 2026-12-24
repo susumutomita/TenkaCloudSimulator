@@ -3901,6 +3901,19 @@
       "limits": "Finite validated commonActor-class mapping and HTTP admission ordering only. Realm comes from copied host Config, never a commonActor realm field. Direct mode represents valid/invalid trusted leaf embeddings, not public request-selectable modes. Not private context keys/token/session/UTF8/parser validation, DB lease/SQL/locking, all Config syntax, CLI/SDK or Go refinement.",
       "source_scope": [
         "internal/sakura/iaas/disk_http.go",
+        "internal/sakura/apprun/apprun.go",
+        "internal/sakura/apprun/apprun_test.go",
+        "internal/sakura/apprun/configuration.go",
+        "internal/sakura/control/control.go",
+        "internal/sakura/objectstorage/manage.go",
+        "internal/sakura/objectstorage/objectstorage_test.go",
+        "internal/sakura/objectstorage/s3.go",
+        "internal/sakura/objectstorage/s3_bucket.go",
+        "internal/sakura/objectstorage/s3_multipart.go",
+        "internal/sakura/objectstorage/s3_objects.go",
+        "internal/sakura/objectstorage/signature.go",
+        "internal/sakura/objectstorage/store.go",
+        "test/e2e/sakura_object_storage.py",
         "internal/sakura/provider.go"
       ],
       "mutants": [

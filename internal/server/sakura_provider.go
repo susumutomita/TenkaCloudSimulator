@@ -6,6 +6,8 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura/apprun"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura/objectstorage"
 	"net"
 	"net/http"
 )
@@ -108,7 +110,7 @@ func addSakuraCapabilities(base map[string]any, scope *sakura.Config, serverCons
 		"storage":              "SQLite configuration metadata only; no block device or VM",
 		"availabilityReported": false, "console": true, "sdkVerified": false,
 		"limits":      map[string]any{"activeDisks": 100, "sizeMB": 20480, "planID": 4, "connection": "virtio", "requestBytes": 65536, "queryBytes": 8192},
-		"unsupported": []string{"VM/boot/block I/O", "copies/snapshots/archives", "encryption/KMS", "tags/icons/placement except neutral empty markers", "disk attachment/resize/config/monitor", "Sakura IAM/real credentials", "AppRun", "Object Storage control or S3 compatibility", "SDK verification"},
+		"unsupported": []string{"VM/boot/block I/O", "copies/snapshots/archives", "encryption/KMS", "tags/icons/placement except neutral empty markers", "disk attachment/resize/config/monitor", "Sakura IAM/real credentials", "SDK verification"},
 	}
 	// A separate read surface lets a Server view discover the native endpoint
 	// without treating the legacy Sakura Disk capability as a Server contract.
@@ -123,6 +125,21 @@ func addSakuraCapabilities(base map[string]any, scope *sakura.Config, serverCons
 		"availabilityReported": false,
 		"console":              serverConsole,
 		"sdkVerified":          false,
+	}
+	base["sakuraObjectStorage"] = map[string]any{
+		"service":       "Object Storage",
+		"endpoint":      "/_simulator/providers/sakura" + objectstorage.ManagementPath,
+		"dataEndpoints": objectstorage.DataPaths("/_simulator/providers/sakura"),
+		"authorization": "The configured owner, and an access key of the simulator for the data API; not Sakura IAM",
+		"storage":       "SQLite rows of at most 64 MiB in all; no real storage site",
+		"console":       false,
+	}
+	base["sakuraAppRun"] = map[string]any{
+		"service":       "AppRun (shared) configuration",
+		"endpoint":      "/_simulator/providers/sakura" + apprun.Path,
+		"authorization": "The configured owner; not Sakura IAM",
+		"storage":       "SQLite configuration only; no container runs and no public URL answers",
+		"console":       false,
 	}
 	return base
 }
