@@ -7,6 +7,7 @@ Some services speak a protocol that does not travel over HTTP. Each resource of 
 | [Amazon DocumentDB](aws-documentdb.md#mongodb-clients) | cluster with the engine docdb that has an instance and is not stopped | MongoDB (OP_MSG) |
 | [Amazon ElastiCache](aws-elasticache.md#redis-clients) | cache cluster or replication group with the engine redis or valkey | Redis (RESP2 and RESP3) |
 | [Amazon MemoryDB](aws-memorydb.md#redis-clients) | cluster | Redis (RESP2 and RESP3) |
+| [AWS Storage Gateway](aws-storagegateway.md#nfs-clients) | NFS file share of a running S3 File Gateway | NFS version 3, with MOUNT on the same port |
 | [AWS Transfer Family](aws-transfer-family.md#sftp-clients) | SFTP server with service-managed users and Amazon S3 | SFTP version 3 |
 
 ## Which ports are open
@@ -19,7 +20,7 @@ Some services speak a protocol that does not travel over HTTP. Each resource of 
 
 ## Sign in
 
-No port has a password of its own, and none is stored. A client signs in with a credential of this simulator, in the way its protocol allows:
+Except for [NFS](#nfs), no port has a password of its own, and none is stored. A client signs in with a credential of this simulator, in the way its protocol allows:
 
 | User name | Password |
 | --- | --- |
@@ -31,6 +32,10 @@ MongoDB clients of Amazon DocumentDB prove the password without sending it (SCRA
 A service that signs users in with IAM takes its signed token instead. The identity also needs the IAM action that the service names. The simulator checks the credential and the action again for each command, so after a session is revoked or a policy changed, the next command of an open connection is refused and ends it.
 
 Users of AWS Transfer Family sign in with the private key of an imported SSH public key, never with a password.
+
+### NFS
+
+NFS has no sign-in, so the rules above do not hold for it. The random part of the share's `Path`, which DescribeNFSFileShares returns, admits a client instead: the simulator makes it with the share and stores it, and it stays valid until the share is deleted, also after the credential or the permission that read it ended. For each operation the simulator checks what the role of the share allows, not who the client is. See [Who can connect](aws-storagegateway.md#who-can-connect).
 
 ## TLS
 

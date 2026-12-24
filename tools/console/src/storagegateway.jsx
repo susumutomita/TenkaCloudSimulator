@@ -3,6 +3,7 @@ import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
+import CopyToClipboard from '@cloudscape-design/components/copy-to-clipboard';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
@@ -11,9 +12,10 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import {openPorts} from './local-ports.mjs';
 import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
-import {activationKeyFrom, activationPath, batches, bytesOfGiB, clientToken, collect, errorText, freeDisks, gatewayRows, operationRequest,
+import {activationKeyFrom, activationPath, batches, bytesOfGiB, clientToken, collect, errorText, freeDisks, gatewayRows, mountCommand, operationRequest,
   parseBody, selectionGuard, sizeGiB, stateType, validBarcode, validTarget} from './storagegateway.mjs';
 
 const TYPES = ['CACHED', 'VTL', 'FILE_S3', 'STORED'];
@@ -75,7 +77,7 @@ export default function StorageGatewayPanel({region, request, onPending}) {
     const send = (op, input) => call(op, input, signal);
     try {
       const info = await send('DescribeGatewayInformation', {GatewayARN: arn});
-      const view = {arn, info, disks: [], tapes: [], volumes: [], shares: []};
+      const view = {arn, info, disks: [], tapes: [], volumes: [], shares: [], ports: []};
       if (info.GatewayState === 'RUNNING') {
         view.disks = (await send('ListLocalDisks', {GatewayARN: arn})).Disks || [];
         if (info.GatewayType === 'VTL') view.tapes = await collect(send, 'DescribeTapes', {GatewayARN: arn}, 'Tapes');
@@ -86,6 +88,7 @@ export default function StorageGatewayPanel({region, request, onPending}) {
         if (info.GatewayType === 'FILE_S3') {
           const listed = await collect(send, 'ListFileShares', {GatewayARN: arn}, 'FileShareInfoList');
           for (const group of batches(listed.map(s => s.FileShareARN), 10)) view.shares.push(...((await send('DescribeNFSFileShares', {FileShareARNList: group})).NFSFileShareInfoList || []));
+          if (view.shares.length) view.ports = await openPorts(request, signal);
         }
       }
       if (guard.current.current(ticket)) {setDetail(view); setDetailError('');}
@@ -134,8 +137,8 @@ export default function StorageGatewayPanel({region, request, onPending}) {
   const running = info && info.GatewayState === 'RUNNING';
   const tapeBytes = bytesOfGiB(tapeSize, 100, 15360);
   const volumeBytes = bytesOfGiB(volumeSize, 1, 32768);
-  return <Container header={<Header variant="h2" description={t('Gateways run on the simulator\'s local appliance. No NFS, iSCSI or tape protocol is served and no data is stored.',
-    'ゲートウェイはシミュレーターのローカルアプライアンス上で動作します。NFS、iSCSI、テープのプロトコルは提供せず、データも保存しません。')}
+  return <Container header={<Header variant="h2" description={t('Gateways run on the simulator\'s local appliance. NFS clients on this computer can mount a file share, which stores its files in S3. No iSCSI or tape protocol is served, and volumes and tapes hold no data.',
+    'ゲートウェイはシミュレーターのローカルアプライアンス上で動作します。このコンピューターの NFS クライアントはファイル共有をマウントでき、ファイルは S3 に保存されます。iSCSI とテープのプロトコルは提供せず、ボリュームとテープはデータを持ちません。')}
     actions={<Button iconName="refresh" disabled={busy} onClick={() => run(async signal => {await loadGateways(signal); if (gateway) await loadDetail(gateway.arn, signal);})}>{t('Refresh', '更新')}</Button>}>
     {t('Storage gateways', 'ストレージゲートウェイ')}</Header>}>
     <SpaceBetween size="m">
@@ -214,10 +217,15 @@ export default function StorageGatewayPanel({region, request, onPending}) {
             empty={<Box textAlign="center">{t('No file shares', 'ファイル共有はありません')}</Box>}
             columnDefinitions={[
               {id: 'id', header: t('File share ID', 'ファイル共有 ID'), cell: s => s.FileShareId, minWidth: 160},
-              {id: 'path', header: t('Path', 'パス'), cell: s => s.Path, minWidth: 140},
-              {id: 'location', header: t('Location', '場所'), cell: s => s.LocationARN, minWidth: 220},
+              {id: 'name', header: t('Name', '名前'), cell: s => s.FileShareName, minWidth: 120},
+              {id: 'location', header: t('Location', '場所'), cell: s => s.LocationARN, minWidth: 180},
               {id: 'status', header: t('Status', 'ステータス'), cell: s => <StatusIndicator type={stateType(s.FileShareStatus)}>{s.FileShareStatus}</StatusIndicator>, minWidth: 140},
-              {id: 'delete', header: '', cell: s => <Button disabled={busy} onClick={() => act('DeleteFileShare', {FileShareARN: s.FileShareARN}, t('File share deleted.', 'ファイル共有を削除しました。'))}>{t('Delete', '削除')}</Button>, minWidth: 100}]}/>
+              {id: 'mount', header: t('Mount', 'マウント'), minWidth: 190, cell: s => {
+                const command = mountCommand(s, detail.ports);
+                return command ? <CopyToClipboard copyButtonText={t('Copy mount command', 'マウントコマンドをコピー')} textToCopy={command}
+                  copySuccessText={t('Copied', 'コピーしました')} copyErrorText={t('Could not copy', 'コピーできませんでした')}/> : '-';
+              }},
+              {id: 'delete', header: '', cell: s => <Button disabled={busy} onClick={() => act('DeleteFileShare', {FileShareARN: s.FileShareARN}, t('File share deleted.', 'ファイル共有を削除しました。'))}>{t('Delete', '削除')}</Button>, minWidth: 130}]}/>
         </SpaceBetween>}
       </SpaceBetween>}
       {feedback && <Alert type={feedback.type}>{feedback.message}</Alert>}

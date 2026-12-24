@@ -78,8 +78,8 @@ export default function MediaPackageOrigins({kind, region, request}) {
   const {pages} = view;
   const endpoints = kind === 'endpoints';
   return <Container header={<Header variant="h2" description={endpoints
-    ? t('Origin endpoints are stored with their packaging settings. No content is packaged or served, so no playback URL exists, and DRM encryption is refused.',
-      'オリジンエンドポイントはパッケージ設定と共に保存されます。コンテンツはパッケージ化も配信もされないため再生 URL はなく、DRM 暗号化は拒否されます。')
+    ? t('An HLS endpoint delivers the HLS that an encoder sends to its channel at its own Url. The other packages are stored settings only, and DRM encryption is refused.',
+      'HLS のエンドポイントは、エンコーダーがチャネルに送った HLS を Url で配信します。ほかのパッケージは設定の保存だけで、DRM 暗号化は拒否されます。')
     : t('Packaging configurations are stored with their packaging settings. No asset is packaged, and DRM encryption is refused.',
       'パッケージング設定はパッケージ設定と共に保存されます。アセットはパッケージ化されず、DRM 暗号化は拒否されます。')}>
     {endpoints ? t('Origin endpoints', 'オリジンエンドポイント') : t('Packaging configurations', 'パッケージング設定')}</Header>}>

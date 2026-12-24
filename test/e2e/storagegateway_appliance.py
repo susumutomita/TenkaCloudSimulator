@@ -88,7 +88,7 @@ def main():
             files = sdk.activate_gateway(ActivationKey=activation_key(team), GatewayName='file-gw', GatewayTimezone='GMT', GatewayRegion='us-east-1', GatewayType='FILE_S3')['GatewayARN']
             share = sdk.create_nfs_file_share(GatewayARN=files, ClientToken='e2e-share', Role='arn:aws:iam::000000000000:role/gateway', LocationARN='arn:aws:s3:::e2e-bucket')['FileShareARN']
             [nfs] = sdk.describe_nfs_file_shares(FileShareARNList=[share])['NFSFileShareInfoList']
-            assert nfs['Path'] == '/e2e-bucket' and nfs['NFSFileShareDefaults']['FileMode'] == '0666' and nfs['FileShareStatus'] == 'AVAILABLE', nfs
+            assert re.fullmatch('/e2e-bucket-[0-9a-f]{32}', nfs['Path']) and nfs['NFSFileShareDefaults']['FileMode'] == '0666' and nfs['FileShareStatus'] == 'AVAILABLE', nfs
             refused(sdk.shutdown_gateway, 'NotSupported', GatewayARN=files)
 
             sdk.shutdown_gateway(GatewayARN=vtl)
