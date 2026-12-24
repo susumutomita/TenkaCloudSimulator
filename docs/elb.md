@@ -1,4 +1,4 @@
-# Elastic Load Balancing (Application Load Balancer, Lambda targets)
+# Elastic Load Balancing (Application and Network Load Balancers)
 
 ## Contract
 
@@ -18,7 +18,9 @@ being ignored. State is provider-owned SQLite, one database per team process.
 The supported slice is an Application Load Balancer whose HTTP listeners
 either return a fixed response or forward to one target group holding one
 Python Lambda function. That is the only target with a real bounded backend in
-this simulator. Instance, IP and ALB targets require target registration and forwarding integrations beyond this exercise. Other `TargetType` values return `InvalidConfigurationRequest`.
+this simulator. A Network Load Balancer can stand in front of such an Application
+Load Balancer ([below](#network-load-balancers)). Instance and IP targets need
+networking that the simulator does not have and return `InvalidConfigurationRequest`.
 
 ## Resources
 
@@ -60,7 +62,7 @@ load balancer ARN into `DescribeLoadBalancers` to inspect its zones and VPC.
 The `REPLACE_WITH_…` fields are editable placeholders. Clean up using the
 ARNs of your disposable resources, removing listeners before target groups.
 
-- **Load balancers** are `application` only, `internet-facing` (default) or
+- **Load balancers** are `application` (`network`: see below), `internet-facing` (default) or
   `internal`, `ipv4` only. Names are 1 to 32 alphanumeric characters or
   hyphens, unique per region. Create the EC2 VPC, subnets and security groups
   first. Select two or three native subnets, one per local Availability Zone,
@@ -85,7 +87,7 @@ ARNs of your disposable resources, removing listeners before target groups.
   traffic decisions and external reachability are outside its scope. An
   identical create returns the existing resource; different settings for the
   same name return `DuplicateLoadBalancerName`.
-- **Target groups** use `TargetType=lambda`. `Protocol`, `Port`, `VpcId`,
+- **Target groups** use `TargetType=lambda` (`alb`: see below). `Protocol`, `Port`, `VpcId`,
   `ProtocolVersion`, `HealthCheckProtocol`, `HealthCheckPort` and
   `IpAddressType` do not apply and are refused. Lambda defaults: health checks
   disabled, path `/`, interval 35 s (5–300), timeout 30 s (2–120, smaller than
@@ -103,7 +105,7 @@ ARNs of your disposable resources, removing listeners before target groups.
   AddPermission, whose `SourceArn` may be a same-region target group ARN or an
   ArnLike pattern over target groups. Deregistration is immediate (no draining
   delay); deregistering an unregistered target succeeds.
-- **Listeners** are `HTTP` only (`UnsupportedProtocol` for HTTPS, which needs
+- **Listeners** of an Application Load Balancer are `HTTP` only (`UnsupportedProtocol` for HTTPS, which needs
   certificates). One default action: `forward` to one target group (by
   `TargetGroupArn` and/or a one-entry `ForwardConfig`, positive weight, no
   stickiness) or `fixed-response` (2XX/4XX/5XX, documented content types,
@@ -121,12 +123,42 @@ Local limits: 50 load balancers and 100 target groups per region, 10 listeners
 per load balancer, one target per target group, 64 KiB Query requests. These
 are exercise limits, not AWS quotas.
 
+## Network Load Balancers
+
+`CreateLoadBalancer` with `Type=network` stores a Network Load Balancer in one to
+three native subnets, with or without security groups. It has `TCP` listeners that
+forward to a target group of type `alb`, the documented way to put an
+[Application Load Balancer behind a Network Load Balancer](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/application-load-balancer-target.html),
+for example behind an [AWS PrivateLink](aws-privatelink.md) endpoint service.
+
+- The target group has `Protocol=TCP`, a `Port` and a `VpcId`, and holds one
+  local Application Load Balancer of that VPC which has a listener on that port
+  (`InvalidTarget` otherwise). `Port` of the target can be omitted or must be the
+  port of the group. An Application Load Balancer can be in two such groups and
+  cannot be deleted while it is in one (`ResourceInUse`).
+- Health checks use HTTP on the port of the group and cannot be disabled.
+  Defaults: path `/`, interval 30 s, timeout 6 s, 5 healthy and 2 unhealthy
+  results, codes 200 to 399. Each check is a real request to the Application Load
+  Balancer: its listener's fixed response or its Lambda function answers.
+- A request to `/_elb/{region}/{network-load-balancer-name}/{port}/{path}` reaches
+  the Application Load Balancer, which answers. The simulator carries HTTP requests
+  only: there is no raw TCP connection, and UDP, TLS, QUIC, instance and IP targets,
+  Elastic IP addresses and proxy protocol are refused.
+
 ## Data plane
 
 `/_elb/{region}/{load-balancer-name}/{port}/{path}` (also under
 `/_simulator/providers/aws/`) sends a request to the listener on that port.
 Host token authentication precedes it and no IAM action applies, as for a real
-listener. GET, HEAD, POST, PUT, PATCH, DELETE and OPTIONS are accepted.
+listener. GET, HEAD, POST, PUT, PATCH, DELETE and OPTIONS are accepted. A
+bid request of [AWS RTB Fabric](aws-rtb-fabric.md) reaches the same listeners
+through the load balancer's `DNSName`, with 1.5 seconds to answer.
+
+`X-Simulator-Source-Address: 203.0.113.7:50000` and `X-Simulator-Host: www.example.com`
+set the client's address and the host name that the target sees; both are
+optional. If the route tables of the VPC send the traffic of its internet gateway
+to a firewall endpoint, [AWS Network Firewall](aws-network-firewall.md#filter-requests-to-a-load-balancer)
+decides first whether a request to an internet-facing load balancer arrives.
 
 A fixed-response listener returns its status and body. A forward listener
 invokes the registered function with the documented Lambda-target event
@@ -194,9 +226,9 @@ resources follow the service authorization reference:
 
 | Action | Resource |
 |---|---|
-| CreateLoadBalancer, DeleteLoadBalancer, CreateListener | `arn:aws:elasticloadbalancing:REGION:000000000000:loadbalancer/app/NAME/ID` (an idempotent create uses the existing ARN) |
+| CreateLoadBalancer, DeleteLoadBalancer, CreateListener | `arn:aws:elasticloadbalancing:REGION:000000000000:loadbalancer/app/NAME/ID`, or `loadbalancer/net/NAME/ID` for a Network Load Balancer (an idempotent create uses the existing ARN) |
 | CreateTargetGroup, ModifyTargetGroup, DeleteTargetGroup, RegisterTargets, DeregisterTargets | `arn:aws:elasticloadbalancing:REGION:000000000000:targetgroup/NAME/ID` |
-| DeleteListener | `arn:aws:elasticloadbalancing:REGION:000000000000:listener/app/LB-NAME/LB-ID/ID` |
+| DeleteListener | `arn:aws:elasticloadbalancing:REGION:000000000000:listener/app/LB-NAME/LB-ID/ID` or `listener/net/…` |
 | DescribeLoadBalancers, DescribeTargetGroups, DescribeListeners, DescribeTargetHealth | `*` |
 
 All mutation authorization completes before persistence and each mutation

@@ -1,6 +1,6 @@
 // Pure helpers for the App Runner services panel. The simulator serves the
 // AppRunner JSON 1.0 API; these helpers build its requests and validate what
-// the panel sends or reads. Nothing here runs or reaches a service.
+// the panel sends or reads.
 export const appRunnerOperations = ['CreateService', 'DescribeService', 'ListServices', 'PauseService', 'ResumeService', 'DeleteService', 'StartDeployment', 'ListOperations'];
 const serviceArn = /^arn:aws:apprunner:[a-z0-9-]+:[0-9]{12}:service\/[A-Za-z0-9][A-Za-z0-9_-]{3,39}\/[0-9a-f]{32}$/;
 const statuses = ['OPERATION_IN_PROGRESS', 'RUNNING', 'PAUSED', 'DELETED', 'CREATE_FAILED', 'DELETE_FAILED'];
@@ -18,15 +18,18 @@ export function appRunnerImageType(identifier) {
 }
 
 // Only image sources exist: the simulator neither fetches Git nor builds code.
-export function appRunnerCreateInput({name, image, port, accessRole}) {
+// Only the Python image runs, and it needs a start command.
+export function appRunnerCreateInput({name, image, port, startCommand, accessRole}) {
   const identifier = String(image || '').trim(), type = appRunnerImageType(identifier);
   if (!String(name || '').trim()) throw Error('A service name is required.');
   if (!identifier) throw Error('An image identifier is required.');
-  const repository = {ImageIdentifier: identifier, ImageRepositoryType: type};
+  const repository = {ImageIdentifier: identifier, ImageRepositoryType: type}, configuration = {};
   if (String(port || '').trim()) {
     if (!/^[0-9]{1,5}$/.test(port.trim()) || Number(port) < 1 || Number(port) > 65535) throw Error('The port must be from 1 to 65535.');
-    repository.ImageConfiguration = {Port: port.trim()};
+    configuration.Port = port.trim();
   }
+  if (String(startCommand || '').trim()) configuration.StartCommand = startCommand.trim();
+  if (Object.keys(configuration).length) repository.ImageConfiguration = configuration;
   const source = {ImageRepository: repository};
   if (type === 'ECR') {
     if (!String(accessRole || '').trim()) throw Error('A private ECR image needs an access role ARN.');
@@ -36,9 +39,10 @@ export function appRunnerCreateInput({name, image, port, accessRole}) {
 }
 
 // The actions each status allows, as the official guide documents them: a paused
-// service can only be resumed or deleted; a service in progress allows none.
+// service can only be resumed or deleted, one that failed to create can here only
+// be deleted (UpdateService rebuilds it); a service in progress allows none.
 export function appRunnerActions(status) {
-  return {pause: status === 'RUNNING', resume: status === 'PAUSED', deploy: status === 'RUNNING', delete: status === 'RUNNING' || status === 'PAUSED'};
+  return {pause: status === 'RUNNING', resume: status === 'PAUSED', deploy: status === 'RUNNING', delete: ['RUNNING', 'PAUSED', 'CREATE_FAILED'].includes(status)};
 }
 
 // Timestamps arrive as epoch seconds.

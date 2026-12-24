@@ -10,6 +10,8 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entraidp"
@@ -90,6 +92,8 @@ func serveEntraSAML(parent context.Context, files *runFiles, output io.Writer, s
 	var code string
 	if registration != nil && registration.access != nil {
 		idp, enroll, err = entraidp.PrepareDirectoryInteractive(socket.origin(), files.publishCode, registration.access)
+	} else if user, ok := neighbourUser(registration); ok {
+		idp, enroll, err = entraidp.PrepareInteractiveUser(socket.origin(), files.publishCode, user.TenantID, user.Subject)
 	} else if registration != nil {
 		idp, enroll, err = entraidp.PrepareInteractive(socket.origin(), files.publishCode)
 	} else {
@@ -189,7 +193,77 @@ func awaitSP(ctx context.Context, root *os.Root, name string, socket *localSSOLi
 			if dec.Decode(&sp) != nil || dec.Decode(new(any)) != io.EOF {
 				return invalid
 			}
-			return enroll(sp)
+			return enroll(throughSignIn(root, sp))
 		}
 	}
+}
+
+// throughSignIn changes a service provider whose addresses are those of an AWS
+// Emulator. If the SDK directory of a simulator next to this fixture completes
+// the sign-ins of that emulator, the assertion must go there.
+func throughSignIn(root *os.Root, sp entraidp.ServiceProvider) entraidp.ServiceProvider {
+	for _, name := range neighbours(root) {
+		emulator, signIn := readLine(root, filepath.Join(name, signInForFile)), readLine(root, filepath.Join(name, signInFile))
+		path, ok := strings.CutPrefix(sp.ACS, emulator+"/")
+		logout, both := strings.CutPrefix(sp.LogoutACS, emulator+"/")
+		if emulator == "" || signIn == "" || !ok || sp.LogoutACS != "" && !both {
+			continue
+		}
+		sp.ACS = signIn + "/" + path
+		if both {
+			sp.LogoutACS = signIn + "/" + logout
+		}
+		return sp
+	}
+	return sp
+}
+
+// besideSimulator reports whether a simulator that completes an AWS Emulator by
+// its own choices has its SDK directory in root.
+func besideSimulator(root *os.Root) bool {
+	return slices.ContainsFunc(neighbours(root), func(name string) bool { return readLine(root, filepath.Join(name, companionFile)) != "" })
+}
+
+// neighbourUser is the user of the local directory in the same private
+// directory, if its applications can sign that user in.
+func neighbourUser(registration *samlEnrollment) (user signInRecord, ok bool) {
+	if registration == nil {
+		return user, false
+	}
+	for _, name := range neighbours(registration.root) {
+		if json.Unmarshal([]byte(readLine(registration.root, filepath.Join(name, signInRecordFile))), &user) == nil && graphRegisterID.MatchString(user.TenantID) && graphRegisterID.MatchString(user.Subject) {
+			return user, true
+		}
+	}
+	return user, false
+}
+
+// neighbours returns the names of the directories in root.
+func neighbours(root *os.Root) (names []string) {
+	directory, err := root.Open(".")
+	if err != nil {
+		return nil
+	}
+	defer directory.Close()
+	entries, _ := directory.ReadDir(256)
+	for _, entry := range entries {
+		if entry.IsDir() {
+			names = append(names, entry.Name())
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+// readLine returns the text of a small file, or nothing.
+func readLine(root *os.Root, name string) string {
+	info, err := root.Lstat(name)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 4096 {
+		return ""
+	}
+	data, err := root.ReadFile(name)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(data))
 }

@@ -29,7 +29,7 @@ func LatticeLambda(gateway func() *Gateway) *catalog.LatticeLambda {
 		if err != nil {
 			return 400, "Request headers, query or body cannot form a bounded Lambda event."
 		}
-		return gateway().serveLambdaTarget(w, r, f.Region, lambdaLatticePrincipal, f.GroupARN, f.Function, event)
+		return gateway().serveLambdaTarget(w, r, f.Region, lambdaLatticePrincipal, f.GroupARN, f.Function, event, 0)
 	}}
 }
 

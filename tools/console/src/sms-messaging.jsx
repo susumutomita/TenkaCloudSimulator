@@ -14,7 +14,7 @@ import Table from '@cloudscape-design/components/table';
 import SelectableTable from './selectable-table.jsx';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
-import {MESSAGE_TYPES, SENDER_COUNTRIES, collectPages, failureText, operationRequest, originOptions, parseBody, sectionErrors, selectionLoader, sendRequest, senderRequest, sinkPath, sinkRows, statusType} from './sms-messaging.mjs';
+import {MESSAGE_TYPES, SENDER_COUNTRIES, collectPages, failureText, historyText, operationRequest, originOptions, parseBody, sectionErrors, selectionLoader, sendRequest, senderRequest, sinkPath, sinkRows, statusType} from './sms-messaging.mjs';
 
 export default function SMSMessaging({region, request, onPending}) {
   const {t} = useLocale();
@@ -200,7 +200,8 @@ export default function SMSMessaging({region, request, onPending}) {
         columnDefinitions={[
           {id: 'accepted', header: t('Accepted', '受付日時'), cell: item => item.acceptedAt, minWidth: 220},
           {id: 'destination', header: t('Destination', '宛先'), cell: item => item.destination, minWidth: 170},
-          {id: 'outcome', header: t('Outcome', '結果'), cell: item => indicator(item.outcome), minWidth: 130},
+          {id: 'status', header: t('Status', 'ステータス'), cell: item => indicator(item.status), minWidth: 150},
+          {id: 'history', header: t('Simulated delivery', '模擬した配信の経過'), cell: item => historyText(item), minWidth: 280},
           {id: 'feedback', header: t('Feedback', 'フィードバック'), cell: item => indicator(item.feedback), minWidth: 170},
           {id: 'origin', header: t('Origination identity', '発信元 ID'), cell: item => item.originationIdentity, minWidth: 360},
           {id: 'body', header: t('Body', '本文'), cell: item => item.body, minWidth: 240},

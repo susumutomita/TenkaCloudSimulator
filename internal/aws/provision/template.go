@@ -25,7 +25,7 @@ import (
 )
 
 // Types lists the resource types this package can prepare.
-var Types = []string{roleType, functionType, poolType, providerType, targetType, deploymentType, bucketPolicyType, permissionType}
+var Types = []string{roleType, functionType, poolType, providerType, targetType, deploymentType, bucketPolicyType, permissionType, stateMachineType, urlType, webACLType, loggingType, distributionType, pathType}
 
 const (
 	roleType       = "AWS::IAM::Role"
@@ -38,6 +38,7 @@ const (
 	bucketPolicyType = "AWS::S3::BucketPolicy"
 	originIdentity   = "AWS::CloudFront::CloudFrontOriginAccessIdentity"
 	permissionType   = "AWS::Lambda::Permission"
+	urlType          = "AWS::Lambda::Url"
 
 	// MFAType is the resource that applies a software token policy to a pool.
 	MFAType = "Custom::TenkaUserPoolMfa"
@@ -49,6 +50,9 @@ const (
 	TagsType = "Custom::TenkaScalableTargetTags"
 	// TagsSuffix ends its logical ID, after the target's own.
 	TagsSuffix = "TenkaTags"
+	// FunctionURLType takes the place of AWS::Lambda::Url. It has the same
+	// physical ID and attributes.
+	FunctionURLType = "Custom::TenkaFunctionUrl"
 	// DeploymentType is CDK's bucket deployment, which Tenka performs itself.
 	DeploymentType = deploymentType
 
@@ -66,6 +70,7 @@ type Template struct {
 	document  map[string]any
 	resources map[string]any
 	region    string
+	kept      map[string]map[string]any // the properties that a web ACL keeps, by logical ID
 }
 
 // ErrDuplicate reports a key that two parsers could read differently.
@@ -92,7 +97,7 @@ func Parse(source []byte, region string) (*Template, error) {
 	if !ok {
 		return nil, errors.New("template has no Resources")
 	}
-	return &Template{source, document, resources, region}, nil
+	return &Template{source: source, document: document, resources: resources, region: region}, nil
 }
 
 // wholeCharacters matches a valid JSON text in which each \u escape for one half
@@ -356,15 +361,18 @@ func (t *Template) CheckMetadata() error {
 	return nil
 }
 
-// Nested reports a stack whose template the emulator would read by itself.
-func (t *Template) Nested() bool {
+// Has reports a resource of this type.
+func (t *Template) Has(kind string) bool {
 	for _, resource := range t.resources {
-		if fields(resource)["Type"] == "AWS::CloudFormation::Stack" {
+		if fields(resource)["Type"] == kind {
 			return true
 		}
 	}
 	return false
 }
+
+// Nested reports a stack whose template the emulator would read by itself.
+func (t *Template) Nested() bool { return t.Has("AWS::CloudFormation::Stack") }
 
 // arnProperties names the property that refers to content outside the stack.
 var arnProperties = map[string]struct{ property, prefix string }{
@@ -661,7 +669,9 @@ func computed(value map[string]any) bool {
 
 // Custom returns the resources that need work through Tenka's custom resource
 // topic: pools that ask only for software tokens, scalable targets with tags,
-// and bucket deployments.
+// function URLs, logging configurations of web ACLs, bucket deployments,
+// distributions whose domain name the template reads and WAF resources whose ID
+// it reads.
 func (t *Template) Custom(selected []string) ([]string, error) {
 	ids, err := t.softwareTokenPools(selected)
 	if err != nil {
@@ -674,6 +684,27 @@ func (t *Template) Custom(selected []string) ([]string, error) {
 				return err
 			}
 			ids = append(ids, id)
+		case kind == distributionType && t.reads(id, domainName, ""):
+			if err := t.free(id + DomainSuffix); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+		case kind == urlType:
+			for name := range properties {
+				// A custom resource takes every property, so nobody else tells.
+				if !slices.Contains(urlProperties, name) {
+					return fmt.Errorf("the simulator does not know the property %s of a function URL", name)
+				}
+			}
+			if properties["TargetFunctionArn"] == nil || properties["AuthType"] == nil {
+				return errors.New("a function URL needs TargetFunctionArn and AuthType")
+			}
+			ids = append(ids, id)
+		case kind == loggingType:
+			if err := checkLogging(properties); err != nil {
+				return err
+			}
+			ids = append(ids, id)
 		case kind == deploymentType:
 			if t.deploymentFunction(properties) == "" {
 				return errors.New("the function of a bucket deployment must be in the same stack")
@@ -682,8 +713,20 @@ func (t *Template) Custom(selected []string) ([]string, error) {
 		}
 		return nil
 	})
+	if err != nil || !slices.Contains(selected, webACLType) {
+		return ids, err
+	}
+	err = t.each(wafTypes, func(id, _ string, _, _ map[string]any) error {
+		if !t.reads(id, wafID, "") {
+			return nil
+		}
+		ids = append(ids, id)
+		return t.free(id + WAFIDSuffix)
+	})
 	return ids, err
 }
+
+var urlProperties = []string{"AuthType", "Cors", "InvokeMode", "Qualifier", "TargetFunctionArn"}
 
 // noValue takes the place of a property that a template leaves out.
 const noValue = "AWS::NoValue"
@@ -745,8 +788,8 @@ func retains(properties map[string]any) bool {
 // Succeeds reports whether an update needs Succeed.
 func (t *Template) Succeeds() bool {
 	found := t.generates()
-	_ = t.each([]string{poolType, deploymentType}, func(_, kind string, _, properties map[string]any) error {
-		found = found || kind == deploymentType || !decidesMFA(properties)
+	_ = t.each([]string{poolType, deploymentType, webACLType}, func(_, kind string, _, properties map[string]any) error {
+		found = found || kind != poolType || !decidesMFA(properties)
 		return nil
 	})
 	return found
@@ -756,7 +799,7 @@ func (t *Template) Succeeds() bool {
 // undo.
 func (t *Template) Managed() bool {
 	found := false
-	_ = t.each([]string{MFAType, deploymentType}, func(_, _ string, _, properties map[string]any) error {
+	_ = t.each([]string{MFAType, deploymentType, WebACLSettingsType}, func(_, _ string, _, properties map[string]any) error {
 		found = found || properties[sealProperty] != nil
 		return nil
 	})
@@ -771,15 +814,20 @@ func (t *Template) Managed() bool {
 //   - A bucket deployment changes its owner only if both templates keep the files
 //     of a deployment that ends. The end of the old one could otherwise delete
 //     the files of the new one.
+//   - A web ACL with a helper stays with Tenka. The emulator does not know its
+//     settings.
 func (t *Template) Succeed(present []byte, selected []string) error {
 	old, unread := Parse(present, t.region)
 	if unread != nil {
 		old = &Template{} // Render did not write it, so Tenka owns nothing in it.
 	}
 	if t.generates() {
-		if err := old.each([]string{MFAType, deploymentType}, func(id, kind string, _, properties map[string]any) error {
-			if kind == MFAType {
+		if err := old.each([]string{MFAType, deploymentType, WebACLSettingsType}, func(id, kind string, _, properties map[string]any) error {
+			switch kind {
+			case MFAType:
 				id = strings.TrimSuffix(id, MFASuffix)
+			case WebACLSettingsType:
+				id = strings.TrimSuffix(id, WebACLSettingsSuffix)
 			}
 			if properties[sealProperty] != nil && t.resources[id] == nil {
 				return fmt.Errorf("the template generates resources with a function, and %s could be one of them, without what Tenka did for it. State it under its own name, or generate no resource in this update", id)
@@ -789,13 +837,18 @@ func (t *Template) Succeed(present []byte, selected []string) error {
 			return err
 		}
 	}
-	return t.each([]string{poolType, deploymentType}, func(id, kind string, resource, properties map[string]any) error {
+	return t.each([]string{poolType, deploymentType, webACLType}, func(id, kind string, resource, properties map[string]any) error {
 		owned := slices.Contains(selected, kind)
 		before := fields(old.resources[id])
 		switch {
 		case unread != nil && kind == deploymentType && owned:
 			return fmt.Errorf("cannot read the present template of the stack: %w", unread)
 		case before["Type"] != kind:
+			return nil
+		case kind == webACLType:
+			if !owned && fields(old.resources[id+WebACLSettingsSuffix])["Type"] == WebACLSettingsType {
+				return errors.New("tenka changed the settings of this web ACL, so the emulator does not know them. Give AWS::WAFv2::WebACL to tenka in the policy again, or remove the web ACL")
+			}
 			return nil
 		case kind == deploymentType:
 			before = fields(before["Properties"])
@@ -905,6 +958,7 @@ func (t *Template) Render(selected []string, replacements Replacements, custom [
 		}
 		return nil
 	})
+	var deploying []string
 	for _, id := range custom {
 		resource := fields(t.resources[id])
 		properties := fields(resource["Properties"])
@@ -927,11 +981,44 @@ func (t *Template) Render(selected []string, replacements Replacements, custom [
 			suffix, added = TagsSuffix, map[string]any{"Type": TagsType, "Properties": map[string]any{
 				"ServiceToken": topic, "Target": map[string]any{"Ref": id}, "Tags": tags,
 			}}
+		case distributionType:
+			suffix, added = DomainSuffix, map[string]any{"Type": DomainType, "Properties": map[string]any{
+				"ServiceToken": topic, "DistributionId": map[string]any{"Ref": id},
+			}}
+			// With other origins, the distribution can have another name.
+			if origins := fields(properties["DistributionConfig"])["Origins"]; origins != nil {
+				fields(added["Properties"])["Origins"] = origins
+			}
+			t.reads(id, domainName, id+suffix)
+		case wafTypes[0], wafTypes[1], wafTypes[2]:
+			suffix, added = WAFIDSuffix, map[string]any{"Type": WAFIDType, "Properties": map[string]any{
+				"ServiceToken": topic, "Reference": map[string]any{"Ref": id},
+			}}
+			t.reads(id, wafID, id+suffix)
+		case webACLType:
+			if after := t.after(resource); len(after) != 0 {
+				resource["DependsOn"] = after
+			}
+			resource["Properties"] = t.kept[id]
+			suffix, added = WebACLSettingsSuffix, map[string]any{"Type": WebACLSettingsType, "Properties": map[string]any{
+				"ServiceToken": topic, "WebACLArn": map[string]any{"Fn::GetAtt": []any{id, "Arn"}}, "Settings": settings(properties),
+				// The rollback of the first change deletes this resource. The web ACL
+				// then gets these settings again.
+				"Before": settings(t.kept[id]),
+			}}
+		case urlType, loggingType:
+			kind := FunctionURLType
+			if resource["Type"] == loggingType {
+				kind = WebACLLoggingType
+			}
+			resource["Type"], properties["ServiceToken"], properties[sealProperty] = kind, topic, RequestSeal(key, stack, kind, id)
+			continue
 		case deploymentType:
 			// The function keeps its role, which limits what Tenka may do. The
 			// reference also keeps both until the deployment is deleted.
 			function := t.deploymentFunction(properties)
 			properties["ServiceToken"], properties[sealProperty] = topic, RequestSeal(key, stack, deploymentType, id)
+			deploying = append(deploying, function)
 			properties["TenkaFunction"] = map[string]any{"LogicalId": function, "Name": map[string]any{"Ref": function}}
 			continue
 		}
@@ -941,6 +1028,8 @@ func (t *Template) Render(selected []string, replacements Replacements, custom [
 		fields(added["Properties"])[sealProperty] = RequestSeal(key, stack, fmt.Sprint(added["Type"]), id+suffix)
 		t.resources[id+suffix] = added
 	}
+	slices.Sort(deploying)
+	t.lighten(slices.Compact(deploying))
 	var packed bytes.Buffer
 	writer := gzip.NewWriter(&packed)
 	_, err := writer.Write(t.source)

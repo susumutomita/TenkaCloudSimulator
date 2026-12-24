@@ -30,6 +30,7 @@ import VPCNetworkACLs from './ec2-vpc-network-acls.jsx';
 import VPCRouteTables from './ec2-vpc-route-tables.jsx';
 import VPCNativeRouteTables from './ec2-vpc-native-route-tables.jsx';
 import VPCInternetGateways from './ec2-vpc-internet-gateways.jsx';
+import EC2Volumes from './ec2-volumes.jsx';
 import {nativeRouteTableTarget} from './ec2-native-route-tables.mjs';
 
 import {parseEC2Document,parseCreateVpc,parseDeleteVpc,parseEC2Error,createVpcParameters} from './ec2-response.mjs';
@@ -270,6 +271,7 @@ export default function EC2Readonly({kind,region,request,sessionInstance,onSessi
     </Container>}
     {!instance&&vpcInternetGateways&&<VPCInternetGateways request={request} region={region}
       writeBlocked={siblingBusy('igw')} acquireWrite={()=>acquireNetworkWrite('igw')}/>}
+    {instance&&!sessionInstance&&<EC2Volumes request={request} region={region}/>}
     {instance&&!sessionInstance&&preview&&<EC2TemplatePreview region={region} request={request} onDismiss={()=>setPreview(false)}/>}
     {manage&&<Modal visible={!!deleting} size={deleteAccess.cascade?'medium':undefined} onDismiss={closeDelete} header={t('Delete VPC','VPC を削除')} closeAriaLabel={t('Close dialog','ダイアログを閉じる')}>
       <form onSubmit={remove}><Form errorText={deleteError} actions={<SpaceBetween direction="horizontal" size="xs"><Button formAction="none" disabled={busy} onClick={closeDelete}>{t('Cancel','キャンセル')}</Button><Button variant="primary" formAction="submit" loading={busy} disabled={confirmation!=='delete'||writeLeases.size>0||deleteAccess.cascade&&!vpcDeleteReady(review?.plan)}>{t('Delete','削除')}</Button></SpaceBetween>}>

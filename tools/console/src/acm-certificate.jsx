@@ -24,7 +24,7 @@ export default function AcmCertificate({request, service, region, detail, t, onC
   const validity = certificateValidity(detail, Date.now());
   const time = value => <time dateTime={new Date(value).toISOString()}>{new Date(value).toISOString()}</time>;
   const issued = detail.Status === 'ISSUED' || detail.Status === 'REVOKED';
-  const revocable = detail.Type === 'PRIVATE' && detail.Status === 'ISSUED';
+  const revocable = detail.Type !== 'IMPORTED' && detail.Status === 'ISSUED';
 
   async function act(action) {
     if (active.current) return;
@@ -66,7 +66,7 @@ export default function AcmCertificate({request, service, region, detail, t, onC
     {label:t('Status','ステータス'), value:<StatusIndicator type={indicators[validity.status]||'info'}>{validity.status||'-'}</StatusIndicator>},
     {label:t('Type','タイプ'), value:detail.Type||'-'},
     {label:t('Key algorithm','キーアルゴリズム'), value:detail.KeyAlgorithm||'-'},
-    {label:t('Issuing authority','発行元の認証局'), value:detail.CertificateAuthorityArn||(detail.Type==='IMPORTED'?t('Imported','インポート済み'):'-')},
+    {label:t('Issuing authority','発行元の認証局'), value:detail.CertificateAuthorityArn||(detail.Type==='IMPORTED'?t('Imported','インポート済み'):detail.Issuer||'-')},
     {label:t('Valid from','有効期間の開始'), value:validity.issued ? time(validity.notBefore) : '-'},
     {label:t('Valid until','有効期間の終了'), value:validity.issued ? time(validity.notAfter) : '-'},
     {label:t('Days remaining','残り日数'), value:validity.issued ? String(validity.remainingDays) : '-'},
@@ -95,8 +95,8 @@ export default function AcmCertificate({request, service, region, detail, t, onC
       </SpaceBetween>}
       {feedback&&<Alert type={feedback.type}>{feedback.saved ? t('Saved ','保存しました: ')+feedback.saved : feedback.message}</Alert>}
       {(detail.Status==='PENDING_VALIDATION'||detail.Status==='VALIDATION_TIMED_OUT')&&<Alert type="info">{t(
-        'The simulator never validates a public certificate, so this request has no certificate to download and reads VALIDATION_TIMED_OUT 72 hours after it was made. Request a private certificate with a CertificateAuthorityArn, or import one.',
-        'シミュレーターはパブリック証明書の検証を行わないため、このリクエストにはダウンロードできる証明書がなく、リクエストから 72 時間後に VALIDATION_TIMED_OUT になります。CertificateAuthorityArn を指定してプライベート証明書をリクエストするか、証明書をインポートしてください。')}</Alert>}
+        'This request has no certificate yet and reads VALIDATION_TIMED_OUT 72 hours after it was made. With DNS validation, create the CNAME record of every domain in DomainValidationOptions in a public hosted zone of the simulator\'s Route 53, then refresh: the local simulator test CA, which is not publicly trusted, issues the certificate. Email validation stays pending, because the simulator sends no email.',
+        'このリクエストにはまだ証明書がなく、リクエストから 72 時間後に VALIDATION_TIMED_OUT になります。DNS 検証では、DomainValidationOptions にある各ドメインの CNAME レコードを、シミュレーターの Route 53 のパブリックホストゾーンに作成してから再読み込みしてください。シミュレーターのローカルのテスト用認証局が証明書を発行します。この認証局は公的には信頼されていません。メール検証は、シミュレーターがメールを送信しないため保留のままです。')}</Alert>}
       <Box color="text-body-secondary">{t(
         'ExportCertificate encrypts the private key with a passphrase and is available through the SDK only. Only an exported private certificate can be renewed; ACM does not renew it by itself here, and use by other services is not simulated.',
         'ExportCertificate は秘密鍵をパスフレーズで暗号化して返します。SDK からのみ利用できます。更新できるのはエクスポート済みのプライベート証明書だけで、ここでは ACM による自動更新は行われず、他サービスでの使用もシミュレートされません。')}</Box>

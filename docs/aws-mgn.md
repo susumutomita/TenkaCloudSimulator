@@ -1,8 +1,8 @@
 # AWS Transform MGN (Application Migration Service)
 
-The simulator serves the MGN control plane (API name `mgn`, botocore 1.41.6, REST JSON, signing name `mgn`) as stored migration state in the team's SQLite database: source servers, their launch and replication configurations, applications, waves, connectors, the launch and replication configuration templates, and inventory imports. Unsigned first-party requests need `X-Simulator-Service: mgn`, because MGN shares its `POST /<Operation>` paths with Elastic Disaster Recovery.
+The simulator serves the MGN control plane (API name `mgn`, botocore 1.41.6, REST JSON, signing name `mgn`) as stored migration state in the team's SQLite database: source servers, their launch and replication configurations, applications, waves, connectors, the launch and replication configuration templates, inventory imports, and test and cutover jobs. Unsigned first-party requests need `X-Simulator-Service: mgn`, because MGN shares its `POST /<Operation>` paths with Elastic Disaster Recovery.
 
-**Nothing migrates.** No AWS Replication Agent, vCenter client or connector runs, no data is replicated, no staging area, replication server, conversion server, test instance or cutover instance exists, and no job runs. Source servers come only from an inventory import and stay `PENDING_INSTALLATION`. `StartReplication`, `StartTest`, `StartCutover`, `FinalizeCutover`, `TerminateTargetInstances`, `DescribeJobs`, `DescribeJobLogItems`, `DeleteJob`, exports, source server and template actions, vCenter clients, network migration operations, `InitializeService` and the other unbound operations return `UnknownOperationException` with HTTP 501.
+**No replication agent connects and no instance starts.** No AWS Replication Agent, vCenter client or connector runs, and no replication server, conversion server, test instance or cutover instance exists. Source servers come only from an inventory import and stay `PENDING_INSTALLATION` until the team operator [supplies their disk blocks](#disk-contents-and-launch-jobs). A test or cutover job then creates real [EBS volumes](aws-ebs.md) and compares their checksums, but its launch status is always `FAILED`. `StartReplication`, `StopReplication`, `PauseReplication`, `ResumeReplication`, `RetryDataReplication`, `FinalizeCutover`, `TerminateTargetInstances`, exports, source server and template actions, vCenter clients, network migration operations, `InitializeService` and the other unbound operations return `UnknownOperationException` with HTTP 501.
 
 ## Bound operations
 
@@ -10,6 +10,7 @@ The simulator serves the MGN control plane (API name `mgn`, botocore 1.41.6, RES
 | --- | --- |
 | Inventory import | `StartImport`, `ListImports`, `ListImportErrors` |
 | Source servers | `DescribeSourceServers`, `UpdateSourceServer`, `DisconnectFromService`, `MarkAsArchived`, `DeleteSourceServer`, `ChangeServerLifeCycleState` |
+| Launch jobs | `StartTest`, `StartCutover`, `DescribeJobs`, `DescribeJobLogItems`, `DeleteJob` |
 | Server configuration | `GetLaunchConfiguration`, `UpdateLaunchConfiguration`, `GetReplicationConfiguration`, `UpdateReplicationConfiguration` |
 | Applications and waves | `CreateApplication`, `ListApplications`, `UpdateApplication`, `ArchiveApplication`, `UnarchiveApplication`, `DeleteApplication`, `AssociateSourceServers`, `DisassociateSourceServers`, `CreateWave`, `ListWaves`, `UpdateWave`, `ArchiveWave`, `UnarchiveWave`, `DeleteWave`, `AssociateApplications`, `DisassociateApplications` |
 | Connectors and templates | `CreateConnector`, `ListConnectors`, `UpdateConnector`, `DeleteConnector`, `Create/Describe/Update/DeleteLaunchConfigurationTemplate(s)`, `Create/Describe/Update/DeleteReplicationConfigurationTemplate(s)` |
@@ -47,18 +48,38 @@ Further row rules: names and user-provided IDs are matched against the current v
 
 | Operation | Behaviour |
 | --- | --- |
-| `DescribeSourceServers` | Creation order; filters `sourceServerIDs` (each once), `isArchived`, `lifeCycleStates`, `replicationTypes`, `applicationIDs`; `maxResults` 1-1000, default 1000. Servers report `sourceServerID`, `arn`, `userProvidedID`, `fqdnForActionFramework`, `applicationID`, `replicationType`, `isArchived`, `lifeCycle` (`state`, `addedToServiceDateTime`), `connectorAction` and `tags`; no source properties, data replication information, launched instance or vCenter client exist. |
+| `DescribeSourceServers` | Creation order; filters `sourceServerIDs` (each once), `isArchived`, `lifeCycleStates`, `replicationTypes`, `applicationIDs`; `maxResults` 1-1000, default 1000. Servers report `sourceServerID`, `arn`, `userProvidedID`, `fqdnForActionFramework`, `applicationID`, `replicationType`, `isArchived`, `lifeCycle` (`state`, `addedToServiceDateTime`), `connectorAction` and `tags`, and after a disk report `sourceProperties` and `dataReplicationInfo`. No launched instance or vCenter client exists. |
 | `UpdateSourceServer` | Sets `connectorAction`: `connectorArn` must name a connector of the Region; `credentialsSecretArn` is stored and never read. An empty `connectorAction` clears it; no `connectorAction` changes nothing. |
-| `DisconnectFromService` | Records `DISCONNECTED`. A server that is already disconnected or archived is a `ConflictException`. Nothing else happens: no agent is uninstalled and no replication resource exists. |
+| `DisconnectFromService` | Records `DISCONNECTED`. A server that is already disconnected or archived is a `ConflictException`. The staged EBS snapshots are deleted at once; volumes of launch jobs stay. No agent is uninstalled. |
 | `MarkAsArchived` | Only `DISCONNECTED` or `CUTOVER` servers, as the API reference says; otherwise, or when already archived, `ConflictException`. |
-| `DeleteSourceServer` | Deletes any stored server (none actively replicates) with its configurations and application membership. HTTP 204. |
-| `ChangeServerLifeCycleState` | The API reference allows it only for launchable servers (`dataReplicationInfo.lagDuration` set). No server has replicated, so every valid request is a `ConflictException`. |
+| `DeleteSourceServer` | Deletes any stored server with its configurations, application membership and staged EBS snapshots. HTTP 204. |
+| `ChangeServerLifeCycleState` | The API reference allows it only for launchable servers (`dataReplicationInfo.lagDuration` set). A server with a disk report can move to `READY_FOR_TEST` or `READY_FOR_CUTOVER`. `CUTOVER` is a `ConflictException`, because no cutover instance exists. A server without staged data answers every valid request with `ConflictException`. |
 | `Get/UpdateLaunchConfiguration` | Stored members: `bootMode`, `copyPrivateIp`, `copyTags`, `enableMapAutoTagging`, `launchDisposition`, `licensing`, `mapAutoTaggingMpeID`, `name`, `targetInstanceTypeRightSizingMethod`. Members never set are absent and `ec2LaunchTemplateID` is never reported. `postLaunchActions` is refused. |
-| `Get/UpdateReplicationConfiguration` | Stored members: the fourteen members of the model except `replicatedDisks`, which is refused when non-empty because no agent reported a disk. `ebsEncryption` `CUSTOM` needs `ebsEncryptionKeyArn`; `DEFAULT` removes it and refuses a new one. `stagingAreaTags` keys starting with `aws:` are refused. |
+| `Get/UpdateReplicationConfiguration` | Stored members: the fourteen members of the model except `replicatedDisks`, which is refused when non-empty because no staging disk exists. Only `stagingAreaTags` has an effect, on the EBS snapshots of later disk reports. An update accepts the tags that the model allows, except the key `AWSApplicationMigrationServiceManaged`, which the service sets. An import accepts this key too, and the service overwrites its value. EBS snapshots of the simulator take less than the model allows: with more than 49 staging tags, a key outside 1 to 128 bytes or a value over 256 bytes (UTF-8), a disk report answers HTTP 409 and names `stagingAreaTags` and the server. Correct the tags with `UpdateReplicationConfiguration`, then report again. `ebsEncryption` `CUSTOM` needs `ebsEncryptionKeyArn`; `DEFAULT` removes it and refuses a new one. `stagingAreaTags` keys starting with `aws:` are refused. |
 
 Changing an archived server (`UpdateSourceServer` with a `connectorAction`, `Update*Configuration`, `DisconnectFromService`, an import row) is a `ConflictException`, or a failed row for an import. Every source server operation authorizes `arn:aws:mgn:<region>:<account>:source-server/<id>` before the server is read, so a denied caller learns nothing about its existence. A server of another Region is not found.
 
-Lifecycle states the simulator produces: `PENDING_INSTALLATION` (import) → `DISCONNECTED` (`DisconnectFromService`) → archived (`MarkAsArchived`) or deleted. No other state is ever reached.
+Lifecycle states the simulator produces: `PENDING_INSTALLATION` (import) → `READY_FOR_TEST` (first disk report) → `TESTING` (`StartTest`) → `READY_FOR_CUTOVER` (`ChangeServerLifeCycleState`) → `CUTTING_OVER` (`StartCutover`). `DisconnectFromService` leads from each of them to `DISCONNECTED`, after which a server can be archived. `CUTOVER` is never reached.
+
+## Disk contents and launch jobs
+
+The team operator supplies the blocks with `POST /_simulator/v1/source-servers/disks`, an operator-only control that MGN shares with [Elastic Disaster Recovery](aws-drs.md#supply-the-disks-of-a-source-server). Send `"service": "mgn"` and the `sourceServerID` of an imported server; for MGN a report never registers a server. The differences from Elastic Disaster Recovery are:
+
+- Only the newest report is kept, as one EBS snapshot per disk. MGN has no points in time to choose from.
+- The snapshots and volumes have the tag `AWSApplicationMigrationServiceManaged` with the source server ID.
+- A disconnected or archived server takes no report (HTTP 409). A server with `ebsEncryption` `CUSTOM` takes no report and no launch job (`ConflictException`), because the EBS snapshots and volumes are never encrypted. `DEFAULT` does not encrypt them either.
+
+`dataReplicationState` is `STALLED` with the error `AGENT_NOT_SEEN` after a report, because nothing replicates between two reports, and `DISCONNECTED` after `DisconnectFromService`. `lagDuration` is the age of the newest report.
+
+| Operation | Local behavior | IAM action and resource |
+| --- | --- | --- |
+| [StartTest](https://docs.aws.amazon.com/mgn/latest/APIReference/API_StartTest.html) | For `READY_FOR_TEST` or `TESTING` servers, at most 20 in one job. The server becomes `TESTING`, as the reference says, although the launch fails. | `mgn:StartTest` on each source server, `mgn:TagResource` on the job when it is tagged, `ec2:CreateVolume` on each new volume and each snapshot, `ec2:CreateTags` on each new volume |
+| [StartCutover](https://docs.aws.amazon.com/mgn/latest/APIReference/API_StartCutover.html) | For `READY_FOR_CUTOVER` or `CUTTING_OVER` servers. The server becomes `CUTTING_OVER`. | The same with `mgn:StartCutover` |
+| [DescribeJobs](https://docs.aws.amazon.com/mgn/latest/APIReference/API_DescribeJobs.html) | Newest first, with all filters. | `mgn:DescribeJobs` on `*` |
+| [DescribeJobLogItems](https://docs.aws.amazon.com/mgn/latest/APIReference/API_DescribeJobLogItems.html) | The log of a job. An unknown job is a `ValidationException`. | `mgn:DescribeJobLogItems` on the job |
+| [DeleteJob](https://docs.aws.amazon.com/mgn/latest/APIReference/API_DeleteJob.html) | Its volumes stay. | `mgn:DeleteJob` on the job |
+
+A job creates one `gp3` volume per disk, compares its block map with the checksum of the report and ends inside the request. Its states, its log and the way to verify a volume are those of [Elastic Disaster Recovery](aws-drs.md#what-a-launch-does): job `COMPLETED`, server `FAILED`, and a `LAUNCH_FAILED` item that names the volumes and what did not happen. The launch configuration has no effect on the volumes. The service authorization reference names no EC2 action for these operations; the managed policy [AWSApplicationMigrationEC2Access](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AWSApplicationMigrationEC2Access.html) grants them to the caller for requests through the service. Deleting staged snapshots is the service's own work, so `DisconnectFromService` and `DeleteSourceServer` need no more permissions than before.
 
 ## Applications and waves
 
@@ -74,6 +95,7 @@ Actions come from the service authorization reference (`https://servicereference
 | `ListImports`, `DescribeSourceServers` | The operation's action | `*` |
 | `ListImportErrors` | `mgn:ListImportErrors` | The import ARN |
 | Source server operations | The operation's action | The source server ARN |
+| Launch jobs | [Disk contents and launch jobs](#disk-contents-and-launch-jobs) | |
 | `Associate*`, `Disassociate*` | The operation's action | The application or wave ARN, then each member ARN |
 | `CreateApplication`, `CreateWave`, `CreateConnector`, `Create*ConfigurationTemplate` | The operation's action and, when the request carries tags, `mgn:TagResource` | The new resource's ARN |
 
@@ -91,7 +113,8 @@ A denied request answers `AccessDeniedException` with HTTP 403, the status the [
 | Import object | 256 KiB, 1000 data rows | Simulator |
 | Import errors kept | 200 per import | Simulator |
 | Imports kept | 100 per Region | Simulator |
-| Tags | 50 per resource, keys and values up to 256 characters | Model |
+| Launch jobs | 100 per Region, 20 servers in one job | Simulator |
+| Tags, `stagingAreaTags` | 50 per resource, keys and values up to 256 characters. For [disk reports](#disk-contents-and-launch-jobs), the staging tags must also fit an EBS snapshot. | Model |
 
 ## Console
 

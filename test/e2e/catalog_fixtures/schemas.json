@@ -1,0 +1,34 @@
+{
+ "client": "schemas",
+ "steps": [
+  {"op": "create_registry", "args": {"RegistryName": "fixture-registry", "Description": "Shop events", "Tags": {"team": "a"}}, "save": {"registry": "RegistryArn"}},
+  {"op": "describe_registry", "args": {"RegistryName": "fixture-registry"}, "expect": {"RegistryArn": "${registry}", "Description": "Shop events", "Tags": {"team": "a"}}},
+  {"op": "update_registry", "args": {"RegistryName": "fixture-registry", "Description": "Shop"}, "expect": {"Description": "Shop"}},
+  {"op": "list_registries", "args": {"Scope": "Local", "RegistryNamePrefix": "fixture"}, "expect": {"Registries#count": 1, "Registries[0].RegistryArn": "${registry}"}},
+  {"op": "list_registries", "args": {"Scope": "AWS"}, "error": "BadRequestException", "status": 400},
+  {"op": "create_registry", "args": {"RegistryName": "fixture-registry"}, "error": "ConflictException", "status": 409},
+  {"op": "create_schema", "args": {"RegistryName": "fixture-registry", "SchemaName": "shop@Order", "Type": "JSONSchemaDraft4", "Content": "{\"$schema\":\"http://json-schema.org/draft-04/schema#\",\"title\":\"Order\"}"}, "save": {"schema": "SchemaArn"}, "expect": {"SchemaVersion": "1", "Type": "JSONSchemaDraft4"}},
+  {"op": "update_schema", "args": {"RegistryName": "fixture-registry", "SchemaName": "shop@Order", "Type": "OpenApi3", "Content": "{\"openapi\":\"3.0.0\",\"info\":{\"title\":\"PaidOrder\",\"version\":\"1\"},\"paths\":{}}"}, "expect": {"SchemaArn": "${schema}", "SchemaVersion": "2", "Type": "OpenApi3"}},
+  {"op": "describe_schema", "args": {"RegistryName": "fixture-registry", "SchemaName": "shop@Order", "SchemaVersion": "1"}, "expect": {"SchemaVersion": "1", "Type": "JSONSchemaDraft4"}},
+  {"op": "list_schemas", "args": {"RegistryName": "fixture-registry", "SchemaNamePrefix": "shop"}, "expect": {"Schemas#count": 1, "Schemas[0].VersionCount": 2}},
+  {"op": "list_schema_versions", "args": {"RegistryName": "fixture-registry", "SchemaName": "shop@Order"}, "expect": {"SchemaVersions#count": 2, "SchemaVersions[1].SchemaArn": "${schema}"}},
+  {"op": "search_schemas", "args": {"RegistryName": "fixture-registry", "Keywords": "paidorder"}, "expect": {"Schemas#count": 1, "Schemas[0].SchemaName": "shop@Order", "Schemas[0].SchemaVersions#count": 2}},
+  {"op": "delete_schema_version", "args": {"RegistryName": "fixture-registry", "SchemaName": "shop@Order", "SchemaVersion": "1"}},
+  {"op": "delete_schema_version", "args": {"RegistryName": "fixture-registry", "SchemaName": "shop@Order", "SchemaVersion": "2"}, "error": "BadRequestException", "status": 400},
+  {"op": "tag_resource", "args": {"ResourceArn": "${schema}", "Tags": {"stage": "dev", "team": "b"}}},
+  {"op": "untag_resource", "args": {"ResourceArn": "${schema}", "TagKeys": ["team"]}},
+  {"op": "list_tags_for_resource", "args": {"ResourceArn": "${schema}"}, "expect": {"Tags": {"stage": "dev"}}},
+  {"op": "delete_registry", "args": {"RegistryName": "fixture-registry"}, "error": "BadRequestException", "status": 400}
+ ],
+ "isolation": [
+  {"op": "list_registries", "args": {}, "expect": {"Registries#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "describe_schema", "args": {"RegistryName": "fixture-registry", "SchemaName": "shop@Order"}, "expect": {"SchemaArn": "${schema}", "SchemaVersion": "2", "Tags": {"stage": "dev"}}}
+ ],
+ "cleanup": [
+  {"op": "delete_schema", "args": {"RegistryName": "fixture-registry", "SchemaName": "shop@Order"}},
+  {"op": "delete_registry", "args": {"RegistryName": "fixture-registry"}},
+  {"op": "describe_registry", "args": {"RegistryName": "fixture-registry"}, "error": "NotFoundException", "status": 404}
+ ]
+}

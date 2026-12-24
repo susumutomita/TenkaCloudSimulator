@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -36,6 +37,10 @@ func (a *Access) sdkAuthentication(w http.ResponseWriter, r *http.Request) (*htt
 		return r, "", true
 	}
 	request, identity, err := authenticate(r)
+	if refusal := (aws.Refusal{}); errors.As(err, &refusal) {
+		refusal.Write(w, r)
+		return r, "", true
+	}
 	if err != nil {
 		sdkAuthenticationError(w, r)
 		return r, "", true

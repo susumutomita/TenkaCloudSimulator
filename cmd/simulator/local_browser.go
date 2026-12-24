@@ -25,10 +25,14 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
 )
 
+// browserPoll is the time between two looks at the resources. Tests shorten it.
+var browserPoll = 3 * time.Second
+
 type browserSnapshot struct {
 	names   []string
 	cert    tls.Certificate
 	handler *aws.BrowserEndpoints
+	entra   aws.EntraSignIn
 }
 
 // The server has no CA signing authority. Only a per-run end-entity
@@ -57,12 +61,22 @@ func writeBrowserFile(dir, name string, data []byte) error {
 	return os.Rename(file.Name(), filepath.Join(dir, name))
 }
 
-func browserSettings(names []string, addr string) (string, string) {
+// browserSettings gives the names to the listener at addr, and every other name
+// to the one at outside, if there is one.
+func browserSettings(names []string, addr, outside string) (string, string) {
 	var curl strings.Builder
 	var rules []string
 	for _, name := range names {
 		fmt.Fprintf(&curl, "connect-to = \"%s:443:%s\"\n", name, addr)
 		rules = append(rules, "MAP "+name+":443 "+addr)
+	}
+	// A browser reads its rules once, and most names appear after its start. The
+	// listener refuses those that no local resource has.
+	for _, zone := range aws.BrowserZones {
+		rules = append(rules, "MAP *."+zone+":443 "+addr)
+	}
+	if outside != "" {
+		rules = append(rules, "MAP *:443 "+outside)
 	}
 	// Unknown names fail closed. Keep numeric loopback connections unchanged.
 	fmt.Fprintf(&curl, "noproxy = \"127.0.0.1,%s\"\nconnect-to = \"127.0.0.1::127.0.0.1:\"\nconnect-to = \"::127.0.0.1:1\"\n", strings.Join(names, ","))
@@ -100,6 +114,10 @@ func startBrowserEndpoints(dir string, routes *aws.ServiceRoutes, ca []byte, vie
 	if err != nil {
 		return nil, errors.Join(err, stopSignIn(), removeBrowserFiles(dir))
 	}
+	outside, stopOutside, err := startBrowserOutside(routes.BrowserOutside())
+	if err != nil {
+		return nil, errors.Join(err, l.Close(), stopSignIn(), removeBrowserFiles(dir))
+	}
 	var current atomic.Pointer[browserSnapshot]
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s := current.Load()
@@ -120,7 +138,7 @@ func startBrowserEndpoints(dir string, routes *aws.ServiceRoutes, ca []byte, vie
 	go func() { _ = srv.Serve(listener) }()
 	go func() {
 		defer close(done)
-		ticker := time.NewTicker(3 * time.Second)
+		ticker := time.NewTicker(browserPoll)
 		defer ticker.Stop()
 		for {
 			call, stop := context.WithTimeout(ctx, 8*time.Second)
@@ -130,20 +148,21 @@ func startBrowserEndpoints(dir string, routes *aws.ServiceRoutes, ca []byte, vie
 				names := b.Names()
 				slices.Sort(names)
 				old := current.Load()
-				s := &browserSnapshot{names: names, handler: b}
-				if old != nil && slices.Equal(names, old.names) {
+				s := &browserSnapshot{names: names, handler: b, entra: routes.EntraSignIn()}
+				known := old != nil && slices.Equal(names, old.names)
+				if known {
 					s.cert = old.cert
-					current.Store(s)
 				} else if len(names) > 0 {
 					s.cert, e = browserCert(key, names)
-					if e == nil {
-						e = publishBrowserConfig(dir, l.Addr().String(), ca, viewerPin, s)
-					}
-					if e == nil {
-						current.Store(s)
-					}
 				} else {
-					current.Store(nil)
+					s = nil
+				}
+				// The local Entra directory can start or restart at any time.
+				if e == nil && s != nil && (!known || s.entra != old.entra) {
+					e = publishBrowserConfig(dir, l.Addr().String(), outside, ca, viewerPin, s)
+				}
+				if e == nil {
+					current.Store(s)
 				}
 			}
 			if e != nil {
@@ -158,11 +177,27 @@ func startBrowserEndpoints(dir string, routes *aws.ServiceRoutes, ca []byte, vie
 	}()
 	return func() error {
 		cancel()
+		stopOutside()
 		failure := errors.Join(srv.Close(), stopSignIn())
 		_ = listener.Close() // Serve can have ended before it took the listener.
 		<-done
 		return errors.Join(failure, removeBrowserFiles(dir))
 	}, nil
+}
+
+// startBrowserOutside returns the address that leads to public hosts.
+func startBrowserOutside(way *aws.BrowserOutside) (address string, stop func(), err error) {
+	if way == nil {
+		return "", func() {}, nil
+	}
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return "", nil, err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); way.Serve(ctx, l) }()
+	return l.Addr().String(), func() { cancel(); <-done }, nil
 }
 
 func removeBrowserFiles(dir string) error {
@@ -179,18 +214,23 @@ func removeFiles(dir string, names ...string) error {
 	return result
 }
 
-func publishBrowserConfig(dir, addr string, ca []byte, viewerPin string, s *browserSnapshot) error {
+func publishBrowserConfig(dir, addr, outside string, ca []byte, viewerPin string, s *browserSnapshot) error {
 	der := s.cert.Certificate[0]
 	pin, err := browserPin(der)
 	if err != nil {
 		return err
 	}
-	curl, rules := browserSettings(s.names, addr)
+	curl, rules := browserSettings(s.names, addr, outside)
 	bundle := append(slices.Clone(ca), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})...)
+	pins := viewerPin + "," + pin
+	if s.entra.Pin != "" {
+		bundle = append(bundle, s.entra.CA...)
+		pins += "," + s.entra.Pin
+	}
 	for _, v := range []struct {
 		name string
 		data []byte
-	}{{"browser.pem", bundle}, {"browser-rules", []byte(rules)}, {"browser-pins", []byte(viewerPin + "," + pin)}, {".curlrc", []byte(curl)}} {
+	}{{"browser.pem", bundle}, {"browser-rules", []byte(rules)}, {"browser-pins", []byte(pins)}, {".curlrc", []byte(curl)}} {
 		if err := writeBrowserFile(dir, v.name, v.data); err != nil {
 			return err
 		}

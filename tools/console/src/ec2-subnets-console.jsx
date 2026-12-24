@@ -154,7 +154,7 @@ export default function EC2SubnetsConsole({request,region,route,publicIPv4,showR
   const query=text.trim().toLowerCase(), filtered=subnets.filter(subnet=>(!filter||subnet.vpc===filter)&&
     [subnet.id,subnet.name,subnet.vpc,subnet.cidr,subnet.az,subnet.state,t('Available','利用可能')]
       .some(value=>value?.toLowerCase().includes(query)));
-  const refresh=<Button disabled={busy} loading={snapshot.status==='loading'} iconName="refresh"
+  const refresh=<Button formAction="none" disabled={busy} loading={snapshot.status==='loading'} iconName="refresh"
     onClick={()=>{setPage(1);setRevision(r=>r+1);}}>{t('Refresh subnets','サブネットを更新')}</Button>;
   return <ContentLayout header={<div ref={heading} tabIndex={-1}><Header variant="h1" description={subtitle}>{contentHeading}</Header></div>}>
     {creating&&!canCreate?<Alert type="info" action={<Button href={listHref}>{t('Back to subnets','サブネット一覧に戻る')}</Button>}>

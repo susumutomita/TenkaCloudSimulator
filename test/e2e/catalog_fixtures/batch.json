@@ -40,6 +40,29 @@
   {"op": "register_job_definition", "args": {"jobDefinitionName": "fixture-definition", "type": "container", "platformCapabilities": ["EC2"], "containerProperties": {"image": "example.invalid/batch:2", "resourceRequirements": [{"type": "VCPU", "value": "2"}, {"type": "MEMORY", "value": "1024"}]}}, "save": {"secondDef": "jobDefinitionArn"}, "expect": {"revision": 2}},
   {"op": "describe_job_definitions", "args": {"jobDefinitionName": "fixture-definition", "status": "ACTIVE", "maxResults": 1}, "save": {"defPage": "nextToken"}, "expect": {"jobDefinitions#count": 1, "jobDefinitions[0].jobDefinitionArn": "${firstDef}"}},
   {"op": "describe_job_definitions", "args": {"jobDefinitionName": "fixture-definition", "status": "ACTIVE", "maxResults": 1, "nextToken": "${defPage}"}, "expect": {"jobDefinitions#count": 1, "jobDefinitions[0].jobDefinitionArn": "${secondDef}"}},
+  {"client": "iam", "op": "create_role", "args": {"RoleName": "fixture-batch-execution", "AssumeRolePolicyDocument": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"Service\": \"ecs-tasks.amazonaws.com\"}, \"Action\": \"sts:AssumeRole\"}]}"}},
+  {"client": "iam", "op": "put_role_policy", "args": {"RoleName": "fixture-batch-execution", "PolicyName": "logs", "PolicyDocument": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": [\"logs:CreateLogStream\", \"logs:PutLogEvents\"], \"Resource\": \"arn:aws:logs:us-east-1:000000000000:log-group:/aws/batch/job:*\"}]}"}},
+  {"op": "create_compute_environment", "args": {"computeEnvironmentName": "fixture-fargate", "type": "MANAGED", "computeResources": {"type": "FARGATE", "maxvCpus": 4, "subnets": ["subnet-0a1b2c3d"], "securityGroupIds": ["sg-0a1b2c3d"]}}, "save": {"fargate": "computeEnvironmentArn"}},
+  {"op": "describe_compute_environments", "args": {"computeEnvironments": ["fixture-fargate"]}, "expect": {"computeEnvironments[0].status": "VALID"}},
+  {"op": "create_job_queue", "args": {"jobQueueName": "fixture-jobs", "priority": 1, "computeEnvironmentOrder": [{"order": 1, "computeEnvironment": "${ce}"}, {"order": 2, "computeEnvironment": "${fargate}"}]}, "save": {"jobs": "jobQueueArn"}},
+  {"op": "register_job_definition", "args": {"jobDefinitionName": "fixture-run", "type": "container", "platformCapabilities": ["FARGATE"], "parameters": {"name": "nobody"}, "retryStrategy": {"attempts": 2}, "timeout": {"attemptDurationSeconds": 60}, "containerProperties": {"image": "public.ecr.aws/docker/library/python:3.12", "command": ["python3", "-c", "import os, sys\nprint('hello', sys.argv[1], os.environ['GREETING'], os.environ['AWS_BATCH_JOB_ATTEMPT'])\nsys.exit(int(os.environ.get('STATUS', '0')))", "Ref::name"], "environment": [{"name": "GREETING", "value": "hi"}], "executionRoleArn": "arn:aws:iam::000000000000:role/fixture-batch-execution", "resourceRequirements": [{"type": "VCPU", "value": "0.25"}, {"type": "MEMORY", "value": "512"}]}}, "save": {"runDef": "jobDefinitionArn"}},
+  {"op": "submit_job", "args": {"jobName": "fixture-good", "jobQueue": "fixture-jobs", "jobDefinition": "fixture-run", "parameters": {"name": "batch"}, "tags": {"team": "a"}}, "save": {"good": "jobId", "goodArn": "jobArn"}},
+  {"op": "submit_job", "args": {"jobName": "fixture-bad", "jobQueue": "${jobs}", "jobDefinition": "${runDef}", "containerOverrides": {"environment": [{"name": "STATUS", "value": "7"}]}}, "save": {"bad": "jobId"}},
+  {"op": "submit_job", "args": {"jobName": "fixture-dependent", "jobQueue": "fixture-jobs", "jobDefinition": "fixture-run:1", "dependsOn": [{"jobId": "${bad}"}]}, "save": {"dependent": "jobId"}},
+  {"op": "submit_job", "args": {"jobName": "fixture-image", "jobQueue": "fixture-jobs", "jobDefinition": "fixture-definition"}, "save": {"waits": "jobId"}},
+  {"op": "describe_jobs", "args": {"jobs": ["${good}"]}, "until": {"jobs[0].status": "SUCCEEDED"}, "expect": {"jobs[0].container.exitCode": 0, "jobs[0].attempts#count": 1, "jobs[0].tags": {"team": "a"}, "jobs[0].jobDefinition": "${runDef}"}, "save": {"stream": "jobs[0].container.logStreamName"}},
+  {"client": "logs", "op": "get_log_events", "args": {"logGroupName": "/aws/batch/job", "logStreamName": "${stream}"}, "expect": {"events#count": 1, "events[0].message": "hello batch hi 1"}},
+  {"op": "describe_jobs", "args": {"jobs": ["${bad}"]}, "until": {"jobs[0].status": "FAILED"}, "expect": {"jobs[0].container.exitCode": 7, "jobs[0].attempts#count": 2, "jobs[0].statusReason": "Essential container in task exited"}},
+  {"op": "describe_jobs", "args": {"jobs": ["${dependent}"]}, "until": {"jobs[0].status": "FAILED"}, "expect": {"jobs[0].attempts#count": 0}},
+  {"op": "list_jobs", "args": {"jobQueue": "fixture-jobs", "jobStatus": "SUCCEEDED"}, "expect": {"jobSummaryList#count": 1, "jobSummaryList[0].jobId": "${good}"}},
+  {"op": "list_jobs", "args": {"jobQueue": "fixture-jobs", "filters": [{"name": "JOB_NAME", "values": ["fixture-*"]}]}, "expect": {"jobSummaryList#count": 4}},
+  {"op": "submit_job", "args": {"jobName": "fixture-array", "jobQueue": "fixture-jobs", "jobDefinition": "fixture-run", "arrayProperties": {"size": 2}}, "error": "ClientException", "status": 400},
+  {"op": "cancel_job", "args": {"jobId": "${waits}", "reason": "not needed"}},
+  {"op": "describe_jobs", "args": {"jobs": ["${waits}"]}, "expect": {"jobs[0].status": "FAILED", "jobs[0].statusReason": "not needed", "jobs[0].isCancelled": true}},
+  {"op": "submit_job", "args": {"jobName": "fixture-long", "jobQueue": "fixture-jobs", "jobDefinition": "fixture-run", "containerOverrides": {"command": ["python3", "-c", "while True: pass"]}}, "save": {"long": "jobId"}},
+  {"op": "describe_jobs", "args": {"jobs": ["${long}"]}, "until": {"jobs[0].status": "RUNNING"}},
+  {"op": "terminate_job", "args": {"jobId": "${long}", "reason": "long enough"}},
+  {"op": "describe_jobs", "args": {"jobs": ["${long}"]}, "until": {"jobs[0].status": "FAILED"}, "expect": {"jobs[0].statusReason": "long enough", "jobs[0].isTerminated": true, "jobs[0].attempts#count": 1}},
   {"op": "deregister_job_definition", "args": {"jobDefinition": "fixture-definition:1"}}
  ],
  "isolation": [
@@ -55,6 +78,7 @@
   {"op": "describe_job_definitions", "args": {"status": "INACTIVE"}, "expect": {"jobDefinitions#count": 1, "jobDefinitions[0].containerProperties.image": "example.invalid/other:1"}}
  ],
  "after_restart": [
+  {"op": "describe_jobs", "args": {"jobs": ["${good}", "${long}"]}, "expect": {"jobs#count": 2, "jobs[0].status": "SUCCEEDED", "jobs[1].status": "FAILED"}},
   {"op": "delete_compute_environment", "args": {"computeEnvironment": "${ce}"}, "error": "ClientException", "status": 400},
   {"op": "describe_compute_environments", "args": {"computeEnvironments": ["${ce}"]}, "expect": {"computeEnvironments#count": 1, "computeEnvironments[0].state": "DISABLED", "computeEnvironments[0].status": "CREATING"}},
   {"op": "delete_scheduling_policy", "args": {"arn": "${policy}"}, "error": "ClientException", "status": 400},
@@ -65,6 +89,15 @@
   {"op": "describe_job_definitions", "args": {"jobDefinitions": ["fixture-definition:2"]}, "expect": {"jobDefinitions#count": 1, "jobDefinitions[0].status": "ACTIVE", "jobDefinitions[0].containerProperties.image": "example.invalid/batch:2"}}
  ],
  "cleanup": [
+  {"op": "update_job_queue", "args": {"jobQueue": "fixture-jobs", "state": "DISABLED"}},
+  {"op": "delete_job_queue", "args": {"jobQueue": "fixture-jobs"}},
+  {"op": "describe_jobs", "args": {"jobs": ["${good}"]}, "expect": {"jobs#count": 0}},
+  {"op": "update_compute_environment", "args": {"computeEnvironment": "fixture-fargate", "state": "DISABLED"}},
+  {"op": "delete_compute_environment", "args": {"computeEnvironment": "fixture-fargate"}},
+  {"op": "deregister_job_definition", "args": {"jobDefinition": "fixture-run:1"}},
+  {"client": "logs", "op": "delete_log_group", "args": {"logGroupName": "/aws/batch/job"}},
+  {"client": "iam", "op": "delete_role_policy", "args": {"RoleName": "fixture-batch-execution", "PolicyName": "logs"}},
+  {"client": "iam", "op": "delete_role", "args": {"RoleName": "fixture-batch-execution"}},
   {"op": "delete_job_queue", "args": {"jobQueue": "fixture-queue"}},
   {"op": "delete_job_queue", "args": {"jobQueue": "fixture-fifo"}},
   {"op": "delete_job_queue", "args": {"jobQueue": "fixture-queue"}, "error": "ClientException", "status": 400},
@@ -77,6 +110,6 @@
   {"op": "describe_compute_environments", "args": {}, "expect": {"computeEnvironments#count": 0}},
   {"op": "deregister_job_definition", "args": {"jobDefinition": "${secondDef}"}},
   {"op": "describe_job_definitions", "args": {"status": "ACTIVE"}, "expect": {"jobDefinitions#count": 0}},
-  {"op": "describe_job_definitions", "args": {"status": "INACTIVE"}, "expect": {"jobDefinitions#count": 2}}
+  {"op": "describe_job_definitions", "args": {"status": "INACTIVE"}, "expect": {"jobDefinitions#count": 3}}
  ]
 }

@@ -160,11 +160,13 @@ func (e *readersEmulator) serve(w http.ResponseWriter, r *http.Request, operatio
 			refuse("UserNotFoundException")
 			return
 		}
-		attributes := []map[string]string{}
-		for name, value := range user {
-			attributes = append(attributes, map[string]string{"Name": name, "Value": value})
+		answer["Username"], answer["UserAttributes"], answer["Enabled"] = in.Username, attributePairs(user), true
+	case "ListUsers":
+		users := []map[string]any{}
+		for name, user := range e.users {
+			users = append(users, map[string]any{"Username": name, "Attributes": attributePairs(user), "Enabled": true, "UserStatus": "CONFIRMED"})
 		}
-		answer["Username"], answer["UserAttributes"], answer["Enabled"] = in.Username, attributes, true
+		answer["Users"] = users
 	case "AdminDeleteUser":
 		delete(e.users, in.Username)
 	case "AdminLinkProviderForUser":
@@ -488,4 +490,12 @@ func TestAReservedPoolEndsAWaitWithItsOwnError(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+}
+
+func attributePairs(user map[string]string) []map[string]string {
+	attributes := []map[string]string{}
+	for name, value := range user {
+		attributes = append(attributes, map[string]string{"Name": name, "Value": value})
+	}
+	return attributes
 }

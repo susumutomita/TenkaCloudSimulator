@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"strconv"
@@ -19,6 +20,7 @@ import (
 const (
 	cedarMaxDepth  = 32    // nesting of expressions and of request values
 	cedarMaxTokens = 10001 // a statement is at most 10000 characters
+	cedarMaxSet    = 1000  // elements of one list in plain JSON
 )
 
 type cedarUID struct{ typ, id string }
@@ -289,6 +291,36 @@ func cedarParsePolicy(src string) (*cedarPolicy, error) {
 		return nil, err
 	}
 	p := &cedarParser{toks: toks}
+	policy, err := p.policy()
+	if err != nil {
+		return nil, err
+	}
+	if p.peek().kind != 'e' {
+		return nil, cedarFail("a statement must contain exactly one policy")
+	}
+	return policy, nil
+}
+
+// cedarParsePolicies parses a set of one or more static policies.
+func cedarParsePolicies(src string) ([]*cedarPolicy, error) {
+	toks, err := cedarLex(src)
+	if err != nil {
+		return nil, err
+	}
+	p := &cedarParser{toks: toks}
+	var policies []*cedarPolicy
+	for len(policies) == 0 || p.peek().kind != 'e' {
+		policy, err := p.policy()
+		if err != nil {
+			return nil, err
+		}
+		policies = append(policies, policy)
+	}
+	return policies, nil
+}
+
+func (p *cedarParser) policy() (*cedarPolicy, error) {
+	var err error
 	policy := &cedarPolicy{}
 	switch {
 	case p.eatWord("permit"):
@@ -333,13 +365,7 @@ func cedarParsePolicy(src string) (*cedarPolicy, error) {
 		}
 		policy.conditions = append(policy.conditions, cedarCondition{unless: unless, expr: expr})
 	}
-	if err := p.expect(";"); err != nil {
-		return nil, err
-	}
-	if p.peek().kind != 'e' {
-		return nil, cedarFail("a statement must contain exactly one policy")
-	}
-	return policy, nil
+	return policy, p.expect(";")
 }
 
 func (p *cedarParser) path() (string, error) {
@@ -753,6 +779,52 @@ func (p *cedarParser) primary() (*cedarExpr, error) {
 		}
 	}
 	return nil, cedarFail("unexpected %s", p.describe())
+}
+
+// ---- plain JSON values ----
+
+// cedarFromJSON converts a JSON value that was decoded with UseNumber: an array
+// is a set, an object a record, and a number a 64-bit integer.
+func cedarFromJSON(value any, depth int) (any, error) {
+	if depth > cedarMaxDepth {
+		return nil, cedarFail("a value is nested more than %d levels deep", cedarMaxDepth)
+	}
+	switch v := value.(type) {
+	case bool, string:
+		return v, nil
+	case json.Number:
+		n, err := v.Int64()
+		if err != nil {
+			return nil, cedarFail("a number must be a 64-bit integer")
+		}
+		return n, nil
+	case []any:
+		if len(v) > cedarMaxSet {
+			return nil, cedarFail("a list has more than %d elements", cedarMaxSet)
+		}
+		out := cedarSet{}
+		for _, item := range v {
+			element, err := cedarFromJSON(item, depth+1)
+			if err != nil {
+				return nil, err
+			}
+			if !cedarContains(out, element) {
+				out = append(out, element)
+			}
+		}
+		return out, nil
+	case map[string]any:
+		out := cedarRecord{}
+		for key, item := range v {
+			member, err := cedarFromJSON(item, depth+1)
+			if err != nil {
+				return nil, err
+			}
+			out[key] = member
+		}
+		return out, nil
+	}
+	return nil, cedarFail("null is not a Cedar value")
 }
 
 // ---- evaluation ----

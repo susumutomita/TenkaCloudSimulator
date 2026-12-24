@@ -5,10 +5,12 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	mathrand "math/rand/v2"
 	"net"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
@@ -24,6 +26,26 @@ func writePrivate(path string, data []byte) error {
 		return errors.Join(err, os.Remove(path))
 	}
 	return nil
+}
+
+// apartFrom and apartTo limit ports that no system gives to a program by itself.
+const apartFrom, apartTo = 20000, 30000
+
+// listenApart opens the listener. An AWS Emulator in a container has ports of
+// its own: it gives each function URL one of them, and takes every request with
+// the Host 127.0.0.1:<that port> as one for this function. A request that a role
+// has signed reaches the emulator with the Host of this listener, so a port that
+// the operator leaves open must not be one that a function can get.
+func listenApart(address string, emulator bool) (net.Listener, error) {
+	if host, port, err := net.SplitHostPort(address); err == nil && port == "0" && emulator {
+		for range 100 {
+			port := strconv.Itoa(apartFrom + mathrand.IntN(apartTo-apartFrom))
+			if l, err := net.Listen("tcp", net.JoinHostPort(host, port)); err == nil {
+				return l, nil
+			}
+		}
+	}
+	return net.Listen("tcp", address)
 }
 
 // The SSM service key and operator identity have independent lifetimes.

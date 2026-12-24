@@ -1,10 +1,18 @@
 package catalog
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
+	"fmt"
 	"maps"
+	"net/http/httptest"
+	"net/netip"
+	"net/url"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The control plane of a dedicated connection with a private and a transit
@@ -99,4 +107,141 @@ func TestDirectConnectInterfacesNeverLeaveThePreCircuitStates(t *testing.T) {
 		t.Fatalf("deleted %v", gone)
 	}
 	call("DeleteConnection", map[string]any{"connectionId": c})
+}
+
+// An association joins one kind of EC2 gateway by the documented rules, never
+// claims a path, and leaves with either side. A proposal makes one, too.
+func TestDirectConnectGatewayAssociationsForwardNothing(t *testing.T) {
+	h := newHarness(t, directConnect, ec2Networking)
+	inject(t, h.db, `CREATE TABLE IF NOT EXISTS aws_ec2_network_resources(region TEXT NOT NULL,id TEXT NOT NULL,stack_id TEXT NOT NULL,kind TEXT NOT NULL,document TEXT NOT NULL,revision INTEGER NOT NULL,PRIMARY KEY(region,id))`)
+	for id, more := range map[string]string{"vpc-a": `VPC","CIDR":"10.1.0.0/16`, "vpc-b": `VPC","CIDR":"10.1.128.0/17`, "subnet-a": `Subnet","VPCID":"vpc-a","AvailabilityZone":"us-east-1a","CIDR":"10.1.0.0/24`} {
+		inject(t, h.db, fmt.Sprintf(`INSERT INTO aws_ec2_network_resources VALUES('us-east-1','%s','native','','{"StackID":"ec2:native","Kind":"AWS::EC2::%s"}',1)`, id, more))
+	}
+	ec2 := func(status int, action, member string, pairs ...string) string {
+		t.Helper()
+		form := url.Values{"Action": {action}, "Version": {"2016-11-15"}}
+		for i := 0; i < len(pairs); i += 2 {
+			form.Set(pairs[i], pairs[i+1])
+		}
+		request := httptest.NewRequest("POST", "/", strings.NewReader(form.Encode()))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		sign(request, "ec2", "us-east-1")
+		r := h.send(request)
+		found := regexp.MustCompile("(?s)<" + member + ">(.*?)</" + member + ">").FindStringSubmatch(r.raw)
+		if r.status != status || found == nil {
+			t.Fatalf("%s: %d %s", action, r.status, r.raw)
+		}
+		return found[1]
+	}
+	call := func(op string, in map[string]any) map[string]any {
+		t.Helper()
+		r := h.json1("directconnect", op, in)
+		expect(t, r, 200, "")
+		for _, item := range r.body {
+			if document, ok := item.(map[string]any); ok {
+				return document
+			}
+		}
+		return r.body
+	}
+	refuse := func(why, op string, in map[string]any) {
+		t.Helper()
+		r := h.json1("directconnect", op, in)
+		expect(t, r, 400, "DirectConnectClientException")
+		if !strings.Contains(r.raw, why) {
+			t.Fatalf("%s: refusal %s does not say %q", op, r.raw, why)
+		}
+	}
+	const create, propose, accept = "CreateDirectConnectGatewayAssociation", "CreateDirectConnectGatewayAssociationProposal", "AcceptDirectConnectGatewayAssociationProposal"
+	gateway := func(asn int) string {
+		return str(call("CreateDirectConnectGateway", map[string]any{"directConnectGatewayName": "g", "amazonSideAsn": asn})["directConnectGatewayId"])
+	}
+	prefix := func(cidr string) []any { return []any{map[string]any{"cidr": cidr}} }
+	dx, other := gateway(64600), gateway(64512)
+	pair := func(dx, id, cidr string) map[string]any {
+		return map[string]any{"directConnectGatewayId": dx, "gatewayId": id, "addAllowedPrefixesToDirectConnectGateway": prefix(cidr)}
+	}
+	vpn := func() string { return ec2(200, "CreateVpnGateway", "vpnGatewayId", "Type", "ipsec.1") }
+	a, b, hub := vpn(), vpn(), ec2(200, "CreateTransitGateway", "transitGatewayId")
+
+	refuse("attached to a VPC", create, pair(dx, a, "10.1.0.0/16"))
+	ec2(200, "AttachVpnGateway", "state", "VpnGatewayId", a, "VpcId", "vpc-a")
+	ec2(200, "AttachVpnGateway", "state", "VpnGatewayId", b, "VpcId", "vpc-b")
+	made := call(create, map[string]any{"directConnectGatewayId": dx, "virtualGatewayId": a})
+	if made["associationState"] != "associating" || !strings.Contains(str(made["stateChangeError"]), "forwards nothing") || made["virtualGatewayRegion"] != "us-east-1" ||
+		fmt.Sprint(made["allowedPrefixesToDirectConnectGateway"]) != "[map[cidr:10.1.0.0/16]]" {
+		t.Fatalf("association %v", made)
+	}
+	refuse("already associated with the", create, pair(dx, a, "10.1.0.0/16"))
+	refuse("another Direct Connect gateway", create, pair(other, a, "10.1.0.0/16"))
+	refuse("overlap", create, pair(dx, b, "10.1.0.0/16"))
+	refuse("either virtual private gateways or", create, pair(dx, hub, "10.0.0.0/8"))
+	refuse("different ASNs", create, pair(other, hub, "10.0.0.0/8"))
+	changed := call("UpdateDirectConnectGatewayAssociation", map[string]any{"associationId": made["associationId"], "addAllowedPrefixesToDirectConnectGateway": prefix("2001:DB8::/32"), "removeAllowedPrefixesToDirectConnectGateway": prefix("10.1.0.0/16")})
+	if fmt.Sprint(changed["allowedPrefixesToDirectConnectGateway"]) != "[map[cidr:2001:db8::/32]]" {
+		t.Fatalf("changed %v", changed)
+	}
+	refuse("still referenced", "DeleteDirectConnectGateway", map[string]any{"directConnectGatewayId": dx})
+	refuse("cannot be tagged", "TagResource", map[string]any{"resourceArn": "arn:aws:directconnect::000000000000:dx-gateway/" + dx + "/association/" + str(made["associationId"]), "tags": []any{map[string]any{"key": "a"}}})
+	ec2(200, "DetachVpnGateway", "requestId", "VpnGatewayId", a, "VpcId", "vpc-a")
+	if left := call("DescribeDirectConnectGatewayAssociations", map[string]any{"directConnectGatewayId": dx}); len(left["directConnectGatewayAssociations"].([]any)) != 0 {
+		t.Fatalf("a detached gateway stays associated: %v", left)
+	}
+
+	// The transit gateway, by a proposal of this account.
+	asked := pair(dx, hub, "10.0.0.0/8")
+	asked["directConnectGatewayOwnerAccount"] = "111111111111"
+	refuse("simulator account", propose, asked)
+	asked["directConnectGatewayOwnerAccount"] = "000000000000"
+	answer := map[string]any{"directConnectGatewayId": dx, "proposalId": call(propose, asked)["proposalId"], "associatedGatewayOwnerAccount": "000000000000"}
+	h.policy.deny["directconnect:"+accept+" arn:aws:directconnect::000000000000:dx-gateway/"+dx] = true
+	expect(t, h.json1("directconnect", accept, answer), 403, "AccessDeniedException")
+	clear(h.policy.deny)
+	joined := call(accept, answer)
+	if joined["associationState"] != "associating" || fmt.Sprint(joined["allowedPrefixesToDirectConnectGateway"]) != "[map[cidr:10.0.0.0/8]]" {
+		t.Fatalf("accepted %v", joined)
+	}
+	refuse("accepted", accept, answer)
+	call("DeleteDirectConnectGatewayAssociation", map[string]any{"associationId": joined["associationId"]})
+
+	// A proposal may leave the prefixes to the acceptance, which must send some.
+	delete(asked, "addAllowedPrefixesToDirectConnectGateway")
+	answer["proposalId"] = call(propose, asked)["proposalId"]
+	refuse("at least one allowed prefix", accept, answer)
+	answer["overrideAllowedPrefixesToDirectConnectGateway"] = prefix("10.0.0.0/8")
+	joined = call(accept, answer)
+	refuse("delete the association", "DeleteDirectConnectGatewayAssociationProposal", map[string]any{"proposalId": answer["proposalId"]})
+	refuse("overlaps", create, pair(dx, ec2(200, "CreateTransitGateway", "transitGatewayId"), "10.9.0.0/16"))
+	connection := call("CreateConnection", map[string]any{"location": "EqDC2", "bandwidth": "1Gbps", "connectionName": "c"})["connectionId"]
+	refuse("no private virtual interface", "CreatePrivateVirtualInterface", map[string]any{"connectionId": connection, "newPrivateVirtualInterface": map[string]any{"virtualInterfaceName": "v", "vlan": 1, "asn": 65001, "directConnectGatewayId": dx}})
+
+	// EC2 shows the attachment, which brings no route and no traffic.
+	seen := ec2(200, "DescribeTransitGatewayAttachments", "transitGatewayAttachments", "Filter.1.Name", "resource-type", "Filter.1.Value.1", "direct-connect-gateway")
+	table := regexp.MustCompile("tgw-rtb-[0-9a-f]+").FindString(seen)
+	attachment := regexp.MustCompile("tgw-attach-[0-9a-f]+").FindString(seen)
+	if !strings.Contains(seen, dx) || !strings.Contains(seen, "<state>pending</state>") || table == "" {
+		t.Fatalf("attachment %s", seen)
+	}
+	ec2(400, "DeleteTransitGatewayVpcAttachment", "Code", "TransitGatewayAttachmentId", attachment)
+	ec2(400, "CreateTransitGatewayRoute", "Code", "TransitGatewayRouteTableId", table, "TransitGatewayAttachmentId", attachment, "DestinationCidrBlock", "192.168.0.0/16")
+	ec2(200, "CreateTransitGatewayVpcAttachment", "state", "TransitGatewayId", hub, "VpcId", "vpc-a", "SubnetIds.1", "subnet-a")
+	h.engine.cfg.EC2RouteTables = func(context.Context, *sql.Tx, string, string) ([]EC2RouteTable, error) {
+		return []EC2RouteTable{{ID: "rtb-a", Main: true, Routes: []EC2Route{{netip.MustParsePrefix("0.0.0.0/0"), hub, "active"}}}}, nil
+	}
+	question := httptest.NewRequest("GET", "/_ec2/route?"+url.Values{"subnet": {"subnet-a"}, "destination": {"192.168.0.1"}}.Encode(), nil)
+	question.Header.Set("X-Simulator-Service", "ec2")
+	question.Header.Set("X-Simulator-Region", "us-east-1")
+	if route := h.do(question); route.body["result"] != "NONE" || !strings.Contains(route.raw, "nothing is forwarded over Direct Connect") {
+		t.Fatalf("route %s", route.raw)
+	}
+
+	call("DeleteDirectConnectGatewayAssociation", map[string]any{"associationId": joined["associationId"]})
+	if left := ec2(200, "DescribeTransitGatewayAttachments", "transitGatewayAttachments"); strings.Contains(left, attachment) {
+		t.Fatalf("the attachment outlives the association: %s", left)
+	}
+	call("CreateDirectConnectGatewayAssociationProposal", asked)
+	h.now = h.now.Add(7 * 24 * time.Hour)
+	if left := call("DescribeDirectConnectGatewayAssociationProposals", map[string]any{}); len(left["directConnectGatewayAssociationProposals"].([]any)) != 0 {
+		t.Fatalf("proposals outlive their time: %v", left)
+	}
 }

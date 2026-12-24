@@ -52,7 +52,7 @@ func (q *request) slSubscriberView(sub *slSubscriber) map[string]any {
 
 // slSourceShape checks one LogSourceResource of a subscriber request: exactly
 // one of awsLogSource and customLogSource, naming a source. The provider and
-// attributes members describe resources Security Lake creates, which the
+// attributes members describe the provider role and Glue resources, which the
 // simulator never creates, so they are refused rather than ignored.
 func slSourceShape(item any) (string, map[string]any, error) {
 	resource := slObject(item)
@@ -182,6 +182,14 @@ func (q *request) slCreateSubscriber() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if err := q.slCheckS3Access(q.input["accessTypes"], q.input["subscriberIdentity"]); err != nil {
+		return nil, err
+	}
+	if slAsksS3(q.input["accessTypes"]) {
+		if err := q.slAuthorizeGrant(q.slRoleARN(id), "iam:CreateRole", "iam:PutRolePolicy"); err != nil {
+			return nil, err
+		}
+	}
 	stamp := q.slStamp()
 	sub := &slSubscriber{id: id, region: q.region, tags: tags, document: map[string]any{
 		"subscriberName": q.input["subscriberName"], "subscriberIdentity": stored(q.input["subscriberIdentity"]),
@@ -208,6 +216,9 @@ func (q *request) slCreateSubscriber() (map[string]any, error) {
 			return err
 		}
 		sub.document["sources"] = resolved
+		if err := q.slGrant(tx, sub, "", true); err != nil {
+			return err
+		}
 		if sub.seq, err = nextSeq(tx); err != nil {
 			return err
 		}
@@ -244,8 +255,28 @@ func (q *request) slUpdateSubscriber() (map[string]any, error) {
 	if err := q.authorize(q.slSubscriberARN(q.region, id)); err != nil {
 		return nil, err
 	}
-	var sub *slSubscriber
-	err := q.slTx(func(tx *sql.Tx) error {
+	sub, err := q.slReadSubscriber(q.e.store.db, q.region, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := q.slCheckS3Access(sub.document["accessTypes"], q.input["subscriberIdentity"]); err != nil {
+		return nil, err
+	}
+	// The role itself decides, not the stored roleArn: it can be deleted in IAM.
+	roleMissing := false
+	if slAsksS3(sub.document["accessTypes"]) {
+		if roleMissing, err = q.slRoleMissing(sub); err != nil {
+			return nil, err
+		}
+		actions := []string{"iam:PutRolePolicy"}
+		if roleMissing {
+			actions = append(actions, "iam:CreateRole")
+		}
+		if err := q.slAuthorizeGrant(q.slRoleARN(id), actions...); err != nil {
+			return nil, err
+		}
+	}
+	err = q.slTx(func(tx *sql.Tx) error {
 		var err error
 		if sub, err = q.slReadSubscriber(tx, q.region, id); err != nil {
 			return err
@@ -262,6 +293,13 @@ func (q *request) slUpdateSubscriber() (map[string]any, error) {
 			}
 			sub.document["sources"] = resolved
 		}
+		err = q.slGrant(tx, sub, "", roleMissing)
+		if errors.Is(err, errSLRoleGone) {
+			return slConflict("The role of the subscriber was deleted during the request. Send it again.", id)
+		}
+		if err != nil {
+			return err
+		}
 		sub.document["updatedAt"] = q.slStamp()
 		return q.slWriteSubscriber(tx, sub, false)
 	})
@@ -276,16 +314,33 @@ func (q *request) slDeleteSubscriber() (map[string]any, error) {
 	if err := q.authorize(q.slSubscriberARN(q.region, id)); err != nil {
 		return nil, err
 	}
-	err := q.slTx(func(tx *sql.Tx) error {
-		gone, err := tx.Exec("DELETE FROM aws_securitylake_subscribers WHERE id=? AND region=?", id, q.region)
+	sub, err := q.slReadSubscriber(q.e.store.db, q.region, id)
+	if err != nil {
+		return nil, err
+	}
+	role, queue := sub.document["roleArn"] != nil, sub.document["subscriberEndpoint"] != nil
+	if role {
+		if err := q.slAuthorizeGrant(q.slRoleARN(id), "iam:DeleteRolePolicy"); err != nil {
+			return nil, err
+		}
+	}
+	if queue {
+		if err := q.slAuthorizeGrant(q.slQueueARN(q.region, id), "sqs:DeleteQueue"); err != nil {
+			return nil, err
+		}
+	}
+	err = q.slTx(func(tx *sql.Tx) error {
+		sub, err := q.slReadSubscriber(tx, q.region, id)
 		if err != nil {
 			return err
 		}
-		n, err := gone.RowsAffected()
-		if err == nil && n == 0 {
-			return slNotFound("No subscriber "+id+" exists in this Region.", id)
+		if !role && sub.document["roleArn"] != nil || !queue && sub.document["subscriberEndpoint"] != nil {
+			return slConflict("The subscriber was given a role or a queue during the request. Send it again.", id)
 		}
-		return err
+		if err := exactlyOne(tx.Exec("DELETE FROM aws_securitylake_subscribers WHERE id=? AND region=?", id, q.region)); err != nil {
+			return err
+		}
+		return q.slRevoke(tx, sub)
 	})
 	if err != nil {
 		return nil, err

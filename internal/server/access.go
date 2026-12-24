@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 )
 
@@ -125,6 +126,17 @@ func (a *Access) revokeBrowser(r *http.Request) {
 		delete(a.boundBrowsers, sha256.Sum256([]byte(cookie.Value)))
 	}
 }
+
+// isArtifactDocumentURL reports a read of one document URL of AWS Artifact.
+// That URL is its own credential, as a presigned URL is: the handler serves
+// only what a seal of this process opens. ServeMux routes by the escaped path,
+// so a path that is escaped in any way of its own is not a document URL: it
+// could reach another handler than the decoded path names.
+func isArtifactDocumentURL(r *http.Request) bool {
+	seal, ok := strings.CutPrefix(r.URL.Path, catalog.ArtifactDocumentPath)
+	return ok && !strings.Contains(seal, "/") && r.URL.RawPath == "" && (r.Method == http.MethodGet || r.Method == http.MethodHead)
+}
+
 func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.Path == "/_simulator/login" || r.URL.Path == "/_simulator/v1/capabilities" {
@@ -152,6 +164,14 @@ func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// The rules here read the decoded path and the router the written one. One
+	// that only decodes into the simulator's own prefix would be judged as a
+	// page and answered by a cloud service.
+	const own = "/_simulator/"
+	if strings.HasPrefix(r.URL.Path, own) && !strings.HasPrefix(r.URL.EscapedPath(), own) {
+		http.Error(w, "Encoded simulator path rejected", 400)
+		return
+	}
 	loginNavigation := r.Method == "GET" && r.URL.Path == "/_simulator/login" && r.URL.RawQuery == "" && r.Header.Get("Sec-Fetch-Mode") == "navigate" && r.Header.Get("Sec-Fetch-Dest") == "document"
 	terminalNavigation := r.Method == "GET" && r.URL.Path == "/_simulator/terminal" && r.URL.RawQuery == "" && r.Header.Get("Sec-Fetch-Mode") == "navigate" && r.Header.Get("Sec-Fetch-Dest") == "document"
 	if r.Header.Get("Sec-Fetch-Site") == "cross-site" && !loginNavigation && !terminalNavigation {
@@ -172,6 +192,10 @@ func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Public product information is an exact asset allowlist. Host/origin checks
 	// above still apply; API paths and console authentication remain protected.
 	if isLandingPath(r.URL.Path) {
+		a.next.ServeHTTP(w, r)
+		return
+	}
+	if isArtifactDocumentURL(r) {
 		a.next.ServeHTTP(w, r)
 		return
 	}

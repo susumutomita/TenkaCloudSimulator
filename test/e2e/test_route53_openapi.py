@@ -7,6 +7,7 @@ from unittest.mock import patch
 from pathlib import Path
 import unittest
 from route53_openapi import validate_route53, project_before_route53, ROUTE53_PATHS, ROUTE53_IDS
+from storage_client_reference import DESTINATION, OBJECT
 from test_sakura_openapi import preserved
 
 class Route53Reference(unittest.TestCase):
@@ -18,7 +19,7 @@ class Route53Reference(unittest.TestCase):
         validate_route53(self.spec)
         preserved(self.spec)
         projected=project_before_route53(self.spec)
-        self.assertEqual(set(self.spec['paths'])-set(projected['paths']),ROUTE53_PATHS)
+        self.assertEqual(set(self.spec['paths'])-set(projected['paths']),ROUTE53_PATHS|{OBJECT+method+DESTINATION for method in ('/copyTo','/rewriteTo')})
 
     def test_console_tag_correction_is_exact_and_preserves_path_hashes(self):
         import route53_openapi

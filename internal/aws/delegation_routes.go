@@ -2,6 +2,7 @@ package aws
 
 import (
 	"bytes"
+	_ "embed"
 	"errors"
 	"fmt"
 	"io"
@@ -22,20 +23,20 @@ var routeFeatures = map[string]delegation.Owner{
 	"cognito.federation":       delegation.Tenka,
 	"sts.assumed-roles":        delegation.AWS,
 	"cloudformation.resources": delegation.Tenka,
+	"iam.policy-conditions":    delegation.Tenka,
 	"wafv2.cloudfront":         delegation.Tenka,
 }
 
 var routeBackends = map[delegation.Owner]string{delegation.AWS: "aws-emulator", delegation.Tenka: "tenka"}
 
 func delegationUniverse() delegation.Universe {
-	services := []string{"s3", "lambda"}
-	services = slices.AppendSeq(services, maps.Keys(routeTargets))
-	services = slices.AppendSeq(services, maps.Keys(routeVersions))
+	services := knownServices()
+	others := slices.DeleteFunc(slices.Clone(signingNames), func(name string) bool { return slices.Contains(services, name) })
 	operations := make(map[string][]string)
 	for _, group := range routeGroups {
 		operations[group.service] = slices.AppendSeq(operations[group.service], maps.Keys(group.operations))
 	}
-	return delegation.Universe{Services: services, Operations: operations, Features: routeFeatures}
+	return delegation.Universe{Services: services, Others: others, Operations: operations, Features: routeFeatures}
 }
 
 // LoadDelegation reads one operator-supplied Cedar document. Every decision
@@ -51,6 +52,25 @@ func LoadDelegation(path string) (*delegation.Policy, error) {
 		return nil, delegationFileError(path, err)
 	}
 	return delegation.Parse(path, document, delegationUniverse())
+}
+
+//go:embed default_delegation.cedar
+var defaultDelegation []byte
+
+// The routes for browsers need the certificates of an SDK profile, and end with
+// the process.
+//
+//go:embed default_delegation_browser.cedar
+var defaultBrowserDelegation []byte
+
+// DefaultDelegation is the policy for an operator who names no owners. browser
+// adds the routes for browsers.
+func DefaultDelegation(browser bool) (*delegation.Policy, error) {
+	document := defaultDelegation
+	if browser {
+		document = slices.Concat(document, defaultBrowserDelegation)
+	}
+	return delegation.Parse("the default delegation policy", document, delegationUniverse())
 }
 
 // The system's error repeats the path as it is, line breaks included.

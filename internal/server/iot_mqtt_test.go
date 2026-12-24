@@ -2,19 +2,25 @@ package server
 
 import (
 	"bufio"
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
 type mqttPeer struct {
@@ -65,6 +71,22 @@ func mqttConnect(client string) string {
 	return mqttPacket(0x10, mqttString("MQTT")+"\x04\x02\x00\x3c"+mqttString(client))
 }
 
+// presignMQTT returns the query of a presigned /mqtt URL and its signature.
+func presignMQTT(srv *httptest.Server, id, secret string) (query, signature string) {
+	now := time.Now().UTC().Format("20060102T150405Z")
+	scope := now[:8] + "/us-east-1/iotdevicegateway/aws4_request"
+	query = "X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=" + id + "%2F" + url.QueryEscape(scope) + "&X-Amz-Date=" + now + "&X-Amz-SignedHeaders=host"
+	hash := func(text string) string { sum := sha256.Sum256([]byte(text)); return hex.EncodeToString(sum[:]) }
+	key := []byte("AWS4" + secret)
+	request := hash("GET\n/mqtt\n" + query + "\nhost:" + srv.Listener.Addr().String() + "\n\nhost\n" + hash(""))
+	for _, part := range append(strings.Split(scope, "/"), "AWS4-HMAC-SHA256\n"+now+"\n"+scope+"\n"+request) {
+		mac := hmac.New(sha256.New, key)
+		mac.Write([]byte(part))
+		key = mac.Sum(nil)
+	}
+	return query, hex.EncodeToString(key)
+}
+
 // A signed client receives what the Publish operation and another client
 // publish, and IAM policies decide what a participant's client may do.
 func TestIoTMessagesReachMQTTSubscribers(t *testing.T) {
@@ -81,21 +103,11 @@ func TestIoTMessagesReachMQTTSubscribers(t *testing.T) {
 	srv := httptest.NewServer(access)
 	defer srv.Close()
 
-	now := time.Now().UTC().Format("20060102T150405Z")
-	scope := now[:8] + "/us-east-1/iotdevicegateway/aws4_request"
-	query := "X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=TCSIMOPERATOR%2F" + url.QueryEscape(scope) + "&X-Amz-Date=" + now + "&X-Amz-SignedHeaders=host"
-	hash := func(text string) string { sum := sha256.Sum256([]byte(text)); return hex.EncodeToString(sum[:]) }
-	key := []byte("AWS4" + token)
-	request := hash("GET\n/mqtt\n" + query + "\nhost:" + srv.Listener.Addr().String() + "\n\nhost\n" + hash(""))
-	for _, part := range append(strings.Split(scope, "/"), "AWS4-HMAC-SHA256\n"+now+"\n"+scope+"\n"+request) {
-		mac := hmac.New(sha256.New, key)
-		mac.Write([]byte(part))
-		key = mac.Sum(nil)
-	}
-	if _, answer := dialMQTT(t, srv, query+"&X-Amz-Signature="+hash("forged"), ""); !strings.Contains(answer, " 403 ") {
+	query, signature := presignMQTT(srv, "TCSIMOPERATOR", token)
+	if _, answer := dialMQTT(t, srv, query+"&X-Amz-Signature="+strings.Repeat("0", 64), ""); !strings.Contains(answer, " 403 ") {
 		t.Fatal("forged signature:", answer)
 	}
-	app, answer := dialMQTT(t, srv, query+"&X-Amz-Signature="+hex.EncodeToString(key), "")
+	app, answer := dialMQTT(t, srv, query+"&X-Amz-Signature="+signature, "")
 	if !strings.Contains(answer, " 101 ") {
 		t.Fatal("signed URL:", answer)
 	}
@@ -125,4 +137,38 @@ func TestIoTMessagesReachMQTTSubscribers(t *testing.T) {
 	device.expect(mqttPacket(0x32, mqttString("door")+"\x00\x08open"), "\x03\xf0IAM evaluation")
 	_, _ = app.conn.Write([]byte{0x82, 0}) // an unmasked frame
 	app.expect("", "\x03\xeaThe WebSocket frame")
+
+	// The policy of its role, read again for every packet, decides for a role
+	// session, and not the stored policy of the same name.
+	var denied, gone atomic.Bool
+	credentials, err := access.sdk.Issue(aws.STSSessionRequest{Principal: "device", RoleARN: "arn:aws:iam::000000000000:role/device", RoleID: "AROA-device", SessionName: "drill", Duration: 15 * time.Minute,
+		Validate: func(context.Context) error {
+			if gone.Load() {
+				return errors.New("the role is gone")
+			}
+			return nil
+		}, Snapshot: func(context.Context) (core.Policy, error) {
+			policy := core.Policy{Version: "2012-10-17", Statement: []core.Statement{{Effect: "Allow", Action: core.StringList{"iot:*"}, Resource: core.StringList{"*"}}}}
+			if denied.Load() {
+				policy.Statement = append(policy.Statement, core.Statement{Effect: "Deny", Action: core.StringList{"iot:Subscribe"}, Resource: core.StringList{"*"}})
+			}
+			return policy, nil
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	query, signature = presignMQTT(srv, credentials.AccessKeyID, credentials.SecretAccessKey)
+	query += "&X-Amz-Signature=" + signature
+	if _, answer := dialMQTT(t, srv, query, ""); !strings.Contains(answer, " 403 ") {
+		t.Fatal("role session without its token:", answer)
+	}
+	role, _ := dialMQTT(t, srv, query+"&X-Amz-Security-Token="+url.QueryEscape(credentials.SessionToken), "")
+	role.expect(mqttConnect("role"), "\x20\x02\x00\x00")
+	role.expect(mqttPacket(0x82, "\x00\x01"+mqttString("door")+"\x00"), "\x90\x03\x00\x01\x00")
+	status(t, srv, "POST", "/topics/door", "open", 200, operator)
+	role.expect("", "\x30\x0a\x00\x04dooropen")
+	denied.Store(true)
+	role.expect(mqttPacket(0x82, "\x00\x02"+mqttString("gate")+"\x00"), "\x90\x03\x00\x02\x80")
+	gone.Store(true)
+	role.expect("\xc0\x00", "\x03\xf0The credentials")
 }

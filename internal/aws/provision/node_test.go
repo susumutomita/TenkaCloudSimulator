@@ -3,7 +3,9 @@ package provision
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -70,22 +72,39 @@ func TestCompatLayersNamesEachRuntimeOnce(t *testing.T) {
 }
 
 func TestCompatLayerIsStable(t *testing.T) {
-	for name, want := range map[string]struct {
-		path string
-		text []byte
-	}{
-		"tenka-node-compat":   {"nodejs/tenka-compat.cjs", nodeCompat},
-		"tenka-python-compat": {"python/pkgutil.py", pythonCompat},
+	const web = "{ReadableStream, ReadableStreamDefaultReader, ReadableStreamDefaultController, CountQueuingStrategy, ByteLengthQueuingStrategy}"
+	load := string(nodeCompat) + "require(\"./tenka-stream.cjs\");\nrequire(\"./tenka-web-streams.cjs\");\nrequire(\"./tenka-fetch.cjs\");\n"
+	node := map[string]string{"nodejs/tenka-compat.cjs": load, "nodejs/tenka-crypto.cjs": string(nodeCrypto), "nodejs/tenka-stream.cjs": string(nodeStream), "nodejs/tenka-web-streams.cjs": string(nodeWebStreams), "nodejs/tenka-fetch.cjs": string(nodeFetch)}
+	// Code can load each module under two names.
+	for _, folder := range []string{"nodejs/node_modules/node:stream/", "nodejs/node_modules/stream/"} {
+		node[folder+"package.json"] = `{"exports":{"./web":"./web.cjs","./consumers":"./consumers.cjs"}}`
+		node[folder+"web.cjs"] = "const " + web + " = globalThis;\nmodule.exports = " + web + ";\n"
+		node[folder+"consumers.cjs"] = "module.exports = require(\"../../tenka-stream.cjs\").consumers;\n"
+	}
+	egress := maps.Clone(node)
+	egress["nodejs/tenka-compat.cjs"] = load + "require(\"./tenka-egress.cjs\");\n"
+	egress["nodejs/tenka-egress.cjs"] = string(nodeEgress)
+	for name, want := range map[string]map[string]string{
+		"tenka-node-compat":   node,
+		"tenka-node-egress":   egress,
+		"tenka-python-compat": {"python/pkgutil.py": string(pythonCompat), "python/tenka_python/__init__.py": string(pythonRuntime)},
 	} {
 		first, err := CompatLayer(name)
 		second, again := CompatLayer(name)
 		if err != nil || again != nil || !bytes.Equal(first, second) {
 			t.Fatalf("%s: %v %v", name, err, again)
 		}
-		names, content := unpack(t, first)
-		if len(names) != 1 || names[0] != want.path || content[want.path] != string(want.text) || len(want.text) == 0 {
+		if names, content := unpack(t, first); len(names) != len(want) || !maps.Equal(content, want) {
 			t.Errorf("%s: %q", name, names)
 		}
+	}
+	for name, content := range map[string][]byte{"compat": nodeCompat, "crypto": nodeCrypto, "stream": nodeStream, "web streams": nodeWebStreams, "fetch": nodeFetch, "egress": nodeEgress, "python": pythonCompat, "python runtime": pythonRuntime} {
+		if len(content) == 0 {
+			t.Errorf("%s: no content", name)
+		}
+	}
+	if !strings.Contains(string(nodeCompat), `require("./`+strings.TrimPrefix(nodeCryptoFile, "nodejs/")+`")`) {
+		t.Errorf("nothing loads %s", nodeCryptoFile)
 	}
 	if archive, err := CompatLayer("Tools"); archive != nil || err != nil {
 		t.Errorf("another layer: %d bytes, %v", len(archive), err)

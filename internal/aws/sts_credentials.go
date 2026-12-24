@@ -81,15 +81,22 @@ func (g *Gateway) sdkDecision(r *http.Request, principal, action, resource strin
 			return "implicitDeny", nil
 		}
 	}
-	return IdentityDecision(g.Identities)(r.Context(), principal, action, resource)
+	if p, ok := SDKPolicyFromContext(r.Context()); ok {
+		return core.Evaluate(p, action, resource), nil
+	}
+	return g.Identities.DecisionContext(r.Context(), principal, action, resource)
 }
 
-// IdentityDecision evaluates the policy of the verified session in the context,
-// or else the stored policy of the named identity.
-func IdentityDecision(identities *core.Identities) func(ctx context.Context, principal, action, resource string) (string, error) {
+// SessionDecision decides for handlers that know only a principal name, such as
+// the catalog services. A verified role session keeps the policy that was read
+// together with its role generation, so a role that is replaced under the same
+// name while the request runs cannot decide it.
+func SessionDecision(identities *core.Identities) func(ctx context.Context, principal, action, resource string) (string, error) {
 	return func(ctx context.Context, principal, action, resource string) (string, error) {
-		if p, ok := SDKPolicyFromContext(ctx); ok {
-			return core.Evaluate(p, action, resource), nil
+		if caller, ok := SDKIdentityFromContext(ctx); ok && caller.Principal == principal {
+			if policy, ok := SDKPolicyFromContext(ctx); ok {
+				return core.Evaluate(policy, action, resource), nil
+			}
 		}
 		return identities.DecisionContext(ctx, principal, action, resource)
 	}
@@ -245,7 +252,7 @@ func (a *STSAuthority) AuthenticateRouted(r *http.Request, routes *ServiceRoutes
 	}
 	ctx := context.WithValue(r.Context(), stsAuthorityContextKey{}, a)
 	if routes.enabled(signature.service) {
-		if routes.external[signature.service] && signature.key != "TCSIMOPERATOR" {
+		if routes.delegated(signature.service) && signature.key != "TCSIMOPERATOR" {
 			return nil, SDKIdentity{}, fmt.Errorf("local roles cannot be delegated")
 		}
 		ctx = context.WithValue(ctx, routedSignatureKey{}, signature)

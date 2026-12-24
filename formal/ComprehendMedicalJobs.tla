@@ -1,6 +1,7 @@
 ------------------------- MODULE ComprehendMedicalJobs -------------------------
 \* Bounded model of the Amazon Comprehend Medical job lifecycle in
-\* internal/aws/catalog/comprehendmedical.go for one job type: two Regions with
+\* internal/aws/catalog/comprehendmedical.go for one job type that needs a
+\* clinical model (every type but PHIDetection): two Regions with
 \* an endpoint and one without, three client request tokens, two parameter sets
 \* and a limit of Max stored jobs per Region.
 EXTENDS Naturals, FiniteSets

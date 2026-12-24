@@ -64,7 +64,7 @@ def main():
                 page.goto(team.endpoint + '/_simulator/console/#/catalog')
                 choose(page, 'Catalog service', 'AWS Resource Access Manager')
                 page.get_by_role('link', name='Team share', exact=True).click()
-                expect(page.get_by_text('Principals and invitations')).to_be_visible()
+                expect(page.get_by_text('Principals, resources and invitations')).to_be_visible()
                 page.get_by_role('button', name='Accept', exact=True).click()
                 expect(page.get_by_text('Invitation accepted')).to_be_visible()
                 assert not errors

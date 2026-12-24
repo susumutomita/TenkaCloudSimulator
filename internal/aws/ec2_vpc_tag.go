@@ -7,6 +7,8 @@ import (
 	"encoding/xml"
 	"errors"
 	"strings"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 const (
@@ -49,11 +51,11 @@ func parseEC2NativeTag(action string, fields map[string][]string) (ec2Request, *
 				return q, ec2Invalid("UnsupportedOperation", "Only DryRun=false is supported for local native tags.")
 			}
 		default:
-			return q, ec2Invalid("UnsupportedOperation", "Only one EC2-managed VPC, subnet, internet gateway, custom route table or security group and one tag per request are supported.")
+			return q, ec2Invalid("UnsupportedOperation", "Only one EC2-managed VPC, subnet, internet gateway, custom route table, security group, volume or snapshot, or one resource of services.catalog ec2, and one tag per request are supported.")
 		}
 	}
 	if q.nativeTag.id == "" || len(fields["Tag.1.Key"]) == 0 || action == ec2CreateVPCTag && !q.nativeTag.hasValue {
-		return q, ec2Invalid("MissingParameter", "Supply one VPC, subnet, internet gateway, route table or security group ID and one tag key; CreateTags also requires an explicit value.")
+		return q, ec2Invalid("MissingParameter", "Supply one VPC, subnet, internet gateway, route table, security group, volume or snapshot ID and one tag key; CreateTags also requires an explicit value.")
 	}
 	switch {
 	case ec2VPCIDPattern.MatchString(q.nativeTag.id):
@@ -66,6 +68,14 @@ func parseEC2NativeTag(action string, fields map[string][]string) (ec2Request, *
 		q.nativeTag.resourceType = ec2RouteTableTagKind
 	case ec2NativeSecurityGroupID.MatchString(q.nativeTag.id):
 		q.nativeTag.resourceType = ec2SecurityGroupTagKind
+	case ec2VolumeID.MatchString(q.nativeTag.id):
+		q.nativeTag.resourceType = ec2VolumeKind
+	case ec2SnapshotID.MatchString(q.nativeTag.id):
+		q.nativeTag.resourceType = ec2SnapshotKind
+	case catalog.EC2TagType(q.nativeTag.id) != "":
+		q.nativeTag.resourceType = catalog.EC2TagType(q.nativeTag.id)
+	case strings.HasPrefix(q.nativeTag.id, "vol-"), strings.HasPrefix(q.nativeTag.id, "snap-"):
+		return q, checkEC2BlockStoreID(q.nativeTag.id, strings.HasPrefix(q.nativeTag.id, "snap-"))
 	case strings.HasPrefix(q.nativeTag.id, "subnet-"):
 		return q, ec2Invalid("InvalidSubnetID.Malformed", "ResourceId.1 is not a valid subnet ID.")
 	case strings.HasPrefix(q.nativeTag.id, "igw-"):
@@ -75,7 +85,7 @@ func parseEC2NativeTag(action string, fields map[string][]string) (ec2Request, *
 	case strings.HasPrefix(q.nativeTag.id, "sg-"):
 		return q, ec2Invalid("InvalidGroupId.Malformed", "ResourceId.1 is not a valid security group ID.")
 	default:
-		return q, ec2Invalid("InvalidVpcID.Malformed", "Only a single VPC, subnet, internet gateway, route table or security group ID is supported for local tag changes.")
+		return q, ec2Invalid("InvalidVpcID.Malformed", "Only a single VPC, subnet, internet gateway, route table, security group, volume or snapshot ID is supported for local tag changes.")
 	}
 	if !validNativeEC2Tags(map[string]string{q.nativeTag.key: q.nativeTag.value}) {
 		return q, ec2Invalid("InvalidParameterValue", "Tags must be valid XML text; keys are 1–128 UTF-8 bytes, values are at most 256 bytes, and aws: keys are reserved.")
@@ -195,6 +205,8 @@ func (s *StackStore) mutateNativeEC2Tag(ctx context.Context, action, region stri
 	load := readNativeVPCTagTarget
 	switch q.resourceType {
 	case "vpc":
+	case ec2VolumeKind, ec2SnapshotKind:
+		return s.mutateEC2BlockStoreTag(ctx, action, region, q)
 	case "subnet":
 		load = readNativeSubnetTagTarget
 	case ec2InternetGatewayARNKind:
@@ -204,7 +216,7 @@ func (s *StackStore) mutateNativeEC2Tag(ctx context.Context, action, region stri
 	case ec2SecurityGroupTagKind:
 		load = readNativeSecurityGroupTagTarget
 	default:
-		return ec2Invalid("UnsupportedOperation", "Only native VPC, subnet, internet gateway, custom route table and security group tag changes are supported.")
+		return s.changeCatalogEC2Tag(ctx, action, region, q)
 	}
 	// core.New takes an immediate SQLite lock before either reading or writing.
 	// DNS uses the same transaction boundary; the offline route repair instead
@@ -238,7 +250,7 @@ func (s *StackStore) mutateNativeEC2Tag(ctx context.Context, action, region stri
 		}
 		delete(row.Tags, q.key)
 	default:
-		return ec2Invalid("UnsupportedOperation", "Only native VPC, subnet, internet gateway, custom route table and security group tag changes are supported.")
+		return ec2Invalid("UnsupportedOperation", "Only native VPC, subnet, internet gateway, custom route table, security group, volume and snapshot tag changes are supported.")
 	}
 	next, err := json.Marshal(row)
 	if err != nil {

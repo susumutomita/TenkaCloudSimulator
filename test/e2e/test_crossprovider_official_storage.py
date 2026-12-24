@@ -30,8 +30,8 @@ class AcceptanceBoundaryTests(unittest.TestCase):
         report = json.loads(result.stdout)
         self.assertEqual(report['result'], 'FAIL/NOT-RUN')
         self.assertEqual(set(report['missingOfficialSDKs']), {
-            'google-cloud-storage', 'google-auth', 'azure-storage-blob',
-            'azure-core', 'requests',
+            'google-api-python-client', 'google-cloud-storage', 'google-auth',
+            'azure-storage-blob', 'azure-core', 'requests',
         })
 
     def test_optimized_python_cannot_disable_acceptance_assertions(self):

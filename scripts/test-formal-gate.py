@@ -2156,7 +2156,7 @@ class FormalGateTests(unittest.TestCase):
         model = next(m for m in json.loads(original)['models'] if m['id'] == 'ELBTargetLifecycle')
         expected_properties = {'TypeOK', 'ListenerReferencesExist', 'TargetNeedsGroup', 'HealthCurrent', 'ReportedHealthInUse', 'OnlyAuthorizedChanges', 'OtherTeamUnchanged'}
         expected_controls = {'OmitInUseGuard', 'OmitListenerCascade', 'OmitTargetCascade', 'OmitEpochGuard', 'OmitUnuseReset', 'CheckUnusedGroup', 'OmitAuthorization', 'ChangeOtherTeam'}
-        expected_scope = {'internal/aws/elb_store.go', 'internal/aws/elb_dispatch.go', 'internal/aws/elb_query.go', 'internal/aws/elb_target.go', 'internal/aws/apirouting/alb_headers.go', 'internal/aws/lambda_permissions.go', 'internal/aws/s3.go', 'internal/aws/ssm.go', 'internal/server/server.go'}
+        expected_scope = {'internal/aws/elb_store.go', 'internal/aws/elb_dispatch.go', 'internal/aws/elb_firewall.go', 'internal/aws/elb_query.go', 'internal/aws/elb_target.go', 'internal/aws/elb_network.go', 'internal/aws/apirouting/alb_headers.go', 'internal/aws/lambda_permissions.go', 'internal/aws/s3.go', 'internal/aws/ssm.go', 'internal/server/server.go'}
         self.assertEqual(set(model['properties']), expected_properties)
         self.assertEqual({m['id'] for m in model['mutants']}, expected_controls)
         self.assertEqual(set(model['source_scope']), expected_scope)
@@ -3120,6 +3120,7 @@ class FormalGateTests(unittest.TestCase):
             'DeadlineTaskLifecycle',
             'ThinClientEnvironments',
             'ChimeSDKSessions',
+            'GCPServiceOperations',
         })
 
         for model in registry['models']:

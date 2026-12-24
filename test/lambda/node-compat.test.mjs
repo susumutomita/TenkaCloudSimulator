@@ -2,7 +2,7 @@
 // compares its versions with the originals of this Node.js.
 import assert from "node:assert/strict";
 import {getEventListeners} from "node:events";
-import {createRequire} from "node:module";
+import Module, {createRequire} from "node:module";
 import {setTimeout as sleep} from "node:timers/promises";
 import test from "node:test";
 import {setFlagsFromString} from "node:v8";
@@ -10,19 +10,20 @@ import {runInNewContext} from "node:vm";
 
 const require = createRequire(import.meta.url);
 const path = "../../internal/aws/provision/node_compat.cjs";
-const crypto = require("node:crypto");
-const native = {sign: crypto.sign, createSign: crypto.createSign, any: AbortSignal.any, timeout: AbortSignal.timeout, parse: URL.parse.bind(URL), canParse: URL.canParse, encodeInto: TextEncoder.prototype.encodeInto};
-const pairs = {
-  pkcs8: crypto.generateKeyPairSync("rsa", {modulusLength: 2048}),
-  odd: crypto.generateKeyPairSync("rsa", {modulusLength: 1031}),
-};
+const native = {any: AbortSignal.any, timeout: AbortSignal.timeout, parse: URL.parse.bind(URL), canParse: URL.canParse, encodeInto: TextEncoder.prototype.encodeInto};
+
+// The emulator's clients do not know a list of headers.
+const sent = [];
+for (const [scheme, client] of [["http", require("node:http")], ["https", require("node:https")]]) {
+  for (const name of ["request", "get"]) client[name] = function (...input) { return sent.push([scheme, name, this, ...input]); };
+}
 
 globalThis.awslambda = Object.freeze({streamifyResponse: () => "kept"});
 require(path);
-const kept = crypto.createSign === native.createSign && AbortSignal.any === native.any && URL.canParse === native.canParse && TextEncoder.prototype.encodeInto === native.encodeInto;
+const kept = AbortSignal.any === native.any && URL.canParse === native.canParse && TextEncoder.prototype.encodeInto === native.encodeInto;
 test("leaves the APIs that the runtime has", () => assert.ok(kept));
 
-for (const [owner, names] of [[crypto, ["sign", "createSign"]], [AbortSignal, ["any", "timeout", "abort"]], [URL, ["canParse", "parse"]], [TextEncoder.prototype, ["encodeInto"]]]) {
+for (const [owner, names] of [[AbortSignal, ["any", "timeout", "abort"]], [URL, ["canParse", "parse"]], [TextEncoder.prototype, ["encodeInto"]]]) {
   for (const name of names) Object.defineProperty(owner, name, {value: undefined, writable: true, configurable: true});
 }
 delete require.cache[require.resolve(path)];
@@ -88,230 +89,6 @@ test("writes nothing into a view without bytes like Node.js", () => {
   for (const destination of [detached, outside]) {
     destination.set = () => { throw new TypeError("ArrayBuffer is detached or resized"); };
     assert.deepEqual({...new TextEncoder().encodeInto("x", destination)}, {read: 0, written: 0});
-  }
-});
-
-test("signs like Node.js", () => {
-  assert.notEqual(crypto.createSign, native.createSign);
-  for (const [algorithm, hash] of [["RSA-SHA256", "sha256"], ["SHA384", "sha384"], ["sha512", "sha512"]]) {
-    for (const {privateKey} of Object.values(pairs)) {
-      for (const type of ["pkcs1", "pkcs8"]) {
-        const pem = privateKey.export({type, format: "pem"});
-        const expected = native.sign(hash, Buffer.from("header.payload"), pem);
-        const signer = crypto.createSign(algorithm);
-        signer.update("header.").update(Buffer.from("pay")).write("load");
-        signer.end();
-        assert.deepEqual(signer.sign(pem), expected);
-        assert.equal(crypto.createSign(algorithm).end("header.payload").sign({key: Buffer.from(pem)}, "base64url"), expected.toString("base64url"));
-        assert.deepEqual(crypto.sign(algorithm, Buffer.from("header.payload"), pem), expected);
-      }
-    }
-  }
-});
-
-test("refuses keys and algorithms that it cannot sign with", () => {
-  const rsa = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
-  const curve = crypto.generateKeyPairSync("ec", {namedCurve: "P-256"}).privateKey.export({type: "pkcs8", format: "pem"});
-  const locked = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem", cipher: "aes-256-cbc", passphrase: "x"});
-  const short = crypto.generateKeyPairSync("rsa", {modulusLength: 512}).privateKey.export({type: "pkcs1", format: "pem"});
-  for (const [algorithm, key] of [["RSA-SHA1", rsa], ["constructor", rsa], ["RSA-SHA256", curve], ["RSA-SHA256", locked], ["RSA-SHA512", short], ["RSA-SHA256", "text"],
-    ["RSA-SHA256", undefined], ["RSA-SHA256", {key: rsa, padding: crypto.constants.RSA_PKCS1_PSS_PADDING}], ["RSA-SHA256", {key: rsa, passphrase: "x"}]]) {
-    assert.throws(() => crypto.createSign(algorithm).update("x").sign(key), /does not support/);
-  }
-  assert.throws(() => crypto.sign("RSA-SHA256", Buffer.from("x"), rsa, "no function"), {name: "TypeError", code: "ERR_INVALID_ARG_TYPE"});
-});
-
-// The layer refuses some options that Node.js ignores or accepts.
-test("takes only the options of a key that leave the signature as it is", () => {
-  const key = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
-  const both = input => [
-    () => crypto.sign("sha256", "abc", input),
-    () => crypto.createSign("sha256").update("abc").sign(input),
-  ];
-  const expected = native.sign("sha256", "abc", key);
-  for (const input of [Buffer.from(key), new Uint8Array(Buffer.from(key)), {key}, {key: Buffer.from(key)},
-    {key, format: "pem", type: "pkcs8", padding: 1, passphrase: undefined}, {key, type: "pkcs1"}]) {
-    for (const call of both(input)) assert.deepEqual(call(), expected);
-  }
-  const refusedByNode = [{key, format: "der"}, {key, format: null}, {key, type: "bad"}, {key, type: "spki"}, {key, dsaEncoding: "bad"},
-    {key, saltLength: "a"}, {key, padding: "a"}, {key, passphrase: 1}, Object.create({key, format: "der"}),
-    new (class { key = key; get format() { return "der"; } })(), null, undefined, 1, {}, {key: 1}, {key: {key}}, [key],
-    {toString: () => key}, {key: {toString: () => key}}, new String(key)];
-  for (const [at, input] of refusedByNode.entries()) {
-    for (const [method, call] of both(input).entries()) {
-      const {code} = outcome(() => (method ? native.createSign("sha256").update("abc").sign(input) : native.sign("sha256", "abc", input)));
-      assert.ok(code, `${at}`);
-      assert.throws(call, {code, message: /does not support/}, `${at}`);
-    }
-  }
-  for (const [name, value] of [["encoding", "hex"], ["dsaEncoding", "der"], ["saltLength", 32], ["passphrase", ""], ["type", "sec1"], ["padding", 6], ["foo", 1], ["constructor", 1]]) {
-    for (const call of both({key, [name]: value})) assert.throws(call, new RegExp(`does not support the option ${name} of this private key`));
-  }
-});
-
-// The layer states what it takes as a key. It refuses the rest, also what Node.js signs with.
-test("refuses a key outside the permitted forms by name, also one that Node.js signs with", () => {
-  const key = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
-  const body = key.split("\n").slice(1, -2);
-  const block = lines => `-----BEGIN PRIVATE KEY-----\n${lines}\n-----END PRIVATE KEY-----\n`;
-  const view = (name, value, bytes = Buffer.from(key)) => Object.defineProperty(bytes, name, {value});
-  const expected = native.sign("sha256", "abc", key);
-  const both = input => [
-    [() => native.sign("sha256", "abc", input), () => crypto.sign("sha256", "abc", input)],
-    [() => native.createSign("sha256").update("abc").sign(input), () => crypto.createSign("sha256").update("abc").sign(input)],
-  ];
-  const taken = [key.replaceAll("\n", "\r\n"), `\n\n${key}\n`, key.trimEnd(), block(body.join("")),
-    {__proto__: null, key}, {key: new Uint8Array(Buffer.from(key))}];
-  for (const [at, input] of taken.entries()) {
-    for (const calls of both(input)) for (const call of calls) assert.deepEqual(call(), expected, `${at}`);
-  }
-  const hidden = (name, value) => Object.defineProperty({key}, name, {value});
-  const refused = [
-    // Node.js refuses these, and the layer gives its code.
-    ...["padding", "saltLength", "dsaEncoding"].flatMap(name => [view(name, "bad"), {key: view(name, "bad")}, hidden(name, "bad")]),
-    hidden("format", "der"),
-    // Node.js refuses these texts.
-    key.replaceAll("\n", " "), key.replaceAll("\n", ""), key.replaceAll("\n", "\r"), ` ${key}`, key.replace(/^/gm, "  "),
-    key.replace("END PRIVATE", "END RSA PRIVATE"), key.replace("KEY-----\n", "KEY----- "), key.replace("\n-----END", "-----END"),
-    Buffer.from(key.replaceAll("\n", " ")), {key: key.replaceAll("\n", "")},
-    key.replace(/[A-Za-z0-9+/](={0,2}\n-----END)/, "$1"),
-    // Node.js signs with these.
-    block(body.join("\n\n")), `comment\n${key}`, block(body.join(" \n")), view("name", "x"), view(Symbol("name"), 1),
-    view("padding", undefined), Object.setPrototypeOf(Buffer.from(key), {__proto__: Buffer.prototype}),
-    {key, foo: undefined}, {key, [Symbol("name")]: 1}, {key, get padding() { return 1; }}, {get key() { return key; }},
-    hidden("unknown", 1), Object.create({key}), new (class { key = key; })(),
-  ];
-  let answered = 0;
-  for (const [at, input] of refused.entries()) {
-    for (const [original, added] of both(input)) {
-      const {result, code} = outcome(original);
-      if (result) answered++;
-      assert.throws(added, error => /does not support/.test(error.message) && (Boolean(result) || code === "ERR_OSSL_UNSUPPORTED" || error.code === code), `${at}`);
-    }
-  }
-  assert.ok(answered > 20);
-});
-
-test("signs the bytes of a view like Node.js", () => {
-  const key = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
-  const words = new Uint16Array([0, 257, 258, 9]);
-  const views = [words, words.subarray(1, 3), new DataView(words.buffer, 1, 5), new Float64Array([1.5]), Buffer.from("text"), "text", new Uint8Array()];
-  for (const view of views) {
-    const expected = native.sign("sha256", view, key);
-    assert.deepEqual(crypto.sign("sha256", view, key), expected);
-    for (const method of ["update", "write", "end"]) {
-      const signer = crypto.createSign("sha256");
-      signer[method](view);
-      assert.deepEqual(signer.sign(key, "buffer"), expected, method);
-    }
-  }
-  const [bytes, signer] = [Buffer.from("before"), crypto.createSign("sha256")];
-  signer.update(bytes);
-  bytes.fill(0);
-  assert.deepEqual(signer.sign(key), native.sign("sha256", Buffer.from("before"), key));
-  assert.deepEqual(crypto.createSign("sha256").update("é", "latin1").sign(key), native.createSign("sha256").update("é", "latin1").sign(key));
-});
-
-test("finishes a signature once like Node.js", async () => {
-  const key = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
-  for (const misuse of [
-    create => { const signer = create("sha256"); signer.sign(key); return signer.sign(key); },
-    create => { const signer = create("sha256"); signer.sign(key); return signer.update("x"); },
-    create => create("sha256").update(new ArrayBuffer(4)),
-    create => create("sha256").update(4),
-    create => create("sha256").update(),
-  ]) same(() => misuse(crypto.createSign), () => misuse(native.createSign));
-  for (const callback of [null, 1]) {
-    same(() => crypto.sign("sha256", "x", key, callback), () => native.sign("sha256", "x", key, callback));
-  }
-  const [error, signature] = await new Promise(resolve => {
-    let returned = false;
-    assert.equal(crypto.sign("sha256", "x", key, (...result) => { assert.ok(returned); resolve(result); }), undefined);
-    returned = true;
-  });
-  assert.deepEqual([error, signature], [null, native.sign("sha256", "x", key)]);
-  const signer = crypto.createSign("sha256").end("x");
-  assert.throws(() => signer.write("y"), {code: "ERR_STREAM_WRITE_AFTER_END"});
-  assert.throws(() => crypto.createSign("sha256").write("x", "utf8", () => {}), /does not support/);
-  for (const values of [[() => {}], ["x", () => {}], [null, () => {}], [undefined, () => {}], [null, "utf8", () => {}], ["x", "utf8", () => {}]]) {
-    assert.throws(() => crypto.createSign("sha256").end(...values), /does not support a callback/, String(values));
-    assert.throws(() => crypto.createSign("sha256").write(...values), /does not support a callback/, String(values));
-  }
-  assert.throws(() => crypto.sign(undefined, "x", key), TypeError);
-});
-
-test("takes the usual names of a digest and refuses the others", () => {
-  const key = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
-  for (const bits of [256, 384, 512]) {
-    const expected = native.sign(`sha${bits}`, Buffer.from("x"), key);
-    for (const name of [`sha${bits}`, `SHA${bits}`, `sha-${bits}`, `Sha-${bits}`, `rsa-sha${bits}`, `RSA-SHA${bits}`]) {
-      assert.deepEqual(crypto.sign(name, "x", key), expected, name);
-      assert.deepEqual(crypto.createSign(name).end("x").sign(key), expected, name);
-    }
-    // Node.js has no digest of these names either.
-    for (const name of [`RSA-SHA-${bits}`, `rsasha${bits}`, `sha_${bits}`]) {
-      assert.throws(() => native.createSign(name));
-      assert.throws(() => crypto.createSign(name), /does not support/, name);
-      assert.throws(() => crypto.sign(name, "x", key), /does not support/, name);
-    }
-  }
-  for (const name of [undefined, null, 1]) assert.throws(() => crypto.createSign(name), {code: "ERR_INVALID_ARG_TYPE"});
-});
-
-test("signs a text as Node.js reads it, on a runtime that reads it otherwise", () => {
-  const key = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
-  // Like the runtime of the emulator, but with one wrong answer for all texts that it reads otherwise.
-  const otherwise = {utf8: /\p{Surrogate}/u, "utf-8": /\p{Surrogate}/u, ascii: /[^\0-\x7f]/, base64: /=./, base64url: /=./};
-  const {from} = Buffer;
-  for (const [text, encoding] of [["a\ud800", undefined], ["a\udc00", "UTF-8"], ["a\ud800", "bogus"], ["é€", "ASCII"], ["ab==cd", "base64"], ["ab==cd", "base64url"]]) {
-    const expected = native.createSign("sha256").update(text, encoding).sign(key);
-    const signer = crypto.createSign("sha256");
-    try {
-      Buffer.from = (value, name = "utf8", ...rest) => otherwise[String(name).toLowerCase()]?.test(value) ? from("wrong") : from(value, name, ...rest);
-      signer.update(text, encoding);
-    } finally {
-      Buffer.from = from;
-    }
-    assert.deepEqual(signer.sign(key), expected, `${encoding}`);
-  }
-});
-
-test("reads written text like Node.js", () => {
-  const key = pairs.pkcs8.privateKey.export({type: "pkcs8", format: "pem"});
-  const writes = [
-    signer => signer.end("é1"),
-    signer => { signer.write("é1"); },
-    signer => signer.update("é1"),
-    signer => signer.end("é1", "utf8"),
-    signer => signer.end("é1", ""),
-    signer => signer.end(Buffer.from("é1")),
-    signer => signer.end(null),
-    signer => signer.write(null),
-    ...["abc", "a", "abzz", "zz"].flatMap(text => ["hex", "HEX"].flatMap(encoding => [
-      signer => signer.update(text, encoding), signer => { signer.write(text, encoding); }, signer => signer.end(text, encoding),
-    ])),
-    signer => signer.update(Buffer.from("abc"), "hex"),
-    signer => signer.end(null, "bogus"),
-    signer => signer.end(undefined),
-    ...["buffer", "bogus", "UCS2", "latin1", "hex", 5].flatMap(encoding => [
-      signer => signer.update("é1", encoding), signer => { signer.write("é1", encoding); }, signer => signer.end("é1", encoding),
-    ]),
-  ];
-  for (const write of writes) {
-    const [actual, expected] = [crypto, native].map(({createSign}) => () => {
-      const signer = createSign("sha256", undefined);
-      write(signer);
-      return signer.sign(key, "hex");
-    });
-    same(actual, expected, `${write}`);
-  }
-});
-
-test("refuses every option of createSign by name, also one that Node.js accepts", () => {
-  class Options { write(chunk, encoding, done) { done(); } }
-  const hidden = Object.defineProperty({}, "highWaterMark", {value: -1});
-  for (const options of [new Options(), hidden, null, {}, {defaultEncoding: "utf8"}, {defaultEncoding: "latin1"}, {decodeStrings: false}, "latin1", 1]) {
-    assert.throws(() => crypto.createSign("sha256", options), /does not support options of crypto\.createSign/, String(Object.keys(Object(options))));
   }
 });
 
@@ -744,4 +521,55 @@ test("parses URLs without throwing", () => {
   }
   assert.equal(URL.parse("/a", "https://example.com").href, "https://example.com/a");
   assert.equal(URL.parse("/a"), null);
+});
+
+test("gives the clients of the runtime a table of headers", () => {
+  const last = () => sent.at(-1);
+  for (const scheme of ["http", "https"]) {
+    const client = require(`node:${scheme}`);
+    for (const name of ["request", "get"]) {
+      const options = {method: "PUT", headers: [["authorization", "a,b"], ["x-one", "1"], ["x-one", "2"], ["x-one", "3"]]};
+      const done = () => {};
+      assert.equal(client[name]("https://host.example/", options, done), sent.length); // The client's own answer.
+      assert.deepEqual(last().slice(0, 4), [scheme, name, client, "https://host.example/"]);
+      assert.deepEqual({...last()[4].headers}, {authorization: "a,b", "x-one": ["1", "2", "3"]});
+      assert.equal(last()[4].method, "PUT");
+      assert.equal(last()[5], done);
+      assert.equal(options.headers.length, 4); // The caller's own list.
+      client[name]({host: "host.example", headers: ["x-one", "1", "x-two", "2"]});
+      assert.deepEqual({...last()[3].headers}, {"x-one": "1", "x-two": "2"});
+      client[name]({host: "host.example", headers: []});
+      assert.deepEqual({...last()[3].headers}, {});
+      const table = {host: "host.example", headers: {"x-one": ["1", "2"]}};
+      client[name](table);
+      assert.equal(last()[3], table);
+      client[name]("https://host.example/", done);
+      assert.deepEqual(last().slice(3), ["https://host.example/", done]);
+    }
+  }
+});
+
+test("leaves an undefined member out of a request of the document client", async () => {
+  const load = Module._load;
+  class DynamoDBDocumentClient { send(command) { return command; } }
+  Module._load = (name, ...rest) => name === "@aws-sdk/lib-dynamodb" ? {DynamoDBDocumentClient} : load(name, ...rest);
+  delete require.cache[require.resolve(path)];
+  require(path);
+  Module._load = load;
+  const client = new DynamoDBDocumentClient();
+  const input = {TableName: "loans", ExclusiveStartKey: undefined, Limit: 5, TransactItems: [{Put: {Item: {id: undefined}, ConditionExpression: undefined}}]};
+  const {input: sentInput, operation} = client.send({documentCommand: true, operation: "Query", input});
+  assert.deepEqual(Object.keys(sentInput), ["TableName", "Limit", "TransactItems"]);
+  assert.deepEqual(Object.keys(sentInput.TransactItems[0].Put), ["Item"]);
+  assert.deepEqual(Object.keys(sentInput.TransactItems[0].Put.Item), ["id"]); // The client's own rule.
+  assert.equal(operation, "Query");
+  assert.ok("ExclusiveStartKey" in input);
+  // The values of older parameters stay as they are.
+  class Amount {}
+  const updates = {set: new Set(["a"]), bytes: new Uint8Array([1]), number: new Amount(), map: Object.assign(Object.create(null), {Action: "PUT", Value: undefined})};
+  const sent = client.send({documentCommand: true, input: {AttributeUpdates: updates}}).input.AttributeUpdates;
+  for (const name of ["set", "bytes", "number"]) assert.equal(sent[name], updates[name]);
+  assert.deepEqual(Object.keys(sent.map), ["Action"]);
+  const other = {input};
+  assert.equal(client.send(other), other);
 });

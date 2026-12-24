@@ -126,52 +126,32 @@ func Evaluate(policy Policy, action, resource string) string {
 
 // EvaluateWithContext accepts only provider-derived context, never request-supplied
 // tags or a caller-selected user ID. Missing context does not satisfy conditions.
+//
+// nil means the provider has not implemented trusted context, so conditions and
+// variables cannot be evaluated; neither can the invalid ones of a typed policy.
+// A policy with such a part grants nothing, and a Deny that applies if that part
+// is met is an explicit deny. The caller may combine the decision with a grant
+// from elsewhere, such as a resource policy, which only an explicit deny stops.
 func EvaluateWithContext(policy Policy, action, resource string, values PolicyContext) string {
-	// Typed policies also pass through this boundary; invalid conditional Deny
-	// must not disappear beside an otherwise unconditional Allow.
-	for _, statement := range policy.Statement {
-		// nil means the provider has not implemented trusted context. Do not
-		// drop a conditional Deny beside an unconditional Allow in old callers.
-		if values == nil && statement.Condition != nil {
-			return "implicitDeny"
-		}
-		if values == nil {
-			for _, r := range statement.Resource {
-				if strings.Contains(r, "${") {
-					return "implicitDeny"
-				}
-			}
-		}
-		if statement.Condition.validate() != nil {
-			return "implicitDeny"
-		}
-		for _, resource := range statement.Resource {
-			if !supportedPolicyVariables(resource) {
-				return "implicitDeny"
-			}
-		}
-		for _, action := range statement.Action {
-			if strings.Contains(action, "${") {
-				return "implicitDeny"
-			}
-		}
-	}
-	allowed := false
+	allowed, evaluated := false, true
 	for _, s := range policy.Statement {
-		aMatch, rMatch := false, false
+		aMatch, rMatch, met := false, false, s.Condition.matches(values)
 		for _, a := range s.Action {
-			if wildcard(strings.ToLower(a), strings.ToLower(action)) {
-				aMatch = true
-				break
+			if strings.Contains(a, "${") {
+				a, evaluated = policyVariable.ReplaceAllLiteralString(a, "*"), false
 			}
+			aMatch = aMatch || wildcard(strings.ToLower(a), strings.ToLower(action))
 		}
 		for _, r := range s.Resource {
-			if policyValueMatch(r, resource, values, true) {
-				rMatch = true
-				break
+			if !supportedPolicyVariables(r) || values == nil && strings.Contains(r, "${") {
+				r, evaluated = policyVariable.ReplaceAllLiteralString(r, "*"), false
 			}
+			rMatch = rMatch || policyValueMatch(r, resource, values, true)
 		}
-		if aMatch && rMatch && s.Condition.matches(values) {
+		if s.Condition.validate() != nil || values == nil && s.Condition != nil {
+			met, evaluated = true, false
+		}
+		if aMatch && rMatch && met {
 			if s.Effect == "Deny" {
 				return "explicitDeny"
 			}
@@ -180,11 +160,14 @@ func EvaluateWithContext(policy Policy, action, resource string, values PolicyCo
 			}
 		}
 	}
-	if allowed {
+	if allowed && evaluated {
 		return "allowed"
 	}
 	return "implicitDeny"
 }
+
+// policyVariable matches a policy variable, also one that is not closed.
+var policyVariable = regexp.MustCompile(`\$\{[^}]*\}?`)
 
 type Identities struct{ store *Store }
 

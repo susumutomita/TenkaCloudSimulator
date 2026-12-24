@@ -376,6 +376,12 @@ func TestLocationNativeOperationsCheckTheirDocumentedActionFirst(t *testing.T) {
 	expect(t, h.locUpdate("fleet", locSample("car", h.now, 0, 0)), 200, "")
 	tracker := "arn:aws:geo:us-east-1:000000000000:tracker/fleet"
 	update := map[string]any{"Updates": []any{locSample("car", h.now.Add(time.Hour), 5, 5)}}
+	expect(t, h.loc("POST", "/places/v0/indexes", map[string]any{"IndexName": "map", "DataSource": "Here"}), 200, "")
+	if err := h.locPlaces(`{"places": [{"place": {"Label": "Paris, France", "Geometry": {"Point": [2.35, 48.85]}}}]}`); err != nil {
+		t.Fatal(err)
+	}
+	index, search, text := "arn:aws:geo:us-east-1:000000000000:place-index/map", "/places/v0/indexes/map/search/", map[string]any{"Text": "Paris"}
+	place := h.loc("POST", search+"suggestions", text).body["Results"].([]any)[0].(map[string]any)["PlaceId"].(string)
 	calls := []struct {
 		action, method, path, resource string
 		body                           any
@@ -396,6 +402,10 @@ func TestLocationNativeOperationsCheckTheirDocumentedActionFirst(t *testing.T) {
 		{"DisassociateTrackerConsumer", "DELETE", "/tracking/v0/trackers/fleet/consumers/" + url.PathEscape(collection), tracker, nil},
 		{"AssociateTrackerConsumer", "POST", "/tracking/v0/trackers/fleet/consumers", tracker, map[string]any{"ConsumerArn": collection}},
 		{"ListTrackerConsumers", "POST", "/tracking/v0/trackers/fleet/list-consumers", tracker, map[string]any{}},
+		{"SearchPlaceIndexForText", "POST", search + "text", index, text},
+		{"SearchPlaceIndexForSuggestions", "POST", search + "suggestions", index, text},
+		{"SearchPlaceIndexForPosition", "POST", search + "position", index, map[string]any{"Position": []any{2.0, 48.0}}},
+		{"GetPlace", "GET", "/places/v0/indexes/map/places/" + url.PathEscape(place), index, nil},
 	}
 	seen := map[string]bool{}
 	for _, c := range calls {
@@ -822,8 +832,6 @@ func TestLocationUnboundOperationsAnswerNotImplemented(t *testing.T) {
 	for _, c := range []struct{ method, path string }{
 		{"GET", "/maps/v0/maps/m/tiles/1/2/3"},
 		{"GET", "/maps/v0/maps/m/style-descriptor"},
-		{"POST", "/places/v0/indexes/i/search/text"},
-		{"GET", "/places/v0/indexes/i/places/p"},
 		{"POST", "/routes/v0/calculators/c/calculate/route"},
 		{"POST", "/geofencing/v0/collections/fences/forecast-geofence-events"},
 		{"POST", "/tracking/v0/trackers/fleet/positions/verify"},

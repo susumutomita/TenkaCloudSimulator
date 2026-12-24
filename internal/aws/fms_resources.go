@@ -7,16 +7,16 @@ import (
 
 // LocalFirewallManagerResources lists, inside the catalog's transaction, the
 // ARNs of the resources a Firewall Manager policy of the given resource type
-// covers in this simulator's own stores: the load balancers of the Region for
-// AWS::ElasticLoadBalancingV2::LoadBalancer, and every distribution for
-// AWS::CloudFront::Distribution. Any other type has no native store and
+// covers in this simulator's own stores: the Application Load Balancers of the
+// Region for AWS::ElasticLoadBalancingV2::LoadBalancer, and every distribution
+// for AWS::CloudFront::Distribution. Any other type has no native store and
 // yields no resources.
 func LocalFirewallManagerResources(ctx context.Context, tx *sql.Tx, resourceType, region string) ([]string, error) {
 	var query, prefix string
 	args := []any{}
 	switch resourceType {
 	case "AWS::ElasticLoadBalancingV2::LoadBalancer":
-		query, args = "SELECT arn FROM aws_elb_load_balancers WHERE region=? ORDER BY arn", append(args, region)
+		query, args = "SELECT arn FROM aws_elb_load_balancers WHERE region=? AND "+elbApplicationRows+" ORDER BY arn", append(args, region)
 	case "AWS::CloudFront::Distribution":
 		query, prefix = "SELECT id FROM aws_cloudfront_distributions ORDER BY id", cfDistributionARN
 	default:

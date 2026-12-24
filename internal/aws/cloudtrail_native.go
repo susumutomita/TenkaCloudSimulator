@@ -15,6 +15,16 @@ import (
 // event history. catalog.Engine.AuditNative implements it.
 type NativeAudit func(w http.ResponseWriter, r *http.Request, principal string, call catalog.NativeCall) (http.ResponseWriter, func())
 
+// cloudTrailSignedLookup admits the read of the event history, the one CloudTrail
+// operation that SigV4 credentials of this simulator can sign. The handler still
+// asks for cloudtrail:LookupEvents.
+func cloudTrailSignedLookup(r *http.Request) bool {
+	target := r.Header.Get("X-Amz-Target") // The SDKs for JavaScript and Go leave the namespace out.
+	return r.Method == http.MethodPost && r.URL.Path == "/" && r.URL.RawPath == "" && r.URL.RawQuery == "" && !r.URL.ForceQuery &&
+		len(r.Header.Values("X-Amz-Target")) == 1 && (target == lookupEvents || target == "CloudTrail_20131101.LookupEvents") &&
+		len(r.Header.Values("Content-Type")) == 1 && r.Header.Get("Content-Type") == "application/x-amz-json-1.1"
+}
+
 func (g *Gateway) audit(w http.ResponseWriter, r *http.Request, call catalog.NativeCall) (http.ResponseWriter, func()) {
 	if g.Audit == nil {
 		return w, func() {}

@@ -14,11 +14,11 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {awsSources, collectPages, detailLoader, errorText, firstPage, hasNext, operationRequest, pageLoaded, parseBody,
-  sourceRows, sourcesLabel, subscriberProblem, subscriberSources} from './security-lake.mjs';
+  sourceRows, sourceStatuses, sourcesLabel, subscriberProblem, subscriberSources} from './security-lake.mjs';
 
 const PAGE = 25;
 
-// Amazon Security Lake configuration of one Region: the data lake, its log sources and subscribers.
+// Amazon Security Lake of one Region: the data lake, its log sources and subscribers.
 // Each section keeps its own error; a write never hides a section's failure.
 export default function SecurityLakePanel({region, request, onPending}) {
   const {t} = useLocale();
@@ -26,6 +26,7 @@ export default function SecurityLakePanel({region, request, onPending}) {
   const [lakeError, setLakeError] = useState(null);
   const [sources, setSources] = useState([]);
   const [sourceError, setSourceError] = useState(null);
+  const [statuses, setStatuses] = useState({});
   const [sourcesTruncated, setSourcesTruncated] = useState(false);
   const [pickedSource, setPickedSource] = useState([]);
   const [subs, setSubs] = useState([]);
@@ -42,6 +43,7 @@ export default function SecurityLakePanel({region, request, onPending}) {
   const [confirm, setConfirm] = useState(null);
   const active = useRef(null);
   const alive = useRef(true);
+  const hasLake = useRef(false);
   const call = useCallback(async (operation, input, signal) => {
     const {path, options} = operationRequest(operation, region, input);
     const response = await request(path, {...options, signal});
@@ -61,7 +63,9 @@ export default function SecurityLakePanel({region, request, onPending}) {
     setLakeError(null);
     try {
       const out = await call('ListDataLakes', {}, signal);
-      if (!signal.aborted) setLake((out.dataLakes || []).find(l => l.region === region) || null);
+      if (signal.aborted) return;
+      const found = (out.dataLakes || []).find(l => l.region === region) || null;
+      hasLake.current = Boolean(found); setLake(found);
     } catch (error) {if (!signal.aborted) setLakeError(error.message);}
   }
   async function loadSources(signal) {
@@ -70,6 +74,12 @@ export default function SecurityLakePanel({region, request, onPending}) {
       const {pages, truncated} = await collectPages(token => call('ListLogSources', {regions: [region], ...(token ? {nextToken: token} : {})}, signal));
       if (!signal.aborted) {setSources(sourceRows(pages, region)); setSourcesTruncated(truncated); setPickedSource([]);}
     } catch (error) {if (!signal.aborted) setSourceError(error.message);}
+    if (signal.aborted) return;
+    if (!hasLake.current) {setStatuses({}); return;} // Without a data lake there is no status.
+    try {
+      const {pages} = await collectPages(token => call('GetDataLakeSources', token ? {nextToken: token} : {}, signal));
+      if (!signal.aborted) setStatuses(sourceStatuses(pages));
+    } catch {if (!signal.aborted) setStatuses({});}
   }
   async function loadSubs(index, state, signal) {
     setSubError(null);
@@ -80,7 +90,7 @@ export default function SecurityLakePanel({region, request, onPending}) {
   }
   useEffect(() => {
     const controller = new AbortController();
-    loadLake(controller.signal); loadSources(controller.signal); loadSubs(0, firstPage(), controller.signal);
+    loadLake(controller.signal).then(() => loadSources(controller.signal)); loadSubs(0, firstPage(), controller.signal);
     return () => controller.abort();
   }, [region]);
 
@@ -99,11 +109,11 @@ export default function SecurityLakePanel({region, request, onPending}) {
   }
   const enable = () => run(async signal => {
     await call('CreateDataLake', {configurations: [{region}], metaStoreManagerRoleArn: role}, signal);
-    setRole(''); await loadLake(signal);
+    setRole(''); await loadLake(signal); await loadSources(signal);
   }, t('Security Lake is enabled in this Region.', 'このリージョンで Security Lake を有効にしました。'));
   const disable = () => run(async signal => {
     await call('DeleteDataLake', {regions: [region]}, signal);
-    await loadLake(signal);
+    await loadLake(signal); await loadSources(signal);
   }, t('The data lake is deleted; log sources and subscribers are kept.', 'データレイクを削除しました。ログソースとサブスクライバーは残ります。'));
   const addSource = () => run(async signal => {
     const source = {sourceName: awsName.value, regions: [region]};
@@ -118,7 +128,7 @@ export default function SecurityLakePanel({region, request, onPending}) {
   }, t('Log source removed.', 'ログソースを削除しました。'));
   const createSubscriber = () => run(async signal => {
     await call('CreateSubscriber', {subscriberName: form.name, subscriberIdentity: {principal: form.principal, externalId: form.externalId},
-      sources: subscriberSources(sources, form.keys)}, signal);
+      ...(/^\d{12}$/.test(form.principal) ? {accessTypes: ['S3']} : {}), sources: subscriberSources(sources, form.keys)}, signal);
     setForm({name: '', principal: '', externalId: '', keys: []}); await loadSubs(0, firstPage(), signal);
   }, t('Subscriber created.', 'サブスクライバーを作成しました。'));
   const removeSubscriber = id => run(async signal => {
@@ -132,8 +142,8 @@ export default function SecurityLakePanel({region, request, onPending}) {
   const shown = view.detail && view.id === loader.current.current() && view.detail.subscriberId === view.id ? view.detail : null;
   const versions = awsName ? awsSources[awsName.value] : [];
   return <SpaceBetween size="l">
-    <Alert type="info">{t('Security Lake here stores configuration only: no logs are collected, stored or queried, and no S3 bucket, role or Lake Formation grant is created.',
-      'ここでの Security Lake は設定だけを保存します。ログの収集・保存・クエリは行わず、S3 バケット、ロール、Lake Formation の許可も作成しません。')}</Alert>
+    <Alert type="info">{t('Security Lake here collects one source, CLOUD_TRAIL_MGMT version 2.0, from the simulator\'s own CloudTrail events. It writes OCSF records as JSON lines to the data lake\'s S3 bucket. A subscriber reads its sources with its IAM role; there is no query access.',
+      'ここでの Security Lake が収集するソースは、シミュレーターの CloudTrail イベントを使う CLOUD_TRAIL_MGMT のバージョン 2.0 だけです。OCSF のレコードを JSON Lines でデータレイクの S3 バケットに書き込みます。サブスクライバーは自分の IAM ロールでソースを読み取ります。クエリアクセスはありません。')}</Alert>
     <Container header={<Header variant="h2" actions={<Button iconName="refresh" disabled={busy} ariaLabel={t('Refresh data lake', 'データレイクを更新')}
       onClick={() => run(loadLake, t('Refreshed.', '更新しました。'))}/>}>{t('Data lake', 'データレイク')}</Header>}>
       <SpaceBetween size="m">
@@ -149,6 +159,7 @@ export default function SecurityLakePanel({region, request, onPending}) {
         {lake && <SpaceBetween size="s">
           <KeyValuePairs columns={3} items={[
             {label: t('Data lake ARN', 'データレイク ARN'), value: lake.dataLakeArn},
+            {label: t('S3 bucket ARN', 'S3 バケット ARN'), value: lake.s3BucketArn || '-'},
             {label: t('Create status', '作成ステータス'), value: lake.createStatus || '-'},
             {label: t('Encryption key', '暗号化キー'), value: lake.encryptionConfiguration?.kmsKeyId || '-'},
             {label: t('Expiration (days)', '有効期限（日）'), value: String(lake.lifecycleConfiguration?.expiration?.days ?? '-')},
@@ -180,7 +191,7 @@ export default function SecurityLakePanel({region, request, onPending}) {
         {id: 'name', header: t('Source', 'ソース'), cell: item => item.name, minWidth: 160},
         {id: 'kind', header: t('Type', '種類'), cell: item => item.kind === 'aws' ? t('AWS service', 'AWS サービス') : t('Custom', 'カスタム'), minWidth: 120},
         {id: 'version', header: t('Version', 'バージョン'), cell: item => item.version || '-', minWidth: 100},
-        {id: 'status', header: t('Collection', '収集'), cell: () => 'NOT_COLLECTING', minWidth: 150}]}/>
+        {id: 'status', header: t('Collection', '収集'), cell: item => statuses[item.name] || '-', minWidth: 150}]}/>
     <SelectableTable label={t('Subscribers', 'サブスクライバー')} rowName={item => item.subscriberName}
       items={subs} trackBy="subscriberId" selectedItems={picked} onSelectionChange={({detail}) => select(detail.selectedItems)}
       header={<Header variant="h2" counter={'(' + subs.length + (hasNext(page) ? '+' : '') + ')'} actions={<SpaceBetween direction="horizontal" size="xs">
@@ -205,6 +216,9 @@ export default function SecurityLakePanel({region, request, onPending}) {
           {label: t('External ID', '外部 ID'), value: shown.subscriberIdentity?.externalId},
           {label: t('Access types', 'アクセスタイプ'), value: (shown.accessTypes || []).join(', ') || '-'},
           {label: t('Sources', 'ソース'), value: sourcesLabel(shown.sources) || '-'},
+          {label: t('Role ARN', 'ロール ARN'), value: shown.roleArn || '-'},
+          {label: t('S3 bucket ARN', 'S3 バケット ARN'), value: shown.s3BucketArn || '-'},
+          {label: t('Notification endpoint', '通知先'), value: shown.subscriberEndpoint || '-'},
           {label: t('ARN', 'ARN'), value: shown.subscriberArn},
           {label: t('Updated', '更新日時'), value: shown.updatedAt || '-'}]}/>}
     </Container>}
@@ -212,7 +226,7 @@ export default function SecurityLakePanel({region, request, onPending}) {
       <SpaceBetween size="s">
         <FormField label={t('Subscriber name', 'サブスクライバー名')} errorText={form.name && problem === 'name' ? t('Up to 64 letters, digits and \\_-:/.@=+.', '英数字と \\_-:/.@=+ で 64 文字まで。') : undefined}>
           <Input value={form.name} disabled={busy} onChange={({detail}) => setForm(f => ({...f, name: detail.value}))}/></FormField>
-        <FormField label={t('Principal (account ID or service)', 'プリンシパル（アカウント ID またはサービス）')} errorText={form.principal && problem === 'principal' ? t('Enter a 12-digit account ID or a service principal.', '12 桁のアカウント ID かサービスプリンシパルを入力してください。') : undefined}>
+        <FormField label={t('Principal (account ID or service)', 'プリンシパル（アカウント ID またはサービス）')} description={t('An account gets an IAM role with S3 access to its sources. A service is only stored.', 'アカウントには、ソースへの S3 アクセスを持つ IAM ロールを作成します。サービスは保存するだけです。')} errorText={form.principal && problem === 'principal' ? t('Enter a 12-digit account ID or a service principal.', '12 桁のアカウント ID かサービスプリンシパルを入力してください。') : undefined}>
           <Input value={form.principal} disabled={busy} onChange={({detail}) => setForm(f => ({...f, principal: detail.value}))}/></FormField>
         <FormField label={t('External ID', '外部 ID')} errorText={form.externalId && problem === 'externalId' ? t('2 to 1224 characters of letters, digits and +=,.@:/-.', '英数字と +=,.@:/- で 2〜1224 文字。') : undefined}>
           <Input value={form.externalId} disabled={busy} onChange={({detail}) => setForm(f => ({...f, externalId: detail.value}))}/></FormField>

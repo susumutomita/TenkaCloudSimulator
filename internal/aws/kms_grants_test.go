@@ -156,6 +156,10 @@ func TestKMSGrantRoleGenerationAndEffectiveDecision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	conditional, err := core.ParsePolicy([]byte(`{"Version":"2012-10-17","Statement":{"Effect":"Deny","Action":"kms:DescribeKey","Resource":"*","Condition":{"StringEquals":{"aws:userid":"a"}}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
 	direct, err := core.ParsePolicy([]byte(`{"Version":"2012-10-17","Statement":{"Effect":"Allow","Action":"kms:DescribeKey","Resource":"*"}}`))
 	if err != nil {
 		t.Fatal(err)
@@ -171,6 +175,7 @@ func TestKMSGrantRoleGenerationAndEffectiveDecision(t *testing.T) {
 	read(identity, empty, nil, "")
 	read(identity, empty, []string{token, token2}, "")
 	read(identity, explicit, nil, "AccessDeniedException")
+	read(identity, conditional, nil, "AccessDeniedException") // a grant overrides no Deny
 	read(identity, empty, []string{"invalid"}, "InvalidGrantTokenException")
 	if err := roles.Delete(t.Context(), role.RoleName, role.RoleID); err != nil {
 		t.Fatal(err)
