@@ -42,6 +42,13 @@ export function userRow(item, server) {
   return {key: name, name, role: text(item.Role), home: text(item.HomeDirectory), type: text(item.HomeDirectoryType), keys: item.SshPublicKeyCount};
 }
 
+// The command that opens an SFTP session of a user, or '' while the server has
+// no port. A user name never needs quoting in a shell.
+export function sftpCommand(name, server, ports) {
+  const open = ports.find(p => p.protocol === 'sftp' && p.resource.endsWith(':server/' + server.id));
+  return open && /^\w[\w@.-]*$/.test(name) ? `sftp -P ${open.port} ${name}@${open.address}` : '';
+}
+
 // One row of a ListAccesses page.
 export function accessRow(item) {
   const id = item?.ExternalId;
