@@ -53,6 +53,24 @@ func TestPublicClientBoundary(t *testing.T) {
 			}
 		})
 	}
+	for name, tc := range map[string]struct {
+		host   string
+		tokens []string
+		want   int
+	}{
+		"a write that no API gets":       {pool, nil, 405},
+		"a write with two tokens":        {api, []string{"Bearer a.b.c", "Bearer a.b.c"}, 400},
+		"a write to an unregistered API": {"unknown.invalid", nil, 405},
+	} {
+		r := httptest.NewRequest("DELETE", "/", nil)
+		r.Host, r.TLS = tc.host, &tls.ConnectionState{ServerName: tc.host}
+		r.Header.Set("Origin", origin)
+		r.Header["Authorization"] = tc.tokens
+		w := httptest.NewRecorder()
+		if h.ServeHTTP(w, r); w.Code != tc.want {
+			t.Errorf("%s: %d", name, w.Code)
+		}
+	}
 	// A query that a lenient reader would only read in part goes nowhere.
 	for extra, want := range map[string]int{"": 307, "&state=a%2Fb": 307, "&state=%zz": 400, "&state=a;b": 400} {
 		r := httptest.NewRequest("GET", "/oauth2/authorize?redirect_uri="+url.QueryEscape(origin+"/callback")+extra, nil)
@@ -63,6 +81,60 @@ func TestPublicClientBoundary(t *testing.T) {
 		if location := w.Header().Get("Location"); w.Code != want || want == 307 && location != "https://"+h.Host+"/books"+r.RequestURI || want != 307 && location != "" {
 			t.Errorf("%q: %d to %q", extra, w.Code, location)
 		}
+	}
+}
+
+// An API can have routes for everybody, such as one that accepts an invitation.
+func TestAViewerWritesToAnAPIWithoutAToken(t *testing.T) {
+	const api, viewer = "books123.execute-api.us-east-1.amazonaws.com", "https://127.0.0.1:18447"
+	for _, tc := range []struct {
+		name, method, path, origin, media, payload string
+		want                                       int
+		sent                                       bool
+	}{
+		{"open route", "POST", "/open", viewer, "application/json", `{"title":"a"}`, 201, true},
+		{"open route without a body", "POST", "/open", viewer, "", "", 201, true},
+		{"open route with DELETE", "DELETE", "/open", viewer, "", "", 201, true},
+		{"route with an authorizer", "POST", "/closed", viewer, "application/json", "{}", 401, true},
+		{"no origin", "POST", "/open", "", "application/json", "{}", 403, false},
+		{"origin of nobody", "POST", "/open", "https://127.0.0.1:18448", "application/json", "{}", 403, false},
+		{"form", "POST", "/open", viewer, "application/x-www-form-urlencoded", "a=b", 400, false},
+		{"broken JSON", "PUT", "/open", viewer, "application/json", "{", 400, false},
+		{"DELETE with a body", "DELETE", "/open", viewer, "application/json", "{}", 400, false},
+		{"GET with a body", "GET", "/open", viewer, "application/json", "{}", 400, false},
+		{"other method", "TRACE", "/open", viewer, "", "", 405, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sent := false
+			emulator := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				sent = true
+				body, _ := io.ReadAll(r.Body)
+				if r.Method != tc.method || r.URL.Path != "/_aws/execute-api/books123"+tc.path || r.Header.Get("Origin") != viewer || string(body) != tc.payload || len(r.Header.Values("Authorization")) != 0 {
+					t.Errorf("%s %s %v %q", r.Method, r.URL.Path, r.Header, body)
+				}
+				w.Header().Set("Access-Control-Allow-Origin", viewer)
+				w.Header().Set("Cache-Control", "max-age=60")
+				w.WriteHeader(map[string]int{"/open": 201, "/closed": 401}[tc.path])
+			}))
+			defer emulator.Close()
+			h := Handler{Host: emulator.Listener.Addr().String(), Transport: emulator.Client().Transport.(*http.Transport), ResponseLimit: 1 << 20,
+				Origins: map[string]string{"127.0.0.1:18447": "viewer1"}, APIs: map[string]string{api: "books123"}, Receipts: new(Receipts)}
+			r := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.payload))
+			r.Host, r.TLS = api, &tls.ConnectionState{ServerName: api}
+			for name, value := range map[string]string{"Origin": tc.origin, "Content-Type": tc.media} {
+				if value != "" {
+					r.Header.Set(name, value)
+				}
+			}
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != tc.want || sent != tc.sent {
+				t.Fatalf("status %d, sent %v", w.Code, sent)
+			}
+			if tc.sent && (w.Header().Get("Access-Control-Allow-Origin") != viewer || fmt.Sprint(w.Header().Values("Cache-Control")) != "[no-store]") {
+				t.Fatal(w.Header())
+			}
+		})
 	}
 }
 
@@ -159,6 +231,7 @@ func TestRefusedSiteIsSentOnceMoreWithoutItsOrigin(t *testing.T) {
 			return
 		}
 		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Cache-Control", "max-age=60")
 		_, _ = io.WriteString(w, "served")
 	}
 	const path = "/_aws/execute-api/books123/books"
@@ -170,12 +243,22 @@ func TestRefusedSiteIsSentOnceMoreWithoutItsOrigin(t *testing.T) {
 		{"PUT", "application/json", `{"n":1}`, "Bearer a.b.c"},
 		{"PATCH", "application/json", `{"n":1}`, "Bearer a.b.c"},
 		{"POST", "", "", "Bearer a.b.c"},
+		{"DELETE", "", "", ""},
+		{"PUT", "application/json", `{"n":1}`, ""},
 	} {
 		w := send(tc.method, tc.media, tc.body, tc.bearer, origin)
 		rest := "|" + tc.bearer + "|" + tc.media + "|" + tc.body
 		want := tc.method + "|" + path + "|" + origin + rest + "\n" + tc.method + "|" + path + "|" + rest
 		if got := strings.Join(seen, "\n"); w.Code != 200 || w.Body.String() != "served" || w.Header().Get("Access-Control-Allow-Origin") != "*" || got != want {
 			t.Errorf("%v: %d %q, sent\n%s\nwant\n%s", tc, w.Code, w.Body, got, want)
+		}
+		// Nobody but the owner of a token may keep what it opened.
+		kept := "[no-store]"
+		if tc.method == "GET" && tc.bearer == "" {
+			kept = "[max-age=60]"
+		}
+		if got := fmt.Sprint(w.Header().Values("Cache-Control")); got != kept {
+			t.Errorf("%v: Cache-Control %s, want %s", tc, got, kept)
 		}
 	}
 	for name, final := range map[string]http.HandlerFunc{
@@ -205,8 +288,8 @@ func TestRefusedSiteIsSentOnceMoreWithoutItsOrigin(t *testing.T) {
 	}{
 		{"GET", "", "", "", "https://127.0.0.1:18448", 403},
 		{"DELETE", "", "", "Bearer d.e.f", origin, 403},
-		{"DELETE", "", "", "", origin, 405},
-		{"PUT", "application/json", "{}", "", origin, 400},
+		{"DELETE", "", "", "", "", 403},
+		{"PUT", "application/json", "{}", "", "", 403},
 		{"DELETE", "application/json", "{}", "Bearer a.b.c", origin, 400},
 		{"GET", "application/json", "{}", "Bearer a.b.c", origin, 400},
 		{"PUT", "text/plain", "{}", "Bearer a.b.c", origin, 400},

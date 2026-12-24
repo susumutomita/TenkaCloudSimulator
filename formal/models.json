@@ -624,6 +624,9 @@
       "limits": "Enabled version history only; suspension, byte/version IDs, quotas, SQL and HTTP are independently tested.",
       "source_scope": [
         "internal/aws/s3_versions.go",
+        "internal/aws/s3_copy.go",
+        "internal/aws/s3_delete_objects.go",
+        "internal/aws/s3_metadata.go",
         "internal/aws/s3_list_versions.go",
         "internal/aws/s3_configuration.go",
         "internal/aws/s3_cloudformation.go"
@@ -1291,11 +1294,14 @@
         "ReadIsolation",
         "GenerationFreshness"
       ],
-      "limits": "Atomic abstract state transitions under a synthetic project-equality authorizer only; not GCP IAM/OAuth, HTTP/raw paths, SDK compatibility, SQLite execution/crashes/concurrency, metadata/checksums, byte accounting, pagination, persistence, server authentication, a Go refinement proof or live Google comparison. Leaf not registered.",
+      "limits": "Atomic abstract state transitions under a synthetic project-equality authorizer only; not GCP IAM/OAuth, HTTP/raw paths, SDK compatibility, SQLite execution/crashes/concurrency, metadata/checksums, byte accounting, pagination, persistence, server authentication, a Go refinement proof or live Google comparison. Leaf not registered. Firebase links are in scope only as rows without an effect on buckets and objects: the link state itself is not modeled, a cascading foreign key binds it to its bucket. Metadata patches, metageneration, copies and resumable upload sessions are not modeled either: a copy and the last part of a session store their object through the same function, conditions and budget as an upload.",
       "source_scope": [
+        "internal/gcp/firebasestorage/handler.go",
         "internal/gcp/storage/store.go",
         "internal/gcp/storage/operations.go",
         "internal/gcp/storage/http.go",
+        "internal/gcp/storage/rewrite.go",
+        "internal/gcp/storage/resumable.go",
         "internal/gcp/storage/storage_test.go"
       ],
       "mutants": [
@@ -1558,7 +1564,7 @@
         "ActorUsesPersistedProject",
         "OnlyActualOwnerAuthorized"
       ],
-      "limits": "GCP owner-only factory and actual-bucket-project authorization abstraction after a trusted subject extractor; not Google IAM/OAuth, credential validation/extraction, operator/control roles, Azure authorization, HTTP/path/generation semantics, SQLite/Go refinement, concurrency/crash proof, byte budgets, project-number parsing, growing configured project roster or actual SDK execution. One bucket stands for an existing resource; policy Allowed is not an HTTP success for every permission. Root source binding is limited to NewWithCloudStorage calling registerCloudStorage and the fixed GCP Environment/Project/Number/Owner argument construction for NewProjectHandler. This is an abstract constructor/admission contract, not a proof of core DB opening, registration rollback across providers, server dispatch order, capabilities metadata, HTTP or constructor SQL atomicity. CLI binding covers only trusted fixed GCP owner configuration and constructor refusal correspondence; argument grammar, startup I/O, Azure initialization, tokens and absence of AWS policy grants are checked natively, not proved by this model.",
+      "limits": "GCP owner-only factory and actual-bucket-project authorization abstraction after a trusted subject extractor; the later permission storage.objects.update is not among the modeled ones, though the factory decides it in the same branch; not Google IAM/OAuth, credential validation/extraction, operator/control roles, Azure authorization, HTTP/path/generation semantics, SQLite/Go refinement, concurrency/crash proof, byte budgets, project-number parsing, growing configured project roster or actual SDK execution. One bucket stands for an existing resource; policy Allowed is not an HTTP success for every permission. Root source binding is limited to NewWithCloudStorage calling registerCloudStorage and the fixed GCP Environment/Project/Number/Owner argument construction for NewProjectHandler. This is an abstract constructor/admission contract, not a proof of core DB opening, registration rollback across providers, server dispatch order, capabilities metadata, HTTP or constructor SQL atomicity. CLI binding covers only trusted fixed GCP owner configuration and constructor refusal correspondence; argument grammar, startup I/O, Azure initialization, tokens and absence of AWS policy grants are checked natively, not proved by this model.",
       "source_scope": [
         "internal/gcp/storage/factory.go",
         "internal/gcp/storage/store.go",
@@ -6327,10 +6333,13 @@
         "TokenBinding",
         "TokenOnce"
       ],
-      "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade): authorization-before-commit, typed refusal frames, quota, optional name uniqueness of creates and renames, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap.",
+      "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade) and by the Google Cloud services with their own store, for which a scope is the database of one team: authorization-before-commit, typed refusal frames, quota, optional name uniqueness of creates and renames, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap.",
       "source_scope": [
         "internal/aws/arc_zonal_shift.go",
         "internal/server/discovery_export.go",
+        "internal/server/gcp_batch.go",
+        "internal/server/gcp_cloudsql.go",
+        "internal/server/gcp_mediacdn.go",
         "internal/aws/catalog/appflow_profiles.go",
         "internal/aws/catalog/appflow_profiles_test.go",
         "internal/aws/catalog/arc_zonal_shift.go",
@@ -6339,12 +6348,25 @@
         "internal/aws/catalog/canceled_writes_test.go",
         "internal/aws/catalog/chatbot_channels.go",
         "internal/aws/catalog/chatbot_channels_test.go",
+        "internal/aws/catalog/cloudhsm.go",
+        "internal/aws/catalog/cloudhsm_test.go",
+        "internal/aws/catalog/codeguru_reviewer.go",
+        "internal/aws/catalog/codeguru_reviewer_test.go",
         "internal/aws/catalog/describe.go",
+        "internal/aws/catalog/detective_investigations.go",
+        "internal/aws/catalog/detective_investigations_test.go",
         "internal/aws/catalog/directconnect.go",
+        "internal/aws/catalog/directconnect_associations.go",
         "internal/aws/catalog/directconnect_test.go",
+        "internal/aws/catalog/directoryservice.go",
+        "internal/aws/catalog/directoryservice_data.go",
+        "internal/aws/catalog/directoryservice_test.go",
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/groundstation_contacts.go",
         "internal/aws/catalog/groundstation_contacts_test.go",
+        "internal/aws/catalog/inspector_scan.go",
+        "internal/aws/catalog/inspector_scan_test.go",
+        "internal/aws/catalog/inspector_vulnerabilities.go",
         "internal/aws/catalog/model.go",
         "internal/aws/catalog/msk_admission.go",
         "internal/aws/catalog/models/account.json",
@@ -6383,6 +6405,7 @@
         "internal/aws/catalog/models/cleanroomsml.json",
         "internal/aws/catalog/models/cloud9.json",
         "internal/aws/catalog/models/clouddirectory.json",
+        "internal/aws/catalog/models/cloudhsmv2.json",
         "internal/aws/catalog/models/cloudsearch.json",
         "internal/aws/catalog/models/cloudtrail.json",
         "internal/aws/catalog/models/codeartifact.json",
@@ -6390,6 +6413,7 @@
         "internal/aws/catalog/models/codecommit.json",
         "internal/aws/catalog/models/codeconnections.json",
         "internal/aws/catalog/models/codedeploy.json",
+        "internal/aws/catalog/models/codeguru-reviewer.json",
         "internal/aws/catalog/models/codeguruprofiler.json",
         "internal/aws/catalog/models/codepipeline.json",
         "internal/aws/catalog/models/comprehend.json",
@@ -6405,7 +6429,10 @@
         "internal/aws/catalog/models/dlm.json",
         "internal/aws/catalog/models/dms.json",
         "internal/aws/catalog/models/drs.json",
+        "internal/aws/catalog/models/ds-data.json",
+        "internal/aws/catalog/models/ds.json",
         "internal/aws/catalog/models/dsql.json",
+        "internal/aws/catalog/models/ebs.json",
         "internal/aws/catalog/models/ecr.json",
         "internal/aws/catalog/models/ecs.json",
         "internal/aws/catalog/models/efs.json",
@@ -6474,6 +6501,7 @@
         "internal/aws/catalog/models/odb.json",
         "internal/aws/catalog/models/omics.json",
         "internal/aws/catalog/models/opensearch.json",
+        "internal/aws/catalog/models/opensearchserverless.json",
         "internal/aws/catalog/models/outposts.json",
         "internal/aws/catalog/models/payment-cryptography.json",
         "internal/aws/catalog/models/pcs.json",
@@ -6495,6 +6523,7 @@
         "internal/aws/catalog/models/resource-groups.json",
         "internal/aws/catalog/models/route53-recovery-control-config.json",
         "internal/aws/catalog/models/rtbfabric.json",
+        "internal/aws/catalog/models/sagemaker-runtime.json",
         "internal/aws/catalog/models/sagemaker.json",
         "internal/aws/catalog/models/security-ir.json",
         "internal/aws/catalog/models/securityhub.json",
@@ -6527,13 +6556,24 @@
         "internal/aws/catalog/openapi.go",
         "internal/aws/catalog/operator_records.go",
         "internal/aws/catalog/protocol.go",
+        "internal/aws/catalog/rds_instances.go",
+        "internal/aws/catalog/rds_instances_test.go",
         "internal/aws/catalog/redshift_serverless.go",
         "internal/aws/catalog/redshift_serverless_test.go",
         "internal/aws/catalog/redshift_tags.go",
         "internal/aws/catalog/redshift_tags_reference.go",
+        "internal/aws/catalog/rekognition_face_search.go",
+        "internal/aws/catalog/rekognition_faces.go",
+        "internal/aws/catalog/rekognition_image.go",
+        "internal/aws/catalog/rekognition_media.go",
+        "internal/aws/catalog/rekognition_test.go",
         "internal/aws/catalog/resiliencehub_assessments.go",
         "internal/aws/catalog/resiliencehub_assessments_test.go",
         "internal/aws/catalog/resource_group_query.go",
+        "internal/aws/catalog/sagemaker_hosting.go",
+        "internal/aws/catalog/sagemaker_linear.go",
+        "internal/aws/catalog/sagemaker_training.go",
+        "internal/aws/catalog/sagemaker_training_test.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/semantics.go",
         "internal/aws/catalog/service_quotas.go",
@@ -6593,11 +6633,29 @@
         "internal/azure/arm/store.go",
         "internal/azure/arm/value.go",
         "internal/core/policy.go",
+        "internal/gcp/batch/http.go",
+        "internal/gcp/batch/model.go",
+        "internal/gcp/batch/store.go",
+        "internal/gcp/batch/worker.go",
+        "internal/gcp/cloudsql/http.go",
+        "internal/gcp/cloudsql/model.go",
+        "internal/gcp/cloudsql/reference.go",
+        "internal/gcp/cloudsql/store.go",
+        "internal/gcp/firebasestorage/handler.go",
+        "internal/gcp/internal/dataplane/dataplane.go",
+        "internal/gcp/mediacdn/cache.go",
+        "internal/gcp/mediacdn/deliver.go",
+        "internal/gcp/mediacdn/http.go",
+        "internal/gcp/mediacdn/model.go",
+        "internal/gcp/mediacdn/route.go",
+        "internal/gcp/mediacdn/sign.go",
+        "internal/gcp/mediacdn/store.go",
         "internal/gcp/catalog/apis.go",
         "internal/gcp/catalog/apis_analytics.go",
         "internal/gcp/catalog/apis_compute.go",
         "internal/gcp/catalog/apis_databases.go",
         "internal/gcp/catalog/apis_devtools.go",
+        "internal/gcp/catalog/apis_lustre.go",
         "internal/gcp/catalog/apis_netops.go",
         "internal/gcp/catalog/apis_storage.go",
         "internal/gcp/catalog/describe.go",
@@ -6627,6 +6685,7 @@
         "internal/gcp/catalog/models/ids.v1.json",
         "internal/gcp/catalog/models/logging.v2.json",
         "internal/gcp/catalog/models/looker.v1.json",
+        "internal/gcp/catalog/models/lustre.v1.json",
         "internal/gcp/catalog/models/managedkafka.v1.json",
         "internal/gcp/catalog/models/memcache.v1.json",
         "internal/gcp/catalog/models/metastore.v1.json",
@@ -6645,12 +6704,21 @@
         "internal/gcp/catalog/models/workloadmanager.v1.json",
         "internal/gcp/catalog/models/workstations.v1.json",
         "internal/gcp/catalog/openapi.go",
+        "internal/gcp/catalog/private_service_connect.go",
         "internal/gcp/catalog/references.go",
         "internal/gcp/catalog/selection.json",
         "internal/gcp/catalog/semantics.go",
         "internal/gcp/catalog/spec.go",
         "internal/gcp/catalog/store.go",
         "internal/gcp/catalog/value.go",
+        "internal/gcp/internal/jsonwire/int64.go",
+        "internal/gcp/internal/jsonwire/shape.go",
+        "internal/gcp/internal/jsonwire/strict.go",
+        "internal/gcp/profiler/http.go",
+        "internal/gcp/profiler/model.go",
+        "internal/gcp/profiler/pprof.go",
+        "internal/gcp/profiler/store.go",
+        "internal/server/gcp_profiler.go",
         "internal/server/aws_catalog.go",
         "internal/server/azure_catalog.go",
         "internal/server/cloud_storage.go",
@@ -6663,12 +6731,105 @@
         "internal/aws/catalog/lakeformation_permissions.go",
         "internal/aws/catalog/lakeformation_permissions_test.go",
         "internal/aws/catalog/children.go",
+        "internal/aws/catalog/cron.go",
+        "internal/aws/catalog/models/scheduler.json",
+        "internal/aws/catalog/scheduler.go",
+        "internal/aws/catalog/scheduler_invocations.go",
+        "internal/aws/catalog/scheduler_test.go",
+        "internal/aws/catalog/models/schemas.json",
+        "internal/aws/catalog/schemas.go",
+        "internal/aws/catalog/schemas_test.go",
+        "internal/aws/scheduler_targets.go",
         "internal/aws/catalog/filecache.go",
         "internal/aws/catalog/filecache_test.go",
+        "internal/aws/catalog/fsx_backups.go",
+        "internal/aws/catalog/fsx_backups_test.go",
+        "internal/aws/catalog/fsx_openzfs.go",
+        "internal/aws/catalog/fsx_openzfs_test.go",
+        "internal/aws/catalog/fsx_updates.go",
         "internal/aws/catalog/discovery_agents.go",
+        "internal/aws/catalog/discovery_collector.go",
+        "internal/aws/catalog/discovery_collector_test.go",
         "internal/aws/catalog/discovery_tasks.go",
         "internal/aws/catalog/lattice_targets.go",
-        "internal/aws/lattice_target.go"
+        "internal/aws/catalog/dlm_runs.go",
+        "internal/aws/catalog/ebs_direct.go",
+        "internal/aws/catalog/ebs_store.go",
+        "internal/aws/catalog/drs_recovery.go",
+        "internal/aws/catalog/source_servers.go",
+        "internal/aws/catalog/source_servers_test.go",
+        "internal/aws/dlm_role.go",
+        "internal/aws/catalog/mediaconvert_jobs.go",
+        "internal/aws/catalog/mediaconvert_test.go",
+        "internal/aws/catalog/mediaconvert_wav.go",
+        "internal/aws/mediaconvert_s3.go",
+        "internal/aws/ec2_volumes.go",
+        "internal/aws/inspector_functions.go",
+        "internal/aws/lattice_target.go",
+        "internal/aws/catalog/models/pipes.json",
+        "internal/aws/catalog/pipes.go",
+        "internal/aws/catalog/pipes_stream.go",
+        "internal/aws/pipes_bridge.go",
+        "internal/aws/catalog/healthlake_fhir.go",
+        "internal/aws/catalog/healthlake_jobs.go",
+        "internal/aws/catalog/healthlake_search.go",
+        "internal/aws/catalog/healthlake_test.go",
+        "internal/aws/catalog/healthlake_types.go",
+        "internal/aws/catalog/rtbfabric.go",
+        "internal/aws/rtb_responder.go",
+        "internal/aws/catalog/ec2_protocol.go",
+        "internal/aws/catalog/models/ec2.json",
+        "internal/aws/catalog/services_ec2.go",
+        "internal/aws/catalog/verified_access.go",
+        "internal/aws/ec2_catalog.go",
+        "internal/aws/catalog/ec2_routes.go",
+        "internal/aws/catalog/transit_gateway.go",
+        "internal/aws/catalog/transit_gateway_routes.go",
+        "internal/aws/catalog/vpn.go",
+        "internal/aws/ec2_gateway_routes.go",
+        "internal/server/gcp_bigquery.go",
+        "internal/gcp/bigquery/eval.go",
+        "internal/gcp/bigquery/http.go",
+        "internal/gcp/bigquery/jobs.go",
+        "internal/gcp/bigquery/parse.go",
+        "internal/gcp/bigquery/resources.go",
+        "internal/gcp/bigquery/rows.go",
+        "internal/gcp/bigquery/value.go",
+        "internal/server/gcp_dataflow.go",
+        "internal/gcp/dataflow/http.go",
+        "internal/gcp/dataflow/jobs.go",
+        "internal/gcp/dataflow/wordcount.go",
+        "internal/gcp/dataflow/worker.go",
+        "internal/server/gcp_earthengine.go",
+        "internal/gcp/earthengine/algorithms.go",
+        "internal/gcp/earthengine/assets.go",
+        "internal/gcp/earthengine/expression.go",
+        "internal/gcp/earthengine/geotiff.go",
+        "internal/gcp/earthengine/http.go",
+        "internal/gcp/earthengine/image.go",
+        "internal/gcp/earthengine/imports.go",
+        "internal/aws/catalog/ec2_network.go",
+        "internal/aws/catalog/privatelink.go",
+        "internal/aws/catalog/verified_access_policy.go",
+        "internal/aws/ec2_endpoint_network.go",
+        "internal/aws/elb_network.go",
+        "internal/server/gcp_bigtable.go",
+        "internal/gcp/bigtable/admin.go",
+        "internal/gcp/bigtable/data.go",
+        "internal/gcp/bigtable/http.go",
+        "internal/gcp/bigtable/read.go",
+        "internal/gcp/bigtable/store.go",
+        "internal/gcp/bigtable/table.go",
+        "internal/aws/catalog/batch_jobs.go",
+        "internal/aws/catalog/batch_jobs_test.go",
+        "internal/aws/catalog/batch_worker.go",
+        "internal/workload/python/program.go",
+        "internal/workload/python/run_program.py",
+        "internal/workload/python/run_server.py",
+        "internal/workload/python/server.go",
+        "internal/aws/container_logs.go",
+        "internal/aws/container_logs_test.go",
+        "internal/aws/catalog/container_programs.go"
       ],
       "mutants": [
         {
@@ -6710,6 +6871,17 @@
             {
               "old": "committed == IF status = \"Accepted\" THEN candidate ELSE before",
               "new": "committed == IF status \\in {\"Accepted\", \"Denied\"} THEN candidate ELSE before",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AuthorizationFirst"
+        },
+        {
+          "id": "MissingBeforeDenied",
+          "edits": [
+            {
+              "old": "IF ~allowed THEN \"Denied\"",
+              "new": "IF ~allowed /\\ (exists \\/ op \\notin {\"Update\", \"Delete\", \"AddChild\"}) THEN \"Denied\"",
               "count": 1
             }
           ],
@@ -8125,6 +8297,8 @@
         "internal/aws/s3_multipart.go",
         "internal/aws/s3_multipart_http.go",
         "internal/aws/s3_versions.go",
+        "internal/aws/s3_checksums.go",
+        "internal/aws/s3_metadata.go",
         "internal/aws/s3.go",
         "internal/server/server.go"
       ],
@@ -18476,8 +18650,10 @@
       "source_scope": [
         "internal/aws/elb_store.go",
         "internal/aws/elb_dispatch.go",
+        "internal/aws/elb_firewall.go",
         "internal/aws/elb_query.go",
         "internal/aws/elb_target.go",
+        "internal/aws/elb_network.go",
         "internal/aws/apirouting/alb_headers.go",
         "internal/aws/lambda_permissions.go",
         "internal/aws/s3.go",
@@ -24611,6 +24787,7 @@
       "limits": "Atomic metadata only. Effective grants are inputs, including for parent deletes and DescribeRouteTables; no IAM/SigV4, parser, malformed SQLite state, real rollback, ID entropy/retirement guarantee, quotas, lifecycle beyond this subset or Go refinement. Parent deletion considers only modeled dependencies and never cascades. No native routes, gateway/main associations, fallback, forwarding, browser/Scalar or AWS compatibility proof.",
       "source_scope": [
         "internal/aws/ec2_read.go",
+        "internal/aws/ec2_edge_association.go",
         "internal/aws/ec2_route_association_native_query.go",
         "internal/aws/ec2_route_association_native_store.go",
         "internal/aws/ec2_route_tables_native.go",
@@ -51233,8 +51410,9 @@
         "DeleteLeavesNothing",
         "StepExpansion"
       ],
-      "limits": "The finite model checks that a schedule read lists only times strictly after the clock, only for an enabled policy, completely, that a refused call stores nothing, that deletion leaves no row, and that a cron step a/n runs to the end of the field range. The expansion is modelled on a three-value field only; the Go tests cover real fields, interval slots and calendar search. That no snapshot is created is not modelled: it holds because no code path creates one, and is stated in the documentation. The model abstracts the HTTP wire, authorization, Regions and SQLite.",
+      "limits": "The finite model checks that a schedule read lists only times strictly after the clock, only for an enabled policy, completely, that a refused call stores nothing, that deletion leaves no row, and that a cron step a/n runs to the end of the field range. The expansion is modelled on a three-value field only; the Go tests cover real fields, interval slots and calendar search. The runs of a policy in dlm_runs.go, which create and delete snapshots, are not modelled; a Go test covers them. The model abstracts the HTTP wire, authorization, Regions and SQLite.",
       "source_scope": [
+        "internal/aws/catalog/cron.go",
         "internal/aws/catalog/dlm_schedule.go",
         "internal/aws/catalog/services_management.go",
         "internal/server/dlm_schedule.go",
@@ -52066,12 +52244,13 @@
       "id": "ACMCertificates",
       "model": "formal/ACMCertificates.tla",
       "config": "formal/ACMCertificates.cfg",
-      "bounds": "One certificate and one Private CA authority whose state changes at any time (absent, pending, active or disabled). Request with or without an authority, import whose key, validity and encryption each match or not, get, export with a valid or invalid passphrase, and delete, each with three authorization decisions and a storage outcome. Renew and revoke, each with three authorization decisions and a storage outcome, with at most two renewals.",
+      "bounds": "One certificate, one Private CA authority whose state changes at any time (absent, pending, active or disabled) and the exact CNAME records of its domains, which appear and disappear at any time. Request with an authority, or public with DNS or email validation and with or without an exportable key, validation with a storage outcome, import whose key, validity and encryption each match or not, get, export with a valid or invalid passphrase, and delete, each with three authorization decisions and a storage outcome. Renew and revoke, each with three authorization decisions and a storage outcome, with at most two renewals.",
       "properties": [
         "TypeOK",
         "KeyIffIssued",
         "PrivateNeedsActiveAuthority",
         "PublicNeverIssued",
+        "PublicNeedsRecords",
         "ImportChecked",
         "GetOnlyIssued",
         "ExportOnlyPrivate",
@@ -52082,10 +52261,11 @@
         "NoRenewAfterRevoke",
         "ExportNeverRevoked"
       ],
-      "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request is never issued, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate is exported and only encrypted, removal of the key with the certificate, refusal without change, that only an exported private certificate is renewed (by an ACTIVE authority) or revoked, that a revoked certificate is never renewed and its key never exported again. The 72-hour validation timeout of a public request is evaluated on read and tested natively, not modeled. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise.",
+      "limits": "The finite model checks which certificates hold a key, that a private certificate is signed only while its authority is ACTIVE, that a public request holds nothing until it is validated and is issued by the local test CA only after DNS validation against existing records, never after an email request, that an import is accepted only when its key matches, it is valid and its key is unencrypted, that only a private certificate, or a public one whose request opted in, is exported and only encrypted, removal of the key with the certificate, refusal without change, that only an exported private certificate is renewed (by an ACTIVE authority) or revoked, that a revoked certificate is never renewed and its key never exported again. The 72-hour validation timeout of a public request is evaluated on read and tested natively, not modeled. The records of all domains are one value: partial validation, the choice of the hosted zone and the exact record are tested natively. It abstracts X.509 encoding, signatures, chains, key algorithms, passphrase characters, PBES2 encryption, validity periods, the certificate limit, Regions, concurrency, the HTTP wire, SQLite and the console panel, which native tests, the SDK script, OpenSSL and the console helper test exercise.",
       "source_scope": [
         "internal/aws/catalog/acm_certificates.go",
         "internal/aws/catalog/acm_certificates_test.go",
+        "internal/aws/catalog/acm_validation.go",
         "internal/aws/catalog/services_security.go",
         "internal/aws/catalog/services_security_test.go",
         "internal/aws/catalog/semantics.go",
@@ -52149,6 +52329,39 @@
           "expect_invariant": "PublicNeverIssued"
         },
         {
+          "id": "ValidateWithoutRecords",
+          "edits": [
+            {
+              "old": "/\\ ask.dns /\\ dns",
+              "new": "/\\ ask.dns",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublicNeedsRecords"
+        },
+        {
+          "id": "ValidateEmailRequest",
+          "edits": [
+            {
+              "old": "/\\ ask.dns /\\ dns",
+              "new": "/\\ dns",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "PublicNeedsRecords"
+        },
+        {
+          "id": "ExportWithoutOptIn",
+          "edits": [
+            {
+              "old": "(cert=\"public\" /\\ ask.export)\nCanExport",
+              "new": "(cert=\"public\")\nCanExport",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExportOnlyPrivate"
+        },
+        {
           "id": "ImportMismatchedKey",
           "edits": [
             {
@@ -52196,7 +52409,7 @@
           "id": "GetPendingCertificate",
           "edits": [
             {
-              "old": "CanGet == cert \\in {\"private\",\"imported\"}",
+              "old": "CanGet == cert \\in {\"private\",\"public\",\"imported\"}",
               "new": "CanGet == cert # \"none\"",
               "count": 1
             }
@@ -52207,8 +52420,8 @@
           "id": "ExportImportedCertificate",
           "edits": [
             {
-              "old": "CanExport(p) == cert=\"private\" /\\ p",
-              "new": "CanExport(p) == cert \\in {\"private\",\"imported\"} /\\ p",
+              "old": "CanExport(p) == Exportable /\\ p",
+              "new": "CanExport(p) == (Exportable \\/ cert=\"imported\") /\\ p",
               "count": 1
             }
           ],
@@ -52218,7 +52431,7 @@
           "id": "ExportPublicRequest",
           "edits": [
             {
-              "old": "CanExport(p) == cert=\"private\" /\\ p",
+              "old": "CanExport(p) == Exportable /\\ p",
               "new": "CanExport(p) == cert # \"none\" /\\ p",
               "count": 1
             }
@@ -52295,8 +52508,8 @@
           "id": "RevokeWithoutExport",
           "edits": [
             {
-              "old": "CanRevoke == cert=\"private\" /\\ exported /\\ ~revoked",
-              "new": "CanRevoke == cert=\"private\" /\\ ~revoked",
+              "old": "CanRevoke == cert \\in {\"private\",\"public\"} /\\ exported /\\ ~revoked",
+              "new": "CanRevoke == cert \\in {\"private\",\"public\"} /\\ ~revoked",
               "count": 1
             }
           ],
@@ -52328,8 +52541,8 @@
           "id": "ExportRevokedCertificate",
           "edits": [
             {
-              "old": "CanExport(p) == cert=\"private\" /\\ p /\\ ~revoked",
-              "new": "CanExport(p) == cert=\"private\" /\\ p",
+              "old": "CanExport(p) == Exportable /\\ p /\\ ~revoked",
+              "new": "CanExport(p) == Exportable /\\ p",
               "count": 1
             }
           ],
@@ -52369,7 +52582,7 @@
         "internal/aws/catalog/resource_explorer_test.go",
         "test/e2e/catalog_fixtures/resource-explorer-2.json",
         "test/e2e/resource_explorer_search.py",
-        "internal/aws/catalog/resource_explorer_formats.go",
+        "internal/aws/catalog/resource_arn_formats.txt",
         "tools/resource-explorer-types/generate.py"
       ],
       "mutants": [
@@ -52653,7 +52866,7 @@
         "UnshareRecorded",
         "NoReshare"
       ],
-      "limits": "The finite model checks refusal frames, atomic creation of an application with its first version, version uniqueness and limit, cascade on deletion (versions, sharing and unshare records), the latest-version read, UnshareApplication only by the management account of a shared organization, and that an unshared organization is never shared again. It abstracts template parsing, the derived parameter definitions, capabilities and nested applications (ListApplicationDependencies), statement-level policy editing, the Organizations ledger, HTTP, SQLite, pagination, Region isolation and the console, which native tests, the SDK scripts and the panel unit test exercise. It is bounded model checking, not a proof of the implementation.",
+      "limits": "The finite model checks refusal frames, atomic creation of an application with its first version, version uniqueness and limit, cascade on deletion (versions, sharing and unshare records), the latest-version read, UnshareApplication only by the management account of a shared organization, and that an unshared organization is never shared again. It abstracts template parsing, the derived parameter definitions, capabilities and nested applications (ListApplicationDependencies), the one-hour templates handed to CloudFormation, statement-level policy editing, the Organizations ledger, HTTP, SQLite, pagination, Region isolation and the console, which native tests, the SDK scripts and the panel unit test exercise. It is bounded model checking, not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/serverlessrepo_versions.go",
         "internal/aws/catalog/serverlessrepo_versions_test.go",
@@ -52674,6 +52887,8 @@
         "tools/console/bundle-inputs.json",
         "internal/aws/catalog/serverlessrepo_sharing.go",
         "internal/aws/catalog/serverlessrepo_sharing_test.go",
+        "internal/aws/catalog/serverlessrepo_templates.go",
+        "internal/aws/serverlessrepo_handoff_test.go",
         "test/e2e/serverlessrepo_teams.py"
       ],
       "mutants": [
@@ -53597,8 +53812,10 @@
         "ConfigInUseProtected",
         "PeerFrame"
       ],
-      "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It does not model running source code, because the simulator runs none.",
+      "limits": "The finite model checks that a status derives from the newest operation and the engine clock, that an operation outside the documented statuses changes nothing, that nothing follows a delete, that a configuration used by a live service cannot be deleted and that an operation on one Region never changes the other (and the reverse). It abstracts the wire, configuration values, quotas, pagination, authorization and SQLite, which native tests and SDK clients exercise. It ends every operation by the clock and knows no failure. In the simulator only pause and delete end that way: a deployment ends with the health check of a worker, can fail and then leaves the last healthy version or CREATE_FAILED. The native tests check that, not this model.",
       "source_scope": [
+        "internal/aws/catalog/apprunner_runs.go",
+        "internal/aws/catalog/apprunner_runs_test.go",
         "internal/aws/catalog/apprunner_service.go",
         "internal/aws/catalog/apprunner_service_test.go",
         "internal/aws/catalog/services_compute.go",
@@ -54781,6 +54998,8 @@
         "internal/aws/catalog/savingsplans.go",
         "internal/aws/catalog/savingsplans_catalog.go",
         "internal/aws/catalog/savingsplans_test.go",
+        "internal/aws/catalog/savingsplans_utilization.go",
+        "internal/aws/catalog/savingsplans_utilization_test.go",
         "internal/aws/catalog/models/savingsplans.json",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/services.go",
@@ -54902,12 +55121,15 @@
         "CurrentVersionRuntime",
         "EarlierVersionsKeepRuntime"
       ],
-      "limits": "The finite model checks that a refused request changes nothing (runtimes included), that a request changes only its own Region, that a stale version never commits, that a version number advances by one with no gap, that a delete needs the matching create timestamp and removes every version, that a duplicate create is refused, and that an in-place runtime upgrade of a READY application keeps the application within Apache Flink (a Studio application never changes its runtime), sets the current version's runtime and never rewrites an earlier version's runtime. It abstracts the HTTP wire, SQLite, tags, pagination, the concrete runtime names and closed Flink versions, the migration of version rows of the previous release and the console, which are exercised by native tests and SDK clients, and models no Flink job because the simulator runs none.",
+      "limits": "The finite model checks that a refused request changes nothing (runtimes included), that a request changes only its own Region, that a stale version never commits, that a version number advances by one with no gap, that a delete needs the matching create timestamp and removes every version, that a duplicate create is refused, and that an in-place runtime upgrade of a READY application keeps the application within Apache Flink (a Studio application never changes its runtime), sets the current version's runtime and never rewrites an earlier version's runtime. It abstracts the HTTP wire, SQLite, tags, pagination, the concrete runtime names and closed Flink versions, the migration of version rows of the previous release and the console, which are exercised by native tests and SDK clients, and models no Flink job because the simulator runs none: application code, starts that fail, their operation records and the answers of the stop, rollback and snapshot operations are outside the model and are exercised by the native tests and the SDK fixture.",
       "source_scope": [
         "formal/ManagedFlinkApplications.tla",
         "formal/ManagedFlinkApplications.cfg",
         "internal/aws/catalog/flink.go",
         "internal/aws/catalog/flink_test.go",
+        "internal/aws/catalog/flink_operations.go",
+        "internal/aws/catalog/flink_operations_test.go",
+        "internal/aws/flink_access.go",
         "internal/aws/catalog/models/kinesisanalyticsv2.json",
         "internal/aws/catalog/services_analytics2.go",
         "internal/aws/catalog/services.go",
@@ -55561,11 +55783,13 @@
         "RegionFrame",
         "KindFrame"
       ],
-      "limits": "The finite model checks that a refused disk or static IP change stores nothing, that one name never names two records in a Region, the disk and static IP limits, that no address is held twice across Regions, and that a delete or release touches only its own Region and kind. It abstracts the HTTP wire, tags, pagination, authorization, time and SQLite, which native tests cover; it is not a proof of the implementation.",
+      "limits": "The finite model checks that a refused disk or static IP change stores nothing, that one name never names two records in a Region, the disk and static IP limits, that no address is held twice across Regions, and that a delete or release touches only its own Region and kind. Instances, their state and the attachments are not modelled: the constraints of the table keep them valid. It abstracts the HTTP wire, tags, pagination, authorization, time and SQLite, which native tests cover; it is not a proof of the implementation.",
       "source_scope": [
         "formal/LightsailRecords.tla",
         "formal/LightsailRecords.cfg",
         "internal/aws/catalog/lightsail.go",
+        "internal/aws/catalog/lightsail_instances.go",
+        "internal/aws/catalog/lightsail_instances_test.go",
         "internal/aws/catalog/lightsail_test.go",
         "internal/aws/catalog/services_lightsail.go",
         "internal/aws/catalog/models/lightsail.json",
@@ -56171,6 +56395,7 @@
         "internal/aws/catalog/globalaccelerator.go",
         "internal/aws/catalog/globalaccelerator_route.go",
         "internal/aws/catalog/globalaccelerator_test.go",
+        "internal/aws/catalog/local_question.go",
         "internal/aws/catalog/services_network.go",
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/openapi.go",
@@ -56602,14 +56827,16 @@
         "SampleWindow",
         "DefinitionExclusive"
       ],
-      "limits": "The finite model checks that refused calls change nothing, only authorized calls change state, samples respect the age bound and the out-of-order window, a definition is created only once and replaced or deleted only when it exists, and workspace deletion leaves no definition or samples. It abstracts the snappy and protobuf wire, label validation, the PromQL subset, rule replay, SQLite and the console, which are exercised by native Go tests and the boto3 script.",
+      "limits": "The finite model checks that refused calls change nothing, only authorized calls change state, samples respect the age bound and the out-of-order window, a definition is created only once and replaced or deleted only when it exists, and workspace deletion leaves no definition or samples. It abstracts the snappy and protobuf wire, label validation, the PromQL subset, rule evaluation and recorded samples, SQLite and the console, which are exercised by native Go tests and the boto3 script.",
       "source_scope": [
         "internal/aws/catalog/amp.go",
         "internal/aws/catalog/amp_data.go",
         "internal/aws/catalog/amp_promql.go",
+        "internal/aws/catalog/amp_rules.go",
         "internal/aws/catalog/amp_write.go",
         "internal/aws/catalog/amp_test.go",
         "internal/aws/catalog/amp_promql_test.go",
+        "internal/aws/catalog/amp_rules_test.go",
         "internal/aws/catalog/models/amp.json",
         "test/e2e/catalog_fixtures/amp.json",
         "test/e2e/amp_workspace.py",
@@ -57387,6 +57614,8 @@
       "limits": "The finite model checks that a control is enabled only when the operator's catalog defines it and the target is a live organizational unit, that a Region holds at most one enabled control per control and target and at most the per-Region limit, that a disable removes only an enabled control of its own Region, and that the operation listing of a Region, read from records that later writes purge, holds exactly the records of that Region made within the retention period. It abstracts the HTTP wire, SQLite, IAM, tags, parameters, paging, the 10,000-record cap and the operator file parser, which the native Go tests and the SDK script exercise, and it does not prove the Go implementation.",
       "source_scope": [
         "internal/aws/catalog/controltower.go",
+        "internal/aws/catalog/controltower_baselines.go",
+        "internal/aws/catalog/controltower_baselines_test.go",
         "internal/aws/catalog/controltower_catalog.go",
         "internal/aws/catalog/controltower_landingzone.go",
         "internal/aws/catalog/controltower_landingzone_test.go",
@@ -57983,7 +58212,7 @@
       "id": "ComprehendMedicalJobs",
       "model": "formal/ComprehendMedicalJobs.tla",
       "config": "formal/ComprehendMedicalJobs.cfg",
-      "bounds": "One job type, two Regions with an endpoint and one without, three client request tokens, two parameter sets, two stored jobs per Region, independent decisions on the operation and on iam:PassRole, refused stops and describes by job ID and Region.",
+      "bounds": "One job type that needs a clinical model, two Regions with an endpoint and one without, three client request tokens, two parameter sets, two stored jobs per Region, independent decisions on the operation and on iam:PassRole, refused stops and describes by job ID and Region.",
       "properties": [
         "TypeOK",
         "OnlyFailedJobs",
@@ -57994,9 +58223,12 @@
         "JobLimit",
         "RegionIsolation"
       ],
-      "limits": "The finite model checks that every stored job is FAILED, that refused, conflicting and over-limit starts change nothing, that a job is stored only after both authorization decisions allow it and only in a Region with an endpoint, token replay, the per-Region limit and Region-scoped reads. It abstracts the HTTP wire, SQLite, pagination, filters, the five job types and the console, which the Go tests and the SDK script exercise.",
+      "limits": "The finite model checks that every stored job of a type that needs a clinical model is FAILED, that refused, conflicting and over-limit starts change nothing, that a job is stored only after both authorization decisions allow it and only in a Region with an endpoint, token replay, the per-Region limit and Region-scoped reads. It abstracts the HTTP wire, SQLite, pagination, filters, the five job types, PHI detection jobs and their output, and the console, which the Go tests and the SDK script exercise.",
       "source_scope": [
         "internal/aws/catalog/comprehendmedical.go",
+        "internal/aws/catalog/comprehendmedical_phi.go",
+        "internal/aws/catalog/comprehendmedical_phi_job.go",
+        "internal/aws/catalog/comprehendmedical_phi_test.go",
         "internal/aws/catalog/comprehendmedical_test.go",
         "internal/aws/catalog/models/comprehendmedical.json",
         "internal/aws/catalog/selection.json",
@@ -59684,6 +59916,8 @@
       ],
       "limits": "The finite model checks that a denied or failed write changes nothing, that an add never replaces a role already held, that an instruction applies to all of its IDs or to none, the entry limit, that a revoke removes only the named role, that the version never decreases, and that a deleted or absent workspace has no permissions. It models one Region and one workspace, an instruction as a set of IDs (no repeated ID), versions as three ordered numbers and the limit as two; it abstracts the HTTP wire, SQLite, IAM policy evaluation, pagination, the configuration JSON rules, rows of the earlier release and the console, which native tests, the SDK script and console unit tests exercise. It is not a proof of the Go code.",
       "source_scope": [
+        "internal/aws/catalog/grafana_panel.go",
+        "internal/aws/catalog/grafana_panel_test.go",
         "internal/aws/catalog/grafana_workspace.go",
         "internal/aws/catalog/grafana_workspace_test.go",
         "internal/aws/catalog/services_health.go",
@@ -59692,6 +59926,7 @@
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/semantics.go",
         "internal/aws/catalog/engine.go",
+        "internal/aws/grafana_role.go",
         "test/e2e/catalog_fixtures/grafana.json",
         "test/e2e/grafana_workspace.py"
       ],
@@ -59825,14 +60060,38 @@
       ],
       "limits": "The finite model checks that the running builds of a project never exceed its limit when status is computed from a forward clock, that a build no longer runs at its timeout and reads TIMED_OUT only when it is longer than the timeout, that a status once read as final never changes while the clock moves forward and that a stop stays final even after the clock steps back, that a stop is recorded only for a running build (a build read while the clock is behind its start is read at its start, so a build that takes no time is never stopped), that only a finished build is deleted, and that a build number is never reused after a delete. After a backward clock step a build that ended on its own reads as of the earlier instant and the limit is not claimed. It abstracts the HTTP wire, SQLite, the buildspec parser and the phase transitions after a failed phase, idempotency tokens, retention, pagination, Regions and authorization, which are exercised by native tests and the SDK fixture, and it is not a proof of the Go code.",
       "source_scope": [
+        "cmd/simulator/build_container_test.go",
+        "cmd/simulator/build_flags.go",
+        "internal/aws/build_agent.cjs",
+        "internal/aws/build_agent.go",
+        "internal/aws/build_browser.go",
+        "internal/aws/build_browser_test.go",
+        "internal/aws/build_containers.go",
+        "internal/aws/build_containers_test.go",
+        "internal/aws/build_host.go",
+        "internal/aws/build_names.go",
+        "internal/aws/build_names_test.go",
+        "internal/aws/build_tasks.go",
+        "internal/aws/build_tasks_test.go",
         "internal/aws/catalog/codebuild_builds.go",
-        "internal/aws/catalog/codebuild_buildspec.go",
         "internal/aws/catalog/codebuild_builds_test.go",
-        "internal/aws/catalog/services_compute.go",
-        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/codebuild_buildspec.go",
+        "internal/aws/catalog/codebuild_container.go",
+        "internal/aws/catalog/codebuild_container_run.go",
+        "internal/aws/catalog/codebuild_container_spec.go",
+        "internal/aws/catalog/codebuild_container_test.go",
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/models/codebuild.json",
         "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/services_compute.go",
+        "internal/aws/images/Dockerfile",
+        "internal/aws/registry.go",
+        "internal/aws/registry_layers.go",
+        "internal/aws/registry_layers_test.go",
+        "internal/aws/registry_test.go",
+        "internal/aws/support_images.go",
+        "internal/aws/worker_sdk_test.go",
         "test/e2e/catalog_fixtures/codebuild.json",
         "test/e2e/codebuild_builds.py"
       ],
@@ -59954,9 +60213,27 @@
       ],
       "limits": "Abstract admission, single-destination and worker result safety. Assumes configured routes, identity, IAM decisions and classified worker outcomes. Excludes transport, signature math, container isolation, archive contents, command parsing, scheduling and client retries.",
       "source_scope": [
+        "cmd/simulator/build_container_test.go",
+        "cmd/simulator/build_flags.go",
+        "cmd/simulator/companion.go",
+        "cmd/simulator/companion_test.go",
         "cmd/simulator/main.go",
         "cmd/simulator/main_test.go",
+        "cmd/simulator/support_test.go",
+        "internal/aws/build_agent.cjs",
+        "internal/aws/build_agent.go",
+        "internal/aws/build_browser.go",
+        "internal/aws/build_browser_test.go",
+        "internal/aws/build_containers.go",
+        "internal/aws/build_containers_test.go",
+        "internal/aws/build_host.go",
+        "internal/aws/build_names.go",
+        "internal/aws/build_names_test.go",
+        "internal/aws/build_tasks.go",
+        "internal/aws/build_tasks_test.go",
         "internal/aws/catalog/codebuild_builds.go",
+        "internal/aws/catalog/codebuild_container.go",
+        "internal/aws/catalog/codebuild_container_run.go",
         "internal/aws/catalog/codebuild_logs.go",
         "internal/aws/catalog/codebuild_node.go",
         "internal/aws/catalog/codebuild_node_test.go",
@@ -59965,6 +60242,8 @@
         "internal/aws/catalog/codebuild_source.go",
         "internal/aws/catalog/codebuild_source_test.go",
         "internal/aws/catalog/engine.go",
+        "internal/aws/cloudfront_names.go",
+        "internal/aws/cloudfront_names_test.go",
         "internal/aws/codebuild_child.go",
         "internal/aws/codebuild_delegated.go",
         "internal/aws/codebuild_delegated_iam.go",
@@ -59972,15 +60251,40 @@
         "internal/aws/codebuild_source.go",
         "internal/aws/codebuild_worker.go",
         "internal/aws/codebuild_worker_test.go",
+        "internal/aws/completed_routes.go",
+        "internal/aws/completed_routes_test.go",
+        "internal/aws/delegation_routes.go",
+        "internal/aws/delegation_routes_test.go",
         "internal/aws/emulator_resources.go",
         "internal/aws/emulator_resources_test.go",
+        "internal/aws/entra_directory.go",
+        "internal/aws/function_egress.go",
+        "internal/aws/function_egress_test.go",
+        "internal/aws/local_server.go",
+        "internal/aws/provision_stacks.go",
+        "internal/aws/registry.go",
+        "internal/aws/registry_layers.go",
+        "internal/aws/registry_layers_test.go",
+        "internal/aws/registry_test.go",
+        "internal/aws/role_calls.go",
+        "internal/aws/role_calls_test.go",
+        "internal/aws/routed_principal.go",
+        "internal/aws/routed_principal_test.go",
+        "internal/aws/routed_relay.go",
+        "internal/aws/routed_relay_test.go",
         "internal/aws/service_routes.go",
         "internal/aws/service_routes_test.go",
+        "internal/aws/signing_names.go",
         "internal/aws/sts_credentials.go",
+        "internal/aws/sts_credentials_test.go",
         "internal/aws/sts_signature.go",
+        "internal/aws/support.go",
+        "internal/aws/support_settings.go",
+        "internal/aws/support_test.go",
         "internal/aws/worker_dynamodb.go",
         "internal/aws/worker_s3.go",
         "internal/aws/worker_sdk.go",
+        "internal/aws/worker_sdk_test.go",
         "internal/aws/worker_ssm.go",
         "internal/server/access.go",
         "internal/server/access_sdk.go",
@@ -60573,7 +60877,7 @@
         "VerifiedBeforeOutput",
         "UserReadAuthority"
       ],
-      "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation.",
+      "limits": "Models successful control operations, atomic template creation and removal by the operator or an explicitly authorized application, token expiry and grant revocation through application removal. Rejections stutter. The peer and caller identities, role assignment, credentials, read-back and private exclusive write are symbolic. A directory next to a simulator that completes an AWS Emulator also grants a permission when a request needs it, on behalf of the operator who starts both; that mode is outside of this model. Excludes transport and filesystem details, concurrency within a request, token bytes and cryptography, wall clocks, cardinality limits, reliable rollback, standalone role revocation, live cloud behavior and Go refinement. Reads of users, the organization and assignments, and invitations model the authorization predicate for an application only. They exclude query parsing, projection, the contents of the directory and the answers to an invitation.",
       "source_scope": [
         "cmd/simulator/entra_graph.go",
         "cmd/simulator/entra_graph_invitation_test.go",
@@ -60581,6 +60885,8 @@
         "cmd/simulator/local_identity_transport.go",
         "cmd/simulator/main.go",
         "internal/azure/entraclaims/identity.go",
+        "internal/azure/entragraph/consent.go",
+        "internal/azure/entragraph/consent_test.go",
         "internal/azure/entragraph/directory.go",
         "internal/azure/entragraph/graph.go",
         "internal/azure/entragraph/invitations.go",
@@ -60863,7 +61169,19 @@
         "internal/aws/sts_signature.go",
         "internal/server/access_sdk.go",
         "internal/aws/routed_role_wait_test.go",
-        "internal/aws/routed_role_test.go"
+        "internal/aws/routed_role_test.go",
+        "internal/aws/routed_principal.go",
+        "internal/aws/routed_principal_test.go",
+        "internal/aws/routed_relay.go",
+        "internal/aws/routed_relay_test.go",
+        "internal/aws/policy_conditions.go",
+        "internal/aws/policy_conditions_test.go",
+        "internal/aws/repeated_request.go",
+        "internal/aws/repeated_request_test.go",
+        "internal/aws/role_policies.go",
+        "internal/aws/stack_operations.go",
+        "internal/aws/stand_in_role.go",
+        "internal/aws/stand_in_role_test.go"
       ],
       "mutants": [
         {
@@ -61329,13 +61647,20 @@
       ],
       "limits": "Checks observed inventory, local opt-in and forwarding at discrete reconciliation boundaries. Assumes parsed inputs and classified requests. Excludes XML, TLS, socket scheduling, concurrent in-flight requests, polling delay and origin authorization.",
       "source_scope": [
-        "cmd/simulator/main.go",
+        "cmd/simulator/local_browser.go",
+        "cmd/simulator/local_browser_test.go",
         "cmd/simulator/local_sdk.go",
         "cmd/simulator/local_sdk_test.go",
-        "internal/aws/service_routes.go",
-        "internal/aws/service_routes_test.go",
+        "cmd/simulator/main.go",
+        "internal/aws/browser_endpoints.go",
+        "internal/aws/cloudfront_names.go",
+        "internal/aws/cloudfront_names_test.go",
         "internal/aws/cloudfront_viewers.go",
-        "internal/aws/cloudfront_viewers_test.go"
+        "internal/aws/cloudfront_viewers_test.go",
+        "internal/aws/provision/distribution.go",
+        "internal/aws/provision/distribution_test.go",
+        "internal/aws/service_routes.go",
+        "internal/aws/service_routes_test.go"
       ],
       "mutants": [
         {
@@ -61408,26 +61733,28 @@
         "GatewayInventory",
         "CredentialAdmission"
       ],
-      "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement.",
+      "limits": "Assumes validated signatures, canonical endpoint inventory and request classification. Excludes parsing, TLS, file races, concurrency, session issuance and implementation refinement. Connections of a browser to public hosts are outside this model: their listener reads only a host name, and Go tests cover the names that it refuses.",
       "source_scope": [
-        "cmd/simulator/local_identity_transport.go",
         "cmd/simulator/entra_saml.go",
         "cmd/simulator/entra_saml_test.go",
         "cmd/simulator/local_browser.go",
         "cmd/simulator/local_browser_test.go",
+        "cmd/simulator/local_identity_transport.go",
         "cmd/simulator/local_sdk.go",
         "internal/aws/browser_endpoints.go",
         "internal/aws/browser_endpoints_test.go",
+        "internal/aws/browser_outside.go",
+        "internal/aws/browser_outside_test.go",
+        "internal/aws/browserroute/exchange.go",
+        "internal/aws/browserroute/handler.go",
+        "internal/aws/browserroute/handler_test.go",
+        "internal/aws/cognitoidp/hosted_browserroute_test.go",
+        "internal/aws/cognitoidp/hosted_entra_email_test.go",
         "internal/aws/service_routes.go",
         "internal/azure/entraidp/fixture.go",
         "internal/azure/entraidp/interactive.go",
         "internal/azure/entraidp/interactive_test.go",
-        "internal/azure/entraidp/saml.go",
-        "internal/aws/browserroute/handler.go",
-        "internal/aws/browserroute/exchange.go",
-        "internal/aws/browserroute/handler_test.go",
-        "internal/aws/cognitoidp/hosted_browserroute_test.go",
-        "internal/aws/cognitoidp/hosted_entra_email_test.go"
+        "internal/azure/entraidp/saml.go"
       ],
       "mutants": [
         {
@@ -63721,8 +64048,11 @@
       "limits": "The finite model checks that refused, denied and failed writes change nothing, that pool members are existing sender IDs and a pool is never empty, that the sink holds only documented simulator destinations with their documented outcome and a sender ID of the destination's country within its bound, and that a feedback record fails exactly at the hour unless a status was put. It abstracts the HTTP wire, SQLite, client tokens, tags, pagination, quotas other than the sink bound, Region isolation and the console, which are exercised by native tests and SDK clients. It is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/sms_voice.go",
+        "internal/aws/catalog/sms_voice_events.go",
         "internal/aws/catalog/sms_voice_send.go",
         "internal/aws/catalog/sms_voice_test.go",
+        "internal/aws/sms_events.go",
+        "internal/aws/sms_events_test.go",
         "internal/aws/catalog/services_integration.go",
         "internal/aws/catalog/services_integration_test.go",
         "internal/aws/catalog/engine.go",
@@ -63951,11 +64281,16 @@
         "FailedWriteFrame",
         "ApiIsolation"
       ],
-      "limits": "The finite model checks that a resolver exists only on a field of the accepted schema of a live API and only with a data source, that a resolver without VTL templates stays on a Lambda data source, that a failed schema attempt keeps the accepted definition, that the status agrees with the stored definition, that deleting an API removes its schema, data source and resolver, that a denied or failed request changes nothing, and that a request changes only the API it names. It abstracts the HTTP wire, SQLite, the GraphQL schema language parser, pagination, Regions, the resolver bound and the console, which are exercised by native tests, the SDK fixture and the e2e script. The model has no GraphQL execution because the simulator has none. Bounded model checking is not an implementation proof.",
+      "limits": "The finite model checks that a resolver exists only on a field of the accepted schema of a live API and only with a data source, that a resolver without VTL templates stays on a Lambda data source, that a failed schema attempt keeps the accepted definition, that the status agrees with the stored definition, that deleting an API removes its schema, data source and resolver, that a denied or failed request changes nothing, and that a request changes only the API it names. It abstracts the HTTP wire, SQLite, the GraphQL schema language parser, pagination, Regions, the resolver bound and the console, which are exercised by native tests, the SDK fixture and the e2e script. The model has no API keys and no GraphQL execution; a native test sends queries through a local function. Bounded model checking is not an implementation proof.",
       "source_scope": [
         "internal/aws/catalog/appsync_sdl.go",
         "internal/aws/catalog/appsync_schema.go",
         "internal/aws/catalog/appsync_resolver.go",
+        "internal/aws/catalog/appsync_query.go",
+        "internal/aws/catalog/appsync_execute.go",
+        "internal/aws/catalog/appsync_traffic.go",
+        "internal/aws/appsync_target.go",
+        "internal/aws/appsync_target_test.go",
         "internal/aws/catalog/appsync_test.go",
         "internal/aws/catalog/services_network.go",
         "internal/aws/catalog/models/appsync.json",
@@ -65151,7 +65486,10 @@
         "internal/aws/catalog/efs.go",
         "internal/aws/catalog/efs_access.go",
         "internal/aws/catalog/efs_faults_test.go",
+        "internal/aws/catalog/efs_files.go",
+        "internal/aws/catalog/efs_files_test.go",
         "internal/aws/catalog/efs_mount.go",
+        "internal/aws/catalog/efs_policy.go",
         "internal/aws/catalog/efs_test.go",
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/models/efs.json",
@@ -66567,16 +66905,21 @@
         "RegionFrame",
         "SearchShowsStored"
       ],
-      "limits": "The finite model checks that an index exists only in a live domain and documents only in an index, that a recreated domain gets a new endpoint, that a denied request, a request to the endpoint of another creation and a document with an unmapped field change nothing, that a request leaves the other Region as it was, and that a search shows the stored documents of its own index. It abstracts the HTTP wire, SQLite transactions and triggers, the mapping contents, field types, text analysis, query matching, paging, limits, IAM policy evaluation and the console, which are exercised by native tests and the e2e script. Bounded model checking is not an implementation proof.",
+      "limits": "The finite model checks that an index exists only in a live domain and documents only in an index, that a recreated domain gets a new endpoint, that a denied request, a request to the endpoint of another creation and a document with an unmapped field change nothing, that a request leaves the other Region as it was, and that a search shows the stored documents of its own index. It abstracts the HTTP wire, SQLite transactions and triggers, the mapping contents, field types, text analysis, query matching, paging, limits, IAM policy evaluation and the console, which are exercised by native tests and the e2e script. It does not model OpenSearch Serverless: collections, their encryption, network and data access policies and the separation of the indexes of domains and collections are covered by native tests and the e2e script only. Bounded model checking is not an implementation proof.",
       "source_scope": [
         "internal/aws/catalog/opensearch.go",
+        "internal/aws/catalog/opensearch_collection.go",
         "internal/aws/catalog/opensearch_domain.go",
+        "internal/aws/catalog/opensearch_serverless.go",
+        "internal/aws/catalog/opensearch_serverless_test.go",
         "internal/aws/catalog/opensearch_test.go",
         "internal/aws/catalog/services_analytics.go",
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/models/opensearch.json",
+        "internal/aws/catalog/models/opensearchserverless.json",
         "internal/aws/catalog/selection.json",
         "test/e2e/catalog_fixtures/opensearch.json",
+        "test/e2e/catalog_fixtures/opensearchserverless.json",
         "test/e2e/opensearch_documents.py",
         "tools/console/src/opensearch.jsx",
         "tools/console/src/opensearch.mjs",
@@ -67199,6 +67542,7 @@
       ],
       "limits": "The finite model checks that only allowed attempts whose documented guard held change state (stop needs an available cluster with an instance, start a stopped cluster, delete an available cluster without instances, snapshots an available cluster, nothing changes instances of a stopping, stopped or starting cluster, only available snapshots are deleted), the snapshot quota and instance cap, the clock-evaluated stop span and automatic start, that snapshots outlive their cluster and that a final snapshot commits with its delete, and that a request for the peer Region changes nothing. It abstracts the RDS Query wire, SQLite, the instance status of a creating instance, tags, identifiers, the console, records stored by earlier releases and the pairing of an instance with a cluster of its own engine; the Go tests in internal/aws/catalog/docdb_lifecycle_test.go and neptune_lifecycle_test.go and the boto3 fixtures exercise those. A finite model is not a proof of the implementation.",
       "source_scope": [
+        "internal/aws/catalog/aurora_snapshot.go",
         "internal/aws/catalog/docdb_lifecycle.go",
         "internal/aws/catalog/docdb_lifecycle_test.go",
         "internal/aws/catalog/models/rds.json",
@@ -67804,13 +68148,15 @@
         "PositionBudget",
         "RegionIsolation"
       ],
-      "limits": "The finite model checks ENTER and EXIT events against the membership kept for the retention window after the latest update, forgetting deleted geofences, refusal without side effects, authorization, the event log and position budgets and Region isolation. Geometry is abstracted as the set of geofences that hold a position; polygon and circle containment, position filtering, paging, the HTTP wire, SQLite and the console are exercised by the Go tests in internal/aws/catalog/location_test.go and location_boundaries_test.go, the server test and the SDK script.",
+      "limits": "The finite model checks ENTER and EXIT events against the membership kept for the retention window after the latest update, forgetting deleted geofences, refusal without side effects, authorization, the event log and position budgets and Region isolation. Geometry is abstracted as the set of geofences that hold a position; polygon and circle containment, position filtering, paging, the HTTP wire, SQLite and the console are exercised by the Go tests in internal/aws/catalog/location_test.go and location_boundaries_test.go, the server test and the SDK script. Place search over the operator's places is not modelled; internal/aws/catalog/location_places_test.go exercises it.",
       "source_scope": [
         "internal/aws/catalog/location_geofence.go",
         "internal/aws/catalog/location_geometry.go",
+        "internal/aws/catalog/location_places.go",
         "internal/aws/catalog/location_tracker.go",
         "internal/aws/catalog/location_test.go",
         "internal/aws/catalog/location_boundaries_test.go",
+        "internal/aws/catalog/location_places_test.go",
         "internal/aws/catalog/models/location.json",
         "internal/aws/catalog/services_network.go",
         "internal/aws/catalog/selection.json",
@@ -69505,6 +69851,9 @@
       "source_scope": [
         "internal/aws/catalog/devicefarm_pool.go",
         "internal/aws/catalog/devicefarm_pool_test.go",
+        "internal/aws/catalog/devicefarm_runs.go",
+        "internal/aws/catalog/devicefarm_runs_test.go",
+        "internal/aws/catalog/devicefarm_uploads.go",
         "internal/aws/catalog/models/devicefarm.json",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/services_network.go",
@@ -70273,11 +70622,15 @@
         "DeniedChangesNothing",
         "RegionIsolation"
       ],
-      "limits": "The finite model checks authorization before any change, the fleet and compute quotas, removal of computes with their fleet, builds only from readable storage and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation, the S3 object store, pagination and the console, which are exercised by the Go tests in internal/aws/catalog/gamelift_hosting_test.go and internal/aws/gamelift_s3_test.go and by test/e2e/gamelift_hosting.py.",
+      "limits": "The finite model checks authorization before any change, the fleet and compute quotas, removal of computes with their fleet, builds only from readable storage and Region isolation. It abstracts the HTTP wire, SQLite, IAM policy evaluation, the S3 object store, pagination and the console, which are exercised by the Go tests in internal/aws/catalog/gamelift_hosting_test.go and internal/aws/gamelift_s3_test.go and by test/e2e/gamelift_hosting.py. It does not model game sessions, player sessions or the operator reports of game server processes; the constraints of their tables and internal/aws/catalog/gamelift_sessions_test.go cover them.",
       "source_scope": [
         "internal/aws/catalog/gamelift_hosting.go",
         "internal/aws/catalog/gamelift_fleets.go",
+        "internal/aws/catalog/gamelift_sessions.go",
+        "internal/aws/catalog/gamelift_search.go",
+        "internal/aws/catalog/gamelift_processes.go",
         "internal/aws/catalog/gamelift_hosting_test.go",
+        "internal/aws/catalog/gamelift_sessions_test.go",
         "internal/aws/catalog/services_edge.go",
         "internal/aws/catalog/models/gamelift.json",
         "internal/aws/catalog/selection.json",
@@ -70448,11 +70801,13 @@
         "LegacyStays",
         "InstanceBound"
       ],
-      "limits": "The finite model checks authorization before mutation, atomic refusals, Region isolation, the Data API preconditions, deleting a cluster only without instances, SQL data removed with its cluster, snapshots of available clusters, records of an earlier release that are never promoted, and the instance bound. It abstracts the HTTP wire, SQLite, the SQL grammar, secrets and the console, which are exercised by the Go tests, the SDK fixtures and the console unit test; it is not a proof of the implementation.",
+      "limits": "The finite model checks authorization before mutation, atomic refusals, Region isolation, the Data API preconditions, deleting a cluster only without instances, SQL data removed with its cluster, snapshots of available clusters, records of an earlier release that are never promoted, and the instance bound. It does not model the SQL data a snapshot holds, its copy, a restore or a final snapshot. It abstracts the HTTP wire, SQLite, the SQL grammar, secrets and the console, which are exercised by the Go tests, the SDK fixtures and the console unit test; it is not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/aurora_lifecycle.go",
         "internal/aws/catalog/aurora_data.go",
         "internal/aws/catalog/aurora_sql.go",
+        "internal/aws/catalog/aurora_snapshot.go",
+        "internal/aws/catalog/aurora_snapshot_test.go",
         "internal/aws/catalog/aurora_test.go",
         "internal/aws/aurora_data_secret.go",
         "internal/aws/aurora_data_secret_test.go",
@@ -71196,10 +71551,16 @@
         "AssociationCount",
         "PeerFrame"
       ],
-      "limits": "The finite model checks that a live firewall always uses an existing policy, the per-Region firewall quota, that a denied, stale, foreign-Region or guarded request changes nothing, the three protection flags and their TRUE defaults, the read-time association count and peer Region isolation. It abstracts the HTTP wire, SQLite, tags, descriptions, subnet identifiers and the console, which are exercised by the Go tests and the boto3 script. It models no packet path, since the simulator inspects no traffic, and is not a proof of the implementation.",
+      "limits": "The finite model checks that a live firewall always uses an existing policy, the per-Region firewall quota, that a denied, stale, foreign-Region or guarded request changes nothing, the three protection flags and their TRUE defaults, the read-time association count and peer Region isolation. It abstracts the HTTP wire, SQLite, tags, descriptions, subnet identifiers and the console, which are exercised by the Go tests and the boto3 script. It does not model the local evaluation of stored rules, the endpoints, the alert log or the filter for requests to a load balancer, and is not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/network_firewall.go",
+        "internal/aws/catalog/network_firewall_endpoints.go",
+        "internal/aws/catalog/network_firewall_evaluate.go",
+        "internal/aws/catalog/network_firewall_evaluate_test.go",
+        "internal/aws/catalog/network_firewall_logging.go",
+        "internal/aws/catalog/network_firewall_rules.go",
         "internal/aws/catalog/network_firewall_test.go",
+        "internal/aws/catalog/network_firewall_traffic.go",
         "internal/aws/catalog/services_engine2.go",
         "internal/aws/catalog/services_engine2_test.go",
         "internal/aws/catalog/models/network-firewall.json",
@@ -71370,7 +71731,7 @@
         "ServersNamed",
         "RefusedFrame"
       ],
-      "limits": "The finite model checks that servers belong only to live applications, the per-application quota, that only disconnected servers are archived, that no server becomes launchable, unique user-provided IDs, and that a denied or failing import row or a refused request writes nothing. It abstracts the CSV format, waves, launch and replication configurations, tags, IAM per resource, Regions, pagination, idempotency tokens and the console, which the Go tests in mgn_servers_test.go, the fixture and the boto3 script exercise. It is a bounded model, not a proof of the implementation.",
+      "limits": "The finite model checks that servers belong only to live applications, the per-application quota, that only disconnected servers are archived, that no server without reported disks becomes launchable, unique user-provided IDs, and that a denied or failing import row or a refused request writes nothing. It abstracts the CSV format, waves, launch and replication configurations, tags, IAM per resource, Regions, pagination, idempotency tokens and the console, which the Go tests in mgn_servers_test.go, the fixture and the boto3 script exercise. Servers whose disks the team operator reported, and their launch jobs, are outside the model. It is a bounded model, not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/mgn_servers.go",
         "internal/aws/catalog/mgn_import.go",
@@ -71378,6 +71739,7 @@
         "internal/aws/catalog/services_migration.go",
         "internal/aws/catalog/services_migration_test.go",
         "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/source_servers.go",
         "internal/aws/catalog/openapi.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/models/mgn.json",
@@ -71497,7 +71859,7 @@
         "DeleteOnlyWhenIdle",
         "PurgeOnlyExpired"
       ],
-      "limits": "The finite model checks the derived task lifecycle (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation.",
+      "limits": "The finite model checks the derived lifecycle of a task that the simulator cannot run (PROVISIONING then TaskFailedToStart, or UserInitiated before it), tag removal on StopTask, desiredCount 0 services, refusals that change nothing, the DeleteCluster guard and purging only expired tasks. It leaves out the tasks that run in the contained interpreter (PENDING, RUNNING and their ends) and abstracts Regions, client tokens, capacity provider assignment, pagination, IAM evaluation, SQLite, the HTTP wire and the console, which the Go tests, the catalog fixture and the console unit test exercise. A bounded model is not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/ecs_workload.go",
         "internal/aws/catalog/ecs_tasks.go",
@@ -71522,7 +71884,9 @@
         "tools/console/bundle-digests.json",
         "tools/console/bundle-inputs.json",
         "internal/aws/catalog/ecs_workload_refusals_test.go",
-        "internal/aws/catalog/ecs_workload_faults_test.go"
+        "internal/aws/catalog/ecs_workload_faults_test.go",
+        "internal/aws/catalog/ecs_worker.go",
+        "internal/aws/catalog/ecs_worker_test.go"
       ],
       "mutants": [
         {
@@ -72820,11 +73184,13 @@
       "id": "MediaConnectFlows",
       "model": "formal/MediaConnectFlows.tla",
       "config": "formal/MediaConnectFlows.cfg",
-      "bounds": "Two flow slots in the request Region and one peer-Region flow, four sources, two outputs, a flow quota of one (the documented default is 20), two sources per flow (documented), one output per flow (the documented quota is 50), three authorization decisions for the main action and for the dependent actions, StartFlow, failover primary selection and flow deletion with children.",
+      "bounds": "Two flow slots in the request Region and one peer-Region flow, four sources, two outputs, a flow quota of one (the documented default is 20), two sources per flow (documented), one output per flow (the documented quota is 50), three authorization decisions for the main action and for the dependent actions, StartFlow, StopFlow, failover primary selection and flow deletion with children.",
       "properties": [
         "TypeOK",
         "RefusedChangesNothing",
         "NeverStarted",
+        "NeverActive",
+        "OnlyStoppedFlowsAreDeleted",
         "ChildrenHaveLiveFlow",
         "SourceBounds",
         "OutputLimit",
@@ -72832,7 +73198,7 @@
         "PrimaryIsSource",
         "RegionIsolation"
       ],
-      "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that no flow leaves STANDBY because StartFlow is not served, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it.",
+      "limits": "The finite model checks authorization before change including the dependent actions of CreateFlow and DeleteFlow, refused-request frames, that a flow that was not started, or was stopped, is in STANDBY, that no flow is ever ACTIVE because no media transport exists, that only a stopped flow is deleted, that sources and outputs belong to a live flow, the source, output and flow quotas, that the failover primary is a source of its flow and Region isolation. It abstracts member validation, protocols, ports, addresses, tags, maintenance windows, pagination, the HTTP wire, SQLite and the console, which are exercised by the Go tests in internal/aws/catalog/mediaconnect_flows_test.go, the boto3 fixture and the console unit test. It does not prove that the implementation refines it.",
       "source_scope": [
         "internal/aws/catalog/mediaconnect_flows.go",
         "internal/aws/catalog/mediaconnect_flows_test.go",
@@ -72908,11 +73274,33 @@
           "expect_invariant": "RefusedChangesNothing"
         },
         {
-          "id": "StartFlowServed",
+          "id": "StartFlowClaimsActive",
           "edits": [
             {
-              "old": "Commit(d, FALSE, d, FALSE, FALSE,",
-              "new": "Commit(d, FALSE, d, FALSE, Local(f) /\\ Live(f),",
+              "old": "status' = [status EXCEPT ![f] = \"ERROR\"]",
+              "new": "status' = [status EXCEPT ![f] = \"ACTIVE\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NeverActive"
+        },
+        {
+          "id": "DeleteStartedFlow",
+          "edits": [
+            {
+              "old": "Local(f) /\\ Live(f) /\\ status[f] = \"STANDBY\",",
+              "new": "Local(f) /\\ Live(f),",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OnlyStoppedFlowsAreDeleted"
+        },
+        {
+          "id": "StopFlowKeepsError",
+          "edits": [
+            {
+              "old": "       /\\ status' = [status EXCEPT ![f] = \"STANDBY\"]",
+              "new": "       /\\ status' = status",
               "count": 1
             }
           ],
@@ -73933,8 +74321,11 @@
       "source_scope": [
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/models/omics.json",
+        "internal/aws/catalog/omics_readsets.go",
+        "internal/aws/catalog/omics_readsets_test.go",
         "internal/aws/catalog/omics_references.go",
         "internal/aws/catalog/omics_references_test.go",
+        "internal/aws/catalog/omics_workflows.go",
         "internal/aws/catalog/openapi.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/services_health.go",
@@ -74661,9 +75052,13 @@
         "RefusedFrame",
         "LiveIsSettledTarget"
       ],
-      "limits": "The finite model checks that versions only grow within the quota, that DEFAULT follows the latest version, that endpoints point only at stored READY versions and serve their target once settled, that the workload identity lives exactly as long as the runtime, that deletion leaves no endpoint or version and that a refused request changes nothing. It abstracts runtime configuration, names and IDs, client tokens, tags, lists and paging, Regions and accounts, the dependent IAM checks, the 2-second clock, the HTTP wire, SQLite and the console, which the native Go tests, the boto3 fixture, the hand-run script and the console helper test exercise; no agent is run and no session exists. It does not prove that the implementation refines it.",
+      "limits": "The finite model checks that versions only grow within the quota, that DEFAULT follows the latest version, that endpoints point only at stored READY versions and serve their target once settled, that the workload identity lives exactly as long as the runtime, that deletion leaves no endpoint or version and that a refused request changes nothing. It abstracts runtime configuration, names and IDs, client tokens, tags, lists and paging, Regions and accounts, the dependent IAM checks, the 2-second clock, the HTTP wire, SQLite and the console, which the native Go tests, the boto3 fixture, the hand-run script and the console helper test exercise; runs of agents, their code, their sessions and deployments that fail (CREATE_FAILED and UPDATE_FAILED, where DEFAULT keeps its live version) are outside the model. It does not prove that the implementation refines it.",
       "source_scope": [
+        "internal/aws/agentcore_run.go",
+        "internal/aws/agentcore_adapter.py",
         "internal/aws/catalog/agentcore_runtime.go",
+        "internal/aws/catalog/agentcore_sessions.go",
+        "internal/aws/catalog/agentcore_sessions_test.go",
         "internal/aws/catalog/agentcore_tags.go",
         "internal/aws/catalog/agentcore_test.go",
         "internal/aws/catalog/agentcore_boundaries_test.go",
@@ -74672,7 +75067,9 @@
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/selection.json",
         "internal/aws/catalog/models/bedrock-agentcore-control.json",
+        "internal/aws/catalog/models/bedrock-agentcore.json",
         "test/e2e/catalog_fixtures/bedrock-agentcore-control.json",
+        "test/e2e/catalog_fixtures/bedrock-agentcore.json",
         "test/e2e/agentcore_runtimes.py",
         "formal/AgentCoreRuntimeLifecycle.tla",
         "formal/AgentCoreRuntimeLifecycle.cfg"
@@ -75855,6 +76252,8 @@
         "cmd/simulator/main_test.go",
         "go.mod",
         "go.sum",
+        "internal/aws/default_delegation.cedar",
+        "internal/aws/default_delegation_browser.cedar",
         "internal/aws/delegation/policy.go",
         "internal/aws/delegation/policy_test.go",
         "internal/aws/delegation/syntax.go",
@@ -75865,7 +76264,8 @@
         "internal/aws/delegation_routes.go",
         "internal/aws/delegation_routes_test.go",
         "internal/aws/provision/template.go",
-        "internal/aws/service_routes.go"
+        "internal/aws/service_routes.go",
+        "internal/aws/signing_names.go"
       ],
       "mutants": [
         {
@@ -75981,11 +76381,12 @@
         "DenyReason",
         "CodeReplaced"
       ],
-      "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML.",
+      "limits": "Abstract decisions of the directory-wide issuer. A code that a parallel sign-in used stays valid for a form that was open at that time. This is intended and is not a violation here. The browser cookie, the number of attempts, form eviction, local addresses for public reply URLs, name formats, claims mapping, the unchecked request signature, XML, TLS, SQLite, cryptography and Go refinement are outside this model. Directory ownership, certificate issuance and policies are covered by EntraDirectorySAML. The model has one kind of proof, the login code. A password with a one-time code of an authenticator takes its place, and the check of both is outside this model.",
       "source_scope": [
         "cmd/simulator/entra_graph.go",
         "cmd/simulator/entra_graph_signin.go",
         "cmd/simulator/entra_graph_signin_test.go",
+        "cmd/simulator/neighbours_test.go",
         "internal/azure/entragraph/directory.go",
         "internal/azure/entragraph/graph.go",
         "internal/azure/entragraph/saml.go",
@@ -75993,6 +76394,10 @@
         "internal/azure/entragraph/settings_test.go",
         "internal/azure/entragraph/state.go",
         "internal/azure/entragraph/templates.go",
+        "internal/azure/entraidp/interactive.html",
+        "internal/azure/entraidp/interactive_view.go",
+        "internal/azure/entraidp/member.go",
+        "internal/azure/entraidp/member_test.go",
         "internal/azure/entraidp/message.go",
         "internal/azure/entraidp/reply.go",
         "internal/azure/entraidp/tenant.go",
@@ -76268,7 +76673,7 @@
         "RefusedAfterRestore",
         "ChoiceStays"
       ],
-      "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded.",
+      "limits": "Abstract single sign-in. XML signatures, assertion checks, attribute mapping, trigger events, the owner's sign-in page, the lock that keeps other callers of the simulator away, timeouts and the request limit are symbolic. That the user stays the same one during a sign-in is assumed: the code reads the identity again before each group of changes. Which user of the pool belongs to the identity, and the link of an invited user after the trigger, are outside of this model. Callers that reach the AWS Emulator directly, a change that the operator makes during a sign-in, liveness of the restoration, cryptographic proofs, Go refinement, real cloud behavior and single sign-out are excluded.",
       "source_scope": [
         "cmd/simulator/local_browser.go",
         "cmd/simulator/local_browser_test.go",
@@ -76276,8 +76681,12 @@
         "cmd/simulator/main.go",
         "internal/aws/browser_endpoints.go",
         "internal/aws/browserroute/handler.go",
+        "internal/aws/cognitoidp/federated_claims.go",
+        "internal/aws/cognitoidp/federated_claims_test.go",
         "internal/aws/cognitoidp/federated_import.go",
         "internal/aws/cognitoidp/federated_import_test.go",
+        "internal/aws/cognitoidp/federated_link.go",
+        "internal/aws/cognitoidp/federated_link_test.go",
         "internal/aws/cognitoidp/federated_logout.go",
         "internal/aws/cognitoidp/federated_signin.go",
         "internal/aws/cognitoidp/federated_signin_test.go",
@@ -76456,33 +76865,93 @@
       ],
       "limits": "Abstract request preparation and one custom resource exchange. The emulator verifies the forwarded signature again and evaluates the caller's own permissions. Template parsing, the seal of the original text, intrinsic evaluation, ARN lookups, archive contents, the files and permission checks of a bucket deployment, queue redelivery, transport and stack ordering are symbolic. Excludes concurrency, restarts, update and rollback order, cryptographic proofs, Go refinement and real cloud behavior.",
       "source_scope": [
+        "cmd/simulator/build_flags.go",
+        "cmd/simulator/function_container_test.go",
         "cmd/simulator/main.go",
+        "internal/aws/build_tasks.go",
+        "internal/aws/build_tasks_test.go",
+        "internal/aws/function_containers.go",
+        "internal/aws/function_containers_test.go",
+        "internal/aws/function_egress.go",
+        "internal/aws/function_egress_test.go",
+        "internal/aws/function_environment.go",
+        "internal/aws/function_runtime.go",
+        "internal/aws/function_runtime_test.go",
+        "internal/aws/function_source.go",
+        "internal/aws/function_source_test.go",
+        "internal/aws/policy_conditions.go",
+        "internal/aws/policy_conditions_test.go",
+        "internal/aws/provision/api_resource.go",
+        "internal/aws/provision/api_resource_test.go",
         "internal/aws/provision/bucket_deployment.go",
         "internal/aws/provision/bucket_deployment_test.go",
         "internal/aws/provision/content_types.txt",
+        "internal/aws/provision/distribution.go",
+        "internal/aws/provision/distribution_test.go",
         "internal/aws/provision/fault.go",
+        "internal/aws/provision/function_image.cjs",
+        "internal/aws/provision/function_image.go",
+        "internal/aws/provision/function_image_test.go",
+        "internal/aws/provision/idle_layer.go",
+        "internal/aws/provision/idle_layer_test.go",
         "internal/aws/provision/node.go",
         "internal/aws/provision/node_compat.cjs",
+        "internal/aws/provision/node_crypto.cjs",
+        "internal/aws/provision/node_egress.cjs",
+        "internal/aws/provision/node_fetch.cjs",
+        "internal/aws/provision/node_stream.cjs",
         "internal/aws/provision/node_test.go",
+        "internal/aws/provision/node_web_streams.cjs",
         "internal/aws/provision/pydantic_core.py",
         "internal/aws/provision/python.go",
         "internal/aws/provision/python_pkgutil.py",
+        "internal/aws/provision/python_runtime.py",
         "internal/aws/provision/python_test.go",
+        "internal/aws/provision/senders.go",
+        "internal/aws/provision/state_machine.go",
+        "internal/aws/provision/state_machine_test.go",
+        "internal/aws/provision/subject.go",
+        "internal/aws/provision/subject_test.go",
         "internal/aws/provision/template.go",
         "internal/aws/provision/template_test.go",
+        "internal/aws/provision/values.go",
+        "internal/aws/provision/web_acl.go",
+        "internal/aws/provision/web_acl_test.go",
         "internal/aws/provision_channel.go",
         "internal/aws/provision_deployment.go",
         "internal/aws/provision_deployment_test.go",
+        "internal/aws/provision_paths_test.go",
+        "internal/aws/provision_permissions_test.go",
         "internal/aws/provision_requests_test.go",
         "internal/aws/provision_stacks.go",
         "internal/aws/provision_stacks_test.go",
+        "internal/aws/provision_starter.go",
+        "internal/aws/provision_starter_test.go",
+        "internal/aws/provision_url.go",
+        "internal/aws/provision_url_test.go",
+        "internal/aws/provision_web_acl.go",
+        "internal/aws/provision_web_acl_test.go",
+        "internal/aws/provision_web_acl_update_test.go",
+        "internal/aws/publiclayer/layer.go",
+        "internal/aws/publiclayer/layer_test.go",
+        "internal/aws/publiclayer/layers.json",
+        "internal/aws/registry.go",
+        "internal/aws/registry_layers.go",
+        "internal/aws/registry_layers_test.go",
+        "internal/aws/registry_test.go",
+        "internal/aws/role_calls.go",
+        "internal/aws/role_calls_test.go",
         "internal/aws/role_policies.go",
         "internal/aws/role_policies_test.go",
         "internal/aws/routed_role.go",
         "internal/aws/routed_role_test.go",
         "internal/aws/routed_role_wait_test.go",
         "internal/aws/routed_stacks.go",
-        "internal/aws/service_routes.go"
+        "internal/aws/service_routes.go",
+        "internal/aws/stack_operations.go",
+        "internal/aws/stand_in_role.go",
+        "internal/aws/stand_in_role_test.go",
+        "tools/aws-public-layers/catalog.py"
       ],
       "mutants": [
         {
@@ -76715,6 +77184,235 @@
             }
           ],
           "expect_invariant": "ServedStack"
+        }
+      ]
+    },
+    {
+      "id": "GCPServiceOperations",
+      "model": "formal/GCPServiceOperations.tla",
+      "config": "formal/GCPServiceOperations.cfg",
+      "bounds": "One team database with two generations of one name, each of one of four kinds: its create operation ends at once, waits for something that the simulator does not have, is work for the one worker, or is an import that reads a file between two checks of the name and may fail. Four requests, three runs and two stops at any point. A transaction has two writes and at most one is open. The worker may miss that the commit of a finished run succeeded.",
+      "properties": [
+        "TypeOK",
+        "OneResource",
+        "RefusedUnchanged",
+        "OperationWithState",
+        "AcceptedWorkKept",
+        "WaitingEndsWithTarget",
+        "NoFalseSuccess",
+        "FailedImportStoresNothing",
+        "ResultWithFinalState",
+        "ResultOnce"
+      ],
+      "limits": "Abstract states only. Permission before existence, the frame of a refusal and two separate databases are in CatalogResourceLifecycle. Not covered: names, quotas, queue order, priorities, several tasks of a Batch job, the number of retries, the four runs of a Dataflow job, the removal of old operations, progress (no liveness), an import that replaces an image, two imports at once, the isolation of the guest, SQL, HTTP and refinement to Go. A BigQuery query and a change that ends at once are the kind stored; the writes of a transaction beyond two are not distinguished. The tests in source_scope and the browser check exercise the same rules on the real code.",
+      "source_scope": [
+        "internal/gcp/batch/batch_test.go",
+        "internal/gcp/batch/http.go",
+        "internal/gcp/batch/store.go",
+        "internal/gcp/batch/worker.go",
+        "internal/gcp/bigquery/bigquery_test.go",
+        "internal/gcp/bigquery/jobs.go",
+        "internal/gcp/bigtable/admin.go",
+        "internal/gcp/bigtable/bigtable_test.go",
+        "internal/gcp/bigtable/store.go",
+        "internal/gcp/catalog/apis_lustre.go",
+        "internal/gcp/catalog/apis_lustre_test.go",
+        "internal/gcp/catalog/edges_test.go",
+        "internal/gcp/catalog/engine.go",
+        "internal/gcp/catalog/flat.go",
+        "internal/gcp/catalog/semantics.go",
+        "internal/gcp/catalog/storage_faults_test.go",
+        "internal/gcp/catalog/store.go",
+        "internal/gcp/cloudsql/cloudsql_test.go",
+        "internal/gcp/cloudsql/store.go",
+        "internal/gcp/dataflow/dataflow_test.go",
+        "internal/gcp/dataflow/jobs.go",
+        "internal/gcp/dataflow/worker.go",
+        "internal/gcp/earthengine/assets.go",
+        "internal/gcp/earthengine/earthengine_test.go",
+        "internal/gcp/earthengine/imports.go",
+        "internal/gcp/internal/retention/retention.go",
+        "internal/gcp/internal/retention/retention_test.go",
+        "internal/gcp/mediacdn/mediacdn_test.go",
+        "internal/gcp/mediacdn/store.go",
+        "test/e2e/gcp_services_browser.py"
+      ],
+      "mutants": [
+        {
+          "id": "WriteBeforeCommit",
+          "edits": [
+            {
+              "old": "db' = db (* nothing is visible before the commit *)",
+              "new": "db' = First(db, verb, id, kind)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OperationWithState"
+        },
+        {
+          "id": "RollbackKeepsFirstWrite",
+          "edits": [
+            {
+              "old": "db' = db (* rollback *)",
+              "new": "db' = tx.db",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RefusedUnchanged"
+        },
+        {
+          "id": "AcceptWithoutStoredWork",
+          "edits": [
+            {
+              "old": "!.work[id] = \"pending\"]\n    [] verb = \"delete\"",
+              "new": "!.work[id] = \"none\"]\n    [] verb = \"delete\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AcceptedWorkKept"
+        },
+        {
+          "id": "StopLosesQueue",
+          "edits": [
+            {
+              "old": "db' = db (* a stop *)",
+              "new": "db' = [db EXCEPT !.work = [i \\in IDs |-> IF @[i] = \"pending\" THEN \"none\" ELSE @[i]]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AcceptedWorkKept"
+        },
+        {
+          "id": "CreateWaitsForDeletedTarget",
+          "edits": [
+            {
+              "old": "!.create[id] = IF @ = \"waiting\" THEN \"withdrawn\" ELSE @",
+              "new": "!.create[id] = @",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WaitingEndsWithTarget"
+        },
+        {
+          "id": "DeleteLeavesQueuedWork",
+          "edits": [
+            {
+              "old": "!.work[id] = IF @ = \"pending\" THEN \"cancelled\" ELSE @",
+              "new": "!.work[id] = @",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WaitingEndsWithTarget"
+        },
+        {
+          "id": "DeletionNeverEnds",
+          "edits": [
+            {
+              "old": "verb = \"finish\" -> IF d.row[id] = \"deleting\"",
+              "new": "verb = \"finish\" -> IF FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "WaitingEndsWithTarget"
+        },
+        {
+          "id": "ReportWaitingAsDone",
+          "edits": [
+            {
+              "old": "!.create[id] = \"waiting\"]",
+              "new": "!.create[id] = \"done\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoFalseSuccess"
+        },
+        {
+          "id": "ImportChecksOnce",
+          "edits": [
+            {
+              "old": "IF Free (* checked again *)",
+              "new": "IF TRUE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneResource"
+        },
+        {
+          "id": "ImportWithoutOperation",
+          "edits": [
+            {
+              "old": "[d EXCEPT !.create[id] = \"done\"] (* with the resource *)",
+              "new": "d",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OperationWithState"
+        },
+        {
+          "id": "FailedImportStoresResource",
+          "edits": [
+            {
+              "old": "!.row[id] = \"failed\"] (* no resource *)",
+              "new": "!.row[id] = \"live\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedImportStoresNothing"
+        },
+        {
+          "id": "FailedImportIsDone",
+          "edits": [
+            {
+              "old": "!.create[id] = \"failed\"]",
+              "new": "!.create[id] = \"done\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedImportStoresNothing"
+        },
+        {
+          "id": "RunWritesResult",
+          "edits": [
+            {
+              "old": "db' = db (* a run writes nothing *)",
+              "new": "db' = [db EXCEPT !.result[guest] = @ + 1]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResultWithFinalState"
+        },
+        {
+          "id": "InterruptedRunIsDone",
+          "edits": [
+            {
+              "old": "end \\in {\"pending\", \"failed\"}",
+              "new": "end \\in {\"pending\", \"done\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResultWithFinalState"
+        },
+        {
+          "id": "RunEndedWorkAgain",
+          "edits": [
+            {
+              "old": "db.work[id] \\in {\"pending\"}",
+              "new": "db.work[id] \\in {\"pending\", \"done\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResultWithFinalState"
+        },
+        {
+          "id": "RecordEndTwice",
+          "edits": [
+            {
+              "old": "db.work[guest] = \"running\" (* the end is not recorded yet *)",
+              "new": "db.work[guest] \\in {\"running\", \"done\"}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ResultOnce"
         }
       ]
     }

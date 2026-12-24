@@ -201,6 +201,8 @@ import AppStreamAppBlockForm from './appstream-app-block.jsx';
 import ResourceGroupMembers from './resource-group-members.jsx';
 import BudgetUsage from './budget-usage.jsx';
 import BatchJobDefinitionForm from './batch-job-definition-form.jsx';
+import BatchQueueEnvironments,{BatchQueueForm} from './batch-queue-environments.jsx';
+import {batchQueuePanel} from './batch-queue-environments.mjs';
 import {batchDefinitionARN,batchDefinitionOperations,isBatchJobDefinition} from './batch-job-definitions.mjs';
 import CodeCommitContent from './codecommit-content.jsx';
 import CodePipelineStages from './codepipeline-stages.jsx';
@@ -270,7 +272,7 @@ import KinesisVideoRetention from './kinesis-video-retention.jsx';
 import {isKinesisVideoRetention,kinesisRetentionEdit,kinesisRetentionUpdate} from './kinesis-video-retention.mjs';
 import {appStreamAppBlockDetailInput,isAppStreamAppBlock} from './appstream-app-block.mjs';
 import {decodeQuery,queryBody} from './catalog-query.mjs';
-import {ancestorInput,catalogAncestry,example,fromWire,parseComplex,parseTagLines,tagPairs,tagShape,tagValue,toWire} from './catalog-input.mjs';
+import {ancestorInput,catalogAncestry,catalogParent,example,fromWire,parseComplex,parseTagLines,tagPairs,tagShape,tagValue,toWire} from './catalog-input.mjs';
 import {humanize,matches,phrase,pickColumns,plural,tableShape} from './catalog-names.mjs';
 import BreadcrumbGroup from '@cloudscape-design/components/breadcrumb-group';
 import ColumnLayout from '@cloudscape-design/components/column-layout';
@@ -356,6 +358,12 @@ export function formMembers(op,skip){
  return (op?.members||[]).filter(m=>!skip.has(m.name)&&(SCALARS.includes(m.type)||m.type==='list'&&m.element==='string'||!!m.shape));
 }
 
+// offeredMembers are the members that decide what the deletion of this item
+// does (for example whether it takes a final backup), as its operation offers.
+export function offeredMembers(op,item){
+ return (op?.members||[]).filter(m=>op.offer?.includes(m.name)&&item?.[m.name]);
+}
+
 // control names how a member is edited.
 export function control(service,member){
  if(member.shape)return tagShape(service?.inputShapes,member.shape)?'tags':'json';
@@ -396,6 +404,15 @@ export function resourceARN(service,resource,value,region){
  return resource.arnTemplate.replaceAll('{partition}','aws').replaceAll('{region}',service.global?'':region).replaceAll('{account}',service.account).replaceAll('{name}',name??id).replaceAll('{id}',id);
 }
 
+// tagTarget is the identity a tag operation takes: the resource's ARN, or the
+// ID or name that its lookup member's official pattern accepts.
+export function tagTarget(service,resource,value,region,op){
+ const values=[resourceARN(service,resource,value,region),value?.[resource.idWire],value?.[resource.nameWire]].filter(Boolean);
+ const member=(op.members||[]).find(m=>m.name===op.lookup);
+ if(member?.pattern){try{const re=new RegExp('^(?:'+member.pattern+')$');const hit=values.find(v=>re.test(String(v)));if(hit!==undefined)return hit}catch{/* An RE2-only pattern keeps the ARN. */}}
+ return values[0]||'';
+}
+
 const isScalar=v=>v===null||['string','number','boolean'].includes(typeof v);
 const display=v=>typeof v==='number'&&v>1e9&&v<1e11?new Date(v*1000).toISOString():Array.isArray(v)?v.join(', '):String(v);
 
@@ -421,7 +438,7 @@ function resourceGroupDetail(service, resource, detail, region) {
 
 export function catalogResource(service,kind){
  const resources=service?.resources||[];
- const selected=kind||(service?.model==='appstream'?'appBlock':'');
+ const selected=kind||(service?.model==='mq'?'broker':service?.model==='appstream'?'appBlock':'');
  return resources.find(r=>r.kind===selected)||resources[0];
 }
 
@@ -478,6 +495,9 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  const [selected,setSelected]=useState(null),[editing,setEditing]=useState(null),[fieldErrors,setFieldErrors]=useState({}),[tagForm,setTagForm]=useState({key:'',value:''});
  const [chosen,setChosen]=useState([]),[filter,setFilter]=useState(''),[pager,setPager]=useState({tokens:[''],index:0}),[scope,setScope]=useState({});
  const [deregisterTarget,setDeregisterTarget]=useState(null);
+ // The queue that the form created last, and whether the panel of the queues
+ // holds an order that is not saved. Leaving the panel would drop it.
+ const [createdQueue,setCreatedQueue]=useState(''),[queueDraft,setQueueDraft]=useState(false);
  const [pipelineRead,setPipelineRead]=useState(null),pipelineList=useRef(null),pipelineScopeRef=useRef(null);
  const revision=useRef(0),currentNamedAuthority=useRef(null);
  // The work of the service's own panel, a read or a write, keeps the picker and
@@ -485,7 +505,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  // resource tab moves, so only a write of this view holds the tabs. A service
  // with two panels shares one flag, which the panel that ends first clears; a
  // write of the other one is still held.
- const busy=writing||panelPending||held;
+ const busy=writing||panelPending||held||queueDraft;
  const onPanelPending=useCallback(value=>{panelBusy.current=value;if(alive.current)setPanelPending(value);settle()},[settle]);
  const service=namedReady?(services||[]).find(s=>s.model===model):undefined;
  const namedTable=initialTimestreamTable==='table'&&model===initialTimestreamModel&&kind==='table';
@@ -505,14 +525,14 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   const owner=beginCatalogWrite();setBusy(true);
   return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)};
  }
- const appBlock=isAppStreamAppBlock(service,resource),batchDefinition=isBatchJobDefinition(service,resource);
+ const appBlock=isAppStreamAppBlock(service,resource),batchDefinition=isBatchJobDefinition(service,resource),batchQueue=batchQueuePanel(service,resource);
  const batchOperations=batchDefinitionOperations(service,resource);
  const batchARN=item=>batchDefinitionARN(service,resource,item,region);
  const deregisterARN=item=>batchOperations.deregister&&batchOperations.describe&&item?.status==='ACTIVE'?batchARN(item):'';
- const parentResource=resource?.parent?service.resources.find(r=>r.kind===resource.parent):null;
+ const parentOwner=catalogParent(service,resource,services),parentResource=parentOwner?.resource??null;
  // A parent listed under its own parent is chosen within a grandparent,
  // which every operation of the resource also names.
- const ancestry=catalogAncestry(service,resource);
+ const ancestry=catalogAncestry(service,resource,services);
  // Required list members other than the parent and page token select what
  // the official list returns (ListControls controlType, GetResourceShares
  // resourceOwner): enums become a selector, page sizes use their maximum
@@ -559,13 +579,14 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  },[catalog?.descriptors,namedAuthority,initialTimestreamModel,initialTimestreamTable]);
  // Fixed members are the selection the bounded model serves, and required
  // account members name the simulator account; every request of the
- // operation sends them, as SDK clients must.
- async function call(op,input){
+ // operation sends them, as SDK clients must. The parents of a data API are
+ // listed by the service that owns them (target).
+ async function call(op,input,target=service){
   if(!namedReady||!namedCurrent())throw Error(t('The regional Timestream view is unavailable.','リージョンの Timestream ビューは利用できません。'));
-  const account=Object.fromEntries((op.members||[]).filter(m=>m.required&&(service.accountMembers||[]).includes(m.name)).map(m=>[m.name,service.account]));
-  const {path,options}=buildCatalogRequest(service,op,{...account,...(op.fixed||{}),...input},region);
+  const account=Object.fromEntries((op.members||[]).filter(m=>m.required&&(target.accountMembers||[]).includes(m.name)).map(m=>[m.name,target.account]));
+  const {path,options}=buildCatalogRequest(target,op,{...account,...(op.fixed||{}),...input},region);
   const response=await request(path,options);const text=await response.text();
-  if(service.protocol==='query')return decodeQuery(service,op,text);
+  if(target.protocol==='query')return decodeQuery(target,op,text);
   return text?JSON.parse(text):{};
  }
  // List rows carry the list's own serialized identity keys, which may differ
@@ -617,14 +638,14 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   const list=parentResource?.operations.list;if(!list)return {owner:''};
   let ancestor='',moved=false;
   if(ancestry){
-   const top=ancestry.resource.operations.list,page=await call(top,{});if(!valid(epoch))return {owner:''};
+   const top=ancestry.resource.operations.list,page=await call(top,{},ancestry.service);if(!valid(epoch))return {owner:''};
    const rows=listRows(top,page);setGrandparents(rows);
    ancestor=rows.some(r=>rowId(ancestry.resource,r)===above)?above:rowId(ancestry.resource,rows[0]);setGrandparent(ancestor);
    // A selection that disappeared was replaced. Say so before the next read.
    moved=ancestor!==above;if(moved)forgetList();
    if(!ancestor){setParents([]);setParent('');return {owner:''}}
   }
-  const page=await call(list,ancestry?{[ancestry.member]:ancestor}:{});if(!valid(epoch))return {owner:''};
+  const page=await call(list,ancestry?{[ancestry.member]:ancestor}:{},parentOwner.service);if(!valid(epoch))return {owner:''};
   const rows=listRows(list,page);setParents(rows);
   const keep=rows.some(r=>rowId(parentResource,r)===preferred)?preferred:rowId(parentResource,rows[0]);
   setParent(keep);if(keep!==preferred){moved=true;forgetList()}
@@ -735,10 +756,11 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  async function loadTags(epoch,value){
   // Local foundation model mappings are read-only and have no tag API.
   if(service.model==='bedrock'&&resource.kind==='foundationModel')return;
-  const arn=resourceARN(service,resource,value,region);const listTags=service.tagging?.['list-tags'];
+  const listTags=service.tagging?.['list-tags'];
   // Without a list-tags operation the description itself carries the tags.
   if(!listTags&&resource.tagsWire){if(valid(epoch))setTags(value?.[resource.tagsWire]||[]);return}
-  if(arn&&listTags){try{const tagged=await call(listTags,{[listTags.lookup]:arn});if(valid(epoch))setTags((listTags.tagsKey&&tagged[listTags.tagsKey])||tagged.Tags||tagged.tags||null)}catch{/* Tag permission is independent of read permission. */}}
+  const target=listTags&&tagTarget(service,resource,value,region,listTags);
+  if(target){try{const tagged=await call(listTags,{[listTags.lookup]:target});if(valid(epoch))setTags(tagged[listTags.tagsKey]||null)}catch{/* Tag permission is independent of read permission. */}}
  }
  // Fixed and account members are filled by call(), so the form omits them.
  const skipped=op=>new Set([op?.parent,ancestry?.member,'ClientToken','clientToken','ClientRequestToken','clientRequestToken',...Object.keys(op?.fixed||{}),...(service?.accountMembers||[])].filter(Boolean));
@@ -796,10 +818,17 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    t('Deregistration was accepted, but the revision status could not be confirmed. Refresh the revision.','登録解除は受理されましたが、状態を確認できませんでした。リビジョンを更新してください。'):e.message)}
   finally{endCatalogWrite(owner);if(valid(epoch))setLoading(false);if(alive.current)setBusy(false)}
  }
+ const offered=item=>offeredMembers(resource?.operations.delete,item);
+ function askRemove(item){setForm({});setFieldErrors({});setConfirm(item)}
  async function remove(item){
+  const {input,problems}=readFields(offered(item),form);
+  setFieldErrors(problems);if(Object.keys(problems).length)return;
   const op=resource.operations.delete;setConfirm(null);fresh();setBusy(true);onSaving(true);setError('');setNotice('');
   let removed=false;
-  try{await call(op,{...parentInput(op),[op.lookup]:lookupValue(item,op)});removed=true}
+  // An operation that deletes several resources takes a list, and reports in
+  // its answer the ones it did not delete.
+  const listed=op.members?.find(m=>m.name===op.lookup)?.type==='list',target=lookupValue(item,op);
+  try{const kept=(await call(op,{...parentInput(op),...input,[op.lookup]:listed?[target]:target}))?.Unsuccessful?.[0];if(kept)throw Error(kept.Error?.Code+': '+kept.Error?.Message);removed=true}
   catch(e){if(alive.current)setError(e.message)}finally{if(alive.current){setBusy(false);settle()}}
   if(removed&&alive.current){await load();if(alive.current)setNotice(t('Resource deleted.','リソースを削除しました。'))}
  }
@@ -863,14 +892,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   const ok=await writeDetail(op,update,t('Resource updated.','リソースを更新しました。'));
   if(ok&&alive.current)setEditing(null);
  }
- // Tag operations take the resource's ARN, or the identity their lookup
- // member's official pattern accepts.
- const tagTarget=op=>{
-  const arn=resourceARN(service,resource,detail,region);const values=[arn,detail?.[resource.idWire],detail?.[resource.nameWire]].filter(Boolean);
-  const member=(op.members||[]).find(m=>m.name===op.lookup);
-  if(member?.pattern){try{const re=new RegExp('^(?:'+member.pattern+')$');const hit=values.find(v=>re.test(String(v)));if(hit!==undefined)return hit}catch{/* An RE2-only pattern keeps the ARN. */}}
-  return values[0]||'';
- };
+ const detailTarget=op=>tagTarget(service,resource,detail,region,op);
  const tagOp=service?.tagging?.tag,untagOp=service?.tagging?.untag;
  const tagsMember=tagOp?.members?.find(m=>m.shape&&tagShape(service.inputShapes,m.shape));
  const keysMember=untagOp?.members?.find(m=>m.name!==untagOp.lookup&&m.type==='list'&&m.element==='string');
@@ -878,11 +900,11 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   const key=tagForm.key.trim();
   if(!key){setFieldErrors({tagKey:t('Enter a tag key.','タグキーを入力してください。')});return}
   setFieldErrors({});
-  const ok=await writeDetail(tagOp,{[tagOp.lookup]:tagTarget(tagOp),[tagsMember.name]:tagValue(tagShape(service.inputShapes,tagsMember.shape),[[key,tagForm.value]])},t('Tag added.','タグを追加しました。'));
+  const ok=await writeDetail(tagOp,{[tagOp.lookup]:detailTarget(tagOp),[tagsMember.name]:tagValue(tagShape(service.inputShapes,tagsMember.shape),[[key,tagForm.value]])},t('Tag added.','タグを追加しました。'));
   if(ok&&alive.current)setTagForm({key:'',value:''});
  }
  async function removeTag(key){
-  await writeDetail(untagOp,{[untagOp.lookup]:tagTarget(untagOp),[keysMember.name]:[key]},t('Tag removed.','タグを削除しました。'));
+  await writeDetail(untagOp,{[untagOp.lookup]:detailTarget(untagOp),[keysMember.name]:[key]},t('Tag removed.','タグを削除しました。'));
  }
  // One form control per member: a derived label, the official member name,
  // a required or optional mark, and the problem found at that field. Values
@@ -969,6 +991,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  const confirmModal=!batchDefinition&&<Modal visible={!!confirm} onDismiss={()=>setConfirm(null)} header={t('Delete ','削除: ')+phrase(singular)}
    footer={<Box float="right"><SpaceBetween direction="horizontal" size="xs"><Button onClick={()=>setConfirm(null)}>{t('Cancel','キャンセル')}</Button><Button variant="primary" onClick={()=>remove(confirm)}>{t('Delete','削除')}</Button></SpaceBetween></Box>}>
    {t('Delete','削除')} <strong>{identity(confirm||{})}</strong>? {t('This sends ','次の操作を送信します: ')}<code>{resource?.operations.delete?.name}</code>.
+   {offered(confirm).map(member=>field(member,form,values=>setForm(values)))}
   </Modal>;
  if(page==='create'&&createOp&&appBlock){
   return <ContentLayout header={<SpaceBetween size="s">{crumbs(createLabel)}<Header variant="h1">{createLabel}</Header></SpaceBetween>}>
@@ -978,6 +1001,11 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  if(page==='create'&&createOp&&batchDefinition){
   return <ContentLayout header={<SpaceBetween size="s">{crumbs(createLabel)}<Header variant="h1">{createLabel}</Header></SpaceBetween>}>
     <BatchJobDefinitionForm busy={busy} error={error} onCancel={()=>{setError('');setPage('list')}} onCreate={create} t={t}/>
+   </ContentLayout>;
+ }
+ if(page==='create'&&createOp&&batchQueue){
+  return <ContentLayout header={<SpaceBetween size="s">{crumbs(createLabel)}<Header variant="h1">{createLabel}</Header></SpaceBetween>}>
+    <BatchQueueForm region={region} request={request} busy={busy} error={error} onCancel={()=>{setError('');setPage('list')}} onCreate={input=>{setCreatedQueue(input.jobQueueName);create(input)}} t={t}/>
    </ContentLayout>;
  }
  if(page==='create'&&createOp){
@@ -1034,7 +1062,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
      {canEdit&&<Button disabled={busy||loading||!detail} onClick={()=>updateOp.token?editFromList(selected):startEdit()}>{t('Edit','編集')}</Button>}
      {batchDefinition&&batchOperations.describe&&<Button iconName="refresh" ariaLabel={t('Refresh revision','リビジョンを更新')} disabled={busy||loading||!batchARN(selected)} onClick={()=>inspect(selected)}/>}
      {deregisterButton(detail)}
-     {!batchDefinition&&resource.operations.delete&&<Button disabled={busy||loading} onClick={()=>setConfirm(selected)}>{t('Delete','削除')}</Button>}</SpaceBetween>}>{name}</Header></SpaceBetween>}>
+     {!batchDefinition&&resource.operations.delete&&<Button disabled={busy||loading} onClick={()=>askRemove(selected)}>{t('Delete','削除')}</Button>}</SpaceBetween>}>{name}</Header></SpaceBetween>}>
    <SpaceBetween size="l">
     {alerts}
     <Container header={<Header variant="h2">{t('Details','詳細')}</Header>}>
@@ -1170,8 +1198,8 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
     {!loading&&tags!==null&&<Table variant="container" items={pairs.map(([key,value])=>({key,value}))} trackBy="key" empty={<Box textAlign="center" color="inherit">{t('No tags','タグはありません')}</Box>}
       header={<Header variant="h2" counter={'('+pairs.length+')'} description={t('Tags are written with ','タグは次の操作で書き込みます: ')+[tagOp?.name,untagOp?.name].filter(Boolean).join(t(' and ','、'))+'.'}>{t('Tags','タグ')}</Header>}
       columnDefinitions={[{id:'key',header:t('Key','キー'),cell:tag=>tag.key},{id:'value',header:t('Value','値'),cell:tag=>tag.value||'-'},
-       ...(untagOp&&keysMember&&tagTarget(untagOp)?[{id:'remove',header:t('Actions','アクション'),cell:tag=><Button disabled={busy} ariaLabel={t('Remove tag','タグを削除')+' '+tag.key} onClick={()=>removeTag(tag.key)}>{t('Remove','削除')}</Button>}]:[])]}
-      footer={tagOp&&tagsMember&&tagTarget(tagOp)?<form onSubmit={e=>{e.preventDefault();addTag()}}><SpaceBetween size="s"><ColumnLayout columns={2}>
+       ...(untagOp&&keysMember&&detailTarget(untagOp)?[{id:'remove',header:t('Actions','アクション'),cell:tag=><Button disabled={busy} ariaLabel={t('Remove tag','タグを削除')+' '+tag.key} onClick={()=>removeTag(tag.key)}>{t('Remove','削除')}</Button>}]:[])]}
+      footer={tagOp&&tagsMember&&detailTarget(tagOp)?<form onSubmit={e=>{e.preventDefault();addTag()}}><SpaceBetween size="s"><ColumnLayout columns={2}>
        <FormField label={t('Tag key','タグキー')} controlId="catalog-tag-key" errorText={fieldErrors.tagKey}><Input value={tagForm.key} onChange={e=>{setTagForm(f=>({...f,key:e.detail.value}));setFieldErrors({})}}/></FormField>
        <FormField label={<>{t('Tag value','タグ値')}<i>{' - '+t('optional','任意')}</i></>} controlId="catalog-tag-value"><Input value={tagForm.value} onChange={e=>setTagForm(f=>({...f,value:e.detail.value}))}/></FormField>
       </ColumnLayout><Button formAction="submit" disabled={busy} loading={busy}>{t('Add tag','タグを追加')}</Button></SpaceBetween></form>:undefined}/>}
@@ -1188,7 +1216,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    <StatusIndicator type={item.status==='ACTIVE'?'success':'stopped'}>{item.status}</StatusIndicator>:'-'},
   {id:'arn',header:'ARN',cell:item=>batchARN(item)||'-'},
  ]:[// The page of a resource replaces the panel, which would drop the answer to its write.
-  {id:'name',header:t('Name','名前'),cell:item=>held||writing?identity(item)||'-':<Link onFollow={e=>{e.preventDefault();inspect(item)}} href="#">{identity(item)||'-'}</Link>,isRowHeader:true},
+  {id:'name',header:t('Name','名前'),cell:item=>held||writing||queueDraft?identity(item)||'-':<Link onFollow={e=>{e.preventDefault();inspect(item)}} href="#">{identity(item)||'-'}</Link>,isRowHeader:true},
   ...columnKeys.map(k=>({id:'c-'+k,header:humanize(k),cell:item=>item[k]===undefined||item[k]===null||item[k]===''?'-':display(item[k])})),
   ...(keys.arn&&keys.arn!==keys.name?[{id:'arn',header:'ARN',cell:item=>item[keys.arn]||'-'}]:[])];
  const createButton=createOp&&<Button variant="primary" disabled={busy||!!parentResource&&!parent} onClick={openCreate}>{createLabel}</Button>;
@@ -1303,6 +1331,8 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    {configPanel(service)&&<ConfigRecording key={region} region={region} request={request} t={t}/>}
    {service.model==='storagegateway'&&['ActivateGateway','ListGateways','DescribeGatewayInformation'].every(op=>service.operations.includes(op))&&
     <StorageGatewayPanel key={region} region={region} request={request} onPending={onPanelPending}/>}
+   {service.model==='controltower'&&['EnableControl','DisableControl','ListEnabledControls','ListControlOperations'].every(op=>service.operations.includes(op))&&
+    <ControlTower key={region} region={region} request={request} onPending={onPanelPending}/>}
    {service.model==='codeguruprofiler'&&['ListProfilingGroups','DescribeProfilingGroup','ListProfileTimes','GetProfile'].every(op=>service.operations.includes(op))&&
     <CodeGuruProfiles key={region} region={region} request={request}/>}
    {service.model==='iottwinmaker'&&['ListWorkspaces','ListEntities','GetEntity','ListComponentTypes'].every(op=>service.operations.includes(op))&&
@@ -1311,8 +1341,6 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
     <AccountProfile key={region} region={region} request={request} onPending={onPanelPending}/> :
     service.model==='savingsplans' && ['DescribeSavingsPlans','DescribeSavingsPlansOfferings','CreateSavingsPlan','ReturnSavingsPlan','DeleteQueuedSavingsPlan'].every(op=>service.operations.includes(op)) ?
     <SavingsPlans key="savingsplans" request={request} onPending={onPanelPending}/> :
-    service.model==='controltower' && ['EnableControl','DisableControl','ListEnabledControls','ListControlOperations'].every(op=>service.operations.includes(op)) ?
-    <ControlTower key={region} region={region} request={request} onPending={onPanelPending}/> :
     service.model==='health' && ['DescribeEvents','DescribeEventDetails','DescribeAffectedEntities'].every(op=>service.operations.includes(op)) ?
     <HealthEvents key="health" request={request}/> :
     service.model==='marketplace-catalog' && marketplaceOperations.every(op=>service.operations.includes(op)) ?
@@ -1332,8 +1360,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
     <LaunchWizard key={region} region={region} request={request} onPending={onPanelPending}/> :
     service.model==='polly' && ['PutLexicon','GetLexicon','ListLexicons','DeleteLexicon'].every(op=>service.operations.includes(op)) ?
     <PollyLexicons key={region} region={region} request={request} onPending={onPanelPending}/> : service.model==='lightsail' && ['GetDisks','GetStaticIps','CreateDisk','AllocateStaticIp'].every(op=>service.operations.includes(op)) ?
-    <LightsailRecords key={region} region={region} request={request} onPending={onPanelPending}/> : service.model==='mq' && service.operations.includes('ListBrokers') ?
-    <MQBrokers key={region} region={region} request={request} onPending={onPanelPending}/> : service.model==='sagemaker-a2i-runtime' && a2iOperations.every(op=>service.operations.includes(op)) ?
+    <LightsailRecords key={region} region={region} request={request} onPending={onPanelPending}/> : service.model==='sagemaker-a2i-runtime' && a2iOperations.every(op=>service.operations.includes(op)) ?
     <A2IHumanLoops key={region} region={region} request={request} onPending={onPanelPending}/> : service.model==='datapipeline' && service.operations.includes('ListPipelines') ?
     <DataPipelinePanel key={region} region={region} request={request} onPending={onPanelPending}/> : service.model==='efs' && ['DescribeFileSystems','DescribeAccessPoints','DescribeMountTargets'].every(op=>service.operations.includes(op)) ?
     <EFSFileSystems key={region} region={region} request={request} onPending={onPanelPending}/> : service.model==='redshift-data' && redshiftDataOperations.every(op=>service.operations.includes(op)) ?
@@ -1351,16 +1378,19 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
     <WorkspacesInstances key={region} region={region} request={request} t={t}/> : evsPanel(service) ?
     <EVSEnvironments key={region} region={region} request={request} t={t}/> : service.model==='eks' ? null : service.model!=='discovery'&&resource&&<>
    {appBlock&&crumbs()}
-   {!named&&<Tabs activeTabId={resource.kind} onChange={e=>{if(!writing&&!writer.current){setKind(e.detail.activeTabId);setParent('')}}} tabs={service.resources.map(r=>({id:r.kind,label:plural(kindName(r)),disabled:writing&&r.kind!==resource.kind}))}/>}
-   {ancestry&&<FormField label={humanize(ancestry.resource.kind)}><Select selectedOption={grandparent?{value:grandparent,label:grandparent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!grandparents.length}
-     onChange={e=>{const value=e.detail.selectedOption.value;setGrandparent(value);setParent('');newSelection();load('','',scope,value)}} options={grandparents.map(p=>{const v=rowId(ancestry.resource,p);return {value:v,label:p[rowKeys(ancestry.resource).name]||v}})}/></FormField>}
-   {parentResource&&!(service.model==='elasticbeanstalk'&&(resource.kind==='environment'||resource.kind==='configurationTemplate'))&&<FormField label={humanize(parentResource.kind)}><Select selectedOption={parent?{value:parent,label:parent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!parents.length}
-     onChange={e=>{const value=e.detail.selectedOption.value;setParent(value);newSelection();load('',value)}} options={parents.map(p=>{const pk=rowKeys(parentResource);const v=p[pk.id]||p[pk.name]||p[pk.arn];return {value:v,label:p[pk.name]||v}})}/></FormField>}
-   {scopeMembers.some(m=>m.enum||!['integer','long'].includes(m.type))&&<ColumnLayout columns={3}>{scopeMembers.filter(m=>m.enum||!['integer','long'].includes(m.type)).map(m=>m.enum
+   {!named&&<Tabs activeTabId={resource.kind} onChange={e=>{if(!writing&&!panelPending&&!queueDraft&&!writer.current){setKind(e.detail.activeTabId);setParent('')}}} tabs={service.resources.map(r=>({id:r.kind,label:plural(kindName(r)),disabled:(writing||panelPending||queueDraft)&&r.kind!==resource.kind}))}/>}
+   {service.model==='mq' && resource.kind==='broker' ?
+    <MQBrokers key={region} region={region} request={request} onPending={onPanelPending}/> : <>
+   {ancestry&&<Box margin={{bottom:'m'}}><FormField label={humanize(ancestry.resource.kind)}><Select selectedOption={grandparent?{value:grandparent,label:grandparent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!grandparents.length}
+     onChange={e=>{const value=e.detail.selectedOption.value;setGrandparent(value);setParent('');newSelection();load('','',scope,value)}} options={grandparents.map(p=>{const v=rowId(ancestry.resource,p);return {value:v,label:p[rowKeys(ancestry.resource).name]||v}})}/></FormField></Box>}
+   {parentResource&&!(service.model==='elasticbeanstalk'&&(resource.kind==='environment'||resource.kind==='configurationTemplate'))&&<Box margin={{bottom:'m'}}><FormField label={humanize(parentResource.kind)}><Select selectedOption={parent?{value:parent,label:parent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!parents.length}
+     onChange={e=>{const value=e.detail.selectedOption.value;setParent(value);newSelection();load('',value)}} options={parents.map(p=>{const pk=rowKeys(parentResource);const v=p[pk.id]||p[pk.name]||p[pk.arn];return {value:v,label:p[pk.name]||v}})}/></FormField></Box>}
+   {scopeMembers.some(m=>m.enum||!['integer','long'].includes(m.type))&&<Box margin={{bottom:'m'}}><ColumnLayout columns={3}>{scopeMembers.filter(m=>m.enum||!['integer','long'].includes(m.type)).map(m=>m.enum
      ?<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)}><Select selectedOption={{value:scope[m.name],label:scope[m.name]}} disabled={busy||loading} onChange={e=>{const values={...scope,[m.name]:e.detail.selectedOption.value};setScope(values);newSelection();load('',parent,values)}} options={m.enum.map(v=>({value:v,label:v}))}/></FormField>
-     :<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)} secondaryControl={<Button disabled={busy||loading||!scope[m.name]} onClick={()=>{newSelection();load('',parent,scope)}}>{t('List','一覧表示')}</Button>}><Input value={scope[m.name]??''} onChange={e=>setScope(v=>({...v,[m.name]:e.detail.value}))}/></FormField>)}</ColumnLayout>}
+     :<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)} secondaryControl={<Button disabled={busy||loading||!scope[m.name]} onClick={()=>{newSelection();load('',parent,scope)}}>{t('List','一覧表示')}</Button>}><Input value={scope[m.name]??''} onChange={e=>setScope(v=>({...v,[m.name]:e.detail.value}))}/></FormField>)}</ColumnLayout></Box>}
    {service.model==='resource-explorer-2'&&service.operations.includes('Search')&&<ResourceSearch key={region} request={request} region={region}/>}
    {service.model==='chatbot'&&<ChatbotNotifications request={request}/>}
+   {batchQueue&&<BatchQueueEnvironments key={region} region={region} request={request} t={t} queues={counted?items:null} listError={loadError} listing={loading} initial={createdQueue} onDraft={setQueueDraft} onReload={load}/>}
    {service.model==='mediapackage'&&service.operations.includes('ListOriginEndpoints')&&<MediaPackageOrigins key={'mp'+region} kind="endpoints" region={region} request={request}/>}
    {service.model==='mediapackage-vod'&&service.operations.includes('ListPackagingConfigurations')&&<MediaPackageOrigins key={'vod'+region} kind="configurations" region={region} request={request}/>}
    {service.model==='gamelift'&&['ListBuilds','DescribeFleetAttributes','ListCompute'].every(op=>service.operations.includes(op))&&<GameLiftHosting key={region} region={region} request={request}/>}
@@ -1375,7 +1405,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
       <Button disabled={!pick||busy||batchDefinition&&(!batchOperations.describe||!batchARN(pick))} onClick={()=>inspect(pick)}>{t('View details','詳細を表示')}</Button>
       {canEdit&&<Button disabled={!pick||busy} onClick={()=>editFromList(pick)}>{t('Edit','編集')}</Button>}
       {deregisterButton(pick)}
-      {!batchDefinition&&resource.operations.delete&&<Button disabled={!pick||busy} onClick={()=>setConfirm(pick)}>{t('Delete','削除')}</Button>}
+      {!batchDefinition&&resource.operations.delete&&<Button disabled={!pick||busy} onClick={()=>askRemove(pick)}>{t('Delete','削除')}</Button>}
       {createButton}</SpaceBetween>}>{many}</Header>}
     filter={<TextFilter filteringText={filter} filteringPlaceholder={t('Find ','検索: ')+phrase(many)} filteringAriaLabel={t('Filter loaded ','読み込んだ項目を絞り込む: ')+phrase(many)}
      countText={filter&&counted?shown.length+t(shown.length===1?' match':' matches',' 件一致'):''} onChange={e=>setFilter(e.detail.filteringText)}/>}
@@ -1386,6 +1416,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
      :<Box textAlign="center" color="inherit"><SpaceBetween size="xs"><b>{t('No ','')+phrase(many)+t('','はありません')}</b>{createOp&&<Button disabled={busy||!!parentResource&&!parent} onClick={openCreate}>{createLabel}</Button>}</SpaceBetween></Box>}
     noMatch={<Box textAlign="center" color="inherit"><SpaceBetween size="xs"><b>{t('No matches','一致する項目はありません')}</b><Button onClick={()=>setFilter('')}>{t('Clear filter','絞り込みを解除')}</Button></SpaceBetween></Box>}/>}
    {confirmModal}{batchModal}
+   </>}
    </>}
   </SpaceBetween>
  </ContentLayout>;

@@ -11,6 +11,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 var errEC2InternetGatewayState = errors.New("inconsistent internet gateway configuration")
@@ -104,6 +106,9 @@ func readNativeInternetGatewayTagTarget(ctx context.Context, tx *sql.Tx, region,
 }
 
 func internetGatewayHasDependents(ctx context.Context, tx *sql.Tx, region, id, except string) (bool, error) {
+	if _, found, err := edgeAssociation(tx, region, func(e catalog.EC2EdgeAssociation) bool { return e.Gateway == id }); err != nil || found {
+		return found, err
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT id FROM aws_ec2_network_resources WHERE region=?
 		AND (kind IN (?,?) OR id GLOB ? OR id GLOB ?) ORDER BY id LIMIT 1001`, region, ec2RTAttachment, ec2Route,
 		nativeInternetGatewayLinkPrefix+"*", nativeDefaultRoutePrefix+"*")

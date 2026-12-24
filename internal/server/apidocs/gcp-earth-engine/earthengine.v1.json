@@ -1,0 +1,1476 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Earth Engine v1",
+  "version": "v1",
+  "description": "Earth Engine on the local simulator. An image asset holds the pixels of a GeoTIFF object of the simulated Cloud Storage, and expressions are evaluated over them. The configured project owner can use it. There is no public data catalog, map or reprojection. Methods, members and algorithms that are not listed here are refused by name."
+ },
+ "servers": [
+  {
+   "url": "/_simulator/providers/gcp/earthengine/v1"
+  }
+ ],
+ "tags": [
+  {
+   "name": "Assets"
+  },
+  {
+   "name": "Imports"
+  },
+  {
+   "name": "Computations"
+  }
+ ],
+ "paths": {
+  "/projects/{project}/assets": {
+   "post": {
+    "operationId": "assets.create",
+    "summary": "Create a folder",
+    "description": "Creates a folder. An image comes from image:import. Google permission: earthengine.assets.create.",
+    "tags": [
+     "Assets"
+    ],
+    "externalDocs": {
+     "description": "Official reference",
+     "url": "https://developers.google.com/earth-engine/reference/rest/v1/projects.assets/create"
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     },
+     {
+      "name": "assetId",
+      "in": "query",
+      "required": true,
+      "description": "The path of the folder in the project.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Folder"
+       },
+       "example": {
+        "type": "FOLDER"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The request succeeded.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Asset"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "The request was refused.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/projects/{project}:listAssets": {
+   "get": {
+    "operationId": "listAssets",
+    "summary": "List the top level",
+    "description": "Lists the assets of the root folder with their names and types. Google permission: earthengine.assets.list.",
+    "tags": [
+     "Assets"
+    ],
+    "externalDocs": {
+     "description": "Official reference",
+     "url": "https://developers.google.com/earth-engine/reference/rest/v1/projects/listAssets"
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     },
+     {
+      "name": "pageSize",
+      "in": "query",
+      "required": false,
+      "description": "The most entries of a page.",
+      "schema": {
+       "type": "integer",
+       "minimum": 0
+      }
+     },
+     {
+      "name": "pageToken",
+      "in": "query",
+      "required": false,
+      "description": "nextPageToken of the page before.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The request succeeded.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ListAssetsResponse"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "The request was refused.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/projects/{project}/assets/{asset}:listAssets": {
+   "get": {
+    "operationId": "assets.listAssets",
+    "summary": "List a folder",
+    "description": "Lists the assets of a folder with their names and types. Google permission: earthengine.assets.list.",
+    "tags": [
+     "Assets"
+    ],
+    "externalDocs": {
+     "description": "Official reference",
+     "url": "https://developers.google.com/earth-engine/reference/rest/v1/projects.assets/listAssets"
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     },
+     {
+      "$ref": "#/components/parameters/asset"
+     },
+     {
+      "name": "pageSize",
+      "in": "query",
+      "required": false,
+      "description": "The most entries of a page.",
+      "schema": {
+       "type": "integer",
+       "minimum": 0
+      }
+     },
+     {
+      "name": "pageToken",
+      "in": "query",
+      "required": false,
+      "description": "nextPageToken of the page before.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The request succeeded.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ListAssetsResponse"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "The request was refused.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/projects/{project}/assets/{asset}": {
+   "get": {
+    "operationId": "assets.get",
+    "summary": "Get an asset",
+    "description": "Returns an asset. An image has its bands and their pixel grid. Google permission: earthengine.assets.get.",
+    "tags": [
+     "Assets"
+    ],
+    "externalDocs": {
+     "description": "Official reference",
+     "url": "https://developers.google.com/earth-engine/reference/rest/v1/projects.assets/get"
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     },
+     {
+      "$ref": "#/components/parameters/asset"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The request succeeded.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Asset"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "The request was refused.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "patch": {
+    "operationId": "assets.patch",
+    "summary": "Update an asset",
+    "description": "Changes the times and the properties. Google permission: earthengine.assets.update.",
+    "tags": [
+     "Assets"
+    ],
+    "externalDocs": {
+     "description": "Official reference",
+     "url": "https://developers.google.com/earth-engine/reference/rest/v1/projects.assets/patch"
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     },
+     {
+      "$ref": "#/components/parameters/asset"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateAssetRequest"
+       },
+       "example": {
+        "asset": {
+         "properties": {
+          "season": "spring"
+         }
+        },
+        "updateMask": "properties.season"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The request succeeded.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Asset"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "The request was refused.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "operationId": "assets.delete",
+    "summary": "Delete an asset",
+    "description": "Deletes an image or an empty folder. Google permission: earthengine.assets.delete.",
+    "tags": [
+     "Assets"
+    ],
+    "externalDocs": {
+     "description": "Official reference",
+     "url": "https://developers.google.com/earth-engine/reference/rest/v1/projects.assets/delete"
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     },
+     {
+      "$ref": "#/components/parameters/asset"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The request succeeded.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Empty"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "The request was refused.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/projects/{project}/assets/{asset}:getPixels": {
+   "post": {
+    "operationId": "assets.getPixels",
+    "summary": "Get the pixels of an image",
+    "description": "Returns stored pixels as a NumPy array. Masked pixels are 0. Google permission: earthengine.assets.get.",
+    "tags": [
+     "Assets"
+    ],
+    "externalDocs": {
+     "description": "Official reference",
+     "url": "https://developers.google.com/earth-engine/reference/rest/v1/projects.assets/getPixels"
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     },
+     {
+      "$ref": "#/components/parameters/asset"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GetPixelsRequest"
+       },
+       "example": {
+        "fileFormat": "NPY"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The request succeeded.",
+      "content": {
+       "application/octet-stream": {
+        "schema": {
+         "type": "string",
+         "contentEncoding": "binary"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "The request was refused.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/projects/{project}/image:import": {
+   "post": {
+    "operationId": "image.import",
+    "summary": "Import a GeoTIFF",
+    "description": "Reads an uncompressed GeoTIFF of the simulated Cloud Storage. The operation of the reply has ended and says what was read or why the file could not be used. Google permission: earthengine.imports.create.",
+    "tags": [
+     "Imports"
+    ],
+    "externalDocs": {
+     "description": "Official reference",
+     "url": "https://developers.google.com/earth-engine/reference/rest/v1/projects.image/import"
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImportImageRequest"
+       },
+       "example": {
+        "imageManifest": {
+         "name": "projects/PROJECT/assets/scene",
+         "tilesets": [
+          {
+           "id": "t",
+           "sources": [
+            {
+             "uris": [
+              "gs://BUCKET/scene.tif"
+             ]
+            }
+           ]
+          }
+         ],
+         "bands": [
+          {
+           "id": "NIR",
+           "tilesetId": "t",
+           "tilesetBandIndex": 0
+          },
+          {
+           "id": "RED",
+           "tilesetId": "t",
+           "tilesetBandIndex": 1
+          }
+         ]
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The request succeeded.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Operation"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "The request was refused.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/projects/{project}/operations": {
+   "get": {
+    "operationId": "operations.list",
+    "summary": "List imports",
+    "description": "Lists the newest 100 imports. Google permission: earthengine.operations.list.",
+    "tags": [
+     "Imports"
+    ],
+    "externalDocs": {
+     "description": "Official reference",
+     "url": "https://developers.google.com/earth-engine/reference/rest/v1/projects.operations/list"
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     },
+     {
+      "name": "pageSize",
+      "in": "query",
+      "required": false,
+      "description": "The most entries of a page.",
+      "schema": {
+       "type": "integer",
+       "minimum": 0
+      }
+     },
+     {
+      "name": "pageToken",
+      "in": "query",
+      "required": false,
+      "description": "nextPageToken of the page before.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The request succeeded.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ListOperationsResponse"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "The request was refused.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/projects/{project}/operations/{operation}": {
+   "get": {
+    "operationId": "operations.get",
+    "summary": "Get an import",
+    "description": "Returns an import. Google permission: earthengine.operations.get.",
+    "tags": [
+     "Imports"
+    ],
+    "externalDocs": {
+     "description": "Official reference",
+     "url": "https://developers.google.com/earth-engine/reference/rest/v1/projects.operations/get"
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     },
+     {
+      "$ref": "#/components/parameters/operation"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The request succeeded.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Operation"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "The request was refused.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/projects/{project}/value:compute": {
+   "post": {
+    "operationId": "value.compute",
+    "summary": "Compute a value",
+    "description": "Evaluates an expression whose result is a number, text, list or dictionary. Google permission: earthengine.computations.create.",
+    "tags": [
+     "Computations"
+    ],
+    "externalDocs": {
+     "description": "Official reference",
+     "url": "https://developers.google.com/earth-engine/reference/rest/v1/projects.value/compute"
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ComputeValueRequest"
+       },
+       "example": {
+        "expression": {
+         "result": "mean",
+         "values": {
+          "mean": {
+           "functionInvocationValue": {
+            "functionName": "Image.reduceRegion",
+            "arguments": {
+             "image": {
+              "functionInvocationValue": {
+               "functionName": "Image.load",
+               "arguments": {
+                "id": {
+                 "constantValue": "projects/PROJECT/assets/scene"
+                }
+               }
+              }
+             },
+             "reducer": {
+              "functionInvocationValue": {
+               "functionName": "Reducer.mean",
+               "arguments": {}
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The request succeeded.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ComputeValueResponse"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "The request was refused.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/projects/{project}/image:computePixels": {
+   "post": {
+    "operationId": "image.computePixels",
+    "summary": "Compute an image",
+    "description": "Evaluates an expression whose result is an image and returns its pixels as a NumPy array. Masked pixels are 0. Google permission: earthengine.computations.create.",
+    "tags": [
+     "Computations"
+    ],
+    "externalDocs": {
+     "description": "Official reference",
+     "url": "https://developers.google.com/earth-engine/reference/rest/v1/projects.image/computePixels"
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ComputePixelsRequest"
+       },
+       "example": {
+        "fileFormat": "NPY",
+        "expression": {
+         "result": "index",
+         "values": {
+          "index": {
+           "functionInvocationValue": {
+            "functionName": "Image.normalizedDifference",
+            "arguments": {
+             "input": {
+              "functionInvocationValue": {
+               "functionName": "Image.load",
+               "arguments": {
+                "id": {
+                 "constantValue": "projects/PROJECT/assets/scene"
+                }
+               }
+              }
+             },
+             "bandNames": {
+              "constantValue": [
+               "NIR",
+               "RED"
+              ]
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The request succeeded.",
+      "content": {
+       "application/octet-stream": {
+        "schema": {
+         "type": "string",
+         "contentEncoding": "binary"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "The request was refused.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/projects/{project}/algorithms": {
+   "get": {
+    "operationId": "algorithms.list",
+    "summary": "List the algorithms",
+    "description": "Lists the algorithms that the simulator evaluates. Google permission: earthengine.computations.create.",
+    "tags": [
+     "Computations"
+    ],
+    "externalDocs": {
+     "description": "Official reference",
+     "url": "https://developers.google.com/earth-engine/reference/rest/v1/projects.algorithms/list"
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/project"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The request succeeded.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ListAlgorithmsResponse"
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "The request was refused.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "parameters": {
+   "project": {
+    "name": "project",
+    "in": "path",
+    "required": true,
+    "description": "Configured local project ID.",
+    "schema": {
+     "type": "string"
+    }
+   },
+   "asset": {
+    "name": "asset",
+    "in": "path",
+    "required": true,
+    "description": "The path of the asset in the project, for example folder/scene.",
+    "schema": {
+     "type": "string"
+    }
+   },
+   "operation": {
+    "name": "operation",
+    "in": "path",
+    "required": true,
+    "description": "Operation ID.",
+    "schema": {
+     "type": "string"
+    }
+   }
+  },
+  "schemas": {
+   "Error": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "object",
+      "properties": {
+       "code": {
+        "type": "integer"
+       },
+       "status": {
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   },
+   "Empty": {
+    "type": "object",
+    "properties": {}
+   },
+   "Asset": {
+    "type": "object",
+    "properties": {
+     "type": {
+      "type": "string",
+      "enum": [
+       "FOLDER",
+       "IMAGE"
+      ]
+     },
+     "name": {
+      "type": "string",
+      "description": "projects/PROJECT/assets/PATH"
+     },
+     "id": {
+      "type": "string",
+      "description": "The same as name."
+     },
+     "updateTime": {
+      "type": "string",
+      "description": "Output only. Last change.",
+      "readOnly": true
+     },
+     "startTime": {
+      "type": "string",
+      "description": "Of an image or folder, as given. RFC 3339."
+     },
+     "endTime": {
+      "type": "string",
+      "description": "As given. RFC 3339."
+     },
+     "properties": {
+      "type": "object",
+      "description": "At most 100. A null deletes one.",
+      "additionalProperties": {
+       "type": [
+        "string",
+        "number",
+        "null"
+       ]
+      }
+     },
+     "sizeBytes": {
+      "type": "string",
+      "description": "Output only. Bytes of the pixels and the metadata.",
+      "readOnly": true
+     },
+     "bands": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Band"
+      },
+      "description": "Of an image."
+     },
+     "quota": {
+      "type": "object",
+      "description": "Of the root folder: the quota of the simulator and its use.",
+      "properties": {
+       "assetCount": {
+        "type": "string"
+       },
+       "maxAssets": {
+        "type": "string"
+       },
+       "sizeBytes": {
+        "type": "string"
+       },
+       "maxSizeBytes": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   },
+   "Band": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "dataType": {
+      "type": "object",
+      "properties": {
+       "precision": {
+        "type": "string",
+        "enum": [
+         "INT",
+         "FLOAT",
+         "DOUBLE"
+        ]
+       },
+       "range": {
+        "type": "object",
+        "properties": {
+         "min": {
+          "type": "number"
+         },
+         "max": {
+          "type": "number"
+         }
+        }
+       }
+      }
+     },
+     "grid": {
+      "$ref": "#/components/schemas/PixelGrid"
+     },
+     "missingData": {
+      "type": "object",
+      "properties": {
+       "values": {
+        "type": "array",
+        "items": {
+         "type": [
+          "number",
+          "string"
+         ],
+         "description": "A number or \"NaN\"."
+        },
+        "maxItems": 16
+       }
+      },
+      "additionalProperties": false,
+      "description": "The values that mark masked pixels. An empty list masks nothing."
+     }
+    }
+   },
+   "PixelGrid": {
+    "type": "object",
+    "properties": {
+     "crsCode": {
+      "type": "string",
+      "description": "EPSG:4326, EPSG:3857 or a UTM zone on WGS 84."
+     },
+     "affineTransform": {
+      "type": "object",
+      "properties": {
+       "scaleX": {
+        "type": "number"
+       },
+       "shearX": {
+        "type": "number"
+       },
+       "translateX": {
+        "type": "number"
+       },
+       "shearY": {
+        "type": "number"
+       },
+       "scaleY": {
+        "type": "number"
+       },
+       "translateY": {
+        "type": "number"
+       }
+      },
+      "additionalProperties": false
+     },
+     "dimensions": {
+      "type": "object",
+      "properties": {
+       "width": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "height": {
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    "additionalProperties": false,
+    "description": "A part of the pixels of the image, or more. Pixels outside the image are masked."
+   },
+   "Folder": {
+    "type": "object",
+    "properties": {
+     "type": {
+      "type": "string",
+      "enum": [
+       "FOLDER"
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "required": [
+     "type"
+    ]
+   },
+   "UpdateAssetRequest": {
+    "type": "object",
+    "properties": {
+     "asset": {
+      "type": "object",
+      "properties": {
+       "startTime": {
+        "type": "string",
+        "description": "Start. RFC 3339."
+       },
+       "endTime": {
+        "type": "string",
+        "description": "End. RFC 3339."
+       },
+       "properties": {
+        "type": "object",
+        "description": "At most 100. A null deletes one.",
+        "additionalProperties": {
+         "type": [
+          "string",
+          "number",
+          "null"
+         ]
+        }
+       }
+      },
+      "additionalProperties": false
+     },
+     "updateMask": {
+      "type": "string",
+      "description": "Paths separated by commas: startTime, endTime, properties or properties.NAME. Without it all three are replaced."
+     }
+    },
+    "additionalProperties": false
+   },
+   "ImportImageRequest": {
+    "type": "object",
+    "properties": {
+     "requestId": {
+      "type": "string",
+      "description": "Refused if an operation with it exists.",
+      "pattern": "^[a-zA-Z0-9-]{0,60}$"
+     },
+     "description": {
+      "type": "string"
+     },
+     "overwrite": {
+      "type": "boolean",
+      "description": "Replaces an image of the name."
+     },
+     "imageManifest": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "projects/PROJECT/assets/PATH. The folder of the path must exist."
+       },
+       "tilesets": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "sources": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "uris": {
+              "type": "array",
+              "items": {
+               "type": "string",
+               "description": "gs://BUCKET/OBJECT"
+              },
+              "minItems": 1,
+              "maxItems": 1
+             }
+            },
+            "additionalProperties": false,
+            "required": [
+             "uris"
+            ]
+           },
+           "minItems": 1,
+           "maxItems": 1
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "sources"
+         ]
+        },
+        "minItems": 1,
+        "maxItems": 1
+       },
+       "bands": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9_-]{1,100}$"
+          },
+          "tilesetId": {
+           "type": "string"
+          },
+          "tilesetBandIndex": {
+           "type": "integer",
+           "description": "Counts from 0.",
+           "minimum": 0
+          },
+          "missingData": {
+           "type": "object",
+           "properties": {
+            "values": {
+             "type": "array",
+             "items": {
+              "type": [
+               "number",
+               "string"
+              ],
+              "description": "A number or \"NaN\"."
+             },
+             "maxItems": 16
+            }
+           },
+           "additionalProperties": false,
+           "description": "The values that mark masked pixels. An empty list masks nothing."
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "id"
+         ]
+        },
+        "description": "Without it every band is read as b1, b2 and so on.",
+        "maxItems": 32
+       },
+       "missingData": {
+        "type": "object",
+        "properties": {
+         "values": {
+          "type": "array",
+          "items": {
+           "type": [
+            "number",
+            "string"
+           ],
+           "description": "A number or \"NaN\"."
+          },
+          "maxItems": 16
+         }
+        },
+        "additionalProperties": false,
+        "description": "The values that mark masked pixels. An empty list masks nothing."
+       },
+       "properties": {
+        "type": "object",
+        "description": "At most 100. A null deletes one.",
+        "additionalProperties": {
+         "type": [
+          "string",
+          "number",
+          "null"
+         ]
+        }
+       },
+       "startTime": {
+        "type": "string",
+        "description": "Start. RFC 3339."
+       },
+       "endTime": {
+        "type": "string",
+        "description": "End. RFC 3339."
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "name",
+       "tilesets"
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "required": [
+     "imageManifest"
+    ]
+   },
+   "Operation": {
+    "type": "object",
+    "description": "An import ends in the request that starts it.",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "projects/PROJECT/operations/ID"
+     },
+     "done": {
+      "type": "boolean",
+      "description": "Always true."
+     },
+     "metadata": {
+      "type": "object",
+      "description": "State SUCCEEDED or FAILED, times, and in stages what was read."
+     },
+     "response": {
+      "type": "object"
+     },
+     "error": {
+      "type": "object",
+      "description": "Why the file could not be used."
+     }
+    }
+   },
+   "Expression": {
+    "type": "object",
+    "properties": {
+     "result": {
+      "type": "string",
+      "description": "The name of the value to compute."
+     },
+     "values": {
+      "type": "object",
+      "additionalProperties": {
+       "$ref": "#/components/schemas/ValueNode"
+      }
+     }
+    },
+    "additionalProperties": false,
+    "required": [
+     "result",
+     "values"
+    ]
+   },
+   "ValueNode": {
+    "type": "object",
+    "minProperties": 1,
+    "maxProperties": 1,
+    "description": "Exactly one member.",
+    "properties": {
+     "constantValue": {
+      "description": "JSON."
+     },
+     "integerValue": {
+      "type": "string",
+      "description": "An integer up to 2^53."
+     },
+     "arrayValue": {
+      "type": "object",
+      "properties": {
+       "values": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/ValueNode"
+        }
+       }
+      },
+      "additionalProperties": false
+     },
+     "dictionaryValue": {
+      "type": "object",
+      "properties": {
+       "values": {
+        "type": "object",
+        "additionalProperties": {
+         "$ref": "#/components/schemas/ValueNode"
+        }
+       }
+      },
+      "additionalProperties": false
+     },
+     "valueReference": {
+      "type": "string",
+      "description": "The name of another value."
+     },
+     "functionInvocationValue": {
+      "type": "object",
+      "properties": {
+       "functionName": {
+        "type": "string",
+        "description": "An algorithm that algorithms.list returns."
+       },
+       "arguments": {
+        "type": "object",
+        "additionalProperties": {
+         "$ref": "#/components/schemas/ValueNode"
+        }
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "functionName"
+      ]
+     }
+    }
+   },
+   "ComputeValueRequest": {
+    "type": "object",
+    "properties": {
+     "expression": {
+      "$ref": "#/components/schemas/Expression"
+     }
+    },
+    "additionalProperties": false,
+    "required": [
+     "expression"
+    ]
+   },
+   "ComputePixelsRequest": {
+    "type": "object",
+    "properties": {
+     "expression": {
+      "$ref": "#/components/schemas/Expression"
+     },
+     "fileFormat": {
+      "type": "string",
+      "enum": [
+       "NPY"
+      ]
+     },
+     "bandIds": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "grid": {
+      "$ref": "#/components/schemas/PixelGrid"
+     }
+    },
+    "additionalProperties": false,
+    "required": [
+     "expression",
+     "fileFormat"
+    ]
+   },
+   "GetPixelsRequest": {
+    "type": "object",
+    "properties": {
+     "fileFormat": {
+      "type": "string",
+      "enum": [
+       "NPY"
+      ]
+     },
+     "bandIds": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "grid": {
+      "$ref": "#/components/schemas/PixelGrid"
+     }
+    },
+    "additionalProperties": false,
+    "required": [
+     "fileFormat"
+    ]
+   },
+   "ListAssetsResponse": {
+    "type": "object",
+    "properties": {
+     "assets": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Asset"
+      }
+     },
+     "nextPageToken": {
+      "type": "string"
+     }
+    }
+   },
+   "ListOperationsResponse": {
+    "type": "object",
+    "properties": {
+     "operations": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Operation"
+      }
+     },
+     "nextPageToken": {
+      "type": "string"
+     }
+    }
+   },
+   "ListAlgorithmsResponse": {
+    "type": "object",
+    "properties": {
+     "algorithms": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "description": {
+         "type": "string"
+        },
+        "returnType": {
+         "type": "string"
+        },
+        "arguments": {
+         "type": "array",
+         "items": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "ComputeValueResponse": {
+    "type": "object",
+    "properties": {
+     "result": {}
+    }
+   }
+  }
+ }
+}

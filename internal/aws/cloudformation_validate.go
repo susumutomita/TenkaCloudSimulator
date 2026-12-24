@@ -1,13 +1,19 @@
 package aws
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -74,6 +80,33 @@ func parseStackTemplate(body string) (map[string]any, error) {
 		}
 	}
 	return template, nil
+}
+
+// LocalStackTemplate returns the declaration checks that ValidateTemplate and
+// CreateStack share, for a service that hands templates over, or nil when the
+// operator routed CloudFormation to another backend.
+func LocalStackTemplate(routes *ServiceRoutes) func(body string) error {
+	if routes != nil && routes.external["cloudformation"] {
+		return nil
+	}
+	return func(body string) error {
+		_, err := validateStackTemplate(body)
+		return err
+	}
+}
+
+// stackTemplateSource returns the template of a request: its TemplateBody, or
+// the application version behind a TemplateURL that the local Serverless
+// Application Repository issued. No other location is read.
+func (s *StackStore) stackTemplateSource(ctx context.Context, form url.Values) (string, error) {
+	if !form.Has("TemplateURL") {
+		return form.Get("TemplateBody"), nil
+	}
+	body, err := catalog.ServerlessRepoTemplate(ctx, s.db, form.Get("TemplateURL"), time.Now())
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ssmFailure{"ValidationError", "TemplateURL must be the TemplateUrl of an unexpired template of the local Serverless Application Repository. Send any other template as an inline TemplateBody."}
+	}
+	return body, err
 }
 
 func supportedStackResourceType(kind string) bool {

@@ -2,7 +2,8 @@
 
 Domains and indexes go through boto3. The domain endpoint speaks the OpenSearch
 REST API, for which boto3 has no client, so those requests are signed for the
-es service with botocore's SigV4 signer and sent with urllib.
+es service with botocore's SigV4 signer and sent with urllib. The endpoint of
+an OpenSearch Serverless collection is driven the same way for aoss.
 """
 import json
 import tempfile
@@ -17,11 +18,11 @@ from botocore.exceptions import ClientError
 from aws_catalog import Team, call
 
 
-def http(team, method, url, body=None, region='us-east-1'):
-    """Send one SigV4 request for es and return (status, decoded JSON body)."""
+def http(team, method, url, body=None, region='us-east-1', service='es'):
+    """Send one SigV4 request for the service and return (status, decoded JSON body)."""
     data = None if body is None else json.dumps(body).encode()
     request = AWSRequest(method=method, url=url, data=data, headers={'Content-Type': 'application/json'})
-    SigV4Auth(Credentials('TCSIMCATALOG', 'dummy-local-only'), 'es', region).add_auth(request)
+    SigV4Auth(Credentials('TCSIMCATALOG', 'dummy-local-only'), service, region).add_auth(request)
     headers = dict(request.headers.items())
     headers['X-Simulator-Token'] = team.token
     try:
@@ -45,6 +46,36 @@ def ids(reply):
     status, body = reply
     assert status == 200, reply
     return [hit['_id'] for hit in body['hits']['hits']]
+
+
+def serverless(team):
+    """A collection opened by policies, its documents, and the loss of a permission."""
+    client = team.client('opensearchserverless')
+    rule = {'ResourceType': 'collection', 'Resource': ['collection/books']}
+    encryption = {'Rules': [rule], 'AWSOwnedKey': True}
+    call(client, 'create_security_policy', name='books', type='encryption', policy=json.dumps(encryption))
+    created = call(client, 'create_collection', name='books', type='SEARCH')['createCollectionDetail']
+    endpoint = call(client, 'batch_get_collection', ids=[created['id']])['collectionDetails'][0]['collectionEndpoint']
+    assert endpoint == team.endpoint + '/_aoss/us-east-1/' + created['id'], endpoint
+
+    def aoss(method, path, body=None, service='aoss'):
+        return http(team, method, endpoint + path, body, service=service)
+    novels = {'mappings': {'properties': {'title': {'type': 'text'}}}}
+    assert aoss('PUT', '/novels', novels)[0] == 401
+    call(client, 'create_security_policy', name='books', type='network', policy=json.dumps([{'Rules': [rule], 'AllowFromPublic': True}]))
+    assert aoss('PUT', '/novels', novels)[0] == 403
+    grant = [{'Rules': [{'ResourceType': 'index', 'Resource': ['index/books/*'], 'Permission': ['aoss:*']}],
+              'Principal': ['arn:aws:iam::000000000000:user/simulator-admin']}]
+    call(client, 'create_access_policy', name='books', type='data', policy=json.dumps(grant))
+    assert aoss('PUT', '/novels', novels) == (200, {'acknowledged': True, 'index': 'novels'})
+    assert aoss('PUT', '/novels/_doc/1', {'title': 'Kokoro'})[0] == 201
+    assert aoss('PUT', '/novels/_doc/1', {'title': 'Kokoro'}, 'es')[0] == 403
+    query = {'query': {'bool': {'filter': [{'match': {'title': 'kokoro'}}]}}}
+    assert ids(aoss('POST', '/novels/_search', query)) == ['1']
+    call(client, 'delete_access_policy', name='books', type='data')
+    assert aoss('POST', '/novels/_search', query)[0] == 403
+    call(client, 'delete_collection', id=created['id'])
+    assert aoss('POST', '/novels/_search', query)[0] == 404
 
 
 def main():
@@ -127,10 +158,11 @@ def main():
             refused(lambda: client.get_index(DomainName='movies', IndexName='films'), 'ResourceNotFoundException', 409)
             assert http(team, 'GET', search)[0] == 404
             call(client, 'delete_domain', DomainName='movies')
+            serverless(team)
         finally:
             if team.process:
                 team.stop()
-    print('OpenSearch domains, indexes, document index, get, search, delete, restart, Region isolation and recreation passed.')
+    print('OpenSearch domains, indexes, document index, get, search, delete, restart, Region isolation and recreation, and an OpenSearch Serverless collection, passed.')
 
 
 if __name__ == '__main__':

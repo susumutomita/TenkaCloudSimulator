@@ -33,8 +33,8 @@ export default function WorkSpacesNative({region, request, t}) {
     </SpaceBetween>
   </Container>;
   return <SpaceBetween size="l">
-    <Alert type="info">{t('No desktop, volume or directory service exists. Registration, import, creation, start, stop and termination settle after two seconds on the simulator clock, and AutoStop WorkSpaces stop only when asked.',
-      'デスクトップ、ボリューム、ディレクトリサービスは存在しません。登録、インポート、作成、起動、停止、終了はシミュレーターの時計で 2 秒後に完了し、AutoStop の WorkSpace は指示したときだけ停止します。')}</Alert>
+    <Alert type="info">{t('No desktop, volume or domain controller exists. Registration, import, creation, start, stop and termination settle after two seconds on the simulator clock, and AutoStop WorkSpaces stop only when asked.',
+      'デスクトップ、ボリューム、ドメインコントローラーは存在しません。登録、インポート、作成、起動、停止、終了はシミュレーターの時計で 2 秒後に完了し、AutoStop の WorkSpace は指示したときだけ停止します。')}</Alert>
     {list('workspaces', t('WorkSpaces', 'WorkSpaces'), 'WorkspaceId', [
       {id: 'id', header: t('WorkSpace ID', 'WorkSpace ID'), minWidth: 160, cell: w => w.WorkspaceId},
       {id: 'user', header: t('User', 'ユーザー'), minWidth: 120, cell: w => w.UserName},

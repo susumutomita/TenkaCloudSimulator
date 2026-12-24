@@ -3,6 +3,11 @@ discovery-document subsets embedded under internal/gcp/catalog/models (extracted
 tools/gcpmodels/extract.py from googleapiclient/discovery_cache/documents) and in
 internal/gcp/appengine/model.json (the App Engine Admin API v1 subset, extracted by
 tools/gcpmodels/appengine.py with the same reduction).
+One subset is not from that package: internal/gcp/catalog/models/lustre.v1.json was
+extracted from https://lustre.googleapis.com/$discovery/rest?version=v1, which Google
+publishes without a license statement. Google publishes the definition of the same API
+(google/cloud/lustre/v1 in https://github.com/googleapis/googleapis) under the same
+license, Apache License 2.0.
 Only discovery JSON data is used; no google-api-python-client code is embedded.
 
 ===== LICENSE =====

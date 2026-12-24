@@ -20,8 +20,8 @@ var (
 )
 
 type ec2NativeRouteAssociationQuery struct {
-	table, subnet, association string
-	dryRun                     bool
+	table, subnet, gateway, association string
+	dryRun                              bool
 }
 
 // An existing gateway must supply an authorization decision bound to its
@@ -53,7 +53,7 @@ func (a ec2NativeRouteAssociationAuthority) missingAssociation() *ec2Failure {
 func parseEC2NativeRouteAssociation(action string, fields map[string][]string) (ec2NativeRouteAssociationQuery, *ec2Failure) {
 	var q ec2NativeRouteAssociationQuery
 	if !slices.Contains(ec2NativeRouteAssociationOperations, action) {
-		return q, ec2Invalid("UnsupportedOperation", "Only explicit native subnet route table association, replacement and removal are supported here.")
+		return q, ec2Invalid("UnsupportedOperation", "Only native subnet and internet gateway route table association, their removal and subnet replacement are supported here.")
 	}
 	for _, key := range slices.Sorted(maps.Keys(fields)) {
 		values := fields[key]
@@ -74,10 +74,12 @@ func parseEC2NativeRouteAssociation(action string, fields map[string][]string) (
 			q.table = value
 		case action == ec2AssociateNativeRouteTable && key == "SubnetId":
 			q.subnet = value
+		case action == ec2AssociateNativeRouteTable && key == "GatewayId":
+			q.gateway = value
 		case (action == ec2DisassociateNativeRouteTable || action == ec2ReplaceNativeRouteTable) && key == "AssociationId":
 			q.association = value
 		default:
-			return q, ec2Invalid("UnsupportedOperation", "Unsupported parameter for this explicit subnet route table association.")
+			return q, ec2Invalid("UnsupportedOperation", "Unsupported parameter for this route table association.")
 		}
 	}
 	return q, q.validate(action)
@@ -89,11 +91,20 @@ func (q ec2NativeRouteAssociationQuery) validate(action string) *ec2Failure {
 	}
 	switch action {
 	case ec2AssociateNativeRouteTable:
-		if q.table == "" || q.subnet == "" {
-			return ec2Invalid("MissingParameter", "RouteTableId and SubnetId are required.")
+		if q.table == "" || q.subnet == "" && q.gateway == "" {
+			return ec2Invalid("MissingParameter", "RouteTableId and SubnetId or GatewayId are required.")
 		}
 		if !ec2NativeRouteTableID.MatchString(q.table) {
 			return ec2Invalid("InvalidRouteTableID.Malformed", "RouteTableId must be an rtb- ID.")
+		}
+		if q.gateway != "" {
+			if q.subnet != "" {
+				return ec2Invalid("InvalidParameterCombination", "Send either SubnetId or GatewayId.")
+			}
+			if !ec2InternetGatewayID.MatchString(q.gateway) {
+				return ec2Invalid("UnsupportedOperation", "Only an internet gateway is supported as the GatewayId of a route table association.")
+			}
+			return nil
 		}
 		if !ec2SubnetIDPattern.MatchString(q.subnet) || q.association != "" {
 			return ec2Invalid("InvalidParameterValue", "Only one explicit SubnetId is accepted as an association target.")
@@ -145,11 +156,19 @@ func (s *StackStore) executeEC2NativeRouteAssociation(ctx context.Context, actio
 	out := &ec2NativeRouteAssociationResponse{XMLName: xml.Name{Local: action + "Response"}}
 	switch action {
 	case ec2AssociateNativeRouteTable:
-		r, err := s.associateNativeRouteTable(ctx, region, q, a)
-		if err != nil {
-			return nil, err
+		if q.gateway != "" {
+			id, err := s.associateEdgeRouteTable(ctx, region, q, a)
+			if err != nil {
+				return nil, err
+			}
+			out.AssociationID = id
+		} else {
+			r, err := s.associateNativeRouteTable(ctx, region, q, a)
+			if err != nil {
+				return nil, err
+			}
+			out.AssociationID = r.ID
 		}
-		out.AssociationID = r.ID
 		out.AssociationState = &ec2NativeRouteAssociationStatus{State: "associated"}
 	case ec2ReplaceNativeRouteTable:
 		row, err := s.replaceNativeRouteTableAssociation(ctx, region, q, a)

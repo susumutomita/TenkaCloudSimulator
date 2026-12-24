@@ -1,5 +1,7 @@
-// Adds Node.js APIs that the Lambda runtime of the AWS Emulator lacks. Tenka
-// loads this file before a function's own code (docs/aws-service-routing.md).
+// Adds what the Lambda runtime of the AWS Emulator lacks: Node.js APIs, the token
+// endpoints of user pool domains, and function URLs for forwarded requests of a
+// browser. Tenka loads this file before a function's own code
+// (docs/aws-service-routing.md).
 // Each part leaves an API that the runtime already has, so that a newer
 // emulator replaces this file step by step.
 "use strict";
@@ -264,182 +266,130 @@ add(TextEncoder.prototype, "encodeInto", function (source, destination) {
   return {read, written};
 });
 
-// RSASSA-PKCS1-v1_5 signatures with an unencrypted PEM key, as in the JSON Web
-// Tokens of a GitHub App. DigestInfo prefixes are from RFC 8017, section 9.2.
-const digests = {
-  sha256: "3031300d060960864801650304020105000420",
-  sha384: "3041300d060960864801650304020205000430",
-  sha512: "3051300d060960864801650304020305000440",
-};
-const unsupported = what => new Error(`The AWS Emulator's Lambda runtime does not support ${what}`);
-// The names of a digest that the layer takes, in any case.
-const names = new Map(Object.keys(digests).flatMap(hash => [hash, `rsa-${hash}`, hash.replace("sha", "sha-")].map(name => [name, hash])));
-function digest(algorithm) {
-  if (typeof algorithm !== "string") throw invalid("algorithm", "of type string");
-  const hash = names.get(algorithm.toLowerCase());
-  if (!hash) throw unsupported(`signatures with ${algorithm}`);
-  return hash;
-}
-const number = bytes => BigInt("0x" + (bytes.toString("hex") || "0"));
-
-function* elements(der) {
-  for (let at = 0; at < der.length;) {
-    const tag = der[at];
-    let length = der[at + 1];
-    at += 2;
-    if (length > 0x80) {
-      const size = length & 0x7f;
-      length = Number(number(der.subarray(at, at + size)));
-      at += size;
-    }
-    yield {tag, value: der.subarray(at, at + length)};
-    at += length;
+// Public keys, signatures and certificates. Their file takes longer to load than
+// this one, so a function loads it when it uses the first of these names. A
+// runtime with keys of its own could not use the keys of that file.
+const keyNames = [
+  "KeyObject", "createPublicKey", "createPrivateKey", "createSecretKey", "X509Certificate", "hash", "Sign", "Verify", "sign", "verify", "createSign", "createVerify",
+  "generateKey", "generateKeySync", "generateKeyPair", "generateKeyPairSync", "ECDH", "createECDH", "DiffieHellman", "DiffieHellmanGroup", "createDiffieHellman",
+  "createDiffieHellmanGroup", "getDiffieHellman", "diffieHellman", "encapsulate", "decapsulate", "publicEncrypt", "publicDecrypt", "privateEncrypt", "privateDecrypt",
+  "scrypt", "scryptSync",
+];
+if (crypto.KeyObject === undefined) {
+  const keys = () => require("./tenka-crypto.cjs");
+  const show = (owner, name, value) => Object.defineProperty(owner, name, {value, writable: true, configurable: true, enumerable: true});
+  const later = (owner, name, read) => {
+    if (owner[name] !== undefined) return;
+    Object.defineProperty(owner, name, {
+      configurable: true, enumerable: true, set: value => { show(owner, name, value); },
+      get() {
+        show(owner, name, read());
+        return owner[name];
+      },
+    });
+  };
+  for (const name of keyNames) later(crypto, name, () => keys().additions[name]);
+  for (const owner of [globalThis, crypto.webcrypto]) later(owner, "CryptoKey", () => keys().CryptoKey);
+  const {types} = require("node:util");
+  const ownKeys = new WeakSet(); // The runtime has a class for its keys, but does not show it.
+  add(types, "isKeyObject", value => keys().isKeyObject(value));
+  add(types, "isCryptoKey", value => ownKeys.has(value) || keys().isCryptoKey(value));
+  const constants = {RSA_PKCS1_PADDING: 1, RSA_PKCS1_PSS_PADDING: 6, RSA_PSS_SALTLEN_DIGEST: -1, RSA_PSS_SALTLEN_MAX_SIGN: -2, RSA_PSS_SALTLEN_AUTO: -2};
+  for (const [name, value] of Object.entries(constants)) if (crypto.constants[name] === undefined) show(crypto.constants, name, value);
+  // These functions of the runtime know the bytes of a key, but no KeyObject.
+  for (const name of ["createHmac", "createCipheriv", "createDecipheriv", "hkdf", "hkdfSync"]) {
+    const own = crypto[name];
+    show(crypto, name, (algorithm, key, ...rest) => own(algorithm, typeof key !== "object" || ArrayBuffer.isView(key) ? key : keys().keyBytes(key), ...rest));
+  }
+  for (const name of ["importKey", "exportKey", "sign", "verify", "generateKey"]) {
+    const own = crypto.subtle[name].bind(crypto.subtle);
+    show(crypto.subtle, name, async (...values) => {
+      const result = await keys().subtle[name](own, ...values);
+      const made = {importKey: () => [result], generateKey: () => result.publicKey ? [result.publicKey, result.privateKey] : [result]}[name]?.() ?? [];
+      for (const key of made) ownKeys.add(key);
+      return result;
+    });
   }
 }
 
-// What the layer takes as a key. It refuses everything else by name, also what
-// Node.js signs with. So no property of a key is ignored without a word.
-// A key is a text, the bytes of a Buffer or Uint8Array without other
-// properties, or a plain object with these own properties. An option that has no
-// entry in `keyOptions` must be undefined.
-const keyOptions = {format: value => value === "pem", type: value => value === "pkcs1" || value === "pkcs8", padding: value => value === 1};
-const keyNames = new Set(["key", "format", "type", "passphrase", "encoding", "padding", "saltLength", "dsaEncoding", "context"]);
-const refusedKey = (code, what = "this private key") => Object.assign(unsupported(what), {code});
-
-function keyText(value) {
-  if (typeof value === "string") return value;
-  // The only own properties of such bytes are their indices.
-  if (![Buffer.prototype, Uint8Array.prototype].includes(Object.getPrototypeOf(value)) ||
-      !Reflect.ownKeys(value).every(key => typeof key === "string" && /^(0|[1-9]\d*)$/.test(key))) throw refusedKey("ERR_INVALID_ARG_VALUE");
-  return copy(value).toString("latin1");
-}
-
-function pemText(input) {
-  if (input === undefined || input === null) throw refusedKey("ERR_CRYPTO_SIGN_KEY_REQUIRED");
-  if (typeof input === "string" || ArrayBuffer.isView(input)) return keyText(input);
-  const {key} = input;
-  if (typeof key !== "string" && !ArrayBuffer.isView(key)) throw refusedKey("ERR_INVALID_ARG_TYPE");
-  if (![Object.prototype, null].includes(Object.getPrototypeOf(input))) throw refusedKey("ERR_INVALID_ARG_VALUE");
-  for (const name of Reflect.ownKeys(input)) {
-    const {value, get, set} = Object.getOwnPropertyDescriptor(input, name);
-    if (!get && !set && keyNames.has(name) && (name === "key" || value === undefined || keyOptions[name]?.(value))) continue;
-    throw refusedKey("ERR_INVALID_ARG_VALUE", `the option ${String(name)} of this private key`);
-  }
-  return keyText(key);
-}
-
-// One PEM block. Its BEGIN and END line each have a line of their own and the
-// same label. Only base64 lines are between them, and only empty lines around.
-const pemBlock = /^(?:\r?\n)*-----BEGIN ((?:RSA )?PRIVATE KEY)-----\r?\n((?:[A-Za-z0-9+/]+\r?\n)*(?:[A-Za-z0-9+/]+={0,2}|={1,2})\r?\n)-----END \1-----(?:\r?\n)*$/;
-
-function rsaKey(input) {
-  const block = pemBlock.exec(pemText(input));
-  const base64 = block?.[2].replace(/\r?\n/g, "");
-  if (!block || base64.length % 4) throw unsupported("this private key");
-  let fields = [...elements([...elements(Buffer.from(base64, "base64"))][0].value)];
-  if (block[1] === "PRIVATE KEY") {
-    // PKCS #8 wraps the same structure and names the algorithm.
-    if (!fields[1].value.toString("hex").startsWith("06092a864886f70d010101")) throw unsupported("this private key type");
-    fields = [...elements([...elements(fields[2].value)][0].value)];
-  }
-  const [, n, , , p, q, dp, dq, inverse] = fields.map(field => number(field.value));
-  return {size: fields[1].value.length - (fields[1].value[0] === 0 ? 1 : 0), n, p, q, dp, dq, inverse};
-}
-
-function power(base, exponent, modulus) {
-  let result = 1n;
-  for (base %= modulus; exponent > 0n; exponent >>= 1n) {
-    if (exponent & 1n) result = result * base % modulus;
-    base = base * base % modulus;
-  }
+// Node.js accepts request headers as a list, and the runtime's fetch passes
+// them so. The emulator's request takes the positions for the names.
+const table = headers => {
+  const pairs = Array.isArray(headers[0]) ? headers : headers.flatMap((name, at) => at % 2 ? [] : [[name, headers[at + 1]]]);
+  const result = Object.create(null);
+  for (const [name, value] of pairs) result[name] = result[name] === undefined ? value : [result[name], value].flat();
   return result;
+};
+for (const client of [require("node:http"), require("node:https")]) {
+  for (const name of ["request", "get"]) {
+    const start = client[name];
+    client[name] = function (...input) {
+      const at = input.findIndex(one => Array.isArray(one?.headers));
+      if (at >= 0) input[at] = {...input[at], headers: table(input[at].headers)};
+      return start.apply(this, input);
+    };
+  }
 }
 
-// Reads a text as Node.js does. The emulator reads lone surrogates, "ascii" and
-// text after a base64 "=" otherwise, so it gets a text that it reads the same.
-function decode(text, encoding) {
-  const name = Buffer.isEncoding(encoding) ? encoding.toLowerCase() : "utf8"; // Node.js reads an unknown one as UTF-8.
-  if (name === "utf8" || name === "utf-8") return Buffer.from(text.toWellFormed(), name);
-  if (name === "ascii") return Buffer.from(text, "latin1");
-  if (name.startsWith("base64")) return Buffer.from(text.split("=")[0], name);
-  return Buffer.from(text, name);
+// The runtime's own document client refuses a request with an undefined member. The
+// AWS SDK leaves such a member out, but not an undefined value inside an item.
+const items = ["Item", "Key", "Keys", "ExpressionAttributeValues", "ExclusiveStartKey", "Parameters"];
+const stated = value => {
+  if (Array.isArray(value)) return value.map(stated);
+  if (value === null || typeof value !== "object") return value;
+  // Older parameters also hold values, such as a set, bytes or a number of the client.
+  const kind = Object.getPrototypeOf(value);
+  if (kind !== null && Object.getPrototypeOf(kind) !== null) return value;
+  return Object.fromEntries(Object.entries(value).filter(([, held]) => held !== undefined).map(([name, held]) => [name, items.includes(name) ? held : stated(held)]));
+};
+let documents;
+try {
+  documents = require("@aws-sdk/lib-dynamodb").DynamoDBDocumentClient?.prototype;
+} catch {
+  // This runtime has no document client.
+}
+if (documents) {
+  const {send} = documents;
+  documents.send = function (command, ...rest) {
+    // Only the commands of the runtime's own client have this mark.
+    return send.call(this, command?.documentCommand === true ? {...command, input: stated(command.input)} : command, ...rest);
+  };
 }
 
-// The caller can change its buffer later.
-function copy(data, encoding) {
-  if (typeof data === "string") return decode(data, encoding);
-  if (!ArrayBuffer.isView(data)) throw invalid("data", "of type string or an instance of Buffer, TypedArray, or DataView");
-  return Buffer.from(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
-}
-
-function sign(name, data, input) {
-  const key = rsaKey(input);
-  const info = Buffer.concat([Buffer.from(digests[name], "hex"), crypto.createHash(name).update(data).digest()]);
-  if (key.size < info.length + 11) throw unsupported("a key this short");
-  const block = number(Buffer.concat([Buffer.from([0, 1]), Buffer.alloc(key.size - info.length - 3, 0xff), Buffer.from([0]), info]));
-  const low = power(block, key.dq, key.q);
-  const high = (power(block, key.dp, key.p) - low % key.p + key.p) * key.inverse % key.p;
-  return Buffer.from((low + high * key.q).toString(16).padStart(key.size * 2, "0"), "hex");
-}
-
-const unknownEncoding = encoding => Object.assign(new TypeError(`Unknown encoding: ${encoding}`), {code: "ERR_UNKNOWN_ENCODING"});
-
-add(crypto, "sign", (algorithm, data, key, callback) => {
-  if (callback !== undefined && typeof callback !== "function") throw invalid("callback", "of type function");
-  const signature = sign(digest(algorithm), copy(data), key);
-  if (callback === undefined) return signature;
-  setTimeout(callback, 0, null, signature);
-});
-add(crypto, "createSign", (algorithm, options) => {
-  const name = digest(algorithm);
-  // A stream option can change the signature, so the layer takes none.
-  if (options !== undefined) throw unsupported("options of crypto.createSign");
-  let parts = [];
-  let ended = false;
-  const state = () => {
-    if (parts === undefined) throw Object.assign(new Error("Not initialised"), {code: "ERR_CRYPTO_INVALID_STATE"});
-  };
-  const take = (data, encoding) => {
-    state();
-    parts.push(copy(data, encoding));
-  };
-  // What `write` and `end` do with a chunk, apart from `update`.
-  const push = (values, last) => {
-    if (values.some(value => typeof value === "function")) throw unsupported("a callback of a signature stream");
-    const [data, encoding] = values;
-    if (last && (data === undefined || data === null)) return; // `end` needs no chunk.
-    if (ended) throw Object.assign(new Error("write after end"), {code: "ERR_STREAM_WRITE_AFTER_END"});
-    const chosen = encoding || "utf8";
-    // "buffer" names the encoding of bytes, not of a text.
-    if (!Buffer.isEncoding(chosen) && (chosen !== "buffer" || typeof data === "string")) throw unknownEncoding(chosen);
-    if (data === null) throw Object.assign(new TypeError("May not write null values to stream"), {code: "ERR_STREAM_NULL_VALUES"});
-    take(data, chosen);
-  };
-  return {
-    update(data, encoding) {
-      // Only `update` refuses half a byte. A stream drops it, like Node.js.
-      if (typeof data === "string" && data.length % 2 && `${encoding}`.toLowerCase() === "hex") {
-        throw Object.assign(new TypeError(`The argument 'encoding' is invalid for data of length ${data.length}`), {code: "ERR_INVALID_ARG_VALUE"});
-      }
-      take(data, encoding);
-      return this;
-    },
-    write(...values) {
-      push(values);
-      return true;
-    },
-    end(...values) {
-      push(values, true);
-      ended = true;
-      return this;
-    },
-    sign(key, encoding) {
-      state();
-      const signature = sign(name, Buffer.concat(parts), key);
-      parts = undefined;
-      return encoding && encoding !== "buffer" ? signature.toString(encoding) : signature;
-    },
-  };
-});
+// The runtime refuses the host of a user pool domain, but serves its token
+// endpoints under the host of the Cognito API. Every HTTP client of a function
+// ends in httpSend, and keeps the address that the function asked for.
+const poolDomain = /^https:\/\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\.auth\.([a-z]{2}(?:-[a-z]+)+-[0-9])\.amazoncognito\.com(?::443)?(\/oauth2\/(?:token|revoke)(?:\?[^#]*)?)$/;
+// The answer of the Cognito API to a path that names no domain.
+const noDomain = ({status, body}) => {
+  const text = status === 400 ? Buffer.from(body, "base64").toString() : "";
+  return text.includes("SerializationException") && text.includes("x-amz-target");
+};
+// The runtime refuses a request to a function URL that names another site, as if a
+// browser sent it. It reads only the first value, and the function gets all.
+// Newer versions give each function URL a port of 127.0.0.1, with or without a path.
+const functionURL = /^https:\/\/(?:[a-z0-9]+\.lambda-url\.[a-z0-9-]+\.(?:on\.aws|localhost)(?::[0-9]+)?|(?:127\.0\.0\.1|localhost):[0-9]+)(?:[/?]|$)/;
+const named = headers => {
+  const list = JSON.parse(headers), own = name => list.filter(([key]) => key.toLowerCase() === name);
+  const stated = own("sec-fetch-site"), sites = stated.flatMap(([, value]) => value.split(",").map(site => site.trim()));
+  const accepted = ["same-origin", "none"].includes(sites[0]);
+  if (stated.length ? accepted && sites.length === stated.length : !own("origin").length) return headers;
+  if (!stated.length) sites.push("cross-site");
+  if (!accepted) sites.unshift("none");
+  return JSON.stringify([...list.filter(header => !stated.includes(header)), ...sites.map(site => ["sec-fetch-site", site])]);
+};
+const runtime = globalThis.__lambdaRuntime;
+if (runtime) globalThis.__lambdaRuntime = {...runtime, httpSend(method, url, headers, body) {
+  const first = runtime.httpSend(method, url, functionURL.test(url) ? named(headers) : headers, body);
+  const found = poolDomain.exec(url);
+  // A refused request reached nothing, so it can be sent again.
+  if (!found || JSON.parse(first).refused !== "unknown_service") return first;
+  const [, domain, region, path] = found;
+  // With x-amz-target the Cognito API would take the request for one of its own.
+  const kept = JSON.parse(headers).filter(([name]) => !["host", "x-amz-target"].includes(name.toLowerCase()));
+  const second = runtime.httpSend(method, `https://cognito-idp.${region}.amazonaws.com/${domain}${path}`, JSON.stringify(kept), body);
+  const answer = JSON.parse(second);
+  return answer.refused || noDomain(answer) ? first : second;
+}};
 
 require("node:module").syncBuiltinESMExports?.();

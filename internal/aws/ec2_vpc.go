@@ -30,7 +30,7 @@ const (
 
 var ec2Operations = slices.Concat(
 	[]string{"DescribeInstances", "DescribeVpcs", "DescribeSubnets", "DescribeSecurityGroups", "DescribeRouteTables", "CreateVpc", "DeleteVpc", ec2DescribeVPCAttribute, ec2ModifyVPCAttribute, ec2CreateVPCTag, ec2DeleteVPCTag, "CreateSubnet", "DeleteSubnet", ec2ModifyNativeSubnet},
-	ec2NativeSecurityGroupMutations, ec2NetworkACLOperations, ec2NativeRouteTableMutations, ec2NativeRouteAssociationOperations, ec2InternetGatewayOperations, ec2NativeDefaultRouteOperations,
+	ec2NativeSecurityGroupMutations, ec2NetworkACLOperations, ec2NativeRouteTableMutations, ec2NativeRouteAssociationOperations, ec2InternetGatewayOperations, ec2NativeDefaultRouteOperations, ec2BlockStoreOperations,
 )
 
 // EC2Operations lists registered native Query operations, not granted permissions.
@@ -65,6 +65,7 @@ type ec2Request struct {
 	routeTableRead     ec2RouteTableQuery
 	nativeDefaultRoute *ec2NativeDefaultRouteQuery
 	internetGateway    *ec2InternetGatewayQuery
+	blockStore         *ec2BlockStoreQuery
 }
 
 // permissions prechecks known resources. Route and ACL associations
@@ -84,6 +85,8 @@ func (q ec2Request) permissions(action, region string) [][2]string {
 		return nil
 	case q.internetGateway != nil:
 		return q.internetGateway.permissions(action, region)
+	case q.blockStore != nil:
+		return q.blockStore.permissions(action, region)
 	}
 	switch action {
 	case "CreateSubnet", "DeleteSubnet", ec2ModifyNativeSubnet:
@@ -142,6 +145,10 @@ func parseEC2Request(action string, fields map[string][]string) (ec2Request, *ec
 	if slices.Contains(ec2InternetGatewayOperations, action) {
 		q, err := parseEC2InternetGateway(action, fields)
 		return ec2Request{internetGateway: &q}, err
+	}
+	if slices.Contains(ec2BlockStoreOperations, action) {
+		q, err := parseEC2BlockStore(action, fields)
+		return ec2Request{blockStore: &q}, err
 	}
 	q := ec2Request{}
 	if action == "CreateSubnet" || action == "DeleteSubnet" || action == ec2ModifyNativeSubnet {
@@ -286,6 +293,12 @@ func stampEC2Response(out any) {
 	case *ec2NativeSGRuleMutationResponse:
 		v.XMLNS, v.RequestID = ns, id
 	case *ec2InternetGatewayResponse:
+		v.XMLNS, v.RequestID = ns, id
+	case *ec2BlockStoreResponse:
+		v.XMLNS, v.RequestID = ns, id
+	case *ec2CreateVolumeResponse:
+		v.XMLNS, v.RequestID = ns, id
+	case *ec2CreateSnapshotResponse:
 		v.XMLNS, v.RequestID = ns, id
 	case *ec2NetworkACLResponse:
 		v.XMLNS, v.RequestID = ns, id
@@ -493,6 +506,9 @@ func (s *StackStore) deleteNativeVPC(ctx context.Context, region, id string) err
 	}
 	if hasDependents {
 		return ec2Invalid("DependencyViolation", "The vpc '"+id+"' has dependencies and cannot be deleted.")
+	}
+	if e := releaseVPCGateways(tx, v); e != nil {
+		return e
 	}
 	_, marked, e := rawNativeACLDefault(ctx, tx, region, v.ID)
 	if e != nil {

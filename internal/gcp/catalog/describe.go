@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"slices"
 	"sort"
 	"strings"
 )
@@ -41,7 +42,8 @@ type CollectionDescriptor struct {
 	Methods    map[string]MethodDescriptor `json:"methods"`
 	Fields     []FieldDescriptor           `json:"fields,omitempty"`
 	// Unformed lists required create request fields that are objects or
-	// lists, which a generic scalar form cannot collect.
+	// lists, which a generic scalar form cannot collect; "a/b" stands for
+	// one of several.
 	Unformed []string `json:"unformed,omitempty"`
 }
 
@@ -56,6 +58,7 @@ type Descriptor struct {
 	Methods     []string               `json:"methods"`
 	Official    int                    `json:"officialMethods"`
 	Collections []CollectionDescriptor `json:"collections"`
+	Unavailable []string               `json:"unavailable,omitempty"`
 	Bounds      []string               `json:"bounds"`
 	Source      Source                 `json:"source"`
 }
@@ -65,7 +68,7 @@ func (e *Engine) Describe() []Descriptor {
 	out := make([]Descriptor, 0, len(e.order))
 	for _, b := range e.order {
 		d := Descriptor{Name: b.model.Name, Version: b.model.Version, Title: b.api.Title, Issues: b.api.Issues, Scope: b.api.Scope,
-			Endpoint: "/_simulator/providers/gcp/" + b.model.Name + "/" + b.model.ServicePath, Official: len(b.model.Routes), Bounds: b.api.Bounds, Source: b.model.Source}
+			Endpoint: "/_simulator/providers/gcp/" + b.model.Name + "/" + b.model.ServicePath, Official: len(b.model.Routes), Unavailable: b.api.Unavailable, Bounds: b.api.Bounds, Source: b.model.Source}
 		for id := range b.bindings {
 			d.Methods = append(d.Methods, id)
 		}
@@ -135,6 +138,17 @@ func (b *binding) fields(m *Method, c *Collection) ([]FieldDescriptor, []string)
 			out = append(out, FieldDescriptor{Name: name, Type: p.Type, Required: required, Enum: withoutUnspecified(p.Enum)})
 		} else if required {
 			unformed = append(unformed, name)
+		}
+	}
+	for _, need := range c.Needs {
+		names, offered := strings.Split(need, "|"), false
+		for i := range out {
+			if slices.Contains(names, out[i].Name) {
+				offered, out[i].Required = true, out[i].Required || len(names) == 1
+			}
+		}
+		if !offered {
+			unformed = append(unformed, strings.Join(names, "/"))
 		}
 	}
 	return out, unformed

@@ -39,7 +39,11 @@ test('requests use the official methods, paths and bodies', () => {
   assert.equal(updated.path, '/v1/flows/' + encodeURIComponent(flow) + '/outputs/' + encodeURIComponent(output));
   assert.deepEqual(JSON.parse(updated.body), {outputStatus: 'DISABLED'});
   assert.equal(mcRequest('RemoveFlowOutput', 'us-east-1', {flowArn: flow, outputArn: output}).method, 'DELETE');
-  assert.throws(() => mcRequest('StartFlow', 'us-east-1', {flowArn: flow}), /Unsupported/);
+  for (const [operation, verb] of [['StartFlow', 'start'], ['StopFlow', 'stop']]) {
+    const switched = mcRequest(operation, 'us-east-1', {flowArn: flow});
+    assert.deepEqual([switched.method, switched.path], ['POST', '/v1/flows/' + verb + '/' + encodeURIComponent(flow)]);
+  }
+  assert.throws(() => mcRequest('CreateBridge', 'us-east-1', {}), /Unsupported/);
 });
 
 test('an empty response body reads as an empty output', async () => {
@@ -76,6 +80,8 @@ test('rows and details keep only checked fields', () => {
   assert.equal(detail.outputs[1].status, 'DISABLED');
   const bare = flowDetail({flow: {flowArn: flow, name: 'game', status: 'STANDBY'}});
   assert.deepEqual([bare.zone, bare.size, bare.maintenance, bare.sources, bare.outputs], ['-', '-', '-', [], []]);
+  assert.deepEqual(bare.errors, []);
+  assert.deepEqual(flowDetail({flow: {flowArn: flow, name: 'game', status: 'ERROR'}, messages: {errors: ['No transport.']}}).errors, ['No transport.']);
   assert.throws(() => flowDetail({}), /Invalid/);
   assert.throws(() => flowDetail({flow: {flowArn: flow, name: 'g', status: 'STANDBY', sources: [{sourceArn: output, name: 'x'}]}}), /source/);
   assert.throws(() => flowDetail({flow: {flowArn: flow, name: 'g', status: 'STANDBY', outputs: [{outputArn: source, name: 'x'}]}}), /output/);

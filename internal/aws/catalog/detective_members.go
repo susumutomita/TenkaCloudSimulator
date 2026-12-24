@@ -174,12 +174,12 @@ func (q *request) detectiveAuthorize() (string, error) {
 }
 
 // detectiveGraph resolves a behavior graph of the request's Region by ARN.
-func detectiveGraph(db querier, region, arn string) error {
+func detectiveGraph(db querier, region, arn string) (row, error) {
 	graph, err := findARN(db, "detective", arn)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && graph.Region != region {
-		return &fault{kind: "notfound", message: "The behavior graph " + arn + " does not exist."}
+		return row{}, &fault{kind: "notfound", message: "The behavior graph " + arn + " does not exist."}
 	}
-	return err
+	return graph, err
 }
 
 type detectiveMember struct {
@@ -267,7 +267,7 @@ func detectiveCreateMembers(q *request) (map[string]any, error) {
 	members, unprocessed := []any{}, []any{}
 	err = q.commit(func(tx *sql.Tx) error {
 		members, unprocessed = []any{}, []any{}
-		if err := detectiveGraph(tx, q.region, arn); err != nil {
+		if _, err := detectiveGraph(tx, q.region, arn); err != nil {
 			return err
 		}
 		present := map[string]bool{}
@@ -341,7 +341,7 @@ func detectiveGetMembers(q *request) (map[string]any, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	if err := detectiveGraph(tx, q.region, arn); err != nil {
+	if _, err := detectiveGraph(tx, q.region, arn); err != nil {
 		return nil, err
 	}
 	details, unprocessed := []any{}, []any{}
@@ -385,7 +385,7 @@ func detectiveListMembers(q *request) (map[string]any, error) {
 		return nil, err
 	}
 	defer tx.Rollback()
-	if err := detectiveGraph(tx, q.region, arn); err != nil {
+	if _, err := detectiveGraph(tx, q.region, arn); err != nil {
 		return nil, err
 	}
 	rows, err := tx.QueryContext(q.ctx, "SELECT "+detectiveMemberColumns+" FROM aws_detective_members WHERE graph_arn=? AND seq>? ORDER BY seq LIMIT ?", arn, after, limit+1)
@@ -425,7 +425,7 @@ func detectiveDeleteMembers(q *request) (map[string]any, error) {
 	var removed, unprocessed []any
 	err = q.commit(func(tx *sql.Tx) error {
 		removed, unprocessed = nil, []any{}
-		if err := detectiveGraph(tx, q.region, arn); err != nil {
+		if _, err := detectiveGraph(tx, q.region, arn); err != nil {
 			return err
 		}
 		for _, id := range ids {

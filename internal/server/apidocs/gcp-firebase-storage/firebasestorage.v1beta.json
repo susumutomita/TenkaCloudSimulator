@@ -1,0 +1,389 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Cloud Storage for Firebase",
+    "version": "v1beta",
+    "description": "Links Cloud Storage buckets of the configured local project to its Firebase project. The configured project owner is the only caller; Google IAM is not evaluated. The default bucket, the object API of the Firebase client SDKs and Security Rules are not served."
+  },
+  "servers": [
+    {
+      "url": "/_simulator/providers/gcp/firebasestorage/v1beta"
+    }
+  ],
+  "paths": {
+    "/projects/{project}/buckets": {
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "description": "Project ID or project number.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "projects.buckets.list",
+        "summary": "projects.buckets.list",
+        "tags": [
+          "Buckets"
+        ],
+        "description": "Lists the linked buckets of the project, ordered by name. Google IAM permission: `firebasestorage.buckets.list`.",
+        "parameters": [
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "Buckets per page: 50 without a value, at most 100.",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page, with the same pageSize.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Linked buckets.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListBucketsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_ARGUMENT. An unsupported query parameter or body field, or a page token of another list request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "PERMISSION_DENIED. Another project, a caller other than the project owner, or a project that is not registered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/buckets/{bucket}": {
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "description": "Project ID or project number.",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "bucket",
+          "in": "path",
+          "required": true,
+          "description": "Name of the Cloud Storage bucket.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "projects.buckets.get",
+        "summary": "projects.buckets.get",
+        "tags": [
+          "Buckets"
+        ],
+        "description": "Gets a linked bucket. Google IAM permission: `firebasestorage.buckets.get`.",
+        "responses": {
+          "200": {
+            "description": "The linked bucket.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bucket"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_ARGUMENT. An unsupported query parameter or body field, or a page token of another list request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "PERMISSION_DENIED. Another project, a caller other than the project owner, or a project that is not registered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. The bucket is not linked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/buckets/{bucket}:addFirebase": {
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "description": "Project ID or project number.",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "bucket",
+          "in": "path",
+          "required": true,
+          "description": "Name of the Cloud Storage bucket.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "projects.buckets.addFirebase",
+        "summary": "projects.buckets.addFirebase",
+        "tags": [
+          "Buckets"
+        ],
+        "description": "Links an existing Cloud Storage bucket of the project. Google IAM permission: `firebasestorage.buckets.addFirebase`. A bucket that is already linked stays as it is.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddFirebaseRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The linked bucket.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bucket"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_ARGUMENT. An unsupported query parameter or body field, or a page token of another list request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "PERMISSION_DENIED. Another project, a caller other than the project owner, or a project that is not registered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. The project has no Cloud Storage bucket of this name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/buckets/{bucket}:removeFirebase": {
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "description": "Project ID or project number.",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "bucket",
+          "in": "path",
+          "required": true,
+          "description": "Name of the Cloud Storage bucket.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "projects.buckets.removeFirebase",
+        "summary": "projects.buckets.removeFirebase",
+        "tags": [
+          "Buckets"
+        ],
+        "description": "Unlinks a bucket. Google IAM permission: `firebasestorage.buckets.removeFirebase`. The bucket and its objects stay in Cloud Storage.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveFirebaseRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The bucket is unlinked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_ARGUMENT. An unsupported query parameter or body field, or a page token of another list request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "PERMISSION_DENIED. Another project, a caller other than the project owner, or a project that is not registered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. The bucket is not linked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Bucket": {
+        "type": "object",
+        "description": "A storage bucket and its relation to a parent Firebase project.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "readOnly": true,
+            "description": "Resource name: projects/{project_number}/buckets/{bucket_id}."
+          }
+        }
+      },
+      "ListBucketsResponse": {
+        "type": "object",
+        "properties": {
+          "buckets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Bucket"
+            }
+          },
+          "nextPageToken": {
+            "type": "string",
+            "description": "Absent on the last page."
+          }
+        }
+      },
+      "AddFirebaseRequest": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "RemoveFirebaseRequest": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "Empty": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

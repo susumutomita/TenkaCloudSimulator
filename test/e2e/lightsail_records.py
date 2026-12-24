@@ -1,10 +1,10 @@
-"""Drive Lightsail disks and static IPs through boto3 against the built binary.
+"""Page Lightsail disks and fill the static IP quota through boto3 against the built binary.
 
 Run by hand (no CI step runs it): the fixture in catalog_fixtures/lightsail.json
 is the CI-run lifecycle. This script adds a restart between pages of a listing,
 the documented quota, refusal without side effects, and a second team whose
 database and token authority are separate. It needs dist/tenkacloud-simulator
-and the pinned boto3. No instance runs and nothing is attached.
+and the pinned boto3. Instances and attachments are covered by the fixture.
 """
 import tempfile
 

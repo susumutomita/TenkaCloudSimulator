@@ -14,15 +14,41 @@
   {"op": "tag_resource", "args": {"resourceArn": "${arn}", "tags": {"k": "v"}}},
   {"op": "untag_resource", "args": {"resourceArn": "${arn}", "tagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"resourceArn": "${arn}"}, "expect": {"tags": {"team": "a"}}},
-  {"op": "describe_launch_configuration_templates", "args": {"launchConfigurationTemplateIDs": ["lct-00000000000000000"]}, "error": "ResourceNotFoundException", "status": 404}
+  {"op": "describe_launch_configuration_templates", "args": {"launchConfigurationTemplateIDs": ["lct-00000000000000000"]}, "error": "ResourceNotFoundException", "status": 404},
+  {"control": "/_simulator/v1/source-servers/disks", "args": {"service": "drs", "region": "us-east-1", "sourceProperties": {"identificationHints": {"hostname": "web-1"}, "os": {"fullString": "Amazon Linux 2023"}}, "disks": [{"deviceName": "/dev/sda1", "bytes": 1073741824, "blocks": [{"index": 0, "data": "b25l"}]}]}, "save": {"server": "sourceServerID", "staged": "ebsSnapshotIDs[0]"}},
+  {"op": "update_replication_configuration", "args": {"sourceServerID": "${server}", "stagingAreaSubnetId": "subnet-0a1b2c3d4e5f60718", "stagingAreaTags": {"cost": "dr"}, "replicationServerInstanceType": "t3.small"}, "expect": {"stagingAreaTags.cost": "dr"}},
+  {"op": "update_replication_configuration", "args": {"sourceServerID": "${server}", "ebsEncryption": "DEFAULT"}, "error": "ValidationException", "status": 400},
+  {"op": "get_replication_configuration", "args": {"sourceServerID": "${server}"}, "expect": {"stagingAreaSubnetId": "subnet-0a1b2c3d4e5f60718"}},
+  {"control": "/_simulator/v1/source-servers/disks", "args": {"service": "drs", "region": "us-east-1", "sourceServerID": "${server}", "disks": [{"deviceName": "/dev/sda1", "bytes": 1073741824, "blocks": [{"index": 0, "data": "dHdv"}]}]}, "expect": {"sourceServerID": "${server}"}},
+  {"op": "describe_source_servers", "args": {"filters": {"sourceServerIDs": ["${server}"]}}, "expect": {"items#count": 1, "items[0].sourceProperties.identificationHints.hostname": "web-1", "items[0].dataReplicationInfo.dataReplicationState": "STALLED", "items[0].dataReplicationInfo.dataReplicationError.error": "AGENT_NOT_SEEN"}},
+  {"op": "describe_recovery_snapshots", "args": {"sourceServerID": "${server}", "order": "ASC"}, "expect": {"items#count": 2, "items[0].ebsSnapshots[0]": "${staged}"}, "save": {"point": "items[0].snapshotID"}},
+  {"op": "start_recovery", "args": {"isDrill": true, "sourceServers": [{"sourceServerID": "${server}", "recoverySnapshotID": "${point}"}], "tags": {"run": "1"}}, "expect": {"job.status": "COMPLETED", "job.initiatedBy": "START_DRILL", "job.participatingServers[0].launchStatus": "FAILED", "job.tags.run": "1"}, "save": {"job": "job.jobID"}},
+  {"op": "describe_jobs", "args": {"filters": {"jobIDs": ["${job}"]}}, "expect": {"items#count": 1, "items[0].type": "LAUNCH"}},
+  {"op": "describe_job_log_items", "args": {"jobID": "${job}"}, "expect": {"items#count": 5, "items[1].event": "USING_PREVIOUS_SNAPSHOT", "items[3].event": "LAUNCH_FAILED"}},
+  {"client": "ec2", "op": "describe_volumes", "args": {"Filters": [{"Name": "tag:AWSElasticDisasterRecoveryManaged", "Values": ["${server}"]}]}, "expect": {"Volumes#count": 1, "Volumes[0].SnapshotId": "${staged}", "Volumes[0].State": "available"}, "save": {"volume": "Volumes[0].VolumeId"}},
+  {"client": "ec2", "op": "create_snapshot", "args": {"VolumeId": "${volume}"}, "save": {"copy": "SnapshotId"}},
+  {"client": "ebs", "op": "list_changed_blocks", "args": {"FirstSnapshotId": "${staged}", "SecondSnapshotId": "${copy}"}, "expect": {"ChangedBlocks#count": 0}},
+  {"op": "delete_source_server", "args": {"sourceServerID": "${server}"}, "error": "ConflictException", "status": 409},
+  {"op": "stop_replication", "args": {"sourceServerID": "${server}"}, "expect": {"sourceServer.dataReplicationInfo.dataReplicationState": "STOPPED"}},
+  {"op": "start_recovery", "args": {"sourceServers": [{"sourceServerID": "${server}"}]}, "error": "ConflictException", "status": 409},
+  {"op": "start_replication", "args": {"sourceServerID": "${server}"}, "expect": {"sourceServer.dataReplicationInfo.dataReplicationState": "STALLED"}},
+  {"op": "disconnect_source_server", "args": {"sourceServerID": "${server}"}, "expect": {"dataReplicationInfo.dataReplicationState": "DISCONNECTED", "dataReplicationInfo.replicatedDisks[0].totalStorageBytes": 0}}
  ],
  "isolation": [
+  {"op": "describe_source_servers", "args": {}, "expect": {"items#count": 0}},
   {"op": "describe_launch_configuration_templates", "args": {}, "expect": {"items#count": 0}}
  ],
  "after_restart": [
+  {"op": "describe_job_log_items", "args": {"jobID": "${job}"}, "expect": {"items#count": 5}},
   {"op": "list_launch_actions", "args": {"resourceId": "${launch}"}, "expect": {"items#count": 1, "items[0].description": "reconfigured"}}
  ],
  "cleanup": [
+  {"op": "delete_job", "args": {"jobID": "${job}"}},
+  {"op": "describe_jobs", "args": {}, "expect": {"items#count": 0}},
+  {"op": "delete_source_server", "args": {"sourceServerID": "${server}"}},
+  {"op": "describe_source_servers", "args": {}, "expect": {"items#count": 0}},
+  {"client": "ec2", "op": "delete_volume", "args": {"VolumeId": "${volume}"}},
+  {"client": "ec2", "op": "delete_snapshot", "args": {"SnapshotId": "${copy}"}},
   {"op": "delete_launch_action", "args": {"resourceId": "${launch}", "actionId": "6c2e4a7a-1f6f-4d4c-9d2a-0a1b2c3d4e5f"}},
   {"op": "delete_launch_configuration_template", "args": {"launchConfigurationTemplateID": "${launch}"}},
   {"op": "delete_replication_configuration_template", "args": {"replicationConfigurationTemplateID": "${replication}"}},

@@ -27,10 +27,17 @@ for _ in {1..100}; do
     "https://127.0.0.1:$port/__admin/health" >/dev/null; then break; fi
   sleep 0.2
 done
+# The policy leaves the types to test to the emulator. With the same routes as
+# flags, Tenka would complete them.
+cat > "$work/owners.cedar" <<'EOF'
+permit (principal == Emulator::"aws", action in [Action::"serve", Action::"provision"], resource);
+permit (principal == Emulator::"aws", action == Action::"expose", resource == Feature::"sts.assumed-roles");
+permit (principal == Emulator::"tenka", action == Action::"expose", resource == Feature::"wafv2.cloudfront");
+permit (principal == Emulator::"tenka", action == Action::"expose", resource == Feature::"cloudformation.resources");
+EOF
 env -i HOME="$work" PATH="$PATH" "$simulator" --listen 127.0.0.1:0 --state :memory: \
   --token-file "$work/token" --aws-emulator-dir "$emu" --aws-sdk-dir "$sdk" \
-  '--aws-route=*=aws-emulator' --aws-route=cloudformation.resources=tenka \
-  --aws-route=sts.assumed-roles=aws-emulator --aws-route=wafv2.cloudfront=tenka >"$work/router.log" 2>&1 &
+  --aws-delegation-policy "$work/owners.cedar" >"$work/router.log" 2>&1 &
 pid=$!
 for _ in {1..100}; do
   [[ -s "$sdk/endpoint" ]] && break

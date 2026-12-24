@@ -1,0 +1,43 @@
+{
+ "client": "ds-data",
+ "steps": [
+  {"op": "list_users", "args": {"DirectoryId": "d-0000000000"}, "error": "AccessDeniedException", "status": 403},
+  {"client": "ec2", "op": "create_vpc", "args": {"CidrBlock": "10.62.0.0/16"}, "save": {"vpc": "Vpc.VpcId"}},
+  {"client": "ec2", "op": "create_subnet", "args": {"VpcId": "${vpc}", "CidrBlock": "10.62.1.0/24", "AvailabilityZone": "us-east-1a"}, "save": {"subnet_a": "Subnet.SubnetId"}},
+  {"client": "ec2", "op": "create_subnet", "args": {"VpcId": "${vpc}", "CidrBlock": "10.62.2.0/24", "AvailabilityZone": "us-east-1b"}, "save": {"subnet_b": "Subnet.SubnetId"}},
+  {"client": "ds", "op": "create_microsoft_ad", "args": {"Name": "people.fixture.example", "Password": "${directory_password}", "VpcSettings": {"VpcId": "${vpc}", "SubnetIds": ["${subnet_a}", "${subnet_b}"]}}, "save": {"directory": "DirectoryId"}},
+  {"op": "list_users", "args": {"DirectoryId": "${directory}"}, "error": "AccessDeniedException", "status": 403},
+  {"client": "ds", "op": "enable_directory_data_access", "args": {"DirectoryId": "${directory}"}},
+  {"op": "create_user", "args": {"DirectoryId": "${directory}", "SAMAccountName": "ana", "GivenName": "Ana", "EmailAddress": "ana@people.fixture.example"}, "save": {"sid": "SID"}},
+  {"op": "create_user", "args": {"DirectoryId": "${directory}", "SAMAccountName": "ANA"}, "error": "ConflictException", "status": 409},
+  {"op": "create_user", "args": {"DirectoryId": "${directory}", "SAMAccountName": "ben", "OtherAttributes": {"department": {"S": "ops"}}}, "error": "ValidationException", "status": 400},
+  {"op": "update_user", "args": {"DirectoryId": "${directory}", "SAMAccountName": "ana", "Surname": "Example", "UpdateType": "ADD"}},
+  {"op": "describe_user", "args": {"DirectoryId": "${directory}", "SAMAccountName": "ana"}, "expect": {"SID": "${sid}", "Surname": "Example", "Enabled": false, "Realm": "people.fixture.example"}},
+  {"client": "ds", "op": "reset_user_password", "args": {"DirectoryId": "${directory}", "UserName": "ana", "NewPassword": "${directory_password}"}},
+  {"op": "list_users", "args": {"DirectoryId": "${directory}", "MaxResults": 1}, "expect": {"Users#count": 1, "Users[0].SAMAccountName": "Admin"}, "save": {"page": "NextToken"}},
+  {"op": "list_users", "args": {"DirectoryId": "${directory}", "MaxResults": 1, "NextToken": "${page}"}, "expect": {"Users[0].SAMAccountName": "ana", "Users[0].Enabled": true}},
+  {"op": "disable_user", "args": {"DirectoryId": "${directory}", "SAMAccountName": "ana"}},
+  {"op": "create_group", "args": {"DirectoryId": "${directory}", "SAMAccountName": "Operators", "GroupScope": "DomainLocal"}},
+  {"op": "update_group", "args": {"DirectoryId": "${directory}", "SAMAccountName": "Operators", "GroupScope": "Global"}, "error": "ValidationException", "status": 400},
+  {"op": "update_group", "args": {"DirectoryId": "${directory}", "SAMAccountName": "Operators", "GroupScope": "Universal", "UpdateType": "REPLACE"}},
+  {"op": "describe_group", "args": {"DirectoryId": "${directory}", "SAMAccountName": "operators"}, "expect": {"SAMAccountName": "Operators", "GroupScope": "Universal", "GroupType": "Security"}},
+  {"op": "list_groups", "args": {"DirectoryId": "${directory}"}, "expect": {"Groups#count": 1, "DirectoryId": "${directory}"}},
+  {"op": "add_group_member", "args": {"DirectoryId": "${directory}", "GroupName": "Operators", "MemberName": "ana"}},
+  {"op": "add_group_member", "args": {"DirectoryId": "${directory}", "GroupName": "Operators", "MemberName": "nobody"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "list_group_members", "args": {"DirectoryId": "${directory}", "SAMAccountName": "Operators"}, "expect": {"Members": [{"MemberType": "USER", "SAMAccountName": "ana", "SID": "${sid}"}], "MemberRealm": "people.fixture.example"}}
+ ],
+ "isolation": [
+  {"op": "list_users", "args": {"DirectoryId": "d-0000000000"}, "error": "AccessDeniedException", "status": 403}
+ ],
+ "after_restart": [
+  {"op": "list_groups_for_member", "args": {"DirectoryId": "${directory}", "SAMAccountName": "ana"}, "expect": {"Groups#count": 1, "Groups[0].SAMAccountName": "Operators"}}
+ ],
+ "cleanup": [
+  {"op": "remove_group_member", "args": {"DirectoryId": "${directory}", "GroupName": "Operators", "MemberName": "ana"}},
+  {"op": "remove_group_member", "args": {"DirectoryId": "${directory}", "GroupName": "Operators", "MemberName": "ana"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "delete_group", "args": {"DirectoryId": "${directory}", "SAMAccountName": "Operators"}},
+  {"op": "delete_user", "args": {"DirectoryId": "${directory}", "SAMAccountName": "ana"}},
+  {"op": "describe_user", "args": {"DirectoryId": "${directory}", "SAMAccountName": "ana"}, "error": "ResourceNotFoundException", "status": 404},
+  {"client": "ds", "op": "delete_directory", "args": {"DirectoryId": "${directory}"}}
+ ]
+}

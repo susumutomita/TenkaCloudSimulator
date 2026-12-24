@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
@@ -43,4 +45,44 @@ func serviceRoleDecision(ctx context.Context, tx *sql.Tx, roleARN, service strin
 		return nil, err
 	}
 	return func(action, resource string) bool { return core.Evaluate(policy, action, resource) == "allowed" }, nil
+}
+
+// serviceRoleCode reads a code package from the native S3 store with what the
+// role of a service allows. The bucket must be in the Region of the request, and
+// the size is checked before the bytes are read. refuse makes the refusal of the
+// service from its reason.
+func serviceRoleCode(ctx context.Context, tx *sql.Tx, allows func(action, resource string) bool, from catalog.CodePackage, maxBytes int64, refuse func(reason string) error) ([]byte, error) {
+	action := "s3:GetObject"
+	if from.Version != "" {
+		action = "s3:GetObjectVersion"
+	}
+	if !allows(action, "arn:aws:s3:::"+from.Bucket+"/"+from.Key) {
+		return nil, refuse("The execution role does not allow " + action + " on the code package.")
+	}
+	q := &s3RequestTx{Tx: tx, context: ctx}
+	missing := refuse("The code package does not exist in an Amazon S3 bucket of this Region.")
+	if err := codePipelineBucket(q, from.Region, from.Bucket); errors.Is(err, catalog.ErrCodePipelineBucketMissing) {
+		return nil, missing
+	} else if err != nil {
+		return nil, err
+	}
+	if err := s3Import(q, from.Bucket, from.Key); err != nil {
+		return nil, err
+	}
+	var sequence, size int64
+	var marker bool
+	err := q.QueryRow("SELECT seq,marker,length(data) FROM aws_s3_versions WHERE bucket=? AND key=? AND (?='' OR version=?) ORDER BY seq DESC LIMIT 1",
+		from.Bucket, from.Key, from.Version, from.Version).Scan(&sequence, &marker, &size)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && marker {
+		return nil, missing
+	}
+	if err != nil {
+		return nil, err
+	}
+	if size > maxBytes {
+		return nil, refuse(fmt.Sprintf("The code package is larger than %d KiB, the simulator's limit.", maxBytes>>10))
+	}
+	var data []byte
+	err = q.QueryRow("SELECT data FROM aws_s3_versions WHERE seq=?", sequence).Scan(&data)
+	return data, err
 }

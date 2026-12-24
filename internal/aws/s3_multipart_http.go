@@ -33,23 +33,40 @@ func mpInteger(q url.Values, key string, fallback, max int) (int, error) {
 	return n, nil
 }
 
-// Parse the exact supported completion grammar, rejecting ignored extension
-// fields, duplicates, trailing documents, DTDs and wrong namespaces.
-func multipartXML(body []byte) ([]S3Part, error) {
+// s3RecordShape is a request document <root><record><field>text</field>…, with
+// option elements of its own beside the records.
+type s3RecordShape struct {
+	root, record    string
+	limit, text     int
+	fields, options map[string]bool
+}
+
+// s3XMLRecords parses the exact supported grammar, rejecting unknown or
+// duplicate fields, trailing documents, DTDs and wrong namespaces. Records and
+// the text of a field are bounded before they are kept.
+func s3XMLRecords(body []byte, shape s3RecordShape) (records []map[string]string, options map[string]string, err error) {
 	dec := xml.NewDecoder(bytes.NewReader(body))
 	depth := 0
 	closed := false
-	var parts []S3Part
+	options = map[string]string{}
 	var fields map[string]string
 	field := ""
-	invalid := func() ([]S3Part, error) {
-		return nil, core.Fail("MalformedXML", "Expected CompleteMultipartUpload with Part/PartNumber/ETag only.")
+	invalid := func() ([]map[string]string, map[string]string, error) {
+		return nil, nil, core.Fail("MalformedXML", "Expected "+shape.root+" with "+shape.record+" elements and their supported members only.")
+	}
+	open := func(name string, into map[string]string) bool {
+		if _, duplicate := into[name]; duplicate {
+			return false
+		}
+		fields, field = into, name
+		fields[field] = ""
+		return true
 	}
 	for {
 		token, err := dec.Token()
 		if err == io.EOF {
 			if closed {
-				return parts, nil
+				return records, options, nil
 			}
 			return invalid()
 		}
@@ -61,9 +78,9 @@ func multipartXML(body []byte) ([]S3Part, error) {
 			if closed || t.Name.Space != "" && t.Name.Space != ns {
 				return invalid()
 			}
-			switch depth {
-			case 0:
-				if t.Name.Local != "CompleteMultipartUpload" {
+			name := t.Name.Local
+			if depth == 0 {
+				if name != shape.root {
 					return invalid()
 				}
 				for _, a := range t.Attr {
@@ -71,27 +88,25 @@ func multipartXML(body []byte) ([]S3Part, error) {
 						return invalid()
 					}
 				}
-			case 1:
-				if t.Name.Local != "Part" || len(t.Attr) != 0 || len(parts) >= 10000 {
+			} else if len(t.Attr) != 0 || field != "" {
+				return invalid()
+			} else if depth == 1 && name == shape.record {
+				if len(records) >= shape.limit {
 					return invalid()
 				}
 				fields = map[string]string{}
-			case 2:
-				if (t.Name.Local != "PartNumber" && t.Name.Local != "ETag") || len(t.Attr) != 0 {
+				records = append(records, fields)
+			} else if depth == 1 {
+				if !shape.options[name] || !open(name, options) {
 					return invalid()
 				}
-				if _, ok := fields[t.Name.Local]; ok {
-					return invalid()
-				}
-				field = t.Name.Local
-				fields[field] = ""
-			default:
+			} else if !shape.fields[name] || !open(name, fields) {
 				return invalid()
 			}
 			depth++
 		case xml.CharData:
-			if depth == 3 {
-				if len(fields[field])+len(t) > 64 {
+			if field != "" {
+				if len(fields[field])+len(t) > shape.text {
 					return invalid()
 				}
 				fields[field] += string(t)
@@ -100,16 +115,8 @@ func multipartXML(body []byte) ([]S3Part, error) {
 			}
 		case xml.EndElement:
 			depth--
-			if depth == 1 {
-				n, err := strconv.Atoi(strings.TrimSpace(fields["PartNumber"]))
-				if err != nil || len(fields) != 2 {
-					return invalid()
-				}
-				parts = append(parts, S3Part{Number: n, ETag: strings.TrimSpace(fields["ETag"])})
-			}
-			if depth == 0 {
-				closed = true
-			}
+			field = ""
+			closed = depth == 0
 		case xml.Comment:
 		case xml.ProcInst:
 			if depth != 0 || closed || t.Target != "xml" {
@@ -119,6 +126,31 @@ func multipartXML(body []byte) ([]S3Part, error) {
 			return invalid()
 		}
 	}
+}
+
+// multipartXML reads the parts of a completion and the checksums they repeat.
+func multipartXML(body []byte) ([]S3Part, error) {
+	shape := s3RecordShape{root: "CompleteMultipartUpload", record: "Part", limit: 10000, text: 64, fields: map[string]bool{"PartNumber": true, "ETag": true}}
+	for _, a := range s3ChecksumAlgorithms {
+		shape.fields["Checksum"+a.name] = true
+	}
+	records, _, err := s3XMLRecords(body, shape)
+	if err != nil {
+		return nil, err
+	}
+	var parts []S3Part
+	for _, fields := range records {
+		n, err := strconv.Atoi(strings.TrimSpace(fields["PartNumber"]))
+		if _, ok := fields["ETag"]; err != nil || !ok {
+			return nil, core.Fail("MalformedXML", "Every Part needs a PartNumber and an ETag.")
+		}
+		p := S3Part{Number: n, ETag: strings.TrimSpace(fields["ETag"])}
+		for _, a := range s3ChecksumAlgorithms {
+			*p.value(a.name) = strings.TrimSpace(fields["Checksum"+a.name])
+		}
+		parts = append(parts, p)
+	}
+	return parts, nil
 }
 func (g *Gateway) multipart(w http.ResponseWriter, r *http.Request, bucket, key string) {
 	q := r.URL.Query()
@@ -164,9 +196,8 @@ func (g *Gateway) multipart(w http.ResponseWriter, r *http.Request, bucket, key 
 		return
 	}
 	for k := range r.Header {
-		lower := strings.ToLower(k)
-		if strings.HasPrefix(lower, "x-amz-checksum-") || lower == "x-amz-sdk-checksum-algorithm" || strings.HasPrefix(lower, "if-") {
-			fail(w, r, "NotImplemented", "Multipart conditional/checksum extensions are unsupported; use Content-MD5 for a part.")
+		if strings.HasPrefix(strings.ToLower(k), "if-") {
+			fail(w, r, "NotImplemented", "Multipart conditional extensions are unsupported.")
 			return
 		}
 	}
@@ -200,25 +231,27 @@ func (g *Gateway) multipart(w http.ResponseWriter, r *http.Request, bucket, key 
 	}
 	switch op {
 	case "create":
-		for _, header := range []string{"Cache-Control", "Content-Disposition", "Content-Encoding", "Content-Language", "Expires"} {
-			if r.Header.Get(header) != "" {
-				fail(w, r, "NotImplemented", "Unsupported multipart object metadata: "+header)
-				return
-			}
+		attributes, e := s3RequestMetadata(r.Header)
+		if e == nil {
+			attributes.Checksum, e = s3UploadChecksum(r.Header)
+		}
+		if e != nil {
+			fromError(w, r, e)
+			return
 		}
 		body, e := io.ReadAll(http.MaxBytesReader(w, r.Body, 1))
 		if e != nil || len(body) != 0 {
 			fail(w, r, "InvalidArgument", "CreateMultipartUpload requires an empty body.")
 			return
 		}
-		ct := r.Header.Get("Content-Type")
-		if ct == "" {
-			ct = "application/octet-stream"
-		}
-		u, e := g.S3.CreateUploadClass(r.Context(), bucket, key, ct, r.Header.Get("X-Amz-Storage-Class"))
+		u, e := g.S3.CreateUploadAttributes(r.Context(), bucket, key, s3ContentType(r.Header), r.Header.Get("X-Amz-Storage-Class"), attributes)
 		if e != nil {
 			fromError(w, r, e)
 			return
+		}
+		if u.ChecksumAlgorithm != "" {
+			w.Header().Set("x-amz-checksum-algorithm", u.ChecksumAlgorithm)
+			w.Header().Set("x-amz-checksum-type", u.ChecksumType)
 		}
 		writeXML(w, 200, struct {
 			XMLName               xml.Name `xml:"InitiateMultipartUploadResult"`
@@ -236,16 +269,22 @@ func (g *Gateway) multipart(w http.ResponseWriter, r *http.Request, bucket, key 
 			fail(w, r, "EntityTooLarge", "Part exceeds the 8 MiB simulator limit.")
 			return
 		}
-		if e = checksums(r, data); e != nil {
-			fail(w, r, "BadDigest", e.Error())
+		checksum, e := s3BodyChecksum(r, data)
+		if e != nil {
+			fromError(w, r, e)
 			return
 		}
-		part, e := g.S3.UploadPart(r.Context(), bucket, key, id, n, data)
+		part, e := g.S3.UploadPartChecksum(r.Context(), bucket, key, id, n, data, checksum)
 		if e != nil {
 			fromError(w, r, e)
 			return
 		}
 		w.Header().Set("ETag", part.ETag)
+		for _, a := range s3ChecksumAlgorithms {
+			if value := *part.value(a.name); value != "" {
+				w.Header().Set(a.header(), value)
+			}
+		}
 		w.WriteHeader(200)
 	case "abort":
 		if e := g.S3.AbortUpload(r.Context(), bucket, key, id); e != nil {
@@ -259,7 +298,8 @@ func (g *Gateway) multipart(w http.ResponseWriter, r *http.Request, bucket, key 
 			fail(w, r, "MalformedXML", "Completion XML exceeds 1 MiB.")
 			return
 		}
-		if e = checksums(r, body); e != nil {
+		// Content-MD5 covers this document; x-amz-checksum- covers the object.
+		if e = s3ContentMD5(r.Header, body); e != nil {
 			fail(w, r, "BadDigest", e.Error())
 			return
 		}
@@ -268,7 +308,12 @@ func (g *Gateway) multipart(w http.ResponseWriter, r *http.Request, bucket, key 
 			fromError(w, r, e)
 			return
 		}
-		v, e := g.S3.CompleteUpload(r.Context(), bucket, key, id, parts)
+		expected := s3Expected{Type: r.Header.Get("x-amz-checksum-type"), Size: r.Header.Get("x-amz-mp-object-size")}
+		if expected.Checksum, e = s3SentChecksum(r.Header); e != nil {
+			fromError(w, r, e)
+			return
+		}
+		v, e := g.S3.CompleteUploadExpecting(r.Context(), bucket, key, id, parts, expected)
 		if e != nil {
 			fromError(w, r, e)
 			return
@@ -276,11 +321,17 @@ func (g *Gateway) multipart(w http.ResponseWriter, r *http.Request, bucket, key 
 		if v.ID != "" {
 			w.Header().Set("x-amz-version-id", v.ID)
 		}
-		writeXML(w, 200, struct {
+		result := struct {
 			XMLName                     xml.Name `xml:"CompleteMultipartUploadResult"`
 			XMLNS                       string   `xml:"xmlns,attr"`
 			Location, Bucket, Key, ETag string
-		}{XMLNS: ns, Location: "/" + bucket + "/" + url.PathEscape(key), Bucket: bucket, Key: key, ETag: v.ETag})
+			ChecksumType                string `xml:",omitempty"`
+			s3ChecksumFields
+		}{XMLNS: ns, Location: "/" + bucket + "/" + url.PathEscape(key), Bucket: bucket, Key: key, ETag: v.ETag, s3ChecksumFields: s3ChecksumXML(v.Attributes.Checksum)}
+		if v.Attributes.Checksum != nil {
+			result.ChecksumType = v.Attributes.Checksum.Type
+		}
+		writeXML(w, 200, result)
 	case "parts":
 		limit, e := mpInteger(q, "max-parts", 1000, 1000)
 		if e != nil {
@@ -322,8 +373,10 @@ func (g *Gateway) multipart(w http.ResponseWriter, r *http.Request, bucket, key 
 			MaxParts              int
 			IsTruncated           bool
 			StorageClass          string
+			ChecksumAlgorithm     string   `xml:",omitempty"`
+			ChecksumType          string   `xml:",omitempty"`
 			Parts                 []S3Part `xml:"Part"`
-		}{XMLNS: ns, Bucket: bucket, Key: key, UploadId: id, PartNumberMarker: marker, NextPartNumberMarker: next, MaxParts: limit, IsTruncated: truncated, StorageClass: upload.StorageClass, Parts: page})
+		}{XMLNS: ns, Bucket: bucket, Key: key, UploadId: id, PartNumberMarker: marker, NextPartNumberMarker: next, MaxParts: limit, IsTruncated: truncated, StorageClass: upload.StorageClass, ChecksumAlgorithm: upload.ChecksumAlgorithm, ChecksumType: upload.ChecksumType, Parts: page})
 	case "list":
 		limit, e := mpInteger(q, "max-uploads", 1000, 1000)
 		if e != nil {

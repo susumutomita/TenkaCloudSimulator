@@ -2,7 +2,7 @@
 
 Run by hand: python3 -B test/e2e/appsync_resolver.py (needs dist/tenkacloud-simulator).
 No CI step runs this script; aws_catalog_fixtures.py covers the same operations.
-The simulator stores the path; it serves no GraphQL endpoint, so no query is sent.
+The script covers the stored path; internal/aws/appsync_target_test.go sends queries.
 """
 import tempfile
 

@@ -7,6 +7,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/retention"
 )
 
 // Local bounds. They are simulator budgets, not App Engine quotas.
@@ -134,9 +136,7 @@ func (e *Engine) operation(tx *sql.Tx, subject, rpc, target string, response map
 		return nil, err
 	}
 	// Keep the newest operations; older ones are pruned and then NOT_FOUND.
-	_, err = tx.Exec(`DELETE FROM gcp_appengine_operations WHERE project = ? AND seq <= (
- SELECT seq FROM gcp_appengine_operations WHERE project = ? ORDER BY seq DESC LIMIT 1 OFFSET ?)`, e.cfg.Project, e.cfg.Project, maxOperations)
-	return op, err
+	return op, retention.Newest(tx, "gcp_appengine_operations", e.cfg.Project, maxOperations, "true")
 }
 
 func typed(kind string, value map[string]any) map[string]any {

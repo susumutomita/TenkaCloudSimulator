@@ -10,6 +10,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 const replaceNativeAssociationIAM = "ec2:" + ec2ReplaceNativeRouteTable
@@ -18,6 +20,14 @@ const replaceNativeAssociationIAM = "ec2:" + ec2ReplaceNativeRouteTable
 // subnet or check just the target's authorization. Read and write refer to
 // the same incumbent and destination in one transaction.
 func resolveNativeRouteReplacement(ctx context.Context, tx *sql.Tx, region string, q ec2NativeRouteAssociationQuery, a ec2NativeRouteAssociationAuthority) (EC2NetworkResource, error) {
+	if edge, found, err := edgeAssociation(tx, region, func(e catalog.EC2EdgeAssociation) bool { return e.ID == q.association }); err != nil {
+		return EC2NetworkResource{}, err
+	} else if found {
+		if !a.allowsGateway(ec2ReplaceNativeRouteTable, region, edge.RouteTable, edge.Gateway) {
+			return EC2NetworkResource{}, deniedNativeRouteAssociation()
+		}
+		return EC2NetworkResource{}, ec2Invalid("UnsupportedOperation", "The association of an internet gateway is not replaced; disassociate it and associate the other route table.")
+	}
 	old, err := networkRead(ctx, tx, region, q.association)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && (old.Kind != ec2Assoc || old.StackID != ec2NativeOwner) {
 		return EC2NetworkResource{}, a.missingAssociation()

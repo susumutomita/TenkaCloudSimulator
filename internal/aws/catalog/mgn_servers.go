@@ -4,15 +4,15 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"slices"
-	"strings"
 )
 
 // AWS Transform MGN (Application Migration Service) source servers. Source
 // servers come only from StartImport: no AWS Replication Agent, vCenter client
-// or connector runs, so a server stays PENDING_INSTALLATION until it is
-// disconnected, archived or deleted, and nothing ever replicates or launches.
+// or connector runs. A server stays PENDING_INSTALLATION until the team
+// operator supplies its disks (source_servers.go), which makes it launchable.
 
 const mgnModel = "mgn"
 
@@ -24,9 +24,6 @@ const (
 	mgnServersPerApplication = 200
 	// mgnApplicationsPerWave is "Max applications per wave".
 	mgnApplicationsPerWave = 1000
-	// mgnMaxPage is the model maximum of maxResults; it is also the
-	// simulator's default page size.
-	mgnMaxPage = 1000
 )
 
 var (
@@ -44,31 +41,15 @@ func mgnNotFound(kind, id string) *fault {
 	return &fault{kind: "notfound", code: "ResourceNotFoundException", message: fmt.Sprintf("The %s %s does not exist.", kind, id)}
 }
 
-func mgnConflict(format string, args ...any) *fault {
-	return &fault{kind: "conflict", code: "ConflictException", message: fmt.Sprintf(format, args...)}
-}
-
 func mgnQuota(format string, args ...any) *fault {
 	return &fault{kind: "limit", code: "ServiceQuotaExceededException", message: fmt.Sprintf(format, args...)}
 }
 
-// mgnRow loads one row of kind by its identifier in the request's Region.
-func mgnRow(q *request, db querier, kind, arnKind, id string) (row, error) {
-	r, err := findARN(db, mgnModel, mgnARN(q, arnKind, id))
-	if errors.Is(err, sql.ErrNoRows) || err == nil && (r.Kind != kind || r.Region != q.region) {
-		return row{}, mgnNotFound(arnKind, id)
-	}
-	return r, err
-}
-
-func mgnServer(q *request, db querier, id string) (row, error) {
-	return mgnRow(q, db, "sourceServer", "source-server", id)
-}
-
 // mgnServerOutput is the SourceServer document of a stored row.
-func mgnServerOutput(r row) map[string]any {
+func mgnServerOutput(q *request, r row) map[string]any {
+	replicationLag(r.Document, q.now())
 	out := map[string]any{"sourceServerID": r.ID, "arn": r.ARN, "tags": mgnTags(r.Tags)}
-	for _, member := range []string{"isArchived", "replicationType", "userProvidedID", "fqdnForActionFramework", "applicationID", "lifeCycle", "connectorAction"} {
+	for _, member := range []string{"isArchived", "replicationType", "userProvidedID", "fqdnForActionFramework", "applicationID", "lifeCycle", "connectorAction", "sourceProperties", "dataReplicationInfo"} {
 		if value, ok := r.Document[member]; ok {
 			out[member] = value
 		}
@@ -99,25 +80,9 @@ func mgnArchived(r row) bool {
 	return archived
 }
 
-// mgnReservedTags refuses tag keys with the reserved aws: prefix in any
-// letter case.
-func mgnReservedTags(tags any) error {
-	values, _ := tags.(map[string]any)
-	for key := range values {
-		if mgnReservedKey(key) {
-			return invalid("Tag keys starting with aws: are reserved.")
-		}
-	}
-	return nil
-}
-
-func mgnReservedKey(key string) bool {
-	return len(key) >= 4 && strings.EqualFold(key[:4], "aws:")
-}
-
 // mgnCheckTags is the Check of every tagged create and of TagResource.
 func mgnCheckTags(input map[string]any) error {
-	return mgnReservedTags(input["tags"])
+	return reservedTags(input["tags"])
 }
 
 // mgnServerIDs refuses a repeated source server ID; the engine checks each ID
@@ -150,7 +115,7 @@ func mgnDescribeServers(q *request) (map[string]any, error) {
 	types := mgnStrings(filters["replicationTypes"])
 	apps := mgnStrings(filters["applicationIDs"])
 	archived, filterArchived := filters["isArchived"].(bool)
-	limit, after, err := mgnPage(q, "servers")
+	limit, after, err := serverPage(q, "servers")
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +138,7 @@ func mgnDescribeServers(q *request) (map[string]any, error) {
 			next = pageToken(q.op.Name, q.region, "servers", after)
 			break
 		}
-		items = append(items, mgnServerOutput(r))
+		items = append(items, mgnServerOutput(q, r))
 		after = r.Seq
 	}
 	out := map[string]any{"items": items}
@@ -194,62 +159,63 @@ func mgnStrings(value any) []string {
 	return out
 }
 
-// mgnPage reads maxResults (model range 1-1000, simulator default 1000) and
-// a nextToken bound to this operation, Region and scope.
-func mgnPage(q *request, scope string) (int, int64, error) {
-	limit := mgnMaxPage
-	if n, ok := q.input["maxResults"].(int64); ok {
-		limit = int(n)
+// mgnOwnKey refuses a server that asks for encryption with its own key: neither
+// its EBS snapshots nor the volumes of a launch would have it.
+func mgnOwnKey(server row) error {
+	if dataText(lookupPath(server.Document, mgnReplicationSettings.key+".ebsEncryption")) == "CUSTOM" {
+		return serverConflict("The source server %s asks for encryption with its own key, and the EBS snapshots and volumes of the simulator are not encrypted.", server.ID)
 	}
-	after := int64(0)
-	if token, ok := q.input["nextToken"].(string); ok && token != "" {
-		var valid bool
-		if after, valid = pageAfter(token, q.op.Name, q.region, scope); !valid {
-			return 0, 0, invalid("The nextToken does not belong to this request.")
-		}
-	}
-	return limit, after, nil
+	return nil
 }
 
-// mgnServerAction authorizes the server ARN built from sourceServerID before
-// it is read, then runs change on the stored row in one transaction and
-// answers the SourceServer.
-func mgnServerAction(change func(q *request, tx *sql.Tx, r *row) error, empty bool) func(*request) (map[string]any, error) {
+// mgnReported runs before the disks that the team operator supplies are
+// stored. The first ones make an imported server ready for a test.
+func mgnReported(server row) error {
+	if err := mgnOwnKey(server); err != nil {
+		return controlRefusal(http.StatusConflict, "%s", err.Error())
+	}
+	switch state := mgnState(server); {
+	case mgnArchived(server) || state == "DISCONNECTED":
+		return controlRefusal(http.StatusConflict, "The source server %s is %s and takes no more data.", server.ID, state)
+	case state == "PENDING_INSTALLATION":
+		mgnSetState(server, "READY_FOR_TEST")
+	}
+	return nil
+}
+
+// mgnStart serves StartTest and StartCutover. The API reference moves a server
+// to TESTING or CUTTING_OVER when its launch starts, so that is its state
+// although the launch fails.
+func mgnStart(initiatedBy, ready, during, phase string) func(*request) (map[string]any, error) {
 	return func(q *request) (map[string]any, error) {
-		id := dataText(q.input["sourceServerID"])
-		if err := q.authorize(mgnARN(q, "source-server", id)); err != nil {
-			return nil, err
+		launch := serverLaunch{initiatedBy: initiatedBy,
+			admit: func(server row) error {
+				if state := mgnState(server); state != ready && state != during {
+					return serverConflict("The source server %s is %s. This launch needs %s or %s.", server.ID, state, ready, during)
+				}
+				return mgnOwnKey(server)
+			},
+			record: func(server row, started map[string]any) {
+				mgnSetState(server, during)
+				server.Document["lifeCycle"].(map[string]any)[phase] = map[string]any{"initiated": started}
+			}}
+		for _, id := range mgnStrings(q.input["sourceServerIDs"]) {
+			launch.orders = append(launch.orders, launchOrder{server: id})
 		}
-		var out row
-		err := q.commit(func(tx *sql.Tx) error {
-			r, err := mgnServer(q, tx, id)
-			if err != nil {
-				return err
-			}
-			if err := change(q, tx, &r); err != nil {
-				return err
-			}
-			out = r
-			return nil
-		})
-		if err != nil {
-			return nil, err
-		}
-		if empty {
-			return map[string]any{}, nil
-		}
-		return q.mqOutput(mgnServerOutput(out))
+		return launch.start(q)
 	}
 }
 
-// mgnDisconnect serves DisconnectFromService. No agent is installed and
-// nothing replicates, so disconnecting only records DISCONNECTED.
+// mgnDisconnect serves DisconnectFromService, which deletes the staged data.
 func mgnDisconnect(q *request, tx *sql.Tx, r *row) error {
 	if mgnArchived(*r) {
-		return mgnConflict("The source server %s is archived.", r.ID)
+		return serverConflict("The source server %s is archived.", r.ID)
 	}
 	if mgnState(*r) == "DISCONNECTED" {
-		return mgnConflict("The source server %s is already disconnected.", r.ID)
+		return serverConflict("The source server %s is already disconnected.", r.ID)
+	}
+	if err := endReplication(tx, r, replicationDisconnected); err != nil {
+		return err
 	}
 	mgnSetState(*r, "DISCONNECTED")
 	return updateRow(tx, *r)
@@ -259,26 +225,39 @@ func mgnDisconnect(q *request, tx *sql.Tx, r *row) error {
 // servers whose lifecycle state is DISCONNECTED or CUTOVER.
 func mgnArchive(q *request, tx *sql.Tx, r *row) error {
 	if mgnArchived(*r) {
-		return mgnConflict("The source server %s is already archived.", r.ID)
+		return serverConflict("The source server %s is already archived.", r.ID)
 	}
 	if state := mgnState(*r); state != "DISCONNECTED" && state != "CUTOVER" {
-		return mgnConflict("Only a DISCONNECTED or CUTOVER source server can be archived; %s is %s.", r.ID, state)
+		return serverConflict("Only a DISCONNECTED or CUTOVER source server can be archived; %s is %s.", r.ID, state)
 	}
 	r.Document["isArchived"] = true
 	return updateRow(tx, *r)
 }
 
-// mgnDelete serves DeleteSourceServer. No stored server replicates, so every
-// server may be deleted; its application membership goes with it.
-func mgnDelete(q *request, tx *sql.Tx, r *row) error {
+// mgnDelete serves DeleteSourceServer. Every server may be deleted; its staged
+// data and its application membership go with it.
+func mgnDelete(_ *request, tx *sql.Tx, r *row) error {
+	if err := endReplication(tx, r, replicationDisconnected); err != nil {
+		return err
+	}
 	return deleteRow(tx, *r)
 }
 
 // mgnLifeCycle serves ChangeServerLifeCycleState. The API reference allows it
-// only for launchable servers (dataReplicationInfo.lagDuration set); no
-// stored server has replicated, so every valid request is refused.
+// only for launchable servers (dataReplicationInfo.lagDuration set). CUTOVER
+// says that a cutover instance took over, which never happens here.
 func mgnLifeCycle(q *request, tx *sql.Tx, r *row) error {
-	return mgnConflict("The source server %s has never replicated data, so it is not launchable and its lifecycle state cannot be changed.", r.ID)
+	if points, err := recoveryPoints(*r); err != nil {
+		return err
+	} else if len(points) == 0 {
+		return serverConflict("The source server %s holds no replicated data, so it is not launchable and its lifecycle state cannot be changed.", r.ID)
+	}
+	state := dataText(lookupPath(q.input, "lifeCycle.state"))
+	if state == "CUTOVER" {
+		return serverConflict("The source server %s has no cutover instance to finalize, because the simulator launches no instances.", r.ID)
+	}
+	mgnSetState(*r, state)
+	return updateRow(tx, *r)
 }
 
 // mgnUpdateServer serves UpdateSourceServer, whose only modeled change is
@@ -290,7 +269,7 @@ func mgnUpdateServer(q *request, tx *sql.Tx, r *row) error {
 		return nil
 	}
 	if mgnArchived(*r) {
-		return mgnConflict("The source server %s is archived.", r.ID)
+		return serverConflict("The source server %s is archived.", r.ID)
 	}
 	connector := dataText(action["connectorArn"])
 	secret := dataText(action["credentialsSecretArn"])
@@ -316,14 +295,19 @@ func mgnUpdateServer(q *request, tx *sql.Tx, r *row) error {
 	return updateRow(tx, *r)
 }
 
-// mgnLaunchMembers are the LaunchConfiguration members the simulator stores.
-var mgnLaunchMembers = []string{"bootMode", "copyPrivateIp", "copyTags", "enableMapAutoTagging", "launchDisposition", "licensing", "mapAutoTaggingMpeID", "name", "targetInstanceTypeRightSizingMethod"}
+var mgnLaunchSettings = serverSettings{key: "launchConfiguration",
+	members: []string{"bootMode", "copyPrivateIp", "copyTags", "enableMapAutoTagging", "launchDisposition", "licensing", "mapAutoTaggingMpeID", "name", "targetInstanceTypeRightSizingMethod"},
+	refused: map[string]string{"postLaunchActions": "no instance is ever launched, so no post-launch action runs."}}
 
-// mgnReplicationMembers are the ReplicationConfiguration members the
-// simulator stores.
-var mgnReplicationMembers = []string{"associateDefaultSecurityGroup", "bandwidthThrottling", "createPublicIP", "dataPlaneRouting", "defaultLargeStagingDiskType",
-	"ebsEncryption", "ebsEncryptionKeyArn", "name", "replicationServerInstanceType", "replicationServersSecurityGroupsIDs", "stagingAreaSubnetId",
-	"stagingAreaTags", "useDedicatedReplicationServer", "useFipsEndpoint"}
+var mgnReplicationSettings = serverSettings{key: "replicationConfiguration",
+	members: []string{"associateDefaultSecurityGroup", "bandwidthThrottling", "createPublicIP", "dataPlaneRouting", "defaultLargeStagingDiskType",
+		"ebsEncryption", "ebsEncryptionKeyArn", "name", "replicationServerInstanceType", "replicationServersSecurityGroupsIDs", "stagingAreaSubnetId",
+		"stagingAreaTags", "useDedicatedReplicationServer", "useFipsEndpoint"},
+	refused: map[string]string{"replicatedDisks": "no staging disk exists."},
+	check: func(config, supplied map[string]any) error {
+		_, keySupplied := supplied["ebsEncryptionKeyArn"]
+		return mgnReplicationEncryption(config, keySupplied)
+	}}
 
 // mgnReplicationEncryption checks the effective mode after merging a CSV
 // row or API update. Changing to DEFAULT clears only a previously stored key.
@@ -339,60 +323,6 @@ func mgnReplicationEncryption(config map[string]any, keySupplied bool) error {
 	}
 	delete(config, "ebsEncryptionKeyArn")
 	return nil
-}
-
-// mgnConfiguration serves Get/UpdateLaunchConfiguration and
-// Get/UpdateReplicationConfiguration from the server's stored document.
-func mgnConfiguration(key string, members []string, update bool) func(*request) (map[string]any, error) {
-	return func(q *request) (map[string]any, error) {
-		if update {
-			if _, ok := q.input["postLaunchActions"]; ok {
-				return nil, invalid("postLaunchActions is not supported: no instance is ever launched, so no post-launch action runs.")
-			}
-			if disks, ok := q.input["replicatedDisks"].([]any); ok && len(disks) > 0 {
-				return nil, invalid("replicatedDisks is not supported: no replication agent has reported a disk of this server.")
-			}
-			if err := mgnReservedTags(q.input["stagingAreaTags"]); err != nil {
-				return nil, err
-			}
-		}
-		var stored map[string]any
-		change := func(q *request, tx *sql.Tx, r *row) error {
-			current, _ := r.Document[key].(map[string]any)
-			if current == nil {
-				current = map[string]any{}
-			}
-			if update {
-				if mgnArchived(*r) {
-					return mgnConflict("The source server %s is archived.", r.ID)
-				}
-				for _, member := range members {
-					if value, ok := q.input[member]; ok {
-						current[member] = value
-					}
-				}
-				if key == "replicationConfiguration" {
-					_, keySupplied := q.input["ebsEncryptionKeyArn"]
-					if err := mgnReplicationEncryption(current, keySupplied); err != nil {
-						return err
-					}
-				}
-				r.Document[key] = current
-				if err := updateRow(tx, *r); err != nil {
-					return err
-				}
-			}
-			stored = map[string]any{"sourceServerID": r.ID}
-			for k, v := range current {
-				stored[k] = v
-			}
-			return nil
-		}
-		if _, err := mgnServerAction(change, true)(q); err != nil {
-			return nil, err
-		}
-		return q.mqOutput(stored)
-	}
 }
 
 // mgnAssociation describes Associate/DisassociateSourceServers (members of an
@@ -438,16 +368,16 @@ func mgnAssociate(a mgnAssociation, associate bool) func(*request) (map[string]a
 			}
 		}
 		err := q.commit(func(tx *sql.Tx) error {
-			owner, err := mgnRow(q, tx, a.owner, a.ownerARN, ownerID)
+			owner, err := serverRow(q, tx, a.owner, ownerID)
 			if err != nil {
 				return err
 			}
 			if archived, _ := owner.Document["isArchived"].(bool); archived && associate {
-				return mgnConflict("The %s %s is archived.", a.owner, ownerID)
+				return serverConflict("The %s %s is archived.", a.owner, ownerID)
 			}
 			added := 0
 			for _, id := range ids {
-				r, err := mgnRow(q, tx, a.member, a.memberARN, id)
+				r, err := serverRow(q, tx, a.member, id)
 				if err != nil {
 					return err
 				}
@@ -456,9 +386,9 @@ func mgnAssociate(a mgnAssociation, associate bool) func(*request) (map[string]a
 				case associate && current == ownerID, !associate && current == "":
 					continue
 				case associate && current != "":
-					return mgnConflict("The %s %s belongs to %s %s; disassociate it first.", a.memberARN, id, a.owner, current)
+					return serverConflict("The %s %s belongs to %s %s; disassociate it first.", a.memberARN, id, a.owner, current)
 				case !associate && current != ownerID:
-					return mgnConflict("The %s %s does not belong to %s %s.", a.memberARN, id, a.owner, ownerID)
+					return serverConflict("The %s %s does not belong to %s %s.", a.memberARN, id, a.owner, ownerID)
 				}
 				if associate {
 					r.Document[a.ownerMember] = ownerID
@@ -504,7 +434,7 @@ func mgnContainerInUse(a mgnAssociation) func(*request, querier, row) error {
 			return err
 		}
 		if n > 0 {
-			return mgnConflict("The %s %s still has %d associated %s; disassociate them first.", a.owner, r.ID, n, a.listMember)
+			return serverConflict("The %s %s still has %d associated %s; disassociate them first.", a.owner, r.ID, n, a.listMember)
 		}
 		return nil
 	}

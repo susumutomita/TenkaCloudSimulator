@@ -37,7 +37,7 @@ permit (principal == Emulator::"tenka", action == Action::"provision", resource 
 		args    []string
 		message string
 	}{
-		"print without policy": {[]string{"--print-aws-delegation"}, "requires --aws-delegation-policy"},
+		"print the routes":     {[]string{"--print-aws-delegation", "--aws-route", "s3=tenka"}, "cannot be combined"},
 		"both forms":           {[]string{"--aws-delegation-policy", writePolicy(t, native), "--aws-route", "s3=tenka"}, "cannot be combined"},
 		"empty name":           {[]string{"--aws-delegation-policy=", "--aws-route", "s3=tenka"}, "expected one policy file"},
 		"emptied name":         {[]string{"--aws-delegation-policy", writePolicy(t, native), "--aws-delegation-policy="}, "expected one policy file"},
@@ -51,6 +51,9 @@ permit (principal == Emulator::"tenka", action == Action::"provision", resource 
 		"layer without policy": {[]string{"--aws-lambda-layer", layer + "none.zip"}, "requires a policy that lets tenka provision AWS::Lambda::Function"},
 		"missing layer file":   {append(slices.Clone(emulator), "--aws-delegation-policy", writePolicy(t, functions), "--aws-lambda-layer", layer+filepath.Join(t.TempDir(), "none.zip")), "layer archive: open"},
 		"layer is a directory": {append(slices.Clone(emulator), "--aws-delegation-policy", writePolicy(t, functions), "--aws-lambda-layer", layer+t.TempDir()), "must be a regular file"},
+		"host without policy":  {[]string{"--aws-lambda-host", "api.example.com=direct"}, "requires a policy that lets tenka provision AWS::Lambda::Function"},
+		"host without CA":      {append(slices.Clone(emulator), "--aws-delegation-policy", writePolicy(t, functions), "--aws-lambda-host", "api.example.com=direct", "--aws-lambda-host", "id.example.com=https://127.0.0.1:8443"), "id.example.com requires --aws-lambda-host-ca"},
+		"missing host CA":      {append(slices.Clone(emulator), "--aws-delegation-policy", writePolicy(t, functions), "--aws-lambda-host", "api.example.com=direct", "--aws-lambda-host-ca", filepath.Join(t.TempDir(), "none.pem")), "must name a PEM file"},
 	} {
 		if err := run(ctx, append(slices.Clone(state), tc.args...), io.Discard); err == nil || !strings.Contains(err.Error(), tc.message) {
 			t.Errorf("%s: error %v, want %q", name, err, tc.message)
@@ -58,6 +61,9 @@ permit (principal == Emulator::"tenka", action == Action::"provision", resource 
 	}
 	if err := run(ctx, append(append(slices.Clone(state), emulator...), "--aws-delegation-policy", writePolicy(t, functions)), io.Discard); err != nil {
 		t.Errorf("a policy that lets tenka provision functions was refused: %v", err)
+	}
+	if err := run(ctx, append(append(slices.Clone(state), emulator...), "--aws-delegation-policy", writePolicy(t, functions), "--aws-lambda-host", "api.example.com=direct"), io.Discard); err != nil {
+		t.Errorf("a host for functions was refused: %v", err)
 	}
 	// The printed list is where an operator checks the spelling of these names.
 	printed := append(slices.Clone(state), "--print-aws-delegation", "--aws-delegation-policy", writePolicy(t, delegated+

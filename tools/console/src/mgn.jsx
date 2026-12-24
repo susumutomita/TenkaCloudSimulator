@@ -79,8 +79,8 @@ export default function MGNServers({region, request, onPending, t}) {
 
   return <SpaceBetween size="l">
     <Container header={<Header variant="h2" description={t(
-      'Source servers come only from inventory imports. No replication agent runs, so servers stay pending installation and no test or cutover instance is launched.',
-      'ソースサーバーはインベントリのインポートでのみ作成されます。レプリケーションエージェントは動作しないため、サーバーはインストール待ちのままで、テストやカットオーバーのインスタンスは起動しません。')}
+      'Source servers come only from inventory imports. No replication agent runs, so servers stay pending installation until the team operator supplies their disk contents. Test and cutover jobs create EBS volumes but launch no instance.',
+      'ソースサーバーはインベントリのインポートでのみ作成されます。レプリケーションエージェントは動作しないため、チームの運営者がディスクの内容を渡すまで、サーバーはインストール待ちのままです。テストとカットオーバーのジョブは EBS ボリュームを作りますが、インスタンスは起動しません。')}
       actions={<SpaceBetween direction="horizontal" size="xs">
         {serverActions(server?.raw).map(op => <Button key={op} disabled={serverBusy} loading={serverBusy} onClick={() => act(op)}>{t(...actionLabels[op])}</Button>)}
       </SpaceBetween>}>{t('Source servers', 'ソースサーバー')}</Header>}>

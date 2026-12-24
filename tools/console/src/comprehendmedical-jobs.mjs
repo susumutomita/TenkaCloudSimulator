@@ -1,6 +1,6 @@
-// Native Amazon Comprehend Medical job calls. The simulator has no analysis
-// engine: every started job is recorded as FAILED with the reason, Stop is
-// refused because no job is in progress, and Detect and Infer are not served.
+// Native Amazon Comprehend Medical job calls. A PHIDetection job has ended when
+// its start answers; a job of any other type is recorded as FAILED with the
+// reason, because the simulator has no clinical model. Stop is always refused.
 export const medicalTarget = 'ComprehendMedical_20181030';
 export const medicalJobTypes = ['EntitiesDetectionV2', 'PHIDetection', 'ICD10CMInference', 'RxNormInference', 'SNOMEDCTInference'];
 export const medicalOperations = medicalJobTypes.flatMap(type => ['Start' + type + 'Job', 'Describe' + type + 'Job', 'List' + type + 'Jobs']);

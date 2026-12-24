@@ -114,6 +114,14 @@ func New(path string) (*Store, error) {
 }
 
 func initializeSchema(db *sql.DB) error {
+	// The simulator creates no view. CREATE TABLE IF NOT EXISTS accepts one in
+	// the place of a table without an error, so a file with a view is refused.
+	var view string
+	if err := db.QueryRow("SELECT name FROM sqlite_master WHERE type='view' LIMIT 1").Scan(&view); err == nil {
+		return fmt.Errorf("the state file has the view %q, which is not from the simulator", view)
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	var version int
 	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err

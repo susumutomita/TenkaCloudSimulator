@@ -257,6 +257,7 @@ func TestOpenSearchRefusesIndexSchemasAndNamesItWouldIgnore(t *testing.T) {
 		t.Fatalf("a 64 character field name %s", r.raw)
 	}
 	h.osAPI("DELETE", base+"/films", nil)
+	openSearchReclaimWait(h.db)
 
 	// The official pattern uses a lookahead RE2 cannot compile; every rule of
 	// it is restored, and control characters are refused as well.
@@ -306,6 +307,7 @@ func TestOpenSearchIndexAndFieldLimitsAreCountedInTheWrite(t *testing.T) {
 	// The limit is per domain, and a deleted index frees a place.
 	h.osIndex("books", "over")
 	h.osAPI("DELETE", base+"/i0", nil)
+	openSearchReclaimWait(h.db) // Its rows go in the background; the test compares all rows below.
 	h.osIndex("movies", "over")
 
 	var fields []string

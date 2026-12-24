@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"strings"
 )
 
 // AWS Direct Connect connections and private or transit virtual interfaces are
@@ -88,7 +89,7 @@ func directConnectInterface(member string) func(map[string]any) error {
 		if err := refuseMembers(vif, directConnectFault, "no BGP session exists, and the simulator does not store BGP keys.", "authKey"); err != nil {
 			return err
 		}
-		if err := refuseMembers(vif, directConnectFault, "the simulator has no virtual private gateway; use directConnectGatewayId.", "virtualGatewayId"); err != nil {
+		if err := refuseMembers(vif, directConnectFault, "the simulator joins no virtual interface to a virtual private gateway itself; associate that with a Direct Connect gateway and use directConnectGatewayId.", "virtualGatewayId"); err != nil {
 			return err
 		}
 		if vif["virtualInterfaceName"] == nil || dataText(vif["directConnectGatewayId"]) == "" {
@@ -157,8 +158,20 @@ func directConnectInherit(_, _ string, vif map[string]any, target row) error {
 }
 
 // directConnectPlace admits an interface to its connection and gateway: its
-// VLAN and peer addresses are free on the connection and no quota is exceeded.
+// VLAN and peer addresses are free on the connection, no quota is exceeded, and
+// a private interface meets no transit gateway, as directConnectAdmit has it.
 func directConnectPlace(tx querier, r row) error {
+	if r.Document["virtualInterfaceType"] == "private" {
+		associations, err := listKind(tx, r.Service, directConnectAssociation)
+		if err != nil {
+			return err
+		}
+		for _, other := range associations {
+			if id := dataText(lookupPath(other.Document, "associatedGateway.id")); other.Document["directConnectGatewayId"] == r.Document["directConnectGatewayId"] && strings.HasPrefix(id, "tgw-") {
+				return directConnectRefusal("The Direct Connect gateway is associated with the transit gateway %s, so it takes no private virtual interface.", id)
+			}
+		}
+	}
 	others, err := listKind(tx, r.Service, r.Kind)
 	if err != nil {
 		return err

@@ -32,15 +32,17 @@ def participant(team, name, document=None):
     return team.control('POST', '/_simulator/v1/access', {'Principal': name})['AccessToken']
 
 
-def make_function(team):
-    """A native function that answers with what VPC Lattice sent it; returns its ARN."""
+def make_function(team, name='lattice-cart', role='lattice-worker', files=None):
+    """A native function that answers with what VPC Lattice sent it; returns its ARN. files adds entries to its ZIP."""
     code = io.BytesIO()
     with zipfile.ZipFile(code, 'w') as archive:
         archive.writestr('app.py', 'def handler(event, context):\n    return {"statusCode": 201, "isBase64Encoded": False, "headers": {},'
                                    ' "body": event["method"] + " " + event["raw_path"] + " " + event["query_string_parameters"]["q"] + " " + event["body"]}\n')
-    team.client('iam').create_role(RoleName='lattice-worker', AssumeRolePolicyDocument=policy(
+        for path, content in (files or {}).items():
+            archive.writestr(path, content)
+    team.client('iam').create_role(RoleName=role, AssumeRolePolicyDocument=policy(
         {'Effect': 'Allow', 'Principal': {'Service': 'lambda.amazonaws.com'}, 'Action': 'sts:AssumeRole'}))
-    return team.client('lambda').create_function(FunctionName='lattice-cart', Runtime='python3.12', Role='arn:aws:iam::000000000000:role/lattice-worker',
+    return team.client('lambda').create_function(FunctionName=name, Runtime='python3.12', Role=f'arn:aws:iam::000000000000:role/{role}',
                                                  Handler='app.handler', Timeout=10, Code={'ZipFile': code.getvalue()})['FunctionArn']
 
 

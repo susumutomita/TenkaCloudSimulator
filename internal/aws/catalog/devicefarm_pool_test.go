@@ -477,10 +477,9 @@ func TestDeviceFarmConcurrentPoolUpdatesNeverFail(t *testing.T) {
 	}
 }
 
-func TestDeviceFarmRunsAndUploadsStayUnimplemented(t *testing.T) {
+func TestDeviceFarmDeviceOperationsStayUnimplemented(t *testing.T) {
 	h := dfHarness(t)
-	for _, op := range []string{"ScheduleRun", "GetRun", "ListRuns", "StopRun", "DeleteRun", "CreateUpload", "GetUpload", "ListUploads",
-		"UpdateUpload", "DeleteUpload", "ListDevices", "GetDevice", "GetDevicePoolCompatibility"} {
+	for _, op := range []string{"UpdateUpload", "GetJob", "StopJob", "ListSuites", "ListTests", "ListArtifacts", "ListDevices", "GetDevice", "GetDevicePoolCompatibility"} {
 		expect(t, df(h, op, map[string]any{}), 501, "UnknownOperationException")
 	}
 }

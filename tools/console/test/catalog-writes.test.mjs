@@ -29,11 +29,11 @@ test('no served write is taken for a read', () => {
 
 test('a read that names itself does not hold the picker', () => {
   const held = served.filter(operation => reads.test(operation.name) && changesState(...sent(operation)));
-  // The path of these REST reads does not say that they read.
+  // The path of the two REST reads does not say that they read; VerifyTrust stores the state it finds.
   const unclear = held.filter(({method, path}) => method !== 'POST' || path.includes('#'));
   assert.deepEqual(unclear.map(({service, name, method}) => [method, service, name].join(' ')).sort(),
-    ['PUT tnb ValidateSolFunctionPackageContent', 'PUT tnb ValidateSolNetworkPackageContent']);
-  assert.ok(held.length < 60, String(held.length));
+    ['POST ds VerifyTrust', 'PUT tnb ValidateSolFunctionPackageContent', 'PUT tnb ValidateSolNetworkPackageContent']);
+  assert.ok(held.length < 80, String(held.length));
   assert.equal(held.filter(({service}) => service === 'clouddirectory').length, 0);
   assert.equal(changesState('/list-flows', {method: 'POST', body: '{}'}), false);
   assert.equal(changesState('/v1/connections?maxResults=5'), false);

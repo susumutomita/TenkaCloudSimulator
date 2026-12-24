@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -343,7 +344,11 @@ func TestDescriptorsCarryNamingAndFormShapes(t *testing.T) {
 		"logging/sinks":         func(c CollectionDescriptor) bool { return c.IDField == "name" && c.ShortName && !c.FullName },
 		"ids/endpoints":         func(c CollectionDescriptor) bool { return c.Zonal && c.IDParam == "endpointId" },
 		"spanner/instances":     func(c CollectionDescriptor) bool { return len(c.Unformed) == 1 && c.Unformed[0] == "instance" },
-		"mix/nodes":             func(c CollectionDescriptor) bool { return c.FullName && c.Zonal },
+		"compute/firewalls": func(c CollectionDescriptor) bool {
+			return len(c.Unformed) == 1 && c.Unformed[0] == "allowed/denied" && slices.ContainsFunc(c.Fields, func(f FieldDescriptor) bool { return f.Name == "network" && f.Required })
+		},
+		"compute/serviceAttachments": func(c CollectionDescriptor) bool { return len(c.Unformed) == 1 && c.Unformed[0] == "natSubnets" },
+		"mix/nodes":                  func(c CollectionDescriptor) bool { return c.FullName && c.Zonal },
 		"dataproc/autoscalingPolicies": func(c CollectionDescriptor) bool {
 			for _, f := range c.Fields {
 				if f.Name == c.IDField {

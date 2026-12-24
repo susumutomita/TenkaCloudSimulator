@@ -4,9 +4,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/binary"
-	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/netip"
 	"net/url"
 	"slices"
@@ -40,60 +38,10 @@ type gaRoute struct {
 	Notice       string   `json:"notice"`
 }
 
-// gaRouteBinding is the Global Accelerator binding when r asks for a route,
-// and nil otherwise. The service speaks JSON 1.1 and owns requests by
-// X-Amz-Target alone, so this one path is claimed here.
-func (e *Engine) gaRouteBinding(r *http.Request) *binding {
-	if r.URL.Path != gaRoutePath || restService(r) != gaModel || r.Header.Get("X-Amz-Target") != "" {
-		return nil
-	}
-	return e.byTarget["GlobalAccelerator_V20180706"]
-}
-
-// serveGlobalAcceleratorRoute answers gaRoutePath behind the local token
-// perimeter. Nothing is written.
-func (e *Engine) serveGlobalAcceleratorRoute(w http.ResponseWriter, r *http.Request) bool {
-	b := e.gaRouteBinding(r)
-	if b == nil {
-		return false
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	if r.Method != http.MethodGet {
-		w.Header().Set("Allow", http.MethodGet)
-		writeError(w, b.model, "InvalidArgumentException", http.StatusMethodNotAllowed, "Use GET.")
-		return true
-	}
-	principal := r.Header.Get("X-Simulator-Principal")
-	if principal == "" {
-		principal = e.cfg.DefaultPrincipal
-	}
-	// The selection reads what DescribeListener and ListEndpointGroups
-	// disclose, so it needs both permissions and refuses as they do.
-	q := &request{e: e, b: b, op: b.ops["DescribeListener"], principal: principal, ctx: r.Context(), header: r.Header, w: w}
+// gaRoute needs both DescribeListener and ListEndpointGroups, since the
+// selection reads what they disclose, and refuses as they do.
+func (q *request) gaRoute(query url.Values) (any, error) {
 	var route gaRoute
-	var err error
-	if q.region, err = e.region(r, b); err == nil {
-		route, err = q.gaRoute(r.URL.RawQuery)
-	}
-	if err != nil {
-		e.fail(w, b, q.op, err)
-		return true
-	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(route)
-	return true
-}
-
-func (q *request) gaRoute(raw string) (gaRoute, error) {
-	var route gaRoute
-	query, err := url.ParseQuery(raw)
-	valid := err == nil && len(query) == 4
-	for _, name := range []string{"listener", "client", "port", "nearest"} {
-		valid = valid && len(query[name]) == 1
-	}
-	if !valid {
-		return route, gaInvalid("Send listener, client, port and nearest, each exactly once.")
-	}
 	client, err := netip.ParseAddrPort(query.Get("client"))
 	if err != nil || !client.Addr().Is4() || client.Port() == 0 {
 		return route, gaInvalid("client must be the IPv4 address and source port of the connection, such as 203.0.113.10:50000.")
@@ -116,7 +64,7 @@ func (q *request) gaRoute(raw string) (gaRoute, error) {
 	if err := q.authorizeAction(gaModel+":ListEndpointGroups", arn); err != nil {
 		return route, err
 	}
-	err = q.gaRead(func(tx *sql.Tx) error {
+	err = q.readTogether(func(tx *sql.Tx) error {
 		l, err := gaReadListener(tx, arn)
 		if err != nil {
 			return err

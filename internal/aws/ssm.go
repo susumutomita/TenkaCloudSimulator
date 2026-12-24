@@ -55,6 +55,10 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.serveCloudWatchMetrics(w, r)
 		return
 	}
+	if isPrivateLink(r) {
+		g.servePrivateLink(w, r)
+		return
+	}
 	if isEC2(r) {
 		g.serveEC2(w, r)
 		return

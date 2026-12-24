@@ -213,9 +213,10 @@ func TestCloudStorageOwnerCLIParticipantLifecycleAndReassignmentRefusal(t *testi
 	call("DELETE", gcp+"/cli-owner-bucket", "", learner, "", false, 204)
 	call("DELETE", azure+"/hello.txt", "", learner, "", true, 202)
 	call("DELETE", azure+"?restype=container", "", learner, "", true, 202)
-	// The owner-only factory conceals unknown bucket ownership with 403.
-	// Prove deletion separately through the authenticated owned-project list.
-	call("GET", gcp+"/cli-owner-bucket", "", learner, "", false, 403)
+	// Only the owner learns that nobody holds the name. The authenticated
+	// list of the owned project proves the deletion separately.
+	call("GET", gcp+"/cli-owner-bucket", "", learner, "", false, 404)
+	call("GET", gcp+"/cli-owner-bucket", "", issue("reader"), "", false, 403)
 	var buckets struct {
 		Items []struct {
 			Name string `json:"name"`

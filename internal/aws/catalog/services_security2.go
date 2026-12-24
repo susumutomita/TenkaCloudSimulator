@@ -9,12 +9,12 @@ import (
 // Reviewed bounded specifications for further security, identity and
 // compliance services. Each binds only official operations whose effect is
 // configuration metadata: nothing is scanned or detected, no finding,
-// evidence or key material exists, no directory, identity store or HSM is
-// provisioned, no log is ingested and no external system is contacted.
+// evidence or key material exists, no identity store or HSM is provisioned,
+// no log is ingested and no external system is contacted.
 //
-// AWS Directory Service and AWS CloudHSM are not served: every configurable
-// resource of either belongs to a directory or an HSM cluster, and creating
-// one of those provisions infrastructure.
+// AWS CloudHSM (cloudhsm.go) is the control plane of clusters without any HSM,
+// AWS Directory Service (directoryservice.go) of directories without a domain
+// controller.
 
 var guardDuty = &Service{
 	Model: "guardduty", Title: "Amazon GuardDuty", IAMPrefix: "guardduty", Issues: []int{255},
@@ -220,21 +220,34 @@ var inspector = &Service{
 		{Kind: "filter", Shape: "Filter", ID: "hex:16", ARN: "arn:{partition}:inspector2:{region}:{account}:owner/{account}/filter/{id}",
 			ARNMember: "arn", Limit: 100, Aliases: map[string]string{"filterCriteria": "criteria"},
 			Generate: map[string]any{"ownerId": "$account", "createdAt": "$now", "updatedAt": "$now"}},
+		{Kind: "coverage", Shape: "CoveredResource", ID: "name", ARN: "arn:{partition}:lambda:{region}:{account}:function:{id}:$LATEST", ARNMember: "resourceId", Limit: 100},
+		{Kind: "finding", Shape: "Finding", ID: "hex:32", ARN: "arn:{partition}:inspector2:{region}:{account}:finding/{id}", ARNMember: "findingArn", Limit: 1000},
 	},
 	Ops: []Op{
+		{Name: "Enable", Kind: Native, Check: inspectorScanners, Handle: inspectorAccounts(inspectorEnable, inspectorStatus)},
+		{Name: "Disable", Kind: Native, Handle: inspectorAccounts(inspectorDisable, inspectorStatus)},
+		{Name: "BatchGetAccountStatus", Kind: Native, Handle: inspectorAccounts(nil, inspectorState)},
+		{Name: "ListCoverage", Kind: List, Resource: "coverage", ListRequiresWildcard: true, Described: true, Handle: inspectorObserved,
+			Accept: []string{"filterCriteria"}, Keep: inspectorSelected(inspectorCoveragePaths)},
+		{Name: "ListFindings", Kind: List, Resource: "finding", ListRequiresWildcard: true, Described: true, Handle: inspectorObserved,
+			Accept: []string{"filterCriteria"}, Keep: inspectorSelected(inspectorFindingPaths)},
 		{Name: "CreateFilter", Kind: Create, Resource: "filter"},
 		{Name: "ListFilters", Kind: List, Resource: "filter", Names: "arns", Filters: map[string]string{"action": "action"}},
 		{Name: "UpdateFilter", Kind: Update, Resource: "filter", Lookup: "filterArn", Touch: []string{"updatedAt"},
 			Fields: []string{"action", "description", "filterCriteria", "name", "reason"}},
 		{Name: "DeleteFilter", Kind: Delete, Resource: "filter", Lookup: "arn"},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: inspectorTaggable},
+		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn", Check: inspectorTaggable},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn", Check: inspectorTaggable},
 	},
 	Bounds: []string{
-		"Findings filters are configuration metadata that need no prior Enable call: no Amazon EC2 instance, Amazon ECR image, Lambda function or code repository is scanned and no finding exists, so a SUPPRESS filter hides nothing.",
-		"ListFilters returns stored filters in creation order; a filter ARN named in arns that does not exist fails the request with ValidationException.",
-		"Scanning enablement, findings, coverage, CIS scan configurations and sessions, code security integrations and scans, SBOM exports, findings reports, encryption keys, members, delegated administrators and organization configuration return UnknownOperationException with HTTP 501.",
+		"Lambda standard scanning (LAMBDA) is the only scan type. While it is enabled in a Region, ListCoverage and ListFindings first scan every function of the simulator's own Lambda whose code, configuration, role or tags changed, or every function when the operator's vulnerability file changed; nothing runs in the background. A scan reads the Name and Version of each *.dist-info/METADATA and the name==version lines of each requirements.txt in the function's ZIP and compares them by PEP 440 with the affected version ranges of the file the operator names with --inspector-vulnerability-file. Other requirement lines name no exact version and are not compared, and environment markers are not evaluated. No AWS vulnerability database is included or claimed: each finding names the operator's file, its version and its SHA-256.",
+		"Enable refuses EC2, ECR, LAMBDA_CODE and CODE_REPOSITORY by name with ValidationException and then enables nothing. Enabling twice, with or without the same clientToken, leaves scanning enabled. Accounts other than the simulator's are returned in failedAccounts with ACCESS_DENIED. Disabling LAMBDA, the only scan type, deactivates Amazon Inspector in the Region and deletes its coverage, findings and filters at once (AWS removes findings after 24 hours). The official ErrorCode has no value for a state without an error, so BatchGetAccountStatus returns ALREADY_ENABLED or RESOURCE_NOT_FOUND and says in errorMessage what the state is.",
+		"Coverage reasons: SUCCESSFUL; PENDING_INITIAL_SCAN while the operator supplied no vulnerability file, and then nothing is found; EXCLUDED_BY_TAG for the documented tag InspectorExclusion=LambdaStandardScanning; UNSUPPORTED_CODE_ARTIFACTS when package metadata is unreadable, holds a version outside PEP 440 or lists more than 1,000 packages; INTERNAL_ERROR when the simulator cannot store the result, for example beyond 1,000 findings per Region. The 90-day eligibility rule, layers, published versions and the service-linked role are not simulated. PYTHON_3_12 and UNSUPPORTED_CODE_ARTIFACTS are values of the current API reference that the pinned model does not list yet.",
+		"Findings: one per function and vulnerability, without Inspector score, EPSS or exploit data. A finding closes when a later scan does not find it, or its function is deleted, excluded or unsupported; it is deleted 30 days later, or 3 days later in the second case, and one found again within 7 days is reopened (documented periods). A SUPPRESS filter makes the findings it matches SUPPRESSED, and changing or deleting it makes them ACTIVE again.",
+		"Criteria: a resource matches when every attribute matches, an attribute matches when one of its EQUALS, PREFIX, range or tag conditions holds and none of its NOT_EQUALS values is present (the simulator's rule; AWS does not document it). Attributes that a function or its findings do not have, such as ec2InstanceVpcId or inspectorScore, match nothing. sortCriteria is refused with ValidationException; lists are in creation order.",
+		"Filters need no prior Enable call. ListFilters returns them in creation order; a filter ARN named in arns that does not exist fails the request with ValidationException. Only filters can be tagged.",
+		"Amazon EC2, Amazon ECR, Lambda code and code repository scanning, GetConfiguration and UpdateConfiguration (they hold only Amazon EC2 and Amazon ECR settings), coverage statistics, finding aggregations and details, CIS scan configurations and sessions, code security integrations and scans, SBOM exports, findings reports, encryption keys, members, delegated administrators and organization configuration return UnknownOperationException with HTTP 501.",
 	},
 }
 
@@ -569,7 +582,7 @@ var identityCenter = &Service{
 	AccountMembers: []string{"TargetId", "AccountId"},
 	Resources: []*Resource{
 		{Kind: "instance", Shape: "DescribeInstanceResponse", Summary: "InstanceMetadata", ID: "hex:16:ssoins-",
-			ARN: "arn:{partition}:sso:::instance/{id}", ARNMember: "InstanceArn", NameMember: "Name", Limit: 1, Cascade: true,
+			ARN: "arn:{partition}:sso:::instance/{id}", ARNMember: "InstanceArn", NameMember: "Name", IdentityOnly: true, Limit: 1, Cascade: true,
 			TagOnCreate: "TagResource", CheckCreate: ssoInstanceUnique,
 			Generate: map[string]any{"OwnerAccountId": "$account", "CreatedDate": "$now", "Status": "ACTIVE"}},
 		{Kind: "permissionSet", Shape: "PermissionSet", Parent: "instance", ID: "hex:16:ps-",

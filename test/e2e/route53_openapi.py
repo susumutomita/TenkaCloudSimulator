@@ -11,6 +11,9 @@ project_ssm_documents = runpy.run_path(
 )["project_ssm_documents"]
 _autoscaling = runpy.run_path(str(Path(__file__).with_name('autoscaling_plans_openapi.py')))
 project_before_autoscaling_plans = _autoscaling['project_before_autoscaling_plans']
+project_before_storage_clients = runpy.run_path(
+    str(Path(__file__).with_name('storage_client_reference.py'))
+)['project_before_storage_clients']
 
 ROUTE53_PATHS = {
     '/2013-04-01/hostedzone',
@@ -58,10 +61,11 @@ def validate_route53(spec):
 
 def project_before_route53(spec):
     validate_route53(spec)
-    # The later Auto Scaling Plans and SSM document additions are absent from
-    # the pre-Route53 base.
+    # The later Auto Scaling Plans, SSM document and Cloud Storage additions are
+    # absent from the pre-Route53 base.
     projected = project_before_autoscaling_plans(spec)
     project_ssm_documents(projected)
+    project_before_storage_clients(projected)
     for path in ROUTE53_PATHS:
         del projected['paths'][path]
     projected['tags'] = [tag for tag in projected['tags'] if tag.get('name') != TAG]

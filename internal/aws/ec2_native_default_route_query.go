@@ -46,9 +46,18 @@ func parseEC2NativeDefaultRoute(action string, fields map[string][]string) (ec2N
 			q.table = value
 		case "DestinationCidrBlock":
 			destination = value
-		case "GatewayId":
+		case "GatewayId", "TransitGatewayId", "VpcEndpointId":
 			if action != ec2CreateNativeDefaultRoute {
 				return q, ec2Invalid("UnsupportedOperation", "DeleteRoute uses only the exact destination and route table.")
+			}
+			if q.gateway != "" {
+				return q, ec2Invalid("InvalidParameterCombination", "Send one of GatewayId, TransitGatewayId and VpcEndpointId.")
+			}
+			if ec2TransitGatewayID.MatchString(value) != (field == "TransitGatewayId") {
+				return q, ec2Invalid("InvalidParameterValue", "TransitGatewayId must be a complete tgw- ID, and GatewayId names another gateway.")
+			}
+			if ec2FirewallEndpointID.MatchString(value) != (field == "VpcEndpointId") {
+				return q, ec2Invalid("InvalidParameterValue", "VpcEndpointId must be a complete vpce- ID, and GatewayId names a gateway.")
 			}
 			q.gateway = value
 		case "DryRun":
@@ -57,11 +66,11 @@ func parseEC2NativeDefaultRoute(action string, fields map[string][]string) (ec2N
 			}
 			q.dryRun = value == "true"
 		default:
-			return q, ec2Invalid("UnsupportedOperation", "Only an explicitly configured IPv4 route to a native internet gateway is supported.")
+			return q, ec2Invalid("UnsupportedOperation", "Only an IPv4 route to an internet gateway, a virtual private gateway, a transit gateway or a firewall endpoint is supported.")
 		}
 	}
 	if q.table == "" || destination == "" || action == ec2CreateNativeDefaultRoute && q.gateway == "" {
-		return q, ec2Invalid("MissingParameter", "RouteTableId and DestinationCidrBlock are required. CreateRoute also requires GatewayId.")
+		return q, ec2Invalid("MissingParameter", "RouteTableId and DestinationCidrBlock are required. CreateRoute also requires GatewayId, TransitGatewayId or VpcEndpointId.")
 	}
 	if !ec2NativeRouteTableID.MatchString(q.table) {
 		return q, ec2Invalid("InvalidRouteTableId.Malformed", "RouteTableId must be an rtb- ID.")
@@ -74,9 +83,12 @@ func parseEC2NativeDefaultRoute(action string, fields map[string][]string) (ec2N
 	if action == ec2DeleteNativeDefaultRoute && destination != q.destination.String() {
 		return q, ec2Invalid("InvalidRoute.NotFound", "DeleteRoute requires the exact saved IPv4 CIDR.")
 	}
-	if action == ec2CreateNativeDefaultRoute && !ec2InternetGatewayID.MatchString(q.gateway) {
+	if action == ec2CreateNativeDefaultRoute && !ec2InternetGatewayID.MatchString(q.gateway) && !ec2CatalogGatewayID.MatchString(q.gateway) {
+		if strings.HasPrefix(q.gateway, "vgw-") {
+			return q, ec2Invalid("InvalidVpnGatewayID.Malformed", "GatewayId must be a complete vgw- ID.")
+		}
 		if !strings.HasPrefix(q.gateway, "igw-") {
-			return q, ec2Invalid("UnsupportedOperation", "This target is not a native internet gateway.")
+			return q, ec2Invalid("UnsupportedOperation", "This target is not an internet gateway or a virtual private gateway.")
 		}
 		return q, ec2Invalid("InvalidInternetGatewayId.Malformed", "GatewayId must be an igw- ID.")
 	}

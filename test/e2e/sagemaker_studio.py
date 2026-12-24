@@ -55,10 +55,7 @@ def main():
             assert sm.describe_domain(DomainId=domain_id)['SubnetIds'] == ['subnet-0d4e5f']
             assert [d['DomainId'] for d in sm.list_domains()['Domains']] == [domain_id]
             for call in (lambda: sm.create_user_profile(DomainId=domain_id, UserProfileName='u'),
-                         lambda: sm.create_training_job(TrainingJobName='j', RoleArn=ROLE, AlgorithmSpecification={'TrainingInputMode': 'File'},
-                                                        OutputDataConfig={'S3OutputPath': 's3://b/o'},
-                                                        ResourceConfig={'InstanceType': 'ml.m5.large', 'InstanceCount': 1, 'VolumeSizeInGB': 1},
-                                                        StoppingCondition={'MaxRuntimeInSeconds': 60})):
+                         lambda: sm.list_processing_jobs()):
                 refused('UnknownOperationException', call, 501)
 
             tokyo = team.client('sagemaker', region='ap-northeast-1')

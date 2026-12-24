@@ -130,7 +130,11 @@ func r53validateRecord(r Route53Record, zone string) (Route53Record, error) {
 			}
 			v = ip.String()
 		case "CNAME", "PTR":
-			v, e = r53name(v)
+			if r.Type == "CNAME" && r53acmToken.MatchString(v) {
+				v, e = r53acmName(v)
+			} else {
+				v, e = r53name(v)
+			}
 			if e != nil {
 				return r, e
 			}

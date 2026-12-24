@@ -21,7 +21,7 @@ const (
 
 // fault is a typed engine error mapped onto modeled per-service exceptions.
 type fault struct {
-	kind    string // validation, notfound, conflict, limit, denied, unsupported, internal, mismatch
+	kind    string // validation, notfound, conflict, limit, denied, unsupported, internal, mismatch, unimplemented
 	message string
 	code    string // optional preferred modeled exception
 	// fields carries modeled members of the exception beside message.

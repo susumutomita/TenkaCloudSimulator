@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {collectPages, errorText, failureText, operationRequest, originOptions, parseBody, sectionErrors, selectionLoader, sendRequest, senderRequest, sinkPath, sinkRows, statusType} from '../src/sms-messaging.mjs';
+import {collectPages, errorText, failureText, historyText, operationRequest, originOptions, parseBody, sectionErrors, selectionLoader, sendRequest, senderRequest, sinkPath, sinkRows, statusType} from '../src/sms-messaging.mjs';
 
 test('an empty or 204 body is an empty answer and text that is not a JSON object is marked', () => {
   assert.deepEqual(parseBody(''), {});
@@ -81,8 +81,13 @@ test('a sink answer that is not a list of message records is an error, not an em
 });
 
 test('status indicators distinguish success, failure, pending and the rest', () => {
-  assert.deepEqual(['SUCCESS', 'RECEIVED', 'ACTIVE', 'FAILURE', 'FAILED', 'PENDING', 'NOT_REQUESTED'].map(statusType),
-    ['success', 'success', 'success', 'error', 'error', 'pending', 'stopped']);
+  assert.deepEqual(['SUCCESSFUL', 'RECEIVED', 'ACTIVE', 'UNKNOWN', 'FAILED', 'QUEUED', 'PENDING', 'NOT_REQUESTED'].map(statusType),
+    ['success', 'success', 'success', 'error', 'error', 'pending', 'pending', 'stopped']);
+});
+
+test('the delivery history shows each state and the event destinations that failed', () => {
+  assert.equal(historyText({history: [{status: 'QUEUED', publications: [{eventDestination: 'log', status: 'FAILED', detail: 'no role'}, {eventDestination: 'topic', status: 'PUBLISHED', detail: 'id'}]}, {status: 'PENDING'}]}),
+    'QUEUED (log: no role) → PENDING');
 });
 
 test('a success in one section does not hide the failure of another', () => {

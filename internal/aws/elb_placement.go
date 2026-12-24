@@ -8,13 +8,17 @@ import (
 	"slices"
 )
 
-var errELBPlacement = errors.New("inconsistent Application Load Balancer placement")
+var errELBPlacement = errors.New("inconsistent load balancer placement")
 
 // resolveELBPlacement runs in the same transaction as the authorized create.
 // The simulator has no default group, so a new ALB needs an explicit native
-// group. An identical retry of a historical load balancer never enters here.
+// group; a Network Load Balancer can have none. An identical retry of a
+// historical load balancer never enters here.
 func resolveELBPlacement(ctx context.Context, tx *sql.Tx, lb *ELBLoadBalancer) error {
-	if len(lb.Subnets) < 2 {
+	if len(lb.Subnets) == 0 {
+		return elbConfig("A load balancer needs a subnet.")
+	}
+	if len(lb.Subnets) < 2 && lb.Type != elbNetwork {
 		return elbConfig("An application load balancer needs at least two subnets in distinct Availability Zones.")
 	}
 	lb.VPCID = ""
@@ -42,7 +46,7 @@ func resolveELBPlacement(ctx context.Context, tx *sql.Tx, lb *ELBLoadBalancer) e
 		lb.SubnetZones[id] = subnet.AZ
 		zones[subnet.AZ] = true
 	}
-	if len(lb.SecurityGroups) == 0 {
+	if len(lb.SecurityGroups) == 0 && lb.Type != elbNetwork {
 		return elbErr("InvalidSecurityGroup", "Specify an EC2-managed security group. Local VPCs have no default security group.")
 	}
 	for _, id := range lb.SecurityGroups {

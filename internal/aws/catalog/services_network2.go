@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"slices"
 	"strings"
 )
 
@@ -12,7 +13,8 @@ import (
 
 var directConnect = &Service{
 	Model: "directconnect", Title: "AWS Direct Connect", IAMPrefix: "directconnect", Issues: []int{239},
-	Resources: []*Resource{
+	Preflight: (*request).directConnectExpire, AccountMembers: []string{"directConnectGatewayOwnerAccount", "associatedGatewayOwnerAccount"},
+	Resources: slices.Concat([]*Resource{
 		{Kind: "gateway", Shape: "DirectConnectGateway", ID: "uuid", Global: true,
 			ARN:        "arn:{partition}:directconnect::{account}:dx-gateway/{id}",
 			NameMember: "directConnectGatewayName", IDMember: "directConnectGatewayId", Limit: 50, InUse: directConnectFault,
@@ -30,12 +32,12 @@ var directConnect = &Service{
 			Generate: map[string]any{"ownerAccount": "$account", "region": "$region", "virtualInterfaceState": "pending",
 				"mtu": 1500, "addressFamily": "ipv4", "siteLinkEnabled": false},
 			InitDocument: directConnectASNs, CheckRef: directConnectInherit, CheckCreate: directConnectPlace, ProjectResponse: directConnectAttachment},
-	},
-	Ops: []Op{
+	}, directConnectAssociationResources),
+	Ops: slices.Concat([]Op{
 		{Name: "CreateDirectConnectGateway", Kind: Create, Resource: "gateway", Check: directConnectASN},
 		{Name: "DescribeDirectConnectGateways", Kind: List, Resource: "gateway", Filters: map[string]string{"directConnectGatewayId": "directConnectGatewayId"}},
 		{Name: "UpdateDirectConnectGateway", Kind: Update, Resource: "gateway", Lookup: "directConnectGatewayId", Fields: []string{"newDirectConnectGatewayName"}},
-		{Name: "DeleteDirectConnectGateway", Kind: Delete, Resource: "gateway", Lookup: "directConnectGatewayId", Set: map[string]any{"directConnectGatewayState": "deleted"}},
+		{Name: "DeleteDirectConnectGateway", Kind: Delete, Resource: "gateway", Lookup: "directConnectGatewayId", Set: map[string]any{"directConnectGatewayState": "deleted"}, Record: directConnectForget},
 		// The reference lists only dxlag, which a request without lagId does not name.
 		{Name: "CreateConnection", Kind: Create, Resource: "connection", Accept: []string{"requestMACSec"}, Check: directConnectOrder,
 			AuthorizeResource: func(*request, string) string { return "*" }},
@@ -55,30 +57,33 @@ var directConnect = &Service{
 		{Name: "UpdateVirtualInterfaceAttributes", Kind: Update, Resource: "virtualInterface", Lookup: "virtualInterfaceId", By: "id",
 			Fields: []string{"virtualInterfaceName", "mtu", "enableSiteLink"}, Check: directConnectAttributes},
 		{Name: "DeleteVirtualInterface", Kind: Delete, Resource: "virtualInterface", Lookup: "virtualInterfaceId", By: "id", Set: map[string]any{"virtualInterfaceState": "deleted"}},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
-	},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: directConnectTaggable},
+		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn", Check: directConnectTaggable},
+	}, directConnectAssociationOps),
 	Bounds: []string{
 		"Connections, virtual interfaces and Direct Connect gateways are stored records only; no port, cross connect, BGP session, route or traffic exists. A connection therefore stays requested, a virtual interface pending, its gateway attachment attaching and a gateway pending; none ever becomes available. Deleting one removes it at once (the response reports deleted).",
-		"Connections and virtual interfaces belong to the Region of the request; gateways are visible from every Region, as AWS documents. A virtual interface can be created on a requested connection, because no connection ever leaves that state here. A connection or gateway that a virtual interface still uses cannot be deleted.",
+		"Connections and virtual interfaces belong to the Region of the request; gateways are visible from every Region, as AWS documents. A virtual interface can be created on a requested connection, because no connection ever leaves that state here. A connection or gateway that a virtual interface still uses, or a gateway with an association, cannot be deleted.",
 		"CreateConnection orders a dedicated connection of 1Gbps, 10Gbps, 100Gbps or 400Gbps, at most 10 per Region. The location code and providerName are stored as given, because AWS's list of locations is not available. lagId, requestMACSec true and encryptionMode are refused, and device, MACsec, jumbo frame and redundancy members are left out of responses.",
-		"Virtual interfaces are private or transit and need a Direct Connect gateway; virtualGatewayId is refused, because the simulator has no virtual private gateway. VLAN IDs (1 to 4094) and peer subnets are unique on a connection, the ASN differs from the gateway's, and the documented quotas apply: 50 private, 4 transit and 51 in total per connection, 30 per gateway; the simulator keeps at most 100 per Region. Peer addresses are returned only when the request gave them, and no address is allocated. authKey is refused and never stored or generated, and bgpPeers and customerRouterConfig are not returned. enableSiteLink and mtu are configuration without effect.",
-		"DescribeDirectConnectGatewayAttachments and AssociateVirtualInterface (to another connection) are the only associations. Gateway associations and association proposals return UnknownOperationException with HTTP 501, because the simulator has no virtual private gateway or transit gateway to associate. So do public and allocated virtual interfaces, BGP peers, LAGs, interconnects, hosted connections, locations, letters of authorization, router configuration, failover tests and DescribeTags; tags are returned with each resource instead.",
+		"Virtual interfaces are private or transit and need a Direct Connect gateway; virtualGatewayId is refused, because the simulator joins no virtual interface to a virtual private gateway itself. VLAN IDs (1 to 4094) and peer subnets are unique on a connection, the ASN differs from the gateway's, and the documented quotas apply: 50 private, 4 transit and 51 in total per connection, 30 per gateway; the simulator keeps at most 100 per Region. Peer addresses are returned only when the request gave them, and no address is allocated. authKey is refused and never stored or generated, and bgpPeers and customerRouterConfig are not returned. enableSiteLink and mtu are configuration without effect.",
+		"A gateway is associated with virtual private gateways or transit gateways of EC2 in any Region of the account. An association stays associating with the reason in stateChangeError, because no prefix is announced and nothing is forwarded; a transit gateway shows it as a pending attachment. The rules of AWS on attached VPCs, overlapping VPCs and prefixes, ASNs, private virtual interfaces and quotas (20 virtual private gateways or 6 transit gateways per gateway, 20 gateways per transit gateway, 200 prefixes of a transit gateway) apply; the simulator applies the 200 prefixes to a virtual private gateway too, and refuses adding a present prefix or removing an absent one. Detaching a virtual private gateway from its VPC ends its association.",
+		"Association proposals are between gateways of this account; another account ID is refused. A proposal expires after 7 days, an accepted one is listed for 3 days, and a deleted one is gone at once. Associations and proposals cannot be tagged. Associations with a Cloud WAN core network are not available.",
+		"Public and allocated virtual interfaces, BGP peers, LAGs, interconnects, hosted connections, locations, letters of authorization, router configuration, failover tests, DescribeVirtualGateways and DescribeTags return UnknownOperationException with HTTP 501; tags are returned with each resource instead.",
 		"amazonSideAsn defaults to 64512 and must be 64512 to 65534 or 4200000000 to 4294967294; it cannot be changed after creation. Names are not required to be unique, as in AWS. The describe operations return an empty list for an identifier that does not exist, and a missing resource in other operations fails with DirectConnectClientException.",
 	},
 }
 
 // directConnectASN applies the documented private ASN ranges.
 func directConnectASN(input map[string]any) error {
-	value, present := input["amazonSideAsn"]
-	if !present {
-		return nil
+	if value, sent := input["amazonSideAsn"]; sent && !privateASN(value) {
+		return Failure("DirectConnectClientException", "amazonSideAsn must be 64512 to 65534 or 4200000000 to 4294967294.")
 	}
+	return nil
+}
+
+// privateASN reports a private 16-bit or 32-bit autonomous system number.
+func privateASN(value any) bool {
 	asn, ok := Number(value)
-	if ok && (asn >= 64512 && asn <= 65534 || asn >= 4200000000 && asn <= 4294967294) {
-		return nil
-	}
-	return Failure("DirectConnectClientException", "amazonSideAsn must be 64512 to 65534 or 4200000000 to 4294967294.")
+	return ok && (asn >= 64512 && asn <= 65534 || asn >= 4200000000 && asn <= 4294967294)
 }
 
 var groundStation = &Service{

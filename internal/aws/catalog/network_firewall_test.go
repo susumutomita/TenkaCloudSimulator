@@ -579,7 +579,7 @@ func TestNetworkFirewallConcurrentUpdatesNeverFail(t *testing.T) {
 func TestNetworkFirewallUnboundOperationsAnswer501(t *testing.T) {
 	h := newNFHarness(t)
 	for _, op := range []string{"DescribeFirewallMetadata", "UpdateFirewallEncryptionConfiguration", "UpdateFirewallAnalysisSettings", "AssociateAvailabilityZones",
-		"StartFlowCapture", "StartAnalysisReport", "CreateVpcEndpointAssociation", "UpdateLoggingConfiguration", "DescribeLoggingConfiguration"} {
+		"StartFlowCapture", "StartAnalysisReport", "CreateVpcEndpointAssociation", "DescribeResourcePolicy", "ListVpcEndpointAssociations"} {
 		expect(t, h.nf(op, map[string]any{}), 501, "UnknownOperationException")
 	}
 }

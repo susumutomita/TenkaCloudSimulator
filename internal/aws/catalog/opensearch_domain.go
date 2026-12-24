@@ -51,11 +51,30 @@ func openSearchWriteRefusal(w http.ResponseWriter, f *openSearchRefusal) {
 }
 
 // openSearchTarget is one request addressed to the endpoint DescribeDomain
-// returns: /_opensearch/{region}/{domain}/{creation}/{OpenSearch path}.
+// returns: /_opensearch/{region}/{domain}/{creation}/{OpenSearch path}. For
+// the endpoint of an OpenSearch Serverless collection, domain is its ID.
 type openSearchTarget struct {
 	region, domain string
+	collection     bool
 	seq            int64
 	path           []string
+}
+
+func (t openSearchTarget) missing() error {
+	if t.collection {
+		return openSearchRefuse(http.StatusNotFound, "", "The OpenSearch Serverless collection endpoint does not exist.")
+	}
+	return openSearchRefuse(http.StatusNotFound, "", "The OpenSearch domain endpoint does not exist.")
+}
+
+// sequence returns the creation sequence of the domain or collection as it is
+// stored now.
+func (t openSearchTarget) sequence(db querier) (int64, error) {
+	if t.collection {
+		r, err := aossFind(db, t.region, t.domain)
+		return r.Seq, err
+	}
+	return openSearchDomainSeq(db, t.region, t.domain)
 }
 
 var openSearchActions = map[string]string{
@@ -89,28 +108,31 @@ func (e *Engine) serveOpenSearchDomain(w http.ResponseWriter, r *http.Request) b
 	return true
 }
 
-func (e *Engine) openSearchServe(w http.ResponseWriter, r *http.Request, b *binding) error {
-	missing := openSearchRefuse(http.StatusNotFound, "", "The OpenSearch domain endpoint does not exist.")
-	var target openSearchTarget
-	for i, part := range strings.Split(strings.TrimPrefix(r.URL.EscapedPath(), openSearchPathPrefix), "/") {
+// openSearchPath returns the decoded segments of the request path after prefix.
+func openSearchPath(r *http.Request, prefix string) ([]string, error) {
+	parts := strings.Split(strings.TrimPrefix(r.URL.EscapedPath(), prefix), "/")
+	for i, part := range parts {
 		text, err := url.PathUnescape(part)
 		if err != nil || !utf8.ValidString(text) || strings.ContainsFunc(text, unicode.IsControl) {
-			return openSearchRefuse(http.StatusBadRequest, "", "The request path is not valid.")
+			return nil, openSearchRefuse(http.StatusBadRequest, "", "The request path is not valid.")
 		}
-		switch i {
-		case 0:
-			target.region = text
-		case 1:
-			target.domain = text
-		case 2:
-			seq, err := strconv.ParseInt(text, 10, 64)
-			if err != nil || seq < 1 || strconv.FormatInt(seq, 10) != text {
-				return missing
-			}
-			target.seq = seq
-		default:
-			target.path = append(target.path, text)
-		}
+		parts[i] = text
+	}
+	return parts, nil
+}
+
+func (e *Engine) openSearchServe(w http.ResponseWriter, r *http.Request, b *binding) error {
+	missing := openSearchTarget{}.missing()
+	parts, err := openSearchPath(r, openSearchPathPrefix)
+	if err != nil {
+		return err
+	}
+	if len(parts) < 3 {
+		return missing
+	}
+	target := openSearchTarget{region: parts[0], domain: parts[1], path: parts[3:]}
+	if seq, err := strconv.ParseInt(parts[2], 10, 64); err == nil && seq > 0 && strconv.FormatInt(seq, 10) == parts[2] {
+		target.seq = seq
 	}
 	if target.seq == 0 || !openSearchDomainName.MatchString(target.domain) {
 		return missing
@@ -199,21 +221,30 @@ func openSearchObject(raw []byte) (map[string]any, bool) {
 	return object, true
 }
 
-// openSearchIndexOf opens the index of the request inside tx.
-func openSearchIndexOf(r *http.Request, tx *sql.Tx, target openSearchTarget) (openSearchMapping, error) {
-	seq, err := openSearchDomainSeq(tx, target.region, target.domain)
+// openSearchOwned checks inside tx that the domain or collection of the
+// endpoint still exists and that the request names a possible index.
+func openSearchOwned(tx *sql.Tx, target openSearchTarget) error {
+	seq, err := target.sequence(tx)
 	if err != nil || seq != target.seq {
 		var f *fault
 		if err == nil || errors.As(err, &f) {
-			return openSearchMapping{}, openSearchRefuse(http.StatusNotFound, "", "The OpenSearch domain endpoint does not exist.")
+			return target.missing()
 		}
+		return err
+	}
+	if !openSearchIndexName(target.path[0]) {
+		return openSearchRefuse(http.StatusBadRequest, "invalid_index_name_exception", "Invalid index name [%s]", target.path[0])
+	}
+	return nil
+}
+
+// openSearchIndexOf opens the index of the request inside tx.
+func openSearchIndexOf(r *http.Request, tx *sql.Tx, target openSearchTarget) (openSearchMapping, error) {
+	if err := openSearchOwned(tx, target); err != nil {
 		return openSearchMapping{}, err
 	}
 	index := target.path[0]
-	if !openSearchIndexName(index) {
-		return openSearchMapping{}, openSearchRefuse(http.StatusBadRequest, "invalid_index_name_exception", "Invalid index name [%s]", index)
-	}
-	mapping, err := openSearchLoadMapping(r.Context(), tx, target.region, seq, index)
+	mapping, err := openSearchLoadMapping(r.Context(), tx, target.region, target.seq, index)
 	if errors.Is(err, sql.ErrNoRows) {
 		return mapping, openSearchRefuse(http.StatusNotFound, "index_not_found_exception", "no such index [%s]", index)
 	}

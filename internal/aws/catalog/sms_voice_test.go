@@ -81,6 +81,7 @@ func smsDump(t *testing.T, db *sql.DB) string {
 		"SELECT arn, document, tags, seq, generation FROM aws_catalog_resources ORDER BY seq",
 		"SELECT region, pool, identity FROM aws_sms_pool_identities ORDER BY seq",
 		"SELECT region,id,destination,country,origination,pool,configuration_set,message_type,body,outcome,accepted_ms,feedback_enabled,feedback,feedback_ms FROM aws_sms_messages ORDER BY seq",
+		"SELECT message, step FROM aws_sms_progress ORDER BY message",
 		"SELECT operation, token, arn FROM aws_catalog_idempotency ORDER BY operation, token",
 		"SELECT next FROM aws_catalog_sequence",
 	} {
@@ -202,6 +203,7 @@ func TestSMSVoiceSenderPoolAndSendServeOfficialWireShapes(t *testing.T) {
 	}
 	failed := str(smsOK(h, "SendTextMessage", map[string]any{"DestinationPhoneNumber": strings.TrimPrefix(smsATFailure, "+"), "OriginationIdentity": poolID, "MessageBody": "x",
 		"ConfigurationSetName": smsBase + "configuration-set/events"})["MessageId"])
+	h.now = h.now.Add(2 * smsStep) // Both outcomes are reached.
 	sink := smsSink(h, "us-east-1")
 	if len(sink) != 5 || sink[0].MessageID != failed || sink[4].MessageID != sent[0] {
 		t.Fatalf("sink order %+v", sink)
@@ -453,12 +455,12 @@ func TestSMSVoiceRefusalsChangeNothing(t *testing.T) {
 func TestSMSVoiceUnboundAndUnknownOperations(t *testing.T) {
 	h := newHarness(t, smsVoice)
 	for _, op := range []string{"SendVoiceMessage", "SendMediaMessage", "RequestPhoneNumber", "DescribePhoneNumbers", "UpdatePool", "UpdateSenderId", "PutOptedOutNumber",
-		"CreateEventDestination", "SetDefaultMessageType", "SetDefaultMessageFeedbackEnabled", "DescribeAccountAttributes", "CreateRegistration", "CarrierLookup", "PutKeyword"} {
+		"SetDefaultSenderId", "SetDefaultMessageType", "SetDefaultMessageFeedbackEnabled", "DescribeAccountAttributes", "CreateRegistration", "CarrierLookup", "PutKeyword"} {
 		expect(t, smsCall(h, op, map[string]any{}), 501, "UnknownOperationException")
 	}
 	// A name the pinned model does not have is not a simulator gap.
 	expect(t, smsCall(h, "DescribeMessages", map[string]any{}), 400, "UnknownOperationException")
-	if bound := len(smsVoice.Ops); bound != 20 {
+	if bound := len(smsVoice.Ops); bound != 23 {
 		t.Fatalf("%d bound operations", bound)
 	}
 }

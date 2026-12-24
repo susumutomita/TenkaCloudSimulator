@@ -81,7 +81,7 @@ func (f *flinkTest) count(table string) int {
 func (f *flinkTest) dump() string {
 	f.t.Helper()
 	var out strings.Builder
-	for _, query := range []string{"SELECT * FROM aws_flink_applications ORDER BY arn", "SELECT * FROM aws_flink_versions ORDER BY arn,version"} {
+	for _, query := range []string{"SELECT * FROM aws_flink_applications ORDER BY arn", "SELECT * FROM aws_flink_versions ORDER BY arn,version", "SELECT * FROM aws_flink_failed_starts ORDER BY arn,seq"} {
 		rows, err := f.db.Query(query)
 		if err != nil {
 			f.t.Fatal(err)
@@ -497,18 +497,13 @@ func TestFlinkAuthorizationPrecedesDisclosureAndMutation(t *testing.T) {
 	expect(t, f.call("DescribeApplication", map[string]any{"ApplicationName": "guarded"}), 500, "")
 }
 
-func TestFlinkOperationsWithoutExecutionAreNotBound(t *testing.T) {
+func TestFlinkConfigurationOperationsAreNotBound(t *testing.T) {
 	f := newFlinkTest(t)
 	expect(t, f.create("idle", nil), 200, "")
 	before := f.dump()
-	for _, op := range []string{"StartApplication", "StopApplication", "RollbackApplication", "CreateApplicationSnapshot", "DescribeApplicationSnapshot",
-		"ListApplicationSnapshots", "DeleteApplicationSnapshot", "DescribeApplicationOperation", "ListApplicationOperations", "UpdateApplicationMaintenanceConfiguration",
-		"AddApplicationOutput", "DeleteApplicationVpcConfiguration", "DiscoverInputSchema", "CreateApplicationPresignedUrl"} {
+	for _, op := range []string{"UpdateApplicationMaintenanceConfiguration", "AddApplicationOutput", "DeleteApplicationVpcConfiguration", "DiscoverInputSchema", "CreateApplicationPresignedUrl"} {
 		reply := f.call(op, map[string]any{"ApplicationName": "idle"})
 		expect(t, reply, 501, "UnknownOperationException")
-	}
-	if got := f.detail(f.call("DescribeApplication", map[string]any{"ApplicationName": "idle"})); got["ApplicationStatus"] != "READY" {
-		t.Fatalf("an application never leaves READY: %v", got)
 	}
 	if f.dump() != before {
 		t.Fatal("unbound operations changed state")

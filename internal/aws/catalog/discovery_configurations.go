@@ -6,12 +6,16 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type discoveryConfig struct {
 	id, kind, name string
 	serverCount    int
 	applications   []map[string]string
+	// What the exercise collector found; empty for a server that was only imported.
+	agent, created string
+	interfaces     []map[string]string
 }
 
 func (c discoveryConfig) document() (map[string]any, error) {
@@ -22,14 +26,29 @@ func (c discoveryConfig) document() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"server.configurationId": c.id, "server.hostName": c.name, "server.applications": string(apps), "server.applications.hasMoreValues": "false"}, nil
+	doc := map[string]any{"server.configurationId": c.id, "server.hostName": c.name, "server.applications": string(apps), "server.applications.hasMoreValues": "false"}
+	if c.agent == "" {
+		return doc, nil
+	}
+	created, err := time.Parse(time.RFC3339, c.created)
+	if err != nil {
+		return nil, err
+	}
+	interfaces, err := json.Marshal(c.interfaces)
+	if err != nil {
+		return nil, err
+	}
+	doc["server.agentId"], doc["server.timeOfCreation"] = c.agent, created.Format("2006-01-02 15:04:05.0")
+	doc["server.networkInterfaceInfo"], doc["server.networkInterfaceInfo.hasMoreValues"] = string(interfaces), "false"
+	return doc, nil
 }
 
 func importConfigurations(q *request, tx *sql.Tx) ([]discoveryConfig, error) {
 	rows, err := tx.QueryContext(q.ctx, `SELECT c.id,c.kind,c.name,(SELECT count(*) FROM aws_ads_members m WHERE m.app=c.id),
 	(SELECT json_group_array(json_object('name',a.name,'applicationId',a.id) ORDER BY a.name)
-	FROM aws_ads_members m JOIN aws_ads_configurations a ON a.id=m.app WHERE m.server=c.id)
-	FROM aws_ads_configurations c WHERE c.region=? ORDER BY c.id`, q.region)
+	FROM aws_ads_members m JOIN aws_ads_configurations a ON a.id=m.app WHERE m.server=c.id),
+	coalesce(f.agent,''),coalesce(f.created,''),coalesce(f.interfaces,'[]')
+	FROM aws_ads_configurations c LEFT JOIN aws_ads_collected f ON f.server=c.id WHERE c.region=? ORDER BY c.id`, q.region)
 	if err != nil {
 		return nil, err
 	}
@@ -37,8 +56,11 @@ func importConfigurations(q *request, tx *sql.Tx) ([]discoveryConfig, error) {
 	var out []discoveryConfig
 	for rows.Next() {
 		var c discoveryConfig
-		var apps []byte
-		if err := rows.Scan(&c.id, &c.kind, &c.name, &c.serverCount, &apps); err != nil {
+		var apps, interfaces []byte
+		if err := rows.Scan(&c.id, &c.kind, &c.name, &c.serverCount, &apps, &c.agent, &c.created, &interfaces); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(interfaces, &c.interfaces); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(apps, &c.applications); err != nil {
@@ -74,7 +96,7 @@ func newDiscoveryFilter(input map[string]any, kind string) (discoveryFilter, err
 	}
 	allowed := []string{"application.configurationId", "application.name"}
 	if kind == "SERVER" {
-		allowed = []string{"server.configurationId", "server.hostName", "server.application.configurationId", "server.application.name"}
+		allowed = []string{"server.configurationId", "server.hostName", "server.application.configurationId", "server.application.name", "server.agentId"}
 	}
 	if !slices.Contains(allowed, filter.key) {
 		return filter, invalid("Unsupported configuration filter for the selected asset type.")
@@ -97,6 +119,8 @@ func (f discoveryFilter) matches(c discoveryConfig) bool {
 			}
 		}
 		return false
+	case "server.agentId":
+		return slices.Contains(f.values, c.agent)
 	case "server.configurationId", "application.configurationId":
 		return slices.Contains(f.values, c.id)
 	default:
@@ -137,7 +161,7 @@ func discoveryConfigurations(q *request, tx *sql.Tx) (map[string]any, error) {
 	}
 	kind := q.input["configurationType"].(string)
 	if kind != "APPLICATION" && kind != "SERVER" {
-		return nil, invalid("Only imported APPLICATION and SERVER configurations are available.")
+		return nil, invalid("Only APPLICATION and SERVER configurations are available.")
 	}
 	filter, err := newDiscoveryFilter(q.input, kind)
 	if err != nil {
@@ -152,6 +176,9 @@ func discoveryConfigurations(q *request, tx *sql.Tx) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		// AWS documents the network interfaces for DescribeConfigurations only.
+		delete(doc, "server.networkInterfaceInfo")
+		delete(doc, "server.networkInterfaceInfo.hasMoreValues")
 		items = append(items, migrationItem{c.id, doc})
 	}
 	return migrationPage(q, tx, items, "configurations", 100)
