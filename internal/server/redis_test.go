@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/url"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -189,7 +188,9 @@ func TestACacheServesRedisClients(t *testing.T) {
 	c.expect("WATCH b => +OK\nMULTI => +OK\nINCR b => +QUEUED\nLPUSH b x => +QUEUED\nEXEC => [:3 -WRONGTYPE Operation against a key holding the wrong kind of value]")
 	other.expect("EXEC => nil\nGET b => 3\nMULTI => +OK\nNOPE => -ERR unknown\nSET b lost => +QUEUED\nEXEC => -EXECABORT\nGET b => 3\nWATCH new => +OK")
 	c.expect("SET new 1 => +OK\nDEL new => :1\nMULTI => +OK\nEXEC => []")
-	other.expect("MULTI => +OK\nMULTI => -ERR MULTI calls\nSET new 2 => +QUEUED\nEXEC => nil")
+	other.expect("MULTI => +OK\nMULTI => -ERR MULTI calls\nSET new 2 => +QUEUED\nEXEC => nil\nSELECT 5 => +OK\nSET f 1 => +OK\nWATCH f => +OK")
+	c.expect("SELECT 5 => +OK\nFLUSHDB => +OK\nSELECT 0 => +OK")
+	other.expect("MULTI => +OK\nEXEC => nil")
 
 	// Limits refuse a command as a whole.
 	for i, mega := 0, strings.Repeat("m", 1<<20-16); i < 16; i++ {
@@ -207,12 +208,14 @@ func TestACacheServesRedisClients(t *testing.T) {
 	long := strings.Repeat("a", 1<<20-12)
 	c.expect("SET kept 0123456789012345 => +OK\nRENAME kept " + long + " => -ERR The simulator holds\nGET kept => 0123456789012345")
 	c.expect("SET " + long[:600_000] + " 1 => +OK\nMULTI => +OK\nDEL kept => +QUEUED" + strings.Repeat("\nKEYS * => +QUEUED", 120) + "\nEXEC => -ERR nothing was changed\nEXISTS kept => :1")
+	other.expect("SET e 1 PX 1900 => +OK\nWATCH e => +OK")
 	began := time.Now()
 	c.expect("KEYS *" + long[:300_000] + "b => -ERR nothing was changed: in the simulator, a command or EXEC takes at most 2 seconds")
 	if took := time.Since(began); took > 10*time.Second {
 		t.Fatal("one command kept the store for", took)
 	}
 	c.expect("DEL " + long[:600_000] + " => :1")
+	other.expect("MULTI => +OK\nEXEC => nil") // e expired
 
 	port := h.port("cluster:app").Port
 	cluster := h.redis("replicationgroup:safe") // over TLS
@@ -299,6 +302,7 @@ func TestMemoryDBUsersSignInWithIAMTokens(t *testing.T) {
 		return cluster + "/?" + query + "&X-Amz-Signature=" + signCanonical(credentials.SecretAccessKey, now, scope, "GET\n/\n"+query+"\nhost:"+cluster+"\n\nhost\n")
 	}
 	valid := "AUTH app " + token("db", "app", "900", 0)
+	forged := valid[:len(valid)-1] + map[bool]string{true: "1", false: "0"}[strings.HasSuffix(valid, "0")]
 	c := h.redis("cluster/db")
 	c.expect(valid + " => -NOPERM")
 	allowed.Store([]string{"cluster/db", "user/app"})
@@ -307,12 +311,12 @@ func TestMemoryDBUsersSignInWithIAMTokens(t *testing.T) {
 	c.expect(valid + " => -WRONGPASS the user may not use this cache: the simulator does not evaluate")
 	user("UpdateUser", "on ~app:* +@all -@write +incr -flushall")
 	c.expect("AUTH " + h.token + " => -WRONGPASS\nAUTH app " + h.token + " => -WRONGPASS\nAUTH other " + token("db", "app", "900", 0) + " => -WRONGPASS\nAUTH app " +
-		token("other", "app", "900", 0) + " => -WRONGPASS\nAUTH app " + token("db", "app", "900", time.Hour) + " => -WRONGPASS\nAUTH app " + token("db", "app", "3600", 20*time.Minute) + " => -WRONGPASS\nAUTH app " +
-		regexp.MustCompile("Signature=.").ReplaceAllString(token("db", "app", "900", 0), "Signature=g") + " => -WRONGPASS\n" + valid + " => +OK")
+		token("other", "app", "900", 0) + " => -WRONGPASS\nAUTH app " + token("db", "app", "900", time.Hour) + " => -WRONGPASS\nAUTH app " + token("db", "app", "3600", 20*time.Minute) + " => -WRONGPASS\n" +
+		forged + " => -WRONGPASS\n" + valid + " => +OK")
 	c.expect("ACL WHOAMI => app\nINCR app:n => :1\nGET app:n => 1\nSET app:n 2 => -NOPERM\nGET other => -NOPERM\nMULTI => +OK\nAUTH app x => -ERR Command not allowed\nEXEC => -EXECABORT")
 	c.expect("MULTI => +OK\nINCR app:n => +QUEUED\nSET app:n 5 => -NOPERM\nEXEC => -EXECABORT\nMULTI => +OK\nINCR app:n => +QUEUED")
-	user("UpdateUser", "on ~app:* +get +incr")
-	c.expect("EXEC => -EXECABORT Transaction discarded because of: NOPERM\nGET app:n => 1")
+	user("UpdateUser", "on ~app:* +get +incr +multi")
+	c.expect("EXEC => -EXECABORT Transaction discarded because of: NOPERM\nGET app:n => 1\nMULTI => +OK\nDISCARD => -NOPERM")
 
 	// What an operator changes applies to open connections, and ends them.
 	other := h.redis("cluster/db")
