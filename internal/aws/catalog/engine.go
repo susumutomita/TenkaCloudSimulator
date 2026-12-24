@@ -408,6 +408,7 @@ type Engine struct {
 	cloudTrailMu     sync.Mutex
 	cloudTrailStored map[string]int
 	mqtt             iotBroker
+	mediaPackage     mpIngesting
 	// ampRuling has the one place for a request that evaluates Prometheus rule
 	// groups.
 	ampRuling chan struct{}
@@ -462,6 +463,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec != nil && spec.Model == mtModel {
 			if _, err := db.Exec(mtSessionSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == mpModel {
+			if _, err := db.Exec(mpStreamSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -1546,7 +1552,7 @@ func (e *Engine) Owns(r *http.Request) bool {
 	_, owned := e.bySigning[service]
 	// EC2 is native: its handler checks a request first and hands over the
 	// operations that the catalog implements.
-	if query := e.byQuery[service]; owned || query != nil && !query.model.EC2 || e.healthLakeFHIR(r) != nil || aossEndpoint(r) || e.dfUploadBinding(r) != nil || e.appRunnerTraffic(r) != nil || e.mqttBinding(r) != nil {
+	if query := e.byQuery[service]; owned || query != nil && !query.model.EC2 || e.healthLakeFHIR(r) != nil || aossEndpoint(r) || e.dfUploadBinding(r) != nil || e.mpStreamBinding(r) != nil || e.appRunnerTraffic(r) != nil || e.mqttBinding(r) != nil {
 		return true
 	}
 	b, _ := e.question(r)
@@ -1582,7 +1588,7 @@ func credentialService(r *http.Request) string {
 
 // ServeHTTP decodes, authorizes, executes and encodes one catalog request.
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveOpenSearchCollection(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) || e.serveAppSyncQuery(w, r) || e.serveAppRunnerRequest(w, r) || e.serveEFSFiles(w, r) || e.serveGrafanaPanel(w, r) || e.serveHealthLake(w, r) || e.serveRTBTraffic(w, r) || e.serveDeviceFarmUpload(w, r) || e.serveMQTT(w, r) {
+	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveOpenSearchCollection(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) || e.serveAppSyncQuery(w, r) || e.serveAppRunnerRequest(w, r) || e.serveEFSFiles(w, r) || e.serveGrafanaPanel(w, r) || e.serveHealthLake(w, r) || e.serveRTBTraffic(w, r) || e.serveDeviceFarmUpload(w, r) || e.serveMediaPackageStream(w, r) || e.serveMQTT(w, r) {
 		return
 	}
 	if b := e.queryBinding(r); b != nil {

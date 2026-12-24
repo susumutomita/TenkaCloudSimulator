@@ -41184,7 +41184,7 @@
       "format": "esm"
     },
     "src/mediapackage-origins.jsx": {
-      "bytes": 8113,
+      "bytes": 8115,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -63247,7 +63247,7 @@
           "bytesInOutput": 3347
         },
         "src/mediapackage-origins.jsx": {
-          "bytesInOutput": 6376
+          "bytesInOutput": 6360
         },
         "src/mediapackage-origins.mjs": {
           "bytesInOutput": 1981
@@ -64555,7 +64555,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5433303
+      "bytes": 5433287
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

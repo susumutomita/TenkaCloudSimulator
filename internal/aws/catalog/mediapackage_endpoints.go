@@ -14,7 +14,8 @@ import (
 // MediaPackage VOD packaging configurations. Both are rows of
 // aws_catalog_resources (kinds "originEndpoint" and "packagingConfiguration",
 // which no generic operation serves), so the generic tag operations reach them
-// by ARN. Nothing is ingested, packaged, encrypted or delivered.
+// by ARN. mediapackage_hls.go ingests and delivers HLS; nothing is packaged for
+// VOD or encrypted.
 
 const (
 	mpModel    = "mediapackage"
@@ -293,7 +294,7 @@ func mediaPackageCreateOriginEndpoint(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return q.mpOutput(mpView(r)), nil
+	return q.mpOutput(q.mpEndpointView(r)), nil
 }
 
 func (q *request) mpEndpointID() (string, error) {
@@ -313,7 +314,7 @@ func mediaPackageDescribeOriginEndpoint(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return q.mpOutput(mpView(r)), nil
+	return q.mpOutput(q.mpEndpointView(r)), nil
 }
 
 func mediaPackageListOriginEndpoints(q *request) (map[string]any, error) {
@@ -337,7 +338,7 @@ func mediaPackageListOriginEndpoints(q *request) (map[string]any, error) {
 	}
 	items := make([]any, 0, len(page))
 	for _, r := range page {
-		items = append(items, mpView(r))
+		items = append(items, q.mpEndpointView(r))
 	}
 	out := map[string]any{"OriginEndpoints": items}
 	if next != "" {
@@ -381,7 +382,7 @@ func mediaPackageUpdateOriginEndpoint(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return q.mpOutput(mpView(updated)), nil
+	return q.mpOutput(q.mpEndpointView(updated)), nil
 }
 
 func mediaPackageDeleteOriginEndpoint(q *request) (map[string]any, error) {
