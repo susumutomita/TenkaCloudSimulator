@@ -538,7 +538,7 @@ func redisExec(s *redisSession, args [][]byte) any {
 		}
 		changed := s.touched.Load()
 		for key, existed := range s.watched {
-			changed = changed || existed && t.look(key) == nil // it expired
+			changed = changed || existed && t.look(key) == nil // it expired or was flushed
 		}
 		if changed {
 			t.writer.reply(redisNone{})

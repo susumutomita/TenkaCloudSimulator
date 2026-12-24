@@ -344,15 +344,6 @@ func (t *redisTx) remove(key []byte) bool {
 
 // flush deletes every key of the database, or of all databases.
 func (t *redisTx) flush(everything bool) {
-	w := &t.c.e.cfg.Ports.watched
-	w.mu.Lock()
-	watched := slices.Collect(maps.Keys(w.keys))
-	w.mu.Unlock()
-	for _, key := range watched {
-		if key.owner == t.cache.Seq && (everything || key.db == t.db) && t.look(key) != nil {
-			t.touch(key)
-		}
-	}
 	t.usage = nil
 	t.exec("DELETE FROM aws_catalog_redis WHERE owner=? AND (db=? OR ?)", t.cache.Seq, t.db, everything)
 }
