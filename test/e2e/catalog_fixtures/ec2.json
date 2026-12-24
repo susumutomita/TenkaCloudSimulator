@@ -95,14 +95,23 @@
   {"op": "disassociate_vpc_cidr_block", "args": {"AssociationId": "${wide_v6}"}, "error": "DependencyViolation", "status": 400},
   {"op": "disassociate_vpc_cidr_block", "args": {"AssociationId": "${wide_block}"}, "error": "DependencyViolation", "status": 400},
   {"op": "disassociate_vpc_cidr_block", "args": {"AssociationId": "${wide_first}"}, "error": "OperationNotPermitted", "status": 400},
-  {"client": "ec2", "op": "describe_vpcs", "args": {"VpcIds": ["${wide}"]}, "expect": {"Vpcs[0].CidrBlockAssociationSet#count": 2, "Vpcs[0].Ipv6CidrBlockAssociationSet#count": 1, "Vpcs[0].State": "available"}}
+  {"client": "ec2", "op": "describe_vpcs", "args": {"VpcIds": ["${wide}"]}, "expect": {"Vpcs[0].CidrBlockAssociationSet#count": 2, "Vpcs[0].Ipv6CidrBlockAssociationSet#count": 1, "Vpcs[0].State": "available"}},
+  {"op": "create_managed_prefix_list", "args": {"PrefixListName": "offices", "AddressFamily": "IPv4", "MaxEntries": 3, "Entries": [{"Cidr": "203.0.113.0/24", "Description": "head office"}, {"Cidr": "198.51.100.0/24"}], "TagSpecifications": [{"ResourceType": "prefix-list", "Tags": [{"Key": "team", "Value": "a"}]}]}, "save": {"offices": "PrefixList.PrefixListId"}, "expect": {"PrefixList.State": "create-complete", "PrefixList.Version": 1, "PrefixList.Tags[0].Value": "a"}},
+  {"op": "create_managed_prefix_list", "args": {"PrefixListName": "six", "AddressFamily": "IPv6", "MaxEntries": 1, "Entries": [{"Cidr": "10.0.0.0/8"}]}, "error": "InvalidParameterValue", "status": 400},
+  {"op": "modify_managed_prefix_list", "args": {"PrefixListId": "${offices}", "CurrentVersion": 1, "AddEntries": [{"Cidr": "192.0.2.0/24", "Description": "branch"}], "RemoveEntries": [{"Cidr": "198.51.100.0/24"}]}, "expect": {"PrefixList.Version": 2, "PrefixList.State": "modify-complete"}},
+  {"op": "modify_managed_prefix_list", "args": {"PrefixListId": "${offices}", "CurrentVersion": 1, "RemoveEntries": [{"Cidr": "192.0.2.0/24"}]}, "error": "IncorrectState", "status": 400},
+  {"op": "get_managed_prefix_list_entries", "args": {"PrefixListId": "${offices}", "TargetVersion": 1}, "expect": {"Entries#count": 2, "Entries[0].Cidr": "198.51.100.0/24", "Entries[1].Description": "head office"}},
+  {"op": "restore_managed_prefix_list_version", "args": {"PrefixListId": "${offices}", "PreviousVersion": 1, "CurrentVersion": 2}, "expect": {"PrefixList.Version": 3}},
+  {"op": "describe_managed_prefix_lists", "args": {"Filters": [{"Name": "prefix-list-name", "Values": ["off*"]}]}, "expect": {"PrefixLists#count": 1, "PrefixLists[0].PrefixListId": "${offices}"}}
  ],
  "isolation": [
+  {"op": "describe_managed_prefix_lists", "args": {}, "expect": {"PrefixLists#count": 0}},
   {"op": "describe_tags", "args": {"Filters": [{"Name": "key", "Values": ["course"]}]}, "expect": {"Tags#count": 0}},
   {"op": "describe_verified_access_endpoints", "args": {}, "expect": {"VerifiedAccessEndpoints#count": 0}},
   {"op": "describe_vpc_endpoints", "args": {"VpcEndpointIds": ["vpce-00000000000000000"]}, "error": "InvalidVpcEndpointId.NotFound", "status": 400}
  ],
  "after_restart": [
+  {"op": "get_managed_prefix_list_entries", "args": {"PrefixListId": "${offices}"}, "expect": {"Entries#count": 2}},
   {"client": "ec2", "op": "describe_vpcs", "args": {"Filters": [{"Name": "cidr-block-association.cidr-block", "Values": ["10.40.1.0/24"]}]}, "expect": {"Vpcs#count": 1, "Vpcs[0].VpcId": "${wide}"}},
   {"op": "describe_tags", "args": {"Filters": [{"Name": "resource-id", "Values": ["${m2_vpc}"]}]}, "expect": {"Tags#count": 2, "Tags[0].ResourceType": "vpc"}},
   {"op": "describe_verified_access_instances", "args": {"VerifiedAccessInstanceIds": ["${instance}"]}, "expect": {"VerifiedAccessInstances[0].VerifiedAccessTrustProviders#count": 2, "VerifiedAccessInstances[0].Description": "staff door"}},
@@ -112,6 +121,8 @@
   {"op": "search_transit_gateway_routes", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "Filters": [{"Name": "state", "Values": ["blackhole"]}]}, "expect": {"Routes#count": 1}}
  ],
  "cleanup": [
+  {"op": "delete_managed_prefix_list", "args": {"PrefixListId": "${offices}"}, "expect": {"PrefixList.State": "delete-complete"}},
+  {"op": "get_managed_prefix_list_entries", "args": {"PrefixListId": "${offices}"}, "error": "InvalidPrefixListID.NotFound", "status": 400},
   {"op": "disassociate_subnet_cidr_block", "args": {"AssociationId": "${wide_subnet_v6}"}, "expect": {"SubnetId": "${wide_subnet}"}},
   {"client": "ec2", "op": "delete_subnet", "args": {"SubnetId": "${wide_subnet}"}},
   {"op": "disassociate_vpc_cidr_block", "args": {"AssociationId": "${wide_block}"}, "expect": {"CidrBlockAssociation.CidrBlockState.State": "disassociated"}},

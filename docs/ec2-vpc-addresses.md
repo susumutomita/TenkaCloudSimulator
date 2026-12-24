@@ -52,7 +52,7 @@ code for this case, so these are a choice of the simulator. IPAM pools and addre
 pools of your own answer `UnsupportedOperation`. A change is complete when it is
 answered, so the states `associating` and `disassociating` never appear.
 
-## DescribeVpcs and DescribeSubnets
+## Describe VPCs and subnets
 
 Both take `VpcId.N` or `SubnetId.N`, `Filter.N`, `MaxResults` (5 to 1000), `NextToken`
 and `DryRun`. A missing ID answers `InvalidVpcID.NotFound` or `InvalidSubnetID.NotFound`.

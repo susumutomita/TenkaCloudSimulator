@@ -544,7 +544,8 @@ with its parent only. Startup and reads never upgrade legacy VPCs. An operator c
 [explicitly repair one saved native VPC on a stopped copy](ec2-legacy-native-main-repair.md).
 Do not open repaired state with a binary older than the repair. Restore the
 untouched pre-repair file if needed. Main-table reassignment is not supported.
-[More CIDR blocks and IPv6](ec2-vpc-addresses.md) can be added to a native VPC.
+[More CIDR blocks and IPv6](ec2-vpc-addresses.md) can be added to a native VPC, and a team keeps
+[managed prefix lists](ec2-vpc-configuration.md) beside its VPCs.
 
 Exercise identities need `ec2:CreateVpc` on `arn:aws:ec2:<region>:000000000000:vpc/*`,
 plus `ec2:CreateTags` on the same resource when tags are supplied, and

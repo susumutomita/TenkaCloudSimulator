@@ -87,8 +87,14 @@ const ec2PageLimit = 1000
 // ec2Page answers with one page of a list that is computed and not a stored
 // kind: the rows that pass the filters. Its token holds a position in the list.
 func (q *request) ec2Page(member string, rows []row) (map[string]any, error) {
+	return q.ec2Pages([]string{member}, rows, func(row) string { return member })
+}
+
+// ec2Pages is ec2Page for an answer that has its rows in more than one member.
+func (q *request) ec2Pages(members []string, rows []row, member func(row) string) (map[string]any, error) {
 	limit, sent := q.input["MaxResults"].(int64)
-	if sent && (limit < 5 || limit > ec2PageLimit) {
+	bounded := q.b.model.shape(q.b.model.shape(q.official.Input).Members["MaxResults"].Shape).Min != nil
+	if sent && !bounded && (limit < 5 || limit > ec2PageLimit) {
 		return nil, invalid("MaxResults must be from 5 to %d.", ec2PageLimit)
 	}
 	limit = cmp.Or(limit, ec2PageLimit)
@@ -109,10 +115,11 @@ func (q *request) ec2Page(member string, rows []row) (map[string]any, error) {
 		page = page[:limit]
 		out["NextToken"] = pageToken(q.op.Name, q.region, scope, start+limit)
 	}
-	items := make([]any, len(page))
-	for i, r := range page {
-		items[i] = r.Document
+	for _, name := range members {
+		out[name] = []any{}
 	}
-	out[member] = items
+	for _, r := range page {
+		out[member(r)] = append(out[member(r)].([]any), r.Document)
+	}
 	return q.ec2Answer(out), nil
 }
