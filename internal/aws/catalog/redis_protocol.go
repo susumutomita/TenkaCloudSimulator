@@ -306,6 +306,9 @@ func (s *redisSession) transact(run func(*redisTx)) any {
 			writer: &redisWriter{Writer: bufio.NewWriter(&replies), resp3: s.out.resp3}}
 		run(replies.t)
 		_ = replies.t.writer.Flush()
+		if replies.t.err == nil {
+			replies.t.tell()
+		}
 		return replies.t.err
 	})
 	if err == nil {
@@ -374,12 +377,12 @@ func (t *redisTx) run(args [][]byte) any {
 	if !slices.Contains(command.categories, "write") {
 		return command.run(t, args)
 	}
-	before := t.usage
+	before, written := t.usage, len(t.written)
 	t.exec("SAVEPOINT command")
 	reply := command.run(t, args)
 	if _, refused := reply.(redisError); refused {
 		t.exec("ROLLBACK TO command")
-		t.usage = before
+		t.usage, t.written = before, t.written[:written]
 	}
 	t.exec("RELEASE command")
 	return reply
