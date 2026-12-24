@@ -6,6 +6,7 @@ Some services speak a protocol that does not travel over HTTP. Each resource of 
 | --- | --- | --- |
 | [Amazon ElastiCache](aws-elasticache.md#redis-clients) | cache cluster or replication group with the engine redis or valkey | Redis (RESP2 and RESP3) |
 | [Amazon MemoryDB](aws-memorydb.md#redis-clients) | cluster | Redis (RESP2 and RESP3) |
+| [AWS Storage Gateway](aws-storagegateway.md#nfs-clients) | NFS file share of a running S3 File Gateway | NFS version 3, with MOUNT on the same port |
 
 ## Which ports are open
 
@@ -25,6 +26,8 @@ No port has a password of its own, and none is stored. A client signs in with a 
 | an access key ID (`TCSIM…`) | its secret access key |
 
 A service that signs users in with IAM takes its signed token instead. The identity also needs the IAM action that the service names. The simulator checks the credential and the action again for each command, so after a session is revoked or a policy changed, the next command of an open connection is refused and ends it.
+
+NFS has no sign-in. The random part of the share's `Path`, which DescribeNFSFileShares returns, admits a client instead.
 
 ## TLS
 

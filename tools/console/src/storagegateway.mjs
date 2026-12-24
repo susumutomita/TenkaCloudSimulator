@@ -56,6 +56,16 @@ export async function collect(call, operation, input, member) {
   throw Error('The list has more than 40 pages.');
 }
 
+/** The simulator's list of open local ports. It is not an AWS API. */
+export const PORTS_PATH = '/_simulator/v1/local-ports';
+
+/** The command that mounts a file share, or '' while it has no port or when its path would need quoting in a shell. */
+export function mountCommand(share, ports) {
+  const open = ports.find(p => p.protocol === 'nfs' && p.resource === share.FileShareARN);
+  if (!open || !/^\/[A-Za-z0-9._-]+$/.test(share.Path || '')) return '';
+  return `sudo mount -t nfs -o vers=3,proto=tcp,mountproto=tcp,port=${open.port},mountport=${open.port},nolock,hard ${open.address}:${share.Path} /mnt/share`;
+}
+
 /** Split a list into batches, for DescribeNFSFileShares (at most 10 ARNs). */
 export function batches(list, size) {
   const out = [];
