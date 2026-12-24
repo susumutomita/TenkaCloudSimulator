@@ -831,7 +831,7 @@ type nfsReplied struct {
 	by    context.Context // of the connection
 	at    time.Time
 	reply string
-	read  bool // by the client, as what it did next shows
+	read  bool // by the client, as its next WRITE suggests
 }
 
 func (r *nfsReplies) add(replied nfsReplied) {
@@ -841,8 +841,10 @@ func (r *nfsReplies) add(replied nfsReplied) {
 	r.last = slices.Delete(r.last, 0, max(len(r.last)-nfsReplayed, 0))
 }
 
-// wrote notes that a connection writes to a file. The client has then read the
-// replies to its calls that made or changed the file.
+// wrote notes that a connection writes to a file, as a sign that the client has
+// read the replies to its calls that made or changed the file. Only for a new
+// file is that certain, because the reply gave its handle: a client that writes
+// to a known file without waiting for the reply has its call run again.
 func (r *nfsReplies) wrote(by context.Context, handle string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
