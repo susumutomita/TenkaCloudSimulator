@@ -2,6 +2,7 @@ package aws
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http/httptest"
@@ -28,7 +29,14 @@ func TestSecurityLakeSubscriberReadsOnlyItsSources(t *testing.T) {
 		t.Fatal(err)
 	}
 	identities := core.NewIdentities(state)
-	cfg := catalog.Config{DefaultPrincipal: core.Administrator, Account: "000000000000", Regions: Regions, Authorize: identities.DecisionContext,
+	var during func(action string)
+	authorize := func(ctx context.Context, principal, action, resource string) (string, error) {
+		if during != nil {
+			during(action)
+		}
+		return identities.DecisionContext(ctx, principal, action, resource)
+	}
+	cfg := catalog.Config{DefaultPrincipal: core.Administrator, Account: "000000000000", Regions: Regions, Authorize: authorize,
 		AuthorizeSnapshot: identities.DecisionSnapshot, EventQueueSend: LocalEventQueueSend, SecurityLake: LocalSecurityLake, CloudTrailEventHistory: true,
 		Now: func() time.Time { return time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC) }}
 	engine, err := catalog.New(db, cfg, slices.DeleteFunc(catalog.Services(), func(s *catalog.Service) bool { return s.Model != "securitylake" && s.Model != "cloudtrail" }))
@@ -170,4 +178,55 @@ func TestSecurityLakeSubscriberReadsOnlyItsSources(t *testing.T) {
 	}
 	access("s3:GetObject", bucket+"/"+key, "implicitDeny")
 	access("s3:GetObject", lake["dataLakes"].([]any)[0].(map[string]any)["s3BucketArn"].(string)+"/"+key, "implicitDeny")
+
+	// The same holds for a queue: one that Security Lake did not make stays, and
+	// is not taken over.
+	queueName := func(made map[string]any) string {
+		return strings.TrimPrefix(made["roleArn"].(string), "arn:aws:iam::000000000000:role/") + "-Main-Queue"
+	}
+	const notify = `{"configuration":{"sqsNotificationConfiguration":{}}}`
+	own := SQSQueue{VisibilityTimeout: 30, RetentionSeconds: 345600} // the attributes that Security Lake gives
+	stays := func(name string) {
+		t.Helper()
+		if _, err := queues.GetQueue("us-east-1", name); err != nil {
+			t.Fatalf("the other queue is gone: %v", err)
+		}
+	}
+	made = call(admin, "POST", "/v1/subscribers", subscriber, 200)["subscriber"].(map[string]any)
+	path, own.Name = "/v1/subscribers/"+made["subscriberId"].(string), queueName(made)
+	call(admin, "POST", path+"/notification", notify, 200)
+	if err := queues.DeleteQueue("us-east-1", own.Name); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(2 * time.Millisecond) // The store keeps the time of creation to the millisecond.
+	if _, err := queues.CreateQueue("us-east-1", own); err != nil {
+		t.Fatal(err)
+	}
+	call(admin, "DELETE", path+"/notification", "", 200)
+	stays(own.Name)
+	call(admin, "POST", path+"/notification", notify, 400)
+	call(admin, "DELETE", path, "", 200)
+	stays(own.Name)
+
+	// A notification that appears after the permission check is not deleted
+	// without one.
+	made = call(admin, "POST", "/v1/subscribers", subscriber, 200)["subscriber"].(map[string]any)
+	path = "/v1/subscribers/" + made["subscriberId"].(string)
+	policy, _ = core.ParsePolicy([]byte(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["securitylake:*","iam:DeleteRolePolicy"],"Resource":"*"}]}`))
+	if err := identities.Set("maker", policy); err != nil {
+		t.Fatal(err)
+	}
+	during = func(action string) {
+		if action == "iam:DeleteRolePolicy" {
+			during = nil
+			call(admin, "POST", path+"/notification", notify, 200)
+		}
+	}
+	call("maker", "DELETE", path, "", 409)
+	stays(queueName(made))
+	call("maker", "DELETE", path, "", 403)
+	call(admin, "DELETE", path, "", 200)
+	if _, err := queues.GetQueue("us-east-1", queueName(made)); !errors.Is(err, errQueueMissing) {
+		t.Fatalf("the queue of a deleted subscriber is still there: %v", err)
+	}
 }

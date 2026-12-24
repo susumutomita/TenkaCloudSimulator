@@ -318,21 +318,24 @@ func (q *request) slDeleteSubscriber() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if sub.document["roleArn"] != nil {
+	role, queue := sub.document["roleArn"] != nil, sub.document["subscriberEndpoint"] != nil
+	if role {
 		if err := q.slAuthorizeGrant(q.slRoleARN(id), "iam:DeleteRolePolicy"); err != nil {
 			return nil, err
 		}
 	}
-	if sub.document["subscriberEndpoint"] != nil {
+	if queue {
 		if err := q.slAuthorizeGrant(q.slQueueARN(q.region, id), "sqs:DeleteQueue"); err != nil {
 			return nil, err
 		}
 	}
 	err = q.slTx(func(tx *sql.Tx) error {
-		// Another request can have given the subscriber a new role meanwhile.
 		sub, err := q.slReadSubscriber(tx, q.region, id)
 		if err != nil {
 			return err
+		}
+		if !role && sub.document["roleArn"] != nil || !queue && sub.document["subscriberEndpoint"] != nil {
+			return slConflict("The subscriber was given a role or a queue during the request. Send it again.", id)
 		}
 		if err := exactlyOne(tx.Exec("DELETE FROM aws_securitylake_subscribers WHERE id=? AND region=?", id, q.region)); err != nil {
 			return err

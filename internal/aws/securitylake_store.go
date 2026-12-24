@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
@@ -60,17 +61,30 @@ var LocalSecurityLake = &catalog.SecurityLakeResources{
 		}
 		return slRefusal(iamDeleteRoleTx(ctx, tx, role, roleID))
 	},
-	Queue: func(_ context.Context, tx *sql.Tx, region, queue string) error {
-		_, err := sqsCreateQueueTx(tx, region, SQSQueue{Name: queue, VisibilityTimeout: 30, RetentionSeconds: 345600})
-		return slRefusal(err)
-	},
-	DropQueue: func(_ context.Context, tx *sql.Tx, region, queue string) error {
-		if err := sqsDeleteQueueTx(tx, region, queue); err != nil && err != error(errQueueMissing) {
-			return slRefusal(err)
+	Queue: func(ctx context.Context, tx *sql.Tx, region, queue string) (string, error) {
+		if _, err := sqsQueueContextTx(ctx, tx, region, queue); err == nil {
+			return "", &catalog.ObjectRefusal{Message: "A queue named " + queue + " already exists, and it is not the subscriber's."}
+		} else if !errors.Is(err, errQueueMissing) {
+			return "", err
 		}
-		return nil
+		made, err := sqsCreateQueueTx(tx, region, SQSQueue{Name: queue, VisibilityTimeout: 30, RetentionSeconds: 345600})
+		return slQueueMade(made), slRefusal(err)
+	},
+	DropQueue: func(ctx context.Context, tx *sql.Tx, region, queue, made string) error {
+		current, err := sqsQueueContextTx(ctx, tx, region, queue)
+		if errors.Is(err, errQueueMissing) || err == nil && slQueueMade(current) != made {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return slRefusal(sqsDeleteQueueTx(tx, region, queue))
 	},
 }
+
+// slQueueMade tells a queue from a later one with the same name by its time of
+// creation, which the store keeps to the millisecond.
+func slQueueMade(q SQSQueue) string { return strconv.FormatFloat(q.Created, 'g', -1, 64) }
 
 // slOwnRole reports whether the role that has the name now is the one with that
 // unique ID. IAM gives a role that is created again under the name a new ID.

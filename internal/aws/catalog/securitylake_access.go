@@ -28,9 +28,12 @@ type SecurityLakeResources struct {
 	// Revoke deletes the role with that unique ID. A role that is gone is no
 	// refusal, and another role that has the name stays.
 	Revoke func(ctx context.Context, tx *sql.Tx, role, roleID string) error
-	Queue  func(ctx context.Context, tx *sql.Tx, region, queue string) error
-	// DropQueue deletes the queue. A queue that is gone is no refusal.
-	DropQueue func(ctx context.Context, tx *sql.Tx, region, queue string) error
+	// Queue creates the queue and returns a value that tells it from a later
+	// queue with the name. It refuses a name that a queue already has.
+	Queue func(ctx context.Context, tx *sql.Tx, region, queue string) (string, error)
+	// DropQueue deletes the queue that Queue returned the value for. A queue
+	// that is gone is no refusal, and another queue that has the name stays.
+	DropQueue func(ctx context.Context, tx *sql.Tx, region, queue, made string) error
 }
 
 // The names start as the AWS managed policy AmazonSecurityLakePermissionsBoundary
@@ -151,9 +154,13 @@ func (q *request) slCheckS3Access(accessTypes, identity any) error {
 	return slBad("S3 access needs the 12-digit account ID of the subscriber as principal; the simulator gives no role to a service.")
 }
 
-// slRoleID is the member of a stored subscriber that holds the unique ID of the
-// role it was given. The API model has no such member, so slOutput leaves it out.
-const slRoleID = "roleId"
+// slRoleID and slQueueMade are the members of a stored subscriber that tell the
+// role and the queue it was given from later ones with the same names. The API
+// model has no such members, so slOutput leaves them out.
+const (
+	slRoleID    = "roleId"
+	slQueueMade = "queueMade"
+)
 
 // errSLRoleGone says that the role of a subscriber is missing and that the
 // caller was not checked for iam:CreateRole.
@@ -278,19 +285,18 @@ func (q *request) slNotification() (map[string]any, error) {
 			return slBad("Only a subscriber with S3 access to a data lake bucket is notified of new objects.")
 		case create:
 			sub.document["subscriberEndpoint"] = queue
-			err = q.e.cfg.SecurityLake.Queue(q.ctx, tx, q.region, slQueueName(id))
+			sub.document[slQueueMade], err = q.e.cfg.SecurityLake.Queue(q.ctx, tx, q.region, slQueueName(id))
 		case !exists:
 			return slNotFound("The subscriber has no notification.", id)
 		default:
-			delete(sub.document, "subscriberEndpoint")
-			err = q.slDropQueue(tx, q.region, id)
+			err = q.slDropQueue(tx, sub)
 		}
 		if err != nil {
 			return slRefused(err)
 		}
 		err = q.slGrant(tx, sub, "", false)
 		if errors.Is(err, errSLRoleGone) && create {
-			return slBad("The role of the subscriber was deleted, so nobody could poll the queue. UpdateSubscriber creates the role again.")
+			return slBad("The role of the subscriber was deleted, so nobody could poll the queue. Send UpdateSubscriber to give the subscriber a role first.")
 		}
 		if err != nil && !errors.Is(err, errSLRoleGone) {
 			return err
@@ -307,11 +313,16 @@ func (q *request) slNotification() (map[string]any, error) {
 	return q.slOutput(map[string]any{"subscriberEndpoint": queue})
 }
 
-func (q *request) slDropQueue(tx *sql.Tx, region, id string) error {
-	if q.e.cfg.SecurityLake == nil {
+// slDropQueue takes the notification from a subscriber, with the queue that
+// was made for it.
+func (q *request) slDropQueue(tx *sql.Tx, sub *slSubscriber) error {
+	made := slString(sub.document[slQueueMade])
+	delete(sub.document, "subscriberEndpoint")
+	delete(sub.document, slQueueMade)
+	if q.e.cfg.SecurityLake == nil || made == "" {
 		return nil
 	}
-	return q.e.cfg.SecurityLake.DropQueue(q.ctx, tx, region, slQueueName(id))
+	return q.e.cfg.SecurityLake.DropQueue(q.ctx, tx, sub.region, slQueueName(sub.id), made)
 }
 
 // slRevoke removes the role and the queue of a subscriber.
@@ -322,5 +333,5 @@ func (q *request) slRevoke(tx *sql.Tx, sub *slSubscriber) error {
 	if err := q.e.cfg.SecurityLake.Revoke(q.ctx, tx, slRoleName(sub.id), slString(sub.document[slRoleID])); err != nil {
 		return slRefused(err)
 	}
-	return slRefused(q.slDropQueue(tx, sub.region, sub.id))
+	return slRefused(q.slDropQueue(tx, sub))
 }
