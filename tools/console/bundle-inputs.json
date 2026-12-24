@@ -54974,7 +54974,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 130216,
+      "bytes": 130273,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -62760,7 +62760,7 @@
           "bytesInOutput": 1181
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 80877
+          "bytesInOutput": 80943
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10385
@@ -64167,7 +64167,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5409354
+      "bytes": 5409420
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

@@ -681,7 +681,14 @@ def check_dedicated_panel(page, team, descriptor, option):
     kinds, title, empty, *reads = DEDICATED[model]
     assert [r['kind'] for r in descriptor['resources']] == kinds.split()
     # Lightsail blueprints and bundles have a generic list, which feeds the form of the panel.
-    assert all(not r['operations'].get('create') and (r['kind'] in ('blueprint', 'bundle') or not r['operations'].get('list')) for r in descriptor['resources'])
+    resources = descriptor['resources']
+    if model == 'mq':
+        # The configuration tab is covered alongside the Scalar and SDK checks.
+        configuration, broker = resources
+        assert configuration['operations']['list']['name'] == 'ListConfigurations'
+        assert configuration['operations']['create']['name'] == 'CreateConfiguration'
+        resources = [broker]
+    assert all(not r['operations'].get('create') and (r['kind'] in ('blueprint', 'bundle') or not r['operations'].get('list')) for r in resources)
 
     def matches(response, expected):
         request = response.request
@@ -887,7 +894,7 @@ def check_appstream_app_block_create(page, team, create_action):
 
 
 def check_mq_configurations(context, team):
-    # The console manages brokers. Exercise configuration JSON through
+    # Exercise configuration JSON through
     # the shipped Scalar client in the same browser, then read it with boto3.
     for method, operation in (('get', 'ListConfigurations'), ('post', 'CreateConfiguration')):
         reference = context.new_page()
@@ -1072,8 +1079,17 @@ def run_console(flags):
                 assert wait_for(broker, broker_id, 'RUNNING')['EngineVersion'] == '5.17.7'
                 broker.delete_broker(BrokerId=broker_id)
                 check_mq_configurations(context, team)
+                page.get_by_role('tab', name='Configurations', exact=True).click()
+                expect(page.get_by_role('link', name='sdk-config')).to_be_visible()
+                open_create()
+                field('Name').fill('ui-config')
+                field('EngineType').click()
+                page.get_by_role('option', name='ACTIVEMQ', exact=True).click()
+                field('EngineVersion').fill('5.18')
+                page.get_by_role('button', name='Create', exact=True).click()
+                expect(page.get_by_role('link', name='ui-config')).to_be_visible()
                 configurations = broker.list_configurations()['Configurations']
-                assert sorted(c['Name'] for c in configurations) == ['console-config', 'sdk-config'], configurations
+                assert sorted(c['Name'] for c in configurations) == ['console-config', 'sdk-config', 'ui-config'], configurations
                 for configuration in configurations:
                     broker.delete_configuration(ConfigurationId=configuration['Id'])
                 check_versioned_edits(page, team, field, back)
