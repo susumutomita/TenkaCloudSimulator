@@ -29,6 +29,9 @@ separate process, SQLite, endpoint, credential authority and host authorization.
   evaluated as its saved execution role: the caller's session policy, identity
   and console or terminal boundary are never carried into them. A browser
   session bound to one SSM parameter cannot reach Lambda.
+- A header-signed JSON 1.1 POST at `/` for CloudTrail `LookupEvents`, which the
+  operator or the policy of the role session has to be allowed. See the
+  [event history](aws-cloudtrail.md#console-and-checks).
 - The authenticated capability document advertises `nativeSdk: {version: 1,
   services: [...]}` with the enabled signing services, so a host can
   check for `lambda` before offering a problem that needs it. An embedding

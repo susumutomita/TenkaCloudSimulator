@@ -207,7 +207,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		_ = store.Close()
 		return nil, nil, err
 	}
-	catalogConfig := catalog.Config{DiscoveryImportObject: core.ReadObjectSnapshot, GlueObject: aws.LocalGlueObject, CleanRoomsS3: aws.LocalCleanRoomsS3, PersonalizeObject: aws.LocalPersonalizeObject, EntityResolutionObject: aws.LocalEntityResolutionObject, Regions: aws.Regions, Account: "000000000000", DefaultPrincipal: core.Administrator, Authorize: identities.DecisionContext, AuthorizeSnapshot: identities.DecisionSnapshot}
+	catalogConfig := catalog.Config{DiscoveryImportObject: core.ReadObjectSnapshot, GlueObject: aws.LocalGlueObject, CleanRoomsS3: aws.LocalCleanRoomsS3, PersonalizeObject: aws.LocalPersonalizeObject, EntityResolutionObject: aws.LocalEntityResolutionObject, Regions: aws.Regions, Account: "000000000000", DefaultPrincipal: core.Administrator, Authorize: aws.SessionDecision(identities), AuthorizeSnapshot: identities.DecisionSnapshot}
 	catalogConfig.QuickSightObject = core.ReadObjectSnapshot
 	catalogConfig.RekognitionObject = core.ReadObjectSnapshot
 	cloudControl, err := aws.NewCloudControl(store.Database(), identities.DecisionSnapshot)

@@ -19,7 +19,7 @@ import (
 
 // NativeSDKServices are the signing services a TCSIMOPERATOR or assumed-role
 // session may use. Hosts read the same list from the capability document.
-var NativeSDKServices = []string{"sts", "iam", "cloudformation", "ssm", "lambda", cognitoUserPoolsSigningName, "kms", "s3"}
+var NativeSDKServices = []string{"sts", "iam", "cloudformation", "ssm", "lambda", cognitoUserPoolsSigningName, "kms", "s3", "cloudtrail"}
 
 type sdkSignature struct {
 	key, date, region, service, scope, headers, signature string
@@ -62,8 +62,9 @@ func parseScopedSignature(r *http.Request, routes *ServiceRoutes, emulatorRole b
 		return fail()
 	}
 	// This native credential surface is the exact subset needed by unchanged
-	// CloudFormation/SSM problems, the bounded Cognito metadata surface, and
-	// participants using a problem's own Lambda function. Other services fail closed.
+	// CloudFormation/SSM problems, the bounded Cognito metadata surface,
+	// participants using a problem's own Lambda function, and reading the
+	// CloudTrail event history. Other services fail closed.
 	serviceSupported := false
 	for _, service := range NativeSDKServices {
 		serviceSupported = serviceSupported || service == parts[3]
@@ -87,6 +88,14 @@ func parseScopedSignature(r *http.Request, routes *ServiceRoutes, emulatorRole b
 			return fail()
 		}
 		return signature, unserved(parts[3])
+	}
+	if parts[3] == "cloudtrail" && !forwarded {
+		if routes.delegated(parts[3]) { // The AWS Emulator does not know the roles of this simulator.
+			return signature, unserved(parts[3])
+		}
+		if !cloudTrailSignedLookup(r) {
+			return signature, Refusal{parts[3], "TenkaCloud Simulator serves only LookupEvents to signed cloudtrail requests."}
+		}
 	}
 	return signature, nil
 }
@@ -148,6 +157,10 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 		if !kmsSignedDescribeRequest(r, s.key) {
 			return fail()
 		}
+	case s.service == "cloudtrail":
+		if !cloudTrailSignedLookup(r) {
+			return fail()
+		}
 	case s.service == "ssm":
 		if !strings.HasPrefix(r.Header.Get("X-Amz-Target"), "AmazonSSM.") || r.Header.Get("Content-Type") != "application/x-amz-json-1.1" {
 			return fail()
@@ -193,7 +206,7 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 	if !seen["host"] || !seen["x-amz-date"] || r.Header.Get("X-Amz-Security-Token") != "" && !seen["x-amz-security-token"] {
 		return fail()
 	}
-	if (s.service == cognitoUserPoolsSigningName || s.service == "kms") && !seen["content-type"] {
+	if (s.service == cognitoUserPoolsSigningName || s.service == "kms" || s.service == "cloudtrail") && !seen["content-type"] {
 		return fail()
 	}
 	// Signed dispatch and identity selectors cannot be injected after signing.
