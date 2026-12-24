@@ -12086,6 +12086,14 @@ REQUIRED_MUTANTS['KeyspacesTypeUse'] = {
 }
 REQUIRED_SOURCE_SCOPES['KeyspacesTypeUse'] = {
     'internal/aws/catalog/keyspaces.go',
+    'internal/aws/catalog/keyspaces_cql.go',
+    'internal/aws/catalog/keyspaces_rows.go',
+    'internal/aws/catalog/keyspaces_rows_test.go',
+    'internal/aws/catalog/keyspaces_statement.go',
+    'internal/aws/catalog/keyspaces_system.go',
+    'internal/aws/catalog/keyspaces_types.go',
+    'internal/server/keyspaces_cql_test.go',
+    'test/e2e/keyspaces_cql.py',
     'internal/aws/catalog/keyspaces_test.go',
     'internal/aws/catalog/services_health.go',
     'internal/aws/catalog/services_health_test.go',

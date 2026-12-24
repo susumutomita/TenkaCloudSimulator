@@ -1,6 +1,6 @@
 """Drive Amazon Keyspaces keyspaces, table schemas, user-defined types and tags
 with boto3 against the built simulator, across a restart and with restricted
-identities. The simulator has no CQL endpoint; no row is read or written."""
+identities. No row is read or written: keyspaces_cql.py does that."""
 import tempfile
 
 from botocore.exceptions import ClientError
