@@ -68,7 +68,7 @@ Every stored setting either takes effect or makes the endpoint answer why it is 
 | `HlsPackage.PlaylistWindowSeconds` | 1 to 300 (the documented quota is 5 minutes); 60 when absent, a simulator choice. A playlist keeps at least three target durations, as RFC 8216 requires. |
 | `HlsPackage.SegmentDurationSeconds` | AWS rounds it to a multiple of the ingested segment duration. The simulator delivers when that multiple is one and answers HTTP 501 otherwise. |
 | `HlsPackage.ProgramDateTimeIntervalSeconds` | `EXT-X-PROGRAM-DATE-TIME` on the first segment, after discontinuities and at this interval; none when 0 or absent. |
-| `HlsPackage.PlaylistType` | `EVENT` and `VOD` add `EXT-X-PLAYLIST-TYPE`, as documented. |
+| `HlsPackage.PlaylistType` | `EVENT` and `VOD` add `EXT-X-PLAYLIST-TYPE`, which is all that AWS documents of them. The playlist window still moves on, although RFC 8216 lets an `EVENT` playlist only grow and a `VOD` playlist not change, so a player may take the content for complete. Use `NONE` for a live stream. |
 | `HlsPackage.AdMarkers` | `PASSTHROUGH` copies the encoder's `EXT-X-CUE`, `EXT-X-CUE-OUT`, `EXT-X-CUE-OUT-CONT`, `EXT-X-CUE-IN`, `EXT-OATCLS-SCTE35` and `EXT-X-ASSET` lines; `NONE` omits them. `SCTE35_ENHANCED` and `DATERANGE` answer HTTP 501. |
 | `HlsPackage.AdTriggers`, `AdsOnDeliveryRestrictions` | No effect without ad markers; HTTP 501 with `PASSTHROUGH`, because the simulator reads no SCTE-35 message. |
 | `HlsPackage.StreamSelection` | Orders and filters the variants by the `BANDWIDTH` the encoder declared, which includes audio; AWS uses the video bitrate. Variants without video are not filtered. |
