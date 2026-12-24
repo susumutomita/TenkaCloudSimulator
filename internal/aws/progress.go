@@ -38,6 +38,8 @@ type progress struct {
 	stacks map[string]bool // the IDs of the stacks that somebody watches
 }
 
+var errNoStack = errors.New("the AWS Emulator has no such stack")
+
 // progressPatience is how many looks in a row may fail.
 const progressPatience = 6
 
@@ -141,7 +143,11 @@ func (p *progress) called(region string, form url.Values) {
 
 func (p *progress) ask(ctx context.Context, region string, question url.Values, answer any) error {
 	data, status, err := p.routes.emulator.query(ctx, region, "cloudformation", question)
-	if err == nil && (status != http.StatusOK || xml.Unmarshal(data, answer) != nil) {
+	switch {
+	case err != nil:
+	case unknownToStacks(question, status, data):
+		err = errNoStack
+	case status != http.StatusOK || xml.Unmarshal(data, answer) != nil:
 		err = errUnread
 	}
 	return err
@@ -186,7 +192,21 @@ func (w *watchedStack) look(ctx context.Context) (name, text string, done bool, 
 	var answer struct {
 		Stacks []progressStack `xml:"DescribeStacksResult>Stacks>member"`
 	}
-	if err := w.ask(ctx, w.region, cfnFields("DescribeStacks", w.stack), &answer); err != nil || len(answer.Stacks) != 1 || answer.Stacks[0].ID == "" {
+	err = w.ask(ctx, w.region, cfnFields("DescribeStacks", w.stack), &answer)
+	if errors.Is(err, errNoStack) {
+		// A short deletion ends before the first look, which knows only the name.
+		if text, done, err = w.ownPart(ctx, progressStack{ID: w.id, Name: w.stack}); err != nil {
+			return "", "", false, err
+		}
+		if text == "" {
+			text = "does not exist now"
+		}
+		if done {
+			w.leave()
+		}
+		return "Stack " + w.stack + " (" + w.region + ")", text, done, nil
+	}
+	if err != nil || len(answer.Stacks) != 1 || answer.Stacks[0].ID == "" {
 		return "", "", false, errors.Join(err, errUnread)
 	}
 	stack := answer.Stacks[0]

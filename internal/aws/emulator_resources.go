@@ -177,9 +177,11 @@ func (rs *routedStacks) withhold(region string, stacks []resourceItem) {
 	}
 }
 
+// unfinished returns the plan of a stack that Tenka has not made whole, or nil. A
+// stack without an ID is found by its name.
 func (rs *routedStacks) unfinished(region string, id, name any) *routedPlan {
 	for _, p := range rs.plans {
-		if p.region == region && (id == p.id || p.id == "" && name == p.name) && !p.complete() {
+		if p.region == region && (id != "" && id == p.id || (id == "" || p.id == "") && name == p.name) && !p.complete() {
 			return p
 		}
 	}

@@ -132,6 +132,31 @@ func TestTheOperatorSeesHowFarAStackIs(t *testing.T) {
 	}
 }
 
+// A deletion can end before the first look. Then the name leads to no stack.
+func TestAShortDeletionIsReported(t *testing.T) {
+	const remains = "INCOMPLETE, because a part of it remains in the simulator. Delete the stack again"
+	for name, tc := range map[string]struct {
+		plan *routedPlan
+		want string
+	}{
+		"ordinary":           {nil, "does not exist now"},
+		"composite":          {&routedPlan{region: "us-east-1", name: "library", id: watchedARN, failed: true}, remains},
+		"another, composite": {&routedPlan{region: "us-east-1", name: "archive"}, "does not exist now"},
+	} {
+		routes, output := watchedRoutes(t, queryEmulator(t, func(form url.Values) (int, string) {
+			return 400, "<ErrorResponse><Error><Code>ValidationError</Code><Message>Stack with id " + form.Get("StackName") + " does not exist</Message></Error></ErrorResponse>"
+		}))
+		if tc.plan != nil {
+			routes.stacks = &routedStacks{plans: map[string]*routedPlan{"plan": tc.plan}}
+		}
+		routes.progress.called("us-east-1", url.Values{"Action": {"DeleteStack"}, "StackName": {"library"}})
+		routes.progress.work.Wait()
+		if lines := output.lines(); len(lines) != 1 || lines[0] != "[progress] Stack library (us-east-1), 0:00: "+tc.want {
+			t.Errorf("%s: %q", name, lines)
+		}
+	}
+}
+
 // Two calls for one stack have one report. Without answers it ends by itself,
 // and the end of the simulator does not wait for a stack.
 func TestAStackHasOneReport(t *testing.T) {

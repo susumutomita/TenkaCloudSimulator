@@ -107,6 +107,8 @@ deploy often show nothing for minutes:
 - A stack has lines from the call that creates, updates or deletes it until the end of
   that operation. The call must pass this simulator. The count of a new stack includes
   resources that a condition leaves out.
+- A deletion that ends within the first seconds has the line `does not exist now`,
+  because a name leads to no deleted stack.
 - The line `INCOMPLETE` means that the emulator has finished its part of a stack, but the
   simulator has not finished [its own](#see-delegated-resources-in-the-console).
 - A build has lines if it runs in a container. Its log stays in CloudWatch Logs. The
