@@ -43,7 +43,7 @@ func (s *directorySignIn) start(files *runFiles, dir, origin string, d *entragra
 		return nil, err
 	}
 	s.tenant, err = entraidp.NewTenant(entraidp.TenantConfig{Applications: directoryApplications{d}, Origin: origin,
-		LocalReplies: s.replies, Until: until, Publish: files.publishCode})
+		LocalReplies: s.replies, Until: until, Publish: files.publishCode, CodeFile: filepath.Join(dir, signInCodeFile)})
 	if err != nil {
 		return nil, err
 	}

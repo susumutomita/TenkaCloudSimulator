@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 	"unicode"
@@ -19,7 +20,12 @@ import (
 
 // An explicit operator handoff selects one resource. A directory API caller
 // cannot select the relying party, the SP trust anchor or a callback.
-func serveDirectorySAML(ctx context.Context, root *os.Root, name string, d *entragraph.Directory, output io.Writer) (result error) {
+func serveDirectorySAML(ctx context.Context, root *os.Root, dir string, d *entragraph.Directory, output io.Writer) (result error) {
+	workspacePath, err := filepath.Abs(filepath.Clean(dir) + ".saml")
+	if err != nil {
+		return err
+	}
+	name := filepath.Base(dir)
 	selector := name + ".saml-principal"
 	enrollment := name + ".saml.sp.json"
 	ticker := time.NewTicker(200 * time.Millisecond)
@@ -52,6 +58,7 @@ func serveDirectorySAML(ctx context.Context, root *os.Root, name string, d *entr
 		return err
 	}
 	defer func() { result = errors.Join(result, cleanup()) }()
+	workspace.dir = workspacePath
 	return serveEntraSAML(ctx, workspace, output, entraidp.ServiceProvider{}, &samlEnrollment{root: root, file: enrollment, access: access, principal: id})
 }
 

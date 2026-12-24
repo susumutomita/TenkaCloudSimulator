@@ -90,7 +90,9 @@ Stale files are refused. A second JSON record confirms registration.
 
 This mode lasts up to eight hours. The signing pin and directory stay
 unchanged across enrollment. Open the SP first and read the new private
-login code only after the interactive sign-in form appears. Each sign-in
+login code only after the interactive sign-in form appears. The form shows the
+command that prints the code. `browser-pin` in the fixture directory has the
+`tlsPin` of the record, for a browser that somebody starts. Each sign-in
 still requires a valid signed request. The binding cannot be replaced.
 
 If an [`entra-graph serve`](azure-entra-graph.md#sign-in-to-every-enterprise-application)

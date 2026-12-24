@@ -80,6 +80,9 @@ func (r *cbContainerRun) phase(ctx context.Context, kind string, work func() err
 	r.state.Phases = append(r.state.Phases, cbRunPhase{Kind: kind, Status: "IN_PROGRESS", Start: r.now()})
 	err := r.save()
 	if err == nil {
+		if watcher, ok := r.host.(BuildWatcher); ok {
+			watcher.Reached(kind)
+		}
 		r.log("Entering phase %s", kind)
 		err = work()
 	}
@@ -120,6 +123,13 @@ func (r *cbContainerRun) main(ctx context.Context) {
 	}
 	for try := 0; r.save() != nil && try < 3; try++ {
 		time.Sleep(time.Second)
+	}
+	if watcher, ok := r.host.(BuildWatcher); ok {
+		message := ""
+		if i := slices.IndexFunc(r.state.Phases, func(p cbRunPhase) bool { return p.Status != "SUCCEEDED" }); i >= 0 {
+			message = r.state.Phases[i].Message
+		}
+		watcher.Ended(r.state.Status, message)
 	}
 }
 

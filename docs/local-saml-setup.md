@@ -166,7 +166,8 @@ For this disposable link, `dateCreated` is the authentication time in Unix
 milliseconds encoded as a string. The access token omits this array.
 
 Start sign-in from your app. Enter the value of the private `login-code`
-file only on that run's Entra sign-in form. The fixture represents one
+file only on that run's Entra sign-in form. With `--interactive` the form shows the
+command that prints the code, but never the code. The fixture represents one
 synthetic user and accepts its code once; it grants no management access.
 Keep the code and operator token out of URLs, logs, screenshots, and chat.
 The Entra sign-in request expires within two minutes. In the default mode,

@@ -48,6 +48,8 @@ type buildHost struct {
 	once   sync.Once
 	sites  siteNames
 	lost   sync.Once // the first line of the log that nobody got
+	// watched is nil while nobody reads the progress.
+	watched *watchedBuild
 
 	mu      sync.Mutex
 	session roleSession

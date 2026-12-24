@@ -12499,6 +12499,10 @@ REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
     'test/e2e/codebuild_service_routes.py',
     'tools/codebuild-node/launch.py',
     'tools/codebuild-node/read.cjs',
+    'cmd/simulator/companion_memory.go',
+    'cmd/simulator/companion_memory_test.go',
+    'internal/aws/progress.go',
+    'internal/aws/progress_test.go',
 }
 
 BASE_MODELS.add('RoutedStackOwnership')
@@ -13129,6 +13133,8 @@ REQUIRED_SOURCE_SCOPES['LocalBrowserAdmission'] = {
     'internal/azure/entraidp/interactive.go',
     'internal/azure/entraidp/interactive_test.go',
     'internal/azure/entraidp/saml.go',
+    'cmd/simulator/open-browser.sh',
+    'cmd/simulator/open_browser_test.go',
 }
 
 BASE_MODELS.add('DelegatedProviderLifecycle')

@@ -201,7 +201,11 @@ func localSAMLSetupWorkspace(path string) (*runFiles, func() error, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return newLocalSAMLWorkspace(parent, filepath.Base(path))
+	files, cleanup, err := newLocalSAMLWorkspace(parent, filepath.Base(path))
+	if err == nil {
+		files.dir = path
+	}
+	return files, cleanup, err
 }
 
 // Takes ownership of parent, including on failure.
@@ -247,9 +251,10 @@ func newLocalSAMLWorkspace(parent *os.Root, name string) (*runFiles, func() erro
 type runFiles struct {
 	root    *os.Root
 	written map[string]string
+	dir     string // the absolute path of root, or empty
 }
 
-func newRunFiles(root *os.Root) *runFiles { return &runFiles{root, map[string]string{}} }
+func newRunFiles(root *os.Root) *runFiles { return &runFiles{root: root, written: map[string]string{}} }
 
 func (f *runFiles) write(name string, contents []byte) error {
 	file, err := f.root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)

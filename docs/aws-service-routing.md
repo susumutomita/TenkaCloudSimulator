@@ -68,6 +68,7 @@ such a script with the current simulator. Versions before v0.3.5 do not choose a
 | `--build-engine`, `--aws-lambda-engine` | `docker` from `PATH`, if it answers within 5 seconds, with the network `bridge`. Tenka does not limit what a container reaches there, such as your local network or AWS |
 | `--build-privileged` | On. The container of a project in privileged mode controls this engine |
 | `--entra-directory`, `--aws-saml-metadata-ca` | The local Entra programs whose directories are next to the SDK directory, if only you can read the directory around them. They can start later |
+| Memory of the emulator's container | 4 GiB if its limit is lower, but at most half of the engine's memory. At its limit the emulator stops to answer. The new limit stays until the container is created again |
 
 Such a script knows nothing of the other listeners and of earlier starts. Therefore:
 
@@ -89,6 +90,30 @@ Such a script knows nothing of the other listeners and of earlier starts. Theref
   administrator has invited with the same address.
 - The simulator writes the emulator's address to `browser-companion` in the SDK
   directory. The two Entra programs do the above only next to such a file.
+
+### See the progress
+
+Such a simulator writes lines with `[progress]` to its output, because the programs that
+deploy often show nothing for minutes:
+
+```text
+[progress] Stack library (us-east-1), 0:35: CREATE_IN_PROGRESS, 46 of 93 resources, waits for Pool (AWS::Cognito::UserPool) and 3 more
+[progress] Stack library (us-east-1), 0:55: ROLLBACK_IN_PROGRESS, because Pool (AWS::Cognito::UserPool) failed: …
+[progress] Build weather 1f0c9a2e, 1:30: phase BUILD
+[progress] Build weather 1f0c9a2e, 2:10: SUCCEEDED
+[progress] https://127.0.0.1:43210/ is published. A browser that reaches it: /…/sdk/open-browser
+```
+
+- A stack has lines from the call that creates, updates or deletes it until the end of
+  that operation. The call must pass this simulator. The count of a new stack includes
+  resources that a condition leaves out.
+- A deletion that ends within the first seconds has the line `does not exist now`,
+  because a name leads to no deleted stack.
+- The line `INCOMPLETE` means that the emulator has finished its part of a stack, but the
+  simulator has not finished [its own](#see-delegated-resources-in-the-console).
+- A build has lines if it runs in a container. Its log stays in CloudWatch Logs. The
+  reason of a failure does not contain the values that CodeBuild hides in the log.
+- Work that does not change has a line each minute.
 
 ### Public Lambda layers
 
@@ -1980,12 +2005,21 @@ the value of `--host-resolver-rules` and `browser-pins` as the value of
 `--ignore-certificate-errors-spki-list`. Use the contents of the files.
 Sign in at local resources only with synthetic accounts. Do not use a shared
 browser profile, system trust changes or system DNS changes. Delete the temporary browser directory on exit.
+
+The program `open-browser` in the SDK directory does all of this. It starts Chrome or
+Chromium, or the browser that `CHROME_PATH` names, with a profile of its own, and opens the
+page of each distribution. To open something else, add addresses and switches of the
+browser. A browser that you use for other things does not find the names of the
+resources: it shows `DNS_PROBE_FINISHED_NXDOMAIN` when an application sends you to its
+sign-in page. Quit the new browser to end the program and delete the profile.
 Use a separate application-level network allowlist for automated tests.
 
 While a [local Entra directory](#a-local-entra-directory) with a SAML sign-in
-runs, `browser-pins` and `browser.pem` also have its certificate. The files
-follow each start of that program. A browser reads them once, so start the
-browser after it.
+runs, `browser-pins` and `browser.pem` also have its certificate. After a
+[start script that knows only the emulator](#a-start-script-that-knows-only-the-emulator),
+`browser-pins` has those of each `entra-saml --wait-for-sp` next to the SDK directory, too.
+The files follow each start of these programs. A browser reads them once, so start the
+browser after them.
 
 The rules let the browser reach nothing but local resources. The simulator
 opens the public hosts only if a

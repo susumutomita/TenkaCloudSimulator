@@ -56,6 +56,7 @@ type ServiceRoutes struct {
 	staticAddresses bool           // see KeepStaticAddresses
 	entra           entraDirectory // empty without one
 	outside         bool           // see LetBrowserOut
+	progress        *progress      // nil until ReportProgress
 }
 
 // Groups keep related reads and mutations together. Callers cannot supply
@@ -282,6 +283,9 @@ func assignRoutes(flags []string) (*ServiceRoutes, error) {
 }
 
 func (r *ServiceRoutes) Close() {
+	if r != nil {
+		r.progress.close()
+	}
 	if r != nil && r.stopRestoring != nil {
 		r.stopRestoring()
 		r.restoring.Wait()
@@ -661,6 +665,9 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		return true
 	}
 	if s.service == "cloudformation" && routes.stacks != nil && routes.stacks.serve(r.Context(), w, routes.emulator, s.region, body) {
+		if answer, ok := w.(*heldResponse); ok && answer.status == http.StatusOK {
+			routes.progress.called(s.region, stack)
+		}
 		return true
 	}
 	leave, err := routes.enterPools(ctx, s, r.Header.Values("X-Amz-Target"), body)
@@ -848,6 +855,9 @@ func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sd
 		if form, err := url.ParseQuery(string(body)); err == nil {
 			fields = form
 		}
+	}
+	if s.service == "cloudformation" {
+		routes.progress.called(s.region, fields)
 	}
 	grant := s.service == "sts" && routes.roles != nil && fields.Get("Action") == "AssumeRole"
 	template := s.service == "cloudformation" && fields.Get("Action") == "GetTemplate"

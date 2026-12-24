@@ -98,6 +98,7 @@ type Fixture struct {
 	metadata    []byte
 	expires     time.Time
 	view        *interactiveView // immutable, contains public configuration only
+	codeCommand string
 
 	mu              sync.Mutex
 	closed, used    bool

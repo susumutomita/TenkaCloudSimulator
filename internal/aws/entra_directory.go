@@ -113,38 +113,62 @@ func (d entraDirectory) authorities() (files []string) {
 }
 
 // EntraSignIn is what a browser needs to open the sign-in pages of the local
-// Entra directory. It is empty while no such program runs.
+// Entra programs. It is empty while no such program runs.
 type EntraSignIn struct {
-	Pin string // of the public key of its listener
-	CA  string // PEM
+	Pins string // of the public keys of their listeners, with commas
+	CA   string // PEM, of the directory
 }
 
-// EntraSignIn describes the program that runs now.
+// BrowserPinFile has the pin of an entra-saml program.
+const BrowserPinFile = "browser-pin"
+
+// EntraSignIn describes the programs that run now.
 func (r *ServiceRoutes) EntraSignIn() (signIn EntraSignIn) {
 	if r.entra.path == "" {
 		return signIn
 	}
-	directory, err := r.entra.find()
-	if err != nil {
-		return signIn
+	var pins []string
+	if pin, ca, ok := r.entra.signIn(); ok {
+		pins, signIn.CA = append(pins, pin), ca
 	}
-	record, err := r.entra.read(filepath.Join(directory, "saml.json"))
-	if err != nil {
-		return signIn // It signs nobody in.
+	if r.entra.inside {
+		for _, directory := range neighbours(r.entra.path, BrowserPinFile) {
+			text, err := r.entra.read(filepath.Join(directory, BrowserPinFile))
+			if pin, ok := listedPin(strings.TrimSpace(string(text))); err == nil && ok {
+				pins = append(pins, pin)
+			}
+		}
 	}
-	ca, err := r.entra.read(filepath.Join(directory, "ca.pem"))
+	signIn.Pins = strings.Join(pins, ",")
+	return signIn
+}
+
+// signIn returns the pin and the CA of the directory, if it signs users in.
+func (d entraDirectory) signIn() (pin, authority string, ok bool) {
+	directory, err := d.find()
+	if err != nil {
+		return "", "", false
+	}
+	record, err := d.read(filepath.Join(directory, "saml.json"))
+	if err != nil {
+		return "", "", false
+	}
+	ca, err := d.read(filepath.Join(directory, "ca.pem"))
 	var public struct {
 		TLSPin string `json:"tlsPin"`
 	}
 	if err != nil || json.Unmarshal(record, &public) != nil || !x509.NewCertPool().AppendCertsFromPEM(ca) {
-		return signIn
+		return "", "", false
 	}
-	pin, err := base64.StdEncoding.Strict().DecodeString(public.TLSPin)
-	if err != nil || len(pin) != sha256.Size {
-		return signIn
-	}
-	// It becomes a part of a list in a browser's command line.
-	return EntraSignIn{base64.StdEncoding.EncodeToString(pin), string(ca)}
+	pin, ok = listedPin(public.TLSPin)
+	return pin, string(ca), ok
+}
+
+// listedPin checks a pin, because it becomes a part of a list in a browser's
+// command line.
+func listedPin(text string) (string, bool) {
+	pin, err := base64.StdEncoding.Strict().DecodeString(text)
+	return base64.StdEncoding.EncodeToString(pin), err == nil && len(pin) == sha256.Size
 }
 
 var errNoEntra = errors.New("the local Entra directory is not running")
