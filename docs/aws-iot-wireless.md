@@ -8,7 +8,7 @@ AWS IoT Wireless (AWS IoT Core for LoRaWAN) uses the REST JSON protocol of the p
 | Profiles | CreateDeviceProfile, GetDeviceProfile, ListDeviceProfiles, DeleteDeviceProfile, CreateServiceProfile, GetServiceProfile, ListServiceProfiles, DeleteServiceProfile | LoRaWAN members are stored as supplied; the network server's derived service profile values are not reported. Deleting a profile a device uses answers `ConflictException`. Amazon Sidewalk device profiles are refused. |
 | Wireless gateways | CreateWirelessGateway, GetWirelessGateway, ListWirelessGateways, UpdateWirelessGateway, DeleteWirelessGateway, GetWirelessGatewayStatistics | A gateway can be read by WirelessGatewayId or GatewayEui (any of the documented EUI notations; compared without separators and ignoring case). A GatewayEui already used in the Region answers `ConflictException`, as the [CreateWirelessGateway](https://docs.aws.amazon.com/iot-wireless/latest/apireference/API_CreateWirelessGateway.html) reference describes duplicate EUIs. UpdateWirelessGateway writes Name and Description and the LoRaWAN JoinEuiFilters, NetIdFilters and MaxEirp. No gateway connects to the simulator, so statistics report `ConnectionStatus` `Disconnected` and no uplink time. |
 | Wireless devices | CreateWirelessDevice, GetWirelessDevice, ListWirelessDevices, UpdateWirelessDevice, DeleteWirelessDevice, GetWirelessDeviceStatistics | LoRaWAN devices only. The destination and the device and service profiles a device names must exist (`ResourceNotFoundException`, 404). A DevEui already used in the Region answers `ConflictException`. OTAA and ABP keys are stored and returned as supplied; their combination is not checked. GetWirelessDevice works by WirelessDeviceId or DevEui. ListWirelessDevices filters by DestinationName, DeviceProfileId, ServiceProfileId and WirelessDeviceType. |
-| Test uplink | TestWirelessDevice | The [API reference](https://docs.aws.amazon.com/iot-wireless/latest/apireference/API_TestWirelessDevice.html) describes it as "Simulates a provisioned device by sending an uplink data payload of `Hello`". The simulator resolves the device's destination, records the payload `Hello` with the destination's expression and the engine clock as the device's last uplink, and returns a Result text that names the destination. GetWirelessDeviceStatistics then reports `LastUplinkReceivedAt` and LoRaWAN `DevEui` and `Timestamp`; ListWirelessDevices reports `LastUplinkReceivedAt`. One uplink per device is kept; the next test replaces it and deleting the device removes it. |
+| Test uplink | TestWirelessDevice | The [API reference](https://docs.aws.amazon.com/iot-wireless/latest/apireference/API_TestWirelessDevice.html) describes it as "Simulates a provisioned device by sending an uplink data payload of `Hello`". The simulator resolves the device's destination, records the payload `Hello` with the destination's expression and the engine clock as the device's last uplink, hands the [message](#where-an-uplink-goes) to the destination's rule or topic, and returns a Result text that names the destination and says whether it was delivered. GetWirelessDeviceStatistics then reports `LastUplinkReceivedAt` and LoRaWAN `DevEui` and `Timestamp`; ListWirelessDevices reports `LastUplinkReceivedAt`. One uplink per device is kept; the next test replaces it and deleting the device removes it. |
 | Tags | TagResource, UntagResource, ListTagsForResource | Tags of every stored resource, at most 50 per resource (a simulator limit). |
 
 ## Operation references
@@ -19,14 +19,33 @@ The 29 bound operations of the pinned model, each linked to its API reference pa
 
 | Dependency | Use | Status |
 | --- | --- | --- |
-| AWS IoT rules engine, and publishing to the MQTT topics of AWS IoT Core | A destination's RuleName or MqttTopic would receive the routed uplink | Not implemented in the simulator; the uplink stops at the destination |
-| AWS IAM roles | A destination's RoleArn | Stored and checked with `iam:PassRole` only; never assumed |
+| [AWS IoT rules](aws-iot-core.md#rules) and [MQTT topics](aws-iot-core.md#messages) | A destination's RuleName or MqttTopic receives the uplink | Served |
+| AWS IAM roles | A destination's RoleArn | Checked with `iam:PassRole` when it is stored, and assumed for every uplink |
 | AWS IoT things and certificates (#153) | Thing and certificate associations of devices and gateways | Not bound (HTTP 501) |
 | Amazon Sidewalk | Sidewalk devices and profiles | Refused |
 
+## Where an uplink goes
+
+- A destination with `RuleName` hands the uplink to that [AWS IoT rule](aws-iot-core.md#rules), past the message broker. The rule's FROM clause is ignored, [as documented](https://docs.aws.amazon.com/iot-wireless/latest/developerguide/lorawan-destination-rules.html), its WHERE clause and actions apply, and `topic()` is an empty text.
+- A destination with `MqttTopic` publishes the uplink on that topic, for the MQTT clients of the Region and for every rule whose FROM matches.
+
+The destination's role must exist, trust `iotwireless.amazonaws.com` in a statement without a condition and allow `iot:Publish` on `topic/$aws/rules/<rule name>` or on `topic/<topic>`. AWS documents the trusted service, but the first resource is a simulator choice: it is the topic by which Basic Ingest reaches the same rule.
+
+The message follows the [documented uplink format](https://docs.aws.amazon.com/iot-wireless/latest/developerguide/lorawan-uplink-metadata-format.html) with the values that exist here:
+
+```json
+{"WirelessDeviceId": "…", "PayloadData": "SGVsbG8=", "WirelessMetadata": {"LoRaWAN": {"DevEui": "…", "Timestamp": "2026-12-13T09:30:15Z"}}}
+```
+
+No radio measured a signal and no network server counted a frame. The other documented members of `LoRaWAN`, such as the data rate, the frequency, the frame counter, the port and the gateways with their signal strength, are therefore left out, not made up; a rule that selects one gets Undefined.
+
+**Failures.** The test always succeeds and records the uplink. When the rule does not exist or is disabled, or the role cannot be used, the Result text ends with `Nothing was delivered:` and the reason, and nothing is tried later. AWS does not publish an example Result text, so the wording is the simulator's. What an action of the rule does afterwards is in the [records of the rules](aws-iot-core.md#when-actions-run).
+
+**Repeated tests, cancellation, time and restarts.** Every call is a new uplink; nothing is deduplicated. The record of the uplink and the message that waits for the rule are one transaction, so a restart neither loses nor doubles it. Disabling or deleting the rule drops the uplinks that wait for it; deleting the device, the destination or its role does not. A waiting uplink does not expire.
+
 ## What does not happen
 
-The simulator has no radio, LoRaWAN network server or AWS IoT rules engine, and does not connect destinations to its [MQTT topics](aws-iot-core.md#messages). A routed uplink stops at the destination: no AWS IoT rule action runs and nothing is published to an MQTT topic, and the Result text says so. The destination's role is never assumed. AWS does not publish an example Result text, so the wording is the simulator's. SendDataToWirelessDevice, queued downlinks, thing and certificate associations, FUOTA tasks, multicast groups, network analyzer configurations, position and Device Location operations, partner accounts, import tasks, gateway tasks, event and log configuration and the remaining operations of the model answer `UnknownOperationException` with HTTP 501. Amazon Sidewalk devices, `Positioning` `Enabled` and the LoRaWAN `FPorts` `Positioning` and `Applications` members are refused with `ValidationException`; the ListWirelessDevices `FuotaTaskId` and `MulticastGroupId` filters are refused because no FUOTA task or multicast group exists.
+The simulator has no radio and no LoRaWAN network server. SendDataToWirelessDevice, queued downlinks, thing and certificate associations, FUOTA tasks, multicast groups, network analyzer configurations, position and Device Location operations, partner accounts, import tasks, gateway tasks, event and log configuration and the remaining operations of the model answer `UnknownOperationException` with HTTP 501. Amazon Sidewalk devices, `Positioning` `Enabled` and the LoRaWAN `FPorts` `Positioning` and `Applications` members are refused with `ValidationException`; the ListWirelessDevices `FuotaTaskId` and `MulticastGroupId` filters are refused because no FUOTA task or multicast group exists.
 
 ## Validation and limits
 
@@ -45,4 +64,4 @@ Every operation checks the `iotwireless:` action of the same name, on the resour
 
 Open **AWS service catalog**, select **AWS IoT Wireless** and choose the wireless device tab. The panel lists devices page by page with their last uplink time; select a device and choose **Send test uplink** to route the `Hello` payload and read the updated statistics. The other resources use the generic catalog views.
 
-`test/e2e/catalog_fixtures/iotwireless.json` runs through `test/e2e/aws_catalog_fixtures.py`. `test/e2e/iotwireless_uplink.py` drives boto3 and the console against the built binary, including a restart; no CI step runs it, so it is run by hand.
+`test/e2e/catalog_fixtures/iotwireless.json` runs through `test/e2e/aws_catalog_fixtures.py`. `test/e2e/iotwireless_uplink.py` drives boto3 and the console against the built binary, including a restart, and `test/e2e/iot_topic_rules.py` follows uplinks to a rule and a topic; no CI step runs them, so they are run by hand.
