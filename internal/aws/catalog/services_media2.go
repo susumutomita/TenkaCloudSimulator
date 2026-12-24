@@ -277,11 +277,11 @@ var ivs = &Service{
 	Resources: []*Resource{
 		{Kind: "playbackRestrictionPolicy", Shape: "PlaybackRestrictionPolicy", Summary: "PlaybackRestrictionPolicySummary", ID: "alnum:12",
 			ARN:       "arn:{partition}:ivs:{region}:{account}:playback-restriction-policy/{id}",
-			ARNMember: "arn", NameMember: "name", Limit: 3,
+			ARNMember: "arn", NameMember: "name", Limit: 3, TagOnCreate: "TagResource",
 			Generate: map[string]any{"enableStrictOriginEnforcement": false}},
 		{Kind: "recordingConfiguration", Shape: "RecordingConfiguration", Summary: "RecordingConfigurationSummary", ID: "alnum:12",
 			ARN:       "arn:{partition}:ivs:{region}:{account}:recording-configuration/{id}",
-			ARNMember: "arn", NameMember: "name", Limit: 20,
+			ARNMember: "arn", NameMember: "name", Limit: 20, TagOnCreate: "TagResource",
 			Generate: map[string]any{"state": "ACTIVE", "recordingReconnectWindowSeconds": 0}},
 		{Kind: "playbackKeyPair", Shape: "PlaybackKeyPair", Summary: "PlaybackKeyPairSummary", ID: "alnum:12",
 			ARN:       "arn:{partition}:ivs:{region}:{account}:playback-key/{id}",
@@ -328,7 +328,7 @@ var ivs = &Service{
 		"Channels and stream keys are native: CreateChannel, GetChannel, BatchGetChannel, ListChannels, UpdateChannel, DeleteChannel, CreateStreamKey, GetStreamKey, BatchGetStreamKey, ListStreamKeys and DeleteStreamKey keep them in SQLite. CreateChannel stores the channel and its one stream key atomically and returns the key with its value, a random secret of the simulator's own form sk_<region>_<36 letters and digits> (AWS documents no format). Defaults follow the CreateChannel reference: type STANDARD, latencyMode LOW, containerFormat TS, authorized and insecureIngest false, preset empty except HIGHER_BANDWIDTH_DELIVERY for ADVANCED_SD and ADVANCED_HD, recording and playback restriction ARNs empty. preset given for BASIC or STANDARD, multitrack input on a non-STANDARD channel, enabled multitrack input without policy and maximumResolution, or with a containerFormat other than FRAGMENTED_MP4 answer ValidationException. A named recording configuration or playback restriction policy must exist in the Region (ResourceNotFoundException); UpdateChannel replaces only the supplied members.",
 		"No ingest, transcoding or playback server exists. Channels report no ingestEndpoint, playbackUrl or srt endpoint rather than AWS hostnames, and no stream ever goes live: GetStream, StopStream and PutMetadata on an existing channel answer ChannelNotBroadcasting (HTTP 404), GetStreamSession answers ResourceNotFoundException, and ListStreams and ListStreamSessions return empty lists. PutMetadata refuses metadata over the documented 1 KB first. Channel names, tags and stream-key tags are stored; tag keys starting with aws: in any letter case and control characters are refused with ValidationException, here and on the generic creates.",
 		"Documented quotas from the IVS service quotas page: 5,000 channels per Region and 1 stream key per channel (ServiceQuotaExceededException, HTTP 402; delete the key to create another), 3 playback restriction policies and 20 recording configurations per Region. BatchGetChannel and BatchGetStreamKey take 1 to 50 ARNs and report unknown ones as ResourceNotFoundException entries in errors. ListChannels pages 1 to 100 (default 100) and refuses more than one filter with ConflictException, as documented; ListStreamKeys pages 1 to 50 (default 1). Tokens are bound to the operation, Region and filters. API call rate quotas are not enforced.",
-		"Authorization follows the service authorization reference and precedes every lookup: CreateChannel checks ivs:CreateChannel on the new channel and stream-key ARNs and ivs:TagResource on the channel with tags; CreateStreamKey checks ivs:CreateStreamKey and, with tags, ivs:TagResource on the new key; DeleteChannel checks ivs:DeleteChannel on the channel and then on each of its stream keys; the reads and stream operations check their action on the channel or key ARN, the batch operations on every ARN, and ListChannels and ListStreams on *. Resources are found only by ARN; an ARN of another Region or account is not found. DeleteRecordingConfiguration (documented) and DeletePlaybackRestrictionPolicy (the simulator's reading of its ConflictException) answer ConflictException while a channel names the resource.",
+		"Authorization follows the service authorization reference and precedes every lookup: CreateChannel checks ivs:CreateChannel on the new channel and stream-key ARNs and ivs:TagResource on the channel with tags; CreateStreamKey checks ivs:CreateStreamKey and, with tags, ivs:TagResource on the new key; the other creates check their action and, with tags, ivs:TagResource on the new resource; DeleteChannel checks ivs:DeleteChannel on the channel and then on each of its stream keys; the reads and stream operations check their action on the channel or key ARN, the batch operations on every ARN, and ListChannels and ListStreams on *. Resources are found only by ARN; an ARN of another Region or account is not found. DeleteRecordingConfiguration (documented) and DeletePlaybackRestrictionPolicy (the simulator's reading of its ConflictException) answer ConflictException while a channel names the resource.",
 		"Playback restriction policies and recording configurations are stored records: nothing is written to Amazon S3, a recording configuration is ACTIVE at once, its bucket is stored by name and not looked up, and rendition and thumbnail settings produce nothing. BatchStartViewerSessionRevocation and StartViewerSessionRevocation return UnknownOperationException with HTTP 501. Update operations replace the supplied members whole.",
 		"Playback key pairs are stored records that verify nothing, because no playback server exists: ImportPlaybackKeyPair checks that publicKeyMaterial is one PEM PUBLIC KEY block holding an ECDSA key on P-384, the curve of the documented openssl commands and of the ES384 token signature, refuses anything else (a private key included) with ValidationException, keeps the fingerprint and discards the key. AWS documents the form of the fingerprint (16 bytes in hexadecimal) but not its computation; the simulator uses the MD5 digest of the DER public key. The documented quota of 3 playback authorization key pairs per Region answers ServiceQuotaExceededException. The same key may be imported twice.",
 		"TagResource, UntagResource and ListTagsForResource act on every stored IVS resource. The official resourceArn pattern admits only a one-character resource type, which no IVS ARN has, although the AWS CLI examples tag a channel; the simulator accepts a whole resource type. The low-latency and real-time APIs share these routes, and the resource type of the ARN decides which of them answers. At most 50 tags, and tag keys starting with aws: and control characters in tags are refused.",
@@ -359,12 +359,12 @@ var ivsChat = &Service{
 	Resources: []*Resource{
 		{Kind: "room", Shape: "GetRoomResponse", Summary: "RoomSummary", ID: "alnum:12",
 			ARN:       "arn:{partition}:ivschat:{region}:{account}:room/{id}",
-			ARNMember: "arn", NameMember: "name", IDMember: "id", Limit: 100,
+			ARNMember: "arn", NameMember: "name", IDMember: "id", Limit: 100, TagOnCreate: "TagResource",
 			Generate: map[string]any{"createTime": "$now", "updateTime": "$now", "maximumMessageRatePerSecond": 10, "maximumMessageLength": 500,
 				"loggingConfigurationIdentifiers": []any{}}},
 		{Kind: "loggingConfiguration", Shape: "GetLoggingConfigurationResponse", Summary: "LoggingConfigurationSummary", ID: "alnum:12",
 			ARN:       "arn:{partition}:ivschat:{region}:{account}:logging-configuration/{id}",
-			ARNMember: "arn", NameMember: "name", IDMember: "id", Limit: 10,
+			ARNMember: "arn", NameMember: "name", IDMember: "id", Limit: 10, TagOnCreate: "TagResource",
 			Generate: map[string]any{"createTime": "$now", "updateTime": "$now", "state": "ACTIVE"}},
 	},
 	Ops: []Op{
@@ -385,7 +385,7 @@ var ivsChat = &Service{
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Chat rooms and logging configurations are stored records: no chat connection, message or user exists and no message is logged to the destination. CreateChatToken (which mints a credential), SendEvent, DeleteMessage and DisconnectUser return UnknownOperationException with HTTP 501.",
+		"Chat rooms and logging configurations are stored records: no chat connection, message or user exists and no message is logged to the destination. CreateChatToken (which mints a credential), SendEvent, DeleteMessage and DisconnectUser return UnknownOperationException with HTTP 501. CreateRoom and CreateLoggingConfiguration with tags also check ivschat:TagResource on the new resource.",
 		"A logging configuration is ACTIVE at once and its CloudWatch Logs, Firehose or S3 destination is stored by name without being looked up. loggingConfigurationIdentifiers of a room are stored without checking that the configurations exist, and deleting a logging configuration does not check the rooms that name it. The message review handler Lambda function is stored without being invoked. TagResource, UntagResource and ListTagsForResource accept the ARN of a room or a logging configuration, whose resource type the official resourceArn pattern does not admit; tag keys starting with aws: and control characters in tags are refused. ListRooms filters only by name; messageReviewHandlerUri and loggingConfigurationIdentifier filters are refused. Limits per Region are simulator limits, not AWS quotas.",
 	},
 }
@@ -405,13 +405,13 @@ var ivsRealtime = &Service{
 	Resources: []*Resource{
 		{Kind: "encoderConfiguration", Shape: "EncoderConfiguration", Summary: "EncoderConfigurationSummary", ID: "alnum:12",
 			ARN:       "arn:{partition}:ivs:{region}:{account}:encoder-configuration/{id}",
-			ARNMember: "arn", NameMember: "name", Limit: 20},
+			ARNMember: "arn", NameMember: "name", Limit: 20, TagOnCreate: "TagResource"},
 		{Kind: "storageConfiguration", Shape: "StorageConfiguration", Summary: "StorageConfigurationSummary", ID: "alnum:12",
 			ARN:       "arn:{partition}:ivs:{region}:{account}:storage-configuration/{id}",
-			ARNMember: "arn", NameMember: "name", Limit: 20},
+			ARNMember: "arn", NameMember: "name", Limit: 20, TagOnCreate: "TagResource"},
 		{Kind: "stage", Shape: "Stage", Summary: "StageSummary", ID: "alnum:12",
 			ARN:       "arn:{partition}:ivs:{region}:{account}:stage/{id}",
-			ARNMember: "arn", NameMember: "name", Limit: 20},
+			ARNMember: "arn", NameMember: "name", Limit: 20, TagOnCreate: "TagResource"},
 	},
 	Ops: []Op{
 		{Name: "CreateEncoderConfiguration", Kind: Create, Resource: "encoderConfiguration", Check: ivsReservedTags},
