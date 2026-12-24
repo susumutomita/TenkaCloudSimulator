@@ -409,6 +409,7 @@ type Engine struct {
 	cloudTrailStored map[string]int
 	mqtt             iotBroker
 	docdb            docdbShared
+	nfs              nfsServer
 	mediaPackage     mpIngesting
 	// ampRuling has the one place for a request that evaluates Prometheus rule
 	// groups.
