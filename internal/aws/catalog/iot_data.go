@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 )
 
 // AWS IoT Core messages: the iot-data Publish operation and the retained
@@ -107,8 +109,13 @@ func (q *request) iotPublish(m iotMessage) error {
 	if m.retain {
 		broker.retained.Lock()
 		defer broker.retained.Unlock()
+		// The credential or the policy can have changed during the wait.
+		ctx, err := provider.LiveCredential(q.ctx)
+		if err != nil {
+			return &fault{kind: "denied", message: "The credentials are no longer valid."}
+		}
+		q.ctx = ctx
 	}
-	// After the wait for the others, so that the decision is a present one.
 	if err := q.iotMayPublish(m); err != nil {
 		return err
 	}

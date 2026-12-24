@@ -140,7 +140,7 @@ func TestIoTMessagesReachMQTTSubscribers(t *testing.T) {
 
 	// The policy of its role, read again for every packet, decides for a role
 	// session, and not the stored policy of the same name.
-	var denied, gone, slow atomic.Bool
+	var denied, gone, slow, changing atomic.Bool
 	checked := make(chan struct{}, 8)
 	credentials, err := access.sdk.Issue(aws.STSSessionRequest{Principal: "device", RoleARN: "arn:aws:iam::000000000000:role/device", RoleID: "AROA-device", SessionName: "drill", Duration: 15 * time.Minute,
 		Validate: func(context.Context) error {
@@ -155,7 +155,10 @@ func TestIoTMessagesReachMQTTSubscribers(t *testing.T) {
 		}, Snapshot: func(context.Context) (core.Policy, error) {
 			policy := core.Policy{Version: "2012-10-17", Statement: []core.Statement{{Effect: "Allow", Action: core.StringList{"iot:*"}, Resource: core.StringList{"*"}}}}
 			if denied.Load() {
-				policy.Statement = append(policy.Statement, core.Statement{Effect: "Deny", Action: core.StringList{"iot:Subscribe"}, Resource: core.StringList{"*"}})
+				policy.Statement = append(policy.Statement, core.Statement{Effect: "Deny", Action: core.StringList{"iot:Subscribe", "iot:RetainPublish"}, Resource: core.StringList{"*"}})
+			}
+			if changing.Load() { // right after this read
+				denied.Store(true)
 			}
 			return policy, nil
 		}})
@@ -184,6 +187,9 @@ func TestIoTMessagesReachMQTTSubscribers(t *testing.T) {
 		former.expect(mqttPacket(0x10, mqttString("MQTT")+"\x04\x26\x00\x3c"+mqttString("dev")+mqttString("state")+mqttString("off")), "\x20\x02\x00\x00")
 		slow.Store(true)
 		if broken {
+			for len(checked) > 0 {
+				<-checked
+			}
 			_ = former.conn.Close()
 			<-checked // the Will is on its way
 		}
@@ -199,6 +205,13 @@ func TestIoTMessagesReachMQTTSubscribers(t *testing.T) {
 		again.expect("\xe0\x00", "\x03\xe8Disconnected")
 	}
 
+	// A retained message waits for others; the policy after that wait decides.
+	late, _ := dialMQTT(t, srv, query+"&X-Amz-Security-Token="+url.QueryEscape(credentials.SessionToken), "")
+	late.expect(mqttConnect("late"), "\x20\x02\x00\x00")
+	changing.Store(true)
+	late.expect(mqttPacket(0x33, mqttString("state")+"\x00\x01late"), "\x03\xf0IAM evaluation")
+	changing.Store(false)
+
 	// An identity that may not connect cannot take every connection.
 	for i := range 26 {
 		_, answer := dialMQTT(t, srv, dummy, "X-Simulator-Token: "+session.AccessToken+"\r\n")
@@ -210,7 +223,6 @@ func TestIoTMessagesReachMQTTSubscribers(t *testing.T) {
 		t.Fatal("another identity:", answer)
 	}
 
-	denied.Store(true)
 	role.expect(mqttPacket(0x82, "\x00\x02"+mqttString("gate")+"\x00"), "\x90\x03\x00\x02\x80")
 	gone.Store(true)
 	role.expect("\xc0\x00", "\x03\xf0The credentials")
