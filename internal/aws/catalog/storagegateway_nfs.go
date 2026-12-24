@@ -12,6 +12,7 @@ import (
 	"io"
 	"path"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
@@ -35,7 +36,10 @@ const (
 	// Simulator limits.
 	nfsTransfer = 256 << 10 // data of one READ or WRITE
 	nfsListed   = 64 << 10  // the reply to one READDIR or READDIRPLUS
-	rpcRecord   = nfsTransfer + 4<<10
+	rpcHead     = 4 << 10   // what every connection may send, not counted as kept
+	rpcRecord   = rpcHead + nfsTransfer
+	nfsReplayed = 1000 // calls whose reply is remembered
+	nfsReplay   = 2 * time.Minute
 )
 
 // nfsStatus is why an operation failed, as RFC 1813 numbers it.
@@ -79,7 +83,7 @@ func nfsStatusOf(err error) nfsStatus {
 		return nfsStale
 	case errors.Is(err, ErrStorageGatewayRole):
 		return nfsAccess
-	case errors.Is(err, ErrStorageGatewayBucket):
+	case errors.Is(err, ErrStorageGatewayBucket), errors.Is(err, ErrStorageGatewayObject):
 		return nfsIO
 	case errors.As(err, &refusal):
 		return nfsNoSpace
@@ -421,10 +425,7 @@ var nfsProcedures = [22]struct {
 		id := in.handle()
 		_, _ = in.u64(), in.u32() // always the whole file
 		return func(t *sgwTx, out *xdrOut) error {
-			if err := t.commit(id); err != nil {
-				return err
-			}
-			f, err := t.file(id)
+			f, err := t.commit(id)
 			if err != nil {
 				return err
 			}
@@ -454,16 +455,14 @@ func nfsSetAttributes(in *nfsCall) nfsOperation {
 			return nfsNotSync
 		}
 		if set != (nfsAttributes{}) {
-			var data []byte
-			if !f.dir {
-				if data, err = t.content(f); err != nil {
-					return err
-				}
+			if f.dir && set.size != nil {
+				return nfsIsDirectory
+			}
+			data, err := t.content(f)
+			if err != nil {
+				return err
 			}
 			if set.size != nil {
-				if f.dir {
-					return nfsIsDirectory
-				}
 				if err := t.accessible(f, 2); err != nil {
 					return err
 				}
@@ -547,6 +546,9 @@ func nfsRead(in *nfsCall) nfsOperation {
 		f, err := t.file(id)
 		if err != nil {
 			return err
+		}
+		if f.dir {
+			return nfsIsDirectory
 		}
 		if err := t.accessible(f, 4); err != nil {
 			return err
@@ -671,7 +673,7 @@ func (t *sgwTx) create(out *xdrOut, id int64, name string, set nfsAttributes, fo
 	if err := t.set(f, set, true); err != nil {
 		return err
 	}
-	if err := t.put(f, data); err != nil {
+	if err := errors.Join(t.put(f, data), t.vacate(dir.id, name)); err != nil {
 		return err
 	}
 	if f.id, err = t.id(dir.id, name); err != nil {
@@ -810,28 +812,72 @@ func (out *xdrOut) entry(t *sgwTx, dir *sgwFile, entry sgwEntry, place int) (err
 	return nil
 }
 
+// nfsOnce are the procedures that can fail when the same call runs twice:
+// SETATTR, CREATE, MKDIR, REMOVE, RMDIR and RENAME.
+var nfsOnce = []uint32{2, 8, 9, 12, 13, 14}
+
+// nfsReplies remembers the replies to the last successful calls of nfsOnce. A
+// client that lost its connection before the reply sends the call again, with
+// the same transaction ID.
+type nfsReplies struct {
+	mu   sync.Mutex
+	last [nfsReplayed]struct {
+		call  [sha256.Size]byte
+		at    time.Time
+		reply []byte
+	}
+	next int
+}
+
+func (r *nfsReplies) find(call [sha256.Size]byte) []byte {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.last {
+		if known := &r.last[i]; known.call == call && time.Since(known.at) < nfsReplay {
+			return slices.Clone(known.reply)
+		}
+	}
+	return nil
+}
+
+func (r *nfsReplies) add(call [sha256.Size]byte, reply []byte) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	known := &r.last[r.next]
+	known.call, known.at, known.reply = call, time.Now(), slices.Clone(reply)
+	r.next = (r.next + 1) % nfsReplayed
+}
+
 // rpcCall reads one record, which can come in several fragments. keep declares
-// how long the record is so far.
-func rpcCall(in io.Reader, keep func(int64) bool) ([]byte, error) {
-	var record []byte
-	for {
+// how long the record is so far. When too much is kept already, the rest is
+// read and dropped: whole is false, and the head is enough for a reply.
+func rpcCall(in io.Reader, keep func(int64) bool) (record []byte, whole bool, err error) {
+	whole = true
+	for length := 0; ; {
 		var head [4]byte
 		if _, err := io.ReadFull(in, head[:]); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		size := binary.BigEndian.Uint32(head[:])
 		last := size>>31 == 1
 		size &= 1<<31 - 1
-		if size == 0 && !last || int(size) > rpcRecord-len(record) || !keep(int64(len(record)+int(size))) {
-			return nil, errors.New("the RPC record is empty or too long")
+		if size == 0 && !last || int(size) > rpcRecord-length {
+			return nil, false, errors.New("the RPC record is empty or too long")
 		}
-		start := len(record)
-		record = append(record, make([]byte, size)...)
+		length += int(size)
+		start, end := len(record), length
+		if whole = whole && (length <= rpcHead || keep(int64(length))); !whole {
+			end = max(start, rpcHead)
+		}
+		record = append(record, make([]byte, end-start)...)
 		if _, err := io.ReadFull(in, record[start:]); err != nil {
-			return nil, err
+			return nil, false, err
+		}
+		if _, err := io.CopyN(io.Discard, in, int64(size)-int64(end-start)); err != nil {
+			return nil, false, err
 		}
 		if last {
-			return record, nil
+			return record, whole, nil
 		}
 	}
 }
@@ -844,11 +890,11 @@ func serveNFS(c *portClient, share row) {
 	nobody := PortIdentity{Context: provider.WithLiveCredential(c.ctx, func(context.Context) (context.Context, error) { return nil, errPortSignIn })}
 	in := bufio.NewReaderSize(c, 64<<10)
 	for {
-		call, err := rpcCall(in, s.keep)
+		call, whole, err := rpcCall(in, s.keep)
 		if err != nil {
 			return
 		}
-		reply := s.answer(call, func() { c.signIn(nobody) })
+		reply := s.answer(call, whole, func() { c.signIn(nobody) })
 		if reply == nil {
 			return
 		}
@@ -863,7 +909,9 @@ func serveNFS(c *portClient, share row) {
 // answer returns the reply to one call, after four bytes for the record mark,
 // or nil when the record is no call. signIn is called once the client proved
 // that it knows the Path of the share.
-func (s *sgwSession) answer(record []byte, signIn func()) []byte {
+func (s *sgwSession) answer(record []byte, whole bool, signIn func()) []byte {
+	s.open.mu.Lock()
+	defer s.open.mu.Unlock()
 	in := &nfsCall{xdrIn: xdrIn{left: record}, secret: s.secret}
 	xid, kind, version := in.u32(), in.u32(), in.u32()
 	program, programVersion, procedure := in.u32(), in.u32(), in.u32()
@@ -928,20 +976,39 @@ func (s *sgwSession) answer(record []byte, signIn func()) []byte {
 	case procedure >= uint32(len(nfsProcedures)):
 		out.u32(unknown)
 	default:
-		called := nfsProcedures[procedure]
+		called, args := nfsProcedures[procedure], in.left
 		var status nfsStatus = nfsNotSupported
 		done := len(out.data)
 		if called.read != nil {
 			operation := called.read(in)
-			if in.short {
+			if in.short && whole {
 				out.u32(garbage)
 				break
 			}
-			status = nfsBadHandle
+			run := func() nfsStatus {
+				out.u32(0, 0)
+				return nfsStatusOf(s.run(user, func(t *sgwTx) error { return operation(t, out) }))
+			}
 			if !in.forged {
 				signIn()
-				out.u32(0, 0)
-				status = nfsStatusOf(s.run(user, func(t *sgwTx) error { return operation(t, out) }))
+			}
+			switch {
+			case in.forged:
+				status = nfsBadHandle
+			case in.short:
+				status = nfsNoSpace // to keep the arguments
+			case slices.Contains(nfsOnce, procedure):
+				hash, replies := sha256.New(), &s.client.e.cfg.StorageGatewayFiles.replies
+				fmt.Fprint(hash, xid, procedure, user, args)
+				call := [sha256.Size]byte(hash.Sum(nil))
+				if reply := replies.find(call); reply != nil {
+					return reply
+				}
+				if status = run(); status == 0 {
+					replies.add(call, out.data)
+				}
+			default:
+				status = run()
 			}
 		}
 		if status != 0 {

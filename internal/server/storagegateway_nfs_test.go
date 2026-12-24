@@ -24,6 +24,7 @@ type nfsClient struct {
 	t *testing.T
 	net.Conn
 	uid uint32
+	xid int
 }
 
 func (h *portHost) nfs(suffix string) *nfsClient {
@@ -54,7 +55,8 @@ func (c *nfsClient) record(data []byte) {
 // 1<<20 is an RPC error, and -1 a connection that ended.
 func (c *nfsClient) call(program, procedure int, args ...any) (int, []byte) {
 	credential := string(xdr(0, "host", int(c.uid), int(c.uid), 0))
-	c.record(append(xdr(7, 0, 2, program, 3, procedure, 1, credential, 0, 0), xdr(args...)...))
+	c.xid++
+	c.record(append(xdr(c.xid, 0, 2, program, 3, procedure, 1, credential, 0, 0), xdr(args...)...))
 	head := make([]byte, 4)
 	if _, err := io.ReadFull(c, head); err != nil {
 		return -1, nil
@@ -63,7 +65,7 @@ func (c *nfsClient) call(program, procedure int, args ...any) (int, []byte) {
 	if _, err := io.ReadFull(c, reply); err != nil {
 		return -1, nil
 	}
-	if !bytes.HasPrefix(reply, xdr(7, 1, 0, 0, 0)) || len(reply) < 24 {
+	if !bytes.HasPrefix(reply, xdr(c.xid, 1, 0, 0, 0)) || len(reply) < 24 {
 		c.t.Fatalf("no reply to the call: %x", reply)
 	}
 	if accepted := int(binary.BigEndian.Uint32(reply[20:])); accepted != 0 {
@@ -127,16 +129,29 @@ func (c *nfsClient) read(handle string) string {
 	return string(body[12 : 12+binary.BigEndian.Uint32(body)])
 }
 
-func (c *nfsClient) names(dir string) string {
+// names lists a directory with replies of at most count bytes.
+func (c *nfsClient) names(dir string, count int) string {
 	c.t.Helper()
 	var names []string
-	body := c.want(0, 16, dir, uint64(0), uint64(0), 4096)[88+8:]
-	for binary.BigEndian.Uint32(body) == 1 {
-		n := int(binary.BigEndian.Uint32(body[12:]))
-		names = append(names, string(body[16:16+n]))
-		body = body[16+(n+3)&^3+8:]
+	for cookie := uint64(0); ; {
+		body := c.want(0, 16, dir, cookie, uint64(0), count)[88+8:]
+		for binary.BigEndian.Uint32(body) == 1 {
+			n := int(binary.BigEndian.Uint32(body[12:]))
+			names = append(names, string(body[16:16+n]))
+			body = body[16+(n+3)&^3:]
+			cookie, body = binary.BigEndian.Uint64(body), body[8:]
+		}
+		if binary.BigEndian.Uint32(body[4:]) == 1 { // the end of the directory
+			return strings.Join(names, " ")
+		}
 	}
-	return strings.Join(names, " ")
+}
+
+// attributes returns the owner, the size and the ctime of a file.
+func (c *nfsClient) attributes(handle string) (uid, size int, ctime string) {
+	c.t.Helper()
+	body := c.want(0, 1, handle)
+	return int(binary.BigEndian.Uint32(body[12:])), int(binary.BigEndian.Uint64(body[20:])), string(body[76:84])
 }
 
 // ended waits until the server closes the connection.
@@ -161,19 +176,33 @@ func (h shareHost) gatewayCall(operation, body string, want int) map[string]any 
 
 func (h shareHost) s3(method, path, body string, want int) string {
 	h.t.Helper()
-	return string(status(h.t, h.Server, method, path, body, want, map[string]string{"X-Simulator-Token": h.token}))
+	headers := map[string]string{"X-Simulator-Token": h.token}
+	if method == "PUT" {
+		headers["Content-Type"], headers["X-Amz-Meta-Who"] = "text/x-s3", "s3"
+	}
+	return string(status(h.t, h.Server, method, path, body, want, headers))
 }
 
+// madeInS3 reports whether an object still has what s3 gave it.
+func (h shareHost) madeInS3(path string) bool {
+	h.t.Helper()
+	response, _ := call(h.t, h.Server, "HEAD", path, "", map[string]string{"X-Simulator-Token": h.token})
+	return response.Header.Get("Content-Type") == "text/x-s3" && response.Header.Get("X-Amz-Meta-Who") == "s3"
+}
+
+// role lets the shares use actions, except on the objects whose name starts
+// with "denied".
 func (h shareHost) role(actions string) {
 	h.t.Helper()
 	h.aws(h.token, "iam", "2010-05-08", "Action=PutRolePolicy&RoleName=share&PolicyName=files&PolicyDocument="+
-		url.QueryEscape(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":[`+actions+`],"Resource":["arn:aws:s3:::team-files","arn:aws:s3:::team-files/*"]}]}`), 200)
+		url.QueryEscape(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":[`+actions+`],"Resource":["arn:aws:s3:::team-files","arn:aws:s3:::team-files/*"]},{"Effect":"Deny","Action":"s3:PutObject","Resource":"arn:aws:s3:::team-files/denied*"}]}`), 200)
 }
 
-// share creates a file share and returns its ARN and its Path.
-func (h shareHost) share(settings string) (string, string) {
+// share creates a file share of the bucket, or of a prefix in it, and returns
+// its ARN and its Path.
+func (h shareHost) share(prefix, settings string) (string, string) {
 	h.t.Helper()
-	arn := h.gatewayCall("CreateNFSFileShare", `{"GatewayARN":"`+h.gateway+`","ClientToken":"token-`+fmt.Sprint(time.Now().UnixNano())+`","Role":"arn:aws:iam::000000000000:role/share","LocationARN":"arn:aws:s3:::team-files"`+settings+`}`, 200)["FileShareARN"].(string)
+	arn := h.gatewayCall("CreateNFSFileShare", `{"GatewayARN":"`+h.gateway+`","ClientToken":"token-`+fmt.Sprint(time.Now().UnixNano())+`","Role":"arn:aws:iam::000000000000:role/share","LocationARN":"arn:aws:s3:::team-files`+prefix+`"`+settings+`}`, 200)["FileShareARN"].(string)
 	info := h.gatewayCall("DescribeNFSFileShares", `{"FileShareARNList":["`+arn+`"]}`, 200)["NFSFileShareInfoList"].([]any)[0].(map[string]any)
 	return arn, info["Path"].(string)
 }
@@ -196,7 +225,7 @@ func startShares(t *testing.T, path string) shareHost {
 	h.aws(h.token, "iam", "2010-05-08", "Action=CreateRole&RoleName=share&AssumeRolePolicyDocument="+
 		url.QueryEscape(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"storagegateway.amazonaws.com"},"Action":"sts:AssumeRole"}]}`), 200)
 	h.role(allFiles)
-	h.s3("PUT", "/team-files", "", 200)
+	status(t, h.Server, "PUT", "/team-files", "", 200, map[string]string{"X-Simulator-Token": h.token})
 	return h
 }
 
@@ -204,7 +233,7 @@ func TestAFileShareServesNFSClients(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.sqlite")
 	h := startShares(t, path)
 	h.s3("PUT", "/team-files/docs/hello.txt", "from S3", 200)
-	arn, export := h.share("")
+	arn, export := h.share("", "")
 	if !regexp.MustCompile(`^/team-files-[0-9a-f]{32}$`).MatchString(export) {
 		t.Fatal(export)
 	}
@@ -263,7 +292,7 @@ func TestAFileShareServesNFSClients(t *testing.T) {
 	c.want(0, 14, docs, "draft.txt", root, "final.txt")
 	c.want(66, 13, root, "docs")
 	c.want(0, 12, docs, "hello.txt")
-	if names := c.names(root) + "|" + c.names(docs); names != ". .. docs final.txt|. .." || c.read(draft) != "FIRST" {
+	if names := c.names(root, 4096) + "|" + c.names(docs, 4096); names != ". .. docs final.txt|. .." || c.read(draft) != "FIRST" {
 		t.Fatal(names)
 	}
 	c.want(0, 13, root, "docs")
@@ -299,18 +328,6 @@ func TestAFileShareServesNFSClients(t *testing.T) {
 	if verifier := string(c.want(0, 21, draft, uint64(0), 0)[92:]); verifier == after || c.read(draft) != "saved" || h.s3("GET", "/team-files/final.txt", "", 200) != "saved" {
 		t.Fatal("uncommitted data outlives its connection")
 	}
-	greedy, refused := h.nfs(arn), 0
-	for i := range 17 {
-		status, _ := greedy.call(nfsProgram, 7, c.create(root, fmt.Sprint("big", i), 0o666), uint64(8<<20-1), 1, unstable, "x")
-		if status != 0 && status != 28 {
-			t.Fatal(status)
-		}
-		refused += status
-	}
-	if refused == 0 {
-		t.Fatal("uncommitted data can fill the memory")
-	}
-	greedy.Close()
 	if !stranger.ended() {
 		t.Fatal("a client that knows no Path counts as signed in")
 	}
@@ -334,19 +351,19 @@ func TestAFileShareServesNFSClients(t *testing.T) {
 	if !c.ended() || h.s3("GET", "/team-files/final.txt", "", 200) != "saved" {
 		t.Fatal("the connection outlives the share, or the objects do not")
 	}
-	arn, _ = h.share("")
+	arn, _ = h.share("", "")
 	h.nfs(arn).want(10001, 1, root)
 }
 
 func TestFileShareSettingsDecideOnNFSClients(t *testing.T) {
 	h := startShares(t, filepath.Join(t.TempDir(), "state.sqlite"))
 	h.s3("PUT", "/team-files/a", "1", 200)
-	arn, export := h.share(`,"ClientList":["10.0.0.0/8","192.168.0.1"]`)
+	arn, export := h.share("", `,"ClientList":["10.0.0.0/8","192.168.0.1"]`)
 	if status, _ := h.nfs(arn).call(mountProgram, 1, export); status != 13 {
 		t.Fatal("ClientList admits this computer", status)
 	}
 	h.gatewayCall("DeleteFileShare", `{"FileShareARN":"`+arn+`"}`, 200)
-	arn, export = h.share(`,"ClientList":["127.0.0.0/8"],"ReadOnly":true`)
+	arn, export = h.share("", `,"ClientList":["127.0.0.0/8"],"ReadOnly":true`)
 	c := h.nfs(arn)
 	root := c.mount(export)
 	a := c.lookup(root, "a")
@@ -374,4 +391,135 @@ func TestFileShareSettingsDecideOnNFSClients(t *testing.T) {
 		}
 	}
 	h.nfs(arn).want(0, 1, root)
+}
+
+// Uncommitted data becomes an object only on top of the object it changes.
+func TestUncommittedDataBelongsToOneObject(t *testing.T) {
+	h := startShares(t, filepath.Join(t.TempDir(), "state.sqlite"))
+	arn, export := h.share("", "")
+	c := h.nfs(arn)
+	root := c.mount(export)
+
+	// S3 replaces the object: clients see it at once, and nothing hides it.
+	h.s3("PUT", "/team-files/doc", "before", 200)
+	doc := c.lookup(root, "doc")
+	c.write(doc, "x", unstable)
+	h.s3("PUT", "/team-files/doc", "after", 200)
+	if c.read(doc) != "after" {
+		t.Fatal("uncommitted data hides a new object")
+	}
+	c.want(5, 7, doc, uint64(1), 1, unstable, "y")
+	c.want(5, 21, doc, uint64(0), 0)
+	if h.s3("GET", "/team-files/doc", "", 200) != "after" {
+		t.Fatal("COMMIT replaced an object that the client never saw")
+	}
+	c.write(doc, "A", fileSync)
+
+	// The name becomes a directory.
+	folder := c.create(root, "folder", 0o644)
+	c.write(folder, "data", unstable)
+	h.s3("PUT", "/team-files/folder/", "", 200)
+	c.want(5, 21, folder, uint64(0), 0)
+	if h.s3("GET", "/team-files/folder/", "", 200) != "" {
+		t.Fatal("COMMIT stored a file in a folder object")
+	}
+
+	// Another user makes a file with the name of one that S3 deleted.
+	private := c.create(root, "private", 0o600)
+	c.write(private, "secret", unstable)
+	h.s3("DELETE", "/team-files/private", "", 204)
+	other := h.nfs(arn)
+	other.uid = 2000
+	if fresh := other.create(root, "private", 0o600); other.read(fresh) != "" || fresh == private {
+		t.Fatal("a new file has the data of the deleted one")
+	}
+	c.want(70, 21, private, uint64(0), 0)
+
+	// A full memory refuses each WRITE, small or large, and keeps the rest.
+	big, refused := []string{}, 0
+	for i := 0; refused == 0 && i < 17; i++ {
+		big = append(big, c.create(root, fmt.Sprint("big", i), 0o666))
+		refused, _ = c.call(nfsProgram, 7, big[i], uint64(8<<20-1), 1, unstable, "x")
+	}
+	for _, size := range []int{1 << 10, 60 << 10, 65 << 10, 256 << 10} {
+		for _, how := range []int{unstable, fileSync} {
+			if status, _ := c.call(nfsProgram, 7, big[len(big)-1], uint64(8<<20-size), size, how, strings.Repeat("x", size)); refused != 28 || status != 28 && (how == unstable || status != 0 || size > 60<<10) {
+				t.Fatal(refused, size, how, status)
+			}
+		}
+	}
+	c.want(0, 21, big[0], uint64(0), 0)
+	if len(h.s3("GET", "/team-files/big0", "", 200)) != 8<<20 {
+		t.Fatal("a refused WRITE lost the data of another file")
+	}
+}
+
+func TestNFSClientsKeepWhatS3Has(t *testing.T) {
+	h := startShares(t, filepath.Join(t.TempDir(), "state.sqlite"))
+	h.s3("PUT", "/team-files/in/kept", "1", 200)
+	h.s3("PUT", "/team-files/in/marker/", "content", 200)
+	h.s3("PUT", "/team-files/in/implied/x", "", 200)
+	for i := range 1001 {
+		h.s3("PUT", fmt.Sprint("/team-files/in/many/", i), "", 200)
+	}
+	arn, export := h.share("/in/", `,"FileShareName":"in","Squash":"AllSquash","NFSFileShareDefaults":{"FileMode":"0666","DirectoryMode":"0777","GroupId":65534,"OwnerId":65534}`)
+	c := h.nfs(arn)
+	root := c.mount(export)
+	if names := c.names(root, 4096); names != ". .. implied kept many marker" {
+		t.Fatal(names)
+	}
+	marker := c.lookup(root, "marker")
+	c.want(0, 2, marker, 1, 0o755, 0, 0, 0, 0, 0, 0) // chmod
+	if h.s3("GET", "/team-files/in/marker/", "", 200) != "content" || !h.madeInS3("/team-files/in/marker/") {
+		t.Fatal("SETATTR changed the folder object")
+	}
+	kept := c.lookup(root, "kept")
+	c.write(kept, "2", fileSync)
+	c.want(0, 7, kept, uint64(1000), 0, fileSync, "")
+	if h.s3("GET", "/team-files/in/kept", "", 200) != "2" || !h.madeInS3("/team-files/in/kept") {
+		t.Fatal("WRITE changed more than the data")
+	}
+	c.write(kept, "3", unstable)
+	committed := string(c.want(0, 21, kept, uint64(0), 0)[84:92])
+	if _, _, ctime := c.attributes(kept); ctime != committed {
+		t.Fatal("COMMIT returns attributes that nobody else sees")
+	}
+
+	// Guards and verifiers decide, and the same call runs only once.
+	c.want(10002, 2, kept, 1, 0o600, 0, 0, 0, 0, 0, 1, 0, 0)
+	c.want(0, 8, root, "once", 2, uint64(1))
+	c.want(0, 8, root, "once", 2, uint64(1))
+	c.want(17, 8, root, "once", 2, uint64(2))
+	if uid, _, _ := c.attributes(c.lookup(root, "once")); uid != 65534 {
+		t.Fatal("AllSquash left user", uid)
+	}
+	c.want(0, 12, root, "once")
+	again := h.nfs(arn)
+	again.xid = c.xid - 1
+	again.want(0, 12, root, "once")
+	again.want(2, 12, root, "once")
+
+	// Moving the last file out of a directory keeps the directory.
+	implied := c.lookup(root, "implied")
+	c.want(0, 14, implied, "x", root, "y")
+	c.attributes(implied)
+	many := c.lookup(root, "many")
+	for _, count := range []int{64 << 10, 4096} {
+		if n := len(strings.Fields(c.names(many, count))); n != 1003 {
+			t.Fatal("READDIR lists", n)
+		}
+	}
+	c.want(18, 14, root, "many", root, "more")
+	h.gatewayCall("DeleteFileShare", `{"FileShareARN":"`+arn+`"}`, 200)
+
+	arn, export = h.share("", `,"Squash":"NoSquash"`)
+	c = h.nfs(arn)
+	root = c.mount(export)
+	c.create(root, "a", 0o600)
+	c.want(13, 14, root, "a", root, "denied")
+	c.want(0, 9, root, "tmp", 1, 0o1777, 0, 0, 0, 0, 0)
+	tmp := c.lookup(root, "tmp")
+	c.create(tmp, "mine", 0o666)
+	c.uid = 2000
+	c.want(13, 12, tmp, "mine") // the sticky bit
 }

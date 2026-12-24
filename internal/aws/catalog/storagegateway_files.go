@@ -57,12 +57,14 @@ BEGIN DELETE FROM aws_storagegateway_files WHERE owner=OLD.seq; END;`
 var (
 	ErrStorageGatewayRole   = errors.New("the role of the file share cannot be assumed by Storage Gateway")
 	ErrStorageGatewayBucket = errors.New("the bucket of the file share does not exist")
+	ErrStorageGatewayObject = errors.New("the object has no room for the attributes of a file")
 )
 
 // StorageGatewayObject is an object without its data. Metadata is the
 // user-defined metadata.
 type StorageGatewayObject struct {
 	Size     int64
+	ETag     string
 	Modified time.Time
 	Metadata map[string]string
 }
@@ -87,7 +89,8 @@ type StorageGatewayObjects struct {
 	Stat func(ctx context.Context, tx *sql.Tx, bucket, key string) (StorageGatewayObject, bool, error)
 	Read func(ctx context.Context, tx *sql.Tx, bucket, key string, offset, count int64) ([]byte, error)
 	// Write and Delete return an *ObjectRefusal when a limit of the store
-	// refuses the change.
+	// refuses the change, and Write ErrStorageGatewayObject when the metadata
+	// is too long.
 	Write  func(ctx context.Context, tx *sql.Tx, w StorageGatewayWrite) error
 	Delete func(ctx context.Context, tx *sql.Tx, bucket, key string) error
 	// Free returns how many bytes and objects the store still takes.
@@ -98,8 +101,9 @@ type StorageGatewayObjects struct {
 // their clients wrote and did not commit yet.
 type StorageGatewayFiles struct {
 	StorageGatewayObjects
-	mu     sync.Mutex
-	shares map[int64]*sgwOpenShare // by sequence number, while clients are connected
+	mu      sync.Mutex
+	shares  map[int64]*sgwOpenShare // by sequence number, while clients are connected
+	replies nfsReplies
 }
 
 func NewStorageGatewayFiles(objects StorageGatewayObjects) *StorageGatewayFiles {
@@ -108,7 +112,7 @@ func NewStorageGatewayFiles(objects StorageGatewayObjects) *StorageGatewayFiles 
 
 type sgwOpenShare struct {
 	clients int        // guarded by StorageGatewayFiles.mu
-	mu      sync.Mutex // held during each operation
+	mu      sync.Mutex // held during each call
 	pending map[int64]sgwPending
 	// verifier changes when pending data is lost, which tells the clients to
 	// write it again.
@@ -118,9 +122,11 @@ type sgwOpenShare struct {
 // sgwPending is a file with uncommitted data. It counts for the connection
 // that wrote to it last, and is lost when that connection ends: a client that
 // did not commit may have been stopped in the middle of the file, which must
-// not become an object.
+// not become an object. base is the ETag of the object that the data changes:
+// it is never stored over another one.
 type sgwPending struct {
 	data []byte
+	base string
 	at   time.Time
 	by   *sgwSession
 }
@@ -256,10 +262,9 @@ type sgwTx struct {
 
 // run executes one operation after it read the share, its gateway and its role
 // again. Pending data only changes with the transaction: a file whose data
-// could not be stored loses it, and the verifier tells the clients.
+// could not be stored loses it, and the verifier tells the clients. The caller
+// holds s.open.mu.
 func (s *sgwSession) run(user nfsUser, operation func(*sgwTx) error) error {
-	s.open.mu.Lock()
-	defer s.open.mu.Unlock()
 	t := &sgwTx{sgwSession: s, StorageGatewayFiles: s.client.e.cfg.StorageGatewayFiles, now: time.Now(), rows: -1}
 	err := s.client.owned(s.share, func(tx *sql.Tx, share row) error {
 		gw, err := findARN(tx, sgwModel, share.Parent)
@@ -325,7 +330,9 @@ type sgwFile struct {
 	id, parent          int64
 	path                string // below the root of the share, which is ""
 	dir, stored         bool   // stored: an object of its own exists
+	overtaken           bool   // S3 replaced the object that the pending data changes
 	size                int64
+	etag                string
 	mode, uid, gid      uint32
 	atime, mtime, ctime time.Time
 	names               map[string]bool // in a directory, true for directories
@@ -399,7 +406,7 @@ func (t *sgwTx) stat(f *sgwFile) (*sgwFile, error) {
 	if !t.allows("s3:GetObject", "arn:aws:s3:::"+t.bucket+"/"+key) {
 		return nil, nfsAccess // its metadata
 	}
-	f.stored, f.size, f.ctime = true, object.Size, object.Modified
+	f.stored, f.size, f.etag, f.ctime = true, object.Size, object.ETag, object.Modified
 	sgwNumber(object.Metadata["file-permissions"], 8, &f.mode)
 	f.mode &= 0o7777 // without the type
 	sgwNumber(object.Metadata["file-owner"], 10, &f.uid)
@@ -452,8 +459,10 @@ func (f *sgwFile) metadata() map[string]string {
 // which the simulator noticed, also of a change that was made in S3 directly.
 func (t *sgwTx) identify(f *sgwFile, id, parent int64) error {
 	f.id, f.parent = id, parent
+	p, held := t.open.pending[id]
+	f.overtaken = held && (f.dir || p.base != f.etag)
 	if !f.dir {
-		if p, held := t.open.pending[id]; held {
+		if held && !f.overtaken {
 			f.size, f.mtime, f.ctime = int64(len(p.data)), p.at, p.at
 		}
 		return nil
@@ -627,20 +636,18 @@ func (t *sgwTx) entries(dir *sgwFile) (entries []sgwEntry, complete bool, err er
 // content returns all data of a file.
 func (t *sgwTx) content(f *sgwFile) ([]byte, error) { return t.read(f, 0, core.MaxObjectBytes) }
 
-// read returns data that is pending, or else stored.
+// read returns data that is pending, or else stored. A folder object can have
+// data as well.
 func (t *sgwTx) read(f *sgwFile, offset, count int64) ([]byte, error) {
-	if f.dir {
-		return nil, nfsIsDirectory
-	}
 	offset = min(offset, f.size)
 	count = min(count, f.size-offset)
-	if p, held := t.open.pending[f.id]; held {
+	if p, held := t.open.pending[f.id]; held && !f.overtaken {
 		return p.data[offset : offset+count], nil
 	}
 	if count == 0 {
 		return nil, nil
 	}
-	key := t.key(f.path, false)
+	key := t.key(f.path, f.dir)
 	if err := t.allow("s3:GetObject", key); err != nil {
 		return nil, err
 	}
@@ -655,6 +662,9 @@ func (t *sgwTx) put(f *sgwFile, data []byte) error {
 		return nfsNameTooLong
 	}
 	t.settled = append(t.settled, f.id)
+	if f.overtaken {
+		return nfsIO
+	}
 	if err := t.allow("s3:PutObject", key); err != nil {
 		return err
 	}
@@ -666,7 +676,7 @@ func (t *sgwTx) put(f *sgwFile, data []byte) error {
 		return err
 	}
 	object, _, err := t.Stat(t.ctx, t.tx, t.bucket, key)
-	f.stored, f.size, f.ctime = true, object.Size, object.Modified
+	f.stored, f.size, f.etag, f.ctime = true, object.Size, object.ETag, object.Modified
 	return err
 }
 
@@ -703,19 +713,22 @@ func (t *sgwTx) write(f *sgwFile, offset uint64, data []byte, stable bool) error
 	if f.dir {
 		return nfsIsDirectory
 	}
+	if err := t.allow("s3:PutObject", t.key(f.path, false)); err != nil || len(data) == 0 {
+		return err
+	}
+	if f.overtaken {
+		return nfsIO // and so does the COMMIT, which ends the data
+	}
 	end := offset + uint64(len(data))
 	if offset > core.MaxObjectBytes || end > core.MaxObjectBytes {
 		return nfsFileTooLarge
-	}
-	if err := t.allow("s3:PutObject", t.key(f.path, false)); err != nil {
-		return err
 	}
 	content, err := t.content(f)
 	if err != nil {
 		return err
 	}
 	content = sgwResize(content, max(f.size, int64(end)))
-	more := sgwPending{content, t.now, t.sgwSession}
+	more := sgwPending{content, f.etag, t.now, t.sgwSession}
 	if !stable {
 		kept := more.cost()
 		if former := t.open.pending[f.id]; former.by == t.sgwSession {
@@ -734,18 +747,17 @@ func (t *sgwTx) write(f *sgwFile, offset uint64, data []byte, stable bool) error
 	return nil
 }
 
-// commit stores the pending data of a file.
-func (t *sgwTx) commit(id int64) error {
+// commit stores the pending data of a file and returns the file.
+func (t *sgwTx) commit(id int64) (*sgwFile, error) {
 	p, held := t.open.pending[id]
-	if !held {
-		return nil
+	if held {
+		t.settled = append(t.settled, id)
 	}
-	t.settled = append(t.settled, id)
 	f, err := t.file(id)
-	if err != nil {
-		return err
+	if err != nil || !held {
+		return f, err
 	}
-	return t.put(f, p.data)
+	return f, t.put(f, p.data)
 }
 
 func sgwResize(data []byte, size int64) []byte {
@@ -802,6 +814,13 @@ func (t *sgwTx) remove(f *sgwFile) error {
 	}
 	t.settled = append(t.settled, f.id)
 	return exactlyOne(t.tx.Exec("DELETE FROM aws_storagegateway_files WHERE id=?", f.id))
+}
+
+// vacate ends the row of a name that a new file takes. One can be left of a
+// file that was deleted in S3 directly, with uncommitted data of its own.
+func (t *sgwTx) vacate(dir int64, name string) error {
+	_, err := t.tx.Exec("DELETE FROM aws_storagegateway_files WHERE owner=? AND coalesce(parent,0)=? AND name=?", t.share.Seq, dir, name)
+	return err
 }
 
 // retain gives a directory that lost its last object a folder object. Without
@@ -868,8 +887,7 @@ func (t *sgwTx) rename(from *sgwFile, name string, to *sgwFile, newName string) 
 			return err
 		}
 	}
-	// A row can be left of a file that was deleted in S3 directly.
-	if _, err := t.tx.Exec("DELETE FROM aws_storagegateway_files WHERE owner=? AND coalesce(parent,0)=? AND name=?", t.share.Seq, to.id, newName); err != nil {
+	if err := t.vacate(to.id, newName); err != nil {
 		return err
 	}
 	if err := exactlyOne(t.tx.Exec("UPDATE aws_storagegateway_files SET parent=?, name=? WHERE id=?", to.id, newName, f.id)); err != nil {

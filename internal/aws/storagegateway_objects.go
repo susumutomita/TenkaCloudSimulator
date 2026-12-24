@@ -68,22 +68,22 @@ func storageGatewayKeys(ctx context.Context, tx *sql.Tx, bucket, prefix string, 
 
 // storageGatewayCurrent reads an object without its data. An object that an
 // older release stored has no version yet, and so no attributes.
-func storageGatewayCurrent(ctx context.Context, tx *sql.Tx, bucket, key string) (size int64, modified, contentType string, attributes s3Attributes, err error) {
+func storageGatewayCurrent(ctx context.Context, tx *sql.Tx, bucket, key string) (size int64, etag, modified, contentType string, attributes s3Attributes, err error) {
 	var saved string
-	err = tx.QueryRowContext(ctx, `SELECT length(data),modified,content_type,coalesce((SELECT attributes FROM aws_s3_versions v WHERE v.bucket=o.bucket AND v.key=o.key ORDER BY seq DESC LIMIT 1),'{}')
- FROM objects o WHERE bucket=? AND key=?`, bucket, key).Scan(&size, &modified, &contentType, &saved)
+	err = tx.QueryRowContext(ctx, `SELECT length(data),etag,modified,content_type,coalesce((SELECT attributes FROM aws_s3_versions v WHERE v.bucket=o.bucket AND v.key=o.key ORDER BY seq DESC LIMIT 1),'{}')
+ FROM objects o WHERE bucket=? AND key=?`, bucket, key).Scan(&size, &etag, &modified, &contentType, &saved)
 	if err == nil {
 		attributes, err = s3LoadAttributes(saved)
 	}
-	return size, modified, contentType, attributes, err
+	return size, etag, modified, contentType, attributes, err
 }
 
 func storageGatewayStat(ctx context.Context, tx *sql.Tx, bucket, key string) (catalog.StorageGatewayObject, bool, error) {
-	size, modified, _, attributes, err := storageGatewayCurrent(ctx, tx, bucket, key)
+	size, etag, modified, _, attributes, err := storageGatewayCurrent(ctx, tx, bucket, key)
 	if errors.Is(err, sql.ErrNoRows) {
 		return catalog.StorageGatewayObject{}, false, nil
 	}
-	o := catalog.StorageGatewayObject{Size: size, Metadata: attributes.User}
+	o := catalog.StorageGatewayObject{Size: size, ETag: etag, Metadata: attributes.User}
 	if err == nil {
 		o.Modified, err = time.Parse(time.RFC3339Nano, modified)
 	}
@@ -100,7 +100,7 @@ func storageGatewayWrite(ctx context.Context, tx *sql.Tx, w catalog.StorageGatew
 	write := s3Write{ContentType: w.ContentType, ETag: s3BodyETag(w.Data), Class: w.Class, Data: w.Data}
 	if w.From != "" {
 		var err error
-		if _, _, write.ContentType, write.Attributes, err = storageGatewayCurrent(ctx, tx, w.Bucket, w.From); err != nil {
+		if _, _, _, write.ContentType, write.Attributes, err = storageGatewayCurrent(ctx, tx, w.Bucket, w.From); err != nil {
 			return err
 		}
 		write.Attributes.Checksum = nil // of the data that is replaced
@@ -113,8 +113,11 @@ func storageGatewayWrite(ctx context.Context, tx *sql.Tx, w catalog.StorageGatew
 	for name, value := range write.Attributes.User {
 		metadata += len(name) + len(value)
 	}
-	if !validS3Key(w.Key) || len(w.Data) > core.MaxObjectBytes || metadata > s3MetadataBytes {
-		return &catalog.ObjectRefusal{Message: "An object needs a printable UTF-8 key of at most 1024 bytes and holds at most 8 MiB and 2 KB of metadata."}
+	if metadata > s3MetadataBytes {
+		return catalog.ErrStorageGatewayObject
+	}
+	if !validS3Key(w.Key) || len(w.Data) > core.MaxObjectBytes {
+		return &catalog.ObjectRefusal{Message: "An object needs a printable UTF-8 key of at most 1024 bytes and holds at most 8 MiB."}
 	}
 	_, err := s3WriteTx(&s3RequestTx{Tx: tx, context: ctx}, w.Bucket, w.Key, write)
 	return storageGatewayRefusal(err)

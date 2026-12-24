@@ -1,10 +1,13 @@
 package catalog
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
+	"time"
 )
 
 func sgwShareInput(gw, token, bucket string) map[string]any {
@@ -160,4 +163,24 @@ func TestStorageGatewayBarcodeRecordIsBoundedPerRegion(t *testing.T) {
 	tokyo := h.sgwActivateIn("ap-northeast-1", "VTL", nil)
 	expect(t, h.sgwIn("ap-northeast-1", "AddCache", map[string]any{"GatewayARN": tokyo, "DiskIds": []any{sgwDiskLayout[0]["DiskId"]}}), 200, "")
 	expect(t, h.sgwIn("ap-northeast-1", "CreateTapeWithBarcode", map[string]any{"GatewayARN": tokyo, "TapeSizeInBytes": sgwTapeMin, "TapeBarcode": "FULL01"}), 200, "")
+}
+
+func TestAFileShareOperationEndsWithItsTime(t *testing.T) {
+	late := &portClient{ctx: context.Background(), until: time.Now().Add(-time.Second)}
+	op := &sgwTx{sgwSession: &sgwSession{client: late}}
+	if _, err := op.find(""); err != nfsTryLater || op.allow("s3:GetObject", "") != nfsTryLater {
+		t.Fatal("an operation goes on after its time", err)
+	}
+}
+
+func TestAFullMemoryLeavesTheHeadOfACall(t *testing.T) {
+	large := bytes.Repeat([]byte("x"), 5000)
+	in := io.MultiReader(strings.NewReader("\x00\x00\x13\x88"), bytes.NewReader(large), strings.NewReader("\x80\x00\x13\x88"), bytes.NewReader(large), strings.NewReader("\x80\x00\x00\x05small"))
+	full := func(int64) bool { return false }
+	if record, whole, err := rpcCall(in, full); len(record) != rpcHead || whole || err != nil {
+		t.Fatal(len(record), whole, err)
+	}
+	if record, whole, err := rpcCall(in, full); string(record) != "small" || !whole || err != nil {
+		t.Fatal(string(record), whole, err)
+	}
 }

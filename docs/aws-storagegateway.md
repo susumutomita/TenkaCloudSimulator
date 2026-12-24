@@ -61,7 +61,7 @@ nfs-ls "nfs://127.0.0.1PATH?nfsport=PORT&mountport=PORT&version=3"   # libnfs-ut
 
 ### Who can connect
 
-NFS version 3 has no sign-in: a client names any user it likes. On AWS the network decides who reaches a gateway. Here the random part of `Path` decides, which AWS does not have. **Treat `Path` like a password.** Only an identity that may call `storagegateway:DescribeNFSFileShares` on the share can read it, and the simulator chooses it once, when it creates the share.
+NFS version 3 has no sign-in: a client names any user it likes. On AWS the network decides who reaches a gateway. Here the random part of `Path` decides, which AWS does not have. **Treat `Path` like a password.** A mount shows it to every user of the same computer: `mount` has it on its command line, where the process list shows it, and `/proc/mounts` lists it. Only an identity that may call `storagegateway:DescribeNFSFileShares` on the share can read it, and the simulator chooses it once, when it creates the share.
 
 - MOUNT accepts the exact `Path` only. Everything else, a directory below the share included, answers `MNT3ERR_ACCES`. EXPORT and DUMP return empty lists.
 - Each file handle carries a code that only this share can compute. A handle that the share did not give out is `NFS3ERR_BADHANDLE`. Handles stay valid over a restart.
@@ -76,26 +76,26 @@ The share reads and writes S3 with its `Role`. The simulator checks for each NFS
 | Procedure | Behavior |
 | --- | --- |
 | GETATTR, LOOKUP, ACCESS, READ, READDIR, READDIRPLUS, FSSTAT, FSINFO, PATHCONF | Served. |
-| WRITE, COMMIT | An `UNSTABLE` write is held in memory, where all clients see it, and COMMIT stores the whole file as one S3 object. `DATA_SYNC` and `FILE_SYNC` store it at once. |
+| WRITE, COMMIT | An `UNSTABLE` write is held in memory, where all clients see it, and COMMIT stores the whole file as one S3 object. `DATA_SYNC` and `FILE_SYNC` store it at once. When S3 replaced the object meanwhile, clients read the new one, and changes to the file fail with `NFS3ERR_IO` and leave it as it is, until the failed COMMIT ends the old data. When S3 deleted the object, they fail with `NFS3ERR_STALE`. |
 | CREATE, MKDIR, REMOVE, RMDIR | Served, with all three CREATE modes. A directory is a folder object whose key ends with `/`. |
 | SETATTR | Size, mode, owner, group and times. Only root changes the owner. The attributes of the root directory are the defaults of the share and do not change (`NFS3ERR_PERM`). |
-| RENAME | Copies the object to its new key and deletes the old one, in one transaction. A directory with more than 200 objects or 16 MiB, or one that takes longer than two seconds, answers `NFS3ERR_XDEV`, after which `mv` copies the files one by one. |
+| RENAME | Copies the object to its new key and deletes the old one, in one transaction, so the local S3 needs room for both (`NFS3ERR_NOSPC`). The content type stays: a file made as `page.tmp` and renamed to `page.html` is no `text/html`. A directory with more than 200 objects or 16 MiB, or one that takes longer than two seconds, answers `NFS3ERR_XDEV`, after which `mv` copies the files one by one. |
 | READLINK, SYMLINK, LINK, MKNOD | `NFS3ERR_NOTSUPP`. A gateway [supports no links](https://aws.amazon.com/storagegateway/faqs/) either. |
 | NLM locks, NFS version 4.1, UDP, port mapper, Kerberos | Not served. |
 
-Permissions, owner and times are stored in the object's user metadata as `file-permissions`, `file-owner`, `file-group`, `file-mtime` and `file-atime`. AWS says that a gateway keeps them in metadata but not under which names; these are the names of [DataSync](https://docs.aws.amazon.com/datasync/latest/userguide/metadata-copied.html), which calls its metadata interoperable with file gateways, as [FSx for Lustre](https://docs.aws.amazon.com/fsx/latest/LustreGuide/posix-metadata-support.html) lists them. An object without them has the defaults of the share.
+Permissions, owner and times are stored in the object's user metadata as `file-permissions`, `file-owner`, `file-group`, `file-mtime` and `file-atime`. AWS says that a gateway keeps them in metadata but not under which names; these are the names of [DataSync](https://docs.aws.amazon.com/datasync/latest/userguide/metadata-copied.html), which calls its metadata interoperable with file gateways, as [FSx for Lustre](https://docs.aws.amazon.com/fsx/latest/LustreGuide/posix-metadata-support.html) lists them. An object without them has the defaults of the share. An object whose own metadata leaves no room for them in the 2 KB of S3 cannot be changed (`NFS3ERR_IO`).
 
 ### Differences from a gateway on AWS
 
 - There is no cache. A change made in S3 is visible to clients at once, while AWS needs RefreshCache or a cache refresh time. `CacheAttributes` is stored and has no effect.
 - Data is in S3 when COMMIT returns; AWS uploads it later. What a connection did not commit is lost when it ends, so that a program that stops in the middle of a file leaves no half object. The write verifier then changes, which tells a client that is still there, such as a mount that connects again, to write the data once more.
-- `DefaultStorageClass` `S3_INTELLIGENT_TIERING` applies. The local S3 has no `STANDARD_IA` and `ONEZONE_IA`, so objects of such a share are stored as `STANDARD`.
+- `DefaultStorageClass` `S3_INTELLIGENT_TIERING` applies. The local S3 has no `STANDARD_IA` and `ONEZONE_IA`, so objects of such a share are stored as `STANDARD`. Each change stores the object in the class of the share, also when it had another one.
 - `ObjectACL`, `KMSKey` and `EncryptionType`, `RequesterPays`, `NotificationPolicy`, `VPCEndpointDNSName`, `BucketRegion` and `AuditDestinationARN` are stored and have no effect on objects.
 - `GuessMIMETypeEnabled` knows about 20 common file extensions; other files are `application/octet-stream`.
 - The set-user-ID and set-group-ID bits are stored and have no effect.
 - Several clients that write one file at the same time overwrite each other, as on AWS.
 
-Limits: a file holds 8 MiB (`NFS3ERR_FBIG`), the limit of a local S3 object, a path 1,024 and a name 255 bytes (documented). The simulator's own limits are 256 KiB per READ and WRITE, 64 KiB per directory reply and 50,000 names per share. A full local S3 answers `NFS3ERR_NOSPC`, and so does a write when the clients of all local ports together keep 128 MiB in memory. An operation that takes longer than two seconds is undone and answers `NFS3ERR_JUKEBOX`, after which a client tries again. An object whose name cannot be a file name, such as one with an empty part or a control character, is not listed.
+Limits: a file holds 8 MiB (`NFS3ERR_FBIG`), the limit of a local S3 object, a path 1,024 and a name 255 bytes (documented). The simulator's own limits are 256 KiB per READ and WRITE, 64 KiB per directory reply and 50,000 names per share. A full local S3 answers `NFS3ERR_NOSPC`, and so does a write when the clients of all local ports together keep 128 MiB in memory; what was written before stays. An operation that takes longer than two seconds is undone and answers `NFS3ERR_JUKEBOX`, after which a client tries again, and so does a READ that finds the memory full. A change that a client sends again within two minutes, with the same transaction ID, gets the first reply and does not run twice; the simulator remembers the last 1,000 changes, until it stops. An object whose name cannot be a file name, such as one with an empty part or a control character, is not listed.
 
 ## Errors
 

@@ -43978,13 +43978,18 @@
       ],
       "format": "esm"
     },
+    "src/local-ports.mjs": {
+      "bytes": 308,
+      "imports": [],
+      "format": "esm"
+    },
     "src/storagegateway.mjs": {
-      "bytes": 4899,
+      "bytes": 4771,
       "imports": [],
       "format": "esm"
     },
     "src/storagegateway.jsx": {
-      "bytes": 19971,
+      "bytes": 19829,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -44055,6 +44060,11 @@
           "path": "node_modules/@cloudscape-design/components/table/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/table"
+        },
+        {
+          "path": "src/local-ports.mjs",
+          "kind": "import-statement",
+          "original": "./local-ports.mjs"
         },
         {
           "path": "src/selectable-table.jsx",
@@ -63220,7 +63230,7 @@
           "bytesInOutput": 3609
         },
         "src/storagegateway.jsx": {
-          "bytesInOutput": 16441
+          "bytesInOutput": 16395
         },
         "node_modules/@cloudscape-design/components/copy-to-clipboard/index.js": {
           "bytesInOutput": 311
@@ -63240,8 +63250,11 @@
         "node_modules/@cloudscape-design/components/copy-to-clipboard/test-classes/styles.css.js": {
           "bytesInOutput": 148
         },
+        "src/local-ports.mjs": {
+          "bytesInOutput": 117
+        },
         "src/storagegateway.mjs": {
-          "bytesInOutput": 2201
+          "bytesInOutput": 2164
         },
         "src/a2i-human-loops.jsx": {
           "bytesInOutput": 9008
@@ -64312,7 +64325,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5417806
+      "bytes": 5417840
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
