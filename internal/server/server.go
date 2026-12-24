@@ -295,6 +295,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.A2IOutput = aws.LocalA2IOutput
 	catalogConfig.FleetWise = aws.LocalFleetWise
 	catalogConfig.GrafanaRole = aws.LocalGrafanaRole
+	catalogConfig.SecurityLake = aws.LocalSecurityLake
 	// The gateway that runs functions is composed after the catalog.
 	var gateway *aws.Gateway
 	catalogConfig.LatticeLambda = aws.LatticeLambda(func() *aws.Gateway { return gateway })
@@ -608,6 +609,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 			catalogEngine.RunPipes(healthContext)
 		}
 	}()
+	lakeDone := make(chan struct{})
+	go func() { defer close(lakeDone); catalogEngine.RunSecurityLake(healthContext) }()
 	scalingDone := make(chan struct{})
 	go func() { defer close(scalingDone); applicationScaling.Run(healthContext) }()
 	batchDone := make(chan struct{})
@@ -640,6 +643,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		<-discoveryDone
 		<-mediaConvertDone
 		<-pipesDone
+		<-lakeDone
 		<-scalingDone
 		<-batchDone
 		<-dataflowDone

@@ -99,12 +99,20 @@ func (s *SQSStore) CreateQueue(region string, q SQSQueue) (SQSQueue, error) {
 		return SQSQueue{}, err
 	}
 	defer tx.Rollback()
+	created, err := sqsCreateQueueTx(tx, region, q)
+	if err != nil {
+		return SQSQueue{}, err
+	}
+	return created, tx.Commit()
+}
+
+func sqsCreateQueueTx(tx *sql.Tx, region string, q SQSQueue) (SQSQueue, error) {
 	existing, err := scanQueue(tx.QueryRow(sqsQueueSelect+" AND q.name=?", region, q.Name))
 	if err == nil {
 		if existing.VisibilityTimeout != q.VisibilityTimeout || existing.DelaySeconds != q.DelaySeconds || existing.RetentionSeconds != q.RetentionSeconds || existing.Redrive != q.Redrive {
 			return SQSQueue{}, sqsFailure{"QueueNameExists", "A queue with this name already exists with different attributes."}
 		}
-		return existing, tx.Commit()
+		return existing, nil
 	}
 	if err != sql.ErrNoRows {
 		return SQSQueue{}, err
@@ -136,7 +144,7 @@ func (s *SQSStore) CreateQueue(region string, q SQSQueue) (SQSQueue, error) {
 			return SQSQueue{}, err
 		}
 	}
-	return q, tx.Commit()
+	return q, nil
 }
 
 const sqsQueueSelect = `SELECT q.region,q.name,q.created,q.visibility_timeout,q.delay_seconds,q.retention_seconds,COALESCE(r.dead_letter_queue,''),COALESCE(r.max_receive_count,0)
@@ -181,6 +189,13 @@ func (s *SQSStore) DeleteQueue(region, name string) error {
 		return err
 	}
 	defer tx.Rollback()
+	if err = sqsDeleteQueueTx(tx, region, name); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func sqsDeleteQueueTx(tx *sql.Tx, region, name string) error {
 	r, err := tx.Exec("DELETE FROM aws_sqs_queues WHERE region=? AND name=?", region, name)
 	if err != nil {
 		return err
@@ -195,10 +210,8 @@ func (s *SQSStore) DeleteQueue(region, name string) error {
 	if affected != 1 {
 		return errors.New("SQS queue deletion did not affect exactly one queue")
 	}
-	if _, err = tx.Exec("DELETE FROM aws_sqs_messages WHERE region=? AND queue=?", region, name); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err = tx.Exec("DELETE FROM aws_sqs_messages WHERE region=? AND queue=?", region, name)
+	return err
 }
 
 // sqsQueueTx and purgeExpiredTx keep parent admission, expiry cleanup and the

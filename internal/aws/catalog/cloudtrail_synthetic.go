@@ -74,7 +74,7 @@ var (
 // own, so they and recorded events never push each other out. LookupEvents
 // returns them, each
 // saying that it is synthetic. The services that draw conclusions from the
-// history (GuardDuty, Detective and Audit Manager) read recorded events only.
+// history (GuardDuty, Detective, Audit Manager and Security Lake) read recorded events only.
 func (e *Engine) SupplyCloudTrailEvents(ctx context.Context, set CloudTrailSyntheticEvents) (done CloudTrailSyntheticResult, err error) {
 	if !set.Synthetic {
 		return done, controlRefusal(http.StatusBadRequest, "synthetic must be true: supply only made-up events that describe no real account, person or host.")

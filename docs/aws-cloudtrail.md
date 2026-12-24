@@ -61,7 +61,7 @@ An investigation exercise starts with events from before the player arrives: pas
 - `sourceIPAddress` must be an address reserved for documentation ([RFC 5737](https://www.rfc-editor.org/rfc/rfc5737), [RFC 3849](https://www.rfc-editor.org/rfc/rfc3849)), so no real host is named.
 - `eventTime` is in whole seconds, not in the future and at most 90 days ago. `readOnly`, `requestParameters`, `responseElements` and `resources` are optional. The two parameter members are JSON objects, stored with their values unchanged and not checked against AWS, so leave secrets out.
 - One request takes at most 50 events and 64 KiB. A refusal names the event that is wrong and stores none of the request. The response lists the event IDs in the order of the request. Sending the same request again adds the events again.
-- Only `LookupEvents` and the console page return supplied events. Amazon GuardDuty, Amazon Detective and AWS Audit Manager draw conclusions from recorded events only, so a supplied event neither makes nor hides a finding, an indicator or evidence.
+- Only `LookupEvents` and the console page return supplied events. Amazon GuardDuty, Amazon Detective, AWS Audit Manager and Amazon Security Lake read recorded events only, so a supplied event neither makes nor hides a finding, an indicator, evidence or a data lake record.
 
 ## LookupEvents
 

@@ -113,13 +113,14 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 	}
 	handoff := (r.URL.Path == "/_simulator/v1/console-handoffs" || r.URL.Path == "/_simulator/v1/terminal-handoffs") && s.service == "sts"
 	lambdaREST := s.service == "lambda"
-	if secret == "" || r.URL.RawPath != "" || r.URL.User != nil {
-		return fail()
-	}
 	// A native Lambda route keeps the existing function REST paths and limits.
 	routed := routes.enabled(s.service) && s.key == "TCSIMOPERATOR" && !lambdaREST
 	query := ""
 	nativeS3 := s.service == "s3" && !routed
+	// nativeSignedS3Request checks the encoding of an object path itself.
+	if secret == "" || r.URL.RawPath != "" && !nativeS3 || r.URL.User != nil {
+		return fail()
+	}
 	switch {
 	case routed:
 		var ok bool
