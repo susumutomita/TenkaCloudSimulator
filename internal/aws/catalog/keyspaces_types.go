@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"crypto/rand"
+	"database/sql"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
@@ -49,8 +50,9 @@ type cqlType struct {
 	name     string // a scalar, list, set, map, tuple, or a user-defined type
 	keyspace string // of a user-defined type
 	frozen   bool
-	items    []*cqlType // of a collection, tuple or user-defined type
-	fields   []string   // names of the items of a user-defined type
+	items    []*cqlType     // of a collection, tuple or user-defined type
+	fields   []string       // names of the items of a user-defined type
+	places   map[string]int // of the fields
 	nodes    int
 }
 
@@ -69,13 +71,16 @@ func (t *cqlType) String() string {
 	return text
 }
 
-// cqlTypes reads the types of one keyspace. Each user-defined type is made
-// once, so the work does not grow with the number of paths to it.
+// cqlTypes reads the types of one keyspace. A user-defined type is read and
+// made once, when something first names it, so the work grows neither with the
+// paths to it nor with the types that nothing names.
 type cqlTypes struct {
 	keyspace string
-	defined  map[string]row
+	load     func(name string) (row, error)
 	made     map[string]*cqlType // nil while it is being made, or when it cannot be
 }
+
+var errCQLType = cqlInvalid("The simulator cannot read a data type of this table.")
 
 func (ts *cqlTypes) parse(text string) (*cqlType, error) {
 	words := strings.Fields(strings.NewReplacer("<", " < ", ">", " > ", ",", " , ").Replace(strings.ToLower(text)))
@@ -87,9 +92,8 @@ func (ts *cqlTypes) parse(text string) (*cqlType, error) {
 }
 
 func (ts *cqlTypes) next(words []string, depth int) (*cqlType, []string, error) {
-	bad := cqlInvalid("The simulator cannot read a data type of this table.")
 	if len(words) == 0 || depth > cqlMaxTypeDepth {
-		return nil, nil, bad
+		return nil, nil, errCQLType
 	}
 	word, rest := words[0], words[1:]
 	if len(rest) == 0 || rest[0] != "<" {
@@ -106,14 +110,14 @@ func (ts *cqlTypes) next(words []string, depth int) (*cqlType, []string, error) 
 			return nil, nil, err
 		}
 		if len(left) == 0 || left[0] != "," && left[0] != ">" {
-			return nil, nil, bad
+			return nil, nil, errCQLType
 		}
 		t.items, t.nodes = append(t.items, item), t.nodes+item.nodes
 		rest, more = left, left[0] == ","
 	}
 	arguments := map[string]int{"frozen": 1, "list": 1, "set": 1, "map": 2, "tuple": len(t.items)}
 	if arguments[word] != len(t.items) || t.nodes > cqlMaxTypeNodes {
-		return nil, nil, bad
+		return nil, nil, errCQLType
 	}
 	if word == "frozen" {
 		inner := *t.items[0]
@@ -130,13 +134,18 @@ func (ts *cqlTypes) udt(name string, depth int) (*cqlType, error) {
 	if made := ts.made[name]; made != nil {
 		return made, nil
 	}
-	_, tried := ts.made[name]
-	r, ok := ts.defined[name]
-	if !ok || tried {
+	r, err := row{}, error(sql.ErrNoRows)
+	if _, tried := ts.made[name]; !tried && ts.load != nil {
+		r, err = ts.load(name)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, cqlInvalid("The user-defined type %s.%s does not exist or names itself.", ts.keyspace, name)
 	}
+	if err != nil {
+		return nil, err
+	}
 	ts.made[name] = nil
-	t := &cqlType{id: cqlUDT, name: name, keyspace: ts.keyspace, nodes: 1}
+	t := &cqlType{id: cqlUDT, name: name, keyspace: ts.keyspace, nodes: 1, places: map[string]int{}}
 	fields, _ := r.Document["fieldDefinitions"].([]any)
 	for _, item := range fields {
 		field, _ := item.(map[string]any)
@@ -145,6 +154,7 @@ func (ts *cqlTypes) udt(name string, depth int) (*cqlType, error) {
 		if err != nil {
 			return nil, err
 		}
+		t.places[dataText(field["name"])] = len(t.items)
 		t.items, t.fields, t.nodes = append(t.items, inner), append(t.fields, dataText(field["name"])), t.nodes+inner.nodes
 		if len(rest) > 0 || t.nodes > cqlMaxTypeNodes {
 			return nil, cqlInvalid("The user-defined type %s.%s is too large for the simulator.", ts.keyspace, name)
@@ -180,11 +190,17 @@ func (t *cqlType) option(w *cqlWriter) {
 
 func (t *cqlType) collection() bool { return t.id == cqlList || t.id == cqlSet || t.id == cqlMap }
 
-// cqlSplit reads at most n values of the kind [bytes]; n below 0 reads a
-// collection, which starts with its number of elements of the given width.
-func cqlSplit(b []byte, n, width int) ([][]byte, bool) {
-	counted := n < 0
-	if counted {
+// width is how many parts an element of a collection has. A tuple and a
+// user-defined type have none: each part has a type and a place of its own.
+func (t *cqlType) width() int {
+	return map[uint16]int{cqlList: 1, cqlSet: 1, cqlMap: 2}[t.id]
+}
+
+// split reads the parts of a value. A collection starts with the number of its
+// elements; a tuple or a user-defined type may end before its last part.
+func (t *cqlType) split(b []byte) ([][]byte, bool) {
+	width, most := t.width(), len(t.items)
+	if width > 0 {
 		if len(b) < 4 {
 			return nil, false
 		}
@@ -193,10 +209,10 @@ func cqlSplit(b []byte, n, width int) ([][]byte, bool) {
 		if count < 0 || count*int64(width)*4 > int64(len(b)) {
 			return nil, false
 		}
-		n = int(count) * width
+		most = int(count) * width
 	}
-	parts := make([][]byte, 0, n)
-	for len(parts) < n && len(b) > 0 {
+	parts := make([][]byte, 0, min(most, len(b)/4)) // a part has four bytes at least
+	for len(parts) < most && len(b) > 0 {
 		if len(b) < 4 {
 			return nil, false
 		}
@@ -212,12 +228,17 @@ func cqlSplit(b []byte, n, width int) ([][]byte, bool) {
 		parts = append(parts, b[:size:size])
 		b = b[size:]
 	}
-	return parts, len(b) == 0 && (!counted || len(parts) == n)
+	return parts, len(b) == 0 && (width == 0 || len(parts) == most)
 }
 
-func cqlJoin(parts [][]byte, width int) []byte {
-	out := []byte{} // not nil: an empty value is not null
-	if width > 0 {
+// join writes what split reads.
+func (t *cqlType) join(parts [][]byte) []byte {
+	size := 4
+	for _, part := range parts {
+		size += 4 + len(part)
+	}
+	out := make([]byte, 0, size) // not nil: an empty value is not null
+	if width := t.width(); width > 0 {
 		out = binary.BigEndian.AppendUint32(out, uint32(len(parts)/width))
 	}
 	for _, part := range parts {
@@ -300,24 +321,24 @@ func (t *cqlType) checked(b []byte) ([]byte, error) {
 	if t.items == nil {
 		return b, nil
 	}
-	width := map[uint16]int{cqlList: 1, cqlSet: 1, cqlMap: 2}[t.id]
-	count := len(t.items)
-	if width > 0 {
-		count = -1
-	}
-	parts, ok := cqlSplit(b, count, width)
+	parts, ok := t.split(b)
 	if !ok {
 		return nil, nil
 	}
 	for i, part := range parts {
-		element, err := t.items[i%len(t.items)].check(part)
-		if err != nil {
+		var err error
+		if parts[i], err = t.items[i%len(t.items)].check(part); err != nil {
 			return nil, err
 		}
-		if element == nil && width > 0 {
-			return nil, cqlInvalid("null is not supported inside collections.")
-		}
-		parts[i] = element
+	}
+	return t.compose(parts)
+}
+
+// compose makes the one encoding of a value from those of its parts.
+func (t *cqlType) compose(parts [][]byte) ([]byte, error) {
+	width := t.width()
+	if width > 0 && slices.ContainsFunc(parts, func(part []byte) bool { return part == nil }) {
+		return nil, cqlInvalid("null is not supported inside collections.")
 	}
 	if t.id == cqlSet || t.id == cqlMap {
 		parts = t.sorted(parts, width)
@@ -325,7 +346,7 @@ func (t *cqlType) checked(b []byte) ([]byte, error) {
 	for width == 0 && len(parts) > 0 && parts[len(parts)-1] == nil {
 		parts = parts[:len(parts)-1] // readers take what is missing for null
 	}
-	return cqlJoin(parts, width), nil
+	return t.join(parts), nil
 }
 
 // sorted orders the elements of a set or the entries of a map; of two entries
@@ -375,14 +396,17 @@ func (t *cqlType) order(out, b []byte) []byte {
 		return flip(b[0]&0x80 != 0)
 	case "uuid", "timeuuid":
 		version := b[6] >> 4
-		high := slices.Clone(b[:8])
-		if version == 1 {
-			high = slices.Concat(b[6:8], b[4:6], b[:4])
+		if t.name == "uuid" {
+			out = append(out, version)
+		}
+		if version == 1 { // the time, its high bits first
+			out = append(append(append(out, b[6:8]...), b[4:6]...), b[:4]...)
+		} else {
+			out = append(out, b[:8]...)
 		}
 		if t.name == "uuid" {
-			return slices.Concat(out, []byte{version}, high, b[8:])
+			return append(out, b[8:]...)
 		}
-		out = append(out, high...)
 		for _, c := range b[8:] {
 			out = append(out, c^0x80) // Cassandra compares these bytes as signed
 		}
@@ -416,12 +440,7 @@ func (t *cqlType) order(out, b []byte) []byte {
 		}
 		return append(out, 0, 0)
 	}
-	width := map[uint16]int{cqlList: 1, cqlSet: 1, cqlMap: 2}[t.id]
-	count := len(t.items)
-	if width > 0 {
-		count = -1
-	}
-	parts, _ := cqlSplit(b, count, width)
+	parts, _ := t.split(b)
 	for i, part := range parts {
 		if part == nil {
 			out = append(out, 1)
@@ -470,49 +489,71 @@ type cqlBound struct {
 
 var errCQLUnset = cqlInvalid("A value that is not set is accepted only for a column to write.")
 
+// cqlNotes is what assign learns from the terms of a statement.
+type cqlNotes struct {
+	marks   []cqlColumn // of the bind markers
+	omitted int         // fields that literals of user-defined types leave out
+}
+
 // assign checks a term against the type before any value is known, and notes
 // the type of every bind marker in it.
-func (t *cqlType) assign(term *cqlTerm, name string, marks []cqlColumn) error {
+func (t *cqlType) assign(term *cqlTerm, name string, notes *cqlNotes) error {
 	if term.kind == '?' {
-		marks[term.marker] = cqlColumn{name: cmp.Or(term.text, name), t: t}
+		notes.marks[term.marker] = cqlColumn{name: cmp.Or(term.text, name), t: t}
 		return nil
 	}
 	if len(term.items) == 0 || t.items == nil || term.kind == 'c' {
 		_, err := t.value(term, &cqlEnv{now: time.Unix(0, 0)})
 		return err
 	}
-	items, err := t.elements(term)
-	for i, item := range items {
-		if err == nil && item != nil {
-			err = t.items[i%len(t.items)].assign(item, name, marks)
+	elements, count, err := t.elements(term)
+	if err != nil {
+		return err
+	}
+	// Each field that a literal leaves out is null in the value: the only bytes
+	// of a row that the text of a statement does not have.
+	if notes.omitted += count - len(elements); 4*notes.omitted > cqlMaxRow {
+		return errCQLRow
+	}
+	for _, item := range elements {
+		if err := t.items[item.place%len(t.items)].assign(item.cqlTerm, name, notes); err != nil {
+			return err
 		}
 	}
-	return err
+	return nil
 }
 
-// elements returns the terms of a collection literal in the order in which the
-// value holds them; nil is a field that the literal of a user-defined type omits.
-func (t *cqlType) elements(term *cqlTerm) ([]*cqlTerm, error) {
+// cqlElement is a term of a collection literal, with its place in the value.
+type cqlElement struct {
+	place int
+	*cqlTerm
+}
+
+// elements returns the terms of a collection literal, and the number of places
+// that the value has. The literal of a user-defined type may leave out fields.
+func (t *cqlType) elements(term *cqlTerm) (out []cqlElement, count int, err error) {
 	pairs := term.kind == ':'
 	switch {
-	case t.id == cqlList && term.kind == '[', t.id == cqlSet && term.kind == '{', t.id == cqlMap && pairs:
-		return term.items, nil
-	case t.id == cqlMap && term.kind == '{' && len(term.items) == 0:
-		return nil, nil
-	case t.id == cqlTuple && term.kind == '(' && len(term.items) <= len(t.items):
-		return term.items, nil
-	case t.id == cqlUDT && pairs:
-		items := make([]*cqlTerm, len(t.items))
-		for i := 0; i < len(term.items); i += 2 {
-			field := slices.Index(t.fields, term.items[i].text)
-			if term.items[i].kind != 'w' || field < 0 || items[field] != nil {
-				return nil, cqlInvalid("Invalid field %.100q of the type %s.", term.items[i].text, t)
-			}
-			items[field] = term.items[i+1]
+	case t.id == cqlList && term.kind == '[', t.id == cqlSet && term.kind == '{', t.id == cqlMap && (pairs || term.kind == '{' && len(term.items) == 0),
+		t.id == cqlTuple && term.kind == '(' && len(term.items) <= len(t.items):
+		for i, item := range term.items {
+			out = append(out, cqlElement{i, item})
 		}
-		return items, nil
+		return out, len(out), nil
+	case t.id == cqlUDT && pairs:
+		given := map[int]bool{}
+		for i := 0; i < len(term.items); i += 2 {
+			name, named := term.items[i].field()
+			place, known := t.places[name]
+			if !named || !known || given[place] {
+				return nil, 0, cqlInvalid("Invalid field %.100q of the type %s.", term.items[i].text, t)
+			}
+			given[place] = true
+			out, count = append(out, cqlElement{place, term.items[i+1]}), max(count, place+1)
+		}
+		return out, count, nil
 	}
-	return nil, cqlInvalid("Invalid literal for the type %s.", t)
+	return nil, 0, cqlInvalid("Invalid literal for the type %s.", t)
 }
 
 // value evaluates a term. It returns nil for null.
@@ -535,20 +576,17 @@ func (t *cqlType) value(term *cqlTerm, env *cqlEnv) ([]byte, error) {
 		}
 		return t.check(b)
 	}
-	terms, err := t.elements(term)
+	elements, count, err := t.elements(term)
 	if err != nil {
 		return nil, err
 	}
-	parts := make([][]byte, len(terms))
-	for i, item := range terms {
-		if item == nil {
-			continue
-		}
-		if parts[i], err = t.items[i%len(t.items)].value(item, env); err != nil {
+	parts := make([][]byte, count) // assign counted those without an element
+	for _, item := range elements {
+		if parts[item.place], err = t.items[item.place%len(t.items)].value(item.cqlTerm, env); err != nil {
 			return nil, err
 		}
 	}
-	return t.check(cqlJoin(parts, map[uint16]int{cqlList: 1, cqlSet: 1, cqlMap: 2}[t.id]))
+	return t.compose(parts)
 }
 
 // call evaluates the functions that the simulator has.

@@ -3,6 +3,7 @@ package catalog
 import (
 	"bytes"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -79,18 +80,19 @@ func init() {
 			}
 			t.columns = append(t.columns, c)
 		}
+		t.arrange()
 		cqlSystemTables[d.name] = t
 	}
 }
 
 // native encodes a value of a computed row.
 func (t *cqlType) native(value any) []byte {
-	texts := func(items []string, width int) []byte {
+	texts := func(items []string) []byte {
 		parts := make([][]byte, len(items))
 		for i, item := range items {
 			parts[i] = []byte(item)
 		}
-		b, _ := t.check(cqlJoin(parts, width)) // sorts a set or a map
+		b, _ := t.check(t.join(parts)) // sorts a set or a map
 		return b
 	}
 	switch v := value.(type) {
@@ -105,13 +107,13 @@ func (t *cqlType) native(value any) []byte {
 	case float64:
 		return binary.BigEndian.AppendUint64(nil, math.Float64bits(v))
 	case []string:
-		return texts(v, 1)
+		return texts(v)
 	case map[string]string:
 		items := []string{}
 		for _, key := range slices.Sorted(maps.Keys(v)) {
 			items = append(items, key, v[key])
 		}
-		return texts(items, 2)
+		return texts(items)
 	}
 	return nil
 }
@@ -210,38 +212,56 @@ func (v *cqlView) keyspaces() ([][]any, error) {
 	return rows, nil
 }
 
+// each visits the tables or the types of the Region, one at a time.
+func (v *cqlView) each(kind string, visit func(r row, types *cqlTypes) error) error {
+	rows, err := v.q.e.store.db.Query("SELECT parent, name FROM aws_catalog_resources WHERE service='keyspaces' AND region=? AND kind=?", v.q.region, kind)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	names := [][2]string{}
+	for rows.Next() {
+		var name [2]string
+		if err := rows.Scan(&name[0], &name[1]); err != nil {
+			return err
+		}
+		names = append(names, name)
+	}
+	if err := rows.Err(); err != nil { // the store has one connection, which is free from here on
+		return err
+	}
+	for _, name := range names {
+		err := v.s.look(name[0], func(tx querier, types *cqlTypes) error {
+			r, err := findBy(tx, "keyspaces", v.q.region, kind, name[0], name[1], "name")
+			if err != nil {
+				return err
+			}
+			return visit(r, types)
+		})
+		if err != nil && !errors.Is(err, sql.ErrNoRows) { // deleted meanwhile
+			return err
+		}
+	}
+	return nil
+}
+
 // all returns the schema of every table. A table of an earlier release whose
 // types cannot be read has no place here; a statement on it names the reason.
 func (v *cqlView) all() ([]*cqlTable, error) {
-	db := v.q.e.store.db
-	stored, err := listRegion(db, "keyspaces", v.q.region, "table")
-	if err != nil {
-		return nil, err
-	}
-	types, err := listRegion(db, "keyspaces", v.q.region, "type")
-	if err != nil {
-		return nil, err
-	}
-	known := map[string]*cqlTypes{}
-	of := func(keyspace string) *cqlTypes {
-		if known[keyspace] == nil {
-			known[keyspace] = &cqlTypes{keyspace: keyspace, defined: map[string]row{}, made: map[string]*cqlType{}}
-		}
-		return known[keyspace]
-	}
-	for _, r := range types {
-		of(r.Parent).defined[r.Name] = r
-	}
 	tables := slices.Collect(maps.Values(cqlSystemTables))
-	for _, r := range stored {
-		if t, err := cqlTableOf(r, of(r.Parent)); err == nil {
-			tables = append(tables, t)
-			if err := v.s.keep(t.nodes * 2 * cqlPerTerm); err != nil {
-				return nil, err
-			}
+	err := v.each("table", func(r row, types *cqlTypes) error {
+		t, err := cqlTableOf(r, types)
+		var unread *cqlError
+		if errors.As(err, &unread) && unread != errCQLTime {
+			return nil
 		}
-	}
-	return tables, nil
+		if err != nil {
+			return err
+		}
+		tables = append(tables, t)
+		return v.s.keep(t.nodes * 2 * cqlPerTerm)
+	})
+	return tables, err
 }
 
 func (v *cqlView) tables(states bool) ([][]any, error) {
@@ -286,26 +306,23 @@ func (v *cqlView) columns() ([][]any, error) {
 }
 
 func (v *cqlView) types() ([][]any, error) {
-	stored, err := listRegion(v.q.e.store.db, "keyspaces", v.q.region, "type")
 	rows := [][]any{}
-	for _, r := range stored {
+	err := v.each("type", func(r row, _ *cqlTypes) error {
 		names, types := []string{}, []string{}
 		fields, _ := r.Document["fieldDefinitions"].([]any)
 		for _, item := range fields {
 			field, _ := item.(map[string]any)
 			names, types = append(names, dataText(field["name"])), append(types, dataText(field["type"]))
 		}
-		if err := v.s.keep(len(fields) * cqlPerTerm); err != nil {
-			return nil, err
-		}
 		rows = append(rows, []any{r.Parent, r.Name, names, types})
-	}
+		return v.s.keep(len(fields) * cqlPerTerm)
+	})
 	return rows, err
 }
 
 // cqlChangeSchema runs a schema statement as the operation of the control
 // plane that does the same, with its checks, quotas and authorization.
-func cqlChangeSchema(q *request, s *cqlStatement, inUse string) (*cqlResult, error) {
+func cqlChangeSchema(session *cqlSession, q *request, s *cqlStatement, inUse string) (*cqlResult, error) {
 	verb, kind, _ := strings.Cut(s.verb, " ")
 	if kind != "KEYSPACE" && s.keyspace == "" {
 		s.keyspace = inUse
@@ -383,11 +400,10 @@ func cqlChangeSchema(q *request, s *cqlStatement, inUse string) (*cqlResult, err
 		if err := cqlAllow(q, "Create", q.keyspacesTableARN(s.keyspace, s.table)); err != nil {
 			return nil, err
 		}
-		types, err := cqlDefinedTypes(q.e.store.db, q.region, s.keyspace)
-		if err != nil {
-			return nil, err
-		}
-		if _, err := cqlTableOf(row{Parent: s.keyspace, Name: s.table, Document: input}, &cqlTypes{keyspace: s.keyspace, defined: types, made: map[string]*cqlType{}}); err != nil {
+		if err := session.look(s.keyspace, func(_ querier, types *cqlTypes) error {
+			_, err := cqlTableOf(row{Parent: s.keyspace, Name: s.table, Document: input}, types)
+			return err
+		}); err != nil {
 			return nil, err
 		}
 	}

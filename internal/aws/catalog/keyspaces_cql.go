@@ -26,11 +26,14 @@ import (
 const (
 	cqlPerTerm     = 256      // bytes that a word of a statement, a column or a part of its type takes at most
 	cqlPerElement  = 24       // bytes that checking a byte of a collection takes at most, when its elements are small
+	cqlPerOmitted  = 40       // bytes that a field takes which a literal leaves out
 	cqlMaxUnsigned = 64 << 10 // bytes of a message before the client signed in
 	cqlMaxMessage  = 2 << 20
 	cqlMaxAnswer   = 4 << 20
 	cqlMaxSkipped  = 256 << 20      // a longer message ends the connection
 	cqlMaxPrepared = math.MaxUint16 // bytes of the keyspace and text of a prepared statement
+	cqlPiece       = 32 << 10
+	cqlMessageTime = 10 * time.Second // from the header of a message to its end
 )
 
 func keyspacesPorts(e *Engine, _ *binding) ([]portTarget, error) {
@@ -86,14 +89,15 @@ func (w *cqlWriter) string(s string) {
 	w.write([]byte(s))
 }
 
-// metadata describes columns; next is the paging state.
+// metadata describes columns of t, or of their own tables when there is no t;
+// next is the paging state.
 func (w *cqlWriter) metadata(t *cqlTable, columns []cqlColumn, next []byte, prepared bool) {
 	if len(columns) == 0 && !prepared {
 		w.int(4) // no metadata
 		w.int(0)
 		return
 	}
-	w.int(1 | map[bool]int{true: 2}[next != nil]) // one table for all columns, more pages
+	w.int(map[bool]int{true: 1}[t != nil] | map[bool]int{true: 2}[next != nil]) // one table for all columns, more pages
 	w.int(len(columns))
 	if next != nil {
 		w.bytes(next)
@@ -101,11 +105,19 @@ func (w *cqlWriter) metadata(t *cqlTable, columns []cqlColumn, next []byte, prep
 	if prepared && w.version >= 4 {
 		w.int(0) // no client chooses a node by the partition key: there is one
 	}
-	w.string(t.keyspace)
-	w.string(t.name)
+	table := func(t *cqlTable) {
+		w.string(t.keyspace)
+		w.string(t.name)
+	}
+	if t != nil {
+		table(t)
+	}
 	for _, c := range columns {
 		if w.over {
 			return
+		}
+		if t == nil {
+			table(c.at)
 		}
 		w.string(c.name)
 		c.t.option(w)
@@ -253,16 +265,35 @@ func cqlLevel(level int, allowed ...string) error {
 	return nil
 }
 
+// cqlConn is the connection. While a message arrives it has to be complete at
+// a time, so that no client keeps memory by sending it slowly.
+type cqlConn struct {
+	*portClient
+	by time.Time // zero between messages
+}
+
+func (c *cqlConn) Read(p []byte) (int, error) {
+	if c.by.IsZero() {
+		return c.portClient.Read(p)
+	}
+	if err := c.SetReadDeadline(c.by); err != nil {
+		return 0, err
+	}
+	return c.Conn.Read(p)
+}
+
 type cqlSession struct {
-	c        *portClient
+	c        *cqlConn
 	in       *bufio.Reader
 	out      *bufio.Writer
 	started  bool
 	signed   bool
-	nonce    string // that the SigV4 plugin has to sign
-	keyspace string // in use
-	terms    int    // that the statements of this message may still have
-	kept     int    // bytes of this message and its answer
+	nonce    string               // that the SigV4 plugin has to sign
+	keyspace string               // in use
+	terms    int                  // that the statements of this message may still have
+	kept     int                  // bytes of this message and its answer
+	looked   time.Duration        // that this message read the schema
+	types    map[string]*cqlTypes // of the keyspaces that this message names
 }
 
 var (
@@ -311,6 +342,36 @@ func (s *cqlSession) owned(t *cqlTable, change func(*sql.Tx) error) error {
 	return err
 }
 
+// look reads a part of the schema in a transaction of its own, so the store is
+// free between two parts. All of them together have the time of one statement;
+// the wait for the store does not count.
+func (s *cqlSession) look(keyspace string, read func(tx querier, types *cqlTypes) error) error {
+	tx, err := s.c.e.store.db.BeginTx(s.c.ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	began := time.Now()
+	s.c.until = began.Add(portTransaction - s.looked)
+	defer func() { s.looked += time.Since(began) }()
+	types := s.types[keyspace]
+	if types == nil {
+		types = &cqlTypes{keyspace: keyspace, made: map[string]*cqlType{}}
+		s.types[keyspace] = types
+	}
+	types.load = func(name string) (row, error) {
+		if err := s.late(); err != nil {
+			return row{}, err
+		}
+		return findBy(tx, "keyspaces", s.c.target.region, "type", keyspace, name, "name")
+	}
+	if err := s.late(); err != nil {
+		return err
+	}
+	return read(tx, types)
+}
+
+// late ends a transaction whose time is over.
 func (s *cqlSession) late() error {
 	if s.c.spent() {
 		return errCQLTime
@@ -352,9 +413,10 @@ var errCQLSignIn = &cqlError{code: 0x0100, text: "The credentials are not valid 
 // serveCQL answers one message after the other until the client leaves or
 // breaks the protocol.
 func serveCQL(c *portClient) {
-	s := &cqlSession{c: c, in: bufio.NewReaderSize(c, 16<<10), out: bufio.NewWriter(c)}
+	conn := &cqlConn{portClient: c}
+	s := &cqlSession{c: conn, in: bufio.NewReaderSize(conn, 16<<10), out: bufio.NewWriter(c)}
 	for {
-		s.terms, s.kept = cqlMaxTerms, 0
+		s.terms, s.kept, s.looked, s.types = cqlMaxTerms, 0, 0, map[string]*cqlTypes{}
 		c.holds(0)
 		m, err := s.receive()
 		w := &cqlWriter{version: m.version}
@@ -440,19 +502,30 @@ func (s *cqlSession) receive() (*cqlMessage, error) {
 	var refused error
 	if size > cqlMaxMessage {
 		refused = cqlInvalid("The simulator reads messages of at most %d bytes.", cqlMaxMessage)
-	} else {
-		refused = s.keep(2 * int(size)) // the message, and the values as they are stored
 	}
+	// What arrived is counted, not what the header says: the message, and the
+	// values as they are stored.
+	var body bytes.Buffer
+	if s.signed { // until then the client has less time
+		s.c.by = time.Now().Add(cqlMessageTime)
+	}
+	for size > 0 && refused == nil {
+		n, err := io.CopyN(&body, s.in, min(size, cqlPiece))
+		if err != nil {
+			return m, io.ErrUnexpectedEOF
+		}
+		size -= n
+		refused = s.keep(2 * int(n))
+	}
+	s.c.by = time.Time{}
 	if refused != nil {
 		// Reading the message to its end keeps the connection, as Cassandra does.
+		body, s.kept = bytes.Buffer{}, 0
+		s.c.holds(0)
 		if _, err := io.CopyN(io.Discard, s.in, size); err != nil {
 			return m, io.ErrUnexpectedEOF
 		}
 		return m, refused
-	}
-	var body bytes.Buffer // grows with what arrives, not with what the header says
-	if _, err := io.CopyN(&body, s.in, size); err != nil {
-		return m, io.ErrUnexpectedEOF
 	}
 	m.body = body.Bytes()
 	if version > 4 {
@@ -570,8 +643,8 @@ func (s *cqlSession) prepare(q *request, text string, r *cqlReader, w *cqlWriter
 	if err != nil {
 		return err
 	}
-	if !slices.Contains([]string{"SELECT", "INSERT", "UPDATE", "DELETE"}, stmt.verb) {
-		return cqlInvalid("The simulator prepares SELECT, INSERT, UPDATE and DELETE only.")
+	if !slices.Contains([]string{"SELECT", "INSERT", "UPDATE", "DELETE", "BATCH"}, stmt.verb) {
+		return cqlInvalid("The simulator prepares SELECT, INSERT, UPDATE, DELETE and BATCH only.")
 	}
 	id := s.keyspace + "\x00" + text
 	if len(id) > cqlMaxPrepared {
@@ -645,7 +718,7 @@ func (s *cqlSession) run(q *request, keyspace, text string, r *cqlReader) (*cqlR
 		return s.use(q, stmt.keyspace)
 	case "SELECT", "INSERT", "UPDATE", "DELETE", "BATCH":
 	default:
-		return cqlChangeSchema(q, stmt, keyspace)
+		return cqlChangeSchema(s, q, stmt, keyspace)
 	}
 	p, err := s.planner(q, keyspace).plan(stmt, make([]cqlColumn, stmt.markers))
 	if err != nil {

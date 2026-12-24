@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"slices"
@@ -43,12 +44,21 @@ type cqlToken struct {
 
 // cqlTerm is a constant, a bind marker (?), a function call (c), or a
 // collection: [ list, ( tuple, { set and : the pairs of a map or a
-// user-defined type.
+// user-defined type, whose names of fields can be quoted (").
 type cqlTerm struct {
 	kind   byte
 	text   string
 	items  []*cqlTerm
 	marker int
+}
+
+// field is the name of a field in the literal of a user-defined type; only a
+// quoted one keeps its capital letters.
+func (t *cqlTerm) field() (name string, ok bool) {
+	if t.kind == '"' {
+		return t.text, true
+	}
+	return strings.ToLower(t.text), t.kind == 'w'
 }
 
 func (t *cqlTerm) class() string {
@@ -57,6 +67,8 @@ func (t *cqlTerm) class() string {
 	}
 	return "other"
 }
+
+var errCQLNests = cqlInvalid("The simulator reads at most %d collections inside each other.", cqlMaxNests)
 
 type cqlRelation struct {
 	column string
@@ -78,7 +90,7 @@ type cqlStatement struct {
 	selected   []cqlSelected // none for *
 	count      bool
 	where      []cqlRelation
-	order      []cqlRelation // op is ASC or DESC
+	order      []cqlRelation // op is ASC, DESC or empty
 	limit      *cqlTerm
 	sets       []cqlRelation // the columns to write; without a term the column is deleted
 	ttl        *cqlTerm
@@ -270,10 +282,18 @@ func (p *cqlParser) each(item func()) {
 func (p *cqlParser) term() *cqlTerm {
 	t := &cqlTerm{kind: p.at.kind, text: p.at.text}
 	if p.nests++; p.nests > cqlMaxNests {
-		p.fail(cqlInvalid("The simulator reads at most %d collections inside each other.", cqlMaxNests))
+		p.fail(errCQLNests)
 	}
 	defer func() { p.nests-- }()
 	item := func() { t.items = append(t.items, p.term()) }
+	key := func() { // of a map, or the name of a field
+		if p.at.kind != '"' {
+			item()
+			return
+		}
+		t.items = append(t.items, &cqlTerm{kind: '"', text: p.at.text})
+		p.next()
+	}
 	switch t.kind {
 	case 's', 'i', 'f', 'u', 'x':
 		p.next()
@@ -300,17 +320,18 @@ func (p *cqlParser) term() *cqlTerm {
 		if p.accept(end) {
 			break
 		}
-		item()
-		if t.kind == '{' && p.accept(":") {
+		if t.kind != '{' {
+			p.each(item)
+		} else if key(); p.accept(":") {
 			t.kind = ':'
 			item()
-		}
-		for p.err == nil && p.accept(",") {
-			item()
-			if t.kind == ':' {
+			for p.err == nil && p.accept(",") {
+				key()
 				p.need(":")
 				item()
 			}
+		} else if p.accept(",") {
+			p.each(item)
 		}
 		p.need(end)
 	default:
@@ -527,11 +548,10 @@ func (p *cqlParser) query(s *cqlStatement) {
 
 func (p *cqlParser) directions() (out []cqlRelation) {
 	p.each(func() {
-		r := cqlRelation{column: p.name(), op: "ASC"}
-		if p.accept("DESC") {
-			r.op = "DESC"
-		} else {
-			p.accept("ASC")
+		r := cqlRelation{column: p.name()}
+		if p.is("ASC", "DESC") {
+			r.op = strings.ToUpper(p.at.text)
+			p.next()
 		}
 		out = append(out, r)
 	})
@@ -582,6 +602,11 @@ func (p *cqlParser) schema(s *cqlStatement) {
 		s.keyspace = p.name()
 	} else {
 		p.target(s)
+	}
+	if kind == "TYPE" && s.table != strings.ToLower(s.table) {
+		// The API stores the names of types in lower case, so this one would
+		// become another name.
+		p.fail(cqlInvalid("The simulator has no names of types in double quotes; %.100q has capital letters.", s.table))
 	}
 	switch s.verb {
 	case "DROP KEYSPACE", "DROP TABLE", "DROP TYPE":
@@ -682,7 +707,7 @@ func (p *cqlParser) options(s *cqlStatement) {
 					p.fail(cqlInvalid("CLUSTERING ORDER BY names the clustering columns in their order."))
 					return
 				}
-				s.clustering[i].op = r.op
+				s.clustering[i].op = cmp.Or(r.op, "ASC")
 			}
 			p.need(")")
 		case p.accept("DEFAULT_TIME_TO_LIVE", "="):

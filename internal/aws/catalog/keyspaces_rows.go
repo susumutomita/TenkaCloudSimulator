@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 )
@@ -56,25 +57,47 @@ type cqlColumn struct {
 	t     *cqlType
 	kind  string // partition_key, clustering, static or regular
 	desc  bool
-	key   int // the position in the primary key, or -1
-	index int // the position in the stored schema, which only grows at its end
+	key   int       // the position in the primary key, or -1
+	index int       // the position in the stored schema, which only grows at its end
+	at    *cqlTable // of a bind marker of a batch, whose statements have tables of their own
 }
 
 type cqlTable struct {
 	keyspace, name  string
 	row             row
-	columns         []cqlColumn // as SELECT * returns them, the primary key first
-	keys, partition int         // columns of the primary key, and of the partition key
-	nodes           int         // of all types
+	columns         []cqlColumn    // as SELECT * returns them, the primary key first
+	places          map[string]int // of the columns
+	keys, partition int            // columns of the primary key, and of the partition key
+	nodes           int            // of all types
 	system          *cqlSystemTable
 }
 
 func (t *cqlTable) column(name string) (*cqlColumn, error) {
-	i := slices.IndexFunc(t.columns, func(c cqlColumn) bool { return c.name == name })
-	if i < 0 {
+	i, ok := t.places[name]
+	if !ok {
 		return nil, cqlInvalid("Undefined column name %.200q in table %s.%s", name, t.keyspace, t.name)
 	}
 	return &t.columns[i], nil
+}
+
+// arrange puts the columns in their order.
+func (t *cqlTable) arrange() {
+	rank := func(c cqlColumn) int {
+		switch {
+		case c.key >= 0:
+			return c.key
+		case c.kind == "static":
+			return t.keys
+		}
+		return t.keys + 1
+	}
+	if t.system == nil {
+		slices.SortFunc(t.columns, func(a, b cqlColumn) int { return cmp.Or(rank(a)-rank(b), strings.Compare(a.name, b.name)) })
+	}
+	t.places = make(map[string]int, len(t.columns))
+	for i, c := range t.columns {
+		t.places[c.name] = i
+	}
 }
 
 // cqlTableOf reads the schema of a stored table.
@@ -113,19 +136,15 @@ func cqlTableOf(r row, types *cqlTypes) (*cqlTable, error) {
 		if c.key >= 0 && (c.t.name == "counter" || c.t.items != nil && !c.t.frozen && c.t.id != cqlTuple) {
 			return nil, cqlInvalid("The key column %s of %s.%s has the type %s, which cannot be in a key.", c.name, t.keyspace, t.name, c.t)
 		}
-		t.nodes += c.t.nodes
 		t.columns = append(t.columns, c)
+		if t.nodes += c.t.nodes; t.nodes > cqlMaxTypeNodes {
+			break
+		}
 	}
 	if t.nodes > cqlMaxTypeNodes || t.partition == 0 {
 		return nil, cqlInvalid("The simulator cannot read the schema of %s.%s.", t.keyspace, t.name)
 	}
-	rank := func(c cqlColumn) int {
-		if c.key >= 0 {
-			return c.key
-		}
-		return t.keys + map[string]int{"regular": 1}[c.kind]
-	}
-	slices.SortFunc(t.columns, func(a, b cqlColumn) int { return cmp.Or(rank(a)-rank(b), strings.Compare(a.name, b.name)) })
+	t.arrange()
 	return t, nil
 }
 
@@ -142,9 +161,9 @@ func (t *cqlTable) lifetime() (seconds int64, custom bool) {
 // identity may run.
 type cqlPlan struct {
 	*cqlStatement
-	at     *cqlTable
-	parts  []*cqlPlan
-	marks  []cqlColumn // of the bind markers
+	at    *cqlTable
+	parts []*cqlPlan
+	cqlNotes
 	answer []cqlColumn // of the rows that a SELECT returns
 	picked []cqlPicked
 	key    []*cqlTerm // the values of the first columns of the primary key
@@ -190,21 +209,15 @@ func (p *cqlPlanner) table(action string, s *cqlStatement) (*cqlTable, error) {
 		}
 		t = cqlSystemTables[keyspace+"."+s.table]
 	} else {
-		db := p.q.e.store.db
-		r, err := findBy(db, "keyspaces", p.q.region, "table", keyspace, s.table, "name")
+		err := p.s.look(keyspace, func(tx querier, types *cqlTypes) error {
+			r, err := findBy(tx, "keyspaces", p.q.region, "table", keyspace, s.table, "name")
+			if err == nil {
+				t, err = cqlTableOf(r, types)
+			}
+			return err
+		})
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
-		}
-		if err == nil {
-			types := &cqlTypes{keyspace: keyspace, made: map[string]*cqlType{}}
-			if refs := keyspacesTableRefs(r); len(refs) > 0 {
-				if types.defined, err = cqlDefinedTypes(db, p.q.region, keyspace); err != nil {
-					return nil, err
-				}
-			}
-			if t, err = cqlTableOf(r, types); err != nil {
-				return nil, err
-			}
 		}
 	}
 	if t == nil {
@@ -214,26 +227,21 @@ func (p *cqlPlanner) table(action string, s *cqlStatement) (*cqlTable, error) {
 	return t, p.s.keep(t.nodes * 2 * cqlPerTerm)
 }
 
-func cqlDefinedTypes(db querier, region, keyspace string) (map[string]row, error) {
-	rows, err := list(db, "keyspaces", region, "type", keyspace)
-	defined := map[string]row{}
-	for _, r := range rows {
-		defined[r.Name] = r
-	}
-	return defined, err
-}
-
 // plan checks a statement on a table. marks has a place for each bind marker.
 func (p *cqlPlanner) plan(s *cqlStatement, marks []cqlColumn) (*cqlPlan, error) {
-	out := &cqlPlan{cqlStatement: s, marks: marks}
+	out := &cqlPlan{cqlStatement: s, cqlNotes: cqlNotes{marks: marks}}
 	if s.verb == "BATCH" {
 		if most := map[bool]int{true: cqlMaxUnlogged, false: cqlMaxLogged}[s.unlogged]; len(s.parts) > most {
 			return nil, cqlInvalid("A batch has at most %d statements, or %d when it is unlogged.", cqlMaxLogged, cqlMaxUnlogged)
 		}
+		next := 0
 		for _, part := range s.parts {
 			planned, err := p.plan(part, marks)
 			if err != nil {
 				return nil, err
+			}
+			for ; next < len(marks) && marks[next].t != nil; next++ {
+				marks[next].at = planned.at
 			}
 			out.parts = append(out.parts, planned)
 		}
@@ -253,7 +261,7 @@ func (p *cqlPlanner) plan(s *cqlStatement, marks []cqlColumn) (*cqlPlan, error) 
 			return nil, err
 		}
 	}
-	return out, nil
+	return out, p.s.keep(out.omitted * cqlPerOmitted)
 }
 
 var errCQLFilter = cqlInvalid("Cannot execute this query as it might involve data filtering and thus may have unpredictable performance: name all columns of the partition key, then clustering columns in their order, with = and at last with a range. The simulator does not support ALLOW FILTERING.")
@@ -271,7 +279,7 @@ func (p *cqlPlan) restrict() error {
 		if c.key < 0 || r.op == "!=" {
 			return errCQLFilter
 		}
-		if err := c.t.assign(r.term, c.name, p.marks); err != nil {
+		if err := c.t.assign(r.term, c.name, &p.cqlNotes); err != nil {
 			return err
 		}
 		of[c.key] = append(of[c.key], r)
@@ -347,7 +355,10 @@ func (p *cqlPlan) pick() error {
 		for next < c.key && next < len(p.key) {
 			next++
 		}
-		back := (r.op == "DESC") != c.desc
+		// "If you don't specify the sort order in the query statement, the default
+		// ordering of the clustering column is used."
+		// https://docs.aws.amazon.com/keyspaces/latest/devguide/ordering-results.html
+		back := r.op != "" && (r.op == "DESC") != c.desc
 		if c.key != next || i > 0 && back != p.back {
 			return cqlInvalid("ORDER BY follows the clustering order of the table, or its reverse for every column.")
 		}
@@ -375,7 +386,7 @@ func (p *cqlPlan) write() error {
 			return cqlInvalid("The simulator does not write the column %s: it has no static columns and no counters.", c.name)
 		}
 		if set.term != nil {
-			if err := c.t.assign(set.term, c.name, p.marks); err != nil {
+			if err := c.t.assign(set.term, c.name, &p.cqlNotes); err != nil {
 				return err
 			}
 		}
@@ -414,7 +425,7 @@ func (p *cqlPlan) finish() error {
 		term *cqlTerm
 	}{{"[limit]", p.limit}, {"[ttl]", p.ttl}} {
 		if option.term != nil {
-			if err := integer.assign(option.term, option.name, p.marks); err != nil {
+			if err := integer.assign(option.term, option.name, &p.cqlNotes); err != nil {
 				return err
 			}
 		}
@@ -440,7 +451,7 @@ func (p *cqlPlan) finish() error {
 		if c.key >= 0 || c.kind == "static" || c.t.items != nil && r.op != "=" && r.op != "!=" {
 			return cqlInvalid("The simulator does not support the condition on %s.", c.name)
 		}
-		if err := c.t.assign(r.term, c.name, p.marks); err != nil {
+		if err := c.t.assign(r.term, c.name, &p.cqlNotes); err != nil {
 			return err
 		}
 		p.tests = append(p.tests, c)
@@ -467,18 +478,7 @@ func cqlAfter(key []byte) []byte {
 	return nil
 }
 
-// part encodes one column of a primary key.
-func (c *cqlColumn) part(term *cqlTerm, env *cqlEnv) (part, value []byte, err error) {
-	value, err = c.t.value(term, env)
-	if err == nil && value == nil {
-		err = cqlInvalid("Invalid null value for the key column %s", c.name)
-	}
-	if err != nil {
-		return nil, nil, err
-	}
-	return c.place(value), value, nil
-}
-
+// place encodes one column of a primary key.
 func (c *cqlColumn) place(value []byte) []byte {
 	part := c.t.order([]byte{1}, value)
 	for i := 1; c.desc && i < len(part); i++ {
@@ -493,39 +493,49 @@ func (p *cqlPlan) span(env *cqlEnv) (*cqlSpan, error) {
 	}
 	s := &cqlSpan{pk: []byte{}, low: []byte{}}
 	var sizes [2]int
+	// value checks the size of the key before anything is made from it.
+	value := func(i int, term *cqlTerm) ([]byte, error) {
+		c, side := &p.at.columns[i], 0
+		if i >= p.at.partition {
+			side = 1
+		}
+		value, err := c.t.value(term, env)
+		if err == nil && value == nil {
+			err = cqlInvalid("Invalid null value for the key column %s", c.name)
+		}
+		if sizes[side] += len(value); err == nil && (sizes[0] > cqlMaxPartitionKey || sizes[1] > cqlMaxClustering) {
+			err = cqlInvalid("A partition key has at most %d bytes and the clustering columns have at most %d.", cqlMaxPartitionKey, cqlMaxClustering)
+		}
+		return value, err
+	}
 	for i, term := range p.key {
-		c := &p.at.columns[i]
-		part, value, err := c.part(term, env)
+		v, err := value(i, term)
 		if err != nil {
 			return nil, err
 		}
-		s.values = append(s.values, value)
-		if i < p.at.partition {
+		s.values = append(s.values, v)
+		if part := p.at.columns[i].place(v); i < p.at.partition {
 			s.pk = append(s.pk, part...)
-			sizes[0] += len(value)
 		} else {
 			s.low = append(s.low, part...)
-			sizes[1] += len(value)
 		}
 	}
 	if sizes[0] == 0 {
 		return nil, cqlInvalid("Key may not be empty")
 	}
-	if sizes[0] > cqlMaxPartitionKey || sizes[1] > cqlMaxClustering {
-		return nil, cqlInvalid("A partition key has at most %d bytes and the clustering columns have at most %d.", cqlMaxPartitionKey, cqlMaxClustering)
-	}
-	before := s.low
+	before, named := s.low, sizes[1]
 	s.high = cqlAfter(before)
 	for _, r := range p.ranged {
 		if r == nil {
 			continue
 		}
 		c := &p.at.columns[len(p.key)]
-		part, _, err := c.part(r.term, env)
+		sizes[1] = named
+		v, err := value(len(p.key), r.term)
 		if err != nil {
 			return nil, err
 		}
-		edge := slices.Concat(before, part)
+		edge := slices.Concat(before, c.place(v))
 		// A value itself is in the range with <= and >=. A descending column
 		// stores the larger values first.
 		if upper := (r.op[0] == '<') != c.desc; upper == (len(r.op) == 2) {
@@ -748,15 +758,21 @@ func (p *cqlPlan) read(s *cqlSession, q *request, env *cqlEnv, page int, state [
 			limit = min(limit, max(from.left, 1))
 		}
 	}
-	if page <= 0 || page > cqlPageRows {
-		page = cqlPageRows
+	rows, bytes := cqlPageRows, cqlPageBytes
+	if p.at.system != nil {
+		// Some drivers name no page size when they read the schema, and then do
+		// not ask for a second page.
+		rows, bytes = math.MaxInt, cqlMaxAnswer-cqlMaxRow
+	}
+	if page <= 0 || page > rows {
+		page = rows
 	}
 	last, read := cqlCursor{}, 0
 	visit := func(pk, ck []byte, size int, r *cqlRow) bool {
 		if limit > 0 && int64(out.rows) == limit {
 			return false
 		}
-		if out.rows == page || read >= cqlPageBytes {
+		if out.rows == page || read >= bytes {
 			last.left = max(limit-int64(out.rows), 0)
 			out.next = last.encode()
 			return false
@@ -818,10 +834,13 @@ func (p *cqlPlan) change(env *cqlEnv) (*cqlChange, error) {
 	seconds, _ := p.at.lifetime()
 	if p.ttl != nil {
 		value, err := (&cqlType{id: cqlScalars["int"], name: "int"}).value(p.ttl, env)
-		if err != nil && !errors.Is(err, errCQLUnset) {
+		switch {
+		case errors.Is(err, errCQLUnset): // the default of the table
+		case err != nil:
 			return nil, err
-		}
-		if value != nil {
+		case value == nil:
+			seconds = 0 // null is no end, as in Cassandra
+		default:
 			seconds = int64(int32(binary.BigEndian.Uint32(value)))
 		}
 	}
@@ -868,7 +887,10 @@ func (c *cqlChange) met(r *cqlRow) bool {
 		return r == nil
 	}
 	if r == nil {
-		return !c.exists && len(c.tests) == 0
+		if c.exists {
+			return false
+		}
+		r = &cqlRow{} // to a condition, every column of a missing row is null
 	}
 	ordered := map[*cqlColumn][]byte{} // once, for any number of conditions
 	for i, column := range c.tests {
@@ -894,6 +916,8 @@ func (c *cqlChange) met(r *cqlRow) bool {
 }
 
 func (c *cqlChange) conditional() bool { return c.absent || c.exists || len(c.tests) > 0 }
+
+var errCQLRow = cqlInvalid("A row has at most %d bytes; nothing was changed.", cqlMaxRow)
 
 var errCQLWork = cqlInvalid("One statement or batch reads and writes at most %d MB of rows in the simulator; nothing was changed.", cqlMaxWork>>20)
 
@@ -970,7 +994,7 @@ func (s *cqlStore) apply(c *cqlChange) error {
 	}
 	data := r.encode()
 	if len(data) > cqlMaxRow {
-		return cqlInvalid("A row has at most %d bytes; nothing was changed.", cqlMaxRow)
+		return errCQLRow
 	}
 	if _, err := s.tx.Exec("INSERT INTO aws_catalog_keyspaces_rows(owner,pk,ck,data,expires,size) VALUES(?,?,?,?,?,?) ON CONFLICT(owner,pk,ck) DO UPDATE SET data=excluded.data, expires=excluded.expires, size=excluded.size",
 		c.at.row.Seq, c.pk, c.low, data, r.end(), len(c.pk)+len(c.low)+len(data)); err != nil {
@@ -1061,16 +1085,19 @@ func (c *cqlChange) applied(held bool, r *cqlRow, single bool) *cqlResult {
 	if held || r == nil || !single {
 		return out
 	}
-	shown := []*cqlColumn{}
+	shown, seen := []*cqlColumn{}, map[*cqlColumn]bool{}
+	show := func(column *cqlColumn) {
+		if !seen[column] {
+			seen[column], shown = true, append(shown, column)
+		}
+	}
 	if c.absent {
 		for i := range c.at.columns {
-			shown = append(shown, &c.at.columns[i])
+			show(&c.at.columns[i])
 		}
 	}
 	for _, column := range c.tests {
-		if !slices.Contains(shown, column) {
-			shown = append(shown, column)
-		}
+		show(column)
 	}
 	for _, column := range shown {
 		out.columns = append(out.columns, *column)
@@ -1082,9 +1109,15 @@ func (c *cqlChange) applied(held bool, r *cqlRow, single bool) *cqlResult {
 // cqlBatch checks the rules between the statements of a batch.
 func cqlBatch(changes []*cqlChange, unlogged bool) error {
 	seen := map[string]bool{}
+	conditional := slices.ContainsFunc(changes, (*cqlChange).conditional)
 	for _, c := range changes {
 		if unlogged {
-			break
+			// The developer guide shows conditions on several partitions in a logged
+			// batch. For an unlogged one it says nothing, so Cassandra's rule holds.
+			if first := changes[0]; conditional && (c.at.row.Seq != first.at.row.Seq || !bytes.Equal(c.pk, first.pk)) {
+				return cqlInvalid("An unlogged batch with conditions cannot span several partitions or tables.")
+			}
+			continue
 		}
 		if len(c.key) < c.at.keys {
 			return cqlInvalid("A logged batch has no range delete.")

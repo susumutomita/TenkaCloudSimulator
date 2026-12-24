@@ -130,6 +130,13 @@ def main():
             batch.add('DELETE age FROM users WHERE name = %s', ('ada',))
             cql.execute(batch)
             assert sorted(rows(cql.execute('SELECT name, age, big FROM users'))) == [('ada', None, None), ('grace', 85, -10 ** 38)]
+            cql.execute('CREATE TYPE place (Street text, "City" text)')
+            cql.execute('CREATE TABLE homes (name text PRIMARY KEY, at frozen<place>)')
+            both = cql.prepare('BEGIN BATCH UPDATE users SET age = ? WHERE name = ? IF age = ?; INSERT INTO homes (name, at) VALUES (?, {STREET: ?, "City": ?}); APPLY BATCH')
+            assert not cql.execute(both, (1, 'grace', 1, 'grace', 'a', 'b')).was_applied
+            assert cql.execute(both, (85, 'grace', 85, 'grace', 'a', 'b')).was_applied
+            home = cql.execute('SELECT at FROM homes').one().at
+            assert (home.street, home.City) == ('a', 'b'), home
 
             refused(InvalidRequest, lambda: cql.execute(SimpleStatement("DELETE FROM users WHERE name='ada'", consistency_level=ConsistencyLevel.ONE)), 'LOCAL_QUORUM')
             refused(InvalidRequest, lambda: cql.execute("SELECT * FROM users WHERE age = 85 ALLOW FILTERING"), 'ALLOW FILTERING')
