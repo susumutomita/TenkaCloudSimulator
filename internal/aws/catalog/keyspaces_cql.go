@@ -28,6 +28,7 @@ const (
 	cqlPerElement  = 24       // bytes that checking a byte of a collection takes at most, when its elements are small
 	cqlMaxUnsigned = 64 << 10 // bytes of a message before the client signed in
 	cqlMaxMessage  = 2 << 20
+	cqlMaxAnswer   = 4 << 20
 	cqlMaxSkipped  = 256 << 20      // a longer message ends the connection
 	cqlMaxPrepared = math.MaxUint16 // bytes of the keyspace and text of a prepared statement
 )
@@ -51,19 +52,38 @@ func keyspacesPorts(e *Engine, _ *binding) ([]portTarget, error) {
 	return targets, rows.Err()
 }
 
+// cqlWriter writes the body of a message, or the rows in it. Names and values
+// can repeat, so what an answer is made from does not limit it: the writer
+// does. It writes nothing more after the first part that does not fit.
 type cqlWriter struct {
 	b       []byte
 	version byte
+	over    bool
 }
 
-func (w *cqlWriter) byte(n byte)    { w.b = append(w.b, n) }
-func (w *cqlWriter) short(n int)    { w.b = binary.BigEndian.AppendUint16(w.b, uint16(n)) }
-func (w *cqlWriter) int(n int)      { w.b = binary.BigEndian.AppendUint32(w.b, uint32(n)) }
-func (w *cqlWriter) bytes(b []byte) { w.b = append(w.b, cqlJoin([][]byte{b}, 0)...) }
+func (w *cqlWriter) write(b []byte) {
+	if w.over = w.over || len(w.b)+len(b) > cqlMaxAnswer; !w.over {
+		w.b = append(w.b, b...)
+	}
+}
+
+func (w *cqlWriter) byte(n byte) { w.write([]byte{n}) }
+func (w *cqlWriter) short(n int) { w.write(binary.BigEndian.AppendUint16(nil, uint16(n))) }
+func (w *cqlWriter) int(n int)   { w.write(binary.BigEndian.AppendUint32(nil, uint32(n))) }
+
+func (w *cqlWriter) bytes(b []byte) {
+	if b == nil {
+		w.int(-1)
+		return
+	}
+	w.int(len(b))
+	w.write(b)
+}
+
 func (w *cqlWriter) string(s string) {
 	s = strings.ToValidUTF8(s[:min(len(s), math.MaxUint16)], "")
 	w.short(len(s))
-	w.b = append(w.b, s...)
+	w.write([]byte(s))
 }
 
 // metadata describes columns; next is the paging state.
@@ -84,6 +104,9 @@ func (w *cqlWriter) metadata(t *cqlTable, columns []cqlColumn, next []byte, prep
 	w.string(t.keyspace)
 	w.string(t.name)
 	for _, c := range columns {
+		if w.over {
+			return
+		}
 		w.string(c.name)
 		c.t.option(w)
 	}
@@ -95,7 +118,7 @@ func (w *cqlWriter) result(r *cqlResult) {
 	case 2:
 		w.metadata(r.table, r.columns, r.next, false)
 		w.int(r.rows)
-		w.b = append(w.b, r.body...)
+		w.write(r.body.b)
 	case 3, 5:
 		for _, name := range r.names {
 			w.string(name)
@@ -243,8 +266,9 @@ type cqlSession struct {
 }
 
 var (
-	errCQLKept = &cqlError{code: 0x1001, text: fmt.Sprintf("The simulator keeps at most %d MB of messages and answers for all clients together; nothing was changed.", portMaxHeld>>20)}
-	errCQLTime = cqlInvalid("One statement or batch takes at most %d seconds in the simulator; nothing was changed.", portTransaction/time.Second)
+	errCQLKept   = &cqlError{code: 0x1001, text: fmt.Sprintf("The simulator keeps at most %d MB of messages and answers for all clients together; nothing was changed.", portMaxHeld>>20)}
+	errCQLAnswer = cqlInvalid("An answer has at most %d MB in the simulator; nothing was changed.", cqlMaxAnswer>>20)
+	errCQLTime   = cqlInvalid("One statement or batch takes at most %d seconds in the simulator; nothing was changed.", portTransaction/time.Second)
 )
 
 // keep counts bytes that stay in memory until the client has read the answer.
@@ -253,6 +277,14 @@ func (s *cqlSession) keep(bytes int) error {
 		return errCQLKept
 	}
 	return nil
+}
+
+// written checks an answer, which a transaction does before it commits.
+func (s *cqlSession) written(w *cqlWriter) error {
+	if w.over {
+		return errCQLAnswer
+	}
+	return s.keep(2 * len(w.b)) // rows are copied into the message
 }
 
 // parse reads a statement of the message.
@@ -336,10 +368,10 @@ func serveCQL(c *portClient) {
 				return
 			}
 			known = cqlFailure(err)
-			opcode, w.b = cqlOpError, nil
+			opcode, w = cqlOpError, &cqlWriter{}
 			w.int(known.code)
 			w.string(known.text)
-			w.b = append(w.b, known.after...)
+			w.write(known.after)
 			if known.code == 0x000A || known.code == 0x0100 {
 				_ = s.send(m, opcode, w.b)
 				return
@@ -512,7 +544,9 @@ func (s *cqlSession) answer(m *cqlMessage, w *cqlWriter) (byte, error) {
 	if err != nil {
 		return 0, err
 	}
-	w.result(out)
+	if w.result(out); w.over {
+		return 0, errCQLAnswer
+	}
 	return cqlOpResult, nil
 }
 
@@ -547,22 +581,12 @@ func (s *cqlSession) prepare(q *request, text string, r *cqlReader, w *cqlWriter
 	if err != nil {
 		return err
 	}
-	nodes := 0
-	for _, mark := range p.marks {
-		nodes += mark.t.nodes
-	}
-	if nodes > 4*cqlMaxTypeNodes {
-		return cqlInvalid("The bind markers have more types than the simulator describes; bind the whole collection.")
-	}
-	if err := s.keep(2*len(id) + nodes*cqlPerTerm); err != nil {
-		return err
-	}
 	w.int(4)
 	w.short(len(id))
-	w.b = append(w.b, id...)
+	w.write([]byte(id))
 	w.metadata(p.at, p.marks, nil, true)
 	w.metadata(p.at, p.answer, nil, false)
-	return nil
+	return s.written(w)
 }
 
 func (s *cqlSession) planner(q *request, keyspace string) *cqlPlanner {

@@ -66,7 +66,7 @@ session = cluster.connect()
 | USE | `cassandra:Select` on `.../keyspace/system_schema/table/keyspaces` (a simulator choice) |
 | CREATE, ALTER, DROP | the checks of the API operation |
 
-An identity therefore needs `cassandra:Select` on `arn:aws:cassandra:<region>:<account>:/keyspace/system*` to connect, as the service authorization reference says. The credential and the permission are checked again for each statement, before the table is looked up; a denial is the CQL error `Unauthorized`. CQL statements are not recorded in CloudTrail.
+An identity therefore needs `cassandra:Select` on `arn:aws:cassandra:<region>:<account>:/keyspace/system*` to connect, as the service authorization reference says. The credential and the permission are checked again for each statement, before the table is looked up; a denial is the CQL error `Unauthorized`, and a credential that is no longer valid ends the connection. CQL statements are not recorded in CloudTrail.
 
 ### Statements
 
@@ -111,7 +111,7 @@ A logged batch changes a row in one statement only and has no range DELETE, as d
 | Rows and bytes of a table | 10,000 and 16 MB |
 | Rows and bytes of all tables | 40,000 and 64 MB |
 | Rows that one statement or batch reads and writes | 32 MB |
-| Message | 2 MB, and 64 KB before the sign-in |
+| Message, and answer | 2 MB, or 64 KB before the sign-in, and 4 MB |
 | Prepared statement with the keyspace in use | 65,535 bytes |
 | Rows of a page | 5,000 |
 | Words, constants and signs of a statement, or of all statements of a batch | 65,536 |

@@ -195,6 +195,12 @@ func TestCQLClientsReadAndWriteRows(t *testing.T) {
 	if opcode, b := c.send(0x07, cqlLong("UPDATE t SET n = 1 WHERE p = 'q' AND c = 1 AND d = 'one' IF v = :a AND v = :a AND v = :a")+"\x00\x06\x41\x00\x01"+cqlText("a")+cqlLong(large)); c.answer(opcode, b) != "error 2200" {
 		t.Error("a value was used without limit")
 	}
+	// Every marker of a list is described with the name of its column.
+	name := strings.Repeat("n", 200)
+	check("CREATE TABLE shop.m (p text PRIMARY KEY, "+name+" list<int>)", "ok")
+	if opcode, b := c.send(0x09, cqlLong("INSERT INTO shop.m (p, "+name+") VALUES ('p', [?"+strings.Repeat(",?", 32000)+"])")); c.answer(opcode, b) != "error 2200" {
+		t.Error("an answer has no limit")
+	}
 	check("SELECT c, v FROM t WHERE p = 'p'", "-5 v")
 
 	// A row that only UPDATE wrote ends with its last column.

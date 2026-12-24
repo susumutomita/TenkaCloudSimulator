@@ -709,12 +709,10 @@ type cqlResult struct {
 	table   *cqlTable
 	columns []cqlColumn
 	rows    int
-	body    []byte // of the rows
-	next    []byte // the paging state
+	body    cqlWriter // the rows
+	next    []byte    // the paging state
 	names   []string
 }
-
-func (r *cqlResult) add(value []byte) { r.body = append(r.body, cqlJoin([][]byte{value}, 0)...) }
 
 // read runs a SELECT and returns at most one page.
 func (p *cqlPlan) read(s *cqlSession, q *request, env *cqlEnv, page int, state []byte) (*cqlResult, error) {
@@ -738,7 +736,7 @@ func (p *cqlPlan) read(s *cqlSession, q *request, env *cqlEnv, page int, state [
 	if p.count {
 		n, err := p.at.size(s, q, span, now)
 		out.rows = 1
-		out.add(binary.BigEndian.AppendUint64(nil, uint64(n)))
+		out.body.bytes(binary.BigEndian.AppendUint64(nil, uint64(n)))
 		return out, err
 	}
 	var from *cqlCursor
@@ -770,12 +768,12 @@ func (p *cqlPlan) read(s *cqlSession, q *request, env *cqlEnv, page int, state [
 					value = binary.BigEndian.AppendUint32(nil, uint32(expires-now))
 				}
 			}
-			out.add(value)
+			out.body.bytes(value)
 		}
 		out.rows++
 		read += size + 4*len(p.picked)
 		last.pk, last.ck = pk, ck
-		return true
+		return !out.body.over
 	}
 	if p.at.system != nil {
 		err = p.at.scanSystem(s, q, span, p.back, from, visit)
@@ -785,7 +783,7 @@ func (p *cqlPlan) read(s *cqlSession, q *request, env *cqlEnv, page int, state [
 	if err != nil {
 		return nil, err
 	}
-	return out, s.keep(2 * len(out.body)) // the rows, and the message with them
+	return out, s.written(&out.body)
 }
 
 // size counts the rows of a span.
@@ -864,8 +862,8 @@ func (p *cqlPlan) change(env *cqlEnv) (*cqlChange, error) {
 	return c, nil
 }
 
-// holds tells whether the conditions are true for the stored row, or for nil.
-func (c *cqlChange) holds(r *cqlRow) bool {
+// met tells whether the conditions are true for the stored row, or for nil.
+func (c *cqlChange) met(r *cqlRow) bool {
 	if c.absent {
 		return r == nil
 	}
@@ -1012,6 +1010,9 @@ func cqlWrite(s *cqlSession, changes []*cqlChange, now int64) (*cqlResult, error
 	out := &cqlResult{kind: 1}
 	err := s.owned(changes[0].at, func(tx *sql.Tx) error {
 		for seq, t := range owners {
+			if err := s.late(); err != nil {
+				return err
+			}
 			if current, err := findARN(tx, "keyspaces", t.row.ARN); errors.Is(err, sql.ErrNoRows) || err == nil && current.Seq != seq {
 				return errPortGone
 			} else if err != nil {
@@ -1033,10 +1034,10 @@ func cqlWrite(s *cqlSession, changes []*cqlChange, now int64) (*cqlResult, error
 			if err != nil {
 				return err
 			}
-			held := c.holds(r)
+			held := c.met(r)
 			out = c.applied(held, r, len(changes) == 1)
 			if !held {
-				return s.keep(2 * len(out.body))
+				return s.written(&out.body)
 			}
 		}
 		for _, c := range changes {
@@ -1056,7 +1057,7 @@ func cqlWrite(s *cqlSession, changes []*cqlChange, now int64) (*cqlResult, error
 // shows the row that decided.
 func (c *cqlChange) applied(held bool, r *cqlRow, single bool) *cqlResult {
 	out := &cqlResult{kind: 2, table: c.at, rows: 1, columns: []cqlColumn{{name: "[applied]", t: &cqlType{id: cqlScalars["boolean"], name: "boolean"}}}}
-	out.add([]byte{map[bool]byte{true: 1}[held]})
+	out.body.bytes([]byte{map[bool]byte{true: 1}[held]})
 	if held || r == nil || !single {
 		return out
 	}
@@ -1073,7 +1074,7 @@ func (c *cqlChange) applied(held bool, r *cqlRow, single bool) *cqlResult {
 	}
 	for _, column := range shown {
 		out.columns = append(out.columns, *column)
-		out.add(r.value(column))
+		out.body.bytes(r.value(column))
 	}
 	return out
 }
