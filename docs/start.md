@@ -86,6 +86,28 @@ GNU make; Windows users can use WSL or the standalone binary.
 In particular, `make dev` is not the new persistent-start alias: the CLI's direct
 `--state` default remains ephemeral memory.
 
+## Start an application with the current simulator
+
+An application can have a start script of its own that starts the simulator. Run that
+command through `scripts/start-with.sh`, in the directory of the application:
+
+```sh
+/path/to/TenkaCloudSimulator/scripts/start-with.sh make local
+```
+
+It updates this checkout, builds it, and runs the command with the result, so that the
+script cannot find an older version. The command keeps its directory, output and exit
+status. It finds the simulator in two ways: `TENKA_SIMULATOR` holds the absolute path,
+and `PATH` starts with its directory.
+
+- Only a clean `main` is updated, with `git pull --ff-only`. On another branch, with
+  changes that are not committed, or without a connection, the script says so and builds
+  the source that you have. `START_WITH_UPDATE=0` turns the update off.
+- If the build fails, the command does not run.
+- The script warns if `docker info` reports less than 7 GB of memory. The official AWS
+  emulator, functions and builds share it. For Colima, use
+  `colima stop && colima start --memory 8`, which also stops your other containers.
+
 ## Optional local SSO sample
 
 `./dist/tenkacloud-simulator local-sso` starts disposable numeric-loopback

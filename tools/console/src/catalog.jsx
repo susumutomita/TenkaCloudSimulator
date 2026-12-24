@@ -502,7 +502,8 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  const revision=useRef(0),currentNamedAuthority=useRef(null);
  // The work of the service's own panel, a read or a write, keeps the picker and
  // the actions of the list disabled. The panel stays on the page when the
- // resource tab moves, so only a write of this view holds the tabs. A service
+ // resource tab moves, so only a write of this view holds the tabs. The Amazon
+ // MQ brokers are the content of their tab, which their work holds too. A service
  // with two panels shares one flag, which the panel that ends first clears; a
  // write of the other one is still held.
  const busy=writing||panelPending||held||queueDraft;
@@ -515,6 +516,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  // A legacy named bookmark must never fall back to another resource or
  // service when its advertised investigation group no longer exists.
  const resource=legacyAIOpsSelected?legacyAIOpsGroup&&(selectedResource||legacyAIOpsGroup):(namedTable?selectedResource:catalogResource(service,kind));
+ const brokerTab=service?.model==='mq'&&resource?.kind==='broker',tabPending=brokerTab&&panelPending;
  const legacyAIOpsReady=!!legacyAIOpsGroup;
  // Bind the derived view to the existing native list and detail reads,
  // including transport/identity changes before passive list refresh.
@@ -1378,8 +1380,8 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
     <WorkspacesInstances key={region} region={region} request={request} t={t}/> : evsPanel(service) ?
     <EVSEnvironments key={region} region={region} request={request} t={t}/> : service.model==='eks' ? null : service.model!=='discovery'&&resource&&<>
    {appBlock&&crumbs()}
-   {!named&&<Tabs activeTabId={resource.kind} onChange={e=>{if(!writing&&!panelPending&&!queueDraft&&!writer.current){setKind(e.detail.activeTabId);setParent('')}}} tabs={service.resources.map(r=>({id:r.kind,label:plural(kindName(r)),disabled:(writing||panelPending||queueDraft)&&r.kind!==resource.kind}))}/>}
-   {service.model==='mq' && resource.kind==='broker' ?
+   {!named&&<Tabs activeTabId={resource.kind} onChange={e=>{if(!writing&&!tabPending&&!queueDraft&&!writer.current){setKind(e.detail.activeTabId);setParent('')}}} tabs={service.resources.map(r=>({id:r.kind,label:plural(kindName(r)),disabled:(writing||tabPending||queueDraft)&&r.kind!==resource.kind}))}/>}
+   {brokerTab ?
     <MQBrokers key={region} region={region} request={request} onPending={onPanelPending}/> : <>
    {ancestry&&<Box margin={{bottom:'m'}}><FormField label={humanize(ancestry.resource.kind)}><Select selectedOption={grandparent?{value:grandparent,label:grandparent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!grandparents.length}
      onChange={e=>{const value=e.detail.selectedOption.value;setGrandparent(value);setParent('');newSelection();load('','',scope,value)}} options={grandparents.map(p=>{const v=rowId(ancestry.resource,p);return {value:v,label:p[rowKeys(ancestry.resource).name]||v}})}/></FormField></Box>}
