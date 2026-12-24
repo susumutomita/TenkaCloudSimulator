@@ -307,10 +307,6 @@ func (b *binding) describe() Descriptor {
 			}
 			if op.Resource == res.Kind && (op.Handle == nil || op.Described) {
 				od := b.describeOp(op, res, inputs)
-				if op.EveryParent && op.Kind == List {
-					// Clients list this kind without choosing a parent first.
-					rd.Parent = ""
-				}
 				if op.Kind == List && op.Names != "" {
 					od.Names = op.Names
 					rd.Ops["describe"] = od
@@ -319,6 +315,10 @@ func (b *binding) describe() Descriptor {
 				// over plain identifiers, and never one that needs identifiers.
 				if existing, ok := rd.Ops[string(op.Kind)]; ok && op.Kind == List && listRank(b.spec, existing) >= listRank(b.spec, od) {
 					continue
+				}
+				if op.Kind == List && op.EveryParent {
+					// Clients list this kind without choosing a parent first.
+					rd.Parent = ""
 				}
 				rd.Ops[string(op.Kind)] = od
 			}
@@ -343,9 +343,7 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 			member := input.Members[name]
 			shape := b.model.shape(member.Shape)
 			md := MemberDescriptor{Name: name, Location: member.Location, LocationName: member.LocationName, Type: shape.Type, Enum: shape.Enum, Min: shape.Min, Max: shape.Max, Pattern: shape.Pattern}
-			for _, required := range input.Required {
-				md.Required = md.Required || required == name
-			}
+			md.Required = name == op.Needs || slices.Contains(input.Required, name)
 			if shape.Type == "list" {
 				md.Element = b.model.shape(shape.Member.Shape).Type
 			}

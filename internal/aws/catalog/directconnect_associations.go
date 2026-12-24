@@ -68,6 +68,7 @@ var directConnectAssociationOps = []Op{
 	{Name: "CreateDirectConnectGatewayAssociation", Kind: Create, Resource: directConnectAssociation, Accept: []string{"gatewayId", "virtualGatewayId", directConnectAllow},
 		Check: directConnectOneGateway, AuthorizeEach: directConnectNamed("gateway"), Record: directConnectAssociate},
 	{Name: "DescribeDirectConnectGatewayAssociations", Kind: List, Resource: directConnectAssociation, Check: directConnectAssociationQuery, AuthorizeEach: directConnectNamed("gateway"),
+		Needs: "directConnectGatewayId",
 		// The reference lets virtualGatewayId name a transit gateway here, too.
 		Filters: map[string]string{"associationId": "associationId", "directConnectGatewayId": "directConnectGatewayId", "associatedGatewayId": "associatedGateway.id", "virtualGatewayId": "associatedGateway.id"}},
 	{Name: "UpdateDirectConnectGatewayAssociation", Kind: Update, Resource: directConnectAssociation, Lookup: "associationId", By: "id", Accept: []string{directConnectAllow, directConnectDisallow},
