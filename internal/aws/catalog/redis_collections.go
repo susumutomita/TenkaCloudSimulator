@@ -356,7 +356,7 @@ func redisPopCount(a [][]byte) (int, any) {
 	if !ok || n < 0 || len(a) > 3 {
 		return 0, redisError("ERR value is out of range, must be positive")
 	}
-	return int(min(n, math.MaxInt32)), nil // no value has as many elements
+	return redisSize(n), nil
 }
 
 type redisRanked struct {
