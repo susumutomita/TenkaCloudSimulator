@@ -48,8 +48,8 @@ func redisVersion(version string) string {
 // redisLocalUser signs a client in with a credential of the simulator, which
 // takes the place of the password. The identity needs the action on resources.
 func redisLocalUser(action string, resources ...string) func(*portClient, string, string) (*redisUser, error) {
-	return func(c *portClient, user, password string) (*redisUser, error) {
-		identity, err := c.password(user, password)
+	return func(c *portClient, user, credential string) (*redisUser, error) {
+		identity, err := c.password(user, credential)
 		if err != nil {
 			return nil, err
 		}
@@ -128,7 +128,7 @@ func memDBUserSignIn(action string, cache row) func(*portClient, string, string)
 	userARN := func(name string) string {
 		return strings.TrimSuffix(cache.ARN, "cluster/"+cache.Name) + "user/" + name
 	}
-	return func(c *portClient, name, password string) (*redisUser, error) {
+	return func(c *portClient, name, credential string) (*redisUser, error) {
 		current, err := findARN(c.e.store.db, cache.Service, cache.ARN)
 		if err != nil {
 			return nil, err
@@ -138,7 +138,7 @@ func memDBUserSignIn(action string, cache row) func(*portClient, string, string)
 			return nil, err
 		}
 		if cluster.ACLName == memDBOpenAccess {
-			user, err := redisLocalUser(action, cache.ARN, userARN(memDBDefaultUser))(c, name, password)
+			user, err := redisLocalUser(action, cache.ARN, userARN(memDBDefaultUser))(c, name, credential)
 			if err == nil {
 				user.access = memDBAccess(memDBDefaultUser)
 			}
@@ -147,7 +147,7 @@ func memDBUserSignIn(action string, cache row) func(*portClient, string, string)
 		if strings.HasPrefix(cluster.EngineVersion, "6.") {
 			return nil, errors.New("IAM authentication needs engine version 7.0 or later")
 		}
-		signature, err := redisIAMToken(password, cache.Name, name, cache.Region, cache.Service)
+		signature, err := redisIAMToken(credential, cache.Name, name, cache.Region, cache.Service)
 		if err != nil {
 			return nil, err
 		}
