@@ -162,6 +162,7 @@ import OutpostsAssets from './outposts-assets.jsx';
 import SageMakerStudio from './sagemaker-studio.jsx';
 import CodeBuildBuilds from './codebuild-builds.jsx';
 import {codeBuildPanel} from './codebuild-builds.mjs';
+import BuildActivity from './build-activity.jsx';
 import CloudDirectoryGraph from './clouddirectory-graph.jsx';
 import {cloudDirectoryPanel} from './clouddirectory-graph.mjs';
 import ComprehendClassification from './comprehend-classification.jsx';
@@ -946,7 +947,11 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  const catalogHeader=<Header variant="h1" description={delegatedWhole?undefined:t('Bounded configuration metadata through each service\'s native API. Unlisted official operations return HTTP 501.','各サービスのネイティブ API で扱う、範囲を限定した設定メタデータです。一覧にない公式操作は HTTP 501 を返します。')}
    actions={<Link external href="/_simulator/docs/catalog.html">{t('API reference','API リファレンス')}</Link>}>{named&&model===initialTimestreamModel?service.title:t('AWS service catalog','AWS サービスカタログ')}</Header>;
  const picker=named?namedCatalogNav():<FormField label={t('Catalog service','カタログサービス')}><Select selectedOption={{value:model,label:service?.title}} filteringType="auto" disabled={busy} onChange={e=>{if(writer.current)return;setModel(e.detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>;
- const resources=delegated&&<EmulatorResources key={delegated.service} view={delegated} label={delegated.label} region={region} request={request}/>;
+ // The projects are in the AWS Emulator, but the simulator runs their builds.
+ const resources=delegated&&<SpaceBetween size="l">
+   {delegated.partial&&codeBuildPanel(service)&&<BuildActivity key={region} region={region} request={request} logsInEmulator={!!capabilities.emulatorResources.logs}/>}
+   <EmulatorResources key={delegated.service} view={delegated} label={delegated.label} region={region} request={request}/>
+ </SpaceBetween>;
  // Every view that offers the picker has the same frame, so that the picker
  // keeps the focus when the selection moves between them.
  const frame=(body,header)=><ContentLayout header={header} disableOverlap={!header}><SpaceBetween size="l">{picker}{body}</SpaceBetween></ContentLayout>;

@@ -1,13 +1,14 @@
 // Lists that the AWS Emulator keeps for the services an operator delegated.
 // The server names those services and reads the lists. This module holds only
 // how each list looks and where the console shows it. A list belongs to one
-// Region unless it has a wider extent.
+// Region unless it has a wider extent. The console follows a list whose
+// resources an operator watches, and opens each of them.
 const list = (service, title, ...columns) => Object.freeze({service, title, columns: Object.freeze(columns)});
 const wide = (extent, view) => Object.freeze({...view, extent});
 const named = (label, view) => Object.freeze({...view, label});
 
 const views = new Map([
-  ['cfn', list('cloudformation', ['Stacks', 'スタック'], 'name', 'status', 'created', 'modified', 'description')],
+  ['cfn', Object.freeze({...list('cloudformation', ['Stacks', 'スタック'], 'name', 'status', 'created', 'modified', 'description'), follow: true})],
   ['lambda', list('lambda', ['Functions', '関数'], 'name', 'package', 'runtime', 'memory', 'timeout', 'modified', 'description')],
   ['dynamodb', list('dynamodb', ['Tables', 'テーブル'], 'name', 'status', 'billing', 'items', 'created')],
   ['cognito-idp', list('cognito-idp', ['User pools', 'ユーザープール'], 'name', 'id', 'created', 'modified')],
