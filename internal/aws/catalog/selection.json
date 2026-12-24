@@ -4608,6 +4608,8 @@
     "ListTagsForResource",
     "ListUsers",
     "ListWorkflows",
+    "StartServer",
+    "StopServer",
     "TagResource",
     "UntagResource",
     "UpdateAccess",
