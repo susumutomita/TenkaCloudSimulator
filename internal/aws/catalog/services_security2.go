@@ -582,7 +582,7 @@ var identityCenter = &Service{
 	AccountMembers: []string{"TargetId", "AccountId"},
 	Resources: []*Resource{
 		{Kind: "instance", Shape: "DescribeInstanceResponse", Summary: "InstanceMetadata", ID: "hex:16:ssoins-",
-			ARN: "arn:{partition}:sso:::instance/{id}", ARNMember: "InstanceArn", NameMember: "Name", Limit: 1, Cascade: true,
+			ARN: "arn:{partition}:sso:::instance/{id}", ARNMember: "InstanceArn", NameMember: "Name", IdentityOnly: true, Limit: 1, Cascade: true,
 			TagOnCreate: "TagResource", CheckCreate: ssoInstanceUnique,
 			Generate: map[string]any{"OwnerAccountId": "$account", "CreatedDate": "$now", "Status": "ACTIVE"}},
 		{Kind: "permissionSet", Shape: "PermissionSet", Parent: "instance", ID: "hex:16:ps-",

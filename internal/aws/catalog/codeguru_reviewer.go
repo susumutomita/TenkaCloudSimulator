@@ -48,7 +48,7 @@ var codeGuruReviewer = &Service{
 		// replaces the open {parent} by the association that the request names.
 		{Kind: "codeReview", Shape: "CodeReview", Summary: "CodeReviewSummary", ID: "name",
 			ARN:       "arn:{partition}:codeguru-reviewer:{region}:{account}:association:{parent}" + cgrReviewPart + "{name}",
-			ARNMember: "CodeReviewArn", NameMember: "Name", Unique: true,
+			ARNMember: "CodeReviewArn", NameMember: "Name", Unique: true, IdentityOnly: true,
 			Refs: map[string]string{"AssociationArn": "association"}, CheckRef: cgrReviewed,
 			Aliases: map[string]string{"RepositoryAssociationArn": "AssociationArn", "RepositoryAnalysis": "SourceCodeType"},
 			Generate: map[string]any{"Owner": "$account", "ProviderType": "CodeCommit", "Type": "RepositoryAnalysis",

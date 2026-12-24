@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"net/http/httptest"
@@ -228,6 +229,10 @@ func TestDescriptorsNameEveryValueOfAList(t *testing.T) {
 			if parent, ok := kinds[r.Parent]; ok && r.ParentService == "" {
 				if missing := open(parent.Ops["list"], parent.Ops["list"].Parent); len(missing) != 0 {
 					t.Errorf("%s %s: its parents need %v to be listed", d.Model, r.Kind, missing)
+				}
+				// The console sends a parent's ID, else its name, else its ARN.
+				if p := parent.Ops["list"]; strings.HasSuffix(list.Parent, "Arn") && (p.ItemID != "" || p.ItemName != "") && p.ItemID != p.ItemARN {
+					t.Errorf("%s %s: %s takes an ARN, but its parents are offered by %q", d.Model, r.Kind, list.Name, cmp.Or(p.ItemID, p.ItemName))
 				}
 			}
 			if d.Model == "directconnect" && r.Kind == directConnectAssociation && !slices.Equal(open(list), []string{"directConnectGatewayId"}) {
