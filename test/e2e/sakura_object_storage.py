@@ -15,6 +15,7 @@ from sakura_cli import CLI
 MANAGE = '/_simulator/providers/sakura/cloud/zone/is1a/api/objectstorage/1.0/'
 DATA = '/_simulator/providers/sakura/s3.isk01.sakurastorage.jp'
 APPRUN = '/_simulator/providers/sakura/cloud/api/apprun/1.0/apprun/api/'
+BIG = 'a//../big'  # a key, not a path to clean
 
 
 def refused(status, call, **arguments):
@@ -115,12 +116,12 @@ def object_storage(cli):
     assert owner.list_objects(Bucket='photos', Delimiter='/')['CommonPrefixes'] == [{'Prefix': '日本 語/'}]
 
     big = os.urandom(5 << 20) + b'end'
-    upload = owner.create_multipart_upload(Bucket='photos', Key='big')['UploadId']
-    parts = [owner.upload_part(Bucket='photos', Key='big', UploadId=upload, PartNumber=n + 1, Body=body)['ETag'] for n, body in enumerate((big[:5 << 20], b'end'))]
+    upload = owner.create_multipart_upload(Bucket='photos', Key=BIG)['UploadId']
+    parts = [owner.upload_part(Bucket='photos', Key=BIG, UploadId=upload, PartNumber=n + 1, Body=body)['ETag'] for n, body in enumerate((big[:5 << 20], b'end'))]
     assert owner.list_multipart_uploads(Bucket='photos')['Uploads'][0]['UploadId'] == upload
-    assert len(owner.list_parts(Bucket='photos', Key='big', UploadId=upload, MaxParts=1)['Parts']) == 1
-    joined = owner.complete_multipart_upload(Bucket='photos', Key='big', UploadId=upload, MultipartUpload={'Parts': [{'PartNumber': n + 1, 'ETag': tag} for n, tag in enumerate(parts)]})
-    assert joined['ETag'].endswith('-2"') and owner.get_object(Bucket='photos', Key='big')['Body'].read() == big
+    assert len(owner.list_parts(Bucket='photos', Key=BIG, UploadId=upload, MaxParts=1)['Parts']) == 1
+    joined = owner.complete_multipart_upload(Bucket='photos', Key=BIG, UploadId=upload, MultipartUpload={'Parts': [{'PartNumber': n + 1, 'ETag': tag} for n, tag in enumerate(parts)]})
+    assert joined['ETag'].endswith('-2"') and owner.get_object(Bucket='photos', Key=BIG)['Body'].read() == big
     refused(400, owner.put_object, Bucket='photos', Key='x', Body=bytes((8 << 20) + 1))
     return root, reading, big
 
@@ -152,7 +153,7 @@ def main():
         cli = CLI(binary, directory, 'team-a')
         try:
             owner = s3(cli, root)
-            assert owner.get_object(Bucket='photos', Key='big')['Body'].read() == big
+            assert owner.get_object(Bucket='photos', Key=BIG)['Body'].read() == big
             assert cli.call('GET', APPRUN + 'applications/' + app)['name'] == 'web'
             cli.call('DELETE', APPRUN + 'applications/' + app, status=204)
             cli.call('DELETE', MANAGE + 'fed/v1/buckets/photos', status=409)

@@ -57,7 +57,7 @@ Every operation of the official list is served: GET Service; HEAD Bucket; GET Bu
 * **CORS.** The configuration is checked, kept and answered. It has no effect: the host refuses every cross-origin request before this API sees it.
 * **Versions.** Off, `Enabled` and `Suspended`, with version IDs, the `null` version and delete markers.
 * **Multipart.** Every part but the last has at least 5 MiB.
-* **Keys.** At most 1024 bytes of UTF-8. A key that needs an empty, `.` or `..` path segment does not reach the API, because the router of the simulator redirects such a path.
+* **Keys.** At most 1024 bytes of UTF-8, taken as they are written, also with empty, `.` or `..` path segments.
 
 ## Who may do what
 
