@@ -101,6 +101,9 @@ func (r *ServiceRoutes) ServeEmulatorResources(w http.ResponseWriter, req *http.
 	}
 	service := strings.TrimPrefix(req.URL.Path, EmulatorResourcesPath)
 	listing, ok := resourceListings[service]
+	if service == logEventsList {
+		listing, ok = resourceListings["logs"], true
+	}
 	query, unreadable := url.ParseQuery(req.URL.RawQuery)
 	region := query.Get("region")
 	switch {
@@ -116,6 +119,10 @@ func (r *ServiceRoutes) ServeEmulatorResources(w http.ResponseWriter, req *http.
 	}
 	ctx, cancel := context.WithTimeout(req.Context(), resourceDeadline)
 	defer cancel()
+	if service == logEventsList {
+		r.serveLogEvents(ctx, w, region, query)
+		return
+	}
 	signed := region
 	if listing.global {
 		signed = "us-east-1"

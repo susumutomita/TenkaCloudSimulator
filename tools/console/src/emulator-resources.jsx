@@ -12,6 +12,8 @@ import {useLocale} from './i18n.jsx';
 import {EMULATOR_COLUMNS, InvalidList, compareResources, matchesResource, readEmulatorResources, resourceText, statusKind} from './emulator-resources.mjs';
 
 const pageSize = 20;
+// The pause before a list with a resource that is about to change is read again.
+const pause = 5000;
 const loading = Object.freeze({items: [], truncated: false, busy: true, error: null});
 
 // EmulatorResources shows what the AWS Emulator keeps for one delegated
@@ -21,18 +23,25 @@ export default function EmulatorResources({view, label, region, request}) {
   const [state, setState] = useState(loading), [filter, setFilter] = useState(''), [page, setPage] = useState(1);
   const [sort, setSort] = useState({column: 'name', descending: false});
   const pending = useRef(null);
-  const load = useCallback(async () => {
+  const load = useCallback(async quiet => {
     pending.current?.abort();
     const current = pending.current = new AbortController();
-    setState(previous => ({...previous, busy: true, error: null}));
+    if (!quiet) setState(previous => ({...previous, busy: true, error: null}));
     try {
       const answer = await readEmulatorResources(request, view.service, region, current.signal);
       if (!current.signal.aborted) setState({...answer, busy: false, error: null});
     } catch (failure) {
-      if (!current.signal.aborted) setState({items: [], truncated: false, busy: false, error: failure});
+      if (current.signal.aborted) return;
+      // The change that the list waits for can hold it. The rows stay until the next look.
+      setState(previous => quiet && failure.status === 503 ? {...previous} : {items: [], truncated: false, busy: false, error: failure});
     }
   }, [request, view.service, region]);
-  useEffect(() => { load(); return () => pending.current?.abort(); }, [load]);
+  useEffect(() => { load(false); return () => pending.current?.abort(); }, [load]);
+  useEffect(() => {
+    if (state.busy || !state.items.some(item => item.status && statusKind(item.status) === 'in-progress')) return undefined;
+    const timer = setTimeout(load, pause, true);
+    return () => clearTimeout(timer);
+  }, [load, state]);
 
   const words = filter.trim().toLowerCase(), tag = locale === 'ja' ? 'ja-JP' : 'en-US';
   const found = state.items.filter(item => matchesResource(view, item, words, tag))
@@ -66,7 +75,7 @@ export default function EmulatorResources({view, label, region, request}) {
           : t('The AWS Emulator owns this service.', 'このサービスは AWS Emulator が担当しています。')) + extent + t(
           ' This list is read-only. With the AWS CLI or an SDK, you can change resources only through the operations supported for this service.',
           '一覧は読み取り専用です。AWS CLI や SDK で変更できるのは、このサービスで対応している操作の範囲だけです。')}
-        actions={<Button iconName="refresh" ariaLabel={t('Refresh the list', '一覧を更新')} disabled={state.busy} onClick={load}/>}>{title}</Header>
+        actions={<Button iconName="refresh" ariaLabel={t('Refresh the list', '一覧を更新')} disabled={state.busy} onClick={() => load(false)}/>}>{title}</Header>
       {state.truncated && <Alert type="info">{t('Only the first ' + state.items.length + ' resources are shown. There can be more.', '先頭の ' + state.items.length + ' 件を表示しています。ほかにもある可能性があります。')}</Alert>}
     </SpaceBetween>}
     filter={<TextFilter filteringText={filter} filteringPlaceholder={t('Find resources', 'リソースを検索')} filteringAriaLabel={t('Find resources', 'リソースを検索')}
@@ -76,7 +85,7 @@ export default function EmulatorResources({view, label, region, request}) {
         pageLabel: n => t('Page ' + n + ' of ', 'ページ ' + n + ': ') + title}}/>}
     empty={state.error
       ? <Alert type="error" header={inUse ? t('Another request is using these resources.', 'ほかの要求がこれらの資源を使っています。') : t('Could not read the AWS Emulator', 'AWS Emulator から読み込めませんでした')}
-        action={<Button onClick={load}>{t('Try again', '再試行')}</Button>}>
+        action={<Button onClick={() => load(false)}>{t('Try again', '再試行')}</Button>}>
         {inUse ? <Box>{t('Try again later.', 'しばらくしてから、もう一度お試しください。')}</Box> : <>
           <Box>{t('Check that the AWS Emulator is running, then try again.', 'AWS Emulator が動作していることを確認してから、再試行してください。')}</Box>
           <Box>{state.error instanceof InvalidList ? t('The simulator returned an invalid list.', 'シミュレーターが返した一覧の形式が正しくありません。') : state.error.message}</Box></>}</Alert>

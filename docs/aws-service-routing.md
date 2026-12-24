@@ -1362,9 +1362,19 @@ one, the CloudFormation list waits. The list of user pools waits in the same way
 while a sign-in has changed a pool. After 25 seconds the list endpoint answers
 with HTTP 503, and the console asks the operator to try again.
 
+While a resource changes, such as a stack in creation, the console reads the
+list again every 5 seconds.
+
 When the policy gives the service to Tenka, the same page shows Tenka's own view
 again. If only the CodeBuild projects are delegated, their list appears above
 Tenka's view, which does not show them.
+
+Tenka runs the builds of such projects. The page shows them above both lists: the
+status and the current phase of each build and, for the selected one, the time and
+result of each phase and the last 1,000 events of its log. Without a selection it
+follows the newest build. It reads the builds every 5 seconds, and the log as long
+as the build runs. If the emulator owns CloudWatch Logs, the operator's endpoint
+`/_simulator/v1/emulator-resources/log-events` reads the log stream there.
 
 Only the operator sees these lists. A participant, or an operator who selected
 an exercise identity, does not, because the emulator answers with its own

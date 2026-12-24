@@ -12449,6 +12449,8 @@ REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
     'internal/aws/completed_routes_test.go',
     'internal/aws/delegation_routes.go',
     'internal/aws/delegation_routes_test.go',
+    'internal/aws/emulator_log_events.go',
+    'internal/aws/emulator_log_events_test.go',
     'internal/aws/emulator_resources.go',
     'internal/aws/emulator_resources_test.go',
     'internal/aws/entra_directory.go',

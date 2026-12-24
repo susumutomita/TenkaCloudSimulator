@@ -57,7 +57,10 @@ export function listProjects(request, region, signal) {
 
 // Every build of one project, newest build number first, as the API orders them.
 export async function listBuilds(request, region, project, signal) {
-  const ids = await codeBuildPages(request, region, 'ListBuildsForProject', {projectName: project}, 'ids', signal);
+  return describeBuilds(request, region, await codeBuildPages(request, region, 'ListBuildsForProject', {projectName: project}, 'ids', signal), signal);
+}
+
+export async function describeBuilds(request, region, ids, signal) {
   const builds = [];
   for (let start = 0; start < ids.length; start += batch) {
     const output = await codeBuildCall(request, region, 'BatchGetBuilds', {ids: ids.slice(start, start + batch)}, signal);

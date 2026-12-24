@@ -354,6 +354,7 @@ const ownRows = {
   ListActivities: ['nextToken', 'activities', page => [{name: 'own-activity' + page, activityArn: 'arn:activity' + page}]],
   ListProjects: ['nextToken', 'projects', page => ['own' + page]],
   ListReportGroups: ['nextToken', 'reportGroups', page => ['arn:own' + page]],
+  ListBuilds: ['nextToken', 'ids', () => []],
 };
 const ownPage = options => {
   const [prefix, operation] = new Headers(options.headers).get('X-Amz-Target').split('.');
@@ -364,7 +365,7 @@ const ownPage = options => {
 // The Glue page has a second reader for jobs, which follows the second page.
 const glueReads = ['AWSGlue.GetDatabases', 'AWSGlue.ListJobs', 'AWSGlue.ListJobs'];
 const openCatalog = (share, {services = catalog, own = ownPage, list = path => answerOf(path, [{name: 'bind', arn: 'arn:bind'}])} = {}) => mountConsole({
-  capabilities: {services: {catalog: {descriptors: '/descriptors', services: []}}, emulatorResources: {states: 'all', codebuild: share}}, hash: '#/catalog',
+  capabilities: {services: {catalog: {descriptors: '/descriptors', services: []}}, emulatorResources: {states: 'all', codebuild: share, logs: 'all'}}, hash: '#/catalog',
   answer: (path, options) => path === '/descriptors' ? {services} : path.startsWith(lists) ? list(path) : own(options),
 });
 const calls = opened => opened.requests.map(it => new Headers(it.options.headers).get('X-Amz-Target') ?? it.path).filter(it => it !== '/descriptors');
@@ -379,8 +380,8 @@ const tab = async (opened, id) => {
   await opened.settle();
 };
 const section = (opened, title) => opened.find('header', (_, it) => opened.text(it.props.children).trim() === title);
-// The table of the simulator's resources is the one that can select rows.
-const nativeTable = opened => opened.find('table', props => props.ariaLabels?.selectionGroupLabel);
+// The table of the simulator's resources is, after that of its builds, the one that can select rows.
+const nativeTable = opened => opened.find('table', props => ![undefined, 'Builds in the simulator'].includes(props.ariaLabels?.selectionGroupLabel));
 
 // React keeps the picker, and the focus in it, while its place stays the same.
 const pickerIsFirst = opened => {
@@ -413,9 +414,9 @@ test('the catalog asks only the owner of the selected service', async () => {
 test('delegated build projects stay above the view of the simulator while it changes', async () => {
   const opened = await openCatalog('part');
   await select(opened, 'codebuild');
-  const projects = 'CodeBuild_20161006.ListProjects';
+  const projects = 'CodeBuild_20161006.ListProjects', builds = 'CodeBuild_20161006.ListBuilds';
   // The list of the simulator and the builds each read the projects, and the builds follow the second page.
-  assert.deepEqual(calls(opened).filter(it => !it.startsWith('AWSGlue.')).sort(), [lists + 'codebuild?region=us-east-1', projects, projects, projects].sort());
+  assert.deepEqual(calls(opened).filter(it => !it.startsWith('AWSGlue.')).sort(), [lists + 'codebuild?region=us-east-1', builds, builds, projects, projects, projects].sort());
   assert.equal(!!section(opened, 'Builds'), true);
   assert.equal(opened.find('form-field', props => props.label === 'Build project').props.children[0].props.options.length, 2);
   const own = ownTable(opened), native = nativeTable(opened);
@@ -433,6 +434,70 @@ test('delegated build projects stay above the view of the simulator while it cha
   await chooseUtility(opened, 'Region', 'us-west-2');
   assert.deepEqual(calls(opened).sort(), glueReads);
   assert.equal(!!ownTable(opened), false);
+});
+
+// The operator follows a build of a delegated project without a click.
+test('the builds of delegated projects show their phases and their log, and are read again', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const build = (number, more) => ({id: 'bind:' + number, projectName: 'bind', buildNumber: number, buildStatus: 'SUCCEEDED', currentPhase: 'COMPLETED', buildComplete: true, startTime: 1000 * number, endTime: 1000 * number + 95,
+    phases: [{phaseType: 'BUILD', phaseStatus: 'SUCCEEDED', startTime: 1000 * number, endTime: 1000 * number + 65}, {phaseType: 'COMPLETED', startTime: 1000 * number + 95}], logs: {groupName: '/builds/bind', streamName: 'run-' + number}, ...more});
+  let builds = [build(1), build(2, {buildStatus: 'IN_PROGRESS', currentPhase: 'BUILD', buildComplete: false, endTime: undefined, phases: [{phaseType: 'BUILD', startTime: 2000}]})];
+  let events = [{time: 1, message: 'Binding page 1\n'}], refused = false;
+  const opened = await openCatalog('part', {
+    own: options => {
+      const operation = new Headers(options.headers).get('X-Amz-Target').split('.')[1];
+      return operation === 'ListBuilds' ? refused ? [500, {message: 'No builds now.'}] : {ids: builds.map(it => it.id)} : operation === 'BatchGetBuilds' ? {builds} : ownPage(options);
+    },
+    list: path => path.includes('/log-events?') ? {Service: 'log-events', Region: 'us-east-1', Items: events, Truncated: events.length > 1} : answerOf(path, [{name: 'bind', arn: 'arn:bind'}]),
+  });
+  const table = label => opened.find('table', props => [props.ariaLabels?.tableLabel, props.ariaLabels?.selectionGroupLabel].some(it => it?.includes(label)));
+  const cells = (label, id) => table(label).props.items.map(item => opened.text(table(label).props.columnDefinitions.find(it => it.id === id).cell(item)).trim());
+  const log = () => opened.text(opened.find('pre')?.props.children);
+  const later = async () => { opened.requests.length = 0; t.mock.timers.tick(5000); await opened.settle(); };
+  const logReads = () => calls(opened).filter(it => it.includes('/log-events?'));
+  await select(opened, 'codebuild');
+  pickerIsFirst(opened);
+  assert.deepEqual(cells('Builds in the simulator', 'project'), ['bind #2', 'bind #1']);
+  assert.deepEqual(cells('Phases', 'status'), ['IN_PROGRESS']);
+  assert.equal(log(), 'Binding page 1');
+  assert.deepEqual(logReads(), [lists + 'log-events?region=us-east-1&group=%2Fbuilds%2Fbind&stream=run-2']);
+  // The build goes on, and then ends.
+  events = [...events, {time: 2, message: 'Binding page 2\n'}];
+  await later();
+  assert.equal(log(), 'Binding page 1\nBinding page 2');
+  assert.ok(section(opened, 'Build log').props.description.includes('last 2 lines'));
+  builds = [build(1), build(2, {buildStatus: 'FAILED', phases: [{phaseType: 'BUILD', phaseStatus: 'FAILED', startTime: 2000, endTime: 2065, contexts: [{statusCode: 'COMMAND_EXECUTION_ERROR', message: 'exit status 3'}]}]})];
+  await later();
+  assert.deepEqual([cells('Phases', 'status'), cells('Phases', 'time'), cells('Phases', 'reason')], [['FAILED'], ['1:05'], ['exit status 3']]);
+  // The log of a build that ended does not change, but another build can start.
+  await later();
+  assert.deepEqual([logReads(), calls(opened).includes('CodeBuild_20161006.ListBuilds')], [[], true]);
+  table('Builds in the simulator').props.onSelectionChange({detail: {selectedItems: [builds[0]]}});
+  await opened.settle();
+  assert.ok(logReads()[0].endsWith('stream=run-1'));
+  // A failure is shown, and the rows stay.
+  refused = true;
+  await later();
+  assert.ok(opened.nodes().some(it => it.type === 'alert' && opened.text(it.props.children).includes('No builds now.')));
+  assert.equal(cells('Builds in the simulator', 'project').length, 2);
+  refused = false;
+  await later();
+  assert.equal(opened.nodes().some(it => it.type === 'alert'), false);
+  await select(opened, 'stepfunctions');
+  await later();
+  assert.deepEqual(calls(opened), []);
+});
+
+test('a list is read again while one of its resources changes', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const row = status => path => answerOf(path, [{name: 'desk', status}]);
+  const answers = [row('CREATE_IN_PROGRESS'), () => [503, {error: 'Another request is using these resources.'}], row('CREATE_IN_PROGRESS'), row('CREATE_COMPLETE')];
+  const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/cfn', answer: path => answers.shift()(path)});
+  for (const left of [3, 2, 1, 0, 0]) {
+    assert.deepEqual([names(opened), answers.length, ownTable(opened).props.loading], [['desk'], left, false]);
+    t.mock.timers.tick(5000);
+    await opened.settle();
+  }
 });
 
 // The place of the picker: the type and key of the Select and of every element
