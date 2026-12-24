@@ -160,9 +160,7 @@ func (s *EC2GuestLeaseStore) Acquire(ctx context.Context, o EC2GuestOwner) (EC2G
 		return EC2GuestLease{}, errGuestLease
 	}
 	var token [32]byte
-	if _, e := rand.Read(token[:]); e != nil {
-		return EC2GuestLease{}, e
-	}
+	_, _ = rand.Read(token[:])
 	r := EC2GuestLease{o, guestlease.Intent{Fence: hex.EncodeToString(token[:]), Operation: 1, Action: guestlease.Acquire}, "acquire_pending"}
 	tx, e := s.db.BeginTx(ctx, nil)
 	if e != nil {

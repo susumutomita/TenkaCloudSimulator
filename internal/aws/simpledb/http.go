@@ -412,10 +412,7 @@ type queryResponse struct {
 func writeQuery(w http.ResponseWriter, status int, out queryResponse) {
 	out.Namespace = "http://sdb.amazonaws.com/doc/2009-04-15/"
 	var id [16]byte
-	if _, err := rand.Read(id[:]); err != nil {
-		http.Error(w, "InternalError", 500)
-		return
-	}
+	_, _ = rand.Read(id[:])
 	out.Metadata.ID = hex.EncodeToString(id[:])
 	b, err := xml.Marshal(out)
 	if err != nil {

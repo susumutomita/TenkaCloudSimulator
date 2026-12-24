@@ -156,9 +156,7 @@ func (s *StackStore) replaceNativeRouteTableAssociation(ctx context.Context, reg
 		return next, errEC2NativeRouteAssociationState
 	}
 	var entropy [9]byte
-	if _, err := rand.Read(entropy[:]); err != nil {
-		return next, err
-	}
+	_, _ = rand.Read(entropy[:])
 	next = EC2NetworkResource{ID: "rtbassoc-" + hex.EncodeToString(entropy[:])[:17],
 		Kind: ec2Assoc, Region: region, StackID: ec2NativeOwner, VPCID: vpc,
 		SubnetID: old.SubnetID, RouteTableID: q.table, Revision: 1}

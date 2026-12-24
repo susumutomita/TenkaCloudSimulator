@@ -63,10 +63,7 @@ func (rs *routedStacks) prepareEdge(p *routedPlan, refs, attrs map[string]string
 		}
 		name := stringValue(config["Name"])
 		if name == "" {
-			suffix, err := wafNewID()
-			if err != nil {
-				return errors.New("cannot allocate policy name")
-			}
+			suffix := wafNewID()
 			name = "acl-" + suffix
 			config["Name"] = name
 		}
@@ -75,14 +72,8 @@ func (rs *routedStacks) prepareEdge(p *routedPlan, refs, attrs map[string]string
 				return errors.New("edge policy already exists")
 			}
 		}
-		id, err := wafNewID()
-		if err != nil {
-			return errors.New("unable to allocate edge policy")
-		}
-		token, err := wafNewID()
-		if err != nil {
-			return errors.New("unable to allocate edge policy lock")
-		}
+		id := wafNewID()
+		token := wafNewID()
 		arn := fmt.Sprintf("arn:aws:wafv2:us-east-1:%s:global/webacl/%s/%s", refs["AWS::AccountId"], name, id)
 		summary := WAFSummary{Name: name, ID: id, ARN: arn, Description: stringValue(config["Description"]), LockToken: token}
 		delete(config, "Scope")

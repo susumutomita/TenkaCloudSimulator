@@ -348,9 +348,7 @@ func (q *request) agcOpenSession(tx *sql.Tx, runtime, endpoint, session string, 
 	if !idleOK || !lifeOK {
 		return "", 0, errors.New("damaged lifecycle configuration of an agent runtime")
 	}
-	if generation, err = newID("uuid", ""); err != nil {
-		return "", 0, err
-	}
+	generation = newID("uuid", "")
 	ends = now + int64(life)*1000
 	_, err = tx.Exec("INSERT INTO aws_agentcore_sessions(region,runtime,endpoint,id,version,generation,idle_ms,until_ms,ends_ms) VALUES(?,?,?,?,?,?,?,?,?)",
 		q.region, runtime, endpoint, session, v.version, generation, int64(idle)*1000, min(now+int64(idle)*1000, ends), ends)
@@ -375,14 +373,9 @@ func agcInvoke(q *request) (map[string]any, error) {
 	}
 	session, given := q.input["runtimeSessionId"].(string)
 	if !given {
-		if session, err = newID("uuid", ""); err != nil {
-			return nil, err
-		}
+		session = newID("uuid", "")
 	}
-	requestID, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	requestID := newID("uuid", "")
 	db := mskReader{q.ctx, q.e.store.db}
 	version, err := q.agcSessionVersion(db, runtime, endpoint, session)
 	if err != nil {

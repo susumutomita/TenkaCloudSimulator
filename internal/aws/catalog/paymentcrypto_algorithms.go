@@ -64,9 +64,7 @@ func pcNewMaterial(algorithm string) ([]byte, error) {
 	}
 	for {
 		key := make([]byte, size)
-		if _, err := rand.Read(key); err != nil {
-			return nil, err
-		}
+		_, _ = rand.Read(key)
 		if !pcIsTDES(algorithm) {
 			return key, nil
 		}

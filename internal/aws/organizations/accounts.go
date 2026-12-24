@@ -46,11 +46,8 @@ func (q *request) createAccount() (map[string]any, error) {
 	if e := q.max("SELECT count(*) FROM aws_org_requests WHERE org=?", 256, q.org); e != nil {
 		return nil, e
 	}
-	receipt, e := id("car-", 16)
-	if e != nil {
-		return nil, e
-	}
-	if e = q.one("INSERT INTO aws_org_requests(id,org,name,email,requested) VALUES(?,?,?,?,?)", receipt, q.org, name, strings.ToLower(email), q.now); e != nil {
+	receipt := id("car-", 16)
+	if e := q.one("INSERT INTO aws_org_requests(id,org,name,email,requested) VALUES(?,?,?,?,?)", receipt, q.org, name, strings.ToLower(email), q.now); e != nil {
 		return nil, e
 	}
 	doc, e := q.creation(receipt)
@@ -175,14 +172,8 @@ func (s *Store) complete(ctx context.Context, job string) error {
 		}
 		return q.commit()
 	}
-	account, e := accountID()
-	if e != nil {
-		return e
-	}
-	generation, e := id("", 16)
-	if e != nil {
-		return e
-	}
+	account := accountID()
+	generation := id("", 16)
 	if e = q.one("INSERT INTO aws_org_accounts VALUES(?,?,?,?,?)", account, generation, email, name, q.now); e != nil {
 		return e
 	}

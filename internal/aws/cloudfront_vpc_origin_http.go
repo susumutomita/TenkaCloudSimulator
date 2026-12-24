@@ -140,11 +140,7 @@ func (s *CloudFrontStore) ServeHTTP(g *Gateway, w http.ResponseWriter, r *http.R
 			return
 		}
 		if action == "CreateVpcOrigin" {
-			id, err = newCFOriginID()
-			if err != nil {
-				cfError(w, err)
-				return
-			}
+			id = newCFOriginID()
 			if len(tags) > 0 && !authorize("TagResource", cloudFrontARNPrefix+id) {
 				return
 			}

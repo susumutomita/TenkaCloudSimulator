@@ -11,6 +11,7 @@
   --scalar-color-green: #006644;
   --scalar-color-red: #b42318;
   --scalar-color-orange: #9c3b00;
+  --scalar-color-yellow: #755600;
 }
 
 /* Scalar nests dark request cards inside its light reference. Their own red

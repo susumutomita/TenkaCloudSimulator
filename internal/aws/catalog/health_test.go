@@ -764,6 +764,7 @@ func TestHealthEventsSurviveRestartAndOnlyComeFromTheFile(t *testing.T) {
 
 func TestHealthConcurrentReadsNeverFail(t *testing.T) {
 	h := hlHarness(t)
+	h.faults = nil // Requests run at the same time.
 	var wg sync.WaitGroup
 	failures := make(chan string, 64)
 	for i := 0; i < 32; i++ {

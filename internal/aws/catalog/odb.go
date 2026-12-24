@@ -332,10 +332,7 @@ func (q *request) odbCreateCluster(k odbKind) (map[string]any, error) {
 	}
 	infraID, _ := q.input["cloudExadataInfrastructureId"].(string)
 	networkID, _ := q.input["odbNetworkId"].(string)
-	id, err := newID("alnum:10:"+k.prefix, "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("alnum:10:"+k.prefix, "")
 	arn := q.odbARN(k.arnType, id)
 	// The service authorization reference lists the create action on the
 	// Exadata infrastructure and the ODB network, CreateDbNode for an Exadata
@@ -357,7 +354,7 @@ func (q *request) odbCreateCluster(k odbKind) (map[string]any, error) {
 		}
 	}
 	var created row
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		if previous, replay, err := q.odbReplay(tx, k.kind); err != nil || replay {
 			if err != nil {
 				return err

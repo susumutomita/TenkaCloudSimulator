@@ -115,10 +115,7 @@ func incidentsCreateSet(q *request) (map[string]any, error) {
 	if err := q.authorize("*"); err != nil {
 		return nil, err
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	setARN := q.incidentsARN("replication-set/" + id)
 	// The service authorization reference maps CreateReplicationSet to
 	// CreateReplicationSet and TagResource, whose resource is the replication
@@ -155,7 +152,7 @@ func incidentsCreateSet(q *request) (map[string]any, error) {
 	}
 	now := q.now().Format(time.RFC3339Nano)
 	var arn string
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		existing, err := q.incidentsSet(tx)
 		if err != nil {
 			return err
@@ -328,10 +325,7 @@ func (q *request) incidentsRelatedDoc(item map[string]any) (map[string]any, erro
 	if _, ok := value["pagerDutyIncidentDetail"]; ok {
 		return nil, invalid("PagerDuty incident details contact an external system and are not supported by the simulator.")
 	}
-	id, err := newID("hex:32", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("hex:32", "")
 	doc := map[string]any{"generatedId": "related-item/" + fmt.Sprint(identifier["type"]) + "/" + strings.ToUpper(id), "identifier": stored(identifier)}
 	if title, ok := item["title"]; ok {
 		doc["title"] = title
@@ -406,10 +400,7 @@ func incidentsStart(q *request) (map[string]any, error) {
 			return nil
 		}
 		template, _ := plan.Document["incidentTemplate"].(map[string]any)
-		id, err := newID("uuid", "")
-		if err != nil {
-			return err
-		}
+		id := newID("uuid", "")
 		dedupe := id
 		if text, _ := template["dedupeString"].(string); text != "" {
 			dedupe = text
@@ -660,7 +651,7 @@ func (q *request) incidentsReferences(tx querier, incident row, value any) ([]an
 		ref := item.(map[string]any)
 		if id, ok := ref["relatedItemId"].(string); ok {
 			if _, err := find(tx, incidentsService, q.region, incidentsRelatedKind, incident.ID, strings.ReplaceAll(id, "/", "-")); err != nil {
-				return nil, incidentsMissing("related item", id)
+				return nil, missingAs(err, incidentsMissing("related item", id))
 			}
 		}
 		refs = append(refs, stored(ref))
@@ -708,9 +699,7 @@ func incidentsCreateEvent(q *request) (map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		if id, err = newID("uuid", ""); err != nil {
-			return err
-		}
+		id = newID("uuid", "")
 		doc := map[string]any{"eventId": id, "incidentRecordArn": arn, "eventData": q.input["eventData"], "eventType": q.input["eventType"],
 			"eventTime": stored(q.input["eventTime"]), "eventUpdatedTime": q.now().Format(time.RFC3339Nano), "eventReferences": refs}
 		q.incidentsSeal(doc)

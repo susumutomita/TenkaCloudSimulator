@@ -165,10 +165,7 @@ func (q *request) dfCreatePool() (map[string]any, error) {
 	if err := q.authorize(project); err != nil {
 		return nil, err
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	document := map[string]any{"name": q.input["name"], "type": "PRIVATE", "rules": rules}
 	if description, ok := q.input["description"]; ok {
 		document["description"] = description

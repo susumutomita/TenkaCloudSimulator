@@ -263,9 +263,7 @@ func (s *AutoScalingPlansStore) Create(ctx context.Context, region, name string,
 	// A random generation distinguishes a recreated plan of the same name even
 	// within one clock tick; continuation tokens bind to it.
 	generation := make([]byte, 16)
-	if _, err = rand.Read(generation); err != nil {
-		return err
-	}
+	_, _ = rand.Read(generation)
 	now := aspMillis(s.now())
 	if err = dynamoExecExact(tx, 1, `INSERT INTO aws_autoscaling_plans VALUES(?,?,?,?,?,?,?)`, region, name, key, string(document), now, now, hex.EncodeToString(generation)); err != nil {
 		return err

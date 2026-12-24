@@ -244,9 +244,7 @@ func (s *DiskStore) Create(ctx context.Context, in CreateDiskInput) (Disk, error
 		return Disk{}, ErrQuota
 	}
 	var b [16]byte
-	if _, e = rand.Read(b[:]); e != nil {
-		return Disk{}, e
-	}
+	_, _ = rand.Read(b[:])
 	now := time.Now().UTC()
 	d := Disk{next, hex.EncodeToString(b[:]), in.Name, in.Description, in.SizeMB, in.PlanID, in.Connection, now, now}
 	e = ack(tx.ExecContext(ctx, "INSERT INTO sakura_disks VALUES(?,?,?,?,?,?,?,?,?)", d.ID, d.Generation, d.Name, d.Description, d.SizeMB, d.PlanID, d.Connection, now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano)))

@@ -500,10 +500,7 @@ func smsCreatePool(q *request) (map[string]any, error) {
 	if !isSender {
 		return nil, smsNotFound("phone-number", id)
 	}
-	poolID, err := newID("hex:32:pool-", "")
-	if err != nil {
-		return nil, err
-	}
+	poolID := newID("hex:32:pool-", "")
 	pool := row{Service: smsModel, Region: q.region, Kind: "pool", ID: poolID, Name: poolID, ARN: q.smsARN("pool/" + poolID), Tags: tags}
 	if err := q.smsAuthorizeTags(pool.ARN, tags); err != nil {
 		return nil, err

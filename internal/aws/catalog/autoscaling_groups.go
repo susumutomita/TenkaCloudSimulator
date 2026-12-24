@@ -384,10 +384,7 @@ func (q *request) asgCreate() (map[string]any, error) {
 		if count >= asgMaxGroups {
 			return &fault{kind: "limit", code: "LimitExceededFault", message: fmt.Sprintf("The quota of %d Auto Scaling groups per Region is reached.", asgMaxGroups)}
 		}
-		id, err := newID("uuid", "")
-		if err != nil {
-			return err
-		}
+		id := newID("uuid", "")
 		arn := q.asgGroupARN(id, name)
 		document := map[string]any{"AutoScalingGroupName": name, "AutoScalingGroupARN": arn, "CreatedTime": now.Format(time.RFC3339Nano),
 			"DesiredCapacity": q.input["MinSize"], "DefaultCooldown": int64(asgDefaultCooldown), "AvailabilityZones": []any{}, "HealthCheckType": "EC2",

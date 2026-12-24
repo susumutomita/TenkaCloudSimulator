@@ -78,10 +78,7 @@ func gameLiftCreateFleet(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	id = "fleet-" + id
 	arn := q.glARN("fleet", id)
 	if err := q.authorize("*"); err != nil {

@@ -190,7 +190,7 @@ type ngEval struct {
 	data     *ngGraphData
 	deadline time.Time
 	steps    int
-	newID    func() (string, error)
+	newID    func() string
 	changed  bool
 	byID     map[string]*ngNode
 	out      map[string][]*ngEdge
@@ -673,10 +673,7 @@ func (e *ngEval) run() ([]byte, error) {
 }
 
 func (e *ngEval) newNode(pattern cypherNodePattern) (*ngNode, error) {
-	id, err := e.newID()
-	if err != nil {
-		return nil, err
-	}
+	id := e.newID()
 	n := &ngNode{ID: id, Props: ngProps{}}
 	for _, label := range pattern.labels {
 		if !ngHasLabels(n, []string{label}) {
@@ -726,10 +723,7 @@ func (e *ngEval) create(rows []ngRow) error {
 				}
 			}
 			for i, rel := range path.rels {
-				id, err := e.newID()
-				if err != nil {
-					return err
-				}
+				id := e.newID()
 				edge := &ngEdge{ID: id, Type: rel.types[0], Start: nodes[i].ID, End: nodes[i+1].ID, Props: ngProps{}}
 				if !rel.outgoing {
 					edge.Start, edge.End = edge.End, edge.Start

@@ -19,6 +19,7 @@ const mskClusters = "/v1/clusters"
 func mskAttachmentHarness(t *testing.T, svc *Service) *harness {
 	t.Helper()
 	h := newHarness(t, svc)
+	h.faults = nil // The tests plan the order of the requests.
 	h.engine.cfg.AuthorizeSnapshot = func(ctx context.Context, principal string) (func(string, string) string, error) {
 		return func(action, resource string) string {
 			decision, err := h.engine.cfg.Authorize(ctx, principal, action, resource)

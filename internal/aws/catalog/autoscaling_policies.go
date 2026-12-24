@@ -262,10 +262,7 @@ func (q *request) asgPutScalingPolicy() (map[string]any, error) {
 		if count >= asgMaxPolicies {
 			return &fault{kind: "limit", code: "LimitExceededFault", message: fmt.Sprintf("An Auto Scaling group has at most %d scaling policies.", asgMaxPolicies)}
 		}
-		id, err := newID("uuid", "")
-		if err != nil {
-			return err
-		}
+		id := newID("uuid", "")
 		arn = q.asgPolicyARN(id, groupName, name)
 		document["PolicyARN"] = arn
 		seq, err := nextSeq(tx)

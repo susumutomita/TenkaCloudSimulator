@@ -242,14 +242,8 @@ func (h *Handler) execute(tx *sql.Tx, method string, p []string, q url.Values, t
 		if count >= 10000 || size+int64(len(*text)) > 32<<20 {
 			return fail(problem(409, "QuotaExceeded"))
 		}
-		id, err := messageID()
-		if err != nil {
-			return fail(err)
-		}
-		receipt, err := opaque()
-		if err != nil {
-			return fail(err)
-		}
+		id := messageID()
+		receipt := opaque()
 		m := storedMessage{ID: id, Text: *text, Receipt: receipt, Inserted: now, Expires: expires, Visible: now + visibility}
 		err = checkedExec(tx, 1, "INSERT INTO azure_queue_messages(queue,id,text,inserted,expires,visible,receipt,dequeues) VALUES(?,?,?,?,?,?,?,0)", name, m.ID, m.Text, m.Inserted, m.Expires, m.Visible, m.Receipt)
 		if err == nil {
@@ -299,10 +293,7 @@ func (h *Handler) execute(tx *sql.Tx, method string, p []string, q url.Values, t
 			if !peek {
 				m.Count++
 				m.Visible = now + visibility
-				m.Receipt, err = opaque()
-				if err != nil {
-					return fail(err)
-				}
+				m.Receipt = opaque()
 				err = checkedExec(tx, 1, "UPDATE azure_queue_messages SET dequeues=?,visible=?,receipt=? WHERE id=?", m.Count, m.Visible, m.Receipt, m.ID)
 				if err == nil {
 					err = verifyMessage(tx, name, m)
@@ -347,10 +338,7 @@ func (h *Handler) execute(tx *sql.Tx, method string, p []string, q url.Values, t
 			}
 			m.Text = *text
 		}
-		m.Receipt, err = opaque()
-		if err != nil {
-			return fail(err)
-		}
+		m.Receipt = opaque()
 		m.Visible = now + visibility
 		err = checkedExec(tx, 1, "UPDATE azure_queue_messages SET text=?,visible=?,receipt=? WHERE id=?", m.Text, m.Visible, m.Receipt, m.ID)
 		if err == nil {

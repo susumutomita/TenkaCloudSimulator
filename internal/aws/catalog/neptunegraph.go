@@ -311,10 +311,7 @@ func (q *request) ngCreateGraph() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	suffix, err := newID("alnum:10", "")
-	if err != nil {
-		return nil, err
-	}
+	suffix := newID("alnum:10", "")
 	g := ngGraph{ID: "g-" + suffix, Name: name, Status: "CREATING", Public: public, Replicas: replicas, Protection: protection, Tags: ngEncodeTags(tags), Data: `{"nodes":[],"edges":[]}`}
 	g.Memory, _ = q.input["provisionedMemory"].(int64)
 	if v, ok := lookupPath(q.input, "vectorSearchConfiguration.dimension").(int64); ok {
@@ -560,7 +557,7 @@ func (q *request) ngExecuteQuery() (map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		eval := &ngEval{query: query, params: params, data: data, deadline: deadline, newID: func() (string, error) { return newID("uuid", "") }}
+		eval := &ngEval{query: query, params: params, data: data, deadline: deadline, newID: func() string { return newID("uuid", "") }}
 		if payload, err = eval.run(); err != nil {
 			return err
 		}

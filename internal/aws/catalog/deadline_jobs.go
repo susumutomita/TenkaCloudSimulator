@@ -334,10 +334,7 @@ func dlCreateJob(q *request) (map[string]any, error) {
 			return nil, err
 		}
 	}
-	id, err := newID("hex:32:job-", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("hex:32:job-", "")
 	arn := q.dlJobARN(p, id)
 	if err := q.authorize(arn); err != nil {
 		return nil, err
@@ -352,7 +349,7 @@ func dlCreateJob(q *request) (map[string]any, error) {
 	profile, _ := q.input["storageProfileId"].(string)
 	created := id
 	now := q.now().UnixMilli()
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		if err := q.dlQueue(tx, p); err != nil {
 			return err
 		}
@@ -452,10 +449,7 @@ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, q.region, q.dlFarmARN(p), 
 func (q *request) dlInsertSteps(tx *sql.Tx, jobARN string, t dlTemplate, target string, now int64) error {
 	ids := map[string]string{}
 	for _, step := range t.Steps {
-		id, err := newID("hex:32:step-", "")
-		if err != nil {
-			return err
-		}
+		id := newID("hex:32:step-", "")
 		ids[step.Name] = id
 	}
 	insertTask, err := tx.PrepareContext(q.ctx, "INSERT INTO aws_deadline_tasks(job_arn,step_id,position,parameters,status,created_ms) VALUES(?,?,?,?,?,?)")

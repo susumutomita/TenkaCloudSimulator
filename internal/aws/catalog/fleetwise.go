@@ -1291,10 +1291,7 @@ func fwCreateThing(tx *sql.Tx, region, name, arn string) error {
 	if count >= thing.liveLimit() {
 		return fwFault("limit", "LimitExceededException", fmt.Sprintf("The Region already has %d AWS IoT things, the simulator's limit.", count), name, "thing")
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return err
-	}
+	id := newID("uuid", "")
 	seq, err := nextSeq(tx)
 	if err != nil {
 		return err

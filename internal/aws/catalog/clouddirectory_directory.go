@@ -71,14 +71,8 @@ func (q *request) cdCreateDirectory() (map[string]any, error) {
 	if ref.kind != "published" {
 		return nil, invalid("A directory is created from a published schema; %s is a %s schema.", schemaARN, ref.kind)
 	}
-	id, err := newID("alnum:26", "")
-	if err != nil {
-		return nil, err
-	}
-	root, err := cdNewObjectID()
-	if err != nil {
-		return nil, err
-	}
+	id := newID("alnum:26", "")
+	root := cdNewObjectID()
 	name := cdText(q.input["Name"])
 	d := cdDirectory{region: q.region, id: id, arn: q.cdARN("directory/" + id), name: name, state: "ENABLED", root: root, tags: map[string]string{}, created: q.now().UnixMilli()}
 	err = q.commit(func(tx *sql.Tx) error {

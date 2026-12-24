@@ -180,10 +180,7 @@ func amControlSets(value any, known map[string]bool) ([]any, []string, error) {
 				return nil, nil, invalid("Control set id %q is not a distinct control set of this framework.", id)
 			}
 		} else {
-			var err error
-			if id, err = newID("uuid", ""); err != nil {
-				return nil, nil, err
-			}
+			id = newID("uuid", "")
 		}
 		ids[id] = true
 		members, seen := []any{}, map[string]bool{}
@@ -262,10 +259,7 @@ func amCreateFramework(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	now := q.now().Format(time.RFC3339Nano)
 	r := row{Service: amModel, Region: q.region, Kind: "assessmentFramework", ID: id, ARN: q.amARN("assessmentFramework", id), Tags: map[string]string{},
 		Document: map[string]any{"name": q.input["name"], "controlSets": sets, "createdAt": now, "lastUpdatedAt": now}}

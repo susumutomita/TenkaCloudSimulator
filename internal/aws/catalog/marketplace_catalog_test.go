@@ -1033,6 +1033,7 @@ func TestMarketplaceCatalogClientRequestToken(t *testing.T) {
 
 func TestMarketplaceCatalogConcurrentStartsLockOneEntity(t *testing.T) {
 	h := newHarness(t, marketplaceCatalog)
+	h.faults = nil // Requests run at the same time.
 	product := h.mpcProduct("Contended")
 	var wg sync.WaitGroup
 	statuses := make(chan int, 16)
