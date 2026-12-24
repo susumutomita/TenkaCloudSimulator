@@ -6,6 +6,7 @@ Some services speak a protocol that does not travel over HTTP. Each resource of 
 | --- | --- | --- |
 | [Amazon ElastiCache](aws-elasticache.md#redis-clients) | cache cluster or replication group with the engine redis or valkey | Redis (RESP2 and RESP3) |
 | [Amazon MemoryDB](aws-memorydb.md#redis-clients) | cluster | Redis (RESP2 and RESP3) |
+| [Amazon DocumentDB](aws-documentdb.md#mongodb-clients) | cluster with the engine docdb that has an instance and is not stopped | MongoDB (OP_MSG) |
 
 ## Which ports are open
 
@@ -23,6 +24,8 @@ No port has a password of its own, and none is stored. A client signs in with a 
 | --- | --- |
 | any name except one that starts with `TCSIM` | an access token of the simulator, the one that signs in to the console |
 | an access key ID (`TCSIM…`) | its secret access key |
+
+MongoDB clients of Amazon DocumentDB prove the password without sending it (SCRAM), so they sign in with an access key only.
 
 A service that signs users in with IAM takes its signed token instead. The identity also needs the IAM action that the service names. The simulator checks the credential and the action again for each command, so after a session is revoked or a policy changed, the next command of an open connection is refused and ends it.
 
