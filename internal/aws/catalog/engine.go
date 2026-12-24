@@ -282,6 +282,10 @@ type Config struct {
 	// SecurityLake is the trusted local S3, IAM and SQS composition that
 	// Amazon Security Lake keeps records and subscriber access in.
 	SecurityLake *SecurityLakeResources
+	// TransferObjects opens the local S3 objects of a Transfer Family user
+	// inside the caller's transaction. A refusal is a *TransferRefusal. Without
+	// it no SFTP server opens a port.
+	TransferObjects func(ctx context.Context, tx *sql.Tx, user TransferUser) (TransferObjects, error)
 	// GrafanaRole returns what the IAM role of an Amazon Managed Grafana
 	// workspace allows, inside the caller's transaction. nil draws no panel.
 	GrafanaRole func(ctx context.Context, tx *sql.Tx, roleARN string) (func(action, resource string) bool, error)
@@ -713,6 +717,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "signer" {
 			if _, err := db.Exec(signerSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "transfer" {
+			if _, err := db.Exec(transferSchema); err != nil {
 				return nil, err
 			}
 		}

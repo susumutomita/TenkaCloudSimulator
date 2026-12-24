@@ -3,7 +3,7 @@
 Two teams own separate simulator processes, databases and tokens. The script
 creates a server, a user with keys and a directory-group access, restarts the
 process, reads everything back, checks that the other team sees none of it and
-that the endpoint operations stay unimplemented, then cleans up. It is run by
+that connector transfers stay unimplemented, then cleans up. It is run by
 hand; no CI step runs it.
 """
 import base64
@@ -67,12 +67,12 @@ def main():
             assert names == ['alice', 'user0', 'user1', 'user2', 'user3', 'user4'], names
             assert sdk.describe_server(ServerId=server)['Server']['UserCount'] == 6
 
-            # The endpoint, transfers and identity tests have no local backend.
-            for call, args in ((sdk.start_server, {'ServerId': server}), (sdk.stop_server, {'ServerId': server}),
-                               (sdk.test_identity_provider, {'ServerId': server, 'UserName': 'alice'}),
+            # Connector transfers and identity tests have no local backend. The
+            # SFTP endpoint of a server is checked in transfer_sftp.py.
+            for call, args in ((sdk.test_identity_provider, {'ServerId': server, 'UserName': 'alice'}),
                                (sdk.start_file_transfer, {'ConnectorId': 'c-0123456789abcdef0', 'SendFilePaths': ['/b/f']})):
                 assert refused('UnknownOperationException', call, **args)['ResponseMetadata']['HTTPStatusCode'] == 501
-            assert sdk.describe_server(ServerId=server)['Server']['State'] == 'OFFLINE'
+            assert sdk.describe_server(ServerId=directory)['Server']['State'] == 'OFFLINE'
 
             # The other team has its own process, database and token.
             refused('ResourceNotFoundException', other.client('transfer').describe_user, ServerId=server, UserName='alice')

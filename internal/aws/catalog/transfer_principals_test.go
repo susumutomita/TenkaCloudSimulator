@@ -663,8 +663,6 @@ func TestTransferOperationsWithoutALocalBackendStayUnimplemented(t *testing.T) {
 	expect(t, h.tf("CreateUser", map[string]any{"ServerId": server, "UserName": "kate", "Role": transferRole}), 200, "")
 	before := h.tfDump()
 	for op, input := range map[string]map[string]any{
-		"StartServer":             {"ServerId": server},
-		"StopServer":              {"ServerId": server},
 		"TestIdentityProvider":    {"ServerId": server, "UserName": "kate"},
 		"ImportHostKey":           {"ServerId": server, "HostKeyBody": "x"},
 		"ListHostKeys":            {"ServerId": server},
