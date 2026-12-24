@@ -21,11 +21,13 @@ import (
 // deploys an application often shows nothing for minutes, and a build that a
 // stack or a state machine starts has no terminal at all.
 type progress struct {
-	emulator *localEmulator
-	output   io.Writer
+	routes *ServiceRoutes
+	output io.Writer
 	// tick is the time between two looks, pause the shortest one between two
 	// lines about the same work, and silence the longest one.
 	tick, pause, silence time.Duration
+	// answer is the longest time that one look may take.
+	answer time.Duration
 
 	ctx  context.Context
 	stop context.CancelFunc
@@ -42,7 +44,7 @@ const progressPatience = 6
 // ReportProgress writes to output how far each stack operation that passes this
 // simulator is, and each build in a container. Call it before the first request.
 func (r *ServiceRoutes) ReportProgress(output io.Writer) {
-	p := &progress{emulator: r.emulator, output: output, tick: 5 * time.Second, pause: 15 * time.Second, silence: time.Minute, stacks: map[string]bool{}}
+	p := &progress{routes: r, output: output, tick: 5 * time.Second, pause: 15 * time.Second, silence: time.Minute, answer: 30 * time.Second, stacks: map[string]bool{}}
 	p.ctx, p.stop = context.WithCancel(context.Background())
 	r.progress = p
 }
@@ -106,7 +108,9 @@ func (p *progress) watch(look func(context.Context) (name, text string, done boo
 				return
 			case <-ticker.C:
 			}
-			name, text, done, err := look(p.ctx)
+			asked, cancel := context.WithTimeout(p.ctx, p.answer)
+			name, text, done, err := look(asked)
+			cancel()
 			if err != nil {
 				if failures++; failures == progressPatience {
 					lost()
@@ -136,7 +140,7 @@ func (p *progress) called(region string, form url.Values) {
 }
 
 func (p *progress) ask(ctx context.Context, region string, question url.Values, answer any) error {
-	data, status, err := p.emulator.query(ctx, region, "cloudformation", question)
+	data, status, err := p.routes.emulator.query(ctx, region, "cloudformation", question)
 	if err == nil && (status != http.StatusOK || xml.Unmarshal(data, answer) != nil) {
 		err = errUnread
 	}
@@ -197,12 +201,40 @@ func (w *watchedStack) look(ctx context.Context) (name, text string, done bool, 
 		// A deleted stack has only its ID.
 		w.id, w.stack = stack.ID, stack.ID
 	}
-	done = !strings.HasSuffix(stack.Status, "_IN_PROGRESS")
+	name = "Stack " + stack.Name + " (" + w.region + ")"
+	if done = !strings.HasSuffix(stack.Status, "_IN_PROGRESS"); done {
+		if text, done, err = w.ownPart(ctx, stack); err != nil {
+			return "", "", false, err
+		}
+	}
 	if done {
 		w.leave()
 	}
-	text, err = w.describe(ctx, stack, done)
-	return "Stack " + stack.Name + " (" + w.region + ")", text, done, err
+	if text == "" {
+		text, err = w.describe(ctx, stack, done)
+	}
+	return name, text, done, err
+}
+
+// ownPart says what Tenka still has to do for a composite stack of which the AWS
+// Emulator has finished its part. Without such a part, the text is empty.
+func (w *watchedStack) ownPart(ctx context.Context, stack progressStack) (text string, done bool, err error) {
+	composite := w.routes.stacks
+	if composite == nil {
+		return "", true, nil
+	}
+	release, err := composite.mu.read(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	defer release()
+	switch p := composite.unfinished(w.region, stack.ID, stack.Name); {
+	case p == nil:
+		return "", true, nil
+	case p.failed:
+		return "INCOMPLETE, because a part of it remains in the simulator. Delete the stack again", true, nil
+	}
+	return "INCOMPLETE, waits for the part that the simulator makes", false, nil
 }
 
 // leave lets the next operation have a report of its own.

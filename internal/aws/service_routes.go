@@ -665,6 +665,9 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 		return true
 	}
 	if s.service == "cloudformation" && routes.stacks != nil && routes.stacks.serve(r.Context(), w, routes.emulator, s.region, body) {
+		if answer, ok := w.(*heldResponse); ok && answer.status == http.StatusOK {
+			routes.progress.called(s.region, stack)
+		}
 		return true
 	}
 	leave, err := routes.enterPools(ctx, s, r.Header.Values("X-Amz-Target"), body)

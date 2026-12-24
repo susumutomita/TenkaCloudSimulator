@@ -107,6 +107,8 @@ deploy often show nothing for minutes:
 - A stack has lines from the call that creates, updates or deletes it until the end of
   that operation. The call must pass this simulator. The count of a new stack includes
   resources that a condition leaves out.
+- The line `INCOMPLETE` means that the emulator has finished its part of a stack, but the
+  simulator has not finished [its own](#see-delegated-resources-in-the-console).
 - A build has lines if it runs in a container. Its log stays in CloudWatch Logs. The
   reason of a failure does not contain the values that CodeBuild hides in the log.
 - Work that does not change has a line each minute.

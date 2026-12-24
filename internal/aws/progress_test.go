@@ -162,27 +162,81 @@ func TestAStackHasOneReport(t *testing.T) {
 
 // A report that got no answers does not take the next one's place.
 func TestTheNextOperationOfALostStackIsReported(t *testing.T) {
-	var mu sync.Mutex
-	away := false
-	routes, output := watchedRoutes(t, queryEmulator(t, func(form url.Values) (int, string) {
-		mu.Lock()
-		defer mu.Unlock()
-		if away {
-			return 503, ""
+	for _, stalls := range []bool{false, true} {
+		var mu sync.Mutex
+		away, end := false, make(chan struct{})
+		routes, output := watchedRoutes(t, queryEmulator(t, func(form url.Values) (int, string) {
+			mu.Lock()
+			lost := away
+			away = away || form.Get("Action") == "ListStackResources"
+			mu.Unlock()
+			if lost && stalls {
+				<-end
+			}
+			switch {
+			case lost:
+				return 503, ""
+			case form.Get("Action") == "ListStackResources":
+				return 200, resourcesXML("")
+			}
+			return 200, stackXML("UPDATE_IN_PROGRESS")
+		}))
+		t.Cleanup(func() { close(end) })
+		if stalls {
+			routes.progress.answer = 50 * time.Millisecond
 		}
-		away = form.Get("Action") == "ListStackResources"
-		return 200, map[bool]string{true: resourcesXML(""), false: stackXML("UPDATE_IN_PROGRESS")}[away]
-	}))
-	update := url.Values{"Action": {"UpdateStack"}, "StackName": {"library"}}
-	for range 2 {
-		routes.progress.called("us-east-1", update)
-		routes.progress.work.Wait()
-		mu.Lock()
-		away = false
-		mu.Unlock()
+		update := url.Values{"Action": {"UpdateStack"}, "StackName": {"library"}}
+		for range 2 {
+			routes.progress.called("us-east-1", update)
+			routes.progress.work.Wait()
+			mu.Lock()
+			away = false
+			mu.Unlock()
+		}
+		if lines := output.lines(); len(lines) != 2 || lines[0] != lines[1] || !strings.HasSuffix(lines[0], "UPDATE_IN_PROGRESS, 0 resources changed") {
+			t.Errorf("stalls %v: %q", stalls, lines)
+		}
 	}
-	if lines := output.lines(); len(lines) != 2 || lines[0] != lines[1] || !strings.HasSuffix(lines[0], "UPDATE_IN_PROGRESS, 0 resources changed") {
-		t.Errorf("%q", lines)
+}
+
+// The AWS Emulator reports a composite stack as complete before Tenka has made
+// or removed its part.
+func TestACompositeStackIsReportedUntilItIsWhole(t *testing.T) {
+	const waits, remains = "INCOMPLETE, waits for the part that the simulator makes", "INCOMPLETE, because a part of it remains in the simulator. Delete the stack again"
+	for name, tc := range map[string]struct {
+		plan routedPlan
+		want []string
+	}{
+		"running":       {routedPlan{id: watchedARN, running: true}, []string{waits, "CREATE_COMPLETE"}},
+		"failed":        {routedPlan{id: watchedARN, failed: true}, []string{remains}},
+		"another stack": {routedPlan{id: "other", failed: true}, []string{"CREATE_COMPLETE"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			looks, plan := 0, &tc.plan
+			plan.region, plan.name = "us-east-1", "library"
+			routes, output := watchedRoutes(t, nil)
+			routes.stacks = &routedStacks{plans: map[string]*routedPlan{plan.id: plan}}
+			routes.emulator = queryEmulator(t, func(url.Values) (int, string) {
+				if looks++; looks == 3 {
+					release, err := routes.stacks.mu.write(t.Context())
+					if err != nil {
+						t.Error(err)
+						return 500, ""
+					}
+					plan.created = "2030-04-05T06:00:00Z"
+					release()
+				}
+				return 200, stackXML("CREATE_COMPLETE")
+			})
+			routes.progress.called("us-east-1", url.Values{"Action": {"CreateStack"}, "StackName": {"library"}})
+			routes.progress.work.Wait()
+			lines := output.lines()
+			for i, line := range lines {
+				if len(lines) != len(tc.want) || !strings.HasSuffix(line, ": "+tc.want[i]) {
+					t.Fatalf("%q", lines)
+				}
+			}
+		})
 	}
 }
 
@@ -203,6 +257,32 @@ func TestAnAcceptedStackCallIsReported(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 		if looks := f.called("DescribeStacks"); (looks > 0) != (status == 200) {
 			t.Errorf("status %d: %d looks", status, looks)
+		}
+	}
+}
+
+// Tenka answers the calls for a composite stack itself.
+func TestAnAcceptedCallForACompositeStackIsReported(t *testing.T) {
+	for _, accepted := range []bool{true, false} {
+		backend, emulator := slowEmulator(t)
+		backend.set("CREATE_COMPLETE")
+		if !accepted {
+			backend.failing["CreateStack"] = 1
+		}
+		routes := &ServiceRoutes{emulator: emulator, external: map[string]bool{"cloudformation": true}, stacks: &routedStacks{poolMFA: true, plans: map[string]*routedPlan{}}}
+		output := &safeOutput{}
+		routes.ReportProgress(output)
+		routes.progress.tick = time.Millisecond
+		create := cfnFields("CreateStack", "Survey")
+		create.Set("TemplateBody", totpPoolStack)
+		w := operatorCall(t, routes, create)
+		if !accepted {
+			time.Sleep(20 * time.Millisecond)
+			routes.progress.close()
+		}
+		routes.progress.work.Wait()
+		if line := output.lines()[0]; (w.Code == 200) != accepted || strings.HasSuffix(line, "Stack Survey (us-east-1), 0:00: CREATE_COMPLETE") != accepted {
+			t.Errorf("accepted %v: %d %s %q", accepted, w.Code, w.Body, line)
 		}
 	}
 }

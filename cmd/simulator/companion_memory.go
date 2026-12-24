@@ -6,6 +6,7 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -24,13 +25,18 @@ func (c companion) giveMemory(ctx context.Context, engine string, output io.Writ
 		return strings.TrimSpace(string(answer)), err
 	}
 	// The directory of an emulator has the name of its port.
-	container, err := ask("ps", "--quiet", "--no-trunc", "--filter", "publish="+filepath.Base(filepath.Clean(c.emulatorDir)))
+	port := filepath.Base(filepath.Clean(c.emulatorDir))
+	container, err := ask("ps", "--quiet", "--no-trunc", "--filter", "publish="+port)
 	if err != nil || container == "" || strings.ContainsAny(container, "\n ") {
 		return
 	}
 	var limit, swap, total int64
-	limits, err := ask("inspect", "--format", "{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}", container)
-	if _, scanErr := fmt.Sscan(limits, &limit, &swap); err != nil || scanErr != nil || limit <= 0 {
+	settings, err := ask("inspect", "--format", "{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}{{range .NetworkSettings.Ports}}{{range .}} {{.HostPort}}{{end}}{{end}}", container)
+	if _, scanErr := fmt.Sscan(settings, &limit, &swap); err != nil || scanErr != nil || limit <= 0 {
+		return
+	}
+	// The filter of an engine can mean the port inside the container.
+	if !slices.Contains(strings.Fields(settings)[2:], port) {
 		return
 	}
 	memory, err := ask("info", "--format", "{{.MemTotal}}")

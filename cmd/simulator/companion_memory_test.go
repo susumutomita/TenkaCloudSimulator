@@ -26,16 +26,17 @@ func TestTheEmulatorGetsEnoughMemory(t *testing.T) {
 		"no limit":             {"c0ffee", 0, 0, 16 * gib, false, "", ""},
 		"no container":         {"", 2 * gib, 4 * gib, 16 * gib, false, "", ""},
 		"two containers":       {`c0ffee\ndecaf`, 2 * gib, 4 * gib, 16 * gib, false, "", ""},
+		"another host port":    {"decaf", 2 * gib, 4 * gib, 16 * gib, false, "", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			directory := t.TempDir()
 			engine, updated := filepath.Join(directory, "docker"), filepath.Join(directory, "updated")
 			script := fmt.Sprintf(`#!/bin/sh
 case "$1" in
-ps) [ "$*" = "ps --quiet --no-trunc --filter publish=9328" ] && printf '%s' ;;
-inspect) echo '%d %d' ;;
-info) echo %d ;;
-update) echo "$*" >'%s'; %s ;;
+ps) [ "$*" = "ps --quiet --no-trunc --filter publish=9328" ] && printf '%[1]s' ;;
+inspect) case "$4" in c0ffee) echo '%[2]d %[3]d 443 9328' ;; *) echo '%[2]d %[3]d 32768' ;; esac ;;
+info) echo %[4]d ;;
+update) echo "$*" >'%[5]s'; %[6]s ;;
 esac
 `, tc.container, tc.limit, tc.swap, tc.total, updated, map[bool]string{true: "exit 1", false: "exit 0"}[tc.refuse])
 			if err := os.WriteFile(engine, []byte(script), 0o700); err != nil {

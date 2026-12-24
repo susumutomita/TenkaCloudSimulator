@@ -204,6 +204,12 @@ func TestDirectorySAMLCommand(t *testing.T) {
 		t.Fatal("SP registration")
 	}
 
+	if redirect, err := sp.MakeRedirectAuthenticationRequest("test-flow"); err != nil {
+		t.Fatal(err)
+	} else if form, _ := http.NewRequestWithContext(ctx, "GET", redirect.String(), nil); !bytes.Contains(fetch(form, 200), []byte("<code>cat &#39;"+filepath.Join(dir+".saml", signInCodeFile)+"&#39;</code>")) {
+		t.Error("the form does not name the file with the code")
+	}
+
 	wantName := "Synthetic user"
 	var signedIn *saml.Assertion
 	login := func(status int, before func()) {

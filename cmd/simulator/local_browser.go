@@ -84,7 +84,7 @@ func browserSettings(names []string, addr, outside string) (string, string) {
 		rules = append(rules, "MAP *:443 "+outside)
 	}
 	// Unknown names fail closed. Keep numeric loopback connections unchanged.
-	fmt.Fprintf(&curl, "noproxy = \"127.0.0.1,%s\"\nconnect-to = \"127.0.0.1::127.0.0.1:\"\nconnect-to = \"::127.0.0.1:1\"\n", strings.Join(names, ","))
+	fmt.Fprintf(&curl, "noproxy = \"%s\"\nconnect-to = \"127.0.0.1::127.0.0.1:\"\nconnect-to = \"::127.0.0.1:1\"\n", strings.Join(append([]string{"127.0.0.1"}, names...), ","))
 	rules = append(rules, "MAP * ~NOTFOUND", "EXCLUDE 127.0.0.1")
 	return curl.String(), strings.Join(rules, ", ")
 }
@@ -156,11 +156,12 @@ func startBrowserEndpoints(dir string, routes *aws.ServiceRoutes, ca []byte, vie
 				old := current.Load()
 				s := &browserSnapshot{names: names, pages: b.Pages(), handler: b, entra: routes.EntraSignIn()}
 				known := old != nil && slices.Equal(names, old.names)
-				if known {
+				switch {
+				case known:
 					s.cert = old.cert
-				} else if len(names) > 0 {
+				case len(names) > 0:
 					s.cert, e = browserCert(key, names)
-				} else {
+				case len(s.pages) == 0: // A page alone needs no certificate for a name.
 					s = nil
 				}
 				// The local Entra directory can start or restart at any time.
@@ -244,14 +245,16 @@ func removeFiles(dir string, names ...string) error {
 }
 
 func publishBrowserConfig(dir, addr, outside string, ca []byte, viewerPin string, s *browserSnapshot) error {
-	der := s.cert.Certificate[0]
-	pin, err := browserPin(der)
-	if err != nil {
-		return err
-	}
 	curl, rules := browserSettings(s.names, addr, outside)
-	bundle := append(slices.Clone(ca), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})...)
-	pins := viewerPin + "," + pin
+	bundle, pins := slices.Clone(ca), viewerPin
+	for _, der := range s.cert.Certificate {
+		pin, err := browserPin(der)
+		if err != nil {
+			return err
+		}
+		bundle = append(bundle, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})...)
+		pins += "," + pin
+	}
 	bundle = append(bundle, s.entra.CA...)
 	if s.entra.Pins != "" {
 		pins += "," + s.entra.Pins

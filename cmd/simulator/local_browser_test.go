@@ -162,30 +162,34 @@ func TestFederatedSignInHasItsOwnPinnedAddress(t *testing.T) {
 	}
 }
 
-// A browser that has only the published files opens the sign-in page of the
-// local Entra directory, whenever that directory starts.
-func TestTheBrowserFilesFollowTheLocalEntraDirectory(t *testing.T) {
-	defer func(wait time.Duration) { browserPoll = wait }(browserPoll)
+// followedBrowser publishes the browser files of an emulator with one website and
+// these REST APIs. It returns the directory around that of the files.
+func followedBrowser(t *testing.T, apis string) (parent, sdk string, report *reportedLines) {
+	t.Helper()
+	before := browserPoll
 	browserPoll = 20 * time.Millisecond
+	t.Cleanup(func() { browserPoll = before })
 	backend := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/2020-05-31/distribution":
 			_, _ = io.WriteString(w, `<DistributionList><IsTruncated>false</IsTruncated><Quantity>1</Quantity><Items><DistributionSummary><Id>EDGEX1</Id><Enabled>true</Enabled><DomainName>127.0.0.1:43210</DomainName><Origins><Items><Origin><S3OriginConfig/></Origin></Items></Origins></DistributionSummary></Items></DistributionList>`)
 		case "/restapis":
-			_, _ = io.WriteString(w, `{"item":[{"id":"books12345"}]}`)
+			_, _ = io.WriteString(w, `{"item":[`+apis+`]}`)
 		case "/v2/apis":
 			_, _ = io.WriteString(w, `{"items":[]}`)
 		default:
 			_, _ = io.WriteString(w, `{"UserPools":[]}`)
 		}
 	}))
-	defer backend.Close()
+	t.Cleanup(backend.Close)
 	_, port, err := net.SplitHostPort(backend.Listener.Addr().String())
 	if err != nil {
 		t.Fatal(err)
 	}
-	emulator, parent := filepath.Join(t.TempDir(), port), privateNeighbourhood(t)
-	sdk, authority := filepath.Join(parent, "sdk"), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: backend.Certificate().Raw})
+	emulator := filepath.Join(t.TempDir(), port)
+	parent = privateNeighbourhood(t)
+	sdk = filepath.Join(parent, "sdk")
+	authority := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: backend.Certificate().Raw})
 	if err := os.Mkdir(emulator, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -201,19 +205,44 @@ func TestTheBrowserFilesFollowTheLocalEntraDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer routes.Close()
+	t.Cleanup(routes.Close)
 	routes.UseNeighbours(parent)
-	var report reportedLines
-	routes.ReportProgress(&report)
+	report = &reportedLines{}
+	routes.ReportProgress(report)
 	stop, err := startBrowserEndpoints(sdk, routes, authority, tls.Certificate{Certificate: [][]byte{backend.Certificate().Raw}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() {
+	t.Cleanup(func() {
 		if err := stop(); err != nil {
 			t.Error(err)
 		}
-	}()
+	})
+	return parent, sdk, report
+}
+
+// A website has its own address, so a browser needs no certificate for a name.
+func TestAWebsiteAloneIsPublished(t *testing.T) {
+	_, sdk, report := followedBrowser(t, "")
+	want := "[progress] https://127.0.0.1:43210/ is published. A browser that reaches it: " + filepath.Join(sdk, openBrowserFile) + "\n"
+	for end := time.Now().Add(10 * time.Second); report.String() != want; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("%q, not %q", report.String(), want)
+		}
+	}
+	if called, _, err := openedBrowser(t, sdk, "0"); err != nil || !slices.Contains(called, "https://127.0.0.1:43210/") {
+		t.Errorf("%v, %q", err, called)
+	}
+	curl, err := os.ReadFile(filepath.Join(sdk, ".curlrc"))
+	if err != nil || !strings.Contains(string(curl), "noproxy = \"127.0.0.1\"\n") {
+		t.Errorf("%v, %q", err, curl)
+	}
+}
+
+// A browser that has only the published files opens the sign-in page of the
+// local Entra directory, whenever that directory starts.
+func TestTheBrowserFilesFollowTheLocalEntraDirectory(t *testing.T) {
+	parent, sdk, report := followedBrowser(t, `{"id":"books12345"}`)
 	// wait returns the published files once their list of pins has this length.
 	wait := func(pins int) (list []string, roots *x509.CertPool) {
 		t.Helper()
