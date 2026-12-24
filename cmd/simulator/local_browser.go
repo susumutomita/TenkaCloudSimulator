@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	_ "embed"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -30,6 +31,7 @@ var browserPoll = 3 * time.Second
 
 type browserSnapshot struct {
 	names   []string
+	pages   []string
 	cert    tls.Certificate
 	handler *aws.BrowserEndpoints
 	entra   aws.EntraSignIn
@@ -55,6 +57,9 @@ func writeBrowserFile(dir, name string, data []byte) error {
 	}
 	defer os.Remove(file.Name())
 	_, err = file.Write(data)
+	if err == nil && name == openBrowserFile {
+		err = file.Chmod(0o700)
+	}
 	if err = errors.Join(err, file.Close()); err != nil {
 		return err
 	}
@@ -79,7 +84,7 @@ func browserSettings(names []string, addr, outside string) (string, string) {
 		rules = append(rules, "MAP *:443 "+outside)
 	}
 	// Unknown names fail closed. Keep numeric loopback connections unchanged.
-	fmt.Fprintf(&curl, "noproxy = \"127.0.0.1,%s\"\nconnect-to = \"127.0.0.1::127.0.0.1:\"\nconnect-to = \"::127.0.0.1:1\"\n", strings.Join(names, ","))
+	fmt.Fprintf(&curl, "noproxy = \"%s\"\nconnect-to = \"127.0.0.1::127.0.0.1:\"\nconnect-to = \"::127.0.0.1:1\"\n", strings.Join(append([]string{"127.0.0.1"}, names...), ","))
 	rules = append(rules, "MAP * ~NOTFOUND", "EXCLUDE 127.0.0.1")
 	return curl.String(), strings.Join(rules, ", ")
 }
@@ -138,6 +143,7 @@ func startBrowserEndpoints(dir string, routes *aws.ServiceRoutes, ca []byte, vie
 	go func() { _ = srv.Serve(listener) }()
 	go func() {
 		defer close(done)
+		told := map[string]bool{}
 		ticker := time.NewTicker(browserPoll)
 		defer ticker.Stop()
 		for {
@@ -148,20 +154,24 @@ func startBrowserEndpoints(dir string, routes *aws.ServiceRoutes, ca []byte, vie
 				names := b.Names()
 				slices.Sort(names)
 				old := current.Load()
-				s := &browserSnapshot{names: names, handler: b, entra: routes.EntraSignIn()}
+				s := &browserSnapshot{names: names, pages: b.Pages(), handler: b, entra: routes.EntraSignIn()}
 				known := old != nil && slices.Equal(names, old.names)
-				if known {
+				switch {
+				case known:
 					s.cert = old.cert
-				} else if len(names) > 0 {
+				case len(names) > 0:
 					s.cert, e = browserCert(key, names)
-				} else {
+				case len(s.pages) == 0: // A page alone needs no certificate for a name.
 					s = nil
 				}
 				// The local Entra directory can start or restart at any time.
-				if e == nil && s != nil && (!known || s.entra != old.entra) {
+				if e == nil && s != nil && (!known || s.entra != old.entra || !slices.Equal(s.pages, old.pages)) {
 					e = publishBrowserConfig(dir, l.Addr().String(), outside, ca, viewerPin, s)
 				}
 				if e == nil {
+					for _, page := range newPages(s, told) {
+						routes.ReportPage(page, filepath.Join(dir, openBrowserFile))
+					}
 					current.Store(s)
 				}
 			}
@@ -201,7 +211,27 @@ func startBrowserOutside(way *aws.BrowserOutside) (address string, stop func(), 
 }
 
 func removeBrowserFiles(dir string) error {
-	return removeFiles(dir, ".curlrc", "browser.pem", "browser-rules", "browser-pins")
+	return removeFiles(dir, ".curlrc", "browser.pem", "browser-rules", "browser-pins", "browser-pages", openBrowserFile)
+}
+
+// openBrowserFile is a program for the operator that uses the other files.
+const openBrowserFile = "open-browser"
+
+//go:embed open-browser.sh
+var openBrowser []byte
+
+// newPages returns the pages that were not told before.
+func newPages(s *browserSnapshot, told map[string]bool) (pages []string) {
+	if s == nil {
+		return nil
+	}
+	for _, page := range s.pages {
+		if !told[page] {
+			told[page] = true
+			pages = append(pages, page)
+		}
+	}
+	return pages
 }
 
 func removeFiles(dir string, names ...string) error {
@@ -215,22 +245,24 @@ func removeFiles(dir string, names ...string) error {
 }
 
 func publishBrowserConfig(dir, addr, outside string, ca []byte, viewerPin string, s *browserSnapshot) error {
-	der := s.cert.Certificate[0]
-	pin, err := browserPin(der)
-	if err != nil {
-		return err
-	}
 	curl, rules := browserSettings(s.names, addr, outside)
-	bundle := append(slices.Clone(ca), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})...)
-	pins := viewerPin + "," + pin
-	if s.entra.Pin != "" {
-		bundle = append(bundle, s.entra.CA...)
-		pins += "," + s.entra.Pin
+	bundle, pins := slices.Clone(ca), viewerPin
+	for _, der := range s.cert.Certificate {
+		pin, err := browserPin(der)
+		if err != nil {
+			return err
+		}
+		bundle = append(bundle, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})...)
+		pins += "," + pin
+	}
+	bundle = append(bundle, s.entra.CA...)
+	if s.entra.Pins != "" {
+		pins += "," + s.entra.Pins
 	}
 	for _, v := range []struct {
 		name string
 		data []byte
-	}{{"browser.pem", bundle}, {"browser-rules", []byte(rules)}, {"browser-pins", []byte(pins)}, {".curlrc", []byte(curl)}} {
+	}{{"browser.pem", bundle}, {"browser-rules", []byte(rules)}, {"browser-pins", []byte(pins)}, {"browser-pages", []byte(strings.Join(s.pages, "\n") + "\n")}, {openBrowserFile, openBrowser}, {".curlrc", []byte(curl)}} {
 		if err := writeBrowserFile(dir, v.name, v.data); err != nil {
 			return err
 		}

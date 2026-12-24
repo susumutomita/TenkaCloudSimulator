@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/browserroute"
@@ -148,6 +149,15 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 		}
 	}
 	return b, nil
+}
+
+// Pages returns the addresses of the distributions, in a fixed order.
+func (b *BrowserEndpoints) Pages() (pages []string) {
+	for name := range b.origins {
+		pages = append(pages, "https://"+name+"/")
+	}
+	slices.Sort(pages)
+	return pages
 }
 
 func (b *BrowserEndpoints) Names() []string {

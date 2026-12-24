@@ -55,6 +55,8 @@ type TenantConfig struct {
 	Until        time.Time
 	// Publish stores the current login code where only the owner can read it.
 	Publish func(code string) error
+	// CodeFile is where Publish stores it, for the sign-in form.
+	CodeFile string
 }
 
 // TenantPublication holds the public addresses of a tenant issuer.
@@ -67,15 +69,16 @@ type TenantPublication struct {
 // its own: each request is decided by the application's settings in the
 // directory. It keeps no browser session, so every sign-in needs a code.
 type Tenant struct {
-	apps    Applications
-	origin  string
-	local   []LocalReply
-	until   time.Time
-	publish func(string) error
-	public  TenantPublication
-	cookies string // the start of the name of every form cookie
-	member  Member
-	secret  []byte // of the member's authenticator app
+	apps        Applications
+	origin      string
+	local       []LocalReply
+	until       time.Time
+	publish     func(string) error
+	codeCommand string
+	public      TenantPublication
+	cookies     string // the start of the name of every form cookie
+	member      Member
+	secret      []byte // of the member's authenticator app
 
 	// mu is never held while a client sends or receives.
 	mu     sync.Mutex
@@ -123,7 +126,7 @@ func NewTenant(config TenantConfig) (*Tenant, error) {
 		return nil, err
 	}
 	base := config.Origin + "/" + dir.TenantID
-	t := &Tenant{apps: config.Applications, origin: config.Origin, local: config.LocalReplies, until: config.Until, publish: config.Publish,
+	t := &Tenant{apps: config.Applications, origin: config.Origin, local: config.LocalReplies, until: config.Until, publish: config.Publish, codeCommand: codeCommand(config.CodeFile),
 		public:  TenantPublication{Directory: dir, Issuer: base + "/", SignInURL: base + "/saml2", MetadataURL: base + federationPath},
 		cookies: "__Host-tcsim-saml-" + dir.TenantID + "-", flows: make(map[string]*tenantFlow)}
 	t.member, t.secret = newMember(dir.email)
@@ -334,7 +337,7 @@ func (t *Tenant) resolve(request tenantRequest) (Application, destination, bool)
 }
 
 func (t *Tenant) page(w http.ResponseWriter, page string, view interactiveView, flow string, status int) {
-	view.TenantID, view.SSO, view.Account = t.public.TenantID, t.public.SignInURL, t.member.Email
+	view.TenantID, view.SSO, view.Account, view.CodeCommand = t.public.TenantID, t.public.SignInURL, t.member.Email, t.codeCommand
 	writeInteractivePage(w, &view, t.origin, page, flow, status)
 }
 

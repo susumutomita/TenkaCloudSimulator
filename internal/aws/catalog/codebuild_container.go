@@ -46,6 +46,14 @@ type BuildOrder struct {
 	Privileged bool
 }
 
+// BuildWatcher is a BuildHost that tells the operator how far its build is.
+type BuildWatcher interface {
+	Reached(phase string)
+	// Ended gets the status of the build and the message of the first phase
+	// that did not succeed.
+	Ended(status, message string)
+}
+
 // BuildFile is a file or a directory for the build container.
 type BuildFile struct {
 	Path      string

@@ -264,6 +264,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			routes.LetBrowserOut()
 		}
 		routes.KeepStaticAddresses()
+		routes.ReportProgress(output)
 		routes.LinkInvitedUsers(func(l cognitoidp.Link) {
 			fmt.Fprintf(output, "The user pool %s now links the sign-in of the provider %s to the invited user %s. In AWS, an administrator does this with AdminLinkProviderForUser.\n", l.Pool, l.Provider, l.User)
 		})

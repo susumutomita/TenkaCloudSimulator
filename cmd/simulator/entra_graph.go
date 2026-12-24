@@ -181,7 +181,7 @@ func serveEntraGraph(ctx context.Context, dir string, saml bool, signIn *directo
 	if saml {
 		finished := make(chan error, 1)
 		idp = finished
-		go func() { finished <- serveDirectorySAML(ctx, owner, name, d, output) }()
+		go func() { finished <- serveDirectorySAML(ctx, owner, dir, d, output) }()
 	}
 	// Drain both services before unlinking any run files. Neither may
 	// continue on its own after the other fails.

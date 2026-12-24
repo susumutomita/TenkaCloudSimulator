@@ -170,14 +170,22 @@ func (r *ServiceRoutes) readList(ctx context.Context, service, region, signed st
 // that one as complete. A create with a lost result left no ID, so only its
 // name can say which stack it may be. The caller holds rs.mu.
 func (rs *routedStacks) withhold(region string, stacks []resourceItem) {
-	for _, p := range rs.plans {
-		for _, stack := range stacks {
-			same := stack["id"] == p.id || p.id == "" && stack["name"] == p.name
-			if p.region == region && same && !p.complete() {
-				stack["status"] = "INCOMPLETE"
-			}
+	for _, stack := range stacks {
+		if rs.unfinished(region, stack["id"], stack["name"]) != nil {
+			stack["status"] = "INCOMPLETE"
 		}
 	}
+}
+
+// unfinished returns the plan of a stack that Tenka has not made whole, or nil. A
+// stack without an ID is found by its name.
+func (rs *routedStacks) unfinished(region string, id, name any) *routedPlan {
+	for _, p := range rs.plans {
+		if p.region == region && (id != "" && id == p.id || (id == "" || p.id == "") && name == p.name) && !p.complete() {
+			return p
+		}
+	}
+	return nil
 }
 
 func resourceAnswer(w http.ResponseWriter, status int, value any) {

@@ -186,9 +186,12 @@ One kind of start turns these choices on by itself: with `--state :memory:`,
 `cloudformation.resources=tenka`, but without a policy file. Functions then reach
 every public host over HTTPS. If `docker` answers, CodeBuild builds and functions
 with an image run in containers on the network `bridge`. `--aws-support-dir`,
-with its downloads, is a directory next to that of the emulator. **A project in
+with its downloads, is a directory next to that of the emulator. If the emulator runs
+in a container of `docker` with less than 4 GiB of memory, the simulator raises that
+limit to 4 GiB, but to at most half of the engine's memory. **A project in
 privileged mode gets a privileged container, and whoever can start a build of
-it controls the container engine.** The simulator prints what it chose. An
+it controls the container engine.** The simulator prints what it chose, and
+[how far each stack and build is](docs/aws-service-routing.md#see-the-progress). An
 option that you give wins, for example `--build-privileged=false`. See
 [the list of choices](docs/aws-service-routing.md#a-start-script-that-knows-only-the-emulator).
 

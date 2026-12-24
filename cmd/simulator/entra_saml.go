@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/entraidp"
 )
 
@@ -103,6 +104,7 @@ func serveEntraSAML(parent context.Context, files *runFiles, output io.Writer, s
 		return err
 	}
 	defer idp.Close()
+	idp.ShowCodeFile(filepath.Join(files.dir, signInCodeFile))
 	ca, _, leaves, err := localSSOTLSFor(1, time.Now(), lifetime+time.Minute)
 	if err != nil {
 		return errors.New("could not create isolated SAML TLS material")
@@ -130,6 +132,9 @@ func serveEntraSAML(parent context.Context, files *runFiles, output io.Writer, s
 			record["principalId"] = registration.principal
 		}
 		record["tlsPin"], err = browserPin(leaves[0].Certificate[0])
+		if err == nil {
+			err = files.write(aws.BrowserPinFile, []byte(record["tlsPin"]+"\n"))
+		}
 		if err != nil {
 			return err
 		}

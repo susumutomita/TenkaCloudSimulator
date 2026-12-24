@@ -109,6 +109,7 @@ func (s *Support) BuildImages(ctx context.Context, progress io.Writer) ImageBuil
 			return tag, nil
 		}
 		fmt.Fprintf(progress, "Building the container image %s. This happens once and can take some minutes.\n", tag)
+		start := time.Now()
 		ctx, cancel := context.WithTimeout(ctx, supportImageTime)
 		defer cancel()
 		command := exec.CommandContext(ctx, engine, "build", "--target", target, "--tag", tag, "-")
@@ -116,8 +117,10 @@ func (s *Support) BuildImages(ctx context.Context, progress io.Writer) ImageBuil
 		var reason tailWriter
 		command.Stdin, command.Stdout, command.Stderr = bytes.NewReader(supportImages), &reason, &reason
 		if err := command.Run(); err != nil {
+			fmt.Fprintf(progress, "The container image %s could not be built after %s. The build or function that needs it tells the reason.\n", tag, stopwatch(time.Since(start)))
 			return "", fmt.Errorf("the container engine cannot build the image %s: %w: %s", tag, errors.Join(ctx.Err(), err), reason.String())
 		}
+		fmt.Fprintf(progress, "The container image %s is ready after %s.\n", tag, stopwatch(time.Since(start)))
 		return tag, nil
 	}
 }
