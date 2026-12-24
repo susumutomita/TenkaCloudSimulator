@@ -56,8 +56,8 @@ func (q *request) detectiveEvents(tx querier, graph row, until time.Time) ([]det
 	}
 	rows, err := tx.Query(`SELECT event_id, source, name, username, event_s, COALESCE(json_extract(record,'$.userAgent'),''),
 		COALESCE(json_extract(record,'$.sourceIPAddress'),''), json_extract(record,'$.errorCode') IS NOT NULL
-		FROM aws_cloudtrail_events WHERE region=?1 AND event_s BETWEEN max(?2,?3) AND ?4 AND (event_s>?2 OR seq>
-			(SELECT MAX(seq) FROM aws_cloudtrail_events WHERE region=?1 AND event_s=?2 AND source=?5 AND name='CreateGraph'))
+		FROM aws_cloudtrail_events WHERE region=?1 AND synthetic=0 AND event_s BETWEEN max(?2,?3) AND ?4 AND (event_s>?2 OR seq>
+			(SELECT MAX(seq) FROM aws_cloudtrail_events WHERE region=?1 AND synthetic=0 AND event_s=?2 AND source=?5 AND name='CreateGraph'))
 		ORDER BY seq`, q.region, created.Unix(), q.now().Add(-cloudTrailRetention).Unix(), until.Unix(), q.b.model.Metadata.EndpointPrefix+".amazonaws.com")
 	if err != nil {
 		return nil, err
