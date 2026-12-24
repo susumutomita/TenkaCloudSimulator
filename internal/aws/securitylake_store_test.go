@@ -142,4 +142,32 @@ func TestSecurityLakeSubscriberReadsOnlyItsSources(t *testing.T) {
 	if _, err := roles.Get(t.Context(), roleName); !slMissing(err) {
 		t.Fatalf("the role of a deleted subscriber is still there: %v", err)
 	}
+
+	// Another role under the name is not the subscriber's: no operation changes
+	// or deletes it, and it gets no access.
+	made = call(admin, "POST", "/v1/subscribers", subscriber, 200)["subscriber"].(map[string]any)
+	if _, shown := made["roleId"]; shown {
+		t.Fatalf("the response shows the role ID: %v", made)
+	}
+	path, roleName = "/v1/subscribers/"+made["subscriberId"].(string), strings.TrimPrefix(made["roleArn"].(string), "arn:aws:iam::000000000000:role/")
+	call(admin, "POST", path+"/notification", `{"configuration":{"sqsNotificationConfiguration":{}}}`, 200)
+	if err := errors.Join(roles.DeletePolicy(t.Context(), roleName, slRolePolicy), roles.Delete(t.Context(), roleName)); err != nil {
+		t.Fatal(err)
+	}
+	other, err := roles.Create(t.Context(), roleName, role.AssumeRolePolicyDocument, "someone else's", 3600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call("maker", "PUT", path, `{"subscriberName":"renamed"}`, 403)
+	call(admin, "PUT", path, `{"subscriberIdentity":{"principal":"444455556666","externalId":"new-ext"}}`, 400)
+	call(admin, "DELETE", path+"/notification", "", 200)
+	call(admin, "POST", path+"/notification", `{"configuration":{"sqsNotificationConfiguration":{}}}`, 400)
+	call(admin, "POST", "/v1/datalake/delete", `{"regions":["us-east-1"]}`, 200)
+	lake = call(admin, "POST", "/v1/datalake", `{"configurations":[{"region":"us-east-1"}],"metaStoreManagerRoleArn":"arn:aws:iam::000000000000:role/meta"}`, 200)
+	call(admin, "DELETE", path, "", 200)
+	if now, err := roles.Get(t.Context(), roleName); err != nil || now != other {
+		t.Fatalf("the other role changed: %+v, want %+v (%v)", now, other, err)
+	}
+	access("s3:GetObject", bucket+"/"+key, "implicitDeny")
+	access("s3:GetObject", lake["dataLakes"].([]any)[0].(map[string]any)["s3BucketArn"].(string)+"/"+key, "implicitDeny")
 }

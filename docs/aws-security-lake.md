@@ -14,9 +14,9 @@ The local service keeps one data lake per Region, AWS and custom log sources, an
 ## Subscriber access
 
 - **Role.** A subscriber with access type `S3` gets the role `AmazonSecurityLake-<subscriberId>` (`roleArn`). It trusts the root of the subscriber's account under `sts:ExternalId`, as the User Guide describes ([data access](https://docs.aws.amazon.com/security-lake/latest/userguide/subscriber-data-access.html)), and allows `s3:GetObject` and `s3:GetObjectVersion` on the prefixes of the subscriber's sources. The local STS, IAM and S3 enforce it. There is no `s3:ListBucket`, because it would show the keys of other sources; the notification names the key.
-- **Changes.** UpdateSubscriber rewrites the role, or creates it if it is missing, because an earlier version stored the subscriber or someone deleted the role in IAM. No other operation creates a missing role: CreateSubscriberNotification is then `BadRequestException`, and a new data lake leaves that subscriber as it is. DeleteSubscriber deletes the role and the queue. A data lake that is deleted and created again gets a new bucket, and its subscribers are moved to it.
+- **Changes.** UpdateSubscriber rewrites the role, or creates it if it is missing, because an earlier version stored the subscriber or someone deleted the role in IAM. No other operation creates a missing role: CreateSubscriberNotification is then `BadRequestException`, and a new data lake leaves that subscriber as it is. If someone deleted the role and created another role with the same name, that role is not the subscriber's: no operation changes or deletes it, and UpdateSubscriber is `BadRequestException` until it is gone. DeleteSubscriber deletes the subscriber's role and the queue. A data lake that is deleted and created again gets a new bucket, and its subscribers are moved to it.
 - **Notification.** [CreateSubscriberNotification](https://docs.aws.amazon.com/security-lake/latest/APIReference/API_CreateSubscriberNotification.html) with `sqsNotificationConfiguration` creates the queue `AmazonSecurityLake-<subscriberId>-Main-Queue` and lets the role poll it. Each new object of a collected source sends the documented message, without `request-id`. A full or deleted queue misses it.
-- **How to read.** Call AssumeRole with the external ID and use the credentials for GetObject. The simulator's operator SDK key belongs to account `999999999999`. The local SQS does not accept the credentials of AssumeRole; poll it with an access token that is bound to the role name.
+- **How to read.** Call AssumeRole with the external ID and use the credentials for GetObject. A signed GetObject takes keys of letters, digits and `. _ - / = :`, which covers the records of every AWS source and the names of custom sources. The simulator's operator SDK key belongs to account `999999999999`. The local SQS does not accept the credentials of AssumeRole; poll it with an access token that is bound to the role name.
 
 ## What is not simulated
 
@@ -61,7 +61,7 @@ Security Lake makes a role and a queue in the account for a subscriber with acce
 | Operation | On the role `AmazonSecurityLake-<subscriberId>` | On the queue |
 | --- | --- | --- |
 | CreateSubscriber (needs more than before) | `iam:CreateRole`, `iam:PutRolePolicy` | |
-| UpdateSubscriber (needs more than before) | `iam:PutRolePolicy`; also `iam:CreateRole` if the role does not exist at that moment | |
+| UpdateSubscriber (needs more than before) | `iam:PutRolePolicy`; also `iam:CreateRole` if the subscriber's role does not exist at that moment | |
 | DeleteSubscriber (needs more than before) | `iam:DeleteRolePolicy`, if the subscriber was given a role | `sqs:DeleteQueue`, if it has a notification |
 | CreateSubscriberNotification (new) | `iam:PutRolePolicy` | `sqs:CreateQueue` |
 | DeleteSubscriberNotification (new) | `iam:PutRolePolicy` | `sqs:DeleteQueue` |

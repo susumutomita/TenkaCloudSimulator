@@ -265,7 +265,7 @@ func (q *request) slUpdateSubscriber() (map[string]any, error) {
 	// The role itself decides, not the stored roleArn: it can be deleted in IAM.
 	roleMissing := false
 	if slAsksS3(sub.document["accessTypes"]) {
-		if roleMissing, err = q.slRoleMissing(id); err != nil {
+		if roleMissing, err = q.slRoleMissing(sub); err != nil {
 			return nil, err
 		}
 		actions := []string{"iam:PutRolePolicy"}
@@ -329,18 +329,15 @@ func (q *request) slDeleteSubscriber() (map[string]any, error) {
 		}
 	}
 	err = q.slTx(func(tx *sql.Tx) error {
-		gone, err := tx.Exec("DELETE FROM aws_securitylake_subscribers WHERE id=? AND region=?", id, q.region)
+		// Another request can have given the subscriber a new role meanwhile.
+		sub, err := q.slReadSubscriber(tx, q.region, id)
 		if err != nil {
 			return err
 		}
-		n, err := gone.RowsAffected()
-		if err == nil && n == 0 {
-			return slNotFound("No subscriber "+id+" exists in this Region.", id)
-		}
-		if err != nil {
+		if err := exactlyOne(tx.Exec("DELETE FROM aws_securitylake_subscribers WHERE id=? AND region=?", id, q.region)); err != nil {
 			return err
 		}
-		return q.slRevoke(tx, q.region, id)
+		return q.slRevoke(tx, sub)
 	})
 	if err != nil {
 		return nil, err

@@ -16,16 +16,18 @@ type SecurityLakeResources struct {
 	// Objects writes records to the bucket.
 	Objects B2BIObjects
 	Bucket  func(ctx context.Context, tx *sql.Tx, region, bucket string) error
-	// RoleExists reports whether the role is there now. Anyone who may delete
-	// roles can delete it in IAM.
-	RoleExists func(ctx context.Context, db *sql.DB, role string) (bool, error)
-	// Grant replaces the trust and the permissions of the role. An empty policy
-	// leaves the role without permissions. Only with create, which needs a
-	// caller with iam:CreateRole, does it make a role that is missing;
-	// otherwise it changes nothing and reports false.
-	Grant func(ctx context.Context, tx *sql.Tx, role, trust, policy string, create bool) (granted bool, err error)
-	// Revoke deletes the role. A role that is gone is no refusal.
-	Revoke func(ctx context.Context, tx *sql.Tx, role string) error
+	// RoleID is the unique ID of the role that has the name now, or "". Whoever
+	// may delete and create roles in IAM can put another role under the name.
+	RoleID func(ctx context.Context, db *sql.DB, role string) (string, error)
+	// Grant replaces the trust and the permissions of the role with that unique
+	// ID and returns the ID. An empty policy leaves the role without
+	// permissions. If that role is gone, Grant makes a new one only with create,
+	// which needs a caller with iam:CreateRole; otherwise it changes nothing and
+	// returns "". It never changes another role that has the name.
+	Grant func(ctx context.Context, tx *sql.Tx, role, roleID, trust, policy string, create bool) (string, error)
+	// Revoke deletes the role with that unique ID. A role that is gone is no
+	// refusal, and another role that has the name stays.
+	Revoke func(ctx context.Context, tx *sql.Tx, role, roleID string) error
 	Queue  func(ctx context.Context, tx *sql.Tx, region, queue string) error
 	// DropQueue deletes the queue. A queue that is gone is no refusal.
 	DropQueue func(ctx context.Context, tx *sql.Tx, region, queue string) error
@@ -149,17 +151,21 @@ func (q *request) slCheckS3Access(accessTypes, identity any) error {
 	return slBad("S3 access needs the 12-digit account ID of the subscriber as principal; the simulator gives no role to a service.")
 }
 
+// slRoleID is the member of a stored subscriber that holds the unique ID of the
+// role it was given. The API model has no such member, so slOutput leaves it out.
+const slRoleID = "roleId"
+
 // errSLRoleGone says that the role of a subscriber is missing and that the
 // caller was not checked for iam:CreateRole.
 var errSLRoleGone = errors.New("the role of the subscriber does not exist")
 
 // slRoleMissing reports whether a grant to the subscriber would make its role.
-func (q *request) slRoleMissing(id string) (bool, error) {
+func (q *request) slRoleMissing(sub *slSubscriber) (bool, error) {
 	if q.e.cfg.SecurityLake == nil {
 		return false, nil
 	}
-	exists, err := q.e.cfg.SecurityLake.RoleExists(q.ctx, q.e.store.db, slRoleName(id))
-	return !exists, err
+	current, err := q.e.cfg.SecurityLake.RoleID(q.ctx, q.e.store.db, slRoleName(sub.id))
+	return current == "" || current != slString(sub.document[slRoleID]), err
 }
 
 // slGrant gives a subscriber with S3 access the role of its account and external
@@ -207,13 +213,14 @@ func (q *request) slGrant(tx *sql.Tx, sub *slSubscriber, bucketARN string, creat
 			return err
 		}
 	}
-	granted, err := q.e.cfg.SecurityLake.Grant(q.ctx, tx, slRoleName(sub.id), trust, policy, create)
+	roleID, err := q.e.cfg.SecurityLake.Grant(q.ctx, tx, slRoleName(sub.id), slString(sub.document[slRoleID]), trust, policy, create)
 	if err != nil {
 		return slRefused(err)
 	}
-	if !granted {
+	if roleID == "" {
 		return errSLRoleGone
 	}
+	sub.document[slRoleID] = roleID
 	sub.document["roleArn"], sub.document["s3BucketArn"], sub.document["subscriberStatus"] = q.slRoleARN(sub.id), bucketARN, "ACTIVE"
 	return nil
 }
@@ -308,12 +315,12 @@ func (q *request) slDropQueue(tx *sql.Tx, region, id string) error {
 }
 
 // slRevoke removes the role and the queue of a subscriber.
-func (q *request) slRevoke(tx *sql.Tx, region, id string) error {
+func (q *request) slRevoke(tx *sql.Tx, sub *slSubscriber) error {
 	if q.e.cfg.SecurityLake == nil {
 		return nil
 	}
-	if err := q.e.cfg.SecurityLake.Revoke(q.ctx, tx, slRoleName(id)); err != nil {
+	if err := q.e.cfg.SecurityLake.Revoke(q.ctx, tx, slRoleName(sub.id), slString(sub.document[slRoleID])); err != nil {
 		return slRefused(err)
 	}
-	return slRefused(q.slDropQueue(tx, region, id))
+	return slRefused(q.slDropQueue(tx, sub.region, sub.id))
 }

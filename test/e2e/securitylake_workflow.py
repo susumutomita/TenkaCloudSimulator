@@ -43,12 +43,13 @@ def records(team):
     sl, s3 = team.client('securitylake'), team.client('s3', config=Config(s3={'addressing_style': 'path'}))
     bucket = sl.create_data_lake(configurations=[{'region': 'us-east-1'}], metaStoreManagerRoleArn=META)['dataLakes'][0]['s3BucketArn'].split(':')[-1]
     sl.create_aws_log_source(sources=[{'sourceName': 'CLOUD_TRAIL_MGMT', 'regions': ['us-east-1']}])
-    sl.create_custom_log_source(sourceName='firewall', configuration={
-        'crawlerConfiguration': {'roleArn': CRAWLER}, 'providerIdentity': {'principal': '111122223333', 'externalId': 'ext-1'}})
-    s3.put_object(Bucket=bucket, Key='ext/firewall/record.json', Body=b'{}')
+    for name in ('firewall', 'app:prod'):
+        sl.create_custom_log_source(sourceName=name, configuration={
+            'crawlerConfiguration': {'roleArn': CRAWLER}, 'providerIdentity': {'principal': '111122223333', 'externalId': 'ext-1'}})
+        s3.put_object(Bucket=bucket, Key=f'ext/{name}/record.json', Body=b'{}')
     # The operator's SDK key belongs to account 999999999999, another account.
     sub = sl.create_subscriber(subscriberName='siem', accessTypes=['S3'], subscriberIdentity={'principal': '999999999999', 'externalId': 'ext-siem'},
-                               sources=[{'awsLogSource': {'sourceName': 'CLOUD_TRAIL_MGMT'}}])['subscriber']
+                               sources=[{'awsLogSource': {'sourceName': 'CLOUD_TRAIL_MGMT'}}, {'customLogSource': {'sourceName': 'app:prod'}}])['subscriber']
     queue = sl.create_subscriber_notification(subscriberId=sub['subscriberId'], configuration={'sqsNotificationConfiguration': {}})['subscriberEndpoint'].split(':')[-1]
     role = sub['roleArn'].split('/')[-1]
     sqs = team.client('sqs', team.control('POST', '/_simulator/v1/access', {'Principal': role})['AccessToken'])
@@ -64,6 +65,7 @@ def records(team):
     reader = signed(team, 's3', issued['AccessKeyId'], issued['SecretAccessKey'], issued['SessionToken'])
     lines = [json.loads(line) for line in reader.get_object(Bucket=bucket, Key=key)['Body'].read().splitlines()]
     assert lines and all(line['class_uid'] == 6003 and line['metadata']['version'] == '1.1.0' for line in lines)
+    assert reader.get_object(Bucket=bucket, Key='ext/app:prod/record.json')['Body'].read() == b'{}'
     refused('AccessDenied', lambda: reader.get_object(Bucket=bucket, Key='ext/firewall/record.json'), 403)
     sl.delete_subscriber(subscriberId=sub['subscriberId'])
     try:
