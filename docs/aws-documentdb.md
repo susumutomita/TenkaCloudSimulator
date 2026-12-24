@@ -62,6 +62,7 @@ The numbers are those that MongoDB [gave to its releases](https://github.com/mon
   - `maxTimeMS` makes the [time of a command](#limits-of-mongodb-clients) shorter. `comment` and `allowDiskUse` have no effect.
   - hello, isMaster, buildInfo, saslStart, saslContinue and, before the sign-in, ping are not in this list: they ignore fields that they do not know, because drivers describe themselves there.
 - The name of a stored field must not start with `$`, also not in a DBRef (error 52).
+- An upsert starts its document with the values that the query wants fields to equal. Two rules of MongoDB are missing: a query with conditions on a field and on a part of it, such as `{x: {}, "x.y": 1}`, is not always refused, and a regular expression given with `$eq` is not stored.
 - Each command is one transaction. When it is refused, nothing of it stays, and no cursor is closed. The exception is a batch of writes, as in MongoDB: the writes before a refused one stay, and after it an unordered batch goes on. One write of a batch changes all of its documents or none.
 - There is no failover and no `ReaderEndpoint`, because the port of a cluster takes reads and writes. For the same reason a replica instance shows no endpoint.
 
