@@ -293,6 +293,50 @@ func TestCloudTrailKeepsObjectRequestsAndSecretsOutOfTheHistory(t *testing.T) {
 		"X-Amz-Target": "com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101.LookupEvents"})
 }
 
+// A parameter value is free text and often a secret: the event names the
+// parameter that was changed, never what was sent.
+func TestCloudTrailRecordsParameterChangesWithoutTheirValues(t *testing.T) {
+	n := newNativeTrail(t)
+	n.policy("operator", `{"Effect":"Allow","Action":["ssm:PutParameter","ssm:GetParameter"],"Resource":"*"}`)
+	ssm := func(principal, operation, input string, want int) http.Header {
+		header, _ := n.send(principal, "POST", "/", input, want, map[string]string{"Content-Type": "application/x-amz-json-1.1", "X-Amz-Target": "AmazonSSM." + operation, "X-Simulator-Region": "eu-west-1"})
+		return header
+	}
+	const created, updated = `{"Name":"/kitchen/setpoint","Type":"String","Value":"private-value","Description":"private-note"}`, `{"Name":"/kitchen/setpoint","Value":"private-value","Overwrite":true}`
+	requests := []http.Header{
+		ssm("operator", "PutParameter", created, 200),
+		ssm("operator", "PutParameter", updated, 200),
+		ssm("operator", "PutParameter", created, 400),
+		ssm("bystander", "PutParameter", updated, 403),
+		ssm("operator", "PutParameter", `{"Name":"private value","Type":"private-type","Value":"x"}`, 400),
+		ssm("bystander", "PutParameter", `{"Name":"/private-value","Type":"String","Value":"x"}`, 403),
+	}
+	ssm("operator", "GetParameter", `{"Name":"/kitchen/setpoint"}`, 200)
+	events := n.events("eu-west-1")
+	if len(events) != len(requests) {
+		t.Fatalf("%d events for %d changes: %v", len(events), len(requests), events)
+	}
+	const name, kind = "/kitchen/setpoint", "String"
+	parameter := [][2]string{{"AWS::SSM::Parameter", name}}
+	for i, want := range []struct {
+		principal, code string
+		parameters      map[string]any
+		resources       [][2]string
+	}{
+		{"operator", "", map[string]any{"name": name, "type": kind}, parameter},
+		{"operator", "", map[string]any{"name": name, "overwrite": true}, parameter},
+		{"operator", "ParameterAlreadyExists", map[string]any{"name": name, "type": kind}, parameter},
+		{"bystander", "AccessDeniedException", map[string]any{"name": name, "overwrite": true}, parameter},
+		{"operator", "ValidationException", nil, nil},
+		{"bystander", "AccessDeniedException", map[string]any{"type": kind}, nil},
+	} {
+		n.check(events[len(events)-1-i], "ssm.amazonaws.com", "PutParameter", "eu-west-1", want.principal, want.code, requests[i].Get("X-Amzn-RequestId"), want.parameters, want.resources...)
+	}
+	if strings.Contains(fmt.Sprint(events), "private") {
+		t.Fatalf("the history repeats free text of a request: %v", events)
+	}
+}
+
 // The console saves inline code through its own route. That is the same change
 // of the function, so it is in the history too; reading the source is not.
 func TestCloudTrailRecordsCodeDeployedInTheConsole(t *testing.T) {
@@ -509,4 +553,39 @@ func TestSignedLookupEvents(t *testing.T) {
 	}
 	active = false
 	send("role that is gone", 403, "UnrecognizedClientException", reader, cli+"LookupEvents", lookup, lookup)
+}
+
+// An exercise starts with supplied evidence and goes on with real calls. The
+// investigator, who may only look events up, reads both in one history and
+// finds the leaked key ID that IAM created in both.
+func TestCloudTrailSyntheticEvidencePrecedesNativeEvents(t *testing.T) {
+	n := newNativeTrail(t)
+	at := time.Now().UTC().Add(-38 * time.Minute).Truncate(time.Second).Format(time.RFC3339)
+	event := `{"eventTime":"` + at + `","eventSource":"lambda.amazonaws.com","eventName":"UpdateFunctionCode20150331v2","principalArn":"arn:aws:iam::000000000000:user/deployer",` +
+		`"accessKeyId":"` + n.keyID + `","sourceIPAddress":"203.0.113.77","requestParameters":{"functionName":"checkout"},"resources":[{"ResourceType":"AWS::Lambda::Function","ResourceName":"checkout"}]}`
+	body := `{"synthetic":true,"region":"us-east-1","events":[` + event + `]}`
+	token := strings.Repeat("a", 64)
+	access, err := NewAccess(n.s.Config.Handler, token, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	control := func(principal, body string, want int) {
+		t.Helper()
+		sesDomainClient{t: t, h: access, token: token, principal: principal, region: "us-east-1"}.call("", "POST", "/_simulator/v1/cloudtrail/events", body, want)
+	}
+	control("auditor", body, 403)
+	control("", strings.Replace(body, "203.0.113.77", "8.8.8.8", 1), 400)
+	control("", body, 200)
+	n.iam("defender", url.Values{"Action": {"UpdateAccessKey"}, "UserName": {"deployer"}, "AccessKeyId": {n.keyID}, "Status": {"Inactive"}}, 200)
+	events := n.events("us-east-1")
+	if len(events) != 2 || events[0]["EventName"] != "UpdateAccessKey" || events[1]["EventName"] != "UpdateFunctionCode20150331v2" {
+		t.Fatalf("events %v", events)
+	}
+	supplied, native := n.record(events[1]), n.record(events[0])
+	if events[1]["AccessKeyId"] != n.keyID || native["requestParameters"].(map[string]any)["accessKeyId"] != n.keyID || supplied["eventTime"] != at {
+		t.Fatalf("supplied %v native %v", supplied, native)
+	}
+	if supplied["additionalEventData"].(map[string]any)["synthetic"] != true || native["additionalEventData"] != nil {
+		t.Fatal("only the supplied event says that it is synthetic")
+	}
 }

@@ -11746,6 +11746,9 @@ BASE_MODELS.add('CloudTrailEventHistory')
 BASE_INVARIANTS['CloudTrailEventHistory'] = {
     'TypeOK',
     'ExecutedRequestRecorded',
+    'SuppliedEventReadable',
+    'KindsKeepApart',
+    'NoFutureEvent',
     'FailedRequestFrame',
     'RecordRegionFrame',
     'BoundedHistory',
@@ -11755,6 +11758,11 @@ BASE_INVARIANTS['CloudTrailEventHistory'] = {
     'LoggingRegionFrame',
 }
 REQUIRED_MUTANTS['CloudTrailEventHistory'] = {
+    'SupplyFutureEvent',
+    'SupplyIntoFullHistory',
+    'SuppliedTakesRecordedPlace',
+    'SupplyExpiredEvent',
+    'SkipSuppliedEvent',
     'RecordFailedRequest',
     'SkipRefusedRequest',
     'RecordInAnotherRegion',
@@ -11787,6 +11795,8 @@ REQUIRED_SOURCE_SCOPES['CloudTrailEventHistory'] = {
     'internal/aws/cloudtrail_native.go',
     'internal/server/cloudtrail_native_events_test.go',
     'test/e2e/cloudtrail_native_events.py',
+    'internal/aws/catalog/cloudtrail_synthetic.go',
+    'internal/aws/catalog/cloudtrail_synthetic_test.go',
 }
 
 
@@ -12462,8 +12472,12 @@ REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
     'internal/aws/completed_routes_test.go',
     'internal/aws/delegation_routes.go',
     'internal/aws/delegation_routes_test.go',
+    'internal/aws/emulator_log_events.go',
+    'internal/aws/emulator_log_events_test.go',
     'internal/aws/emulator_resources.go',
     'internal/aws/emulator_resources_test.go',
+    'internal/aws/emulator_stack.go',
+    'internal/aws/emulator_stack_test.go',
     'internal/aws/entra_directory.go',
     'internal/aws/function_egress.go',
     'internal/aws/function_egress_test.go',
