@@ -354,6 +354,7 @@ const ownRows = {
   ListActivities: ['nextToken', 'activities', page => [{name: 'own-activity' + page, activityArn: 'arn:activity' + page}]],
   ListProjects: ['nextToken', 'projects', page => ['own' + page]],
   ListReportGroups: ['nextToken', 'reportGroups', page => ['arn:own' + page]],
+  ListBuilds: ['nextToken', 'ids', () => []],
 };
 const ownPage = options => {
   const [prefix, operation] = new Headers(options.headers).get('X-Amz-Target').split('.');
@@ -364,7 +365,7 @@ const ownPage = options => {
 // The Glue page has a second reader for jobs, which follows the second page.
 const glueReads = ['AWSGlue.GetDatabases', 'AWSGlue.ListJobs', 'AWSGlue.ListJobs'];
 const openCatalog = (share, {services = catalog, own = ownPage, list = path => answerOf(path, [{name: 'bind', arn: 'arn:bind'}])} = {}) => mountConsole({
-  capabilities: {services: {catalog: {descriptors: '/descriptors', services: []}}, emulatorResources: {states: 'all', codebuild: share}}, hash: '#/catalog',
+  capabilities: {services: {catalog: {descriptors: '/descriptors', services: []}}, emulatorResources: {states: 'all', codebuild: share, logs: 'all'}}, hash: '#/catalog',
   answer: (path, options) => path === '/descriptors' ? {services} : path.startsWith(lists) ? list(path) : own(options),
 });
 const calls = opened => opened.requests.map(it => new Headers(it.options.headers).get('X-Amz-Target') ?? it.path).filter(it => it !== '/descriptors');
@@ -379,8 +380,8 @@ const tab = async (opened, id) => {
   await opened.settle();
 };
 const section = (opened, title) => opened.find('header', (_, it) => opened.text(it.props.children).trim() === title);
-// The table of the simulator's resources is the one that can select rows.
-const nativeTable = opened => opened.find('table', props => props.ariaLabels?.selectionGroupLabel);
+// The table of the simulator's resources is, after that of its builds, the one that can select rows.
+const nativeTable = opened => opened.find('table', props => ![undefined, 'Builds in the simulator'].includes(props.ariaLabels?.selectionGroupLabel));
 
 // React keeps the picker, and the focus in it, while its place stays the same.
 const pickerIsFirst = opened => {
@@ -413,9 +414,9 @@ test('the catalog asks only the owner of the selected service', async () => {
 test('delegated build projects stay above the view of the simulator while it changes', async () => {
   const opened = await openCatalog('part');
   await select(opened, 'codebuild');
-  const projects = 'CodeBuild_20161006.ListProjects';
+  const projects = 'CodeBuild_20161006.ListProjects', builds = 'CodeBuild_20161006.ListBuilds';
   // The list of the simulator and the builds each read the projects, and the builds follow the second page.
-  assert.deepEqual(calls(opened).filter(it => !it.startsWith('AWSGlue.')).sort(), [lists + 'codebuild?region=us-east-1', projects, projects, projects].sort());
+  assert.deepEqual(calls(opened).filter(it => !it.startsWith('AWSGlue.')).sort(), [lists + 'codebuild?region=us-east-1', builds, builds, projects, projects, projects].sort());
   assert.equal(!!section(opened, 'Builds'), true);
   assert.equal(opened.find('form-field', props => props.label === 'Build project').props.children[0].props.options.length, 2);
   const own = ownTable(opened), native = nativeTable(opened);
@@ -433,6 +434,140 @@ test('delegated build projects stay above the view of the simulator while it cha
   await chooseUtility(opened, 'Region', 'us-west-2');
   assert.deepEqual(calls(opened).sort(), glueReads);
   assert.equal(!!ownTable(opened), false);
+});
+
+// The operator follows a build of a delegated project without a click.
+test('the builds of delegated projects show their phases and their log, and are read again', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const build = (number, more) => ({id: 'bind:' + number, projectName: 'bind', buildNumber: number, buildStatus: 'SUCCEEDED', currentPhase: 'COMPLETED', buildComplete: true, startTime: 1000 * number, endTime: 1000 * number + 95,
+    phases: [{phaseType: 'BUILD', phaseStatus: 'SUCCEEDED', startTime: 1000 * number, endTime: 1000 * number + 65}, {phaseType: 'COMPLETED', startTime: 1000 * number + 95}], logs: {groupName: '/builds/bind', streamName: 'run-' + number}, ...more});
+  let builds = [build(1), build(2, {buildStatus: 'IN_PROGRESS', currentPhase: 'BUILD', buildComplete: false, endTime: undefined, phases: [{phaseType: 'BUILD', startTime: 2000}]})];
+  let events = [{time: 1, message: 'Binding page 1\n'}], refused = false;
+  const opened = await openCatalog('part', {
+    own: options => {
+      const operation = new Headers(options.headers).get('X-Amz-Target').split('.')[1];
+      return operation === 'ListBuilds' ? refused ? [500, {message: 'No builds now.'}] : {ids: builds.map(it => it.id)} : operation === 'BatchGetBuilds' ? {builds} : ownPage(options);
+    },
+    list: path => path.includes('/log-events?') ? {Service: 'log-events', Region: 'us-east-1', Items: events, Truncated: events.length > 1} : answerOf(path, [{name: 'bind', arn: 'arn:bind'}]),
+  });
+  const table = label => opened.find('table', props => [props.ariaLabels?.tableLabel, props.ariaLabels?.selectionGroupLabel].some(it => it?.includes(label)));
+  const cells = (label, id) => table(label).props.items.map(item => opened.text(table(label).props.columnDefinitions.find(it => it.id === id).cell(item)).trim());
+  const log = () => opened.text(opened.find('pre')?.props.children);
+  const later = async () => { opened.requests.length = 0; t.mock.timers.tick(5000); await opened.settle(); };
+  const logReads = () => calls(opened).filter(it => it.includes('/log-events?'));
+  await select(opened, 'codebuild');
+  pickerIsFirst(opened);
+  assert.deepEqual(cells('Builds in the simulator', 'project'), ['bind #2', 'bind #1']);
+  assert.deepEqual(cells('Phases', 'status'), ['IN_PROGRESS']);
+  assert.equal(log(), 'Binding page 1');
+  assert.deepEqual(logReads(), [lists + 'log-events?region=us-east-1&group=%2Fbuilds%2Fbind&stream=run-2']);
+  // The build goes on, and then ends.
+  events = [...events, {time: 2, message: 'Binding page 2\n'}];
+  await later();
+  assert.equal(log(), 'Binding page 1\nBinding page 2');
+  assert.ok(section(opened, 'Build log').props.description.includes('last 2 lines'));
+  builds = [build(1), build(2, {buildStatus: 'FAILED', phases: [{phaseType: 'BUILD', phaseStatus: 'FAILED', startTime: 2000, endTime: 2065, contexts: [{statusCode: 'COMMAND_EXECUTION_ERROR', message: 'exit status 3'}]}]})];
+  await later();
+  assert.deepEqual([cells('Phases', 'status'), cells('Phases', 'time'), cells('Phases', 'reason')], [['FAILED'], ['1:05'], ['exit status 3']]);
+  // The log of a build that ended does not change, but another build can start.
+  await later();
+  assert.deepEqual([logReads(), calls(opened).includes('CodeBuild_20161006.ListBuilds')], [[], true]);
+  table('Builds in the simulator').props.onSelectionChange({detail: {selectedItems: [builds[0]]}});
+  await opened.settle();
+  assert.ok(logReads()[0].endsWith('stream=run-1'));
+  // A failure is shown, and the rows stay.
+  refused = true;
+  await later();
+  assert.ok(opened.nodes().some(it => it.type === 'alert' && opened.text(it.props.children).includes('No builds now.')));
+  assert.equal(cells('Builds in the simulator', 'project').length, 2);
+  refused = false;
+  await later();
+  assert.equal(opened.nodes().some(it => it.type === 'alert'), false);
+  await select(opened, 'stepfunctions');
+  await later();
+  assert.deepEqual(calls(opened), []);
+});
+
+test('a list is read again while one of its resources changes', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const row = status => path => answerOf(path, [{name: 'desk', status}]);
+  const answers = [row('CREATING'), () => [503, {error: 'Another request is using these resources.'}], row('CREATING'), row('ACTIVE')];
+  const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/dynamodb', answer: path => answers.shift()(path)});
+  for (const left of [3, 2, 1, 0, 0]) {
+    assert.deepEqual([names(opened), answers.length, ownTable(opened).props.loading], [['desk'], left, false]);
+    t.mock.timers.tick(5000);
+    await opened.settle();
+  }
+});
+
+// The operator watches a deployment as in CloudFormation.
+test('a stack shows its events while it is deployed, and its resources and outputs', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const id = name => 'arn:aws:cloudformation:us-east-1:000000000000:stack/' + name + '/1';
+  const event = (logical, status, reason = '') => ({id: logical + status, logical, physical: 'p-' + logical, type: 'AWS::Desk::' + logical, status, reason, time: '2030-04-05T06:00:07Z'});
+  let stacks = [], rows = {'stack-events': [], 'stack-resources': [], 'stack-outputs': []}, partial = false, refused = null;
+  const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/cfn', answer: path => {
+    const list = path.slice(lists.length).split('?')[0];
+    return !rows[list] ? answerOf(path, stacks) : refused ?? {...answerOf(path, rows[list], list === 'stack-events' && rows[list].length > 2), Partial: partial};
+  }});
+  const later = async () => { opened.requests.length = 0; t.mock.timers.tick(5000); await opened.settle(); };
+  const read = list => paths(opened).filter(path => path.startsWith(lists + list + '?'));
+  const table = label => opened.find('table', props => props.ariaLabels?.tableLabel === label);
+  const cells = (label, ...ids) => table(label).props.items.map(item => ids.map(id => opened.text(table(label).props.columnDefinitions.find(it => it.id === id).cell(item)).trim()).join(' | '));
+  // The list shows a stack as soon as a deployment creates it.
+  assert.deepEqual(names(opened), []);
+  stacks = [{name: 'desk', id: id('desk'), status: 'CREATE_IN_PROGRESS'}, {name: 'shelf', id: id('shelf'), status: 'CREATE_COMPLETE'}];
+  await later();
+  rows['stack-events'] = [event('Pool', 'CREATE_IN_PROGRESS', 'Resource creation Initiated')];
+  ownTable(opened).props.columnDefinitions[0].cell(ownTable(opened).props.items[0]).props.onClick();
+  await opened.settle();
+  assert.equal(!!ownTable(opened), false);
+  assert.deepEqual(cells('Events', 'logical', 'status', 'reason'), ['Pool | CREATE_IN_PROGRESS | Resource creation Initiated']);
+  assert.deepEqual(read('stack-events').slice(-1), [lists + 'stack-events?' + new URLSearchParams({region: 'us-east-1', stack: id('desk')})]);
+  // New events arrive without a click, and the last ones after the end.
+  rows['stack-events'] = [event('Pool', 'CREATE_FAILED', 'no room'), ...rows['stack-events']];
+  await later();
+  assert.deepEqual(cells('Events', 'status', 'reason')[0], 'CREATE_FAILED | no room');
+  refused = [502, {error: 'The AWS Emulator refused DescribeStackEvents.'}];
+  await later();
+  assert.ok(opened.nodes().some(it => it.type === 'alert' && opened.text(it).includes('refused DescribeStackEvents')));
+  assert.equal(cells('Events', 'status').length, 2);
+  refused = null;
+  // A rollback is a failure that goes on.
+  stacks = [{...stacks[0], status: 'ROLLBACK_IN_PROGRESS'}, stacks[1]];
+  await later();
+  await later();
+  assert.equal(read('stack-events').length, 1);
+  stacks = [{...stacks[0], status: 'ROLLBACK_COMPLETE'}, stacks[1]];
+  rows['stack-events'] = [event('desk', 'ROLLBACK_COMPLETE'), ...rows['stack-events']];
+  await later();
+  await later();
+  assert.equal(opened.nodes().some(it => it.type === 'alert'), false);
+  assert.equal(cells('Events', 'logical')[0], 'desk');
+  assert.equal(table('Events').props.header.props.counter, '(3+)');
+  await later();
+  assert.deepEqual([read('stack-events').length, read('cloudformation').length], [0, 1]);
+  table('Events').props.filter.props.onChange({detail: {filteringText: 'NO ROOM'}});
+  assert.deepEqual(cells('Events', 'status'), ['CREATE_FAILED']);
+  // A part of the stack that the simulator makes can follow later.
+  partial = true;
+  rows['stack-resources'] = [event('Pool', 'CREATE_COMPLETE')];
+  await tab(opened, 'stack-resources');
+  assert.deepEqual(cells('Resources', 'logical', 'physical', 'type'), ['Pool | p-Pool | AWS::Desk::Pool']);
+  partial = false;
+  await later();
+  assert.equal(read('stack-resources').length, 1);
+  await later();
+  assert.equal(read('stack-resources').length, 0);
+  rows['stack-outputs'] = [{key: 'Site', value: 'https://desk.example.com', description: '', export: ''}];
+  await tab(opened, 'stack-outputs');
+  assert.deepEqual(cells('Outputs', 'key', 'value', 'export'), ['Site | https://desk.example.com | —']);
+  // CloudFormation lists no deleted stack, but its events remain.
+  stacks = [stacks[1]];
+  await later();
+  assert.ok(opened.nodes().some(it => it.type === 'status-indicator' && opened.text(it.props.children) === 'DELETE_COMPLETE'));
+  await press(opened, 'All stacks');
+  assert.deepEqual(names(opened), ['shelf']);
 });
 
 // The place of the picker: the type and key of the Select and of every element
