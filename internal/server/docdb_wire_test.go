@@ -677,13 +677,14 @@ func TestDocumentDBRefusesWhatCostsTooMuch(t *testing.T) {
 	}
 
 	// A store that is almost full: 9,999 documents of the cluster, 1,000 bytes
-	// less than all clusters can hold, 200 collections and 1,000 indexes.
+	// less than all clusters can hold, 200 collections and 1,000 indexes. The
+	// snapshots (a negative owner) are full and do not count.
 	h.stop()
 	changeStore(t, path, `
 		DELETE FROM aws_docdb_documents;
 		CREATE TEMP TABLE n AS WITH n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<9999) SELECT i, (SELECT owner FROM aws_docdb_collections LIMIT 1) AS owner FROM n;
 		INSERT INTO aws_docdb_documents(owner,collection,key,size,document) SELECT owner,-1,i,0,x'' FROM n;
-		INSERT INTO aws_docdb_documents(owner,collection,key,size,document) VALUES(-1,-1,0,(64<<20)-1000,x'');
+		INSERT INTO aws_docdb_documents(owner,collection,key,size,document) VALUES(1<<40,-1,0,(64<<20)-1000,x''),(-(1<<40),-2,0,64<<20,x'');
 		INSERT INTO aws_docdb_collections(owner,db,name) SELECT owner,'many',i FROM n WHERE i<=198;
 		INSERT INTO aws_docdb_indexes(collection,name,spec) SELECT -1,i,x'0500000000' FROM n WHERE i<=1000;
 		UPDATE aws_docdb_indexes SET collection=(SELECT max(id) FROM aws_docdb_collections)`)

@@ -16,9 +16,10 @@ import (
 	"time"
 )
 
-// The databases of Amazon DocumentDB clusters. owner is the sequence number of
-// the cluster's catalog row, which no other resource ever gets. The triggers
-// remove everything below a row with it, whichever operation deletes the row.
+// The databases of Amazon DocumentDB clusters and of their snapshots. owner is
+// the docdbOwner of the catalog row, which no other resource ever gets. The
+// triggers remove everything below a row with it, whichever operation deletes
+// the row.
 //
 // key is the bsonKey of a document's _id, and in aws_docdb_keys that of the
 // values which a unique index holds for a document, so SQLite itself refuses a
@@ -38,6 +39,8 @@ CREATE TABLE IF NOT EXISTS aws_docdb_writes(
  owner INTEGER NOT NULL, session BLOB NOT NULL, number INTEGER NOT NULL, at_ms INTEGER NOT NULL, reply BLOB NOT NULL, PRIMARY KEY(owner, session));
 CREATE TRIGGER IF NOT EXISTS aws_docdb_cluster_removed AFTER DELETE ON aws_catalog_resources WHEN OLD.service='rds' AND OLD.kind='dbCluster'
 BEGIN DELETE FROM aws_docdb_collections WHERE owner=OLD.seq; DELETE FROM aws_docdb_writes WHERE owner=OLD.seq; END;
+CREATE TRIGGER IF NOT EXISTS aws_docdb_snapshot_removed AFTER DELETE ON aws_catalog_resources WHEN OLD.service='rds' AND OLD.kind='dbClusterSnapshot'
+BEGIN DELETE FROM aws_docdb_collections WHERE owner=-OLD.seq; END;
 CREATE TRIGGER IF NOT EXISTS aws_docdb_collection_removed AFTER DELETE ON aws_docdb_collections
 BEGIN DELETE FROM aws_docdb_indexes WHERE collection=OLD.id; DELETE FROM aws_docdb_documents WHERE collection=OLD.id; END;
 CREATE TRIGGER IF NOT EXISTS aws_docdb_index_removed AFTER DELETE ON aws_docdb_indexes
@@ -50,7 +53,7 @@ const (
 	docdbClusterDocuments = 10_000
 	docdbClusterBytes     = 16 << 20 // documents with the keys of their unique indexes
 	docdbKeyHeld          = 64       // counts for each key beside its bytes; it bounds the rows that dropping an index deletes
-	docdbStoredDocuments  = 40_000   // all clusters together
+	docdbStoredDocuments  = 40_000   // all clusters together, and all snapshots together
 	docdbStoredBytes      = 64 << 20
 	docdbCollections      = 200      // of a cluster
 	docdbClusterIndexes   = 1000     // of a cluster, without those of _id
@@ -572,7 +575,7 @@ var errDocDBFull = docdbFail(docdbFull, "The simulator holds at most %d document
 func (t *docdbTx) room(documents, bytes int) error {
 	if t.usage == nil {
 		u := &docdbUsage{}
-		if err := t.tx.QueryRow("SELECT coalesce(sum(owner=?1),0), coalesce(sum(CASE WHEN owner=?1 THEN size END),0), count(*), coalesce(sum(size),0) FROM aws_docdb_documents", t.cluster.Seq).Scan(
+		if err := t.tx.QueryRow("SELECT coalesce(sum(owner=?1),0), coalesce(sum(CASE WHEN owner=?1 THEN size END),0), count(*), coalesce(sum(size),0) FROM aws_docdb_documents WHERE owner>0", t.cluster.Seq).Scan(
 			&u.documents, &u.bytes, &u.allDocuments, &u.allBytes); err != nil {
 			return err
 		}
@@ -585,6 +588,54 @@ func (t *docdbTx) room(documents, bytes int) error {
 	}
 	*t.usage = u
 	return nil
+}
+
+// docdbOwner is the owner of the databases of a cluster or snapshot. That of a
+// snapshot is negative, so no command of a client reaches its documents and
+// they do not count for the limits of clusters.
+func docdbOwner(r row) int64 {
+	if r.Kind == "dbClusterSnapshot" {
+		return -r.Seq
+	}
+	return r.Seq
+}
+
+// docdbCopies give the owner ?1 what ?2 has. A collection is found by its name,
+// an index by its name in the collection and a document by its _id. The replies
+// to retried writes stay with the cluster that a client sent them to.
+var docdbCopies = []string{
+	"INSERT INTO aws_docdb_collections(owner,db,name) SELECT ?1,db,name FROM aws_docdb_collections WHERE owner=?2 ORDER BY id",
+	`INSERT INTO aws_docdb_indexes(collection,name,spec) SELECT n.id,i.name,i.spec FROM aws_docdb_collections o
+ JOIN aws_docdb_collections n ON n.owner=?1 AND n.db=o.db AND n.name=o.name JOIN aws_docdb_indexes i ON i.collection=o.id WHERE o.owner=?2 ORDER BY i.id`,
+	`INSERT INTO aws_docdb_documents(owner,collection,key,size,document) SELECT ?1,n.id,d.key,d.size,d.document FROM aws_docdb_collections o
+ JOIN aws_docdb_collections n ON n.owner=?1 AND n.db=o.db AND n.name=o.name JOIN aws_docdb_documents d ON d.collection=o.id WHERE o.owner=?2 ORDER BY d.id`,
+	`INSERT INTO aws_docdb_keys(idx,key,document) SELECT ni.id,k.key,nd.id FROM aws_docdb_collections o
+ JOIN aws_docdb_collections n ON n.owner=?1 AND n.db=o.db AND n.name=o.name JOIN aws_docdb_indexes i ON i.collection=o.id
+ JOIN aws_docdb_indexes ni ON ni.collection=n.id AND ni.name=i.name JOIN aws_docdb_keys k ON k.idx=i.id
+ JOIN aws_docdb_documents d ON d.id=k.document JOIN aws_docdb_documents nd ON nd.collection=n.id AND nd.key=d.key WHERE o.owner=?2`,
+}
+
+// docdbCopy gives a new cluster or snapshot the databases of another, in the
+// transaction that stores its row. The limits of one cluster also bound how
+// long that takes.
+func docdbCopy(tx *sql.Tx, to, from row) error {
+	for _, statement := range docdbCopies {
+		if _, err := tx.Exec(statement, docdbOwner(to), docdbOwner(from)); err != nil {
+			return err
+		}
+	}
+	var documents, bytes int64
+	if err := tx.QueryRow("SELECT count(*), coalesce(sum(size),0) FROM aws_docdb_documents WHERE (owner<0)=(?<0)", docdbOwner(to)).Scan(&documents, &bytes); err != nil {
+		return err
+	}
+	if documents <= docdbStoredDocuments && bytes <= docdbStoredBytes {
+		return nil
+	}
+	code, all := "StorageQuotaExceededFault", "docdb clusters"
+	if docdbOwner(to) < 0 {
+		code, all = "SnapshotQuotaExceededFault", "snapshots of docdb clusters"
+	}
+	return &fault{kind: "limit", code: code, message: fmt.Sprintf("The simulator keeps at most %d documents and %d MB in all %s.", docdbStoredDocuments, docdbStoredBytes>>20, all)}
 }
 
 func docdbStorable(d bsonD) error {

@@ -278,6 +278,112 @@ func TestDocDBInputRulesAreEnforced(t *testing.T) {
 	h.docdb("DeleteDBCluster", "DBClusterIdentifier", "docs", "FinalDBSnapshotIdentifier", strings.Repeat("b", 255)).result(t, "DeleteDBCluster")
 }
 
+// TestDocDBSnapshotsHoldDocuments follows the databases of a cluster through a
+// snapshot, its copy, two restores, a clone and a final snapshot.
+func TestDocDBSnapshotsHoldDocuments(t *testing.T) {
+	h := newDocDBHarness(t)
+	h.docdbReady("docs", "docs-1")
+	h.docdbReady("empty")
+	h.docdb("ModifyDBCluster", "DBClusterIdentifier", "docs", "BackupRetentionPeriod", "9", "StorageType", "iopt1").result(t, "ModifyDBCluster")
+	const owner = "(SELECT CASE kind WHEN 'dbCluster' THEN seq ELSE -seq END FROM aws_catalog_resources WHERE name=%s)"
+	// Equal names, _ids and keys in two databases, and an empty collection.
+	inject(t, h.db, fmt.Sprintf(`INSERT INTO aws_docdb_collections(id,owner,db,name) SELECT column1,`+owner+`,column2,column3 FROM (VALUES(1,'a','c'),(2,'b','c'),(3,'b','none'));
+		INSERT INTO aws_docdb_indexes(id,collection,name,spec) VALUES(1,2,'i',x'01'),(2,2,'j',x'02'),(3,1,'i',x'03');
+		INSERT INTO aws_docdb_documents(id,owner,collection,key,size,document) SELECT column1,`+owner+`,column2,column3,10,column4 FROM (VALUES(1,1,x'01',x'11'),(2,2,x'01',x'12'),(3,2,x'02',x'13'));
+		INSERT INTO aws_docdb_keys(idx,key,document) VALUES(1,x'01',2),(1,x'02',3),(2,x'01',3),(3,x'01',1)`, "'docs'", "'docs'"))
+	holds := func(name, want string) {
+		t.Helper()
+		var got string
+		if err := h.db.QueryRow(fmt.Sprintf(`SELECT coalesce(group_concat(line,' '),'') FROM (SELECT c.db||c.name||coalesce(hex(d.key)||'='||hex(d.document)||d.size||'['||
+			coalesce((SELECT group_concat(line,' ') FROM (SELECT i.name||hex(i.spec)||hex(k.key) AS line FROM aws_docdb_keys k JOIN aws_docdb_indexes i ON i.id=k.idx AND i.collection=c.id WHERE k.document=d.id ORDER BY 1)),'')||']','') AS line
+			FROM aws_docdb_collections c LEFT JOIN aws_docdb_documents d ON d.collection=c.id AND d.owner=c.owner WHERE c.owner=`+owner+` ORDER BY 1)`, "?"), name).Scan(&got); err != nil || got != want {
+			t.Fatalf("%s holds %s %v, want %s", name, got, err, want)
+		}
+	}
+	const all, later = "ac01=1110[i0301] bc01=1210[i0101] bc02=1310[i0102 j0201] bnone", "ac01=1110[i0301] bc02=1310[i0102 j0201] bnone"
+	holds("docs", all)
+	arn := func(kind, name string) string { return "arn:aws:rds:us-east-1:000000000000:" + kind + ":" + name }
+	restore := func(name, from string, extra ...string) queryReply {
+		return h.docdb("RestoreDBClusterFromSnapshot", append([]string{"DBClusterIdentifier", name, "SnapshotIdentifier", from, "Engine", "docdb"}, extra...)...)
+	}
+	h.docdb("CreateDBClusterSnapshot", "DBClusterSnapshotIdentifier", "before", "DBClusterIdentifier", "docs", "Tags.Tag.1.Key", "k", "Tags.Tag.1.Value", "v").result(t, "CreateDBClusterSnapshot")
+	inject(t, h.db, "DELETE FROM aws_docdb_documents WHERE id=2")
+	expectFault(t, restore("back", "before"), 400, "InvalidDBClusterSnapshotStateFault")
+	h.now = h.now.Add(docdbTransition())
+
+	expectFault(t, restore("back", "before", "EngineVersion", "5.0.0"), 400, "InvalidParameterValue")
+	expectFault(t, h.docdb("RestoreDBClusterFromSnapshot", "DBClusterIdentifier", "back", "SnapshotIdentifier", "before", "Engine", "neptune"), 400, "InvalidParameterValue")
+	expectFault(t, h.docdb("RestoreDBClusterFromSnapshot", "DBClusterIdentifier", "back", "SnapshotIdentifier", "before", "Engine", "aurora-mysql"), 400, "InvalidParameterValue")
+	for _, denied := range []string{"rds:RestoreDBClusterFromSnapshot " + arn("cluster-snapshot", "before"), "rds:RestoreDBClusterFromSnapshot " + arn("cluster", "back"), "rds:AddTagsToResource " + arn("cluster", "back")} {
+		h.policy.deny = map[string]bool{denied: true}
+		expectFault(t, restore("back", "before", "Tags.Tag.1.Key", "k", "Tags.Tag.1.Value", "v"), 403, "AccessDenied")
+	}
+	h.policy.deny = map[string]bool{}
+	if back := restore("Back", "BEFORE").result(t, "RestoreDBClusterFromSnapshot").get("DBCluster"); nodeText(back, "Status") != "creating" || nodeText(back, "MasterUsername") != "admin1" ||
+		nodeText(back, "BackupRetentionPeriod") != "9" || nodeText(back, "StorageType") != "" {
+		t.Fatalf("restored %+v", back)
+	}
+	h.docdb("CopyDBClusterSnapshot", "SourceDBClusterSnapshotIdentifier", arn("cluster-snapshot", "before"), "TargetDBClusterSnapshotIdentifier", "copy", "CopyTags", "true").result(t, "CopyDBClusterSnapshot")
+	h.docdb("DeleteDBClusterSnapshot", "DBClusterSnapshotIdentifier", "before").result(t, "DeleteDBClusterSnapshot")
+	expectFault(t, restore("second", "copy"), 400, "InvalidDBClusterSnapshotStateFault")
+	h.now = h.now.Add(docdbTransition())
+	restore("second", "copy").result(t, "RestoreDBClusterFromSnapshot")
+	holds("back", all)
+	holds("second", all)
+	holds("docs", later)
+
+	clone := func(from string, extra ...string) queryReply {
+		return h.docdb("RestoreDBClusterToPointInTime", append([]string{"DBClusterIdentifier", "twin", "SourceDBClusterIdentifier", from}, extra...)...)
+	}
+	latest := []string{"UseLatestRestorableTime", "true", "RestoreType", "copy-on-write"}
+	expectRefusal(t, clone("docs", "RestoreToTime", "2026-11-06T12:00:00Z"), 400, "InvalidParameterValue", "no earlier state")
+	expectRefusal(t, clone("docs", append(latest, "RestoreToTime", "2026-11-06T12:00:00Z")...), 400, "InvalidParameterValue", "no earlier state")
+	expectFault(t, clone("docs", "UseLatestRestorableTime", "true", "RestoreType", "x"), 400, "InvalidParameterValue")
+	expectFault(t, clone("missing", latest...), 404, "DBClusterNotFoundFault")
+	expectRefusal(t, clone("empty", latest...), 400, "InvalidDBClusterStateFault", "no instance")
+	h.policy.deny = map[string]bool{"rds:RestoreDBClusterToPointInTime " + arn("cluster", "docs"): true}
+	expectFault(t, clone("docs", latest...), 403, "AccessDenied")
+	h.policy.deny = map[string]bool{}
+	if twin := clone("docs", latest...).result(t, "RestoreDBClusterToPointInTime").get("DBCluster"); nodeText(twin, "DBClusterIdentifier") != "twin" || nodeText(twin, "Engine") != "docdb" ||
+		nodeText(twin, "Status") != "creating" || nodeText(twin, "BackupRetentionPeriod") != "9" || nodeText(twin, "StorageType") != "" {
+		t.Fatalf("clone %+v", twin)
+	}
+	holds("twin", later)
+
+	// Clusters and snapshots each have a limit, and what cannot be stored changes nothing.
+	h.docdb("DeleteDBInstance", "DBInstanceIdentifier", "docs-1").result(t, "DeleteDBInstance")
+	inject(t, h.db, "INSERT INTO aws_docdb_documents(id,owner,collection,key,size,document) VALUES(90,1<<40,-1,x'01',(64<<20)-60,x''),(91,-(1<<40),-1,x'02',(64<<20)-30,x'')")
+	expectFault(t, restore("third", "copy"), 400, "StorageQuotaExceeded")
+	expectFault(t, h.docdb("DeleteDBCluster", "DBClusterIdentifier", "docs", "FinalDBSnapshotIdentifier", "last"), 400, "SnapshotQuotaExceeded")
+	holds("docs", later)
+	inject(t, h.db, "DELETE FROM aws_docdb_documents WHERE id=91") // full clusters leave room for a snapshot
+	inject(t, h.db, `UPDATE aws_catalog_resources SET document=json_set(document,'$.KmsKeyId','key-1') WHERE name='docs'`)
+	expectFault(t, h.docdb("DeleteDBCluster", "DBClusterIdentifier", "docs", "FinalDBSnapshotIdentifier", "last"), 400, "KMSKeyNotAccessibleFault")
+	h.engine.cfg.KMSKeyOrAlias = func(_ context.Context, _ *sql.Tx, _, key string) (string, bool, bool, error) {
+		return key, true, true, nil
+	}
+	h.docdb("DeleteDBCluster", "DBClusterIdentifier", "docs", "FinalDBSnapshotIdentifier", "last").result(t, "DeleteDBCluster")
+	holds("last", later)
+	inject(t, h.db, "DELETE FROM aws_docdb_documents WHERE id=90")
+	h.now = h.now.Add(docdbTransition())
+
+	// A snapshot that an earlier release stored has none.
+	inject(t, h.db, `UPDATE aws_catalog_resources SET document=json_remove(document,'$.SimulatorDocDBDocuments') WHERE name='last'`)
+	expectRefusal(t, restore("third", "last"), 400, "InvalidDBClusterSnapshotStateFault", "no SQL data or documents")
+	for _, name := range []string{"last", "copy"} {
+		h.docdb("DeleteDBClusterSnapshot", "DBClusterSnapshotIdentifier", name).result(t, "DeleteDBClusterSnapshot")
+	}
+	for _, name := range []string{"back", "second", "twin"} {
+		h.docdb("DeleteDBCluster", "DBClusterIdentifier", name, "SkipFinalSnapshot", "true").result(t, "DeleteDBCluster")
+	}
+	for _, table := range []string{"collections", "indexes", "documents", "keys"} {
+		var left int
+		if err := h.db.QueryRow("SELECT count(*) FROM aws_docdb_" + table).Scan(&left); err != nil || left != 0 {
+			t.Fatal("deleted clusters and snapshots leave data:", table, left, err)
+		}
+	}
+}
+
 func TestDocDBSnapshotQuotaIsPerRegion(t *testing.T) {
 	h := newDocDBHarness(t)
 	h.docdbReady("docs")
@@ -476,7 +582,7 @@ func TestDocDBConcurrentWritesNeverFailInternally(t *testing.T) {
 
 func TestDocDBUnboundOperationsStayUnimplemented(t *testing.T) {
 	h := newDocDBHarness(t)
-	for _, action := range []string{"RestoreDBClusterToPointInTime", "FailoverDBCluster",
+	for _, action := range []string{"FailoverDBCluster",
 		"ModifyDBClusterSnapshotAttribute", "DescribeDBClusterSnapshotAttributes", "DescribeDBEngineVersions", "DescribeOrderableDBInstanceOptions",
 		"CreateGlobalCluster", "CreateEventSubscription", "DescribePendingMaintenanceActions", "DescribeCertificates"} {
 		expectFault(t, h.docdb(action, "DBClusterIdentifier", "x"), 501, "UnknownOperationException")

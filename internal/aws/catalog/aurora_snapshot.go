@@ -12,14 +12,15 @@ import (
 )
 
 // Manual DB cluster snapshots, their copies, the final snapshot of a delete and
-// the restore of an Aurora DB cluster.
+// the restore of a DB cluster.
 //
 // The snapshot of an Aurora DB cluster holds the tables and rows that the RDS
-// Data API keeps for the cluster. They are copied in the transaction that
-// stores the snapshot, under the row of the snapshot instead of the row of the
-// cluster, so they are the data of one moment, they outlive the cluster and
-// they are deleted with the snapshot. No DocumentDB or Neptune data plane
-// exists, so the snapshot of such a cluster holds only its configuration.
+// Data API keeps for the cluster, and that of a DocumentDB cluster its
+// databases. They are copied in the transaction that stores the snapshot, under
+// the row of the snapshot instead of the row of the cluster, so they are the
+// data of one moment, they outlive the cluster and they are deleted with the
+// snapshot. No Neptune data plane exists, so the snapshot of such a cluster
+// holds only its configuration.
 
 const (
 	// auroraHeld is stored beside the official snapshot members and never
@@ -30,6 +31,9 @@ const (
 	// auroraMaxHeldData bounds the row data of all DB cluster snapshots of the
 	// simulator. It is a simulator limit, not an AWS quota.
 	auroraMaxHeldData = 64 << 20
+	// docdbHeld marks a snapshot that holds the databases of its docdb cluster,
+	// in the same way.
+	docdbHeld = "SimulatorDocDBDocuments"
 )
 
 var (
@@ -37,10 +41,10 @@ var (
 	// from its cluster.
 	rdsClusterSnapshotMembers = []string{"Engine", "EngineVersion", "ClusterCreateTime", "MasterUsername", "StorageEncrypted", "KmsKeyId", "StorageType",
 		"IAMDatabaseAuthenticationEnabled"}
-	// auroraRestoredMembers are the settings a restored cluster takes from the
+	// rdsClusterRestoredMembers are the settings a restored cluster takes from its
 	// snapshot. DatabaseName and BackupRetentionPeriod are no members of the
 	// official DBClusterSnapshot, so they are stored without being projected.
-	auroraRestoredMembers = []string{"EngineVersion", "EngineMode", "MasterUsername", "DatabaseName", "BackupRetentionPeriod", "StorageEncrypted", "KmsKeyId",
+	rdsClusterRestoredMembers = []string{"EngineVersion", "EngineMode", "MasterUsername", "DatabaseName", "BackupRetentionPeriod", "StorageEncrypted", "KmsKeyId",
 		"AllocatedStorage", "LicenseModel"}
 )
 
@@ -93,16 +97,19 @@ func auroraHoldRoom(tx *sql.Tx, size int64) error {
 	return nil
 }
 
-// auroraStored copies the SQL data that Record chose for a new cluster or
-// snapshot, once its row exists.
-func (q *request) auroraStored(tx *sql.Tx, r row) error {
-	if q.auroraSource == 0 {
+// rdsClusterStored copies the data of the cluster or snapshot that Record chose
+// for a new cluster or snapshot, once its row exists.
+func (q *request) rdsClusterStored(tx *sql.Tx, r row) error {
+	if q.clusterSource == nil {
 		return nil
+	}
+	if docdbEngine(r.Document) != "" {
+		return docdbCopy(tx, r, *q.clusterSource)
 	}
 	for _, statement := range []string{
 		"INSERT INTO aws_aurora_sql_tables(cluster_seq,name,columns,next_id) SELECT ?,name,columns,next_id FROM aws_aurora_sql_tables WHERE cluster_seq=?",
 		"INSERT INTO aws_aurora_sql_rows(cluster_seq,name,id,data) SELECT ?,name,id,data FROM aws_aurora_sql_rows WHERE cluster_seq=?"} {
-		if _, err := tx.Exec(statement, r.Seq, q.auroraSource); err != nil {
+		if _, err := tx.Exec(statement, r.Seq, q.clusterSource.Seq); err != nil {
 			return err
 		}
 	}
@@ -127,7 +134,7 @@ func rdsCreateClusterSnapshot(q *request, tx *sql.Tx, snapshot *row) error {
 }
 
 // rdsFillClusterSnapshot gives a new snapshot the settings of its cluster and
-// chooses the SQL data of an Aurora cluster, which must be available. A cluster
+// chooses its data. An Aurora cluster must be available here. A cluster
 // with CopyTagsToSnapshot gives its tags to the snapshot, unless the request
 // names at least one tag, as "Tagging Amazon Neptune resources" states.
 func (q *request) rdsFillClusterSnapshot(tx *sql.Tx, cluster row, snapshot *row) error {
@@ -150,12 +157,17 @@ func (q *request) rdsFillClusterSnapshot(tx *sql.Tx, cluster row, snapshot *row)
 		if err := auroraHoldRoom(tx, size); err != nil {
 			return err
 		}
-		members = append(slices.Clone(rdsClusterSnapshotMembers), auroraRestoredMembers...)
+		members = append(slices.Clone(rdsClusterSnapshotMembers), rdsClusterRestoredMembers...)
 		snapshot.Document[auroraHeld] = map[string]any{"Bytes": size, "SHA256": digest}
 		auroraMark(snapshot.Document, "creating", q.now())
-		q.auroraSource = cluster.Seq
+		q.clusterSource = &cluster
 	} else {
 		docdbMark(snapshot.Document, "creating", q.now())
+		if docdbEngine(cluster.Document) == "docdb" {
+			members = append(members, rdsClusterRestoredMembers...)
+			snapshot.Document[docdbHeld] = true
+			q.clusterSource = &cluster
+		}
 	}
 	for _, member := range members {
 		if value, ok := cluster.Document[member]; ok {
@@ -178,8 +190,8 @@ func (q *request) rdsFinalClusterSnapshot(tx *sql.Tx, cluster row) error {
 	}
 	// A snapshot whose key cannot be used could not be restored, and the delete
 	// takes the only other copy of the data.
-	if auroraTracked(cluster.Document) {
-		if err := q.auroraKeyUsable(tx, cluster); err != nil {
+	if docdbEngine(cluster.Document) != "neptune" {
+		if err := q.rdsClusterKeyUsable(tx, cluster); err != nil {
 			return err
 		}
 	}
@@ -197,18 +209,20 @@ func (q *request) rdsFinalClusterSnapshot(tx *sql.Tx, cluster row) error {
 	if err := insertNewResource(tx, one.resource(), &snapshot, nil); err != nil {
 		return err
 	}
-	return one.auroraStored(tx, snapshot)
+	return one.rdsClusterStored(tx, snapshot)
 }
 
-// rdsDeleteClusterSnapshot removes the SQL data of a snapshot with it.
+// rdsDeleteClusterSnapshot removes the SQL data of a snapshot with it. A trigger
+// does the same for documents.
 func rdsDeleteClusterSnapshot(_ *request, tx *sql.Tx, snapshot *row) error {
 	return auroraDropData(tx, snapshot.Seq)
 }
 
-// auroraHeldSnapshot reads the snapshot a copy or a restore starts from and
-// chooses its SQL data. The snapshot must be available and hold the data it was
-// stored with, and a customer managed key it names must be usable.
-func (q *request) auroraHeldSnapshot(tx *sql.Tx, member string) (row, error) {
+// rdsHeldSnapshot reads the snapshot a copy or a restore starts from and
+// chooses its data. The snapshot must be available and hold data, that of an
+// Aurora cluster as it was stored, and a customer managed key it names must be
+// usable.
+func (q *request) rdsHeldSnapshot(tx *sql.Tx, member string) (row, error) {
 	identifier, _ := q.input[member].(string)
 	if strings.HasPrefix(identifier, "arn:") && !strings.HasPrefix(identifier, q.docdbARN("dbClusterSnapshot", "")) {
 		return row{}, invalid("%s names no DB cluster snapshot of this Region and account, and the simulator uses no other.", member)
@@ -221,18 +235,27 @@ func (q *request) auroraHeldSnapshot(tx *sql.Tx, member string) (row, error) {
 		return row{}, err
 	}
 	stored, holds := snapshot.Document[auroraHeld]
-	if !holds {
-		return row{}, auroraSnapshotState("The DB cluster snapshot %s holds only a configuration and no SQL data: its cluster is not Aurora, or an earlier simulator release stored it. The simulator neither copies nor restores it.", snapshot.Name)
+	_, documents := snapshot.Document[docdbHeld]
+	if !holds && !documents {
+		return row{}, auroraSnapshotState("The DB cluster snapshot %s holds only a configuration and no SQL data or documents: its cluster is neither Aurora nor DocumentDB, or an earlier simulator release stored it. The simulator neither copies nor restores it.", snapshot.Name)
 	}
-	status, err := auroraStatus(snapshot.Document, q.now())
+	evaluate := auroraStatus
+	if documents {
+		evaluate = docdbStatus
+	}
+	status, err := evaluate(snapshot.Document, q.now())
 	if err != nil {
 		return row{}, err
 	}
 	if status != "available" {
 		return row{}, auroraSnapshotState("The DB cluster snapshot %s is %s, not available.", snapshot.Name, status)
 	}
-	if err := q.auroraKeyUsable(tx, snapshot); err != nil {
+	if err := q.rdsClusterKeyUsable(tx, snapshot); err != nil {
 		return row{}, err
+	}
+	q.clusterSource = &snapshot
+	if documents {
+		return snapshot, nil
 	}
 	held, _ := stored.(map[string]any)
 	expected, _ := bkInt(held["Bytes"])
@@ -243,15 +266,14 @@ func (q *request) auroraHeldSnapshot(tx *sql.Tx, member string) (row, error) {
 	if size != expected || digest == "" || digest != held["SHA256"] {
 		return row{}, auroraSnapshotState("The SQL data of the DB cluster snapshot %s is damaged: it is not what the snapshot was stored with.", snapshot.Name)
 	}
-	q.auroraSource = snapshot.Seq
 	return snapshot, nil
 }
 
-// auroraKeyUsable requires the customer managed key that a cluster or a snapshot
-// names to be usable, as a real final snapshot, restore or copy would. The key
+// rdsClusterKeyUsable requires the customer managed key that a cluster or a
+// snapshot names to be usable, as a real final snapshot, restore or copy would. The key
 // encrypts nothing here. The AWS managed key of Amazon RDS, which is also the
 // key of an encrypted cluster that names none, cannot be disabled.
-func (q *request) auroraKeyUsable(tx *sql.Tx, r row) error {
+func (q *request) rdsClusterKeyUsable(tx *sql.Tx, r row) error {
 	const managed = "alias/aws/rds"
 	key, _ := r.Document["KmsKeyId"].(string)
 	if key == "" || key == managed || key == "arn:aws:kms:"+q.region+":"+q.e.cfg.Account+":"+managed {
@@ -269,7 +291,7 @@ func (q *request) auroraKeyUsable(tx *sql.Tx, r row) error {
 	return &fault{kind: "validation", code: "KMSKeyNotAccessibleFault", message: fmt.Sprintf("The KMS key %s of %s is not an enabled key of this Region.", key, r.Name)}
 }
 
-func auroraCopySnapshotInput(input map[string]any) error {
+func rdsCopyClusterSnapshotInput(input map[string]any) error {
 	if err := refuseMembers(input, "InvalidParameterValue", "the simulator copies a DB cluster snapshot only within its Region and account, with its encryption settings.",
 		"KmsKeyId", "PreSignedUrl"); err != nil {
 		return err
@@ -281,37 +303,41 @@ func auroraCopySnapshotInput(input map[string]any) error {
 	return rdsTags(input)
 }
 
-// auroraCopySnapshot takes over everything the copy does not state itself: its
-// name, ARN, creation time and lifecycle are its own.
-func auroraCopySnapshot(q *request, tx *sql.Tx, snapshot *row) error {
-	source, err := q.auroraHeldSnapshot(tx, "SourceDBClusterSnapshotIdentifier")
+// rdsCopyClusterSnapshot takes over everything the copy does not state itself:
+// its name, ARN, creation time and lifecycle are its own.
+func rdsCopyClusterSnapshot(q *request, tx *sql.Tx, snapshot *row) error {
+	source, err := q.rdsHeldSnapshot(tx, "SourceDBClusterSnapshotIdentifier")
 	if err != nil {
 		return err
 	}
-	size, _ := bkInt(source.Document[auroraHeld].(map[string]any)["Bytes"])
-	if err := auroraHoldRoom(tx, size); err != nil {
-		return err
+	if held, aurora := source.Document[auroraHeld].(map[string]any); aurora {
+		size, _ := bkInt(held["Bytes"])
+		if err := auroraHoldRoom(tx, size); err != nil {
+			return err
+		}
+		auroraMark(snapshot.Document, "creating", q.now())
+	} else {
+		docdbMark(snapshot.Document, "creating", q.now())
 	}
-	auroraMark(snapshot.Document, "creating", q.now())
 	snapshot.Document["SourceDBClusterSnapshotArn"] = source.ARN
 	rdsMissing(snapshot.Document, source.Document)
 	return q.rdsCopyTags(snapshot, source)
 }
 
-func auroraRestoreInput(input map[string]any) error {
-	if err := refuseMembers(input, "InvalidParameterValue", "a restored DB cluster keeps the encryption settings of its snapshot.", "KmsKeyId"); err != nil {
+func rdsRestoreClusterInput(input map[string]any) error {
+	if err := refuseMembers(input, "InvalidParameterValue", "a restored DB cluster keeps the encryption settings of its source.", "KmsKeyId"); err != nil {
 		return err
 	}
 	lowerMember(input, "SnapshotIdentifier")
 	return rdsCreateCluster(input)
 }
 
-// auroraRestoreCluster creates an Aurora DB cluster with the SQL data and the
-// settings of a snapshot. It has no DB instance, and its Data API is disabled
-// like that of every new cluster; groups, zones, tags and the other settings are
-// those of the request, as the restore guide states.
-func auroraRestoreCluster(q *request, tx *sql.Tx, cluster *row) error {
-	snapshot, err := q.auroraHeldSnapshot(tx, "SnapshotIdentifier")
+// rdsRestoreCluster creates a DB cluster with the data and the settings of a
+// snapshot. It has no DB instance, and the Data API of an Aurora cluster is
+// disabled like that of every new one; groups, zones, tags and the other
+// settings are those of the request, as the restore guide states.
+func rdsRestoreCluster(q *request, tx *sql.Tx, cluster *row) error {
+	snapshot, err := q.rdsHeldSnapshot(tx, "SnapshotIdentifier")
 	if err != nil {
 		return err
 	}
@@ -321,11 +347,68 @@ func auroraRestoreCluster(q *request, tx *sql.Tx, cluster *row) error {
 		}
 	}
 	saved := map[string]any{}
-	for _, member := range auroraRestoredMembers {
+	for _, member := range rdsClusterRestoredMembers {
 		if value, ok := snapshot.Document[member]; ok {
 			saved[member] = value
 		}
 	}
 	rdsMissing(cluster.Document, saved)
+	if docdbTracked(cluster.Document) {
+		return nil
+	}
 	return q.auroraClusterCreating(cluster.Document)
+}
+
+const docdbClone = "copy-on-write" // the RestoreType that clones a cluster
+
+// docdbPointInTimeInput accepts the one time that the simulator can restore.
+func docdbPointInTimeInput(input map[string]any) error {
+	if latest, _ := input["UseLatestRestorableTime"].(bool); !latest || input["RestoreToTime"] != nil {
+		return invalid("The simulator keeps no earlier state of a cluster, so the latest restorable time, which is now, is the only one: set UseLatestRestorableTime to true and omit RestoreToTime.")
+	}
+	if kind, given := input["RestoreType"].(string); given && kind != "full-copy" && kind != docdbClone {
+		return invalid("RestoreType must be full-copy or copy-on-write.")
+	}
+	if _, named := input["SourceDBClusterIdentifier"]; !named {
+		return invalid("SourceDBClusterIdentifier is required.")
+	}
+	lowerMember(input, "SourceDBClusterIdentifier")
+	return rdsRestoreClusterInput(input)
+}
+
+// docdbRestoreToPointInTime creates a docdb cluster with the documents that
+// another one has at this moment. It keeps the settings of the other cluster
+// that the request leaves out, but for the parameter group and the storage
+// type, which the guide and the API reference give their defaults.
+func docdbRestoreToPointInTime(q *request, tx *sql.Tx, cluster *row) error {
+	name, _ := q.input["SourceDBClusterIdentifier"].(string)
+	source, found, err := q.docdbCluster(tx, q.region, name)
+	if err != nil {
+		return err
+	}
+	if found && docdbEngine(source.Document) != "docdb" {
+		return invalid("The simulator restores only docdb clusters to a point in time; %s runs %v.", name, source.Document["Engine"])
+	}
+	if source, err = q.docdbAvailableCluster(tx, name, "available"); err != nil {
+		return err
+	}
+	if q.input["RestoreType"] == docdbClone {
+		members, err := docdbMembers(tx, source)
+		if err != nil {
+			return err
+		}
+		if len(members) == 0 {
+			return docdbClusterState(fmt.Sprintf("The cluster %s has no instance; only a cluster with at least one can be cloned.", name))
+		}
+	}
+	if err := q.rdsClusterKeyUsable(tx, source); err != nil {
+		return err
+	}
+	docdbMark(cluster.Document, "creating", q.now())
+	saved := maps.Clone(source.Document)
+	delete(saved, "DBClusterParameterGroup")
+	delete(saved, "StorageType")
+	rdsMissing(cluster.Document, saved)
+	q.clusterSource = &source
+	return nil
 }
