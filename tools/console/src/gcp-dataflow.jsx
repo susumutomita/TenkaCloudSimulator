@@ -57,7 +57,7 @@ export default function GCPDataflowView({request, capability}) {
   const field = (key, label, description) => <FormField label={label} description={description} controlId={'gcp-dataflow-' + key}>
     <Input value={form[key]} disabled={loading} spellcheck={false} onChange={event => setForm(current => ({...current, [key]: event.detail.value}))}/></FormField>;
   const refresh = <Button iconName="refresh" disabled={loading} onClick={() => page === 'detail' ? open(async () => job.id) : list()}>{t('Refresh', '更新')}</Button>;
-  const back = <Button disabled={loading} onClick={list}>{t('Back to jobs', 'ジョブ一覧に戻る')}</Button>;
+  const back = <Button formAction="none" disabled={loading} onClick={list}>{t('Back to jobs', 'ジョブ一覧に戻る')}</Button>;
 
   return <ContentLayout header={<Header variant="h1" actions={<Link href={capability.reference}>{t('API reference', 'API リファレンス')}</Link>}
     description={t('The template Word_Count counts the words of objects in the simulated Cloud Storage. It runs in the simulator process, without worker VMs.', 'テンプレート Word_Count は、シミュレーターの Cloud Storage にあるオブジェクトの単語を数えます。ワーカー VM は使わず、シミュレーターのプロセス内で実行します。')}>

@@ -20,8 +20,12 @@
   {"op": "describe_volumes", "args": {"Filters": [{"Name": "file-system-id", "Values": ["${zfs}"]}]}, "expect": {"Volumes#count": 2, "Volumes[0].VolumeId": "${root}", "Volumes[0].Name": "fsx"}},
   {"op": "list_tags_for_resource", "args": {"ResourceARN": "${volumeArn}"}, "expect": {"Tags": [{"Key": "team", "Value": "a"}]}},
   {"op": "delete_volume", "args": {"VolumeId": "${root}"}, "error": "BadRequest"},
-  {"op": "create_backup", "args": {"FileSystemId": "${zfs}", "Tags": [{"Key": "Name", "Value": "nightly"}]}, "save": {"backup": "Backup.BackupId"}, "expect": {"Backup.Lifecycle": "FAILED", "Backup.Type": "USER_INITIATED", "Backup.FileSystem.FileSystemId": "${zfs}"}},
+  {"op": "create_backup", "args": {"FileSystemId": "${zfs}", "Tags": [{"Key": "Name", "Value": "nightly"}]}, "save": {"backup": "Backup.BackupId"}, "expect": {"Backup.Lifecycle": "AVAILABLE", "Backup.SizeInBytes": 0, "Backup.Type": "USER_INITIATED", "Backup.FileSystem.FileSystemId": "${zfs}"}},
   {"op": "describe_backups", "args": {"Filters": [{"Name": "file-system-type", "Values": ["OPENZFS"]}]}, "expect": {"Backups#count": 1, "Backups[0].BackupId": "${backup}"}},
+  {"op": "update_file_system", "args": {"FileSystemId": "${zfs}", "StorageCapacity": 70}, "error": "BadRequest"},
+  {"op": "update_file_system", "args": {"FileSystemId": "${zfs}", "StorageCapacity": 128, "OpenZFSConfiguration": {"AutomaticBackupRetentionDays": 7}}, "expect": {"FileSystem.StorageCapacity": 64, "FileSystem.OpenZFSConfiguration.AutomaticBackupRetentionDays": 7, "FileSystem.AdministrativeActions#count": 1, "FileSystem.AdministrativeActions[0].Status": "PENDING", "FileSystem.AdministrativeActions[0].TargetFileSystemValues.StorageCapacity": 128}},
+  {"op": "create_file_system_from_backup", "args": {"BackupId": "${backup}", "SubnetIds": ["subnet-0a1b2c3d4e5f60718"], "StorageCapacity": 128}, "save": {"restored": "FileSystem.FileSystemId"}, "expect": {"FileSystem.Lifecycle": "CREATING", "FileSystem.StorageCapacity": 128, "FileSystem.OpenZFSConfiguration.DiskIopsConfiguration.Iops": 384, "FileSystem.OpenZFSConfiguration.AutomaticBackupRetentionDays": 30}},
+  {"op": "describe_volumes", "args": {"Filters": [{"Name": "file-system-id", "Values": ["${restored}"]}]}, "expect": {"Volumes#count": 2, "Volumes[1].OpenZFSConfiguration.VolumePath": "/fsx/projects", "Volumes[1].OpenZFSConfiguration.DataCompressionType": "ZSTD"}},
   {"op": "create_snapshot", "args": {"Name": "s", "VolumeId": "${volume}"}, "error": "UnknownOperationException", "status": 501},
   {"op": "describe_file_systems", "args": {"FileSystemIds": ["fs-0123456789abcdef0"]}, "error": "FileSystemNotFound"}
  ],
@@ -34,7 +38,7 @@
  ],
  "after_restart": [
   {"op": "describe_volumes", "args": {"VolumeIds": ["${volume}"]}, "expect": {"Volumes[0].OpenZFSConfiguration.VolumePath": "/fsx/projects"}},
-  {"op": "describe_backups", "args": {"BackupIds": ["${backup}"]}, "expect": {"Backups[0].Lifecycle": "FAILED"}},
+  {"op": "describe_backups", "args": {"BackupIds": ["${backup}"]}, "expect": {"Backups[0].Lifecycle": "AVAILABLE"}},
   {"op": "describe_data_repository_associations", "args": {"AssociationIds": ["${association}"]}, "expect": {"Associations[0].FileCacheId": "${cache}", "Associations[0].FileCachePath": "/ns1/"}},
   {"op": "describe_file_systems", "args": {}, "expect": {"FileSystems[0].FileSystemId": "${fs}", "FileSystems[0].StorageCapacity": 1200}}
  ],
@@ -42,6 +46,8 @@
   {"op": "delete_file_system", "args": {"FileSystemId": "${zfs}"}, "error": "BadRequest"},
   {"op": "delete_volume", "args": {"VolumeId": "${volume}"}, "expect": {"VolumeId": "${volume}", "Lifecycle": "DELETING"}},
   {"op": "delete_file_system", "args": {"FileSystemId": "${zfs}", "OpenZFSConfiguration": {"SkipFinalBackup": true}}, "expect": {"Lifecycle": "DELETING"}},
+  {"op": "delete_file_system", "args": {"FileSystemId": "${restored}", "OpenZFSConfiguration": {"Options": ["DELETE_CHILD_VOLUMES_AND_SNAPSHOTS"]}}, "save": {"final": "OpenZFSResponse.FinalBackupId"}, "expect": {"Lifecycle": "DELETING"}},
+  {"op": "delete_backup", "args": {"BackupId": "${final}"}, "expect": {"Lifecycle": "DELETED"}},
   {"op": "delete_backup", "args": {"BackupId": "${backup}"}, "expect": {"BackupId": "${backup}", "Lifecycle": "DELETED"}},
   {"op": "describe_volumes", "args": {}, "expect": {"Volumes#count": 0}},
   {"op": "describe_backups", "args": {}, "expect": {"Backups#count": 0}},

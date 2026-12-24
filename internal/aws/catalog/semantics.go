@@ -66,6 +66,9 @@ type request struct {
 	cacheErr error
 	// docdbErr records a DocumentDB record whose lifecycle could not be read.
 	docdbErr error
+	// auroraSource is the cluster or cluster snapshot whose SQL data a new
+	// cluster or snapshot takes over; zero for none.
+	auroraSource int64
 	// lexErr records a Lex locale whose build state could not be read.
 	lexErr error
 	// lexAliases holds the aliases DeleteBot authorized lex:DeleteBotAlias on.
@@ -77,6 +80,9 @@ type request struct {
 	dryRun bool
 	// filters are the parsed Filters of an EC2 Describe request.
 	filters []ec2Filter
+	// ampStarted is when a request that writes a Prometheus rules file began to
+	// have the due rules evaluated.
+	ampStarted time.Time
 }
 
 func (q *request) execute() (map[string]any, error) {
@@ -92,6 +98,11 @@ func (q *request) execute() (map[string]any, error) {
 		q.odbGuarded = true
 		out, err := q.execute()
 		return out, q.odbErrorFields(err)
+	}
+	if kind, ok := q.op.Kinds[dataText(q.input[q.op.KindBy])]; ok {
+		op := *q.op
+		op.Resource, op.Kinds = kind, nil
+		q.op = &op
 	}
 	if q.b.spec.Model == "mgh" {
 		if dry, sent := q.input["DryRun"].(bool); sent {
@@ -1169,6 +1180,67 @@ func fingerprint(input map[string]any, skip ...string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// purgeTokens deletes the client tokens that no request replays any more: the
+// operation's own at its tokenLifetime, where a row left until 24 hours would
+// collide with the insert that follows, and all others at 24 hours. Creation
+// tokens of EFS file systems stay, because a file system of an earlier release
+// has its token only there (efsLegacyTokens).
+func (q *request) purgeTokens(tx *sql.Tx, service string) error {
+	now := q.now().Unix()
+	_, err := tx.Exec("DELETE FROM aws_catalog_idempotency WHERE (service!='efs' OR operation!='CreateFileSystem') AND (created<=? OR service=? AND operation=? AND created<=?)",
+		now-idempotencyLifetime, service, q.op.Name, now-tokenLifetime(service, q.op.Name))
+	return err
+}
+
+// updateToken records the client token of an update for the same lifetime
+// as create tokens, which is also the age purgeTokens uses. A replay with
+// the same parameters answers the current resource without writing; another
+// request with the token is refused.
+func (q *request) updateToken(tx *sql.Tx, r row) (replay bool, current row, err error) {
+	member := idempotencyMember(q.b.model.shape(q.official.Input))
+	token, _ := q.input[member].(string)
+	replay, current, err = q.tokenReplay(tx, r)
+	if token == "" || replay || err != nil {
+		return replay, current, err
+	}
+	request := fingerprint(q.input, member)
+	if err = q.purgeTokens(tx, r.Service); err != nil {
+		return false, r, err
+	}
+	var rows int
+	if err = tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_catalog_idempotency").Scan(&rows); err != nil {
+		return false, r, err
+	}
+	if rows >= maxIdempotencyRows {
+		return false, r, &fault{kind: "limit", message: "The simulator client-token budget is exhausted."}
+	}
+	err = exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO aws_catalog_idempotency VALUES(?,?,?,?,?,?,?)", r.Service, r.Region, q.op.Name, token, request, r.ARN, q.now().Unix()))
+	return false, r, err
+}
+
+// tokenReplay finds the client token of an update among the recorded ones and
+// then returns the resource as it is now.
+func (q *request) tokenReplay(db querier, r row) (replay bool, current row, err error) {
+	member := idempotencyMember(q.b.model.shape(q.official.Input))
+	token, _ := q.input[member].(string)
+	if token == "" {
+		return false, r, nil
+	}
+	var previous string
+	err = db.QueryRow("SELECT fingerprint FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-tokenLifetime(r.Service, q.op.Name)).Scan(&previous)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, r, nil
+	}
+	if err != nil {
+		return false, r, err
+	}
+	if previous != fingerprint(q.input, member) {
+		return false, r, &fault{kind: "mismatch", message: "The client token was already used with different parameters."}
+	}
+	current, err = findARN(db, r.Service, r.ARN)
+	return true, current, err
+}
+
 func (q *request) now() time.Time { return q.e.cfg.Now().UTC().Truncate(time.Millisecond) }
 
 func (q *request) generated(value any, r row, parent *row) any {
@@ -1595,6 +1667,9 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	if err := insertNewResource(tx, res, &r, parent); err != nil {
 		return nil, err
 	}
+	if err := q.auroraStored(tx, r); err != nil {
+		return nil, err
+	}
 	for i := range children {
 		if err := insertNewResource(tx, q.b.spec.resource(children[i].Kind), &children[i], &r); err != nil {
 			return nil, err
@@ -1692,9 +1767,7 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 		}
 	}
 	if token != "" {
-		// The operation's own tokens leave at its tokenLifetime: a row left
-		// until 24 hours would collide with the insert below.
-		if _, err := tx.Exec("DELETE FROM aws_catalog_idempotency WHERE (service!='efs' OR operation!='CreateFileSystem') AND (created<=? OR service=? AND operation=? AND created<=?)", q.now().Unix()-idempotencyLifetime, r.Service, q.op.Name, q.now().Unix()-tokenLifetime(r.Service, q.op.Name)); err != nil {
+		if err := q.purgeTokens(tx, r.Service); err != nil {
 			return nil, err
 		}
 		var rows int
@@ -1934,6 +2007,13 @@ func (q *request) update() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if q.op.Replay {
+		if replay, current, err := q.tokenReplay(mskReader{q.ctx, q.e.store.db}, r); err != nil {
+			return nil, err
+		} else if replay {
+			return q.output(current, parent), nil
+		}
+	}
 	if err := q.thinClientTagAuthorization(r.ARN); err != nil {
 		return nil, err
 	}
@@ -2065,8 +2145,8 @@ func (q *request) update() (map[string]any, error) {
 				return err
 			}
 		}
-		if r.Service == sbModel && (r.Kind == "userSettings" || r.Kind == "networkSettings") {
-			replay, current, err := q.sbUpdateToken(tx, r)
+		if q.op.Replay || r.Service == sbModel && (r.Kind == "userSettings" || r.Kind == "networkSettings") {
+			replay, current, err := q.updateToken(tx, r)
 			if err != nil {
 				return err
 			}
@@ -2794,7 +2874,7 @@ func (q *request) output(r row, parent *row) map[string]any {
 		var value any
 		var ok bool
 		switch {
-		case member.Shape == res.Shape || member.Shape == res.Summary:
+		case member.Shape == res.Shape || member.Shape == res.Summary || member.Shape == q.op.Element:
 			value, ok = enc.project(member.Shape, q.responseDocument(res, r, member.Shape), 0)
 		case name == tagsMember:
 			value, ok = enc.project(member.Shape, q.renderTags(member.Shape, r.Tags), 0)

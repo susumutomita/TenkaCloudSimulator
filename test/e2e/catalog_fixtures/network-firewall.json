@@ -492,6 +492,64 @@
    }
   },
   {
+   "op": "describe_logging_configuration",
+   "args": {
+    "FirewallName": "fixture-firewall"
+   },
+   "expect": {
+    "FirewallArn": "${firewall}",
+    "LoggingConfiguration.LogDestinationConfigs#count": 0
+   }
+  },
+  {
+   "op": "update_logging_configuration",
+   "args": {
+    "FirewallName": "fixture-firewall",
+    "LoggingConfiguration": {
+     "LogDestinationConfigs": [
+      {
+       "LogType": "FLOW",
+       "LogDestinationType": "CloudWatchLogs",
+       "LogDestination": {
+        "logGroup": "fixture-group"
+       }
+      }
+     ]
+    }
+   },
+   "error": "InvalidRequestException",
+   "status": 400
+  },
+  {
+   "op": "update_logging_configuration",
+   "args": {
+    "FirewallName": "fixture-firewall",
+    "LoggingConfiguration": {
+     "LogDestinationConfigs": [
+      {
+       "LogType": "ALERT",
+       "LogDestinationType": "CloudWatchLogs",
+       "LogDestination": {
+        "logGroup": "fixture-missing-group"
+       }
+      }
+     ]
+    }
+   },
+   "error": "InvalidRequestException",
+   "status": 400
+  },
+  {
+   "op": "update_logging_configuration",
+   "args": {
+    "FirewallArn": "${firewall}"
+   },
+   "expect": {
+    "FirewallName": "fixture-firewall",
+    "LoggingConfiguration.LogDestinationConfigs#count": 0
+   }
+  },
+  {
    "op": "describe_firewall_metadata",
    "args": {
     "FirewallArn": "${firewall}"

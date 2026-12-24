@@ -39,8 +39,9 @@ func cbSourceLocation(location string) bool {
 type cbSourceFiles map[string]int64
 
 // The archive never touches the host file system. Drain every member to check
-// CRC and size, but retain only sizes and a single bounded buildspec.
-func cbUnpack(data []byte, spec string) (cbSourceFiles, string, error) {
+// CRC and size, but retain only sizes and a single buildspec of at most
+// maxSpec bytes.
+func cbUnpack(data []byte, spec string, maxSpec uint64) (cbSourceFiles, string, error) {
 	bad := errors.New("source must be a bounded ZIP of unambiguous regular files")
 	if len(data) > MaxBuildSourceBytes {
 		return nil, "", bad
@@ -94,7 +95,7 @@ func cbUnpack(data []byte, spec string) (cbSourceFiles, string, error) {
 		var selected bytes.Buffer
 		var sink io.Writer = io.Discard
 		if name == specFile {
-			if f.UncompressedSize64 > cbMaxBuildspec {
+			if f.UncompressedSize64 > maxSpec {
 				return nil, "", bad
 			}
 			sink = &selected
@@ -134,7 +135,7 @@ func (q *request) cbDownload(tx *sql.Tx, settings *cbSettings) error {
 		settings.plan[0].SourceError = "S3 source could not be read under the project service role"
 		return nil
 	}
-	files, spec, err := cbUnpack(data, dataText(source["buildspec"]))
+	files, spec, err := cbUnpack(data, dataText(source["buildspec"]), cbMaxBuildspec)
 	if err != nil {
 		settings.plan[0].SourceError = err.Error()
 		return nil

@@ -17,8 +17,8 @@ import {detailLoader, firewallRows, nfAll, nfCall, policyRows, subnetMappings} f
 
 const exact = value => <code style={{overflowWrap: 'anywhere'}}>{value}</code>;
 
-// Firewalls of one Region, read and changed through the native API. No
-// firewall endpoint exists and no traffic is inspected.
+// Firewalls of one Region, read and changed through the native API. A firewall
+// filters only the requests to a load balancer that route tables send to it.
 export default function NetworkFirewalls({region, request, onPending}) {
   const {t} = useLocale();
   const [firewalls, setFirewalls] = useState(null), [policies, setPolicies] = useState([]);
@@ -69,8 +69,8 @@ export default function NetworkFirewalls({region, request, onPending}) {
 
   // A write uses the detail only while it belongs to the selected firewall.
   const shown = detail && detail.arn === selected ? detail : null;
-  return <Container header={<Header variant="h2" description={t('Stored configuration only: no firewall endpoint exists and no traffic is inspected.',
-    '保存された設定のみです。ファイアウォールエンドポイントは存在せず、トラフィックは検査されません。')}
+  return <Container header={<Header variant="h2" description={t('A firewall filters requests from the internet to a load balancer when the route tables of the VPC send them to its endpoints. No other traffic is inspected.',
+    'VPC のルートテーブルがエンドポイントへ送る場合に、インターネットからロードバランサーへのリクエストをフィルタリングします。その他のトラフィックは検査されません。')}
     actions={<Button onClick={() => setRevision(value => value + 1)} disabled={busy}>{t('Refresh', '更新')}</Button>}>
     {t('Firewalls', 'ファイアウォール')}</Header>}>
     <SpaceBetween size="m">
@@ -89,7 +89,7 @@ export default function NetworkFirewalls({region, request, onPending}) {
       {detailError && <Alert type="error" header={t('Firewall details', 'ファイアウォールの詳細')}>{detailError}</Alert>}
       {shown && <SpaceBetween size="s">
         <KeyValuePairs columns={3} items={[
-          {label: t('Status', 'ステータス'), value: <StatusIndicator type="pending">{shown.status + ' / ' + shown.sync}</StatusIndicator>},
+          {label: t('Status', 'ステータス'), value: <StatusIndicator type={shown.status === 'READY' ? 'success' : 'pending'}>{shown.status + ' / ' + shown.sync}</StatusIndicator>},
           {label: t('Firewall policy', 'ファイアウォールポリシー'), value: exact(shown.policy)},
           {label: 'VPC', value: shown.vpc},
           {label: t('Subnets', 'サブネット'), value: shown.subnets.join(', ')},

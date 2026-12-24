@@ -160,7 +160,7 @@ func TestStorageFactoryPolicyCorruptionAndInitializationFaults(t *testing.T) {
 		t.Fatal("malformed owner schema accepted")
 	}
 	sqlExec(t, db, "ALTER TABLE gcp_storage_project_owners RENAME COLUMN unavailable_column TO subject")
-	mustStatus(t, actualRequest(t, owner, "GET", "/storage/v1/b/missing-bucket", "", nil), 403)
+	mustStatus(t, actualRequest(t, owner, "GET", "/storage/v1/b/missing-bucket", "", nil), 404)
 	// Owner insertion fault while initializing another environment must roll
 	// back that environment's project and sequence rows as well.
 	sqlExec(t, db, `CREATE TRIGGER fail BEFORE INSERT ON gcp_storage_project_owners BEGIN SELECT RAISE(ABORT,'private owner insert'); END`)

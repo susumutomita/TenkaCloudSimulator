@@ -157,12 +157,14 @@ func TestProtocolFailuresAndBoundaries(t *testing.T) {
 	status(t, s, "PUT", "/checksums/file", "data", 400, map[string]string{"Content-MD5": "invalid"})
 	status(t, s, "GET", "/checksums/file", "", 404, nil)
 	status(t, s, "PUT", "/checksums/file", "data", 200, map[string]string{"Content-MD5": "jXd/OF09/siBXSD3SWAm3A=="})
-	status(t, s, "PUT", "/checksums/file", "bad", 501, map[string]string{"x-amz-copy-source": "/source/key"})
+	status(t, s, "PUT", "/checksums/file", "", 404, map[string]string{"x-amz-copy-source": "/source/key"})
+	status(t, s, "PUT", "/checksums/file", "bad", 501, map[string]string{"x-amz-tagging-directive": "REPLACE"})
 	status(t, s, "PUT", "/checksums/file", "bad", 501, map[string]string{"Content-Encoding": "aws-chunked"})
-	status(t, s, "PUT", "/checksums/file", "bad", 501, map[string]string{"x-amz-meta-ignored": "no"})
+	status(t, s, "PUT", "/checksums/file", "data", 200, map[string]string{"x-amz-meta-kept": "yes"})
 	status(t, s, "GET", "/checksums?list-type=2&max-keys=-1", "", 400, nil)
 	status(t, s, "GET", "/checksums?list-type=2&max-keys=0", "", 200, nil)
-	status(t, s, "GET", "/checksums", "", 501, nil)
+	status(t, s, "GET", "/checksums?list-type=1", "", 501, nil)
+	status(t, s, "GET", "/checksums", "", 200, nil)
 	// S3 keys are not normalized by a web router, including adjacent slash/dot segments.
 	status(t, s, "PUT", "/checksums/a//../key", "raw-key", 200, nil)
 	if b := status(t, s, "GET", "/checksums/a//../key", "", 200, nil); string(b) != "raw-key" {
@@ -186,7 +188,7 @@ func TestEveryAdvertisedOperationHasWireCoverage(t *testing.T) {
 	if err := json.Unmarshal(status(t, s, "GET", "/_simulator/v1/capabilities", "", 200, nil), &manifest); err != nil {
 		t.Fatal(err)
 	}
-	expected := "ListBuckets,CreateBucket,HeadBucket,GetBucketLocation,DeleteBucket,ListObjectsV2,PutObject,GetObject,HeadObject,DeleteObject,GetBucketVersioning,PutBucketVersioning,ListObjectVersions,GetPublicAccessBlock,PutPublicAccessBlock,DeletePublicAccessBlock,GetBucketTagging,PutBucketTagging,DeleteBucketTagging,GetBucketDefaultStorageClass,PutBucketDefaultStorageClass,CreateMultipartUpload,UploadPart,ListParts,ListMultipartUploads,CompleteMultipartUpload,AbortMultipartUpload"
+	expected := "ListBuckets,CreateBucket,HeadBucket,GetBucketLocation,DeleteBucket,ListObjects,ListObjectsV2,PutObject,GetObject,HeadObject,CopyObject,DeleteObject,DeleteObjects,GetBucketVersioning,PutBucketVersioning,ListObjectVersions,GetPublicAccessBlock,PutPublicAccessBlock,DeletePublicAccessBlock,GetBucketTagging,PutBucketTagging,DeleteBucketTagging,GetBucketDefaultStorageClass,PutBucketDefaultStorageClass,CreateMultipartUpload,UploadPart,ListParts,ListMultipartUploads,CompleteMultipartUpload,AbortMultipartUpload"
 	if strings.Join(manifest.Operations, ",") != expected {
 		t.Fatal("Update lifecycle conformance when capabilities change")
 	}

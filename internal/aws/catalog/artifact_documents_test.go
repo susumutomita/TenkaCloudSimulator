@@ -454,17 +454,8 @@ func TestArtifactWithoutAFileHoldsNoDocumentAndStoresNothing(t *testing.T) {
 	}
 }
 
-func TestArtifactDocumentOperationsStayUnimplemented(t *testing.T) {
+func TestArtifactOperationsOutsideThePinnedModelMatchNoRoute(t *testing.T) {
 	h := artifactHarness(t)
-	for _, path := range []string{
-		"/v1/report/getTermForReport?reportId=" + artifactReportA,
-		"/v1/report/get?reportId=" + artifactReportA + "&termToken=token",
-	} {
-		r := h.artifactGet(path)
-		if r.status != 501 || r.code() != "UnknownOperationException" || strings.Contains(r.raw, "Url") {
-			t.Fatalf("%s: %d %s", path, r.status, r.raw)
-		}
-	}
 	// Operations of the current API reference that the pinned model lacks
 	// match no route at all.
 	for _, path := range []string{"/v1/agreement/list", "/v1/report/listVersions?reportId=" + artifactReportA, "/v1/customer-agreement/get"} {
@@ -581,6 +572,10 @@ func TestArtifactDocumentsFileIsRefusedWhole(t *testing.T) {
 		"unknown state":                   report(`,"state":"DRAFT"`),
 		"unknown acceptance type":         report(`,"acceptanceType":"IMPLICIT"`),
 		"unknown upload state":            report(`,"uploadState":"DONE"`),
+		"report document without terms":   report(`,"reportDocument":{"text":"x"}`),
+		"empty document":                  report(`,"termDocument":{"text":""},"reportDocument":{"text":"x"}`),
+		"document with a content type":    report(`,"termDocument":{"text":"x","contentType":"text/html"},"reportDocument":{"text":"x"}`),
+		"document that is not a PDF":      report(`,"termDocument":{"text":"x"},"reportDocument":{"pdf":"PGh0bWw+"}`),
 		"name outside the pattern":        report(`,"series":"a.b"`),
 		"description with a tag":          report(`,"description":"<b>"`),
 		"empty category":                  report(`,"category":""`),

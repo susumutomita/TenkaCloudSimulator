@@ -2,6 +2,7 @@ package aws
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -67,9 +68,17 @@ var resourceListings = map[string]resourceListing{
 	"states":         {route: "states", page: listStateMachines},
 }
 
-// delegated reports whether the AWS Emulator keeps the listed resources.
-func (r *ServiceRoutes) delegated(l resourceListing) bool {
-	return r != nil && r.emulator != nil && (r.external[l.route] || l.route == buildProjectGroup && r.external["codebuild"])
+// resourceDetails names the service of each read of a single resource.
+var resourceDetails = map[string]string{
+	logEventsList: "logs", stackEventsList: "cloudformation", stackResourcesList: "cloudformation", stackOutputsList: "cloudformation",
+}
+
+// keeps reports whether the AWS Emulator keeps the listed resources.
+func (r *ServiceRoutes) keeps(l resourceListing) bool {
+	if r == nil || r.emulator == nil {
+		return false
+	}
+	return r.delegated(l.route) || l.route == buildProjectGroup && (r.external[l.route] || r.delegated("codebuild"))
 }
 
 // EmulatorResources names the services whose resources the AWS Emulator keeps.
@@ -77,11 +86,11 @@ func (r *ServiceRoutes) delegated(l resourceListing) bool {
 func (r *ServiceRoutes) EmulatorResources() map[string]string {
 	services := map[string]string{}
 	for service, listing := range resourceListings {
-		if !r.delegated(listing) {
+		if !r.keeps(listing) {
 			continue
 		}
 		services[service] = "all"
-		if !r.external[service] {
+		if !r.delegated(service) {
 			services[service] = "part"
 		}
 	}
@@ -97,7 +106,8 @@ func (r *ServiceRoutes) ServeEmulatorResources(w http.ResponseWriter, req *http.
 		return
 	}
 	service := strings.TrimPrefix(req.URL.Path, EmulatorResourcesPath)
-	listing, ok := resourceListings[service]
+	owner, detail := resourceDetails[service]
+	listing, ok := resourceListings[cmp.Or(owner, service)]
 	query, unreadable := url.ParseQuery(req.URL.RawQuery)
 	region := query.Get("region")
 	switch {
@@ -107,12 +117,20 @@ func (r *ServiceRoutes) ServeEmulatorResources(w http.ResponseWriter, req *http.
 	case unreadable != nil || len(query["region"]) != 1 || !slices.Contains(Regions, region):
 		resourceError(w, http.StatusBadRequest, "Name one Region of the simulator.")
 		return
-	case !r.delegated(listing):
+	case !r.keeps(listing):
 		resourceError(w, http.StatusConflict, "The AWS Emulator does not own this service.")
 		return
 	}
 	ctx, cancel := context.WithTimeout(req.Context(), resourceDeadline)
 	defer cancel()
+	switch {
+	case service == logEventsList:
+		r.serveLogEvents(ctx, w, region, query)
+		return
+	case detail:
+		r.serveStack(ctx, w, service, region, query)
+		return
+	}
 	signed := region
 	if listing.global {
 		signed = "us-east-1"
@@ -167,14 +185,22 @@ func (r *ServiceRoutes) readList(ctx context.Context, service, region, signed st
 // that one as complete. A create with a lost result left no ID, so only its
 // name can say which stack it may be. The caller holds rs.mu.
 func (rs *routedStacks) withhold(region string, stacks []resourceItem) {
-	for _, p := range rs.plans {
-		for _, stack := range stacks {
-			same := stack["id"] == p.id || p.id == "" && stack["name"] == p.name
-			if p.region == region && same && !p.complete() {
-				stack["status"] = "INCOMPLETE"
-			}
+	for _, stack := range stacks {
+		if rs.unfinished(region, stack["id"], stack["name"]) != nil {
+			stack["status"] = "INCOMPLETE"
 		}
 	}
+}
+
+// unfinished returns the plan of a stack that Tenka has not made whole, or nil. A
+// stack without an ID is found by its name.
+func (rs *routedStacks) unfinished(region string, id, name any) *routedPlan {
+	for _, p := range rs.plans {
+		if p.region == region && (id != "" && id == p.id || (id == "" || p.id == "") && name == p.name) && !p.complete() {
+			return p
+		}
+	}
+	return nil
 }
 
 func resourceAnswer(w http.ResponseWriter, status int, value any) {
@@ -384,7 +410,7 @@ func (e *localEmulator) readResources(ctx context.Context, region string, call r
 		// A signature covers the query with %20 in place of a plus sign.
 		method, path, query = http.MethodGet, call.path, strings.ReplaceAll(call.parameters.Encode(), "+", "%20")
 	}
-	response, err := e.send(ctx, signature, method, path, query, headers, body)
+	response, err := e.sendAs(ctx, signer{e.key, e.secret, ""}, signature, method, path, query, headers, body)
 	if err != nil {
 		return err
 	}

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 	"time"
 )
@@ -45,7 +46,7 @@ func (b *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dest := url.URL{Scheme: "https", Host: b.Host, Path: u.Path, RawQuery: u.RawQuery}
-	if len(r.Header.Values("Authorization")) != 0 || r.ContentLength != 0 || (r.Method == "POST" && u.Path == "/oauth2/token") {
+	if len(r.Header.Values("Authorization")) != 0 || r.ContentLength != 0 || (r.Method == "POST" && u.Path == "/oauth2/token") || b.APIs[r.Host] != "" && slices.Contains(writes, r.Method) {
 		b.credentials(w, r, dest, origin)
 		return
 	}
@@ -88,6 +89,10 @@ func (b *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	b.forward(w, r, dest, nil, false, "")
 }
+
+// writes names the methods that a page of another site can send to an API only
+// with an Origin header.
+var writes = []string{"POST", "PUT", "PATCH", "DELETE"}
 
 // enterSignIn moves the browser to the origin that an identity provider on
 // this computer can answer. The service provider there checks the request.
@@ -156,7 +161,7 @@ func (b *Handler) forward(w http.ResponseWriter, r *http.Request, dest url.URL, 
 			w.Header().Add(k, v)
 		}
 	}
-	if exchange || bearer != "" {
+	if bearer != "" || slices.Contains(writes, r.Method) {
 		w.Header().Set("Cache-Control", "no-store")
 	}
 	if exchange {

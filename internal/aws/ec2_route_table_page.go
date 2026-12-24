@@ -125,6 +125,7 @@ func ec2RouteTableSnapshot(rows []ec2RouteTableRead) (digest [sha256.Size]byte) 
 			out.field(a.ID)
 			out.field(a.Table)
 			out.field(a.Subnet)
+			out.field(a.Gateway)
 			out.field(strconv.FormatBool(a.Main))
 			var state string
 			if a.State != nil {

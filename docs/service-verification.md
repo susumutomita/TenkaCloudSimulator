@@ -99,8 +99,9 @@ processes, databases and token authorities; principal selection is not tenancy.
 #### S3
 
 **Wire/subset:** path-style REST/XML (no date-version query). ListBuckets,
-CreateBucket, HeadBucket, GetBucketLocation, DeleteBucket, ListObjectsV2,
-PutObject, GetObject, HeadObject, DeleteObject; Get/PutBucketVersioning,
+CreateBucket, HeadBucket, GetBucketLocation, DeleteBucket, ListObjects,
+ListObjectsV2, PutObject, GetObject, HeadObject, CopyObject, DeleteObject,
+DeleteObjects; Get/PutBucketVersioning,
 ListObjectVersions; Get/Put/DeletePublicAccessBlock; Get/Put/DeleteBucketTagging;
 Get/PutBucketDefaultStorageClass (STANDARD or INTELLIGENT_TIERING, saved as a label).
 Four local regions. Object keys are at most1024 UTF8 bytes. Version ID and
@@ -108,7 +109,8 @@ key/version-marker selectors, prefix/delimiter/max-keys/url encoding are bounded
 versioning Status is Enabled/Suspended; public access has four Boolean fields;
 bucket tags are at most50 key/value entries. See [full subset](s3.md).
 
-**Source:** `internal/aws/s3.go`, `s3_versions.go`, `s3_configuration.go`,
+**Source:** `internal/aws/s3.go`, `s3_versions.go`, `s3_checksums.go`,
+`s3_metadata.go`, `s3_copy.go`, `s3_delete_objects.go`, `s3_configuration.go`,
 `s3_list_versions.go`, `s3_tags.go`; current object relation `internal/core/store.go`.
 Create→put/replace→marker/version deletion→empty-history bucket deletion must be
 atomic; failure cannot orphan retained history or change current view partially.

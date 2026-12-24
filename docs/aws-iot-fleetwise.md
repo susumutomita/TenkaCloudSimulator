@@ -22,7 +22,7 @@ IAM actions are `iotfleetwise:<Operation>` on the resource ARNs the [service aut
 
 ## Telemetry supplied by the operator
 
-In AWS, the [Edge Agent](https://docs.aws.amazon.com/iot-fleetwise/latest/developerguide/campaigns.html) in the vehicle decodes the signals, applies the campaigns deployed to it and sends what they collect over MQTT. The simulator has neither, so `POST /_simulator/v1/iotfleetwise/telemetry` takes their place. It is a control of the simulator, not an AWS API. Only the team operator acting as the administrator may call it: a participant token, an operator who selected a participant identity, and a console session get 403.
+In AWS, the [Edge Agent](https://docs.aws.amazon.com/iot-fleetwise/latest/developerguide/campaigns.html) in the vehicle decodes the signals, applies the campaigns deployed to it and sends what they collect over MQTT. The simulator has no Edge Agent, so `POST /_simulator/v1/iotfleetwise/telemetry` takes their place. It is a control of the simulator, not an AWS API. Only the team operator acting as the administrator may call it: a participant token, an operator who selected a participant identity, and a console session get 403.
 
 ```json
 {"region": "us-east-1", "vehicleName": "car-1", "samples": [

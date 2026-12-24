@@ -58,7 +58,8 @@ type Op struct {
 	Patch func(previous, document map[string]any) error
 	// Guard refuses a caller IAM already authorized, by permissions another
 	// service keeps on the resource. It runs on the row a Read, Update or
-	// Delete resolved, before anything about it is disclosed or changed.
+	// Delete resolved, before anything about it is disclosed or changed and
+	// outside a transaction, so it may also store what is due until then.
 	Guard func(q *request, target row, parent *row) error
 	// Action is the documented IAM action when it differs from the
 	// operation name (for example budgets:ModifyBudget for CreateBudget).
@@ -116,9 +117,19 @@ type Op struct {
 	// ascends. The members SortBy, as CreationTime only, and SortOrder or Order,
 	// where the operation has them, need it.
 	Order string
-	// Element is the official list element of a List that describes its
-	// resource in a shape other than the Shape and Summary of the resource.
+	// Element is the official list element of a List, or the official output
+	// structure of a Create, Update or Delete, that describes the resource in a
+	// shape other than the Shape and Summary of the resource.
 	Element string
+	// KindBy names a required enumerated input member that tells the kind of the
+	// resource, for an official operation on several kinds whose names are apart
+	// (CreateSecurityPolicy type). Kinds gives the kind of each of its values and
+	// Resource is one of them.
+	KindBy string
+	Kinds  map[string]string
+	// Replay records the client token of an Update and answers a repeated
+	// request with the resource, before its concurrency token is compared.
+	Replay bool
 	// Children creates child resources from a list member of a create request.
 	Children *Children
 	// Described publishes a native Read or List handler in the console descriptors,
@@ -158,7 +169,9 @@ type Op struct {
 	Accept []string
 	// Offer lists the accepted input members that decide what a deletion does
 	// (for example whether it takes a final backup). The console asks for them
-	// when it deletes a resource that has a member of the same name.
+	// when it deletes a resource that has a member of the same name. For a list
+	// it names the member that the console asks for first, because the service
+	// refuses the list without one of several.
 	Offer []string
 	// Fixed names input members a client must always send with these values,
 	// because the bounded model serves only that selection (for example
@@ -261,6 +274,18 @@ func dryRunAnswer(err error) error {
 	return &fault{kind: "missing", code: "DryRunOperation", message: "The request would have been accepted; nothing was changed."}
 }
 
+// Shareable is an entry of the shareable resources in the AWS RAM user guide.
+type Shareable struct {
+	// Type is the name of the resource type in AWS RAM, such as ec2:TransitGateway.
+	Type string
+	// Action is the IAM action, with the prefix of its service, that AWS asks of a
+	// caller who adds such a resource to a share, besides the ram: action.
+	Action string
+	// AnyResource authorizes Action on "*", because the service authorization
+	// reference gives it no resource type. Without it, that is the shared resource.
+	AnyResource bool
+}
+
 // Resource describes one resource kind owned by a service specification.
 type Resource struct {
 	Kind string
@@ -328,6 +353,10 @@ type Resource struct {
 	// its ARN is an official resource ARN format: its records are not rows of
 	// aws_catalog_resources. Every other kind with such an ARN is searched.
 	Unsearched string
+	// Shareable describes how AWS RAM shares resources of this kind with any
+	// account. A resource share holds only kinds that have it; the kind is
+	// regional and its ARN ends in the ID.
+	Shareable *Shareable
 	// Gone reports that the resource of a stored row no longer exists, for a
 	// kind whose rows outlive their resource (a deletion that finishes later
 	// than its request). Resource Explorer and the shared tag operations then

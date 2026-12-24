@@ -11,7 +11,6 @@ import (
 	"errors"
 	"hash/crc32"
 	"math"
-	"mime"
 	"net/http"
 	"net/url"
 	"sort"
@@ -210,7 +209,7 @@ func (s *Store) listBuckets(ctx context.Context, q url.Values) (any, error) {
 
 type storedObject struct {
 	Bucket, Name, ContentType, Metadata, CRC32C, MD5, Created, Updated string
-	Generation                                                         int64
+	Generation, Metageneration                                         int64
 	Data                                                               []byte
 }
 
@@ -220,17 +219,23 @@ func checksums(data []byte) (string, string) {
 	md := md5.Sum(data)
 	return base64.StdEncoding.EncodeToString(crc[:]), base64.StdEncoding.EncodeToString(md[:])
 }
+
+// etag changes with the content and with the metadata of an object.
 func (o storedObject) etag() string {
-	return base64.RawStdEncoding.EncodeToString([]byte(strconv.FormatInt(o.Generation, 10)))
+	version := strconv.FormatInt(o.Generation, 10)
+	if o.Metageneration > 1 {
+		version += "/" + strconv.FormatInt(o.Metageneration, 10)
+	}
+	return base64.RawStdEncoding.EncodeToString([]byte(version))
 }
 func (o storedObject) dto() map[string]any {
 	metadata := map[string]string{}
 	_ = json.Unmarshal([]byte(o.Metadata), &metadata)
-	return map[string]any{"kind": "storage#object", "id": o.Bucket + "/" + o.Name + "/" + strconv.FormatInt(o.Generation, 10), "bucket": o.Bucket, "name": o.Name, "generation": strconv.FormatInt(o.Generation, 10), "metageneration": "1", "contentType": o.ContentType, "storageClass": "STANDARD", "size": strconv.Itoa(len(o.Data)), "crc32c": o.CRC32C, "md5Hash": o.MD5, "etag": o.etag(), "timeCreated": o.Created, "updated": o.Updated, "metadata": metadata}
+	return map[string]any{"kind": "storage#object", "id": o.Bucket + "/" + o.Name + "/" + strconv.FormatInt(o.Generation, 10), "bucket": o.Bucket, "name": o.Name, "generation": strconv.FormatInt(o.Generation, 10), "metageneration": strconv.FormatInt(o.Metageneration, 10), "contentType": o.ContentType, "storageClass": "STANDARD", "size": strconv.Itoa(len(o.Data)), "crc32c": o.CRC32C, "md5Hash": o.MD5, "etag": o.etag(), "timeCreated": o.Created, "updated": o.Updated, "metadata": metadata}
 }
 func (s *Store) readObject(ctx context.Context, tx *sql.Tx, bucket, name string) (storedObject, error) {
 	o := storedObject{Bucket: bucket, Name: name}
-	err := tx.QueryRowContext(ctx, "SELECT data,content_type,metadata,generation,crc32c,md5,created,updated FROM gcp_storage_objects WHERE environment=? AND bucket=? AND name=?", s.environment, bucket, name).Scan(&o.Data, &o.ContentType, &o.Metadata, &o.Generation, &o.CRC32C, &o.MD5, &o.Created, &o.Updated)
+	err := tx.QueryRowContext(ctx, "SELECT data,content_type,metadata,generation,metageneration,crc32c,md5,created,updated FROM gcp_storage_objects WHERE environment=? AND bucket=? AND name=?", s.environment, bucket, name).Scan(&o.Data, &o.ContentType, &o.Metadata, &o.Generation, &o.Metageneration, &o.CRC32C, &o.MD5, &o.Created, &o.Updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return o, absent()
 	}
@@ -239,50 +244,64 @@ func (s *Store) readObject(ctx context.Context, tx *sql.Tx, bucket, name string)
 	}
 	crc, md := checksums(o.Data)
 	var metadata map[string]string
-	_, _, mimeError := mime.ParseMediaType(o.ContentType)
-	if o.Generation <= 0 || crc != o.CRC32C || md != o.MD5 || int64(len(o.Data)) > s.limits.ObjectBytes || strictJSON([]byte(o.Metadata), &metadata) != nil || validateMetadata(metadata) != nil || mimeError != nil || len(o.ContentType) > 256 || strings.ContainsAny(o.ContentType, "\r\n") {
+	if o.Generation <= 0 || o.Metageneration <= 0 || crc != o.CRC32C || md != o.MD5 || int64(len(o.Data)) > s.limits.ObjectBytes || strictJSON([]byte(o.Metadata), &metadata) != nil || validateMetadata(metadata) != nil || !validContentType(o.ContentType) {
 		return o, errors.New("corrupt persisted Storage object")
 	}
 	return o, nil
 }
-func (s *Store) putObject(ctx context.Context, bucket string, input objectInput, data []byte, match *int64) (any, error) {
+
+// newObject joins what a request says of an object with its content.
+func newObject(bucket string, input objectInput, data []byte) (storedObject, error) {
 	if data == nil {
 		data = []byte{}
 	}
 	crc, md := checksums(data)
 	if input.CRC32C != "" && input.CRC32C != crc || input.MD5 != "" && input.MD5 != md {
-		return nil, invalid("Uploaded media does not match the supplied checksum.")
+		return storedObject{}, invalid("The content does not match the supplied checksum.")
 	}
-	metadata, err := json.Marshal(input.Metadata)
+	metadata := []byte("{}")
+	if input.Metadata != nil {
+		var err error
+		if metadata, err = json.Marshal(input.Metadata); err != nil {
+			return storedObject{}, err
+		}
+	}
+	return storedObject{Bucket: bucket, Name: input.Name, Data: data, ContentType: input.ContentType, Metadata: string(metadata), CRC32C: crc, MD5: md}, nil
+}
+func (s *Store) putObject(ctx context.Context, bucket string, input objectInput, data []byte, match condition) (any, error) {
+	o, err := newObject(bucket, input, data)
 	if err != nil {
 		return nil, err
-	}
-	if input.Metadata == nil {
-		metadata = []byte("{}")
 	}
 	return s.transaction(ctx, func(tx *sql.Tx, actor Actor) (any, error) {
 		b, err := s.loadBucket(ctx, tx, actor, "storage.objects.create", bucket, input.Name)
 		if err != nil {
 			return nil, err
 		}
-		old, err := s.storedObject(ctx, tx, bucket, input.Name)
+		old, err := s.replaceable(ctx, tx, actor, b, input.Name, match)
 		if err != nil {
 			return nil, err
 		}
-		if old != nil {
-			if err = s.permit(ctx, tx, actor, "storage.objects.delete", Resource{Project: b.Project, Bucket: bucket, Object: input.Name, Exists: true}); err != nil {
-				return nil, err
-			}
-		}
-		if match != nil && (old == nil && *match != 0 || old != nil && old.Generation != *match) {
-			return nil, conditionFailed()
-		}
-		o, err := s.writeObject(ctx, tx, old, storedObject{Bucket: bucket, Name: input.Name, Data: data, ContentType: input.ContentType, Metadata: string(metadata), CRC32C: crc, MD5: md})
-		if err != nil {
+		if o, err = s.writeObject(ctx, tx, old, o); err != nil {
 			return nil, err
 		}
 		return o.dto(), nil
 	})
+}
+
+// replaceable reads the object that a new one of the same name replaces, or
+// nil. Replacing needs the permission to delete it.
+func (s *Store) replaceable(ctx context.Context, tx *sql.Tx, actor Actor, b bucket, name string, match condition) (*storedObject, error) {
+	old, err := s.storedObject(ctx, tx, b.Name, name)
+	if err != nil {
+		return nil, err
+	}
+	if old != nil {
+		if err = s.permit(ctx, tx, actor, "storage.objects.delete", Resource{Project: b.Project, Bucket: b.Name, Object: name, Exists: true}); err != nil {
+			return nil, err
+		}
+	}
+	return old, match.check(old)
 }
 
 // storedObject reads an object, which is nil if it does not exist.
@@ -298,18 +317,37 @@ func (s *Store) storedObject(ctx context.Context, tx *sql.Tx, bucket, name strin
 	return &o, nil
 }
 
+// stored is what an object takes from the byte budget.
+func (o storedObject) stored() int64 { return int64(len(o.Data) + len(o.Metadata)) }
+
+// reserve checks that the byte budget has room for more bytes. Objects and the
+// parts of unfinished uploads share it. It returns the number of objects.
+func (s *Store) reserve(ctx context.Context, tx *sql.Tx, more int64) (int64, error) {
+	var count, objects, uploads int64
+	if err := tx.QueryRowContext(ctx, "SELECT count(*),COALESCE(SUM(length(data)+length(CAST(metadata AS BLOB))),0) FROM gcp_storage_objects WHERE environment=?", s.environment).Scan(&count, &objects); err != nil {
+		return 0, err
+	}
+	if err := tx.QueryRowContext(ctx, "SELECT COALESCE(SUM(length(data)),0) FROM gcp_storage_uploads WHERE environment=? AND created>?", s.environment, oldestUpload()).Scan(&uploads); err != nil {
+		return 0, err
+	}
+	if more > 0 && more > s.limits.StoredBytes-objects-uploads {
+		return 0, quotaExceeded()
+	}
+	return count, nil
+}
+
 // writeObject stores o as a new generation within the budgets. It replaces
 // old, the stored object of the same name, or nil.
 func (s *Store) writeObject(ctx context.Context, tx *sql.Tx, old *storedObject, o storedObject) (storedObject, error) {
-	var count, total int64
-	if err := tx.QueryRowContext(ctx, "SELECT count(*),COALESCE(SUM(length(data)+length(CAST(metadata AS BLOB))),0) FROM gcp_storage_objects WHERE environment=?", s.environment).Scan(&count, &total); err != nil {
-		return o, err
-	}
 	oldBytes := int64(0)
 	if old != nil {
-		oldBytes = int64(len(old.Data) + len(old.Metadata))
+		oldBytes = old.stored()
 	}
-	if int64(len(o.Data)) > s.limits.ObjectBytes || old == nil && count >= s.limits.Objects || total-oldBytes > s.limits.StoredBytes-int64(len(o.Data)+len(o.Metadata)) {
+	count, err := s.reserve(ctx, tx, o.stored()-oldBytes)
+	if err != nil {
+		return o, err
+	}
+	if int64(len(o.Data)) > s.limits.ObjectBytes || old == nil && count >= s.limits.Objects {
 		return o, quotaExceeded()
 	}
 	var generation int64
@@ -323,16 +361,16 @@ func (s *Store) writeObject(ctx context.Context, tx *sql.Tx, old *storedObject, 
 	if err := requireOne(tx.ExecContext(ctx, "UPDATE gcp_storage_sequence SET next_generation=? WHERE environment=?", generation, s.environment)); err != nil {
 		return o, err
 	}
-	o.Generation, o.Created = generation, time.Now().UTC().Format(time.RFC3339Nano)
+	o.Generation, o.Metageneration, o.Created = generation, 1, time.Now().UTC().Format(time.RFC3339Nano)
 	o.Updated = o.Created
-	return o, requireOne(tx.ExecContext(ctx, `INSERT INTO gcp_storage_objects(environment,bucket,name,data,content_type,metadata,generation,crc32c,md5,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(environment,bucket,name) DO UPDATE SET data=excluded.data,content_type=excluded.content_type,metadata=excluded.metadata,generation=excluded.generation,crc32c=excluded.crc32c,md5=excluded.md5,created=excluded.created,updated=excluded.updated`, s.environment, o.Bucket, o.Name, o.Data, o.ContentType, o.Metadata, o.Generation, o.CRC32C, o.MD5, o.Created, o.Updated))
+	return o, requireOne(tx.ExecContext(ctx, `INSERT INTO gcp_storage_objects(environment,bucket,name,data,content_type,metadata,generation,metageneration,crc32c,md5,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(environment,bucket,name) DO UPDATE SET data=excluded.data,content_type=excluded.content_type,metadata=excluded.metadata,generation=excluded.generation,metageneration=excluded.metageneration,crc32c=excluded.crc32c,md5=excluded.md5,created=excluded.created,updated=excluded.updated`, s.environment, o.Bucket, o.Name, o.Data, o.ContentType, o.Metadata, o.Generation, o.Metageneration, o.CRC32C, o.MD5, o.Created, o.Updated))
 }
-func (s *Store) objectOperation(ctx context.Context, method, bucket, name string, match, selected *int64) (any, error) {
+func (s *Store) objectOperation(ctx context.Context, method, bucket, name string, match condition, selected *int64) (any, error) {
 	permission := "storage.objects.get"
 	if method == http.MethodDelete {
 		permission = "storage.objects.delete"
 	} else if method != http.MethodGet {
-		return nil, &apiError{405, "methodNotAllowed", "Object supports GET or DELETE."}
+		return nil, &apiError{405, "methodNotAllowed", "Object supports GET, PATCH or DELETE."}
 	}
 	return s.transaction(ctx, func(tx *sql.Tx, actor Actor) (any, error) {
 		if _, err := s.loadBucket(ctx, tx, actor, permission, bucket, name); err != nil {
@@ -345,8 +383,8 @@ func (s *Store) objectOperation(ctx context.Context, method, bucket, name string
 		if selected != nil && o.Generation != *selected {
 			return nil, absent()
 		}
-		if match != nil && o.Generation != *match {
-			return nil, conditionFailed()
+		if err = match.check(&o); err != nil {
+			return nil, err
 		}
 		if method == http.MethodGet {
 			return o, nil

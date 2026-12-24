@@ -60,10 +60,12 @@ clusters and instances become available on the simulator clock; an instance of
 another engine is `creating`, `stopped` or `starting` and never available
 ([states and DB snapshots](aws-rds.md)). No database, endpoint, address or
 port exists, and no password is ever stored (a password, secret or port member
-is refused with `InvalidParameterValue`). The `neptune` client can use 27 of the
-37 bound operations and the `docdb` client 24, since neither model has option
+is refused with `InvalidParameterValue`). The `neptune` client can use 29 of the
+39 bound operations and the `docdb` client 26, since neither model has option
 groups, DB snapshots, StopDBInstance or StartDBInstance and DocumentDB has no DB
-parameter groups. Failover, cluster restore, replica, backtrack, switchover and
+parameter groups. A DB cluster snapshot
+is copied and restored only for [Aurora](aws-aurora.md), whose snapshots hold
+the SQL data. Failover, point-in-time restore, replica, backtrack, switchover and
 data plane operations return 501
 `UnknownOperationException`, the RDS refusals apply (a non-empty `Filters`,
 subnet group names that do not start with a letter), and parameter group
@@ -194,11 +196,15 @@ extra tag filters and other resource types remain outside this slice. [AWS suppo
 
 ## Routing and authorization
 
-- JSON protocols are routed by the official `X-Amz-Target` prefix.
+- JSON protocols are routed by the official `X-Amz-Target` prefix. CloudTrail
+  and CodeConnections have a prefix with a namespace. The AWS CLI and boto3 send
+  it in full, the SDKs for JavaScript and Go only its last part. Both work.
 - REST-JSON and Query protocols are routed by the SigV4 credential-scope
   service. Unsigned first-party console and API-reference requests use
-  `X-Simulator-Service` instead. Signatures are never verified; use dummy
-  `TCSIM` credentials. The catalog claims a Query form POST only when that
+  `X-Simulator-Service` instead. The catalog does not verify signatures; use
+  dummy `TCSIM` credentials and the access token. Only a CloudTrail
+  `LookupEvents` request can [identify its caller by its
+  signature](aws-cloudtrail.md#console-and-checks). The catalog claims a Query form POST only when that
   service is a catalog Query service (`rds`, `elasticache`, `redshift`,
   `autoscaling`, `elasticbeanstalk`), so IAM, STS, SNS, Elastic Load Balancing,
   CloudFormation and EC2 requests keep their native handlers. Auto Scaling Plans
@@ -455,7 +461,7 @@ sends the query parameter, which the entry fills in.
   produced by botocore's own Query serializer
   (`test/fixtures/catalog-query/generate.py`); the Go decoder and the console request
   builder are both checked against them.
-- `formal/CatalogResourceLifecycle.tla` checks bounded store invariants with 13
+- `formal/CatalogResourceLifecycle.tla` checks bounded store invariants with 14
   mutation controls, and `formal/CatalogConsoleEpoch.tla` checks view epochs,
   single writes and failure visibility with 5. They do not prove the Go or
   JavaScript implementation.

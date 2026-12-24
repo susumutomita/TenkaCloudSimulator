@@ -40,7 +40,7 @@ curl --get -H "X-Simulator-Token: $TOKEN" -H 'X-Simulator-Service: grafana' -H '
   -d prometheusWorkspaceId=ws-... --data-urlencode 'query=sum(up)' -d start=2026-12-23T11:00:00Z -d end=2026-12-23T12:00:00Z -d step=30
 ```
 
-All seven parameters are required, each once. The answer names the user's role, the data source and the query, and lists `series` with `labels` and `points` of `[Unix seconds, "value"]`. Every point is what the [instant query](aws-managed-prometheus.md#queries) of the Prometheus workspace answers at that time, with the same PromQL subset and 5-minute lookback; a step without a sample has no point. Nothing is stored.
+All seven parameters are required, each once. The answer names the user's role, the data source and the query, and lists `series` with `labels` and `points` of `[Unix seconds, "value"]`. Every point is what the [instant query](aws-managed-prometheus.md#queries) of the Prometheus workspace answers at that time, with the same PromQL subset and 5-minute lookback; a step without a sample has no point. The panel is not stored. As every query of the Prometheus workspace, it first has the [due rules](aws-managed-prometheus.md#rules-and-alerts) evaluated, so it also shows what recording rules made.
 
 | Check, in order | Refusal |
 | --- | --- |

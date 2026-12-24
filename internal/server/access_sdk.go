@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -18,8 +19,13 @@ func (a *Access) sdkAuthentication(w http.ResponseWriter, r *http.Request) (*htt
 	if a.routes.ForwardEmulatorRole(w, r) {
 		return r, "", true
 	}
+	authenticate := func(r *http.Request) (*http.Request, aws.SDKIdentity, error) {
+		return a.sdk.AuthenticateRouted(r, a.routes)
+	}
 	authorization := r.Header.Get("Authorization")
-	if !strings.Contains(authorization, "Credential=TCSIMOPERATOR/") && !strings.Contains(authorization, "Credential=TCSIMASIA") {
+	if aws.SignedMQTT(r) {
+		authenticate = a.sdk.AuthenticateMQTT
+	} else if !strings.Contains(authorization, "Credential=TCSIMOPERATOR/") && !strings.Contains(authorization, "Credential=TCSIMASIA") {
 		return r, "", false
 	}
 	if r.Header.Get("X-Simulator-Token") != "" {
@@ -30,7 +36,11 @@ func (a *Access) sdkAuthentication(w http.ResponseWriter, r *http.Request) (*htt
 		sdkAuthenticationError(w, r)
 		return r, "", true
 	}
-	request, identity, err := a.sdk.AuthenticateRouted(r, a.routes)
+	request, identity, err := authenticate(r)
+	if refusal := (aws.Refusal{}); errors.As(err, &refusal) {
+		refusal.Write(w, r)
+		return r, "", true
+	}
 	if err != nil {
 		sdkAuthenticationError(w, r)
 		return r, "", true

@@ -16,10 +16,12 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// Amazon Managed Service for Prometheus keeps its alert manager definitions
-// and ingested samples in its own tables. Every row hangs off the workspace
-// row of aws_catalog_resources, so deleting a workspace deletes them in the
-// same transaction.
+// Amazon Managed Service for Prometheus keeps its alert manager definitions,
+// ingested samples, the samples of recording rules and the state of each rule
+// group in its own tables. Every row hangs off the workspace or namespace row
+// of aws_catalog_resources, so deleting a workspace deletes them in the same
+// transaction. Recorded samples have tables of their own: they have their own
+// bounds and are removed first, which must never touch a sample someone wrote.
 const ampSchema = `
 CREATE TABLE IF NOT EXISTS aws_amp_alertmanager(
  workspace TEXT PRIMARY KEY REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE,
@@ -31,6 +33,16 @@ CREATE TABLE IF NOT EXISTS aws_amp_samples(
  series INTEGER NOT NULL REFERENCES aws_amp_series(id) ON DELETE CASCADE,
  ts_ms INTEGER NOT NULL, bits INTEGER NOT NULL, PRIMARY KEY(series, ts_ms)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS aws_amp_samples_by_time ON aws_amp_samples(ts_ms);
+CREATE TABLE IF NOT EXISTS aws_amp_recorded_series(
+ id INTEGER PRIMARY KEY, workspace TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE,
+ labels TEXT NOT NULL, UNIQUE(workspace, labels));
+CREATE TABLE IF NOT EXISTS aws_amp_recorded_samples(
+ series INTEGER NOT NULL REFERENCES aws_amp_recorded_series(id) ON DELETE CASCADE,
+ ts_ms INTEGER NOT NULL, bits INTEGER NOT NULL, PRIMARY KEY(series, ts_ms)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS aws_amp_recorded_samples_by_time ON aws_amp_recorded_samples(ts_ms);
+CREATE TABLE IF NOT EXISTS aws_amp_rule_groups(
+ namespace TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE, name TEXT NOT NULL,
+ version TEXT NOT NULL, evaluated_ms INTEGER NOT NULL, state TEXT NOT NULL, PRIMARY KEY(namespace, name)) WITHOUT ROWID;
 `
 
 // The minimum rule evaluation interval is a documented quota

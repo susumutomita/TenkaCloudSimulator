@@ -13,7 +13,7 @@ Pinned sources:
 - AWS: botocore 1.41.6 service models.
 - Google Cloud: the discovery documents bundled with google-api-python-client 2.199.0.
   A product that this package lacks may still have a document that Google
-  publishes on its own host, as Managed Lustre (#330) has.
+  publishes on its own host, as Managed Lustre (#330) and Earth Engine (#398) have.
 
 ## End of support
 
@@ -56,7 +56,7 @@ The official incident-reporting workflow uses an AWS Support case with `serviceC
 | #244 | AWS Interconnect | No botocore model. |
 | #215 | AWS Well-Architected Agent | No separate API; the Well-Architected Tool (#216) is served. |
 | #285 | VMware Cloud on AWS | No AWS API; `evs` is Amazon Elastic VMware Service, a different product. |
-| #398 | Earth Engine | No discovery document among the 598 pinned documents. |
+| #398 | Earth Engine | No discovery document among the 598 pinned documents; Google publishes that of `earthengine.v1` on its own host. Its assets hold imagery and its other methods compute over it, so the catalog has no configuration to serve. The simulator separately imports GeoTIFF objects of its own Cloud Storage and evaluates expressions over them. [Local workflow](gcp-earth-engine.md) |
 | #393 | Data Studio Pro | No discovery document. |
 | #370 | Telecom Network Automation | No `telcoautomation` discovery document. |
 | #380 | Assured Open Source Software | No discovery document. |
@@ -131,7 +131,7 @@ and [onboarding guide](https://docs.cloud.google.com/universal-ledger/getting-st
 | #198 | AWS Health | Events and entities are AWS-owned data; the rest is organization-level. The simulator separately serves operator-supplied synthetic events, event types and affected entities read from a file. [Local workflow](aws-health.md) |
 | #217 | AWS Marketplace | Agreements and entitlements are purchases; metering bills buyers; releasing or publishing a listing is reviewed by AWS. The simulator separately serves local draft SaaS products through the Catalog API. [Local workflow](aws-marketplace-catalog.md) |
 | #301 | AWS Support | AWS handles real support cases. The simulator separately stores participant-authored local practice cases, communications and attachments. [Local workflow](aws-support.md) |
-| #195 | AWS Control Tower | Landing zones, controls and baselines deploy across an AWS Organizations organization; catalogs are AWS-owned. The simulator separately stores enabled controls and a landing zone as governance records, over operator-supplied synthetic controls. [Local workflow](aws-control-tower.md) |
+| #195 | AWS Control Tower | Landing zones, controls and baselines deploy across an AWS Organizations organization; catalogs are AWS-owned. The simulator separately stores enabled controls, a landing zone and registered organizational units with their member accounts as governance records, over operator-supplied synthetic controls. [Local workflow](aws-control-tower.md) |
 | #199 | AWS Launch Wizard | Deployments provision workloads; workloads and patterns are AWS-owned catalogs. |
 | #395 | Dataflow | Jobs, templates and snapshots run or derive from running pipelines. The simulator separately runs jobs of the classic batch template Word_Count over its own Cloud Storage. [Local workflow](gcp-dataflow.md) |
 | #391 | Cloud Life Sciences | The only resource method, `pipelines.run`, runs a workload. |

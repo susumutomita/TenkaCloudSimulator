@@ -95,7 +95,7 @@ if __name__ == "__main__":
 
 These answer ValidationException: `runtimeUserId`, the MCP and tracing members, a content type other than `application/json` or `application/octet-stream`, an Accept header without JSON, and a version number as `qualifier` (the current API reference takes an endpoint name only). Websocket handlers, middleware, async task tracking and workload access tokens do not exist.
 
-**Limits of the simulator.** A payload holds 256 KiB. A request takes at most 30 seconds, the start of the interpreter and the wait for a sandbox included, and the agent gets 128 MiB of memory. Two sandboxes serve agents and Lambda functions together. A package has at most 256 KiB, 63 entries and 1 MiB unzipped.
+**Limits of the simulator.** A payload holds 256 KiB. A request takes at most 30 seconds, the start of the interpreter and the wait for a sandbox included, and the agent gets 128 MiB of memory. Two sandboxes serve agents, App Runner requests and Lambda functions together. A package has at most 256 KiB, 63 entries and 1 MiB unzipped.
 
 An answer shares 256 KiB of standard output with everything the agent prints there; standard error has its own 256 KiB. The answer crosses the sandbox as JSON text inside an ASCII JSON string. An ASCII character of that text takes one byte, a double quote or a backslash two, and any other character six, or twelve outside the Basic Multilingual Plane. An answer of Japanese text therefore holds about 127 KiB of UTF-8 when the agent prints nothing.
 

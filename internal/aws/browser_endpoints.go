@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/browserroute"
@@ -23,10 +25,17 @@ type BrowserEndpoints struct {
 	apis, domains, discovery map[string]string
 	origins                  map[string]string
 	signIn                   string
+	sites                    map[string]string // the distributions by their names
 }
 
 const browserRegion = "us-east-1"
 const discoveryHost = "cognito-idp." + browserRegion + ".amazonaws.com"
+
+// The zones of the names of APIs and of the sign-in domains of user pools.
+const (
+	apiZone    = ".execute-api." + browserRegion + ".amazonaws.com"
+	signInZone = ".auth." + browserRegion + ".amazoncognito.com"
+)
 
 var apiIDPattern = regexp.MustCompile("^[a-z0-9]{6,32}$")
 var poolIDPattern = regexp.MustCompile("^us-east-1_[A-Za-z0-9]{1,64}$")
@@ -53,11 +62,15 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 		return nil, errInventory
 	}
 	e := r.emulator
-	viewers, err := e.viewerInventory(ctx)
+	viewers, err := e.viewerInventory(ctx, r.naming())
 	if err != nil {
 		return nil, errInventory
 	}
 	b := &BrowserEndpoints{emulator: e, apis: map[string]string{}, domains: map[string]string{}, discovery: map[string]string{}, origins: viewers, pools: map[string]string{}, receipts: &r.browserReceipts, signIn: r.signInOrigin}
+	if r.namesDistributions() {
+		b.sites = maps.Clone(viewers)
+		maps.DeleteFunc(b.sites, func(name, _ string) bool { return !named(name) })
+	}
 	var rest struct {
 		Item []struct {
 			ID                        string
@@ -86,7 +99,7 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 		}
 		seen[id] = true
 		if enabled {
-			b.apis[id+".execute-api."+browserRegion+".amazonaws.com"] = id
+			b.apis[id+apiZone] = id
 		}
 		return true
 	}
@@ -127,7 +140,7 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 			if !poolDomainPattern.MatchString(d) {
 				return nil, errInventory
 			}
-			host := d + ".auth." + browserRegion + ".amazoncognito.com"
+			host := d + signInZone
 			if b.domains[host] != "" {
 				return nil, errInventory
 			}
@@ -138,12 +151,24 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 	return b, nil
 }
 
+// Pages returns the addresses of the distributions, in a fixed order.
+func (b *BrowserEndpoints) Pages() (pages []string) {
+	for name := range b.origins {
+		pages = append(pages, "https://"+name+"/")
+	}
+	slices.Sort(pages)
+	return pages
+}
+
 func (b *BrowserEndpoints) Names() []string {
 	var result []string
 	for k := range b.apis {
 		result = append(result, k)
 	}
 	for k := range b.domains {
+		result = append(result, k)
+	}
+	for k := range b.sites {
 		result = append(result, k)
 	}
 	if len(b.discovery) > 0 {
@@ -153,6 +178,10 @@ func (b *BrowserEndpoints) Names() []string {
 }
 
 func (b *BrowserEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if id := b.sites[r.Host]; id != "" && r.TLS != nil && r.TLS.ServerName == r.Host {
+		b.emulator.site(id).ServeHTTP(w, r)
+		return
+	}
 	h := browserroute.Handler{
 		Pools: b.pools, Receipts: b.receipts,
 		Host: b.emulator.host, Transport: b.emulator.transport, ResponseLimit: routeObjectLimit,

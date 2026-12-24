@@ -397,7 +397,7 @@ func TestControlTowerEnabledControlLifecycleOverHTTP(t *testing.T) {
 	expect(t, f.ct("disable-control", map[string]any{"enabledControlIdentifier": arn}), 200, "")
 	expect(t, f.ct("disable-control", map[string]any{"enabledControlIdentifier": arn}), 404, "ResourceNotFoundException")
 	// Operations not bound stay 501.
-	for _, p := range []string{"/reset-enabled-control", "/reset-landingzone", "/enable-baseline", "/list-baselines"} {
+	for _, p := range []string{"/reset-enabled-control", "/reset-landingzone"} {
 		expect(t, f.ctIn("us-east-1", "controltower", "POST", p, map[string]any{}), 501, "UnknownOperationException")
 	}
 }

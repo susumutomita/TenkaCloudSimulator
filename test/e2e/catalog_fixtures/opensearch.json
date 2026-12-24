@@ -243,6 +243,62 @@
     "DomainName": "fixture-search",
     "AccessPolicies": "{}"
    },
+   "error": "ValidationException"
+  },
+  {
+   "op": "update_domain_config",
+   "args": {
+    "DomainName": "fixture-search",
+    "DryRun": true,
+    "SnapshotOptions": {
+     "AutomatedSnapshotStartHour": 3
+    }
+   },
+   "expect": {
+    "DryRunResults.DeploymentType": "DynamicUpdate"
+   }
+  },
+  {
+   "op": "update_domain_config",
+   "args": {
+    "DomainName": "fixture-search",
+    "EBSOptions": {
+     "VolumeSize": 20
+    }
+   },
+   "expect": {
+    "DomainConfig.EBSOptions.Options.VolumeType": "gp3",
+    "DomainConfig.EBSOptions.Options.VolumeSize": 20,
+    "DomainConfig.EBSOptions.Status.UpdateVersion": 2,
+    "DomainConfig.EBSOptions.Status.State": "Active"
+   }
+  },
+  {
+   "op": "update_domain_config",
+   "args": {
+    "DomainName": "fixture-search",
+    "EncryptionAtRestOptions": {
+     "Enabled": false
+    }
+   },
+   "error": "ValidationException"
+  },
+  {
+   "op": "describe_domain_config",
+   "args": {
+    "DomainName": "fixture-search"
+   },
+   "expect": {
+    "DomainConfig.EngineVersion.Options": "OpenSearch_2.11",
+    "DomainConfig.EBSOptions.Options.VolumeSize": 20,
+    "DomainConfig.ClusterConfig.Status.UpdateVersion": 1
+   }
+  },
+  {
+   "op": "describe_domain_change_progress",
+   "args": {
+    "DomainName": "fixture-search"
+   },
    "error": "UnknownOperationException",
    "status": 501
   },
@@ -279,7 +335,7 @@
    },
    "expect": {
     "DomainStatus.ARN": "${domain}",
-    "DomainStatus.EBSOptions.VolumeSize": 10
+    "DomainStatus.EBSOptions.VolumeSize": 20
    }
   },
   {

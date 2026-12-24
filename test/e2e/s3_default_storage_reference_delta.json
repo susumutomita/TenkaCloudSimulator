@@ -1,6 +1,185 @@
 [
   [
     [
+      "paths",
+      "/{bucket}/{key}",
+      "put",
+      "parameters",
+      13
+    ],
+    "5f60428fd5a48342b1b3879a20509a16a98c0718f66edadf758dc66bf1034d17",
+    false,
+    null
+  ],
+  [
+    [
+      "paths",
+      "/{bucket}/{key}",
+      "put",
+      "parameters",
+      12
+    ],
+    "7cbd6a0d3c6daaefc7d376e4317c951e5c1d848637e5380bdf71b252cc949bed",
+    false,
+    null
+  ],
+  [
+    [
+      "paths",
+      "/{bucket}/{key}",
+      "put",
+      "parameters",
+      11
+    ],
+    "aac65d34b784d2b6a31bc0b6f77969e8eee3d7af52b43750fa7be762c8003581",
+    false,
+    null
+  ],
+  [
+    [
+      "paths",
+      "/{bucket}/{key}",
+      "put",
+      "parameters",
+      10
+    ],
+    "2e81965f4a8f8369f187b05f70841a6b4673fc40e4befe13c8e0bbc91bb924a8",
+    false,
+    null
+  ],
+  [
+    [
+      "paths",
+      "/{bucket}/{key}",
+      "put",
+      "parameters",
+      9
+    ],
+    "9b3a973e9b2eaf362fbbaf76c9e63de676d15f3ead076cb7e2211d3c92494f57",
+    false,
+    null
+  ],
+  [
+    [
+      "paths",
+      "/{bucket}/{key}",
+      "put",
+      "parameters",
+      8
+    ],
+    "a5d3b27c9c9f3d34b2d83d695384d3ba1c37eba5401cc0aa00d1b42382986bb8",
+    false,
+    null
+  ],
+  [
+    [
+      "paths",
+      "/{bucket}/{key}",
+      "put",
+      "parameters",
+      7
+    ],
+    "f7923b8153e06348928e053752a2bb77f72d9dd8f9ffd8e6633b2fce708a9a35",
+    false,
+    null
+  ],
+  [
+    [
+      "paths",
+      "/{bucket}/{key}",
+      "head",
+      "parameters",
+      3
+    ],
+    "5249daa950d6c2d003d8c9e31b9471e3b87fae4b5254a25d4830b4f587b74326",
+    false,
+    null
+  ],
+  [
+    [
+      "paths",
+      "/{bucket}/{key}",
+      "head",
+      "description"
+    ],
+    "5f73572e7e511016f7668d4f772c390da328fe51da1f70b5987ae0c2bbf02d38",
+    true,
+    "**Static examples below are sample documentation, not your current state.** Click **Test Request**, then **Send** to execute this operation. The client shows the live HTTP status, headers and body. Requires s3:GetObject. Returns ETag, Last-Modified, Content-Type and Content-Length.\n\n**Local access:** browser requests use your signed-in simulator session. curl/SDK clients need the host-issued X-Simulator-Token. Dummy AWS signature keys are not login credentials. A host 401 means sign in again; an IAM 403 means the current exercise identity lacks permission."
+  ],
+  [
+    [
+      "paths",
+      "/{bucket}/{key}",
+      "get",
+      "parameters",
+      8
+    ],
+    "5249daa950d6c2d003d8c9e31b9471e3b87fae4b5254a25d4830b4f587b74326",
+    false,
+    null
+  ],
+  [
+    [
+      "paths",
+      "/{bucket}/{key}",
+      "get",
+      "description"
+    ],
+    "d46a1b9ea1ce7afb4e073b0ed452836d5e018c1177f6586b550ac8203ed64a70",
+    true,
+    "**Static examples below are sample documentation, not your current state.** Click **Test Request**, then **Send** to execute this operation. The client shows the live HTTP status, headers and body. Requires s3:GetObject. Supports a single standard HTTP byte range and ETag conditions.\n\n**Local access:** browser requests use your signed-in simulator session. curl/SDK clients need the host-issued X-Simulator-Token. Dummy AWS signature keys are not login credentials. A host 401 means sign in again; an IAM 403 means the current exercise identity lacks permission. Multipart subset: uploadId selects ListParts with optional pagination."
+  ],
+  [
+    [
+      "components",
+      "schemas",
+      "S3ObjectList",
+      "properties",
+      "NextMarker"
+    ],
+    "aafb2b7920b024e7404034fade7fa8d3522cdade2dc646d32d2ac294dbfcacbf",
+    false,
+    null
+  ],
+  [
+    [
+      "components",
+      "schemas",
+      "S3ObjectList",
+      "properties",
+      "Marker"
+    ],
+    "614c4921a709541848a58337f77fc7280887734e6924457f559bd9f2184995eb",
+    false,
+    null
+  ],
+  [
+    [
+      "paths",
+      "/{bucket}",
+      "get",
+      "parameters",
+      21
+    ],
+    "43148e0e615cdbd980f7fea3bfbd77956cdd4dfcaeb1af89942585f2516f8945",
+    false,
+    null
+  ],
+  [
+    [
+      "paths",
+      "/{bucket}",
+      "get",
+      "parameters",
+      1,
+      "description"
+    ],
+    "9a973fa615095b4455be82aa0a516023250dbbe68a17a6657f21eb792e4cda38",
+    true,
+    "Current-object mode only: keep 2. REMOVE this parameter for location, versions or any bucket-setting selector."
+  ],
+  [
+    [
       "components",
       "schemas",
       "S3DefaultStorageClassConfiguration"
@@ -70,7 +249,7 @@
       "get",
       "description"
     ],
-    "645f0e08dfdeebd2435c82087d5b6035b08a2c0eb77f14d7c868b1f8a1d8c883",
+    "98443616b49aa8174ecda18fb8c8003273a5cbf0b1d09145c9a62b633ef14cf5",
     true,
     "**Static examples below are sample documentation, not your current state.** Click **Test Request**, then **Send** to execute this operation. The client shows the live HTTP status, headers and body. Choose **one** query mode. Do not combine selectors.\n\n| Goal | Query | XML root / what it means |\n| --- | --- | --- |\n| Current objects | `?list-type=2` (default) | `ListBucketResult`: `Contents/Key` is an object key, `Size` is bytes, `KeyCount` is this page's entries. |\n| Retained versions | `?versions` | `ListVersionsResult`: `Version` contains saved bodies; `DeleteMarker` hides a key without erasing old versions. |\n| Bucket region | `?location` | `LocationConstraint`: empty text means `us-east-1`. |\n| Versioning setting | `?versioning` | `VersioningConfiguration`: missing `Status` means never enabled. |\n| Public-access settings | `?publicAccessBlock` | `PublicAccessBlockConfiguration`: four saved booleans. |\n| User tags | `?tagging` | `Tagging/TagSet/Tag`: `Key` and `Value` pairs. |\n\nFor any setting/history mode, **remove `list-type=2`** and unrelated query fields in the request editor before Send. A 404 setting/tag error means that configuration is absent, not necessarily that the bucket is absent. Requires the corresponding S3 read action; this simulator rejects unsupported selectors, combined selectors and nonempty selector values. `ListBucketResult` is not a bucket list.\n\n**Local access:** browser requests use your signed-in simulator session. curl/SDK clients need the host-issued X-Simulator-Token. Dummy AWS signature keys are not login credentials. A host 401 means sign in again; an IAM 403 means the current exercise identity lacks permission.\n\nAfter a live S3 metadata request, use the **Live S3 result · Read fields** button or **Alt+Shift+R** for a bounded field explanation. The API client keeps the original XML. The explanation is not available for arbitrary object bodies."
   ],
@@ -218,7 +397,7 @@
       "post",
       "description"
     ],
-    "4b4465bd01c3c7aa01dfd0e58352cbd959d48cacb5e9c9efc1f08ef76000bee0",
+    "3ac7378f4426fdc73e95ba2ab87dd81ff82165450bba789d14da45e1df0246a2",
     true,
     "POST with ?uploads and an empty body starts an upload. POST with ?uploadId=actual-id and CompleteMultipartUpload XML combines stored parts atomically. Object limit 8 MiB; nonfinal parts at least 5 MiB. Unsupported encryption/checksum/conditional extensions fail explicitly. See docs/s3-multipart.md."
   ],
@@ -229,7 +408,7 @@
       "put",
       "description"
     ],
-    "ad958e4165609a664c23604f184a77e96ef9601fad618574cf41d192ac729357",
+    "6d0a824cb0d962b3cddfe9fe40ee6c56c31cf7506d7b943527308d8282707d84",
     true,
     "**Static examples below are sample documentation, not your current state.** Click **Test Request**, then **Send** to execute this operation. The client shows the live HTTP status, headers and body. Requires s3:PutObject on arn:aws:s3:::bucket/key. Maximum 8 MiB; atomic replacement. Multipart parts use uploadId and partNumber; no multipart copy, ACLs, encryption configuration or custom metadata.\n\n**Local access:** browser requests use your signed-in simulator session. curl/SDK clients need the host-issued X-Simulator-Token. Dummy AWS signature keys are not login credentials. A host 401 means sign in again; an IAM 403 means the current exercise identity lacks permission. Multipart subset: uploadId selects UploadPart with partNumber."
   ]

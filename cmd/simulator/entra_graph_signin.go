@@ -11,6 +11,7 @@ import (
 
 const (
 	signInRecordFile = "saml.json"
+	memberFile       = "member.json"
 
 	directorySignInUsage = "entra-graph serve --directory NEW_PRIVATE_PATH --saml-applications [--local-reply https://PUBLIC_HOST=https://127.0.0.1[:PORT][/PATH]]\n" +
 		"Every enterprise application that Graph configures can sign in at the directory's own address. The addresses are in NEW_PRIVATE_PATH/saml.json.\n"
@@ -33,6 +34,7 @@ type signInRecord struct {
 	MetadataURL   string `json:"metadataUrl"`
 	TLSPin        string `json:"tlsPin"`
 	LoginCodeFile string `json:"loginCodeFile"`
+	MemberFile    string `json:"memberFile"`
 }
 
 func (s *directorySignIn) start(files *runFiles, dir, origin string, d *entragraph.Directory, leaf []byte, until time.Time) ([]byte, error) {
@@ -41,12 +43,19 @@ func (s *directorySignIn) start(files *runFiles, dir, origin string, d *entragra
 		return nil, err
 	}
 	s.tenant, err = entraidp.NewTenant(entraidp.TenantConfig{Applications: directoryApplications{d}, Origin: origin,
-		LocalReplies: s.replies, Until: until, Publish: files.publishCode})
+		LocalReplies: s.replies, Until: until, Publish: files.publishCode, CodeFile: filepath.Join(dir, signInCodeFile)})
 	if err != nil {
 		return nil, err
 	}
+	member, err := json.Marshal(s.tenant.Member())
+	if err != nil {
+		return nil, err
+	}
+	if err = files.write(memberFile, append(member, '\n')); err != nil {
+		return nil, err
+	}
 	p := s.tenant.Public()
-	line, err := json.Marshal(signInRecord{p.TenantID, p.ObjectID, p.Email(), p.Issuer, p.SignInURL, p.MetadataURL, pin, filepath.Join(dir, signInCodeFile)})
+	line, err := json.Marshal(signInRecord{p.TenantID, p.ObjectID, p.Email(), p.Issuer, p.SignInURL, p.MetadataURL, pin, filepath.Join(dir, signInCodeFile), filepath.Join(dir, memberFile)})
 	if err != nil {
 		return nil, err
 	}

@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"database/sql"
-	"errors"
 	"fmt"
 	"maps"
 	"net/netip"
@@ -11,23 +10,20 @@ import (
 	"strings"
 )
 
-// Amazon FSx for OpenZFS file systems with their volumes, and the backups of a
-// file system. All of them are records: no file server and no file data exist.
-// A volume therefore stays PENDING, the state of a volume that Amazon FSx has
-// not started to create, and a backup is FAILED from the start.
+// Amazon FSx for OpenZFS file systems with their volumes. All of them are
+// records: no file server and no file data exist. A volume therefore stays
+// PENDING, the state of a volume that Amazon FSx has not started to create.
 
 const (
 	// The root volume is named fsx and has this path; all others are below it.
 	fsxRootName, fsxRootPath = "fsx", "/fsx"
 	fsxMaxDepth              = 32
 	fsxMaxPath               = 2048
+	fsxMaxStorage            = 524288
 )
 
-// The filters that DescribeVolumes and DescribeBackups document.
-var (
-	fsxVolumeFilters = fsxFilters{"file-system-id": "FileSystemId", "storage-virtual-machine-id": "OntapConfiguration.StorageVirtualMachineId"}
-	fsxBackupFilters = fsxFilters{"file-system-id": "FileSystem.FileSystemId", "backup-type": "Type", "file-system-type": "FileSystem.FileSystemType", "volume-id": "Volume.VolumeId"}
-)
+// fsxVolumeFilters are the filters that DescribeVolumes documents.
+var fsxVolumeFilters = fsxFilters{"file-system-id": "FileSystemId", "storage-virtual-machine-id": "OntapConfiguration.StorageVirtualMachineId"}
 
 // fsxVolumeName is a name that a VolumePath can hold.
 var fsxVolumeName = regexp.MustCompile(`^[A-Za-z0-9_.:-]*[A-Za-z0-9_:-][A-Za-z0-9_.:-]*$`)
@@ -44,6 +40,29 @@ var (
 	fsxSecond      = fsxGeneration{[]float64{160, 320, 640, 1280, 2560, 3840, 5120, 7680, 10240}, 400000}
 	fsxDeployments = map[any]fsxGeneration{"SINGLE_AZ_1": fsxFirst, "SINGLE_AZ_HA_1": fsxFirst, "SINGLE_AZ_2": fsxSecond, "SINGLE_AZ_HA_2": fsxSecond}
 )
+
+// serves refuses a throughput capacity that the generation does not document.
+func (g fsxGeneration) serves(throughput float64) error {
+	if !slices.Contains(g.throughput, throughput) {
+		return Failure("BadRequest", fmt.Sprintf("ThroughputCapacity of this deployment type must be one of %v.", g.throughput))
+	}
+	return nil
+}
+
+// disk checks the SSD IOPS asked for a storage capacity and returns them with
+// the number that AUTOMATIC provisions.
+func (g fsxGeneration) disk(asked map[string]any, capacity float64) (map[string]any, error) {
+	iops, provisioned := Number(asked["Iops"])
+	switch {
+	case (asked["Mode"] == "USER_PROVISIONED") != provisioned:
+		return nil, Failure("BadRequest", "DiskIopsConfiguration needs Iops with Mode USER_PROVISIONED, and only then.")
+	case !provisioned:
+		return map[string]any{"Mode": "AUTOMATIC", "Iops": int64(min(3*capacity, g.iops))}, nil
+	case iops < 3*capacity || iops > min(1000*capacity, g.iops):
+		return nil, Failure("BadRequest", fmt.Sprintf("Iops must be from 3 to 1000 per GiB of StorageCapacity, and at most %.0f.", g.iops))
+	}
+	return asked, nil
+}
 
 // fsxDefaults sets the members that a request leaves out.
 func fsxDefaults(settings, defaults map[string]any) {
@@ -73,24 +92,22 @@ func fsxOpenZFS(input map[string]any) error {
 	capacity, _ := Number(input["StorageCapacity"])
 	throughput, _ := Number(zfs["ThroughputCapacity"])
 	disk, _ := zfs["DiskIopsConfiguration"].(map[string]any)
-	iops, provisioned := Number(disk["Iops"])
 	switch {
 	case !single:
 		return Failure("BadRequest", "MULTI_AZ_1 is not supported: it needs endpoint addresses and routes in a VPC, which the simulator does not create.")
 	case typed && storage != "SSD":
 		return Failure("BadRequest", "StorageType must be SSD for a Single-AZ OpenZFS file system.")
-	case capacity < 64 || capacity > 524288:
+	case capacity < 64 || capacity > fsxMaxStorage:
 		return Failure("BadRequest", "StorageCapacity must be from 64 to 524288 GiB.")
-	case !slices.Contains(generation.throughput, throughput):
-		return Failure("BadRequest", fmt.Sprintf("ThroughputCapacity of this deployment type must be one of %v.", generation.throughput))
-	case (disk["Mode"] == "USER_PROVISIONED") != provisioned:
-		return Failure("BadRequest", "DiskIopsConfiguration needs Iops with Mode USER_PROVISIONED, and only then.")
-	case provisioned && (iops < 3*capacity || iops > min(1000*capacity, generation.iops)):
-		return Failure("BadRequest", fmt.Sprintf("Iops must be from 3 to 1000 per GiB of StorageCapacity, and at most %.0f.", generation.iops))
 	}
-	if !provisioned {
-		zfs["DiskIopsConfiguration"] = map[string]any{"Mode": "AUTOMATIC", "Iops": int64(min(3*capacity, generation.iops))}
+	if err := generation.serves(throughput); err != nil {
+		return err
 	}
+	disk, err := generation.disk(disk, capacity)
+	if err != nil {
+		return err
+	}
+	zfs["DiskIopsConfiguration"] = disk
 	fsxDefaults(input, map[string]any{"NetworkType": "IPV4"})
 	fsxDefaults(zfs, map[string]any{"AutomaticBackupRetentionDays": int64(30), "CopyTagsToBackups": false, "CopyTagsToVolumes": false,
 		"RootVolumeConfiguration": map[string]any{}})
@@ -347,71 +364,4 @@ func fsxDeleteVolume(q *request, tx *sql.Tx, r *row) error {
 		}
 	}
 	return nil
-}
-
-// fsxDeleteOpenZFS refuses to delete an OpenZFS file system with its final
-// backup, which AWS takes unless the request declines it, and to delete child
-// volumes that the request does not mention.
-func fsxDeleteOpenZFS(q *request, tx querier, r row) error {
-	member, other := "LustreConfiguration", "OpenZFSConfiguration"
-	if r.Document["FileSystemType"] == "OPENZFS" {
-		member, other = other, member
-	}
-	if err := refuseMembers(q.input, "BadRequest", "applies to another file system type.", other); err != nil || member == "LustreConfiguration" {
-		return err
-	}
-	zfs, _ := q.input[member].(map[string]any)
-	if zfs["SkipFinalBackup"] != true || zfs["FinalBackupTags"] != nil {
-		return Failure("BadRequest", "The simulator cannot take the final backup of an OpenZFS file system; decline it with OpenZFSConfiguration.SkipFinalBackup true.")
-	}
-	volumes, err := list(tx, r.Service, r.Region, "volume", r.ID)
-	if err != nil {
-		return err
-	}
-	if len(volumes) > 1 && !fsxDeletesBelow(q.input) {
-		return Failure("BadRequest", "The file system has child volumes; delete them with the option DELETE_CHILD_VOLUMES_AND_SNAPSHOTS.")
-	}
-	return nil
-}
-
-// fsxCreateBackup accepts the backup of a file system.
-func fsxCreateBackup(input map[string]any) error {
-	if err := refuseMembers(input, "UnsupportedOperation", "only an ONTAP volume can be backed up by itself, and the simulator has none. Back up an OpenZFS file system with FileSystemId.", "VolumeId"); err != nil {
-		return err
-	}
-	if input["FileSystemId"] == nil {
-		return Failure("BadRequest", "FileSystemId is required.")
-	}
-	return nil
-}
-
-// fsxBackupTargets are the backups and the file system, the resource types of
-// CreateBackup in the service authorization reference.
-func fsxBackupTargets(q *request) []string {
-	id := dataText(q.input["FileSystemId"])
-	return []string{q.formatARN(q.resource(), "*", "*", nil), q.formatARN(q.b.spec.resource("fileSystem"), id, id, nil)}
-}
-
-// fsxBackUp keeps the description of the file system in its backup, which
-// outlives the file system.
-func fsxBackUp(q *request, tx *sql.Tx, r *row) error {
-	id := dataText(q.input["FileSystemId"])
-	system, err := findBy(tx, r.Service, r.Region, "fileSystem", "", id, "id")
-	if errors.Is(err, sql.ErrNoRows) {
-		return &fault{kind: "notfound", code: "FileSystemNotFound", message: "The file system " + id + " does not exist."}
-	}
-	if err != nil {
-		return err
-	}
-	if strings.HasPrefix(dataText(lookupPath(system.Document, "LustreConfiguration.DeploymentType")), "SCRATCH_") {
-		return Failure("UnsupportedOperation", "Backups are supported for persistent Lustre file systems, not for scratch file systems.")
-	}
-	r.Document["FileSystem"] = system.Document
-	fsxCopyTags(r, system, "CopyTagsToBackups")
-	return nil
-}
-
-// fsxBackupKept applies the filters, which BackupIds overrides.
-func fsxBackupKept(input, document map[string]any) bool {
-	return input["BackupIds"] != nil || fsxBackupFilters.keep(input, document)
 }

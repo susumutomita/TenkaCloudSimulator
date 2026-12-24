@@ -6,10 +6,12 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -90,7 +92,7 @@ func field(v json.RawMessage) string {
 // the @ of a user principal name as %40.
 func plainPath(r *http.Request) bool {
 	raw := r.URL.RawPath
-	return raw == "" || r.Method == http.MethodGet && strings.HasPrefix(raw, "/v1.0/users/") && strings.ReplaceAll(raw, "%40", "@") == r.URL.Path
+	return raw == "" || raw == r.URL.Path || r.Method == http.MethodGet && strings.HasPrefix(raw, "/v1.0/users/") && strings.ReplaceAll(raw, "%40", "@") == r.URL.Path
 }
 
 func (d *Directory) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -107,11 +109,7 @@ func (d *Directory) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	response := &answer{header: http.Header{}}
 	d.answer(response, r, body)
-	if response.body.Len() == 0 {
-		w.WriteHeader(response.status)
-		return
-	}
-	respond(w, response.status, json.RawMessage(response.body.Bytes()))
+	response.send(w)
 }
 
 // An answer is complete before it is sent. A client that reads slowly must not
@@ -125,6 +123,14 @@ type answer struct {
 func (a *answer) Header() http.Header         { return a.header }
 func (a *answer) WriteHeader(status int)      { a.status = status }
 func (a *answer) Write(p []byte) (int, error) { return a.body.Write(p) }
+
+func (a *answer) send(w http.ResponseWriter) {
+	if a.body.Len() == 0 {
+		w.WriteHeader(a.status)
+		return
+	}
+	respond(w, a.status, json.RawMessage(a.body.Bytes()))
+}
 
 // The form of a Content-Type header. No space is allowed around the "=" of a
 // parameter, and a parameter can be missing between two semicolons.
@@ -191,6 +197,15 @@ func (d *Directory) answer(w http.ResponseWriter, r *http.Request, body []byte) 
 		refuse(w, 404)
 		return
 	}
+	if admin || d.consent == nil {
+		d.operate(w, r, path, media, body, grant, admin)
+		return
+	}
+	d.withConsent(w, r, path, media, body, grant)
+}
+
+// operate serves one operation for a caller that is known.
+func (d *Directory) operate(w http.ResponseWriter, r *http.Request, path, media string, body []byte, grant grant, admin bool) {
 	if d.policyOperation(w, r, path, media, body, grant, admin) {
 		return
 	}
@@ -275,7 +290,22 @@ func (d *Directory) answer(w http.ResponseWriter, r *http.Request, body []byte) 
 
 var nameFilter = regexp.MustCompile("^displayName eq '((?:[^']|'')+)'$")
 
+// clientKey names an application or its service principal by the client ID.
+var clientKey = regexp.MustCompile("^(applications|servicePrincipals)\\(appId='([0-9a-fA-F-]{36})'\\)(/.*)?$")
+
 func (d *Directory) read(w http.ResponseWriter, path, raw string) {
+	if m := clientKey.FindStringSubmatch(path); m != nil {
+		app := d.byClient(strings.ToLower(m[2]))
+		if app == nil || m[1] == "servicePrincipals" && app.principal == "" {
+			refuse(w, 404)
+			return
+		}
+		key := app.ID
+		if m[1] == "servicePrincipals" {
+			key = app.principal
+		}
+		path = m[1] + "/" + key + m[3]
+	}
 	if path == "servicePrincipals" || strings.HasPrefix(path, "servicePrincipals/") {
 		d.readPrincipals(w, strings.Split(path, "/"), raw)
 		return
@@ -371,8 +401,13 @@ func (d *Directory) create(w http.ResponseWriter, path string, body []byte) {
 				return
 			}
 			raw, hash := credential()
+			now := d.now().UTC()
 			app.secret = hash
-			respond(w, 200, map[string]string{"keyId": id(), "secretText": raw, "displayName": field(cred["displayName"])})
+			app.password = map[string]any{"customKeyIdentifier": nil, "displayName": field(cred["displayName"]), "hint": raw[:3], "keyId": id(), "secretText": nil,
+				"startDateTime": now.Format(time.RFC3339), "endDateTime": now.AddDate(2, 0, 0).Format(time.RFC3339)}
+			created := maps.Clone(app.password)
+			created["secretText"] = raw // Graph shows it only now.
+			respond(w, 200, created)
 			return
 		}
 		if parts[0] == "servicePrincipals" && parts[2] == "appRoleAssignments" {

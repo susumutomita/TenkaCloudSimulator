@@ -475,10 +475,31 @@ func (m ampMatcher) matches(value string) bool {
 	return m.re.MatchString(value) == (m.op == "=~")
 }
 
-// ampStored is one stored series with its samples in time order.
+// ampStored is one stored series, in time order: the samples written to it and
+// the ones a recording rule made. key is its labels as ampEncodeLabels writes them.
 type ampStored struct {
-	labels  []ampLabel
-	samples []ampPoint
+	key               string
+	labels            []ampLabel
+	samples, recorded []ampPoint
+}
+
+// latest returns the newest sample at or before t. At one time a written sample
+// comes before a recorded one.
+func (s *ampStored) latest(t int64) (newest ampPoint, found bool) {
+	for _, points := range [2][]ampPoint{s.samples, s.recorded} {
+		i := sort.Search(len(points), func(i int) bool { return points[i].ts > t }) - 1
+		if i >= 0 && (!found || points[i].ts > newest.ts) {
+			newest, found = points[i], true
+		}
+	}
+	return newest, found
+}
+
+// value returns what an instant query at t reads: the latest sample in the
+// lookback window (t-5m, t], unless it is a staleness marker.
+func (s *ampStored) value(t int64) (float64, bool) {
+	point, found := s.latest(t)
+	return ampFloat(point.bits), found && point.ts > t-ampLookback.Milliseconds() && point.bits != ampStaleBits
 }
 
 // ampSample is one element of an instant vector.
@@ -493,6 +514,15 @@ type ampValue struct {
 	vector []ampSample
 }
 
+// samples returns the vector, or a scalar as the one sample without labels that
+// Prometheus makes of it in a rule and in a range query.
+func (v ampValue) samples() []ampSample {
+	if v.scalar {
+		return []ampSample{{value: v.number}}
+	}
+	return v.vector
+}
+
 func ampLabelValue(labels []ampLabel, name string) string {
 	for _, l := range labels {
 		if l.Name == name {
@@ -504,7 +534,7 @@ func ampLabelValue(labels []ampLabel, name string) string {
 
 // ampSelected holds the series the selector of one expression matches. They
 // are the same at every instant, so the matchers run once for all of them.
-type ampSelected []ampStored
+type ampSelected []*ampStored
 
 // ampSelect runs the matchers of expr over series. It stops between two values
 // when ctx ends or the search has taken ampMatchTime.
@@ -521,7 +551,8 @@ func ampSelect(ctx context.Context, expr ampExpr, series []ampStored) (ampSelect
 	defer cancel()
 	var selected ampSelected
 search:
-	for _, s := range series {
+	for i := range series {
+		s := &series[i]
 		for _, m := range selectors[0].matchers {
 			if err := ctx.Err(); errors.Is(err, context.DeadlineExceeded) {
 				return nil, &ampError{503, "timeout", fmt.Sprintf("matching the stored series took longer than the simulator's bound of %s; use fewer or simpler matchers", ampMatchTime)}
@@ -604,12 +635,9 @@ func ampEval(expr ampExpr, series ampSelected, t int64) (ampValue, error) {
 	case *ampSelector:
 		var out []ampSample
 		for _, s := range series {
-			// The latest sample in the lookback window (t-5m, t].
-			i := sort.Search(len(s.samples), func(i int) bool { return s.samples[i].ts > t }) - 1
-			if i < 0 || s.samples[i].ts <= t-ampLookback.Milliseconds() || s.samples[i].bits == ampStaleBits {
-				continue
+			if value, found := s.value(t); found {
+				out = append(out, ampSample{s.labels, value})
 			}
-			out = append(out, ampSample{s.labels, ampFloat(s.samples[i].bits)})
 		}
 		return ampValue{vector: out}, nil
 	case *ampAggregate:

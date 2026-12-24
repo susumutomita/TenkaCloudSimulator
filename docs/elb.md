@@ -154,6 +154,12 @@ listener. GET, HEAD, POST, PUT, PATCH, DELETE and OPTIONS are accepted. A
 bid request of [AWS RTB Fabric](aws-rtb-fabric.md) reaches the same listeners
 through the load balancer's `DNSName`, with 1.5 seconds to answer.
 
+`X-Simulator-Source-Address: 203.0.113.7:50000` and `X-Simulator-Host: www.example.com`
+set the client's address and the host name that the target sees; both are
+optional. If the route tables of the VPC send the traffic of its internet gateway
+to a firewall endpoint, [AWS Network Firewall](aws-network-firewall.md#filter-requests-to-a-load-balancer)
+decides first whether a request to an internet-facing load balancer arrives.
+
 A fixed-response listener returns its status and body. A forward listener
 invokes the registered function with the documented Lambda-target event
 (`requestContext.elb.targetGroupArn`, `httpMethod`, `path`,

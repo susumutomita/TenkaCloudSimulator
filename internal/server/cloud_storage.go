@@ -16,6 +16,7 @@ import (
 	gcpcatalog "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/catalog"
 	gcpdataflow "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/dataflow"
 	gcpdns "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/dns"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/earthengine"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/errorreporting"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/firebasestorage"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/licensemanager"
@@ -112,6 +113,10 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
+	earthEngine, err := newGCPEarthEngine(db, cfg)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
 	mediaCDN, err := newGCPMediaCDN(db, cfg)
 	if err != nil {
 		return nil, nil, nil, nil, err
@@ -179,6 +184,9 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			trace.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.EscapedPath(), "/cloudprofiler/"):
 			profiles.ServeHTTP(w, r)
+		// The batch path of Cloud Storage lies inside the prefix of the Batch API.
+		case r.URL.EscapedPath() == "/batch/storage/v1":
+			storage.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.EscapedPath(), "/batch/"):
 			batch.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.EscapedPath(), "/dataflow/"):
@@ -187,6 +195,8 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			cloudSQL.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.EscapedPath(), "/bigquery/"):
 			bigQuery.ServeHTTP(w, r)
+		case strings.HasPrefix(r.URL.EscapedPath(), earthengine.Prefix):
+			earthEngine.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.EscapedPath(), bigtable.AdminPrefix) || strings.HasPrefix(r.URL.EscapedPath(), bigtable.DataPrefix):
 			tables.ServeHTTP(w, r)
 		case mediacdn.Owns(r):
@@ -297,7 +307,7 @@ func gcpCatalogCapabilities(engine *gcpcatalog.Engine, cfg CloudStorageConfig) m
 func cloudStorageCapabilities(cfg CloudStorageConfig) map[string]any {
 	return map[string]any{
 		"azure-queue": map[string]any{"service": "Queue Storage", "account": cfg.AzureAccount, "endpoint": "/_simulator/providers/azure-queue/" + cfg.AzureAccount, "apiVersion": "2023-11-03", "operations": []string{"CreateQueue", "DeleteQueue", "PutMessage", "GetMessages", "PeekMessages", "UpdateMessage", "DeleteMessage", "ClearMessages"}, "authorization": "Local configured account owner only; not Azure RBAC", "unsupported": []string{"Azure credentials/Entra/SharedKey/SAS", "ARM storage account provisioning", "queue metadata", "list queues"}},
-		"gcp":         map[string]any{"service": "Cloud Storage", "project": cfg.GCPProject, "projectNumber": cfg.GCPProjectNumber, "endpoint": "/_simulator/providers/gcp", "operations": []string{"buckets.insert", "buckets.list", "buckets.get", "buckets.delete", "objects.insert", "objects.list", "objects.get", "objects.delete"}, "authorization": "Local configured project owner only; not Google IAM", "unsupported": []string{"Google credentials/OAuth", "ACLs", "resumable uploads", "cloud project provisioning"}},
+		"gcp":         map[string]any{"service": "Cloud Storage", "project": cfg.GCPProject, "projectNumber": cfg.GCPProjectNumber, "endpoint": "/_simulator/providers/gcp", "operations": []string{"buckets.insert", "buckets.list", "buckets.get", "buckets.delete", "objects.insert", "objects.list", "objects.get", "objects.patch", "objects.copy", "objects.rewrite", "objects.delete"}, "authorization": "Local configured project owner only; not Google IAM", "unsupported": []string{"Google credentials/OAuth", "ACLs and IAM policies", "changes of buckets", "objects.update, compose and move", "batch requests", "cloud project provisioning"}},
 		"azure":       map[string]any{"service": "Blob Storage", "account": cfg.AzureAccount, "endpoint": "/_simulator/providers/azure/" + cfg.AzureAccount, "apiVersion": azureblob.APIVersion, "operations": []string{"CreateContainer", "ListContainers", "GetContainerProperties", "DeleteContainer", "PutBlob", "GetBlob", "GetBlobProperties", "ListBlobs", "DeleteBlob"}, "authorization": "Local configured account owner only; not Azure RBAC", "unsupported": []string{"Azure credentials/Entra/SharedKey/SAS", "ARM storage account provisioning", "block staging/commit", "asynchronous container deletion"}},
 	}
 }

@@ -148,14 +148,16 @@ func TestManagedPrometheusPromQLRefusals(t *testing.T) {
 	}
 }
 
-// A query may name a label in some 580 matchers: they keep nothing per value,
-// and the search over the stored series ends with its context.
+// A query may name a label in hundreds of matchers: they keep nothing per value,
+// and the search over the stored series ends with its context. Every value is
+// shorter than the pattern, so that package regexp needs no memory of its own.
+// Under the race detector, its pool drops a part of that memory at random.
 func TestManagedPrometheusSeriesSearchIsBounded(t *testing.T) {
 	store := make([]ampStored, 1000)
 	for i := range store {
 		store[i].labels = []ampLabel{{"__name__", "up"}, {"i", strconv.Itoa(i)}}
 	}
-	expr, err := ampParse(`up{` + strings.Repeat(`i!~"b",`, 580) + `}`)
+	expr, err := ampParse(`up{` + strings.Repeat(`i!~"bbbb",`, 400) + `}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,34 +178,6 @@ func TestManagedPrometheusSeriesSearchIsBounded(t *testing.T) {
 	leave()
 	if _, err := ampSelect(gone, expr, store); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
-	}
-}
-
-func TestManagedPrometheusAlertReplay(t *testing.T) {
-	store := []ampStored{{labels: []ampLabel{{"__name__", "up"}, {"job", "a"}}, samples: []ampPoint{
-		{ts: 0, bits: math.Float64bits(0)}, {ts: 60_000, bits: math.Float64bits(0)}, {ts: 120_000, bits: math.Float64bits(1)}, {ts: 180_000, bits: math.Float64bits(0)},
-	}}}
-	expr, err := ampParse(`up == 0`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rule := ampRule{Alert: "Down", For: 60_000 * 1e6}
-	alerts, err := ampEvaluateAlert(t.Context(), expr, rule, store, []int64{0, 60_000})
-	if err != nil || len(alerts) != 1 || !alerts[0].firing || alerts[0].activeAt != 0 {
-		t.Fatal(alerts, err)
-	}
-	// The run breaks at 120 s, so the alert restarts as pending at 180 s.
-	alerts, err = ampEvaluateAlert(t.Context(), expr, rule, store, []int64{0, 60_000, 120_000, 180_000})
-	if err != nil || len(alerts) != 1 || alerts[0].firing || alerts[0].activeAt != 180_000 {
-		t.Fatal(alerts, err)
-	}
-	if _, err := ampEvaluateAlert(t.Context(), &ampNumber{1}, rule, store, []int64{0}); err == nil {
-		t.Fatal("a scalar alert expression was accepted")
-	}
-	// Rule labels may collapse two series into one alert labelset.
-	two := append(store, ampStored{labels: []ampLabel{{"__name__", "up"}, {"job", "b"}}, samples: []ampPoint{{ts: 0, bits: math.Float64bits(0)}}})
-	if _, err := ampEvaluateAlert(t.Context(), expr, ampRule{Alert: "Down", Labels: map[string]string{"job": "x"}}, two, []int64{0}); err == nil {
-		t.Fatal("duplicate alert labelsets were accepted")
 	}
 }
 

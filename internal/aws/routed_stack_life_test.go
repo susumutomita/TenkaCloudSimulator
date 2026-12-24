@@ -903,7 +903,7 @@ func TestASlowCompositeStackFinishesOverSeveralRequests(t *testing.T) {
 func TestTooManyPreparedResourcesAreRefusedBeforeTheCreation(t *testing.T) {
 	for added, want := range map[int]int{98: http.StatusOK, 99: http.StatusBadRequest} {
 		b, rs, send := newLife(t, "CreateChangeSet", lifeTemplate(false, 1)) // One log group and one web ACL are delegated.
-		rs.render = func(_ context.Context, _, _ string, source []byte) ([]byte, error) {
+		rs.render = func(_ context.Context, _, _ string, source []byte, _ stackInput) ([]byte, error) {
 			for i := range added {
 				source = fmt.Appendf(source, "  Added%d: {Type: AWS::SNS::Topic}\n", i)
 			}

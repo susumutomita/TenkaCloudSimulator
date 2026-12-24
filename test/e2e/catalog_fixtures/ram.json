@@ -259,9 +259,130 @@
    "status": 400
   },
   {
+   "client": "ec2",
+   "op": "create_transit_gateway",
+   "args": {},
+   "save": {
+    "tgw": "TransitGateway.TransitGatewayId",
+    "tgwArn": "TransitGateway.TransitGatewayArn"
+   }
+  },
+  {
+   "allow": [
+    "ram:CreateResourceShare",
+    "ram:AssociateResourceShare"
+   ],
+   "op": "associate_resource_share",
+   "args": {
+    "resourceShareArn": "${lifecycle}",
+    "resourceArns": [
+     "${tgwArn}"
+    ]
+   },
+   "error": "AccessDeniedException",
+   "status": 403
+  },
+  {
+   "allow": [
+    "ram:CreateResourceShare",
+    "ram:AssociateResourceShare"
+   ],
+   "op": "create_resource_share",
+   "args": {
+    "name": "denied",
+    "resourceArns": [
+     "arn:aws:vpc-lattice:us-east-1:000000000000:service/svc-00000000000000000"
+    ]
+   },
+   "error": "AccessDeniedException",
+   "status": 403
+  },
+  {
+   "allow": [
+    "ram:CreateResourceShare",
+    "ram:AssociateResourceShare",
+    "vpc-lattice:PutResourcePolicy"
+   ],
+   "op": "create_resource_share",
+   "args": {
+    "name": "missing",
+    "resourceArns": [
+     "arn:aws:vpc-lattice:us-east-1:000000000000:service/svc-00000000000000000"
+    ]
+   },
+   "error": "UnknownResourceException",
+   "status": 400
+  },
+  {
+   "op": "associate_resource_share",
+   "args": {
+    "resourceShareArn": "${lifecycle}",
+    "resourceArns": [
+     "${tgwArn}"
+    ]
+   },
+   "expect": {
+    "resourceShareAssociations#count": 1,
+    "resourceShareAssociations[0].associationType": "RESOURCE",
+    "resourceShareAssociations[0].status": "ASSOCIATED",
+    "resourceShareAssociations[0].associatedEntity": "${tgwArn}"
+   },
+   "expect_contains": {
+    "resourceShareAssociations[0].statusMessage": "no principal of another account can use it"
+   },
+   "allow": [
+    "ram:AssociateResourceShare",
+    "ec2:DescribeTransitGateways"
+   ]
+  },
+  {
    "op": "list_resources",
    "args": {
-    "resourceOwner": "SELF"
+    "resourceOwner": "SELF",
+    "resourceType": "ec2:TransitGateway"
+   },
+   "expect": {
+    "resources#count": 1,
+    "resources[0].arn": "${tgwArn}",
+    "resources[0].resourceShareArn": "${lifecycle}",
+    "resources[0].status": "UNAVAILABLE"
+   }
+  },
+  {
+   "op": "list_resource_types",
+   "args": {},
+   "expect": {
+    "resourceTypes#count": 3,
+    "resourceTypes[0].resourceType": "ec2:TransitGateway",
+    "resourceTypes[0].serviceName": "ec2"
+   }
+  },
+  {
+   "op": "create_resource_share",
+   "args": {
+    "name": "subnet",
+    "resourceArns": [
+     "arn:aws:ec2:us-east-1:000000000000:subnet/subnet-0123456789abcdef0"
+    ]
+   },
+   "error": "InvalidParameterException",
+   "status": 400
+  },
+  {
+   "op": "create_resource_share",
+   "args": {
+    "name": "missing",
+    "resourceArns": [
+     "arn:aws:ec2:us-east-1:000000000000:transit-gateway/tgw-00000000000000000"
+    ]
+   },
+   "error": "UnknownResourceException",
+   "status": 400
+  },
+  {
+   "op": "list_pending_invitation_resources",
+   "args": {
+    "resourceShareInvitationArn": "${invitation}"
    },
    "error": "UnknownOperationException",
    "status": 501
@@ -283,6 +404,15 @@
    },
    "expect": {
     "resourceShares#count": 0
+   }
+  },
+  {
+   "op": "list_resources",
+   "args": {
+    "resourceOwner": "SELF"
+   },
+   "expect": {
+    "resources#count": 0
    }
   }
  ],
@@ -309,9 +439,39 @@
    "expect": {
     "resourceShareInvitations[0].status": "ACCEPTED"
    }
+  },
+  {
+   "op": "get_resource_share_associations",
+   "args": {
+    "associationType": "RESOURCE",
+    "resourceArn": "${tgwArn}"
+   },
+   "expect": {
+    "resourceShareAssociations#count": 1,
+    "resourceShareAssociations[0].resourceShareArn": "${lifecycle}"
+   }
   }
  ],
  "cleanup": [
+  {
+   "client": "ec2",
+   "op": "delete_transit_gateway",
+   "args": {
+    "TransitGatewayId": "${tgw}"
+   },
+   "expect": {
+    "TransitGateway.State": "deleted"
+   }
+  },
+  {
+   "op": "list_resources",
+   "args": {
+    "resourceOwner": "SELF"
+   },
+   "expect": {
+    "resources#count": 0
+   }
+  },
   {
    "op": "delete_resource_share",
    "args": {

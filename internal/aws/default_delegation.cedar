@@ -1,0 +1,63 @@
+// Which local emulator owns each part of AWS. The simulator uses this policy
+// next to an AWS Emulator unless --aws-route or --aws-delegation-policy says
+// something else. Copy and change it only for another division.
+//
+//   principal  Emulator::"aws"    the separately started AWS Emulator
+//              Emulator::"tenka"  this simulator
+//   action     serve              answer signed API requests
+//              provision          create a CloudFormation resource
+//              expose             open an optional route
+//
+// Startup fails unless every service and every resource type has exactly one
+// owner. An optional route without a permit stays closed. Show the result:
+//   tenkacloud-simulator --print-aws-delegation
+//
+// Each release of the simulator has the policy for the AWS Emulator that it was
+// checked with. This one was checked with revision 8e8ff2d1 of 2026-12-23. The
+// emulator does not tell its version, so the simulator cannot compare it.
+
+// The AWS Emulator handles everything by default. That includes Systems Manager,
+// so that functions, builds and stacks read the same parameters.
+permit (
+  principal == Emulator::"aws",
+  action in [Action::"serve", Action::"provision"],
+  resource
+);
+
+// Tenka runs builds, and the AWS Emulator keeps the project definitions.
+// "==" moves the service and leaves its separately routable operations.
+// "in" would move those operations as well.
+forbid (principal == Emulator::"aws", action == Action::"serve", resource == Service::"codebuild");
+permit (principal == Emulator::"tenka", action == Action::"serve", resource == Service::"codebuild");
+
+// Requests with the credentials of a role reach the AWS Emulator, and Tenka
+// evaluates the conditions in policies that the emulator cannot.
+permit (principal == Emulator::"aws", action == Action::"expose", resource == Feature::"sts.assumed-roles");
+permit (principal == Emulator::"tenka", action == Action::"expose", resource == Feature::"iam.policy-conditions");
+
+// The AWS Emulator creates CloudFormation stacks. Tenka fills in what it lacks
+// for these types: an AWS managed policy, a public Lambda layer, MFA that allows
+// only software tokens, booleans in identity provider details, tags of a scalable
+// target, the file copy of AWS CDK's BucketDeployment, the name of an origin
+// access identity in a bucket policy, the path in an API Gateway permission,
+// updates of a stack with long API paths, function URLs, the builds that a state
+// machine starts, published versions of managed rule groups and the logging of a
+// web ACL.
+forbid (principal == Emulator::"aws", action == Action::"provision", resource)
+when {
+  [ResourceType::"AWS::IAM::Role", ResourceType::"AWS::Lambda::Function", ResourceType::"AWS::Cognito::UserPool",
+   ResourceType::"AWS::Cognito::UserPoolIdentityProvider", ResourceType::"AWS::ApplicationAutoScaling::ScalableTarget",
+   ResourceType::"Custom::CDKBucketDeployment", ResourceType::"AWS::S3::BucketPolicy",
+   ResourceType::"AWS::Lambda::Permission", ResourceType::"AWS::ApiGateway::Resource", ResourceType::"AWS::Lambda::Url",
+   ResourceType::"AWS::StepFunctions::StateMachine", ResourceType::"AWS::WAFv2::WebACL",
+   ResourceType::"AWS::WAFv2::LoggingConfiguration"].contains(resource)
+};
+permit (principal == Emulator::"tenka", action == Action::"provision", resource)
+when {
+  [ResourceType::"AWS::IAM::Role", ResourceType::"AWS::Lambda::Function", ResourceType::"AWS::Cognito::UserPool",
+   ResourceType::"AWS::Cognito::UserPoolIdentityProvider", ResourceType::"AWS::ApplicationAutoScaling::ScalableTarget",
+   ResourceType::"Custom::CDKBucketDeployment", ResourceType::"AWS::S3::BucketPolicy",
+   ResourceType::"AWS::Lambda::Permission", ResourceType::"AWS::ApiGateway::Resource", ResourceType::"AWS::Lambda::Url",
+   ResourceType::"AWS::StepFunctions::StateMachine", ResourceType::"AWS::WAFv2::WebACL",
+   ResourceType::"AWS::WAFv2::LoggingConfiguration"].contains(resource)
+};

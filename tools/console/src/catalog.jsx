@@ -162,6 +162,7 @@ import OutpostsAssets from './outposts-assets.jsx';
 import SageMakerStudio from './sagemaker-studio.jsx';
 import CodeBuildBuilds from './codebuild-builds.jsx';
 import {codeBuildPanel} from './codebuild-builds.mjs';
+import BuildActivity from './build-activity.jsx';
 import CloudDirectoryGraph from './clouddirectory-graph.jsx';
 import {cloudDirectoryPanel} from './clouddirectory-graph.mjs';
 import ComprehendClassification from './comprehend-classification.jsx';
@@ -438,7 +439,7 @@ function resourceGroupDetail(service, resource, detail, region) {
 
 export function catalogResource(service,kind){
  const resources=service?.resources||[];
- const selected=kind||(service?.model==='appstream'?'appBlock':'');
+ const selected=kind||(service?.model==='mq'?'broker':service?.model==='appstream'?'appBlock':'');
  return resources.find(r=>r.kind===selected)||resources[0];
 }
 
@@ -502,7 +503,8 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  const revision=useRef(0),currentNamedAuthority=useRef(null);
  // The work of the service's own panel, a read or a write, keeps the picker and
  // the actions of the list disabled. The panel stays on the page when the
- // resource tab moves, so only a write of this view holds the tabs. A service
+ // resource tab moves, so only a write of this view holds the tabs. The Amazon
+ // MQ brokers are the content of their tab, which their work holds too. A service
  // with two panels shares one flag, which the panel that ends first clears; a
  // write of the other one is still held.
  const busy=writing||panelPending||held||queueDraft;
@@ -515,6 +517,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  // A legacy named bookmark must never fall back to another resource or
  // service when its advertised investigation group no longer exists.
  const resource=legacyAIOpsSelected?legacyAIOpsGroup&&(selectedResource||legacyAIOpsGroup):(namedTable?selectedResource:catalogResource(service,kind));
+ const brokerTab=service?.model==='mq'&&resource?.kind==='broker',tabPending=brokerTab&&panelPending;
  const legacyAIOpsReady=!!legacyAIOpsGroup;
  // Bind the derived view to the existing native list and detail reads,
  // including transport/identity changes before passive list refresh.
@@ -944,7 +947,11 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  const catalogHeader=<Header variant="h1" description={delegatedWhole?undefined:t('Bounded configuration metadata through each service\'s native API. Unlisted official operations return HTTP 501.','各サービスのネイティブ API で扱う、範囲を限定した設定メタデータです。一覧にない公式操作は HTTP 501 を返します。')}
    actions={<Link external href="/_simulator/docs/catalog.html">{t('API reference','API リファレンス')}</Link>}>{named&&model===initialTimestreamModel?service.title:t('AWS service catalog','AWS サービスカタログ')}</Header>;
  const picker=named?namedCatalogNav():<FormField label={t('Catalog service','カタログサービス')}><Select selectedOption={{value:model,label:service?.title}} filteringType="auto" disabled={busy} onChange={e=>{if(writer.current)return;setModel(e.detail.selectedOption.value);setKind('');setParent('');setParents([])}} options={services.map(s=>({value:s.model,label:s.title,description:s.operations.length+' / '+s.officialOperations+' '+t('official operations','公式操作')}))}/></FormField>;
- const resources=delegated&&<EmulatorResources key={delegated.service} view={delegated} label={delegated.label} region={region} request={request}/>;
+ // The projects are in the AWS Emulator, but the simulator runs their builds.
+ const resources=delegated&&<SpaceBetween size="l">
+   {delegated.partial&&codeBuildPanel(service)&&<BuildActivity key={region} region={region} request={request} logsInEmulator={!!capabilities.emulatorResources.logs}/>}
+   <EmulatorResources key={delegated.service} view={delegated} label={delegated.label} region={region} request={request}/>
+ </SpaceBetween>;
  // Every view that offers the picker has the same frame, so that the picker
  // keeps the focus when the selection moves between them.
  const frame=(body,header)=><ContentLayout header={header} disableOverlap={!header}><SpaceBetween size="l">{picker}{body}</SpaceBetween></ContentLayout>;
@@ -1331,6 +1338,8 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    {configPanel(service)&&<ConfigRecording key={region} region={region} request={request} t={t}/>}
    {service.model==='storagegateway'&&['ActivateGateway','ListGateways','DescribeGatewayInformation'].every(op=>service.operations.includes(op))&&
     <StorageGatewayPanel key={region} region={region} request={request} onPending={onPanelPending}/>}
+   {service.model==='controltower'&&['EnableControl','DisableControl','ListEnabledControls','ListControlOperations'].every(op=>service.operations.includes(op))&&
+    <ControlTower key={region} region={region} request={request} onPending={onPanelPending}/>}
    {service.model==='codeguruprofiler'&&['ListProfilingGroups','DescribeProfilingGroup','ListProfileTimes','GetProfile'].every(op=>service.operations.includes(op))&&
     <CodeGuruProfiles key={region} region={region} request={request}/>}
    {service.model==='iottwinmaker'&&['ListWorkspaces','ListEntities','GetEntity','ListComponentTypes'].every(op=>service.operations.includes(op))&&
@@ -1339,8 +1348,6 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
     <AccountProfile key={region} region={region} request={request} onPending={onPanelPending}/> :
     service.model==='savingsplans' && ['DescribeSavingsPlans','DescribeSavingsPlansOfferings','CreateSavingsPlan','ReturnSavingsPlan','DeleteQueuedSavingsPlan'].every(op=>service.operations.includes(op)) ?
     <SavingsPlans key="savingsplans" request={request} onPending={onPanelPending}/> :
-    service.model==='controltower' && ['EnableControl','DisableControl','ListEnabledControls','ListControlOperations'].every(op=>service.operations.includes(op)) ?
-    <ControlTower key={region} region={region} request={request} onPending={onPanelPending}/> :
     service.model==='health' && ['DescribeEvents','DescribeEventDetails','DescribeAffectedEntities'].every(op=>service.operations.includes(op)) ?
     <HealthEvents key="health" request={request}/> :
     service.model==='marketplace-catalog' && marketplaceOperations.every(op=>service.operations.includes(op)) ?
@@ -1360,8 +1367,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
     <LaunchWizard key={region} region={region} request={request} onPending={onPanelPending}/> :
     service.model==='polly' && ['PutLexicon','GetLexicon','ListLexicons','DeleteLexicon'].every(op=>service.operations.includes(op)) ?
     <PollyLexicons key={region} region={region} request={request} onPending={onPanelPending}/> : service.model==='lightsail' && ['GetDisks','GetStaticIps','CreateDisk','AllocateStaticIp'].every(op=>service.operations.includes(op)) ?
-    <LightsailRecords key={region} region={region} request={request} onPending={onPanelPending}/> : service.model==='mq' && service.operations.includes('ListBrokers') ?
-    <MQBrokers key={region} region={region} request={request} onPending={onPanelPending}/> : service.model==='sagemaker-a2i-runtime' && a2iOperations.every(op=>service.operations.includes(op)) ?
+    <LightsailRecords key={region} region={region} request={request} onPending={onPanelPending}/> : service.model==='sagemaker-a2i-runtime' && a2iOperations.every(op=>service.operations.includes(op)) ?
     <A2IHumanLoops key={region} region={region} request={request} onPending={onPanelPending}/> : service.model==='datapipeline' && service.operations.includes('ListPipelines') ?
     <DataPipelinePanel key={region} region={region} request={request} onPending={onPanelPending}/> : service.model==='efs' && ['DescribeFileSystems','DescribeAccessPoints','DescribeMountTargets'].every(op=>service.operations.includes(op)) ?
     <EFSFileSystems key={region} region={region} request={request} onPending={onPanelPending}/> : service.model==='redshift-data' && redshiftDataOperations.every(op=>service.operations.includes(op)) ?
@@ -1379,14 +1385,16 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
     <WorkspacesInstances key={region} region={region} request={request} t={t}/> : evsPanel(service) ?
     <EVSEnvironments key={region} region={region} request={request} t={t}/> : service.model==='eks' ? null : service.model!=='discovery'&&resource&&<>
    {appBlock&&crumbs()}
-   {!named&&<Tabs activeTabId={resource.kind} onChange={e=>{if(!writing&&!queueDraft&&!writer.current){setKind(e.detail.activeTabId);setParent('')}}} tabs={service.resources.map(r=>({id:r.kind,label:plural(kindName(r)),disabled:(writing||queueDraft)&&r.kind!==resource.kind}))}/>}
-   {ancestry&&<FormField label={humanize(ancestry.resource.kind)}><Select selectedOption={grandparent?{value:grandparent,label:grandparent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!grandparents.length}
-     onChange={e=>{const value=e.detail.selectedOption.value;setGrandparent(value);setParent('');newSelection();load('','',scope,value)}} options={grandparents.map(p=>{const v=rowId(ancestry.resource,p);return {value:v,label:p[rowKeys(ancestry.resource).name]||v}})}/></FormField>}
-   {parentResource&&!(service.model==='elasticbeanstalk'&&(resource.kind==='environment'||resource.kind==='configurationTemplate'))&&<FormField label={humanize(parentResource.kind)}><Select selectedOption={parent?{value:parent,label:parent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!parents.length}
-     onChange={e=>{const value=e.detail.selectedOption.value;setParent(value);newSelection();load('',value)}} options={parents.map(p=>{const pk=rowKeys(parentResource);const v=p[pk.id]||p[pk.name]||p[pk.arn];return {value:v,label:p[pk.name]||v}})}/></FormField>}
-   {scopeMembers.some(m=>m.enum||!['integer','long'].includes(m.type))&&<ColumnLayout columns={3}>{scopeMembers.filter(m=>m.enum||!['integer','long'].includes(m.type)).map(m=>m.enum
+   {!named&&<Tabs activeTabId={resource.kind} onChange={e=>{if(!writing&&!tabPending&&!queueDraft&&!writer.current){setKind(e.detail.activeTabId);setParent('')}}} tabs={service.resources.map(r=>({id:r.kind,label:plural(kindName(r)),disabled:(writing||tabPending||queueDraft)&&r.kind!==resource.kind}))}/>}
+   {brokerTab ?
+    <MQBrokers key={region} region={region} request={request} onPending={onPanelPending}/> : <>
+   {ancestry&&<Box margin={{bottom:'m'}}><FormField label={humanize(ancestry.resource.kind)}><Select selectedOption={grandparent?{value:grandparent,label:grandparent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!grandparents.length}
+     onChange={e=>{const value=e.detail.selectedOption.value;setGrandparent(value);setParent('');newSelection();load('','',scope,value)}} options={grandparents.map(p=>{const v=rowId(ancestry.resource,p);return {value:v,label:p[rowKeys(ancestry.resource).name]||v}})}/></FormField></Box>}
+   {parentResource&&!(service.model==='elasticbeanstalk'&&(resource.kind==='environment'||resource.kind==='configurationTemplate'))&&<Box margin={{bottom:'m'}}><FormField label={humanize(parentResource.kind)}><Select selectedOption={parent?{value:parent,label:parent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!parents.length}
+     onChange={e=>{const value=e.detail.selectedOption.value;setParent(value);newSelection();load('',value)}} options={parents.map(p=>{const pk=rowKeys(parentResource);const v=p[pk.id]||p[pk.name]||p[pk.arn];return {value:v,label:p[pk.name]||v}})}/></FormField></Box>}
+   {scopeMembers.some(m=>m.enum||!['integer','long'].includes(m.type))&&<Box margin={{bottom:'m'}}><ColumnLayout columns={3}>{scopeMembers.filter(m=>m.enum||!['integer','long'].includes(m.type)).map(m=>m.enum
      ?<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)}><Select selectedOption={{value:scope[m.name],label:scope[m.name]}} disabled={busy||loading} onChange={e=>{const values={...scope,[m.name]:e.detail.selectedOption.value};setScope(values);newSelection();load('',parent,values)}} options={m.enum.map(v=>({value:v,label:v}))}/></FormField>
-     :<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)} secondaryControl={<Button disabled={busy||loading||!scope[m.name]} onClick={()=>{newSelection();load('',parent,scope)}}>{t('List','一覧表示')}</Button>}><Input value={scope[m.name]??''} onChange={e=>setScope(v=>({...v,[m.name]:e.detail.value}))}/></FormField>)}</ColumnLayout>}
+     :<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)} secondaryControl={<Button disabled={busy||loading||!scope[m.name]} onClick={()=>{newSelection();load('',parent,scope)}}>{t('List','一覧表示')}</Button>}><Input value={scope[m.name]??''} onChange={e=>setScope(v=>({...v,[m.name]:e.detail.value}))}/></FormField>)}</ColumnLayout></Box>}
    {service.model==='resource-explorer-2'&&service.operations.includes('Search')&&<ResourceSearch key={region} request={request} region={region}/>}
    {service.model==='chatbot'&&<ChatbotNotifications request={request}/>}
    {batchQueue&&<BatchQueueEnvironments key={region} region={region} request={request} t={t} queues={counted?items:null} listError={loadError} listing={loading} initial={createdQueue} onDraft={setQueueDraft} onReload={load}/>}
@@ -1415,6 +1423,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
      :<Box textAlign="center" color="inherit"><SpaceBetween size="xs"><b>{t('No ','')+phrase(many)+t('','はありません')}</b>{createOp&&<Button disabled={busy||!!parentResource&&!parent} onClick={openCreate}>{createLabel}</Button>}</SpaceBetween></Box>}
     noMatch={<Box textAlign="center" color="inherit"><SpaceBetween size="xs"><b>{t('No matches','一致する項目はありません')}</b><Button onClick={()=>setFilter('')}>{t('Clear filter','絞り込みを解除')}</Button></SpaceBetween></Box>}/>}
    {confirmModal}{batchModal}
+   </>}
    </>}
   </SpaceBetween>
  </ContentLayout>;

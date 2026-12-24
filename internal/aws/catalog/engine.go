@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
@@ -28,8 +29,14 @@ type Config struct {
 	CodeBuildSource BuildSourceReader
 	BuildProject    BuildProjectReader
 	CodeBuildLogs   BuildLogWriter
+	// BuildContainers runs every build in a local container. nil runs none.
+	BuildContainers *BuildContainers
 	// DiscoveryImportObject reads an authorized, bounded S3 object from the transaction snapshot.
 	DiscoveryImportObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
+	// DiscoveryCloudMapService is the ID of the existing Cloud Map HTTP service
+	// that the exercise collector of Application Discovery Service watches. Empty
+	// runs no collector.
+	DiscoveryCloudMapService string
 
 	// MediaTailorOrigin reads a complete same-Region object of at most max
 	// bytes from the local S3 store for the MediaTailor playback data plane,
@@ -103,13 +110,18 @@ type Config struct {
 	// SMSEvents connects the event destinations of AWS End User Messaging SMS
 	// to the native topics and log groups.
 	SMSEvents SMSEventTargets
-	// ContainerPython is the interpreter that runs AWS Batch jobs and Amazon ECS
-	// tasks; without it they wait.
+	// ContainerPython is the interpreter that runs AWS Batch jobs, Amazon ECS
+	// tasks and AWS App Runner services; without it they wait.
 	ContainerPython func(context.Context) (ContainerRunner, error)
-	// ContainerLog performs a step in the log stream of a job or task in the
+	// ContainerLog performs a step in the log stream of a job, task or service in the
 	// caller's transaction. A refusal is an *EventDeliveryFailure. nil means that
 	// CloudWatch Logs is not served here.
 	ContainerLog func(context.Context, *sql.Tx, ContainerLog) error
+	// FirewallLog writes the alerts of an AWS Network Firewall firewall to a
+	// stream of a native log group in the caller's transaction, and creates the
+	// stream. Without messages it only checks that the group exists. A refusal is
+	// an *EventDeliveryFailure. nil means that CloudWatch Logs is not served here.
+	FirewallLog func(ctx context.Context, tx *sql.Tx, region, group, stream string, messages []string) error
 	// Pipes connects EventBridge Pipes to the native queues, topics, functions
 	// and roles. nil refuses every pipe.
 	Pipes              *PipesServices
@@ -197,6 +209,8 @@ type Config struct {
 	// for zonal shifts.
 	ZonalShiftResources func(ctx context.Context, tx *sql.Tx, region string) ([]ZonalResource, error)
 	KMSKey              func(ctx context.Context, tx *sql.Tx, region, key string) (arn string, exists, enabled bool, err error)
+	// KMSKeyOrAlias is KMSKey that also resolves a customer alias.
+	KMSKeyOrAlias func(ctx context.Context, tx *sql.Tx, region, key string) (arn string, exists, enabled bool, err error)
 	// AppFlowTransfer copies S3 objects for an on-demand AppFlow run inside the caller's transaction.
 	AppFlowTransfer func(context.Context, *sql.Tx, AppFlowCopy) (AppFlowCopied, error)
 
@@ -263,6 +277,9 @@ type Config struct {
 	// FleetWise is the trusted local IAM and S3 composition that AWS IoT
 	// FleetWise campaigns deliver collected telemetry with.
 	FleetWise *FleetWiseDestinations
+	// SecurityLake is the trusted local S3, IAM and SQS composition that
+	// Amazon Security Lake keeps records and subscriber access in.
+	SecurityLake *SecurityLakeResources
 	// GrafanaRole returns what the IAM role of an Amazon Managed Grafana
 	// workspace allows, inside the caller's transaction. nil draws no panel.
 	GrafanaRole func(ctx context.Context, tx *sql.Tx, roleARN string) (func(action, resource string) bool, error)
@@ -288,6 +305,9 @@ type Config struct {
 	// OmicsRole checks inside the caller's transaction that a role exists and
 	// trusts HealthOmics. A refusal is an *OmicsProblem.
 	OmicsRole func(context.Context, *sql.Tx, string) error
+	// Flink is the trusted native IAM and S3 composition of Managed Service for
+	// Apache Flink applications.
+	Flink *FlinkAccess
 	// QuickSightObject reads one bounded object of the native S3 store in the
 	// caller's transaction for a Quick Sight SPICE ingestion.
 	QuickSightObject func(context.Context, *sql.Tx, string, string, string, int) ([]byte, error)
@@ -365,6 +385,9 @@ type Engine struct {
 	batchGuest, ecsGuest containerSlot
 	// ecsWake tells RunECSTasks that RunTask accepted a task.
 	ecsWake chan struct{}
+	// appRunnerRequests has a place for each request to App Runner services that
+	// may be in memory at once.
+	appRunnerRequests chan struct{}
 	// notifications is set when AWS User Notifications is served, so actual
 	// service events are matched against its event rules.
 	notifications bool
@@ -375,6 +398,10 @@ type Engine struct {
 	// pruning; a Region without an entry has stored none in this process.
 	cloudTrailMu     sync.Mutex
 	cloudTrailStored map[string]int
+	mqtt             iotBroker
+	// ampRuling has the one place for a request that evaluates Prometheus rule
+	// groups.
+	ampRuling chan struct{}
 	// omicsJobs has a place for each HealthOmics read set job that may hold
 	// files in memory at once.
 	omicsJobs chan struct{}
@@ -407,7 +434,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			return nil, err
 		}
 	}
-	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}, omicsJobs: make(chan struct{}, omicsJobsAtOnce), ecsWake: make(chan struct{}, 1), rekDecoding: make(chan struct{}, 1), largeBodies: make(chan struct{}, largeBodiesAtOnce)}
+	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}, omicsJobs: make(chan struct{}, omicsJobsAtOnce), ecsWake: make(chan struct{}, 1), rekDecoding: make(chan struct{}, 1), ampRuling: make(chan struct{}, 1), largeBodies: make(chan struct{}, largeBodiesAtOnce), appRunnerRequests: make(chan struct{}, appRunnerRequestsAtOnce)}
 	seen := map[string]bool{}
 	for _, spec := range services {
 		if spec != nil && spec.Model == "cloudtrail" {
@@ -501,7 +528,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
-		if spec != nil && spec.Model == "opensearch" {
+		if spec != nil && (spec.Model == "opensearch" || spec.Model == aossModel) {
 			if _, err := db.Exec(openSearchSchema); err != nil {
 				return nil, err
 			}
@@ -618,6 +645,9 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == codeBuildModel {
 			if _, err := db.Exec(codeBuildSchema); err != nil {
+				return nil, err
+			}
+			if err := cbAbandon(db, cfg.Now().UnixMilli()); err != nil {
 				return nil, err
 			}
 		}
@@ -761,6 +791,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "iot" {
 			if _, err := db.Exec(iotCertSchema + iotDefenderSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == "iot-data" {
+			if _, err := db.Exec(iotRetainedSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -1078,6 +1113,9 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		if _, err := db.Exec(migrationInventorySchema); err != nil {
 			return nil, err
 		}
+		if err := e.initDiscoveryCollector(db); err != nil {
+			return nil, err
+		}
 	}
 	if seen["timestream-write"] || seen["timestream-query"] {
 		if _, err := db.Exec(timeRecordSchema); err != nil {
@@ -1160,31 +1198,47 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	return e, nil
 }
 
+// addTarget binds the operations of a JSON service to one X-Amz-Target prefix.
+func (e *Engine) addTarget(b *binding, prefix string) error {
+	// Timestream's ingest and query clients share the signed JSON prefix.
+	// Resolve each operation against its own official model. DescribeEndpoints
+	// is common to both models and returns this process's one listener.
+	if e.byTarget[prefix] == nil {
+		e.byTarget[prefix] = b
+	}
+	for operation := range b.model.Routes {
+		key := prefix + "." + operation
+		if previous := e.byTarget[key]; previous != nil {
+			if prefix == "Timestream_20181101" {
+				if previous.ops[operation] == nil && b.ops[operation] != nil {
+					e.byTarget[key] = b
+					continue
+				}
+				if b.ops[operation] == nil || operation == "DescribeEndpoints" {
+					continue
+				}
+			}
+			return fmt.Errorf("catalog has duplicate official JSON target %s", key)
+		}
+		e.byTarget[key] = b
+	}
+	return nil
+}
+
 func (e *Engine) add(b *binding) error {
 	switch b.model.Metadata.Protocol {
 	case "json":
-		prefix := b.model.Metadata.TargetPrefix
-		// Timestream's ingest and query clients share the signed JSON prefix.
-		// Resolve each operation against its own official model. DescribeEndpoints
-		// is common to both models and returns this process's one listener.
-		if e.byTarget[prefix] == nil {
-			e.byTarget[prefix] = b
+		full := b.model.Metadata.TargetPrefix
+		prefixes := []string{full}
+		// The AWS CLI and boto3 send a prefix with a namespace in full. The SDKs
+		// for JavaScript and Go send only its last part, and AWS answers both.
+		if short := full[strings.LastIndex(full, ".")+1:]; short != full {
+			prefixes = append(prefixes, short)
 		}
-		for operation := range b.model.Routes {
-			key := prefix + "." + operation
-			if previous := e.byTarget[key]; previous != nil {
-				if prefix == "Timestream_20181101" {
-					if previous.ops[operation] == nil && b.ops[operation] != nil {
-						e.byTarget[key] = b
-						continue
-					}
-					if b.ops[operation] == nil || operation == "DescribeEndpoints" {
-						continue
-					}
-				}
-				return fmt.Errorf("catalog has duplicate official JSON target %s", key)
+		for _, prefix := range prefixes {
+			if err := e.addTarget(b, prefix); err != nil {
+				return err
 			}
-			e.byTarget[key] = b
 		}
 	case "rest-json":
 		name := b.signingName()
@@ -1375,12 +1429,31 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 			op.EveryParent && (op.Kind == Create || op.Kind == Put || op.Kind != List && op.Parent != ""):
 			return nil, fmt.Errorf("catalog %s operation %s needs the parent identifier member, a member that leads to the parent, or to reach every parent", spec.Model, op.Name)
 		}
-		if op.Element != "" && (op.Kind != List || model.Shapes[op.Element] == nil) {
+		if op.Element != "" && (op.Kind != List && op.Kind != Create && op.Kind != Update && op.Kind != Delete || model.Shapes[op.Element] == nil) {
 			return nil, fmt.Errorf("catalog %s operation %s lists a missing element shape", spec.Model, op.Name)
 		}
+		if op.KindBy != "" || op.Kinds != nil {
+			member := &Shape{}
+			if input != nil && slices.Contains(input.Required, op.KindBy) {
+				member = model.shape(input.Members[op.KindBy].Shape)
+			}
+			known := len(member.Enum) == len(op.Kinds)
+			for _, value := range member.Enum {
+				known = known && spec.resource(op.Kinds[value]) != nil
+			}
+			if !known || !slices.Contains(slices.Collect(maps.Values(op.Kinds)), op.Resource) {
+				return nil, fmt.Errorf("catalog %s operation %s does not give every value of a required member a kind", spec.Model, op.Name)
+			}
+		}
+		if op.Replay && (op.Kind != Update || singleton || idempotencyMember(model.shape(official.Input)) == "") {
+			return nil, fmt.Errorf("catalog %s operation %s has no client token to replay", spec.Model, op.Name)
+		}
 		for _, member := range op.Offer {
+			if op.Kind == List && op.Filters[member] != "" {
+				continue
+			}
 			if op.Kind != Delete || !slices.Contains(op.Accept, member) || res == nil {
-				return nil, fmt.Errorf("catalog %s operation %s offers %s, which is not an accepted member of a deletion", spec.Model, op.Name, member)
+				return nil, fmt.Errorf("catalog %s operation %s offers %s, which is neither an accepted member of a deletion nor a filter of a list", spec.Model, op.Name, member)
 			}
 			if own := model.shape(res.Shape).Members[member]; own.Shape == "" || own.wire(member) != member {
 				return nil, fmt.Errorf("catalog %s operation %s offers %s, which its resource does not report by that name", spec.Model, op.Name, member)
@@ -1456,7 +1529,7 @@ func (e *Engine) Owns(r *http.Request) bool {
 	_, owned := e.bySigning[service]
 	// EC2 is native: its handler checks a request first and hands over the
 	// operations that the catalog implements.
-	if query := e.byQuery[service]; owned || query != nil && !query.model.EC2 || e.healthLakeFHIR(r) != nil || e.dfUploadBinding(r) != nil {
+	if query := e.byQuery[service]; owned || query != nil && !query.model.EC2 || e.healthLakeFHIR(r) != nil || aossEndpoint(r) || e.dfUploadBinding(r) != nil || e.appRunnerTraffic(r) != nil || e.mqttBinding(r) != nil {
 		return true
 	}
 	b, _ := e.question(r)
@@ -1492,7 +1565,7 @@ func credentialService(r *http.Request) string {
 
 // ServeHTTP decodes, authorizes, executes and encodes one catalog request.
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) || e.serveAppSyncQuery(w, r) || e.serveEFSFiles(w, r) || e.serveGrafanaPanel(w, r) || e.serveHealthLake(w, r) || e.serveRTBTraffic(w, r) || e.serveDeviceFarmUpload(w, r) {
+	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveOpenSearchCollection(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) || e.serveAppSyncQuery(w, r) || e.serveAppRunnerRequest(w, r) || e.serveEFSFiles(w, r) || e.serveGrafanaPanel(w, r) || e.serveHealthLake(w, r) || e.serveRTBTraffic(w, r) || e.serveDeviceFarmUpload(w, r) || e.serveMQTT(w, r) {
 		return
 	}
 	if b := e.queryBinding(r); b != nil {
@@ -1864,6 +1937,12 @@ func (e *Engine) fail(w http.ResponseWriter, b *binding, op *Op, err error) {
 	if f.kind == "missing" && f.code != "" {
 		// A documented common error that no modeled exception carries.
 		writeErrorFields(w, b.model, f.code, http.StatusBadRequest, f.message, nil)
+		return
+	}
+	if f.kind == "unimplemented" {
+		// A documented choice of a member that selects a part of the service
+		// that does not exist here, answered like an operation that does not.
+		writeError(w, b.model, "UnknownOperationException", http.StatusNotImplemented, f.message)
 		return
 	}
 	name := ""

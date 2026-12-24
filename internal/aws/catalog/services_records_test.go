@@ -228,7 +228,7 @@ func TestRDSClusterRecordLifecycle(t *testing.T) {
 	}
 
 	expectFault(t, h.query("DeleteDBCluster", "DBClusterIdentifier", "aurora-one"), 400, "InvalidParameterValue")
-	expectRefusal(t, h.query("DeleteDBCluster", "DBClusterIdentifier", "aurora-one", "FinalDBSnapshotIdentifier", "final"), 400, "InvalidParameterValue", "snapshot")
+	expectRefusal(t, h.query("DeleteDBCluster", "DBClusterIdentifier", "aurora-one", "FinalDBSnapshotIdentifier", "final", "SkipFinalSnapshot", "true"), 400, "InvalidParameterValue", "FinalDBSnapshotIdentifier")
 	deleted := h.query("DeleteDBCluster", "DBClusterIdentifier", "aurora-one", "SkipFinalSnapshot", "true")
 	if status := nodeText(deleted.result(t, "DeleteDBCluster").get("DBCluster"), "Status"); status != "deleting" {
 		t.Fatalf("delete %s", deleted.raw)
@@ -267,7 +267,7 @@ func TestRDSRecordsLeaveRunningDatabaseOperationsUnbound(t *testing.T) {
 	h := newHarness(t, rds)
 	// StartDBCluster, StopDBCluster and the DB cluster snapshot operations are
 	// bound for DocumentDB (docdb_lifecycle_test.go) and Aurora.
-	for _, action := range []string{"FailoverDBCluster", "RebootDBCluster", "RestoreDBClusterFromSnapshot", "RestoreDBInstanceToPointInTime",
+	for _, action := range []string{"FailoverDBCluster", "RebootDBCluster", "RestoreDBClusterToPointInTime", "RestoreDBInstanceToPointInTime",
 		"CreateDBInstanceReadReplica", "PromoteReadReplica", "BacktrackDBCluster", "SwitchoverReadReplica", "SwitchoverGlobalCluster", "CreateGlobalCluster",
 		"CreateDBProxy", "ModifyDBParameterGroup", "DescribeDBEngineVersions", "DescribeOrderableDBInstanceOptions", "DescribeDBLogFiles"} {
 		expectFault(t, h.query(action, "DBInstanceIdentifier", "db1"), 501, "UnknownOperationException")

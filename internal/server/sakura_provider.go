@@ -13,8 +13,10 @@ import (
 // ProviderConfig preserves the existing cloud storage configuration and enables
 // Sakura IaaS metadata only with an explicit nonnil, fully specified scope.
 type ProviderConfig struct {
-	SSMKey               []byte
-	BuildWorker          *aws.BuildWorker
+	SSMKey      []byte
+	BuildWorker *aws.BuildWorker
+	// ContainerBuilds runs every CodeBuild build in a local container; nil means none.
+	ContainerBuilds      *aws.ContainerBuilds
 	AWSRoutes            *aws.ServiceRoutes
 	OrganizationsMembers []string
 
@@ -46,6 +48,10 @@ type ProviderConfig struct {
 	ComputeOptimizer *catalog.ComputeOptimizerFixture
 	// ChatbotWorkspaces is the validated operator-declared synthetic Slack workspaces and Microsoft Teams teams file.
 	ChatbotWorkspaces catalog.ChatbotWorkspaces
+
+	// DiscoveryCloudMapService is the ID of the Cloud Map HTTP service that the
+	// Application Discovery exercise collector watches; empty runs none.
+	DiscoveryCloudMapService string
 
 	FirehoseS3Delivery bool
 	configureInstances func(*sql.DB, *aws.StackStore) error

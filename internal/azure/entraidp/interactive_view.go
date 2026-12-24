@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -20,8 +21,35 @@ type interactiveView struct {
 	EmailClaim, ObjectClaim, TenantClaim, NameClaim string
 	Parallel                                        bool
 	// Name is the enterprise application of a directory-wide sign-in.
-	Name  string
-	Retry bool // the last code was wrong
+	Name string
+	// Account is the address of the member that can sign in with a password.
+	// Step is the field that the form asks for after the first page, and Wrong
+	// the field whose last answer was wrong.
+	Account, Step, Wrong string
+	// CodeCommand shows the login code to the person who started this program.
+	CodeCommand string
+}
+
+// codeCommand is a line for a shell. The page names the file and never its
+// content.
+func codeCommand(file string) string {
+	if file == "" {
+		return ""
+	}
+	return "cat '" + strings.ReplaceAll(file, "'", `'\''`) + "'"
+}
+
+// ShowCodeFile lets the form name the file that has the login code. Call it
+// before the fixture serves requests.
+func (f *Fixture) ShowCodeFile(path string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.codeCommand = codeCommand(path)
+	if f.view != nil {
+		view := *f.view
+		view.CodeCommand = f.codeCommand
+		f.view = &view
+	}
 }
 
 func (f *Fixture) newInteractiveView(sp ServiceProvider, opts InteractiveOptions) *interactiveView {
@@ -35,7 +63,7 @@ func (f *Fixture) newInteractiveView(sp ServiceProvider, opts InteractiveOptions
 		Issuer: f.public.Issuer, SSO: f.public.SSOURL, Logout: f.public.LogoutURL, Metadata: f.public.MetadataURL,
 		Fingerprint:      fmt.Sprintf("%X", sha256.Sum256(f.public.SigningCertificateDER)),
 		CertificateUntil: f.idp.Certificate.NotAfter.UTC().Format(time.RFC3339), RunUntil: f.expires.UTC().Format(time.RFC3339),
-		EmailClaim: EmailClaimURI, NameClaim: nameClaim, ObjectClaim: oidClaim, TenantClaim: tenantClaim, Parallel: opts.ParallelSignIns,
+		EmailClaim: EmailClaimURI, NameClaim: nameClaim, ObjectClaim: oidClaim, TenantClaim: tenantClaim, Parallel: opts.ParallelSignIns, CodeCommand: f.codeCommand,
 	}
 }
 

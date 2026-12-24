@@ -14,6 +14,26 @@ import (
 
 const localTestApplication = "https://127.0.0.1:19008"
 
+// Whoever opens the form learns where the code is, and only the form tells it.
+func TestTheFormNamesTheFileWithTheCode(t *testing.T) {
+	var code string
+	f, sp := interactiveOptionsFixture(t, func(s string) error { code = s; return nil }, InteractiveOptions{ApplicationOrigin: localTestApplication})
+	form := func() string {
+		_, target := signed(t, f, sp, "test-relay")
+		return serve(f, incoming(t, http.MethodGet, target.String(), nil)).Body.String()
+	}
+	if page := form(); strings.Contains(page, "<code>cat ") {
+		t.Error("the form names a file that nobody told")
+	}
+	f.ShowCodeFile("/runs/<it's>/login-code")
+	if page := form(); !strings.Contains(page, `<code>cat &#39;/runs/&lt;it&#39;\&#39;&#39;s&gt;/login-code&#39;</code>`) || strings.Contains(page, code) {
+		t.Error(page)
+	}
+	if page := serve(f, incoming(t, http.MethodGet, f.Public().SSOURL+"/settings", nil)).Body.String(); strings.Contains(page, "login-code") {
+		t.Error("the settings name the file, too")
+	}
+}
+
 func TestInteractiveSettingsMatchOnlyTheEnrolledPair(t *testing.T) {
 	var code string
 	f, sp := interactiveOptionsFixture(t, func(s string) error { code = s; return nil }, InteractiveOptions{ApplicationOrigin: localTestApplication})

@@ -142,28 +142,11 @@ func (q *request) auroraCreating(tx *sql.Tx, r row) error {
 	}
 	switch r.Kind {
 	case "dbCluster":
-		if !auroraEngine(r.Document) {
+		// A restore takes MasterUsername and more from its snapshot first.
+		if !auroraEngine(r.Document) || q.op != nil && q.op.Name == "RestoreDBClusterFromSnapshot" {
 			return nil
 		}
-		user, _ := r.Document["MasterUsername"].(string)
-		if !auroraMasterUserPattern.MatchString(user) {
-			return invalid("An Aurora DB cluster needs MasterUsername: 1 to 16 letters or numbers, the first a letter.")
-		}
-		if mode, given := r.Document["EngineMode"].(string); given && mode != "provisioned" {
-			return invalid("The simulator creates Aurora DB clusters only with EngineMode provisioned (Aurora Serverless v2 uses it too); %s is not simulated.", mode)
-		}
-		r.Document["EngineMode"] = "provisioned"
-		enabled, given := r.Document["HttpEndpointEnabled"].(bool)
-		if !given {
-			r.Document["HttpEndpointEnabled"] = false
-		}
-		if enabled {
-			if err := auroraDataAPIVersion(r.Document["Engine"].(string), r.Document["EngineVersion"]); err != nil {
-				return err
-			}
-		}
-		r.Document[auroraSince] = q.now().Format(time.RFC3339Nano)
-		return nil
+		return q.auroraClusterCreating(r.Document)
 	case "dbInstance":
 	default:
 		return nil
@@ -215,6 +198,30 @@ func (q *request) auroraCreating(tx *sql.Tx, r row) error {
 	return nil
 }
 
+// auroraClusterCreating applies the rules of a new Aurora DB cluster and
+// starts its lifecycle.
+func (q *request) auroraClusterCreating(document map[string]any) error {
+	user, _ := document["MasterUsername"].(string)
+	if !auroraMasterUserPattern.MatchString(user) {
+		return invalid("An Aurora DB cluster needs MasterUsername: 1 to 16 letters or numbers, the first a letter.")
+	}
+	if mode, given := document["EngineMode"].(string); given && mode != "provisioned" {
+		return invalid("The simulator creates Aurora DB clusters only with EngineMode provisioned (Aurora Serverless v2 uses it too); %s is not simulated.", mode)
+	}
+	document["EngineMode"] = "provisioned"
+	enabled, given := document["HttpEndpointEnabled"].(bool)
+	if !given {
+		document["HttpEndpointEnabled"] = false
+	}
+	if enabled {
+		if err := auroraDataAPIVersion(document["Engine"].(string), document["EngineVersion"]); err != nil {
+			return err
+		}
+	}
+	document[auroraSince] = q.now().Format(time.RFC3339Nano)
+	return nil
+}
+
 // auroraUpdating runs in the update transaction of every RDS record. A
 // tracked Aurora DB cluster or DB instance is modified only while
 // available, keeps its engine version, and a cluster with the Data API
@@ -256,10 +263,14 @@ func (q *request) auroraUpdating(tx *sql.Tx, r row) error {
 }
 
 // auroraClusterDeletable is the CheckInUse hook of DeleteDBCluster: a
-// tracked Aurora DB cluster is deleted only without DB instances, and its
-// local SQL data goes with it in the same transaction.
+// tracked Aurora DB cluster is deleted only without DB instances. In the same
+// transaction the final snapshot is stored and the local SQL data of the
+// cluster goes with it.
 func auroraClusterDeletable(q *request, tx querier, cluster row) error {
 	if !auroraTracked(cluster.Document) {
+		if _, final := q.input["FinalDBSnapshotIdentifier"]; final {
+			return invalid("The simulator takes a final snapshot only of an Aurora, docdb or neptune cluster created by this release: omit FinalDBSnapshotIdentifier and set SkipFinalSnapshot to true.")
+		}
 		return nil
 	}
 	if _, err := auroraStatus(cluster.Document, q.now()); err != nil {
@@ -276,6 +287,9 @@ func auroraClusterDeletable(q *request, tx querier, cluster row) error {
 	if !ok {
 		return errors.New("an Aurora DB cluster delete needs its write transaction")
 	}
+	if err := q.rdsFinalClusterSnapshot(write, cluster); err != nil {
+		return err
+	}
 	return auroraDropData(write, cluster.Seq)
 }
 
@@ -286,7 +300,7 @@ func auroraSnapshotDeletable(q *request, _ querier, snapshot row) error {
 		return err
 	}
 	if status != "available" {
-		return &fault{kind: "conflict", code: "InvalidDBClusterSnapshotStateFault", message: fmt.Sprintf("The DB cluster snapshot %s is %s; it can be deleted only while available.", snapshot.Name, status)}
+		return auroraSnapshotState("The DB cluster snapshot %s is %s; it can be deleted only while available.", snapshot.Name, status)
 	}
 	return nil
 }
@@ -337,19 +351,6 @@ func (q *request) auroraView(res *Resource, r row, doc map[string]any) {
 	}
 }
 
-// rdsCreateClusterSnapshot serves CreateDBClusterSnapshot for the two DB
-// cluster lifecycles of the shared RDS API: an Aurora DB cluster takes the
-// Aurora rules and any other cluster the DocumentDB rules, which refuse a
-// cluster outside that lifecycle. Both authorize the cluster and the snapshot
-// before they read anything, so a denied caller learns nothing either way.
-func rdsCreateClusterSnapshot(q *request) (map[string]any, error) {
-	name, _ := q.input["DBClusterIdentifier"].(string)
-	if cluster, err := findBy(q.readStore(), "rds", q.region, "dbCluster", "", name, "name"); err == nil && auroraEngine(cluster.Document) {
-		return auroraCreateSnapshot(q)
-	}
-	return docdbCreateSnapshot(q)
-}
-
 // rdsClusterSnapshotDeletable is the CheckInUse of DeleteDBClusterSnapshot:
 // each lifecycle requires its snapshot to be available.
 func rdsClusterSnapshotDeletable(q *request, tx querier, snapshot row) error {
@@ -359,97 +360,13 @@ func rdsClusterSnapshotDeletable(q *request, tx querier, snapshot row) error {
 	return docdbSnapshotDeletable(q, tx, snapshot)
 }
 
-// auroraCreateSnapshot serves CreateDBClusterSnapshot for an available
-// tracked Aurora DB cluster. The snapshot stores the cluster's configuration;
-// it holds no SQL data and nothing can be restored from it.
-func auroraCreateSnapshot(q *request) (map[string]any, error) {
-	name, _ := q.input["DBClusterSnapshotIdentifier"].(string)
-	clusterName, _ := q.input["DBClusterIdentifier"].(string)
-	res := q.b.spec.resource("dbClusterSnapshot")
-	clusterARN := q.formatARN(q.b.spec.resource("dbCluster"), clusterName, clusterName, nil)
-	arn := q.formatARN(res, name, name, nil)
-	if err := q.authorize(clusterARN); err != nil {
-		return nil, err
-	}
-	if err := q.authorize(arn); err != nil {
-		return nil, err
-	}
-	tags := map[string]string{}
-	if value, ok := q.input["Tags"]; ok {
-		tags = q.tagsFrom(q.b.model.shape(q.official.Input).Members["Tags"].Shape, value)
-		if len(tags) > 0 {
-			if err := q.authorizeAction("rds:AddTagsToResource", arn); err != nil {
-				return nil, err
-			}
-		}
-	}
-	if len(tags) > maxTagsPerResource {
-		return nil, &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", maxTagsPerResource)}
-	}
-	now := q.now()
-	r := row{Service: "rds", Region: q.region, Kind: res.Kind, ID: name, Name: name, ARN: arn, Tags: tags}
-	err := q.commit(func(tx *sql.Tx) error {
-		cluster, err := findBy(tx, "rds", q.region, "dbCluster", "", clusterName, "name")
-		if errors.Is(err, sql.ErrNoRows) {
-			return auroraClusterMissing(clusterName)
-		}
-		if err != nil {
-			return err
-		}
-		if !auroraTracked(cluster.Document) || !auroraEngine(cluster.Document) {
-			return auroraClusterState("The DB cluster %s is creating: the simulator snapshots only available Aurora DB clusters created by this release.", clusterName)
-		}
-		status, err := auroraStatus(cluster.Document, now)
-		if err != nil {
-			return err
-		}
-		if status != "available" {
-			return auroraClusterState("The DB cluster %s is %s; a snapshot needs an available cluster.", clusterName, status)
-		}
-		if _, err := findBy(tx, "rds", q.region, res.Kind, "", name, "name"); err == nil {
-			return &fault{kind: "conflict", code: "DBClusterSnapshotAlreadyExistsFault", message: fmt.Sprintf("Cannot create the snapshot because a snapshot with the identifier %s already exists.", name)}
-		} else if !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		var count int
-		if err := tx.QueryRow("SELECT count(*) FROM aws_catalog_resources WHERE service='rds' AND region=? AND kind=?", q.region, res.Kind).Scan(&count); err != nil {
-			return err
-		}
-		if count >= auroraSnapshotLimit {
-			return &fault{kind: "limit", code: "SnapshotQuotaExceededFault", message: fmt.Sprintf("A Region holds at most %d manual DB cluster snapshots.", auroraSnapshotLimit)}
-		}
-		doc := map[string]any{"DBClusterSnapshotIdentifier": name, "DBClusterIdentifier": clusterName, "DBClusterSnapshotArn": arn,
-			"SnapshotCreateTime": now.Format(time.RFC3339Nano), "SnapshotType": "manual", "Status": "creating", auroraSince: now.Format(time.RFC3339Nano)}
-		for _, member := range []string{"Engine", "EngineMode", "EngineVersion", "MasterUsername", "ClusterCreateTime", "StorageEncrypted", "KmsKeyId",
-			"IAMDatabaseAuthenticationEnabled", "StorageType", "AllocatedStorage", "LicenseModel"} {
-			if value, ok := cluster.Document[member]; ok {
-				doc[member] = value
-			}
-		}
-		r.Document = doc
-		seq, err := nextSeq(tx)
-		if err != nil {
-			return err
-		}
-		r.Seq = seq
-		return insertRow(tx, r)
-	})
-	if err != nil {
-		return nil, err
-	}
-	r.Generation = 1
-	enc := &encoder{model: q.b.model, protocol: q.b.model.Metadata.Protocol}
-	value, _ := enc.project(res.Shape, q.responseDocument(res, r, res.Shape), 0)
-	return map[string]any{"DBClusterSnapshot": value}, nil
-}
-
 // auroraAuthorizeCreate checks rds:CreateDBInstance on the DB cluster an
 // Aurora or Neptune DB instance joins as well, since the service authorization
 // reference lists the cluster resource type for CreateDBInstance. A restore
 // with tags depends on rds:AddTagsToResource there. Both run with the other
 // create checks, before anything is read.
 func (q *request) auroraAuthorizeCreate(r row) error {
-	if q.op.Name == "RestoreDBInstanceFromDBSnapshot" && len(r.Tags) > 0 {
+	if (q.op.Name == "RestoreDBInstanceFromDBSnapshot" || q.op.Name == "RestoreDBClusterFromSnapshot") && len(r.Tags) > 0 {
 		return q.authorizeAction("rds:AddTagsToResource", r.ARN)
 	}
 	if r.Service != "rds" || r.Kind != "dbInstance" || !auroraEngine(r.Document) && docdbEngine(r.Document) != "neptune" {

@@ -62,7 +62,9 @@ dt{color:#323130}dd{overflow-wrap:anywhere;color:#201f1e}dd .hash{font:12px/1.55
 .access summary{cursor:pointer;color:#005da6;font-size:14px}
 .access input{border:0;border-bottom:1px solid #666;width:100%;background:#fff;color:inherit;padding:8px 0;font:inherit;margin-top:4px}
 .access input:focus{outline:none;border-color:#0067b8;box-shadow:0 1px #0067b8}
+.member{border-top:1px solid var(--rule);margin-top:24px;padding-top:16px}.member label{font-size:14px}
 .access small{display:block;font-size:12px;color:#605e5c;margin-top:5px}
+.access code{display:block;font-size:12px;background:#f3f2f1;padding:8px;margin-top:5px;overflow-wrap:anywhere;user-select:all}
 .actions{display:flex;justify-content:flex-end;margin-top:22px}
 .support{margin-top:20px;display:flex;align-items:center;gap:13px;color:#1b1b1b;padding:12px 44px}
 .support:hover{background:#e5e5e5;text-decoration:none}.support svg{width:20px;height:20px}
@@ -160,19 +162,47 @@ dl{grid-template-columns:1fr;gap:2px}dt{font-weight:600;margin-top:7px}dd{margin
 <div class="sheet">
 <div class="identity">{{template "lock"}}合成 Entra ID</div>
 {{if eq .Page "login"}}
-<h1>サインイン</h1>
-<div class="account">{{template "user"}}<div><b>テスト ユーザー</b><small><code>tenant-{{.TenantID}}.entra.invalid</code></small></div></div>
+<h1>{{if eq .Step "passwd"}}パスワードの入力{{else if eq .Step "otc"}}コードの入力{{else}}サインイン{{end}}</h1>
+<div class="account">{{template "user"}}<div><b>テスト ユーザー</b><small><code>{{if .Step}}{{.Account}}{{else}}tenant-{{.TenantID}}.entra.invalid{{end}}</code></small></div></div>
 {{if .Name}}<p class="note">アプリ　<code data-setting="name">{{.Name}}</code></p>{{else if .Application}}<p class="note">接続先　<code>{{.Application}}</code></p>{{end}}
-{{if .Retry}}<p role="alert">コードが違います。サインインのたびにコードは変わります。ファイルを読み直してください。</p>{{end}}
+{{if eq .Wrong "code"}}<p role="alert">コードが違います。サインインのたびにコードは変わります。ファイルを読み直してください。</p>
+{{else if eq .Wrong "loginfmt"}}<p role="alert">このメールアドレスのユーザーはいません。</p>
+{{else if eq .Wrong "passwd"}}<p role="alert">パスワードが違います。</p>
+{{else if eq .Wrong "otc"}}<p role="alert">認証アプリのコードが違います。</p>{{end}}
+{{if .Step}}
+<form method="post" action="{{.SSO}}" autocomplete="off">
+<input type="hidden" name="flow" value="{{.Flow}}">
+<div class="access">
+{{if eq .Step "passwd"}}<input name="passwd" aria-label="パスワード" type="password" maxlength="128" autocomplete="off" required>
+<small>テスト ユーザーのパスワードです。実際のパスワードは入力しないでください。</small>
+{{else}}<input name="otc" aria-label="認証アプリのコード" type="text" inputmode="numeric" maxlength="6" minlength="6" pattern="[0-9]{6}" autocomplete="off" required>
+<small>認証アプリに表示された 6 桁のコードです。</small>{{end}}
+</div>
+<div class="actions"><input class="submit" type="submit" value="{{if eq .Step "passwd"}}サインイン{{else}}検証{{end}}"></div>
+</form>
+{{else}}
 <form method="post" action="{{.SSO}}" autocomplete="off">
 <input type="hidden" name="flow" value="{{.Flow}}">
 <details class="access" open>
 <summary>テスト用の使い捨てコード</summary>
-<input id="code" name="code" aria-label="One-time synthetic login code" type="password" maxlength="43" minlength="43" pattern="[A-Za-z0-9_\-]{43}" autocomplete="off" required>
-<small>実際のパスワードは入力しないでください。{{if .Name}}このフォームは最長 5 分間有効です。{{else}}コードは最長 2 分間有効です。{{end}}</small>
+<input id="code" name="code" aria-label="One-time synthetic login code" type="password" maxlength="43" minlength="43" pattern="[A-Za-z0-9_\-]{43}" title="{{if .CodeCommand}}下のコマンドが表示する 43 文字のコード{{else}}ファイルにある 43 文字のコード{{end}}" autocomplete="off" required>
+{{if .CodeCommand}}<small>コードはこのページを開いた後、ターミナルで次のコマンドを実行すると表示されます。</small>
+<code>{{.CodeCommand}}</code>
+{{end}}<small>実際のパスワードは入力しないでください。{{if .Name}}このフォームは最長 5 分間有効です。{{else}}コードは最長 2 分間有効です。{{end}}</small>
 </details>
 <div class="actions"><button class="submit" type="submit" aria-label="Sign in synthetic identity">サインイン</button></div>
 </form>
+{{if .Account}}
+<form method="post" action="{{.SSO}}" autocomplete="off" class="member">
+<input type="hidden" name="flow" value="{{.Flow}}">
+<div class="access">
+<label for="address">または、テスト ユーザーのメールアドレスとパスワード</label>
+<input id="address" name="loginfmt" type="email" maxlength="254" autocomplete="off" required>
+</div>
+<div class="actions"><input class="submit" type="submit" value="次へ"></div>
+</form>
+{{end}}
+{{end}}
 {{else if eq .Page "denied"}}
 <h1>このアプリにはサインインできません</h1>
 <p>テスト ユーザーが<code>{{.Name}}</code>に割り当てられていないか、アプリの SAML 設定が終わっていません。設定を直してから、アプリからもう一度サインインしてください。</p>

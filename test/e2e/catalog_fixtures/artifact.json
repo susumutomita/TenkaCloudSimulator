@@ -11,8 +11,10 @@
   {"op": "get_report_metadata", "args": {"reportId": "report-ZZZZZZZZZZZZZZZZ"}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "list_customer_agreements", "args": {"maxResults": 5}, "expect": {"customerAgreements#count": 1, "customerAgreements[0].id": "customer-agreement-0000000000000001", "customerAgreements[0].state": "ACTIVE", "customerAgreements[0].awsAccountId": "000000000000"}},
   {"op": "list_reports", "args": {"nextToken": "not-a-token"}, "error": "ValidationException", "status": 400},
-  {"op": "get_term_for_report", "args": {"reportId": "report-AAAAAAAAAAAAAAAA"}, "error": "UnknownOperationException", "status": 501},
-  {"op": "get_report", "args": {"reportId": "report-AAAAAAAAAAAAAAAA", "termToken": "token"}, "error": "UnknownOperationException", "status": 501}
+  {"op": "get_term_for_report", "args": {"reportId": "report-AAAAAAAAAAAAAAAA"}, "expect_download": {"documentPresignedUrl": "Synthetic fixture terms"}, "save": {"term": "termToken"}},
+  {"op": "get_report", "args": {"reportId": "report-AAAAAAAAAAAAAAAA", "termToken": "${term}"}, "expect_download": {"documentPresignedUrl": "Synthetic fixture report content"}},
+  {"op": "get_report", "args": {"reportId": "report-AAAAAAAAAAAAAAAA", "termToken": "token"}, "error": "ValidationException", "status": 400},
+  {"op": "get_term_for_report", "args": {"reportId": "report-BBBBBBBBBBBBBBBB"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [
   {"op": "get_account_settings", "args": {}, "expect": {"accountSettings.notificationSubscriptionStatus": "NOT_SUBSCRIBED"}},
@@ -22,7 +24,8 @@
  ],
  "after_restart": [
   {"op": "get_account_settings", "args": {}, "expect": {"accountSettings.notificationSubscriptionStatus": "SUBSCRIBED"}},
-  {"op": "list_reports", "args": {"maxResults": 2, "nextToken": "${next}"}, "expect": {"reports#count": 1, "reports[0].id": "report-CCCCCCCCCCCCCCCC"}}
+  {"op": "list_reports", "args": {"maxResults": 2, "nextToken": "${next}"}, "expect": {"reports#count": 1, "reports[0].id": "report-CCCCCCCCCCCCCCCC"}},
+  {"op": "get_report", "args": {"reportId": "report-AAAAAAAAAAAAAAAA", "termToken": "${term}"}, "error": "ValidationException", "status": 400}
  ],
  "cleanup": [
   {"op": "put_account_settings", "args": {"notificationSubscriptionStatus": "NOT_SUBSCRIBED"}}

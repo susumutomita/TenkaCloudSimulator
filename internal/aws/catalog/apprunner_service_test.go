@@ -3,25 +3,50 @@ package catalog
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	pythonruntime "github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
 )
 
-const arImage = "public.ecr.aws/example/web:1"
+const arImage = "public.ecr.aws/docker/library/python:3.12"
 
 func arSource() map[string]any {
-	return map[string]any{"ImageRepository": map[string]any{"ImageIdentifier": arImage, "ImageRepositoryType": "ECR_PUBLIC"}}
+	return map[string]any{"ImageRepository": map[string]any{"ImageIdentifier": arImage, "ImageRepositoryType": "ECR_PUBLIC", "ImageConfiguration": map[string]any{"StartCommand": "python3 -c 'serve()'"}}}
+}
+
+// arServer stands for the interpreter: visit is what the server program does.
+type arServer struct {
+	visit func(context.Context, pythonruntime.Invocation) (pythonruntime.Served, error)
+}
+
+func (s *arServer) Run(ctx context.Context, in pythonruntime.Invocation) (pythonruntime.Result, error) {
+	if err := in.Begin(); err != nil {
+		return pythonruntime.Result{}, err
+	}
+	served, err := s.visit(ctx, in)
+	payload, _ := json.Marshal(served)
+	return pythonruntime.Result{Payload: payload, Logs: "printed\n"}, err
 }
 
 type arHarness struct {
 	*harness
+	server *arServer
 }
 
-func newAppRunnerHarness(t *testing.T) arHarness { return arHarness{newHarness(t, appRunner)} }
+// newAppRunnerHarness has services that are healthy.
+func newAppRunnerHarness(t *testing.T) arHarness {
+	h := arHarness{newHarness(t, appRunner), &arServer{func(context.Context, pythonruntime.Invocation) (pythonruntime.Served, error) {
+		return pythonruntime.Served{Healthy: true}, nil
+	}}}
+	h.engine.cfg.ContainerPython = func(context.Context) (ContainerRunner, error) { return h.server, nil }
+	return h
+}
 
 func (h arHarness) call(op string, input map[string]any) reply {
 	h.t.Helper()
@@ -57,7 +82,17 @@ func (h arHarness) status(arn string) string {
 	return str(h.must(h.call("DescribeService", map[string]any{"ServiceArn": arn}))["Service"].(map[string]any)["Status"])
 }
 
-func (h arHarness) settle() { h.now = h.now.Add(appRunnerWindow + time.Second) }
+// settle ends all operations: the worker the deployments, the clock the others.
+func (h arHarness) settle() {
+	h.t.Helper()
+	h.now = h.now.Add(appRunnerWindow + time.Second)
+	for worked := true; worked; {
+		var err error
+		if worked, err = h.engine.deployAppRunner(h.t.Context()); err != nil {
+			h.t.Fatal(err)
+		}
+	}
+}
 
 func (h arHarness) rows() string {
 	h.t.Helper()
@@ -117,7 +152,7 @@ func TestAppRunnerServiceLifecycleOverTheWire(t *testing.T) {
 
 	h.settle()
 	if h.status(arn) != "RUNNING" {
-		t.Fatal("the service must run after the window")
+		t.Fatal("the service must run after its health check")
 	}
 	described := h.must(h.call("DescribeService", map[string]any{"ServiceArn": arn}))["Service"].(map[string]any)
 	if described["UpdatedAt"] == described["CreatedAt"] {
@@ -154,7 +189,7 @@ func TestAppRunnerServiceLifecycleOverTheWire(t *testing.T) {
 	updated := h.must(h.call("UpdateService", map[string]any{"ServiceArn": arn,
 		"InstanceConfiguration":    map[string]any{"Cpu": "1024", "Memory": "3072"},
 		"HealthCheckConfiguration": map[string]any{"Protocol": "HTTP", "Path": "/health", "Interval": 10},
-		"SourceConfiguration":      map[string]any{"AutoDeploymentsEnabled": true, "ImageRepository": map[string]any{"ImageIdentifier": arImage, "ImageRepositoryType": "ECR_PUBLIC", "ImageConfiguration": map[string]any{"Port": "3000"}}},
+		"SourceConfiguration":      map[string]any{"AutoDeploymentsEnabled": true, "ImageRepository": map[string]any{"ImageIdentifier": arImage, "ImageRepositoryType": "ECR_PUBLIC", "ImageConfiguration": map[string]any{"Port": "3000", "StartCommand": "python3 -c 'serve()'"}}},
 	}))["Service"].(map[string]any)
 	if updated["InstanceConfiguration"].(map[string]any)["Memory"] != "3072" || updated["HealthCheckConfiguration"].(map[string]any)["Path"] != "/health" ||
 		updated["SourceConfiguration"].(map[string]any)["ImageRepository"].(map[string]any)["ImageConfiguration"].(map[string]any)["Port"] != "3000" || updated["Status"] != "OPERATION_IN_PROGRESS" {
@@ -502,9 +537,11 @@ func TestAppRunnerConfigurationsAreReferencedAndProtected(t *testing.T) {
 	// An update moves the association: the old configuration becomes free.
 	other := str(h.must(h.call("CreateAutoScalingConfiguration", map[string]any{"AutoScalingConfigurationName": "scale-b"}))["AutoScalingConfiguration"].(map[string]any)["AutoScalingConfigurationArn"])
 	h.must(h.call("UpdateService", map[string]any{"ServiceArn": arn, "AutoScalingConfigurationArn": other}))
+	// Until the update has succeeded, the live version uses the old one.
+	expect(t, h.call("DeleteAutoScalingConfiguration", map[string]any{"AutoScalingConfigurationArn": scalingARN}), 400, "InvalidRequestException")
+	h.settle()
 	h.must(h.call("DeleteAutoScalingConfiguration", map[string]any{"AutoScalingConfigurationArn": scalingARN}))
 	// Deleting the service frees the others only after its deletion finished.
-	h.settle()
 	h.must(h.call("DeleteService", map[string]any{"ServiceArn": arn}))
 	expect(t, h.call("DeleteVpcConnector", map[string]any{"VpcConnectorArn": connector}), 400, "InvalidRequestException")
 	h.settle()
@@ -560,14 +597,16 @@ func TestAppRunnerStatePersistsAcrossRestart(t *testing.T) {
 		h.engine = engine
 	}
 	reopen()
-	if h.status(arn) != "OPERATION_IN_PROGRESS" {
-		t.Fatal("the window must continue across a restart")
-	}
-	// Time keeps counting while the engine is down: the clock decides, no goroutine does.
+	// However long the simulator is down, only a health check ends a deployment.
 	h.now = h.now.Add(time.Hour)
 	reopen()
+	if h.status(arn) != "OPERATION_IN_PROGRESS" {
+		t.Fatal("a service without a health check does not run")
+	}
+	h.settle()
+	reopen()
 	if h.status(arn) != "RUNNING" {
-		t.Fatal("expected RUNNING after the window")
+		t.Fatal("expected RUNNING after the health check")
 	}
 	h.must(h.call("PauseService", map[string]any{"ServiceArn": arn}))
 	h.now = h.now.Add(24 * time.Hour * 400)
@@ -576,7 +615,7 @@ func TestAppRunnerStatePersistsAcrossRestart(t *testing.T) {
 		t.Fatal("a paused service stays paused however long the clock runs")
 	}
 	h.must(h.call("ResumeService", map[string]any{"ServiceArn": arn}))
-	h.now = h.now.Add(48 * time.Hour)
+	h.settle()
 	if h.status(arn) != "RUNNING" {
 		t.Fatal("a second period behaves like the first")
 	}
@@ -746,12 +785,14 @@ func TestAppRunnerReferencesStayInTheirRegionAndTheWindowEndsExactly(t *testing.
 		t.Fatal("a refused reference changed state")
 	}
 	arn, _ := h.service("window")
+	h.settle()
+	h.must(h.call("PauseService", map[string]any{"ServiceArn": arn}))
 	h.now = h.now.Add(appRunnerWindow - time.Millisecond)
 	if h.status(arn) != "OPERATION_IN_PROGRESS" {
 		t.Fatal("one millisecond before the end the operation is still running")
 	}
 	h.now = h.now.Add(time.Millisecond)
-	if h.status(arn) != "RUNNING" {
+	if h.status(arn) != "PAUSED" {
 		t.Fatal("at exactly the end of the window the operation has succeeded")
 	}
 }

@@ -55,5 +55,8 @@ test('lists of flat structures read as tables; text filters scalar values', () =
 
 test('the catalog view keeps no per-service label tables', () => {
   const source = fs.readFileSync(new URL('../src/catalog.jsx', import.meta.url), 'utf8');
-  for (const model of ['rds', 'elasticache', 'redshift', 'amplify', 'ecr']) assert.ok(!new RegExp(`['"]${model}['"]`).test(source), model);
+  // A service may have its own panel (service.model==='rds'), but its names come from the catalog, never from a table keyed by the service.
+  const table = model => new RegExp(`[{,]\\s*['"]?${model}['"]?\\s*:`);
+  assert.ok(table('rds').test("const labels={ecr:'ECR', 'rds': 'RDS'}"));
+  for (const model of ['rds', 'elasticache', 'redshift', 'amplify', 'ecr']) assert.ok(!table(model).test(source), model);
 });

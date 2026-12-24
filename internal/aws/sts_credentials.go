@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 )
 
 // SDKIdentity is established only by verified local SigV4 credentials. These
@@ -86,6 +87,21 @@ func (g *Gateway) sdkDecision(r *http.Request, principal, action, resource strin
 	return g.Identities.DecisionContext(r.Context(), principal, action, resource)
 }
 
+// SessionDecision decides for handlers that know only a principal name, such as
+// the catalog services. A verified role session keeps the policy that was read
+// together with its role generation, so a role that is replaced under the same
+// name while the request runs cannot decide it.
+func SessionDecision(identities *core.Identities) func(ctx context.Context, principal, action, resource string) (string, error) {
+	return func(ctx context.Context, principal, action, resource string) (string, error) {
+		if caller, ok := SDKIdentityFromContext(ctx); ok && caller.Principal == principal {
+			if policy, ok := SDKPolicyFromContext(ctx); ok {
+				return core.Evaluate(policy, action, resource), nil
+			}
+		}
+		return identities.DecisionContext(ctx, principal, action, resource)
+	}
+}
+
 func STSAuthorityFromContext(ctx context.Context) (*STSAuthority, bool) {
 	a, ok := ctx.Value(stsAuthorityContextKey{}).(*STSAuthority)
 	return a, ok && a != nil
@@ -151,8 +167,65 @@ func (a *STSAuthority) IssueContext(ctx context.Context, input STSSessionRequest
 	return credentials, nil
 }
 
+// lookup returns the live session of a local access key, or the operator's own
+// credentials, when token is the session token that belongs to the key.
+func (a *STSAuthority) lookup(key, token string) (sdkSession, time.Time, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := a.now()
+	if key == "TCSIMOPERATOR" {
+		if token != "" {
+			return sdkSession{}, now, fmt.Errorf("operator credentials cannot carry a session token")
+		}
+		// A synthetic operator account is deliberately distinct from the fixed local
+		// resource account, matching the host's cross-account deployment boundary.
+		return sdkSession{credentials: STSCredentials{SecretAccessKey: a.operator}, identity: SDKIdentity{Principal: core.Administrator, ARN: "arn:aws:iam::999999999999:root", Account: "999999999999", UserID: core.Administrator}}, now, nil
+	}
+	session, ok := a.sessions[key]
+	if !ok || !now.Before(session.credentials.Expiration) {
+		delete(a.sessions, key)
+		return sdkSession{}, now, fmt.Errorf("invalid or expired local AWS credentials")
+	}
+	if subtle.ConstantTimeCompare([]byte(token), []byte(session.credentials.SessionToken)) != 1 {
+		return sdkSession{}, now, fmt.Errorf("invalid local session token")
+	}
+	return session, now, nil
+}
+
+// AuthenticateMQTT verifies the query signature of an MQTT over WebSocket
+// upgrade, the one request AWS documents a presigned URL for that this
+// simulator accepts. The connection outlives the request, so its context
+// carries the check that repeats expiry, role generation and policy.
+func (a *STSAuthority) AuthenticateMQTT(r *http.Request) (*http.Request, SDKIdentity, error) {
+	signature, query, err := parseMQTTSignature(r)
+	if err != nil {
+		return nil, SDKIdentity{}, err
+	}
+	session, now, err := a.lookup(signature.key, query.Get("X-Amz-Security-Token"))
+	if err != nil {
+		return nil, SDKIdentity{}, err
+	}
+	if err := verifyMQTTSignature(r, signature, query, session.credentials.SecretAccessKey, now); err != nil {
+		return nil, SDKIdentity{}, err
+	}
+	live := func(ctx context.Context) (context.Context, error) { return ctx, nil }
+	if signature.key != "TCSIMOPERATOR" {
+		caller := ssmSessionCaller{authority: a, key: signature.key, identity: session.identity}
+		live = func(ctx context.Context) (context.Context, error) {
+			policy, err := caller.snapshot(ctx)
+			return context.WithValue(ctx, sdkPolicyContextKey{}, policy), err
+		}
+	}
+	ctx, err := live(context.WithValue(r.Context(), sdkIdentityContextKey{}, session.identity))
+	if err != nil {
+		return nil, SDKIdentity{}, err
+	}
+	return r.Clone(provider.WithLiveCredential(ctx, live)), session.identity, nil
+}
+
 // Authenticate verifies a header-signed native request, then binds its immutable
-// credential identity. Query/presigned authentication is intentionally refused.
+// credential identity. Query/presigned authentication is intentionally refused;
+// AuthenticateMQTT holds the one exception.
 // The returned cloned request omits the now-verified session token so legacy
 // service adapters cannot misinterpret it as an unverified real AWS credential.
 func (a *STSAuthority) Authenticate(r *http.Request) (*http.Request, SDKIdentity, error) {
@@ -164,33 +237,12 @@ func (a *STSAuthority) AuthenticateRouted(r *http.Request, routes *ServiceRoutes
 	if err != nil {
 		return nil, SDKIdentity{}, err
 	}
-	a.mu.Lock()
-	now := a.now()
-	secret := a.operator
-	// A synthetic operator account is deliberately distinct from the fixed local
-	// resource account, matching the host's cross-account deployment boundary.
-	identity := SDKIdentity{Principal: core.Administrator, ARN: "arn:aws:iam::999999999999:root", Account: "999999999999", UserID: core.Administrator}
-	var validate func(context.Context) error
-	var snapshot func(context.Context) (core.Policy, error)
-	if signature.key != "TCSIMOPERATOR" {
-		session, ok := a.sessions[signature.key]
-		if !ok || !now.Before(session.credentials.Expiration) {
-			delete(a.sessions, signature.key)
-			a.mu.Unlock()
-			return nil, SDKIdentity{}, fmt.Errorf("invalid or expired local AWS credentials")
-		}
-		if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Amz-Security-Token")), []byte(session.credentials.SessionToken)) != 1 {
-			a.mu.Unlock()
-			return nil, SDKIdentity{}, fmt.Errorf("invalid local session token")
-		}
-		secret, identity, validate = session.credentials.SecretAccessKey, session.identity, session.validate
-		snapshot = session.snapshot
-	} else if r.Header.Get("X-Amz-Security-Token") != "" {
-		a.mu.Unlock()
-		return nil, SDKIdentity{}, fmt.Errorf("operator credentials cannot carry a session token")
+	session, now, err := a.lookup(signature.key, r.Header.Get("X-Amz-Security-Token"))
+	if err != nil {
+		return nil, SDKIdentity{}, err
 	}
-	a.mu.Unlock()
-	if err := verifyRequestSignature(r, signature, secret, now, routes); err != nil {
+	identity, validate, snapshot := session.identity, session.validate, session.snapshot
+	if err := verifyRequestSignature(r, signature, session.credentials.SecretAccessKey, now, routes); err != nil {
 		return nil, SDKIdentity{}, err
 	}
 	if validate != nil {
@@ -200,7 +252,7 @@ func (a *STSAuthority) AuthenticateRouted(r *http.Request, routes *ServiceRoutes
 	}
 	ctx := context.WithValue(r.Context(), stsAuthorityContextKey{}, a)
 	if routes.enabled(signature.service) {
-		if routes.external[signature.service] && signature.key != "TCSIMOPERATOR" {
+		if routes.delegated(signature.service) && signature.key != "TCSIMOPERATOR" {
 			return nil, SDKIdentity{}, fmt.Errorf("local roles cannot be delegated")
 		}
 		ctx = context.WithValue(ctx, routedSignatureKey{}, signature)

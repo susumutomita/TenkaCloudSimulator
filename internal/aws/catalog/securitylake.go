@@ -17,10 +17,9 @@ import (
 // (data-lake/default) is already the ARN of the exception subscription row in
 // the shared catalog table, so the data lake cannot be stored there.
 //
-// Nothing here collects, stores or serves security records: no Amazon S3
-// bucket, Glue database, crawler or table, Lake Formation grant, IAM role,
-// RAM share or notification endpoint is created. The tables hold exactly the
-// configuration the API reads back.
+// securitylake_records.go writes the records the simulator has to the data
+// lake's bucket, and securitylake_access.go gives subscribers their access. No
+// Glue database, crawler or table, Lake Formation grant or RAM share is created.
 const slSchema = `
 CREATE TABLE IF NOT EXISTS aws_securitylake_lakes(region TEXT PRIMARY KEY, document TEXT NOT NULL, tags TEXT NOT NULL, created TEXT NOT NULL, updated TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS aws_securitylake_aws_sources(region TEXT NOT NULL, source TEXT NOT NULL, account TEXT NOT NULL, version TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY(region, source, account));
@@ -60,7 +59,7 @@ var slVersions = map[string][]string{
 }
 
 func (e *Engine) initSecurityLake() error {
-	_, err := e.store.db.Exec(slSchema)
+	_, err := e.store.db.Exec(slSchema + slCollectionSchema)
 	return err
 }
 

@@ -8,17 +8,20 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import SelectableTable from './selectable-table.jsx';
-import {applicationVersions, createInput, deleteApplication, flinkCall, flinkPages, flinkRuntimes, updateRole, updateRuntime, upgradeTargets, validApplicationName, validRole} from './flink-applications.mjs';
+import {applicationVersions, createInput, deleteApplication, flinkCall, flinkPages, flinkRuntimes, lastStart, takesCode, updateRole, updateRuntime, upgradeTargets, validApplicationName, validRole} from './flink-applications.mjs';
 
-// Applications, their versions and the execution role of one application.
+// Applications, their versions, and the execution role and last start of one.
 // The list follows every NextToken the API returns.
 export default function FlinkApplications({region, request, t}) {
   const [applications, setApplications] = useState(null);
   const [versions, setVersions] = useState([]);
+  const [start, setStart] = useState('');
   const [selected, setSelected] = useState(null);
   const [name, setName] = useState('');
   const [runtime, setRuntime] = useState(flinkRuntimes[0]);
   const [role, setRole] = useState('');
+  const [bucket, setBucket] = useState('');
+  const [codeKey, setCodeKey] = useState('');
   const [newRole, setNewRole] = useState('');
   const [target, setTarget] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -44,18 +47,20 @@ export default function FlinkApplications({region, request, t}) {
     const current = keep && items.find(item => item.ApplicationName === keep);
     setSelected(current ? current.ApplicationName : null);
     setVersions(current ? await applicationVersions(request, region, current, signal) : []);
+    setStart(current ? await lastStart(request, region, current, signal) : '');
   }, [request, region]);
   useEffect(() => {run(signal => refresh(signal, null));}, [run, refresh]);
   const choose = item => run(async signal => {
-    setSelected(item.ApplicationName); setTarget(null);
+    setSelected(item.ApplicationName); setTarget(null); setStart('');
     setVersions(await applicationVersions(request, region, item, signal));
+    setStart(await lastStart(request, region, item, signal));
   });
   const current = applications?.find(item => item.ApplicationName === selected);
   const targets = upgradeTargets(current?.RuntimeEnvironment);
   const chosenTarget = targets.includes(target) ? target : null;
   return <SpaceBetween size="l">
     <Container header={<Header variant="h2" counter={applications ? '(' + applications.length + ')' : undefined}
-      description={t('Stored records only: no Flink job runs, so every application stays READY and Start, Stop and snapshots are not served. A READY Flink application can be upgraded to another Flink runtime in place.', '保存されたレコードのみです。Flink ジョブは動作しないため、アプリケーションは常に READY で、開始・停止・スナップショットは提供されません。READY の Flink アプリケーションは別の Flink ランタイムへインプレースでアップグレードできます。')}>
+      description={t('The simulator has no Apache Flink engine: a start is checked and then fails with its reason, the application stays READY, and there is nothing to stop or to take a snapshot of. A READY Flink application can be upgraded to another Flink runtime in place.', 'シミュレーターには Apache Flink エンジンがありません。開始は検査のあと理由つきで失敗し、アプリケーションは READY のままで、停止やスナップショットの対象はありません。READY の Flink アプリケーションは別の Flink ランタイムへインプレースでアップグレードできます。')}>
       {t('Flink applications', 'Flink アプリケーション')}</Header>}>
       <SpaceBetween size="m">
         <SelectableTable label={t('Flink applications', 'Flink アプリケーション')} rowName={item => item.ApplicationName}
@@ -68,6 +73,7 @@ export default function FlinkApplications({region, request, t}) {
             {id: 'version', header: t('Version', 'バージョン'), minWidth: 90, cell: item => item.ApplicationVersionId}]}/>
         {current && <SpaceBetween size="s">
           <div>{t('Versions of ', 'バージョン: ')}{current.ApplicationName}: {versions.map(v => v.ApplicationVersionId).join(', ') || '-'}</div>
+          <div style={{overflowWrap: 'anywhere'}}>{t('Last start: ', '最後の開始: ')}{start || '-'}</div>
           <FormField label={t('New execution role ARN (creates a new version)', '新しい実行ロール ARN（新しいバージョンを作成）')}
             errorText={newRole && !validRole(newRole) ? t('Enter an ARN.', 'ARN を入力してください。') : undefined}>
             <Input value={newRole} disabled={busy} onChange={e => setNewRole(e.detail.value)}/></FormField>
@@ -77,6 +83,9 @@ export default function FlinkApplications({region, request, t}) {
               placeholder={t('Choose a runtime', 'ランタイムを選択')} options={targets.map(value => ({value, label: value}))}
               onChange={e => setTarget(e.detail.selectedOption.value)}/></FormField>
           <SpaceBetween direction="horizontal" size="xs">
+            <Button disabled={busy} onClick={() => run(async signal => {
+              await flinkCall(request, region, 'StartApplication', {ApplicationName: current.ApplicationName}, signal);
+              await refresh(signal, current.ApplicationName);})}>{t('Start application', 'アプリケーションを開始')}</Button>
             <Button disabled={busy || !validRole(newRole)} onClick={() => run(async signal => {
               await updateRole(request, region, current.ApplicationName, newRole, signal); setNewRole('');
               await refresh(signal, current.ApplicationName); return t('Version created', 'バージョンを作成しました');})}>{t('Update role', 'ロールを更新')}</Button>
@@ -92,8 +101,8 @@ export default function FlinkApplications({region, request, t}) {
     </Container>
     <Container header={<Header variant="h2">{t('Create application', 'アプリケーションを作成')}</Header>}>
       <form onSubmit={e => {e.preventDefault(); run(async signal => {
-        await flinkCall(request, region, 'CreateApplication', createInput(name, runtime, role), signal);
-        setName(''); setRole(''); await refresh(signal, null); return t('Application created', 'アプリケーションを作成しました');});}}>
+        await flinkCall(request, region, 'CreateApplication', createInput(name, runtime, role, bucket, codeKey), signal);
+        setName(''); setRole(''); setBucket(''); setCodeKey(''); await refresh(signal, null); return t('Application created', 'アプリケーションを作成しました');});}}>
         <SpaceBetween size="m">
           <FormField label={t('Application name', 'アプリケーション名')} errorText={name && !validApplicationName(name) ? t('Use 1 to 128 letters, digits, underscores, periods or hyphens.', '英数字、アンダースコア、ピリオド、ハイフンで 1〜128 文字にしてください。') : undefined}>
             <Input value={name} disabled={busy} onChange={e => setName(e.detail.value)}/></FormField>
@@ -101,7 +110,13 @@ export default function FlinkApplications({region, request, t}) {
             options={flinkRuntimes.map(value => ({value, label: value}))} onChange={e => setRuntime(e.detail.selectedOption.value)}/></FormField>
           <FormField label={t('Service execution role ARN', 'サービス実行ロール ARN')} errorText={role && !validRole(role) ? t('Enter an ARN.', 'ARN を入力してください。') : undefined}>
             <Input value={role} disabled={busy} onChange={e => setRole(e.detail.value)}/></FormField>
-          <Button formAction="submit" variant="primary" disabled={busy || !validApplicationName(name) || !validRole(role)}>{t('Create application', 'アプリケーションを作成')}</Button>
+          {takesCode(runtime) && <SpaceBetween size="m">
+            <FormField label={t('Code bucket - optional', 'コードのバケット - 省略可能')} description={t('The execution role must allow s3:GetObject on the object.', '実行ロールに、オブジェクトの s3:GetObject の許可が必要です。')}>
+              <Input value={bucket} disabled={busy} onChange={e => setBucket(e.detail.value)}/></FormField>
+            <FormField label={t('Code object key (ZIP or JAR) - optional', 'コードのオブジェクトキー（ZIP または JAR） - 省略可能')}>
+              <Input value={codeKey} disabled={busy} onChange={e => setCodeKey(e.detail.value)}/></FormField>
+          </SpaceBetween>}
+          <Button formAction="submit" variant="primary" disabled={busy || !validApplicationName(name) || !validRole(role) || takesCode(runtime) && !bucket !== !codeKey}>{t('Create application', 'アプリケーションを作成')}</Button>
         </SpaceBetween>
       </form>
     </Container>
