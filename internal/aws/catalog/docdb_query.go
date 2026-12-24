@@ -582,10 +582,19 @@ func docdbSortOf(d bsonD) (*docdbSort, error) {
 			return nil, docdbFail(docdbUnsupported, "Feature not supported: sort by '%.128s' with an operator", e.name)
 		}
 		sign, ok := bsonWhole(e.value)
-		if !ok || sign != 1 && sign != -1 || e.name == "" {
+		if !ok || sign != 1 && sign != -1 {
 			return nil, docdbFail(15975, "$sort key ordering must be 1 (for ascending) or -1 (for descending)")
 		}
-		s.paths, s.signs = append(s.paths, strings.Split(e.name, ".")), append(s.signs, int(sign))
+		path := strings.Split(e.name, ".")
+		switch {
+		case e.name == "":
+			return nil, docdbFail(40352, "FieldPath cannot be constructed with empty string")
+		case path[len(path)-1] == "":
+			return nil, docdbFail(40353, "FieldPath must not end with a '.'.")
+		case slices.Contains(path, ""):
+			return nil, docdbFail(15998, "FieldPath field names may not be empty strings.")
+		}
+		s.paths, s.signs = append(s.paths, path), append(s.signs, int(sign))
 	}
 	return s, nil
 }
@@ -833,40 +842,57 @@ func (s *docdbShape) inside(w *docdbWork, root bsonD, value any) any {
 }
 
 // docdbSeed takes the equality conditions of a filter as the first fields of
-// the document that an upsert inserts.
-func docdbSeed(w *docdbWork, seed *bsonD, filter bsonD) error {
+// the document that an upsert inserts. A replacement takes only the _id.
+func docdbSeed(w *docdbWork, seed *bsonD, filter bsonD, replaces bool) error {
 	for _, e := range filter {
-		if e.name == "$and" {
-			for _, item := range e.value.([]any) {
-				if err := docdbSeed(w, seed, item.(bsonD)); err != nil {
+		if list, _ := e.value.([]any); e.name == "$and" || e.name == "$or" && len(list) == 1 {
+			for _, item := range list {
+				if err := docdbSeed(w, seed, item.(bsonD), replaces); err != nil {
 					return err
 				}
 			}
 		}
-		if strings.HasPrefix(e.name, "$") {
+		if strings.HasPrefix(e.name, "$") || replaces && !strings.HasPrefix(e.name+".", "_id.") {
 			continue
 		}
-		value := e.value
-		if operators, ok := docdbOperators(value); ok {
-			value = operators.get("$eq")
-		}
-		if _, pattern := value.(bsonRegex); pattern || value == any(bsonNone{}) {
-			continue
-		}
-		next, err := docdbEdit(w, *seed, strings.Split(e.name, "."), true, func(old any) (any, error) {
-			if old != any(bsonNone{}) {
-				return nil, docdbFail(docdbNoSeed, "cannot infer query fields to set, path '%.128s' is matched twice", e.name)
+		for _, value := range docdbEqualities(e.value) {
+			if _, pattern := value.(bsonRegex); pattern {
+				continue
 			}
-			return value, nil
-		})
-		if err != nil {
-			return err
-		}
-		if *seed = next.(bsonD); w.left < 0 {
-			return errDocDBWork
+			next, err := docdbEdit(w, *seed, strings.Split(e.name, "."), true, func(old any) (any, error) {
+				if old != any(bsonNone{}) {
+					return nil, docdbFail(docdbNoSeed, "cannot infer query fields to set, path '%.128s' is matched twice", e.name)
+				}
+				return value, nil
+			})
+			if err != nil {
+				return err
+			}
+			if *seed = next.(bsonD); w.left < 0 {
+				return errDocDBWork
+			}
 		}
 	}
 	return nil
+}
+
+// docdbEqualities returns the values that a condition wants a path to equal.
+func docdbEqualities(condition any) []any {
+	operators, ok := docdbOperators(condition)
+	if !ok {
+		return []any{condition}
+	}
+	var values []any
+	for _, e := range operators {
+		list, _ := e.value.([]any)
+		switch {
+		case e.name == "$eq":
+			values = append(values, e.value)
+		case e.name == "$all" || e.name == "$in" && len(list) == 1:
+			values = append(values, list...)
+		}
+	}
+	return values
 }
 
 // docdbOrder sorts paths as an update applies them: numbers by their value,

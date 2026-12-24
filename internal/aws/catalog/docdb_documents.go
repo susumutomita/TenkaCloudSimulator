@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/rand"
@@ -469,6 +470,14 @@ func (t *docdbTx) collection(name string, create bool) (*docdbCollection, error)
 		if held >= docdbCollections {
 			return nil, docdbFail(docdbFull, "The simulator holds at most %d collections in a cluster.", docdbCollections)
 		}
+		var other string
+		err := t.tx.QueryRow("SELECT db FROM aws_docdb_collections WHERE owner=? AND db=? COLLATE NOCASE AND db<>? LIMIT 1", t.cluster.Seq, t.db, t.db).Scan(&other)
+		if err == nil {
+			return nil, docdbFail(docdbDatabaseCase, "db already exists with different case already have: [%s] trying to create [%s]", other, t.db)
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
 		return c, t.tx.QueryRow("INSERT INTO aws_docdb_collections(owner,db,name) VALUES(?,?,?) RETURNING id", t.cluster.Seq, t.db, name).Scan(&c.id)
 	}
 	if err != nil {
@@ -554,6 +563,8 @@ func (t *docdbTx) scan(c *docdbCollection, query *docdbQuery, each func(docdbRow
 	return rows.Err()
 }
 
+var errDocDBImmutable = docdbFail(docdbImmutable, "Performing an update on the path '_id' would modify the immutable field '_id'")
+
 var errDocDBFull = docdbFail(docdbFull, "The simulator holds at most %d documents and %d MB in a cluster, and %d and %d MB in all.", docdbClusterDocuments, docdbClusterBytes>>20, docdbStoredDocuments, docdbStoredBytes>>20)
 
 // room counts a change of the stored documents and refuses it when a limit
@@ -616,6 +627,9 @@ func (t *docdbTx) put(c *docdbCollection, old *docdbRow, d bsonD) (bsonD, error)
 		d = append(bsonD{{"_id", id}}, d...)
 	case at > 0:
 		d = slices.Concat(bsonD{d[at]}, d[:at], d[at+1:])
+	}
+	if d[1:].index("_id") >= 0 {
+		return nil, docdbFail(docdbBadValue, "can't have multiple _id fields in one document")
 	}
 	switch d[0].value.(type) {
 	case []any, bsonRegex:
@@ -946,7 +960,7 @@ func (t *docdbTx) change(name string, filter bsonD, update *docdbUpdateSpec, sor
 			return
 		}
 		if bsonCompare(after.get("_id"), before.get("_id")) != 0 {
-			err = docdbFail(docdbImmutable, "Performing an update on the path '_id' would modify the immutable field '_id'")
+			err = errDocDBImmutable
 			return
 		}
 		var raw []byte
@@ -964,13 +978,19 @@ func (t *docdbTx) change(name string, filter bsonD, update *docdbUpdateSpec, sor
 		return
 	}
 	seed := bsonD{}
-	if err = docdbSeed(&t.docdbWork, &seed, filter); err != nil {
+	if err = docdbSeed(&t.docdbWork, &seed, filter, update.replaces); err != nil {
 		return
 	}
-	if after, err = update.apply(&t.docdbWork, seed, true); err == nil {
-		after, err = t.put(c, nil, after)
-		inserted = after
+	named, id := seed.index("_id") >= 0, bsonKey(nil, seed.get("_id")) // apply changes the document in place
+	if after, err = update.apply(&t.docdbWork, seed, true); err != nil {
+		return
 	}
+	if named && !bytes.Equal(id, bsonKey(nil, after.get("_id"))) {
+		err = errDocDBImmutable
+		return
+	}
+	after, err = t.put(c, nil, after)
+	inserted = after
 	return
 }
 
@@ -1262,11 +1282,22 @@ func docdbCreateIndexes(t *docdbTx, f *docdbFields) (bsonD, error) {
 			return nil, err
 		}
 		index := docdbIndexOf(0, spec)
-		if bsonCompare(index.keys, bsonD{{"_id", int32(1)}}) == 0 {
+		if len(index.keys) == 1 && index.keys[0].name == "_id" {
+			for _, e := range item.(bsonD) {
+				if e.name != "key" && e.name != "name" && e.name != "v" {
+					return nil, docdbFail(docdbBadIndexOption, "The field '%s' is not valid for an _id index specification.", e.name)
+				}
+			}
+			if bsonCompare(index.keys[0].value, int32(1)) != 0 {
+				return nil, docdbFail(docdbBadValue, "The field 'key' for an _id index must be {_id: 1}")
+			}
 			continue // every collection has it
 		}
-		if index.name == "_id_" {
+		switch index.name {
+		case "_id_":
 			return nil, docdbFail(docdbBadValue, "The index name '_id_' is reserved for the _id index, which must have key pattern {_id: 1}")
+		case "*": // dropIndexes takes it for all of them
+			return nil, docdbFail(docdbBadValue, "The index name '*' is not valid.")
 		}
 		same := false
 		for _, held := range c.indexes {
@@ -1379,34 +1410,44 @@ func docdbDropIndexes(t *docdbTx, f *docdbFields) (bsonD, error) {
 	if !listed {
 		names = []any{named}
 	}
-	for _, name := range names {
+	before := int32(len(c.indexes) + 1)
+	for i, name := range names {
 		if !t.spend(docdbReadWork) {
 			return nil, errDocDBWork
 		}
 		keys, byKeys := name.(bsonD)
+		if _, text := name.(string); !text && (listed || !byKeys) {
+			return nil, docdbFail(docdbTypeMismatch, "'dropIndexes.index' must be a name, a list of names or the keys of an index")
+		}
 		if name == any("_id_") || byKeys && bsonCompare(keys, bsonD{{"_id", int32(1)}}) == 0 {
 			return nil, docdbFail(docdbInvalidOptions, "cannot drop _id index")
 		}
-		found := false
+		all := i == 0 && name == any("*")
+		var kept []docdbIndex
 		for _, index := range c.indexes {
-			if name == any("*") && !listed || name == any(index.name) || byKeys && bsonCompare(keys, index.keys) == 0 {
-				found = true
-				// The keys of a unique index count for the size of its documents.
-				if index.unique {
-					if _, err := t.tx.Exec("UPDATE aws_docdb_documents SET size=size-(SELECT coalesce(sum(length(key)+?),0) FROM aws_docdb_keys WHERE document=aws_docdb_documents.id AND idx=?) WHERE collection=?", docdbKeyHeld, index.id, c.id); err != nil {
-						return nil, err
-					}
-				}
-				if _, err := t.tx.Exec("DELETE FROM aws_docdb_indexes WHERE id=?", index.id); err != nil {
+			if !all && name != any(index.name) && !(byKeys && bsonCompare(keys, index.keys) == 0) {
+				kept = append(kept, index)
+				continue
+			}
+			// The keys of a unique index count for the size of its documents.
+			if index.unique {
+				if _, err := t.tx.Exec("UPDATE aws_docdb_documents SET size=size-(SELECT coalesce(sum(length(key)+?),0) FROM aws_docdb_keys WHERE document=aws_docdb_documents.id AND idx=?) WHERE collection=?", docdbKeyHeld, index.id, c.id); err != nil {
 					return nil, err
 				}
 			}
+			if _, err := t.tx.Exec("DELETE FROM aws_docdb_indexes WHERE id=?", index.id); err != nil {
+				return nil, err
+			}
 		}
-		if !found && name != any("*") {
+		if all {
+			break
+		}
+		if len(kept) == len(c.indexes) {
 			return nil, docdbFail(docdbNoIndex, "index not found with the given name or keys")
 		}
+		c.indexes = kept
 	}
-	return bsonD{{"nIndexesWas", int32(len(c.indexes) + 1)}}, nil
+	return bsonD{{"nIndexesWas", before}}, nil
 }
 
 // docdbCursor holds the documents that a client did not fetch yet.
@@ -1416,6 +1457,7 @@ type docdbCursor struct {
 	principal string
 	ns        string
 	left      []bsonRaw
+	gone      int // documents before left in the same array
 	used      time.Time
 }
 
@@ -1443,6 +1485,9 @@ func (t *docdbTx) cursor(ns string, documents []bsonRaw, batch int64, single boo
 		}
 		if open >= docdbCursors || shared.held+size > docdbCursorBytes {
 			return nil, docdbFail(docdbTooMuch, "The simulator keeps at most %d cursors of a cluster, and %d MB in all. Read or close one first.", docdbCursors, docdbCursorBytes>>20)
+		}
+		for i, raw := range cursor.left {
+			cursor.left[i] = bytes.Clone(raw) // an encoded document has room for more, which size does not count
 		}
 		var random [8]byte
 		_, _ = rand.Read(random[:])
@@ -1476,7 +1521,10 @@ func (shared *docdbShared) drop(c *docdbCursor, n int) {
 		shared.held -= len(raw) + docdbHeldEach
 		c.left[i] = nil
 	}
-	c.left = c.left[n:]
+	c.left, c.gone = c.left[n:], c.gone+n
+	if c.gone > len(c.left) {
+		c.left, c.gone = slices.Clone(c.left), 0 // or the places of the gone ones stay, too
+	}
 }
 
 // dropped forgets the cursors of a collection, or of the namespaces that start

@@ -58,7 +58,7 @@ The numbers are those that MongoDB [gave to its releases](https://github.com/mon
 - These options are accepted, and a command ignores no other option:
   - `readPreference`, the read concerns `local`, `available` and `majority` of commands that read, and the write concerns 0, 1 and `majority`, because there is one copy. Another write concern gets error 96, and `readConcern` of a write 303.
   - `j` and `wtimeout` of a write concern change nothing: every write is saved before its reply, and none waits for other copies. DocumentDB also [ignores `wtimeout`](https://docs.aws.amazon.com/documentdb/latest/devguide/how-it-works.html).
-  - `background` and `v` (1 to 3) of an index change nothing: an index is ready when the reply comes, and listIndexes shows `v` 3 for each.
+  - `background` and `v` (1 to 3) of an index change nothing: an index is ready when the reply comes, and listIndexes shows `v` 3 for each. A definition of the `_id` index takes only `key`, `name` and `v` (error 197), as in MongoDB.
   - `maxTimeMS` makes the [time of a command](#limits-of-mongodb-clients) shorter. `comment` and `allowDiskUse` have no effect.
   - hello, isMaster, buildInfo, saslStart, saslContinue and, before the sign-in, ping are not in this list: they ignore fields that they do not know, because drivers describe themselves there.
 - The name of a stored field must not start with `$`, also not in a DBRef (error 52).

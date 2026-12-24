@@ -143,15 +143,20 @@ func TestDocumentDBBoundsWaitsMessagesCursorsAndStatements(t *testing.T) {
 	left := []bsonRaw{make(bsonRaw, docdbCursorBytes/2-docdbHeldEach)}
 	e.docdb.cursors = map[int64]*docdbCursor{1: {port: "here", used: now, left: left}, 2: {port: "gone", used: now, left: left}}
 	e.docdb.held = docdbCursorBytes
-	documents := []bsonRaw{{}, {}}
+	documents := []bsonRaw{{}, make(bsonRaw, 0, 1<<10)}
 	if _, err := tx.cursor("shop.c", documents, 1, false); err != nil || e.docdb.cursors[1] == nil || e.docdb.held != docdbCursorBytes/2 {
 		t.Fatal("the cursors of a deleted cluster:", err, e.docdb.held)
 	}
 	tx.after()
 	for id, c := range e.docdb.cursors {
-		if id != 1 && (len(c.left) != 1 || &c.left[0] == &documents[1]) {
-			t.Fatal("a cursor keeps the documents that its client has")
+		if id != 1 && (len(c.left) != 1 || &c.left[0] == &documents[1] || cap(c.left[0]) > docdbHeldEach) {
+			t.Fatal("a cursor keeps the documents that its client has, or more room than it counts")
 		}
+	}
+	documents = make([]bsonRaw, 4)
+	c := &docdbCursor{left: documents}
+	if e.docdb.drop(c, 3); len(c.left) != 1 || &c.left[0] == &documents[3] {
+		t.Fatal("a cursor keeps the places of the documents that its client got")
 	}
 
 	db, err := sql.Open("sqlite3", "file::memory:")

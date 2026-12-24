@@ -86,6 +86,7 @@ const (
 	docdbBadConcern     = 96
 	docdbParallelArrays = 171
 	docdbForgotten      = 217
+	docdbBadIndexOption = 197
 	docdbMissing        = 40414
 	docdbOldTransaction = 225
 	docdbNoMechanism    = 301
@@ -97,6 +98,7 @@ const (
 	docdbOldMessage     = 352
 	docdbDuplicate      = 11000
 	docdbCorrupt        = 11603
+	docdbDatabaseCase   = 13297
 	docdbFull           = 14031
 	docdbLongKey        = 17280
 	docdbTooLarge       = 17419

@@ -300,6 +300,9 @@ func docdbGroup(w *docdbWork, d bsonD) (docdbStage, error) {
 	var values []docdbExpression
 	for i, e := range d {
 		if e.name == "_id" {
+			if d.index("_id") != i {
+				return nil, docdbFail(15948, "a group's _id may only be specified once")
+			}
 			continue
 		}
 		w.spend(i) // the search for a second field of the name

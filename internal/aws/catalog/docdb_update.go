@@ -84,9 +84,6 @@ func (u *docdbUpdateSpec) apply(w *docdbWork, d bsonD, inserting bool) (bsonD, e
 	if u.replaces {
 		id := d.get("_id")
 		if u.document.index("_id") >= 0 || id == any(bsonNone{}) {
-			if inserting && id != any(bsonNone{}) && bsonCompare(id, u.document.get("_id")) != 0 {
-				return nil, docdbFail(docdbImmutable, "The _id field cannot be changed from the one in the query.")
-			}
 			return slices.Clone(u.document), nil
 		}
 		return append(bsonD{{"_id", id}}, u.document...), nil
