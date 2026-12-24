@@ -98,7 +98,7 @@ jobs:
         run: |
           npm ci --prefix tools/console --ignore-scripts --no-audit --no-fund
           node tools/console/build.mjs
-          node --test test/console/*.test.mjs tools/console/test/*.test.mjs tools/console/tests/*.test.mjs
+          node --test test/console/*.test.mjs tools/console/test/*.test.mjs tools/console/tests/*.test.mjs tools/console/src/*.test.mjs
           git diff --exit-code -- internal/server/web internal/legal/assets/CONSOLE-NOTICES.txt third_party/CONSOLE-NOTICES.txt third_party/console-packages.json tools/console/bundle-inputs.json tools/console/bundle-digests.json
           npm audit --prefix tools/console --audit-level=high
       - name: Check immutable release packaging and refusal regressions

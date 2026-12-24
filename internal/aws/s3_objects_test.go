@@ -168,8 +168,12 @@ func TestS3AnswersNeverJoinTheConsoleOrigin(t *testing.T) {
 					t.Errorf("%d %s %s %v signed=%t: %s = %q, want %q", test.status, test.method, test.path, test.pairs, signed, system[i], got, want)
 				}
 			}
-			if vary := w.Header().Get("Vary"); (vary == "Authorization") != (signed && object) {
-				t.Errorf("%d %s signed=%t: Vary = %q", test.status, test.path, signed, vary)
+			want := ""
+			if signed && object {
+				want = s3CallerHeaders
+			}
+			if vary := w.Header().Get("Vary"); vary != want {
+				t.Errorf("%d %s signed=%t: Vary = %q, want %q", test.status, test.path, signed, vary, want)
 			}
 		}
 	}
