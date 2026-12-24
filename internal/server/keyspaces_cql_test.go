@@ -295,6 +295,7 @@ func (c *cqlClient) checkMeaning(h *portHost, check func(statement, want string)
 	h.t.Helper()
 	for _, step := range [][2]string{
 		{`CREATE TYPE "Mixed" (a int)`, "error 2200"},
+		{`DROP TYPE IF EXISTS "Mixed"`, "error 2200"},
 		{`CREATE TYPE place (Street text, "City" text, n int)`, "ok"},
 		{"CREATE TABLE u (p int PRIMARY KEY, a frozen<place>, v text)", "ok"},
 		{"CREATE TABLE brief (p text PRIMARY KEY, v text) WITH default_time_to_live = 1", "ok"},
@@ -313,6 +314,8 @@ func (c *cqlClient) checkMeaning(h *portHost, check func(statement, want string)
 
 		{"BEGIN BATCH UPDATE u SET v = 'a' WHERE p = 2 IF v = 'x'; UPDATE u SET v = 'a' WHERE p = 3 IF v = null; APPLY BATCH", "01"},
 		{"BEGIN UNLOGGED BATCH UPDATE u SET v = 'b' WHERE p = 2 IF v = 'a'; UPDATE u SET v = 'b' WHERE p = 3; APPLY BATCH", "error 2200"},
+		{"BEGIN UNLOGGED BATCH UPDATE u SET v = 'b' WHERE p = 2 IF v = 'a'; UPDATE s SET v = 1 WHERE p = 2 AND c = 1; APPLY BATCH", "error 2200"},
+		{"BEGIN UNLOGGED BATCH UPDATE u SET v = 'a' WHERE p = 2; INSERT INTO s (p, c) VALUES (3, 1); APPLY BATCH", "ok"},
 		{"BEGIN UNLOGGED BATCH UPDATE t SET n = 1 WHERE p = 'k' AND c = 1 AND d = '' IF n = null; UPDATE t SET n = 1 WHERE p = 'k' AND c = 2 AND d = ''; APPLY BATCH", "01"},
 		{"BEGIN BATCH DELETE FROM t WHERE p = 'k'; APPLY BATCH", "error 2200"},
 		{"SELECT c FROM t WHERE p = 'k' ORDER BY c", "2, 1"},
@@ -351,7 +354,11 @@ func (c *cqlClient) checkMeaning(h *portHost, check func(statement, want string)
 		if opcode != 8 || !strings.Contains(string(b), described) {
 			h.t.Fatalf("PREPARE %s: 0x%02x %q", text, opcode, b)
 		}
-		return cqlText(string(b[6 : 6+binary.BigEndian.Uint16(b[4:])]))
+		id, flags, _ := strings.Cut(string(b[6:]), text)
+		if one := flags[3] == 1; one == strings.HasPrefix(text, "BEGIN") {
+			h.t.Errorf("PREPARE %s: one table for all markers is %v", text, one)
+		}
+		return cqlText(id + text)
 	}
 	one := prepare("SELECT v FROM u WHERE p = ?", cqlText("shop")+cqlText("u")+cqlText("p"))
 	batch := prepare("BEGIN BATCH INSERT INTO u (p, v) VALUES (?, ?); INSERT INTO brief (p) VALUES (?); APPLY BATCH", cqlText("shop")+cqlText("brief")+cqlText("p"))
@@ -424,6 +431,7 @@ func (c *cqlClient) checkLimits(h *portHost, check func(statement, want string))
 		{"INSERT INTO t (p, c, d) VALUES ('k', 1, " + text(846) + ")", "ok"},
 		{"INSERT INTO t (p, c, d) VALUES ('k', 1, " + text(847) + ")", "error 2200"},
 		{"SELECT c FROM t WHERE p = 'k' AND c = 1 AND d > " + text(847), "error 2200"},
+		{"SELECT c FROM t WHERE p = 'k' AND c = 1 AND d > " + text(500) + " AND d < " + text(501), ""},
 		{batch("BATCH", 101, many(0)), "error 2200"},
 		{batch("UNLOGGED BATCH", 31, many(0)), "error 2200"},
 		{batch("UNLOGGED BATCH", 30, func(int) string { return "UPDATE t SET n = 1 WHERE p = 'large' AND c = 1 AND d = ''" }), "ok"},

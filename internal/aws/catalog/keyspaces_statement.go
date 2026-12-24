@@ -20,15 +20,22 @@ const (
 
 // cqlError is an ERROR message of the native protocol.
 type cqlError struct {
-	code  int
-	text  string
-	after []byte // what the message has beside the text
+	code   int
+	text   string
+	after  []byte // what the message has beside the text
+	schema bool   // the stored schema, of an earlier release, has no meaning
 }
 
 func (e *cqlError) Error() string { return e.text }
 
 func cqlInvalid(format string, args ...any) *cqlError {
 	return &cqlError{code: 0x2200, text: fmt.Sprintf(format, args...)}
+}
+
+func cqlUnreadable(format string, args ...any) *cqlError {
+	err := cqlInvalid(format, args...)
+	err.schema = true
+	return err
 }
 
 func cqlSyntax(format string, args ...any) *cqlError {

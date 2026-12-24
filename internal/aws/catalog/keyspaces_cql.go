@@ -62,6 +62,7 @@ type cqlWriter struct {
 	b       []byte
 	version byte
 	over    bool
+	counted int // bytes that written has counted
 }
 
 func (w *cqlWriter) write(b []byte) {
@@ -297,7 +298,7 @@ type cqlSession struct {
 }
 
 var (
-	errCQLKept   = &cqlError{code: 0x1001, text: fmt.Sprintf("The simulator keeps at most %d MB of messages and answers for all clients together; nothing was changed.", portMaxHeld>>20)}
+	errCQLKept   = &cqlError{code: 0x1001, text: fmt.Sprintf("The simulator keeps at most %d MB of messages, schemas and answers for all clients together; nothing was changed.", portMaxHeld>>20)}
 	errCQLAnswer = cqlInvalid("An answer has at most %d MB in the simulator; nothing was changed.", cqlMaxAnswer>>20)
 	errCQLTime   = cqlInvalid("One statement or batch takes at most %d seconds in the simulator; nothing was changed.", portTransaction/time.Second)
 )
@@ -310,12 +311,15 @@ func (s *cqlSession) keep(bytes int) error {
 	return nil
 }
 
-// written checks an answer, which a transaction does before it commits.
+// written checks an answer, whole or so far, which a transaction does before it
+// commits.
 func (s *cqlSession) written(w *cqlWriter) error {
 	if w.over {
 		return errCQLAnswer
 	}
-	return s.keep(2 * len(w.b)) // rows are copied into the message
+	more := len(w.b) - w.counted
+	w.counted = len(w.b)
+	return s.keep(2 * more) // rows are copied into the message
 }
 
 // parse reads a statement of the message.
@@ -344,31 +348,85 @@ func (s *cqlSession) owned(t *cqlTable, change func(*sql.Tx) error) error {
 
 // look reads a part of the schema in a transaction of its own, so the store is
 // free between two parts. All of them together have the time of one statement;
-// the wait for the store does not count.
+// the wait for the store does not count. What read decodes is in memory for one
+// client of all ports at a time; what it leaves there has to be counted.
 func (s *cqlSession) look(keyspace string, read func(tx querier, types *cqlTypes) error) error {
-	tx, err := s.c.e.store.db.BeginTx(s.c.ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	began := time.Now()
-	s.c.until = began.Add(portTransaction - s.looked)
-	defer func() { s.looked += time.Since(began) }()
-	types := s.types[keyspace]
-	if types == nil {
-		types = &cqlTypes{keyspace: keyspace, made: map[string]*cqlType{}}
-		s.types[keyspace] = types
-	}
-	types.load = func(name string) (row, error) {
-		if err := s.late(); err != nil {
-			return row{}, err
+	return s.c.inTurn(func(begin func()) error {
+		tx, err := s.c.e.store.db.BeginTx(s.c.ctx, nil)
+		if err != nil {
+			return err
 		}
-		return findBy(tx, "keyspaces", s.c.target.region, "type", keyspace, name, "name")
+		defer tx.Rollback()
+		begin()
+		began := time.Now()
+		s.c.until = began.Add(portTransaction - s.looked)
+		defer func() { s.looked += time.Since(began) }()
+		types := s.types[keyspace]
+		if types == nil {
+			types = &cqlTypes{keyspace: keyspace, keep: s.keep, made: map[string]*cqlType{}}
+			s.types[keyspace] = types
+		}
+		types.load = func(name string) (row, error) {
+			if err := s.late(); err != nil {
+				return row{}, err
+			}
+			return s.stored(tx, "type", keyspace, name)
+		}
+		if err := s.late(); err != nil {
+			return err
+		}
+		return read(tx, types)
+	})
+}
+
+// stored reads a table or a type of which the statement keeps the names. They
+// are counted before they are read; the parts of data types are when they are
+// made.
+func (s *cqlSession) stored(tx querier, kind, keyspace, name string) (row, error) {
+	var size int
+	err := tx.QueryRow("SELECT octet_length(document) FROM aws_catalog_resources WHERE service='keyspaces' AND region=? AND kind=? AND parent=? AND name=?", s.c.target.region, kind, keyspace, name).Scan(&size)
+	if err == nil {
+		err = s.keep(size)
 	}
-	if err := s.late(); err != nil {
-		return err
+	if err != nil {
+		return row{}, err
 	}
-	return read(tx, types)
+	return findBy(tx, "keyspaces", s.c.target.region, kind, keyspace, name, "name")
+}
+
+// names returns the keys of the resources of a kind in the Region, in their
+// order: a keyspace, and a table or a type in it.
+func (s *cqlSession) names(kind string) (names [][]string, err error) {
+	switch kind {
+	case "node":
+		return [][]string{{"local"}}, nil
+	case "keyspace":
+		names = [][]string{{"system"}, {"system_schema"}, {"system_schema_mcs"}}
+	case "table":
+		for name := range cqlSystemTables {
+			names = append(names, strings.Split(name, "."))
+		}
+	}
+	err = s.look("", func(tx querier, _ *cqlTypes) error {
+		rows, err := tx.Query("SELECT parent, name FROM aws_catalog_resources WHERE service='keyspaces' AND region=? AND kind=?", s.c.target.region, kind)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			name := make([]string, 2)
+			if err := rows.Scan(&name[0], &name[1]); err != nil {
+				return err
+			}
+			if kind == "keyspace" { // it has no parent
+				name = name[1:]
+			}
+			names = append(names, name)
+		}
+		return rows.Err()
+	})
+	slices.SortFunc(names, slices.Compare)
+	return names, err
 }
 
 // late ends a transaction whose time is over.
@@ -416,8 +474,7 @@ func serveCQL(c *portClient) {
 	conn := &cqlConn{portClient: c}
 	s := &cqlSession{c: conn, in: bufio.NewReaderSize(conn, 16<<10), out: bufio.NewWriter(c)}
 	for {
-		s.terms, s.kept, s.looked, s.types = cqlMaxTerms, 0, 0, map[string]*cqlTypes{}
-		c.holds(0)
+		s.reset()
 		m, err := s.receive()
 		w := &cqlWriter{version: m.version}
 		opcode := byte(cqlOpError)
@@ -443,6 +500,12 @@ func serveCQL(c *portClient) {
 			return
 		}
 	}
+}
+
+// reset forgets the last message, whose answer was sent.
+func (s *cqlSession) reset() {
+	s.terms, s.kept, s.looked, s.types = cqlMaxTerms, 0, 0, map[string]*cqlTypes{}
+	s.c.holds(0)
 }
 
 func (s *cqlSession) send(m *cqlMessage, opcode byte, body []byte) error {
@@ -619,6 +682,11 @@ func (s *cqlSession) answer(m *cqlMessage, w *cqlWriter) (byte, error) {
 	}
 	if w.result(out); w.over {
 		return 0, errCQLAnswer
+	}
+	if out.read { // a write is stored by now, and its answer small
+		if err := s.keep(len(w.b) - len(out.body.b)); err != nil {
+			return 0, err
+		}
 	}
 	return cqlOpResult, nil
 }
@@ -831,11 +899,11 @@ func (s *cqlSession) use(q *request, keyspace string) (*cqlResult, error) {
 	if err := cqlAllow(q, "Select", q.keyspacesTableARN("system_schema", "keyspaces")); err != nil {
 		return nil, err
 	}
-	rows, err := (&cqlView{s, q}).keyspaces()
+	names, err := s.names("keyspace")
 	if err != nil {
 		return nil, err
 	}
-	if !slices.ContainsFunc(rows, func(row []any) bool { return row[0] == keyspace }) {
+	if !slices.ContainsFunc(names, func(name []string) bool { return name[0] == keyspace }) {
 		return nil, cqlInvalid("Keyspace '%.100s' does not exist", keyspace)
 	}
 	s.keyspace = keyspace

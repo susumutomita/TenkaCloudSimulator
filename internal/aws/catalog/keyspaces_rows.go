@@ -64,7 +64,10 @@ type cqlColumn struct {
 
 type cqlTable struct {
 	keyspace, name  string
-	row             row
+	row             row            // without its document
+	seconds         int64          // the default Time to Live
+	ttl             bool           // rows may have a Time to Live of their own
+	stamped         bool           // with client-side timestamps
 	columns         []cqlColumn    // as SELECT * returns them, the primary key first
 	places          map[string]int // of the columns
 	keys, partition int            // columns of the primary key, and of the partition key
@@ -102,8 +105,14 @@ func (t *cqlTable) arrange() {
 
 // cqlTableOf reads the schema of a stored table.
 func cqlTableOf(r row, types *cqlTypes) (*cqlTable, error) {
-	t := &cqlTable{keyspace: r.Parent, name: r.Name, row: r}
+	seconds, _ := r.Document["defaultTimeToLive"].(json.Number)
+	ttl, _ := r.Document["ttl"].(map[string]any)
+	stamps, _ := r.Document["clientSideTimestamps"].(map[string]any)
 	schema, _ := r.Document["schemaDefinition"].(map[string]any)
+	r.Document, r.Tags = nil, nil // many times the size of what a statement needs of them
+	t := &cqlTable{keyspace: r.Parent, name: r.Name, row: r, stamped: stamps["status"] == "ENABLED"}
+	t.seconds, _ = seconds.Int64()
+	t.ttl = t.seconds > 0 || ttl["status"] == "ENABLED"
 	place := map[string]cqlColumn{}
 	names := func(member, kind string) {
 		entries, _ := schema[member].([]any)
@@ -122,6 +131,7 @@ func cqlTableOf(r row, types *cqlTypes) (*cqlTable, error) {
 	t.keys = len(place)
 	names("staticColumns", "static")
 	columns, _ := schema["allColumns"].([]any)
+	t.columns = make([]cqlColumn, 0, len(columns))
 	for i, item := range columns {
 		column, _ := item.(map[string]any)
 		c, placed := place[strings.ToLower(dataText(column["name"]))]
@@ -134,7 +144,7 @@ func cqlTableOf(r row, types *cqlTypes) (*cqlTable, error) {
 			return nil, err
 		}
 		if c.key >= 0 && (c.t.name == "counter" || c.t.items != nil && !c.t.frozen && c.t.id != cqlTuple) {
-			return nil, cqlInvalid("The key column %s of %s.%s has the type %s, which cannot be in a key.", c.name, t.keyspace, t.name, c.t)
+			return nil, cqlUnreadable("The key column %s of %s.%s has the type %s, which cannot be in a key.", c.name, t.keyspace, t.name, c.t)
 		}
 		t.columns = append(t.columns, c)
 		if t.nodes += c.t.nodes; t.nodes > cqlMaxTypeNodes {
@@ -142,19 +152,10 @@ func cqlTableOf(r row, types *cqlTypes) (*cqlTable, error) {
 		}
 	}
 	if t.nodes > cqlMaxTypeNodes || t.partition == 0 {
-		return nil, cqlInvalid("The simulator cannot read the schema of %s.%s.", t.keyspace, t.name)
+		return nil, cqlUnreadable("The simulator cannot read the schema of %s.%s.", t.keyspace, t.name)
 	}
 	t.arrange()
 	return t, nil
-}
-
-// lifetime is the default Time to Live of the table, and whether rows may have
-// one of their own.
-func (t *cqlTable) lifetime() (seconds int64, custom bool) {
-	number, _ := t.row.Document["defaultTimeToLive"].(json.Number)
-	seconds, _ = number.Int64()
-	ttl, _ := t.row.Document["ttl"].(map[string]any)
-	return seconds, seconds > 0 || ttl["status"] == "ENABLED"
 }
 
 // cqlPlan is a statement that was checked against the schema and that the
@@ -210,11 +211,15 @@ func (p *cqlPlanner) table(action string, s *cqlStatement) (*cqlTable, error) {
 		t = cqlSystemTables[keyspace+"."+s.table]
 	} else {
 		err := p.s.look(keyspace, func(tx querier, types *cqlTypes) error {
-			r, err := findBy(tx, "keyspaces", p.q.region, "table", keyspace, s.table, "name")
-			if err == nil {
-				t, err = cqlTableOf(r, types)
+			r, err := p.s.stored(tx, "table", keyspace, s.table)
+			if err != nil {
+				return err
 			}
-			return err
+			types.parts = 0
+			if t, err = cqlTableOf(r, types); err != nil {
+				return err
+			}
+			return p.s.keep(types.parts * 2 * cqlPerTerm) // a column has one at least
 		})
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
@@ -224,7 +229,7 @@ func (p *cqlPlanner) table(action string, s *cqlStatement) (*cqlTable, error) {
 		return nil, cqlInvalid("unconfigured table %s.%s", keyspace, s.table)
 	}
 	p.tables[known] = t
-	return t, p.s.keep(t.nodes * 2 * cqlPerTerm)
+	return t, nil
 }
 
 // plan checks a statement on a table. marks has a place for each bind marker.
@@ -408,7 +413,7 @@ func (p *cqlPlan) write() error {
 		})
 	}
 	most := cqlMaxColumns
-	if seconds, _ := p.at.lifetime(); p.ttl != nil || seconds > 0 {
+	if p.ttl != nil || p.at.seconds > 0 {
 		most = cqlMaxColumnsTTL
 	}
 	if p.verb != "DELETE" && regular > most {
@@ -433,10 +438,10 @@ func (p *cqlPlan) finish() error {
 	if p.verb == "SELECT" {
 		return nil
 	}
-	if stamps, _ := p.at.row.Document["clientSideTimestamps"].(map[string]any); stamps["status"] == "ENABLED" {
+	if p.at.stamped {
 		return cqlInvalid("The simulator does not write to tables with client-side timestamps.")
 	}
-	if _, custom := p.at.lifetime(); p.ttl != nil && !custom {
+	if p.ttl != nil && !p.at.ttl {
 		return cqlInvalid("Time to Live is not enabled for %s.%s: call UpdateTable with ttl ENABLED first.", p.at.keyspace, p.at.name)
 	}
 	single := p.verb != "DELETE" || len(p.sets) > 0 || p.exists || len(p.conditions) > 0
@@ -722,11 +727,12 @@ type cqlResult struct {
 	body    cqlWriter // the rows
 	next    []byte    // the paging state
 	names   []string
+	read    bool // by a SELECT, which can still be refused
 }
 
 // read runs a SELECT and returns at most one page.
 func (p *cqlPlan) read(s *cqlSession, q *request, env *cqlEnv, page int, state []byte) (*cqlResult, error) {
-	out := &cqlResult{kind: 2, table: p.at, columns: p.answer}
+	out := &cqlResult{kind: 2, table: p.at, columns: p.answer, read: true}
 	now := env.now.Unix()
 	span, err := p.span(env)
 	if err != nil {
@@ -768,6 +774,7 @@ func (p *cqlPlan) read(s *cqlSession, q *request, env *cqlEnv, page int, state [
 		page = rows
 	}
 	last, read := cqlCursor{}, 0
+	var refused error
 	visit := func(pk, ck []byte, size int, r *cqlRow) bool {
 		if limit > 0 && int64(out.rows) == limit {
 			return false
@@ -789,17 +796,18 @@ func (p *cqlPlan) read(s *cqlSession, q *request, env *cqlEnv, page int, state [
 		out.rows++
 		read += size + 4*len(p.picked)
 		last.pk, last.ck = pk, ck
-		return !out.body.over
+		refused = s.written(&out.body)
+		return refused == nil
 	}
 	if p.at.system != nil {
 		err = p.at.scanSystem(s, q, span, p.back, from, visit)
 	} else {
 		err = s.owned(p.at, func(tx *sql.Tx) error { return p.at.scan(tx, s.late, span, p.back, from, now, visit) })
 	}
-	if err != nil {
+	if err = cmp.Or(err, refused); err != nil {
 		return nil, err
 	}
-	return out, s.written(&out.body)
+	return out, nil
 }
 
 // size counts the rows of a span.
@@ -831,7 +839,7 @@ func (p *cqlPlan) change(env *cqlEnv) (*cqlChange, error) {
 		return nil, err
 	}
 	c := &cqlChange{cqlPlan: p, cqlSpan: span}
-	seconds, _ := p.at.lifetime()
+	seconds := p.at.seconds
 	if p.ttl != nil {
 		value, err := (&cqlType{id: cqlScalars["int"], name: "int"}).value(p.ttl, env)
 		switch {

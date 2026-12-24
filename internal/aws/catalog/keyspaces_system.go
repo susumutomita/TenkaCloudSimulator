@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/binary"
@@ -26,9 +27,11 @@ const (
 	cqlSingleStrategy = "SingleRegionStrategy"
 )
 
-// cqlSystemTable computes the rows of a table, with the values in the order of
-// its columns.
+// cqlSystemTable computes the rows of a table from the resources of a kind, one
+// after the other, with the values in the order of the columns. The key of a
+// row starts with that of its resource.
 type cqlSystemTable struct {
+	kind string // empty for a table that has no rows
 	rows func(*cqlView) ([][]any, error)
 }
 
@@ -38,33 +41,33 @@ const cqlTableOptions = "; bloom_filter_fp_chance double; caching frozen<map<tex
 var cqlSystemTables = map[string]*cqlTable{}
 
 func init() {
-	none := func(*cqlView) ([][]any, error) { return nil, nil }
 	for _, d := range []struct {
 		name            string
 		partition, keys int
 		columns         string
+		kind            string
 		rows            func(*cqlView) ([][]any, error)
 	}{
-		{"system.local", 1, 1, "key text; bootstrapped text; broadcast_address inet; cluster_name text; cql_version text; data_center text; gossip_generation int; host_id uuid; listen_address inet; native_protocol_version text; partitioner text; rack text; release_version text; rpc_address inet; schema_version uuid; thrift_version text; tokens set<text>; truncated_at map<uuid, blob>", (*cqlView).local},
+		{"system.local", 1, 1, "key text; bootstrapped text; broadcast_address inet; cluster_name text; cql_version text; data_center text; gossip_generation int; host_id uuid; listen_address inet; native_protocol_version text; partitioner text; rack text; release_version text; rpc_address inet; schema_version uuid; thrift_version text; tokens set<text>; truncated_at map<uuid, blob>", "node", (*cqlView).local},
 		// The simulator is one node, which clients reach at one address.
-		{"system.peers", 1, 1, "peer inet; data_center text; host_id uuid; preferred_ip inet; rack text; release_version text; rpc_address inet; schema_version uuid; tokens set<text>", none},
-		{"system.peers_v2", 1, 2, "peer inet; peer_port int; data_center text; host_id uuid; native_address inet; native_port int; preferred_ip inet; preferred_port int; rack text; release_version text; schema_version uuid; tokens set<text>", none},
-		{"system_schema.keyspaces", 1, 1, "keyspace_name text; durable_writes boolean; replication frozen<map<text, text>>", (*cqlView).keyspaces},
-		{"system_schema.tables", 1, 2, "keyspace_name text; table_name text" + cqlTableOptions, func(v *cqlView) ([][]any, error) { return v.tables(false) }},
-		{"system_schema.columns", 1, 3, "keyspace_name text; table_name text; column_name text; clustering_order text; column_name_bytes blob; kind text; position int; type text", (*cqlView).columns},
-		{"system_schema.types", 1, 2, "keyspace_name text; type_name text; field_names frozen<list<text>>; field_types frozen<list<text>>", (*cqlView).types},
-		{"system_schema.functions", 1, 3, "keyspace_name text; function_name text; argument_types frozen<list<text>>; argument_names frozen<list<text>>; body text; called_on_null_input boolean; language text; return_type text", none},
-		{"system_schema.aggregates", 1, 3, "keyspace_name text; aggregate_name text; argument_types frozen<list<text>>; final_func text; initcond text; return_type text; state_func text; state_type text", none},
-		{"system_schema.triggers", 1, 3, "keyspace_name text; table_name text; trigger_name text; options frozen<map<text, text>>", none},
-		{"system_schema.indexes", 1, 3, "keyspace_name text; table_name text; index_name text; kind text; options frozen<map<text, text>>", none},
-		{"system_schema.views", 1, 2, "keyspace_name text; view_name text; base_table_id uuid; base_table_name text; include_all_columns boolean; where_clause text", none},
-		{"system_schema_mcs.keyspaces", 1, 1, "keyspace_name text; durable_writes boolean; replication frozen<map<text, text>>", (*cqlView).keyspaces},
-		{"system_schema_mcs.tables", 1, 2, "keyspace_name text; table_name text" + cqlTableOptions + "; creation_time timestamp; status text", func(v *cqlView) ([][]any, error) { return v.tables(true) }},
-		{"system_schema_mcs.columns", 1, 3, "keyspace_name text; table_name text; column_name text; clustering_order text; column_name_bytes blob; kind text; position int; type text", (*cqlView).columns},
-		{"system_schema_mcs.types", 1, 2, "keyspace_name text; type_name text; field_names frozen<list<text>>; field_types frozen<list<text>>", (*cqlView).types},
+		{"system.peers", 1, 1, "peer inet; data_center text; host_id uuid; preferred_ip inet; rack text; release_version text; rpc_address inet; schema_version uuid; tokens set<text>", "", nil},
+		{"system.peers_v2", 1, 2, "peer inet; peer_port int; data_center text; host_id uuid; native_address inet; native_port int; preferred_ip inet; preferred_port int; rack text; release_version text; schema_version uuid; tokens set<text>", "", nil},
+		{"system_schema.keyspaces", 1, 1, "keyspace_name text; durable_writes boolean; replication frozen<map<text, text>>", "keyspace", (*cqlView).keyspaces},
+		{"system_schema.tables", 1, 2, "keyspace_name text; table_name text" + cqlTableOptions, "table", func(v *cqlView) ([][]any, error) { return v.tables(false) }},
+		{"system_schema.columns", 1, 3, "keyspace_name text; table_name text; column_name text; clustering_order text; column_name_bytes blob; kind text; position int; type text", "table", (*cqlView).columns},
+		{"system_schema.types", 1, 2, "keyspace_name text; type_name text; field_names frozen<list<text>>; field_types frozen<list<text>>", "type", (*cqlView).defined},
+		{"system_schema.functions", 1, 3, "keyspace_name text; function_name text; argument_types frozen<list<text>>; argument_names frozen<list<text>>; body text; called_on_null_input boolean; language text; return_type text", "", nil},
+		{"system_schema.aggregates", 1, 3, "keyspace_name text; aggregate_name text; argument_types frozen<list<text>>; final_func text; initcond text; return_type text; state_func text; state_type text", "", nil},
+		{"system_schema.triggers", 1, 3, "keyspace_name text; table_name text; trigger_name text; options frozen<map<text, text>>", "", nil},
+		{"system_schema.indexes", 1, 3, "keyspace_name text; table_name text; index_name text; kind text; options frozen<map<text, text>>", "", nil},
+		{"system_schema.views", 1, 2, "keyspace_name text; view_name text; base_table_id uuid; base_table_name text; include_all_columns boolean; where_clause text", "", nil},
+		{"system_schema_mcs.keyspaces", 1, 1, "keyspace_name text; durable_writes boolean; replication frozen<map<text, text>>", "keyspace", (*cqlView).keyspaces},
+		{"system_schema_mcs.tables", 1, 2, "keyspace_name text; table_name text" + cqlTableOptions + "; creation_time timestamp; status text", "table", func(v *cqlView) ([][]any, error) { return v.tables(true) }},
+		{"system_schema_mcs.columns", 1, 3, "keyspace_name text; table_name text; column_name text; clustering_order text; column_name_bytes blob; kind text; position int; type text", "table", (*cqlView).columns},
+		{"system_schema_mcs.types", 1, 2, "keyspace_name text; type_name text; field_names frozen<list<text>>; field_types frozen<list<text>>", "type", (*cqlView).defined},
 	} {
 		keyspace, name, _ := strings.Cut(d.name, ".")
-		t := &cqlTable{keyspace: keyspace, name: name, keys: d.keys, partition: d.partition, system: &cqlSystemTable{d.rows}}
+		t := &cqlTable{keyspace: keyspace, name: name, keys: d.keys, partition: d.partition, system: &cqlSystemTable{d.kind, d.rows}}
 		for i, column := range strings.Split(d.columns, "; ") {
 			name, text, _ := strings.Cut(column, " ")
 			made, err := (&cqlTypes{}).parse(text)
@@ -118,8 +121,14 @@ func (t *cqlType) native(value any) []byte {
 	return nil
 }
 
+// scanSystem visits the rows of a span after the cursor, until visit says stop.
+// Only the resources that can have such rows are read, and the rows of each are
+// gone before the next one is.
 func (t *cqlTable) scanSystem(s *cqlSession, q *request, span *cqlSpan, back bool, from *cqlCursor, visit func(pk, ck []byte, size int, r *cqlRow) bool) error {
-	rows, err := t.system.rows(&cqlView{s, q})
+	if t.system.kind == "" {
+		return nil
+	}
+	names, err := s.names(t.system.kind)
 	if err != nil {
 		return err
 	}
@@ -127,10 +136,9 @@ func (t *cqlTable) scanSystem(s *cqlSession, q *request, span *cqlSpan, back boo
 		pk, ck []byte
 		values []any
 	}
-	entries := []entry{}
-	for _, values := range rows {
+	key := func(values []any) entry {
 		e := entry{pk: []byte{}, ck: []byte{}, values: values}
-		for i := range t.keys {
+		for i := range min(len(values), t.keys) {
 			c := &t.columns[i]
 			if part := c.place(c.t.native(values[i])); i < t.partition {
 				e.pk = append(e.pk, part...)
@@ -138,45 +146,72 @@ func (t *cqlTable) scanSystem(s *cqlSession, q *request, span *cqlSpan, back boo
 				e.ck = append(e.ck, part...)
 			}
 		}
-		if span.pk == nil || bytes.Equal(e.pk, span.pk) && bytes.Compare(e.ck, span.low) >= 0 && (span.high == nil || bytes.Compare(e.ck, span.high) < 0) {
-			entries = append(entries, e)
-		}
+		return e
 	}
-	compare := func(a, b entry) int {
-		order := bytes.Compare(a.pk, b.pk)
-		if order == 0 {
-			order = bytes.Compare(a.ck, b.ck)
-		}
-		if back {
-			return -order
-		}
-		return order
+	way := 1
+	if back {
+		slices.Reverse(names)
+		way = -1
 	}
-	slices.SortFunc(entries, compare)
-	for _, e := range entries {
-		if from != nil && compare(e, entry{pk: from.pk, ck: from.ck}) <= 0 {
+	stop := false
+	for _, name := range names {
+		values := []any{}
+		for _, word := range name {
+			values = append(values, word)
+		}
+		// The start of a key decides unless it is that of the other key as well.
+		start := key(values)
+		against := func(ck []byte) int { return bytes.Compare(start.ck, ck[:min(len(ck), len(start.ck))]) }
+		if span.pk != nil && (!bytes.Equal(start.pk, span.pk) || against(span.low) < 0 || span.high != nil && against(span.high) > 0) ||
+			from != nil && way*cmp.Or(bytes.Compare(start.pk, from.pk), against(from.ck)) < 0 {
 			continue
 		}
-		r, size := &cqlRow{cells: map[int]cqlCell{}}, 0
-		for i := range t.columns {
-			value := t.columns[i].t.native(e.values[i])
-			if size += len(value); i < t.keys {
-				r.keys = append(r.keys, value)
-			} else if value != nil {
-				r.cells[i] = cqlCell{0, value}
+		err := s.look(name[0], func(tx querier, types *cqlTypes) error {
+			rows, err := t.system.rows(&cqlView{q: q, tx: tx, types: types, keyspace: name[0], name: name[len(name)-1]})
+			if err != nil {
+				return err
 			}
+			entries := []entry{}
+			for _, values := range rows {
+				entries = append(entries, key(values))
+			}
+			slices.SortFunc(entries, func(a, b entry) int { return way * bytes.Compare(a.ck, b.ck) })
+			for _, e := range entries {
+				if span.pk != nil && (bytes.Compare(e.ck, span.low) < 0 || span.high != nil && bytes.Compare(e.ck, span.high) >= 0) ||
+					from != nil && way*cmp.Or(bytes.Compare(e.pk, from.pk), bytes.Compare(e.ck, from.ck)) <= 0 {
+					continue
+				}
+				r, size := &cqlRow{cells: map[int]cqlCell{}}, 0
+				for i := range t.columns {
+					value := t.columns[i].t.native(e.values[i])
+					if size += len(value); i < t.keys {
+						r.keys = append(r.keys, value)
+					} else if value != nil {
+						r.cells[i] = cqlCell{0, value}
+					}
+				}
+				if stop = !visit(e.pk, e.ck, size, r); stop {
+					break
+				}
+			}
+			return nil
+		})
+		if err != nil && !errors.Is(err, sql.ErrNoRows) { // deleted meanwhile
+			return err
 		}
-		if !visit(e.pk, e.ck, size, r) {
+		if stop {
 			break
 		}
 	}
 	return nil
 }
 
-// cqlView is what the computed tables show: the Region of the port.
+// cqlView is what the computed tables show of one resource.
 type cqlView struct {
-	s *cqlSession
-	q *request
+	q              *request
+	tx             querier
+	types          *cqlTypes
+	keyspace, name string
 }
 
 // cqlStableID is the same UUID for the same words.
@@ -189,7 +224,7 @@ func cqlStableID(words ...any) []byte {
 
 func (v *cqlView) local() ([][]any, error) {
 	var count, generations, last int64
-	if err := v.q.e.store.db.QueryRow("SELECT COUNT(*), COALESCE(SUM(generation),0), COALESCE(MAX(seq),0) FROM aws_catalog_resources WHERE service='keyspaces' AND region=?", v.q.region).Scan(&count, &generations, &last); err != nil {
+	if err := v.tx.QueryRow("SELECT COUNT(*), COALESCE(SUM(generation),0), COALESCE(MAX(seq),0) FROM aws_catalog_resources WHERE service='keyspaces' AND region=?", v.q.region).Scan(&count, &generations, &last); err != nil {
 		return nil, err
 	}
 	address := []byte{127, 0, 0, 1}
@@ -198,126 +233,88 @@ func (v *cqlView) local() ([][]any, error) {
 }
 
 func (v *cqlView) keyspaces() ([][]any, error) {
-	stored, err := listRegion(v.q.e.store.db, "keyspaces", v.q.region, "keyspace")
+	class := cqlSingleStrategy
+	if slices.Contains(keyspacesSystem, v.name) {
+		class = cqlLocalStrategy
+	}
+	return [][]any{{v.name, true, map[string]string{"class": class}}}, nil
+}
+
+func (v *cqlView) stored(kind string) (row, error) {
+	return findBy(v.tx, "keyspaces", v.q.region, kind, v.keyspace, v.name, "name")
+}
+
+// table returns the schema of the table. One of an earlier release that has no
+// meaning is like a table that does not exist; a statement on it says why.
+func (v *cqlView) table() (*cqlTable, map[string]any, error) {
+	if t := cqlSystemTables[v.keyspace+"."+v.name]; t != nil {
+		return t, nil, nil
+	}
+	r, err := v.stored("table")
+	if err != nil {
+		return nil, nil, err
+	}
+	t, err := cqlTableOf(r, v.types)
+	var known *cqlError
+	if errors.As(err, &known) && known.schema {
+		err = sql.ErrNoRows
+	}
+	return t, r.Document, err
+}
+
+func (v *cqlView) tables(states bool) ([][]any, error) {
+	t, document, err := v.table()
+	if err != nil {
+		return nil, err
+	}
+	class := func(name string) map[string]string {
+		return map[string]string{"class": "com.amazonaws.cassandra." + name}
+	}
+	comment, _ := document["comment"].(map[string]any)
+	values := []any{t.keyspace, t.name, 0.01, class("DefaultCaching"), dataText(comment["message"]), class("DefaultCompaction"), class("DefaultCompression"), 1.0, 0.0, t.seconds,
+		map[string]string{}, []string{"compound"}, int64(7776000), cqlStableID("table", t.keyspace, t.name, t.row.Seq), int64(2048), int64(3600000), int64(128), 0.0, "99PERCENTILE"}
+	if states {
+		var created any
+		if at, err := timestampValue(document["creationTimestamp"], "creationTimestamp"); err == nil {
+			created = at.UnixMilli()
+		}
+		values = append(values, created, "ACTIVE")
+	}
+	return [][]any{values}, nil
+}
+
+func (v *cqlView) columns() ([][]any, error) {
+	t, _, err := v.table()
 	if err != nil {
 		return nil, err
 	}
 	rows := [][]any{}
-	for _, name := range []string{"system", "system_schema", "system_schema_mcs"} {
-		rows = append(rows, []any{name, true, map[string]string{"class": cqlLocalStrategy}})
-	}
-	for _, r := range stored {
-		rows = append(rows, []any{r.Name, true, map[string]string{"class": cqlSingleStrategy}})
+	for _, c := range t.columns {
+		order, position := "none", int64(-1)
+		if c.key >= 0 {
+			position = int64(c.key)
+		}
+		if c.kind == "clustering" {
+			position -= int64(t.partition)
+			order = map[bool]string{true: "desc", false: "asc"}[c.desc]
+		}
+		rows = append(rows, []any{t.keyspace, t.name, c.name, order, []byte(c.name), c.kind, position, c.t.String()})
 	}
 	return rows, nil
 }
 
-// each visits the tables or the types of the Region, one at a time.
-func (v *cqlView) each(kind string, visit func(r row, types *cqlTypes) error) error {
-	rows, err := v.q.e.store.db.Query("SELECT parent, name FROM aws_catalog_resources WHERE service='keyspaces' AND region=? AND kind=?", v.q.region, kind)
+func (v *cqlView) defined() ([][]any, error) {
+	r, err := v.stored("type")
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer rows.Close()
-	names := [][2]string{}
-	for rows.Next() {
-		var name [2]string
-		if err := rows.Scan(&name[0], &name[1]); err != nil {
-			return err
-		}
-		names = append(names, name)
+	names, types := []string{}, []string{}
+	fields, _ := r.Document["fieldDefinitions"].([]any)
+	for _, item := range fields {
+		field, _ := item.(map[string]any)
+		names, types = append(names, dataText(field["name"])), append(types, dataText(field["type"]))
 	}
-	if err := rows.Err(); err != nil { // the store has one connection, which is free from here on
-		return err
-	}
-	for _, name := range names {
-		err := v.s.look(name[0], func(tx querier, types *cqlTypes) error {
-			r, err := findBy(tx, "keyspaces", v.q.region, kind, name[0], name[1], "name")
-			if err != nil {
-				return err
-			}
-			return visit(r, types)
-		})
-		if err != nil && !errors.Is(err, sql.ErrNoRows) { // deleted meanwhile
-			return err
-		}
-	}
-	return nil
-}
-
-// all returns the schema of every table. A table of an earlier release whose
-// types cannot be read has no place here; a statement on it names the reason.
-func (v *cqlView) all() ([]*cqlTable, error) {
-	tables := slices.Collect(maps.Values(cqlSystemTables))
-	err := v.each("table", func(r row, types *cqlTypes) error {
-		t, err := cqlTableOf(r, types)
-		var unread *cqlError
-		if errors.As(err, &unread) && unread != errCQLTime {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		tables = append(tables, t)
-		return v.s.keep(t.nodes * 2 * cqlPerTerm)
-	})
-	return tables, err
-}
-
-func (v *cqlView) tables(states bool) ([][]any, error) {
-	tables, err := v.all()
-	rows := [][]any{}
-	for _, t := range tables {
-		class := func(name string) map[string]string {
-			return map[string]string{"class": "com.amazonaws.cassandra." + name}
-		}
-		seconds, _ := t.lifetime()
-		comment, _ := t.row.Document["comment"].(map[string]any)
-		rows = append(rows, []any{t.keyspace, t.name, 0.01, class("DefaultCaching"), dataText(comment["message"]), class("DefaultCompaction"), class("DefaultCompression"), 1.0, 0.0, seconds,
-			map[string]string{}, []string{"compound"}, int64(7776000), cqlStableID("table", t.keyspace, t.name, t.row.Seq), int64(2048), int64(3600000), int64(128), 0.0, "99PERCENTILE"})
-		if states {
-			var created any
-			if at, err := timestampValue(t.row.Document["creationTimestamp"], "creationTimestamp"); err == nil {
-				created = at.UnixMilli()
-			}
-			rows[len(rows)-1] = append(rows[len(rows)-1], created, "ACTIVE")
-		}
-	}
-	return rows, err
-}
-
-func (v *cqlView) columns() ([][]any, error) {
-	tables, err := v.all()
-	rows := [][]any{}
-	for _, t := range tables {
-		for _, c := range t.columns {
-			order, position := "none", int64(-1)
-			if c.key >= 0 {
-				position = int64(c.key)
-			}
-			if c.kind == "clustering" {
-				position -= int64(t.partition)
-				order = map[bool]string{true: "desc", false: "asc"}[c.desc]
-			}
-			rows = append(rows, []any{t.keyspace, t.name, c.name, order, []byte(c.name), c.kind, position, c.t.String()})
-		}
-	}
-	return rows, err
-}
-
-func (v *cqlView) types() ([][]any, error) {
-	rows := [][]any{}
-	err := v.each("type", func(r row, _ *cqlTypes) error {
-		names, types := []string{}, []string{}
-		fields, _ := r.Document["fieldDefinitions"].([]any)
-		for _, item := range fields {
-			field, _ := item.(map[string]any)
-			names, types = append(names, dataText(field["name"])), append(types, dataText(field["type"]))
-		}
-		rows = append(rows, []any{r.Parent, r.Name, names, types})
-		return v.s.keep(len(fields) * cqlPerTerm)
-	})
-	return rows, err
+	return [][]any{{r.Parent, r.Name, names, types}}, nil
 }
 
 // cqlChangeSchema runs a schema statement as the operation of the control
@@ -413,7 +410,11 @@ func cqlChangeSchema(session *cqlSession, q *request, s *cqlStatement, inUse str
 		return nil, err
 	}
 	q.input = decoded.(map[string]any)
-	if _, err := q.execute(); err != nil {
+	if err := session.c.inTurn(func(begin func()) error {
+		begin()
+		_, err := q.execute()
+		return err
+	}); err != nil {
 		var f *fault
 		if errors.As(err, &f) && (s.absent && f.kind == "conflict" || s.exists && f.kind == "notfound") {
 			return &cqlResult{kind: 1}, nil

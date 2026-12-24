@@ -513,11 +513,11 @@ func (e *Engine) owned(r row, change func(tx *sql.Tx, current row) error) error 
 	return tx.Commit()
 }
 
-// owned is the transaction of a client's command. The store has a single
-// connection, so the ports take turns, however many clients one of them has,
-// and after a transaction that took long the store is left to everybody else
-// for as long.
-func (c *portClient) owned(r row, change func(tx *sql.Tx, current row) error) error {
+// inTurn runs one transaction of a client's command, which calls begin once it
+// has the store. The store has a single connection, so the ports take turns,
+// however many clients one of them has, and after a transaction that took long
+// the store is left to everybody else for as long.
+func (c *portClient) inTurn(transaction func(begin func()) error) error {
 	p := c.e.cfg.Ports
 	take := func(turn chan struct{}) error {
 		select {
@@ -542,10 +542,19 @@ func (c *portClient) owned(r row, change func(tx *sql.Tx, current row) error) er
 			<-p.turn
 		}
 	}()
-	return c.e.owned(r, func(tx *sql.Tx, current row) error {
+	return transaction(func() {
 		began = time.Now()
 		c.until = began.Add(portTransaction)
-		return change(tx, current)
+	})
+}
+
+// owned is a transaction in its turn that changes or reads the data of r.
+func (c *portClient) owned(r row, change func(tx *sql.Tx, current row) error) error {
+	return c.inTurn(func(begin func()) error {
+		return c.e.owned(r, func(tx *sql.Tx, current row) error {
+			begin()
+			return change(tx, current)
+		})
 	})
 }
 

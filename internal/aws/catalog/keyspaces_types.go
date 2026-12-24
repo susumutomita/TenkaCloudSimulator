@@ -77,16 +77,18 @@ func (t *cqlType) String() string {
 type cqlTypes struct {
 	keyspace string
 	load     func(name string) (row, error)
-	made     map[string]*cqlType // nil while it is being made, or when it cannot be
+	keep     func(bytes int) error // counts what the types take in memory
+	made     map[string]*cqlType   // nil while it is being made, or when it cannot be
+	parts    int                   // of data types, made since they were last counted
 }
 
-var errCQLType = cqlInvalid("The simulator cannot read a data type of this table.")
+var errCQLType = cqlUnreadable("The simulator cannot read a data type of this table.")
 
 func (ts *cqlTypes) parse(text string) (*cqlType, error) {
 	words := strings.Fields(strings.NewReplacer("<", " < ", ">", " > ", ",", " , ").Replace(strings.ToLower(text)))
 	t, rest, err := ts.next(words, 0)
 	if err == nil && len(rest) > 0 {
-		err = cqlInvalid("The simulator cannot read the data type %.200q.", text)
+		err = cqlUnreadable("The simulator cannot read the data type %.200q.", text)
 	}
 	return t, err
 }
@@ -95,6 +97,7 @@ func (ts *cqlTypes) next(words []string, depth int) (*cqlType, []string, error) 
 	if len(words) == 0 || depth > cqlMaxTypeDepth {
 		return nil, nil, errCQLType
 	}
+	ts.parts++
 	word, rest := words[0], words[1:]
 	if len(rest) == 0 || rest[0] != "<" {
 		if id, ok := cqlScalars[word]; ok {
@@ -139,14 +142,16 @@ func (ts *cqlTypes) udt(name string, depth int) (*cqlType, error) {
 		r, err = ts.load(name)
 	}
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, cqlInvalid("The user-defined type %s.%s does not exist or names itself.", ts.keyspace, name)
+		return nil, cqlUnreadable("The user-defined type %s.%s does not exist or names itself.", ts.keyspace, name)
 	}
 	if err != nil {
 		return nil, err
 	}
 	ts.made[name] = nil
-	t := &cqlType{id: cqlUDT, name: name, keyspace: ts.keyspace, nodes: 1, places: map[string]int{}}
+	outer := ts.parts
+	ts.parts = 1
 	fields, _ := r.Document["fieldDefinitions"].([]any)
+	t := &cqlType{id: cqlUDT, name: name, keyspace: ts.keyspace, nodes: 1, items: make([]*cqlType, 0, len(fields)), fields: make([]string, 0, len(fields)), places: make(map[string]int, len(fields))}
 	for _, item := range fields {
 		field, _ := item.(map[string]any)
 		words := strings.Fields(strings.NewReplacer("<", " < ", ">", " > ", ",", " , ").Replace(strings.ToLower(dataText(field["type"]))))
@@ -157,11 +162,13 @@ func (ts *cqlTypes) udt(name string, depth int) (*cqlType, error) {
 		t.places[dataText(field["name"])] = len(t.items)
 		t.items, t.fields, t.nodes = append(t.items, inner), append(t.fields, dataText(field["name"])), t.nodes+inner.nodes
 		if len(rest) > 0 || t.nodes > cqlMaxTypeNodes {
-			return nil, cqlInvalid("The user-defined type %s.%s is too large for the simulator.", ts.keyspace, name)
+			return nil, cqlUnreadable("The user-defined type %s.%s is too large for the simulator.", ts.keyspace, name)
 		}
 	}
 	ts.made[name] = t
-	return t, nil
+	err = ts.keep(ts.parts * cqlPerTerm)
+	ts.parts = outer
+	return t, err
 }
 
 // option writes the type as the native protocol describes it.
