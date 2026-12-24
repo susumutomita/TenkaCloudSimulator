@@ -364,6 +364,7 @@ func serveSFTP(c *portClient, server row) {
 			}
 		}()
 	}
+	c.cancel() // the client left, and nobody waits for what its sessions still do
 	serving.Wait()
 	select {
 	case fault := <-faults:

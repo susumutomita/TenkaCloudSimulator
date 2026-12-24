@@ -20,6 +20,11 @@ func TestTransferSessionRefusesWhatItCannotEvaluate(t *testing.T) {
 			t.Errorf("Resource %s: %v", rest, err)
 		}
 	}
+	// Only a listing has a prefix, also when its prefix is empty.
+	may, err := transferSession(catalog.TransferUser{Policy: `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:*","Resource":"*","Condition":{"StringLike":{"s3:prefix":"*"}}}]}`})
+	if err != nil || !may("s3:ListBucket", "arn:aws:s3:::b", "") || may("s3:GetObject", "arn:aws:s3:::b/k", "") {
+		t.Errorf("a condition on the prefix decides more than listings: %v", err)
+	}
 }
 
 func TestTransferDecisionIsThatOfThePolicy(t *testing.T) {

@@ -88,7 +88,7 @@ In a session policy, `${transfer:UserName}`, `${transfer:HomeBucket}`, `${transf
 
 ### Limits of the endpoint
 
-One connection carries at most 10 SFTP sessions, as in AWS. The others are limits of the simulator: a file of 8 MiB, the limit of its S3; open files and sessions together with everything else that the simulator keeps for the clients of its ports, 128 MiB; two seconds of the database at a time, after which a long listing goes on in another turn and any other request is refused; 64 open files and directories in a session; a request of 256 KiB; a path of 4,096 bytes; 100 names in an answer to a directory read; and 1,000 separate parts of a file that arrive out of order. The connection limits of [local ports](local-ports.md#limits) apply as well. A connection without activity ends after five minutes, because the simulator keeps memory for every session; AWS ends it after 30 minutes.
+One connection carries at most 10 SFTP sessions, as in AWS. The others are limits of the simulator: a file of 8 MiB, the limit of its S3; open files and sessions together with everything else that the simulator keeps for the clients of its ports, 128 MiB; two seconds of the database at a time, after which a long listing goes on in another turn and any other request is refused, as is a listing in which a single name takes that long; 64 open files and directories in a session; a request of 256 KiB; a path of 4,096 bytes; 100 names in an answer to a directory read; and 1,000 separate parts of a file that arrive out of order. The connection limits of [local ports](local-ports.md#limits) apply as well. A connection without activity ends after five minutes, because the simulator keeps memory for every session; AWS ends it after 30 minutes.
 
 ## Operations
 

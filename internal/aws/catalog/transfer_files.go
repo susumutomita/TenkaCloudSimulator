@@ -318,7 +318,7 @@ func (s *sftpSession) answer(kind byte, body []byte) ([]byte, error) {
 	reply, err := handle(s, request.Rest)
 	if err != nil || reply == nil {
 		var refused *TransferRefusal
-		ended := errors.Is(err, errPortGone) || errors.Is(err, errPortSignIn)
+		ended := errors.Is(err, errPortGone) || errors.Is(err, errPortSignIn) || err != nil && s.c.ctx.Err() != nil
 		switch {
 		case err == nil:
 			refused = &TransferRefusal{Message: "Success"}
@@ -683,49 +683,67 @@ func (s *sftpSession) readDirectory(request sftpHandle) (*sftpReply, error) {
 	// transactions. Each goes on where the one before had to end.
 	for names.Count == 0 && err == nil {
 		before := *f
+		// The time of a transaction is over, and it passed a name. One that did
+		// not fails, as the next would come no further.
+		over := func() bool { return f.after != before.after && s.c.spent() }
 		err = s.still(f, func(t sftpTarget) error {
-			mounted := t.home.mounted(t.name)
-			at, listed := slices.BinarySearch(mounted, f.after)
-			if listed {
-				at++
+			err := t.list(f, names, over)
+			if refused := (*TransferRefusal)(nil); err != nil && !errors.As(err, &refused) && over() {
+				return nil // the time ended in a statement
 			}
-			for i, name := range mounted[at:] {
-				if names.Count == sftpMaxNames || i > 0 && s.c.spent() {
-					return nil
-				}
-				var entry TransferEntry
-				place, err := t.home.place(path.Join(t.name, name))
-				if err == nil {
-					entry, err = place.entry(t.objects)
-				}
-				if refused := (*TransferRefusal)(nil); err == nil {
-					entry.Name = name
-					names.list(entry)
-				} else if !errors.As(err, &refused) {
-					return err // else a mapping to a file that is not there
-				}
-				f.after = strings.Clone(name)
-			}
-			if names.Count > 0 {
-				return nil
-			}
-			if f.listed {
-				return errSFTPEnd
-			}
-			entries, cursor, err := t.objects.List(t.bucket, t.key, f.cursor, sftpMaxNames)
-			for _, entry := range entries {
-				if _, hidden := slices.BinarySearch(mounted, entry.Name); !hidden {
-					names.list(entry)
-				}
-			}
-			f.cursor, f.listed = cursor, cursor == ""
 			return err
 		})
 		if err != nil {
-			*f = before
+			*f = before // the names of this transaction reach nobody
 		}
 	}
 	return &sftpReply{104, *names}, err
+}
+
+// list adds the next names of an open directory, first those that lead to a
+// mapping, until it is over.
+func (t sftpTarget) list(f *sftpFile, names *sftpNames, over func() bool) error {
+	mounted := t.home.mounted(t.name)
+	at, listed := slices.BinarySearch(mounted, f.after)
+	if listed {
+		at++
+	}
+	for _, name := range mounted[at:] {
+		if names.Count == sftpMaxNames || over() {
+			return nil
+		}
+		var entry TransferEntry
+		place, err := t.home.place(path.Join(t.name, name))
+		if err == nil {
+			entry, err = place.entry(t.objects)
+		}
+		if refused := (*TransferRefusal)(nil); err == nil {
+			entry.Name = name
+			names.list(entry)
+		} else if !errors.As(err, &refused) {
+			return err // else a mapping to a file that is not there
+		}
+		f.after = strings.Clone(name)
+	}
+	switch {
+	case names.Count > 0:
+		return nil
+	case f.listed:
+		return errSFTPEnd
+	case over():
+		return nil
+	}
+	entries, cursor, err := t.objects.List(t.bucket, t.key, f.cursor, sftpMaxNames)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if _, hidden := slices.BinarySearch(mounted, entry.Name); !hidden {
+			names.list(entry)
+		}
+	}
+	f.cursor, f.listed = cursor, cursor == ""
+	return nil
 }
 
 func (s *sftpSession) remove(request sftpPath) (*sftpReply, error) {
