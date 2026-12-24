@@ -37,6 +37,7 @@ func newHarness(t *testing.T) *harness {
 func (h *harness) send(r *http.Request, status int) *httptest.ResponseRecorder {
 	h.Helper()
 	r = r.WithContext(provider.WithActor(r.Context(), provider.Actor{CredentialIdentity: h.owner, ExerciseIdentity: h.owner, CredentialRole: provider.CredentialParticipant}))
+	r.URL.RawPath = r.URL.EscapedPath() // as the provider registry does
 	w := httptest.NewRecorder()
 	if strings.HasPrefix(r.URL.Path, ManagementPath) {
 		h.ServeManagement(w, r)

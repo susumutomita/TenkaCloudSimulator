@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path"
+	"strings"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 )
@@ -192,11 +193,20 @@ func (s *statusOnly) Header() http.Header         { return s.header }
 func (s *statusOnly) Write(p []byte) (int, error) { return len(p), nil }
 func (s *statusOnly) WriteHeader(status int)      { s.status = status }
 
+// Below is the request as an API under prefix sees it. The registry keeps the
+// escaped path beside the decoded one, so both lose the prefix.
+func Below(r *http.Request, prefix string) *http.Request {
+	inner := r.Clone(r.Context())
+	inner.URL.Path = strings.TrimPrefix(r.URL.Path, prefix)
+	inner.URL.RawPath = strings.TrimPrefix(r.URL.EscapedPath(), prefix)
+	return inner
+}
+
 // Serve routes by the literal path: an escaped or unclean one is another
 // resource, not another way to write the same.
 func (a API) Serve(mux *http.ServeMux, w http.ResponseWriter, r *http.Request) {
 	refused := statusOnly{http.Header{}, http.StatusNotFound}
-	if r.URL.RawPath == "" && path.Clean(r.URL.Path) == r.URL.Path {
+	if r.URL.EscapedPath() == r.URL.Path && path.Clean(r.URL.Path) == r.URL.Path {
 		handler, pattern := mux.Handler(r)
 		if pattern != "" {
 			mux.ServeHTTP(w, r)

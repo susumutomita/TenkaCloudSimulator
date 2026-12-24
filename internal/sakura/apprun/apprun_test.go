@@ -22,6 +22,7 @@ func (h *harness) send(method, path, body string, status int) map[string]any {
 	r := httptest.NewRequest(method, Path+path, strings.NewReader(body))
 	r.SetBasicAuth("TCSIMSAKURA", "dummy-local-only")
 	r = r.WithContext(provider.WithActor(r.Context(), provider.Actor{CredentialIdentity: h.owner, ExerciseIdentity: h.owner, CredentialRole: provider.CredentialParticipant}))
+	r.URL.RawPath = r.URL.EscapedPath() // as the provider registry does
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
 	if w.Code != status {

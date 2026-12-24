@@ -61,8 +61,7 @@ func New(db *sql.DB, owner string) (*Handler, error) {
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	inner := r.Clone(r.Context())
-	inner.URL.Path = strings.TrimPrefix(r.URL.Path, strings.TrimSuffix(Path, "/"))
+	inner := control.Below(r, strings.TrimSuffix(Path, "/"))
 	if h.api.Admit(w, inner) {
 		h.api.Serve(h.mux, w, inner)
 	}

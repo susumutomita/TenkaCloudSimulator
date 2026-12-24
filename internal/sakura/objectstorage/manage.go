@@ -43,8 +43,7 @@ func (h *Handler) manageAPI(r *http.Request) control.API {
 // ServeManagement answers the management API; it finds the operation under
 // ManagementPath.
 func (h *Handler) ServeManagement(w http.ResponseWriter, r *http.Request) {
-	inner := r.Clone(r.Context())
-	inner.URL.Path = strings.TrimPrefix(r.URL.Path, strings.TrimSuffix(ManagementPath, "/"))
+	inner := control.Below(r, strings.TrimSuffix(ManagementPath, "/"))
 	if api := h.manageAPI(inner); api.Admit(w, inner) {
 		api.Serve(h.manage, w, inner)
 	}
