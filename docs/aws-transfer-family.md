@@ -33,6 +33,7 @@ Only a server whose `Protocols` is `SFTP` alone, with the `EndpointType` `PUBLIC
 - FTP and FTPS need a VPC endpoint in AWS, and AS2 is another protocol.
 - A `VPC` endpoint would need an address inside a VPC, which a port on `127.0.0.1` is not.
 - The simulator has no directory and calls no custom identity provider.
+- `IdentityProviderDetails.SftpAuthenticationMethods` `PASSWORD` and `PUBLIC_KEY_AND_PASSWORD` demand a password, which no user has here. AWS documents the member for custom identity providers only; the simulator does not come online with less than it asks for.
 - The endpoint serves S3 objects only. For Amazon EFS, AWS decides by the POSIX profile of the user, which the simulator stores but does not apply.
 
 StopServer closes the port, ends its connections and is remembered over a restart. In between, the state is `STOPPING` for up to a second. StartServer opens the port again. Without local ports (see [which ports are open](local-ports.md#which-ports-are-open)) every server is `OFFLINE`.
@@ -47,7 +48,7 @@ Only the SFTP subsystem is served. Commands, shells, SCP and port, agent and X11
 
 ### What a user may do
 
-Each request uses the role of the user, which must exist in the account and trust `transfer.amazonaws.com` without a condition, and the session `Policy` of the user when it has one. Both must allow the action:
+Each request, also one that reads from an open file, uses the role of the user, which must exist in the account and trust `transfer.amazonaws.com` without a condition, and the session `Policy` of the user when it has one. Both must allow the action:
 
 | Request | IAM action |
 | --- | --- |
@@ -61,20 +62,21 @@ Each request uses the role of the user, which must exist in the account and trus
 
 A name that does not exist is reported as missing only to a user who may list its directory, and as denied otherwise. That AWS needs `s3:GetObject` on the directory objects as well, unless `DirectoryListingOptimization` is on, is not modelled.
 
-In a session policy, `${transfer:UserName}`, `${transfer:HomeBucket}`, `${transfer:HomeFolder}` and `${transfer:HomeDirectory}` are replaced by the values of the user, without a first slash. As documented, the last three are not available with logical directories, and a value is not searched for further variables. `StringLike` and `StringEquals` conditions on `s3:prefix` are evaluated for listings. A policy with anything that the simulator's IAM cannot evaluate allows nothing, and the client gets a message that says so. CreateUser and UpdateUser accept it, as before. A home directory with `*`, `?` or `$` in it makes a policy that uses it unusable.
+In a session policy, `${transfer:UserName}`, `${transfer:HomeBucket}`, `${transfer:HomeFolder}` and `${transfer:HomeDirectory}` are replaced by the values of the user, without a first or last slash and as the path that the home directory leads to (`/bucket/a/../b/` is `bucket/b`; AWS does not document this). As documented, the last three are not available with logical directories, and a value is not searched for further variables. `StringLike` and `StringEquals` conditions on `s3:prefix` are evaluated for listings. A policy with anything that the simulator's IAM cannot evaluate allows nothing, and the client gets a message that says so. CreateUser and UpdateUser accept it, as before. A home directory with `*`, `?` or `$` in it makes a policy that uses it unusable.
 
 ### Paths
 
 - With `HomeDirectoryType` `PATH`, a path is `/bucket/key`, and a relative path starts at `HomeDirectory`. The user may leave the home directory; only the role and the session policy keep it out of other places. The root, which would be the list of buckets, cannot be listed (the simulator's choice).
 - With `LOGICAL`, only the mappings exist, and `..` does not lead out of them. The entry with the longest matching path decides, so an entry may lie below another one. `${transfer:UserName}` is replaced in a target. A directory above entries lists them and nothing can be written into it. An entry of the type `FILE` is that one object.
 - A home directory and the target of a mapping count as directories even without an object. AWS needs a zero-byte object there unless `DirectoryListingOptimization` is on.
+- A mapping to a file always needs the type `FILE`, as in AWS with that option on.
 - S3 has no directories. One exists while a key continues its name after a slash, so a directory without an object of its own disappears with its last file. `mkdir` stores a zero-byte object whose key ends with a slash.
 - A file hides a directory of the same name. A key with an empty, `.` or `..` part cannot be reached.
 
 ### Files
 
-- A file that is read is taken as it was when it was opened.
-- A file that is written becomes one object when it is closed, with the user metadata `user-agent: AWSTransfer` and `user-agent-id: <user>@<server>`, as AWS documents, and the content type `application/octet-stream`. Its parts may arrive in any order. If a part is missing or was refused, the close fails and nothing is stored.
+- A file that is read is taken as it was when it was opened, for as long as the user may read it.
+- A file that is written becomes one object when it is closed, if the user may write it then as when it was opened, with the user metadata `user-agent: AWSTransfer` and `user-agent-id: <user>@<server>`, as AWS documents, and the content type `application/octet-stream`. Its parts may arrive in any order. If a part is missing or was refused, the close fails and nothing is stored.
 - **A connection that is lost stores nothing.** AWS stores the part that arrived, which can start a workflow with the status `PARTIAL_CLOSE`.
 - Appending, reading and writing through one handle, and writing into an existing object without replacing it are refused: AWS does not support random access writes to S3 objects.
 - A rename works for files only and does not replace an existing file, both as in AWS. It keeps the content type, the metadata and the checksum, and takes the old object away in the same transaction. In a versioned bucket the old key gets a delete marker.
@@ -82,11 +84,11 @@ In a session policy, `${transfer:UserName}`, `${transfer:HomeBucket}`, `${transf
 - Links and all extensions are refused as unsupported.
 - Listings show `-rw-r--r--` for files and `drwxr-xr-x` for directories, no owner, and 1970 as the time of a directory without an object. These are the simulator's choices.
 
-`PreAuthenticationLoginBanner` is shown before the sign-in. The post-authentication banner is not: SFTP cannot show one. `LoggingRole`, `StructuredLogDestinations` and `WorkflowDetails` are stored, but no session is logged and no upload starts a workflow.
+`PreAuthenticationLoginBanner` is shown before the sign-in. The post-authentication banner is not: SFTP cannot show one. `LoggingRole`, `StructuredLogDestinations` and `WorkflowDetails` are stored, but no session is logged and no upload starts a workflow. `IpAddressType` `DUALSTACK` and `S3StorageOptions.DirectoryListingOptimization` are stored without an effect: the port is on the IPv4 address `127.0.0.1` only, and listings always work as described above.
 
 ### Limits of the endpoint
 
-One connection carries at most 10 SFTP sessions, as in AWS. The others are limits of the simulator: a file of 8 MiB, the limit of its S3; open files and sessions together with everything else that the simulator keeps for the clients of its ports, 128 MiB; two seconds for one request; 64 open files and directories in a session; a request of 256 KiB; a path of 4,096 bytes; 100 names in an answer to a directory read; and 1,000 separate parts of a file that arrive out of order. The connection limits of [local ports](local-ports.md#limits) apply as well. A connection without activity ends after five minutes, because the simulator keeps memory for every session; AWS ends it after 30 minutes.
+One connection carries at most 10 SFTP sessions, as in AWS. The others are limits of the simulator: a file of 8 MiB, the limit of its S3; open files and sessions together with everything else that the simulator keeps for the clients of its ports, 128 MiB; two seconds of the database at a time, after which a long listing goes on in another turn and any other request is refused; 64 open files and directories in a session; a request of 256 KiB; a path of 4,096 bytes; 100 names in an answer to a directory read; and 1,000 separate parts of a file that arrive out of order. The connection limits of [local ports](local-ports.md#limits) apply as well. A connection without activity ends after five minutes, because the simulator keeps memory for every session; AWS ends it after 30 minutes.
 
 ## Operations
 

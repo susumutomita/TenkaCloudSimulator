@@ -26,6 +26,14 @@ type sftpClient struct {
 	out io.WriteCloser
 }
 
+// forgedKey offers a public key and signs with another private key.
+type forgedKey struct {
+	ssh.Signer
+	public ssh.PublicKey
+}
+
+func (k forgedKey) PublicKey() ssh.PublicKey { return k.public }
+
 func (h *portHost) sftp(port int, user string, methods ...ssh.AuthMethod) (*sftpClient, string, error) {
 	h.t.Helper()
 	var hostKey string
@@ -161,13 +169,13 @@ func TestTransferSFTP(t *testing.T) {
 		t.Helper()
 		return string(status(t, h.Server, "GET", "/sftp-files/"+key, "", want, operator))
 	}
-	key := func() (ssh.AuthMethod, string) {
+	key := func() (ssh.Signer, string) {
 		_, private, _ := ed25519.GenerateKey(rand.Reader)
 		signer, err := ssh.NewSignerFromKey(private)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return ssh.PublicKeys(signer), string(ssh.MarshalAuthorizedKey(signer.PublicKey()))
+		return signer, string(ssh.MarshalAuthorizedKey(signer.PublicKey()))
 	}
 	role := func(name, trusted, actions string) string {
 		h.aws(h.token, "iam", "2010-05-08", url.Values{"Action": {"CreateRole"}, "RoleName": {name}, "AssumeRolePolicyDocument": {`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"` + trusted + `"},"Action":"sts:AssumeRole"}]}`}}.Encode(), 200)
@@ -184,7 +192,8 @@ func TestTransferSFTP(t *testing.T) {
 	describe := func() map[string]any {
 		return transfer("DescribeServer", map[string]any{"ServerId": server}, 200)["Server"].(map[string]any)
 	}
-	private, public := key()
+	signer, public := key()
+	private := ssh.PublicKeys(signer)
 	user := func(name, role string, more map[string]any) {
 		t.Helper()
 		input := map[string]any{"ServerId": server, "UserName": name, "Role": role, "SshPublicKeyBody": public}
@@ -194,7 +203,7 @@ func TestTransferSFTP(t *testing.T) {
 		transfer("CreateUser", input, 200)
 	}
 	user("alice", all, map[string]any{"HomeDirectoryType": "LOGICAL", "HomeDirectory": "/home", "HomeDirectoryMappings": []any{map[string]any{"Entry": "/home", "Target": "/sftp-files/${transfer:UserName}"}, map[string]any{"Entry": "/pub/shared", "Target": "/sftp-files/shared"}}})
-	user("bob", all, map[string]any{"HomeDirectory": "/sftp-files/bob", "Policy": `{"Version":"2012-10-17","Statement":[
+	user("bob", all, map[string]any{"HomeDirectory": "/sftp-files/bob/", "Policy": `{"Version":"2012-10-17","Statement":[
 		{"Effect":"Allow","Action":"s3:ListBucket","Resource":"arn:aws:s3:::${transfer:HomeBucket}","Condition":{"StringLike":{"s3:prefix":["${transfer:HomeFolder}/*","${transfer:HomeFolder}"]}}},
 		{"Effect":"Allow","Action":["s3:PutObject","s3:GetObject"],"Resource":"arn:aws:s3:::${transfer:HomeDirectory}/*"}]}`})
 	user("carol", reader, map[string]any{"HomeDirectory": "/sftp-files"})
@@ -214,22 +223,26 @@ func TestTransferSFTP(t *testing.T) {
 		return c
 	}
 
-	// Only a registered key of the named user signs in, and nothing tells an
-	// unknown user from a wrong key.
-	other, _ := key()
+	// Only a registered key of the named user of this server signs in, and
+	// nothing tells an unknown user from a wrong key.
+	stranger, strange := key()
+	other := ssh.PublicKeys(stranger)
+	elsewhere := transfer("CreateServer", map[string]any{}, 200)["ServerId"]
+	transfer("CreateUser", map[string]any{"ServerId": elsewhere, "UserName": "erin", "Role": all, "SshPublicKeyBody": strange}, 200)
 	refusals := map[string]bool{}
 	for _, attempt := range []struct {
 		user   string
 		method ssh.AuthMethod
-	}{{"alice", other}, {"nobody", private}, {"root", private}} {
+	}{{"alice", other}, {"nobody", private}, {"root", private}, {"erin", other}} {
 		c, _, err := h.sftp(port, attempt.user, attempt.method)
 		if err == nil {
 			t.Fatalf("%s signed in as %v", attempt.user, c)
 		}
 		refusals[err.Error()] = true
 	}
-	if _, _, err := h.sftp(port, "alice", ssh.Password("secret")); err == nil || len(refusals) != 1 {
-		t.Fatalf("refusals %v, password %v", refusals, err)
+	_, _, password := h.sftp(port, "alice", ssh.Password("secret"))
+	if _, _, forged := h.sftp(port, "alice", ssh.PublicKeys(forgedKey{stranger, signer.PublicKey()})); password == nil || forged == nil || len(refusals) != 1 {
+		t.Fatalf("refusals %v, password %v, forged signature %v", refusals, password, forged)
 	}
 
 	alice := login("alice")
@@ -292,6 +305,17 @@ func TestTransferSFTP(t *testing.T) {
 		t.Fatalf("a role that reads was allowed %q", got)
 	}
 	dave.expect("3", sftpStat, "secret.txt")
+	for _, statement := range []string{`"Action":"s3:ListBucket","Resource":"*"`, `"Action":"s3:*","Resource":"*","Condition":null`} {
+		transfer("UpdateUser", map[string]any{"ServerId": server, "UserName": "carol", "Policy": `{"Version":"2012-10-17","Statement":[{"Effect":"Allow",` + statement + `}]}`}, 200)
+		carol.expect("3", sftpRead, handle, uint64(0), uint32(9))
+	}
+	transfer("UpdateUser", map[string]any{"ServerId": server, "UserName": "carol", "Policy": ""}, 200)
+	carol.expect("secret", sftpRead, handle, uint64(0), uint32(9))
+	for more := range 10 {
+		if _, err := dave.NewSession(); (err == nil) != (more < 9) {
+			t.Fatalf("session %d: %v", more+2, err)
+		}
+	}
 
 	// A connection that is lost stores nothing.
 	handle = bob.do(sftpOpen, "lost.txt", sftpForWriting, sftpNoAttributes)

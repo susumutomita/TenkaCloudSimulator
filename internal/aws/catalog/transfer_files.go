@@ -42,6 +42,9 @@ const (
 	// sftpSessionBytes is what a session may keep besides its files: the window
 	// of its SSH channel, which the library fixes, a request and an answer.
 	sftpSessionBytes = 2<<20 + 2*sftpMaxPacket
+	// sftpFileBytes is what an open file or directory may keep besides its data:
+	// its path and key, where a listing goes on, and the parts of a file.
+	sftpFileBytes = 32 << 10
 )
 
 // sftpMemory counts what the sessions of one connection keep in memory. A file
@@ -91,7 +94,7 @@ var transferUserName = regexp.MustCompile(`(?i)\$\{transfer:UserName\}`)
 func transferHomeOf(server, user row) *transferHome {
 	details, _ := server.Document["ProtocolDetails"].(map[string]any)
 	home := &transferHome{noSetstat: details["SetStatOption"] == "ENABLE_NO_OP", TransferUser: TransferUser{Server: server.ID, Name: user.ID, Role: dataText(user.Document["Role"]), Policy: dataText(user.Document["Policy"]),
-		HomeDirectory: dataText(user.Document["HomeDirectory"]), Logical: user.Document["HomeDirectoryType"] == "LOGICAL"}}
+		HomeDirectory: path.Clean("/" + dataText(user.Document["HomeDirectory"])), Logical: user.Document["HomeDirectoryType"] == "LOGICAL"}}
 	mappings, _ := user.Document["HomeDirectoryMappings"].([]any)
 	for _, item := range mappings {
 		mapping, _ := item.(map[string]any)
@@ -109,7 +112,7 @@ func (h *transferHome) absolute(name string) (string, error) {
 		return "", TransferFailure("A path is at most 4096 bytes of UTF-8 text.")
 	}
 	if !strings.HasPrefix(name, "/") {
-		name = "/" + h.HomeDirectory + "/" + name
+		name = h.HomeDirectory + "/" + name
 	}
 	return path.Clean(name), nil
 }
@@ -125,7 +128,7 @@ func (h *transferHome) place(name string) (transferPlace, error) {
 	inside := strings.TrimSuffix(name, "/") + "/"
 	if !h.Logical {
 		place.bucket, place.key, _ = strings.Cut(name[1:], "/")
-		place.root = name == "/" || name == path.Clean("/"+h.HomeDirectory)
+		place.root = name == "/" || name == h.HomeDirectory
 		return place, nil
 	}
 	found, depth, rest := transferMapping{}, -1, ""
@@ -147,7 +150,7 @@ func (h *transferHome) place(name string) (transferPlace, error) {
 	return place, nil
 }
 
-// mounted returns the names in a directory that lead to a mapping.
+// mounted returns the names in a directory that lead to a mapping, in order.
 func (h *transferHome) mounted(directory string) []string {
 	names := map[string]bool{}
 	if h.Logical {
@@ -199,10 +202,18 @@ type sftpFile struct {
 	fresh    bool       // the file must not exist when it is stored
 	lost     error      // why a part could not be taken
 	written  []sftpSpan // of data, apart from each other
-	mounted  []string   // names of a directory that are still to be listed
-	skip     []string   // the same from the start, which hide objects
-	cursor   string
-	listed   bool
+	after    string     // the last name in a directory that leads to a mapping and was listed
+	cursor   string     // where the objects of a directory go on
+	listed   bool       // all of them were
+	kept     int        // bytes that count until this is forgotten
+}
+
+func (f *sftpFile) keep(memory *sftpMemory, bytes int) error {
+	if err := memory.keep(bytes); err != nil {
+		return err
+	}
+	f.kept += bytes
+	return nil
 }
 
 type sftpSpan struct{ from, to int }
@@ -217,7 +228,7 @@ func (f *sftpFile) put(memory *sftpMemory, offset uint64, data []byte) error {
 	}
 	span := sftpSpan{int(offset), int(offset) + len(data)}
 	if more := span.to - len(f.data); more > 0 {
-		if err := memory.keep(more); err != nil {
+		if err := f.keep(memory, more); err != nil {
 			return err
 		}
 		f.data = append(f.data, make([]byte, more)...)
@@ -458,7 +469,7 @@ func (s *sftpSession) on(name string, operation func(sftpTarget) error) error {
 			return err
 		}
 		err = operation(sftpTarget{place, home, objects})
-		if err != nil && s.c.spent() {
+		if refused := (*TransferRefusal)(nil); err != nil && !errors.As(err, &refused) && s.c.spent() {
 			return TransferFailure("The request took longer than the simulator allows. Nothing was changed.")
 		}
 		return err
@@ -475,44 +486,54 @@ func (s *sftpSession) still(f *sftpFile, operation func(sftpTarget) error) error
 	})
 }
 
-// file returns an open file for a request that needs no object, after the login
-// was checked as for any other.
+// file returns an open file, after the login was checked as for any other
+// request. One that is read must still be allowed to be read, although its data
+// is already here. What is written or listed is asked for when that happens.
 func (s *sftpSession) file(handle, modes string) (*sftpFile, error) {
-	if err := s.login.as(s.c, func(*sql.Tx, *transferHome) error { return nil }); err != nil {
-		return nil, err
+	f := s.files[handle]
+	var err error
+	if f != nil && f.mode == 'r' {
+		err = s.still(f, func(t sftpTarget) error { return t.objects.Readable(t.bucket, t.key) })
+	} else {
+		err = s.login.as(s.c, func(*sql.Tx, *transferHome) error { return nil })
 	}
-	if f := s.files[handle]; f != nil && strings.IndexByte(modes, f.mode) >= 0 {
-		return f, nil
+	if err == nil && (f == nil || strings.IndexByte(modes, f.mode) < 0) {
+		err = TransferFailure("The handle is not open for this request.")
 	}
-	return nil, TransferFailure("The handle is not open for this request.")
+	return f, err
 }
 
-func (s *sftpSession) keep(f *sftpFile) *sftpReply {
+// opens keeps a file or directory open if the path can be opened.
+func (s *sftpSession) opens(f *sftpFile, name string, check func(sftpTarget) error) (*sftpReply, error) {
+	if len(s.files) >= sftpMaxOpen {
+		return nil, TransferFailure("The simulator keeps at most 64 files and directories open in a session.")
+	}
+	err := f.keep(s.memory, sftpFileBytes)
+	if err == nil {
+		err = s.on(name, func(t sftpTarget) error {
+			f.place = t.transferPlace
+			return check(t)
+		})
+	}
+	if err != nil {
+		s.memory.free(f.kept)
+		return nil, err
+	}
 	s.next++
 	handle := strconv.Itoa(s.next)
 	s.files[handle] = f
-	return &sftpReply{102, struct{ Handle string }{handle}}
+	return &sftpReply{102, struct{ Handle string }{handle}}, nil
 }
 
 func (s *sftpSession) forget(handle string) {
 	if f := s.files[handle]; f != nil {
-		s.memory.free(len(f.data))
+		s.memory.free(f.kept)
 		delete(s.files, handle)
 	}
 }
 
-func (s *sftpSession) room() error {
-	if len(s.files) >= sftpMaxOpen {
-		return TransferFailure("The simulator keeps at most 64 files and directories open in a session.")
-	}
-	return nil
-}
-
 func (s *sftpSession) open(request sftpOpen) (*sftpReply, error) {
 	const reads, writes, appends, creates, truncates, exclusive = 1, 2, 4, 8, 16, 32
-	if err := s.room(); err != nil {
-		return nil, err
-	}
 	has := func(flag uint32) bool { return request.Flags&flag != 0 }
 	partly := &TransferRefusal{sftpUnsupported, "AWS Transfer Family does not support random access writes to S3 objects. Write the whole file."}
 	if has(writes) {
@@ -520,8 +541,7 @@ func (s *sftpSession) open(request sftpOpen) (*sftpReply, error) {
 			return nil, partly
 		}
 		f := &sftpFile{mode: 'w', fresh: !has(truncates) || has(exclusive)}
-		err := s.on(request.Name, func(t sftpTarget) error {
-			f.place = t.transferPlace
+		return s.opens(f, request.Name, func(t sftpTarget) error {
 			if err := t.object(); err != nil {
 				return err
 			}
@@ -538,17 +558,12 @@ func (s *sftpSession) open(request sftpOpen) (*sftpReply, error) {
 			}
 			return nil
 		})
-		if err != nil {
-			return nil, err
-		}
-		return s.keep(f), nil
 	}
 	if !has(reads) {
 		return nil, &TransferRefusal{sftpBadMessage, "A file is opened to be read or written."}
 	}
-	f, reserved := &sftpFile{mode: 'r'}, 0
-	err := s.on(request.Name, func(t sftpTarget) error {
-		f.place = t.transferPlace
+	f := &sftpFile{mode: 'r'}
+	return s.opens(f, request.Name, func(t sftpTarget) error {
 		if err := t.object(); err != nil {
 			return err
 		}
@@ -556,18 +571,13 @@ func (s *sftpSession) open(request sftpOpen) (*sftpReply, error) {
 		if err != nil {
 			return err
 		}
-		if err := s.memory.keep(int(entry.Size)); err != nil {
+		if err := f.keep(s.memory, int(entry.Size)); err != nil {
 			return err
 		}
-		f.modified, reserved = entry.Modified, int(entry.Size)
+		f.modified = entry.Modified
 		f.data, err = t.objects.Read(t.bucket, t.key)
 		return err
 	})
-	if err != nil {
-		s.memory.free(reserved)
-		return nil, err
-	}
-	return s.keep(f), nil
 }
 
 // close stores a written file as one object. A file that lacks a part, or lost
@@ -642,14 +652,8 @@ func (s *sftpSession) setStat(sftpNew) (*sftpReply, error) {
 }
 
 func (s *sftpSession) openDirectory(request sftpPath) (*sftpReply, error) {
-	if err := s.room(); err != nil {
-		return nil, err
-	}
 	f := &sftpFile{mode: 'd'}
-	err := s.on(request.Name, func(t sftpTarget) error {
-		f.place = t.transferPlace
-		f.mounted = t.home.mounted(t.name)
-		f.skip = f.mounted
+	return s.opens(f, request.Name, func(t sftpTarget) error {
 		if t.bucket == "" {
 			f.listed = true
 			if !t.home.Logical {
@@ -667,10 +671,6 @@ func (s *sftpSession) openDirectory(request sftpPath) (*sftpReply, error) {
 		}
 		return err
 	})
-	if err != nil {
-		return nil, err
-	}
-	return s.keep(f), nil
 }
 
 func (s *sftpSession) readDirectory(request sftpHandle) (*sftpReply, error) {
@@ -679,38 +679,51 @@ func (s *sftpSession) readDirectory(request sftpHandle) (*sftpReply, error) {
 		return nil, err
 	}
 	names := &sftpNames{}
+	// A name that cannot be seen is left out, so one answer can take several
+	// transactions. Each goes on where the one before had to end.
 	for names.Count == 0 && err == nil {
+		before := *f
 		err = s.still(f, func(t sftpTarget) error {
-			if len(f.mounted) == 0 && f.listed {
-				return errSFTPEnd
+			mounted := t.home.mounted(t.name)
+			at, listed := slices.BinarySearch(mounted, f.after)
+			if listed {
+				at++
 			}
-			for ; len(f.mounted) > 0 && names.Count < sftpMaxNames; f.mounted = f.mounted[1:] {
-				place, err := t.home.place(path.Join(t.name, f.mounted[0]))
-				if err != nil {
-					return err
+			for i, name := range mounted[at:] {
+				if names.Count == sftpMaxNames || i > 0 && s.c.spent() {
+					return nil
 				}
-				entry, err := place.entry(t.objects)
-				if refused := (*TransferRefusal)(nil); errors.As(err, &refused) {
-					continue // a mapping to a file that is not there
+				var entry TransferEntry
+				place, err := t.home.place(path.Join(t.name, name))
+				if err == nil {
+					entry, err = place.entry(t.objects)
 				}
-				if err != nil {
-					return err
+				if refused := (*TransferRefusal)(nil); err == nil {
+					entry.Name = name
+					names.list(entry)
+				} else if !errors.As(err, &refused) {
+					return err // else a mapping to a file that is not there
 				}
-				entry.Name = f.mounted[0]
-				names.list(entry)
+				f.after = strings.Clone(name)
 			}
-			if f.listed || names.Count == sftpMaxNames {
+			if names.Count > 0 {
 				return nil
 			}
-			entries, cursor, err := t.objects.List(t.bucket, t.key, f.cursor, sftpMaxNames-int(names.Count))
+			if f.listed {
+				return errSFTPEnd
+			}
+			entries, cursor, err := t.objects.List(t.bucket, t.key, f.cursor, sftpMaxNames)
 			for _, entry := range entries {
-				if !slices.Contains(f.skip, entry.Name) {
+				if _, hidden := slices.BinarySearch(mounted, entry.Name); !hidden {
 					names.list(entry)
 				}
 			}
 			f.cursor, f.listed = cursor, cursor == ""
 			return err
 		})
+		if err != nil {
+			*f = before
+		}
 	}
 	return &sftpReply{104, *names}, err
 }

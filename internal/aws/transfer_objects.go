@@ -26,7 +26,7 @@ type transferObjects struct {
 // LocalTransferObjects lets AWS Transfer Family use local S3 objects as the
 // role of a user, narrowed by the session policy of the user.
 func LocalTransferObjects(ctx context.Context, tx *sql.Tx, user catalog.TransferUser) (catalog.TransferObjects, error) {
-	role, err := serviceRoleDecision(ctx, tx, user.Role, "transfer.amazonaws.com",
+	role, err := serviceRolePolicy(ctx, tx, user.Role, "transfer.amazonaws.com",
 		transferDenied("The IAM role of this user must exist in this account and trust transfer.amazonaws.com without a condition."))
 	if err != nil {
 		return nil, err
@@ -37,11 +37,40 @@ func LocalTransferObjects(ctx context.Context, tx *sql.Tx, user catalog.Transfer
 	}
 	// AWS documents both names. S3 keeps them as x-amz-meta- headers.
 	writer := s3Attributes{User: map[string]string{"user-agent": "AWSTransfer", "user-agent-id": user.Name + "@" + user.Server}}
-	return &transferObjects{tx: &s3RequestTx{Tx: tx, context: ctx}, role: role, session: session, writer: writer}, nil
+	return &transferObjects{tx: &s3RequestTx{Tx: tx, context: ctx}, role: transferDecision(role), session: session, writer: writer}, nil
 }
 
 func transferDenied(message string) *catalog.TransferRefusal {
 	return &catalog.TransferRefusal{Code: catalog.ErrTransferDenied.Code, Message: message}
+}
+
+// transferDecision answers as core.Evaluate does, but compares the actions of
+// the policy with an action only once: a directory asks about many keys.
+func transferDecision(policy core.Policy) func(action, resource string) bool {
+	everything := core.StringList{"*"}
+	allows := func(action, resource string, statements ...core.Statement) bool {
+		return core.Evaluate(core.Policy{Statement: statements}, action, resource) == "allowed"
+	}
+	relevant := map[string][]core.Statement{}
+	return func(action, resource string) bool {
+		statements, known := relevant[action]
+		if !known {
+			// A statement that core cannot evaluate voids every other, also one
+			// that allows this action.
+			whole := []core.Statement{{Effect: "Allow", Action: core.StringList{action}, Resource: everything}}
+			for _, s := range policy.Statement {
+				whole = append(whole, core.Statement{Effect: "Allow", Action: s.Action, Resource: s.Resource, Condition: s.Condition})
+				if allows(action, "", core.Statement{Effect: "Allow", Action: s.Action, Resource: everything}) {
+					statements = append(statements, core.Statement{Effect: s.Effect, Action: core.StringList{action}, Resource: s.Resource})
+				}
+			}
+			if !allows(action, "", whole...) {
+				statements = nil
+			}
+			relevant[action] = statements
+		}
+		return allows(action, resource, statements...)
+	}
 }
 
 var transferVariable = regexp.MustCompile(`(?i)\$\{transfer:([a-z]+)\}`)
@@ -80,6 +109,12 @@ func transferSession(user catalog.TransferUser) (func(action, resource, prefix s
 	like, equal := make([]core.StringList, len(statements)), make([]core.StringList, len(statements))
 	for i, item := range statements {
 		statement, _ := item.(map[string]any)
+		for key, value := range statement {
+			// core would read null, under a name in any case, as no condition.
+			if _, object := value.(map[string]any); strings.EqualFold(key, "Condition") && !object {
+				return nil, unusable
+			}
+		}
 		conditions, _ := statement["Condition"].(map[string]any)
 		for operator, prefixes := range map[string]*core.StringList{"StringLike": &like[i], "StringEquals": &equal[i]} {
 			keys, _ := conditions[operator].(map[string]any)
@@ -87,16 +122,15 @@ func transferSession(user catalog.TransferUser) (func(action, resource, prefix s
 			if !found {
 				continue
 			}
-			raw, err := json.Marshal(value)
-			if err != nil || json.Unmarshal(raw, prefixes) != nil || len(*prefixes) == 0 || strings.Contains(strings.Join(*prefixes, ""), "${") {
+			if *prefixes = transferPrefixes(value); len(*prefixes) == 0 || strings.Contains(strings.Join(*prefixes, "\n"), "${") {
 				return nil, unusable
 			}
 			if delete(keys, "s3:prefix"); len(keys) == 0 {
 				delete(conditions, operator)
 			}
 		}
-		if conditions != nil && len(conditions) == 0 {
-			delete(statement, "Condition") // one that is no object stays and is refused
+		if len(conditions) == 0 {
+			delete(statement, "Condition")
 		}
 	}
 	document["Statement"] = statements
@@ -108,7 +142,11 @@ func transferSession(user catalog.TransferUser) (func(action, resource, prefix s
 	if err != nil || len(policy.Statement) != len(statements) {
 		return nil, unusable
 	}
+	decisions := map[string]func(action, resource string) bool{}
 	return func(action, resource, prefix string) bool {
+		if decide := decisions[action+prefix]; decide != nil {
+			return decide(action, resource)
+		}
 		// Only a listing has a prefix; without one the condition is not met.
 		meets := func(i int) bool {
 			if like[i] == nil && equal[i] == nil {
@@ -123,8 +161,27 @@ func transferSession(user catalog.TransferUser) (func(action, resource, prefix s
 				applying.Statement = append(applying.Statement, statement)
 			}
 		}
-		return core.Evaluate(applying, action, resource) == "allowed"
+		decisions[action+prefix] = transferDecision(applying)
+		return decisions[action+prefix](action, resource)
 	}, nil
+}
+
+// transferPrefixes reads the values of a condition: a text, or a list of
+// nothing else. Anything other has none.
+func transferPrefixes(value any) core.StringList {
+	if one, ok := value.(string); ok {
+		return core.StringList{one}
+	}
+	values, _ := value.([]any)
+	var texts core.StringList
+	for _, value := range values {
+		text, ok := value.(string)
+		if !ok {
+			return nil
+		}
+		texts = append(texts, text)
+	}
+	return texts
 }
 
 // may decides an action on an object, or the listing of a prefix.
@@ -193,6 +250,10 @@ func (o *transferObjects) Head(bucket, key string) (catalog.TransferEntry, error
 		err = o.missing(bucket, key)
 	}
 	return entry, err
+}
+
+func (o *transferObjects) Readable(bucket, key string) error {
+	return o.may("s3:GetObject", bucket, key)
 }
 
 func (o *transferObjects) Read(bucket, key string) ([]byte, error) {

@@ -79,6 +79,8 @@ type TransferEntry struct {
 type TransferObjects interface {
 	Head(bucket, key string) (TransferEntry, error)
 	Read(bucket, key string) ([]byte, error)
+	// Readable asks whether the user may read the file, not whether it exists.
+	Readable(bucket, key string) error
 	// Writable reports whether the file exists.
 	Writable(bucket, key string) (bool, error)
 	// Write replaces a file, or with fresh only makes a new one.
@@ -93,10 +95,13 @@ type TransferObjects interface {
 	RemoveDirectory(bucket, key string) error
 }
 
-// transferListens reports whether the simulator can serve a server.
+// transferListens reports whether the simulator can serve a server. One that
+// demands a password cannot be: the simulator stores none.
 func transferListens(server map[string]any) bool {
 	protocols, _ := server["Protocols"].([]any)
-	return slices.Equal(protocols, []any{"SFTP"}) && server["Domain"] == "S3" && server["EndpointType"] == "PUBLIC" && server["IdentityProviderType"] == "SERVICE_MANAGED"
+	details, _ := server["IdentityProviderDetails"].(map[string]any)
+	method := details["SftpAuthenticationMethods"]
+	return method != "PASSWORD" && method != "PUBLIC_KEY_AND_PASSWORD" && slices.Equal(protocols, []any{"SFTP"}) && server["Domain"] == "S3" && server["EndpointType"] == "PUBLIC" && server["IdentityProviderType"] == "SERVICE_MANAGED"
 }
 
 func transferPortID(server row) string { return server.ARN + "#" + strconv.FormatInt(server.Seq, 10) }
@@ -179,7 +184,7 @@ func transferSwitch(q *request) (map[string]any, error) {
 			return err
 		}
 		if !stop && (!transferListens(server.Document) || q.e.cfg.Ports == nil || q.e.cfg.TransferObjects == nil) {
-			return invalid("This server cannot come online: the simulator opens a port only on 127.0.0.1, with authentication, for an SFTP server with the domain S3, the endpoint type PUBLIC and the identity provider type SERVICE_MANAGED.")
+			return invalid("This server cannot come online: the simulator opens a port only on 127.0.0.1, with authentication, for an SFTP server with the domain S3, the endpoint type PUBLIC and the identity provider type SERVICE_MANAGED that demands no password.")
 		}
 		if (server.Document["Stopped"] == true) == stop {
 			return nil

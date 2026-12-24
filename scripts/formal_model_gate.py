@@ -12042,6 +12042,8 @@ REQUIRED_MUTANTS['TransferServerPrincipals'] = {
     'DeleteAccessInEveryRegion',
 }
 REQUIRED_SOURCE_SCOPES['TransferServerPrincipals'] = {
+    'internal/aws/transfer_objects_test.go',
+    'internal/aws/catalog/transfer_sftp_test.go',
     'internal/aws/catalog/transfer_sftp.go',
     'internal/aws/catalog/transfer_files.go',
     'internal/aws/transfer_objects.go',

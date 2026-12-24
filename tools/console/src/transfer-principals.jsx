@@ -27,12 +27,12 @@ function Principals({request, region, server, kind, t}) {
   const access = kind === 'access';
   const title = access ? t('Accesses', 'アクセス') : t('Users', 'ユーザー');
   const columns = [
-    {id: 'name', header: access ? t('Group SID', 'グループ SID') : t('User name', 'ユーザー名'), minWidth: 200, cell: row => <span className="catalog-key">{row.name}</span>, isRowHeader: true},
-    {id: 'role', header: t('Role', 'ロール'), minWidth: 280, cell: row => <span className="catalog-key">{row.role}</span>},
-    {id: 'type', header: t('Home directory type', 'ホームディレクトリのタイプ'), minWidth: 170, cell: row => row.type},
-    {id: 'home', header: t('Home directory', 'ホームディレクトリ'), minWidth: 200, cell: row => <span className="catalog-key">{row.home}</span>},
+    {id: 'name', header: access ? t('Group SID', 'グループ SID') : t('User name', 'ユーザー名'), minWidth: 150, cell: row => <span className="catalog-key">{row.name}</span>, isRowHeader: true},
+    {id: 'role', header: t('Role', 'ロール'), minWidth: 210, cell: row => <span className="catalog-key">{row.role}</span>},
+    {id: 'type', header: t('Home directory type', 'ホームディレクトリのタイプ'), minWidth: 130, cell: row => row.type},
+    {id: 'home', header: t('Home directory', 'ホームディレクトリ'), minWidth: 160, cell: row => <span className="catalog-key">{row.home}</span>},
   ];
-  if (!access) columns.push({id: 'keys', header: t('SSH public keys', 'SSH 公開鍵'), minWidth: 140, cell: row => String(row.keys)}, {id: 'connect', header: t('Connect', '接続'), minWidth: 190, cell: row => {
+  if (!access) columns.push({id: 'keys', header: t('SSH public keys', 'SSH 公開鍵'), minWidth: 110, cell: row => String(row.keys)}, {id: 'connect', header: t('Connect', '接続'), minWidth: 220, cell: row => {
     const command = sftpCommand(row.name, server, ports);
     return command ? <CopyToClipboard copyButtonText={t('Copy SFTP command', 'SFTP コマンドをコピー')} textToCopy={command}
       copySuccessText={t('Copied', 'コピーしました')} copyErrorText={t('Could not copy', 'コピーできませんでした')}/> : '-';
