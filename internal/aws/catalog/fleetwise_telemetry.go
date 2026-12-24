@@ -25,7 +25,7 @@ import (
 
 // Vehicle telemetry. In AWS the Edge Agent of a vehicle decodes the signals,
 // applies the campaigns deployed to it and sends what they collect over MQTT.
-// The simulator has no agent and no MQTT, so its operator supplies decoded
+// The simulator has no agent, so its operator supplies decoded
 // samples of one vehicle and the simulator applies the vehicle's campaigns to
 // them and writes the result to the campaigns' own destinations. A fixture is
 // not stored: each one is applied on its own, and only delivered rows remain.

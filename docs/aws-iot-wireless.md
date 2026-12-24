@@ -19,14 +19,14 @@ The 29 bound operations of the pinned model, each linked to its API reference pa
 
 | Dependency | Use | Status |
 | --- | --- | --- |
-| AWS IoT rules engine and MQTT broker (AWS IoT Core, #153, #154, #155) | A destination's RuleName or MqttTopic would receive the routed uplink | Not implemented in the simulator; the uplink stops at the destination |
+| AWS IoT rules engine, and publishing to the MQTT topics of AWS IoT Core | A destination's RuleName or MqttTopic would receive the routed uplink | Not implemented in the simulator; the uplink stops at the destination |
 | AWS IAM roles | A destination's RoleArn | Stored and checked with `iam:PassRole` only; never assumed |
 | AWS IoT things and certificates (#153) | Thing and certificate associations of devices and gateways | Not bound (HTTP 501) |
 | Amazon Sidewalk | Sidewalk devices and profiles | Refused |
 
 ## What does not happen
 
-The simulator has no radio, LoRaWAN network server, AWS IoT rules engine or MQTT broker. A routed uplink stops at the destination: no AWS IoT rule action runs and nothing is published to an MQTT topic, and the Result text says so. The destination's role is never assumed. AWS does not publish an example Result text, so the wording is the simulator's. SendDataToWirelessDevice, queued downlinks, thing and certificate associations, FUOTA tasks, multicast groups, network analyzer configurations, position and Device Location operations, partner accounts, import tasks, gateway tasks, event and log configuration and the remaining operations of the model answer `UnknownOperationException` with HTTP 501. Amazon Sidewalk devices, `Positioning` `Enabled` and the LoRaWAN `FPorts` `Positioning` and `Applications` members are refused with `ValidationException`; the ListWirelessDevices `FuotaTaskId` and `MulticastGroupId` filters are refused because no FUOTA task or multicast group exists.
+The simulator has no radio, LoRaWAN network server or AWS IoT rules engine, and does not connect destinations to its [MQTT topics](aws-iot-core.md#messages). A routed uplink stops at the destination: no AWS IoT rule action runs and nothing is published to an MQTT topic, and the Result text says so. The destination's role is never assumed. AWS does not publish an example Result text, so the wording is the simulator's. SendDataToWirelessDevice, queued downlinks, thing and certificate associations, FUOTA tasks, multicast groups, network analyzer configurations, position and Device Location operations, partner accounts, import tasks, gateway tasks, event and log configuration and the remaining operations of the model answer `UnknownOperationException` with HTTP 501. Amazon Sidewalk devices, `Positioning` `Enabled` and the LoRaWAN `FPorts` `Positioning` and `Applications` members are refused with `ValidationException`; the ListWirelessDevices `FuotaTaskId` and `MulticastGroupId` filters are refused because no FUOTA task or multicast group exists.
 
 ## Validation and limits
 

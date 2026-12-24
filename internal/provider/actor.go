@@ -65,3 +65,22 @@ func ActorFromContext(ctx context.Context) (Actor, bool) {
 	}
 	return actor, true
 }
+
+type liveCredentialKey struct{}
+
+// WithLiveCredential attaches the check that a connection outliving its request
+// repeats before each use. The check returns the context to use the credential
+// with now, or an error once it expired or was revoked. Like WithActor it is a
+// trusted in-process seam and carries no credential.
+func WithLiveCredential(ctx context.Context, check func(context.Context) (context.Context, error)) context.Context {
+	return context.WithValue(ctx, liveCredentialKey{}, check)
+}
+
+// LiveCredential repeats the check attached to ctx. A request without one was
+// admitted without a credential, so nothing of it can expire.
+func LiveCredential(ctx context.Context) (context.Context, error) {
+	if check, ok := ctx.Value(liveCredentialKey{}).(func(context.Context) (context.Context, error)); ok {
+		return check(ctx)
+	}
+	return ctx, nil
+}

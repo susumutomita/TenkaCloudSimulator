@@ -80,7 +80,7 @@ func (q *request) iotProfileTarget() (target string, group bool, err error) {
 	if _, _, kind, _, ok := iotTarget(target); ok && kind == "thinggroup" {
 		return target, true, nil
 	}
-	return "", false, iotRequest("securityProfileTargetArn must be the ARN of a static thing group, or %s or %s; no unregistered device exists.", q.iotNamedARN("all", "things"), q.iotNamedARN("all", "registered-things"))
+	return "", false, iotRequest("securityProfileTargetArn must be the ARN of a static thing group, or %s or %s; MQTT clients are not observed as devices.", q.iotNamedARN("all", "things"), q.iotNamedARN("all", "registered-things"))
 }
 
 // iotRegistered requires a registry resource by its ARN.
@@ -240,8 +240,8 @@ var iotAuditChecks = map[string]iotAuditCheck{
 		})},
 	"IOT_POLICY_POTENTIAL_MISCONFIGURATION_CHECK":                  {unsupported: "its rules are not implemented"},
 	"DEVICE_CERTIFICATE_KEY_QUALITY_CHECK":                         {unsupported: "it holds no list of known weak keys"},
-	"DEVICE_CERTIFICATE_SHARED_CHECK":                              {unsupported: "no device connects"},
-	"CONFLICTING_CLIENT_IDS_CHECK":                                 {unsupported: "no device connects"},
+	"DEVICE_CERTIFICATE_SHARED_CHECK":                              {unsupported: "no device connects with a certificate"},
+	"CONFLICTING_CLIENT_IDS_CHECK":                                 {unsupported: "the client IDs of MQTT connections are not recorded"},
 	"REVOKED_DEVICE_CERTIFICATE_STILL_ACTIVE_CHECK":                {unsupported: "it reads no certificate revocation list of an issuer"},
 	"INTERMEDIATE_CA_REVOKED_FOR_ACTIVE_DEVICE_CERTIFICATES_CHECK": {unsupported: "it reads no certificate revocation list of an issuer"},
 	"REVOKED_CA_CERTIFICATE_STILL_ACTIVE_CHECK":                    {unsupported: "no CA certificate can be registered"},

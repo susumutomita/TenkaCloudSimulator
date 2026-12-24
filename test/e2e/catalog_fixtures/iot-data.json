@@ -1,0 +1,120 @@
+{
+ "client": "iot-data",
+ "steps": [
+  {
+   "op": "publish",
+   "args": {
+    "topic": "plant/line-1/state",
+    "qos": 1,
+    "retain": true,
+    "payload": "{\"state\":\"on\"}"
+   }
+  },
+  {
+   "op": "publish",
+   "args": {
+    "topic": "plant/line-2/state",
+    "retain": true,
+    "payload": "idle"
+   }
+  },
+  {
+   "op": "publish",
+   "args": {
+    "topic": "plant/line-1/state",
+    "payload": "not kept"
+   }
+  },
+  {
+   "op": "list_retained_messages",
+   "args": {
+    "maxResults": 1
+   },
+   "expect": {
+    "retainedTopics#count": 1,
+    "retainedTopics[0].topic": "plant/line-1/state",
+    "retainedTopics[0].payloadSize": 14,
+    "retainedTopics[0].qos": 1
+   },
+   "save": {
+    "next": "nextToken"
+   }
+  },
+  {
+   "op": "list_retained_messages",
+   "args": {
+    "maxResults": 1,
+    "nextToken": "${next}"
+   },
+   "expect": {
+    "retainedTopics#count": 1,
+    "retainedTopics[0].topic": "plant/line-2/state"
+   }
+  },
+  {
+   "op": "get_retained_message",
+   "args": {
+    "topic": "plant/line-1/state"
+   },
+   "expect": {
+    "topic": "plant/line-1/state",
+    "qos": 1
+   },
+   "expect_utf8_bytes": {
+    "payload": "{\"state\":\"on\"}"
+   }
+  },
+  {
+   "op": "publish",
+   "args": {
+    "topic": "$aws/things/line-1/shadow/update",
+    "payload": "{}"
+   },
+   "error": "InvalidRequestException",
+   "status": 400
+  }
+ ],
+ "isolation": [
+  {
+   "op": "get_retained_message",
+   "args": {
+    "topic": "plant/line-1/state"
+   },
+   "error": "ResourceNotFoundException",
+   "status": 404
+  }
+ ],
+ "after_restart": [
+  {
+   "op": "get_retained_message",
+   "args": {
+    "topic": "plant/line-2/state"
+   },
+   "expect": {
+    "topic": "plant/line-2/state",
+    "qos": 0
+   },
+   "expect_utf8_bytes": {
+    "payload": "idle"
+   }
+  }
+ ],
+ "cleanup": [
+  {
+   "op": "publish",
+   "args": {
+    "topic": "plant/line-1/state",
+    "retain": true,
+    "payload": ""
+   }
+  },
+  {
+   "op": "get_retained_message",
+   "args": {
+    "topic": "plant/line-1/state"
+   },
+   "error": "ResourceNotFoundException",
+   "status": 404
+  }
+ ]
+}

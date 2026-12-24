@@ -20,7 +20,7 @@ const statusType = status => ({ACTIVE: 'success', INACTIVE: 'stopped', REVOKED: 
 
 // AWS IoT Core certificates of the Region, the policies attached to each and
 // the things it is attached to, all read from the native API. Nothing here
-// connects a device: the simulator has no MQTT endpoint.
+// connects a device: no MQTT connection is opened with a certificate.
 export default function IoTCertificates({region, request}) {
   const {t} = useLocale();
   const [list, setList] = useState(null), [listError, setListError] = useState(''), [listLoading, setListLoading] = useState(true);
@@ -85,8 +85,8 @@ export default function IoTCertificates({region, request}) {
     <Alert type="warning">{t('More entries exist than this page follows. The list is truncated.', 'このページが辿る件数を超えるため、一覧は途中で切り詰められています。')}</Alert>;
   const id = detail?.id === selected ? selected : '';
   return <SpaceBetween size="l">
-    <Container header={<Header variant="h2" description={t('Certificates are stored locally. No device connects: the simulator has no MQTT endpoint.',
-      '証明書はローカルに保存されます。デバイスは接続しません。シミュレーターに MQTT エンドポイントはありません。')}
+    <Container header={<Header variant="h2" description={t('Certificates are stored locally. No device connects with one: MQTT clients sign in with IAM credentials.',
+      '証明書はローカルに保存されます。証明書で接続するデバイスはありません。MQTT クライアントは IAM の認証情報で接続します。')}
       actions={<SpaceBetween direction="horizontal" size="xs">
         <Button onClick={() => setRevision(value => value + 1)} disabled={listLoading}>{t('Refresh', '更新')}</Button>
         <Button variant="primary" onClick={create} disabled={busy}>{t('Create certificate', '証明書を作成')}</Button></SpaceBetween>}>
