@@ -11562,7 +11562,7 @@
       "format": "esm"
     },
     "src/i18n.jsx": {
-      "bytes": 1440,
+      "bytes": 1715,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -12827,12 +12827,12 @@
       "format": "esm"
     },
     "src/cloudtrail-events.mjs": {
-      "bytes": 7731,
+      "bytes": 8445,
       "imports": [],
       "format": "esm"
     },
     "src/cloudtrail-events.jsx": {
-      "bytes": 7247,
+      "bytes": 8736,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -12908,12 +12908,12 @@
       "format": "esm"
     },
     "src/cloudtrail-trails.mjs": {
-      "bytes": 10024,
+      "bytes": 10368,
       "imports": [],
       "format": "esm"
     },
     "src/cloudtrail-trails.jsx": {
-      "bytes": 7041,
+      "bytes": 7380,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -39160,7 +39160,7 @@
       "format": "esm"
     },
     "src/console-navigation.mjs": {
-      "bytes": 35797,
+      "bytes": 35867,
       "imports": [
         {
           "path": "src/amplify-apps.mjs",
@@ -39301,7 +39301,7 @@
       "format": "esm"
     },
     "src/console-home.jsx": {
-      "bytes": 10161,
+      "bytes": 10164,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -39404,7 +39404,7 @@
       "format": "esm"
     },
     "src/embedded-scope.mjs": {
-      "bytes": 1106,
+      "bytes": 1120,
       "imports": [],
       "format": "esm"
     },
@@ -58483,7 +58483,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 91682,
+      "bytes": 91848,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -59128,7 +59128,7 @@
           "bytesInOutput": 56
         },
         "node_modules/react-dom/cjs/react-dom-client.production.js": {
-          "bytesInOutput": 207138
+          "bytesInOutput": 207150
         },
         "node_modules/react-dom/client.js": {
           "bytesInOutput": 261
@@ -60727,7 +60727,7 @@
           "bytesInOutput": 366
         },
         "src/i18n.jsx": {
-          "bytesInOutput": 626
+          "bytesInOutput": 681
         },
         "node_modules/@cloudscape-design/components/i18n/provider.js": {
           "bytesInOutput": 166
@@ -60877,16 +60877,16 @@
           "bytesInOutput": 6999
         },
         "src/cloudtrail-trails.jsx": {
-          "bytesInOutput": 5374
+          "bytesInOutput": 5611
         },
         "src/cloudtrail-events.jsx": {
-          "bytesInOutput": 6396
+          "bytesInOutput": 7501
         },
         "src/cloudtrail-events.mjs": {
-          "bytesInOutput": 4186
+          "bytesInOutput": 4441
         },
         "src/cloudtrail-trails.mjs": {
-          "bytesInOutput": 5316
+          "bytesInOutput": 5413
         },
         "src/appconfig-applications.jsx": {
           "bytesInOutput": 6345
@@ -60925,7 +60925,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 68111
+          "bytesInOutput": 68189
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -62950,16 +62950,16 @@
           "bytesInOutput": 2897
         },
         "src/console-navigation.mjs": {
-          "bytesInOutput": 25209
+          "bytesInOutput": 25220
         },
         "src/console-home.jsx": {
-          "bytesInOutput": 12078
+          "bytesInOutput": 12084
         },
         "src/console-favorites.mjs": {
           "bytesInOutput": 497
         },
         "src/embedded-scope.mjs": {
-          "bytesInOutput": 470
+          "bytesInOutput": 483
         },
         "src/ecr-tag-mutability.jsx": {
           "bytesInOutput": 8541
@@ -64387,7 +64387,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5425780
+      "bytes": 5427649
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

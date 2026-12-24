@@ -40,6 +40,11 @@ func TestDetectiveInvestigationReportsRecordedEvents(t *testing.T) {
 	stop("intruder", "usual", "audit")
 	stop("intruder", "shared", "missing")
 	stop("intruder", "new", "audit")
+	supplied := syntheticEvent(h, time.Hour) // supplied evidence is not ingested
+	supplied.EventSource, supplied.EventName, supplied.PrincipalARN = "cloudtrail.amazonaws.com", "StopLogging", user
+	if _, err := supply(h, "us-east-1", supplied); err != nil {
+		t.Fatal(err)
+	}
 	started := start(user)
 	expect(t, started, 200, "")
 	id := str(started.body["InvestigationId"])

@@ -178,10 +178,11 @@ func (q *request) slDeliver(tx *sql.Tx) error {
 // skipped: the source stops with the status MISCONFIGURED.
 var errSLRecord = errors.New("a recorded CloudTrail event is damaged")
 
-// slPending maps the oldest events after a position to OCSF, all of one UTC
-// day, because the day is part of the object key.
+// slPending maps the oldest recorded events after a position to OCSF, all of
+// one UTC day, because the day is part of the object key. Supplied synthetic
+// events are records of no call, so they do not reach the data lake.
 func (q *request) slPending(tx *sql.Tx, after int64) (data []byte, day string, last int64, err error) {
-	rows, err := tx.QueryContext(q.ctx, "SELECT seq, event_s, record, resources FROM aws_cloudtrail_events WHERE region=? AND seq>? ORDER BY seq LIMIT ?", q.region, after, slDeliveryEvents)
+	rows, err := tx.QueryContext(q.ctx, "SELECT seq, event_s, record, resources FROM aws_cloudtrail_events WHERE region=? AND synthetic=0 AND seq>? ORDER BY seq LIMIT ?", q.region, after, slDeliveryEvents)
 	if err != nil {
 		return nil, "", 0, err
 	}
