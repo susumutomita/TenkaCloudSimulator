@@ -425,15 +425,15 @@ func (c *portClient) signIn(identity PortIdentity) {
 
 // password verifies what a protocol calls user name and password: an access
 // key ID with its secret access key, or any other name with an access token.
-func (c *portClient) password(user, password string) (PortIdentity, error) {
+func (c *portClient) password(user, credential string) (PortIdentity, error) {
 	if !strings.HasPrefix(user, "TCSIM") {
-		return c.e.cfg.Ports.identities.Token(c.ctx, password)
+		return c.e.cfg.Ports.identities.Token(c.ctx, credential)
 	}
 	secret, identity, err := c.e.cfg.Ports.identities.Key(c.ctx, user)
 	if err != nil {
 		return PortIdentity{}, err
 	}
-	if subtle.ConstantTimeCompare([]byte(secret), []byte(password)) != 1 {
+	if subtle.ConstantTimeCompare([]byte(secret), []byte(credential)) != 1 {
 		return PortIdentity{}, errPortSignIn
 	}
 	return identity, nil
