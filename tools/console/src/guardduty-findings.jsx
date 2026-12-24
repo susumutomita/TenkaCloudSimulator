@@ -10,7 +10,7 @@ import Pagination from '@cloudscape-design/components/pagination';
 import SegmentedControl from '@cloudscape-design/components/segmented-control';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {GUARDDUTY_SAMPLE_TYPES, accountIdValid, createRequestSlot, detectorPath, emailValid, loadFindingsPage,
   loadMembersPage, runAction} from './guardduty-findings.mjs';
@@ -63,9 +63,9 @@ function FindingsPanel({detector, region, request}) {
       <SegmentedControl selectedId={archived} label={t('Finding status', '検出結果の状態')}
         options={[{id: 'false', text: t('Current', '現在'), disabled: busy}, {id: 'true', text: t('Archived', 'アーカイブ済み'), disabled: busy}, {id: 'all', text: t('All', 'すべて'), disabled: busy}]}
         onChange={({detail}) => {if (busy) return; setArchived(detail.selectedId); show(detail.selectedId, [''], 0);}}/>
-      <Table items={rows} trackBy="id" variant="embedded" selectionType="multi" loading={busy}
+      <SelectableTable label={t('Findings', '検出結果')} rowName={row => row.type} allLabel={t('All findings', 'すべての検出結果')}
+        items={rows} trackBy="id" variant="embedded" loading={busy}
         selectedItems={selected} onSelectionChange={({detail}) => setSelected(detail.selectedItems)}
-        ariaLabels={{selectionGroupLabel: t('Findings', '検出結果'), itemSelectionLabel: (_, row) => row.type, allItemsSelectionLabel: () => t('All findings', 'すべての検出結果')}}
         pagination={<Pagination disabled={busy} currentPageIndex={page.index + 1} pagesCount={page.tokens.length}
           onChange={({detail}) => show(archived, page.tokens, detail.currentPageIndex - 1)}/>}
         empty={<Box textAlign="center">{t('No findings', '検出結果はありません')}</Box>}
@@ -124,9 +124,9 @@ function MembersPanel({detector, region, request}) {
     actions={<Button disabled={busy || !chosen.length} onClick={() => act(() => slot.send('POST', detectorPath(detector, '/member/delete'), {accountIds: chosen.map(row => row.accountId)}))}>{t('Delete members', 'メンバーを削除')}</Button>}>{t('Member accounts', 'メンバーアカウント')}</Header>}>
     <SpaceBetween size="m">
       {feedback.map(item => <Alert key={item.type + item.message} type={item.type}>{item.message}</Alert>)}
-      <Table items={rows} trackBy="accountId" variant="embedded" selectionType="multi" loading={busy}
+      <SelectableTable label={t('Member accounts', 'メンバーアカウント')} rowName={row => row.accountId} allLabel={t('All members', 'すべてのメンバー')}
+        items={rows} trackBy="accountId" variant="embedded" loading={busy}
         selectedItems={chosen} onSelectionChange={({detail}) => setChosen(detail.selectedItems)}
-        ariaLabels={{selectionGroupLabel: t('Member accounts', 'メンバーアカウント'), itemSelectionLabel: (_, row) => row.accountId, allItemsSelectionLabel: () => t('All members', 'すべてのメンバー')}}
         pagination={<Pagination disabled={busy} currentPageIndex={page.index + 1} pagesCount={page.tokens.length}
           onChange={({detail}) => show(page.tokens, detail.currentPageIndex - 1)}/>}
         empty={<Box textAlign="center">{t('No member accounts', 'メンバーアカウントはありません')}</Box>}
@@ -165,8 +165,8 @@ export default function GuardDutyFindings({region, request}) {
   if (!detector) return <Alert type="info" action={refresh}>
     {t('Create a detector in this Region to manage findings and member accounts.', 'このリージョンで検出器を作成すると、検出結果とメンバーアカウントを管理できます。')}</Alert>;
   return <SpaceBetween size="m">
-    <Alert type="info">{t('No data source is monitored. Every finding is a sample finding that you generate; filters with the Archive action archive matching new findings.',
-      'データソースは監視しません。検出結果はすべて生成したサンプルです。アーカイブ動作のフィルターは、一致する新しい検出結果をアーカイブします。')}</Alert>
+    <Alert type="info">{t('Findings are samples that you generate, or results of simulator rules over the CloudTrail events recorded in this Region: a trail that was stopped or deleted, and a bucket whose public access block was turned off. No other data source is read. Filters with the Archive action archive matching new findings.',
+      '検出結果は、生成したサンプルか、このリージョンで記録した CloudTrail のイベントに対するシミュレーターのルールの結果です。ルールの対象は、証跡の停止と削除、バケットのパブリックアクセスブロックの無効化です。ほかのデータソースは読みません。アーカイブ動作のフィルターは、一致する新しい検出結果をアーカイブします。')}</Alert>
     <FindingsPanel key={'f' + detector} detector={detector} region={region} request={request}/>
     <MembersPanel key={'m' + detector} detector={detector} region={region} request={request}/>
   </SpaceBetween>;

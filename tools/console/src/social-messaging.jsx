@@ -6,6 +6,7 @@ import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {SIGNING_NAME, accountRows, collectPages, detailPath, errorMessage, keptSelection, latestOnly, listPath, parseBody, phoneRows} from './social-messaging.mjs';
 
@@ -68,15 +69,16 @@ export default function SocialMessaging({region, request}) {
   }, [loadList]);
   const phones = phoneRows(detail);
   return <SpaceBetween size="m">
-    <Alert type="info">{t('The simulator never contacts Meta. Link a WhatsApp Business Account with the SDK and the local signup fixture token tcsim-local-whatsapp-signup-NN. Messages, media and templates are not available.',
-      'シミュレーターは Meta に接続しません。WhatsApp Business Account は SDK とローカルのサインアップ用フィクスチャトークン tcsim-local-whatsapp-signup-NN で連携します。メッセージ、メディア、テンプレートは利用できません。')}</Alert>
+    <Alert type="info">{t('The simulator never contacts Meta. Link a WhatsApp Business Account with the SDK and the local signup fixture token tcsim-local-whatsapp-signup-NN. Text messages stay in the local sink, which the team operator reads. Media and templates are not available.',
+      'シミュレーターは Meta に接続しません。WhatsApp Business Account は SDK とローカルのサインアップ用フィクスチャトークン tcsim-local-whatsapp-signup-NN で連携します。テキストメッセージはローカルの記録先に保存され、チームの管理者が読み取れます。メディアとテンプレートは利用できません。')}</Alert>
     <Container header={<Header variant="h2" counter={'(' + accounts.length + ')'}
       actions={<Button iconName="refresh" disabled={listLoading} onClick={loadList}>{t('Refresh', '更新')}</Button>}>{t('Linked WhatsApp Business Accounts', '連携済み WhatsApp Business Account')}</Header>}>
       <SpaceBetween size="s">
         {listError && <Alert type="error">{listError}</Alert>}
         {truncated && <Alert type="warning">{t('Only the first 50 pages are shown.', '最初の 50 ページのみ表示しています。')}</Alert>}
-        <Table variant="embedded" items={accounts} trackBy="id" loading={listLoading} loadingText={t('Loading', '読み込み中')}
-          selectionType="single" selectedItems={accounts.filter(a => a.id === selected)}
+        <SelectableTable label={t('Linked WhatsApp Business Accounts', '連携済み WhatsApp Business Account')} rowName={a => a.id}
+          variant="embedded" items={accounts} trackBy="id" loading={listLoading} loadingText={t('Loading', '読み込み中')}
+          selectedItems={accounts.filter(a => a.id === selected)}
           onSelectionChange={({detail: change}) => select(change.selectedItems[0]?.id || '')}
           empty={<Box textAlign="center">{t('No linked accounts in this Region', 'このリージョンに連携済みアカウントはありません')}</Box>}
           columnDefinitions={[

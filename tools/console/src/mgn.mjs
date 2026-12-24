@@ -1,6 +1,6 @@
 // Native AWS Transform MGN calls behind the source server and import panel.
-// Source servers come only from inventory imports; nothing replicates or
-// launches, so the panel offers imports, disconnect, archive and delete.
+// Source servers come only from inventory imports. The panel offers imports,
+// disconnect, archive and delete; it starts no launch job.
 export const mgnOperations = ['DescribeSourceServers', 'StartImport', 'ListImports', 'ListImportErrors', 'DisconnectFromService', 'MarkAsArchived', 'DeleteSourceServer'];
 const maxPages = 50;
 const bucketPattern = /^[a-zA-Z0-9.\-_]{1,255}$/;

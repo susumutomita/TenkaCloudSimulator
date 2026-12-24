@@ -18,9 +18,12 @@ import (
 // draft template, the JSON topology PutDraftAppVersionTemplate stored, and
 // the published versions PublishAppVersion copied from it. Identifier 0 is
 // the draft; published versions count from 1 and are never changed. Nothing
-// resolves, imports or assesses the resources a template names. The column
-// checks keep a value of another type out of the table, so the time filter of
-// ListAppVersions never compares, and silently skips, a malformed row.
+// resolves or imports the resources a template names. The column checks keep a
+// value of another type out of the table, so the time filter of
+// ListAppVersions never compares, and silently skips, a malformed row. An
+// assessment is a row of the catalog table, so the tag operations reach it by
+// ARN; the trigger removes it with its application in the deleting
+// transaction.
 const rhSchema = `
 CREATE TABLE IF NOT EXISTS aws_resiliencehub_versions(
 	app TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE,
@@ -29,6 +32,9 @@ CREATE TABLE IF NOT EXISTS aws_resiliencehub_versions(
 	created_ms INTEGER NOT NULL CHECK(typeof(created_ms) = 'integer'),
 	template TEXT NOT NULL CHECK(typeof(template) = 'text'),
 	PRIMARY KEY(app, identifier));
+CREATE TRIGGER IF NOT EXISTS aws_resiliencehub_app_assessments AFTER DELETE ON aws_catalog_resources
+	WHEN old.service='resiliencehub' AND old.kind='app' BEGIN
+	DELETE FROM aws_catalog_resources WHERE service='resiliencehub' AND kind='assessment' AND json_extract(document,'$.appArn')=old.arn; END;
 `
 
 const (
@@ -55,7 +61,7 @@ const (
 var rhARN = regexp.MustCompile(`^arn:(aws|aws-cn|aws-iso|aws-iso-[a-z]{1}|aws-us-gov):[A-Za-z0-9][A-Za-z0-9_/.-]{0,62}:([a-z]{2}-((iso[a-z]{0,1}-)|(gov-)){0,1}[a-z]+-[0-9]):[0-9]{12}:[A-Za-z0-9/][A-Za-z0-9:_/+.-]{0,1000}[A-Za-z0-9:_/+.-]{0,23}$`)
 
 // rhARNMembers are the input members of the bound operations whose shape is Arn.
-var rhARNMembers = []string{"appArn", "awsApplicationArn", "policyArn", "resourceArn"}
+var rhARNMembers = []string{"appArn", "assessmentArn", "awsApplicationArn", "policyArn", "resourceArn"}
 
 // rhARNs validates every Arn member of a request before authorization and
 // lookup, then runs the operation's own check. Without it a name or any other
@@ -464,41 +470,66 @@ func rhPublishedNumber(version string) (int64, bool) {
 	return n, err == nil && n > 0 && strconv.FormatInt(n, 10) == version
 }
 
+// rhStored is one stored version; the draft has identifier 0 and no name.
+type rhStored struct {
+	identifier     int64
+	name, template string
+}
+
+// rhVersion reads the version an appVersion names: draft, release (the latest
+// published version) or the decimal identifier of a published version.
+func rhVersion(db querier, app, version string) (rhStored, error) {
+	var stored rhStored
+	where, number := "identifier=?", int64(0)
+	n, numbered := rhPublishedNumber(version)
+	if numbered {
+		number = n
+	} else if version == rhRelease {
+		where = "identifier>?"
+	}
+	err := sql.ErrNoRows
+	if numbered || version == rhRelease || version == rhDraft {
+		err = db.QueryRow("SELECT identifier, COALESCE(version_name, ''), template FROM aws_resiliencehub_versions WHERE app=? AND "+where+" ORDER BY identifier DESC LIMIT 1", app, number).Scan(&stored.identifier, &stored.name, &stored.template)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return stored, &fault{kind: "notfound", message: "The app has no " + version + " version template."}
+	}
+	return stored, err
+}
+
 func rhDescribeTemplate(q *request) (map[string]any, error) {
 	app, _, err := q.lookup()
 	if err != nil {
 		return nil, err
 	}
 	version := dataText(q.input["appVersion"])
-	query, args := "SELECT template FROM aws_resiliencehub_versions WHERE app=? AND identifier=?", []any{app.ARN, int64(0)}
-	switch n, numbered := rhPublishedNumber(version); {
-	case version == rhDraft:
-	case version == rhRelease:
-		query = "SELECT template FROM aws_resiliencehub_versions WHERE app=? AND identifier>? ORDER BY identifier DESC LIMIT 1"
-	case numbered:
-		args[1] = n
-	default:
-		return nil, q.missingResource("appVersion", version, "The app has no "+version+" version template.")
-	}
-	var template string
-	err = q.e.store.db.QueryRowContext(q.ctx, query, args...).Scan(&template)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, q.missingResource("appVersion", version, "The app has no "+version+" version template.")
-	}
+	stored, err := rhVersion(mskReader{q.ctx, q.e.store.db}, app.ARN, version)
 	if err != nil {
 		return nil, err
 	}
-	return q.rhOutput(map[string]any{"appArn": app.ARN, "appVersion": version, "appTemplateBody": template}), nil
+	return q.rhOutput(map[string]any{"appArn": app.ARN, "appVersion": version, "appTemplateBody": stored.template}), nil
+}
+
+// rhPage reads the page members of a list request: its size, and the position
+// its token continues after within the scope the list covers.
+func (q *request) rhPage(scope string) (limit int, after int64, err error) {
+	limit = rhDefaultPage
+	if n, sent := q.input["maxResults"].(int64); sent {
+		limit = int(n)
+	}
+	if token, sent := q.input["nextToken"].(string); sent {
+		var ok bool
+		if after, ok = pageAfter(token, q.op.Name, q.region, scope); !ok {
+			return 0, 0, invalid("The nextToken does not belong to this %s request.", q.op.Name)
+		}
+	}
+	return limit, after, nil
 }
 
 func rhListVersions(q *request) (map[string]any, error) {
 	app, _, err := q.lookup()
 	if err != nil {
 		return nil, err
-	}
-	limit := rhDefaultPage
-	if n, sent := q.input["maxResults"].(int64); sent {
-		limit = int(n)
 	}
 	// Stored times have millisecond precision; a finer bound is truncated to
 	// it, so a returned creationTime selects its own version as either bound.
@@ -510,12 +541,9 @@ func rhListVersions(q *request) (map[string]any, error) {
 		until = t.Truncate(time.Millisecond).UnixMilli()
 	}
 	scope := fmt.Sprintf("%s\x00%d\x00%d", app.ARN, from, until)
-	after := int64(0)
-	if token, sent := q.input["nextToken"].(string); sent {
-		var ok bool
-		if after, ok = pageAfter(token, q.op.Name, q.region, scope); !ok {
-			return nil, invalid("The nextToken does not belong to this ListAppVersions request.")
-		}
+	limit, after, err := q.rhPage(scope)
+	if err != nil {
+		return nil, err
 	}
 	rows, err := q.e.store.db.QueryContext(q.ctx, `SELECT identifier, version_name, created_ms,
 		(SELECT max(identifier) FROM aws_resiliencehub_versions WHERE app=?1)

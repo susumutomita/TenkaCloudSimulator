@@ -17,28 +17,18 @@ import (
 
 var importBucketName = regexp.MustCompile("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$")
 
-func discoveryWorkflow(q *request) (map[string]any, error) {
-	if q.op.Name == "StartImportTask" {
-		return startDiscoveryImport(q)
-	}
-
-	if err := q.authorize("*"); err != nil {
-		return nil, err
-	}
-	if err := migrationHome(q); err != nil {
-		return nil, err
-	}
-	return migrationTransaction(q, func(tx *sql.Tx) (map[string]any, error) {
-		switch q.op.Name {
-		case "BatchDeleteImportData":
-			return deleteDiscoveryImports(q, tx)
-		case "DescribeImportTasks":
-			return describeDiscoveryImports(q, tx)
-		case "ListConfigurations", "DescribeConfigurations":
-			return discoveryConfigurations(q, tx)
+// discoveryHandler authorizes the operation's own action on *, requires the
+// home Region and runs fn in one transaction, in this order for every operation.
+func discoveryHandler(fn func(*request, *sql.Tx) (map[string]any, error)) func(*request) (map[string]any, error) {
+	return func(q *request) (map[string]any, error) {
+		if err := q.authorize("*"); err != nil {
+			return nil, err
 		}
-		return nil, invalid("Unknown discovery import operation.")
-	})
+		if err := migrationHome(q); err != nil {
+			return nil, err
+		}
+		return migrationTransaction(q, func(tx *sql.Tx) (map[string]any, error) { return fn(q, tx) })
+	}
 }
 
 type importedServer struct {
@@ -284,22 +274,20 @@ func describeDiscoveryImports(q *request, tx *sql.Tx) (map[string]any, error) {
 }
 func deleteDiscoveryImports(q *request, tx *sql.Tx) (map[string]any, error) {
 	ids := migrationValues(q.input["importTaskIds"])
-	if len(ids) == 0 || len(ids) > 32 {
-		return nil, invalid("Supply one to 32 import task IDs.")
+	if err := distinctIDs(ids, 1, 32, "import task"); err != nil {
+		return nil, err
 	}
-	seen := map[string]bool{}
 	failures := []any{}
 	for _, id := range ids {
-		if seen[id] {
-			return nil, invalid("Repeated import task ID.")
-		}
-		seen[id] = true
 		_, err := readImport(q, tx, id)
 		if errors.Is(err, sql.ErrNoRows) {
 			failures = append(failures, map[string]any{"importTaskId": id, "errorCode": "NOT_FOUND", "errorDescription": "The import task does not exist."})
 			continue
 		}
 		if err != nil {
+			return nil, err
+		}
+		if err := keepCollectedServers(q, tx, id); err != nil {
 			return nil, err
 		}
 		var expected int64

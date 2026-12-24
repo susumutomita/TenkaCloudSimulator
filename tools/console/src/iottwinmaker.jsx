@@ -9,6 +9,7 @@ import Header from '@cloudscape-design/components/header';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {collectPages, componentRows, componentTypesPath, entitiesPath, entityPath, errorText, latestOnly, pageBody, pageSize, parseBody, propertyRows, serviceRequest, storePageToken} from './iottwinmaker.mjs';
 
@@ -118,7 +119,8 @@ export default function TwinMakerEntities({region, request}) {
           onChange={({detail: d}) => choose(d.selectedOption.value)}/>
       </FormField>
       {entitiesError && <Alert type="error" header={t('Entities could not be listed', 'エンティティを一覧できません')}>{entitiesError}</Alert>}
-      {workspace && <Table items={entities} trackBy="entityId" selectionType="single" selectedItems={chosen} loading={loading.entities}
+      {workspace && <SelectableTable label={t('Entities', 'エンティティ')} rowName={item => item.entityName + ' ' + item.entityId}
+        items={entities} trackBy="entityId" selectedItems={chosen} loading={loading.entities}
         loadingText={t('Loading entities', 'エンティティを読み込み中')} onSelectionChange={({detail: d}) => pick(d.selectedItems)}
         header={<Header variant="h3" actions={<SpaceBetween direction="horizontal" size="xs">
           <Button disabled={loading.entities || page === 0} onClick={() => turn(page - 1)}>{t('Previous', '前へ')}</Button>

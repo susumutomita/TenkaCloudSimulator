@@ -146,6 +146,7 @@ func runLocalSSO(parent context.Context, args []string, output io.Writer) error 
 }
 
 func runLocalSSOWithListener(parent context.Context, args []string, output io.Writer, listen func(string, string) (net.Listener, error)) (err error) {
+	defer reportBrokenPipes()()
 	flags := flag.NewFlagSet(localSSOCommand, flag.ContinueOnError)
 	flags.SetOutput(output)
 	callbackArg := flags.String("callback-url", "", "enroll one existing numeric-loopback HTTPS relying party at /callback")

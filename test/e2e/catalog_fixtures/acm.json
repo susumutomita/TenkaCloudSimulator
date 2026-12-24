@@ -95,11 +95,177 @@
   {
    "op": "request_certificate",
    "args": {
-    "DomainName": "dns.example.com",
-    "ValidationMethod": "DNS"
+    "DomainName": "http.example.com",
+    "ValidationMethod": "HTTP"
    },
    "error": "InvalidParameterException",
    "status": 400
+  },
+  {
+   "client": "route53",
+   "op": "create_hosted_zone",
+   "args": {
+    "Name": "dns.example.com",
+    "CallerReference": "acm-validation"
+   },
+   "save": {
+    "zone": "HostedZone.Id"
+   }
+  },
+  {
+   "op": "request_certificate",
+   "args": {
+    "DomainName": "www.dns.example.com",
+    "SubjectAlternativeNames": [
+     "*.dns.example.com"
+    ],
+    "ValidationMethod": "DNS",
+    "Options": {
+     "Export": "ENABLED"
+    }
+   },
+   "save": {
+    "public": "CertificateArn"
+   }
+  },
+  {
+   "op": "describe_certificate",
+   "args": {
+    "CertificateArn": "${public}"
+   },
+   "expect": {
+    "Certificate.Status": "PENDING_VALIDATION",
+    "Certificate.DomainValidationOptions#count": 2
+   },
+   "save": {
+    "wwwName": "Certificate.DomainValidationOptions[0].ResourceRecord.Name",
+    "wwwValue": "Certificate.DomainValidationOptions[0].ResourceRecord.Value",
+    "wildName": "Certificate.DomainValidationOptions[1].ResourceRecord.Name",
+    "wildValue": "Certificate.DomainValidationOptions[1].ResourceRecord.Value"
+   }
+  },
+  {
+   "client": "route53",
+   "op": "change_resource_record_sets",
+   "args": {
+    "HostedZoneId": "${zone}",
+    "ChangeBatch": {
+     "Changes": [
+      {
+       "Action": "CREATE",
+       "ResourceRecordSet": {
+        "Name": "${wwwName}",
+        "Type": "CNAME",
+        "TTL": 60,
+        "ResourceRecords": [
+         {
+          "Value": "${wwwValue}"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "ChangeInfo.Status": "INSYNC"
+   }
+  },
+  {
+   "client": "route53",
+   "op": "change_resource_record_sets",
+   "args": {
+    "HostedZoneId": "${zone}",
+    "ChangeBatch": {
+     "Changes": [
+      {
+       "Action": "CREATE",
+       "ResourceRecordSet": {
+        "Name": "${wildName}",
+        "Type": "CNAME",
+        "TTL": 60,
+        "ResourceRecords": [
+         {
+          "Value": "${wwwValue}"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "ChangeInfo.Status": "INSYNC"
+   }
+  },
+  {
+   "op": "describe_certificate",
+   "args": {
+    "CertificateArn": "${public}"
+   },
+   "expect": {
+    "Certificate.Status": "PENDING_VALIDATION",
+    "Certificate.DomainValidationOptions[0].ValidationStatus": "SUCCESS",
+    "Certificate.DomainValidationOptions[1].ValidationStatus": "PENDING_VALIDATION"
+   }
+  },
+  {
+   "client": "route53",
+   "op": "change_resource_record_sets",
+   "args": {
+    "HostedZoneId": "${zone}",
+    "ChangeBatch": {
+     "Changes": [
+      {
+       "Action": "UPSERT",
+       "ResourceRecordSet": {
+        "Name": "${wildName}",
+        "Type": "CNAME",
+        "TTL": 60,
+        "ResourceRecords": [
+         {
+          "Value": "${wildValue}"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "ChangeInfo.Status": "INSYNC"
+   }
+  },
+  {
+   "op": "describe_certificate",
+   "args": {
+    "CertificateArn": "${public}"
+   },
+   "expect": {
+    "Certificate.Status": "ISSUED",
+    "Certificate.Type": "AMAZON_ISSUED",
+    "Certificate.Issuer": "CN=Local simulator test CA RSA (not publicly trusted),O=TenkaCloudSimulator"
+   }
+  },
+  {
+   "op": "get_certificate",
+   "args": {
+    "CertificateArn": "${public}"
+   },
+   "expect": {},
+   "expect_contains": {
+    "CertificateChain": "-----BEGIN CERTIFICATE-----"
+   }
+  },
+  {
+   "op": "export_certificate",
+   "args": {
+    "CertificateArn": "${public}",
+    "Passphrase": "passphrase"
+   },
+   "expect_contains": {
+    "PrivateKey": "-----BEGIN ENCRYPTED PRIVATE KEY-----"
+   }
   },
   {
    "op": "request_certificate",
@@ -411,9 +577,85 @@
    "expect": {
     "Certificate.Status": "REVOKED"
    }
+  },
+  {
+   "op": "describe_certificate",
+   "args": {
+    "CertificateArn": "${public}"
+   },
+   "expect": {
+    "Certificate.Status": "ISSUED"
+   }
   }
  ],
  "cleanup": [
+  {
+   "op": "delete_certificate",
+   "args": {
+    "CertificateArn": "${public}"
+   }
+  },
+  {
+   "client": "route53",
+   "op": "change_resource_record_sets",
+   "args": {
+    "HostedZoneId": "${zone}",
+    "ChangeBatch": {
+     "Changes": [
+      {
+       "Action": "DELETE",
+       "ResourceRecordSet": {
+        "Name": "${wwwName}",
+        "Type": "CNAME",
+        "TTL": 60,
+        "ResourceRecords": [
+         {
+          "Value": "${wwwValue}"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "ChangeInfo.Status": "INSYNC"
+   }
+  },
+  {
+   "client": "route53",
+   "op": "change_resource_record_sets",
+   "args": {
+    "HostedZoneId": "${zone}",
+    "ChangeBatch": {
+     "Changes": [
+      {
+       "Action": "DELETE",
+       "ResourceRecordSet": {
+        "Name": "${wildName}",
+        "Type": "CNAME",
+        "TTL": 60,
+        "ResourceRecords": [
+         {
+          "Value": "${wildValue}"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "ChangeInfo.Status": "INSYNC"
+   }
+  },
+  {
+   "client": "route53",
+   "op": "delete_hosted_zone",
+   "args": {
+    "Id": "${zone}"
+   }
+  },
   {
    "op": "delete_certificate",
    "args": {

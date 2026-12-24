@@ -7,7 +7,7 @@ The local service stores the Security Lake configuration of a team: one data lak
 Security Lake on AWS collects logs from AWS services and custom providers into an Amazon S3 bucket, normalizes them to OCSF Parquet, registers Glue tables and crawlers, and gives subscribers access through Lake Formation (queried with Amazon Athena) or through an IAM role on the S3 bucket. None of that exists locally:
 
 - No security record is collected, ingested, stored or queried. The simulator creates no S3 bucket, Glue database, crawler or table, Lake Formation permission, IAM role, AWS RAM resource share, Lambda function or notification endpoint.
-- Subscriber access to records is therefore not enforced: there are no records. The simulator's Athena runs no queries and its Lake Formation does not evaluate permissions (see their Bounds in [the catalog table](aws-catalog-services.md)), and its S3 has no bucket policies, so no local backend could serve or guard the data.
+- Subscriber access to records is therefore not enforced: there are no records. The simulator's Athena runs no queries and its Lake Formation evaluates permissions only for Glue `GetTable` (see their Bounds in [the catalog table](aws-catalog-services.md)), and its S3 has no bucket policies, so no local backend could serve or guard the data.
 - Members that describe those resources are never returned: a data lake's `s3BucketArn`; a custom source's `provider` and `attributes`; a subscriber's `roleArn`, `s3BucketArn`, `resourceShareArn`, `resourceShareName`, `subscriberEndpoint` and `subscriberStatus`.
 - `GetDataLakeSources` reports every source as `NOT_COLLECTING`.
 

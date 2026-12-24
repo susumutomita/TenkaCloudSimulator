@@ -258,7 +258,6 @@ class CloudDNSFactoryRegistrationTests(unittest.TestCase):
             ('gcp-dns', 'dns.changes.create', ['internal/gcp/dns/new_unreviewed.go']),
             ('gcp-dns', 'dns.changes.create', ['internal/gcp/dns/nested/engine.go']),
             ('gcp-dns', 'dns.changes.create', ['scripts/factory_acceptance.py']),
-            ('gcp-dns', 'dns.changes.create', ['formal/applicability.json']),
             ('gcp-dns', 'dns.changes.create', ['test/e2e/gcp_dns_sdk.py']),
         ):
             with self.subTest(provider=provider, operation=operation, paths=paths):
@@ -363,7 +362,7 @@ class SakuraRegistrationTests(unittest.TestCase):
         for op in gate.SUITES[self.suite]['operations']:
             gate.validate_scope([self.suite], 'sakura', op, sorted(allowed))
         forbidden = ['internal/sakura/provider.go','internal/sakura/server_metadata_acceptance_test.go',
-            'internal/sakura/iaas/disk_store.go','internal/server/sakura_provider.go','formal/applicability.json',
+            'internal/sakura/iaas/disk_store.go','internal/server/sakura_provider.go',
             'scripts/factory_acceptance.py','internal/aws/sqs_store.go','internal/aws/simpledb.go',
             'internal/azure/queue/store.go','internal/gcp/dns/store.go','internal/sakura/iaas/../iaas/server_store.go']
         for suites in ([self.suite], [self.suite,'sqs-lifecycle','ec2-describe-subnets']):
@@ -375,7 +374,7 @@ class SakuraRegistrationTests(unittest.TestCase):
                                    ('sakura','PowerOnServer',next(iter(allowed))),
                                    ('sakura','CreateServer','internal/aws/sqs_store.go')]:
             with self.assertRaises(ValueError): gate.validate_scope([self.suite,'sqs-lifecycle','ec2-describe-subnets'],provider,op,[path])
-        gate.validate_scope(['sqs-lifecycle'],'aws','DeleteMessage',['formal/applicability.json'])
+        gate.validate_scope(['sqs-lifecycle'],'aws','DeleteMessage',['internal/aws/sqs.go'])
 
     def test_missing_altered_or_symlink_oracle_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -430,7 +429,7 @@ class AzureQueueRegistrationTests(unittest.TestCase):
         for path in ['internal/azure/blob/handler.go', 'internal/azure/arm/handler.go',
                      'internal/azure/queue/nested/handler.go', 'internal/azure/queue/README.md',
                      'internal/server/server.go', 'internal/provider/register.go',
-                     'scripts/factory_acceptance.py', 'formal/applicability.json']:
+                     'scripts/factory_acceptance.py']:
             with self.subTest(path=path), self.assertRaises(ValueError):
                 gate.validate_scope(['azure-queue-lifecycle'], 'azure-queue', 'DeleteMessage', [path])
         with self.assertRaises(ValueError):

@@ -144,6 +144,9 @@ func expectQuery(t *testing.T, r queryReply, status int, code string) {
 
 func (h *harness) send(req *http.Request) queryReply {
 	h.t.Helper()
+	if h.ctx != nil {
+		req = req.WithContext(h.ctx)
+	}
 	recorder := httptest.NewRecorder()
 	h.engine.ServeHTTP(recorder, req)
 	out := queryReply{status: recorder.Code, header: recorder.Header(), raw: recorder.Body.String()}
@@ -324,7 +327,7 @@ func TestQueryRequestFramingErrors(t *testing.T) {
 	expectQuery(t, post("POST", "/", form, "Version=2014-10-31"), 400, "MissingAction")
 	expectQuery(t, post("POST", "/", form, "Action=DescribeDBSubnetGroups&Action=DescribeDBSubnetGroups"), 400, "MalformedQueryString")
 	expectQuery(t, post("POST", "/", form, "Action=LaunchRockets&Version=2014-10-31"), 400, "InvalidAction")
-	unbound := post("POST", "/", form, "Action=RebootDBInstance&Version=2014-10-31&DBInstanceIdentifier=db")
+	unbound := post("POST", "/", form, "Action=FailoverDBCluster&Version=2014-10-31&DBClusterIdentifier=db")
 	expectQuery(t, unbound, 501, "UnknownOperationException")
 	expectQuery(t, post("POST", "/", form, "Action=DescribeDBSubnetGroups"), 400, "MissingParameter")
 	expectQuery(t, post("POST", "/", form, "Action=DescribeDBSubnetGroups&Version=2013-01-10"), 400, "InvalidParameterValue")
@@ -936,7 +939,7 @@ func TestQueryDescriptorsDescribeFormKeysAndXMLShapes(t *testing.T) {
 	for _, d := range h.engine.Describe() {
 		data, _ := json.Marshal(d)
 		if d.Model != "rds" {
-			for _, key := range []string{`"xmlShapes"`, `"resultWrapper"`, `"itemKey"`, `"tagsKey"`, `"emptyKey"`} {
+			for _, key := range []string{`"xmlShapes"`, `"resultWrapper"`, `"itemKey"`, `"emptyKey"`} {
 				if bytes.Contains(data, []byte(key)) {
 					t.Fatalf("%s descriptor gained %s", d.Model, key)
 				}

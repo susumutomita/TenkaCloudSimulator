@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/pem"
+	"errors"
 	"flag"
 	"io"
 	"net"
@@ -105,6 +106,62 @@ func testLocalLifecycle(t *testing.T, firehoseEnabled bool) {
 		t.Fatal("listener remained open after shutdown")
 	}
 }
+
+// A client may open a spare connection and never use it.
+func TestShutdownWaitsForRequestsOnly(t *testing.T) {
+	for name, test := range map[string]struct {
+		request string
+		want    error
+	}{
+		"connection without a request": {"", nil},
+		"request without its body":     {"POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Amz-Target: AmazonSSM.PutParameter\r\nContent-Length: 9\r\n\r\n", context.DeadlineExceeded},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			output := readyOutput{make(chan string, 1)}
+			done := make(chan error, 1)
+			go func() {
+				done <- run(ctx, []string{"--unsafe-no-auth", "--listen", "127.0.0.1:0", "--state", filepath.Join(t.TempDir(), "state.db")}, output)
+			}()
+			var endpoint string
+			select {
+			case message := <-output.ready:
+				_, endpoint, _ = strings.Cut(strings.TrimSpace(message), "AWS simulation endpoint ")
+			case err := <-done:
+				t.Fatal("server failed before readiness", err)
+			case <-time.After(45 * time.Second):
+				t.Fatal("server did not become ready")
+			}
+			open, err := net.Dial("tcp", strings.TrimPrefix(endpoint, "http://"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer open.Close()
+			if _, err := io.WriteString(open, test.request); err != nil {
+				t.Fatal(err)
+			}
+			// The server accepts connections in order, so it has the first one now.
+			client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+			response, err := client.Get(endpoint + "/_simulator/health")
+			if err != nil {
+				t.Fatal(err)
+			}
+			response.Body.Close()
+			cancel()
+			select {
+			case err := <-done:
+				if !errors.Is(err, test.want) {
+					t.Errorf("shutdown: %v, want %v", err, test.want)
+				}
+			case <-time.After(20 * time.Second):
+				t.Error("the server did not stop")
+			}
+		})
+	}
+}
+
 func TestInvalidConfigurationDoesNotStartAListener(t *testing.T) {
 	for _, args := range [][]string{
 		{"--codebuild-worker-fd", "3"},
@@ -186,15 +243,16 @@ func TestCodeBuildWorkerCLIContract(t *testing.T) {
 	}
 }
 
-func TestCodeBuildProjectRoutingWithoutWorker(t *testing.T) {
+// fakeEmulatorDir writes the files a local AWS Emulator leaves for its port.
+func fakeEmulatorDir(t *testing.T) string {
+	t.Helper()
 	backend := httptest.NewTLSServer(http.NotFoundHandler())
-	defer backend.Close()
-	root := t.TempDir()
+	t.Cleanup(backend.Close)
 	_, port, err := net.SplitHostPort(backend.Listener.Addr().String())
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(root, port)
+	dir := filepath.Join(t.TempDir(), port)
 	if err := os.Mkdir(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -206,18 +264,30 @@ func TestCodeBuildProjectRoutingWithoutWorker(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "emulator_credentials"), []byte(profile), 0600); err != nil {
 		t.Fatal(err)
 	}
+	return dir
+}
 
-	// Start the regular binary's listener and stop as soon as it is ready.
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	var output bytes.Buffer
-	args := []string{"--listen=127.0.0.1:0", "--state=:memory:", "--token-file", filepath.Join(root, "operator"),
-		"--aws-sdk-dir", filepath.Join(root, "sdk"), "--aws-emulator-dir", dir,
-		"--aws-route=*=aws-emulator", "--aws-route=codebuild=tenka", "--aws-route=codebuild.projects=aws-emulator"}
-	if err := run(ctx, args, &output); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(output.String(), "AWS simulation endpoint https://127.0.0.1:") {
-		t.Fatal("missing SDK endpoint")
+func TestCodeBuildProjectRoutingWithoutWorker(t *testing.T) {
+	root, dir := t.TempDir(), fakeEmulatorDir(t)
+
+	policy := writePolicy(t, `permit (principal == Emulator::"aws", action in [Action::"serve", Action::"provision"], resource);
+forbid (principal == Emulator::"aws", action, resource == Service::"codebuild");
+permit (principal == Emulator::"tenka", action == Action::"serve", resource == Service::"codebuild");`)
+	for form, owners := range map[string][]string{
+		"flags":  {"--aws-route=*=aws-emulator", "--aws-route=codebuild=tenka", "--aws-route=codebuild.projects=aws-emulator"},
+		"policy": {"--aws-delegation-policy", policy},
+	} {
+		// Start the regular binary's listener and stop as soon as it is ready.
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		var output bytes.Buffer
+		args := append([]string{"--listen=127.0.0.1:0", "--state=:memory:", "--token-file", filepath.Join(root, "operator-"+form),
+			"--aws-sdk-dir", filepath.Join(root, "sdk-"+form), "--aws-emulator-dir", dir}, owners...)
+		if err := run(ctx, args, &output); err != nil {
+			t.Fatalf("%s: %v", form, err)
+		}
+		if !strings.Contains(output.String(), "AWS simulation endpoint https://127.0.0.1:") {
+			t.Fatalf("%s: missing SDK endpoint", form)
+		}
 	}
 }

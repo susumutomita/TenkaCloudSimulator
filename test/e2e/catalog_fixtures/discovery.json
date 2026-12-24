@@ -102,6 +102,103 @@
    "expect": {
     "configurations[0][\"application.name\"]": "discovery application"
    }
+  },
+  {
+   "op": "describe_agents",
+   "args": {
+    "agentIds": [
+     "${agent}"
+    ]
+   },
+   "expect": {
+    "agentsInfo[0].health": "HEALTHY",
+    "agentsInfo[0].collectionStatus": "STOPPED"
+   }
+  },
+  {
+   "op": "stop_data_collection_by_agent_ids",
+   "args": {
+    "agentIds": [
+     "${agent}"
+    ]
+   },
+   "expect": {
+    "agentsConfigurationStatus[0].operationSucceeded": true
+   }
+  },
+  {
+   "op": "start_data_collection_by_agent_ids",
+   "args": {
+    "agentIds": [
+     "${agent}"
+    ]
+   },
+   "expect": {
+    "agentsConfigurationStatus[0].operationSucceeded": true
+   }
+  },
+  {
+   "op": "get_discovery_summary",
+   "args": {},
+   "expect": {
+    "agentSummary.totalAgents": 1,
+    "agentSummary.activeAgents": 0,
+    "connectorSummary.totalConnectors": 0
+   }
+  },
+  {
+   "op": "start_export_task",
+   "args": {
+    "exportDataFormat": [
+     "CSV"
+    ]
+   },
+   "save": {
+    "export": "exportId"
+   }
+  },
+  {
+   "op": "create_http_namespace",
+   "args": {
+    "Name": "discovery-exercise"
+   },
+   "save": {
+    "namespace_operation": "OperationId"
+   },
+   "client": "servicediscovery"
+  },
+  {
+   "op": "get_operation",
+   "args": {
+    "OperationId": "${namespace_operation}"
+   },
+   "save": {
+    "namespace": "Operation.Targets.NAMESPACE"
+   },
+   "client": "servicediscovery"
+  },
+  {
+   "op": "create_service",
+   "args": {
+    "Name": "servers",
+    "NamespaceId": "${namespace}"
+   },
+   "save": {
+    "watched": "Service.Id"
+   },
+   "client": "servicediscovery"
+  },
+  {
+   "op": "register_instance",
+   "args": {
+    "ServiceId": "${watched}",
+    "InstanceId": "collected",
+    "Attributes": {
+     "hostName": "collected.example",
+     "AWS_INSTANCE_IPV4": "10.0.0.6"
+    }
+   },
+   "client": "servicediscovery"
   }
  ],
  "isolation": [
@@ -112,6 +209,20 @@
    },
    "expect": {
     "configurations#count": 0
+   }
+  },
+  {
+   "op": "describe_agents",
+   "args": {},
+   "expect": {
+    "agentsInfo#count": 0
+   }
+  },
+  {
+   "op": "describe_export_tasks",
+   "args": {},
+   "expect": {
+    "exportsInfo#count": 0
    }
   }
  ],
@@ -142,9 +253,309 @@
    "expect": {
     "configurations[0][\"server.hostName\"]": "discovery.example"
    }
+  },
+  {
+   "op": "describe_agents",
+   "args": {
+    "agentIds": [
+     "${agent}"
+    ]
+   },
+   "expect": {
+    "agentsInfo[0].collectionStatus": "START_SCHEDULED"
+   }
+  },
+  {
+   "op": "describe_export_tasks",
+   "args": {
+    "exportIds": [
+     "${export}"
+    ]
+   },
+   "expect": {
+    "exportsInfo[0].exportStatus": "SUCCEEDED"
+   },
+   "expect_contains": {
+    "exportsInfo[0].configurationsDownloadUrl": "${export}.zip"
+   }
+  },
+  {
+   "op": "describe_agents",
+   "args": {
+    "filters": [
+     {
+      "name": "hostName",
+      "values": [
+       "${watched}"
+      ],
+      "condition": "CONTAINS"
+     }
+    ]
+   },
+   "until": {
+    "agentsInfo#count": 1
+   },
+   "save": {
+    "collector": "agentsInfo[0].agentId"
+   },
+   "expect": {
+    "agentsInfo[0].health": "HEALTHY",
+    "agentsInfo[0].collectionStatus": "STOPPED"
+   }
+  },
+  {
+   "op": "list_configurations",
+   "args": {
+    "configurationType": "SERVER",
+    "filters": [
+     {
+      "name": "server.agentId",
+      "values": [
+       "${collector}"
+      ],
+      "condition": "EQUALS"
+     }
+    ]
+   },
+   "expect": {
+    "configurations#count": 0
+   }
+  },
+  {
+   "op": "start_data_collection_by_agent_ids",
+   "args": {
+    "agentIds": [
+     "${collector}"
+    ]
+   },
+   "expect": {
+    "agentsConfigurationStatus[0].operationSucceeded": true
+   }
+  },
+  {
+   "op": "describe_agents",
+   "args": {
+    "agentIds": [
+     "${collector}"
+    ]
+   },
+   "until": {
+    "agentsInfo[0].collectionStatus": "STARTED"
+   },
+   "expect": {
+    "agentsInfo[0].health": "RUNNING"
+   }
+  },
+  {
+   "op": "list_configurations",
+   "args": {
+    "configurationType": "SERVER",
+    "filters": [
+     {
+      "name": "server.agentId",
+      "values": [
+       "${collector}"
+      ],
+      "condition": "EQUALS"
+     }
+    ]
+   },
+   "save": {
+    "collected": "configurations[0][\"server.configurationId\"]"
+   },
+   "expect": {
+    "configurations#count": 1,
+    "configurations[0][\"server.hostName\"]": "collected.example"
+   }
+  },
+  {
+   "op": "get_discovery_summary",
+   "args": {},
+   "expect": {
+    "agentSummary.activeAgents": 1,
+    "servers": 2
+   }
+  },
+  {
+   "op": "stop_data_collection_by_agent_ids",
+   "args": {
+    "agentIds": [
+     "${collector}"
+    ]
+   },
+   "expect": {
+    "agentsConfigurationStatus[0].operationSucceeded": true
+   }
+  },
+  {
+   "op": "describe_agents",
+   "args": {
+    "agentIds": [
+     "${collector}"
+    ]
+   },
+   "until": {
+    "agentsInfo[0].collectionStatus": "STOPPED"
+   },
+   "expect": {
+    "agentsInfo[0].health": "HEALTHY"
+   }
+  },
+  {
+   "op": "register_instance",
+   "args": {
+    "ServiceId": "${watched}",
+    "InstanceId": "collected",
+    "Attributes": {
+     "hostName": "collected.example",
+     "AWS_INSTANCE_IPV4": "10.0.0.7"
+    }
+   },
+   "client": "servicediscovery"
+  },
+  {
+   "op": "describe_configurations",
+   "args": {
+    "configurationIds": [
+     "${collected}"
+    ]
+   },
+   "expect_json": {
+    "configurations[0][\"server.networkInterfaceInfo\"]": [
+     {
+      "ipAddress": "10.0.0.6"
+     }
+    ]
+   }
+  },
+  {
+   "op": "start_data_collection_by_agent_ids",
+   "args": {
+    "agentIds": [
+     "${collector}"
+    ]
+   },
+   "expect": {
+    "agentsConfigurationStatus[0].operationSucceeded": true
+   }
+  },
+  {
+   "op": "describe_agents",
+   "args": {
+    "agentIds": [
+     "${collector}"
+    ]
+   },
+   "until": {
+    "agentsInfo[0].collectionStatus": "STARTED"
+   },
+   "expect": {
+    "agentsInfo[0].health": "RUNNING"
+   }
+  },
+  {
+   "op": "describe_configurations",
+   "args": {
+    "configurationIds": [
+     "${collected}"
+    ]
+   },
+   "expect_json": {
+    "configurations[0][\"server.networkInterfaceInfo\"]": [
+     {
+      "ipAddress": "10.0.0.7"
+     }
+    ]
+   }
+  },
+  {
+   "op": "batch_delete_agents",
+   "args": {
+    "deleteAgents": [
+     {
+      "agentId": "${collector}",
+      "force": true
+     }
+    ]
+   },
+   "expect": {
+    "errors#count": 0
+   }
+  },
+  {
+   "op": "start_data_collection_by_agent_ids",
+   "args": {
+    "agentIds": [
+     "${collector}"
+    ]
+   },
+   "expect": {
+    "agentsConfigurationStatus[0].operationSucceeded": false
+   }
+  },
+  {
+   "op": "describe_agents",
+   "args": {
+    "filters": [
+     {
+      "name": "hostName",
+      "values": [
+       "${watched}"
+      ],
+      "condition": "CONTAINS"
+     }
+    ]
+   },
+   "until": {
+    "agentsInfo#count": 1
+   },
+   "expect": {
+    "agentsInfo[0].collectionStatus": "STOPPED"
+   }
   }
  ],
  "cleanup": [
+  {
+   "op": "start_batch_delete_configuration_task",
+   "args": {
+    "configurationType": "SERVER",
+    "configurationIds": [
+     "${server}",
+     "${collected}"
+    ]
+   },
+   "save": {
+    "deletion": "taskId"
+   }
+  },
+  {
+   "op": "describe_batch_delete_configuration_task",
+   "args": {
+    "taskId": "${deletion}"
+   },
+   "expect": {
+    "task.status": "COMPLETED",
+    "task.deletedConfigurations": [
+     "${server}",
+     "${collected}"
+    ],
+    "task.failedConfigurations#count": 0
+   }
+  },
+  {
+   "op": "batch_delete_agents",
+   "args": {
+    "deleteAgents": [
+     {
+      "agentId": "${agent}",
+      "force": true
+     }
+    ]
+   },
+   "expect": {
+    "errors#count": 0
+   }
+  },
   {
    "op": "batch_delete_import_data",
    "args": {
@@ -171,6 +582,33 @@
     "Bucket": "discovery-source-inventory"
    },
    "client": "s3"
+  },
+  {
+   "op": "deregister_instance",
+   "args": {
+    "ServiceId": "${watched}",
+    "InstanceId": "collected"
+   },
+   "client": "servicediscovery"
+  },
+  {
+   "op": "delete_service",
+   "args": {
+    "Id": "${watched}"
+   },
+   "client": "servicediscovery"
+  },
+  {
+   "op": "delete_namespace",
+   "args": {
+    "Id": "${namespace}"
+   },
+   "client": "servicediscovery"
   }
- ]
+ ],
+ "restart_flags": [
+  "--discovery-cloud-map-service",
+  "${watched}"
+ ],
+ "own_team": true
 }

@@ -13,8 +13,9 @@ import (
 // Amazon WorkSpaces Applications (model appstream). Fleets are catalog rows
 // that always stay STOPPED: the simulator has no images and no streaming
 // instances, so only ELASTIC fleets, which need no image, can be created and
-// no fleet is started. Fleet-stack and user-stack associations and the user
-// pool live in service tables that go with the rows they reference.
+// every start fails. No operation writes another fleet state, a streaming URL
+// or a session. Fleet-stack and user-stack associations and the user pool live
+// in service tables that go with the rows they reference.
 const appStreamSchema = `
 CREATE TABLE IF NOT EXISTS aws_appstream_fleet_stacks(
  fleet TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE,
@@ -44,6 +45,14 @@ var appStreamElasticSessions = map[string]int64{
 // The pinned model's Platform enum members that CreateFleet documents as
 // supported for Elastic fleets.
 var appStreamElasticPlatforms = map[string]bool{"WINDOWS_SERVER_2019": true, "AMAZON_LINUX2": true}
+
+// appStreamNotProvisioned is the FleetErrors value StartFleet leaves on the
+// fleet, which stays STOPPED: DescribeFleets is where the official service
+// reports why the instances of a started fleet could not be provisioned.
+var appStreamNotProvisioned = []any{map[string]any{
+	"ErrorCode":    "FLEET_INSTANCE_PROVISIONING_FAILURE",
+	"ErrorMessage": "The simulator runs no streaming instances, so the fleet was not started and stays STOPPED.",
+}}
 
 var appStreamTagChars = regexp.MustCompile(`^[\p{L}\p{Z}\p{N}_.:/=+\-@]*$`)
 
@@ -192,6 +201,23 @@ func (q *request) appStreamRow(tx querier, kind, name string) (row, error) {
 	return r, err
 }
 
+// appStreamAuthorizePair authorizes the fleet and the stack a request names,
+// before either is read.
+func (q *request) appStreamAuthorizePair() error {
+	if err := q.authorize(q.appStreamARN("fleet", dataText(q.input["FleetName"]))); err != nil {
+		return err
+	}
+	return q.authorize(q.appStreamARN("stack", dataText(q.input["StackName"])))
+}
+
+// appStreamPair reads the fleet and the stack a request names.
+func (q *request) appStreamPair(tx querier) (fleet, stack row, err error) {
+	if fleet, err = q.appStreamRow(tx, "fleet", dataText(q.input["FleetName"])); err == nil {
+		stack, err = q.appStreamRow(tx, "stack", dataText(q.input["StackName"]))
+	}
+	return fleet, stack, err
+}
+
 var appStreamFleetDeletes = map[string][]string{
 	"VPC_CONFIGURATION_SECURITY_GROUP_IDS": {"VpcConfig", "SecurityGroupIds"},
 	"DOMAIN_JOIN_INFO":                     {"DomainJoinInfo"},
@@ -326,21 +352,13 @@ func appStreamNotAssociated(tx querier, r row) error {
 	return nil
 }
 
-// appStreamAssociation serves AssociateFleet and DisassociateFleet. Both
-// resources are authorized before either is read.
+// appStreamAssociation serves AssociateFleet and DisassociateFleet.
 func appStreamAssociation(q *request) (map[string]any, error) {
-	fleetName, stackName := dataText(q.input["FleetName"]), dataText(q.input["StackName"])
-	for _, arn := range []string{q.appStreamARN("fleet", fleetName), q.appStreamARN("stack", stackName)} {
-		if err := q.authorize(arn); err != nil {
-			return nil, err
-		}
+	if err := q.appStreamAuthorizePair(); err != nil {
+		return nil, err
 	}
 	err := q.commit(func(tx *sql.Tx) error {
-		fleet, err := q.appStreamRow(tx, "fleet", fleetName)
-		if err != nil {
-			return err
-		}
-		stack, err := q.appStreamRow(tx, "stack", stackName)
+		fleet, stack, err := q.appStreamPair(tx)
 		if err != nil {
 			return err
 		}
@@ -404,12 +422,46 @@ func appStreamDescribeSessions(q *request) (map[string]any, error) {
 	if _, ok := q.input["NextToken"]; ok {
 		return nil, appStreamCombination("The simulator has no streaming sessions and issues no pagination token.")
 	}
-	for _, arn := range []string{q.appStreamARN("fleet", dataText(q.input["FleetName"])), q.appStreamARN("stack", dataText(q.input["StackName"]))} {
-		if err := q.authorize(arn); err != nil {
-			return nil, err
-		}
+	if err := q.appStreamAuthorizePair(); err != nil {
+		return nil, err
 	}
 	return map[string]any{"Sessions": []any{}}, nil
+}
+
+func appStreamStreamingURLInput(input map[string]any) error {
+	if n, ok := appStreamInt(input, "Validity"); ok && (n < 1 || n > 604800) {
+		return appStreamCombination("Validity must be between 1 and 604800 seconds.")
+	}
+	return appStreamText(input)
+}
+
+// appStreamStreamingURL serves CreateStreamingURL, which needs a RUNNING fleet.
+// No fleet runs, so a valid request is refused too: a URL would lead nowhere.
+func appStreamStreamingURL(q *request) (map[string]any, error) {
+	if err := q.appStreamAuthorizePair(); err != nil {
+		return nil, err
+	}
+	fleet, stack, err := q.appStreamPair(q.e.store.db)
+	if err != nil {
+		return nil, err
+	}
+	var associated bool
+	if err := q.e.store.db.QueryRowContext(q.ctx, "SELECT EXISTS(SELECT 1 FROM aws_appstream_fleet_stacks WHERE fleet=? AND stack=?)", fleet.ARN, stack.ARN).Scan(&associated); err != nil {
+		return nil, err
+	}
+	if !associated {
+		return nil, appStreamCombination("The fleet " + fleet.Name + " is not associated with the stack " + stack.Name + ".")
+	}
+	return nil, Failure("ResourceNotAvailableException", "The fleet "+fleet.Name+" is not RUNNING, and the simulator runs no streaming instance that a streaming URL could open.")
+}
+
+// appStreamExpireSession serves ExpireSession. The service authorization
+// reference lists no resource type for it, and no session ever exists.
+func appStreamExpireSession(q *request) (map[string]any, error) {
+	if err := q.authorize("*"); err != nil {
+		return nil, err
+	}
+	return nil, &fault{kind: "notfound", message: "The streaming session does not exist: the simulator creates no streaming session."}
 }
 
 func appStreamInputText(input map[string]any) error { return appStreamText(input) }

@@ -82,7 +82,7 @@ func ggCount(t *testing.T, db *sql.DB, table string) int {
 func ggState(t *testing.T, db *sql.DB) string {
 	t.Helper()
 	var out strings.Builder
-	for _, table := range []string{"aws_gg_components", "aws_gg_component_versions", "aws_gg_deployments", "aws_gg_targets", "aws_gg_connectivity", "aws_gg_tokens"} {
+	for _, table := range []string{"aws_gg_components", "aws_gg_component_versions", "aws_gg_deployments", "aws_gg_targets", "aws_gg_connectivity", "aws_gg_tokens", "aws_gg_core_devices", "aws_gg_installed_components"} {
 		rows, err := db.Query("SELECT * FROM " + table + " ORDER BY 1,2")
 		if err != nil {
 			t.Fatal(err)

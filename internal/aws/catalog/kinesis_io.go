@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"errors"
+	"math"
 	"strconv"
 	"time"
 )
@@ -130,6 +131,39 @@ func (q *request) kinesisAppend(tx *sql.Tx, stream row, now time.Time) (map[stri
 	return map[string]any{"FailedRecordCount": failed, "Records": results, "EncryptionType": "NONE"}, nil
 }
 
+// kinesisRecord is a retained record of a shard.
+type kinesisRecord struct {
+	sequence, arrived int64
+	key               string
+	data              []byte
+}
+
+// kinesisPage reads at most limit records of a shard, oldest first, within
+// kinesisPageBytes: those after one sequence number and up to another.
+func (q *request) kinesisPage(tx *sql.Tx, stream, shard, after, until, limit int64, now time.Time) ([]kinesisRecord, error) {
+	rows, err := tx.QueryContext(q.ctx, `SELECT sequence,partition_key,data,arrived FROM aws_kinesis_records WHERE stream=? AND shard=? AND sequence>? AND sequence<=? AND expires>? ORDER BY sequence LIMIT ?`, stream, shard, after, until, now.UnixMilli(), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var page []kinesisRecord
+	used := 0
+	for rows.Next() {
+		var r kinesisRecord
+		if err = rows.Scan(&r.sequence, &r.key, &r.data, &r.arrived); err != nil {
+			return nil, err
+		}
+		if used += len(r.data) + len(r.key); used > kinesisPageBytes {
+			break
+		}
+		page = append(page, r)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	return page, rows.Close()
+}
+
 func (q *request) kinesisRead(tx *sql.Tx, stream row, c kinesisCursor, now time.Time) (map[string]any, error) {
 	limit := int64(kinesisPageRecords)
 	if v, ok := q.input["Limit"].(int64); ok {
@@ -138,36 +172,16 @@ func (q *request) kinesisRead(tx *sql.Tx, stream row, c kinesisCursor, now time.
 		}
 		limit = min(limit, v)
 	}
-	rows, err := tx.QueryContext(q.ctx, `SELECT sequence,partition_key,data,arrived FROM aws_kinesis_records WHERE stream=? AND shard=? AND sequence>? AND expires>? ORDER BY sequence LIMIT ?`, stream.Seq, c.Shard, c.After, now.UnixMilli(), limit)
+	page, err := q.kinesisPage(tx, stream.Seq, c.Shard, c.After, math.MaxInt64, limit, now)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	after := c.After
 	var lastTime int64
-	used := 0
 	records := []any{}
-	for rows.Next() {
-		var seq, t int64
-		var key string
-		var data []byte
-		if err = rows.Scan(&seq, &key, &data, &t); err != nil {
-			return nil, err
-		}
-		size := len(data) + len(key)
-		if used+size > kinesisPageBytes {
-			break
-		}
-		used += size
-		after = seq
-		lastTime = t
-		records = append(records, map[string]any{"SequenceNumber": strconv.FormatInt(seq, 10), "ApproximateArrivalTimestamp": float64(t) / 1000, "Data": base64.StdEncoding.EncodeToString(data), "PartitionKey": key, "EncryptionType": "NONE"})
-	}
-	if err = rows.Err(); err != nil {
-		return nil, err
-	}
-	if err = rows.Close(); err != nil {
-		return nil, err
+	for _, r := range page {
+		after, lastTime = r.sequence, r.arrived
+		records = append(records, map[string]any{"SequenceNumber": strconv.FormatInt(r.sequence, 10), "ApproximateArrivalTimestamp": float64(r.arrived) / 1000, "Data": base64.StdEncoding.EncodeToString(r.data), "PartitionKey": r.key, "EncryptionType": "NONE"})
 	}
 	var tip sql.NullInt64
 	err = tx.QueryRowContext(q.ctx, `SELECT max(arrived) FROM aws_kinesis_records WHERE stream=? AND shard=? AND sequence>? AND expires>?`, stream.Seq, c.Shard, after, now.UnixMilli()).Scan(&tip)

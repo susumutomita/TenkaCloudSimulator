@@ -79,6 +79,7 @@ def run_console_language():
                         current = page.locator('html').get_attribute('lang')
                         navigation = page.get_by_role('navigation', name='クラウドプロバイダー' if current == 'ja' else 'Cloud provider', exact=True)
                         selected = navigation.get_by_role('button', name=name, exact=True)
+                        expect(selected).to_be_enabled()
                         selected.focus(); selected.press('Enter')
                         expect(selected).to_have_attribute('aria-pressed', 'true')
                         expect(selected).to_be_focused()  # Newly selected provider, never body.
@@ -86,6 +87,8 @@ def run_console_language():
                     def keyboard_catalog(provider_name, service_name):
                         current = page.locator('html').get_attribute('lang')
                         services = page.get_by_role('button', name='サービス' if current == 'ja' else 'Services', exact=True)
+                        # A key press does not wait for the button, which is disabled until the capabilities load.
+                        expect(services).to_be_enabled()
                         services.focus(); services.press('Enter')
                         search = page.get_by_role('searchbox', name=('サービスを検索:' if current == 'ja' else 'Search services in')+' '+provider_name, exact=True)
                         expect(search).to_be_focused(); search.fill(service_name)
@@ -122,6 +125,8 @@ def run_console_language():
                     def keyboard_catalog_entry_order(provider_name, first_name, middle_name, last_name):
                         current = page.locator('html').get_attribute('lang')
                         services = page.get_by_role('button', name='サービス' if current == 'ja' else 'Services', exact=True)
+                        # A key press does not wait for the button, which is disabled until the capabilities load.
+                        expect(services).to_be_enabled()
                         services.focus(); services.press('Enter')
                         search = page.get_by_role('searchbox', name=('サービスを検索:' if current == 'ja' else 'Search services in')+' '+provider_name, exact=True)
                         expect(search).to_be_focused(); search.fill('')

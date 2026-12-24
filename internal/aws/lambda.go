@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	pythonruntime "github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
 )
@@ -64,6 +65,12 @@ func (s *LambdaStore) Close() error {
 		return runtime.Close(context.Background())
 	}
 	return nil
+}
+
+// Python is the one contained interpreter of this process, for a local service
+// of another provider. Its runs take turns with those of Lambda functions.
+func (s *LambdaStore) Python(ctx context.Context) (*pythonruntime.Runtime, error) {
+	return s.runner(ctx)
 }
 func (s *LambdaStore) runner(request context.Context) (*pythonruntime.Runtime, error) {
 	s.mu.Lock()
@@ -244,6 +251,7 @@ func lambdaError(w http.ResponseWriter, err error) {
 		}
 	}
 	w.Header().Set("X-Amzn-ErrorType", code)
+	catalog.NoteError(w, code, message)
 	lambdaJSON(w, status, map[string]string{"Type": "User", "message": message})
 }
 func lambdaRegion(r *http.Request) (string, error) {
@@ -446,6 +454,11 @@ func (g *Gateway) serveLambda(w http.ResponseWriter, r *http.Request) {
 	}
 	creating := name == "" && r.Method == "POST"
 	updating := len(parts) == 2 && parts[1] == "code" && r.Method == "PUT"
+	if updating {
+		var done func()
+		w, done = g.audit(w, r, g.auditLambdaCode(r, region, name))
+		defer done()
+	}
 	if creating || updating {
 		var input struct {
 			FunctionName string
@@ -462,7 +475,7 @@ func (g *Gateway) serveLambda(w http.ResponseWriter, r *http.Request) {
 			Tags         map[string]string
 			RevisionId   string
 		}
-		data, e := io.ReadAll(http.MaxBytesReader(w, r.Body, 384<<10))
+		data, e := io.ReadAll(catalog.MaxBytesReader(w, r.Body, 384<<10))
 		if e != nil {
 			invalid("Function request exceeds 384 KiB.")
 			return

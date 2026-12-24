@@ -184,20 +184,8 @@ func (b *hostedBrowser) logoutACS(w http.ResponseWriter, r *http.Request, scope 
 	if err != nil {
 		return err
 	}
-	// The maintained SAML verifier reads this already bounded strict POST
-	// body and returns the signed response bound to our outstanding request.
-	body := values.Encode()
-	verifiedReq := r.Clone(r.Context())
-	verifiedReq.Body = io.NopCloser(strings.NewReader(body))
-	verifiedReq.ContentLength = int64(len(body))
-	verifiedReq.Form, verifiedReq.PostForm = nil, nil
-	sp := b.serviceProvider(id, &provider)
-	result, err := sp.ParseLogoutResponse(verifiedReq, []string{pending.RequestID})
-	now := time.Now().UTC()
-	if err != nil || result == nil || result.Issuer == nil || result.Issuer.Value != provider.EntityID ||
-		result.Version != "2.0" || result.IssueInstant.IsZero() || now.Before(result.IssueInstant) || now.Sub(result.IssueInstant) > hostedLogoutTTL ||
-		!hostedFullLogoutSuccess(result.Status.StatusCode) || !printableNonSpace(result.ID, 256) {
-		return errInvalid
+	if err := verifyLogoutResponse(b.serviceProvider(id, &provider), provider.EntityID, pending.RequestID, r, values); err != nil {
+		return err
 	}
 	nonce := hostedRandom()
 	var completion []byte
@@ -227,6 +215,24 @@ func (b *hostedBrowser) logoutACS(w http.ResponseWriter, r *http.Request, scope 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", hostedBrowserCSP+"; script-src 'nonce-"+nonce+"'")
 	_, _ = w.Write(completion)
+	return nil
+}
+
+// The maintained SAML verifier reads this already bounded strict POST body
+// and returns the signed response bound to our outstanding request.
+func verifyLogoutResponse(sp *saml.ServiceProvider, issuer, requestID string, r *http.Request, values url.Values) error {
+	body := values.Encode()
+	verifiedReq := r.Clone(r.Context())
+	verifiedReq.Body = io.NopCloser(strings.NewReader(body))
+	verifiedReq.ContentLength = int64(len(body))
+	verifiedReq.Form, verifiedReq.PostForm = nil, nil
+	result, err := sp.ParseLogoutResponse(verifiedReq, []string{requestID})
+	now := time.Now().UTC()
+	if err != nil || result == nil || result.Issuer == nil || result.Issuer.Value != issuer ||
+		result.Version != "2.0" || result.IssueInstant.IsZero() || now.Before(result.IssueInstant) || now.Sub(result.IssueInstant) > hostedLogoutTTL ||
+		!hostedFullLogoutSuccess(result.Status.StatusCode) || !printableNonSpace(result.ID, 256) {
+		return errInvalid
+	}
 	return nil
 }
 

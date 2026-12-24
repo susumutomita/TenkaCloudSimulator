@@ -33,20 +33,29 @@ type privateRDSLifecycle interface {
 	reserve(tx *sql.Tx, r row) (bool, error)
 	startCommitted(ctx context.Context, r row)
 	preflightModify(q *request, proposed row) error
+	owns(r row) bool
 	retire(r row) error
 }
 
+// retireOwnedPrivateRDS stops the database that this process runs for r before
+// a write to r. A caller who is already gone stops nothing. Once the database
+// is stopped, the write is recorded even when the caller leaves.
 func (q *request) retireOwnedPrivateRDS(r row) error {
-	if q.e.ownedPrivateRDS == nil || r.Service != "rds" || r.Kind != "dbInstance" {
+	owner := q.e.ownedPrivateRDS
+	if owner == nil || r.Service != "rds" || r.Kind != "dbInstance" || !owner.owns(r) {
 		return nil
 	}
-	return q.e.ownedPrivateRDS.retire(r)
+	if err := q.ctx.Err(); err != nil {
+		return err
+	}
+	q.ctx = context.WithoutCancel(q.ctx)
+	return owner.retire(r)
 }
 
 func (q *request) checkRDSPrivatePostgresTopology(tx *sql.Tx, r row) error {
 	validate := q.e.cfg.ValidateRDSPrivatePostgres
 	if validate == nil || !privatePostgresShape(r) ||
-		(q.op.Name != "CreateDBInstance" && q.op.Name != "ModifyDBInstance") {
+		!slices.Contains([]string{"CreateDBInstance", "ModifyDBInstance", "RestoreDBInstanceFromDBSnapshot"}, q.op.Name) {
 		return nil
 	}
 	return validatePrivatePostgresRefs(q.ctx, tx, r, validate)

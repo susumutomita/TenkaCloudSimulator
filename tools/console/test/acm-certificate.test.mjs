@@ -99,8 +99,10 @@ test('the certificate list asks for every key type the simulator stores', () => 
 
 test('the catalog list request sends the ACM list input', () => {
   const source = readFileSync(new URL('../src/catalog.jsx', import.meta.url), 'utf8');
+  const body = name => source.slice(source.indexOf(name), source.indexOf(name) + 1000);
+  assert.match(body(' function listInput('), /return \{\.\.\.acmListInput\(service,list\),/);
   const load = source.slice(source.indexOf(' async function load('), source.indexOf(' async function load(') + 4000);
-  assert.match(load, /const page=await call\(list,\{\.\.\.acmListInput\(service,list\),/);
+  assert.match(load, /input=list&&listInput\(list,token,owner,values,ancestor\);[^]*const page=await call\(list,input\);/);
 });
 
 function scripted(answers) {

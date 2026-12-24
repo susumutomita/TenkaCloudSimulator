@@ -630,7 +630,7 @@ func TestSocialMessagingStateSurvivesRestart(t *testing.T) {
 
 func TestSocialMessagingUnboundOperationsAnswer501(t *testing.T) {
 	h := newHarness(t, socialMessaging)
-	for _, c := range [][2]string{{"POST", "/v1/whatsapp/send"}, {"GET", "/v1/whatsapp/template/list?id=waba-1"}, {"POST", "/v1/whatsapp/media"}, {"POST", "/v1/whatsapp/template/library"}} {
+	for _, c := range [][2]string{{"GET", "/v1/whatsapp/template/list?id=waba-1"}, {"POST", "/v1/whatsapp/media"}, {"POST", "/v1/whatsapp/template/library"}} {
 		r := h.sm(c[0], c[1], map[string]any{})
 		smWant(t, r, 501, "UnknownOperationException")
 	}

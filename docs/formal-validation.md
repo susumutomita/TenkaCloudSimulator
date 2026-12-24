@@ -1,7 +1,7 @@
 # Formal validation and applicability
 
-This gate runs finite TLA+ specifications and checks an exact-file applicability
-record. It does **not** prove that Go refines those specifications, establish full
+This gate runs finite TLA+ specifications and places every changed file against
+the models that name it. It does **not** prove that Go refines those specifications, establish full
 AWS/IAM correctness, authenticate a human reviewer, or prove unbounded liveness.
 The native race, SDK, browser, containment and coverage gates remain independent.
 
@@ -65,7 +65,8 @@ fallback evidence, not native Chrome 157 rendering or successful full-gate CI.
 
 | Model | Finite contract | Important exclusions |
 |---|---|---|
-| [CatalogResourceLifecycle](aws-catalog.md) | two service/region scopes, three IDs/names, quota two, two child slots, one client token and three steps; twelve controls | official shape/wire validation, pagination/tag/ARN encoding, SQL/locking/crashes and Go refinement |
+| [CatalogResourceLifecycle](aws-catalog.md) | two service/region scopes, three IDs/names, quota two, two child slots, one client token and three steps; fourteen controls | official shape/wire validation, pagination/tag/ARN encoding, SQL/locking/crashes and Go refinement |
+| [GCPServiceOperations](../formal/README.md#bounded-service-catalog) | one team database, two generations of one name in four kinds, two-write transactions, one import that reads outside of them, one worker, four requests, three runs and two stops; sixteen controls | names, quotas, queue order, retry counts, tasks of a job, liveness, SQL/HTTP, the real Google Cloud and Go refinement |
 | [CatalogConsoleEpoch](aws-catalog.md) | two services, epochs 0..3, one mounted view with unmount and defective overlapping writes; five controls | native requests, DOM/focus/accessibility, form conversion and React scheduling |
 | ObjectStore | two buckets/two keys; parent integrity, abstract allow/deny | concrete IAM, HTTP, SQL, crashes |
 | [LocalSSOSyntheticLifecycle](local-sso.md#bounded-contract) | one explicit disposable run, two symbolic browser workflows, twelve transitions; no publication before private bootstrap, one-shot issuance, exact ACS and callback/code predicates, normal retirement | TLS/browser/PKI, concrete parsers or signatures, true process/SQL/filesystem behavior, dependency/Battle compatibility or Go refinement |
@@ -145,71 +146,50 @@ transport fixtures; they do not stand in for VM boot, guest repair, browser use,
 or a completed Battle. Required exact-HEAD aggregate checks still apply after
 any later source or integration change.
 
-## Exact-change applicability record
+## Where a changed file belongs
 
-Before committing, fetch/rebase onto the intended main baseline, then stage all
-implementation, model, test and documentation changes:
+Nothing is written by hand for a change. `scripts/check-formal-applicability.py`
+derives the place of every changed file from the registry:
+
+- a file that a registered model names in its `source_scope` (or that is the
+  specification or configuration of a model) belongs to that model; a deleted file
+  belongs to the models that named it before;
+- documentation, presentation, test support, validation and build files have a
+  fixed kind in `scripts/formal_applicability.py`;
+- any other file fails the check: add its path to the `source_scope` of the model
+  of the state it changes. A registered model or invariant cannot disappear, and
+  symbolic links and submodules are refused.
 
 ```sh
 export PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/tenkacloud-formal-cache"
-base=$(git rev-parse origin/main)
-git add <changed-files>
-python3 scripts/check-formal-applicability.py init --base "$base"
-# Edit formal/applicability.json: explain every disposition and model binding.
-git add formal/applicability.json
 git commit
-python3 scripts/check-formal-applicability.py check --base "$base"
-python3 scripts/test-formal-gate.py
-python3 scripts/test-formal-applicability.py
-TLA_JAR=/path/to/tla2tools.jar make formal # developer specification iteration
-PYTHONPYCACHEPREFIX=/tmp/tcsim-formal-cache TLA_JAR=/path/to/tla2tools.jar \
-  python3 scripts/check-formal.py --merge-gate # clean committed HEAD only
+python3 scripts/check-formal-applicability.py check --base "$(git merge-base origin/main HEAD)"
+TLA_JAR=/path/to/tla2tools.jar make formal # when a model or its scope changed
+python3 scripts/check-formal.py --merge-gate # clean committed HEAD only
 ```
 
-`init` reads the staged index and intentionally writes **unresolved** entries.
-It does not infer that a model is semantically applicable. Do not run it before
-staging new files; untracked files are not Git change evidence.
+In CI the change is checked as merged into its base, against the first parent of
+that commit. A manual run on a branch therefore places its last commit only; the
+pull request places the whole change. There is no record to regenerate after a rebase and no file that
+every pull request must edit, so independent changes merge without a conflict.
 
-The committed record binds the immutable base SHA and SHA256 of every added or
-modified blob. Validation rejects dirty index/worktree inputs and untracked
-policy/model replacements, including ignored replacements. Keep Python bytecode
-caches outside the checkout (`PYTHONPYCACHEPREFIX`); merge evidence must not read
-uncommitted policy bytecode. Deletions use `null` and retain their prior model-scope obligation.
-`check` compares the committed HEAD tree against the trusted event base. Missing,
-extra, duplicate, stale or unresolved entries fail. The record excludes only
-itself to avoid a recursive hash; no source or model is excluded. A later source
-change or rebase requires regenerating and reviewing the complete record.
-
-A `modeled` entry names registered models, at least one checked safety invariant
-beyond TypeOK, an explicit applicability argument and what remains unmodeled.
-The model must declare that exact source/artifact path. Unknown implementation
-paths cannot be exempted with prose or an unrelated model. Add an appropriate
-specification/scope mapping and native tests, or hold the change.
-
-Known documentation, presentation, test support, validation/build metadata and
-formal infrastructure have explicit nonformal dispositions with reasons. These
-are declared classifications, **not** proof that a diff is stateless. For example,
-auth changes hidden inside a UI diff require reviewer correction and the relevant
-model; path classification cannot establish program semantics. A registered state
-path cannot be relabeled as documentation. No `reviewed_by` checkbox/name is
-accepted as evidence of an authenticated review.
-
-This single-record design deliberately fails when a merge-group's aggregate diff
-is not completely described; multi-PR merge-queue batching is not certified.
-PRs must be up to date and each tested record must match its actual event base.
+The kinds are declared, **not** proof that a diff is stateless: whoever reviews a
+change to authorization hidden in a console file has to say so. The former
+`formal/applicability.json`, with its hashes and written reasons, is gone; say in
+the pull request what a model does not cover.
 
 ## Required check and remaining repository configuration
 
 The intended unique GitHub Actions job/check name is **`Formal validation`**.
-It runs on every PR and main push, merge-group and manual replay without path
-filters or `continue-on-error`. There it checks applicability; TLC and the gate
+It runs on every PR that is ready for review, main push, merge-group and manual replay without path
+filters or `continue-on-error`. There it places the changed files; TLC and the gate
 negative controls run only for release tags and manual runs, because a full run
 took about 45 minutes serially and about 6 minutes sharded; feature-branch push is omitted
 to avoid two same-name checks with different PR/base interpretations. It runs independently
 of the long Go/browser job. It uses an unprivileged `pull_request` workflow,
 read-only contents permission, pinned checkout/artifact actions and the checked
-TLC jar. `pull_request_target` and write credentials are unnecessary. Logs and
-applicability evidence must be uploaded even when a check fails.
+TLC jar. `pull_request_target` and write credentials are unnecessary. A run with
+TLC uploads its evidence even when a check fails.
 
 A workflow file alone does not make this a merge requirement or make a PR's edits
 to its own checker unforgeable. GitHub documents [required status checks and
@@ -218,13 +198,12 @@ An authorized maintainer must separately inspect/configure main protection:
 
 - require the exact `Formal validation` check, selecting GitHub Actions as its
   expected source where supported, alongside all existing required checks;
-- require the branch to be up to date before merging and prevent bypass of those
-  requirements, including applicable administrator/bypass privileges;
+- prevent bypass of those requirements, including applicable administrator/bypass
+  privileges;
 - require appropriate independent review/CODEOWNERS review for `formal/**`, the
   checker scripts, workflow and applicability classifications; dismiss stale
   approvals or require approval of the latest reviewable push;
-- if a merge queue is used, require this check on `merge_group` too and verify its
-  full aggregate-record behavior before relying on batching.
+- if a merge queue is used, require this check on `merge_group` too.
 
 Current `CODEOWNERS` assigns `* @susumutomita`; that does not establish independent
 approval of that same account's own PR. Review/APPROVED operations and repository

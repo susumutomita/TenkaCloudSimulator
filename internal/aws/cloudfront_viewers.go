@@ -38,13 +38,22 @@ type viewerList struct {
 	} `xml:"Items>DistributionSummary"`
 }
 
-func viewerBindings(data []byte) (map[string]string, error) {
+// viewerBindings maps the address of each enabled distribution to its ID. With
+// named, the addresses are domain names, as in AWS. Otherwise they are the
+// loopback listeners of the emulator, and only for static content.
+func viewerBindings(data []byte, named bool) (map[string]string, error) {
 	var list viewerList
 	if xml.Unmarshal(data, &list) != nil || list.Truncated || list.Quantity != len(list.Items) || list.Quantity > 64 {
 		return nil, errors.New("incomplete or oversized CloudFront distribution list")
 	}
 	bindings := map[string]string{}
 	for _, item := range list.Items {
+		if named {
+			if item.Enabled && viewerID.MatchString(item.ID) {
+				bindings[distributionName(item.ID)] = item.ID
+			}
+			continue
+		}
 		host, port, err := net.SplitHostPort(item.DomainName)
 		n, parseErr := strconv.ParseUint(port, 10, 16)
 		if !item.Enabled || err != nil || host != "127.0.0.1" || parseErr != nil || n < 1024 || strconv.FormatUint(n, 10) != port || !viewerID.MatchString(item.ID) || len(item.Origins) == 0 {
@@ -68,7 +77,7 @@ func viewerBindings(data []byte) (map[string]string, error) {
 	return bindings, nil
 }
 
-func (e *localEmulator) viewerInventory(ctx context.Context) (map[string]string, error) {
+func (e *localEmulator) viewerInventory(ctx context.Context, named bool) (map[string]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	resp, err := e.invoke(ctx, "us-east-1", "cloudfront", http.MethodGet, viewerListPath, "", "", nil)
@@ -81,14 +90,15 @@ func (e *localEmulator) viewerInventory(ctx context.Context) (map[string]string,
 	if err != nil || len(data) > max || resp.StatusCode != 200 {
 		return nil, errors.New("CloudFront inventory unavailable")
 	}
-	return viewerBindings(data)
+	return viewerBindings(data, named)
 }
 
 // StartCloudFrontViewers mirrors the emulator's loopback ports when its
 // distribution listeners live in a different network namespace. No wildcard
 // route enables this. Each TLS listener serves just one distribution.
+// Distributions with a domain name need no port of their own.
 func (r *ServiceRoutes) StartCloudFrontViewers(cert tls.Certificate) func() {
-	if r == nil || !r.viewers {
+	if r == nil || !r.viewers || r.namesDistributions() {
 		return func() {}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -109,7 +119,7 @@ func (r *ServiceRoutes) StartCloudFrontViewers(cert tls.Certificate) func() {
 		defer tick.Stop()
 		unavailable := false
 		for {
-			next, err := r.emulator.viewerInventory(ctx)
+			next, err := r.emulator.viewerInventory(ctx, false)
 			if ctx.Err() != nil {
 				return
 			}

@@ -227,8 +227,8 @@ def main():
             assert notifications(a, 'ops-room') == expected
             assert notifications(teams['b'], 'ops-room') == ['cpu high b']
 
-            refused('UnknownOperationException', lambda: a.client('chatbot').describe_slack_workspaces(), 501)
-            refused('UnknownOperationException', lambda: a.client('chatbot').list_associations(ChatConfiguration=config_arn('ops-room')), 501)
+            refused('UnknownOperationException', lambda: a.client('chatbot').describe_slack_user_identities(), 501)
+            refused('UnknownOperationException', lambda: a.client('chatbot').list_microsoft_teams_user_identities(), 501)
 
             with pw.chromium.launch(chromium_sandbox=os.environ.get('CHROMIUM_NO_SANDBOX') != '1',
                                     executable_path=os.environ.get('CHROMIUM_EXECUTABLE')) as browser:

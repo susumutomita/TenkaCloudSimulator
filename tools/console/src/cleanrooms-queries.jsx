@@ -7,6 +7,7 @@ import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
 import {SelectionLoads, fetchAll, fetchPage, nextPage, outcome, queryBody, send} from './cleanrooms-queries.mjs';
@@ -74,7 +75,8 @@ export default function CleanRoomsQueries({region, request, onPending}) {
     <Container header={<Header variant="h2" description={t('Protected queries run inside the request over local Glue and S3 data; only aggregation rules are enforced.', '保護クエリはリクエスト内でローカルの Glue と S3 のデータに対して実行されます。集計ルールのみを適用します。')}>{t('Clean Rooms memberships', 'Clean Rooms メンバーシップ')}</Header>}>
       <SpaceBetween size="m">
         {listError && <Alert type="error">{listError}</Alert>}
-        <Table items={memberships} trackBy="id" selectionType="single" selectedItems={memberships.filter(m => m.id === chosen)}
+        <SelectableTable label={t('Memberships', 'メンバーシップ')} rowName={m => m.collaborationName + ' ' + m.id}
+          items={memberships} trackBy="id" selectedItems={memberships.filter(m => m.id === chosen)}
           onSelectionChange={({detail}) => {
             const id = detail.selectedItems[0]?.id || null;
             setChosen(id); setRunResult(null);

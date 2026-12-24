@@ -62,6 +62,8 @@ const directoryUsage = "entra-graph create-saml-application --directory DIR --te
 // Separate operator actions over the installed directory's own HTTPS API.
 // No operation changes the permissions of an application client.
 func runDirectoryOperation(ctx context.Context, op string, args []string, output io.Writer) error {
+	// A new application without a published ID is removed again.
+	defer reportBrokenPipes()()
 	fs := flag.NewFlagSet(op, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	values := map[string]string{}

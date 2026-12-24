@@ -116,8 +116,10 @@ func (q *request) flatFields(schema *Property, document map[string]any, name str
 			document[field] = value
 		}
 	}
-	set("id", numericID())
+	id := numericID()
+	set("id", id)
 	set("selfLink", q.link(name))
+	set("selfLinkWithId", q.link(name[:strings.LastIndex(name, "/")+1]+id))
 	set("creationTimestamp", q.now().Format(time.RFC3339Nano))
 	switch {
 	case strings.HasPrefix(q.scopePath, "zones/"):

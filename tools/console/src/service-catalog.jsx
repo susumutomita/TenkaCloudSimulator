@@ -8,6 +8,7 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
 import {afterPage, call, firstPager, grantBody, hasNext, listOutcome, loadLists, move, pageInput, productRow, provisionBody, provisionedRow, recordSummary, terminateBody} from './service-catalog.mjs';
@@ -124,8 +125,8 @@ export default function ServiceCatalog({region, request}) {
       </SpaceBetween>
       <Button disabled={busy} onClick={share}>{t('Grant access', 'アクセスを付与')}</Button>
       {listErrors.provisioned && <Alert type="error">{listErrors.provisioned}</Alert>}
-      <Table variant="embedded" items={provisioned} trackBy="id" selectionType="single" selectedItems={chosen} onSelectionChange={({detail}) => setChosen(detail.selectedItems)}
-        ariaLabels={{selectionGroupLabel: t('Select', '選択'), itemSelectionLabel: (_, item) => item.name, allItemsSelectionLabel: () => t('Select all', 'すべて選択')}}
+      <SelectableTable label={t('Provisioned products', 'プロビジョニング済みプロダクト')} rowName={item => item.name}
+        variant="embedded" items={provisioned} trackBy="id" selectedItems={chosen} onSelectionChange={({detail}) => setChosen(detail.selectedItems)}
         header={<Header counter={'(' + provisioned.length + (hasNext(ppPager) ? '+' : '') + ')'} actions={<SpaceBetween direction="horizontal" size="xs">
           {pagerButtons(ppPager, loadProvisioned, 'provisioned')}
           <Button disabled={busy || !chosen.length} onClick={terminate}>{t('Terminate', '終了')}</Button></SpaceBetween>}>{t('Provisioned products', 'プロビジョニング済みプロダクト')}</Header>}

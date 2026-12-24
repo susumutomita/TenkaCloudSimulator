@@ -11,6 +11,7 @@ import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {busyStatuses, call, describeSettings, eventsOf, healthType, isProperty, listEnvironments, listTemplates, sameTemplate, selectionLoader, severityType} from './beanstalk-environments.mjs';
 
 const optionColumns = t => [
@@ -95,9 +96,9 @@ export default function BeanstalkEnvironments({request, region, t, busy, write})
       {error && <Alert type="error">{error}</Alert>}
       {truncated && <Alert type="warning">{t('Only the first environments are shown.', '先頭の環境のみ表示しています。')}</Alert>}
       <Checkbox checked={includeDeleted} disabled={disabled} onChange={({detail}) => setIncludeDeleted(detail.checked)}>{t('Include terminated environments', '終了済みの環境を含める')}</Checkbox>
-      <Table loading={loading} loadingText={t('Loading environments', '環境を読み込んでいます')} items={environments} trackBy="id" selectionType="single"
+      <SelectableTable label={t('Environments', '環境')} rowName={item => item.name}
+        loading={loading} loadingText={t('Loading environments', '環境を読み込んでいます')} items={environments} trackBy="id"
         selectedItems={selected ? [selected] : []} onSelectionChange={({detail}) => {setSelected(detail.selectedItems[0] || null); setConfirm(false);}}
-        ariaLabels={{selectionGroupLabel: t('Environments', '環境'), itemSelectionLabel: (_, item) => item.name}}
         empty={<Box textAlign="center" color="inherit">{t('No environments', '環境はありません')}</Box>}
         columnDefinitions={[
           {id: 'name', header: t('Name', '名前'), minWidth: 160, cell: item => item.name},
@@ -213,9 +214,9 @@ export function BeanstalkTemplates({request, region, t, busy, write}) {
     <SpaceBetween size="m">
       {listError && <Alert type="error">{listError}</Alert>}
       {actionError && <Alert type="error">{actionError}</Alert>}
-      <Table loading={loading} loadingText={t('Loading templates', 'テンプレートを読み込んでいます')} items={templates} trackBy="key" selectionType="single"
+      <SelectableTable label={t('Configuration templates', '構成テンプレート')} rowName={item => item.key}
+        loading={loading} loadingText={t('Loading templates', 'テンプレートを読み込んでいます')} items={templates} trackBy="key"
         selectedItems={selected ? [selected] : []} onSelectionChange={({detail: change}) => {setSelected(change.selectedItems[0] || null); setConfirm(false);}}
-        ariaLabels={{selectionGroupLabel: t('Configuration templates', '構成テンプレート'), itemSelectionLabel: (_, item) => item.key}}
         empty={<Box textAlign="center" color="inherit">{t('No configuration templates', '構成テンプレートはありません')}</Box>}
         columnDefinitions={[
           {id: 'template', header: t('Template', 'テンプレート'), minWidth: 160, cell: item => item.template},

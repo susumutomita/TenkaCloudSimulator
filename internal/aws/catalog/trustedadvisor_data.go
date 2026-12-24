@@ -15,11 +15,10 @@ import (
 	"unicode/utf8"
 )
 
-// Trusted Advisor checks, recommendations and their resource findings are
-// produced by AWS from a real account; no operation of the Trusted Advisor
-// API lets a caller author them. The simulator has none of its own. They come
-// only from a file the operator names at start-up, and every value in it is
-// operator-supplied synthetic data, never an AWS finding.
+// No operation of the Trusted Advisor API lets a caller author a check, a
+// recommendation or a resource finding. The operator may supply them in a file
+// named at start-up; every value in it is synthetic data, never an AWS finding
+// and never an evaluation of the simulator (trustedadvisor_rules.go).
 
 const (
 	// Local bounds of the operator file. They are the simulator's choice.
@@ -168,6 +167,9 @@ func (d *TrustedAdvisorData) validate() error {
 		if !taCheckID.MatchString(c.ID) {
 			return fmt.Errorf("%s: id must be 1 to %d letters, digits, underscores or hyphens", at, taMaxCheckIDLength)
 		}
+		if taCriteria(c.ID) != "" {
+			return fmt.Errorf("%s: id %s is a check the simulator evaluates itself; authored data needs another id", at, c.ID)
+		}
 		if checks[c.ID] {
 			return fmt.Errorf("%s: id %s is used twice", at, c.ID)
 		}
@@ -185,6 +187,9 @@ func (d *TrustedAdvisorData) validate() error {
 		at := fmt.Sprintf("recommendation %d", i+1)
 		if !taPartID.MatchString(r.ID) {
 			return fmt.Errorf("%s: id must be 1 to %d letters, digits, underscores or hyphens", at, taMaxIDLength)
+		}
+		if strings.HasPrefix(r.ID, taEvaluatedPrefix) {
+			return fmt.Errorf("%s: an id starting with %s belongs to the simulator's own evaluation", at, taEvaluatedPrefix)
 		}
 		if recs[r.ID] {
 			return fmt.Errorf("%s: id %s is used twice", at, r.ID)
@@ -296,6 +301,9 @@ func taCommon(at, name, description string, services, pillars []string, source s
 func taMetadata(at string, metadata map[string]string) error {
 	if len(metadata) > taMaxMetadata {
 		return fmt.Errorf("%s: metadata holds at most %d entries", at, taMaxMetadata)
+	}
+	if _, claimed := metadata[taProvenance]; claimed {
+		return fmt.Errorf("%s: the simulator sets the metadata entry %s itself", at, taProvenance)
 	}
 	for k, v := range metadata {
 		if k == "" || utf8.RuneCountInString(k) > taMaxMetadataText || utf8.RuneCountInString(v) > taMaxMetadataText || taControl(k) || taControl(v) {

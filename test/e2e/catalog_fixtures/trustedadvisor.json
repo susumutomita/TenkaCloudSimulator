@@ -1,7 +1,7 @@
 {
  "client": "trustedadvisor",
  "steps": [
-  {"op": "list_checks", "args": {}, "expect": {"checkSummaries#count": 1, "checkSummaries[0].id": "fixture-check", "checkSummaries[0].arn": "arn:aws:trustedadvisor:::check/fixture-check"}},
+  {"op": "list_checks", "args": {}, "expect": {"checkSummaries#count": 3, "checkSummaries[0].id": "fixture-check", "checkSummaries[0].arn": "arn:aws:trustedadvisor:::check/fixture-check", "checkSummaries[1].id": "HCP4007jGY"}},
   {"op": "list_checks", "args": {"language": "ja"}, "error": "ValidationException", "status": 400},
   {"op": "list_recommendations", "args": {"maxResults": 1}, "expect": {"recommendationSummaries#count": 1, "recommendationSummaries[0].id": "fixture-standard", "recommendationSummaries[0].status": "error"}},
   {"op": "list_recommendations", "args": {"type": "priority"}, "expect": {"recommendationSummaries#count": 1, "recommendationSummaries[0].lifecycleStage": "pending_response"}},
@@ -14,18 +14,32 @@
   {"op": "update_recommendation_lifecycle", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/fixture-priority", "lifecycleStage": "in_progress"}},
   {"op": "update_recommendation_lifecycle", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/fixture-priority", "lifecycleStage": "in_progress"}, "error": "ConflictException", "status": 409},
   {"op": "update_recommendation_lifecycle", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/fixture-priority", "lifecycleStage": "dismissed", "updateReasonCode": "low_priority", "updateReason": "Synthetic fixture reason"}},
-  {"op": "get_recommendation", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/fixture-priority"}, "expect": {"recommendation.lifecycleStage": "dismissed", "recommendation.updateReasonCode": "low_priority"}}
+  {"op": "get_recommendation", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/fixture-priority"}, "expect": {"recommendation.lifecycleStage": "dismissed", "recommendation.updateReasonCode": "low_priority"}},
+  {"op": "list_checks", "args": {"pillar": "fault_tolerance"}, "expect": {"checkSummaries#count": 1, "checkSummaries[0].id": "R365s2Qddf", "checkSummaries[0].metadata.1": "Bucket Name"}, "expect_contains": {"checkSummaries[0].metadata.simulatorProvenance": "evaluated by the simulator"}},
+  {"op": "get_recommendation", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/simulator-evaluated-HCP4007jGY"}, "expect": {"recommendation.status": "ok", "recommendation.checkArn": "arn:aws:trustedadvisor:::check/HCP4007jGY"}},
+  {"op": "create_stack", "client": "cloudformation", "args": {"StackName": "fixture-open-port", "TemplateBody": "{\"Resources\": {\"Net\": {\"Type\": \"AWS::EC2::VPC\", \"Properties\": {\"CidrBlock\": \"10.9.0.0/16\"}}, \"Open\": {\"Type\": \"AWS::EC2::SecurityGroup\", \"Properties\": {\"GroupDescription\": \"fixture\", \"VpcId\": {\"Ref\": \"Net\"}, \"SecurityGroupIngress\": [{\"IpProtocol\": \"tcp\", \"FromPort\": 22, \"ToPort\": 22, \"CidrIp\": \"0.0.0.0/0\"}]}}}, \"Outputs\": {\"Open\": {\"Value\": {\"Ref\": \"Open\"}}}}"}},
+  {"op": "describe_stacks", "client": "cloudformation", "args": {"StackName": "fixture-open-port"}, "save": {"open_group": "Stacks[0].Outputs[0].OutputValue"}, "expect": {"Stacks[0].StackStatus": "CREATE_COMPLETE"}},
+  {"op": "list_recommendation_resources", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/simulator-evaluated-HCP4007jGY"}, "expect": {"recommendationResourceSummaries#count": 1, "recommendationResourceSummaries[0].awsResourceId": "${open_group}", "recommendationResourceSummaries[0].status": "error", "recommendationResourceSummaries[0].metadata.4": "22"}, "expect_contains": {"recommendationResourceSummaries[0].metadata.simulatorProvenance": "security-checks.html#security-groups-specific-ports-unrestricted"}},
+  {"op": "create_bucket", "client": "s3", "args": {"Bucket": "fixture.advisor"}},
+  {"op": "list_recommendation_resources", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/simulator-evaluated-R365s2Qddf"}, "expect": {"recommendationResourceSummaries#count": 1, "recommendationResourceSummaries[0].id": "fixture_advisor", "recommendationResourceSummaries[0].status": "warning"}},
+  {"op": "put_bucket_versioning", "client": "s3", "args": {"Bucket": "fixture.advisor", "VersioningConfiguration": {"Status": "Enabled"}}},
+  {"op": "get_recommendation", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/simulator-evaluated-R365s2Qddf"}, "expect": {"recommendation.status": "ok", "recommendation.resourcesAggregates.okCount": 1}},
+  {"op": "batch_update_recommendation_resource_exclusion", "args": {"recommendationResourceExclusions": [{"arn": "arn:aws:trustedadvisor::000000000000:recommendation-resource/simulator-evaluated-HCP4007jGY/us-east-1-${open_group}-tcp-22-22", "isExcluded": true}]}, "expect": {"batchUpdateRecommendationResourceExclusionErrors#count": 0}}
  ],
  "isolation": [
-  {"op": "list_checks", "args": {}, "expect": {"checkSummaries#count": 0}},
-  {"op": "list_recommendations", "args": {}, "expect": {"recommendationSummaries#count": 0}},
+  {"op": "list_checks", "args": {}, "expect": {"checkSummaries#count": 2}},
+  {"op": "list_recommendations", "args": {}, "expect": {"recommendationSummaries#count": 2, "recommendationSummaries[0].status": "ok"}},
   {"op": "get_recommendation", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/fixture-standard"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "after_restart": [
+  {"op": "get_recommendation", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/simulator-evaluated-HCP4007jGY"}, "expect": {"recommendation.status": "ok", "recommendation.resourcesAggregates.errorCount": 0}},
   {"op": "get_recommendation", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/fixture-priority"}, "expect": {"recommendation.lifecycleStage": "dismissed", "recommendation.updateReason": "Synthetic fixture reason"}},
   {"op": "list_recommendation_resources", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/fixture-standard", "exclusionStatus": "excluded"}, "expect": {"recommendationResourceSummaries#count": 1, "recommendationResourceSummaries[0].id": "err-1"}}
  ],
  "cleanup": [
+  {"op": "delete_stack", "client": "cloudformation", "args": {"StackName": "fixture-open-port"}},
+  {"op": "delete_bucket", "client": "s3", "args": {"Bucket": "fixture.advisor"}},
+  {"op": "list_recommendation_resources", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/simulator-evaluated-HCP4007jGY"}, "expect": {"recommendationResourceSummaries#count": 0}},
   {"op": "batch_update_recommendation_resource_exclusion", "args": {"recommendationResourceExclusions": [{"arn": "arn:aws:trustedadvisor::000000000000:recommendation-resource/fixture-standard/err-1", "isExcluded": false}]}, "expect": {"batchUpdateRecommendationResourceExclusionErrors#count": 0}},
   {"op": "update_recommendation_lifecycle", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/fixture-priority", "lifecycleStage": "in_progress", "updateReason": "Synthetic fixture reopen"}},
   {"op": "list_recommendation_resources", "args": {"recommendationIdentifier": "arn:aws:trustedadvisor::000000000000:recommendation/fixture-standard", "exclusionStatus": "excluded"}, "expect": {"recommendationResourceSummaries#count": 0}}

@@ -112,14 +112,20 @@ func ec2RouteTableSnapshot(rows []ec2RouteTableRead) (digest [sha256.Size]byte) 
 		for _, route := range row.Routes {
 			out.field(route.CIDR)
 			out.field(route.Gateway)
+			out.field(route.TransitGateway)
 			out.field(route.Origin)
 			out.field(route.State)
+		}
+		out.count(len(row.Propagating))
+		for _, gateway := range row.Propagating {
+			out.field(gateway.Gateway)
 		}
 		out.count(len(row.Associations))
 		for _, a := range row.Associations {
 			out.field(a.ID)
 			out.field(a.Table)
 			out.field(a.Subnet)
+			out.field(a.Gateway)
 			out.field(strconv.FormatBool(a.Main))
 			var state string
 			if a.State != nil {

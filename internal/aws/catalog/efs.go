@@ -19,7 +19,8 @@ import (
 // release keep loading. Mount targets have no ARN and live in their own
 // table, which references the file system row. The simulator serves no NFS
 // endpoint: a mount target records the subnet, Availability Zone, VPC and an
-// address of the native EC2 subnet, and nothing listens on that address.
+// address of the native EC2 subnet, and nothing listens on that address. File
+// contents are reached only through the local path of efs_files.go.
 const efsModel = "efs"
 
 const efsSchema = `
@@ -103,6 +104,9 @@ type efsFS struct {
 	// ThroughputChangedMS is the engine time of the last throughput mode
 	// change or provisioned throughput decrease (simulator state).
 	ThroughputChangedMS int64 `json:"SimulatorThroughputChangedMS,omitempty"`
+	// Policy is the file system policy as it was put; empty while the default
+	// policy is in effect.
+	Policy string `json:"SimulatorPolicy,omitempty"`
 }
 
 func efsNotFound(code, what, id string) error {
@@ -282,7 +286,7 @@ func (q *request) efsMountTargetCount(db querier, arn string) (int64, error) {
 }
 
 // efsDescribe builds the official description of a file system. The mount
-// target count, Name and tags are read from current state.
+// target count, size, Name and tags are read from current state.
 func (q *request) efsDescribe(db querier, r row, fs efsFS) (map[string]any, error) {
 	count, err := q.efsMountTargetCount(db, r.ARN)
 	if err != nil {
@@ -294,6 +298,10 @@ func (q *request) efsDescribe(db querier, r row, fs efsFS) (map[string]any, erro
 			return nil, err
 		}
 	}
+	size, err := efsMeteredSize(db, r.ARN)
+	if err != nil {
+		return nil, err
+	}
 	protection := fs.FileSystemProtection
 	if protection == nil {
 		protection = map[string]any{"ReplicationOverwriteProtection": "ENABLED"}
@@ -301,7 +309,7 @@ func (q *request) efsDescribe(db querier, r row, fs efsFS) (map[string]any, erro
 	out := map[string]any{
 		"OwnerId": fs.OwnerId, "FileSystemId": r.ID, "FileSystemArn": r.ARN, "CreationTime": fs.CreationTime,
 		"LifeCycleState": "available", "NumberOfMountTargets": count,
-		"SizeInBytes":     map[string]any{"Value": 0, "ValueInStandard": 0, "ValueInIA": 0, "ValueInArchive": 0},
+		"SizeInBytes":     map[string]any{"Value": size, "ValueInStandard": size, "ValueInIA": 0, "ValueInArchive": 0},
 		"PerformanceMode": fs.PerformanceMode, "ThroughputMode": fs.ThroughputMode, "Encrypted": fs.Encrypted,
 		"Tags": efsTagList(r.Tags), "FileSystemProtection": protection,
 	}

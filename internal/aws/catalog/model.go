@@ -135,6 +135,8 @@ type Model struct {
 	Routes     map[string]Route      `json:"routes"`
 	Operations map[string]*Operation `json:"operations"`
 	Shapes     map[string]*Shape     `json:"shapes"`
+	// EC2 marks a model whose requests ec2Query rewrote for the Query protocol.
+	EC2 bool `json:"-"`
 }
 
 func loadModel(name string) (*Model, error) {

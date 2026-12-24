@@ -1,63 +1,99 @@
 # CI for the standalone Go simulator
 
-The required `ci` job of a full run verifies the actual Go module, embedded
-console/API reference, and SQLite runtime. The quick run of a pull request or a
-main push checks only the embedded console/API reference, the script gates and
-the Go format, vet and module integrity; both runs are described below.
-Node/npm, Python/Chromium/SDK and Java are development tools; the resulting
-statically linked executable does not require them at runtime.
+A draft pull request runs nothing. When it is marked ready for review, and on
+every push after that, it runs one job, `ci`, with one command,
+`make structure`; so does a push to main. The budget is two minutes. Tests, browsers, SDK scripts,
+coverage floors and the full set of finite models run for a release tag or a
+manual run only. Node/npm, Python/Chromium/SDK and Java are development tools;
+the resulting statically linked executable does not require them at runtime.
+
+The release candidate (`release.yml`: five builds and native starts) runs for a tag
+or by hand, and the Battle rehearsal on macOS and arm64 hosts (`battle-hosts.yml`, 20 to 50
+minutes) by hand only. The Sakura SDK acceptance runs for changes to that provider.
 
 The separate `Verify action dependency lockfile` workflow checks every workflow's
 official action lockfile coverage and upstream pins with read-only permissions.
 See [maintain workflow dependencies](contributing/workflow-dependencies.md) for
 generation, review, Dependabot updates, and rollout limits.
 
-Every push to main and every pull request starts a quick run on the exact tested
-head. It is meant to finish in about a minute, so that a change is not kept
-waiting behind suites its author has already run. The required `ci` job of a
-quick run passes only when these two jobs succeeded and every other gate job was
-skipped:
+Open a pull request as a draft, finish the work and the review there with
+`make before-commit`, and mark it ready once: that starts the checks for the first
+time. Going back to a draft stops them again. The names of the two required jobs
+depend on the draft state, because GitHub counts a skipped required check as passed:
+a draft has no check named `ci` or `Formal validation`, so marking it ready does not
+make it mergeable before the run ends (unless a manual full run already passed on the
+same commit). A newer push cancels the run of the
+older one. The CodeQL analysis is a repository setting and not one of these
+workflows, so it also runs for drafts.
 
-1. `checks`: integrity-locked Scalar and Cloudscape rebuilds with original notices,
-   console/release/token script tests, embedded-asset integrity, the script
-   gates of `make test-scripts` that start no Go toolchain (every command but
-   `scripts/factory_acceptance.py`) and the locked npm dependency audit
-   (high/critical fail).
-2. `go-static`: Go format, `go vet ./...` and `go mod verify`.
+## What every change must pass
 
-A quick run runs no Go test, no browser, no SDK script and no coverage check.
-Those belong to the change: run `make before-commit` on the exact head, as
-AGENTS.md requires, and record the result in the pull request. It runs the race
-tests and checks the 90% statement floor. The source-line floor, the browser jobs
-and the foreign-target compile checks run only in a full run. Where another
-document says that CI or main CI runs a Go test, a catalog fixture, a browser
-check or an SDK script, it means a full run.
+`make structure` runs two halves at the same time:
+
+- `structure-go`: Go format, `go vet ./...` (which also type-checks every test),
+  the static binary, `go mod verify`, and one start of that binary
+  (`test/ci/starts.py`). Starting binds each AWS service specification to its
+  embedded official model and refuses an operation that is neither served nor
+  refused by name, an unknown member, a resource without an identity and a
+  duplicate. The same binary prints the table of the AWS catalog services, which
+  must equal `docs/aws-catalog-services.md`.
+- `structure-web`: the embedded assets, the Scalar and Cloudscape bundles rebuilt
+  from their locked sources and compared with the committed files, and the npm
+  audits (high and critical fail).
+
+The checkout of a pull request is the change merged into its base, so a change
+that no longer fits main fails here.
+
+The quality of a change comes from the structure of the code and not from the
+amount of tests. When something can go wrong in the same way twice, put the rule
+where the code cannot be built, started or registered without it: a type, one
+shared handler instead of copies, a check of the specification at start, or a
+build that refuses the wrong shape. Such a rule costs no CI time and also holds
+for the next service. Write a test only for behavior that structure cannot hold,
+and keep it to one compact test per operation group. Do not add a suite, a
+coverage floor or another required job to the checks of a pull request, and do
+not raise the time limit of the step.
+
+What this does not find: a change that compiles, starts and is wrong in behavior.
+The author runs the changed operations once against the built simulator and says
+so in the pull request; a release still needs a full run. Where another document
+says that CI or main CI runs a Go test, a catalog fixture, a browser check or an
+SDK script, it means a full run.
+
+## Full runs
 
 A full run is a release tag or a manual run (`workflow_dispatch`). The release
-workflow calls this workflow, so a release still requires one. In `checks`, a
-full run also runs the registered factory acceptance suites
-(`scripts/factory_acceptance.py`, which compiles and runs Go tests), builds the
-static binary, compiles the five OS/architecture targets and runs the canonical
-Go govulncheck. Its required `ci` job passes only when
-`checks`, `go-static`, `console-acceptance`, every `go-test` shard,
-`platform-audit` and `ssm-documents-browser` succeeded:
+workflow calls this workflow, so a release still requires one. Do not start one
+for an ordinary change: its 35 jobs hold every hosted runner of the repository for
+up to 45 minutes and keep the checks of all pull requests waiting. Its required
+`ci` job passes only when `console-acceptance`, `checks`, every `go-test` shard,
+`platform-audit` and `ssm-documents-browser` succeeded, and then runs
+`make structure` too:
 
-3. `go-test`: eight shards run the full-module race tests with `-coverpkg=./...`.
+1. `checks`: the console, release and token script tests, the script gates of
+   `make test-scripts`, the registered factory acceptance suites
+   (`scripts/factory_acceptance.py`, which compiles and runs Go tests), the static
+   binary, the five OS/architecture targets and the canonical Go govulncheck.
+2. `go-test`: fifteen shards run the full-module race tests with `-coverpkg=./...`.
    Each shard runs its packages with `-p 1` and records its head and package list.
-   `internal/server` is split into three shards and `internal/aws` into two: each
-   lists the package's tests with `go test -list`, runs every third (or every
-   second) name with `-run`, and fails unless the verbose log shows that exactly
-   those top-level tests ran. Every shard gives a package 15 minutes instead of
-   the 10-minute `go test` default (`GOFLAGS=-timeout=15m`). The tests in the
-   largest share of `internal/server` took about 385 seconds together on an
-   ordinary hosted runner, a slow one has run the same tests 1.5 times slower,
-   and the composition sweep, which two of the three shares hold a part of, grows
-   with every service that adds a table. The job's 20-minute limit still applies.
-4. `platform-audit`: the actual platform hello-world lifecycle, participant browser,
+   `internal/server` is split into four shards, `internal/aws` into two and
+   `internal/aws/catalog` into five: each lists the package's tests with
+   `go test -list`, runs every fourth, second or fifth name with `-run`, and fails
+   unless the verbose log shows that exactly those top-level tests ran. Every shard
+   gives a package 15 minutes instead of the 10-minute `go test` default
+   (`GOFLAGS=-timeout=15m`). The tests in the largest share of `internal/server`
+   took 414 to 538 seconds together in four full runs of December 2026, a slow
+   hosted runner has run the same tests 1.5 times slower, and the composition sweep, which more than one
+   share holds a part of, grows with every service that adds a table. The tests of
+   `internal/aws/catalog` take about 1,300 seconds together, and each new test
+   shifts the shares, so slow tests can gather in one: of three shares, the largest
+   took 600 seconds on an ordinary runner and passed 15 minutes on a slower one.
+   The job's 20-minute limit still applies.
+3. `platform-audit`: the actual platform hello-world lifecycle, participant browser,
    responsive reflow, the `make start` token check and the existing console
    accessibility audit. `console-acceptance` runs the focused service console checks,
    and `ssm-documents-browser` the sandboxed SSM Documents browser acceptance.
-5. `ci`: merges the shard profiles, then runs unfiltered Cobertura conversion and the
+4. `ci`: merges the shard profiles, then runs unfiltered Cobertura conversion and the
    Go HTML coverage view. Both full-module statement coverage and source-line
    coverage must be at least 90%.
 
@@ -68,6 +104,27 @@ and 64 finite TLC baselines/547 named sensitivity counterexamples; only complete
 exact-head runs count as verified. Official Google/Azure storage SDK acceptance runs
 against local CLIs with pinned development dependencies and documented transport
 limits; native HTTP and browser proof must not be labelled official SDK compatibility.
+
+The `service-scripts` job of a manual run (not of a release tag) starts every other
+end-to-end script: `test/e2e/service_scripts.py` runs each Python file of `test/e2e`
+against one build, three at a time, each for at most 300 seconds. It leaves out the
+modules that other scripts import, the scripts that a workflow, `make e2e`,
+`make audit` or `check.py` starts, and those in its `SPECIAL` table. A new script
+needs no registration. The table says what the job does not have for a script; most of
+these are run by hand, and the reason names the script or input that starts the others.
+`test/ci/release_pipeline.py` fails when a script of the table is gone or started
+elsewhere, when a selected script would run nothing, when a switch of a selected
+script (`add_argument("--name", action=…)`) is neither given by the runner nor listed
+as a lesser mode, and when a Node.js file of the folder is neither started by a script
+nor explained. It does not notice a check that a script turns on in another way, such
+as an environment variable or an option that takes a value. The job is not part of the
+required `ci` job; a failure fails the manual run. Many service documents and scripts
+were written before this job and say that no CI step runs a script: that now holds only
+for the scripts that are run by hand. To run some of them locally:
+
+```bash
+SIMULATOR_BINARY=dist/tenkacloud-simulator python -B test/e2e/service_scripts.py swf_workflow
+```
 
 Coverage generation and threshold checks are ordinary required steps of a full run. An absent,
 empty, malformed or below-floor report exits nonzero. Regression tests exercise
@@ -127,17 +184,20 @@ the shards ran every package once at the same head.
 
 ## Reproducing the Go gate locally
 
-Run `make before-commit` with a real Go 1.26 toolchain on `PATH` and
+Run `make test` with a real Go 1.26 toolchain on `PATH` and
 `GOTOOLCHAIN=local`, as CI does. An older `go` that switches itself to 1.26 runs
 every test but fails the coverage run for a package without tests with
 `go: no such tool "covdata"`, so the gate exits 2 with all packages `ok`.
 
-The default module sweep runs the server package in the same three inventory
-partitions as CI, with the existing 15-minute CI limit per partition. It
-verifies each named test ran and passed exactly once. The AWS catalog package
-also uses its existing 15-minute CI package limit. The remaining packages run
-with the race detector and their default deadlines. The existing validator
-merges every profile before applying the same full-module coverage floor.
+The default module sweep (`test/ci/run_module_go_tests.py`) also splits the
+three large packages by test name, but not into the shards of CI. It runs
+`internal/server` in four parts and each sweep that refuses foreign state on its
+own, and `internal/aws/catalog` in six parts, with 15 minutes for each part. It
+runs `internal/aws` in three parts of 10 minutes. It verifies that each named
+test ran and passed exactly once, except four opt-in integration tests of
+`internal/aws`, which are skipped when their inputs are not set. The remaining
+packages run with the race detector and their default deadlines. The existing
+validator merges every profile before applying the same full-module coverage floor.
 Focused CI invocations of `make test-go` retain their explicit package or
 test filter. No test or test-internal deadline is removed.
 
@@ -179,7 +239,7 @@ verification; it is not part of the runtime. SSM/CloudFormation/auth transaction
 and isolation tests belong to the full-module race/coverage gates. StackOwnership
 adds drift-reservation invariants and a required negative control to TLC.
 
-The real-platform catalog runner and participant browser run only in a full run (a release tag or a manual run), in its `platform-audit` job: see test/platform/README.md. That job fetches immutable reviewed TenkaCloud/Challenge commits and installs only tools/platform/package-lock.json development dependencies; setup refuses to overwrite existing module directories. No catalog scripts or real AWS are run. A failed acquisition or lifecycle fails the full run. The quick run of a pull request or a main push starts neither the runner nor the browser, so it cannot fail on them.
+The real-platform catalog runner and participant browser run only in a full run (a release tag or a manual run), in its `platform-audit` job: see test/platform/README.md. That job fetches immutable reviewed TenkaCloud/Challenge commits and installs only tools/platform/package-lock.json development dependencies; setup refuses to overwrite existing module directories. No catalog scripts or real AWS are run. A failed acquisition or lifecycle fails the full run. A pull request or a main push starts neither the runner nor the browser, so it cannot fail on them.
 Remote checks remain authoritative only for their exact tested commit. Historical
 reports below predate this increment and do not certify the changed working tree.
 
@@ -204,18 +264,18 @@ A required pinned-catalog subset rehearsal runs the unchanged original wp2shell 
 The standalone `Formal validation` job provides the stable required check;
 its inventory/applicability contract is documented in
 [formal-validation.md](formal-validation.md). On pull requests and main pushes
-it checks exact-blob applicability only, so model changes must be checked
-locally with `TLA_JAR=... make formal` as AGENTS.md requires. Release tags and
+it only places the changed files against the registered models, so model changes
+must be checked locally with `TLA_JAR=... make formal` as AGENTS.md requires. Release tags and
 manual runs run all registered models and require the intended invariant
 counterexamples: ten `Formal TLC shard` jobs each run every tenth registered case serially, in registry
 order and with the unchanged 60-second per-case deadline. The `Formal validation`
 job passes only when the gate tests and every shard succeeded and
 `check-formal.py --combine` confirms that the shards together are one full
 merge-gate run of the same head: every case exactly once, seed replays once and
-identical inputs. Exact
-base/blob-bound dispositions prevent absent/stale applicability metadata from
-silently passing; unknown implementation paths fail. This validates declared
-bounded correspondence, not Go refinement or authenticated human review.
+identical inputs. The
+placement is derived from `source_scope`; a changed implementation file that no
+model names fails. This validates declared bounded correspondence, not Go
+refinement or a review.
 Read-only inspection on 2026-11-06 observed an active ruleset for `main` requiring
 both `ci` and `Formal validation` from GitHub Actions. Those settings are separate
 from this source change; no repository settings were changed here. A later base
@@ -247,7 +307,7 @@ are not established by that fixture. Hosted checks validate the actual runner.
 
 ## Browser acquisition budgets
 
-Every browser job (`console-acceptance`, `platform-audit` and `e2e`) installs the pinned Python test requirements, the complete
+Every browser job (`console-acceptance`, `platform-audit`, `e2e` and `service-scripts`) installs the pinned Python test requirements, the complete
 Playwright Chromium system dependencies (including fonts), and the matching
 browser in separate required steps, with budgets of 3, 12 and 5 minutes. The
 focused Japanese job has a 30-minute overall budget for build, acquisition,

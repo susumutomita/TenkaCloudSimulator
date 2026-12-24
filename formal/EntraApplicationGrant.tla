@@ -3,13 +3,14 @@
 \* principal and secret. A deleted ID cannot be assigned to a new application.
 Clients == {"first", "second"}
 Actors == {"operator", "application", "unknown"}
-Changes == {"create", "principal", "grant", "password", "remove"}
-Kinds == Changes \cup {"initial", "token", "expire", "instantiate", "read", "verify", "write"}
+Changes == {"create", "provision", "principal", "grant", "password", "remove"}
+Kinds == Changes \cup {"initial", "token", "expire", "instantiate", "discard", "read", "verify", "write"}
 Proofs == {"matched", "wrong-client", "wrong-secret", "wrong-tenant", "wrong-scope"}
 
 VARIABLES used, apps, principals, grants, passwords, issued, live,
+          templates, \* created from a template; the mark outlives the object
           checked, written, last
-directory == <<used, apps, principals, grants, passwords, issued, live>>
+directory == <<used, apps, principals, grants, passwords, issued, live, templates>>
 vars == <<directory, checked, written, last>>
 
 Receipt(op, caller, id, private, valid) ==
@@ -17,7 +18,7 @@ Receipt(op, caller, id, private, valid) ==
 
 Init ==
     /\ used = {} /\ apps = {} /\ principals = {} /\ grants = {}
-    /\ passwords = {} /\ issued = {} /\ live = {}
+    /\ passwords = {} /\ issued = {} /\ live = {} /\ templates = {}
     /\ checked = {} /\ written = {}
     /\ last = Receipt("initial", "unknown", "first", TRUE, FALSE)
 
@@ -31,6 +32,8 @@ ClientProof(proof) == proof = "matched"
 CurrentToken(c) == c \in live
 \* Only the second client represents an explicit read/write grant.
 TemplateAllowed(c) == c = "second"
+DiscardAllowed(c) == c = "second"
+Discardable(c) == c \in templates /\ c \notin (grants \cup passwords)
 ExactObject(c, target, same) == c = target /\ same
 CheckedBeforeWrite(c) == c \in checked
 CanPublish(ready) == ready
@@ -39,7 +42,7 @@ CanPublish(ready) == ready
 \* bound abstracts the principal ID, Graph resource ID and exact app role.
 Manage(c, actor, private) ==
     /\ CanManage(actor)
-    /\ UNCHANGED written
+    /\ UNCHANGED <<written, templates>>
     /\ \/ /\ c \notin used
           /\ used' = used \cup {c} /\ apps' = apps \cup {c}
           /\ UNCHANGED <<principals, grants, passwords, issued, live, checked>>
@@ -65,29 +68,51 @@ Manage(c, actor, private) ==
           /\ last' = Receipt("remove", actor, c, private,
                              apps' = apps \ {c} /\ live' = live \ {c})
 
+\* The operator can use a template too. A reader can face the result.
+Provision(c, actor, private) ==
+    /\ CanManage(actor) /\ c \notin used
+    /\ used' = used \cup {c} /\ apps' = apps \cup {c}
+    /\ principals' = principals \cup {c} /\ templates' = templates \cup {c}
+    /\ UNCHANGED <<grants, passwords, issued, live, checked, written>>
+    /\ last' = Receipt("provision", actor, c, private, TRUE)
+
 \* One representative token per application. Expiry retires its authority.
 Issue(c, proof, private) ==
     /\ c \in principals /\ ReadGranted(c) /\ HasPassword(c) /\ ClientProof(proof)
     /\ issued' = issued \cup {c} /\ live' = live \cup {c}
     /\ last' = Receipt("token", "application", c, private, proof = "matched")
-    /\ UNCHANGED <<used, apps, principals, grants, passwords, checked, written>>
+    /\ UNCHANGED <<used, apps, principals, grants, passwords, templates, checked, written>>
 
 Expire(c) ==
     /\ c \in live /\ live' = live \ {c}
     /\ last' = Receipt("expire", "unknown", c, TRUE, TRUE)
-    /\ UNCHANGED <<used, apps, principals, grants, passwords, issued, checked, written>>
+    /\ UNCHANGED <<used, apps, principals, grants, passwords, issued, templates, checked, written>>
 
-\* Represent the application path. The operator can already create both
-\* objects through Manage. A template never grants credentials or permissions.
+\* Represent the application path. A template never grants credentials or
+\* permissions.
 Instantiate(c, target, private) ==
     /\ CurrentToken(c) /\ TemplateAllowed(c)
     /\ target \notin used
     /\ used' = used \cup {target} /\ apps' = apps \cup {target}
     /\ principals' = principals \cup {target}
+    /\ templates' = templates \cup {target}
     /\ UNCHANGED <<grants, passwords, issued, live, checked, written>>
     /\ last' = Receipt("instantiate", "application", c, private,
                        target \in (apps' \cap principals') /\
                        target \notin (grants' \cup passwords'))
+
+\* An application removes what a template created, until the operator gives it
+\* credentials or permissions.
+Discard(c, target, private) ==
+    /\ CurrentToken(c) /\ DiscardAllowed(c)
+    /\ target \in apps /\ Discardable(target)
+    /\ apps' = apps \ {target} /\ principals' = principals \ {target}
+    /\ grants' = grants \ {target} /\ passwords' = passwords \ {target}
+    /\ issued' = issued \ {target} /\ live' = live \ {target}
+    /\ checked' = checked \ {target} /\ UNCHANGED <<used, templates, written>>
+    /\ last' = Receipt("discard", "application", c, private,
+                       /\ target \in templates /\ target \notin (grants \cup passwords)
+                       /\ <<apps', principals'>> = <<apps \ {target}, principals \ {target}>>)
 
 \* Application.Read.All permits directory reads, including reads of peers.
 \* Only the registration read-back must match the newly created object.
@@ -117,9 +142,9 @@ Next ==
         \/ \E ready \in BOOLEAN : Publish(c, ready)
         \/ \E private \in BOOLEAN :
             /\ LocalRequest(private)
-            /\ \/ \E actor \in Actors : Manage(c, actor, private) \/ Read(c, actor, private)
+            /\ \/ \E actor \in Actors : Manage(c, actor, private) \/ Provision(c, actor, private) \/ Read(c, actor, private)
                \/ \E proof \in Proofs : Issue(c, proof, private)
-               \/ \E target \in Clients : Instantiate(c, target, private)
+               \/ \E target \in Clients : Instantiate(c, target, private) \/ Discard(c, target, private)
                \/ \E target \in Clients, same \in BOOLEAN : Verify(c, target, same, private)
 
 Spec == Init /\ [][Next]_vars
@@ -128,7 +153,7 @@ TypeOK ==
     /\ used \subseteq Clients /\ apps \subseteq used
     /\ principals \subseteq apps /\ passwords \subseteq apps
     /\ grants \subseteq Clients /\ issued \subseteq Clients /\ live \subseteq Clients
-    /\ checked \subseteq Clients /\ written \subseteq used
+    /\ checked \subseteq Clients /\ written \subseteq used /\ templates \subseteq used
     /\ last \in [kind: Kinds, actor: Actors, client: Clients, trusted: BOOLEAN, proof: BOOLEAN]
 LocalDirectoryOnly == last.trusted
 OperatorOnlyChanges == last.kind \in Changes => last.actor = "operator"
@@ -149,16 +174,24 @@ TemplateAuthority ==
     last.kind = "instantiate" =>
         last.actor = "application" /\ last.client = "second" /\
         last.client \in (live \cap grants \cap passwords) /\ last.proof
+DiscardAuthority ==
+    last.kind = "discard" =>
+        last.actor = "application" /\ last.client = "second" /\
+        last.client \in (live \cap grants \cap passwords) /\ last.proof
 ExactReadback == last.kind = "verify" => last.proof
 VerifiedBeforeOutput ==
     last.kind = "write" => last.client \in checked /\ last.proof
 
-\* Authorization is evaluated on the issuing listener and the permissions
-\* captured at token issuance. Later consent cannot upgrade an older token.
-CanListUsers(c, same, grantedAtIssue) ==
-    same /\ grantedAtIssue /\ c \in live
+\* Reads of users, of the organization and of a user's assignments, and
+\* invitations need one consent each. Authorization is evaluated on the issuing listener and the
+\* permissions captured at token issuance (held). Later consent cannot upgrade
+\* an older token.
+Resources == {"users", "organization", "assignments", "invitations"}
+ConsentFor(resource) == resource
+CanReadTenant(c, same, resource, held) ==
+    same /\ ConsentFor(resource) \in held /\ c \in live
 UserReadAuthority ==
-    \A c \in Clients, local \in BOOLEAN, consent \in BOOLEAN :
-        CanListUsers(c, local, consent) =>
-            local /\ consent /\ c \in (apps \cap issued \cap live \cap grants)
+    \A c \in Clients, local \in BOOLEAN, resource \in Resources, held \in SUBSET Resources :
+        CanReadTenant(c, local, resource, held) =>
+            local /\ resource \in held /\ c \in (apps \cap issued \cap live \cap grants)
 =========================================================================

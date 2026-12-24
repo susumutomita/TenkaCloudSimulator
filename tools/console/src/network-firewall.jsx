@@ -11,14 +11,14 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {detailLoader, firewallRows, nfAll, nfCall, policyRows, subnetMappings} from './network-firewall.mjs';
 
 const exact = value => <code style={{overflowWrap: 'anywhere'}}>{value}</code>;
 
-// Firewalls of one Region, read and changed through the native API. No
-// firewall endpoint exists and no traffic is inspected.
+// Firewalls of one Region, read and changed through the native API. A firewall
+// filters only the requests to a load balancer that route tables send to it.
 export default function NetworkFirewalls({region, request, onPending}) {
   const {t} = useLocale();
   const [firewalls, setFirewalls] = useState(null), [policies, setPolicies] = useState([]);
@@ -69,16 +69,17 @@ export default function NetworkFirewalls({region, request, onPending}) {
 
   // A write uses the detail only while it belongs to the selected firewall.
   const shown = detail && detail.arn === selected ? detail : null;
-  return <Container header={<Header variant="h2" description={t('Stored configuration only: no firewall endpoint exists and no traffic is inspected.',
-    '保存された設定のみです。ファイアウォールエンドポイントは存在せず、トラフィックは検査されません。')}
+  return <Container header={<Header variant="h2" description={t('A firewall filters requests from the internet to a load balancer when the route tables of the VPC send them to its endpoints. No other traffic is inspected.',
+    'VPC のルートテーブルがエンドポイントへ送る場合に、インターネットからロードバランサーへのリクエストをフィルタリングします。その他のトラフィックは検査されません。')}
     actions={<Button onClick={() => setRevision(value => value + 1)} disabled={busy}>{t('Refresh', '更新')}</Button>}>
     {t('Firewalls', 'ファイアウォール')}</Header>}>
     <SpaceBetween size="m">
       {listError && <Alert type="error" header={t('Firewall list', 'ファイアウォール一覧')}>{listError}</Alert>}
       {changeError && <Alert type="error" header={t('Change', '変更')}>{changeError}</Alert>}
       {firewalls?.truncated && <Alert type="warning">{t('More entries exist than this page follows. The list is truncated.', 'このページが辿る件数を超えるため、一覧は途中で切り詰められています。')}</Alert>}
-      <Table variant="embedded" loading={!firewalls && !listError} loadingText={t('Loading', '読み込み中')} items={firewalls?.rows || []} trackBy="arn"
-        selectionType="single" selectedItems={(firewalls?.rows || []).filter(row => row.arn === selected)}
+      <SelectableTable label={t('Firewalls', 'ファイアウォール')} rowName={row => row.name}
+        variant="embedded" loading={!firewalls && !listError} loadingText={t('Loading', '読み込み中')} items={firewalls?.rows || []} trackBy="arn"
+        selectedItems={(firewalls?.rows || []).filter(row => row.arn === selected)}
         onSelectionChange={({detail: d}) => setSelected(d.selectedItems[0]?.arn || '')}
         header={<Header counter={'(' + (firewalls?.rows.length ?? 0) + ')'}>{t('Firewalls', 'ファイアウォール')}</Header>}
         empty={<Box textAlign="center" color="inherit">{t('No firewalls', 'ファイアウォールはありません')}</Box>}
@@ -88,7 +89,7 @@ export default function NetworkFirewalls({region, request, onPending}) {
       {detailError && <Alert type="error" header={t('Firewall details', 'ファイアウォールの詳細')}>{detailError}</Alert>}
       {shown && <SpaceBetween size="s">
         <KeyValuePairs columns={3} items={[
-          {label: t('Status', 'ステータス'), value: <StatusIndicator type="pending">{shown.status + ' / ' + shown.sync}</StatusIndicator>},
+          {label: t('Status', 'ステータス'), value: <StatusIndicator type={shown.status === 'READY' ? 'success' : 'pending'}>{shown.status + ' / ' + shown.sync}</StatusIndicator>},
           {label: t('Firewall policy', 'ファイアウォールポリシー'), value: exact(shown.policy)},
           {label: 'VPC', value: shown.vpc},
           {label: t('Subnets', 'サブネット'), value: shown.subnets.join(', ')},

@@ -22,9 +22,22 @@ const navigationAriaFix={name:'valid-navigation-aria',setup(b){b.onLoad({filter:
  if(source.split(invalid).length!==2)throw Error('Review Cloudscape navigation ARIA workaround against the new version');
  return {contents:source.replace(invalid,''),loader:'js'};
 })}};
+// A screen reader needs the name of the table and of the row on the controls
+// that select rows. SelectableTable is the only component that shows these
+// controls, and its two names come first in the tag so that the build finds a
+// table without them.
+const namedRowSelection={name:'named-row-selection',setup(b){b.onLoad({filter:/\.(?:jsx|mjs|js)$/},async args=>{
+ if(path.dirname(args.path)!==path.join(root,'src')||path.basename(args.path)==='selectable-table.jsx')return;
+ const source=await readFile(args.path,'utf8');
+ const wrong=/\bselectionType\b|<SelectableTable\b(?!\s+label=\{[^{}]+\}\s+rowName=\{)/.exec(source);
+ if(!wrong)return;
+ const line=source.slice(0,wrong.index).split('\n').length;
+ return {errors:[{text:'Select rows only with <SelectableTable label={name of the table} rowName={row => name or ID of the row} from ./selectable-table.jsx, the two names first',
+  location:{file:path.relative(root,args.path),line,lineText:source.split('\n')[line-1]}}]};
+})}};
 // Use a fixed virtual output path so embedded provenance is independent of the staging directory.
 const esbuildOutput=embedded?path.join(root,'embedded-dist'):output;
-const result=await build({plugins:[navigationAriaFix],absWorkingDir:root,entryPoints:[embedded?'src/embed.jsx':'src/main.jsx'],outfile:path.join(esbuildOutput,filename+'.js'),write:!embedded,bundle:true,minify:true,format:embedded?'esm':'iife',platform:'browser',target:['es2022'],metafile:true,legalComments:'external',define:{'process.env.NODE_ENV':'"production"',...(embedded?{TENKA_CONSOLE_EMBED_ONLY:'true'}:{})},loader:{'.woff':'dataurl','.woff2':'dataurl','.ttf':'dataurl','.svg':'dataurl','.png':'dataurl'}});
+const result=await build({plugins:[navigationAriaFix,namedRowSelection],absWorkingDir:root,entryPoints:[embedded?'src/embed.jsx':'src/main.jsx'],outfile:path.join(esbuildOutput,filename+'.js'),write:!embedded,bundle:true,minify:true,format:embedded?'esm':'iife',platform:'browser',target:['es2022'],metafile:true,legalComments:'external',define:{'process.env.NODE_ENV':'"production"',...(embedded?{TENKA_CONSOLE_EMBED_ONLY:'true'}:{})},loader:{'.woff':'dataurl','.woff2':'dataurl','.ttf':'dataurl','.svg':'dataurl','.png':'dataurl'}});
 if(embedded)for(const file of result.outputFiles)await writeFile(path.join(output,path.basename(file.path)),file.contents);
 const inputs=Object.keys(result.metafile.inputs);
 for(const required of ['node_modules/@cloudscape-design/components/app-layout/','node_modules/@cloudscape-design/components/table/','node_modules/@cloudscape-design/global-styles/'])if(!inputs.some(p=>p.includes(required)))throw Error('Missing actual Cloudscape input: '+required);

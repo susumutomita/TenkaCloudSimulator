@@ -18,22 +18,48 @@ func (d *Directory) userScope(a *application) map[string]any {
 	return map[string]any{"id": a.userGrant, "appRoleId": UserReadAll, "resourceId": d.GraphID, "principalId": a.principal}
 }
 
+const (
+	userName     = "Synthetic user"
+	userDefaults = "id,displayName,mail,userPrincipalName"
+)
+
+// The primary proxy address of a user is the one of mail.
+// https://learn.microsoft.com/graph/api/resources/user#mail-and-proxyaddresses-properties
+func (d *Directory) member() (map[string]any, bool) {
+	address, err := entraclaims.SyntheticEmail(d.TenantID, d.user)
+	return map[string]any{"id": d.user, "displayName": userName, "mail": address, "userPrincipalName": address, "otherMails": []string{}, "proxyAddresses": []string{"SMTP:" + address}, "userType": "Member", "accountEnabled": true}, err == nil
+}
+
+// pick projects one object. An unknown or repeated field is refused.
+func pick(object map[string]any, q url.Values, fields string) (map[string]any, bool) {
+	if q.Has("$select") {
+		fields = q.Get("$select")
+	}
+	projection := map[string]any{}
+	for _, key := range strings.Split(fields, ",") {
+		if object[key] == nil || projection[key] != nil {
+			return nil, false
+		}
+		projection[key] = object[key]
+	}
+	return projection, true
+}
+
 // The directory owns one synthetic member. Reading the member does not
 // enroll it in a service principal or authorize SAML sign-in.
 func (d *Directory) listUsers(w http.ResponseWriter, r *http.Request) {
-	address, err := entraclaims.SyntheticEmail(d.TenantID, d.user)
-	if err != nil {
+	user, ok := d.member()
+	if !ok {
 		refuse(w, 503)
 		return
 	}
-	user := map[string]any{"id": d.user, "displayName": "Synthetic user", "mail": address, "userPrincipalName": address, "otherMails": []string{}, "userType": "Member", "accountEnabled": true}
 	q, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
 		refuse(w, 400)
 		return
 	}
 	for k, v := range q {
-		if (k != "$count" && k != "$select" && k != "$filter") || len(v) != 1 || v[0] == "" || !utf8.ValidString(v[0]) || strings.IndexFunc(v[0], unicode.IsControl) >= 0 {
+		if (k != "$count" && k != "$select" && k != "$filter" && k != "$top") || len(v) != 1 || v[0] == "" || !utf8.ValidString(v[0]) || strings.IndexFunc(v[0], unicode.IsControl) >= 0 {
 			refuse(w, 400)
 			return
 		}
@@ -44,17 +70,10 @@ func (d *Directory) listUsers(w http.ResponseWriter, r *http.Request) {
 		refuse(w, 400)
 		return
 	}
-	fields := "id,displayName,mail,userPrincipalName"
-	if q.Has("$select") {
-		fields = q.Get("$select")
-	}
-	projection := map[string]any{}
-	for _, key := range strings.Split(fields, ",") {
-		if user[key] == nil || projection[key] != nil {
-			refuse(w, 400)
-			return
-		}
-		projection[key] = user[key]
+	projection, ok := pick(user, q, userDefaults)
+	if !ok || q.Has("$top") && !pageSize.MatchString(q.Get("$top")) {
+		refuse(w, 400)
+		return
 	}
 	match := true
 	if raw := q.Get("$filter"); raw != "" {
@@ -115,8 +134,11 @@ func (f *userFilter) expression(depth int) (bool, bool) {
 	}
 }
 
+// The directory has one user, so every permitted page has room for all.
+var pageSize = regexp.MustCompile(`^0*[1-9][0-9]{0,2}$`)
+
 var userEquality = regexp.MustCompile(`^([A-Za-z]+) eq ('(?:[^']|'')*'|true|false)`)
-var userAny = regexp.MustCompile(`^otherMails/any\(([A-Za-z][A-Za-z0-9]*):([A-Za-z][A-Za-z0-9]*) eq '((?:[^']|'')*)'\)`)
+var userAny = regexp.MustCompile(`^(otherMails|proxyAddresses)/any\(([A-Za-z][A-Za-z0-9]*):([A-Za-z][A-Za-z0-9]*) eq '((?:[^']|'')*)'\)`)
 
 func (f *userFilter) atom(depth int) (bool, bool) {
 	if f.take("(") {
@@ -124,12 +146,12 @@ func (f *userFilter) atom(depth int) (bool, bool) {
 		return value, ok && f.take(")")
 	}
 	if anyMatch := userAny.FindStringSubmatch(f.rest); anyMatch != nil {
-		if anyMatch[1] != anyMatch[2] {
+		if anyMatch[2] != anyMatch[3] {
 			return false, false
 		}
 		f.take(anyMatch[0])
-		for _, mail := range f.user["otherMails"].([]string) {
-			if strings.EqualFold(mail, strings.ReplaceAll(anyMatch[3], "''", "'")) {
+		for _, address := range f.user[anyMatch[1]].([]string) {
+			if strings.EqualFold(address, strings.ReplaceAll(anyMatch[4], "''", "'")) {
 				return true, true
 			}
 		}

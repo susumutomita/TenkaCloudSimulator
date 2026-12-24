@@ -10,34 +10,42 @@ import (
 	"time"
 )
 
-// Amazon DocumentDB (with MongoDB compatibility) is managed through the RDS
-// API (Version 2014-10-31, signing name rds). Records with Engine docdb that
-// this release creates carry a lifecycle: their status is evaluated on every
-// read against the engine clock from the transition a write recorded, and
-// no timer ever writes a row. Records an earlier release stored carry no
-// transition and keep their stored status.
+// Amazon DocumentDB (with MongoDB compatibility) and Amazon Neptune Database
+// are managed through the RDS API (Version 2014-10-31, signing name rds) and
+// document the same rules for clusters, instances, stopping, starting and
+// cluster snapshots. Records with Engine docdb or neptune that this release
+// creates carry one lifecycle: their status is evaluated on every read against
+// the engine clock from the transition a write recorded, and no timer ever
+// writes a row. Records an earlier release stored carry no transition and keep
+// their stored status.
 
 const (
-	// docdbTransitionMS is how long creating, stopping and starting last.
+	// docdbTransitionMS is how long creating, rebooting, stopping and starting
+	// last.
 	// It is a simulator choice, not an AWS duration.
 	docdbTransitionMS = 3000
-	// docdbAutoStart is the "Stopping and starting an Amazon DocumentDB
-	// cluster" rule: a cluster stopped for seven days is started again.
+	// docdbAutoStart is the rule of "Stopping and starting an Amazon DocumentDB
+	// cluster" and "Stopping and starting an Amazon Neptune DB cluster": a
+	// cluster stopped for seven days is started again.
 	docdbAutoStart = 7 * 24 * time.Hour
 	// docdbInstancesPerCluster is one primary plus the 15 read replicas per
-	// cluster of the "Amazon DocumentDB quotas" page.
+	// cluster of the "Amazon DocumentDB quotas" page and of "Adding Neptune
+	// reader instances to a DB Cluster".
 	docdbInstancesPerCluster = 16
 	// docdbSnapshotLimit is "Manual cluster snapshots: 100" per Region of the
-	// "Amazon DocumentDB quotas" page.
+	// "Amazon DocumentDB quotas" page. Neptune shares the Amazon RDS limits,
+	// which state the same number.
 	docdbSnapshotLimit = 100
 
 	// Stored beside the official members and never projected: the
-	// transition the last write started and when it started.
+	// transition the last write started and when it started. Neptune records
+	// use the same two members.
 	docdbState = "SimulatorDocDBState"
 	docdbSince = "SimulatorDocDBSince"
 )
 
 var (
+	docdbEngines       = []string{"docdb", "neptune"}
 	docdbStopPhases    = []string{"stopping", "stopped", "starting"}
 	docdbSnapshotTypes = []string{"automated", "manual", "shared", "public"}
 )
@@ -57,11 +65,11 @@ func docdbStatus(document map[string]any, now time.Time) (string, error) {
 	text, _ := document[docdbSince].(string)
 	since, err := time.Parse(time.RFC3339Nano, text)
 	if err != nil {
-		return "", errors.New("stored DocumentDB record has no readable transition time")
+		return "", errors.New("stored DB record has no readable transition time")
 	}
 	elapsed, t := now.Sub(since), docdbTransition()
 	switch state {
-	case "creating", "starting":
+	case "creating", "rebooting", "starting":
 		if elapsed < t {
 			return state, nil
 		}
@@ -77,7 +85,7 @@ func docdbStatus(document map[string]any, now time.Time) (string, error) {
 		}
 		return "available", nil
 	}
-	return "", errors.New("stored DocumentDB record has an unreadable transition")
+	return "", errors.New("stored DB record has an unreadable transition")
 }
 
 func docdbMark(document map[string]any, state string, now time.Time) {
@@ -85,9 +93,13 @@ func docdbMark(document map[string]any, state string, now time.Time) {
 	document[docdbSince] = now.Format(time.RFC3339Nano)
 }
 
-func docdbEngine(document map[string]any) bool {
+// docdbEngine is the engine of a record that follows this lifecycle, or empty.
+func docdbEngine(document map[string]any) string {
 	engine, _ := document["Engine"].(string)
-	return engine == "docdb"
+	if !slices.Contains(docdbEngines, engine) {
+		return ""
+	}
+	return engine
 }
 
 // docdbCluster reads the cluster an instance names, if it exists.
@@ -99,15 +111,16 @@ func (q *request) docdbCluster(db querier, region, name string) (row, bool, erro
 	return r, err == nil, err
 }
 
-// docdbMembers lists the docdb instances that name a cluster, oldest first.
-func docdbMembers(db querier, region, cluster string) ([]row, error) {
-	rows, err := list(db, "rds", region, "dbInstance", "")
+// docdbMembers lists the instances of a cluster's engine that name the
+// cluster, oldest first.
+func docdbMembers(db querier, cluster row) ([]row, error) {
+	rows, err := list(db, "rds", cluster.Region, "dbInstance", "")
 	if err != nil {
 		return nil, err
 	}
 	var members []row
 	for _, r := range rows {
-		if name, _ := r.Document["DBClusterIdentifier"].(string); name == cluster && docdbEngine(r.Document) {
+		if name, _ := r.Document["DBClusterIdentifier"].(string); name == cluster.Name && docdbEngine(r.Document) == docdbEngine(cluster.Document) {
 			members = append(members, r)
 		}
 	}
@@ -115,8 +128,12 @@ func docdbMembers(db querier, region, cluster string) ([]row, error) {
 }
 
 // docdbInstanceStatus combines an instance's own lifecycle with the stop
-// phase of its cluster: stopping a cluster stops its instances.
+// phase of its cluster: stopping a cluster stops its instances. An instance an
+// earlier release stored keeps its stored status in every cluster.
 func docdbInstanceStatus(db querier, instance row, now time.Time) (string, error) {
+	if !docdbTracked(instance.Document) {
+		return fmt.Sprint(instance.Document["DBInstanceStatus"]), nil
+	}
 	own, err := docdbStatus(instance.Document, now)
 	if err != nil {
 		return "", err
@@ -143,7 +160,7 @@ func docdbInstanceStatus(db querier, instance row, now time.Time) (string, error
 }
 
 // docdbView writes the evaluated status and the cluster members into a
-// response document of a tracked DocumentDB record. Only a Describe reads
+// response document of a tracked record. Only a Describe reads
 // other rows: a write answers after its commit, so its response reports the
 // record's own status, which its guards fixed, and lists no members.
 func (q *request) docdbView(res *Resource, r row, doc map[string]any) {
@@ -164,7 +181,7 @@ func (q *request) docdbView(res *Resource, r row, doc map[string]any) {
 		if !describe {
 			return
 		}
-		members, err := docdbMembers(db, r.Region, r.Name)
+		members, err := docdbMembers(db, r)
 		if err != nil {
 			q.docdbErr = err
 			return
@@ -198,9 +215,9 @@ func (q *request) docdbView(res *Resource, r row, doc map[string]any) {
 	}
 }
 
-// docdbExecute runs an RDS operation and fails it when a returned
-// DocumentDB record could not be evaluated, so a damaged row is never shown
-// with a made-up status.
+// docdbExecute runs an RDS operation and fails it when a returned record of
+// this lifecycle could not be evaluated, so a damaged row is never shown with
+// a made-up status.
 func (q *request) docdbExecute() (map[string]any, error) {
 	var out map[string]any
 	var err error
@@ -219,17 +236,18 @@ func docdbClusterState(message string) error {
 	return &fault{kind: "conflict", code: "InvalidDBClusterStateFault", message: message}
 }
 
-// docdbCreating runs in the create transaction of every RDS record. A docdb
-// cluster starts its lifecycle. A docdb instance must name an existing docdb
-// cluster that is not stopped and has room for another instance; any other
-// instance may not join a docdb cluster.
+// docdbCreating runs in the create transaction of every RDS record. A docdb or
+// neptune cluster starts its lifecycle. An instance of one of these engines
+// must name an existing cluster of its engine that is not stopped and has room
+// for another instance; any other instance may not join such a cluster.
 func (q *request) docdbCreating(tx *sql.Tx, r row) error {
 	if r.Service != "rds" {
 		return nil
 	}
+	engine := docdbEngine(r.Document)
 	switch r.Kind {
 	case "dbCluster":
-		if docdbEngine(r.Document) {
+		if engine != "" {
 			docdbMark(r.Document, "creating", q.now())
 		}
 		return nil
@@ -238,31 +256,26 @@ func (q *request) docdbCreating(tx *sql.Tx, r row) error {
 		return nil
 	}
 	name, named := r.Document["DBClusterIdentifier"].(string)
-	if !docdbEngine(r.Document) {
-		if !named {
+	if !named {
+		if engine == "" {
 			return nil
 		}
-		cluster, found, err := q.docdbCluster(tx, r.Region, name)
-		if err != nil {
-			return err
-		}
-		if found && docdbEngine(cluster.Document) {
-			return invalid("The DB cluster %s runs the docdb engine; only a docdb instance can join it.", name)
-		}
-		return nil
-	}
-	if !named {
-		return invalid("A docdb instance must name the cluster it belongs to in DBClusterIdentifier.")
+		return invalid("A %s instance must name the cluster it belongs to in DBClusterIdentifier.", engine)
 	}
 	cluster, found, err := q.docdbCluster(tx, r.Region, name)
 	if err != nil {
 		return err
 	}
-	if !found {
+	joined := docdbEngine(cluster.Document)
+	switch {
+	case engine == "" && joined == "":
+		return nil
+	case !found:
 		return &fault{kind: "notfound", code: "DBClusterNotFoundFault", message: fmt.Sprintf("DBCluster %s not found.", name)}
-	}
-	if !docdbEngine(cluster.Document) {
-		return invalid("The DB cluster %s does not run the docdb engine.", name)
+	case joined == "":
+		return invalid("The DB cluster %s does not run the %s engine.", name, engine)
+	case joined != engine:
+		return invalid("The DB cluster %s runs the %s engine; only a %s instance can join it.", name, joined, joined)
 	}
 	if docdbTracked(cluster.Document) {
 		status, err := docdbStatus(cluster.Document, q.now())
@@ -273,7 +286,7 @@ func (q *request) docdbCreating(tx *sql.Tx, r row) error {
 			return docdbClusterState(fmt.Sprintf("The cluster %s is %s: instances cannot be added to a stopped cluster.", name, status))
 		}
 	}
-	members, err := docdbMembers(tx, r.Region, name)
+	members, err := docdbMembers(tx, cluster)
 	if err != nil {
 		return err
 	}
@@ -285,8 +298,8 @@ func (q *request) docdbCreating(tx *sql.Tx, r row) error {
 }
 
 // docdbUpdating runs in the update transaction of every RDS record. A
-// tracked cluster or instance is modified only while available, and a
-// tracked cluster keeps its engine version.
+// tracked cluster or instance is modified only while available and keeps its
+// engine version.
 func (q *request) docdbUpdating(tx *sql.Tx, r row) error {
 	if r.Service != "rds" || !docdbTracked(r.Document) {
 		return nil
@@ -306,11 +319,13 @@ func (q *request) docdbUpdating(tx *sql.Tx, r row) error {
 		if status != "available" {
 			return docdbClusterState(fmt.Sprintf("The cluster %s is %s; it can be modified only while available.", r.Name, status))
 		}
-		if fmt.Sprint(previous.Document["EngineVersion"]) != fmt.Sprint(r.Document["EngineVersion"]) {
-			return invalid("The simulator does not upgrade DocumentDB engine versions: EngineVersion of a docdb cluster cannot be changed.")
-		}
 	case "dbInstance":
-		return docdbInstanceWritable(tx, previous, now, "modified")
+		if err := docdbInstanceWritable(tx, previous, now, "modified"); err != nil {
+			return err
+		}
+	}
+	if fmt.Sprint(previous.Document["EngineVersion"]) != fmt.Sprint(r.Document["EngineVersion"]) {
+		return invalid("The simulator does not upgrade engine versions: EngineVersion of a %s record cannot be changed.", docdbEngine(previous.Document))
 	}
 	return nil
 }
@@ -415,7 +430,7 @@ func (q *request) docdbARN(kind, name string) string {
 }
 
 // docdbAvailableCluster reads a cluster by identifier in the transaction
-// that will use it and requires a tracked, available docdb cluster.
+// that will use it and requires a tracked cluster in the wanted status.
 func (q *request) docdbAvailableCluster(tx querier, name string, want string) (row, error) {
 	cluster, found, err := q.docdbCluster(tx, q.region, name)
 	if err != nil {
@@ -434,72 +449,6 @@ func (q *request) docdbAvailableCluster(tx querier, name string, want string) (r
 		return row{}, docdbClusterState(fmt.Sprintf("The cluster %s is %s; this operation requires %s.", name, status, want))
 	}
 	return cluster, nil
-}
-
-// docdbTakeSnapshot stores the configuration of a cluster as a manual
-// cluster snapshot row, in the caller's transaction. No data is copied: no
-// database engine runs.
-func (q *request) docdbTakeSnapshot(tx *sql.Tx, name string, tags map[string]string, cluster row) (row, error) {
-	now := q.now()
-	document := map[string]any{"DBClusterSnapshotIdentifier": name, "DBClusterIdentifier": cluster.Name, "SnapshotType": "manual",
-		"SnapshotCreateTime": now.Format(time.RFC3339Nano)}
-	for _, member := range []string{"Engine", "EngineVersion", "ClusterCreateTime", "MasterUsername", "StorageEncrypted", "KmsKeyId", "AvailabilityZones", "StorageType"} {
-		if value, ok := cluster.Document[member]; ok {
-			document[member] = value
-		}
-	}
-	docdbMark(document, "creating", now)
-	r := row{Service: "rds", Region: q.region, Kind: "dbClusterSnapshot", ID: name, Name: name, ARN: q.docdbARN("dbClusterSnapshot", name), Document: document, Tags: tags}
-	document["DBClusterSnapshotArn"] = r.ARN
-	err := insertNewResource(tx, q.b.spec.resource("dbClusterSnapshot"), &r, nil)
-	var f *fault
-	if errors.As(err, &f) {
-		switch f.kind {
-		case "limit":
-			f.code, f.message = "SnapshotQuotaExceededFault", fmt.Sprintf("A Region holds at most %d manual cluster snapshots.", docdbSnapshotLimit)
-		case "conflict":
-			f.code, f.message = "DBClusterSnapshotAlreadyExistsFault", fmt.Sprintf("The cluster snapshot %s already exists.", name)
-		}
-	}
-	return r, err
-}
-
-// docdbCreateSnapshot authorizes the cluster and the new snapshot, which the
-// request fully determines, before anything is read.
-func docdbCreateSnapshot(q *request) (map[string]any, error) {
-	name, _ := q.input["DBClusterSnapshotIdentifier"].(string)
-	clusterName, _ := q.input["DBClusterIdentifier"].(string)
-	target := q.docdbARN("dbClusterSnapshot", name)
-	for _, arn := range []string{q.docdbARN("dbCluster", clusterName), target} {
-		if err := q.authorize(arn); err != nil {
-			return nil, err
-		}
-	}
-	tags := map[string]string{}
-	if value, ok := q.input["Tags"]; ok {
-		tags = q.tagsFrom(q.b.model.shape(q.official.Input).Members["Tags"].Shape, value)
-	}
-	if len(tags) > maxTagsPerResource {
-		return nil, invalid("A cluster snapshot holds at most %d tags.", maxTagsPerResource)
-	}
-	if len(tags) > 0 {
-		if err := q.authorizeAction("rds:AddTagsToResource", target); err != nil {
-			return nil, err
-		}
-	}
-	var snapshot row
-	err := q.commit(func(tx *sql.Tx) error {
-		cluster, err := q.docdbAvailableCluster(tx, clusterName, "available")
-		if err != nil {
-			return err
-		}
-		snapshot, err = q.docdbTakeSnapshot(tx, name, tags, cluster)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	return q.output(snapshot, nil), nil
 }
 
 // docdbStartStop moves a cluster between available and stopped.
@@ -521,7 +470,7 @@ func docdbStartStop(start bool) func(*request) (map[string]any, error) {
 				return err
 			}
 			if !start {
-				members, err := docdbMembers(tx, q.region, name)
+				members, err := docdbMembers(tx, cluster)
 				if err != nil {
 					return err
 				}
@@ -547,9 +496,10 @@ func docdbStartStop(start bool) func(*request) (map[string]any, error) {
 	}
 }
 
-// docdbDeleteCluster deletes a tracked docdb cluster that is available and
+// docdbDeleteCluster deletes a tracked cluster that is available and
 // has no instances, taking the final snapshot in the same transaction. Any
-// other DB cluster keeps the generic delete, which takes no snapshot.
+// other DB cluster takes the generic delete, whose auroraClusterDeletable does
+// the same for an Aurora DB cluster.
 func docdbDeleteCluster(q *request) (map[string]any, error) {
 	name, _ := q.input["DBClusterIdentifier"].(string)
 	arn := q.docdbARN("dbCluster", name)
@@ -576,9 +526,6 @@ func docdbDeleteCluster(q *request) (map[string]any, error) {
 		}
 	}
 	if !ok || !docdbTracked(found.Document) {
-		if snapshots {
-			return nil, invalid("The simulator takes a final snapshot only of a docdb cluster created by this release: omit FinalDBSnapshotIdentifier and set SkipFinalSnapshot to true.")
-		}
 		return q.executeKind()
 	}
 	var removed row
@@ -590,17 +537,15 @@ func docdbDeleteCluster(q *request) (map[string]any, error) {
 		if removed.Seq != found.Seq {
 			return &fault{kind: "notfound", code: "DBClusterNotFoundFault", message: fmt.Sprintf("DBCluster %s not found.", name)}
 		}
-		members, err := docdbMembers(tx, q.region, name)
+		members, err := docdbMembers(tx, removed)
 		if err != nil {
 			return err
 		}
 		if len(members) > 0 {
 			return docdbClusterState(fmt.Sprintf("The cluster %s still has %d instances; delete them first.", name, len(members)))
 		}
-		if snapshots {
-			if _, err := q.docdbTakeSnapshot(tx, final, map[string]string{}, removed); err != nil {
-				return err
-			}
+		if err := q.rdsFinalClusterSnapshot(tx, removed); err != nil {
+			return err
 		}
 		return deleteRow(tx, removed)
 	})

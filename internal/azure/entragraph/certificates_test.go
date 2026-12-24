@@ -115,6 +115,14 @@ func TestCertificateLifecycle(t *testing.T) {
 	if view()["preferredTokenSigningKeyThumbprint"] != cert["thumbprint"] {
 		t.Fatal("implicit rotation")
 	}
+	// A refused update selects nothing. The members have no fixed order, so one
+	// attempt is not enough.
+	for range 16 {
+		c.call(rw, "PATCH", path, map[string]any{"preferredTokenSigningKeyThumbprint": next["thumbprint"], "replyUrls": []string{"https://other.example/"}}, 400)
+	}
+	if _, err := signer.Sign(rand.Reader, digest[:], crypto.SHA256); err != nil || view()["preferredTokenSigningKeyThumbprint"] != cert["thumbprint"] {
+		t.Fatal("a refused update selected a certificate", err)
+	}
 	c.call(rw, "PATCH", path, map[string]any{"preferredTokenSigningKeyThumbprint": next["thumbprint"]}, 204)
 	if _, err := signer.Sign(rand.Reader, digest[:], crypto.SHA256); err == nil {
 		t.Fatal("old key still active")

@@ -7,6 +7,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {appRunnerActions, appRunnerCall, appRunnerCreateInput, appRunnerOperationRows, appRunnerPages, appRunnerRows} from './apprunner-services.mjs';
 
@@ -16,7 +17,7 @@ export default function AppRunnerServices({region, request, onPending}) {
   const [truncated, setTruncated] = useState(false);
   const [picked, setPicked] = useState(null);
   const [operations, setOperations] = useState([]);
-  const [form, setForm] = useState({name: '', image: '', port: '', accessRole: ''});
+  const [form, setForm] = useState({name: '', image: '', port: '', startCommand: '', accessRole: ''});
   const [feedback, setFeedback] = useState(null);
   const [busy, setBusy] = useState(false);
   const active = useRef(null);
@@ -36,7 +37,7 @@ export default function AppRunnerServices({region, request, onPending}) {
     setPicked(current);
     setOperations(current ? (await appRunnerPages(request, region, 'ListOperations', {ServiceArn: current.arn}, appRunnerOperationRows, signal)).rows : []);
   }
-  // A service in progress settles by the engine clock; read it again until it does.
+  // A service in progress settles in the background; read it again until it does.
   useEffect(() => {
     if (!rows.some(row => row.status === 'OPERATION_IN_PROGRESS')) return undefined;
     const timer = setTimeout(() => {if (!active.current) run(load);}, 1500);
@@ -50,19 +51,19 @@ export default function AppRunnerServices({region, request, onPending}) {
   });
   const create = () => run(async signal => {
     const created = await appRunnerCall(request, region, 'CreateService', appRunnerCreateInput(form), signal);
-    setForm({name: '', image: '', port: '', accessRole: ''});
+    setForm({name: '', image: '', port: '', startCommand: '', accessRole: ''});
     await load(signal, created.Service?.ServiceArn);
     setFeedback({type: 'success', message: t('Service created', 'サービスを作成しました')});
   });
   const allowed = picked ? appRunnerActions(picked.status) : appRunnerActions('');
   return <Container header={<Header variant="h2" counter={'(' + rows.length + (truncated ? '+' : '') + ')'}
-      description={t('Control-plane records only: no image is pulled or run and the service URL does not resolve.',
-        'コントロールプレーンの記録のみです。イメージの取得や実行は行われず、サービス URL は解決されません。')}>{t('App Runner services', 'App Runner サービス')}</Header>}>
+      description={t('A Python 3.12 server runs in the simulator and answers under /_apprunner/ followed by its service URL. Any other image fails to deploy; the service log says why.',
+        'Python 3.12 のサーバーはシミュレーター内で実行され、/_apprunner/ にサービス URL を続けたパスで応答します。ほかのイメージはデプロイに失敗し、理由をサービスログに記録します。')}>{t('App Runner services', 'App Runner サービス')}</Header>}>
     <SpaceBetween size="m">
-      <Table items={rows} trackBy="arn" selectionType="single" selectedItems={picked ? [picked] : []} loading={busy && !rows.length}
+      <SelectableTable label={t('Select a service', 'サービスを選択')} rowName={item => item.name}
+        items={rows} trackBy="arn" selectedItems={picked ? [picked] : []} loading={busy && !rows.length}
         loadingText={t('Loading services', 'サービスを読み込み中')} empty={t('No services', 'サービスはありません')}
-        onSelectionChange={({detail}) => {const next = detail.selectedItems[0] || null; setPicked(next); run(signal => load(signal, next?.arn));}}
-        ariaLabels={{selectionGroupLabel: t('Select a service', 'サービスを選択'), itemSelectionLabel: (_, item) => item.name, allItemsSelectionLabel: () => t('Select', '選択')}}
+        isItemDisabled={item => busy && item.arn !== picked?.arn} onSelectionChange={({detail}) => {const next = detail.selectedItems[0] || null; setPicked(next); run(signal => load(signal, next?.arn));}}
         columnDefinitions={[
           {id: 'name', header: t('Name', '名前'), minWidth: 160, cell: row => row.name},
           {id: 'status', header: t('Status', 'ステータス'), minWidth: 190, cell: row => row.status},
@@ -84,9 +85,11 @@ export default function AppRunnerServices({region, request, onPending}) {
           {id: 'ended', header: t('Ended', '終了'), minWidth: 200, cell: row => row.ended}]}/>}
       <Header variant="h3">{t('Create a service from an image', 'イメージからサービスを作成')}</Header>
       <FormField label={t('Service name', 'サービス名')}><Input value={form.name} disabled={busy} onChange={({detail}) => setForm(f => ({...f, name: detail.value}))}/></FormField>
-      <FormField label={t('Image identifier', 'イメージ識別子')} constraintText={t('A public.ecr.aws or private ECR image; source code repositories are not supported.', 'public.ecr.aws または プライベート ECR のイメージ。ソースコードリポジトリは対象外です。')}>
+      <FormField label={t('Image identifier', 'イメージ識別子')} constraintText={t('public.ecr.aws/docker/library/python:3.12 runs. Source code repositories are not supported.', '実行できるのは public.ecr.aws/docker/library/python:3.12 です。ソースコードリポジトリは対象外です。')}>
         <Input value={form.image} disabled={busy} onChange={({detail}) => setForm(f => ({...f, image: detail.value}))}/></FormField>
       <FormField label={t('Port', 'ポート')} constraintText={t('Optional; defaults to 8080.', '任意。既定値は 8080 です。')}><Input value={form.port} disabled={busy} onChange={({detail}) => setForm(f => ({...f, port: detail.value}))}/></FormField>
+      <FormField label={t('Start command', '開始コマンド')} constraintText={t("A service runs only with python3 -c '<source>' that starts an HTTP server on the port.", "ポートで HTTP サーバーを起動する python3 -c '<ソース>' の場合だけ、サービスが実行されます。")}>
+        <Input value={form.startCommand} disabled={busy} onChange={({detail}) => setForm(f => ({...f, startCommand: detail.value}))}/></FormField>
       <FormField label={t('Access role ARN', 'アクセスロール ARN')} constraintText={t('Required for a private ECR image.', 'プライベート ECR イメージでは必須です。')}>
         <Input value={form.accessRole} disabled={busy} onChange={({detail}) => setForm(f => ({...f, accessRole: detail.value}))}/></FormField>
       <Button variant="primary" disabled={busy} onClick={create}>{t('Create service', 'サービスを作成')}</Button>

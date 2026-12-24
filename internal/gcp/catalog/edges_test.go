@@ -269,7 +269,7 @@ func TestDescriptorsAndReferenceCoverReviewedMethods(t *testing.T) {
 	if clusters.Methods["list"].Items != "clusters" || clusters.Methods["create"].HTTPMethod != "POST" || len(clusters.Fields) == 0 {
 		t.Fatalf("collection descriptor %+v", clusters)
 	}
-	doc := h.engine.OpenAPI()["alloydb.v1"]
+	doc := h.engine.Reference()["alloydb.v1.json"]().(map[string]any)
 	paths := doc["paths"].(map[string]any)
 	if _, ok := paths["/v1/projects/{projectsId}/locations/{locationsId}/clusters"]; !ok || doc["openapi"] != "3.1.0" {
 		t.Fatalf("reference paths %v", paths)

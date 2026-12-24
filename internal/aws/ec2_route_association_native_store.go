@@ -174,6 +174,11 @@ func (s *StackStore) disassociateNativeRouteTable(ctx context.Context, region, i
 		return err
 	}
 	defer tx.Rollback()
+	if removed, err := disassociateEdge(tx, region, id, a); err != nil {
+		return err
+	} else if removed {
+		return tx.Commit()
+	}
 	r, err := networkRead(ctx, tx, region, id)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && (r.Kind != ec2Assoc || r.StackID != ec2NativeOwner) {
 		return a.missingAssociation()

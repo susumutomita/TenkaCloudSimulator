@@ -4,12 +4,12 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
-	"encoding/base64"
 	"encoding/csv"
 	"errors"
 	"fmt"
 	"io"
 	"math"
+	"math/big"
 	"regexp"
 	"slices"
 	"strconv"
@@ -223,27 +223,51 @@ type forecastStats struct {
 	count, nulls, nans int64
 	distinct           map[string]bool
 	numeric            bool
-	min, max           float64
-	sum, sumSquares    float64
 	values             int64
+	min, max           forecastNumber
+	sum, squares       big.Float
 }
+
+// forecastNumber keeps a value exactly, with its text in the statistics.
+type forecastNumber struct {
+	value *big.Float
+	text  string
+}
+
+// forecastExactBits holds the sum and the sum of squares of a whole object
+// without rounding. A squared float64 is a multiple of 2^-2148 below 2^2048.
+// An object has fewer than 2^20 values. Eight more bits keep a quotient or a
+// square root on its side of the midpoint between two float64 values: a
+// deviation that is not a midpoint is more than 2^-3215 away from it.
+const forecastExactBits = 2148 + 2048 + 40 + 8
 
 func (s *forecastStats) output() map[string]any {
 	out := map[string]any{"Count": s.count, "CountDistinct": int64(len(s.distinct)), "CountNull": s.nulls, "CountNan": s.nans}
 	if s.numeric && s.values > 0 {
-		mean := s.sum / float64(s.values)
-		variance := math.Max(0, s.sumSquares/float64(s.values)-mean*mean)
-		out["Min"] = strconv.FormatFloat(s.min, 'g', -1, 64)
-		out["Max"] = strconv.FormatFloat(s.max, 'g', -1, 64)
-		out["Avg"] = mean
-		out["Stddev"] = math.Sqrt(variance)
+		out["Min"], out["Max"] = s.min.text, s.max.text
+		out["Avg"], out["Stddev"] = s.averages()
 	}
 	return out
 }
 
+// averages returns the mean and the population standard deviation, each as the
+// float64 nearest to the exact result. Neither row order nor the processor
+// changes them.
+func (s *forecastStats) averages() (float64, float64) {
+	exact := func() *big.Float { return new(big.Float).SetPrec(forecastExactBits) }
+	n := big.NewFloat(float64(s.values))
+	// n² times the variance is n times the sum of squares minus the squared sum.
+	spread := exact().Sub(exact().Mul(n, &s.squares), exact().Mul(&s.sum, &s.sum))
+	mean, _ := exact().Quo(&s.sum, n).Float64()
+	deviation, _ := exact().Quo(exact().Sqrt(spread), n).Float64()
+	return mean, deviation
+}
+
 // forecastParse checks every row of a CSV object against the dataset schema
 // and returns field statistics, the row count, or a reason for CREATE_FAILED.
-func forecastParse(data []byte, dataset row, timestampFormat string) (map[string]any, int64, string) {
+// each, when given, receives the fields of every row that passed the checks; it
+// must not keep the slice.
+func forecastParse(data []byte, dataset row, timestampFormat string, each func(fields []string)) (map[string]any, int64, string) {
 	schema, _ := dataset.Document["Schema"].(map[string]any)
 	attributes, _ := schema["Attributes"].([]any)
 	if len(attributes) == 0 {
@@ -261,10 +285,7 @@ func forecastParse(data []byte, dataset row, timestampFormat string) (map[string
 		}
 		stats[i] = &forecastStats{distinct: map[string]bool{}, numeric: types[i] == "integer" || types[i] == "float"}
 	}
-	layout := forecastTimeFull
-	if timestampFormat == "yyyy-MM-dd" {
-		layout = forecastTimeDate
-	}
+	layout := forecastLayout(timestampFormat)
 	reader := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))))
 	reader.FieldsPerRecord = -1
 	reader.ReuseRecord = true
@@ -302,7 +323,7 @@ func forecastParse(data []byte, dataset row, timestampFormat string) (map[string
 				if err != nil {
 					return nil, 0, fmt.Sprintf("Line %d, attribute %s: %q is not an integer.", line, names[i], value)
 				}
-				s.add(float64(n))
+				s.add(new(big.Float).SetInt64(n), strconv.FormatInt(n, 10))
 			case "float":
 				f, err := strconv.ParseFloat(value, 64)
 				if err != nil || math.IsInf(f, 0) {
@@ -312,12 +333,18 @@ func forecastParse(data []byte, dataset row, timestampFormat string) (map[string
 					s.nans++
 					continue
 				}
-				s.add(f)
+				if f == 0 {
+					f = 0 // Drop the sign: -0 and 0 are the same minimum or maximum.
+				}
+				s.add(big.NewFloat(f), strconv.FormatFloat(f, 'g', -1, 64))
 			case "timestamp":
 				if _, err := time.Parse(layout, value); err != nil {
 					return nil, 0, fmt.Sprintf("Line %d, attribute %s: %q does not have the timestamp format %s.", line, names[i], value, map[string]string{forecastTimeDate: "yyyy-MM-dd", forecastTimeFull: "yyyy-MM-dd HH:mm:ss"}[layout])
 				}
 			}
+		}
+		if each != nil {
+			each(record)
 		}
 	}
 	if rows == 0 {
@@ -330,16 +357,25 @@ func forecastParse(data []byte, dataset row, timestampFormat string) (map[string
 	return out, rows, ""
 }
 
-func (s *forecastStats) add(f float64) {
-	if s.values == 0 || f < s.min {
-		s.min = f
+func forecastLayout(timestampFormat string) string {
+	if timestampFormat == "yyyy-MM-dd" {
+		return forecastTimeDate
 	}
-	if s.values == 0 || f > s.max {
-		s.max = f
+	return forecastTimeFull
+}
+
+func (s *forecastStats) add(value *big.Float, text string) {
+	number := forecastNumber{value, text}
+	if s.values == 0 || value.Cmp(s.min.value) < 0 {
+		s.min = number
+	}
+	if s.values == 0 || value.Cmp(s.max.value) > 0 {
+		s.max = number
 	}
 	s.values++
-	s.sum += f
-	s.sumSquares += f * f
+	s.sum.SetPrec(forecastExactBits).Add(&s.sum, value)
+	square := new(big.Float).SetPrec(forecastExactBits).Mul(value, value)
+	s.squares.SetPrec(forecastExactBits).Add(&s.squares, square)
 }
 
 func forecastCreateDatasetImportJob(q *request) (map[string]any, error) {
@@ -462,7 +498,7 @@ func (q *request) forecastRunImport(tx *sql.Tx, dataset row, document map[string
 	if !found {
 		return "The object s3://" + bucket + "/" + key + " does not exist or is larger than the simulator's 1 MiB import bound.", nil
 	}
-	statistics, rows, failure := forecastParse(data, dataset, timestampFormat)
+	statistics, rows, failure := forecastParse(data, dataset, timestampFormat, nil)
 	if failure != "" {
 		return failure, nil
 	}
@@ -473,6 +509,14 @@ func (q *request) forecastRunImport(tx *sql.Tx, dataset row, document map[string
 		}
 	}
 	size := stored + int64(len(data))
+	if dataset.Document["DatasetType"] == forecastTargetType {
+		if size > forecastDatasetBytes {
+			return "The dataset would hold more than the simulator's bound of 8 MiB of imported target data.", nil
+		}
+		if err := forecastKeepObject(tx, dataset.ARN, document["DatasetImportJobArn"], timestampFormat, mode, data); err != nil {
+			return "", err
+		}
+	}
 	if _, err := tx.Exec(`INSERT INTO aws_forecast_data(dataset, bytes, rows) VALUES(?,?,?)
  ON CONFLICT(dataset) DO UPDATE SET bytes=excluded.bytes, rows=CASE WHEN ? THEN aws_forecast_data.rows+excluded.rows ELSE excluded.rows END`,
 		dataset.ARN, size, rows, mode == "INCREMENTAL"); err != nil {
@@ -544,69 +588,67 @@ func forecastDeleteDatasetImportJob(q *request) (map[string]any, error) {
 	return map[string]any{}, nil
 }
 
-// forecastListDatasetImportJobs lists the jobs of a Region in creation order.
-// Filters take the documented keys DatasetArn and Status with IS or IS_NOT.
-func forecastListDatasetImportJobs(q *request) (map[string]any, error) {
-	filters := anyList(q.input["Filters"])
-	for _, item := range filters {
-		filter, _ := item.(map[string]any)
-		key, _ := filter["Key"].(string)
-		value, _ := filter["Value"].(string)
-		switch key {
-		case "DatasetArn":
-		case "Status":
-			if !slices.Contains([]string{"ACTIVE", "CREATE_PENDING", "CREATE_IN_PROGRESS", "CREATE_FAILED", "DELETE_PENDING", "DELETE_IN_PROGRESS",
-				"DELETE_FAILED", "CREATE_STOPPING", "CREATE_STOPPED"}, value) {
-				return nil, forecastInputFault("The Status filter value %q is not a dataset import job status.", value)
+var forecastStatuses = []string{"ACTIVE", "CREATE_PENDING", "CREATE_IN_PROGRESS", "CREATE_FAILED", "DELETE_PENDING", "DELETE_IN_PROGRESS",
+	"DELETE_FAILED", "CREATE_STOPPING", "CREATE_STOPPED"}
+
+// forecastList lists the rows of one kind of a Region in creation order.
+// Filters take the documented keys with IS or IS_NOT.
+func forecastList(kind, member string, keys ...string) func(*request) (map[string]any, error) {
+	return func(q *request) (map[string]any, error) {
+		filters := anyList(q.input["Filters"])
+		for _, item := range filters {
+			filter, _ := item.(map[string]any)
+			key, _ := filter["Key"].(string)
+			value, _ := filter["Value"].(string)
+			if !slices.Contains(keys, key) {
+				return nil, forecastInputFault("Filter keys are %s.", strings.Join(keys, ", "))
 			}
-		default:
-			return nil, forecastInputFault("Filter keys are DatasetArn and Status.")
+			if key == "Status" && !slices.Contains(forecastStatuses, value) {
+				return nil, forecastInputFault("The Status filter value %q is not a status of this resource.", value)
+			}
 		}
-	}
-	if err := q.authorize("*"); err != nil {
-		return nil, err
-	}
-	limit := forecastListDefault
-	if n, ok := q.input["MaxResults"].(int64); ok {
-		limit = int(n)
-	}
-	after := int64(0)
-	if token, ok := q.input["NextToken"].(string); ok {
-		raw, err := base64.RawURLEncoding.DecodeString(token)
-		seq, parseErr := strconv.ParseInt(strings.TrimPrefix(string(raw), "forecast-import:"), 10, 64)
-		if err != nil || parseErr != nil || !strings.HasPrefix(string(raw), "forecast-import:") || seq <= 0 {
-			return nil, &fault{kind: "validation", code: "InvalidNextTokenException", message: "The NextToken is not valid."}
+		if err := q.authorize("*"); err != nil {
+			return nil, err
 		}
-		after = seq
-	}
-	rows, err := q.e.store.db.Query("SELECT "+columns+" FROM aws_catalog_resources WHERE service='forecast' AND region=? AND kind='datasetImportJob' AND seq>? ORDER BY seq", q.region, after)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	jobs := []any{}
-	out := map[string]any{}
-	var last int64
-	for rows.Next() {
-		job, err := scanRow(rows)
+		limit := forecastListDefault
+		if n, ok := q.input["MaxResults"].(int64); ok {
+			limit = int(n)
+		}
+		after, scope := int64(0), fingerprint(map[string]any{"Filters": filters})
+		if token, ok := q.input["NextToken"].(string); ok {
+			if after, ok = pageAfter(token, q.op.Name, q.region, scope); !ok {
+				return nil, &fault{kind: "validation", code: "InvalidNextTokenException", message: "The NextToken is not valid."}
+			}
+		}
+		rows, err := q.e.store.db.Query("SELECT "+columns+" FROM aws_catalog_resources WHERE service='forecast' AND region=? AND kind=? AND seq>? ORDER BY seq", q.region, kind, after)
 		if err != nil {
 			return nil, err
 		}
-		if !forecastFiltersMatch(filters, job.Document) {
-			continue
+		defer rows.Close()
+		listed := []any{}
+		out := map[string]any{}
+		var last int64
+		for rows.Next() {
+			r, err := scanRow(rows)
+			if err != nil {
+				return nil, err
+			}
+			if !forecastFiltersMatch(filters, r.Document) {
+				continue
+			}
+			if len(listed) == limit {
+				out["NextToken"] = pageToken(q.op.Name, q.region, scope, last)
+				break
+			}
+			listed = append(listed, r.Document)
+			last = r.Seq
 		}
-		if len(jobs) == limit {
-			out["NextToken"] = base64.RawURLEncoding.EncodeToString([]byte("forecast-import:" + strconv.FormatInt(last, 10)))
-			break
+		if err := rows.Err(); err != nil {
+			return nil, err
 		}
-		jobs = append(jobs, job.Document)
-		last = job.Seq
+		out[member] = listed
+		return q.forecastProject(q.official.Output, out)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	out["DatasetImportJobs"] = jobs
-	return q.forecastProject(q.official.Output, out)
 }
 
 func forecastFiltersMatch(filters []any, document map[string]any) bool {

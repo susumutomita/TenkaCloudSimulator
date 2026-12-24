@@ -22,6 +22,8 @@ type BrowserEndpoints struct {
 	emulator                 *localEmulator
 	apis, domains, discovery map[string]string
 	origins                  map[string]string
+	signIn                   string
+	sites                    map[string]string // the distributions by their names
 }
 
 const browserRegion = "us-east-1"
@@ -52,11 +54,14 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 		return nil, errInventory
 	}
 	e := r.emulator
-	viewers, err := e.viewerInventory(ctx)
+	viewers, err := e.viewerInventory(ctx, r.namesDistributions())
 	if err != nil {
 		return nil, errInventory
 	}
-	b := &BrowserEndpoints{emulator: e, apis: map[string]string{}, domains: map[string]string{}, discovery: map[string]string{}, origins: viewers, pools: map[string]string{}, receipts: &r.browserReceipts}
+	b := &BrowserEndpoints{emulator: e, apis: map[string]string{}, domains: map[string]string{}, discovery: map[string]string{}, origins: viewers, pools: map[string]string{}, receipts: &r.browserReceipts, signIn: r.signInOrigin}
+	if r.namesDistributions() {
+		b.sites = viewers
+	}
 	var rest struct {
 		Item []struct {
 			ID                        string
@@ -99,6 +104,9 @@ func (r *ServiceRoutes) BrowserInventory(ctx context.Context) (*BrowserEndpoints
 			return nil, errInventory
 		}
 	}
+	// The inventory does not wait while a sign-in has reserved the pools. It
+	// reads only their names and domains, which a sign-in never changes, and one
+	// pool without its MFA requirement must not close every API.
 	pools, err := e.poolOperation(ctx, browserRegion, "ListUserPools", map[string]any{"MaxResults": 32})
 	if err != nil || pools["NextToken"] != nil {
 		return nil, errInventory
@@ -142,6 +150,9 @@ func (b *BrowserEndpoints) Names() []string {
 	for k := range b.domains {
 		result = append(result, k)
 	}
+	for k := range b.sites {
+		result = append(result, k)
+	}
 	if len(b.discovery) > 0 {
 		result = append(result, discoveryHost)
 	}
@@ -149,10 +160,15 @@ func (b *BrowserEndpoints) Names() []string {
 }
 
 func (b *BrowserEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if id := b.sites[r.Host]; id != "" && r.TLS != nil && r.TLS.ServerName == r.Host {
+		b.emulator.site(id).ServeHTTP(w, r)
+		return
+	}
 	h := browserroute.Handler{
 		Pools: b.pools, Receipts: b.receipts,
 		Host: b.emulator.host, Transport: b.emulator.transport, ResponseLimit: routeObjectLimit,
-		DiscoveryHost: discoveryHost, APIs: b.apis, Domains: b.domains, Discovery: b.discovery, Origins: b.origins,
+		DiscoveryHost: discoveryHost, APIs: b.apis, Domains: b.domains, Discovery: b.discovery, Origins: b.origins, SignIn: b.signIn,
+		Admit: b.emulator.pools.read,
 	}
 	h.ServeHTTP(w, r)
 }

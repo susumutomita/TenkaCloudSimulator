@@ -4,12 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import {transformSync} from 'esbuild';
 import * as input from '../src/catalog-input.mjs';
-import * as appBlock from '../src/appstream-app-block.mjs';
-import * as batchDefinitions from '../src/batch-job-definitions.mjs';
-import * as kinesisRetention from '../src/kinesis-video-retention.mjs';
 import * as query from '../src/catalog-query.mjs';
-import * as names from '../src/catalog-names.mjs';
-import * as timestreamRoute from '../src/timestream-catalog-route.mjs';
 
 // Real descriptors (internal/aws/catalog writes this fixture and checks it
 // is fresh) and bodies botocore's own Query serializer produced.
@@ -21,10 +16,12 @@ const resource = (model, kind) => service(model).resources.find(r => r.kind === 
 
 const source = fs.readFileSync(new URL('../src/catalog.jsx', import.meta.url), 'utf8');
 const compiled = transformSync(source, {loader: 'jsx', format: 'cjs', target: 'es2022'}).code;
+// The view gets the real module of every ./*.mjs import. Panels stay empty.
+const modules = Object.fromEntries(await Promise.all([...source.matchAll(/from '\.\/([\w-]+\.mjs)'/g)].map(async ([, file]) => ['./' + file, await import('../src/' + file)])));
 const view = {exports: {}};
 vm.runInNewContext(compiled, {module: view, exports: view.exports, console, URLSearchParams,
-  require: id => id === './timestream-catalog-route.mjs' ? timestreamRoute : id === './catalog-query.mjs' ? query : id === './catalog-names.mjs' ? names : id === './catalog-input.mjs' ? input : id === './appstream-app-block.mjs' ? appBlock : id === './batch-job-definitions.mjs' ? batchDefinitions : id === './kinesis-video-retention.mjs' ? kinesisRetention : id === 'react' ? {} : id === './i18n.jsx' ? {useLocale: () => ({t: en => en})} : {}});
-const {buildCatalogRequest, formMembers, control, convertField, fieldText, resourceARN, fieldOrder} = view.exports;
+  require: id => modules[id] ?? (id === 'react' ? {} : id === './i18n.jsx' ? {useLocale: () => ({t: en => en})} : {})});
+const {buildCatalogRequest, formMembers, control, convertField, fieldText, resourceARN, tagTarget, fieldOrder} = view.exports;
 const plain = value => JSON.parse(JSON.stringify(value));
 
 // Parameter order and the escaping of characters such as "~" and "*" differ
@@ -54,6 +51,7 @@ test('the forms offer complex members with a control per kind', () => {
   assert.equal(kinds.Tags, 'tags');
   assert.equal(kinds.UserId, 'text');
   assert.equal(kinds.NoPasswordRequired, 'toggle');
+  assert.equal(control({}, {name: 'publicKeyMaterial', type: 'string'}), 'lines');
   const mode = members.find(m => m.name === 'AuthenticationMode');
   assert.deepEqual(plain(convertField(mode, '{"Type":"iam"}', elasticache)), {Type: 'iam'});
   assert.throws(() => convertField(mode, '{"Type":"cert"}', elasticache), /AuthenticationMode.Type: must be one of password, no-password-required, iam/);
@@ -113,6 +111,7 @@ test('resources without an ARN member are tagged through the simulator ARN', () 
   assert.equal(resourceARN(service('rds'), resource('rds', 'dbSubnetGroup'), {DBSubnetGroupArn: 'arn:x'}, 'us-east-1'), 'arn:x');
   assert.equal(resourceARN(service('rds'), resource('rds', 'dbSubnetGroup'), {}, 'us-east-1'), '');
   assert.equal(resourceARN(redshift, group, null, 'us-east-1'), '');
+  assert.equal(tagTarget(redshift, group, {ParameterGroupName: 'app'}, 'us-east-1', redshift.tagging.tag), 'arn:aws:redshift:us-east-1:000000000000:parametergroup:app');
 });
 
 test('validation names the member path that breaks', () => {
@@ -163,12 +162,13 @@ function mountCatalog(props) {
     useState(initial) { const i = cursor++; if (!slots[i]) slots[i] = {value: typeof initial === 'function' ? initial() : initial}; return [slots[i].value, v => { slots[i].value = typeof v === 'function' ? v(slots[i].value) : v; }]; },
     useRef(value) { const i = cursor++; return slots[i] || (slots[i] = {current: value}); },
     useMemo(fn) { cursor++; return fn(); },
+    useCallback(fn) { cursor++; return fn; },
     useLayoutEffect(fn, deps) { react.useEffect(fn,deps); },
     useEffect(fn, deps) { const i = cursor++; if (!slots[i] || !deps || !equal(slots[i].deps, deps)) { const old = slots[i]; slots[i] = {deps, cleanup: old?.cleanup}; effects.push(() => { old?.cleanup?.(); slots[i].cleanup = fn(); }); } },
   };
   const module = {exports: {}};
   vm.runInNewContext(compiled, {module, exports: module.exports, console, URLSearchParams,
-    require: id => id === './timestream-catalog-route.mjs' ? timestreamRoute : id === './catalog-query.mjs' ? query : id === './catalog-names.mjs' ? names : id === './catalog-input.mjs' ? input : id === './appstream-app-block.mjs' ? appBlock : id === './batch-job-definitions.mjs' ? batchDefinitions : id === './kinesis-video-retention.mjs' ? kinesisRetention : id === 'react' ? react : id === './i18n.jsx' ? {useLocale: () => ({t: en => en})} : {}});
+    require: id => modules[id] ?? (id === 'react' ? react : id === './i18n.jsx' ? {useLocale: () => ({t: en => en})} : {})});
   const render = () => { cursor = 0; tree = module.exports.default(props); for (const effect of effects.splice(0)) effect(); cursor = 0; tree = module.exports.default(props); return tree; };
   const flush = async () => { for (let i = 0; i < 6; i++) { await new Promise(resolve => setImmediate(resolve)); render(); } return tree; };
   return {render,flush};
@@ -191,7 +191,7 @@ test('the catalog view renders, opens a detail, edits and tags through native re
     return {ok: true, text: async () => replies[action]};
   };
   const props = {region: 'us-east-1', request, catalog: {descriptors: '/d'}, onSaving: () => {}};
-  const view=mountCatalog(props);
+  let view=mountCatalog(props);
   let tree;
   const render=()=>tree=view.render(), flush=async()=>tree=await view.flush();
   // Elements passed in props (Header actions, Form actions) are part of the tree.
@@ -199,7 +199,7 @@ test('the catalog view renders, opens a detail, edits and tags through native re
   const all = (node = tree) => {
     if (!isElement(node)) return [];
     const inProps = Object.values(node.props).flatMap(v => [v].flat(Infinity)).filter(isElement);
-    return [node, ...[...node.children.flat(Infinity), ...inProps].flatMap(child => all(child))];
+    return [node, ...[...node.children.flat(Infinity), ...inProps].flatMap(child => all(child ?? null))];
   };
   const find = predicate => all().find(predicate);
   render();
@@ -239,6 +239,27 @@ test('the catalog view renders, opens a detail, edits and tags through native re
   await flush();
   assert.ok(sent.includes('Action=AddTagsToResource&Version=2014-10-31&ResourceName=arn%3Aaws%3Ards%3Aus-east-1%3A000000000000%3Asubgrp%3Aapp&Tags.Tag.1.Key=owner&Tags.Tag.1.Value='), sent.at(-2));
   assert.match(JSON.stringify(tree), /Tag added/);
+
+  // CloudHSM reads the tags by the ID, although a backup has an ARN, and
+  // answers them as TagList.
+  const calls = [], id = 'backup-abcdefgh234';
+  const replied = {DescribeBackups: {Backups: [{BackupId: id, BackupArn: 'arn:aws:cloudhsm:us-east-1:000000000000:backup/' + id}]}, ListTags: {TagList: [{Key: 'team', Value: 'vault'}]}};
+  const hsm = {model: 'cloudhsmv2', title: 'AWS CloudHSM', protocol: 'json', targetPrefix: 'BaldrApiService', signingName: 'cloudhsm', bounds: [], operations: Object.keys(replied),
+    resources: [{kind: 'backup', idWire: 'BackupId', arnWire: 'BackupArn', operations: {list: {name: 'DescribeBackups', members: [], items: 'Backups', itemId: 'BackupId', itemArn: 'BackupArn'}}}],
+    tagging: {'list-tags': {name: 'ListTags', lookup: 'ResourceId', tagsKey: 'TagList', members: [{name: 'ResourceId', type: 'string', pattern: '(?:cluster|backup)-[2-7a-zA-Z]{11,16}'}]}}};
+  view = mountCatalog({...props, request: async (path, options) => {
+    if (path === '/d') return {ok: true, json: async () => ({services: [hsm]})};
+    const operation = options.headers['X-Amz-Target'].split('.')[1];
+    calls.push([operation, JSON.parse(options.body)]);
+    return {ok: true, text: async () => JSON.stringify(replied[operation])};
+  }});
+  render();
+  await flush();
+  const backups = find(n => n.props?.columnDefinitions && n.props?.items?.length);
+  backups.props.columnDefinitions[0].cell(backups.props.items[0]).props.onFollow({preventDefault() {}});
+  await flush();
+  assert.deepEqual(calls.at(-1), ['ListTags', {ResourceId: id}]);
+  assert.deepEqual(plain(find(n => n.props?.trackBy === 'key').props.items), [{key: 'team', value: 'vault'}]);
 });
 
 test('the legacy AIOps bookmark is visibly unavailable if the model or investigation group is missing', async () => {

@@ -7,7 +7,7 @@ import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {fetchPage, memberBody, nextPage, send} from './managedblockchain-fabric.mjs';
 
@@ -52,12 +52,9 @@ export default function ManagedBlockchainInvitations({region, request, onPending
   return <Container header={<Header variant="h2" counter={'(' + items.length + (next ? '+' : '') + ')'}
     description={t('Invitations to this account from approved invitation proposals.', '承認された招待提案によるこのアカウントへの招待です。')}>{t('Fabric invitations', 'Fabric 招待')}</Header>}>
     <SpaceBetween size="m">
-      <Table items={items} trackBy="InvitationId" selectionType="single" selectedItems={selected ? [selected] : []}
-        onSelectionChange={({detail}) => {
-          // A request in flight keeps the current choice until it ends.
-          if (active.current) return;
-          setChosen(detail.selectedItems[0]?.InvitationId || null);
-        }}
+      <SelectableTable label={t('Fabric invitations', 'Fabric 招待')} rowName={i => i.InvitationId}
+        items={items} trackBy="InvitationId" selectedItems={selected ? [selected] : []}
+        isItemDisabled={item => busy && item.InvitationId !== chosen} onSelectionChange={({detail}) => setChosen(detail.selectedItems[0]?.InvitationId || null)}
         loading={busy && !items.length} loadingText={t('Loading', '読み込み中')}
         empty={<Box textAlign="center">{t('No invitations', '招待がありません')}</Box>}
         columnDefinitions={[

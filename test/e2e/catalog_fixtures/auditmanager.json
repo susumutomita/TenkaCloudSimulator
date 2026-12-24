@@ -5,7 +5,7 @@
   {"op": "get_control", "args": {"controlId": "${control}"}, "expect": {"control.name": "fixture-mfa", "control.arn": "arn:aws:auditmanager:us-east-1:000000000000:control/${control}", "control.controlMappingSources[0].sourceType": "MANUAL"}},
   {"op": "list_controls", "args": {"controlType": "Custom"}, "expect": {"controlMetadataList#count": 1, "controlMetadataList[0].name": "fixture-mfa"}},
   {"op": "list_controls", "args": {"controlType": "Standard"}, "expect": {"controlMetadataList#count": 0}},
-  {"op": "update_control", "args": {"controlId": "${control}", "name": "fixture-mfa", "actionPlanTitle": "Enable MFA", "controlMappingSources": [{"sourceName": "Root MFA", "sourceSetUpOption": "Procedural_Controls_Mapping", "sourceType": "MANUAL"}]}, "expect": {"control.actionPlanTitle": "Enable MFA"}},
+  {"op": "update_control", "args": {"controlId": "${control}", "name": "fixture-mfa", "actionPlanTitle": "Enable MFA", "controlMappingSources": [{"sourceName": "Root MFA", "sourceSetUpOption": "Procedural_Controls_Mapping", "sourceType": "MANUAL"}, {"sourceName": "Audit changes", "sourceSetUpOption": "System_Controls_Mapping", "sourceType": "AWS_Cloudtrail", "sourceKeyword": {"keywordInputType": "SELECT_FROM_LIST", "keywordValue": "auditmanager_UpdateAssessment"}}]}, "expect": {"control.actionPlanTitle": "Enable MFA"}},
   {"op": "get_settings", "args": {"attribute": "ALL"}, "expect": {"settings.isAwsOrgEnabled": false, "settings.evidenceFinderEnablement.enablementStatus": "DISABLED"}},
   {"op": "update_settings", "args": {"snsTopic": "arn:aws:sns:us-east-1:000000000000:audit", "defaultProcessOwners": [{"roleType": "PROCESS_OWNER", "roleArn": "arn:aws:iam::000000000000:role/auditor"}]}, "expect": {"settings.snsTopic": "arn:aws:sns:us-east-1:000000000000:audit"}},
   {"op": "tag_resource", "args": {"resourceArn": "${controlArn}", "tags": {"k": "v"}}},
@@ -33,6 +33,8 @@
   {"op": "list_assessment_reports", "args": {}, "expect": {"assessmentReports#count": 1, "assessmentReports[0].status": "FAILED"}},
   {"op": "disassociate_assessment_report_evidence_folder", "args": {"assessmentId": "${assessment}", "evidenceFolderId": "${folder}"}},
   {"op": "update_assessment", "args": {"assessmentId": "${assessment}", "assessmentDescription": "fixture", "scope": {"awsAccounts": [{"id": "000000000000"}]}}, "expect": {"assessment.metadata.description": "fixture", "assessment.metadata.name": "fixture-audit"}},
+  {"op": "get_evidence_by_evidence_folder", "args": {"assessmentId": "${assessment}", "controlSetId": "set", "evidenceFolderId": "${folder}"}, "expect": {"evidence#count": 2, "evidence[1].dataSource": "AWS CloudTrail", "evidence[1].evidenceByType": "User activity", "evidence[1].eventSource": "auditmanager.amazonaws.com", "evidence[1].eventName": "UpdateAssessment"}},
+  {"op": "get_evidence_folder", "args": {"assessmentId": "${assessment}", "controlSetId": "set", "evidenceFolderId": "${folder}"}, "expect": {"evidenceFolder.totalEvidence": 2, "evidenceFolder.evidenceByTypeManualCount": 1, "evidenceFolder.evidenceByTypeUserActivityCount": 1}},
   {"op": "update_assessment_framework", "args": {"frameworkId": "${framework}", "name": "fixture-v2", "controlSets": [{"name": "renamed", "controls": [{"id": "${control}"}]}]}, "expect": {"framework.name": "fixture-v2", "framework.complianceType": "Internal", "framework.controlSets[0].name": "renamed"}},
   {"op": "list_assessments", "args": {"status": "ACTIVE"}, "expect": {"assessmentMetadata#count": 1, "assessmentMetadata[0].name": "fixture-audit"}},
   {"op": "update_assessment_status", "args": {"assessmentId": "${assessment}", "status": "INACTIVE"}, "expect": {"assessment.metadata.status": "INACTIVE", "assessment.framework.controlSets[0].status": "REVIEWED", "assessment.framework.controlSets[0].controls[0].status": "REVIEWED"}},
@@ -51,7 +53,7 @@
  "after_restart": [
   {"op": "get_control", "args": {"controlId": "${control}"}, "expect": {"control.actionPlanTitle": "Enable MFA", "control.tags": {"k": "v"}}},
   {"op": "get_settings", "args": {"attribute": "ALL"}, "expect": {"settings.defaultProcessOwners[0].roleArn": "arn:aws:iam::000000000000:role/auditor"}},
-  {"op": "get_assessment", "args": {"assessmentId": "${assessment}"}, "expect": {"assessment.metadata.status": "INACTIVE", "assessment.framework.controlSets[0].controls[0].evidenceCount": 1}},
+  {"op": "get_assessment", "args": {"assessmentId": "${assessment}"}, "expect": {"assessment.metadata.status": "INACTIVE", "assessment.framework.controlSets[0].controls[0].evidenceCount": 2, "assessment.framework.controlSets[0].systemEvidenceCount": 1}},
   {"op": "get_assessment_framework", "args": {"frameworkId": "${framework}"}, "expect": {"framework.name": "fixture-v2", "framework.tags.team": "a"}},
   {"op": "get_evidence", "args": {"assessmentId": "${assessment}", "controlSetId": "set", "evidenceFolderId": "${folder}", "evidenceId": "${evidence}"}, "expect": {"evidence.resourcesIncluded[0].value": "The root user has MFA."}},
   {"op": "list_assessment_reports", "args": {}, "expect": {"assessmentReports#count": 1}}

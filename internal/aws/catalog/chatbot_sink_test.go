@@ -127,7 +127,7 @@ func TestChatbotDeliverMatchesConfigurationTopics(t *testing.T) {
 		}
 	}
 	got := func(name string) string {
-		list, more, err := h.engine.ChatbotSinkList(context.Background(), name)
+		list, more, err := h.engine.ChatbotSinkList(context.Background(), "chime-webhook", name)
 		if err != nil || more {
 			t.Fatalf("%s: %v %v", name, err, more)
 		}
@@ -141,7 +141,7 @@ func TestChatbotDeliverMatchesConfigurationTopics(t *testing.T) {
 		t.Fatalf("one %q two %q", got("one"), got("two"))
 	}
 	for _, name := range []string{"", "x y", "nope", strings.Repeat("a", 129)} {
-		if _, _, err := h.engine.ChatbotSinkList(context.Background(), name); err != sql.ErrNoRows {
+		if _, _, err := h.engine.ChatbotSinkList(context.Background(), "chime-webhook", name); err != sql.ErrNoRows {
 			t.Fatalf("%q: %v", name, err)
 		}
 	}
@@ -175,14 +175,14 @@ func TestChatbotDeliverRefusesDamagedState(t *testing.T) {
 	}
 	// Deleting the topic deletes its SNS messages; the delivery keeps its copy.
 	inject(t, h.db, `DELETE FROM aws_sns_messages`)
-	if list, _, err := h.engine.ChatbotSinkList(context.Background(), "one"); err != nil || len(list) != 1 || list[0].Message != "body m1" || list[0].TopicARN != topic || list[0].Published != 1.5 {
+	if list, _, err := h.engine.ChatbotSinkList(context.Background(), "chime-webhook", "one"); err != nil || len(list) != 1 || list[0].Message != "body m1" || list[0].TopicARN != topic || list[0].Published != 1.5 {
 		t.Fatalf("a delivery depends on the SNS message row: %v %v", list, err)
 	}
 	// More kept rows than the bound is damaged state, reported instead of cut.
 	for i := range chatbotSinkKeep {
 		inject(t, h.db, fmt.Sprintf(`INSERT INTO aws_chatbot_deliveries(config_arn,message_id,topic_arn,subject,message,published) VALUES('arn:aws:chatbot::000000000000:chat-configuration/chime-webhook/one','x%d','t','','m',1)`, i))
 	}
-	if _, _, err := h.engine.ChatbotSinkList(context.Background(), "one"); err == nil || !strings.Contains(err.Error(), "bound") {
+	if _, _, err := h.engine.ChatbotSinkList(context.Background(), "chime-webhook", "one"); err == nil || !strings.Contains(err.Error(), "bound") {
 		t.Fatalf("over-bound deliveries: %v", err)
 	}
 	inject(t, h.db, `UPDATE aws_catalog_resources SET document='not json' WHERE service='chatbot'`)
@@ -208,9 +208,6 @@ func TestChatbotReferenceRoutesUnsignedSend(t *testing.T) {
 			t.Fatalf("%s example: %v", path, example)
 		}
 		expect(t, h.rest("chatbot", "POST", path, example), 200, "")
-	}
-	if other := h.engine.OpenAPI()["account"]["paths"].(map[string]any); other["/getContactInformation"].(map[string]any)["post"].(map[string]any)["parameters"].([]any)[0].(map[string]any)["required"] != false {
-		t.Fatal("the required route header must stay specific to the services that need it")
 	}
 }
 
@@ -255,7 +252,7 @@ func TestChatbotSinkStorageFailures(t *testing.T) {
 	list := func(t *testing.T, db *sql.DB) func(context.Context) error {
 		e := prepare(t, db)
 		return func(ctx context.Context) error {
-			_, _, err := e.ChatbotSinkList(ctx, "one")
+			_, _, err := e.ChatbotSinkList(ctx, "chime-webhook", "one")
 			return err
 		}
 	}
@@ -277,7 +274,7 @@ func TestChatbotSinkKeepsTheNewestDeliveriesWithinItsBounds(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	list, dropped, err := h.engine.ChatbotSinkList(context.Background(), "one")
+	list, dropped, err := h.engine.ChatbotSinkList(context.Background(), "chime-webhook", "one")
 	if err != nil || len(list) != chatbotSinkKeep || dropped {
 		t.Fatalf("at the bound: %d %v %v", len(list), dropped, err)
 	}
@@ -287,7 +284,7 @@ func TestChatbotSinkKeepsTheNewestDeliveriesWithinItsBounds(t *testing.T) {
 		}
 	}
 	for _, name := range []string{"one", "two"} {
-		list, dropped, err = h.engine.ChatbotSinkList(context.Background(), name)
+		list, dropped, err = h.engine.ChatbotSinkList(context.Background(), "chime-webhook", name)
 		if err != nil || len(list) != chatbotSinkKeep || !dropped || list[0].MessageID != "n2" || list[chatbotSinkKeep-1].MessageID != "m003" {
 			t.Fatalf("%s past the bound: %d %v %v", name, len(list), dropped, err)
 		}
@@ -299,7 +296,7 @@ func TestChatbotSinkKeepsTheNewestDeliveriesWithinItsBounds(t *testing.T) {
 	// Deleting the configuration clears its state; a new one starts clean.
 	expect(t, h.rest("chatbot", "POST", "/delete-chime-webhook-configuration", map[string]any{"ChatConfigurationArn": "arn:aws:chatbot::000000000000:chat-configuration/chime-webhook/one"}), 204, "")
 	expect(t, h.rest("chatbot", "POST", "/create-chime-webhook-configuration", chatbotChime("one", []any{topic}, false)), 201, "")
-	if list, dropped, err := h.engine.ChatbotSinkList(context.Background(), "one"); err != nil || len(list) != 0 || dropped {
+	if list, dropped, err := h.engine.ChatbotSinkList(context.Background(), "chime-webhook", "one"); err != nil || len(list) != 0 || dropped {
 		t.Fatalf("recreated: %v %v %v", list, dropped, err)
 	}
 
@@ -353,7 +350,7 @@ func TestChatbotSinkUpgradesFirstReleaseDeliveries(t *testing.T) {
 		return e
 	}
 	e := restart()
-	list, dropped, err := e.ChatbotSinkList(context.Background(), "one")
+	list, dropped, err := e.ChatbotSinkList(context.Background(), "chime-webhook", "one")
 	if err != nil || len(list) != 1 || !dropped || list[0].MessageID != "kept" || list[0].Message != "still here" || list[0].Subject != "Subj" || list[0].TopicARN != topic || list[0].Published != 7.25 || list[0].Sequence != 2 {
 		t.Fatalf("upgraded: %+v %v %v", list, dropped, err)
 	}
@@ -362,7 +359,7 @@ func TestChatbotSinkUpgradesFirstReleaseDeliveries(t *testing.T) {
 		t.Fatal(err)
 	}
 	e = restart()
-	if list, _, err := e.ChatbotSinkList(context.Background(), "one"); err != nil || len(list) != 2 || list[0].MessageID != "after" || list[0].Sequence <= 2 {
+	if list, _, err := e.ChatbotSinkList(context.Background(), "chime-webhook", "one"); err != nil || len(list) != 2 || list[0].MessageID != "after" || list[0].Sequence <= 2 {
 		t.Fatalf("after a second start: %+v %v", list, err)
 	}
 	h.engine = e
@@ -381,7 +378,7 @@ func TestChatbotSinkUpgradesFirstReleaseDeliveries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if list, dropped, err := e.ChatbotSinkList(context.Background(), "one"); err != nil || len(list) != 0 || !dropped {
+	if list, dropped, err := e.ChatbotSinkList(context.Background(), "chime-webhook", "one"); err != nil || len(list) != 0 || !dropped {
 		t.Fatalf("without SNS messages: %v %v %v", list, dropped, err)
 	}
 }

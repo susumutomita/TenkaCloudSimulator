@@ -113,12 +113,18 @@ test('canonical CloudTrail bookmark is closed and unrelated legacy catalog stays
   assert.equal(cloudTrailTrailsRoute('#/ssm-appconfig?region=us-east-1'), undefined);
 });
 
-test('normal authenticated operator, selected owner and current numeric loopback Region only', () => {
+test('normal authenticated session, its current identity and current numeric loopback Region only', () => {
   assert.ok(available(options()));
   assert.ok(available(options({region:west, origin:'http://[::1]:49123', capabilities:{...caps, principal:admin}})));
+  // The server decides what an identity may read: one with LookupEvents alone still needs the page.
+  const own = {...caps, principal:'reader', identitySelection:false};
+  assert.ok(available(options({principal:'reader'})));
+  assert.ok(available(options({principal:'reader', capabilities:own})));
   for (const patch of [{origin:'http://localhost:49123'}, {origin:'https://example.invalid'}, {origin:'http://127.0.0.1:49123/path'},
     {origin:'http://user@127.0.0.1:49123'}, {origin:'http://127.0.0.1:80'}, {authenticationRequired:false}, {authenticationRequired:'true'},
-    {principal:'exercise'}, {principal:undefined}, {region:'us-east-2'}, {capabilities:{...caps, consoleScope:{region:east}}},
+    {principal:''}, {principal:undefined}, {capabilities:own}, {principal:'reader', capabilities:{...own, principal:''}},
+    {principal:'reader', capabilities:{...own, consoleScope:{region:east}}}, {principal:'reader', capabilities:{...own, identitySelection:undefined}},
+    {region:'us-east-2'}, {capabilities:{...caps, consoleScope:{region:east}}},
     {capabilities:{...caps, identitySelection:false}}, {capabilities:{...caps, principal:'exercise'}}, {capabilities:{...caps, regions:[west]}},
     {capabilities:{...caps, services:{catalog:{...catalog, services:[summary, summary]}}}},
     {capabilities:{...caps, services:{catalog:{...catalog, descriptors:'/unexpected'}}}},
@@ -245,7 +251,8 @@ test('discovery advertises one CloudTrail product and keeps the generic catalog 
   assert.deepEqual(servicesForProvider('aws',caps,'CloudTrail',west,browser).map(({id,category,href})=>[id,category,href]),
     [['cloudtrail','management','#/cloudtrail?region=us-west-2']]);
   assert.ok(servicesForProvider('aws',caps,'',west,browser).some(s=>s.id==='catalog'));
-  assert.ok(!servicesForProvider('aws',caps,'',west,{...browser,principal:'reader'}).some(s=>s.id==='cloudtrail'));
+  assert.ok(!servicesForProvider('aws',caps,'',west,{...browser,principal:''}).some(s=>s.id==='cloudtrail'));
+  assert.ok(servicesForProvider('aws',{...caps,principal:'reader',identitySelection:false},'',west,{...browser,principal:'reader'}).some(s=>s.id==='cloudtrail'));
   assert.deepEqual(servicesForProvider('gcp',caps,'CloudTrail',west,browser),[]);
   assert.equal(serviceFromHash('#/cloudtrail?region=us-west-2'),'cloudtrail');
   assert.equal(serviceFromHash('#/cloudtrail?region=invalid'),null);

@@ -98,7 +98,7 @@ collision rule is not a claim of identical Google error-disclosure behavior.
 | `POST /storage/v1/b?project=ID` | `storage.buckets.create`; existing collision additionally `storage.buckets.get` | bucket JSON, 200 |
 | `GET /storage/v1/b?project=ID` | `storage.buckets.list`, including each returned bucket | project-filtered list, 200 |
 | `GET /storage/v1/b/BUCKET` | `storage.buckets.get` | bucket JSON, 200 |
-| `DELETE /storage/v1/b/BUCKET` | `storage.buckets.delete` | empty bucket only, 204; nonempty 409 |
+| `DELETE /storage/v1/b/BUCKET` | `storage.buckets.delete` | empty bucket only, 204; nonempty 409. A [Firebase link](gcp-firebase-storage.md) of the bucket ends with it |
 | `POST /upload/storage/v1/b/BUCKET/o?uploadType=media&name=NAME` | `storage.objects.create`; overwrite additionally `storage.objects.delete` | object metadata, 200 |
 | Same upload collection with `uploadType=multipart` | same | exactly JSON metadata then media, 200 |
 | `GET /storage/v1/b/BUCKET/o/NAME` | `storage.objects.get` | metadata, 200 |

@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"encoding/json"
+	"reflect"
 	"regexp"
 	"strings"
 	"time"
@@ -9,7 +10,8 @@ import (
 
 // Reviewed bounded specifications for analytics services whose bound
 // resources are stored configuration only (Amazon AppFlow also runs a bounded
-// S3-to-S3 transfer on StartFlow): Amazon AppFlow, AWS Clean Rooms,
+// S3-to-S3 transfer on StartFlow, and AWS Lake Formation permissions guard
+// Glue GetTable): Amazon AppFlow, AWS Clean Rooms,
 // Amazon CloudSearch, Amazon DataZone, Amazon EMR, AWS Lake Formation and
 // Amazon Quick. Nothing that runs a flow, a query, a job or a cluster, and
 // nothing that holds a third-party credential, is bound.
@@ -22,6 +24,10 @@ var appFlow = &Service{
 			ARN:       "arn:{partition}:appflow:{region}:{account}:flow/{name}",
 			ARNMember: "flowArn", NameMember: "flowName", Unique: true, Limit: 100,
 			Generate: map[string]any{"flowStatus": "Active", "createdAt": "$now", "lastUpdatedAt": "$now"}},
+		{Kind: "connectorProfile", Shape: "ConnectorProfile", ID: "name",
+			ARN:       "arn:{partition}:appflow:{region}:{account}:connectorprofile/{name}",
+			ARNMember: "connectorProfileArn", NameMember: "connectorProfileName", Unique: true, Limit: appFlowProfiles,
+			Generate: map[string]any{"createdAt": "$now", "lastUpdatedAt": "$now"}},
 	},
 	Ops: []Op{
 		{Name: "CreateFlow", Kind: Create, Resource: "flow", Check: appFlowDefinition},
@@ -32,14 +38,23 @@ var appFlow = &Service{
 		{Name: "UpdateFlow", Kind: Update, Resource: "flow", Lookup: "flowName", Touch: []string{"lastUpdatedAt"}, Accept: []string{"clientToken"}, Check: appFlowDefinition,
 			Fields: []string{"description", "triggerConfig", "sourceFlowConfig", "destinationFlowConfigList", "tasks", "metadataCatalogConfig"}},
 		{Name: "DeleteFlow", Kind: Delete, Resource: "flow", Lookup: "flowName", Accept: []string{"forceDelete"}},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
-		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
+		{Name: "CreateConnectorProfile", Kind: Create, Resource: "connectorProfile", From: "connectorProfileConfig", Accept: []string{"connectorProfileCredentials"},
+			AuthorizeResource: func(*request, string) string { return "*" }, Check: appFlowProfileCreate},
+		{Name: "DescribeConnectorProfiles", Kind: List, Resource: "connectorProfile", ListRequiresWildcard: true, DefaultPage: 20,
+			Filters: map[string]string{"connectorType": "connectorType", "connectorLabel": "connectorLabel"}},
+		{Name: "UpdateConnectorProfile", Kind: Update, Resource: "connectorProfile", Lookup: "connectorProfileName", From: "connectorProfileConfig",
+			Accept: []string{"clientToken", "connectorProfileCredentials"}, Fields: []string{"connectionMode", "connectorProfileProperties"},
+			Touch: []string{"lastUpdatedAt"}, Merged: appFlowProfileUpdate},
+		{Name: "DeleteConnectorProfile", Kind: Delete, Resource: "connectorProfile", Lookup: "connectorProfileName", Accept: []string{"forceDelete"}},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: appFlowTaggable},
+		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn", Check: appFlowTaggable},
+		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn", Check: appFlowTaggable},
 	},
 	Bounds: []string{
 		"StartFlow runs an OnDemand flow once, synchronously, as one transaction, and never in the background. A flow runs only when it moves objects between two Amazon S3 buckets of this simulator in the flow's Region with one Map_all task, a stated and equal CSV or JSON s3InputFileType and fileType, and none of kmsArn, metadataCatalogConfig, incrementalPullConfig, prefixConfig, aggregationConfig or preserveSourceDataTyping. Any other stored definition, a Scheduled flow included, is refused with ConflictException and nothing changes. The run copies every current object under the source bucketPrefix byte for byte, keeps content types and writes through the native S3 versioning and quota rules. The destination key is the destination bucketPrefix followed by the rest of the source key, with no separator added; a same-bucket flow whose prefixes overlap is refused. A run admits at most 100 objects and 16 MiB (a simulator limit; ServiceQuotaExceededException with nothing copied), and a missing bucket or a bucket of another Region answers ResourceNotFoundException, and a full native S3 store answers ServiceQuotaExceededException with the run rolled back. Real AppFlow parses records and names output files differently; neither is reproduced, so recordsProcessed and numParallelProcesses are never reported and bytesProcessed equals bytesWritten.",
 		"The caller needs appflow:StartFlow on the flow and, as a simulator rule that AppFlow itself does not apply, its own s3:ListBucket on the source bucket, s3:GetObject on every source object and s3:PutObject on every destination key: a run cannot move data the caller could not move. A clientToken replays the stored run of that flow for 8 hours after it began, the window the AWS API reference states, and a later reuse starts a new run. DescribeFlowExecutionRecords lists the runs of one flow newest first (the order is a simulator choice), 20 per page by default and at most 100, with a nextToken bound to the Region and flow; only Successful runs exist, because a run finishes inside StartFlow. The 100 newest runs of a flow are kept and older ones are dropped; deleting a flow deletes its runs. DescribeFlow reports lastRunExecutionDetails of the latest run.",
-		"StopFlow, CancelFlowExecutions, RegisterConnector, UnregisterConnector, UpdateConnectorRegistration, ResetConnectorMetadataCache, DescribeConnector, DescribeConnectors, DescribeConnectorEntity, ListConnectors, ListConnectorEntities, CreateConnectorProfile, UpdateConnectorProfile, DeleteConnectorProfile and DescribeConnectorProfiles return UnknownOperationException with HTTP 501: connector profiles hold third-party credentials and no scheduler or event source exists, so Scheduled flows are stored and never activated, and an Event trigger is refused.",
+		"StopFlow, CancelFlowExecutions, RegisterConnector, UnregisterConnector, UpdateConnectorRegistration, ResetConnectorMetadataCache, DescribeConnector, DescribeConnectors, DescribeConnectorEntity, ListConnectors and ListConnectorEntities return UnknownOperationException with HTTP 501: no scheduler or event source exists, so Scheduled flows are stored and never activated, and an Event trigger is refused.",
+		"Connector profiles are stored configuration. A profile holds the connector type, the Public connection mode and the connectorProfileProperties of that connector; connectorProfileProperties and connectorProfileCredentials may each name only that connector. Credentials are checked against the official shape and then discarded: they are never stored, returned or used, no credentialsArn is reported because no secret exists, and nothing connects to the connector, so ConnectorAuthenticationException never occurs and a stored profile does not show that its credentials work. No flow can use a profile, because flows here only join Amazon S3 buckets. kmsArn, which encrypts the credentials, Private mode, which would need a connection over AWS PrivateLink, connectorLabel and CustomConnector, which need RegisterConnector, and types without profile properties (S3, EventBridge, LookoutMetrics, Upsolver, CustomerProfiles) are refused. A Redshift profile needs iam:PassRole on its roleArn and dataApiRoleArn; the condition key iam:PassedToService is not evaluated, and neither is appflow:DescribeConnector, which the reference also lists for CreateConnectorProfile. Names are unique per Region, and 100 profiles per Region is the published default quota. UpdateConnectorProfile replaces the properties, cannot change the connector type and applies a clientToken once for 8 hours. The digest that a clientToken stores leaves the credentials out, so a retry of either write that differs only in its credentials returns the stored profile. DescribeConnectorProfiles leaves out names that do not exist and lists 20 profiles per page by default. CreateConnectorProfile and DescribeConnectorProfiles are authorized on *, because the service authorization reference lists no resource type for them. Profiles take no tags.",
 		"Flow definitions: the source and every destination must be an Amazon S3 location (connectorType S3) without connectorProfileName, exactly one destination is allowed, and tasks, bucket names, schedules and the KMS key are stored without being resolved or checked against Amazon S3 until a run needs them. UpdateFlow replaces the supplied members and keeps those it omits, including description, metadataCatalogConfig and lastRunExecutionDetails, and a clientToken applies the update once: a retry of the same request for 8 hours returns the stored flow without writing or touching lastUpdatedAt, and a different request under a used token is refused with ConflictException. A flow is deleted whether or not forceDelete is sent. ListFlows summaries carry no sourceConnectorType, destinationConnectorType or triggerType, because the stored model has no member to hold them. Tags are stored from CreateFlow and by TagResource on the flow ARN. The limit of 100 flows per Region is local.",
 	},
 }
@@ -87,7 +102,7 @@ func appFlowEndpoint(config map[string]any, role, propertiesMember string) error
 		return Failure("ValidationException", "The "+role+" must be an Amazon S3 location (connectorType S3): other connectors need a connector profile with credentials.")
 	}
 	if _, ok := config["connectorProfileName"]; ok {
-		return Failure("ValidationException", "Connector profiles are not supported; leave connectorProfileName out for an Amazon S3 "+role+".")
+		return Failure("ValidationException", "Flows only move objects between Amazon S3 locations, which use no connector profile; leave connectorProfileName out of the "+role+".")
 	}
 	properties, _ := config[propertiesMember].(map[string]any)
 	if _, ok := properties["S3"].(map[string]any); len(properties) != 1 || !ok {
@@ -464,8 +479,8 @@ var emrContainers = &Service{
 }
 
 // lakeFormation serves LF-tags, LF-tag expressions, data lake settings and
-// registered locations as stored configuration. Permissions are not
-// bound, so nothing here changes what any principal may do.
+// registered locations as stored configuration, and permissions on Data
+// Catalog databases and tables (lakeformation_permissions.go).
 var lakeFormation = &Service{
 	Model: "lakeformation", Title: "AWS Lake Formation", IAMPrefix: "lakeformation", Issues: []int{72},
 	AccountMembers: []string{"CatalogId"},
@@ -480,11 +495,7 @@ var lakeFormation = &Service{
 			Generate: map[string]any{"CatalogId": "$account"}},
 		{Kind: "dataLakeSettings", Shape: "GetDataLakeSettingsResponse", Singleton: true, ID: "name",
 			ARN: "arn:{partition}:lakeformation:{region}:{account}:datalakesettings", NameMember: "DataLakeSettings",
-			Generate: map[string]any{"DataLakeSettings": map[string]any{
-				"DataLakeAdmins": []any{}, "ReadOnlyAdmins": []any{}, "TrustedResourceOwners": []any{},
-				"CreateDatabaseDefaultPermissions": []any{map[string]any{"Principal": map[string]any{"DataLakePrincipalIdentifier": "IAM_ALLOWED_PRINCIPALS"}, "Permissions": []any{"ALL"}}},
-				"CreateTableDefaultPermissions":    []any{map[string]any{"Principal": map[string]any{"DataLakePrincipalIdentifier": "IAM_ALLOWED_PRINCIPALS"}, "Permissions": []any{"ALL"}}},
-				"Parameters":                       map[string]any{"CROSS_ACCOUNT_VERSION": "4", "SET_CONTEXT": "TRUE"}}}},
+			Generate: map[string]any{"DataLakeSettings": lakeFormationInitialSettings}},
 		{Kind: "registeredResource", Shape: "ResourceInfo", ID: "name",
 			ARN:        "arn:{partition}:lakeformation:{region}:{account}:registeredresource/{name}",
 			NameMember: "ResourceArn", Unique: true, Limit: 100,
@@ -508,11 +519,17 @@ var lakeFormation = &Service{
 		{Name: "UpdateResource", Kind: Update, Resource: "registeredResource", Lookup: "ResourceArn", Touch: []string{"LastModified"},
 			Fields: []string{"RoleArn", "WithFederation", "HybridAccessEnabled"}},
 		{Name: "DeregisterResource", Kind: Delete, Resource: "registeredResource", Lookup: "ResourceArn"},
+		{Name: "GrantPermissions", Kind: Native, Handle: lakeFormationChange},
+		{Name: "RevokePermissions", Kind: Native, Handle: lakeFormationChange},
+		{Name: "ListPermissions", Kind: Native, Handle: lakeFormationList},
 	},
 	Bounds: []string{
-		"LF-tags, LF-tag expressions, the Regional data lake settings and registered Amazon S3 locations are stored records, and Lake Formation permissions are not evaluated: GrantPermissions, RevokePermissions, ListPermissions, LF-tag assignment to resources, data cells filters, opt-ins, transactions, query planning, temporary credentials and every other official operation return UnknownOperationException with HTTP 501. Data lake administrators, default permissions and tags therefore change what no principal may do.",
+		"LF-tags, LF-tag expressions, the Regional data lake settings and registered Amazon S3 locations are stored records. LF-tag assignment to resources, batch grants, data cells filters, opt-ins, transactions, query planning, temporary credentials and every other official operation return UnknownOperationException with HTTP 501, so LF-tags and registered locations change what no principal may do.",
+		"GrantPermissions, RevokePermissions and ListPermissions keep permissions on AWS Glue Data Catalog databases, tables and all tables of a database, and Glue GetTable is the one read that enforces them: it needs any permission on the table, held by the caller or by IAM_ALLOWED_PRINCIPALS, or a data lake administrator. GetTables, GetDatabase, GetDatabases, Glue writes and the services that read the catalog do not evaluate them, so a database permission is stored and listed but refuses nobody.",
+		"A grant names IAM_ALLOWED_PRINCIPALS (ALL only, without the grant option) or an IAM user or role of the simulator account, whose existence is not checked; a caller is matched by the name of its identity. SAML, Organizations, cross-account and IAMPrincipals grants, Condition, columns, LF-tag, data location, data cells filter and catalog resources and IncludeRelated are refused with InvalidInputException. One database or table keeps at most 50 grants, a local limit, and its grants are deleted with it.",
+		"Granting and revoking need a data lake administrator, or the same permissions with the grant option; the simulator's local administrator always counts as a data lake administrator. ListPermissions shows every grant to administrators and read-only administrators, and to any other caller only the permissions it holds itself. A new database or table gives ALL with the grant option to its creator, recorded as an IAM user ARN, besides the default permissions; objects stored by earlier simulator versions have the AWS default, ALL for IAM_ALLOWED_PRINCIPALS.",
 		"An LF-tag holds 1 to 50 values that cannot change after creation: UpdateLFTag is not implemented because the stored model cannot apply TagValuesToAdd and TagValuesToDelete to the values already held, so a tag is deleted and created again to change them. An LF-tag expression is stored without checking that the LF-tags it names exist, and ListLFTags does not support the ResourceShareType filter because no tag is shared. LF-tags and expressions have no ARN in AWS: the ARN used for authorization is a simulator form. A duplicate LF-tag or expression fails with InvalidInputException (HTTP 400) because the official operations model no already-exists exception, and the missing-resource and already-registered failures use the modeled EntityNotFoundException and AlreadyExistsException.",
-		"Data lake settings start as AWS documents them for an account that never changed them: no administrators and IAM_ALLOWED_PRINCIPALS holding ALL on new databases and tables. PutDataLakeSettings replaces the whole document, accepts at most 30 administrators and 30 read-only administrators, and stores everything else without resolving principals.",
+		"Data lake settings start as AWS documents them for an account that never changed them: no administrators and IAM_ALLOWED_PRINCIPALS holding ALL on new databases and tables. PutDataLakeSettings replaces the whole document, accepts at most 30 administrators and 30 read-only administrators, accepts for the default permissions only what AWS permits, an empty list or ALL for IAM_ALLOWED_PRINCIPALS, and stores everything else without resolving principals. Changed defaults apply to databases created afterwards and to the tables of those databases.",
 		"RegisterResource stores an Amazon S3 location and its IAM role without reading the location or assuming the role: ResourceArn must be an Amazon S3 ARN, and either RoleArn or UseServiceLinkedRole true must be given, the latter being stored as the Lake Formation service-linked role ARN. WithFederation, HybridAccessEnabled and WithPrivilegedAccess are stored as flags with no effect, and registering a location nested inside or around a registered one is allowed although AWS refuses it. CatalogId, when sent, must be the simulator account. The limits of 1000 LF-tags, 1000 expressions and 100 registered locations per Region are local.",
 	},
 }
@@ -529,12 +546,18 @@ func lakeFormationTag(input map[string]any) error {
 	return nil
 }
 
-// lakeFormationSettings bounds the administrator lists as documented.
+// lakeFormationSettings bounds the administrator lists and the default
+// permissions as documented.
 func lakeFormationSettings(input map[string]any) error {
 	settings, _ := input["DataLakeSettings"].(map[string]any)
 	for _, member := range []string{"DataLakeAdmins", "ReadOnlyAdmins"} {
 		if list, _ := settings[member].([]any); len(list) > 30 {
 			return Failure("InvalidInputException", member+" holds at most 30 principals.")
+		}
+	}
+	for _, member := range []string{"CreateDatabaseDefaultPermissions", "CreateTableDefaultPermissions"} {
+		if list := anyList(settings[member]); len(list) > 0 && !reflect.DeepEqual(list, lakeFormationIAMOnly) {
+			return Failure("InvalidInputException", member+" must be empty or ALL for "+lakeFormationEveryone+".")
 		}
 	}
 	return nil
@@ -643,7 +666,8 @@ func quickSightFolder(input map[string]any) error {
 }
 
 // managedFlink serves the application control plane of Amazon Managed Service
-// for Apache Flink. No Flink engine is embedded, so no job ever runs.
+// for Apache Flink. No Flink engine is embedded, so no job ever runs and every
+// start fails.
 var managedFlink = &Service{
 	Model: flinkModel, Title: "Amazon Managed Service for Apache Flink", IAMPrefix: "kinesisanalytics", Issues: []int{73},
 	Ops: []Op{
@@ -657,10 +681,19 @@ var managedFlink = &Service{
 		{Name: "TagResource", Kind: Native, Handle: (*request).flink},
 		{Name: "UntagResource", Kind: Native, Handle: (*request).flink},
 		{Name: "ListTagsForResource", Kind: Native, Handle: (*request).flink},
+		{Name: "StartApplication", Kind: Native, Handle: (*request).flink, Check: flinkCheckStart},
+		{Name: "StopApplication", Kind: Native, Handle: (*request).flink},
+		{Name: "RollbackApplication", Kind: Native, Handle: (*request).flink},
+		{Name: "ListApplicationOperations", Kind: Native, Handle: (*request).flink},
+		{Name: "DescribeApplicationOperation", Kind: Native, Handle: (*request).flink},
+		{Name: "CreateApplicationSnapshot", Kind: Native, Handle: (*request).flink},
+		{Name: "DescribeApplicationSnapshot", Kind: Native, Handle: (*request).flink},
+		{Name: "ListApplicationSnapshots", Kind: Native, Handle: (*request).flink},
+		{Name: "DeleteApplicationSnapshot", Kind: Native, Handle: (*request).flink},
 	},
 	Bounds: []string{
-		"Applications are stored control-plane records with versions and tags. The simulator embeds no Apache Flink or SQL engine, so no job, application state or snapshot exists and every application stays READY. StartApplication, StopApplication, RollbackApplication, the snapshot operations (CreateApplicationSnapshot, DescribeApplicationSnapshot, ListApplicationSnapshots and DeleteApplicationSnapshot), the application operation history, UpdateApplicationMaintenanceConfiguration, the Add and Delete configuration operations, DiscoverInputSchema and CreateApplicationPresignedUrl return UnknownOperationException with HTTP 501.",
-		"CreateApplication stores the name, description, runtime, mode, execution role and tags. ApplicationConfiguration and CloudWatchLoggingOptions are refused with UnsupportedOperationException because nothing would read them. DescribeApplication therefore returns no configuration descriptions. IncludeAdditionalDetails is accepted and changes nothing. The runtimes SQL-1_0 (no new SQL application since 2025-10-15), FLINK-1_6, FLINK-1_8 and FLINK-1_11 (no new application since 2024-11-05) are refused with UnsupportedOperationException, the exception AWS uses for \"a specified parameter is not supported\" (which exception AWS returns for them is unverified), and DescribeApplicationVersion and ListApplicationVersions refuse a SQL application with UnsupportedOperationException as the model states. The execution role and the Region's resources it names are not resolved. UpdateApplication changes ServiceExecutionRoleUpdate and RuntimeEnvironmentUpdate; it needs CurrentApplicationVersionId (a different value is ConcurrentModificationException) and refuses every other update member with InvalidArgumentException. RuntimeEnvironmentUpdate is the documented in-place version upgrade of a READY application (\"You can update the runtime of your applications in READY state to any Flink version\"): an application on a FLINK runtime moves to any other FLINK runtime of the model, older ones included, except FLINK-1_6, FLINK-1_8 and FLINK-1_11; a Studio (ZEPPELIN-FLINK) or SQL application, a Studio or SQL target and a closed Flink target are refused with InvalidArgumentException (UpdateApplication models no UnsupportedOperationException; AWS's exception is not documented). No compatibility check runs, as AWS runs none until a READY application starts, and the simulator starts none. Each successful update creates the next application version, which keeps the runtime it was created with; versions stored by the previous release take the application's runtime.",
-		"DeleteApplication needs the CreateTimestamp of DescribeApplication, compared in whole seconds as SDKs send it, else ConcurrentModificationException (the exception for this mismatch is not documented). Deleting removes the application, its versions and its tags at once. Limits: 50 user-defined tags per application and 100 applications per Region in an account, both documented, and the simulator choices of 1000 versions per application and 50 results per page when Limit is omitted. ListApplications returns applications in creation order and ListApplicationVersions in ascending version order; the order is not documented. Pagination tokens are bound to the operation, Region and application.",
+		"Applications are stored control-plane records with versions and tags. The simulator embeds no Apache Flink or SQL engine, so no job, application state or snapshot exists and every application stays READY. StartApplication checks the runtime, the run configuration, the snapshot to restore from and that a Flink application has application code; what it refuses is not recorded. Every accepted start ends at once as an application operation with OperationStatus FAILED, whose OperationFailureDetails say what the execution role or the code lacks and that no Flink engine exists; the application never becomes STARTING or RUNNING. ListApplicationOperations and DescribeApplicationOperation report the newest 100 starts of an application (the simulator's limit), newest first; creations and updates are not operations here, because AWS returns no OperationId for them on a READY application. StopApplication, also with Force, and RollbackApplication answer ResourceInUseException, CreateApplicationSnapshot InvalidApplicationConfigurationException, DescribeApplicationSnapshot, DeleteApplicationSnapshot and a start from a named snapshot ResourceNotFoundException, and ListApplicationSnapshots an empty list. UpdateApplicationMaintenanceConfiguration, the Add and Delete configuration operations, DiscoverInputSchema and CreateApplicationPresignedUrl return UnknownOperationException with HTTP 501.",
+		"CreateApplication stores the name, description, runtime, mode, execution role and tags, and for a FLINK runtime where its application code is: ApplicationCodeConfiguration with a ZIP or JAR object in an Amazon S3 bucket of the Region. That object is read once with the execution role, when it is configured, and must be readable then (else InvalidArgumentException); the simulator keeps its size, MD5 and SHA-256 and whether it is an archive, not its bytes, and reports CodeSize and CodeMD5. TextContent, ZipFileContent, every other member of ApplicationConfiguration and CloudWatchLoggingOptions are refused with UnsupportedOperationException because nothing would read them. IncludeAdditionalDetails is accepted and changes nothing. The runtimes SQL-1_0 (no new SQL application since 2025-10-15), FLINK-1_6, FLINK-1_8 and FLINK-1_11 (no new application since 2024-11-05) are refused with UnsupportedOperationException, the exception AWS uses for \"a specified parameter is not supported\" (which exception AWS returns for them is unverified), and the version, operation and snapshot operations refuse a SQL application with UnsupportedOperationException. An execution role is resolved only to read application code and at a start. UpdateApplication changes ServiceExecutionRoleUpdate, RuntimeEnvironmentUpdate and ApplicationCodeConfigurationUpdate, which reads the object again only for another bucket, key or object version; it needs CurrentApplicationVersionId (a different value is ConcurrentModificationException) and refuses every other update member with InvalidArgumentException. RuntimeEnvironmentUpdate is the documented in-place version upgrade of a READY application (\"You can update the runtime of your applications in READY state to any Flink version\"): an application on a FLINK runtime moves to any other FLINK runtime of the model, older ones included, except FLINK-1_6, FLINK-1_8 and FLINK-1_11; a Studio (ZEPPELIN-FLINK) or SQL application, a Studio or SQL target and a closed Flink target are refused with InvalidArgumentException (UpdateApplication models no UnsupportedOperationException; AWS's exception is not documented). No compatibility check runs, as AWS runs none until a READY application starts, and no start gets that far here. Each successful update creates the next application version, which keeps the runtime and code it was created with; versions stored by the previous release take the application's runtime.",
+		"DeleteApplication needs the CreateTimestamp of DescribeApplication, compared in whole seconds as SDKs send it, else ConcurrentModificationException (the exception for this mismatch is not documented). Deleting removes the application, its versions, operations and tags at once. Limits: 50 user-defined tags per application and 100 applications per Region in an account, both documented, and the simulator choices of 1000 versions per application and 50 results per page when Limit is omitted. ListApplications returns applications in creation order and ListApplicationVersions in ascending version order; the order is not documented. Pagination tokens are bound to the operation, Region, application and filters.",
 	},
 }

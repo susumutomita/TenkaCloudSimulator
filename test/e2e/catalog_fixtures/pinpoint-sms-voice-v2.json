@@ -4,6 +4,14 @@
  "steps": [
   {"op": "create_configuration_set", "args": {"ConfigurationSetName": "alerts", "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"set": "ConfigurationSetArn"}, "expect": {"ConfigurationSetName": "alerts", "Tags[0].Key": "team"}},
   {"op": "describe_configuration_sets", "args": {"ConfigurationSetNames": ["alerts"]}, "expect": {"ConfigurationSets#count": 1, "ConfigurationSets[0].ConfigurationSetArn": "${set}", "ConfigurationSets[0].EventDestinations#count": 0}},
+  {"op": "create_event_destination", "args": {"ConfigurationSetName": "alerts", "EventDestinationName": "topic", "MatchingEventTypes": ["TEXT_ALL"], "SnsDestination": {"TopicArn": "arn:aws:sns:us-east-1:000000000000:sms"}}, "expect": {"ConfigurationSetArn": "${set}", "ConfigurationSetName": "alerts", "EventDestination.EventDestinationName": "topic", "EventDestination.Enabled": true, "EventDestination.MatchingEventTypes[0]": "TEXT_ALL"}},
+  {"op": "create_event_destination", "args": {"ConfigurationSetName": "alerts", "EventDestinationName": "log", "MatchingEventTypes": ["TEXT_SUCCESSFUL"], "CloudWatchLogsDestination": {"IamRoleArn": "arn:aws:iam::000000000000:role/sms", "LogGroupArn": "arn:aws:logs:us-east-1:000000000000:log-group:/sms"}}},
+  {"op": "create_event_destination", "args": {"ConfigurationSetName": "alerts", "EventDestinationName": "sent", "MatchingEventTypes": ["TEXT_SENT"], "SnsDestination": {"TopicArn": "arn:aws:sns:us-east-1:000000000000:sms"}}, "error": "ValidationException"},
+  {"op": "create_event_destination", "args": {"ConfigurationSetName": "alerts", "EventDestinationName": "stream", "MatchingEventTypes": ["ALL"], "KinesisFirehoseDestination": {"IamRoleArn": "arn:aws:iam::000000000000:role/sms", "DeliveryStreamArn": "arn:aws:firehose:us-east-1:000000000000:deliverystream/sms"}}, "error": "ValidationException"},
+  {"op": "update_event_destination", "args": {"ConfigurationSetName": "${set}", "EventDestinationName": "log", "Enabled": false, "MatchingEventTypes": ["TEXT_UNKNOWN"]}, "expect": {"EventDestination.Enabled": false, "EventDestination.MatchingEventTypes[0]": "TEXT_UNKNOWN", "EventDestination.CloudWatchLogsDestination.LogGroupArn": "arn:aws:logs:us-east-1:000000000000:log-group:/sms"}},
+  {"op": "update_event_destination", "args": {"ConfigurationSetName": "alerts", "EventDestinationName": "log", "SnsDestination": {"TopicArn": "arn:aws:sns:us-east-1:000000000000:sms"}}, "error": "ConflictException"},
+  {"op": "delete_event_destination", "args": {"ConfigurationSetName": "alerts", "EventDestinationName": "topic"}, "expect": {"ConfigurationSetArn": "${set}", "EventDestination.EventDestinationName": "topic"}},
+  {"op": "delete_event_destination", "args": {"ConfigurationSetName": "alerts", "EventDestinationName": "topic"}, "error": "ResourceNotFoundException"},
   {"op": "create_opt_out_list", "args": {"OptOutListName": "marketing"}, "save": {"list": "OptOutListArn"}},
   {"op": "describe_opt_out_lists", "args": {}, "expect": {"OptOutLists#count": 1, "OptOutLists[0].OptOutListArn": "${list}"}},
   {"op": "tag_resource", "args": {"ResourceArn": "${list}", "Tags": [{"Key": "stage", "Value": "dev"}]}},
@@ -36,6 +44,7 @@
   {"op": "describe_pools", "args": {}, "expect": {"Pools#count": 0}}
  ],
  "after_restart": [
+  {"op": "describe_configuration_sets", "args": {"ConfigurationSetNames": ["alerts"]}, "expect": {"ConfigurationSets[0].EventDestinations#count": 1, "ConfigurationSets[0].EventDestinations[0].EventDestinationName": "log"}},
   {"op": "describe_opt_out_lists", "args": {"OptOutListNames": ["marketing"]}, "expect": {"OptOutLists[0].OptOutListArn": "${list}"}},
   {"op": "list_pool_origination_identities", "args": {"PoolId": "${pool}"}, "expect": {"OriginationIdentities#count": 2}},
   {"op": "put_message_feedback", "args": {"MessageId": "${message}", "MessageFeedbackStatus": "FAILED"}, "expect": {"MessageFeedbackStatus": "FAILED"}}
@@ -45,6 +54,8 @@
   {"op": "delete_pool", "args": {"PoolId": "${pool}"}, "expect": {"PoolArn": "${poolArn}", "Status": "DELETING"}},
   {"op": "release_sender_id", "args": {"SenderId": "Shop", "IsoCountryCode": "AT"}, "expect": {"SenderIdArn": "${sender}"}},
   {"op": "release_sender_id", "args": {"SenderId": "${second}", "IsoCountryCode": "AT"}, "expect": {"SenderId": "Second"}},
+  {"op": "delete_event_destination", "args": {"ConfigurationSetName": "alerts", "EventDestinationName": "log"}, "expect": {"EventDestination.EventDestinationName": "log"}},
+  {"op": "describe_configuration_sets", "args": {"ConfigurationSetNames": ["alerts"]}, "expect": {"ConfigurationSets[0].EventDestinations#count": 0}},
   {"op": "delete_configuration_set", "args": {"ConfigurationSetName": "${set}"}, "expect": {"ConfigurationSetName": "alerts"}},
   {"op": "delete_opt_out_list", "args": {"OptOutListName": "marketing"}, "expect": {"OptOutListArn": "${list}"}},
   {"op": "describe_configuration_sets", "args": {}, "expect": {"ConfigurationSets#count": 0}},

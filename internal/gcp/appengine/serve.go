@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/dataplane"
 	pythonruntime "github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
 )
 
@@ -35,10 +36,6 @@ const (
 	maxRequestBodyBytes = 64 << 10
 	maxHeaderBytes      = 32 << 10
 )
-
-// dataPlaneSecurity keeps deployed HTML in an opaque, script-free sandbox:
-// an application never runs code with the simulator origin's authority.
-const dataPlaneSecurity = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; sandbox"
 
 type target struct {
 	service, version string
@@ -133,29 +130,13 @@ func plain(w http.ResponseWriter, code int, message string) {
 // credentials, cookies and hop-by-hop headers never reach guest code.
 func forwarded(r *http.Request) ([][2]string, bool) {
 	out, size := [][2]string{}, 0
-	for name, values := range r.Header {
-		lower := strings.ToLower(name)
-		switch {
-		case strings.HasPrefix(lower, "x-simulator-"), strings.HasPrefix(lower, "x-tenkacloud-"), strings.HasPrefix(lower, "proxy-"),
-			lower == "authorization", lower == "cookie", lower == "connection", lower == "keep-alive", lower == "te", lower == "trailer",
-			lower == "transfer-encoding", lower == "upgrade", lower == "content-length", lower == "x-amz-security-token":
-			continue
-		}
+	headers := dataplane.Headers(r)
+	headers.Del("Authorization")
+	for name, values := range headers {
 		for _, value := range values {
 			out = append(out, [2]string{name, value})
 			size += len(name) + len(value)
 		}
-	}
-	cookies := []string{}
-	for _, c := range r.Cookies() {
-		if !strings.HasPrefix(c.Name, "tcsim_") {
-			cookies = append(cookies, c.Name+"="+c.Value)
-		}
-	}
-	if len(cookies) > 0 {
-		value := strings.Join(cookies, "; ")
-		out = append(out, [2]string{"Cookie", value})
-		size += len(value)
 	}
 	return out, size <= maxHeaderBytes
 }
@@ -167,11 +148,8 @@ var headerName = regexp.MustCompile("^[A-Za-z0-9!#$%&'*+.^_`|~-]+$")
 var returned = map[string]bool{"content-type": true, "content-language": true, "content-disposition": true, "etag": true, "last-modified": true, "vary": true}
 
 func (e *Engine) serve(w http.ResponseWriter, r *http.Request, escaped []string) {
-	w.Header().Set("Content-Security-Policy", dataPlaneSecurity)
-	w.Header().Set("X-Content-Type-Options", "nosniff")
+	dataplane.Protect(w.Header())
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Referrer-Policy", "no-referrer")
-	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 	if len(escaped) == 0 || escaped[0] == "" {
 		plain(w, http.StatusNotFound, "Name an App Engine hostname: "+DataPlanePrefix+"<PROJECT_ID>.<REGION_ID>.r.appspot.com/")
 		return

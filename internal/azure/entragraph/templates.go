@@ -2,6 +2,7 @@ package entragraph
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -19,7 +20,7 @@ type applicationRole struct {
 	Value              *string  `json:"value"`
 }
 
-// ServeHTTP holds the directory lock. Publish the complete pair once.
+// The caller holds the directory lock. Publish the complete pair once.
 // Template instantiation never creates client credentials or Graph grants.
 func (d *Directory) instantiate(w http.ResponseWriter, path string, body []byte) {
 	parts := strings.Split(path, "/")
@@ -45,33 +46,46 @@ func (d *Directory) instantiate(w http.ResponseWriter, path string, body []byte)
 		refuse(w, 503)
 		return
 	}
-	respond(w, 201, map[string]any{"application": app, "servicePrincipal": app.principalFields()})
+	respond(w, 201, map[string]any{"application": app.applicationFields(nil), "servicePrincipal": app.principalFields(nil)})
 }
 
 func templateRoles(roleID string) []applicationRole {
 	return []applicationRole{{ID: roleID, DisplayName: "msiam_access", Description: "msiam_access", Origin: "Application", AllowedMemberTypes: []string{"User"}, IsEnabled: true}}
 }
 
-// PATCH /applications/{id} supports displayName only for non-gallery applications.
-// Keep the same resource, assignment, policy and signing handle across a rename.
-// https://learn.microsoft.com/graph/api/application-update
-func (d *Directory) renameTemplateApplication(w http.ResponseWriter, objectID string, body []byte) {
+// trusted tells whether the operator gave an application credentials or a
+// Graph permission. Every further permission needs the first one.
+func (a *application) trusted() bool { return a.secret != [32]byte{} || a.assignmentID != "" }
+
+// Keep the same resource, assignment, policy and signing handle across a change.
+func (d *Directory) updateTemplateApplication(w http.ResponseWriter, objectID string, body []byte) {
 	a := d.apps[objectID]
 	if a == nil || a.TemplateID != nonGalleryTemplate {
 		refuse(w, 404)
 		return
 	}
-	values, ok := object(body, "displayName")
-	name := field(values["displayName"])
-	if !ok || name == "" {
-		refuse(w, 400)
+	updated := *a
+	err := updated.patchApplication(body)
+	if err == nil && d.identifierTaken(&updated) {
+		err = refusal("Another object with the same value for property identifierUris already exists.")
+	}
+	if err != nil {
+		refuseWith(w, 400, badRequest, err.Error())
 		return
 	}
-	updated := *a
-	updated.Name = name
 	if !d.save(&updated) {
 		refuse(w, 503)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// An identifier URI names one application of the directory.
+func (d *Directory) identifierTaken(candidate *application) bool {
+	for _, a := range d.apps {
+		if a.ID != candidate.ID && slices.ContainsFunc(candidate.Identifiers, func(uri string) bool { return slices.Contains(a.Identifiers, uri) }) {
+			return true
+		}
+	}
+	return false
 }

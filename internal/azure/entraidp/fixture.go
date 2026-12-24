@@ -256,8 +256,11 @@ func unsafeHeader(name string) bool {
 	return name == "authorization" || name == "forwarded" || strings.HasPrefix(name, "x-forwarded-")
 }
 
-func (f *Fixture) admitted(r *http.Request) bool {
-	if r.TLS == nil || "https://"+r.Host != f.origin || r.URL.IsAbs() || r.URL.RawPath != "" ||
+func (f *Fixture) admitted(r *http.Request) bool { return admittedAt(f.origin, r) }
+
+// admittedAt accepts a request that this computer sent to the listener itself.
+func admittedAt(origin string, r *http.Request) bool {
+	if r.TLS == nil || "https://"+r.Host != origin || r.URL.IsAbs() || r.URL.RawPath != "" ||
 		r.URL.ForceQuery || r.URL.Fragment != "" || len(r.Header.Values("Origin")) > 1 {
 		return false
 	}
@@ -265,7 +268,7 @@ func (f *Fixture) admitted(r *http.Request) bool {
 	if err != nil || peer.Addr().String() != "127.0.0.1" || peer.Port() == 0 {
 		return false
 	}
-	if o := r.Header.Get("Origin"); o != "" && o != f.origin {
+	if o := r.Header.Get("Origin"); o != "" && o != origin {
 		return false
 	}
 	for k := range r.Header {
@@ -277,7 +280,11 @@ func (f *Fixture) admitted(r *http.Request) bool {
 }
 
 func (f *Fixture) cookieFor(value string, age int) *http.Cookie {
-	return &http.Cookie{Name: f.cookie, Value: value, Path: "/", Secure: true, HttpOnly: true,
+	return browserCookie(f.cookie, value, age)
+}
+
+func browserCookie(name, value string, age int) *http.Cookie {
+	return &http.Cookie{Name: name, Value: value, Path: "/", Secure: true, HttpOnly: true,
 		SameSite: http.SameSiteStrictMode, MaxAge: age}
 }
 
@@ -399,18 +406,11 @@ func (f *Fixture) begin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *Fixture) finish(w http.ResponseWriter, r *http.Request) {
-	ct, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || ct != "application/x-www-form-urlencoded" || len(r.Header.Values("Content-Type")) != 1 ||
-		r.Header.Get("Origin") != f.origin || r.URL.RawQuery != "" {
+	flow, code, ok := loginForm(w, r, f.origin)
+	if !ok {
 		refused(w, http.StatusBadRequest)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 1024)
-	if r.ParseForm() != nil || len(r.PostForm) != 2 || len(r.PostForm["flow"]) != 1 || len(r.PostForm["code"]) != 1 {
-		refused(w, http.StatusBadRequest)
-		return
-	}
-	flow, code := r.PostForm.Get("flow"), r.PostForm.Get("code")
 	cookies := r.CookiesNamed(f.cookie)
 	if len(cookies) != 1 || !canonicalOpaque(flow) || !canonicalOpaque(cookies[0].Value) {
 		f.signInRefused(w)
@@ -458,11 +458,30 @@ func (f *Fixture) finish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, f.cookieFor("", -1))
+	returnToApplication(w, p, p.RelayState != "", f.acsOrigin)
+}
+
+// loginForm reads the submitted code of a form that this origin served.
+func loginForm(w http.ResponseWriter, r *http.Request, origin string) (flow, code string, ok bool) {
+	ct, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || ct != "application/x-www-form-urlencoded" || len(r.Header.Values("Content-Type")) != 1 ||
+		r.Header.Get("Origin") != origin || r.URL.RawQuery != "" {
+		return "", "", false
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1024)
+	if r.ParseForm() != nil || len(r.PostForm) != 2 || len(r.PostForm["flow"]) != 1 || len(r.PostForm["code"]) != 1 {
+		return "", "", false
+	}
+	return r.PostForm.Get("flow"), r.PostForm.Get("code"), true
+}
+
+func returnToApplication(w http.ResponseWriter, form saml.IdpAuthnRequestForm, relay bool, origin string) {
 	nonce := randomOpaque()
 	renderForm(w, postPage, struct {
 		saml.IdpAuthnRequestForm
+		Relay bool
 		Nonce string
-	}{p, nonce}, f.acsOrigin, nonce)
+	}{form, relay, nonce}, origin, nonce)
 }
 
 func earlier(a, b time.Time) time.Time {
@@ -503,6 +522,6 @@ var loginPage = template.Must(template.New("synthetic-login").Parse(`<!doctype h
 var postPage = template.Must(template.New("local-return").Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Return to local application</title></head>
 <body><form id="return" method="post" action="{{.URL}}"><input type="hidden" name="SAMLResponse" value="{{.SAMLResponse}}">
-{{if .RelayState}}<input type="hidden" name="RelayState" value="{{.RelayState}}">{{end}}
+{{if .Relay}}<input type="hidden" name="RelayState" value="{{.RelayState}}">{{end}}
 <button type="submit">Continue to local application</button></form>
 <script nonce="{{.Nonce}}">document.getElementById('return').submit();</script></body></html>`))

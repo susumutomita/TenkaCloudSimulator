@@ -47,7 +47,13 @@
   {"op": "tag_resource", "args": {"ResourceArn": "${map}", "Tags": {"k": "v"}}},
   {"op": "untag_resource", "args": {"ResourceArn": "${map}", "TagKeys": ["k"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceArn": "${map}"}, "expect": {"Tags": {"team": "a"}}},
-  {"op": "search_place_index_for_text", "args": {"IndexName": "fixture-index", "Text": "Tokyo"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "search_place_index_for_text", "args": {"IndexName": "fixture-index", "Text": "Tokyo"}, "error": "ValidationException", "status": 400},
+  {"control": "/_simulator/v1/location/places", "args": {"places": [{"place": {"Label": "Tokyo Tower, Minato, Tokyo, JPN", "Municipality": "Minato", "Region": "Tokyo", "Country": "JPN", "Geometry": {"Point": [139.7454, 35.6586]}, "Categories": ["PointOfInterestType", "Tourist Attraction"]}, "languages": {"ja": {"Label": "東京タワー"}}}]}, "expect": {"places": 1, "source": "SimulatorOperatorData"}},
+  {"op": "search_place_index_for_text", "args": {"IndexName": "fixture-index", "Text": "Tokyo Tower", "BiasPosition": [139.7, 35.6]}, "expect": {"Results#count": 1, "Results[0].Place.Country": "JPN", "Summary.DataSource": "SimulatorOperatorData"}},
+  {"op": "search_place_index_for_position", "args": {"IndexName": "fixture-index", "Position": [139.7454, 35.6586], "Language": "ja"}, "expect": {"Results#count": 1, "Results[0].Distance": 0.0, "Results[0].Place.Label": "東京タワー"}},
+  {"op": "search_place_index_for_suggestions", "args": {"IndexName": "fixture-index", "Text": "tok"}, "save": {"place": "Results[0].PlaceId"}, "expect": {"Results[0].Text": "Tokyo Tower, Minato, Tokyo, JPN"}},
+  {"op": "get_place", "args": {"IndexName": "fixture-index", "PlaceId": "${place}"}, "expect": {"Place.Label": "Tokyo Tower, Minato, Tokyo, JPN"}},
+  {"op": "get_map_tile", "args": {"MapName": "fixture-map", "Z": "1", "X": "1", "Y": "1"}, "error": "UnknownOperationException", "status": 501},
   {"op": "describe_map", "args": {"MapName": "ghost"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "isolation": [
@@ -59,6 +65,7 @@
   {"op": "describe_map", "args": {"MapName": "fixture-map"}, "expect": {"Description": "updated"}},
   {"op": "describe_tracker", "args": {"TrackerName": "fixture-tracker"}, "expect": {"EventBridgeEnabled": true}},
   {"op": "describe_place_index", "args": {"IndexName": "fixture-index"}, "expect": {"DataSourceConfiguration.IntendedUse": "SingleUse"}},
+  {"op": "get_place", "args": {"IndexName": "fixture-index", "PlaceId": "${place}"}, "expect": {"Place.Region": "Tokyo"}},
   {"op": "get_geofence", "args": {"CollectionName": "fixture-fences", "GeofenceId": "depot"}, "expect": {"GeofenceProperties": {"kind": "depot"}}},
   {"op": "get_device_position", "args": {"TrackerName": "fixture-tracker", "DeviceId": "car-1"}, "expect": {"Position": [139.5, 35.5]}}
  ],

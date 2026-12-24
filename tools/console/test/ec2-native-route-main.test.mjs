@@ -129,6 +129,18 @@ test('effective subnets require complete same-identity inventory; independently 
   assert.deepEqual(aborted.calls,[describe,listSubnets]);
 });
 
+test('a route to a virtual private or transit gateway is deleted, also one that contains the VPC, and its siblings stay',async()=>{
+  const wide=route('10.0.0.0/8',id('vgw',1),'CreateRoute','blackhole'),other=route('192.168.0.0/16',id('vgw',1),'CreateRoute','blackhole');
+  for (const [left,confirmed] of [[[route(),other],true],[[route()],false],[[wide,route(),other],false]]) {
+    const f=fixture(page([table(main),table(custom,{routeSet:[wide,route(),other]})]),doc('DeleteRoute',{return:'true'}),page([table(custom,{routeSet:left})]));
+    const [,saved]=await loadVpcNativeRouteTables(f.request,region,vpc,cfg(f));
+    const change=changeVpcNativeIPv4Route(f.request,region,vpc,saved,saved.gatewayRoutes[0],'10.0.0.0/8',false,cfg(f));
+    if (confirmed) assert.deepEqual((await change).gatewayRoutes.map(row=>row.cidr),['192.168.0.0/16']);
+    else await assert.rejects(change,invalid);
+    assert.deepEqual(f.calls[1],{Action:'DeleteRoute',Version:'2016-11-15',RouteTableId:custom,DestinationCidrBlock:'10.0.0.0/8'});
+  }
+});
+
 test('protects system rows, confirms local on create and does not let local consume a static-route slot or prevent custom deletion',async()=>{
   const token='bounded-local-create';
   const fresh=fixture(doc('CreateRouteTable',{clientToken:token,routeTable:members(values(custom))}),

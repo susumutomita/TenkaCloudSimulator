@@ -38,7 +38,8 @@ try {
     child.stdout!.on('data', data => {output += data});
     child.stderr!.on('data', data => {error += data});
     let endpoint: string | undefined;
-    for (let attempt=0; attempt<200; attempt++) {
+    // A busy CI runner needs more than five seconds. browser.py waits 90.
+    for (const deadline=Date.now()+30_000; Date.now()<deadline;) {
       endpoint = output.match(/Console (http:\/\/127\.0\.0\.1:\d+)/)?.[1];
       if (endpoint && existsSync(tokenFile)) break;
       if (child.exitCode !== null) throw new Error(`Simulator exited: ${error}`);

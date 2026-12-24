@@ -162,3 +162,4 @@ simulator-token
 
 # Exact-head factory execution evidence (not source)
 /reports/factory/
+/reports/service-scripts/

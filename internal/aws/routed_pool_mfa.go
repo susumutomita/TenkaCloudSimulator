@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
@@ -22,6 +21,7 @@ const routedPoolType = "AWS::Cognito::UserPool"
 var (
 	errPoolPlan     = errors.New("unsupported software token user pool template")
 	errPoolMFA      = errors.New("cannot verify software token MFA on the new pool")
+	errPoolUnread   = errors.New("the owner of the user pools did not answer")
 	poolCreateToken = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,127}$`)
 	poolSuffix      = regexp.MustCompile(`^[a-zA-Z0-9]{1,55}$`)
 )
@@ -31,14 +31,12 @@ var (
 // Only stage new pools without consumers. No client, nested stack or
 // executable resource can run before MFA has been read back.
 func planRoutedPoolMFA(template string) (string, map[string]string, error) {
-	if !strings.Contains(template, routedPoolType) || !strings.Contains(template, "SOFTWARE_TOKEN_MFA") {
-		return template, nil, nil
-	}
-	var doc, extra yaml.Node
-	dec := yaml.NewDecoder(strings.NewReader(template))
-	nodes := 0
-	if len(template) > stackIntrinsicStringBytes || dec.Decode(&doc) != nil || len(doc.Content) != 1 || dec.Decode(&extra) != io.EOF || !validRoutedStackTree(doc.Content[0], 1, &nodes) {
+	doc, err := routedStackTree(template, routedPoolType, "SOFTWARE_TOKEN_MFA")
+	if err != nil {
 		return "", nil, errPoolPlan
+	}
+	if doc == nil {
+		return template, nil, nil
 	}
 	sections := routedStackFields(doc.Content[0])
 	entries := routedStackFields(sections["Resources"])
@@ -87,11 +85,11 @@ func planRoutedPoolMFA(template string) (string, map[string]string, error) {
 	if len(modes) == 0 {
 		return template, nil, nil
 	}
-	if len(modes) > 8 || len(modes) != len(entries) || sections["Transform"] != nil || sections["Globals"] != nil || strings.Contains(template, "Fn::Transform") {
+	transformed := routedStackAny(doc.Content[0], "", func(key string, n *yaml.Node) bool { return key == "Fn::Transform" || n.Tag == "!Transform" })
+	if len(modes) > 8 || len(modes) != len(entries) || sections["Transform"] != nil || sections["Globals"] != nil || transformed {
 		return "", nil, errPoolPlan
 	}
 	var body []byte
-	var err error
 	if json.Valid([]byte(template)) {
 		var model map[string]any
 		d := json.NewDecoder(strings.NewReader(template))
@@ -106,7 +104,7 @@ func planRoutedPoolMFA(template string) (string, map[string]string, error) {
 		}
 		body, err = json.Marshal(model)
 	} else {
-		body, err = yaml.Marshal(&doc)
+		body, err = yaml.Marshal(doc)
 	}
 	if err != nil || len(body) > stackIntrinsicStringBytes {
 		return "", nil, errPoolPlan
@@ -156,6 +154,12 @@ func (p *routedPlan) verifyPoolRetry(ctx context.Context, e *localEmulator) bool
 			return false
 		}
 	}
+	// A sign-in can have lifted a requirement for a moment.
+	release, err := e.pools.read(ctx)
+	if err != nil {
+		return false
+	}
+	defer release()
 	for logical, mode := range p.poolMFA {
 		result, err := e.poolOperation(ctx, p.region, "GetUserPoolMfaConfig", map[string]any{"UserPoolId": p.physical[logical]})
 		if err != nil || !matchesPoolMFA(result, mode) {
@@ -181,89 +185,74 @@ func (p *routedPlan) configureMFA(ctx context.Context, e *localEmulator) error {
 		}
 		seen[pool] = true
 	}
-	for _, logical := range ids {
-		pool, mode := p.physical[logical], p.poolMFA[logical]
-		out, err := e.poolOperation(ctx, p.region, "ListUserPoolClients", map[string]any{"UserPoolId": pool, "MaxResults": 1})
-		clients, valid := out["UserPoolClients"].([]any)
-		if err != nil || len(out) != 1 || !valid || len(clients) != 0 {
+	// Every step can run again: nobody can add a client until all are done.
+	release, err := e.pools.read(ctx)
+	if err != nil {
+		return errStackRunning
+	}
+	defer release()
+	// The time for one request can be too short for all steps. The next one goes on
+	// after the last step that the owner has confirmed.
+	steps := []string{"ListUserPoolClients", "SetUserPoolMfaConfig", "GetUserPoolMfaConfig"}
+	for p.done < len(ids)*len(steps) {
+		logical, op := ids[p.done/len(steps)], steps[p.done%len(steps)]
+		mode, in := p.poolMFA[logical], map[string]any{"UserPoolId": p.physical[logical]}
+		switch op {
+		case "ListUserPoolClients":
+			in["MaxResults"] = 1
+		case "SetUserPoolMfaConfig":
+			in["MfaConfiguration"], in["SoftwareTokenMfaConfiguration"] = mode, map[string]bool{"Enabled": true}
+		}
+		result, err := e.poolOperation(ctx, p.region, op, in)
+		_, said := result["MfaConfiguration"].(string)
+		confirmed := matchesPoolMFA(result, mode)
+		if op == "ListUserPoolClients" {
+			// There can be a client that an answer with more in it leaves out.
+			clients, listed := result["UserPoolClients"].([]any)
+			said, confirmed = listed && (len(clients) != 0 || len(result) == 1), len(clients) == 0
+		}
+		if errors.Is(err, errPoolUnread) || err == nil && !said {
+			return errStackRunning
+		}
+		if err != nil || !confirmed {
 			return errPoolMFA
 		}
-		for _, op := range []string{"SetUserPoolMfaConfig", "GetUserPoolMfaConfig"} {
-			in := map[string]any{"UserPoolId": pool}
-			if op == "SetUserPoolMfaConfig" {
-				in["MfaConfiguration"] = mode
-				in["SoftwareTokenMfaConfiguration"] = map[string]bool{"Enabled": true}
-			}
-			result, err := e.poolOperation(ctx, p.region, op, in)
-			if err != nil || !matchesPoolMFA(result, mode) {
-				return errPoolMFA
-			}
-		}
+		p.done++
 	}
 	return nil
 }
 
+// poolRefusals are the errors after which the same request can never succeed.
+var poolRefusals = map[string]bool{"InvalidParameterException": true, "NotAuthorizedException": true, "ResourceNotFoundException": true}
+
+// poolOperation calls the owner of the user pools. Only a complete answer
+// decides: a result, or one of poolRefusals, which is errPoolMFA. Every other one
+// is errPoolUnread. The state of the pool is then unknown, not wrong.
 func (e *localEmulator) poolOperation(ctx context.Context, region, op string, input map[string]any) (map[string]any, error) {
 	payload, err := json.Marshal(input)
-	if err != nil || ctx.Err() != nil {
+	if err != nil {
 		return nil, errPoolMFA
 	}
 	const service = "cognito-idp"
 	resp, err := e.invoke(ctx, region, service, http.MethodPost, "/", "application/x-amz-json-1.1", routeTargets[service]+op, payload)
 	if err != nil {
-		return nil, errPoolMFA
+		return nil, errPoolUnread
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || len(resp.Header.Values("X-Amzn-Errortype")) != 0 {
-		return nil, errPoolMFA
-	}
 	const max = 64 << 10
 	body, err := io.ReadAll(io.LimitReader(resp.Body, max+1))
 	var result map[string]any
 	if err != nil || len(body) > max || !utf8.Valid(body) || !stsUniqueJSON(body) || json.Unmarshal(body, &result) != nil {
+		return nil, errPoolUnread
+	}
+	kind, failed := result["__type"].(string)
+	switch {
+	case resp.StatusCode == http.StatusOK && !failed && resp.Header.Get("X-Amzn-Errortype") == "":
+		return result, nil
+	case resp.StatusCode/100 == 4 && poolRefusals[kind[strings.LastIndex(kind, "#")+1:]]:
 		return nil, errPoolMFA
 	}
-	return result, nil
-}
-
-// Do not infer ownership from a display name after an ambiguous write.
-// Retain a fence but never send an unverified ID to DeleteStack.
-func (rs *routedStacks) holdUnconfirmed(p *routedPlan, action string) {
-	if len(p.poolMFA) == 0 {
-		return
-	}
-	switch action {
-	case "CreateStack", "CreateChangeSet":
-		p.failed = true
-		rs.plans["unconfirmed:"+p.region+":"+p.name] = p
-	case "ExecuteChangeSet":
-		p.failed = true
-	}
-}
-
-// DeleteStack acknowledges the request before deletion finishes.
-func (p *routedPlan) confirmPoolDeletion(ctx context.Context, e *localEmulator) bool {
-	if len(p.poolMFA) == 0 {
-		return true
-	}
-	for {
-		state, err := p.query(ctx, e, "DescribeStacks")
-		if err != nil || len(state.Stacks) != 1 || state.Stacks[0].ID != p.id {
-			return false
-		}
-		switch state.Stacks[0].Status {
-		case "DELETE_COMPLETE":
-			return true
-		case "DELETE_IN_PROGRESS":
-			select {
-			case <-ctx.Done():
-				return false
-			case <-time.After(100 * time.Millisecond):
-			}
-		default:
-			return false
-		}
-	}
+	return nil, errPoolUnread
 }
 
 // Both signed request paths hold the read lock through the provider call.
@@ -274,7 +263,7 @@ func (rs *routedStacks) poolAccess(region string, targets []string, body []byte)
 		return false
 	}
 	for _, p := range rs.plans {
-		if !p.failed || len(p.poolMFA) == 0 || p.region != region {
+		if !p.failed && !p.running || len(p.poolMFA) == 0 || p.region != region {
 			continue
 		}
 		var in map[string]any

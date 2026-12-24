@@ -8,16 +8,24 @@ import (
 
 var pathVariable = regexp.MustCompile(`\{([A-Za-z0-9_]+)\}`)
 
-// OpenAPI renders each reviewed API as an OpenAPI 3.1 document derived only
-// from the embedded discovery subset.
-func (e *Engine) OpenAPI() map[string]map[string]any {
-	out := map[string]map[string]any{}
+// Reference returns the files of the served API reference by name: index.json
+// and one OpenAPI document for each API. Each is rendered when it is called.
+func (e *Engine) Reference() map[string]func() any {
+	files := map[string]func() any{"index.json": func() any {
+		index := []map[string]any{}
+		for _, d := range e.Describe() {
+			index = append(index, map[string]any{"model": d.Name + "." + d.Version, "title": d.Title, "methods": len(d.Methods), "official": d.Official})
+		}
+		return index
+	}}
 	for _, b := range e.order {
-		out[b.model.Key] = b.openAPI()
+		files[b.model.Key+".json"] = func() any { return b.openAPI() }
 	}
-	return out
+	return files
 }
 
+// openAPI renders one reviewed API as an OpenAPI 3.1 document derived only
+// from the embedded discovery subset.
 func (b *binding) openAPI() map[string]any {
 	paths := map[string]any{}
 	schemas := map[string]any{}
@@ -61,7 +69,7 @@ func (b *binding) openAPI() map[string]any {
 			parameters = append(parameters, map[string]any{"name": name, "in": "query", "required": p.Required, "schema": map[string]any{"type": kind}})
 		}
 		op := map[string]any{"operationId": b.model.Name + "." + id, "tags": []any{b.api.Title}, "summary": id, "parameters": parameters,
-			"responses": map[string]any{"200": map[string]any{"description": "Stored resource, list or completed long-running operation."},
+			"responses": map[string]any{"200": map[string]any{"description": "Stored resource, list or long-running operation."},
 				"400": map[string]any{"description": "INVALID_ARGUMENT or FAILED_PRECONDITION google.rpc.Status."},
 				"403": map[string]any{"description": "PERMISSION_DENIED for a project or subject other than the configured owner."},
 				"404": map[string]any{"description": "NOT_FOUND."}, "409": map[string]any{"description": "ALREADY_EXISTS or ABORTED."}}}

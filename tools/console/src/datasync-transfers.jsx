@@ -8,6 +8,7 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {STORAGE_CLASSES, acceptPage, active, call, emptyView, executionRow, listAll, locationBody, openTask, pageRequest, taskBody} from './datasync-transfers.mjs';
 
@@ -29,8 +30,8 @@ export default function DataSyncTransfers({region, request, onPending}) {
   const [feedback, setFeedback] = useState(null);
   const [busy, setBusy] = useState(false);
   const current = useRef(null);
-  // The parent passes a new onPending on every render; a ref keeps work
-  // stable so the initial load runs once.
+  // The ref keeps work stable whatever function the parent passes, so the
+  // initial load runs once.
   const pending = useRef(onPending);
   pending.current = onPending;
   useEffect(() => () => current.current?.abort(), []);
@@ -149,7 +150,8 @@ export default function DataSyncTransfers({region, request, onPending}) {
         <FormField label={t('Exclude filter', '除外フィルター')} constraintText={t('SIMPLE_PATTERN, patterns separated by |', 'SIMPLE_PATTERN。パターンを | で区切ります')}><Input {...field(draft, setDraft, 'excludes')}/></FormField>
         <Button disabled={busy} onClick={createTask}>{t('Create task', 'タスクを作成')}</Button>
       </SpaceBetween>
-      {task && <Table variant="embedded" items={executions} trackBy="key" selectionType="single" selectedItems={selected}
+      {task && <SelectableTable label={t('Task executions', 'タスク実行')} rowName={r => r.arn.split('/').pop()}
+        variant="embedded" items={executions} trackBy="key" selectedItems={selected}
         onSelectionChange={({detail}) => setSelected(detail.selectedItems)} empty={t('No executions on this page', 'このページに実行はありません')}
         header={<Header variant="h3" description={<code style={{overflowWrap: 'anywhere'}}>{task}</code>} actions={<SpaceBetween direction="horizontal" size="xs">
           <Button variant="primary" disabled={busy} onClick={startExecution}>{t('Start execution', '実行を開始')}</Button>

@@ -8,6 +8,7 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {call, detailPairs, hasNext, latest, loadPage, metadataPath} from './artifact-documents.mjs';
 
@@ -77,11 +78,10 @@ export default function ArtifactDocuments({request}) {
     <Container header={<Header variant="h2" actions={<Pager list={paged} t={t}/>}>{t('Reports', 'レポート')}</Header>}>
       <SpaceBetween size="m">
         {reports.error && <Alert type="error" header={t('The report list could not be loaded', 'レポート一覧を読み込めませんでした')}>{reports.error}</Alert>}
-        <Table items={reports.rows} trackBy="id" variant="embedded" selectionType="single" loading={reports.loading}
+        <SelectableTable label={t('Report selection', 'レポートの選択')} rowName={row => row.id} items={reports.rows} trackBy="id" variant="embedded" loading={reports.loading}
           loadingText={t('Loading reports', 'レポートを読み込み中')}
           selectedItems={selected ? reports.rows.filter(row => row.id === selected.id) : []}
           onSelectionChange={({detail: change}) => change.selectedItems[0] && choose(change.selectedItems[0])}
-          ariaLabels={{selectionGroupLabel: t('Report selection', 'レポートの選択'), itemSelectionLabel: (_, row) => row.id}}
           empty={<Box textAlign="center">{t('The operator file holds no report', '運用者のファイルにレポートはありません')}</Box>}
           columnDefinitions={[
             {id: 'name', header: t('Name', '名前'), cell: row => row.name || '-', minWidth: 200, isRowHeader: true},

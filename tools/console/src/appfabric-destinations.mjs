@@ -6,6 +6,7 @@ export const appFabricDestinationOperations = ['ListIngestionDestinations'];
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const schemas = ['ocsf', 'raw'];
 const formats = ['json', 'parquet'];
+const statuses = ['Active', 'Failed'];
 // An ingestion holds at most 5 destinations, so a few pages are plenty.
 const maxPages = 20;
 
@@ -51,7 +52,9 @@ export function destinationRow(item, ingestion) {
   } else if (destination.destinationConfiguration !== undefined) throw Error('Invalid AppFabric ingestion destination.');
   const schema = schemas.includes(processing?.schema) ? processing.schema : '';
   const format = formats.includes(processing?.format) ? processing.format : '';
-  return {arn, id: arn.slice(prefix.length), target, name, schema, format};
+  const status = statuses.includes(destination.status) ? destination.status : '';
+  const reason = status === 'Failed' && typeof destination.statusReason === 'string' ? destination.statusReason : '';
+  return {arn, id: arn.slice(prefix.length), target, name, schema, format, status, reason};
 }
 
 // Reads every page of the destinations, then each destination, following each

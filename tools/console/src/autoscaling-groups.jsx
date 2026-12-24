@@ -9,7 +9,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {createController, describeAdjustment} from './autoscaling-groups.mjs';
 
@@ -43,9 +43,9 @@ export default function AutoScalingGroups({request, region}) {
     <SpaceBetween size="m">
       {view.groupsError && <Alert type="error" header={t('Groups could not be loaded', 'グループを読み込めませんでした')}>{view.groupsError}</Alert>}
       {view.truncated && <Alert type="warning">{t('Only the first groups are shown.', '先頭のグループのみ表示しています。')}</Alert>}
-      <Table loading={view.groupsLoading} loadingText={t('Loading groups', 'グループを読み込んでいます')} items={view.groups} trackBy="name" selectionType="single"
+      <SelectableTable label={t('Auto Scaling groups', 'Auto Scaling グループ')} rowName={item => item.name}
+        loading={view.groupsLoading} loadingText={t('Loading groups', 'グループを読み込んでいます')} items={view.groups} trackBy="name"
         selectedItems={selected ? [selected] : []} onSelectionChange={({detail}) => choose(detail.selectedItems[0]?.name || null)}
-        ariaLabels={{selectionGroupLabel: t('Auto Scaling groups', 'Auto Scaling グループ'), itemSelectionLabel: (_, item) => item.name}}
         empty={<Box textAlign="center" color="inherit">{t('No Auto Scaling groups', 'Auto Scaling グループはありません')}</Box>}
         columnDefinitions={[
           {id: 'name', header: t('Name', '名前'), minWidth: 160, cell: item => item.name},
@@ -67,9 +67,9 @@ export default function AutoScalingGroups({request, region}) {
         </SpaceBetween>
         {view.policiesError && <Alert type="error" header={t('Scaling policies could not be loaded', 'スケーリングポリシーを読み込めませんでした')}>{view.policiesError}</Alert>}
         {view.policiesTruncated && <Alert type="warning">{t('Only the first policies are shown.', '先頭のポリシーのみ表示しています。')}</Alert>}
-        <Table loading={view.policiesLoading} loadingText={t('Loading scaling policies', 'スケーリングポリシーを読み込んでいます')} items={view.policies} trackBy="arn" variant="embedded" selectionType="single"
+        <SelectableTable label={t('Scaling policies', 'スケーリングポリシー')} rowName={item => item.name}
+          loading={view.policiesLoading} loadingText={t('Loading scaling policies', 'スケーリングポリシーを読み込んでいます')} items={view.policies} trackBy="arn" variant="embedded"
           selectedItems={chosen ? [chosen] : []} onSelectionChange={({detail}) => setPolicy(detail.selectedItems[0] || null)}
-          ariaLabels={{selectionGroupLabel: t('Scaling policies', 'スケーリングポリシー'), itemSelectionLabel: (_, item) => item.name}}
           header={<Header variant="h3">{t('Scaling policies', 'スケーリングポリシー')} ({view.policies.length})</Header>}
           empty={<Box textAlign="center" color="inherit">{t('No scaling policies', 'スケーリングポリシーはありません')}</Box>}
           columnDefinitions={[

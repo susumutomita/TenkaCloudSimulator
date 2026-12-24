@@ -7,7 +7,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {ecsCall, ecsLoadCluster, ecsPages, ecsRunInput, ecsServiceInput, latest} from './ecs-workloads.mjs';
 
@@ -58,13 +58,13 @@ export default function ECSWorkloads({region, request, onPending}) {
     catch (error) {setWriteFeedback({type: 'error', message: error.message});}
     finally {setBusy(false); onPending(false); if (target === cluster) load(target);}
   }
-  const run = () => write(target => ecsCall(request, region, 'RunTask', ecsRunInput(target, form)), t('Task recorded; it stops with TaskFailedToStart', 'タスクを記録しました（TaskFailedToStart で停止します）'));
-  const stop = () => {const task = pickedTask; write(target => ecsCall(request, region, 'StopTask', {cluster: target, task: task.arn}), t('Task stopped', 'タスクを停止しました'));};
+  const run = () => write(target => ecsCall(request, region, 'RunTask', ecsRunInput(target, form)), t('Task accepted. Refresh to see its status.', 'タスクを受け付けました。更新すると状態を確認できます。'));
+  const stop = () => {const task = pickedTask; write(target => ecsCall(request, region, 'StopTask', {cluster: target, task: task.arn}), t('Stop requested', 'タスクの停止を要求しました'));};
   const create = () => write(target => ecsCall(request, region, 'CreateService', ecsServiceInput(target, form)), t('Service created', 'サービスを作成しました'));
   const remove = () => {const service = pickedService; write(target => ecsCall(request, region, 'DeleteService', {cluster: target, service: service.arn}), t('Service deleted', 'サービスを削除しました'));};
   const set = key => ({detail}) => setForm(f => ({...f, [key]: detail.value}));
-  return <Container header={<Header variant="h2" description={t('No container runtime exists: each task stays PROVISIONING for 2 seconds and then stops with TaskFailedToStart; services keep a desired count of 0.',
-      'コンテナランタイムはありません。各タスクは 2 秒間 PROVISIONING の後 TaskFailedToStart で停止し、サービスの必要数は 0 のままです。')}>{t('ECS tasks and services', 'ECS タスクとサービス')}</Header>}>
+  return <Container header={<Header variant="h2" description={t('A task runs when its only container has the image python:3.12 and a python3 -c command. Any other task stops with TaskFailedToStart. Services keep a desired count of 0.',
+      'python:3.12 イメージと python3 -c のコマンドを持つコンテナが一つだけのタスクを実行します。それ以外のタスクは TaskFailedToStart で停止します。サービスの必要数は 0 のままです。')}>{t('ECS tasks and services', 'ECS タスクとサービス')}</Header>}>
     <SpaceBetween size="m">
       {listError && <Alert type="error">{listError}</Alert>}
       <FormField label={t('Cluster', 'クラスター')}>
@@ -74,21 +74,21 @@ export default function ECSWorkloads({region, request, onPending}) {
         <Button iconName="refresh" ariaLabel={t('Refresh', '更新')} disabled={!cluster} onClick={() => load(cluster)}/>
       </SpaceBetween>
       {loadError && <Alert type="error">{loadError}</Alert>}
-      <Table items={view.tasks} trackBy="arn" selectionType="single" selectedItems={pickedTask ? [pickedTask] : []}
+      <SelectableTable label={t('Select a task', 'タスクを選択')} rowName={item => item.id} items={view.tasks} trackBy="arn" selectedItems={pickedTask ? [pickedTask] : []}
         header={<Header variant="h3" counter={'(' + view.tasks.length + (view.truncated ? '+' : '') + ')'}>{t('Tasks', 'タスク')}</Header>}
         empty={t('No tasks', 'タスクはありません')} onSelectionChange={({detail}) => setPickedTask(detail.selectedItems[0] || null)}
-        ariaLabels={{selectionGroupLabel: t('Select a task', 'タスクを選択'), itemSelectionLabel: (_, item) => item.id, allItemsSelectionLabel: () => t('Select', '選択')}}
         columnDefinitions={[
           {id: 'id', header: t('Task', 'タスク'), minWidth: 280, cell: row => row.id},
           {id: 'definition', header: t('Task definition', 'タスク定義'), minWidth: 160, cell: row => row.definition},
           {id: 'last', header: t('Last status', '最終ステータス'), minWidth: 140, cell: row => row.last},
           {id: 'stop', header: t('Stop code', '停止コード'), minWidth: 170, cell: row => row.stopCode},
+          {id: 'reason', header: t('Stopped reason', '停止理由'), minWidth: 300, cell: row => row.reason},
           {id: 'created', header: t('Created', '作成日時'), minWidth: 210, cell: row => row.created}]}/>
       <Button disabled={busy || !pickedTask || pickedTask.desired === 'STOPPED'} onClick={stop}>{t('Stop task', 'タスクを停止')}</Button>
-      <Table items={view.services} trackBy="arn" selectionType="single" selectedItems={pickedService ? [pickedService] : []}
+      <SelectableTable label={t('Select a service', 'サービスを選択')} rowName={item => item.name}
+        items={view.services} trackBy="arn" selectedItems={pickedService ? [pickedService] : []}
         header={<Header variant="h3" counter={'(' + view.services.length + ')'}>{t('Services', 'サービス')}</Header>}
         empty={t('No services', 'サービスはありません')} onSelectionChange={({detail}) => setPickedService(detail.selectedItems[0] || null)}
-        ariaLabels={{selectionGroupLabel: t('Select a service', 'サービスを選択'), itemSelectionLabel: (_, item) => item.name, allItemsSelectionLabel: () => t('Select', '選択')}}
         columnDefinitions={[
           {id: 'name', header: t('Name', '名前'), minWidth: 160, cell: row => row.name},
           {id: 'status', header: t('Status', 'ステータス'), minWidth: 110, cell: row => row.status},

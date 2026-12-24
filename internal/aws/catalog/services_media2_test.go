@@ -153,8 +153,8 @@ func TestMediaConnectRecordsKeepOfficialShapes(t *testing.T) {
 	expect(t, h.rest("mediaconnect", "GET", "/tags/"+escapeARN("arn:aws:mediaconnect:us-east-1:000000000000:routerNetworkInterface:none"), nil), 404, "NotFoundException")
 	expect(t, h.rest("mediaconnect", "DELETE", "/v1/routerNetworkInterface/"+escapeARN(faceARN), nil), 200, "")
 
-	// Starting a flow, bridges and router endpoints are not served.
-	expect(t, h.rest("mediaconnect", "POST", "/v1/flows/start/"+escapeARN("arn:aws:mediaconnect:us-east-1:000000000000:flow:f:f"), nil), 501, "UnknownOperationException")
+	// Source metadata, bridges and router endpoints are not served.
+	expect(t, h.rest("mediaconnect", "GET", "/v1/flows/"+escapeARN("arn:aws:mediaconnect:us-east-1:000000000000:flow:f:f")+"/source-metadata", nil), 501, "UnknownOperationException")
 	expect(t, h.rest("mediaconnect", "POST", "/v1/bridges", map[string]any{"name": "b"}), 501, "UnknownOperationException")
 	expect(t, h.rest("mediaconnect", "POST", "/v1/routerInput", map[string]any{"name": "i"}), 501, "UnknownOperationException")
 }
@@ -294,11 +294,10 @@ func TestIVSRecordsKeepOfficialShapes(t *testing.T) {
 	expect(t, h.rest("ivs", "POST", "/DeletePlaybackRestrictionPolicy", map[string]any{"arn": arn}), 204, "")
 	expect(t, h.rest("ivs", "POST", "/GetRecordingConfiguration", map[string]any{"arn": recordingARN}), 404, "ResourceNotFoundException")
 
-	// No key pair, viewer revocation or tag operation is served.
-	for _, path := range []string{"/ImportPlaybackKeyPair", "/ListPlaybackKeyPairs", "/StartViewerSessionRevocation"} {
+	// No viewer revocation is served: no viewer session exists.
+	for _, path := range []string{"/BatchStartViewerSessionRevocation", "/StartViewerSessionRevocation"} {
 		expect(t, h.rest("ivs", "POST", path, map[string]any{}), 501, "UnknownOperationException")
 	}
-	expect(t, h.rest("ivs", "POST", "/tags/"+escapeARN(arn), map[string]any{"tags": map[string]any{"a": "b"}}), 501, "UnknownOperationException")
 }
 
 func TestIVSChatRecordsKeepOfficialShapes(t *testing.T) {

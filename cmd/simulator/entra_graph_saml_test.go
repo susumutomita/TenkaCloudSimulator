@@ -313,7 +313,8 @@ func TestDirectorySAMLCommand(t *testing.T) {
 		t.Fatal("rename missing")
 	}
 	call("PATCH", otherPath, writer, config, 204)
-	call("POST", path+"/appRoleAssignments", assigner, assignment, 403)
+	call("POST", path+"/appRoleAssignments", writer, assignment, 403)
+	call("POST", otherPath+"/appRoleAssignments", assigner, assignment, 400)
 	call("POST", otherPath+"/appRoleAssignedTo", assigner, assignment, 400)
 	otherAssignment := map[string]string{"principalId": info.Subject, "resourceId": otherID, "appRoleId": otherRole}
 	otherGrant := call("POST", otherPath+"/appRoleAssignedTo", assigner, otherAssignment, 201)
@@ -466,6 +467,12 @@ func TestDirectorySAMLRequiresSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reg.client.CloseIdleConnections()
+	// Only --saml-applications starts the sign-in for every application.
+	for _, name := range []string{"saml.json", "login-code"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+			t.Error("unexpected file", name, err)
+		}
+	}
 	var result struct{ ServicePrincipal struct{ ID string } }
 	if !reg.request(ctx, "POST", "/v1.0/applicationTemplates/8adf8e6e-67b2-4cf2-a259-e3dc5476c621/instantiate", reg.admin, map[string]string{"displayName": "Survey"}, 201, &result) {
 		t.Fatal("template")

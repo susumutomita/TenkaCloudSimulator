@@ -40,13 +40,19 @@ func (q *request) registerECSRevision() (map[string]any, error) {
 
 var ecsRoleName = regexp.MustCompile(`^[A-Za-z0-9+=,.@_-]{1,64}$`)
 
+// ecsRoleARN completes a role that a task definition names without its ARN.
+func ecsRoleARN(account, role string) string {
+	if ecsRoleName.MatchString(role) {
+		return "arn:aws:iam::" + account + ":role/" + role
+	}
+	return role
+}
+
 func ecsRegistrationPermissions(account string, r row, authorize func(string, string) error) error {
 	prefix := "arn:aws:iam::" + account + ":role/"
 	for _, member := range []string{"executionRoleArn", "taskRoleArn"} {
 		if role, ok := r.Document[member].(string); ok && role != "" {
-			if ecsRoleName.MatchString(role) {
-				role = prefix + role
-			}
+			role = ecsRoleARN(account, role)
 			path, local := strings.CutPrefix(role, prefix)
 			if !local || path == "" || strings.ContainsAny(path, "*?") || strings.HasSuffix(path, "/") {
 				return Failure("ClientException", "The task role must name a role in the simulator account.")

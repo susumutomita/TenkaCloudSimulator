@@ -7,6 +7,12 @@ batch-delete console control.
 
 ## SecureString
 
+Next to an AWS Emulator, the [default
+policy](aws-service-routing.md#name-the-owners-in-a-policy-file) leaves Systems
+Manager to the emulator, and `--aws-support-dir` [keeps the operator's
+parameters](aws-service-routing.md#settings-that-you-make-once). This section
+describes the service of the simulator itself.
+
 The native API accepts `PutParameter` with `Type=SecureString` when the
 authenticated standalone listener starts with `--ssm-key-file PATH` on
 `127.0.0.1`. See the [SDK example](aws-service-routing.md#temporary-https-sdk-profile).

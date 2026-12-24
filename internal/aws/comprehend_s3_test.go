@@ -3,6 +3,7 @@ package aws
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
@@ -73,6 +74,9 @@ func TestLocalComprehendS3UsesTheDataAccessRoleNotTheCaller(t *testing.T) {
 		"bucket missing":                             func(r *catalog.ComprehendS3Request) { r.Bucket = "ghost" },
 		"bucket in another Region":                   func(r *catalog.ComprehendS3Request) { r.Region = "ap-northeast-1" },
 		"write outside the policy":                   func(r *catalog.ComprehendS3Request) { r.Write, r.Key, r.Data = true, "in/new", []byte("x") },
+		"write to a key over 1024 bytes": func(r *catalog.ComprehendS3Request) {
+			r.Write, r.Key, r.Data = true, "out/"+strings.Repeat("k", 1021), []byte("x")
+		},
 		"cross-Region write": func(r *catalog.ComprehendS3Request) {
 			r.Bucket, r.Write, r.Key, r.Data = "tokyo", true, "out/x", []byte("x")
 		},

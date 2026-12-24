@@ -7,7 +7,7 @@ import Header from '@cloudscape-design/components/header';
 import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {selectWhenIdle} from './idle-selection.mjs';
 import {brokerRows, canChange, errorText, parseBody, pendingSummary, stateType} from './mq-brokers.mjs';
@@ -65,7 +65,8 @@ export default function MQBrokers({region, request, onPending}) {
     <SpaceBetween size="m">
       <Box>{t('The simulator stores broker configuration and lifecycle only. It serves no broker endpoint or message transport.',
         'シミュレーターが保持するのはブローカーの設定とライフサイクルのみです。ブローカーのエンドポイントやメッセージ転送は提供しません。')}</Box>
-      <Table items={rows} trackBy="id" selectionType="single" selectedItems={chosen} onSelectionChange={e => select(e.detail.selectedItems)} isItemDisabled={() => busy}
+      <SelectableTable label={t('Amazon MQ brokers', 'Amazon MQ ブローカー')} rowName={r => r.name}
+        items={rows} trackBy="id" selectedItems={chosen} onSelectionChange={e => select(e.detail.selectedItems)} isItemDisabled={() => busy}
         loading={busy && rows.length === 0} loadingText={t('Loading brokers', 'ブローカーを読み込み中')}
         empty={<Box textAlign="center">{t('No brokers in this Region', 'このリージョンにブローカーはありません')}</Box>}
         columnDefinitions={[

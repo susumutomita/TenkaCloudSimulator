@@ -1,8 +1,10 @@
 package aws
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -30,7 +32,8 @@ Outputs:
 `
 
 func TestRoutedPoolMFAPlan(t *testing.T) {
-	for _, input := range []string{totpPoolStack, `{"Resources":{"Survey":{"Type":"AWS::Cognito::UserPool","Properties":{"MfaConfiguration":"ON","UserPoolName":"survey-members","EnabledMfas":["SOFTWARE_TOKEN_MFA"],"Policies":{"PasswordPolicy":{"MinimumLength":14}}}}}}`} {
+	const literalPool = `{"Resources":{"Survey":{"Type":"AWS::Cognito::UserPool","Properties":{"MfaConfiguration":"ON","UserPoolName":"survey-members","EnabledMfas":["SOFTWARE_TOKEN_MFA"],"Policies":{"PasswordPolicy":{"MinimumLength":14}}}}}}`
+	for _, input := range []string{totpPoolStack, literalPool} {
 		for _, mode := range []string{"ON", "OPTIONAL"} {
 			template := strings.Replace(input, "ON", mode, 1)
 			rest, plan, err := planRoutedPoolMFA(template)
@@ -50,8 +53,25 @@ func TestRoutedPoolMFAPlan(t *testing.T) {
 			}
 		}
 	}
+	// Another spelling of the same template has the same plan. A text about a pool or a
+	// transform is neither.
+	for name, spelled := range map[string]string{
+		"a factor in JSON":    strings.Replace(literalPool, "SOFTWARE_TOKEN_MFA", `SOFTWARE_TOKEN_MF\u0041`, 1),
+		"a type in JSON":      strings.Replace(literalPool, "AWS::Cognito::UserPool", `AWS::Cognito::UserPoo\u006c`, 1),
+		"a description":       strings.Replace(literalPool, "{", `{"Description":"Fn::Transform and Transform",`, 1),
+		"a factor in YAML":    strings.Replace(totpPoolStack, "SOFTWARE_TOKEN_MFA", `"SOFTWARE_TOKEN_MF\x41"`, 1),
+		"a type in YAML":      strings.Replace(totpPoolStack, "AWS::Cognito::UserPool", `"AWS::Cognito::UserPoo\u006c"`, 1),
+		"a comment in YAML":   totpPoolStack + "# Fn::Transform\n",
+		"a description, YAML": "Description: Fn::Transform\n" + totpPoolStack,
+	} {
+		rest, plan, err := planRoutedPoolMFA(spelled)
+		if err != nil || len(plan) != 1 || plan["Survey"] != "ON" || strings.Contains(rest, "EnabledMfas") || strings.Contains(rest, "MfaConfiguration") {
+			t.Errorf("%s: plan %v, %v, sent %s", name, plan, err, rest)
+		}
+	}
 	for _, s := range []string{
 		"Resources: {}", strings.ReplaceAll(totpPoolStack, "SOFTWARE_TOKEN_MFA", "SMS_MFA"),
+		"Description: a text about SOFTWARE_TOKEN_MFA and AWS::Cognito::UserPool\nMetadata: {A: &a 1, B: *a}\nResources: {}\n",
 		strings.ReplaceAll(totpPoolStack, "AWS::Cognito::UserPool", "Other::Resource"),
 	} {
 		if rest, plan, err := planRoutedPoolMFA(s); err != nil || len(plan) != 0 || rest != s {
@@ -67,6 +87,8 @@ func TestRoutedPoolMFAPlan(t *testing.T) {
 		strings.Replace(totpPoolStack, "Policies:", "MfaConfiguration: OPTIONAL\n      Policies:", 1),
 		strings.Replace(totpPoolStack, "Outputs:", "  Access:\n    Type: AWS::Cognito::UserPoolClient\nOutputs:", 1),
 		"Transform: test\n" + totpPoolStack, totpPoolStack + "---\nResources: {}\n",
+		totpPoolStack + "Metadata: {Fn::Transform: {Name: Synthetic}}\n", totpPoolStack + "Metadata: {A: !Transform {Name: Synthetic}}\n", totpPoolStack + "Metadata: {\"Fn::Transf\\x6frm\": {Name: Synthetic}}\n",
+		"%YAML 1.2\n---\n" + totpPoolStack, totpPoolStack + strings.Repeat("#", stackIntrinsicStringBytes),
 	} {
 		if _, _, err := planRoutedPoolMFA(s); err == nil {
 			t.Fatal("unverified pool or unsupported factor accepted")
@@ -90,26 +112,47 @@ func TestRoutedPoolMFAOwnership(t *testing.T) {
 	check := step{clients, empty, 200}
 	enable := step{set, ack, 200}
 	confirm := step{get, ack, 200}
-	for _, tc := range []struct {
+	type testCase struct {
 		name, id string
 		steps    []step
-		pass     bool
-	}{
-		{"verified", pool, []step{check, enable, confirm}, true},
-		{"region mismatch", "us-west-2_Example001", nil, false},
-		{"missing pool", "", nil, false},
-		{"existing client", pool, []step{{clients, `{"UserPoolClients":[{}]}`, 200}}, false},
-		{"paged clients", pool, []step{{clients, `{"UserPoolClients":[],"NextToken":"more"}`, 200}}, false},
-		{"ambiguous clients", pool, []step{{clients, `{"UserPoolClients":null}`, 200}}, false},
-		{"issuer denied", pool, []step{check, {set, `{"message":"private failure detail"}`, 403}}, false},
-		{"wrong mode", pool, []step{check, {set, strings.Replace(ack, "ON", "OPTIONAL", 1), 200}}, false},
-		{"not persisted", pool, []step{check, enable, {get, strings.Replace(ack, "true", "false", 1), 200}}, false},
-		{"ambiguous read", pool, []step{check, enable, {get, `{"MfaConfiguration":"OFF",` + ack[1:], 200}}, false},
-		{"additional factor", pool, []step{check, enable, {get, `{"SmsMfaConfiguration":{},` + ack[1:], 200}}, false},
-		{"wrong schema", pool, []step{check, enable, {get, `{}`, 200}}, false},
-	} {
+		want     error
+	}
+	cases := []testCase{
+		{"verified", pool, []step{check, enable, confirm}, nil},
+		{"region mismatch", "us-west-2_Example001", nil, errPoolMFA},
+		{"missing pool", "", nil, errPoolMFA},
+		{"existing client", pool, []step{{clients, `{"UserPoolClients":[{}]}`, 200}}, errPoolMFA},
+		{"existing and more clients", pool, []step{{clients, `{"UserPoolClients":[{}],"NextToken":"more"}`, 200}}, errPoolMFA},
+		{"wrong mode", pool, []step{check, {set, strings.Replace(ack, "ON", "OPTIONAL", 1), 200}}, errPoolMFA},
+		{"not persisted", pool, []step{check, enable, {get, strings.Replace(ack, "true", "false", 1), 200}}, errPoolMFA},
+		{"additional factor", pool, []step{check, enable, {get, `{"SmsMfaConfiguration":{},` + ack[1:], 200}}, errPoolMFA},
+		{"issuer denied", pool, []step{check, {set, `{"__type":"com.example#NotAuthorizedException","message":"private failure detail"}`, 400}}, errPoolMFA},
+		{"pool deleted", pool, []step{{clients, `{"__type":"ResourceNotFoundException"}`, 400}}, errPoolMFA},
+		{"policy impossible", pool, []step{check, {set, `{"__type":"InvalidParameterException"}`, 400}}, errPoolMFA},
+		// Some of these can be a real refusal. Without a complete statement about
+		// the pool, the stack still stays, and the next request asks again.
+		{"paged clients", pool, []step{{clients, `{"UserPoolClients":[],"NextToken":"more"}`, 200}}, errStackRunning},
+		{"ambiguous clients", pool, []step{{clients, `{"UserPoolClients":null}`, 200}}, errStackRunning},
+		{"ambiguous read", pool, []step{check, enable, {get, `{"MfaConfiguration":"OFF",` + ack[1:], 200}}, errStackRunning},
+		{"no policy", pool, []step{check, enable, {get, `{"SoftwareTokenMfaConfiguration":{"Enabled":true}}`, 200}}, errStackRunning},
+	}
+	// Every call can end without an answer.
+	for i, call := range []step{check, enable, confirm} {
+		before := []step{check, enable, confirm}[:i:i]
+		for name, reply := range map[string]step{
+			"cut": {call.operation, "cut", 200}, "caller gone": {call.operation, "leave", 200}, "null": {call.operation, "null", 200}, "an empty object": {call.operation, "{}", 200}, "text": {call.operation, "x", 200},
+			"too long": {call.operation, `{"UserPoolClients":[],"MfaConfiguration":"OFF"}` + strings.Repeat(" ", 64<<10), 200}, "refused without a reason": {call.operation, `{"message":"private failure detail"}`, 403},
+			"busy": {call.operation, `{"__type":"TooManyRequestsException"}`, 400}, "failed": {call.operation, `{"__type":"ResourceNotFoundException"}`, 500}, "an error as a success": {call.operation, `{"__type":"X","UserPoolClients":[{}],"MfaConfiguration":"OFF"}`, 200},
+			"an error in the header": {call.operation, "header", 200},
+		} {
+			cases = append(cases, testCase{call.operation + " " + name, pool, append(before, reply), errStackRunning})
+		}
+	}
+	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			i := 0
+			ctx, leave := context.WithCancel(t.Context())
+			defer leave()
 			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if i >= len(tc.steps) {
 					t.Error("unexpected provider request")
@@ -126,18 +169,38 @@ func TestRoutedPoolMFAOwnership(t *testing.T) {
 				if step.operation == set && (in["MfaConfiguration"] != "ON" || object(in["SoftwareTokenMfaConfiguration"])["Enabled"] != true || len(in) != 3) {
 					t.Error("unexpected factors")
 				}
+				switch step.reply {
+				case "leave":
+					leave()
+					left(t, r)
+					return
+				case "cut":
+					w.Header().Set("Content-Length", "200")
+					step.reply = "{"
+				case "header":
+					w.Header().Set("X-Amzn-Errortype", "ResourceNotFoundException:")
+					step.reply = `{"UserPoolClients":[{}],"MfaConfiguration":"OFF"}`
+				}
 				w.WriteHeader(step.status)
 				io.WriteString(w, step.reply)
 			}))
 			e := &localEmulator{host: srv.Listener.Addr().String(), transport: srv.Client().Transport.(*http.Transport), key: "TEST" + rand.Text(), secret: rand.Text()}
 			p := &routedPlan{region: region, id: stack, poolMFA: map[string]string{"Survey": "ON"}, physical: map[string]string{"Survey": tc.id}}
-			err := p.configureMFA(t.Context(), e)
+			err := p.configureMFA(ctx, e)
 			e.transport.CloseIdleConnections()
 			srv.Close()
-			if (err == nil) != tc.pass || i != len(tc.steps) || strings.Contains(fmt.Sprint(err), "private failure detail") {
+			if !errors.Is(err, tc.want) || (err == nil) != (tc.want == nil) || i != len(tc.steps) || strings.Contains(fmt.Sprint(err), "private failure detail") {
 				t.Fatalf("verification result %v calls=%d", err, i)
 			}
 		})
+	}
+	// The time of a request can also end between two calls.
+	ended, stop := context.WithCancel(t.Context())
+	stop()
+	for _, op := range []string{clients, set, get} {
+		if _, err := (&localEmulator{host: "127.0.0.1:1"}).poolOperation(ended, region, op, map[string]any{"UserPoolId": pool}); !errors.Is(err, errPoolUnread) {
+			t.Errorf("%s after the end: %v", op, err)
+		}
 	}
 }
 
@@ -221,7 +284,7 @@ func TestRoutedPoolMFAStack(t *testing.T) {
 					}
 					result = "<StackResources><member>" + id + "<LogicalResourceId>Survey</LogicalResourceId><ResourceType>AWS::Cognito::UserPool</ResourceType><PhysicalResourceId>" + pool + "</PhysicalResourceId><ResourceStatus>CREATE_COMPLETE</ResourceStatus></member></StackResources>"
 				case "DeleteStack":
-					deletes <- true
+					report(t, "a deletion", deletes, true)
 					if scenario == "cleanup pending" && len(deletes) == 1 {
 						w.WriteHeader(503)
 						return
@@ -284,13 +347,20 @@ func TestRoutedPoolMFAStack(t *testing.T) {
 				if w.Code < 400 || len(rs.plans) != 1 || len(deletes) != 0 || call("DeleteStack").Code < 400 || call("DescribeStacks").Code < 400 {
 					t.Fatal("adopted or forgot an uncertain create")
 				}
-				if p, err := rs.lookup(region, stack, ""); p == nil || err != nil || p.id != "" || !p.failed {
+				if p, err := rs.lookup(region, stack, ""); p == nil || err != nil || p.id != "" || p.complete() {
 					t.Fatal("did not fence stack ARN")
 				}
 				if rs.poolAccess(region, []string{target + "CreateUserPoolClient"}, []byte(`{"UserPoolId":"us-east-1_NewPool"}`)) {
 					t.Fatal("client before verified ownership")
 				}
 				return
+			case "different stack":
+				if w.Code != 200 || len(deletes) != 0 || !strings.Contains(call("DescribeStacks").Body.String(), "Tenka has not finished") {
+					t.Fatal("resources of another stack decided about this one")
+				}
+				if call("DeleteStack").Code != 200 {
+					t.Fatal("delete failed")
+				}
 			case "cleanup pending", "unconfirmed deletion":
 				if w.Code == 200 || call("DescribeStacks").Code == 200 || len(rs.plans) != 1 || len(deletes) != 1 {
 					t.Fatal("incomplete verification was published")

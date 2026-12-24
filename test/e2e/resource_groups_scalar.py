@@ -4,6 +4,7 @@ This is a browser/native HTTP witness, not official SDK compatibility evidence.
 The ordinary SDK fixture is resource_group_ecr_members.py.
 """
 from contextlib import ExitStack
+from functools import partial
 import hashlib
 from http.client import HTTPConnection
 import json
@@ -15,6 +16,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 from sakura_cli import frame
+from catalog_read_state import read_state as audited_read_state
 from sts_session_lifecycle import LocalSimulator
 
 TYPE = 'AWS::ECR::Repository'
@@ -45,6 +47,9 @@ def native(team, method, path, fields=None, *, service=None, operation=None, sta
         return json.loads(body) if body else {}
     finally:
         connection.close()
+
+
+read_state = partial(audited_read_state, source_name='resource-groups.amazonaws.com')
 
 
 def members(team, name=NAME):
@@ -169,22 +174,22 @@ def run():
                     spec = context.request.get(owner.endpoint + '/_simulator/docs/catalog/resource-groups.json').json()
                     for path, operation in [('/get-group-query', 'GetGroupQuery'), ('/list-group-resources', 'ListGroupResources')]:
                         assert spec['paths'][path]['post']['summary'] == operation
-                    before = frame(owner.database)
+                    before = read_state(owner.database)
                     query = native(owner, 'POST', '/get-group-query', {'Group': NAME}, service='resource-groups')
                     assert query == {'GroupQuery': {'GroupName': NAME, 'ResourceQuery': QUERY}}
                     send(context, owner, '/get-group-query', {'Group': NAME}, query)
                     send(context, owner, '/list-group-resources', {'Group': NAME}, identifiers(repository['repositoryArn']))
-                    assert frame(owner.database) == before
+                    read_state(owner.database, since=before, operations=('GetGroupQuery', 'GetGroupQuery', 'ListGroupResources'))
                     native(owner, 'POST', '/', {'resourceArn': repository['repositoryArn'], 'tagKeys': ['Team']}, service='ecr', operation='UntagResource')
-                    before = frame(owner.database)
+                    before = read_state(owner.database)
                     send(context, owner, '/list-group-resources', {'Group': NAME}, {'ResourceIdentifiers': [], 'Resources': []})
-                    assert frame(owner.database) == before
+                    read_state(owner.database, since=before, operations=('ListGroupResources',))
                     native(owner, 'POST', '/', {'resourceArn': repository['repositoryArn'], 'tags': [{'Key': 'Team', 'Value': 'blue'}]}, service='ecr', operation='TagResource')
-                    before = frame(owner.database)
+                    before = read_state(owner.database)
                     send(context, owner, '/list-group-resources', {'Group': NAME}, identifiers(repository['repositoryArn']))
-                    assert frame(owner.database) == before
+                    read_state(owner.database, since=before, operations=('ListGroupResources',))
                 with context_for(participant) as context:
-                    before = frame(owner.database)
+                    before = read_state(owner.database)
                     # Obtain the modeled error through the same native read,
                     # without borrowing any participant authority for the browser.
                     connection = HTTPConnection('127.0.0.1', owner.port, timeout=5)
@@ -199,15 +204,20 @@ def run():
                     finally:
                         connection.close()
                     send(context, owner, '/list-group-resources', {'Group': NAME}, refusal, 403)
-                    assert frame(owner.database) == before
+                    read_state(owner.database, since=before, operations=('ListGroupResources',) * 2,
+                               principal='scalar-partial-reader', denied=True)
                 owner.close()
                 owner.start()
                 with context_for(owner.token) as context:
-                    before = frame(owner.database)
+                    before = read_state(owner.database)
                     send(context, owner, '/list-group-resources', {'Group': NAME}, identifiers(repository['repositoryArn']))
-                    assert frame(owner.database) == before
+                    read_state(owner.database, since=before, operations=('ListGroupResources',))
                 assert not outside
-        assert members(peer) == identifiers(peer_repository['repositoryArn']) and frame(peer.database) == peer_before
+        # Check isolation before our own peer read appends its management event.
+        assert frame(peer.database) == peer_before
+        before = read_state(peer.database)
+        assert members(peer) == identifiers(peer_repository['repositoryArn'])
+        read_state(peer.database, since=before, operations=('ListGroupResources',))
         assert members(owner) == identifiers(repository['repositoryArn'])
     assert not Path(directory).exists()
     print(json.dumps({'ok': True, 'binarySha256': digest, 'scalarSends': 6,

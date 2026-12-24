@@ -7,7 +7,7 @@ The simulator serves CodeGuru Profiler profiling groups and the agent data path.
 | Service | Status | Simulator |
 | --- | --- | --- |
 | CodeGuru Profiler | Current. The [endpoints and quotas page](https://docs.aws.amazon.com/general/latest/gr/codeguru-profiler.html) lists ten Regions and a default quota of 500 profiling groups per account and Region. | Served, as described on this page. |
-| CodeGuru Reviewer | The [availability change page](https://docs.aws.amazon.com/codeguru/latest/reviewer-ug/codeguru-reviewer-availability-change.html) says: "As of November 7, 2025, you can't create new repository associations in Amazon CodeGuru Reviewer. You can only use CodeGuru Reviewer with existing repository associations." | Not served. A fresh team has no existing association, so no AWS workflow would be available. |
+| CodeGuru Reviewer | The [availability change page](https://docs.aws.amazon.com/codeguru/latest/reviewer-ug/codeguru-reviewer-availability-change.html) says: "As of November 7, 2025, you can't create new repository associations in Amazon CodeGuru Reviewer. You can only use CodeGuru Reviewer with existing repository associations." | Served for existing associations, which the simulator operator supplies. See [CodeGuru Reviewer](aws-codeguru-reviewer.md). |
 | CodeGuru Security | The [AWS CLI reference](https://docs.aws.amazon.com/cli/latest/reference/codeguru-security/index.html) says: "On November 20, 2025, AWS will discontinue support for Amazon CodeGuru Security. After November 20, 2025, you will no longer be able to access the /codeguru/security console, service resources, or documentation." The Security user guide and API reference now return HTTP 404. | Not served. |
 
 ## Operations

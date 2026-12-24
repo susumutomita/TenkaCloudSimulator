@@ -414,8 +414,9 @@ func TestMacieCancellationDuringTokenRetentionRollsBackTheJob(t *testing.T) {
 func TestMacieJobStopsWithoutATraceWhenTheRequestIsCancelled(t *testing.T) {
 	l := newMacieLab(t)
 	l.bucket("us-east-1", "b")
-	// The request is cancelled while the objects are read; the job's own check
-	// stops it before any expression runs.
+	// The request is cancelled during the second read. Either the job's own check
+	// stops it after the last read, or the transaction ends first and the third
+	// read is never made.
 	for i, data := range []string{"clean", "clean", "EMP-1"} {
 		l.object("b", fmt.Sprintf("%d.txt", i), data)
 	}
@@ -431,7 +432,7 @@ func TestMacieJobStopsWithoutATraceWhenTheRequestIsCancelled(t *testing.T) {
 		return read(context.WithoutCancel(c), tx, region, bucket, key, max)
 	}
 	req := l.request("POST", "/jobs", macieJobInput("cancelled", []string{id}, "b")).WithContext(ctx)
-	if r := l.do(req); r.status == 200 || reads != 3 || l.macieState() != before {
+	if r := l.do(req); r.status == 200 || reads < 2 || reads > 3 || l.macieState() != before {
 		t.Fatalf("cancelled job: %d %s after %d reads, state %s", r.status, r.raw, reads, l.macieState())
 	}
 	// A failing read midway leaves nothing either, and the same token then runs.

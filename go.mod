@@ -4,6 +4,7 @@ go 1.26.3
 
 require (
 	github.com/beevik/etree v1.8.1
+	github.com/cedar-policy/cedar-go v1.9.4
 	github.com/corazawaf/libinjection-go v0.3.5
 	github.com/crewjam/saml v0.6.3
 	github.com/golang-jwt/jwt/v5 v5.3.1
@@ -16,6 +17,7 @@ require (
 )
 
 require (
+	github.com/go-json-experiment/json v1.27.2 // indirect
 	github.com/google/btree v1.1.2 // indirect
 	github.com/jonboulle/clockwork v0.5.0 // indirect
 	github.com/ncruces/julianday v1.0.0 // indirect

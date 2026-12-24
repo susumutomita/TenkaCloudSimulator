@@ -1,12 +1,15 @@
-"""Drive GuardDuty sample findings, suppression, members and a restart with stock boto3."""
+"""Drive GuardDuty findings, suppression, members and a restart with stock boto3."""
+import json
 import tempfile
 
+from botocore.config import Config
 from botocore.exceptions import ClientError
 from aws_catalog import Team
 
 HIGH = 'Policy:S3/BucketPublicAccessGranted'
 MEDIUM = 'UnauthorizedAccess:IAMUser/ConsoleLoginSuccess.B'
 LOW = 'Stealth:S3/ServerAccessLoggingDisabled'
+BLOCK = dict.fromkeys(['BlockPublicAcls', 'IgnorePublicAcls', 'BlockPublicPolicy', 'RestrictPublicBuckets'], False)
 
 
 def refused(call, code, status, **args):
@@ -75,11 +78,26 @@ def main():
             [member] = sdk.list_members(DetectorId=detector, OnlyAssociated='false')['Members']
             assert member['RelationshipStatus'] == 'Created' and member['Email'] == 'member@example.com'
             assert sdk.delete_members(DetectorId=detector, AccountIds=['111111111111'])['UnprocessedAccounts'] == []
+
+            # Two recorded changes become findings that name their CloudTrail event.
+            trail = team.client('cloudtrail')
+            trail.create_trail(Name='audit', S3BucketName='logs')
+            trail.stop_logging(Name='audit')
+            storage = team.client('s3', config=Config(s3={'addressing_style': 'path'}, request_checksum_calculation='when_required',
+                                                      response_checksum_validation='when_required'))
+            storage.create_bucket(Bucket='practice')
+            storage.put_public_access_block(Bucket='practice', PublicAccessBlockConfiguration=BLOCK)
+            events = {event['EventName']: event['EventId'] for event in trail.lookup_events()['Events']}
+            detected = sdk.list_findings(DetectorId=detector)['FindingIds'][len(ids):]
+            sources = {f['Type']: json.loads(f['Service']['AdditionalInfo']['Value'])['cloudTrailEvent']['eventID']
+                       for f in sdk.get_findings(DetectorId=detector, FindingIds=detected)['Findings']}
+            assert sources == {'Stealth:IAMUser/CloudTrailLoggingDisabled': events['StopLogging'],
+                               'Policy:S3/BucketBlockPublicAccessDisabled': events['PutBucketPublicAccessBlock']}, sources
             sdk.delete_detector(DetectorId=detector)
             assert sdk.list_detectors()['DetectorIds'] == []
         finally:
             team.stop()
-    print('GuardDuty suppression, sample findings, criteria, pages, feedback, archive, members, Region isolation, restart and cleanup passed.')
+    print('GuardDuty suppression, sample findings, criteria, pages, feedback, archive, members, Region isolation, restart, findings from recorded events and cleanup passed.')
 
 
 if __name__ == '__main__':

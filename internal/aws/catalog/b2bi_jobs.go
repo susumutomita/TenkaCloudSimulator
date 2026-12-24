@@ -31,6 +31,29 @@ type B2BIObjects struct {
 	Write func(ctx context.Context, tx *sql.Tx, region, bucket, key string, data []byte) error
 }
 
+// store writes one object, or reports why the native store refused it. A
+// refusal leaves nothing of the write behind, so the caller can record it in
+// the same transaction.
+func (o B2BIObjects) store(ctx context.Context, tx *sql.Tx, region, bucket, key string, data []byte) (refusal string, err error) {
+	if o.Write == nil {
+		return "This simulator has no local Amazon S3 store to write to.", nil
+	}
+	if _, err := tx.ExecContext(ctx, "SAVEPOINT object_store"); err != nil {
+		return "", err
+	}
+	var refused *ObjectRefusal
+	if err := o.Write(ctx, tx, region, bucket, key, data); errors.As(err, &refused) {
+		refusal = refused.Message
+		if _, err := tx.ExecContext(ctx, "ROLLBACK TO object_store"); err != nil {
+			return "", err
+		}
+	} else if err != nil {
+		return "", err
+	}
+	_, err = tx.ExecContext(ctx, "RELEASE object_store")
+	return refusal, err
+}
+
 const (
 	b2biJobSchema = `CREATE TABLE IF NOT EXISTS aws_b2bi_jobs(
 		region TEXT NOT NULL, job_id TEXT NOT NULL, transformer_id TEXT NOT NULL,

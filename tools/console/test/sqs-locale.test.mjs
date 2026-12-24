@@ -40,11 +40,21 @@ function withoutAttributeInspection(input){
  value=exactly(value,'<SpaceBetween size="m"><FormField label={t("Received message body","受信したメッセージ本文")}>','<FormField label={t("Received message body","受信したメッセージ本文")}>',1);
  return exactly(value,'</FormField><SQSMessageAttributes items={messageSelection[0].messageAttributes} t={t}/></SpaceBetween></Container>','</FormField></Container>',1);
 }
+// Undo the move of the two selectable tables to SelectableTable, which puts the
+// same two names on the Cloudscape Table.
+function withoutSelectableTable(input){
+ let tables=0;
+ const value=exactly(input,"import SelectableTable from './selectable-table.jsx';\n",'',1).replace(
+  /<SelectableTable label=\{(t\([^()]*\))\} rowName=\{item=>([^{}]*)\} (variant=[^>]*? selectedItems=\{\w+\}) (onSelectionChange=\{\(\{detail\}\)=>\w+\(detail\.selectedItems\)\})/g,
+  (_,label,name,before,change)=>{tables++;return `<Table ${before} selectionType="single" ${change} ariaLabels={{selectionGroupLabel:${label},itemSelectionLabel:(_,item)=>${name}}}`;});
+ assert.equal(tables,2);
+ return value;
+}
 function englishErasure(input){
  // Deliberately narrow source recognizer. It accepts our literal t(en,ja)
  // expressions only; unknown syntax fails instead of erasing arbitrary logic.
  assert.equal(hash(input.match(helperPattern)?.[0]||''),helperSHA);
- let value=withoutAttributeInspection(input).replace(helperPattern,'');
+ let value=withoutAttributeInspection(withoutSelectableTable(input)).replace(helperPattern,'');
  value=exactly(value,"import {useLocale} from './i18n.jsx';\n",'',1);
  value=exactly(value,' const {t}=useLocale();\n','',1);
  value=exactly(value,'const identifier=(value,t)=>','const identifier=value=>',1);
@@ -69,7 +79,7 @@ function pureExports(){
  // Only the exported pure presentation helpers are invoked. Components/hooks
  // are not rendered, and these stubs are not UI/native/backend evidence.
  new vm.Script(code,{filename:'sqs-presentation-only.js'}).runInNewContext({module,exports:module.exports,require(name){
-  assert.ok(name==='react'||name==='./i18n.jsx'||name.startsWith('@cloudscape-design/components/'));
+  assert.ok(name==='react'||name==='./i18n.jsx'||name==='./selectable-table.jsx'||name.startsWith('@cloudscape-design/components/'));
   return {};
  }},{timeout:1000});
  return module.exports;

@@ -19,6 +19,9 @@ type interactiveView struct {
 	Fingerprint, CertificateUntil, RunUntil         string
 	EmailClaim, ObjectClaim, TenantClaim, NameClaim string
 	Parallel                                        bool
+	// Name is the enterprise application of a directory-wide sign-in.
+	Name  string
+	Retry bool // the last code was wrong
 }
 
 func (f *Fixture) newInteractiveView(sp ServiceProvider, opts InteractiveOptions) *interactiveView {
@@ -50,19 +53,23 @@ func (f *Fixture) signInRefused(w http.ResponseWriter) {
 }
 
 func (f *Fixture) interactivePage(w http.ResponseWriter, page, flow string, status int) {
+	writeInteractivePage(w, f.view, f.origin, page, flow, status)
+}
+
+func writeInteractivePage(w http.ResponseWriter, view *interactiveView, origin, page, flow string, status int) {
 	nonce := randomOpaque()
 	var buf bytes.Buffer
 	err := interactiveTemplate.Execute(&buf, struct {
 		*interactiveView
 		Page, Flow, Nonce string
-	}{f.view, page, flow, nonce})
+	}{view, page, flow, nonce})
 	if err != nil {
 		refused(w, http.StatusInternalServerError)
 		return
 	}
 	h := w.Header()
 	if page == "login" {
-		securityHeaders(h, f.origin)
+		securityHeaders(h, origin)
 		h.Set("Referrer-Policy", "origin")
 	}
 	h.Set("Content-Security-Policy", h.Get("Content-Security-Policy")+"; style-src 'nonce-"+nonce+"'")

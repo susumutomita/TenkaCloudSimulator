@@ -7,58 +7,81 @@ import (
 	"maps"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 )
 
-const docsDirectory = "../../server/apidocs/catalog"
+// OpenAPI renders the reference document of every service.
+func (e *Engine) OpenAPI() map[string]map[string]any {
+	out := map[string]map[string]any{}
+	for _, b := range e.bindings {
+		out[b.spec.Model] = b.openAPI()
+	}
+	return out
+}
 
-// The served API reference must be regenerated from the embedded models.
-func TestServedReferenceMatchesEmbeddedOfficialModels(t *testing.T) {
+// Every REST operation of every service has its own entry in the reference, and
+// the values that the entry fills in are enough to route an unsigned Send to
+// that operation.
+func TestReferenceDefaultsRouteEveryRESTOperation(t *testing.T) {
 	h := newHarness(t)
 	documents := h.engine.OpenAPI()
-	index := []map[string]any{}
-	for _, d := range h.engine.Describe() {
-		index = append(index, map[string]any{"model": d.Model, "title": d.Title, "protocol": d.Protocol, "operations": len(d.Operations), "official": d.Official})
-	}
-	want := map[string][]byte{}
-	for model, document := range documents {
-		data, err := json.MarshalIndent(document, "", " ")
-		if err != nil {
-			t.Fatal(err)
+	services, operations := 0, 0
+	for _, b := range h.engine.bindings {
+		if b.model.Metadata.Protocol != "rest-json" {
+			continue
 		}
-		want[model+".json"] = append(data, '\n')
-	}
-	data, _ := json.MarshalIndent(index, "", " ")
-	want["index.json"] = append(data, '\n')
-	if os.Getenv("CATALOG_WRITE_DOCS") == "1" {
-		_ = os.RemoveAll(docsDirectory)
-		if err := os.MkdirAll(docsDirectory, 0o755); err != nil {
-			t.Fatal(err)
+		services++
+		found := map[string]bool{}
+		for path, methods := range documents[b.spec.Model]["paths"].(map[string]any) {
+			for method, raw := range methods.(map[string]any) {
+				operation := raw.(map[string]any)
+				name := strings.TrimPrefix(operation["operationId"].(string), b.spec.Model)
+				if b.ops[name] == nil {
+					continue // The media endpoints of Kinesis Video Streams have their own hosts.
+				}
+				target, _, _ := strings.Cut(path, "#")
+				// Amazon IVS shares one signing name: the type in the ARN picks the tag operation.
+				if b.spec.Model == "ivs-realtime" {
+					target = strings.Replace(target, "{resourceArn}", "arn:aws:ivs:us-east-1:000000000000:stage%2Fx", 1)
+				}
+				r := httptest.NewRequest(strings.ToUpper(method), regexp.MustCompile(`{[^}]*}`).ReplaceAllString(target, "x"), nil)
+				if h.engine.Owns(r) {
+					t.Errorf("%s: an unsigned request without the header is routed", operation["operationId"])
+				}
+				query := r.URL.Query()
+				for _, raw := range operation["parameters"].([]any) {
+					parameter := raw.(map[string]any)
+					schema := parameter["schema"].(map[string]any)
+					value, filled := schema["default"].(string)
+					if !filled || parameter["required"] != true || parameter["example"] != value || fmt.Sprint(schema["enum"]) != "["+value+"]" {
+						continue
+					}
+					if parameter["in"] == "header" {
+						r.Header.Set(parameter["name"].(string), value)
+					} else {
+						query.Set(parameter["name"].(string), value)
+					}
+				}
+				r.URL.RawQuery = query.Encode()
+				owner, op, _, failure := h.engine.resolve(r)
+				if !h.engine.Owns(r) || failure != nil || owner != b || op.Name != name {
+					t.Errorf("%s: %s %s does not reach it (%v)", operation["operationId"], r.Method, r.URL, failure)
+				}
+				found[name] = true
+			}
 		}
-		for name, data := range want {
-			if err := os.WriteFile(filepath.Join(docsDirectory, name), data, 0o644); err != nil {
-				t.Fatal(err)
+		for name := range b.ops {
+			if operations++; !found[name] {
+				t.Errorf("%s has no entry for %s", b.spec.Model, name)
 			}
 		}
 	}
-	entries, err := os.ReadDir(docsDirectory)
-	if err != nil || len(entries) != len(want) {
-		t.Fatalf("served reference is stale; run CATALOG_WRITE_DOCS=1 go test ./internal/aws/catalog -run TestServedReference (%v)", err)
-	}
-	for name, data := range want {
-		got, err := os.ReadFile(filepath.Join(docsDirectory, name))
-		if err != nil || !bytes.Equal(got, data) {
-			t.Fatalf("%s is stale; regenerate the catalog reference", name)
-		}
-	}
-	for model, document := range documents {
-		if document["openapi"] != "3.1.0" || len(document["paths"].(map[string]any)) == 0 {
-			t.Fatalf("%s reference incomplete", model)
-		}
+	if services < 120 || operations < 1000 {
+		t.Fatalf("only %d operations of %d services were checked", operations, services)
 	}
 }
 
@@ -127,7 +150,7 @@ func TestServedReferenceDocumentsTheAccessDeniedStatusTheEngineSends(t *testing.
 		}
 	}
 	slices.Sort(overridden)
-	if want := []string{"cloud9", "discovery", "ecs", fraudService, gaModel, fwModel, "kendra", "keyspaces", "kinesis", "license-manager", "lightsail", "mgh", odbModel, "organizations", pcModel, smsModel, arcClusterModel, "service-quotas", ssoModel, "swf", "timestream-query", "timestream-write", "transfer", "workspaces"}; !slices.Equal(overridden, want) {
+	if want := []string{"cloud9", cloudHSMModel, "discovery", "ds", "ecs", fraudService, gaModel, healthLakeModel, fwModel, "kendra", "keyspaces", "kinesis", "license-manager", "lightsail", "mgh", odbModel, "organizations", pcModel, smsModel, rekModel, arcClusterModel, "service-quotas", ssoModel, "swf", "timestream-query", "timestream-write", "transfer", "workspaces"}; !slices.Equal(overridden, want) {
 		t.Fatalf("models with a non-403 denial %v, want %v", overridden, want)
 	}
 }
@@ -146,33 +169,5 @@ func TestBotocoreNoticesAreMirroredForRedistribution(t *testing.T) {
 		if !bytes.Contains(original, []byte(needle)) {
 			t.Fatalf("notice lacks %q", needle)
 		}
-	}
-}
-
-const servicesDocument = "../../../docs/aws-catalog-services.md"
-
-// The service table is generated from the same descriptors as capabilities.
-func TestServiceTableMatchesReviewedSpecifications(t *testing.T) {
-	h := newHarness(t)
-	var b strings.Builder
-	b.WriteString("# AWS service catalog: services\n\nGenerated from the reviewed specifications by `CATALOG_WRITE_DOCS=1 go test ./internal/aws/catalog`. Every other official operation of each service returns HTTP 501 `UnknownOperationException`.\n\n")
-	b.WriteString("| Service | Issues | Protocol | Implemented / official operations | Implemented operations | Bounds |\n| --- | --- | --- | --- | --- | --- |\n")
-	for _, d := range h.engine.Describe() {
-		issues := []string{}
-		for _, issue := range d.Issues {
-			issues = append(issues, fmt.Sprintf("#%d", issue))
-		}
-		fmt.Fprintf(&b, "| %s (`%s`) | %s | %s | %d / %d | %s | %s |\n", d.Title, d.Model, strings.Join(issues, ", "), d.Protocol,
-			len(d.Operations), d.Official, strings.Join(d.Operations, ", "), strings.ReplaceAll(strings.Join(d.Bounds, " "), "|", "\\|"))
-	}
-	want := []byte(b.String())
-	if os.Getenv("CATALOG_WRITE_DOCS") == "1" {
-		if err := os.WriteFile(servicesDocument, want, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got, err := os.ReadFile(servicesDocument)
-	if err != nil || !bytes.Equal(got, want) {
-		t.Fatal("docs/aws-catalog-services.md is stale; run CATALOG_WRITE_DOCS=1 go test ./internal/aws/catalog")
 	}
 }

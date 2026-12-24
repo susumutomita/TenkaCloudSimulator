@@ -8,7 +8,7 @@ import Input from '@cloudscape-design/components/input';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {MedicalJobsView, formatTime, medicalJobTypes, validBucket, validJobName, validKey, validRole} from './comprehendmedical-jobs.mjs';
 
 const empty = {inputBucket: '', inputKey: '', outputBucket: '', outputKey: '', roleArn: '', name: ''};
@@ -33,16 +33,17 @@ export default function ComprehendMedicalJobs({region, request, t}) {
   const selected = state.jobs?.find(job => job.JobId === state.jobId);
   const detail = state.detail;
   return <SpaceBetween size="l">
-    <Alert type="info">{t('The simulator has no clinical language model. Every started job is recorded as FAILED with the reason, nothing is read from or written to S3, stopping is refused because no job is in progress, and DetectEntitiesV2, DetectPHI and the Infer operations are not served.',
-      'シミュレーターには臨床言語モデルがありません。開始したジョブは理由付きで FAILED として記録され、S3 の読み書きは行われません。実行中のジョブがないため停止は拒否され、DetectEntitiesV2、DetectPHI と Infer 系の操作は提供されません。')}</Alert>
+    <Alert type="info">{t('Use synthetic text only. DetectPHI and PHIDetection jobs find protected health information that has a written form, such as a date or a labelled identifier, with the simulator\'s own rules. They miss most names and are no de-identification tool. No clinical language model exists: a job of any other type is recorded as FAILED with the reason, and DetectEntitiesV2 and the Infer operations are not served. A job has ended when its start answers, so stopping is refused.',
+      '合成した文章だけを使ってください。DetectPHI と PHIDetection ジョブは、日付やラベル付きの ID のように書式で見分けられる保護対象保健情報を、シミュレーター独自の規則で見つけます。多くの名前は見つからず、匿名化には使えません。臨床言語モデルはないため、ほかの種類のジョブは理由付きで FAILED として記録され、DetectEntitiesV2 と Infer 系の操作は提供されません。ジョブは開始の応答までに終わるため、停止は拒否されます。')}</Alert>
     <Container header={<Header variant="h2" counter={state.jobs ? '(' + state.jobs.length + ')' : undefined}>{t('Analysis jobs', '分析ジョブ')}</Header>}>
       <SpaceBetween size="m">
         <FormField label={t('Job type', 'ジョブの種類')}>
           <Select selectedOption={{value: state.type, label: state.type}} options={medicalJobTypes.map(value => ({value, label: value}))}
             onChange={e => view.current.selectType(e.detail.selectedOption.value)}/></FormField>
         {state.listError && <Alert type="error">{state.listError}</Alert>}
-        <Table items={state.jobs || []} loading={state.jobs === null} trackBy="JobId" variant="embedded"
-          selectionType="single" selectedItems={selected ? [selected] : []} onSelectionChange={e => view.current.selectJob(e.detail.selectedItems[0].JobId)}
+        <SelectableTable label={t('Analysis jobs', '分析ジョブ')} rowName={job => (job.JobName ?? '') + ' ' + job.JobId}
+          items={state.jobs || []} loading={state.jobs === null} trackBy="JobId" variant="embedded"
+          selectedItems={selected ? [selected] : []} onSelectionChange={e => view.current.selectJob(e.detail.selectedItems[0].JobId)}
           empty={t('No jobs', 'ジョブはありません')}
           columnDefinitions={[{id: 'id', header: t('Job ID', 'ジョブ ID'), minWidth: 280, cell: job => job.JobId},
             {id: 'name', header: t('Name', '名前'), minWidth: 140, cell: job => job.JobName ?? '-'},
@@ -58,6 +59,8 @@ export default function ComprehendMedicalJobs({region, request, t}) {
         {label: t('Ended', '終了日時'), value: formatTime(detail.EndTime)},
         {label: t('Input', '入力'), value: 's3://' + detail.InputDataConfig?.S3Bucket + '/' + (detail.InputDataConfig?.S3Key ?? '')},
         {label: t('Output', '出力'), value: 's3://' + detail.OutputDataConfig?.S3Bucket + '/' + (detail.OutputDataConfig?.S3Key ?? '')},
+        ...(detail.ManifestFilePath ? [{label: t('Manifest', 'マニフェスト'), value: detail.ManifestFilePath}] : []),
+        ...(detail.ModelVersion ? [{label: t('Rules', '規則'), value: detail.ModelVersion}] : []),
         {label: t('Data access role', 'データアクセスロール'), value: detail.DataAccessRoleArn},
         {label: t('Language', '言語'), value: detail.LanguageCode}]}/> : t('Loading', '読み込み中')}
     </Container>}

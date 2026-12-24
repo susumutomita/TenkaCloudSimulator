@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 )
@@ -22,26 +23,31 @@ func (q *request) amControlSetARN(assessment, set string) string {
 type amFolder struct {
 	seq, created                                    int64
 	id, assessment, set, control, name, day, author string
-	total, selected                                 int
+	total, collected, selected                      int
 }
 
 const amFolderColumns = `f.seq, f.id, f.assessment, f.control_set, f.control, f.control_name, f.day, f.created_ms, f.author,
  (SELECT count(*) FROM aws_auditmanager_evidence e WHERE e.folder=f.id),
+ (SELECT count(e.event) FROM aws_auditmanager_evidence e WHERE e.folder=f.id),
  (SELECT COALESCE(sum(e.selected),0) FROM aws_auditmanager_evidence e WHERE e.folder=f.id)`
 
 func amScanFolder(s scanner) (amFolder, error) {
 	var f amFolder
-	err := s.Scan(&f.seq, &f.id, &f.assessment, &f.set, &f.control, &f.name, &f.day, &f.created, &f.author, &f.total, &f.selected)
+	err := s.Scan(&f.seq, &f.id, &f.assessment, &f.set, &f.control, &f.name, &f.day, &f.created, &f.author, &f.total, &f.collected, &f.selected)
 	return f, err
 }
 
-// view lists the members the simulator can state for a folder of manual
-// evidence. Counts of automated evidence types are zero because none is collected.
+// view lists the members the simulator can state for a folder. Collected
+// evidence is always user activity; no other automated type is collected.
 func (f amFolder) view(assessmentID string) map[string]any {
-	return map[string]any{"id": f.id, "name": f.day, "date": amStamp(f.created), "assessmentId": assessmentID, "controlSetId": f.set,
-		"controlId": f.control, "controlName": f.name, "author": f.author, "totalEvidence": f.total, "assessmentReportSelectionCount": f.selected,
-		"evidenceByTypeManualCount": f.total, "evidenceByTypeConfigurationDataCount": 0, "evidenceByTypeComplianceCheckCount": 0,
-		"evidenceByTypeComplianceCheckIssuesCount": 0, "evidenceByTypeUserActivityCount": 0}
+	view := map[string]any{"id": f.id, "name": f.day, "date": amStamp(f.created), "assessmentId": assessmentID, "controlSetId": f.set,
+		"controlId": f.control, "controlName": f.name, "totalEvidence": f.total, "assessmentReportSelectionCount": f.selected,
+		"evidenceByTypeManualCount": f.total - f.collected, "evidenceByTypeConfigurationDataCount": 0, "evidenceByTypeComplianceCheckCount": 0,
+		"evidenceByTypeComplianceCheckIssuesCount": 0, "evidenceByTypeUserActivityCount": f.collected}
+	if f.author != "" {
+		view["author"] = f.author
+	}
+	return view
 }
 
 // amFindFolder resolves a folder of one assessment by the folder's own ID.
@@ -120,7 +126,7 @@ func amImportEvidence(q *request) (map[string]any, error) {
 		}
 		var today int
 		if err := tx.QueryRowContext(q.ctx, `SELECT count(*) FROM aws_auditmanager_evidence e JOIN aws_auditmanager_folders f ON f.id=e.folder
-			WHERE f.assessment=? AND f.control_set=? AND f.control=? AND f.day=?`, arn, set, control, day).Scan(&today); err != nil {
+			WHERE f.assessment=? AND f.control_set=? AND f.control=? AND f.day=? AND e.event IS NULL`, arn, set, control, day).Scan(&today); err != nil {
 			return err
 		}
 		if today+len(items) > amDailyEvidence {
@@ -139,15 +145,8 @@ func amImportEvidence(q *request) (map[string]any, error) {
 				return err
 			}
 		}
-		folder, err := newID("uuid", "")
+		folder, err := q.amFolder(tx, amTarget{arn, set, control, amText(found["name"])}, now, q.principal)
 		if err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(q.ctx, `INSERT INTO aws_auditmanager_folders(id, assessment, control_set, control, control_name, day, created_ms, author)
-			VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(assessment, control_set, control, day) DO NOTHING`, folder, arn, set, control, amText(found["name"]), day, now.UnixMilli(), q.principal); err != nil {
-			return err
-		}
-		if err := tx.QueryRowContext(q.ctx, "SELECT id FROM aws_auditmanager_folders WHERE assessment=? AND control_set=? AND control=? AND day=?", arn, set, control, day).Scan(&folder); err != nil {
 			return err
 		}
 		for _, item := range items {
@@ -159,8 +158,8 @@ func amImportEvidence(q *request) (map[string]any, error) {
 				return err
 			}
 		}
-		var used int64
-		if err := tx.QueryRowContext(q.ctx, "SELECT COALESCE(sum(length(CAST(value AS BLOB))),0) FROM aws_auditmanager_evidence").Scan(&used); err != nil {
+		used, err := q.amStoredBytes(tx, false)
+		if err != nil {
 			return err
 		}
 		if used > amEvidenceBytes {
@@ -264,29 +263,78 @@ func amGetFolder(q *request) (map[string]any, error) {
 	return q.amAnswer(map[string]any{"evidenceFolder": f.view(amText(q.input["assessmentId"]))})
 }
 
-const amEvidenceColumns = "e.seq, e.id, e.folder, e.time_ms, e.kind, e.value, e.selected"
+// amEvidence is one stored piece of evidence. event is the ID of the CloudTrail
+// event it was collected from, whose record is the value; manual evidence has none.
+type amEvidence struct {
+	seq, at                 int64
+	id, folder, kind, value string
+	selected                bool
+	event                   sql.NullString
+}
 
-// amEvidenceView is one piece of manual evidence. AWS does not document where
-// GetEvidence returns the text or the S3 URI of manual evidence; the simulator
-// returns it as the value of the one included resource.
+const amEvidenceColumns = "e.seq, e.id, e.folder, e.time_ms, e.kind, e.value, e.selected, e.event"
+
+func (e *amEvidence) columns() []any {
+	return []any{&e.seq, &e.id, &e.folder, &e.at, &e.kind, &e.value, &e.selected, &e.event}
+}
+
+// describe returns the members GetEvidence and the assessment report share,
+// and the event of collected evidence.
+func (e *amEvidence) describe(account string) (members, event map[string]any, err error) {
+	members = map[string]any{"id": e.id, "time": amStamp(e.at), "awsAccountId": account, "dataSource": "Manual", "evidenceByType": "Manual"}
+	if !e.event.Valid {
+		return members, nil, nil
+	}
+	if err := json.Unmarshal([]byte(e.value), &event); err != nil {
+		return nil, nil, err
+	}
+	members["dataSource"], members["evidenceByType"] = "AWS CloudTrail", "User activity"
+	members["eventSource"], members["eventName"] = event["eventSource"], event["eventName"]
+	return members, event, nil
+}
+
+// Bounds of Resource.value and of an evidence attribute value in the model.
+const amResourceValue, amAttributeValue = 2048, 200
+
+// amEvidenceView is one piece of evidence. AWS does not document where
+// GetEvidence returns the text or the S3 URI of manual evidence or the source
+// event of user activity; the simulator returns it as the value of the one
+// included resource, and the members that identify an event as attributes.
 func (q *request) amEvidenceView(s scanner) (int64, map[string]any, error) {
-	var seq, at int64
-	var id, folder, kind, value string
-	var selected bool
-	if err := s.Scan(&seq, &id, &folder, &at, &kind, &value, &selected); err != nil {
+	var e amEvidence
+	if err := s.Scan(e.columns()...); err != nil {
 		return 0, nil, err
 	}
-	resource := map[string]any{"value": value}
-	if kind == "s3" {
-		bucket, key, _ := amS3(value)
+	view, event, err := e.describe(q.e.cfg.Account)
+	if err != nil {
+		return 0, nil, err
+	}
+	view["evidenceFolderId"], view["evidenceAwsAccountId"], view["assessmentReportSelection"] = e.folder, q.e.cfg.Account, "No"
+	if e.selected {
+		view["assessmentReportSelection"] = "Yes"
+	}
+	resource := map[string]any{"value": e.value}
+	if e.kind == "s3" {
+		bucket, key, _ := amS3(e.value)
 		resource["arn"] = "arn:aws:s3:::" + bucket + "/" + key
 	}
-	selection := "No"
-	if selected {
-		selection = "Yes"
+	view["resourcesIncluded"] = []any{resource}
+	if event != nil {
+		if len(e.value) > amResourceValue {
+			view["resourcesIncluded"] = []any{}
+		}
+		attributes := map[string]any{"userName": amMap(event["userIdentity"])["userName"]}
+		for _, name := range []string{"eventID", "eventTime", "awsRegion", "sourceIPAddress", "requestID", "errorCode"} {
+			attributes[name] = event[name]
+		}
+		for name, value := range attributes {
+			if text := amText(value); text == "" || len(text) > amAttributeValue {
+				delete(attributes, name)
+			}
+		}
+		view["attributes"] = attributes
 	}
-	return seq, map[string]any{"id": id, "evidenceFolderId": folder, "time": amStamp(at), "dataSource": "Manual", "evidenceByType": "Manual",
-		"evidenceAwsAccountId": q.e.cfg.Account, "awsAccountId": q.e.cfg.Account, "resourcesIncluded": []any{resource}, "assessmentReportSelection": selection}, nil
+	return e.seq, view, nil
 }
 
 func amEvidenceByFolder(q *request) (map[string]any, error) {

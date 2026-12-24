@@ -1,6 +1,7 @@
 """Run the module's complete race/coverage sweep within Go's package deadlines."""
 
 import json
+import os
 from pathlib import Path
 import re
 import shlex
@@ -9,21 +10,60 @@ import sys
 from tempfile import TemporaryDirectory
 
 FLAGS = ('test', '-p', '1', '-race', '-coverpkg=./...')
-PARTS = 3  # Same server partition count as the hosted race matrix.
+SERVER_PARTS = 4
+CATALOG_PARTS = 6
+AWS_PARTS = 3
+STATE_SWEEP = 'TestCompositionRefusesStateWithForeignObjectsInPlaceOfTables'
 SERVER = './internal/server'
 CATALOG = './internal/aws/catalog'
+AWS = './internal/aws'
+SPLITS = (
+    ('server', SERVER, SERVER_PARTS, '15m'),
+    ('catalog', CATALOG, CATALOG_PARTS, '15m'),
+    ('aws', AWS, AWS_PARTS, '10m'),
+)
 NAME = re.compile(r'(?:Test|Example|Fuzz)\w*')
 
 
-def listed_tests(output):
+def listed_tests(output, parts=SERVER_PARTS):
     tests = sorted(line for line in output.splitlines() if NAME.fullmatch(line))
-    if len(tests) < PARTS or len(tests) != len(set(tests)):
-        raise ValueError('server test inventory is empty, incomplete, or duplicated')
+    if len(tests) < parts or len(tests) != len(set(tests)):
+        raise ValueError('test inventory is empty, incomplete, or duplicated')
     return tests
 
 
-def run_partition(command, expected, package):
-    ran, passed = [], []
+def partitions(target, inventory, parts):
+    # Each state sweep can consume most of a package deadline on its own.
+    # Separate them before striping so new tests cannot shift heavy cases together.
+    sweeps, regular = [], []
+    for name in inventory:
+        if target == SERVER and name.startswith(STATE_SWEEP):
+            sweeps.append([name])
+        else:
+            regular.append(name)
+    return sweeps + [regular[i::parts] for i in range(min(parts, len(regular)))]
+
+
+# These external integrations were opt-in when AWS ran in the unsplit go
+# test invocation. Keep running the tests themselves and accounting for
+# their actual events, including when a partial configuration must fail.
+PG_INPUTS = ('TCSIM_PG_TEST_BUNDLE', 'TCSIM_PG_TEST_PIN')
+AWS_OPT_INS = {
+    'TestDynamoDBSemanticSizeSDKHTTP': ('DYNAMODB_SIZE_SDK_PYTHON',),
+    'TestEC2NetworkACLAssociationSDKLoopback': ('TCSIM_TEST_BOTO3_PYTHONPATH',),
+    'TestPrivatePostgresGuestAndOwnedDatabase': PG_INPUTS,
+    'TestRDSOwnedPrivatePostgresQuery': PG_INPUTS,
+}
+
+
+def inactive_opt_ins(target, env):
+    if target != AWS:
+        return set()
+    return {name for name, inputs in AWS_OPT_INS.items() if not any(env.get(key) for key in inputs)}
+
+
+def run_partition(command, expected, package, inactive=()):
+    ran, passed, skipped = [], [], []
     with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as child:
         for line in child.stdout:
             try:
@@ -42,23 +82,31 @@ def run_partition(command, expected, package):
                 ran.append(test)
             if event.get('Action') == 'pass':
                 passed.append(test)
+            if event.get('Action') == 'skip':
+                skipped.append(test)
         if child.wait():
             raise subprocess.CalledProcessError(child.returncode, command)
-    if sorted(ran) != expected or sorted(passed) != expected:
-        raise ValueError(f'server test partition did not pass exactly its inventory: {expected}')
+    if set(skipped).difference(inactive):
+        raise ValueError(f'unexpected skipped tests: {skipped}')
+    if skipped:
+        print(f'Optional integrations not configured (skipped): {skipped}', flush=True)
+    if sorted(ran) != expected or sorted(passed + skipped) != expected:
+        raise ValueError(f'test partition did not pass exactly its inventory: {expected}')
 
 
 def run(go, output, scratch):
     head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
-    server, = subprocess.check_output([*go, 'list', SERVER], text=True).split()
-    catalog, = subprocess.check_output([*go, 'list', CATALOG], text=True).split()
+    split_packages = {}
+    for _, target, _, _ in SPLITS:
+        package, = subprocess.check_output([*go, 'list', target], text=True).split()
+        split_packages[target] = package
     packages = subprocess.check_output([*go, 'list', './...'], text=True).split()
-    rest = [package for package in packages if package not in (server, catalog)]
-    if server == catalog or len(rest) != len(packages) - 2 or not rest:
-        raise ValueError('expected distinct server and AWS catalog packages in the module')
+    selected = set(split_packages.values())
+    rest = [package for package in packages if package not in selected]
+    if len(selected) != len(SPLITS) or len(rest) != len(packages) - len(SPLITS) or not rest:
+        raise ValueError('expected distinct split packages in the module')
     expected = scratch / 'packages.txt'
     expected.write_text('\n'.join(packages) + '\n')
-    inventory = listed_tests(subprocess.check_output([*go, *FLAGS, '-list', '.*', SERVER], text=True))
     manifests = []
 
     def manifest(name, packages, profile, part=None):
@@ -69,20 +117,20 @@ def run(go, output, scratch):
         path.write_text(json.dumps(data))
         manifests.append(str(path))
 
-    for index in range(PARTS):
-        tests = inventory[index::PARTS]
-        profile = scratch / f'server-{index}.out'
-        selector = '^(' + '|'.join(map(re.escape, tests)) + ')$'
-        print(f'Server test partition {index + 1}/{PARTS}: {len(tests)} tests', flush=True)
-        run_partition([*go, *FLAGS, '-timeout=15m', '-count=1', '-json',
-                       f'-coverprofile={profile}', '-run', selector, SERVER], tests, server)
-        manifest(f'server-{index}', [server], profile,
-                 {'index': index, 'count': PARTS, 'listed': inventory, 'tests': tests})
-
-    # Hosted CI already runs this catalog package with a 15-minute limit.
-    profile = scratch / 'catalog.out'
-    subprocess.run([*go, *FLAGS, '-timeout=15m', '-count=1', f'-coverprofile={profile}', CATALOG], check=True)
-    manifest('catalog', [catalog], profile)
+    for label, target, parts, deadline in SPLITS:
+        package = split_packages[target]
+        inventory = listed_tests(subprocess.check_output([*go, *FLAGS, '-list', '.*', target], text=True), parts)
+        groups = partitions(target, inventory, parts)
+        parts = len(groups)
+        for index, tests in enumerate(groups):
+            profile = scratch / f'{label}-{index}.out'
+            selector = '^(' + '|'.join(map(re.escape, tests)) + ')$'
+            print(f'{label} test partition {index + 1}/{parts}: {len(tests)} tests', flush=True)
+            run_partition([*go, *FLAGS, f'-timeout={deadline}', '-count=1', '-json',
+                           f'-coverprofile={profile}', '-run', selector, target], tests, package,
+                          inactive_opt_ins(target, os.environ))
+            manifest(f'{label}-{index}', [package], profile,
+                     {'index': index, 'count': parts, 'listed': inventory, 'tests': tests})
 
     profile = scratch / 'rest.out'
     subprocess.run([*go, *FLAGS, '-count=1', f'-coverprofile={profile}', *rest], check=True)

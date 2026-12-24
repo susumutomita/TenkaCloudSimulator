@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from botocore.exceptions import ClientError
 from playwright.sync_api import expect, sync_playwright
 from aws_catalog import Team
+from scalar_reference import Reference
 
 ARN = 'arn:aws:iot:us-east-1:000000000000:'
 
@@ -75,15 +76,24 @@ def main():
             refused(lambda: iot.cancel_job_execution(jobId='sdk-job', thingName='pump-1'), 'InvalidStateTransitionException')
             assert iot.describe_job(jobId='sdk-job')['job']['status'] == 'IN_PROGRESS'
 
+            with Reference(team, pw) as reference:
+                seen = reference.rest('iot', 'DescribeJob', 'GET', '/jobs/{jobId}', {'jobId': 'sdk-job'})['job']
+                assert (seen['jobId'], seen['status'], seen['jobProcessDetails']['numberOfSucceededThings']) == ('sdk-job', 'IN_PROGRESS', 1), seen
+                seen = reference.rest('iot-jobs-data', 'DescribeJobExecution', 'GET', '/things/{thingName}/jobs/{jobId}',
+                                      {'jobId': 'sdk-job', 'thingName': 'pump-1'})['execution']
+                assert (seen['thingName'], seen['status'], seen['versionNumber']) == ('pump-1', 'SUCCEEDED', 3), seen
+
             browser, page, outside, errors = console(pw, team)
             page.get_by_role('row', name=re.compile('sdk-job')).get_by_role('radio').click()
-            expect(page.get_by_role('cell', name='pump-2', exact=True)).to_be_visible()
-            expect(page.get_by_role('cell', name='SUCCEEDED', exact=True)).to_be_visible()
+            # The resource table of the page lists the same things.
+            executions = page.get_by_role('table', name=re.compile('^Executions'))
+            expect(executions.get_by_role('cell', name='pump-2', exact=True)).to_be_visible()
+            expect(executions.get_by_role('cell', name='SUCCEEDED', exact=True)).to_be_visible()
             page.get_by_label('Job ID').fill('console-job')
             page.get_by_label('Targets').fill('pump-3\ngroup:line-a')
             page.get_by_role('button', name='Create job', exact=True).click()
             expect(page.get_by_text('Job created: console-job')).to_be_visible()
-            expect(page.get_by_role('cell', name='pump-3', exact=True)).to_be_visible()
+            expect(executions.get_by_role('cell', name='pump-3', exact=True)).to_be_visible()
             page.get_by_role('button', name='Cancel job', exact=True).click()
             expect(page.get_by_text('Job canceled: console-job')).to_be_visible()
             job = iot.describe_job(jobId='console-job')['job']
