@@ -81,7 +81,7 @@ These are limits of the simulator, and `hello` tells drivers the first three:
 | Documents of a cluster, with the keys of unique indexes and 64 bytes for each key | 10,000 and 16 MiB |
 | Documents of all clusters | 40,000 and 64 MiB |
 | Collections of a cluster | 200, with 1,000 indexes in all of at most 4,096 bytes each |
-| Open cursors | 30 for a cluster, 32 MiB for all clusters, closed after 10 minutes without use or at a restart |
+| Open cursors | 30 for a cluster, 32 MiB for all clusters, closed after 10 minutes without use or at a restart; those of a cluster that was deleted or stopped do not count |
 | Documents between two stages of an aggregation | 16 MiB |
 | Reply | 3 MiB of documents (a cursor has the rest), and as much for `distinct` |
 | Work of a command | 64 MiB of documents and fields to read or compare, where each document counts 500 bytes more and each element of a computed list 32, and 2 seconds |

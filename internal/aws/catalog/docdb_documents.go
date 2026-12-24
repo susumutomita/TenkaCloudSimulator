@@ -1409,6 +1409,7 @@ func docdbDropIndexes(t *docdbTx, f *docdbFields) (bsonD, error) {
 // docdbCursor holds the documents that a client did not fetch yet.
 type docdbCursor struct {
 	owner     int64
+	port      string // where clients can read it, while that is open
 	principal string
 	ns        string
 	left      []bsonRaw
@@ -1417,7 +1418,7 @@ type docdbCursor struct {
 
 // cursor replies with the first documents, and keeps the others for getMore.
 func (t *docdbTx) cursor(ns string, documents []bsonRaw, batch int64, single bool) (bsonD, error) {
-	cursor := &docdbCursor{owner: t.cluster.Seq, principal: t.c.identity.Principal, ns: ns, left: documents}
+	cursor := &docdbCursor{owner: t.cluster.Seq, port: t.c.target.id, principal: t.c.identity.Principal, ns: ns, left: documents}
 	first := cursor.take(batch)
 	cursor.left = documents[len(first):]
 	id := int64(0)
@@ -1429,7 +1430,8 @@ func (t *docdbTx) cursor(ns string, documents []bsonRaw, batch int64, single boo
 		}
 		cursor.used = t.c.e.cfg.Now()
 		for id, held := range shared.cursors {
-			if cursor.used.Sub(held.used) > docdbCursorIdle {
+			// Nobody can read or close those of a cluster that was deleted or stopped.
+			if _, served := t.c.e.cfg.Ports.endpoint(held.port); !served || cursor.used.Sub(held.used) > docdbCursorIdle {
 				shared.forget(id)
 			} else if held.owner == cursor.owner {
 				open++

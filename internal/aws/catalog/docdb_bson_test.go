@@ -137,6 +137,15 @@ func TestDocumentDBBoundsWaitsMessagesCursorsAndStatements(t *testing.T) {
 	if now = now.Add(time.Second); tx.open(1) != nil {
 		t.Fatal("a cursor does not end")
 	}
+	// Those of a deleted or stopped cluster, whose port is closed, make room for others.
+	ports.open = map[string]*localPort{"here": {}}
+	s.c.target.id = "here"
+	left := []bsonRaw{make(bsonRaw, docdbCursorBytes/2-docdbHeldEach)}
+	e.docdb.cursors = map[int64]*docdbCursor{1: {port: "here", used: now, left: left}, 2: {port: "gone", used: now, left: left}}
+	e.docdb.held = docdbCursorBytes
+	if _, err := tx.cursor("shop.c", []bsonRaw{{}, {}}, 1, false); err != nil || e.docdb.cursors[1] == nil || e.docdb.held != docdbCursorBytes/2 {
+		t.Fatal("the cursors of a deleted cluster:", err, e.docdb.held)
+	}
 
 	db, err := sql.Open("sqlite3", "file::memory:")
 	if err != nil {
