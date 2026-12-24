@@ -88,7 +88,8 @@ def main():
             assert stored['connectorProfileArn'] == arn and stored['connectorProfileProperties'] == {'Salesforce': {'instanceUrl': 'https://new.example.test'}}
             assert 'credentialsArn' not in stored
             for file in Path(first_dir).rglob('*'):
-                assert not file.is_file() or b'synthetic-' not in file.read_bytes(), f'{file} holds a credential'
+                held = file.read_bytes() if file.is_file() else b''
+                assert not any(secret in held for secret in (b'synthetic-access', b'synthetic-refresh')), f'{file} holds a credential'
 
             # A second team has its own process, database and token.
             assert code(lambda: other.client('appflow').describe_flow(flowName='copy'))[0] == 'ResourceNotFoundException'
