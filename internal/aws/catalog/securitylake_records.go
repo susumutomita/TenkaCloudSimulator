@@ -301,7 +301,8 @@ func slAPIActivity(record, resources string, at time.Time) ([]byte, error) {
 }
 
 // slNotify sends the documented object notification to the queue of every
-// subscriber of the source. A queue that is full or was deleted misses it.
+// subscriber of the source. A queue that is full or was deleted misses it, and
+// another queue that has the name of a deleted one gets nothing.
 func (q *request) slNotify(tx *sql.Tx, bucketARN, key string, data []byte, at time.Time) error {
 	subscribers, err := q.slDataSubscribers(tx, q.region)
 	if err != nil || q.e.cfg.EventQueueSend == nil {
@@ -320,6 +321,11 @@ func (q *request) slNotify(tx *sql.Tx, bucketARN, key string, data []byte, at ti
 			return source["sourceName"] == slTrailSource && slSourceVersion(slString(source["sourceVersion"])) == slRecordVersion
 		})
 		if !wanted || sub.document["subscriberEndpoint"] == nil {
+			continue
+		}
+		if stands, err := q.e.cfg.SecurityLake.QueueStands(q.ctx, tx, q.region, slQueueName(sub.id), slString(sub.document[slQueueMade])); err != nil {
+			return err
+		} else if !stands {
 			continue
 		}
 		var lost *EventDeliveryFailure

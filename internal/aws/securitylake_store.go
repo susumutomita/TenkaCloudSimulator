@@ -70,16 +70,21 @@ var LocalSecurityLake = &catalog.SecurityLakeResources{
 		made, err := sqsCreateQueueTx(tx, region, SQSQueue{Name: queue, VisibilityTimeout: 30, RetentionSeconds: 345600})
 		return slQueueMade(made), slRefusal(err)
 	},
+	QueueStands: slQueueStands,
 	DropQueue: func(ctx context.Context, tx *sql.Tx, region, queue, made string) error {
-		current, err := sqsQueueContextTx(ctx, tx, region, queue)
-		if errors.Is(err, errQueueMissing) || err == nil && slQueueMade(current) != made {
-			return nil
-		}
-		if err != nil {
+		if stands, err := slQueueStands(ctx, tx, region, queue, made); err != nil || !stands {
 			return err
 		}
 		return slRefusal(sqsDeleteQueueTx(tx, region, queue))
 	},
+}
+
+func slQueueStands(ctx context.Context, tx *sql.Tx, region, queue, made string) (bool, error) {
+	current, err := sqsQueueContextTx(ctx, tx, region, queue)
+	if errors.Is(err, errQueueMissing) {
+		return false, nil
+	}
+	return err == nil && slQueueMade(current) == made, err
 }
 
 // slQueueMade tells a queue from a later one with the same name by its time of

@@ -29,6 +29,7 @@ func TestSecurityLakeSubscriberReadsOnlyItsSources(t *testing.T) {
 		t.Fatal(err)
 	}
 	identities := core.NewIdentities(state)
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	var during func(action string)
 	authorize := func(ctx context.Context, principal, action, resource string) (string, error) {
 		if during != nil {
@@ -38,7 +39,7 @@ func TestSecurityLakeSubscriberReadsOnlyItsSources(t *testing.T) {
 	}
 	cfg := catalog.Config{DefaultPrincipal: core.Administrator, Account: "000000000000", Regions: Regions, Authorize: authorize,
 		AuthorizeSnapshot: identities.DecisionSnapshot, EventQueueSend: LocalEventQueueSend, SecurityLake: LocalSecurityLake, CloudTrailEventHistory: true,
-		Now: func() time.Time { return time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC) }}
+		Now: func() time.Time { return now }}
 	engine, err := catalog.New(db, cfg, slices.DeleteFunc(catalog.Services(), func(s *catalog.Service) bool { return s.Model != "securitylake" && s.Model != "cloudtrail" }))
 	if err != nil {
 		t.Fatal(err)
@@ -195,6 +196,15 @@ func TestSecurityLakeSubscriberReadsOnlyItsSources(t *testing.T) {
 	made = call(admin, "POST", "/v1/subscribers", subscriber, 200)["subscriber"].(map[string]any)
 	path, own.Name = "/v1/subscribers/"+made["subscriberId"].(string), queueName(made)
 	call(admin, "POST", path+"/notification", notify, 200)
+	delivered := func(want int) {
+		t.Helper()
+		now = now.Add(time.Minute)
+		engine.DeliverSecurityLake(t.Context())
+		if got, err := queues.Receive("us-east-1", own, 10, 30); err != nil || len(got) != want {
+			t.Fatalf("the queue got %d notifications, want %d (%v)", len(got), want, err)
+		}
+	}
+	delivered(1)
 	if err := queues.DeleteQueue("us-east-1", own.Name); err != nil {
 		t.Fatal(err)
 	}
@@ -202,6 +212,8 @@ func TestSecurityLakeSubscriberReadsOnlyItsSources(t *testing.T) {
 	if _, err := queues.CreateQueue("us-east-1", own); err != nil {
 		t.Fatal(err)
 	}
+	call(admin, "PUT", path, `{"subscriberName":"renamed"}`, 200)
+	delivered(0)
 	call(admin, "DELETE", path+"/notification", "", 200)
 	stays(own.Name)
 	call(admin, "POST", path+"/notification", notify, 400)

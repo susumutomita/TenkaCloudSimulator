@@ -31,6 +31,9 @@ type SecurityLakeResources struct {
 	// Queue creates the queue and returns a value that tells it from a later
 	// queue with the name. It refuses a name that a queue already has.
 	Queue func(ctx context.Context, tx *sql.Tx, region, queue string) (string, error)
+	// QueueStands reports whether the queue that Queue returned the value for is
+	// still there, and not another one with its name.
+	QueueStands func(ctx context.Context, tx *sql.Tx, region, queue, made string) (bool, error)
 	// DropQueue deletes the queue that Queue returned the value for. A queue
 	// that is gone is no refusal, and another queue that has the name stays.
 	DropQueue func(ctx context.Context, tx *sql.Tx, region, queue, made string) error
