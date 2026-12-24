@@ -116,6 +116,10 @@ func (a s3Attributes) writeUserMetadata(h http.Header) {
 	}
 }
 
+// s3CallerHeaders decide who asks. A copy that a browser kept for one caller
+// must not answer a page that repeats the Authorization header as another one.
+const s3CallerHeaders = "Authorization, Cookie, X-Simulator-Principal, X-Simulator-Token"
+
 // s3ObjectWriter completes the headers of an object answer when its status is
 // known, so that a 304 and a whole body follow the same rules.
 type s3ObjectWriter struct {
@@ -143,7 +147,7 @@ func (w s3ObjectWriter) WriteHeader(status int) {
 	case http.StatusNotModified:
 		if w.signed {
 			h.Del("Cache-Control")
-			h.Set("Vary", "Authorization")
+			h.Set("Vary", s3CallerHeaders)
 			for name, value := range w.attributes.System {
 				h.Set(name, value)
 			}
