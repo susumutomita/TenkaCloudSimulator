@@ -41,6 +41,7 @@ const (
 	portMaxUnsigned = 50
 	portSignIn      = 10 * time.Second
 	portIdle        = time.Hour
+	portHeldIdle    = 5 * time.Minute // while the simulator keeps bytes for the client
 	portWrite       = 30 * time.Second
 	portMaxHeld     = 128 << 20 // bytes kept for all clients together, beyond
 	portFreeHeld    = 64 << 10  // what every client may keep
@@ -96,7 +97,7 @@ type LocalPorts struct {
 	held     int
 	serving  sync.WaitGroup
 
-	turn    chan struct{} // held by the one client whose transaction runs
+	turn    chan struct{} // held by the one port whose transaction runs
 	watched redisWatched
 }
 
@@ -120,6 +121,7 @@ type localPort struct {
 	listener net.Listener
 	number   int
 	clients  map[*portClient]struct{}
+	turn     chan struct{} // held by its one client that has the turn or waits for it
 }
 
 // NewLocalPorts makes the certificate authority of the ports. Its key lives in
@@ -282,7 +284,7 @@ func (e *Engine) openPort(ctx context.Context, b *binding, target portTarget) er
 	if err != nil {
 		return err
 	}
-	open := &localPort{target: target, binding: b, listener: listener, number: listener.Addr().(*net.TCPAddr).Port, clients: map[*portClient]struct{}{}}
+	open := &localPort{target: target, binding: b, listener: listener, number: listener.Addr().(*net.TCPAddr).Port, clients: map[*portClient]struct{}{}, turn: make(chan struct{}, 1)}
 	if open.number != number {
 		if _, err := e.store.db.Exec("INSERT INTO aws_catalog_ports(target,port) VALUES(?,?) ON CONFLICT(target) DO UPDATE SET port=excluded.port", target.id, open.number); err != nil {
 			return errors.Join(err, listener.Close())
@@ -332,7 +334,8 @@ type portClient struct {
 	raw      net.Conn
 	number   int64 // counts the clients of this process
 	held     int
-	until    time.Time // the end of its transaction
+	turn     chan struct{} // of its port
+	until    time.Time     // the end of its transaction
 	e        *Engine
 	b        *binding
 	target   portTarget
@@ -345,7 +348,7 @@ type portClient struct {
 
 func (e *Engine) admitClient(ctx context.Context, open *localPort, conn net.Conn) {
 	p := e.cfg.Ports
-	c := &portClient{Conn: conn, raw: conn, e: e, b: open.binding, signInBy: time.Now().Add(portSignIn)}
+	c := &portClient{Conn: conn, raw: conn, e: e, b: open.binding, turn: open.turn, signInBy: time.Now().Add(portSignIn)}
 	c.ctx, c.cancel = context.WithCancel(ctx)
 	p.mu.Lock()
 	if open.clients == nil || p.clients >= portMaxClients || p.unsigned >= portMaxUnsigned {
@@ -394,7 +397,7 @@ func (e *Engine) admitClient(ctx context.Context, open *localPort, conn net.Conn
 func (c *portClient) Read(p []byte) (int, error) {
 	until := c.signInBy
 	if c.signed.Load() {
-		until = time.Now().Add(portIdle)
+		until = time.Now().Add(c.patience())
 	}
 	if err := c.Conn.SetReadDeadline(until); err != nil {
 		return 0, err
@@ -508,14 +511,25 @@ func (e *Engine) owned(r row, change func(tx *sql.Tx, current row) error) error 
 }
 
 // owned is the transaction of a client's command. The store has a single
-// connection, so the clients of all ports take turns, and after a transaction
-// that took long the store is left to everybody else for as long.
+// connection, so the ports take turns, however many clients one of them has,
+// and after a transaction that took long the store is left to everybody else
+// for as long.
 func (c *portClient) owned(r row, change func(tx *sql.Tx, current row) error) error {
 	p := c.e.cfg.Ports
-	select {
-	case p.turn <- struct{}{}:
-	case <-c.ctx.Done():
-		return c.ctx.Err()
+	take := func(turn chan struct{}) error {
+		select {
+		case turn <- struct{}{}:
+			return nil
+		case <-c.ctx.Done():
+			return c.ctx.Err()
+		}
+	}
+	if err := take(c.turn); err != nil {
+		return err
+	}
+	defer func() { <-c.turn }()
+	if err := take(p.turn); err != nil {
+		return err
 	}
 	var began time.Time
 	defer func() {
@@ -550,4 +564,14 @@ func (c *portClient) holds(bytes int) bool {
 	p.held += counted - c.held
 	c.held = counted
 	return true
+}
+
+// patience is how long a client may be silent.
+func (c *portClient) patience() time.Duration {
+	c.e.cfg.Ports.mu.Lock()
+	defer c.e.cfg.Ports.mu.Unlock()
+	if c.held > 0 {
+		return portHeldIdle
+	}
+	return portIdle
 }
