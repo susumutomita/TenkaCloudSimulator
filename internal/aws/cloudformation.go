@@ -88,9 +88,6 @@ func NewStackStoreWithRoutes(db *sql.DB, routes *ServiceRoutes) (*StackStore, er
 	if err := catalog.InitEBSStorage(db); err != nil {
 		return nil, err
 	}
-	if err := catalog.InitEC2Routes(db); err != nil {
-		return nil, err
-	}
 	if _, err := NewAPIGatewayStore(db); err != nil {
 		return nil, err
 	}

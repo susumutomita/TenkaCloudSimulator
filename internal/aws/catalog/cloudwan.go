@@ -1077,9 +1077,11 @@ func cwanAttachmentsOf(db querier, core, filter string, args ...any) ([]cwanAtta
 	return out, rows.Err()
 }
 
-// cwanEC2 is one native EC2 network resource: a VPC or a subnet.
+// cwanEC2 is one native EC2 network resource: a VPC or a subnet. Blocks is every
+// IPv4 block of a VPC, and CIDR its first one.
 type cwanEC2 struct {
 	Kind, StackID, VPCID, CIDR, AvailabilityZone string
+	Blocks                                       []netip.Prefix `json:"-"`
 }
 
 // cwanReadEC2 reads a VPC or subnet of the native EC2 network store. A store
@@ -1101,7 +1103,10 @@ func cwanReadEC2(db querier, region, id string) (cwanEC2, bool, error) {
 	if err := json.Unmarshal([]byte(document), &r); err != nil {
 		return cwanEC2{}, false, errors.New("a stored EC2 network resource is damaged")
 	}
-	return r, true, nil
+	if first, invalid := netip.ParsePrefix(r.CIDR); invalid == nil && r.Kind == "AWS::EC2::VPC" {
+		r.Blocks, err = EC2VPCBlocks(db, region, id, first)
+	}
+	return r, true, err
 }
 
 func (q *request) cwanRegionKnown(region string) bool {
@@ -1145,7 +1150,7 @@ func (q *request) cwanCreateAttachment() (map[string]any, error) {
 		}
 	}
 	if options["Ipv6Support"] == true {
-		return nil, cwanInvalid("Ipv6Support is not supported: simulator subnets have no IPv6 CIDR blocks.")
+		return nil, cwanInvalid("Ipv6Support is not supported: the simulator evaluates no IPv6 routes.")
 	}
 	tags, err := cwanTagsIn(q.input["Tags"])
 	if err != nil {
@@ -1408,17 +1413,13 @@ func cwanSegmentRoutes(db querier, p *cwanPolicy, core string, segment *cwanSegm
 		bySegment[a.Segment] = append(bySegment[a.Segment], a)
 	}
 	routes := map[string]*cwanRoute{}
-	destination := func(a cwanAttachment) (map[string]any, netip.Prefix, bool, error) {
+	destination := func(a cwanAttachment) (map[string]any, []netip.Prefix, error) {
 		match := cwanVPCARN.FindStringSubmatch(a.VPCARN)
 		vpc, found, err := cwanReadEC2(db, a.Edge, match[3])
 		if err != nil || !found {
-			return nil, netip.Prefix{}, false, err
+			return nil, nil, err
 		}
-		prefix, err := netip.ParsePrefix(vpc.CIDR)
-		if err != nil {
-			return nil, netip.Prefix{}, false, nil
-		}
-		return map[string]any{"CoreNetworkAttachmentId": a.ID, "EdgeLocation": a.Edge, "ResourceType": "vpc", "ResourceId": match[3], "SegmentName": a.Segment}, prefix.Masked(), true, nil
+		return map[string]any{"CoreNetworkAttachmentId": a.ID, "EdgeLocation": a.Edge, "ResourceType": "vpc", "ResourceId": match[3], "SegmentName": a.Segment}, vpc.Blocks, nil
 	}
 	add := func(kind, state string, prefix netip.Prefix, dest map[string]any) {
 		key := kind + "|" + prefix.String()
@@ -1437,12 +1438,12 @@ func cwanSegmentRoutes(db querier, p *cwanPolicy, core string, segment *cwanSegm
 	}
 	for _, from := range sources {
 		for _, a := range bySegment[from] {
-			dest, prefix, ok, err := destination(a)
+			dest, blocks, err := destination(a)
 			if err != nil {
 				return nil, err
 			}
-			if ok {
-				add("PROPAGATED", "ACTIVE", prefix, dest)
+			for _, block := range blocks {
+				add("PROPAGATED", "ACTIVE", block.Masked(), dest)
 			}
 		}
 	}
@@ -1460,11 +1461,11 @@ func cwanSegmentRoutes(db querier, p *cwanPolicy, core string, segment *cwanSegm
 				if !slices.Contains(action.Destinations, a.ID) {
 					continue
 				}
-				dest, _, ok, err := destination(a)
+				dest, blocks, err := destination(a)
 				if err != nil {
 					return nil, err
 				}
-				if ok {
+				if len(blocks) > 0 {
 					add("STATIC", "ACTIVE", prefix, dest)
 				}
 			}

@@ -54,15 +54,15 @@ class NativeVpc(unittest.TestCase):
             ('InvalidVpc.Range', {'CidrBlock': '10.0.0.0/8'}),
             ('InvalidVpc.Range', {'CidrBlock': '10.0.0.0/29'}),
             ('InvalidParameterValue', {'CidrBlock': 'not-a-cidr'}),
-            ('UnsupportedOperation', {'CidrBlock': '10.0.0.0/16', 'AmazonProvidedIpv6CidrBlock': True}),
-            ('UnsupportedOperation', {'CidrBlock': '10.0.0.0/16', 'DryRun': True}),
+            ('UnsupportedOperation', {'CidrBlock': '10.0.0.0/16', 'Ipv4IpamPoolId': 'ipam-pool-0123456789abcdef0'}),
+            ('DryRunOperation', {'CidrBlock': '10.0.0.0/16', 'DryRun': True}),
             ('UnsupportedOperation', {'CidrBlock': '10.0.0.0/16', 'InstanceTenancy': 'dedicated'}),
             ('InvalidParameterValue', {'CidrBlock': '10.0.0.0/16', 'TagSpecifications': [{'ResourceType': 'subnet', 'Tags': [{'Key': 'Name', 'Value': 'x'}]}]}),
         ):
             with self.subTest(code=code, kwargs=kwargs):
                 self.rejected(self.ec2.create_vpc, code, **kwargs)
         self.rejected(self.ec2.delete_vpc, 'InvalidVpcID.Malformed', VpcId='subnet-0123456789abcdef0')
-        self.rejected(self.ec2.delete_vpc, 'UnsupportedOperation', VpcId='vpc-0123456789abcdef0', DryRun=True)
+        self.rejected(self.ec2.delete_vpc, 'DryRunOperation', VpcId='vpc-0123456789abcdef0', DryRun=True)
         self.assertEqual(self.vpc_ids(), [])
         anonymous = self.client('ec2', token=False)
         with self.assertRaises(Exception):

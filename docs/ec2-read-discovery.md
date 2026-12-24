@@ -26,8 +26,8 @@ Only the documented selectors are supported: security groups and network ACLs
 accept IDs or `vpc-id`. Route tables accept an exact ID, a regional list or
 [bounded pages](#route-table-readback), with an optional explicit subnet filter
 for lists. Internet gateways accept IDs or [bounded unfiltered pages](ec2-internet-gateways.md).
-Volumes and snapshots accept IDs, filters and pages.
-Other EC2 reads do not support pagination. Over-bound results fail rather than
+[VPCs and subnets](ec2-vpc-addresses.md#describe-vpcs-and-subnets), volumes and
+snapshots accept IDs, filters and pages. Other EC2 reads do not support pagination. Over-bound results fail rather than
 returning an unmarked truncated list.
 
 Instances expose only IDs, image/type, subnet/VPC, security-group IDs and tags.
@@ -41,7 +41,8 @@ UserData, runtime plans and internal access information are never returned.
 `ready` journal entry does not prove a live running VM. The extension
 `simulatorRuntimeState` is the recorded `launch_pending`, `ready` or `seal_pending`
 value; absent/unrecognized state is `unknown`. VPC CIDR and tags are saved local
-configuration, not AWS availability evidence, so VPCs have no `state` field. Deleted ownership disappears from
+configuration. The `state` of a VPC or subnet is `available` as soon as its row is
+saved, as SDK waiters need; it is not evidence of a packet path. Deleted ownership disappears from
 results; inconsistent surviving ownership fails closed.
 
 `DescribeVpcs` returns CloudFormation-owned and EC2-owned VPCs together, ordered by
@@ -199,7 +200,7 @@ For this detached profile, `AuthorizeSecurityGroupIngress`,
 `AuthorizeSecurityGroupEgress`, `RevokeSecurityGroupIngress` and
 `RevokeSecurityGroupEgress` accept an explicit `GroupId`, exactly one
 `IpPermissions` entry with protocol `tcp`, an inclusive port range of 1–65535,
-and one canonical `IpRanges.CidrIp` contained within the owning VPC's IPv4 CIDR.
+and one canonical `IpRanges.CidrIp` contained within the first IPv4 CIDR of the owning VPC.
 Each operation requires its own `ec2:` action on the exact group's ARN.
 A duplicate tuple or a missing revoke returns a refusal, not success. Up to
 60 rules per direction are saved; describing the group reports both actual
@@ -503,16 +504,17 @@ configuration only: no packet path, VM or DNS service is created.
 
 | Operation | Supported members | Result |
 | --- | --- | --- |
-| `CreateVpc` | `CidrBlock` (IPv4, `/16`–`/28`; host bits are cleared as in CloudFormation), `TagSpecification.1` with `ResourceType=vpc` and up to 50 tags, `InstanceTenancy=default`, `DryRun=false` | `vpc` with `vpcId` (`vpc-` + 17 hex), `cidrBlock`, `tagSet` and `simulatorManagedBy=ec2`. DNS support is on and DNS hostnames are off. The VPC and its main table are stored atomically (two network slots). |
-| `DeleteVpc` | `VpcId`, `DryRun=false` | `return` `true`; the VPC and its main table, if present, are removed atomically if no other network resource depends on either. |
+| `CreateVpc` | `CidrBlock` (IPv4, `/16`–`/28`; host bits are cleared as in CloudFormation), `TagSpecification.1` with `ResourceType=vpc` and up to 50 tags, `InstanceTenancy=default`, `AmazonProvidedIpv6CidrBlock`, `DryRun` | `vpc` with `vpcId` (`vpc-` + 17 hex), `cidrBlock`, `tagSet` and `simulatorManagedBy=ec2`. DNS support is on and DNS hostnames are off. The VPC and its main table are stored atomically (two network slots). |
+| `DeleteVpc` | `VpcId`, `DryRun` | `return` `true`; the VPC and its main table, if present, are removed atomically if no other network resource depends on either. |
 
 Errors use AWS codes: `MissingParameter`, `InvalidParameterValue` (malformed CIDR
 or tags), `InvalidVpc.Range` (netmask outside `/16`–`/28`), `InvalidVpcID.Malformed`,
 `InvalidVpcID.NotFound` (also for another region's VPC), `DependencyViolation`
 and `VpcLimitExceeded` (the shared local bound of 1000 network resources).
-`DryRun=true`, IPv6, IPAM, dedicated tenancy, a second tag specification and every
-other member are rejected with `UnsupportedOperation`, never ignored or reported as
-`DryRunOperation`.
+`DryRun=true` answers `DryRunOperation` to an authorized caller and changes
+nothing. IPAM, IPv6 blocks of your own, dedicated tenancy, a second tag
+specification and every other member are rejected with `UnsupportedOperation`, never
+ignored.
 
 Ownership is never shared. `DeleteVpc` on a CloudFormation-owned VPC fails with
 `UnsupportedOperation`; delete its stack instead. A CloudFormation subnet, route
@@ -541,8 +543,8 @@ The native VPC and main have stable persisted ownership; the main is deleted
 with its parent only. Startup and reads never upgrade legacy VPCs. An operator can
 [explicitly repair one saved native VPC on a stopped copy](ec2-legacy-native-main-repair.md).
 Do not open repaired state with a binary older than the repair. Restore the
-untouched pre-repair file if needed. Main-table reassignment and secondary CIDRs
-are not supported.
+untouched pre-repair file if needed. Main-table reassignment is not supported.
+[More CIDR blocks and IPv6](ec2-vpc-addresses.md) can be added to a native VPC.
 
 Exercise identities need `ec2:CreateVpc` on `arn:aws:ec2:<region>:000000000000:vpc/*`,
 plus `ec2:CreateTags` on the same resource when tags are supplied, and

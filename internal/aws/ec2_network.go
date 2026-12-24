@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"net/netip"
 	"sort"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 // EC2NetworkStore contains real local route/SG policy state. It neither opens
@@ -40,7 +42,7 @@ func NewEC2NetworkStore(db *sql.DB) (*EC2NetworkStore, error) {
 	if e != nil {
 		return nil, e
 	}
-	return &EC2NetworkStore{db}, nil
+	return &EC2NetworkStore{db}, catalog.InitEC2Routes(db) // what the catalog keeps of a network
 }
 func networkRead(ctx context.Context, tx *sql.Tx, region, id string) (EC2NetworkResource, error) {
 	var raw string
@@ -123,9 +125,11 @@ func createEC2Network(ctx context.Context, tx *sql.Tx, r EC2NetworkResource) err
 			return e
 		}
 		if r.Kind == "AWS::EC2::Subnet" {
-			v, _ := netip.ParsePrefix(vpc.CIDR)
-			sub, _ := netip.ParsePrefix(r.CIDR)
-			if !v.Contains(sub.Addr()) || sub.Bits() < v.Bits() {
+			blocks, e := nativeVPCBlocks(tx, vpc)
+			if e != nil {
+				return e
+			}
+			if sub, _ := netip.ParsePrefix(r.CIDR); !insideBlock(blocks, sub) {
 				return errEC2NetworkOutsideVPC
 			}
 		}

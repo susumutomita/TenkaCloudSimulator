@@ -26,7 +26,11 @@ function nameTag(node){
 }
 // managedBy is the simulator extension: 'ec2' VPCs can be deleted natively,
 // 'cloudformation' VPCs only with their stack; absent means unconfirmed.
-function vpcRow(n){return {id:value(n,'vpcId'),name:nameTag(n),cidr:value(n,'cidrBlock'),managedBy:value(n,'simulatorManagedBy')};}
+function vpcRow(n){
+  // The first of these blocks is the cidrBlock of the VPC.
+  const blocks=nodes(one(n,'cidrBlockAssociationSet'),'item').map(item=>value(item,'cidrBlock',true));
+  return {id:value(n,'vpcId'),name:nameTag(n),cidr:value(n,'cidrBlock'),managedBy:value(n,'simulatorManagedBy'),...(blocks.length>1?{blocks}:{})};
+}
 function instanceRow(n){
   const groups=nodes(one(n,'groupSet'),'item');
   const tagItems=nodes(one(n,'tagSet'),'item');
@@ -157,6 +161,8 @@ function routePageMembers(node,name,max) {
   return members(node,name,max);
 }
 
+// AssociateVpcCidrBlock adds up to 4 IPv4 blocks and 1 IPv6 block.
+const vpcAddedBlockLimit=5;
 const whole=(pattern,text)=>pattern.exec(text)?.[0]===text;
 const vpnGatewayId=/^vgw-[0-9a-f]{17}$/,firewallEndpointId=/^vpce-[0-9a-f]{17}$/,transitGatewayId=/^tgw-[0-9a-f]{17}$/;
 function distinct(set,id) {
@@ -171,9 +177,17 @@ export function parseEC2RouteTableWireRow(item) {
   const id=routePageValue(item,'routeTableId',true),vpc=routePageValue(item,'vpcId',true);
   if (!whole(/^rtb-[0-9a-f]{17}$/,id)||!whole(vpcId,vpc)||routePageValue(item,'ownerId',true)!=='000000000000') invalid();
   let previous=null, gatewayForTable='', localRoute=null;
-  const routes=[],gatewayRoutes=[];
-  for (const route of routePageMembers(item,'routeSet',nativeIPv4RouteLimit+1)) {
-    routePageFields(route,['destinationCidrBlock','gatewayId','transitGatewayId','origin','state']);
+  const routes=[],gatewayRoutes=[],addedLocal=[];
+  for (const route of routePageMembers(item,'routeSet',nativeIPv4RouteLimit+1+vpcAddedBlockLimit)) {
+    routePageFields(route,['destinationCidrBlock','destinationIpv6CidrBlock','gatewayId','transitGatewayId','origin','state']);
+    if (one(route,'destinationIpv6CidrBlock')) {
+      // The simulator has only the local route of the IPv6 block of the VPC.
+      const cidr=routePageValue(route,'destinationIpv6CidrBlock',true);
+      if (one(route,'destinationCidrBlock')||!whole(/^[0-9a-f:]{2,39}\/56$/,cidr)||routePageValue(route,'gatewayId',true)!=='local'||
+          routePageValue(route,'origin',true)!=='CreateRouteTable'||routePageValue(route,'state',true)!=='active') invalid();
+      addedLocal.push({cidr,gateway:'local'});
+      continue;
+    }
     const transit=!!one(route,'transitGatewayId',false);
     const cidr=routePageValue(route,'destinationCidrBlock',true),gateway=routePageValue(route,transit?'transitGatewayId':'gatewayId',true);
     if (transit&&(one(route,'gatewayId',false)||!whole(transitGatewayId,gateway))) invalid();
@@ -189,8 +203,8 @@ export function parseEC2RouteTableWireRow(item) {
     }
     if (state!=='active') invalid();
     if (gateway==='local') {
-      if (localRoute||origin!=='CreateRouteTable'||prefix.bits<16||prefix.bits>28) invalid();
-      localRoute={cidr,gateway};
+      if (origin!=='CreateRouteTable'||prefix.bits<16||prefix.bits>28) invalid();
+      if (localRoute) addedLocal.push({cidr,gateway}); else localRoute={cidr,gateway};
     } else {
       if (origin!=='CreateRoute'||!whole(/^igw-[0-9a-f]{17}$/,gateway)||gatewayForTable&&gatewayForTable!==gateway||
           routes.length>=nativeIPv4RouteLimit) invalid();
@@ -233,7 +247,14 @@ export function parseEC2RouteTableWireRow(item) {
     return {key,value:val};
   });
   if (mainAssociation&&tags.length) invalid();
-  return {id,vpc,routes,associations,tags,...(gatewayRoutes.length?{gatewayRoutes}:{}),...(gatewayAssociations.length?{gatewayAssociations}:{}),...(localRoute?{localRoute}:{}),...(mainAssociation?{mainAssociation}:{})};
+  return {id,vpc,routes,associations,tags,...(gatewayRoutes.length?{gatewayRoutes}:{}),...(gatewayAssociations.length?{gatewayAssociations}:{}),...(localRoute?{localRoute}:{}),...(addedLocal.length?{addedLocal}:{}),...(mainAssociation?{mainAssociation}:{})};
+}
+
+// A VPC has a local route for the block that it was created with and for each
+// block that was added. Only the VPC row says which block was the first.
+export function routeTableOfBlock(table,cidr) {
+  const locals=[table.localRoute,...table.addedLocal??[]],own=locals.find(route=>route?.cidr===cidr);
+  return !table.addedLocal||!own?table:{...table,localRoute:own,addedLocal:locals.filter(route=>route&&route!==own)};
 }
 
 // Only a complete inventory must include every main row. An exact table
@@ -241,7 +262,7 @@ export function parseEC2RouteTableWireRow(item) {
 export function validateEC2RouteTableSystem(tables,complete) {
   const byVPC=new Map();
   for (const table of tables) {
-    const local=table.localRoute?.cidr??'';
+    const local=[table.localRoute,...table.addedLocal??[]].map(route=>route?.cidr??'').join();
     const state=byVPC.get(table.vpc)??{local,main:false};
     if (local!==state.local||state.main&&table.mainAssociation) invalid();
     state.main ||= !!table.mainAssociation;

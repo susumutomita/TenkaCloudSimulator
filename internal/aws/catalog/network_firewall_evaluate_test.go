@@ -11,7 +11,7 @@ import (
 // two stored policies, one in action order and one in strict order.
 func TestNetworkFirewallEvaluatesStoredRules(t *testing.T) {
 	h := newNFHarness(t)
-	inject(t, h.db, `CREATE TABLE IF NOT EXISTS aws_ec2_network_resources(region TEXT NOT NULL,id TEXT NOT NULL,stack_id TEXT NOT NULL,kind TEXT NOT NULL,document TEXT NOT NULL,revision INTEGER NOT NULL CHECK(revision>0),PRIMARY KEY(region,id))`)
+	inject(t, h.db, `CREATE TABLE IF NOT EXISTS aws_ec2_network_resources(region TEXT NOT NULL,id TEXT NOT NULL,stack_id TEXT NOT NULL,kind TEXT NOT NULL,document TEXT NOT NULL,revision INTEGER NOT NULL CHECK(revision>0),PRIMARY KEY(region,id))`, ec2CIDRSchema)
 	inject(t, h.db, `INSERT INTO aws_ec2_network_resources VALUES('us-east-1','vpc-0a1b2c3d','native','AWS::EC2::VPC','{"Kind":"AWS::EC2::VPC","CIDR":"10.0.0.0/16"}',1)`)
 	group := func(name, kind, order string, source map[string]any) string {
 		body := map[string]any{"RulesSource": source}

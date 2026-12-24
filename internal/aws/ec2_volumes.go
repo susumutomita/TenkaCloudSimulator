@@ -36,7 +36,6 @@ const (
 	// ec2BlockStorePage keeps a response below the console's 16 MiB limit, by
 	// the same arithmetic as EC2InternetGatewayPageLimit.
 	ec2BlockStorePage = 100
-	ec2FilterLimit    = 10
 )
 
 // ec2BlockStoreParameters is the registration of these operations with the
@@ -55,10 +54,9 @@ var ec2BlockStoreParameters = map[string][]string{
 var ec2BlockStoreOperations = slices.Sorted(maps.Keys(ec2BlockStoreParameters))
 
 var (
-	ec2VolumeID         = regexp.MustCompile(`^vol-(?:[0-9a-f]{8}|[0-9a-f]{17})$`)
-	ec2SnapshotID       = regexp.MustCompile(`^snap-(?:[0-9a-f]{8}|[0-9a-f]{17})$`)
-	ec2BlockStoreList   = regexp.MustCompile(`^(VolumeId|SnapshotId|Owner)\.([1-9][0-9]?)$`)
-	ec2BlockStoreFilter = regexp.MustCompile(`^Filter\.([1-9][0-9]?)\.(?:(Name)|Value\.([1-9][0-9]?))$`)
+	ec2VolumeID       = regexp.MustCompile(`^vol-(?:[0-9a-f]{8}|[0-9a-f]{17})$`)
+	ec2SnapshotID     = regexp.MustCompile(`^snap-(?:[0-9a-f]{8}|[0-9a-f]{17})$`)
+	ec2BlockStoreList = regexp.MustCompile(`^(VolumeId|SnapshotId|Owner)\.([1-9][0-9]?)$`)
 
 	// ec2BlockStoreFilters are the documented filters each listing evaluates,
 	// beside tag:<key> and tag-key.
@@ -68,20 +66,13 @@ var (
 	}
 )
 
-type ec2Filter struct {
-	name   string
-	values []*regexp.Regexp
-	source []string
-}
-
 type ec2BlockStoreQuery struct {
-	kind, id           string // the resource the operation creates or names
-	parameters         map[string]string
-	size, iops, rate   int64
-	tags               map[string]string
-	ids, owners        []string
-	filters            []ec2Filter
-	maxResults         int
+	kind, id         string // the resource the operation creates or names
+	parameters       map[string]string
+	size, iops, rate int64
+	tags             map[string]string
+	owners           []string
+	ec2Selection
 	dryRun             bool
 	authorizeCreatedID func(string) error
 }
@@ -121,7 +112,7 @@ func parseEC2BlockStore(action string, fields map[string][]string) (ec2BlockStor
 	if strings.Contains(action, "Volume") {
 		q.kind = ec2VolumeKind
 	}
-	lists, names, filters := map[string]map[int]string{}, map[int]string{}, map[int]map[int]string{}
+	lists, filters := map[string]map[int]string{}, ec2FilterMembers{}
 	tags := map[int]map[string]any{}
 	listing := action == ec2DescribeVolumes || action == ec2DescribeSnapshots
 	creates := action == ec2CreateVolume || action == ec2CreateSnapshot || action == ec2CopySnapshot
@@ -133,7 +124,7 @@ func parseEC2BlockStore(action string, fields map[string][]string) (ec2BlockStor
 		if !ec2SecurityGroupXMLText(value) {
 			return q, ec2Invalid("InvalidParameterValue", "Parameter "+key+" must be valid XML text.")
 		}
-		list, filter, tag := ec2BlockStoreList.FindStringSubmatch(key), ec2BlockStoreFilter.FindStringSubmatch(key), ec2TagSpecMember.FindStringSubmatch(key)
+		list, tag := ec2BlockStoreList.FindStringSubmatch(key), ec2TagSpecMember.FindStringSubmatch(key)
 		switch {
 		case key == "Action" || key == "Version":
 		case key == "DryRun":
@@ -160,17 +151,7 @@ func parseEC2BlockStore(action string, fields map[string][]string) (ec2BlockStor
 				lists[list[1]] = map[int]string{}
 			}
 			lists[list[1]][n] = value
-		case listing && filter != nil:
-			n, _ := strconv.Atoi(filter[1])
-			if filter[2] != "" {
-				names[n] = value
-				continue
-			}
-			i, _ := strconv.Atoi(filter[3])
-			if filters[n] == nil {
-				filters[n] = map[int]string{}
-			}
-			filters[n][i] = value
+		case listing && filters.take(key, value):
 		default:
 			return q, ec2Invalid("UnsupportedOperation", "Parameter "+key+" is not supported by local "+action+".")
 		}
@@ -195,7 +176,10 @@ func parseEC2BlockStore(action string, fields map[string][]string) (ec2BlockStor
 	if failure := q.parseTags(tags); failure != nil {
 		return q, failure
 	}
-	return q, q.parseFilters(action, names, filters)
+	q.token = q.parameters["NextToken"]
+	var failure *ec2Failure
+	q.filters, failure = filters.parse(ec2BlockStoreFilters[action])
+	return q, failure
 }
 
 // parseNames checks the identifiers and the required parameters.
@@ -283,92 +267,14 @@ func (q *ec2BlockStoreQuery) parseTags(members map[int]map[string]any) *ec2Failu
 	return nil
 }
 
-func (q *ec2BlockStoreQuery) parseFilters(action string, names map[int]string, values map[int]map[int]string) *ec2Failure {
-	if len(names) > ec2FilterLimit || len(values) > ec2FilterLimit {
-		return ec2Invalid("InvalidParameterValue", "At most 10 filters are supported.")
-	}
-	for i := 1; i <= max(len(names), len(values)); i++ {
-		filter := ec2Filter{name: names[i]}
-		if !slices.Contains(ec2BlockStoreFilters[action], filter.name) && filter.name != "tag-key" && !strings.HasPrefix(filter.name, "tag:") {
-			return ec2Invalid("InvalidParameterValue", "Filters must be numbered from 1 without gaps and named "+strings.Join(ec2BlockStoreFilters[action], ", ")+", tag-key or tag:<key>.")
-		}
-		for n := 1; n <= len(values[i]); n++ {
-			value, found := values[i][n]
-			if !found || strings.Contains(value, `\`) {
-				return ec2Invalid("InvalidParameterValue", "Filter values must be numbered from 1 without gaps; escaped wildcards are not supported.")
-			}
-			pattern := strings.NewReplacer(`\*`, `.*`, `\?`, `.`).Replace(regexp.QuoteMeta(value))
-			filter.values = append(filter.values, regexp.MustCompile(`^(?s:`+pattern+`)$`))
-			filter.source = append(filter.source, value)
-		}
-		if len(filter.values) == 0 {
-			return ec2Invalid("InvalidParameterValue", "A filter needs a value.")
-		}
-		q.filters = append(q.filters, filter)
-	}
-	return nil
-}
-
-// ec2BlockStoreRow is a volume or snapshot as a listing sees it.
-type ec2BlockStoreRow struct {
-	seq   int64
-	id    string
-	facts map[string]string
-	tags  map[string]string
-}
-
-func (r ec2BlockStoreRow) matches(filters []ec2Filter) bool {
-	for _, filter := range filters {
-		facts := []string{r.facts[filter.name]}
-		if key, tagged := strings.CutPrefix(filter.name, "tag:"); tagged {
-			value, set := r.tags[key]
-			if !set {
-				return false
-			}
-			facts[0] = value
-		} else if filter.name == "tag-key" {
-			facts = slices.Collect(maps.Keys(r.tags))
-		}
-		if !slices.ContainsFunc(filter.values, func(p *regexp.Regexp) bool { return slices.ContainsFunc(facts, p.MatchString) }) {
-			return false
-		}
-	}
-	return true
-}
-
 // selectRows returns the positions of the requested rows and the next token.
-func (q ec2BlockStoreQuery) selectRows(action, region string, now time.Time, rows []ec2BlockStoreRow) ([]int, string, error) {
+func (q ec2BlockStoreQuery) selectRows(action, region string, now time.Time, rows []ec2ListRow) ([]int, string, error) {
 	for _, id := range q.ids {
-		if !slices.ContainsFunc(rows, func(r ec2BlockStoreRow) bool { return r.id == id }) {
+		if !slices.ContainsFunc(rows, func(r ec2ListRow) bool { return r.id == id }) {
 			return nil, "", ec2Invalid(map[string]string{ec2VolumeKind: "InvalidVolume.NotFound", ec2SnapshotKind: "InvalidSnapshot.NotFound"}[q.kind], "The "+q.kind+" '"+id+"' does not exist.")
 		}
 	}
-	scope := append([]string{action, region}, q.owners...)
-	for _, filter := range q.filters {
-		scope = append(append(scope, "filter", filter.name), filter.source...)
-	}
-	after := int64(0)
-	if token := q.parameters["NextToken"]; token != "" {
-		var valid bool
-		if after, valid = catalog.EBSTokenPosition(scope, token, now); !valid {
-			return nil, "", ec2Invalid("InvalidNextToken", "The page token is expired or belongs to another request.")
-		}
-	}
-	limit := ec2BlockStorePage
-	if q.maxResults != 0 {
-		limit = min(limit, q.maxResults)
-	}
-	out := []int{}
-	for i, row := range rows {
-		if row.seq <= after || len(q.ids) > 0 && !slices.Contains(q.ids, row.id) || !row.matches(q.filters) {
-			continue
-		}
-		if len(out) == limit {
-			return out, catalog.EBSToken(scope, rows[out[limit-1]].seq, now.Add(time.Hour)), nil
-		}
-		out = append(out, i)
-	}
-	return out, "", nil
+	return q.choose(append([]string{action, region}, q.owners...), ec2BlockStorePage, now, rows)
 }
 
 type ec2Volume struct {
@@ -541,10 +447,10 @@ func (q ec2BlockStoreQuery) execute(tx *sql.Tx, now time.Time, action, region, i
 		if err != nil {
 			return nil, err
 		}
-		rows := make([]ec2BlockStoreRow, len(volumes))
+		rows := make([]ec2ListRow, len(volumes))
 		for i, v := range volumes {
-			rows[i] = ec2BlockStoreRow{v.Seq, v.ID, map[string]string{"availability-zone": v.Zone, "encrypted": "false", "size": fmt.Sprint(v.SizeGiB),
-				"snapshot-id": v.SnapshotID, "status": "available", "volume-id": v.ID, "volume-type": v.Type}, v.Tags}
+			rows[i] = ec2ListRow{v.Seq, v.ID, map[string][]string{"availability-zone": {v.Zone}, "encrypted": {"false"}, "size": {fmt.Sprint(v.SizeGiB)},
+				"snapshot-id": {v.SnapshotID}, "status": {"available"}, "volume-id": {v.ID}, "volume-type": {v.Type}}, v.Tags}
 		}
 		chosen, next, err := q.selectRows(action, region, now, rows)
 		out.Volumes, out.NextToken = &ec2VolumeSet{}, next
@@ -560,10 +466,10 @@ func (q ec2BlockStoreQuery) execute(tx *sql.Tx, now time.Time, action, region, i
 		if len(q.owners) > 0 && !slices.Contains(q.owners, "self") && !slices.Contains(q.owners, "000000000000") {
 			snapshots = nil // The simulator has no snapshot of another owner.
 		}
-		rows := make([]ec2BlockStoreRow, len(snapshots))
+		rows := make([]ec2ListRow, len(snapshots))
 		for i, v := range snapshots {
-			rows[i] = ec2BlockStoreRow{v.Seq, v.ID, map[string]string{"description": v.Description, "encrypted": "false", "owner-id": "000000000000",
-				"snapshot-id": v.ID, "status": v.State, "storage-tier": "standard", "volume-id": v.VolumeID, "volume-size": fmt.Sprint(v.SizeGiB)}, v.Tags}
+			rows[i] = ec2ListRow{v.Seq, v.ID, map[string][]string{"description": {v.Description}, "encrypted": {"false"}, "owner-id": {"000000000000"},
+				"snapshot-id": {v.ID}, "status": {v.State}, "storage-tier": {"standard"}, "volume-id": {v.VolumeID}, "volume-size": {fmt.Sprint(v.SizeGiB)}}, v.Tags}
 		}
 		chosen, next, err := q.selectRows(action, region, now, rows)
 		out.Snapshots, out.NextToken = &ec2SnapshotSet{}, next

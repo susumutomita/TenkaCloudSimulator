@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 // Native EC2 VPC lifecycle. CreateVpc stores a VPC in the same
@@ -53,6 +55,8 @@ func ec2Invalid(code, message string) *ec2Failure { return &ec2Failure{code, mes
 
 type ec2Request struct {
 	cidr, vpcID        string
+	ipv6, dryRun       bool
+	selection          ec2Selection
 	tags               map[string]string
 	subnet             ec2SubnetMutation
 	vpcAttribute       ec2VPCAttributeQuery
@@ -118,6 +122,9 @@ func parseEC2Request(action string, fields map[string][]string) (ec2Request, *ec
 	if action == ec2CreateVPCTag || action == ec2DeleteVPCTag {
 		return parseEC2NativeTag(action, fields)
 	}
+	if _, listing := ec2NetworkListings[action]; listing {
+		return parseEC2NetworkListing(action, fields)
+	}
 	if action == "DescribeRouteTables" {
 		query, err := parseEC2RouteTableSelection(fields)
 		return ec2Request{routeTableRead: query}, err
@@ -171,9 +178,15 @@ func parseEC2Request(action string, fields map[string][]string) (ec2Request, *ec
 		switch {
 		case key == "Action" || key == "Version":
 		case key == "DryRun" && (action == "CreateVpc" || action == "DeleteVpc"):
-			if value != "false" {
-				return q, ec2Invalid("UnsupportedOperation", "DryRun is not implemented locally; the request was not run.")
+			if value != "true" && value != "false" {
+				return q, ec2Invalid("InvalidParameterValue", "DryRun must be true or false.")
 			}
+			q.dryRun = value == "true"
+		case key == "AmazonProvidedIpv6CidrBlock" && action == "CreateVpc":
+			if value != "true" && value != "false" {
+				return q, ec2Invalid("InvalidParameterValue", "AmazonProvidedIpv6CidrBlock must be true or false.")
+			}
+			q.ipv6 = value == "true"
 		case key == "CidrBlock" && action == "CreateVpc":
 			q.cidr = value
 		case key == "InstanceTenancy" && action == "CreateVpc":
@@ -202,7 +215,7 @@ func parseEC2Request(action string, fields map[string][]string) (ec2Request, *ec
 				tags[n][i].value = &v
 			}
 		default:
-			return q, ec2Invalid("UnsupportedOperation", "Parameter "+key+" is not supported by local "+action+"; filters, pagination, IPv6 and IPAM are not implemented.")
+			return q, ec2Invalid("UnsupportedOperation", "Parameter "+key+" is not supported by local "+action+"; IPAM and IPv6 blocks of your own are not implemented.")
 		}
 	}
 	switch action {
@@ -333,10 +346,6 @@ func stampEC2Response(out any) {
 	}
 }
 
-func ec2VPCRecord(v EC2NetworkResource) ec2VPCRead {
-	return ec2VPCRead{v.ID, v.CIDR, ec2ReadTags(v.Tags), ec2ManagedByEC2}
-}
-
 // cloudFormationClaims counts stack ownership claims on a physical VPC ID. An
 // EC2-owned VPC with a claim is inconsistent state and fails closed.
 func cloudFormationClaims(ctx context.Context, tx *sql.Tx, region, id string) (int, error) {
@@ -431,7 +440,8 @@ func newVPCID() (string, error) {
 	return "vpc-" + hex.EncodeToString(raw)[:17], nil
 }
 
-func (s *StackStore) createNativeVPC(ctx context.Context, region, cidr string, tags map[string]string) (EC2NetworkResource, error) {
+// createNativeVPC also runs the given steps in the transaction that creates the VPC.
+func (s *StackStore) createNativeVPC(ctx context.Context, region, cidr string, tags map[string]string, steps ...func(tx *sql.Tx, vpc string) error) (EC2NetworkResource, error) {
 	id, e := newVPCID()
 	if e != nil {
 		return EC2NetworkResource{}, e
@@ -471,6 +481,11 @@ func (s *StackStore) createNativeVPC(ctx context.Context, region, cidr string, t
 	}
 	if e = nativeACLRequireWriteDelta(ctx, tx, before, 3); e != nil {
 		return r, e
+	}
+	for _, step := range steps {
+		if e = step(tx, id); e != nil {
+			return r, e
+		}
 	}
 	return r, tx.Commit()
 }
@@ -512,6 +527,9 @@ func (s *StackStore) deleteNativeVPC(ctx context.Context, region, id string) err
 		return ec2Invalid("DependencyViolation", "The vpc '"+id+"' has dependencies and cannot be deleted.")
 	}
 	if e := releaseVPCGateways(tx, v); e != nil {
+		return e
+	}
+	if e := catalog.ForgetEC2CIDRBlocks(tx, region, id); e != nil {
 		return e
 	}
 	_, marked, e := rawNativeACLDefault(ctx, tx, region, v.ID)

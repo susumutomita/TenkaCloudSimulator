@@ -275,7 +275,7 @@ export default function VPCNativeRouteTables({request,region,vpc,acquireWrite,wr
         ...(hasMain?[{id:'effective-subnets',header:t('Subnets using the main table implicitly','メインテーブルが暗黙的に適用されるサブネット'),
           cell:effectiveFallback}]:[]),
         ...(scope.routeLimit||hasMain?[{id:'ipv4-routes',header:t('IPv4 routes','IPv4 ルート'),cell:item=>
-          item.localRoute||item.routes?.length||item.gatewayRoutes?<>{item.localRoute&&<div>{identifier(item.localRoute.cidr)} → {identifier('local')} · {t('Read-only','読み取り専用')}</div>}
+          item.localRoute||item.routes?.length||item.gatewayRoutes?<>{item.localRoute&&[item.localRoute,...item.addedLocal??[]].map(route=><div key={route.cidr}>{identifier(route.cidr)} → {identifier('local')} · {t('Read-only','読み取り専用')}</div>)}
             {[...item.routes??[],...item.gatewayRoutes??[]].map(route=><div key={route.cidr}>{identifier(route.cidr)} → {identifier(route.gateway)}{route.state==='blackhole'&&<> · {t('Blackhole','ブラックホール')}</>}</div>)}</>:t('None','なし')}]:[]),
         {id:'actions',header:t('Actions','操作'),cell:rowActions},
       ]}

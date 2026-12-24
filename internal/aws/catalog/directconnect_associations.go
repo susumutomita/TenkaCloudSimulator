@@ -206,11 +206,10 @@ func (q *request) directConnectAssociated(target row) map[string]any {
 	return map[string]any{"id": target.ID, "type": directConnectJoins[prefix].name, "ownerAccount": q.e.cfg.Account, "region": target.Region}
 }
 
-// directConnectVPC is the CIDR block of the VPC of a virtual private gateway.
-func directConnectVPC(tx querier, gateway row) (netip.Prefix, error) {
+// directConnectVPC is the CIDR blocks of the VPC of a virtual private gateway.
+func directConnectVPC(tx querier, gateway row) ([]netip.Prefix, error) {
 	vpc, _, err := cwanReadEC2(tx, gateway.Region, vpnGatewayVPC(gateway))
-	block, _ := netip.ParsePrefix(vpc.CIDR)
-	return block, err
+	return vpc.Blocks, err
 }
 
 // directConnectBlocks reads the CIDR blocks of a list of prefixes.
@@ -263,12 +262,12 @@ func (q *request) directConnectRequested(tx querier, target row, association *ro
 	if association != nil {
 		current = refValues(association.Document, directConnectAllowed+"[].cidr")
 	} else if len(add) == 0 && target.Kind == vpnGatewayKind {
-		block, err := directConnectVPC(tx, target)
+		blocks, err := directConnectVPC(tx, target)
 		if err != nil {
 			return nil, err
 		}
-		if block.IsValid() {
-			add = []string{block.String()}
+		for _, block := range blocks {
+			add = append(add, block.String())
 		}
 	}
 	return directConnectList(current, add, remove)
@@ -353,7 +352,7 @@ func directConnectAdmit(tx querier, r, target row) error {
 // directConnectVPCsApart refuses a virtual private gateway whose VPC overlaps
 // the VPC of another one on the Direct Connect gateway.
 func directConnectVPCsApart(tx querier, target row, beside []string) error {
-	block, err := directConnectVPC(tx, target)
+	blocks, err := directConnectVPC(tx, target)
 	if err != nil {
 		return err
 	}
@@ -362,10 +361,14 @@ func directConnectVPCsApart(tx querier, target row, beside []string) error {
 		if err != nil {
 			return err
 		}
-		if other, err := directConnectVPC(tx, peer); err != nil {
+		others, err := directConnectVPC(tx, peer)
+		if err != nil {
 			return err
-		} else if other.Overlaps(block) {
-			return directConnectRefusal("The VPCs of %s (%s) and %s (%s) overlap.", target.ID, block, id, other)
+		}
+		for _, block := range blocks {
+			if i := slices.IndexFunc(others, block.Overlaps); i >= 0 {
+				return directConnectRefusal("The VPCs of %s (%s) and %s (%s) overlap.", target.ID, block, id, others[i])
+			}
 		}
 	}
 	return nil

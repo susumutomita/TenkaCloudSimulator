@@ -12,6 +12,8 @@ import (
 	"reflect"
 	"regexp"
 	"sort"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 const (
@@ -23,7 +25,9 @@ var ec2SubnetIDPattern = regexp.MustCompile(`^subnet-([0-9a-f]{8}|[0-9a-f]{17})$
 
 type ec2SubnetMutation struct {
 	vpc, id, cidr, az string
+	ipv6              string
 	publicIPv4        *bool
+	dryRun            bool
 	// An admitted non-admin caller must also be authorized for the allocated ID.
 	authorizeCreatedID func(string) error
 }
@@ -37,11 +41,14 @@ func parseEC2SubnetMutation(action string, fields map[string][]string) (ec2Subne
 		value := values[0]
 		switch {
 		case key == "Action" || key == "Version":
-		case key == "DryRun" && value == "false":
+		case key == "DryRun" && (value == "false" || value == "true" && action != ec2ModifyNativeSubnet):
+			q.dryRun = value == "true"
 		case action == "CreateSubnet" && key == "VpcId":
 			q.vpc = value
 		case action == "CreateSubnet" && key == "CidrBlock":
 			q.cidr = value
+		case action == "CreateSubnet" && key == "Ipv6CidrBlock":
+			q.ipv6 = value
 		case action == "CreateSubnet" && key == "AvailabilityZone" && value != "":
 			q.az = value
 		case (action == "DeleteSubnet" || action == ec2ModifyNativeSubnet) && key == "SubnetId":
@@ -115,25 +122,26 @@ func nativeSubnetUnclaimed(ctx context.Context, tx *sql.Tx, region, id string) e
 	return nil
 }
 
-func nativeSubnetParent(ctx context.Context, tx *sql.Tx, region, id string) (netip.Prefix, error) {
+// nativeSubnetParent returns every IPv4 block of a native VPC.
+func nativeSubnetParent(ctx context.Context, tx *sql.Tx, region, id string) ([]netip.Prefix, error) {
 	v, err := networkRead(ctx, tx, region, id)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && v.Kind != "AWS::EC2::VPC" {
-		return netip.Prefix{}, ec2Invalid("InvalidVpcID.NotFound", "The VPC does not exist in this region.")
+		return nil, ec2Invalid("InvalidVpcID.NotFound", "The VPC does not exist in this region.")
 	}
 	if err != nil {
-		return netip.Prefix{}, err
+		return nil, err
 	}
 	if v.StackID != ec2NativeOwner {
-		return netip.Prefix{}, ec2Invalid("UnsupportedOperation", "CloudFormation owns this VPC; native subnet writes do not change its stack.")
+		return nil, ec2Invalid("UnsupportedOperation", "CloudFormation owns this VPC; native subnet writes do not change its stack.")
 	}
 	if err = nativeSubnetUnclaimed(ctx, tx, region, id); err != nil {
-		return netip.Prefix{}, err
+		return nil, err
 	}
 	p, valid := nativeSubnetPrefix(v.CIDR)
 	if !valid || p.Masked() != p {
-		return netip.Prefix{}, errors.New("invalid native VPC CIDR state")
+		return nil, errors.New("invalid native VPC CIDR state")
 	}
-	return p, nil
+	return nativeVPCBlocks(tx, v)
 }
 
 func nativeSubnetReadback(ctx context.Context, tx *sql.Tx, r EC2NetworkResource) (ec2SubnetRead, error) {
@@ -144,7 +152,7 @@ func nativeSubnetReadback(ctx context.Context, tx *sql.Tx, r EC2NetworkResource)
 	if err := nativeSubnetUnclaimed(ctx, tx, r.Region, r.ID); err != nil {
 		return ec2SubnetRead{}, err
 	}
-	parent, err := nativeSubnetParent(ctx, tx, r.Region, r.VPCID)
+	blocks, err := nativeSubnetParent(ctx, tx, r.Region, r.VPCID)
 	if err != nil {
 		return ec2SubnetRead{}, fmt.Errorf("invalid native subnet parent: %w", err)
 	}
@@ -152,7 +160,7 @@ func nativeSubnetReadback(ctx context.Context, tx *sql.Tx, r EC2NetworkResource)
 	if !valid || p.Masked() != p {
 		return ec2SubnetRead{}, errors.New("invalid native subnet CIDR state")
 	}
-	if p.Bits() < parent.Bits() || !parent.Contains(p.Addr()) {
+	if !insideBlock(blocks, p) {
 		return ec2SubnetRead{}, errEC2NetworkOutsideVPC
 	}
 	return ec2SubnetRead{ID: r.ID, VPC: r.VPCID, CIDR: r.CIDR, State: "available", AZ: r.AvailabilityZone,
@@ -236,7 +244,15 @@ func (s *StackStore) createNativeSubnet(ctx context.Context, region string, q ec
 	if err := nativeACLRequireWriteDelta(ctx, tx, before, want); err != nil {
 		return ec2SubnetRead{}, err
 	}
-	return read, tx.Commit()
+	var added []catalog.EC2CIDRBlock
+	if q.ipv6 != "" {
+		block, err := catalog.AssociateEC2SubnetIPv6(tx, region, r.VPCID, r.ID, q.ipv6)
+		if err != nil {
+			return ec2SubnetRead{}, ec2CatalogRefusal(err)
+		}
+		added = append(added, block)
+	}
+	return read.complete(region, added), tx.Commit()
 }
 
 func (s *StackStore) deleteNativeSubnet(ctx context.Context, region, id string) error {
@@ -270,6 +286,9 @@ func (s *StackStore) deleteNativeSubnet(ctx context.Context, region, id string) 
 		return err
 	}
 	if err := ec2EndpointFree(ctx, tx, region, id); err != nil {
+		return err
+	}
+	if err := catalog.ForgetEC2CIDRBlocks(tx, region, id); err != nil {
 		return err
 	}
 	_, marked, err := rawNativeACLDefault(ctx, tx, region, r.VPCID)
@@ -400,6 +419,7 @@ type ec2DescribeSubnetsResponse struct {
 	XMLNS     string       `xml:"xmlns,attr"`
 	RequestID string       `xml:"requestId"`
 	Subnets   ec2SubnetSet `xml:"subnetSet"`
+	NextToken string       `xml:"nextToken,omitempty"`
 }
 
 func addNativeSubnetReadback(ctx context.Context, tx *sql.Tx, region string, out *ec2SubnetSet) error {
@@ -408,6 +428,13 @@ func addNativeSubnetReadback(ctx context.Context, tx *sql.Tx, region string, out
 		return errors.New("subnet identity or bound")
 	}
 	out.Items = append(out.Items, native...)
+	added, err := catalog.EC2CIDRBlocks(tx, region)
+	if err != nil {
+		return err
+	}
+	for i, s := range out.Items {
+		out.Items[i] = s.complete(region, added)
+	}
 	sort.Slice(out.Items, func(i, j int) bool { return out.Items[i].ID < out.Items[j].ID })
 	return nil
 }

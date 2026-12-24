@@ -31,7 +31,7 @@ func newCWANLab(t *testing.T) *cwanLab {
 	h := newHarness(t, networkManager)
 	h.now = h.now.Add(321 * time.Millisecond)
 	l := &cwanLab{harness: h}
-	inject(t, h.db, `CREATE TABLE IF NOT EXISTS aws_ec2_network_resources(region TEXT NOT NULL,id TEXT NOT NULL,stack_id TEXT NOT NULL,kind TEXT NOT NULL,document TEXT NOT NULL,revision INTEGER NOT NULL CHECK(revision>0),PRIMARY KEY(region,id))`)
+	inject(t, h.db, `CREATE TABLE IF NOT EXISTS aws_ec2_network_resources(region TEXT NOT NULL,id TEXT NOT NULL,stack_id TEXT NOT NULL,kind TEXT NOT NULL,document TEXT NOT NULL,revision INTEGER NOT NULL CHECK(revision>0),PRIMARY KEY(region,id))`, ec2CIDRSchema)
 	l.ec2("us-east-1", cwanVPCa, "AWS::EC2::VPC", "", "10.1.0.0/16", "")
 	l.ec2("us-east-1", "subnet-0000000000000a011", "AWS::EC2::Subnet", cwanVPCa, "10.1.1.0/24", "us-east-1a")
 	l.ec2("us-east-1", "subnet-0000000000000a012", "AWS::EC2::Subnet", cwanVPCa, "10.1.2.0/24", "us-east-1a")

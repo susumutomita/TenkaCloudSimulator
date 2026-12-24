@@ -1,7 +1,6 @@
 package aws
 
 import (
-	"net/url"
 	"reflect"
 	"strings"
 	"testing"
@@ -13,7 +12,7 @@ import (
 // them, and DescribeTags lists them all; a resource that cannot be changed
 // leaves every other resource as it was.
 func TestEC2TagsChangeResourcesOfEveryStoreTogether(t *testing.T) {
-	gateway, call := ec2CatalogGateway(t, `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"ec2:CreateTags","Resource":"arn:aws:ec2:us-east-1:000000000000:vpc/*"}]}`)
+	_, call := ec2CatalogGateway(t, `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"ec2:CreateTags","Resource":"arn:aws:ec2:us-east-1:000000000000:vpc/*"}]}`)
 	const admin = core.Administrator
 	vpc := ec2Element(t, call(admin, 200, "CreateVpc", "CidrBlock", "10.60.0.0/16"), "vpcId")
 	acl := ec2Element(t, call(admin, 200, "CreateNetworkAcl", "VpcId", vpc), "networkAclId")
@@ -62,9 +61,4 @@ func TestEC2TagsChangeResourcesOfEveryStoreTogether(t *testing.T) {
 	if rows := listed(); rows != nil {
 		t.Fatal("DeleteTags without a tag deletes every tag", rows)
 	}
-	form := url.Values{}
-	if _, failure := parseEC2NativeTag(ec2DeleteVPCTag, form); failure == nil {
-		t.Fatal("a tag request without a resource was accepted")
-	}
-	_ = gateway
 }

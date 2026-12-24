@@ -337,13 +337,9 @@ func transitNoRoute(tx *sql.Tx, answer *ec2RouteAnswer, table row) error {
 
 // ec2VPCRoute chooses the route of a subnet or internet gateway to an address. A
 // subnet without an association of its own uses the main route table, and every
-// route table has the local route of the VPC, also one that does not store it.
+// route table has the local routes of the VPC, also one that does not store them.
 func (q *request) ec2VPCRoute(tx *sql.Tx, answer *ec2RouteAnswer, vpc, subnet string, destination netip.Addr) (table string, route EC2Route, found bool, err error) {
 	network, _, err := cwanReadEC2(tx, q.region, vpc)
-	if err != nil {
-		return "", route, false, err
-	}
-	block, err := netip.ParsePrefix(network.CIDR)
 	if err != nil {
 		return "", route, false, err
 	}
@@ -366,7 +362,10 @@ func (q *request) ec2VPCRoute(tx *sql.Tx, answer *ec2RouteAnswer, vpc, subnet st
 	if at < 0 {
 		return "", route, false, nil
 	}
-	routes := append(slices.Clone(tables[at].Routes), EC2Route{block, "local", "active"})
+	routes := slices.Clone(tables[at].Routes)
+	for _, block := range network.Blocks {
+		routes = append(routes, EC2Route{block, "local", "active"})
+	}
 	route, found = longestPrefix(routes, EC2Route.block, destination)
 	return tables[at].ID, route, found, nil
 }

@@ -31,7 +31,7 @@ Actions and resources follow the [service authorization reference](https://docs.
 
 - `HsmType` is `hsm2m.medium` only. AWS [accepts no new `hsm1.medium` cluster since April 2025 and ended its support on March 31, 2026](https://docs.aws.amazon.com/cloudhsm/latest/userguide/compliance-dep-notif.html). `HsmType` of ModifyCluster only moves clusters away from `hsm1.medium`, so it is refused.
 - `Mode` (`FIPS` or `NON_FIPS`) is [required for this type](https://docs.aws.amazon.com/cloudhsm/latest/userguide/create-cluster.html).
-- The one to ten subnets must exist in the native EC2 store, belong to one VPC and lie in different Availability Zones. `NetworkType` `DUALSTACK` is refused, because native subnets have no IPv6 block.
+- The one to ten subnets must exist in the native EC2 store, belong to one VPC and lie in different Availability Zones. `NetworkType` `DUALSTACK` is refused, because the simulator gives an HSM no IPv6 address.
 - No security group and no elastic network interface is created. `SecurityGroup`, `EniId`, `EniIp` and `PreCoPassword` are never reported, `IpAddress` of CreateHsm and `EniId` and `EniIp` of DeleteHsm are refused, and the EC2 store does not see the cluster when a subnet is deleted.
 - An `UNINITIALIZED` cluster takes [one HSM](https://docs.aws.amazon.com/cloudhsm/latest/userguide/create-hsm.html); add others after initialization.
 - The console shows the HSMs of a cluster in the details of the cluster. Its Hsm tab only adds one, because no official operation lists HSMs.

@@ -44,8 +44,8 @@ export function subnetTarget(vpc) {
 }
 
 export function nativeSubnetCIDR(vpc, input) {
-  const parent = prefix(vpc?.cidr), child = prefix(input);
-  return parent && child && child.start >= parent.start && child.end <= parent.end ? child.cidr : '';
+  const child = prefix(input), parents = [vpc?.cidr, ...vpc?.blocks ?? []].map(prefix);
+  return child && parents[0] && parents.some(parent => parent && child.start >= parent.start && child.end <= parent.end) ? child.cidr : '';
 }
 
 function fields(node, allowed) {
@@ -80,7 +80,7 @@ function envelope(doc, action, body) {
 }
 
 function row(item, region, publicIPv4Required, display = false, retainTags = false) {
-  const lookup = fields(item, ['subnetId','vpcId','cidrBlock','state','availabilityZone','simulatorManagedBy','tagSet','mapPublicIpOnLaunch']);
+  const lookup = fields(item, ['subnetId','subnetArn','ownerId','vpcId','cidrBlock','ipv6CidrBlockAssociationSet','state','availabilityZone','availabilityZoneId','defaultForAz','ipv6Native','simulatorManagedBy','tagSet','mapPublicIpOnLaunch']);
   const id = text(lookup.get('subnetId')), vpc = text(lookup.get('vpcId')), cidr = text(lookup.get('cidrBlock'));
   const az = text(lookup.get('availabilityZone'), true), owner = text(lookup.get('simulatorManagedBy'), true);
   let name = '';

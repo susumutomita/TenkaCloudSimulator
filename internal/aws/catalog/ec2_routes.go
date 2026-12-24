@@ -24,7 +24,10 @@ CREATE TABLE IF NOT EXISTS aws_ec2_edge_associations(
  PRIMARY KEY(region, gateway));`
 
 // InitEC2Routes creates the tables on open, also in an existing database.
-func InitEC2Routes(db *sql.DB) error { _, err := db.Exec(ec2RouteSchema); return err }
+func InitEC2Routes(db *sql.DB) error {
+	_, err := db.Exec(ec2RouteSchema + ec2CIDRSchema)
+	return err
+}
 
 // EC2GatewayRoute is one stored route of a VPC route table.
 type EC2GatewayRoute struct {

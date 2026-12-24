@@ -52,7 +52,7 @@ function MainLabel({status}) {
 
 function RouteTableDetails({table, owner, main, subnets, subnetStatus, reference, tab, onTab, onClose, busy, tagsPanel}) {
   const {t} = useLocale();
-  const routes = [...(table.localRoute ? [{...table.localRoute, local: true}] : []), ...table.routes, ...(table.gatewayRoutes ?? [])];
+  const routes = [...[...(table.localRoute ? [table.localRoute] : []), ...(table.addedLocal ?? [])].map(route => ({...route, local: true})), ...table.routes, ...(table.gatewayRoutes ?? [])];
   const managed = owner?.managedBy === 'ec2' ? 'EC2' : owner?.managedBy === 'cloudformation' ? 'CloudFormation' : t('Unconfirmed', '未確認');
   return <SpaceBetween size="s">
     <Header variant="h2" actions={<Button onClick={onClose} disabled={busy}>{t('Close details', '詳細を閉じる')}</Button>}>

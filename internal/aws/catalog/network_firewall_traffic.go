@@ -89,9 +89,7 @@ func (q *request) nfPaths(tx *sql.Tx, in FirewallRequest) ([]nfPath, error) {
 	if err != nil {
 		return nil, err
 	}
-	if block, err := netip.ParsePrefix(network.CIDR); err != nil {
-		return nil, err
-	} else if block.Contains(in.Client.Addr()) {
+	if slices.ContainsFunc(network.Blocks, func(block netip.Prefix) bool { return block.Contains(in.Client.Addr()) }) {
 		return []nfPath{{verdict: FirewallVerdict{Status: http.StatusBadRequest, Verdict: "UNDECIDED", Reason: "The source address is inside the VPC, and a request from the internet has an address outside it."}}}, nil
 	}
 	tables, err := q.e.cfg.EC2RouteTables(q.ctx, tx, q.region, in.VPC)

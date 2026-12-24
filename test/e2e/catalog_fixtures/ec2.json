@@ -84,7 +84,18 @@
   {"op": "search_transit_gateway_routes", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "Filters": [{"Name": "type", "Values": ["static"]}]}, "expect": {"Routes#count": 1, "Routes[0].DestinationCidrBlock": "10.9.0.0/16"}},
   {"client": "ec2", "op": "create_tags", "args": {"Resources": ["${m2_vpc}", "${instance}"], "Tags": [{"Key": "course", "Value": "network"}, {"Key": "note", "Value": ""}]}},
   {"client": "ec2", "op": "create_tags", "args": {"Resources": ["${m2_vpc}", "vpc-0123456789abcdef0"], "Tags": [{"Key": "course", "Value": "lost"}]}, "error": "InvalidVpcID.NotFound", "status": 400},
-  {"op": "describe_tags", "args": {"Filters": [{"Name": "tag:course", "Values": ["net*"]}]}, "expect": {"Tags#count": 2}}
+  {"op": "describe_tags", "args": {"Filters": [{"Name": "tag:course", "Values": ["net*"]}]}, "expect": {"Tags#count": 2}},
+  {"client": "ec2", "op": "create_vpc", "args": {"CidrBlock": "10.40.0.0/24"}, "save": {"wide": "Vpc.VpcId", "wide_first": "Vpc.CidrBlockAssociationSet[0].AssociationId"}},
+  {"op": "associate_vpc_cidr_block", "args": {"VpcId": "${wide}", "CidrBlock": "10.40.1.0/24"}, "expect": {"CidrBlockAssociation.CidrBlockState.State": "associated"}, "save": {"wide_block": "CidrBlockAssociation.AssociationId"}},
+  {"op": "associate_vpc_cidr_block", "args": {"VpcId": "${wide}", "CidrBlock": "192.168.0.0/24"}, "error": "InvalidVpc.Range", "status": 400},
+  {"op": "associate_vpc_cidr_block", "args": {"VpcId": "${wide}", "AmazonProvidedIpv6CidrBlock": true}, "save": {"wide_v6": "Ipv6CidrBlockAssociation.AssociationId", "wide_v6_block": "Ipv6CidrBlockAssociation.Ipv6CidrBlock"}},
+  {"client": "ec2", "op": "create_subnet", "args": {"VpcId": "${wide}", "CidrBlock": "10.40.1.0/25"}, "save": {"wide_subnet": "Subnet.SubnetId"}},
+  {"op": "associate_subnet_cidr_block", "args": {"SubnetId": "${wide_subnet}", "Ipv6CidrBlock": "2001:db9::/64"}, "error": "InvalidSubnet.Range", "status": 400},
+  {"op": "associate_subnet_cidr_block", "args": {"SubnetId": "${wide_subnet}", "Ipv6CidrBlock": "${wide_v6_block}"}, "save": {"wide_subnet_v6": "Ipv6CidrBlockAssociation.AssociationId"}},
+  {"op": "disassociate_vpc_cidr_block", "args": {"AssociationId": "${wide_v6}"}, "error": "DependencyViolation", "status": 400},
+  {"op": "disassociate_vpc_cidr_block", "args": {"AssociationId": "${wide_block}"}, "error": "DependencyViolation", "status": 400},
+  {"op": "disassociate_vpc_cidr_block", "args": {"AssociationId": "${wide_first}"}, "error": "OperationNotPermitted", "status": 400},
+  {"client": "ec2", "op": "describe_vpcs", "args": {"VpcIds": ["${wide}"]}, "expect": {"Vpcs[0].CidrBlockAssociationSet#count": 2, "Vpcs[0].Ipv6CidrBlockAssociationSet#count": 1, "Vpcs[0].State": "available"}}
  ],
  "isolation": [
   {"op": "describe_tags", "args": {"Filters": [{"Name": "key", "Values": ["course"]}]}, "expect": {"Tags#count": 0}},
@@ -92,6 +103,7 @@
   {"op": "describe_vpc_endpoints", "args": {"VpcEndpointIds": ["vpce-00000000000000000"]}, "error": "InvalidVpcEndpointId.NotFound", "status": 400}
  ],
  "after_restart": [
+  {"client": "ec2", "op": "describe_vpcs", "args": {"Filters": [{"Name": "cidr-block-association.cidr-block", "Values": ["10.40.1.0/24"]}]}, "expect": {"Vpcs#count": 1, "Vpcs[0].VpcId": "${wide}"}},
   {"op": "describe_tags", "args": {"Filters": [{"Name": "resource-id", "Values": ["${m2_vpc}"]}]}, "expect": {"Tags#count": 2, "Tags[0].ResourceType": "vpc"}},
   {"op": "describe_verified_access_instances", "args": {"VerifiedAccessInstanceIds": ["${instance}"]}, "expect": {"VerifiedAccessInstances[0].VerifiedAccessTrustProviders#count": 2, "VerifiedAccessInstances[0].Description": "staff door"}},
   {"control": "/_simulator/v1/verified-access/evaluations", "args": {"region": "us-east-1", "verifiedAccessEndpointId": "${endpoint}", "context": {"http_request": {"http_method": "GET", "hostname": "imported.fixture.example", "path": "/", "port": 443}, "idc": {"user": {"user_name": "synthetic"}, "groups": {"c242c5b0-6081-1845-6fa8-6e0d9513c107": {"group_name": "sales"}}}, "jamf": {"risk": "LOW"}}}, "expect": {"decision": "ALLOW"}},
@@ -100,6 +112,11 @@
   {"op": "search_transit_gateway_routes", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "Filters": [{"Name": "state", "Values": ["blackhole"]}]}, "expect": {"Routes#count": 1}}
  ],
  "cleanup": [
+  {"op": "disassociate_subnet_cidr_block", "args": {"AssociationId": "${wide_subnet_v6}"}, "expect": {"SubnetId": "${wide_subnet}"}},
+  {"client": "ec2", "op": "delete_subnet", "args": {"SubnetId": "${wide_subnet}"}},
+  {"op": "disassociate_vpc_cidr_block", "args": {"AssociationId": "${wide_block}"}, "expect": {"CidrBlockAssociation.CidrBlockState.State": "disassociated"}},
+  {"op": "disassociate_vpc_cidr_block", "args": {"AssociationId": "${wide_v6}"}, "expect": {"Ipv6CidrBlockAssociation.Ipv6CidrBlockState.State": "disassociated"}},
+  {"client": "ec2", "op": "delete_vpc", "args": {"VpcId": "${wide}"}},
   {"client": "ec2", "op": "delete_tags", "args": {"Resources": ["${m2_vpc}"]}},
   {"op": "describe_tags", "args": {"Filters": [{"Name": "resource-id", "Values": ["${m2_vpc}"]}]}, "expect": {"Tags#count": 0}},
   {"op": "reject_vpc_endpoint_connections", "args": {"ServiceId": "${service}", "VpcEndpointIds": ["${interface}"]}, "expect": {"Unsuccessful#count": 0}},

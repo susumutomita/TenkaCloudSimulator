@@ -44,7 +44,7 @@ returns `DependencyViolation`. A native table must also be disassociated from
 any subnet before deleting it. The main table itself can only be removed with
 its parent VPC.
 
-A non-default destination must be disjoint from the native VPC's IPv4 CIDR
+A non-default destination must be disjoint from the first IPv4 CIDR of the native VPC, outside its [added blocks](ec2-vpc-addresses.md)
 and the reserved `169.254.168.0/22` service range ([AWS rules][local-ranges]).
 This is intentionally narrower than AWS: a non-default supernet covering
 either range is rejected too. Different permitted external routes may overlap
