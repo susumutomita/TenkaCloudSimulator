@@ -163,6 +163,11 @@ func (h *Handler) ServeData(w http.ResponseWriter, r *http.Request) bool {
 		}
 	}
 	for name, value := range out.header {
+		if strings.HasPrefix(name, "x-amz-meta-") {
+			// Clients take the name of a metadata entry as it is written.
+			w.Header()[name] = []string{value}
+			continue
+		}
 		w.Header().Set(name, value)
 	}
 	if out.document != nil {
