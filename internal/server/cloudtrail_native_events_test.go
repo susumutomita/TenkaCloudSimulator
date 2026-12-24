@@ -510,3 +510,38 @@ func TestSignedLookupEvents(t *testing.T) {
 	active = false
 	send("role that is gone", 403, "UnrecognizedClientException", reader, cli+"LookupEvents", lookup, lookup)
 }
+
+// An exercise starts with supplied evidence and goes on with real calls. The
+// investigator, who may only look events up, reads both in one history and
+// finds the leaked key ID that IAM created in both.
+func TestCloudTrailSyntheticEvidencePrecedesNativeEvents(t *testing.T) {
+	n := newNativeTrail(t)
+	at := time.Now().UTC().Add(-38 * time.Minute).Truncate(time.Second).Format(time.RFC3339)
+	event := `{"eventTime":"` + at + `","eventSource":"lambda.amazonaws.com","eventName":"UpdateFunctionCode20150331v2","principalArn":"arn:aws:iam::000000000000:user/deployer",` +
+		`"accessKeyId":"` + n.keyID + `","sourceIPAddress":"203.0.113.77","requestParameters":{"functionName":"checkout"},"resources":[{"ResourceType":"AWS::Lambda::Function","ResourceName":"checkout"}]}`
+	body := `{"synthetic":true,"region":"us-east-1","events":[` + event + `]}`
+	token := strings.Repeat("a", 64)
+	access, err := NewAccess(n.s.Config.Handler, token, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	control := func(principal, body string, want int) {
+		t.Helper()
+		sesDomainClient{t: t, h: access, token: token, principal: principal, region: "us-east-1"}.call("", "POST", "/_simulator/v1/cloudtrail/events", body, want)
+	}
+	control("auditor", body, 403)
+	control("", strings.Replace(body, "203.0.113.77", "8.8.8.8", 1), 400)
+	control("", body, 200)
+	n.iam("defender", url.Values{"Action": {"UpdateAccessKey"}, "UserName": {"deployer"}, "AccessKeyId": {n.keyID}, "Status": {"Inactive"}}, 200)
+	events := n.events("us-east-1")
+	if len(events) != 2 || events[0]["EventName"] != "UpdateAccessKey" || events[1]["EventName"] != "UpdateFunctionCode20150331v2" {
+		t.Fatalf("events %v", events)
+	}
+	supplied, native := n.record(events[1]), n.record(events[0])
+	if events[1]["AccessKeyId"] != n.keyID || native["requestParameters"].(map[string]any)["accessKeyId"] != n.keyID || supplied["eventTime"] != at {
+		t.Fatalf("supplied %v native %v", supplied, native)
+	}
+	if supplied["additionalEventData"].(map[string]any)["synthetic"] != true || native["additionalEventData"] != nil {
+		t.Fatal("only the supplied event says that it is synthetic")
+	}
+}

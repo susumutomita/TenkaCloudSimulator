@@ -4,7 +4,7 @@ The simulator serves ten operations of the pinned botocore 1.41.6 `cloudtrail` m
 
 ## Event history
 
-AWS keeps an event history of the management events of the last 90 days in each Region, independent of any trail ([Working with CloudTrail event history](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/view-cloudtrail-events.html)). The simulator records its own activity in the same way.
+AWS keeps an event history of the management events of the last 90 days in each Region, independent of any trail ([Working with CloudTrail event history](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/view-cloudtrail-events.html)). The simulator records its own activity in the same way. The table describes these recorded events; [supplied evidence](#supplied-evidence) follows its own rules.
 
 | Topic | Local behaviour |
 | --- | --- |
@@ -14,7 +14,7 @@ AWS keeps an event history of the management events of the last 90 days in each 
 | Never copied | Request and response bodies are not written to the event history. `responseElements` is always `null`. For a catalog request `requestParameters` is `null` and `Resources` is empty; a native call adds only the values in its table. The one exception is `errorMessage` of a catalog request: it is the error message that was returned, and such a message can repeat a value of the refused request, for example the name of a trail that does not exist. |
 | Identity | `userIdentity.type` is `Unknown`. `principalId` and `userName` are the name of the local identity that made the request, and `accessKeyId` is the key ID of a signed request. Local identities are not IAM users or roles, so no IAM ARN is reported. |
 | Simulator classifications | `eventSource` is the endpoint prefix of the service model followed by `.amazonaws.com`. `readOnly` is true for read, list and list-tags operations and for other operations whose name starts with `Get`, `List`, `Describe`, `Lookup`, `Search` or `BatchGet`. Services the simulator serves as global are recorded in `us-east-1`. AWS uses a different event source for some services, logs some global services in another Region, logs some operations only as data events or not at all, and assigns `readOnly` per operation. None of that was checked per service. |
-| Retention | A lookup returns events from the 90 days before the simulator clock. The first event a process stores in a Region, and every 256th event after it, removes that Region's events older than 90 days and all but its newest 10,000 events, so up to 10,255 events can be stored between prunings, also across restarts. The 10,000 bound and the interval are simulator limits, not AWS quotas. |
+| Retention | A lookup returns events from the 90 days before the simulator clock. The first event a process stores in a Region, and every 256th event after it, removes that Region's events older than 90 days and all but its newest 10,000 events, so up to 10,255 recorded events can be stored between prunings, also across restarts. The 10,000 bound and the interval are simulator limits, not AWS quotas. |
 | Cost per request | Storing an event adds one SQLite write to every executed catalog request, including reads. Measured on the built binary with 600 `ListTrails` calls over one connection: median 0.23 ms without the event history (the commit before this change) and 1.0 to 1.3 ms with it, the same with an empty history and with 1,000, 5,000, 10,000 and 12,000 stored events. The pruning statements are answered from indexes; a test checks their query plans. |
 
 ### Native calls
@@ -39,7 +39,27 @@ AWS Lambda, IAM and Amazon S3 are served outside the catalog engine. Their own h
 - Not recorded: the same changes made by an AWS CloudFormation stack, account-wide public access settings (not implemented), and every other call of the three services.
 - `GetObject`, `PutObject` and the other object requests are data events. AWS does not log them in the event history ([CloudTrail events for Amazon S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging-s3-info.html)), and the simulator does not collect them anywhere, so an investigation here cannot tell whether an object was read.
 
-There is no operation that writes to or edits the event history. An operator who prepares an exercise makes the calls with a local identity; they are then recorded like any other call.
+### Supplied evidence
+
+An investigation exercise starts with events from before the player arrives: past times, a leaked key ID, an unfamiliar address. No local call can produce them. The team operator adds them with `POST /_simulator/v1/cloudtrail/events`, which is not an AWS API:
+
+```json
+{"synthetic": true, "region": "us-east-1", "events": [{
+  "eventTime": "2026-11-06T11:20:00Z", "eventSource": "lambda.amazonaws.com", "eventName": "UpdateFunctionCode20150331v2",
+  "principalArn": "arn:aws:iam::000000000000:user/operations", "accessKeyId": "SIMK0123456789ABCDEF", "sourceIPAddress": "203.0.113.77",
+  "requestParameters": {"functionName": "controller"},
+  "resources": [{"ResourceType": "AWS::Lambda::Function", "ResourceName": "controller"}]}]}
+```
+
+- Only the operator acting as the administrator may call it. A participant token, a role session, an embedded console and an operator who selected an exercise identity are refused.
+- It only adds: no operation edits or deletes an event. A Region holds at most 1,000 supplied events; a request beyond that is refused with HTTP status 409. They do not count toward the 10,000 recorded events of [Retention](#event-history), so supplied and recorded events never push each other out. Both leave after 90 days.
+- Every supplied record holds `"additionalEventData": {"synthetic": true}`. A recorded call never does.
+- `principalArn` is an IAM user or an assumed-role session of the local account. `userIdentity.type`, `userIdentity.userName` of a user and the `Username` of a lookup come from it; for a session, `Username` is the session name.
+- `accessKeyId` is optional and must have the form of a key ID of the local IAM (`SIMK` and 16 hexadecimal digits); it is not checked that the key exists. Such a key signs no request, and the ID of a real AWS key is refused.
+- `sourceIPAddress` must be an address reserved for documentation ([RFC 5737](https://www.rfc-editor.org/rfc/rfc5737), [RFC 3849](https://www.rfc-editor.org/rfc/rfc3849)), so no real host is named.
+- `eventTime` is in whole seconds, not in the future and at most 90 days ago. `readOnly`, `requestParameters`, `responseElements` and `resources` are optional. The two parameter members are JSON objects, stored with their values unchanged and not checked against AWS, so leave secrets out.
+- One request takes at most 50 events and 64 KiB. A refusal names the event that is wrong and stores none of the request. The response lists the event IDs in the order of the request. Sending the same request again adds the events again.
+- Only `LookupEvents` and the console page return supplied events. Amazon GuardDuty, Amazon Detective and AWS Audit Manager draw conclusions from recorded events only, so a supplied event neither makes nor hides a finding, an indicator or evidence.
 
 ## LookupEvents
 

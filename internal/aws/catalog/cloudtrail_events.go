@@ -21,31 +21,39 @@ const cloudTrailSchema = `CREATE TABLE IF NOT EXISTS aws_cloudtrail_events(
  seq INTEGER PRIMARY KEY AUTOINCREMENT, region TEXT NOT NULL, event_id TEXT NOT NULL UNIQUE,
  event_s INTEGER NOT NULL, source TEXT NOT NULL, name TEXT NOT NULL, read_only TEXT NOT NULL,
  username TEXT NOT NULL, access_key TEXT NOT NULL, record TEXT NOT NULL);
-CREATE INDEX IF NOT EXISTS aws_cloudtrail_events_time ON aws_cloudtrail_events(region, event_s, seq);
-CREATE INDEX IF NOT EXISTS aws_cloudtrail_events_bound ON aws_cloudtrail_events(region, seq);`
+CREATE INDEX IF NOT EXISTS aws_cloudtrail_events_time ON aws_cloudtrail_events(region, event_s, seq);`
+
+// cloudTrailRecordedIndex answers the pruning of recorded events. It takes the
+// place of the index of an earlier version, which had no supplied events.
+const cloudTrailRecordedIndex = `CREATE INDEX IF NOT EXISTS aws_cloudtrail_events_recorded ON aws_cloudtrail_events(region, synthetic, seq);
+DROP INDEX IF EXISTS aws_cloudtrail_events_bound;`
 
 // initCloudTrailEvents creates the event history. Events that an earlier
-// version stored name no resources.
+// version stored name no resources, and all of them were recorded: synthetic
+// marks the ones the operator supplied.
 func initCloudTrailEvents(db *sql.DB) error {
 	if _, err := db.Exec(cloudTrailSchema); err != nil {
 		return err
 	}
-	var present int
-	if err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('aws_cloudtrail_events') WHERE name='resources'").Scan(&present); err != nil {
-		return err
-	}
-	if present == 0 {
-		if _, err := db.Exec("ALTER TABLE aws_cloudtrail_events ADD COLUMN resources TEXT NOT NULL DEFAULT '[]'"); err != nil {
+	for _, column := range [][2]string{{"resources", "TEXT NOT NULL DEFAULT '[]'"}, {"synthetic", "INTEGER NOT NULL DEFAULT 0"}} {
+		var present int
+		if err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('aws_cloudtrail_events') WHERE name=?", column[0]).Scan(&present); err != nil {
 			return err
 		}
+		if present == 0 {
+			if _, err := db.Exec("ALTER TABLE aws_cloudtrail_events ADD COLUMN " + column[0] + " " + column[1]); err != nil {
+				return err
+			}
+		}
 	}
-	return nil
+	_, err := db.Exec(cloudTrailRecordedIndex)
+	return err
 }
 
 const (
 	// cloudTrailRetention is the documented event history window.
 	cloudTrailRetention = 90 * 24 * time.Hour
-	// cloudTrailEventLimit is a simulator bound on stored events per Region.
+	// cloudTrailEventLimit is a simulator bound on recorded events per Region.
 	cloudTrailEventLimit = 10000
 	// cloudTrailPruneInterval is how many events a Region stores between prunings.
 	cloudTrailPruneInterval = 256
@@ -253,7 +261,7 @@ func (e *Engine) storeCloudTrailEvent(ctx context.Context, region string, now ti
 		return
 	}
 	// Remove what no lookup can return any more: events past the retention
-	// window and events beyond the per-Region bound, oldest first.
+	// window and recorded events beyond the per-Region bound, oldest first.
 	if _, err = tx.ExecContext(ctx, cloudTrailPruneExpired, region, now.Add(-cloudTrailRetention).Unix()); err != nil {
 		return
 	}
@@ -269,9 +277,9 @@ const (
 	cloudTrailInsert = `INSERT INTO aws_cloudtrail_events(region,event_id,event_s,source,name,read_only,username,access_key,record,resources)
 		VALUES(?,?,?,?,?,?,?,?,?,?)`
 	cloudTrailPruneExpired = "DELETE FROM aws_cloudtrail_events WHERE region=? AND event_s<?"
-	// The subquery walks the (region, seq) index backwards to the first event beyond the bound.
-	cloudTrailPruneBound = `DELETE FROM aws_cloudtrail_events WHERE region=? AND seq<=
-		(SELECT seq FROM aws_cloudtrail_events WHERE region=? ORDER BY seq DESC LIMIT 1 OFFSET ?)`
+	// The subquery walks the index of recorded events backwards to the first one beyond the bound.
+	cloudTrailPruneBound = `DELETE FROM aws_cloudtrail_events WHERE region=? AND synthetic=0 AND seq<=
+		(SELECT seq FROM aws_cloudtrail_events WHERE region=? AND synthetic=0 ORDER BY seq DESC LIMIT 1 OFFSET ?)`
 )
 
 // cloudTrailLookupFault gives a LookupEvents input the model refuses the

@@ -66,7 +66,7 @@ func (q *request) amCollect() error {
 		}
 		rows, err := tx.QueryContext(q.ctx, `SELECT t.seq, t.event_s, length(CAST(t.record AS BLOB)), t.source, t.name
 			FROM aws_auditmanager_collection c JOIN aws_cloudtrail_events t ON t.region=c.region AND t.seq>c.seq
-			WHERE c.region=? AND t.read_only='false' ORDER BY t.seq`, q.region)
+			WHERE c.region=? AND t.read_only='false' AND t.synthetic=0 ORDER BY t.seq`, q.region)
 		if err != nil {
 			return err
 		}
