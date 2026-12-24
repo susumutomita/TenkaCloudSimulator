@@ -184,3 +184,16 @@ func TestAFullMemoryLeavesTheHeadOfACall(t *testing.T) {
 		t.Fatal(string(record), whole, err)
 	}
 }
+
+func TestACallWithARepeatedIDIsNoResend(t *testing.T) {
+	var replies nfsReplies
+	one, two := t.Context(), context.WithoutCancel(t.Context())
+	replies.add(nfsReplied{call: "7 REMOVE dir/a", by: one, at: time.Now()})
+	_, same := replies.find(one, "7 REMOVE dir/a", "dir/a")
+	_, resent := replies.find(two, "7 REMOVE dir/a", "dir/a")
+	replies.add(nfsReplied{call: "8 CREATE dir/a", by: two, at: time.Now()})
+	_, later := replies.find(two, "7 REMOVE dir/a", "dir/a")
+	if same || !resent || later {
+		t.Fatal(same, resent, later)
+	}
+}

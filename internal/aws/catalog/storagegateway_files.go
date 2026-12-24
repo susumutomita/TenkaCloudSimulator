@@ -123,12 +123,14 @@ type sgwOpenShare struct {
 // that wrote to it last, and is lost when that connection ends: a client that
 // did not commit may have been stopped in the middle of the file, which must
 // not become an object. base is the ETag of the object that the data changes:
-// it is never stored over another one.
+// it is never stored over another one. A rename stores the same object again,
+// which has the ETag copied when the first one was uploaded in parts.
 type sgwPending struct {
-	data []byte
-	base string
-	at   time.Time
-	by   *sgwSession
+	data   []byte
+	base   string
+	copied string
+	at     time.Time
+	by     *sgwSession
 }
 
 func (p sgwPending) cost() int64 { return int64(cap(p.data)) + sgwPendingCost }
@@ -256,7 +258,8 @@ type sgwTx struct {
 	settled []int64    // files whose pending data ends with this operation
 	written sgwPending // what becomes the pending data of the file wrote
 	wrote   int64
-	rows    int // of aws_storagegateway_files, once counted
+	copied  map[string]string // the ETags of objects that a rename copied, and of the copies
+	rows    int               // of aws_storagegateway_files, once counted
 	moved   int64
 }
 
@@ -265,7 +268,7 @@ type sgwTx struct {
 // could not be stored loses it, and the verifier tells the clients. The caller
 // holds s.open.mu.
 func (s *sgwSession) run(user nfsUser, operation func(*sgwTx) error) error {
-	t := &sgwTx{sgwSession: s, StorageGatewayFiles: s.client.e.cfg.StorageGatewayFiles, now: time.Now(), rows: -1}
+	t := &sgwTx{sgwSession: s, StorageGatewayFiles: s.client.e.cfg.StorageGatewayFiles, now: time.Now(), rows: -1, copied: map[string]string{}}
 	err := s.client.owned(s.share, func(tx *sql.Tx, share row) error {
 		gw, err := findARN(tx, sgwModel, share.Parent)
 		if err != nil {
@@ -296,6 +299,12 @@ func (s *sgwSession) run(user nfsUser, operation func(*sgwTx) error) error {
 		s.open.forget(t.wrote)
 		s.open.pending[t.wrote] = t.written
 		s.held.Add(t.written.cost())
+	}
+	for id, p := range s.open.pending {
+		if copied := t.copied[p.base]; err == nil && copied != "" {
+			p.copied = copied
+			s.open.pending[id] = p
+		}
 	}
 	return err
 }
@@ -460,7 +469,7 @@ func (f *sgwFile) metadata() map[string]string {
 func (t *sgwTx) identify(f *sgwFile, id, parent int64) error {
 	f.id, f.parent = id, parent
 	p, held := t.open.pending[id]
-	f.overtaken = held && (f.dir || p.base != f.etag)
+	f.overtaken = held && (f.dir || f.etag != p.base && f.etag != p.copied)
 	if !f.dir {
 		if held && !f.overtaken {
 			f.size, f.mtime, f.ctime = int64(len(p.data)), p.at, p.at
@@ -654,6 +663,20 @@ func (t *sgwTx) read(f *sgwFile, offset, count int64) ([]byte, error) {
 	return t.Read(t.ctx, t.tx, t.bucket, key, offset, count)
 }
 
+// replace makes way for a change of a file. Pending data of an object that S3
+// replaced fails the change of the client that wrote it. Another client's
+// change ends that data, and the verifier tells the one that wrote it.
+func (t *sgwTx) replace(f *sgwFile) error {
+	if f.overtaken {
+		if t.open.pending[f.id].by == t.sgwSession {
+			return nfsIO
+		}
+		t.open.lose(f.id)
+		f.overtaken = false
+	}
+	return nil
+}
+
 // put stores a file with its attributes as one object, or the folder object of
 // a directory. A new object replaces the former one, as in a gateway.
 func (t *sgwTx) put(f *sgwFile, data []byte) error {
@@ -662,10 +685,10 @@ func (t *sgwTx) put(f *sgwFile, data []byte) error {
 		return nfsNameTooLong
 	}
 	t.settled = append(t.settled, f.id)
-	if f.overtaken {
-		return nfsIO
-	}
 	if err := t.allow("s3:PutObject", key); err != nil {
+		return err
+	}
+	if err := t.replace(f); err != nil {
 		return err
 	}
 	w := StorageGatewayWrite{Bucket: t.bucket, Key: key, Class: t.class(), ContentType: t.contentType(f), Metadata: f.metadata(), Data: data}
@@ -716,8 +739,8 @@ func (t *sgwTx) write(f *sgwFile, offset uint64, data []byte, stable bool) error
 	if err := t.allow("s3:PutObject", t.key(f.path, false)); err != nil || len(data) == 0 {
 		return err
 	}
-	if f.overtaken {
-		return nfsIO // and so does the COMMIT, which ends the data
+	if err := t.replace(f); err != nil {
+		return err // and so does the COMMIT, which ends the data
 	}
 	end := offset + uint64(len(data))
 	if offset > core.MaxObjectBytes || end > core.MaxObjectBytes {
@@ -728,7 +751,7 @@ func (t *sgwTx) write(f *sgwFile, offset uint64, data []byte, stable bool) error
 		return err
 	}
 	content = sgwResize(content, max(f.size, int64(end)))
-	more := sgwPending{content, f.etag, t.now, t.sgwSession}
+	more := sgwPending{data: content, base: f.etag, at: t.now, by: t.sgwSession}
 	if !stable {
 		kept := more.cost()
 		if former := t.open.pending[f.id]; former.by == t.sgwSession {
@@ -756,6 +779,9 @@ func (t *sgwTx) commit(id int64) (*sgwFile, error) {
 	f, err := t.file(id)
 	if err != nil || !held {
 		return f, err
+	}
+	if f.overtaken {
+		return nil, nfsIO
 	}
 	return f, t.put(f, p.data)
 }
@@ -923,6 +949,11 @@ func (t *sgwTx) move(from, to string) error {
 	}
 	if err := t.Write(t.ctx, t.tx, w); err != nil {
 		return err
+	}
+	if copied, _, err := t.Stat(t.ctx, t.tx, t.bucket, to); err != nil {
+		return err
+	} else if copied.ETag != object.ETag {
+		t.copied[object.ETag] = copied.ETag
 	}
 	return t.Delete(t.ctx, t.tx, t.bucket, from)
 }

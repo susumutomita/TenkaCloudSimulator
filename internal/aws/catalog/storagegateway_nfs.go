@@ -12,6 +12,7 @@ import (
 	"io"
 	"path"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -40,6 +41,7 @@ const (
 	rpcRecord   = rpcHead + nfsTransfer
 	nfsReplayed = 1000 // calls whose reply is remembered
 	nfsReplay   = 2 * time.Minute
+	nfsClosing  = time.Second // for the end of a connection to be seen
 )
 
 // nfsStatus is why an operation failed, as RFC 1813 numbers it.
@@ -816,36 +818,79 @@ func (out *xdrOut) entry(t *sgwTx, dir *sgwFile, entry sgwEntry, place int) (err
 // SETATTR, CREATE, MKDIR, REMOVE, RMDIR and RENAME.
 var nfsOnce = []uint32{2, 8, 9, 12, 13, 14}
 
-// nfsReplies remembers the replies to the last successful calls of nfsOnce. A
-// client that lost its connection before the reply sends the call again, with
-// the same transaction ID.
+// nfsReplies remembers the last successful calls of nfsOnce. A client whose
+// connection ended before the reply sends the call again on a new connection,
+// with the same transaction ID.
 type nfsReplies struct {
 	mu   sync.Mutex
-	last [nfsReplayed]struct {
-		call  [sha256.Size]byte
-		at    time.Time
-		reply []byte
-	}
-	next int
+	last []nfsReplied // the newest at the end
 }
 
-func (r *nfsReplies) find(call [sha256.Size]byte) []byte {
+type nfsReplied struct {
+	call  string          // the ID, the procedure, the user and the arguments
+	by    context.Context // of the connection
+	at    time.Time
+	reply []byte
+}
+
+func (r *nfsReplies) add(replied nfsReplied) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for i := range r.last {
-		if known := &r.last[i]; known.call == call && time.Since(known.at) < nfsReplay {
-			return slices.Clone(known.reply)
+	r.last = append(r.last, replied)
+	r.last = slices.Delete(r.last, 0, max(len(r.last)-nfsReplayed, 0))
+}
+
+// find returns the reply to an equal call of another connection than by. IDs
+// can repeat, but a client does not go on with a file before it has the reply:
+// after a later change of the place by one of the two connections, this call is
+// a new one.
+func (r *nfsReplies) find(by context.Context, call, place string) (nfsReplied, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	changed := map[context.Context]bool{}
+	for _, known := range slices.Backward(r.last) {
+		if known.call == call {
+			return known, known.by != by && !changed[by] && !changed[known.by] && time.Since(known.at) < nfsReplay
+		}
+		if strings.Contains(known.call, place) {
+			changed[known.by] = true
 		}
 	}
-	return nil
+	return nfsReplied{}, false
 }
 
-func (r *nfsReplies) add(call [sha256.Size]byte, reply []byte) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	known := &r.last[r.next]
-	known.call, known.at, known.reply = call, time.Now(), slices.Clone(reply)
-	r.next = (r.next + 1) % nfsReplayed
+// nfsPlace is the start of the arguments of a call of nfsOnce: the file that
+// it changes, or the directory and the name.
+func nfsPlace(procedure uint32, args []byte) string {
+	in := xdrIn{left: args}
+	in.bytes(64)
+	if procedure != 2 {
+		in.bytes(rpcRecord)
+	}
+	return string(args[:len(args)-len(in.left)])
+}
+
+// repeated returns the reply to a call that ran already, when the connection
+// that sent it ended. An open one means that two clients chose the same ID. The
+// simulator sees the end of a connection only when it reads from it again, so
+// this waits a moment without holding up the share.
+func (s *sgwSession) repeated(call, place string) []byte {
+	replies := &s.client.e.cfg.StorageGatewayFiles.replies
+	known, found := replies.find(s.ctx, call, place)
+	if found && known.by.Err() == nil {
+		s.open.mu.Unlock()
+		select {
+		case <-known.by.Done():
+		case <-s.ctx.Done():
+		case <-time.After(nfsClosing):
+		}
+		s.open.mu.Lock()
+		known, found = replies.find(s.ctx, call, place)
+	}
+	if !found || known.by.Err() == nil {
+		return nil
+	}
+	return slices.Clone(known.reply)
 }
 
 // rpcCall reads one record, which can come in several fragments. keep declares
@@ -884,7 +929,10 @@ func rpcCall(in io.Reader, keep func(int64) bool) (record []byte, whole bool, er
 
 func serveNFS(c *portClient, share row) {
 	s := sgwJoin(c, share)
-	defer s.leave()
+	defer func() {
+		c.cancel() // first, for a client that sends its last call again
+		s.leave()
+	}()
 	// The share acts through its role. No identity of the simulator stands
 	// behind the client, and nothing can take it for one.
 	nobody := PortIdentity{Context: provider.WithLiveCredential(c.ctx, func(context.Context) (context.Context, error) { return nil, errPortSignIn })}
@@ -926,11 +974,11 @@ func (s *sgwSession) answer(record []byte, whole bool, signIn func()) []byte {
 		out.u32(1, 0, 2, 2)
 		return out.data
 	}
-	user := nfsUser{uid: sgwNobody, gid: sgwNobody}
+	user, machine := nfsUser{uid: sgwNobody, gid: sgwNobody}, []byte(nil)
 	switch flavor {
 	case 0: // AUTH_NONE
 	case 1: // AUTH_SYS
-		_, _ = credential.u32(), credential.bytes(255)
+		_, machine = credential.u32(), credential.bytes(255)
 		user = nfsUser{uid: credential.u32(), gid: credential.u32()}
 		groups := credential.u32()
 		credential.short = credential.short || groups > 16
@@ -998,14 +1046,12 @@ func (s *sgwSession) answer(record []byte, whole bool, signIn func()) []byte {
 			case in.short:
 				status = nfsNoSpace // to keep the arguments
 			case slices.Contains(nfsOnce, procedure):
-				hash, replies := sha256.New(), &s.client.e.cfg.StorageGatewayFiles.replies
-				fmt.Fprint(hash, xid, procedure, user, args)
-				call := [sha256.Size]byte(hash.Sum(nil))
-				if reply := replies.find(call); reply != nil {
+				call := fmt.Sprint(xid, procedure, machine, user) + string(args[:len(args)-len(in.left)])
+				if reply := s.repeated(call, nfsPlace(procedure, args)); reply != nil {
 					return reply
 				}
 				if status = run(); status == 0 {
-					replies.add(call, out.data)
+					s.client.e.cfg.StorageGatewayFiles.replies.add(nfsReplied{call, s.ctx, time.Now(), slices.Clone(out.data)})
 				}
 			default:
 				status = run()

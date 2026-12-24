@@ -23,12 +23,13 @@ import (
 type nfsClient struct {
 	t *testing.T
 	net.Conn
-	uid uint32
-	xid int
+	uid     uint32
+	xid     int
+	machine string
 }
 
 func (h *portHost) nfs(suffix string) *nfsClient {
-	return &nfsClient{t: h.t, Conn: h.dial(h.port(suffix)), uid: 1000}
+	return &nfsClient{t: h.t, Conn: h.dial(h.port(suffix)), uid: 1000, machine: "host"}
 }
 
 func xdr(values ...any) []byte {
@@ -54,7 +55,7 @@ func (c *nfsClient) record(data []byte) {
 // call returns the status of a procedure and what follows it. A status over
 // 1<<20 is an RPC error, and -1 a connection that ended.
 func (c *nfsClient) call(program, procedure int, args ...any) (int, []byte) {
-	credential := string(xdr(0, "host", int(c.uid), int(c.uid), 0))
+	credential := string(xdr(0, c.machine, int(c.uid), int(c.uid), 0))
 	c.xid++
 	c.record(append(xdr(c.xid, 0, 2, program, 3, procedure, 1, credential, 0, 0), xdr(args...)...))
 	head := make([]byte, 4)
@@ -415,6 +416,31 @@ func TestUncommittedDataBelongsToOneObject(t *testing.T) {
 	}
 	c.write(doc, "A", fileSync)
 
+	// Another client is not in the way, and learns that its data is gone.
+	other := h.nfs(arn)
+	c.write(doc, "x", unstable)
+	h.s3("PUT", "/team-files/doc", "newer", 200)
+	other.want(5, 21, doc, uint64(0), 0)
+	_, before := c.write(doc, "x", unstable)
+	h.s3("PUT", "/team-files/doc", "latest", 200)
+	other.write(doc, "L", unstable)
+	other.want(0, 21, doc, uint64(0), 0)
+	if after := string(c.want(0, 21, doc, uint64(0), 0)[92:]); after == before || h.s3("GET", "/team-files/doc", "", 200) != "Latest" {
+		t.Fatal("old data came back, or its client does not know that it is gone")
+	}
+
+	// A rename gives an object that was uploaded in parts another ETag.
+	upload := regexp.MustCompile("<UploadId>(.*)</UploadId>").FindStringSubmatch(h.s3("POST", "/team-files/parts/doc?uploads", "", 200))[1]
+	part, _ := call(t, h.Server, "PUT", "/team-files/parts/doc?partNumber=1&uploadId="+upload, "data", map[string]string{"X-Simulator-Token": h.token})
+	h.s3("POST", "/team-files/parts/doc?uploadId="+upload, "<CompleteMultipartUpload><Part><PartNumber>1</PartNumber><ETag>"+part.Header.Get("ETag")+"</ETag></Part></CompleteMultipartUpload>", 200)
+	parts := c.lookup(c.lookup(root, "parts"), "doc")
+	c.write(parts, "D", unstable)
+	c.want(0, 14, root, "parts", root, "moved")
+	c.want(0, 21, parts, uint64(0), 0)
+	if h.s3("GET", "/team-files/moved/doc", "", 200) != "Data" {
+		t.Fatal("a rename lost uncommitted data")
+	}
+
 	// The name becomes a directory.
 	folder := c.create(root, "folder", 0o644)
 	c.write(folder, "data", unstable)
@@ -428,7 +454,6 @@ func TestUncommittedDataBelongsToOneObject(t *testing.T) {
 	private := c.create(root, "private", 0o600)
 	c.write(private, "secret", unstable)
 	h.s3("DELETE", "/team-files/private", "", 204)
-	other := h.nfs(arn)
 	other.uid = 2000
 	if fresh := other.create(root, "private", 0o600); other.read(fresh) != "" || fresh == private {
 		t.Fatal("a new file has the data of the deleted one")
@@ -494,10 +519,37 @@ func TestNFSClientsKeepWhatS3Has(t *testing.T) {
 		t.Fatal("AllSquash left user", uid)
 	}
 	c.want(0, 12, root, "once")
-	again := h.nfs(arn)
-	again.xid = c.xid - 1
-	again.want(0, 12, root, "once")
-	again.want(2, 12, root, "once")
+
+	// A call gets the first reply again when its connection ended. Any other
+	// call with the same ID runs: an ID can repeat.
+	send := func(want int, machine string, uid uint32, xid, procedure int, args ...any) *nfsClient {
+		t.Helper()
+		c := h.nfs(arn)
+		c.machine, c.uid, c.xid = machine, uid, xid-1
+		c.want(want, procedure, args...)
+		return c
+	}
+	lock := []any{root, "lock", 1, 0, 0, 0, 0, 0, 0} // GUARDED
+	first := send(0, "host", 1, 900, 8, lock...)
+	first.xid--
+	first.want(17, 8, lock...)
+	send(17, "host", 1, 900, 8, lock...)
+	first.Close()
+	send(17, "else", 1, 900, 8, lock...)
+	send(17, "host", 2, 900, 8, lock...)
+	send(0, "host", 1, 900, 8, root, "file", 1, 0, 0, 0, 0, 0, 0)
+	c.lookup(root, "file")
+	send(0, "host", 1, 900, 8, lock...)
+
+	send(0, "host", 1, 901, 12, root, "file").Close()
+	c.create(root, "file", 0o644)
+	send(0, "host", 1, 901, 12, root, "file") // the reply to the first, and the new file stays
+	send(20, "host", 1, 901, 13, root, "file")
+	first = send(0, "host", 1, 902, 12, root, "file")
+	first.create(root, "file", 0o644)
+	first.Close()
+	send(0, "host", 1, 902, 12, root, "file") // its client went on, so this is another call
+	c.want(2, 3, root, "file")
 
 	// Moving the last file out of a directory keeps the directory.
 	implied := c.lookup(root, "implied")

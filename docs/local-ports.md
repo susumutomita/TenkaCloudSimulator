@@ -18,7 +18,7 @@ Some services speak a protocol that does not travel over HTTP. Each resource of 
 
 ## Sign in
 
-No port has a password of its own, and none is stored. A client signs in with a credential of this simulator, in the way its protocol allows:
+Except for [NFS](#nfs), no port has a password of its own, and none is stored. A client signs in with a credential of this simulator, in the way its protocol allows:
 
 | User name | Password |
 | --- | --- |
@@ -27,7 +27,9 @@ No port has a password of its own, and none is stored. A client signs in with a 
 
 A service that signs users in with IAM takes its signed token instead. The identity also needs the IAM action that the service names. The simulator checks the credential and the action again for each command, so after a session is revoked or a policy changed, the next command of an open connection is refused and ends it.
 
-NFS has no sign-in. The random part of the share's `Path`, which DescribeNFSFileShares returns, admits a client instead.
+### NFS
+
+NFS has no sign-in, so the rules above do not hold for it. The random part of the share's `Path`, which DescribeNFSFileShares returns, admits a client instead: the simulator makes it with the share and stores it, and it stays valid until the share is deleted, also after the credential or the permission that read it ended. For each operation the simulator checks what the role of the share allows, not who the client is. See [Who can connect](aws-storagegateway.md#who-can-connect).
 
 ## TLS
 

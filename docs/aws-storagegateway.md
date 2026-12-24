@@ -76,7 +76,7 @@ The share reads and writes S3 with its `Role`. The simulator checks for each NFS
 | Procedure | Behavior |
 | --- | --- |
 | GETATTR, LOOKUP, ACCESS, READ, READDIR, READDIRPLUS, FSSTAT, FSINFO, PATHCONF | Served. |
-| WRITE, COMMIT | An `UNSTABLE` write is held in memory, where all clients see it, and COMMIT stores the whole file as one S3 object. `DATA_SYNC` and `FILE_SYNC` store it at once. When S3 replaced the object meanwhile, clients read the new one, and changes to the file fail with `NFS3ERR_IO` and leave it as it is, until the failed COMMIT ends the old data. When S3 deleted the object, they fail with `NFS3ERR_STALE`. |
+| WRITE, COMMIT | An `UNSTABLE` write is held in memory, where all clients see it, and COMMIT stores the whole file as one S3 object. `DATA_SYNC` and `FILE_SYNC` store it at once. What happens when S3 changes the object before the COMMIT is described [below](#uncommitted-data-and-changes-in-s3). |
 | CREATE, MKDIR, REMOVE, RMDIR | Served, with all three CREATE modes. A directory is a folder object whose key ends with `/`. |
 | SETATTR | Size, mode, owner, group and times. Only root changes the owner. The attributes of the root directory are the defaults of the share and do not change (`NFS3ERR_PERM`). |
 | RENAME | Copies the object to its new key and deletes the old one, in one transaction, so the local S3 needs room for both (`NFS3ERR_NOSPC`). The content type stays: a file made as `page.tmp` and renamed to `page.html` is no `text/html`. A directory with more than 200 objects or 16 MiB, or one that takes longer than two seconds, answers `NFS3ERR_XDEV`, after which `mv` copies the files one by one. |
@@ -84,6 +84,14 @@ The share reads and writes S3 with its `Role`. The simulator checks for each NFS
 | NLM locks, NFS version 4.1, UDP, port mapper, Kerberos | Not served. |
 
 Permissions, owner and times are stored in the object's user metadata as `file-permissions`, `file-owner`, `file-group`, `file-mtime` and `file-atime`. AWS says that a gateway keeps them in metadata but not under which names; these are the names of [DataSync](https://docs.aws.amazon.com/datasync/latest/userguide/metadata-copied.html), which calls its metadata interoperable with file gateways, as [FSx for Lustre](https://docs.aws.amazon.com/fsx/latest/LustreGuide/posix-metadata-support.html) lists them. An object without them has the defaults of the share. An object whose own metadata leaves no room for them in the 2 KB of S3 cannot be changed (`NFS3ERR_IO`).
+
+### Uncommitted data and changes in S3
+
+The simulator never stores uncommitted data over an object other than the one it was written for; an object with the same ETag counts as the same one, and so does the copy that a RENAME makes. When S3 replaced the object before the COMMIT, all clients read the new object, and:
+
+- WRITE and SETATTR on the connection that wrote the data, and COMMIT on any, fail with `NFS3ERR_IO`. The new object stays as it is, and the failed COMMIT or SETATTR ends the data.
+- When another connection changes the file first, that change applies to the new object and ends the old data at once. The client that wrote it then gets no error, but its next WRITE or COMMIT returns another write verifier, which in NFS means that the server lost the data. A client that follows the protocol, such as the one of Linux, writes its data again, over what is there by then.
+- When S3 deleted the object, all of them fail with `NFS3ERR_STALE`.
 
 ### Differences from a gateway on AWS
 
@@ -95,7 +103,7 @@ Permissions, owner and times are stored in the object's user metadata as `file-p
 - The set-user-ID and set-group-ID bits are stored and have no effect.
 - Several clients that write one file at the same time overwrite each other, as on AWS.
 
-Limits: a file holds 8 MiB (`NFS3ERR_FBIG`), the limit of a local S3 object, a path 1,024 and a name 255 bytes (documented). The simulator's own limits are 256 KiB per READ and WRITE, 64 KiB per directory reply and 50,000 names per share. A full local S3 answers `NFS3ERR_NOSPC`, and so does a write when the clients of all local ports together keep 128 MiB in memory; what was written before stays. An operation that takes longer than two seconds is undone and answers `NFS3ERR_JUKEBOX`, after which a client tries again, and so does a READ that finds the memory full. A change that a client sends again within two minutes, with the same transaction ID, gets the first reply and does not run twice; the simulator remembers the last 1,000 changes, until it stops. An object whose name cannot be a file name, such as one with an empty part or a control character, is not listed.
+Limits: a file holds 8 MiB (`NFS3ERR_FBIG`), the limit of a local S3 object, a path 1,024 and a name 255 bytes (documented). The simulator's own limits are 256 KiB per READ and WRITE, 64 KiB per directory reply and 50,000 names per share. A full local S3 answers `NFS3ERR_NOSPC`, and so does a write when the clients of all local ports together keep 128 MiB in memory; what was written before stays. An operation that takes longer than two seconds is undone and answers `NFS3ERR_JUKEBOX`, after which a client tries again, and so does a READ that finds the memory full. A client whose connection ended before the reply to a CREATE, MKDIR, REMOVE, RMDIR, RENAME or SETATTR sends the call again on a new connection. Within two minutes it gets the first reply, and the call does not run twice; the simulator remembers the last 1,000 successful calls, until it stops. It knows the call by the transaction ID, the machine name, the user and the arguments, so a client must not use an ID twice: of two programs that make the same lock file with the same ID, one after the other, both would succeed. That cannot happen while the first connection is open, when the second call waits a second and then runs, or after either of the two connections changed the same name again. An object whose name cannot be a file name, such as one with an empty part or a control character, is not listed.
 
 ## Errors
 
