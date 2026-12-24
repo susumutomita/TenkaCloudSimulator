@@ -152,6 +152,11 @@ func (q *request) slAwsSourceWrite() (map[string]any, error) {
 				if _, err := tx.Exec("DELETE FROM aws_securitylake_aws_sources WHERE region=? AND source=? AND account=?", t.region, t.name, t.account); err != nil {
 					return err
 				}
+				if t.name == slTrailSource {
+					if err := q.slStopCollection(tx, t.region); err != nil {
+						return err
+					}
+				}
 				continue
 			}
 			if err := q.slNeedLake(tx, t.region); err != nil {
@@ -169,6 +174,14 @@ func (q *request) slAwsSourceWrite() (map[string]any, error) {
 			}
 			if _, err := tx.Exec("INSERT INTO aws_securitylake_aws_sources(region,source,account,version,seq) VALUES(?,?,?,?,?)", t.region, t.name, t.account, t.version, seq); err != nil {
 				return err
+			}
+			if q.e.slCollects(t.name, t.version) {
+				if err := q.slStopCollection(tx, t.region); err != nil {
+					return err
+				}
+				if err := q.slStartCollection(tx, t.region); err != nil {
+					return err
+				}
 			}
 		}
 		return nil
@@ -263,8 +276,9 @@ func (q *request) slAccountWanted() bool {
 	return len(items) == 0 || slices.Contains(items, any(q.e.cfg.Account))
 }
 
-// slGetSources implements GetDataLakeSources for the request's Region. No
-// source collects anything, so every status is NOT_COLLECTING.
+// slGetSources implements GetDataLakeSources for the request's Region. Nobody
+// but the provider writes the records of a custom source, so its status is
+// NOT_COLLECTING.
 func (q *request) slGetSources() (map[string]any, error) {
 	arn := q.slLakeARN(q.region)
 	if err := q.authorize(arn); err != nil {
@@ -278,6 +292,10 @@ func (q *request) slGetSources() (map[string]any, error) {
 	if err := q.slNeedLake(tx, q.region); err != nil {
 		return nil, err
 	}
+	bucketARN, err := slBucketARN(tx, q.region)
+	if err != nil {
+		return nil, err
+	}
 	var items []any
 	var positions []int64
 	if q.slAccountWanted() {
@@ -289,13 +307,16 @@ func (q *request) slGetSources() (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		status := []any{map[string]any{"status": "NOT_COLLECTING"}}
 		for _, s := range awsSources {
-			items = append(items, map[string]any{"account": s.account, "sourceName": s.name, "sourceStatuses": status})
+			status, err := q.slSourceStatus(tx, s, bucketARN)
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, map[string]any{"account": s.account, "sourceName": s.name, "sourceStatuses": []any{map[string]any{"status": status}}})
 			positions = append(positions, s.seq)
 		}
 		for _, s := range custom {
-			item := map[string]any{"account": q.e.cfg.Account, "sourceName": s.name, "sourceStatuses": status}
+			item := map[string]any{"account": q.e.cfg.Account, "sourceName": s.name, "sourceStatuses": []any{map[string]any{"status": "NOT_COLLECTING"}}}
 			if classes, ok := s.document["eventClasses"]; ok {
 				item["eventClasses"] = classes
 			}

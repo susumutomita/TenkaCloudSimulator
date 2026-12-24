@@ -277,6 +277,9 @@ type Config struct {
 	// FleetWise is the trusted local IAM and S3 composition that AWS IoT
 	// FleetWise campaigns deliver collected telemetry with.
 	FleetWise *FleetWiseDestinations
+	// SecurityLake is the trusted local S3, IAM and SQS composition that
+	// Amazon Security Lake keeps records and subscriber access in.
+	SecurityLake *SecurityLakeResources
 	// GrafanaRole returns what the IAM role of an Amazon Managed Grafana
 	// workspace allows, inside the caller's transaction. nil draws no panel.
 	GrafanaRole func(ctx context.Context, tx *sql.Tx, roleARN string) (func(action, resource string) bool, error)

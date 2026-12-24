@@ -35,7 +35,7 @@ func slReadLake(tx querier, region string) (*slLake, error) {
 
 func (q *request) slLakeView(l *slLake) map[string]any {
 	view := map[string]any{}
-	for _, key := range []string{"encryptionConfiguration", "lifecycleConfiguration", "replicationConfiguration", "createStatus", "updateStatus"} {
+	for _, key := range []string{"encryptionConfiguration", "lifecycleConfiguration", "replicationConfiguration", "createStatus", "updateStatus", "s3BucketArn"} {
 		if value, ok := l.document[key]; ok {
 			view[key] = value
 		}
@@ -139,6 +139,9 @@ func (q *request) slWriteLakes() (map[string]any, error) {
 			if len(l.tags) > maxTagsPerResource {
 				return slBad("A data lake holds at most %d tags.", maxTagsPerResource)
 			}
+			if err := q.slGiveBucket(tx, l); err != nil {
+				return err
+			}
 			document, err := slJSON(l.document)
 			if err != nil {
 				return err
@@ -161,8 +164,10 @@ func (q *request) slWriteLakes() (map[string]any, error) {
 	return q.slOutput(map[string]any{"dataLakes": lakes})
 }
 
-// slDeleteLakes disables Security Lake in the named Regions. Log sources and
-// subscribers stay stored, as DeleteDataLake retains existing settings.
+// slDeleteLakes disables Security Lake in the named Regions and stops the
+// collection. Log sources, subscribers with their access, and the bucket stay,
+// as DeleteDataLake retains existing settings and data. A data lake created
+// later gets a new bucket, as the User Guide documents.
 func (q *request) slDeleteLakes() (map[string]any, error) {
 	var regions []string
 	for _, item := range slList(q.input["regions"]) {
@@ -188,6 +193,9 @@ func (q *request) slDeleteLakes() (map[string]any, error) {
 					return err
 				}
 				return slNotFound("Security Lake is not enabled in "+region+".", q.slLakeARN(region))
+			}
+			if err := q.slStopCollection(tx, region); err != nil {
+				return err
 			}
 		}
 		return nil

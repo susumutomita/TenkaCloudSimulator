@@ -6,14 +6,23 @@ import (
 	"strings"
 )
 
+// A key may hold "=", as in the partitions of a data lake, and ":", as in the
+// name of a custom source. signedPathEscapes is the one encoding of them that
+// SigV4 signs, and signedPathPlain takes them out for the check of the rest.
+var (
+	signedPathEscapes = strings.NewReplacer("=", "%3D", ":", "%3A")
+	signedPathPlain   = strings.NewReplacer("=", "-", ":", "-")
+)
+
 // nativeSignedS3Request binds the signature to the small, native path-style
 // surface. It does not opt a participant into the separate operator router.
 func nativeSignedS3Request(r *http.Request) (string, bool) {
 	u := r.URL
-	if u.IsAbs() || u.RawPath != "" || u.Host != "" || u.ForceQuery || u.Opaque != "" ||
+	// Any other escape is refused.
+	if u.IsAbs() || u.EscapedPath() != signedPathEscapes.Replace(u.Path) || u.Host != "" || u.ForceQuery || u.Opaque != "" ||
 		len(u.RawQuery) > 128 || len(r.Trailer) != 0 || len(r.TransferEncoding) != 0 ||
 		r.Header.Get("X-Amz-Target") != "" || r.Header.Get("Content-Encoding") != "" ||
-		!plainObjectPath.MatchString(u.Path) || strings.Contains(u.Path, "//") {
+		!plainObjectPath.MatchString(signedPathPlain.Replace(u.Path)) || strings.Contains(u.Path, "//") {
 		return "", false
 	}
 	for name := range r.Header {

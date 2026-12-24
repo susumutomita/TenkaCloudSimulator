@@ -11,10 +11,10 @@
   {"op": "create_aws_log_source", "args": {"sources": [{"sourceName": "WAF", "sourceVersion": "1.0", "regions": ["us-east-1"]}]}, "error": "BadRequestException", "status": 400},
   {"op": "create_custom_log_source", "args": {"sourceName": "firewall", "sourceVersion": "1.0", "eventClasses": ["NETWORK_ACTIVITY"], "configuration": {"crawlerConfiguration": {"roleArn": "arn:aws:iam::000000000000:role/lake-crawler"}, "providerIdentity": {"principal": "111122223333", "externalId": "provider-ext"}}},
    "expect": {"source": {"sourceName": "firewall", "sourceVersion": "1.0"}}},
-  {"op": "get_data_lake_sources", "args": {}, "expect": {"dataLakeSources#count": 2, "dataLakeSources[0].sourceStatuses[0].status": "NOT_COLLECTING"}},
+  {"op": "get_data_lake_sources", "args": {}, "expect": {"dataLakeSources#count": 2, "dataLakeSources[0].sourceStatuses[0].status": "COLLECTING", "dataLakeSources[1].sourceStatuses[0].status": "NOT_COLLECTING"}},
   {"op": "list_log_sources", "args": {"regions": ["us-east-1"]}, "expect": {"sources[0].sources#count": 2}},
   {"op": "create_subscriber", "args": {"subscriberName": "siem", "subscriberIdentity": {"principal": "444455556666", "externalId": "siem-ext"}, "sources": [{"awsLogSource": {"sourceName": "CLOUD_TRAIL_MGMT"}}, {"customLogSource": {"sourceName": "firewall"}}], "accessTypes": ["S3"], "tags": [{"key": "env", "value": "lab"}]},
-   "save": {"subscriber": "subscriber.subscriberId", "subscriber_arn": "subscriber.subscriberArn"}, "expect": {"subscriber.sources[0].awsLogSource.sourceVersion": "2.0"}},
+   "save": {"subscriber": "subscriber.subscriberId", "subscriber_arn": "subscriber.subscriberArn"}, "expect": {"subscriber.sources[0].awsLogSource.sourceVersion": "2.0", "subscriber.subscriberStatus": "ACTIVE"}},
   {"op": "create_subscriber", "args": {"subscriberName": "bad", "subscriberIdentity": {"principal": "444455556666", "externalId": "siem-ext"}, "sources": [{"awsLogSource": {"sourceName": "VPC_FLOW"}}]}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "update_subscriber", "args": {"subscriberId": "${subscriber}", "subscriberName": "siem-2", "sources": [{"customLogSource": {"sourceName": "firewall"}}]},
    "expect": {"subscriber.subscriberName": "siem-2", "subscriber.sources#count": 1}},
@@ -27,7 +27,12 @@
   {"op": "get_data_lake_exception_subscription", "args": {}, "expect": {"subscriptionProtocol": "sqs", "exceptionTimeToLive": 7}},
   {"op": "update_data_lake_exception_subscription", "args": {"notificationEndpoint": "security@example.com", "subscriptionProtocol": "email", "exceptionTimeToLive": 30}},
   {"op": "create_data_lake_exception_subscription", "args": {"notificationEndpoint": "arn:aws:sqs:us-east-1:000000000000:other", "subscriptionProtocol": "sqs"}, "error": "ConflictException"},
-  {"op": "create_subscriber_notification", "args": {"subscriberId": "${subscriber}", "configuration": {"sqsNotificationConfiguration": {}}}, "error": "UnknownOperationException", "status": 501}
+  {"op": "create_subscriber_notification", "args": {"subscriberId": "${subscriber}", "configuration": {"sqsNotificationConfiguration": {}}},
+   "expect": {"subscriberEndpoint": "arn:aws:sqs:us-east-1:000000000000:AmazonSecurityLake-${subscriber}-Main-Queue"}},
+  {"op": "create_subscriber_notification", "args": {"subscriberId": "${subscriber}", "configuration": {"sqsNotificationConfiguration": {}}}, "error": "ConflictException", "status": 409},
+  {"op": "delete_subscriber_notification", "args": {"subscriberId": "${subscriber}"}},
+  {"op": "delete_subscriber_notification", "args": {"subscriberId": "${subscriber}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "update_subscriber_notification", "args": {"subscriberId": "${subscriber}", "configuration": {"sqsNotificationConfiguration": {}}}, "error": "UnknownOperationException", "status": 501}
  ],
  "isolation": [
   {"op": "list_data_lakes", "args": {}, "expect": {"dataLakes#count": 0}},
