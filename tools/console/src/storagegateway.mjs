@@ -56,9 +56,6 @@ export async function collect(call, operation, input, member) {
   throw Error('The list has more than 40 pages.');
 }
 
-/** The simulator's list of open local ports. It is not an AWS API. */
-export const PORTS_PATH = '/_simulator/v1/local-ports';
-
 /** The command that mounts a file share, or '' while it has no port or when its path would need quoting in a shell. */
 export function mountCommand(share, ports) {
   const open = ports.find(p => p.protocol === 'nfs' && p.resource === share.FileShareARN);

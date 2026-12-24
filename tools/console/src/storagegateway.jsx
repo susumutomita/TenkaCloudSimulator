@@ -12,10 +12,11 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
+import {openPorts} from './local-ports.mjs';
 import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {activationKeyFrom, activationPath, batches, bytesOfGiB, clientToken, collect, errorText, freeDisks, gatewayRows, mountCommand, operationRequest,
-  parseBody, PORTS_PATH, selectionGuard, sizeGiB, stateType, validBarcode, validTarget} from './storagegateway.mjs';
+  parseBody, selectionGuard, sizeGiB, stateType, validBarcode, validTarget} from './storagegateway.mjs';
 
 const TYPES = ['CACHED', 'VTL', 'FILE_S3', 'STORED'];
 
@@ -87,9 +88,7 @@ export default function StorageGatewayPanel({region, request, onPending}) {
         if (info.GatewayType === 'FILE_S3') {
           const listed = await collect(send, 'ListFileShares', {GatewayARN: arn}, 'FileShareInfoList');
           for (const group of batches(listed.map(s => s.FileShareARN), 10)) view.shares.push(...((await send('DescribeNFSFileShares', {FileShareARNList: group})).NFSFileShareInfoList || []));
-          // A simulator that opens no ports answers with an error; then there is no command to show.
-          const ports = view.shares.length ? await request(PORTS_PATH, {signal}) : null;
-          if (ports && ports.ok) view.ports = (await ports.json()).ports;
+          if (view.shares.length) view.ports = await openPorts(request, signal);
         }
       }
       if (guard.current.current(ticket)) {setDetail(view); setDetailError('');}
@@ -218,7 +217,7 @@ export default function StorageGatewayPanel({region, request, onPending}) {
             empty={<Box textAlign="center">{t('No file shares', 'ファイル共有はありません')}</Box>}
             columnDefinitions={[
               {id: 'id', header: t('File share ID', 'ファイル共有 ID'), cell: s => s.FileShareId, minWidth: 160},
-              {id: 'path', header: t('Path', 'パス'), cell: s => s.Path, minWidth: 140},
+              {id: 'name', header: t('Name', '名前'), cell: s => s.FileShareName, minWidth: 140},
               {id: 'location', header: t('Location', '場所'), cell: s => s.LocationARN, minWidth: 220},
               {id: 'status', header: t('Status', 'ステータス'), cell: s => <StatusIndicator type={stateType(s.FileShareStatus)}>{s.FileShareStatus}</StatusIndicator>, minWidth: 140},
               {id: 'mount', header: t('Mount', 'マウント'), minWidth: 190, cell: s => {
