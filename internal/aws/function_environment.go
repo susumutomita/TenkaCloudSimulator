@@ -92,6 +92,12 @@ func (e *functionEnvironment) start(ctx context.Context) *functionFault {
 	c.mu.Lock()
 	e.digest = image.digest
 	c.mu.Unlock()
+	agent := c.agent
+	if c.later != nil {
+		if agent, err = c.later.wait(ctx); err != nil {
+			return containerFault("%v", err)
+		}
+	}
 	command, handler, err := commandLine(e.function, image)
 	if err != nil {
 		return &functionFault{Type: "Runtime.InvalidEntrypoint", Message: err.Error(), request: true}
@@ -107,18 +113,18 @@ func (e *functionEnvironment) start(ctx context.Context) *functionFault {
 	e.server = server
 	args := []string{"run", "--interactive", "--rm", "--pull=never", "--name", e.name, "--network", c.network, "--user", "0", "--read-only", "--cap-drop", "ALL",
 		"--security-opt", "no-new-privileges", "--volume", "/codebuild"}
-	if c.network != "none" && c.routes.entra != "" {
+	if c.network != "none" && c.routes.entra.path != "" {
 		// The container has no way to the local Entra. Without one, a request with
 		// synthetic credentials must not reach the real one.
 		for _, name := range entraHosts {
 			args = append(args, "--add-host", name+":127.0.0.1")
 		}
 	}
-	args = append(args, "--entrypoint", "node", c.agent, "-e", buildAgentSource)
+	args = append(args, "--entrypoint", "node", agent, "-e", buildAgentSource)
 	if e.agent, err = startAgent(exec.Command(c.engine, args...), io.Discard, []agentTarget{dialer(c.address), runtime}); err != nil {
 		return containerFault("%v", err)
 	}
-	ports, err := e.agent.configure(ctx, []int{c.port, c.runtimePort}, c.ca)
+	ports, err := e.agent.configure(ctx, []int{c.port, c.runtimePort}, c.ca, nil)
 	if err != nil {
 		reason := e.agent.errors.String()
 		if reason == "" {

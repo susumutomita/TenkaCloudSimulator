@@ -1,8 +1,11 @@
 package aws
 
 import (
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -20,7 +23,10 @@ var entraHosts = []string{"graph.microsoft.com", "login.microsoftonline.com"}
 // exists while that program runs, and each run has another port and another CA.
 // Every request therefore reads both. Without the program a request fails: it
 // never goes to Microsoft.
-type entraDirectory string
+type entraDirectory struct {
+	path   string
+	inside bool // The directory is any one in path.
+}
 
 // UseEntraDirectory sends the requests of functions and builds for Microsoft
 // Entra ID to the local Entra in directory. A host that the operator named for
@@ -36,12 +42,21 @@ func (r *ServiceRoutes) UseEntraDirectory(directory string, builds bool) error {
 	if !functions && !builds {
 		return errors.New("--entra-directory requires container builds or a policy that lets tenka provision AWS::Lambda::Function")
 	}
-	r.entra = entraDirectory(directory)
-	if r.federation {
-		r.metadataCAs = append(r.metadataCAs, r.entra.certificate())
-	}
+	r.leadToEntra(entraDirectory{path: directory}, functions)
+	return nil
+}
+
+// UseNeighbours connects the local Entra processes whose private directories
+// are in the same directory as the simulator's own, whenever they start:
+// entra-graph as in UseEntraDirectory, and the metadata of every entra-saml.
+func (r *ServiceRoutes) UseNeighbours(directory string) {
+	r.leadToEntra(entraDirectory{directory, true}, r.provisioner.provisions("AWS::Lambda::Function"))
+}
+
+func (r *ServiceRoutes) leadToEntra(entra entraDirectory, functions bool) {
+	r.entra = entra
 	if !functions {
-		return nil
+		return
 	}
 	if r.provisioner.hosts == nil {
 		r.provisioner.hosts = map[string]functionHost{}
@@ -51,10 +66,86 @@ func (r *ServiceRoutes) UseEntraDirectory(directory string, builds bool) error {
 			r.provisioner.hosts[name] = functionHost{name, r.entra}
 		}
 	}
-	return nil
 }
 
-func (d entraDirectory) certificate() string { return filepath.Join(string(d), "ca.pem") }
+// find returns the directory of the program that runs now.
+func (d entraDirectory) find() (string, error) {
+	if !d.inside {
+		return d.path, nil
+	}
+	found := neighbours(d.path, "graph-id")
+	switch len(found) {
+	case 0:
+		return "", errNoEntra
+	case 1:
+		return found[0], nil
+	}
+	return "", errors.New("more than one local Entra directory is running, so --entra-directory must name one")
+}
+
+// neighbours returns the directories in parent that have a regular file with
+// this name.
+func neighbours(parent, file string) (found []string) {
+	entries, _ := os.ReadDir(parent)
+	for _, entry := range entries {
+		path := filepath.Join(parent, entry.Name())
+		if info, err := os.Lstat(filepath.Join(path, file)); entry.IsDir() && err == nil && info.Mode().IsRegular() {
+			found = append(found, path)
+		}
+	}
+	return found
+}
+
+// authorities returns the CA files that certify the federation metadata.
+func (d entraDirectory) authorities() (files []string) {
+	switch {
+	case d.inside:
+		for _, directory := range neighbours(d.path, "graph-id") {
+			files = append(files, filepath.Join(directory, "ca.pem"))
+		}
+		for _, directory := range neighbours(d.path, "local-ca.pem") {
+			files = append(files, filepath.Join(directory, "local-ca.pem"))
+		}
+	case d.path != "":
+		files = []string{filepath.Join(d.path, "ca.pem")}
+	}
+	return files
+}
+
+// EntraSignIn is what a browser needs to open the sign-in pages of the local
+// Entra directory. It is empty while no such program runs.
+type EntraSignIn struct {
+	Pin string // of the public key of its listener
+	CA  string // PEM
+}
+
+// EntraSignIn describes the program that runs now.
+func (r *ServiceRoutes) EntraSignIn() (signIn EntraSignIn) {
+	if r.entra.path == "" {
+		return signIn
+	}
+	directory, err := r.entra.find()
+	if err != nil {
+		return signIn
+	}
+	record, err := r.entra.read(filepath.Join(directory, "saml.json"))
+	if err != nil {
+		return signIn // It signs nobody in.
+	}
+	ca, err := r.entra.read(filepath.Join(directory, "ca.pem"))
+	var public struct {
+		TLSPin string `json:"tlsPin"`
+	}
+	if err != nil || json.Unmarshal(record, &public) != nil || !x509.NewCertPool().AppendCertsFromPEM(ca) {
+		return signIn
+	}
+	pin, err := base64.StdEncoding.Strict().DecodeString(public.TLSPin)
+	if err != nil || len(pin) != sha256.Size {
+		return signIn
+	}
+	// It becomes a part of a list in a browser's command line.
+	return EntraSignIn{base64.StdEncoding.EncodeToString(pin), string(ca)}
+}
 
 var errNoEntra = errors.New("the local Entra directory is not running")
 
@@ -70,23 +161,45 @@ func (d entraDirectory) read(path string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(file, 64<<10))
 }
 
-// RoundTrip sends a request for one of entraHosts to the local Entra.
-func (d entraDirectory) RoundTrip(request *http.Request) (*http.Response, error) {
-	endpoint, err := d.read(filepath.Join(string(d), "endpoint"))
+var errEntraAddress = errors.New("the local Entra directory has no address on 127.0.0.1 or no CA")
+
+// address returns the host and port of the program that runs now.
+func (d entraDirectory) address() (string, error) {
+	directory, err := d.find()
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	pem, err := d.read(d.certificate())
+	endpoint, err := d.read(filepath.Join(directory, "endpoint"))
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	address := egressLoopback.FindStringSubmatch(strings.TrimSpace(string(endpoint)))
+	if address == nil {
+		return "", errEntraAddress
+	}
+	return address[1], nil
+}
+
+// RoundTrip sends a request for one of entraHosts to the local Entra.
+func (d entraDirectory) RoundTrip(request *http.Request) (*http.Response, error) {
+	address, err := d.address()
+	if err != nil {
+		return nil, err
+	}
+	directory, err := d.find()
+	if err != nil {
+		return nil, err
+	}
+	pem, err := d.read(filepath.Join(directory, "ca.pem"))
+	if err != nil {
+		return nil, err
+	}
 	roots := x509.NewCertPool()
-	if address == nil || !roots.AppendCertsFromPEM(pem) {
-		return nil, errors.New("the local Entra directory has no address on 127.0.0.1 or no CA")
+	if !roots.AppendCertsFromPEM(pem) {
+		return nil, errEntraAddress
 	}
 	local := request.Clone(request.Context())
-	local.URL.Host, local.Host = address[1], ""
+	local.URL.Host, local.Host = address, ""
 	transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}, DisableCompression: true, DisableKeepAlives: true,
 		TLSHandshakeTimeout: 10 * time.Second, MaxResponseHeaderBytes: 64 << 10}
 	return transport.RoundTrip(local)

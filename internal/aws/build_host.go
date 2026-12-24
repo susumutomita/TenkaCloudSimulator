@@ -47,6 +47,7 @@ type buildHost struct {
 	local  []*http.Server
 	once   sync.Once
 	sites  siteNames
+	lost   sync.Once // the first line of the log that nobody got
 
 	mu      sync.Mutex
 	session roleSession
@@ -163,18 +164,27 @@ func (h *buildHost) Open(ctx context.Context) (map[string]string, error) {
 			args = append(args, "--add-host", name+":127.0.0.1")
 		}
 	}
-	args = append(args, "--entrypoint", "node", h.builds.image(h.order.Image), "-e", buildAgentSource)
+	image, err := h.builds.image(ctx, h.order.Image)
+	if err != nil {
+		return nil, err
+	}
+	args = append(args, "--entrypoint", "node", image, "-e", buildAgentSource)
 	agent, err := startAgent(exec.Command(h.builds.engine, args...), h.log, targets)
 	if err != nil {
 		return nil, err
 	}
 	h.agent = agent
-	open, err := agent.configure(ctx, ports, ca)
+	browser, err := browserTrust(ca)
+	if err != nil {
+		return nil, err
+	}
+	open, err := agent.configure(ctx, ports, ca, browser)
 	if err != nil {
 		return nil, err
 	}
 	if len(hosts.zones) != 0 {
-		go h.sites.follow(agent.open, h.builds.routes.emulator, agent.resolve)
+		web := slices.Index(ports, 443)
+		go h.sites.follow(agent.open, h.builds.routes, func(names []string) { agent.serve(names, web) })
 	}
 	if h.order.Privileged {
 		if err := h.startDocker(ctx); err != nil {
@@ -197,7 +207,7 @@ func (h *buildHost) Open(ctx context.Context) (map[string]string, error) {
 // hostedServices are the hosts that a build reaches on its own loopback.
 type hostedServices struct {
 	names    []string             // known when the container starts
-	zones    []string             // whose names appear during the build
+	zones    []string             // of the names that appear during the build
 	services map[int]http.Handler // by the port that the container calls
 }
 
@@ -206,15 +216,14 @@ func (h *hostedServices) certified() []string { return slices.Concat(h.zones, h.
 
 func (h *buildHost) hosts(ctx context.Context) (*hostedServices, error) {
 	hosts := &hostedServices{names: h.builds.hostNames(), services: map[int]http.Handler{}}
-	published := h.builds.routes.namesDistributions()
-	if len(hosts.names) != 0 || published {
+	hosts.zones = h.builds.routes.buildZones()
+	if len(hosts.names)+len(hosts.zones) != 0 {
 		proxy, err := h.builds.hostProxy()
 		if err != nil {
 			return nil, err
 		}
-		if published {
-			proxy = h.sites.or(h.builds.routes.emulator, proxy)
-			hosts.zones = []string{"*." + distributionZone}
+		if len(hosts.zones) != 0 {
+			proxy = h.sites.or(proxy)
 		}
 		hosts.services[443] = proxy
 	}
@@ -523,7 +532,9 @@ func (h *buildHost) deliver(events []LogsInputEvent) {
 		list[i] = map[string]any{"timestamp": event.Timestamp, "message": event.Message}
 	}
 	// A log that cannot be written does not change the result of a build.
-	_ = h.call(ctx, "logs", "PutLogEvents", map[string]any{"logGroupName": h.order.LogGroup, "logStreamName": h.order.LogStream, "logEvents": list}, nil)
+	if err := h.call(ctx, "logs", "PutLogEvents", map[string]any{"logGroupName": h.order.LogGroup, "logStreamName": h.order.LogStream, "logEvents": list}, nil); err != nil {
+		h.lost.Do(func() { log.Printf("the log of the build %s lacks lines: %v", h.order.ID, err) })
+	}
 }
 
 // hostProxy sends each mapped name to its HTTPS service on the host.
@@ -577,7 +588,16 @@ func hostCertificate(names []string, now time.Time) (string, tls.Certificate, er
 	if issuer, err = x509.ParseCertificate(root); err != nil {
 		return fail(err)
 	}
-	leaf, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{SerialNumber: big.NewInt(now.UnixNano() + 1), Subject: pkix.Name{CommonName: names[0]}, DNSNames: names,
+	var hosts []string
+	var addresses []net.IP
+	for _, name := range names {
+		if address := net.ParseIP(name); address != nil {
+			addresses = append(addresses, address)
+		} else {
+			hosts = append(hosts, name)
+		}
+	}
+	leaf, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{SerialNumber: big.NewInt(now.UnixNano() + 1), Subject: pkix.Name{CommonName: names[0]}, DNSNames: hosts, IPAddresses: addresses,
 		NotBefore: issuer.NotBefore, NotAfter: issuer.NotAfter, KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}, issuer, &key.PublicKey, authority)
 	if err != nil {
 		return fail(err)

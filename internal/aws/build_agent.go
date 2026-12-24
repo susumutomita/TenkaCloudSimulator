@@ -33,6 +33,8 @@ const (
 type agentConfig struct {
 	Ports []int  `json:"ports"`
 	CA    string `json:"ca"`
+	// Browser is the certificate database of browsers, or nothing.
+	Browser []byte `json:"browser,omitempty"`
 }
 
 type agentCommand struct {
@@ -142,9 +144,24 @@ func (a *buildAgent) send(id uint32, kind byte, parts ...[]byte) error {
 	return err
 }
 
-// resolve makes names lead to the listeners of the container.
-func (a *buildAgent) resolve(names []string) {
-	if data, err := json.Marshal(names); err == nil {
+type agentNames struct {
+	Names  []string `json:"names"`
+	Ports  []int    `json:"ports"`
+	Target int      `json:"target"`
+}
+
+// serve makes names lead to the container's loopback, and opens one more
+// listener there for each address with a port. These lead to a target too.
+func (a *buildAgent) serve(addresses []string, target int) {
+	places := agentNames{Names: []string{}, Ports: []int{}, Target: target}
+	for _, address := range addresses {
+		if _, text, err := net.SplitHostPort(address); err != nil {
+			places.Names = append(places.Names, address)
+		} else if port, err := strconv.Atoi(text); err == nil {
+			places.Ports = append(places.Ports, port)
+		}
+	}
+	if data, err := json.Marshal(places); err == nil {
 		_ = a.send(0, 'h', data)
 	}
 }
@@ -296,10 +313,10 @@ func (a *buildAgent) lost() error {
 }
 
 // configure opens the listeners. A zero port is chosen by the container.
-func (a *buildAgent) configure(ctx context.Context, ports []int, ca string) ([]int, error) {
+func (a *buildAgent) configure(ctx context.Context, ports []int, ca string, browser []byte) ([]int, error) {
 	ctx, cancel := context.WithTimeoutCause(ctx, agentStartTime, errors.New("the build container does not start"))
 	defer cancel()
-	config, err := json.Marshal(agentConfig{ports, ca})
+	config, err := json.Marshal(agentConfig{ports, ca, browser})
 	if err != nil {
 		return nil, err
 	}

@@ -206,7 +206,11 @@ func (s *standInStage) serve(w http.ResponseWriter, r *http.Request, operation s
 		for _, need := range needs {
 			if !strings.Contains(r.Header.Get("Authorization"), standInKey) || !s.allowed[need] {
 				w.WriteHeader(http.StatusBadRequest)
-				fmt.Fprintf(w, `{"__type":"com.amazonaws.any#AccessDeniedException","message":"User: `+sender+` is not authorized to perform: %s on resource: %s because no identity-based policy allows the %[1]s action"}`, need.action, need.resource)
+				place := " on resource: " + need.resource
+				if need.action == "cloudwatch:PutMetricData" {
+					place = "" // The AWS Emulator names no resource for an action that has none.
+				}
+				fmt.Fprintf(w, `{"__type":"com.amazonaws.any#AccessDeniedException","message":"User: `+sender+` is not authorized to perform: %s%s because no identity-based policy allows the %[1]s action"}`, need.action, place)
 				return true
 			}
 		}

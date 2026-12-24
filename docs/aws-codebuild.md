@@ -426,8 +426,26 @@ The emulator replaces that name in the resources of a stack, but not in those
 that it creates after a custom resource, and not in outputs (#1005). The
 Region needs a repository before the build starts. The simulator passes these
 requests to the main endpoint of the emulator. They carry the token of
-`GetAuthorizationToken`, and the emulator checks it. Layers of any size pass,
-because the simulator sends them in parts.
+`GetAuthorizationToken`, and the emulator checks it.
+
+The emulator refuses a layer of more than 128 MiB, as an image with a large
+`node_modules` can have. The simulator keeps such a layer itself, in a temporary
+file without a name, and stores a small mark in the emulator. `docker push`,
+`docker pull` and [functions with a container
+image](aws-service-routing.md#run-functions-with-a-container-image) work as with
+any other layer. Some things differ:
+
+- In the ECR API, for example in `DescribeImages`, an image with such a layer has
+  another digest than `docker push` prints, and its size does not count the
+  layer. A tag names the same image in both. A function can have either digest,
+  but `docker pull` needs the one that `docker push` prints.
+- All these layers together may have 10 GiB. A layer that has no room fails with
+  the status 413. A layer that is on its way does not count yet, and one whose
+  image never came does. The files are in `TMPDIR` or `/tmp`, which can be memory.
+- A layer stays until the simulator ends, also after the image was deleted. If the
+  emulator runs longer than the simulator, push the image again.
+- `UploadLayerPart` goes to the emulator, which refuses more than 128 MiB. The
+  same is true for a client that sends one layer in several requests.
 
 ```sh
 aws ecr get-login-password | docker login --username AWS --password-stdin "${REPOSITORY_URI%%/*}"
@@ -474,6 +492,21 @@ A `--build-host` name resolves to the loopback interface of the container. The
 simulator ends the TLS connection with a certificate that exists for one build,
 and sends the request to the chosen service. The service sees its own address
 in the `Host` header.
+
+A build also reaches what the simulator serves for a browser, under the same
+addresses. The names of REST APIs, of the sign-in domains of user pools and of
+[distributions](aws-service-routing.md#names-of-distributions) resolve to the
+loopback interface. So do the addresses `https://127.0.0.1:<port>` of the
+viewers, of the sign-in with SAML and of the local Entra directory, unless a program
+in the build already uses the port. The simulator looks for new names every few
+seconds during a build. Requests of a page and the steps of a sign-in that a browser
+takes go through the [browser endpoints](aws-service-routing.md#isolated-browser-endpoints).
+All other requests go to the AWS Emulator as they are.
+
+Chromium does not read the CA variables. The simulator therefore writes a
+certificate database to `$HOME/.pki/nssdb` that contains the same CA
+certificates and trusts them for servers. If the image has a database there, the
+simulator leaves it alone, and Chromium does not trust the names above.
 
 The main process of the container ends when its standard input closes, and the
 engine then removes the container. This also happens when the simulator is

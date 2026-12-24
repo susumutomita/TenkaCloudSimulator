@@ -19,6 +19,7 @@ const (
 	nodeOptions      = "NODE_OPTIONS"
 	pythonCompatName = "tenka-python-compat"
 	pythonCompatFile = "python/pkgutil.py"
+	pythonPackage    = "tenka_python"
 	maxLayers        = 5
 
 	// EgressLayer is the Node.js layer for functions that send selected
@@ -91,7 +92,7 @@ func CompatLayer(name string) ([]byte, error) {
 	case EgressLayer:
 		files = append(nodeFiles(loadEgress), layerFile{egressFile, nodeEgress})
 	case pythonCompatName:
-		files = []layerFile{{pythonCompatFile, pythonCompat}}
+		files = []layerFile{{pythonCompatFile, pythonCompat}, {"python/" + pythonPackage + "/__init__.py", pythonRuntime}}
 	default:
 		return nil, nil
 	}
@@ -154,7 +155,8 @@ func takesCompat(properties map[string]any) bool {
 }
 
 // loadCompat adds the layer, and for Node.js the option that loads its file.
-// Python finds its module by name, because layers precede the standard library.
+// Python finds pkgutil by name, because layers precede the standard library. The
+// handler names the package that is loaded before the module of the function.
 func loadCompat(properties map[string]any, layer string) bool {
 	if !takesCompat(properties) {
 		return false
@@ -162,6 +164,9 @@ func loadCompat(properties map[string]any, layer string) bool {
 	layers, _ := properties["Layers"].([]any)
 	properties["Layers"] = append(layers, layer)
 	if compatLayer(properties) == pythonCompatName {
+		if handler, ok := properties["Handler"].(string); ok && handler != "" {
+			properties["Handler"] = pythonPackage + "/" + handler
+		}
 		return true
 	}
 	if properties["Environment"] == nil {

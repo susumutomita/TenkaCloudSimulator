@@ -54,8 +54,8 @@ test("a request that a function URL accepts stays as it is", () => {
 
 test("only the address of a function URL changes the headers", () => {
   const headers = [["sec-fetch-site", "cross-site"]];
-  for (const url of ["https://0123456789abcdef.lambda-url.eu-west-1.on.aws", "https://0123456789abcdef.lambda-url.us-east-1.localhost:33825?a=1"]) assert.equal(send(headers, url)[0], 200, url);
-  for (const url of ["http://0123456789abcdef.lambda-url.us-east-1.on.aws/", "https://lambda-url.us-east-1.on.aws/", "https://a.b.lambda-url.us-east-1.on.aws/", "https://a.lambda-url.us-east-1.on.aws.example/", "https://a.lambda-url.us-east-1.example/", "https://a.example/?next=https://a.lambda-url.us-east-1.on.aws/", "https://a.execute-api.us-east-1.amazonaws.com/x.lambda-url.us-east-1.on.aws/"]) {
+  for (const url of ["https://0123456789abcdef.lambda-url.eu-west-1.on.aws", "https://0123456789abcdef.lambda-url.us-east-1.localhost:33825?a=1", "https://127.0.0.1:44959/_aws/lambda-url/0123456789abcdef/items", "https://127.0.0.1:44959/items", "https://localhost:44959"]) assert.equal(send(headers, url)[0], 200, url);
+  for (const url of ["http://0123456789abcdef.lambda-url.us-east-1.on.aws/", "https://lambda-url.us-east-1.on.aws/", "https://a.b.lambda-url.us-east-1.on.aws/", "https://a.lambda-url.us-east-1.on.aws.example/", "https://a.lambda-url.us-east-1.example/", "https://a.example/?next=https://a.lambda-url.us-east-1.on.aws/", "https://127.0.0.1/", "http://127.0.0.1:3000/", "https://127.0.0.1:3000.example/", "https://127.0.0.1:x@a.example/", "https://a.execute-api.us-east-1.amazonaws.com/x.lambda-url.us-east-1.on.aws/"]) {
     sent = [];
     assert.equal(send(headers, url)[0], 403, url);
     assert.deepEqual(sent[0][2], headers);

@@ -331,6 +331,31 @@ for (const client of [require("node:http"), require("node:https")]) {
   }
 }
 
+// The runtime's own document client refuses a request with an undefined member. The
+// AWS SDK leaves such a member out, but not an undefined value inside an item.
+const items = ["Item", "Key", "Keys", "ExpressionAttributeValues", "ExclusiveStartKey", "Parameters"];
+const stated = value => {
+  if (Array.isArray(value)) return value.map(stated);
+  if (value === null || typeof value !== "object") return value;
+  // Older parameters also hold values, such as a set, bytes or a number of the client.
+  const kind = Object.getPrototypeOf(value);
+  if (kind !== null && Object.getPrototypeOf(kind) !== null) return value;
+  return Object.fromEntries(Object.entries(value).filter(([, held]) => held !== undefined).map(([name, held]) => [name, items.includes(name) ? held : stated(held)]));
+};
+let documents;
+try {
+  documents = require("@aws-sdk/lib-dynamodb").DynamoDBDocumentClient?.prototype;
+} catch {
+  // This runtime has no document client.
+}
+if (documents) {
+  const {send} = documents;
+  documents.send = function (command, ...rest) {
+    // Only the commands of the runtime's own client have this mark.
+    return send.call(this, command?.documentCommand === true ? {...command, input: stated(command.input)} : command, ...rest);
+  };
+}
+
 // The runtime refuses the host of a user pool domain, but serves its token
 // endpoints under the host of the Cognito API. Every HTTP client of a function
 // ends in httpSend, and keeps the address that the function asked for.
@@ -342,7 +367,8 @@ const noDomain = ({status, body}) => {
 };
 // The runtime refuses a request to a function URL that names another site, as if a
 // browser sent it. It reads only the first value, and the function gets all.
-const functionURL = /^https:\/\/[a-z0-9]+\.lambda-url\.[a-z0-9-]+\.(?:on\.aws|localhost)(?::[0-9]+)?(?:[/?]|$)/;
+// Newer versions give each function URL a port of 127.0.0.1, with or without a path.
+const functionURL = /^https:\/\/(?:[a-z0-9]+\.lambda-url\.[a-z0-9-]+\.(?:on\.aws|localhost)(?::[0-9]+)?|(?:127\.0\.0\.1|localhost):[0-9]+)(?:[/?]|$)/;
 const named = headers => {
   const list = JSON.parse(headers), own = name => list.filter(([key]) => key.toLowerCase() === name);
   const stated = own("sec-fetch-site"), sites = stated.flatMap(([, value]) => value.split(",").map(site => site.trim()));

@@ -20,8 +20,11 @@ type interactiveView struct {
 	EmailClaim, ObjectClaim, TenantClaim, NameClaim string
 	Parallel                                        bool
 	// Name is the enterprise application of a directory-wide sign-in.
-	Name  string
-	Retry bool // the last code was wrong
+	Name string
+	// Account is the address of the member that can sign in with a password.
+	// Step is the field that the form asks for after the first page, and Wrong
+	// the field whose last answer was wrong.
+	Account, Step, Wrong string
 }
 
 func (f *Fixture) newInteractiveView(sp ServiceProvider, opts InteractiveOptions) *interactiveView {

@@ -942,13 +942,20 @@ _UTC._seconds = 0
 # ---------------------------------------------------------------- URLs
 
 _DEFAULT_PORTS = {'http': 80, 'https': 443, 'ws': 80, 'wss': 443, 'ftp': 21}
-_CONTROLS = r'\x00-\x1f\x7f-\U0010ffff'
-_FRAGMENT_ESCAPES = re.compile(f'[{_CONTROLS} "<>`]')
-_PATH_ESCAPES = re.compile(f'[{_CONTROLS} "<>`#?{{}}]')
-_USER_ESCAPES = re.compile(f'[{_CONTROLS} "<>`#?{{}}/:;=@\\[\\\\\\]^|]')
-_QUERY_ESCAPES = re.compile(f'[{_CONTROLS} "#<>]')
-_SPECIAL_QUERY_ESCAPES = re.compile(f'[{_CONTROLS} "#<>\']')
-_OPAQUE_ESCAPES = re.compile(f'[{_CONTROLS}]')
+
+
+def _escapes(special):
+    # Controls, everything after ASCII, and the special characters. The class
+    # names the others: a range up to U+10FFFF costs half a second in the emulator.
+    return re.compile('[^%s]' % ''.join(re.escape(chr(code)) for code in range(0x20, 0x7f) if chr(code) not in special))
+
+
+_FRAGMENT_ESCAPES = _escapes(' "<>`')
+_PATH_ESCAPES = _escapes(' "<>`#?{}')
+_USER_ESCAPES = _escapes(' "<>`#?{}/:;=@[\\]^|')
+_QUERY_ESCAPES = _escapes(' "#<>')
+_SPECIAL_QUERY_ESCAPES = _escapes(' "#<>\'')
+_OPAQUE_ESCAPES = _escapes('')
 _BAD_POINTS = re.compile(r'%(?![0-9A-Fa-f]{2})|[\x00-\x20"#<>\[\\\]^`{|}\x7f-\x9f\ufdd0-\ufdef\U000e0000-\U000e0fff'
                          + ''.join(chr(plane << 16 | last) for plane in range(17) for last in (0xfffe, 0xffff)) + ']')
 

@@ -13,9 +13,9 @@ const (
 	domainName = "DomainName"
 )
 
-// readsDomain reports whether the template asks for the domain name of a
-// distribution. With to, it lets every such call ask that resource instead.
-func (t *Template) readsDomain(id, to string) bool {
+// reads reports whether the template asks for this attribute of a resource. With
+// to, it lets every such call ask that resource instead.
+func (t *Template) reads(id, asked, to string) bool {
 	found := false
 	var visit func(value any)
 	visit = func(value any) {
@@ -25,27 +25,27 @@ func (t *Template) readsDomain(id, to string) bool {
 				visit(item)
 			}
 		case map[string]any:
-			if name, attribute := attributeOf(v); name == id && attribute == domainName {
+			if name, attribute := attributeOf(v); name == id && attribute == asked {
 				found = true
 				if to != "" {
-					v["Fn::GetAtt"] = []any{to, domainName}
+					v["Fn::GetAtt"] = []any{to, asked}
 				}
 				return
 			}
 			replace := func(text string) string {
-				old := "${" + id + "." + domainName + "}"
+				old := "${" + id + "." + asked + "}"
 				found = found || strings.Contains(text, old)
 				if to == "" {
 					return text
 				}
-				return strings.ReplaceAll(text, old, "${"+to+"."+domainName+"}")
+				return strings.ReplaceAll(text, old, "${"+to+"."+asked+"}")
 			}
 			switch sub := v["Fn::Sub"].(type) {
 			case string:
 				v["Fn::Sub"] = replace(sub)
 			case []any:
 				// The call can give the name a value of its own.
-				if len(sub) == 2 && fields(sub[1])[id+"."+domainName] == nil {
+				if len(sub) == 2 && fields(sub[1])[id+"."+asked] == nil {
 					if text, ok := sub[0].(string); ok {
 						sub[0] = replace(text)
 					}

@@ -754,7 +754,7 @@ func TestProvisioningPublishesLayersTheEmulatorCanRun(t *testing.T) {
 	f := newFakeEmulator(t)
 	const module = "python/pydantic_core/_pydantic_core.cpython-313-aarch64-linux-gnu.so"
 	older := zipFile(t, module, "python/pydantic_core-2.41.5.dist-info/METADATA")
-	if w := operatorCall(t, provisioningRoutes(t, f, testLayer+"="+older), createStack(testTemplate(testFunction))); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "can only replace version 2.50.5") || len(f.layers) != 0 {
+	if w := operatorCall(t, provisioningRoutes(t, f, testLayer+"="+older), createStack(testTemplate(testFunction))); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "can only replace the versions 2.50.4 and 2.50.5") || len(f.layers) != 0 {
 		t.Errorf("published a layer with another pydantic_core: %d %s", w.Code, w.Body)
 	}
 	native := zipFile(t, module, "python/pydantic_core-2.50.5.dist-info/METADATA")
@@ -1084,7 +1084,12 @@ func TestProvisioningLeavesSupportedTemplatesAlone(t *testing.T) {
 	if got := object(object(f.sent()["N"])["Properties"])["Layers"]; len(f.layers) != 1 || !reflect.DeepEqual(got, []any{"arn:aws:lambda:us-east-1:000000000000:layer:tenka-node-compat:1"}) {
 		t.Errorf("Node.js layer: %v, published %d times", got, len(f.layers))
 	}
-	operatorCall(t, routes, createStack(testTemplate(`"P":{"Type":"AWS::Lambda::Function","Properties":{"Runtime":"python3.13"}}`)))
+	operatorCall(t, routes, createStack(testTemplate(`"P":{"Type":"AWS::Lambda::Function","Properties":{"Runtime":"python3.13","Handler":"app/index.handler"}},"C":{"Type":"AWS::Lambda::Function","Properties":{"Runtime":"python3.13","Handler":{"Ref":"Entry"}}}`)))
+	for name, want := range map[string]any{"P": "tenka_python/app/index.handler", "C": map[string]any{"Ref": "Entry"}} {
+		if got := object(object(f.sent()[name])["Properties"])["Handler"]; !reflect.DeepEqual(got, want) {
+			t.Errorf("handler of %s: %v", name, got)
+		}
+	}
 	if got := object(object(f.sent()["P"])["Properties"])["Layers"]; len(f.layers) != 2 || !reflect.DeepEqual(got, []any{"arn:aws:lambda:us-east-1:000000000000:layer:tenka-python-compat:2"}) {
 		t.Errorf("Python layer: %v, published %d times", got, len(f.layers))
 	}
@@ -1498,7 +1503,7 @@ func TestProvisioningComparesItsCopiesOnEveryUpdate(t *testing.T) {
 		t.Errorf("the archive changed, and the stack got %v", got[1])
 	}
 	replace("python/pydantic_core/_pydantic_core.so", "python/pydantic_core-2.41.5.dist-info/METADATA")
-	if w := operatorCall(t, routes, source); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "can only replace version") {
+	if w := operatorCall(t, routes, source); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "can only replace the versions") {
 		t.Errorf("another pydantic_core was accepted: %d %s", w.Code, w.Body)
 	}
 	replace("python/other.py")
