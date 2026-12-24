@@ -895,7 +895,9 @@ REQUIRED_SOURCE_SCOPES = {'BedrockRuntimeAdmission': {'native/apple/main.swift',
  'NativeWireProjection': {'internal/aws/wire_json_projection.go'},
  'RESTProxyEventBoundary': {'internal/aws/apirouting/event.go'},
  'RESTRouteMatching': {'internal/aws/apirouting/path.go'},
- 'SakuraDiskAdmission': {'internal/sakura/provider.go', 'internal/sakura/iaas/disk_http.go'},
+ 'SakuraDiskAdmission': {'internal/sakura/provider.go',
+                         'internal/sakura/iaas/disk_http.go',
+                         'internal/sakura/iaas/gate.go'},
  'SakuraDiskMetadata': {'internal/sakura/iaas/disk_store.go'},
  'SakuraDisksViewEpoch': {'internal/server/web/app.js',
                           'tools/console/src/main.jsx',
@@ -3785,6 +3787,12 @@ REQUIRED_MUTANTS['SakuraServerMetadata'] = {
     'ReuseDeletedServerID',
 }
 REQUIRED_SOURCE_SCOPES['SakuraServerMetadata'] = {
+    'internal/sakura/iaas/attachments.go',
+    'internal/sakura/iaas/find.go',
+    'internal/sakura/iaas/resource_http.go',
+    'internal/sakura/iaas/resource_kinds.go',
+    'internal/sakura/iaas/resource_store.go',
+    'internal/sakura/iaas/resource_view.go',
     'internal/sakura/iaas/server_http.go',
     'internal/sakura/iaas/server_store.go',
 }

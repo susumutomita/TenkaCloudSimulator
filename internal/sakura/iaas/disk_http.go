@@ -5,14 +5,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
-	"mime"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 	"unicode/utf8"
 )
@@ -23,10 +19,8 @@ type Actor struct{ Subject, Environment, Project, Zone string }
 type ActorExtractor func(context.Context) (Actor, bool)
 
 type DiskHandler struct {
-	store   *DiskStore
-	config  Config
-	extract ActorExtractor
-	serial  atomic.Uint64
+	store *DiskStore
+	gate
 }
 
 // NewDiskHandler constructs a metadata-only leaf. It neither registers a provider
@@ -38,36 +32,16 @@ func NewDiskHandler(store *DiskStore, c Config, extract ActorExtractor) (*DiskHa
 	if store.config != c {
 		return nil, ErrScope
 	}
-	for _, r := range c.Zone {
-		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
-			return nil, ErrInvalid
-		}
+	if !validZone(c.Zone) {
+		return nil, ErrInvalid
 	}
-	return &DiskHandler{store: store, config: c, extract: extract}, nil
+	return &DiskHandler{store: store, gate: gate{noun: "disk", config: c, extract: extract}}, nil
 }
-func (h *DiskHandler) fail(w http.ResponseWriter, status int, code, msg string) {
+func response(w http.ResponseWriter, value any) { respond(w, 200, value) }
+func respond(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]any{"is_ok": false, "is_fatal": true, "serial": fmt.Sprintf("local-%016x", h.serial.Add(1)), "status": fmt.Sprintf("%d %s", status, http.StatusText(status)), "error_code": code, "error_msg": msg})
-}
-func (h *DiskHandler) storeError(w http.ResponseWriter, e error) {
-	switch {
-	case errors.Is(e, ErrInvalid):
-		h.fail(w, 400, "bad_request", "Invalid local disk configuration")
-	case errors.Is(e, ErrNotFound):
-		h.fail(w, 404, "not_found", "Disk not found")
-	case errors.Is(e, ErrConflict):
-		h.fail(w, 409, "conflict", "Disk generation mismatch")
-	case errors.Is(e, ErrQuota):
-		h.fail(w, 406, "simulator_quota", "Local disk metadata limit reached")
-	default:
-		h.fail(w, 500, "simulator_internal", "Local disk state unavailable")
-	}
-}
-func response(w http.ResponseWriter, value any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(value)
 }
 func headerValues(r *http.Request, key string) []string {
@@ -92,22 +66,7 @@ func dummyBasic(r *http.Request) bool {
 	return e == nil && base64.StdEncoding.EncodeToString(b) == parts[1] && string(b) == "TCSIMSAKURA:dummy-local-only"
 }
 func (h *DiskHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	a, ok := h.extract(r.Context())
-	if !ok || a.Subject != h.config.Owner || a.Environment != h.config.Environment || a.Project != h.config.Project || a.Zone != h.config.Zone {
-		h.fail(w, 403, "forbidden", "Local disk owner authority required")
-		return
-	}
-	if !dummyBasic(r) {
-		h.fail(w, 401, "unauthorized", "The fixed local dummy Basic marker is required")
-		return
-	}
-	if r.Context().Err() != nil {
-		h.storeError(w, r.Context().Err())
-		return
-	}
-	// The registry preserves the literal provider tail. No cleaning or redirection.
-	if r.URL.EscapedPath() != r.URL.Path {
-		h.fail(w, 400, "bad_request", "Encoded path syntax is unsupported")
+	if !h.admit(w, r) {
 		return
 	}
 	base := "/cloud/zone/" + h.config.Zone + "/api/cloud/1.1/disk"
@@ -120,7 +79,9 @@ func (h *DiskHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		tail := strings.TrimPrefix(r.URL.Path, base+"/")
 		if head, suffix, nested := strings.Cut(tail, "/"); nested && suffix != "" {
-			if _, e := decimalID(head); e == nil {
+			if id, e := decimalID(head); e == nil && h.connection(w, r, id, suffix) {
+				return
+			} else if e == nil {
 				h.fail(w, 501, "simulator_unsupported", "Disk suboperations are not implemented")
 				return
 			}
@@ -166,41 +127,14 @@ func (h *DiskHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				h.storeError(w, e)
 				return
 			}
-			response(w, map[string]any{"Success": true, "is_ok": true})
+			response(w, success.body)
 			return
 		}
-		d, e := h.store.Get(r.Context(), id)
-		if e != nil {
-			h.storeError(w, e)
-			return
-		}
-		response(w, map[string]any{"Disk": projectDisk(d), "is_ok": true})
+		h.answer(w, 200, nil, r, func(u unit) (Disk, error) { return h.store.get(u, id) })
 		return
 	}
-	types := headerValues(r, "Content-Type")
-	if len(types) != 1 {
-		h.fail(w, 415, "unsupported_media_type", "application/json is required")
-		return
-	}
-	media, params, e := mime.ParseMediaType(types[0])
-	for key := range params {
-		if key != "charset" {
-			h.fail(w, 415, "unsupported_media_type", "Only UTF-8 charset is supported")
-			return
-		}
-	}
-	if e != nil || media != "application/json" || (params["charset"] != "" && !strings.EqualFold(params["charset"], "utf-8")) || len(params) > 1 {
-		h.fail(w, 415, "unsupported_media_type", "application/json with UTF-8 is required")
-		return
-	}
-	b, e := readBody(r)
-	if e != nil {
-		h.requestError(w, e)
-		return
-	}
-	v, e := parseObject(b)
-	if e != nil {
-		h.requestError(w, e)
+	v, ok := h.jsonBody(w, r)
+	if !ok {
 		return
 	}
 	if collection {
@@ -213,18 +147,6 @@ func (h *DiskHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 var errBodyLimit = errors.New("request exceeds local limit")
 var errUnsupported = errors.New("unsupported field")
 
-func (h *DiskHandler) requestError(w http.ResponseWriter, e error) {
-	switch {
-	case errors.Is(e, errBodyLimit):
-		h.fail(w, 413, "simulator_request_limit", "Request exceeds the local bound")
-	case errors.Is(e, errUnsupported):
-		h.fail(w, 501, "simulator_unsupported", "Requested option is not implemented")
-	case errors.Is(e, ErrInvalid):
-		h.fail(w, 400, "bad_request", "Invalid or ambiguous JSON request")
-	default:
-		h.storeError(w, e)
-	}
-}
 func readBody(r *http.Request) ([]byte, error) {
 	if e := r.Context().Err(); e != nil {
 		return nil, e
@@ -348,47 +270,41 @@ func neutralIcon(v any) bool {
 	return true
 }
 
-func diskFields(m map[string]any, create bool) (map[string]any, error) {
+func diskFields(m map[string]any, create bool) (d map[string]any, l labels, e error) {
 	allowed := []string{"Disk"}
 	if create {
 		allowed = append(allowed, "DistantFrom", "KMSKey")
 	}
-	if e := keys(m, allowed...); e != nil {
-		return nil, e
+	if e = keys(m, allowed...); e != nil {
+		return nil, l, e
 	}
 	if v, ok := m["DistantFrom"]; ok && !neutralArray(v) {
-		return nil, errUnsupported
+		return nil, l, errUnsupported
 	}
 	if v, ok := m["KMSKey"]; ok && !neutralObject(v) {
-		return nil, errUnsupported
+		return nil, l, errUnsupported
 	}
-	d, e := object(m["Disk"])
-	if e != nil {
-		return nil, e
+	if d, e = object(m["Disk"]); e != nil {
+		return nil, l, e
 	}
 	allowed = []string{"Name", "Description", "Connection", "Tags", "Icon"}
 	if create {
-		allowed = append(allowed, "Plan", "SizeMB")
+		allowed = append(allowed, "Plan", "SizeMB", "Server")
 	}
 	if e = keys(d, allowed...); e != nil {
-		return nil, e
-	}
-	if v, ok := d["Tags"]; ok && !neutralArray(v) {
-		return nil, errUnsupported
-	}
-	if v, ok := d["Icon"]; ok && !neutralIcon(v) {
-		return nil, errUnsupported
+		return nil, l, e
 	}
 	if v, ok := d["Connection"]; ok {
 		str, valid := v.(string)
 		if !valid {
-			return nil, ErrInvalid
+			return nil, l, ErrInvalid
 		}
 		if str != "virtio" {
-			return nil, errUnsupported
+			return nil, l, errUnsupported
 		}
 	}
-	return d, nil
+	l, e = parseLabels(d)
+	return d, l, e
 }
 func stringField(m map[string]any, key string, required bool) (*string, error) {
 	v, ok := m[key]
@@ -405,7 +321,12 @@ func stringField(m map[string]any, key string, required bool) (*string, error) {
 	return &s, nil
 }
 func (h *DiskHandler) create(w http.ResponseWriter, r *http.Request, m map[string]any) {
-	f, e := diskFields(m, true)
+	f, l, e := diskFields(m, true)
+	if e != nil {
+		h.requestError(w, e)
+		return
+	}
+	server, e := reference("Server", f["Server"])
 	if e != nil {
 		h.requestError(w, e)
 		return
@@ -446,18 +367,72 @@ func (h *DiskHandler) create(w http.ResponseWriter, r *http.Request, m map[strin
 	if desc != nil {
 		in.Description = *desc
 	}
-	d, e := h.store.Create(r.Context(), in)
+	h.answer(w, 201, "Created", r, func(u unit) (Disk, error) {
+		d, e := h.store.create(u, in)
+		if e == nil {
+			_, e = u.label(onDisk, d.ID, l)
+		}
+		if e == nil && server != 0 {
+			e = u.attach(d.ID, server)
+		}
+		return d, e
+	})
+}
+
+// answer runs one operation and shows the disk in the state that the same transaction left.
+func (h *DiskHandler) answer(w http.ResponseWriter, status int, success any, r *http.Request, f func(unit) (Disk, error)) {
+	view, e := transact(r.Context(), h.store, func(u unit) (map[string]any, error) {
+		d, e := f(u)
+		if e != nil {
+			return nil, e
+		}
+		return u.diskView(d)
+	})
 	if e != nil {
 		h.storeError(w, e)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(201)
-	response(w, map[string]any{"Disk": projectDisk(d), "Success": "Created", "is_ok": true})
+	body := map[string]any{"Disk": bare(view), "is_ok": true}
+	if success != nil {
+		body["Success"] = success
+	}
+	respond(w, status, body)
+}
+
+// connection serves /to/server; it answers false for every other suboperation.
+func (h *DiskHandler) connection(w http.ResponseWriter, r *http.Request, id int64, suffix string) bool {
+	tail, ok := strings.CutPrefix(suffix, "to/server")
+	server, e := decimalID(strings.TrimPrefix(tail, "/"))
+	attach := r.Method == "PUT" && e == nil && tail[0] == '/'
+	if !ok || !attach && (r.Method != "DELETE" || tail != "") {
+		return false
+	}
+	b, e := readBody(r)
+	if e == nil && (len(b) != 0 || r.URL.RawQuery != "") {
+		e = ErrInvalid
+	}
+	if e != nil {
+		h.requestError(w, e)
+		return true
+	}
+	_, e = transact(r.Context(), h.store, func(u unit) (any, error) {
+		if _, e := h.store.get(u, id); e != nil {
+			return nil, e
+		}
+		if attach {
+			return nil, u.attach(id, server)
+		}
+		return nil, u.detach(id)
+	})
+	if e != nil {
+		h.storeError(w, e)
+		return true
+	}
+	response(w, success.body)
+	return true
 }
 func (h *DiskHandler) update(w http.ResponseWriter, r *http.Request, id int64, m map[string]any) {
-	f, e := diskFields(m, false)
+	f, l, e := diskFields(m, false)
 	if e != nil {
 		h.requestError(w, e)
 		return
@@ -472,70 +447,35 @@ func (h *DiskHandler) update(w http.ResponseWriter, r *http.Request, id int64, m
 		h.requestError(w, e)
 		return
 	}
-	d, e := h.store.UpdateNameDesc(r.Context(), id, DiskPatch{name, desc})
-	if e != nil {
-		h.storeError(w, e)
-		return
-	}
-	response(w, map[string]any{"Disk": projectDisk(d), "Success": true, "is_ok": true})
+	h.answer(w, 200, true, r, func(u unit) (Disk, error) { return h.store.update(u, id, DiskPatch{name, desc}, l) })
 }
 func (h *DiskHandler) list(w http.ResponseWriter, r *http.Request) {
-	from, count := int64(0), int64(100)
-	if q := r.URL.RawQuery; q != "" {
-		if len(q) > 8192 {
-			h.requestError(w, errBodyLimit)
-			return
-		}
-		data := q
-		if !strings.HasPrefix(strings.TrimSpace(q), "{") {
-			var e error
-			data, e = url.PathUnescape(q)
-			if e != nil {
-				h.requestError(w, ErrInvalid)
-				return
-			}
-		}
-		m, e := parseObject([]byte(data))
+	page, e := transact(r.Context(), h.store, func(u unit) (map[string]any, error) {
+		q, e := parseSearch(r.URL.RawQuery, 100)
 		if e != nil {
-			h.requestError(w, e)
-			return
+			return nil, e
 		}
-		if e = keys(m, "From", "Count"); e != nil {
-			h.requestError(w, e)
-			return
+		all, e := h.store.list(u, 0, 100)
+		if e != nil {
+			return nil, e
 		}
-		if v, ok := m["From"]; ok {
-			from, e = integer(v)
-			if e != nil {
-				h.requestError(w, e)
-				return
+		columns, e := u.diskView(Disk{})
+		if e != nil {
+			return nil, e
+		}
+		rows := make([]map[string]any, len(all.Disks))
+		for i, d := range all.Disks {
+			if rows[i], e = u.diskView(d); e != nil {
+				return nil, e
 			}
 		}
-		if v, ok := m["Count"]; ok {
-			count, e = integer(v)
-			if e != nil {
-				h.requestError(w, e)
-				return
-			}
-			if count == 0 {
-				count = 100
-			}
-		}
-	}
-	if count > 100 {
-		h.requestError(w, ErrInvalid)
-		return
-	}
-	p, e := h.store.ListFromCount(r.Context(), from, int(count))
+		return q.run("Disks", columns, rows, func(_ int64, row map[string]any) { bare(row) })
+	})
 	if e != nil {
-		h.storeError(w, e)
+		h.requestError(w, e)
 		return
 	}
-	disks := make([]map[string]any, 0, len(p.Disks))
-	for _, d := range p.Disks {
-		disks = append(disks, projectDisk(d))
-	}
-	response(w, map[string]any{"From": p.From, "Count": len(disks), "Total": p.Total, "Disks": disks, "is_ok": true})
+	response(w, page)
 }
 func projectDisk(d Disk) map[string]any {
 	return map[string]any{"ID": strconv.FormatInt(d.ID, 10), "Name": d.Name, "Description": d.Description, "SizeMB": d.SizeMB, "Plan": map[string]any{"ID": d.PlanID}, "Connection": d.Connection, "CreatedAt": d.Created.Format(time.RFC3339Nano), "ModifiedAt": d.Modified.Format(time.RFC3339Nano)}

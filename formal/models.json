@@ -3901,6 +3901,7 @@
       "limits": "Finite validated commonActor-class mapping and HTTP admission ordering only. Realm comes from copied host Config, never a commonActor realm field. Direct mode represents valid/invalid trusted leaf embeddings, not public request-selectable modes. Not private context keys/token/session/UTF8/parser validation, DB lease/SQL/locking, all Config syntax, CLI/SDK or Go refinement.",
       "source_scope": [
         "internal/sakura/iaas/disk_http.go",
+        "internal/sakura/iaas/gate.go",
         "internal/sakura/provider.go"
       ],
       "mutants": [
@@ -20838,6 +20839,12 @@
       ],
       "limits": "Abstract trusted-leaf metadata admission and atomic stores only. Realm equality is opaque; mount comparison is separate from HTTP marker. Not HTTP dispatch/parsing, host authentication, actual SQL/locking/crash or Go refinement, generation randomness, combined patches, collection list/query, SDK, Terraform, or real VM behavior.",
       "source_scope": [
+        "internal/sakura/iaas/attachments.go",
+        "internal/sakura/iaas/find.go",
+        "internal/sakura/iaas/resource_http.go",
+        "internal/sakura/iaas/resource_kinds.go",
+        "internal/sakura/iaas/resource_store.go",
+        "internal/sakura/iaas/resource_view.go",
         "internal/sakura/iaas/server_http.go",
         "internal/sakura/iaas/server_store.go"
       ],

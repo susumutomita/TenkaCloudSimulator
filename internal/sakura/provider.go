@@ -85,6 +85,7 @@ func NewProvider(db *sql.DB, c Config) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	resources := iaas.NewResourceHandler(servers)
 	serverPath := "/cloud/zone/" + c.Zone + "/api/cloud/1.1/server"
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Literal native paths only. Encoded paths, other zones and all existing
@@ -92,6 +93,10 @@ func NewProvider(db *sql.DB, c Config) (http.Handler, error) {
 		path := r.URL.EscapedPath()
 		if path == r.URL.Path && (path == serverPath || strings.HasPrefix(path, serverPath+"/")) {
 			servers.ServeHTTP(w, r)
+			return
+		}
+		if path == r.URL.Path && resources.Serves(path) {
+			resources.ServeHTTP(w, r)
 			return
 		}
 		disks.ServeHTTP(w, r)

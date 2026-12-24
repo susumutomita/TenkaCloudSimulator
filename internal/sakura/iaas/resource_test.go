@@ -1,0 +1,226 @@
+package iaas
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/png"
+	"reflect"
+	"slices"
+	"testing"
+)
+
+const zonePath = "/cloud/zone/is1a/api/cloud/1.1/"
+
+// One network from creation to cleanup: what holds a resource, what a refusal leaves and
+// what goes away with a server.
+func TestNetworkRelations(t *testing.T) {
+	_, db, _ := fixture(t)
+	servers := serverContractHandler(t, db)
+	resources := NewResourceHandler(servers)
+	create := func(path, body string) string {
+		t.Helper()
+		for _, v := range diskCall(t, resources, "POST", zonePath+path, body, 201) {
+			if m, ok := v.(map[string]any); ok {
+				return m["ID"].(string)
+			}
+		}
+		t.Fatal("no resource in the answer")
+		return ""
+	}
+	lan, spare := create("switch", `{"Switch":{"Name":"lan"}}`), create("switch", `{"Switch":{"Name":"spare"}}`)
+	server := func(more string, status int) map[string]any {
+		t.Helper()
+		answer := diskCall(t, servers, "POST", zonePath+"server", `{"Server":{"Name":"web","ServerPlan":{"CPU":2,"MemoryMB":4096}`+more+`}}`, status)
+		row, _ := answer["Server"].(map[string]any)
+		return row
+	}
+	before := frame(t, db)
+	server(`,"ConnectedSwitches":[{"ID":`+lan+`},{"ID":7}]`, 400)
+	server(`,"ConnectedSwitches":[null,{"Scope":"shared"}]`, 400)
+	server(`,"InterfaceNum":11`, 400)
+	if frame(t, db) != before {
+		t.Fatal("a refused server left something behind")
+	}
+	web := server(`,"ConnectedSwitches":[{"Scope":"shared"},{"ID":`+lan+`}]`, 201)
+	id := func(i int) string { return web["Interfaces"].([]any)[i].(map[string]any)["ID"].(string) }
+
+	diskCall(t, resources, "DELETE", zonePath+"switch/"+lan, "", 409)
+	diskCall(t, resources, "PUT", zonePath+"interface/"+id(1)+"/to/switch/"+spare, "", 409)
+	diskCall(t, resources, "DELETE", zonePath+"interface/"+id(1)+"/to/switch", "", 200)
+	diskCall(t, resources, "PUT", zonePath+"interface/"+id(1)+"/to/switch/shared", "", 409)
+	diskCall(t, resources, "PUT", zonePath+"interface/"+id(1)+"/to/switch/"+spare, "", 200)
+	diskCall(t, resources, "DELETE", zonePath+"switch/"+lan, "", 200)
+
+	diskCall(t, servers, "DELETE", zonePath+"server/"+web["ID"].(string), "", 200)
+	diskCall(t, resources, "GET", zonePath+"interface/"+id(0), "", 404)
+	diskCall(t, resources, "DELETE", zonePath+"switch/"+spare, "", 200)
+}
+
+// Disks and labels of a server: one place for a disk, and nothing in use goes away.
+func TestDiskConnectionAndLabels(t *testing.T) {
+	store, db, _ := fixture(t)
+	disks, servers := testHandler(t, store), serverContractHandler(t, db)
+	resources := NewResourceHandler(servers)
+	if !resources.Serves(zonePath+"icon") || resources.Serves(zonePath+"archive") || resources.Serves("/cloud/zone/tk1a/api/cloud/1.1/icon") {
+		t.Fatal("wrong routes")
+	}
+	diskCall(t, resources, "POST", zonePath+"icon", `{"Icon":{"Name":"i","Image":"`+testIcon(t)+`"}}`, 201)
+	const icon = "100000000001"
+	server := `{"Server":{"Name":"web","ServerPlan":{"CPU":2,"MemoryMB":4096},"InterfaceNum":1,"Tags":["web"],"Icon":{"ID":` + icon + `}}}`
+	diskCall(t, servers, "POST", zonePath+"server", server, 201)
+	diskCall(t, servers, "POST", zonePath+"server", server, 201)
+	for i := 1; i <= maxServerDisks+1; i++ {
+		diskCall(t, disks, "POST", diskPath, validDiskJSON, 201)
+		diskCall(t, disks, "PUT", fmt.Sprintf("%s/%d/to/server/9", diskPath, i), "", 404)
+		status := 200
+		if i > maxServerDisks {
+			status = 406
+		}
+		diskCall(t, disks, "PUT", fmt.Sprintf("%s/%d/to/server/1", diskPath, i), "", status)
+	}
+	diskCall(t, disks, "PUT", diskPath+"/1/to/server/2", "", 409)
+	diskCall(t, disks, "DELETE", diskPath+"/1", "", 409)
+	diskCall(t, resources, "DELETE", zonePath+"icon/"+icon, "", 409)
+	diskCall(t, disks, "DELETE", diskPath+"/1/to/server", "", 200)
+	diskCall(t, disks, "DELETE", diskPath+"/1/to/server", "", 409)
+	diskCall(t, servers, "DELETE", zonePath+"server/1", `{"WithDisk":[1]}`, 409)
+	if page := diskCall(t, servers, "GET", zonePath+`server/1/interface`, "", 200); page["Total"] != 1.0 {
+		t.Fatal(page)
+	}
+	diskCall(t, servers, "DELETE", zonePath+"server/1", `{"WithDisk":[2]}`, 200)
+	if page := diskCall(t, disks, "GET", diskPath, "", 200); page["Total"] != 3.0 {
+		t.Fatal("WithDisk deletes exactly the named disk", page)
+	}
+	diskCall(t, servers, "PUT", zonePath+"server/2", `{"Server":{"Icon":null}}`, 200)
+	diskCall(t, resources, "DELETE", zonePath+"icon/"+icon, "", 200)
+}
+func testIcon(t *testing.T) string {
+	t.Helper()
+	var b bytes.Buffer
+	if e := png.Encode(&b, image.NewNRGBA(image.Rect(0, 0, 4, 4))); e != nil {
+		t.Fatal(e)
+	}
+	return base64.StdEncoding.EncodeToString(b.Bytes())
+}
+
+// Each kind keeps the fields that it accepts and refuses the others without a change.
+func TestResourceFields(t *testing.T) {
+	_, db, _ := fixture(t)
+	h := NewResourceHandler(serverContractHandler(t, db))
+	for kind, c := range map[string]struct {
+		create, update string
+		refused        map[string]int
+	}{
+		"switch": {`{"Name":"a","Tags":["x"],"UserSubnet":{"DefaultRoute":"10.0.0.1","NetworkMaskLen":24}}`, `{"UserSubnet":{"DefaultRoute":"","NetworkMaskLen":0}}`,
+			map[string]int{`{"UserSubnet":{"DefaultRoute":"10.0.0.1","NetworkMaskLen":33}}`: 400, `{"Name":""}`: 400, `{"Internet":{"ID":1}}`: 501, `{"Tags":[1]}`: 400}},
+		"interface": {`{}`, `{"UserIPAddress":"10.0.0.9","Index":0}`, map[string]int{`{"UserIPAddress":"::1"}`: 400, `{"Index":1}`: 501, `{"Server":{"ID":1}}`: 501}},
+		"note":      {`{"Name":"a","Content":"#!/bin/sh"}`, `{"Class":"yaml_cloud_config"}`, map[string]int{`{"Class":"perl"}`: 400, `{"Content":""}`: 400, `{"Icon":{"ID":1}}`: 400}},
+		"icon":      {`{"Name":"a","Image":"` + testIcon(t) + `"}`, `{"Name":"b"}`, map[string]int{`{"Image":"` + testIcon(t) + `"}`: 501}},
+		"bridge":    {`{"Name":"a"}`, `{"Description":"b"}`, map[string]int{`{"Region":{}}`: 501}},
+		"sshkey": {`{"Name":"a","PublicKey":"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}`, `{"Name":"b"}`,
+			map[string]int{`{"PublicKey":"x"}`: 501}},
+		"packetfilter": {`{"Name":"a","Expression":[{"Protocol":"ip","Action":"deny"}]}`, `{"Expression":[]}`, map[string]int{`{"Expression":[{"Protocol":"gre","Action":"deny"}]}`: 400}},
+	} {
+		wrap := func(body string) string { return `{"` + kinds[kind].one + `":` + body + `}` }
+		row := diskCall(t, h, "POST", zonePath+kind, wrap(c.create), 201)[kinds[kind].one].(map[string]any)
+		path := zonePath + kind + "/" + row["ID"].(string)
+		before := frame(t, db)
+		for body, status := range c.refused {
+			diskCall(t, h, "PUT", path, wrap(body), status)
+		}
+		diskCall(t, h, "GET", path+"/monitor", "", 501)
+		diskCall(t, h, "POST", path, "", 405)
+		if frame(t, db) != before {
+			t.Fatal(kind, "changed by a refused request")
+		}
+		updated := diskCall(t, h, "PUT", path, wrap(c.update), 200)[kinds[kind].one]
+		if got := diskCall(t, h, "GET", path, "", 200)[kinds[kind].one]; !reflect.DeepEqual(got, updated) || reflect.DeepEqual(got, row) {
+			t.Error(kind, "update was not kept", got)
+		}
+		if page := diskCall(t, h, "GET", zonePath+kind, "", 200); page["Total"] != 1.0 {
+			t.Error(kind, page)
+		}
+		if kind == "icon" {
+			r := diskRequest("GET", path, "")
+			r.URL.RawQuery = `{"Size":"large"}`
+			diskResult(t, h, r, 200)
+		}
+		diskCall(t, h, "DELETE", path, "", 200)
+		diskCall(t, h, "GET", path, "", 404)
+	}
+}
+
+func TestPacketFilterRules(t *testing.T) {
+	for rule, ok := range map[string]bool{
+		`{"Protocol":"tcp","SourceNetwork":"10.0.0.0/8","SourcePort":"1024-65535","DestinationPort":22,"Action":"allow"}`: true,
+		`{"Protocol":"icmp","SourceNetwork":"10.0.0.0/255.0.0.0","Action":"deny"}`:                                        true,
+		`{"Protocol":"tcp","SourcePort":"1-2","DestinationPort":"3-4","Action":"allow"}`:                                  false,
+		`{"Protocol":"icmp","DestinationPort":"1","Action":"allow"}`:                                                      false,
+		`{"Protocol":"udp","DestinationPort":"65536","Action":"allow"}`:                                                   false,
+		`{"Protocol":"udp","DestinationPort":"9-1","Action":"allow"}`:                                                     false,
+		`{"Protocol":"ip","SourceNetwork":"10.0.0.0/255.0.255.0","Action":"deny"}`:                                        false,
+		`{"Protocol":"ip","Action":"drop"}`:                                                                               false,
+	} {
+		v, e := parseObject([]byte(rule))
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e := setExpression(&resource{}, []any{v}); (e == nil) != ok {
+			t.Errorf("%s: %v", rule, e)
+		}
+	}
+}
+
+func TestSearchConditions(t *testing.T) {
+	row := func(id int64, name string, size int, tags ...string) map[string]any {
+		return map[string]any{"ID": idText(id), "Name": name, "SizeMB": size, "Tags": tags, "CreatedAt": fmt.Sprintf("2026-01-0%dT00:00:00Z", id)}
+	}
+	rows := []map[string]any{row(1, "Web front", 20, "prod", "web"), row(2, "web back", 100, "web"), row(3, "db", 9, "prod")}
+	for query, want := range map[string][]string{
+		``:                                     {"1", "2", "3"},
+		`{"Filter":{"Name":"WEB fr"}}`:         {"1"},
+		`{"Filter":{"Name":["db","web"]}}`:     {"3"},
+		`{"Filter":{"ID":"1"}}`:                {"1"},
+		`{"Filter":{"Tags.Name":["prod"]}}`:    {"1", "3"},
+		`{"Filter":{"Tags":[["prod","web"]]}}`: {"1"},
+		`{"Filter":{"SizeMB>=":20,"Name":"web"},"Sort":["-SizeMB"]}`: {"2", "1"},
+		`{"Filter":{"CreatedAt<":"2026-01-02T00:00:00Z"}}`:           {"1"},
+		`{"Sort":"SizeMB","From":1,"Count":1}`:                       {"1"},
+		`{"Filter":{"Name":"web%20back"}}`:                           {"2"},
+	} {
+		s, e := parseSearch(query, 100)
+		if e != nil {
+			t.Fatal(query, e)
+		}
+		answer, e := s.run("Rows", rows[0], rows, func(int64, map[string]any) {})
+		if e != nil {
+			t.Fatal(query, e)
+		}
+		var got []string
+		for _, r := range answer["Rows"].([]map[string]any) {
+			got = append(got, r["ID"].(string))
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: got %v, want %v", query, got, want)
+		}
+	}
+	for _, query := range []string{`{"Filter":{"Nmae":"x"}}`, `{"Filter":{"Name~":"x"}}`, `{"Sort":["x"]}`} {
+		s, e := parseSearch(query, 100)
+		if e == nil {
+			_, e = s.run("Rows", rows[0], rows, func(int64, map[string]any) {})
+		}
+		if e == nil {
+			t.Error(query, "was accepted")
+		}
+	}
+	s, e := parseSearch(`{"Include":["Name","Tags"],"Exclude":["Ta*"]}`, 100)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if b, _ := json.Marshal(s.trim(rows[2])); string(b) != `{"Name":"db"}` {
+		t.Error(string(b))
+	}
+}

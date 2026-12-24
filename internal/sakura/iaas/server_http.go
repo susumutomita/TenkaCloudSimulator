@@ -4,19 +4,16 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"mime"
 	"net/http"
-	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
 
 type ServerHandler struct {
-	store   *ServerStore
-	config  Config
-	extract ActorExtractor
-	errors  DiskHandler
+	store *ServerStore
+	gate
 }
 
 // NewServerHandler borrows the shared DB and creates a separate metadata namespace.
@@ -24,45 +21,24 @@ func NewServerHandler(db *sql.DB, c Config, extract ActorExtractor) (*ServerHand
 	if db == nil || extract == nil || !validConfig(c) {
 		return nil, ErrInvalid
 	}
-	for _, r := range c.Zone {
-		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
-			return nil, ErrInvalid
-		}
+	if !validZone(c.Zone) {
+		return nil, ErrInvalid
 	}
 	store, e := NewServerStore(db, c)
 	if e != nil {
 		return nil, e
 	}
-	return &ServerHandler{store: store, config: c, extract: extract}, nil
+	return &ServerHandler{store: store, gate: gate{noun: "server", config: c, extract: extract}}, nil
 }
-func (h *ServerHandler) fail(w http.ResponseWriter, status int, code, msg string) {
-	h.errors.fail(w, status, code, msg)
-}
-func (h *ServerHandler) storeError(w http.ResponseWriter, e error) { h.errors.storeError(w, e) }
 func (h *ServerHandler) requestError(w http.ResponseWriter, e error) {
 	if errors.Is(e, errUnsupported) {
 		h.fail(w, 400, "bad_request", "Unsupported local server metadata option")
 		return
 	}
-	h.errors.requestError(w, e)
+	h.gate.requestError(w, e)
 }
 func (h *ServerHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	a, ok := h.extract(r.Context())
-	if !ok || a.Subject != h.config.Owner || a.Environment != h.config.Environment || a.Project != h.config.Project || a.Zone != h.config.Zone {
-		h.fail(w, 403, "forbidden", "Local server owner authority required")
-		return
-	}
-	if !dummyBasic(r) {
-		h.fail(w, 401, "unauthorized", "The fixed local dummy Basic marker is required")
-		return
-	}
-	if r.Context().Err() != nil {
-		h.storeError(w, r.Context().Err())
-		return
-	}
-	// The registry preserves the literal provider tail. No cleaning or redirection.
-	if r.URL.EscapedPath() != r.URL.Path {
-		h.fail(w, 400, "bad_request", "Encoded path syntax is unsupported")
+	if !h.admit(w, r) {
 		return
 	}
 	base := "/cloud/zone/" + h.config.Zone + "/api/cloud/1.1/server"
@@ -75,7 +51,10 @@ func (h *ServerHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		tail := strings.TrimPrefix(r.URL.Path, base+"/")
 		if head, suffix, nested := strings.Cut(tail, "/"); nested && suffix != "" {
-			if _, e := decimalID(head); e == nil {
+			if id, e := decimalID(head); e == nil && suffix == "interface" && r.Method == "GET" {
+				h.interfaces(w, r, id)
+				return
+			} else if e == nil {
 				h.fail(w, 400, "bad_request", "Server suboperations are not implemented")
 				return
 			}
@@ -108,6 +87,10 @@ func (h *ServerHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h.requestError(w, e)
 			return
 		}
+		if r.Method == "DELETE" {
+			h.remove(w, r, id, b)
+			return
+		}
 		if len(b) != 0 {
 			h.fail(w, 400, "bad_request", "This operation requires an empty body")
 			return
@@ -116,46 +99,11 @@ func (h *ServerHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h.list(w, r)
 			return
 		}
-		if r.Method == "DELETE" {
-			if e = h.store.Delete(r.Context(), id); e != nil {
-				h.storeError(w, e)
-				return
-			}
-			response(w, map[string]any{"Success": true, "is_ok": true})
-			return
-		}
-		d, e := h.store.Get(r.Context(), id)
-		if e != nil {
-			h.storeError(w, e)
-			return
-		}
-		response(w, map[string]any{"Server": projectServer(d), "is_ok": true})
+		h.answer(w, 200, nil, r, func(u unit) (Server, error) { return h.store.get(u, id) })
 		return
 	}
-	types := headerValues(r, "Content-Type")
-	if len(types) != 1 {
-		h.fail(w, 415, "unsupported_media_type", "application/json is required")
-		return
-	}
-	media, params, e := mime.ParseMediaType(types[0])
-	for key := range params {
-		if key != "charset" {
-			h.fail(w, 415, "unsupported_media_type", "Only UTF-8 charset is supported")
-			return
-		}
-	}
-	if e != nil || media != "application/json" || (params["charset"] != "" && !strings.EqualFold(params["charset"], "utf-8")) || len(params) > 1 {
-		h.fail(w, 415, "unsupported_media_type", "application/json with UTF-8 is required")
-		return
-	}
-	b, e := readBody(r)
-	if e != nil {
-		h.requestError(w, e)
-		return
-	}
-	v, e := parseObject(b)
-	if e != nil {
-		h.requestError(w, e)
+	v, ok := h.jsonBody(w, r)
+	if !ok {
 		return
 	}
 	if collection {
@@ -164,8 +112,28 @@ func (h *ServerHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.update(w, r, id, v)
 	}
 }
+
+// answer runs one operation and shows the server in the state that the same transaction left.
+func (h *ServerHandler) answer(w http.ResponseWriter, status int, success any, r *http.Request, f func(unit) (Server, error)) {
+	view, e := transact(r.Context(), h.store, func(u unit) (map[string]any, error) {
+		s, e := f(u)
+		if e != nil {
+			return nil, e
+		}
+		return u.serverView(s)
+	})
+	if e != nil {
+		h.requestError(w, e)
+		return
+	}
+	body := map[string]any{"Server": bare(view), "is_ok": true}
+	if success != nil {
+		body["Success"] = success
+	}
+	respond(w, status, body)
+}
 func (h *ServerHandler) update(w http.ResponseWriter, r *http.Request, id int64, m map[string]any) {
-	f, e := serverFields(m, false)
+	f, l, e := serverFields(m, false)
 	if e != nil {
 		h.requestError(w, e)
 		return
@@ -180,70 +148,86 @@ func (h *ServerHandler) update(w http.ResponseWriter, r *http.Request, id int64,
 		h.requestError(w, e)
 		return
 	}
-	d, e := h.store.UpdateNameDesc(r.Context(), id, ServerPatch{name, desc})
-	if e != nil {
-		h.storeError(w, e)
-		return
-	}
-	response(w, map[string]any{"Server": projectServer(d), "Success": true, "is_ok": true})
+	h.answer(w, 200, true, r, func(u unit) (Server, error) { return h.store.update(u, id, ServerPatch{name, desc}, l) })
 }
 func (h *ServerHandler) list(w http.ResponseWriter, r *http.Request) {
-	from, count := int64(0), int64(100)
-	if q := r.URL.RawQuery; q != "" {
-		if len(q) > 8192 {
-			h.requestError(w, errBodyLimit)
-			return
+	page, e := transact(r.Context(), h.store, func(u unit) (map[string]any, error) { return h.store.search(u, r.URL.RawQuery, 0) })
+	if e != nil {
+		h.requestError(w, e)
+		return
+	}
+	response(w, page)
+}
+func (h *ServerHandler) interfaces(w http.ResponseWriter, r *http.Request, id int64) {
+	page, e := transact(r.Context(), h.store, func(u unit) (reply, error) {
+		if _, e := h.store.get(u, id); e != nil {
+			return reply{}, e
 		}
-		data := q
-		if !strings.HasPrefix(strings.TrimSpace(q), "{") {
-			var e error
-			data, e = url.PathUnescape(q)
-			if e != nil {
-				h.requestError(w, ErrInvalid)
-				return
+		held, e := u.resources("interface", " AND r.server=?", id)
+		if e != nil {
+			return reply{}, e
+		}
+		return u.search("interface", held, r.URL.RawQuery)
+	})
+	if e != nil {
+		h.requestError(w, e)
+		return
+	}
+	response(w, page.body)
+}
+
+// remove deletes a server and the disks in WithDisk, which must be connected to it.
+func (h *ServerHandler) remove(w http.ResponseWriter, r *http.Request, id int64, body []byte) {
+	var disks []int64
+	if len(body) != 0 {
+		m, e := parseObject(body)
+		if e == nil {
+			e = keys(m, "WithDisk")
+		}
+		list, isList := m["WithDisk"].([]any)
+		if one, present := m["WithDisk"]; present && !isList {
+			list = []any{one}
+		}
+		for _, v := range list {
+			if e == nil {
+				var disk int64
+				disk, e = numericID(v)
+				disks = append(disks, disk)
 			}
 		}
-		m, e := parseObject([]byte(data))
 		if e != nil {
 			h.requestError(w, e)
 			return
 		}
-		if e = keys(m, "From", "Count"); e != nil {
-			h.requestError(w, e)
-			return
-		}
-		if v, ok := m["From"]; ok {
-			from, e = integer(v)
-			if e != nil {
-				h.requestError(w, e)
-				return
-			}
-		}
-		if v, ok := m["Count"]; ok {
-			count, e = integer(v)
-			if e != nil {
-				h.requestError(w, e)
-				return
-			}
-			if count == 0 {
-				count = 100
-			}
-		}
 	}
-	if count > 100 {
-		h.requestError(w, ErrInvalid)
-		return
-	}
-	p, e := h.store.ListFromCount(r.Context(), from, int(count))
+	_, e := transact(r.Context(), h.store, func(u unit) (any, error) {
+		connected, e := u.disksOf(id)
+		if e != nil {
+			return nil, e
+		}
+		for _, disk := range disks {
+			if !slices.Contains(connected, disk) {
+				return nil, conflict("Disk %d is not connected to this server", disk)
+			}
+		}
+		if e := h.store.remove(u, id); e != nil {
+			return nil, e
+		}
+		for _, disk := range disks {
+			if e := u.unlabel(onDisk, disk); e != nil {
+				return nil, e
+			}
+			if e := ack(u.exec(nil, nil, "DELETE FROM sakura_disks WHERE id=?", disk)); e != nil {
+				return nil, e
+			}
+		}
+		return nil, nil
+	})
 	if e != nil {
-		h.storeError(w, e)
+		h.requestError(w, e)
 		return
 	}
-	servers := make([]map[string]any, 0, len(p.Servers))
-	for _, d := range p.Servers {
-		servers = append(servers, projectServer(d))
-	}
-	response(w, map[string]any{"From": p.From, "Count": len(servers), "Total": p.Total, "Servers": servers, "is_ok": true})
+	response(w, success.body)
 }
 
 // Neutral SDK defaults do not attach an Icon, private host, NIC, or Disk.
@@ -276,40 +260,73 @@ func neutralPrivateHost(v any) bool {
 	}
 	return true
 }
-func serverFields(m map[string]any, create bool) (map[string]any, error) {
-	if e := keys(m, "Server"); e != nil {
-		return nil, e
+func serverFields(m map[string]any, create bool) (f map[string]any, l labels, e error) {
+	if e = keys(m, "Server"); e != nil {
+		return nil, l, e
 	}
-	f, e := object(m["Server"])
-	if e != nil {
-		return nil, e
+	if f, e = object(m["Server"]); e != nil {
+		return nil, l, e
 	}
 	allowed := []string{"Name", "Description", "Tags", "Icon", "PrivateHost", "InterfaceDriver", "WaitDiskMigration"}
 	if create {
-		allowed = append(allowed, "ServerPlan")
+		allowed = append(allowed, "ServerPlan", "ConnectedSwitches", "InterfaceNum")
 	}
 	if e = keys(f, allowed...); e != nil {
-		return nil, e
-	}
-	if v, ok := f["Tags"]; ok && !neutralArray(v) {
-		return nil, errUnsupported
-	}
-	if v, ok := f["Icon"]; ok && !neutralIcon(v) {
-		return nil, errUnsupported
+		return nil, l, e
 	}
 	if v, ok := f["PrivateHost"]; ok && !neutralPrivateHost(v) {
-		return nil, errUnsupported
+		return nil, l, errUnsupported
 	}
 	if v, ok := f["InterfaceDriver"]; ok && v != "virtio" {
-		return nil, errUnsupported
+		return nil, l, errUnsupported
 	}
 	if v, ok := f["WaitDiskMigration"]; ok && v != false {
-		return nil, errUnsupported
+		return nil, l, errUnsupported
 	}
-	return f, nil
+	l, e = parseLabels(f)
+	return f, l, e
+}
+
+// parseInterfaces answers one entry for each interface of a new server: nil without a
+// connection, 0 for the shared segment, or the ID of a switch.
+func parseInterfaces(f map[string]any) ([]*int64, error) {
+	list, isList := f["ConnectedSwitches"].([]any)
+	if v, ok := f["InterfaceNum"]; ok {
+		n, e := integer(v)
+		if e != nil || n > maxServerInterfaces || len(list) > 0 {
+			return nil, invalid("InterfaceNum must be 0 to %d and replaces ConnectedSwitches", maxServerInterfaces)
+		}
+		return make([]*int64, n), nil
+	}
+	if f["ConnectedSwitches"] != nil && !isList || len(list) > maxServerInterfaces {
+		return nil, invalid("ConnectedSwitches must be an array of at most %d entries", maxServerInterfaces)
+	}
+	out := make([]*int64, len(list))
+	for i, v := range list {
+		if v == nil {
+			continue
+		}
+		m, e := object(v)
+		if e != nil {
+			return nil, e
+		}
+		out[i] = new(int64)
+		if len(m) == 1 && m["Scope"] == "shared" && i == 0 {
+			continue
+		}
+		if *out[i], e = numericID(m["ID"]); e != nil || len(m) != 1 {
+			return nil, invalid("An entry of ConnectedSwitches is null, a switch ID or, for the first one, the shared Scope")
+		}
+	}
+	return out, nil
 }
 func (h *ServerHandler) create(w http.ResponseWriter, r *http.Request, m map[string]any) {
-	f, e := serverFields(m, true)
+	f, l, e := serverFields(m, true)
+	if e != nil {
+		h.requestError(w, e)
+		return
+	}
+	interfaces, e := parseInterfaces(f)
 	if e != nil {
 		h.requestError(w, e)
 		return
@@ -359,15 +376,25 @@ func (h *ServerHandler) create(w http.ResponseWriter, r *http.Request, m map[str
 	if desc != nil {
 		in.Description = *desc
 	}
-	row, e := h.store.Create(r.Context(), in)
-	if e != nil {
-		h.storeError(w, e)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(201)
-	response(w, map[string]any{"Server": projectServer(row), "Success": "Created", "is_ok": true})
+	h.answer(w, 201, "Created", r, func(u unit) (Server, error) {
+		s, e := h.store.create(u, in)
+		if e != nil {
+			return s, e
+		}
+		if _, e = u.label(onServer, s.ID, l); e != nil {
+			return s, e
+		}
+		for _, target := range interfaces {
+			nic := resource{kind: "interface", server: s.ID}
+			if e = u.create(&nic); e == nil && target != nil {
+				e = u.connect("interface", nic.id, "switch", *target, invalid("Switch %d does not exist", *target))
+			}
+			if e != nil {
+				return s, e
+			}
+		}
+		return s, nil
+	})
 }
 func projectServer(s Server) map[string]any {
 	return map[string]any{"ID": strconv.FormatInt(s.ID, 10), "Name": s.Name, "Description": s.Description,
