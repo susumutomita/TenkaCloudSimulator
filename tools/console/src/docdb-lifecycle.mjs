@@ -11,7 +11,7 @@ export const PAGE_SIZE = 20;
 
 export const sections = [
   {id: 'clusters', action: 'DescribeDBClusters', list: 'DBClusters', item: 'DBCluster', name: 'DBClusterIdentifier', status: 'Status',
-    columns: ['Engine', 'EngineVersion'], members: true},
+    columns: ['Engine', 'EngineVersion', 'Endpoint'], members: true},
   {id: 'instances', action: 'DescribeDBInstances', list: 'DBInstances', item: 'DBInstance', name: 'DBInstanceIdentifier', status: 'DBInstanceStatus',
     columns: ['Engine', 'DBClusterIdentifier', 'DBInstanceClass']},
   {id: 'snapshots', action: 'DescribeDBClusterSnapshots', list: 'DBClusterSnapshots', item: 'DBClusterSnapshot', name: 'DBClusterSnapshotIdentifier', status: 'Status',
@@ -46,6 +46,7 @@ export function parsePage(section, body) {
   const rows = list.children.filter(node => node.name === section.item).map(node => {
     const row = {name: text(node, section.name), status: text(node, section.status)};
     for (const column of section.columns) row[column] = text(node, column);
+    if (row.Endpoint) row.Endpoint += ':' + text(node, 'Port');
     if (section.members) row.members = (child(node, 'DBClusterMembers')?.children || []).filter(m => m.name === 'DBClusterMember').map(m => text(m, 'DBInstanceIdentifier'));
     return row;
   });

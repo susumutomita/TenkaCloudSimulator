@@ -20,9 +20,9 @@ test('the panel needs the three Describe operations and the three cluster action
 });
 
 test('each Describe response is read with its own list, identifier, status and members', () => {
-  assert.deepEqual(parsePage(clusters, wrap(clusters, cluster('c1', 'creating') + cluster('c2', 'available', ['i1', 'i2']), 'm1')), {marker: 'm1', rows: [
-    {name: 'c1', status: 'creating', Engine: 'docdb', EngineVersion: '', members: []},
-    {name: 'c2', status: 'available', Engine: 'docdb', EngineVersion: '', members: ['i1', 'i2']}]});
+  assert.deepEqual(parsePage(clusters, wrap(clusters, cluster('c1', 'creating') + cluster('c2', 'available', ['i1', 'i2']).replace('</DBCluster>', '<Endpoint>127.0.0.1</Endpoint><Port>27017</Port></DBCluster>'), 'm1')), {marker: 'm1', rows: [
+    {name: 'c1', status: 'creating', Engine: 'docdb', EngineVersion: '', Endpoint: '', members: []},
+    {name: 'c2', status: 'available', Engine: 'docdb', EngineVersion: '', Endpoint: '127.0.0.1:27017', members: ['i1', 'i2']}]});
   assert.deepEqual(parsePage(instances, wrap(instances, '<DBInstance><DBInstanceIdentifier>i1</DBInstanceIdentifier><DBInstanceStatus>stopped</DBInstanceStatus><DBClusterIdentifier>c2</DBClusterIdentifier></DBInstance>')),
     {marker: '', rows: [{name: 'i1', status: 'stopped', Engine: '', DBClusterIdentifier: 'c2', DBInstanceClass: ''}]});
   assert.deepEqual(parsePage(snapshots, wrap(snapshots, '<DBClusterSnapshot><DBClusterSnapshotIdentifier>s1</DBClusterSnapshotIdentifier><Status>available</Status><Engine>neptune</Engine><DBClusterIdentifier>a &amp; b</DBClusterIdentifier><SnapshotType>manual</SnapshotType></DBClusterSnapshot>')),
