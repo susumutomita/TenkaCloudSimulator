@@ -316,18 +316,18 @@ func (b *binding) describe() Descriptor {
 			}
 			if op.Resource == res.Kind && (op.Handle == nil || op.Described) {
 				od := b.describeOp(op, res, inputs)
-				if op.EveryParent && op.Kind == List {
-					// Clients list this kind without choosing a parent first.
-					rd.Parent = ""
-				}
 				if op.Kind == List && op.Names != "" {
 					od.Names = op.Names
 					rd.Ops["describe"] = od
 				}
 				// Clients list with the most useful official list: structures
 				// over plain identifiers, and never one that needs identifiers.
-				if existing, ok := rd.Ops[string(op.Kind)]; ok && op.Kind == List && !op.EveryParent && listRank(b.spec, existing) >= listRank(b.spec, od) {
+				if existing, ok := rd.Ops[string(op.Kind)]; ok && op.Kind == List && listRank(b.spec, existing) >= listRank(b.spec, od) {
 					continue
+				}
+				if op.Kind == List && op.EveryParent {
+					// Clients list this kind without choosing a parent first.
+					rd.Parent = ""
 				}
 				rd.Ops[string(op.Kind)] = od
 			}
