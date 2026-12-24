@@ -493,7 +493,7 @@ type docdbTuple struct {
 const docdbTupleDone = -1
 
 func (t docdbTuple) expand(w *docdbWork, paths [][]string, out [][]any) ([][]any, error) {
-	if !w.spend(8 * len(paths)) {
+	if !w.spend(docdbPutWork * len(paths)) {
 		return nil, errDocDBWork
 	}
 	array := -1 // the first path that ends or goes on in an array
@@ -608,6 +608,10 @@ func (s *docdbSort) key(w *docdbWork, d bsonD) ([]any, error) {
 				tuple[i] = nil
 			}
 		}
+		// Every element of an array is compared, with all that is beside it.
+		if len(tuples) > 1 && !w.weigh(tuple) {
+			return nil, errDocDBWork
+		}
 	}
 	return slices.MinFunc(tuples, s.compare), nil
 }
@@ -644,8 +648,9 @@ func docdbInOrder[T any](w *docdbWork, s *docdbSort, items []docdbSorted[T]) ([]
 
 // docdbShape is a projection: a tree of the paths that it names.
 type docdbShape struct {
-	include bool
-	fields  []docdbShapeField
+	include  bool
+	computes bool // a field in the tree has an expression
+	fields   []docdbShapeField
 }
 
 type docdbShapeField struct {
@@ -730,6 +735,7 @@ func (s *docdbShape) mark(include bool) {
 		if f.below != nil {
 			f.below.mark(include)
 		}
+		s.computes = s.computes || f.value != nil || f.below != nil && f.below.computes
 	}
 }
 
@@ -755,10 +761,6 @@ func (s *docdbShape) add(w *docdbWork, path []string, value docdbExpression) err
 	return s.fields[i].below.add(w, path[1:], value)
 }
 
-func (s *docdbShape) computes() bool {
-	return slices.ContainsFunc(s.fields, func(f docdbShapeField) bool { return f.value != nil || f.below != nil && f.below.computes() })
-}
-
 func (s *docdbShape) apply(w *docdbWork, d bsonD) bsonD {
 	if s == nil {
 		return d
@@ -767,7 +769,7 @@ func (s *docdbShape) apply(w *docdbWork, d bsonD) bsonD {
 }
 
 func (s *docdbShape) shape(w *docdbWork, root, d bsonD) bsonD {
-	out := make(bsonD, 0, len(s.fields))
+	out := bsonD{}
 	if !w.spend((len(d) + 1) * (len(s.fields) + 1)) {
 		return out
 	}
@@ -776,25 +778,25 @@ func (s *docdbShape) shape(w *docdbWork, root, d bsonD) bsonD {
 		switch {
 		case i < 0:
 			if !s.include {
-				out = append(out, e)
+				out = docdbPut(w, out, e)
 			}
 		case s.fields[i].below != nil:
 			if e.value = s.fields[i].below.inside(w, root, e.value); e.value != any(bsonNone{}) {
-				out = append(out, e)
+				out = docdbPut(w, out, e)
 			}
 		case s.include && s.fields[i].value == nil:
-			out = append(out, e)
+			out = docdbPut(w, out, e)
 		}
 	}
 	for _, f := range s.fields {
 		value := any(bsonNone{})
 		if f.value != nil {
 			value = f.value(w, root)
-		} else if f.below != nil && d.index(f.name) < 0 && f.below.computes() {
+		} else if f.below != nil && d.index(f.name) < 0 && f.below.computes {
 			value = f.below.shape(w, root, nil)
 		}
 		if value != any(bsonNone{}) {
-			out = append(out, bsonE{f.name, value})
+			out = docdbPut(w, out, bsonE{f.name, value})
 		}
 	}
 	return out
@@ -812,13 +814,13 @@ func (s *docdbShape) inside(w *docdbWork, root bsonD, value any) any {
 				break
 			}
 			if item = s.inside(w, root, item); item != any(bsonNone{}) {
-				out = append(out, item)
+				out = docdbPut(w, out, item)
 			}
 		}
 		return out
 	}
 	switch {
-	case s.computes():
+	case s.computes:
 		return s.shape(w, root, nil)
 	case s.include:
 		return bsonNone{}

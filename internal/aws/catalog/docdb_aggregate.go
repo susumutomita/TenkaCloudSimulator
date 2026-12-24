@@ -27,11 +27,13 @@ func docdbExpressionOf(w *docdbWork, value any) (docdbExpression, error) {
 			items = append(items, expression)
 		}
 		return func(w *docdbWork, root bsonD) any {
-			out := make([]any, len(items))
-			for i, item := range items {
-				if out[i] = item(w, root); out[i] == any(bsonNone{}) {
-					out[i] = nil
+			out := []any{}
+			for _, item := range items {
+				value := item(w, root)
+				if value == any(bsonNone{}) {
+					value = nil
 				}
+				out = docdbPut(w, out, value)
 			}
 			return out
 		}, nil
@@ -58,7 +60,7 @@ func docdbExpressionOf(w *docdbWork, value any) (docdbExpression, error) {
 			out := bsonD{}
 			for i, field := range fields {
 				if value := field(w, root); value != any(bsonNone{}) {
-					out = append(out, bsonE{v[i].name, value})
+					out = docdbPut(w, out, bsonE{v[i].name, value})
 				}
 			}
 			return out
@@ -107,7 +109,7 @@ func docdbAt(w *docdbWork, value any, path []string) any {
 				break
 			}
 			if found := docdbAt(w, item, path); found != any(bsonNone{}) {
-				out = append(out, found)
+				out = docdbPut(w, out, found)
 			}
 		}
 		return out
@@ -269,11 +271,7 @@ func docdbMade(w *docdbWork, n int, build func(int) bsonD) ([]bsonD, error) {
 	return out, nil
 }
 
-// Work that stands for memory: an accumulator, and a value that one collects.
-const (
-	docdbAccumulatorHeld = 128
-	docdbCollected       = 32
-)
+const docdbAccumulatorHeld = 128 // work that stands for the memory of an accumulator
 
 // docdbAccumulator collects the values of one group.
 type docdbAccumulator struct {
@@ -327,21 +325,25 @@ func docdbGroup(w *docdbWork, d bsonD) (docdbStage, error) {
 			if of == any(bsonNone{}) {
 				of = nil
 			}
-			key := bsonKey(nil, of)
-			g := byKey[string(key)]
+			if !w.weigh(of) {
+				return nil, errDocDBWork
+			}
+			key := string(bsonKey(nil, of))
+			g := byKey[key]
 			if g == nil {
 				if !w.spend(docdbHeldEach + docdbAccumulatorHeld*len(names)) {
 					return nil, errDocDBWork
 				}
 				g = &group{of, make([]docdbAccumulator, len(names))}
-				groups, byKey[string(key)] = append(groups, g), g
-			}
-			if !w.spend(len(key) + docdbCollected*len(names)) {
-				return nil, errDocDBWork
+				groups, byKey[key] = append(groups, g), g
 			}
 			for i := range names {
+				value := values[i](w, d)
+				if !w.weigh(value) {
+					return nil, errDocDBWork
+				}
 				g.accumulators[i].name = operators[i]
-				if err := g.accumulators[i].add(w, values[i](w, d)); err != nil {
+				if err := g.accumulators[i].add(w, value); err != nil {
 					return nil, err
 				}
 			}
@@ -392,22 +394,17 @@ func (a *docdbAccumulator) add(w *docdbWork, v any) error {
 		if none {
 			return nil
 		}
-		// What is collected counts, because the same value can be in many groups.
-		key := bsonKey(nil, v)
-		if !w.spend(len(key)) {
-			return errDocDBWork
-		}
 		if a.name == "$addToSet" {
+			key := string(bsonKey(nil, v))
 			if a.held == nil {
 				a.held = map[string]bool{}
 			}
-			if a.held[string(key)] {
+			if a.held[key] || !w.spend(docdbAccumulatorHeld) {
 				return nil
 			}
-			a.held[string(key)] = true
-			w.spend(docdbAccumulatorHeld)
+			a.held[key] = true
 		}
-		a.list = append(a.list, v)
+		a.list = docdbPut(w, a.list, v)
 	}
 	return nil
 }

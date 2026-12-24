@@ -363,6 +363,23 @@ func TestDocumentDBRefusesWhatCostsTooMuch(t *testing.T) {
 		t.Fatal(got)
 	}
 
+	many := func(n int, item func(int) string) string {
+		var items []string
+		for i := range n {
+			items = append(items, item(i))
+		}
+		return strings.Join(items, ",")
+	}
+	c.expect(`
+		{"insert":"wide","documents":[{"_id":1,"e":[` + many(50_000, func(int) string { return "0" }) + `]},{"_id":2}]} => {n:2 ok
+		{"aggregate":"wide","pipeline":[{"$project":{` + many(2000, func(i int) string { return fmt.Sprintf(`"e.f%d":"$_id"`, i) }) + `}}],"cursor":{}} => code:39
+		{"aggregate":"wide","pipeline":[{"$group":{"_id":"$_id",` + many(100, func(i int) string {
+		return fmt.Sprintf(`"f%d":{"$first":[%s]}`, i, many(1500, func(int) string { return `"$e"` }))
+	}) + `}}],"cursor":{}} => code:39
+		{"drop":"wide"} => ok:1.00
+		{"distinct":"wide","key":"e"} => values:[]
+		{"createIndexes":"wide","indexes":[{"key":{"` + strings.Repeat("k", 4096) + `":1},"name":"k"}]} => code:67`)
+
 	mega := `"` + strings.Repeat("m", 1<<20-100) + `"`
 	for i := range 16 {
 		if got := c.send(fmt.Sprintf(`{"insert":"big","documents":[{"_id":%d,"m":%s}]}`, i, mega)); !strings.Contains(got, "{n:1 ok") && i < 15 {
@@ -374,9 +391,11 @@ func TestDocumentDBRefusesWhatCostsTooMuch(t *testing.T) {
 		{"insert":"big","documents":[{"m":` + strings.TrimSuffix(mega, `"`) + mega[1:] + `}]} => code:17419
 		{"find":"big","filter":{"m":{"$regex":"(m|n)*x$"}}} => code:39
 		{"aggregate":"big","pipeline":[{"$project":{"a":"$$ROOT","b":"$$ROOT"}}],"cursor":{}} => code:17419
+		{"aggregate":"big","pipeline":[{"$group":{"_id":[` + many(3000, func(int) string { return `"$m"` }) + `]}}],"cursor":{}} => code:39
+		{"aggregate":"big","pipeline":[{"$group":{"_id":1,"m":{"$push":[` + many(3000, func(int) string { return `"$m"` }) + `]}}}],"cursor":{}} => code:39
 		{"distinct":"big","key":"m"} => ok:1.00
-		{"update":"big","updates":[` + strings.TrimSuffix(strings.Repeat(`{"q":{"m":"none"},"u":{"$set":{"x":1}}},`, 40), ",") + `,{"q":{"_id":1},"u":{"m":1}}]} => code:39
-		{"update":"big","updates":[{"q":{"_id":1},"u":{"m":1}},` + strings.TrimSuffix(strings.Repeat(`{"q":{"m":"none"},"u":{"$set":{"x":1}}},`, 40), ",") + `]} => code:39
+		{"update":"big","updates":[` + many(40, func(int) string { return `{"q":{"m":"none"},"u":{"$set":{"x":1}}}` }) + `,{"q":{"_id":1},"u":{"m":1}}]} => code:39
+		{"update":"big","updates":[{"q":{"_id":1},"u":{"m":1}},` + many(40, func(int) string { return `{"q":{"m":"none"},"u":{"$set":{"x":1}}}` }) + `]} => code:39
 		{"count":"big","query":{"m":1}} => {n:0 ok`)
 	for i := range 40 {
 		if got := c.send(`{"find":"big","batchSize":1}`); !strings.Contains(got, "ok:1.00") {

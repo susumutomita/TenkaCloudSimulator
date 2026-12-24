@@ -50,6 +50,8 @@ const (
 	docdbStoredDocuments  = 40_000   // all clusters together
 	docdbStoredBytes      = 64 << 20
 	docdbCollections      = 200      // of a cluster
+	docdbClusterIndexes   = 1000     // of a cluster, without those of _id
+	docdbIndexBytes       = 4096     // the definition of one index
 	docdbCursors          = 30       // of a cluster, the quota of a db.t3.medium instance
 	docdbCursorBytes      = 32 << 20 // of all clusters, with docdbHeldEach for each document
 	docdbHeldEach         = 64
@@ -62,7 +64,10 @@ const (
 	docdbMaxWork   = 64 << 20
 	docdbReadWork  = 500  // for each document
 	docdbEntryWork = 1000 // for each key that a unique index stores
-	docdbWorkCheck = 1 << 16
+	docdbPutWork   = 32   // for each element of a list that a command builds
+	// docdbElementName is what the position of an element adds to an encoded array.
+	docdbElementName = 8
+	docdbWorkCheck   = 1 << 16
 
 	// Quotas of Amazon DocumentDB.
 	docdbIndexes     = 64 // of a collection
@@ -175,6 +180,34 @@ func (w *docdbWork) spend(n int) bool {
 		}
 	}
 	return w.left >= 0
+}
+
+// weigh pays for every byte of a value that a command built, before anything
+// copies or compares it. Such a value can hold one long string of a document
+// thousands of times and so be far larger than the memory it takes.
+func (w *docdbWork) weigh(v any) bool {
+	switch v := v.(type) {
+	case string:
+		return w.spend(1 + len(v))
+	case bsonBinary:
+		return w.spend(1 + len(v.data))
+	case bsonRegex:
+		return w.spend(1 + len(v.pattern))
+	case bsonD:
+		return w.spend(1) && !slices.ContainsFunc(v, func(e bsonE) bool { return !w.spend(len(e.name)) || !w.weigh(e.value) })
+	case []any:
+		return w.spend(1) && !slices.ContainsFunc(v, func(item any) bool { return !w.weigh(item) })
+	}
+	return w.spend(1)
+}
+
+// docdbPut adds an element to a list that a command builds, unless the command
+// has no work left to pay for the memory.
+func docdbPut[T any](w *docdbWork, list []T, item T) []T {
+	if !w.spend(docdbPutWork) {
+		return list
+	}
+	return append(list, item)
 }
 
 var errDocDBWork = errors.New("too much work")
@@ -1184,6 +1217,10 @@ func docdbCreateIndexes(t *docdbTx, f *docdbFields) (bsonD, error) {
 			return nil, err
 		}
 	}
+	var held int
+	if err := t.tx.QueryRow("SELECT count(*) FROM aws_docdb_indexes WHERE collection IN (SELECT id FROM aws_docdb_collections WHERE owner=?)", t.cluster.Seq).Scan(&held); err != nil {
+		return nil, err
+	}
 	before := int32(len(c.indexes) + 1)
 	for _, item := range items {
 		if !t.spend(docdbReadWork) {
@@ -1214,9 +1251,12 @@ func docdbCreateIndexes(t *docdbTx, f *docdbFields) (bsonD, error) {
 		if len(c.indexes)+1 >= docdbIndexes {
 			return nil, docdbFail(docdbBadIndex, "A collection has at most %d indexes.", docdbIndexes)
 		}
-		data, err := bsonEncode(spec, docdbMaxDocument)
+		if held++; held > docdbClusterIndexes {
+			return nil, docdbFail(docdbFull, "The simulator holds at most %d indexes in a cluster.", docdbClusterIndexes)
+		}
+		data, err := bsonEncode(spec, docdbIndexBytes)
 		if err != nil {
-			return nil, err
+			return nil, docdbFail(docdbBadIndex, "The definition of an index can have at most %d bytes in the simulator.", docdbIndexBytes)
 		}
 		if err := t.tx.QueryRow("INSERT INTO aws_docdb_indexes(collection,name,spec) VALUES(?,?,?) RETURNING id", c.id, index.name, data).Scan(&index.id); err != nil {
 			return nil, err
@@ -1544,7 +1584,7 @@ func docdbDistinct(t *docdbTx, f *docdbFields) (bsonD, error) {
 	if err := cmp.Or(f.done(), err); err != nil {
 		return nil, err
 	}
-	values, seen := []any{}, map[string]bool{}
+	values, seen, size, full := []any{}, map[string]bool{}, 0, false
 	err = t.scan(c, query, func(r docdbRow) error {
 		t.walk(r.d, strings.Split(path, "."), true, func(v any) bool {
 			list, ok := v.([]any)
@@ -1552,20 +1592,24 @@ func docdbDistinct(t *docdbTx, f *docdbFields) (bsonD, error) {
 				list = []any{v}
 			}
 			for _, item := range list {
-				if key := string(bsonKey(nil, item)); t.spend(len(key)) && !seen[key] {
-					seen[key] = true
-					values = append(values, item)
+				key := string(bsonKey(nil, item))
+				if !t.spend(len(key)) || seen[key] {
+					continue
 				}
+				raw, err := bsonEncode(bsonD{{"", item}}, docdbMaxReply)
+				if size += len(raw) + docdbElementName; err != nil || size > docdbMaxReply {
+					full = true
+					return true
+				}
+				seen[key] = true
+				values = append(values, item)
 			}
 			return false
 		})
+		if full {
+			return docdbFail(docdbTooLarge, "distinct returns at most %d MB in the simulator.", docdbMaxReply>>20)
+		}
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	if _, err := bsonEncode(bsonD{{"values", values}}, docdbMaxReply); err != nil {
-		return nil, docdbFail(docdbTooLarge, "distinct returns at most %d MB in the simulator.", docdbMaxReply>>20)
-	}
-	return bsonD{{"values", values}}, nil
+	return bsonD{{"values", values}}, err
 }

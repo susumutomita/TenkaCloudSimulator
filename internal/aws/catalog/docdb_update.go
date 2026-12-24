@@ -150,6 +150,9 @@ func docdbEdit(w *docdbWork, in any, path []string, create bool, change func(any
 			return nil, docdbFail(docdbBadValue, "The simulator adds at most %d elements to an array before the one that an update sets.", docdbPadding)
 		}
 		if at >= 0 {
+			if !w.spend(docdbPutWork * (at - len(v))) {
+				return nil, errDocDBWork
+			}
 			next, err := docdbEdit(w, bsonNone{}, path[1:], create, change)
 			return append(append(v, make([]any, at-len(v))...), next), err
 		}
