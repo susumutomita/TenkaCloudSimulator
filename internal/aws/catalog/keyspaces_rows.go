@@ -210,11 +210,12 @@ func (p *cqlPlanner) table(action string, s *cqlStatement) (*cqlTable, error) {
 		}
 		t = cqlSystemTables[keyspace+"."+s.table]
 	} else {
-		err := p.s.look(keyspace, func(tx querier, types *cqlTypes) error {
+		err := p.s.look(func(tx querier, of func(string) *cqlTypes) error {
 			r, err := p.s.stored(tx, "table", keyspace, s.table)
 			if err != nil {
 				return err
 			}
+			types := of(keyspace)
 			types.parts = 0
 			if t, err = cqlTableOf(r, types); err != nil {
 				return err

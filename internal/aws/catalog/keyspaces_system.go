@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // The system keyspaces, from which drivers learn the cluster and the schema,
@@ -123,7 +124,9 @@ func (t *cqlType) native(value any) []byte {
 
 // scanSystem visits the rows of a span after the cursor, until visit says stop.
 // Only the resources that can have such rows are read, and the rows of each are
-// gone before the next one is.
+// gone before the next one is. A look at the store waits for every other busy
+// client, and drivers wait two seconds for a table of the schema. So one look
+// reads many resources, and ends before inTurn makes all of them pause.
 func (t *cqlTable) scanSystem(s *cqlSession, q *request, span *cqlSpan, back bool, from *cqlCursor, visit func(pk, ck []byte, size int, r *cqlRow) bool) error {
 	if t.system.kind == "" {
 		return nil
@@ -153,8 +156,7 @@ func (t *cqlTable) scanSystem(s *cqlSession, q *request, span *cqlSpan, back boo
 		slices.Reverse(names)
 		way = -1
 	}
-	stop := false
-	for _, name := range names {
+	names = slices.DeleteFunc(names, func(name []string) bool {
 		values := []any{}
 		for _, word := range name {
 			values = append(values, word)
@@ -162,55 +164,69 @@ func (t *cqlTable) scanSystem(s *cqlSession, q *request, span *cqlSpan, back boo
 		// The start of a key decides unless it is that of the other key as well.
 		start := key(values)
 		against := func(ck []byte) int { return bytes.Compare(start.ck, ck[:min(len(ck), len(start.ck))]) }
-		if span.pk != nil && (!bytes.Equal(start.pk, span.pk) || against(span.low) < 0 || span.high != nil && against(span.high) > 0) ||
-			from != nil && way*cmp.Or(bytes.Compare(start.pk, from.pk), against(from.ck)) < 0 {
-			continue
-		}
-		err := s.look(name[0], func(tx querier, types *cqlTypes) error {
-			rows, err := t.system.rows(&cqlView{q: q, tx: tx, types: types, keyspace: name[0], name: name[len(name)-1]})
-			if err != nil {
-				return err
-			}
-			entries := []entry{}
-			for _, values := range rows {
-				entries = append(entries, key(values))
-			}
-			slices.SortFunc(entries, func(a, b entry) int { return way * bytes.Compare(a.ck, b.ck) })
-			for _, e := range entries {
-				if span.pk != nil && (bytes.Compare(e.ck, span.low) < 0 || span.high != nil && bytes.Compare(e.ck, span.high) >= 0) ||
-					from != nil && way*cmp.Or(bytes.Compare(e.pk, from.pk), bytes.Compare(e.ck, from.ck)) <= 0 {
-					continue
-				}
-				r, size := &cqlRow{cells: map[int]cqlCell{}}, 0
-				for i := range t.columns {
-					value := t.columns[i].t.native(e.values[i])
-					if size += len(value); i < t.keys {
-						r.keys = append(r.keys, value)
-					} else if value != nil {
-						r.cells[i] = cqlCell{0, value}
-					}
-				}
-				if stop = !visit(e.pk, e.ck, size, r); stop {
-					break
-				}
-			}
+		return span.pk != nil && (!bytes.Equal(start.pk, span.pk) || against(span.low) < 0 || span.high != nil && against(span.high) > 0) ||
+			from != nil && way*cmp.Or(bytes.Compare(start.pk, from.pk), against(from.ck)) < 0
+	})
+	stop := false
+	next := func(tx querier, types func(string) *cqlTypes) error {
+		name := names[0]
+		names = names[1:]
+		rows, err := t.system.rows(&cqlView{q: q, tx: tx, types: types, keyspace: name[0], name: name[len(name)-1]})
+		if errors.Is(err, sql.ErrNoRows) { // deleted meanwhile
 			return nil
-		})
-		if err != nil && !errors.Is(err, sql.ErrNoRows) { // deleted meanwhile
+		}
+		if err != nil {
 			return err
 		}
-		if stop {
-			break
+		entries := []entry{}
+		for _, values := range rows {
+			entries = append(entries, key(values))
 		}
+		slices.SortFunc(entries, func(a, b entry) int { return way * bytes.Compare(a.ck, b.ck) })
+		for _, e := range entries {
+			if span.pk != nil && (bytes.Compare(e.ck, span.low) < 0 || span.high != nil && bytes.Compare(e.ck, span.high) >= 0) ||
+				from != nil && way*cmp.Or(bytes.Compare(e.pk, from.pk), bytes.Compare(e.ck, from.ck)) <= 0 {
+				continue
+			}
+			r, size := &cqlRow{cells: map[int]cqlCell{}}, 0
+			for i := range t.columns {
+				value := t.columns[i].t.native(e.values[i])
+				if size += len(value); i < t.keys {
+					r.keys = append(r.keys, value)
+				} else if value != nil {
+					r.cells[i] = cqlCell{0, value}
+				}
+			}
+			if stop = !visit(e.pk, e.ck, size, r); stop {
+				break
+			}
+		}
+		return nil
 	}
-	return nil
+	for len(names) > 0 && !stop && err == nil {
+		if t.system.kind == "keyspace" || cqlSystemTables[strings.Join(names[0], ".")] != nil {
+			err = next(nil, nil) // the name is enough
+			continue
+		}
+		err = s.look(func(tx querier, types func(string) *cqlTypes) error {
+			began := time.Now()
+			err := next(tx, types)
+			for err == nil && len(names) > 0 && !stop && time.Since(began) < portQuick/2 {
+				if err = s.late(); err == nil {
+					err = next(tx, types)
+				}
+			}
+			return err
+		})
+	}
+	return err
 }
 
 // cqlView is what the computed tables show of one resource.
 type cqlView struct {
 	q              *request
 	tx             querier
-	types          *cqlTypes
+	types          func(keyspace string) *cqlTypes
 	keyspace, name string
 }
 
@@ -244,8 +260,8 @@ func (v *cqlView) stored(kind string) (row, error) {
 	return findBy(v.tx, "keyspaces", v.q.region, kind, v.keyspace, v.name, "name")
 }
 
-// table returns the schema of the table. One of an earlier release that has no
-// meaning is like a table that does not exist; a statement on it says why.
+// table returns the schema of the table. One that statements cannot use is like
+// a table that does not exist; a statement on it says why.
 func (v *cqlView) table() (*cqlTable, map[string]any, error) {
 	if t := cqlSystemTables[v.keyspace+"."+v.name]; t != nil {
 		return t, nil, nil
@@ -254,7 +270,7 @@ func (v *cqlView) table() (*cqlTable, map[string]any, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	t, err := cqlTableOf(r, v.types)
+	t, err := cqlTableOf(r, v.types(v.keyspace))
 	var known *cqlError
 	if errors.As(err, &known) && known.schema {
 		err = sql.ErrNoRows
@@ -397,8 +413,8 @@ func cqlChangeSchema(session *cqlSession, q *request, s *cqlStatement, inUse str
 		if err := cqlAllow(q, "Create", q.keyspacesTableARN(s.keyspace, s.table)); err != nil {
 			return nil, err
 		}
-		if err := session.look(s.keyspace, func(_ querier, types *cqlTypes) error {
-			_, err := cqlTableOf(row{Parent: s.keyspace, Name: s.table, Document: input}, types)
+		if err := session.look(func(_ querier, types func(string) *cqlTypes) error {
+			_, err := cqlTableOf(row{Parent: s.keyspace, Name: s.table, Document: input}, types(s.keyspace))
 			return err
 		}); err != nil {
 			return nil, err

@@ -349,8 +349,9 @@ func (s *cqlSession) owned(t *cqlTable, change func(*sql.Tx) error) error {
 // look reads a part of the schema in a transaction of its own, so the store is
 // free between two parts. All of them together have the time of one statement;
 // the wait for the store does not count. What read decodes is in memory for one
-// client of all ports at a time; what it leaves there has to be counted.
-func (s *cqlSession) look(keyspace string, read func(tx querier, types *cqlTypes) error) error {
+// client of all ports at a time; what it leaves there has to be counted. types
+// gives those of a keyspace.
+func (s *cqlSession) look(read func(tx querier, types func(keyspace string) *cqlTypes) error) error {
 	return s.c.inTurn(func(begin func()) error {
 		tx, err := s.c.e.store.db.BeginTx(s.c.ctx, nil)
 		if err != nil {
@@ -361,21 +362,23 @@ func (s *cqlSession) look(keyspace string, read func(tx querier, types *cqlTypes
 		began := time.Now()
 		s.c.until = began.Add(portTransaction - s.looked)
 		defer func() { s.looked += time.Since(began) }()
-		types := s.types[keyspace]
-		if types == nil {
-			types = &cqlTypes{keyspace: keyspace, keep: s.keep, made: map[string]*cqlType{}}
-			s.types[keyspace] = types
-		}
-		types.load = func(name string) (row, error) {
-			if err := s.late(); err != nil {
-				return row{}, err
-			}
-			return s.stored(tx, "type", keyspace, name)
-		}
 		if err := s.late(); err != nil {
 			return err
 		}
-		return read(tx, types)
+		return read(tx, func(keyspace string) *cqlTypes {
+			types := s.types[keyspace]
+			if types == nil {
+				types = &cqlTypes{keyspace: keyspace, keep: s.keep, made: map[string]*cqlType{}}
+				s.types[keyspace] = types
+			}
+			types.load = func(name string) (row, error) {
+				if err := s.late(); err != nil {
+					return row{}, err
+				}
+				return s.stored(tx, "type", keyspace, name)
+			}
+			return types
+		})
 	})
 }
 
@@ -407,7 +410,7 @@ func (s *cqlSession) names(kind string) (names [][]string, err error) {
 			names = append(names, strings.Split(name, "."))
 		}
 	}
-	err = s.look("", func(tx querier, _ *cqlTypes) error {
+	err = s.look(func(tx querier, _ func(string) *cqlTypes) error {
 		rows, err := tx.Query("SELECT parent, name FROM aws_catalog_resources WHERE service='keyspaces' AND region=? AND kind=?", s.c.target.region, kind)
 		if err != nil {
 			return err

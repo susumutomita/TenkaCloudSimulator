@@ -105,8 +105,8 @@ func (s *cqlSession) checkSchema(t *testing.T, q *request, l *ksLab, ports *Loca
 
 	// The time and the types of a message are those of all its statements.
 	s.reset()
-	once := func(tx querier, types *cqlTypes) error { _, err := types.parse("many"); return err }
-	if err := s.look("shop", once); err != nil {
+	once := func(_ querier, types func(string) *cqlTypes) error { _, err := types("shop").parse("many"); return err }
+	if err := s.look(once); err != nil {
 		t.Fatal(err)
 	}
 	first, looked := s.types["shop"].made["many"], s.looked
@@ -119,7 +119,7 @@ func (s *cqlSession) checkSchema(t *testing.T, q *request, l *ksLab, ports *Loca
 	}
 	s.reset()
 	for _, view := range []func(*cqlView) ([][]any, error){(*cqlView).columns, func(v *cqlView) ([][]any, error) { return v.tables(true) }} {
-		err := s.look("shop", func(tx querier, types *cqlTypes) error {
+		err := s.look(func(tx querier, types func(string) *cqlTypes) error {
 			s.c.until = time.Time{}
 			_, err := view(&cqlView{q: q, tx: tx, types: types, keyspace: "shop", name: "a"})
 			return err
@@ -129,7 +129,7 @@ func (s *cqlSession) checkSchema(t *testing.T, q *request, l *ksLab, ports *Loca
 		}
 	}
 	for name, step := range map[string]func() error{
-		"read": func() error { return s.look("shop", once) },
+		"read": func() error { return s.look(once) },
 		"changed": func() error {
 			_, err := cqlChangeSchema(s, q, &cqlStatement{verb: "DROP TYPE", table: "missing", exists: true}, "shop")
 			return err
@@ -152,10 +152,73 @@ func (s *cqlSession) checkSchema(t *testing.T, q *request, l *ksLab, ports *Loca
 
 	// The computed tables hold one table at a time, and count their answer. The
 	// pages have 3 MB of it, and together every row once.
-	if _, err := l.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<79)
+	if _, err := l.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<80)
 		INSERT INTO aws_catalog_resources SELECT service, region, kind, parent, 'long'||i, 'long'||i, arn||i, replace(document, 'long0', 'long'||i), tags, seq+1000+i, generation
 		FROM aws_catalog_resources, n WHERE name='long0'`); err != nil {
 		t.Fatal(err)
+	}
+	// A read waits for the other clients to read the names, and again whenever
+	// it has used the store for a while. The first one loses its last table
+	// between the two.
+	turns := func(read func()) (n int) {
+		turn, done := make(chan struct{}), make(chan struct{})
+		s.reset()
+		s.c.turn = turn
+		go func() {
+			defer close(done)
+			for range turn {
+				n++
+				turn <- struct{}{}
+				if _, err := l.db.Exec("DELETE FROM aws_catalog_resources WHERE name='long80'"); err != nil {
+					t.Error(err)
+				}
+			}
+		}()
+		read()
+		close(turn)
+		<-done
+		s.c.turn = make(chan struct{}, 1)
+		return n
+	}
+	for _, read := range []struct {
+		text        string
+		rows, turns int
+	}{
+		{"SELECT table_name FROM system_schema.tables", 81 + len(cqlSystemTables), 2},
+		{"SELECT table_name FROM system_schema.tables WHERE keyspace_name = 'system'", 3, 1},
+		{"SELECT keyspace_name FROM system_schema.keyspaces", 4, 1},
+		{"SELECT peer FROM system.peers", 0, 0},
+	} {
+		p, err := plan(read.text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var page *cqlResult
+		n := turns(func() { page, err = p.read(s, q, &cqlEnv{now: l.now}, 0, nil) })
+		if most := read.turns + int(s.looked/(portQuick/2)); err != nil || page.rows != read.rows || n > most {
+			t.Errorf("%s: %+v in %d turns, not %d, %v", read.text, page, n, most, err)
+		}
+	}
+	rows, stored := 0, cqlSystemTables["system_schema.tables"]
+	if n := turns(func() {
+		_ = stored.scanSystem(s, q, &cqlSpan{}, false, nil, func(_, _ []byte, _ int, _ *cqlRow) bool {
+			time.Sleep(portQuick / 2)
+			rows++
+			return rows < 3
+		})
+	}); n != 1+3 {
+		t.Errorf("three slow tables were read in %d turns", n)
+	}
+	rows = 0
+	var err error
+	if n := turns(func() {
+		err = stored.scanSystem(s, q, &cqlSpan{}, false, nil, func(_, _ []byte, _ int, _ *cqlRow) bool {
+			s.c.until = time.Time{}
+			rows++
+			return true
+		})
+	}); err != errCQLTime || rows != n-1 {
+		t.Errorf("%d tables were read in %d turns, whose time was over after one: %v", rows, n, err)
 	}
 	for _, order := range []string{"ASC", "DESC"} {
 		s.reset()
@@ -179,8 +242,13 @@ func (s *cqlSession) checkSchema(t *testing.T, q *request, l *ksLab, ports *Loca
 			t.Errorf("%s: %d columns on %d pages", order, seen, pages)
 		}
 	}
+	// A type that is too deep in one table is not in the next one.
+	for i, tuples := range []int{63, 62, 63} {
+		expect(t, l.table("shop", fmt.Sprintf("deep%d", i), ksColumn("v", strings.Repeat("tuple<", tuples)+"frozen<one>"+strings.Repeat(">", tuples))), 200, "")
+	}
 	for text, want := range map[string]string{
-		"SELECT table_name FROM system_schema.columns LIMIT 1": "\x00\x00\x00\x01a",
+		"SELECT table_name FROM system_schema.tables WHERE keyspace_name = 'shop' AND table_name > 'd' AND table_name < 'e'":                          "\x00\x00\x00\x05deep1",
+		"SELECT table_name FROM system_schema.columns LIMIT 1":                                                                                        "\x00\x00\x00\x01a",
 		"SELECT column_name FROM system_schema.columns WHERE keyspace_name = 'shop' AND table_name = 'a' AND column_name > 'l' AND column_name < 'p'": "\x00\x00\x00\x01m",
 		"SELECT replication FROM system_schema.keyspaces WHERE keyspace_name = 'system'":                                                              cqlLocalStrategy,
 		"SELECT replication FROM system_schema.keyspaces WHERE keyspace_name = 'shop'":                                                                cqlSingleStrategy,

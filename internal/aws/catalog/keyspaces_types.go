@@ -54,6 +54,7 @@ type cqlType struct {
 	fields   []string       // names of the items of a user-defined type
 	places   map[string]int // of the fields
 	nodes    int
+	levels   int // of items below it
 }
 
 func (t *cqlType) String() string {
@@ -78,7 +79,7 @@ type cqlTypes struct {
 	keyspace string
 	load     func(name string) (row, error)
 	keep     func(bytes int) error // counts what the types take in memory
-	made     map[string]*cqlType   // nil while it is being made, or when it cannot be
+	made     map[string]*cqlType   // nil while it is being made, and when it cannot be
 	parts    int                   // of data types, made since they were last counted
 }
 
@@ -115,7 +116,7 @@ func (ts *cqlTypes) next(words []string, depth int) (*cqlType, []string, error) 
 		if len(left) == 0 || left[0] != "," && left[0] != ">" {
 			return nil, nil, errCQLType
 		}
-		t.items, t.nodes = append(t.items, item), t.nodes+item.nodes
+		t.items, t.nodes, t.levels = append(t.items, item), t.nodes+item.nodes, max(t.levels, item.levels+1)
 		rest, more = left, left[0] == ","
 	}
 	arguments := map[string]int{"frozen": 1, "list": 1, "set": 1, "map": 2, "tuple": len(t.items)}
@@ -124,19 +125,29 @@ func (ts *cqlTypes) next(words []string, depth int) (*cqlType, []string, error) 
 	}
 	if word == "frozen" {
 		inner := *t.items[0]
-		inner.frozen = len(inner.items) > 0
+		inner.frozen, inner.levels = len(inner.items) > 0, t.levels
 		return &inner, rest[1:], nil
 	}
 	t.id = map[string]uint16{"list": cqlList, "set": cqlSet, "map": cqlMap, "tuple": cqlTuple}[word]
 	return t, rest[1:], nil
 }
 
-// udt makes a user-defined type. Rows of earlier releases may name a type that
-// does not exist, or that names itself.
+// udt returns a user-defined type. Whether it can be made does not depend on
+// the place that names it; whether it can be there does.
 func (ts *cqlTypes) udt(name string, depth int) (*cqlType, error) {
-	if made := ts.made[name]; made != nil {
-		return made, nil
+	t, err := ts.made[name], error(nil)
+	if t == nil {
+		t, err = ts.define(name)
 	}
+	if err == nil && depth+t.levels > cqlMaxTypeDepth {
+		err = errCQLType
+	}
+	return t, err
+}
+
+// define makes a user-defined type. Rows of earlier releases may name a type
+// that does not exist, or that names itself.
+func (ts *cqlTypes) define(name string) (*cqlType, error) {
 	r, err := row{}, error(sql.ErrNoRows)
 	if _, tried := ts.made[name]; !tried && ts.load != nil {
 		r, err = ts.load(name)
@@ -148,27 +159,26 @@ func (ts *cqlTypes) udt(name string, depth int) (*cqlType, error) {
 		return nil, err
 	}
 	ts.made[name] = nil
-	outer := ts.parts
+	defer func(outer int) { ts.parts = outer }(ts.parts)
 	ts.parts = 1
 	fields, _ := r.Document["fieldDefinitions"].([]any)
 	t := &cqlType{id: cqlUDT, name: name, keyspace: ts.keyspace, nodes: 1, items: make([]*cqlType, 0, len(fields)), fields: make([]string, 0, len(fields)), places: make(map[string]int, len(fields))}
 	for _, item := range fields {
 		field, _ := item.(map[string]any)
 		words := strings.Fields(strings.NewReplacer("<", " < ", ">", " > ", ",", " , ").Replace(strings.ToLower(dataText(field["type"]))))
-		inner, rest, err := ts.next(words, depth+1)
+		inner, rest, err := ts.next(words, 1)
 		if err != nil {
 			return nil, err
 		}
 		t.places[dataText(field["name"])] = len(t.items)
-		t.items, t.fields, t.nodes = append(t.items, inner), append(t.fields, dataText(field["name"])), t.nodes+inner.nodes
+		t.items, t.fields = append(t.items, inner), append(t.fields, dataText(field["name"]))
+		t.nodes, t.levels = t.nodes+inner.nodes, max(t.levels, inner.levels+1)
 		if len(rest) > 0 || t.nodes > cqlMaxTypeNodes {
 			return nil, cqlUnreadable("The user-defined type %s.%s is too large for the simulator.", ts.keyspace, name)
 		}
 	}
 	ts.made[name] = t
-	err = ts.keep(ts.parts * cqlPerTerm)
-	ts.parts = outer
-	return t, err
+	return t, ts.keep(ts.parts * cqlPerTerm)
 }
 
 // option writes the type as the native protocol describes it.

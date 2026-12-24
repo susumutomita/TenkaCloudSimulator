@@ -23,7 +23,7 @@ type cqlError struct {
 	code   int
 	text   string
 	after  []byte // what the message has beside the text
-	schema bool   // the stored schema, of an earlier release, has no meaning
+	schema bool   // the simulator stores this schema, but statements cannot use it
 }
 
 func (e *cqlError) Error() string { return e.text }
