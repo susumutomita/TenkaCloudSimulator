@@ -126,6 +126,8 @@ A logged batch changes a row in one statement only and has no range DELETE, as d
 
 A statement beyond a limit fails with `Invalid`, or with `Overloaded` when all clients together need too much memory, and changes nothing. A message counts as far as it has arrived, not with the size that it announces. Checking a collection with many small elements counts for more than its bytes, and so do the fields that the literal of a user-defined type leaves out: each is a null of four bytes in the row. Capacity is not metered and nothing is throttled.
 
+Clients that read the schema wait for each other, and a driver reads all of it when it connects. The Python driver gives up when a part takes longer than 2 seconds. On a machine with 4 cores, 16 programs could connect at the same moment to 150 tables, or 32 programs to 50 tables; let more of them start one after the other. While many connections read the whole schema again and again, other statements wait, too: about 0.25 seconds with 10 such readers of 100 tables.
+
 ## Decisions taken from the official sources
 
 - **Errors.** Every operation's "Errors" section in the API reference gives HTTP 400 for `AccessDeniedException`, `ConflictException`, `ResourceNotFoundException`, `ServiceQuotaExceededException` and `ValidationException`. The simulator answers all of them with 400, and the served API reference says the same.
