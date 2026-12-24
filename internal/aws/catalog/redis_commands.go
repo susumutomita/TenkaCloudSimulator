@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"bytes"
+	"fmt"
 	"math"
 	"slices"
 	"sort"
@@ -319,7 +320,7 @@ func redisWatch(t *redisTx, a [][]byte) any {
 		}
 		kept := t.kept + len(name) + 2*redisPerItem
 		if len(t.watched) == redisMaxQueued || kept > redisMaxKept || !t.c.holds(kept) {
-			return redisError("ERR The simulator watches at most 1000 keys with 4 MB of names.")
+			return redisError(fmt.Sprintf("ERR The simulator watches at most 1000 keys with 4 MB of names, and keeps %d MB for all connections together.", portMaxHeld>>20))
 		}
 		t.kept = kept
 		t.watch(key)
