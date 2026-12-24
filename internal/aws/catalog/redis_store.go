@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"bytes"
 	"database/sql"
 	"encoding/binary"
 	"errors"
@@ -42,8 +41,7 @@ type redisTx struct {
 	access *redisAccess
 	err    error
 
-	written *bytes.Buffer // the replies
-	writer  *redisWriter
+	writer *redisWriter
 
 	work  int
 	usage *redisUsage // read once, then replaced with every write
