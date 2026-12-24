@@ -196,9 +196,7 @@ func (s *StackStore) createNativeNetworkACL(ctx context.Context, region string, 
 		return result, ec2Invalid("NetworkAclLimitExceeded", "The local network resource bound has been reached.")
 	}
 	var entropy [9]byte
-	if _, err = rand.Read(entropy[:]); err != nil {
-		return result, err
-	}
+	_, _ = rand.Read(entropy[:])
 	id := "acl-" + hex.EncodeToString(entropy[:])[:17]
 	if err := rejectNativeDefaultACLID(ctx, tx, region, id); err != nil {
 		return result, err

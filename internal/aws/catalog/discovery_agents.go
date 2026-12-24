@@ -62,11 +62,8 @@ func (e *Engine) ReportDiscoveryAgent(ctx context.Context, report DiscoveryAgent
 		!slices.Contains([]string{"HEALTHY", "UNHEALTHY", "SHUTDOWN"}, report.Health) {
 		return agent, controlRefusal(http.StatusBadRequest, "Supply hostName, ipAddress, macAddress, version and a health of HEALTHY, UNHEALTHY or SHUTDOWN.")
 	}
-	id, err := newID(discoveryAgentID, "")
-	if err != nil {
-		return agent, err
-	}
-	err = e.store.db.QueryRowContext(ctx, `INSERT INTO aws_ads_agents(id,region,host,ip,mac,version,health,registered,pinged)
+	id := newID(discoveryAgentID, "")
+	err := e.store.db.QueryRowContext(ctx, `INSERT INTO aws_ads_agents(id,region,host,ip,mac,version,health,registered,pinged)
 	SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?8 WHERE EXISTS(SELECT 1 FROM aws_ads_agents WHERE region=?2 AND host=?3)
 	OR (SELECT count(*) FROM aws_ads_agents WHERE region=?2)<?9
 	ON CONFLICT(region,host) DO UPDATE SET ip=excluded.ip,mac=excluded.mac,version=excluded.version,health=excluded.health,pinged=excluded.pinged

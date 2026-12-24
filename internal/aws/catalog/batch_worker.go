@@ -256,10 +256,7 @@ func (e *Engine) beginBatchJob(ctx context.Context, arn string) error {
 			return errContainerWithdrawn
 		}
 		if e.cfg.ContainerLog != nil {
-			id, err := newID("uuid", "")
-			if err != nil {
-				return err
-			}
+			id := newID("uuid", "")
 			arn := job.text("jobDefinition")
 			family, _, _ := strings.Cut(arn[strings.LastIndex(arn, "/")+1:], ":")
 			stream := family + "/default/" + strings.ReplaceAll(id, "-", "")

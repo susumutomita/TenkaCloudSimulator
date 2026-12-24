@@ -36,12 +36,10 @@ func sesDomainName(name string) bool {
 	return true
 }
 
-func sesChallenge() (string, error) {
+func sesChallenge() string {
 	var bytes [20]byte
-	if _, err := rand.Read(bytes[:]); err != nil {
-		return "", err
-	}
-	return strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(bytes[:])), nil
+	_, _ = rand.Read(bytes[:])
+	return strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(bytes[:]))
 }
 
 func readSESIdentity(row interface{ Scan(...any) error }) (sesLocalIdentity, error) {
@@ -167,16 +165,10 @@ func (q *request) createSESDomain(tx *sql.Tx, name string) (map[string]any, erro
 		return nil, invalid("Create one exact local public hosted zone before creating the domain identity.")
 	}
 	i := sesLocalIdentity{domain: name, zone: zone}
-	i.marker, err = sesChallenge()
-	if err != nil {
-		return nil, err
-	}
+	i.marker = sesChallenge()
 	for k := range i.tokens {
 		for {
-			v, e := sesChallenge()
-			if e != nil {
-				return nil, e
-			}
+			v := sesChallenge()
 			if !slices.Contains(i.tokens[:k], v) {
 				i.tokens[k] = v
 				break

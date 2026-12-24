@@ -246,9 +246,7 @@ func (q *request) mtNewSession(tx *sql.Tx, config row, asset, mode string, varia
 		return mtSession{}, mtFail(http.StatusTooManyRequests, "TooManyRequestsException", "The Region already holds the simulator limit of %d playback sessions.", mtSessionsPerRegion)
 	}
 	var raw [16]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return mtSession{}, err
-	}
+	_, _ = rand.Read(raw[:])
 	s := mtSession{ID: hex.EncodeToString(raw[:]), Config: config.Name, ConfigSeq: config.Seq, Asset: asset, Mode: mode, Variants: variants,
 		CreatedMS: now, ExpiresMS: now + mtFirstLife.Milliseconds()}
 	encoded, _ := json.Marshal(variants)

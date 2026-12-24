@@ -87,10 +87,7 @@ func (q *request) slGiveBucket(tx *sql.Tx, l *slLake) error {
 	if q.e.cfg.SecurityLake == nil || l.document["s3BucketArn"] != nil {
 		return nil
 	}
-	name, err := newID("alnum:20:aws-security-data-lake-"+l.region+"-", "")
-	if err != nil {
-		return err
-	}
+	name := newID("alnum:20:aws-security-data-lake-"+l.region+"-", "")
 	if err := q.e.cfg.SecurityLake.Bucket(q.ctx, tx, l.region, name); err != nil {
 		return slRefused(err)
 	}

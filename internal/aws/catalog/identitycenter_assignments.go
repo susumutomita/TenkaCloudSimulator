@@ -220,13 +220,10 @@ func ssoAssign(q *request) (map[string]any, error) {
 	}
 	deletion := q.op.Name == "DeleteAccountAssignment"
 	account, principalType, principalID := q.ssoText("TargetId"), q.ssoText("PrincipalType"), q.ssoText("PrincipalId")
-	requestID, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	requestID := newID("uuid", "")
 	now := q.now()
 	at := now.UnixMilli()
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		scope, err := q.ssoResolve(tx, true)
 		if err != nil {
 			return err

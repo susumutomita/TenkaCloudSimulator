@@ -238,7 +238,7 @@ func (q *request) mpcListEntities() (map[string]any, error) {
 			matched = append(matched, e)
 		}
 	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, err
 	}
 	cursor := func(e mpcEntity) mpcCursor {

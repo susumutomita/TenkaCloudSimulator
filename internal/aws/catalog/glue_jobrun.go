@@ -382,12 +382,10 @@ func (q *request) gluePassRole() error {
 	return q.authorizeAction("iam:PassRole", role)
 }
 
-func glueNewRunID() (string, error) {
+func glueNewRunID() string {
 	raw := make([]byte, glueRunIDBytes)
-	if _, err := rand.Read(raw); err != nil {
-		return "", err
-	}
-	return "jr_" + hex.EncodeToString(raw), nil
+	_, _ = rand.Read(raw)
+	return "jr_" + hex.EncodeToString(raw)
 }
 
 func (q *request) glueJobARN(name string) string {
@@ -439,9 +437,7 @@ func glueStartJobRun(q *request) (map[string]any, error) {
 		if held >= glueRunsPerJob {
 			return &fault{kind: "limit", code: "ResourceNumberLimitExceededException", message: fmt.Sprintf("A job keeps at most %d runs in the simulator; delete the job to clear its history.", glueRunsPerJob)}
 		}
-		if runID, err = glueNewRunID(); err != nil {
-			return err
-		}
+		runID = glueNewRunID()
 		failure, err := q.glueExecute(tx, job, plan, runID)
 		if err != nil {
 			return err

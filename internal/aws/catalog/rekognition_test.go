@@ -158,6 +158,7 @@ func TestRekognitionMeasuresPixelsAndAnswersOnlyForDeclaredSyntheticMedia(t *tes
 // caller is authorized.
 func TestRekognitionBoundsLargeBodiesBeforeAuthorization(t *testing.T) {
 	h := newHarness(t, rekognition)
+	h.faults = nil // The test counts the allocations of its request.
 	h.policy.deny["rekognition:CompareFaces"] = true
 	send := func(body string) reply {
 		req := httptest.NewRequest("POST", "/", strings.NewReader(body))

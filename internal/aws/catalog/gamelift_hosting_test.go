@@ -113,6 +113,7 @@ func glEpoch(t *testing.T, value any, want time.Time) {
 
 func TestGameLiftBuildLifecycleOverTheWire(t *testing.T) {
 	h := newGLHarness(t)
+	h.faults = nil // The test counts what its doubles are asked.
 	created := h.gl("CreateBuild", glBuildInput(map[string]any{"Tags": []any{map[string]any{"Key": "team", "Value": "red"}},
 		"StorageLocation": map[string]any{"Bucket": "game-builds", "Key": "arena.zip", "RoleArn": glRole, "ObjectVersion": "v1"}}))
 	expect(t, created, 200, "")

@@ -100,24 +100,19 @@ func sgwFault(code, format string, args ...any) error {
 	return f
 }
 
-func sgwRandom(alphabet string, n int) (string, error) {
+func sgwRandom(alphabet string, n int) string {
 	out := make([]byte, n)
 	for i := range out {
-		k, err := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
-		if err != nil {
-			return "", err
-		}
+		k, _ := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
 		out[i] = alphabet[k.Int64()]
 	}
-	return string(out), nil
+	return string(out)
 }
 
-func sgwHexID(prefix string) (string, error) {
+func sgwHexID(prefix string) string {
 	var b [4]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
-	return prefix + strings.ToUpper(hex.EncodeToString(b[:])), nil
+	_, _ = rand.Read(b[:])
+	return prefix + strings.ToUpper(hex.EncodeToString(b[:]))
 }
 
 // sgwInt reads a stored integer; stored documents decode numbers as json.Number.
@@ -172,10 +167,7 @@ func (e *Engine) IssueStorageGatewayActivationKey(ctx context.Context, region st
 func sgwActivationKey() (string, error) {
 	groups := make([]string, 5)
 	for i := range groups {
-		group, err := sgwRandom(sgwKeyAlpha, 5)
-		if err != nil {
-			return "", err
-		}
+		group := sgwRandom(sgwKeyAlpha, 5)
 		groups[i] = group
 	}
 	return strings.Join(groups, "-"), nil
@@ -368,10 +360,7 @@ func sgwActivate(q *request) (map[string]any, error) {
 	if err := q.authorize("*"); err != nil {
 		return nil, err
 	}
-	id, err := sgwHexID("sgw-")
-	if err != nil {
-		return nil, err
-	}
+	id := sgwHexID("sgw-")
 	arn := q.sgwARN("gateway", id)
 	tags := q.sgwTags()
 	if len(tags) > 0 {
@@ -401,7 +390,7 @@ func sgwActivate(q *request) (map[string]any, error) {
 			document[member] = value
 		}
 	}
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		var region string
 		var issued int64
 		err := tx.QueryRowContext(q.ctx, "SELECT region,issued_ms FROM aws_storagegateway_activation_keys WHERE activation_key=?", key).Scan(&region, &issued)

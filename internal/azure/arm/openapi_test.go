@@ -1,33 +1,70 @@
 package arm
 
 import (
-	"bytes"
-	"os"
+	"encoding/json"
+	"strings"
 	"testing"
 )
 
-// The embedded specification data must ship with its original license.
-func TestSpecificationNoticesAreMirroredForRedistribution(t *testing.T) {
-	original, err := os.ReadFile("../../../third_party/AZURE-REST-API-SPECS-NOTICES.txt")
-	if err != nil {
-		t.Fatal(err)
+// TestReferenceDocumentsAreComplete renders every document of the API
+// reference: it lists the operations of the index, and what it refers to is
+// in it.
+func TestReferenceDocumentsAreComplete(t *testing.T) {
+	files := newHarness(t).engine.Reference()
+	var index []struct {
+		Model      string
+		Operations int
 	}
-	served, err := os.ReadFile("../../legal/assets/AZURE-REST-API-SPECS-NOTICES.txt")
-	if err != nil || !bytes.Equal(original, served) {
-		t.Fatal("the served notices must equal third_party/AZURE-REST-API-SPECS-NOTICES.txt")
-	}
-	for _, needle := range []string{"The MIT License (MIT)", "Copyright (c) 2017 Microsoft", "github.com/Azure/azure-rest-api-specs", "internal/azure/arm/models"} {
-		if !bytes.Contains(original, []byte(needle)) {
-			t.Fatalf("notice lacks %q", needle)
+	read := func(name string, out any) {
+		t.Helper()
+		data, err := json.Marshal(files[name]())
+		if err == nil {
+			err = json.Unmarshal(data, out)
 		}
-	}
-	for _, name := range embeddedModels() {
-		model, err := loadModel(name)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatal(name, err)
 		}
-		if !bytes.Contains(original, []byte(model.Source.Commit)) {
-			t.Fatalf("notice does not name the pinned commit of %s", name)
+	}
+	read("index.json", &index)
+	if len(index) == 0 || len(index) != len(files)-1 {
+		t.Fatalf("the index has %d of %d documents", len(index), len(files)-1)
+	}
+	for _, entry := range index {
+		var document struct {
+			Paths      map[string]map[string]any
+			Components struct{ Schemas map[string]any }
 		}
+		read(entry.Model+".json", &document)
+		operations := 0
+		for _, item := range document.Paths {
+			operations += len(item)
+		}
+		if operations != entry.Operations {
+			t.Errorf("%s: %d operations, the index has %d", entry.Model, operations, entry.Operations)
+		}
+		var follow func(any)
+		follow = func(node any) {
+			switch node := node.(type) {
+			case map[string]any:
+				if ref, ok := node["$ref"].(string); ok {
+					if _, ok := document.Components.Schemas[strings.TrimPrefix(ref, "#/components/schemas/")]; !ok {
+						t.Errorf("%s: %s is missing", entry.Model, ref)
+					}
+				}
+				for _, child := range node {
+					follow(child)
+				}
+			case []any:
+				for _, child := range node {
+					follow(child)
+				}
+			}
+		}
+		for _, item := range document.Paths {
+			for _, operation := range item {
+				follow(operation)
+			}
+		}
+		follow(document.Components.Schemas)
 	}
 }

@@ -325,12 +325,9 @@ func cloudHSMRemove(q *request, tx *sql.Tx, r *row) error {
 
 // cloudHSMBackup stores a backup of an initialized cluster.
 func (q *request) cloudHSMBackup(tx *sql.Tx, cluster row) error {
-	backup, err := q.cloudHSMNew(q.region, map[string]string{}, map[string]any{
+	backup := q.cloudHSMNew(q.region, map[string]string{}, map[string]any{
 		"ClusterId": cluster.ID, "HsmType": cluster.Document["HsmType"], "Mode": cluster.Document["Mode"], "CreateTimestamp": eksStamp(q.now()),
 		cloudHSMCertificate: lookupPath(cluster.Document, "Certificates.ClusterCertificate")})
-	if err != nil {
-		return err
-	}
 	return cloudHSMStore(tx, q.b.spec.resource("backup"), &backup)
 }
 
@@ -358,16 +355,13 @@ func cloudHSMStore(tx *sql.Tx, res *Resource, backup *row) error {
 }
 
 // cloudHSMNew is a READY backup in a Region, with its identity.
-func (q *request) cloudHSMNew(region string, tags map[string]string, document map[string]any) (row, error) {
+func (q *request) cloudHSMNew(region string, tags map[string]string, document map[string]any) row {
 	res := q.b.spec.resource("backup")
-	id, err := newID(res.ID, "")
-	if err != nil {
-		return row{}, err
-	}
+	id := newID(res.ID, "")
 	r := row{Service: cloudHSMModel, Region: region, Kind: res.Kind, ID: id, Name: id, Tags: tags, Document: document,
 		ARN: strings.Replace(q.formatARN(res, id, id, nil), ":"+q.region+":", ":"+region+":", 1)}
 	document["BackupId"], document["BackupArn"], document["BackupState"], document["NeverExpires"] = r.ID, r.ARN, "READY", false
-	return r, nil
+	return r
 }
 
 func cloudHSMReady(backup map[string]any) error {
@@ -465,10 +459,7 @@ func cloudHSMCopy(q *request) (map[string]any, error) {
 	cluster := source.Document["ClusterId"]
 	document := map[string]any{"ClusterId": cluster, "CreateTimestamp": source.Document["CreateTimestamp"], "CopyTimestamp": eksStamp(q.now()), "HsmType": source.Document["HsmType"], "Mode": source.Document["Mode"],
 		"SourceRegion": q.region, "SourceBackup": source.ID, "SourceCluster": cluster, cloudHSMCertificate: source.Document[cloudHSMCertificate]}
-	backup, err := q.cloudHSMNew(region, tags, document)
-	if err != nil {
-		return nil, err
-	}
+	backup := q.cloudHSMNew(region, tags, document)
 	if len(tags) > 0 {
 		if err := q.authorizeAction("cloudhsm:TagResource", backup.ARN); err != nil {
 			return nil, err

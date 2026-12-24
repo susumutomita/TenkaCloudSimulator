@@ -1343,7 +1343,7 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if res.Supplied != nil && res.IDMember == "" {
 			return nil, fmt.Errorf("catalog %s resource %s is supplied without an identifier member", spec.Model, res.Kind)
 		}
-		if _, err := newID(res.ID, "name"); err != nil {
+		if _, _, _, err := idGenerator(res.ID); err != nil {
 			return nil, fmt.Errorf("catalog %s resource %s: %w", spec.Model, res.Kind, err)
 		}
 		if err := bindStorage(model, res); err != nil {
@@ -2206,7 +2206,7 @@ func bindStorage(model *Model, res *Resource) error {
 		if generator == "" {
 			generator = "uuid"
 		}
-		if _, err := newID(generator, ""); err != nil || generator == "name" {
+		if _, _, _, err := idGenerator(generator); err != nil || generator == "name" {
 			return fmt.Errorf("token generator %q is not an identifier generator", res.TokenID)
 		}
 	}

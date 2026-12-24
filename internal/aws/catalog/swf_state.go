@@ -353,15 +353,11 @@ func (x *swfExec) readTasks(tx *sql.Tx) ([]*swfTask, error) {
 }
 
 func (x *swfExec) insertTask(tx *sql.Tx, t *swfTask) error {
-	token, err := swfRandom(48)
-	if err != nil {
-		return err
-	}
-	t.token = token
+	t.token = swfRandom(48)
 	if err := tx.QueryRow(swfNextTaskSeq).Scan(&t.seq); err != nil {
 		return err
 	}
-	_, err = tx.Exec(`INSERT INTO swf_tasks(token,region,domain,run_id,kind,task_list,priority,seq,activity_id,activity_name,activity_version,input,
+	_, err := tx.Exec(`INSERT INTO swf_tasks(token,region,domain,run_id,kind,task_list,priority,seq,activity_id,activity_name,activity_version,input,
 		scheduled_event,started_event,scheduled_ms,started_ms,heartbeat_ms,heartbeat_details,to_start,to_close,start_to_close,heartbeat)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		t.token, x.region, x.domain, x.runID, t.kind, t.taskList, t.priority, t.seq, t.activityID, t.activityName, t.activityVersion, t.input,

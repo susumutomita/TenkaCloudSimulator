@@ -189,10 +189,7 @@ func signerNewKey(name string, now time.Time) (signerKey, []byte, error) {
 	if err != nil {
 		return signerKey{}, nil, err
 	}
-	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
-	if err != nil {
-		return signerKey{}, nil, err
-	}
+	serial, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
 	template := &x509.Certificate{
 		SerialNumber: serial,
 		Subject: pkix.Name{Organization: []string{"TenkaCloud Simulator local signer (not a trusted certificate)"},
@@ -333,13 +330,10 @@ func signerSignPayload(q *request) (map[string]any, error) {
 	if err := q.authorize(q.signerProfileARN()); err != nil {
 		return nil, err
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	payload, _ := q.input["payload"].([]byte)
 	var envelope []byte
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		return q.signerRun(tx, id, signerNotation, func(sign signerSign) (err error) {
 			envelope, err = sign(signerPayloadType, payload)
 			return err
@@ -369,10 +363,7 @@ func signerObjectInput(input map[string]any) error {
 func signerStartJob(q *request) (map[string]any, error) {
 	source, destination := appFlowMap(q.input, "source", "s3"), appFlowMap(q.input, "destination", "s3")
 	from, key, version := dataText(source["bucketName"]), dataText(source["key"]), dataText(source["version"])
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	into, signedKey := dataText(destination["bucketName"]), dataText(destination["prefix"])+id+".zip"
 	if err := q.authorize(q.signerProfileARN()); err != nil {
 		return nil, err
@@ -388,7 +379,7 @@ func signerStartJob(q *request) (map[string]any, error) {
 		return nil, signerInvalid("This simulator has no local Amazon S3 store to sign an object of.")
 	}
 	token := q.region + "/" + dataText(q.input["clientRequestToken"])
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		err := tx.QueryRow("SELECT job_id FROM aws_signer_objects JOIN aws_signer_jobs USING(job_id) WHERE token=? AND visible_until_ms>?", token, q.now().UnixMilli()).Scan(&id)
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err // Without an error, id is the job of the first call with this token.

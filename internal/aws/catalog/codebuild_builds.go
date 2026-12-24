@@ -643,10 +643,7 @@ func cbStartBuild(q *request) (map[string]any, error) {
 		if _, override := q.input["environmentVariablesOverride"]; override && container == nil && job == nil && settings.plan[0].SourceError == "" {
 			return cbInvalid("environmentVariablesOverride is not supported for this buildspec.")
 		}
-		uuid, err := newID("uuid", "")
-		if err != nil {
-			return err
-		}
+		uuid := newID("uuid", "")
 		build = &cbBuild{id: name + ":" + uuid, project: name, projectSeq: project.Seq, start: now, timeout: settings.timeout,
 			plan: settings.plan, snapshot: settings.snapshot, token: token, fingerprint: sum}
 		build.end = cbNaturalEnd(now, build.plan, build.timeout)

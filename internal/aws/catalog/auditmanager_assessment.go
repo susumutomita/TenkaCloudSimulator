@@ -81,10 +81,7 @@ func (q *request) amAssessmentView(db querier, r row) (map[string]any, error) {
 }
 
 func amCreateAssessment(q *request) (map[string]any, error) {
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	now := q.now().Format(time.RFC3339Nano)
 	r := row{Service: amModel, Region: q.region, Kind: "assessment", ID: id, ARN: q.amARN("assessment", id), Tags: map[string]string{},
 		Document: map[string]any{"name": q.input["name"], "status": "ACTIVE", "assessmentReportsDestination": q.input["assessmentReportsDestination"],
@@ -104,7 +101,7 @@ func amCreateAssessment(q *request) (map[string]any, error) {
 		}
 	}
 	var view map[string]any
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		source, err := amRow(tx, q.region, "assessmentFramework", amText(q.input["frameworkId"]))
 		if err != nil {
 			return err

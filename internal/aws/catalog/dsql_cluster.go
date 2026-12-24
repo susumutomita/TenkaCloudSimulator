@@ -433,10 +433,7 @@ func dsqlPeer(tx *sql.Tx, own, witness, peerARN string) (row, error) {
 
 func (q *request) dsqlCreate() (map[string]any, error) {
 	res := q.resource()
-	id, err := newID(res.ID, "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID(res.ID, "")
 	r := row{Service: "dsql", Region: q.region, Kind: res.Kind, ID: id, Name: id, ARN: q.dsqlARN(id), Tags: map[string]string{}}
 	if err := q.dsqlPermit("CreateCluster", r.ARN); err != nil {
 		return nil, err

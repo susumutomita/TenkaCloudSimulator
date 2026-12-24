@@ -148,9 +148,7 @@ func (s *StackStore) associateNativeRouteTable(ctx context.Context, region strin
 		return r, tx.Commit()
 	}
 	var entropy [9]byte
-	if _, err := rand.Read(entropy[:]); err != nil {
-		return EC2NetworkResource{}, err
-	}
+	_, _ = rand.Read(entropy[:])
 	r := EC2NetworkResource{ID: "rtbassoc-" + hex.EncodeToString(entropy[:])[:17],
 		Kind: ec2Assoc, Region: region, StackID: ec2NativeOwner, VPCID: vpc, SubnetID: q.subnet, RouteTableID: q.table, Revision: 1}
 	if err := nativeRouteTableUnclaimed(ctx, tx, region, r.ID); err != nil {

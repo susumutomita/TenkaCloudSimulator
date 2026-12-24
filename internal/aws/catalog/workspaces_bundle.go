@@ -65,17 +65,14 @@ func (q *request) wspImportImage() (map[string]any, error) {
 	if err := q.authorize("*"); err != nil {
 		return nil, err
 	}
-	id, err := newID("alnum:9:wsi-", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("alnum:9:wsi-", "")
 	created := q.now()
 	doc := map[string]any{
 		"Description": description, "OperatingSystem": map[string]any{"Type": "WINDOWS"}, "RequiredTenancy": "DEDICATED",
 		"Created": created.Format(time.RFC3339Nano), "OwnerAccountId": q.e.cfg.Account,
 		"Ec2ImageId": q.input["Ec2ImageId"], "IngestionProcess": process,
 	}
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		var count, named int
 		if err := tx.QueryRowContext(q.ctx, "SELECT count(*), count(CASE WHEN name=? THEN 1 END) FROM aws_wsp_images WHERE region=?", name, q.region).Scan(&count, &named); err != nil {
 			return err
@@ -225,10 +222,7 @@ func (q *request) wspCreateBundle() (map[string]any, error) {
 		doc[member] = map[string]any{"Capacity": capacity}
 	}
 	name, image := q.input["BundleName"].(string), q.input["ImageId"].(string)
-	id, err := newID("alnum:9:wsb-", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("alnum:9:wsb-", "")
 	for _, arn := range []string{q.wspARN("workspacebundle", id), q.wspARN("workspaceimage", image)} {
 		if err := q.authorize(arn); err != nil {
 			return nil, err
@@ -237,7 +231,7 @@ func (q *request) wspCreateBundle() (map[string]any, error) {
 	now := q.now().Format(time.RFC3339Nano)
 	doc["Description"], doc["Owner"], doc["CreationTime"], doc["LastUpdatedTime"] = q.input["BundleDescription"], q.e.cfg.Account, now, now
 	bundle := wspBundle{ID: id, Name: name, Image: image, Doc: doc}
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		var count, named int
 		if err := tx.QueryRowContext(q.ctx, "SELECT count(*), count(CASE WHEN name=? THEN 1 END) FROM aws_wsp_bundles WHERE region=?", name, q.region).Scan(&count, &named); err != nil {
 			return err

@@ -118,19 +118,14 @@ func New(db *sql.DB, management string, bindings []string, auth Snapshot) (*Stor
 	}
 	return &Store{db: db, management: management, auth: auth, wake: make(chan struct{}, 1), now: time.Now}, nil
 }
-func id(prefix string, size int) (string, error) {
+func id(prefix string, size int) string {
 	b := make([]byte, size)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return prefix + hex.EncodeToString(b), nil
+	_, _ = rand.Read(b)
+	return prefix + hex.EncodeToString(b)
 }
-func accountID() (string, error) {
-	n, err := rand.Int(rand.Reader, big.NewInt(900000000000))
-	if err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("%012d", n.Int64()+100000000000), nil
+func accountID() string {
+	n, _ := rand.Int(rand.Reader, big.NewInt(900000000000))
+	return fmt.Sprintf("%012d", n.Int64()+100000000000)
 }
 
 // AccountMembership is the last real membership transition for this local

@@ -166,10 +166,7 @@ func (q *request) ggCreateDeployment() (map[string]any, error) {
 	if err := q.authorize("*"); err != nil {
 		return nil, err
 	}
-	id, err := ggNewID()
-	if err != nil {
-		return nil, err
-	}
+	id := ggNewID()
 	// The service authorization reference lists greengrass:TagResource as an
 	// action CreateDeployment authorizes when the deployment carries tags.
 	if len(tags) > 0 {
@@ -419,14 +416,11 @@ func (q *request) ggConnectivity() (map[string]any, error) {
 		}
 		return map[string]any{"connectivityInfo": stored}, nil
 	}
-	version, err := ggNewID()
-	if err != nil {
-		return nil, err
-	}
+	version := ggNewID()
 	if info == nil {
 		info = []any{}
 	}
-	err = q.ggWrite(func(tx *sql.Tx) error {
+	err := q.ggWrite(func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(q.ctx, "INSERT INTO aws_gg_connectivity VALUES(?,?,?,?) ON CONFLICT(region,thing) DO UPDATE SET info=excluded.info, version=excluded.version",
 			q.region, thing, ggJSON(info), version)
 		return err

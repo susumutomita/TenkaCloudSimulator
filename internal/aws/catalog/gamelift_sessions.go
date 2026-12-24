@@ -257,10 +257,7 @@ func gameLiftCreateGameSession(q *request) (map[string]any, error) {
 		id, token = former, true
 	}
 	if !token {
-		unique, err := newID("uuid", "")
-		if err != nil {
-			return nil, err
-		}
+		unique := newID("uuid", "")
 		id = "gsess-" + unique
 	}
 	document := map[string]any{"PlayerSessionCreationPolicy": "ACCEPT_ALL"}

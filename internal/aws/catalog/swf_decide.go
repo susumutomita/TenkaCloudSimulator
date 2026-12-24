@@ -496,10 +496,7 @@ func (s *swfTurn) startChild(d swfDecision) error {
 		if running != nil {
 			return s.fail(d, "WORKFLOW_ALREADY_RUNNING", initiated)
 		}
-		runID, err := swfRandom(32)
-		if err != nil {
-			return err
-		}
+		runID := swfRandom(32)
 		link := &swfLink{workflowID: s.x.workflowID, runID: s.x.runID, initiated: initiated}
 		child, err := s.x.runs.start(s.tx, s.now, runID, workflowID, t, cfg, d.attrs,
 			map[string]any{"parentWorkflowExecution": link.execution(), "parentInitiatedEventId": initiated})
@@ -555,10 +552,7 @@ func (s *swfTurn) continueAsNew(d swfDecision) error {
 	if err != nil {
 		return err
 	}
-	runID, err := swfRandom(32)
-	if err != nil {
-		return err
-	}
+	runID := swfRandom(32)
 	attrs := swfConfigOut(cfg)
 	for member, value := range swfOrigin(d.attrs) {
 		attrs[member] = value

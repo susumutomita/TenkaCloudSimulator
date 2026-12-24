@@ -134,10 +134,7 @@ func eksCreateNodegroup(q *request) (map[string]any, error) {
 		return nil, err
 	}
 	name := doc["nodegroupName"].(string)
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	arn := q.eksNodegroupARN(cluster, name, id)
 	if err := q.authorize(q.eksClusterARN(cluster)); err != nil {
 		return nil, err

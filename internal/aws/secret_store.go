@@ -57,9 +57,7 @@ CREATE TRIGGER IF NOT EXISTS aws_secret_versions_immutable BEFORE UPDATE ON aws_
 		return nil, err
 	}
 	key := make([]byte, 32)
-	if _, err = rand.Read(key); err != nil {
-		return nil, err
-	}
+	_, _ = rand.Read(key)
 	if _, err = db.Exec("INSERT OR IGNORE INTO aws_secret_settings VALUES(1,?)", key); err != nil {
 		return nil, err
 	}

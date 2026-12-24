@@ -164,8 +164,8 @@ func TestResourceBoundsReferencesAndTagEdges(t *testing.T) {
 	expect(t, h2.json1("codeconnections", "ListTagsForResource", map[string]any{"ResourceArn": arn}), 403, "AccessDeniedException")
 	inject(t, h2.db, "DROP TABLE aws_catalog_resources")
 	expect(t, h2.json1("codeconnections", "TagResource", map[string]any{"ResourceArn": arn, "Tags": []any{}}), 500, "InternalFailure")
-	if id, err := newID("hex:8:h-", ""); err != nil || len(id) != 10 || strings.Trim(id[2:], "0123456789abcdef") != "" {
-		t.Fatalf("hex identifier %q %v", id, err)
+	if id := newID("hex:8:h-", ""); len(id) != 10 || strings.Trim(id[2:], "0123456789abcdef") != "" {
+		t.Fatalf("hex identifier %q", id)
 	}
 }
 

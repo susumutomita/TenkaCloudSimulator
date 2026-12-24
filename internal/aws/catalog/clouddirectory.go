@@ -173,12 +173,10 @@ func cdTime(ms int64) string { return time.UnixMilli(ms).UTC().Format(time.RFC33
 
 // cdNewObjectID draws an opaque object identifier: 32 random bytes in
 // unpadded base64url (the format is the simulator's choice).
-func cdNewObjectID() (string, error) {
+func cdNewObjectID() string {
 	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return base64.RawURLEncoding.EncodeToString(b), nil
+	_, _ = rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
 }
 
 // cdPage returns the page size (MaxResults capped at the documented 30 page

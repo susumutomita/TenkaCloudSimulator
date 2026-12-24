@@ -398,10 +398,7 @@ func (q *request) directConnectJoin(tx *sql.Tx, r *row, target row, allowed []an
 		return err
 	}
 	res := ec2Networking.resource(transitAttachmentKind)
-	id, err := newID(res.ID, "")
-	if err != nil {
-		return err
-	}
+	id := newID(res.ID, "")
 	attachment := row{Service: ec2Model, Region: target.Region, Kind: res.Kind, ID: id, Name: id, Tags: map[string]string{},
 		ARN: "arn:aws:ec2:" + target.Region + ":" + q.e.cfg.Account + ":transit-gateway-attachment/" + id,
 		Document: map[string]any{res.IDMember: id, "TransitGatewayId": target.ID, "TransitGatewayOwnerId": q.e.cfg.Account, "ResourceOwnerId": q.e.cfg.Account,
@@ -527,10 +524,7 @@ func directConnectAccept(q *request) (map[string]any, error) {
 // directConnectNew stores the association that an accepted proposal asks for.
 func (q *request) directConnectNew(tx *sql.Tx, proposal, target row, allowed []any) (*row, error) {
 	res := q.b.spec.resource(directConnectAssociation)
-	id, err := newID(res.ID, "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID(res.ID, "")
 	r := &row{Service: proposal.Service, Region: proposal.Region, Kind: res.Kind, ID: id, Name: id, ARN: q.formatARN(res, id, id, nil), Tags: map[string]string{},
 		Document: map[string]any{res.IDMember: id, "directConnectGatewayId": proposal.Document["directConnectGatewayId"]}}
 	if err := q.directConnectJoin(tx, r, target, allowed); err != nil {
