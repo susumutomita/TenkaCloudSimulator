@@ -3456,8 +3456,10 @@
     "DeleteDomain",
     "DeleteIndex",
     "DescribeDomain",
+    "DescribeDomainConfig",
     "GetIndex",
     "ListDomainNames",
+    "UpdateDomainConfig",
     "UpdateIndex"
   ],
   "opensearchserverless": [

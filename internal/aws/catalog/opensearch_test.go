@@ -13,7 +13,29 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
+
+// identityStatements is the Authorizer of the product for one identity policy
+// that every caller but the administrator has.
+func identityStatements(t *testing.T, statements string) Authorizer {
+	t.Helper()
+	policy, err := core.ParsePolicy([]byte(`{"Version":"2012-10-17","Statement":[` + statements + `]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func(_ context.Context, principal, action, resource string) (string, error) {
+		if principal == core.Administrator {
+			return "allowed", nil
+		}
+		return core.Evaluate(policy, action, resource), nil
+	}
+}
+
+// ownSession is an unrelated Allow whose variable needs context that the
+// catalog does not have, so nothing in the policy of the caller is granted.
+const ownSession = `{"Effect":"Allow","Action":"ssm:TerminateSession","Resource":"arn:aws:ssm:*:*:session/${aws:userid}-*"}`
 
 const osDomainARN = "arn:aws:es:us-east-1:000000000000:domain/"
 
@@ -307,8 +329,8 @@ func TestOpenSearchIndexAndFieldLimitsAreCountedInTheWrite(t *testing.T) {
 	// The limit is per domain, and a deleted index frees a place.
 	h.osIndex("books", "over")
 	h.osAPI("DELETE", base+"/i0", nil)
-	openSearchReclaimWait(h.db) // Its rows go in the background; the test compares all rows below.
 	h.osIndex("movies", "over")
+	openSearchReclaimWait(h.db) // The deleted rows go in the background; the test compares all rows below.
 
 	var fields []string
 	for i := 0; i < openSearchMaxFields; i++ {
@@ -1083,6 +1105,133 @@ func TestOpenSearchEndpointAuthorizationIsPerMethodAndPath(t *testing.T) {
 	}
 }
 
+// A changed access policy decides the next request to the endpoint, and every
+// other option is a stored record with an honest status.
+func TestOpenSearchConfigurationIsChangedAndDecidesTheEndpoint(t *testing.T) {
+	h := newHarness(t, openSearch)
+	ep := h.osMovies()
+	h.osPut(ep, "films", "1", `{"title":"Heat"}`)
+	h.engine.cfg.Authorize = func(ctx context.Context, principal, action, resource string) (string, error) {
+		if principal == "reader" {
+			return "implicitDeny", nil
+		}
+		return h.policy.authorize(ctx, principal, action, resource)
+	}
+	endpoint := func(principal, method string, status int, message string) {
+		t.Helper()
+		req := httptest.NewRequest(method, ep+"/films/_doc/1", strings.NewReader(`{"title":"Heat"}`)) // from 192.0.2.1
+		sign(req, "es", "us-east-1")
+		req.Header.Set("X-Simulator-Principal", principal)
+		if r := h.do(req); r.status != status || !strings.Contains(r.raw, message) {
+			t.Fatalf("%s %s: %d %s", principal, method, r.status, r.raw)
+		}
+	}
+	const path = "/2021-01-01/opensearch/domain/movies/config"
+	update := func(input map[string]any) reply { t.Helper(); return h.osAPI("POST", path, input) }
+	option := func(r reply, name string) (any, map[string]any) {
+		t.Helper()
+		expect(t, r, 200, "")
+		entry, _ := r.body["DomainConfig"].(map[string]any)[name].(map[string]any)
+		status, _ := entry["Status"].(map[string]any)
+		return entry["Options"], status
+	}
+	statement := func(effect, principal, action, resource, more string) string {
+		return `{"Version":"2012-10-17","Statement":[{"Effect":"` + effect + `","Principal":` + principal + `,"Action":"` + action + `","Resource":"` + resource + `"` + more + `}]}`
+	}
+	const reader, all = `{"AWS":"arn:aws:iam::000000000000:role/reader"}`, osDomainARN + "movies/*"
+
+	first := h.osAPI("GET", path, nil)
+	if version, status := option(first, "EngineVersion"); version != "OpenSearch_2.19" || fmt.Sprint(status["UpdateVersion"]) != "1" || status["State"] != "Active" || status["CreationDate"] == nil {
+		t.Fatalf("configuration of a new domain %s", first.raw)
+	}
+	endpoint("reader", "GET", 403, "IAM evaluation: implicitDeny")
+	from := func(block string) string { return `,"Condition":{"IpAddress":{"aws:SourceIp":["` + block + `"]}}` }
+	expect(t, update(map[string]any{"AccessPolicies": statement("Allow", reader, "es:ESHttpGet", all, from("198.51.100.0/24"))}), 200, "")
+	endpoint("reader", "GET", 403, "implicitDeny")
+	allowed := statement("Allow", reader, "es:ESHttpGet", osDomainARN+"movies/films/*", from("192.0.2.0/24"))
+	h.now = h.now.Add(time.Hour)
+	changed := update(map[string]any{"AccessPolicies": allowed, "ClusterConfig": map[string]any{"InstanceCount": 2}})
+	if policy, status := option(changed, "AccessPolicies"); policy != allowed || fmt.Sprint(status["UpdateVersion"]) != "2" || status["UpdateDate"] == status["CreationDate"] {
+		t.Fatalf("changed policy %s", changed.raw)
+	}
+	endpoint("reader", "GET", 200, "Heat")
+	endpoint("reader", "PUT", 403, "implicitDeny")
+
+	// The request names changes: the count stays when only the type is sent.
+	merged := update(map[string]any{"ClusterConfig": map[string]any{"InstanceType": "r6g.large.search"}, "NodeToNodeEncryptionOptions": map[string]any{"Enabled": true}, "EncryptionAtRestOptions": map[string]any{"Enabled": true}})
+	if cluster, _ := option(merged, "ClusterConfig"); fmt.Sprint(cluster) != "map[InstanceCount:2 InstanceType:r6g.large.search]" || !strings.Contains(h.osAPI("GET", "/2021-01-01/opensearch/domain/movies", nil).raw, `"InstanceCount":2`) {
+		t.Fatalf("merged %s", merged.raw)
+	}
+	before := osRows(t, h.db)
+	for wanted, input := range map[string]map[string]any{
+		"None":          {"DryRun": true, "AccessPolicies": allowed},
+		"DynamicUpdate": {"DryRun": true, "AccessPolicies": ""},
+		"<nil>":         {"DryRun": true, "ClusterConfig": map[string]any{"InstanceCount": 3}},
+	} {
+		if r := update(input); r.status != 200 || fmt.Sprint(r.body["DryRunResults"].(map[string]any)["DeploymentType"]) != wanted {
+			t.Fatalf("dry run %v: %s", input, r.raw)
+		}
+	}
+	for _, policy := range []string{"{}", statement("Allow", `"*"`, "es:*", all, ""), statement("Allow", `"*"`, "es:*", all, from("0.0.0.0/0")), statement("Allow", reader, "es:*", osDomainARN+"movies", ""),
+		statement("Allow", reader, "es:DescribeDomain", all, ""), statement("Deny", `{"AWS":"arn:aws:iam::111111111111:role/reader"}`, "es:*", all, ""), statement("Deny", `"*"`, "es:*", all, `,"Condition":{"StringEquals":{"aws:PrincipalTag/a":"b"}}`)} {
+		expect(t, update(map[string]any{"AccessPolicies": policy}), 400, "ValidationException")
+		expect(t, h.osAPI("POST", "/2021-01-01/opensearch/domain", map[string]any{"DomainName": "movies", "AccessPolicies": policy}), 400, "ValidationException")
+	}
+	for _, input := range []map[string]any{{"VPCOptions": map[string]any{}}, {"DryRun": true, "DryRunMode": "Verbose"}, {"AdvancedOptions": map[string]any{"invented": "1"}},
+		{"NodeToNodeEncryptionOptions": map[string]any{"Enabled": false}}, {"EncryptionAtRestOptions": map[string]any{"KmsKeyId": "other"}}} {
+		expect(t, update(input), 400, "ValidationException")
+	}
+	h.policy.deny["es:UpdateDomainConfig"] = true
+	expect(t, update(map[string]any{"AccessPolicies": ""}), 403, "AccessDeniedException")
+	delete(h.policy.deny, "es:UpdateDomainConfig")
+	if after := osRows(t, h.db); after != before {
+		t.Fatal("a dry run or a refused request changed state")
+	}
+
+	expect(t, update(map[string]any{"AccessPolicies": statement("Deny", `"*"`, "es:ESHttpDelete", all, "")}), 200, "")
+	endpoint("simulator-admin", "DELETE", 403, "Domain access policy evaluation: explicitDeny")
+	endpoint("simulator-admin", "GET", 200, "Heat")
+	if policy, status := option(update(map[string]any{"AccessPolicies": ""}), "AccessPolicies"); policy != "" || fmt.Sprint(status["UpdateVersion"]) != "4" {
+		t.Fatalf("removed policy %v %v", policy, status)
+	}
+	endpoint("simulator-admin", "DELETE", 200, "deleted")
+
+	// A domain of an earlier release has no dates, and a policy it stored
+	// without reading it decides nothing.
+	inject(t, h.db, `UPDATE aws_catalog_resources SET document='{"DomainName":"movies","AccessPolicies":"not a policy"}' WHERE name='movies'`)
+	if policy, status := option(h.osAPI("GET", path, nil), "AccessPolicies"); policy != "not a policy" || status["CreationDate"] != nil || status["State"] != "Active" {
+		t.Fatalf("earlier release %v %v", policy, status)
+	}
+	endpoint("simulator-admin", "PUT", 201, "created")
+}
+
+// The access policy of the domain cannot override a Deny of the caller's own
+// policy, whatever else that policy holds.
+func TestOpenSearchAccessPolicyNeverOverridesAnIdentityDeny(t *testing.T) {
+	h := newHarness(t, openSearch)
+	ep := h.osMovies()
+	h.osPut(ep, "films", "1", `{"title":"Heat"}`)
+	expect(t, h.osAPI("POST", "/2021-01-01/opensearch/domain/movies/config", map[string]any{"AccessPolicies": `{"Version":"2012-10-17","Statement":[{"Effect":"Allow",` +
+		`"Principal":{"AWS":"arn:aws:iam::000000000000:role/reader"},"Action":"es:ESHttpGet","Resource":"` + osDomainARN + `movies/*"}]}`}), 200, "")
+	for _, c := range []struct {
+		statements string
+		status     int
+		text       string
+	}{
+		{ownSession, 200, "Heat"},
+		{ownSession + `,{"Effect":"Deny","Action":"es:*","Resource":"*"}`, 403, "IAM evaluation: explicitDeny"},
+		{`{"Effect":"Deny","Action":"es:*","Resource":"*","Condition":{"StringEquals":{"aws:userid":"a"}}}`, 403, "IAM evaluation: explicitDeny"},
+	} {
+		h.engine.cfg.Authorize = identityStatements(t, c.statements)
+		req := httptest.NewRequest("GET", ep+"/films/_doc/1", nil)
+		sign(req, "es", "us-east-1")
+		req.Header.Set("X-Simulator-Principal", "reader")
+		if r := h.do(req); r.status != c.status || !strings.Contains(r.raw, c.text) {
+			t.Errorf("%s: %d %s", c.statements, r.status, r.raw)
+		}
+	}
+}
+
 func TestOpenSearchDomainsAcceptOnlyListedEngineVersions(t *testing.T) {
 	h := newHarness(t, openSearch)
 	for _, version := range []string{"OpenSearch_9.9", "OpenSearch_2.4", "OpenSearch_1.4", "Elasticsearch_7.10"} {
@@ -1108,7 +1257,7 @@ func TestOpenSearchDomainsAcceptOnlyListedEngineVersions(t *testing.T) {
 		t.Fatalf("plain %s", r.raw)
 	}
 	// Every other official operation is not implemented.
-	expect(t, h.osAPI("POST", "/2021-01-01/opensearch/domain/plain/config", map[string]any{}), 501, "UnknownOperationException")
+	expect(t, h.osAPI("GET", "/2021-01-01/opensearch/domain/plain/progress", nil), 501, "UnknownOperationException")
 	expect(t, h.osAPI("GET", "/2021-01-01/tags/?arn="+osDomainARN+"plain", nil), 501, "UnknownOperationException")
 	expect(t, h.osAPI("POST", "/2021-01-01/opensearch/domain-info", map[string]any{"DomainNames": []string{"plain"}}), 501, "UnknownOperationException")
 }

@@ -17406,8 +17406,8 @@
           "id": "MissingContextDropsDeny",
           "edits": [
             {
-              "old": "ContextOK(i) == i.trusted",
-              "new": "ContextOK(i) == i.trusted \\/ i.deny",
+              "old": "Unevaluated(i) == IF i.deny THEN",
+              "new": "Unevaluated(i) == IF FALSE THEN",
               "count": 1
             }
           ],
@@ -66909,6 +66909,7 @@
       "source_scope": [
         "internal/aws/catalog/opensearch.go",
         "internal/aws/catalog/opensearch_collection.go",
+        "internal/aws/catalog/opensearch_config.go",
         "internal/aws/catalog/opensearch_domain.go",
         "internal/aws/catalog/opensearch_serverless.go",
         "internal/aws/catalog/opensearch_serverless_test.go",

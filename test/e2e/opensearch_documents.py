@@ -1,4 +1,4 @@
-"""Drive OpenSearch Service domains, indexes and documents across a restart.
+"""Drive OpenSearch Service domains, their access policy, indexes and documents across a restart.
 
 Domains and indexes go through boto3. The domain endpoint speaks the OpenSearch
 REST API, for which boto3 has no client, so those requests are signed for the
@@ -18,13 +18,13 @@ from botocore.exceptions import ClientError
 from aws_catalog import Team, call
 
 
-def http(team, method, url, body=None, region='us-east-1', service='es'):
+def http(team, method, url, body=None, region='us-east-1', service='es', token=None):
     """Send one SigV4 request for the service and return (status, decoded JSON body)."""
     data = None if body is None else json.dumps(body).encode()
     request = AWSRequest(method=method, url=url, data=data, headers={'Content-Type': 'application/json'})
     SigV4Auth(Credentials('TCSIMCATALOG', 'dummy-local-only'), service, region).add_auth(request)
     headers = dict(request.headers.items())
-    headers['X-Simulator-Token'] = team.token
+    headers['X-Simulator-Token'] = token or team.token
     try:
         with urllib.request.urlopen(urllib.request.Request(url, data=data, method=method, headers=headers), timeout=10) as reply:
             return reply.status, json.loads(reply.read())
@@ -124,9 +124,30 @@ def main():
             assert http(team, 'GET', endpoint + '/absent/_search')[0] == 404
             assert ids(http(team, 'GET', search)) == ['m1', 'm2', 'm3']
 
+            # A participant whose IAM policy names no OpenSearch action reads only what the access policy allows.
+            team.control('PUT', '/_simulator/v1/iam/principals/reader/policy',
+                         {'Version': '2012-10-17', 'Statement': [{'Effect': 'Allow', 'Action': 'sts:GetCallerIdentity', 'Resource': '*'}]})
+            reader = team.control('POST', '/_simulator/v1/access', {'Principal': 'reader'})['AccessToken']
+            refused(lambda: team.client('opensearch', reader).update_domain_config(DomainName='movies', AccessPolicies=''), 'AccessDeniedException', 403)
+            status, body = http(team, 'GET', docs + 'm1', token=reader)
+            assert status == 403 and body == {'Message': 'IAM evaluation: implicitDeny'}, body
+            arn = 'arn:aws:es:us-east-1:000000000000:domain/movies/films/*'
+            policy = json.dumps({'Version': '2012-10-17', 'Statement': [
+                {'Effect': 'Allow', 'Principal': {'AWS': 'arn:aws:iam::000000000000:role/reader'}, 'Action': 'es:ESHttpGet', 'Resource': arn},
+                {'Effect': 'Deny', 'Principal': '*', 'Action': 'es:ESHttpDelete', 'Resource': arn, 'Condition': {'IpAddress': {'aws:SourceIp': '127.0.0.0/8'}}}]})
+            changed = call(client, 'update_domain_config', DomainName='movies', AccessPolicies=policy)['DomainConfig']['AccessPolicies']
+            assert changed['Options'] == policy and changed['Status']['UpdateVersion'] == 1, changed
+            assert http(team, 'GET', docs + 'm1', token=reader)[0] == 200
+            assert http(team, 'PUT', docs + 'm1', {'title': 'Changed'}, token=reader)[0] == 403
+            status, body = http(team, 'DELETE', docs + 'm1')
+            assert status == 403 and body == {'Message': 'Domain access policy evaluation: explicitDeny'}, body
+
             team.stop()
             team.start()
             client = team.client('opensearch')
+            assert call(client, 'describe_domain_config', DomainName='movies')['DomainConfig']['AccessPolicies'] == changed
+            assert http(team, 'DELETE', docs + 'm1')[0] == 403
+            call(client, 'update_domain_config', DomainName='movies', AccessPolicies='')
             assert call(client, 'describe_domain', DomainName='movies')['DomainStatus']['Endpoint'] == endpoint
             assert ids(http(team, 'POST', search, match)) == ['m1', 'm2']
             status, body = http(team, 'DELETE', docs + 'm1')
@@ -162,7 +183,7 @@ def main():
         finally:
             if team.process:
                 team.stop()
-    print('OpenSearch domains, indexes, document index, get, search, delete, restart, Region isolation and recreation, and an OpenSearch Serverless collection, passed.')
+    print('OpenSearch domains, access policy, indexes, document index, get, search, delete, restart, Region isolation and recreation, and an OpenSearch Serverless collection, passed.')
 
 
 if __name__ == '__main__':

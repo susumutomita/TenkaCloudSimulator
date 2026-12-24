@@ -12,9 +12,13 @@ are rejected. This is not complete AWS IAM condition support.
 must read resource tags from their own persisted state and user/session identity
 from authenticated session state, in the same authorization snapshot as the
 operation. Request headers, body fields and guest claims are not trusted context.
-The legacy `Evaluate` supplies nil context and rejects a policy containing any
-condition or variable. This prevents an unevaluated conditional Deny from being
-dropped beside an unconditional Allow. A non-nil empty context explicitly means
+The legacy `Evaluate` supplies nil context, and a policy containing any
+condition or variable then grants nothing. This prevents an unevaluated
+conditional Deny from being dropped beside an unconditional Allow. A Deny that
+matches the action and resource is `explicitDeny` even if its own condition, or
+another statement, cannot be evaluated; a variable in it matches any text. An
+Allow in a resource policy or a KMS grant can override `implicitDeny`, so the
+Deny must not be reported as one. A non-nil empty context explicitly means
 the owning provider established that no supported keys apply; absent keys then
 do not match the positive string predicates.
 Parsing a condition does not establish that every API supplies its context.

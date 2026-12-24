@@ -89,7 +89,7 @@ func TestPolicyConditionInvalidTypedDenyIsNotDropped(t *testing.T) {
 		{Effect: "Allow", Action: StringList{"*"}, Resource: StringList{"*"}},
 		{Effect: "Deny", Action: StringList{"*"}, Resource: StringList{"*"}, Condition: PolicyConditions{"Bool": {"aws:userid": StringList{"true"}}}},
 	}}
-	if got := EvaluateWithContext(p, "x:y", "*", nil); got != "implicitDeny" {
+	if got := EvaluateWithContext(p, "x:y", "*", nil); got != "explicitDeny" {
 		t.Fatalf("invalid deny disappeared: %s", got)
 	}
 }
@@ -117,12 +117,12 @@ func TestPolicyConditionDuplicateStatementAndVariables(t *testing.T) {
 }
 
 func TestPolicyConditionTypedUnknownVariableDeny(t *testing.T) {
-	for _, bad := range []Statement{
-		{Effect: "Deny", Action: StringList{"*"}, Resource: StringList{"arn:x:y:z:a:${unknown:key}"}},
-		{Effect: "Deny", Action: StringList{"${aws:userid}"}, Resource: StringList{"*"}},
+	for want, bad := range map[string]Statement{
+		"implicitDeny": {Effect: "Deny", Action: StringList{"*"}, Resource: StringList{"arn:x:y:z:a:${unknown:key}"}}, // cannot match "resource"
+		"explicitDeny": {Effect: "Deny", Action: StringList{"${aws:userid}"}, Resource: StringList{"*"}},
 	} {
 		p := Policy{Version: "2012-10-17", Statement: Statements{{Effect: "Allow", Action: StringList{"*"}, Resource: StringList{"*"}}, bad}}
-		if got := EvaluateWithContext(p, "x:y", "resource", nil); got != "implicitDeny" {
+		if got := EvaluateWithContext(p, "x:y", "resource", nil); got != want {
 			t.Fatalf("invalid typed denial disappeared: %s", got)
 		}
 	}
@@ -133,10 +133,10 @@ func TestPolicyConditionUnimplementedProviderCannotDropDeny(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := Evaluate(p, "s3:GetObject", "arn:aws:s3:::bucket/key"); got != "implicitDeny" {
+	if got := Evaluate(p, "s3:GetObject", "arn:aws:s3:::bucket/key"); got != "explicitDeny" {
 		t.Fatalf("legacy provider dropped deny: %s", got)
 	}
-	if got := EvaluateWithContext(p, "s3:GetObject", "arn:aws:s3:::bucket/key", nil); got != "implicitDeny" {
+	if got := EvaluateWithContext(p, "s3:GetObject", "arn:aws:s3:::bucket/key", nil); got != "explicitDeny" {
 		t.Fatalf("nil context dropped deny: %s", got)
 	}
 	if got := EvaluateWithContext(p, "s3:GetObject", "arn:aws:s3:::bucket/key", PolicyContext{}); got != "allowed" {
@@ -144,5 +144,34 @@ func TestPolicyConditionUnimplementedProviderCannotDropDeny(t *testing.T) {
 	}
 	if got := EvaluateWithContext(p, "s3:GetObject", "arn:aws:s3:::bucket/key", PolicyContext{"aws:ResourceTag/classification": "private"}); got != "explicitDeny" {
 		t.Fatalf("actual private resource not denied: %s", got)
+	}
+}
+
+// A grant from elsewhere, such as a resource policy, overrides every decision
+// but an explicit deny, so a Deny must not hide behind a part of the policy
+// that cannot be evaluated without context.
+func TestPolicyDenyIsExplicitWhateverCannotBeEvaluated(t *testing.T) {
+	const (
+		variable    = `{"Effect":"Allow","Action":"ssm:TerminateSession","Resource":"arn:aws:ssm:*:*:session/${aws:userid}-*"}`
+		conditional = `{"Effect":"Allow","Action":"*","Resource":"*","Condition":{"StringEquals":{"aws:userid":"a"}}}`
+		all         = `{"Effect":"Allow","Action":"*","Resource":"*"}`
+	)
+	for _, c := range []struct{ statements, want string }{
+		{variable + `,{"Effect":"Deny","Action":"es:*","Resource":"*"}`, "explicitDeny"},
+		{`{"Effect":"Deny","Action":"es:*","Resource":"*"},` + conditional, "explicitDeny"},
+		{all + `,{"Effect":"Deny","Action":"es:*","Resource":"*","Condition":{"StringEquals":{"aws:userid":"a"}}}`, "explicitDeny"},
+		{all + `,{"Effect":"Deny","Action":"es:*","Resource":"arn:aws:es:*:*:domain/${aws:userid}/*"}`, "explicitDeny"},
+		{all + `,{"Effect":"Deny","Action":"es:*","Resource":"arn:aws:es:*:*:domain/other-${aws:userid}/*"}`, "implicitDeny"},
+		{all + `,{"Effect":"Deny","Action":"s3:*","Resource":"*","Condition":{"StringEquals":{"aws:userid":"a"}}}`, "implicitDeny"},
+		{all + "," + variable, "implicitDeny"},
+		{conditional, "implicitDeny"},
+	} {
+		p, err := ParsePolicy([]byte(`{"Version":"2012-10-17","Statement":[` + c.statements + `]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := Evaluate(p, "es:ESHttpGet", "arn:aws:es:us-east-1:000000000000:domain/movies/films/_doc/1"); got != c.want {
+			t.Errorf("got %s want %s: %s", got, c.want, c.statements)
+		}
 	}
 }

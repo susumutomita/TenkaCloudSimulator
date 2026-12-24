@@ -38,6 +38,7 @@ KNOWN_VALIDATION = {
     'scripts/check-native-provenance.py',
     'scripts/get-audit-tools.py', 'scripts/test-coverage-gate.py', 'scripts/update-go-notices.py',
     'scripts/requirements-test.txt',
+    'scripts/start-with.sh',  # Updates and builds a checkout, then runs a command. It keeps no simulator state.
     # Node dependencies for the external platform integration test runner.
     'tools/platform/package.json', 'tools/platform/package-lock.json',
     'scripts/requirements-azure-queue-test.txt',  # Test-only pinned SDK wheel; not a runtime dependency.
@@ -63,6 +64,7 @@ NONFORMAL = {
     'test-support': [
         'internal/aws/kinesisvideo/testdata/two-frames.mkv',
         'scripts/verification/test_adapter.py',
+        'scripts/verification/test_start_with.py',
         'tools/mac-hvf-probe/test_boot_probe.py',
         'tools/mac-hvf-probe/test_builder_launch.py',
         'tools/mac-hvf-probe/test_builder_plan.py',

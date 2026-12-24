@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"net/netip"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,9 +16,10 @@ import (
 // latticePolicyBytes is the documented quota "Auth policy size": 10 kilobytes.
 const latticePolicyBytes = 10 * 1024
 
-// latticeStatement is one statement of an auth policy, or of an Amazon EFS
-// file system policy, in the subset the simulator evaluates: Effect,
-// Principal, Action, Resource and the Condition keys the service allows.
+// latticeStatement is one statement of an auth policy, of an Amazon EFS file
+// system policy or of an Amazon OpenSearch Service domain access policy, in the
+// subset the simulator evaluates: Effect, Principal, Action, Resource and the
+// Condition keys the service allows.
 type latticeStatement struct {
 	deny       bool
 	principals []string
@@ -71,8 +74,8 @@ func latticeParsePolicy(text string) ([]latticeStatement, error) {
 // resourcePolicyStatements reads the statements of a resource policy and
 // refuses every element the simulator does not evaluate. resource stands for
 // a missing Resource element, which is required when it is empty. keys maps
-// each lower-case condition key that is evaluated to its one operator, Bool
-// or StringEquals.
+// each lower-case condition key that is evaluated to its one operator, Bool,
+// StringEquals or IpAddress.
 func resourcePolicyStatements(text, resource string, keys map[string]string) ([]latticeStatement, error) {
 	var document map[string]any
 	if !uniqueGroupJSON([]byte(text)) || json.Unmarshal([]byte(text), &document) != nil || document == nil {
@@ -151,6 +154,56 @@ func resourcePolicyStatements(text, resource string, keys map[string]string) ([]
 	return statements, nil
 }
 
+// accountIdentity is the ARN of a role or user, the two forms that can name a
+// simulator identity. Identities have no path, and a request does not tell
+// which session of a role it belongs to.
+var accountIdentity = regexp.MustCompile(`^arn:aws:iam::([0-9]{12}):(?:role|user)/[A-Za-z0-9_+=,.@-]{1,128}$`)
+
+// accountPolicyStatements reads a resource policy that decides requests of the
+// identities of account. A statement that never could decide one is refused: a
+// principal that no caller of the account can be, or whatever applies reports
+// about the statement. Allowing the account only lets its IAM policies grant
+// the action, which they do on their own here, so it is no grant to a caller.
+func accountPolicyStatements(text, resource, account string, keys map[string]string, applies func(latticeStatement) error) ([]latticeStatement, error) {
+	if strings.Contains(text, "${") {
+		return nil, errors.New("the simulator evaluates no policy variables.")
+	}
+	statements, err := resourcePolicyStatements(text, resource, keys)
+	if err != nil {
+		return nil, err
+	}
+	wholeAccount := func(principal string) bool {
+		return principal == account || principal == "arn:aws:iam::"+account+":root"
+	}
+	for i, statement := range statements {
+		for _, principal := range statement.principals {
+			if identity := accountIdentity.FindStringSubmatch(principal); principal != "*" && !wholeAccount(principal) && (identity == nil || identity[1] != account) {
+				return nil, errors.New("a Principal must be *, the account " + account + " or the ARN of one of its roles or users without a path, not " + principal + ".")
+			}
+		}
+		if err := applies(statement); err != nil {
+			return nil, err
+		}
+		if !statement.deny {
+			statements[i].principals = slices.DeleteFunc(statement.principals, wholeAccount)
+		}
+	}
+	return statements, nil
+}
+
+// combinedDecision joins what the identity policy of a caller and a resource
+// policy of the same account decide: an explicit deny in either wins, and an
+// allow in either is enough.
+func combinedDecision(identity, policy string) string {
+	switch {
+	case identity != "allowed" && identity != "implicitDeny":
+		return identity
+	case policy == "explicitDeny" || identity != "allowed":
+		return policy
+	}
+	return identity
+}
+
 // resourcePolicyConditions reads a Condition element: every key must be one
 // of keys, under its operator, with plain values. It is all or nothing, so no
 // condition is ever dropped.
@@ -170,6 +223,9 @@ func resourcePolicyConditions(condition any, keys map[string]string) (map[string
 				return nil, false
 			}
 			for i := range values {
+				if operator == "IpAddress" && !addressBlock(values[i]).IsValid() {
+					return nil, false
+				}
 				if operator == "Bool" {
 					values[i] = strings.ToLower(values[i])
 					if values[i] != "true" && values[i] != "false" {
@@ -181,6 +237,26 @@ func resourcePolicyConditions(condition any, keys map[string]string) (map[string
 		}
 	}
 	return out, ok && len(out) > 0
+}
+
+// addressBlock reads an address or a CIDR block of an IpAddress condition. The
+// zero block, which holds no address, stands for anything else.
+func addressBlock(text string) netip.Prefix {
+	if address, err := netip.ParseAddr(text); err == nil && address.Zone() == "" {
+		return netip.PrefixFrom(address, address.BitLen())
+	}
+	block, _ := netip.ParsePrefix(text)
+	return block
+}
+
+// conditionMet reports whether a request value meets a condition key: an
+// address lies in one of the blocks, any other value is one of those accepted.
+func conditionMet(key string, accepted []string, value string) bool {
+	if key != "aws:sourceip" {
+		return slices.Contains(accepted, value)
+	}
+	address, err := netip.ParseAddr(value)
+	return err == nil && slices.ContainsFunc(accepted, func(text string) bool { return addressBlock(text).Contains(address.Unmap()) })
 }
 
 // resourcePolicyKeys names the supported condition keys for a refusal.
@@ -248,7 +324,7 @@ func latticeDecide(statements []latticeStatement, account, name, action, resourc
 			caller = caller || latticeCallerIs(principal, account, name)
 		}
 		for key, accepted := range statement.conditions {
-			caller = caller && slices.Contains(accepted, values[key])
+			caller = caller && conditionMet(key, accepted, values[key])
 		}
 		if !caller || !matches(statement.actions, strings.ToLower(action), true) || !matches(statement.resources, resource, false) {
 			continue
