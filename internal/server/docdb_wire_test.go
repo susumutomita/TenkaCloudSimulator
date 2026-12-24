@@ -392,7 +392,7 @@ func TestDocumentDBRefusesWhatCostsTooMuch(t *testing.T) {
 		{"aggregate":"big","pipeline":[{"$project":{"a":"$$ROOT","b":"$$ROOT"}}],"cursor":{}} => code:17419
 		{"aggregate":"big","pipeline":[{"$group":{"_id":[` + many(3000, func(int) string { return `"$m"` }) + `]}}],"cursor":{}} => code:39
 		{"aggregate":"big","pipeline":[{"$group":{"_id":1,"m":{"$push":[` + many(3000, func(int) string { return `"$m"` }) + `]}}}],"cursor":{}} => code:39
-		{"distinct":"big","key":"m"} => code:17419
+		{"distinct":"big","key":"m"} => distinct returns at most 3 MB
 		{"update":"big","updates":[` + many(40, func(int) string { return `{"q":{"m":"none"},"u":{"$set":{"x":1}}}` }) + `,{"q":{"_id":1},"u":{"m":1}}]} => code:39
 		{"update":"big","updates":[{"q":{"_id":1},"u":{"m":1}},` + many(40, func(int) string { return `{"q":{"m":"none"},"u":{"$set":{"x":1}}}` }) + `]} => code:39
 		{"count":"big","query":{"m":1}} => {n:0 ok`)
