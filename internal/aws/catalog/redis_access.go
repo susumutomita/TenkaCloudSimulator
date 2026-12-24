@@ -73,43 +73,63 @@ func redisAccessFrom(text string) (*redisAccess, error) {
 }
 
 // refuses returns the error of a command the user may not run, or "".
-func (a *redisAccess) refuses(c *redisCommand, args [][]byte) string {
+func (a *redisAccess) refuses(c *redisCommand, args [][]byte, over func() bool) string {
 	name := strings.ToLower(string(args[0]))
 	if !a.commands[name] {
 		return "NOPERM this user has no permissions to run the '" + name + "' command"
 	}
+	if a.all {
+		return ""
+	}
+	var allowed []func(string) bool
+	for _, pattern := range a.patterns {
+		allowed = append(allowed, redisMatcher(pattern, over))
+	}
 	for _, key := range c.keys(args) {
-		if !a.all && !slices.ContainsFunc(a.patterns, func(p string) bool { return redisMatch(p, string(key)) }) {
+		if !slices.ContainsFunc(allowed, func(matches func(string) bool) bool { return matches(string(key)) }) {
 			return "NOPERM No permissions to access a key"
 		}
 	}
 	return ""
 }
 
-// redisMatch is the glob matching of Redis: * ? [a-z] [^a] and \ before a
-// character. Only the last * is tried again, so the work is bounded by the
-// product of both lengths.
-func redisMatch(pattern, text string) bool {
-	star, from := -1, 0
-	p, t := 0, 0
-	for t < len(text) {
-		if p < len(pattern) && pattern[p] == '*' {
-			star, from = p, t
-			p++
-			continue
+// redisMatcher is the glob matching of Redis: * ? [a-z] [^a] and \ before a
+// character. Only the last * is tried again, so one text takes the product of
+// both lengths at most. The steps of all texts are counted together, and
+// nothing matches any more once over says that the time is up.
+func redisMatcher(pattern string, over func() bool) func(text string) bool {
+	steps := 0
+	return func(text string) bool {
+		if text == "" || pattern == "*" {
+			return pattern == text || pattern == "*"
 		}
-		if width, ok := redisMatchOne(pattern[p:], text[t]); ok {
-			p += width
-			t++
-			continue
+		star, from := -1, 0
+		p, t := 0, 0
+		for t < len(text) {
+			if p < len(pattern) && pattern[p] == '*' {
+				star, from = p, t
+				p++
+				continue
+			}
+			width, ok := redisMatchOne(pattern[p:], text[t])
+			if steps += width + 1; steps > 4096 {
+				if steps = 0; over() {
+					return false
+				}
+			}
+			if ok {
+				p += width
+				t++
+				continue
+			}
+			if star < 0 {
+				return false
+			}
+			from++
+			p, t = star+1, from
 		}
-		if star < 0 {
-			return false
-		}
-		from++
-		p, t = star+1, from
+		return strings.Trim(pattern[p:], "*") == ""
 	}
-	return strings.Trim(pattern[p:], "*") == ""
 }
 
 // redisMatchOne matches b with the first element of pattern and returns the
@@ -136,7 +156,7 @@ func redisMatchOne(pattern string, b byte) (int, bool) {
 			case pattern[i] == '\\' && i+1 < len(pattern):
 				i++
 				found = found || pattern[i] == b
-			case i+2 < len(pattern) && pattern[i+1] == '-' && pattern[i+2] != ']':
+			case i+2 < len(pattern) && pattern[i+1] == '-': // also when it ends in ], as in Redis
 				low, high := min(pattern[i], pattern[i+2]), max(pattern[i], pattern[i+2])
 				found = found || low <= b && b <= high
 				i += 2

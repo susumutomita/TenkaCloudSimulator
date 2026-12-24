@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -22,8 +23,10 @@ import (
 const (
 	redisMaxCommand = 1 << 20 // bytes of one command
 	redisMaxArgs    = 10_000
-	redisMaxQueued  = 1000    // commands between MULTI and EXEC
-	redisMaxPending = 4 << 20 // bytes of these commands
+	redisMaxQueued  = 1000    // commands between MULTI and EXEC, and watched keys
+	redisMaxKept    = 4 << 20 // bytes of both
+	redisPerItem    = 48      // bytes that each argument or key takes besides its text
+	redisMaxReply   = 64 << 20
 	redisDatabases  = 16
 )
 
@@ -35,6 +38,7 @@ type (
 	redisMap    []any // keys and values in turn
 	redisSet    []any
 	redisNone   struct{} // the null array
+	redisRaw    []byte   // written already
 	redisScores struct { // members with their scores
 		members [][]byte
 		scores  []float64
@@ -95,7 +99,11 @@ func (w *redisWriter) reply(v any) {
 		w.head('$', len(v))
 		line(v, "")
 	case []byte:
-		w.reply(string(v))
+		w.head('$', len(v))
+		_, _ = w.Write(v)
+		line("", "")
+	case redisRaw:
+		_, _ = w.Write(v)
 	case []any:
 		list('*', len(v), v)
 	case redisSet:
@@ -193,17 +201,19 @@ type redisSession struct {
 	name    string
 	db      int
 	queued  [][][]byte
-	pending int // bytes of queued
 	multi   bool
 	aborted bool
-	watched map[string]int64 // database and key to version, 0 for no key
+	watched map[redisKey]bool // whether the key existed
+	touched atomic.Bool       // a watched key was written
+	kept    int               // bytes of queued and watched
 	ended   bool
 }
 
-// serveRedis answers commands until the client leaves.
+// serve answers commands until the client leaves.
 func (end *redisEndpoint) serve(c *portClient) {
 	in := bufio.NewReaderSize(c, 16<<10)
 	s := &redisSession{redisEndpoint: end, c: c, out: &redisWriter{Writer: bufio.NewWriter(c)}, id: c.number}
+	defer s.unwatch()
 	for !s.ended {
 		args, err := redisCommandFrom(in)
 		if err != nil {
@@ -217,6 +227,7 @@ func (end *redisEndpoint) serve(c *portClient) {
 			continue
 		}
 		s.out.reply(s.answer(args))
+		s.c.holds(s.kept)
 		// A client that sent several commands at once reads after the last one.
 		if in.Buffered() == 0 && s.out.Flush() != nil {
 			return
@@ -229,92 +240,137 @@ func (end *redisEndpoint) serve(c *portClient) {
 func (s *redisSession) answer(args [][]byte) any {
 	name := strings.ToLower(string(args[0]))
 	command := redisCommands[name]
-	refuse := func(text string) any {
+	refuse := func(reply any) any {
 		s.aborted = s.multi
-		return redisError(text)
+		return reply
 	}
 	switch {
 	case command == nil:
-		return refuse(fmt.Sprintf("ERR unknown command '%.128s': the simulator does not serve it", args[0]))
-	case len(args) != command.arity && (command.arity > 0 || len(args) < -command.arity):
-		return refuse("ERR wrong number of arguments for '" + name + "' command")
+		return refuse(redisError(fmt.Sprintf("ERR unknown command '%.128s': the simulator does not serve it", args[0])))
+	case !command.takes(len(args)):
+		return refuse(redisArity(args))
 	case s.user == nil && !command.open:
 		return redisError("NOAUTH Authentication required.")
 	case s.user != nil && !s.user.until.IsZero() && time.Now().After(s.user.until):
 		s.ended = true
 		return redisError("ERR An IAM authenticated connection ends after 12 hours.")
-	case s.multi && command.alone:
-		return refuse("ERR Command not allowed inside a transaction")
+	case s.multi && command.open && name != "quit":
+		return refuse(redisError("ERR Command not allowed inside a transaction"))
+	case s.multi && command.outside != "":
+		return command.outside
 	case command.direct != nil:
 		return command.direct(s, args)
 	case !s.multi:
-		return s.run([][][]byte{args}, nil)[0]
+		return s.transact(func(t *redisTx) { t.answer(t.run(args)) })
 	}
+	kept := s.kept
 	for _, arg := range args {
-		s.pending += len(arg)
+		kept += len(arg) + redisPerItem
 	}
-	if len(s.queued) == redisMaxQueued || s.pending > redisMaxPending {
-		return refuse("ERR The simulator queues at most 1000 commands and 4 MB.")
+	if len(s.queued) == redisMaxQueued || kept > redisMaxKept || !s.c.holds(kept) {
+		return refuse(redisError("ERR The simulator queues at most 1000 commands and 4 MB."))
 	}
-	s.queued = append(s.queued, args)
+	if refusal := s.permits(args); refusal != nil {
+		return refuse(refusal)
+	}
+	s.queued, s.kept = append(s.queued, args), kept
 	return redisStatus("QUEUED")
 }
 
-// run executes commands in one transaction. Each reply is the command's own
-// answer or refusal; when the store fails nothing is kept and all replies say so.
-func (s *redisSession) run(commands [][][]byte, unless func(*redisTx) bool) []any {
-	failed := func(text string) []any {
-		return slices.Repeat([]any{redisError(text)}, len(commands))
+// permits returns the refusal of a command that the session may not run now, or nil.
+func (s *redisSession) permits(args [][]byte) (refusal any) {
+	if failed, bad := s.transact(func(t *redisTx) { refusal = t.refuses(args) }).(redisError); bad {
+		return failed
 	}
+	return refusal
+}
+
+// transact answers with what run answers in one transaction. When the store
+// fails or a limit ends the transaction, nothing is kept and the reply says so.
+func (s *redisSession) transact(run func(*redisTx)) any {
 	// Both checks read the store, so they come before the transaction.
 	if refusal := s.refused(s.user); refusal != nil {
 		s.ended = true
-		return failed(string(refusal.(redisError)))
+		return refusal
 	}
-	var replies []any
-	err := s.c.e.owned(s.cache, func(tx *sql.Tx, cache row) error {
+	db := s.db
+	var written bytes.Buffer
+	err := s.c.owned(s.cache, func(tx *sql.Tx, cache row) error {
 		access, err := s.user.access(tx, cache)
 		if err != nil {
 			return err
 		}
-		t := &redisTx{redisSession: s, tx: tx, now: s.c.e.cfg.Now().UnixMilli()}
-		if unless != nil && unless(t) {
-			return t.err
-		}
-		for _, args := range commands {
-			command := redisCommands[strings.ToLower(string(args[0]))]
-			if refusal := access.refuses(command, args); refusal != "" {
-				replies = append(replies, redisError(refusal))
-				continue
-			}
-			if s.cluster && !redisOneSlot(command.keys(args)) {
-				replies = append(replies, redisError("CROSSSLOT Keys in request don't hash to the same slot"))
-				continue
-			}
-			replies = append(replies, command.run(t, args))
-			if t.err != nil {
-				return t.err
-			}
-		}
-		return nil
+		t := &redisTx{redisSession: s, tx: tx, now: s.c.e.cfg.Now().UnixMilli(), access: access,
+			written: &written, writer: &redisWriter{Writer: bufio.NewWriter(&written), resp3: s.out.resp3}}
+		run(t)
+		_ = t.writer.Flush() // the head of an EXEC without commands
+		return t.err
 	})
+	if err == nil {
+		return redisRaw(written.Bytes())
+	}
+	s.db = db
 	switch {
 	case errors.Is(err, errPortGone) || errors.Is(err, errRedisUser):
 		s.ended = true
-		return failed("NOAUTH " + err.Error())
-	case errors.Is(err, errRedisWork):
-		return failed("ERR " + err.Error())
+		return redisError("NOAUTH " + err.Error())
+	case errors.Is(err, errRedisLimit):
+		return redisError("ERR " + err.Error())
 	}
-	if err != nil {
-		return failed("ERR The simulator could not use its store; nothing was changed.")
-	}
-	return replies
+	return redisError("ERR The simulator could not use its store; nothing was changed.")
 }
 
 var (
-	errRedisUser = errors.New("the user may not use this cache")
-	errRedisWork = fmt.Errorf("a command or EXEC reads and writes at most %d MB of values in the simulator; nothing was changed", redisMaxWork>>20)
+	errRedisUser  = errors.New("the user may not use this cache")
+	errRedisLimit = errors.New("nothing was changed: in the simulator, a command or EXEC")
+	errRedisWork  = fmt.Errorf("%w reads and writes at most %d MB of values", errRedisLimit, redisMaxWork>>20)
+	errRedisTime  = fmt.Errorf("%w takes at most %d seconds", errRedisLimit, portTransaction/time.Second)
+	errRedisReply = fmt.Errorf("%w replies with at most %d MB, and the replies that clients have not read with at most %d MB", errRedisLimit, redisMaxReply>>20, portMaxHeld>>20)
 )
+
+// answer writes a reply. All replies of a transaction have to fit before
+// anything is committed, so that a client never gets half an answer.
+func (t *redisTx) answer(v any) {
+	t.writer.reply(v)
+	_ = t.writer.Flush()
+	if n := t.written.Len(); n > redisMaxReply || !t.c.holds(t.kept+n) {
+		t.fail(errRedisReply)
+	}
+}
+
+// refuses returns the error of a command that the user or the cluster mode
+// does not allow, or nil.
+func (t *redisTx) refuses(args [][]byte) any {
+	command := redisCommands[strings.ToLower(string(args[0]))]
+	if refusal := t.access.refuses(command, args, t.over); refusal != "" {
+		return redisError(refusal)
+	}
+	if t.cluster && !redisOneSlot(command.keys(args)) {
+		return redisCrossSlot
+	}
+	return nil
+}
+
+// run answers one command. What a command changed before it was refused is
+// undone, because EXEC keeps what the other commands did.
+func (t *redisTx) run(args [][]byte) any {
+	if refusal := t.refuses(args); refusal != nil {
+		return refusal
+	}
+	command := redisCommands[strings.ToLower(string(args[0]))]
+	if !slices.Contains(command.categories, "write") {
+		return command.run(t, args)
+	}
+	before := t.usage
+	t.exec("SAVEPOINT command")
+	reply := command.run(t, args)
+	if _, refused := reply.(redisError); refused {
+		t.exec("ROLLBACK TO command")
+		t.usage = before
+	}
+	t.exec("RELEASE command")
+	return reply
+}
 
 // refused checks the credential of a user again and whether it may connect.
 func (s *redisSession) refused(user *redisUser) any {
@@ -338,7 +394,7 @@ func (s *redisSession) signInAs(user, password string) any {
 	if refusal := s.refused(admitted); refusal != nil {
 		return refusal
 	}
-	if err := s.c.e.owned(s.cache, func(tx *sql.Tx, cache row) error {
+	if err := s.c.owned(s.cache, func(tx *sql.Tx, cache row) error {
 		_, err := admitted.access(tx, cache)
 		return err
 	}); err != nil {
@@ -366,13 +422,13 @@ func redisHello(s *redisSession, args [][]byte) any {
 		protocol = 3
 	}
 	if len(args) > 1 {
-		version, err := strconv.ParseInt(string(args[1]), 10, 64)
-		if err != nil || version != 2 && version != 3 {
+		version, ok := redisInt(args[1])
+		if !ok || version != 2 && version != 3 {
 			return redisError("NOPROTO unsupported protocol version")
 		}
 		protocol = version
 	}
-	name, named := "", false
+	name, named := []byte{}, false
 	for i := 2; i < len(args); i++ {
 		switch option := strings.ToLower(string(args[i])); {
 		case option == "auth" && i+2 < len(args):
@@ -381,7 +437,7 @@ func redisHello(s *redisSession, args [][]byte) any {
 			}
 			i += 2
 		case option == "setname" && i+1 < len(args):
-			name, named = string(args[i+1]), true
+			name, named = args[i+1], true
 			i++
 		default:
 			return redisError("ERR Syntax error in HELLO option '" + option + "'")
@@ -391,10 +447,23 @@ func redisHello(s *redisSession, args [][]byte) any {
 		return redisError("NOAUTH HELLO must be called with the client already authenticated, otherwise the HELLO <proto> AUTH <user> <pass> option can be used to authenticate the client and select the RESP protocol version at the same time")
 	}
 	if named {
-		s.name = name
+		if refusal := s.rename(name); refusal != nil {
+			return refusal
+		}
 	}
 	s.out.resp3 = protocol == 3
 	return redisMap{"server", s.engine, "version", s.version, "proto", protocol, "id", s.id, "mode", s.mode(), "role", "master", "modules", []any{}}
+}
+
+func (s *redisSession) rename(name []byte) any {
+	if len(name) > 1024 {
+		return redisError("ERR The simulator keeps client names of at most 1024 bytes.")
+	}
+	if slices.ContainsFunc(name, func(b byte) bool { return b < '!' || b > '~' }) {
+		return redisError("ERR Client names cannot contain spaces, newlines or special characters.")
+	}
+	s.name = string(name)
+	return nil
 }
 
 func (s *redisSession) mode() string {
@@ -414,57 +483,81 @@ func redisMulti(t *redisTx, _ [][]byte) any {
 	return redisOK
 }
 
-func (s *redisSession) endMulti() (queued [][][]byte, watched map[string]int64, aborted bool) {
-	queued, watched, aborted = s.queued, s.watched, s.aborted
-	s.queued, s.pending, s.watched, s.multi, s.aborted = nil, 0, nil, false, false
-	return
+// endMulti forgets the queued commands and the watched keys.
+func (s *redisSession) endMulti() {
+	s.queued, s.multi, s.aborted = nil, false, false
+	s.unwatch()
+	s.kept = 0
 }
 
-func redisDiscard(s *redisSession, _ [][]byte) any {
+func redisDiscard(s *redisSession, args [][]byte) any {
 	if !s.multi {
 		return redisError("ERR DISCARD without MULTI")
+	}
+	if refusal := s.permits(args); refusal != nil {
+		s.aborted = true
+		return refusal
 	}
 	s.endMulti()
 	return redisOK
 }
 
-func redisExec(s *redisSession, _ [][]byte) any {
+func redisExec(s *redisSession, args [][]byte) any {
 	if !s.multi {
 		return redisError("ERR EXEC without MULTI")
 	}
-	queued, watched, aborted := s.endMulti()
-	if aborted {
+	defer s.endMulti()
+	var keys [][]byte
+	for _, queued := range s.queued {
+		keys = append(keys, redisCommands[strings.ToLower(string(queued[0]))].keys(queued)...)
+	}
+	if s.cluster && !redisOneSlot(keys) {
+		return redisCrossSlot
+	}
+	if s.aborted {
 		return redisError("EXECABORT Transaction discarded because of previous errors.")
 	}
-	changed := false
-	replies := s.run(queued, func(t *redisTx) bool {
-		for key, version := range watched {
-			changed = changed || t.stamp(key) != version
+	s.multi = false
+	return s.transact(func(t *redisTx) {
+		if refusal, refused := t.refuses(args).(redisError); refused {
+			t.answer("EXECABORT Transaction discarded because of: " + refusal)
+			return
 		}
-		return changed
+		changed := s.touched.Load()
+		for key, existed := range s.watched {
+			changed = changed || existed && t.look(key) == nil // it expired
+		}
+		if changed {
+			t.answer(redisNone{})
+			return
+		}
+		t.writer.head('*', len(s.queued))
+		for _, queued := range s.queued {
+			if t.over() {
+				return
+			}
+			t.answer(t.run(queued))
+		}
 	})
-	if changed {
-		return redisNone{}
-	}
-	return replies
 }
 
 func redisUnwatch(s *redisTx, _ [][]byte) any {
-	s.watched = nil
+	s.unwatch()
+	s.kept = 0
 	return redisOK
 }
 
 func redisSelect(s *redisTx, args [][]byte) any {
-	n, err := strconv.Atoi(string(args[1]))
+	n, ok := redisInt(args[1])
 	switch {
-	case err != nil:
-		return redisError("ERR invalid DB index")
+	case !ok:
+		return redisNotInteger
 	case s.cluster && n != 0:
 		return redisError("ERR SELECT is not allowed in cluster mode")
 	case n < 0 || n >= redisDatabases:
 		return redisError("ERR DB index is out of range")
 	}
-	s.db = n
+	s.db = int(n)
 	return redisOK
 }
 
@@ -472,14 +565,12 @@ func redisClient(s *redisTx, args [][]byte) any {
 	switch sub := strings.ToLower(string(args[1])); {
 	case sub == "id" && len(args) == 2:
 		return s.id
+	case sub == "getname" && len(args) == 2 && s.name == "":
+		return nil
 	case sub == "getname" && len(args) == 2:
 		return s.name
 	case sub == "setname" && len(args) == 3:
-		if slices.ContainsFunc(args[2], func(b byte) bool { return b < '!' || b > '~' }) {
-			return redisError("ERR Client names cannot contain spaces, newlines or special characters.")
-		}
-		s.name = string(args[2])
-		return redisOK
+		return redisOr(s.rename(args[2]), redisOK)
 	case sub == "setinfo" && len(args) == 4:
 		return redisOK // the library's name, which nothing shows
 	}
@@ -534,7 +625,10 @@ func redisACL(s *redisTx, args [][]byte) any {
 	return redisError("ERR the simulator serves ACL WHOAMI only")
 }
 
-const redisSlots = 16384
+const (
+	redisSlots     = 16384
+	redisCrossSlot = redisError("CROSSSLOT Keys in request don't hash to the same slot")
+)
 
 // redisSlot is the CRC-16/XMODEM of the key, or of its hash tag, modulo the slots.
 func redisSlot(key []byte) int {
@@ -558,10 +652,13 @@ func redisSlot(key []byte) int {
 }
 
 func redisOneSlot(keys [][]byte) bool {
+	first := -1
 	for _, key := range keys {
-		if redisSlot(key) != redisSlot(keys[0]) {
+		slot := redisSlot(key)
+		if first >= 0 && slot != first {
 			return false
 		}
+		first = slot
 	}
 	return true
 }

@@ -81,21 +81,21 @@ func redisCollections(add func(string, int, [3]int, string, func(*redisTx, [][]b
 		return redisOr(t.put(a[1], v), redisOK)
 	}))
 	add("lindex", 3, one, "read list slow", of("list", func(_ *redisTx, v *redisValue, a [][]byte) any {
-		i, err := strconv.Atoi(string(a[2]))
-		if err != nil {
+		i, ok := redisInt(a[2])
+		if !ok {
 			return redisNotInteger
 		}
 		if i < 0 {
-			i += len(v.list)
+			i += int64(len(v.list))
 		}
-		if i < 0 || i >= len(v.list) {
+		if i < 0 || i >= int64(len(v.list)) {
 			return nil
 		}
 		return v.list[i]
 	}))
 	add("lrem", 4, one, "write list slow", of("list", func(t *redisTx, v *redisValue, a [][]byte) any {
-		count, err := strconv.ParseInt(string(a[2]), 10, 32)
-		if err != nil {
+		count, ok := redisInt(a[2])
+		if !ok || count == math.MinInt64 {
 			return redisNotInteger
 		}
 		if count < 0 {
@@ -195,8 +195,8 @@ func redisCollections(add func(string, int, [3]int, string, func(*redisTx, [][]b
 	add("hexists", 3, one, "read hash fast", of("hash", holds))
 	add("hdel", -3, one, "write hash fast", of("hash", drop))
 	add("hincrby", 4, one, "write hash fast", of("hash", func(t *redisTx, v *redisValue, a [][]byte) any {
-		by, err := strconv.ParseInt(string(a[3]), 10, 64)
-		if err != nil {
+		by, ok := redisInt(a[3])
+		if !ok {
 			return redisNotInteger
 		}
 		sum, refusal := redisSum(v.hash[string(a[2])], by, "ERR hash value is not an integer")
@@ -224,7 +224,7 @@ func redisCollections(add func(string, int, [3]int, string, func(*redisTx, [][]b
 
 	// A collection is small enough to be answered in one step.
 	steps := func(kind string, items func(*redisValue, func(string) bool) []any) func(*redisTx, [][]byte) any {
-		return of(kind, func(_ *redisTx, v *redisValue, a [][]byte) any {
+		return of(kind, func(t *redisTx, v *redisValue, a [][]byte) any {
 			pattern := "*"
 			for i := 3; i < len(a); i += 2 {
 				option := strings.ToLower(string(a[i]))
@@ -233,12 +233,16 @@ func redisCollections(add func(string, int, [3]int, string, func(*redisTx, [][]b
 				}
 				if option == "match" {
 					pattern = string(a[i+1])
+				} else if n, ok := redisInt(a[i+1]); !ok {
+					return redisNotInteger
+				} else if n < 1 {
+					return redisSyntax
 				}
 			}
 			if string(a[2]) != "0" {
 				return redisError("ERR invalid cursor")
 			}
-			return []any{"0", items(v, func(name string) bool { return redisMatch(pattern, name) })}
+			return []any{"0", items(v, redisMatcher(pattern, t.over))}
 		})
 	}
 	chosen := func(v *redisValue, match func(string) bool) *redisValue {
@@ -348,11 +352,11 @@ func redisPopCount(a [][]byte) (int, any) {
 	if len(a) == 2 {
 		return 1, nil
 	}
-	n, err := strconv.ParseInt(string(a[2]), 10, 32)
-	if err != nil || n < 0 || len(a) > 3 {
+	n, ok := redisInt(a[2])
+	if !ok || n < 0 || len(a) > 3 {
 		return 0, redisError("ERR value is out of range, must be positive")
 	}
-	return int(n), nil
+	return int(min(n, math.MaxInt32)), nil // no value has as many elements
 }
 
 type redisRanked struct {
@@ -401,7 +405,7 @@ func redisBetween(low, high []byte) (func(float64) bool, any) {
 
 // scoreRange answers ZRANGE and the commands that it replaced.
 func (v *redisValue) scoreRange(a [][]byte, byScore, reverse bool) any {
-	scores, limited, offset, count := false, false, 0, -1
+	scores, limited, offset, count := false, false, int64(0), int64(-1)
 	modern := strings.EqualFold(string(a[0]), "zrange")
 	for i := 4; i < len(a); i++ {
 		switch option := strings.ToLower(string(a[i])); {
@@ -412,13 +416,13 @@ func (v *redisValue) scoreRange(a [][]byte, byScore, reverse bool) any {
 		case option == "rev" && modern:
 			reverse = true
 		case option == "limit" && i+2 < len(a):
-			var err, err2 error
-			offset, err = strconv.Atoi(string(a[i+1]))
-			count, err2 = strconv.Atoi(string(a[i+2]))
-			if err != nil || err2 != nil {
+			var ok, ok2 bool
+			offset, ok = redisInt(a[i+1])
+			count, ok2 = redisInt(a[i+2])
+			if !ok || !ok2 {
 				return redisNotInteger
 			}
-			limited = true
+			limited = count != -1 // which is no limit, and Redis takes it as none
 			i += 2
 		default:
 			return redisSyntax
@@ -442,11 +446,11 @@ func (v *redisValue) scoreRange(a [][]byte, byScore, reverse bool) any {
 		}
 		ranked = slices.DeleteFunc(ranked, func(m redisRanked) bool { return !within(m.score) })
 		if offset < 0 {
-			offset = len(ranked)
+			offset = int64(len(ranked))
 		}
-		ranked = ranked[min(offset, len(ranked)):]
+		ranked = ranked[min(offset, int64(len(ranked))):]
 		if count >= 0 {
-			ranked = ranked[:min(count, len(ranked))]
+			ranked = ranked[:min(count, int64(len(ranked)))]
 		}
 	} else {
 		from, to, refusal := redisRange(a[2], a[3], len(ranked))
