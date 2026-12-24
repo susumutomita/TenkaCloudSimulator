@@ -48039,7 +48039,7 @@
       "format": "esm"
     },
     "src/keyspaces-schema.jsx": {
-      "bytes": 11542,
+      "bytes": 11573,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -63423,7 +63423,7 @@
           "bytesInOutput": 2902
         },
         "src/keyspaces-schema.jsx": {
-          "bytesInOutput": 8574
+          "bytesInOutput": 8623
         },
         "src/keyspaces-schema.mjs": {
           "bytesInOutput": 1808
@@ -64167,7 +64167,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5412896
+      "bytes": 5412945
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
