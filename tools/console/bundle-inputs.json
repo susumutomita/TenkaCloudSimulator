@@ -44593,7 +44593,7 @@
       "format": "esm"
     },
     "src/elasticache-caches.mjs": {
-      "bytes": 5075,
+      "bytes": 5572,
       "imports": [
         {
           "path": "src/catalog-query.mjs",
@@ -44604,7 +44604,7 @@
       "format": "esm"
     },
     "src/elasticache-caches.jsx": {
-      "bytes": 4251,
+      "bytes": 4477,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -44665,12 +44665,12 @@
       "format": "esm"
     },
     "src/memorydb-clusters.mjs": {
-      "bytes": 4215,
+      "bytes": 4293,
       "imports": [],
       "format": "esm"
     },
     "src/memorydb-clusters.jsx": {
-      "bytes": 6842,
+      "bytes": 7162,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -63355,16 +63355,16 @@
           "bytesInOutput": 2723
         },
         "src/elasticache-caches.jsx": {
-          "bytesInOutput": 3922
+          "bytesInOutput": 4273
         },
         "src/elasticache-caches.mjs": {
-          "bytesInOutput": 2224
+          "bytesInOutput": 2482
         },
         "src/memorydb-clusters.jsx": {
-          "bytesInOutput": 5213
+          "bytesInOutput": 5621
         },
         "src/memorydb-clusters.mjs": {
-          "bytesInOutput": 2012
+          "bytesInOutput": 2096
         },
         "src/cloudsearch-domain.jsx": {
           "bytesInOutput": 6119
@@ -64387,7 +64387,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5426548
+      "bytes": 5427649
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

@@ -475,6 +475,10 @@ type Service struct {
 	Preflight func(*request) error
 	// Questions are local paths that answer what the service would do.
 	Questions []Question
+	// Ports lists the endpoints of the service that accept clients now over a
+	// protocol other than HTTP. Damaged rows are left out; an error means that
+	// the store could not be read.
+	Ports func(*Engine, *binding) ([]portTarget, error)
 	// AccountMembers are input members that name the owning account (for
 	// example registryId or CatalogId); when supplied they must equal it.
 	AccountMembers []string

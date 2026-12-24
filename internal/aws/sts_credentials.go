@@ -208,19 +208,29 @@ func (a *STSAuthority) AuthenticateMQTT(r *http.Request) (*http.Request, SDKIden
 	if err := verifyMQTTSignature(r, signature, query, session.credentials.SecretAccessKey, now); err != nil {
 		return nil, SDKIdentity{}, err
 	}
-	live := func(ctx context.Context) (context.Context, error) { return ctx, nil }
-	if signature.key != "TCSIMOPERATOR" {
-		caller := ssmSessionCaller{authority: a, key: signature.key, identity: session.identity}
-		live = func(ctx context.Context) (context.Context, error) {
+	ctx, err := a.live(r.Context(), signature.key, session.identity)
+	if err != nil {
+		return nil, SDKIdentity{}, err
+	}
+	return r.Clone(ctx), session.identity, nil
+}
+
+// live returns the context of a connection that a verified key opened. It
+// carries the check that repeats expiry, role generation and policy.
+func (a *STSAuthority) live(ctx context.Context, key string, identity SDKIdentity) (context.Context, error) {
+	check := func(ctx context.Context) (context.Context, error) { return ctx, nil }
+	if key != "TCSIMOPERATOR" {
+		caller := ssmSessionCaller{authority: a, key: key, identity: identity}
+		check = func(ctx context.Context) (context.Context, error) {
 			policy, err := caller.snapshot(ctx)
 			return context.WithValue(ctx, sdkPolicyContextKey{}, policy), err
 		}
 	}
-	ctx, err := live(context.WithValue(r.Context(), sdkIdentityContextKey{}, session.identity))
+	ctx, err := check(context.WithValue(ctx, sdkIdentityContextKey{}, identity))
 	if err != nil {
-		return nil, SDKIdentity{}, err
+		return nil, err
 	}
-	return r.Clone(provider.WithLiveCredential(ctx, live)), session.identity, nil
+	return provider.WithLiveCredential(ctx, check), nil
 }
 
 // Authenticate verifies a header-signed native request, then binds its immutable

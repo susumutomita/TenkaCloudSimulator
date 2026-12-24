@@ -188,6 +188,8 @@ type Config struct {
 	// PublicCNAME returns the target of the CNAME record that the public hosted
 	// zones of the simulator hold for a name, or "" when they hold none.
 	PublicCNAME func(ctx context.Context, tx *sql.Tx, name string) (string, error)
+	// Ports is the trusted composition of the TCP ports on 127.0.0.1; nil opens none.
+	Ports *LocalPorts
 	// AuroraSecret reads a Secrets Manager secret for the RDS Data API.
 	AuroraSecret AuroraSecret
 	// KMSKey resolves a customer managed key by key ID or key ARN in the native
@@ -435,6 +437,9 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 	}
 	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}, omicsJobs: make(chan struct{}, omicsJobsAtOnce), ecsWake: make(chan struct{}, 1), rekDecoding: make(chan struct{}, 1), ampRuling: make(chan struct{}, 1), largeBodies: make(chan struct{}, largeBodiesAtOnce), appRunnerRequests: make(chan struct{}, appRunnerRequestsAtOnce)}
+	if _, err := db.Exec(portSchema + ";" + redisSchema); err != nil {
+		return nil, err
+	}
 	seen := map[string]bool{}
 	for _, spec := range services {
 		if spec != nil && spec.Model == "cloudtrail" {

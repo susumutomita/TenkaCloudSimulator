@@ -499,6 +499,10 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	if *battleRuntime != "" {
 		handler, closeState, err = newBattleServer(ctx, *battleRuntime, "http://"+l.Addr().String(), *statePath, options, ownedClock)
 	} else if !*unsafe && !*remote {
+		if options.LocalPorts, err = catalog.NewLocalPorts(); err != nil {
+			_ = l.Close()
+			return err
+		}
 		handler, closeState, err = server.NewAuthenticatedStandaloneOnListener(*statePath, options, l.Addr())
 	} else {
 		handler, closeState, err = server.NewWithProviders(*statePath, options)
@@ -524,11 +528,13 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			_ = l.Close()
 			return err
 		}
-		handler, err = server.NewAccessWithRoutes(handler, token, *remote, routes)
+		access, err := server.NewAccessWithRoutes(handler, token, *remote, routes)
 		if err != nil {
 			_ = l.Close()
 			return err
 		}
+		handler = access
+		options.LocalPorts.Admit(access.PortIdentities())
 		routes.ServeOwned(handler, token)
 		if *profileDir != "" {
 			wrapped, cleanup, err := localSDKListener(l, *profileDir, token, routes)

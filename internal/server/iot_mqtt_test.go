@@ -76,15 +76,20 @@ func presignMQTT(srv *httptest.Server, id, secret string) (query, signature stri
 	now := time.Now().UTC().Format("20060102T150405Z")
 	scope := now[:8] + "/us-east-1/iotdevicegateway/aws4_request"
 	query = "X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=" + id + "%2F" + url.QueryEscape(scope) + "&X-Amz-Date=" + now + "&X-Amz-SignedHeaders=host"
+	return query, signCanonical(secret, now, scope, "GET\n/mqtt\n"+query+"\nhost:"+srv.Listener.Addr().String()+"\n\nhost\n")
+}
+
+// signCanonical signs a canonical request, given without the hash of its empty
+// body, as a client does.
+func signCanonical(secret, now, scope, canonical string) string {
 	hash := func(text string) string { sum := sha256.Sum256([]byte(text)); return hex.EncodeToString(sum[:]) }
 	key := []byte("AWS4" + secret)
-	request := hash("GET\n/mqtt\n" + query + "\nhost:" + srv.Listener.Addr().String() + "\n\nhost\n" + hash(""))
-	for _, part := range append(strings.Split(scope, "/"), "AWS4-HMAC-SHA256\n"+now+"\n"+scope+"\n"+request) {
+	for _, part := range append(strings.Split(scope, "/"), "AWS4-HMAC-SHA256\n"+now+"\n"+scope+"\n"+hash(canonical+hash(""))) {
 		mac := hmac.New(sha256.New, key)
 		mac.Write([]byte(part))
 		key = mac.Sum(nil)
 	}
-	return query, hex.EncodeToString(key)
+	return hex.EncodeToString(key)
 }
 
 // A signed client receives what the Publish operation and another client

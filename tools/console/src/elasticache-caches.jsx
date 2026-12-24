@@ -31,16 +31,16 @@ export default function ElastiCacheCaches({region, request}) {
   const {t} = useLocale();
   const text = {
     clusters: [t('Cache clusters', 'キャッシュクラスター'), t('No cache clusters in this Region', 'このリージョンにキャッシュクラスターはありません'),
-      [t('Engine', 'エンジン'), t('Node type', 'ノードタイプ'), t('Nodes', 'ノード数')]],
+      [t('Engine', 'エンジン'), t('Node type', 'ノードタイプ'), t('Nodes', 'ノード数'), t('Endpoint', 'エンドポイント')]],
     groups: [t('Replication groups', 'レプリケーショングループ'), t('No replication groups in this Region', 'このリージョンにレプリケーショングループはありません'),
-      [t('Engine', 'エンジン'), t('Node type', 'ノードタイプ'), t('Description', '説明')]],
+      [t('Engine', 'エンジン'), t('Node type', 'ノードタイプ'), t('Description', '説明'), t('Endpoint', 'エンドポイント')]],
     snapshots: [t('Snapshots', 'スナップショット'), t('No snapshots in this Region', 'このリージョンにスナップショットはありません'),
       [t('Source cluster', '取得元クラスター'), t('Source replication group', '取得元レプリケーショングループ'), t('Engine', 'エンジン')]],
   };
   return <Container header={<Header variant="h2">{t('Cache lifecycle', 'キャッシュのライフサイクル')}</Header>}>
     <SpaceBetween size="l">
-      <Box>{t('Status is evaluated by the simulator clock on every read: creating, modifying and snapshotting each last 3 seconds. No cache engine runs, no endpoint is served, and a snapshot holds configuration only.',
-        '状態は読み取りのたびにシミュレーターの時計で評価されます。creating、modifying、snapshotting はそれぞれ 3 秒間です。キャッシュエンジンは動作せず、エンドポイントは提供されず、スナップショットが保持するのは設定のみです。')}</Box>
+      <Box>{t('Status is evaluated by the simulator clock on every read: creating, modifying and snapshotting each last 3 seconds. Redis clients on this computer connect to an endpoint with a simulator access token as the password. A snapshot holds configuration only.',
+        '状態は読み取りのたびにシミュレーターの時計で評価されます。creating、modifying、snapshotting はそれぞれ 3 秒間です。このコンピューターの Redis クライアントは、シミュレーターのアクセストークンをパスワードにしてエンドポイントに接続できます。スナップショットが保持するのは設定のみです。')}</Box>
       {sections.map(section => <Section key={section.id} section={section} region={region} request={request}
         title={text[section.id][0]} empty={text[section.id][1]} labels={text[section.id][2]}/>)}
     </SpaceBetween>
