@@ -53,6 +53,10 @@ type ProviderConfig struct {
 	// Application Discovery exercise collector watches; empty runs none.
 	DiscoveryCloudMapService string
 
+	// LocalPorts opens TCP ports on 127.0.0.1 for the protocols that are not
+	// HTTP, once its owner admits the identities; nil opens none.
+	LocalPorts *catalog.LocalPorts
+
 	FirehoseS3Delivery bool
 	configureInstances func(*sql.DB, *aws.StackStore) error
 	closeInstances     func() error

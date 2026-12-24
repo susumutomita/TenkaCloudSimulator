@@ -322,6 +322,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.InspectorVulnerabilities = options.InspectorVulnerabilities
 	catalogConfig.InspectorFunctions = aws.LocalInspectorFunctions
 	catalogConfig.ChatbotWorkspaces = options.ChatbotWorkspaces
+	catalogConfig.Ports = options.LocalPorts
 	catalogConfig.AppFabric = options.AppFabric
 	catalogConfig.DiscoveryCloudMapService = options.DiscoveryCloudMapService
 	catalogConfig.AppFabricS3 = aws.LocalB2BIObjects()
@@ -441,6 +442,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	mux.Handle("/_simulator/v1/location/", locationEventInspection(catalogEngine))
 	mux.Handle(budgetNoticesPath, budgetNotices(catalogEngine))
 	mux.Handle(dlmSchedulePath, dlmSchedules(catalogEngine))
+	mux.Handle(localPortsPath, localPorts(catalogEngine))
+	mux.Handle(localPortsAuthorityPath, localPorts(catalogEngine))
 	mux.Handle(storageGatewayActivationPath, storageGatewayActivation(catalogEngine))
 	controls := operatorControls(catalogEngine)
 	for path, control := range controls {
@@ -557,7 +560,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 			return
 		}
 		ecrSettingsRequest := ecrSettings != nil && r.URL.Path == ecrTagMutabilityPath
-		if strings.HasPrefix(r.URL.Path, "/_simulator/v1/") && !ecrSettingsRequest && r.URL.Path != "/_simulator/v1/capabilities" && r.URL.Path != catalogDescriptorsPath && r.URL.Path != gcpCatalogDescriptorsPath && r.URL.Path != azureCatalogDescriptorsPath && r.URL.Path != budgetNoticesPath && r.URL.Path != dlmSchedulePath && controls[r.URL.Path] == nil && r.URL.Path != storageGatewayActivationPath && !strings.HasPrefix(r.URL.Path, catalog.DiscoveryExportPath) && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/ses/sink/") && !strings.HasPrefix(r.URL.Path, chatbotSinkPrefix) && !strings.HasPrefix(r.URL.Path, pushSinkPrefix) && !strings.HasPrefix(r.URL.Path, socialSinkPrefix) && !strings.HasPrefix(r.URL.Path, smsSinkPrefix) && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/events/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/location/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/iam/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/lambda/") && !(options.battleCapabilities != nil && strings.HasPrefix(r.URL.Path, "/_simulator/v1/battle-capabilities/")) && !(options.terminalSessions != nil && (r.URL.Path == "/_simulator/v1/terminal-control" || r.URL.Path == "/_simulator/v1/terminal-readiness" || strings.HasPrefix(r.URL.Path, "/_simulator/v1/terminal-channel/"))) {
+		if strings.HasPrefix(r.URL.Path, "/_simulator/v1/") && !ecrSettingsRequest && r.URL.Path != "/_simulator/v1/capabilities" && r.URL.Path != catalogDescriptorsPath && r.URL.Path != gcpCatalogDescriptorsPath && r.URL.Path != azureCatalogDescriptorsPath && r.URL.Path != budgetNoticesPath && r.URL.Path != dlmSchedulePath && r.URL.Path != localPortsPath && r.URL.Path != localPortsAuthorityPath && controls[r.URL.Path] == nil && r.URL.Path != storageGatewayActivationPath && !strings.HasPrefix(r.URL.Path, catalog.DiscoveryExportPath) && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/ses/sink/") && !strings.HasPrefix(r.URL.Path, chatbotSinkPrefix) && !strings.HasPrefix(r.URL.Path, pushSinkPrefix) && !strings.HasPrefix(r.URL.Path, socialSinkPrefix) && !strings.HasPrefix(r.URL.Path, smsSinkPrefix) && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/events/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/location/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/iam/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/lambda/") && !(options.battleCapabilities != nil && strings.HasPrefix(r.URL.Path, "/_simulator/v1/battle-capabilities/")) && !(options.terminalSessions != nil && (r.URL.Path == "/_simulator/v1/terminal-control" || r.URL.Path == "/_simulator/v1/terminal-readiness" || strings.HasPrefix(r.URL.Path, "/_simulator/v1/terminal-channel/"))) {
 			http.NotFound(w, r)
 			return
 		}
@@ -600,6 +603,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	go func() { defer close(sageMakerDone); catalogEngine.RunSageMaker(healthContext) }()
 	discoveryDone := make(chan struct{})
 	go func() { defer close(discoveryDone); catalogEngine.RunDiscoveryCollector(healthContext) }()
+	portsDone := make(chan struct{})
+	go func() { defer close(portsDone); catalogEngine.RunPorts(healthContext) }()
 	mediaConvertDone := make(chan struct{})
 	go func() { defer close(mediaConvertDone); catalogEngine.RunMediaConvert(healthContext) }()
 	pipesDone := make(chan struct{})
@@ -642,6 +647,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		<-lifecycleDone
 		<-sageMakerDone
 		<-discoveryDone
+		<-portsDone
 		<-mediaConvertDone
 		<-pipesDone
 		<-lakeDone

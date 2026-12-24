@@ -108,12 +108,16 @@ func (a *Access) browserIdentity(token string) (string, bool) {
 // withLiveIdentity lets a connection that outlives r check again that the
 // token still names the identity it was opened with.
 func withLiveIdentity(r *http.Request, identify func(string) (string, bool), token, principal string) *http.Request {
-	return r.WithContext(provider.WithLiveCredential(r.Context(), func(ctx context.Context) (context.Context, error) {
+	return r.WithContext(liveIdentity(r.Context(), identify, token, principal))
+}
+
+func liveIdentity(ctx context.Context, identify func(string) (string, bool), token, principal string) context.Context {
+	return provider.WithLiveCredential(ctx, func(ctx context.Context) (context.Context, error) {
 		if current, ok := identify(token); !ok || current != principal {
 			return nil, errors.New("the access token expired or was revoked")
 		}
 		return ctx, nil
-	}))
+	})
 }
 func (a *Access) browserCookie(r *http.Request, token string, expires time.Time) *http.Cookie {
 	return &http.Cookie{Name: a.cookie, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil, Expires: expires}
