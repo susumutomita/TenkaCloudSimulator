@@ -86,6 +86,21 @@ func (g *Gateway) sdkDecision(r *http.Request, principal, action, resource strin
 	return g.Identities.DecisionContext(r.Context(), principal, action, resource)
 }
 
+// SessionDecision decides for handlers that know only a principal name, such as
+// the catalog services. A verified role session keeps the policy that was read
+// together with its role generation, so a role that is replaced under the same
+// name while the request runs cannot decide it.
+func SessionDecision(identities *core.Identities) func(ctx context.Context, principal, action, resource string) (string, error) {
+	return func(ctx context.Context, principal, action, resource string) (string, error) {
+		if caller, ok := SDKIdentityFromContext(ctx); ok && caller.Principal == principal {
+			if policy, ok := SDKPolicyFromContext(ctx); ok {
+				return core.Evaluate(policy, action, resource), nil
+			}
+		}
+		return identities.DecisionContext(ctx, principal, action, resource)
+	}
+}
+
 func STSAuthorityFromContext(ctx context.Context) (*STSAuthority, bool) {
 	a, ok := ctx.Value(stsAuthorityContextKey{}).(*STSAuthority)
 	return a, ok && a != nil

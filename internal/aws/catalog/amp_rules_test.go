@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -279,13 +280,14 @@ func TestManagedPrometheusAlertTimes(t *testing.T) {
 }
 
 // ampEnding is a context that ends once it was asked left times whether it has.
+// database/sql also asks from the goroutine that closes the rows of a query.
 type ampEnding struct {
 	context.Context
-	left int
+	left atomic.Int64
 }
 
 func (c *ampEnding) Err() error {
-	if c.left--; c.left < 0 {
+	if c.left.Add(-1) < 0 {
 		return context.Canceled
 	}
 	return nil
@@ -310,9 +312,13 @@ func TestManagedPrometheusCancelledEvaluationStoresNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-r.engine.ampRuling
-	checks := 0
-	for checks < 1000 && evaluate(&ampEnding{context.Background(), checks}) != nil {
-		checks++
+	checks := int64(0)
+	for ; checks < 1000; checks++ {
+		ending := &ampEnding{Context: context.Background()}
+		ending.left.Store(checks)
+		if evaluate(ending) == nil {
+			break
+		}
 	}
 	if n := ampCount(t, r.harness, "aws_amp_recorded_samples"); checks < 5 || n != 4 {
 		t.Fatal(checks, "places to stop,", n, "samples")

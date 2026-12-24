@@ -1189,31 +1189,47 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 	return e, nil
 }
 
+// addTarget binds the operations of a JSON service to one X-Amz-Target prefix.
+func (e *Engine) addTarget(b *binding, prefix string) error {
+	// Timestream's ingest and query clients share the signed JSON prefix.
+	// Resolve each operation against its own official model. DescribeEndpoints
+	// is common to both models and returns this process's one listener.
+	if e.byTarget[prefix] == nil {
+		e.byTarget[prefix] = b
+	}
+	for operation := range b.model.Routes {
+		key := prefix + "." + operation
+		if previous := e.byTarget[key]; previous != nil {
+			if prefix == "Timestream_20181101" {
+				if previous.ops[operation] == nil && b.ops[operation] != nil {
+					e.byTarget[key] = b
+					continue
+				}
+				if b.ops[operation] == nil || operation == "DescribeEndpoints" {
+					continue
+				}
+			}
+			return fmt.Errorf("catalog has duplicate official JSON target %s", key)
+		}
+		e.byTarget[key] = b
+	}
+	return nil
+}
+
 func (e *Engine) add(b *binding) error {
 	switch b.model.Metadata.Protocol {
 	case "json":
-		prefix := b.model.Metadata.TargetPrefix
-		// Timestream's ingest and query clients share the signed JSON prefix.
-		// Resolve each operation against its own official model. DescribeEndpoints
-		// is common to both models and returns this process's one listener.
-		if e.byTarget[prefix] == nil {
-			e.byTarget[prefix] = b
+		full := b.model.Metadata.TargetPrefix
+		prefixes := []string{full}
+		// The AWS CLI and boto3 send a prefix with a namespace in full. The SDKs
+		// for JavaScript and Go send only its last part, and AWS answers both.
+		if short := full[strings.LastIndex(full, ".")+1:]; short != full {
+			prefixes = append(prefixes, short)
 		}
-		for operation := range b.model.Routes {
-			key := prefix + "." + operation
-			if previous := e.byTarget[key]; previous != nil {
-				if prefix == "Timestream_20181101" {
-					if previous.ops[operation] == nil && b.ops[operation] != nil {
-						e.byTarget[key] = b
-						continue
-					}
-					if b.ops[operation] == nil || operation == "DescribeEndpoints" {
-						continue
-					}
-				}
-				return fmt.Errorf("catalog has duplicate official JSON target %s", key)
+		for _, prefix := range prefixes {
+			if err := e.addTarget(b, prefix); err != nil {
+				return err
 			}
-			e.byTarget[key] = b
 		}
 	case "rest-json":
 		name := b.signingName()
