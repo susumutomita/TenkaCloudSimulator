@@ -52,6 +52,7 @@ func (c companion) choose(ctx context.Context, output io.Writer) {
 		fmt.Fprintf(output, "Without a container engine, no CodeBuild build and no function with a container image can run: %v\n", err)
 		return
 	}
+	c.giveMemory(ctx, engine, output)
 	if c.buildable {
 		c.builds.Engine, c.builds.Later = engine, true
 		if c.builds.Network == "" {

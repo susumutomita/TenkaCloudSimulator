@@ -415,6 +415,7 @@ func runLocalSAMLSetupWithListener(parent context.Context, args []string, output
 	if err != nil {
 		return errors.New("could not enroll the local Entra fixture with that service provider")
 	}
+	idp.ShowCodeFile(filepath.Join(workspace.dir, signInCodeFile))
 	var subject, email string
 	if cfg.preToken {
 		pair.Browser, err = cognitoidp.WithPreTokenTrigger(pair.Browser, localSAMLTrigger(socket, cfg.provider+"_"+idp.Public().ObjectID))

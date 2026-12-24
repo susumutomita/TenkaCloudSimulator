@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -202,6 +203,8 @@ func TestTheBrowserFilesFollowTheLocalEntraDirectory(t *testing.T) {
 	}
 	defer routes.Close()
 	routes.UseNeighbours(parent)
+	var report reportedLines
+	routes.ReportProgress(&report)
 	stop, err := startBrowserEndpoints(sdk, routes, authority, tls.Certificate{Certificate: [][]byte{backend.Certificate().Raw}})
 	if err != nil {
 		t.Fatal(err)
@@ -255,6 +258,37 @@ func TestTheBrowserFilesFollowTheLocalEntraDirectory(t *testing.T) {
 			t.Errorf("after the end of the directory: %v, not %v", after, without)
 		}
 	}
+	// A provider of one application needs its pin, too.
+	var record struct{ TLSPin string }
+	if err := json.NewDecoder(startEntra(t, "entra-saml", "--wait-for-sp", "--fixture-dir", filepath.Join(parent, "saml"))).Decode(&record); err != nil {
+		t.Fatal(err)
+	}
+	if pins, _ := wait(4); record.TLSPin == "" || pins[3] != record.TLSPin {
+		t.Errorf("%v do not end with %q", pins, record.TLSPin)
+	}
+	if want := "[progress] https://127.0.0.1:43210/ is published. A browser that reaches it: " + filepath.Join(sdk, openBrowserFile) + "\n"; report.String() != want {
+		t.Errorf("%q, not once %q", report.String(), want)
+	}
+	if called, _, err := openedBrowser(t, sdk, "0"); err != nil || !slices.Contains(called, "https://127.0.0.1:43210/") || !slices.ContainsFunc(called, func(arg string) bool { return strings.HasSuffix(arg, ","+record.TLSPin) }) {
+		t.Errorf("%v, %q", err, called)
+	}
+}
+
+type reportedLines struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (l *reportedLines) Write(data []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.Write(data)
+}
+
+func (l *reportedLines) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.String()
 }
 
 // Whoever stops the simulator learns that a sign-in did not end in time.
