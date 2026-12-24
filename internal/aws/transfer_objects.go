@@ -95,8 +95,8 @@ func transferSession(user catalog.TransferUser) (func(action, resource, prefix s
 				delete(conditions, operator)
 			}
 		}
-		if len(conditions) == 0 {
-			delete(statement, "Condition")
+		if conditions != nil && len(conditions) == 0 {
+			delete(statement, "Condition") // one that is no object stays and is refused
 		}
 	}
 	document["Statement"] = statements
