@@ -566,6 +566,7 @@ const mongoSemantics = `
 	{"insert":"unique","documents":[{"a":3KB}]} => code:17280
 	{"createIndexes":"unique","indexes":[{"key":{"b":1},"name":"a"}]} => code:86
 	{"createIndexes":"unique","indexes":[{"key":{"b":1},"name":"b","v":4}]} => code:67
+	{"createIndexes":"unique","indexes":[{"key":{"b":1},"name":"_id_"}]} => is reserved for the _id index
 	{"createIndexes":"unique","indexes":[64INDEXES]} => code:67
 	{"dropIndexes":"unique","index":"_id_"} => code:72
 	{"insert":"c","documents":[{"_id":1,"k":"a"}],"$db":"size"} => {n:1 ok

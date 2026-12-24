@@ -1265,6 +1265,9 @@ func docdbCreateIndexes(t *docdbTx, f *docdbFields) (bsonD, error) {
 		if bsonCompare(index.keys, bsonD{{"_id", int32(1)}}) == 0 {
 			continue // every collection has it
 		}
+		if index.name == "_id_" {
+			return nil, docdbFail(docdbBadValue, "The index name '_id_' is reserved for the _id index, which must have key pattern {_id: 1}")
+		}
 		same := false
 		for _, held := range c.indexes {
 			switch equal := bsonCompare(held.keys, index.keys) == 0; {
@@ -1423,6 +1426,7 @@ func (t *docdbTx) cursor(ns string, documents []bsonRaw, batch int64, single boo
 	cursor.left = documents[len(first):]
 	id := int64(0)
 	if len(cursor.left) > 0 && !single {
+		cursor.left = slices.Clone(cursor.left) // or it keeps the first documents, too
 		shared := &t.c.e.docdb
 		size, open := 0, 0
 		for _, raw := range cursor.left {
