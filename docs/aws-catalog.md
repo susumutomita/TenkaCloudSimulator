@@ -196,11 +196,15 @@ extra tag filters and other resource types remain outside this slice. [AWS suppo
 
 ## Routing and authorization
 
-- JSON protocols are routed by the official `X-Amz-Target` prefix.
+- JSON protocols are routed by the official `X-Amz-Target` prefix. CloudTrail
+  and CodeConnections have a prefix with a namespace. The AWS CLI and boto3 send
+  it in full, the SDKs for JavaScript and Go only its last part. Both work.
 - REST-JSON and Query protocols are routed by the SigV4 credential-scope
   service. Unsigned first-party console and API-reference requests use
-  `X-Simulator-Service` instead. Signatures are never verified; use dummy
-  `TCSIM` credentials. The catalog claims a Query form POST only when that
+  `X-Simulator-Service` instead. The catalog does not verify signatures; use
+  dummy `TCSIM` credentials and the access token. Only a CloudTrail
+  `LookupEvents` request can [identify its caller by its
+  signature](aws-cloudtrail.md#console-and-checks). The catalog claims a Query form POST only when that
   service is a catalog Query service (`rds`, `elasticache`, `redshift`,
   `autoscaling`, `elasticbeanstalk`), so IAM, STS, SNS, Elastic Load Balancing,
   CloudFormation and EC2 requests keep their native handlers. Auto Scaling Plans
