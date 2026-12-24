@@ -2,10 +2,12 @@ import React, {useEffect, useState} from 'react';
 import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
+import CopyToClipboard from '@cloudscape-design/components/copy-to-clipboard';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
-import {loadPrincipals} from './transfer-principals.mjs';
+import {openPorts} from './local-ports.mjs';
+import {loadPrincipals, sftpCommand} from './transfer-principals.mjs';
 
 const idle = {rows: [], error: '', loading: true};
 
@@ -14,10 +16,12 @@ const idle = {rows: [], error: '', loading: true};
 // whatever the other does.
 function Principals({request, region, server, kind, t}) {
   const [state, setState] = useState(idle);
+  const [ports, setPorts] = useState([]);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     loadPrincipals(request, region, server, kind, controller.signal, setState);
+    if (kind === 'user') openPorts(request, controller.signal).then(setPorts, () => {}); // without them no command is shown
     return () => controller.abort();
   }, [request, region, server.id, kind, revision]);
   const access = kind === 'access';
@@ -28,7 +32,11 @@ function Principals({request, region, server, kind, t}) {
     {id: 'type', header: t('Home directory type', 'ホームディレクトリのタイプ'), minWidth: 170, cell: row => row.type},
     {id: 'home', header: t('Home directory', 'ホームディレクトリ'), minWidth: 200, cell: row => <span className="catalog-key">{row.home}</span>},
   ];
-  if (!access) columns.push({id: 'keys', header: t('SSH public keys', 'SSH 公開鍵'), minWidth: 140, cell: row => String(row.keys)});
+  if (!access) columns.push({id: 'keys', header: t('SSH public keys', 'SSH 公開鍵'), minWidth: 140, cell: row => String(row.keys)}, {id: 'connect', header: t('Connect', '接続'), minWidth: 190, cell: row => {
+    const command = sftpCommand(row.name, server, ports);
+    return command ? <CopyToClipboard copyButtonText={t('Copy SFTP command', 'SFTP コマンドをコピー')} textToCopy={command}
+      copySuccessText={t('Copied', 'コピーしました')} copyErrorText={t('Could not copy', 'コピーできませんでした')}/> : '-';
+  }});
   return <SpaceBetween size="s">
     {state.error && <Alert type="error" header={access ? t('Accesses could not be loaded', 'アクセスを読み込めませんでした') : t('Users could not be loaded', 'ユーザーを読み込めませんでした')}>{state.error}</Alert>}
     <Table items={state.rows} trackBy="key" wrapLines loading={state.loading}
@@ -38,7 +46,7 @@ function Principals({request, region, server, kind, t}) {
       header={<Header variant="h2" counter={state.loading || state.error ? undefined : '(' + state.rows.length + ')'}
         description={access
           ? t('Stored configuration only. No directory is contacted and no group member can log in.', '保存された設定のみです。ディレクトリには接続せず、グループのメンバーはログインできません。')
-          : t('Stored configuration only. The server has no endpoint, so no user can log in and no key is used.', '保存された設定のみです。サーバーにエンドポイントがないため、ユーザーはログインできず、鍵も使われません。')}
+          : t('While the server is ONLINE, SFTP clients on this computer sign in with the private key of an SSH public key of the user.', 'サーバーが ONLINE の間、このコンピューターの SFTP クライアントは、ユーザーの SSH 公開鍵に対応する秘密鍵でサインインできます。')}
         actions={<Button iconName="refresh" disabled={state.loading} ariaLabel={access ? t('Refresh accesses', 'アクセスを更新') : t('Refresh users', 'ユーザーを更新')}
           onClick={() => setRevision(value => value + 1)}/>}>{title}</Header>}
       columnDefinitions={columns}/>

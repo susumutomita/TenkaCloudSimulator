@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {accessRow,listPrincipals,loadPrincipals,transferPrincipalOperations,transferServer,userRow} from '../src/transfer-principals.mjs';
+import {accessRow,listPrincipals,loadPrincipals,sftpCommand,transferPrincipalOperations,transferServer,userRow} from '../src/transfer-principals.mjs';
 
 const region='us-east-1';
 const id='s-0123456789abcdef0';
@@ -108,4 +108,11 @@ test('a load for the previous server that resolves last never replaces the rows 
     gates[label]();await first;
     assert.deepEqual(states.map(state=>[state.loading,state.error,state.rows.map(row=>row.name)]),[[true,'',[]],[true,'',[]],[false,'',['new']]],label);
   }
+});
+
+test('an SFTP command needs the port of the server and a user name that a shell takes as it is',()=>{
+  const port={protocol:'sftp',resource:'arn:aws:transfer:us-east-1:000000000000:server/'+id,address:'127.0.0.1',port:2022};
+  assert.equal(sftpCommand('ana@corp.example',{id},[{...port,protocol:'nfs'},port]),'sftp -P 2022 ana@corp.example@127.0.0.1');
+  assert.equal(sftpCommand('ana',{id:'s-0'},[port]),'');
+  for(const name of ['-oProxyCommand=a','a b','a;b','$(a)'])assert.equal(sftpCommand(name,{id},[port]),'',name);
 });

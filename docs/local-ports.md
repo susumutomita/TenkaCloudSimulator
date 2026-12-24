@@ -6,6 +6,7 @@ Some services speak a protocol that does not travel over HTTP. Each resource of 
 | --- | --- | --- |
 | [Amazon ElastiCache](aws-elasticache.md#redis-clients) | cache cluster or replication group with the engine redis or valkey | Redis (RESP2 and RESP3) |
 | [Amazon MemoryDB](aws-memorydb.md#redis-clients) | cluster | Redis (RESP2 and RESP3) |
+| [AWS Transfer Family](aws-transfer-family.md#sftp-clients) | SFTP server with service-managed users and Amazon S3 | SFTP version 3 |
 
 ## Which ports are open
 
@@ -26,6 +27,8 @@ No port has a password of its own, and none is stored. A client signs in with a 
 
 A service that signs users in with IAM takes its signed token instead. The identity also needs the IAM action that the service names. The simulator checks the credential and the action again for each command, so after a session is revoked or a policy changed, the next command of an open connection is refused and ends it.
 
+Users of AWS Transfer Family sign in with the private key of an imported SSH public key, never with a password.
+
 ## TLS
 
 A resource with encryption in transit has a TLS port. Its certificate is valid for `127.0.0.1` and `localhost` and is signed by an authority that the simulator makes at each start. The authority can sign for no other name, and its key never leaves the process. Give the client the authority's certificate:
@@ -38,4 +41,4 @@ curl -H "X-Simulator-Token: $TOKEN" -o local-ports-ca.pem http://127.0.0.1:4566/
 
 These are limits of the simulator: 64 open ports, 200 connections, 50 of them not signed in, 10 seconds to sign in and one hour without a message, or five minutes while the simulator keeps more than 64 KB for the connection (described below). A resource beyond the 64th has no endpoint until another port closes.
 
-All ports share one database with the rest of the simulator. A command gets it for at most 2 seconds, and is otherwise undone and refused. The ports take turns, so many busy clients of one port delay those of another by a few commands only, and after a command that took long, other requests have the database for as long. Queued commands and replies that clients have not read yet take at most 128 MB for all connections together, not counting the first 64 KB of each.
+All ports share one database with the rest of the simulator. A command gets it for at most 2 seconds, and is otherwise undone and refused. The ports take turns, so many busy clients of one port delay those of another by a few commands only, and after a command that took long, other requests have the database for as long. Queued commands, open files, SFTP sessions and replies that clients have not read yet take at most 128 MB for all connections together, not counting the first 64 KB of each.
