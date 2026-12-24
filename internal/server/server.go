@@ -295,6 +295,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.A2IOutput = aws.LocalA2IOutput
 	catalogConfig.FleetWise = aws.LocalFleetWise
 	catalogConfig.GrafanaRole = aws.LocalGrafanaRole
+	catalogConfig.TransferObjects = aws.LocalTransferObjects
 	catalogConfig.SecurityLake = aws.LocalSecurityLake
 	// The gateway that runs functions is composed after the catalog.
 	var gateway *aws.Gateway

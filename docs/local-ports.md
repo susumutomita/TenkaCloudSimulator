@@ -7,6 +7,7 @@ Some services speak a protocol that does not travel over HTTP. Each resource of 
 | [Amazon ElastiCache](aws-elasticache.md#redis-clients) | cache cluster or replication group with the engine redis or valkey | Redis (RESP2 and RESP3) |
 | [Amazon MemoryDB](aws-memorydb.md#redis-clients) | cluster | Redis (RESP2 and RESP3) |
 | [AWS Storage Gateway](aws-storagegateway.md#nfs-clients) | NFS file share of a running S3 File Gateway | NFS version 3, with MOUNT on the same port |
+| [AWS Transfer Family](aws-transfer-family.md#sftp-clients) | SFTP server with service-managed users and Amazon S3 | SFTP version 3 |
 
 ## Which ports are open
 
@@ -27,6 +28,8 @@ Except for [NFS](#nfs), no port has a password of its own, and none is stored. A
 
 A service that signs users in with IAM takes its signed token instead. The identity also needs the IAM action that the service names. The simulator checks the credential and the action again for each command, so after a session is revoked or a policy changed, the next command of an open connection is refused and ends it.
 
+Users of AWS Transfer Family sign in with the private key of an imported SSH public key, never with a password.
+
 ### NFS
 
 NFS has no sign-in, so the rules above do not hold for it. The random part of the share's `Path`, which DescribeNFSFileShares returns, admits a client instead: the simulator makes it with the share and stores it, and it stays valid until the share is deleted, also after the credential or the permission that read it ended. For each operation the simulator checks what the role of the share allows, not who the client is. See [Who can connect](aws-storagegateway.md#who-can-connect).
@@ -43,4 +46,4 @@ curl -H "X-Simulator-Token: $TOKEN" -o local-ports-ca.pem http://127.0.0.1:4566/
 
 These are limits of the simulator: 64 open ports, 200 connections, 50 of them not signed in, 10 seconds to sign in and one hour without a message, or five minutes while the simulator keeps more than 64 KB for the connection (described below). A resource beyond the 64th has no endpoint until another port closes.
 
-All ports share one database with the rest of the simulator. A command gets it for at most 2 seconds, and is otherwise undone and refused. The ports take turns, so many busy clients of one port delay those of another by a few commands only, and after a command that took long, other requests have the database for as long. Queued commands and replies that clients have not read yet take at most 128 MB for all connections together, not counting the first 64 KB of each.
+All ports share one database with the rest of the simulator. A command gets it for at most 2 seconds, and is otherwise undone and refused. The ports take turns, so many busy clients of one port delay those of another by a few commands only, and after a command that took long, other requests have the database for as long. Queued commands, open files, SFTP sessions and replies that clients have not read yet take at most 128 MB for all connections together, not counting the first 64 KB of each.

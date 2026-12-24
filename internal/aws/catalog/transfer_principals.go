@@ -14,9 +14,8 @@ import (
 )
 
 // AWS Transfer Family service-managed users, their SSH public keys and
-// directory-group accesses are stored below a stored server. Nothing listens:
-// a key never authenticates a session, and a role, session policy, home
-// directory or POSIX profile is configuration that no transfer evaluates.
+// directory-group accesses are stored below a stored server. The SFTP endpoint
+// reads the users for every request (transfer_sftp.go); nothing uses an access.
 // docs/aws-transfer-family.md lists every rule and its source.
 const (
 	// The "AWS Transfer Family endpoints and quotas" page gives these three.
