@@ -57,6 +57,8 @@ policy file, the simulator then chooses all the rest. Each option that you do gi
 keeps its effect, also `--build-privileged=false`. A choice that your other routes rule
 out is left out. The simulator prints what it chose. If you do not want any of this,
 [name the owners in a policy file](#cloudformation-resource-providers).
+[`scripts/start-with.sh`](start.md#start-an-application-with-the-current-simulator) runs
+such a script with the current simulator. Versions before v0.3.5 do not choose anything.
 
 | Choice | Value |
 |---|---|

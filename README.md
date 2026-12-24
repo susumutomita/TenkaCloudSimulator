@@ -73,6 +73,7 @@ Interactive startup can display the token; redirected output and CI suppress it.
 **Account → Sign out** ends only that browser session.
 
 More: [startup options and existing binaries](docs/start.md),
+[starting an application with the current simulator](docs/start.md#start-an-application-with-the-current-simulator),
 [token-file help](docs/login-token-file.md), [sessions](docs/console-sessions.md).
 This README describes this source tree; main and released binaries may differ,
 including Lambda Tail support. Check the [binary's source/version](docs/releases.md).
