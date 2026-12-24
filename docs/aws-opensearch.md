@@ -1,6 +1,6 @@
 # Amazon OpenSearch Service
 
-The local service keeps domains as configuration records, the indexes of a domain and their documents. Each team runs its own process, SQLite database and token authority. The pinned SDK model is botocore 1.41.6 `opensearch` (REST JSON, signing name `es`, 82 operations). Documents are written and searched with the OpenSearch REST API at the domain endpoint; no SDK model covers that API. OpenSearch Serverless is a separate service with its own model and is not part of this page. Every limit below that is not attributed to AWS or OpenSearch is the simulator's own choice.
+The local service keeps domains as configuration records, the indexes of a domain and their documents. Each team runs its own process, SQLite database and token authority. The pinned SDK model is botocore 1.41.6 `opensearch` (REST JSON, signing name `es`, 82 operations). Documents are written and searched with the OpenSearch REST API at the domain endpoint; no SDK model covers that API. [OpenSearch Serverless](aws-opensearch-serverless.md) is a separate service with its own model; its collections use the same document store and never see the indexes of a domain. Every limit below that is not attributed to AWS or OpenSearch is the simulator's own choice.
 
 ## Operations
 

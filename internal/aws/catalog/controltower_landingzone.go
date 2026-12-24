@@ -37,7 +37,7 @@ var ctLandingZoneOps = []Op{
 		AuthorizeResource: func(*request, string) string { return "*" },
 		Check:             func(input map[string]any) error { return ctLandingZoneValid(input, nil) }},
 	{Name: "GetLandingZone", Kind: Read, Resource: "landingZone", Lookup: "landingZoneIdentifier"},
-	{Name: "ListLandingZones", Kind: List, Resource: "landingZone", Handle: ctListLandingZones},
+	{Name: "ListLandingZones", Kind: List, Resource: "landingZone", Described: true, Handle: ctListLandingZones},
 	{Name: "UpdateLandingZone", Kind: Update, Resource: "landingZone", Lookup: "landingZoneIdentifier", Record: ctRecordLandingZone,
 		Fields: []string{"version", "remediationTypes", "manifest"}, Merged: ctLandingZoneValid, CheckReplacement: ctLandingZoneNotOlder},
 	{Name: "DeleteLandingZone", Kind: Delete, Resource: "landingZone", Lookup: "landingZoneIdentifier", Record: ctRecordLandingZone},
