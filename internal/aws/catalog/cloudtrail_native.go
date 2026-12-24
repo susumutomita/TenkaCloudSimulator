@@ -64,11 +64,13 @@ func NoteParameter(w http.ResponseWriter, name string, value any) {
 	}
 }
 
-// NoteResource adds a resource that an audited native call has created. It does
-// nothing for a request that is not audited.
+// NoteResource names the one resource that an audited native call has changed.
+// It replaces what a lookup before the call found, because another request may
+// have created or deleted that resource in between. It does nothing for a
+// request that is not audited.
 func NoteResource(w http.ResponseWriter, kind, name string) {
 	if a, ok := w.(*nativeAuditWriter); ok {
-		a.call.Resources = append(a.call.Resources, NativeResource{Type: kind, Name: name})
+		a.call.Resources = []NativeResource{{Type: kind, Name: name}}
 	}
 }
 

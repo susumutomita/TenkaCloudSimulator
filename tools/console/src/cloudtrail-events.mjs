@@ -42,9 +42,21 @@ export function cloudTrailEventRows(body) {
   return {events:Object.freeze(events), next:body.NextToken};
 }
 
-// The stored record in full, as the lookup-events command returns it.
+// The stored record in full, as the lookup-events command returns it. Only the
+// space between its parts changes: a parsed and rewritten record could show
+// another number than the stored one.
 export function cloudTrailRecordText(event) {
-  return JSON.stringify(JSON.parse(event.record), null, 2);
+  let depth = 0;
+  const line = () => '\n' + '  '.repeat(depth);
+  return event.record.replace(/"(?:[^"\\]|\\.)*"|\{\s*\}|\[\s*\]|\s+|[{}[\],:]/g, part => {
+    if (part[0] === '"') return part;
+    if (part.length > 1 || /\s/.test(part)) return part.replace(/\s+/g, '');
+    if (part === ':') return ': ';
+    if (part === ',') return part + line();
+    if (part === '{' || part === '[') { depth++; return part + line(); }
+    depth--;
+    return line() + part;
+  });
 }
 
 function time(value) {

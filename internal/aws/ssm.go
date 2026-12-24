@@ -453,10 +453,8 @@ func (g *Gateway) serveSSM(w http.ResponseWriter, r *http.Request) {
 			ssmError(w, err)
 			return
 		}
-		if version == 1 { // The name did not exist when the call arrived.
-			catalog.NoteParameter(w, "name", input.Name)
-			catalog.NoteResource(w, cloudControlParameterType, input.Name)
-		}
+		catalog.NoteParameter(w, "name", input.Name)
+		catalog.NoteResource(w, cloudControlParameterType, input.Name)
 		ssmJSON(w, 200, map[string]any{"Version": version, "Tier": "Standard"})
 	case "GetParameter":
 		p, err := g.Parameters.GetContext(r.Context(), region, input.Name)

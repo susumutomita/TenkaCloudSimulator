@@ -28,6 +28,11 @@ test('event rows read epoch seconds and the error code of the record, and refuse
     [['a', '2026-11-06T12:00:00.000Z', true, '', 'simulator-admin'], ['b', '2026-11-06T12:00:00.000Z', false, 'AccessDeniedException', '']]);
   assert.deepEqual(events[0].resources, []);
   assert.deepEqual(JSON.parse(cloudTrailRecordText(events[1])), {eventID:'b', errorCode:'AccessDeniedException'});
+  // The text keeps every stored value, also one that a number of the browser cannot hold.
+  const stored = '{"a":{"revision":9007199254740993,"ratio":1.0},"2":[],"1":{ },"list":["x: {\\"y\\", [z]}",true, null]}';
+  const text = cloudTrailRecordText({record:stored});
+  assert.equal(text, '{\n  "a": {\n    "revision": 9007199254740993,\n    "ratio": 1.0\n  },\n  "2": [],\n  "1": {},\n  "list": [\n    "x: {\\"y\\", [z]}",\n    true,\n    null\n  ]\n}');
+  assert.deepEqual(JSON.parse(text), JSON.parse(stored));
   const named = [{ResourceType:'AWS::IAM::User', ResourceName:'deployer'}, {ResourceType:'AWS::IAM::AccessKey', ResourceName:'SIMK0'}];
   assert.deepEqual(cloudTrailEventRows({Events:[wire('a', {Resources:named})]}).events[0].resources, [{type:'AWS::IAM::User', name:'deployer'}, {type:'AWS::IAM::AccessKey', name:'SIMK0'}]);
   assert.deepEqual(cloudTrailEventRows({Events:[]}), {events:[], next:undefined});
