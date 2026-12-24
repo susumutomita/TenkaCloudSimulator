@@ -131,7 +131,7 @@ def main():
             [instance] = rds.describe_db_instances(DBInstanceIdentifier='orders-1')['DBInstances']
             assert instance['Endpoint'] == {'Address': '127.0.0.1', 'Port': port}, instance
 
-            # Both forms of a connection, both mechanisms and both releases.
+            # Both forms of a connection and both releases.
             with client() as direct:
                 documents(direct.shop)
             with client(retryWrites=True) as retrying:
@@ -143,6 +143,8 @@ def main():
                     session.start_transaction()
                     refused(303, lambda: replica.shop.people.insert_one({}, session=session))
 
+            with client(authMechanism='SCRAM-SHA-1') as older:
+                refused(301, lambda: older.shop.people.find_one())
             for user, password in (('TCSIMOPERATOR', 'wrong'), ('TCSIMNOBODY', 'wrong')):
                 with client(user=user, password=password) as wrong:
                     refused(18, lambda: wrong.shop.people.find_one())

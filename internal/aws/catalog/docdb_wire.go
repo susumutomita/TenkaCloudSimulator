@@ -5,10 +5,8 @@ import (
 	"bytes"
 	"cmp"
 	"crypto/hmac"
-	"crypto/md5"
 	"crypto/pbkdf2"
 	"crypto/rand"
-	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/subtle"
 	"database/sql"
@@ -17,7 +15,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"hash"
 	"hash/crc32"
 	"io"
 	"strconv"
@@ -488,7 +485,7 @@ func (s *docdbSession) greet(fields *docdbFields) (bsonD, error) {
 	case name == "buildInfo" || name == "buildinfo":
 		version := []any{}
 		for _, part := range strings.Split(s.release.version, ".") {
-			n, _ := strconv.Atoi(part)
+			n, _ := strconv.ParseInt(part, 10, 32)
 			version = append(version, int32(n))
 		}
 		return bsonD{{"version", s.release.version}, {"versionArray", append(version, int32(0))}, {"bits", int32(64)}, {"maxBsonObjectSize", int32(docdbMaxDocument)}, {"ok", 1.0}}, nil
@@ -559,7 +556,7 @@ func (s *docdbSession) hello(f *docdbFields) (bsonD, error) {
 	s.watch(!s.c.signed.Load())
 	mechanisms := bsonD(nil)
 	if f.any("saslSupportedMechs") != nil { // the same for every name
-		mechanisms = bsonD{{"saslSupportedMechs", []any{"SCRAM-SHA-1", "SCRAM-SHA-256"}}}
+		mechanisms = bsonD{{"saslSupportedMechs", []any{docdbMechanism}}}
 	}
 	me, primary := s.c.raw.LocalAddr().String(), "isWritablePrimary"
 	if f.of != "hello" {
@@ -575,7 +572,6 @@ func (s *docdbSession) hello(f *docdbFields) (bsonD, error) {
 // access key of an access key ID; what it proves is computed for each sign-in
 // and never stored.
 type docdbProof struct {
-	hash     func() hash.Hash
 	known    bool
 	identity PortIdentity
 	salted   []byte
@@ -585,6 +581,11 @@ type docdbProof struct {
 	short    bool   // the client skips the empty last exchange
 	complete bool
 }
+
+// docdbMechanism is the only one. SCRAM-SHA-1 would compute an MD5 of the
+// secret, and AWS documents users without it.
+// https://docs.aws.amazon.com/documentdb/latest/devguide/scram-sha-256-auth.html
+const docdbMechanism = "SCRAM-SHA-256"
 
 const docdbIterations = 4096 // the least that RFC 5802 allows; nothing derived is stored
 
@@ -603,17 +604,15 @@ func docdbOption(message, name string) (string, bool) {
 func (s *docdbSession) saslStart(f *docdbFields) (bsonD, error) {
 	mechanism, payload := docdbField[string](f, "mechanism"), docdbField[bsonBinary](f, "payload").data
 	options := f.document("options")
-	p := &docdbProof{hash: sha256.New, short: docdbField[bool](options, "skipEmptyExchange")}
+	p := &docdbProof{short: docdbField[bool](options, "skipEmptyExchange")}
 	if err := cmp.Or(f.err, options.done()); err != nil {
 		return nil, err
 	}
 	switch {
 	case s.c.signed.Load():
 		return nil, docdbFail(docdbNotPermitted, "The connection is already authenticated.")
-	case mechanism == "SCRAM-SHA-1":
-		p.hash = sha1.New
-	case mechanism != "SCRAM-SHA-256":
-		return nil, docdbFail(docdbNoMechanism, "The simulator supports SCRAM-SHA-1 and SCRAM-SHA-256 only, not '%.64s'.", mechanism)
+	case mechanism != docdbMechanism:
+		return nil, docdbFail(docdbNoMechanism, "The simulator supports "+docdbMechanism+" only, not '%.64s'.", mechanism)
 	}
 	header, bare := "", ""
 	for _, start := range []string{"n,,", "y,,"} { // no channel binding and no other identity
@@ -636,7 +635,7 @@ func (s *docdbSession) saslStart(f *docdbFields) (bsonD, error) {
 	}
 	sign := func(purpose string) []byte {
 		mac := hmac.New(sha256.New, shared.salt)
-		_, _ = mac.Write([]byte(purpose + mechanism + "\x00" + user))
+		_, _ = mac.Write([]byte(purpose + "\x00" + user))
 		return mac.Sum(nil)
 	}
 	salt := sign("salt")[:16]
@@ -644,11 +643,7 @@ func (s *docdbSession) saslStart(f *docdbFields) (bsonD, error) {
 	if p.known, p.identity = err == nil, identity; !p.known {
 		secret = hex.EncodeToString(sign("unknown")) // the same answers and the same work
 	}
-	if mechanism == "SCRAM-SHA-1" {
-		digest := md5.Sum([]byte(user + ":mongo:" + secret))
-		secret = hex.EncodeToString(digest[:])
-	}
-	if p.salted, err = pbkdf2.Key(p.hash, secret, salt, docdbIterations, p.hash().Size()); err != nil {
+	if p.salted, err = pbkdf2.Key(sha256.New, secret, salt, docdbIterations, sha256.Size); err != nil {
 		return nil, err
 	}
 	p.nonce = nonce + base64.StdEncoding.EncodeToString(random)
@@ -674,7 +669,7 @@ func (s *docdbSession) saslContinue(f *docdbFields) (bsonD, error) {
 	}
 	s.proof = nil
 	mac := func(key []byte, text string) []byte {
-		h := hmac.New(p.hash, key)
+		h := hmac.New(sha256.New, key)
 		_, _ = h.Write([]byte(text))
 		return h.Sum(nil)
 	}
@@ -683,9 +678,8 @@ func (s *docdbSession) saslContinue(f *docdbFields) (bsonD, error) {
 	nonce, _ := docdbOption(unproven, "r=")
 	given, err := base64.StdEncoding.DecodeString(proof)
 	client := mac(p.salted, "Client Key")
-	stored := p.hash()
-	_, _ = stored.Write(client)
-	want := mac(stored.Sum(nil), p.signed+","+unproven)
+	stored := sha256.Sum256(client)
+	want := mac(stored[:], p.signed+","+unproven)
 	subtle.XORBytes(want, want, client)
 	if !hmac.Equal(want, given) || err != nil || nonce != p.nonce || header != p.header || !p.known {
 		return nil, errDocDBSignIn
