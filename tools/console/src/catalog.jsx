@@ -538,10 +538,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  // resourceOwner): enums become a selector, page sizes use their maximum
  // and other strings are asked for before listing.
  const listOp=resource?.operations.list;
- // Direct Connect requires one association filter. Use the gateway ID for this view.
- const scopeMembers=(listOp?.members||[]).filter(m=>
-  (listOp.name==='DescribeDirectConnectGatewayAssociations'&&m.name==='directConnectGatewayId')||
-  m.required&&m.name!==listOp.parent&&m.name!==ancestry?.member&&m.name!==listOp.inputToken&&!(m.name in (listOp.fixed||{}))&&!(service?.accountMembers||[]).includes(m.name));
+ const scopeMembers=(listOp?.members||[]).filter(m=>m.required&&m.name!==listOp.parent&&m.name!==ancestry?.member&&m.name!==listOp.inputToken&&!(m.name in (listOp.fixed||{}))&&!(service?.accountMembers||[]).includes(m.name));
  const scopeDefaults=()=>Object.fromEntries(scopeMembers.map(m=>[m.name,m.enum?m.enum[0]:['integer','long'].includes(m.type)?String(Math.min(m.max??100,100)):'']));
  const namedCurrent=()=>!namedAuthority||currentNamedAuthority.current===namedAuthority;
  const fresh=()=>{setPipelineRead(null);return ++revision.current};
@@ -637,8 +634,8 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  }
  // A parent row may carry only an ARN (Cloud Directory schema ARNs).
  const rowId=(res,r)=>{const k=rowKeys(res);return r?.[k.id]||r?.[k.name]||r?.[k.arn]||''};
- const reviewParent=service?.model==='codeguru-reviewer'&&resource?.kind==='recommendation';
- const parentValue=row=>reviewParent?row.CodeReviewArn:rowId(parentResource,row);
+ // ListRecommendations identifies a review by ARN even when its summary includes a name.
+ const parentValue=row=>listOp?.parent==='CodeReviewArn'?(row?.CodeReviewArn||''):rowId(parentResource,row);
  async function loadParents(epoch,preferred,above){
   const list=parentResource?.operations.list;if(!list)return {owner:''};
   let ancestor='',moved=false;
@@ -650,12 +647,9 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    moved=ancestor!==above;if(moved)forgetList();
    if(!ancestor){setParents([]);setParent('');return {owner:''}}
   }
-  // This simulator creates RepositoryAnalysis reviews. ListCodeReviews requires Type.
-  const input=ancestry?{[ancestry.member]:ancestor}:{};
-  if(reviewParent)input.Type='RepositoryAnalysis';
-  const page=await call(list,input,parentOwner.service);if(!valid(epoch))return {owner:''};
+  const page=await call(list,ancestry?{[ancestry.member]:ancestor}:{},parentOwner.service);if(!valid(epoch))return {owner:''};
   const rows=listRows(list,page);setParents(rows);
-  const keep=rows.some(r=>parentValue(r)===preferred)?preferred:rows.length?parentValue(rows[0]):'';
+  const keep=rows.some(r=>parentValue(r)===preferred)?preferred:parentValue(rows[0]);
   setParent(keep);if(keep!==preferred){moved=true;forgetList()}
   return {owner:keep,ancestor,moved};
  }
@@ -1339,6 +1333,8 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    {configPanel(service)&&<ConfigRecording key={region} region={region} request={request} t={t}/>}
    {service.model==='storagegateway'&&['ActivateGateway','ListGateways','DescribeGatewayInformation'].every(op=>service.operations.includes(op))&&
     <StorageGatewayPanel key={region} region={region} request={request} onPending={onPanelPending}/>}
+   {service.model==='controltower'&&['EnableControl','DisableControl','ListEnabledControls','ListControlOperations'].every(op=>service.operations.includes(op))&&
+    <ControlTower key={region} region={region} request={request} onPending={onPanelPending}/>}
    {service.model==='codeguruprofiler'&&['ListProfilingGroups','DescribeProfilingGroup','ListProfileTimes','GetProfile'].every(op=>service.operations.includes(op))&&
     <CodeGuruProfiles key={region} region={region} request={request}/>}
    {service.model==='iottwinmaker'&&['ListWorkspaces','ListEntities','GetEntity','ListComponentTypes'].every(op=>service.operations.includes(op))&&
@@ -1347,8 +1343,6 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
     <AccountProfile key={region} region={region} request={request} onPending={onPanelPending}/> :
     service.model==='savingsplans' && ['DescribeSavingsPlans','DescribeSavingsPlansOfferings','CreateSavingsPlan','ReturnSavingsPlan','DeleteQueuedSavingsPlan'].every(op=>service.operations.includes(op)) ?
     <SavingsPlans key="savingsplans" request={request} onPending={onPanelPending}/> :
-    service.model==='controltower' && ['EnableControl','DisableControl','ListEnabledControls','ListControlOperations'].every(op=>service.operations.includes(op)) ?
-    <ControlTower key={region} region={region} request={request} onPending={onPanelPending}/> :
     service.model==='health' && ['DescribeEvents','DescribeEventDetails','DescribeAffectedEntities'].every(op=>service.operations.includes(op)) ?
     <HealthEvents key="health" request={request}/> :
     service.model==='marketplace-catalog' && marketplaceOperations.every(op=>service.operations.includes(op)) ?

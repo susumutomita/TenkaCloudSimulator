@@ -169,8 +169,8 @@ def check_scaling_view(page, team, descriptor):
 # A descriptor losing its resources must not silently turn into a scope-only test.
 OPERATION_ONLY = frozenset("""
     application-autoscaling bedrock-agentcore chime-sdk-meetings chime-sdk-messaging cloudcontrol
-    comprehendmedical compute-optimizer controlcatalog datasync devops-guru ebs
-    evs forecastquery health iot-jobs-data kinesisanalyticsv2 lexv2-runtime marketplace-catalog
+    comprehendmedical compute-optimizer controlcatalog datasync devops-guru
+    ebs evs forecastquery health iot-jobs-data kinesisanalyticsv2 lexv2-runtime marketplace-catalog
     neptune-graph payment-cryptography payment-cryptography-data personalize-runtime
     polly rds-data redshift-data route53-recovery-cluster sagemaker-a2i-runtime
     sagemaker-runtime socialmessaging swf timestream-query trustedadvisor workspaces-instances
@@ -294,6 +294,23 @@ def fixture_args(model, op, **saved):
     """The arguments of the first accepted call of the operation in the service's SDK fixture."""
     steps = json.loads((FIXTURES / (model + '.json')).read_text())['steps']
     return substitute(next(step['args'] for step in steps if step.get('op') == op and 'error' not in step), saved)
+
+
+def check_review_recommendations(page, team, tab):
+    model = 'codeguru-reviewer'
+    client, source = team.client(model), team.client('codecommit')
+    repo = fixture_args(model, 'create_repository')
+    source.create_repository(**repo)
+    source.put_file(**fixture_args(model, 'put_file'))
+    association = team.control('POST', '/_simulator/v1/codeguru-reviewer/associations',
+                               {'region': 'us-east-1', **repo})['associationArn']
+    review = client.create_code_review(**fixture_args(model, 'create_code_review', association=association))['CodeReview']
+    arn = review['CodeReviewArn']
+    [finding] = client.list_recommendations(CodeReviewArn=arn)['RecommendationSummaries']
+    tab.click()
+    expect(page.get_by_text(finding['RecommendationId'], exact=True)).to_be_visible()
+    client.disassociate_repository(AssociationArn=association)
+    source.delete_repository(**repo)
 
 
 def wait_for(reached, what):
@@ -1508,13 +1525,6 @@ def run_console(flags):
                         check_account_view(page, team, described)
                         swept += len(described['resources'])
                         continue
-                    if described['model'] == 'controltower':
-                        # The panel of enabled controls stands in place of the resource tabs.
-                        assert [r['kind'] for r in described['resources']] == ['landingZone', 'baseline', 'enabledBaseline']
-                        expect(page.get_by_role('heading', name='Enable a control', exact=True)).to_be_visible()
-                        expect_no_error(page)
-                        swept += len(described['resources'])
-                        continue
                     if described['model'] in OPERATION_ONLY:
                         check_operation_view(page, team, described)
                         continue
@@ -1536,7 +1546,9 @@ def run_console(flags):
                             expect(page.get_by_role('button', name='Import custom lens', exact=True)).to_be_disabled()
                             swept += 1
                             continue
-                        if (described['model'], kind['kind']) == ('fms', 'policy'):
+                        if (described['model'], kind['kind']) == ('codeguru-reviewer', 'recommendation'):
+                            check_review_recommendations(page, team, tab)
+                        elif (described['model'], kind['kind']) == ('fms', 'policy'):
                             select_fms_policy_tab(page, team, tab, described)
                         else:
                             tab.click()

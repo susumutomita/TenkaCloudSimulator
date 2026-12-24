@@ -71,7 +71,8 @@ ownership merely because its AWS policy allows all actions.
 
 Actual execution confirmed Services/menu, row radio, modal labels, responsive
 geometry and real downloads. Initial attempts remain recorded: deleted missing
-GCP bucket is intentionally concealed403 (removal proved separately by204+list);
+GCP bucket was intentionally concealed403 (removal proved separately by204+list;
+its owner now gets404);
 reader error selector needed exact visible text because hidden modal copies exist;
 Scalar mobile hidden navigation required its visible Test Request control. No
 assertion was ignored or scope widened to accept an arbitrary status. Attempt5

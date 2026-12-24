@@ -624,6 +624,9 @@
       "limits": "Enabled version history only; suspension, byte/version IDs, quotas, SQL and HTTP are independently tested.",
       "source_scope": [
         "internal/aws/s3_versions.go",
+        "internal/aws/s3_copy.go",
+        "internal/aws/s3_delete_objects.go",
+        "internal/aws/s3_metadata.go",
         "internal/aws/s3_list_versions.go",
         "internal/aws/s3_configuration.go",
         "internal/aws/s3_cloudformation.go"
@@ -1291,12 +1294,14 @@
         "ReadIsolation",
         "GenerationFreshness"
       ],
-      "limits": "Atomic abstract state transitions under a synthetic project-equality authorizer only; not GCP IAM/OAuth, HTTP/raw paths, SDK compatibility, SQLite execution/crashes/concurrency, metadata/checksums, byte accounting, pagination, persistence, server authentication, a Go refinement proof or live Google comparison. Leaf not registered. Firebase links are in scope only as rows without an effect on buckets and objects: the link state itself is not modeled, a cascading foreign key binds it to its bucket.",
+      "limits": "Atomic abstract state transitions under a synthetic project-equality authorizer only; not GCP IAM/OAuth, HTTP/raw paths, SDK compatibility, SQLite execution/crashes/concurrency, metadata/checksums, byte accounting, pagination, persistence, server authentication, a Go refinement proof or live Google comparison. Leaf not registered. Firebase links are in scope only as rows without an effect on buckets and objects: the link state itself is not modeled, a cascading foreign key binds it to its bucket. Metadata patches, metageneration, copies and resumable upload sessions are not modeled either: a copy and the last part of a session store their object through the same function, conditions and budget as an upload.",
       "source_scope": [
         "internal/gcp/firebasestorage/handler.go",
         "internal/gcp/storage/store.go",
         "internal/gcp/storage/operations.go",
         "internal/gcp/storage/http.go",
+        "internal/gcp/storage/rewrite.go",
+        "internal/gcp/storage/resumable.go",
         "internal/gcp/storage/storage_test.go"
       ],
       "mutants": [
@@ -1559,7 +1564,7 @@
         "ActorUsesPersistedProject",
         "OnlyActualOwnerAuthorized"
       ],
-      "limits": "GCP owner-only factory and actual-bucket-project authorization abstraction after a trusted subject extractor; not Google IAM/OAuth, credential validation/extraction, operator/control roles, Azure authorization, HTTP/path/generation semantics, SQLite/Go refinement, concurrency/crash proof, byte budgets, project-number parsing, growing configured project roster or actual SDK execution. One bucket stands for an existing resource; policy Allowed is not an HTTP success for every permission. Root source binding is limited to NewWithCloudStorage calling registerCloudStorage and the fixed GCP Environment/Project/Number/Owner argument construction for NewProjectHandler. This is an abstract constructor/admission contract, not a proof of core DB opening, registration rollback across providers, server dispatch order, capabilities metadata, HTTP or constructor SQL atomicity. CLI binding covers only trusted fixed GCP owner configuration and constructor refusal correspondence; argument grammar, startup I/O, Azure initialization, tokens and absence of AWS policy grants are checked natively, not proved by this model.",
+      "limits": "GCP owner-only factory and actual-bucket-project authorization abstraction after a trusted subject extractor; the later permission storage.objects.update is not among the modeled ones, though the factory decides it in the same branch; not Google IAM/OAuth, credential validation/extraction, operator/control roles, Azure authorization, HTTP/path/generation semantics, SQLite/Go refinement, concurrency/crash proof, byte budgets, project-number parsing, growing configured project roster or actual SDK execution. One bucket stands for an existing resource; policy Allowed is not an HTTP success for every permission. Root source binding is limited to NewWithCloudStorage calling registerCloudStorage and the fixed GCP Environment/Project/Number/Owner argument construction for NewProjectHandler. This is an abstract constructor/admission contract, not a proof of core DB opening, registration rollback across providers, server dispatch order, capabilities metadata, HTTP or constructor SQL atomicity. CLI binding covers only trusted fixed GCP owner configuration and constructor refusal correspondence; argument grammar, startup I/O, Azure initialization, tokens and absence of AWS policy grants are checked natively, not proved by this model.",
       "source_scope": [
         "internal/gcp/storage/factory.go",
         "internal/gcp/storage/store.go",
@@ -6496,6 +6501,7 @@
         "internal/aws/catalog/models/odb.json",
         "internal/aws/catalog/models/omics.json",
         "internal/aws/catalog/models/opensearch.json",
+        "internal/aws/catalog/models/opensearchserverless.json",
         "internal/aws/catalog/models/outposts.json",
         "internal/aws/catalog/models/payment-cryptography.json",
         "internal/aws/catalog/models/pcs.json",
@@ -8291,6 +8297,8 @@
         "internal/aws/s3_multipart.go",
         "internal/aws/s3_multipart_http.go",
         "internal/aws/s3_versions.go",
+        "internal/aws/s3_checksums.go",
+        "internal/aws/s3_metadata.go",
         "internal/aws/s3.go",
         "internal/server/server.go"
       ],
@@ -66897,16 +66905,21 @@
         "RegionFrame",
         "SearchShowsStored"
       ],
-      "limits": "The finite model checks that an index exists only in a live domain and documents only in an index, that a recreated domain gets a new endpoint, that a denied request, a request to the endpoint of another creation and a document with an unmapped field change nothing, that a request leaves the other Region as it was, and that a search shows the stored documents of its own index. It abstracts the HTTP wire, SQLite transactions and triggers, the mapping contents, field types, text analysis, query matching, paging, limits, IAM policy evaluation and the console, which are exercised by native tests and the e2e script. Bounded model checking is not an implementation proof.",
+      "limits": "The finite model checks that an index exists only in a live domain and documents only in an index, that a recreated domain gets a new endpoint, that a denied request, a request to the endpoint of another creation and a document with an unmapped field change nothing, that a request leaves the other Region as it was, and that a search shows the stored documents of its own index. It abstracts the HTTP wire, SQLite transactions and triggers, the mapping contents, field types, text analysis, query matching, paging, limits, IAM policy evaluation and the console, which are exercised by native tests and the e2e script. It does not model OpenSearch Serverless: collections, their encryption, network and data access policies and the separation of the indexes of domains and collections are covered by native tests and the e2e script only. Bounded model checking is not an implementation proof.",
       "source_scope": [
         "internal/aws/catalog/opensearch.go",
+        "internal/aws/catalog/opensearch_collection.go",
         "internal/aws/catalog/opensearch_domain.go",
+        "internal/aws/catalog/opensearch_serverless.go",
+        "internal/aws/catalog/opensearch_serverless_test.go",
         "internal/aws/catalog/opensearch_test.go",
         "internal/aws/catalog/services_analytics.go",
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/models/opensearch.json",
+        "internal/aws/catalog/models/opensearchserverless.json",
         "internal/aws/catalog/selection.json",
         "test/e2e/catalog_fixtures/opensearch.json",
+        "test/e2e/catalog_fixtures/opensearchserverless.json",
         "test/e2e/opensearch_documents.py",
         "tools/console/src/opensearch.jsx",
         "tools/console/src/opensearch.mjs",

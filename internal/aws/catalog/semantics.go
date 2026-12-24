@@ -99,6 +99,11 @@ func (q *request) execute() (map[string]any, error) {
 		out, err := q.execute()
 		return out, q.odbErrorFields(err)
 	}
+	if kind, ok := q.op.Kinds[dataText(q.input[q.op.KindBy])]; ok {
+		op := *q.op
+		op.Resource, op.Kinds = kind, nil
+		q.op = &op
+	}
 	if q.b.spec.Model == "mgh" {
 		if dry, sent := q.input["DryRun"].(bool); sent {
 			if dry {
@@ -1194,22 +1199,11 @@ func (q *request) purgeTokens(tx *sql.Tx, service string) error {
 func (q *request) updateToken(tx *sql.Tx, r row) (replay bool, current row, err error) {
 	member := idempotencyMember(q.b.model.shape(q.official.Input))
 	token, _ := q.input[member].(string)
-	if token == "" {
-		return false, r, nil
+	replay, current, err = q.tokenReplay(tx, r)
+	if token == "" || replay || err != nil {
+		return replay, current, err
 	}
 	request := fingerprint(q.input, member)
-	var previous string
-	err = tx.QueryRowContext(q.ctx, "SELECT fingerprint FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-tokenLifetime(r.Service, q.op.Name)).Scan(&previous)
-	if err == nil {
-		if previous != request {
-			return false, r, &fault{kind: "mismatch", message: "The client token was already used with different parameters."}
-		}
-		current, err = findARN(tx, r.Service, r.ARN)
-		return true, current, err
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return false, r, err
-	}
 	if err = q.purgeTokens(tx, r.Service); err != nil {
 		return false, r, err
 	}
@@ -1222,6 +1216,29 @@ func (q *request) updateToken(tx *sql.Tx, r row) (replay bool, current row, err 
 	}
 	err = exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO aws_catalog_idempotency VALUES(?,?,?,?,?,?,?)", r.Service, r.Region, q.op.Name, token, request, r.ARN, q.now().Unix()))
 	return false, r, err
+}
+
+// tokenReplay finds the client token of an update among the recorded ones and
+// then returns the resource as it is now.
+func (q *request) tokenReplay(db querier, r row) (replay bool, current row, err error) {
+	member := idempotencyMember(q.b.model.shape(q.official.Input))
+	token, _ := q.input[member].(string)
+	if token == "" {
+		return false, r, nil
+	}
+	var previous string
+	err = db.QueryRow("SELECT fingerprint FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-tokenLifetime(r.Service, q.op.Name)).Scan(&previous)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, r, nil
+	}
+	if err != nil {
+		return false, r, err
+	}
+	if previous != fingerprint(q.input, member) {
+		return false, r, &fault{kind: "mismatch", message: "The client token was already used with different parameters."}
+	}
+	current, err = findARN(db, r.Service, r.ARN)
+	return true, current, err
 }
 
 func (q *request) now() time.Time { return q.e.cfg.Now().UTC().Truncate(time.Millisecond) }
@@ -1990,6 +2007,13 @@ func (q *request) update() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if q.op.Replay {
+		if replay, current, err := q.tokenReplay(mskReader{q.ctx, q.e.store.db}, r); err != nil {
+			return nil, err
+		} else if replay {
+			return q.output(current, parent), nil
+		}
+	}
 	if err := q.thinClientTagAuthorization(r.ARN); err != nil {
 		return nil, err
 	}
@@ -2121,7 +2145,7 @@ func (q *request) update() (map[string]any, error) {
 				return err
 			}
 		}
-		if r.Service == sbModel && (r.Kind == "userSettings" || r.Kind == "networkSettings") {
+		if q.op.Replay || r.Service == sbModel && (r.Kind == "userSettings" || r.Kind == "networkSettings") {
 			replay, current, err := q.updateToken(tx, r)
 			if err != nil {
 				return err
@@ -2850,7 +2874,7 @@ func (q *request) output(r row, parent *row) map[string]any {
 		var value any
 		var ok bool
 		switch {
-		case member.Shape == res.Shape || member.Shape == res.Summary:
+		case member.Shape == res.Shape || member.Shape == res.Summary || member.Shape == q.op.Element:
 			value, ok = enc.project(member.Shape, q.responseDocument(res, r, member.Shape), 0)
 		case name == tagsMember:
 			value, ok = enc.project(member.Shape, q.renderTags(member.Shape, r.Tags), 0)

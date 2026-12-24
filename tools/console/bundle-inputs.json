@@ -37936,7 +37936,7 @@
       "format": "esm"
     },
     "src/s3-multipart.jsx": {
-      "bytes": 12671,
+      "bytes": 12662,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -54974,7 +54974,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 130774,
+      "bytes": 130434,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -58278,7 +58278,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 91663,
+      "bytes": 91682,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -58923,7 +58923,7 @@
           "bytesInOutput": 56
         },
         "node_modules/react-dom/cjs/react-dom-client.production.js": {
-          "bytesInOutput": 207094
+          "bytesInOutput": 207090
         },
         "node_modules/react-dom/client.js": {
           "bytesInOutput": 261
@@ -60711,7 +60711,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 68051
+          "bytesInOutput": 68070
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -62760,7 +62760,7 @@
           "bytesInOutput": 1181
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 81161
+          "bytesInOutput": 80981
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10385
@@ -64167,7 +64167,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5409642
+      "bytes": 5409477
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

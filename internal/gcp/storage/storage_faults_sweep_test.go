@@ -18,6 +18,7 @@ func TestStorageLifecycleReportsEveryStorageFault(t *testing.T) {
 			if err != nil {
 				return err
 			}
+			session := ""
 			for _, step := range []struct{ method, path, body, contentType string }{
 				{"POST", "/storage/v1/b?project=project-one", `{"name":"sweep-bucket"}`, "application/json"},
 				{"GET", "/storage/v1/b?project=project-one", "", ""},
@@ -27,10 +28,20 @@ func TestStorageLifecycleReportsEveryStorageFault(t *testing.T) {
 				{"GET", objectPath("sweep-bucket", "key"), "", ""},
 				{"GET", objectPath("sweep-bucket", "key") + "?alt=media", "", ""},
 				{"GET", "/storage/v1/b/sweep-bucket/o?maxResults=1", "", ""},
+				{"PATCH", objectPath("sweep-bucket", "key"), `{"metadata":{"a":"b"}}`, "application/json"},
+				{"POST", objectPath("sweep-bucket", "key") + "/copyTo/b/sweep-bucket/o/key", "", ""},
+				{"POST", "/upload/storage/v1/b/sweep-bucket/o?uploadType=resumable&name=key", "", ""},
+				{"PUT", "session", "third", ""},
 				{"DELETE", objectPath("sweep-bucket", "key"), "", ""},
 				{"DELETE", "/storage/v1/b/sweep-bucket", "", ""},
 			} {
+				if step.path == "session" {
+					step.path = session
+				}
 				w := request(s, "project-one", step.method, step.path, step.body, step.contentType)
+				if link := w.Header().Get("Location"); link != "" {
+					session = strings.TrimPrefix(link, "http://example.com")
+				}
 				switch {
 				case w.Code == 200 || w.Code == 204:
 				case w.Code == 500:
