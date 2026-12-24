@@ -191,7 +191,7 @@ type redisEndpoint struct {
 	engine  string
 	version string
 	cluster bool // the client has to follow cluster mode
-	signIn  func(c *portClient, user, password string) (*redisUser, error)
+	signIn  func(c *portClient, user, credential string) (*redisUser, error)
 }
 
 type redisSession struct {
@@ -399,8 +399,8 @@ func (s *redisSession) refused(user *redisUser) any {
 	return nil
 }
 
-func (s *redisSession) signInAs(user, password string) any {
-	admitted, err := s.signIn(s.c, user, password)
+func (s *redisSession) signInAs(user, credential string) any {
+	admitted, err := s.signIn(s.c, user, credential)
 	if err != nil {
 		return redisError("WRONGPASS invalid username-password pair or user is disabled.")
 	}
@@ -570,7 +570,7 @@ func redisSelect(s *redisTx, args [][]byte) any {
 	case n < 0 || n >= redisDatabases:
 		return redisError("ERR DB index is out of range")
 	}
-	s.db = int(n)
+	s.db = redisSize(n)
 	return redisOK
 }
 
