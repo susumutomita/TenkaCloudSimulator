@@ -9,10 +9,10 @@ export const API_VERSION = '2015-02-02';
 export const PAGE_SIZE = 20;
 
 export const sections = [
-  {id: 'clusters', action: 'DescribeCacheClusters', list: 'CacheClusters', item: 'CacheCluster', name: 'CacheClusterId', status: 'CacheClusterStatus',
-    columns: ['Engine', 'CacheNodeType', 'NumCacheNodes']},
+  {id: 'clusters', action: 'DescribeCacheClusters', list: 'CacheClusters', item: 'CacheCluster', name: 'CacheClusterId', status: 'CacheClusterStatus', input: {ShowCacheNodeInfo: 'true'},
+    columns: ['Engine', 'CacheNodeType', 'NumCacheNodes', 'Endpoint']},
   {id: 'groups', action: 'DescribeReplicationGroups', list: 'ReplicationGroups', item: 'ReplicationGroup', name: 'ReplicationGroupId', status: 'Status',
-    columns: ['Engine', 'CacheNodeType', 'Description']},
+    columns: ['Engine', 'CacheNodeType', 'Description', 'Endpoint']},
   {id: 'snapshots', action: 'DescribeSnapshots', list: 'Snapshots', item: 'Snapshot', name: 'SnapshotName', status: 'SnapshotStatus',
     columns: ['CacheClusterId', 'ReplicationGroupId', 'Engine']},
 ];
@@ -20,13 +20,23 @@ export const sections = [
 export const panelOperations = sections.map(section => section.action);
 
 export function describeForm(section, marker) {
-  const form = new URLSearchParams({Action: section.action, Version: API_VERSION, MaxRecords: String(PAGE_SIZE)});
+  const form = new URLSearchParams({Action: section.action, Version: API_VERSION, MaxRecords: String(PAGE_SIZE), ...section.input});
   if (marker) form.append('Marker', marker);
   return form.toString();
 }
 
 const child = (node, name) => node?.children.find(item => item.name === name);
 const text = (node, name) => child(node, name)?.text ?? '';
+
+/** The address and port of the first endpoint inside a description, or empty while none is open. */
+export function endpointOf(node) {
+  if (/^(Primary|Configuration)?Endpoint$/.test(node.name)) return text(node, 'Address') + ':' + text(node, 'Port');
+  for (const item of node.children) {
+    const found = endpointOf(item);
+    if (found) return found;
+  }
+  return '';
+}
 
 /** Rows and the next Marker of one Describe response. A response without the list is refused, not shown as empty. */
 export function parsePage(section, body) {
@@ -36,7 +46,7 @@ export function parsePage(section, body) {
   if (root.name !== section.action + 'Response' || !result || !list) throw Error('Unexpected ' + section.action + ' response.');
   const rows = list.children.filter(node => node.name === section.item).map(node => {
     const row = {name: text(node, section.name), status: text(node, section.status)};
-    for (const column of section.columns) row[column] = text(node, column);
+    for (const column of section.columns) row[column] = column === 'Endpoint' ? endpointOf(node) : text(node, column);
     return row;
   });
   return {rows, marker: text(result, 'Marker')};

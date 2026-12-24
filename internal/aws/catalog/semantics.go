@@ -2776,7 +2776,7 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 		doc["Status"] = pcaStatus(doc, q.now())
 	}
 	if q.b.spec.Model == "elasticache" {
-		q.elastiCacheView(res.Kind, doc)
+		q.elastiCacheView(res.Kind, r, doc)
 	}
 	if q.b.spec.Model == "acm" {
 		if _, has := doc["Status"]; has {

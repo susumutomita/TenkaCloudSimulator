@@ -308,7 +308,7 @@ func TestElastiCacheClusterRecordLifecycle(t *testing.T) {
 		t.Fatalf("describe %s", described.raw)
 	}
 	expectFault(t, h.cache("DescribeCacheClusters", "CacheClusterId", "missing"), 404, "CacheClusterNotFound")
-	expectFault(t, h.cache("DescribeCacheClusters", "ShowCacheNodeInfo", "true"), 400, "InvalidParameterValue")
+	noConnection(t, h.cache("DescribeCacheClusters", "ShowCacheNodeInfo", "true")) // no port opens in this host
 	expectFault(t, h.cache("DescribeCacheClusters", "MaxRecords", "5"), 400, "InvalidParameterValue")
 
 	expectFault(t, h.cache("ModifyCacheCluster", "CacheClusterId", "app-cache", "CacheNodeType", "cache.t3.small"), 400, "InvalidCacheClusterState")

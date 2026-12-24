@@ -13,8 +13,10 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"log"
 	"math/big"
 	"net"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -86,7 +88,9 @@ type LocalPorts struct {
 	open     map[string]*localPort
 	clients  int
 	unsigned int
+	accepted int64
 	serving  sync.WaitGroup
+	changes  atomic.Int64
 }
 
 // portTarget is an endpoint that accepts clients while its service lists it.
@@ -152,13 +156,19 @@ func NewLocalPorts() (*LocalPorts, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &LocalPorts{
+	p := &LocalPorts{
 		admitted:  make(chan struct{}),
 		open:      map[string]*localPort{},
 		authority: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: authority.Raw}),
 		tls:       &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{{Certificate: [][]byte{leaf.Raw}, PrivateKey: leafKey}}},
-	}, nil
+	}
+	p.changes.Store(now.UnixNano())
+	return p, nil
 }
+
+// change numbers a write of a client's data: no two writes that this computer
+// ever stored have the same number.
+func (p *LocalPorts) change() int64 { return p.changes.Add(1) }
 
 // Admit lets the ports open, once, with what verifies their clients.
 func (p *LocalPorts) Admit(identities PortIdentities) {
@@ -235,6 +245,9 @@ func (e *Engine) matchPorts(ctx context.Context) {
 			wanted[target.id] = true
 			if open := p.open[target.id]; open != nil {
 				if open.target.secure == target.secure {
+					p.mu.Lock()
+					open.target = target // the next clients see what was modified
+					p.mu.Unlock()
 					continue
 				}
 				p.close(open)
@@ -315,6 +328,7 @@ func (p *LocalPorts) close(open *localPort) {
 type portClient struct {
 	net.Conn
 	raw      net.Conn
+	number   int64 // counts the clients of this process
 	e        *Engine
 	b        *binding
 	target   portTarget
@@ -327,7 +341,7 @@ type portClient struct {
 
 func (e *Engine) admitClient(ctx context.Context, open *localPort, conn net.Conn) {
 	p := e.cfg.Ports
-	c := &portClient{Conn: conn, raw: conn, e: e, b: open.binding, target: open.target, signInBy: time.Now().Add(portSignIn)}
+	c := &portClient{Conn: conn, raw: conn, e: e, b: open.binding, signInBy: time.Now().Add(portSignIn)}
 	c.ctx, c.cancel = context.WithCancel(ctx)
 	p.mu.Lock()
 	if open.clients == nil || p.clients >= portMaxClients || p.unsigned >= portMaxUnsigned {
@@ -337,12 +351,19 @@ func (e *Engine) admitClient(ctx context.Context, open *localPort, conn net.Conn
 		return
 	}
 	open.clients[c] = struct{}{}
+	c.target = open.target
+	p.accepted++
+	c.number = p.accepted
 	p.clients++
 	p.unsigned++
 	p.serving.Add(1)
 	p.mu.Unlock()
 	go func() {
 		defer func() {
+			// A fault in one connection must not end the simulator, as in net/http.
+			if fault := recover(); fault != nil {
+				log.Printf("local %s port of %s: %v\n%s", c.target.protocol, c.target.resource, fault, debug.Stack())
+			}
 			c.cancel()
 			_ = conn.Close()
 			p.mu.Lock()
@@ -354,14 +375,14 @@ func (e *Engine) admitClient(ctx context.Context, open *localPort, conn net.Conn
 			p.mu.Unlock()
 			p.serving.Done()
 		}()
-		if open.target.secure {
+		if c.target.secure {
 			secured := tls.Server(conn, p.tls)
 			if conn.SetDeadline(c.signInBy) != nil || secured.HandshakeContext(c.ctx) != nil {
 				return
 			}
 			c.Conn = secured
 		}
-		open.target.serve(c)
+		c.target.serve(c)
 	}()
 }
 
@@ -440,9 +461,9 @@ func (e *Engine) OpenPorts(ctx context.Context, principal string) ([]PortView, [
 		return nil, nil, fmt.Errorf("this simulator opens no ports: %w", errors.ErrUnsupported)
 	}
 	p.mu.Lock()
-	open := make([]*localPort, 0, len(p.open))
+	open := make([]localPort, 0, len(p.open))
 	for _, port := range p.open {
-		open = append(open, port)
+		open = append(open, *port)
 	}
 	p.mu.Unlock()
 	views := []PortView{}

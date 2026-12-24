@@ -51,8 +51,8 @@ test('a failure carries the service error code and message', async () => {
 });
 
 test('rows project clusters and ACLs as the API returns them', () => {
-  const [row] = memDBClusterRows([{Name: 'orders', Status: 'creating', Engine: 'valkey', EngineVersion: '7.2', NodeType: 'db.t4g.small', NumberOfShards: 2, ACLName: 'open-access', TLSEnabled: true}]);
-  assert.deepEqual(row, {name: 'orders', status: 'creating', engine: 'valkey 7.2', nodeType: 'db.t4g.small', shards: 2, acl: 'open-access', tls: true});
+  const [row] = memDBClusterRows([{Name: 'orders', Status: 'creating', Engine: 'valkey', EngineVersion: '7.2', NodeType: 'db.t4g.small', NumberOfShards: 2, ACLName: 'open-access', TLSEnabled: true, ClusterEndpoint: {Address: '127.0.0.1', Port: 40001}}]);
+  assert.deepEqual(row, {name: 'orders', status: 'creating', engine: 'valkey 7.2', nodeType: 'db.t4g.small', shards: 2, acl: 'open-access', tls: true, endpoint: '127.0.0.1:40001'});
   assert.deepEqual(memDBACLRows([{Name: 'open-access', Status: 'active', UserNames: ['default'], Clusters: ['a', 'b']}, {Name: 'x'}]),
     [{name: 'open-access', status: 'active', users: 'default', clusters: 'a, b'}, {name: 'x', status: '', users: '', clusters: ''}]);
   assert.equal(memDBStatusType('available'), 'success');

@@ -12,8 +12,7 @@ import (
 // Amazon ElastiCache lifecycle: the status of cache clusters, replication
 // groups and snapshots is evaluated on every read against the engine clock,
 // and no timer ever writes a row. A snapshot is the stored configuration of
-// its source at the moment it was taken; no cache engine runs, so it holds
-// no data.
+// its source at the moment it was taken, without the keys.
 
 const (
 	// elastiCacheTransitionMS is how long creating, modifying and
@@ -78,7 +77,7 @@ func elastiCacheState(kind string, document map[string]any, now time.Time) (stri
 
 // elastiCacheView writes the evaluated status into a response document. A
 // delete answers with the resource as it leaves: deleting.
-func (q *request) elastiCacheView(kind string, document map[string]any) {
+func (q *request) elastiCacheView(kind string, r row, document map[string]any) {
 	member := elastiCacheStatus[kind]
 	if member == "" {
 		return
@@ -93,6 +92,7 @@ func (q *request) elastiCacheView(kind string, document map[string]any) {
 		return
 	}
 	document[member] = state
+	q.elastiCacheEndpoint(kind, r, document)
 }
 
 // elastiCacheGuarded runs a generic read and fails it when a listed row

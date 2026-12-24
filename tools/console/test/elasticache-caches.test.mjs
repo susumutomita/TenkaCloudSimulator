@@ -13,15 +13,15 @@ test('the panel needs exactly the three Describe operations and asks for a page 
   assert.deepEqual(panelOperations, ['DescribeCacheClusters', 'DescribeReplicationGroups', 'DescribeSnapshots']);
   assert.equal(PAGE_SIZE, 20);
   assert.equal(describeForm(snapshots, ''), 'Action=DescribeSnapshots&Version=2015-02-02&MaxRecords=20');
-  assert.equal(describeForm(clusters, 'a b'), 'Action=DescribeCacheClusters&Version=2015-02-02&MaxRecords=20&Marker=a+b');
+  assert.equal(describeForm(clusters, 'a b'), 'Action=DescribeCacheClusters&Version=2015-02-02&MaxRecords=20&ShowCacheNodeInfo=true&Marker=a+b');
 });
 
 test('each Describe response is read with its own list, identifier and status member', () => {
-  assert.deepEqual(parsePage(clusters, wrap(clusters, cluster('c1', 'creating') + cluster('c2', 'available'), 'm1')), {marker: 'm1', rows: [
-    {name: 'c1', status: 'creating', Engine: 'valkey', CacheNodeType: 'cache.t3.micro', NumCacheNodes: '1'},
-    {name: 'c2', status: 'available', Engine: 'valkey', CacheNodeType: 'cache.t3.micro', NumCacheNodes: '1'}]});
-  assert.deepEqual(parsePage(groups, wrap(groups, '<ReplicationGroup><ReplicationGroupId>g1</ReplicationGroupId><Status>modifying</Status><Description>a &amp; b</Description></ReplicationGroup>')),
-    {marker: '', rows: [{name: 'g1', status: 'modifying', Engine: '', CacheNodeType: '', Description: 'a & b'}]});
+  assert.deepEqual(parsePage(clusters, wrap(clusters, cluster('c1', 'creating') + cluster('c2', 'available').replace('</CacheCluster>', '<CacheNodes><CacheNode><CacheNodeId>0001</CacheNodeId><Endpoint><Address>127.0.0.1</Address><Port>40001</Port></Endpoint></CacheNode></CacheNodes></CacheCluster>'), 'm1')), {marker: 'm1', rows: [
+    {name: 'c1', status: 'creating', Engine: 'valkey', CacheNodeType: 'cache.t3.micro', NumCacheNodes: '1', Endpoint: ''},
+    {name: 'c2', status: 'available', Engine: 'valkey', CacheNodeType: 'cache.t3.micro', NumCacheNodes: '1', Endpoint: '127.0.0.1:40001'}]});
+  assert.deepEqual(parsePage(groups, wrap(groups, '<ReplicationGroup><ReplicationGroupId>g1</ReplicationGroupId><Status>modifying</Status><Description>a &amp; b</Description><NodeGroups><NodeGroup><NodeGroupId>0001</NodeGroupId><PrimaryEndpoint><Address>127.0.0.1</Address><Port>40002</Port></PrimaryEndpoint></NodeGroup></NodeGroups></ReplicationGroup>')),
+    {marker: '', rows: [{name: 'g1', status: 'modifying', Engine: '', CacheNodeType: '', Description: 'a & b', Endpoint: '127.0.0.1:40002'}]});
   assert.deepEqual(parsePage(snapshots, wrap(snapshots, '<Snapshot><SnapshotName>s1</SnapshotName><SnapshotStatus>available</SnapshotStatus><CacheClusterId>c1</CacheClusterId><Engine>redis</Engine></Snapshot>')),
     {marker: '', rows: [{name: 's1', status: 'available', CacheClusterId: 'c1', ReplicationGroupId: '', Engine: 'redis'}]});
   assert.deepEqual(parsePage(snapshots, wrap(snapshots, '')), {marker: '', rows: []});

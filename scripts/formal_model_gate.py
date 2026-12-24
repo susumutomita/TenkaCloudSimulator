@@ -11671,6 +11671,17 @@ REQUIRED_MUTANTS['ElastiCacheSnapshotLifecycle'] = {
     'ReadStoredTransition',
 }
 REQUIRED_SOURCE_SCOPES['ElastiCacheSnapshotLifecycle'] = {
+    'internal/aws/catalog/ports.go',
+    'internal/aws/catalog/redis.go',
+    'internal/aws/catalog/redis_access.go',
+    'internal/aws/catalog/redis_collections.go',
+    'internal/aws/catalog/redis_commands.go',
+    'internal/aws/catalog/redis_protocol.go',
+    'internal/aws/catalog/redis_store.go',
+    'internal/aws/sts_ports.go',
+    'internal/server/local_ports.go',
+    'internal/server/local_ports_test.go',
+    'internal/server/redis_test.go',
     'internal/aws/catalog/elasticache_lifecycle.go',
     'internal/aws/catalog/elasticache_lifecycle_test.go',
     'internal/aws/catalog/services_data2.go',
@@ -12272,6 +12283,8 @@ REQUIRED_MUTANTS['MemoryDBClusterACL'] = {
     'DeleteUserInEveryRegion',
 }
 REQUIRED_SOURCE_SCOPES['MemoryDBClusterACL'] = {
+    'internal/aws/catalog/redis.go',
+    'internal/aws/catalog/redis_access.go',
     'formal/MemoryDBClusterACL.cfg',
     'formal/MemoryDBClusterACL.tla',
     'internal/aws/catalog/engine.go',
