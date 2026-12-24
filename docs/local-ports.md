@@ -13,7 +13,7 @@ Some services speak a protocol that does not travel over HTTP. Each resource of 
 - Ports open only in a standalone simulator that uses authentication. With `--allow-remote` or `--unsafe-no-auth`, and in a Battle, none opens, and no endpoint is shown.
 - A port opens within a second after its resource is created and closes within a second after its deletion. The service's own Describe operation returns the address and the port once the resource is available.
 - The operating system chooses the number. The resource keeps it over a restart, unless another program took it meanwhile.
-- `GET /_simulator/v1/local-ports` lists the open ports that the caller may connect to. It is not an AWS API.
+- `GET /_simulator/v1/local-ports` lists the open ports of the resources that the caller may connect to. It is not an AWS API. A service that signs in users of its own, such as MemoryDB, asks for the permission on the user at sign-in.
 
 ## Sign in
 
@@ -24,7 +24,7 @@ No port has a password of its own, and none is stored. A client signs in with a 
 | any name except one that starts with `TCSIM` | an access token of the simulator, the one that signs in to the console |
 | an access key ID (`TCSIM…`) | its secret access key |
 
-A service that signs users in with IAM takes its signed token instead. The identity also needs the IAM action that the service names. The simulator checks the credential and the action again for each command, so a revoked session or a changed policy ends open connections.
+A service that signs users in with IAM takes its signed token instead. The identity also needs the IAM action that the service names. The simulator checks the credential and the action again for each command, so after a session is revoked or a policy changed, the next command of an open connection is refused and ends it.
 
 ## TLS
 
@@ -37,3 +37,5 @@ curl -H "X-Simulator-Token: $TOKEN" -o local-ports-ca.pem http://127.0.0.1:4566/
 ## Limits
 
 These are limits of the simulator: 64 open ports, 200 connections, 50 of them not signed in, 10 seconds to sign in and one hour without a message. A resource beyond the 64th has no endpoint until another port closes.
+
+All ports share one database with the rest of the simulator. A command gets it for at most 2 seconds, and is otherwise undone and refused. Only one client of a port has it at a time, and after a command that took long, other requests have it for as long. Queued commands and replies that clients have not read yet take at most 128 MB for all connections together, not counting the first 64 KB of each.

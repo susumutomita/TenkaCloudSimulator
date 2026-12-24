@@ -42,6 +42,10 @@ const (
 	portSignIn      = 10 * time.Second
 	portIdle        = time.Hour
 	portWrite       = 30 * time.Second
+	portMaxHeld     = 128 << 20 // bytes kept for all clients together, beyond
+	portFreeHeld    = 64 << 10  // what every client may keep
+	portTransaction = 2 * time.Second
+	portQuick       = 50 * time.Millisecond
 )
 
 const portSchema = `CREATE TABLE IF NOT EXISTS aws_catalog_ports(target TEXT PRIMARY KEY, port INTEGER NOT NULL)`
@@ -89,8 +93,11 @@ type LocalPorts struct {
 	clients  int
 	unsigned int
 	accepted int64
+	held     int
 	serving  sync.WaitGroup
-	changes  atomic.Int64
+
+	turn    chan struct{} // held by the one client whose transaction runs
+	watched redisWatched
 }
 
 // portTarget is an endpoint that accepts clients while its service lists it.
@@ -156,19 +163,14 @@ func NewLocalPorts() (*LocalPorts, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &LocalPorts{
+	return &LocalPorts{
+		turn:      make(chan struct{}, 1),
 		admitted:  make(chan struct{}),
 		open:      map[string]*localPort{},
 		authority: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: authority.Raw}),
 		tls:       &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{{Certificate: [][]byte{leaf.Raw}, PrivateKey: leafKey}}},
-	}
-	p.changes.Store(now.UnixNano())
-	return p, nil
+	}, nil
 }
-
-// change numbers a write of a client's data: no two writes that this computer
-// ever stored have the same number.
-func (p *LocalPorts) change() int64 { return p.changes.Add(1) }
 
 // Admit lets the ports open, once, with what verifies their clients.
 func (p *LocalPorts) Admit(identities PortIdentities) {
@@ -329,6 +331,8 @@ type portClient struct {
 	net.Conn
 	raw      net.Conn
 	number   int64 // counts the clients of this process
+	held     int
+	until    time.Time // the end of its transaction
 	e        *Engine
 	b        *binding
 	target   portTarget
@@ -368,6 +372,7 @@ func (e *Engine) admitClient(ctx context.Context, open *localPort, conn net.Conn
 			_ = conn.Close()
 			p.mu.Lock()
 			delete(open.clients, c)
+			p.held -= c.held
 			p.clients--
 			if !c.signed.Load() {
 				p.unsigned--
@@ -500,4 +505,49 @@ func (e *Engine) owned(r row, change func(tx *sql.Tx, current row) error) error 
 		return err
 	}
 	return tx.Commit()
+}
+
+// owned is the transaction of a client's command. The store has a single
+// connection, so the clients of all ports take turns, and after a transaction
+// that took long the store is left to everybody else for as long.
+func (c *portClient) owned(r row, change func(tx *sql.Tx, current row) error) error {
+	p := c.e.cfg.Ports
+	select {
+	case p.turn <- struct{}{}:
+	case <-c.ctx.Done():
+		return c.ctx.Err()
+	}
+	var began time.Time
+	defer func() {
+		if took := time.Since(began); !began.IsZero() && took > portQuick {
+			time.AfterFunc(took, func() { <-p.turn })
+		} else {
+			<-p.turn
+		}
+	}()
+	return c.e.owned(r, func(tx *sql.Tx, current row) error {
+		began = time.Now()
+		c.until = began.Add(portTransaction)
+		return change(tx, current)
+	})
+}
+
+// spent reports that the transaction of a client has to end: its time is over,
+// or the port closes. A handler asks before every statement and in every loop
+// whose length a client chooses, and then undoes the transaction.
+func (c *portClient) spent() bool { return c.ctx.Err() != nil || time.Now().After(c.until) }
+
+// holds declares how many bytes the simulator keeps for this client from now
+// on, such as queued commands and a reply it has not read. It is false, and
+// nothing changes, when it would keep too much for all clients together.
+func (c *portClient) holds(bytes int) bool {
+	p, counted := c.e.cfg.Ports, max(bytes-portFreeHeld, 0)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if counted > c.held && p.held+counted-c.held > portMaxHeld {
+		return false
+	}
+	p.held += counted - c.held
+	c.held = counted
+	return true
 }

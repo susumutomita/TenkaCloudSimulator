@@ -65,14 +65,14 @@ export default function MemoryDBClusters({region, request, onPending}) {
           {t('Clusters', 'クラスター')}</Header>}
         empty={<Box textAlign="center">{t('No clusters in this Region', 'このリージョンにクラスターはありません')}</Box>}
         columnDefinitions={[
-          {id: 'name', header: t('Name', '名前'), minWidth: 160, cell: r => r.name},
-          {id: 'status', header: t('Status', '状態'), minWidth: 140, cell: r => <StatusIndicator type={memDBStatusType(r.status)}>{r.status}</StatusIndicator>},
-          {id: 'engine', header: t('Engine', 'エンジン'), minWidth: 120, cell: r => r.engine},
-          {id: 'node', header: t('Node type', 'ノードタイプ'), minWidth: 150, cell: r => r.nodeType},
-          {id: 'shards', header: t('Shards', 'シャード'), minWidth: 90, cell: r => r.shards},
-          {id: 'acl', header: 'ACL', minWidth: 140, cell: r => r.acl},
-          {id: 'tls', header: 'TLS', minWidth: 80, cell: r => r.tls ? t('Enabled', '有効') : t('Disabled', '無効')},
-          {id: 'endpoint', header: t('Endpoint', 'エンドポイント'), minWidth: 170, cell: r => r.endpoint || '-'}]}/>
+          {id: 'name', header: t('Name', '名前'), minWidth: 130, cell: r => r.name},
+          {id: 'status', header: t('Status', '状態'), minWidth: 120, cell: r => <StatusIndicator type={memDBStatusType(r.status)}>{r.status}</StatusIndicator>},
+          {id: 'endpoint', header: t('Endpoint', 'エンドポイント'), minWidth: 150, cell: r => r.endpoint || '-'},
+          {id: 'engine', header: t('Engine', 'エンジン'), minWidth: 110, cell: r => r.engine},
+          {id: 'node', header: t('Node type', 'ノードタイプ'), minWidth: 130, cell: r => r.nodeType},
+          {id: 'shards', header: t('Shards', 'シャード'), minWidth: 80, cell: r => r.shards},
+          {id: 'acl', header: 'ACL', minWidth: 120, cell: r => r.acl},
+          {id: 'tls', header: 'TLS', minWidth: 80, cell: r => r.tls ? t('Enabled', '有効') : t('Disabled', '無効')}]}/>
       {clusters.error && <Alert type="error" header={t('Clusters could not be read', 'クラスターを読み込めませんでした')}>{clusters.error}</Alert>}
       {deletion && <Alert type={deletion.type}>{deletion.message}</Alert>}
       <Table items={acls.rows} trackBy="name" loading={acls.loading} loadingText={t('Loading ACLs', 'ACL を読み込み中')}
