@@ -219,7 +219,7 @@ func TestQBusinessLifecycleOfEveryResource(t *testing.T) {
 	expect(t, call("DELETE", "/v1/tags/"+bizEscapeARN(appARN)+"?tagKeys=k", nil), 200, "")
 	expect(t, call("GET", "/v1/tags/"+bizEscapeARN(appARN+"x"), nil), 404, "ResourceNotFoundException")
 
-	for _, path := range []string{"/applications/" + appID + "/chatresponseconfigurations", "/applications/" + appID + "/chatcontrols", "/applications/" + appID + "/dataaccessors", "/applications/" + appID + "/plugins", "/applications/" + appID + "/indices/" + indexID + "/datasources", "/applications/" + appID + "/conversations"} {
+	for _, path := range []string{"/applications/" + appID + "/chatresponseconfigurations", "/applications/" + appID + "/chatcontrols", "/applications/" + appID + "/dataaccessors", "/applications/" + appID + "/plugins", "/applications/" + appID + "/conversations"} {
 		expect(t, call("GET", path, nil), 501, "UnknownOperationException")
 	}
 	expect(t, call("DELETE", "/applications/"+appID+"/retrievers/"+retrieverID, nil), 200, "")

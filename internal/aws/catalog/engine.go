@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/inference"
 )
 
 // Authorizer evaluates the caller's local identity policy for one IAM action.
@@ -174,7 +176,10 @@ type Config struct {
 	// RecordCodeCommitRef records a real branch change before the Git commit.
 	RecordCodeCommitRef func(context.Context, *sql.Tx, CodeCommitRefChange) error
 	// BedrockModelIDs reads the immutable, operator-owned mapping keys. It performs no inference.
-	BedrockModelIDs  func() []string
+	BedrockModelIDs func() []string
+	// QBusinessModel generates text with the local model that the operator mapped
+	// to QBusinessModelID. nil refuses Amazon Q Business conversations.
+	QBusinessModel   func(context.Context, http.ResponseWriter, inference.Request) (inference.Result, error)
 	Regions          []string
 	Account          string
 	DefaultPrincipal string
@@ -267,6 +272,9 @@ type Config struct {
 	// SageMakerS3 is the same access for training jobs and endpoints of Amazon
 	// SageMaker AI with their execution role. nil refuses both.
 	SageMakerS3 func(context.Context, *sql.Tx, ComprehendS3Request) ([]ComprehendS3Object, error)
+	// QBusinessS3 is the same access for the documents and data sources of
+	// Amazon Q Business. nil refuses both.
+	QBusinessS3 func(context.Context, *sql.Tx, ComprehendS3Request) ([]ComprehendS3Object, error)
 	// DMS is the trusted native IAM and S3 composition that runs a Database
 	// Migration Service full load between two local S3 endpoints.
 	DMS *DMSBridge
@@ -834,7 +842,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec.Model == "qbusiness" {
-			if _, err := db.Exec(qbSchema); err != nil {
+			if err := qbPrepare(db); err != nil {
 				return nil, err
 			}
 		}
