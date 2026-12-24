@@ -358,6 +358,10 @@ simulator then uses its default policy and [builds an
 image](aws-service-routing.md#images-for-builds-and-functions) for every name
 that starts with `aws/codebuild/`.
 
+[A start script that knows only the emulator](aws-service-routing.md#a-start-script-that-knows-only-the-emulator)
+gives none of these options. The simulator then chooses the engine, the network
+and `--build-privileged` itself, and prints them.
+
 | Option | Meaning |
 | --- | --- |
 | `--build-engine <path>` | Absolute path of a Docker-compatible command. Without it no container starts and builds behave as in [the default mode](#default-no_source-build). |
@@ -393,8 +397,8 @@ image. The simulator does not compare it with the environment type of the projec
 These settings are accepted without an effect: `git-credential-helper`,
 `runtime-versions` and `computeType`. The log of the build says so for the first
 two. The image decides which runtimes exist. `privilegedMode` has an effect only
-with `--build-privileged`. Otherwise the container runs without extra privileges,
-and the log says so.
+with `--build-privileged`, given by you or [chosen by the simulator](aws-service-routing.md#a-start-script-that-knows-only-the-emulator).
+Otherwise the container runs without extra privileges, and the log says so.
 
 `StartBuild` refuses everything else with `InvalidInputException` and names the
 member: other sources, secondary sources and artifacts, a VPC, file systems, a
