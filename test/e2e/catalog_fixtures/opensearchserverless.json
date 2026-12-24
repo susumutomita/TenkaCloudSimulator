@@ -1,0 +1,44 @@
+{
+ "client": "opensearchserverless",
+ "steps": [
+  {"op": "create_security_policy", "args": {"name": "fixture-books", "type": "encryption", "policy": "{\"Rules\":[{\"ResourceType\":\"collection\",\"Resource\":[\"collection/fixture-*\"]}],\"AWSOwnedKey\":true}"}, "save": {"version": "securityPolicyDetail.policyVersion"}, "expect": {"securityPolicyDetail.type": "encryption", "securityPolicyDetail.policy": {"Rules": [{"ResourceType": "collection", "Resource": ["collection/fixture-*"]}], "AWSOwnedKey": true}}},
+  {"op": "create_security_policy", "args": {"name": "fixture-books", "type": "network", "policy": "[{\"Description\":\"open\",\"Rules\":[{\"ResourceType\":\"collection\",\"Resource\":[\"collection/fixture-*\"]}],\"AllowFromPublic\":true}]"}, "expect": {"securityPolicyDetail.type": "network"}},
+  {"op": "create_security_policy", "args": {"name": "fixture-again", "type": "encryption", "policy": "{\"Rules\":[{\"ResourceType\":\"collection\",\"Resource\":[\"collection/fixture-*\"]}],\"AWSOwnedKey\":true}"}, "error": "ConflictException", "status": 400},
+  {"op": "create_security_policy", "args": {"name": "fixture-vpc", "type": "network", "policy": "[{\"Rules\":[{\"ResourceType\":\"collection\",\"Resource\":[\"collection/fixture-*\"]}],\"AllowFromPublic\":false,\"SourceVPCEs\":[\"vpce-050f79086ee71ac05\"]}]"}, "error": "ValidationException", "status": 400},
+  {"op": "update_security_policy", "args": {"name": "fixture-books", "type": "encryption", "policyVersion": "${version}", "description": "all books"}, "expect": {"securityPolicyDetail.description": "all books"}},
+  {"op": "update_security_policy", "args": {"name": "fixture-books", "type": "encryption", "policyVersion": "${version}", "description": "stale"}, "error": "ConflictException", "status": 400},
+  {"op": "get_security_policy", "args": {"name": "fixture-books", "type": "encryption"}, "expect": {"securityPolicyDetail.description": "all books"}},
+  {"op": "list_security_policies", "args": {"type": "network", "resource": ["collection/fixture-books"]}, "expect": {"securityPolicySummaries#count": 1}},
+  {"op": "create_access_policy", "args": {"name": "fixture-readers", "type": "data", "policy": "[{\"Rules\":[{\"ResourceType\":\"index\",\"Resource\":[\"index/fixture-books/*\"],\"Permission\":[\"aoss:ReadDocument\"]}],\"Principal\":[\"arn:aws:iam::000000000000:role/reader\"]}]"}, "save": {"access": "accessPolicyDetail.policyVersion"}, "expect": {"accessPolicyDetail.type": "data"}},
+  {"op": "create_access_policy", "args": {"name": "fixture-saml", "type": "data", "policy": "[{\"Rules\":[{\"ResourceType\":\"index\",\"Resource\":[\"index/fixture-books/*\"],\"Permission\":[\"aoss:*\"]}],\"Principal\":[\"saml/000000000000/provider/user/Annie\"]}]"}, "error": "ValidationException", "status": 400},
+  {"op": "update_access_policy", "args": {"name": "fixture-readers", "type": "data", "policyVersion": "${access}", "description": "readers"}, "expect": {"accessPolicyDetail.description": "readers"}},
+  {"op": "get_access_policy", "args": {"name": "fixture-readers", "type": "data"}, "expect": {"accessPolicyDetail.policy[0].Principal": ["arn:aws:iam::000000000000:role/reader"]}},
+  {"op": "list_access_policies", "args": {"type": "data"}, "expect": {"accessPolicySummaries#count": 1}},
+  {"op": "create_collection", "args": {"name": "other-books", "type": "SEARCH"}, "error": "ValidationException", "status": 400},
+  {"op": "create_collection", "args": {"name": "fixture-books", "type": "VECTORSEARCH"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "create_collection", "args": {"name": "fixture-books", "type": "SEARCH", "tags": [{"key": "team", "value": "a"}]}, "save": {"id": "createCollectionDetail.id", "arn": "createCollectionDetail.arn"}, "expect": {"createCollectionDetail.status": "ACTIVE", "createCollectionDetail.kmsKeyArn": "auto"}},
+  {"op": "batch_get_collection", "args": {"names": ["fixture-books", "fixture-absent"]}, "expect": {"collectionDetails[0].id": "${id}", "collectionDetails[0].type": "SEARCH", "collectionErrorDetails[0].name": "fixture-absent", "collectionErrorDetails[0].errorCode": "NOT_FOUND"}},
+  {"op": "list_collections", "args": {"collectionFilters": {"name": "fixture-books", "status": "ACTIVE"}}, "expect": {"collectionSummaries#count": 1, "collectionSummaries[0].arn": "${arn}"}},
+  {"op": "update_collection", "args": {"id": "${id}", "description": "novels"}, "expect": {"updateCollectionDetail.description": "novels"}},
+  {"op": "tag_resource", "args": {"resourceArn": "${arn}", "tags": [{"key": "stage", "value": "dev"}]}},
+  {"op": "untag_resource", "args": {"resourceArn": "${arn}", "tagKeys": ["stage"]}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${arn}"}, "expect": {"tags": [{"key": "team", "value": "a"}]}},
+  {"op": "list_vpc_endpoints", "args": {}, "error": "UnknownOperationException", "status": 501}
+ ],
+ "isolation": [
+  {"op": "batch_get_collection", "args": {"names": ["fixture-books"]}, "expect": {"collectionDetails#count": 0, "collectionErrorDetails[0].name": "fixture-books"}},
+  {"op": "list_security_policies", "args": {"type": "encryption"}, "expect": {"securityPolicySummaries#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "batch_get_collection", "args": {"ids": ["${id}"]}, "expect": {"collectionDetails[0].description": "novels"}},
+  {"op": "get_access_policy", "args": {"name": "fixture-readers", "type": "data"}, "expect": {"accessPolicyDetail.description": "readers"}}
+ ],
+ "cleanup": [
+  {"op": "delete_collection", "args": {"id": "${id}"}, "expect": {"deleteCollectionDetail.status": "DELETING"}},
+  {"op": "delete_collection", "args": {"id": "${id}"}, "error": "ResourceNotFoundException", "status": 400},
+  {"op": "delete_access_policy", "args": {"name": "fixture-readers", "type": "data"}},
+  {"op": "delete_security_policy", "args": {"name": "fixture-books", "type": "network"}},
+  {"op": "delete_security_policy", "args": {"name": "fixture-books", "type": "encryption"}},
+  {"op": "get_security_policy", "args": {"name": "fixture-books", "type": "encryption"}, "error": "ResourceNotFoundException", "status": 400}
+ ]
+}

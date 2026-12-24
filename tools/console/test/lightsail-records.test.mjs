@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {addressRows, collect, defaultZone, diskInput, diskRows, errorText, parseBody, validName, validSize} from '../src/lightsail-records.mjs';
+import {addressRows, collect, defaultZone, diskInput, diskRows, errorText, instanceInput, instanceRows, parseBody, validName, validSize} from '../src/lightsail-records.mjs';
 
 test('an empty or 204 body is an empty object and anything else must be a JSON object', () => {
   assert.deepEqual(parseBody(''), {});
@@ -35,8 +35,12 @@ test('collect stops with an error when a token repeats or the list never ends', 
   await assert.rejects(collect(async () => ({disks: [], nextPageToken: 'p' + n++}), 'GetDisks', 'disks'), /more than 40 pages/);
 });
 
-test('rows show the stored members and never invent an attachment', () => {
-  assert.deepEqual(diskRows([{name: 'd', sizeInGb: 8, location: {availabilityZone: 'us-east-1a'}, state: 'available', isAttached: false}, {name: 'e'}]),
-    [{name: 'd', size: 8, zone: 'us-east-1a', state: 'available', attached: false}, {name: 'e', size: undefined, zone: '', state: '', attached: false}]);
-  assert.deepEqual(addressRows([{name: 'i', ipAddress: '203.0.113.1', isAttached: false}]), [{name: 'i', address: '203.0.113.1', attached: false}]);
+test('rows show the stored members and never invent an attachment or a state', () => {
+  assert.deepEqual(diskRows([{name: 'd', sizeInGb: 8, location: {availabilityZone: 'us-east-1a'}, state: 'in-use', isAttached: true, attachedTo: 'web'}, {name: 'e'}]),
+    [{name: 'd', size: 8, zone: 'us-east-1a', state: 'in-use', attached: 'web'}, {name: 'e', size: undefined, zone: '', state: '', attached: ''}]);
+  assert.deepEqual(addressRows([{name: 'i', ipAddress: '203.0.113.1', isAttached: false}]), [{name: 'i', address: '203.0.113.1', attached: ''}]);
+  assert.deepEqual(instanceRows([{name: 'web', state: {code: 0, name: 'pending'}, blueprintName: 'Node.js', bundleId: 'nano_3_0', location: {availabilityZone: 'us-east-1a'}}, {name: 'x'}]),
+    [{name: 'web', state: 'pending', blueprint: 'Node.js', bundle: 'nano_3_0', zone: 'us-east-1a', address: ''}, {name: 'x', state: '', blueprint: '', bundle: '', zone: '', address: ''}]);
+  assert.deepEqual(instanceInput(' web ', ' us-east-1a ', 'nodejs', 'nano_3_0'),
+    {instanceNames: ['web'], availabilityZone: 'us-east-1a', blueprintId: 'nodejs', bundleId: 'nano_3_0'});
 });

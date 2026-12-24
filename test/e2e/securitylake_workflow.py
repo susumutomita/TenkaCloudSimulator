@@ -36,7 +36,7 @@ def signed(team, name, key='TCSIMOPERATOR', secret=None, token=None):
     """A client that only its SigV4 signature identifies."""
     return team.sdk.client(name, endpoint_url=team.endpoint, region_name='us-east-1', aws_access_key_id=key,
                            aws_secret_access_key=secret or team.token, aws_session_token=token,
-                           config=Config(retries={'max_attempts': 0}, s3={'addressing_style': 'path'}, response_checksum_validation='when_required'))
+                           config=Config(retries={'max_attempts': 0}, s3={'addressing_style': 'path'}))
 
 
 def records(team):

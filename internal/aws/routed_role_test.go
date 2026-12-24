@@ -3,12 +3,11 @@ package aws
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"crypto/tls"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -23,16 +22,17 @@ import (
 func TestRoutedRoleIssuer(t *testing.T) {
 	const key, token = "ExampleRole01", "synthetic-only-session"
 	now := time.Now().UTC().Truncate(time.Second)
-	state := &emulatorRoleGrants{until: make(map[[32]byte]time.Time)}
+	state := &emulatorRoleGrants{}
 	role := func(expires time.Time) []byte {
 		return fmt.Appendf(nil, "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>%s</AccessKeyId><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>", key, token, expires.Format(time.RFC3339))
 	}
-	if state.remember(nil, now) || state.remember(role(now), now) || state.remember(role(now.Add(13*time.Hour)), now) {
+	live := func(at time.Time) bool { _, live := state.find(key, token, at); return live }
+	if state.remember(nil, nil, false, now) || state.remember(nil, role(now), false, now) || state.remember(nil, role(now.Add(13*time.Hour)), false, now) {
 		t.Fatal("accepted invalid grant")
 	}
 	invalidGrant := bytes.Replace(role(now.Add(time.Minute)), []byte("<Expiration>"), []byte("<Expiration>invalid</Expiration><Expiration>"), 1)
-	if state.remember(invalidGrant, now) || !state.remember(role(now.Add(time.Minute)), now) ||
-		state.remember(role(now.Add(time.Hour)), now) || state.issued(key, token, now.Add(time.Minute)) {
+	if state.remember(nil, invalidGrant, false, now) || !state.remember(nil, role(now.Add(time.Minute)), false, now) ||
+		state.remember(nil, role(now.Add(time.Hour)), false, now) || live(now.Add(time.Minute)) {
 		t.Fatal("incorrect grant lifetime")
 	}
 	original := signedSTSRequest(key, "synthetic signing input", token, now)
@@ -49,20 +49,28 @@ func TestRoutedRoleIssuer(t *testing.T) {
 	defer issuer.Close()
 	router := &ServiceRoutes{roles: state, external: map[string]bool{"sts": true}, emulator: &localEmulator{host: issuer.Listener.Addr().String(), transport: issuer.Client().Transport.(*http.Transport)}}
 	defer router.Close()
-	for _, invalid := range []func(r *http.Request){
-		func(r *http.Request) { r.Header.Set("X-Amz-Security-Token", "unissued") },
-		func(r *http.Request) { r.Header.Set("Cookie", "browser=yes") },
-		func(r *http.Request) { r.Header.Set("X-Simulator-Principal", "operator") },
-		func(r *http.Request) { r.TLS = nil },
-		func(r *http.Request) { r.Host = "unrelated.invalid" },
-		func(r *http.Request) { r.Host = "127.0.0.1:invalid" },
-		func(r *http.Request) { r.Host = "127.0.0.1:0" },
+	for name, tc := range map[string]struct {
+		change func(r *http.Request)
+		status int
+	}{
+		"unissued token":  {func(r *http.Request) { r.Header.Set("X-Amz-Security-Token", "unissued") }, 403},
+		"second token":    {func(r *http.Request) { r.Header.Add("X-Amz-Security-Token", token) }, 400},
+		"cookie":          {func(r *http.Request) { r.Header.Set("Cookie", "browser=yes") }, 400},
+		"local identity":  {func(r *http.Request) { r.Header.Set("X-Simulator-Principal", "operator") }, 400},
+		"another service": {func(r *http.Request) { moveScope(r, "sts", "sns") }, 400},
+		"a Tenka service": {func(r *http.Request) { moveScope(r, "sts", "iam") }, 400},
+		"unsigned token":  {func(r *http.Request) { moveScope(r, ";x-amz-security-token", "") }, 403},
+		"no TLS":          {func(r *http.Request) { r.TLS = nil }, 403},
+		"another host":    {func(r *http.Request) { r.Host = "unrelated.invalid" }, 403},
+		"another address": {func(r *http.Request) { r.Host = "127.0.0.2:443" }, 403},
+		"invalid port":    {func(r *http.Request) { r.Host = "127.0.0.1:invalid" }, 403},
+		"no port":         {func(r *http.Request) { r.Host = "127.0.0.1:0" }, 403},
 	} {
 		check := original.Clone(t.Context())
-		invalid(check)
+		tc.change(check)
 		w := httptest.NewRecorder()
-		if !router.ForwardEmulatorRole(w, check) || w.Code != 403 || count.Load() != 0 {
-			t.Fatal("unbound or mixed identity reached the delegated issuer")
+		if !router.ForwardEmulatorRole(w, check) || w.Code != tc.status || count.Load() != 0 {
+			t.Errorf("%s: %d after %d issuer requests", name, w.Code, count.Load())
 		}
 	}
 	if _, err := parseRequestSignature(original, router); err == nil {
@@ -76,6 +84,10 @@ func TestRoutedRoleIssuer(t *testing.T) {
 	if router.ForwardEmulatorRole(httptest.NewRecorder(), native) {
 		t.Fatal("native role sent to external owner")
 	}
+}
+
+func moveScope(r *http.Request, old, replacement string) {
+	r.Header.Set("Authorization", strings.Replace(r.Header.Get("Authorization"), old, replacement, 1))
 }
 
 func TestRoutedRoleConfiguration(t *testing.T) {
@@ -181,6 +193,52 @@ func TestAnExpiredGrantSignsNothing(t *testing.T) {
 	}
 }
 
+// The queue stamps and holds messages of a limited session after its end.
+func TestTheEndOfALimitedSessionIsRemembered(t *testing.T) {
+	now, grants := time.Now(), &emulatorRoleGrants{}
+	grant := func(key, session string, at time.Time) {
+		t.Helper()
+		if !grants.remember([]byte("Action=AssumeRole&Policy=p"), issuedSession(key, session, at.Add(time.Minute)), false, at) {
+			t.Fatal("no grant")
+		}
+	}
+	grant("ASIALIMITED00001", "AROATESTROLE0001:tides", now)
+	end := now.Add(time.Minute)
+	grant("ASIALIMITED00002", "AROATESTROLE0001:other", end.Add(5*egressPatience))
+	if !grants.limits("AROATESTROLE0001:tides", end) {
+		t.Error("the session was forgotten while its messages can wait")
+	}
+	grant("ASIALIMITED00003", "AROATESTROLE0001:third", end.Add(11*egressPatience))
+	if grants.limits("AROATESTROLE0001:tides", end) {
+		t.Error("the session was never forgotten")
+	}
+}
+
+// lateBody is a request body whose end arrives after a time.
+type lateBody struct {
+	io.Reader
+	until time.Time
+}
+
+func (b lateBody) Read(data []byte) (int, error) {
+	time.Sleep(time.Until(b.until))
+	return b.Reader.Read(data)
+}
+
+func TestAGrantThatEndsBeforeTheBodyIsRefused(t *testing.T) {
+	as := signer{"ExampleRole01", "synthetic-role-secret", "synthetic-only-session"}
+	f := newFakeEmulator(t)
+	routes := provisioningRoutes(t, f)
+	end := time.Now().Add(300 * time.Millisecond)
+	grantRole(t, routes, as, end)
+	r := roleRequest(t.Context(), as, "cloudformation", "", "Action=DeleteStack&StackName=s", time.Now())
+	r.Body = io.NopCloser(lateBody{r.Body, end.Add(50 * time.Millisecond)})
+	w := httptest.NewRecorder()
+	if !routes.ForwardEmulatorRole(w, r) || w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "Invalid local role request.") || len(f.calls) != 0 {
+		t.Errorf("HTTP %d %s, calls %v", w.Code, w.Body, f.calls)
+	}
+}
+
 // A composite stack can hold a request until the grant of its role has ended.
 func TestAGrantThatEndsDuringAWaitSignsNothing(t *testing.T) {
 	as := signer{"ExampleRole01", "synthetic-role-secret", "synthetic-only-session"}
@@ -218,6 +276,10 @@ func TestAGrantThatEndsDuringAWaitSignsNothing(t *testing.T) {
 	if _, err := (&localEmulator{host: "127.0.0.1:1"}).signed(ended, as, "us-east-1", "cloudformation", http.MethodPost, "/", nil, nil); !errors.Is(err, context.Canceled) {
 		t.Errorf("a request after the end: %v", err)
 	}
+	relayed := httptest.NewRequest(http.MethodPost, "/", nil)
+	if _, err := (&localEmulator{host: "127.0.0.1:1"}).relay(ended, relayed, sdkSignature{service: "cloudformation"}, &as, "", nil, 0); !errors.Is(err, context.Canceled) {
+		t.Errorf("a relayed request after the end: %v", err)
+	}
 	routes := provisioningRoutes(t, newFakeEmulator(t))
 	if err := routes.channel.expect(ended, "us-east-1", url.Values{"Action": {"DescribeStacks"}}, nil); !errors.Is(err, context.Canceled) || routes.channel.reads() {
 		t.Errorf("a look for the queue after the end: %v", err)
@@ -225,76 +287,78 @@ func TestAGrantThatEndsDuringAWaitSignsNothing(t *testing.T) {
 }
 
 func TestOnlyS3KeepsSignedMetadataInHeaders(t *testing.T) {
-	const key, secret, token = "ExampleRole01", "synthetic-role-secret", "synthetic-only-session"
+	role := signer{"ExampleRole01", "synthetic-role-secret", "synthetic-only-session"}
 	metadata := map[string]string{"Cache-Control": "no-cache", "Content-Disposition": "inline;  filename=a", "Content-Language": "en", "Expires": "Thu, 01 Jan 2099 00:00:00 GMT"}
-	var got http.Header
-	var unsigned error
-	signedBy := signer{}
-	backend := httptest.NewTLSServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		got = r.Header
-		body, _ := io.ReadAll(r.Body)
-		if unsigned = checkSignature(r, body, signedBy.secret); !strings.Contains(got.Get("Authorization"), "Credential="+signedBy.key+"/") {
-			unsigned = fmt.Errorf("another signer: %s", got.Get("Authorization"))
-		}
-	}))
-	defer backend.Close()
-	routes := &ServiceRoutes{external: map[string]bool{"s3": true, "sqs": true}, roles: &emulatorRoleGrants{until: map[[32]byte]time.Time{}},
-		emulator: &localEmulator{host: backend.Listener.Addr().String(), key: "EmulatorOperator", secret: "s", transport: backend.Client().Transport.(*http.Transport)}}
-	grantRole(t, routes, signer{key, secret, token}, time.Now().Add(time.Hour))
-	const metadataNames, otherNames = "cache-control;content-disposition;content-language;content-type;expires;", "host;x-amz-content-sha256;x-amz-date;x-amz-security-token"
-	for _, test := range []struct{ service, method, path, query, names string }{
-		{"s3", http.MethodPut, "/bucket/dir/key", "x-id=PutObject", metadataNames}, {"sqs", http.MethodPost, "/", "", metadataNames},
+	front, routes, secret, seen := relayFront(t, []string{"s3", "sqs"}, nil)
+	grantRole(t, routes, role, time.Now().Add(time.Hour))
+	body := []byte("{}")
+	for _, test := range []struct {
+		service, method, path, query string
+		signed                       bool
+	}{
+		{"s3", http.MethodPut, "/bucket/dir/key", "x-id=PutObject", true}, {"sqs", http.MethodPost, "/", "", true},
 		// Somebody on the way could have added what the client did not sign.
-		{"s3", http.MethodPut, "/bucket/dir/key", "x-id=PutObject", "content-type;"},
+		{"s3", http.MethodPut, "/bucket/dir/key", "x-id=PutObject", false},
 	} {
-		now := time.Now().UTC()
-		s := sdkSignature{service: test.service, region: "us-east-1", date: now.Format("20060102"), headers: test.names + otherNames}
-		s.scope = s.date + "/us-east-1/" + test.service + "/aws4_request"
-		r := httptest.NewRequest(test.method, "https://127.0.0.1:443"+test.path, strings.NewReader("{}"))
-		r.URL, r.TLS = &url.URL{Path: test.path, RawQuery: test.query}, &tls.ConnectionState{}
-		digest := sha256.Sum256([]byte("{}"))
-		r.Header = http.Header{"Content-Type": {"application/x-amz-json-1.0"}, "X-Amz-Date": {now.Format("20060102T150405Z")}, "X-Amz-Security-Token": {token}, "X-Amz-Content-Sha256": {hex.EncodeToString(digest[:])}}
-		if test.service == "sqs" {
-			r.Header.Set("X-Amz-Target", "AmazonSQS.ListQueues")
-		}
-		for name, value := range metadata {
-			r.Header.Set(name, value)
-		}
-		role := signer{key, secret, token}
-		signLikeSDK(r, role, s, []byte("{}"))
-		operator := s
-		operator.headers = strings.Replace(s.headers, ";x-amz-security-token", "", 1)
-		for identity, forward := range map[string]func(){
-			"role": func() {
-				signedBy = role
-				w := httptest.NewRecorder()
-				if !routes.ForwardEmulatorRole(w, r) || w.Code != http.StatusOK {
-					t.Errorf("%s: HTTP %d %s", test.service, w.Code, w.Body)
-				}
-			},
-			"operator": func() {
-				signedBy = signer{key: "EmulatorOperator", secret: "s"}
-				response, err := routes.emulator.send(t.Context(), operator, test.method, test.path, test.query, r.Header, []byte("{}"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				_ = response.Body.Close()
-			},
+		for identity, as := range map[string]struct{ caller, sender signer }{
+			"role":     {role, role},
+			"operator": {signer{key: "TCSIMOPERATOR", secret: secret}, signer{key: routes.emulator.key, secret: routes.emulator.secret}},
 		} {
-			got = nil
-			forward()
+			headers := map[string]string{"Content-Type": "application/x-amz-json-1.0", "X-Amz-Content-Sha256": payloadHash(body)}
+			if as.caller.token != "" {
+				headers["X-Amz-Security-Token"] = as.caller.token
+			}
+			if test.service == "sqs" {
+				headers["X-Amz-Target"] = "AmazonSQS.ListQueues"
+			}
+			if test.signed {
+				maps.Copy(headers, metadata)
+			}
+			r := signedAs(as.caller.key, as.caller.secret, test.service, test.method, test.path+"?"+test.query, test.path, test.query, headers, body)
 			for name, value := range metadata {
-				if want := map[bool]string{true: value}[test.service == "s3" && test.names == metadataNames]; got.Get(name) != want {
-					t.Errorf("%s as the %s, signed %s: %s is %q, want %q", test.service, identity, test.names, name, got.Get(name), want)
+				r.Header.Set(name, value)
+			}
+			if status, _, answer := deliver(t, front, r); status != http.StatusOK {
+				t.Fatalf("%s as the %s: HTTP %d %s", test.service, identity, status, answer)
+			}
+			got := seen()[len(seen())-1]
+			for name, value := range metadata {
+				if want := map[bool]string{true: value}[test.service == "s3" && test.signed]; got.header.Get(name) != want {
+					t.Errorf("%s as the %s, signed %v: %s is %q, want %q", test.service, identity, test.signed, name, got.header.Get(name), want)
 				}
 			}
-			if got.Get("Content-Type") != "application/x-amz-json-1.0" {
+			if got.header.Get("Content-Type") != "application/x-amz-json-1.0" {
 				t.Errorf("%s as the %s lost its content type", test.service, identity)
 			}
-			// No SDK signs these headers for the other service.
-			if test.service == "s3" && unsigned != nil {
-				t.Errorf("%s as the %s: %v", test.service, identity, unsigned)
+			received := httptest.NewRequest(got.method, got.uri, nil)
+			received.Host, received.Header = got.host, got.header
+			if !strings.Contains(got.header.Get("Authorization"), "Credential="+as.sender.key+"/") {
+				t.Errorf("%s as the %s: another signer: %s", test.service, identity, got.header.Get("Authorization"))
 			}
+			// No SDK signs these headers for the other service.
+			if err := checkSignature(received, body, as.sender.secret); test.service == "s3" && err != nil {
+				t.Errorf("%s as the %s, signed %v: %v", test.service, identity, test.signed, err)
+			}
+		}
+	}
+}
+
+// A signature names a Region of the simulator. Another one is no signature.
+func TestTheRegionOfASignature(t *testing.T) {
+	read := func(region string) (string, error) {
+		r := httptest.NewRequest(http.MethodPost, "/", nil)
+		r.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential=TCSIMOPERATOR/20261128/"+region+"/ssm/aws4_request, SignedHeaders=host, Signature="+strings.Repeat("0", 64))
+		signature, err := parseSDKSignature(r)
+		return signature.region, err
+	}
+	for _, region := range Regions {
+		if got, err := read(region); got != region || err != nil {
+			t.Errorf("%s: %q, %v", region, got, err)
+		}
+	}
+	for _, region := range []string{"eu-north-1", "", "US-EAST-1"} {
+		if got, err := read(region); err == nil {
+			t.Errorf("%q is accepted as %q", region, got)
 		}
 	}
 }

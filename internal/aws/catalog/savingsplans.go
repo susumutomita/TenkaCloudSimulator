@@ -46,6 +46,7 @@ const (
 	spReturnMonthly  = 100 // user guide: hourly commitment of $100 or less
 	spReturnsPerYear = 10  // quotas page: ten returns per calendar year
 	spMaxQueueYears  = 94608000 * time.Second
+	spAmountDecimals = 5
 	spTimeLayout     = "2006-01-02T15:04:05.000Z"
 )
 
@@ -62,7 +63,7 @@ var savingsPlans = &Service{
 	// service panel does.
 	Resources: []*Resource{
 		{Kind: "savingsPlan", Shape: "SavingsPlan", ID: "uuid", ARN: "arn:{partition}:savingsplans::{account}:savingsplan/{id}",
-			IDMember: "savingsPlanId", ARNMember: "savingsPlanArn", Limit: spMaxPlans},
+			IDMember: "savingsPlanId", ARNMember: "savingsPlanArn", Limit: spMaxPlans, Unsearched: "kept in aws_sp_plans"},
 	},
 	Ops: []Op{
 		{Name: "CreateSavingsPlan", Kind: Native, Handle: spHandle},
@@ -78,7 +79,7 @@ var savingsPlans = &Service{
 	},
 	Bounds: []string{
 		"Savings Plans offerings and offering rates are AWS price data that no operation lets a caller author, so the simulator has none of its own: they come only from a JSON file the operator names with --savingsplans-offerings-file, and every offering and rate in it is operator-supplied synthetic data, not an AWS price. The file is validated whole at start-up (a bad file stops the start), is read once, and cannot be changed while the process runs. Without the file DescribeSavingsPlansOfferings and DescribeSavingsPlansOfferingRates return empty lists and CreateSavingsPlan with any offering ID answers ResourceNotFoundException.",
-		"A purchase is a stored record: no payment, invoice, refund, billing or usage discount exists, and Savings Plans utilization and coverage reports (Cost Explorer) are not part of this service and are not available. A plan keeps a snapshot of its offering and rates, so it stays described after a restart without the file. CreateSavingsPlan without purchaseTime is active at once from the engine clock; a purchaseTime up to 94,608,000 seconds ahead queues the purchase and it becomes active when the clock reaches it, with no background process: the state is evaluated on every read. A plan is retired once its term ends. purchaseTime before the current second is refused. The states payment-pending, payment-failed and pending-return are never reported because no payment exists.",
+		"A purchase is a stored record: no payment, invoice, refund, billing or usage discount exists. Cost Explorer reports how much of the stored commitments the operator's synthetic hourly usage consumed (GetSavingsPlansUtilization), only when the offerings file supplies that usage; coverage reports are not available. A plan keeps a snapshot of its offering and rates, so it stays described after a restart without the file. CreateSavingsPlan without purchaseTime is active at once from the engine clock; a purchaseTime up to 94,608,000 seconds ahead queues the purchase and it becomes active when the clock reaches it, with no background process: the state is evaluated on every read. A plan is retired once its term ends. purchaseTime before the current second is refused. The states payment-pending, payment-failed and pending-return are never reported because no payment exists.",
 		"DeleteQueuedSavingsPlan accepts only a plan whose purchase has not started and reports it as queued-deleted. ReturnSavingsPlan follows the user guide: the plan must be active, have an hourly commitment of 100 or less, have started within the last seven days of the same UTC calendar month, and at most ten plans can be returned per UTC calendar year (ServiceQuotaExceededException); any other refusal is ValidationException (the API reference does not say which exception each reason uses, so this is the simulator's choice). A returned plan is reported as returned at once. The limit of 100 applies to the commitment amount in either currency, although the user guide states it as $100 (CNY is not verified). Which error a missing purchaser or seller of record would raise is not simulated.",
 		"CreateSavingsPlan checks commitment (0.001 to 1,000,000, at most five decimal places) and, for the Partial Upfront payment option only, requires a whole-number upfrontPaymentAmount of 50 to 99 percent of commitment times the term in hours; other payment options refuse it. The API reference does not say whether the amount is required for Partial Upfront, so the simulator requires it rather than choose a default. upfrontPaymentAmount and recurringPaymentAmount of a plan are derived from commitment and term (All Upfront pays the whole term up front, No Upfront pays the commitment hourly, Partial Upfront pays the remainder per hour) and are printed with at most five decimals; the exact AWS formatting and meaning of recurringPaymentAmount are not verified. start and end are written as UTC timestamps with milliseconds; their exact AWS format is not verified. returnableUntil is the earlier of seven days after start and the end of start's UTC month for an hourly commitment of 100 or less, otherwise start.",
 		"ClientToken makes CreateSavingsPlan and ReturnSavingsPlan idempotent for 24 hours per operation: the same token with the same parameters answers the first result and a different request answers ValidationException (the pinned model has no idempotency exception). At most 10,000 tokens are kept. At most 200 plans exist per team database including queued-deleted and returned ones, which stay listed (a local limit that answers ServiceQuotaExceededException), and at most 50 tags per plan; tag keys are 1 to 128 and values at most 256 characters (local limits).",
@@ -120,7 +121,7 @@ func (p *spPlan) state(now time.Time) string {
 func spFormat(t time.Time) string { return t.UTC().Format(spTimeLayout) }
 
 func spAmount(value *big.Rat) string {
-	text := value.FloatString(5)
+	text := value.FloatString(spAmountDecimals)
 	text = strings.TrimRight(text, "0")
 	if strings.HasSuffix(text, ".") {
 		text += "0"

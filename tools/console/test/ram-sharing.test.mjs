@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {loadPage, pageInput, ramCall, recordToken, validPrincipal, when} from '../src/ram-sharing.mjs';
+import {loadPage, pageInput, ramCall, recordToken, validPrincipal, validResource, when} from '../src/ram-sharing.mjs';
 
 test('principals are 12-digit account IDs', () => {
   assert.equal(validPrincipal('123456789012'), true);
   for (const bad of ['', '12345678901', '1234567890123', 'arn:aws:iam::123456789012:root', '12345678901a'])
     assert.equal(validPrincipal(bad), false);
+});
+
+test('resources are ARNs of a Region and an account', () => {
+  assert.equal(validResource('arn:aws:ec2:us-east-1:000000000000:transit-gateway/tgw-0123456789abcdef0'), true);
+  for (const bad of ['', 'tgw-0123456789abcdef0', 'arn:aws:s3:::bucket', 'arn:aws:ec2:us-east-1:000000000000:'])
+    assert.equal(validResource(bad), false);
 });
 
 test('paging keeps the first page tokenless and stores each token at the next index, twice', () => {

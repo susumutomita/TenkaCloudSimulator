@@ -43,6 +43,7 @@ export default function SecurityLakePanel({region, request, onPending}) {
   const [confirm, setConfirm] = useState(null);
   const active = useRef(null);
   const alive = useRef(true);
+  const hasLake = useRef(false);
   const call = useCallback(async (operation, input, signal) => {
     const {path, options} = operationRequest(operation, region, input);
     const response = await request(path, {...options, signal});
@@ -62,7 +63,9 @@ export default function SecurityLakePanel({region, request, onPending}) {
     setLakeError(null);
     try {
       const out = await call('ListDataLakes', {}, signal);
-      if (!signal.aborted) setLake((out.dataLakes || []).find(l => l.region === region) || null);
+      if (signal.aborted) return;
+      const found = (out.dataLakes || []).find(l => l.region === region) || null;
+      hasLake.current = Boolean(found); setLake(found);
     } catch (error) {if (!signal.aborted) setLakeError(error.message);}
   }
   async function loadSources(signal) {
@@ -71,10 +74,12 @@ export default function SecurityLakePanel({region, request, onPending}) {
       const {pages, truncated} = await collectPages(token => call('ListLogSources', {regions: [region], ...(token ? {nextToken: token} : {})}, signal));
       if (!signal.aborted) {setSources(sourceRows(pages, region)); setSourcesTruncated(truncated); setPickedSource([]);}
     } catch (error) {if (!signal.aborted) setSourceError(error.message);}
+    if (signal.aborted) return;
+    if (!hasLake.current) {setStatuses({}); return;} // Without a data lake there is no status.
     try {
       const {pages} = await collectPages(token => call('GetDataLakeSources', token ? {nextToken: token} : {}, signal));
       if (!signal.aborted) setStatuses(sourceStatuses(pages));
-    } catch {if (!signal.aborted) setStatuses({});} // Without a data lake there is no status.
+    } catch {if (!signal.aborted) setStatuses({});}
   }
   async function loadSubs(index, state, signal) {
     setSubError(null);
@@ -85,7 +90,7 @@ export default function SecurityLakePanel({region, request, onPending}) {
   }
   useEffect(() => {
     const controller = new AbortController();
-    loadLake(controller.signal); loadSources(controller.signal); loadSubs(0, firstPage(), controller.signal);
+    loadLake(controller.signal).then(() => loadSources(controller.signal)); loadSubs(0, firstPage(), controller.signal);
     return () => controller.abort();
   }, [region]);
 

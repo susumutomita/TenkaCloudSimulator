@@ -56,22 +56,26 @@ export function elbClient(request, region) {
     if (!value(child(root, 'ResponseMetadata'), 'RequestId')) invalid();
     return child(root, action + 'Result');
   }
+  // A Network Load Balancer has listeners and target groups of its own kind.
+  const kinds = {application: 'app', network: 'net'};
   function loadBalancer(node) {
-    return {arn: identifier(node, 'LoadBalancerArn', 'loadbalancer/app'), name: value(node, 'LoadBalancerName'),
+    const type = value(node, 'Type');
+    if (!Object.hasOwn(kinds, type)) invalid();
+    return {arn: identifier(node, 'LoadBalancerArn', 'loadbalancer/' + kinds[type]), name: value(node, 'LoadBalancerName'), type,
       state: value(child(node, 'State'), 'Code'), vpc: value(node, 'VpcId', true),
       subnets: members(node, 'AvailabilityZones').map(z => ({id: value(z, 'SubnetId'), zone: value(z, 'ZoneName', true)})),
-      groups: members(node, 'SecurityGroups').map(group => {
+      groups: (child(node, 'SecurityGroups', true) ? members(node, 'SecurityGroups') : []).map(group => {
         if (group.children.length || !group.textContent) invalid();
         return group.textContent;
       })};
   }
   function targetGroup(node) {
     const enabled = value(node, 'HealthCheckEnabled'), path = value(node, 'HealthCheckPath');
-    if (!['true','false'].includes(enabled) || !validHealthPath(path) || value(node, 'TargetType') !== 'lambda') invalid();
+    if (!['true','false'].includes(enabled) || !validHealthPath(path) || !['lambda','alb'].includes(value(node, 'TargetType'))) invalid();
     const parents = members(node, 'LoadBalancerArns');
     if (parents.length > 1) invalid();
     const parent = parents[0]?.textContent ?? '';
-    if (parents.length && (parents[0].children.length || !parent.startsWith(prefix + 'loadbalancer/app/'))) invalid();
+    if (parents.length && (parents[0].children.length || !parent.startsWith(prefix + 'loadbalancer/' + (value(node, 'TargetType') === 'alb' ? 'net' : 'app') + '/'))) invalid();
     return {arn: identifier(node, 'TargetGroupArn', 'targetgroup'), name: value(node, 'TargetGroupName'), path, enabled: enabled === 'true', parent};
   }
   function linked(group, parent) {
@@ -88,7 +92,7 @@ export function elbClient(request, region) {
     if (action.length !== 1) invalid();
     const type = value(action[0], 'Type');
     if (!['forward','fixed-response'].includes(type)) invalid();
-    return {arn: identifier(node, 'ListenerArn', 'listener/app'), protocol: value(node, 'Protocol'), port: value(node, 'Port'), type,
+    return {arn: identifier(node, 'ListenerArn', arn.startsWith(prefix + 'loadbalancer/net/') ? 'listener/net' : 'listener/app'), protocol: value(node, 'Protocol'), port: value(node, 'Port'), type,
       destination: type === 'forward' ? identifier(action[0], 'TargetGroupArn', 'targetgroup')
         : value(child(action[0], 'FixedResponseConfig'), 'StatusCode')};
   }
@@ -126,7 +130,7 @@ export function elbClient(request, region) {
       ]);
       const health = members(targets,'TargetHealthDescriptions').map(item => {
         const id = value(child(item, 'Target'), 'Id'), result = child(item, 'TargetHealth');
-        if (!id.startsWith('arn:aws:lambda:' + region + ':000000000000:function:')) invalid();
+        if (!id.startsWith('arn:aws:lambda:' + region + ':000000000000:function:') && !id.startsWith(prefix + 'loadbalancer/app/')) invalid();
         return {id, state: value(result,'State'), reason: value(result,'Reason',true)};
       });
       return {...group, health};

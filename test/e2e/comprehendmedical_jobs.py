@@ -1,9 +1,9 @@
 """Drive the Amazon Comprehend Medical job lifecycle with boto3 against the built binary.
 
 Every job type is started on synthetic input locations, read back, listed page
-by page with filters and refused when stopped. Every job is FAILED because the
-simulator has no analysis engine, and the synchronous Detect and Infer
-operations answer 501. The process is restarted and the jobs and a client
+by page with filters and refused when stopped. Every job is FAILED: a PHI
+detection job because its role does not exist, the others because the simulator
+has no clinical model, whose synchronous operations answer 501. The process is restarted and the jobs and a client
 request token are still there; a second team's process (its own database and
 token authority) sees none of them, and a Region without an endpoint is
 refused. Run by hand: python3 -B test/e2e/comprehendmedical_jobs.py
@@ -58,8 +58,9 @@ def main():
                 jobs[kind] = [start(cm, kind, JobName=f'{kind}-{i}') for i in range(3)]
                 for job in jobs[kind]:
                     props = getattr(cm, f'describe_{kind}_job')(JobId=job)['ComprehendMedicalAsyncJobProperties']
-                    assert props['JobStatus'] == 'FAILED' and 'no Amazon Comprehend Medical analysis engine' in props['Message'], props
-                    assert props['SubmitTime'] == props['EndTime'] and 'ManifestFilePath' not in props, props
+                    reason = 'does not exist' if kind == 'phi_detection' else 'no Amazon Comprehend Medical analysis engine'
+                    assert props['JobStatus'] == 'FAILED' and reason in props['Message'], props
+                    assert props['SubmitTime'] <= props['EndTime'] and 'ManifestFilePath' not in props, props
                     refused('InvalidRequestException', 400, getattr(cm, f'stop_{kind}_job'), JobId=job)
                 ids, pages = listed(cm, kind, MaxResults=2)
                 assert ids == jobs[kind] and pages == 2, (ids, pages)
@@ -68,7 +69,7 @@ def main():
             replay = start(cm, 'phi_detection', ClientRequestToken='e2e-replay')
             assert start(cm, 'phi_detection', ClientRequestToken='e2e-replay') == replay
             refused('ValidationException', 400, cm.list_phi_detection_jobs, Filter={'JobName': 'x', 'JobStatus': 'FAILED'})
-            for call in (cm.detect_entities_v2, cm.detect_phi, cm.infer_icd10_cm, cm.infer_rx_norm, cm.infer_snomedct):
+            for call in (cm.detect_entities_v2, cm.infer_icd10_cm, cm.infer_rx_norm, cm.infer_snomedct):
                 refused('UnknownOperationException', 501, call, Text=SYNTHETIC)
             try:
                 team.client('comprehendmedical', region='ap-northeast-1').list_phi_detection_jobs()

@@ -115,11 +115,11 @@ func (s *deploymentStage) serve(w http.ResponseWriter, r *http.Request, operatio
 		}
 		fmt.Fprintf(w, "<Invalidation><Id>I1</Id><Status>%s</Status></Invalidation>", status)
 	case strings.HasPrefix(r.Header.Get("X-Amz-Target"), "AnyScaleFrontendService."):
-		s.scaling = append(s.scaling, operation+" "+string(body))
-		if operation == "DescribeScalableTargets" {
+		if operation != "ListTagsForResource" {
+			s.scaling = append(s.scaling, operation+" "+string(body))
+		}
+		if !s.tagging(w, operation, body) {
 			fmt.Fprint(w, `{"ScalableTargets":[{"ScalableTargetARN":"arn:target"}]}`)
-		} else {
-			fmt.Fprint(w, "{}")
 		}
 	default:
 		bucket, key, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
@@ -731,7 +731,7 @@ func TestAPlaceWithNewerFilesIsKept(t *testing.T) {
 	} {
 		s := newDeploymentStage(t)
 		s.during("UPDATE_IN_PROGRESS")
-		s.state, s.operations["two"], s.stored["/dst/web/old.txt"] = test.state, start, test.stored
+		s.state, s.operations[0].start, s.stored["/dst/web/old.txt"] = test.state, start, test.stored
 		properties := deploymentProperties("RetainOnDelete", "false", "DistributionId", nil)
 		if test.kind == "Update" {
 			properties["DestinationBucketKeyPrefix"] = "new"
@@ -795,7 +795,7 @@ func TestTheLogSaysWhyFilesStayAndShowsNoProperty(t *testing.T) {
 	} {
 		s := newDeploymentStage(t)
 		s.during("UPDATE_IN_PROGRESS")
-		s.state, s.operations["two"], s.buckets[secret] = test.state, start, map[string]string{from + "/a": "a"}
+		s.state, s.operations[0].start, s.buckets[secret] = test.state, start, map[string]string{from + "/a": "a"}
 		for _, action := range []string{"s3:PutObject", "s3:DeleteObject", "s3:ListBucket", "s3:GetBucketTagging"} {
 			s.granted = append(s.granted, action+" arn:aws:s3:::"+secret+"*")
 		}
@@ -896,7 +896,7 @@ func TestADeploymentEndsWithItsRole(t *testing.T) {
 			return false
 		})
 		got := s.ask(t, "Create", deploymentProperties(), nil)
-		if got.Status != "FAILED" || !strings.HasSuffix(got.Reason, "the permissions of the function's role cannot be read") || s.buckets["dst"]["web/old.txt"] == "" || operation == "GET /src/site.zip" && len(s.paths) != 0 {
+		if got.Status != "FAILED" || !strings.HasSuffix(got.Reason, "the permissions of the role of the function cannot be read") || s.buckets["dst"]["web/old.txt"] == "" || operation == "GET /src/site.zip" && len(s.paths) != 0 {
 			t.Errorf("a new role after %s: %+v, left %q", operation, got, slices.Sorted(maps.Keys(s.buckets["dst"])))
 		}
 	}
@@ -1235,7 +1235,7 @@ func TestBucketDeploymentRefusals(t *testing.T) {
 		"no role":          {func(s *deploymentStage) { s.status["GET /2015-03-31/functions/deployer"] = 500 }, nil, "GetFunction failed: TenkaFunction: the function cannot be read or does not belong to the stack"},
 		"empty role":       {func(s *deploymentStage) { s.role = "{}" }, nil, "has no role or does not exist"},
 		"odd destination":  {nil, []any{"DestinationBucketName", "dst/x"}, "DestinationBucketName: invalid bucket name"},
-		"no simulation":    {func(s *deploymentStage) { s.status["SimulatePrincipalPolicy"] = 500 }, nil, "s3:GetObject failed: SourceObjectKeys: the permissions of the function's role cannot be read"},
+		"no simulation":    {func(s *deploymentStage) { s.status["SimulatePrincipalPolicy"] = 500 }, nil, "s3:GetObject failed: SourceObjectKeys: the permissions of the role of the function cannot be read"},
 		"a condition": {func(s *deploymentStage) {
 			role := s.roles["deploy"]
 			role.keys = []string{"s3:TlsVersion"}
@@ -1364,14 +1364,15 @@ func TestScalableTargetTags(t *testing.T) {
 		old        map[string]any
 		calls      []string // nil when the request must fail before any call
 	}{
-		"create":        {"Create", target, map[string]any{"Target": target, "Tags": tag("a", "1", "b", "2")}, nil, []string{describe, `TagResource {"ResourceARN":"arn:target","Tags":{"a":"1","b":"2"}}`}},
-		"update":        {"Update", target, map[string]any{"Target": target, "Tags": tag("b", "3")}, map[string]any{"Target": target, "Tags": tag("a", "1", "b", "2")}, []string{describe, `UntagResource {"ResourceARN":"arn:target","TagKeys":["a"]}`, `TagResource {"ResourceARN":"arn:target","Tags":{"b":"3"}}`}},
-		"new target":    {"Update", target, map[string]any{"Target": target, "Tags": tag("b", "3")}, map[string]any{"Target": "x|y|z", "Tags": tag("a", "1")}, []string{describe, `TagResource {"ResourceARN":"arn:target","Tags":{"b":"3"}}`}},
-		"no tags left":  {"Update", target, map[string]any{"Target": target, "Tags": tag()}, map[string]any{"Target": target, "Tags": tag("a", "1")}, []string{describe, `UntagResource {"ResourceARN":"arn:target","TagKeys":["a"]}`}},
-		"other target":  {"Create", "table/u|d|n", map[string]any{"Target": target, "Tags": tag("a", "1")}, nil, nil},
-		"malformed":     {"Create", target, map[string]any{"Target": target, "Tags": "a"}, nil, nil},
-		"malformed old": {"Update", target, map[string]any{"Target": target, "Tags": tag("a", "1")}, map[string]any{"Tags": "a"}, nil},
-		"not a target":  {"Create", "text", map[string]any{"Target": "text", "Tags": tag("a", "1")}, nil, nil},
+		"create":           {"Create", target, map[string]any{"Target": target, "Tags": tag("a", "1", "b", "2")}, nil, []string{describe, `TagResource {"ResourceARN":"arn:target","Tags":{"a":"1","b":"2"}}`}},
+		"update":           {"Update", target, map[string]any{"Target": target, "Tags": tag("b", "3")}, map[string]any{"Target": target, "Tags": tag("a", "1", "b", "2")}, []string{describe, `UntagResource {"ResourceARN":"arn:target","TagKeys":["a"]}`, `TagResource {"ResourceARN":"arn:target","Tags":{"b":"3"}}`}},
+		"new target":       {"Update", target, map[string]any{"Target": target, "Tags": tag("b", "3")}, map[string]any{"Target": "x|y|z", "Tags": tag("a", "1")}, []string{describe, `TagResource {"ResourceARN":"arn:target","Tags":{"b":"3"}}`}},
+		"no tags left":     {"Update", target, map[string]any{"Target": target, "Tags": tag()}, map[string]any{"Target": target, "Tags": tag("a", "1")}, []string{describe, `UntagResource {"ResourceARN":"arn:target","TagKeys":["a"]}`}},
+		"tags as they are": {"Update", target, map[string]any{"Target": target, "Tags": tag("a", "1")}, map[string]any{"Target": target, "Tags": tag("a", "1", "gone", "1")}, []string{describe}},
+		"other target":     {"Create", "table/u|d|n", map[string]any{"Target": target, "Tags": tag("a", "1")}, nil, nil},
+		"malformed":        {"Create", target, map[string]any{"Target": target, "Tags": "a"}, nil, nil},
+		"malformed old":    {"Update", target, map[string]any{"Target": target, "Tags": tag("a", "1")}, map[string]any{"Tags": "a"}, nil},
+		"not a target":     {"Create", "text", map[string]any{"Target": "text", "Tags": tag("a", "1")}, nil, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -1381,6 +1382,7 @@ func TestScalableTargetTags(t *testing.T) {
 				"ResourceType": provision.TagsType, "ResourceProperties": test.properties}
 			if test.old != nil {
 				request["OldResourceProperties"], request["PhysicalResourceId"] = test.old, "before"
+				s.tagged = map[string]string{"a": "1", "b": "2"}
 			}
 			if got := s.send(t, request); (got.Status == "SUCCESS") != (test.calls != nil) || !slices.Equal(s.scaling, test.calls) || test.calls != nil && got.PhysicalResourceId != target+"|tags" {
 				t.Errorf("%+v %q", got, s.scaling)
@@ -1402,8 +1404,9 @@ func TestScalableTargetTags(t *testing.T) {
 			}
 		})
 	}
-	for _, operation := range []string{"DescribeScalableTargets", "TagResource", "UntagResource"} {
+	for _, operation := range []string{"DescribeScalableTargets", "ListTagsForResource", "TagResource", "UntagResource"} {
 		s := newDeploymentStage(t)
+		s.tagged = map[string]string{"a": "1"}
 		s.status[operation] = 400
 		s.resources = map[string]string{"Scale": listed("AWS::ApplicationAutoScaling::ScalableTarget", "CREATE_COMPLETE", target), "ScaleTenkaTags": listed(provision.TagsType, "UPDATE_IN_PROGRESS", "")}
 		if got := s.send(t, map[string]any{"RequestType": "Update", "ResponseURL": "https://" + s.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r1", "LogicalResourceId": "ScaleTenkaTags", "PhysicalResourceId": "before", "ResourceType": provision.TagsType,
@@ -1445,7 +1448,7 @@ func TestDroppedTagsLeaveTheTarget(t *testing.T) {
 		if test.target != "" {
 			s.resources["Scale"] = test.target
 		}
-		s.template = test.template
+		s.template, s.tagged = test.template, map[string]string{"a": "1", "b": "2", "own": "3"}
 		request := map[string]any{"RequestType": "Delete", "ResponseURL": "https://" + s.server.Listener.Addr().String() + "/answer", "StackId": testStack, "RequestId": "r1", "LogicalResourceId": "ScaleTenkaTags", "PhysicalResourceId": target + "|tags",
 			"ResourceType": provision.TagsType, "ResourceProperties": map[string]any{"Target": target, "Tags": []any{map[string]string{"Key": "a", "Value": "1"}, map[string]string{"Key": "b", "Value": "2"}}}}
 		if got := s.send(t, request); got.Status != "SUCCESS" || got.PhysicalResourceId != target+"|tags" || !slices.Equal(s.scaling, test.calls) {
@@ -1472,6 +1475,7 @@ func TestAPartOfAResourceDoesNotEndItsTags(t *testing.T) {
 		s := newDeploymentStage(t)
 		s.channel.patience = 300 * time.Millisecond
 		s.resources = map[string]string{"Scale": test.first, "ScaleTenkaTags": listed(provision.TagsType, "DELETE_IN_PROGRESS", target+"|tags")}
+		s.tagged = map[string]string{"a": "1"}
 		s.template = testTemplate(`"Scale":{"Type":"AWS::ApplicationAutoScaling::ScalableTarget","Properties":{"MaxCapacity":2}}`)
 		reads := 0
 		s.instead("DescribeStackResource", func(http.ResponseWriter, *http.Request) bool {
@@ -1521,7 +1525,7 @@ func TestTheTagsOfATargetNeedOneWholeAttempt(t *testing.T) {
 		s := newDeploymentStage(t)
 		s.channel.patience = 500 * time.Millisecond
 		s.resources = map[string]string{"Scale": listed(provision.TargetType, "UPDATE_COMPLETE", target), "ScaleTenkaTags": listed(provision.TagsType, "DELETE_IN_PROGRESS", target+"|tags")}
-		s.failing["DescribeStackResource"] = test.unread
+		s.failing["DescribeStackResource"], s.tagged = test.unread, map[string]string{"a": "1"}
 		s.instead("GetTemplate", func(w http.ResponseWriter, _ *http.Request) bool {
 			template := test.templates[0]
 			if len(test.templates) > 1 {
@@ -1822,7 +1826,10 @@ func TestADeploymentEndsInTheMiddleOfItsLocalWork(t *testing.T) {
 		}
 		answer, err := s.channel.work(working, "us-east-1", request)
 		stop()
-		if len(s.paths) != 0 {
+		s.mu.Lock() // The first upload can go on after its caller has left.
+		uploads := len(s.paths)
+		s.mu.Unlock()
+		if uploads != 0 {
 			break // The local work before the first upload was done.
 		}
 		ended++

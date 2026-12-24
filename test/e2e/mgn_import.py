@@ -48,10 +48,11 @@ def main():
             assert mgn.get_launch_configuration(sourceServerID=web1['sourceServerID'])['bootMode'] == 'UEFI'
             assert mgn.get_replication_configuration(sourceServerID=web1['sourceServerID'])['bandwidthThrottling'] == 100
 
-            # Launching needs replicated data, which never exists here.
+            # Launching needs disk contents, which only the team operator supplies.
             refused('ConflictException', lambda: mgn.change_server_life_cycle_state(
                 sourceServerID=web1['sourceServerID'], lifeCycle={'state': 'READY_FOR_TEST'}), 409)
-            refused('UnknownOperationException', lambda: mgn.start_test(sourceServerIDs=[web1['sourceServerID']]), 501)
+            refused('ConflictException', lambda: mgn.start_test(sourceServerIDs=[web1['sourceServerID']]), 409)
+            refused('UnknownOperationException', lambda: mgn.finalize_cutover(sourceServerID=web1['sourceServerID']), 501)
             refused('ConflictException', lambda: mgn.delete_application(applicationID=app['applicationID']), 409)
             refused('ResourceNotFoundException', lambda: mgn.start_import(
                 s3BucketSource={'s3Bucket': 'mgn-inventory', 's3Key': 'missing.csv'}), 404)

@@ -13,12 +13,15 @@ import (
 	"os"
 	"os/signal"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/delegation"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/server"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/guestprocess"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/probeclock"
@@ -62,7 +65,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	var routeFlags []string
 	flags.Func("aws-route", "Route signed AWS SDK requests (service=tenka or service=aws-emulator, repeatable)", func(v string) error { routeFlags = append(routeFlags, v); return nil })
 	delegationFile := ""
-	flags.Func("aws-delegation-policy", "Cedar policy file that names the local owner of each AWS service, operation and optional route (replaces --aws-route)", func(v string) error {
+	flags.Func("aws-delegation-policy", "Cedar policy file that names the local owner of each AWS service, operation and optional route (replaces --aws-route and the default policy for --aws-emulator-dir)", func(v string) error {
 		if v == "" || delegationFile != "" {
 			return errors.New("expected one policy file")
 		}
@@ -70,13 +73,18 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		return nil
 	})
 	var layerArchives []string
-	flags.Func("aws-lambda-layer", "Local zip file for a Lambda layer version the AWS Emulator lacks (layer version ARN=path, repeatable; requires a policy that lets tenka provision AWS::Lambda::Function)", func(v string) error { layerArchives = append(layerArchives, v); return nil })
+	flags.Func("aws-lambda-layer", "Local zip file for a Lambda layer version the AWS Emulator lacks and --aws-support-dir cannot prepare (layer version ARN=path, repeatable; requires a policy that lets tenka provision AWS::Lambda::Function)", func(v string) error { layerArchives = append(layerArchives, v); return nil })
+	var functionHosts []string
+	flags.Func("aws-lambda-host", "Host that Lambda functions in the AWS Emulator may reach over HTTPS (host name=direct sends requests to the real host, host name=https://127.0.0.1:<port> to a local one; *=direct stands for every other public host; repeatable; requires a policy that lets tenka provision AWS::Lambda::Function)", func(v string) error { functionHosts = append(functionHosts, v); return nil })
+	functionHostCA := flags.String("aws-lambda-host-ca", "", "PEM file with the CA certificates of the local addresses in --aws-lambda-host")
 	var metadataCAs []string
 	flags.Func("aws-saml-metadata-ca", "CA file that certifies the MetadataURL of a SAML provider on a numeric loopback address; it may appear after the start (repeatable; requires --aws-route cognito.federation=tenka or a policy that lets tenka expose cognito.federation)", func(v string) error { metadataCAs = append(metadataCAs, v); return nil })
 	var provisionTypes []string
-	printDelegation := flags.Bool("print-aws-delegation", false, "Print the owners resolved from --aws-delegation-policy and exit")
+	printDelegation := flags.Bool("print-aws-delegation", false, "Print the owners resolved from --aws-delegation-policy, or from the default policy without one, and exit")
 	printServices := flags.Bool("print-aws-catalog-services", false, "Print docs/aws-catalog-services.md, the table of the AWS catalog services and their implemented operations, and exit")
-	emulatorDir := flags.String("aws-emulator-dir", "", "AWS Emulator private local port directory for explicitly delegated services")
+	emulatorDir := flags.String("aws-emulator-dir", "", "AWS Emulator private local port directory; without --aws-route and --aws-delegation-policy a default policy names the owners")
+	supportDir := flags.String("aws-support-dir", "", "Private directory, kept from start to start, in which the simulator prepares what the AWS Emulator needs: public Lambda layers and container images from public packages, and the Systems Manager parameters and the Shield Advanced subscription that the operator sets (requires --aws-emulator-dir)")
+	entraDir := flags.String("entra-directory", "", "Directory of a local Entra (entra-graph serve --directory): functions and container builds reach it as graph.microsoft.com and login.microsoftonline.com; it may appear after the start")
 	childFD := flags.Int("codebuild-child-worker-fd", 0, "Second inherited worker socket for one level of IAM-authorized child builds")
 	workerFD := flags.Int("codebuild-worker-fd", 0, "Inherited local stream socket for an isolated Node.js 24 worker on the native CodeBuild route")
 	actions := make(aws.BuildActions)
@@ -89,6 +97,8 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		historyEnv[name] = true
 		return nil
 	})
+	buildOptions := registerBuildFlags(flags)
+	functionOptions := registerFunctionFlags(flags)
 	clockFD := flags.Int("battle-clock-proof-fd", 0, "Managed Linux launcher private clock pipe (only 3)")
 	battleRuntime := flags.String("battle-runtime-config", "", "Explicit private pinned Battle runtime configuration for Linux or macOS on amd64/arm64 (does not qualify Host clocks)")
 	var orgMembers []string
@@ -106,20 +116,30 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	devOpsGuruFile := flags.String("devopsguru-insights-file", "", "Operator-supplied JSON file of synthetic Amazon DevOps Guru insights, recommendations and events (not DevOps Guru analysis); without it the simulator has no insights")
 	healthEventsFile := flags.String("health-events-file", "", "Operator-supplied JSON file of synthetic AWS Health events, event types and affected entities (not AWS events); without it the simulator has no events")
 	trustedAdvisorFile := flags.String("trustedadvisor-data-file", "", "Operator-supplied JSON file of synthetic Trusted Advisor checks, recommendations and resources (not AWS findings), served beside the checks the simulator evaluates over its own resources")
-	savingsPlansFile := flags.String("savingsplans-offerings-file", "", "Operator-supplied JSON file of synthetic Savings Plans offerings and rates (not AWS prices); without it the simulator has no offerings")
+	savingsPlansFile := flags.String("savingsplans-offerings-file", "", "Operator-supplied JSON file of synthetic Savings Plans offerings, rates and hourly usage (not AWS prices or bills); without it the simulator has no offerings and no utilization")
 	launchWizardFile := flags.String("launchwizard-workloads-file", "", "Operator-supplied JSON file of local Launch Wizard workload definitions (not AWS content); without it the simulator has no workloads")
 	controlCatalogFile := flags.String("controlcatalog-controls-file", "", "Operator-supplied JSON file of synthetic AWS Control Catalog controls (not AWS control definitions); without it the simulator has no controls")
 	computeOptimizerFile := flags.String("compute-optimizer-recommendations-file", "", "Operator-supplied JSON file of synthetic Compute Optimizer EC2 instance recommendations and utilization samples (not AWS findings); without it the simulator has no recommendations")
-	artifactFile := flags.String("artifact-documents-file", "", "Operator-supplied JSON file of synthetic AWS Artifact reports and customer agreements (not AWS documents); without it the simulator has none")
+	artifactFile := flags.String("artifact-documents-file", "", "Operator-supplied JSON file of synthetic AWS Artifact reports, their documents and customer agreements (not AWS documents); without it the simulator has none")
 	groundStationFile := flags.String("ground-station-data-file", "", "Operator-supplied JSON file of synthetic AWS Ground Station satellites and ground stations (no antenna or satellite exists); without it the simulator has none")
+	inspectorFile := flags.String("inspector-vulnerability-file", "", "Operator-supplied JSON file of vulnerabilities and affected Python package versions that Amazon Inspector compares with the simulator's Lambda functions (not the AWS vulnerability database); without it nothing is found")
 	chatbotWorkspacesFile := flags.String("chatbot-workspaces-file", "", "Operator-supplied JSON file of synthetic Slack workspaces and Microsoft Teams teams for AWS Chatbot channel configurations (nothing is contacted); without it none is authorized")
 	appFabricFile := flags.String("appfabric-tenants-file", "", "Operator-supplied JSON file of synthetic application tenants and their audit records for AWS AppFabric (not data of a real application); without it no app authorization can be connected")
+	discoveryService := ""
+	flags.Func("discovery-cloud-map-service", "ID of one existing AWS Cloud Map HTTP service in us-east-1 of this state database; its registered instances are what the Application Discovery Service exercise collector collects (not the AWS Discovery Agent); without it no collector runs", func(v string) error {
+		if v == "" || discoveryService != "" {
+			return errors.New("expected one Cloud Map service ID")
+		}
+		discoveryService = v
+		return nil
+	})
 	defaults := server.DefaultCloudStorageConfig()
 	gcpProject := flags.String("gcp-project", defaults.GCPProject, "Configured Google Cloud project ID for this local database")
 	gcpNumber := flags.String("gcp-project-number", defaults.GCPProjectNumber, "Configured Google Cloud project number for this local database")
 	lmEnable := flags.Bool("enable-license-manager", false, "Persistently enroll this local project in License Manager")
 	var lmProducts []string
 	flags.Func("license-manager-product", "Enroll an additional local product ID with --enable-license-manager", func(id string) error { lmProducts = append(lmProducts, id); return nil })
+	firebaseStorage := flags.Bool("enable-firebase-storage", false, "Persistently register this local project for Cloud Storage for Firebase, so that its owner can link existing Cloud Storage buckets")
 	cloudOwner := flags.String("cloud-storage-owner", "simulator-admin", "Trusted exercise owner of the local GCP project and Azure account (not an AWS IAM grant)")
 	sakuraOptions, err := registerSakuraFlags(flags)
 	if err != nil {
@@ -138,14 +158,16 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	if *printServices {
 		return catalog.WriteServiceTable(output)
 	}
-	if *printDelegation && delegationFile == "" {
-		return errors.New("--print-aws-delegation requires --aws-delegation-policy")
+	if len(routeFlags) != 0 && (delegationFile != "" || *printDelegation) {
+		return errors.New("--aws-route cannot be combined with --aws-delegation-policy or --print-aws-delegation")
 	}
-	if delegationFile != "" {
-		if len(routeFlags) != 0 {
-			return errors.New("--aws-delegation-policy cannot be combined with --aws-route")
+	if delegationFile != "" || *printDelegation || *emulatorDir != "" && len(routeFlags) == 0 {
+		var policy *delegation.Policy
+		if delegationFile != "" {
+			policy, err = aws.LoadDelegation(delegationFile)
+		} else {
+			policy, err = aws.DefaultDelegation(*profileDir != "" && *statePath == ":memory:")
 		}
-		policy, err := aws.LoadDelegation(delegationFile)
 		if err != nil {
 			return err
 		}
@@ -162,8 +184,17 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return aws.WriteDelegation(output, policy)
 		}
 	}
+	completed := false
+	if delegationFile == "" && len(provisionTypes) == 0 && *emulatorDir != "" && *profileDir != "" && *statePath == ":memory:" {
+		if routeFlags, provisionTypes, completed, err = aws.CompleteRoutes(routeFlags, true); err != nil {
+			return err
+		}
+	}
 	if *rdsOwned != "" && *battleRuntime != "" {
 		return errors.New("--rds-owned-postgres-config cannot be combined with --battle-runtime-config")
+	}
+	if *rdsOwned != "" && discoveryService != "" {
+		return errors.New("--rds-owned-postgres-config cannot be combined with --discovery-cloud-map-service: it serves no AWS catalog")
 	}
 	if !regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`).MatchString(*cloudOwner) {
 		return fmt.Errorf("--cloud-storage-owner must contain 1–64 ASCII letters, digits, underscores or hyphens")
@@ -173,8 +204,10 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	cloudConfig.GCPProjectNumber = *gcpNumber
 	cloudConfig.EnableLicenseManager = *lmEnable
 	cloudConfig.LicenseProducts = lmProducts
+	cloudConfig.EnableFirebaseStorage = *firebaseStorage
 	cloudConfig.GCPOwner = *cloudOwner
 	cloudConfig.AzureOwner = *cloudOwner
+	cloudConfig.Stop = ctx // Its end begins the shutdown below, which waits for open requests.
 	sakuraScope, err := validateSakuraFlags(*sakuraOptions, *unsafe)
 	if err != nil {
 		return err
@@ -222,14 +255,60 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	if err != nil {
 		return err
 	}
+	chosen := companion{emulatorDir: *emulatorDir, profileDir: *profileDir, buildable: routes.BuildsInContainers(), runnable: routes.HasFunctionImages(), worker: *workerFD != 0,
+		support: supportDir, entra: entraDir, builds: buildOptions, functions: functionOptions, hosts: &functionHosts}
+	flags.Visit(func(f *flag.Flag) { chosen.privilege = chosen.privilege || f.Name == "build-privileged" })
+	if completed {
+		chosen.choose(ctx, output)
+		if slices.Contains(functionHosts, "*=direct") {
+			routes.LetBrowserOut()
+		}
+		routes.KeepStaticAddresses()
+		routes.LinkInvitedUsers(func(l cognitoidp.Link) {
+			fmt.Fprintf(output, "The user pool %s now links the sign-in of the provider %s to the invited user %s. In AWS, an administrator does this with AdminLinkProviderForUser.\n", l.Pool, l.Provider, l.User)
+		})
+	}
+	if *supportDir != "" {
+		if *profileDir == "" && (buildOptions.Engine != "" || functionOptions.Engine != "") {
+			// Say so before an image takes minutes to build.
+			return errors.New("--build-engine and --aws-lambda-engine require --aws-sdk-dir")
+		}
+		support, err := aws.OpenSupport(*supportDir)
+		if err != nil {
+			return err
+		}
+		defer support.Close()
+		if completed {
+			if err := support.Accompany(); err != nil {
+				return err
+			}
+			fmt.Fprintln(output, "The local account has a Shield Advanced subscription, for stacks that require one.")
+		}
+		if err := routes.UseSupport(support); err != nil {
+			return err
+		}
+		buildOptions.Build = support.BuildImages(ctx, output)
+		functionOptions.Build = buildOptions.Build
+	}
 	if routes != nil {
-		defer routes.Close()
+		defer routes.Close() // before the support directory
 	}
 	if err := routes.ConfigureProvisioning(provisionTypes, layerArchives); err != nil {
 		return err
 	}
+	if err := routes.SelectFunctionHosts(functionHosts, *functionHostCA); err != nil {
+		return err
+	}
 	if err := routes.ConfigureFederation(metadataCAs); err != nil {
 		return err
+	}
+	if *entraDir != "" {
+		if err := routes.UseEntraDirectory(*entraDir, buildOptions.Engine != ""); err != nil {
+			return err
+		}
+	}
+	if directory, private := chosen.neighbourhood(); completed && private {
+		routes.UseNeighbours(directory)
 	}
 	if err := routes.RestorePools(); err != nil {
 		return err
@@ -267,6 +346,12 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	var groundStation *catalog.GroundStationData
 	if *groundStationFile != "" {
 		if groundStation, err = catalog.LoadGroundStationData(*groundStationFile); err != nil {
+			return err
+		}
+	}
+	var inspectorVulnerabilities *catalog.InspectorVulnerabilities
+	if *inspectorFile != "" {
+		if inspectorVulnerabilities, err = catalog.LoadInspectorVulnerabilities(*inspectorFile); err != nil {
 			return err
 		}
 	}
@@ -320,6 +405,8 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		BedrockRuntime: bedrockRuntime, RDSPrivatePostgresTopology: *rdsTopology,
 		CognitoLocalFederationConfig: *cognitoConfig}
 	options.ChatbotWorkspaces = chatbotWorkspaces
+	options.InspectorVulnerabilities = inspectorVulnerabilities
+	options.DiscoveryCloudMapService = discoveryService
 	if *ssmKeyFile != "" {
 		options.SSMKey, err = loadSSMKey(*ssmKeyFile, *tokenFile, *statePath)
 		if err != nil {
@@ -334,6 +421,21 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	}
 	if err := routes.CheckBuildActions(actions, *childFD != 0); err != nil {
 		return err
+	}
+	containers, err := aws.NewContainerBuilds(*buildOptions, routes)
+	if err != nil {
+		return err
+	}
+	if containers != nil && (*workerFD != 0 || *profileDir == "") {
+		return errors.New("--build-engine requires --aws-sdk-dir and replaces --codebuild-worker-fd")
+	}
+	options.ContainerBuilds = containers
+	functions, err := aws.NewFunctionContainers(*functionOptions, routes)
+	if err != nil {
+		return err
+	}
+	if functions != nil && *profileDir == "" {
+		return errors.New("--aws-lambda-engine requires --aws-sdk-dir")
 	}
 	if *workerFD != 0 {
 		if *workerFD < 3 || *workerFD > 1023 || *remote || *unsafe || *battleRuntime != "" || *clockFD != 0 || routes.CodeBuildSource() == nil {
@@ -387,7 +489,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	// A lost reader of the output or the log must not end the server before it
 	// removes the private SDK profile.
 	defer reportBrokenPipes()()
-	l, err := net.Listen("tcp", *listen)
+	l, err := listenApart(*listen, *emulatorDir != "")
 	if err != nil {
 		return err
 	}
@@ -405,6 +507,8 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		return err
 	}
 	defer func() { result = errors.Join(result, closeState()) }()
+	defer containers.Close()
+	defer functions.Close()
 	scheme := "http"
 	var start strings.Builder
 	if computeOptimizer != nil {
@@ -424,6 +528,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			_ = l.Close()
 			return err
 		}
+		routes.ServeOwned(handler, token)
 		if *profileDir != "" {
 			wrapped, cleanup, err := localSDKListener(l, *profileDir, token, routes)
 			if err != nil {
@@ -433,6 +538,10 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			defer func() { result = errors.Join(result, cleanup()) }()
 			l = wrapped
 			scheme = "https"
+			if err := attachContainers(containers, functions, l.Addr().String(), *profileDir); err != nil {
+				_ = l.Close()
+				return err
+			}
 		}
 		fmt.Fprintf(&start, "Operator token file: %s (never share with participants)\n", *tokenFile)
 		if *showToken && interactiveTokenOutput(output) {

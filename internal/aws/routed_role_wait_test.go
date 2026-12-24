@@ -12,13 +12,13 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
 
-// roleCaller lets routes know a role and returns a function that sends signed
+// roleSender lets routes know a role and returns a function that sends signed
 // requests as that role.
-func roleCaller(t *testing.T, routes *ServiceRoutes) func(ctx context.Context, service, operation, body string) *httptest.ResponseRecorder {
+func roleSender(t *testing.T, routes *ServiceRoutes) func(ctx context.Context, service, operation, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	as := signer{"ExampleRole01", "synthetic-role-secret", "synthetic-only-session"}
 	if routes.roles == nil {
-		routes.roles = &emulatorRoleGrants{until: map[[32]byte]time.Time{}}
+		routes.roles = &emulatorRoleGrants{}
 	}
 	grantRole(t, routes, as, time.Now().Add(time.Hour))
 	return func(ctx context.Context, service, operation, body string) *httptest.ResponseRecorder {
@@ -33,7 +33,7 @@ func roleCaller(t *testing.T, routes *ServiceRoutes) func(ctx context.Context, s
 func TestRoleRequestsBehindACompositeStackCanBeCancelled(t *testing.T) {
 	backend, emulator := slowEmulator(t)
 	routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true, "cognito-idp": true}, emulator: emulator, stacks: &routedStacks{poolMFA: true, plans: map[string]*routedPlan{}}}
-	send := roleCaller(t, routes)
+	send := roleSender(t, routes)
 	release, err := routes.stacks.mu.write(briefly(t))
 	if err != nil {
 		t.Fatal(err)
@@ -87,7 +87,7 @@ func TestARoleCannotEndTheMFAOfAPoolUnderAnotherPolicy(t *testing.T) {
 		"left out, no type": {updateStack(plain), nil, "no longer states the MFA policy"}, "left out, another type": {updateStack(plain), provision.Types[:1], "no longer states the MFA policy"},
 		"an object": {remote, nil, "no longer states the MFA policy"}, "ended": {updateStack(strings.Replace(plain, `"UserPoolName":"b"`, `"MfaConfiguration":"OFF"`, 1)), nil, ""},
 	} {
-		send := roleCaller(t, typedRoutes(t, f, test.types))
+		send := roleSender(t, typedRoutes(t, f, test.types))
 		f.stack = nil
 		if w := send(t.Context(), "cloudformation", "", test.form.Encode()); (w.Code == http.StatusOK) != (test.reason == "") || !strings.Contains(w.Body.String(), test.reason) || (f.stack != nil) != (test.reason == "") {
 			t.Errorf("%s: %d %s", name, w.Code, w.Body)

@@ -41,7 +41,9 @@ for `/{tenant-id}/oauth2/v2.0/token` and `/v1.0/applications`. The Graph
 scope string is an identifier only. No client can promote itself to operator.
 
 The API supports fetching one application and listing applications with
-one equality filter on `displayName` or `appId` and a `$select` list.
+one equality filter on `displayName` or `appId` and a `$select` list. The client
+ID also names one application, as in `/v1.0/applications(appId='{id}')`.
+`passwordCredentials` appears only in a `$select` list, without the secret.
 Token lifetime is ten minutes. The directory holds at most 64 applications
 and 256 active grants. Its lifetime is bounded to eight hours.
 
@@ -417,6 +419,7 @@ the path of the directory must be valid UTF-8.
 | `metadataUrl` | The federation metadata, without its `appid` query |
 | `tlsPin` | SHA-256 pin of the listener's public key, for a browser that a script starts |
 | `loginCodeFile` | The file with the current login code, readable by the owner only |
+| `memberFile` | The file with the [password of the user](#sign-in-with-a-password), readable by the owner only |
 
 1. Register a client that has `Application.ReadWrite.All`,
    `AppRoleAssignment.ReadWrite.All` and the read permissions it needs.
@@ -430,9 +433,53 @@ the path of the directory must be valid UTF-8.
    policy can support [fewer](#how-a-request-is-decided). The `clientId` of the
    client from step 1 has no metadata.
 5. Sign in from the application. The page names the application and asks for
-   the login code. Read it from the file. The code changes after each use. A page
+   the login code, or for [the address and password](#sign-in-with-a-password). Read it from the file. The code changes after each use. A page
    that was open at that time still accepts the previous code. If the next code
    cannot be written to the file, new requests get 500 until it can.
+
+### Sign in with a password
+
+A test that signs in at Entra like a person fills in an address, a password and
+the code of an authenticator app. The sign-in page accepts these too, so such a
+test can run against the directory. `memberFile` has the values:
+
+| Member | Meaning |
+| --- | --- |
+| `email` | The address, the same as in `saml.json` |
+| `password` | The password |
+| `totpSecret` | The secret of the authenticator app, in Base32. The codes are those of [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238) with SHA-1, 30 seconds and six digits. |
+
+Start the command, then give these values to the test. They are new for each
+run of the directory and belong to its synthetic user only. The page asks for
+one value at a time. The names of its fields are those of the pages at
+`login.microsoftonline.com`: `loginfmt`, `passwd` and `otc`, each with one
+`input` of the type `submit`.
+
+A wrong value counts as one of the six attempts of the form. A one-time code is
+also accepted 30 seconds early or late. Such a sign-in does not use up the login
+code. These parts of Entra are missing:
+
+- the question whether to stay signed in, because the directory keeps no browser
+  session
+- conditional access, password changes and the registration of an authenticator
+- a refusal of a one-time code that was used before
+
+### Next to a simulator that completes an AWS Emulator
+
+A start script that knows [only the emulator](aws-service-routing.md#a-start-script-that-knows-only-the-emulator)
+starts the first `serve` command on this page, without a flag for the sign-in. If the
+SDK directory of such a simulator is next to `--directory` and has its file
+`browser-companion`, the command does more:
+
+- It acts as with `--saml-applications`, and with a
+  [local reply](#public-reply-urls) that leads the domains of user
+  pools to the simulator's sign-in listener.
+- An application gets the permission that a request needs, even if its registration
+  did not ask for it. The first time, the command prints the name of the application
+  and of the permission. **A real tenant answers 403 until an administrator consents,
+  so register your application there with every permission that this prints.**
+- An `entra-saml --wait-for-sp` that starts later in the same private directory has
+  the same user, so one person has one address in every application.
 
 ### How a request is decided
 
@@ -499,7 +546,7 @@ which is the user principal name.
 These requests are refused or not supported:
 
 - `IsPassive="true"`, because the directory keeps no browser session and each
-  sign-in asks for a code
+  sign-in asks for a code or a password
 - a requested authentication context, and `Scoping`
 - sign-in that starts at the directory
 
@@ -546,8 +593,23 @@ The token endpoint, Graph and the federation metadata then answer at their
 official addresses. An `@odata.id` with `https://graph.microsoft.com` works
 without a change. The metadata names the local sign-in address, because a
 browser opens it. The issuer in the metadata and in the assertions is a local
-address too. The simulator contains no such forwarder, also
-not for its CodeBuild builds and Lambda functions.
+address too.
+
+The AWS simulator is this forwarder for two of its own kinds of programs:
+CodeBuild builds [in a container](aws-codebuild.md#optional-container-builds)
+and Node.js functions [in the AWS
+Emulator](aws-service-routing.md#let-functions-reach-selected-hosts). Any other
+program needs a separate one. Name the directory when you start the AWS
+simulator:
+
+```sh
+dist/tenkacloud-simulator --entra-directory "$workspace/directory" ...
+```
+
+The programs keep their code and the official addresses. You can start the two
+in any order. The address and the certificate of the directory change with each
+start, and the AWS simulator reads them again for each connection. See [the
+details](aws-service-routing.md#a-local-entra-directory).
 
 ## Bind SAML access in a native integration
 

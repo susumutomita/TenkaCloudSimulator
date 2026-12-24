@@ -10,7 +10,8 @@ import (
 )
 
 // AWS End User Messaging SMS (pinpoint-sms-voice-v2): sender IDs, pools of
-// sender IDs, SendTextMessage into a local sink and message feedback.
+// sender IDs, SendTextMessage into a local sink, event destinations and message
+// feedback.
 // Sender IDs and pools are rows of aws_catalog_resources, so the generic tag
 // operations reach them by ARN. Pool membership and messages have own tables.
 

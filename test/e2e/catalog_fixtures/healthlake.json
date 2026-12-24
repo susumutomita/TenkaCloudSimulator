@@ -1,23 +1,41 @@
 {
  "client": "healthlake",
+ "denied_status": 400,
  "steps": [
   {"op": "create_fhir_datastore", "args": {"DatastoreName": "fixture-records", "DatastoreTypeVersion": "R4", "Tags": [{"Key": "team", "Value": "a"}], "SseConfiguration": {"KmsEncryptionConfig": {"CmkType": "CUSTOMER_MANAGED_KMS_KEY", "KmsKeyId": "alias/fixture"}}, "IdentityProviderConfiguration": {"AuthorizationStrategy": "SMART_ON_FHIR", "Metadata": "{\"grant_types_supported\":[\"authorization_code\"],\"code_challenge_methods_supported\":[\"S256\"]}", "IdpLambdaArn": "arn:aws:lambda:us-east-1:000000000000:function:fixture-decode"}}, "save": {"store": "DatastoreId", "arn": "DatastoreArn"}, "expect": {"DatastoreStatus": "CREATING"}},
-  {"op": "describe_fhir_datastore", "args": {"DatastoreId": "${store}"}, "expect": {"DatastoreProperties.DatastoreArn": "${arn}", "DatastoreProperties.DatastoreName": "fixture-records", "DatastoreProperties.DatastoreStatus": "CREATING", "DatastoreProperties.SseConfiguration.KmsEncryptionConfig.KmsKeyId": "alias/fixture", "DatastoreProperties.IdentityProviderConfiguration.AuthorizationStrategy": "SMART_ON_FHIR"}},
+  {"op": "describe_fhir_datastore", "args": {"DatastoreId": "${store}"}, "until": {"DatastoreProperties.DatastoreStatus": "ACTIVE"}, "expect": {"DatastoreProperties.DatastoreArn": "${arn}", "DatastoreProperties.DatastoreName": "fixture-records", "DatastoreProperties.SseConfiguration.KmsEncryptionConfig.KmsKeyId": "alias/fixture", "DatastoreProperties.IdentityProviderConfiguration.AuthorizationStrategy": "SMART_ON_FHIR"}, "expect_contains": {"DatastoreProperties.DatastoreEndpoint": "/datastore/${store}/r4/"}},
   {"op": "list_fhir_datastores", "args": {}, "expect": {"DatastorePropertiesList#count": 1, "DatastorePropertiesList[0].DatastoreId": "${store}"}},
-  {"op": "list_fhir_datastores", "args": {"Filter": {"DatastoreName": "fixture-records", "DatastoreStatus": "CREATING"}}, "expect": {"DatastorePropertiesList#count": 1}},
-  {"op": "list_fhir_datastores", "args": {"Filter": {"DatastoreStatus": "ACTIVE"}}, "expect": {"DatastorePropertiesList#count": 0}},
+  {"op": "list_fhir_datastores", "args": {"Filter": {"DatastoreName": "fixture-records", "DatastoreStatus": "ACTIVE"}}, "expect": {"DatastorePropertiesList#count": 1}},
+  {"op": "list_fhir_datastores", "args": {"Filter": {"DatastoreStatus": "CREATING"}}, "expect": {"DatastorePropertiesList#count": 0}},
   {"op": "tag_resource", "args": {"ResourceARN": "${arn}", "Tags": [{"Key": "stage", "Value": "dev"}]}},
   {"op": "untag_resource", "args": {"ResourceARN": "${arn}", "TagKeys": ["stage"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceARN": "${arn}"}, "expect": {"Tags#count": 1, "Tags[0].Key": "team"}},
   {"op": "describe_fhir_datastore", "args": {"DatastoreId": "abcdefghijklmnopqrstuvwxyz012345"}, "error": "ResourceNotFoundException", "status": 400},
   {"op": "create_fhir_datastore", "args": {"DatastoreTypeVersion": "R4", "PreloadDataConfig": {"PreloadDataType": "SYNTHEA"}}, "error": "ValidationException", "status": 400},
-  {"op": "list_fhir_import_jobs", "args": {"DatastoreId": "${store}"}, "error": "UnknownOperationException", "status": 501}
+  {"client": "s3", "op": "create_bucket", "args": {"Bucket": "fixture-healthlake"}},
+  {"client": "s3", "op": "put_object", "args": {"Bucket": "fixture-healthlake", "Key": "in/patients.ndjson", "Body": "{\"resourceType\": \"Patient\", \"id\": \"synthetic-1\", \"name\": [{\"family\": \"Synthetic\", \"given\": [\"Sample\"]}], \"birthDate\": \"1990-01-01\"}\n{\"resourceType\": \"Patient\", \"name\": [{\"family\": \"NoId\"}]}\n"}},
+  {"client": "kms", "op": "create_key", "args": {}, "save": {"key": "KeyMetadata.Arn"}},
+  {"client": "iam", "op": "create_role", "args": {"RoleName": "fixture-healthlake", "AssumeRolePolicyDocument": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"Service\": \"healthlake.amazonaws.com\"}, \"Action\": \"sts:AssumeRole\"}]}"}, "save": {"role": "Role.Arn"}},
+  {"client": "iam", "op": "put_role_policy", "args": {"RoleName": "fixture-healthlake", "PolicyName": "jobs", "PolicyDocument": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": [\"s3:ListBucket\"], \"Resource\": \"arn:aws:s3:::fixture-healthlake\"}, {\"Effect\": \"Allow\", \"Action\": [\"s3:GetObject\", \"s3:PutObject\"], \"Resource\": \"arn:aws:s3:::fixture-healthlake/*\"}, {\"Effect\": \"Allow\", \"Action\": [\"kms:DescribeKey\", \"kms:GenerateDataKey\"], \"Resource\": \"*\"}]}"}},
+  {"op": "start_fhir_import_job", "args": {"DatastoreId": "${store}", "JobName": "fixture-import", "DataAccessRoleArn": "${role}", "ClientToken": "fixture-import-1", "InputDataConfig": {"S3Uri": "s3://fixture-healthlake/in/"}, "JobOutputDataConfig": {"S3Configuration": {"S3Uri": "s3://fixture-healthlake/out", "KmsKeyId": "${key}"}}}, "save": {"import": "JobId"}, "expect": {"DatastoreId": "${store}", "JobStatus": "COMPLETED_WITH_ERRORS"}},
+  {"op": "describe_fhir_import_job", "args": {"DatastoreId": "${store}", "JobId": "${import}"}, "expect": {"ImportJobProperties.JobName": "fixture-import", "ImportJobProperties.JobProgressReport.TotalNumberOfResourcesImported": 1, "ImportJobProperties.JobProgressReport.TotalNumberOfResourcesWithCustomerError": 1, "ImportJobProperties.JobOutputDataConfig.S3Configuration.S3Uri": "s3://fixture-healthlake/out/${store}-FHIR_IMPORT-${import}/"}},
+  {"op": "list_fhir_import_jobs", "args": {"DatastoreId": "${store}", "JobStatus": "COMPLETED_WITH_ERRORS"}, "expect": {"ImportJobPropertiesList#count": 1, "ImportJobPropertiesList[0].JobId": "${import}"}},
+  {"client": "s3", "op": "get_object", "args": {"Bucket": "fixture-healthlake", "Key": "out/${store}-FHIR_IMPORT-${import}/SUCCESS/patients.ndjson"}, "expect_utf8_bytes": {"Body": "{\"UpdateResourceResponse\":{\"jsonBlob\":{\"id\":\"synthetic-1\",\"meta\":{\"versionId\":\"1\"},\"resourceType\":\"Patient\"},\"statusCode\":201},\"lineId\":1}\n"}},
+  {"client": "s3", "op": "head_object", "args": {"Bucket": "fixture-healthlake", "Key": "out/${store}-FHIR_IMPORT-${import}/FAILURE/patients.ndjson"}},
+  {"client": "s3", "op": "head_object", "args": {"Bucket": "fixture-healthlake", "Key": "out/${store}-FHIR_IMPORT-${import}/manifest.json"}, "expect": {"ContentType": "application/json"}},
+  {"op": "start_fhir_export_job", "args": {"DatastoreId": "${store}", "DataAccessRoleArn": "${role}", "OutputDataConfig": {"S3Configuration": {"S3Uri": "s3://fixture-healthlake/out", "KmsKeyId": "${key}"}}}, "save": {"export": "JobId"}, "expect": {"JobStatus": "COMPLETED"}},
+  {"op": "describe_fhir_export_job", "args": {"DatastoreId": "${store}", "JobId": "${export}"}, "expect": {"ExportJobProperties.JobStatus": "COMPLETED", "ExportJobProperties.DataAccessRoleArn": "${role}"}},
+  {"op": "list_fhir_export_jobs", "args": {"DatastoreId": "${store}"}, "expect": {"ExportJobPropertiesList#count": 1}},
+  {"client": "s3", "op": "head_object", "args": {"Bucket": "fixture-healthlake", "Key": "out/${store}-FHIR_EXPORT-${export}/Patient/Patient-0.ndjson"}},
+  {"op": "start_fhir_export_job", "args": {"DatastoreId": "${store}", "DataAccessRoleArn": "${role}", "OutputDataConfig": {"S3Configuration": {"S3Uri": "s3://fixture-absent", "KmsKeyId": "${key}"}}}, "expect": {"JobStatus": "FAILED"}},
+  {"op": "start_fhir_import_job", "args": {"DatastoreId": "${store}", "JobName": "fixture-import", "DataAccessRoleArn": "${role}", "InputDataConfig": {"S3Uri": "s3://fixture-healthlake/in/"}, "JobOutputDataConfig": {"S3Configuration": {"S3Uri": "s3://fixture-healthlake/out", "KmsKeyId": "${key}"}}, "ValidationLevel": "minimal"}, "error": "ValidationException", "status": 400}
  ],
  "isolation": [
   {"op": "list_fhir_datastores", "args": {}, "expect": {"DatastorePropertiesList#count": 0}}
  ],
  "after_restart": [
-  {"op": "describe_fhir_datastore", "args": {"DatastoreId": "${store}"}, "expect": {"DatastoreProperties.DatastoreArn": "${arn}", "DatastoreProperties.DatastoreName": "fixture-records"}}
+  {"op": "describe_fhir_datastore", "args": {"DatastoreId": "${store}"}, "expect": {"DatastoreProperties.DatastoreArn": "${arn}", "DatastoreProperties.DatastoreName": "fixture-records", "DatastoreProperties.DatastoreStatus": "ACTIVE"}},
+  {"op": "describe_fhir_import_job", "args": {"DatastoreId": "${store}", "JobId": "${import}"}, "expect": {"ImportJobProperties.JobStatus": "COMPLETED_WITH_ERRORS"}}
  ],
  "cleanup": [
   {"op": "delete_fhir_datastore", "args": {"DatastoreId": "${store}"}, "expect": {"DatastoreStatus": "DELETING", "DatastoreArn": "${arn}"}},

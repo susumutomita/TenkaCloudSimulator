@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -18,7 +19,7 @@ import (
 
 // NativeSDKServices are the signing services a TCSIMOPERATOR or assumed-role
 // session may use. Hosts read the same list from the capability document.
-var NativeSDKServices = []string{"sts", "iam", "cloudformation", "ssm", "lambda", cognitoUserPoolsSigningName, "kms", "s3"}
+var NativeSDKServices = []string{"sts", "iam", "cloudformation", "ssm", "lambda", cognitoUserPoolsSigningName, "kms", "s3", "cloudtrail"}
 
 type sdkSignature struct {
 	key, date, region, service, scope, headers, signature string
@@ -56,35 +57,47 @@ func parseScopedSignature(r *http.Request, routes *ServiceRoutes, emulatorRole b
 	if len(parts) != 5 || strings.HasPrefix(parts[0], "TCSIM") == emulatorRole || len(parts[1]) != 8 || parts[4] != "aws4_request" {
 		return fail()
 	}
-	regionSupported := false
-	for _, region := range Regions {
-		regionSupported = regionSupported || region == parts[2]
-	}
-	if !regionSupported {
+	region := slices.Index(Regions, parts[2])
+	if region < 0 {
 		return fail()
 	}
 	// This native credential surface is the exact subset needed by unchanged
-	// CloudFormation/SSM problems, the bounded Cognito metadata surface, and
-	// participants using a problem's own Lambda function. Other services fail closed.
+	// CloudFormation/SSM problems, the bounded Cognito metadata surface,
+	// participants using a problem's own Lambda function, and reading the
+	// CloudTrail event history. Other services fail closed.
 	serviceSupported := false
 	for _, service := range NativeSDKServices {
 		serviceSupported = serviceSupported || service == parts[3]
 	}
-	routed := routes.enabled(parts[3]) && (parts[0] == "TCSIMOPERATOR" || emulatorRole && routes.external[parts[3]])
-	if r.URL.RawQuery != "" && parts[3] != "s3" {
+	forwarded := routes.delegated(parts[3]) && (parts[0] == "TCSIMOPERATOR" || emulatorRole)
+	routed := forwarded || routes.enabled(parts[3]) && parts[0] == "TCSIMOPERATOR"
+	if r.URL.RawQuery != "" && parts[3] != "s3" && !forwarded && serviceSupported {
 		return fail()
 	}
-	if parts[3] == "kms" && !kmsSignedDescribeRequest(r, parts[0]) {
-		return fail()
-	}
-	if !serviceSupported && !routed {
+	if parts[3] == "kms" && !forwarded && !kmsSignedDescribeRequest(r, parts[0]) {
 		return fail()
 	}
 	decoded, err := hex.DecodeString(fields["Signature"])
 	if err != nil || len(decoded) != 32 {
 		return fail()
 	}
-	return sdkSignature{parts[0], parts[1], parts[2], parts[3], strings.Join(parts[1:], "/"), fields["SignedHeaders"], fields["Signature"]}, nil
+	// The Region is the one of the list, so a log that names it shows nothing of the header.
+	signature := sdkSignature{parts[0], parts[1], Regions[region], parts[3], strings.Join(parts[1:], "/"), fields["SignedHeaders"], fields["Signature"]}
+	if emulatorRole && !forwarded || !serviceSupported && !routed {
+		if routes == nil {
+			return fail()
+		}
+		return signature, unserved(parts[3])
+	}
+	if parts[3] == "cloudtrail" && !forwarded {
+		if routes.delegated(parts[3]) { // The AWS Emulator does not know the roles of this simulator.
+			return signature, unserved(parts[3])
+		}
+		if !cloudTrailSignedLookup(r) {
+			return signature, Refusal{parts[3], "TenkaCloud Simulator serves only LookupEvents to signed cloudtrail requests."}
+		}
+	}
+	return signature, nil
 }
 
 func sdkHMAC(key []byte, value string) []byte {
@@ -95,10 +108,13 @@ func sdkHMAC(key []byte, value string) []byte {
 
 func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now time.Time, routes *ServiceRoutes) error {
 	fail := func() error { return fmt.Errorf("local SigV4 signature verification failed") }
+	if routes.delegated(s.service) {
+		return verifyRelayed(r, s, secret, now)
+	}
 	handoff := (r.URL.Path == "/_simulator/v1/console-handoffs" || r.URL.Path == "/_simulator/v1/terminal-handoffs") && s.service == "sts"
 	lambdaREST := s.service == "lambda"
 	// A native Lambda route keeps the existing function REST paths and limits.
-	routed := routes.enabled(s.service) && s.key == "TCSIMOPERATOR" && (!lambdaREST || routes.external[s.service])
+	routed := routes.enabled(s.service) && s.key == "TCSIMOPERATOR" && !lambdaREST
 	query := ""
 	nativeS3 := s.service == "s3" && !routed
 	// nativeSignedS3Request checks the encoding of an object path itself.
@@ -140,6 +156,10 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 		}
 	case s.service == "kms":
 		if !kmsSignedDescribeRequest(r, s.key) {
+			return fail()
+		}
+	case s.service == "cloudtrail":
+		if !cloudTrailSignedLookup(r) {
 			return fail()
 		}
 	case s.service == "ssm":
@@ -187,7 +207,7 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 	if !seen["host"] || !seen["x-amz-date"] || r.Header.Get("X-Amz-Security-Token") != "" && !seen["x-amz-security-token"] {
 		return fail()
 	}
-	if (s.service == cognitoUserPoolsSigningName || s.service == "kms") && !seen["content-type"] {
+	if (s.service == cognitoUserPoolsSigningName || s.service == "kms" || s.service == "cloudtrail") && !seen["content-type"] {
 		return fail()
 	}
 	// Signed dispatch and identity selectors cannot be injected after signing.
@@ -197,8 +217,7 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 		}
 	}
 	if routed || nativeS3 {
-		// A bodyless Lambda GET can omit Content-Type. If supplied it must be signed.
-		if s.service != "s3" && !seen["content-type"] && (!lambdaREST || len(r.Header.Values("Content-Type")) != 0) {
+		if s.service != "s3" && !seen["content-type"] {
 			return fail()
 		}
 		for name := range r.Header {
@@ -210,7 +229,7 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 	}
 	// UpdateFunctionCode carries a base64 ZIP; Lambda itself caps that body at 384 KiB.
 	limit := int64(256 << 10)
-	if routed && (routes.external[s.service] || s.service == "s3") {
+	if routed && s.service == "s3" {
 		limit = routedLimit(s.service)
 	} else if lambdaREST {
 		limit = 384 << 10

@@ -125,8 +125,8 @@ def lifecycle(engine):
             refused('DBClusterNotFoundFault', lambda: rds.describe_db_clusters(DBClusterIdentifier='orders'), 404)
             snapshot_status(rds, 'orders-final', 'available')
             assert {s['DBClusterSnapshotIdentifier'] for s in rds.describe_db_cluster_snapshots(DBClusterIdentifier='orders')['DBClusterSnapshots']} == {'before-stop', 'orders-final'}
-            refused('UnknownOperationException', lambda: rds.restore_db_cluster_from_snapshot(
-                DBClusterIdentifier='restored', SnapshotIdentifier='orders-final', Engine=engine), 501)
+            refused('InvalidDBClusterSnapshotStateFault', lambda: rds.restore_db_cluster_from_snapshot(
+                DBClusterIdentifier='restored', SnapshotIdentifier='orders-final', Engine=engine), 400)
 
             # Cleanup through the native operations.
             for name in ('before-stop', 'orders-final'):

@@ -2,8 +2,9 @@
 
 Each test/e2e/gcp_catalog_fixtures/<api>.<version>.json lists native calls.
 The driver uses google-api-python-client with its pinned static discovery
-documents against two real binaries (separate databases and token
-authorities). Every reviewed method must succeed at least once, another
+documents, or the repository's subset for an API that the package lacks,
+against two real binaries (separate databases and token authorities). A step
+with its own "api" prepares a resource of that API for the others. Every reviewed method must succeed at least once, another
 subject and another project are refused, a second team stays empty, state
 survives restart and cleanup removes everything. No Google account or network.
 """
@@ -16,11 +17,12 @@ import tempfile
 import urllib.parse
 
 import httplib2
-from googleapiclient.discovery import build
-from googleapiclient.errors import HttpError
+from googleapiclient.discovery import build, build_from_document
+from googleapiclient.errors import HttpError, UnknownApiNameOrVersion
 from aws_catalog import Team
 
 FIXTURES = Path(__file__).with_name('gcp_catalog_fixtures')
+MODELS = Path(__file__).parents[2] / 'internal/gcp/catalog/models'
 TOKEN = re.compile(r'\$\{([A-Za-z0-9_]+)\}')
 
 
@@ -58,18 +60,36 @@ def lookup(value, path):
     return value
 
 
+def document(key):
+    """The discovery document that the embedded subset was made of, with only the reviewed methods."""
+    model = json.loads((MODELS / f'{key}.json').read_text())
+    model['resources'] = {}
+    for method, description in model.pop('methods').items():
+        *parents, verb = method.split('.')
+        node = model
+        for parent in parents:
+            node = node.setdefault('resources', {}).setdefault(parent, {})
+        node.setdefault('methods', {})[verb] = {'id': f"{model['name']}.{method}", **description,
+                                                **{k: {'$ref': description[k]} for k in ('request', 'response') if k in description}}
+    return model
+
+
 def client(team, fixture, token=None):
     name, version = fixture['api'].split('.', 1)
+    http = TokenHttp(team, token or team.token)
+    options = {'api_endpoint': team.endpoint + fixture.get('endpoint', f'/_simulator/providers/gcp/{name}/')}
     # api_endpoint replaces rootUrl and servicePath, so it is the advertised
     # endpoint, for example /_simulator/providers/gcp/compute/compute/v1/.
-    return build(name, version, static_discovery=True, http=TokenHttp(team, token or team.token),
-                 client_options={'api_endpoint': team.endpoint + fixture.get('endpoint', f'/_simulator/providers/gcp/{name}/')})
+    try:
+        return build(name, version, static_discovery=True, http=http, client_options=options)
+    except UnknownApiNameOrVersion:
+        return build_from_document(document(fixture['api']), http=http, client_options=options)
 
 
 def run_steps(team, fixture, steps, saved, called, token=None):
     service = client(team, fixture, token)
     for step in steps:
-        target = service
+        target = client(team, {'api': step['api'], 'endpoint': fixture['endpoints'][step['api']]}, token) if 'api' in step else service
         parts = step['call'].split('.')
         for part in parts[:-1]:
             # The client renames Python keywords such as "global" to "global_".
@@ -88,7 +108,8 @@ def run_steps(team, fixture, steps, saved, called, token=None):
                 assert error.resp.status == step['status'], (step, error.resp.status)
             continue
         assert 'error' not in step, f"{fixture['api']} {step['call']} unexpectedly succeeded"
-        called.add(step['call'])
+        if 'api' not in step:
+            called.add(step['call'])
         for name, path in step.get('save', {}).items():
             saved[name] = lookup(response, path)
         for path, expected in step.get('expect', {}).items():
@@ -118,7 +139,8 @@ def main(selected=None):
             for path in fixtures:
                 fixture = json.loads(path.read_text())
                 assert fixture['api'] == path.stem and path.stem in apis, f'{path.stem} has no reviewed API'
-                fixture['endpoint'] = apis[path.stem]['endpoint']
+                fixture['endpoints'] = {key: api['endpoint'] for key, api in apis.items()}
+                fixture['endpoint'] = fixture['endpoints'][path.stem]
                 saved, called = {}, set()
                 first = {**fixture['steps'][0], 'error': 'PERMISSION_DENIED', 'status': 403}
                 first.pop('save', None)

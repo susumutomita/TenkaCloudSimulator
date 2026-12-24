@@ -2,6 +2,7 @@ package aws
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"embed"
 	"encoding/base64"
@@ -35,6 +36,7 @@ type capabilityResponse struct {
 	code     int
 	body     bytes.Buffer
 	exceeded bool
+	limit    int // of the body in bytes, 48 KiB by default
 }
 
 func (w *capabilityResponse) Header() http.Header { return w.header }
@@ -47,7 +49,7 @@ func (w *capabilityResponse) Write(p []byte) (int, error) {
 	if w.code == 0 {
 		w.code = 200
 	}
-	if len(p) > 48<<10-w.body.Len() {
+	if len(p) > cmp.Or(w.limit, 48<<10)-w.body.Len() {
 		w.exceeded = true
 		return 0, http.ErrContentLength
 	}

@@ -151,6 +151,8 @@ func mqCreateConfiguration(q *request) (map[string]any, error) {
 	strategy, _ := q.input["AuthenticationStrategy"].(string)
 	if strategy == "" {
 		strategy = "SIMPLE"
+	} else if strategy != "SIMPLE" {
+		return nil, &fault{kind: "unsupported", message: "Only the SIMPLE authentication strategy is supported."}
 	}
 	engine, _ := q.input["EngineType"].(string)
 	now := q.now().Format(time.RFC3339Nano)

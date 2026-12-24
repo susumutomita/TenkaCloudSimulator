@@ -8,7 +8,38 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
+
+// Without a token the real routes answer only a plain read of one document URL
+// of AWS Artifact, and that read opens nothing without a seal of this process.
+func TestAccessWithoutATokenReachesOnlyTheArtifactDocumentHandler(t *testing.T) {
+	next, closeState, err := New(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = closeState() })
+	a, err := NewAccess(next, strings.Repeat("a", 64), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const document = catalog.ArtifactDocumentPath + "x"
+	// The MAC of an empty claim under a key of zero bytes.
+	const zeroKey = catalog.ArtifactDocumentPath + "6620b31f2924b8c01547745f41825d322336f83ebb13d723678789d554d8a3ef"
+	for request, code := range map[[2]string]int{
+		{"GET", document}: 403, {"HEAD", document}: 403, {"GET", zeroKey}: 403,
+		{"PUT", document}: 401, {"POST", document}: 401,
+		{"GET", document + "/y"}: 401, {"GET", document + "%2Fy"}: 401, {"GET", catalog.ArtifactDocumentPath + "%78"}: 401,
+		{"PUT", "/_simulator%2Fartifact%2Fdocuments%2Fx"}: 400, {"GET", "/_simulator%2Fartifact%2Fdocuments%2Fx"}: 400,
+	} {
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, httptest.NewRequest(request[0], "http://127.0.0.1:4566"+request[1], nil))
+		if w.Code != code {
+			t.Errorf("%s without a token: %d %s", request, w.Code, w.Body)
+		}
+	}
+}
 
 func TestAccessIdentityAndTeamBoundary(t *testing.T) {
 	operator := strings.Repeat("a", 64)

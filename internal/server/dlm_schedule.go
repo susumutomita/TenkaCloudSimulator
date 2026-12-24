@@ -13,7 +13,8 @@ import (
 const dlmSchedulePath = "/_simulator/v1/dlm/schedules"
 
 // dlmSchedules serves the simulator's own read of when each schedule of a
-// Data Lifecycle Manager policy is next due. It is not an AWS API member.
+// Data Lifecycle Manager policy is next due and how its last runs ended. It is
+// not an AWS API member.
 func dlmSchedules(engine *catalog.Engine) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")

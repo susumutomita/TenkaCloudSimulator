@@ -260,9 +260,15 @@ func gameLiftDeleteFleet(q *request) (map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		// Registered computes go with their fleet.
-		if _, err := tx.Exec("DELETE FROM aws_gamelift_computes WHERE region=? AND fleet_id=?", q.region, r.ID); err != nil {
-			return err
+		// Game sessions, their processes and registered computes go with their fleet.
+		for _, statement := range []string{
+			"DELETE FROM aws_gamelift_sessions WHERE region=? AND fleet_id=?",
+			"DELETE FROM aws_gamelift_processes WHERE compute IN (SELECT seq FROM aws_gamelift_computes WHERE region=? AND fleet_id=?)",
+			"DELETE FROM aws_gamelift_computes WHERE region=? AND fleet_id=?",
+		} {
+			if _, err := tx.Exec(statement, q.region, r.ID); err != nil {
+				return err
+			}
 		}
 		return deleteRow(tx, r)
 	})
@@ -429,6 +435,10 @@ func gameLiftDeregisterCompute(q *request) (map[string]any, error) {
 	name, ok := q.glComputeName()
 	return map[string]any{}, q.commit(func(tx *sql.Tx) error {
 		if _, err := q.glRead(tx, "fleet", id, "Fleet"); err != nil {
+			return err
+		}
+		// "Deregistered computes can no longer host game sessions."
+		if err := q.glEndProcesses(tx, "compute IN (SELECT seq FROM aws_gamelift_computes WHERE region=? AND fleet_id=? AND name=?)", q.region, id, name); err != nil {
 			return err
 		}
 		result, err := tx.Exec("DELETE FROM aws_gamelift_computes WHERE region=? AND fleet_id=? AND name=?", q.region, id, name)

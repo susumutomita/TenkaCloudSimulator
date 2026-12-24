@@ -1,5 +1,12 @@
 {
  "client": "kinesisanalyticsv2",
+ "not_exercised": {
+  "StopApplication": "Only a running application can be stopped; no Flink job runs in the simulator.",
+  "RollbackApplication": "Only an updating, scaling or running application can be rolled back.",
+  "CreateApplicationSnapshot": "A snapshot is the state of a running Flink job.",
+  "DescribeApplicationSnapshot": "No snapshot exists without a running Flink job.",
+  "DeleteApplicationSnapshot": "No snapshot exists without a running Flink job."
+ },
  "steps": [
   {"op": "create_application", "args": {"ApplicationName": "orders", "ApplicationDescription": "order stream", "RuntimeEnvironment": "FLINK-1_20", "ServiceExecutionRole": "arn:aws:iam::000000000000:role/flink-service", "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"app": "ApplicationDetail.ApplicationARN", "stamp": "ApplicationDetail.CreateTimestamp"}, "expect": {"ApplicationDetail.ApplicationStatus": "READY", "ApplicationDetail.ApplicationVersionId": 1}},
   {"op": "create_application", "args": {"ApplicationName": "orders", "RuntimeEnvironment": "FLINK-1_20", "ServiceExecutionRole": "arn:aws:iam::000000000000:role/flink-service"}, "error": "ResourceInUseException", "status": 400},
@@ -17,8 +24,25 @@
   {"op": "list_tags_for_resource", "args": {"ResourceARN": "${app}"}, "expect": {"Tags#count": 2}},
   {"op": "untag_resource", "args": {"ResourceARN": "${app}", "TagKeys": ["stage"]}},
   {"op": "list_tags_for_resource", "args": {"ResourceARN": "${app}"}, "expect": {"Tags#count": 1, "Tags[0].Key": "team"}},
-  {"op": "start_application", "args": {"ApplicationName": "orders"}, "error": "UnknownOperationException", "status": 501},
-  {"op": "create_application_snapshot", "args": {"ApplicationName": "orders", "SnapshotName": "s1"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "start_application", "args": {"ApplicationName": "orders"}, "error": "InvalidApplicationConfigurationException", "status": 400},
+  {"client": "iam", "op": "create_role", "args": {"RoleName": "fixture-flink", "AssumeRolePolicyDocument": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"sts:AssumeRole\",\"Principal\":{\"Service\":\"kinesisanalytics.amazonaws.com\"}}]}"}},
+  {"client": "iam", "op": "put_role_policy", "args": {"RoleName": "fixture-flink", "PolicyName": "code", "PolicyDocument": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::fixture-flink/*\"}]}"}},
+  {"pack": {"jar": {"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\nMain-Class: demo.Job\n"}}},
+  {"client": "s3", "op": "create_bucket", "args": {"Bucket": "fixture-flink"}},
+  {"client": "s3", "op": "put_object", "args": {"Bucket": "fixture-flink", "Key": "job.jar", "Body": "${jar}"}},
+  {"op": "update_application", "args": {"ApplicationName": "orders", "CurrentApplicationVersionId": 3, "ServiceExecutionRoleUpdate": "arn:aws:iam::000000000000:role/fixture-flink", "ApplicationConfigurationUpdate": {"ApplicationCodeConfigurationUpdate": {"CodeContentTypeUpdate": "ZIPFILE", "CodeContentUpdate": {"S3ContentLocationUpdate": {"BucketARNUpdate": "arn:aws:s3:::fixture-flink", "FileKeyUpdate": "missing.jar"}}}}}, "error": "InvalidArgumentException", "status": 400},
+  {"op": "update_application", "args": {"ApplicationName": "orders", "CurrentApplicationVersionId": 3, "ServiceExecutionRoleUpdate": "arn:aws:iam::000000000000:role/fixture-flink", "ApplicationConfigurationUpdate": {"ApplicationCodeConfigurationUpdate": {"CodeContentTypeUpdate": "ZIPFILE", "CodeContentUpdate": {"S3ContentLocationUpdate": {"BucketARNUpdate": "arn:aws:s3:::fixture-flink", "FileKeyUpdate": "job.jar"}}}}}, "expect": {"ApplicationDetail.ApplicationVersionId": 4, "ApplicationDetail.ApplicationConfigurationDescription.ApplicationCodeConfigurationDescription.CodeContentDescription.S3ApplicationCodeLocationDescription.FileKey": "job.jar"}},
+  {"op": "start_application", "args": {"ApplicationName": "orders", "RunConfiguration": {"ApplicationRestoreConfiguration": {"ApplicationRestoreType": "RESTORE_FROM_CUSTOM_SNAPSHOT", "SnapshotName": "s1"}}}, "error": "ResourceNotFoundException", "status": 400},
+  {"op": "start_application", "args": {"ApplicationName": "orders", "RunConfiguration": {"ApplicationRestoreConfiguration": {"ApplicationRestoreType": "SKIP_RESTORE_FROM_SNAPSHOT"}}}, "save": {"start": "OperationId"}},
+  {"op": "describe_application_operation", "args": {"ApplicationName": "orders", "OperationId": "${start}"}, "expect": {"ApplicationOperationInfoDetails.Operation": "StartApplication", "ApplicationOperationInfoDetails.OperationStatus": "FAILED"}, "expect_contains": {"ApplicationOperationInfoDetails.OperationFailureDetails.ErrorInfo.ErrorString": "This simulator has no Apache Flink engine, so no job was started. The application code is a ZIP archive with 1 files"}},
+  {"op": "list_application_operations", "args": {"ApplicationName": "orders", "OperationStatus": "FAILED"}, "expect": {"ApplicationOperationInfoList#count": 1, "ApplicationOperationInfoList[0].OperationId": "${start}"}},
+  {"op": "describe_application", "args": {"ApplicationName": "orders"}, "expect": {"ApplicationDetail.ApplicationStatus": "READY"}},
+  {"op": "stop_application", "args": {"ApplicationName": "orders", "Force": true}, "error": "ResourceInUseException", "status": 400},
+  {"op": "rollback_application", "args": {"ApplicationName": "orders", "CurrentApplicationVersionId": 4}, "error": "ResourceInUseException", "status": 400},
+  {"op": "create_application_snapshot", "args": {"ApplicationName": "orders", "SnapshotName": "s1"}, "error": "InvalidApplicationConfigurationException", "status": 400},
+  {"op": "describe_application_snapshot", "args": {"ApplicationName": "orders", "SnapshotName": "s1"}, "error": "ResourceNotFoundException", "status": 400},
+  {"op": "delete_application_snapshot", "args": {"ApplicationName": "orders", "SnapshotName": "s1", "SnapshotCreationTimestamp": 1}, "error": "ResourceNotFoundException", "status": 400},
+  {"op": "list_application_snapshots", "args": {"ApplicationName": "orders"}, "expect": {"SnapshotSummaries#count": 0}},
   {"op": "delete_application", "args": {"ApplicationName": "orders", "CreateTimestamp": 1}, "error": "ConcurrentModificationException", "status": 400}
  ],
  "isolation": [
@@ -26,10 +50,15 @@
   {"op": "list_applications", "args": {}, "expect": {"ApplicationSummaries#count": 0}}
  ],
  "after_restart": [
-  {"op": "describe_application", "args": {"ApplicationName": "orders"}, "expect": {"ApplicationDetail.ApplicationVersionId": 3, "ApplicationDetail.RuntimeEnvironment": "FLINK-1_19", "ApplicationDetail.CreateTimestamp": "${stamp}"}}
+  {"op": "describe_application", "args": {"ApplicationName": "orders"}, "expect": {"ApplicationDetail.ApplicationVersionId": 4, "ApplicationDetail.RuntimeEnvironment": "FLINK-1_19", "ApplicationDetail.CreateTimestamp": "${stamp}"}},
+  {"op": "describe_application_operation", "args": {"ApplicationName": "orders", "OperationId": "${start}"}, "expect": {"ApplicationOperationInfoDetails.OperationStatus": "FAILED"}}
  ],
  "cleanup": [
   {"op": "delete_application", "args": {"ApplicationName": "orders", "CreateTimestamp": "${stamp}"}},
-  {"op": "list_applications", "args": {}, "expect": {"ApplicationSummaries#count": 0}}
+  {"op": "list_applications", "args": {}, "expect": {"ApplicationSummaries#count": 0}},
+  {"client": "s3", "op": "delete_object", "args": {"Bucket": "fixture-flink", "Key": "job.jar"}},
+  {"client": "s3", "op": "delete_bucket", "args": {"Bucket": "fixture-flink"}},
+  {"client": "iam", "op": "delete_role_policy", "args": {"RoleName": "fixture-flink", "PolicyName": "code"}},
+  {"client": "iam", "op": "delete_role", "args": {"RoleName": "fixture-flink"}}
  ]
 }

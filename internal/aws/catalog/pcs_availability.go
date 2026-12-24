@@ -35,6 +35,9 @@ func (e *pcsResourceError) Unwrap() error { return e.fault }
 
 func (q *request) missingResource(kind, identifier, message string) error {
 	failure := &fault{kind: "notfound", message: message}
+	if res := q.b.spec.resource(kind); res != nil {
+		failure.code = res.Missing
+	}
 	if q.b.spec.Model == dlModel {
 		failure.fields = map[string]any{"resourceId": identifier, "resourceType": kind}
 	}

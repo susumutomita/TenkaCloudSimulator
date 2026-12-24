@@ -57,15 +57,8 @@ func TestS3MultipartHTTPAdmissionPaginationAndIAM(t *testing.T) {
 	for _, op := range []struct{ method, path, body string }{{"POST", "/multipart-bucket/denied?uploads", ""}, {"GET", "/multipart-bucket?uploads", ""}, {"GET", "/multipart-bucket/key?uploadId=" + id, ""}, {"DELETE", "/multipart-bucket/key?uploadId=" + id, ""}, {"POST", "/multipart-bucket/key?uploadId=" + id, "<CompleteMultipartUpload/>"}, {"PUT", "/multipart-bucket/key?uploadId=" + id + "&partNumber=1", "forbidden"}} {
 		status(t, s, op.method, op.path, op.body, 403, reader)
 	}
-	for _, header := range []string{"Cache-Control", "Content-Disposition", "Content-Encoding", "Content-Language", "Expires"} {
-		status(t, s, "POST", "/multipart-bucket/key?uploads", "", 501, map[string]string{header: "unsupported"})
-	}
-	// Browser cache policy is not a request to persist unsupported S3 object
-	// metadata. The console sends an explicit empty value, while nonempty
-	// metadata remains rejected rather than silently discarded.
-	for _, value := range []string{"no-cache", "no-store", "max-age=60"} {
-		status(t, s, "POST", "/multipart-bucket/key?uploads", "", 501, map[string]string{"Cache-Control": value})
-	}
+	// Browser cache policy is not a request to save object metadata. The console
+	// sends an explicit empty value, which starts an upload without any.
 	emptyCache := status(t, s, "POST", "/multipart-bucket/browser?uploads", "", 200, map[string]string{"Cache-Control": ""})
 	var browserUpload struct {
 		ID string `xml:"UploadId"`
@@ -92,7 +85,7 @@ func TestS3MultipartHTTPAdmissionPaginationAndIAM(t *testing.T) {
 		{"GET", "/multipart-bucket/key?uploadId=" + id + "&max-parts=-1", "", 400, nil},
 		{"POST", "/multipart-bucket/key?uploadId=" + id, "<CompleteMultipartUpload/>", 400, nil},
 		{"GET", "/multipart-bucket/key?uploadId=" + id, "", 501, map[string]string{"If-Match": "*"}},
-		{"POST", "/multipart-bucket/key?uploads", "", 501, map[string]string{"x-amz-checksum-algorithm": "SHA256"}},
+		{"POST", "/multipart-bucket/key?uploads", "", 501, map[string]string{"x-amz-checksum-algorithm": "SHA512"}},
 		{"POST", "/multipart-bucket/key?uploads", "", 400, map[string]string{"X-Simulator-Region": "us-west-2"}},
 		{"POST", "/multipart-bucket/key?uploads", "", 400, map[string]string{"X-Simulator-Region": "unknown"}},
 		{"GET", "/multipart-bucket/neighbor?uploadId=" + id, "", 404, nil},

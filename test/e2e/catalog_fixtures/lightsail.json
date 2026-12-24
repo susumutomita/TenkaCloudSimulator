@@ -14,18 +14,35 @@
   {"op": "get_static_ip", "args": {"staticIpName": "fixture-ip"}, "expect": {"staticIp.ipAddress": "203.0.113.1", "staticIp.isAttached": false, "staticIp.location.availabilityZone": "all"}},
   {"op": "get_static_ips", "args": {}, "expect": {"staticIps#count": 1}},
   {"op": "get_static_ip", "args": {"staticIpName": "fixture-data"}, "error": "NotFoundException", "status": 400},
-  {"op": "create_instances", "args": {"instanceNames": ["fixture-vm"], "availabilityZone": "us-east-1a", "blueprintId": "amazon_linux_2", "bundleId": "nano_2_0"}, "error": "UnknownOperationException", "status": 501},
-  {"op": "attach_disk", "args": {"diskName": "fixture-data", "instanceName": "fixture-vm", "diskPath": "/dev/xvdf"}, "error": "UnknownOperationException", "status": 501}
+  {"op": "get_blueprints", "args": {}, "expect": {"blueprints#count": 3, "blueprints[2].blueprintId": "nodejs"}},
+  {"op": "get_bundles", "args": {}, "expect": {"bundles#count": 3, "bundles[0].bundleId": "nano_3_0", "bundles[0].cpuCount": 2}},
+  {"op": "create_instances", "args": {"instanceNames": ["fixture-vm"], "availabilityZone": "us-east-1a", "blueprintId": "nodejs", "bundleId": "nano_3_0", "tags": [{"key": "team", "value": "a"}]}, "expect": {"operations[0].operationType": "CreateInstance", "operations[0].status": "Started", "operations[0].isTerminal": false}},
+  {"op": "create_instances", "args": {"instanceNames": ["fixture-boot"], "availabilityZone": "us-east-1a", "blueprintId": "nodejs", "bundleId": "nano_3_0", "userData": "reboot"}, "error": "InvalidInputException", "status": 400},
+  {"op": "get_instance_state", "args": {"instanceName": "fixture-vm"}, "expect": {"state.name": "pending", "state.code": 0}},
+  {"op": "attach_disk", "args": {"diskName": "fixture-data", "instanceName": "fixture-vm", "diskPath": "/dev/xvdf"}, "expect": {"operations#count": 2, "operations[0].operationDetails": "fixture-vm"}},
+  {"op": "attach_static_ip", "args": {"staticIpName": "fixture-ip", "instanceName": "fixture-vm"}, "expect": {"operations#count": 2}},
+  {"op": "get_instance", "args": {"instanceName": "fixture-vm"}, "expect": {"instance.hardware.disks[0].name": "fixture-data", "instance.publicIpAddress": "203.0.113.1", "instance.isStaticIp": true}},
+  {"op": "detach_disk", "args": {"diskName": "fixture-data"}, "error": "OperationFailureException", "status": 400},
+  {"op": "stop_instance", "args": {"instanceName": "fixture-vm"}, "expect": {"operations[0].status": "Succeeded"}},
+  {"op": "get_instances", "args": {}, "expect": {"instances#count": 1, "instances[0].state.name": "stopped"}},
+  {"op": "detach_disk", "args": {"diskName": "fixture-data"}, "expect": {"operations#count": 2}},
+  {"op": "detach_static_ip", "args": {"staticIpName": "fixture-ip"}, "expect": {"operations#count": 2}},
+  {"op": "attach_disk", "args": {"diskName": "fixture-data", "instanceName": "fixture-vm", "diskPath": "/dev/xvdf"}},
+  {"op": "start_instance", "args": {"instanceName": "fixture-vm"}, "expect": {"operations[0].status": "Started", "operations[0].isTerminal": false}},
+  {"op": "reboot_instance", "args": {"instanceName": "fixture-vm"}, "error": "UnknownOperationException", "status": 501}
  ],
  "isolation": [
   {"op": "get_disks", "args": {}, "expect": {"disks#count": 0}},
+  {"op": "get_instances", "args": {}, "expect": {"instances#count": 0}},
   {"op": "get_static_ips", "args": {}, "expect": {"staticIps#count": 0}}
  ],
  "after_restart": [
+  {"op": "get_instance", "args": {"instanceName": "fixture-vm"}, "expect": {"instance.state.name": "pending", "instance.hardware.disks[0].path": "/dev/xvdf", "instance.tags[0].value": "a"}},
   {"op": "get_disk", "args": {"diskName": "fixture-data"}, "expect": {"disk.arn": "${diskArn}", "disk.sizeInGb": 32, "disk.tags[0].value": "b"}},
   {"op": "get_static_ip", "args": {"staticIpName": "fixture-ip"}, "expect": {"staticIp.ipAddress": "203.0.113.1"}}
  ],
  "cleanup": [
+  {"op": "delete_instance", "args": {"instanceName": "fixture-vm"}, "expect": {"operations#count": 3, "operations[2].operationType": "DeleteInstance"}},
   {"op": "delete_disk", "args": {"diskName": "fixture-data"}, "expect": {"operations[0].operationType": "DeleteDisk"}},
   {"op": "release_static_ip", "args": {"staticIpName": "fixture-ip"}, "expect": {"operations[0].operationType": "ReleaseStaticIp"}},
   {"op": "get_disks", "args": {}, "expect": {"disks#count": 0}},

@@ -115,39 +115,41 @@ func fsxRepositoryType(path any) string {
 	return "NFS"
 }
 
-// fsxAssociationFilters accepts the filters that DescribeDataRepositoryAssociations documents.
-func fsxAssociationFilters(input map[string]any) error {
+// fsxFilters maps each filter name an operation documents to the stored member
+// it compares, as a dotted path.
+type fsxFilters map[string]string
+
+// fsxAssociationFilters are the filters of DescribeDataRepositoryAssociations.
+var fsxAssociationFilters = fsxFilters{"file-cache-id": "FileCacheId", "file-system-id": "FileSystemId", "data-repository-type": "DataRepositoryPath"}
+
+// check refuses the filters the operation does not document.
+func (f fsxFilters) check(input map[string]any) error {
 	filters, _ := input["Filters"].([]any)
 	for _, item := range filters {
 		filter := item.(map[string]any)
+		name, _ := filter["Name"].(string)
 		values, _ := filter["Values"].([]any)
-		if len(values) == 0 {
+		switch {
+		case f[name] == "":
+			return Failure("BadRequest", "Supported filters are "+strings.Join(slices.Sorted(maps.Keys(f)), ", ")+".")
+		case len(values) == 0:
 			return Failure("BadRequest", "A filter needs a name and at least one value.")
-		}
-		switch filter["Name"] {
-		case "file-cache-id", "file-system-id":
-		case "data-repository-type":
-			if slices.ContainsFunc(values, func(value any) bool { return value != "S3" && value != "NFS" }) {
-				return Failure("InvalidDataRepositoryType", "data-repository-type is S3 or NFS.")
-			}
-		default:
-			return Failure("BadRequest", "Supported filters are file-cache-id, file-system-id and data-repository-type.")
+		case name == "data-repository-type" && slices.ContainsFunc(values, func(value any) bool { return value != "S3" && value != "NFS" }):
+			return Failure("InvalidDataRepositoryType", "data-repository-type is S3 or NFS.")
 		}
 	}
 	return nil
 }
 
-// fsxAssociationKept applies every filter; one of its values must match.
-func fsxAssociationKept(input, document map[string]any) bool {
+// keep applies every filter; one of its values must match.
+func (f fsxFilters) keep(input, document map[string]any) bool {
 	filters, _ := input["Filters"].([]any)
 	for _, item := range filters {
 		filter := item.(map[string]any)
-		actual := document["FileCacheId"]
-		switch filter["Name"] {
-		case "file-system-id":
-			actual = document["FileSystemId"]
-		case "data-repository-type":
-			actual = fsxRepositoryType(document["DataRepositoryPath"])
+		name := filter["Name"].(string)
+		actual := lookupPath(document, f[name])
+		if name == "data-repository-type" {
+			actual = fsxRepositoryType(actual)
 		}
 		if !slices.Contains(filter["Values"].([]any), actual) {
 			return false

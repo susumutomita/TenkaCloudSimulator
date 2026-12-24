@@ -1,0 +1,39 @@
+{
+ "client": "scheduler",
+ "steps": [
+  {"op": "create_schedule_group", "args": {"Name": "fixture-group", "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"group": "ScheduleGroupArn"}},
+  {"op": "get_schedule_group", "args": {"Name": "fixture-group"}, "expect": {"Arn": "${group}", "State": "ACTIVE"}},
+  {"op": "list_schedule_groups", "args": {}, "expect": {"ScheduleGroups#count": 2}},
+  {"op": "list_schedule_groups", "args": {"NamePrefix": "def"}, "expect": {"ScheduleGroups#count": 1, "ScheduleGroups[0].Name": "default"}},
+  {"op": "tag_resource", "args": {"ResourceArn": "${group}", "Tags": [{"Key": "stage", "Value": "dev"}]}},
+  {"op": "untag_resource", "args": {"ResourceArn": "${group}", "TagKeys": ["team"]}},
+  {"op": "list_tags_for_resource", "args": {"ResourceArn": "${group}"}, "expect": {"Tags": [{"Key": "stage", "Value": "dev"}]}},
+  {"client": "sqs", "op": "create_queue", "args": {"QueueName": "scheduler-fixture"}, "save": {"queue": "QueueUrl"}},
+  {"client": "iam", "op": "create_role", "args": {"RoleName": "scheduler-fixture", "AssumeRolePolicyDocument": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"scheduler.amazonaws.com\"},\"Action\":\"sts:AssumeRole\"}]}"}, "save": {"role": "Role.Arn"}},
+  {"client": "iam", "op": "put_role_policy", "args": {"RoleName": "scheduler-fixture", "PolicyName": "send", "PolicyDocument": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"sqs:SendMessage\",\"Resource\":\"arn:aws:sqs:us-east-1:000000000000:scheduler-fixture\"}]}"}},
+  {"op": "create_schedule", "args": {"Name": "every-hour", "GroupName": "fixture-group", "ScheduleExpression": "rate(1 hour)", "FlexibleTimeWindow": {"Mode": "OFF"}, "Target": {"Arn": "arn:aws:sqs:us-east-1:000000000000:scheduler-fixture", "RoleArn": "${role}", "Input": "attempt <aws.scheduler.attempt-number> of <aws.scheduler.schedule-arn>"}}, "save": {"schedule": "ScheduleArn"}},
+  {"client": "sqs", "op": "receive_message", "args": {"QueueUrl": "${queue}", "WaitTimeSeconds": 10}, "expect": {"Messages[0].Body": "attempt 1 of ${schedule}"}},
+  {"control": "/_simulator/v1/scheduler/invocations", "args": {"region": "us-east-1"}, "expect": {"attempts[0].status": "DELIVERED", "attempts[0].scheduleArn": "${schedule}"}},
+  {"op": "create_schedule", "args": {"Name": "universal", "ScheduleExpression": "rate(1 hour)", "FlexibleTimeWindow": {"Mode": "OFF"}, "Target": {"Arn": "arn:aws:scheduler:::aws-sdk:sqs:sendMessage", "RoleArn": "${role}", "Input": "{}"}}, "error": "ValidationException", "status": 400},
+  {"op": "get_schedule", "args": {"Name": "every-hour", "GroupName": "fixture-group"}, "expect": {"Arn": "${schedule}", "State": "ENABLED", "ScheduleExpressionTimezone": "UTC", "ActionAfterCompletion": "NONE", "Target.RetryPolicy.MaximumRetryAttempts": 185}},
+  {"op": "update_schedule", "args": {"Name": "every-hour", "GroupName": "fixture-group", "ScheduleExpression": "cron(0 9 ? * MON-FRI *)", "ScheduleExpressionTimezone": "Asia/Tokyo", "State": "DISABLED", "FlexibleTimeWindow": {"Mode": "FLEXIBLE", "MaximumWindowInMinutes": 15}, "Target": {"Arn": "arn:aws:sqs:us-east-1:000000000000:scheduler-fixture", "RoleArn": "${role}"}}, "expect": {"ScheduleArn": "${schedule}"}},
+  {"op": "list_schedules", "args": {}, "expect": {"Schedules#count": 1, "Schedules[0].State": "DISABLED", "Schedules[0].GroupName": "fixture-group"}},
+  {"op": "list_schedules", "args": {"GroupName": "default"}, "expect": {"Schedules#count": 0}},
+  {"op": "list_schedules", "args": {"GroupName": "missing"}, "error": "ResourceNotFoundException", "status": 404}
+ ],
+ "isolation": [
+  {"op": "list_schedules", "args": {}, "expect": {"Schedules#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "get_schedule", "args": {"Name": "every-hour", "GroupName": "fixture-group"}, "expect": {"ScheduleExpression": "cron(0 9 ? * MON-FRI *)", "FlexibleTimeWindow.MaximumWindowInMinutes": 15}}
+ ],
+ "cleanup": [
+  {"op": "delete_schedule", "args": {"Name": "every-hour", "GroupName": "fixture-group"}},
+  {"op": "delete_schedule_group", "args": {"Name": "fixture-group"}},
+  {"op": "delete_schedule_group", "args": {"Name": "default"}, "error": "ValidationException"},
+  {"op": "list_schedule_groups", "args": {}, "expect": {"ScheduleGroups#count": 1}},
+  {"client": "sqs", "op": "delete_queue", "args": {"QueueUrl": "${queue}"}},
+  {"client": "iam", "op": "delete_role_policy", "args": {"RoleName": "scheduler-fixture", "PolicyName": "send"}},
+  {"client": "iam", "op": "delete_role", "args": {"RoleName": "scheduler-fixture"}}
+ ]
+}

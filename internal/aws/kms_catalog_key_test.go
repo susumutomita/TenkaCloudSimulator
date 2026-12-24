@@ -2,6 +2,7 @@ package aws
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"testing"
 )
@@ -49,6 +50,23 @@ func TestLocalKMSKeyReportsOnlyEnabledKeysOfTheAccountAndRegion(t *testing.T) {
 		arn, exists, enabled, err := LocalKMSKey(ctx, tx, c.region, c.key)
 		if err != nil || exists != c.exists || enabled != c.enabled || exists && arn != kmsARN(c.region, kmsMustID(t, c.region, c.key)) {
 			t.Fatalf("%s: got %q exists=%v enabled=%v err=%v", name, arn, exists, enabled, err)
+		}
+	}
+	// LocalKMSKeyOrAlias also follows a customer alias, which is absent before
+	// the first alias request creates the alias table.
+	if _, exists, _, err := LocalKMSKeyOrAlias(ctx, tx, "us-east-1", "alias/app"); err != nil || exists {
+		t.Fatalf("an alias before the alias table: exists=%v err=%v", exists, err)
+	}
+	aliases, err := newKMSAliasStoreTx(ctx, tx, store, "us-east-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := aliases.createAliasTx(ctx, tx, "alias/app", key.KeyID, func(context.Context, *sql.Tx, string, string) (bool, error) { return true, nil }); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]bool{"alias/app": true, kmsAliasARN("us-east-1", "alias/app"): true, key.KeyID: true, "alias/other": false, "alias/aws/rds": false, kmsAliasARN("us-west-2", "alias/app"): false} {
+		if arn, exists, enabled, err := LocalKMSKeyOrAlias(ctx, tx, "us-east-1", name); err != nil || exists != want || enabled != want || exists && arn != key.Arn {
+			t.Fatalf("%s: got %q %v %v %v", name, arn, exists, enabled, err)
 		}
 	}
 	if err := tx.Rollback(); err != nil {

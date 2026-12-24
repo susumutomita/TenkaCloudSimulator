@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -442,4 +444,69 @@ func TestCloudTrailKeepsClosingTheConnectionOfAnOversizedBody(t *testing.T) {
 			t.Errorf("%s: status %d, connection closed %v: %s", c.path, resp.StatusCode, resp.Close, body)
 		}
 	}
+}
+
+// An unchanged SDK or AWS CLI reads the history with the operator's profile or
+// a role session. Its signature admits no other CloudTrail operation, and the
+// policy of the session decides, not that of an identity with the same name.
+func TestSignedLookupEvents(t *testing.T) {
+	n := newNativeTrail(t)
+	n.code("defender", "checkout", n.replacement, 200)
+	operator := aws.STSCredentials{AccessKeyID: "TCSIMOPERATOR", SecretAccessKey: strings.Repeat("a", 64)}
+	access, err := NewAccess(n.s.Config.Handler, operator.SecretAccessKey, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	active := true
+	issue := func(principal string, statements ...core.Statement) aws.STSCredentials {
+		t.Helper()
+		session, err := access.sdk.Issue(aws.STSSessionRequest{Principal: principal, RoleARN: "arn:aws:iam::000000000000:role/" + principal, RoleID: "AROA-" + principal, SessionName: "drill", Duration: 15 * time.Minute,
+			Validate: func(context.Context) error {
+				if !active {
+					return errors.New("the role is gone")
+				}
+				return nil
+			}, Snapshot: func(context.Context) (core.Policy, error) {
+				return core.Policy{Version: "2012-10-17", Statement: statements}, nil
+			}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return session
+	}
+	reader := issue("responder", core.Statement{Effect: "Allow", Action: core.StringList{"cloudtrail:LookupEvents"}, Resource: core.StringList{"*"}})
+	const (
+		cli = "com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101." // the AWS CLI and boto3
+		sdk = "CloudTrail_20131101."                                    // the SDKs for JavaScript and Go
+	)
+	send := func(name string, want int, code string, credentials aws.STSCredentials, target, signed, sent string) {
+		t.Helper()
+		r := signedJSON11Session(credentials, "cloudtrail", target, signed)
+		r.Body = io.NopCloser(strings.NewReader(sent))
+		w := httptest.NewRecorder()
+		access.ServeHTTP(w, r)
+		var out struct {
+			Type   string `json:"__type"`
+			Events []struct{ EventName, Username string }
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatal(name, err)
+		}
+		found := len(out.Events) == 1 && out.Events[0].EventName == "UpdateFunctionCode20150331v2" && out.Events[0].Username == "defender"
+		if w.Code != want || out.Type != code || found != (want == 200) {
+			t.Fatalf("%s: %d %s", name, w.Code, w.Body)
+		}
+	}
+	const lookup = `{"LookupAttributes":[{"AttributeKey":"EventName","AttributeValue":"UpdateFunctionCode20150331v2"}]}`
+	send("operator", 200, "", operator, cli+"LookupEvents", lookup, lookup)
+	send("operator, short target", 200, "", operator, sdk+"LookupEvents", lookup, lookup)
+	send("role session", 200, "", reader, cli+"LookupEvents", lookup, lookup)
+	send("the identity of this name may read, the session may not", 403, "AccessDeniedException", issue("auditor"), cli+"LookupEvents", lookup, lookup)
+	send("changed body", 403, "UnrecognizedClientException", operator, cli+"LookupEvents", lookup, `{}`)
+	send("foreign secret", 403, "UnrecognizedClientException", aws.STSCredentials{AccessKeyID: "TCSIMOPERATOR", SecretAccessKey: strings.Repeat("b", 64)}, cli+"LookupEvents", lookup, lookup)
+	for _, target := range []string{cli + "DescribeTrails", sdk + "StopLogging", "TrentService.ListKeys"} {
+		send(target, 400, "UnsupportedOperation", operator, target, `{}`, `{}`)
+	}
+	active = false
+	send("role that is gone", 403, "UnrecognizedClientException", reader, cli+"LookupEvents", lookup, lookup)
 }

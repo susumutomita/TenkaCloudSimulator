@@ -100,5 +100,4 @@ func TestBatchJobQueueTimeLimitConfiguration(t *testing.T) {
 		expect(t, call("updatejobqueue", map[string]any{"jobQueue": name, "state": "DISABLED"}), 200, "")
 		expect(t, call("deletejobqueue", map[string]any{"jobQueue": name}), 200, "")
 	}
-	expect(t, call("describejobs", map[string]any{"jobs": []any{"absent"}}), 501, "UnknownOperationException")
 }

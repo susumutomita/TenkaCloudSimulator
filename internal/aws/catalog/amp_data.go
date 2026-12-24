@@ -3,13 +3,15 @@ package catalog
 import (
 	"context"
 	"database/sql"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,9 +23,17 @@ import (
 // signed for the aps service.
 var ampDataPath = regexp.MustCompile(`^/workspaces/([^/]{1,64})/(api/v1/(?:remote_write|query|query_range|series|labels|label/[^/]+/values|metadata|rules|alerts)|alertmanager/api/v2/.*)$`)
 
-// ampMaxEvaluations bounds how many past evaluations of one rule group are
-// replayed on read.
-const ampMaxEvaluations = 1440
+const (
+	// ampRangeSteps is the bound of Prometheus on the resolution of a range query.
+	ampRangeSteps = 11_000
+	// ampRangeTime is the documented quota of the time range of QueryMetrics.
+	ampRangeTime = 95 * 24 * time.Hour
+	// ampRangeWork bounds the ampWork of all steps of a range, about three
+	// seconds of one core.
+	ampRangeWork = 10_000_000
+	// ampRangeBytes bounds the labels and points of the answer to a range query.
+	ampRangeBytes = 4 << 20
+)
 
 func (e *Engine) ampBinding() *binding {
 	for _, b := range e.bySigning["aps"] {
@@ -35,8 +45,8 @@ func (e *Engine) ampBinding() *binding {
 }
 
 // serveManagedPrometheus answers the workspace data plane: remote write,
-// instant queries, rules and alerts. Other Prometheus-compatible paths
-// answer 501.
+// instant and range queries, rules and alerts. Other Prometheus-compatible
+// paths answer 501.
 func (e *Engine) serveManagedPrometheus(w http.ResponseWriter, r *http.Request) bool {
 	if restService(r) != "aps" || r.Header.Get("X-Amz-Target") != "" {
 		return false
@@ -52,7 +62,7 @@ func (e *Engine) serveManagedPrometheus(w http.ResponseWriter, r *http.Request) 
 	switch path {
 	case "api/v1/remote_write":
 		action, method = "RemoteWrite", http.MethodPost
-	case "api/v1/query":
+	case "api/v1/query", "api/v1/query_range":
 		action, method = "QueryMetrics", http.MethodGet
 	case "api/v1/rules":
 		action, method = "ListRules", http.MethodGet
@@ -103,7 +113,7 @@ func (e *Engine) serveManagedPrometheus(w http.ResponseWriter, r *http.Request) 
 			return true
 		}
 	case "QueryMetrics":
-		out, err = e.ampQuery(w, r, arn)
+		out, err = e.ampQuery(w, r, arn, region, id, path == "api/v1/query_range")
 	default:
 		if err = ampNoParameters(r); err == nil {
 			out, err = e.ampRules(r.Context(), arn, region, id, action == "ListAlerts")
@@ -195,14 +205,20 @@ func ampSeconds(ms int64) json.Number {
 	return json.Number(strconv.FormatFloat(float64(ms)/1000, 'f', -1, 64))
 }
 
-func (e *Engine) ampQuery(w http.ResponseWriter, r *http.Request, arn string) (any, error) {
+// ampQuery answers query and query_range. Both read the samples of the
+// workspace after its rule groups have been evaluated up to the engine clock.
+func (e *Engine) ampQuery(w http.ResponseWriter, r *http.Request, arn, region, id string, ranged bool) (any, error) {
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	if err := r.ParseForm(); err != nil {
 		return nil, &ampError{http.StatusBadRequest, "bad_data", "The query parameters could not be read."}
 	}
+	accepted, usage := []string{"query", "time"}, "The simulator accepts one query and an optional time."
+	if ranged {
+		accepted, usage = []string{"query", "start", "end", "step"}, "The simulator accepts one query, start, end and step."
+	}
 	for key, values := range r.Form {
-		if key != "query" && key != "time" || len(values) != 1 {
-			return nil, &ampError{http.StatusBadRequest, "bad_data", "The simulator accepts one query and an optional time."}
+		if !slices.Contains(accepted, key) || len(values) != 1 {
+			return nil, &ampError{http.StatusBadRequest, "bad_data", usage}
 		}
 	}
 	text := r.Form.Get("query")
@@ -210,37 +226,141 @@ func (e *Engine) ampQuery(w http.ResponseWriter, r *http.Request, arn string) (a
 		return nil, &ampError{http.StatusBadRequest, "bad_data", "The query parameter is required."}
 	}
 	now := e.cfg.Now().UTC().Truncate(time.Millisecond).UnixMilli()
-	at := now
-	if raw, ok := r.Form["time"]; ok {
-		var err error
-		if at, err = ampParseTime(raw[0]); err != nil {
-			return nil, &ampError{http.StatusBadRequest, "bad_data", "The time parameter must be Unix seconds or RFC 3339."}
+	start, end, step := now, now, int64(1)
+	var err error
+	if ranged {
+		start, end, step, err = ampRangeOf(r.Form)
+	} else if raw, ok := r.Form["time"]; ok {
+		if start, err = ampParseTime(raw[0]); err != nil {
+			err = &ampError{http.StatusBadRequest, "bad_data", "The time parameter must be Unix seconds or RFC 3339."}
 		}
+		end = start
+	}
+	if err != nil {
+		return nil, err
 	}
 	expr, err := ampParse(text)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := ampWorkspaceRead(r.Context(), e.store.db, arn); err != nil {
+	if _, err := ampWorkspaceRead(mskReader{r.Context(), e.store.db}, arn); err != nil {
 		return nil, err
 	}
-	series, err := ampLoad(r.Context(), e.store.db, arn, at-ampLookback.Milliseconds(), at, now)
+	if _, _, err := e.ampEvaluate(r.Context(), arn, region, id); err != nil {
+		return nil, err
+	}
+	series, err := ampLoad(mskReader{r.Context(), e.store.db}, arn, start-ampLookback.Milliseconds(), end, now)
 	if err != nil {
 		return nil, err
 	}
-	value, err := ampEval(expr, series, at)
+	if ranged {
+		lines, err := ampRange(r.Context(), expr, series, start, end, step, math.MaxInt)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"status": "success", "data": map[string]any{"resultType": "matrix", "result": lines}}, nil
+	}
+	selected, err := ampSelect(r.Context(), expr, series)
+	if err != nil {
+		return nil, err
+	}
+	value, err := ampEval(expr, selected, end)
 	if err != nil {
 		return nil, err
 	}
 	if value.scalar {
-		return map[string]any{"status": "success", "data": map[string]any{"resultType": "scalar", "result": []any{ampSeconds(at), ampFormat(value.number)}}}, nil
+		return map[string]any{"status": "success", "data": map[string]any{"resultType": "scalar", "result": []any{ampSeconds(end), ampFormat(value.number)}}}, nil
 	}
 	ampSortVector(value.vector)
 	result := make([]any, 0, len(value.vector))
 	for _, s := range value.vector {
-		result = append(result, map[string]any{"metric": ampLabelMap(s.labels), "value": []any{ampSeconds(at), ampFormat(s.value)}})
+		result = append(result, map[string]any{"metric": ampLabelMap(s.labels), "value": []any{ampSeconds(end), ampFormat(s.value)}})
 	}
 	return map[string]any{"status": "success", "data": map[string]any{"resultType": "vector", "result": result}}, nil
+}
+
+// ampRangeOf reads the time range of query_range in milliseconds.
+func ampRangeOf(in url.Values) (start, end, step int64, err error) {
+	refuse := func(message string) (int64, int64, int64, error) {
+		return 0, 0, 0, &ampError{http.StatusBadRequest, "bad_data", message}
+	}
+	start, startErr := ampParseTime(in.Get("start"))
+	end, endErr := ampParseTime(in.Get("end"))
+	if startErr != nil || endErr != nil {
+		return refuse("The start and end parameters are required and must be Unix seconds or RFC 3339.")
+	}
+	if end < start {
+		return refuse("end timestamp must not be before start time")
+	}
+	if seconds, err := strconv.ParseFloat(in.Get("step"), 64); err == nil {
+		if math.IsNaN(seconds) || math.Abs(seconds) > 1e12 {
+			return refuse("The step parameter is out of range.")
+		}
+		step = int64(seconds * 1000)
+	} else if width, err := ampDuration(in.Get("step")); err == nil {
+		step = width.Milliseconds()
+	} else {
+		return refuse("The step parameter is required and must be a duration or seconds.")
+	}
+	switch {
+	case step < 1:
+		return refuse("zero or negative query resolution step widths are not accepted. Try a positive integer")
+	case (end-start)/step > ampRangeSteps:
+		return refuse("exceeded maximum resolution of 11,000 points per timeseries. Try decreasing the query resolution (?step=XX)")
+	case end-start > ampRangeTime.Milliseconds():
+		return refuse("the query time range exceeds the limit of 95 days")
+	}
+	return start, end, step, nil
+}
+
+// ampLine is one series of a range query. Points holds [Unix seconds, value];
+// a step at which the query does not return the series has no point.
+type ampLine struct {
+	Labels map[string]string `json:"metric"`
+	Points [][2]any          `json:"values"`
+	key    string
+}
+
+// ampRange evaluates expr at every step of [start, end] and joins the results
+// that share a label set. It refuses more than limit series, and work or an
+// answer over the bounds of a range before it is done or built.
+func ampRange(ctx context.Context, expr ampExpr, series []ampStored, start, end, step int64, limit int) ([]*ampLine, error) {
+	selected, err := ampSelect(ctx, expr, series)
+	if err != nil {
+		return nil, err
+	}
+	if work, _, _ := ampWork(expr, selected); work > ampRangeWork/int((end-start)/step+1) {
+		return nil, &ampError{http.StatusUnprocessableEntity, "execution", "evaluating it over this many series and points is more work than the simulator does for one request; use fewer points or operators, or narrower matchers"}
+	}
+	lines, index, size := []*ampLine{}, map[string]*ampLine{}, 0
+	for at := start; at <= end; at += step {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		value, err := ampEval(expr, selected, at)
+		if err != nil {
+			return nil, err
+		}
+		for _, sample := range value.samples() {
+			key := ampEncodeLabels(sample.labels)
+			line := index[key]
+			if line == nil {
+				if len(lines) == limit {
+					return nil, &ampError{http.StatusUnprocessableEntity, "execution", fmt.Sprintf("the result has more than %d series; aggregate it or use narrower matchers", limit)}
+				}
+				line = &ampLine{Labels: ampLabelMap(sample.labels), key: key}
+				lines, index[key] = append(lines, line), line
+				size += len(`{"metric":,"values":[]},`) + len(key)
+			}
+			seconds, text := ampSeconds(at), ampFormat(sample.value)
+			if size += len(`[,""],`) + len(seconds) + len(text); size > ampRangeBytes {
+				return nil, &ampError{http.StatusUnprocessableEntity, "execution", fmt.Sprintf("the result exceeds the simulator's bound of %d bytes; use fewer points, or aggregate it", ampRangeBytes)}
+			}
+			line.Points = append(line.Points, [2]any{seconds, text})
+		}
+	}
+	sort.Slice(lines, func(i, j int) bool { return lines[i].key < lines[j].key })
+	return lines, nil
 }
 
 func ampLabelMap(labels []ampLabel) map[string]string {
@@ -251,44 +371,71 @@ func ampLabelMap(labels []ampLabel) map[string]string {
 	return out
 }
 
-func ampWorkspaceRead(ctx context.Context, db *sql.DB, arn string) (row, error) {
-	r, err := findARN(mskReader{ctx, db}, "amp", arn)
+func ampWorkspaceRead(db querier, arn string) (row, error) {
+	r, err := findARN(db, "amp", arn)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && r.Kind != "workspace" {
 		return row{}, &ampError{http.StatusNotFound, "not_found", "The workspace does not exist."}
 	}
 	return r, err
 }
 
-// ampLoad reads the samples of a workspace in (from, to], skipping samples
-// older than the retention period at the engine clock.
-func ampLoad(ctx context.Context, db *sql.DB, workspace string, from, to, now int64) ([]ampStored, error) {
+// ampLoad reads the samples of a workspace in (from, to], those written to it
+// and those its recording rules made, skipping samples older than the retention
+// period at the engine clock.
+func ampLoad(db querier, workspace string, from, to, now int64) ([]ampStored, error) {
 	from = max(from, now-ampRetention.Milliseconds()-1)
-	rows, err := db.QueryContext(ctx, `SELECT s.id, s.labels, p.ts_ms, p.bits FROM aws_amp_series s JOIN aws_amp_samples p ON p.series=s.id
-		WHERE s.workspace=? AND p.ts_ms>? AND p.ts_ms<=? ORDER BY s.id, p.ts_ms`, workspace, from, to)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	var out []ampStored
-	last := int64(-1)
-	for rows.Next() {
-		var id, ts, bits int64
-		var labels string
-		if err := rows.Scan(&id, &labels, &ts, &bits); err != nil {
+	index := map[string]int{}
+	for _, recorded := range []bool{false, true} {
+		err := ampRead(db, recorded, workspace, from, to, func(key string, point ampPoint) error {
+			i, known := index[key]
+			if !known {
+				labels, err := ampDecodeLabels(key)
+				if err != nil {
+					return err
+				}
+				i = len(out)
+				index[key] = i
+				out = append(out, ampStored{key: key, labels: labels})
+			}
+			if recorded {
+				out[i].recorded = append(out[i].recorded, point)
+			} else {
+				out[i].samples = append(out[i].samples, point)
+			}
+			return nil
+		})
+		if err != nil {
 			return nil, err
 		}
-		if id != last {
-			parsed, err := ampDecodeLabels(labels)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, ampStored{labels: parsed})
-			last = id
-		}
-		s := &out[len(out)-1]
-		s.samples = append(s.samples, ampPoint{ts: ts, bits: uint64(bits)})
 	}
-	return out, rows.Err()
+	return out, nil
+}
+
+// ampRead gives add the written or the recorded samples in (from, to], in time
+// order within each series.
+func ampRead(db querier, recorded bool, workspace string, from, to int64, add func(key string, point ampPoint) error) error {
+	tables := "aws_amp"
+	if recorded {
+		tables = "aws_amp_recorded"
+	}
+	rows, err := db.Query(`SELECT s.labels, p.ts_ms, p.bits FROM `+tables+`_series s JOIN `+tables+`_samples p ON p.series=s.id
+		WHERE s.workspace=? AND p.ts_ms>? AND p.ts_ms<=? ORDER BY s.id, p.ts_ms`, workspace, from, to)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var key string
+		var ts, bits int64
+		if err := rows.Scan(&key, &ts, &bits); err != nil {
+			return err
+		}
+		if err := add(key, ampPoint{ts: ts, bits: uint64(bits)}); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
 }
 
 func ampDecodeLabels(text string) ([]ampLabel, error) {
@@ -310,185 +457,4 @@ func ampStoredTime(value any) (int64, bool) {
 	text, ok := value.(string)
 	t, err := time.Parse(time.RFC3339Nano, text)
 	return t.UnixMilli(), ok && err == nil
-}
-
-type ampAlert struct {
-	labels      []ampLabel
-	annotations map[string]string
-	activeAt    int64
-	value       float64
-	firing      bool
-}
-
-// ampEvaluateAlert replays an alerting rule at each evaluation time and
-// returns the alerts active at the last one.
-func ampEvaluateAlert(expr ampExpr, rule ampRule, series []ampStored, times []int64) ([]ampAlert, error) {
-	active := map[string]*ampAlert{}
-	for _, t := range times {
-		value, err := ampEval(expr, series, t)
-		if err != nil {
-			return nil, err
-		}
-		if value.scalar {
-			return nil, &ampError{422, "execution", "an alerting rule expression must return an instant vector"}
-		}
-		current := map[string]*ampAlert{}
-		for _, s := range value.vector {
-			set := map[string]string{}
-			for _, l := range s.labels {
-				if l.Name != "__name__" {
-					set[l.Name] = l.Value
-				}
-			}
-			for k, v := range rule.Labels {
-				set[k] = v
-			}
-			set["alertname"] = rule.Alert
-			labels := make([]ampLabel, 0, len(set))
-			for k, v := range set {
-				labels = append(labels, ampLabel{k, v})
-			}
-			sort.Slice(labels, func(i, j int) bool { return labels[i].Name < labels[j].Name })
-			key := ampEncodeLabels(labels)
-			if current[key] != nil {
-				return nil, &ampError{422, "execution", "the result contains metrics with the same labelset after applying alert labels"}
-			}
-			alert := &ampAlert{labels: labels, annotations: rule.Annotations, activeAt: t, value: s.value}
-			if previous := active[key]; previous != nil {
-				alert.activeAt = previous.activeAt
-			}
-			current[key] = alert
-		}
-		active = current
-	}
-	var out []ampAlert
-	for _, alert := range active {
-		alert.firing = times[len(times)-1]-alert.activeAt >= rule.For.Milliseconds()
-		out = append(out, *alert)
-	}
-	sort.Slice(out, func(i, j int) bool { return ampEncodeLabels(out[i].labels) < ampEncodeLabels(out[j].labels) })
-	return out, nil
-}
-
-func ampTime(ms int64) string {
-	if ms == math.MinInt64 {
-		return "0001-01-01T00:00:00Z"
-	}
-	return time.UnixMilli(ms).UTC().Format(time.RFC3339Nano)
-}
-
-func ampStringMap(m map[string]string) map[string]string {
-	if m == nil {
-		return map[string]string{}
-	}
-	return m
-}
-
-// ampRules evaluates every rule group of the workspace on read, against the
-// engine clock, and answers the rules or alerts view.
-func (e *Engine) ampRules(ctx context.Context, arn, region, id string, alertsOnly bool) (any, error) {
-	if _, err := ampWorkspaceRead(ctx, e.store.db, arn); err != nil {
-		return nil, err
-	}
-	namespaces, err := list(mskReader{ctx, e.store.db}, "amp", region, "ruleGroupsNamespace", id)
-	if err != nil {
-		return nil, err
-	}
-	now := e.cfg.Now().UTC().Truncate(time.Millisecond).UnixMilli()
-	groups, alerts, warnings := []any{}, []any{}, []string{}
-	for _, ns := range namespaces {
-		// Every stored namespace has modifiedAt: the catalog generates it.
-		loaded, ok := ampStoredTime(ns.Document["modifiedAt"])
-		raw, _ := ns.Document["data"].(string)
-		data, decodeErr := base64.StdEncoding.DecodeString(raw)
-		parsed, err := ampParseRules(data)
-		if !ok || decodeErr != nil || err != nil {
-			reason := "the stored rules file is unreadable"
-			if decodeErr == nil && err != nil {
-				reason = err.Error()
-			}
-			warnings = append(warnings, "rule groups namespace "+ns.Name+" is not evaluated: "+reason)
-			continue
-		}
-		for _, g := range parsed {
-			step := g.Interval.Milliseconds()
-			first := (loaded + step - 1) / step * step
-			last := now / step * step
-			var times []int64
-			if last >= first {
-				first = max(first, last-(ampMaxEvaluations-1)*step)
-				for t := first; t <= last; t += step {
-					times = append(times, t)
-				}
-			}
-			var series []ampStored
-			if len(times) > 0 {
-				if series, err = ampLoad(ctx, e.store.db, arn, times[0]-ampLookback.Milliseconds(), last, now); err != nil {
-					return nil, err
-				}
-			}
-			evaluated := int64(math.MinInt64)
-			if len(times) > 0 {
-				evaluated = last
-			}
-			rules := []any{}
-			for _, rule := range g.Rules {
-				view := map[string]any{"name": rule.Record, "query": strings.TrimSpace(rule.Expr), "labels": ampStringMap(rule.Labels),
-					"health": "unknown", "lastError": "", "evaluationTime": 0, "lastEvaluation": ampTime(math.MinInt64), "type": "recording"}
-				if rule.Record != "" {
-					view["lastError"] = "The simulator does not evaluate recording rules."
-					rules = append(rules, view)
-					continue
-				}
-				view["name"], view["type"], view["state"] = rule.Alert, "alerting", "inactive"
-				view["duration"], view["keepFiringFor"] = rule.For.Seconds(), 0
-				view["annotations"], view["alerts"] = ampStringMap(rule.Annotations), []any{}
-				if len(times) == 0 {
-					rules = append(rules, view)
-					continue
-				}
-				view["lastEvaluation"] = ampTime(last)
-				expr, err := ampParse(rule.Expr)
-				var active []ampAlert
-				if err == nil {
-					active, err = ampEvaluateAlert(expr, rule, series, times)
-				}
-				if err != nil {
-					var f *ampError
-					if !errors.As(err, &f) {
-						return nil, err
-					}
-					view["health"], view["lastError"] = "err", f.message
-					rules = append(rules, view)
-					continue
-				}
-				view["health"] = "ok"
-				list := []any{}
-				for _, a := range active {
-					state := "pending"
-					if a.firing {
-						state, view["state"] = "firing", "firing"
-					} else if view["state"] != "firing" {
-						view["state"] = "pending"
-					}
-					item := map[string]any{"labels": ampLabelMap(a.labels), "annotations": ampStringMap(a.annotations), "state": state,
-						"activeAt": ampTime(a.activeAt), "value": strconv.FormatFloat(a.value, 'e', -1, 64)}
-					list = append(list, item)
-					alerts = append(alerts, item)
-				}
-				view["alerts"] = list
-				rules = append(rules, view)
-			}
-			groups = append(groups, map[string]any{"name": g.Name, "file": ns.Name, "rules": rules, "interval": g.Interval.Seconds(),
-				"limit": 0, "evaluationTime": 0, "lastEvaluation": ampTime(evaluated)})
-		}
-	}
-	out := map[string]any{"status": "success", "data": map[string]any{"groups": groups}}
-	if alertsOnly {
-		out["data"] = map[string]any{"alerts": alerts}
-	}
-	if len(warnings) > 0 {
-		out["warnings"] = warnings
-	}
-	return out, nil
 }

@@ -146,9 +146,9 @@ func TestBatchJobDefinitionRejectsOutOfBoundsFields(t *testing.T) {
 		{"jobDefinitionName", "foo:4", false},
 		{"platformCapabilities", []any{"FARGATE"}, false},
 		{"tags", map[string]any{"tag": "unsupported"}, false},
-		{"parameters", map[string]any{"name": "metadata"}, false},
-		{"command", []any{"disabled-fixture-command"}, true},
-		{"environment", []any{}, true},
+		{"timeout", map[string]any{"attemptDurationSeconds": 59}, false},
+		{"retryStrategy", map[string]any{"attempts": 11}, false},
+		{"environment", []any{map[string]any{"name": "AWS_BATCH_JOB_ID", "value": "x"}}, true},
 		{"privileged", false, true},
 		{"jobRoleArn", "arn:aws:iam::000000000000:role/fixture", true},
 		{"volumes", []any{}, true},
@@ -241,9 +241,8 @@ func TestBatchJobDefinitionLeavesWorkloadRoutesUnbound(t *testing.T) {
 	// Feed empty test data into the in-process HTTP handler. Route resolution
 	// refuses each unimplemented official operation before any actual job work.
 	for _, operation := range []string{
-		"CancelJob", "DescribeJobs", "DescribeServiceJob", "GetJobQueueSnapshot", "ListJobs",
-		"ListJobsByConsumableResource", "ListServiceJobs", "SubmitJob", "SubmitServiceJob",
-		"TerminateJob", "TerminateServiceJob", "UpdateConsumableResource",
+		"DescribeServiceJob", "GetJobQueueSnapshot", "ListJobsByConsumableResource", "ListServiceJobs",
+		"SubmitServiceJob", "TerminateServiceJob", "UpdateConsumableResource",
 	} {
 		http, ok := model.Routes[operation]
 		if !ok || http.HTTP.Method == "" {

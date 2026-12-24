@@ -1,0 +1,1905 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Cloud SQL Admin API v1",
+    "version": "v1",
+    "description": "Google Cloud SQL on the local simulator, which has no database server. Instances keep their configuration and stay PENDING_CREATE. Cloud SQL itself accepts databases, users, backups and changes only when the instance runs. The configured project owner can use it. Members that are not listed here are refused by name."
+  },
+  "servers": [
+    {
+      "url": "/_simulator/providers/gcp/sqladmin/v1"
+    }
+  ],
+  "tags": [
+    {
+      "name": "flags"
+    },
+    {
+      "name": "tiers"
+    },
+    {
+      "name": "instances"
+    },
+    {
+      "name": "databases"
+    },
+    {
+      "name": "users"
+    },
+    {
+      "name": "backupRuns"
+    },
+    {
+      "name": "operations"
+    }
+  ],
+  "paths": {
+    "/flags": {
+      "get": {
+        "operationId": "flags.list",
+        "summary": "List database flags",
+        "description": "The flags that the simulator accepts, a part of the documented ones. No permission is needed.",
+        "tags": [
+          "flags"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/flags/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/databaseVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagsList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/tiers": {
+      "get": {
+        "operationId": "tiers.list",
+        "summary": "List machine types",
+        "description": "The predefined machine types of the N series with SSD storage. No permission is needed.",
+        "tags": [
+          "tiers"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/tiers/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TiersList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/instances": {
+      "get": {
+        "operationId": "instances.list",
+        "summary": "List instances",
+        "description": "The newest instance is first. filter is refused.",
+        "tags": [
+          "instances"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/instances/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/maxResults"
+          },
+          {
+            "$ref": "#/components/parameters/pageToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstancesList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "instances.insert",
+        "summary": "Create an instance",
+        "description": "Stores the configuration. The instance stays PENDING_CREATE. The operation stays PENDING, because the simulator has no database server.",
+        "tags": [
+          "instances"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/instances/insert"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatabaseInstance"
+              },
+              "example": {
+                "name": "orders",
+                "databaseVersion": "POSTGRES_15",
+                "region": "us-central1",
+                "settings": {
+                  "tier": "db-custom-1-3840"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/instances/{instance}": {
+      "get": {
+        "operationId": "instances.get",
+        "summary": "Get an instance",
+        "tags": [
+          "instances"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/instances/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatabaseInstance"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "instances.patch",
+        "summary": "Change an instance",
+        "description": "Merges objects and maps, replaces lists and removes null members of the stored configuration. Cloud SQL itself accepts a change only when the instance runs.",
+        "tags": [
+          "instances"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/instances/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatabaseInstance"
+              },
+              "example": {
+                "settings": {
+                  "userLabels": {
+                    "team": "red"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "instances.delete",
+        "summary": "Delete an instance",
+        "description": "Refused while deletionProtectionEnabled is true. Waiting operations end with an error. Final backups are refused.",
+        "tags": [
+          "instances"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/instances/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/instances/{instance}/databases": {
+      "get": {
+        "operationId": "databases.list",
+        "summary": "List databases",
+        "description": "The requested databases. The ones that a server creates itself are not listed.",
+        "tags": [
+          "databases"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/databases/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatabasesList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "databases.insert",
+        "summary": "Create a database",
+        "description": "Records the request. The operation stays PENDING, because the simulator has no database server.",
+        "tags": [
+          "databases"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/databases/insert"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Database"
+              },
+              "example": {
+                "name": "app"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/instances/{instance}/databases/{database}": {
+      "get": {
+        "operationId": "databases.get",
+        "summary": "Get a database",
+        "tags": [
+          "databases"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/databases/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/database"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Database"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "databases.delete",
+        "summary": "Delete a database",
+        "description": "Withdraws the request. Its waiting operation ends with an error.",
+        "tags": [
+          "databases"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/databases/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/database"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/instances/{instance}/users": {
+      "get": {
+        "operationId": "users.list",
+        "summary": "List users",
+        "description": "The requested users. The ones that a server creates itself are not listed.",
+        "tags": [
+          "users"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/users/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsersList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "users.insert",
+        "summary": "Create a user",
+        "description": "Records the request without its password. The operation stays PENDING, because the simulator has no database server.",
+        "tags": [
+          "users"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/users/insert"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/User"
+              },
+              "example": {
+                "name": "web",
+                "password": "local-example"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "users.delete",
+        "summary": "Delete a user",
+        "description": "Withdraws the request. Its waiting operation ends with an error.",
+        "tags": [
+          "users"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/users/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/userName"
+          },
+          {
+            "$ref": "#/components/parameters/host"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/instances/{instance}/users/{name}": {
+      "get": {
+        "operationId": "users.get",
+        "summary": "Get a user",
+        "tags": [
+          "users"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/users/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/name"
+          },
+          {
+            "$ref": "#/components/parameters/host"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/instances/{instance}/backupRuns": {
+      "get": {
+        "operationId": "backupRuns.list",
+        "summary": "List backup runs",
+        "description": "The newest run is first.",
+        "tags": [
+          "backupRuns"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/backupRuns/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/maxResults"
+          },
+          {
+            "$ref": "#/components/parameters/pageToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupRunsList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "backupRuns.insert",
+        "summary": "Request a backup",
+        "description": "Records a run that stays ENQUEUED. The operation stays PENDING, because the simulator has no database server.",
+        "tags": [
+          "backupRuns"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/backupRuns/insert"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupRun"
+              },
+              "example": {
+                "description": "before the change"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/instances/{instance}/backupRuns/{id}": {
+      "get": {
+        "operationId": "backupRuns.get",
+        "summary": "Get a backup run",
+        "tags": [
+          "backupRuns"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/backupRuns/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupRun"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "backupRuns.delete",
+        "summary": "Delete a backup run",
+        "description": "Withdraws the request. Its waiting operation ends with an error.",
+        "tags": [
+          "backupRuns"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/backupRuns/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instance"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/operations": {
+      "get": {
+        "operationId": "operations.list",
+        "summary": "List operations",
+        "description": "The newest operation is first. The latest 1,000 are kept, and every one that waits.",
+        "tags": [
+          "operations"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/operations/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/instanceFilter"
+          },
+          {
+            "$ref": "#/components/parameters/maxResults"
+          },
+          {
+            "$ref": "#/components/parameters/pageToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationsList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/operations/{operation}": {
+      "get": {
+        "operationId": "operations.get",
+        "summary": "Get an operation",
+        "tags": [
+          "operations"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sql/docs/postgres/admin-api/rest/v1/operations/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/operation"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "project": {
+        "name": "project",
+        "in": "path",
+        "required": true,
+        "description": "Configured local project ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "instance": {
+        "name": "instance",
+        "in": "path",
+        "required": true,
+        "description": "Instance name.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "database": {
+        "name": "database",
+        "in": "path",
+        "required": true,
+        "description": "Database name.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "name": {
+        "name": "name",
+        "in": "path",
+        "required": true,
+        "description": "User name.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "id": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Backup run ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "operation": {
+        "name": "operation",
+        "in": "path",
+        "required": true,
+        "description": "Operation ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "maxResults": {
+        "name": "maxResults",
+        "in": "query",
+        "required": false,
+        "description": "At most 100, which is the default.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "pageToken": {
+        "name": "pageToken",
+        "in": "query",
+        "required": false,
+        "description": "nextPageToken of the page before.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "host": {
+        "name": "host",
+        "in": "query",
+        "required": false,
+        "description": "Host of a MySQL user.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "userName": {
+        "name": "name",
+        "in": "query",
+        "required": true,
+        "description": "User name.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "databaseVersion": {
+        "name": "databaseVersion",
+        "in": "query",
+        "required": false,
+        "description": "Only flags of this version.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "instanceFilter": {
+        "name": "instance",
+        "in": "query",
+        "required": false,
+        "description": "Only operations of this instance.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "DatabaseInstance": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Lowercase letters, digits and hyphens, beginning with a letter."
+          },
+          "region": {
+            "type": "string",
+            "description": "Simulated region. Default us-central1."
+          },
+          "databaseVersion": {
+            "type": "string",
+            "description": "MYSQL_5_6 to MYSQL_9_7 or POSTGRES_9_6 to POSTGRES_18."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/Settings"
+          },
+          "rootPassword": {
+            "type": "string",
+            "description": "Only in instances.insert. Checked and dropped, never stored or returned.",
+            "writeOnly": true
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "PENDING_CREATE"
+            ],
+            "description": "No database server exists, so no other state is reached.",
+            "readOnly": true
+          },
+          "kind": {
+            "type": "string",
+            "readOnly": true
+          },
+          "project": {
+            "type": "string",
+            "readOnly": true
+          },
+          "instanceType": {
+            "type": "string",
+            "readOnly": true
+          },
+          "backendType": {
+            "type": "string",
+            "readOnly": true
+          },
+          "connectionName": {
+            "type": "string",
+            "readOnly": true
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true
+          },
+          "selfLink": {
+            "type": "string",
+            "readOnly": true
+          }
+        },
+        "required": [
+          "name",
+          "databaseVersion",
+          "settings"
+        ],
+        "additionalProperties": false
+      },
+      "Settings": {
+        "type": "object",
+        "properties": {
+          "settingsVersion": {
+            "type": "string",
+            "description": "Optional in a patch. Another value than the current one is refused with 412."
+          },
+          "tier": {
+            "type": "string",
+            "description": "ENTERPRISE: db-f1-micro, db-g1-small or db-custom-CPUS-MEMORY. ENTERPRISE_PLUS: db-perf-optimized-N-CPUS."
+          },
+          "edition": {
+            "type": "string",
+            "enum": [
+              "ENTERPRISE",
+              "ENTERPRISE_PLUS"
+            ],
+            "description": "Default ENTERPRISE_PLUS from PostgreSQL 16 and MySQL 8.4, else ENTERPRISE."
+          },
+          "activationPolicy": {
+            "type": "string",
+            "enum": [
+              "ALWAYS",
+              "NEVER"
+            ]
+          },
+          "availabilityType": {
+            "type": "string",
+            "enum": [
+              "ZONAL",
+              "REGIONAL"
+            ]
+          },
+          "pricingPlan": {
+            "type": "string",
+            "enum": [
+              "PER_USE"
+            ]
+          },
+          "dataDiskType": {
+            "type": "string",
+            "enum": [
+              "PD_SSD",
+              "PD_HDD"
+            ]
+          },
+          "dataDiskSizeGb": {
+            "type": "string",
+            "description": "From 10. It can grow only."
+          },
+          "storageAutoResize": {
+            "type": "boolean"
+          },
+          "storageAutoResizeLimit": {
+            "type": "string",
+            "description": "0 for no limit."
+          },
+          "deletionProtectionEnabled": {
+            "type": "boolean"
+          },
+          "backupConfiguration": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "startTime": {
+                "type": "string",
+                "description": "HH:MM"
+              },
+              "binaryLogEnabled": {
+                "type": "boolean",
+                "description": "MySQL only."
+              },
+              "pointInTimeRecoveryEnabled": {
+                "type": "boolean"
+              },
+              "transactionLogRetentionDays": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 35,
+                "description": "At most 7 for ENTERPRISE."
+              },
+              "backupRetentionSettings": {
+                "type": "object",
+                "properties": {
+                  "retentionUnit": {
+                    "type": "string",
+                    "enum": [
+                      "COUNT"
+                    ]
+                  },
+                  "retainedBackups": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 365
+                  }
+                },
+                "additionalProperties": false
+              },
+              "kind": {
+                "type": "string",
+                "readOnly": true
+              }
+            },
+            "additionalProperties": false
+          },
+          "ipConfiguration": {
+            "type": "object",
+            "properties": {
+              "ipv4Enabled": {
+                "type": "boolean"
+              },
+              "sslMode": {
+                "type": "string",
+                "enum": [
+                  "ALLOW_UNENCRYPTED_AND_ENCRYPTED",
+                  "ENCRYPTED_ONLY",
+                  "TRUSTED_CLIENT_CERTIFICATE_REQUIRED"
+                ]
+              },
+              "privateNetwork": {
+                "type": "string",
+                "description": "projects/PROJECT/global/networks/NETWORK, a VPC network of the simulator."
+              },
+              "authorizedNetworks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string",
+                      "description": "IPv4 address or CIDR range."
+                    },
+                    "kind": {
+                      "type": "string",
+                      "readOnly": true
+                    }
+                  },
+                  "required": [
+                    "value"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 100
+              }
+            },
+            "additionalProperties": false
+          },
+          "locationPreference": {
+            "type": "object",
+            "properties": {
+              "zone": {
+                "type": "string"
+              },
+              "secondaryZone": {
+                "type": "string",
+                "description": "Only with REGIONAL."
+              },
+              "kind": {
+                "type": "string",
+                "readOnly": true
+              }
+            },
+            "required": [
+              "zone"
+            ],
+            "additionalProperties": false
+          },
+          "maintenanceWindow": {
+            "type": "object",
+            "properties": {
+              "day": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 7
+              },
+              "hour": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 23
+              },
+              "updateTrack": {
+                "type": "string",
+                "enum": [
+                  "canary",
+                  "stable",
+                  "week5"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "readOnly": true
+              }
+            },
+            "required": [
+              "day"
+            ],
+            "additionalProperties": false
+          },
+          "databaseFlags": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "One of flags.list."
+                },
+                "value": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "userLabels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "maxProperties": 50
+          },
+          "kind": {
+            "type": "string",
+            "readOnly": true
+          }
+        },
+        "required": [
+          "tier"
+        ],
+        "additionalProperties": false
+      },
+      "Database": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "charset": {
+            "type": "string",
+            "description": "Default UTF8 for PostgreSQL, utf8mb4 from MySQL 8.0."
+          },
+          "collation": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "readOnly": true
+          },
+          "selfLink": {
+            "type": "string",
+            "readOnly": true
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string",
+            "description": "Required for MySQL, refused for PostgreSQL."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "BUILT_IN"
+            ]
+          },
+          "password": {
+            "type": "string",
+            "description": "Checked and dropped, never stored or returned.",
+            "writeOnly": true
+          },
+          "instance": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "readOnly": true
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "BackupRun": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "readOnly": true
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ON_DEMAND"
+            ],
+            "readOnly": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ENQUEUED"
+            ],
+            "readOnly": true
+          },
+          "enqueuedTime": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true
+          },
+          "databaseVersion": {
+            "type": "string",
+            "readOnly": true
+          },
+          "instance": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "readOnly": true
+          },
+          "selfLink": {
+            "type": "string",
+            "readOnly": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "Operation": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "Operation ID."
+          },
+          "operationType": {
+            "type": "string",
+            "enum": [
+              "CREATE",
+              "UPDATE",
+              "DELETE",
+              "CREATE_DATABASE",
+              "DELETE_DATABASE",
+              "CREATE_USER",
+              "DELETE_USER",
+              "BACKUP_VOLUME",
+              "DELETE_BACKUP"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "DONE"
+            ],
+            "description": "PENDING while the operation waits for a database server, which the simulator does not have."
+          },
+          "insertTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "targetProject": {
+            "type": "string"
+          },
+          "targetLink": {
+            "type": "string"
+          },
+          "selfLink": {
+            "type": "string"
+          },
+          "apiWarning": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string",
+                "description": "On a PENDING operation and on UPDATE: what the simulator did not do, because it has no database server."
+              }
+            },
+            "additionalProperties": false
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "WITHDRAWN: the target was deleted while the operation was waiting."
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "Flag": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "BOOLEAN",
+              "INTEGER",
+              "FLOAT",
+              "STRING",
+              "REPEATED_STRING"
+            ]
+          },
+          "appliesTo": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requiresRestart": {
+            "type": "boolean"
+          },
+          "flagScope": {
+            "type": "string"
+          },
+          "minValue": {
+            "type": "string"
+          },
+          "maxValue": {
+            "type": "string"
+          },
+          "allowedStringValues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Tier": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "tier": {
+            "type": "string"
+          },
+          "RAM": {
+            "type": "string",
+            "description": "Bytes."
+          },
+          "DiskQuota": {
+            "type": "string",
+            "description": "Bytes."
+          },
+          "region": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "message": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "domain": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "InstancesList": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DatabaseInstance"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatabasesList": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Database"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "UsersList": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/User"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "BackupRunsList": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupRun"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OperationsList": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Operation"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FlagsList": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Flag"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "TiersList": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tier"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

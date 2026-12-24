@@ -220,12 +220,20 @@ export function queryEntries(form, shapes, name, value, prefix, flattened = fals
 // ingestions per app bundle, and every ingestion destination operation names
 // the bundle beside the ingestion. Only such resources have an ancestry; the
 // member is the one the parent's list takes for the grandparent.
-export function catalogAncestry(service, resource) {
-  const kinds = service?.resources || [];
-  const parent = resource?.parent ? kinds.find(r => r.kind === resource.parent) : null;
-  const member = parent?.operations?.list?.parent;
-  const top = member && parent.parent ? kinds.find(r => r.kind === parent.parent) : null;
-  return top?.operations?.list ? {resource: top, member} : null;
+export function catalogAncestry(service, resource, services) {
+  const parent = catalogParent(service, resource, services);
+  const member = parent?.resource.operations?.list?.parent;
+  const top = member ? catalogParent(parent.service, parent.resource, services) : null;
+  return top?.resource.operations?.list ? {...top, member} : null;
+}
+
+// The parent kind of a resource and the service that lists it. A data API
+// names the service that owns its parents: the users of Directory Service Data
+// belong to a directory of Directory Service.
+export function catalogParent(service, resource, services) {
+  const owner = resource?.parentService ? (services || []).find(s => s.model === resource.parentService) : service;
+  const parent = resource?.parent ? (owner?.resources || []).find(r => r.kind === resource.parent) : null;
+  return parent ? {service: owner, resource: parent} : null;
 }
 
 // The grandparent input of an operation that takes the ancestry's member.
