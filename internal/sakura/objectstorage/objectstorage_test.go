@@ -258,3 +258,23 @@ func TestMultipartJoinsOnlyWhatWasUploaded(t *testing.T) {
 	h.data(root, "DELETE", "first/big", "", 204)
 	h.manage("DELETE", "fed/v1/buckets/first", "", 204)
 }
+
+// The example of https://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-streaming.html
+func TestChunksFollowTheDocumentedSignature(t *testing.T) {
+	sig := signature{payload: signedChunks, stamp: "20130524T000000Z", scope: "20130524/us-east-1/s3/aws4_request", value: "4f232c4386841ef735655705268965c44a0e4690baa4adea153f7db9fa80a0a9"}
+	sig.signingKey = []byte("AWS4wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY")
+	for part := range strings.SplitSeq(sig.scope, "/") {
+		sig.signingKey = mac(sig.signingKey, part)
+	}
+	body := "10000;chunk-signature=ad80c730a21e5b8d04586a2213dd63b9a0e99e0e2307b0ade35a65485a288648\r\n" + strings.Repeat("a", 65536) +
+		"\r\n400;chunk-signature=0055627c9e194cb4542bae2aa5492e3c1575bbb81b612b7d234b86a503ef5497\r\n" + strings.Repeat("a", 1024) +
+		"\r\n0;chunk-signature=b6c6ea8a5354eaf15b3cb7646744f4275b71ea724fed81ceb9323e279d449df9\r\n\r\n"
+	if data, err := sig.readChunks(strings.NewReader(body), 66560); err != nil || string(data) != strings.Repeat("a", 66560) {
+		t.Fatalf("%d bytes, %v", len(data), err)
+	}
+	for _, changed := range []string{strings.Replace(body, "aa\r\n0;", "ab\r\n0;", 1), strings.Replace(body, "400;", "ffffff;", 1), body[:66000]} {
+		if _, err := sig.readChunks(strings.NewReader(changed), 66560); err == nil {
+			t.Fatal("a changed stream was accepted")
+		}
+	}
+}

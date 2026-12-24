@@ -313,9 +313,6 @@ func (q *request) authorize(op operation) error {
 		return err
 	}
 	if permission != 0 {
-		if op.access == byRoot || q.name == "" {
-			return denied()
-		}
 		if err = q.permitted(permission, q.name, op.access); err != nil {
 			return err
 		}
@@ -326,6 +323,8 @@ func (q *request) authorize(op operation) error {
 	return q.loadBucket()
 }
 
+// permitted denies byRoot and the request without a bucket, which no permission
+// names.
 func (q *request) permitted(permission int64, bucket string, need access) error {
 	var read, write bool
 	err := q.tx.QueryRowContext(q.Context(), "SELECT can_read,can_write FROM sakura_os_controls WHERE permission=? AND bucket=?", permission, bucket).Scan(&read, &write)
