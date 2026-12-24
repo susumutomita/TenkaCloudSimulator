@@ -137,6 +137,9 @@ func (e *Engine) openSearchServe(w http.ResponseWriter, r *http.Request, b *bind
 	if target.seq == 0 || !openSearchDomainName.MatchString(target.domain) {
 		return missing
 	}
+	if len(strings.Join(target.path, "/")) > openSearchMaxPathBytes {
+		return openSearchRefuse(http.StatusBadRequest, "", "The OpenSearch path is longer than %d bytes, which no request the simulator serves needs.", openSearchMaxPathBytes)
+	}
 	action := openSearchActions[r.Method]
 	if action == "" {
 		return openSearchRefuse(http.StatusMethodNotAllowed, "", "Method %s is not an OpenSearch HTTP method.", r.Method)
@@ -152,16 +155,13 @@ func (e *Engine) openSearchServe(w http.ResponseWriter, r *http.Request, b *bind
 	if principal == "" {
 		principal = e.cfg.DefaultPrincipal
 	}
-	// The developer guide writes the resource of an ESHttp action as the
-	// domain ARN followed by the OpenSearch URI of the request.
-	resource := openSearchDomainARN(region, e.cfg.Account, target.domain) + "/" + strings.Join(target.path, "/")
-	decision, err := e.cfg.Authorize(r.Context(), principal, "es:"+action, resource)
+	decision, source, err := e.openSearchDecide(r, target, principal, "es:"+action)
 	if err != nil {
 		return err
 	}
 	w.Header().Set("X-Simulator-IAM-Decision", decision)
 	if decision != "allowed" {
-		return openSearchRefuse(http.StatusForbidden, "", "IAM evaluation: %s", decision)
+		return openSearchRefuse(http.StatusForbidden, "", "%s evaluation: %s", source, decision)
 	}
 	document := len(target.path) == 3 && target.path[1] == "_doc" && target.path[2] != ""
 	search := len(target.path) == 2 && target.path[1] == "_search"

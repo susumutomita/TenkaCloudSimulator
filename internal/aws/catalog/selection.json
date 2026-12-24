@@ -319,7 +319,9 @@
   ],
   "artifact": [
     "GetAccountSettings",
+    "GetReport",
     "GetReportMetadata",
+    "GetTermForReport",
     "ListCustomerAgreements",
     "ListReports",
     "PutAccountSettings"
@@ -3456,8 +3458,10 @@
     "DeleteDomain",
     "DeleteIndex",
     "DescribeDomain",
+    "DescribeDomainConfig",
     "GetIndex",
     "ListDomainNames",
+    "UpdateDomainConfig",
     "UpdateIndex"
   ],
   "opensearchserverless": [

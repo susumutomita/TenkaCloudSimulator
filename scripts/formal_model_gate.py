@@ -2907,8 +2907,8 @@ BATTLE_INTEGRATION_MUTATIONS = {'CanonicalVMComposition': [{'edits': [{'count': 
                              'expect_invariant': 'TrustedContextRequired',
                              'id': 'MissingContextAccepted'},
                             {'edits': [{'count': 1,
-                                        'new': 'ContextOK(i) == i.trusted \\/ i.deny',
-                                        'old': 'ContextOK(i) == i.trusted'}],
+                                        'new': 'Unevaluated(i) == IF FALSE THEN',
+                                        'old': 'Unevaluated(i) == IF i.deny THEN'}],
                              'expect_invariant': 'AbsentContextDenyNotDiscarded',
                              'id': 'MissingContextDropsDeny'},
                             {'edits': [{'count': 1,
@@ -11136,6 +11136,8 @@ REQUIRED_MUTANTS['ArtifactDocumentCatalog'] = {
     'ReturnAnotherVersion',
 }
 REQUIRED_SOURCE_SCOPES['ArtifactDocumentCatalog'] = {
+    'internal/aws/catalog/artifact_downloads.go',
+    'internal/aws/catalog/artifact_downloads_test.go',
     'internal/aws/catalog/artifact_documents.go',
     'internal/aws/catalog/artifact_documents_test.go',
     'internal/aws/catalog/services_ops2.go',
@@ -13560,6 +13562,7 @@ REQUIRED_SOURCE_SCOPES['OpenSearchDocumentStore'] = {
     'internal/aws/catalog/models/opensearchserverless.json',
     'internal/aws/catalog/opensearch.go',
     'internal/aws/catalog/opensearch_collection.go',
+    'internal/aws/catalog/opensearch_config.go',
     'internal/aws/catalog/opensearch_domain.go',
     'internal/aws/catalog/opensearch_serverless.go',
     'internal/aws/catalog/opensearch_serverless_test.go',

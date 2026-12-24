@@ -130,7 +130,7 @@ func TestOpenSearchDomainsRefuseNetworksAndAuthentication(t *testing.T) {
 	for _, member := range []string{"VPCOptions", "AdvancedSecurityOptions", "CognitoOptions", "IdentityCenterOptions", "AutoTuneOptions", "AIMLOptions"} {
 		expect(t, create(map[string]any{"DomainName": "refused", member: map[string]any{}}), 400, "ValidationException")
 	}
-	created := create(map[string]any{"DomainName": "logs", "EngineVersion": "OpenSearch_2.11", "AccessPolicies": "{}"})
+	created := create(map[string]any{"DomainName": "logs", "EngineVersion": "OpenSearch_2.11", "AccessPolicies": ""})
 	expect(t, created, 200, "")
 	status := created.body["DomainStatus"].(map[string]any)
 	if status["ARN"] != "arn:aws:es:us-east-1:000000000000:domain/logs" || status["DomainId"] != "000000000000/logs" || status["Endpoint"] != nil {

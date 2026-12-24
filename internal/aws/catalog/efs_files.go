@@ -326,13 +326,7 @@ func (v *efsVolume) decide(action string) (string, error) {
 			"elasticfilesystem:accessedviaregionalendpoint": "false",
 		})
 	}
-	switch {
-	case identity != "allowed" && identity != "implicitDeny":
-		return identity, nil
-	case policy == "explicitDeny" || identity != "allowed":
-		return policy, nil
-	}
-	return identity, nil
+	return combinedDecision(identity, policy), nil
 }
 
 // mount applies the access point: its POSIX user replaces the client's, and

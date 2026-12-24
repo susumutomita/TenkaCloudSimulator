@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import tempfile
 from urllib.parse import urlsplit
+import urllib.request
 
 REPORT_A = 'report-AAAAAAAAAAAAAAAA'
 REPORT_B = 'report-BBBBBBBBBBBBBBBB'
@@ -27,7 +28,8 @@ def documents():
             {'id': REPORT_A, 'version': 3, 'name': 'Synthetic fixture report A', 'description': 'Operator-supplied synthetic report',
              'periodStart': '2026-01-01T00:00:00Z', 'periodEnd': '2026-06-30T23:59:59.250Z', 'createdAt': '2026-07-01T09:30:00.125Z',
              'state': 'PUBLISHED', 'series': 'Synthetic', 'category': 'Training', 'companyName': 'Example Operator',
-             'productName': 'Simulator', 'acceptanceType': 'EXPLICIT', 'uploadState': 'COMPLETE'},
+             'productName': 'Simulator', 'acceptanceType': 'EXPLICIT', 'uploadState': 'COMPLETE',
+             'termDocument': {'text': 'Synthetic fixture terms'}, 'reportDocument': {'text': 'Synthetic fixture report content'}},
             {'id': REPORT_B, 'version': 1, 'name': 'Synthetic fixture report B'},
             {'id': REPORT_C, 'version': 1, 'name': 'Synthetic fixture report C'},
         ],
@@ -78,19 +80,23 @@ def main():
             assert detail['version'] == 3 and detail['createdAt'].isoformat() == '2026-07-01T09:30:00.125000+00:00'
             assert sdk.get_report_metadata(reportId=REPORT_A, reportVersion=3)['reportDetails']['id'] == REPORT_A
             refused(lambda: sdk.get_report_metadata(reportId=REPORT_A, reportVersion=2), 'ResourceNotFoundException', 404)
-            refused(lambda: sdk.get_term_for_report(reportId=REPORT_A), 'UnknownOperationException', 501)
-            refused(lambda: sdk.get_report(reportId=REPORT_A, termToken='token'), 'UnknownOperationException', 501)
+            term = sdk.get_term_for_report(reportId=REPORT_A)['termToken']
+            with urllib.request.urlopen(sdk.get_report(reportId=REPORT_A, termToken=term)['documentPresignedUrl'], timeout=5) as document:
+                assert document.read() == b'Synthetic fixture report content'
             [agreement] = sdk.list_customer_agreements()['customerAgreements']
             assert agreement['id'] == AGREEMENT and agreement['state'] == 'ACTIVE' and agreement['awsAccountId'] == '000000000000'
 
             # A participant without an Artifact statement is refused; one allowed a single report reads only that report.
             team.control('PUT', '/_simulator/v1/iam/principals/artifact-reader/policy', {'Version': '2012-10-17', 'Statement': [
                 {'Effect': 'Allow', 'Action': 'artifact:GetReportMetadata', 'Resource': 'arn:aws:artifact:us-east-1::report/' + REPORT_B + ':1'},
+                {'Effect': 'Allow', 'Action': 'artifact:GetReport', 'Resource': '*'},
                 {'Effect': 'Allow', 'Action': 'artifact:ListCustomerAgreements', 'Resource': '*'},
                 {'Effect': 'Deny', 'Action': 'artifact:ListCustomerAgreements', 'Resource': '*'}]})
             reader = team.client('artifact', token=team.control('POST', '/_simulator/v1/access', {'Principal': 'artifact-reader'})['AccessToken'])
             assert reader.get_report_metadata(reportId=REPORT_B)['reportDetails']['name'] == 'Synthetic fixture report B'
             refused(lambda: reader.get_report_metadata(reportId=REPORT_A), 'AccessDeniedException', 403)
+            refused(lambda: reader.get_term_for_report(reportId=REPORT_A), 'AccessDeniedException', 403)
+            refused(lambda: reader.get_report(reportId=REPORT_A, termToken=term), 'ValidationException', 400)
             refused(lambda: reader.get_report_metadata(reportId='report-ZZZZZZZZZZZZZZZZ'), 'AccessDeniedException', 403)
             refused(lambda: reader.list_reports(), 'AccessDeniedException', 403)
             refused(lambda: reader.list_customer_agreements(), 'AccessDeniedException', 403)

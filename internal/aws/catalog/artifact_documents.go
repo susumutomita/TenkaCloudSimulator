@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"bytes"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -42,7 +43,11 @@ const (
 type ArtifactCatalog struct {
 	reports    []map[string]any
 	agreements []map[string]any
-	digest     string
+	// documents holds the term and the report document of each report ID, or none.
+	documents map[string]map[string]artifactDocument
+	digest    string
+	// key signs the term tokens and document URLs of one engine: see initArtifact.
+	key [32]byte
 }
 
 // Reports returns the number of operator-supplied reports.
@@ -109,7 +114,7 @@ func parseArtifactCatalog(data []byte) (*ArtifactCatalog, error) {
 	if err != nil {
 		return nil, err
 	}
-	catalog := &ArtifactCatalog{reports: []map[string]any{}, agreements: []map[string]any{}}
+	catalog := &ArtifactCatalog{reports: []map[string]any{}, agreements: []map[string]any{}, documents: map[string]map[string]artifactDocument{}}
 	for name, value := range root {
 		items, isList := value.([]any)
 		if name != "reports" && name != "customerAgreements" || !isList {
@@ -212,6 +217,10 @@ func artifactRecord(model *Model, shapeName string, raw any, at string, derived 
 }
 
 func (c *ArtifactCatalog) addReport(model *Model, raw any, at string) error {
+	documents, err := artifactTakeDocuments(raw, at)
+	if err != nil {
+		return err
+	}
 	report, err := artifactRecord(model, "ReportDetail", raw, at, "arn", "deletedAt")
 	if err != nil {
 		return err
@@ -231,6 +240,7 @@ func (c *ArtifactCatalog) addReport(model *Model, raw any, at string) error {
 	}
 	report["arn"] = artifactReportARN(id, strconv.FormatInt(version, 10))
 	c.reports = append(c.reports, report)
+	c.documents[id] = documents
 	return nil
 }
 
@@ -264,37 +274,48 @@ func artifactReportARN(id, version string) string {
 	return "arn:aws:artifact:" + artifactReportRegion + "::report/" + id + ":" + version
 }
 
-// initArtifact keeps the operator catalog for reads and checks the part of
-// it that depends on the simulator account. It writes no row.
+// initArtifact keeps the operator catalog for reads, or an empty one without a
+// file, and checks the part of it that depends on the simulator account. Every
+// engine makes its own signing key, with or without a file. It writes no row.
 func (e *Engine) initArtifact() error {
-	catalog := e.cfg.Artifact
-	if catalog == nil {
-		catalog = &ArtifactCatalog{}
+	catalog := ArtifactCatalog{}
+	if e.cfg.Artifact != nil {
+		catalog = *e.cfg.Artifact
 	}
+	_, _ = rand.Read(catalog.key[:])
 	prefix := "arn:aws:artifact::" + e.cfg.Account + ":customer-agreement/"
 	for _, agreement := range catalog.agreements {
 		if arn, _ := agreement["arn"].(string); len(arn) <= len(prefix) || !strings.HasPrefix(arn, prefix) {
 			return fmt.Errorf("Artifact documents file: customer agreement %v needs an arn that begins with %s", agreement["id"], prefix)
 		}
 	}
-	e.artifact = catalog
+	e.artifact = &catalog
 	return nil
 }
 
-// artifactHandle serves the three read operations and projects every answer
-// onto the official output shape, so a summary carries summary members only
-// and timestamps leave in the ISO 8601 format the model gives them.
+// artifactHandle serves the operations on reports and customer agreements and
+// projects every answer onto the official output shape, so a summary carries
+// summary members only and timestamps leave in the ISO 8601 format the model
+// gives them. An operation on one report answers only after artifactReport has
+// authorized the caller for it.
 func artifactHandle(q *request) (map[string]any, error) {
 	catalog := q.e.artifact
 	var out map[string]any
 	var err error
 	switch q.op.Name {
-	case "GetReportMetadata":
-		out, err = q.artifactReport(catalog)
 	case "ListReports":
 		out, err = q.artifactPage(catalog.reports, "reports", catalog.digest, nil)
-	default:
+	case "ListCustomerAgreements":
 		out, err = q.artifactPage(catalog.agreements, "customerAgreements", catalog.digest, map[string]any{"awsAccountId": q.e.cfg.Account})
+	default:
+		var report map[string]any
+		if report, err = q.artifactReport(catalog); err != nil {
+			return nil, err
+		}
+		out = map[string]any{"reportDetails": report}
+		if q.op.Name != "GetReportMetadata" {
+			out, err = q.artifactDownload(catalog, report["id"].(string))
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -303,8 +324,9 @@ func artifactHandle(q *request) (map[string]any, error) {
 	return projected.(map[string]any), nil
 }
 
-// artifactReport answers a caller who may not read the report the same way
-// whether or not the report is held.
+// artifactReport returns the held report that the request names, when the
+// caller may use the operation on it. It answers a caller who may not the same
+// way whether or not the report is held.
 //
 // With reportVersion the ARN of that version is evaluated, held or not. A
 // read without reportVersion is granted only by a policy that allows the ARN
@@ -330,7 +352,7 @@ func (q *request) artifactReport(catalog *ArtifactCatalog) (map[string]any, erro
 		if found == nil || found["version"] != requested {
 			return nil, missing
 		}
-		return map[string]any{"reportDetails": found}, nil
+		return found, nil
 	}
 	if found != nil {
 		decision, err := q.e.cfg.Authorize(q.ctx, q.principal, action, artifactReportARN(id, strconv.FormatInt(found["version"].(int64), 10)))
@@ -338,7 +360,7 @@ func (q *request) artifactReport(catalog *ArtifactCatalog) (map[string]any, erro
 			return nil, err
 		}
 		if decision == "allowed" {
-			return map[string]any{"reportDetails": found}, q.checkDecision(decision)
+			return found, q.checkDecision(decision)
 		}
 	}
 	if err := q.authorizeAction(action, artifactReportARN(id, "*")); err != nil {

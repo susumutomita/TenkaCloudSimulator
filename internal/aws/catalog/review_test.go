@@ -502,7 +502,7 @@ func TestListDescriptorsAskForWhatTheServiceNeeds(t *testing.T) {
 		}
 	}
 	for kind, want := range map[string]string{
-		"gameliftstreams streamSession": "ListStreamSessionsByAccount ",
+		"gameliftstreams streamSession": "ListStreamSessions Identifier Identifier",
 		"directconnect association":     "DescribeDirectConnectGatewayAssociations  directConnectGatewayId",
 	} {
 		if got[kind] != want {

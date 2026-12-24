@@ -143,6 +143,35 @@ func TestEFSFilesThroughAnAccessPoint(t *testing.T) {
 	}
 }
 
+// Neither the default access of a file system without a policy nor an Allow of
+// its policy overrides a Deny of the caller's own policy.
+func TestEFSFileSystemNeverOverridesAnIdentityDeny(t *testing.T) {
+	h, _ := efsHarness(t)
+	id := str(efsCreateFS(t, h, "files", nil)["FileSystemId"])
+	mt := str(efsCreateMT(h, id, subnetA, nil).body["MountTargetId"])
+	ap := str(efsDo(h, "POST", "/2015-02-01/access-points", map[string]any{"ClientToken": "a", "FileSystemId": id, "PosixUser": map[string]any{"Uid": 0, "Gid": 0}}).body["AccessPointId"])
+	for _, policy := range []string{"", `{"Statement":{"Effect":"Allow","Principal":"*","Action":"elasticfilesystem:Client*"}}`} {
+		if policy != "" {
+			expect(t, efsDo(h, "PUT", "/2015-02-01/file-systems/"+id+"/policy", map[string]any{"Policy": policy}), 200, "")
+		}
+		for statements, status := range map[string]int{
+			ownSession: 200,
+			ownSession + `,{"Effect":"Deny","Action":"elasticfilesystem:*","Resource":"*"}`:                                   403,
+			`{"Effect":"Deny","Action":"elasticfilesystem:*","Resource":"*","Condition":{"StringEquals":{"aws:userid":"a"}}}`: 403,
+		} {
+			allowAll := h.engine.cfg.Authorize
+			h.engine.cfg.Authorize = identityStatements(t, statements)
+			req := httptest.NewRequest("GET", "/_efs/"+mt+"/"+ap+"/", nil)
+			sign(req, "elasticfilesystem", "us-east-1")
+			req.Header.Set("X-Simulator-Principal", "worker")
+			if r := h.do(req); r.status != status {
+				t.Errorf("file system policy %q, identity policy %s: %d %s", policy, statements, r.status, r.raw)
+			}
+			h.engine.cfg.Authorize = allowAll
+		}
+	}
+}
+
 // efsClientDecision is an identity policy with one answer for everything.
 func efsClientDecision(decision *string) Authorizer {
 	return func(context.Context, string, string, string) (string, error) { return *decision, nil }

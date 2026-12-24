@@ -40057,7 +40057,7 @@
       "format": "esm"
     },
     "src/artifact-documents.jsx": {
-      "bytes": 9269,
+      "bytes": 9536,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -54974,7 +54974,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 130270,
+      "bytes": 130413,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -58923,7 +58923,7 @@
           "bytesInOutput": 56
         },
         "node_modules/react-dom/cjs/react-dom-client.production.js": {
-          "bytesInOutput": 207090
+          "bytesInOutput": 207094
         },
         "node_modules/react-dom/client.js": {
           "bytesInOutput": 261
@@ -62760,7 +62760,7 @@
           "bytesInOutput": 1181
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 80944
+          "bytesInOutput": 80965
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10385
@@ -62811,7 +62811,7 @@
           "bytesInOutput": 3949
         },
         "src/artifact-documents.jsx": {
-          "bytesInOutput": 7411
+          "bytesInOutput": 7828
         },
         "src/artifact-documents.mjs": {
           "bytesInOutput": 2887
@@ -64167,7 +64167,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5409440
+      "bytes": 5409882
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
