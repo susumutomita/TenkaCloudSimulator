@@ -73,10 +73,11 @@ These are limits of the simulator, and `hello` tells drivers the first three:
 | Writes in a batch | 1,000 (drivers split larger ones) |
 | Documents of a cluster, with the keys of unique indexes | 10,000 and 16 MiB |
 | Documents of all clusters | 40,000 and 64 MiB |
-| Collections of a cluster | 200 |
+| Collections of a cluster | 200, with 1,000 indexes in all of at most 4,096 bytes each |
 | Open cursors | 30 for a cluster, 32 MiB for all clusters, closed after 10 minutes without use or at a restart |
 | Documents between two stages of an aggregation | 16 MiB |
-| Work of a command | 64 MiB of documents and fields to read or compare, where each document counts 500 bytes more, and 2 seconds |
+| Reply | 3 MiB of documents (a cursor has the rest), and as much for `distinct` |
+| Work of a command | 64 MiB of documents and fields to read or compare, where each document counts 500 bytes more and each element of a computed list 32, and 2 seconds |
 
 A command beyond the last limit gets error 39 and changes nothing. A full cluster answers 14031. The quotas of 200 nested levels, 64 indexes for a collection, 32 fields and 2,048 bytes for an index key, and 500 stages are those of [Amazon DocumentDB](https://docs.aws.amazon.com/documentdb/latest/devguide/limits.html).
 

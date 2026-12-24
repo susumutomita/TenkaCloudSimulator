@@ -373,16 +373,15 @@ func TestDocumentDBRefusesWhatCostsTooMuch(t *testing.T) {
 	c.expect(`
 		{"insert":"wide","documents":[{"_id":1,"e":[` + many(50_000, func(int) string { return "0" }) + `]},{"_id":2}]} => {n:2 ok
 		{"aggregate":"wide","pipeline":[{"$project":{` + many(2000, func(i int) string { return fmt.Sprintf(`"e.f%d":"$_id"`, i) }) + `}}],"cursor":{}} => code:39
-		{"aggregate":"wide","pipeline":[{"$group":{"_id":"$_id",` + many(100, func(i int) string {
-		return fmt.Sprintf(`"f%d":{"$first":[%s]}`, i, many(1500, func(int) string { return `"$e"` }))
-	}) + `}}],"cursor":{}} => code:39
+		{"insert":"wide","documents":[` + many(30, func(int) string { return "{}" }) + `]} => {n:30 ok
+		{"aggregate":"wide","pipeline":[{"$group":{"_id":"$_id","f":{"$first":[` + many(100_000, func(int) string { return "0" }) + `]}}}],"cursor":{}} => code:39
 		{"drop":"wide"} => ok:1.00
 		{"distinct":"wide","key":"e"} => values:[]
 		{"createIndexes":"wide","indexes":[{"key":{"` + strings.Repeat("k", 4096) + `":1},"name":"k"}]} => code:67`)
 
 	mega := `"` + strings.Repeat("m", 1<<20-100) + `"`
 	for i := range 16 {
-		if got := c.send(fmt.Sprintf(`{"insert":"big","documents":[{"_id":%d,"m":%s}]}`, i, mega)); !strings.Contains(got, "{n:1 ok") && i < 15 {
+		if got := c.send(fmt.Sprintf(`{"insert":"big","documents":[{"_id":%d,"m":%s}]}`, i, strings.Replace(mega, "m", string(rune('a'+i)), 1))); !strings.Contains(got, "{n:1 ok") && i < 15 {
 			t.Fatal(i, got)
 		}
 	}
@@ -393,7 +392,7 @@ func TestDocumentDBRefusesWhatCostsTooMuch(t *testing.T) {
 		{"aggregate":"big","pipeline":[{"$project":{"a":"$$ROOT","b":"$$ROOT"}}],"cursor":{}} => code:17419
 		{"aggregate":"big","pipeline":[{"$group":{"_id":[` + many(3000, func(int) string { return `"$m"` }) + `]}}],"cursor":{}} => code:39
 		{"aggregate":"big","pipeline":[{"$group":{"_id":1,"m":{"$push":[` + many(3000, func(int) string { return `"$m"` }) + `]}}}],"cursor":{}} => code:39
-		{"distinct":"big","key":"m"} => ok:1.00
+		{"distinct":"big","key":"m"} => code:17419
 		{"update":"big","updates":[` + many(40, func(int) string { return `{"q":{"m":"none"},"u":{"$set":{"x":1}}}` }) + `,{"q":{"_id":1},"u":{"m":1}}]} => code:39
 		{"update":"big","updates":[{"q":{"_id":1},"u":{"m":1}},` + many(40, func(int) string { return `{"q":{"m":"none"},"u":{"$set":{"x":1}}}` }) + `]} => code:39
 		{"count":"big","query":{"m":1}} => {n:0 ok`)

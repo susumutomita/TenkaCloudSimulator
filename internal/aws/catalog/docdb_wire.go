@@ -225,6 +225,9 @@ type docdbShared struct {
 	held    int    // bytes of the cursors
 	salt    []byte // gives every user name a salt, whether it exists or not
 
+	// turns has a *sync.Mutex for the Seq of every cluster. Its holder alone
+	// waits for mu, so a cluster with many clients takes one place in that line.
+	turns    sync.Map
 	watching atomic.Int32
 }
 
@@ -449,6 +452,9 @@ var docdbHello = map[string]bool{"hello": true, "isMaster": true, "ismaster": tr
 // answer runs one command and returns its encoded reply.
 func (s *docdbSession) answer(m *docdbMessage) ([]byte, error) {
 	shared := &s.c.e.docdb
+	turn, _ := shared.turns.LoadOrStore(s.cluster.Seq, &sync.Mutex{})
+	turn.(*sync.Mutex).Lock()
+	defer turn.(*sync.Mutex).Unlock()
 	shared.mu.Lock()
 	defer shared.mu.Unlock()
 	read := docdbSections
