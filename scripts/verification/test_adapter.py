@@ -44,6 +44,7 @@ class AdapterTests(unittest.TestCase):
     def test_existing_factory_gate_still_runs(self):
         makefile = (ROOT / 'Makefile').read_text()
         self.assertIn('$(PYTHON) scripts/factory_acceptance.py', makefile)
+        self.assertIn('\ntest: test-scripts test-go\n', makefile)
         self.assertIn('\nbefore-commit: structure-go verify-assets\n', makefile)
         self.assertIn('$(MAKE) format-check build', makefile)
         self.assertIn("-m unittest discover -s scripts/verification", makefile)

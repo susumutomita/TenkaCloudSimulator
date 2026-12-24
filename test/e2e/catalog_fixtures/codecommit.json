@@ -27,6 +27,6 @@
  ],
  "cleanup": [
   {"op": "delete_repository", "args": {"repositoryName": "fixture-repo"}, "expect": {"repositoryId": "${id}"}},
-  {"op": "list_repositories", "args": {}, "expect": {"repositories#count": 0}}
+  {"op": "get_repository", "args": {"repositoryName": "fixture-repo"}, "error": "RepositoryDoesNotExistException"}
  ]
 }

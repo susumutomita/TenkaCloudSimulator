@@ -56,7 +56,7 @@ async function main() {
     await page.getByRole('row').filter({has: page.getByRole('cell', {name: network, exact: true})}).getByRole('radio').check();
     await page.getByText('Members and nodes of ' + network).waitFor();
     // The cell that selects a row has the name of the row, too.
-    await page.getByRole('cell', {name: proposal, exact: true}).last().waitFor();
+    await page.getByRole('cell', {name: proposal, exact: true}).filter({hasText: proposal}).waitFor();
     await page.getByRole('row', {name: /in-[A-Z0-9]+/}).first().waitFor();
     result.console = {
       members: await page.getByText(/\(m-[A-Z0-9]+\) AVAILABLE/).count(),
