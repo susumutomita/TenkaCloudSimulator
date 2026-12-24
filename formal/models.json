@@ -64499,10 +64499,15 @@
         "Quotas",
         "KeysSurviveCreate"
       ],
-      "limits": "The finite model checks which user, SSH key and access writes take effect, the stored user count, quotas, cascade on server deletion, refusal frames and Region isolation with small sets. It abstracts the HTTP wire, SSH key parsing, home directory rules, pagination, tags and SQLite, which Go tests and the boto3 script exercise; it is not a proof of the Go code. A server's provider type is fixed in the model: UpdateServer, which in the code can change IdentityProviderType while users or accesses exist, is not modeled, so ProviderMatch only states that CreateUser and CreateAccess check the type at creation and does not hold for the code after such an update. No endpoint, login or transfer exists to model.",
+      "limits": "The finite model checks which user, SSH key and access writes take effect, the stored user count, quotas, cascade on server deletion, refusal frames and Region isolation with small sets. It abstracts the HTTP wire, SSH key parsing, home directory rules, pagination, tags and SQLite, which Go tests and the boto3 script exercise; it is not a proof of the Go code. A server's provider type is fixed in the model: UpdateServer, which in the code can change IdentityProviderType while users or accesses exist, is not modeled, so ProviderMatch only states that CreateUser and CreateAccess check the type at creation and does not hold for the code after such an update. The SFTP endpoint, its sign-in and the S3 objects behind it are not modeled; transfer_sftp_test.go and transfer_sftp.py exercise them.",
       "source_scope": [
         "internal/aws/catalog/transfer_principals.go",
         "internal/aws/catalog/transfer_principals_test.go",
+        "internal/aws/catalog/transfer_sftp.go",
+        "internal/aws/catalog/transfer_files.go",
+        "internal/aws/transfer_objects.go",
+        "internal/server/transfer_sftp_test.go",
+        "test/e2e/transfer_sftp.py",
         "internal/aws/catalog/services_migration.go",
         "internal/aws/catalog/services_migration_test.go",
         "internal/aws/catalog/securityir.go",
