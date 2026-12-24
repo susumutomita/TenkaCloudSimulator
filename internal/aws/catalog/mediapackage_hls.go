@@ -36,7 +36,7 @@ const (
 // and a player holds one part of it in memory. The ids of segments and the
 // numbers of renditions are never used again: a URL keeps its content. owner is
 // the seq of the channel's row.
-const mpStreamSchema = `CREATE TABLE IF NOT EXISTS aws_mediapackage_channels(owner INTEGER PRIMARY KEY, renditions INTEGER NOT NULL);
+const mpStreamSchema = `CREATE TABLE IF NOT EXISTS aws_mediapackage_channels(owner INTEGER PRIMARY KEY, renditions INTEGER NOT NULL, received_ms INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS aws_mediapackage_playlists(
 	owner INTEGER NOT NULL, name TEXT NOT NULL, number INTEGER NOT NULL, state TEXT NOT NULL,
 	PRIMARY KEY(owner,name), UNIQUE(owner,number)) WITHOUT ROWID;
@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS aws_mediapackage_segments(
 CREATE TABLE IF NOT EXISTS aws_mediapackage_parts(id INTEGER PRIMARY KEY, content BLOB NOT NULL);
 CREATE INDEX IF NOT EXISTS aws_mediapackage_segment_names ON aws_mediapackage_segments(owner,name);
 CREATE INDEX IF NOT EXISTS aws_mediapackage_segment_sizes ON aws_mediapackage_segments(owner,size);
-CREATE INDEX IF NOT EXISTS aws_mediapackage_segment_unlisted ON aws_mediapackage_segments(received_ms) WHERE rendition IS NULL;
+CREATE INDEX IF NOT EXISTS aws_mediapackage_segment_unlisted ON aws_mediapackage_segments(owner,received_ms) WHERE rendition IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS aws_mediapackage_segment_numbers ON aws_mediapackage_segments(owner,rendition,number) WHERE rendition IS NOT NULL;
 CREATE TRIGGER IF NOT EXISTS aws_mediapackage_content AFTER DELETE ON aws_mediapackage_segments
 BEGIN DELETE FROM aws_mediapackage_parts WHERE id>=OLD.id*256 AND id<OLD.id*256+256; END;

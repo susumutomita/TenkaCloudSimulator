@@ -44,7 +44,7 @@ func newMPHost(t *testing.T, endpoint map[string]any) *mpHost {
 	m := &mpHost{harness: h, ingest: str(ingest["url"])}
 	limits := mpLimits
 	t.Cleanup(func() {
-		if mpLimits = limits; h.engine.mediaPackage.arriving != 0 || len(h.engine.mediaPackage.waiting) != 0 {
+		if mpLimits = limits; len(h.engine.mediaPackage.arriving) != 0 || len(h.engine.mediaPackage.waiting) != 0 {
 			t.Error("an answered request keeps its memory or its place")
 		}
 	})
@@ -211,17 +211,28 @@ func TestMediaPackageTakesTheSameStreamAgain(t *testing.T) {
 	}
 	m.send("PUT", playlist, mpTestPlaylist(0, "-a-0", "-a-1", "-a-2", "-a-3"), 201)
 	m.shows(1, "0: 1 2 3 4 | 5 6 7 8 | 9 10 11 12 | 13 14 15 16")
-	m.send("PUT", playlist, mpTestPlaylist(4, end), 201)
-	// Segments are missing; one of the same name from an earlier run is another.
+	// Segment 4 is lost. The playlist that ends with it is refused; the next
+	// goes on after it, and those that follow do not wait.
+	m.send("PUT", playlist, mpTestPlaylist(2, "-a-2", "-a-3", "-a-4"), 409)
+	segment(5)
+	m.send("PUT", playlist, mpTestPlaylist(2, "-a-2", "-a-3", "-a-4", "-a-5"), 201)
+	mpLimits.arrival, mpLimits.waiting = time.Hour, 2
 	segment(6)
-	m.send("PUT", playlist, mpTestPlaylist(5, "-a-5", "-a-6"), 409)
-	m.send("PUT", m.ingest+"-new.m3u8", mpTestPlaylist(3, "-a-3", "-a-5", "-a-6"), 409)
+	m.send("PUT", playlist, mpTestPlaylist(2, "-a-2", "-a-3", "-a-4", "-a-5", "-a-6"), 201)
+	m.shows(1, "0: 1 2 3 4 | 5 6 7 8 | 9 10 11 12 | 13 14 15 16 | 17 18")
+	// The last two again, for this playlist and not for another.
+	segment(5)
+	segment(6)
+	mpLimits.arrival = 0
+	m.send("PUT", m.ingest+"-new.m3u8", mpTestPlaylist(3, "-a-3", "-a-6"), 409)
+	m.send("PUT", playlist, mpTestPlaylist(3, "-a-3", "-a-4", "-a-5", "-a-6"), 201)
+	m.send("PUT", playlist, mpTestPlaylist(7, end), 201)
+	m.shows(1, "0: 1 2 3 4 | 5 6 7 8 | 9 10 11 12 | 13 14 15 16 | 17 18 end")
+	// Segment 1 of the next run may still come: that of an earlier run is another.
 	segment(0)
 	segment(2)
 	missing := mpTestPlaylist(0, "-a-0", "-a-1", "-a-2")
-	m.send("PUT", playlist, missing, 409)
-	m.shows(1, "0: 1 2 3 4 | 5 6 7 8 | 9 10 11 12 | 13 14 15 16 end")
-	mpLimits.arrival, mpLimits.waiting = time.Hour, 1
+	mpLimits.arrival = time.Hour
 	wait := func() (leave func(), status chan int) {
 		ctx, leave := context.WithCancel(m.ctx)
 		status = make(chan int, 1)
@@ -253,23 +264,78 @@ func TestMediaPackageTakesTheSameStreamAgain(t *testing.T) {
 	if a, b := <-first, <-second; a != 503 || b != 201 {
 		t.Fatal(a, b)
 	}
-	m.shows(1, "0: 1 2 3 4 | 5 6 7 8 | 9 10 11 12 | 13 14 15 16 | 17 18 19")
+	m.shows(1, "0: 1 2 3 4 | 5 6 7 8 | 9 10 11 12 | 13 14 15 16 | 17 18 | 19 20 21")
+	var overlaps int
+	if err := m.db.QueryRow("SELECT count(*) FROM aws_mediapackage_segments AS a JOIN aws_mediapackage_segments AS b ON b.number=a.number+1 WHERE b.at_ms<a.at_ms+1000*a.duration").Scan(&overlaps); err != nil || overlaps != 0 {
+		t.Fatal(overlaps, err)
+	}
 
 	// Another name is another rendition; its URLs were never used before. It
 	// may begin with segments sent before the channel took part.
 	mpLimits.arrival = 0
-	for number, name := range []string{"channel-b.m3u8", "channel-a.m3u8"} {
+	rename := func(name string) {
 		m.send("PUT", m.ingest+".m3u8", []byte(strings.Replace(mpTestMaster, "channel-a.m3u8", name, 1)), 201)
-		segment(9)
-		m.send("PUT", strings.Replace(playlist, "channel-a.m3u8", name, 1), mpTestPlaylist(7, "-a-7", "-a-8", "-a-9"), 201)
-		m.shows(number+2, "0: 1")
 	}
-	m.send("PUT", m.ingest+"-a-9.ts", mpTestSegment(90, 20), 201)
-	m.send("PUT", playlist, mpTestPlaylist(9, "-a-9", end), 201)
-	m.shows(3, "0: 1 | 2 end")
-	m.send("PUT", playlist, mpTestPlaylist(10, "-a-6"), 201)
-	m.shows(3, "0: 1 | 2 | 3")
+	rename("channel-b.m3u8")
+	segment(8)
+	segment(9)
+	long := []string{"-a-7", "-a-8"}
+	for i := range 150 {
+		long = append(long, fmt.Sprintf("-lost-%d", i))
+	}
+	m.send("PUT", m.ingest+"-b.m3u8", mpTestPlaylist(7, append(long, "-a-9")...), 201)
+	m.shows(2, "0: 1 | 2")
+	// The only playlist of each rendition of a presentation comes at its end.
+	rename("channel-a.m3u8")
+	m.send("PUT", m.ingest+"-c-0.ts", mpTestSegment(1, 1), 201)
+	for i := range 4 {
+		if m.now = m.now.Add(4 * time.Minute); i != 1 {
+			segment(i)
+		}
+	}
+	m.send("PUT", playlist, mpTestPlaylist(0, "-a-0", "-a-1", "-a-2", "-a-3", end), 201)
+	m.send("PUT", m.ingest+"-c.m3u8", mpTestPlaylist(0, "-c-0", end), 201)
+	m.shows(3, "0: 1 | 2 3 end")
+	// The next segment with the same name and content, and one with other content.
+	segment(3)
+	m.send("PUT", playlist, mpTestPlaylist(4, "-a-3"), 201)
+	m.send("PUT", m.ingest+"-a-3.ts", mpTestSegment(90, 20), 201)
+	m.send("PUT", playlist, mpTestPlaylist(4, "-a-3", end), 201)
+	segment(6)
+	m.send("PUT", playlist, mpTestPlaylist(5, "-a-6"), 201)
+	m.shows(3, "0: 1 | 2 3 | 4 | 5 | 6")
 	m.send("GET", m.play+"_1_1.ts", nil, 404)
+}
+
+// TestMediaPackageShares takes the places and the memory that ingest requests
+// share: each channel gets half of what the others leave.
+func TestMediaPackageShares(t *testing.T) {
+	limits := mpLimits
+	t.Cleanup(func() { mpLimits = limits })
+	mpLimits.arriving, mpLimits.waiting = 100, 8
+	m := &mpIngesting{}
+	for i, step := range []struct {
+		owner, bytes int64
+		ok           bool
+	}{{1, 50, true}, {1, 1, false}, {2, 25, true}, {2, 1, false}, {1, -50, true}, {2, 25, true}, {2, 1, false}, {2, -50, true}, {1, 51, false}} {
+		if m.room(step.owner, step.bytes) != step.ok {
+			t.Errorf("step %d", i)
+		}
+	}
+	ctx, leave := context.WithCancel(t.Context())
+	first := m.wait(ctx, 1)
+	for range 3 {
+		m.wait(t.Context(), 1)
+	}
+	full, other := m.wait(t.Context(), 1), m.wait(t.Context(), 2)
+	if full != nil || other == nil || other.turn == first.turn || m.wait(t.Context(), 2) == nil || m.wait(t.Context(), 2) != nil {
+		t.Error("a channel has another number of places than its share")
+	}
+	leave()
+	if w := m.wait(t.Context(), 1); w == nil || w.turn != first.turn {
+		t.Fatal("no place, or another turn")
+	}
+	<-first.gone
 }
 
 // TestMediaPackageDetails covers one rule per line that no other test needs.
@@ -343,12 +409,26 @@ func TestMediaPackageDetails(t *testing.T) {
 		return n
 	}
 	m.send("PUT", m.ingest+"-x.ts", mpTestSegment(1, 1), 201)
-	for _, left := range []int{1, 0} {
-		m.now = m.now.Add(9 * time.Minute)
-		if m.send("PUT", m.ingest+"-y.ts", mpTestSegment(1, 1), 201); count("channel-x.ts") != left || count("channel-y.ts") != 1 {
+	unlisted := func(x, y int) {
+		t.Helper()
+		if count("channel-x.ts") != x || count("channel-y.ts") != y {
 			t.Fatalf("%d and %d unlisted segments", count("channel-x.ts"), count("channel-y.ts"))
 		}
 	}
+	// It goes 10 minutes after the last segment of its channel, or when a
+	// playlist lists segments that are 10 minutes younger.
+	later := func(minutes int, name string) {
+		m.now = m.now.Add(time.Duration(minutes) * time.Minute)
+		m.send("PUT", m.ingest+name, mpTestSegment(1, 1), 201)
+	}
+	later(9, "-y.ts")
+	later(9, "-y.ts")
+	unlisted(1, 1)
+	m.send("PUT", m.ingest+"-b.m3u8", mpTestPlaylist(4, "-y"), 201)
+	unlisted(0, 1)
+	later(0, "-x.ts")
+	later(11, "-y.ts")
+	unlisted(0, 2)
 
 	expect(t, m.mp("mediapackage", "us-east-1", "POST", "/channels", map[string]any{"id": "other"}), 200, "")
 	other := str(lookupPath(m.mp("mediapackage", "us-east-1", "GET", "/channels/other", nil).body, "hlsIngest.ingestEndpoints").([]any)[0].(map[string]any)["url"])
