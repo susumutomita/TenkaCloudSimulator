@@ -1,6 +1,84 @@
 # Amazon DocumentDB (with MongoDB compatibility)
 
-Amazon DocumentDB in the simulator is the control plane of instance-based clusters: DB clusters, DB instances and manual cluster snapshots with a clock-evaluated lifecycle, stop and start, and a final snapshot on delete. No DocumentDB engine runs. There is no endpoint, port, listener, storage volume or MongoDB wire protocol, nothing can be read or written as documents, and a snapshot holds configuration only. Issue #124 asks for "clusters, instances and snapshots; control-plane lifecycle and explicitly versioned MongoDB protocol subset"; the MongoDB protocol subset is not implemented, so the issue is only partly closed ("Part of #124"). What is still missing is listed at the end.
+Amazon DocumentDB in the simulator has instance-based clusters: DB clusters, DB instances and manual cluster snapshots with a clock-evaluated lifecycle, stop and start, and a final snapshot on delete. MongoDB clients can connect to a cluster on `127.0.0.1` and keep documents in it, with [a subset of the MongoDB wire protocol](#mongodb-clients) (issue #124). A snapshot holds configuration only and no documents. What is missing is listed at the end.
+
+## MongoDB clients
+
+A docdb cluster gets [a local port](local-ports.md) while it has an instance and is not stopped. DescribeDBClusters shows it as `Endpoint` and `Port` once the cluster and one of its instances are `available`, and DescribeDBInstances shows it as the `Endpoint` of the writer. The port uses TLS always. Connect with the certificate that `GET /_simulator/v1/local-ports/ca.pem` returns:
+
+```python
+import pymongo
+
+client = pymongo.MongoClient(
+    '127.0.0.1', 41234,  # Endpoint and Port of DescribeDBClusters
+    username='TCSIMOPERATOR', password='<the access token of the operator>',
+    tls=True, tlsCAFile='local-ports-ca.pem', retryWrites=False,
+    directConnection=True)  # or replicaSet='rs0'
+client.shop.people.insert_one({'name': 'Ada'})
+```
+
+### Sign in
+
+- The user name is an access key ID of the simulator, and the password is its secret access key. `TCSIMOPERATOR` with the operator's access token is one, and AssumeRole of STS gives others. The simulator does not store the password or anything made from it. The mechanisms are SCRAM-SHA-1 and SCRAM-SHA-256. A wrong password and an unknown user get the same answer (error 18).
+- `MasterUsername` is not a user of the database, and `MasterUserPassword` stays refused. The commands for users and roles are missing, and so is sign-in with IAM (MONGODB-AWS).
+- The identity needs `rds:ModifyDBCluster` on the ARN of the cluster. This is a choice of the simulator: AWS has no IAM action for connections with a password. There, whoever has `rds:ModifyDBCluster` can set the password of the primary user, and so can read and write everything. The simulator gives the same access to the same identities. It checks the credential and the policy again for each command.
+- A client that did not sign in can only ask `hello`, `isMaster`, `buildInfo` and `ping`, in messages of at most 16 KiB. A driver keeps one such connection to watch the cluster. The simulator closes it after 90 seconds without a message. It keeps 30 of them, and closes every other connection that does not sign in within 10 seconds.
+
+### Versions
+
+| `EngineVersion` | `buildInfo` | `maxWireVersion` | Retryable writes |
+| --- | --- | --- | --- |
+| 3.6.x | as given | 6 | error 301 |
+| 4.0.x | as given | 7 | error 301 |
+| 5.0.x | as given | 13 | error 301 |
+| 8.0.0, 8.0.1 | as given | 25 | error 301 |
+| 8.0.2 and later, 8.0, or none | as given, or 8.0.2 | 25 | yes, for single documents |
+
+The numbers are those that MongoDB [gave to its releases](https://github.com/mongodb/specifications/blob/master/source/wireversion-featurelist/wireversion-featurelist.md) of the same version. What a DocumentDB cluster answers was not checked. Current drivers refuse old numbers: PyMongo 4.20 needs 9 or more, and so a 5.0 or 8.0 cluster. Another `EngineVersion` gets no port. Apart from this table, all versions behave the same.
+
+[Retryable writes](https://docs.aws.amazon.com/documentdb/latest/devguide/retryable-writes.html) came to DocumentDB with 8.0.2. The simulator remembers the last write of a session for an hour, for the 100 newest sessions of a cluster. A reply of more than 64 KiB is not remembered, and the second try then gets error 217.
+
+### Commands
+
+| Area | Commands | Served |
+| --- | --- | --- |
+| Connection | hello, isMaster, ping, buildInfo, saslStart, saslContinue, endSessions | OP_MSG, and OP_QUERY for hello and isMaster. Compression, load balancer mode and the Stable API are refused. |
+| Reads | find, getMore, killCursors, count, distinct, aggregate | find takes filter, projection (0, 1 and nested), sort, skip, limit, batchSize and singleBatch. |
+| Writes | insert, update, delete, findAndModify | Ordered and unordered batches, upserts. |
+| Collections | create, drop, dropDatabase, listCollections, listDatabases | create takes no options. An insert or upsert creates the collection. |
+| Indexes | createIndexes, listIndexes, dropIndexes | Keys with 1 and -1, `unique` and `sparse`. |
+
+- Query operators: `$eq $ne $gt $gte $lt $lte $in $nin $exists $type $size $all $elemMatch $not $regex $options $mod $and $or $nor $comment`. A regular expression runs with [RE2](https://github.com/google/re2/wiki/Syntax), without lookaround and backreferences, and with the options `i`, `m` and `s`.
+- Update operators: `$set $unset $inc $mul $min $max $push $addToSet $pull $pop $setOnInsert`, with `$each` for `$push` and `$addToSet`.
+- Aggregation stages: `$match $sort $skip $limit $project $group $count`. `$group` has `$sum $avg $min $max $first $last $push $addToSet`. An expression is a field path, `$$ROOT`, `$$CURRENT`, `$literal`, a constant, a document or an array.
+- Types: every BSON type that DocumentDB [documents as supported](https://docs.aws.amazon.com/documentdb/latest/devguide/mongo-apis.html), so not DBPointer, JavaScript, Symbol and Undefined. Values compare and sort in [the order of MongoDB](https://www.mongodb.com/docs/manual/reference/bson-type-comparison-order/). Decimal128 values are kept and compared, but `$inc`, `$mul`, `$sum` and `$avg` refuse them.
+- A unique index really refuses a second document, also for each element of an array. A sparse one skips documents without the fields. Any other index is only checked and listed: it changes no result, and no query is faster.
+- Everything else is refused with [a code of DocumentDB](https://docs.aws.amazon.com/documentdb/latest/devguide/error-codes.html): an unknown command with 59, a stage with 304, an accumulator with 306, a projection operator with 305 and another option or operator with 303. An option is never ignored. This covers transactions, change streams, text and vector search, collation, `$where`, `$expr`, `$lookup`, positional updates (`$`, `$[]`), updates with a pipeline, capped collections, validators, views and TTL, partial, text, hashed and geospatial indexes.
+- Some options are accepted because a single copy already does what they ask: `readPreference`, the read concerns `local`, `available` and `majority`, and the write concerns 0, 1 and `majority`. Another write concern gets error 96. `comment` and `allowDiskUse` have no effect.
+- Each command is one transaction. When it is refused, nothing of it stays. The exception is a batch of writes, as in MongoDB: the writes before a refused one stay, and after it an unordered batch goes on. One write of a batch changes all of its documents or none.
+- There is no failover and no `ReaderEndpoint`, because the port of a cluster takes reads and writes. For the same reason a replica instance shows no endpoint.
+
+### Data
+
+Documents are stored with the cluster in the database of the simulator. They outlive a restart and a stop. When the cluster is deleted, they are deleted with it, and open connections end. A new cluster with the same name starts empty. A final snapshot and every other snapshot leave the documents out.
+
+### Limits of MongoDB clients
+
+These are limits of the simulator, and `hello` tells drivers the first three:
+
+| What | Limit |
+| --- | --- |
+| Document | 1 MiB (DocumentDB: 16 MiB) |
+| Message | 4 MiB |
+| Writes in a batch | 1,000 (drivers split larger ones) |
+| Documents of a cluster, with the keys of unique indexes | 10,000 and 16 MiB |
+| Documents of all clusters | 40,000 and 64 MiB |
+| Collections of a cluster | 200 |
+| Open cursors | 30 for a cluster, 32 MiB for all clusters, closed after 10 minutes without use or at a restart |
+| Documents between two stages of an aggregation | 16 MiB |
+| Work of a command | 64 MiB of documents and fields to read or compare, where each document counts 500 bytes more, and 2 seconds |
+
+A command beyond the last limit gets error 39 and changes nothing. A full cluster answers 14031. The quotas of 200 nested levels, 64 indexes for a collection, 32 fields and 2,048 bytes for an index key, and 500 stages are those of [Amazon DocumentDB](https://docs.aws.amazon.com/documentdb/latest/devguide/limits.html).
 
 ## Wire API
 
@@ -18,7 +96,7 @@ Each team keeps its own process, SQLite database and token authority, and Region
 | Cluster snapshots | CreateDBClusterSnapshot, DescribeDBClusterSnapshots, DeleteDBClusterSnapshot | A manual snapshot of an available docdb cluster is `creating` for 3 seconds, then `available`. It copies the cluster's engine, engine version, master user name, creation time, encryption flag, key, Availability Zones and storage type, and the cluster's tags when its `CopyTagsToSnapshot` is true and the request has no tags. Snapshots outlive their cluster. |
 | Groups and tags | the DB subnet group, DB cluster parameter group and tag operations | As for every RDS record; see the Amazon RDS bounds in [the catalog table](aws-catalog-services.md). |
 
-Every other operation of the docdb model answers HTTP 501 `UnknownOperationException`, except that CopyDBClusterSnapshot and RestoreDBClusterFromSnapshot, which the shared RDS service binds for [Aurora](aws-aurora.md), answer HTTP 400 `InvalidDBClusterSnapshotStateFault` for a docdb snapshot, because it holds no data. The operations with HTTP 501 include RestoreDBClusterToPointInTime, FailoverDBCluster, ModifyDBClusterSnapshotAttribute, DescribeDBClusterSnapshotAttributes, DescribeDBEngineVersions, DescribeOrderableDBInstanceOptions, DescribeCertificates, DescribePendingMaintenanceActions, ApplyPendingMaintenanceAction, the global cluster operations, the event subscription operations, DescribeEvents and the cluster parameter operations. Elastic clusters (the `docdb-elastic` API) are not served.
+Every other operation of the docdb model answers HTTP 501 `UnknownOperationException`, except that CopyDBClusterSnapshot and RestoreDBClusterFromSnapshot, which the shared RDS service binds for [Aurora](aws-aurora.md), answer HTTP 400 `InvalidDBClusterSnapshotStateFault` for a docdb snapshot, because it holds no documents. The operations with HTTP 501 include RestoreDBClusterToPointInTime, FailoverDBCluster, ModifyDBClusterSnapshotAttribute, DescribeDBClusterSnapshotAttributes, DescribeDBEngineVersions, DescribeOrderableDBInstanceOptions, DescribeCertificates, DescribePendingMaintenanceActions, ApplyPendingMaintenanceAction, the global cluster operations, the event subscription operations, DescribeEvents and the cluster parameter operations. Elastic clusters (the `docdb-elastic` API) are not served.
 
 ## Decisions taken from the official model and documentation
 
@@ -32,7 +110,7 @@ Every other operation of the docdb model answers HTTP 501 `UnknownOperationExcep
   - StopDBCluster, StartDBCluster, DeleteDBClusterSnapshot: their own action on the cluster or snapshot ARN.
 
   Every check comes before any read, so a denied caller learns nothing about whether the cluster or snapshot exists. A denial answers `AccessDenied` with HTTP 403 (the RDS Query error; the DocumentDB "Common Error Types" page lists `AccessDeniedException` with HTTP 403). CreateDBInstance and CreateDBCluster keep the existing RDS checks: the cluster ARN named by an instance and the `iam:PassRole` and `rds:AddTagsToResource` dependent actions those pages list are not checked.
-- End of support: the "Amazon DocumentDB engine version support" page could not be read (it returned no content), so no engine version is refused or defaulted and `EngineVersion` is stored as given. The EngineVersion of a docdb cluster or instance cannot be changed (InvalidParameterValue), because major and minor upgrade paths are not simulated.
+- End of support: the "Amazon DocumentDB engine version support" page could not be read (it returned no content), so the RDS API refuses and defaults no engine version and stores `EngineVersion` as given. [MongoDB clients](#versions) can use the versions of the table above. The EngineVersion of a docdb cluster or instance cannot be changed (InvalidParameterValue), because major and minor upgrade paths are not simulated.
 
 ## Not checked, omitted or chosen by the simulator
 
@@ -44,25 +122,28 @@ Every other operation of the docdb model answers HTTP 501 `UnknownOperationExcep
 - Only DescribeDBClusters lists `DBClusterMembers` and only DescribeDBInstances combines an instance's status with its cluster's stop phase. The responses of CreateDBCluster, ModifyDBCluster, StopDBCluster, StartDBCluster, CreateDBInstance and ModifyDBInstance list no members and report the record's own status, so that a write never reads other rows after it has committed.
 - The writer is the oldest member; no failover exists. `IsClusterWriter` and `PromotionTier` are the only member fields; `DBClusterParameterGroupStatus` is omitted.
 - DescribeDBClusterSnapshots filters by `DBClusterIdentifier` whether or not that cluster still exists; the model says it "must match the identifier of an existing DBCluster", but no error for a missing one is documented. `IncludeShared` and `IncludePublic` are accepted; no snapshot is ever shared or public, and no automated snapshot is taken, so those types list nothing. `DbClusterResourceId` is refused.
-- The snapshot response omits `Port`, `VpcId`, `PercentProgress` and `SourceDBClusterSnapshotArn`: no listener, VPC, copy or progress exists.
+- The snapshot response omits `Port`, `VpcId`, `PercentProgress` and `SourceDBClusterSnapshotArn`: the port belongs to the cluster, and no VPC, copy or progress exists.
 - DeleteDBClusterSnapshot returns the snapshot as it was (`available`), and the row is removed at once.
 - A cluster with a snapshot in `creating` can be stopped or deleted; the snapshot is unaffected.
-- `MasterUserPassword` and the other credential members stay refused, as for every RDS record: no engine exists that could check a password.
+- `MasterUserPassword` and the other credential members stay refused, as for every RDS record: clients [sign in](#sign-in) with credentials of the simulator, and it stores no password of a cluster.
+- The `tls` parameter of a cluster parameter group cannot be changed: a port without TLS does not exist.
 
 ## State and upgrade
 
-Records live in `aws_catalog_resources` under the RDS service; the lifecycle members `SimulatorDocDBState` and `SimulatorDocDBSince` are stored beside the official members and never returned. State survives a restart. Start-up writes no row. DocumentDB records written by the previous release have no lifecycle members: they keep their stored status (`creating`), are never promoted to `available`, list no members, cannot be stopped or snapshotted (InvalidDBClusterStateFault), and stay removable under the earlier rules (`SkipFinalSnapshot` true; an instance delete is allowed). Such an instance that names a cluster created later is listed as its member and never counts as available. A record whose lifecycle members cannot be read answers `InternalFailure` with HTTP 500 and is left unchanged.
+Records live in `aws_catalog_resources` under the RDS service; the lifecycle members `SimulatorDocDBState` and `SimulatorDocDBSince` are stored beside the official members and never returned. State survives a restart. Start-up writes no row. DocumentDB records written by the previous release have no lifecycle members: they keep their stored status (`creating`), are never promoted to `available`, list no members, cannot be stopped or snapshotted (InvalidDBClusterStateFault), and stay removable under the earlier rules (`SkipFinalSnapshot` true; an instance delete is allowed). Such an instance that names a cluster created later is listed as its member and never counts as available. A record whose lifecycle members cannot be read answers `InternalFailure` with HTTP 500 and is left unchanged. Neither of them gets a port. Documents are in the tables `aws_docdb_*`, and belong to the row of their cluster.
 
 ## Console and checks
 
 Open **AWS service catalog** and select **Amazon Relational Database Service**: the **DocumentDB and Neptune lifecycle** panel lists DB clusters (with their members), DB instances and cluster snapshots with the status the API reports, each section with its own Refresh, Marker paging and error, and stops, starts or snapshots the selected docdb or neptune cluster. Creating, modifying and deleting clusters, instances and snapshots uses the generic RDS tabs below it, through the same HTTP API as the SDK and Scalar.
 
 - Go: `internal/aws/catalog/docdb_lifecycle_test.go` (wire shapes, lifecycle over the clock including two automatic starts, refusals without side effects, quotas, paging, Region isolation, IAM allow, explicit and implicit deny, restart, rows of the previous release, damaged rows, concurrent writes, 501 for unbound operations).
+- MongoDB protocol: `internal/server/docdb_wire_test.go` (sign-in and refusals, IAM, commands, unique indexes, retries, cursors, limits, restart, stop and deletion) and `internal/aws/catalog/docdb_bson_test.go` (random and damaged BSON). `test/e2e/documentdb_wire.py` does the same with PyMongo 4 against the built binary; no CI job runs it.
 - Console: `tools/console/test/docdb-lifecycle.test.mjs`.
 - SDK: `test/e2e/catalog_fixtures/rds.json` and `docdb.json` run through `test/e2e/aws_catalog_fixtures.py`, whose CI job runs only on release tags and manual dispatch; `test/e2e/docdb_lifecycle.py` (once with the `docdb` client and once with `neptune`: two teams, a participant identity policy, a restart while a cluster is stopping, the final snapshot) also reads the cluster in the console and through the API reference. The `service-scripts` job of a manual CI run starts it. All three need `dist/tenkacloud-simulator` and the pinned boto3; `docdb_lifecycle.py` also needs the pinned Playwright and Chromium.
 - Formal: `formal/DocDBClusterLifecycle.tla` checks that only allowed attempts whose documented guard held change state, the snapshot quota and instance cap, the stop span and automatic start, that snapshots outlive their cluster and a final snapshot commits with its delete, and that a request for another Region changes nothing. It is a finite model, not a proof of the implementation.
 
 ## What is missing for issue #124
 
-- The explicitly versioned MongoDB protocol subset: a listener inside the simulator's loopback perimeter that speaks a documented subset of the MongoDB wire protocol (OP_MSG with `hello`, authentication, and a small CRUD command set) against per-cluster local storage, with its own authentication and a separate verification. It needs a new listener and credential handling in server initialization, which is outside `internal/aws/catalog` and is the integration owner's decision; the RDS API also refuses `MasterUserPassword` today, so there is no credential to authenticate with.
-- Restore and copy of cluster snapshots, failover and engine version upgrades, which need that engine to mean anything.
+- The commands, operators and options that [MongoDB clients](#mongodb-clients) get an error for, and users and roles of the database.
+- Snapshots with documents, and so restore and copy of cluster snapshots.
+- Failover, replicas with their own endpoint and engine version upgrades.

@@ -195,6 +195,15 @@ func (q *request) docdbView(res *Resource, r row, doc map[string]any) {
 			listed = append(listed, entry)
 		}
 		doc["DBClusterMembers"] = listed
+		port, open, err := q.docdbEndpoint(r)
+		if err != nil {
+			q.docdbErr = err
+			return
+		}
+		// No ReaderEndpoint: the port also takes writes.
+		if open {
+			doc["Endpoint"], doc["Port"] = portAddress, port
+		}
 	case "dbInstance":
 		status, err := docdbStatus(r.Document, now)
 		if describe {
@@ -205,6 +214,27 @@ func (q *request) docdbView(res *Resource, r row, doc map[string]any) {
 			return
 		}
 		doc["DBInstanceStatus"] = status
+		if !describe || status != "available" {
+			return
+		}
+		name, _ := r.Document["DBClusterIdentifier"].(string)
+		cluster, found, err := q.docdbCluster(db, r.Region, name)
+		if err != nil || !found {
+			q.docdbErr = err
+			return
+		}
+		port, open, err := q.docdbEndpoint(cluster)
+		if err != nil || !open {
+			q.docdbErr = err
+			return
+		}
+		// Only the writer: the endpoint of a replica must not take writes.
+		members, err := docdbMembers(db, cluster)
+		if err != nil {
+			q.docdbErr = err
+		} else if members[0].Seq == r.Seq {
+			doc["Endpoint"] = map[string]any{"Address": portAddress, "Port": port}
+		}
 	case "dbClusterSnapshot":
 		status, err := docdbStatus(r.Document, now)
 		if err != nil {
