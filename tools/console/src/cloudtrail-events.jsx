@@ -29,9 +29,14 @@ export function CloudTrailEventHistory({request, region}) {
   useEffect(() => { history.search({key:'', value:''}); return history.cancel; }, [history]);
   const view = history.state();
   const shown = view.events?.find(event => event.id === opened);
-  // The record is below the table, so opening it moves the reader there.
+  // The record is below the table, so opening it moves the reader there, also
+  // when the event is already open.
   useEffect(() => { if (opened) record.current?.focus(); }, [opened]);
-  const open = id => { opener.current = document.activeElement; setOpened(id); };
+  const open = id => {
+    opener.current = document.activeElement;
+    if (id === opened) record.current?.focus();
+    else setOpened(id);
+  };
   const close = () => { setOpened(''); opener.current?.focus(); };
   // A new lookup or page has other rows, so the record of an old one is not kept.
   const load = read => { setOpened(''); read(); };

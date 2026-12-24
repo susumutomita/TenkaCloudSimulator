@@ -14,8 +14,8 @@ import (
 // LoRaWAN device and service profiles, wireless gateways and wireless devices
 // are catalog rows; TestWirelessDevice routes the documented synthetic uplink
 // payload "Hello" from a device to its destination and records it in
-// aws_iotwireless_uplinks, one row per device. No radio, network server,
-// AWS IoT rule or MQTT topic exists; see docs/aws-iot-wireless.md.
+// aws_iotwireless_uplinks, one row per device. No radio, network
+// server or AWS IoT rule exists and no MQTT topic receives it; see docs/aws-iot-wireless.md.
 const iwModel = "iotwireless"
 
 const iwSchema = `CREATE TABLE IF NOT EXISTS aws_iotwireless_uplinks(
@@ -571,7 +571,7 @@ func iwTestDevice(q *request) (map[string]any, error) {
 			device.ARN, q.region, device.Seq, q.now().UnixMilli(), name, kind, expression, base64.StdEncoding.EncodeToString([]byte(iwTestPayload))); err != nil {
 			return err
 		}
-		result = fmt.Sprintf("Uplink payload %s from wireless device %s was routed to destination %s (%s %s). The simulator has no AWS IoT rules engine or MQTT broker, so no rule action ran and no message was published.", iwTestPayload, id, name, kind, expression)
+		result = fmt.Sprintf("Uplink payload %s from wireless device %s was routed to destination %s (%s %s). The simulator has no AWS IoT rules engine and publishes no uplink to an MQTT topic, so no rule action ran and no message was published.", iwTestPayload, id, name, kind, expression)
 		return nil
 	})
 	if err != nil {

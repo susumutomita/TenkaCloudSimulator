@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -297,6 +298,81 @@ func signatureMAC(s sdkSignature, secret, stamp, method, path, query, headers, p
 	serviceKey := sdkHMAC(regionKey, s.service)
 	return sdkHMAC(sdkHMAC(serviceKey, "aws4_request"), toSign)
 
+}
+
+// MQTTPath is where AWS IoT Core serves MQTT over WebSocket.
+const MQTTPath = "/mqtt"
+
+// mqttQuery lists the parameters of a presigned MQTT URL. AWS IoT appends the
+// session token after signing, so the token and the signature are not signed.
+// https://docs.aws.amazon.com/iot/latest/developerguide/iam-users-groups-roles.html
+var mqttQuery = map[string]bool{"X-Amz-Algorithm": true, "X-Amz-Credential": true, "X-Amz-Date": true, "X-Amz-Expires": true, "X-Amz-SignedHeaders": true, "X-Amz-Signature": false, "X-Amz-Security-Token": false}
+
+// SignedMQTT reports whether r asks for MQTT over WebSocket with a local
+// access key whose signature must be verified.
+func SignedMQTT(r *http.Request) bool {
+	if r.URL.Path != MQTTPath {
+		return false
+	}
+	key := r.URL.Query().Get("X-Amz-Credential")
+	return strings.HasPrefix(key, "TCSIMOPERATOR/") || strings.HasPrefix(key, "TCSIMASIA")
+}
+
+func parseMQTTSignature(r *http.Request) (sdkSignature, url.Values, error) {
+	fail := func() (sdkSignature, url.Values, error) {
+		return sdkSignature{}, nil, fmt.Errorf("invalid local presigned MQTT URL")
+	}
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || len(r.URL.RawQuery) > 4096 || r.Method != http.MethodGet || r.URL.RawPath != "" || r.Header.Get("Authorization") != "" {
+		return fail()
+	}
+	for name, values := range query {
+		if _, known := mqttQuery[name]; !known || len(values) != 1 {
+			return fail()
+		}
+	}
+	// Only the host is signed, so no header may select an identity or a Region.
+	for name := range r.Header {
+		if lower := strings.ToLower(name); strings.HasPrefix(lower, "x-simulator-") || strings.HasPrefix(lower, "x-amz-") {
+			return fail()
+		}
+	}
+	parts := strings.Split(query.Get("X-Amz-Credential"), "/")
+	if len(parts) != 5 || len(parts[1]) != 8 || !slices.Contains(Regions, parts[2]) || parts[3] != "iotdevicegateway" || parts[4] != "aws4_request" || query.Get("X-Amz-Algorithm") != "AWS4-HMAC-SHA256" || query.Get("X-Amz-SignedHeaders") != "host" {
+		return fail()
+	}
+	return sdkSignature{key: parts[0], date: parts[1], region: parts[2], service: parts[3], scope: strings.Join(parts[1:], "/"), headers: "host", signature: query.Get("X-Amz-Signature")}, query, nil
+}
+
+func verifyMQTTSignature(r *http.Request, s sdkSignature, query url.Values, secret string, now time.Time) error {
+	fail := fmt.Errorf("local SigV4 signature verification failed")
+	valid := 5 * time.Minute
+	if query.Has("X-Amz-Expires") {
+		seconds, err := strconv.ParseUint(query.Get("X-Amz-Expires"), 10, 20)
+		if err != nil || seconds == 0 {
+			return fail
+		}
+		valid = min(valid, time.Duration(seconds)*time.Second)
+	}
+	stamp := query.Get("X-Amz-Date")
+	date, err := time.Parse("20060102T150405Z", stamp)
+	if secret == "" || err != nil || date.Format("20060102") != s.date || date.Before(now.Add(-valid)) || date.After(now.Add(5*time.Minute)) {
+		return fail
+	}
+	signed := url.Values{}
+	for name, values := range query {
+		if mqttQuery[name] {
+			signed[name] = values
+		}
+	}
+	// No permitted value holds a space, so Encode is the SigV4 canonical form.
+	empty := sha256.Sum256(nil)
+	expected := signatureMAC(s, secret, stamp, r.Method, MQTTPath, signed.Encode(), signedHeaderBlock(r, []string{"host"}), hex.EncodeToString(empty[:]))
+	provided, err := hex.DecodeString(s.signature)
+	if err != nil || !hmac.Equal(provided, expected) {
+		return fail
+	}
+	return nil
 }
 
 // lambdaSDKPath admits the Lambda REST operations a signed SDK session may call:

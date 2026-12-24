@@ -1,6 +1,6 @@
 # AWS IoT Device Management: thing groups, jobs and executions
 
-AWS IoT Device Management sends remote operations to devices as jobs. The simulator keeps static thing group membership, SNAPSHOT jobs and one execution per target thing in the team's SQLite database, and serves the device side through the AWS IoT Jobs data plane (`iot-jobs-data`). Both use the pinned botocore 1.41.6 shapes over REST JSON. Nothing is published over MQTT, no device connects, and nothing leaves the process. [AWS IoT Jobs](https://docs.aws.amazon.com/iot/latest/developerguide/iot-jobs.html)
+AWS IoT Device Management sends remote operations to devices as jobs. The simulator keeps static thing group membership, SNAPSHOT jobs and one execution per target thing in the team's SQLite database, and serves the device side through the AWS IoT Jobs data plane (`iot-jobs-data`). Both use the pinned botocore 1.41.6 shapes over REST JSON. No job notification is published over MQTT, a device takes its jobs with HTTP requests only, and nothing leaves the process. [AWS IoT Jobs](https://docs.aws.amazon.com/iot/latest/developerguide/iot-jobs.html)
 
 Things and thing groups are the registry resources of the `iot` model (see the AWS IoT Bounds in [the catalog service list](aws-catalog-services.md)). Memberships and executions bind the id of the thing or group row, so a thing or group that is deleted and created again under the same name starts without members, groups or executions.
 

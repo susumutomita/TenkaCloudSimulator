@@ -6428,6 +6428,7 @@ class FormalGateTests(unittest.TestCase):
                                                           'internal/aws/ssm_sessions_state.go',
                                                           'internal/aws/sts_terminal_binding.go',
                                                           'internal/server/terminal_channel.go',
+                                                          'internal/websocket/websocket.go',
                                                           'internal/server/terminal_handoff.go',
                                                           'internal/server/terminal_json.go',
                                                           'internal/workload/guestsession/driver.go',

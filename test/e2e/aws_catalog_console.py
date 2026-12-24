@@ -170,7 +170,7 @@ def check_scaling_view(page, team, descriptor):
 OPERATION_ONLY = frozenset("""
     application-autoscaling bedrock-agentcore chime-sdk-meetings chime-sdk-messaging cloudcontrol
     comprehendmedical compute-optimizer controlcatalog datasync devops-guru
-    ebs evs forecastquery health iot-jobs-data kinesisanalyticsv2 lexv2-runtime marketplace-catalog
+    ebs evs forecastquery health iot-data iot-jobs-data kinesisanalyticsv2 lexv2-runtime marketplace-catalog
     neptune-graph payment-cryptography payment-cryptography-data personalize-runtime
     polly rds-data redshift-data route53-recovery-cluster sagemaker-a2i-runtime
     sagemaker-runtime socialmessaging swf timestream-query trustedadvisor workspaces-instances

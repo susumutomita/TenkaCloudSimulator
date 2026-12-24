@@ -72,9 +72,9 @@ var (
 // AWS API; the server exposes it to the simulator operator only. It only adds,
 // and a refusal stores none of the events. Supplied events have a bound of their
 // own, so they and recorded events never push each other out. LookupEvents
-// returns them, each
-// saying that it is synthetic. The services that draw conclusions from the
-// history (GuardDuty, Detective, Audit Manager and Security Lake) read recorded events only.
+// returns them, each saying that it is synthetic. The services that draw
+// conclusions from the history (GuardDuty, Detective, Audit Manager and
+// Security Lake) read recorded events only.
 func (e *Engine) SupplyCloudTrailEvents(ctx context.Context, set CloudTrailSyntheticEvents) (done CloudTrailSyntheticResult, err error) {
 	if !set.Synthetic {
 		return done, controlRefusal(http.StatusBadRequest, "synthetic must be true: supply only made-up events that describe no real account, person or host.")

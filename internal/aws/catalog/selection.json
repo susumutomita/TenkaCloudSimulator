@@ -2399,6 +2399,11 @@
     "UpdateThingGroup",
     "UpdateThingType"
   ],
+  "iot-data": [
+    "GetRetainedMessage",
+    "ListRetainedMessages",
+    "Publish"
+  ],
   "iot-jobs-data": [
     "DescribeJobExecution",
     "GetPendingJobExecutions",

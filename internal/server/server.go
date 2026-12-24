@@ -628,6 +628,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	}
 	return result, func() error {
 		stopHealth()
+		catalogEngine.CloseConnections()
 		<-organizationsDone
 		<-controlDone
 		if firehoseDone != nil {

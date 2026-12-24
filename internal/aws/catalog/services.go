@@ -24,7 +24,7 @@ func Services() []*Service {
 		// Machine learning and AI.
 		bedrock, bedrockAgentCore, bedrockAgentCoreData, comprehend, comprehendMedical, kendra, lexModels, lexRuntime, polly, rekognition, sageMaker, augmentedAIRuntime, sageMakerRuntime, textract, transcribe, translate,
 		// End-user computing, game technology and IoT.
-		appStream, gameLift, gameLiftStreams, greengrassV2, iotCore, iotJobsData, iotFleetWise, iotSiteWise, iotTwinMaker, iotWireless,
+		appStream, gameLift, gameLiftStreams, greengrassV2, iotCore, iotData, iotJobsData, iotFleetWise, iotSiteWise, iotTwinMaker, iotWireless,
 		secureBrowser, thinClient, workSpaces,
 		// Operations, governance, billing configuration and resilience.
 		awsOrganizations, accountManagement, controlTower, controlCatalog, billingConductor, budgets, chatbot, health, cloud9, costUsageReports, faultInjection, incidentManager, licenseManager,

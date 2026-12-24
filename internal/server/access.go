@@ -1,11 +1,13 @@
 package server
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -101,6 +103,17 @@ func (a *Access) browserIdentity(token string) (string, bool) {
 		return "", false
 	}
 	return session.principal, true
+}
+
+// withLiveIdentity lets a connection that outlives r check again that the
+// token still names the identity it was opened with.
+func withLiveIdentity(r *http.Request, identify func(string) (string, bool), token, principal string) *http.Request {
+	return r.WithContext(provider.WithLiveCredential(r.Context(), func(ctx context.Context) (context.Context, error) {
+		if current, ok := identify(token); !ok || current != principal {
+			return nil, errors.New("the access token expired or was revoked")
+		}
+		return ctx, nil
+	}))
 }
 func (a *Access) browserCookie(r *http.Request, token string, expires time.Time) *http.Cookie {
 	return &http.Cookie{Name: a.cookie, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil, Expires: expires}
@@ -307,6 +320,7 @@ func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		r, principal, ok = request, identity, true
 	} else if token != "" {
 		principal, ok = a.identity(token)
+		r = withLiveIdentity(r, a.identity, token, principal)
 	} else {
 		if cookie, e := r.Cookie(a.cookie); e == nil {
 			var bound bool
@@ -317,6 +331,7 @@ func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			if !bound {
 				principal, ok = a.browserIdentity(cookie.Value)
+				r = withLiveIdentity(r, a.browserIdentity, cookie.Value, principal)
 			}
 		}
 	}

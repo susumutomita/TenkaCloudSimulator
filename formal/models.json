@@ -8393,6 +8393,7 @@
         "internal/aws/ec2_read.go",
         "internal/aws/ssm_sessions.go",
         "internal/server/terminal_channel.go",
+        "internal/websocket/websocket.go",
         "internal/server/terminal_handoff.go",
         "internal/server/console_instance_handoff_test.go"
       ],
@@ -17727,6 +17728,7 @@
         "internal/aws/ssm_sessions_state.go",
         "internal/aws/sts_terminal_binding.go",
         "internal/server/terminal_channel.go",
+        "internal/websocket/websocket.go",
         "internal/server/terminal_handoff.go",
         "internal/server/terminal_json.go",
         "internal/workload/guestsession/driver.go",
@@ -63492,7 +63494,7 @@
         "LoggingRefusalFrame",
         "LoggingRegionFrame"
       ],
-      "limits": "The finite model checks which requests store an event and where, the per-Region bounds and frame, that supplied and recorded events never push each other out, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request, one of the four recorded native calls or the operator control that supplies one synthetic event; that the control is refused for everyone else and stores a list of events whole is exercised by native tests. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code.",
+      "limits": "The finite model checks which requests store an event and where, the per-Region bounds and frame, that supplied and recorded events never push each other out, the Region and retention filters of a lookup, and that a refused StartLogging or StopLogging changes no trail. A request is a catalog request, one of the five recorded native calls or the operator control that supplies one synthetic event; that the control is refused for everyone else and stores a list of events whole is exercised by native tests. It abstracts the HTTP wire, the event record, the values and resources of a native call, lookup attributes, page tokens, SQLite and the console, which are exercised by native tests and two boto3 scripts. It is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/cloudtrail_events.go",
         "internal/aws/catalog/cloudtrail_events_test.go",
@@ -72122,7 +72124,12 @@
         "internal/aws/catalog/iot_certificates_test.go",
         "internal/aws/catalog/iot_defender.go",
         "internal/aws/catalog/iot_defender_detect.go",
+        "internal/aws/catalog/iot_data.go",
         "internal/aws/catalog/iot_defender_test.go",
+        "internal/aws/catalog/iot_mqtt.go",
+        "internal/aws/catalog/models/iot-data.json",
+        "internal/server/iot_mqtt_test.go",
+        "test/e2e/catalog_fixtures/iot-data.json",
         "internal/server/operator_control.go",
         "internal/aws/catalog/services_edge.go",
         "internal/aws/catalog/engine.go",

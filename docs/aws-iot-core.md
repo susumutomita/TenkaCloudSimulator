@@ -1,10 +1,10 @@
-# AWS IoT Core certificates, policies and things
+# AWS IoT Core certificates, policies, things and messages
 
-This page covers the part of AWS IoT Core (issue #153) that the simulator serves natively: X.509 client certificates, the policies attached to them and the things they are attached to. Each team runs its own process, SQLite database and token authority. All operations use the AWS IoT REST JSON protocol of the pinned botocore 1.41.6 model, signed for service `iot`. Certificates, attachments, things and policies belong to the Region the request is signed for and are invisible from other Regions.
+This page covers the part of AWS IoT Core (issue #153) that the simulator serves natively: X.509 client certificates, the policies attached to them, the things they are attached to, and [messages](#messages) between MQTT clients and the SDK. Each team runs its own process, SQLite database and token authority. The certificate operations use the AWS IoT REST JSON protocol of the pinned botocore 1.41.6 model, signed for service `iot`; the message operations belong to its `iot-data` model, signed for `iotdata`. Certificates, attachments, things and policies belong to the Region the request is signed for and are invisible from other Regions.
 
 ## What is not served
 
-The simulator has no AWS IoT data plane and no MQTT endpoint. `iot-data` (Publish, retained messages, device shadows) is not a catalog model, so no device can connect, publish or subscribe, no IoT policy ever authorizes a device, and no topic exists. [Device Defender audits](aws-iot-device-defender.md) read the stored certificates and policies. This is why issue #153, whose minimal scope includes topics and a local publish/subscribe chain, is only partly delivered. RegisterCertificate, RegisterCACertificate, CreateCertificateFromCsr, certificate transfers, CreatePolicyVersion, AttachPrincipalPolicy, ListThingPrincipalsV2, CreateTopicRule and the other unbound AWS IoT operations answer HTTP 501 `UnknownOperationException`.
+No device connects with a certificate: the simulator accepts no TLS client certificate, so a registered certificate cannot open a connection, whatever its status, and an AWS IoT policy attached to it never authorizes one. MQTT clients sign in with IAM credentials and IAM policies decide what they may do. Registering a certificate and attaching policies and things on one side, and publishing and subscribing on the other, are therefore two separate features here, not one chain. [Device Defender audits](aws-iot-device-defender.md) read the stored certificates and policies. The rules engine and device shadows do not exist. RegisterCertificate, RegisterCACertificate, CreateCertificateFromCsr, certificate transfers, CreatePolicyVersion, AttachPrincipalPolicy, ListThingPrincipalsV2, CreateTopicRule and the other unbound AWS IoT operations answer HTTP 501 `UnknownOperationException`.
 
 ## Operations
 
@@ -19,6 +19,54 @@ The simulator has no AWS IoT data plane and no MQTT endpoint. `iot-data` (Publis
 | AttachThingPrincipal, DetachThingPrincipal, ListThingPrincipals, ListPrincipalThings | Principals are certificate ARNs only. A thing is identified by its name, never by its generated ID. `thingPrincipalType` defaults to `NON_EXCLUSIVE_THING` (the API reference states no default; a simulator choice) and attaching the same pair again replaces the type. The "exclusive thing" page says a certificate associated with an exclusive thing can only be associated with other things after it is detached; the simulator refuses such an attach, and an exclusive attach of a certificate that other things hold, with `InvalidRequestException` (the page names no error). Detaching a principal that is not attached succeeds. DeleteThing of a thing that still has principals answers `InvalidRequestException`: the API reference does not say what AWS does, and the simulator refuses so that no attachment disappears silently. | [API_AttachThingPrincipal](https://docs.aws.amazon.com/iot/latest/apireference/API_AttachThingPrincipal.html), [Exclusive things](https://docs.aws.amazon.com/iot/latest/developerguide/exclusive-thing.html) |
 
 The thing, attachment and target lists return 25 entries per page when no page size is sent (a simulator choice) with tokens bound to the operation, Region and target. Simulator budgets, which are not AWS quotas: 10000 certificates per Region, 32 MiB of certificate PEM per team and 10000 thing-principal attachments per Region; beyond them the write answers `InvalidRequestException` and stores nothing. The quotas page lists no per-Region certificate count and no limit on things per certificate.
+
+## Messages
+
+A message comes from the `Publish` operation or an MQTT client and reaches every MQTT client of the same Region whose topic filter matches. Nothing leaves the process and no other port opens.
+
+| Operation | Local behaviour | IAM action and resource |
+| --- | --- | --- |
+| [Publish](https://docs.aws.amazon.com/iot/latest/apireference/API_iotdata_Publish.html) | `POST /topics/{topic}` with the topic URL-encoded, `qos` 0 or 1 and `retain`. It does not wait for subscribers. The MQTT 5 members (`contentType`, `correlationData`, `messageExpiry`, `payloadFormatIndicator`, `responseTopic`, `userProperties`) answer `InvalidRequestException`. | `iot:Publish`, and with `retain` also `iot:RetainPublish`, on `topic/<topic>` |
+| [GetRetainedMessage](https://docs.aws.amazon.com/iot/latest/apireference/API_iotdata_GetRetainedMessage.html) | Returns the message of one topic. | `iot:GetRetainedMessage` on `topic/<topic>` |
+| [ListRetainedMessages](https://docs.aws.amazon.com/iot/latest/apireference/API_iotdata_ListRetainedMessages.html) | Lists topics without payloads in the order they were first retained, 25 per page by default (simulator choices). | `iot:ListRetainedMessages` on `*` |
+| MQTT 3.1.1 at `/mqtt` ([protocols](https://docs.aws.amazon.com/iot/latest/developerguide/protocols.html), [MQTT](https://docs.aws.amazon.com/iot/latest/developerguide/mqtt.html)) | A WebSocket with the subprotocol `mqtt` on the simulator's own address: CONNECT, PUBLISH, SUBSCRIBE, UNSUBSCRIBE, PINGREQ, DISCONNECT and a Will. | [Policy actions](https://docs.aws.amazon.com/iot/latest/developerguide/iot-policy-actions.html): `iot:Connect` on `client/<client ID>`, `iot:Subscribe` on `topicfilter/<filter>`, `iot:Publish` and `iot:RetainPublish` as above, and `iot:Receive` on `topic/<topic>` at every delivery |
+
+### Connect a client
+
+Presign `ws://127.0.0.1:<port>/mqtt` (`wss` when the simulator serves HTTPS) with Signature Version 4: a `GET` of `/mqtt` for the service `iotdevicegateway`, with `host`, including the port, as the only signed header. Append `X-Amz-Security-Token` after signing, [as AWS documents](https://docs.aws.amazon.com/iot/latest/developerguide/iam-users-groups-roles.html). The access keys are those of `sts:AssumeRole` of the simulator, or `TCSIMOPERATOR` with the operator token as the secret. Their signature is verified, and a URL is valid for five minutes.
+
+```python
+from botocore.auth import SigV4QueryAuth
+from botocore.awsrequest import AWSRequest
+from botocore.credentials import Credentials
+import paho.mqtt.client as mqtt
+
+keys = sts.assume_role(RoleArn=role, RoleSessionName="sensor")["Credentials"]
+request = AWSRequest("GET", "http://127.0.0.1:4566/mqtt")
+SigV4QueryAuth(Credentials(keys["AccessKeyId"], keys["SecretAccessKey"]), "iotdevicegateway", "us-east-1", expires=300).add_auth(request)
+query = request.url.split("?", 1)[1] + "&X-Amz-Security-Token=" + keys["SessionToken"]
+
+client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, "sensor-1", transport="websockets")
+client.ws_set_options(path="/mqtt?" + query)
+client.connect("127.0.0.1", 4566)
+```
+
+A client that can send a header may use the local access token instead: any other `TCSIM…` access key in the URL is a dummy whose signature is not verified, and `X-Simulator-Token` names the identity, as for the other services. A page in a browser must have the simulator's own origin, because the simulator refuses requests of other origins. A page that is signed in to the simulator sends the login cookie, and a URL that is signed by a role session or the operator is refused with it; use a dummy key there.
+
+The credential is checked again for every packet and delivery, so an expired token or session, or a changed role, ends or limits a connection that is already open.
+
+### Rules and limits
+
+- Topic names and filters hold at most 256 bytes of UTF-8 and 7 forward slashes, and a payload 128 KB. `+` stands for one level and `#` for the last ones; `sensor/#` matches `sensor/` and `sensor/a` but not `sensor`, [as AWS documents](https://docs.aws.amazon.com/iot/latest/developerguide/topics.html). Topics that begin with `$` are refused.
+- A connection takes 50 subscriptions, 8 per SUBSCRIBE, and 100 QoS 1 messages that it has not acknowledged. The keep-alive is 30 to 1200 seconds, a client ID has 1 to 128 bytes, and a WebSocket lasts at most 24 hours. A second connection with the same client ID ends the first. These are [documented quotas](https://docs.aws.amazon.com/general/latest/gr/iot-core.html).
+- Simulator choices: 100 connections per team, of which 25 per identity may wait for their CONNECT, 1000 retained messages per Region and 32 MiB of their payloads. For a client that reads slowly 100 messages or 1 MiB wait. Beyond them it misses QoS 0 messages, and a QoS 1 message ends its connection; no publisher and no other client waits for it. A message that matches several subscriptions of a client is sent once.
+- A retained message is stored and survives a restart. It is sent for a filter that equals its topic, not for one with a wildcard, and an empty retained message deletes it, as AWS documents. Connections, subscriptions and undelivered messages end with the process.
+- A denied client gets CONNACK 5, and a denied, invalid or QoS 2 subscription SUBACK `0x80`. A denied or invalid message, or one with QoS 2, closes the connection without PUBACK, and the WebSocket close frame carries the reason. A message the client may not receive is skipped. How AWS reports these cases is documented only in part; the choices are the simulator's.
+- A Will needs the permissions of a publisher when the client connects and again when it is published. It is published when the connection ends without DISCONNECT, except when the simulator stops or the credentials are no longer valid. A client that takes over a client ID gets its CONNACK only after the Will of the former connection, so that it can publish the present state.
+
+Not served: X.509 client certificates and MQTT over TLS on its own port, custom authorizers, Amazon Cognito identities, MQTT 5, persistent sessions (`cleanSession` 0 is refused), QoS 2, redelivery of messages that were not acknowledged, shared subscriptions, lifecycle events, DeleteConnection, the rules engine (Basic Ingest) and device shadows. The operations among them answer HTTP 501.
+
+`internal/server/iot_mqtt_test.go` runs a signed client, the Publish operation and a participant's client against one server. `test/e2e/catalog_fixtures/iot-data.json` covers the three operations with boto3.
 
 ## Known differences outside this change
 

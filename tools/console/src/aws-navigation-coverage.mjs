@@ -59,6 +59,8 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('opensearch', 'Amazon OpenSearch Service', 'analytics', model('opensearch', 'ListDomainNames'), model('opensearchserverless', 'ListCollections')),
   // https://docs.aws.amazon.com/redshift/latest/mgmt/data-api.html
   product('redshift', 'Amazon Redshift', 'analytics', model('redshift', 'DescribeClusters'), model('redshift-data', 'ListStatements'), model('redshift-serverless', 'ListWorkgroups')),
+  // https://docs.aws.amazon.com/iot/latest/developerguide/mqtt.html
+  product('iot-core', 'AWS IoT Core', 'iot', model('iot-data', 'ListRetainedMessages')),
   // https://docs.aws.amazon.com/iot/latest/developerguide/jobs-http-device-api.html
   product('iot-device-management', 'AWS IoT Device Management', 'iot', model('iot-jobs-data', 'GetPendingJobExecutions')),
 
