@@ -546,10 +546,40 @@ func TestNFSClientsKeepWhatS3Has(t *testing.T) {
 	send(0, "host", 1, 901, 12, root, "file") // the reply to the first, and the new file stays
 	send(20, "host", 1, 901, 13, root, "file")
 	first = send(0, "host", 1, 902, 12, root, "file")
-	first.create(root, "file", 0o644)
+	first.write(first.create(root, "file", 0o644), "x", fileSync)
 	first.Close()
 	send(0, "host", 1, 902, 12, root, "file") // its client went on, so this is another call
 	c.want(2, 3, root, "file")
+
+	// So does a client that writes to the file. The size of both calls is 0.
+	file := c.create(root, "file", 0o666)
+	for procedure, args := range map[int][]any{8: {root, "file", 0, 0, 0, 0, 1, uint64(0), 0, 0}, 2: {file, 0, 0, 0, 1, uint64(0), 0, 0, 0}} {
+		for _, text := range []string{"first and long", "second"} {
+			first = send(0, "host", 1, 903, procedure, args...)
+			first.write(file, text, fileSync)
+			first.Close()
+			if got := h.s3("GET", "/team-files/in/file", "", 200); got != text {
+				t.Fatal(procedure, got)
+			}
+		}
+	}
+
+	// An equal call waits for the end of the first connection. It does not hold
+	// up others, and what they change meanwhile counts.
+	c.want(0, 12, root, "lock")
+	first, second, reply := send(0, "host", 1, 904, 8, lock...), h.nfs(arn), make(chan int)
+	second.uid, second.xid = 1, 903
+	go func() {
+		status, _ := second.call(nfsProgram, 8, lock...)
+		reply <- status
+	}()
+	time.Sleep(100 * time.Millisecond)
+	first.want(0, 12, root, "lock")
+	first.Close()
+	if status := <-reply; status != 0 {
+		t.Fatal("the second CREATE did not wait, or the REMOVE waited for it", status)
+	}
+	c.lookup(root, "lock")
 
 	// Moving the last file out of a directory keeps the directory.
 	implied := c.lookup(root, "implied")

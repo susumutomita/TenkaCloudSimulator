@@ -830,7 +830,8 @@ type nfsReplied struct {
 	call  string          // the ID, the procedure, the user and the arguments
 	by    context.Context // of the connection
 	at    time.Time
-	reply []byte
+	reply string
+	read  bool // by the client, as what it did next shows
 }
 
 func (r *nfsReplies) add(replied nfsReplied) {
@@ -838,6 +839,17 @@ func (r *nfsReplies) add(replied nfsReplied) {
 	defer r.mu.Unlock()
 	r.last = append(r.last, replied)
 	r.last = slices.Delete(r.last, 0, max(len(r.last)-nfsReplayed, 0))
+}
+
+// wrote notes that a connection writes to a file. The client has then read the
+// replies to its calls that made or changed the file.
+func (r *nfsReplies) wrote(by context.Context, handle string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.last {
+		known := &r.last[i]
+		known.read = known.read || known.by == by && (strings.Contains(known.call, handle) || strings.Contains(known.reply, handle))
+	}
 }
 
 // find returns the reply to an equal call of another connection than by. IDs
@@ -850,7 +862,7 @@ func (r *nfsReplies) find(by context.Context, call, place string) (nfsReplied, b
 	changed := map[context.Context]bool{}
 	for _, known := range slices.Backward(r.last) {
 		if known.call == call {
-			return known, known.by != by && !changed[by] && !changed[known.by] && time.Since(known.at) < nfsReplay
+			return known, !known.read && known.by != by && !changed[by] && !changed[known.by] && time.Since(known.at) < nfsReplay
 		}
 		if strings.Contains(known.call, place) {
 			changed[known.by] = true
@@ -859,8 +871,8 @@ func (r *nfsReplies) find(by context.Context, call, place string) (nfsReplied, b
 	return nfsReplied{}, false
 }
 
-// nfsPlace is the start of the arguments of a call of nfsOnce: the file that
-// it changes, or the directory and the name.
+// nfsPlace is the start of the arguments of a call: the file that it changes,
+// or the directory and the name for a procedure of nfsOnce but SETATTR.
 func nfsPlace(procedure uint32, args []byte) string {
 	in := xdrIn{left: args}
 	in.bytes(64)
@@ -890,7 +902,7 @@ func (s *sgwSession) repeated(call, place string) []byte {
 	if !found || known.by.Err() == nil {
 		return nil
 	}
-	return slices.Clone(known.reply)
+	return []byte(known.reply)
 }
 
 // rpcCall reads one record, which can come in several fragments. keep declares
@@ -1051,10 +1063,12 @@ func (s *sgwSession) answer(record []byte, whole bool, signIn func()) []byte {
 					return reply
 				}
 				if status = run(); status == 0 {
-					s.client.e.cfg.StorageGatewayFiles.replies.add(nfsReplied{call, s.ctx, time.Now(), slices.Clone(out.data)})
+					s.client.e.cfg.StorageGatewayFiles.replies.add(nfsReplied{call: call, by: s.ctx, at: time.Now(), reply: string(out.data)})
 				}
 			default:
-				status = run()
+				if status = run(); procedure == 7 {
+					s.client.e.cfg.StorageGatewayFiles.replies.wrote(s.ctx, nfsPlace(2, args))
+				}
 			}
 		}
 		if status != 0 {

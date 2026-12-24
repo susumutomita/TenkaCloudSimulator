@@ -93,6 +93,16 @@ The simulator never stores uncommitted data over an object other than the one it
 - When another connection changes the file first, that change applies to the new object and ends the old data at once. The client that wrote it then gets no error, but its next WRITE or COMMIT returns another write verifier, which in NFS means that the server lost the data. A client that follows the protocol, such as the one of Linux, writes its data again, over what is there by then.
 - When S3 deleted the object, all of them fail with `NFS3ERR_STALE`.
 
+### Calls that a client sends again
+
+A client whose connection ended before the reply to a CREATE, MKDIR, REMOVE, RMDIR, RENAME or SETATTR sends the call again on a new connection. Within two minutes it gets the first reply, and the call does not run twice. The simulator remembers the last 1,000 successful calls, until it stops, and knows a call by its transaction ID, the machine name, the user and the arguments. An equal call is a new one, and runs, when
+
+- the first connection is still open after one second,
+- the first or the new connection made another of these calls for the same name (the old one of a RENAME, the file of a SETATTR) after the first call, or
+- the first connection wrote to the file after the first call.
+
+In any other case the simulator cannot tell a new call with an old ID from one that is sent again, so a client must not use an ID twice. If it does, the call answers with success and does nothing. Two programs that make the same lock file with the same ID, one after the other, then both succeed; and when a third program removed the lock in between, the second one gets a success and no lock exists.
+
 ### Differences from a gateway on AWS
 
 - There is no cache. A change made in S3 is visible to clients at once, while AWS needs RefreshCache or a cache refresh time. `CacheAttributes` is stored and has no effect.
@@ -103,7 +113,7 @@ The simulator never stores uncommitted data over an object other than the one it
 - The set-user-ID and set-group-ID bits are stored and have no effect.
 - Several clients that write one file at the same time overwrite each other, as on AWS.
 
-Limits: a file holds 8 MiB (`NFS3ERR_FBIG`), the limit of a local S3 object, a path 1,024 and a name 255 bytes (documented). The simulator's own limits are 256 KiB per READ and WRITE, 64 KiB per directory reply and 50,000 names per share. A full local S3 answers `NFS3ERR_NOSPC`, and so does a write when the clients of all local ports together keep 128 MiB in memory; what was written before stays. An operation that takes longer than two seconds is undone and answers `NFS3ERR_JUKEBOX`, after which a client tries again, and so does a READ that finds the memory full. A client whose connection ended before the reply to a CREATE, MKDIR, REMOVE, RMDIR, RENAME or SETATTR sends the call again on a new connection. Within two minutes it gets the first reply, and the call does not run twice; the simulator remembers the last 1,000 successful calls, until it stops. It knows the call by the transaction ID, the machine name, the user and the arguments, so a client must not use an ID twice: of two programs that make the same lock file with the same ID, one after the other, both would succeed. That cannot happen while the first connection is open, when the second call waits a second and then runs, or after either of the two connections changed the same name again. An object whose name cannot be a file name, such as one with an empty part or a control character, is not listed.
+Limits: a file holds 8 MiB (`NFS3ERR_FBIG`), the limit of a local S3 object, a path 1,024 and a name 255 bytes (documented). The simulator's own limits are 256 KiB per READ and WRITE, 64 KiB per directory reply and 50,000 names per share. A full local S3 answers `NFS3ERR_NOSPC`, and so does a write when the clients of all local ports together keep 128 MiB in memory; what was written before stays. An operation that takes longer than two seconds is undone and answers `NFS3ERR_JUKEBOX`, after which a client tries again, and so does a READ that finds the memory full. An object whose name cannot be a file name, such as one with an empty part or a control character, is not listed.
 
 ## Errors
 
