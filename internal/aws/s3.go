@@ -106,7 +106,7 @@ func fail(w http.ResponseWriter, r *http.Request, code, message string) {
 		status = 501
 	case "MethodNotAllowed":
 		status = 405
-	case "AccessDenied":
+	case "AccessDenied", "InvalidAccessKeyId", "RequestTimeTooSkewed", "SignatureDoesNotMatch":
 		status = 403
 	case "EntityTooLarge":
 		status = 413
@@ -247,12 +247,17 @@ func (g *Gateway) s3Decisions(r *http.Request, principal string, sdk bool) (func
 	return func(action, resource string) (string, error) { return decide(action, resource), nil }, nil
 }
 
-func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
+// s3ResponseHeaders come before any branch of an S3 request.
+func s3ResponseHeaders(w http.ResponseWriter) {
 	// Random: the event history keeps request IDs across restarts.
 	w.Header().Set("x-amz-request-id", rand.Text()[:16])
-	// Before any branch: saved bytes and names are never part of the console origin.
+	// Saved bytes and names are never part of the console origin.
 	w.Header().Set("Content-Security-Policy", s3ObjectPolicy)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+}
+
+func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
+	s3ResponseHeaders(w)
 	if a := r.Header.Get("Authorization"); a != "" {
 		_, credential, ok := strings.Cut(a, "Credential=")
 		key, _, _ := strings.Cut(credential, "/")

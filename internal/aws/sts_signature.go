@@ -35,7 +35,7 @@ func parseRequestSignature(r *http.Request, routes *ServiceRoutes) (sdkSignature
 }
 
 func parseScopedSignature(r *http.Request, routes *ServiceRoutes, emulatorRole bool) (sdkSignature, error) {
-	fail := func() (sdkSignature, error) { return sdkSignature{}, fmt.Errorf("invalid local SigV4 authentication") }
+	fail := func() (sdkSignature, error) { return sdkSignature{}, errSignedHeader }
 	if len(r.Header.Values("Authorization")) != 1 {
 		return fail()
 	}
@@ -133,7 +133,7 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 		var ok bool
 		query, ok = nativeSignedS3Request(r)
 		if !ok {
-			return fail()
+			return errS3Unserved
 		}
 	case lambdaREST:
 		// The REST method and path decide the operation; there is no target header.
@@ -183,8 +183,11 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 	}
 	stamp := r.Header.Get("X-Amz-Date")
 	date, err := time.Parse("20060102T150405Z", stamp)
-	if err != nil || date.Format("20060102") != s.date || date.Before(now.Add(-5*time.Minute)) || date.After(now.Add(5*time.Minute)) {
+	if err != nil || date.Format("20060102") != s.date {
 		return fail()
+	}
+	if date.Before(now.Add(-5*time.Minute)) || date.After(now.Add(5*time.Minute)) {
+		return errStaleSigned
 	}
 	names := strings.Split(s.headers, ";")
 	if len(names) < 2 || len(names) > 64 || !sort.StringsAreSorted(names) {

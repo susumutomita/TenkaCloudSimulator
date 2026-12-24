@@ -920,8 +920,7 @@ func (e *localEmulator) sendAs(ctx context.Context, as signer, s sdkSignature, m
 	}
 	endpoint := url.URL{Scheme: "https", Host: e.host, Path: path, RawQuery: query}
 	if s.service == "s3" {
-		// Amazon S3 signs a path in which every reserved character is escaped.
-		endpoint.RawPath = strings.NewReplacer("%2F", "/", "+", "%20").Replace(url.QueryEscape(path))
+		endpoint.RawPath = s3SignedPath(path)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, endpoint.String(), bytes.NewReader(body))
 	if err != nil {
