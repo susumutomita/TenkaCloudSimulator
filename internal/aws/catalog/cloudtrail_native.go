@@ -64,6 +64,16 @@ func NoteParameter(w http.ResponseWriter, name string, value any) {
 	}
 }
 
+// NoteResource names the one resource that an audited native call has changed.
+// It replaces what a lookup before the call found, because another request may
+// have created or deleted that resource in between. It does nothing for a
+// request that is not audited.
+func NoteResource(w http.ResponseWriter, kind, name string) {
+	if a, ok := w.(*nativeAuditWriter); ok {
+		a.call.Resources = []NativeResource{{Type: kind, Name: name}}
+	}
+}
+
 // MaxBytesReader is http.MaxBytesReader for a handler whose request may be
 // audited. The original writer has to see a body that is too large, because it
 // then closes the connection.

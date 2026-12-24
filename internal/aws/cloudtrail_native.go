@@ -75,6 +75,21 @@ func (g *Gateway) auditAccessKeyStatus(r *http.Request, in url.Values) catalog.N
 	return call
 }
 
+// auditParameter describes PutParameter. The value and the description are free
+// text that the caller chose, so neither is recorded.
+func (g *Gateway) auditParameter(r *http.Request, region string, input ssmRequest) catalog.NativeCall {
+	call := catalog.NativeCall{Source: "ssm.amazonaws.com", Name: "PutParameter", Region: region, Parameters: map[string]any{}}
+	audited(r, g.Parameters.db, &call, "name", cloudControlParameterType,
+		"SELECT name FROM aws_ssm_parameters WHERE region=? AND name=?", region, input.Name)
+	if input.Type == "String" || input.Type == "StringList" || input.Type == "SecureString" {
+		call.Parameters["type"] = input.Type
+	}
+	if input.Overwrite {
+		call.Parameters["overwrite"] = true
+	}
+	return call
+}
+
 // auditPublicAccess describes a change of the public access block of a bucket.
 // CloudTrail names these calls differently from the API, and logs no object
 // request in the event history.
