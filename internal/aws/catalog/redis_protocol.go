@@ -38,7 +38,7 @@ type (
 	redisMap    []any // keys and values in turn
 	redisSet    []any
 	redisNone   struct{} // the null array
-	redisRaw    []byte   // written already
+	redisRaw    [][]byte // written already
 	redisScores struct { // members with their scores
 		members [][]byte
 		scores  []float64
@@ -103,7 +103,9 @@ func (w *redisWriter) reply(v any) {
 		_, _ = w.Write(v)
 		line("", "")
 	case redisRaw:
-		_, _ = w.Write(v)
+		for _, part := range v {
+			_, _ = w.Write(part)
+		}
 	case []any:
 		list('*', len(v), v)
 	case redisSet:
@@ -261,14 +263,14 @@ func (s *redisSession) answer(args [][]byte) any {
 	case command.direct != nil:
 		return command.direct(s, args)
 	case !s.multi:
-		return s.transact(func(t *redisTx) { t.answer(t.run(args)) })
+		return s.transact(func(t *redisTx) { t.writer.reply(t.run(args)) })
 	}
 	kept := s.kept
 	for _, arg := range args {
 		kept += len(arg) + redisPerItem
 	}
 	if len(s.queued) == redisMaxQueued || kept > redisMaxKept || !s.c.holds(kept) {
-		return refuse(redisError("ERR The simulator queues at most 1000 commands and 4 MB."))
+		return refuse(redisError(fmt.Sprintf("ERR The simulator queues at most 1000 commands and 4 MB, and %d MB for all connections together.", portMaxHeld>>20)))
 	}
 	if refusal := s.permits(args); refusal != nil {
 		return refuse(refusal)
@@ -294,20 +296,20 @@ func (s *redisSession) transact(run func(*redisTx)) any {
 		return refusal
 	}
 	db := s.db
-	var written bytes.Buffer
+	var replies redisReplies
 	err := s.c.owned(s.cache, func(tx *sql.Tx, cache row) error {
 		access, err := s.user.access(tx, cache)
 		if err != nil {
 			return err
 		}
-		t := &redisTx{redisSession: s, tx: tx, now: s.c.e.cfg.Now().UnixMilli(), access: access,
-			written: &written, writer: &redisWriter{Writer: bufio.NewWriter(&written), resp3: s.out.resp3}}
-		run(t)
-		_ = t.writer.Flush() // the head of an EXEC without commands
-		return t.err
+		replies.t = &redisTx{redisSession: s, tx: tx, now: s.c.e.cfg.Now().UnixMilli(), access: access,
+			writer: &redisWriter{Writer: bufio.NewWriter(&replies), resp3: s.out.resp3}}
+		run(replies.t)
+		_ = replies.t.writer.Flush()
+		return replies.t.err
 	})
 	if err == nil {
-		return redisRaw(written.Bytes())
+		return replies.parts
 	}
 	s.db = db
 	switch {
@@ -328,14 +330,25 @@ var (
 	errRedisReply = fmt.Errorf("%w replies with at most %d MB, and the replies that clients have not read with at most %d MB", errRedisLimit, redisMaxReply>>20, portMaxHeld>>20)
 )
 
-// answer writes a reply. All replies of a transaction have to fit before
-// anything is committed, so that a client never gets half an answer.
-func (t *redisTx) answer(v any) {
-	t.writer.reply(v)
-	_ = t.writer.Flush()
-	if n := t.written.Len(); n > redisMaxReply || !t.c.holds(t.kept+n) {
-		t.fail(errRedisReply)
+// redisReplies is where the writer of a transaction writes to. All replies have
+// to fit before anything is committed, so that a client never gets half an
+// answer; one that grows too large or takes too long undoes the transaction.
+type redisReplies struct {
+	t     *redisTx
+	parts redisRaw
+	size  int
+}
+
+func (w *redisReplies) Write(p []byte) (int, error) {
+	w.size += len(p)
+	if w.size > redisMaxReply || !w.t.c.holds(w.t.kept+w.size) {
+		w.t.fail(errRedisReply)
 	}
+	if w.t.over() {
+		return 0, w.t.err
+	}
+	w.parts = append(w.parts, bytes.Clone(p))
+	return len(p), nil
 }
 
 // refuses returns the error of a command that the user or the cluster mode
@@ -520,7 +533,7 @@ func redisExec(s *redisSession, args [][]byte) any {
 	s.multi = false
 	return s.transact(func(t *redisTx) {
 		if refusal, refused := t.refuses(args).(redisError); refused {
-			t.answer("EXECABORT Transaction discarded because of: " + refusal)
+			t.writer.reply("EXECABORT Transaction discarded because of: " + refusal)
 			return
 		}
 		changed := s.touched.Load()
@@ -528,7 +541,7 @@ func redisExec(s *redisSession, args [][]byte) any {
 			changed = changed || existed && t.look(key) == nil // it expired
 		}
 		if changed {
-			t.answer(redisNone{})
+			t.writer.reply(redisNone{})
 			return
 		}
 		t.writer.head('*', len(s.queued))
@@ -536,7 +549,7 @@ func redisExec(s *redisSession, args [][]byte) any {
 			if t.over() {
 				return
 			}
-			t.answer(t.run(queued))
+			t.writer.reply(t.run(queued))
 		}
 	})
 }
