@@ -6088,7 +6088,7 @@
         "TokenBoundary",
         "UnknownNeverStatic"
       ],
-      "limits": "Original finite admission contract only. Host/origin and authentication results are trusted inputs from existing middleware; no token, browser session, DNS, URL decoding, HTTP parser, ServeMux canonicalization, filesystem, SQLite, rendering, JavaScript, or Chrome feature proof. Exact HTTP composition and negative path cases are separate Go tests. Only fixed static product assets are public; no service credentials or exercise state are represented.",
+      "limits": "Original finite admission contract only. Host/origin and authentication results are trusted inputs from existing middleware; no token, browser session, DNS, URL decoding, HTTP parser, ServeMux canonicalization, filesystem, SQLite, rendering, JavaScript, or Chrome feature proof. Exact HTTP composition and negative path cases are separate Go tests. Of the modeled paths only the fixed static product assets are public. The same middleware also admits one path that this model does not contain: a GET or HEAD of an AWS Artifact document URL, which carries its own signed credential; a Go test through the real routes covers it. No service credentials or exercise state are represented.",
       "source_scope": [
         "internal/server/landing.go",
         "internal/server/access.go",
@@ -59080,10 +59080,12 @@
         "DetailNeedsAllow",
         "HeldVersionOnly"
       ],
-      "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation.",
+      "limits": "The finite model checks that pages return no record twice and, once a list ends, every record once; that a page token continues only for the file content it was issued for; that under the same pair of policy decisions a caller who does not get the metadata is answered alike for a held report and for one that is not held; that metadata is returned only when the ARN of the held version is allowed; and that it is returned only for the held version. The two decisions are inputs: the model does not evaluate policy statements or resource patterns against ARNs, so it cannot show which statement matches which ARN; the native test with pattern policies does that. It abstracts the HTTP wire, the file validation, the customer agreement list (which shares the paging code), the account setting, the term tokens and document URLs of GetTermForReport and GetReport, and the console, which native tests, the SDK fixture and the console unit test exercise, and it does not prove the Go implementation.",
       "source_scope": [
         "internal/aws/catalog/artifact_documents.go",
         "internal/aws/catalog/artifact_documents_test.go",
+        "internal/aws/catalog/artifact_downloads.go",
+        "internal/aws/catalog/artifact_downloads_test.go",
         "internal/aws/catalog/services_ops2.go",
         "internal/aws/catalog/services_ops2_test.go",
         "internal/aws/catalog/models/artifact.json",

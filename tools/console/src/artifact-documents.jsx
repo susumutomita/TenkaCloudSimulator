@@ -73,8 +73,8 @@ export default function ArtifactDocuments({request}) {
   }
   const paged = {...reports, next: () => turnPage(reports.next), previous: () => turnPage(reports.previous), refresh: () => turnPage(reports.refresh)};
   return <SpaceBetween size="m">
-    <Alert type="info">{t('Reports and customer agreements come only from the JSON file the operator named with --artifact-documents-file. Every record is operator-supplied synthetic data, not an AWS compliance report or an agreement with AWS. Report documents and terms cannot be downloaded: GetTermForReport and GetReport return HTTP 501.',
-      'レポートとカスタマー契約は、運用者が --artifact-documents-file で指定した JSON ファイルだけから読み込まれます。すべて運用者が用意した合成データであり、AWS のコンプライアンスレポートや AWS との契約ではありません。レポート本文と条項はダウンロードできません。GetTermForReport と GetReport は HTTP 501 を返します。')}</Alert>
+    <Alert type="info">{t('Reports and customer agreements come only from the JSON file the operator named with --artifact-documents-file. Every record is operator-supplied synthetic data, not an AWS compliance report or an agreement with AWS. Terms and report documents exist only when that file supplies them: GetTermForReport returns a term token and a local URL of the terms, and GetReport takes that token and returns a local URL of the report document.',
+      'レポートとカスタマー契約は、運用者が --artifact-documents-file で指定した JSON ファイルだけから読み込まれます。すべて運用者が用意した合成データであり、AWS のコンプライアンスレポートや AWS との契約ではありません。条項とレポート本文は、そのファイルに含まれる場合だけ取得できます。GetTermForReport は条項トークンと条項のローカル URL を、GetReport はそのトークンを受け取ってレポート本文のローカル URL を返します。')}</Alert>
     <Container header={<Header variant="h2" actions={<Pager list={paged} t={t}/>}>{t('Reports', 'レポート')}</Header>}>
       <SpaceBetween size="m">
         {reports.error && <Alert type="error" header={t('The report list could not be loaded', 'レポート一覧を読み込めませんでした')}>{reports.error}</Alert>}
