@@ -30,9 +30,14 @@ type Resource struct {
 
 var ErrDenied = errors.New("GCP Storage permission denied")
 
+// ErrAbsent refuses an operation on a bucket that does not exist, for an actor
+// who may learn that: the owner of a configured project.
+var ErrAbsent = errors.New("GCP Storage bucket does not exist")
+
 // AuthorizeTx MUST NOT commit/rollback tx, do external I/O, or start a second
 // transaction. Read the provider's trusted policy snapshot using this same tx.
-// Return ErrDenied for refusal; other errors become generic infrastructure 500.
+// Return ErrDenied or ErrAbsent for refusal; other errors become generic
+// infrastructure 500.
 type AuthorizeTx func(context.Context, *sql.Tx, Actor, string, Resource) error
 
 type Project struct{ ID, Number string }
@@ -63,7 +68,10 @@ func (e *apiError) Error() string  { return e.message }
 func invalid(message string) error { return &apiError{400, "invalid", message} }
 func absent() error                { return &apiError{404, "notFound", "The requested resource was not found."} }
 func conditionFailed() error {
-	return &apiError{412, "conditionNotMet", "The generation precondition was not met."}
+	return &apiError{412, "conditionNotMet", "At least one of the generation or metageneration preconditions was not met."}
+}
+func unserved(what string) error {
+	return &apiError{501, "notImplemented", "The simulator does not serve " + what + "."}
 }
 func quotaExceeded() error {
 	return &apiError{429, "rateLimitExceeded", "The local Storage state budget is exhausted."}
@@ -112,9 +120,19 @@ func newStore(db *sql.DB, cfg Config, initialize func(*sql.Tx) error) (*Store, e
 	_, err = tx.Exec(`CREATE TABLE IF NOT EXISTS gcp_storage_projects(environment TEXT NOT NULL,id TEXT NOT NULL,number TEXT NOT NULL,PRIMARY KEY(environment,id),UNIQUE(environment,number));
 CREATE TABLE IF NOT EXISTS gcp_storage_buckets(environment TEXT NOT NULL,name TEXT NOT NULL,project TEXT NOT NULL,location TEXT NOT NULL,created TEXT NOT NULL,PRIMARY KEY(environment,name),FOREIGN KEY(environment,project) REFERENCES gcp_storage_projects(environment,id) ON DELETE RESTRICT);
 CREATE TABLE IF NOT EXISTS gcp_storage_objects(environment TEXT NOT NULL,bucket TEXT NOT NULL,name TEXT NOT NULL,data BLOB NOT NULL,content_type TEXT NOT NULL,metadata TEXT NOT NULL,generation INTEGER NOT NULL CHECK(generation>0),crc32c TEXT NOT NULL,md5 TEXT NOT NULL,created TEXT NOT NULL,updated TEXT NOT NULL,PRIMARY KEY(environment,bucket,name),FOREIGN KEY(environment,bucket) REFERENCES gcp_storage_buckets(environment,name) ON DELETE RESTRICT);
-CREATE TABLE IF NOT EXISTS gcp_storage_sequence(environment TEXT PRIMARY KEY,next_generation INTEGER NOT NULL CHECK(next_generation>=0));`)
+CREATE TABLE IF NOT EXISTS gcp_storage_sequence(environment TEXT PRIMARY KEY,next_generation INTEGER NOT NULL CHECK(next_generation>=0));` + uploadTable)
 	if err != nil {
 		return nil, err
+	}
+	// Objects of older versions never had their metadata changed.
+	var known bool
+	if err = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM pragma_table_info('gcp_storage_objects') WHERE name='metageneration')").Scan(&known); err != nil {
+		return nil, err
+	}
+	if !known {
+		if _, err = tx.Exec("ALTER TABLE gcp_storage_objects ADD COLUMN metageneration INTEGER NOT NULL DEFAULT 1 CHECK(metageneration>0)"); err != nil {
+			return nil, err
+		}
 	}
 	for id, number := range s.projects {
 		if _, err = tx.Exec("INSERT INTO gcp_storage_projects(environment,id,number) VALUES(?,?,?) ON CONFLICT(environment,id) DO NOTHING", s.environment, id, number); err != nil {
@@ -200,7 +218,10 @@ func (s *Store) transaction(ctx context.Context, fn func(*sql.Tx, Actor) (any, e
 func (s *Store) permit(ctx context.Context, tx *sql.Tx, actor Actor, permission string, target Resource) error {
 	if err := s.authorize(ctx, tx, actor, permission, target); err != nil {
 		if errors.Is(err, ErrDenied) {
-			return &apiError{403, "forbidden", "The local provider policy denied this operation."}
+			return &apiError{403, "forbidden", "The selected identity does not have " + permission + " access. Permission '" + permission + "' denied on resource (or it may not exist)."}
+		}
+		if errors.Is(err, ErrAbsent) {
+			return absent()
 		}
 		return err
 	}

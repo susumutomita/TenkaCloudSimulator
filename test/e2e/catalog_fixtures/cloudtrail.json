@@ -14,7 +14,7 @@
   {"op": "get_trail_status", "args": {"Name": "${trail}"}, "expect": {"IsLogging": true}},
   {"op": "stop_logging", "args": {"Name": "${trail}"}},
   {"op": "start_logging", "args": {"Name": "missing-trail"}, "error": "TrailNotFoundException"},
-  {"op": "lookup_events", "args": {"LookupAttributes": [{"AttributeKey": "EventName", "AttributeValue": "StopLogging"}]}, "save": {"stopped": "Events[0].EventId"}, "expect": {"Events#count": 1, "Events[0].EventName": "StopLogging", "Events[0].EventSource": "cloudtrail.amazonaws.com", "Events[0].ReadOnly": "false"}},
+  {"op": "lookup_events", "args": {"LookupAttributes": [{"AttributeKey": "EventName", "AttributeValue": "StopLogging"}]}, "expect": {"Events#count": 1, "Events[0].EventName": "StopLogging", "Events[0].EventSource": "cloudtrail.amazonaws.com", "Events[0].ReadOnly": "false"}, "save": {"stopped": "Events[0].EventId"}},
   {"op": "lookup_events", "args": {"LookupAttributes": [{"AttributeKey": "ResourceType", "AttributeValue": "AWS::CloudTrail::Trail"}]}, "error": "InvalidLookupAttributesException"},
   {"op": "get_event_selectors", "args": {"TrailName": "fixture-trail"}, "error": "UnknownOperationException", "status": 501},
   {"op": "get_trail", "args": {"Name": "missing-trail"}, "error": "TrailNotFoundException"}

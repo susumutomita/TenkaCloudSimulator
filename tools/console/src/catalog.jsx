@@ -1331,6 +1331,8 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    {configPanel(service)&&<ConfigRecording key={region} region={region} request={request} t={t}/>}
    {service.model==='storagegateway'&&['ActivateGateway','ListGateways','DescribeGatewayInformation'].every(op=>service.operations.includes(op))&&
     <StorageGatewayPanel key={region} region={region} request={request} onPending={onPanelPending}/>}
+   {service.model==='controltower'&&['EnableControl','DisableControl','ListEnabledControls','ListControlOperations'].every(op=>service.operations.includes(op))&&
+    <ControlTower key={region} region={region} request={request} onPending={onPanelPending}/>}
    {service.model==='codeguruprofiler'&&['ListProfilingGroups','DescribeProfilingGroup','ListProfileTimes','GetProfile'].every(op=>service.operations.includes(op))&&
     <CodeGuruProfiles key={region} region={region} request={request}/>}
    {service.model==='iottwinmaker'&&['ListWorkspaces','ListEntities','GetEntity','ListComponentTypes'].every(op=>service.operations.includes(op))&&
@@ -1339,8 +1341,6 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
     <AccountProfile key={region} region={region} request={request} onPending={onPanelPending}/> :
     service.model==='savingsplans' && ['DescribeSavingsPlans','DescribeSavingsPlansOfferings','CreateSavingsPlan','ReturnSavingsPlan','DeleteQueuedSavingsPlan'].every(op=>service.operations.includes(op)) ?
     <SavingsPlans key="savingsplans" request={request} onPending={onPanelPending}/> :
-    service.model==='controltower' && ['EnableControl','DisableControl','ListEnabledControls','ListControlOperations'].every(op=>service.operations.includes(op)) ?
-    <ControlTower key={region} region={region} request={request} onPending={onPanelPending}/> :
     service.model==='health' && ['DescribeEvents','DescribeEventDetails','DescribeAffectedEntities'].every(op=>service.operations.includes(op)) ?
     <HealthEvents key="health" request={request}/> :
     service.model==='marketplace-catalog' && marketplaceOperations.every(op=>service.operations.includes(op)) ?

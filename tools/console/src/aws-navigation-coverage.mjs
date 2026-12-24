@@ -56,7 +56,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('managed-flink', 'Amazon Managed Service for Apache Flink', 'analytics', model('kinesisanalyticsv2', 'ListApplications')),
   // https://docs.aws.amazon.com/streams/latest/dev/updating-a-stream.html
   product('kinesis', 'Amazon Kinesis Data Streams', 'analytics', route('kinesis', kinesisStreamsRead), model('kinesis', 'ListStreams')),
-  product('opensearch', 'Amazon OpenSearch Service', 'analytics', model('opensearch', 'ListDomainNames')),
+  product('opensearch', 'Amazon OpenSearch Service', 'analytics', model('opensearch', 'ListDomainNames'), model('opensearchserverless', 'ListCollections')),
   // https://docs.aws.amazon.com/redshift/latest/mgmt/data-api.html
   product('redshift', 'Amazon Redshift', 'analytics', model('redshift', 'DescribeClusters'), model('redshift-data', 'ListStatements'), model('redshift-serverless', 'ListWorkgroups')),
   // https://docs.aws.amazon.com/iot/latest/developerguide/jobs-http-device-api.html

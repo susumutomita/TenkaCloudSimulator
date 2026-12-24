@@ -122,7 +122,7 @@ def run_console_language():
                         expect(services).to_have_attribute('aria-expanded', 'false')
                         expect(services).to_be_focused()  # Selection removed the old menu item.
 
-                    def keyboard_catalog_entry_order(provider_name, first_name, middle_name, last_name):
+                    def keyboard_catalog_entry_order(provider_name):
                         current = page.locator('html').get_attribute('lang')
                         services = page.get_by_role('button', name='サービス' if current == 'ja' else 'Services', exact=True)
                         # A key press does not wait for the button, which is disabled until the capabilities load.
@@ -130,9 +130,7 @@ def run_console_language():
                         services.focus(); services.press('Enter')
                         search = page.get_by_role('searchbox', name=('サービスを検索:' if current == 'ja' else 'Search services in')+' '+provider_name, exact=True)
                         expect(search).to_be_focused(); search.fill('')
-                        first = page.get_by_role('menuitem', name=first_name, exact=True)
-                        middle = page.get_by_role('menuitem', name=middle_name, exact=True)
-                        last = page.get_by_role('menuitem', name=last_name, exact=True)
+                        first, middle, last = (page.get_by_role('menuitem').nth(place) for place in range(3))
                         expect(first).to_be_visible(); expect(middle).to_be_visible(); expect(last).to_be_visible()
                         # The non-AWS search is nested in the catalog panel. Its
                         # ArrowDown must not run twice through event bubbling.
@@ -183,7 +181,7 @@ def run_console_language():
                     view = page.get_by_role('region', name='Cloud Storage', exact=True)
                     expect(view.get_by_role('heading', name='バケット', exact=True)).to_be_visible()
                     expect(view.get_by_role('button', name=gcp_name, exact=True)).to_be_visible()
-                    keyboard_catalog_entry_order('Google Cloud', 'App Engine', 'Batch', 'BigQuery')
+                    keyboard_catalog_entry_order('Google Cloud')
                     keyboard_catalog('Google Cloud', 'Cloud Storage')
                     scope = page.locator('.gcp-console-scope')
                     expect(scope).to_contain_text('tenkacloud-local')

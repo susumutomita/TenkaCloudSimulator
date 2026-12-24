@@ -302,23 +302,32 @@ func (b *binding) describe() Descriptor {
 		}
 		for i := range b.spec.Ops {
 			op := &b.spec.Ops[i]
+			for value, kind := range op.Kinds {
+				if kind == res.Kind {
+					// Clients of this kind always send the value that selects it.
+					one := *op
+					one.Resource, one.Fixed = kind, map[string]any{op.KindBy: value}
+					op = &one
+					break
+				}
+			}
 			if b.spec.Model == "budgets" && op.Resource == res.Kind && op.Handle != nil {
 				rd.Ops[op.Name] = b.describeOp(op, res, inputs)
 			}
 			if op.Resource == res.Kind && (op.Handle == nil || op.Described) {
 				od := b.describeOp(op, res, inputs)
+				if op.EveryParent && op.Kind == List {
+					// Clients list this kind without choosing a parent first.
+					rd.Parent = ""
+				}
 				if op.Kind == List && op.Names != "" {
 					od.Names = op.Names
 					rd.Ops["describe"] = od
 				}
 				// Clients list with the most useful official list: structures
 				// over plain identifiers, and never one that needs identifiers.
-				if existing, ok := rd.Ops[string(op.Kind)]; ok && op.Kind == List && listRank(b.spec, existing) >= listRank(b.spec, od) {
+				if existing, ok := rd.Ops[string(op.Kind)]; ok && op.Kind == List && !op.EveryParent && listRank(b.spec, existing) >= listRank(b.spec, od) {
 					continue
-				}
-				if op.Kind == List && op.EveryParent {
-					// Clients list this kind without choosing a parent first.
-					rd.Parent = ""
 				}
 				rd.Ops[string(op.Kind)] = od
 			}
@@ -343,7 +352,10 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 			member := input.Members[name]
 			shape := b.model.shape(member.Shape)
 			md := MemberDescriptor{Name: name, Location: member.Location, LocationName: member.LocationName, Type: shape.Type, Enum: shape.Enum, Min: shape.Min, Max: shape.Max, Pattern: shape.Pattern}
-			md.Required = name == op.Needs || slices.Contains(input.Required, name)
+			for _, required := range input.Required {
+				md.Required = md.Required || required == name
+			}
+			md.Required = md.Required || op.Kind == List && slices.Contains(op.Offer, name)
 			if shape.Type == "list" {
 				md.Element = b.model.shape(shape.Member.Shape).Type
 			}
@@ -370,7 +382,7 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 		for _, name := range output.sortedMembers() {
 			member := output.Members[name]
 			// A REST payload member is the whole body, not a wrapper key.
-			if (member.Shape == res.Shape || member.Shape == res.Summary) && output.Payload != name {
+			if (member.Shape == res.Shape || member.Shape == res.Summary || member.Shape == op.Element) && output.Payload != name {
 				od.Wrapper = member.wire(name)
 			}
 			if shape := b.model.shape(member.Shape); shape.Type == "list" && (shape.Member.Shape == res.Shape || shape.Member.Shape == res.Summary) {

@@ -184,11 +184,7 @@ func (g *Gateway) bucketTags(w http.ResponseWriter, r *http.Request, bucket stri
 			fail(w, r, "BadDigest", err.Error())
 			return
 		}
-		checksum := false
-		for _, name := range []string{"Content-MD5", "x-amz-checksum-sha1", "x-amz-checksum-sha256", "x-amz-checksum-crc32", "x-amz-checksum-crc32c"} {
-			checksum = checksum || r.Header.Get(name) != ""
-		}
-		if !checksum {
+		if !s3HasChecksum(r) {
 			fail(w, r, "InvalidRequest", "Provide a supported checksum for bucket tagging.")
 			return
 		}

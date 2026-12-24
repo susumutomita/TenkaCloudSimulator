@@ -117,9 +117,19 @@ type Op struct {
 	// ascends. The members SortBy, as CreationTime only, and SortOrder or Order,
 	// where the operation has them, need it.
 	Order string
-	// Element is the official list element of a List that describes its
-	// resource in a shape other than the Shape and Summary of the resource.
+	// Element is the official list element of a List, or the official output
+	// structure of a Create, Update or Delete, that describes the resource in a
+	// shape other than the Shape and Summary of the resource.
 	Element string
+	// KindBy names a required enumerated input member that tells the kind of the
+	// resource, for an official operation on several kinds whose names are apart
+	// (CreateSecurityPolicy type). Kinds gives the kind of each of its values and
+	// Resource is one of them.
+	KindBy string
+	Kinds  map[string]string
+	// Replay records the client token of an Update and answers a repeated
+	// request with the resource, before its concurrency token is compared.
+	Replay bool
 	// Children creates child resources from a list member of a create request.
 	Children *Children
 	// Described publishes a native Read or List handler in the console descriptors,
@@ -159,17 +169,15 @@ type Op struct {
 	Accept []string
 	// Offer lists the accepted input members that decide what a deletion does
 	// (for example whether it takes a final backup). The console asks for them
-	// when it deletes a resource that has a member of the same name.
+	// when it deletes a resource that has a member of the same name. For a list
+	// it names the member that the console asks for first, because the service
+	// refuses the list without one of several.
 	Offer []string
 	// Fixed names input members a client must always send with these values,
 	// because the bounded model serves only that selection (for example
 	// Bedrock ListInferenceProfiles typeEquals APPLICATION). Descriptors
 	// publish them so first-party clients send the same request as SDKs.
 	Fixed map[string]any
-	// Needs names a list input member that the official shape leaves optional
-	// although the service refuses a request without a selection. Descriptors
-	// publish it as required, so the console asks for it before it lists.
-	Needs string
 	// Names is a list input member of identifiers that must all exist, or a
 	// string member naming one; the list operation then returns exactly
 	// those resources in request order.

@@ -235,9 +235,6 @@ func TestDescriptorsNameEveryValueOfAList(t *testing.T) {
 					t.Errorf("%s %s: %s takes an ARN, but its parents are offered by %q", d.Model, r.Kind, list.Name, cmp.Or(p.ItemID, p.ItemName))
 				}
 			}
-			if d.Model == "directconnect" && r.Kind == directConnectAssociation && !slices.Equal(open(list), []string{"directConnectGatewayId"}) {
-				t.Errorf("the list of associations asks for %v", open(list))
-			}
 		}
 	}
 }
@@ -481,6 +478,37 @@ func TestDescriptorsPublishFixedListInputs(t *testing.T) {
 		}
 	}
 	t.Fatal("no inference profile descriptor")
+}
+
+// A console list opens without a value its service refuses to miss: it names no
+// parent when an official operation reaches every parent, and asks for a filter
+// that the service needs one of.
+func TestListDescriptorsAskForWhatTheServiceNeeds(t *testing.T) {
+	h := newHarness(t, codeGuruReviewer, directConnect, gameLiftStreams)
+	got := map[string]string{}
+	for _, d := range h.engine.Describe() {
+		for _, r := range d.Resources {
+			list := r.Ops["list"]
+			text := list.Name + " " + list.Parent
+			for _, m := range list.Members {
+				if m.Required {
+					text += " " + m.Name
+				}
+			}
+			got[d.Model+" "+r.Kind] = text
+			if r.Kind == "codeReview" && list.Fixed["Type"] != "RepositoryAnalysis" {
+				t.Error("the console does not name the type of the code reviews:", list.Fixed)
+			}
+		}
+	}
+	for kind, want := range map[string]string{
+		"gameliftstreams streamSession": "ListStreamSessionsByAccount ",
+		"directconnect association":     "DescribeDirectConnectGatewayAssociations  directConnectGatewayId",
+	} {
+		if got[kind] != want {
+			t.Errorf("%s lists with %q, want %q", kind, got[kind], want)
+		}
+	}
 }
 
 // Descriptors publish the simulator account and each service's account

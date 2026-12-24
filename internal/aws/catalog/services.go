@@ -6,7 +6,7 @@ func Services() []*Service {
 		// Developer tools and application services.
 		amplify, codeConnections, ecr, stepFunctions,
 		// Analytics.
-		athena, dataExchange, entityResolution, glue, kinesis, managedFlink, openSearch,
+		athena, dataExchange, entityResolution, glue, kinesis, managedFlink, openSearch, openSearchServerless,
 		// Application integration and messaging.
 		appFabric, eventBridge, eventBridgePipes, eventBridgeScheduler, eventBridgeSchemas, managedBlockchain, mwaa, pinpoint, sesV2, smsVoice, socialMessaging,
 		// Compute, containers and developer tools.

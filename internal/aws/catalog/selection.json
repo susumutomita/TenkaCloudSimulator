@@ -3460,6 +3460,26 @@
     "ListDomainNames",
     "UpdateIndex"
   ],
+  "opensearchserverless": [
+    "BatchGetCollection",
+    "CreateAccessPolicy",
+    "CreateCollection",
+    "CreateSecurityPolicy",
+    "DeleteAccessPolicy",
+    "DeleteCollection",
+    "DeleteSecurityPolicy",
+    "GetAccessPolicy",
+    "GetSecurityPolicy",
+    "ListAccessPolicies",
+    "ListCollections",
+    "ListSecurityPolicies",
+    "ListTagsForResource",
+    "TagResource",
+    "UntagResource",
+    "UpdateAccessPolicy",
+    "UpdateCollection",
+    "UpdateSecurityPolicy"
+  ],
   "organizations": [
     "AttachPolicy",
     "CreateAccount",

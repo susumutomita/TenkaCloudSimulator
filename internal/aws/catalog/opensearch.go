@@ -20,6 +20,12 @@ import (
 // so a domain created again under the same name starts empty and an endpoint
 // that names the earlier creation cannot reach it.
 //
+// A collection of Amazon OpenSearch Serverless keeps its indexes in the same
+// tables. domain_seq is then the creation sequence of the collection row: one
+// counter numbers the rows of every service and never repeats a value, so no
+// collection and no domain can have the same number and see each other's
+// indexes.
+//
 // Every index gets a key ix that is never used again (AUTOINCREMENT).
 // The source of a document is its last column, so reading the length or
 // version of every matching document never walks the overflow pages of the
@@ -46,6 +52,11 @@ BEGIN
 END;
 CREATE TRIGGER IF NOT EXISTS aws_opensearch_domain_removed AFTER DELETE ON aws_catalog_resources
 WHEN old.service='opensearch' AND old.kind='domain'
+BEGIN
+	DELETE FROM aws_opensearch_indexes WHERE region=old.region AND domain_seq=old.seq;
+END;
+CREATE TRIGGER IF NOT EXISTS aws_opensearch_collection_removed AFTER DELETE ON aws_catalog_resources
+WHEN old.service='opensearchserverless' AND old.kind='collection'
 BEGIN
 	DELETE FROM aws_opensearch_indexes WHERE region=old.region AND domain_seq=old.seq;
 END;`
@@ -290,9 +301,9 @@ func openSearchParseSchema(schema map[string]any, update bool) (openSearchMappin
 		case key == "settings" && update:
 			return out, invalid("Index settings cannot be updated; delete and recreate the index.")
 		case key == "settings":
-			return out, invalid("IndexSchema settings are not supported by the simulator: no shard, replica or analysis setting has an effect.")
+			return out, invalid("Index settings are not supported by the simulator: no shard, replica or analysis setting has an effect.")
 		default:
-			return out, invalid("IndexSchema member %s is not supported by the simulator; only mappings is.", strconv.Quote(key))
+			return out, invalid("Index member %s is not supported by the simulator; only mappings is.", strconv.Quote(key))
 		}
 	}
 	raw, present := schema["mappings"]
@@ -301,7 +312,7 @@ func openSearchParseSchema(schema map[string]any, update bool) (openSearchMappin
 	}
 	mappings, ok := raw.(map[string]any)
 	if !ok {
-		return out, invalid("IndexSchema mappings must be an object.")
+		return out, invalid("mappings must be an object.")
 	}
 	for key, value := range mappings {
 		switch key {
@@ -370,6 +381,52 @@ func openSearchLoadMapping(ctx context.Context, tx *sql.Tx, region string, seq i
 	return out, nil
 }
 
+var errOpenSearchIndexExists = errors.New("the index already exists")
+
+// openSearchStoreIndex creates an index of the domain or collection seq in
+// tx, or adds fields to a stored one. sql.ErrNoRows means the index to change
+// does not exist, errOpenSearchIndexExists that the new one does.
+func openSearchStoreIndex(ctx context.Context, tx *sql.Tx, region string, seq int64, index string, mapping openSearchMapping, update bool) error {
+	stored, err := openSearchLoadMapping(ctx, tx, region, seq, index)
+	switch {
+	case err != nil && (update || !errors.Is(err, sql.ErrNoRows)):
+		return err
+	case err == nil && !update:
+		return errOpenSearchIndexExists
+	case update:
+		for name, kind := range mapping.Fields {
+			if previous, mapped := stored.Fields[name]; mapped && previous != kind {
+				return invalid("Field %s is mapped as %s; the type of a mapped field cannot be changed.", name, previous)
+			}
+			stored.Fields[name] = kind
+		}
+		stored.Strict = stored.Strict || mapping.Strict
+		mapping = stored
+	default:
+		var count int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM aws_opensearch_indexes WHERE region=? AND domain_seq=?`, region, seq).Scan(&count); err != nil {
+			return err
+		}
+		if count >= openSearchMaxIndexes {
+			return invalid("A domain or collection holds at most %d indexes in the simulator.", openSearchMaxIndexes)
+		}
+	}
+	if len(mapping.Fields) > openSearchMaxFields {
+		return invalid("An index maps at most %d fields in the simulator.", openSearchMaxFields)
+	}
+	encoded, _ := json.Marshal(mapping) // a map of strings always encodes
+	_, err = tx.ExecContext(ctx, `INSERT INTO aws_opensearch_indexes(region,domain_seq,name,mappings) VALUES(?,?,?,?)
+		ON CONFLICT(region,domain_seq,name) DO UPDATE SET mappings=excluded.mappings`, region, seq, index, string(encoded))
+	return err
+}
+
+// openSearchDropIndex deletes an index row in tx; its documents and terms are
+// reclaimed after openSearchKick. sql.ErrNoRows means it does not exist.
+func openSearchDropIndex(ctx context.Context, tx *sql.Tx, region string, seq int64, index string) error {
+	var ix int64
+	return tx.QueryRowContext(ctx, `DELETE FROM aws_opensearch_indexes WHERE region=? AND domain_seq=? AND name=? RETURNING ix`, region, seq, index).Scan(&ix)
+}
+
 // openSearchIndexes serves CreateIndex, GetIndex, UpdateIndex and DeleteIndex.
 // Each is authorized on the domain ARN before anything is read.
 func openSearchIndexes(q *request) (map[string]any, error) {
@@ -389,64 +446,27 @@ func openSearchIndexes(q *request) (map[string]any, error) {
 	if err := q.authorize(openSearchDomainARN(q.region, q.e.cfg.Account, domain)); err != nil {
 		return nil, err
 	}
-	missing := openSearchMissing("The index %s does not exist in domain %s.", index, domain)
-	var out map[string]any
+	out := map[string]any{"Status": map[string]string{"CreateIndex": "CREATED", "UpdateIndex": "UPDATED", "DeleteIndex": "DELETED"}[q.op.Name]}
 	err := q.commit(func(tx *sql.Tx) error {
 		seq, err := openSearchDomainSeq(tx, q.region, domain)
 		if err != nil {
 			return err
 		}
-		stored, err := openSearchLoadMapping(q.ctx, tx, q.region, seq, index)
-		exists := err == nil
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
 		switch q.op.Name {
-		case "CreateIndex":
-			if exists {
-				return &fault{kind: "conflict", code: "ResourceAlreadyExistsException", message: "The index " + index + " already exists in domain " + domain + "."}
-			}
-			var count int
-			if err := tx.QueryRowContext(q.ctx, `SELECT count(*) FROM aws_opensearch_indexes WHERE region=? AND domain_seq=?`, q.region, seq).Scan(&count); err != nil {
-				return err
-			}
-			if count >= openSearchMaxIndexes {
-				return invalid("A domain holds at most %d indexes in the simulator.", openSearchMaxIndexes)
-			}
-			out = map[string]any{"Status": "CREATED"}
-		case "UpdateIndex":
-			if !exists {
-				return missing
-			}
-			for name, kind := range mapping.Fields {
-				if previous, mapped := stored.Fields[name]; mapped && previous != kind {
-					return invalid("Field %s is mapped as %s; the type of a mapped field cannot be changed.", name, previous)
-				}
-				stored.Fields[name] = kind
-			}
-			stored.Strict = stored.Strict || mapping.Strict
-			mapping = stored
-			out = map[string]any{"Status": "UPDATED"}
+		case "CreateIndex", "UpdateIndex":
+			err = openSearchStoreIndex(q.ctx, tx, q.region, seq, index, mapping, q.op.Name == "UpdateIndex")
 		case "DeleteIndex":
-			if !exists {
-				return missing
-			}
-			out = map[string]any{"Status": "DELETED"}
-			_, err := tx.ExecContext(q.ctx, `DELETE FROM aws_opensearch_indexes WHERE region=? AND domain_seq=? AND name=?`, q.region, seq, index)
-			return err
+			err = openSearchDropIndex(q.ctx, tx, q.region, seq, index)
 		default:
-			if !exists {
-				return missing
-			}
-			out = map[string]any{"IndexSchema": stored.schema()}
-			return nil
+			mapping, err = openSearchLoadMapping(q.ctx, tx, q.region, seq, index)
+			out = map[string]any{"IndexSchema": mapping.schema()}
 		}
-		if len(mapping.Fields) > openSearchMaxFields {
-			return invalid("An index maps at most %d fields in the simulator.", openSearchMaxFields)
+		if errors.Is(err, sql.ErrNoRows) {
+			return openSearchMissing("The index %s does not exist in domain %s.", index, domain)
 		}
-		encoded, _ := json.Marshal(mapping) // a map of strings always encodes
-		_, err = tx.ExecContext(q.ctx, `INSERT INTO aws_opensearch_indexes(region,domain_seq,name,mappings) VALUES(?,?,?,?)
-			ON CONFLICT(region,domain_seq,name) DO UPDATE SET mappings=excluded.mappings`, q.region, seq, index, string(encoded))
+		if errors.Is(err, errOpenSearchIndexExists) {
+			return &fault{kind: "conflict", code: "ResourceAlreadyExistsException", message: "The index " + index + " already exists in domain " + domain + "."}
+		}
 		return err
 	})
 	if err != nil {

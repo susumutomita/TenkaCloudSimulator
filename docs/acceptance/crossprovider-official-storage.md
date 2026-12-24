@@ -39,6 +39,7 @@ checks, not substitutes for the actual two-process runtime acceptance.
 | Client/transport | Dependency pin | Configuration |
 |---|---|---|
 | Google Cloud Storage | `google-cloud-storage==3.17.1` | Explicit project, endpoint, anonymous credentials and token header |
+| Google API client | `google-api-python-client==2.199.0` | Discovery document of the package with the local `rootUrl`, token header |
 | Google authentication | `google-auth==2.62.1` | Official `AuthorizedSession`; OAuth refresh disabled |
 | Azure Blob Storage | `azure-storage-blob==12.31.1` | Explicit account URL, anonymous credential, API version `2023-11-03` and token hook |
 | Azure core | `azure-core==1.41.0` | Normal SDK HTTP/error handling, retries disabled |
@@ -62,12 +63,17 @@ The server must return GCP's nested `error` object for a denied GCP request,
 allowing the official parser to expose the real 401. Parsing failures are never
 accepted as substitute authentication failures.
 
-GCP metadata/list requests use `projection='noAcl'`. Small
+The exact-name cases use `projection='noAcl'`. Small
 `upload_from_string` uses real multipart transfer, MD5 and generation conditions.
 Fresh `bucket.blob(name)` references select the live object; a loaded Blob can
 add a generation selector. Only the current generation is supported. Older
-history, resumable uploads, general ACL projections, and other SDK defaults are
-outside this acceptance.
+history is outside this acceptance.
+
+A separate bucket runs `google-cloud-storage` and `google-api-python-client` with
+their default settings: simple, multipart and resumable uploads, whole, ranged and
+chunked downloads, patch, copy, rewrite, rename and forced bucket deletion. One
+resumable upload starts before the restart of the processes and ends after it.
+Compose, IAM policies, `objects.update` and batch requests must return 501.
 
 Azure uploads use `ContentSettings` with body-derived MD5. Downloads retain
 `download_blob().readall()` and its real range requests. No Range header is

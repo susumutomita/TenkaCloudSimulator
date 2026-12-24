@@ -221,8 +221,8 @@ def run_crossprovider_console():
                     view.get_by_role('button', name='Delete', exact=True).click()
                     expect(view.get_by_role('button', name=bucket, exact=True)).to_have_count(0)
                     assert not json.loads(native(a,operator,'GET',GCP+'/b?project=tenkacloud-local')[0])['items'], 'Deleted bucket remains in actual project list'
-                    # Factory cannot infer project for a missing bucket; owner policy conceals it with403.
-                    native(a,operator,'GET',GCP+'/b/'+bucket,expected=403)
+                    # The owner learns that nobody holds the name; other identities get403.
+                    native(a,operator,'GET',GCP+'/b/'+bucket,expected=404)
 
                     owner.goto(a+'/_simulator/console/#/azure-blob')
                     azure_view = owner.locator('.azure-blob-view')

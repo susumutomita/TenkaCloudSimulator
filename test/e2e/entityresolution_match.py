@@ -154,8 +154,7 @@ def main():
                 expect(page.get_by_role('cell', name='r1', exact=True)).to_be_visible()
                 expect(page.get_by_role('cell', name='r2', exact=True)).to_be_visible()
                 # The jobs of the workflow, then a job started from the console.
-                # The cell that selects a row has the name of the row, too.
-                expect(page.get_by_role('cell', name=job, exact=True).filter(has_text=job)).to_be_visible()
+                expect(page.get_by_role('cell', name=job, exact=True)).to_be_visible()
                 expect(page.get_by_role('cell', name='FAILED', exact=True)).to_be_visible()
                 page.get_by_role('button', name='Start matching job', exact=True).click()
                 expect(page.get_by_text('has no policy that allows S3 access').first).to_be_visible()

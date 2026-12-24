@@ -312,6 +312,9 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   archive classes and restore remain unsupported.
   `GetObject` and `HeadObject` also accept `If-Match` lists without empty elements
   when a strong tag matches the selected version. Write conditions are unchanged.
+  An AWS SDK works with its default checksum settings: the checksum, user metadata
+  and system headers it sends are saved with the version. `CopyObject`,
+  `DeleteObjects` and `ListObjects` are available too.
 - Manage customer pricing plans, group real local Organizations accounts, and read synthetic monthly costs through [AWS Billing Conductor](docs/billing-conductor-pricing.md).
 - **Systems Manager documents:** [default-version metadata and version history](docs/ssm-documents.md).
   In the local console, Details reads saved metadata without loading the definition.
@@ -366,6 +369,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
 - **Local AI inference (opt-in):** [Bedrock Runtime InvokeModel/Converse through your own
   Ollama or an optional macOS Foundation Models helper](docs/bedrock-runtime.md). Off by default; no cloud fallback, streaming or tool use. Bedrock ListFoundationModels and GetFoundationModel expose the IDs and regional ARNs of explicitly mapped local aliases through the native SDK, console and API reference.
 - **Other clouds:** [Google Cloud Storage / Azure Blob Storage](docs/multicloud-storage.md),
+  [Cloud Storage with the official Python clients](docs/gcp-storage.md#official-clients),
   [Azure Blob console: download the selected revision](docs/azure-blob.md#download-from-the-console),
   [Azure Blob conditional and CRC64 read limits](docs/azure-blob.md#single-range-download-subset),
   [App Engine (Python 3.12 WSGI versions, traffic splits, firewall)](docs/gcp-appengine.md)
@@ -447,6 +451,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
 - **AWS Entity Resolution.** Workflow creation, updates and job starts require `iam:PassRole` on the workflow role. Schema mappings, rule-based matching workflows, matching jobs that read CSV Glue tables from the local S3 store with the workflow role and write CSV results, and deterministic local record matching through `GenerateMatchId`, `GetMatchId` and `BatchDeleteUniqueId`. [Entity Resolution](docs/aws-entityresolution.md)
 - **AWS Data Exchange.** The console and SDK import local S3 objects into owned data set revisions as assets, list and rename them, and export them to another local bucket; jobs complete when started. The embedded API reference reads and changes the same state. Each team keeps its own data. [Asset jobs](docs/aws-data-exchange.md)
 - **Amazon OpenSearch Service.** The SDK creates domains and manages indexes with text and keyword fields; the endpoint DescribeDomain returns stores, reads, deletes and searches JSON documents through a bounded subset of the OpenSearch REST API without relevance scoring. The console manages indexes and lists documents. Each team keeps its own domains and documents. [OpenSearch Service operations](docs/aws-opensearch.md)
+- **Amazon OpenSearch Serverless.** The SDK creates `SEARCH` collections and the encryption, network and data access policies that open them; the endpoint BatchGetCollection returns manages indexes and stores, reads, deletes and searches documents for a caller that both IAM and a data access policy allow. Other collection types, VPC endpoints, SAML and customer managed keys are refused. [OpenSearch Serverless operations](docs/aws-opensearch-serverless.md)
 - **Amazon Personalize.** Import interactions from a CSV object in local S3 with the job's service role, train the transparent Popularity-Count recipe (items ranked by distinct users), deploy a campaign and call `GetRecommendations`; every step completes locally and synchronously. [Amazon Personalize](docs/aws-personalize.md)
 - **Amazon Kendra.** The SDK and console add inline text documents to an index, search them with Query and Retrieve (lexical BM25 ranking with excerpts, highlights and passages, not Kendra's semantic ranking), check their status and delete them; indexes report their document statistics. Each team keeps its own indexes and documents. [Kendra operations](docs/aws-kendra.md)
 - **Amazon Q Business (part of the service).** The console and SDK ingest inline text documents into native indexes, list and delete them, and retrieve source-backed passages through native retrievers with attribute filters. Each team keeps its own applications and documents. Chat and conversations are refused, because no text generation model is available. [Amazon Q Business operations](docs/aws-qbusiness.md)

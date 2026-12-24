@@ -12,7 +12,7 @@ import unittest
 from jsonschema import ValidationError
 from openapi_json10 import validator
 from kms_reference_projection import project_before_kms_grants_and_deletion
-from route53_openapi import project_before_route53, project_before_route53_console
+from route53_openapi import project_before_route53, project_before_route53_console, project_before_storage_clients
 from cloudwatch_reference_projection import project_monitoring
 from iam_key_reference_projection import project_iam_key_metadata
 from s3_default_storage_reference_projection import project_before_s3_default_storage_class
@@ -20,7 +20,6 @@ from route53_ptr_reference import project_before_ptr
 from batch_reference_projection import project_batches
 from secret_reference_projection import project_secret_description
 from ssm_document_reference import project_before_ssm_document_versions
-from template_redrive_reference_projection import project_template_url_and_redrive_policy
 
 ROOT = Path(__file__).resolve().parents[2]
 COLLECTION = '/_simulator/providers/sakura/cloud/zone/{zone}/api/cloud/1.1/disk'
@@ -222,10 +221,22 @@ def project_sakura_server_list_only(spec):
     return spec
 
 
+def project_before_redrive_policy_and_template_url(spec):
+    """Check and remove the dead-letter queue attribute of SQS and the TemplateURL of CreateStack."""
+    schemas = spec['components']['schemas']
+    policy = schemas['SQSQueueConfiguration']['properties'].pop('RedrivePolicy', None)
+    assert digest(policy) == 'a3594569a428bc147449f4d3e72eeca8de44a0e31b042611075069c27552cb2f', 'SQS RedrivePolicy reference changed'
+    names = schemas['SQSGetQueueAttributesRequest']['properties']['AttributeNames']['items']['enum']
+    assert names.count('RedrivePolicy') == 1, 'SQS RedrivePolicy attribute name changed'
+    names.remove('RedrivePolicy')
+    form = spec['paths']['/']['post']['requestBody']['content']['application/x-www-form-urlencoded']['schema']['properties']
+    assert digest(form.pop('TemplateURL', None)) == 'a07ee3c5eb3a2b48e4af05c776ea132dc856de1e26bc9f93a75f069e831cfc36', 'CreateStack TemplateURL reference changed'
+
+
 def project_server_list(spec):
     spec = project_sakura_server_list_only(spec)
+    project_before_redrive_policy_and_template_url(spec)
     project_iam_key_metadata(spec)
-    project_template_url_and_redrive_policy(spec)
     project_before_s3_default_storage_class(spec, digest)
     project_before_kms_grants_and_deletion(spec, digest)
     project_monitoring(spec)
@@ -239,6 +250,7 @@ def project_server_list(spec):
     inherited = copy.deepcopy(spec)
     project_before_route53_console(inherited)
     project_before_ptr(inherited['paths'])
+    project_before_storage_clients(inherited)
     # The older Sakura guard already covered the preceding SSM API. The
     # full SSM projection later still sees and validates all seven operations.
     project_before_ssm_document_versions(inherited)
