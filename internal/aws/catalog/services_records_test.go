@@ -349,7 +349,7 @@ func TestElastiCacheClusterRefusesWhatItCannotStoreHonestly(t *testing.T) {
 	}
 	expectRefusal(t, create("AuthToken", "x"), 400, "InvalidParameterValue", "never stores")
 	expectRefusal(t, h.cache("ModifyCacheCluster", "CacheClusterId", "c1", "AuthTokenUpdateStrategy", "SET"), 400, "InvalidParameterValue", "never stores")
-	expectRefusal(t, create("Port", "11211"), 400, "InvalidParameterValue", "listener")
+	expectRefusal(t, create("Port", "11211"), 400, "InvalidParameterValue", "omit Port")
 	for _, member := range []string{"CacheSecurityGroupNames.CacheSecurityGroupName.1", "ReplicationGroupId", "PreferredOutpostArn", "SnapshotName", "AZMode"} {
 		expectFault(t, create(member, "x"), 400, "InvalidParameterValue")
 	}
@@ -435,7 +435,7 @@ func TestElastiCacheReplicationGroupRefusesWhatItCannotStoreHonestly(t *testing.
 		return h.cache("CreateReplicationGroup", append([]string{"ReplicationGroupId", "g1", "ReplicationGroupDescription", "d", "Engine", "redis"}, extra...)...)
 	}
 	expectRefusal(t, create("AuthToken", "x"), 400, "InvalidParameterValue", "never stores")
-	expectRefusal(t, create("Port", "6379"), 400, "InvalidParameterValue", "listener")
+	expectRefusal(t, create("Port", "6379"), 400, "InvalidParameterValue", "omit Port")
 	for _, member := range []string{"UserGroupIds.member.1", "GlobalReplicationGroupId", "PrimaryClusterId", "CacheSecurityGroupNames.CacheSecurityGroupName.1",
 		"NumCacheClusters", "NumNodeGroups", "ReplicasPerNodeGroup", "EngineVersion", "PreferredMaintenanceWindow", "CacheParameterGroupName", "CacheSubnetGroupName", "SecurityGroupIds.SecurityGroupId.1"} {
 		expectFault(t, create(member, "2"), 400, "InvalidParameterValue")

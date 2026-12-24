@@ -1,14 +1,14 @@
 package catalog
 
 import (
+	"bytes"
 	"database/sql"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"maps"
 	"math"
 	"slices"
-	"strings"
+	"sync"
 )
 
 // Every key of a cache is one row. owner is the sequence number of the cache's
@@ -16,7 +16,7 @@ import (
 // keys with that row, whichever operation deletes it.
 const redisSchema = `CREATE TABLE IF NOT EXISTS aws_catalog_redis(
  id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER NOT NULL, db INTEGER NOT NULL, key BLOB NOT NULL,
- kind TEXT NOT NULL, value BLOB NOT NULL, expires_ms INTEGER, version INTEGER NOT NULL, size INTEGER NOT NULL,
+ kind TEXT NOT NULL, value BLOB NOT NULL, expires_ms INTEGER, size INTEGER NOT NULL,
  UNIQUE(owner, db, key));
 CREATE INDEX IF NOT EXISTS aws_catalog_redis_size ON aws_catalog_redis(owner, size);
 CREATE INDEX IF NOT EXISTS aws_catalog_redis_expiry ON aws_catalog_redis(owner, expires_ms) WHERE expires_ms IS NOT NULL;
@@ -34,22 +34,81 @@ const (
 )
 
 // redisTx is one command, or the commands of one EXEC, in a transaction. err
-// is the first failure of the store; it undoes the transaction.
+// is the first failure of the store or of a limit; it undoes the transaction.
 type redisTx struct {
 	*redisSession
-	tx  *sql.Tx
-	now int64
-	err error
+	tx     *sql.Tx
+	now    int64
+	access *redisAccess
+	err    error
+
+	written *bytes.Buffer // the replies
+	writer  *redisWriter
 
 	work  int
-	usage *redisUsage // read once, then kept in step with the writes
+	usage *redisUsage // read once, then replaced with every write
 }
 
 // redisUsage is what this cache holds, and all caches together.
 type redisUsage struct{ keys, bytes, allKeys, allBytes int }
 
-func (u *redisUsage) add(keys, bytes int) {
-	u.keys, u.bytes, u.allKeys, u.allBytes = u.keys+keys, u.bytes+bytes, u.allKeys+keys, u.allBytes+bytes
+func (t *redisTx) used(keys, bytes int) *redisUsage {
+	u := t.usage
+	return &redisUsage{u.keys + keys, u.bytes + bytes, u.allKeys + keys, u.allBytes + bytes}
+}
+
+// redisKey is a key of a cache.
+type redisKey struct {
+	owner int64
+	db    int
+	name  string
+}
+
+func (t *redisTx) key(name []byte) redisKey { return redisKey{t.cache.Seq, t.db, string(name)} }
+
+// redisWatched knows the connections that watch a key. Every client of a cache
+// is a connection of this process, so nothing of it is stored. Writes and WATCH
+// happen in transactions, which never overlap.
+type redisWatched struct {
+	mu   sync.Mutex
+	keys map[redisKey]map[*redisSession]struct{}
+}
+
+func (t *redisTx) watch(key redisKey) {
+	w := &t.c.e.cfg.Ports.watched
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.keys == nil {
+		w.keys = map[redisKey]map[*redisSession]struct{}{}
+	}
+	if w.keys[key] == nil {
+		w.keys[key] = map[*redisSession]struct{}{}
+	}
+	w.keys[key][t.redisSession] = struct{}{}
+}
+
+// touch tells the connections that watch a key about a write.
+func (t *redisTx) touch(key redisKey) {
+	w := &t.c.e.cfg.Ports.watched
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for s := range w.keys[key] {
+		s.touched.Store(true)
+	}
+}
+
+func (s *redisSession) unwatch() {
+	w := &s.c.e.cfg.Ports.watched
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for key := range s.watched {
+		delete(w.keys[key], s)
+		if len(w.keys[key]) == 0 {
+			delete(w.keys, key)
+		}
+	}
+	s.watched = nil
+	s.touched.Store(false)
 }
 
 type redisValue struct {
@@ -143,8 +202,16 @@ func (t *redisTx) fail(err error) {
 	}
 }
 
-// worked counts the bytes of values that a transaction moves, so that no
-// command can keep the store, or the memory of a reply, for itself.
+// over ends a transaction whose time is up. Every statement asks it, and every
+// loop whose length the arguments decide.
+func (t *redisTx) over() bool {
+	if t.err == nil && t.c.spent() {
+		t.fail(errRedisTime)
+	}
+	return t.err != nil
+}
+
+// worked counts the bytes of values that a transaction reads and writes.
 func (t *redisTx) worked(bytes int) {
 	if t.work += bytes; t.work > redisMaxWork {
 		t.fail(errRedisWork)
@@ -153,28 +220,45 @@ func (t *redisTx) worked(bytes int) {
 
 const redisLive = " (expires_ms IS NULL OR expires_ms>?)"
 
-// get returns the live value of a key, or nil.
-func (t *redisTx) get(key []byte) *redisValue {
-	if t.err != nil {
+// row reads one row into to and reports whether there was one.
+func (t *redisTx) row(query string, args []any, to ...any) bool {
+	if t.over() {
+		return false
+	}
+	err := t.tx.QueryRow(query, args...).Scan(to...)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		t.fail(err)
+	}
+	return err == nil
+}
+
+// look returns a live key without its value, or nil.
+func (t *redisTx) look(key redisKey) *redisValue {
+	var expires sql.NullInt64
+	v := &redisValue{stored: true}
+	if !t.row("SELECT kind,expires_ms FROM aws_catalog_redis WHERE owner=? AND db=? AND key=? AND"+redisLive, []any{key.owner, key.db, []byte(key.name), t.now}, &v.kind, &expires) {
 		return nil
 	}
+	v.expires = expires.Int64
+	return v
+}
+
+// get returns the live value of a key, or nil.
+func (t *redisTx) get(key []byte) *redisValue {
 	var kind string
 	var data []byte
 	var expires sql.NullInt64
-	err := t.tx.QueryRow("SELECT kind,value,expires_ms FROM aws_catalog_redis WHERE owner=? AND db=? AND key=? AND"+redisLive, t.cache.Seq, t.db, key, t.now).Scan(&kind, &data, &expires)
-	if errors.Is(err, sql.ErrNoRows) {
+	if !t.row("SELECT kind,value,expires_ms FROM aws_catalog_redis WHERE owner=? AND db=? AND key=? AND"+redisLive, []any{t.cache.Seq, t.db, key, t.now}, &kind, &data, &expires) {
 		return nil
 	}
 	t.worked(len(data))
-	if err == nil {
-		var v *redisValue
-		if v, err = redisDecode(kind, data); err == nil {
-			v.expires = expires.Int64
-			return v
-		}
+	v, err := redisDecode(kind, data)
+	if err != nil {
+		t.fail(err)
+		return nil
 	}
-	t.fail(err)
-	return nil
+	v.expires = expires.Int64
+	return v
 }
 
 const redisWrongType = redisError("WRONGTYPE Operation against a key holding the wrong kind of value")
@@ -193,7 +277,7 @@ func (t *redisTx) typed(key []byte, kind string) (*redisValue, any) {
 }
 
 // put stores a value; an empty collection has no key. The reply is not nil
-// when a limit refuses it, and then the key keeps its former value.
+// when a limit refuses it.
 func (t *redisTx) put(key []byte, v *redisValue) any {
 	if v.empty() {
 		t.remove(key)
@@ -207,39 +291,32 @@ func (t *redisTx) put(key []byte, v *redisValue) any {
 	if t.usage == nil {
 		t.exec("DELETE FROM aws_catalog_redis WHERE owner=? AND expires_ms<=?", t.cache.Seq, t.now)
 		t.usage = &redisUsage{}
-		if err := t.tx.QueryRow("SELECT coalesce(sum(owner=?1),0), coalesce(sum(CASE WHEN owner=?1 THEN size END),0), count(*), coalesce(sum(size),0) FROM aws_catalog_redis", t.cache.Seq).Scan(
-			&t.usage.keys, &t.usage.bytes, &t.usage.allKeys, &t.usage.allBytes); err != nil {
-			t.fail(err)
-		}
+		t.row("SELECT coalesce(sum(owner=?1),0), coalesce(sum(CASE WHEN owner=?1 THEN size END),0), count(*), coalesce(sum(size),0) FROM aws_catalog_redis",
+			[]any{t.cache.Seq}, &t.usage.keys, &t.usage.bytes, &t.usage.allKeys, &t.usage.allBytes)
 	}
-	created, before := 0, 0
-	err := t.tx.QueryRow("SELECT size FROM aws_catalog_redis WHERE owner=? AND db=? AND key=?", t.cache.Seq, t.db, key).Scan(&before)
-	if errors.Is(err, sql.ErrNoRows) {
-		created, err = 1, nil
+	created, before := 1, 0
+	if t.row("SELECT size FROM aws_catalog_redis WHERE owner=? AND db=? AND key=?", []any{t.cache.Seq, t.db, key}, &before) {
+		created = 0
 	}
-	if err != nil {
-		t.fail(err)
-		return nil
-	}
-	after := *t.usage
-	after.add(created, size-before)
+	after := t.used(created, size-before)
 	if size > before && (after.bytes > redisCacheBytes || after.allBytes > redisStoredBytes) || created == 1 && (after.keys > redisCacheKeys || after.allKeys > redisStoredKeys) {
 		return redisError("OOM command not allowed when used memory > 'maxmemory'.")
 	}
-	*t.usage = after
+	t.usage = after
 	t.worked(size)
 	var expires any
 	if v.expires != 0 {
 		expires = v.expires
 	}
-	t.exec(`INSERT INTO aws_catalog_redis(owner,db,key,kind,value,expires_ms,version,size) VALUES(?,?,?,?,?,?,?,?)
- ON CONFLICT(owner,db,key) DO UPDATE SET kind=excluded.kind, value=excluded.value, expires_ms=excluded.expires_ms, version=excluded.version, size=excluded.size`,
-		t.cache.Seq, t.db, key, v.kind, append([]byte{}, data...), expires, t.c.e.cfg.Ports.change(), size)
+	t.exec(`INSERT INTO aws_catalog_redis(owner,db,key,kind,value,expires_ms,size) VALUES(?,?,?,?,?,?,?)
+ ON CONFLICT(owner,db,key) DO UPDATE SET kind=excluded.kind, value=excluded.value, expires_ms=excluded.expires_ms, size=excluded.size`,
+		t.cache.Seq, t.db, key, v.kind, append([]byte{}, data...), expires, size)
+	t.touch(t.key(key))
 	return nil
 }
 
 func (t *redisTx) exec(query string, args ...any) int64 {
-	if t.err != nil {
+	if t.over() {
 		return 0
 	}
 	done, err := t.tx.Exec(query, args...)
@@ -256,35 +333,46 @@ func (t *redisTx) exec(query string, args ...any) int64 {
 
 // remove deletes a live key and reports whether there was one.
 func (t *redisTx) remove(key []byte) bool {
-	t.usage = nil
-	return t.exec("DELETE FROM aws_catalog_redis WHERE owner=? AND db=? AND key=? AND"+redisLive, t.cache.Seq, t.db, key, t.now) == 1
+	size := 0
+	if !t.row("DELETE FROM aws_catalog_redis WHERE owner=? AND db=? AND key=? AND"+redisLive+" RETURNING size", []any{t.cache.Seq, t.db, key, t.now}, &size) {
+		return false
+	}
+	if t.usage != nil {
+		t.usage = t.used(-1, -size)
+	}
+	t.touch(t.key(key))
+	return true
 }
 
-// watch names a key across the databases of a connection.
-func (t *redisTx) watch(key []byte) string { return fmt.Sprint(t.db, " ", string(key)) }
-
-// stamp tells two states of a watched key apart. Every write has its own.
-func (t *redisTx) stamp(watch string) int64 {
-	db, key, _ := strings.Cut(watch, " ")
-	var version int64
-	err := t.tx.QueryRow("SELECT version FROM aws_catalog_redis WHERE owner=? AND db=? AND key=? AND"+redisLive, t.cache.Seq, db, []byte(key), t.now).Scan(&version)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		t.fail(err)
+// flush deletes every key of the database, or of all databases.
+func (t *redisTx) flush(everything bool) {
+	w := &t.c.e.cfg.Ports.watched
+	w.mu.Lock()
+	watched := slices.Collect(maps.Keys(w.keys))
+	w.mu.Unlock()
+	for _, key := range watched {
+		if key.owner == t.cache.Seq && (everything || key.db == t.db) && t.look(key) != nil {
+			t.touch(key)
+		}
 	}
-	return version
+	t.usage = nil
+	t.exec("DELETE FROM aws_catalog_redis WHERE owner=? AND (db=? OR ?)", t.cache.Seq, t.db, everything)
 }
 
 // scan returns the live keys of a database that come after a row ID, in the
 // order in which they were created. That order never changes, so a client
 // that scans in steps sees every key that exists throughout.
 func (t *redisTx) scan(after int64, limit int, each func(id int64, key []byte, kind string)) {
+	if t.over() {
+		return
+	}
 	rows, err := t.tx.Query("SELECT id,key,kind FROM aws_catalog_redis WHERE owner=? AND db=? AND id>? AND"+redisLive+" ORDER BY id LIMIT ?", t.cache.Seq, t.db, after, t.now, limit)
 	if err != nil {
 		t.fail(err)
 		return
 	}
 	defer rows.Close()
-	for rows.Next() {
+	for rows.Next() && !t.over() {
 		var id int64
 		var key []byte
 		var kind string

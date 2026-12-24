@@ -3,6 +3,7 @@ package server
 import (
 	"bufio"
 	"context"
+	"database/sql"
 	"fmt"
 	"io"
 	"net"
@@ -35,7 +36,7 @@ func (h *portHost) redis(suffix string) *redisClient {
 func (c *redisClient) reply() string {
 	line, err := c.in.ReadString('\n')
 	if err != nil {
-		return err.Error()
+		return "EOF" // or a reset, when the server closed before it read everything
 	}
 	line = strings.TrimSuffix(line, "\r\n")
 	n, _ := strconv.Atoi(line[1:])
@@ -73,7 +74,7 @@ func (c *redisClient) send(args ...string) string {
 		command += fmt.Sprintf("$%d\r\n%s\r\n", len(arg), arg)
 	}
 	if _, err := io.WriteString(c, command); err != nil {
-		return err.Error()
+		return "EOF"
 	}
 	return c.reply()
 }
@@ -84,7 +85,7 @@ func (c *redisClient) expect(dialog string) {
 	for _, line := range strings.Split(strings.TrimSpace(dialog), "\n") {
 		command, want, _ := strings.Cut(strings.TrimSpace(line), " => ")
 		if got := c.send(strings.Fields(command)...); got != want && !(strings.HasPrefix(want, "-") && strings.HasPrefix(got, want)) {
-			c.t.Fatalf("%s\n got %q\nwant %q", command, got, want)
+			c.t.Fatalf("%.200s\n got %.200q\nwant %q", command, got, want)
 		}
 	}
 }
@@ -120,7 +121,8 @@ func TestACacheServesRedisClients(t *testing.T) {
 		INCR a => -ERR value is not an integer
 		LPUSH a 1 => -WRONGTYPE
 		EXPIRE a 100 => :1
-		EXPIRE a 50 GT => :0
+		EXPIRE a 50 XX GT => :0
+		EXPIRE a 50 NX GT => -ERR NX and XX
 		TTL a => :100
 		SET a b KEEPTTL => +OK
 		TTL a => :100
@@ -132,6 +134,7 @@ func TestACacheServesRedisClients(t *testing.T) {
 		MSET a 1 b 2 => +OK
 		MGET a none b => [1 nil 2]
 		GETRANGE a 0 -1 => 1
+		INCRBY a +2 => -ERR value is not an integer
 		RENAME a c => +OK
 		KEYS [a-c] => [b c]
 		RPUSH l 1 2 3 2 => :4
@@ -184,7 +187,9 @@ func TestACacheServesRedisClients(t *testing.T) {
 	other := h.redis("cluster:app")
 	other.expect("AUTH any " + h.token + " => +OK\nWATCH b => +OK\nMULTI => +OK\nSET b lost => +QUEUED")
 	c.expect("WATCH b => +OK\nMULTI => +OK\nINCR b => +QUEUED\nLPUSH b x => +QUEUED\nEXEC => [:3 -WRONGTYPE Operation against a key holding the wrong kind of value]")
-	other.expect("EXEC => nil\nGET b => 3\nMULTI => +OK\nNOPE => -ERR unknown\nSET b lost => +QUEUED\nEXEC => -EXECABORT\nGET b => 3")
+	other.expect("EXEC => nil\nGET b => 3\nMULTI => +OK\nNOPE => -ERR unknown\nSET b lost => +QUEUED\nEXEC => -EXECABORT\nGET b => 3\nWATCH new => +OK")
+	c.expect("SET new 1 => +OK\nDEL new => :1\nMULTI => +OK\nEXEC => []")
+	other.expect("MULTI => +OK\nMULTI => -ERR MULTI calls\nSET new 2 => +QUEUED\nEXEC => nil")
 
 	// Limits refuse a command as a whole.
 	for i, mega := 0, strings.Repeat("m", 1<<20-16); i < 16; i++ {
@@ -195,14 +200,24 @@ func TestACacheServesRedisClients(t *testing.T) {
 	if got := c.send("MSET", "small", "1", "large", strings.Repeat("m", 1<<19)); !strings.HasPrefix(got, "-OOM") || c.send("EXISTS", "small") != ":0" {
 		t.Fatal(got)
 	}
-	if got := c.send(append([]string{"MGET"}, slices.Repeat([]string{"big0"}, 40)...)...); !strings.HasPrefix(got, "-ERR a command or EXEC") {
+	if got := c.send(append([]string{"MGET"}, slices.Repeat([]string{"big0"}, 40)...)...); !strings.HasPrefix(got, "-ERR nothing was changed") {
 		t.Fatal(len(got))
 	}
 	c.expect("APPEND big0 0123456789012345678 => -ERR The simulator holds\nUNLINK big0 big0 => :1")
+	long := strings.Repeat("a", 1<<20-12)
+	c.expect("SET kept 0123456789012345 => +OK\nRENAME kept " + long + " => -ERR The simulator holds\nGET kept => 0123456789012345")
+	c.expect("SET " + long[:600_000] + " 1 => +OK\nMULTI => +OK\nDEL kept => +QUEUED" + strings.Repeat("\nKEYS * => +QUEUED", 120) + "\nEXEC => -ERR nothing was changed\nEXISTS kept => :1")
+	began := time.Now()
+	c.expect("KEYS *" + long[:300_000] + "b => -ERR nothing was changed: in the simulator, a command or EXEC takes at most 2 seconds")
+	if took := time.Since(began); took > 10*time.Second {
+		t.Fatal("one command kept the store for", took)
+	}
+	c.expect("DEL " + long[:600_000] + " => :1")
 
 	port := h.port("cluster:app").Port
 	cluster := h.redis("replicationgroup:safe") // over TLS
 	cluster.expect("AUTH " + h.token + " => +OK\nCLUSTER KEYSLOT 123456789 => :12739\nMSET {k}a 1 {k}b 2 => +OK\nMGET a b => -CROSSSLOT\nSELECT 1 => -ERR SELECT")
+	cluster.expect("MULTI => +OK\nSET a 1 => +QUEUED\nSET b 2 => +QUEUED\nEXEC => -CROSSSLOT\nMULTI => +OK\nSET a 1 => +QUEUED\nMGET a b => -CROSSSLOT\nEXEC => -EXECABORT\nEXISTS a => :0")
 	if slots := cluster.send("CLUSTER", "SLOTS"); !strings.HasPrefix(slots, fmt.Sprintf("[[:0 :16383 [127.0.0.1 :%d ", h.port("replicationgroup:safe").Port)) {
 		t.Fatal(slots)
 	}
@@ -216,11 +231,17 @@ func TestACacheServesRedisClients(t *testing.T) {
 		t.Fatal("the endpoint changed", describe(h))
 	}
 	c.expect("AUTH " + h.token + " => +OK\nGET b => 3")
-	h.aws(h.token, "elasticache", cacheAPI, "Action=DeleteCacheCluster&CacheClusterId=app", 200)
-	if got := c.send("SET", "b", "late"); !strings.HasPrefix(got, "-NOAUTH the resource") && !strings.Contains(got, "EOF") && !strings.Contains(got, "reset") {
-		t.Fatal("a client writes to a deleted cache:", got)
+	old := h.redis("cluster:app")
+	old.expect("AUTH " + h.token + " => +OK")
+	refused := func(c *redisClient) {
+		if got := c.send("SET", "b", "late"); !strings.HasPrefix(got, "-NOAUTH the resource") && got != "EOF" {
+			t.Fatal("a client writes to a deleted cache:", got)
+		}
 	}
+	h.aws(h.token, "elasticache", cacheAPI, "Action=DeleteCacheCluster&CacheClusterId=app", 200)
+	refused(c)
 	h.aws(h.token, "elasticache", cacheAPI, create, 200)
+	refused(old) // the new cache has the name, not the clients
 	if strings.Contains(describe(h), "Endpoint") {
 		t.Fatal("a creating cache shows an endpoint")
 	}
@@ -229,6 +250,16 @@ func TestACacheServesRedisClients(t *testing.T) {
 		time.Sleep(50 * time.Millisecond) // the port of the deleted cache closes
 	}
 	c.expect("DBSIZE => :0")
+	h.stop()
+	db, err := sql.Open("sqlite3", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var left int
+	if err := db.QueryRow("SELECT count(*) FROM aws_catalog_redis WHERE owner NOT IN (SELECT seq FROM aws_catalog_resources)").Scan(&left); err != nil || left != 0 {
+		t.Fatal("keys outlive their cache:", left, err)
+	}
 }
 
 func TestMemoryDBUsersSignInWithIAMTokens(t *testing.T) {
@@ -279,12 +310,15 @@ func TestMemoryDBUsersSignInWithIAMTokens(t *testing.T) {
 		token("other", "app", "900", 0) + " => -WRONGPASS\nAUTH app " + token("db", "app", "900", time.Hour) + " => -WRONGPASS\nAUTH app " + token("db", "app", "3600", 20*time.Minute) + " => -WRONGPASS\nAUTH app " +
 		regexp.MustCompile("Signature=.").ReplaceAllString(token("db", "app", "900", 0), "Signature=g") + " => -WRONGPASS\n" + valid + " => +OK")
 	c.expect("ACL WHOAMI => app\nINCR app:n => :1\nGET app:n => 1\nSET app:n 2 => -NOPERM\nGET other => -NOPERM\nMULTI => +OK\nAUTH app x => -ERR Command not allowed\nEXEC => -EXECABORT")
+	c.expect("MULTI => +OK\nINCR app:n => +QUEUED\nSET app:n 5 => -NOPERM\nEXEC => -EXECABORT\nMULTI => +OK\nINCR app:n => +QUEUED")
+	user("UpdateUser", "on ~app:* +get +incr")
+	c.expect("EXEC => -EXECABORT Transaction discarded because of: NOPERM\nGET app:n => 1")
 
 	// What an operator changes applies to open connections, and ends them.
 	other := h.redis("cluster/db")
 	other.expect(valid + " => +OK")
 	call("UpdateACL", `{"ACLName":"apps","UserNamesToRemove":["app"]}`, 200)
-	other.expect("PING => -NOAUTH the user may not use this cache\nPING => EOF")
+	other.expect("GET app:n => -NOAUTH the user may not use this cache\nPING => EOF")
 	allowed.Store([]string{"user/app"})
-	c.expect("PING => -NOPERM\nPING => EOF")
+	c.expect("GET app:n => -NOPERM\nPING => EOF")
 }

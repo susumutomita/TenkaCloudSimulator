@@ -15,14 +15,27 @@ type redisCommand struct {
 	arity             int
 	first, last, step int
 	categories        []string
-	// run answers inside a transaction, alone or as part of an EXEC. It checks
-	// everything before its first write, because EXEC keeps what other commands did.
+	// run answers inside a transaction, alone or as part of an EXEC.
 	run func(*redisTx, [][]byte) any
-	// direct answers outside a transaction instead. Only commands that every
-	// user may send do that, and EXEC and DISCARD, which need an allowed MULTI.
-	direct func(*redisSession, [][]byte) any
-	open   bool // allowed before signing in
-	alone  bool // refused after MULTI
+	// direct answers outside a transaction instead: what every user may send, and
+	// EXEC and DISCARD, which ask for the user's permission themselves.
+	direct  func(*redisSession, [][]byte) any
+	open    bool       // allowed before signing in
+	outside redisError // the answer after MULTI, which stays open
+}
+
+func (c *redisCommand) takes(args int) bool {
+	return args == c.arity || c.arity < 0 && args >= -c.arity
+}
+
+func redisArity(args [][]byte) any {
+	return redisError("ERR wrong number of arguments for '" + strings.ToLower(string(args[0])) + "' command")
+}
+
+// redisInt reads an integer as Redis writes one.
+func redisInt(text []byte) (int64, bool) {
+	n, err := strconv.ParseInt(string(text), 10, 64)
+	return n, err == nil && strconv.FormatInt(n, 10) == string(text)
 }
 
 func (c *redisCommand) keys(args [][]byte) [][]byte {
@@ -45,8 +58,8 @@ var redisCommands map[string]*redisCommand
 func init() {
 	type tx = func(*redisTx, [][]byte) any
 	redisCommands = map[string]*redisCommand{
-		"auth":    {arity: -2, categories: []string{"fast", "connection"}, direct: redisAuth, open: true, alone: true},
-		"hello":   {arity: -1, categories: []string{"fast", "connection"}, direct: redisHello, open: true, alone: true},
+		"auth":    {arity: -2, categories: []string{"fast", "connection"}, direct: redisAuth, open: true},
+		"hello":   {arity: -1, categories: []string{"fast", "connection"}, direct: redisHello, open: true},
 		"quit":    {arity: -1, categories: []string{"fast", "connection"}, direct: redisQuit, open: true},
 		"exec":    {arity: 1, categories: []string{"slow", "transaction"}, direct: redisExec},
 		"discard": {arity: 1, categories: []string{"fast", "transaction"}, direct: redisDiscard},
@@ -58,13 +71,17 @@ func init() {
 
 	add("multi", 1, none, "fast transaction", redisMulti)
 	add("watch", -2, all, "fast transaction", redisWatch)
-	redisCommands["multi"].alone, redisCommands["watch"].alone = true, true
+	redisCommands["multi"].outside = "ERR MULTI calls can not be nested"
+	redisCommands["watch"].outside = "ERR WATCH inside MULTI is not allowed"
 	add("unwatch", 1, none, "fast transaction", redisUnwatch)
 	add("ping", -1, none, "fast connection", func(_ *redisTx, a [][]byte) any {
-		if len(a) > 1 {
+		switch len(a) {
+		case 1:
+			return redisStatus("PONG")
+		case 2:
 			return a[1]
 		}
-		return redisStatus("PONG")
+		return redisArity(a)
 	})
 	add("echo", 2, none, "fast connection", func(_ *redisTx, a [][]byte) any { return a[1] })
 	add("select", 2, none, "fast connection", redisSelect)
@@ -83,10 +100,10 @@ func init() {
 	add("del", -2, all, "keyspace write slow", remove)
 	add("unlink", -2, all, "keyspace write fast", remove)
 	add("exists", -2, all, "keyspace read fast", func(t *redisTx, a [][]byte) any {
-		return redisCount(a[1:], func(key []byte) bool { return t.get(key) != nil })
+		return redisCount(a[1:], func(key []byte) bool { return t.look(t.key(key)) != nil })
 	})
 	add("type", 2, one, "keyspace read fast", func(t *redisTx, a [][]byte) any {
-		if v := t.get(a[1]); v != nil {
+		if v := t.look(t.key(a[1])); v != nil {
 			return redisStatus(v.kind)
 		}
 		return redisStatus("none")
@@ -98,9 +115,9 @@ func init() {
 		return n
 	})
 	add("keys", 2, none, "keyspace read slow dangerous", func(t *redisTx, a [][]byte) any {
-		found := []any{}
+		found, matches := []any{}, redisMatcher(string(a[1]), t.over)
 		t.scan(0, -1, func(_ int64, key []byte, _ string) {
-			if redisMatch(string(a[1]), string(key)) {
+			if matches(string(key)) {
 				found = append(found, key)
 			}
 		})
@@ -112,8 +129,7 @@ func init() {
 			if len(a) > 2 || len(a) == 2 && !strings.EqualFold(string(a[1]), "sync") && !strings.EqualFold(string(a[1]), "async") {
 				return redisSyntax
 			}
-			t.usage = nil
-			t.exec("DELETE FROM aws_catalog_redis WHERE owner=? AND (db=? OR ?)", t.cache.Seq, t.db, everything)
+			t.flush(everything)
 			return redisOK
 		}
 	}
@@ -135,7 +151,7 @@ func init() {
 	})
 	for name, scale := range map[string]int64{"ttl": 1000, "pttl": 1} {
 		add(name, 2, one, "keyspace read fast", func(t *redisTx, a [][]byte) any {
-			switch v := t.get(a[1]); {
+			switch v := t.look(t.key(a[1])); {
 			case v == nil:
 				return int64(-2)
 			case v.expires == 0:
@@ -160,7 +176,7 @@ func init() {
 	})
 	add("set", -3, one, "write string slow", redisSetCommand)
 	add("setnx", 3, one, "write string fast", func(t *redisTx, a [][]byte) any {
-		if t.get(a[1]) != nil {
+		if t.look(t.key(a[1])) != nil {
 			return int64(0)
 		}
 		return redisOr(t.put(a[1], &redisValue{kind: "string", text: a[2]}), int64(1))
@@ -201,20 +217,37 @@ func init() {
 		if wrong != nil {
 			return wrong
 		}
-		from, to, refusal := redisRange(a[2], a[3], len(v.text))
-		if refusal != nil {
-			return refusal
+		from, ok := redisInt(a[2])
+		to, ok2 := redisInt(a[3])
+		if !ok || !ok2 {
+			return redisNotInteger
 		}
-		return v.text[from:to]
+		size := int64(len(v.text))
+		if from < 0 && to < 0 && from > to {
+			return ""
+		}
+		if from < 0 {
+			from = max(from+size, 0)
+		}
+		if to < 0 {
+			to = max(to+size, 0) // so that 0 -100 is the first byte, unlike in LRANGE
+		}
+		if to = min(to, size-1); from > to {
+			return ""
+		}
+		return v.text[from : to+1]
 	})
 	for name, sign := range map[string]int64{"incr": 1, "decr": -1} {
 		add(name, 2, one, "write string fast", func(t *redisTx, a [][]byte) any { return t.increase(a[1], sign) })
 	}
 	for name, sign := range map[string]int64{"incrby": 1, "decrby": -1} {
 		add(name, 3, one, "write string fast", func(t *redisTx, a [][]byte) any {
-			by, err := strconv.ParseInt(string(a[2]), 10, 64)
-			if err != nil || by == math.MinInt64 {
+			by, ok := redisInt(a[2])
+			if !ok {
 				return redisNotInteger
+			}
+			if sign < 0 && by == math.MinInt64 {
+				return redisError("ERR decrement would overflow")
 			}
 			return t.increase(a[1], sign*by)
 		})
@@ -256,9 +289,9 @@ func redisCount(items [][]byte, counted func([]byte) bool) any {
 // redisRange turns two inclusive indexes, which count from the end when
 // negative, into the bounds of a slice of n elements.
 func redisRange(start, stop []byte, n int) (int, int, any) {
-	from, err := strconv.ParseInt(string(start), 10, 64)
-	to, err2 := strconv.ParseInt(string(stop), 10, 64)
-	if err != nil || err2 != nil {
+	from, ok := redisInt(start)
+	to, ok2 := redisInt(stop)
+	if !ok || !ok2 {
 		return 0, 0, redisNotInteger
 	}
 	size := int64(n)
@@ -277,15 +310,20 @@ func redisRange(start, stop []byte, n int) (int, int, any) {
 
 func redisWatch(t *redisTx, a [][]byte) any {
 	if t.watched == nil {
-		t.watched = map[string]int64{}
+		t.watched = map[redisKey]bool{}
 	}
-	for _, key := range a[1:] {
-		if len(t.watched) == redisMaxQueued {
-			return redisError("ERR The simulator watches at most 1000 keys.")
+	for _, name := range a[1:] {
+		key := t.key(name)
+		if _, known := t.watched[key]; known {
+			continue
 		}
-		if _, known := t.watched[t.watch(key)]; !known {
-			t.watched[t.watch(key)] = t.stamp(t.watch(key))
+		kept := t.kept + len(name) + 2*redisPerItem
+		if len(t.watched) == redisMaxQueued || kept > redisMaxKept || !t.c.holds(kept) {
+			return redisError("ERR The simulator watches at most 1000 keys with 4 MB of names.")
 		}
+		t.kept = kept
+		t.watch(key)
+		t.watched[key] = t.look(key) != nil
 	}
 	return redisOK
 }
@@ -302,6 +340,7 @@ func redisCommandList(_ *redisTx, a [][]byte) any {
 		switch sub := strings.ToLower(string(a[1])); {
 		case sub == "count" && len(a) == 2:
 			return int64(len(names))
+		case sub == "info" && len(a) == 2:
 		case sub == "info":
 			names = names[:0]
 			for _, name := range a[2:] {
@@ -338,9 +377,6 @@ func redisRename(t *redisTx, a [][]byte) any {
 	if bytes.Equal(a[1], a[2]) {
 		return redisOK
 	}
-	if len(a[2])+len(v.encode()) > redisMaxValue {
-		return redisError("ERR The simulator holds at most 1 MB per key.")
-	}
 	t.remove(a[1])
 	return redisOr(t.put(a[2], v), redisOK)
 }
@@ -361,20 +397,22 @@ func redisScan(t *redisTx, a [][]byte) any {
 		case "type":
 			kind = strings.ToLower(value)
 		case "count":
-			if count, err = strconv.Atoi(value); err != nil {
+			n, ok := redisInt(a[i+1])
+			if !ok {
 				return redisNotInteger
 			}
-			if count < 1 {
+			if n < 1 {
 				return redisSyntax
 			}
+			count = int(min(n, redisStoredKeys))
 		default:
 			return redisSyntax
 		}
 	}
-	seen, next, found := 0, int64(0), []any{}
+	seen, next, found, matches := 0, int64(0), []any{}, redisMatcher(pattern, t.over)
 	t.scan(after, count, func(id int64, key []byte, holds string) {
 		seen, next = seen+1, id
-		if redisMatch(pattern, string(key)) && (kind == "" || kind == holds) {
+		if (kind == "" || kind == holds) && matches(string(key)) {
 			found = append(found, key)
 		}
 	})
@@ -386,8 +424,22 @@ func redisScan(t *redisTx, a [][]byte) any {
 
 func redisExpire(scale int64, absolute bool) func(*redisTx, [][]byte) any {
 	return func(t *redisTx, a [][]byte) any {
-		at, err := strconv.ParseInt(string(a[2]), 10, 64)
-		if err != nil {
+		options := map[string]bool{}
+		for _, option := range a[3:] {
+			name := strings.ToLower(string(option))
+			if !slices.Contains([]string{"nx", "xx", "gt", "lt"}, name) {
+				return redisError("ERR Unsupported option " + string(option))
+			}
+			options[name] = true
+		}
+		if options["nx"] && len(options) > 1 {
+			return redisError("ERR NX and XX, GT or LT options at the same time are not compatible")
+		}
+		if options["gt"] && options["lt"] {
+			return redisError("ERR GT and LT options at the same time are not compatible")
+		}
+		at, ok := redisInt(a[2])
+		if !ok {
 			return redisNotInteger
 		}
 		if at > math.MaxInt64/2/scale || at < math.MinInt64/2/scale {
@@ -398,29 +450,9 @@ func redisExpire(scale int64, absolute bool) func(*redisTx, [][]byte) any {
 			at += t.now
 		}
 		v := t.get(a[1])
-		if v == nil {
+		if v == nil || options["nx"] && v.expires != 0 || options["xx"] && v.expires == 0 ||
+			options["gt"] && (v.expires == 0 || at <= v.expires) || options["lt"] && v.expires != 0 && at >= v.expires {
 			return int64(0)
-		}
-		if len(a) > 4 {
-			return redisSyntax
-		}
-		if len(a) == 4 {
-			refused := false
-			switch strings.ToLower(string(a[3])) {
-			case "nx":
-				refused = v.expires != 0
-			case "xx":
-				refused = v.expires == 0
-			case "gt":
-				refused = v.expires == 0 || at <= v.expires
-			case "lt":
-				refused = v.expires != 0 && at >= v.expires
-			default:
-				return redisError("ERR Unsupported option " + string(a[3]))
-			}
-			if refused {
-				return int64(0)
-			}
 		}
 		if at <= t.now {
 			t.remove(a[1])
@@ -456,8 +488,8 @@ func redisSetCommand(t *redisTx, a [][]byte) any {
 			}
 			options["expiry"] = true
 			i++
-			at, err := strconv.ParseInt(string(a[i]), 10, 64)
-			if err != nil {
+			at, ok := redisInt(a[i])
+			if !ok {
 				return redisNotInteger
 			}
 			scale := int64(1)
@@ -506,23 +538,14 @@ func redisSetCommand(t *redisTx, a [][]byte) any {
 
 func redisSetMany(t *redisTx, a [][]byte) any {
 	if len(a)%2 == 0 {
-		return redisError("ERR wrong number of arguments for 'mset' command")
+		return redisArity(a)
 	}
-	// A limit that one pair exceeds must not leave the pairs before it.
-	if _, err := t.tx.Exec("SAVEPOINT mset"); err != nil {
-		t.fail(err)
-		return nil
+	for i := 1; i < len(a); i += 2 {
+		if refusal := t.put(a[i], &redisValue{kind: "string", text: a[i+1]}); refusal != nil {
+			return refusal
+		}
 	}
-	var refusal any
-	for i := 1; i < len(a) && refusal == nil; i += 2 {
-		refusal = t.put(a[i], &redisValue{kind: "string", text: a[i+1]})
-	}
-	if refusal != nil {
-		t.usage = nil
-		t.exec("ROLLBACK TO mset")
-	}
-	t.exec("RELEASE mset")
-	return redisOr(refusal, redisOK)
+	return redisOK
 }
 
 func (t *redisTx) increase(key []byte, by int64) any {
@@ -541,8 +564,8 @@ func (t *redisTx) increase(key []byte, by int64) any {
 func redisSum(text []byte, by int64, invalid redisError) (int64, any) {
 	n := int64(0)
 	if text != nil {
-		var err error
-		if n, err = strconv.ParseInt(string(text), 10, 64); err != nil || strconv.FormatInt(n, 10) != string(text) {
+		var ok bool
+		if n, ok = redisInt(text); !ok {
 			return 0, invalid
 		}
 	}
