@@ -2,7 +2,8 @@
 
 A local identity changes Lambda code, an IAM access key and an S3 public access
 setting with boto3. The SDK and the console then read the same events, also
-after a restart. Another team and an identity without permission read none.
+after a restart. So does an SDK that only signs, with the operator's profile or
+a role session. Another team and an identity without permission read none.
 """
 import io
 import json
@@ -41,10 +42,43 @@ def s3(team, token=None):
 
 
 def history(team, token):
+    return read(team.client('cloudtrail', token))
+
+
+def read(client):
     """The native events, oldest first, without the lookups themselves."""
-    pages = team.client('cloudtrail', token).get_paginator('lookup_events').paginate(PaginationConfig={'PageSize': 2})
+    pages = client.get_paginator('lookup_events').paginate(PaginationConfig={'PageSize': 2})
     events = [event for page in pages for event in page['Events']]
     return [event for event in reversed(events) if event['EventSource'] != 'cloudtrail.amazonaws.com']
+
+
+def signed(team, name, key, secret, session=None):
+    """An SDK client as the AWS CLI is one: its signature is all that identifies it."""
+    return team.sdk.client(name, endpoint_url=team.endpoint, region_name=REGION, aws_access_key_id=key, aws_secret_access_key=secret,
+                           aws_session_token=session, config=Config(retries={'max_attempts': 0}))
+
+
+def assumed(team, role, *actions):
+    """The CloudTrail client of a role session, started with the operator's profile."""
+    iam = signed(team, 'iam', 'TCSIMOPERATOR', team.token)
+    trust = {'Version': '2012-10-17', 'Statement': {'Effect': 'Allow', 'Action': 'sts:AssumeRole', 'Principal': {'AWS': 'arn:aws:iam::999999999999:root'}}}
+    arn = iam.create_role(RoleName=role, AssumeRolePolicyDocument=json.dumps(trust))['Role']['Arn']
+    iam.put_role_policy(RoleName=role, PolicyName='exercise', PolicyDocument=json.dumps(
+        {'Version': '2012-10-17', 'Statement': [{'Effect': 'Allow', 'Action': list(actions), 'Resource': '*'}]}))
+    session = signed(team, 'sts', 'TCSIMOPERATOR', team.token).assume_role(RoleArn=arn, RoleSessionName='drill')['Credentials']
+    return signed(team, 'cloudtrail', session['AccessKeyId'], session['SecretAccessKey'], session['SessionToken'])
+
+
+def check_signed(team, other, token):
+    """A signature is enough to look events up, and for nothing else in CloudTrail."""
+    operator = signed(team, 'cloudtrail', 'TCSIMOPERATOR', team.token)
+    responder = assumed(team, 'responder', 'cloudtrail:*')
+    events = history(team, token)
+    for client in (operator, responder):
+        assert read(client) == events
+        refused('UnsupportedOperation', lambda: client.describe_trails(), 400)
+    refused('AccessDeniedException', lambda: assumed(team, 'outsider', 's3:*').lookup_events(), 403)
+    refused('UnrecognizedClientException', lambda: signed(other, 'cloudtrail', 'TCSIMOPERATOR', team.token).lookup_events(), 403)
 
 
 def prepare(team):
@@ -159,10 +193,11 @@ def main():
             auditor = team.control('POST', '/_simulator/v1/access', {'Principal': 'auditor'})['AccessToken']
             assert history(team, auditor) == denied, 'the event history survives a restart'
             check_console(team, auditor, events, trails=False)
+            check_signed(team, other, auditor)
         finally:
             other.stop()
             team.stop()
-    print('CloudTrail native events: three changes, one refusal, SDK and console, secrets, S3 data events, two teams and restart passed.')
+    print('CloudTrail native events: three changes, one refusal, SDK, signed SDK and console, secrets, S3 data events, two teams and restart passed.')
 
 
 if __name__ == '__main__':

@@ -1449,9 +1449,12 @@ such as `monitoring`, to `aws-emulator` only.
 
 | Protocol | Signing names |
 | --- | --- |
-| AWS JSON | `application-autoscaling`, `codebuild`, `codepipeline`, `cognito-idp`, `dynamodb`, `ecr`, `events`, `kms`, `logs`, `secretsmanager`, `sqs`, `ssm`, `states`, `wafv2` |
+| AWS JSON | `application-autoscaling`, `cloudtrail`, `codebuild`, `codepipeline`, `cognito-idp`, `dynamodb`, `ecr`, `events`, `kms`, `logs`, `secretsmanager`, `sqs`, `ssm`, `states`, `wafv2` |
 | AWS Query | `cloudformation`, `ec2`, `iam`, `sts` |
 | REST | `lambda`, `s3` |
+
+Tenka serves only `LookupEvents` of `cloudtrail`, and only `DescribeKey` of
+`kms`, which it answers for role sessions but not for the operator.
 
 Every operation of a delegated service reaches the AWS Emulator. Tenka checks
 the local signature, signs the request again and leaves the operation, its
