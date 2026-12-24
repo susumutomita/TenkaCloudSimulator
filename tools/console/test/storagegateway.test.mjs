@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {activationKeyFrom, activationPath, batches, bytesOfGiB, collect, errorText, freeDisks, gatewayRows, operationRequest, parseBody,
+import {activationKeyFrom, activationPath, batches, bytesOfGiB, collect, errorText, freeDisks, gatewayRows, mountCommand, operationRequest, parseBody,
   selectionGuard, sizeGiB, stateType, validBarcode, validTarget} from '../src/storagegateway.mjs';
 
 test('an empty or 204 body is an empty object and anything else must be a JSON object', () => {
@@ -24,6 +24,14 @@ test('requests use the JSON 1.1 target of the 2013-06-30 API and the console Reg
   assert.equal(options.headers['X-Simulator-Region'], 'ap-northeast-1');
   assert.equal(options.body, '{"Limit":2}');
   assert.equal(operationRequest('ListGateways', 'us-east-1').options.body, '{}');
+});
+
+test('the mount command needs the port of the share and a path that a shell takes as it is', () => {
+  const ports = [{protocol: 'redis', resource: 'share', port: 1, address: '127.0.0.1'}, {protocol: 'nfs', resource: 'share', port: 2049, address: '127.0.0.1'}];
+  assert.equal(mountCommand({FileShareARN: 'share', Path: '/b-0f'}, ports),
+    'sudo mount -t nfs -o vers=3,proto=tcp,mountproto=tcp,port=2049,mountport=2049,nolock,hard 127.0.0.1:/b-0f /mnt/share');
+  assert.equal(mountCommand({FileShareARN: 'other', Path: '/b-0f'}, ports), '');
+  for (const Path of ['/a b', '/a;b', '/$(a)', '/a/b', '', undefined]) assert.equal(mountCommand({FileShareARN: 'share', Path}, ports), '', Path);
 });
 
 test('the activation key is read from the URL the appliance redirected to', () => {

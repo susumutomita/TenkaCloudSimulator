@@ -188,6 +188,9 @@ type Config struct {
 	// PublicCNAME returns the target of the CNAME record that the public hosted
 	// zones of the simulator hold for a name, or "" when they hold none.
 	PublicCNAME func(ctx context.Context, tx *sql.Tx, name string) (string, error)
+	// StorageGatewayFiles is the trusted local IAM and S3 bridge of NFS file
+	// shares. Without it no share opens a port.
+	StorageGatewayFiles *StorageGatewayFiles
 	// Ports is the trusted composition of the TCP ports on 127.0.0.1; nil opens none.
 	Ports *LocalPorts
 	// AuroraSecret reads a Secrets Manager secret for the RDS Data API.
