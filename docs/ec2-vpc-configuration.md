@@ -1,4 +1,4 @@
-# VPC configuration: managed prefix lists and DHCP option sets
+# VPC configuration: prefix lists, DHCP option sets and CIDR reservations
 
 These EC2 Query operations store configuration beside the
 [VPCs](ec2-read-discovery.md#native-vpc-lifecycle) and [subnets](ec2-vpc-addresses.md)
@@ -65,8 +65,28 @@ Addresses may also be given as one value separated by commas. Anything else answ
 answers `default`; AWS gives it the default set of the Region, which the simulator
 does not have. `AssociateDhcpOptions` with `default` removes the association, and
 `DeleteVpc` does too. A set that a VPC uses answers `DependencyViolation` when it is
-deleted. No DHCP server and no name server of the simulator reads a set, so the
-[private hosted zones](route53.md) of a VPC answer as before.
+deleted. No DHCP server and no name server of the simulator reads a set.
 
 `DescribeDhcpOptions` takes `DhcpOptionsId.N` and the filters `dhcp-options-id`,
 `key`, `value`, `owner-id`, `tag:<key>` and `tag-key`.
+
+## Subnet CIDR reservations
+
+| Operation | IAM resource |
+| --- | --- |
+| [CreateSubnetCidrReservation](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateSubnetCidrReservation.html) | `subnet/<id>` |
+| [GetSubnetCidrReservations](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_GetSubnetCidrReservations.html), [DeleteSubnetCidrReservation](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DeleteSubnetCidrReservation.html) | `*` |
+
+A reservation is a `prefix` or an `explicit` IPv4 or IPv6 block inside a block of its
+subnet. As the [user guide](https://docs.aws.amazon.com/vpc/latest/userguide/subnet-cidr-reservation.html)
+says, the reservations of a VPC do not overlap; the answer is `InvalidSubnet.Conflict`.
+A block outside the subnet or with host bits answers `InvalidParameterValue`.
+
+While a subnet has a reservation, `DeleteSubnet` answers `DependencyViolation`, and so
+does `DisassociateSubnetCidrBlock` for the IPv6 block around it. These answers, the
+code `InvalidSubnetCidrReservationId.NotFound` and the limit of 1,000 reservations in
+a Region are choices of the simulator. The simulator assigns no address that a
+reservation could keep free.
+
+`GetSubnetCidrReservations` takes the filters `reservationType`, `subnet-id`,
+`tag:<key>` and `tag-key`. One page counts the IPv4 and IPv6 reservations together.

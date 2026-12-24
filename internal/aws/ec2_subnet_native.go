@@ -288,6 +288,9 @@ func (s *StackStore) deleteNativeSubnet(ctx context.Context, region, id string) 
 	if err := ec2EndpointFree(ctx, tx, region, id); err != nil {
 		return err
 	}
+	if err := catalog.EC2SubnetUnreserved(tx, region, id); err != nil {
+		return ec2CatalogRefusal(err)
+	}
 	if err := catalog.ForgetEC2Settings(tx, region, id); err != nil {
 		return err
 	}

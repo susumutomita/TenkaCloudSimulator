@@ -107,7 +107,11 @@
   {"op": "create_dhcp_options", "args": {"DhcpConfigurations": [{"Key": "netbios-node-type", "Values": ["3"]}]}, "error": "InvalidParameterValue", "status": 400},
   {"op": "associate_dhcp_options", "args": {"DhcpOptionsId": "${dhcp}", "VpcId": "${wide}"}},
   {"op": "describe_dhcp_options", "args": {"Filters": [{"Name": "key", "Values": ["domain-name"]}, {"Name": "value", "Values": ["corp.*"]}]}, "expect": {"DhcpOptions#count": 1, "DhcpOptions[0].DhcpOptionsId": "${dhcp}"}},
-  {"op": "delete_dhcp_options", "args": {"DhcpOptionsId": "${dhcp}"}, "error": "DependencyViolation", "status": 400}
+  {"op": "delete_dhcp_options", "args": {"DhcpOptionsId": "${dhcp}"}, "error": "DependencyViolation", "status": 400},
+  {"op": "create_subnet_cidr_reservation", "args": {"SubnetId": "${wide_subnet}", "Cidr": "10.40.1.16/28", "ReservationType": "prefix", "Description": "for prefixes", "TagSpecifications": [{"ResourceType": "subnet-cidr-reservation", "Tags": [{"Key": "team", "Value": "a"}]}]}, "save": {"reserved": "SubnetCidrReservation.SubnetCidrReservationId"}, "expect": {"SubnetCidrReservation.OwnerId": "000000000000"}},
+  {"op": "create_subnet_cidr_reservation", "args": {"SubnetId": "${wide_subnet}", "Cidr": "10.40.1.0/27", "ReservationType": "explicit"}, "error": "InvalidSubnet.Conflict", "status": 400},
+  {"op": "get_subnet_cidr_reservations", "args": {"SubnetId": "${wide_subnet}", "Filters": [{"Name": "reservationType", "Values": ["prefix"]}]}, "expect": {"SubnetIpv4CidrReservations#count": 1, "SubnetIpv6CidrReservations#count": 0, "SubnetIpv4CidrReservations[0].Tags[0].Value": "a"}},
+  {"client": "ec2", "op": "delete_subnet", "args": {"SubnetId": "${wide_subnet}"}, "error": "DependencyViolation", "status": 400}
  ],
  "isolation": [
   {"op": "describe_dhcp_options", "args": {"DhcpOptionsIds": ["dopt-00000000000000000"]}, "error": "InvalidDhcpOptionsID.NotFound", "status": 400},
@@ -117,6 +121,7 @@
   {"op": "describe_vpc_endpoints", "args": {"VpcEndpointIds": ["vpce-00000000000000000"]}, "error": "InvalidVpcEndpointId.NotFound", "status": 400}
  ],
  "after_restart": [
+  {"op": "get_subnet_cidr_reservations", "args": {"SubnetId": "${wide_subnet}"}, "expect": {"SubnetIpv4CidrReservations[0].Description": "for prefixes"}},
   {"client": "ec2", "op": "describe_vpcs", "args": {"VpcIds": ["${wide}"]}, "expect": {"Vpcs[0].DhcpOptionsId": "${dhcp}"}},
   {"op": "get_managed_prefix_list_entries", "args": {"PrefixListId": "${offices}"}, "expect": {"Entries#count": 2}},
   {"client": "ec2", "op": "describe_vpcs", "args": {"Filters": [{"Name": "cidr-block-association.cidr-block", "Values": ["10.40.1.0/24"]}]}, "expect": {"Vpcs#count": 1, "Vpcs[0].VpcId": "${wide}"}},
@@ -128,6 +133,8 @@
   {"op": "search_transit_gateway_routes", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "Filters": [{"Name": "state", "Values": ["blackhole"]}]}, "expect": {"Routes#count": 1}}
  ],
  "cleanup": [
+  {"op": "delete_subnet_cidr_reservation", "args": {"SubnetCidrReservationId": "${reserved}"}, "expect": {"DeletedSubnetCidrReservation.Cidr": "10.40.1.16/28"}},
+  {"op": "delete_subnet_cidr_reservation", "args": {"SubnetCidrReservationId": "${reserved}"}, "error": "InvalidSubnetCidrReservationId.NotFound", "status": 400},
   {"op": "associate_dhcp_options", "args": {"DhcpOptionsId": "default", "VpcId": "${wide}"}},
   {"op": "delete_dhcp_options", "args": {"DhcpOptionsId": "${dhcp}"}},
   {"op": "delete_managed_prefix_list", "args": {"PrefixListId": "${offices}"}, "expect": {"PrefixList.State": "delete-complete"}},

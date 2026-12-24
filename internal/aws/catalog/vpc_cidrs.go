@@ -391,10 +391,13 @@ func (q *request) ec2DisassociateBlock() (map[string]any, error) {
 			}
 			return ec2Refusal(missing, "The CIDR block association %s does not exist.", clip(id))
 		}
-		if !subnets {
-			if err := ec2BlockUnused(tx, q.region, block, added); err != nil {
-				return err
-			}
+		if subnets {
+			err = EC2SubnetUnreserved(tx, q.region, block.Subnet, block.Block)
+		} else {
+			err = ec2BlockUnused(tx, q.region, block, added)
+		}
+		if err != nil {
+			return err
 		}
 		out = q.ec2Answer(ec2BlockAnswer(q.region, block, ec2Disassociated))
 		return exactlyOne(tx.Exec("DELETE FROM aws_ec2_cidr_blocks WHERE region=? AND id=?", q.region, id))

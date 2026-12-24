@@ -89,3 +89,32 @@ func TestEC2DHCPOptionsStayWhileAVPCUsesThem(t *testing.T) {
 	ok("DeleteVpc", "VpcId", vpcs[1])
 	ok("DeleteDhcpOptions", "DhcpOptionsId", set)
 }
+
+// A CIDR reservation lies in its subnet, apart from the others of the VPC, and
+// keeps the addresses of its subnet in place.
+func TestEC2SubnetReservationsStayInTheirSubnet(t *testing.T) {
+	ok, refused := ec2Calls(t)
+	created := ok("CreateVpc", "CidrBlock", "10.0.0.0/24", "AmazonProvidedIpv6CidrBlock", "true")
+	vpc, v6 := ec2Element(t, created, "vpcId"), strings.TrimSuffix(ec2Element(t, created, "ipv6CidrBlock"), "/56")
+	answer := ok("CreateSubnet", "VpcId", vpc, "CidrBlock", "10.0.0.0/25", "Ipv6CidrBlock", v6+"/64")
+	subnet, block := ec2Element(t, answer, "subnetId"), ec2Element(t, answer, "associationId")
+	reserve := func(cidr string) []string {
+		return []string{"SubnetId", subnet, "ReservationType", "prefix", "Cidr", cidr}
+	}
+	for _, bad := range []string{"10.0.0.128/28", "10.0.0.1/28", "2001:db9::/80", "x"} {
+		refused("InvalidParameterValue", "CreateSubnetCidrReservation", reserve(bad)...)
+	}
+	four := ec2Element(t, ok("CreateSubnetCidrReservation", reserve("10.0.0.16/28")...), "subnetCidrReservationId")
+	refused("InvalidSubnet.Conflict", "CreateSubnetCidrReservation", reserve("10.0.0.16/30")...)
+	six := ec2Element(t, ok("CreateSubnetCidrReservation", reserve(v6+"/80")...), "subnetCidrReservationId")
+	ipv4, ipv6, _ := strings.Cut(ok("GetSubnetCidrReservations", "SubnetId", subnet), "<subnetIpv6CidrReservationSet>")
+	if strings.Contains(ipv4, six) || !strings.Contains(ipv4, four) || strings.Contains(ipv6, four) || !strings.Contains(ipv6, six) {
+		t.Fatal(ipv4, ipv6)
+	}
+	refused("DependencyViolation", "DisassociateSubnetCidrBlock", "AssociationId", block)
+	ok("DeleteSubnetCidrReservation", "SubnetCidrReservationId", six)
+	ok("DisassociateSubnetCidrBlock", "AssociationId", block)
+	refused("DependencyViolation", "DeleteSubnet", "SubnetId", subnet)
+	ok("DeleteSubnetCidrReservation", "SubnetCidrReservationId", four)
+	ok("DeleteSubnet", "SubnetId", subnet)
+}
