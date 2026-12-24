@@ -15,7 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -142,12 +141,32 @@ type sgwSession struct {
 	share  row
 	secret string
 	open   *sgwOpenShare
-	held   atomic.Int64 // bytes of its pending files
+
+	counting sync.Mutex
+	pending  int64 // bytes of its pending files
+	more     int64 // of the call that it makes
 }
 
 // keep declares that the simulator keeps the pending files of the session and
 // some more bytes for it. It is false when all clients keep too much.
-func (s *sgwSession) keep(more int64) bool { return s.client.holds(int(s.held.Load() + more)) }
+func (s *sgwSession) keep(more int64) bool {
+	s.counting.Lock()
+	defer s.counting.Unlock()
+	kept := s.client.holds(int(s.pending + more))
+	if kept {
+		s.more = more
+	}
+	return kept
+}
+
+// release ends the count of a pending file. Another connection can cause it,
+// while this one is idle or sends its next call.
+func (s *sgwSession) release(bytes int64) {
+	s.counting.Lock()
+	defer s.counting.Unlock()
+	s.pending -= bytes
+	s.client.holds(int(s.pending + s.more))
+}
 
 func sgwJoin(c *portClient, share row) *sgwSession {
 	files := c.e.cfg.StorageGatewayFiles
@@ -184,7 +203,7 @@ func (s *sgwSession) leave() {
 func (o *sgwOpenShare) forget(id int64) bool {
 	p, held := o.pending[id]
 	if held {
-		p.by.held.Add(-p.cost())
+		p.by.release(p.cost())
 		delete(o.pending, id)
 	}
 	return held
@@ -296,9 +315,14 @@ func (s *sgwSession) run(user nfsUser, operation func(*sgwTx) error) error {
 		}
 	}
 	if err == nil && t.wrote != 0 {
+		// Counted before the data that it replaces is released: nobody else gets
+		// this memory in between.
+		s.counting.Lock()
+		s.pending += t.written.cost()
+		s.more = 0 // it was this data
+		s.counting.Unlock()
 		s.open.forget(t.wrote)
 		s.open.pending[t.wrote] = t.written
-		s.held.Add(t.written.cost())
 	}
 	for id, p := range s.open.pending {
 		if copied := t.copied[p.base]; err == nil && copied != "" {

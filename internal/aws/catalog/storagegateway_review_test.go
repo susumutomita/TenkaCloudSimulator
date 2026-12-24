@@ -197,3 +197,19 @@ func TestACallWithARepeatedIDIsNoResend(t *testing.T) {
 		t.Fatal(same, resent, later)
 	}
 }
+
+func TestSavedDataLeavesTheMemoryOfAnIdleWriter(t *testing.T) {
+	ports := &LocalPorts{}
+	open := &sgwOpenShare{pending: map[int64]sgwPending{}}
+	writer := &sgwSession{client: &portClient{e: &Engine{cfg: Config{Ports: ports}}}, open: open}
+	file := sgwPending{data: make([]byte, 1<<20), by: writer}
+	writer.pending = file.cost()
+	open.pending[1] = file
+	if !writer.keep(1<<20) || ports.held < 2<<20-portFreeHeld {
+		t.Fatal("the file and the call do not count", ports.held)
+	}
+	open.forget(1) // as another connection does with COMMIT, while the writer sends a call
+	if ports.held != 1<<20-portFreeHeld {
+		t.Fatal("only the call has to count", ports.held)
+	}
+}
