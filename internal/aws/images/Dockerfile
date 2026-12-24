@@ -26,3 +26,17 @@ COPY --from=docker \
   /usr/local/bin/containerd-shim-runc-v2 /usr/local/bin/docker /usr/local/bin/docker-init \
   /usr/local/bin/docker-proxy /usr/local/bin/dockerd /usr/local/bin/runc /usr/local/bin/
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/
+
+# build-amazonlinux stands for the images of CodeBuild with Amazon Linux, whose
+# build commands install packages with yum.
+FROM docker.io/library/amazonlinux:2023@sha256:420626b3a88df1e5f87b9edb925aabe5ba35d1637b7ada340221f84895b61586 AS build-amazonlinux
+RUN dnf -y install \
+    ca-certificates findutils gcc-c++ git gzip iptables-nft jq make nodejs24 nodejs24-npm procps-ng python3 python3-pip shadow-utils sudo tar unzip wget which xz zip \
+  && dnf clean all \
+  && node --version
+COPY --from=aws-cli /usr/local/aws-cli /usr/local/aws-cli
+RUN ln -s /usr/local/aws-cli/v2/current/bin/aws /usr/local/bin/aws
+COPY --from=docker \
+  /usr/local/bin/containerd-shim-runc-v2 /usr/local/bin/docker /usr/local/bin/docker-init \
+  /usr/local/bin/docker-proxy /usr/local/bin/dockerd /usr/local/bin/runc /usr/local/bin/
+COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/

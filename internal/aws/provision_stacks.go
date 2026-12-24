@@ -58,6 +58,9 @@ type stackProvisioner struct {
 // signer is the identity that a rewritten request keeps.
 type signer struct{ key, secret, token string }
 
+// namedDistribution is the type whose names need the listener for browsers.
+const namedDistribution = "AWS::CloudFront::Distribution"
+
 // ConfigureProvisioning turns on template preparation for the types a policy
 // gives to Tenka. Layer archives are ARN=path assignments.
 func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error {
@@ -85,8 +88,8 @@ func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error
 	if routes == nil || routes.emulator == nil || !routes.external["cloudformation"] {
 		return errors.New("stack provisioning requires CloudFormation in the AWS Emulator")
 	}
-	if slices.Contains(types, "AWS::CloudFront::Distribution") && !routes.browser {
-		return errors.New("the names of AWS::CloudFront::Distribution require the feature browser.endpoints")
+	if slices.Contains(types, namedDistribution) && !routes.browser {
+		return errors.New("the names of " + namedDistribution + " require the feature browser.endpoints")
 	}
 	archives := make(map[string]string, len(layers))
 	for _, layer := range layers {
@@ -103,6 +106,7 @@ func (routes *ServiceRoutes) ConfigureProvisioning(types, layers []string) error
 		return errors.New("--aws-lambda-layer requires a policy that lets tenka provision AWS::Lambda::Function")
 	}
 	routes.provisioner = &stackProvisioner{types: types, emulator: routes.emulator, layers: archives, public: routes.publicLayers, channel: routes.channel, local: map[string]string{}}
+	routes.channel.naming = routes.naming()
 	if routes.stacks != nil {
 		routes.stacks.render = func(ctx context.Context, region, stack string, source []byte, input stackInput) ([]byte, error) {
 			input.update = false // This owner accepts new stacks only.
@@ -769,7 +773,7 @@ func (s *stackProvisioner) supplyLayer(ctx context.Context, region, arn string) 
 	}
 	archive, err := s.layerContent(ctx, arn)
 	if err == nil {
-		archive, err = provision.PortablePydantic(archive)
+		archive, err = provision.PortableLayer(archive)
 	}
 	if err == nil && len(archive) > layerArchiveLimit {
 		err = fmt.Errorf("the archive of the layer %s exceeds 50 MiB after its native module was replaced", arn)

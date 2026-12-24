@@ -17,6 +17,7 @@ type Support struct {
 	root     *os.Root
 	layers   *publiclayer.Store
 	settings *settingFiles
+	yields   bool // see Accompany
 }
 
 // OpenSupport uses the directory of an earlier start or creates it. Only the
@@ -73,6 +74,15 @@ func (s *Support) Close() {
 		_ = s.settings.root.Close()
 	}
 	_ = s.root.Close()
+}
+
+// Accompany prepares for a program that sets up its own account and knows
+// nothing of this directory. The account has a Shield Advanced subscription, and
+// a parameter of an earlier start does not refuse the same one of this start.
+// Call it before UseSupport.
+func (s *Support) Accompany() error {
+	s.yields = true
+	return s.settings.write(setting{Service: "shield", Region: shieldRegion})
 }
 
 // UseSupport prepares public layers, and keeps settings from one start to the

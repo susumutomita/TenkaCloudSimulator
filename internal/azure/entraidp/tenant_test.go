@@ -233,7 +233,11 @@ func (x *tenantTest) open(document, extra string) openForm {
 }
 
 func (x *tenantTest) submit(f openForm, code string) *http.Response {
-	return x.send("POST", x.tenant.Public().SignInURL, url.Values{"flow": {f.flow}, "code": {code}}.Encode(), f.cookies)
+	return x.answer(f, "code", code)
+}
+
+func (x *tenantTest) answer(f openForm, field, value string) *http.Response {
+	return x.send("POST", x.tenant.Public().SignInURL, url.Values{"flow": {f.flow}, field: {value}}.Encode(), f.cookies)
 }
 
 func (x *tenantTest) response(page string) saml.Response {
@@ -1093,11 +1097,12 @@ func TestTenantAdmission(t *testing.T) {
 func TestTenantPagesPermitOnlyTheirForm(t *testing.T) {
 	x := newTenantTest(t)
 	const signIn, retry = "<h1>サインイン</h1>", `role="alert"`
-	check := func(r *http.Response, status int, title string, form bool) string {
+	// The first page has a form for the code and one for the address.
+	check := func(r *http.Response, status int, title string, forms int) string {
 		t.Helper()
 		page := body(t, r, status)
 		action, referrer := "'none'", "no-referrer"
-		if form {
+		if forms > 0 {
 			action, referrer = tenantTestOrigin, "origin"
 		}
 		policy := r.Header.Get("Content-Security-Policy")
@@ -1105,25 +1110,33 @@ func TestTenantPagesPermitOnlyTheirForm(t *testing.T) {
 			r.Header.Get("Cache-Control") != "no-store" || r.Header.Get("X-Content-Type-Options") != "nosniff" || r.Header.Get("X-Frame-Options") != "DENY" {
 			t.Fatal(r.Header)
 		}
-		forms := map[bool]int{true: 1}[form]
 		if strings.Count(page, "<form") != forms || strings.Count(page, `<form method="post" action="`+x.tenant.Public().SignInURL+`"`) != forms || !strings.Contains(page, title) || strings.Contains(page, "<a ") {
 			t.Fatal("content of the page", page)
 		}
 		return page
 	}
-	page := check(x.send("GET", redirectTo(plainRequest, ""), "", nil), 200, signIn, true)
+	page := check(x.send("GET", redirectTo(plainRequest, ""), "", nil), 200, signIn, 2)
 	for _, text := range []string{"<title>Entra サインイン · Bakery · ", "tenant-" + tenantTestID, `data-setting="name">Bakery<`, "最長 5 分間"} {
 		if !strings.Contains(page, text) || strings.Contains(page, retry) {
 			t.Fatal(text, page)
 		}
 	}
-	if page := check(x.submit(x.open(plainRequest, ""), "wrong"), 400, signIn, true); !strings.Contains(page, retry) {
+	if page := check(x.submit(x.open(plainRequest, ""), "wrong"), 400, signIn, 2); !strings.Contains(page, retry) {
 		t.Fatal("the page does not say that the code is wrong", page)
 	}
-	check(x.send("GET", redirectTo("hello", ""), "", nil), 400, "<h1>この要求は使用できません</h1>", false)
-	check(x.send("GET", redirectTo(plainLogout, ""), "", nil), 200, "<h1>サインアウトしました</h1>", false)
+	member, open := x.tenant.Member(), x.open(plainRequest, "")
+	for _, step := range []struct{ field, value, title string }{
+		{"loginfmt", member.Email, "<h1>パスワードの入力</h1>"},
+		{"passwd", member.Password, "<h1>コードの入力</h1>"},
+	} {
+		if page := check(x.answer(open, step.field, step.value), 200, step.title, 1); !strings.Contains(page, member.Email) || strings.Contains(page, member.Password) || strings.Contains(page, member.TOTPSecret) {
+			t.Fatal("the page does not name the user, or it holds a secret", page)
+		}
+	}
+	check(x.send("GET", redirectTo("hello", ""), "", nil), 400, "<h1>この要求は使用できません</h1>", 0)
+	check(x.send("GET", redirectTo(plainLogout, ""), "", nil), 200, "<h1>サインアウトしました</h1>", 0)
 	x.bakery.assigned = false
-	if page := check(x.submit(x.open(plainRequest, ""), x.code), 403, "<h1>このアプリにはサインインできません</h1>", false); !strings.Contains(page, "<code>Bakery</code>") {
+	if page := check(x.submit(x.open(plainRequest, ""), x.code), 403, "<h1>このアプリにはサインインできません</h1>", 0); !strings.Contains(page, "<code>Bakery</code>") {
 		t.Fatal("the page does not name the application", page)
 	}
 }

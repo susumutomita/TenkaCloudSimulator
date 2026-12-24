@@ -48,6 +48,46 @@ image ends after 20 minutes. You can delete the directory
 while the simulator is stopped. It then prepares everything again, but the
 settings are gone.
 
+### A start script that knows only the emulator
+
+Some start scripts leave AWS to the emulator and ask Tenka only to fill the gaps
+of its stacks, with the routes `*=aws-emulator` and `cloudformation.resources=tenka`.
+With `--state :memory:`, `--aws-emulator-dir` and `--aws-sdk-dir`, and without a
+policy file, the simulator then chooses all the rest. Each option that you do give
+keeps its effect, also `--build-privileged=false`. A choice that your other routes rule
+out is left out. The simulator prints what it chose. If you do not want any of this,
+[name the owners in a policy file](#cloudformation-resource-providers).
+
+| Choice | Value |
+|---|---|
+| Owners | [The default policy](#name-the-owners-in-a-policy-file) for everything that no route names |
+| `--aws-support-dir` | The emulator's directory with the ending `.tenkacloud` |
+| `--aws-lambda-host` | `*=direct`, so functions reach [every public host](#let-functions-reach-selected-hosts). A browser with the [published rules](#isolated-browser-endpoints) does too |
+| `--build-engine`, `--aws-lambda-engine` | `docker` from `PATH`, if it answers within 5 seconds, with the network `bridge`. Tenka does not limit what a container reaches there, such as your local network or AWS |
+| `--build-privileged` | On. The container of a project in privileged mode controls this engine |
+| `--entra-directory`, `--aws-saml-metadata-ca` | The local Entra programs whose directories are next to the SDK directory, if only you can read the directory around them. They can start later |
+
+Such a script knows nothing of the other listeners and of earlier starts. Therefore:
+
+- The simulator opens its listener at once and [builds the images](#images-for-builds-and-functions)
+  while it serves. The first build or container waits for its image. A failed build of an
+  image starts again with the next container.
+- A distribution whose origins are all S3 origins keeps the emulator's
+  address `https://127.0.0.1:<port>`. The others have [names](#names-of-distributions).
+- The operator's first `PutParameter` without `Overwrite` replaces a parameter that
+  [an earlier start](#settings-that-you-make-once) has left. After that it is refused, as in AWS.
+- The account has a Shield Advanced subscription.
+- An `entra-saml --wait-for-sp` next to the SDK directory accepts the emulator's
+  address as the assertion consumer service, and sends the browser to the
+  [listener that completes the sign-in](#saml-sign-in-for-emulator-pools).
+- An `entra-graph serve` next to it signs in the users of
+  [every enterprise application](azure-entra-graph.md), and
+  [consents to the permissions](azure-entra-graph.md) that an application uses.
+- A SAML sign-in for an emulator pool [links itself to the user](#linked-users) whom an
+  administrator has invited with the same address.
+- The simulator writes the emulator's address to `browser-companion` in the SDK
+  directory. The two Entra programs do the above only next to such a file.
+
 ### Public Lambda layers
 
 The contents of a public layer are not available without an AWS account. The
@@ -56,13 +96,15 @@ put into it. A catalog in the simulator names each layer version, and the exact
 version and SHA-256 of every package. The simulator makes a layer when a stack
 first uses it, and keeps the packages for later.
 
-The catalog has versions 44 and 45 of Powertools for AWS Lambda (Python), for
+The catalog has versions 44, 45 and 46 of Powertools for AWS Lambda (Python), for
 Python 3.10 to 3.14 on `x86_64` and `arm64`, in every commercial Region. The
 stack of any other layer version is refused with a message that names the
 version. Supply such a layer with `--aws-lambda-layer`.
 
 - The layer has the same packages as the public one, but not the same bytes. It
-  leaves out tests and command line programs.
+  leaves out tests, command line programs and native modules. The emulator cannot load
+  a native module, and it copies the layer into the memory of every environment of a
+  function.
 - The [changes to a layer that you provide](#fill-gaps-in-emulator-stacks) also
   apply to this layer.
 - Powertools also publishes this layer for Python 3.15. The Python of the AWS
@@ -75,10 +117,12 @@ opens its listener. This happens once for each release of the simulator that
 changes the image, and it can take some minutes. The names of the images start
 with `tenkacloud-simulator/`. The engine keeps them until you remove them.
 
-- The image for builds serves every CodeBuild image whose name starts with
-  `aws/codebuild/`. It has Node.js 24, Python 3, the AWS CLI, Docker with Buildx,
-  Git, `jq`, `zip` and `unzip`. It is not the CodeBuild image: a buildspec that needs
-  another tool, or a certain version of one, needs `--build-image`.
+- Two images serve the CodeBuild images whose names start with `aws/codebuild/`. The
+  one for `aws/codebuild/amazonlinux` is based on Amazon Linux 2023 and has `yum` and
+  `dnf`, the one for all others is based on Debian and has `apt-get`. Both have
+  Node.js 24, Python 3, the AWS CLI, Docker with Buildx, Git, `jq`, `zip` and `unzip`.
+  They are not the CodeBuild images: a buildspec that needs another tool, or a
+  certain version of one, needs `--build-image`.
 - The image for functions has Node.js 24 and the programs that run extensions
   for the other architecture.
 
@@ -376,7 +420,7 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::Cognito::UserPool` | An MFA policy that allows only software tokens |
 | `AWS::Lambda::Function` with a `nodejs` runtime | Node.js APIs that a bundled AWS SDK needs, and [streams that work as in Node.js](#streams-in-a-nodejs-function), from a layer that `NODE_OPTIONS` loads |
 | `AWS::Lambda::Function` with a `nodejs` runtime and [selected hosts](#let-functions-reach-selected-hosts) | A way to send HTTPS requests to these hosts |
-| `AWS::Lambda::Function` with a `python` runtime | `pkgutil.get_data`, which finds no file of a function or a layer in the emulator |
+| `AWS::Lambda::Function` with a `python` runtime | `pkgutil.get_data`, which finds no file of a function or a layer in the emulator, and `threading.Timer`, which runs at its start there |
 | `AWS::Lambda::Function` with a layer that holds `pydantic_core` | The same module written in Python, because the emulator cannot load native modules |
 | `AWS::Lambda::Function` with `PackageType: Image` and [a container engine](#run-functions-with-a-container-image) | The execution of the image, which the emulator accepts and then cannot run |
 | `AWS::Cognito::UserPoolIdentityProvider` | Text in place of booleans and numbers in `ProviderDetails` |
@@ -387,6 +431,7 @@ needs. Let Tenka `provision` the affected type:
 | `AWS::WAFv2::WebACL` | The default version of an AWS managed rule group, in place of a published version that the emulator does not have |
 | `AWS::WAFv2::WebACL` that exists | [Changes of its rules and other settings](#change-a-web-acl-that-exists), which the emulator's CloudFormation refuses although its WAF API can make them |
 | `AWS::WAFv2::WebACL` with the scope `CLOUDFRONT` | `Count` as the action of the rule `Host_localhost_HEADER`, which otherwise refuses every request of a distribution in the emulator |
+| `AWS::WAFv2::IPSet`, `AWS::WAFv2::RegexPatternSet` and `AWS::WAFv2::RuleGroup`, together with `AWS::WAFv2::WebACL` | The ID as the attribute `Id`, in place of the whole reference |
 | `AWS::WAFv2::LoggingConfiguration` | The logging configuration, which the emulator's CloudFormation cannot create although its WAF API can |
 | `AWS::CloudFront::Distribution` | A domain name, `<distribution ID in lower case>.cloudfront.net`, in place of `127.0.0.1` and a port |
 | `Custom::CDKBucketDeployment` | The work of the function that AWS CDK's `BucketDeployment` creates |
@@ -431,7 +476,8 @@ resolve:
   `AbortSignal.any`, `AbortSignal.timeout`, `TextEncoder.encodeInto`,
   `URL.canParse`, `URL.parse` and [public keys](#public-keys-in-nodejs-functions)
   for `crypto`, sends the headers that code gives to `fetch`, and lets code
-  extend `globalThis.awslambda`. It leaves every API that the runtime
+  extend `globalThis.awslambda`. The runtime's own `DynamoDBDocumentClient` then
+  leaves out a member of a request that is `undefined`, as the AWS SDK does. It leaves every API that the runtime
   already has. Only a runtime without `AbortSignal.any` also gets another
   `AbortSignal.timeout` and `AbortController.prototype.abort`, because a
   combined signal must abort before the listeners of its sources run. The layer
@@ -463,6 +509,13 @@ resolve:
   is the one of the runtime, except that `get_data` also reads files of
   packages in the function and its layers. A function stays as it is when it
   has five layers or when a template function computes them.
+- The handler `index.handler` of a Python function becomes
+  `tenka_python/index.handler`, which loads a package of this layer first. The
+  emulator runs a thread to its end inside `start`, so a `threading.Timer` ran at
+  once. Code that watches its own time limit, as `crhelper` does in custom
+  resources, then reported a timeout. With the package, a timer runs when the
+  function sleeps past its time or joins it. Other waits with a time limit still
+  return at once. A handler that a template function computes stays as it is.
 - In a layer that you provide or that Tenka makes, `typing_extensions` uses the
   type variables of the interpreter. The emulator tells the version of the
   runtime, but its `typing` module is that of Python 3.13 or later, and the
@@ -488,8 +541,11 @@ resolve:
   `AttributeError` with another text. The tests compare it with the native module for the schemas and values that pydantic's
   models, `TypeAdapter` and Powertools make. More differences can remain for
   code that calls `pydantic_core` itself, and for values whose class changes a
-  special method such as `__str__` or `__index__`. It replaces version 2.50.5
-  only. A stack whose layer has another version is refused. A function that
+  special method such as `__str__` or `__index__`. It replaces the
+  versions 2.50.4 and 2.50.5. For 2.50.4, two results are those of 2.50.5: every
+  `TzInfo(0)` is one object, and `validate_python(strict=True)` refuses text for a
+  complex number. A stack whose layer has another version is refused. The layer also
+  loses its other native modules. A function that
   carries `pydantic_core` in its own code stays as it is.
 - A software token policy moves to an extra resource, `<logical ID>TenkaMfa`,
   of type `Custom::TenkaUserPoolMfa`. If an update removes the MFA properties,
@@ -530,8 +586,19 @@ resolve:
 - Every `Fn::GetAtt` and `Fn::Sub` that reads the `DomainName` of a distribution
   reads it from an extra resource, `<logical ID>TenkaDomain`, of type
   `Custom::TenkaDistributionDomain`. The answers of the CloudFront API have the
-  same name. [The browser entry](#names-of-distributions) serves it, so this type
+  same name. An update of the origins reads it again. [The browser entry](#names-of-distributions) serves it, so this type
   needs the route `browser.endpoints`.
+- Every `Fn::GetAtt` and `Fn::Sub` that reads the `Id` of an IP set, a regex
+  pattern set or a rule group of AWS WAF reads it from an extra resource,
+  `<logical ID>TenkaId`, of type `Custom::TenkaWafId`. The emulator gives other
+  resources the whole reference `name|id|scope` in its place. This applies if a
+  policy gives `AWS::WAFv2::WebACL` to Tenka.
+- The function of a bucket deployment gets no layer if nothing else in the
+  template names the function. Nobody calls it, and the emulator would keep the
+  AWS CLI of such a layer in memory, unpacked, for every function. The layer
+  versions stay, but hold the code of the function in place of the AWS CLI. A
+  layer version with a `LayerName`, or one that anything else in the template
+  names, stays as it is.
 - A bucket deployment calls Tenka instead of its function. Tenka copies the
   files, removes old ones and invalidates the distribution as the function of
   AWS CDK does. The function must be in the same stack. Directly before a
@@ -761,6 +828,12 @@ request whose first value is `same-origin` or `none` stays as it is, and so does
 every request to another address. A signature that covers `Sec-Fetch-Site` is
 refused.
 
+The emulator gives a function URL a port of its own, such as
+`https://127.0.0.1:44959/_aws/lambda-url/<id>/`. It serves the function without
+this path too, for code that keeps only the host of a function URL. The layer
+therefore treats every HTTPS address with a port of `127.0.0.1` or `localhost`
+as one.
+
 ### Streams in a Node.js function
 
 `tenka-node-compat` also repairs `stream`, `stream/promises`,
@@ -857,6 +930,8 @@ refused, and the web ACL stays as it is:
 - Another value of `Tags`. `UpdateWebACL` does not change tags.
 - The removal of a resource that the properties of the creation name, if it is
   not an IP set, a regex pattern set or a rule group.
+- Any change, if the properties of the creation read the `Id` of such a resource and
+  not only its `Arn`.
 - A property that the emulator does not know. Its WAF API drops such a property
   without an error, so Tenka reads the web ACL again after each change.
 - The first change of a web ACL in an update with `UsePreviousTemplate`. Send the
@@ -1024,7 +1099,8 @@ These differ from Node.js:
 A Lambda function in the AWS Emulator reaches no host outside the emulator. If
 Tenka may `provision` `AWS::Lambda::Function`, you can select hosts that its
 Node.js functions may call over HTTPS. Without these flags, Tenka sends nothing
-and changes no function for this purpose.
+to such a host. The same layer carries requests for services of Tenka, and requests
+for which Tenka [evaluates a condition](#conditions-of-a-roles-policies).
 
 ```sh
 --aws-lambda-host api.github.com=direct \
@@ -1039,8 +1115,16 @@ and changes no function for this purpose.
 - `https://127.0.0.1:<port>` sends them to a local service, which receives this
   address as `Host`. The file in `--aws-lambda-host-ca` certifies all local
   addresses. It is not used for `direct`.
-- Each flag names one host. There are no wildcards. AWS host names are refused,
-  because one of the two emulators answers for them. The port is always 443.
+- Each flag names one host. AWS host names are refused, because one of the two
+  emulators answers for them. The port is always 443.
+- `*=direct` stands for every other public host. There are no other wildcards. It
+  leaves out:
+  - the names under the domains of AWS, such as `amazonaws.com`, `on.aws` and
+    `cloudfront.net`, and with them those of user pools and of distributions
+  - `graph.microsoft.com` and `login.microsoftonline.com`, if a local Entra directory
+    answers for them
+  - names that lead to an address of this computer, or to one that the internet does
+    not route, such as those of private networks
 
 `fetch`, `https.request` and clients that use them, such as a bundled AWS SDK,
 work without a change to the function. For a host that is not selected, the
@@ -1181,6 +1265,8 @@ it is killed.
 
 ### Limits of container images
 
+- Tenka keeps [layers of more than 128 MiB](aws-codebuild.md#build-container-images)
+  itself, because the registry of the emulator refuses them.
 - Only stacks get this. A function that you create or update with
   `CreateFunction` or `UpdateFunctionCode` fails as before.
 - `GetFunction` describes the Node.js function. Published versions and aliases
@@ -1438,7 +1524,11 @@ wait for another stack and the preparation of a template.
 A subsequent signed request must use TLS on numeric loopback and a service
 assigned to that emulator. The router forwards the original signed request
 to the pinned issuer for signature verification and IAM evaluation. It never
-signs the forwarded calls as the operator. Mixed identities, expired or unknown
+signs the forwarded calls as the operator. The request keeps its `Host`, and the
+emulator takes a `Host` with the port of a [function URL](#requests-of-a-browser-that-a-function-forwards-to-a-function-url)
+as a request for that function. With `--listen 127.0.0.1:0`, the simulator therefore
+chooses a port from 20000 to 29999, which no function URL gets. If you name a port
+yourself, choose one below 32768. Mixed identities, expired or unknown
 grants and access to the router's reserved resources are rejected. Calls
 inside the delegated backend still use its own service implementations.
 
@@ -1634,22 +1724,47 @@ request. In all other cases the caller gets the answer to the last request. Thes
 rules apply:
 
 - Tenka knows the caller, the Region, the time, the tags in the request, the tags of
-  the resource and the account in its ARN. A statement with another condition key
-  does not apply, and a `Deny` with such a key keeps the refusal. The same applies
-  to a policy variable in `Resource` or `NotResource` if the request has no value
-  for it, and to `${` in a policy without the version `2012-10-17`.
+  the resource and the account in its ARN. For `PutMetricData`, it also knows
+  `cloudwatch:namespace`. A statement with another condition key does not apply, and
+  a `Deny` with such a key keeps the refusal. The same applies to a policy variable
+  in `Resource` or `NotResource` if the request has no value for it, and to `${` in a
+  policy without the version `2012-10-17`.
+- The AWS Emulator names no resource if an action such as `PutMetricData` has none.
+  Then a conditional `Deny` for anything but `*` keeps the refusal. The same applies
+  if a function hands over a refusal for a resource that ends in `*`, because only
+  the function says so. Then a conditional `Allow` with `NotResource`, with `?` in
+  `Resource` or, for a refusal without an ARN, with `aws:ResourceAccount` does not
+  apply, either.
 - If the missing permission belongs to another service than the request, the
   called service has sent a request of its own. Tenka does not know the tags in it.
+  It knows the Region only if the ARN of the resource has the Region of the role's
+  request, or if the permission is `iam:PassRole`.
 - The answer must have the error code `AccessDenied` or `AccessDeniedException` and
   name the session that sent the request. A function that the request started can
   miss a permission, too. Tenka does not send such a request again, so nothing runs
   twice.
 - Tenka does not evaluate a session or a role that it leaves out for stacks.
+- If JSON or CBOR of a request also has the text of a form in it, services could
+  read other values than Tenka does. Then the tags and the namespace are unknown.
 - Tenka reads the tags of a request only in the member that the operation defines
   for them. It knows the operations that create, change and tag resources of
   Amazon Cognito, CloudWatch Logs, DynamoDB, EventBridge, KMS, Lambda, Secrets
   Manager, Step Functions and Systems Manager. Anything else in a request that
   mentions tags makes them unknown.
+- A function in the AWS Emulator sends its requests directly to the emulator. If
+  the emulator refuses a request of a Node.js function with [the layer for
+  requests](#let-functions-reach-selected-hosts), the layer hands the request and the
+  refusal to Tenka, and the same rules apply. The function's own role must have
+  signed it. The function keeps the first answer if Tenka does not send the
+  request again. For other functions, a condition in the policies of the role does
+  not hold.
+- The AWS SDK that is part of the Lambda runtime gets its answers at once. So the
+  function stands still for this exchange, for at most 10 seconds. After that, it gets
+  the refusal, but Tenka can still finish the request. The layer writes
+  the requests of its clients for Amazon Cognito user pools, CloudWatch, CloudWatch
+  Logs, DynamoDB, EventBridge, KMS, Secrets Manager, Amazon SQS, Step Functions and
+  Systems Manager. The clients of other services keep the refusal. An AWS SDK that
+  the function brings with it has neither limit.
 - The tags of a resource are unknown if the AWS Emulator does not list it with
   tags. Tenka reads them before it sends the request again, so a change of the
   tags between the two steps has no effect on this request.
@@ -1694,14 +1809,18 @@ origin. The names replace the listeners above.
 
 Use an isolated, fresh local AWS Emulator with an in-memory simulator. Keep
 both processes running together for the full lifetime of each stack. The
-wildcard delegates ordinary services. Two more routes explicitly select
+wildcard delegates ordinary services. Two more permissions explicitly select
 resource ownership.
 
-```sh
---aws-route '*=aws-emulator' \
---aws-route cloudformation.resources=tenka \
---aws-route wafv2.cloudfront=tenka
+```cedar
+permit (principal == Emulator::"aws", action in [Action::"serve", Action::"provision"], resource);
+permit (principal == Emulator::"tenka", action == Action::"expose", resource == Feature::"cloudformation.resources");
+permit (principal == Emulator::"tenka", action == Action::"expose", resource == Feature::"wafv2.cloudfront");
 ```
+
+The same division as flags, `*=aws-emulator` with the two features as routes to
+`tenka`, is [a start that lets the simulator choose the
+rest](#a-start-script-that-knows-only-the-emulator) if you add `--aws-sdk-dir`.
 
 The first extension handles [WAF logging configurations](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-wafv2-loggingconfiguration.html)
 in new inline CREATE change sets. The local AWS Emulator retains the
@@ -1854,9 +1973,32 @@ in `browser-rules`. For Chromium use an empty temporary user data directory,
 disable background networking and proxies, and pass `browser-rules` as
 the value of `--host-resolver-rules` and `browser-pins` as the value of
 `--ignore-certificate-errors-spki-list`. Use the contents of the files.
-Do not use real accounts, a shared browser profile, system trust changes
-or system DNS changes. Delete the temporary browser directory on exit.
+Sign in at local resources only with synthetic accounts. Do not use a shared
+browser profile, system trust changes or system DNS changes. Delete the temporary browser directory on exit.
 Use a separate application-level network allowlist for automated tests.
+
+While a [local Entra directory](#a-local-entra-directory) with a SAML sign-in
+runs, `browser-pins` and `browser.pem` also have its certificate. The files
+follow each start of that program. A browser reads them once, so start the
+browser after it.
+
+The rules let the browser reach nothing but local resources. The simulator
+opens the public hosts only if a
+[start script knows only the emulator](#a-start-script-that-knows-only-the-emulator)
+and functions have `*=direct`. Pages can then load scripts from other sites,
+and a user can sign in at an external service, such as a source host. For this,
+the last rule but one leads every other name on port 443 to a listener on
+`127.0.0.1`:
+
+- The listener reads the host name in the first TLS message and connects the
+  browser to that host. The browser checks the certificate of the host itself,
+  and the simulator cannot read the connection.
+- Like functions, the browser does not reach other names of AWS, the names of
+  Microsoft Entra ID while a local directory replaces them, or addresses in
+  private networks.
+- The simulator does not use a proxy for these connections. Names with another
+  port, and `http://` addresses, stay closed. `.curlrc` leads only to local
+  resources.
 
 The listener supports anonymous GET and preflight on inventoried REST
 and HTTP APIs, discovery metadata for existing pools, and navigation to
@@ -1918,7 +2060,8 @@ startup. A file must be a regular file of at most 64 KiB.
 ```
 
 The simulator opens one more listener on `127.0.0.1` with a random port and
-writes its origin to `browser-signin` in the SDK directory. Register these
+writes its origin to `browser-signin` in the SDK directory, and the origin of the
+emulator whose sign-ins it completes to `browser-signin-for`. Register these
 addresses at the identity provider, where `<domain>` is the domain prefix of
 the pool:
 
@@ -1942,7 +2085,8 @@ A browser that opens `/oauth2/authorize` with `identity_provider`, or
 `/logout`, moves to this listener. Without `identity_provider` it reaches the
 emulator's own page. As in Cognito, PKCE is optional. A request that uses it
 needs `code_challenge_method=S256` and a valid `code_challenge`, or it is
-refused at once. So is a callback URL with a query or a fragment, because the
+refused at once. A `login_hint` is accepted and has no effect, because Cognito does
+not forward it to a SAML provider. Refused is also a callback URL with a query or a fragment, because the
 emulator appends `?code=` to it as it is, and an empty `state`, because the
 emulator does not return it. A callback or sign-out address of another scheme
 than HTTP and HTTPS is also refused at once. A client can register one that
@@ -2048,6 +2192,34 @@ Tenka counts only complete answers about the user or the import job in question.
 While it does not know what became of them, the next sign-ins of that user wait,
 and get HTTP 503 if it takes too long. A restart of the simulator ends that
 wait.
+
+#### Linked users
+
+If somebody has linked the identity to another user of the pool with
+`AdminLinkProviderForUser`, Tenka signs in that user and creates no
+`<provider>_<NameID>`. The application gets a token with the attributes of the
+linked user. Steps 1 to 5 are those of a returning user. Step 5 sets a password,
+so a password that the user has chosen before no longer works.
+
+Cognito never links on its own. A user whom an administrator has created with
+`AdminCreateUser` and who signs in with SAML then has two users, and the second
+one lacks the attributes of the first. With
+[a start script that knows only the emulator](#a-start-script-that-knows-only-the-emulator),
+Tenka links them at the sign-in and prints the pool, the provider and the user. All of
+these must be true:
+
+- The `PreSignUp` trigger allows the sign-up of the identity.
+- The user is enabled, still has the status `FORCE_CHANGE_PASSWORD`, so nobody has
+  chosen a password, and has no identity.
+- The email address of the user is verified, and the provider has asserted the same one.
+- The provider speaks for the address: it is the only one of the pool, or one of its
+  `IdpIdentifiers` is the domain of the address.
+- The identity has no link, and no own user that is newer than the invited one. Tenka
+  deletes an older own user, as an administrator must before a link.
+
+If several users fit, Tenka takes the newest. **In AWS, this sign-in stays a second user
+until an administrator links it.** So a message about a link shows a step that your
+deployment in AWS needs, too.
 
 A sign-out ends the session at the identity provider if all of these are true:
 

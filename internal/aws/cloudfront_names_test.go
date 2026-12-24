@@ -176,9 +176,44 @@ func TestAnswersOfCloudFrontHaveTheNameOfTheDistribution(t *testing.T) {
 		"no XML":               {"{}", "{}"},
 		"an unfinished answer": {`<Distribution><Id>PIER1</Id>` + address, `<Distribution><Id>PIER1</Id>` + address},
 	} {
-		if got := string(nameDistributions([]byte(test[0]))); got != test[1] {
+		if got := string(nameDistributions([]byte(test[0]), nameAll)); got != test[1] {
 			t.Errorf("%s: %s", title, got)
 		}
+	}
+}
+
+// A program can expect the address of the emulator for a site of static files.
+func TestOnlyDistributionsWithAServerGetAName(t *testing.T) {
+	site := func(id, domain string, origins ...string) string {
+		text := `<Distribution><Id>` + id + `</Id><DomainName>` + domain + `</DomainName><DistributionConfig><Origins><Items>`
+		for _, origin := range origins {
+			text += `<Origin><Id>o</Id><DomainName>pier.example</DomainName><` + origin + `></` + origin + `></Origin>`
+		}
+		return text + `</Items></Origins></DistributionConfig></Distribution>`
+	}
+	const address = "127.0.0.1:43210"
+	for title, test := range map[string]struct {
+		want    string
+		origins []string
+	}{
+		"files":            {address, []string{"S3OriginConfig"}},
+		"more files":       {address, []string{"S3OriginConfig", "S3OriginConfig"}},
+		"a server":         {pierName, []string{"CustomOriginConfig"}},
+		"files and server": {pierName, []string{"S3OriginConfig", "CustomOriginConfig"}},
+		"nothing known":    {pierName, nil},
+	} {
+		// The one before does not change the answer.
+		before := site("QUAY2", address, "S3OriginConfig")
+		if got := string(nameDistributions([]byte("<L>"+before+site("PIER1", address, test.origins...)+"</L>"), nameDynamic)); got != "<L>"+before+site("PIER1", test.want, test.origins...)+"</L>" {
+			t.Errorf("%s: %s", title, got)
+		}
+	}
+	routes := &ServiceRoutes{provisioner: &stackProvisioner{types: []string{"AWS::CloudFront::Distribution"}}, viewers: true}
+	if routes.naming() != nameAll {
+		t.Error("a distribution has no name")
+	}
+	if routes.KeepStaticAddresses(); routes.naming() != nameDynamic {
+		t.Error("a site of static files has a name")
 	}
 }
 
@@ -241,6 +276,23 @@ func TestAStackLearnsTheNameOfItsDistribution(t *testing.T) {
 	}
 }
 
+func TestAStackLearnsTheIDOfAWAFResource(t *testing.T) {
+	const id = "4f14f52e-5be8-47ba-8236-9ddb00211f58"
+	channel := provisioningRoutes(t, newFakeEmulator(t)).channel
+	for _, test := range []struct{ kind, reference, want string }{
+		{"Create", "allowed|" + id + "|REGIONAL", id}, {"Update", "allowed|" + id + "|CLOUDFRONT", id},
+		{"Create", id, ""}, {"Create", "allowed|" + id + "|OTHER", ""}, {"Update", "", ""}, {"Delete", "", "old"},
+	} {
+		properties, _ := json.Marshal(map[string]any{"Reference": test.reference,
+			"TenkaSeal": provision.RequestSeal("operator-secret", testStack, provision.WAFIDType, "AllowedTenkaId")})
+		physical, data, err := channel.provision(t.Context(), "us-east-1", customRequest{RequestType: test.kind, StackId: testStack,
+			LogicalResourceId: "AllowedTenkaId", PhysicalResourceId: "old", ResourceType: provision.WAFIDType, ResourceProperties: properties})
+		if physical != test.want || (err != nil) != (test.want == "") || test.want == id && data["Id"] != id {
+			t.Errorf("%+v: %s %v %v", test, physical, data, err)
+		}
+	}
+}
+
 func TestNamesOfDistributionsNeedTheBrowserEntry(t *testing.T) {
 	routes := &ServiceRoutes{external: map[string]bool{"cloudformation": true}, emulator: &localEmulator{}}
 	if err := routes.ConfigureProvisioning([]string{"AWS::CloudFront::Distribution"}, nil); err == nil || !strings.Contains(err.Error(), "browser.endpoints") {
@@ -254,7 +306,7 @@ func TestNamesOfDistributionsNeedTheBrowserEntry(t *testing.T) {
 func TestABuildReachesTheDistributionsThatExist(t *testing.T) {
 	emulator, list := distributionServer(t, func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, r.Host+" "+r.URL.Path) })
 	var sites siteNames
-	handler := sites.or(emulator, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "other") }))
+	handler := sites.or(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "other") }))
 	ask := func(host string) string {
 		r := httptest.NewRequest("GET", "/deck", nil)
 		r.Host = host
@@ -268,7 +320,7 @@ func TestABuildReachesTheDistributionsThatExist(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	learned := make(chan []string, 8)
 	var following sync.WaitGroup
-	following.Go(func() { sites.follow(ctx, emulator, func(names []string) { learned <- names }) })
+	following.Go(func() { sites.follow(ctx, namingRoutes(emulator), func(names []string) { learned <- names }) })
 	defer following.Wait()
 	defer cancel()
 	next := func() []string {
@@ -354,21 +406,53 @@ func TestTheBuildContainerLearnsNames(t *testing.T) {
 	if err := os.WriteFile(hosts, []byte("127.0.0.1 localhost\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	dial := func(context.Context) (net.Conn, error) { return nil, io.EOF }
+	reached := make(chan struct{}, 4)
+	dial := func(context.Context) (net.Conn, error) { reached <- struct{}{}; return nil, io.EOF }
 	process := exec.Command("node", "-e", strings.NewReplacer("/codebuild/", dir+"/", "/etc/hosts", hosts).Replace(buildAgentSource))
 	agent, err := startAgent(process, io.Discard, []agentTarget{dial})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = agent.stdin.Close() }()
-	if _, err := agent.configure(t.Context(), []int{0}, ""); err != nil {
+	if _, err := agent.configure(t.Context(), []int{0}, "", nil); err != nil {
 		t.Fatal(err)
 	}
-	agent.resolve([]string{pierName, "quay2.cloudfront.net"})
+	agent.serve([]string{pierName, "quay2.cloudfront.net"}, 0)
 	if code, err := agent.run(t.Context(), agentCommand{"/bin/sh", "true", nil}, nil); code != 0 || err != nil {
 		t.Fatal(code, err)
 	}
 	if text, _ := os.ReadFile(hosts); string(text) != "127.0.0.1 localhost\n127.0.0.1 "+pierName+"\n127.0.0.1 quay2.cloudfront.net\n" {
 		t.Errorf("%s", text)
+	}
+
+	// An address with a port gets a listener. A port in use stays as it is.
+	used, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer used.Close()
+	free, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := free.Addr().String()
+	_ = free.Close()
+	agent.serve([]string{used.Addr().String(), address}, 0)
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if conn, err := net.Dial("tcp4", address); err == nil {
+			_ = conn.Close()
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the container has no listener for the address")
+		}
+	}
+	select {
+	case <-reached:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the listener leads nowhere")
+	}
+	if text, _ := os.ReadFile(hosts); strings.Contains(string(text), address) {
+		t.Errorf("an address is no host name: %s", text)
 	}
 }

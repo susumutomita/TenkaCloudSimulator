@@ -790,7 +790,7 @@ func TestLoginFieldsRefusesEveryOtherPage(t *testing.T) {
 
 func TestMetadataAuthoritiesAppearLater(t *testing.T) {
 	name := filepath.Join(t.TempDir(), "ca.pem")
-	read := metadataAuthorities([]string{name})
+	read := metadataAuthorities(func() []string { return []string{name} })
 	if _, err := read(); err == nil {
 		t.Fatal("no authority exists yet")
 	}
@@ -808,10 +808,10 @@ func TestMetadataAuthoritiesAppearLater(t *testing.T) {
 	if _, err := read(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := metadataAuthorities([]string{filepath.Join(t.TempDir(), "later.pem"), name})(); err != nil {
+	if _, err := metadataAuthorities(func() []string { return []string{filepath.Join(t.TempDir(), "later.pem"), name} })(); err != nil {
 		t.Fatal("one provider that has not started hides the other: ", err)
 	}
-	if _, err := metadataAuthorities([]string{name, t.TempDir()})(); err == nil {
+	if _, err := metadataAuthorities(func() []string { return []string{name, t.TempDir()} })(); err == nil {
 		t.Fatal("accepted a directory")
 	}
 	// A file that is cut short could lose an authority without a sign of it.

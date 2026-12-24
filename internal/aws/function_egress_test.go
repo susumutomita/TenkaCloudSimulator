@@ -2,6 +2,7 @@ package aws
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -11,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -627,13 +629,13 @@ func TestFunctionEgressReportsUnreachableHosts(t *testing.T) {
 	request := functionRequest{Method: "GET", URL: "https://api.example.com/?key=secret"}
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
-	if reply := egress.send(ctx, "us-east-1", roleCaller{}, request); reply.Refused != "timed_out" || !strings.Contains(reply.Detail, "api.example.com did not answer in time") {
+	if reply := egress.send(ctx, "us-east-1", "", roleCaller{}, request); reply.Refused != "timed_out" || !strings.Contains(reply.Detail, "api.example.com did not answer in time") {
 		t.Errorf("a slow host: %+v", reply)
 	}
 	untrusted := httptest.NewTLSServer(http.NotFoundHandler())
 	untrusted.Close()
 	egress.hosts["api.example.com"] = functionHost{untrusted.Listener.Addr().String(), egress.hosts["api.example.com"].transport}
-	if reply := egress.send(t.Context(), "us-east-1", roleCaller{}, request); reply.Refused != "failed" || !strings.HasPrefix(reply.Detail, "TenkaCloud Simulator: cannot reach api.example.com: ") || strings.Contains(reply.Detail, "secret") {
+	if reply := egress.send(t.Context(), "us-east-1", "", roleCaller{}, request); reply.Refused != "failed" || !strings.HasPrefix(reply.Detail, "TenkaCloud Simulator: cannot reach api.example.com: ") || strings.Contains(reply.Detail, "secret") {
 		t.Errorf("an unreachable host: %+v", reply)
 	}
 }
@@ -888,6 +890,109 @@ func TestFunctionsUseTenkasServicesWithTheirRole(t *testing.T) {
 	}
 }
 
+func TestTenkaEvaluatesTheConditionsForAFunction(t *testing.T) {
+	const publish, refused = "cloudwatch:PutMetricData", " is not authorized to perform: %s because no identity-based policy allows the %s action"
+	const secure = `{"Bool":{"aws:SecureTransport":"true"}}`
+	policy := onePolicy(allowIf("cognito-idp:AdminDisableUser", "*", `{"Null":{"aws:ResourceTag/shelf":"true"}}`),
+		allowIf("cognito-idp:AdminEnableUser", "*", secure), strings.Replace(allowIf("cognito-idp:AdminEnableUser", readerPool, secure), "Allow", "Deny", 1),
+		allowIf(publish, "*", `{"StringEquals":{"cloudwatch:namespace":"Library/Loans"}}`), allowIf("lambda:InvokeFunction", "*", secure),
+		strings.Replace(allowIf("cognito-idp:AdminGetUser", readerPool, secure), `"Resource"`, `"NotResource"`, 1),
+		allowIf("cognito-idp:ListGroups", "arn:aws:cognito-idp:us-east-1:000000000000:userpool:?", secure), allowIf("cognito-idp:AdminUserGlobalSignOut", "*", `{"StringEquals":{"aws:ResourceAccount":"000000000000"}}`))
+	disable, invoke := neededPermission{"cognito-idp:AdminDisableUser", readerPool}, neededPermission{"lambda:InvokeFunction", "arn:aws:lambda:us-east-1:000000000000:function:loans"}
+	metric := `"url":"https://monitoring.us-east-1.amazonaws.com/","scope":"us-east-1/monitoring","headers":[["x-amz-target","PutMetricData"]]`
+	reader := `"url":"https://cognito-idp.us-east-1.amazonaws.com/","headers":[["content-type","application/x-amz-json-1.1"],["x-amz-target","AWSCognitoIdentityProviderService.AdminDisableUser"]],"scope":`
+	for name, tc := range map[string]struct {
+		request, body string
+		need          neededPermission
+		who           string // the session that the refusal names, if it is not the function's
+		status        int
+	}{
+		"a tag that a resource lacks":            {reader + `"us-east-1/cognito-idp"`, `{"Username":"reader"}`, disable, "", http.StatusOK},
+		"another resource than that of a denial": {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminEnableUser", readerPool + "s"}, "", http.StatusOK},
+		// A function can say this about a request for the resource of the denial.
+		"every resource beside a denial of one":                {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminEnableUser", "*"}, "", 0},
+		"every user pool beside a denial of one":               {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminEnableUser", "arn:aws:cognito-idp:us-east-1:000000000000:userpool:*"}, "", 0},
+		"no resource beside a denial of one":                   {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminEnableUser", ""}, "", 0},
+		"everything, for a permission that leaves one out":     {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminGetUser", "*"}, "", 0},
+		"another one, for a permission that leaves one out":    {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminGetUser", readerPool + "s"}, "", http.StatusOK},
+		"a pattern that takes one more character":              {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:ListGroups", "arn:aws:cognito-idp:us-east-1:000000000000:userpool:*"}, "", 0},
+		"everything, for a permission in one account":          {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminUserGlobalSignOut", "*"}, "", 0},
+		"nothing, for a permission in one account":             {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminUserGlobalSignOut", ""}, "", 0},
+		"one, for a permission in one account":                 {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminUserGlobalSignOut", readerPool}, "", http.StatusOK},
+		"one of another account":                               {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminUserGlobalSignOut", strings.Replace(readerPool, "000000000000", "111111111111", 1)}, "", 0},
+		"every user pool, for a tag that some lack":            {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminDisableUser", "arn:aws:cognito-idp:us-east-1:000000000000:userpool:*"}, "", 0},
+		"the namespace of a metric":                            {metric, `{"Namespace":"Library/Loans"}`, neededPermission{publish, ""}, "", http.StatusOK},
+		"another namespace":                                    {metric, `{"Namespace":"Library/Films"}`, neededPermission{publish, ""}, "", 0},
+		"another namespace for a reader of forms":              {metric, `{"Namespace":"Library/Loans","x":"&Action=PutMetricData&Namespace=Library/Films&y="}`, neededPermission{publish, ""}, "", 0},
+		"another namespace beside the operation of the header": {metric, `{"Namespace":"Library/Loans","x":"&Namespace=Library/Films&y="}`, neededPermission{publish, ""}, "", 0},
+		"the namespace beside a separator":                     {metric, `{"Namespace":"Library/Loans","x":"R&D = 1"}`, neededPermission{publish, ""}, "", http.StatusOK},
+		"another namespace for a reader of JSON":               {strings.Replace(metric, "[[", `[["x-amz-target","PutMetricData"],[`, 1), `{"Namespace":"Library/Films","x":"&Action=PutMetricData&Namespace=Library/Loans&y="}`, neededPermission{publish, ""}, "", 0},
+		"another namespace for a reader of CBOR":               {`"url":"https://monitoring.us-east-1.amazonaws.com/service/GraniteServiceVersion20100801/operation/PutMetricData","scope":"us-east-1/monitoring"`, "\xa2\x69Namespace\x6dLibrary/Films\x61x\x78\x37&Action=PutMetricData&Namespace=Library/Loans&Version=1", neededPermission{publish, ""}, "", 0},
+		"the namespace in a form":                              {`"url":"https://monitoring.us-east-1.amazonaws.com/","scope":"us-east-1/monitoring"`, "Action=PutMetricData&Namespace=Library%2FLoans", neededPermission{publish, ""}, "", http.StatusOK},
+		"a permission that nobody has":                         {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminDeleteUser", readerPool}, "", 0},
+		"the refusal of another role":                          {reader + `"us-east-1/cognito-idp"`, `{}`, disable, "arn:aws:sts::000000000000:assumed-role/other/x", 0},
+		"a Region without a simulator":                         {reader + `"eu-west-9/cognito-idp"`, `{}`, disable, "", 0},
+		"no service":                                           {reader + `"us-east-1"`, `{}`, disable, "", 0},
+		"a service that is no name":                            {reader + `"us-east-1/a/b"`, `{}`, disable, "", 0},
+		"an API of a customer":                                 {reader + `"us-east-1/execute-api"`, `{}`, disable, "", 0},
+		"Amazon S3":                                            {reader + `"us-east-1/s3"`, `{}`, disable, "", 0},
+		"a host that is not of AWS":                            {`"url":"https://api.example.com/","scope":"us-east-1/cognito-idp"`, `{}`, disable, "", 0},
+		"a request without a form of its own": {`"url":"https://lambda.us-east-1.amazonaws.com/2015-03-31/functions/loans/invocations","scope":"us-east-1/lambda",
+			"headers":[["X-Amz-Invocation-Type","Event"],["X-Amz-Date","20200101T000000Z"],["X-Amz-Security-Token","of the function"],["X-Other","no"]]`, `{"loan":1}`, invoke, "", http.StatusOK},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := repeatStage(t, policy, nil)
+			var got http.Header
+			serve := s.more
+			s.more = func(w http.ResponseWriter, r *http.Request, operation string, form url.Values, body []byte) bool {
+				if strings.Contains(r.Header.Get("Authorization"), standInKey) {
+					got = r.Header
+					if string(body) != tc.body {
+						t.Errorf("the emulator got %s", body)
+					}
+					w.Header().Set("X-Amzn-Requestid", "second")
+					fmt.Fprint(w, `{"done":true}`)
+					return true
+				}
+				return serve(w, r, operation, form, body)
+			}
+			resource := ""
+			if tc.need.resource != "" {
+				resource = " on resource: " + tc.need.resource
+			}
+			who := cmp.Or(tc.who, "arn:aws:sts::000000000000:assumed-role/reports/"+strings.Split(stageSession, ":")[1])
+			refusal := fmt.Sprintf(`{"__type":"AccessDeniedException","message":%q}`, "User: "+who+fmt.Sprintf(strings.Replace(refused, " because", resource+" because", 1), tc.need.action, tc.need.action))
+			var request functionRequest
+			message := fmt.Sprintf(`{"method":"POST",%s,"body":%q,"refusal":{"status":400,"type":"","body":%q}}`, tc.request, base64.StdEncoding.EncodeToString([]byte(tc.body)), base64.StdEncoding.EncodeToString([]byte(refusal)))
+			if err := json.Unmarshal([]byte(message), &request); err != nil {
+				t.Fatal(err)
+			}
+			e := &functionEgress{emulator: s.routes.emulator, standIns: s.routes.standIns, calls: newRoleCalls(s.routes.emulator, nil)}
+			reply := e.send(t.Context(), "us-east-1", stageSession, roleCaller{}, request)
+			if reply.Status != tc.status || (tc.status == 0) != (reply.Refused != "") {
+				t.Fatalf("%+v %s after %v", reply, reply.Body, s.calls)
+			}
+			if tc.status == 0 {
+				if got != nil {
+					t.Error("the request ran")
+				}
+				return
+			}
+			if string(reply.Body) != `{"done":true}` || !slices.Contains(reply.Headers, [2]string{"x-amzn-requestid", "second"}) {
+				t.Errorf("reply %+v", reply)
+			}
+			if got.Get("X-Other") != "" || got.Get("X-Amz-Security-Token") == "of the function" || got.Get("X-Amz-Date") == "20200101T000000Z" || strings.Contains(tc.request, "Invocation") && got.Get("X-Amz-Invocation-Type") != "Event" {
+				t.Errorf("headers %v", got)
+			}
+			request.Refusal = nil // The function has not sent this request to the emulator.
+			if reply := e.send(t.Context(), "us-east-1", stageSession, roleCaller{}, request); reply.Refused != "unknown_service" {
+				t.Errorf("without a refusal: %+v", reply)
+			}
+			s.settle()
+		})
+	}
+}
+
 func TestFunctionHostsAreChecked(t *testing.T) {
 	text := filepath.Join(t.TempDir(), "text")
 	if err := os.WriteFile(text, []byte("x"), 0o600); err != nil {
@@ -919,6 +1024,8 @@ func TestFunctionHostsAreChecked(t *testing.T) {
 		"too many":          {functions, many, "", "at most 32 hosts"},
 		"twice":             {functions, []string{"api.example.com=direct", "api.example.com=direct"}, "", "expected distinct"},
 		"wildcard":          {functions, []string{"*.example.com=direct"}, "", "expected distinct"},
+		"any host":          {functions, []string{"*=direct", "api.example.com=direct"}, "", ""},
+		"any host locally":  {functions, []string{"*=https://127.0.0.1:8443"}, ca, "expected distinct"},
 		"address":           {functions, []string{"192.0.2.1=direct"}, "", "expected distinct"},
 		"single label":      {functions, []string{"localhost=direct"}, "", "expected distinct"},
 		"upper case":        {functions, []string{"API.example.com=direct"}, "", "expected distinct"},
@@ -960,6 +1067,47 @@ func TestFunctionHostsAreChecked(t *testing.T) {
 	var none *ServiceRoutes
 	if none.SelectFunctionHosts(nil, "") != nil || none.SelectFunctionHosts([]string{"api.example.com=direct"}, "") == nil {
 		t.Error("without routes")
+	}
+}
+
+func TestAnyHostIsAPublicOne(t *testing.T) {
+	hosts, err := functionHosts([]string{anyHost + "=direct", "ship.example=direct"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &functionEgress{hosts: hosts}
+	ctx, leave := context.WithCancel(t.Context())
+	leave() // No request leaves this computer.
+	for name, refused := range map[string]bool{
+		"ship.example": false, "other.example": false,
+		"pool.auth.us-east-1.amazoncognito.com": true, "d1.cloudfront.net": true, "quay.s3.amazonaws.com": true,
+		"tide.invalid": true, "192.0.2.1": true, "localhost": true, "tide.localhost": true,
+		"amazonaws.com": true, "tide.lambda-url.us-east-1.on.aws": true, "console.aws.amazon.com": true,
+	} {
+		reply := e.send(ctx, "us-east-1", "", roleCaller{}, functionRequest{Method: http.MethodGet, URL: "https://" + name + "/"})
+		if (reply.Refused == "unknown_service") != refused {
+			t.Errorf("%s: %+v", name, reply)
+		}
+	}
+	for address, public := range map[string]bool{
+		"8.8.4.4:443": true, "[2600::7]:443": true, "[64:ff9b::808:404]:443": true,
+		"100.100.100.200:80": false, "192.0.0.192:80": false, "198.18.0.1:443": false, "240.0.0.1:443": false, "0.1.2.3:443": false,
+		"[64:ff9b::a9fe:a9fe]:80": false, "[64:ff9b:1::7]:443": false, "[2002:7f00:1::]:443": false, "[2001:db8::7]:443": false, "[fec0::1]:443": false, "[::7f00:1]:443": false,
+		"127.0.0.1:443": false, "10.1.2.3:443": false, "192.168.0.7:443": false, "169.254.169.254:80": false, "[::1]:443": false, "[::ffff:127.0.0.1]:443": false, "[fe80::1]:443": false, "x": false,
+	} {
+		if err := publicAddress("tcp", address, nil); (err == nil) != public {
+			t.Errorf("%s: %v", address, err)
+		}
+	}
+	// A server on the internet has public addresses of its own.
+	defer func(before func() ([]net.Addr, error)) { ownAddresses = before }(ownAddresses)
+	ownAddresses = func() ([]net.Addr, error) {
+		return []net.Addr{&net.IPNet{IP: net.IPv4(8, 8, 4, 4), Mask: net.CIDRMask(24, 32)}}, nil
+	}
+	for address, public := range map[string]bool{"8.8.4.4:443": false, "[::ffff:8.8.4.4]:443": false, "8.8.4.5:443": true} {
+		if err := publicAddress("tcp", address, nil); (err == nil) != public {
+			t.Errorf("%s from 8.8.4.4: %v", address, err)
+		}
 	}
 }
 

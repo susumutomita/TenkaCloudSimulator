@@ -118,7 +118,7 @@ func New(config Config) (*Fixture, string, error) {
 }
 
 func newFixture(config Config, interactive *interactiveLogin) (*Fixture, string, error) {
-	f, code, err := prepareFixture(config.Origin, config.IncludeName, config.ServiceProvider.LogoutACS != "", interactive, config.Access)
+	f, code, err := prepareFixture(config.Origin, config.IncludeName, config.ServiceProvider.LogoutACS != "", interactive, config.Access, knownUser{})
 	if err != nil {
 		return nil, "", err
 	}
@@ -154,13 +154,19 @@ func (f *Fixture) bind(sp ServiceProvider) error {
 	return nil
 }
 
-func prepareFixture(address string, includeName, logout bool, interactive *interactiveLogin, access DirectoryAccess) (*Fixture, string, error) {
+func prepareFixture(address string, includeName, logout bool, interactive *interactiveLogin, access DirectoryAccess, known knownUser) (*Fixture, string, error) {
 	if _, err := exactLoopbackURL(address, false); err != nil {
 		return nil, "", err
 	}
 	var dir Directory
 	var err error
-	if access == nil {
+	name := ""
+	if access == nil && known != (knownUser{}) {
+		// Every program at 127.0.0.1 gets the cookies of all the others.
+		name = "-" + address[strings.LastIndexByte(address, ':')+1:]
+		dir.TenantID, dir.ObjectID = known.tenant, known.user
+		dir.email, err = syntheticEmail(dir.TenantID, dir.ObjectID)
+	} else if access == nil {
 		dir, err = newDirectory()
 	} else {
 		dir.TenantID, dir.ObjectID = access.Subject()
@@ -178,7 +184,7 @@ func prepareFixture(address string, includeName, logout bool, interactive *inter
 		code = randomOpaque()
 	}
 	f := &Fixture{access: access, includeName: includeName, origin: address,
-		expires: now.Add(lifetime), interactive: interactive, cookie: "__Host-tcsim-entra-" + dir.TenantID,
+		expires: now.Add(lifetime), interactive: interactive, cookie: "__Host-tcsim-entra-" + dir.TenantID + name,
 		pending: make(map[string]pending), bootstrapDigest: sha256.Sum256([]byte(code))}
 	f.public = Publication{Directory: dir, SSOURL: f.origin + "/" + dir.TenantID + "/saml2",
 		MetadataURL: f.origin + "/" + dir.TenantID + "/federationmetadata/2007-06/federationmetadata.xml"}
@@ -406,7 +412,7 @@ func (f *Fixture) begin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *Fixture) finish(w http.ResponseWriter, r *http.Request) {
-	flow, code, ok := loginForm(w, r, f.origin)
+	flow, _, code, ok := loginForm(w, r, f.origin, fieldCode)
 	if !ok {
 		refused(w, http.StatusBadRequest)
 		return
@@ -461,18 +467,23 @@ func (f *Fixture) finish(w http.ResponseWriter, r *http.Request) {
 	returnToApplication(w, p, p.RelayState != "", f.acsOrigin)
 }
 
-// loginForm reads the submitted code of a form that this origin served.
-func loginForm(w http.ResponseWriter, r *http.Request, origin string) (flow, code string, ok bool) {
+// loginForm reads the one field that a form of this origin submitted.
+func loginForm(w http.ResponseWriter, r *http.Request, origin string, fields ...string) (flow, field, value string, ok bool) {
 	ct, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || ct != "application/x-www-form-urlencoded" || len(r.Header.Values("Content-Type")) != 1 ||
 		r.Header.Get("Origin") != origin || r.URL.RawQuery != "" {
-		return "", "", false
+		return "", "", "", false
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1024)
-	if r.ParseForm() != nil || len(r.PostForm) != 2 || len(r.PostForm["flow"]) != 1 || len(r.PostForm["code"]) != 1 {
-		return "", "", false
+	if r.ParseForm() != nil || len(r.PostForm) != 2 || len(r.PostForm["flow"]) != 1 {
+		return "", "", "", false
 	}
-	return r.PostForm.Get("flow"), r.PostForm.Get("code"), true
+	for _, field := range fields {
+		if len(r.PostForm[field]) == 1 {
+			return r.PostForm.Get("flow"), field, r.PostForm.Get(field), true
+		}
+	}
+	return "", "", "", false
 }
 
 func returnToApplication(w http.ResponseWriter, form saml.IdpAuthnRequestForm, relay bool, origin string) {

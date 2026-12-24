@@ -3,10 +3,8 @@ package aws
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -52,9 +50,12 @@ type ServiceRoutes struct {
 	browser         bool
 	federation      bool
 	signIn          *cognitoidp.FederatedSignIn
+	linked          func(cognitoidp.Link)
 	signInOrigin    string
 	metadataCAs     []string
+	staticAddresses bool           // see KeepStaticAddresses
 	entra           entraDirectory // empty without one
+	outside         bool           // see LetBrowserOut
 }
 
 // Groups keep related reads and mutations together. Callers cannot supply
@@ -449,7 +450,8 @@ type localEmulator struct {
 	host, key, secret string
 	transport         *http.Transport
 	// pools is held exclusively while a sign-in has changed a user pool.
-	pools gate
+	pools  gate
+	layers largeLayers // of images, for the container registry
 }
 
 const gateReaders = 64
@@ -864,7 +866,7 @@ func (routes *ServiceRoutes) finish(w http.ResponseWriter, r *http.Request, s sd
 		return true
 	}
 	if names {
-		response = nameDistributions(response)
+		response = nameDistributions(response, routes.naming())
 		resp.Header.Del("Content-Length")
 	}
 	if template {
@@ -920,8 +922,7 @@ func (e *localEmulator) sendAs(ctx context.Context, as signer, s sdkSignature, m
 			req.Header[http.CanonicalHeaderKey(k)] = headers.Values(k)
 		}
 	}
-	payload := sha256.Sum256(body)
-	hash := hex.EncodeToString(payload[:])
+	hash := payloadHash(body)
 	req.Header.Set("X-Amz-Content-Sha256", hash)
 	names := []string{"host"}
 	for name := range req.Header {

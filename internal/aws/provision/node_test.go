@@ -87,7 +87,7 @@ func TestCompatLayerIsStable(t *testing.T) {
 	for name, want := range map[string]map[string]string{
 		"tenka-node-compat":   node,
 		"tenka-node-egress":   egress,
-		"tenka-python-compat": {"python/pkgutil.py": string(pythonCompat)},
+		"tenka-python-compat": {"python/pkgutil.py": string(pythonCompat), "python/tenka_python/__init__.py": string(pythonRuntime)},
 	} {
 		first, err := CompatLayer(name)
 		second, again := CompatLayer(name)
@@ -98,7 +98,7 @@ func TestCompatLayerIsStable(t *testing.T) {
 			t.Errorf("%s: %q", name, names)
 		}
 	}
-	for name, content := range map[string][]byte{"compat": nodeCompat, "crypto": nodeCrypto, "stream": nodeStream, "web streams": nodeWebStreams, "fetch": nodeFetch, "egress": nodeEgress, "python": pythonCompat} {
+	for name, content := range map[string][]byte{"compat": nodeCompat, "crypto": nodeCrypto, "stream": nodeStream, "web streams": nodeWebStreams, "fetch": nodeFetch, "egress": nodeEgress, "python": pythonCompat, "python runtime": pythonRuntime} {
 		if len(content) == 0 {
 			t.Errorf("%s: no content", name)
 		}

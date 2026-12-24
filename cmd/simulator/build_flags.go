@@ -12,7 +12,7 @@ import (
 func registerBuildFlags(flags *flag.FlagSet) *aws.BuildOptions {
 	options := &aws.BuildOptions{}
 	flags.StringVar(&options.Engine, "build-engine", "", "Absolute path of a Docker-compatible command that runs every CodeBuild build in a local container (requires --aws-sdk-dir, and --build-image or --aws-support-dir)")
-	flags.Func("build-image", "Local image for one CodeBuild image name, or for all names with the same beginning if it ends with * (name=image, repeatable); an image is never pulled and must contain node; with --aws-support-dir and without this option, the simulator builds one for aws/codebuild/*", func(v string) error {
+	flags.Func("build-image", "Local image for one CodeBuild image name, or for all names with the same beginning if it ends with * (name=image, repeatable); an image is never pulled and must contain node; with --aws-support-dir and without this option, the simulator builds one for aws/codebuild/amazonlinux* and one for the others", func(v string) error {
 		options.Images = append(options.Images, v)
 		return nil
 	})

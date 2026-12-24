@@ -198,6 +198,11 @@ type keptSettings struct {
 	turn    chan struct{} // full while a setting is read and written
 	kept    map[string]setting
 	lacking map[string]lack // the kept ones that the emulator does not have
+	// yields lets the operator's first PutParameter take the place of a parameter
+	// that only an earlier start has set, even without Overwrite. returned has
+	// these parameters until something changes them.
+	yields   bool
+	returned map[string]bool
 	// The values that the emulator can have got after the copy, because nobody
 	// could read them back.
 	unread map[string][]string
@@ -219,7 +224,7 @@ func (r *ServiceRoutes) keepSettings(support *Support) error {
 		return err
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	s := &keptSettings{emulator: r.emulator, files: support.settings, stop: stop, restored: make(chan struct{}), hurry: make(chan struct{}, 1), away: make(chan struct{}), turn: make(chan struct{}, 1), kept: kept, lacking: map[string]lack{}, unread: map[string][]string{}}
+	s := &keptSettings{emulator: r.emulator, files: support.settings, stop: stop, restored: make(chan struct{}), hurry: make(chan struct{}, 1), away: make(chan struct{}), turn: make(chan struct{}, 1), kept: kept, lacking: map[string]lack{}, yields: support.yields, returned: map[string]bool{}, unread: map[string][]string{}}
 	r.settings = s
 	// A policy can have given a service to Tenka since the last start.
 	pending := slices.SortedFunc(func(yield func(setting) bool) {
@@ -312,6 +317,7 @@ func (k *keptSettings) add(ctx context.Context, s setting) error {
 	switch {
 	case err == nil:
 		delete(k.lacking, id)
+		k.returned[id] = s.Service == "ssm"
 	case err == errPresentSetting || final(err):
 		k.refuse(s, err)
 	default:
@@ -468,6 +474,7 @@ func (k *keptSettings) change(ctx context.Context, s sdkSignature, target string
 		return nil, err
 	}
 	defer k.leave()
+	old, replaces := k.giveWay(wait, s, target, body)
 	changed, created, outcome := k.meant(s, target, body)
 	if !outcome.operator || strings.Contains(target, "Tags") {
 		var err error
@@ -482,8 +489,42 @@ func (k *keptSettings) change(ctx context.Context, s sdkSignature, target string
 	if err == nil {
 		outcome.status = resp.StatusCode
 	}
+	if replaces && outcome.status != http.StatusOK {
+		// If the new value has arrived although the answer is lost, the emulator
+		// refuses the old one. A client repeats such a request by itself.
+		back, cancel := context.WithTimeout(context.WithoutCancel(ctx), settingCall) // The request can have taken longer than wait.
+		if err := k.emulator.jsonCall(back, old.Region, old.Service, cognitoMedia, "PutParameter", old.Parameter, nil); err != nil {
+			log.Printf("%v did not come back after a request to replace it: %v", old, publicFailure(err))
+		}
+		cancel()
+	}
+	if outcome.status == http.StatusOK && !strings.Contains(target, "Tags") {
+		for _, one := range changed {
+			if !outcome.deletion || outcome.deleted(one) {
+				delete(k.returned, one.id())
+			}
+		}
+	}
 	k.follow(ctx, changed, outcome)
 	return resp, err
+}
+
+// giveWay removes a parameter of an earlier start before the operator creates it
+// again. See returned. The caller has entered.
+func (k *keptSettings) giveWay(ctx context.Context, s sdkSignature, target string, body []byte) (old setting, removed bool) {
+	var input struct {
+		Name      string
+		Overwrite bool
+	}
+	if !k.yields || s.key != "TCSIMOPERATOR" || s.service != "ssm" || !strings.HasSuffix(target, ".PutParameter") || json.Unmarshal(body, &input) != nil {
+		return setting{}, false
+	}
+	id := setting{Service: "ssm", Region: s.region, Name: input.Name}.id()
+	old, kept := k.kept[id]
+	if !k.returned[id] || !kept {
+		return setting{}, false
+	}
+	return old, !input.Overwrite && k.emulator.jsonCall(ctx, s.region, "ssm", cognitoMedia, "DeleteParameter", map[string]any{"Name": input.Name}, nil) == nil
 }
 
 // settingOutcome is what a request did to its settings.
