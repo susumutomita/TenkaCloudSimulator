@@ -196,6 +196,7 @@ func TestMediaPackageTakesTheSameStreamAgain(t *testing.T) {
 	m.list(0, 3, end+"\n")
 	m.shows(1, "0: 1 2 3 4 | 5 6 7 8 | 9 10 11 12 end")
 	// A retry of the last requests, and a playlist that a later one overtook.
+	segment(1)
 	segment(3)
 	m.send("PUT", playlist, mpTestPlaylist(1, "-a-1", "-a-2", "-a-3", end), 201)
 	m.send("PUT", playlist, mpTestPlaylist(1, "-a-1", "-a-2", "-a-3"), 201)
@@ -244,13 +245,20 @@ func TestMediaPackageTakesTheSameStreamAgain(t *testing.T) {
 		return leave, status
 	}
 	waits := func(connected bool) {
-		for found := false; !found; time.Sleep(time.Millisecond) {
+		t.Helper()
+		for range 10000 {
+			found := false
 			m.engine.mediaPackage.mu.Lock()
 			for w := range m.engine.mediaPackage.waiting {
-				found = found || (w.ctx.Err() == nil) == connected
+				found = found || w.name != "" && (w.ctx.Err() == nil) == connected
 			}
 			m.engine.mediaPackage.mu.Unlock()
+			if found {
+				return
+			}
+			time.Sleep(time.Millisecond)
 		}
+		t.Fatal("no playlist waits")
 	}
 	leave, first := wait()
 	waits(true)
@@ -264,15 +272,33 @@ func TestMediaPackageTakesTheSameStreamAgain(t *testing.T) {
 	if a, b := <-first, <-second; a != 503 || b != 201 {
 		t.Fatal(a, b)
 	}
-	m.shows(1, "0: 1 2 3 4 | 5 6 7 8 | 9 10 11 12 | 13 14 15 16 | 17 18 | 19 20 21")
+	// The only playlist of the same run again overtakes one of its segments.
+	for overtaken := range 3 {
+		for i := range 3 {
+			if i != overtaken {
+				segment(i)
+			}
+		}
+		_, status := wait()
+		waits(true)
+		segment(overtaken)
+		if got := <-status; got != 201 {
+			t.Fatal(overtaken, got)
+		}
+	}
+	m.shows(1, "0: 1 2 3 4 | 5 6 7 8 | 9 10 11 12 | 13 14 15 16 | 17 18 | 19 20 21 | 22 23 24 | 25 26 27 | 28 29 30")
 	var overlaps int
 	if err := m.db.QueryRow("SELECT count(*) FROM aws_mediapackage_segments AS a JOIN aws_mediapackage_segments AS b ON b.number=a.number+1 WHERE b.at_ms<a.at_ms+1000*a.duration").Scan(&overlaps); err != nil || overlaps != 0 {
 		t.Fatal(overlaps, err)
 	}
+	// The next run loses segment 1; the one held is of the run before.
+	mpLimits.arrival = 0
+	segment(0)
+	m.send("PUT", playlist, mpTestPlaylist(0, "-a-0"), 201)
+	m.send("PUT", playlist, mpTestPlaylist(0, "-a-0", "-a-1"), 409)
 
 	// Another name is another rendition; its URLs were never used before. It
 	// may begin with segments sent before the channel took part.
-	mpLimits.arrival = 0
 	rename := func(name string) {
 		m.send("PUT", m.ingest+".m3u8", []byte(strings.Replace(mpTestMaster, "channel-a.m3u8", name, 1)), 201)
 	}
@@ -296,14 +322,17 @@ func TestMediaPackageTakesTheSameStreamAgain(t *testing.T) {
 	m.send("PUT", playlist, mpTestPlaylist(0, "-a-0", "-a-1", "-a-2", "-a-3", end), 201)
 	m.send("PUT", m.ingest+"-c.m3u8", mpTestPlaylist(0, "-c-0", end), 201)
 	m.shows(3, "0: 1 | 2 3 end")
-	// The next segment with the same name and content, and one with other content.
+	// The next segment with the same name and content, one with other content, and
+	// one with another name.
 	segment(3)
 	m.send("PUT", playlist, mpTestPlaylist(4, "-a-3"), 201)
 	m.send("PUT", m.ingest+"-a-3.ts", mpTestSegment(90, 20), 201)
 	m.send("PUT", playlist, mpTestPlaylist(4, "-a-3", end), 201)
 	segment(6)
 	m.send("PUT", playlist, mpTestPlaylist(5, "-a-6"), 201)
-	m.shows(3, "0: 1 | 2 3 | 4 | 5 | 6")
+	m.send("PUT", m.ingest+"-a-5.ts", mpTestSegment(6, 20), 201)
+	m.send("PUT", playlist, mpTestPlaylist(5, "-a-5"), 201)
+	m.shows(3, "0: 1 | 2 3 | 4 | 5 | 6 | 7")
 	m.send("GET", m.play+"_1_1.ts", nil, 404)
 }
 

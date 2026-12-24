@@ -394,7 +394,7 @@ func (q *request) mpReceivePlaylist(channel row, name string, body []byte) error
 	defer q.e.mediaPackage.leave(waiter)
 	timer := time.NewTimer(mpLimits.arrival)
 	defer timer.Stop()
-	for late := false; ; {
+	for {
 		// An arrival during the look counts, whatever the look finds absent.
 		q.e.mediaPackage.await(waiter, "")
 		select {
@@ -402,11 +402,7 @@ func (q *request) mpReceivePlaylist(channel row, name string, body []byte) error
 		case <-waiter.gone:
 			return full
 		}
-		select {
-		case <-timer.C:
-			late = true
-		default:
-		}
+		late := time.Since(waiter.since) >= mpLimits.arrival
 		absent, err := q.mpPlace(channel, name, list, late)
 		<-waiter.turn
 		if err != nil || absent == "" {
@@ -421,7 +417,6 @@ func (q *request) mpReceivePlaylist(channel row, name string, body []byte) error
 		case <-waiter.gone:
 			return full
 		case <-timer.C:
-			late = true
 		}
 	}
 }
@@ -468,9 +463,10 @@ func mpUploads(tx *sql.Tx, channel row, segments []mpListed, uploads []mpUpload)
 // last one so far, which it knows by name, media sequence number and content.
 // A playlist without that one, or one whose segments all came again, is of an
 // encoder that started again: all its segments are new, whatever their names
-// and content. absent is a segment that did not arrive; nothing changed then.
-// late says that no more segments are awaited: those that did not arrive are
-// left out when a later one did.
+// and content. While more than the last one came again, the rest may still come.
+// absent is a segment that did not arrive; nothing changed then. late says that
+// no more segments are awaited: those that did not arrive are left out when a
+// later one did.
 func (q *request) mpPlace(channel row, name string, list *mpMediaPlaylist, late bool) (absent string, err error) {
 	err = q.e.owned(channel, func(tx *sql.Tx, _ row) error {
 		_, renditions, err := mpRenditions(tx, channel)
@@ -487,7 +483,8 @@ func (q *request) mpPlace(channel row, name string, list *mpMediaPlaylist, late 
 		}
 		uploads := make([]mpUpload, len(list.Segments))
 		first, last := len(uploads), -1 // last is the last segment so far
-		for read := first; first > 0; first-- {
+		read := first
+		for ; first > 0; first-- {
 			if first == read {
 				// In steps, because most playlists go on near their end.
 				read = max(0, first-100)
@@ -502,7 +499,7 @@ func (q *request) mpPlace(channel row, name string, list *mpMediaPlaylist, late 
 			if u.waits() {
 				continue
 			}
-			if last >= 0 {
+			if last >= 0 && (late || !slices.ContainsFunc(uploads[read:last], mpUpload.waits)) {
 				break
 			}
 			if absent == "" {
@@ -523,9 +520,9 @@ func (q *request) mpPlace(channel row, name string, list *mpMediaPlaylist, late 
 		if first == 0 && last > 0 {
 			last = -1
 		}
-		for i := first; i <= last; i++ {
-			// The encoder repeated its last requests.
-			if _, err := tx.Exec("DELETE FROM aws_mediapackage_segments WHERE id=?", uploads[i].id); err != nil {
+		for i := read; i <= last; i++ {
+			// The encoder repeated its last requests. No later playlist waits for them.
+			if _, err := tx.Exec("DELETE FROM aws_mediapackage_segments WHERE id=? AND rendition IS NULL", uploads[i].id); err != nil {
 				return err
 			}
 		}
