@@ -1,6 +1,7 @@
 package aws
 
 import (
+	"cmp"
 	"database/sql"
 	"net/netip"
 	"slices"
@@ -60,9 +61,10 @@ func ec2CatalogRefusal(err error) error {
 	return err
 }
 
-// ec2VPCRecord is a VPC with the blocks that were added to it.
-func ec2VPCRecord(v EC2NetworkResource, managedBy string, added []catalog.EC2CIDRBlock) ec2VPCRead {
-	out := ec2VPCRead{ID: v.ID, Owner: "000000000000", State: "available", CIDR: v.CIDR, DHCPOptions: "default", Tenancy: "default",
+// ec2VPCRecord is a VPC with the blocks that were added to it and its DHCP
+// option set, if it has one.
+func ec2VPCRecord(v EC2NetworkResource, managedBy string, added []catalog.EC2CIDRBlock, options string) ec2VPCRead {
+	out := ec2VPCRead{ID: v.ID, Owner: "000000000000", State: "available", CIDR: v.CIDR, DHCPOptions: cmp.Or(options, "default"), Tenancy: "default",
 		IPv4: []ec2IPv4BlockRead{{catalog.EC2PrimaryCIDRAssociation(v.Region, v.ID), v.CIDR, ec2BlockAssociated}},
 		Tags: ec2ReadTags(v.Tags), ManagedBy: managedBy}
 	for _, b := range added {

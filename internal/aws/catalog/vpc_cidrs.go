@@ -93,9 +93,13 @@ func EC2VPCBlocks(db querier, region, vpc string, first netip.Prefix) ([]netip.P
 	return blocks, err
 }
 
-// ForgetEC2CIDRBlocks removes the added blocks of a VPC or subnet that is deleted.
-func ForgetEC2CIDRBlocks(tx *sql.Tx, region, resource string) error {
-	_, err := tx.Exec("DELETE FROM aws_ec2_cidr_blocks WHERE region=? AND (vpc=? OR subnet=?)", region, resource, resource)
+// ForgetEC2Settings removes what the catalog keeps of a VPC or subnet that is
+// deleted: its added blocks and its DHCP options.
+func ForgetEC2Settings(tx *sql.Tx, region, resource string) error {
+	if _, err := tx.Exec("DELETE FROM aws_ec2_cidr_blocks WHERE region=? AND (vpc=? OR subnet=?)", region, resource, resource); err != nil {
+		return err
+	}
+	_, err := tx.Exec("DELETE FROM aws_ec2_vpc_dhcp_options WHERE region=? AND vpc=?", region, resource)
 	return err
 }
 

@@ -102,15 +102,22 @@
   {"op": "modify_managed_prefix_list", "args": {"PrefixListId": "${offices}", "CurrentVersion": 1, "RemoveEntries": [{"Cidr": "192.0.2.0/24"}]}, "error": "IncorrectState", "status": 400},
   {"op": "get_managed_prefix_list_entries", "args": {"PrefixListId": "${offices}", "TargetVersion": 1}, "expect": {"Entries#count": 2, "Entries[0].Cidr": "198.51.100.0/24", "Entries[1].Description": "head office"}},
   {"op": "restore_managed_prefix_list_version", "args": {"PrefixListId": "${offices}", "PreviousVersion": 1, "CurrentVersion": 2}, "expect": {"PrefixList.Version": 3}},
-  {"op": "describe_managed_prefix_lists", "args": {"Filters": [{"Name": "prefix-list-name", "Values": ["off*"]}]}, "expect": {"PrefixLists#count": 1, "PrefixLists[0].PrefixListId": "${offices}"}}
+  {"op": "describe_managed_prefix_lists", "args": {"Filters": [{"Name": "prefix-list-name", "Values": ["off*"]}]}, "expect": {"PrefixLists#count": 1, "PrefixLists[0].PrefixListId": "${offices}"}},
+  {"op": "create_dhcp_options", "args": {"DhcpConfigurations": [{"Key": "domain-name", "Values": ["corp.example.com"]}, {"Key": "domain-name-servers", "Values": ["10.40.0.10", "10.40.0.11"]}], "TagSpecifications": [{"ResourceType": "dhcp-options", "Tags": [{"Key": "team", "Value": "a"}]}]}, "save": {"dhcp": "DhcpOptions.DhcpOptionsId"}, "expect": {"DhcpOptions.DhcpConfigurations[1].Values[1].Value": "10.40.0.11"}},
+  {"op": "create_dhcp_options", "args": {"DhcpConfigurations": [{"Key": "netbios-node-type", "Values": ["3"]}]}, "error": "InvalidParameterValue", "status": 400},
+  {"op": "associate_dhcp_options", "args": {"DhcpOptionsId": "${dhcp}", "VpcId": "${wide}"}},
+  {"op": "describe_dhcp_options", "args": {"Filters": [{"Name": "key", "Values": ["domain-name"]}, {"Name": "value", "Values": ["corp.*"]}]}, "expect": {"DhcpOptions#count": 1, "DhcpOptions[0].DhcpOptionsId": "${dhcp}"}},
+  {"op": "delete_dhcp_options", "args": {"DhcpOptionsId": "${dhcp}"}, "error": "DependencyViolation", "status": 400}
  ],
  "isolation": [
+  {"op": "describe_dhcp_options", "args": {"DhcpOptionsIds": ["dopt-00000000000000000"]}, "error": "InvalidDhcpOptionsID.NotFound", "status": 400},
   {"op": "describe_managed_prefix_lists", "args": {}, "expect": {"PrefixLists#count": 0}},
   {"op": "describe_tags", "args": {"Filters": [{"Name": "key", "Values": ["course"]}]}, "expect": {"Tags#count": 0}},
   {"op": "describe_verified_access_endpoints", "args": {}, "expect": {"VerifiedAccessEndpoints#count": 0}},
   {"op": "describe_vpc_endpoints", "args": {"VpcEndpointIds": ["vpce-00000000000000000"]}, "error": "InvalidVpcEndpointId.NotFound", "status": 400}
  ],
  "after_restart": [
+  {"client": "ec2", "op": "describe_vpcs", "args": {"VpcIds": ["${wide}"]}, "expect": {"Vpcs[0].DhcpOptionsId": "${dhcp}"}},
   {"op": "get_managed_prefix_list_entries", "args": {"PrefixListId": "${offices}"}, "expect": {"Entries#count": 2}},
   {"client": "ec2", "op": "describe_vpcs", "args": {"Filters": [{"Name": "cidr-block-association.cidr-block", "Values": ["10.40.1.0/24"]}]}, "expect": {"Vpcs#count": 1, "Vpcs[0].VpcId": "${wide}"}},
   {"op": "describe_tags", "args": {"Filters": [{"Name": "resource-id", "Values": ["${m2_vpc}"]}]}, "expect": {"Tags#count": 2, "Tags[0].ResourceType": "vpc"}},
@@ -121,6 +128,8 @@
   {"op": "search_transit_gateway_routes", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "Filters": [{"Name": "state", "Values": ["blackhole"]}]}, "expect": {"Routes#count": 1}}
  ],
  "cleanup": [
+  {"op": "associate_dhcp_options", "args": {"DhcpOptionsId": "default", "VpcId": "${wide}"}},
+  {"op": "delete_dhcp_options", "args": {"DhcpOptionsId": "${dhcp}"}},
   {"op": "delete_managed_prefix_list", "args": {"PrefixListId": "${offices}"}, "expect": {"PrefixList.State": "delete-complete"}},
   {"op": "get_managed_prefix_list_entries", "args": {"PrefixListId": "${offices}"}, "error": "InvalidPrefixListID.NotFound", "status": 400},
   {"op": "disassociate_subnet_cidr_block", "args": {"AssociationId": "${wide_subnet_v6}"}, "expect": {"SubnetId": "${wide_subnet}"}},

@@ -362,7 +362,7 @@ func (g *Gateway) serveEC2(w http.ResponseWriter, r *http.Request) {
 			g.failEC2Mutation(w, e)
 			return
 		}
-		out = &ec2CreateVpcResponse{VPC: ec2VPCRecord(vpc, ec2ManagedByEC2, added)}
+		out = &ec2CreateVpcResponse{VPC: ec2VPCRecord(vpc, ec2ManagedByEC2, added, "")}
 	case "DeleteVpc":
 		if e := g.Stacks.deleteNativeVPC(r.Context(), region, request.vpcID); e != nil {
 			g.failEC2Mutation(w, e)
@@ -570,7 +570,7 @@ func ec2ReadIn(ctx context.Context, tx *sql.Tx, region, action string) (ec2ReadR
 			if kind == "AWS::EC2::Subnet" {
 				out.Subnets.Items = append(out.Subnets.Items, ec2SubnetRead{ID: v.ID, VPC: v.VPCID, CIDR: v.CIDR, State: "available", AZ: v.AvailabilityZone, Tags: ec2ReadTags(v.Tags)})
 			} else {
-				out.VPCs = append(out.VPCs, ec2VPCRecord(v, ec2ManagedByCloudFormation, nil))
+				out.VPCs = append(out.VPCs, ec2VPCRecord(v, ec2ManagedByCloudFormation, nil, ""))
 			}
 			continue
 		}
@@ -625,8 +625,12 @@ func ec2ReadIn(ctx context.Context, tx *sql.Tx, region, action string) (ec2ReadR
 		if e != nil {
 			return out, e
 		}
+		options, e := catalog.EC2VPCOptions(tx, region)
+		if e != nil {
+			return out, e
+		}
 		for _, v := range native {
-			out.VPCs = append(out.VPCs, ec2VPCRecord(v, ec2ManagedByEC2, added))
+			out.VPCs = append(out.VPCs, ec2VPCRecord(v, ec2ManagedByEC2, added, options[v.ID]))
 		}
 		if len(out.VPCs) > 1000 {
 			return out, fmt.Errorf("resource bound")

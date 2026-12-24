@@ -64,3 +64,28 @@ func TestEC2PrefixListVersionsKeepTheirEntries(t *testing.T) {
 	ok("DeleteManagedPrefixList", "PrefixListId", list)
 	refused("InvalidPrefixListID.NotFound", "DescribeManagedPrefixLists", "PrefixListId.1", list)
 }
+
+// A DHCP option set belongs to the VPCs that name it until they name another or
+// are deleted, and cannot be deleted before.
+func TestEC2DHCPOptionsStayWhileAVPCUsesThem(t *testing.T) {
+	ok, refused := ec2Calls(t)
+	for _, bad := range [][2]string{{"domain-name-servers", "10.0.0.2,AmazonProvidedDNS"}, {"netbios-node-type", "3"}, {"ntp-servers", "time.example.com"},
+		{"ipv6-address-preferred-lease-time", "139"}, {"hostname", "x"}} {
+		refused("InvalidParameterValue", "CreateDhcpOptions", "DhcpConfiguration.1.Key", bad[0], "DhcpConfiguration.1.Value.1", bad[1])
+	}
+	set := ec2Element(t, ok("CreateDhcpOptions", "DhcpConfiguration.1.Key", "domain-name-servers", "DhcpConfiguration.1.Value.1", "10.0.0.2, 10.0.0.3"), "dhcpOptionsId")
+	vpcs := []string{}
+	for _, cidr := range []string{"10.0.0.0/24", "10.0.1.0/24"} {
+		vpcs = append(vpcs, ec2Element(t, ok("CreateVpc", "CidrBlock", cidr), "vpcId"))
+		ok("AssociateDhcpOptions", "DhcpOptionsId", set, "VpcId", vpcs[len(vpcs)-1])
+	}
+	if using := ok("DescribeVpcs", "Filter.1.Name", "dhcp-options-id", "Filter.1.Value.1", set); strings.Count(using, "<vpcId>") != 2 {
+		t.Fatal(using)
+	}
+	refused("InvalidDhcpOptionsID.NotFound", "AssociateDhcpOptions", "DhcpOptionsId", "dopt-0123456789abcdef0", "VpcId", vpcs[0])
+	refused("DependencyViolation", "DeleteDhcpOptions", "DhcpOptionsId", set)
+	ok("AssociateDhcpOptions", "DhcpOptionsId", "default", "VpcId", vpcs[0])
+	refused("DependencyViolation", "DeleteDhcpOptions", "DhcpOptionsId", set)
+	ok("DeleteVpc", "VpcId", vpcs[1])
+	ok("DeleteDhcpOptions", "DhcpOptionsId", set)
+}

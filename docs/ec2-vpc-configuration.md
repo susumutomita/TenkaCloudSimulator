@@ -1,4 +1,4 @@
-# VPC configuration: managed prefix lists
+# VPC configuration: managed prefix lists and DHCP option sets
 
 These EC2 Query operations store configuration beside the
 [VPCs](ec2-read-discovery.md#native-vpc-lifecycle) and [subnets](ec2-vpc-addresses.md)
@@ -38,3 +38,35 @@ simulator:
 A change is complete when it is answered, so the states `create-in-progress`,
 `modify-in-progress`, `restore-in-progress` and `delete-in-progress` never appear.
 There are no AWS-managed prefix lists, no list of another account and no IPAM resolver.
+
+## DHCP option sets
+
+| Operation | IAM resource |
+| --- | --- |
+| [CreateDhcpOptions](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateDhcpOptions.html), [DeleteDhcpOptions](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DeleteDhcpOptions.html) | `dhcp-options/<id>` |
+| [AssociateDhcpOptions](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_AssociateDhcpOptions.html) | `dhcp-options/<id>` and `vpc/<id>` |
+| [DescribeDhcpOptions](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeDhcpOptions.html) | `*` |
+
+A set has one or more of the documented options, each once:
+
+| Option | Values |
+| --- | --- |
+| `domain-name` | One text of 1 to 255 characters |
+| `domain-name-servers` | `AmazonProvidedDNS`, or 1 to 4 IP addresses |
+| `ntp-servers` | At most 4 IPv4 and 4 IPv6 addresses |
+| `netbios-name-servers` | 1 to 4 IPv4 addresses |
+| `netbios-node-type` | `1`, `2`, `4` or `8` |
+| `ipv6-address-preferred-lease-time` | 140 to 2147483647 seconds, without a unit |
+
+Addresses may also be given as one value separated by commas. Anything else answers
+`InvalidParameterValue`. A Region has at most 100 sets, a limit of the simulator.
+
+`DescribeVpcs` answers the set of a VPC as `dhcpOptionsId`. A new VPC has no set and
+answers `default`; AWS gives it the default set of the Region, which the simulator
+does not have. `AssociateDhcpOptions` with `default` removes the association, and
+`DeleteVpc` does too. A set that a VPC uses answers `DependencyViolation` when it is
+deleted. No DHCP server and no name server of the simulator reads a set, so the
+[private hosted zones](route53.md) of a VPC answer as before.
+
+`DescribeDhcpOptions` takes `DhcpOptionsId.N` and the filters `dhcp-options-id`,
+`key`, `value`, `owner-id`, `tag:<key>` and `tag-key`.

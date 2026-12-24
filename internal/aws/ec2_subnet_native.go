@@ -288,7 +288,7 @@ func (s *StackStore) deleteNativeSubnet(ctx context.Context, region, id string) 
 	if err := ec2EndpointFree(ctx, tx, region, id); err != nil {
 		return err
 	}
-	if err := catalog.ForgetEC2CIDRBlocks(tx, region, id); err != nil {
+	if err := catalog.ForgetEC2Settings(tx, region, id); err != nil {
 		return err
 	}
 	_, marked, err := rawNativeACLDefault(ctx, tx, region, r.VPCID)

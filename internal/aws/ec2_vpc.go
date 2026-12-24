@@ -529,7 +529,7 @@ func (s *StackStore) deleteNativeVPC(ctx context.Context, region, id string) err
 	if e := releaseVPCGateways(tx, v); e != nil {
 		return e
 	}
-	if e := catalog.ForgetEC2CIDRBlocks(tx, region, id); e != nil {
+	if e := catalog.ForgetEC2Settings(tx, region, id); e != nil {
 		return e
 	}
 	_, marked, e := rawNativeACLDefault(ctx, tx, region, v.ID)
