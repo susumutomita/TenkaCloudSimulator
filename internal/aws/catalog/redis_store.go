@@ -18,7 +18,7 @@ const redisSchema = `CREATE TABLE IF NOT EXISTS aws_catalog_redis(
  kind TEXT NOT NULL, value BLOB NOT NULL, expires_ms INTEGER, size INTEGER NOT NULL,
  UNIQUE(owner, db, key));
 CREATE INDEX IF NOT EXISTS aws_catalog_redis_size ON aws_catalog_redis(owner, size);
-CREATE INDEX IF NOT EXISTS aws_catalog_redis_expiry ON aws_catalog_redis(owner, expires_ms) WHERE expires_ms IS NOT NULL;
+CREATE INDEX IF NOT EXISTS aws_catalog_redis_expiry ON aws_catalog_redis(expires_ms) WHERE expires_ms IS NOT NULL;
 CREATE TRIGGER IF NOT EXISTS aws_catalog_redis_owner AFTER DELETE ON aws_catalog_resources WHEN OLD.service IN ('elasticache','memorydb')
 BEGIN DELETE FROM aws_catalog_redis WHERE owner=OLD.seq; END;`
 
@@ -45,6 +45,9 @@ type redisTx struct {
 
 	work  int
 	usage *redisUsage // read once, then replaced with every write
+
+	expired bool       // whether what expired was deleted
+	written []redisKey // what transact tells the connections that watch
 }
 
 // redisUsage is what this cache holds, and all caches together.
@@ -85,13 +88,17 @@ func (t *redisTx) watch(key redisKey) {
 	w.keys[key][t.redisSession] = struct{}{}
 }
 
-// touch tells the connections that watch a key about a write.
-func (t *redisTx) touch(key redisKey) {
+// tell lets the connections that watch a written key know. It comes at the end
+// of the transaction, when nothing is undone any more, but before the commit,
+// after which such a connection may run its EXEC.
+func (t *redisTx) tell() {
 	w := &t.c.e.cfg.Ports.watched
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	for s := range w.keys[key] {
-		s.touched.Store(true)
+	for _, key := range t.written {
+		for s := range w.keys[key] {
+			s.touched.Store(true)
+		}
 	}
 }
 
@@ -287,7 +294,6 @@ func (t *redisTx) put(key []byte, v *redisValue) any {
 		return redisError("ERR The simulator holds at most 1 MB per key.")
 	}
 	if t.usage == nil {
-		t.exec("DELETE FROM aws_catalog_redis WHERE owner=? AND expires_ms<=?", t.cache.Seq, t.now)
 		t.usage = &redisUsage{}
 		t.row("SELECT coalesce(sum(owner=?1),0), coalesce(sum(CASE WHEN owner=?1 THEN size END),0), count(*), coalesce(sum(size),0) FROM aws_catalog_redis",
 			[]any{t.cache.Seq}, &t.usage.keys, &t.usage.bytes, &t.usage.allKeys, &t.usage.allBytes)
@@ -309,7 +315,7 @@ func (t *redisTx) put(key []byte, v *redisValue) any {
 	t.exec(`INSERT INTO aws_catalog_redis(owner,db,key,kind,value,expires_ms,size) VALUES(?,?,?,?,?,?,?)
  ON CONFLICT(owner,db,key) DO UPDATE SET kind=excluded.kind, value=excluded.value, expires_ms=excluded.expires_ms, size=excluded.size`,
 		t.cache.Seq, t.db, key, v.kind, append([]byte{}, data...), expires, size)
-	t.touch(t.key(key))
+	t.written = append(t.written, t.key(key))
 	return nil
 }
 
@@ -338,7 +344,7 @@ func (t *redisTx) remove(key []byte) bool {
 	if t.usage != nil {
 		t.usage = t.used(-1, -size)
 	}
-	t.touch(t.key(key))
+	t.written = append(t.written, t.key(key))
 	return true
 }
 

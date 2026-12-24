@@ -10,11 +10,16 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import {useLocale} from './i18n.jsx';
 import {CloudTrailEventHistory, CloudTrailLogging} from './cloudtrail-events.jsx';
-import {cloudTrailReadSequence, cloudTrailTrailsAvailable, cloudTrailTrailsClient} from './cloudtrail-trails.mjs';
+import {cloudTrailHistoryOnly, cloudTrailReadSequence, cloudTrailTrailsAvailable, cloudTrailTrailsClient} from './cloudtrail-trails.mjs';
 
 export default function CloudTrailTrails({request, capabilities, authenticationRequired, region, principal,
   origin = globalThis.location?.origin, scopeKey = null}) {
   const {t} = useLocale();
+  if (typeof request === 'function' && cloudTrailHistoryOnly(capabilities, region)) return (
+    <ContentLayout header={<Header variant="h1" description={t('Region', 'リージョン') + ': ' + region}>CloudTrail</Header>}>
+      <CloudTrailEventHistory request={request} region={region}/>
+    </ContentLayout>
+  );
   if (typeof request !== 'function' || !cloudTrailTrailsAvailable(capabilities, authenticationRequired, region, principal, origin)) return (
     <Alert type="warning" header={t('CloudTrail Trails unavailable', 'CloudTrail 証跡を表示できません')}>
       {t('Use a normal signed-in local session in a supported Region.', '対応リージョンで通常のローカルセッションにサインインしてください。')}

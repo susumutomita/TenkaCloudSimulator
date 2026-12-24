@@ -120,7 +120,7 @@ test('CloudWatch preserves the existing shell navigation without duplicate JSX p
     ["service==='imagebuilder'?(imageBuilderCurrent?[{type:'link',text:t('Saved definitions','保存済みの設定'),href:imageBuilderDefinitionsHref(region)}]:[]):", ""],
     ["href:service==='imagebuilder'?(imageBuilderDefinitionsHref(region)||'#'):", "href:"],
     ["service==='cloudtrail'?cloudTrailTrailsHref(region):cloudWatchActive", "cloudWatchActive"],
-    ["service==='cloudtrail'?(trailCurrent?[{type:'link',text:t('Trails','証跡'),href:cloudTrailTrailsHref(region)}]:[]):", ""],
+    ["service==='cloudtrail'?(trailCurrent?[{type:'link',text:trailHistoryOnly?t('Event history','イベント履歴'):t('Trails','証跡'),href:cloudTrailTrailsHref(region)}]:[]):", ""],
     ["href:service==='cloudtrail'?(cloudTrailTrailsHref(region)||'#'):", "href:"],
     ["ssmSections[0]?.href||(inCloudWatch?cloudWatchParent:null)||", ""],
     ["isSystemsManagerRoute(service)?ssmActive?.href:", "service==='ssm'?'#/parameters':"],

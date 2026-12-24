@@ -643,7 +643,7 @@ func TestCloudTrailPruningUsesIndexes(t *testing.T) {
 		return strings.Join(out, "; ")
 	}
 	bound := plan(cloudTrailPruneBound, "us-east-1", "us-east-1", cloudTrailEventLimit)
-	if strings.Contains(bound, "TEMP B-TREE") || strings.Contains(bound, "SCAN") || strings.Count(bound, "aws_cloudtrail_events_bound") != 2 {
+	if strings.Contains(bound, "TEMP B-TREE") || strings.Contains(bound, "SCAN") || strings.Count(bound, "aws_cloudtrail_events_recorded") != 2 {
 		t.Fatalf("bound pruning plan: %s", bound)
 	}
 	expired := plan(cloudTrailPruneExpired, "us-east-1", 0)

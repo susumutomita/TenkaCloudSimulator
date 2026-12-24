@@ -1,10 +1,12 @@
 ----------------------- MODULE CloudTrailEventHistory -----------------------
 EXTENDS Naturals, FiniteSets
-CONSTANTS Regions, MaxClock, MaxSeq, Retention, Limit
+CONSTANTS Regions, MaxClock, MaxSeq, Retention, Limit, SupplyLimit
 VARIABLES now, stored, next, before, req, shown, asked, lookedAt, trail, prior, op, permit
 vars == <<now,stored,next,before,req,shown,asked,lookedAt,trail,prior,op,permit>>
 NoRequest == [status |-> "none", region |-> "none", seq |-> 0]
 In(set,r) == {e \in set : e.region = r}
+Recorded(set) == {e \in set : ~e.supplied}
+Supplied(set) == {e \in set : e.supplied}
 Init == /\ now=0 /\ stored={} /\ next=1 /\ before={}
         /\ req=NoRequest /\ shown={} /\ asked="none" /\ lookedAt=0
         /\ trail=[r \in Regions |-> "absent"] /\ prior=[r \in Regions |-> "absent"]
@@ -18,13 +20,13 @@ NoHistory == stored={} /\ next=1 /\ now=0 /\ shown={} /\ asked="none"
 Tick == /\ NoTrail /\ now < MaxClock /\ now'=now+1 /\ req'=NoRequest
         /\ UNCHANGED <<stored,next,before,shown,asked,lookedAt,trail,prior,op,permit>>
 
-\* One executed catalog request in Region r. A 5xx response stores nothing.
-Record(r,status) ==
-  LET e == [seq |-> next, region |-> r, time |-> now]
-      written == status \in {"ok","refused"}
+\* Store the event of time t in Region r. A 5xx response stores nothing.
+Store(r,status,t) ==
+  LET e == [seq |-> next, region |-> r, time |-> t, supplied |-> status = "supplied"]
+      written == status \in {"ok","refused"} \/ status = "supplied"
       target == r
       live == {x \in stored \cup {[e EXCEPT !.region=target]} : x.region # r \/ x.time + Retention >= now}
-      mine == In(live,r)
+      mine == Recorded(In(live,r))
       oldest == CHOOSE x \in mine : \A y \in mine : x.seq <= y.seq
       kept == IF Cardinality(mine) > Limit THEN live \ {oldest} ELSE live
   IN /\ NoTrail /\ next <= MaxSeq /\ before'=stored
@@ -32,6 +34,16 @@ Record(r,status) ==
      /\ next'=next+1
      /\ stored'=IF written THEN kept ELSE stored
      /\ UNCHANGED <<now,shown,asked,lookedAt,trail,prior,op,permit>>
+
+\* One executed catalog request in Region r.
+Record(r,status) == Store(r,status,now)
+
+\* The operator adds synthetic evidence of an earlier time. It has a bound of
+\* its own, so supplied and recorded events never push each other out.
+Readable(set) == {x \in set : x.time + Retention >= now}
+Supply(r,t) == /\ t <= now /\ t + Retention >= now
+               /\ Cardinality(Supplied(In(stored,r))) < SupplyLimit
+               /\ Store(r,"supplied",t)
 
 \* LookupEvents in Region r, evaluated at the engine clock.
 Lookup(r) == /\ NoTrail
@@ -55,6 +67,7 @@ SetLogging(r,on,decision) ==
      /\ UNCHANGED <<now,stored,next,before,shown,asked,lookedAt>>
 
 Next == Tick \/ (\E r \in Regions, s \in {"ok","refused","failed"} : Record(r,s))
+             \/ (\E r \in Regions, t \in 0..MaxClock : Supply(r,t))
              \/ (\E r \in Regions : Lookup(r) \/ CreateTrail(r))
              \/ (\E r \in Regions, on \in BOOLEAN, d \in {"allow","deny","implicit"} : SetLogging(r,on,d))
              \/ UNCHANGED vars
@@ -64,10 +77,16 @@ TypeOK == /\ now \in 0..MaxClock /\ next \in 1..(MaxSeq+1) /\ permit \in BOOLEAN
           /\ \A r \in Regions : trail[r] \in {"absent","off","on"}
 ExecutedRequestRecorded == req.status \in {"ok","refused"} =>
     \E e \in stored : e.seq = req.seq /\ e.region = req.region /\ e.time = now
+SuppliedEventReadable == req.status = "supplied" =>
+    \E e \in stored : e.seq = req.seq /\ e.region = req.region /\ e.time + Retention >= now
+KindsKeepApart == /\ req.status = "supplied" => Readable(Recorded(before)) \subseteq stored
+                  /\ req.status \in {"ok","refused"} => Readable(Supplied(before)) \subseteq stored
+NoFutureEvent == \A e \in stored : e.time <= now
 FailedRequestFrame == req.status = "failed" => stored = before
 RecordRegionFrame == req.status # "none" =>
     {e \in stored : e.region # req.region} = {e \in before : e.region # req.region}
-BoundedHistory == \A r \in Regions : Cardinality(In(stored,r)) <= Limit
+BoundedHistory == \A r \in Regions : /\ Cardinality(Recorded(In(stored,r))) <= Limit
+                                     /\ Cardinality(Supplied(In(stored,r))) <= SupplyLimit
 LookupRegion == \A e \in shown : e.region = asked
 LookupWindow == \A e \in shown : e.time + Retention >= lookedAt
 LoggingRefusalFrame == (op.region # "none" /\ ~permit) => trail = prior

@@ -11746,6 +11746,9 @@ BASE_MODELS.add('CloudTrailEventHistory')
 BASE_INVARIANTS['CloudTrailEventHistory'] = {
     'TypeOK',
     'ExecutedRequestRecorded',
+    'SuppliedEventReadable',
+    'KindsKeepApart',
+    'NoFutureEvent',
     'FailedRequestFrame',
     'RecordRegionFrame',
     'BoundedHistory',
@@ -11755,6 +11758,11 @@ BASE_INVARIANTS['CloudTrailEventHistory'] = {
     'LoggingRegionFrame',
 }
 REQUIRED_MUTANTS['CloudTrailEventHistory'] = {
+    'SupplyFutureEvent',
+    'SupplyIntoFullHistory',
+    'SuppliedTakesRecordedPlace',
+    'SupplyExpiredEvent',
+    'SkipSuppliedEvent',
     'RecordFailedRequest',
     'SkipRefusedRequest',
     'RecordInAnotherRegion',
@@ -11787,6 +11795,8 @@ REQUIRED_SOURCE_SCOPES['CloudTrailEventHistory'] = {
     'internal/aws/cloudtrail_native.go',
     'internal/server/cloudtrail_native_events_test.go',
     'test/e2e/cloudtrail_native_events.py',
+    'internal/aws/catalog/cloudtrail_synthetic.go',
+    'internal/aws/catalog/cloudtrail_synthetic_test.go',
 }
 
 

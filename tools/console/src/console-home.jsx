@@ -21,7 +21,7 @@ export const SERVICE_PRESENTATION = Object.freeze({
   'ssm-session': {category:'management', color:'pink', icon:'settings', en:'Connect to the instance with a shell session', ja:'シェルセッションでインスタンスに接続'},
   lambda: {category:'compute', color:'orange', icon:'compute', en:'Run functions', ja:'関数を実行'},
   iam: {category:'security', color:'red', icon:'key', en:'Manage identities and access', ja:'IDとアクセスを管理'},
-  cloudtrail: {category:'management', color:'pink', icon:'logs', en:'Browse trails in their home Region', ja:'ホームリージョンの証跡を確認'},
+  cloudtrail: {category:'management', color:'pink', icon:'logs', en:'Look up recorded management events', ja:'記録された管理イベントを調べる'},
   cloudfront: {category:'networking', color:'purple', icon:'gateway', en:'Read local distributions, saved content and invalidation', ja:'ローカルの配信設定・保存済みコンテンツ・無効化を確認'},
   apigateway: {category:'networking', color:'purple', icon:'gateway', en:'Create and manage APIs', ja:'APIを作成・管理'},
   cfn: {category:'management', color:'pink', icon:'stack', en:'Provision resources with templates', ja:'テンプレートでリソースを構築'},
