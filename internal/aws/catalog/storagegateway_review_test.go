@@ -1,10 +1,13 @@
 package catalog
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
+	"time"
 )
 
 func sgwShareInput(gw, token, bucket string) map[string]any {
@@ -160,4 +163,53 @@ func TestStorageGatewayBarcodeRecordIsBoundedPerRegion(t *testing.T) {
 	tokyo := h.sgwActivateIn("ap-northeast-1", "VTL", nil)
 	expect(t, h.sgwIn("ap-northeast-1", "AddCache", map[string]any{"GatewayARN": tokyo, "DiskIds": []any{sgwDiskLayout[0]["DiskId"]}}), 200, "")
 	expect(t, h.sgwIn("ap-northeast-1", "CreateTapeWithBarcode", map[string]any{"GatewayARN": tokyo, "TapeSizeInBytes": sgwTapeMin, "TapeBarcode": "FULL01"}), 200, "")
+}
+
+func TestAFileShareOperationEndsWithItsTime(t *testing.T) {
+	late := &portClient{ctx: context.Background(), until: time.Now().Add(-time.Second)}
+	op := &sgwTx{sgwSession: &sgwSession{client: late}}
+	if _, err := op.find(""); err != nfsTryLater || op.allow("s3:GetObject", "") != nfsTryLater {
+		t.Fatal("an operation goes on after its time", err)
+	}
+}
+
+func TestAFullMemoryLeavesTheHeadOfACall(t *testing.T) {
+	large := bytes.Repeat([]byte("x"), 5000)
+	in := io.MultiReader(strings.NewReader("\x00\x00\x13\x88"), bytes.NewReader(large), strings.NewReader("\x80\x00\x13\x88"), bytes.NewReader(large), strings.NewReader("\x80\x00\x00\x05small"))
+	full := func(int64) bool { return false }
+	if record, whole, err := rpcCall(in, full); len(record) != rpcHead || whole || err != nil {
+		t.Fatal(len(record), whole, err)
+	}
+	if record, whole, err := rpcCall(in, full); string(record) != "small" || !whole || err != nil {
+		t.Fatal(string(record), whole, err)
+	}
+}
+
+func TestACallWithARepeatedIDIsNoResend(t *testing.T) {
+	var replies nfsReplies
+	one, two := t.Context(), context.WithoutCancel(t.Context())
+	replies.add(nfsReplied{call: "7 REMOVE dir/a", by: one, at: time.Now()})
+	_, same := replies.find(one, "7 REMOVE dir/a", "dir/a")
+	_, resent := replies.find(two, "7 REMOVE dir/a", "dir/a")
+	replies.add(nfsReplied{call: "8 CREATE dir/a", by: two, at: time.Now()})
+	_, later := replies.find(two, "7 REMOVE dir/a", "dir/a")
+	if same || !resent || later {
+		t.Fatal(same, resent, later)
+	}
+}
+
+func TestSavedDataLeavesTheMemoryOfAnIdleWriter(t *testing.T) {
+	ports := &LocalPorts{}
+	open := &sgwOpenShare{pending: map[int64]sgwPending{}}
+	writer := &sgwSession{client: &portClient{e: &Engine{cfg: Config{Ports: ports}}}, open: open}
+	file := sgwPending{data: make([]byte, 1<<20), by: writer}
+	writer.pending = file.cost()
+	open.pending[1] = file
+	if !writer.keep(1<<20) || ports.held < 2<<20-portFreeHeld {
+		t.Fatal("the file and the call do not count", ports.held)
+	}
+	open.forget(1) // as another connection does with COMMIT, while the writer sends a call
+	if ports.held != 1<<20-portFreeHeld {
+		t.Fatal("only the call has to count", ports.held)
+	}
 }

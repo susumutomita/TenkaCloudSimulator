@@ -2804,6 +2804,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	if q.b.spec.Model == dfModel && res.Kind == "upload" {
 		doc["url"] = q.localURL(dfUploadPath + r.Parent + "/" + r.ID)
 	}
+	if q.b.spec.Model == mpModel && res.Kind == "channel" {
+		q.mpChannelView(r, doc)
+	}
 	// ApplicationTag identifies an application group. The supported plain and
 	// query groups expose their ordinary tags through the tag operations.
 	if q.b.spec.Model == "resource-groups" && shapeName == "Group" {
@@ -2839,6 +2842,12 @@ func (q *request) output(r row, parent *row) map[string]any {
 		// The locale operations answer with the locale description itself.
 		document := maps.Clone(r.Document)
 		q.lexLocaleView(r, document)
+		r.Document = document
+	}
+	if q.b.spec.Model == mpModel && r.Kind == "channel" {
+		// The channel operations answer with the channel itself.
+		document := maps.Clone(r.Document)
+		q.mpChannelView(r, document)
 		r.Document = document
 	}
 	if q.b.spec.Model == "license-manager" && r.Kind == "licenseConfiguration" && q.official.Output == "GetLicenseConfigurationResponse" {
