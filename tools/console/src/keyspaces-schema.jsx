@@ -76,7 +76,7 @@ export default function KeyspacesSchema({region,request,onPending}) {
   const truncated = state=>state.data?.truncated&&<Alert type="warning">{t('Only the first pages are shown.','最初のページだけを表示しています。')}</Alert>;
   return <Container header={<Header variant="h2">{t('Keyspaces, tables and types','キースペース、テーブル、型')}</Header>}>
     <SpaceBetween size="m">
-      <Alert type="info">{t('Schema and settings only: the simulator has no CQL endpoint, so no rows can be read or written.','スキーマと設定のみを扱います。シミュレーターには CQL エンドポイントがなく、行の読み書きはできません。')}</Alert>
+      <Alert type="info">{t('This page shows schemas and settings. Read and write rows with a CQL client on the local port of the Region.','この画面はスキーマと設定を扱います。行は、リージョンのローカルポートに CQL クライアントで接続して読み書きします。')}</Alert>
       {failure(keyspaces)}{truncated(keyspaces)}
       <SelectableTable label={t('Keyspaces','キースペース')} rowName={k => k.keyspaceName}
         variant="embedded" loading={keyspaces.loading} loadingText={t('Loading','読み込み中')} items={keyspaceItems} trackBy="keyspaceName"

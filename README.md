@@ -263,11 +263,20 @@ restarts. Use only test data.
 
 ### Connect clients that do not use HTTP
 
-ElastiCache and MemoryDB clusters serve Redis clients. Each has a TCP port on
-`127.0.0.1` for as long as it exists, and the service's Describe operation
-returns the endpoint. A client signs in with a simulator access token, or with
-an IAM authentication token where the service uses one. These ports open only in
-a standalone simulator with authentication, never with `--allow-remote`. See the
+Some resources serve the clients of their own protocol on a TCP port of
+`127.0.0.1` for as long as they exist. The service returns the endpoint, and
+`GET /_simulator/v1/local-ports` lists all that you may connect to:
+
+- Redis: ElastiCache and MemoryDB clusters
+- CQL (Cassandra): Amazon Keyspaces, one port for a Region with a keyspace
+- MongoDB: DocumentDB clusters with an instance
+- NFS version 3: file shares of Storage Gateway
+- SFTP: servers of AWS Transfer Family
+
+Most clients sign in with a simulator access token or an access key. SFTP users
+have an SSH key, and an NFS client needs only the secret path of its share. These
+ports open only in a standalone simulator with authentication, never with
+`--allow-remote`. How to connect and sign in is in the
 [local ports guide](docs/local-ports.md).
 
 ## Try it: run a Python Lambda and read its output
@@ -503,7 +512,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
 - **Amazon WorkMail.** The console and SDK manage organizations, users and mailbox metadata: users are enabled on the organization's test mail domain, disabled and deleted, and mailbox quotas are set. No mail is received, stored or sent. [WorkMail users and mailboxes](docs/aws-workmail.md)
 - **AWS Backup (part of the service).** Back up an Amazon Timestream for LiveAnalytics table into a vault's recovery point and restore the copy into a new table, with retention evaluated against the clock; backup plans and selections are stored but never start a job, and other resource types are refused. [Backup and restore](docs/aws-backup.md)
 - **Amazon Detective.** The console and SDK keep one behavior graph per Region and its invited member accounts, verified against the local Organizations account ledger; no email is sent. An investigation of an IAM user or role reports what the CloudTrail events recorded since the graph was created prove, with the simulator's own rules and without a severity. [Detective operations](docs/aws-detective.md)
-- **Amazon Keyspaces (for Apache Cassandra).** Keyspaces, table schemas and settings, user-defined types and tags are local records with the documented quotas and IAM actions. There is no CQL endpoint, so no rows are read or written. [Keyspaces operations](docs/aws-keyspaces.md)
+- **Amazon Keyspaces (for Apache Cassandra).** Keyspaces, table schemas and settings, user-defined types and tags are local records with the documented quotas and IAM actions. CQL clients read and write rows on a [local port](docs/local-ports.md) of each Region, within a bounded set of statements. [Keyspaces operations](docs/aws-keyspaces.md)
 - **Amazon MQ.** The SDK manages broker configurations, revisions, brokers with a clock-evaluated lifecycle and ActiveMQ users; the console lists, creates and inspects configurations and lists, reboots or deletes brokers. No broker endpoint or message transport is served. [Amazon MQ operations](docs/aws-mq.md)
 - **AWS IoT SiteWise.** The SDK creates asset models with attribute and measurement properties and hierarchies, creates and associates assets, ingests property values with the documented timestamp window and queries current and historical values; the console lists models, assets and current values. No gateway, formula or other AWS service is involved. [IoT SiteWise operations](docs/aws-iot-sitewise.md)
 - **Amazon MemoryDB (part of the service).** The SDK manages clusters, ACLs, users, subnet groups and parameter groups with a clock-evaluated lifecycle, the built-in open-access ACL and default user, documented node quotas and engine upgrade paths; the console lists clusters and ACLs and deletes clusters. Redis clients connect to a cluster on a [local port](docs/local-ports.md) with IAM authentication tokens or a simulator credential, and access strings are enforced for a bounded set of commands. No Redis OSS or Valkey engine runs. [MemoryDB operations](docs/aws-memorydb.md)
