@@ -17,7 +17,7 @@ The operations belong to Amazon EC2: the EC2 Query endpoint, `ec2` signing name,
 | [DeleteVpcEndpoints](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DeleteVpcEndpoints.html) | the action of the same name, each endpoint | Removes the endpoint at once, in any state. |
 | [AcceptVpcEndpointConnections](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_AcceptVpcEndpointConnections.html), [RejectVpcEndpointConnections](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_RejectVpcEndpointConnections.html) | the action of the same name, the service | Accept: a pending connection becomes `available`. Reject: a pending or available connection becomes `rejected`. |
 
-Creating with tags also needs `ec2:CreateTags` on the new resource. `CreateTags` and `DeleteTags` change one tag of one service, permission or endpoint per request. Operations that take several identifiers accept at most 25, change them in one transaction and report the ones they refuse in `Unsuccessful`.
+Creating with tags also needs `ec2:CreateTags` on the new resource. `CreateTags` and `DeleteTags` change the tags of services, permissions and endpoints, by the [rules of the other EC2 resources](ec2-read-discovery.md#native-vpc-tag-editing). Operations that take several identifiers accept at most 25, change them in one transaction and report the ones they refuse in `Unsuccessful`.
 
 ## Rules
 

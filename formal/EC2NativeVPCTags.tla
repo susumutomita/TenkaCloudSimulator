@@ -30,9 +30,11 @@ Stack == [Row("blue", "", 0) EXCEPT !.owner = "cloudformation", !.main = "stack-
 TagCount(r) == r.filler + Cardinality({k \in Cells : r.tags[k] # Absent})
 NetworkSide(r) == <<r.filler, r.owner, r.cidr, r.main, r.rev, r.dnsRev, r.dnsSupport, r.dnsHostnames>>
 
+\* A request that names several resources or tags is this step for each of
+\* them, committed together; one refused member commits none of them.
 \* Parser, authorization, persisted VPC/CFN evidence and storage refusal are
 \* normalized inputs. The matching region and grant tuple remain independent.
-BadFormat == {"second-resource", "second-tag", "missing-key", "duplicate-member",
+BadFormat == {"second-resource-refused", "second-tag-refused", "missing-key", "duplicate-member",
               "dry-run", "invalid-text"}
 BadOwner == {"missing-row", "wrong-kind", "cfn-owner", "cfn-claim", "cfn-declared",
              "main-slot", "noncanonical-document", "invalid-generation"}

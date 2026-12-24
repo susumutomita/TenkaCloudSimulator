@@ -1588,6 +1588,7 @@
     "DeleteVpnConnectionRoute",
     "DeleteVpnGateway",
     "DescribeCustomerGateways",
+    "DescribeTags",
     "DescribeTransitGatewayAttachments",
     "DescribeTransitGatewayRouteTables",
     "DescribeTransitGatewayVpcAttachments",

@@ -44,8 +44,8 @@ class NativeVPCTags(unittest.TestCase):
                            for cidr in ("10.90.0.0/16", "10.91.0.0/16")]
             old_routes = ec2.describe_route_tables()["RouteTables"]
             self.reject(other.create_tags, "InvalidVpcID.NotFound", Resources=[vpc], Tags=[tag("Name", "fixture")])
-            self.reject(ec2.create_tags, "UnsupportedOperation", Resources=[vpc, peer], Tags=[tag("Name", "fixture")])
-            self.reject(ec2.delete_tags, "MissingParameter", Resources=[vpc])
+            self.reject(ec2.create_tags, "InvalidVpcID.NotFound", Resources=[vpc, "vpc-0123456789abcdef0"], Tags=[tag("Name", "fixture")])
+            self.reject(ec2.delete_tags, "DryRunOperation", Resources=[vpc], DryRun=True)
             for pair in [tag("Name", "研修 & <fixture>"), tag("name", ""), tag("Keep", "unrelated")]:
                 ec2.create_tags(Resources=[vpc], Tags=[pair])
             ec2.delete_tags(Resources=[vpc], Tags=[tag("Name", "")])

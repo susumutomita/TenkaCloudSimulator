@@ -53,24 +53,36 @@ VPC ID. Each item carries the local extension `simulatorManagedBy`:
 
 [CreateTags](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateTags.html)
 and [DeleteTags](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DeleteTags.html)
-edit one tag on one existing EC2-managed VPC in the caller's region. `Name`
+edit the tags of existing EC2-managed VPCs in the caller's region. `Name`
 is an ordinary, case-sensitive key. Use EC2 Query/XML `2016-11-15` with
-`ResourceId.1` and explicit `Tag.1.Key`:
+`ResourceId.N` and `Tag.N.Key`:
 
-- `CreateTags` needs `Tag.1.Value`; an explicit empty value is allowed. It
+- `CreateTags` needs `Tag.N.Value`; an explicit empty value is allowed. It
   adds the key or replaces that same key's value.
-- `DeleteTags` without `Tag.1.Value` removes that key regardless of value.
+- `DeleteTags` without `Tag.N.Value` removes that key regardless of value.
   Providing a value, even the empty string, removes only an exact match.
-  An absent or nonmatching tag is a no-op. Omitting the key is an error,
-  never an instruction to clear all tags.
+  An absent or nonmatching tag is a no-op. Without any `Tag.N`, it removes
+  every tag of the resources, as in AWS.
+- One request names up to 100 resources of any supported kind (AWS admits
+  1000; the lower number is a choice of the simulator). They change in one
+  transaction: when one of them refuses the change, none is changed.
+- `DryRun=true` makes every check, changes nothing and answers
+  `DryRunOperation` (HTTP 412).
 
-Use the `ec2:CreateTags` or `ec2:DeleteTags` permission on the target VPC ARN.
-The local limit is 50 tags per VPC; keys must be 1–128 UTF-8 bytes, values
+Use the `ec2:CreateTags` or `ec2:DeleteTags` permission on the ARN of every
+resource. The local limit is 50 tags per resource (`TagLimitExceeded`); keys must be 1–128 UTF-8 bytes, values
 at most 256 bytes. These byte bounds match local `CreateVpc` tags. Invalid
-XML text, reserved case-insensitive `aws:` keys, additional tags or resource
-IDs and `DryRun=true` are refused. The native API cannot change
+XML text and reserved case-insensitive `aws:` keys are refused, an ID of another kind is `InvalidID`, and
+an unknown parameter is `UnknownParameter`. The native API cannot change
 CloudFormation-controlled VPCs or be used from instance-scoped handoffs.
-The only other supported tag targets are an [existing EC2-managed subnet](ec2-native-subnet.md#native-subnet-tag-editing), an [existing EC2-managed internet gateway](ec2-internet-gateways.md#gateway-tags), an [existing EC2-managed custom route table](#native-route-table-tag-editing), an [existing EC2-managed security group](#native-security-group-tag-editing), an [EBS volume or snapshot](aws-ebs.md) and one resource of the EC2 operations in `services.catalog` (model `ec2`, for example a Verified Access instance). There is no general `DescribeTags` or bulk tag editing.
+The other supported tag targets are an [existing EC2-managed subnet](ec2-native-subnet.md#native-subnet-tag-editing), an [existing EC2-managed internet gateway](ec2-internet-gateways.md#gateway-tags), an [existing EC2-managed custom route table](#native-route-table-tag-editing), an [existing EC2-managed security group](#native-security-group-tag-editing), an [existing custom network ACL](ec2-detached-network-acls.md), an [EBS volume or snapshot](aws-ebs.md) and a resource of the EC2 operations in `services.catalog` (model `ec2`, for example a Verified Access instance). The tags of instances, main route tables and default network ACLs cannot be changed.
+
+[DescribeTags](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeTags.html)
+lists the tags of all of these resources, of instances and of the resources of
+CloudFormation stacks, ordered by resource ID and key. It needs
+`ec2:DescribeTags` on `*` and accepts the filters `key`, `resource-id`,
+`resource-type`, `value` and `tag:<key>` (with `*` and `?` in the values),
+`MaxResults` from 5 to 1000, `NextToken` and `DryRun`.
 
 Both writes acknowledge with `requestId` and `return=true`. Confirm the result
 in the same VPC's existing `DescribeVpcs` row (`tagSet`); if that read cannot
@@ -233,13 +245,9 @@ layout/Chromium or network enforcement.
 
 ### Native security group tag editing
 
-`CreateTags` and `DeleteTags` also change one tag on one existing EC2-managed
-security group (`sg-…`) in the caller's region. They follow the
-[native VPC tag](#native-vpc-tag-editing) rules: one `ResourceId.1`, one
-explicit `Tag.1.Key`, `Name` as an ordinary case-sensitive key, at most 50
-tags per group, keys of 1–128 UTF-8 bytes and values of at most 256 bytes of
-valid XML text. Reserved case-insensitive `aws:` keys, additional tags or
-resource IDs, and `DryRun=true` are refused. IAM checks `ec2:CreateTags` or
+`CreateTags` and `DeleteTags` also change the tags of existing EC2-managed
+security groups (`sg-…`) in the caller's region, by the
+[native VPC tag](#native-vpc-tag-editing) rules. IAM checks `ec2:CreateTags` or
 `ec2:DeleteTags` on the exact local security group ARN.
 
 - A missing group, or a group in another region, returns
@@ -385,13 +393,9 @@ Propagation and forwarding are not provided.
 
 ### Native route table tag editing
 
-`CreateTags` and `DeleteTags` also change one tag on one existing
-EC2-managed custom route table (`rtb-…`) in the caller's region. They follow
-the [native VPC tag](#native-vpc-tag-editing) rules: one `ResourceId.1`, one
-explicit `Tag.1.Key`, `Name` as an ordinary case-sensitive key, at most 50
-tags per table, keys of 1–128 UTF-8 bytes and values of at most 256 bytes of
-valid XML text. Reserved case-insensitive `aws:` keys, additional tags or
-resource IDs, and `DryRun=true` are refused. IAM checks `ec2:CreateTags` or
+`CreateTags` and `DeleteTags` also change the tags of existing
+EC2-managed custom route tables (`rtb-…`) in the caller's region, by
+the [native VPC tag](#native-vpc-tag-editing) rules. IAM checks `ec2:CreateTags` or
 `ec2:DeleteTags` on the exact local route table ARN.
 
 - A missing table, or a table in another region, returns
@@ -527,8 +531,9 @@ children through their own APIs, including [native gateways](ec2-internet-gatewa
 Tags can be edited on [native VPCs](#native-vpc-tag-editing),
 [subnets](ec2-native-subnet.md#native-subnet-tag-editing),
 [internet gateways](ec2-internet-gateways.md#gateway-tags),
-[custom route tables](#native-route-table-tag-editing) and
-[security groups](#native-security-group-tag-editing).
+[custom route tables](#native-route-table-tag-editing),
+[security groups](#native-security-group-tag-editing) and
+[custom network ACLs](ec2-detached-network-acls.md).
 
 As in the [AWS main and local route model](https://docs.aws.amazon.com/vpc/latest/userguide/subnet-route-tables.html),
 new native VPCs have one main route table and a `local` route in each table.

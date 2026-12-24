@@ -81,13 +81,18 @@
   {"op": "enable_transit_gateway_route_table_propagation", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "TransitGatewayAttachmentId": "${attachment}"}, "expect": {"Propagation.State": "enabled"}},
   {"op": "create_transit_gateway_route", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "DestinationCidrBlock": "10.9.0.0/16", "TransitGatewayAttachmentId": "${attachment}"}, "expect": {"Route.State": "active"}},
   {"op": "replace_transit_gateway_route", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "DestinationCidrBlock": "10.9.0.0/16", "Blackhole": true}, "expect": {"Route.State": "blackhole"}},
-  {"op": "search_transit_gateway_routes", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "Filters": [{"Name": "type", "Values": ["static"]}]}, "expect": {"Routes#count": 1, "Routes[0].DestinationCidrBlock": "10.9.0.0/16"}}
+  {"op": "search_transit_gateway_routes", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "Filters": [{"Name": "type", "Values": ["static"]}]}, "expect": {"Routes#count": 1, "Routes[0].DestinationCidrBlock": "10.9.0.0/16"}},
+  {"client": "ec2", "op": "create_tags", "args": {"Resources": ["${m2_vpc}", "${instance}"], "Tags": [{"Key": "course", "Value": "network"}, {"Key": "note", "Value": ""}]}},
+  {"client": "ec2", "op": "create_tags", "args": {"Resources": ["${m2_vpc}", "vpc-0123456789abcdef0"], "Tags": [{"Key": "course", "Value": "lost"}]}, "error": "InvalidVpcID.NotFound", "status": 400},
+  {"op": "describe_tags", "args": {"Filters": [{"Name": "tag:course", "Values": ["net*"]}]}, "expect": {"Tags#count": 2}}
  ],
  "isolation": [
+  {"op": "describe_tags", "args": {"Filters": [{"Name": "key", "Values": ["course"]}]}, "expect": {"Tags#count": 0}},
   {"op": "describe_verified_access_endpoints", "args": {}, "expect": {"VerifiedAccessEndpoints#count": 0}},
   {"op": "describe_vpc_endpoints", "args": {"VpcEndpointIds": ["vpce-00000000000000000"]}, "error": "InvalidVpcEndpointId.NotFound", "status": 400}
  ],
  "after_restart": [
+  {"op": "describe_tags", "args": {"Filters": [{"Name": "resource-id", "Values": ["${m2_vpc}"]}]}, "expect": {"Tags#count": 2, "Tags[0].ResourceType": "vpc"}},
   {"op": "describe_verified_access_instances", "args": {"VerifiedAccessInstanceIds": ["${instance}"]}, "expect": {"VerifiedAccessInstances[0].VerifiedAccessTrustProviders#count": 2, "VerifiedAccessInstances[0].Description": "staff door"}},
   {"control": "/_simulator/v1/verified-access/evaluations", "args": {"region": "us-east-1", "verifiedAccessEndpointId": "${endpoint}", "context": {"http_request": {"http_method": "GET", "hostname": "imported.fixture.example", "path": "/", "port": 443}, "idc": {"user": {"user_name": "synthetic"}, "groups": {"c242c5b0-6081-1845-6fa8-6e0d9513c107": {"group_name": "sales"}}}, "jamf": {"risk": "LOW"}}}, "expect": {"decision": "ALLOW"}},
   {"op": "describe_vpc_endpoint_service_configurations", "args": {"ServiceIds": ["${service}"]}, "expect": {"ServiceConfigurations[0].AcceptanceRequired": false}},
@@ -95,6 +100,8 @@
   {"op": "search_transit_gateway_routes", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "Filters": [{"Name": "state", "Values": ["blackhole"]}]}, "expect": {"Routes#count": 1}}
  ],
  "cleanup": [
+  {"client": "ec2", "op": "delete_tags", "args": {"Resources": ["${m2_vpc}"]}},
+  {"op": "describe_tags", "args": {"Filters": [{"Name": "resource-id", "Values": ["${m2_vpc}"]}]}, "expect": {"Tags#count": 0}},
   {"op": "reject_vpc_endpoint_connections", "args": {"ServiceId": "${service}", "VpcEndpointIds": ["${interface}"]}, "expect": {"Unsuccessful#count": 0}},
   {"op": "delete_vpc_endpoint_service_configurations", "args": {"ServiceIds": ["${service}"]}, "expect": {"Unsuccessful#count": 0}},
   {"op": "delete_vpc_endpoints", "args": {"VpcEndpointIds": ["${interface}"]}, "expect": {"Unsuccessful#count": 0}},

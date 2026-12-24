@@ -575,26 +575,12 @@ func (q ec2BlockStoreQuery) execute(tx *sql.Tx, now time.Time, action, region, i
 	return nil, ec2Invalid("UnsupportedOperation", "Unsupported EBS operation.")
 }
 
-// mutateEC2BlockStoreTag changes one tag of a volume or snapshot.
-func (s *StackStore) mutateEC2BlockStoreTag(ctx context.Context, action, region string, q ec2NativeTagQuery) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	err = catalog.ChangeEBSTags(tx, q.resourceType, region, q.id, time.Now(), func(tags map[string]string) {
-		if action == ec2CreateVPCTag {
-			tags[q.key] = q.value
-		} else if !q.hasValue || tags[q.key] == q.value {
-			delete(tags, q.key)
-		}
-	})
+// changeEC2BlockStoreTags changes the tags of a volume or snapshot.
+func changeEC2BlockStoreTags(tx *sql.Tx, region string, target ec2TagTarget, apply func(map[string]string)) error {
+	err := catalog.ChangeEBSTags(tx, target.resourceType, region, target.id, time.Now(), apply)
 	var refused *catalog.EBSFailure
 	if errors.As(err, &refused) {
 		return ec2Invalid(refused.Code, refused.Message)
 	}
-	if err != nil {
-		return err
-	}
-	return tx.Commit()
+	return err
 }

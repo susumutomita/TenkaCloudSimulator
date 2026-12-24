@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -323,7 +322,7 @@ func (e *Engine) Implements(model, operation string) bool {
 
 // EC2TagType is the resource type of an EC2 identifier that the catalog issues,
 // or "" for any other. CreateTags and DeleteTags are native operations that
-// change the tags of these resources with ChangeEC2Tag.
+// change the tags of these resources with ChangeEC2Tags.
 func EC2TagType(id string) string {
 	for _, res := range ec2Networking.Resources {
 		if parts := strings.SplitN(res.ID, ":", 3); len(parts) == 3 && ec2Identifier.MatchString(strings.TrimPrefix(id, parts[2])) && strings.HasPrefix(id, parts[2]) {
@@ -335,14 +334,9 @@ func EC2TagType(id string) string {
 
 var ec2Identifier = regexp.MustCompile(`^[0-9a-f]{17}$`)
 
-// ChangeEC2Tag sets one tag of a catalog EC2 resource, or deletes it. A deletion
-// with a value deletes the tag only while it has that value.
-func ChangeEC2Tag(ctx context.Context, db *sql.DB, region, arn, key string, value *string, remove bool) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
+// ChangeEC2Tags applies a checked change to the tags of a catalog EC2 resource in
+// the caller's transaction.
+func ChangeEC2Tags(tx *sql.Tx, region, arn string, change func(map[string]string)) error {
 	r, err := findARN(tx, ec2Model, arn)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && r.Region != region {
 		code := ""
@@ -356,22 +350,12 @@ func ChangeEC2Tag(ctx context.Context, db *sql.DB, region, arn, key string, valu
 	if err != nil {
 		return err
 	}
-	old, set := r.Tags[key]
-	if remove {
-		if !set || value != nil && *value != old {
-			return nil
-		}
-		delete(r.Tags, key)
-	} else {
-		if err := ec2Tag(key, *value); err != nil {
-			return err
-		}
-		if r.Tags[key] = *value; len(r.Tags) > maxTagsPerResource {
-			return &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", maxTagsPerResource)}
-		}
+	old := maps.Clone(r.Tags)
+	if change(r.Tags); maps.Equal(old, r.Tags) {
+		return nil
 	}
-	if err := updateRow(tx, r); err != nil {
-		return err
+	if len(r.Tags) > maxTagsPerResource {
+		return &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", maxTagsPerResource)}
 	}
-	return tx.Commit()
+	return updateRow(tx, r)
 }

@@ -98,7 +98,11 @@ func (q ec2Request) permissions(action, region string) [][2]string {
 		}
 		return out
 	case ec2CreateVPCTag, ec2DeleteVPCTag:
-		return [][2]string{{"ec2:" + action, networkARN(region, q.nativeTag.resourceType, q.nativeTag.id)}}
+		var out [][2]string
+		for _, target := range q.nativeTag.targets {
+			out = append(out, [2]string{"ec2:" + action, networkARN(region, target.resourceType, target.id)})
+		}
+		return out
 	case "DeleteVpc", ec2DescribeVPCAttribute, ec2ModifyVPCAttribute:
 		return [][2]string{{"ec2:" + action, networkARN(region, "vpc", q.vpcID)}}
 	}

@@ -39,14 +39,8 @@ This uses the same native Query API and SQLite state as SDK clients. It does not
 
 On an existing EC2-managed subnet, [CreateTags](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateTags.html)
 and [DeleteTags](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DeleteTags.html)
-accept one `ResourceId.1` bearing the subnet ID and one explicit `Tag.1.Key`.
-`Name` is a case-sensitive tag. For create, send `Tag.1.Value`, including an
-explicit empty string if needed. For delete, omit the value for a key-only
-match or supply the exact value, including empty. A missing key is rejected;
-there is no clear-all operation. Additional resource IDs and tags, `DryRun=true`,
-IPv6 parameters and reserved `aws:` keys are not supported. The same local
-limits as VPC tags apply: 50 tags, keys of 1–128 UTF-8 bytes, and values of up
-to 256 bytes, with valid XML text.
+follow the [native VPC tag](ec2-read-discovery.md#native-vpc-tag-editing) rules,
+also for several resources and tags in one request.
 
 The caller needs the matching `ec2:CreateTags` or `ec2:DeleteTags` permission
 on the exact subnet ARN in the request's region. CloudFormation subnets and

@@ -338,7 +338,7 @@ func (g *Gateway) serveEC2(w http.ResponseWriter, r *http.Request) {
 		}
 		out = result
 	case ec2CreateVPCTag, ec2DeleteVPCTag:
-		if err := g.Stacks.mutateNativeEC2Tag(r.Context(), action, region, request.nativeTag); err != nil {
+		if err := g.Stacks.changeEC2Tags(r.Context(), action, region, request.nativeTag); err != nil {
 			failChild(err, "Local resource tags are unavailable; no tag change was acknowledged.")
 			return
 		}
@@ -453,12 +453,20 @@ func ec2ReadTags(tags map[string]string) []ec2Tag {
 	return out
 }
 func (s *StackStore) ec2Read(ctx context.Context, region, action string) (ec2ReadResponse, error) {
-	out := ec2ReadResponse{}
 	tx, e := s.db.BeginTx(ctx, nil)
+	if e != nil {
+		return ec2ReadResponse{}, e
+	}
+	defer tx.Rollback()
+	out, e := ec2ReadIn(ctx, tx, region, action)
 	if e != nil {
 		return out, e
 	}
-	defer tx.Rollback()
+	return out, tx.Commit()
+}
+
+func ec2ReadIn(ctx context.Context, tx *sql.Tx, region, action string) (ec2ReadResponse, error) {
+	out := ec2ReadResponse{}
 	kind := "AWS::EC2::VPC"
 	if action == "DescribeInstances" {
 		kind = "AWS::EC2::Instance"
@@ -598,7 +606,7 @@ func (s *StackStore) ec2Read(ctx context.Context, region, action string) (ec2Rea
 		}
 		sort.Slice(out.securityGroups, func(i, j int) bool { return out.securityGroups[i].ID < out.securityGroups[j].ID })
 	}
-	return out, tx.Commit()
+	return out, nil
 }
 
 // onlyInstance keeps the one bound instance; every other resource is dropped
