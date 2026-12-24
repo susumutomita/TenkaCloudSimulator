@@ -14,11 +14,70 @@ only, with no copied upstream service code or new dependencies.
 
 An enrolled project exposes **License Manager** to its configured owner. Select a location to create a configuration or edit the current and next month’s license counts. The console confirms each operation against the native API. [Supported regional configuration workflow](gcp-license-manager.md)
 
+## Cloud Storage for Firebase
+
+A project registered with `--enable-firebase-storage` exposes **Cloud Storage for Firebase** to its owner. Choose an existing bucket and select **Link bucket**, or select **Unlink** on a linked one. The page reads the links and the buckets again after every change. [Bucket links and limits](gcp-firebase-storage.md)
+
 ## Trace explorer
 
 The **Trace** service opens the project owner’s Trace explorer. Set a time range to list saved traces, open a trace ID to inspect its span observations, and use the page controls for longer results. [Cloud Trace v1 operations and limits](gcp-trace.md)
 
+The **Profiler** service lists the project owner’s collected profiles, newest start time first, with their type, service, start time and size. It draws no flame graph. [Cloud Profiler v2 methods and limits](gcp-profiler.md)
+
 The project owner can open **Error Reporting → Error groups**, select a reporting period and inspect the individual events in each group. Saving a resolution status updates the native API record. [Reporting and source logs](gcp-error-reporting.md)
+
+## Batch
+
+The project owner can open **Batch → Jobs**, select a location, create a job from a Python script and read its tasks, exit codes and events. Jobs can be cancelled and deleted. [Batch operations and limits](gcp-batch.md)
+
+## Cloud SQL
+
+The project owner can open **Cloud SQL → Instances**, create an instance, add and delete its databases and users, and read its operations. Without a database server, instances stay `PENDING_CREATE`. [Cloud SQL operations and limits](gcp-cloudsql.md)
+
+## Managed Lustre
+
+The project owner can open **Service catalog → Google Cloud Managed Lustre → instances**, select a zone and create, inspect and delete instances. Without a file system, instances stay `CREATING`, and the page says so after a create. The network must exist in Compute Engine first. [Managed Lustre operations and limits](gcp-catalog.md#managed-lustre)
+
+## BigQuery
+
+The project owner can open **BigQuery**, run a GoogleSQL `SELECT` query in the editor, and browse datasets, table schemas and rows. [BigQuery operations and limits](gcp-bigquery.md)
+
+## Bigtable
+
+The project owner can open **Bigtable → Instances**, create an instance and its tables, write a cell, and read rows by a key prefix. No node runs, and the gRPC client libraries do not connect. [Bigtable operations and limits](gcp-bigtable.md)
+
+## Media CDN
+
+The project owner can open **Media CDN**, create services, origins and keysets, read the routes of a service, and send a request through its local path to see the route, the origin and the cache result. [Media CDN operations and limits](gcp-media-cdn.md)
+
+## Dataflow
+
+The project owner can open **Dataflow**, launch a job of the template Word_Count over Cloud Storage objects, follow its messages and metrics, and cancel it. [Dataflow operations and limits](gcp-dataflow.md)
+
+## Earth Engine
+
+The project owner can open **Earth Engine**, create folders, import a GeoTIFF object as an image, and read the values and statistics of a region of a band or of a normalized difference. There is no map and no public data catalog. [Earth Engine operations and limits](gcp-earth-engine.md)
+
+## Check eleven services in two teams
+
+`test/e2e/gcp_services_browser.py` runs Batch, Managed Lustre, Cloud Storage for Firebase, Bigtable, Cloud SQL, Media CDN, Private Service Connect, Profiler, BigQuery, Dataflow and Earth Engine in two simulator processes with their own database, token and project. CI starts it only in a manual run, with the other scripts of `test/e2e/service_scripts.py`. A pull request does not run it.
+
+```sh
+SIMULATOR_BINARY=dist/tenkacloud-simulator CHROMIUM_EXECUTABLE=/path/to/chromium AXE_SCRIPT=/path/to/axe.min.js \
+  python test/e2e/gcp_services_browser.py          # or some of them: batch bigquery
+```
+
+For each service, one team creates a resource with google-api-python-client, or with plain HTTP where version 2.199.0 has no method. The check then expects that:
+
+- another identity, and a request that names another project, get `403` with the missing permission;
+- malformed, conflicting, unknown and unsupported requests change nothing. Cloud Storage for Firebase has no conflict, because a second link of a bucket keeps the first;
+- the resource is used for real, for example by a job, a query, a row read, a request through the CDN or a computation over pixels, or its operation waits where the simulator has no server;
+- the page works at 1440 px and 390 px with the keyboard alone, its lists included, does not scroll sideways and passes the axe rules for WCAG 2.1 A and AA. At 390 px it also shows an error and, if it can delete, deletes the resource. The error is a refusal of the simulator. Only Profiler, whose page has nothing to refuse, shows a lost connection instead;
+- a second location of Batch, Dataflow, Managed Lustre and Private Service Connect does not have the resource, and the API and the page of the other team show nothing;
+- a restart keeps everything. A Batch job and a Dataflow job that have not ended in the database of the stopped process end after the start;
+- after the deletion the database holds only finished operations, jobs and profiles that the APIs keep.
+
+Not checked: the screens of the real Google Cloud console, which need an account, and every method that a service serves. `test/e2e/gcp_earth_engine_sdk.py` checks Earth Engine with its own Python client.
 
 ## Shell, language and integration
 

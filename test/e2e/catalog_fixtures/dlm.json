@@ -1,7 +1,7 @@
 {
  "client": "dlm",
  "steps": [
-  {"op": "create_lifecycle_policy", "args": {"ExecutionRoleArn": "arn:aws:iam::000000000000:role/AWSDataLifecycleManagerDefaultRole", "Description": "fixture daily snapshots", "State": "ENABLED", "Tags": {"team": "a"}, "PolicyDetails": {"PolicyType": "EBS_SNAPSHOT_MANAGEMENT", "ResourceTypes": ["VOLUME"], "TargetTags": [{"Key": "backup", "Value": "daily"}], "Schedules": [{"Name": "daily", "CreateRule": {"Interval": 24, "IntervalUnit": "HOURS", "Times": ["03:00"]}, "RetainRule": {"Count": 7}}]}}, "save": {"policy": "PolicyId"}},
+  {"op": "create_lifecycle_policy", "args": {"ExecutionRoleArn": "arn:aws:iam::000000000000:role/AWSDataLifecycleManagerDefaultRole", "Description": "fixture daily snapshots", "State": "ENABLED", "Tags": {"team": "a"}, "PolicyDetails": {"PolicyType": "EBS_SNAPSHOT_MANAGEMENT", "ResourceTypes": ["VOLUME"], "TargetTags": [{"Key": "backup", "Value": "daily"}], "Schedules": [{"Name": "daily", "CreateRule": {"Interval": 24, "IntervalUnit": "HOURS", "Times": ["03:00"]}, "RetainRule": {"Count": 7}, "CopyTags": true, "TagsToAdd": [{"Key": "tier", "Value": "gold"}]}]}}, "save": {"policy": "PolicyId"}},
   {"op": "get_lifecycle_policy", "args": {"PolicyId": "${policy}"}, "save": {"arn": "Policy.PolicyArn"}, "expect": {"Policy.State": "ENABLED", "Policy.DefaultPolicy": false, "Policy.Tags": {"team": "a"}, "Policy.PolicyDetails.Schedules[0].RetainRule.Count": 7}},
   {"op": "get_lifecycle_policies", "args": {}, "expect": {"Policies#count": 1, "Policies[0].PolicyId": "${policy}"}},
   {"op": "update_lifecycle_policy", "args": {"PolicyId": "${policy}", "State": "DISABLED", "Description": "fixture paused"}},

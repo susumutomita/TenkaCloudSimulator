@@ -1,8 +1,10 @@
 package catalog
 
 import (
+	"maps"
 	"net"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -96,7 +98,7 @@ var networkConnectivity = &API{
 		{ID: "hubs", Schema: "Hub", IDParam: "hubId", Limit: 20, Permission: "networkconnectivity.hubs",
 			Generate: netopsStamp(map[string]any{"uniqueId": "$uid", "state": "ACTIVE"}),
 			Mutable:  []string{"description", "labels", "exportPsc"}},
-		{ID: "spokes", Schema: "Spoke", IDParam: "spokeId", Limit: 100, Permission: "networkconnectivity.spokes",
+		{ID: "spokes", Schema: "Spoke", IDParam: "spokeId", Limit: 100, Permission: "networkconnectivity.spokes", Needs: []string{"hub", strings.Join(slices.Sorted(maps.Keys(spokeLinks)), "|")},
 			Generate: netopsStamp(map[string]any{"uniqueId": "$uid", "state": "ACTIVE", "etag": "$etag"}),
 			Mutable:  []string{"description", "labels"}},
 		{ID: "gatewayAdvertisedRoutes", Schema: "GatewayAdvertisedRoute", Parent: "spokes", IDParam: "gatewayAdvertisedRouteId", Limit: 100, Permission: "networkconnectivity.gatewayAdvertisedRoutes",
@@ -396,7 +398,7 @@ var networkServices = &API{
 	},
 	Bounds: []string{
 		"Gateways are configuration metadata: no Secure Web Proxy or mesh proxy is deployed, no address is allocated from the subnetwork, and no traffic is proxied or filtered.",
-		"Referenced networks, subnetworks, certificates and security or TLS policies are recorded as given and not resolved. Route views, meshes, routes and Media CDN resources are not implemented.",
+		"Referenced networks, subnetworks, certificates and security or TLS policies are recorded as given and not resolved. Route views, meshes and routes are not implemented. The edge cache resources of Media CDN are served outside the catalog: docs/gcp-media-cdn.md.",
 		"Long-running operations complete synchronously and remain readable through operations.get/list.",
 	},
 }
@@ -492,7 +494,7 @@ var cloudMonitoring = &API{
 		{ID: "notificationChannels", Schema: "NotificationChannel", Limit: 100, Permission: "monitoring.notificationChannels",
 			Generate: map[string]any{"enabled": true},
 			Mutable:  []string{"displayName", "description", "labels", "userLabels", "enabled"}},
-		{ID: "uptimeCheckConfigs", Schema: "UptimeCheckConfig", Limit: 100, Permission: "monitoring.uptimeCheckConfigs",
+		{ID: "uptimeCheckConfigs", Schema: "UptimeCheckConfig", Limit: 100, Permission: "monitoring.uptimeCheckConfigs", Needs: []string{"monitoredResource|resourceGroup|syntheticMonitor"},
 			Mutable: []string{"displayName", "httpCheck", "tcpCheck", "timeout", "period", "contentMatchers", "selectedRegions", "userLabels", "disabled", "logCheckFailures", "checkerType"}},
 	},
 	Bindings: []Binding{

@@ -33,8 +33,8 @@ CREATE TABLE IF NOT EXISTS aws_sar_unshared(
 	PRIMARY KEY(application, org));
 `
 
-// sarMigrate creates the version tables and adds the dependency column to a
-// version table written by the earlier release. Existing rows keep NULL.
+// sarMigrate creates the version tables and adds the columns a version table
+// written by an earlier release lacks. Existing rows keep NULL.
 func sarMigrate(db *sql.DB) error {
 	if _, err := db.Exec(sarSchema); err != nil {
 		return err
@@ -42,13 +42,15 @@ func sarMigrate(db *sql.DB) error {
 	if _, err := db.Exec(sarSharingSchema); err != nil {
 		return err
 	}
-	var present int
-	if err := db.QueryRow("SELECT count(*) FROM pragma_table_info('aws_sar_versions') WHERE name='dependencies'").Scan(&present); err != nil {
-		return err
-	}
-	if present == 0 {
-		if _, err := db.Exec("ALTER TABLE aws_sar_versions ADD COLUMN dependencies TEXT"); err != nil {
+	for _, column := range []string{"dependencies", "template"} {
+		var present int
+		if err := db.QueryRow("SELECT count(*) FROM pragma_table_info('aws_sar_versions') WHERE name=?", column).Scan(&present); err != nil {
 			return err
+		}
+		if present == 0 {
+			if _, err := db.Exec("ALTER TABLE aws_sar_versions ADD COLUMN " + column + " TEXT"); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

@@ -1,50 +1,89 @@
 package catalog
 
 import (
+	"slices"
 	"strings"
 )
 
 // Reviewed bounded specifications for AWS Direct Connect, AWS Ground Station
 // and Amazon Kinesis Video Streams. Each binds only official operations whose
-// effect is configuration metadata: no physical connection, virtual interface,
-// satellite contact, receiver endpoint, media fragment or signaling message
-// exists, and nothing outside the simulator is contacted.
+// effect is configuration metadata: no physical connection, traffic, satellite
+// pass, receiver endpoint, media fragment or signaling message exists, and
+// nothing outside the simulator is contacted.
 
 var directConnect = &Service{
-	Model: "directconnect", Title: "AWS Direct Connect", IAMPrefix: "directconnect", Issues: []int{239}, Global: true,
-	Resources: []*Resource{
-		{Kind: "gateway", Shape: "DirectConnectGateway", ID: "uuid",
+	Model: "directconnect", Title: "AWS Direct Connect", IAMPrefix: "directconnect", Issues: []int{239},
+	Preflight: (*request).directConnectExpire, AccountMembers: []string{"directConnectGatewayOwnerAccount", "associatedGatewayOwnerAccount"},
+	Resources: slices.Concat([]*Resource{
+		{Kind: "gateway", Shape: "DirectConnectGateway", ID: "uuid", Global: true,
 			ARN:        "arn:{partition}:directconnect::{account}:dx-gateway/{id}",
-			NameMember: "directConnectGatewayName", IDMember: "directConnectGatewayId", Limit: 50,
+			NameMember: "directConnectGatewayName", IDMember: "directConnectGatewayId", Limit: 50, InUse: directConnectFault,
 			Aliases:  map[string]string{"newDirectConnectGatewayName": "directConnectGatewayName"},
 			Generate: map[string]any{"amazonSideAsn": 64512, "ownerAccount": "$account", "directConnectGatewayState": "pending"}},
-	},
-	Ops: []Op{
+		{Kind: "connection", Shape: "Connection", ID: "alnum:8:dxcon-",
+			ARN:        "arn:{partition}:directconnect:{region}:{account}:dxcon/{id}",
+			NameMember: "connectionName", IDMember: "connectionId", Limit: 10, InUse: directConnectFault,
+			Generate: map[string]any{"ownerAccount": "$account", "region": "$region", "connectionState": "requested"}},
+		{Kind: "virtualInterface", Shape: "VirtualInterface", Summary: "DirectConnectGatewayAttachment", ID: "alnum:8:dxvif-",
+			ARN:        "arn:{partition}:directconnect:{region}:{account}:dxvif/{id}",
+			NameMember: "virtualInterfaceName", IDMember: "virtualInterfaceId", Limit: 100,
+			Aliases: map[string]string{"enableSiteLink": "siteLinkEnabled"},
+			RefIDs:  map[string]string{"connectionId": "connection", "directConnectGatewayId": "gateway"},
+			Generate: map[string]any{"ownerAccount": "$account", "region": "$region", "virtualInterfaceState": "pending",
+				"mtu": 1500, "addressFamily": "ipv4", "siteLinkEnabled": false},
+			InitDocument: directConnectASNs, CheckRef: directConnectInherit, CheckCreate: directConnectPlace, ProjectResponse: directConnectAttachment},
+	}, directConnectAssociationResources),
+	Ops: slices.Concat([]Op{
 		{Name: "CreateDirectConnectGateway", Kind: Create, Resource: "gateway", Check: directConnectASN},
 		{Name: "DescribeDirectConnectGateways", Kind: List, Resource: "gateway", Filters: map[string]string{"directConnectGatewayId": "directConnectGatewayId"}},
 		{Name: "UpdateDirectConnectGateway", Kind: Update, Resource: "gateway", Lookup: "directConnectGatewayId", Fields: []string{"newDirectConnectGatewayName"}},
-		{Name: "DeleteDirectConnectGateway", Kind: Delete, Resource: "gateway", Lookup: "directConnectGatewayId", Set: map[string]any{"directConnectGatewayState": "deleted"}},
-		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
-		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
-	},
+		{Name: "DeleteDirectConnectGateway", Kind: Delete, Resource: "gateway", Lookup: "directConnectGatewayId", Set: map[string]any{"directConnectGatewayState": "deleted"}, Record: directConnectForget},
+		// The reference lists only dxlag, which a request without lagId does not name.
+		{Name: "CreateConnection", Kind: Create, Resource: "connection", Accept: []string{"requestMACSec"}, Check: directConnectOrder,
+			AuthorizeResource: func(*request, string) string { return "*" }},
+		{Name: "DescribeConnections", Kind: List, Resource: "connection", Filters: map[string]string{"connectionId": "connectionId"}, AuthorizeEach: directConnectNamed("connection")},
+		{Name: "UpdateConnection", Kind: Update, Resource: "connection", Lookup: "connectionId", By: "id", Fields: []string{"connectionName"}, Check: directConnectLabel},
+		{Name: "DeleteConnection", Kind: Delete, Resource: "connection", Lookup: "connectionId", By: "id", Set: map[string]any{"connectionState": "deleted"}},
+		{Name: "CreateTransitVirtualInterface", Kind: Create, Resource: "virtualInterface", From: "newTransitVirtualInterface", Set: map[string]any{"virtualInterfaceType": "transit"},
+			Check: directConnectInterface("newTransitVirtualInterface"), AuthorizeEach: directConnectNamed("connection")},
+		{Name: "CreatePrivateVirtualInterface", Kind: Create, Resource: "virtualInterface", From: "newPrivateVirtualInterface", Set: map[string]any{"virtualInterfaceType": "private"},
+			Check: directConnectInterface("newPrivateVirtualInterface"), AuthorizeEach: directConnectNamed("connection")},
+		{Name: "DescribeVirtualInterfaces", Kind: List, Resource: "virtualInterface", AuthorizeEach: directConnectNamed("virtualInterface", "connection"),
+			Filters: map[string]string{"virtualInterfaceId": "virtualInterfaceId", "connectionId": "connectionId"}},
+		{Name: "DescribeDirectConnectGatewayAttachments", Kind: List, Resource: "virtualInterface", EveryRegion: true, Check: directConnectAttachmentQuery, AuthorizeEach: directConnectNamed("gateway"),
+			Filters: map[string]string{"virtualInterfaceId": "virtualInterfaceId", "directConnectGatewayId": "directConnectGatewayId"}},
+		{Name: "AssociateVirtualInterface", Kind: Update, Resource: "virtualInterface", Lookup: "virtualInterfaceId", By: "id", Fields: []string{"connectionId"},
+			CheckUpdate: func(tx querier, _, next row) error { return directConnectPlace(tx, next) }, AuthorizeEach: directConnectNamed("virtualInterface", "connection")},
+		{Name: "UpdateVirtualInterfaceAttributes", Kind: Update, Resource: "virtualInterface", Lookup: "virtualInterfaceId", By: "id",
+			Fields: []string{"virtualInterfaceName", "mtu", "enableSiteLink"}, Check: directConnectAttributes},
+		{Name: "DeleteVirtualInterface", Kind: Delete, Resource: "virtualInterface", Lookup: "virtualInterfaceId", By: "id", Set: map[string]any{"virtualInterfaceState": "deleted"}},
+		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: directConnectTaggable},
+		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn", Check: directConnectTaggable},
+	}, directConnectAssociationOps),
 	Bounds: []string{
-		"Direct Connect gateways are stored records that stay pending and never become available, because nothing is provisioned: no connection, interconnect, link aggregation group, virtual interface, BGP session or routing exists, and a gateway forwards no traffic. Gateways are visible from every Region, as AWS documents, and deleting one removes it at once (the delete response reports deleted). Every connection, LAG, virtual interface, hosted connection, location, letter of authorization, router configuration, test and dependent-resource API returns UnknownOperationException with HTTP 501.",
-		"Gateway associations and association proposals are not bound: an association would claim that a virtual private gateway or transit gateway of another service is attached and ready to pass traffic, which this record store cannot check. DescribeTags is not bound because it addresses many ARNs in one request; tags are returned in the tags member of each gateway instead.",
-		"amazonSideAsn defaults to 64512 and must be 64512 to 65534 or 4200000000 to 4294967294; it cannot be changed after creation. Gateway names are not required to be unique, as in AWS. DescribeDirectConnectGateways returns an empty list for an identifier that does not exist, and a missing gateway in other operations fails with DirectConnectClientException.",
+		"Connections, virtual interfaces and Direct Connect gateways are stored records only; no port, cross connect, BGP session, route or traffic exists. A connection therefore stays requested, a virtual interface pending, its gateway attachment attaching and a gateway pending; none ever becomes available. Deleting one removes it at once (the response reports deleted).",
+		"Connections and virtual interfaces belong to the Region of the request; gateways are visible from every Region, as AWS documents. A virtual interface can be created on a requested connection, because no connection ever leaves that state here. A connection or gateway that a virtual interface still uses, or a gateway with an association, cannot be deleted.",
+		"CreateConnection orders a dedicated connection of 1Gbps, 10Gbps, 100Gbps or 400Gbps, at most 10 per Region. The location code and providerName are stored as given, because AWS's list of locations is not available. lagId, requestMACSec true and encryptionMode are refused, and device, MACsec, jumbo frame and redundancy members are left out of responses.",
+		"Virtual interfaces are private or transit and need a Direct Connect gateway; virtualGatewayId is refused, because the simulator joins no virtual interface to a virtual private gateway itself. VLAN IDs (1 to 4094) and peer subnets are unique on a connection, the ASN differs from the gateway's, and the documented quotas apply: 50 private, 4 transit and 51 in total per connection, 30 per gateway; the simulator keeps at most 100 per Region. Peer addresses are returned only when the request gave them, and no address is allocated. authKey is refused and never stored or generated, and bgpPeers and customerRouterConfig are not returned. enableSiteLink and mtu are configuration without effect.",
+		"A gateway is associated with virtual private gateways or transit gateways of EC2 in any Region of the account. An association stays associating with the reason in stateChangeError, because no prefix is announced and nothing is forwarded; a transit gateway shows it as a pending attachment. The rules of AWS on attached VPCs, overlapping VPCs and prefixes, ASNs, private virtual interfaces and quotas (20 virtual private gateways or 6 transit gateways per gateway, 20 gateways per transit gateway, 200 prefixes of a transit gateway) apply; the simulator applies the 200 prefixes to a virtual private gateway too, and refuses adding a present prefix or removing an absent one. Detaching a virtual private gateway from its VPC ends its association.",
+		"Association proposals are between gateways of this account; another account ID is refused. A proposal expires after 7 days, an accepted one is listed for 3 days, and a deleted one is gone at once. Associations and proposals cannot be tagged. Associations with a Cloud WAN core network are not available.",
+		"Public and allocated virtual interfaces, BGP peers, LAGs, interconnects, hosted connections, locations, letters of authorization, router configuration, failover tests, DescribeVirtualGateways and DescribeTags return UnknownOperationException with HTTP 501; tags are returned with each resource instead.",
+		"amazonSideAsn defaults to 64512 and must be 64512 to 65534 or 4200000000 to 4294967294; it cannot be changed after creation. Names are not required to be unique, as in AWS. The describe operations return an empty list for an identifier that does not exist, and a missing resource in other operations fails with DirectConnectClientException.",
 	},
 }
 
 // directConnectASN applies the documented private ASN ranges.
 func directConnectASN(input map[string]any) error {
-	value, present := input["amazonSideAsn"]
-	if !present {
-		return nil
+	if value, sent := input["amazonSideAsn"]; sent && !privateASN(value) {
+		return Failure("DirectConnectClientException", "amazonSideAsn must be 64512 to 65534 or 4200000000 to 4294967294.")
 	}
+	return nil
+}
+
+// privateASN reports a private 16-bit or 32-bit autonomous system number.
+func privateASN(value any) bool {
 	asn, ok := Number(value)
-	if ok && (asn >= 64512 && asn <= 65534 || asn >= 4200000000 && asn <= 4294967294) {
-		return nil
-	}
-	return Failure("DirectConnectClientException", "amazonSideAsn must be 64512 to 65534 or 4200000000 to 4294967294.")
+	return ok && (asn >= 64512 && asn <= 65534 || asn >= 4200000000 && asn <= 4294967294)
 }
 
 var groundStation = &Service{
@@ -61,6 +100,16 @@ var groundStation = &Service{
 			ARNMember: "missionProfileArn", IDMember: "missionProfileId", Limit: 50,
 			Refs:     map[string]string{"trackingConfigArn": "config", "dataflowEdges[][]": "config"},
 			Generate: map[string]any{"region": "$region"}},
+		{Kind: "satellite", Shape: "GetSatelliteResponse", Summary: "SatelliteListItem", ID: "name",
+			ARN:       "arn:{partition}:groundstation:{region}:{account}:satellite/{id}",
+			ARNMember: "satelliteArn", IDMember: "satelliteId", Supplied: groundStationSatellites},
+		{Kind: "groundStation", Shape: "GroundStationData", ID: "name",
+			ARN:        "arn:{partition}:groundstation:{region}:{account}:groundstation:{id}",
+			NameMember: "groundStationName", IDMember: "groundStationId", Supplied: groundStationStations},
+		{Kind: "contact", Shape: "DescribeContactResponse", Summary: "ContactData", ID: "uuid",
+			ARN:      "arn:{partition}:groundstation:{region}:{account}:contact/{id}",
+			IDMember: "contactId", Limit: 1000, At: groundStationContactAt,
+			Generate: map[string]any{"contactStatus": "SCHEDULED", "region": "$region"}},
 	},
 	Ops: []Op{
 		{Name: "CreateConfig", Kind: Create, Resource: "config", Check: groundStationConfig},
@@ -76,12 +125,30 @@ var groundStation = &Service{
 			Fields: []string{"name", "contactPrePassDurationSeconds", "contactPostPassDurationSeconds", "minimumViableContactDurationSeconds",
 				"dataflowEdges", "trackingConfigArn", "streamsKmsKey", "streamsKmsRole"}},
 		{Name: "DeleteMissionProfile", Kind: Delete, Resource: "missionProfile", Lookup: "missionProfileId"},
+		{Name: "ListSatellites", Kind: List, Resource: "satellite", ListRequiresWildcard: true},
+		{Name: "GetSatellite", Kind: Read, Resource: "satellite", Lookup: "satelliteId"},
+		{Name: "ListGroundStations", Kind: List, Resource: "groundStation", ListRequiresWildcard: true,
+			Accept: []string{"satelliteId"}, Keep: groundStationOnboarded},
+		{Name: "ReserveContact", Kind: Create, Resource: "contact", AuthorizeResource: func(*request, string) string { return "*" },
+			Check: groundStationReservation, Record: groundStationReserve},
+		{Name: "DescribeContact", Kind: Read, Resource: "contact", Lookup: "contactId"},
+		// The console lists every contact: the three statuses a contact can have
+		// here, over the whole range of the timestamp type.
+		{Name: "ListContacts", Kind: List, Resource: "contact", ListRequiresWildcard: true,
+			Accept: []string{"statusList", "startTime", "endTime"}, Check: groundStationContactQuery, Keep: groundStationContactListed,
+			Filters: map[string]string{"groundStation": "groundStation", "satelliteArn": "satelliteArn", "missionProfileArn": "missionProfileArn"},
+			Fixed:   map[string]any{"statusList": []string{"SCHEDULED", "CANCELLED", "AWS_FAILED"}, "startTime": 0, "endTime": 253402300799}},
+		{Name: "CancelContact", Kind: Update, Resource: "contact", Lookup: "contactId",
+			Set: map[string]any{"contactStatus": "CANCELLED"}, CheckReplacement: groundStationCancelable},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"Configs and mission profiles are stored records: no antenna, contact, satellite pass, data delivery or receiver endpoint exists. ReserveContact, CancelContact, DescribeContact, ListContacts, satellites, ground stations, minute usage and the agent APIs return UnknownOperationException with HTTP 501, as do dataflow endpoint groups (their records carry receiver addresses and ports) and ephemerides (their validation and use depend on AWS-owned satellite data).",
+		"Configs, mission profiles and contacts are stored records: no antenna, satellite pass, data delivery or receiver endpoint exists. Minute usage and the agent APIs return UnknownOperationException with HTTP 501, as do dataflow endpoint groups (their records carry receiver addresses and ports) and ephemerides (their validation and use depend on AWS-owned satellite data).",
+		"Satellites and ground stations are synthetic records that the operator supplies at start-up in the file named by --ground-station-data-file. They describe no real satellite or antenna, every Region lists the same ones, and without the file there are none. No satellite reports a currentEphemeris.",
+		"ReserveContact needs a satellite that is on-boarded to the ground station and a mission profile of the Region, and stores a SCHEDULED contact. The simulator computes no trajectory: it does not check that the satellite is visible or that the time is free, a contact has no elevation, visibility times or dataflow list, and ListContacts refuses the status AVAILABLE. A contact that reaches its start time becomes AWS_FAILED with an errorMessage, because the simulator has no antenna; it never becomes PREPASS, PASS or COMPLETED. CancelContact changes a SCHEDULED contact to CANCELLED at once and refuses any other status. trackingOverrides and the ephemeris filter are refused.",
+		"The default quotas apply: a contact starts at most 7 days ahead and lasts at most 20 minutes, and a Region holds at most 100 scheduled contacts and 1,000 scheduled minutes. A Region keeps at most 1,000 contacts of any status (a local limit). ListContacts returns the contacts that lie within startTime and endTime; the API documents no rule for a contact that overlaps the range.",
 		"A config holds exactly one configData member, which sets its type; the config ARN carries that type. A GetConfig or DeleteConfig whose path configType is not the stored type fails with ResourceNotFoundException, and UpdateConfig refuses a type change. The center frequency, bandwidth and EIRP ranges documented by the API are enforced; demodulation and decode settings, S3 bucket and role ARNs, and dataflow endpoint names are stored without being resolved.",
 		"A mission profile must name an existing tracking config in trackingConfigArn, and every ARN in dataflowEdges must name an existing config; an uplink echo config must name an existing antenna-uplink config. Deleting a config that a mission profile or an uplink echo config still names fails with InvalidParameterException (the simulator's choice of the modeled exception; DependencyException is a server fault). The streamsKmsKey and streamsKmsRole are stored without resolving keys or roles.",
 	},

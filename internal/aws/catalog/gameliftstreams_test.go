@@ -612,22 +612,98 @@ func TestGameLiftStreamsAuthorization(t *testing.T) {
 	g.policy.err = nil
 }
 
-func TestGameLiftStreamsSessionsAreTheMediaBoundary(t *testing.T) {
+// A stream session is a record that ends without a media stream.
+func TestGameLiftStreamsSessionsEndWithoutMedia(t *testing.T) {
 	g := newGLS(t)
-	appID, _ := g.app(nil)
-	id := str(g.group(map[string]any{"DefaultApplicationIdentifier": appID})["Id"])
-	before := g.state()
-	for _, c := range []struct{ method, path string }{
-		{"POST", "/streamgroups/" + id + "/streamsessions"},
-		{"GET", "/streamgroups/" + id + "/streamsessions"},
-		{"GET", "/streamgroups/" + id + "/streamsessions/ss-1"},
-		{"DELETE", "/streamgroups/" + id + "/streamsessions/ss-1"},
-		{"POST", "/streamgroups/" + id + "/streamsessions/ss-1/connections"},
-		{"PUT", "/streamgroups/" + id + "/streamsessions/ss-1/exportfiles"},
-		{"GET", "/streamsessions"},
-	} {
-		g.refused(g.call(c.method, c.path, map[string]any{}), 501, "UnknownOperationException", before)
+	appID, appARN := g.app(nil)
+	unlinked, _ := g.app(nil)
+	group := g.group(map[string]any{"DefaultApplicationIdentifier": appID})
+	id, arn := str(group["Id"]), str(group["Arn"])
+	other := str(g.group(map[string]any{"DefaultApplicationIdentifier": appID})["Id"])
+	const offer = "a=ice-pwd:0123456789abcdef"
+	start := func(group string, extra map[string]any) reply {
+		input := map[string]any{"Protocol": "WebRTC", "SignalRequest": offer, "ApplicationIdentifier": appID}
+		for k, v := range extra {
+			input[k] = v
+		}
+		return g.call("POST", "/streamgroups/"+group+"/streamsessions", input)
 	}
+	count := func(path string) int { return len(g.ok(g.call("GET", path, nil), 200)["Items"].([]any)) }
+
+	token := map[string]any{"ClientToken": strings.Repeat("s", 32), "UserId": "player", "Locations": []any{"us-east-1"}}
+	session := g.ok(start(id, token), 201)
+	sessionARN := str(session["Arn"])
+	if session["Status"] != "ERROR" || session["StatusReason"] != "placementTimeout" || session["StreamGroupId"] != id || session["ApplicationArn"] != appARN ||
+		session["UserId"] != "player" || fmt.Sprintf("%v %v", session["ConnectionTimeoutSeconds"], session["SessionLengthSeconds"]) != "120 43200" ||
+		!strings.HasPrefix(sessionARN, "arn:aws:gameliftstreams:us-east-1:000000000000:streamsession/"+id+"/") {
+		t.Fatalf("started: %v", session)
+	}
+	expect(t, g.call("POST", "/tags/"+url.PathEscape(sessionARN), map[string]any{"Tags": map[string]any{"a": "b"}}), 400, "ValidationException")
+	for _, media := range []string{"SignalRequest", "SignalResponse", "WebSdkProtocolUrl", "Location", "LogFileLocationUri", "ExportFilesMetadata"} {
+		if session[media] != nil {
+			t.Fatalf("a session without a stream reports %s: %v", media, session)
+		}
+	}
+	if replay := g.ok(start(id, token), 201); replay["Arn"] != sessionARN {
+		t.Fatalf("replay: %v", replay)
+	}
+	token["UserId"] = "someone"
+	path := "/streamgroups/" + id + "/streamsessions/"
+	short := sessionARN[strings.LastIndex(sessionARN, "/")+1:]
+	before := g.state()
+	if strings.Contains(before, offer) {
+		t.Fatal("the client's offer was stored")
+	}
+	for name, c := range map[string]struct {
+		got    reply
+		status int
+		code   string
+	}{
+		"token reuse":     {start(id, token), 409, "ConflictException"},
+		"unlinked app":    {start(id, map[string]any{"ApplicationIdentifier": unlinked}), 400, "ValidationException"},
+		"missing app":     {start(id, map[string]any{"ApplicationIdentifier": "a-missing00"}), 404, "ResourceNotFoundException"},
+		"foreign place":   {start(id, map[string]any{"Locations": []any{"eu-west-1"}}), 400, "ValidationException"},
+		"missing group":   {start("sg-missing00", nil), 404, "ResourceNotFoundException"},
+		"another group":   {g.call("GET", "/streamgroups/"+other+"/streamsessions/"+short, nil), 404, "ResourceNotFoundException"},
+		"missing session": {g.call("DELETE", path+"missing", nil), 404, "ResourceNotFoundException"},
+		"connection":      {g.call("POST", path+short+"/connections", map[string]any{}), 501, "UnknownOperationException"},
+		"export":          {g.call("PUT", path+short+"/exportfiles", map[string]any{}), 501, "UnknownOperationException"},
+	} {
+		t.Log(name)
+		g.refused(c.got, c.status, c.code, before)
+	}
+	// Each operation on a session is authorized on its stream group.
+	g.policy.deny = map[string]bool{"gameliftstreams:ListStreamSessionsByAccount *": true}
+	for _, action := range []string{"StartStreamSession", "GetStreamSession", "ListStreamSessions", "TerminateStreamSession"} {
+		g.policy.deny["gameliftstreams:"+action+" "+arn] = true
+	}
+	for _, denied := range []reply{start(id, nil), g.call("GET", path+short, nil), g.call("DELETE", path+short, nil),
+		g.call("GET", strings.TrimSuffix(path, "/"), nil), g.call("GET", "/streamsessions", nil)} {
+		g.refused(denied, 403, "AccessDeniedException", before)
+	}
+	g.policy.deny = map[string]bool{}
+
+	g.ok(start(other, map[string]any{"ApplicationIdentifier": appARN}), 201)
+	page := g.ok(g.call("GET", "/streamsessions?MaxResults=1", nil), 200)
+	if rest := count("/streamsessions?NextToken=" + url.QueryEscape(str(page["NextToken"]))); rest != 1 {
+		t.Fatalf("the second page has %d sessions", rest)
+	}
+	list := strings.TrimSuffix(path, "/")
+	if got := []int{count("/streamsessions"), count(list), count(list + "?Status=ERROR"), count(list + "?Status=ACTIVE"), count(list + "?ExportFilesStatus=SUCCEEDED")}; fmt.Sprint(got) != "[2 1 1 0 0]" {
+		t.Fatalf("listed %v", got)
+	}
+	g.now = g.now.Add(time.Minute)
+	expect(t, g.call("DELETE", path+url.PathEscape(sessionARN), nil), 204, "")
+	ended := g.ok(g.call("GET", path+short, nil), 200)
+	if ended["Status"] != "TERMINATED" || ended["StatusReason"] != "apiTerminated" || ended["LastUpdatedAt"] == ended["CreatedAt"] {
+		t.Fatalf("terminated: %v", ended)
+	}
+	expect(t, g.call("DELETE", "/streamgroups/"+id, nil), 204, "")
+	if left := count("/streamsessions"); left != 1 {
+		t.Fatalf("deleting a stream group left %d sessions", left)
+	}
+	g.now = g.now.Add(glsLifetime)
+	expect(t, start(other, nil), 400, "ValidationException")
 }
 
 func TestGameLiftStreamsStateSurvivesRestartAndEarlierRows(t *testing.T) {

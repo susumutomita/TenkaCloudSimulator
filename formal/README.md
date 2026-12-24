@@ -70,9 +70,9 @@ finite models do not prove Go/SQL/HTTP/UI refinement or complete cloud compatibi
 ## Bounded service catalog
 
 `CatalogResourceLifecycle` checks two service/region scopes, IDs 1..3, three
-names, quota two, two child slots, one client token and three steps. Its twelve
+names, quota two, two child slots, one client token and three steps. Its fourteen
 controls cover the abstract authorization/commit, allocation, generation, child
-reference and replay boundaries. Official shape and wire validation, pagination,
+reference, naming and replay boundaries. Official shape and wire validation, pagination,
 tags, ARNs, SQL/locking/crashes and Go refinement are outside this finite model.
 
 `CatalogConsoleEpoch` checks two services, epochs 0..3, one mounted view and
@@ -82,6 +82,16 @@ scheduling remain independent test obligations. The
 [service catalog](../docs/aws-catalog.md) implements bounded configuration
 metadata for CodeConnections, Step Functions, ECR and Amplify; this is not workload
 execution, image storage, hosting, OAuth or all-service AWS compatibility.
+
+`GCPServiceOperations` adds what the Google Cloud services with their own store
+share beyond those resource rules: a change and its operation are written
+together or not at all, an operation that waits ends when its resource is
+deleted, a failed import leaves its operation and nothing else, and accepted work
+survives a stop and stores its result with its final state at most once. It has
+one database, two generations of one name, four requests, three runs and two
+stops, with sixteen controls. Batch, Dataflow, Cloud SQL, Bigtable, Media CDN,
+BigQuery, Managed Lustre and Earth Engine are in its source scope. It does not
+prove their Go code, SQL or HTTP, and it says nothing about Google Cloud.
 
 ## Landing admission and selection
 
@@ -139,8 +149,8 @@ CFNPhysicalResourceACK adds five properties and seven controls for selected SSM/
 
 ## Aggregate CI execution capacity
 
-On pull requests and main pushes the required `Formal validation` job checks
-exact-blob applicability only. Manual runs default to four TLC shards over
+On pull requests and main pushes the required `Formal validation` job only
+places the changed files against the registered models. Manual runs default to four TLC shards over
 the security profile. The release workflow (both tagged and manual candidate
 builds) and explicit full manual **Formal validation** runs start ten TLC
 shards over the complete registry. Each shard visits every Nth case in
@@ -172,10 +182,9 @@ for those models; it is not a proof of implementation security or of models
 outside the selection. An explicit `full_suite` manual run and release runs
 keep the full inventory and full tooling regression suite. A security-only run
 still tests profile selection, immutable input snapshots, shard aggregation
-and exact-blob applicability with negative controls, without running unrelated
-service-model tooling tests. The PR-required check still validates exact-blob
-applicability without running the TLC matrix. Its input inspection batches Git
-blob reads without dropping any file or mode checks.
+and the placement of changed files with negative controls, without running unrelated
+service-model tooling tests. The PR-required check places the changed files
+without running the TLC matrix.
 
 To run only the security profile locally use
 `TLA_JAR=/path/to/tla2tools.jar python3 scripts/check-formal.py --profile security`.
@@ -215,8 +224,8 @@ RESTDeploymentSnapshot.tla bounds one API, two deployment IDs, two handler confi
 
 The executable inventory is now `formal/models.json`; all registered models, including the original five,
 and their exact sensitivity mutations remain mandatory. See
-[formal validation](../docs/formal-validation.md) for exact changed-blob records,
-negative controls, evidence and the distinction between a workflow check,
+[formal validation](../docs/formal-validation.md) for the placement of changed
+files, negative controls, evidence and the distinction between a workflow check,
 human scope review and separately configured repository merge protection.
 New runtime/state transitions are not covered by the existing five models merely
 because this suite passes. No new service, callback or Python/HTTP state-machine

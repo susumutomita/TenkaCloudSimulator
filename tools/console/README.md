@@ -15,6 +15,8 @@ build.mjs bundles self-contained app.js/app.css, data-URL fonts/images, verifies
 
 Cloudscape 3.0.1408's visual-refresh/mobile-toolbar.js places aria-orientation on a nav landmark, which fails axe aria-allowed-attr. A narrow, fail-closed esbuild onLoad removes that single unsupported attribute while preserving the official component and original copyright. It does not suppress an axe rule. Reassess this documented modification when upgrading Cloudscape; a changed source shape fails the build.
 
+Rows are selected only with `SelectableTable` (src/selectable-table.jsx). Its `label` names the table and its `rowName` returns the name or the ID of a row, which a screen reader reads on the radio button or checkbox of the row. build.mjs refuses a source file that uses the `selectionType` of a Cloudscape component, or a `<SelectableTable` that does not start with these two names.
+
 ## Optional browser embedding build
 
 Run `node build.mjs --embedded-out /absolute/path/to/staging` after the same pinned dependency install as the standalone build. The output contains `embedded-console.js` (ES module), `embedded-console.css`, the original package notices, and build-input and digest manifests. It does not write to the standalone asset directory.

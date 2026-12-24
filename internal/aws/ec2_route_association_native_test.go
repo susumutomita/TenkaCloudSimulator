@@ -38,7 +38,9 @@ func TestEC2NativeRouteAssociationQuery(t *testing.T) {
 		{"invalid replacement association", ec2ReplaceNativeRouteTable, "InvalidParameterValue", url.Values{"AssociationId": {subnet}, "RouteTableId": {table}}},
 		{"replace rejects subnet overrides", ec2ReplaceNativeRouteTable, "UnsupportedOperation", url.Values{"AssociationId": {assoc}, "RouteTableId": {table}, "SubnetId": {subnet}}},
 		{"replace rejects gateway requests", ec2ReplaceNativeRouteTable, "UnsupportedOperation", url.Values{"AssociationId": {assoc}, "RouteTableId": {table}, "GatewayId": {"igw-0123456789abcdef0"}}},
-		{"no gateway", ec2AssociateNativeRouteTable, "UnsupportedOperation", url.Values{"RouteTableId": {table}, "GatewayId": {"igw-0123456789abcdef0"}}},
+		{"gateway", ec2AssociateNativeRouteTable, "", url.Values{"RouteTableId": {table}, "GatewayId": {"igw-0123456789abcdef0"}}},
+		{"no gateway beside a subnet", ec2AssociateNativeRouteTable, "InvalidParameterCombination", url.Values{"RouteTableId": {table}, "SubnetId": {subnet}, "GatewayId": {"igw-0123456789abcdef0"}}},
+		{"no virtual private gateway", ec2AssociateNativeRouteTable, "UnsupportedOperation", url.Values{"RouteTableId": {table}, "GatewayId": {"vgw-0123456789abcdef0"}}},
 		{"no client token", ec2AssociateNativeRouteTable, "UnsupportedOperation", url.Values{"RouteTableId": {table}, "SubnetId": {subnet}, "ClientToken": {"fixture"}}},
 		{"no dry run fiction", ec2DisassociateNativeRouteTable, "UnsupportedOperation", url.Values{"AssociationId": {assoc}, "DryRun": {"true"}}},
 		{"reject wrong members", ec2DisassociateNativeRouteTable, "UnsupportedOperation", url.Values{"AssociationId": {assoc}, "RouteTableId": {table}}},
@@ -47,7 +49,7 @@ func TestEC2NativeRouteAssociationQuery(t *testing.T) {
 			q, err := parseEC2NativeRouteAssociation(tc.action, tc.form)
 			if tc.want != "" {
 				wantNativeRouteTableError(t, err, tc.want)
-			} else if err != nil || q.table != tc.form.Get("RouteTableId") || q.subnet != tc.form.Get("SubnetId") || q.association != tc.form.Get("AssociationId") || q.dryRun != (tc.form.Get("DryRun") == "true") {
+			} else if err != nil || q.table != tc.form.Get("RouteTableId") || q.subnet != tc.form.Get("SubnetId") || q.gateway != tc.form.Get("GatewayId") || q.association != tc.form.Get("AssociationId") || q.dryRun != (tc.form.Get("DryRun") == "true") {
 				t.Fatalf("wrong typed query: %+v %v", q, err)
 			}
 		})

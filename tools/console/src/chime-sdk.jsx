@@ -9,6 +9,7 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {ChannelView, MeetingView, mediaRegions, validArn, validExternal, validMeetingId, validName} from './chime-sdk.mjs';
 
 function useView(Kind, request, region) {
@@ -90,7 +91,8 @@ function Channels({region, request, t}) {
       actions={<Button disabled={busy || !state.channelArn} onClick={() => view.current.deleteChannel()}>{t('Delete channel', 'チャネルを削除')}</Button>}>{t('Channels', 'チャネル')}</Header>}>
       <SpaceBetween size="m">
         {state.channelError && <Alert type="error">{state.channelError}</Alert>}
-        <Table items={state.channels || []} loading={state.channels === null} trackBy="ChannelArn" variant="embedded" selectionType="single"
+        <SelectableTable label={t('Channels', 'チャネル')} rowName={c => c.Name + ' ' + c.ChannelArn.split('/').pop()}
+          items={state.channels || []} loading={state.channels === null} trackBy="ChannelArn" variant="embedded"
           selectedItems={selected ? [selected] : []} isItemDisabled={() => busy} onSelectionChange={e => view.current.select(e.detail.selectedItems[0].ChannelArn)}
           empty={t('No channels', 'チャネルはありません')}
           columnDefinitions={[{id: 'name', header: t('Name', '名前'), minWidth: 140, cell: c => c.Name},

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -32,8 +33,9 @@ var controlCatalogARN = regexp.MustCompile(`^arn:aws:controlcatalog:::control/[0
 
 // ControlCatalog is the validated content of the operator's control file.
 type ControlCatalog struct {
-	controls []map[string]any // decoded GetControlResponse values, sorted by Arn
-	byARN    map[string]map[string]any
+	controls []map[string]any            // decoded GetControlResponse values, sorted by Arn
+	lists    map[string][]map[string]any // the other lists by their official operation, sorted by Arn
+	byARN    map[string]map[string]any   // every entry of the file; the ARN tells its type
 }
 
 // LoadControlCatalog reads and validates the operator's control file.
@@ -62,7 +64,8 @@ func LoadControlCatalog(path string) (*ControlCatalog, error) {
 
 // ParseControlCatalog validates the document of the operator file. Every
 // control is checked against the official GetControl output shape of the
-// pinned model and the rules its documentation states.
+// pinned model and the rules its documentation states, and every domain,
+// objective and common control against the summary shape of its official list.
 func ParseControlCatalog(data []byte) (*ControlCatalog, error) {
 	if len(data) > controlCatalogFileLimit {
 		return nil, fmt.Errorf("Control Catalog file is larger than %d bytes", controlCatalogFileLimit)
@@ -76,45 +79,112 @@ func ParseControlCatalog(data []byte) (*ControlCatalog, error) {
 	if err := reader.Decode(&document); err != nil {
 		return nil, fmt.Errorf("Control Catalog file is not valid: %w", err)
 	}
-	for key := range document {
-		if key != "controls" {
-			return nil, fmt.Errorf("Control Catalog file is not valid: member %q is not part of the file", key)
-		}
-	}
-	raw, ok := document["controls"].([]any)
-	if !ok {
-		return nil, errors.New("Control Catalog file is not valid: controls must be a list")
-	}
-	if len(raw) > controlCatalogMaxControls {
-		return nil, fmt.Errorf("Control Catalog file is not valid: at most %d controls", controlCatalogMaxControls)
-	}
 	model, err := loadModel("controlcatalog")
 	if err != nil {
 		return nil, err
 	}
-	catalog := &ControlCatalog{byARN: map[string]map[string]any{}}
-	for i, item := range raw {
-		at := fmt.Sprintf("controls[%d]", i)
-		d := &decoder{model: model}
-		value, err := d.decode(model.Operations["GetControl"].Output, item, at, 0)
-		if err != nil {
-			return nil, fmt.Errorf("Control Catalog file is not valid: %w", err)
-		}
-		control := value.(map[string]any)
-		if err := controlCatalogRules(at, control); err != nil {
-			return nil, fmt.Errorf("Control Catalog file is not valid: %w", err)
-		}
-		arn := control["Arn"].(string)
-		if catalog.byARN[arn] != nil {
-			return nil, fmt.Errorf("Control Catalog file is not valid: %s repeats the control %s", at, arn)
-		}
-		catalog.byARN[arn] = control
-		catalog.controls = append(catalog.controls, control)
+	catalog := &ControlCatalog{byARN: map[string]map[string]any{}, lists: map[string][]map[string]any{}}
+	if err := catalog.fill(model, document); err != nil {
+		return nil, fmt.Errorf("Control Catalog file is not valid: %w", err)
 	}
-	sort.Slice(catalog.controls, func(i, j int) bool {
-		return catalog.controls[i]["Arn"].(string) < catalog.controls[j]["Arn"].(string)
-	})
 	return catalog, nil
+}
+
+// fill reads every list of the file. A list may refer to the lists before it.
+func (c *ControlCatalog) fill(model *Model, document map[string]any) error {
+	raw, ok := document["controls"]
+	if !ok {
+		return errors.New("controls must be a list")
+	}
+	var err error
+	if c.controls, err = c.load(model, "controls", model.Operations["GetControl"].Output, raw, controlCatalogRules); err != nil {
+		return err
+	}
+	delete(document, "controls")
+	for _, list := range controlCatalogLists {
+		raw, given := document[list.member]
+		if !given {
+			continue
+		}
+		element := model.shape(model.shape(model.Operations[list.op].Output).Members[list.output].Shape).Member.Shape
+		if c.lists[list.op], err = c.load(model, list.member, element, raw, func(at string, item map[string]any) error { return c.belongs(at, item, list.parent) }); err != nil {
+			return err
+		}
+		delete(document, list.member)
+	}
+	if len(document) > 0 {
+		return fmt.Errorf("members %q are not part of the file", slices.Sorted(maps.Keys(document)))
+	}
+	return nil
+}
+
+// load decodes the elements of one list of the file against their official
+// shape and the given rules, and returns them ordered by their unique ARN.
+func (c *ControlCatalog) load(model *Model, member, shape string, raw any, rules func(at string, item map[string]any) error) ([]map[string]any, error) {
+	items, ok := raw.([]any)
+	if !ok {
+		return nil, fmt.Errorf("%s must be a list", member)
+	}
+	if len(items) > controlCatalogMaxControls {
+		return nil, fmt.Errorf("at most %d %s", controlCatalogMaxControls, member)
+	}
+	out := make([]map[string]any, 0, len(items))
+	for i, item := range items {
+		at := fmt.Sprintf("%s[%d]", member, i)
+		d := &decoder{model: model}
+		value, err := d.decode(shape, item, at, 0)
+		if err != nil {
+			return nil, err
+		}
+		entry := value.(map[string]any)
+		if err := rules(at, entry); err != nil {
+			return nil, err
+		}
+		arn := entry["Arn"].(string)
+		if c.byARN[arn] != nil {
+			return nil, fmt.Errorf("%s repeats %s", at, arn)
+		}
+		c.byARN[arn] = entry
+		out = append(out, entry)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i]["Arn"].(string) < out[j]["Arn"].(string) })
+	return out, nil
+}
+
+// controlCatalogList is an optional list of the operator file: the official
+// operation and output member that answer it, the member of an element that
+// names the entry above it, and the request path that filters by that entry.
+type controlCatalogList struct{ member, op, output, parent, filter string }
+
+// The order is the hierarchy: a common control supports an objective, which
+// belongs to a domain.
+var controlCatalogLists = []controlCatalogList{
+	{member: "domains", op: "ListDomains", output: "Domains"},
+	{member: "objectives", op: "ListObjectives", output: "Objectives", parent: "Domain", filter: "ObjectiveFilter.Domains"},
+	{member: "commonControls", op: "ListCommonControls", output: "CommonControls", parent: "Objective", filter: "CommonControlFilter.Objectives"},
+}
+
+// belongs checks the global ARN form of an element and that it names an entry
+// of the file above it: the parent, and the domain it shares with the parent.
+func (c *ControlCatalog) belongs(at string, item map[string]any, parent string) error {
+	if !strings.HasPrefix(item["Arn"].(string), "arn:aws:controlcatalog:::") {
+		return fmt.Errorf("%s.Arn must have the global form arn:aws:controlcatalog:::<type>/<id>", at)
+	}
+	if parent == "" {
+		return nil
+	}
+	arn, _ := lookupPath(item, parent+".Arn").(string)
+	above := c.byARN[arn]
+	if above == nil {
+		return fmt.Errorf("%s.%s must name an entry of the file by its Arn", at, parent)
+	}
+	if lookupPath(item, parent+".Name") != above["Name"] {
+		return fmt.Errorf("%s.%s must have the Name of %s", at, parent, arn)
+	}
+	if domain, ok := above["Domain"].(map[string]any); ok && (lookupPath(item, "Domain.Arn") != domain["Arn"] || lookupPath(item, "Domain.Name") != domain["Name"]) {
+		return fmt.Errorf("%s.Domain must be the domain of %s", at, arn)
+	}
+	return nil
 }
 
 // controlCatalogRules checks what the shape cannot express: the global ARN
@@ -242,11 +312,43 @@ var controlCatalog = &Service{
 	Ops: []Op{
 		{Name: "GetControl", Kind: Native, Handle: controlCatalogHandle},
 		{Name: "ListControls", Kind: Native, Handle: controlCatalogHandle},
+		{Name: "ListDomains", Kind: Native, Handle: controlCatalogListed},
+		{Name: "ListObjectives", Kind: Native, Handle: controlCatalogListed},
+		{Name: "ListCommonControls", Kind: Native, Handle: controlCatalogListed},
 	},
 	Bounds: []string{
-		"AWS Control Catalog lists controls that AWS owns and no operation lets a caller author, so the simulator has none of its own: they come only from a JSON file the operator names with --controlcatalog-controls-file, and every control in it is operator-supplied synthetic data, not an AWS control definition. The file holds {\"controls\": [...]} whose elements have the official GetControl output shape; it is validated whole at start-up against the pinned model (required members, enums, patterns, unknown members) and the documented rules (the global ARN form arn:aws:controlcatalog:::control/<id>, unique ARNs, DeployableRegions present for a REGIONAL control and absent for a GLOBAL one, unique parameter names). A bad file stops the start. Local limits: 1 MiB, 500 controls. Without the file ListControls returns an empty list and GetControl answers ResourceNotFoundException.",
-		"GetControl and ListControls are served in every Region from the same file. GetControl accepts the Control Catalog ARN form; the Control Tower form arn:aws:controltower:<region>::control/<id> answers ValidationException because the simulator holds no mapping between the two forms. ListControls filters by Implementations.Types and Implementations.Identifiers (both must match when both are given), lists controls ordered by ARN, uses 20 as the default page size (the simulator's choice; maxResults is 1 to 100) and binds a page token to the operation, Region and filter. IAM follows the service authorization reference operation list: GetControl checks controlcatalog:GetControl on the control ARN and controltower:DescribeGuardrail on *, ListControls checks controlcatalog:ListControls and controltower:ListGuardrails on *. ListCommonControls, ListControlMappings, ListDomains and ListObjectives are not served (HTTP 501): their common controls, domains, objectives and framework mappings are AWS-owned data the operator file does not define.",
+		"AWS Control Catalog lists controls that AWS owns and no operation lets a caller author, so the simulator has none of its own: they come only from a JSON file the operator names with --controlcatalog-controls-file, and every control in it is operator-supplied synthetic data, not an AWS control definition. The file holds {\"controls\": [...]} whose elements have the official GetControl output shape, and optionally domains, objectives and commonControls whose elements have the official DomainSummary, ObjectiveSummary and CommonControlSummary shapes; it is validated whole at start-up against the pinned model (required members, enums, patterns, unknown members) and the documented rules (the global ARN form arn:aws:controlcatalog:::control/<id>, unique ARNs, DeployableRegions present for a REGIONAL control and absent for a GLOBAL one, unique parameter names), and an objective must name a domain of the file and a common control an objective of the file with that objective's domain, by Arn and Name. A bad file stops the start. Local limits: 1 MiB, 500 elements per list. Without the file, or without the list in it, a list operation returns an empty list, and GetControl answers ResourceNotFoundException.",
+		"GetControl and ListControls are served in every Region from the same file. GetControl accepts the Control Catalog ARN form; the Control Tower form arn:aws:controltower:<region>::control/<id> answers ValidationException because the simulator holds no mapping between the two forms. ListControls filters by Implementations.Types and Implementations.Identifiers (both must match when both are given), lists controls ordered by ARN, uses 20 as the default page size (the simulator's choice; maxResults is 1 to 100) and binds a page token to the operation, Region and filter. IAM follows the service authorization reference operation list: GetControl checks controlcatalog:GetControl on the control ARN and controltower:DescribeGuardrail on *, ListControls checks controlcatalog:ListControls and controltower:ListGuardrails on *. ListDomains, ListObjectives (ObjectiveFilter.Domains) and ListCommonControls (CommonControlFilter.Objectives) answer the operator's lists the same way, ordered by ARN and filtered by at most one ARN (more answer ValidationException, as the reference says they are not supported); each checks its own action on *. ListControlMappings is not served (HTTP 501): the operator file holds no mapping between controls and frameworks or common controls.",
 	},
+}
+
+// controlCatalogListed answers the operations of controlCatalogLists.
+func controlCatalogListed(q *request) (map[string]any, error) {
+	if err := q.authorize("*"); err != nil {
+		return nil, err
+	}
+	list := controlCatalogLists[slices.IndexFunc(controlCatalogLists, func(l controlCatalogList) bool { return l.op == q.op.Name })]
+	wanted, _ := lookupPath(q.input, list.filter).([]any)
+	if len(wanted) > 1 {
+		return nil, Failure("ValidationException", list.filter+" accepts one ARN at a time.")
+	}
+	var above any
+	if len(wanted) == 1 {
+		above = wanted[0].(map[string]any)["Arn"]
+	}
+	items := []ctItem{}
+	if catalog := q.e.cfg.ControlCatalog; catalog != nil {
+		for i, entry := range catalog.lists[list.op] {
+			if above == nil || lookupPath(entry, list.parent+".Arn") == above {
+				items = append(items, ctItem{seq: int64(i + 1), value: entry})
+			}
+		}
+	}
+	out := map[string]any{}
+	if err := q.ctPage(items, fmt.Sprint(above), list.output, "NextToken", "MaxResults", controlCatalogPageSize, false, out); err != nil {
+		return nil, err
+	}
+	return q.ctOutput(out)
 }
 
 func controlCatalogHandle(q *request) (map[string]any, error) {

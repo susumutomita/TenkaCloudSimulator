@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"net/url"
@@ -415,11 +416,9 @@ func TestThinClientRowsFromThePreviousRelease(t *testing.T) {
 	}
 }
 
-func TestThinClientDevicesAndSoftwareSetsAnswer501(t *testing.T) {
+func TestThinClientSoftwareSetsAnswer501(t *testing.T) {
 	h := newTCHarness(t)
 	for _, c := range []struct{ method, path string }{
-		{"GET", "/devices"}, {"GET", "/devices/abcdefghijklmnopqrstuvwx"}, {"PATCH", "/devices/abcdefghijklmnopqrstuvwx"},
-		{"POST", "/deregister-device/abcdefghijklmnopqrstuvwx"}, {"DELETE", "/devices/abcdefghijklmnopqrstuvwx?clientToken=t"},
 		{"GET", "/softwaresets"}, {"GET", "/softwaresets/1"}, {"PATCH", "/softwaresets/1"},
 	} {
 		r := h.call("us-east-1", c.method, c.path, map[string]any{"validationStatus": "VALIDATED"})
@@ -427,6 +426,100 @@ func TestThinClientDevicesAndSoftwareSetsAnswer501(t *testing.T) {
 			t.Fatalf("%s %s: %d %s", c.method, c.path, r.status, r.raw)
 		}
 	}
+}
+
+// The operator registers a synthetic device with the activation code; the
+// official operations then take it through every documented status.
+func TestThinClientDeviceLifecycle(t *testing.T) {
+	h := newTCHarness(t)
+	env := h.mustCreate(map[string]any{"name": "lobby", "deviceCreationTags": map[string]any{"fleet": "lobby"}})
+	environment, code := "/environments/"+env["id"].(string), env["activationCode"].(string)
+	register := func(code, serial string, want int) ThinClientDevice {
+		t.Helper()
+		device, err := h.engine.ThinClientRegister(t.Context(), ThinClientRegistration{ActivationCode: code, SerialNumber: serial, Model: "TC-1"})
+		return tcControl(t, device, err, want)
+	}
+	reset := func(id string, want int) ThinClientDevice {
+		t.Helper()
+		device, err := h.engine.ThinClientCompleteReset(t.Context(), ThinClientReset{DeviceID: id})
+		return tcControl(t, device, err, want)
+	}
+	// call sends a request, requires its status and that a refusal changes nothing.
+	call := func(method, path string, input map[string]any, want int) map[string]any {
+		t.Helper()
+		before := h.state()
+		r := h.call("us-east-1", method, path, input)
+		if r.status != want || want >= 400 && h.state() != before {
+			t.Fatalf("%s %s: %d, want %d: %s", method, path, r.status, want, r.raw)
+		}
+		return r.body
+	}
+	register("aa000000", "SYN-1", 404)
+	register(code, "no|pipe", 400)
+	device := register(code, "SYN-1", 0)
+	register(code, "SYN-1", 409)
+	path, tail := "/devices/"+device.ID, "?clientToken=drop"
+
+	h.calls = nil
+	got := call("GET", path, nil, 200)["device"].(map[string]any)
+	if device.Status != "REGISTERED" || got["status"] != "REGISTERED" || got["arn"] != device.ARN || got["environmentId"] != env["id"] || got["serialNumber"] != "SYN-1" ||
+		got["model"] != "TC-1" || got["softwareSetComplianceStatus"] != "NONE" || got["lastConnectedAt"] != nil || got["currentSoftwareSetId"] != nil {
+		t.Fatalf("registered device %+v %v", device, got)
+	}
+	if devices := call("GET", "/devices", nil, 200)["devices"].([]any); len(devices) != 1 || strings.Join(h.calls, ",") != "thinclient:GetDevice "+device.ARN+",thinclient:ListDevices *" {
+		t.Fatalf("list %v, checked %v", devices, h.calls)
+	}
+	if tags := call("GET", "/tags/"+url.PathEscape(device.ARN), nil, 200)["tags"].(map[string]any); tags["fleet"] != "lobby" {
+		t.Fatalf("device creation tags %v", tags)
+	}
+	counted := func(count, compliance any) {
+		t.Helper()
+		if e := call("GET", environment, nil, 200)["environment"].(map[string]any); fmt.Sprint(e["registeredDevicesCount"]) != count || e["softwareSetComplianceStatus"] != compliance {
+			t.Fatalf("environment %v", e)
+		}
+	}
+	counted("1", nil)
+
+	if d := call("PATCH", path, map[string]any{"name": "Desk 1", "softwareSetUpdateSchedule": "APPLY_IMMEDIATELY"}, 200)["device"].(map[string]any); d["name"] != "Desk 1" {
+		t.Fatalf("updated %v", d)
+	}
+	call("PATCH", path, map[string]any{"name": "a=b"}, 400)
+	call("PATCH", path, map[string]any{"desiredSoftwareSetId": "1"}, 404)
+	call("DELETE", path, nil, 409)
+	call("DELETE", environment, nil, 409)
+	reset(device.ID, 409)
+
+	deregister := "/deregister-device/" + device.ID
+	archive := map[string]any{"targetDeviceStatus": "ARCHIVED", "clientToken": "archive"}
+	h.decisions["thinclient:DeregisterDevice "+device.ARN] = "explicitDeny"
+	call("POST", deregister, archive, 403)
+	h.decisions = map[string]string{}
+	call("POST", deregister, archive, 202)
+	call("POST", deregister, archive, 202)
+	call("POST", deregister, map[string]any{"clientToken": "archive"}, 409)
+	call("POST", deregister, nil, 409)
+	if d := call("GET", path, nil, 200)["device"].(map[string]any); d["status"] != "DEREGISTERING" || d["targetDeviceStatus"] != nil {
+		t.Fatalf("deregistering %v", d)
+	}
+	counted("0", "NO_REGISTERED_DEVICES")
+	if d := reset(device.ID, 0); d.Status != "ARCHIVED" {
+		t.Fatalf("reset %+v", d)
+	}
+	call("DELETE", path+tail, nil, 204)
+	call("DELETE", path+tail, nil, 204)
+	reset(device.ID, 404)
+	call("DELETE", environment, nil, 204)
+}
+
+// tcControl requires an operator control to be refused with status want, or
+// to succeed when want is 0.
+func tcControl(t *testing.T, device ThinClientDevice, err error, want int) ThinClientDevice {
+	t.Helper()
+	refused := &ControlError{}
+	if err != nil && !errors.As(err, &refused) || refused.Status != want {
+		t.Fatalf("control: %v, want %d", err, want)
+	}
+	return device
 }
 
 // Concurrent deletes and token retries never answer 500 and delete once.

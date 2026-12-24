@@ -9,6 +9,8 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 var networkCFNFields = map[string][]string{
@@ -326,6 +328,9 @@ func deleteStackNetwork(ctx context.Context, tx *sql.Tx, record StackRecord, r S
 }
 
 func networkARN(region, kind, id string) string {
+	if kind == ec2SnapshotKind {
+		return catalog.EBSARN(kind, region, id) // A snapshot ARN has no account.
+	}
 	return "arn:aws:ec2:" + region + ":000000000000:" + kind + "/" + id
 }
 func stackNetworkPermissions(record StackRecord, r StackResource, deleting bool, authorize func(string, string) error) error {

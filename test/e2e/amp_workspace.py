@@ -2,7 +2,8 @@
 
 boto3 manages a workspace, a rules namespace and an alert manager definition;
 SigV4-signed requests (the Prometheus-compatible APIs are not in boto3) write
-samples with remote write, run instant queries and read rules and alerts,
+samples with remote write, run instant and range queries and read rules, alerts
+and recorded series,
 across a restart. No AWS account, credentials or network.
 """
 import base64
@@ -103,6 +104,10 @@ def query(team, workspace, text):
     return signed(team, 'GET', f'/workspaces/{workspace}/api/v1/query?' + urllib.parse.urlencode({'query': text}))
 
 
+def query_range(team, workspace, text, start, end, step):
+    return signed(team, 'GET', f'/workspaces/{workspace}/api/v1/query_range?' + urllib.parse.urlencode({'query': text, 'start': start, 'end': end, 'step': step}))
+
+
 def main():
     with tempfile.TemporaryDirectory() as directory:
         team = Team(directory)
@@ -131,7 +136,12 @@ def main():
             assert status == 200 and body['data']['result'][0]['metric'] == {'job': 'api'} and body['data']['result'][0]['value'][1] == '1', body
             status, body = query(team, workspace, 'rate(up[5m])')
             assert status == 400 and 'functions' in body['error'], body
-            status, _ = signed(team, 'GET', f'/workspaces/{workspace}/api/v1/query_range?query=up')
+            status, body = query_range(team, workspace, 'sum(up)', now // 1000, now // 1000 + 2, '1s')
+            assert status == 200 and body['data']['resultType'] == 'matrix', body
+            assert body['data']['result'][0]['values'][-1] == [now // 1000 + 2, '1'], body
+            status, body = query_range(team, workspace, 'up', 0, 11001, '1')
+            assert status == 400 and '11,000 points' in body['error'], body
+            status, _ = signed(team, 'GET', f'/workspaces/{workspace}/api/v1/labels')
             assert status == 501, status
 
             # The rule is evaluated every 30 s from its first slot after upload.
@@ -152,9 +162,13 @@ def main():
             amp = team.client('amp')
             status, body = query(team, workspace, 'count(up)')
             assert status == 200 and body['data']['result'][0]['value'][1] == '2', body
+            # The recording rule ran at the same evaluation, before the restart.
+            slot = now // 30000 * 30 + 30
+            status, body = query_range(team, workspace, 'job:up:sum', slot, slot, 30)
+            assert status == 200 and body['data']['result'] == [{'metric': {'__name__': 'job:up:sum', 'job': 'api'}, 'values': [[slot, '1']]}], body
             status, body = signed(team, 'GET', f'/workspaces/{workspace}/api/v1/rules')
             rules = body['data']['groups'][0]['rules']
-            assert [r['type'] for r in rules] == ['alerting', 'recording'] and rules[0]['health'] == 'ok', rules
+            assert [r['type'] for r in rules] == ['alerting', 'recording'] and all(r['health'] == 'ok' for r in rules), rules
             assert amp.describe_alert_manager_definition(workspaceId=workspace)['alertManagerDefinition']['data'] == ALERT_MANAGER.encode()
 
             # Region isolation.

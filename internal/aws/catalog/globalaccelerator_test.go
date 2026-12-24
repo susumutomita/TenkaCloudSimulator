@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -874,5 +876,115 @@ func TestGlobalAcceleratorListEndpointGroupsReadsInOneTransaction(t *testing.T) 
 	expect(t, r, 200, "")
 	if groups, _ := r.body["EndpointGroups"].([]any); len(groups) != 1 || str(groups[0].(map[string]any)["EndpointGroupArn"]) != g {
 		t.Fatalf("groups read beside a concurrent delete: %v", r.body)
+	}
+}
+
+// The shares are the examples of the traffic dial and endpoint weight pages
+// and of the AWS blog on traffic management with Global Accelerator.
+func TestGlobalAcceleratorSelectionFollowsDialsWeightsAndHealth(t *testing.T) {
+	const flows = 10000
+	groups := func(dials ...float64) []gaGroup {
+		var out []gaGroup
+		for i, dial := range dials {
+			region := []string{"eu", "us", "ap"}[i]
+			out = append(out, gaGroup{Region: region, Dial: dial, Endpoints: []gaEndpoint{{EndpointID: region + "-a", Weight: 64}, {EndpointID: region + "-b", Weight: 192}, {EndpointID: region + "-off"}}})
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name   string
+		groups []gaGroup
+		down   []string
+		want   map[string]float64
+	}{
+		{"weights share one group", groups(100, 100), nil, map[string]float64{"WEIGHT eu-a": .25, "WEIGHT eu-b": .75}},
+		{"dials 50 and 50 leave none over", groups(50, 50), nil, map[string]float64{"WEIGHT eu-a": .125, "WEIGHT eu-b": .375, "WEIGHT us-a": .125, "WEIGHT us-b": .375}},
+		{"each dial applies to what reaches it", groups(50, 75, 100), []string{"eu-a", "us-a", "ap-a"}, map[string]float64{"WEIGHT eu-b": .5, "WEIGHT us-b": .375, "WEIGHT ap-b": .125}},
+		{"failover ignores a dial of 0", groups(100, 0), []string{"eu-a", "eu-b", "us-b"}, map[string]float64{"FAILOVER us-a": 1}},
+		{"fail open in the nearest group", groups(0, 100), []string{"eu-a", "eu-b", "us-a", "us-b"}, map[string]float64{"FAIL_OPEN eu-a": 1. / 3, "FAIL_OPEN eu-b": 1. / 3, "FAIL_OPEN eu-off": 1. / 3}},
+		{"every dial at 0", groups(0, 0), nil, map[string]float64{"NONE ": 1}},
+	} {
+		health, got := map[string]string{}, map[string]float64{}
+		for _, id := range c.down {
+			health[id] = gaUnhealthy
+		}
+		for i := range flows {
+			client := netip.AddrPortFrom(netip.AddrFrom4([4]byte{203, 0, byte(i >> 8), byte(i)}), 50000)
+			route := gaSelect(gaListener{AcceleratorARN: "acc", Protocol: "TCP"}, c.groups, health, client, 443)
+			got[route.Selection+" "+route.EndpointID] += 1. / flows
+		}
+		for key := range got {
+			if diff := got[key] - c.want[key]; len(got) != len(c.want) || diff > .015 || diff < -.015 {
+				t.Errorf("%s: shares %v, want %v", c.name, got, c.want)
+				break
+			}
+		}
+	}
+}
+
+func TestGlobalAcceleratorRouteRequest(t *testing.T) {
+	h := newGA(t)
+	alb := func(name string) string {
+		return "arn:aws:elasticloadbalancing:ap-northeast-1:000000000000:loadbalancer/app/" + name + "/0123456789abcdef"
+	}
+	checked := map[string]bool{alb("up"): true} // healthy by observed load balancer
+	h.engine.cfg.LoadBalancerHealth = func(_ context.Context, _ *sql.Tx, arn string) (bool, bool, error) {
+		healthy, observed := checked[arn]
+		return healthy, observed, nil
+	}
+	l := h.listener("a", 443, 443)
+	h.group(l, "us-east-1", nil)
+	group := h.group(l, "ap-northeast-1", map[string]any{"PortOverrides": []any{map[string]any{"ListenerPort": 443, "EndpointPort": 8443}},
+		"EndpointConfigurations": []any{map[string]any{"EndpointId": alb("up")}, map[string]any{"EndpointId": alb("new"), "Weight": 0}}})
+	states := func() (out []string) {
+		read := h.ga("DescribeEndpointGroup", map[string]any{"EndpointGroupArn": group["EndpointGroupArn"]})
+		for _, e := range read.body["EndpointGroup"].(map[string]any)["EndpointDescriptions"].([]any) {
+			out = append(out, str(e.(map[string]any)["HealthState"]))
+		}
+		return out
+	}
+	ask := func(method, query string) reply {
+		req := httptest.NewRequest(method, gaRoutePath+"?"+query, nil)
+		req.Header.Set("X-Simulator-Service", gaModel)
+		req.Header.Set("X-Simulator-Region", gaRegion)
+		return h.do(req)
+	}
+	query := "listener=" + l + "&port=443&nearest=ap-northeast-1,us-east-1&client=203.0.113.10:"
+	first := ask("GET", query+"50000")
+	expect(t, first, 200, "")
+	if first.body["endpointId"] != alb("up") || first.body["selection"] != "WEIGHT" || first.body["healthState"] != "HEALTHY" || fmt.Sprint(first.body["endpointPort"]) != "8443" || first.body["trafficMoved"] != false {
+		t.Fatal(first.raw)
+	}
+	if again := ask("GET", query+"50000"); again.raw != first.raw {
+		t.Fatal("the same connection got another answer", again.raw)
+	}
+	if got := states(); !slices.Equal(got, []string{"HEALTHY", "INITIAL"}) {
+		t.Fatal(got)
+	}
+	// The only weighted endpoint fails its checks: no group can take over.
+	checked[alb("up")] = false
+	if open := ask("GET", query+"50000"); open.body["selection"] != "FAIL_OPEN" || states()[0] != "UNHEALTHY" {
+		t.Fatal(open.raw)
+	}
+	// With SOURCE_IP the source port of the client does not matter.
+	expect(t, h.ga("UpdateListener", map[string]any{"ListenerArn": l, "ClientAffinity": "SOURCE_IP"}), 200, "")
+	before, chosen := h.snapshot(), ask("GET", query+"1").body["endpointId"]
+	for port := 2; port < 20; port++ {
+		if got := ask("GET", fmt.Sprint(query, port)); got.body["endpointId"] != chosen {
+			t.Fatal("SOURCE_IP affinity lost", got.raw)
+		}
+	}
+	expect(t, ask("GET", strings.Replace(query, "port=443", "port=80", 1)+"1"), 400, "InvalidArgumentException")
+	expect(t, ask("GET", strings.Replace(query, ",us-east-1", "", 1)+"1"), 400, "InvalidArgumentException")
+	expect(t, ask("GET", query+"1&extra=1"), 400, "InvalidArgumentException")
+	expect(t, ask("GET", strings.Replace(query, l, l+"0", 1)+"1"), 400, "ListenerNotFoundException")
+	expect(t, ask("POST", query+"1"), 405, "InvalidArgumentException")
+	for _, action := range []string{"DescribeListener", "ListEndpointGroups"} {
+		h.policy.deny["globalaccelerator:"+action+" "+l] = true
+		expect(t, ask("GET", query+"1"), 400, "AccessDeniedException")
+		delete(h.policy.deny, "globalaccelerator:"+action+" "+l)
+	}
+	if h.snapshot() != before {
+		t.Fatal("a route selection changed state")
 	}
 }

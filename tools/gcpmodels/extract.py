@@ -9,7 +9,12 @@ schemas reachable from the reviewed methods. Field descriptions are reduced to
 `annotations.required`), `readOnly` ("Output only" or "[Output Only]") flags
 and official `default` values.
 
-Usage: python tools/gcpmodels/extract.py  (selection: internal/gcp/catalog/selection.json)
+An API that the package lacks is read from a copy of the document that Google
+publishes for it (PUBLISHED). Without a copy its present output is kept, and a
+changed selection of that API is refused.
+
+Usage: python tools/gcpmodels/extract.py [lustre.v1=/path/to/document.json]
+(selection: internal/gcp/catalog/selection.json)
 """
 import hashlib
 import json
@@ -25,6 +30,13 @@ SELECTION = ROOT / 'internal/gcp/catalog/selection.json'
 OUTPUT = ROOT / 'internal/gcp/catalog/models'
 PINNED = '2.199.0'
 DOCUMENTS = Path(googleapiclient.__file__).parent / 'discovery_cache' / 'documents'
+# Google serves only the newest revision at such an address and orders its keys
+# anew for every reader, so the hash is that of the document with sorted keys.
+PUBLISHED = {
+    'lustre.v1': {'file': 'https://lustre.googleapis.com/$discovery/rest?version=v1', 'revision': '20261209',
+                  'sha256': '7def56a76f95451b3e0de4a04d104ffeac46a6b787763108bc84a4c8c245157c',
+                  'license': 'none stated; Google publishes the API definition google/cloud/lustre/v1 under Apache-2.0'},
+}
 
 
 def flags(prop):
@@ -62,10 +74,23 @@ def refs(schema, out):
             refs(value, out)
 
 
-def extract(key, wanted):
-    path = DOCUMENTS / f'{key}.json'
-    raw = path.read_bytes()
+def packaged(key):
+    raw = (DOCUMENTS / f'{key}.json').read_bytes()
     doc = json.loads(raw)
+    return doc, {'package': 'google-api-python-client', 'version': importlib.metadata.version('google-api-python-client'),
+                 'file': f'googleapiclient/discovery_cache/documents/{key}.json',
+                 'sha256': hashlib.sha256(raw).hexdigest(), 'license': 'Apache-2.0', 'revision': doc.get('revision', '')}
+
+
+def published(key, path):
+    doc, pin = json.loads(Path(path).read_bytes()), PUBLISHED[key]
+    digest = hashlib.sha256(json.dumps(doc, sort_keys=True).encode()).hexdigest()
+    if (doc.get('revision'), digest) != (pin['revision'], pin['sha256']):
+        raise SystemExit(f"{key}: the document is revision {doc.get('revision')} with SHA-256 {digest}; review it and change its pin")
+    return doc, {'package': 'published discovery document', 'version': doc['version'], **pin}
+
+
+def extract(key, wanted, doc, source):
     every = dict(methods(doc['resources']))
     missing = sorted(set(wanted) - set(every))
     if missing:
@@ -91,9 +116,7 @@ def extract(key, wanted):
         refs(schemas[name], found)
         stack.extend(found - set(schemas))
     routes = {name: {'httpMethod': m['httpMethod'], 'flatPath': m.get('flatPath', m['path'])} for name, m in sorted(every.items())}
-    return {'source': {'package': 'google-api-python-client', 'version': importlib.metadata.version('google-api-python-client'),
-                       'file': f'googleapiclient/discovery_cache/documents/{key}.json',
-                       'sha256': hashlib.sha256(raw).hexdigest(), 'license': 'Apache-2.0', 'revision': doc.get('revision', '')},
+    return {'source': source,
             'name': doc['name'], 'version': doc['version'], 'title': doc.get('title', ''), 'rootUrl': doc['rootUrl'],
             'servicePath': doc.get('servicePath', ''), 'routes': routes, 'methods': selected, 'schemas': dict(sorted(schemas.items()))}
 
@@ -102,13 +125,21 @@ def main():
     version = importlib.metadata.version('google-api-python-client')
     if version != PINNED:
         raise SystemExit(f'google-api-python-client {PINNED} is required; found {version}')
+    copies = dict(argument.split('=', 1) for argument in sys.argv[1:])
+    if set(copies) - set(PUBLISHED):
+        raise SystemExit(f'only {sorted(PUBLISHED)} are read from a copy')
     selection = json.loads(SELECTION.read_text())
     OUTPUT.mkdir(parents=True, exist_ok=True)
     wanted = set()
     for key, names in sorted(selection.items()):
         target = OUTPUT / f'{key}.json'
-        target.write_text(json.dumps(extract(key, names), sort_keys=True, separators=(',', ':')) + '\n')
         wanted.add(target.name)
+        if key in PUBLISHED and key not in copies:
+            if not target.exists() or sorted(json.loads(target.read_text())['methods']) != sorted(names):
+                raise SystemExit(f"{key}: pass {key}=PATH with a copy of {PUBLISHED[key]['file']}")
+            continue
+        doc, source = published(key, copies[key]) if key in copies else packaged(key)
+        target.write_text(json.dumps(extract(key, names, doc, source), sort_keys=True, separators=(',', ':')) + '\n')
     for stale in OUTPUT.glob('*.json'):
         if stale.name not in wanted:
             stale.unlink()

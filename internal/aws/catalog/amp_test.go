@@ -353,7 +353,8 @@ func TestManagedPrometheusIngestQueryAndAlerts(t *testing.T) {
 		}
 		down = append(down, [2]float64{value, ts})
 	}
-	h.now = h.now.Add(5 * time.Minute)
+	// The samples up to 12:05 are written at 12:02:30.
+	h.now = h.now.Add(150 * time.Second)
 	w := h.ampWrite("us-east-1", id, ampWriteRequest(
 		ampTestSeries{[][2]string{{"__name__", "up"}, {"job", "api"}, {"instance", "a"}}, points},
 		ampTestSeries{[][2]string{{"instance", "b"}, {"__name__", "up"}, {"job", "api"}}, down},
@@ -361,6 +362,25 @@ func TestManagedPrometheusIngestQueryAndAlerts(t *testing.T) {
 	if w.status != 200 {
 		t.Fatal(w.status, w.raw)
 	}
+	// Rules are first evaluated at 12:01; instance b is down from 12:01 and
+	// the rule fires after two minutes.
+	a := h.ampData("us-east-1", "GET", "/workspaces/"+id+"/api/v1/alerts", nil, nil)
+	if a.status != 200 || !strings.Contains(a.raw, `"state":"pending"`) || !strings.Contains(a.raw, `"activeAt":"2026-11-06T12:01:00Z"`) {
+		t.Fatal(a.raw)
+	}
+	h.now = time.Date(2026, 11, 6, 12, 3, 0, 0, time.UTC)
+	a = h.ampData("us-east-1", "GET", "/workspaces/"+id+"/api/v1/alerts", nil, nil)
+	want := `{"activeAt":"2026-11-06T12:01:00Z","annotations":{"summary":"A target is down"},"labels":{"alertname":"TargetDown","instance":"b","job":"api","severity":"page"},"state":"firing","value":"0e+00"}`
+	if !strings.Contains(a.raw, want) {
+		t.Fatal(a.raw)
+	}
+	rules := h.ampData("us-east-1", "GET", "/workspaces/"+id+"/api/v1/rules", nil, nil)
+	for _, part := range []string{`"file":"ops"`, `"health":"ok"`, `"state":"firing"`, `"type":"recording"`, `"lastEvaluation":"2026-11-06T12:03:00Z"`, `"duration":120`} {
+		if !strings.Contains(rules.raw, part) {
+			t.Fatal(part, rules.raw)
+		}
+	}
+	h.now = time.Date(2026, 11, 6, 12, 5, 0, 0, time.UTC)
 	q := h.ampQueryAt("us-east-1", id, `sum by (job) (up)`, "")
 	if q.status != 200 || !strings.Contains(q.raw, `"metric":{"job":"api"},"value":[1793966700,"1"]`) {
 		t.Fatal(q.status, q.raw)
@@ -381,25 +401,6 @@ func TestManagedPrometheusIngestQueryAndAlerts(t *testing.T) {
 	q = h.ampQueryAt("us-east-1", id, `up`, "&time=1793967060")
 	if !strings.Contains(q.raw, `"result":[]`) {
 		t.Fatal(q.raw)
-	}
-	// Rules are first evaluated at 12:01; instance b is down from 12:01 and
-	// the rule fires after two minutes.
-	h.now = time.Date(2026, 11, 6, 12, 2, 30, 0, time.UTC)
-	a := h.ampData("us-east-1", "GET", "/workspaces/"+id+"/api/v1/alerts", nil, nil)
-	if a.status != 200 || !strings.Contains(a.raw, `"state":"pending"`) || !strings.Contains(a.raw, `"activeAt":"2026-11-06T12:01:00Z"`) {
-		t.Fatal(a.raw)
-	}
-	h.now = time.Date(2026, 11, 6, 12, 3, 0, 0, time.UTC)
-	a = h.ampData("us-east-1", "GET", "/workspaces/"+id+"/api/v1/alerts", nil, nil)
-	want := `{"activeAt":"2026-11-06T12:01:00Z","annotations":{"summary":"A target is down"},"labels":{"alertname":"TargetDown","instance":"b","job":"api","severity":"page"},"state":"firing","value":"0e+00"}`
-	if !strings.Contains(a.raw, want) {
-		t.Fatal(a.raw)
-	}
-	rules := h.ampData("us-east-1", "GET", "/workspaces/"+id+"/api/v1/rules", nil, nil)
-	for _, part := range []string{`"file":"ops"`, `"health":"ok"`, `"state":"firing"`, `"type":"recording"`, `"lastEvaluation":"2026-11-06T12:03:00Z"`, `"duration":120`} {
-		if !strings.Contains(rules.raw, part) {
-			t.Fatal(part, rules.raw)
-		}
 	}
 	// Long after the last sample the alert resolves.
 	h.now = time.Date(2026, 11, 6, 13, 0, 0, 0, time.UTC)
@@ -583,7 +584,7 @@ func TestManagedPrometheusDataPlaneAuthorization(t *testing.T) {
 func TestManagedPrometheusDataPlaneRoutes(t *testing.T) {
 	h := newHarness(t, managedPrometheus)
 	id := ampWorkspaceID(t, h, "us-east-1")
-	for _, path := range []string{"api/v1/query_range", "api/v1/series", "api/v1/labels", "api/v1/label/job/values", "api/v1/metadata", "alertmanager/api/v2/alerts"} {
+	for _, path := range []string{"api/v1/series", "api/v1/labels", "api/v1/label/job/values", "api/v1/metadata", "alertmanager/api/v2/alerts"} {
 		expect(t, h.ampData("us-east-1", "GET", "/workspaces/"+id+"/"+path, nil, nil), 501, "")
 	}
 	expect(t, h.ampData("us-east-1", "GET", "/workspaces/"+id+"/api/v1/remote_write", nil, nil), 405, "")

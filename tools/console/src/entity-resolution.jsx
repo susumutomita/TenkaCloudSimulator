@@ -9,6 +9,7 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Textarea from '@cloudscape-design/components/textarea';
 import {useLocale} from './i18n.jsx';
 import {formatTime, groupRows, jobKey, jobPath, jobsPath, listAll, matchRequest, metricRows, parseAttributes, readBody, selectionLoader, validMatch} from './entity-resolution.mjs';
@@ -140,8 +141,9 @@ export default function EntityResolution({region, request}) {
           </SpaceBetween>}>{t('Matching jobs', 'マッチングジョブ')}</Header>
         {startError && <Alert type="error">{startError}</Alert>}
         {jobs.error && <Alert type="error">{jobs.error}</Alert>}
-        <Table variant="embedded" loading={jobs.loading} loadingText={t('Loading', '読み込み中')} items={jobItems} trackBy="jobId"
-          selectionType="single" selectedItems={jobItems.filter(item => item.jobId === job)} onSelectionChange={e => chooseJob(e.detail.selectedItems[0]?.jobId || '')}
+        <SelectableTable label={t('Matching jobs', 'マッチングジョブ')} rowName={r => r.jobId}
+          variant="embedded" loading={jobs.loading} loadingText={t('Loading', '読み込み中')} items={jobItems} trackBy="jobId"
+          selectedItems={jobItems.filter(item => item.jobId === job)} onSelectionChange={e => chooseJob(e.detail.selectedItems[0]?.jobId || '')}
           empty={<Box textAlign="center">{t('No matching jobs', 'マッチングジョブなし')}</Box>}
           columnDefinitions={[
             {id: 'jobId', header: t('Job ID', 'ジョブ ID'), cell: r => r.jobId, minWidth: 280},

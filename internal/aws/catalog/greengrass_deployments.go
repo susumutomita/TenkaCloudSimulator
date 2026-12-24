@@ -24,7 +24,7 @@ func greengrassOperation(q *request) (map[string]any, error) {
 		out, err = q.ggListDeployments()
 	case "CancelDeployment", "DeleteDeployment":
 		out, err = q.ggEndDeployment()
-	case "ListCoreDevices", "GetCoreDevice", "DeleteCoreDevice":
+	case "ListCoreDevices", "GetCoreDevice", "DeleteCoreDevice", "ListInstalledComponents", "ListEffectiveDeployments":
 		out, err = q.ggCoreDevice()
 	case "GetConnectivityInfo", "UpdateConnectivityInfo":
 		out, err = q.ggConnectivity()
@@ -211,7 +211,7 @@ func (q *request) ggCreateDeployment() (map[string]any, error) {
 			return ggQuota("simulator-deployments-per-region", "The simulator keeps at most %d deployments per Region; delete canceled deployments first.", ggDeploymentLimit)
 		}
 		// One deployment per target is active: the previous revision cancels.
-		if _, err := tx.ExecContext(q.ctx, "UPDATE aws_gg_deployments SET status='CANCELED' WHERE region=? AND target=? AND status='ACTIVE'", q.region, target); err != nil {
+		if _, err := tx.ExecContext(q.ctx, "UPDATE aws_gg_deployments SET status='CANCELED', modified_ms=? WHERE region=? AND target=? AND status='ACTIVE'", q.now().UnixMilli(), q.region, target); err != nil {
 			return err
 		}
 		var revision int64
@@ -232,7 +232,7 @@ func (q *request) ggCreateDeployment() (map[string]any, error) {
 		if hasJob {
 			jobText = ggJSON(job)
 		}
-		if _, err := tx.ExecContext(q.ctx, "INSERT INTO aws_gg_deployments VALUES(?,?,?,?,?,?,'ACTIVE',?,?,?,?,?)", q.region, id, seq, target, revision,
+		if _, err := tx.ExecContext(q.ctx, "INSERT INTO aws_gg_deployments VALUES(?,?,?,?,?,?,'ACTIVE',?,?,?,?,?,NULL)", q.region, id, seq, target, revision,
 			storedName, ggJSON(components), policies, jobText, ggJSON(tags), q.now().UnixMilli()); err != nil {
 			return err
 		}
@@ -245,16 +245,18 @@ func (q *request) ggCreateDeployment() (map[string]any, error) {
 type ggDeployment struct {
 	id, target, status, components, tags string
 	name, policies, job                  sql.NullString
-	seq, revision, created               int64
+	seq, revision, created, modified     int64
 	latest                               bool
 }
 
-const ggDeploymentColumns = "id,target,revision,name,status,components,policies,job,tags,created_ms,seq," +
-	"seq=(SELECT max(seq) FROM aws_gg_deployments e WHERE e.region=d.region AND e.target=d.target)"
+const (
+	ggLatestForTarget   = "seq=(SELECT max(seq) FROM aws_gg_deployments e WHERE e.region=d.region AND e.target=d.target)"
+	ggDeploymentColumns = "id,target,revision,name,status,components,policies,job,tags,created_ms,coalesce(modified_ms,created_ms),seq," + ggLatestForTarget
+)
 
 func ggScanDeployment(s scanner) (ggDeployment, error) {
 	var d ggDeployment
-	err := s.Scan(&d.id, &d.target, &d.revision, &d.name, &d.status, &d.components, &d.policies, &d.job, &d.tags, &d.created, &d.seq, &d.latest)
+	err := s.Scan(&d.id, &d.target, &d.revision, &d.name, &d.status, &d.components, &d.policies, &d.job, &d.tags, &d.created, &d.modified, &d.seq, &d.latest)
 	return d, err
 }
 
@@ -348,47 +350,13 @@ func (q *request) ggListDeployments() (map[string]any, error) {
 		history = "LATEST_ONLY"
 	}
 	parent, _ := q.input["parentTargetArn"].(string)
-	scope := ggJSON([]string{target, history, parent})
-	after, err := q.ggAfter(scope)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]any{"deployments": []any{}}
-	if parent != "" {
-		// No subdeployment can be created, so none has this parent.
-		return out, nil
-	}
-	limit := q.ggPageSize()
-	rows, err := q.e.store.db.QueryContext(q.ctx, "SELECT "+ggDeploymentColumns+" FROM aws_gg_deployments d WHERE region=? AND (?='' OR target=?) AND seq>? ORDER BY seq", q.region, target, target, after)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []any{}
-	for rows.Next() {
-		d, err := ggScanDeployment(rows)
-		if err != nil {
-			return nil, err
-		}
-		if history == "LATEST_ONLY" && !d.latest {
-			continue
-		}
-		if len(items) == limit {
-			out["nextToken"] = pageToken(q.op.Name, q.region, scope, items[limit-1].(map[string]any)["seq"].(int64))
-			break
-		}
-		item := d.summary()
-		item["seq"] = d.seq
-		items = append(items, item)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	for _, item := range items {
-		delete(item.(map[string]any), "seq")
-	}
-	out["deployments"] = items
-	return out, nil
+	// No subdeployment can be created, so none has a parent.
+	return q.ggPage(q.e.store.db, "deployments", ggJSON([]string{target, history, parent}),
+		"SELECT "+ggDeploymentColumns+" FROM aws_gg_deployments d WHERE region=? AND ? IN ('',target) AND ?='' AND (?='ALL' OR "+ggLatestForTarget+")",
+		[]any{q.region, target, parent, history}, func(s scanner) (int64, map[string]any, error) {
+			d, err := ggScanDeployment(s)
+			return d.seq, d.summary(), err
+		})
 }
 
 // ggEndDeployment cancels an active deployment or deletes one that is no
@@ -407,7 +375,7 @@ func (q *request) ggEndDeployment() (map[string]any, error) {
 			if d.status != "ACTIVE" {
 				return ggFault("conflict", ggResourceDeploy, id, "The deployment %s is %s; only an active deployment can be canceled.", id, d.status)
 			}
-			return exactlyOne(tx.ExecContext(q.ctx, "UPDATE aws_gg_deployments SET status='CANCELED' WHERE region=? AND id=? AND status='ACTIVE'", q.region, id))
+			return exactlyOne(tx.ExecContext(q.ctx, "UPDATE aws_gg_deployments SET status='CANCELED', modified_ms=? WHERE region=? AND id=? AND status='ACTIVE'", q.now().UnixMilli(), q.region, id))
 		}
 		if d.status == "ACTIVE" {
 			return ggFault("conflict", ggResourceDeploy, id, "The deployment %s is active; cancel it before deleting it.", id)
@@ -415,29 +383,6 @@ func (q *request) ggEndDeployment() (map[string]any, error) {
 		return exactlyOne(tx.ExecContext(q.ctx, "DELETE FROM aws_gg_deployments WHERE region=? AND id=? AND status<>'ACTIVE'", q.region, id))
 	})
 	return map[string]any{}, err
-}
-
-// ggCoreDevice serves the core device reads. A core device is created only
-// by the Greengrass nucleus running on a device, which the simulator does
-// not run, so none exists.
-func (q *request) ggCoreDevice() (map[string]any, error) {
-	if q.op.Name == "ListCoreDevices" {
-		if err := q.authorize("*"); err != nil {
-			return nil, err
-		}
-		if _, ok := q.input["nextToken"]; ok {
-			return nil, &fault{kind: "token", message: "The nextToken is not valid for this request."}
-		}
-		return map[string]any{"coreDevices": []any{}}, nil
-	}
-	thing, _ := q.input["coreDeviceThingName"].(string)
-	if err := ggThingName(thing); err != nil {
-		return nil, err
-	}
-	if err := q.authorize(q.ggCoreDeviceARN(thing)); err != nil {
-		return nil, err
-	}
-	return nil, ggFault("notfound", ggResourceCore, thing, "The core device %s does not exist: only the Greengrass nucleus on a device registers one.", thing)
 }
 
 func (q *request) ggConnectivity() (map[string]any, error) {
@@ -492,7 +437,7 @@ func (q *request) ggConnectivity() (map[string]any, error) {
 	return map[string]any{"version": version}, nil
 }
 
-// ggTagOperation tags components, component versions and deployments.
+// ggTagOperation tags components, component versions, deployments and core devices.
 func (q *request) ggTagOperation() (map[string]any, error) {
 	arn, _ := q.input["resourceArn"].(string)
 	t := q.ggParse(arn)
@@ -529,8 +474,8 @@ func (q *request) ggTagOperation() (map[string]any, error) {
 		table, where, args = "aws_gg_component_versions", "region=? AND name=? AND version=?", []any{q.region, t.name, t.version}
 	case ggResourceDeploy:
 		table, where, args = "aws_gg_deployments", "region=? AND id=?", []any{q.region, t.id}
-	default:
-		return nil, missing
+	case ggResourceCore:
+		table, where, args = "aws_gg_core_devices", "region=? AND thing=?", []any{q.region, t.id}
 	}
 	if !t.local {
 		return nil, missing

@@ -15,8 +15,9 @@ import (
 )
 
 // The Amazon Redshift Data API runs SQL against a cluster of the redshift
-// model. The simulator has no warehouse: it evaluates one bounded statement
-// form itself (rsdParse) and records the statement and its result.
+// model or a workgroup of the redshift-serverless model. The simulator has no
+// warehouse: it evaluates one bounded statement form itself (rsdParse) and
+// records the statement and its result.
 
 const (
 	rsdModel  = "redshift-data"
@@ -51,8 +52,24 @@ func (e *Engine) initRedshiftData() error {
 	if _, err := rand.Read(e.rsdPageKey[:]); err != nil {
 		return err
 	}
-	_, err := e.store.db.Exec(rsdSchema)
-	return err
+	if _, err := e.store.db.Exec(rsdSchema); err != nil {
+		return err
+	}
+	// Statements that an earlier version stored ran on a cluster. A statement
+	// names exactly one warehouse: its cluster, or its workgroup.
+	for _, column := range []string{"workgroup_arn TEXT NOT NULL DEFAULT ''", "workgroup TEXT NOT NULL DEFAULT '' CHECK((workgroup='') = (cluster<>''))"} {
+		name, _, _ := strings.Cut(column, " ")
+		var present int
+		if err := e.store.db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('aws_redshift_data_statements') WHERE name=?", name).Scan(&present); err != nil {
+			return err
+		}
+		if present == 0 {
+			if _, err := e.store.db.Exec("ALTER TABLE aws_redshift_data_statements ADD COLUMN " + column); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // redshiftClusterStatus evaluates a stored cluster's status at now: a cluster
@@ -206,10 +223,10 @@ func rsdText(input map[string]any, member string, allowLines bool) error {
 }
 
 // rsdCheckExecute validates ExecuteStatement before authorization: only the
-// provisioned-cluster, temporary-credentials (DbUser) form is simulated.
+// temporary-credentials forms are simulated, with a database user (DbUser) on
+// a provisioned cluster and as the calling identity on a workgroup.
 func rsdCheckExecute(input map[string]any) error {
 	for member, reason := range map[string]string{
-		"WorkgroupName":           "Redshift Serverless workgroups are not simulated",
 		"SecretArn":               "the simulator does not read Secrets Manager secrets",
 		"Parameters":              "named SQL parameters are not supported",
 		"SessionKeepAliveSeconds": "Data API sessions are not simulated",
@@ -225,9 +242,18 @@ func rsdCheckExecute(input map[string]any) error {
 	if format, sent := input["ResultFormat"].(string); sent && format != "JSON" {
 		return invalid("ResultFormat %s is not supported: GetStatementResultV2 is not implemented, so only JSON results exist.", format)
 	}
-	for _, member := range []string{"ClusterIdentifier", "Database", "DbUser"} {
+	required := []string{"ClusterIdentifier", "Database", "DbUser"}
+	if _, serverless := input["WorkgroupName"]; serverless {
+		required = []string{"Database"}
+		for _, member := range []string{"ClusterIdentifier", "DbUser"} {
+			if _, sent := input[member]; sent {
+				return invalid("%s can't be specified with WorkgroupName: a statement on a workgroup connects as the calling IAM identity.", member)
+			}
+		}
+	}
+	for _, member := range required {
 		if text, _ := input[member].(string); text == "" {
-			return invalid("%s is required: the simulator runs statements only on a provisioned cluster with temporary credentials for a database user (ClusterIdentifier, Database and DbUser).", member)
+			return invalid("%s is required: the simulator runs statements only with temporary credentials, on a provisioned cluster for a database user (ClusterIdentifier, Database and DbUser) or on a workgroup (WorkgroupName and Database).", member)
 		}
 	}
 	for _, member := range []string{"Database", "DbUser", "StatementName", "ClientToken"} {
@@ -261,18 +287,37 @@ func (q *request) rsdOutput(out map[string]any) (map[string]any, error) {
 
 func rsdTime(ms int64) string { return time.UnixMilli(ms).UTC().Format(time.RFC3339Nano) }
 
-// rsdStatement is one stored statement as the owner reads it.
-type rsdStatement struct {
-	id, cluster, database, dbUser, query, status string
-	name, errorText, result                      sql.NullString
-	rows, created, updated, seq                  int64
+// rsdTarget is the warehouse a statement names: a provisioned cluster and its
+// database user, or a workgroup. The members of the other one are empty.
+type rsdTarget struct {
+	cluster, dbUser         string
+	workgroup, workgroupARN string
 }
 
-const rsdColumns = "id, cluster, database, db_user, query, status, statement_name, error, result, result_rows, created_ms, updated_ms, rowid"
+// output adds the members that name the warehouse, as the Data API returns
+// them: ClusterIdentifier never beside WorkgroupName.
+func (t rsdTarget) output(out map[string]any) map[string]any {
+	if t.workgroup != "" {
+		out["WorkgroupName"] = t.workgroup
+	} else {
+		out["ClusterIdentifier"], out["DbUser"] = t.cluster, t.dbUser
+	}
+	return out
+}
+
+// rsdStatement is one stored statement as the owner reads it.
+type rsdStatement struct {
+	rsdTarget
+	id, database, query, status string
+	name, errorText, result     sql.NullString
+	rows, created, updated, seq int64
+}
+
+const rsdColumns = "id, cluster, workgroup, database, db_user, query, status, statement_name, error, result, result_rows, created_ms, updated_ms, rowid"
 
 func scanStatement(s scanner) (rsdStatement, error) {
 	var st rsdStatement
-	err := s.Scan(&st.id, &st.cluster, &st.database, &st.dbUser, &st.query, &st.status, &st.name, &st.errorText, &st.result, &st.rows, &st.created, &st.updated, &st.seq)
+	err := s.Scan(&st.id, &st.cluster, &st.workgroup, &st.database, &st.dbUser, &st.query, &st.status, &st.name, &st.errorText, &st.result, &st.rows, &st.created, &st.updated, &st.seq)
 	return st, err
 }
 
@@ -287,30 +332,83 @@ func (q *request) rsdLoad(id string) (rsdStatement, error) {
 	return st, err
 }
 
-func rsdClusterARN(q *request, cluster string) string {
-	return "arn:aws:redshift:" + q.region + ":" + q.e.cfg.Account + ":cluster:" + cluster
+// rsdAuthorize authorizes the statement on the warehouse the request names.
+// The Data API connects with temporary credentials obtained as the caller
+// (ExecuteStatement documentation), so the caller must be allowed them.
+func (q *request) rsdAuthorize() (rsdTarget, error) {
+	name, serverless := q.input["WorkgroupName"].(string)
+	if !serverless {
+		t := rsdTarget{cluster: q.input["ClusterIdentifier"].(string), dbUser: q.input["DbUser"].(string)}
+		prefix := "arn:aws:redshift:" + q.region + ":" + q.e.cfg.Account
+		if err := q.authorize(prefix + ":cluster:" + t.cluster); err != nil {
+			return t, err
+		}
+		return t, q.authorizeAction("redshift:GetClusterCredentials", prefix+":dbuser:"+t.cluster+"/"+t.dbUser)
+	}
+	t := rsdTarget{workgroup: name, workgroupARN: name}
+	workgroup, err := redshiftWorkgroup(q.readStore(), q.region, name)
+	switch {
+	case err == nil:
+		t.workgroup, t.workgroupARN = workgroup.Name, workgroup.ARN
+	case !errors.Is(err, sql.ErrNoRows):
+		return t, err
+	case !strings.HasPrefix(name, "arn:"):
+		t.workgroupARN = "arn:aws:redshift-serverless:" + q.region + ":" + q.e.cfg.Account + ":workgroup/" + name
+	}
+	if err := q.authorize(t.workgroupARN); err != nil {
+		return t, err
+	}
+	return t, q.authorizeAction("redshift-serverless:GetCredentials", t.workgroupARN)
+}
+
+// rsdConnect returns the only database and database user of the authorized
+// warehouse, or why no statement runs on it now. A workgroup connects as the
+// caller, so it has no database user to compare.
+func (q *request) rsdConnect(tx querier, t rsdTarget, now time.Time) (database, dbUser string, err error) {
+	missing := func(kind, name string) error {
+		return &fault{kind: "notfound", code: "ResourceNotFoundException", message: kind + " " + name + " does not exist in this Region.", fields: map[string]any{"ResourceId": name}}
+	}
+	if t.workgroup != "" {
+		workgroup, err := redshiftWorkgroup(tx, q.region, t.workgroupARN)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", "", missing("Workgroup", t.workgroup)
+		}
+		if err != nil {
+			return "", "", err
+		}
+		namespace, err := redshiftNamespace(tx, workgroup)
+		return dataText(namespace.Document["dbName"]), "", err
+	}
+	cluster, err := findBy(tx, "redshift", q.region, "cluster", "", t.cluster, "id")
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", missing("Cluster", t.cluster)
+	}
+	if err != nil {
+		return "", "", err
+	}
+	if status := redshiftClusterStatus(cluster.Document, now); status != "available" {
+		return "", "", invalid("Cluster %s is not available (its status is %v).", t.cluster, status)
+	}
+	if node := dataText(cluster.Document["NodeType"]); !rsdNodeTypes[node] {
+		return "", "", invalid("Cluster %s has node type %s: the Data API serves provisioned clusters of the rg.large, rg.xlarge, rg.4xlarge, rg.12xlarge, ra3.large, ra3.xlplus, ra3.4xlarge and ra3.16xlarge node types.", t.cluster, node)
+	}
+	return dataText(cluster.Document["DBName"]), dataText(cluster.Document["MasterUsername"]), nil
 }
 
 func rsdExecute(q *request) (map[string]any, error) {
-	cluster, _ := q.input["ClusterIdentifier"].(string)
 	database, _ := q.input["Database"].(string)
-	user, _ := q.input["DbUser"].(string)
 	text, _ := q.input["Sql"].(string)
 	name, named := q.input["StatementName"].(string)
 	token, tokened := q.input["ClientToken"].(string)
-	if err := q.authorize(rsdClusterARN(q, cluster)); err != nil {
-		return nil, err
-	}
-	// The Data API connects with temporary credentials obtained as the caller
-	// (ExecuteStatement documentation), so the caller must be allowed them.
-	if err := q.authorizeAction("redshift:GetClusterCredentials", "arn:aws:redshift:"+q.region+":"+q.e.cfg.Account+":dbuser:"+cluster+"/"+user); err != nil {
+	target, err := q.rsdAuthorize()
+	if err != nil {
 		return nil, err
 	}
 	columns, syntax, _ := rsdParse(text) // rsdCheckExecute refused every text it cannot parse
 	request := fingerprint(q.input, "ClientToken")
 	now := q.now()
 	var out map[string]any
-	err := q.commit(func(tx *sql.Tx) error {
+	err = q.commit(func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(q.ctx, "DELETE FROM aws_redshift_data_statements WHERE region=? AND created_ms<=?", q.region, now.Add(-rsdRetention).UnixMilli()); err != nil {
 			return err
 		}
@@ -326,32 +424,23 @@ func rsdExecute(q *request) (map[string]any, error) {
 				if previous != request {
 					return invalid("The client token was already used for a different statement request within the last 8 hours.")
 				}
-				out = map[string]any{"Id": id, "CreatedAt": rsdTime(created), "ClusterIdentifier": cluster, "Database": database, "DbUser": user}
+				out = target.output(map[string]any{"Id": id, "CreatedAt": rsdTime(created), "Database": database})
 				return nil
 			}
 			if !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
 		}
-		target, err := findBy(tx, "redshift", q.region, "cluster", "", cluster, "id")
-		if errors.Is(err, sql.ErrNoRows) {
-			return &fault{kind: "notfound", code: "ResourceNotFoundException", message: "Cluster " + cluster + " does not exist in this Region.", fields: map[string]any{"ResourceId": cluster}}
-		}
+		itsDatabase, itsUser, err := q.rsdConnect(tx, target, now)
 		if err != nil {
 			return err
 		}
-		if status := redshiftClusterStatus(target.Document, now); status != "available" {
-			return invalid("Cluster %s is not available (its status is %v).", cluster, status)
-		}
-		if node := dataText(target.Document["NodeType"]); !rsdNodeTypes[node] {
-			return invalid("Cluster %s has node type %s: the Data API serves provisioned clusters of the rg.large, rg.xlarge, rg.4xlarge, rg.12xlarge, ra3.large, ra3.xlplus, ra3.4xlarge and ra3.16xlarge node types.", cluster, node)
-		}
 		status, result, failure, rows := "FINISHED", sql.NullString{}, sql.NullString{}, int64(1)
 		switch {
-		case database != dataText(target.Document["DBName"]):
+		case database != itsDatabase:
 			status, failure, rows = "FAILED", sql.NullString{String: fmt.Sprintf("database %q does not exist", database), Valid: true}, -1
-		case user != dataText(target.Document["MasterUsername"]):
-			status, failure, rows = "FAILED", sql.NullString{String: fmt.Sprintf("user %q does not exist", user), Valid: true}, -1
+		case target.dbUser != itsUser:
+			status, failure, rows = "FAILED", sql.NullString{String: fmt.Sprintf("user %q does not exist", target.dbUser), Valid: true}, -1
 		case syntax != "":
 			status, failure, rows = "FAILED", sql.NullString{String: syntax, Valid: true}, -1
 		default:
@@ -377,11 +466,11 @@ func rsdExecute(q *request) (map[string]any, error) {
 		if tokened {
 			tokenValue = token
 		}
-		if _, err := tx.ExecContext(q.ctx, `INSERT INTO aws_redshift_data_statements(id, region, principal, cluster, database, db_user, statement_name, query, status, error, result, result_rows, created_ms, updated_ms, client_token, fingerprint)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, id, q.region, q.principal, cluster, database, user, nameValue, text, status, failure, result, rows, now.UnixMilli(), now.UnixMilli(), tokenValue, request); err != nil {
+		if _, err := tx.ExecContext(q.ctx, `INSERT INTO aws_redshift_data_statements(id, region, principal, cluster, workgroup, workgroup_arn, database, db_user, statement_name, query, status, error, result, result_rows, created_ms, updated_ms, client_token, fingerprint)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, id, q.region, q.principal, target.cluster, target.workgroup, target.workgroupARN, database, target.dbUser, nameValue, text, status, failure, result, rows, now.UnixMilli(), now.UnixMilli(), tokenValue, request); err != nil {
 			return err
 		}
-		out = map[string]any{"Id": id, "CreatedAt": rsdTime(now.UnixMilli()), "ClusterIdentifier": cluster, "Database": database, "DbUser": user}
+		out = target.output(map[string]any{"Id": id, "CreatedAt": rsdTime(now.UnixMilli()), "Database": database})
 		return nil
 	})
 	if err != nil {
@@ -399,9 +488,9 @@ func rsdDescribe(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]any{"Id": st.id, "ClusterIdentifier": st.cluster, "Database": st.database, "DbUser": st.dbUser, "QueryString": st.query,
+	out := st.output(map[string]any{"Id": st.id, "Database": st.database, "QueryString": st.query,
 		"Status": st.status, "CreatedAt": rsdTime(st.created), "UpdatedAt": rsdTime(st.updated), "HasResultSet": st.result.Valid,
-		"ResultRows": st.rows, "ResultSize": int64(-1), "ResultFormat": "JSON"}
+		"ResultRows": st.rows, "ResultSize": int64(-1), "ResultFormat": "JSON"})
 	if st.errorText.Valid {
 		out["Error"] = st.errorText.String
 	}
@@ -488,8 +577,9 @@ func rsdList(q *request) (map[string]any, error) {
 		where += " AND cluster=?"
 		args = append(args, cluster)
 	}
-	if _, ok := q.input["WorkgroupName"]; ok {
-		where += " AND 0" // no statement runs on a workgroup
+	if workgroup, ok := q.input["WorkgroupName"].(string); ok {
+		where += " AND (workgroup=? OR workgroup_arn=?)"
+		args = append(args, workgroup, workgroup)
 	}
 	if database, ok := q.input["Database"].(string); ok {
 		where += " AND database=?"
@@ -549,7 +639,7 @@ func rsdList(q *request) (map[string]any, error) {
 }
 
 // redshiftData serves the Amazon Redshift Data API for provisioned clusters
-// of the redshift model.
+// of the redshift model and workgroups of the redshift-serverless model.
 var redshiftData = &Service{
 	Model: rsdModel, Title: "Amazon Redshift Data API", IAMPrefix: "redshift-data", Issues: []int{77},
 	Ops: []Op{
@@ -560,13 +650,13 @@ var redshiftData = &Service{
 		{Name: "ListStatements", Kind: Native, Handle: rsdList, Check: rsdCheckList},
 	},
 	Bounds: []string{
-		"ExecuteStatement runs on a provisioned cluster of the redshift model with temporary credentials for a database user: ClusterIdentifier, Database and DbUser are required. WorkgroupName (Redshift Serverless is not simulated), SecretArn, the IAM-identity form without DbUser, Parameters, SessionKeepAliveSeconds, SessionId, WithEvent true and ResultFormat CSV are refused with ValidationException. A missing cluster answers ResourceNotFoundException; a cluster that is not available, or whose NodeType is not one the Data API documentation lists (rg.large, rg.xlarge, rg.4xlarge, rg.12xlarge, ra3.large, ra3.xlplus, ra3.4xlarge, ra3.16xlarge), answers ValidationException with the simulator's message; a cluster reports available one second after its ClusterCreateTime (a simulator choice). The caller needs redshift-data:ExecuteStatement on the cluster ARN and redshift:GetClusterCredentials on arn:aws:redshift:region:account:dbuser:cluster/user.",
+		"ExecuteStatement runs on a provisioned cluster of the redshift model with temporary credentials for a database user: ClusterIdentifier, Database and DbUser are required. It also runs on a workgroup of the redshift-serverless model, named by WorkgroupName (its name or ARN), as the calling IAM identity: Database is required, and ClusterIdentifier and DbUser are refused beside it. The same local statement evaluation serves both. SecretArn, the IAM-identity form of a cluster without DbUser, Parameters, SessionKeepAliveSeconds, SessionId, WithEvent true and ResultFormat CSV are refused with ValidationException. A missing cluster or workgroup answers ResourceNotFoundException; a cluster that is not available, or whose NodeType is not one the Data API documentation lists (rg.large, rg.xlarge, rg.4xlarge, rg.12xlarge, ra3.large, ra3.xlplus, ra3.4xlarge, ra3.16xlarge), answers ValidationException with the simulator's message; a cluster reports available one second after its ClusterCreateTime (a simulator choice). The caller needs redshift-data:ExecuteStatement on the cluster ARN and redshift:GetClusterCredentials on arn:aws:redshift:region:account:dbuser:cluster/user, or, for a workgroup, redshift-data:ExecuteStatement and redshift-serverless:GetCredentials on the workgroup ARN.",
 		"The simulator has no SQL engine. It evaluates exactly one statement form itself: SELECT followed by a comma-separated list of 1 to 1600 integer literals in the int4 range, each with an optional AS alias (an unquoted ASCII identifier of at most 127 bytes, folded to lowercase), and an optional trailing semicolon. An alias that is an Amazon Redshift reserved word makes the statement FAILED with the simulator's message syntax error at or near \"word\". Every other statement, including FROM, WHERE, functions, strings, comments, bare or quoted aliases and multiple statements, is refused with ValidationException and nothing is stored. Sql is at most 200 KB (documented) and must not contain control characters other than tab and line breaks; Database, DbUser, StatementName and ClientToken contain none.",
-		"A statement completes when it is submitted. It is FINISHED with one result row when Database equals the cluster's DBName and DbUser equals its MasterUsername (the only database and user a simulated cluster has); otherwise it is FAILED with the simulator's message database \"name\" does not exist or user \"name\" does not exist. No statement is ever SUBMITTED, PICKED, STARTED or ABORTED, so CancelStatement always answers ValidationException, and the active-statement quota cannot be reached. Error texts are the simulator's.",
-		"DescribeStatement returns Id, ClusterIdentifier, Database, DbUser, QueryString, Status, Error, CreatedAt, UpdatedAt, HasResultSet, ResultRows (1, or -1 for a failed statement), ResultSize -1 (not computed) and ResultFormat JSON; Duration, RedshiftPid, RedshiftQueryId, SecretArn, QueryParameters and SubStatements are not returned. GetStatementResult returns the row with one ColumnMetadata entry per column, built from the Data API documentation's SELECT 1 example (typeName int4, label and name ?column? or the alias), and TotalNumRows 1; it issues no NextToken and refuses one. A FAILED statement has no result and answers ValidationException.",
+		"A statement completes when it is submitted. It is FINISHED with one result row when Database equals the cluster's DBName and DbUser equals its MasterUsername (the only database and user a simulated cluster has), or, on a workgroup, when Database equals the dbName of the workgroup's namespace; otherwise it is FAILED with the simulator's message database \"name\" does not exist or user \"name\" does not exist. No statement is ever SUBMITTED, PICKED, STARTED or ABORTED, so CancelStatement always answers ValidationException, and the active-statement quota cannot be reached. Error texts are the simulator's.",
+		"DescribeStatement returns Id, ClusterIdentifier with DbUser or WorkgroupName, Database, QueryString, Status, Error, CreatedAt, UpdatedAt, HasResultSet, ResultRows (1, or -1 for a failed statement), ResultSize -1 (not computed) and ResultFormat JSON; Duration, RedshiftPid, RedshiftQueryId, SecretArn, QueryParameters and SubStatements are not returned, and neither is the DbUser that AWS derives from the IAM identity on a workgroup, because the simulator creates no database user. GetStatementResult returns the row with one ColumnMetadata entry per column, built from the Data API documentation's SELECT 1 example (typeName int4, label and name ?column? or the alias), and TotalNumRows 1; it issues no NextToken and refuses one. A FAILED statement has no result and answers ValidationException.",
 		"Statements are visible only to the principal that ran them, in the Region where they ran: another caller, another Region, an unknown Id, a batch sub-statement Id and a statement older than the documented 24-hour retention all answer ResourceNotFoundException. DescribeStatement, GetStatementResult, CancelStatement and ListStatements are authorized on resource * (the service authorization reference lists no resource for them). Expired statements are deleted by the next ExecuteStatement in the Region. A Region keeps at most 32 MiB of statement text, names, results and errors across all callers (a simulator choice); an ExecuteStatement that would exceed it answers ValidationException and stores nothing.",
 		"A ClientToken repeated by the same principal within the documented 8 hours returns the original statement without running it again; the same token with different parameters answers ValidationException (a simulator choice).",
-		"ListStatements returns the caller's statements newest first (of two submitted in the same millisecond, the later one first). Status defaults to FINISHED as documented and accepts ALL; StatementName is a case-sensitive prefix compared byte by byte; ClusterIdentifier and Database filter, WorkgroupName matches nothing and cannot be combined with ClusterIdentifier. RoleLevel false is refused because the simulator has no IAM sessions. MaxResults absent or 0 returns 100 statements (a simulator choice). NextToken values are signed for the request and are valid only in the process that issued them.",
+		"ListStatements returns the caller's statements newest first (of two submitted in the same millisecond, the later one first). Status defaults to FINISHED as documented and accepts ALL; StatementName is a case-sensitive prefix compared byte by byte; ClusterIdentifier, WorkgroupName (a name or an ARN) and Database filter, and WorkgroupName cannot be combined with ClusterIdentifier. RoleLevel false is refused because the simulator has no IAM sessions. MaxResults absent or 0 returns 100 statements (a simulator choice). NextToken values are signed for the request and are valid only in the process that issued them.",
 		"BatchExecuteStatement, GetStatementResultV2, DescribeTable, ListDatabases, ListSchemas, ListTables and every other official operation return UnknownOperationException with HTTP 501. Statements are stored in SQLite and survive a restart.",
 	},
 }

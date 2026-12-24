@@ -8,6 +8,8 @@ const readPath = /^(?:batch-?)?(?:get|list(?!ener)|describe|search|verify)/i;
 const readAfter = new Set(['actionTargets', 'cardvalidationdata', 'custom-data-identifiers', 'filters', 'findings', 'graphs', 'identities', 'insights',
   'listings', 'logsources', 'mac', 'member', 'members', 'standards']);
 const readUnder = new Set(['datastore', 'geofencing', 'jobs', 'tracking']);
+// Lists of Control Catalog, Ground Station, AWS IoT and VPC Lattice.
+const readWhole = /^(?:common-controls|domains|objectives|contacts|audit\/findings|targetgroups\/[^/]+\/listtargets)$/;
 
 function operationName({headers = {}, body}) {
   const target = Object.entries(headers).find(([name]) => name.toLowerCase() === 'x-amz-target')?.[1];
@@ -29,6 +31,7 @@ export function changesState(path, options = {}) {
   // The media address of Kinesis Video is absolute.
   const parts = new URL(path, 'http://127.0.0.1').pathname.split('/').filter(Boolean);
   if (parts[0] === 'amazonclouddirectory') return false;
+  if (readWhole.test(parts.join('/'))) return false;
   const before = parts.at(-2);
   return !readPath.test(parts.at(-1) ?? '') ||
     !(before === undefined || /^v\d+$/.test(before) || readAfter.has(before) || readUnder.has(parts[0]));

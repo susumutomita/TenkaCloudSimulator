@@ -21,8 +21,9 @@ import (
 // Telco Network Builder onboards CSAR packages: a function package carries a
 // VNFD and a network package an NSD, both TOSCA documents of the documented
 // tnb_simple_yaml_1_0 templates. The archive and its descriptor are kept in
-// aws_tnb_package_content beside the package row. Network instances are
-// rows of aws_catalog_resources; no network is instantiated.
+// aws_tnb_package_content beside the package row. Network instances and
+// network operations are rows of aws_catalog_resources; no network is
+// instantiated, so every recorded operation has already FAILED.
 const tnbModel = "tnb"
 
 const tnbSchema = `
@@ -40,6 +41,7 @@ const (
 	tnbNetworkInstances = 800
 	// Simulator bounds, stated in the service Bounds.
 	tnbArchiveEntries  = 1000
+	tnbOperationLimit  = 1000
 	tnbDescriptorBytes = 64 << 10
 	tnbToscaVersion    = "tnb_simple_yaml_1_0"
 	tnbNodePrefix      = "tosca.nodes.AWS."
@@ -50,6 +52,7 @@ const (
 	tnbInstanceKind    = "networkInstance"
 	tnbFunctionKind    = "functionPackage"
 	tnbNetworkKind     = "networkPackage"
+	tnbOperationKind   = "networkOperation"
 )
 
 var (
@@ -399,18 +402,45 @@ func tnbParseNSD(data []byte) (*tnbDescriptor, error) {
 
 // ---- Package rows ----
 
-func (q *request) tnbPackage(kind, member string) (row, error) {
+func (q *request) tnbARN(resource, id string) string {
+	return "arn:aws:tnb:" + q.region + ":" + q.e.cfg.Account + ":" + resource + "/" + id
+}
+
+func tnbMissing(id string) error {
+	return &fault{kind: "notfound", message: fmt.Sprintf("The resource %s does not exist.", id)}
+}
+
+// tnbRow authorizes the operation on the row of a kind that an input member
+// names, then reads it.
+func (q *request) tnbRow(kind, member string) (row, error) {
 	id := dataText(q.input[member])
-	prefix := map[string]string{tnbFunctionKind: "function-package", tnbNetworkKind: "network-package", tnbInstanceKind: "network-instance"}[kind]
-	arn := "arn:aws:tnb:" + q.region + ":" + q.e.cfg.Account + ":" + prefix + "/" + id
+	arn := q.formatARN(q.b.spec.resource(kind), id, id, nil)
 	if err := q.authorize(arn); err != nil {
 		return row{}, err
 	}
 	r, err := findARN(q.readStore(), tnbModel, arn)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && r.Kind != kind {
-		return row{}, &fault{kind: "notfound", message: fmt.Sprintf("The resource %s does not exist.", id)}
+		return row{}, tnbMissing(id)
 	}
 	return r, err
+}
+
+// tnbFresh reads a row again in the write transaction; a row deleted since,
+// or replaced by another one, is missing.
+func tnbFresh(tx *sql.Tx, seen row) (row, error) {
+	fresh, err := findARN(tx, tnbModel, seen.ARN)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && fresh.Seq != seen.Seq {
+		return row{}, tnbMissing(seen.ID)
+	}
+	return fresh, err
+}
+
+// tnbDeployable refuses a network package a network instance cannot use.
+func tnbDeployable(pkg row) error {
+	if pkg.Document["nsdOnboardingState"] != "ONBOARDED" || pkg.Document["nsdOperationalState"] != "ENABLED" {
+		return tnbInvalid("A network instance needs an onboarded and enabled network package.")
+	}
+	return nil
 }
 
 func tnbMeta(document map[string]any) map[string]any {
@@ -428,7 +458,7 @@ func (q *request) tnbOnboard(validateOnly bool) (map[string]any, error) {
 	if network {
 		kind, member = tnbNetworkKind, "nsdInfoId"
 	}
-	pkg, err := q.tnbPackage(kind, member)
+	pkg, err := q.tnbRow(kind, member)
 	if err != nil {
 		return nil, err
 	}
@@ -451,10 +481,7 @@ func (q *request) tnbOnboard(validateOnly bool) (map[string]any, error) {
 	}
 	var out map[string]any
 	err = q.commit(func(tx *sql.Tx) error {
-		fresh, err := findARN(tx, tnbModel, pkg.ARN)
-		if errors.Is(err, sql.ErrNoRows) || err == nil && fresh.Seq != pkg.Seq {
-			return &fault{kind: "notfound", message: fmt.Sprintf("The resource %s does not exist.", pkg.ID)}
-		}
+		fresh, err := tnbFresh(tx, pkg)
 		if err != nil {
 			return err
 		}
@@ -612,7 +639,7 @@ func tnbDeletePackage(q *request) (map[string]any, error) {
 	if network {
 		kind, member, operational, usage = tnbNetworkKind, "nsdInfoId", "nsdOperationalState", "nsdUsageState"
 	}
-	pkg, err := q.tnbPackage(kind, member)
+	pkg, err := q.tnbRow(kind, member)
 	if err != nil {
 		return nil, err
 	}
@@ -644,7 +671,7 @@ func tnbContent(q *request) (map[string]any, error) {
 	if network {
 		kind, member, state = tnbNetworkKind, "nsdInfoId", "nsdOnboardingState"
 	}
-	pkg, err := q.tnbPackage(kind, member)
+	pkg, err := q.tnbRow(kind, member)
 	if err != nil {
 		return nil, err
 	}
@@ -695,43 +722,42 @@ func tnbCheckTags(input map[string]any) error {
 	return nil
 }
 
+func (q *request) tnbTags() map[string]string {
+	if given, ok := q.input["tags"]; ok {
+		return q.tagsFrom("TagMap", given)
+	}
+	return map[string]string{}
+}
+
 func tnbCreateInstance(q *request) (map[string]any, error) {
 	id, err := newID("hex:17:ni-", "")
 	if err != nil {
 		return nil, err
 	}
-	arn := "arn:aws:tnb:" + q.region + ":" + q.e.cfg.Account + ":network-instance/" + id
+	arn := q.tnbARN("network-instance", id)
 	if err := q.authorize(arn); err != nil {
 		return nil, err
 	}
-	pkg, err := q.tnbPackage(tnbNetworkKind, "nsdInfoId")
+	pkg, err := q.tnbRow(tnbNetworkKind, "nsdInfoId")
 	if err != nil {
 		return nil, err
 	}
-	if pkg.Document["nsdOnboardingState"] != "ONBOARDED" || pkg.Document["nsdOperationalState"] != "ENABLED" {
-		return nil, tnbInvalid("A network instance needs an onboarded and enabled network package.")
+	if err := tnbDeployable(pkg); err != nil {
+		return nil, err
 	}
-	tags := map[string]string{}
-	if given, ok := q.input["tags"].(map[string]any); ok {
-		for k, v := range given {
-			tags[k] = dataText(v)
-		}
-	}
+	tags := q.tnbTags()
 	description, _ := q.input["nsDescription"].(string)
 	now := tnbTime(q.now())
 	document := map[string]any{"arn": arn, "id": id, "nsInstanceName": q.input["nsName"], "nsInstanceDescription": description,
 		"nsdInfoId": pkg.ID, "nsdId": pkg.Document["nsdId"], "nsState": tnbNotInstantiated,
 		"metadata": map[string]any{"createdAt": now, "lastModified": now}}
 	err = q.commit(func(tx *sql.Tx) error {
-		fresh, err := findARN(tx, tnbModel, pkg.ARN)
-		if errors.Is(err, sql.ErrNoRows) || err == nil && fresh.Seq != pkg.Seq {
-			return &fault{kind: "notfound", message: "The network package " + pkg.ID + " does not exist."}
-		}
+		fresh, err := tnbFresh(tx, pkg)
 		if err != nil {
 			return err
 		}
-		if fresh.Document["nsdOnboardingState"] != "ONBOARDED" || fresh.Document["nsdOperationalState"] != "ENABLED" {
-			return tnbInvalid("A network instance needs an onboarded and enabled network package.")
+		if err := tnbDeployable(fresh); err != nil {
+			return err
 		}
 		count, err := countKind(tx, tnbModel, q.region, tnbInstanceKind, "")
 		if err != nil {
@@ -763,10 +789,11 @@ func tnbCreateInstance(q *request) (map[string]any, error) {
 	return out, nil
 }
 
-// tnbDeleteInstance removes a network instance that was never instantiated:
-// in ETSI SOL005 a terminated network service is NOT_INSTANTIATED again.
+// tnbDeleteInstance removes a network instance that was never instantiated,
+// with its operation records: in ETSI SOL005 a terminated network service is
+// NOT_INSTANTIATED again.
 func tnbDeleteInstance(q *request) (map[string]any, error) {
-	instance, err := q.tnbPackage(tnbInstanceKind, "nsInstanceId")
+	instance, err := q.tnbRow(tnbInstanceKind, "nsInstanceId")
 	if err != nil {
 		return nil, err
 	}
@@ -776,6 +803,18 @@ func tnbDeleteInstance(q *request) (map[string]any, error) {
 	err = q.commit(func(tx *sql.Tx) error {
 		if err := deleteRow(tx, instance); err != nil {
 			return err
+		}
+		operations, err := list(tx, tnbModel, q.region, tnbOperationKind, "")
+		if err != nil {
+			return err
+		}
+		for _, operation := range operations {
+			if operation.Document["nsInstanceId"] != instance.ID {
+				continue
+			}
+			if err := deleteRow(tx, operation); err != nil {
+				return err
+			}
 		}
 		instances, err := list(tx, tnbModel, q.region, tnbInstanceKind, "")
 		if err != nil {
@@ -798,4 +837,113 @@ func tnbDeleteInstance(q *request) (map[string]any, error) {
 		return updateRow(tx, pkg)
 	})
 	return map[string]any{}, err
+}
+
+// ---- Network operations ----
+
+// tnbCheckUpdate requires the member the update type documents and refuses
+// the one that belongs to the other type.
+func tnbCheckUpdate(input map[string]any) error {
+	for _, pair := range [][2]string{{"UPDATE_NS", "updateNs"}, {"MODIFY_VNF_INFORMATION", "modifyVnfInfoData"}} {
+		if _, sent := input[pair[1]]; sent != (input["updateType"] == pair[0]) {
+			return tnbInvalid("%s is required for the update type %s and only accepted with it.", pair[1], pair[0])
+		}
+	}
+	return tnbCheckTags(input)
+}
+
+// tnbOperate records an instantiation, update or termination. The simulator
+// runs no EKS, VPC or Helm deployment, so the record is written once, already
+// ended as FAILED with that reason and without tasks, and the network
+// instance stays NOT_INSTANTIATED.
+func tnbOperate(q *request) (map[string]any, error) {
+	dryRun, _ := q.input["dryRun"].(bool)
+	instance, err := q.tnbRow(tnbInstanceKind, "nsInstanceId")
+	if dryRun {
+		return nil, dryRunAnswer(err)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if modify, ok := q.input["modifyVnfInfoData"].(map[string]any); ok {
+		// Only a deployment creates function instances, so none can exist.
+		function := dataText(modify["vnfInstanceId"])
+		if err := q.authorize(q.tnbARN("function-instance", function)); err != nil {
+			return nil, err
+		}
+		return nil, tnbMissing(function)
+	}
+	id, err := newID("hex:17:no-", "")
+	if err != nil {
+		return nil, err
+	}
+	res, now := q.b.spec.resource(tnbOperationKind), tnbTime(q.now())
+	metadata := map[string]any{"createdAt": now, "lastModified": now}
+	r := row{Service: tnbModel, Region: q.region, Kind: tnbOperationKind, ID: id, Name: id, ARN: q.formatARN(res, id, id, nil), Tags: q.tnbTags()}
+	r.Document = map[string]any{"arn": r.ARN, "id": id, "nsInstanceId": instance.ID, "operationState": "FAILED", "tasks": []any{}, "metadata": metadata}
+	target := ""
+	var detail string
+	switch q.op.Name {
+	case "InstantiateSolNetworkInstance":
+		r.Document["lcmOperationType"] = "INSTANTIATE"
+		used := map[string]any{"nsdInfoId": instance.Document["nsdInfoId"]}
+		if params, ok := q.input["additionalParamsForNs"]; ok {
+			used["additionalParamsForNs"] = stored(params)
+		}
+		metadata["instantiateMetadata"] = used
+		detail = "No Amazon EKS cluster, VPC or Helm release was created"
+	case "UpdateSolNetworkInstance":
+		update := q.input["updateNs"].(map[string]any)
+		target = dataText(update["nsdInfoId"])
+		r.Document["lcmOperationType"], r.Document["updateType"] = "UPDATE", q.input["updateType"]
+		metadata["updateNsMetadata"], metadata["nsdInfoId"] = stored(update), target
+		detail = "Only an instantiated network instance can be updated"
+	default:
+		r.Document["lcmOperationType"] = "TERMINATE"
+		detail = "There was nothing to terminate"
+	}
+	r.Document["error"] = map[string]any{"title": "No infrastructure is deployed",
+		"detail": detail + ": the simulator deploys no infrastructure, and the network instance " + instance.ID + " stays " + tnbNotInstantiated + "."}
+	err = q.commit(func(tx *sql.Tx) error {
+		fresh, err := tnbFresh(tx, instance)
+		if err != nil {
+			return err
+		}
+		if target != "" {
+			pkg, err := findBy(tx, tnbModel, q.region, tnbNetworkKind, "", target, "id")
+			if errors.Is(err, sql.ErrNoRows) {
+				return tnbMissing(target)
+			}
+			if err != nil {
+				return err
+			}
+			if err := tnbDeployable(pkg); err != nil {
+				return err
+			}
+		}
+		if err := insertNewResource(tx, res, &r, nil); err != nil {
+			return err
+		}
+		meta := tnbMeta(fresh.Document)
+		meta["lastModified"] = now
+		fresh.Document["metadata"], fresh.Document["lcmOpInfo"] = meta, map[string]any{"nsLcmOpOccId": id}
+		return updateRow(tx, fresh)
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{"nsLcmOpOccId": id}
+	if len(r.Tags) > 0 {
+		out["tags"] = q.input["tags"]
+	}
+	return out, nil
+}
+
+// tnbCancel refuses every recorded operation, because each has already ended.
+func tnbCancel(q *request) (map[string]any, error) {
+	operation, err := q.tnbRow(tnbOperationKind, "nsLcmOpOccId")
+	if err != nil {
+		return nil, err
+	}
+	return nil, tnbInvalid("The network operation %s is %s and can no longer be canceled.", operation.ID, operation.Document["operationState"])
 }

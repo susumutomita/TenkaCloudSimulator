@@ -16,7 +16,9 @@ import (
 // The local SQL subset of the Amazon Aurora RDS Data API. It is not MySQL or
 // PostgreSQL: the simulator parses one statement of a small documented
 // grammar itself and keeps the tables of each tracked Aurora DB cluster in
-// its own SQLite rows. No SQL text reaches SQLite.
+// its own SQLite rows. No SQL text reaches SQLite. The rows of a DB cluster
+// snapshot are in the same tables: cluster_seq is then the sequence of the
+// snapshot, which no cluster shares.
 
 const auroraSQLSchema = `CREATE TABLE IF NOT EXISTS aws_aurora_sql_tables(
  cluster_seq INTEGER NOT NULL, name TEXT NOT NULL, columns TEXT NOT NULL, next_id INTEGER NOT NULL,
@@ -1087,10 +1089,10 @@ func (run *sqlRun) query(s *sqlStatement, t *sqlTable, rows []sqlRow) (*sqlResul
 	return result, nil
 }
 
-// budget bounds the stored SQL data of one DB cluster.
+// budget bounds the stored SQL data of one DB cluster in bytes.
 func (run *sqlRun) budget() error {
 	var total sql.NullInt64
-	if err := run.tx.QueryRow("SELECT sum(length(data)) FROM aws_aurora_sql_rows WHERE cluster_seq=?", run.cluster).Scan(&total); err != nil {
+	if err := run.tx.QueryRow("SELECT sum(length(CAST(data AS BLOB))) FROM aws_aurora_sql_rows WHERE cluster_seq=?", run.cluster).Scan(&total); err != nil {
 		return err
 	}
 	if total.Int64 > auroraMaxClusterData {
@@ -1099,7 +1101,8 @@ func (run *sqlRun) budget() error {
 	return nil
 }
 
-// auroraDropData removes the local SQL data of a DB cluster.
+// auroraDropData removes the local SQL data of a DB cluster or of a DB
+// cluster snapshot.
 func auroraDropData(tx *sql.Tx, cluster int64) error {
 	if _, err := tx.Exec("DELETE FROM aws_aurora_sql_rows WHERE cluster_seq=?", cluster); err != nil {
 		return err

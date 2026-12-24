@@ -14,7 +14,26 @@ type ceKey struct{ Kind, Key string }
 type ceComparison struct {
 	ceKey
 	Values []string
+	Not    bool
 }
+
+// accepts reports whether a value passes the comparison. A subject without
+// the dimension or tag equals none of the values.
+func (f ceComparison) accepts(value string, present bool) bool {
+	return (present && slices.Contains(f.Values, value)) != f.Not
+}
+
+// ceFilterShape is the part of the Expression language an operation accepts.
+type ceFilterShape struct {
+	Dimensions []string
+	And        int  // most operands of And
+	Tags       bool // exact tag comparisons
+	Not        bool // Not around one Dimensions expression
+	Once       bool // a dimension appears in one comparison only
+}
+
+var ceCostFilter = ceFilterShape{Dimensions: []string{"SERVICE", "REGION", "USAGE_TYPE", "LINKED_ACCOUNT"}, And: 4, Tags: true}
+
 type ceQuery struct {
 	Start, End time.Time
 	Metrics    []string
@@ -23,9 +42,7 @@ type ceQuery struct {
 	Tags       bool
 }
 
-func ceDimension(key string) bool {
-	return key == "SERVICE" || key == "REGION" || key == "USAGE_TYPE" || key == "LINKED_ACCOUNT"
-}
+func ceDimension(key string) bool { return slices.Contains(ceCostFilter.Dimensions, key) }
 
 func (key ceKey) value(bucket ceBucket, account string) (string, bool) {
 	if key.Kind == "TAG" {
@@ -61,76 +78,98 @@ func ceStrings(v any, max int) ([]string, error) {
 	return out, nil
 }
 
-func (query *ceQuery) filter(raw any, allowAnd bool) error {
+// read returns the comparisons of an expression. A subject passes when every
+// one of them accepts it.
+func (shape ceFilterShape) read(raw any, nested bool) ([]ceComparison, error) {
 	expr, ok := raw.(map[string]any)
 	if !ok || len(expr) != 1 {
-		return invalid("A cost expression needs exactly one supported operator.")
+		return nil, invalid("A cost expression needs exactly one supported operator.")
 	}
 	if and, ok := expr["And"]; ok {
 		terms, _ := and.([]any)
-		if !allowAnd || len(terms) < 2 || len(terms) > 4 {
-			return invalid("A local And accepts two to four comparisons.")
+		if nested || len(terms) < 2 || len(terms) > shape.And {
+			return nil, invalid("And accepts two to %d comparisons and no other And.", shape.And)
 		}
+		var all []ceComparison
 		for _, term := range terms {
-			if err := query.filter(term, false); err != nil {
-				return err
+			one, err := shape.read(term, true)
+			if err != nil {
+				return nil, err
 			}
+			if shape.Once && slices.ContainsFunc(all, func(f ceComparison) bool { return f.ceKey == one[0].ceKey }) {
+				return nil, invalid("The dimension %s can appear only once in this filter.", one[0].Key)
+			}
+			all = append(all, one...)
 		}
-		return nil
+		return all, nil
+	}
+	if not, ok := expr["Not"]; ok && shape.Not {
+		if inner, _ := not.(map[string]any); inner["Dimensions"] == nil {
+			return nil, invalid("Not accepts one Dimensions expression.")
+		}
+		one, err := shape.read(not, true)
+		if err != nil {
+			return nil, err
+		}
+		one[0].Not = true
+		return one, nil
 	}
 	kind, raw := "DIMENSION", expr["Dimensions"]
-	if v, ok := expr["Tags"]; ok {
+	if v, ok := expr["Tags"]; ok && shape.Tags {
 		kind, raw = "TAG", v
 	}
 	clause, ok := raw.(map[string]any)
 	if !ok {
-		return invalid("Only exact dimension and tag comparisons are supported.")
+		return nil, invalid("The filter uses an expression this operation does not support.")
 	}
 	for field := range clause {
 		if field != "Key" && field != "Values" && field != "MatchOptions" {
-			return invalid("Unsupported cost filter member %s.", field)
+			return nil, invalid("Unsupported cost filter member %s.", field)
 		}
 	}
 	if opts, present := clause["MatchOptions"]; present {
 		values, err := ceStrings(opts, 1)
 		if err != nil || values[0] != "EQUALS" {
-			return invalid("Only the EQUALS cost filter option is supported.")
+			return nil, invalid("Only the EQUALS cost filter option is supported.")
 		}
 	}
 	key := dataText(clause["Key"])
-	if kind == "DIMENSION" && !ceDimension(key) || key == "" || len(key) > 128 {
-		return invalid("Unsupported cost query key.")
+	if kind == "DIMENSION" && !slices.Contains(shape.Dimensions, key) || key == "" || len(key) > 128 {
+		return nil, invalid("Unsupported cost query key.")
 	}
 	vals, err := ceStrings(clause["Values"], 16)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	query.Filters = append(query.Filters, ceComparison{ceKey{kind, key}, vals})
-	query.Tags = query.Tags || kind == "TAG"
-	return nil
+	return []ceComparison{{ceKey: ceKey{kind, key}, Values: vals}}, nil
 }
 
 func (query ceQuery) includes(bucket ceBucket, account string) bool {
 	for _, f := range query.Filters {
-		v, ok := f.value(bucket, account)
-		if !ok || !slices.Contains(f.Values, v) {
+		if !f.accepts(f.value(bucket, account)) {
 			return false
 		}
 	}
 	return true
 }
 
+// cePeriod reads TimePeriod, whose End is exclusive.
+func cePeriod(input map[string]any) (start, end time.Time, err error) {
+	period, _ := input["TimePeriod"].(map[string]any)
+	if start, err = time.Parse(time.DateOnly, dataText(period["Start"])); err != nil {
+		return start, end, invalid("TimePeriod.Start must be a UTC date.")
+	}
+	if end, err = time.Parse(time.DateOnly, dataText(period["End"])); err != nil || !end.After(start) {
+		return start, end, invalid("TimePeriod.End must be an exclusive later UTC date.")
+	}
+	return start, end, nil
+}
+
 func readCEQuery(action string, input map[string]any, now time.Time) (ceQuery, error) {
 	query := ceQuery{Tags: action == "GetTags"}
 	var err error
-	period, _ := input["TimePeriod"].(map[string]any)
-	query.Start, err = time.Parse(time.DateOnly, dataText(period["Start"]))
-	if err != nil {
-		return query, invalid("TimePeriod.Start must be a UTC date.")
-	}
-	query.End, err = time.Parse(time.DateOnly, dataText(period["End"]))
-	if err != nil || !query.End.After(query.Start) {
-		return query, invalid("TimePeriod.End must be an exclusive later UTC date.")
+	if query.Start, query.End, err = cePeriod(input); err != nil {
+		return query, err
 	}
 	today := ceDay(now)
 	if action == "GetCostForecast" {
@@ -144,9 +183,10 @@ func readCEQuery(action string, input map[string]any, now time.Time) (ceQuery, e
 		return query, invalid("Cost Explorer reads the last 31 UTC days including today.")
 	}
 	if filter, present := input["Filter"]; present {
-		if err = query.filter(filter, true); err != nil {
+		if query.Filters, err = ceCostFilter.read(filter, false); err != nil {
 			return query, err
 		}
+		query.Tags = query.Tags || slices.ContainsFunc(query.Filters, func(f ceComparison) bool { return f.Kind == "TAG" })
 	}
 	switch action {
 	case "GetCostAndUsage":

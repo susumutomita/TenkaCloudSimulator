@@ -13,8 +13,11 @@ lowercased, a trailing dot is canonicalized, and labels are 1..63 bytes with a
 253-byte unqualified name limit. Wildcards, underscores, escapes and Unicode
 names are rejected for zone names. CNAME owners additionally accept the local
 SES verification form `<32-character selector>._domainkey.<domain>.test.`.
-Other underscore labels and CNAME targets retain the ordinary name rules.
-See [SES domain identities](ses-domain-identities.md). Different zones
+CNAME owners and CNAME targets accept a first label of an underscore and 32
+hexadecimal digits, the form of an AWS Certificate Manager validation record.
+Other underscore labels retain the ordinary name rules. See
+[SES domain identities](ses-domain-identities.md) and
+[AWS Certificate Manager](aws-acm.md). Different zones
 may have the same name, but CallerReference reuse returns HostedZoneAlreadyExists
 and never creates a second zone, including when name/comment differ.
 

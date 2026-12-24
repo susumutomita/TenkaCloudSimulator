@@ -18,7 +18,7 @@ The November 4 matrix below is historical and must not override this snapshot.
 | CloudFormation local SSM parameter values | [Typed parameter contract](cloudformation-ssm-parameters.md), [snapshot model](formal-cfn-parameter-snapshot.md), `internal/aws/cloudformation_ssm_parameters.go`, [PR #445](https://github.com/susumutomita/TenkaCloudSimulator/pull/445) | Two typed carriers resolve local Standard String values with scoped permission checks and saved snapshots. An Image ID carrier does not verify an AMI, execute EC2, fetch public AWS parameters or enable full Battle. |
 | AWS model-driven catalog | [Catalog contract](aws-catalog.md), [generated service table](aws-catalog-services.md), `internal/aws/catalog/selection.json`, `internal/aws/catalog/*_test.go` | Configuration metadata for 112 additional AWS services. No workload execution, data planes, external delivery or unlisted operations. |
 | Google Cloud and Azure storage | [Cross-provider official SDK acceptance](acceptance/crossprovider-official-storage.md), [Cloud Storage](gcp-storage.md), [Blob Storage](azure-blob.md), [provider console acceptance](acceptance/crossprovider-console.md) | Bounded object/blob state and provider-specific authority in synthetic scopes, not general cloud tenancy or the full provider APIs. |
-| Google Cloud catalog | [Catalog contract](gcp-catalog.md), `internal/gcp/catalog/selection.json`, `internal/gcp/catalog/*_test.go` | Configuration metadata for 40 APIs from pinned discovery documents. No cloud workload execution. |
+| Google Cloud catalog | [Catalog contract](gcp-catalog.md), `internal/gcp/catalog/selection.json`, `internal/gcp/catalog/*_test.go` | Configuration metadata for 41 APIs from pinned discovery documents. No cloud workload execution. |
 | Azure Resource Manager catalog | [ARM contract](azure-catalog.md), `internal/azure/arm/selection.json`, `internal/azure/arm/*_test.go` | Eleven provider namespaces including resource groups, with synthetic subscription/tenant scope. No Azure RBAC, Entra tokens, data planes or real provisioning. |
 | Sakura | [Disk subset](sakura.md), [SDK compatibility](sakura-sdk-compatibility.md) | Explicit opt-in local Disk configuration metadata only. Not Server, Switch/NIC, object storage, a VM or block storage implementation. |
 | Startup, console sessions and API reference | [Startup](start.md), [browser sessions](console-sessions.md), [token-file login](login-token-file.md), [API reference](api-reference.md) | Present in this base; the November 4 pending-PR descriptions below are historical. Authenticated provider-console equivalence and actual Dia/1Password behavior remain unverified. |
@@ -99,8 +99,9 @@ processes, databases and token authorities; principal selection is not tenancy.
 #### S3
 
 **Wire/subset:** path-style REST/XML (no date-version query). ListBuckets,
-CreateBucket, HeadBucket, GetBucketLocation, DeleteBucket, ListObjectsV2,
-PutObject, GetObject, HeadObject, DeleteObject; Get/PutBucketVersioning,
+CreateBucket, HeadBucket, GetBucketLocation, DeleteBucket, ListObjects,
+ListObjectsV2, PutObject, GetObject, HeadObject, CopyObject, DeleteObject,
+DeleteObjects; Get/PutBucketVersioning,
 ListObjectVersions; Get/Put/DeletePublicAccessBlock; Get/Put/DeleteBucketTagging;
 Get/PutBucketDefaultStorageClass (STANDARD or INTELLIGENT_TIERING, saved as a label).
 Four local regions. Object keys are at most1024 UTF8 bytes. Version ID and
@@ -108,7 +109,8 @@ key/version-marker selectors, prefix/delimiter/max-keys/url encoding are bounded
 versioning Status is Enabled/Suspended; public access has four Boolean fields;
 bucket tags are at most50 key/value entries. See [full subset](s3.md).
 
-**Source:** `internal/aws/s3.go`, `s3_versions.go`, `s3_configuration.go`,
+**Source:** `internal/aws/s3.go`, `s3_versions.go`, `s3_checksums.go`,
+`s3_metadata.go`, `s3_copy.go`, `s3_delete_objects.go`, `s3_configuration.go`,
 `s3_list_versions.go`, `s3_tags.go`; current object relation `internal/core/store.go`.
 Create→put/replace→marker/version deletion→empty-history bucket deletion must be
 atomic; failure cannot orphan retained history or change current view partially.

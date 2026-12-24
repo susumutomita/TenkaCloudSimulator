@@ -10,14 +10,17 @@ import (
 
 // Amazon Q Developer in chat applications (AWS Chatbot) receives
 // notifications from the SNS topics a chat configuration names and posts them
-// to the chat room. The simulator never contacts Amazon Chime: when the native
+// to the chat room. The simulator never contacts a chat client: when the native
 // SNS service records a publication, ChatbotDeliver records, in the same
-// transaction, one delivery for every stored Amazon Chime webhook
-// configuration whose SnsTopicArns names that topic. The team operator reads
+// transaction, one delivery for every stored chat configuration (Amazon Chime
+// webhook, Slack channel or Microsoft Teams channel) whose SnsTopicArns names
+// that topic. The team operator reads
 // the deliveries through ChatbotSinkList; nothing leaves the process. Each
 // delivery holds its own copy of the notification, so deleting the topic
 // (which deletes its SNS messages) does not remove what was received.
 
+// The trigger is written again at every start because earlier releases created
+// it for Amazon Chime webhook configurations only.
 const chatbotSinkSchema = `CREATE TABLE IF NOT EXISTS aws_chatbot_deliveries(
  seq INTEGER PRIMARY KEY AUTOINCREMENT,
  config_arn TEXT NOT NULL,
@@ -30,8 +33,9 @@ const chatbotSinkSchema = `CREATE TABLE IF NOT EXISTS aws_chatbot_deliveries(
 CREATE TABLE IF NOT EXISTS aws_chatbot_sink_state(
  config_arn TEXT PRIMARY KEY,
  dropped INTEGER NOT NULL CHECK(dropped > 0));
-CREATE TRIGGER IF NOT EXISTS aws_chatbot_deliveries_cleanup AFTER DELETE ON aws_catalog_resources
- WHEN OLD.service='chatbot' AND OLD.kind='chimeWebhookConfiguration'
+DROP TRIGGER IF EXISTS aws_chatbot_deliveries_cleanup;
+CREATE TRIGGER aws_chatbot_deliveries_cleanup AFTER DELETE ON aws_catalog_resources
+ WHEN OLD.service='chatbot'
  BEGIN DELETE FROM aws_chatbot_deliveries WHERE config_arn=OLD.arn; DELETE FROM aws_chatbot_sink_state WHERE config_arn=OLD.arn; END`
 
 // chatbotSinkMigrate upgrades the delivery table written by the first release
@@ -93,7 +97,7 @@ var chatbotSinkBytes int64 = 64 << 20
 var ErrChatbotSinkFull = errors.New("the local chat notification sink is full")
 
 // ChatbotDeliver records the publication of messageID on topicARN for every
-// stored Amazon Chime webhook configuration that names the topic, copying the
+// stored chat configuration that names the topic, copying the
 // message, subject, topic and publication time from the SNS message row so the
 // delivery outlives the topic. It runs in the caller's publish transaction,
 // after the message row is written, so a failed publication records no
@@ -110,7 +114,7 @@ func ChatbotDeliver(ctx context.Context, tx *sql.Tx, topicARN, messageID string)
 	result, err := tx.ExecContext(ctx, `INSERT INTO aws_chatbot_deliveries(config_arn, message_id, topic_arn, subject, message, published)
  SELECT r.arn, m.id, m.topic_arn, m.subject, m.message, m.published
  FROM aws_catalog_resources r JOIN aws_sns_messages m ON m.id=? AND m.topic_arn=?
- WHERE r.service='chatbot' AND r.kind='chimeWebhookConfiguration'
+ WHERE r.service='chatbot' AND r.arn LIKE '%:chat-configuration/%'
  AND EXISTS(SELECT 1 FROM json_each(r.document, '$.SnsTopicArns') t WHERE t.value=?)
  ORDER BY r.seq`, messageID, topicARN, topicARN)
 	if err != nil {
@@ -154,21 +158,22 @@ type ChatbotDelivery struct {
 	Published float64 `json:"published"`
 }
 
-// ChatbotSinkList returns the kept deliveries of one Amazon Chime webhook
-// configuration, newest first, and whether older ones were discarded. A
+// ChatbotSinkList returns the kept deliveries of one chat configuration, named
+// by the configuration type and name of its ARN (chime-webhook, slack-channel
+// or ms-teams-channel), newest first, and whether older ones were discarded. A
 // configuration that does not exist is sql.ErrNoRows.
-func (e *Engine) ChatbotSinkList(ctx context.Context, name string) ([]ChatbotDelivery, bool, error) {
+func (e *Engine) ChatbotSinkList(ctx context.Context, kind, name string) ([]ChatbotDelivery, bool, error) {
 	if name == "" || len(name) > 128 || strings.Trim(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") != "" {
 		return nil, false, sql.ErrNoRows
 	}
-	arn := fmt.Sprintf("arn:aws:chatbot::%s:chat-configuration/chime-webhook/%s", e.cfg.Account, name)
+	arn := fmt.Sprintf("arn:aws:chatbot::%s:chat-configuration/%s/%s", e.cfg.Account, kind, name)
 	tx, err := e.store.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, false, err
 	}
 	defer tx.Rollback()
 	var found, dropped int64
-	if err := tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM aws_catalog_resources WHERE service='chatbot' AND kind='chimeWebhookConfiguration' AND arn=?),
+	if err := tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM aws_catalog_resources WHERE service='chatbot' AND arn=?),
  coalesce((SELECT dropped FROM aws_chatbot_sink_state WHERE config_arn=?),0)`, arn, arn).Scan(&found, &dropped); err != nil {
 		return nil, false, err
 	}

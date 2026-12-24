@@ -9,6 +9,7 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Textarea from '@cloudscape-design/components/textarea';
 import {ConnectTasksView, formatTime, sampleFlow} from './connect-tasks.mjs';
 
@@ -38,8 +39,9 @@ export default function ConnectTasks({region, request, t}) {
     <Container header={<Header variant="h2" counter={state.instances ? '(' + state.instances.length + ')' : undefined}>{t('Instances', 'インスタンス')}</Header>}>
       <SpaceBetween size="m">
         {state.instancesError && <Alert type="error">{state.instancesError}</Alert>}
-        <Table items={state.instances || []} loading={state.instances === null} trackBy="Id" variant="embedded"
-          selectionType="single" selectedItems={instance ? [instance] : []} isItemDisabled={() => busy}
+        <SelectableTable label={t('Instances', 'インスタンス')} rowName={item => (item.InstanceAlias ?? '') + ' ' + item.Id}
+          items={state.instances || []} loading={state.instances === null} trackBy="Id" variant="embedded"
+          selectedItems={instance ? [instance] : []} isItemDisabled={() => busy}
           onSelectionChange={e => {setTask({flowId: '', name: '', attributes: ''}); view.current.selectInstance(e.detail.selectedItems[0].Id);}}
           empty={t('No instances', 'インスタンスはありません')}
           columnDefinitions={[{id: 'alias', header: t('Alias', 'エイリアス'), minWidth: 160, cell: item => item.InstanceAlias ?? '-'},

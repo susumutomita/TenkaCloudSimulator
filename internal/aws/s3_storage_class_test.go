@@ -97,7 +97,7 @@ func TestS3ExplicitStandardStorageClassAdmissionAndRefusalFrame(t *testing.T) {
 		{"upload part", "PUT", target + "&partNumber=1", "would replace the part", []string{"STANDARD"}, nil},
 		{"complete", "POST", target, complete, []string{"STANDARD"}, nil},
 		{"abort", "DELETE", target, "", []string{"STANDARD"}, nil},
-		{"copy", "PUT", key, "", []string{"STANDARD"}, http.Header{"X-Amz-Copy-Source": {key}}},
+		{"upload part copy", "PUT", target + "&partNumber=1", "", nil, http.Header{"X-Amz-Copy-Source": {key}}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			w := wire(test.method, test.path, test.body, test.classes, test.extra)

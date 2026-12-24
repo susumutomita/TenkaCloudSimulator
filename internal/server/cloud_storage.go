@@ -11,10 +11,17 @@ import (
 	azureblob "github.com/susumutomita/TenkaCloudSimulator/internal/azure/blob"
 	azurequeue "github.com/susumutomita/TenkaCloudSimulator/internal/azure/queue"
 	gcpappengine "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/appengine"
+	gcpbatch "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/batch"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/bigtable"
 	gcpcatalog "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/catalog"
+	gcpdataflow "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/dataflow"
 	gcpdns "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/dns"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/earthengine"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/errorreporting"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/firebasestorage"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/licensemanager"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/mediacdn"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/profiler"
 	gcpstorage "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/storage"
 	gcptrace "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/trace"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
@@ -24,14 +31,16 @@ import (
 // These are host settings, never caller-selected request headers or cloud IAM.
 // Changing a persisted owner or scope is not a supported ownership migration.
 type CloudStorageConfig struct {
-	Environment          string
-	GCPProject           string
-	GCPProjectNumber     string
-	EnableLicenseManager bool
-	LicenseProducts      []string
-	GCPOwner             string
-	AzureAccount         string
-	AzureOwner           string
+	Environment           string
+	GCPProject            string
+	GCPProjectNumber      string
+	EnableLicenseManager  bool
+	LicenseProducts       []string
+	EnableFirebaseStorage bool
+	GCPOwner              string
+	AzureAccount          string
+	AzureOwner            string
+	Stop                  context.Context // is done when the process begins to stop; nil never is
 }
 
 func DefaultCloudStorageConfig() CloudStorageConfig {
@@ -41,7 +50,7 @@ func DefaultCloudStorageConfig() CloudStorageConfig {
 // gcpLocations are the Google Cloud locations the catalog accepts.
 var gcpLocations = []string{"global", "us-central1", "us-east1", "us-west1", "europe-west1", "asia-northeast1"}
 
-func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStorageConfig) (*gcpcatalog.Engine, *gcpappengine.Engine, *licensemanager.Engine, error) {
+func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStorageConfig, batch *gcpbatch.Engine, dataflow *gcpdataflow.Engine) (*gcpcatalog.Engine, *gcpappengine.Engine, *licensemanager.Engine, *firebasestorage.Handler, error) {
 	gcp, err := gcpstorage.NewProjectHandler(db, gcpstorage.FactoryConfig{
 		Environment: cfg.Environment,
 		Projects:    []gcpstorage.ProjectBinding{{Project: gcpstorage.Project{ID: cfg.GCPProject, Number: cfg.GCPProjectNumber}, OwnerSubject: cfg.GCPOwner}},
@@ -51,7 +60,7 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 		},
 	})
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	// The GCP catalog shares the provider route and the configured project
 	// owner; it claims only its registered API names.
@@ -61,7 +70,7 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			return actor.ExerciseIdentity, ok
 		}}, gcpcatalog.APIs())
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	// DNS uses the same host-configured project and trusted exercise actor.
 	dns, err := gcpdns.New(db, gcpdns.Config{Project: cfg.GCPProject, Owner: cfg.GCPOwner,
@@ -70,7 +79,11 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			return actor.ExerciseIdentity, ok
 		}})
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
+	}
+	tables, err := newGCPBigtable(db, cfg)
+	if err != nil {
+		return nil, nil, nil, nil, err
 	}
 	trace, err := gcptrace.New(db, gcptrace.Config{
 		Project: cfg.GCPProject, Owner: cfg.GCPOwner,
@@ -80,7 +93,33 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 		},
 	})
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
+	}
+	profiles, err := profiler.New(db, profiler.Config{
+		Project: cfg.GCPProject, Owner: cfg.GCPOwner,
+		Subject: func(ctx context.Context) (string, bool) {
+			actor, ok := provider.ActorFromContext(ctx)
+			return actor.ExerciseIdentity, ok
+		},
+	})
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	cloudSQL, err := newGCPCloudSQL(db, cfg)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	bigQuery, err := newGCPBigQuery(db, cfg)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	earthEngine, err := newGCPEarthEngine(db, cfg)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	mediaCDN, err := newGCPMediaCDN(db, cfg)
+	if err != nil {
+		return nil, nil, nil, nil, err
 	}
 	errorReports, err := errorreporting.New(db, errorreporting.Config{
 		Project: cfg.GCPProject, Owner: cfg.GCPOwner,
@@ -90,7 +129,7 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 		},
 	})
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	// App Engine shares the configured project and owner. Deployments copy
 	// Python sources from Cloud Storage objects of that project.
@@ -110,7 +149,7 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			return data, err
 		}})
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	licenses, err := licensemanager.New(db, licensemanager.Config{Project: cfg.GCPProject, Number: cfg.GCPProjectNumber, Owner: cfg.GCPOwner, Enable: cfg.EnableLicenseManager, Products: cfg.LicenseProducts, Subject: func(ctx context.Context) (string, bool) {
 		actor, ok := provider.ActorFromContext(ctx)
@@ -118,9 +157,18 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 	}})
 	if err != nil {
 		_ = appEngine.Close()
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	licenseHandler := &licensemanager.Handler{Engine: licenses}
+	// Firebase links hang on the bucket rows of the Cloud Storage provider above.
+	firebase, err := firebasestorage.New(db, firebasestorage.Config{Environment: cfg.Environment, Project: cfg.GCPProject, Number: cfg.GCPProjectNumber, Owner: cfg.GCPOwner, Enable: cfg.EnableFirebaseStorage, Subject: func(ctx context.Context) (string, bool) {
+		actor, ok := provider.ActorFromContext(ctx)
+		return actor.ExerciseIdentity, ok
+	}})
+	if err != nil {
+		_ = appEngine.Close()
+		return nil, nil, nil, nil, err
+	}
 	storage := gcp
 	gcp = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -128,10 +176,31 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 		// the leaf to validate. Lookalike names/versions retain existing routing.
 		case strings.HasPrefix(r.URL.EscapedPath(), "/licensemanager/"):
 			licenseHandler.ServeHTTP(w, r)
+		case firebasestorage.Owns(r):
+			firebase.ServeHTTP(w, r)
 		case r.URL.EscapedPath() == "/dns/v1" || strings.HasPrefix(r.URL.EscapedPath(), "/dns/v1/"):
 			dns.ServeHTTP(w, r)
 		case r.URL.EscapedPath() == "/cloudtrace" || strings.HasPrefix(r.URL.EscapedPath(), "/cloudtrace/"):
 			trace.ServeHTTP(w, r)
+		case strings.HasPrefix(r.URL.EscapedPath(), "/cloudprofiler/"):
+			profiles.ServeHTTP(w, r)
+		// The batch path of Cloud Storage lies inside the prefix of the Batch API.
+		case r.URL.EscapedPath() == "/batch/storage/v1":
+			storage.ServeHTTP(w, r)
+		case strings.HasPrefix(r.URL.EscapedPath(), "/batch/"):
+			batch.ServeHTTP(w, r)
+		case strings.HasPrefix(r.URL.EscapedPath(), "/dataflow/"):
+			dataflow.ServeHTTP(w, r)
+		case strings.HasPrefix(r.URL.EscapedPath(), "/sqladmin/"):
+			cloudSQL.ServeHTTP(w, r)
+		case strings.HasPrefix(r.URL.EscapedPath(), "/bigquery/"):
+			bigQuery.ServeHTTP(w, r)
+		case strings.HasPrefix(r.URL.EscapedPath(), earthengine.Prefix):
+			earthEngine.ServeHTTP(w, r)
+		case strings.HasPrefix(r.URL.EscapedPath(), bigtable.AdminPrefix) || strings.HasPrefix(r.URL.EscapedPath(), bigtable.DataPrefix):
+			tables.ServeHTTP(w, r)
+		case mediacdn.Owns(r):
+			mediaCDN.ServeHTTP(w, r)
 		case appEngine.Owns(r):
 			appEngine.ServeHTTP(w, r)
 		case errorreporting.Owns(r):
@@ -148,7 +217,7 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 	})
 	if err != nil {
 		_ = appEngine.Close()
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	queue, err := azurequeue.NewOwnedHandler(db, azurequeue.Config{Account: cfg.AzureAccount, Owner: cfg.AzureOwner, Environment: cfg.Environment}, func(ctx context.Context) (azurequeue.AuthenticatedActor, bool) {
 		actor, ok := provider.ActorFromContext(ctx)
@@ -156,7 +225,7 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 	})
 	if err != nil {
 		_ = appEngine.Close()
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
 	for _, entry := range []struct {
@@ -165,10 +234,24 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 	}{{"gcp", gcp}, {"azure", azure}, {"azure-queue", queue}} {
 		if err = registry.Register(entry.name, entry.handler); err != nil {
 			_ = appEngine.Close()
-			return nil, nil, nil, err
+			return nil, nil, nil, nil, err
 		}
 	}
-	return catalog, appEngine, licenses, nil
+	return catalog, appEngine, licenses, firebase, nil
+}
+
+// addFirebaseStorageCapability shows the registered project to its owner. As
+// with the other Google services, this grants no authority.
+func addFirebaseStorageCapability(r *http.Request, capabilities map[string]any, cfg CloudStorageConfig, firebase *firebasestorage.Handler) {
+	actor, ok := provider.ActorFromContext(r.Context())
+	if !ok || actor.ExerciseIdentity != cfg.GCPOwner || consoleScopeFromRequest(r) != nil || !firebase.Enabled() {
+		return
+	}
+	capabilities["gcpFirebaseStorage"] = map[string]any{
+		"console": true, "project": cfg.GCPProject, "projectNumber": cfg.GCPProjectNumber,
+		"endpoint": "/_simulator/providers/gcp/firebasestorage/v1beta", "methods": firebasestorage.Methods,
+		"reference": "/_simulator/docs/gcp-firebase-storage.html",
+	}
 }
 
 // gcpAppEngineCapabilities advertises the native App Engine subset.
@@ -216,7 +299,7 @@ func gcpCatalogCapabilities(engine *gcpcatalog.Engine, cfg CloudStorageConfig) m
 	return map[string]any{"apis": summaries, "descriptors": gcpCatalogDescriptorsPath, "project": cfg.GCPProject, "projectNumber": cfg.GCPProjectNumber,
 		"locations": gcpLocations, "zones": gcpcatalog.Zones(gcpLocations),
 		"endpoint": "/_simulator/providers/gcp/{api}/", "reference": "/_simulator/docs/gcp-catalog.html",
-		"authorization": "Local configured project owner only; not Google IAM", "operations": "long-running operations complete synchronously and stay readable through operations.get/list",
+		"authorization": "Local configured project owner only; not Google IAM", "operations": "long-running operations complete synchronously, except the creation of a Managed Lustre instance, which never finishes; all stay readable through operations.get/list",
 		"state": "configuration metadata in provider-owned SQLite; no workload, network, data plane or real Google Cloud call"}
 }
 
@@ -224,7 +307,7 @@ func gcpCatalogCapabilities(engine *gcpcatalog.Engine, cfg CloudStorageConfig) m
 func cloudStorageCapabilities(cfg CloudStorageConfig) map[string]any {
 	return map[string]any{
 		"azure-queue": map[string]any{"service": "Queue Storage", "account": cfg.AzureAccount, "endpoint": "/_simulator/providers/azure-queue/" + cfg.AzureAccount, "apiVersion": "2023-11-03", "operations": []string{"CreateQueue", "DeleteQueue", "PutMessage", "GetMessages", "PeekMessages", "UpdateMessage", "DeleteMessage", "ClearMessages"}, "authorization": "Local configured account owner only; not Azure RBAC", "unsupported": []string{"Azure credentials/Entra/SharedKey/SAS", "ARM storage account provisioning", "queue metadata", "list queues"}},
-		"gcp":         map[string]any{"service": "Cloud Storage", "project": cfg.GCPProject, "projectNumber": cfg.GCPProjectNumber, "endpoint": "/_simulator/providers/gcp", "operations": []string{"buckets.insert", "buckets.list", "buckets.get", "buckets.delete", "objects.insert", "objects.list", "objects.get", "objects.delete"}, "authorization": "Local configured project owner only; not Google IAM", "unsupported": []string{"Google credentials/OAuth", "ACLs", "resumable uploads", "cloud project provisioning"}},
+		"gcp":         map[string]any{"service": "Cloud Storage", "project": cfg.GCPProject, "projectNumber": cfg.GCPProjectNumber, "endpoint": "/_simulator/providers/gcp", "operations": []string{"buckets.insert", "buckets.list", "buckets.get", "buckets.delete", "objects.insert", "objects.list", "objects.get", "objects.patch", "objects.copy", "objects.rewrite", "objects.delete"}, "authorization": "Local configured project owner only; not Google IAM", "unsupported": []string{"Google credentials/OAuth", "ACLs and IAM policies", "changes of buckets", "objects.update, compose and move", "batch requests", "cloud project provisioning"}},
 		"azure":       map[string]any{"service": "Blob Storage", "account": cfg.AzureAccount, "endpoint": "/_simulator/providers/azure/" + cfg.AzureAccount, "apiVersion": azureblob.APIVersion, "operations": []string{"CreateContainer", "ListContainers", "GetContainerProperties", "DeleteContainer", "PutBlob", "GetBlob", "GetBlobProperties", "ListBlobs", "DeleteBlob"}, "authorization": "Local configured account owner only; not Azure RBAC", "unsupported": []string{"Azure credentials/Entra/SharedKey/SAS", "ARM storage account provisioning", "block staging/commit", "asynchronous container deletion"}},
 	}
 }

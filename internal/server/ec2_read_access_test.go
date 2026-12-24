@@ -154,6 +154,7 @@ func TestEC2ReadAccessBoundary(t *testing.T) {
 		"AssociateRouteTable", "DisassociateRouteTable", "ReplaceRouteTableAssociation",
 		"CreateInternetGateway", "DescribeInternetGateways", "DeleteInternetGateway", "AttachInternetGateway", "DetachInternetGateway",
 		"CreateRoute", "DeleteRoute",
+		"CopySnapshot", "CreateSnapshot", "CreateVolume", "DeleteSnapshot", "DeleteVolume", "DescribeSnapshots", "DescribeVolumes", "ModifyVolume",
 	}
 	if !reflect.DeepEqual(ec2.Operations, wantOperations) {
 		t.Fatalf("unexpected EC2 operations: got %v, want %v", ec2.Operations, wantOperations)
@@ -163,6 +164,8 @@ func TestEC2ReadAccessBoundary(t *testing.T) {
 		"DescribeNetworkAcls":      {"NetworkAclId.N", "vpc-id", "association.subnet-id"},
 		"DescribeInternetGateways": {"InternetGatewayId.N", "MaxResults", "NextToken"},
 		"DescribeRouteTables":      {"RouteTableId.1", "association.subnet-id"},
+		"DescribeSnapshots":        {"SnapshotId.N", "Owner.N", "Filter.N", "MaxResults", "NextToken"},
+		"DescribeVolumes":          {"VolumeId.N", "Filter.N", "MaxResults", "NextToken"},
 	}
 	if ec2.Pagination || !ec2.Filters || ec2.ResourceLimit != 1000 || !reflect.DeepEqual(ec2.DescribeSelectors, wantSelectors) ||
 		!reflect.DeepEqual(ec2.DetachedConfigurationOnly, []string{"native security groups", "native network ACLs"}) ||

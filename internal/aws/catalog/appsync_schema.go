@@ -13,7 +13,8 @@ import (
 // AWS AppSync GraphQL schemas and resolvers. GraphQL APIs and data sources
 // are rows of aws_catalog_resources; the schema of an API and its resolvers
 // live in the two tables below and are removed with the API row. Nothing here
-// serves a GraphQL endpoint or evaluates a mapping template or resolver code.
+// answers a query (appsync_traffic.go does) and nothing evaluates a mapping
+// template or resolver code.
 const appSyncSchema = `
 CREATE TABLE IF NOT EXISTS aws_appsync_schemas(api TEXT PRIMARY KEY REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE, definition BLOB, status TEXT NOT NULL CHECK(status IN ('SUCCESS','FAILED')), details TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS aws_appsync_resolvers(seq INTEGER PRIMARY KEY AUTOINCREMENT, api TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE, type_name TEXT NOT NULL, field_name TEXT NOT NULL, data_source TEXT NOT NULL, document TEXT NOT NULL, UNIQUE(api,type_name,field_name));
@@ -127,6 +128,9 @@ func appSyncStartSchema(q *request) (map[string]any, error) {
 	definition, _ := q.input["definition"].([]byte)
 	status, details := "SUCCESS", ""
 	schema, problem := parseSDL(definition)
+	if problem == nil {
+		problem = schema.checkDefaults()
+	}
 	err := q.commit(func(tx *sql.Tx) error {
 		api, err := q.appSyncAPI(tx)
 		if err != nil {

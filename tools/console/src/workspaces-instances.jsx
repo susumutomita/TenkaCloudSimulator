@@ -7,7 +7,7 @@ import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Textarea from '@cloudscape-design/components/textarea';
 import {detailLoader, formatTags, listInstances, parseTags, wsiCall} from './workspaces-instances.mjs';
 
@@ -99,8 +99,9 @@ export default function WorkspacesInstances({region, request, t}) {
       {t('WorkSpace Instances', 'WorkSpace インスタンス')}</Header>}>
       <SpaceBetween size="m">
         {listError && <Alert type="error">{listError}</Alert>}
-        <Table items={instances || []} loading={instances === null} trackBy="WorkspaceInstanceId" variant="embedded"
-          selectionType="single" selectedItems={current ? [current] : []} onSelectionChange={e => choose(e.detail.selectedItems[0]?.WorkspaceInstanceId || '')}
+        <SelectableTable label={t('WorkSpace Instances', 'WorkSpace インスタンス')} rowName={item => item.WorkspaceInstanceId}
+          items={instances || []} loading={instances === null} trackBy="WorkspaceInstanceId" variant="embedded"
+          selectedItems={current ? [current] : []} onSelectionChange={e => choose(e.detail.selectedItems[0]?.WorkspaceInstanceId || '')}
           empty={t('No instances', 'インスタンスはありません')}
           columnDefinitions={[{id: 'id', header: t('Instance ID', 'インスタンス ID'), minWidth: 220, cell: item => item.WorkspaceInstanceId},
             {id: 'state', header: t('Provision state', 'プロビジョニング状態'), minWidth: 140, cell: item => item.ProvisionState}]}/>

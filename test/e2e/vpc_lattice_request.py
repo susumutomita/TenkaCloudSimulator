@@ -1,8 +1,10 @@
 """Resolve, authorize and route one local request to a VPC Lattice service through boto3 and the built binary, across a restart."""
+import io
 import json
 import tempfile
 import urllib.error
 import urllib.request
+import zipfile
 
 from aws_catalog import Team, call, refused
 
@@ -13,12 +15,12 @@ def policy(*statements):
     return json.dumps({'Version': '2012-10-17', 'Statement': list(statements)}, separators=(',', ':'))
 
 
-def send(team, token, vpc, domain, port, path, method='GET'):
+def send(team, token, vpc, domain, port, path, method='GET', data=None):
     """One data-plane request; returns the status code and the response headers."""
-    request = urllib.request.Request(f'{team.endpoint}/_vpc-lattice/us-east-1/{vpc}/{domain}/{port}{path}', method=method,
+    request = urllib.request.Request(f'{team.endpoint}/_vpc-lattice/us-east-1/{vpc}/{domain}/{port}{path}', method=method, data=data,
                                      headers={'X-Simulator-Token': token, 'X-Simulator-Service': 'vpc-lattice'})
     try:
-        with urllib.request.urlopen(request, timeout=5) as response:
+        with urllib.request.urlopen(request, timeout=60) as response:
             return response.status, response.headers, response.read()
     except urllib.error.HTTPError as error:
         return error.code, error.headers, error.read()
@@ -28,6 +30,42 @@ def participant(team, name, document=None):
     if document is not None:
         team.control('PUT', f'/_simulator/v1/iam/principals/{name}/policy', document)
     return team.control('POST', '/_simulator/v1/access', {'Principal': name})['AccessToken']
+
+
+def make_function(team, name='lattice-cart', role='lattice-worker', files=None):
+    """A native function that answers with what VPC Lattice sent it; returns its ARN. files adds entries to its ZIP."""
+    code = io.BytesIO()
+    with zipfile.ZipFile(code, 'w') as archive:
+        archive.writestr('app.py', 'def handler(event, context):\n    return {"statusCode": 201, "isBase64Encoded": False, "headers": {},'
+                                   ' "body": event["method"] + " " + event["raw_path"] + " " + event["query_string_parameters"]["q"] + " " + event["body"]}\n')
+        for path, content in (files or {}).items():
+            archive.writestr(path, content)
+    team.client('iam').create_role(RoleName=role, AssumeRolePolicyDocument=policy(
+        {'Effect': 'Allow', 'Principal': {'Service': 'lambda.amazonaws.com'}, 'Action': 'sts:AssumeRole'}))
+    return team.client('lambda').create_function(FunctionName=name, Runtime='python3.12', Role=f'arn:aws:iam::000000000000:role/{role}',
+                                                 Handler='app.handler', Timeout=10, Code={'ZipFile': code.getvalue()})['FunctionArn']
+
+
+def forward(team, lattice, service, domain):
+    """A listener forwards to a real function that registering permits VPC Lattice to invoke."""
+    function, functions = make_function(team), team.client('lambda')
+    group = call(lattice, 'create_target_group', name='cart', type='LAMBDA')
+    listener = call(lattice, 'create_listener', serviceIdentifier=service['id'], name='cart', protocol='HTTP', port=8081,
+                    defaultAction={'forward': {'targetGroups': [{'targetGroupIdentifier': group['id']}]}})
+    refused('ConflictException', lambda: lattice.delete_target_group(targetGroupIdentifier=group['id']), 409)
+    assert send(team, team.token, VPC, domain, 8081, '/cart?q=1')[0] == 503
+    targets = {'targetGroupIdentifier': group['id'], 'targets': [{'id': function}]}
+    assert call(lattice, 'register_targets', **targets)['successful'] == [{'id': function}]
+    assert call(lattice, 'list_targets', targetGroupIdentifier=group['id'])['items'] == [{'id': function, 'status': 'UNAVAILABLE'}]
+    statement = json.loads(functions.get_policy(FunctionName='lattice-cart')['Policy'])['Statement'][0]
+    assert statement['Principal'] == {'Service': 'vpc-lattice.amazonaws.com'} and statement['Condition'] == {'ArnLike': {'AWS:SourceArn': group['arn']}}
+    status, headers, body = send(team, team.token, VPC, domain, 8081, '/cart?q=1&q=2', 'POST', b'tea')
+    assert (status, body) == (201, b'POST /cart?q=1&q=2 2 dGVh') and headers['X-Simulator-Lattice-Listener'] == listener['id'], (status, body, dict(headers))
+    functions.remove_permission(FunctionName='lattice-cart', StatementId=statement['Sid'])
+    assert send(team, team.token, VPC, domain, 8081, '/cart?q=1')[0] == 502
+    assert call(lattice, 'deregister_targets', **targets)['successful'] == [{'id': function}]
+    call(lattice, 'delete_listener', serviceIdentifier=service['id'], listenerIdentifier=listener['id'])
+    call(lattice, 'delete_target_group', targetGroupIdentifier=group['id'])
 
 
 def main():
@@ -78,6 +116,9 @@ def main():
             assert status == 404 and 'no listener' in headers['X-Simulator-Lattice-Reason']
             status, headers, _ = send(team, team.token, 'vpc-0fedcba9876543210', domain, 80, '/')
             assert status == 404 and 'VPC has no' in headers['X-Simulator-Lattice-Reason']
+
+            call(lattice, 'delete_listener', serviceIdentifier=service['id'], listenerIdentifier=errors['id'])
+            forward(team, lattice, service, domain)
 
             # Authorize: identity policy, then the service network, then the service.
             invoke = {'Effect': 'Allow', 'Action': 'vpc-lattice-svcs:Invoke', 'Resource': '*'}

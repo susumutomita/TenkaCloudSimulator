@@ -8,7 +8,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {WorkMailUsersView, formatTime, maxQuota, validDisplayName, validEmail, validOrganization, validQuota, validUserName} from './workmail-users.mjs';
 
@@ -36,8 +36,9 @@ export default function WorkMailUsers({region,request,onPending}) {
         <Input value={org} disabled={busy} onChange={({detail})=>setOrg(detail.value)}/></FormField>
       <Button disabled={busy||!validOrganization(org)} onClick={()=>view.current?.load(org)}>{t('List users','ユーザーを一覧表示')}</Button>
       {s.usersError&&<Alert type="error" header="ListUsers">{s.usersError}</Alert>}
-      {s.users&&<Table variant="embedded" header={<Header counter={'('+s.users.length+')'}>{t('Users','ユーザー')}</Header>} items={s.users}
-        selectionType="single" selectedItems={selected?[selected]:[]} trackBy="Id" isItemDisabled={()=>busy}
+      {s.users&&<SelectableTable label={t('Users','ユーザー')} rowName={u => (u.Name || '') + ' ' + u.Id}
+        variant="embedded" header={<Header counter={'('+s.users.length+')'}>{t('Users','ユーザー')}</Header>} items={s.users}
+        selectedItems={selected?[selected]:[]} trackBy="Id" isItemDisabled={()=>busy}
         onSelectionChange={({detail})=>{const next=detail.selectedItems[0];if(next){setAddress('');setQuota('');view.current?.select(next.Id);}}}
         empty={<Box textAlign="center" color="inherit">{t('No users.','ユーザーはいません。')}</Box>}
         columnDefinitions={[{id:'name',header:t('Name','名前'),cell:u=>u.Name||'-',minWidth:120},{id:'state',header:t('State','状態'),cell:u=>u.State||'-',minWidth:100},

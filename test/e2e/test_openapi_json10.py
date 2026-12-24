@@ -120,7 +120,7 @@ class SharedJSON10Schemas(unittest.TestCase):
         with self.assertRaises(ValidationError):
             validator(self.spec, request_schema(self.spec, 'DynamoDBCreateTable')).validate(invalid)
         invalid = copy.deepcopy(self.examples()['CreateQueue']['value'])
-        invalid['Attributes']['RedrivePolicy'] = '{}'
+        invalid['Attributes']['RedriveAllowPolicy'] = '{}'
         with self.assertRaises(ValidationError):
             validator(self.spec, request_schema(self.spec, 'CreateQueue')).validate(invalid)
 

@@ -7,6 +7,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import Textarea from '@cloudscape-design/components/textarea';
 import {AuroraView, validSecretArn, validSnapshotName} from './aurora.mjs';
 
@@ -28,14 +29,15 @@ export default function Aurora({region, request, t}) {
   if (!state) return null;
   const cluster = state.clusters?.find(row => row.id === state.selected);
   return <SpaceBetween size="l">
-    <Alert type="info">{t('ExecuteStatement runs one statement of the simulator\'s local SQL subset (CREATE TABLE, DROP TABLE, INSERT, SELECT, UPDATE, DELETE), not MySQL or PostgreSQL. The cluster must be available, have the Data API enabled and an available writer, and the secret must name its master user. Snapshots hold the cluster configuration, not its tables.',
-      'ExecuteStatement はシミュレーター独自の SQL サブセット（CREATE TABLE、DROP TABLE、INSERT、SELECT、UPDATE、DELETE）の文を 1 つ実行します。MySQL や PostgreSQL ではありません。クラスターが利用可能で Data API が有効、ライターが利用可能であり、シークレットがマスターユーザーを指している必要があります。スナップショットはクラスターの設定を保持し、テーブルは保持しません。')}</Alert>
+    <Alert type="info">{t('ExecuteStatement runs one statement of the simulator\'s local SQL subset (CREATE TABLE, DROP TABLE, INSERT, SELECT, UPDATE, DELETE), not MySQL or PostgreSQL. The cluster must be available, have the Data API enabled and an available writer, and the secret must name its master user. A snapshot holds the cluster configuration and its tables.',
+      'ExecuteStatement はシミュレーター独自の SQL サブセット（CREATE TABLE、DROP TABLE、INSERT、SELECT、UPDATE、DELETE）の文を 1 つ実行します。MySQL や PostgreSQL ではありません。クラスターが利用可能で Data API が有効、ライターが利用可能であり、シークレットがマスターユーザーを指している必要があります。スナップショットはクラスターの設定とテーブルを保持します。')}</Alert>
     <Container header={<Header variant="h2" counter={state.clusters ? '(' + state.clusters.length + ')' : undefined}
       actions={<Button iconName="refresh" disabled={state.running || state.snapshotting} onClick={() => view.current.load()}>{t('Refresh', '更新')}</Button>}>{t('Aurora DB clusters', 'Aurora DB クラスター')}</Header>}>
       <SpaceBetween size="m">
         {state.listError && <Alert type="error">{state.listError}</Alert>}
-        <Table items={state.clusters || []} loading={state.clusters === null} trackBy="id" variant="embedded"
-          selectionType="single" selectedItems={cluster ? [cluster] : []}
+        <SelectableTable label={t('Aurora DB clusters', 'Aurora DB クラスター')} rowName={row => row.id}
+          items={state.clusters || []} loading={state.clusters === null} trackBy="id" variant="embedded"
+          selectedItems={cluster ? [cluster] : []}
           onSelectionChange={e => {if (!state.running && !state.snapshotting) view.current.select(e.detail.selectedItems[0].id);}}
           empty={t('No Aurora DB clusters', 'Aurora DB クラスターはありません')}
           columnDefinitions={[{id: 'id', header: t('Identifier', '識別子'), minWidth: 180, cell: row => row.id},

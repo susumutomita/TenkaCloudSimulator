@@ -58,8 +58,8 @@ def main():
             refused(gls.update_stream_group, 'ValidationException', 400, Identifier=group['Id'],
                     LocationConfigurations=[{'LocationName': 'us-east-1', 'AlwaysOnCapacity': 3}])
             refused(gls.remove_stream_group_locations, 'ValidationException', 400, Identifier=group['Id'], Locations=['us-east-1'])
-            refused(gls.start_stream_session, 'UnknownOperationException', 501, Identifier=group['Id'], Protocol='WebRTC', SignalRequest='offer',
-                    ApplicationIdentifier=ready['Id'])
+            session = gls.start_stream_session(Identifier=group['Id'], Protocol='WebRTC', SignalRequest='offer', ApplicationIdentifier=ready['Id'])
+            assert session['Status'] == 'ERROR' and session['StatusReason'] == 'placementTimeout' and 'SignalResponse' not in session, session
             other = team.client('gameliftstreams', region='ap-northeast-1')
             assert other.list_stream_groups()['Items'] == [] and other.list_applications()['Items'] == []
             refused(other.get_stream_group, 'ResourceNotFoundException', 404, Identifier=group['Id'])

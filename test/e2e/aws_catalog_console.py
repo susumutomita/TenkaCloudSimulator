@@ -19,6 +19,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import sync_playwright, expect
 from reflow import assert_reflow
+from apprunner_service import IMAGE as APP_RUNNER_SOURCE
 from aws_catalog import Team, refused
 from aws_catalog_fixtures import FIXTURES, substitute
 from control_tower import GLOBAL_CONTROL, controls_flags
@@ -167,12 +168,12 @@ def check_scaling_view(page, team, descriptor):
 
 # A descriptor losing its resources must not silently turn into a scope-only test.
 OPERATION_ONLY = frozenset("""
-    application-autoscaling chime-sdk-meetings chime-sdk-messaging cloudcontrol
-    comprehendmedical compute-optimizer controlcatalog controltower datasync devops-guru
-    evs health iot-jobs-data kinesisanalyticsv2 lexv2-runtime marketplace-catalog
+    application-autoscaling bedrock-agentcore chime-sdk-meetings chime-sdk-messaging cloudcontrol
+    comprehendmedical compute-optimizer controlcatalog datasync devops-guru
+    ebs evs forecastquery health iot-jobs-data kinesisanalyticsv2 lexv2-runtime marketplace-catalog
     neptune-graph payment-cryptography payment-cryptography-data personalize-runtime
     polly rds-data redshift-data route53-recovery-cluster sagemaker-a2i-runtime
-    socialmessaging swf timestream-query trustedadvisor workspaces-instances
+    sagemaker-runtime socialmessaging swf timestream-query trustedadvisor workspaces-instances
 """.split())
 
 
@@ -267,7 +268,8 @@ DEDICATED = {
     'efs': ('fileSystem accessPoint accountPreferences', 'Elastic File System', 'No file systems', 'GET /2015-02-01/file-systems'),
     'eks': ('cluster nodegroup accessEntry', 'Clusters', 'None', 'GET /clusters'),
     'launch-wizard': ('deployment', 'Deployments', 'No deployments', 'POST /listDeployments'),
-    'lightsail': ('disk staticIp', 'Lightsail disks and static IPs', 'No disks in this Region', 'Lightsail_20161128.GetDisks', 'Lightsail_20161128.GetStaticIps'),
+    'lightsail': ('disk staticIp instance blueprint bundle', 'Lightsail instances, disks and static IPs', 'No disks in this Region', 'Lightsail_20161128.GetInstances',
+                  'Lightsail_20161128.GetDisks', 'Lightsail_20161128.GetStaticIps'),
     'mq': ('configuration broker', 'Amazon MQ brokers', 'No brokers in this Region', 'GET /v1/brokers'),
     'notifications': ('notificationConfiguration', 'Notification configurations (1)', 'No notification configuration.', 'GET /notification-configurations'),
     'organizations': ('organization', 'Organization', 'No organization', 'AWSOrganizationsV20161128.DescribeOrganization'),
@@ -291,7 +293,7 @@ def sweep_record(create):
 def fixture_args(model, op, **saved):
     """The arguments of the first accepted call of the operation in the service's SDK fixture."""
     steps = json.loads((FIXTURES / (model + '.json')).read_text())['steps']
-    return substitute(next(step['args'] for step in steps if step['op'] == op and 'error' not in step), saved)
+    return substitute(next(step['args'] for step in steps if step.get('op') == op and 'error' not in step), saved)
 
 
 def wait_for(reached, what):
@@ -354,10 +356,13 @@ def record_launch_wizard(team):
 def record_lightsail(team):
     client = team.client('lightsail')
     client.create_disk(diskName='sweep-disk', availabilityZone='us-east-1a', sizeInGb=8)
+    client.create_instances(instanceNames=['sweep-vm'], availabilityZone='us-east-1a', blueprintId='nodejs', bundleId='nano_3_0')
     client.allocate_static_ip(staticIpName='sweep-ip')
     address = client.get_static_ip(staticIpName='sweep-ip')['staticIp']['ipAddress']
     yield [{'Name': 'sweep-disk', 'Size (GB)': '8', 'Availability Zone': 'us-east-1a', 'State': 'available'},
-           {'Name': 'sweep-ip', 'IP address': address}]
+           {'Name': 'sweep-ip', 'IP address': address},
+           {'Name': 'sweep-vm', 'State': 'pending', 'Blueprint': 'Node.js', 'Bundle': 'nano_3_0'}]
+    client.delete_instance(instanceName='sweep-vm')
     client.release_static_ip(staticIpName='sweep-ip')
     client.delete_disk(diskName='sweep-disk')
 
@@ -403,8 +408,7 @@ def record_savingsplans(team):
 @sweep_record
 def record_apprunner(team):
     client = team.client('apprunner')
-    made = client.create_service(ServiceName='sweep-service', SourceConfiguration={'ImageRepository': {
-        'ImageIdentifier': 'public.ecr.aws/sweep/web:1', 'ImageRepositoryType': 'ECR_PUBLIC'}})['Service']
+    made = client.create_service(ServiceName='sweep-service', SourceConfiguration=APP_RUNNER_SOURCE)['Service']
     state = lambda: client.describe_service(ServiceArn=made['ServiceArn'])['Service']['Status']
     wait_for(lambda: state() == 'RUNNING', 'service')
     yield [{'Name': 'sweep-service', 'Status': 'RUNNING', 'Service URL': made['ServiceUrl']}]
@@ -676,7 +680,15 @@ def check_dedicated_panel(page, team, descriptor, option):
     model = descriptor['model']
     kinds, title, empty, *reads = DEDICATED[model]
     assert [r['kind'] for r in descriptor['resources']] == kinds.split()
-    assert all(not r['operations'].get(key) for r in descriptor['resources'] for key in ('list', 'create'))
+    # Lightsail blueprints and bundles have a generic list, which feeds the form of the panel.
+    resources = descriptor['resources']
+    if model == 'mq':
+        # The configuration tab is covered alongside the Scalar and SDK checks.
+        configuration, broker = resources
+        assert configuration['operations']['list']['name'] == 'ListConfigurations'
+        assert configuration['operations']['create']['name'] == 'CreateConfiguration'
+        resources = [broker]
+    assert all(not r['operations'].get('create') and (r['kind'] in ('blueprint', 'bundle') or not r['operations'].get('list')) for r in resources)
 
     def matches(response, expected):
         request = response.request
@@ -882,7 +894,7 @@ def check_appstream_app_block_create(page, team, create_action):
 
 
 def check_mq_configurations(context, team):
-    # The console manages brokers. Exercise configuration JSON through
+    # Exercise configuration JSON through
     # the shipped Scalar client in the same browser, then read it with boto3.
     for method, operation in (('get', 'ListConfigurations'), ('post', 'CreateConfiguration')):
         reference = context.new_page()
@@ -1067,8 +1079,17 @@ def run_console(flags):
                 assert wait_for(broker, broker_id, 'RUNNING')['EngineVersion'] == '5.17.7'
                 broker.delete_broker(BrokerId=broker_id)
                 check_mq_configurations(context, team)
+                page.get_by_role('tab', name='Configurations', exact=True).click()
+                expect(page.get_by_role('link', name='sdk-config')).to_be_visible()
+                open_create()
+                field('Name').fill('ui-config')
+                field('EngineType').click()
+                page.get_by_role('option', name='ACTIVEMQ', exact=True).click()
+                field('EngineVersion').fill('5.18')
+                page.get_by_role('button', name='Create', exact=True).click()
+                expect(page.get_by_role('link', name='ui-config')).to_be_visible()
                 configurations = broker.list_configurations()['Configurations']
-                assert sorted(c['Name'] for c in configurations) == ['console-config', 'sdk-config'], configurations
+                assert sorted(c['Name'] for c in configurations) == ['console-config', 'sdk-config', 'ui-config'], configurations
                 for configuration in configurations:
                     broker.delete_configuration(ConfigurationId=configuration['Id'])
                 check_versioned_edits(page, team, field, back)

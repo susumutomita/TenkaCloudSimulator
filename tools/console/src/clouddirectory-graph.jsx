@@ -9,6 +9,7 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {attributeRows, childPath, childRows, cloudDirectoryCall, collectPages, directoryRows, formatTime, latestOnly, parentPath} from './clouddirectory-graph.mjs';
 
 // Directories of the Region and the object graph of the selected directory,
@@ -111,8 +112,9 @@ export default function CloudDirectoryGraph({region, request, t}) {
   return <Container header={<Header variant="h2" description={t('Directories and their object graph, read through the Cloud Directory API.', 'Cloud Directory API で読み取ったディレクトリとオブジェクトのグラフです。')}>{t('Directories', 'ディレクトリ')}</Header>}>
     <SpaceBetween size="m">
       {dirError && <Alert type="error" header={t('Directories could not be listed', 'ディレクトリを一覧できませんでした')}>{dirError}</Alert>}
-      <Table variant="embedded" loading={dirLoading} loadingText={t('Loading', '読み込み中')} items={directories} trackBy="arn"
-        selectionType="single" selectedItems={directories.filter(d => d.arn === selected)}
+      <SelectableTable label={t('Directories', 'ディレクトリ')} rowName={d => d.name}
+        variant="embedded" loading={dirLoading} loadingText={t('Loading', '読み込み中')} items={directories} trackBy="arn"
+        selectedItems={directories.filter(d => d.arn === selected)}
         onSelectionChange={({detail: change}) => { setSelected(change.selectedItems[0]?.arn ?? ''); setPath('/'); }}
         header={<Header counter={'(' + directories.length + ')'} actions={<SpaceBetween direction="horizontal" size="xs">
           <Button iconName="refresh" disabled={busy || dirLoading} onClick={loadDirectories}>{t('Refresh', '更新')}</Button>
@@ -138,8 +140,9 @@ export default function CloudDirectoryGraph({region, request, t}) {
       {directory && !enabled && <Alert type="info">{t('Only an enabled directory can be read.', '読み取れるのは有効なディレクトリだけです。')}</Alert>}
       {directory && enabled && <SpaceBetween size="s">
         {childError && <Alert type="error" header={t('Children could not be listed', '子オブジェクトを一覧できませんでした')}>{childError}</Alert>}
-        <Table variant="embedded" loading={childLoading} loadingText={t('Loading', '読み込み中')} items={children} trackBy="link"
-          selectionType="single" selectedItems={children.filter(c => c.link === child?.link)} onSelectionChange={({detail: change}) => choose(change.selectedItems[0] ?? null)}
+        <SelectableTable label={t('Objects', 'オブジェクト')} rowName={c => c.link}
+          variant="embedded" loading={childLoading} loadingText={t('Loading', '読み込み中')} items={children} trackBy="link"
+          selectedItems={children.filter(c => c.link === child?.link)} onSelectionChange={({detail: change}) => choose(change.selectedItems[0] ?? null)}
           header={<Header counter={'(' + children.length + ')'} description={t('Path', 'パス') + ': ' + path} actions={<SpaceBetween direction="horizontal" size="xs">
             <Button disabled={path === '/'} onClick={() => setPath(parentPath(path))}>{t('Up', '上へ')}</Button>
             <Button disabled={!child || !detail} onClick={() => setPath(childPath(path, child.link))}>{t('Open', '開く')}</Button>

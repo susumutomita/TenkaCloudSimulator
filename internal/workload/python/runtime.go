@@ -15,12 +15,14 @@ import (
 	"io"
 	"io/fs"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
+	"github.com/tetratelabs/wazero/sys"
 )
 
 //go:embed assets/python.wasm.gz assets/stdlib.zip bootstrap.py
@@ -29,6 +31,7 @@ var assets embed.FS
 const MaxCodeBytes = 256 << 10
 const MaxExpandedBytes = 1 << 20
 const MaxOutputBytes = 256 << 10
+const MaxLogBytes = 64 << 10
 const MaxLogTailBytes = 4 << 10
 
 var compilationCache = wazero.NewCompilationCache()
@@ -39,6 +42,7 @@ type Runtime struct {
 	module   wazero.CompiledModule
 	stdlib   fs.FS
 	slots    chan struct{}
+	turn     chan struct{} // of background runs, taken before a slot
 	lifetime context.Context
 	cancel   context.CancelFunc
 	active   sync.RWMutex
@@ -52,17 +56,74 @@ type Invocation struct {
 	Event       json.RawMessage
 	Environment map[string]string
 	Context     map[string]string
-	Timeout     time.Duration
+	// Timeout bounds the whole run, the start of the interpreter included.
+	Timeout time.Duration
+	// Answer, when positive, bounds the function alone: it runs from the
+	// moment the started interpreter takes the event, and a run it ends fails
+	// with ErrAnswer. It is for a caller with a latency limit shorter than the
+	// interpreter's own start can be.
+	Answer time.Duration
+	// Background marks a run that no client waits for. Background runs together
+	// hold at most one sandbox, which leaves one to the requests of clients, and
+	// they take turns. The wait for the sandbox is not part of Timeout.
+	Background bool
+	// Begin, when set, is called when the run has its sandbox and before any
+	// guest code. An error of Begin ends the run before it starts.
+	Begin func() error
+}
+
+// ErrAnswer reports that a function did not finish within Invocation.Answer.
+var ErrAnswer = errors.New("the function did not answer within the limit of its caller")
+
+// errNoResult reports an interpreter that ended with exit status 0 before its
+// function returned.
+var errNoResult = errors.New("Python sandbox returned no result")
+
+// ExitCode returns, given the error of Run, the status with which guest code
+// ended the interpreter itself. A run whose function returned, or that a limit,
+// the caller or a fault of the sandbox stopped, has none.
+func ExitCode(err error) (int, bool) {
+	var exit *sys.ExitError
+	switch {
+	case errors.Is(err, errNoResult):
+		return 0, true
+	case errors.As(err, &exit):
+		return int(exit.ExitCode()), true
+	}
+	return 0, false
+}
+
+// eventInput starts the Answer limit when the guest first reads its input.
+type eventInput struct {
+	io.Reader
+	once  sync.Once
+	begin func()
+}
+
+func (in *eventInput) Read(p []byte) (int, error) {
+	in.once.Do(in.begin)
+	return in.Reader.Read(p)
 }
 
 type Result struct {
 	Payload       json.RawMessage
 	FunctionError bool
-	Logs          string
+	// Logs is the start of the captured output, at most MaxLogBytes, stdout followed
+	// by stderr. A run that ended without a result has it too.
+	Logs string
 	// LogTail contains the last captured bytes, stdout followed by stderr, not
 	// chronological interleaving. It can begin inside a UTF-8 character. Reserved
 	// protocol frames are excluded; unflushed guest buffers cannot be recovered.
 	LogTail []byte
+}
+
+// PackageMetadata reports whether a ZIP path is inert metadata of a Python
+// package: a pip requirements file, or a file of the *.dist-info directory that
+// pip writes beside an installed package. The runtime never loads such a file.
+func PackageMetadata(name string) bool {
+	parts := strings.Split(name, "/")
+	return parts[len(parts)-1] == "requirements.txt" ||
+		slices.ContainsFunc(parts[:len(parts)-1], func(directory string) bool { return strings.HasSuffix(directory, ".dist-info") })
 }
 
 func ValidateCode(code []byte, handler string) (*zip.Reader, error) {
@@ -78,8 +139,8 @@ func ValidateCode(code []byte, handler string) (*zip.Reader, error) {
 	for _, file := range z.File {
 		name := strings.TrimSuffix(file.Name, "/")
 		_, duplicate := seen[name]
-		if name == "." || !fs.ValidPath(name) || strings.ContainsAny(name, "\\\x00") || duplicate || file.Mode()&fs.ModeSymlink != 0 || !file.FileInfo().IsDir() && (!file.Mode().IsRegular() || !strings.HasSuffix(name, ".py")) {
-			return nil, errors.New("ZIP may contain only regular Python sources and directories with safe unique paths")
+		if name == "." || !fs.ValidPath(name) || strings.ContainsAny(name, "\\\x00") || duplicate || file.Mode()&fs.ModeSymlink != 0 || !file.FileInfo().IsDir() && (!file.Mode().IsRegular() || !strings.HasSuffix(name, ".py") && !PackageMetadata(name)) {
+			return nil, errors.New("ZIP may contain only regular Python sources, requirements.txt, *.dist-info package metadata and directories with safe unique paths")
 		}
 		seen[name] = !file.FileInfo().IsDir()
 		if len(seen) > 64 || file.UncompressedSize64 > MaxExpandedBytes-expanded {
@@ -104,6 +165,37 @@ func ValidateCode(code []byte, handler string) (*zip.Reader, error) {
 		return nil, errors.New("Handler module is missing from the ZIP")
 	}
 	return z, nil
+}
+
+// WithModule returns the ZIP of guest code with one more file: a trusted
+// provider's module that holds handler, the function to run. Guest code cannot
+// take the module's place, because ValidateCode refuses a repeated name.
+func WithModule(code []byte, file string, source []byte, handler string) ([]byte, error) {
+	z, err := zip.NewReader(bytes.NewReader(code), int64(len(code)))
+	if err != nil {
+		return nil, errors.New("Invalid function ZIP")
+	}
+	var bundle bytes.Buffer
+	w := zip.NewWriter(&bundle)
+	for _, entry := range z.File {
+		if err := w.Copy(entry); err != nil {
+			return nil, err
+		}
+	}
+	f, err := w.CreateHeader(&zip.FileHeader{Name: file, Method: zip.Deflate})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := f.Write(source); err != nil {
+		return nil, err
+	}
+	if err := w.Close(); err != nil {
+		return nil, err
+	}
+	if _, err := ValidateCode(bundle.Bytes(), handler); err != nil {
+		return nil, err
+	}
+	return bundle.Bytes(), nil
 }
 
 func New(ctx context.Context) (*Runtime, error) {
@@ -139,7 +231,7 @@ func New(ctx context.Context) (*Runtime, error) {
 		return fail(err)
 	}
 	lifetime, cancel := context.WithCancel(context.Background())
-	return &Runtime{runtime: rt, module: module, stdlib: stdlib, slots: make(chan struct{}, 2), lifetime: lifetime, cancel: cancel}, nil
+	return &Runtime{runtime: rt, module: module, stdlib: stdlib, slots: make(chan struct{}, 2), turn: make(chan struct{}, 1), lifetime: lifetime, cancel: cancel}, nil
 }
 
 func (r *Runtime) Close(ctx context.Context) error {
@@ -191,18 +283,38 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 	if size > 8192 {
 		return Result{}, errors.New("Function environment and context exceed 8 KiB")
 	}
-	ctx, cancel := context.WithTimeout(ctx, in.Timeout)
-	defer cancel()
-	stop := context.AfterFunc(r.lifetime, cancel)
+	ctx, expire := context.WithCancelCause(ctx)
+	defer expire(nil)
+	stop := context.AfterFunc(r.lifetime, func() { expire(nil) })
 	defer stop()
-	select {
-	case r.slots <- struct{}{}:
-		defer func() { <-r.slots }()
-	case <-ctx.Done():
-		return Result{}, ctx.Err()
+	queues := []chan struct{}{r.slots}
+	if in.Background {
+		queues = []chan struct{}{r.turn, r.slots}
+	} else {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, in.Timeout)
+		defer cancel()
+	}
+	for _, queue := range queues {
+		select {
+		case queue <- struct{}{}:
+			defer func() { <-queue }()
+		case <-ctx.Done():
+			return Result{}, ctx.Err()
+		}
 	}
 	if err = ctx.Err(); err != nil {
 		return Result{}, err
+	}
+	if in.Begin != nil {
+		if err = in.Begin(); err != nil {
+			return Result{}, err
+		}
+	}
+	if in.Background {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, in.Timeout)
+		defer cancel()
 	}
 	envelope, _ := json.Marshal(map[string]any{"handler": in.Handler, "event": in.Event, "context": in.Context, "capabilities": in.Exchange != nil})
 	bootstrap, _ := assets.ReadFile("bootstrap.py")
@@ -219,6 +331,9 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 		if in.Modules != nil {
 			fsConfig = fsConfig.WithFSMount(in.Modules, "/simulator/modules")
 		}
+	}
+	if in.Answer > 0 {
+		input = &eventInput{Reader: input, begin: func() { time.AfterFunc(in.Answer, func() { expire(ErrAnswer) }) }}
 	}
 	config := wazero.NewModuleConfig().WithName("").WithArgs("python", "-I", "-B", "-c", string(bootstrap)).WithStdin(input).WithStdout(stdout).WithStderr(&stderr).WithRandSource(rand.Reader).WithSysWalltime().WithSysNanotime().WithNanosleep(func(ns int64) {
 		timer := time.NewTimer(time.Duration(ns))
@@ -242,8 +357,15 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 		pending = exchange.pending[:min(len(exchange.pending), MaxOutputBytes-output.Len())]
 	}
 	tail := capturedLogTail(output.Bytes(), pending, stderr.Bytes())
-	if ctx.Err() != nil {
-		return Result{Logs: output.String()[:min(output.Len(), 64<<10)], LogTail: tail}, ctx.Err()
+	logs := func(stdout []byte) string {
+		all := string(stdout) + stderr.String()
+		return all[:min(len(all), MaxLogBytes)]
+	}
+	if ended := ctx.Err(); ended != nil {
+		if context.Cause(ctx) == ErrAnswer {
+			ended = ErrAnswer
+		}
+		return Result{Logs: logs(output.Bytes()), LogTail: tail}, ended
 	}
 	if exchange != nil {
 		if e := exchange.finish(); e != nil {
@@ -251,15 +373,15 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 		}
 	}
 	if output.exceeded || stderr.exceeded {
-		return Result{LogTail: tail}, errors.New("Function output exceeded 256 KiB")
+		return Result{Logs: logs(output.Bytes()), LogTail: tail}, errors.New("Function output exceeded 256 KiB")
 	}
 	if err != nil {
-		return Result{LogTail: tail}, fmt.Errorf("Python sandbox exited before returning: %w", err)
+		return Result{Logs: logs(output.Bytes()), LogTail: tail}, fmt.Errorf("Python sandbox exited before returning: %w", err)
 	}
 	marker := []byte("\x1eTCSIM_RESULT ")
 	index := bytes.LastIndex(output.Bytes(), marker)
 	if index < 0 {
-		return Result{LogTail: tail}, errors.New("Python sandbox returned no result")
+		return Result{Logs: logs(output.Bytes()), LogTail: tail}, errNoResult
 	}
 	var response struct {
 		Payload json.RawMessage `json:"payload"`
@@ -268,11 +390,7 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 	if json.Unmarshal(output.Bytes()[index+len(marker):], &response) != nil || response.Payload == nil {
 		return Result{LogTail: tail}, errors.New("Python sandbox returned an invalid result")
 	}
-	logs := string(output.Bytes()[:index]) + stderr.String()
-	if len(logs) > 64<<10 {
-		logs = logs[:64<<10]
-	}
-	return Result{Payload: response.Payload, FunctionError: response.Error, Logs: logs, LogTail: tail}, nil
+	return Result{Payload: response.Payload, FunctionError: response.Error, Logs: logs(output.Bytes()[:index]), LogTail: tail}, nil
 }
 
 // capturedLogTail uses the full bounded capture, never the legacy Logs prefix.

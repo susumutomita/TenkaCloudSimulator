@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
@@ -13,9 +14,9 @@ import (
 )
 
 // AWS IoT Greengrass V2 control plane: private component versions built from
-// inline recipes, deployments to AWS IoT things and thing groups, core device
-// reads and connectivity information. No Greengrass nucleus, IoT job or
-// device exists; see docs/aws-iot-greengrass.md for every limit.
+// inline recipes, deployments to AWS IoT things and thing groups, synthetic
+// core devices and connectivity information. No Greengrass nucleus, IoT job
+// or device exists; see docs/aws-iot-greengrass.md for every limit.
 const ggModel = "greengrassv2"
 
 const ggSchema = `
@@ -64,8 +65,18 @@ const (
 	ggResourceCore      = "coreDevice"
 )
 
+// initGreengrass creates the tables. modified_ms is the time a deployment was
+// canceled; it is NULL for one that never changed and for one that a version
+// without the column canceled.
 func (e *Engine) initGreengrass() error {
-	_, err := e.store.db.Exec(ggSchema)
+	if _, err := e.store.db.Exec(ggSchema + ggCoreSchema); err != nil {
+		return err
+	}
+	var present int
+	if err := e.store.db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('aws_gg_deployments') WHERE name='modified_ms'").Scan(&present); err != nil || present > 0 {
+		return err
+	}
+	_, err := e.store.db.Exec("ALTER TABLE aws_gg_deployments ADD COLUMN modified_ms INTEGER")
 	return err
 }
 
@@ -301,6 +312,40 @@ func (q *request) ggAfter(scope string) (int64, error) {
 		return 0, &fault{kind: "token", message: "The nextToken is not valid for this request."}
 	}
 	return after, nil
+}
+
+// ggPage serves one page of a list in the order its rows were stored. query
+// ends in a WHERE clause on rows with a seq column, which scan returns.
+func (q *request) ggPage(db interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, member, scope, query string, args []any, scan func(scanner) (int64, map[string]any, error)) (map[string]any, error) {
+	after, err := q.ggAfter(scope)
+	if err != nil {
+		return nil, err
+	}
+	limit := q.ggPageSize()
+	rows, err := db.QueryContext(q.ctx, query+" AND seq>? ORDER BY seq LIMIT ?", append(args, after, limit+1)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out, items, last := map[string]any{}, []any{}, int64(0)
+	for rows.Next() {
+		seq, item, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		if len(items) == limit {
+			out["nextToken"] = pageToken(q.op.Name, q.region, scope, last)
+			break
+		}
+		items, last = append(items, item), seq
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out[member] = items
+	return out, nil
 }
 
 func ggValidUTF8(data []byte) bool { return utf8.Valid(data) && !bytes.ContainsRune(data, 0) }

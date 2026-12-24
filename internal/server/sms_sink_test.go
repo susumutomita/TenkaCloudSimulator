@@ -61,7 +61,7 @@ func TestSMSSinkIsReadByTheTeamOperatorOnlyAndParticipantsFollowTheirPolicy(t *t
 	second := send(owner, "Shop", 200)["MessageId"].(string)
 	messages := smsSinkMessages(owner)
 	if len(messages) != 2 || messages[0]["messageId"] != second || messages[1]["messageId"] != first || messages[1]["body"] != "code 1234" ||
-		messages[1]["outcome"] != "SUCCESS" || messages[1]["feedback"] != "PENDING" || messages[1]["country"] != "AT" ||
+		messages[1]["statusDescription"] == nil || messages[1]["feedback"] != "PENDING" || messages[1]["country"] != "AT" ||
 		messages[1]["pool"] != "arn:aws:sms-voice:us-east-1:000000000000:pool/"+pool || messages[0]["pool"] != nil {
 		t.Fatalf("sink list %v", messages)
 	}
@@ -104,7 +104,16 @@ func TestSMSSinkIsReadByTheTeamOperatorOnlyAndParticipantsFollowTheirPolicy(t *t
 	participant.call("", "GET", smsSinkEast, "", 403)
 	participant.call("", "GET", smsSinkEast+"/"+first, "", 403)
 	participant.call("", "DELETE", smsSinkEast+"/"+first, "", 403)
-	before := fmt.Sprint(smsSinkMessages(owner))
+	// The clock moves the delivery history; everything else is stored as sent.
+	stored := func(messages []map[string]any) string {
+		for _, m := range messages {
+			delete(m, "status")
+			delete(m, "outcome")
+			delete(m, "history")
+		}
+		return fmt.Sprint(messages)
+	}
+	before := stored(smsSinkMessages(owner))
 	allowed := send(participant, "Shop", 200)["MessageId"].(string)
 	// Implicit deny: the pool is not in the policy. The API reference gives HTTP 400.
 	if out := send(participant, pool, 400); out["__type"] != "AccessDeniedException" {
@@ -126,7 +135,7 @@ func TestSMSSinkIsReadByTheTeamOperatorOnlyAndParticipantsFollowTheirPolicy(t *t
 	if out := send(participant, pool, 400); out["__type"] != "AccessDeniedException" {
 		t.Fatalf("explicit deny %v", out)
 	}
-	if got := smsSinkMessages(owner); len(got) != 3 || fmt.Sprint(got[1:]) != before {
+	if got := smsSinkMessages(owner); len(got) != 3 || stored(got[1:]) != before {
 		t.Fatalf("denied sends changed the sink: %v", got)
 	}
 	send(participant, "Shop", 200)

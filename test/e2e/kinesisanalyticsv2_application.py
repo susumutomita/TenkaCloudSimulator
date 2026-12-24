@@ -4,7 +4,7 @@ Run by hand (no CI step runs it): make build, then
   <venv>/bin/python -B test/e2e/kinesisanalyticsv2_application.py
 It covers create, describe, paginated list, versions, an in-place runtime
 upgrade, tags, documented refusals,
-the unbound execution operations, a participant policy, a restart, a second
+the operations that need a running application, a participant policy, a restart, a second
 team and cleanup. test/e2e/aws_catalog_fixtures.py kinesisanalyticsv2 runs the
 fixture form of the same operations in CI.
 """
@@ -59,9 +59,10 @@ def main():
             refused('InvalidArgumentException', lambda: sdk.update_application(ApplicationName='studio', CurrentApplicationVersionId=1, RuntimeEnvironmentUpdate='FLINK-1_20'), 400)
             sdk.delete_application(ApplicationName='studio', CreateTimestamp=sdk.describe_application(ApplicationName='studio')['ApplicationDetail']['CreateTimestamp'])
             refused('ConcurrentModificationException', lambda: sdk.delete_application(ApplicationName='orders', CreateTimestamp=detail['CreateTimestamp'].replace(year=2001)), 400)
-            refused('UnknownOperationException', lambda: sdk.start_application(ApplicationName='orders'), 501)
-            refused('UnknownOperationException', lambda: sdk.stop_application(ApplicationName='orders', Force=True), 501)
-            refused('UnknownOperationException', lambda: sdk.create_application_snapshot(ApplicationName='orders', SnapshotName='s'), 501)
+            refused('InvalidApplicationConfigurationException', lambda: sdk.start_application(ApplicationName='orders'), 400)
+            refused('ResourceInUseException', lambda: sdk.stop_application(ApplicationName='orders', Force=True), 400)
+            refused('InvalidApplicationConfigurationException', lambda: sdk.create_application_snapshot(ApplicationName='orders', SnapshotName='s'), 400)
+            assert sdk.list_application_operations(ApplicationName='orders')['ApplicationOperationInfoList'] == []
             assert sdk.describe_application(ApplicationName='orders')['ApplicationDetail']['ApplicationStatus'] == 'READY'
 
             sdk.tag_resource(ResourceARN=arn, Tags=[{'Key': 'stage', 'Value': 'dev'}])

@@ -10,8 +10,8 @@ import (
 )
 
 // AWS Shield Advanced subscription state, protections and protection groups.
-// Nothing here observes traffic: no attack ever happens, and no response team
-// member, e-mail address or telephone number is ever contacted.
+// Nothing here observes traffic: no attack is ever detected or mitigated, and no
+// response team member, e-mail address or telephone number is ever contacted.
 
 const shieldSchema = `CREATE TABLE IF NOT EXISTS aws_shield_subscription(
 	id INTEGER PRIMARY KEY CHECK(id=1),
@@ -21,7 +21,11 @@ const shieldSchema = `CREATE TABLE IF NOT EXISTS aws_shield_subscription(
 	proactive TEXT NOT NULL CHECK(proactive IN ('','ENABLED','DISABLED')),
 	contacts TEXT NOT NULL,
 	drt_role TEXT NOT NULL,
-	drt_buckets TEXT NOT NULL);`
+	drt_buckets TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS aws_shield_attacks(
+	position INTEGER PRIMARY KEY,
+	attack_id TEXT NOT NULL UNIQUE CHECK(attack_id GLOB 'synthetic-*'),
+	document TEXT NOT NULL);`
 
 const (
 	// shieldTerm is the one-year commitment the DeleteSubscription
@@ -35,11 +39,10 @@ const (
 	shieldResourceQuota = 1000
 	// shieldGroupQuota and shieldMemberLimit are the documented default quotas of
 	// protection groups per account and of Members in an ARBITRARY group.
-	shieldGroupQuota   = 100
-	shieldMemberLimit  = 1000
-	shieldBucketLimit  = 10
-	shieldDefaultPage  = 20
-	shieldAttackWindow = 365 * 24 * time.Hour
+	shieldGroupQuota  = 100
+	shieldMemberLimit = 1000
+	shieldBucketLimit = 10
+	shieldDefaultPage = 20
 )
 
 // shieldTypes lists the ProtectedResourceType values in the order the

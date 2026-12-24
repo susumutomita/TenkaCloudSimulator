@@ -179,7 +179,7 @@ func TestHealthLakeDatastoreLifecycle(t *testing.T) {
 		t.Fatalf("created %v", created.body)
 	}
 	if _, present := created.body["DatastoreEndpoint"]; present {
-		t.Fatal("the endpoint must not be reported")
+		t.Fatal("a request without a loopback socket has no endpoint to report")
 	}
 	if replay := h.json1("healthlake", "CreateFHIRDatastore", create); replay.body["DatastoreId"] != id {
 		t.Fatalf("replay %v", replay.body)
@@ -195,9 +195,6 @@ func TestHealthLakeDatastoreLifecycle(t *testing.T) {
 	}
 	if kms := props["SseConfiguration"].(map[string]any)["KmsEncryptionConfig"].(map[string]any); kms["CmkType"] != "AWS_OWNED_KMS_KEY" {
 		t.Fatalf("default encryption %v", props["SseConfiguration"])
-	}
-	if _, present := props["DatastoreEndpoint"]; present {
-		t.Fatal("the endpoint must not be reported")
 	}
 	keyed := h.json1("healthlake", "CreateFHIRDatastore", map[string]any{"DatastoreTypeVersion": "R4",
 		"SseConfiguration": map[string]any{"KmsEncryptionConfig": map[string]any{"CmkType": "CUSTOMER_MANAGED_KMS_KEY", "KmsKeyId": "alias/records"}}})
@@ -221,6 +218,10 @@ func TestHealthLakeDatastoreLifecycle(t *testing.T) {
 	}
 	if items := h.json1("healthlake", "ListFHIRDatastores", map[string]any{"Filter": map[string]any{"DatastoreStatus": "CREATING"}}).body["DatastorePropertiesList"].([]any); len(items) != 2 {
 		t.Fatalf("matching status filter %v", items)
+	}
+	h.now = h.now.Add(healthLakeActiveAfter)
+	if items := h.json1("healthlake", "ListFHIRDatastores", map[string]any{"Filter": map[string]any{"DatastoreStatus": "ACTIVE"}}).body["DatastorePropertiesList"].([]any); len(items) != 2 {
+		t.Fatalf("status filter after creation %v", items)
 	}
 	paged := h.json1("healthlake", "ListFHIRDatastores", map[string]any{"MaxResults": 1})
 	if len(paged.body["DatastorePropertiesList"].([]any)) != 1 || str(paged.body["NextToken"]) == "" {
@@ -252,7 +253,7 @@ func TestHealthLakeDatastoreLifecycle(t *testing.T) {
 	expect(t, h.json1("healthlake", "DeleteFHIRDatastore", map[string]any{"DatastoreId": id}), 400, "ResourceNotFoundException")
 }
 
-func TestHealthLakeFaultsAndUnboundOperations(t *testing.T) {
+func TestHealthLakeFaults(t *testing.T) {
 	h := healthHarness(t)
 	expect(t, h.json1("healthlake", "CreateFHIRDatastore", map[string]any{}), 400, "ValidationException")
 	expect(t, h.json1("healthlake", "CreateFHIRDatastore", map[string]any{"DatastoreTypeVersion": "R5"}), 400, "ValidationException")
@@ -264,9 +265,6 @@ func TestHealthLakeFaultsAndUnboundOperations(t *testing.T) {
 		expect(t, h.json1("healthlake", "CreateFHIRDatastore", map[string]any{"DatastoreTypeVersion": "R4"}), 200, "")
 	}
 	expect(t, h.json1("healthlake", "CreateFHIRDatastore", map[string]any{"DatastoreTypeVersion": "R4"}), 400, "ValidationException")
-	for _, op := range []string{"StartFHIRImportJob", "DescribeFHIRImportJob", "ListFHIRImportJobs", "StartFHIRExportJob", "DescribeFHIRExportJob", "ListFHIRExportJobs"} {
-		expect(t, h.json1("healthlake", op, map[string]any{"DatastoreId": strings.Repeat("a", 32)}), 501, "UnknownOperationException")
-	}
 }
 
 func TestOmicsNumericIdentifiers(t *testing.T) {
@@ -425,7 +423,7 @@ func TestOmicsStoresLifecycle(t *testing.T) {
 	expect(t, created, 200, "")
 	id := str(created.body["id"])
 	arn := "arn:aws:omics:us-east-1:000000000000:sequenceStore/" + id
-	if len(id) != 10 || created.body["arn"] != arn || created.body["status"] != "CREATING" || created.body["eTagAlgorithmFamily"] != "MD5up" {
+	if len(id) != 10 || created.body["arn"] != arn || created.body["status"] != "ACTIVE" || created.body["eTagAlgorithmFamily"] != "MD5up" {
 		t.Fatalf("created %v", created.body)
 	}
 	if _, present := created.body["s3Access"]; present {
@@ -457,11 +455,11 @@ func TestOmicsStoresLifecycle(t *testing.T) {
 	if items := list.body["sequenceStores"].([]any); len(items) != 2 || items[0].(map[string]any)["id"] != id {
 		t.Fatalf("list %v", list.body)
 	}
-	byName := h.rest("omics", "POST", "/sequencestores", map[string]any{"filter": map[string]any{"name": "reads", "status": "CREATING"}})
+	byName := h.rest("omics", "POST", "/sequencestores", map[string]any{"filter": map[string]any{"name": "reads", "status": "ACTIVE"}})
 	if items := byName.body["sequenceStores"].([]any); len(items) != 1 {
 		t.Fatalf("filter %v", byName.body)
 	}
-	if items := h.rest("omics", "POST", "/sequencestores", map[string]any{"filter": map[string]any{"status": "ACTIVE"}}).body["sequenceStores"].([]any); len(items) != 0 {
+	if items := h.rest("omics", "POST", "/sequencestores", map[string]any{"filter": map[string]any{"status": "CREATING"}}).body["sequenceStores"].([]any); len(items) != 0 {
 		t.Fatalf("status filter %v", items)
 	}
 	expect(t, h.rest("omics", "POST", "/sequencestores", map[string]any{"filter": map[string]any{"createdAfter": "2026-01-01T00:00:00Z"}}), 400, "ValidationException")
@@ -505,7 +503,7 @@ func TestOmicsLimitsAndUnboundOperations(t *testing.T) {
 	expect(t, h.rest("omics", "POST", "/referencestore", map[string]any{"name": "r"}), 402, "ServiceQuotaExceededException")
 	expect(t, h.rest("omics", "GET", "/runGroup/123", nil), 404, "ResourceNotFoundException")
 	expect(t, h.rest("omics", "GET", "/runGroup/abc", nil), 400, "ValidationException")
-	for _, call := range []struct{ method, path string }{{"POST", "/workflow"}, {"POST", "/run"}, {"POST", "/annotationStore"}, {"POST", "/variantStore"}, {"POST", "/sequencestore/1234567890/importjob"}, {"POST", "/sequencestore/1234567890/readset/batch/delete"}} {
+	for _, call := range []struct{ method, path string }{{"POST", "/run/1234567890/cancel"}, {"GET", "/run/1234567890/task"}, {"POST", "/annotationStore"}, {"POST", "/variantStore"}, {"POST", "/sequencestore/1234567890/activationjob"}, {"POST", "/sequencestore/1234567890/upload"}} {
 		expect(t, h.rest("omics", call.method, call.path, map[string]any{}), 501, "UnknownOperationException")
 	}
 }

@@ -1,7 +1,7 @@
 """Store a local topology, publish and list application versions through the SDK across a restart.
 
 Run by hand against the built binary (dist/tenkacloud-simulator); no CI step runs it.
-Assessments stay refused: the simulator has no engine that estimates recovery times.
+The catalog fixture resiliencehub.json covers the assessments.
 The console panel is checked separately in a browser.
 """
 from datetime import datetime, timezone
@@ -48,9 +48,7 @@ def main():
             assert second_version['identifier'] == 2 and 'versionName' not in second_version, second_version
             refused('ResourceNotFoundException', lambda: other.client('resiliencehub').list_app_versions(appArn=arn), 404)
             refused('ResourceNotFoundException', lambda: team.client('resiliencehub', region='ap-northeast-1').list_app_versions(appArn=arn), 404)
-            for operation, arguments in {'start_app_assessment': dict(appArn=arn, appVersion='release', assessmentName='first'),
-                                         'list_app_assessments': dict(appArn=arn),
-                                         'import_resources_to_draft_app_version': dict(appArn=arn, sourceArns=[arn]),
+            for operation, arguments in {'import_resources_to_draft_app_version': dict(appArn=arn, sourceArns=[arn]),
                                          'list_app_version_resources': dict(appArn=arn, appVersion='release'),
                                          'describe_app_version': dict(appArn=arn, appVersion='release')}.items():
                 refused('UnknownOperationException', lambda: getattr(sdk, operation)(**arguments), 501)

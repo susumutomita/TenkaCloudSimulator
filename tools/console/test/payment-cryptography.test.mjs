@@ -140,6 +140,7 @@ async function panel() {
     if (name === 'react') return react;
     if (name === './payment-cryptography.mjs') return helpers;
     if (name === './i18n.jsx') return {useLocale: () => ({t: english => english})};
+    if (name === './selectable-table.jsx') return {__esModule: true, default: 'table'};
     assert.match(name, /^@cloudscape-design\/components\/[a-z-]+$/);
     return {__esModule: true, default: name.split('/').pop()};
   }, module, module.exports);
@@ -164,7 +165,7 @@ async function panel() {
   return {
     pending, take, settle, lists,
     async answer(operation, body) { const entry = take(operation); entry.answer(body); await settle(); return entry; },
-    async selectKey(arn) { find(render(), node => node.type === 'table' && node.props.selectionType)[0].props.onSelectionChange({detail: {selectedItems: [{arn}]}}); await settle(); },
+    async selectKey(arn) { find(render(), node => node.type === 'table' && node.props.rowName)[0].props.onSelectionChange({detail: {selectedItems: [{arn}]}}); await settle(); },
     async click(name) { const button = find(render(), node => node.type === 'button' && label(node) === name)[0]; assert.ok(button && !button.props.disabled, name); button.props.onClick(); await settle(); },
   };
 }

@@ -407,11 +407,13 @@ func TestServerlessRepositoryVersionStorageFaults(t *testing.T) {
 	}
 }
 
-func TestServerlessRepositoryUnboundOperationsStay501(t *testing.T) {
+// The hand-off that deploys is tested with the local CloudFormation in
+// internal/aws/serverlessrepo_handoff_test.go; here nothing serves it.
+func TestServerlessRepositoryHandsNothingOverWithoutLocalCloudFormation(t *testing.T) {
 	h := sarHarness(t)
 	expect(t, h.rest("serverlessrepo", "POST", sarPath("/changesets"), map[string]any{"stackName": "s"}), 501, "UnknownOperationException")
-	expect(t, h.rest("serverlessrepo", "POST", sarPath("/templates"), map[string]any{}), 501, "UnknownOperationException")
-	expect(t, h.rest("serverlessrepo", "GET", sarPath("/templates/t"), nil), 501, "UnknownOperationException")
+	expect(t, h.rest("serverlessrepo", "POST", sarPath("/templates"), map[string]any{}), 400, "BadRequestException")
+	expect(t, h.rest("serverlessrepo", "GET", sarPath("/templates/t"), nil), 404, "NotFoundException")
 }
 
 func TestServerlessRepositoryStoredVersionRowsAreValidatedOnRead(t *testing.T) {

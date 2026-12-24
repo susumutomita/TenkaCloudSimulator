@@ -61,15 +61,6 @@ type A2IAnswer struct {
 	AnswerContent json.RawMessage `json:"answerContent"`
 }
 
-// A2IControlError is a refusal of the operator completion control; Status is
-// the HTTP status the control endpoint answers with.
-type A2IControlError struct {
-	Status  int
-	Message string
-}
-
-func (e *A2IControlError) Error() string { return e.Message }
-
 // A2ICompletion reports a completed human loop.
 type A2ICompletion struct {
 	HumanLoopName   string `json:"HumanLoopName"`
@@ -407,27 +398,24 @@ func a2iList(q *request) (map[string]any, error) {
 // the server exposes it to the operator only.
 func (e *Engine) A2ICompleteHumanLoop(ctx context.Context, region, name string, answers []A2IAnswer) (A2ICompletion, error) {
 	var done A2ICompletion
-	refuse := func(status int, format string, args ...any) error {
-		return &A2IControlError{Status: status, Message: fmt.Sprintf(format, args...)}
-	}
 	if !slices.Contains(e.cfg.Regions, region) {
-		return done, refuse(http.StatusBadRequest, "Region %q is not served.", region)
+		return done, controlRefusal(http.StatusBadRequest, "Region %q is not served.", region)
 	}
 	if len(name) > 63 || !a2iLoopName.MatchString(name) {
-		return done, refuse(http.StatusBadRequest, "humanLoopName must be a human loop name.")
+		return done, controlRefusal(http.StatusBadRequest, "humanLoopName must be a human loop name.")
 	}
 	if e.cfg.A2IOutput == nil {
-		return done, refuse(http.StatusServiceUnavailable, "The local S3 output bridge of Augmented AI is not configured.")
+		return done, controlRefusal(http.StatusServiceUnavailable, "The local S3 output bridge of Augmented AI is not configured.")
 	}
 	for i, a := range answers {
 		if a.WorkerID == "" {
 			answers[i].WorkerID = fmt.Sprintf("synthetic-reviewer-%d", i+1)
 		} else if len(a.WorkerID) > 256 || strings.IndexFunc(a.WorkerID, unicode.IsControl) >= 0 {
-			return done, refuse(http.StatusBadRequest, "workerId must be at most 256 characters without control characters.")
+			return done, controlRefusal(http.StatusBadRequest, "workerId must be at most 256 characters without control characters.")
 		}
 		var object map[string]any
 		if len(a.AnswerContent) > a2iMaxAnswerBytes || json.Unmarshal(a.AnswerContent, &object) != nil || object == nil {
-			return done, refuse(http.StatusBadRequest, "Each answerContent must be a JSON object of at most 1 MiB.")
+			return done, controlRefusal(http.StatusBadRequest, "Each answerContent must be a JSON object of at most 1 MiB.")
 		}
 	}
 	q := &request{e: e, region: region, ctx: ctx}
@@ -440,27 +428,27 @@ func (e *Engine) A2ICompleteHumanLoop(ctx context.Context, region, name string, 
 	if err != nil {
 		var f *fault
 		if errors.As(err, &f) {
-			return done, refuse(http.StatusNotFound, "%s", f.message)
+			return done, controlRefusal(http.StatusNotFound, "%s", f.message)
 		}
 		return done, err
 	}
 	if l.Status != "InProgress" {
-		return done, refuse(http.StatusConflict, "Human loop %s is %s, not InProgress.", name, l.Status)
+		return done, controlRefusal(http.StatusConflict, "Human loop %s is %s, not InProgress.", name, l.Status)
 	}
 	flow, problem, err := q.a2iLoadFlow(tx, l.Flow)
 	if err != nil {
 		return done, err
 	}
 	if problem != "" {
-		return done, refuse(http.StatusConflict, "%s", problem)
+		return done, controlRefusal(http.StatusConflict, "%s", problem)
 	}
 	if int64(len(answers)) != flow.TaskCount {
-		return done, refuse(http.StatusBadRequest, "The flow definition's TaskCount is %d; supply exactly that many answers.", flow.TaskCount)
+		return done, controlRefusal(http.StatusBadRequest, "The flow definition's TaskCount is %d; supply exactly that many answers.", flow.TaskCount)
 	}
 	created := time.UnixMilli(l.Created).UTC()
 	key := strings.TrimPrefix(flow.Prefix+"/", "/") + flow.Name + "/" + created.Format("2006/01/02/15/04/05") + "/" + l.Name + "/output.json"
 	if len(key) > 1024 {
-		return done, refuse(http.StatusConflict, "The output key would exceed 1024 bytes.")
+		return done, controlRefusal(http.StatusConflict, "The output key would exceed 1024 bytes.")
 	}
 	submitted := e.cfg.Now().UTC().Format("2006-01-02T15:04:05.000Z")
 	human := make([]any, 0, len(answers))
@@ -472,7 +460,7 @@ func (e *Engine) A2ICompleteHumanLoop(ctx context.Context, region, name string, 
 	err = e.cfg.A2IOutput(ctx, tx, A2IOutput{Region: region, Role: flow.Role, Bucket: flow.Bucket, Key: key, Data: document})
 	var p *A2IProblem
 	if errors.As(err, &p) {
-		return done, refuse(http.StatusConflict, "%s", p.Message)
+		return done, controlRefusal(http.StatusConflict, "%s", p.Message)
 	}
 	if err != nil {
 		return done, err

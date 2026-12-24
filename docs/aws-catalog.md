@@ -16,9 +16,9 @@ two additional native HTTP operations. [Media scope](kinesis-video-media.md)
 
 ## Services
 
-The catalog serves 175 services. The [generated service table](aws-catalog-services.md)
-lists each service's Issues, protocol, implemented operations and bounds; it is
-checked against the reviewed specifications by `go test ./internal/aws/catalog`.
+The [generated service table](aws-catalog-services.md) lists each catalog
+service's Issues, protocol, implemented operations and bounds; `make
+structure-go` checks it against the reviewed specifications.
 The capability document lists the same services under `services.catalog`,
 including every implemented operation, the number of official operations, the
 model source hash and the bounds.
@@ -26,8 +26,8 @@ model source hash and the bounds.
 [AWS CodeStar Notifications](aws-codestar-notifications.md) uses a dedicated REST JSON implementation backed by the native CodeCommit, SNS and SQS stores.
 
 AWS Batch stores configuration such as compute environments, job queues,
-scheduling policies and job definition revisions. Job submission, scheduling
-and execution are outside its scope. [AWS Batch scope (#105)](https://github.com/susumutomita/TenkaCloudSimulator/issues/105).
+scheduling policies and job definition revisions, and runs the jobs whose
+container is a Python command. [Which jobs run](aws-batch.md)
 
 AWS Organizations manages the team’s local organization tree and member identities, with scoped SCP evaluation for enrolled participants. [Organizations operations and constraints](aws-organizations.md)
 
@@ -39,9 +39,10 @@ remain unimplemented rather than approximated. The generated
 catalog serves; every other official operation of a listed service answers
 HTTP 501 `UnknownOperationException`, and a service that is not listed is not
 served by the catalog (Cognito user pools have a separate
-[native implementation](design/cognito-user-pools.md)). Amazon Comprehend Medical serves only its
-analysis job lifecycle, with every job FAILED because no analysis engine exists
-([job lifecycle](aws-comprehend-medical.md)).
+[native implementation](design/cognito-user-pools.md)). Amazon Comprehend Medical finds only
+protected health information that has a written form, with the simulator's own
+rules; its other analysis jobs are FAILED because no clinical model exists
+([rules and job lifecycle](aws-comprehend-medical.md)).
 Amazon RDS, Amazon ElastiCache, Amazon Redshift, Amazon EC2 Auto Scaling and
 AWS Elastic Beanstalk are served over the Query protocol. Services that use the
 EC2 or REST-XML protocols are not served by the catalog yet.
@@ -52,15 +53,20 @@ Aurora, Neptune and DocumentDB are managed through the RDS API, and the boto3
 and records: DB subnet groups, DB cluster parameter groups, DB parameter groups
 (Aurora and Neptune; DocumentDB has none), DB instances, DB clusters and manual
 DB cluster snapshots, tags and, for the `rds` client, option groups for
-non-Aurora engines. Aurora ([limits](aws-catalog-services.md)), DocumentDB
+non-Aurora engines and manual DB snapshots. Aurora
+([limits](aws-catalog-services.md)), DocumentDB
 ([lifecycle](aws-documentdb.md)) and Neptune ([lifecycle](aws-neptune.md))
-clusters and instances become available on the simulator clock; records of the
-other engines stay in the `creating` state. No database, endpoint, address or
+clusters and instances become available on the simulator clock; an instance of
+another engine is `creating`, `stopped` or `starting` and never available
+([states and DB snapshots](aws-rds.md)). No database, endpoint, address or
 port exists, and no password is ever stored (a password, secret or port member
-is refused with `InvalidParameterValue`). The `neptune` client can use 26 of the
-29 bound operations and the `docdb` client 23, since neither model has option
-groups and DocumentDB has no DB parameter groups. Reboot, failover, restore,
-replica, backtrack, switchover and data plane operations return 501
+is refused with `InvalidParameterValue`). The `neptune` client can use 29 of the
+39 bound operations and the `docdb` client 26, since neither model has option
+groups, DB snapshots, StopDBInstance or StartDBInstance and DocumentDB has no DB
+parameter groups. A DB cluster snapshot
+is copied and restored only for [Aurora](aws-aurora.md), whose snapshots hold
+the SQL data. Failover, point-in-time restore, replica, backtrack, switchover and
+data plane operations return 501
 `UnknownOperationException`, the RDS refusals apply (a non-empty `Filters`,
 subnet group names that do not start with a letter), and parameter group
 families such as `aurora-mysql8.0`, `neptune1.3` and `docdb5.0` are stored
@@ -190,11 +196,15 @@ extra tag filters and other resource types remain outside this slice. [AWS suppo
 
 ## Routing and authorization
 
-- JSON protocols are routed by the official `X-Amz-Target` prefix.
+- JSON protocols are routed by the official `X-Amz-Target` prefix. CloudTrail
+  and CodeConnections have a prefix with a namespace. The AWS CLI and boto3 send
+  it in full, the SDKs for JavaScript and Go only its last part. Both work.
 - REST-JSON and Query protocols are routed by the SigV4 credential-scope
   service. Unsigned first-party console and API-reference requests use
-  `X-Simulator-Service` instead. Signatures are never verified; use dummy
-  `TCSIM` credentials. The catalog claims a Query form POST only when that
+  `X-Simulator-Service` instead. The catalog does not verify signatures; use
+  dummy `TCSIM` credentials and the access token. Only a CloudTrail
+  `LookupEvents` request can [identify its caller by its
+  signature](aws-cloudtrail.md#console-and-checks). The catalog claims a Query form POST only when that
   service is a catalog Query service (`rds`, `elasticache`, `redshift`,
   `autoscaling`, `elasticbeanstalk`), so IAM, STS, SNS, Elastic Load Balancing,
   CloudFormation and EC2 requests keep their native handlers. Auto Scaling Plans
@@ -247,6 +257,14 @@ Requests are limited to 256 KiB, stored resource descriptions to 64 KiB, all
 catalog metadata to 32 MiB, tags to 50 per resource and client tokens to 10,000
 retained for 24 hours. Each specification also bounds resources per kind and
 region (for example 25 Amplify apps). These are local limits, not AWS quotas.
+
+An update that changes the name of a resource also changes the name by which
+later requests find it, and frees the old one. A kind that refuses a second
+resource of the same name refuses an update to a used name in the same way, with
+the conflict error that the update documents. Where it documents none, the answer
+is a choice of the simulator: `InvalidResourceStateFault` for the DMS modify
+operations and `InvalidParameterException` for Connect `UpdateQuickConnectName`
+and WorkMail `UpdateMobileDeviceAccessRule`.
 
 ### MSK custom configurations
 
@@ -443,7 +461,7 @@ sends the query parameter, which the entry fills in.
   produced by botocore's own Query serializer
   (`test/fixtures/catalog-query/generate.py`); the Go decoder and the console request
   builder are both checked against them.
-- `formal/CatalogResourceLifecycle.tla` checks bounded store invariants with 12
+- `formal/CatalogResourceLifecycle.tla` checks bounded store invariants with 14
   mutation controls, and `formal/CatalogConsoleEpoch.tla` checks view epochs,
   single writes and failure visibility with 5. They do not prove the Go or
   JavaScript implementation.
@@ -458,7 +476,9 @@ verified.
    `CATALOG_WRITE_SELECTION=1 go test ./internal/aws/catalog -run TestSelection`.
 2. Run `python tools/awsmodels/extract.py` with the pinned botocore from
    `scripts/requirements-test.txt`.
-3. Regenerate the reference with
-   `CATALOG_WRITE_DOCS=1 go test ./internal/aws/catalog -run TestServedReference`.
+3. Build the simulator and write the service table with
+   `dist/tenkacloud-simulator --print-aws-catalog-services > docs/aws-catalog-services.md`.
+   `make structure-go` compares the two. The API reference needs no step: the
+   simulator renders `/_simulator/docs/catalog/` from the running engine.
 4. Add native tests and SDK evidence, list the new files in the formal source
    scope and applicability record, and document the bounds here.

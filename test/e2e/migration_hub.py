@@ -83,7 +83,7 @@ def main():
                 page.get_by_label('Progress percent',exact=True).fill('45')
                 page.get_by_role('button',name='Report task progress',exact=True).click()
                 expect(page.get_by_role('cell',name='45',exact=True)).to_be_visible()
-                choose(page,'Imported server','ledger.example')
+                choose(page,'Discovered server','ledger.example')
                 page.get_by_role('button',name='Associate server',exact=True).click()
                 expect(page.get_by_role('button',name='Remove server association',exact=True)).to_be_visible()
                 assert mgh.list_migration_tasks(ResourceName=server)['MigrationTaskSummaryList'][0]['ProgressPercent']==45

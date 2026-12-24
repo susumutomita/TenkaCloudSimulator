@@ -2,9 +2,13 @@
 
 This is a bounded local EC2 network configuration operation, not a packet path.
 Each **native** route table can contain up to 16 explicitly saved IPv4
-routes, optionally including a default route. Every route targets the
-**native internet gateway currently attached to the table's native VPC**
-in the same local region. A non-default route lets you describe a narrow
+routes, optionally including a default route. This page describes the routes
+that target the **native internet gateway currently attached to the table's
+native VPC** in the same local region. A `GatewayId` can also name a
+[virtual private gateway](aws-vpn.md#routes-in-a-vpc-route-table), and
+`TransitGatewayId` a [transit gateway](aws-transit-gateway.md#routes) and `VpcEndpointId`
+a [firewall endpoint](#routes-to-a-firewall-endpoint); these routes share the 16
+and have their own rules. A non-default route lets you describe a narrow
 outside-VPC destination without adding a catch-all route. New EC2-owned VPCs
 also have a main table, and each of their tables includes a read-only `local`
 route for the VPC CIDR. That row does not consume an explicit route slot.
@@ -49,13 +53,30 @@ and does not perform longest-prefix forwarding. Existing saved IPv4 default
 routes keep the same durable identity and work without migration.
 
 [ReplaceRoute][replace], IPv6/prefix-list destinations,
-other targets, gateway/main route-table associations and propagation are
-outside this slice. There is no alternate eligible gateway in this slice to
-replace a saved target with. It does not make a NIC, assign public addresses,
+other targets and main route-table associations are
+outside this slice. It does not make a NIC, assign public addresses,
 forward packets, or validate internet connectivity. Do not downgrade a
 database containing a saved native route to an older binary that treats those
 records as invalid. See [EC2 error codes][errors] for names; these are the
 simulator's bounded refusal rules, not full AWS compatibility.
+
+### Routes to a firewall endpoint
+
+`CreateRoute` with `VpcEndpointId` sends a destination to an
+endpoint of [AWS Network Firewall](aws-network-firewall.md#filter-requests-to-a-load-balancer).
+The ID must be one that DescribeFirewall returns for a firewall of the same VPC,
+otherwise the answer is `InvalidVpcEndpointId.NotFound`. The destination is outside the VPC, or exactly
+the CIDR block of [one of its subnets][local-ranges]. DescribeRouteTables returns
+the endpoint as `gatewayId`, and the route is `blackhole` once the endpoint is gone.
+
+`AssociateRouteTable` with `GatewayId` instead of `SubnetId` gives an attached
+internet gateway a [route table of its own][gateway-tables] for the traffic that
+enters the VPC. It needs the action on the route table and on
+`arn:aws:ec2:<region>:000000000000:internet-gateway/<id>`. Such a table takes only
+routes from subnets of the VPC to firewall endpoints, and no route propagation.
+A gateway has at most one such table, and `ReplaceRouteTableAssociation` refuses
+its association. Disassociate the table before you detach the gateway or delete
+the table.
 
 ## Console, read-only reference, and local acceptance
 
@@ -96,5 +117,6 @@ rather than expecting a complete AWS console clone.
 [iam]: https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonec2.html
 [errors]: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/errors-overview.html
 [local-ranges]: https://docs.aws.amazon.com/vpc/latest/userguide/subnet-route-tables.html
+[gateway-tables]: https://docs.aws.amazon.com/vpc/latest/userguide/gateway-route-tables.html
 [quotas]: https://docs.aws.amazon.com/vpc/latest/userguide/amazon-vpc-limits.html#vpc-limits-route-tables
 [workflow]: https://docs.aws.amazon.com/vpc/latest/userguide/WorkWithRouteTables.html#AddRemoveRoutes

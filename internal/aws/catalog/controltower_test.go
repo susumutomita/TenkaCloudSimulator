@@ -301,9 +301,7 @@ func TestControlCatalogListsAndGetsOperatorControls(t *testing.T) {
 		expect(t, cc("/list-controls", map[string]any{}), 403, "AccessDeniedException")
 		delete(h.policy.deny, deny)
 	}
-	for _, path := range []string{"/common-controls", "/domains", "/objectives", "/list-control-mappings"} {
-		expect(t, cc(path, map[string]any{}), 501, "UnknownOperationException")
-	}
+	expect(t, cc("/list-control-mappings", map[string]any{}), 501, "UnknownOperationException")
 }
 
 func TestControlTowerEnabledControlLifecycleOverHTTP(t *testing.T) {
@@ -399,7 +397,7 @@ func TestControlTowerEnabledControlLifecycleOverHTTP(t *testing.T) {
 	expect(t, f.ct("disable-control", map[string]any{"enabledControlIdentifier": arn}), 200, "")
 	expect(t, f.ct("disable-control", map[string]any{"enabledControlIdentifier": arn}), 404, "ResourceNotFoundException")
 	// Operations not bound stay 501.
-	for _, p := range []string{"/reset-enabled-control", "/create-landingzone", "/list-landingzones", "/enable-baseline", "/list-baselines", "/get-landingzone"} {
+	for _, p := range []string{"/reset-enabled-control", "/reset-landingzone"} {
 		expect(t, f.ctIn("us-east-1", "controltower", "POST", p, map[string]any{}), 501, "UnknownOperationException")
 	}
 }

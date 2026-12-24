@@ -1,7 +1,7 @@
 """Operator-supplied synthetic Trusted Advisor data for the end-to-end runs.
 
-The simulator has no checks or recommendations of its own. These are fixture
-data, not AWS findings.
+These are fixture data, not AWS findings. The checks the simulator evaluates
+over its own resources follow them in every list.
 """
 from contextlib import contextmanager
 import json

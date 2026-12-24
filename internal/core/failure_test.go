@@ -1,6 +1,7 @@
 package core
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -64,6 +65,38 @@ func TestCorruptAndUnversionedStateRejected(t *testing.T) {
 		t.Fatal("unversioned existing tables accepted")
 	}
 }
+func TestStateFileWithViewIsRefusedUnchanged(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.db")
+	s, err := New(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Only a startup that creates this table meets the view.
+	if _, err = s.db.Exec("CREATE VIEW aws_example AS SELECT 1 AS foreign_object"); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if s, err = New(path); err == nil || !strings.Contains(err.Error(), `"aws_example"`) {
+		t.Fatalf("a state file with a view was opened: %v %v", s, err)
+	}
+	db, err := sql.Open("sqlite3", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.Exec("DROP VIEW aws_example"); err != nil {
+		t.Fatalf("the refused state file is still held open: %v", err)
+	}
+	if s, err = New(path); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDatabaseFaultsRollbackMutations(t *testing.T) {
 	s := testStore(t)
 	if err := s.Create("stable", "region"); err != nil {

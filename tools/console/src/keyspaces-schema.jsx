@@ -8,6 +8,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {addColumnInput, collectPages, nextFeedback, columnRows, formatTime, parseBody, reloadAfterColumn, selectionLoader, targetFor, validName, writableTable} from './keyspaces-schema.mjs';
 
@@ -77,8 +78,9 @@ export default function KeyspacesSchema({region,request,onPending}) {
     <SpaceBetween size="m">
       <Alert type="info">{t('Schema and settings only: the simulator has no CQL endpoint, so no rows can be read or written.','スキーマと設定のみを扱います。シミュレーターには CQL エンドポイントがなく、行の読み書きはできません。')}</Alert>
       {failure(keyspaces)}{truncated(keyspaces)}
-      <Table variant="embedded" loading={keyspaces.loading} loadingText={t('Loading','読み込み中')} items={keyspaceItems} trackBy="keyspaceName"
-        selectionType="single" selectedItems={keyspaceItems.filter(k=>k.keyspaceName===keyspace)} onSelectionChange={({detail})=>chooseKeyspace(detail.selectedItems[0]?.keyspaceName||'')}
+      <SelectableTable label={t('Keyspaces','キースペース')} rowName={k => k.keyspaceName}
+        variant="embedded" loading={keyspaces.loading} loadingText={t('Loading','読み込み中')} items={keyspaceItems} trackBy="keyspaceName"
+        selectedItems={keyspaceItems.filter(k=>k.keyspaceName===keyspace)} onSelectionChange={({detail})=>chooseKeyspace(detail.selectedItems[0]?.keyspaceName||'')}
         header={<Header counter={'('+keyspaceItems.length+')'} actions={<Button iconName="refresh" disabled={busy||keyspaces.loading} onClick={()=>{chooseKeyspace('');loadKeyspaces('all');}}>{t('Refresh','更新')}</Button>}>{t('Keyspaces','キースペース')}</Header>}
         empty={<Box textAlign="center">{t('No keyspaces','キースペースがありません')}</Box>}
         columnDefinitions={[{id:'name',header:t('Name','名前'),cell:k=>k.keyspaceName,minWidth:160},{id:'replication',header:t('Replication','レプリケーション'),cell:k=>k.replicationStrategy,minWidth:160},
@@ -91,8 +93,9 @@ export default function KeyspacesSchema({region,request,onPending}) {
       {feedback.keyspace&&<Alert type={feedback.keyspace.type}>{feedback.keyspace.message}</Alert>}
       {keyspace&&<>
         {failure(tables)}{truncated(tables)}
-        <Table variant="embedded" loading={tables.loading} loadingText={t('Loading','読み込み中')} items={tableItems} trackBy="tableName"
-          selectionType="single" selectedItems={tableItems.filter(i=>i.tableName===table)} onSelectionChange={({detail})=>chooseTable(detail.selectedItems[0]?.tableName||'')}
+        <SelectableTable label={t('Tables of ','テーブル: ') + keyspace} rowName={i => i.tableName}
+          variant="embedded" loading={tables.loading} loadingText={t('Loading','読み込み中')} items={tableItems} trackBy="tableName"
+          selectedItems={tableItems.filter(i=>i.tableName===table)} onSelectionChange={({detail})=>chooseTable(detail.selectedItems[0]?.tableName||'')}
           header={<Header counter={'('+tableItems.length+')'}>{t('Tables of ','テーブル: ')}{keyspace}</Header>}
           empty={<Box textAlign="center">{t('No tables','テーブルがありません')}</Box>}
           columnDefinitions={[{id:'name',header:t('Name','名前'),cell:i=>i.tableName,minWidth:160},{id:'arn',header:'ARN',cell:i=>i.resourceArn,minWidth:320}]}/>
@@ -110,8 +113,9 @@ export default function KeyspacesSchema({region,request,onPending}) {
         </SpaceBetween>}
         {feedback.column&&<Alert type={feedback.column.type}>{feedback.column.message}</Alert>}
         {failure(types)}{truncated(types)}
-        <Table variant="embedded" loading={types.loading} loadingText={t('Loading','読み込み中')} items={typeItems} trackBy="typeName"
-          selectionType="single" selectedItems={typeItems.filter(i=>i.typeName===type)} onSelectionChange={({detail})=>chooseType(detail.selectedItems[0]?.typeName||'')}
+        <SelectableTable label={t('User-defined types of ','ユーザー定義型: ') + keyspace} rowName={i => i.typeName}
+          variant="embedded" loading={types.loading} loadingText={t('Loading','読み込み中')} items={typeItems} trackBy="typeName"
+          selectedItems={typeItems.filter(i=>i.typeName===type)} onSelectionChange={({detail})=>chooseType(detail.selectedItems[0]?.typeName||'')}
           header={<Header counter={'('+typeItems.length+')'}>{t('User-defined types of ','ユーザー定義型: ')}{keyspace}</Header>}
           empty={<Box textAlign="center">{t('No user-defined types','ユーザー定義型がありません')}</Box>}
           columnDefinitions={[{id:'name',header:t('Name','名前'),cell:i=>i.typeName,minWidth:200}]}/>

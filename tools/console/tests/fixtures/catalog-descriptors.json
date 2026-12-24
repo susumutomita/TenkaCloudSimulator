@@ -820,7 +820,8 @@
       }
      ],
      "lookup": "resourceArn",
-     "lookupKey": "arn"
+     "lookupKey": "arn",
+     "tagsKey": "tags"
     },
     "tag": {
      "name": "TagResource",
@@ -1126,6 +1127,7 @@
     88
    ],
    "operations": [
+    "ConnectAppAuthorization",
     "CreateAppAuthorization",
     "CreateAppBundle",
     "CreateIngestion",
@@ -1143,6 +1145,8 @@
     "ListIngestionDestinations",
     "ListIngestions",
     "ListTagsForResource",
+    "StartIngestion",
+    "StopIngestion",
     "TagResource",
     "UntagResource",
     "UpdateAppAuthorization",
@@ -1419,9 +1423,9 @@
        "parent": "appBundleIdentifier"
       },
       "update": {
-       "name": "UpdateAppAuthorization",
-       "method": "PATCH",
-       "uri": "/appbundles/{appBundleIdentifier}/appauthorizations/{appAuthorizationIdentifier}",
+       "name": "ConnectAppAuthorization",
+       "method": "POST",
+       "uri": "/appbundles/{appBundleIdentifier}/appauthorizations/{appAuthorizationIdentifier}/connect",
        "members": [
         {
          "name": "appAuthorizationIdentifier",
@@ -1444,23 +1448,15 @@
          "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
         },
         {
-         "name": "credential",
+         "name": "authRequest",
          "type": "structure",
-         "shape": "Credential"
-        },
-        {
-         "name": "tenant",
-         "type": "structure",
-         "shape": "Tenant"
+         "shape": "AuthRequest"
         }
        ],
-       "wrapper": "appAuthorization",
+       "wrapper": "appAuthorizationSummary",
        "lookup": "appAuthorizationIdentifier",
        "lookupKey": "name",
-       "parent": "appBundleIdentifier",
-       "editable": [
-        "tenant"
-       ]
+       "parent": "appBundleIdentifier"
       }
      }
     },
@@ -1618,6 +1614,36 @@
         }
        ],
        "wrapper": "ingestion",
+       "lookup": "ingestionIdentifier",
+       "lookupKey": "name",
+       "parent": "appBundleIdentifier"
+      },
+      "update": {
+       "name": "StopIngestion",
+       "method": "POST",
+       "uri": "/appbundles/{appBundleIdentifier}/ingestions/{ingestionIdentifier}/stop",
+       "members": [
+        {
+         "name": "appBundleIdentifier",
+         "location": "uri",
+         "locationName": "appBundleIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        },
+        {
+         "name": "ingestionIdentifier",
+         "location": "uri",
+         "locationName": "ingestionIdentifier",
+         "type": "string",
+         "required": true,
+         "min": 1,
+         "max": 1011,
+         "pattern": "arn:.+$|^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+        }
+       ],
        "lookup": "ingestionIdentifier",
        "lookupKey": "name",
        "parent": "appBundleIdentifier"
@@ -1883,7 +1909,8 @@
       }
      ],
      "lookup": "resourceArn",
-     "lookupKey": "arn"
+     "lookupKey": "arn",
+     "tagsKey": "tags"
     },
     "tag": {
      "name": "TagResource",
@@ -1944,10 +1971,11 @@
     }
    },
    "bounds": [
-    "App bundles, app authorizations, ingestions and ingestion destinations are configuration metadata. No SaaS application, Amazon S3 bucket or Amazon Data Firehose stream is contacted, no audit log is collected or delivered, and destination bucket and stream names are not resolved.",
-    "An app authorization stays in PendingConnect: ConnectAppAuthorization, which would exchange OAuth2 codes or validate keys against the application, is not implemented. Credentials are checked against authType and then discarded; they are not stored in the resource and never returned, but the idempotency record keeps an unsalted SHA-256 of the whole create request, credentials included. UpdateAppAuthorization sets the status back to PendingConnect as documented. The OAuth2 authUrl and the persona are not reported.",
-    "Ingestions stay disabled and an ingestion destination reports no status: StartIngestion, StopIngestion, StartUserAccessTasks and BatchGetUserAccessTasks are not implemented and return UnknownOperationException with HTTP 501. An ingestion needs no matching app authorization to be created.",
-    "The app name must be one of the values the official documentation lists. The simulator limits one account to the published quotas of one app bundle, 50 app authorizations and 50 ingestions per Region (counted across bundles) and 5 ingestion destinations per ingestion, and does not restrict Regions. Deleting an app bundle needs every authorization and ingestion deleted first, deleting an authorization, or moving it to another tenant identifier, needs every ingestion of the same app and tenant deleted first, and deleting an ingestion needs its destinations deleted first; the refusals of DeleteAppAuthorization, of UpdateAppAuthorization (a tenant change) and of DeleteIngestion are ValidationException because those official operations model no ConflictException, while DeleteAppBundle returns ConflictException. Creating a child and listing children are authorized against the parent ARNs, and reads, updates and deletes against the ancestors and the resource, so a deny on any of them wins.",
+    "No SaaS application is contacted. The tenants an app authorization can connect to, and their audit records, come only from a JSON file the operator names with --appfabric-tenants-file; every record in it is operator-supplied synthetic data, not data of a real application. The file is validated whole at start-up, is read once and cannot be changed while the process runs. Without it no app authorization can be connected and no ingestion can be started.",
+    "ConnectAppAuthorization sets Connected when the operator declared the app and tenant identifier of the authorization, and otherwise refuses with ValidationException and changes nothing. It validates no credential. It performs no OAuth2 exchange: an oauth2 authorization, and the member authRequest, are refused. ConnectionValidationFailed and TokenAutoRotationFailed never occur. Credentials are checked against authType and then discarded; they are not stored in the resource and never returned, but the idempotency record keeps an unsalted SHA-256 of the whole create request, credentials included. UpdateAppAuthorization sets the status back to PendingConnect as documented. The OAuth2 authUrl and the persona are not reported.",
+    "StartIngestion needs a Connected app authorization of the same app and tenant in the bundle (otherwise ConflictException, the simulator's rule) and delivers the declared audit records in the same request: one JSON list per destination, written to the local Amazon S3 bucket of the Region as \u003cprefix\u003e/appfabric/\u003capp\u003e/\u003cingestion ID\u003e/\u003cdestination ID\u003e/\u003cdigest of the records\u003e.json, a layout of the simulator. The destination then reads Active, or Failed with a statusReason when the bucket is missing or refuses the object, when it is a Firehose stream, or when it asks for OCSF or Parquet: only the raw schema in JSON is delivered, because the simulator has no OCSF mapping (the AppFabric guide gives none) and writes no Parquet. A destination created or changed while the ingestion is enabled receives the records at once; until a delivery was attempted no status is reported. Starting an enabled ingestion repeats the delivery and rewrites the same object. Nothing is collected in the background. StopIngestion disables the ingestion and leaves delivered objects in place.",
+    "Delivery needs no Amazon S3 permission of the caller, because AppFabric writes with its service-linked role AWSServiceRoleForAppFabric; the simulator does not create that role and evaluates no bucket policy for it. StartUserAccessTasks and BatchGetUserAccessTasks are not implemented and return UnknownOperationException with HTTP 501. An ingestion needs no matching app authorization to be created.",
+    "The app name must be one of the values the official documentation lists. The simulator limits one account to the published quotas of one app bundle, 50 app authorizations and 50 ingestions per Region (counted across bundles) and 5 ingestion destinations per ingestion, and does not restrict Regions. Deleting an app bundle needs every authorization and ingestion deleted first, deleting an authorization, or moving it to another tenant identifier, needs every ingestion of the same app and tenant deleted first, and deleting an ingestion needs it stopped and its destinations deleted first; the refusals of DeleteAppAuthorization, of UpdateAppAuthorization (a tenant change) and of DeleteIngestion are ValidationException because those official operations model no ConflictException, while DeleteAppBundle returns ConflictException. Creating a child and listing children are authorized against the parent ARNs, and reads, updates, connects, starts, stops and deletes against the ancestors and the resource, so a deny on any of them wins.",
     "Customer managed keys must be given as key ARNs; no encryption is performed."
    ],
    "source": {
@@ -1989,6 +2017,21 @@
       {
        "name": "schema",
        "shape": "Schema",
+       "required": true
+      }
+     ]
+    },
+    "AuthRequest": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "code",
+       "shape": "SensitiveString2048",
+       "required": true
+      },
+      {
+       "name": "redirectUri",
+       "shape": "RedirectUri",
        "required": true
       }
      ]
@@ -2072,6 +2115,11 @@
       }
      ],
      "union": true
+    },
+    "RedirectUri": {
+     "type": "string",
+     "min": 0,
+     "max": 1024
     },
     "S3Bucket": {
      "type": "structure",
@@ -2410,7 +2458,8 @@
       }
      ],
      "lookup": "resourceArn",
-     "lookupKey": "arn"
+     "lookupKey": "arn",
+     "tagsKey": "tags"
     },
     "tag": {
      "name": "TagResource",
@@ -7214,7 +7263,8 @@
       }
      ],
      "lookup": "ResourceArn",
-     "lookupKey": "arn"
+     "lookupKey": "arn",
+     "tagsKey": "TagList"
     },
     "tag": {
      "name": "TagResource",
@@ -7795,7 +7845,8 @@
       }
      ],
      "lookup": "ResourceArn",
-     "lookupKey": "arn"
+     "lookupKey": "arn",
+     "tagsKey": "Tags"
     },
     "tag": {
      "name": "TagResource",
@@ -8150,11 +8201,14 @@
    ],
    "operations": [
     "AddTagsToResource",
+    "CopyDBClusterSnapshot",
+    "CopyDBSnapshot",
     "CreateDBCluster",
     "CreateDBClusterParameterGroup",
     "CreateDBClusterSnapshot",
     "CreateDBInstance",
     "CreateDBParameterGroup",
+    "CreateDBSnapshot",
     "CreateDBSubnetGroup",
     "CreateOptionGroup",
     "DeleteDBCluster",
@@ -8162,6 +8216,7 @@
     "DeleteDBClusterSnapshot",
     "DeleteDBInstance",
     "DeleteDBParameterGroup",
+    "DeleteDBSnapshot",
     "DeleteDBSubnetGroup",
     "DeleteOptionGroup",
     "DescribeDBClusterParameterGroups",
@@ -8169,15 +8224,21 @@
     "DescribeDBClusters",
     "DescribeDBInstances",
     "DescribeDBParameterGroups",
+    "DescribeDBSnapshots",
     "DescribeDBSubnetGroups",
     "DescribeOptionGroups",
     "ListTagsForResource",
     "ModifyDBCluster",
     "ModifyDBInstance",
     "ModifyDBSubnetGroup",
+    "RebootDBInstance",
     "RemoveTagsFromResource",
+    "RestoreDBClusterFromSnapshot",
+    "RestoreDBInstanceFromDBSnapshot",
     "StartDBCluster",
-    "StopDBCluster"
+    "StartDBInstance",
+    "StopDBCluster",
+    "StopDBInstance"
    ],
    "officialOperations": 163,
    "resources": [
@@ -9669,6 +9730,188 @@
      }
     },
     {
+     "kind": "dbSnapshot",
+     "arnMember": "DBSnapshotArn",
+     "nameMember": "DBSnapshotIdentifier",
+     "arnWire": "DBSnapshotArn",
+     "nameWire": "DBSnapshotIdentifier",
+     "limit": 100,
+     "operations": {
+      "create": {
+       "name": "CreateDBSnapshot",
+       "method": "POST",
+       "uri": "/",
+       "members": [
+        {
+         "name": "DBInstanceIdentifier",
+         "type": "string",
+         "required": true,
+         "key": "DBInstanceIdentifier"
+        },
+        {
+         "name": "DBSnapshotIdentifier",
+         "type": "string",
+         "required": true,
+         "key": "DBSnapshotIdentifier"
+        },
+        {
+         "name": "Tags",
+         "type": "list",
+         "element": "structure",
+         "key": "Tags",
+         "itemKey": "Tag",
+         "shape": "TagList"
+        }
+       ],
+       "wrapper": "DBSnapshot",
+       "output": "CreateDBSnapshotResult",
+       "resultWrapper": "CreateDBSnapshotResult"
+      },
+      "delete": {
+       "name": "DeleteDBSnapshot",
+       "method": "POST",
+       "uri": "/",
+       "members": [
+        {
+         "name": "DBSnapshotIdentifier",
+         "type": "string",
+         "required": true,
+         "key": "DBSnapshotIdentifier"
+        }
+       ],
+       "wrapper": "DBSnapshot",
+       "lookup": "DBSnapshotIdentifier",
+       "lookupKey": "name",
+       "output": "DeleteDBSnapshotResult",
+       "resultWrapper": "DeleteDBSnapshotResult"
+      },
+      "describe": {
+       "name": "DescribeDBSnapshots",
+       "method": "POST",
+       "uri": "/",
+       "members": [
+        {
+         "name": "DBInstanceIdentifier",
+         "type": "string",
+         "key": "DBInstanceIdentifier"
+        },
+        {
+         "name": "DBSnapshotIdentifier",
+         "type": "string",
+         "key": "DBSnapshotIdentifier"
+        },
+        {
+         "name": "DbiResourceId",
+         "type": "string",
+         "key": "DbiResourceId"
+        },
+        {
+         "name": "Filters",
+         "type": "list",
+         "element": "structure",
+         "key": "Filters",
+         "itemKey": "Filter"
+        },
+        {
+         "name": "IncludePublic",
+         "type": "boolean",
+         "key": "IncludePublic"
+        },
+        {
+         "name": "IncludeShared",
+         "type": "boolean",
+         "key": "IncludeShared"
+        },
+        {
+         "name": "Marker",
+         "type": "string",
+         "key": "Marker"
+        },
+        {
+         "name": "MaxRecords",
+         "type": "integer",
+         "key": "MaxRecords"
+        },
+        {
+         "name": "SnapshotType",
+         "type": "string",
+         "key": "SnapshotType"
+        }
+       ],
+       "items": "DBSnapshots",
+       "itemName": "DBSnapshotIdentifier",
+       "itemArn": "DBSnapshotArn",
+       "names": "DBSnapshotIdentifier",
+       "inputToken": "Marker",
+       "outputToken": "Marker",
+       "output": "DBSnapshotMessage",
+       "resultWrapper": "DescribeDBSnapshotsResult"
+      },
+      "list": {
+       "name": "DescribeDBSnapshots",
+       "method": "POST",
+       "uri": "/",
+       "members": [
+        {
+         "name": "DBInstanceIdentifier",
+         "type": "string",
+         "key": "DBInstanceIdentifier"
+        },
+        {
+         "name": "DBSnapshotIdentifier",
+         "type": "string",
+         "key": "DBSnapshotIdentifier"
+        },
+        {
+         "name": "DbiResourceId",
+         "type": "string",
+         "key": "DbiResourceId"
+        },
+        {
+         "name": "Filters",
+         "type": "list",
+         "element": "structure",
+         "key": "Filters",
+         "itemKey": "Filter"
+        },
+        {
+         "name": "IncludePublic",
+         "type": "boolean",
+         "key": "IncludePublic"
+        },
+        {
+         "name": "IncludeShared",
+         "type": "boolean",
+         "key": "IncludeShared"
+        },
+        {
+         "name": "Marker",
+         "type": "string",
+         "key": "Marker"
+        },
+        {
+         "name": "MaxRecords",
+         "type": "integer",
+         "key": "MaxRecords"
+        },
+        {
+         "name": "SnapshotType",
+         "type": "string",
+         "key": "SnapshotType"
+        }
+       ],
+       "items": "DBSnapshots",
+       "itemName": "DBSnapshotIdentifier",
+       "itemArn": "DBSnapshotArn",
+       "names": "DBSnapshotIdentifier",
+       "inputToken": "Marker",
+       "outputToken": "Marker",
+       "output": "DBSnapshotMessage",
+       "resultWrapper": "DescribeDBSnapshotsResult"
+      }
+     }
+    },
+    {
      "kind": "dbCluster",
      "arnMember": "DBClusterArn",
      "nameMember": "DBClusterIdentifier",
@@ -10434,6 +10677,36 @@
      "nameWire": "DBClusterSnapshotIdentifier",
      "limit": 100,
      "operations": {
+      "create": {
+       "name": "CreateDBClusterSnapshot",
+       "method": "POST",
+       "uri": "/",
+       "members": [
+        {
+         "name": "DBClusterIdentifier",
+         "type": "string",
+         "required": true,
+         "key": "DBClusterIdentifier"
+        },
+        {
+         "name": "DBClusterSnapshotIdentifier",
+         "type": "string",
+         "required": true,
+         "key": "DBClusterSnapshotIdentifier"
+        },
+        {
+         "name": "Tags",
+         "type": "list",
+         "element": "structure",
+         "key": "Tags",
+         "itemKey": "Tag",
+         "shape": "TagList"
+        }
+       ],
+       "wrapper": "DBClusterSnapshot",
+       "output": "CreateDBClusterSnapshotResult",
+       "resultWrapper": "CreateDBClusterSnapshotResult"
+      },
       "delete": {
        "name": "DeleteDBClusterSnapshot",
        "method": "POST",
@@ -10654,22 +10927,26 @@
     }
    },
    "bounds": [
-    "By default, DB instances and DB clusters are stored configuration records that stay in the creating state (Aurora, DocumentDB and Neptune records follow the lifecycles below): no database engine, storage, endpoint, address, port, listener, network interface, backup or monitoring exists, no endpoint, address or port is ever returned, and no SQL, Gremlin, SPARQL, openCypher or MongoDB data plane exists. DB subnet groups, DB parameter groups, DB cluster parameter groups and option groups are stored configuration too. Operations that act on a running database (RebootDBInstance, FailoverDBCluster, StartDBInstance, StopDBInstance, DB snapshots, copies of DB cluster snapshots, restores, point-in-time restores, read replicas, promotion, switchover, backtrack, cluster activity streams, proxies, global clusters, blue/green deployments, event subscriptions) and every other official operation return UnknownOperationException with HTTP 501.",
+    "By default, DB instances and DB clusters are stored configuration records that never become available (Aurora, DocumentDB and Neptune records follow the lifecycles below): no database engine, storage, endpoint, address, port, listener, network interface, backup or monitoring exists, no endpoint, address or port is ever returned, and no SQL, Gremlin, SPARQL, openCypher or MongoDB data plane exists. DB subnet groups, DB parameter groups, DB cluster parameter groups and option groups are stored configuration too. Operations that need a running database or its data (FailoverDBCluster, point-in-time restores, read replicas, promotion, switchover, backtrack, cluster activity streams, proxies, global clusters, blue/green deployments, event subscriptions) and every other official operation return UnknownOperationException with HTTP 501.",
     "The RDS API accepts no caller-supplied database credentials: MasterUserPassword, TdeCredentialPassword, TdeCredentialArn, ManageMasterUserPassword, RotateMasterUserPassword, MasterUserSecretKmsKeyId, DomainAuthSecretArn and PreSignedUrl are refused with InvalidParameterValue instead of being accepted and discarded, so a record is created with MasterUsername and no password (AWS would require a password or a managed secret). Port and DBPortNumber are refused because the RDS API exposes no configurable listener; Active Directory (Domain*), EC2-Classic DBSecurityGroups, renaming (NewDBInstanceIdentifier, NewDBClusterIdentifier), replication sources, global clusters, CloudwatchLogsExportConfiguration (use EnableCloudwatchLogsExports at creation) and deletion protection set to true (it is not enforced) are refused, and so is every member the official DB instance or DB cluster description does not hold.",
-    "A record keeps exactly the settings it was given: the engine, version, instance class, storage, backup and maintenance windows, Availability Zone, encryption, monitoring and similar settings are stored without checking them against AWS offerings (no engine version, instance class or Region availability is validated) and no default is filled in. Except for the Aurora, DocumentDB and Neptune lifecycles below, DBInstanceStatus and Status are creating from creation until deletion; ModifyDBInstance and ModifyDBCluster save metadata changes immediately. ApplyImmediately is accepted for SDK compatibility: it does not apply requested database settings or create pending values. Delete returns the record with status deleting. DB instance and DB cluster identifiers are 1 to 63 letters, digits or hyphens that start with a letter and neither end with a hyphen nor contain two consecutive hyphens, and are stored in lowercase; Engine must be a documented value (DB instances: aurora-mysql, aurora-postgresql, db2-ae, db2-se, docdb, mariadb, mysql, neptune, the oracle and sqlserver editions, postgres; DB clusters: aurora-mysql, aurora-postgresql, docdb, mysql, neptune, postgres); BackupRetentionPeriod is 0 to 35, PromotionTier 0 to 15 and MonitoringInterval one of 0, 1, 5, 10, 15, 30 or 60. At most 40 DB instances and 40 DB clusters exist per Region (local limits).",
-    "Deleting a DB instance refuses FinalDBSnapshotIdentifier and a SkipFinalSnapshot of false with InvalidParameterValue; it may leave SkipFinalSnapshot out (the DocumentDB model has no such member), which skips the snapshot. A DB cluster delete must state SkipFinalSnapshot true or name a FinalDBSnapshotIdentifier, not both, as the API reference documents; only a DocumentDB or Neptune cluster under the lifecycle below takes the final snapshot, and any other DB cluster refuses FinalDBSnapshotIdentifier with InvalidParameterValue. Apart from Aurora, DocumentDB and Neptune, the instances of a DB cluster are not tracked: those records are independent, a DB instance may name a DBClusterIdentifier that does not exist, and a cluster is deletable while instances name it.",
+    "A record keeps exactly the settings it was given: the engine, version, instance class, storage, backup and maintenance windows, Availability Zone, encryption, monitoring and similar settings are stored without checking them against AWS offerings (no engine version, instance class or Region availability is validated) and no default is filled in. Except for the Aurora, DocumentDB and Neptune lifecycles and for a DB instance that is stopped or started (both below), DBInstanceStatus and Status are creating from creation until deletion; ModifyDBInstance and ModifyDBCluster save metadata changes immediately. ApplyImmediately is accepted for SDK compatibility: it does not apply requested database settings or create pending values. Delete returns the record with status deleting. DB instance and DB cluster identifiers are 1 to 63 letters, digits or hyphens that start with a letter and neither end with a hyphen nor contain two consecutive hyphens, and are stored in lowercase; Engine must be a documented value (DB instances: aurora-mysql, aurora-postgresql, db2-ae, db2-se, docdb, mariadb, mysql, neptune, the oracle and sqlserver editions, postgres; DB clusters: aurora-mysql, aurora-postgresql, docdb, mysql, neptune, postgres); BackupRetentionPeriod is 0 to 35, PromotionTier 0 to 15 and MonitoringInterval one of 0, 1, 5, 10, 15, 30 or 60. At most 40 DB instances and 40 DB clusters exist per Region (local limits).",
+    "Deleting a DB instance takes the final DB snapshot that FinalDBSnapshotIdentifier names, in the same transaction; the name is refused together with SkipFinalSnapshot true and required with SkipFinalSnapshot false, and leaving both out skips the snapshot (the DocumentDB model has neither member). An instance of a DB cluster takes no final snapshot (InvalidParameterValue). A DB cluster delete must state SkipFinalSnapshot true or name a FinalDBSnapshotIdentifier, not both, as the API reference documents; only an Aurora, DocumentDB or Neptune cluster under a lifecycle below takes the final snapshot, and any other DB cluster refuses FinalDBSnapshotIdentifier with InvalidParameterValue. Apart from Aurora, DocumentDB and Neptune, the instances of a DB cluster are not tracked: those records are independent, a DB instance may name a DBClusterIdentifier that does not exist, and a cluster is deletable while instances name it.",
+    "Stopping, starting and rebooting a DB instance: no database engine runs behind a Db2, MariaDB, MySQL, Oracle, PostgreSQL or SQL Server instance, so its status is creating, stopped or starting and never available. StopDBInstance makes it stopped at once from any other state (AWS stops only an available instance; here nothing has to shut down), optionally after storing the DB snapshot that DBSnapshotIdentifier names, and reports AutomaticRestartTime seven days later; from that time, or after StartDBInstance, the instance is starting and stays so, because no engine comes up. A stopped instance cannot be stopped, only a stopped one can be started, and until then ModifyDBInstance changes only its instance class, option group and DB parameter group (InvalidDBInstanceState). A Multi-AZ SQL Server instance cannot be stopped (InvalidDBInstanceState). RebootDBInstance needs an available instance: it always answers InvalidDBInstanceState for these engines, and an available Aurora, DocumentDB or Neptune instance is rebooting for 3 seconds (a simulator choice), then available again; ForceFailover true is refused, because no instance has a standby. An instance of a DB cluster refuses StopDBInstance and StartDBInstance with InvalidParameterValue, because a DB cluster is stopped and started as a whole.",
+    "DB snapshots: CreateDBSnapshot, a stop and a delete store the configuration of a DB instance outside a DB cluster, in any state, as a manual snapshot that is creating for 3 seconds (PercentProgress 0; a simulator choice), then available (PercentProgress 100). No database runs, so a snapshot holds no data. With CopyTagsToSnapshot true the tags of the instance are copied unless the request has a tag. CopyDBSnapshot copies an available snapshot (InvalidDBSnapshotState otherwise) within the Region and account, with its tags when CopyTags is true; KmsKeyId, PreSignedUrl, OptionGroupName, CopyOptionGroup, SnapshotTarget, SnapshotAvailabilityZone, TargetCustomAvailabilityZone and a source in another Region or account are refused. RestoreDBInstanceFromDBSnapshot creates a DB instance record, which stays creating, from an available snapshot: storage, engine, version, license, class, encryption, backup retention, master user name and database name come from the snapshot unless the request states them; parameter, option, subnet and security groups, Multi-AZ and Availability Zone do not. The tags the source instance had when the snapshot was taken are added unless the request has tags. Another engine, a smaller AllocatedStorage, AllocatedStorage for SQL Server, DBName for an engine other than Oracle and SQL Server, AvailabilityZone with MultiAZ true and DBClusterSnapshotIdentifier are refused with InvalidParameterValue. Snapshot identifiers are 1 to 255 letters, digits or hyphens, start with a letter, neither end with a hyphen nor contain two consecutive hyphens, and are stored in lowercase; a Region holds at most 100 (Quotas and constraints for Amazon RDS; SnapshotQuotaExceeded). DescribeDBSnapshots filters by DBInstanceIdentifier (whether or not that instance still exists), DBSnapshotIdentifier and SnapshotType (only manual snapshots exist, so automated, shared, public and awsbackup list nothing), accepts IncludeShared and IncludePublic and refuses DbiResourceId. DeleteDBSnapshot needs an available snapshot. ModifyDBSnapshot, the snapshot attributes, exports and automated backups return UnknownOperationException with HTTP 501. IAM: DescribeDBSnapshots checks its action on the snapshots of the Region, every other operation its own action on each instance, snapshot and group it names, rds:AddTagsToResource when the request has tags, and rds:CreateDBSnapshot on the instance and the snapshot when a stop or a delete takes one.",
     "DocumentDB and Neptune lifecycle: a DB cluster and a DB instance created with Engine docdb or neptune have a status evaluated on every read against the engine clock, with no background work: creating for 3 seconds after creation (a simulator choice, not an AWS duration), then available. Such an instance must name an existing DB cluster of its own engine in DBClusterIdentifier (InvalidParameterValue without it, DBClusterNotFoundFault for a missing one, InvalidParameterValue for a cluster of another engine), no instance of another engine may name the cluster, and a cluster holds at most 16 instances (one primary and the 15 replicas both guides document; InstanceQuotaExceeded). A Neptune instance needs rds:CreateDBInstance on the cluster as well as on the instance. DescribeDBClusters lists the instances that name the cluster as DBClusterMembers, oldest first, the oldest as the writer; the responses of writes list no members and report the record's own status. StopDBCluster needs an available cluster (InvalidDBClusterStateFault) with at least one available instance (InvalidDBInstanceState); the cluster and its instances are stopping for 3 seconds, then stopped, and seven days after stopping is complete they start again on their own (starting for 3 seconds, then available), as both stop and start guides document. StartDBCluster needs a stopped cluster and makes it starting for 3 seconds, then available. While a cluster is stopping, stopped or starting, its instances cannot be added, modified or deleted and the cluster cannot be modified, snapshotted or deleted (InvalidDBClusterStateFault). ModifyDBCluster needs an available cluster and ModifyDBInstance an available instance (InvalidDBInstanceState); the EngineVersion of either cannot be changed (InvalidParameterValue): upgrades are not simulated. Modifications are saved at once with no modifying period. DeleteDBCluster needs an available cluster without instances (InvalidDBClusterStateFault). The engine version, instance class and other settings are stored without being checked against AWS offerings.",
-    "DocumentDB and Neptune cluster snapshots: CreateDBClusterSnapshot stores the configuration of an available docdb or neptune cluster under the lifecycle (InvalidDBClusterStateFault otherwise, which every DB cluster outside the Aurora, DocumentDB and Neptune lifecycles always gets because it stays creating) as a manual snapshot that is creating for 3 seconds, then available; DeleteDBCluster with FinalDBSnapshotIdentifier stores one in the same transaction as the delete, and a failed snapshot leaves the cluster in place. A cluster with CopyTagsToSnapshot true gives its tags to a snapshot whose request has no tags; a request with at least one tag copies none, as the Neptune user guide states. A snapshot holds no data: no database runs, and nothing can be restored or copied from it (RestoreDBClusterFromSnapshot, RestoreDBClusterToPointInTime, CopyDBClusterSnapshot and the snapshot attribute operations return UnknownOperationException with HTTP 501). Snapshot identifiers are 1 to 63 letters, digits or hyphens (FinalDBSnapshotIdentifier 1 to 255, as the DeleteDBCluster reference states), start with a letter, neither end with a hyphen nor contain two consecutive hyphens, and are stored in lowercase; a Region holds at most 100 manual cluster snapshots (the Amazon DocumentDB quotas page and the Amazon RDS limits that Neptune shares; SnapshotQuotaExceeded), and a duplicate identifier is DBClusterSnapshotAlreadyExistsFault. Snapshots outlive their cluster. DescribeDBClusterSnapshots filters by DBClusterIdentifier (whether or not that cluster still exists) or names one DBClusterSnapshotIdentifier, not both (InvalidParameterValue), filters SnapshotType automated, manual, shared or public (only manual snapshots exist, so the others list nothing), accepts IncludeShared and IncludePublic (no snapshot is shared or public), refuses DbClusterResourceId and pages with MaxRecords 20 to 100 and Marker. DeleteDBClusterSnapshot needs an available snapshot (InvalidDBClusterSnapshotStateFault). IAM: CreateDBClusterSnapshot checks rds:CreateDBClusterSnapshot on the cluster and the snapshot ARN, and rds:AddTagsToResource on the snapshot when it carries tags; DeleteDBCluster with a final snapshot checks rds:DeleteDBCluster on the cluster and the snapshot and rds:CreateDBClusterSnapshot on both; StartDBCluster, StopDBCluster and DeleteDBClusterSnapshot check their own action on the cluster or snapshot ARN; every check comes before anything is read.",
+    "DocumentDB and Neptune cluster snapshots: CreateDBClusterSnapshot stores the configuration of an available docdb or neptune cluster under the lifecycle (InvalidDBClusterStateFault otherwise, which every DB cluster outside the Aurora, DocumentDB and Neptune lifecycles always gets because it stays creating) as a manual snapshot that is creating for 3 seconds, then available; DeleteDBCluster with FinalDBSnapshotIdentifier stores one in the same transaction as the delete, and a failed snapshot leaves the cluster in place. A cluster with CopyTagsToSnapshot true gives its tags to a snapshot whose request has no tags; a request with at least one tag copies none, as the Neptune user guide states. The snapshot of a docdb or neptune cluster holds no data, because no database runs: RestoreDBClusterFromSnapshot and CopyDBClusterSnapshot answer InvalidDBClusterSnapshotStateFault for it. RestoreDBClusterToPointInTime and the snapshot attribute operations return UnknownOperationException with HTTP 501. Snapshot identifiers are 1 to 63 letters, digits or hyphens (FinalDBSnapshotIdentifier 1 to 255, as the DeleteDBCluster reference states), start with a letter, neither end with a hyphen nor contain two consecutive hyphens, and are stored in lowercase; a Region holds at most 100 manual cluster snapshots (the Amazon DocumentDB quotas page and the Amazon RDS limits that Neptune shares; SnapshotQuotaExceeded), and a duplicate identifier is DBClusterSnapshotAlreadyExistsFault. Snapshots outlive their cluster. DescribeDBClusterSnapshots filters by DBClusterIdentifier (whether or not that cluster still exists) or names one DBClusterSnapshotIdentifier, not both (InvalidParameterValue), filters SnapshotType automated, manual, shared or public (only manual snapshots exist, so the others list nothing), accepts IncludeShared and IncludePublic (no snapshot is shared or public), refuses DbClusterResourceId and pages with MaxRecords 20 to 100 and Marker. DeleteDBClusterSnapshot needs an available snapshot (InvalidDBClusterSnapshotStateFault). IAM: CreateDBClusterSnapshot checks rds:CreateDBClusterSnapshot on the cluster and the snapshot ARN, and rds:AddTagsToResource on the snapshot when it carries tags; DeleteDBCluster with a final snapshot checks rds:DeleteDBCluster on the cluster and the snapshot and rds:CreateDBClusterSnapshot on both; StartDBCluster, StopDBCluster and DeleteDBClusterSnapshot check their own action on the cluster or snapshot ARN; every check comes before anything is read.",
     "DocumentDB and Neptune records stored by an earlier release carry no lifecycle: they keep their stored status (creating), are never promoted to available, list no DBClusterMembers, cannot be stopped or snapshotted (InvalidDBClusterStateFault), and stay removable under the earlier rules (SkipFinalSnapshot true). An instance of this kind that names a cluster created later is listed as its member and is never available. A record whose stored lifecycle cannot be read answers InternalFailure with HTTP 500 and is left unchanged.",
-    "Aurora lifecycle: a DB cluster created with Engine aurora-mysql or aurora-postgresql needs MasterUsername (1 to 16 letters or numbers, first a letter), accepts EngineMode provisioned only (stored as provisioned when omitted; serverless, global, multimaster and parallelquery are refused) and reports HttpEndpointEnabled false unless EnableHttpEndpoint is true. Its status, and that of an Aurora DB instance, is evaluated on every read against the engine clock with no background work: creating for 3 seconds after creation (a simulator choice, not an AWS duration), then available. An Aurora DB instance must name an existing Aurora DB cluster of the same engine in DBClusterIdentifier (InvalidParameterValue without it or for another engine, DBClusterNotFoundFault for a missing one), and CreateDBInstance then also checks rds:CreateDBInstance on that cluster ARN, as the service authorization reference lists the cluster resource for it; no instance of another engine may name an Aurora DB cluster, and a cluster holds at most 16 instances (one writer and the 15 Aurora Replicas of Replication with Amazon Aurora; InstanceQuotaExceeded). DescribeDBClusters lists the Aurora instances that name the cluster as DBClusterMembers, oldest first and the oldest as the writer; responses of writes list no members. ModifyDBCluster needs an available cluster (InvalidDBClusterStateFault) and ModifyDBInstance an available instance (InvalidDBInstanceState); EngineVersion of either cannot be changed (InvalidParameterValue), because upgrades and their documented paths are not simulated. EnableHttpEndpoint true at create or modify needs an EngineVersion the RDS Data API supports (Aurora PostgreSQL 13.11, 14.8, 15.3, 16.1, 17.4, 18.3 or later minors of those majors, Aurora MySQL 8.0.mysql_aurora.3.07 or later, or an omitted version); other engine versions are stored without being checked against AWS offerings. DeleteDBCluster refuses a cluster that still has DB instances with InvalidDBClusterStateFault (\"Cluster cannot be deleted, it still contains DB instances in non-deleting state.\") and deletes the cluster's local SQL data of the RDS Data API in the same transaction. At most 40 DB clusters and 40 DB instances per Region match the Quotas for Amazon Aurora page.",
-    "Aurora DB cluster snapshots: CreateDBClusterSnapshot stores the configuration (engine, engine mode and version, master user name, cluster creation time, encryption and storage settings) of an available Aurora DB cluster under the lifecycle as a manual snapshot that is creating for 3 seconds (PercentProgress 0), then available (PercentProgress 100); a DocumentDB or Neptune cluster follows the rules above, and any other DB cluster answers InvalidDBClusterStateFault. A snapshot holds no SQL data, and nothing can be restored or copied from it (RestoreDBClusterFromSnapshot, RestoreDBClusterToPointInTime, CopyDBClusterSnapshot and the snapshot attribute operations return UnknownOperationException with HTTP 501). Snapshot identifiers are 1 to 63 letters, digits or hyphens, start with a letter, neither end with a hyphen nor contain two consecutive hyphens, and are stored in lowercase; a duplicate is DBClusterSnapshotAlreadyExistsFault and a Region holds at most 100 manual DB cluster snapshots (Quotas for Amazon Aurora; SnapshotQuotaExceeded). Snapshots outlive their cluster until DeleteDBClusterSnapshot, which needs an available snapshot (InvalidDBClusterSnapshotStateFault). DescribeDBClusterSnapshots filters by DBClusterIdentifier or names one DBClusterSnapshotIdentifier, not both (InvalidParameterValue), filters SnapshotType (only manual snapshots exist, so automated, shared and public list nothing), accepts IncludeShared and IncludePublic (nothing is shared or public), refuses DbClusterResourceId and pages with MaxRecords 20 to 100 and Marker. IAM: CreateDBClusterSnapshot checks rds:CreateDBClusterSnapshot on the cluster and the snapshot ARN, and rds:AddTagsToResource on the snapshot when it carries tags, before anything is read.",
+    "Aurora lifecycle: a DB cluster created with Engine aurora-mysql or aurora-postgresql needs MasterUsername (1 to 16 letters or numbers, first a letter), accepts EngineMode provisioned only (stored as provisioned when omitted; serverless, global, multimaster and parallelquery are refused) and reports HttpEndpointEnabled false unless EnableHttpEndpoint is true. Its status, and that of an Aurora DB instance, is evaluated on every read against the engine clock with no background work: creating for 3 seconds after creation (a simulator choice, not an AWS duration), then available. An Aurora DB instance must name an existing Aurora DB cluster of the same engine in DBClusterIdentifier (InvalidParameterValue without it or for another engine, DBClusterNotFoundFault for a missing one), and CreateDBInstance then also checks rds:CreateDBInstance on that cluster ARN, as the service authorization reference lists the cluster resource for it; no instance of another engine may name an Aurora DB cluster, and a cluster holds at most 16 instances (one writer and the 15 Aurora Replicas of Replication with Amazon Aurora; InstanceQuotaExceeded). DescribeDBClusters lists the Aurora instances that name the cluster as DBClusterMembers, oldest first and the oldest as the writer; responses of writes list no members. ModifyDBCluster needs an available cluster (InvalidDBClusterStateFault) and ModifyDBInstance an available instance (InvalidDBInstanceState); EngineVersion of either cannot be changed (InvalidParameterValue), because upgrades and their documented paths are not simulated. EnableHttpEndpoint true at create or modify needs an EngineVersion the RDS Data API supports (Aurora PostgreSQL 13.11, 14.8, 15.3, 16.1, 17.4, 18.3 or later minors of those majors, Aurora MySQL 8.0.mysql_aurora.3.07 or later, or an omitted version); other engine versions are stored without being checked against AWS offerings. DeleteDBCluster refuses a cluster that still has DB instances with InvalidDBClusterStateFault (\"Cluster cannot be deleted, it still contains DB instances in non-deleting state.\") and deletes the cluster's local SQL data of the RDS Data API in the same transaction. With FinalDBSnapshotIdentifier the cluster must be available, and the final snapshot is stored with the SQL data in that transaction too: when it cannot be stored (DBClusterSnapshotAlreadyExistsFault, SnapshotQuotaExceeded) or the KmsKeyId of the cluster is not a usable key (KMSKeyNotAccessibleFault) the cluster and its data stay; SkipFinalSnapshot true deletes it in any case. At most 40 DB clusters and 40 DB instances per Region match the Quotas for Amazon Aurora page.",
+    "Aurora DB cluster snapshots: CreateDBClusterSnapshot stores an available Aurora DB cluster under the lifecycle as a manual snapshot that is creating for 3 seconds (PercentProgress 0), then available (PercentProgress 100): its configuration (engine, engine mode and version, master user name, cluster creation time, encryption and storage settings) and every table and row that the RDS Data API keeps for it, as they are when the request is served. A cluster with CopyTagsToSnapshot true gives its tags to a snapshot whose request has no tags. A DocumentDB or Neptune cluster follows the rules above, and any other DB cluster answers InvalidDBClusterStateFault. The SQL data of a snapshot is stored with its size and SHA-256 and is deleted with the snapshot. One snapshot holds at most 8 MiB of row data and all DB cluster snapshots of the simulator together at most 64 MiB (simulator limits; SnapshotQuotaExceeded).",
+    "RestoreDBClusterFromSnapshot creates a new Aurora DB cluster, which follows the lifecycle, from an available snapshot that holds SQL data. The tables, the master user name, the database name, the engine version, the backup retention period and the encryption settings come from the snapshot; the parameter, option, subnet and security groups, tags, Availability Zones, storage type, IAM database authentication and CopyTagsToSnapshot are those of the request. The cluster has no DB instance and its Data API is disabled, because the request has no member for it: before ExecuteStatement reads the data, create an instance with CreateDBInstance and set EnableHttpEndpoint with ModifyDBCluster. Another Engine, EngineVersion or DatabaseName than that of the snapshot, KmsKeyId, Port and the members CreateDBCluster refuses are refused with InvalidParameterValue. CopyDBClusterSnapshot copies an available snapshot with its SQL data within the Region and account, with its tags when CopyTags is true; KmsKeyId and PreSignedUrl are refused with InvalidParameterValue. Both take the name or the ARN of a DB cluster snapshot of this Region and account (InvalidParameterValue for another ARN, such as that of a DB snapshot; DBClusterSnapshotNotFoundFault for a missing one). Both answer InvalidDBClusterSnapshotStateFault for a snapshot that is not available, for one without SQL data (stored by an earlier release, or of a DocumentDB or Neptune cluster) and for one whose stored data no longer matches its SHA-256. StorageEncrypted and KmsKeyId are settings only: the simulator encrypts no SQL data. A snapshot that names a KmsKeyId is copied and restored, and a final snapshot of a cluster that names one is taken, only while that key ID, key ARN, alias or alias ARN leads to an enabled KMS key of the Region (KMSKeyNotAccessibleFault otherwise); alias/aws/rds, the AWS managed key, is always usable. CreateDBCluster and CreateDBClusterSnapshot do not check the key. RestoreDBClusterToPointInTime, the snapshot attribute operations, exports and copies between Regions are not implemented. IAM: the restore checks rds:RestoreDBClusterFromSnapshot on the new cluster, the snapshot and each named subnet, cluster parameter and option group, rds:AddTagsToResource with tags and iam:PassRole on MonitoringRoleArn; the copy checks rds:CopyDBClusterSnapshot on both snapshots and rds:AddTagsToResource with tags.",
+    "Aurora DB cluster snapshot names and lists: Snapshot identifiers are 1 to 63 letters, digits or hyphens, start with a letter, neither end with a hyphen nor contain two consecutive hyphens, and are stored in lowercase; a duplicate is DBClusterSnapshotAlreadyExistsFault and a Region holds at most 100 manual DB cluster snapshots (Quotas for Amazon Aurora; SnapshotQuotaExceeded). Snapshots outlive their cluster until DeleteDBClusterSnapshot, which needs an available snapshot (InvalidDBClusterSnapshotStateFault). DescribeDBClusterSnapshots filters by DBClusterIdentifier or names one DBClusterSnapshotIdentifier, not both (InvalidParameterValue), filters SnapshotType (only manual snapshots exist, so automated, shared and public list nothing), accepts IncludeShared and IncludePublic (nothing is shared or public), refuses DbClusterResourceId and pages with MaxRecords 20 to 100 and Marker. IAM: CreateDBClusterSnapshot checks rds:CreateDBClusterSnapshot on the cluster and the snapshot ARN, and rds:AddTagsToResource on the snapshot when it carries tags, before anything is read.",
     "Aurora records stored by an earlier release carry no lifecycle: they keep their stored status (creating), list no DBClusterMembers, take no new instances or snapshots (InvalidDBClusterStateFault), are refused by the RDS Data API (InvalidResourceStateException) and stay modifiable and removable under the earlier rules. A record whose stored lifecycle cannot be read answers InternalFailure with HTTP 500 and is left unchanged.",
     "In the default metadata-only mode, references to configuration groups are stored by name and not checked, because the engine cannot resolve a name held inside a nested member: the DB parameter group, option group, DB subnet group and VPC security group of a DB instance and the DB cluster parameter group, DB subnet group, option group and VPC security groups of a DB cluster need not exist, a group in use can be deleted, and a DB instance reports the configuration names with no VPC, subnets or Availability Zones. Group attachment here does not mean runtime settings were applied: DB instances with native RDS engines omit ParameterApplyStatus and option group Status, including for older stored records. Security group status remains active. The shared Aurora, Neptune and DocumentDB descriptions are unchanged. DB parameter group, option group and DB subnet group names given to an instance or cluster may also contain periods, so default.mysql8.0 is accepted.",
     "Parameter and option values are not modeled: ModifyDBParameterGroup, ResetDBParameterGroup, DescribeDBParameters, the cluster equivalents, CopyDBParameterGroup, ModifyOptionGroup and DescribeOptionGroupOptions are not implemented. Default parameter, option and subnet groups are not pre-created, and parameter group families, major engine versions and subnet IDs are stored without checking that they exist.",
     "In the default metadata-only mode, a subnet group needs 2 to 20 distinct subnet-xxxxxxxx or subnet-xxxxxxxxxxxxxxxxx IDs and is not checked for Availability Zone coverage; it reports no VPC, Availability Zone, Outpost, status or network type. DB subnet group and DB (cluster) parameter group names are stored in lowercase as documented, \"default\" subnet groups are refused, and option groups accept only the documented EngineName values.",
     "Describe operations and ListTagsForResource refuse a non-empty Filters list (an empty one means no filter), Describe operations accept MaxRecords from 20 to 100 and fail with the operation's not-found fault for an unknown name, and DescribeOptionGroups refuses OptionGroupName together with EngineName or MajorEngineVersion. Tag keys are 1 to 128 and values at most 256 characters of letters, digits, spaces and _.:/=+-@, and neither may start with aws: or rds:. Tag operations on an unknown ARN fail with DBInstanceNotFound, the first not-found fault the official tag operations model.",
-    "The optional --rds-private-postgres-topology setting validates qualifying standalone private PostgreSQL references against native EC2 topology. A separate --rds-owned-postgres-config option can admit one pinned PostgreSQL 15.20 workload on non-root Linux/amd64 with private persistent state and work directories. Only a qualifying authorized new DB instance generation can start that private process; authorized mutations retire it. Its fixed internal SCRAM-authenticated SQL probe does not add an RDS SQL API, published endpoint or port, caller credentials, guest connectivity, console controls, or a readiness claim: the RDS response remains creating. Default startup and topology validation alone start no database. The earlier host-only SQL and programmatic ownership checks are recorded in #531 and #543. A one-time managed Linux/amd64 trial of the #563 CLI at commit c2c07669 observed the private PostgreSQL child and its SQLite ownership record after native creation, their removal after authorized deletion, and clean CLI shutdown. Successful startup requires the fixed probe. The trial did not capture SQL traffic or exercise a guest connection. See the validation record in https://github.com/susumutomita/TenkaCloudSimulator/pull/648. Snapshots and restores remain unsupported. See docs/design/rds-owned-workload.md and docs/design/rds-owned-generation.md for prerequisites and limits.",
-    "Amazon Aurora, Amazon Neptune and Amazon DocumentDB are managed through this same RDS API (Version 2014-10-31, signing name rds, rds: IAM actions, rds ARNs), and the boto3 neptune and docdb clients and the rds client with Aurora engines were run against these operations. Only configuration and records are served, not the products: no Aurora, Neptune or DocumentDB database, endpoint, data-holding snapshot or global cluster exists (the RDS Data API serves the local SQL subset of the rds-data model on Aurora DB clusters), no DB cluster or DB instance of those engines runs, and no SQL, Gremlin, SPARQL, openCypher or MongoDB data plane exists. The neptune client can use 26 of the 29 operations and the docdb client 23: neither model has option groups, and DocumentDB has no DB parameter groups. Parameter group families such as aurora-mysql8.0, neptune1.3 and docdb5.0 are stored without being checked. Responses omit SubnetOutpost, which the neptune and docdb models lack, and SupportedNetworkTypes, which the neptune model lacks. The RDS rules apply to every client: a non-empty Filters list is refused although those models define it, subnet group names must start with a letter although the neptune and docdb models do not say so, and tag keys and values may contain : and @, which the neptune and docdb models do not list."
+    "The optional --rds-private-postgres-topology setting validates qualifying standalone private PostgreSQL references against native EC2 topology. A separate --rds-owned-postgres-config option can admit one pinned PostgreSQL 15.20 workload on non-root Linux/amd64 with private persistent state and work directories. Only a qualifying authorized new DB instance generation can start that private process; authorized mutations retire it. Its fixed internal SCRAM-authenticated SQL probe does not add an RDS SQL API, published endpoint or port, caller credentials, guest connectivity, console controls, or a readiness claim: the RDS response remains creating. Default startup and topology validation alone start no database. The earlier host-only SQL and programmatic ownership checks are recorded in #531 and #543. A one-time managed Linux/amd64 trial of the #563 CLI at commit c2c07669 observed the private PostgreSQL child and its SQLite ownership record after native creation, their removal after authorized deletion, and clean CLI shutdown. Successful startup requires the fixed probe. The trial did not capture SQL traffic or exercise a guest connection. See the validation record in https://github.com/susumutomita/TenkaCloudSimulator/pull/648. The instance that runs this process refuses every DB snapshot (InvalidDBInstanceState), because its data cannot be saved; StopDBInstance stops the process, StartDBInstance does not start it again, and a restored instance never starts one. See docs/design/rds-owned-workload.md and docs/design/rds-owned-generation.md for prerequisites and limits.",
+    "Amazon Aurora, Amazon Neptune and Amazon DocumentDB are managed through this same RDS API (Version 2014-10-31, signing name rds, rds: IAM actions, rds ARNs), and the boto3 neptune and docdb clients and the rds client with Aurora engines were run against these operations. Only configuration and records are served, not the products: no Aurora, Neptune or DocumentDB database, endpoint or global cluster exists (the RDS Data API serves the local SQL subset of the rds-data model on Aurora DB clusters, whose tables a DB cluster snapshot holds), no DB cluster or DB instance of those engines runs, and no SQL, Gremlin, SPARQL, openCypher or MongoDB data plane exists. The neptune client can use 29 of the 39 operations and the docdb client 26: neither model has option groups, DB snapshots, StopDBInstance or StartDBInstance, and DocumentDB has no DB parameter groups. Parameter group families such as aurora-mysql8.0, neptune1.3 and docdb5.0 are stored without being checked. Responses omit SubnetOutpost, which the neptune and docdb models lack, and SupportedNetworkTypes, which the neptune model lacks. The RDS rules apply to every client: a non-empty Filters list is refused although those models define it, subnet group names must start with a letter although the neptune and docdb models do not say so, and tag keys and values may contain : and @, which the neptune and docdb models do not list."
    ],
    "source": {
     "package": "botocore",
@@ -10793,6 +11070,26 @@
     "ClusterScalabilityType": {
      "type": "string"
     },
+    "CopyDBClusterSnapshotResult": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "DBClusterSnapshot",
+       "element": "DBClusterSnapshot",
+       "shape": "DBClusterSnapshot"
+      }
+     ]
+    },
+    "CopyDBSnapshotResult": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "DBSnapshot",
+       "element": "DBSnapshot",
+       "shape": "DBSnapshot"
+      }
+     ]
+    },
     "CreateDBClusterParameterGroupResult": {
      "type": "structure",
      "members": [
@@ -10840,6 +11137,16 @@
        "name": "DBParameterGroup",
        "element": "DBParameterGroup",
        "shape": "DBParameterGroup"
+      }
+     ]
+    },
+    "CreateDBSnapshotResult": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "DBSnapshot",
+       "element": "DBSnapshot",
+       "shape": "DBSnapshot"
       }
      ]
     },
@@ -12280,6 +12587,219 @@
       "shape": "DBSecurityGroupMembership"
      }
     },
+    "DBSnapshot": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "AllocatedStorage",
+       "element": "AllocatedStorage",
+       "shape": "Integer"
+      },
+      {
+       "name": "AvailabilityZone",
+       "element": "AvailabilityZone",
+       "shape": "String"
+      },
+      {
+       "name": "DBInstanceIdentifier",
+       "element": "DBInstanceIdentifier",
+       "shape": "String"
+      },
+      {
+       "name": "DBSnapshotArn",
+       "element": "DBSnapshotArn",
+       "shape": "String"
+      },
+      {
+       "name": "DBSnapshotIdentifier",
+       "element": "DBSnapshotIdentifier",
+       "shape": "String"
+      },
+      {
+       "name": "DBSystemId",
+       "element": "DBSystemId",
+       "shape": "String"
+      },
+      {
+       "name": "DbiResourceId",
+       "element": "DbiResourceId",
+       "shape": "String"
+      },
+      {
+       "name": "DedicatedLogVolume",
+       "element": "DedicatedLogVolume",
+       "shape": "Boolean"
+      },
+      {
+       "name": "Encrypted",
+       "element": "Encrypted",
+       "shape": "Boolean"
+      },
+      {
+       "name": "Engine",
+       "element": "Engine",
+       "shape": "String"
+      },
+      {
+       "name": "EngineVersion",
+       "element": "EngineVersion",
+       "shape": "String"
+      },
+      {
+       "name": "IAMDatabaseAuthenticationEnabled",
+       "element": "IAMDatabaseAuthenticationEnabled",
+       "shape": "Boolean"
+      },
+      {
+       "name": "InstanceCreateTime",
+       "element": "InstanceCreateTime",
+       "shape": "TStamp"
+      },
+      {
+       "name": "Iops",
+       "element": "Iops",
+       "shape": "IntegerOptional"
+      },
+      {
+       "name": "KmsKeyId",
+       "element": "KmsKeyId",
+       "shape": "String"
+      },
+      {
+       "name": "LicenseModel",
+       "element": "LicenseModel",
+       "shape": "String"
+      },
+      {
+       "name": "MasterUsername",
+       "element": "MasterUsername",
+       "shape": "String"
+      },
+      {
+       "name": "MultiTenant",
+       "element": "MultiTenant",
+       "shape": "BooleanOptional"
+      },
+      {
+       "name": "OptionGroupName",
+       "element": "OptionGroupName",
+       "shape": "String"
+      },
+      {
+       "name": "OriginalSnapshotCreateTime",
+       "element": "OriginalSnapshotCreateTime",
+       "shape": "TStamp"
+      },
+      {
+       "name": "PercentProgress",
+       "element": "PercentProgress",
+       "shape": "Integer"
+      },
+      {
+       "name": "Port",
+       "element": "Port",
+       "shape": "Integer"
+      },
+      {
+       "name": "ProcessorFeatures",
+       "element": "ProcessorFeatures",
+       "shape": "ProcessorFeatureList"
+      },
+      {
+       "name": "SnapshotAvailabilityZone",
+       "element": "SnapshotAvailabilityZone",
+       "shape": "String"
+      },
+      {
+       "name": "SnapshotCreateTime",
+       "element": "SnapshotCreateTime",
+       "shape": "TStamp"
+      },
+      {
+       "name": "SnapshotDatabaseTime",
+       "element": "SnapshotDatabaseTime",
+       "shape": "TStamp"
+      },
+      {
+       "name": "SnapshotTarget",
+       "element": "SnapshotTarget",
+       "shape": "String"
+      },
+      {
+       "name": "SnapshotType",
+       "element": "SnapshotType",
+       "shape": "String"
+      },
+      {
+       "name": "SourceDBSnapshotIdentifier",
+       "element": "SourceDBSnapshotIdentifier",
+       "shape": "String"
+      },
+      {
+       "name": "SourceRegion",
+       "element": "SourceRegion",
+       "shape": "String"
+      },
+      {
+       "name": "Status",
+       "element": "Status",
+       "shape": "String"
+      },
+      {
+       "name": "StorageThroughput",
+       "element": "StorageThroughput",
+       "shape": "IntegerOptional"
+      },
+      {
+       "name": "StorageType",
+       "element": "StorageType",
+       "shape": "String"
+      },
+      {
+       "name": "TagList",
+       "element": "TagList",
+       "shape": "TagList"
+      },
+      {
+       "name": "TdeCredentialArn",
+       "element": "TdeCredentialArn",
+       "shape": "String"
+      },
+      {
+       "name": "Timezone",
+       "element": "Timezone",
+       "shape": "String"
+      },
+      {
+       "name": "VpcId",
+       "element": "VpcId",
+       "shape": "String"
+      }
+     ]
+    },
+    "DBSnapshotList": {
+     "type": "list",
+     "item": {
+      "name": "",
+      "element": "DBSnapshot",
+      "shape": "DBSnapshot"
+     }
+    },
+    "DBSnapshotMessage": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "DBSnapshots",
+       "element": "DBSnapshots",
+       "shape": "DBSnapshotList"
+      },
+      {
+       "name": "Marker",
+       "element": "Marker",
+       "shape": "String"
+      }
+     ]
+    },
     "DBSubnetGroup": {
      "type": "structure",
      "members": [
@@ -12373,6 +12893,16 @@
        "name": "DBInstance",
        "element": "DBInstance",
        "shape": "DBInstance"
+      }
+     ]
+    },
+    "DeleteDBSnapshotResult": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "DBSnapshot",
+       "element": "DBSnapshot",
+       "shape": "DBSnapshot"
       }
      ]
     },
@@ -12970,8 +13500,38 @@
       "shape": "String"
      }
     },
+    "RebootDBInstanceResult": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "DBInstance",
+       "element": "DBInstance",
+       "shape": "DBInstance"
+      }
+     ]
+    },
     "ReplicaMode": {
      "type": "string"
+    },
+    "RestoreDBClusterFromSnapshotResult": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "DBCluster",
+       "element": "DBCluster",
+       "shape": "DBCluster"
+      }
+     ]
+    },
+    "RestoreDBInstanceFromDBSnapshotResult": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "DBInstance",
+       "element": "DBInstance",
+       "shape": "DBInstance"
+      }
+     ]
     },
     "ScalingConfigurationInfo": {
      "type": "structure",
@@ -13041,6 +13601,16 @@
       }
      ]
     },
+    "StartDBInstanceResult": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "DBInstance",
+       "element": "DBInstance",
+       "shape": "DBInstance"
+      }
+     ]
+    },
     "StopDBClusterResult": {
      "type": "structure",
      "members": [
@@ -13048,6 +13618,16 @@
        "name": "DBCluster",
        "element": "DBCluster",
        "shape": "DBCluster"
+      }
+     ]
+    },
+    "StopDBInstanceResult": {
+     "type": "structure",
+     "members": [
+      {
+       "name": "DBInstance",
+       "element": "DBInstance",
+       "shape": "DBInstance"
       }
      ]
     },

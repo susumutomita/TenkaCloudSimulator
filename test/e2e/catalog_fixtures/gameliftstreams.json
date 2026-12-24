@@ -352,8 +352,72 @@
     "SignalRequest": "offer",
     "ApplicationIdentifier": "${rid}"
    },
+   "save": {
+    "session": "Arn"
+   },
+   "expect": {
+    "Status": "ERROR",
+    "StatusReason": "placementTimeout",
+    "ApplicationArn": "${ready}",
+    "StreamGroupId": "${gid}"
+   }
+  },
+  {
+   "op": "start_stream_session",
+   "args": {
+    "Identifier": "${gid}",
+    "Protocol": "WebRTC",
+    "SignalRequest": "offer",
+    "ApplicationIdentifier": "${sid}"
+   },
+   "error": "ValidationException"
+  },
+  {
+   "op": "get_stream_session",
+   "args": {
+    "Identifier": "${gid}",
+    "StreamSessionIdentifier": "${session}"
+   },
+   "expect": {
+    "Status": "ERROR"
+   }
+  },
+  {
+   "op": "list_stream_sessions",
+   "args": {
+    "Identifier": "${group}",
+    "Status": "ERROR"
+   },
+   "expect": {
+    "Items#count": 1
+   }
+  },
+  {
+   "op": "create_stream_session_connection",
+   "args": {
+    "Identifier": "${gid}",
+    "StreamSessionIdentifier": "${session}",
+    "SignalRequest": "offer"
+   },
    "error": "UnknownOperationException",
    "status": 501
+  },
+  {
+   "op": "terminate_stream_session",
+   "args": {
+    "Identifier": "${gid}",
+    "StreamSessionIdentifier": "${session}"
+   }
+  },
+  {
+   "op": "list_stream_sessions_by_account",
+   "args": {
+    "Status": "TERMINATED"
+   },
+   "expect": {
+    "Items#count": 1,
+    "Items[0].Arn": "${session}"
+   }
   },
   {
    "op": "get_application",
@@ -399,6 +463,17 @@
     "Status": "ACTIVE",
     "DefaultApplication.Id": "${rid}"
    }
+  },
+  {
+   "op": "get_stream_session",
+   "args": {
+    "Identifier": "${gid}",
+    "StreamSessionIdentifier": "${session}"
+   },
+   "expect": {
+    "Status": "TERMINATED",
+    "StatusReason": "apiTerminated"
+   }
   }
  ],
  "cleanup": [
@@ -435,6 +510,13 @@
   },
   {
    "op": "list_stream_groups",
+   "args": {},
+   "expect": {
+    "Items#count": 0
+   }
+  },
+  {
+   "op": "list_stream_sessions_by_account",
    "args": {},
    "expect": {
     "Items#count": 0

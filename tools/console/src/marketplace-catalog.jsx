@@ -8,6 +8,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {REGION, SERVICE, cancelPath, cancellable, changeSetRows, collectPages, createInput, listChangeSetsInput, listEntitiesInput, parseBody, productRows, titleProblem} from './marketplace-catalog.mjs';
 
@@ -85,8 +86,9 @@ export default function MarketplaceCatalog({request,onPending}) {
         <Button variant="primary" disabled={busy||!!problem} onClick={()=>run(t('Change set started','変更セットを開始しました'),async()=>{
           await post('StartChangeSet',createInput(title));setTitle('');refreshChangeSets();})}>{t('Create product','製品を作成')}</Button>
       </SpaceBetween>
-      <Table variant="embedded" loading={changeSets.loading} loadingText={t('Loading','読み込み中')} items={changeSets.rows} trackBy="id"
-        selectionType="single" selectedItems={current?[current]:[]} onSelectionChange={({detail})=>setSelected(detail.selectedItems[0]?.id||null)}
+      <SelectableTable label={t('Change sets','変更セット')} rowName={r => r.id}
+        variant="embedded" loading={changeSets.loading} loadingText={t('Loading','読み込み中')} items={changeSets.rows} trackBy="id"
+        selectedItems={current?[current]:[]} onSelectionChange={({detail})=>setSelected(detail.selectedItems[0]?.id||null)}
         header={<Header counter={'('+changeSets.rows.length+')'} actions={<Button disabled={busy||!cancellable(current)} onClick={()=>run(t('Change set cancelled','変更セットを取り消しました'),async()=>{
           await call(cancelPath(current.id),{method:'PATCH'});refreshChangeSets();})}>{t('Cancel change set','変更セットを取り消す')}</Button>}>{t('Change sets','変更セット')}</Header>}
         empty={<Box textAlign="center">{t('No change sets','変更セットがありません')}</Box>}

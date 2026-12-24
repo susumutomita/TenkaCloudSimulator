@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"fmt"
+	"io"
 	"slices"
 	"sort"
 	"strings"
@@ -125,11 +127,11 @@ type OpDescriptor struct {
 	// this operation sends with these values.
 	Fixed map[string]any `json:"fixed,omitempty"`
 	// Query protocol only: the output shape (a key of the service's
-	// XMLShapes), its result wrapper element and, for list-tags, the
-	// decoded key that holds the tags.
+	// XMLShapes) and its result wrapper element.
 	Output        string `json:"output,omitempty"`
 	ResultWrapper string `json:"resultWrapper,omitempty"`
-	TagsKey       string `json:"tagsKey,omitempty"`
+	// TagsKey is, for list-tags, the decoded output key that holds the tags.
+	TagsKey string `json:"tagsKey,omitempty"`
 	// Editable lists, for an update operation, the input members a client
 	// may change: every official member except those identifying the
 	// resource, fixed and account members, and resource members the bounded
@@ -138,22 +140,28 @@ type OpDescriptor struct {
 	// Token is the input member that must carry the resource's current
 	// concurrency token (ResourceDescriptor.TokenWire).
 	Token string `json:"token,omitempty"`
+	// Offer lists, for a deletion, the input members a client asks for when
+	// the resource has a member of the same name.
+	Offer []string `json:"offer,omitempty"`
 }
 
 // ResourceDescriptor describes one reviewed resource kind. The *Member
 // fields are official member names (input keys); the *Wire fields are the
 // serialized keys that responses carry.
 type ResourceDescriptor struct {
-	Kind       string                  `json:"kind"`
-	ARNMember  string                  `json:"arnMember,omitempty"`
-	NameMember string                  `json:"nameMember,omitempty"`
-	IDMember   string                  `json:"idMember,omitempty"`
-	ARNWire    string                  `json:"arnWire,omitempty"`
-	NameWire   string                  `json:"nameWire,omitempty"`
-	IDWire     string                  `json:"idWire,omitempty"`
-	Parent     string                  `json:"parent,omitempty"`
-	Limit      int                     `json:"limit"`
-	Ops        map[string]OpDescriptor `json:"operations"`
+	Kind       string `json:"kind"`
+	ARNMember  string `json:"arnMember,omitempty"`
+	NameMember string `json:"nameMember,omitempty"`
+	IDMember   string `json:"idMember,omitempty"`
+	ARNWire    string `json:"arnWire,omitempty"`
+	NameWire   string `json:"nameWire,omitempty"`
+	IDWire     string `json:"idWire,omitempty"`
+	Parent     string `json:"parent,omitempty"`
+	// ParentService is the model of the service that lists the parents, when
+	// it is not this one (Resource.ParentService).
+	ParentService string                  `json:"parentService,omitempty"`
+	Limit         int                     `json:"limit"`
+	Ops           map[string]OpDescriptor `json:"operations"`
 	// ARNTemplate is published when the resource shape carries no ARN but
 	// the service tags resources by ARN ({partition}, {region}, {account},
 	// {name} and {id} placeholders, as the simulator forms it).
@@ -210,6 +218,29 @@ func (e *Engine) Describe() []Descriptor {
 	return out
 }
 
+// WriteServiceTable prints docs/aws-catalog-services.md from the reviewed
+// specifications, each bound to its official model.
+func WriteServiceTable(w io.Writer) error {
+	services, rows := Services(), []string{}
+	slices.SortFunc(services, func(a, b *Service) int { return strings.Compare(a.Model, b.Model) })
+	for _, spec := range services {
+		b, err := bind(spec)
+		if err != nil {
+			return err
+		}
+		d := b.describe()
+		issues := []string{}
+		for _, issue := range d.Issues {
+			issues = append(issues, fmt.Sprintf("#%d", issue))
+		}
+		rows = append(rows, fmt.Sprintf("| %s (`%s`) | %s | %s | %d / %d | %s | %s |\n", d.Title, d.Model, strings.Join(issues, ", "), d.Protocol,
+			len(d.Operations), d.Official, strings.Join(d.Operations, ", "), strings.ReplaceAll(strings.Join(d.Bounds, " "), "|", "\\|")))
+	}
+	_, err := io.WriteString(w, "# AWS service catalog: services\n\nGenerated from the reviewed specifications by `dist/tenkacloud-simulator --print-aws-catalog-services`. Every other official operation of each service returns HTTP 501 `UnknownOperationException`.\n\n"+
+		"| Service | Issues | Protocol | Implemented / official operations | Implemented operations | Bounds |\n| --- | --- | --- | --- | --- | --- |\n"+strings.Join(rows, ""))
+	return err
+}
+
 func (b *binding) describe() Descriptor {
 	m := b.model
 	d := Descriptor{Model: b.spec.Model, Title: b.spec.Title, ServiceID: m.Metadata.ServiceID, APIVersion: m.Metadata.APIVersion,
@@ -253,12 +284,12 @@ func (b *binding) describe() Descriptor {
 		d.Tagging[string(op.Kind)] = od
 	}
 	for _, res := range b.spec.Resources {
-		rd := ResourceDescriptor{Kind: res.Kind, ARNMember: res.ARNMember, NameMember: res.NameMember, IDMember: res.IDMember, Parent: res.Parent, Limit: res.liveLimit(), Ops: map[string]OpDescriptor{},
+		rd := ResourceDescriptor{Kind: res.Kind, ARNMember: res.ARNMember, NameMember: res.NameMember, IDMember: res.IDMember, Parent: res.Parent, ParentService: res.ParentService, Limit: res.liveLimit(), Ops: map[string]OpDescriptor{},
 			ARNWire: b.resourceWire(res, res.ARNMember), NameWire: b.resourceWire(res, res.NameMember), IDWire: b.resourceWire(res, res.IDMember)}
 		if res.Token != "" {
 			rd.TokenWire = b.resourceWire(res, res.Token)
 		}
-		if res.ARNMember == "" && len(d.Tagging) != 0 {
+		if res.ARNMember == "" && res.Supplied == nil && len(d.Tagging) != 0 {
 			rd.ARNTemplate = res.ARN
 		}
 		if d.Tagging[string(ListTags)].Name == "" {
@@ -271,18 +302,31 @@ func (b *binding) describe() Descriptor {
 		}
 		for i := range b.spec.Ops {
 			op := &b.spec.Ops[i]
+			for value, kind := range op.Kinds {
+				if kind == res.Kind {
+					// Clients of this kind always send the value that selects it.
+					one := *op
+					one.Resource, one.Fixed = kind, map[string]any{op.KindBy: value}
+					op = &one
+					break
+				}
+			}
 			if b.spec.Model == "budgets" && op.Resource == res.Kind && op.Handle != nil {
 				rd.Ops[op.Name] = b.describeOp(op, res, inputs)
 			}
 			if op.Resource == res.Kind && (op.Handle == nil || op.Described) {
 				od := b.describeOp(op, res, inputs)
+				if op.EveryParent && op.Kind == List {
+					// Clients list this kind without choosing a parent first.
+					rd.Parent = ""
+				}
 				if op.Kind == List && op.Names != "" {
 					od.Names = op.Names
 					rd.Ops["describe"] = od
 				}
 				// Clients list with the most useful official list: structures
 				// over plain identifiers, and never one that needs identifiers.
-				if existing, ok := rd.Ops[string(op.Kind)]; ok && op.Kind == List && listRank(b.spec, existing) >= listRank(b.spec, od) {
+				if existing, ok := rd.Ops[string(op.Kind)]; ok && op.Kind == List && !op.EveryParent && listRank(b.spec, existing) >= listRank(b.spec, od) {
 					continue
 				}
 				rd.Ops[string(op.Kind)] = od
@@ -302,7 +346,7 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 	if b.model.Metadata.Protocol == "json" {
 		method, uri = "POST", "/"
 	}
-	od := OpDescriptor{Name: op.Name, Method: method, URI: uri, Lookup: op.Lookup, Parent: op.Parent, LookupKey: lookupKey(op.Lookup, res), Fixed: op.Fixed, Token: op.Token}
+	od := OpDescriptor{Name: op.Name, Method: method, URI: uri, Lookup: op.Lookup, Parent: op.Parent, LookupKey: lookupKey(op.Lookup, res), Fixed: op.Fixed, Token: op.Token, Offer: op.Offer}
 	if input := b.model.Shapes[official.Input]; input != nil {
 		for _, name := range input.sortedMembers() {
 			member := input.Members[name]
@@ -311,10 +355,11 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 			for _, required := range input.Required {
 				md.Required = md.Required || required == name
 			}
+			md.Required = md.Required || op.Kind == List && slices.Contains(op.Offer, name)
 			if shape.Type == "list" {
 				md.Element = b.model.shape(shape.Member.Shape).Type
 			}
-			if complexInput(op.Kind) && (shape.Type == "structure" || shape.Type == "map" || shape.Type == "list" && b.model.shape(shape.Member.Shape).Type != "string") {
+			if (complexInput(op.Kind) || slices.Contains(op.Offer, name)) && (shape.Type == "structure" || shape.Type == "map" || shape.Type == "list" && b.model.shape(shape.Member.Shape).Type != "string") {
 				md.Shape = member.Shape
 				b.inputShape(member.Shape, inputs)
 			}
@@ -337,13 +382,13 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 		for _, name := range output.sortedMembers() {
 			member := output.Members[name]
 			// A REST payload member is the whole body, not a wrapper key.
-			if (member.Shape == res.Shape || member.Shape == res.Summary) && output.Payload != name {
+			if (member.Shape == res.Shape || member.Shape == res.Summary || member.Shape == op.Element) && output.Payload != name {
 				od.Wrapper = member.wire(name)
 			}
 			if shape := b.model.shape(member.Shape); shape.Type == "list" && (shape.Member.Shape == res.Shape || shape.Member.Shape == res.Summary) {
 				od.Items = member.wire(name)
 				item := b.model.shape(shape.Member.Shape)
-				od.ItemName, od.ItemARN, od.ItemID = itemKey(item, res, res.NameMember, "$name"), itemKey(item, res, res.ARNMember, "$arn"), itemKey(item, res, res.IDMember, "$id")
+				od.itemKeys(item, res)
 			}
 		}
 	}
@@ -356,7 +401,7 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 			if shape := b.model.shape(member.Shape); shape.Type == "list" && (shape.Member.Shape == res.Shape || shape.Member.Shape == res.Summary) {
 				od.Items = member.wire(name)
 				item := b.model.shape(shape.Member.Shape)
-				od.ItemName, od.ItemARN, od.ItemID = itemKey(item, res, res.NameMember, "$name"), itemKey(item, res, res.ARNMember, "$arn"), itemKey(item, res, res.IDMember, "$id")
+				od.itemKeys(item, res)
 			}
 		}
 	}
@@ -376,11 +421,11 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 	}
 	if b.model.Metadata.Protocol == "query" {
 		od.Output, od.ResultWrapper = official.Output, official.ResultWrapper
-		if output := b.model.Shapes[official.Output]; output != nil && op.Kind == ListTags {
-			for _, name := range output.sortedMembers() {
-				if b.model.isTagShape(output.Members[name].Shape) {
-					od.TagsKey = output.Members[name].wire(name)
-				}
+	}
+	if output := b.model.Shapes[official.Output]; output != nil && op.Kind == ListTags {
+		for _, name := range output.sortedMembers() {
+			if b.model.isTagShape(output.Members[name].Shape) {
+				od.TagsKey = output.Members[name].wire(name)
 			}
 		}
 	}
@@ -427,6 +472,15 @@ func listRank(spec *Service, od OpDescriptor) int {
 		return 1
 	}
 	return 0
+}
+
+// itemKeys names the identity members of a listed resource. A resource that
+// only its ARN identifies is offered by that ARN, never by its name.
+func (od *OpDescriptor) itemKeys(item *Shape, res *Resource) {
+	od.ItemName, od.ItemARN, od.ItemID = itemKey(item, res, res.NameMember, "$name"), itemKey(item, res, res.ARNMember, "$arn"), itemKey(item, res, res.IDMember, "$id")
+	if res.IdentityOnly && od.ItemID == "" {
+		od.ItemID = od.ItemARN
+	}
 }
 
 // itemKey is the serialized key of a resource identity member within a list

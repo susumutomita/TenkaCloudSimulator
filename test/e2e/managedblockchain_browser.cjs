@@ -52,10 +52,12 @@ async function main() {
     await page.goto(endpoint + '/_simulator/console/#/catalog');
     await page.getByRole('button', {name: /^Catalog service/}).click();
     await page.getByRole('option', {name: /^Amazon Managed Blockchain/}).first().click();
-    // The networks table comes first; the invitations panel names the network too.
-    await page.getByRole('row').filter({hasText: network}).first().getByRole('radio').check();
+    // The invitations name the network too, so match the cell of the networks table.
+    await page.getByRole('row').filter({has: page.getByRole('cell', {name: network, exact: true})}).getByRole('radio').check();
     await page.getByText('Members and nodes of ' + network).waitFor();
-    await page.getByRole('cell', {name: proposal, exact: true}).waitFor();
+    // The cell that selects the row has the name of the proposal too.
+    await page.getByRole('cell', {name: proposal, exact: true}).last().waitFor();
+    await page.getByRole('row', {name: /in-[A-Z0-9]+/}).first().waitFor();
     result.console = {
       members: await page.getByText(/\(m-[A-Z0-9]+\) AVAILABLE/).count(),
       proposalRow: await page.getByRole('row').filter({hasText: proposal}).innerText(),

@@ -87,28 +87,28 @@ func dfRules(value any) ([]any, error) {
 	return out, nil
 }
 
-// dfProject reads a live project of this Region by its ARN.
-func (q *request) dfProject(db querier, arn string) (row, error) {
+// dfFind reads a row of one kind in this Region by its ARN.
+func (q *request) dfFind(db querier, kind, label, arn string) (row, error) {
 	r, err := findARN(db, dfModel, arn)
-	if err == nil && (r.Kind != "project" || r.Region != q.region) {
+	if err == nil && (r.Kind != kind || r.Region != q.region) {
 		err = sql.ErrNoRows
 	}
 	if errors.Is(err, sql.ErrNoRows) {
-		return row{}, dfNotFound("project", arn)
+		return row{}, dfNotFound(label, arn)
 	}
 	return r, err
 }
 
-// dfPool reads a device pool of this Region by its ARN.
+func (q *request) dfProject(db querier, arn string) (row, error) {
+	return q.dfFind(db, "project", "project", arn)
+}
+
 func (q *request) dfPool(db querier, arn string) (row, error) {
-	r, err := findARN(db, dfModel, arn)
-	if err == nil && (r.Kind != "devicePool" || r.Region != q.region) {
-		err = sql.ErrNoRows
-	}
-	if errors.Is(err, sql.ErrNoRows) {
-		return row{}, dfNotFound("device pool", arn)
-	}
-	return r, err
+	return q.dfFind(db, "devicePool", "device pool", arn)
+}
+
+func (q *request) dfUpload(db querier, arn string) (row, error) {
+	return q.dfFind(db, "upload", "upload", arn)
 }
 
 // deviceFarmOperation serves the device pool operations.

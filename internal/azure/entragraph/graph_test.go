@@ -2,6 +2,7 @@ package entragraph
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -64,6 +65,21 @@ func TestClientLifecycle(t *testing.T) {
 	password := map[string]any{"passwordCredential": map[string]string{"displayName": "disposable"}}
 	p := client.call(admin, "POST", object+"/addPassword", password, 200)
 	client.call(admin, "POST", object+"/addPassword", password, 409)
+	listed, _ := client.call(admin, "GET", base+"(appId='"+app["appId"].(string)+"')?$select=displayName,passwordCredentials", nil, 200)["passwordCredentials"].([]any)
+	client.call(admin, "GET", base+"(appId='"+id()+"')", nil, 404)
+	if found := client.call(admin, "GET", "/v1.0/servicePrincipals(appId='"+app["appId"].(string)+"')", nil, 200); found["id"] != principal {
+		t.Errorf("service principal %v", found)
+	}
+	if len(listed) != 1 {
+		t.Fatalf("credentials %v", listed)
+	}
+	shown := listed[0].(map[string]any)
+	if ends, err := time.Parse(time.RFC3339, fmt.Sprint(shown["endDateTime"])); err != nil || !ends.After(now) || shown["keyId"] != p["keyId"] || shown["secretText"] != nil || shown["hint"] != p["secretText"].(string)[:3] {
+		t.Errorf("credential %v", shown)
+	}
+	if read := client.call(admin, "GET", object, nil, 200); read["passwordCredentials"] != nil {
+		t.Errorf("a plain read shows %v", read)
+	}
 	grant := map[string]string{"principalId": principal, "resourceId": d.GraphID, "appRoleId": readApplications}
 	path := "/v1.0/servicePrincipals/" + principal + "/appRoleAssignments"
 	endpoint := "/" + d.TenantID + "/oauth2/v2.0/token"
@@ -163,7 +179,7 @@ func TestDirectoryRequestContract(t *testing.T) {
 		{"GET", path + "?$filter=unknown", nil, 400},
 		{"GET", path + "?$select=id,id", nil, 400},
 		{"GET", path + "?$select=preferredTokenSigningKeyThumbprint", nil, 400},
-		{"GET", path + "?$select=id,passwordCredentials", nil, 400},
+		{"GET", path + "?$select=id,secret", nil, 400},
 		{"GET", apps + "?$select=loginUrl", nil, 400},
 		{"GET", apps + "?$select=%zz", nil, 400},
 		{"GET", apps + "?$select=id&$select=displayName", nil, 400},

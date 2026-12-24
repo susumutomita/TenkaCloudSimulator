@@ -30,8 +30,9 @@ func amScope(value any) map[string]any {
 // its controls and control sets.
 func (q *request) amAssessmentView(db querier, r row) (map[string]any, error) {
 	type key struct{ set, control string }
-	total, selected := map[key]int{}, map[key]int{}
-	rows, err := db.Query(`SELECT f.control_set, f.control, count(*), sum(e.selected) FROM aws_auditmanager_folders f
+	type count struct{ total, collected, selected int }
+	counts := map[key]count{}
+	rows, err := db.Query(`SELECT f.control_set, f.control, count(*), count(e.event), sum(e.selected) FROM aws_auditmanager_folders f
 		JOIN aws_auditmanager_evidence e ON e.folder=f.id WHERE f.assessment=? GROUP BY f.control_set, f.control`, r.ARN)
 	if err != nil {
 		return nil, err
@@ -39,11 +40,11 @@ func (q *request) amAssessmentView(db querier, r row) (map[string]any, error) {
 	defer rows.Close()
 	for rows.Next() {
 		var k key
-		var n, chosen int
-		if err := rows.Scan(&k.set, &k.control, &n, &chosen); err != nil {
+		var n count
+		if err := rows.Scan(&k.set, &k.control, &n.total, &n.collected, &n.selected); err != nil {
 			return nil, err
 		}
-		total[k], selected[k] = n, chosen
+		counts[k] = n
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -64,16 +65,16 @@ func (q *request) amAssessmentView(db querier, r row) (map[string]any, error) {
 	sets := []any{}
 	for _, item := range amList(framework["controlSets"]) {
 		set := amMap(item)
-		controls, manual := []any{}, 0
+		controls, manual, system := []any{}, 0, 0
 		for _, entry := range amList(set["controls"]) {
 			control := amMap(entry)
-			k := key{amText(set["id"]), amText(control["id"])}
-			manual += total[k]
+			n := counts[key{amText(set["id"]), amText(control["id"])}]
+			manual, system = manual+n.total-n.collected, system+n.collected
 			controls = append(controls, map[string]any{"id": control["id"], "name": control["name"], "status": control["status"], "comments": []any{},
-				"evidenceCount": total[k], "assessmentReportEvidenceCount": selected[k]})
+				"evidenceCount": n.total, "assessmentReportEvidenceCount": n.selected})
 		}
 		sets = append(sets, map[string]any{"id": set["id"], "status": set["status"], "controls": controls, "delegations": []any{},
-			"systemEvidenceCount": 0, "manualEvidenceCount": manual})
+			"systemEvidenceCount": system, "manualEvidenceCount": manual})
 	}
 	return map[string]any{"arn": r.ARN, "awsAccount": map[string]any{"id": q.e.cfg.Account}, "metadata": metadata, "tags": r.Tags,
 		"framework": map[string]any{"id": framework["id"], "arn": framework["arn"], "metadata": frameworkMetadata, "controlSets": sets}}, nil

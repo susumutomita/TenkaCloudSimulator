@@ -26,7 +26,19 @@
   {"op": "list_device_pools", "args": {"arn": "${project}"}, "expect": {"devicePools#count": 1}},
   {"op": "update_device_pool", "args": {"arn": "${pool}", "clearMaxDevices": true, "rules": [{"attribute": "FORM_FACTOR", "operator": "EQUALS", "value": "\"TABLET\""}]}, "expect": {"devicePool.name": "pool"}},
   {"op": "create_device_pool", "args": {"projectArn": "${project}", "name": "bad", "rules": [{"attribute": "PLATFORM", "operator": "CONTAINS", "value": "x"}]}, "error": "ArgumentException"},
-  {"op": "schedule_run", "args": {"projectArn": "${project}", "devicePoolArn": "${pool}", "test": {"type": "BUILTIN_FUZZ"}}, "error": "UnknownOperationException", "status": 501},
+  {"op": "create_upload", "args": {"projectArn": "${project}", "name": "app.apk", "type": "ANDROID_APP"}, "save": {"app": "upload.arn", "app_url": "upload.url"}, "expect": {"upload.status": "INITIALIZED", "upload.category": "PRIVATE"}, "expect_contains": {"upload.url": "/_devicefarm/uploads/"}},
+  {"put_zip": "${app_url}", "entries": {"AndroidManifest.xml": "synthetic", "classes.dex": "synthetic"}},
+  {"op": "get_upload", "args": {"arn": "${app}"}, "expect": {"upload.status": "SUCCEEDED", "upload.url": "${app_url}"}},
+  {"op": "create_upload", "args": {"projectArn": "${project}", "name": "tests.zip", "type": "APPIUM_PYTHON_TEST_PACKAGE"}, "save": {"tests": "upload.arn", "tests_url": "upload.url"}},
+  {"put_zip": "${tests_url}", "entries": {"tests/test_app.py": "synthetic"}},
+  {"op": "get_upload", "args": {"arn": "${tests}"}, "expect": {"upload.status": "FAILED"}, "expect_contains": {"upload.message": "APPIUM_PYTHON_TEST_PACKAGE_REQUIREMENTS_TXT_FILE_MISSING"}},
+  {"op": "list_uploads", "args": {"arn": "${project}"}, "expect": {"uploads#count": 2}},
+  {"op": "schedule_run", "args": {"projectArn": "${project}", "devicePoolArn": "${pool}", "appArn": "${app}", "test": {"type": "APPIUM_PYTHON", "testPackageArn": "${tests}"}}, "error": "ArgumentException", "status": 400},
+  {"op": "schedule_run", "args": {"projectArn": "${project}", "devicePoolArn": "${pool}", "appArn": "${app}", "name": "fuzz", "test": {"type": "BUILTIN_FUZZ", "parameters": {"event_count": "50"}}, "executionConfiguration": {"jobTimeoutMinutes": 10}}, "save": {"run": "run.arn"}, "expect": {"run.status": "PENDING_DEVICE", "run.result": "PENDING", "run.eventCount": 50, "run.jobTimeoutMinutes": 10, "run.totalJobs": 0}},
+  {"op": "get_run", "args": {"arn": "${run}"}, "expect": {"run.name": "fuzz", "run.platform": "ANDROID", "run.counters.passed": 0}},
+  {"op": "list_jobs", "args": {"arn": "${run}"}, "expect": {"jobs#count": 0}},
+  {"op": "delete_run", "args": {"arn": "${run}"}, "error": "ArgumentException", "status": 400},
+  {"op": "list_devices", "args": {}, "error": "UnknownOperationException", "status": 501},
   {"op": "get_project", "args": {"arn": "arn:aws:devicefarm:us-west-2:000000000000:project:00000000-0000-4000-8000-000000000000"}, "error": "NotFoundException"}
  ],
  "isolation": [
@@ -35,9 +47,14 @@
  ],
  "after_restart": [
   {"op": "get_project", "args": {"arn": "${project}"}, "expect": {"project.name": "renamed-project"}},
-  {"op": "get_device_pool", "args": {"arn": "${pool}"}, "expect": {"devicePool.name": "pool"}}
+  {"op": "get_device_pool", "args": {"arn": "${pool}"}, "expect": {"devicePool.name": "pool"}},
+  {"op": "get_upload", "args": {"arn": "${app}"}, "expect": {"upload.status": "SUCCEEDED", "upload.url": "${app_url}"}},
+  {"op": "stop_run", "args": {"arn": "${run}"}, "expect": {"run.status": "COMPLETED", "run.result": "STOPPED"}},
+  {"op": "list_runs", "args": {"arn": "${project}"}, "expect": {"runs#count": 1}}
  ],
  "cleanup": [
+  {"op": "delete_run", "args": {"arn": "${run}"}},
+  {"op": "delete_upload", "args": {"arn": "${tests}"}},
   {"op": "delete_device_pool", "args": {"arn": "${pool}"}},
   {"op": "delete_project", "args": {"arn": "${project}"}},
   {"op": "delete_instance_profile", "args": {"arn": "${profile}"}},
