@@ -307,10 +307,6 @@ func (b *binding) describe() Descriptor {
 			}
 			if op.Resource == res.Kind && (op.Handle == nil || op.Described) {
 				od := b.describeOp(op, res, inputs)
-				if op.EveryParent && op.Kind == List {
-					// Clients list this kind without choosing a parent first.
-					rd.Parent = ""
-				}
 				if op.Kind == List && op.Names != "" {
 					od.Names = op.Names
 					rd.Ops["describe"] = od
@@ -319,6 +315,13 @@ func (b *binding) describe() Descriptor {
 				// over plain identifiers, and never one that needs identifiers.
 				if existing, ok := rd.Ops[string(op.Kind)]; ok && op.Kind == List && listRank(b.spec, existing) >= listRank(b.spec, od) {
 					continue
+				}
+				// Only the selected list determines whether the client needs a parent.
+				if op.Kind == List {
+					rd.Parent = res.Parent
+					if op.EveryParent {
+						rd.Parent = ""
+					}
 				}
 				rd.Ops[string(op.Kind)] = od
 			}

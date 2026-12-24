@@ -538,7 +538,10 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  // resourceOwner): enums become a selector, page sizes use their maximum
  // and other strings are asked for before listing.
  const listOp=resource?.operations.list;
- const scopeMembers=(listOp?.members||[]).filter(m=>m.required&&m.name!==listOp.parent&&m.name!==ancestry?.member&&m.name!==listOp.inputToken&&!(m.name in (listOp.fixed||{}))&&!(service?.accountMembers||[]).includes(m.name));
+ // Direct Connect requires one association filter. Use the gateway ID for this view.
+ const scopeMembers=(listOp?.members||[]).filter(m=>
+  (listOp.name==='DescribeDirectConnectGatewayAssociations'&&m.name==='directConnectGatewayId')||
+  m.required&&m.name!==listOp.parent&&m.name!==ancestry?.member&&m.name!==listOp.inputToken&&!(m.name in (listOp.fixed||{}))&&!(service?.accountMembers||[]).includes(m.name));
  const scopeDefaults=()=>Object.fromEntries(scopeMembers.map(m=>[m.name,m.enum?m.enum[0]:['integer','long'].includes(m.type)?String(Math.min(m.max??100,100)):'']));
  const namedCurrent=()=>!namedAuthority||currentNamedAuthority.current===namedAuthority;
  const fresh=()=>{setPipelineRead(null);return ++revision.current};
@@ -634,6 +637,8 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  }
  // A parent row may carry only an ARN (Cloud Directory schema ARNs).
  const rowId=(res,r)=>{const k=rowKeys(res);return r?.[k.id]||r?.[k.name]||r?.[k.arn]||''};
+ const reviewParent=service?.model==='codeguru-reviewer'&&resource?.kind==='recommendation';
+ const parentValue=row=>reviewParent?row.CodeReviewArn:rowId(parentResource,row);
  async function loadParents(epoch,preferred,above){
   const list=parentResource?.operations.list;if(!list)return {owner:''};
   let ancestor='',moved=false;
@@ -645,9 +650,12 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    moved=ancestor!==above;if(moved)forgetList();
    if(!ancestor){setParents([]);setParent('');return {owner:''}}
   }
-  const page=await call(list,ancestry?{[ancestry.member]:ancestor}:{},parentOwner.service);if(!valid(epoch))return {owner:''};
+  // This simulator creates RepositoryAnalysis reviews. ListCodeReviews requires Type.
+  const input=ancestry?{[ancestry.member]:ancestor}:{};
+  if(reviewParent)input.Type='RepositoryAnalysis';
+  const page=await call(list,input,parentOwner.service);if(!valid(epoch))return {owner:''};
   const rows=listRows(list,page);setParents(rows);
-  const keep=rows.some(r=>rowId(parentResource,r)===preferred)?preferred:rowId(parentResource,rows[0]);
+  const keep=rows.some(r=>parentValue(r)===preferred)?preferred:rows.length?parentValue(rows[0]):'';
   setParent(keep);if(keep!==preferred){moved=true;forgetList()}
   return {owner:keep,ancestor,moved};
  }
@@ -1384,7 +1392,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    {ancestry&&<Box margin={{bottom:'m'}}><FormField label={humanize(ancestry.resource.kind)}><Select selectedOption={grandparent?{value:grandparent,label:grandparent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!grandparents.length}
      onChange={e=>{const value=e.detail.selectedOption.value;setGrandparent(value);setParent('');newSelection();load('','',scope,value)}} options={grandparents.map(p=>{const v=rowId(ancestry.resource,p);return {value:v,label:p[rowKeys(ancestry.resource).name]||v}})}/></FormField></Box>}
    {parentResource&&!(service.model==='elasticbeanstalk'&&(resource.kind==='environment'||resource.kind==='configurationTemplate'))&&<Box margin={{bottom:'m'}}><FormField label={humanize(parentResource.kind)}><Select selectedOption={parent?{value:parent,label:parent}:null} placeholder={t('Create a parent resource first','先に親リソースを作成してください')} disabled={busy||!parents.length}
-     onChange={e=>{const value=e.detail.selectedOption.value;setParent(value);newSelection();load('',value)}} options={parents.map(p=>{const pk=rowKeys(parentResource);const v=p[pk.id]||p[pk.name]||p[pk.arn];return {value:v,label:p[pk.name]||v}})}/></FormField></Box>}
+     onChange={e=>{const value=e.detail.selectedOption.value;setParent(value);newSelection();load('',value)}} options={parents.map(p=>{const pk=rowKeys(parentResource);const v=parentValue(p);return {value:v,label:p[pk.name]||v}})}/></FormField></Box>}
    {scopeMembers.some(m=>m.enum||!['integer','long'].includes(m.type))&&<Box margin={{bottom:'m'}}><ColumnLayout columns={3}>{scopeMembers.filter(m=>m.enum||!['integer','long'].includes(m.type)).map(m=>m.enum
      ?<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)}><Select selectedOption={{value:scope[m.name],label:scope[m.name]}} disabled={busy||loading} onChange={e=>{const values={...scope,[m.name]:e.detail.selectedOption.value};setScope(values);newSelection();load('',parent,values)}} options={m.enum.map(v=>({value:v,label:v}))}/></FormField>
      :<FormField key={m.name} controlId={'catalog-scope-'+m.name} label={humanize(m.name)} description={official(m.name)} secondaryControl={<Button disabled={busy||loading||!scope[m.name]} onClick={()=>{newSelection();load('',parent,scope)}}>{t('List','一覧表示')}</Button>}><Input value={scope[m.name]??''} onChange={e=>setScope(v=>({...v,[m.name]:e.detail.value}))}/></FormField>)}</ColumnLayout></Box>}
