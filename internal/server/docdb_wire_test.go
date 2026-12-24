@@ -10,11 +10,14 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
 	"net"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -32,11 +35,12 @@ type mongoClient struct {
 	net.Conn
 }
 
-func (h *portHost) mongo(suffix string) *mongoClient {
-	return &mongoClient{h.t, h.dial(h.port(suffix))}
+func (h *portHost) mongo(cluster string) *mongoClient {
+	return &mongoClient{h.t, h.dial(h.port(":cluster:" + cluster))}
 }
 
-// bsonOf encodes JSON. A string that starts with "base64:" becomes binary data.
+// bsonOf encodes JSON. A string that starts with "base64:" becomes binary data,
+// and one that starts with "bson:" has the type and value of any element in hex.
 func bsonOf(t *testing.T, in *json.Decoder, end json.Delim) []byte {
 	out := make([]byte, 4)
 	for i := 0; in.More(); i++ {
@@ -67,7 +71,10 @@ func bsonOf(t *testing.T, in *json.Decoder, end json.Delim) []byte {
 				kind, value = 0x12, binary.LittleEndian.AppendUint64(nil, uint64(n))
 			}
 		case string:
-			if data, found := strings.CutPrefix(v, "base64:"); found {
+			if data, found := strings.CutPrefix(v, "bson:"); found {
+				raw, _ := hex.DecodeString(data)
+				kind, value = raw[0], raw[1:]
+			} else if data, found := strings.CutPrefix(v, "base64:"); found {
 				raw, _ := base64.StdEncoding.DecodeString(data)
 				kind, value = 0x05, append(binary.LittleEndian.AppendUint32(nil, uint32(len(raw))), append([]byte{4}, raw...)...)
 			} else {
@@ -123,34 +130,76 @@ func textOf(in []byte, list bool) string {
 	return "{" + strings.Join(parts, " ") + "}"
 }
 
-// raw sends one message that says it has size bytes after its header.
-func (c *mongoClient) raw(size int, body []byte) string {
+// mongoMessage has a header that says that size bytes follow it.
+func mongoMessage(op uint32, size int, body []byte) []byte {
 	head := binary.LittleEndian.AppendUint32(nil, uint32(16+size))
-	head = binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint64(head, 7), 2013)
-	if _, err := c.Write(append(head, body...)); err != nil {
-		return err.Error()
+	head = binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint64(head, 7), op)
+	return append(head, body...)
+}
+
+// raw sends a message and returns the reply, or "gone" when there is none
+// because the connection ended. The system can say that in several ways.
+func (c *mongoClient) raw(op uint32, size int, body []byte) string {
+	head := make([]byte, 16)
+	_, err := c.Write(mongoMessage(op, size, body))
+	if err == nil {
+		_, err = io.ReadFull(c, head)
 	}
-	if _, err := io.ReadFull(c, head); err != nil {
-		return err.Error()
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		c.t.Fatal("no reply")
+	}
+	if err != nil {
+		return "gone"
 	}
 	reply := make([]byte, binary.LittleEndian.Uint32(head)-16)
 	if _, err := io.ReadFull(c, reply); err != nil {
-		return err.Error()
+		c.t.Fatal(err)
 	}
-	return textOf(reply[5:], false)
+	return textOf(reply[map[uint32]int{1: 20, 2013: 5}[binary.LittleEndian.Uint32(head[12:])]:], false)
 }
 
-// send runs a command, in the database shop unless it names another.
-func (c *mongoClient) send(command string) string {
+// document encodes a command, in the database shop unless it names another.
+func (c *mongoClient) document(command string) []byte {
 	if !strings.Contains(command, `"$db"`) {
 		command = strings.TrimSuffix(command, "}") + `,"$db":"shop"}`
 	}
 	in := json.NewDecoder(strings.NewReader(command))
 	in.UseNumber()
 	_, _ = in.Token()
-	body := append(make([]byte, 5), bsonOf(c.t, in, '}')...)
-	return c.raw(len(body), body)
+	return bsonOf(c.t, in, '}')
 }
+
+// message sends a command with flags and with further sections or a checksum.
+func (c *mongoClient) message(flags byte, command, more string) string {
+	body := append(append([]byte{flags, 0, 0, 0, 0}, c.document(command)...), more...)
+	return c.raw(2013, len(body), body)
+}
+
+func (c *mongoClient) send(command string) string { return c.message(0, command, "") }
+
+func repeated(n int, item func(int) string) string {
+	items := make([]string, n)
+	for i := range items {
+		items[i] = item(i)
+	}
+	return strings.Join(items, ",")
+}
+
+// mongoWords stand for what would make a dialog hard to read.
+var mongoWords = strings.NewReplacer(
+	"SESSION", `"lsid":{"id":"base64:AAAAAAAAAAAAAAAAAAAAAA=="}`,
+	"NAN", `"bson:01000000000000f87f"`,
+	"MINKEY", `"bson:ff"`,
+	"DECIMAL", `"bson:1301000000000000000000000000004030"`,
+	"REGEX", `"bson:0b5e610000"`, // ^a
+	"3KB", `"`+strings.Repeat("k", 3000)+`"`,
+	"70KB", `"`+strings.Repeat("h", 70_000)+`"`,
+	"1MB", `"`+strings.Repeat("m", 1<<20-100)+`"`,
+	"DEEP", strings.Repeat(`{"a":`, 200)+"1"+strings.Repeat("}", 200),
+	"64INDEXES", repeated(64, func(i int) string { return fmt.Sprintf(`{"key":{"f%d":1},"name":"f%d"}`, i, i) }),
+	"501STAGES", repeated(501, func(int) string { return `{"$skip":0}` }),
+	"33000IDS", repeated(33_000, strconv.Itoa),
+)
 
 // expect sends commands, one per line, each with a part of its reply.
 func (c *mongoClient) expect(dialog string) {
@@ -160,14 +209,19 @@ func (c *mongoClient) expect(dialog string) {
 		if !found {
 			continue
 		}
-		if got := c.send(command); !strings.Contains(got, want) {
-			c.t.Fatalf("%s\n got %s\nwant %s", command, got, want)
+		if got := c.send(mongoWords.Replace(command)); !strings.Contains(got, want) {
+			c.t.Fatalf("%.300s\n got %.2000s\nwant %s", command, got, want)
 		}
 	}
 }
 
-// signIn is SCRAM-SHA-256. It returns the last reply of the server.
 func (c *mongoClient) signIn(user, secret string) string {
+	return c.scram(user, secret, "c=biws,r=", "")
+}
+
+// scram is SCRAM-SHA-256. The last message of the client has the nonce between
+// before and after. scram returns the last reply of the server.
+func (c *mongoClient) scram(user, secret, before, after string) string {
 	sasl := func(command, payload string) string {
 		return c.send(command + `,"payload":"base64:` + base64.StdEncoding.EncodeToString([]byte(payload)) + `","$db":"admin"}`)
 	}
@@ -187,7 +241,7 @@ func (c *mongoClient) signIn(user, secret string) string {
 		h.Write([]byte(text))
 		return h.Sum(nil)
 	}
-	key, last := mac(salted, "Client Key"), "c=biws,r="+challenge[2]
+	key, last := mac(salted, "Client Key"), before+challenge[2]+after
 	signed := "n=" + user + ",r=client," + challenge[1] + "," + last
 	stored := sha256.Sum256(key)
 	subtle.XORBytes(key, key, mac(stored[:], signed))
@@ -198,20 +252,27 @@ func (c *mongoClient) signIn(user, secret string) string {
 	return reply
 }
 
-func (h *portHost) documentDB(engine string) {
+func (h *portHost) rds(query string) string {
 	h.t.Helper()
-	h.aws(h.token, "rds", "2014-10-31", "Action=CreateDBCluster&DBClusterIdentifier=app&MasterUsername=unused&Engine="+engine, 200)
-	h.aws(h.token, "rds", "2014-10-31", "Action=CreateDBInstance&DBInstanceIdentifier=app-1&DBInstanceClass=db.r6g.large&DBClusterIdentifier=app&Engine="+engine, 200)
+	return h.aws(h.token, "rds", "2014-10-31", "Action="+query, 200)
+}
+
+func (h *portHost) documentDB(cluster, engine string, instances int) {
+	h.t.Helper()
+	h.rds("CreateDBCluster&MasterUsername=unused&DBClusterIdentifier=" + cluster + "&Engine=" + engine)
+	for i := range instances {
+		h.rds(fmt.Sprintf("CreateDBInstance&DBInstanceClass=db.r6g.large&DBClusterIdentifier=%s&DBInstanceIdentifier=%s-%d&Engine=%s", cluster, cluster, i, engine))
+	}
 }
 
 // ready waits until a cluster serves clients and returns a signed-in one.
-func (h *portHost) ready() *mongoClient {
+func (h *portHost) ready(cluster string) *mongoClient {
 	h.t.Helper()
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
-		if !strings.Contains(h.describeDB(), "<Port>") {
+		if !strings.Contains(h.describeDB(cluster), "<Port>") {
 			continue
 		}
-		if c := h.mongo(":cluster:app"); strings.Contains(c.signIn("TCSIMOPERATOR", h.token), "ok:1.00") {
+		if c := h.mongo(cluster); strings.Contains(c.signIn("TCSIMOPERATOR", h.token), "ok:1.00") {
 			return c
 		}
 	}
@@ -219,27 +280,79 @@ func (h *portHost) ready() *mongoClient {
 	return nil
 }
 
-func (h *portHost) describeDB() string {
-	return h.aws(h.token, "rds", "2014-10-31", "Action=DescribeDBClusters&DBClusterIdentifier=app", 200)
+func (h *portHost) describeDB(cluster string) string {
+	return h.rds("DescribeDBClusters&DBClusterIdentifier=" + cluster)
+}
+
+// changeStore changes the database of a simulator that is stopped.
+func changeStore(t *testing.T, path, statements string) {
+	t.Helper()
+	db, err := sql.Open("sqlite3", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(statements); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestADocumentDBClusterServesMongoClients(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.sqlite")
 	h := startPorts(t, path)
-	h.documentDB("docdb")
-	if early := h.mongo(":cluster:app").send(`{"hello":1}`); !strings.Contains(early, "code:91") || strings.Contains(h.describeDB(), "<Port>") {
-		t.Fatal("a creating cluster serves clients:", early, h.describeDB())
+	h.documentDB("app", "docdb", 2)
+	h.documentDB("five", "docdb&EngineVersion=5.0.0", 1)
+	if early := h.mongo("app").send(`{"hello":1}`); !strings.Contains(early, "code:91") || strings.Contains(h.describeDB("app"), "<Port>") {
+		t.Fatal("a creating cluster serves clients:", early, h.describeDB("app"))
 	}
-	c := h.ready()
+	c, five := h.ready("app"), h.ready("five")
+	if instances := h.rds("DescribeDBInstances"); strings.Count(instances, "<Endpoint>") != 2 {
+		t.Fatal("not only the writers have an endpoint:", instances)
+	}
 
-	stranger := h.mongo(":cluster:app")
-	stranger.expect(`
+	h.mongo("app").expect(`
 		{"hello":1} => isWritablePrimary:true
+		{"hello":1,"apiVersion":"1"} => code:303
+		{"hello":1,"loadBalanced":true} => code:303
 		{"ping":1} => ok:1.00
-		{"find":"c"} => code:13`)
-	for _, user := range [][2]string{{"TCSIMOPERATOR", "wrong"}, {"TCSIMNOBODY", "wrong"}} {
-		if got := h.mongo(":cluster:app").signIn(user[0], user[1]); got != "{ok:0.00 errmsg:Authentication failed. code:18}" {
-			t.Fatal(user, got)
+		{"find":"c"} => code:13
+		{"saslStart":1,"mechanism":"SCRAM-SHA-1","payload":"base64:biwsbj14LHI9eQ=="} => code:301
+		{"saslStart":1,"mechanism":"SCRAM-SHA-256","payload":"base64:biwsbj14LHI9eQ=="} => done:false
+		{"saslStart":1,"mechanism":"SCRAM-SHA-256","payload":"base64:biwsbj14LHI9eQ=="} => code:18
+		{"ping":1} => gone`)
+	for _, proof := range [][4]string{
+		{"TCSIMOPERATOR", "wrong", "c=biws,r=", ""},
+		{"TCSIMNOBODY", "wrong", "c=biws,r=", ""},
+		{"TCSIMOPERATOR", h.token, "c=eSws,r=", ""}, // says that the server offered no channel binding
+		{"TCSIMOPERATOR", h.token, "c=biws,r=", "x"},
+	} {
+		if got := h.mongo("app").scram(proof[0], proof[1], proof[2], proof[3]); got != "{ok:0.00 errmsg:Authentication failed. code:18}" {
+			t.Fatal(proof, got)
+		}
+	}
+	if got := c.signIn("TCSIMOPERATOR", h.token); !strings.Contains(got, "code:20") {
+		t.Fatal("a client signs in for the second time:", got)
+	}
+
+	// Messages: OP_QUERY, a checksum, a flag that must be known, and sections.
+	old := func(command string) string {
+		body := append([]byte("\x00\x00\x00\x00shop.$cmd\x00\x00\x00\x00\x00\xff\xff\xff\xff"), c.document(command)...)
+		return h.mongo("app").raw(2004, len(body), body)
+	}
+	silent := append([]byte{2, 0, 0, 0, 0}, c.document(`{"insert":"silent","documents":[{}]}`)...)
+	find := append(make([]byte, 5), c.document(`{"find":"silent"}`)...)
+	const documents = "\x01\x13\x00\x00\x00documents\x00\x05\x00\x00\x00\x00" // a sequence of one empty document
+	for _, message := range [][2]string{
+		{old(`{"isMaster":1}`), "ismaster:true"},
+		{old(`{"count":"c"}`), "code:352"},
+		{h.mongo("app").message(1, `{"ping":1}`, "none"), "checksum"},
+		{h.mongo("app").message(4, `{"ping":1}`, ""), "flags"},
+		{c.message(0, `{"insert":"sequence"}`, documents), "{n:1 ok"},
+		{h.mongo("app").message(0, `{"insert":"sequence","documents":[]}`, documents), "not valid BSON"},
+		{c.raw(2013, len(silent), append(silent, mongoMessage(2013, len(find), find)...)), "firstBatch:[{_id:id}]"},
+	} {
+		if !strings.Contains(message[0], message[1]) {
+			t.Fatal(message)
 		}
 	}
 	var action atomic.Value
@@ -252,11 +365,11 @@ func TestADocumentDBClusterServesMongoClients(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := h.mongo(":cluster:app").signIn(key.AccessKeyID, key.SecretAccessKey); !strings.Contains(got, "code:13") {
+	if got := h.mongo("app").signIn(key.AccessKeyID, key.SecretAccessKey); !strings.Contains(got, "code:13") {
 		t.Fatal("an identity without permission signed in:", got)
 	}
 	action.Store("rds:ModifyDBCluster")
-	app := h.mongo(":cluster:app")
+	app := h.mongo("app")
 	if got := app.signIn(key.AccessKeyID, key.SecretAccessKey); !strings.Contains(got, "ok:1.00") {
 		t.Fatal(got)
 	}
@@ -294,50 +407,79 @@ func TestADocumentDBClusterServesMongoClients(t *testing.T) {
 		{"insert":"c","documents":[{"_id":20}],"nothing":1} => code:303
 		{"find":"c","filter":{"_id":20}} => firstBatch:[]
 		{"insert":"c","documents":[{}],"writeConcern":{"w":3}} => code:96
-		{"insert":"c","documents":[{}],"lsid":{"id":"base64:AAAAAAAAAAAAAAAAAAAAAA=="},"txnNumber":1,"startTransaction":true,"autocommit":false} => code:303
+		{"insert":"c","documents":[{}],SESSION,"txnNumber":1,"startTransaction":true,"autocommit":false} => code:303
 		{"mapReduce":"c"} => code:59
 
-		{"insert":"r","documents":[{}],"lsid":{"id":"base64:AAAAAAAAAAAAAAAAAAAAAA=="},"txnNumber":5} => {n:1 ok:1.00}
-		{"insert":"r","documents":[{}],"lsid":{"id":"base64:AAAAAAAAAAAAAAAAAAAAAA=="},"txnNumber":5} => {n:1 ok:1.00}
-		{"insert":"r","documents":[{}],"lsid":{"id":"base64:AAAAAAAAAAAAAAAAAAAAAA=="},"txnNumber":4} => code:225
-		{"count":"r"} => {n:1 ok:1.00}`)
+		{"insert":"r","documents":[{}],SESSION,"txnNumber":5} => {n:1 ok:1.00}
+		{"insert":"r","documents":[{}],SESSION,"txnNumber":5} => {n:1 ok:1.00}
+		{"insert":"r","documents":[{}],SESSION,"txnNumber":4} => code:225
+		{"count":"r"} => {n:1 ok:1.00}
+		{"insert":"r2","documents":[{"_id":1,"t":70KB}]} => {n:1 ok
+		{"findAndModify":"r2","update":{"$set":{"x":1}},SESSION,"txnNumber":6} => updatedExisting:true
+		{"findAndModify":"r2","update":{"$set":{"x":1}},SESSION,"txnNumber":6} => code:217
+		{"delete":"r2","deletes":[{"q":{},"limit":0}],SESSION,"txnNumber":7} => code:301
+		{"update":"r2","updates":[{"q":{},"u":{"$set":{"x":2}},"multi":true}],SESSION,"txnNumber":8} => code:301
+		{"count":"r2",SESSION,"txnNumber":9} => code:301`)
+	five.expect(`{"insert":"r","documents":[{}],SESSION,"txnNumber":1} => code:301`)
+	c.expect(mongoSemantics)
 
 	// A cursor belongs to its user, and to the cluster and the collection.
-	id := regexp.MustCompile(` id:(\d+) `).FindStringSubmatch(c.send(`{"find":"c","batchSize":2}`))[1]
-	if got := app.send(`{"getMore":` + id + `,"collection":"c"}`); !strings.Contains(got, "code:43") {
-		t.Fatal("another user reads a cursor:", got)
+	open := func(find string) string {
+		return regexp.MustCompile(` id:(\d+) `).FindStringSubmatch(c.send(find))[1]
+	}
+	id, killed, dropped, all := open(`{"find":"c","batchSize":2}`), open(`{"find":"c","batchSize":2}`), open(`{"find":"compared","batchSize":1}`), open(`{"find":"groups","batchSize":1}`)
+	for _, other := range []*mongoClient{app, five} {
+		other.expect(`{"getMore":` + id + `,"collection":"c"} => code:43`)
 	}
 	c.expect(`
+		{"killCursors":"c","cursors":[` + id + `],"nothing":1} => code:303
+		{"killCursors":"c","cursors":[` + killed + `,` + killed + `]} => {cursorsKilled:[` + killed + `] cursorsNotFound:[` + killed + `]
+		{"getMore":` + killed + `,"collection":"c"} => code:43
+		{"drop":"compared"} => nIndexesWas:1
+		{"getMore":` + dropped + `,"collection":"compared"} => code:43
 		{"getMore":` + id + `,"collection":"r"} => code:43
 		{"getMore":` + id + `,"collection":"c","batchSize":1} => nextBatch:[{_id:4}] id:` + id + `
 		{"getMore":` + id + `,"collection":"c"} => nextBatch:[{_id:10 mail:c} {_id:12 mail:b}] id:0
-		{"getMore":` + id + `,"collection":"c"} => code:43`)
+		{"getMore":` + id + `,"collection":"c"} => code:43
+		{"dropDatabase":1} => {dropped:shop ok
+		{"getMore":` + all + `,"collection":"groups"} => code:43
+		{"insert":"c","documents":[{}]} => {n:1 ok`)
 
 	action.Store("rds:DescribeDBClusters")
-	if got := app.send(`{"count":"c"}`) + app.send(`{"ping":1}`); !strings.Contains(got, "code:13}") || !strings.HasSuffix(got, "EOF") {
-		t.Fatal("a changed policy does not end the connection:", got)
-	}
+	app.expect(`
+		{"count":"c"} => code:13}
+		{"ping":1} => gone`)
 
-	// Documents outlive a restart, and end with the cluster.
+	// Documents outlive a restart, and end with the cluster. The last write of a
+	// session is forgotten after an hour, so its number starts anew.
 	h.stop()
+	changeStore(t, path, "UPDATE aws_docdb_writes SET at_ms=at_ms-3600001")
 	h = startPorts(t, path)
-	c = h.ready()
-	c.expect(`{"count":"c"} => {n:5 ok:1.00}`)
-	h.aws(h.token, "rds", "2014-10-31", "Action=StopDBCluster&DBClusterIdentifier=app", 200)
-	if got := c.send(`{"count":"c"}`); !strings.Contains(got, "code:91") && !strings.Contains(got, "EOF") && !strings.Contains(got, "reset") {
-		t.Fatal("a stopped cluster answers:", got)
+	c = h.ready("app")
+	c.expect(`
+		{"count":"c"} => {n:1 ok
+		{"insert":"c","documents":[{}],SESSION,"txnNumber":1} => {n:1 ok`)
+	ended := func(command string) {
+		t.Helper()
+		if got := c.send(command); !strings.Contains(got, "code:91") && got != "gone" {
+			t.Fatal("a cluster without an instance answers:", got)
+		}
 	}
+	h.rds("StopDBCluster&DBClusterIdentifier=app")
+	ended(`{"count":"c"}`)
 	time.Sleep(3100 * time.Millisecond) // stopping lasts 3 seconds
-	h.aws(h.token, "rds", "2014-10-31", "Action=StartDBCluster&DBClusterIdentifier=app", 200)
-	c = h.ready()
-	c.expect(`{"count":"c"} => {n:5 ok:1.00}`)
-	h.aws(h.token, "rds", "2014-10-31", "Action=DeleteDBInstance&DBInstanceIdentifier=app-1", 200)
-	h.aws(h.token, "rds", "2014-10-31", "Action=DeleteDBCluster&DBClusterIdentifier=app&SkipFinalSnapshot=true", 200)
-	if got := c.send(`{"insert":"c","documents":[{}]}`); !strings.Contains(got, "code:91") && !strings.Contains(got, "EOF") && !strings.Contains(got, "reset") {
-		t.Fatal("a client writes to a deleted cluster:", got)
+	if ports := h.list(h.token); len(ports) != 1 {
+		t.Fatal("a stopped cluster has a port:", ports)
 	}
-	h.documentDB("docdb")
-	h.ready().expect(`{"listDatabases":1,"$db":"admin"} => {databases:[] `)
+	h.rds("StartDBCluster&DBClusterIdentifier=app")
+	c = h.ready("app")
+	c.expect(`{"count":"c"} => {n:2 ok:1.00}`)
+	h.rds("DeleteDBInstance&DBInstanceIdentifier=app-0")
+	h.rds("DeleteDBInstance&DBInstanceIdentifier=app-1")
+	h.rds("DeleteDBCluster&DBClusterIdentifier=app&SkipFinalSnapshot=true")
+	ended(`{"insert":"c","documents":[{}]}`)
+	h.documentDB("app", "docdb", 1)
+	h.ready("app").expect(`{"listDatabases":1,"$db":"admin"} => {databases:[] `)
 	h.stop()
 	db, err := sql.Open("sqlite3", "file:"+path)
 	if err != nil {
@@ -352,66 +494,158 @@ func TestADocumentDBClusterServesMongoClients(t *testing.T) {
 	}
 }
 
+// mongoSemantics is what each operation makes of values and refuses. Every
+// group has a collection of its own.
+const mongoSemantics = `
+	{"find":"c","readConcern":{"level":"snapshot"}} => code:303
+	{"insert":"c","documents":[{}],"readConcern":{"level":"local"}} => code:303
+	{"insert":"c","documents":[{}],"lsid":{"id":"base64:AA=="}} => lsid
+	{"create":"c","$db":"admin"} => code:73
+	{"create":"c"} => code:48
+
+	{"insert":"changed","documents":[{"_id":9,"a":1}]} => {n:1 ok
+	{"delete":"changed","deletes":[{"limit":0}]} => 'delete.q' is missing
+	{"delete":"changed","deletes":[{"q":null,"limit":0}]} => code:40414
+	{"delete":"changed","deletes":[{"q":{}}]} => 'delete.limit' is missing
+	{"delete":"changed","deletes":[{"q":{},"limit":2}]} => code:2
+	{"update":"changed","updates":[{"u":{"$set":{"x":1}},"multi":true}]} => 'update.q' is missing
+	{"update":"changed","updates":[{"q":{}}]} => 'update.u' is missing
+	{"aggregate":"changed","cursor":{}} => code:40414
+	{"distinct":"changed"} => code:40414
+	{"delete":"changed","deletes":[{"q":{},"limit":0}]} => {n:1 ok
+
+	{"insert":"changed","documents":[{"a":1,"_id":1}]} => {n:1 ok
+	{"insert":"changed","documents":[{"$a":1}]} => code:52
+	{"insert":"changed","documents":[{"_id":[1]}]} => code:53
+	{"insert":"changed","documents":[{"_id":3KB}]} => code:17280
+	{"update":"changed","updates":[{"q":{},"u":{"b":1},"multi":true}]} => code:9
+	{"update":"changed","updates":[{"q":{},"u":{"$set":{"a":1},"$setOnInsert":{"x":1},"$min":{"_id":5}}}]} => {n:1 nModified:0 ok
+	{"update":"changed","updates":[{"q":{},"u":{"$set":{"n":9223372036854775807,"l":[1,2,3]}}}]} => nModified:1
+	{"update":"changed","updates":[{"q":{},"u":{"$inc":{"n":1}}}]} => code:2
+	{"update":"changed","updates":[{"q":{},"u":{"$min":{"a":0},"$max":{"n":0},"$pop":{"l":-1},"$addToSet":{"s":{"$each":[1,1.0,2]}}}}]} => nModified:1
+	{"find":"changed"} => [{_id:1 a:0 l:[2 3] n:9223372036854775807 s:[1 2]}]
+	{"update":"changed","updates":[{"q":{},"u":{"$unset":{"l.0":1,"n":1},"$pop":{"s":1}}}]} => nModified:1
+	{"find":"changed"} => [{_id:1 a:0 l:[null 3] s:[1]}]
+	{"update":"changed","updates":[{"q":{},"u":{"$set":{"l.20000":1}}}]} => code:2
+	{"update":"changed","updates":[{"q":{},"u":{"$set":{"x.10":1,"x.1a":1,"x.9":1},"$inc":{"x.10":1}}}]} => code:40
+	{"update":"changed","updates":[{"q":{"a":1,"$and":[{"a":1}]},"u":{"$set":{"x":1}},"upsert":true}]} => code:54
+	{"insert":"deep","documents":[DEEP]} => {n:1 ok
+	{"findAndModify":"deep","remove":true} => {n:1} value:{
+
+	{"createIndexes":"unique","indexes":[{"key":{"a":1,"b":1},"name":"a","unique":true}]} => numIndexesAfter:2
+	{"insert":"unique","documents":[{"_id":1,"a":[]},{"_id":2},{"_id":3,"a":[]}]} => {n:2 writeErrors:[{index:2 code:11000
+	{"update":"unique","updates":[{"q":{"_id":2},"u":{"$set":{"a":[]}}}]} => keyValue:{a:null b:null}
+	{"insert":"unique","documents":[{"a":[1],"b":[1]}]} => code:171
+	{"insert":"unique","documents":[{"a":3KB}]} => code:17280
+	{"createIndexes":"unique","indexes":[{"key":{"b":1},"name":"a"}]} => code:86
+	{"createIndexes":"unique","indexes":[{"key":{"b":1},"name":"b","v":4}]} => code:67
+	{"createIndexes":"unique","indexes":[64INDEXES]} => code:67
+	{"dropIndexes":"unique","index":"_id_"} => code:72
+	{"insert":"c","documents":[{"_id":1,"k":"a"}],"$db":"size"} => {n:1 ok
+	{"createIndexes":"c","indexes":[{"key":{"k":1},"name":"k","unique":true}],"$db":"size"} => numIndexesAfter:2
+	{"listDatabases":1,"$db":"admin"} => {name:size sizeOnDisk:90 empty
+	{"dropIndexes":"c","index":"k","$db":"size"} => nIndexesWas:2
+	{"listDatabases":1,"$db":"admin"} => {name:size sizeOnDisk:23 empty
+
+	{"insert":"compared","documents":[{"_id":1,"v":NAN},{"_id":2,"v":1},{"_id":"ab","v":[[{"b":1}],{"b":2},5,[7],1,1.0]}]} => {n:3 ok
+	{"count":"compared","query":{"v":{"$gt":NAN}}} => {n:0 ok
+	{"count":"compared","query":{"v":{"$lt":5}}} => {n:2 ok
+	{"count":"compared","query":{"v":{"$gt":MINKEY}}} => {n:3 ok
+	{"count":"compared","query":{"v":{"$type":[]}}} => code:9
+	{"count":"compared","query":{"v":{"$type":50}}} => code:2
+	{"count":"compared","query":{"v":{"$regex":"a{1000}a{1000}a{1000}a{1000}a{1000}a{1000}"}}} => code:2
+	{"count":"compared","query":{"_id":{"$in":[REGEX]}}} => {n:1 ok
+	{"count":"compared","query":{"_id":{"$in":[33000IDS]}}} => {n:2 ok
+	{"count":"compared","skip":2} => {n:1 ok
+	{"find":"compared","skip":2,"projection":{"_id":1}} => firstBatch:[{_id:ab}]
+	{"find":"compared","batchSize":1,"singleBatch":true} => id:0 ns
+	{"find":"compared","projection":{"v":1,"x":0}} => code:31254
+	{"find":"compared","projection":{"v":1,"v.b":1}} => code:31249
+	{"distinct":"compared","key":"v","query":{"_id":"ab"}} => values:[[{b:1}] {b:2} 5 [7] 1]
+
+	{"aggregate":"compared","pipeline":[]} => code:9
+	{"aggregate":"compared","pipeline":[501STAGES],"cursor":{}} => code:2
+	{"aggregate":"compared","pipeline":[{"$match":{"_id":"ab"}},{"$project":{"x":"$v.b"}}],"cursor":{}} => [{_id:ab x:[2]}]
+	{"insert":"groups","documents":[{"_id":1,"n":9223372036854775807},{"_id":2,"n":1},{"_id":3,"n":1}]} => {n:3 ok
+	{"aggregate":"groups","pipeline":[{"$group":{"_id":null,"first":{"$first":"$_id"},"last":{"$last":"$_id"},"set":{"$addToSet":"$n"},"sum":{"$sum":"$n"}}}],"cursor":{}} => [{_id:null first:1 last:3 set:[9223372036854775807 1] sum:9223372036854775808.00}]
+	{"aggregate":"groups","pipeline":[{"$group":{"_id":null,"sum":{"$sum":DECIMAL}}}],"cursor":{}} => code:303`
+
 func TestDocumentDBRefusesWhatCostsTooMuch(t *testing.T) {
-	h := startPorts(t, filepath.Join(t.TempDir(), "state.sqlite"))
-	h.documentDB("docdb")
-	c := h.ready()
-	if got := h.mongo(":cluster:app").raw(20<<10, nil); !strings.Contains(got, "larger than the simulator allows") {
+	path := filepath.Join(t.TempDir(), "state.sqlite")
+	h := startPorts(t, path)
+	h.documentDB("app", "docdb", 1)
+	c := h.ready("app")
+	if got := h.mongo("app").raw(2013, 20<<10, nil); !strings.Contains(got, "larger than the simulator allows") {
 		t.Fatal("a client that did not sign in sends much:", got)
 	}
-	if got := h.mongo(":cluster:app").raw(11, []byte{0, 0, 0, 0, 0, 200, 0, 0, 0, 3, 0}); !strings.Contains(got, "not valid BSON") {
+	if got := h.mongo("app").raw(2013, 11, []byte{0, 0, 0, 0, 0, 200, 0, 0, 0, 3, 0}); !strings.Contains(got, "not valid BSON") {
 		t.Fatal(got)
 	}
 
-	many := func(n int, item func(int) string) string {
-		var items []string
-		for i := range n {
-			items = append(items, item(i))
-		}
-		return strings.Join(items, ",")
-	}
 	c.expect(`
-		{"insert":"wide","documents":[{"_id":1,"e":[` + many(50_000, func(int) string { return "0" }) + `]},{"_id":2}]} => {n:2 ok
-		{"aggregate":"wide","pipeline":[{"$project":{` + many(2000, func(i int) string { return fmt.Sprintf(`"e.f%d":"$_id"`, i) }) + `}}],"cursor":{}} => code:39
-		{"insert":"wide","documents":[` + many(30, func(int) string { return "{}" }) + `]} => {n:30 ok
-		{"aggregate":"wide","pipeline":[{"$group":{"_id":"$_id","f":{"$first":[` + many(100_000, func(int) string { return "0" }) + `]}}}],"cursor":{}} => code:39
+		{"insert":"wide","documents":[{"_id":1,"e":[` + repeated(50_000, func(int) string { return "0" }) + `]},{"_id":2}]} => {n:2 ok
+		{"aggregate":"wide","pipeline":[{"$project":{` + repeated(2000, func(i int) string { return fmt.Sprintf(`"e.f%d":"$_id"`, i) }) + `}}],"cursor":{}} => code:39
+		{"insert":"wide","documents":[` + repeated(30, func(int) string { return "{}" }) + `]} => {n:30 ok
+		{"aggregate":"wide","pipeline":[{"$group":{"_id":"$_id","f":{"$first":[` + repeated(100_000, func(int) string { return "0" }) + `]}}}],"cursor":{}} => code:39
 		{"drop":"wide"} => ok:1.00
 		{"distinct":"wide","key":"e"} => values:[]
 		{"createIndexes":"wide","indexes":[{"key":{"` + strings.Repeat("k", 4096) + `":1},"name":"k"}]} => code:67`)
 
-	mega := `"` + strings.Repeat("m", 1<<20-100) + `"`
 	for i := range 16 {
-		if got := c.send(fmt.Sprintf(`{"insert":"big","documents":[{"_id":%d,"m":%s}]}`, i, strings.Replace(mega, "m", string(rune('a'+i)), 1))); !strings.Contains(got, "{n:1 ok") && i < 15 {
-			t.Fatal(i, got)
-		}
+		c.expect(fmt.Sprintf(`{"insert":"big","documents":[{"_id":%d,"m":%s}]} => {n:1 ok`, i, strings.Replace(mongoWords.Replace("1MB"), "m", string(rune('a'+i)), 1)))
 	}
 	c.expect(`
-		{"insert":"big","documents":[{"m":` + mega + `}]} => code:14031
-		{"insert":"big","documents":[{"m":` + strings.TrimSuffix(mega, `"`) + mega[1:] + `}]} => code:17419
+		{"insert":"big","documents":[{"m":1MB}]} => code:14031
+		{"insert":"big","documents":[{"m":1MB,"n":1MB}]} => code:17419
 		{"find":"big","filter":{"m":{"$regex":"(m|n)*x$"}}} => code:39
 		{"aggregate":"big","pipeline":[{"$project":{"a":"$$ROOT","b":"$$ROOT"}}],"cursor":{}} => code:17419
-		{"aggregate":"big","pipeline":[{"$group":{"_id":[` + many(3000, func(int) string { return `"$m"` }) + `]}}],"cursor":{}} => code:39
-		{"aggregate":"big","pipeline":[{"$group":{"_id":1,"m":{"$push":[` + many(3000, func(int) string { return `"$m"` }) + `]}}}],"cursor":{}} => code:39
+		{"aggregate":"big","pipeline":[{"$group":{"_id":[` + repeated(3000, func(int) string { return `"$m"` }) + `]}}],"cursor":{}} => code:39
+		{"aggregate":"big","pipeline":[{"$group":{"_id":1,"m":{"$push":[` + repeated(3000, func(int) string { return `"$m"` }) + `]}}}],"cursor":{}} => code:39
 		{"distinct":"big","key":"m"} => distinct returns at most 3 MB
-		{"update":"big","updates":[` + many(40, func(int) string { return `{"q":{"m":"none"},"u":{"$set":{"x":1}}}` }) + `,{"q":{"_id":1},"u":{"m":1}}]} => code:39
-		{"update":"big","updates":[{"q":{"_id":1},"u":{"m":1}},` + many(40, func(int) string { return `{"q":{"m":"none"},"u":{"$set":{"x":1}}}` }) + `]} => code:39
-		{"count":"big","query":{"m":1}} => {n:0 ok`)
-	for i := range 40 {
-		if got := c.send(`{"find":"big","batchSize":1}`); !strings.Contains(got, "ok:1.00") {
-			if !strings.Contains(got, "cursors of a cluster") || i < 1 {
-				t.Fatal(i, len(got))
-			}
-			return
-		}
+		{"update":"big","updates":[` + repeated(40, func(int) string { return `{"q":{"m":"none"},"u":{"$set":{"x":1}}}` }) + `,{"q":{"_id":1},"u":{"m":1}}]} => code:39
+		{"update":"big","updates":[{"q":{"_id":1},"u":{"m":1}},` + repeated(40, func(int) string { return `{"q":{"m":"none"},"u":{"$set":{"x":1}}}` }) + `]} => code:39
+		{"count":"big","query":{"m":1}} => {n:0 ok
+		{"count":"big","query":{"m":1},"maxTimeMS":1} => code:39
+		{"delete":"big","deletes":[{"q":{"_id":{"$gt":13}},"limit":0}]} => {n:2 ok
+		{"insert":"big","ordered":false,"documents":[{"_id":14,"m":1MB},{"_id":1,"m":1MB},{"_id":15,"m":1MB}]} => {n:2 writeErrors:[{index:1 code:11000`)
+	if got := c.send(`{"find":"big","batchSize":9,"singleBatch":true}`); strings.Count(got, "_id:") != 3 {
+		t.Fatal("a reply has not the 3 MB that it can have:", strings.Count(got, "_id:"))
 	}
-	t.Fatal("no limit for cursors")
+	opened := func(collection string) (n int) {
+		for strings.Contains(c.send(`{"find":"`+collection+`","batchSize":1}`), "ok:1.00") {
+			n++
+		}
+		return n
+	}
+	c.expect(`{"insert":"small","documents":[{},{}]} => {n:2 ok`)
+	if big, small := opened("big"), opened("small"); big != 2 || small != 28 {
+		t.Fatal("cursors of 15 MB and in all:", big, big+small)
+	}
+
+	// A store that is almost full: 9,999 documents of the cluster, 1,000 bytes
+	// less than all clusters can hold, 200 collections and 1,000 indexes.
+	h.stop()
+	changeStore(t, path, `
+		DELETE FROM aws_docdb_documents;
+		CREATE TEMP TABLE n AS WITH n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<9999) SELECT i, (SELECT owner FROM aws_docdb_collections LIMIT 1) AS owner FROM n;
+		INSERT INTO aws_docdb_documents(owner,collection,key,size,document) SELECT owner,-1,i,0,x'' FROM n;
+		INSERT INTO aws_docdb_documents(owner,collection,key,size,document) VALUES(-1,-1,0,(64<<20)-1000,x'');
+		INSERT INTO aws_docdb_collections(owner,db,name) SELECT owner,'many',i FROM n WHERE i<=198;
+		INSERT INTO aws_docdb_indexes(collection,name,spec) SELECT -1,i,x'0500000000' FROM n WHERE i<=1000;
+		UPDATE aws_docdb_indexes SET collection=(SELECT max(id) FROM aws_docdb_collections)`)
+	h = startPorts(t, path)
+	h.ready("app").expect(`
+		{"create":"more"} => at most 200 collections
+		{"createIndexes":"big","indexes":[{"key":{"m":1},"name":"m"}]} => at most 1000 indexes
+		{"insert":"big","documents":[{"m":3KB}]} => code:14031
+		{"insert":"big","documents":[{},{}]} => {n:1 writeErrors:[{index:1 code:14031`)
 }
 
 func TestNeptuneClustersHaveNoPort(t *testing.T) {
 	h := startPorts(t, filepath.Join(t.TempDir(), "state.sqlite"))
-	h.documentDB("neptune")
+	h.documentDB("app", "neptune", 1)
 	time.Sleep(4500 * time.Millisecond) // creating lasts 3 seconds, and ports are matched each second
-	if ports, cluster := h.list(h.token), h.describeDB(); len(ports) != 0 || !strings.Contains(cluster, "<Status>available</Status>") || strings.Contains(cluster, "Endpoint") {
+	if ports, cluster := h.list(h.token), h.describeDB("app"); len(ports) != 0 || !strings.Contains(cluster, "<Status>available</Status>") || strings.Contains(cluster, "Endpoint") {
 		t.Fatal(ports, cluster)
 	}
 }

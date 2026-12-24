@@ -16,8 +16,13 @@ import (
 // has the data types that Amazon DocumentDB supports: DBPointer, JavaScript,
 // Symbol and Undefined are refused.
 
-// docdbMaxDepth is the nesting that Amazon DocumentDB documents.
-const docdbMaxDepth = 200
+const (
+	docdbMaxDepth = 200 // the nesting that Amazon DocumentDB documents
+	// docdbEnvelope is how many levels a message has above a document of 200
+	// levels, or above a value in one: updates, one of them, u and $set, or
+	// writeErrors, one of them, keyValue and its field.
+	docdbEnvelope = 4
+)
 
 // A value is nil, bool, int32, int64, float64, string, bsonD, []any or one of
 // these types.
@@ -175,8 +180,12 @@ type bsonWriter struct {
 	err   error
 }
 
-func bsonEncode(d bsonD, limit int) ([]byte, error) {
-	w := &bsonWriter{limit: limit}
+func bsonEncode(d bsonD, limit int) ([]byte, error) { return bsonEncodeIn(d, limit, 0) }
+
+func bsonEncodeReply(d bsonD) ([]byte, error) { return bsonEncodeIn(d, docdbMaxMessage, docdbEnvelope) }
+
+func bsonEncodeIn(d bsonD, limit, above int) ([]byte, error) {
+	w := &bsonWriter{limit: limit, depth: -above}
 	w.document(len(d), func(i int) (string, any) { return d[i].name, d[i].value })
 	if w.err == nil && len(w.out) > limit {
 		w.err = docdbFail(docdbTooLarge, "A document is larger than the %d bytes that the simulator allows.", limit)

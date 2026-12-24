@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"cmp"
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"encoding/binary"
@@ -47,6 +48,7 @@ const (
 	// Simulator limits.
 	docdbClusterDocuments = 10_000
 	docdbClusterBytes     = 16 << 20 // documents with the keys of their unique indexes
+	docdbKeyHeld          = 64       // counts for each key beside its bytes; it bounds the rows that dropping an index deletes
 	docdbStoredDocuments  = 40_000   // all clusters together
 	docdbStoredBytes      = 64 << 20
 	docdbCollections      = 200      // of a cluster
@@ -109,6 +111,17 @@ func docdbField[T any](f *docdbFields, name string) T {
 		f.fail(name)
 	}
 	return typed
+}
+
+// docdbRequired is docdbField for a field that MongoDB requires, where null is
+// as good as none. Its zero value would often mean everything: no filter, no
+// limit, no pipeline.
+func docdbRequired[T any](f *docdbFields, name string) T {
+	value := docdbField[T](f, name)
+	if f.err == nil && f.any(name) == nil {
+		f.err = docdbFail(docdbMissing, "BSON field '%s.%s' is missing but a required field", f.of, name)
+	}
+	return value
 }
 
 func (f *docdbFields) document(name string) *docdbFields {
@@ -212,41 +225,23 @@ func docdbPut[T any](w *docdbWork, list []T, item T) []T {
 
 var errDocDBWork = errors.New("too much work")
 
-// docdbStore is the transaction of a command. It runs no statement after the
-// time of the command is over.
+// docdbStore is the transaction of a command. The end of ctx, when the time of
+// the command is over, also interrupts a statement that is running.
 type docdbStore struct {
-	tx    *sql.Tx
-	ended func() bool
+	tx  *sql.Tx
+	ctx context.Context
 }
 
-type docdbScanner struct{ *sql.Row }
-
-func (s docdbScanner) Scan(to ...any) error {
-	if s.Row == nil {
-		return errDocDBWork
-	}
-	return s.Row.Scan(to...)
-}
-
-func (s docdbStore) QueryRow(query string, args ...any) docdbScanner {
-	if s.ended() {
-		return docdbScanner{}
-	}
-	return docdbScanner{s.tx.QueryRow(query, args...)}
+func (s docdbStore) QueryRow(query string, args ...any) *sql.Row {
+	return s.tx.QueryRowContext(s.ctx, query, args...)
 }
 
 func (s docdbStore) Query(query string, args ...any) (*sql.Rows, error) {
-	if s.ended() {
-		return nil, errDocDBWork
-	}
-	return s.tx.Query(query, args...)
+	return s.tx.QueryContext(s.ctx, query, args...)
 }
 
 func (s docdbStore) Exec(query string, args ...any) (sql.Result, error) {
-	if s.ended() {
-		return nil, errDocDBWork
-	}
-	return s.tx.Exec(query, args...)
+	return s.tx.ExecContext(s.ctx, query, args...)
 }
 
 // docdbTx is one command in its transaction.
@@ -299,7 +294,7 @@ func init() {
 
 // run executes a command in one transaction: an error undoes all of it.
 func (s *docdbSession) run(command docdbCommand, f *docdbFields) ([]byte, error) {
-	t := &docdbTx{docdbSession: s, docdbWork: docdbWork{docdbMaxWork, docdbMaxWork, s.c.spent}, db: docdbField[string](f, "$db"), after: func() {}}
+	t := &docdbTx{docdbSession: s, docdbWork: docdbWork{left: docdbMaxWork, checked: docdbMaxWork}, db: docdbField[string](f, "$db"), after: func() {}}
 	session := f.document("lsid")
 	id := docdbField[bsonBinary](session, "id")
 	_ = f.any("comment")
@@ -309,10 +304,11 @@ func (s *docdbSession) run(command docdbCommand, f *docdbFields) ([]byte, error)
 	if transaction != nil && !numbered {
 		f.fail("txnNumber")
 	}
-	if limit := f.number("maxTimeMS", 0); limit > 0 {
-		until := time.Now().Add(time.Duration(min(limit, math.MaxInt32)) * time.Millisecond)
-		t.ended = func() bool { return s.c.spent() || time.Now().After(until) }
+	limit := f.number("maxTimeMS", 0)
+	if limit == 0 {
+		limit = math.MaxInt32
 	}
+	until := time.Now().Add(time.Duration(min(limit, math.MaxInt32)) * time.Millisecond)
 	if err := cmp.Or(f.err, session.done(), docdbConcerns(f, command.writes)); err != nil {
 		return nil, err
 	}
@@ -334,8 +330,7 @@ func (s *docdbSession) run(command docdbCommand, f *docdbFields) ([]byte, error)
 		return nil, docdbFail(docdbBadNamespace, "The simulator has no database '%s' to write to.", t.db)
 	}
 	var answer []byte
-	err := s.inCluster(func(tx *sql.Tx) error {
-		t.tx = docdbStore{tx, t.ended}
+	perform := func() error {
 		key := append([]byte(s.c.identity.Principal+"\x00"), id.data...)
 		if numbered {
 			var again bool
@@ -349,7 +344,7 @@ func (s *docdbSession) run(command docdbCommand, f *docdbFields) ([]byte, error)
 			return err
 		}
 		// The reply has to be fit to send before anything is committed.
-		if answer, err = bsonEncode(append(reply, bsonE{"ok", 1.0}), docdbMaxMessage); err != nil {
+		if answer, err = bsonEncodeReply(append(reply, bsonE{"ok", 1.0})); err != nil {
 			return err
 		}
 		if t.left < 0 {
@@ -362,6 +357,19 @@ func (s *docdbSession) run(command docdbCommand, f *docdbFields) ([]byte, error)
 			return t.remember(key, number, answer)
 		}
 		return nil
+	}
+	err := s.inCluster(func(tx *sql.Tx) error {
+		if s.c.until.Before(until) {
+			until = s.c.until
+		}
+		ctx, cancel := context.WithDeadline(s.c.ctx, until)
+		defer cancel()
+		t.tx, t.ended = docdbStore{tx, ctx}, func() bool { return ctx.Err() != nil }
+		err := perform()
+		if err != nil && ctx.Err() != nil {
+			return errDocDBWork // whatever the statement that was interrupted says
+		}
+		return err
 	})
 	if errors.Is(err, errDocDBWork) {
 		err = docdbFail(docdbTooMuch, "The simulator ended the command and changed nothing, because it reads or compares too much or takes too long. Select documents by _id, or send fewer operations at once.")
@@ -372,14 +380,15 @@ func (s *docdbSession) run(command docdbCommand, f *docdbFields) ([]byte, error)
 	return answer, err
 }
 
-// docdbConcerns accepts the read and write concerns that a cluster with one
-// copy keeps: what a command wrote is on disk before its reply.
+// docdbConcerns accepts the concerns that a cluster with one copy keeps: a
+// write is on disk before its reply, whatever j says, and nothing waits for
+// other copies as long as wtimeout. A write has no read concern.
 func docdbConcerns(f *docdbFields, writes bool) error {
-	read := f.document("readConcern")
-	if level := docdbField[string](read, "level"); !slices.Contains([]string{"", "local", "available", "majority"}, level) {
-		return docdbFail(docdbUnsupported, "Feature not supported: read concern '%.64s'", level)
-	}
 	if !writes {
+		read := f.document("readConcern")
+		if level := docdbField[string](read, "level"); !slices.Contains([]string{"", "local", "available", "majority"}, level) {
+			return docdbFail(docdbUnsupported, "Feature not supported: read concern '%.64s'", level)
+		}
 		return cmp.Or(f.err, read.done())
 	}
 	write := f.document("writeConcern")
@@ -388,7 +397,7 @@ func docdbConcerns(f *docdbFields, writes bool) error {
 	if n, whole := bsonWhole(w); w != nil && w != "majority" && (!whole || n < 0 || n > 1) {
 		return docdbFail(docdbBadConcern, "The 'writeConcern' can be 0, 1 or \"majority\": the simulator keeps one copy.")
 	}
-	return cmp.Or(f.err, read.done(), write.done())
+	return cmp.Or(f.err, write.done())
 }
 
 // repeated returns the reply of a write that a driver sends for the second time.
@@ -401,10 +410,10 @@ func (t *docdbTx) repeated(session []byte, number int64) ([]byte, bool, error) {
 		return nil, false, nil
 	case err != nil:
 		return nil, false, err
-	case number < last:
-		return nil, false, docdbFail(docdbOldTransaction, "A newer write of the session was already executed.")
 	case number > last || t.c.e.cfg.Now().UnixMilli()-at > time.Hour.Milliseconds():
 		return nil, false, nil
+	case number < last:
+		return nil, false, docdbFail(docdbOldTransaction, "A newer write of the session was already executed.")
 	case len(reply) == 0:
 		return nil, false, docdbFail(docdbForgotten, "The write was already executed, but its reply is larger than the %d bytes that the simulator remembers.", docdbRetryReply)
 	}
@@ -631,7 +640,7 @@ func (t *docdbTx) put(c *docdbCollection, old *docdbRow, d bsonD) (bsonD, error)
 			return nil, err
 		}
 		for _, entry := range found {
-			size += len(entry.key)
+			size += len(entry.key) + docdbKeyHeld
 		}
 		if size > docdbClusterBytes {
 			return nil, errDocDBFull
@@ -703,14 +712,17 @@ func (t *docdbTx) entries(c *docdbCollection, index *docdbIndex, d bsonD) ([]doc
 		var key []byte
 		for i, v := range tuple {
 			if v == (bsonNone{}) {
-				tuple[i] = nil
+				v = nil // an index takes a missing field for null
 			}
-			key = bsonKey(key, tuple[i])
+			key = bsonKey(key, v)
+			if tuple[i] = v; v == (bsonEmpty{}) {
+				tuple[i] = nil // MongoDB shows Undefined, which DocumentDB does not have
+			}
 		}
 		if len(key) > docdbIndexKey {
 			return nil, docdbLongKeyIn(c, index.name)
 		}
-		if size += len(key); size > docdbClusterBytes {
+		if size += len(key) + docdbKeyHeld; size > docdbClusterBytes {
 			return nil, errDocDBFull
 		}
 		keys[string(key)] = docdbEntry{index, key, tuple}
@@ -772,7 +784,7 @@ func (t *docdbTx) statement(write func() error) error {
 
 // batch runs the writes of a command, by default until the first refusal.
 func (t *docdbTx) batch(f *docdbFields, name string, write func(i int, item bsonD) error) (failed []any, err error) {
-	items := docdbField[[]any](f, name)
+	items := docdbRequired[[]any](f, name)
 	ordered := f.any("ordered") == nil || f.flag("ordered")
 	if err := f.done(); err != nil {
 		return nil, err
@@ -835,7 +847,8 @@ func docdbDelete(t *docdbTx, f *docdbFields) (bsonD, error) {
 	n := int32(0)
 	failed, err := t.batch(f, "deletes", func(_ int, item bsonD) error {
 		options := docdbFieldsOf("delete", item)
-		filter, limit := docdbField[bsonD](options, "q"), options.number("limit", 0)
+		filter, _ := docdbRequired[bsonD](options, "q"), docdbRequired[any](options, "limit")
+		limit := options.number("limit", 0)
 		if err := options.done(); err != nil {
 			return err
 		}
@@ -882,7 +895,7 @@ func (t *docdbTx) sorted(c *docdbCollection, query *docdbQuery, sort *docdbSort,
 	err := t.scan(c, query, func(r docdbRow) error {
 		key, err := sort.key(&t.docdbWork, r.d)
 		r.d = nil
-		found = append(found, docdbSorted[docdbRow]{key, r})
+		found = append(found, docdbSorted[docdbRow]{key: key, value: r})
 		return err
 	})
 	if err != nil {
@@ -894,6 +907,9 @@ func (t *docdbTx) sorted(c *docdbCollection, query *docdbQuery, sort *docdbSort,
 		rows = rows[:min(limit, len(rows))]
 	}
 	for i := range rows {
+		if !t.spend(len(rows[i].raw)) {
+			return nil, errDocDBWork
+		}
 		if rows[i].d, err = bsonDecode(rows[i].raw); err != nil {
 			return nil, err
 		}
@@ -921,6 +937,10 @@ func (t *docdbTx) change(name string, filter bsonD, update *docdbUpdateSpec, sor
 		return
 	}
 	for _, r := range found {
+		if !t.spend(len(r.raw)) {
+			err = errDocDBWork
+			return
+		}
 		before, _ = bsonDecode(r.raw) // apply changes the document in place
 		if after, err = update.apply(&t.docdbWork, r.d, false); err != nil {
 			return
@@ -959,13 +979,17 @@ func docdbUpdate(t *docdbTx, f *docdbFields) (bsonD, error) {
 	n, modified, upserted := int32(0), int32(0), []any{}
 	failed, err := t.batch(f, "updates", func(i int, item bsonD) error {
 		options := docdbFieldsOf("update", item)
-		filter, many, upsert := docdbField[bsonD](options, "q"), options.flag("multi"), options.flag("upsert")
-		update, err := docdbUpdateOf(&t.docdbWork, options.any("u"))
-		if err := cmp.Or(options.done(), err); err != nil {
+		filter, change := docdbRequired[bsonD](options, "q"), docdbRequired[any](options, "u")
+		many, upsert := options.flag("multi"), options.flag("upsert")
+		if err := options.done(); err != nil {
+			return err
+		}
+		update, err := docdbUpdateOf(&t.docdbWork, change)
+		if err != nil {
 			return err
 		}
 		if many && update.replaces {
-			return docdbFail(docdbBadValue, "multi update is not supported for replacement-style update")
+			return docdbFail(9, "multi update is not supported for replacement-style update")
 		}
 		if t.retrying && many {
 			return docdbFail(docdbNoRetry, "Retryable writes are not supported for updates of many documents")
@@ -1095,8 +1119,10 @@ func docdbListDatabases(t *docdbTx, f *docdbFields) (bsonD, error) {
 	return reply, rows.Err()
 }
 
+const docdbIndexVersion = 3 // the one that every index is listed with
+
 func docdbIDIndex() bsonD {
-	return bsonD{{"v", int32(3)}, {"key", bsonD{{"_id", int32(1)}}}, {"name", "_id_"}}
+	return bsonD{{"v", int32(docdbIndexVersion)}, {"key", bsonD{{"_id", int32(1)}}}, {"name", "_id_"}}
 }
 
 func docdbListCollections(t *docdbTx, f *docdbFields) (bsonD, error) {
@@ -1157,12 +1183,14 @@ func docdbDrop(t *docdbTx, f *docdbFields) (bsonD, error) {
 	if c == nil {
 		return nil, docdbFail(docdbNoNamespace, "ns not found")
 	}
+	t.after = func() { t.c.e.docdb.dropped(t.cluster.Seq, c.ns, "") }
 	_, err = t.tx.Exec("DELETE FROM aws_docdb_collections WHERE id=?", c.id)
 	return bsonD{{"nIndexesWas", int32(len(c.indexes) + 1)}, {"ns", c.ns}}, err
 }
 
 func docdbDropDatabase(t *docdbTx, f *docdbFields) (bsonD, error) {
 	_ = f.any(f.of)
+	t.after = func() { t.c.e.docdb.dropped(t.cluster.Seq, "", t.db+".") }
 	_, err := t.tx.Exec("DELETE FROM aws_docdb_collections WHERE owner=? AND db=?", t.cluster.Seq, t.db)
 	return bsonD{{"dropped", t.db}}, err
 }
@@ -1173,10 +1201,13 @@ func docdbIndexSpec(item any) (bsonD, error) {
 	d, _ := item.(bsonD)
 	f := docdbFieldsOf("index", d)
 	keys, name := docdbField[bsonD](f, "key"), docdbField[string](f, "name")
-	unique, sparse := f.flag("unique"), f.flag("sparse")
-	_, _ = f.any("v"), f.flag("background") // every index is built at once
+	unique, sparse, version := f.flag("unique"), f.flag("sparse"), f.number("v", docdbIndexVersion)
+	_ = f.flag("background") // every index is built at once
 	if err := f.done(); err != nil {
 		return nil, err
+	}
+	if version < 1 || version > docdbIndexVersion {
+		return nil, docdbFail(docdbBadIndex, "The simulator takes the index versions 1 to %d, which all make the same index.", docdbIndexVersion)
 	}
 	if len(keys) == 0 || len(keys) > docdbIndexFields || name == "" || len(name) > 255 {
 		return nil, docdbFail(docdbBadIndex, "An index needs a name of 1 to 255 characters and 1 to %d fields.", docdbIndexFields)
@@ -1189,7 +1220,7 @@ func docdbIndexSpec(item any) (bsonD, error) {
 			return nil, docdbFail(docdbBadIndex, "'%.128s' is not a field that an index can have.", key.name)
 		}
 	}
-	spec := bsonD{{"v", int32(3)}, {"key", keys}, {"name", name}}
+	spec := bsonD{{"v", int32(docdbIndexVersion)}, {"key", keys}, {"name", name}}
 	if unique {
 		spec = append(spec, bsonE{"unique", true})
 	}
@@ -1200,7 +1231,7 @@ func docdbIndexSpec(item any) (bsonD, error) {
 }
 
 func docdbCreateIndexes(t *docdbTx, f *docdbFields) (bsonD, error) {
-	name, items := docdbField[string](f, f.of), docdbField[[]any](f, "indexes")
+	name, items := docdbField[string](f, f.of), docdbRequired[[]any](f, "indexes")
 	if err := f.done(); err != nil {
 		return nil, err
 	}
@@ -1283,7 +1314,7 @@ func (t *docdbTx) build(c *docdbCollection, index *docdbIndex) error {
 		entries, err := t.entries(c, index, r.d)
 		size := 0
 		for _, entry := range entries {
-			size += len(entry.key)
+			size += len(entry.key) + docdbKeyHeld
 		}
 		found = append(found, indexed{r.id, size, entries})
 		return cmp.Or(err, t.room(0, size))
@@ -1337,9 +1368,13 @@ func docdbDropIndexes(t *docdbTx, f *docdbFields) (bsonD, error) {
 	if c == nil {
 		return nil, docdbFail(docdbNoNamespace, "ns not found")
 	}
-	names, listed := f.any("index").([]any)
+	named := docdbRequired[any](f, "index")
+	if err := f.done(); err != nil {
+		return nil, err
+	}
+	names, listed := named.([]any)
 	if !listed {
-		names = []any{f.any("index")}
+		names = []any{named}
 	}
 	for _, name := range names {
 		if !t.spend(docdbReadWork) {
@@ -1355,7 +1390,7 @@ func docdbDropIndexes(t *docdbTx, f *docdbFields) (bsonD, error) {
 				found = true
 				// The keys of a unique index count for the size of its documents.
 				if index.unique {
-					if _, err := t.tx.Exec("UPDATE aws_docdb_documents SET size=size-(SELECT coalesce(sum(length(key)),0) FROM aws_docdb_keys WHERE document=aws_docdb_documents.id AND idx=?) WHERE collection=?", index.id, c.id); err != nil {
+					if _, err := t.tx.Exec("UPDATE aws_docdb_documents SET size=size-(SELECT coalesce(sum(length(key)+?),0) FROM aws_docdb_keys WHERE document=aws_docdb_documents.id AND idx=?) WHERE collection=?", docdbKeyHeld, index.id, c.id); err != nil {
 						return nil, err
 					}
 				}
@@ -1438,6 +1473,16 @@ func (shared *docdbShared) drop(c *docdbCursor, n int) {
 	c.left = c.left[n:]
 }
 
+// dropped forgets the cursors of a collection, or of the namespaces that start
+// with prefix, so that no document outlives its collection.
+func (shared *docdbShared) dropped(owner int64, ns, prefix string) {
+	for id, c := range shared.cursors {
+		if c.owner == owner && (c.ns == ns || prefix != "" && strings.HasPrefix(c.ns, prefix)) {
+			shared.forget(id)
+		}
+	}
+}
+
 func (shared *docdbShared) forget(id int64) {
 	if c := shared.cursors[id]; c != nil {
 		shared.drop(c, len(c.left))
@@ -1455,7 +1500,7 @@ func (t *docdbTx) open(id int64) *docdbCursor {
 }
 
 func docdbGetMore(t *docdbTx, f *docdbFields) (bsonD, error) {
-	id, ns := docdbField[int64](f, f.of), t.db+"."+docdbField[string](f, "collection")
+	id, ns := docdbField[int64](f, f.of), t.db+"."+docdbRequired[string](f, "collection")
 	batch := f.number("batchSize", 0)
 	if err := f.done(); err != nil {
 		return nil, err
@@ -1482,14 +1527,18 @@ func docdbGetMore(t *docdbTx, f *docdbFields) (bsonD, error) {
 }
 
 func docdbKillCursors(t *docdbTx, f *docdbFields) (bsonD, error) {
-	_, ids := docdbField[string](f, f.of), docdbField[[]any](f, "cursors")
+	_, ids := docdbField[string](f, f.of), docdbRequired[[]any](f, "cursors")
 	killed, missing := []any{}, []any{}
 	for _, id := range ids {
-		if n, ok := id.(int64); ok && t.open(n) != nil {
-			t.c.e.docdb.forget(n)
+		if n, ok := id.(int64); ok && t.open(n) != nil && !slices.Contains(killed, id) {
 			killed = append(killed, id)
 		} else {
 			missing = append(missing, id)
+		}
+	}
+	t.after = func() {
+		for _, id := range killed {
+			t.c.e.docdb.forget(id.(int64))
 		}
 	}
 	return bsonD{{"cursorsKilled", killed}, {"cursorsNotFound", missing}, {"cursorsAlive", []any{}}, {"cursorsUnknown", []any{}}}, nil
@@ -1522,6 +1571,9 @@ func docdbFind(t *docdbTx, f *docdbFields) (bsonD, error) {
 		if shown != nil {
 			if r.raw, err = bsonEncode(shown.apply(&t.docdbWork, r.d), docdbMaxDocument); err != nil {
 				return err
+			}
+			if !t.spend(len(r.raw)) {
+				return errDocDBWork
 			}
 		}
 		if found = append(found, r.raw); int64(len(found)) == limit {
@@ -1579,7 +1631,7 @@ func docdbDistinct(t *docdbTx, f *docdbFields) (bsonD, error) {
 	if err != nil {
 		return nil, err
 	}
-	path := docdbField[string](f, "key")
+	path := docdbRequired[string](f, "key")
 	query, err := docdbQueryOf(&t.docdbWork, docdbField[bsonD](f, "query"))
 	if err := cmp.Or(f.done(), err); err != nil {
 		return nil, err

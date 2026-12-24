@@ -3,7 +3,6 @@ package catalog
 import (
 	"cmp"
 	"math"
-	"math/bits"
 	"regexp"
 	"slices"
 	"strconv"
@@ -380,20 +379,25 @@ func docdbTyped(value any) (docdbCondition, error) {
 	if !ok {
 		list = []any{value}
 	}
+	if len(list) == 0 {
+		return nil, docdbFail(9, "$type must match at least one type")
+	}
 	kinds := map[int]bool{}
 	for _, item := range list {
-		kind, known := bsonWhole(item)
-		if name, ok := item.(string); ok && name == "number" {
+		if item == any("number") {
 			kinds[1], kinds[16], kinds[18], kinds[19] = true, true, true, true
 			continue
-		} else if ok {
-			number, named := bsonTypes[name]
-			kind, known = int64(number), named
 		}
-		if kind == 0 || !known {
+		number, whole := bsonWhole(item)
+		known := false
+		for name, kind := range bsonTypes {
+			if item == any(name) || whole && number == int64(kind) {
+				kinds[kind], known = true, true
+			}
+		}
+		if !known {
 			return nil, docdbFail(docdbBadValue, "Unknown type in $type")
 		}
-		kinds[int(kind)] = true
 	}
 	return func(_ *docdbWork, values docdbValues) bool {
 		return values(false, func(v any) bool { kind, _ := bsonKind(v); return kinds[kind] })
@@ -618,20 +622,20 @@ func (s *docdbSort) key(w *docdbWork, d bsonD) ([]any, error) {
 
 type docdbSorted[T any] struct {
 	key   []any
+	size  int // of the key, encoded
 	value T
 }
 
 // docdbInOrder sorts; what compares equal keeps its order.
 func docdbInOrder[T any](w *docdbWork, s *docdbSort, items []docdbSorted[T]) ([]T, error) {
-	size := 0
-	for _, item := range items {
-		size += len(bsonKey(nil, item.key))
-	}
-	if !w.spend(size * (1 + bits.Len(uint(len(items))))) {
-		return nil, errDocDBWork
+	for i := range items {
+		items[i].size = 1 + len(bsonKey(nil, items[i].key))
+		if !w.spend(items[i].size) {
+			return nil, errDocDBWork
+		}
 	}
 	slices.SortStableFunc(items, func(a, b docdbSorted[T]) int {
-		if !w.spend(1) {
+		if !w.spend(min(a.size, b.size)) {
 			return 0
 		}
 		return s.compare(a.key, b.key)
@@ -865,13 +869,18 @@ func docdbSeed(w *docdbWork, seed *bsonD, filter bsonD) error {
 	return nil
 }
 
-// docdbOrder sorts paths as an update applies them: numbers by their value and
-// other names by their characters.
+// docdbOrder sorts paths as an update applies them: numbers by their value,
+// before all other names by their characters. In an order that compared a
+// number with another name in some other way, 9 < 10 < "1a" < 9 would go round.
 func docdbOrder(a, b []string) int {
 	return slices.CompareFunc(a, b, func(a, b string) int {
-		first, second := bsonPosition(a), bsonPosition(b)
-		if first >= 0 && second >= 0 {
+		switch first, second := bsonPosition(a), bsonPosition(b); {
+		case first >= 0 && second >= 0:
 			return cmp.Compare(first, second)
+		case first >= 0:
+			return -1
+		case second >= 0:
+			return 1
 		}
 		return strings.Compare(a, b)
 	})

@@ -92,7 +92,8 @@ func docdbPathOf(text string) (docdbExpression, error) {
 	return func(w *docdbWork, root bsonD) any { return docdbAt(w, root, parts) }, nil
 }
 
-// docdbAt reads a field path: of an array, the values in its documents.
+// docdbAt reads a field path: of an array, the values in its documents. It
+// skips every other element, also an array in the array.
 func docdbAt(w *docdbWork, value any, path []string) any {
 	if len(path) == 0 {
 		return value
@@ -108,7 +109,11 @@ func docdbAt(w *docdbWork, value any, path []string) any {
 			if !w.spend(1) {
 				break
 			}
-			if found := docdbAt(w, item, path); found != any(bsonNone{}) {
+			d, isDocument := item.(bsonD)
+			if !isDocument {
+				continue
+			}
+			if found := docdbAt(w, d, path); found != any(bsonNone{}) {
 				out = docdbPut(w, out, found)
 			}
 		}
@@ -124,7 +129,7 @@ func docdbAggregate(t *docdbTx, f *docdbFields) (bsonD, error) {
 	if err != nil {
 		return nil, err
 	}
-	pipeline, cursor := docdbField[[]any](f, "pipeline"), f.document("cursor")
+	pipeline, cursor := docdbRequired[[]any](f, "pipeline"), f.document("cursor")
 	batch := cursor.number("batchSize", docdbFirstBatch)
 	_ = f.flag("allowDiskUse") // everything is in memory
 	if err := cmp.Or(f.err, cursor.done(), f.done()); err != nil {
@@ -174,6 +179,9 @@ func docdbAggregate(t *docdbTx, f *docdbFields) (bsonD, error) {
 		if err != nil {
 			return nil, err
 		}
+		if !t.spend(len(raw)) {
+			return nil, errDocDBWork
+		}
 		if size += len(raw) + docdbHeldEach; size > docdbCursorBytes {
 			return nil, docdbFail(docdbTooMuch, "The result of an aggregation can have at most %d MB in the simulator.", docdbCursorBytes>>20)
 		}
@@ -212,7 +220,7 @@ func docdbStageOf(w *docdbWork, e bsonE) (docdbStage, error) {
 				if err != nil {
 					return nil, err
 				}
-				items = append(items, docdbSorted[bsonD]{key, d})
+				items = append(items, docdbSorted[bsonD]{key: key, value: d})
 			}
 			return docdbInOrder(w, sort, items)
 		}, err

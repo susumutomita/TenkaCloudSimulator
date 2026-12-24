@@ -1,11 +1,19 @@
 package catalog
 
 import (
+	"bufio"
 	"bytes"
+	"context"
+	"database/sql"
+	"encoding/binary"
 	"errors"
+	"io"
 	"math"
 	"math/rand/v2"
+	"net"
+	"os"
 	"testing"
+	"time"
 )
 
 // docdbRandom makes values that are often equal across types.
@@ -72,5 +80,71 @@ func TestDocumentDBComparesAndEncodesValuesConsistently(t *testing.T) {
 	}
 	if _, err := bsonEncode(deep, 1<<20); err == nil {
 		t.Fatal("a document is nested too deeply")
+	}
+}
+
+// What a connection cannot show in a short time: a wait, a full simulator, a
+// clock that moves on and a statement that has to be interrupted.
+func TestDocumentDBBoundsWaitsMessagesCursorsAndStatements(t *testing.T) {
+	ports, err := NewLocalPorts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	e := &Engine{cfg: Config{Ports: ports, Now: func() time.Time { return now }}}
+	server, client := net.Pipe()
+	defer server.Close()
+	defer client.Close()
+	s := &docdbSession{docdbServer: &docdbServer{}, c: &portClient{Conn: server, e: e, signInBy: now.Add(-time.Second)}}
+	s.in = bufio.NewReader(s)
+
+	e.docdb.watching.Store(docdbMaxWatching)
+	if s.watch(true); s.watching || e.docdb.watching.Load() != docdbMaxWatching {
+		t.Fatal("too many connections may wait without signing in")
+	}
+	if _, err := s.Read(make([]byte, 1)); !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatal("a connection has no end of the time to sign in:", err)
+	}
+	s.watch(false)
+	e.docdb.watching.Add(-1)
+	s.watch(true)
+	message := make([]byte, 16+portFreeHeld+1)
+	binary.LittleEndian.PutUint32(message, uint32(len(message)))
+	go func() { _, _ = client.Write(message) }()
+	if n, err := s.Read(message[:4]); n != 4 || err != nil {
+		t.Fatal("a connection that watches cannot wait for longer:", err)
+	}
+	s.in = bufio.NewReader(io.MultiReader(bytes.NewReader(message[:4]), s))
+	s.c.signed.Store(true)
+	ports.held = portMaxHeld
+	if _, err := s.message(); !errors.Is(err, errDocDBHeld) {
+		t.Fatal("the simulator keeps more for its clients than it can:", err)
+	}
+
+	tx := &docdbTx{docdbSession: s}
+	e.docdb.cursors = map[int64]*docdbCursor{1: {used: now}}
+	if now = now.Add(docdbCursorIdle); tx.open(1) == nil {
+		t.Fatal("a cursor ends too early")
+	}
+	if now = now.Add(time.Second); tx.open(1) != nil {
+		t.Fatal("a cursor does not end")
+	}
+
+	db, err := sql.Open("sqlite3", "file::memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	transaction, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := (docdbStore{transaction, ctx}).Exec("WITH n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n) SELECT count(*) FROM n"); err == nil {
+		t.Fatal("a statement without end ended")
+	}
+	if err := errors.Join(transaction.Rollback(), db.Ping()); err != nil {
+		t.Fatal(err)
 	}
 }

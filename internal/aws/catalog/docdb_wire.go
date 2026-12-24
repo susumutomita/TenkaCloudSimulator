@@ -86,6 +86,7 @@ const (
 	docdbBadConcern     = 96
 	docdbParallelArrays = 171
 	docdbForgotten      = 217
+	docdbMissing        = 40414
 	docdbOldTransaction = 225
 	docdbNoMechanism    = 301
 	docdbNoRetry        = 301
@@ -185,13 +186,12 @@ func docdbPorts(e *Engine, _ *binding) ([]portTarget, error) {
 func docdbPortID(cluster row) string { return cluster.ARN + "#" + strconv.FormatInt(cluster.Seq, 10) }
 
 // docdbServing reports whether clients can use a cluster: it is available, and
-// so is one of its instances.
-func docdbServing(db querier, cluster row, now time.Time) (bool, error) {
+// so is one of its instances, which are members.
+func docdbServing(cluster row, members []row, now time.Time) (bool, error) {
 	status, err := docdbStatus(cluster.Document, now)
 	if err != nil || status != "available" {
 		return false, err
 	}
-	members, err := docdbMembers(db, cluster)
 	for _, member := range members {
 		if !docdbTracked(member.Document) {
 			continue
@@ -200,26 +200,29 @@ func docdbServing(db querier, cluster row, now time.Time) (bool, error) {
 			return err == nil, err
 		}
 	}
-	return false, err
+	return false, nil
 }
 
 // docdbEndpoint returns the open port of a docdb cluster that serves clients.
-func (q *request) docdbEndpoint(cluster row) (int64, bool, error) {
+// It is open only when there are members.
+func (q *request) docdbEndpoint(cluster row, members []row) (int64, bool, error) {
 	port, open := q.e.cfg.Ports.endpoint(docdbPortID(cluster))
 	if !open || docdbEngine(cluster.Document) != "docdb" {
 		return 0, false, nil
 	}
-	serving, err := docdbServing(q.e.store.db, cluster, q.now())
+	serving, err := docdbServing(cluster, members, q.now())
 	return int64(port), serving, err
 }
 
 // docdbShared is what the connections of all clusters share.
 type docdbShared struct {
 	// mu runs one command at a time. The store has one connection anyway, and so
-	// only one command at a time holds decoded documents. It guards the fields.
+	// only one command at a time holds decoded documents. It guards the cursors.
 	mu      sync.Mutex
 	cursors map[int64]*docdbCursor
-	held    int    // bytes of the cursors
+	held    int // bytes of the cursors
+
+	salting sync.Once
 	salt    []byte // gives every user name a salt, whether it exists or not
 
 	// turns has a *sync.Mutex for the Seq of every cluster. Its holder alone
@@ -238,6 +241,7 @@ type docdbSession struct {
 	c        *portClient
 	in       *bufio.Reader
 	proof    *docdbProof
+	started  bool // a sign-in, and a connection has one
 	watching bool
 	request  int // bytes of the message that is being answered
 }
@@ -384,7 +388,7 @@ func docdbSections(in []byte) (bsonD, error) {
 		in = in[1:]
 		switch {
 		case kind == 0 && body == nil:
-			d, size, err := bsonDocument(in, 1)
+			d, size, err := bsonDocument(in, 1-docdbEnvelope)
 			if err != nil {
 				return nil, err
 			}
@@ -448,12 +452,15 @@ var docdbHello = map[string]bool{"hello": true, "isMaster": true, "ismaster": tr
 
 // answer runs one command and returns its encoded reply.
 func (s *docdbSession) answer(m *docdbMessage) ([]byte, error) {
-	shared := &s.c.e.docdb
-	turn, _ := shared.turns.LoadOrStore(s.cluster.Seq, &sync.Mutex{})
-	turn.(*sync.Mutex).Lock()
-	defer turn.(*sync.Mutex).Unlock()
-	shared.mu.Lock()
-	defer shared.mu.Unlock()
+	// Who did not sign in sends little and must not delay who did.
+	if s.c.signed.Load() {
+		shared := &s.c.e.docdb
+		turn, _ := shared.turns.LoadOrStore(s.cluster.Seq, &sync.Mutex{})
+		turn.(*sync.Mutex).Lock()
+		defer turn.(*sync.Mutex).Unlock()
+		shared.mu.Lock()
+		defer shared.mu.Unlock()
+	}
 	read := docdbSections
 	if m.old {
 		read = func(in []byte) (bsonD, error) { d, _, err := bsonDocument(in, 1); return d, err }
@@ -530,7 +537,11 @@ func (s *docdbSession) permitted(identity PortIdentity) error {
 // inCluster runs change in a transaction in which the cluster serves clients.
 func (s *docdbSession) inCluster(change func(*sql.Tx) error) error {
 	err := s.c.owned(s.cluster, func(tx *sql.Tx, current row) error {
-		if serving, err := docdbServing(tx, current, s.c.e.cfg.Now()); err != nil || !serving {
+		members, err := docdbMembers(tx, current)
+		if err != nil {
+			return err
+		}
+		if serving, err := docdbServing(current, members, s.c.e.cfg.Now()); err != nil || !serving {
 			return errors.Join(err, errDocDBAway)
 		}
 		return change(tx)
@@ -622,17 +633,18 @@ func (s *docdbSession) saslStart(f *docdbFields) (bsonD, error) {
 	}
 	user, named := docdbOption(bare, "n=")
 	nonce, given := docdbOption(bare, "r=")
-	if !named || !given || nonce == "" {
+	if !named || !given || nonce == "" || s.started {
 		return nil, errDocDBSignIn
 	}
+	s.started = true
 	user = strings.NewReplacer("=2C", ",", "=3D", "=").Replace(user)
 	random := make([]byte, 24)
 	_, _ = rand.Read(random)
 	shared := &s.c.e.docdb
-	if shared.salt == nil {
+	shared.salting.Do(func() {
 		shared.salt = make([]byte, 32)
 		_, _ = rand.Read(shared.salt)
-	}
+	})
 	sign := func(purpose string) []byte {
 		mac := hmac.New(sha256.New, shared.salt)
 		_, _ = mac.Write([]byte(purpose + "\x00" + user))
@@ -641,7 +653,10 @@ func (s *docdbSession) saslStart(f *docdbFields) (bsonD, error) {
 	salt := sign("salt")[:16]
 	secret, identity, err := s.c.e.cfg.Ports.identities.Key(s.c.ctx, user)
 	if p.known, p.identity = err == nil, identity; !p.known {
-		secret = hex.EncodeToString(sign("unknown")) // the same answers and the same work
+		// The answers are the same as for a user that exists. The time is not
+		// quite, because only an access key that exists is looked up further; an
+		// access key ID is no secret.
+		secret = hex.EncodeToString(sign("unknown"))
 	}
 	if p.salted, err = pbkdf2.Key(sha256.New, secret, salt, docdbIterations, sha256.Size); err != nil {
 		return nil, err

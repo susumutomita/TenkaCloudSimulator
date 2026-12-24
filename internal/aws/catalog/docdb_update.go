@@ -298,13 +298,17 @@ func docdbAdded(value any, set bool) (func(*docdbWork, any) (any, error), error)
 			return append(list, items...), nil
 		}
 		held := map[string]bool{}
-		w.spend(len(list) + len(items))
+		isNew := func(item any) bool {
+			key := string(bsonKey(nil, item))
+			found := held[key]
+			held[key] = true
+			return w.spend(1+len(key)) && !found
+		}
 		for _, item := range list {
-			held[string(bsonKey(nil, item))] = true
+			isNew(item)
 		}
 		for _, item := range items {
-			if key := string(bsonKey(nil, item)); !held[key] {
-				held[key] = true
+			if isNew(item) {
 				list = append(list, item)
 			}
 		}

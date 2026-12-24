@@ -195,7 +195,7 @@ func (q *request) docdbView(res *Resource, r row, doc map[string]any) {
 			listed = append(listed, entry)
 		}
 		doc["DBClusterMembers"] = listed
-		port, open, err := q.docdbEndpoint(r)
+		port, open, err := q.docdbEndpoint(r, members)
 		if err != nil {
 			q.docdbErr = err
 			return
@@ -223,16 +223,19 @@ func (q *request) docdbView(res *Resource, r row, doc map[string]any) {
 			q.docdbErr = err
 			return
 		}
-		port, open, err := q.docdbEndpoint(cluster)
-		if err != nil || !open {
+		// One read of the members: the last one can be deleted at any time.
+		members, err := docdbMembers(db, cluster)
+		if err != nil {
+			q.docdbErr = err
+			return
+		}
+		port, open, err := q.docdbEndpoint(cluster, members)
+		if err != nil {
 			q.docdbErr = err
 			return
 		}
 		// Only the writer: the endpoint of a replica must not take writes.
-		members, err := docdbMembers(db, cluster)
-		if err != nil {
-			q.docdbErr = err
-		} else if members[0].Seq == r.Seq {
+		if open && members[0].Seq == r.Seq {
 			doc["Endpoint"] = map[string]any{"Address": portAddress, "Port": port}
 		}
 	case "dbClusterSnapshot":
