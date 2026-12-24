@@ -297,7 +297,7 @@ func TestStorageGatewayNFSFileSharesLifecycle(t *testing.T) {
 	described := h.sgw("DescribeNFSFileShares", map[string]any{"FileShareARNList": []any{arn}})
 	expect(t, described, 200, "")
 	d := described.body["NFSFileShareInfoList"].([]any)[0].(map[string]any)
-	if d["FileShareARN"] != arn || d["FileShareStatus"] != "AVAILABLE" || d["GatewayARN"] != gw || d["Path"] != "/media-bucket" || d["FileShareName"] != "media-bucket" ||
+	if d["FileShareARN"] != arn || d["FileShareStatus"] != "AVAILABLE" || d["GatewayARN"] != gw || !regexp.MustCompile("^/media-bucket-[0-9a-f]{32}$").MatchString(str(d["Path"])) || d["FileShareName"] != "media-bucket" ||
 		d["Role"] != role || d["ObjectACL"] != "private" || d["DefaultStorageClass"] != "S3_STANDARD" || d["GuessMIMETypeEnabled"] != true || d["ReadOnly"] != false ||
 		d["RequesterPays"] != false || d["EncryptionType"] != "SseS3" || d["KMSEncrypted"] != false || d["Squash"] != "NoSquash" ||
 		fmt.Sprint(d["NFSFileShareDefaults"]) != "map[DirectoryMode:0777 FileMode:0644 GroupId:65534 OwnerId:65534]" ||

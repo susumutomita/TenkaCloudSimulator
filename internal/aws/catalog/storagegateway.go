@@ -22,8 +22,9 @@ import (
 // Storage Gateway keeps gateways, tapes, cached volumes and NFS file shares
 // as rows of aws_catalog_resources, so the generic tag operations reach them
 // by ARN. A gateway is the simulator's local appliance: it is activated with
-// a single-use key that the appliance endpoint issues, reports one loopback
-// network interface and two local disks, and serves no storage protocol.
+// a single-use key that the appliance endpoint issues and reports one loopback
+// network interface and two local disks. Only file shares serve a storage
+// protocol, in storagegateway_nfs.go.
 const sgwModel = "storagegateway"
 
 const sgwSchema = `
@@ -86,7 +87,7 @@ var sgwDiskLayout = []map[string]any{
 }
 
 func (e *Engine) storageGatewayInit() error {
-	_, err := e.store.db.Exec(sgwSchema)
+	_, err := e.store.db.Exec(sgwSchema + sgwFilesSchema)
 	return err
 }
 

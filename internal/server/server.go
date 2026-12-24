@@ -323,6 +323,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.InspectorFunctions = aws.LocalInspectorFunctions
 	catalogConfig.ChatbotWorkspaces = options.ChatbotWorkspaces
 	catalogConfig.Ports = options.LocalPorts
+	catalogConfig.StorageGatewayFiles = aws.LocalStorageGatewayFiles()
 	catalogConfig.AppFabric = options.AppFabric
 	catalogConfig.DiscoveryCloudMapService = options.DiscoveryCloudMapService
 	catalogConfig.AppFabricS3 = aws.LocalB2BIObjects()
