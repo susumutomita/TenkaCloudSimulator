@@ -39,7 +39,7 @@ Modify, Delete and CreateSnapshot need an `available` source and otherwise answe
 
 ## Redis clients
 
-A cache cluster or replication group with the engine redis or valkey accepts Redis clients on a [local port](local-ports.md), which also describes sign-in, TLS and the limits of connections. DescribeCacheClusters returns the endpoint of a cluster in `CacheNodes` when ShowCacheNodeInfo is true. DescribeReplicationGroups returns `PrimaryEndpoint`, or `ConfigurationEndpoint` for a group with ClusterMode `enabled`. When ModifyReplicationGroup changes TLS or ClusterMode, the open connections end and the port keeps its number.
+A cache cluster or replication group with the engine redis or valkey accepts Redis clients on a [local port](local-ports.md), which also describes sign-in, TLS and the limits of connections. DescribeCacheClusters returns the endpoint of a cluster in `CacheNodes` when ShowCacheNodeInfo is true. DescribeReplicationGroups returns `PrimaryEndpoint`, or `ConfigurationEndpoint` for a group with ClusterMode `enabled`. When a modification changes TLS, the engine or its version, or switches cluster mode on or off, the open connections end and the port keeps its number.
 
 ```python
 import redis

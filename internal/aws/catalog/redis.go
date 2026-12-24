@@ -21,10 +21,7 @@ const redisSession12h = 12 * time.Hour
 
 func redisPort(r row, action string, secure bool, end redisEndpoint) portTarget {
 	end.cache = r
-	mode := "standalone"
-	if end.cluster {
-		mode = "cluster"
-	}
+	mode := fmt.Sprint(end.engine, " ", end.version, " cluster=", end.cluster)
 	return portTarget{id: redisPortID(r), protocol: "redis", region: r.Region, resource: r.ARN, action: action, secure: secure, mode: mode, serve: end.serve}
 }
 

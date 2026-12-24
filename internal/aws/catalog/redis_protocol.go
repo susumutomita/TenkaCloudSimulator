@@ -377,6 +377,10 @@ func (t *redisTx) run(args [][]byte) any {
 	if !slices.Contains(command.categories, "write") {
 		return command.run(t, args)
 	}
+	if !t.expired { // before the savepoint, so that a refused command leaves it done
+		t.exec("DELETE FROM aws_catalog_redis WHERE expires_ms<=?", t.now) // of all caches, because one that is not used would keep its share
+		t.expired = true
+	}
 	before, written := t.usage, len(t.written)
 	t.exec("SAVEPOINT command")
 	reply := command.run(t, args)

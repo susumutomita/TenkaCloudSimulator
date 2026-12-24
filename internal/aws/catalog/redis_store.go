@@ -46,6 +46,7 @@ type redisTx struct {
 	work  int
 	usage *redisUsage // read once, then replaced with every write
 
+	expired bool       // whether what expired was deleted
 	written []redisKey // what transact tells the connections that watch
 }
 
@@ -293,7 +294,6 @@ func (t *redisTx) put(key []byte, v *redisValue) any {
 		return redisError("ERR The simulator holds at most 1 MB per key.")
 	}
 	if t.usage == nil {
-		t.exec("DELETE FROM aws_catalog_redis WHERE expires_ms<=?", t.now) // of all caches, because one that is not used would keep its share
 		t.usage = &redisUsage{}
 		t.row("SELECT coalesce(sum(owner=?1),0), coalesce(sum(CASE WHEN owner=?1 THEN size END),0), count(*), coalesce(sum(size),0) FROM aws_catalog_redis",
 			[]any{t.cache.Seq}, &t.usage.keys, &t.usage.bytes, &t.usage.allKeys, &t.usage.allBytes)
