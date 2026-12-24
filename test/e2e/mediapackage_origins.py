@@ -43,7 +43,7 @@ def main():
 
             live.create_channel(Id='news')
             endpoint = live.create_origin_endpoint(Id='news-hls', ChannelId='news', HlsPackage={'SegmentDurationSeconds': 6}, Tags={'team': 'a'})
-            assert endpoint['ManifestName'] == 'index' and endpoint['Origination'] == 'ALLOW' and 'Url' not in endpoint, endpoint
+            assert endpoint['ManifestName'] == 'index' and endpoint['Origination'] == 'ALLOW' and endpoint['Url'].startswith(a.endpoint), endpoint
             refused(live.create_origin_endpoint, 'UnprocessableEntityException', 422, Id='news-drm', ChannelId='news',
                     HlsPackage={'Encryption': {'SpekeKeyProvider': SPEKE}})
             refused(live.create_origin_endpoint, 'NotFoundException', 404, Id='nowhere', ChannelId='missing', HlsPackage={})
@@ -59,7 +59,7 @@ def main():
                 token = page.get('NextToken')
             assert len(ids) == 10 and len(set(ids)) == 10, ids
             updated = live.update_origin_endpoint(Id='news-hls', DashPackage={'ManifestWindowSeconds': 30}, TimeDelaySeconds=5)
-            assert 'HlsPackage' not in updated and updated['TimeDelaySeconds'] == 5, updated
+            assert 'HlsPackage' not in updated and 'Url' not in updated and updated['TimeDelaySeconds'] == 5, updated
             refused(live.delete_channel, 'UnprocessableEntityException', 422, Id='news')
 
             vod.create_packaging_group(Id='library')
