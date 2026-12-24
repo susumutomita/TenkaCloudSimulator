@@ -148,14 +148,16 @@ func TestManagedPrometheusPromQLRefusals(t *testing.T) {
 	}
 }
 
-// A query may name a label in some 580 matchers: they keep nothing per value,
-// and the search over the stored series ends with its context.
+// A query may name a label in hundreds of matchers: they keep nothing per value,
+// and the search over the stored series ends with its context. Every value is
+// shorter than the pattern, so that package regexp needs no memory of its own.
+// Under the race detector, its pool drops a part of that memory at random.
 func TestManagedPrometheusSeriesSearchIsBounded(t *testing.T) {
 	store := make([]ampStored, 1000)
 	for i := range store {
 		store[i].labels = []ampLabel{{"__name__", "up"}, {"i", strconv.Itoa(i)}}
 	}
-	expr, err := ampParse(`up{` + strings.Repeat(`i!~"b",`, 580) + `}`)
+	expr, err := ampParse(`up{` + strings.Repeat(`i!~"bbbb",`, 400) + `}`)
 	if err != nil {
 		t.Fatal(err)
 	}

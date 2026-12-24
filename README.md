@@ -180,6 +180,17 @@ The AWS Emulator does not run Lambda functions with a container image. With
 [`--aws-lambda-engine`](docs/aws-service-routing.md#run-functions-with-a-container-image),
 Tenka runs these images in a local container engine. This is also off by default.
 
+One kind of start turns these choices on by itself: with `--state :memory:`,
+`--aws-emulator-dir`, `--aws-sdk-dir` and the routes `*=aws-emulator` and
+`cloudformation.resources=tenka`, but without a policy file. Functions then reach
+every public host over HTTPS. If `docker` answers, CodeBuild builds and functions
+with an image run in containers on the network `bridge`. `--aws-support-dir`,
+with its downloads, is a directory next to that of the emulator. **A project in
+privileged mode gets a privileged container, and whoever can start a build of
+it controls the container engine.** The simulator prints what it chose. An
+option that you give wins, for example `--build-privileged=false`. See
+[the list of choices](docs/aws-service-routing.md#a-start-script-that-knows-only-the-emulator).
+
 The AWS Emulator ignores most policy statements that have a condition, so it can
 refuse a role that AWS allows to create a stack. Tenka can
 [evaluate these conditions](docs/aws-service-routing.md#conditions-of-a-roles-policies).
