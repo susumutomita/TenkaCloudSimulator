@@ -373,8 +373,8 @@ func TestCQLStatementsStopAtTheirLimits(t *testing.T) {
 	s.reset()
 	half.sent, ports.held = strings.NewReader("\x04\x00\x00\x07\x07\x00\x02\x00\x00"+strings.Repeat("x", 128<<10)), portMaxHeld-3*cqlPiece
 	s.in.Reset(s.c)
-	if _, err := s.receive(); err != errCQLKept || client.held != 0 {
-		t.Errorf("a refused message keeps %d bytes: %v", client.held, err)
+	if _, err := s.receive(); err != errCQLKept || client.held != 0 || time.Until(half.by) > cqlMessageTime || !s.c.by.IsZero() {
+		t.Errorf("a refused message keeps %d bytes and may arrive until %v: %v", client.held, half.by, err)
 	}
 
 	// Lists of 20,000 elements: uuids, and tuples without any of their fields.

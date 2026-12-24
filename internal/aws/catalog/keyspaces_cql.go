@@ -583,7 +583,6 @@ func (s *cqlSession) receive() (*cqlMessage, error) {
 		size -= n
 		refused = s.keep(2 * int(n))
 	}
-	s.c.by = time.Time{}
 	if refused != nil {
 		// Reading the message to its end keeps the connection, as Cassandra does.
 		body, s.kept = bytes.Buffer{}, 0
@@ -591,6 +590,9 @@ func (s *cqlSession) receive() (*cqlMessage, error) {
 		if _, err := io.CopyN(io.Discard, s.in, size); err != nil {
 			return m, io.ErrUnexpectedEOF
 		}
+	}
+	s.c.by = time.Time{}
+	if refused != nil {
 		return m, refused
 	}
 	m.body = body.Bytes()
