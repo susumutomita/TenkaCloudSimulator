@@ -140,11 +140,16 @@ func TestIoTMessagesReachMQTTSubscribers(t *testing.T) {
 
 	// The policy of its role, read again for every packet, decides for a role
 	// session, and not the stored policy of the same name.
-	var denied, gone atomic.Bool
+	var denied, gone, slow atomic.Bool
+	checked := make(chan struct{}, 8)
 	credentials, err := access.sdk.Issue(aws.STSSessionRequest{Principal: "device", RoleARN: "arn:aws:iam::000000000000:role/device", RoleID: "AROA-device", SessionName: "drill", Duration: 15 * time.Minute,
 		Validate: func(context.Context) error {
 			if gone.Load() {
 				return errors.New("the role is gone")
+			}
+			if slow.Load() {
+				checked <- struct{}{}
+				time.Sleep(200 * time.Millisecond)
 			}
 			return nil
 		}, Snapshot: func(context.Context) (core.Policy, error) {
@@ -167,6 +172,44 @@ func TestIoTMessagesReachMQTTSubscribers(t *testing.T) {
 	role.expect(mqttPacket(0x82, "\x00\x01"+mqttString("door")+"\x00"), "\x90\x03\x00\x01\x00")
 	status(t, srv, "POST", "/topics/door", "open", 200, operator)
 	role.expect("", "\x30\x0a\x00\x04dooropen")
+
+	// A client that connects again publishes after the Will of its former
+	// connection, whether it ended that one or the network did.
+	own := "X-Simulator-Token: " + token + "\r\n"
+	watch, _ := dialMQTT(t, srv, dummy, own)
+	watch.expect(mqttConnect("watch"), "\x20\x02\x00\x00")
+	watch.expect(mqttPacket(0x82, "\x00\x01"+mqttString("state")+"\x00"), "\x90\x03\x00\x01\x00")
+	for _, broken := range []bool{false, true} {
+		former, _ := dialMQTT(t, srv, query+"&X-Amz-Security-Token="+url.QueryEscape(credentials.SessionToken), "")
+		former.expect(mqttPacket(0x10, mqttString("MQTT")+"\x04\x26\x00\x3c"+mqttString("dev")+mqttString("state")+mqttString("off")), "\x20\x02\x00\x00")
+		slow.Store(true)
+		if broken {
+			_ = former.conn.Close()
+			<-checked // the Will is on its way
+		}
+		again, _ := dialMQTT(t, srv, dummy, own)
+		again.expect(mqttConnect("dev"), "\x20\x02\x00\x00")
+		slow.Store(false)
+		again.expect(mqttPacket(0x33, mqttString("state")+"\x00\x01on"), "\x40\x02\x00\x01")
+		watch.expect("", "\x30\x0a\x00\x05stateoff")
+		watch.expect("", "\x30\x09\x00\x05stateon")
+		if got := string(status(t, srv, "GET", "/retainedMessage/state", "", 200, operator)); !strings.Contains(got, `"b24="`) {
+			t.Fatalf("retained state after the reconnect: %s", got)
+		}
+		again.expect("\xe0\x00", "\x03\xe8Disconnected")
+	}
+
+	// An identity that may not connect cannot take every connection.
+	for i := range 26 {
+		_, answer := dialMQTT(t, srv, dummy, "X-Simulator-Token: "+session.AccessToken+"\r\n")
+		if want := map[bool]string{false: " 101 ", true: " 429 "}[i == 25]; !strings.Contains(answer, want) {
+			t.Fatalf("connection %d without CONNECT: %s", i, answer)
+		}
+	}
+	if _, answer := dialMQTT(t, srv, dummy, own); !strings.Contains(answer, " 101 ") {
+		t.Fatal("another identity:", answer)
+	}
+
 	denied.Store(true)
 	role.expect(mqttPacket(0x82, "\x00\x02"+mqttString("gate")+"\x00"), "\x90\x03\x00\x02\x80")
 	gone.Store(true)

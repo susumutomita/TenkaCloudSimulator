@@ -51,7 +51,7 @@ client.ws_set_options(path="/mqtt?" + query)
 client.connect("127.0.0.1", 4566)
 ```
 
-A client that can send a header may use the local access token instead: any other `TCSIM…` access key in the URL is a dummy whose signature is not verified, and `X-Simulator-Token` names the identity, as for the other services. A page in a browser must have the simulator's own origin, because the simulator refuses requests of other origins.
+A client that can send a header may use the local access token instead: any other `TCSIM…` access key in the URL is a dummy whose signature is not verified, and `X-Simulator-Token` names the identity, as for the other services. A page in a browser must have the simulator's own origin, because the simulator refuses requests of other origins. A page that is signed in to the simulator sends the login cookie, and a URL that is signed by a role session or the operator is refused with it; use a dummy key there.
 
 The credential is checked again for every packet and delivery, so an expired token or session, or a changed role, ends or limits a connection that is already open.
 
@@ -59,10 +59,10 @@ The credential is checked again for every packet and delivery, so an expired tok
 
 - Topic names and filters hold at most 256 bytes of UTF-8 and 7 forward slashes, and a payload 128 KB. `+` stands for one level and `#` for the last ones; `sensor/#` matches `sensor/` and `sensor/a` but not `sensor`, [as AWS documents](https://docs.aws.amazon.com/iot/latest/developerguide/topics.html). Topics that begin with `$` are refused.
 - A connection takes 50 subscriptions, 8 per SUBSCRIBE, and 100 QoS 1 messages that it has not acknowledged. The keep-alive is 30 to 1200 seconds, a client ID has 1 to 128 bytes, and a WebSocket lasts at most 24 hours. A second connection with the same client ID ends the first. These are [documented quotas](https://docs.aws.amazon.com/general/latest/gr/iot-core.html).
-- Simulator choices: 100 connections per team, 1000 retained messages per Region and 32 MiB of their payloads. For a client that reads slowly 100 messages or 1 MiB wait. Beyond them it misses QoS 0 messages, and a QoS 1 message ends its connection; no publisher and no other client waits for it. A message that matches several subscriptions of a client is sent once.
+- Simulator choices: 100 connections per team, of which 25 per identity may wait for their CONNECT, 1000 retained messages per Region and 32 MiB of their payloads. For a client that reads slowly 100 messages or 1 MiB wait. Beyond them it misses QoS 0 messages, and a QoS 1 message ends its connection; no publisher and no other client waits for it. A message that matches several subscriptions of a client is sent once.
 - A retained message is stored and survives a restart. It is sent for a filter that equals its topic, not for one with a wildcard, and an empty retained message deletes it, as AWS documents. Connections, subscriptions and undelivered messages end with the process.
 - A denied client gets CONNACK 5, and a denied, invalid or QoS 2 subscription SUBACK `0x80`. A denied or invalid message, or one with QoS 2, closes the connection without PUBACK, and the WebSocket close frame carries the reason. A message the client may not receive is skipped. How AWS reports these cases is documented only in part; the choices are the simulator's.
-- A Will needs the permissions of a publisher when the client connects and again when it is published. It is published when the connection ends without DISCONNECT, except when the simulator stops.
+- A Will needs the permissions of a publisher when the client connects and again when it is published. It is published when the connection ends without DISCONNECT, except when the simulator stops or the credentials are no longer valid. A client that takes over a client ID gets its CONNACK only after the Will of the former connection, so that it can publish the present state.
 
 Not served: X.509 client certificates and MQTT over TLS on its own port, custom authorizers, Amazon Cognito identities, MQTT 5, persistent sessions (`cleanSession` 0 is refused), QoS 2, redelivery of messages that were not acknowledged, shared subscriptions, lifecycle events, DeleteConnection, the rules engine (Basic Ingest) and device shadows. The operations among them answer HTTP 501.
 

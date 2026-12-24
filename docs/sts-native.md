@@ -35,7 +35,8 @@ separate process, SQLite, endpoint, credential authority and host authorization.
   header, and the query holds only the `X-Amz-` parameters of the signature. It
   accepts the operator key without a session token, or an `AssumeRole` key with
   its `X-Amz-Security-Token` appended after signing. The request may not carry
-  an `Authorization`, `X-Simulator-` or `X-Amz-` header.
+  an `Authorization`, `X-Simulator-` or `X-Amz-` header, or the login cookie of
+  the console.
   The URL opens connections until five minutes after its `X-Amz-Date`, or
   `X-Amz-Expires` seconds after it when that is shorter; the date may be at most
   five minutes ahead. It is not single-use. A URL that fails these checks

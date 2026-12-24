@@ -103,13 +103,16 @@ func (q *request) iotMayPublish(m iotMessage) error {
 // operation, an MQTT client or a Will: it is authorized, kept when it is
 // retained, and handed to every subscriber of the Region.
 func (q *request) iotPublish(m iotMessage) error {
-	if err := q.iotMayPublish(m); err != nil {
-		return err
-	}
 	broker := &q.e.mqtt
 	if m.retain {
 		broker.retained.Lock()
 		defer broker.retained.Unlock()
+	}
+	// After the wait for the others, so that the decision is a present one.
+	if err := q.iotMayPublish(m); err != nil {
+		return err
+	}
+	if m.retain {
 		if err := q.commit(func(tx *sql.Tx) error { return q.iotRetain(tx, m) }); err != nil {
 			return err
 		}
@@ -224,8 +227,8 @@ var iotData = &Service{
 	Bounds: []string{
 		"Publish hands a message to every MQTT client of the Region whose topic filter matches and returns without waiting for them. It is authorized as iot:Publish on the topic ARN, and with retain also as iot:RetainPublish. A payload holds at most 128 KB, a topic 256 bytes of UTF-8 and 7 forward slashes (documented quotas). Topics that begin with $ are refused, because the simulator serves no device shadow, no job, event or shared subscription topic and no rules engine (Basic Ingest). The MQTT 5 members (contentType, correlationData, messageExpiry, payloadFormatIndicator, responseTopic, userProperties) answer InvalidRequestException.",
 		"One retained message is kept per topic, in the team's database: a later one replaces it and an empty one deletes it (documented). A Region keeps at most 1000 of them and the team 32 MiB of payloads (simulator choices, not the AWS quota); beyond them a retained message answers ThrottlingException and is not delivered. ListRetainedMessages lists topics in the order they were first retained, 25 per page when maxResults is absent (simulator choices), authorized as iot:ListRetainedMessages on *; GetRetainedMessage is authorized as iot:GetRetainedMessage on the topic ARN.",
-		"MQTT 3.1.1 is served over WebSocket at /mqtt of the simulator's own address, for a URL presigned with Signature Version 4 for the service iotdevicegateway. The signature of an STS session of the simulator (or of the operator) is verified, with the session token appended after signing as AWS documents; other TCSIM access keys are dummies and need the local access token. iot:Connect is checked on the client ARN, iot:Publish and iot:RetainPublish on the topic ARN, iot:Subscribe on the topic filter ARN, and iot:Receive on the topic ARN at every delivery. A denied connection answers CONNACK 5 and a denied subscription SUBACK 0x80; a denied or invalid message closes the connection with a WebSocket status that names the reason. The connection ends once its credentials expire.",
-		"QoS 0 and 1 are served, QoS 2 is refused. The documented quotas apply: client IDs of 128 bytes, 8 filters per SUBSCRIBE, 50 subscriptions per connection, 100 unacknowledged QoS 1 messages, a keep-alive of 30 to 1200 seconds and 24 hours per WebSocket connection; a second connection with a client ID ends the first. The team has at most 100 connections, and 100 messages or 1 MiB wait for a subscriber that reads slowly (simulator choices): beyond them it misses QoS 0 messages and a QoS 1 message ends its connection, and no other client waits. A retained message is sent for a filter that equals its topic, not for a wildcard (documented). A Will is published when a connection ends without DISCONNECT, except when the simulator stops.",
+		"MQTT 3.1.1 is served over WebSocket at /mqtt of the simulator's own address, for a URL presigned with Signature Version 4 for the service iotdevicegateway. The signature of an STS session of the simulator (or of the operator) is verified, with the session token appended after signing as AWS documents; other TCSIM access keys are dummies and need the local access token. iot:Connect is checked on the client ARN, iot:Publish and iot:RetainPublish on the topic ARN, iot:Subscribe on the topic filter ARN, and iot:Receive on the topic ARN at every delivery. A denied connection answers CONNACK 5 and a denied subscription SUBACK 0x80; a denied or invalid message closes the connection with a WebSocket status that names the reason. The first packet or delivery after the credentials expired ends the connection.",
+		"QoS 0 and 1 are served, QoS 2 is refused. The documented quotas apply: client IDs of 128 bytes, 8 filters per SUBSCRIBE, 50 subscriptions per connection, 100 unacknowledged QoS 1 messages, a keep-alive of 30 to 1200 seconds and 24 hours per WebSocket connection; a second connection with a client ID ends the first. The team has at most 100 connections, of which 25 per identity may wait for their CONNECT, and 100 messages or 1 MiB wait for a subscriber that reads slowly (simulator choices): beyond them it misses QoS 0 messages and a QoS 1 message ends its connection, and no other client waits. A retained message is sent for a filter that equals its topic, not for a wildcard (documented). A Will is published when a connection ends without DISCONNECT, except when the simulator stops or the credentials are no longer valid; a client that takes over a client ID is connected only after that Will.",
 		"Connections, subscriptions and undelivered messages live in memory and end with the process. Not served: TLS client certificates (X.509) and MQTT on another port, custom authorizers, Amazon Cognito identities, MQTT 5, persistent sessions (a connection must ask for a clean session), redelivery of unacknowledged messages, lifecycle events and DeleteConnection. The rules engine and device shadows do not exist; their operations and the other iot-data operations return UnknownOperationException with HTTP 501. AWS IoT policies and certificates never authorize a connection, only IAM policies do.",
 	},
 }

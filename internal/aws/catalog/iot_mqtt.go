@@ -40,6 +40,7 @@ const (
 	mqttLifetime         = 24 * time.Hour
 	// Simulator choices.
 	mqttMaxConnections = 100
+	mqttMaxOpening     = 25 // of one identity, before their CONNECT
 	mqttMaxQueued      = 100
 	mqttMaxQueuedBytes = 1 << 20
 	mqttMaxFrame       = 256 << 10
@@ -104,7 +105,7 @@ type iotBroker struct {
 	// order for the subscribers that read it. It is taken before mu.
 	retained sync.Mutex
 	mu       sync.Mutex
-	open     map[*mqttClient]bool
+	open     map[*mqttClient]bool      // true once connected
 	clients  map[[2]string]*mqttClient // connected, by Region and client ID
 	stopped  bool
 	running  sync.WaitGroup
@@ -116,10 +117,20 @@ func (b *iotBroker) admit(c *mqttClient) bool {
 	if b.stopped || len(b.open) >= mqttMaxConnections {
 		return false
 	}
+	// An identity that may not connect cannot keep the others out.
+	opening := 0
+	for other, connected := range b.open {
+		if !connected && other.principal == c.principal {
+			opening++
+		}
+	}
+	if opening >= mqttMaxOpening {
+		return false
+	}
 	if b.open == nil {
 		b.open, b.clients = map[*mqttClient]bool{}, map[[2]string]*mqttClient{}
 	}
-	b.open[c] = true
+	b.open[c] = false
 	b.running.Add(1)
 	return true
 }
@@ -131,15 +142,18 @@ func (b *iotBroker) release(c *mqttClient) {
 	b.running.Done()
 }
 
-// join connects c and ends the connection that had its client ID.
+// join connects c and ends the connection that had its client ID. It returns
+// once that one published its Will, which would else follow what c publishes.
 func (b *iotBroker) join(c *mqttClient) {
 	b.mu.Lock()
-	defer b.mu.Unlock()
 	key := [2]string{c.region, c.id}
-	if former := b.clients[key]; former != nil {
+	former := b.clients[key]
+	b.clients[key], b.open[c] = c, true
+	b.mu.Unlock()
+	if former != nil {
 		former.end(&mqttEnd{1008, "Another connection uses this client ID."})
+		<-former.served
 	}
-	b.clients[key] = c
 }
 
 func (b *iotBroker) leave(c *mqttClient) {
@@ -208,6 +222,7 @@ type mqttClient struct {
 	region, principal, id string
 	will                  *iotMessage
 	filters               map[string]byte // guarded by the broker's mu
+	served                chan struct{}   // closed after the Will
 
 	// Read by the connection's own goroutine only.
 	frames     *bufio.Reader
@@ -425,13 +440,15 @@ func (e *Engine) serveMQTT(w http.ResponseWriter, r *http.Request) bool {
 	if err == nil && (websocket.Check(r) != nil || !websocket.Offers(r, "mqtt")) {
 		err = iotRequest("Open /mqtt as a version 13 WebSocket with the subprotocol mqtt.")
 	}
-	c := &mqttClient{e: e, b: b, ctx: r.Context(), region: region, principal: r.Header.Get("X-Simulator-Principal"), filters: map[string]byte{}, unacked: map[uint16]bool{}, idle: mqttWait}
+	// net/http cancels the context of the request when reading fails, and a Will
+	// is published after that. The end of the connection stops its work instead.
+	c := &mqttClient{e: e, b: b, ctx: context.WithoutCancel(r.Context()), region: region, principal: r.Header.Get("X-Simulator-Principal"), filters: map[string]byte{}, served: make(chan struct{}), unacked: map[uint16]bool{}, idle: mqttWait}
 	c.ready = sync.NewCond(&c.mu)
 	if c.principal == "" {
 		c.principal = e.cfg.DefaultPrincipal
 	}
 	if err == nil && !e.mqtt.admit(c) {
-		err = &fault{kind: "limit", code: "ThrottlingException", message: "The simulator serves at most 100 MQTT connections."}
+		err = &fault{kind: "limit", code: "ThrottlingException", message: "The simulator serves at most 100 MQTT connections, of which 25 per identity may wait for their CONNECT."}
 	}
 	if err != nil {
 		e.fail(w, b, b.ops["Publish"], err)
@@ -450,6 +467,8 @@ func (e *Engine) serveMQTT(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func (c *mqttClient) serve() {
+	defer close(c.served)
+	defer c.e.mqtt.leave(c) // after the Will: a successor waits for it
 	lifetime := time.AfterFunc(mqttLifetime, func() { c.end(&mqttEnd{1001, "A WebSocket connection lasts at most 24 hours."}) })
 	defer lifetime.Stop()
 	delivered := make(chan struct{})
@@ -459,7 +478,6 @@ func (c *mqttClient) serve() {
 		err = c.receive()
 	}
 	c.end(err)
-	c.e.mqtt.leave(c)
 	<-delivered
 	// Both goroutines are done with the connection: nothing below is shared.
 	if !c.torn && c.conn.SetWriteDeadline(time.Now().Add(time.Second)) == nil {
