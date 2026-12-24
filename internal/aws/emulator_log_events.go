@@ -31,13 +31,8 @@ func (r *ServiceRoutes) serveLogEvents(ctx context.Context, w http.ResponseWrite
 	if err == nil && answer.Events == nil {
 		err = errNoResourceList
 	}
-	var refused resourceRefusal
-	switch {
-	case errors.As(err, &refused) && refused.code == "ResourceNotFoundException":
-		resourceError(w, http.StatusNotFound, "The AWS Emulator has no such log stream.")
-		return
-	case err != nil:
-		resourceError(w, http.StatusBadGateway, resourceFailure(err))
+	if err != nil {
+		detailError(w, err, "ResourceNotFoundException", "The AWS Emulator has no such log stream.")
 		return
 	}
 	items := make([]resourceItem, len(answer.Events))
@@ -45,4 +40,15 @@ func (r *ServiceRoutes) serveLogEvents(ctx context.Context, w http.ResponseWrite
 		items[i] = resourceItem{"time": epochTime(float64(event.Timestamp) / 1000), "message": event.Message}
 	}
 	resourceAnswer(w, http.StatusOK, map[string]any{"Service": logEventsList, "Region": region, "Items": items, "Truncated": len(items) >= logEventLimit})
+}
+
+// detailError reports why one resource cannot be read. The code absent means
+// that the AWS Emulator does not have it.
+func detailError(w http.ResponseWriter, err error, absent, message string) {
+	var refused resourceRefusal
+	if errors.As(err, &refused) && refused.code == absent {
+		resourceError(w, http.StatusNotFound, message)
+		return
+	}
+	resourceError(w, http.StatusBadGateway, resourceFailure(err))
 }

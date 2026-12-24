@@ -2,6 +2,7 @@ package aws
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -67,6 +68,11 @@ var resourceListings = map[string]resourceListing{
 	"states":         {route: "states", page: listStateMachines},
 }
 
+// resourceDetails names the service of each read of a single resource.
+var resourceDetails = map[string]string{
+	logEventsList: "logs", stackEventsList: "cloudformation", stackResourcesList: "cloudformation", stackOutputsList: "cloudformation",
+}
+
 // keeps reports whether the AWS Emulator keeps the listed resources.
 func (r *ServiceRoutes) keeps(l resourceListing) bool {
 	if r == nil || r.emulator == nil {
@@ -100,10 +106,8 @@ func (r *ServiceRoutes) ServeEmulatorResources(w http.ResponseWriter, req *http.
 		return
 	}
 	service := strings.TrimPrefix(req.URL.Path, EmulatorResourcesPath)
-	listing, ok := resourceListings[service]
-	if service == logEventsList {
-		listing, ok = resourceListings["logs"], true
-	}
+	owner, detail := resourceDetails[service]
+	listing, ok := resourceListings[cmp.Or(owner, service)]
 	query, unreadable := url.ParseQuery(req.URL.RawQuery)
 	region := query.Get("region")
 	switch {
@@ -119,8 +123,12 @@ func (r *ServiceRoutes) ServeEmulatorResources(w http.ResponseWriter, req *http.
 	}
 	ctx, cancel := context.WithTimeout(req.Context(), resourceDeadline)
 	defer cancel()
-	if service == logEventsList {
+	switch {
+	case service == logEventsList:
 		r.serveLogEvents(ctx, w, region, query)
+		return
+	case detail:
+		r.serveStack(ctx, w, service, region, query)
 		return
 	}
 	signed := region

@@ -491,13 +491,83 @@ test('the builds of delegated projects show their phases and their log, and are 
 test('a list is read again while one of its resources changes', async t => {
   t.mock.timers.enable({apis: ['setTimeout']});
   const row = status => path => answerOf(path, [{name: 'desk', status}]);
-  const answers = [row('CREATE_IN_PROGRESS'), () => [503, {error: 'Another request is using these resources.'}], row('CREATE_IN_PROGRESS'), row('CREATE_COMPLETE')];
-  const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/cfn', answer: path => answers.shift()(path)});
+  const answers = [row('CREATING'), () => [503, {error: 'Another request is using these resources.'}], row('CREATING'), row('ACTIVE')];
+  const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/dynamodb', answer: path => answers.shift()(path)});
   for (const left of [3, 2, 1, 0, 0]) {
     assert.deepEqual([names(opened), answers.length, ownTable(opened).props.loading], [['desk'], left, false]);
     t.mock.timers.tick(5000);
     await opened.settle();
   }
+});
+
+// The operator watches a deployment as in CloudFormation.
+test('a stack shows its events while it is deployed, and its resources and outputs', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const id = name => 'arn:aws:cloudformation:us-east-1:000000000000:stack/' + name + '/1';
+  const event = (logical, status, reason = '') => ({id: logical + status, logical, physical: 'p-' + logical, type: 'AWS::Desk::' + logical, status, reason, time: '2030-04-05T06:00:07Z'});
+  let stacks = [], rows = {'stack-events': [], 'stack-resources': [], 'stack-outputs': []}, partial = false, refused = null;
+  const opened = await mountConsole({capabilities: {services, ...delegated}, hash: '#/cfn', answer: path => {
+    const list = path.slice(lists.length).split('?')[0];
+    return !rows[list] ? answerOf(path, stacks) : refused ?? {...answerOf(path, rows[list], list === 'stack-events' && rows[list].length > 2), Partial: partial};
+  }});
+  const later = async () => { opened.requests.length = 0; t.mock.timers.tick(5000); await opened.settle(); };
+  const read = list => paths(opened).filter(path => path.startsWith(lists + list + '?'));
+  const table = label => opened.find('table', props => props.ariaLabels?.tableLabel === label);
+  const cells = (label, ...ids) => table(label).props.items.map(item => ids.map(id => opened.text(table(label).props.columnDefinitions.find(it => it.id === id).cell(item)).trim()).join(' | '));
+  // The list shows a stack as soon as a deployment creates it.
+  assert.deepEqual(names(opened), []);
+  stacks = [{name: 'desk', id: id('desk'), status: 'CREATE_IN_PROGRESS'}, {name: 'shelf', id: id('shelf'), status: 'CREATE_COMPLETE'}];
+  await later();
+  rows['stack-events'] = [event('Pool', 'CREATE_IN_PROGRESS', 'Resource creation Initiated')];
+  ownTable(opened).props.columnDefinitions[0].cell(ownTable(opened).props.items[0]).props.onClick();
+  await opened.settle();
+  assert.equal(!!ownTable(opened), false);
+  assert.deepEqual(cells('Events', 'logical', 'status', 'reason'), ['Pool | CREATE_IN_PROGRESS | Resource creation Initiated']);
+  assert.deepEqual(read('stack-events').slice(-1), [lists + 'stack-events?' + new URLSearchParams({region: 'us-east-1', stack: id('desk')})]);
+  // New events arrive without a click, and the last ones after the end.
+  rows['stack-events'] = [event('Pool', 'CREATE_FAILED', 'no room'), ...rows['stack-events']];
+  await later();
+  assert.deepEqual(cells('Events', 'status', 'reason')[0], 'CREATE_FAILED | no room');
+  refused = [502, {error: 'The AWS Emulator refused DescribeStackEvents.'}];
+  await later();
+  assert.ok(opened.nodes().some(it => it.type === 'alert' && opened.text(it).includes('refused DescribeStackEvents')));
+  assert.equal(cells('Events', 'status').length, 2);
+  refused = null;
+  // A rollback is a failure that goes on.
+  stacks = [{...stacks[0], status: 'ROLLBACK_IN_PROGRESS'}, stacks[1]];
+  await later();
+  await later();
+  assert.equal(read('stack-events').length, 1);
+  stacks = [{...stacks[0], status: 'ROLLBACK_COMPLETE'}, stacks[1]];
+  rows['stack-events'] = [event('desk', 'ROLLBACK_COMPLETE'), ...rows['stack-events']];
+  await later();
+  await later();
+  assert.equal(opened.nodes().some(it => it.type === 'alert'), false);
+  assert.equal(cells('Events', 'logical')[0], 'desk');
+  assert.equal(table('Events').props.header.props.counter, '(3+)');
+  await later();
+  assert.deepEqual([read('stack-events').length, read('cloudformation').length], [0, 1]);
+  table('Events').props.filter.props.onChange({detail: {filteringText: 'NO ROOM'}});
+  assert.deepEqual(cells('Events', 'status'), ['CREATE_FAILED']);
+  // A part of the stack that the simulator makes can follow later.
+  partial = true;
+  rows['stack-resources'] = [event('Pool', 'CREATE_COMPLETE')];
+  await tab(opened, 'stack-resources');
+  assert.deepEqual(cells('Resources', 'logical', 'physical', 'type'), ['Pool | p-Pool | AWS::Desk::Pool']);
+  partial = false;
+  await later();
+  assert.equal(read('stack-resources').length, 1);
+  await later();
+  assert.equal(read('stack-resources').length, 0);
+  rows['stack-outputs'] = [{key: 'Site', value: 'https://desk.example.com', description: '', export: ''}];
+  await tab(opened, 'stack-outputs');
+  assert.deepEqual(cells('Outputs', 'key', 'value', 'export'), ['Site | https://desk.example.com | —']);
+  // CloudFormation lists no deleted stack, but its events remain.
+  stacks = [stacks[1]];
+  await later();
+  assert.ok(opened.nodes().some(it => it.type === 'status-indicator' && opened.text(it.props.children) === 'DELETE_COMPLETE'));
+  await press(opened, 'All stacks');
+  assert.deepEqual(names(opened), ['shelf']);
 });
 
 // The place of the picker: the type and key of the Select and of every element

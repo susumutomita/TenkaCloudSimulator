@@ -10,10 +10,10 @@ import Table from '@cloudscape-design/components/table';
 import TextFilter from '@cloudscape-design/components/text-filter';
 import {useLocale} from './i18n.jsx';
 import {EMULATOR_COLUMNS, InvalidList, compareResources, matchesResource, readEmulatorResources, resourceText, statusKind} from './emulator-resources.mjs';
+import StackDetails from './stack-details.jsx';
+import {pause} from './use-reading.mjs';
 
 const pageSize = 20;
-// The pause before a list with a resource that is about to change is read again.
-const pause = 5000;
 const loading = Object.freeze({items: [], truncated: false, busy: true, error: null});
 
 // EmulatorResources shows what the AWS Emulator keeps for one delegated
@@ -21,7 +21,7 @@ const loading = Object.freeze({items: [], truncated: false, busy: true, error: n
 export default function EmulatorResources({view, label, region, request}) {
   const {locale, t} = useLocale();
   const [state, setState] = useState(loading), [filter, setFilter] = useState(''), [page, setPage] = useState(1);
-  const [sort, setSort] = useState({column: 'name', descending: false});
+  const [sort, setSort] = useState({column: 'name', descending: false}), [opened, setOpened] = useState(null);
   const pending = useRef(null);
   const load = useCallback(async quiet => {
     pending.current?.abort();
@@ -29,7 +29,10 @@ export default function EmulatorResources({view, label, region, request}) {
     if (!quiet) setState(previous => ({...previous, busy: true, error: null}));
     try {
       const answer = await readEmulatorResources(request, view.service, region, current.signal);
-      if (!current.signal.aborted) setState({...answer, busy: false, error: null});
+      if (current.signal.aborted) return;
+      setState({...answer, busy: false, error: null});
+      // CloudFormation lists no deleted stack.
+      setOpened(old => old && (answer.items.find(item => item.id === old.id) ?? (answer.truncated ? old : {...old, status: 'DELETE_COMPLETE'})));
     } catch (failure) {
       if (current.signal.aborted) return;
       // The change that the list waits for can hold it. The rows stay until the next look.
@@ -38,10 +41,10 @@ export default function EmulatorResources({view, label, region, request}) {
   }, [request, view.service, region]);
   useEffect(() => { load(false); return () => pending.current?.abort(); }, [load]);
   useEffect(() => {
-    if (state.busy || !state.items.some(item => item.status && statusKind(item.status) === 'in-progress')) return undefined;
+    if (state.busy || !view.follow && !state.items.some(item => item.status && statusKind(item.status) === 'in-progress')) return undefined;
     const timer = setTimeout(load, pause, true);
     return () => clearTimeout(timer);
-  }, [load, state]);
+  }, [load, state, view.follow]);
 
   const words = filter.trim().toLowerCase(), tag = locale === 'ja' ? 'ja-JP' : 'en-US';
   const found = state.items.filter(item => matchesResource(view, item, words, tag))
@@ -60,8 +63,10 @@ export default function EmulatorResources({view, label, region, request}) {
     minWidth: column === 'status' ? 240 : 160,
     cell: item => column === 'status' && item.status
       ? <StatusIndicator type={statusKind(item.status)}>{item.status}</StatusIndicator>
+      : column === 'name' && view.follow ? <Button variant="inline-link" onClick={() => setOpened(item)}>{item.name}</Button>
       : resourceText(column, item[column], tag),
   }));
+  if (opened) return <StackDetails key={opened.id} stack={opened} region={region} request={request} onClose={() => setOpened(null)}/>;
   return <Table variant="container" wrapLines loading={state.busy} loadingText={t('Loading resources', 'リソースを読み込み中')}
     trackBy={item => item.id ?? item.arn ?? item.name} columnDefinitions={columns} items={found.slice((shown - 1) * pageSize, shown * pageSize)}
     sortingColumn={{sortingField: sort.column}} sortingDescending={sort.descending}

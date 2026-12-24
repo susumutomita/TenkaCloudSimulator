@@ -1,4 +1,4 @@
-import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import React, {useLayoutEffect, useRef, useState} from 'react';
 import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Container from '@cloudscape-design/components/container';
@@ -10,30 +10,9 @@ import Table from '@cloudscape-design/components/table';
 import SelectableTable from './selectable-table.jsx';
 import {useLocale} from './i18n.jsx';
 import {buildKind, buildLog, elapsed, phaseReason, recentBuilds} from './build-activity.mjs';
+import {useReading} from './use-reading.mjs';
 
 const pageSize = 10;
-const pause = 5000;
-
-// useReading reads now, and again after a pause as long as "again" holds. A
-// failure keeps what was read before. Another key starts anew.
-function useReading(key, again, read) {
-  const [state, setState] = useState({key, value: undefined, error: null});
-  useEffect(() => {
-    const own = new AbortController();
-    let timer;
-    const look = async () => {
-      let next;
-      try { const value = await read(own.signal); next = () => ({key, value, error: null}); }
-      catch (failure) { next = old => ({key, value: old.key === key ? old.value : undefined, error: failure}); }
-      if (own.signal.aborted) return;
-      setState(next);
-      if (again) timer = setTimeout(look, pause);
-    };
-    look();
-    return () => { own.abort(); clearTimeout(timer); };
-  }, [key, again]);
-  return state.key === key ? state : {value: undefined, error: null};
-}
 
 // BuildActivity shows how far each build of the simulator is. Nothing in it
 // changes a build.

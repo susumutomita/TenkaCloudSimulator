@@ -12453,6 +12453,8 @@ REQUIRED_SOURCE_SCOPES['AWSServiceRouting'] = {
     'internal/aws/emulator_log_events_test.go',
     'internal/aws/emulator_resources.go',
     'internal/aws/emulator_resources_test.go',
+    'internal/aws/emulator_stack.go',
+    'internal/aws/emulator_stack_test.go',
     'internal/aws/entra_directory.go',
     'internal/aws/function_egress.go',
     'internal/aws/function_egress_test.go',
