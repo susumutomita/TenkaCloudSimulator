@@ -164,7 +164,11 @@ func (c *mongoClient) document(command string) []byte {
 	if !strings.Contains(command, `"$db"`) {
 		command = strings.TrimSuffix(command, "}") + `,"$db":"shop"}`
 	}
-	in := json.NewDecoder(strings.NewReader(command))
+	return c.bson(command)
+}
+
+func (c *mongoClient) bson(document string) []byte {
+	in := json.NewDecoder(strings.NewReader(document))
 	in.UseNumber()
 	_, _ = in.Token()
 	return bsonOf(c.t, in, '}')
@@ -342,18 +346,36 @@ func TestADocumentDBClusterServesMongoClients(t *testing.T) {
 	}
 	silent := append([]byte{2, 0, 0, 0, 0}, c.document(`{"insert":"silent","documents":[{}]}`)...)
 	find := append(make([]byte, 5), c.document(`{"find":"silent"}`)...)
-	const documents = "\x01\x13\x00\x00\x00documents\x00\x05\x00\x00\x00\x00" // a sequence of one empty document
+	sequence := func(name, item string) string { // of one document
+		rest := name + "\x00" + string(c.bson(item))
+		return "\x01" + string(binary.LittleEndian.AppendUint32(nil, uint32(4+len(rest)))) + rest
+	}
 	for _, message := range [][2]string{
 		{old(`{"isMaster":1}`), "ismaster:true"},
 		{old(`{"count":"c"}`), "code:352"},
 		{h.mongo("app").message(1, `{"ping":1}`, "none"), "checksum"},
 		{h.mongo("app").message(4, `{"ping":1}`, ""), "flags"},
-		{c.message(0, `{"insert":"sequence"}`, documents), "{n:1 ok"},
-		{h.mongo("app").message(0, `{"insert":"sequence","documents":[]}`, documents), "not valid BSON"},
+		{c.message(0, `{"insert":"sequence"}`, sequence("documents", `{"_id":1}`)), "{n:1 ok"},
+		{h.mongo("app").message(0, `{"insert":"sequence","documents":[]}`, sequence("documents", `{}`)), "not valid BSON"},
 		{c.raw(2013, len(silent), append(silent, mongoMessage(2013, len(find), find)...)), "firstBatch:[{_id:id}]"},
 	} {
 		if !strings.Contains(message[0], message[1]) {
 			t.Fatal(message)
+		}
+	}
+	// What is nested too deeply is refused alike in a list and in a sequence,
+	// and the connection stays.
+	for _, update := range [][2]string{
+		{`{"q":{"_id":1},"u":DEEP}`, "{n:1 nModified:"},
+		{`{"q":{"_id":1},"u":{"x":DEEP}}`, "{n:0 nModified:0 writeErrors:[{index:0 code:15"},
+		{`{"q":{"_id":1},"u":{"$set":{"x":DEEP}}}`, "{ok:0.00 errmsg:A document is nested more than 200 levels deep. code:15"},
+	} {
+		item := mongoWords.Replace(update[0])
+		for _, got := range []string{c.send(`{"update":"sequence","updates":[` + item + `]}`), c.message(0, `{"update":"sequence"}`, sequence("updates", item))} {
+			if !strings.Contains(got, update[1]) {
+				t.Fatal(update, got)
+			}
+			c.expect(`{"count":"sequence"} => {n:1 ok`)
 		}
 	}
 	var action atomic.Value

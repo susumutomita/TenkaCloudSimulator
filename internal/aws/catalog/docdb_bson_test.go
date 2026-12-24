@@ -156,3 +156,29 @@ func TestDocumentDBBoundsWaitsMessagesCursorsAndStatements(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestADocumentDBCommandEndsWithItsTime(t *testing.T) {
+	h := newDocDBHarness(t)
+	h.docdbReady("app", "app-0")
+	cluster, err := findARN(h.db, "rds", "arn:aws:rds:us-east-1:000000000000:cluster:app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.engine.cfg.Ports, err = NewLocalPorts(); err != nil {
+		t.Fatal(err)
+	}
+	c := &portClient{e: h.engine, turn: make(chan struct{}, 1), ctx: context.Background()}
+	s, now := &docdbSession{docdbServer: &docdbServer{cluster: cluster}, c: c}, h.engine.cfg.Now
+	count := func() error {
+		_, err := s.run(docdbCommands["count"], docdbFieldsOf("count", bsonD{{"count", "c"}, {"$db", "shop"}}))
+		return err
+	}
+	if err := count(); err != nil {
+		t.Fatal(err)
+	}
+	// The clock is read after the time of the transaction began, and here all of it is gone.
+	h.engine.cfg.Now = func() time.Time { c.until = time.Time{}; return now() }
+	if refusal := (*docdbError)(nil); !errors.As(count(), &refusal) || refusal.code != docdbTooMuch {
+		t.Fatal("a command without maxTimeMS goes on after its time:", refusal)
+	}
+}

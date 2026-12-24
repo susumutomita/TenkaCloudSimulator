@@ -404,7 +404,7 @@ func docdbSections(in []byte) (bsonD, error) {
 			}
 			list := []any{}
 			for len(rest) > 0 {
-				d, size, err := bsonDocument(rest, 1)
+				d, size, err := bsonDocument(rest, 3-docdbEnvelope) // as in a list of the body
 				if err != nil {
 					return nil, err
 				}
@@ -466,8 +466,11 @@ func (s *docdbSession) answer(m *docdbMessage) ([]byte, error) {
 		read = func(in []byte) (bsonD, error) { d, _, err := bsonDocument(in, 1); return d, err }
 	}
 	d, err := read(m.body)
-	if err != nil {
+	if errors.Is(err, errBSON) {
 		return nil, docdbLeaving{err}
+	}
+	if err != nil {
+		return nil, err // nested too deeply, but the whole message was read
 	}
 	if m.old && !docdbHello[d.first()] {
 		return nil, errDocDBOldMessage
