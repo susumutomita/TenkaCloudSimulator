@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -112,7 +113,11 @@ func TestEC2NativeMainRepairReadsPlanThroughMainEntry(t *testing.T) {
 		defer func() { os.Args, os.Stdout = args, stdout }()
 		os.Args = append([]string{"simulator"}, f.args("plan", f.original, boundaryRepairVPC)...)
 		os.Stdout = destination
+		defer syscall.Umask(syscall.Umask(0o022)) // main sets the umask of this process
 		main()
+		if mask := syscall.Umask(0o077); mask != 0o077 {
+			t.Errorf("main left the umask at %o", mask)
+		}
 	}()
 	var plan aws.EC2NativeMainRepairPlan
 	if err := json.Unmarshal(boundaryRepairBytes(t, destination.Name()), &plan); err != nil ||

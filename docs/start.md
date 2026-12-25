@@ -34,12 +34,14 @@ make start START_LISTEN=127.0.0.1:4567 \
 ```
 
 New parent directories/files are created with a private umask; the token file is
-0600. Existing files and permissions are not reset, erased or automatically
-repaired. The CLI rejects symlinks, public permissions, invalid lengths and
-nonregular operator-token files. Use separate state and token paths. Default
-paths already match the previous README manual command; no migration or copying
-is performed. The defaults are ignored by Git; custom private token paths must
-also be kept out of version control.
+0600. On Linux and macOS the binary sets the same umask when you start it
+directly, so the SQLite journal beside the state file is private as well.
+Existing files and permissions are not reset, erased or automatically repaired.
+The CLI rejects symlinks, public permissions, invalid lengths and nonregular
+operator-token files. Use separate state and token paths. Default paths already
+match the previous README manual command; no migration or copying is performed.
+The defaults are ignored by Git; custom private token paths must also be kept
+out of version control.
 
 `START_STATE=:memory:` deliberately opts into an ephemeral database; normal
 `make start` persists state. Each team still needs its own process/DB/token
