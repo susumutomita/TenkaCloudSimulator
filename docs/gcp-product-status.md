@@ -51,9 +51,9 @@ involve. It is not a plan.
 
 | Status | With an issue | Without an issue | Total |
 | --- | ---: | ---: | ---: |
-| Implemented in part | 15 | 0 | 15 |
+| Implemented in part | 15 | 1 | 16 |
 | Configuration records only | 59 | 0 | 59 |
-| Not started | 7 | 81 | 88 |
+| Not started | 7 | 80 | 87 |
 | No separate API | 2 | 14 | 16 |
 | Part of another product | 1 | 33 | 34 |
 | Retired or closed to new use | 2 | 1 | 3 |
@@ -158,7 +158,8 @@ that are not served.
 
 ## Products without an issue
 
-The simulator serves none of these products.
+The simulator serves the products marked "Implemented in part" and none of the
+others.
 
 | Category | Product | Status | Scope or reason | Official API |
 | --- | --- | --- | --- | --- |
@@ -246,7 +247,7 @@ The simulator serves none of these products.
 | Security | Key Access Justifications (KAJ) | Part of another product | A policy field of Cloud KMS | — |
 | Security | Model Armor | Not started | Templates could be stored. Decisions need a trained model | [modelarmor v1](https://modelarmor.googleapis.com/$discovery/rest?version=v1) (outside the pinned package) |
 | Security | Security Command Center | Not started | Finding records | [securitycenter v1](https://securitycenter.googleapis.com/$discovery/rest?version=v1) |
-| Security | Sensitive Data Protection | Not started | Rules, check digits and masking could be computed locally | [dlp v2](https://dlp.googleapis.com/$discovery/rest?version=v2) |
+| Security | Sensitive Data Protection | Implemented in part | Finds values in text and tables by rules and check digits, and masks, replaces or encrypts them. No infoType that needs a language model, no images, no jobs. [Operations and limits](gcp-sensitive-data-protection.md) | [dlp v2](https://dlp.googleapis.com/$discovery/rest?version=v2) |
 | Security | VPC Service Controls | Part of another product | The `servicePerimeters` resource of Access Context Manager | — |
 | Security | Secret Manager | Not started | Secret versions could be stored locally | [secretmanager v1](https://secretmanager.googleapis.com/$discovery/rest?version=v1); [parametermanager v1](https://parametermanager.googleapis.com/$discovery/rest?version=v1) |
 | Security | Web Security Scanner | Not started | Scans external sites | [websecurityscanner v1](https://websecurityscanner.googleapis.com/$discovery/rest?version=v1) |

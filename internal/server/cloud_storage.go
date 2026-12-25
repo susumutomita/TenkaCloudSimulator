@@ -109,6 +109,10 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
+	protection, err := newGCPProtection(db, cfg)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
 	bigQuery, err := newGCPBigQuery(db, cfg)
 	if err != nil {
 		return nil, nil, nil, nil, err
@@ -193,6 +197,8 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			dataflow.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.EscapedPath(), "/sqladmin/"):
 			cloudSQL.ServeHTTP(w, r)
+		case protection.handler(r) != nil:
+			protection.handler(r).ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.EscapedPath(), "/bigquery/"):
 			bigQuery.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.EscapedPath(), earthengine.Prefix):

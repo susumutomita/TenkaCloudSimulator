@@ -1,0 +1,2076 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Sensitive Data Protection (DLP) v2",
+    "version": "v2",
+    "description": "Finds and changes sensitive values in text and tables on the local simulator, by rules and check digits only. Send no real personal data. The configured project owner can use the API."
+  },
+  "servers": [
+    {
+      "url": "/_simulator/providers/gcp/dlp/v2"
+    }
+  ],
+  "tags": [
+    {
+      "name": "InfoTypes"
+    },
+    {
+      "name": "Content"
+    },
+    {
+      "name": "Inspect templates"
+    },
+    {
+      "name": "Deidentify templates"
+    },
+    {
+      "name": "Content of a location"
+    },
+    {
+      "name": "Inspect templates of a location"
+    },
+    {
+      "name": "Deidentify templates of a location"
+    }
+  ],
+  "paths": {
+    "/infoTypes": {
+      "get": {
+        "operationId": "infoTypes.list",
+        "summary": "List the infoTypes",
+        "description": "Only the infoTypes that the simulator finds.",
+        "tags": [
+          "InfoTypes"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/infoTypes/list"
+        },
+        "parameters": [
+          {
+            "name": "languageCode",
+            "in": "query",
+            "required": false,
+            "description": "The texts are in English.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListInfoTypesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/locations/{location}/infoTypes": {
+      "get": {
+        "operationId": "locations.infoTypes.list",
+        "summary": "List the infoTypes of a location",
+        "description": "The same in each location.",
+        "tags": [
+          "InfoTypes"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/locations.infoTypes/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/location"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListInfoTypesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/content:inspect": {
+      "post": {
+        "operationId": "projects.content.inspect",
+        "summary": "Find values",
+        "description": "Nothing of the content is stored.",
+        "tags": [
+          "Content"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.content/inspect"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InspectContentRequest"
+              },
+              "example": {
+                "item": {
+                  "value": "Mail to a@example.com"
+                },
+                "inspectConfig": {
+                  "infoTypes": [
+                    {
+                      "name": "EMAIL_ADDRESS"
+                    }
+                  ],
+                  "includeQuote": true
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectContentResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/content:deidentify": {
+      "post": {
+        "operationId": "projects.content.deidentify",
+        "summary": "Change values",
+        "description": "Masks, replaces or encrypts values.",
+        "tags": [
+          "Content"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.content/deidentify"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeidentifyContentRequest"
+              },
+              "example": {
+                "item": {
+                  "value": "Mail to a@example.com"
+                },
+                "inspectConfig": {
+                  "infoTypes": [
+                    {
+                      "name": "EMAIL_ADDRESS"
+                    }
+                  ]
+                },
+                "deidentifyConfig": {
+                  "infoTypeTransformations": {
+                    "transformations": [
+                      {
+                        "primitiveTransformation": {
+                          "cryptoDeterministicConfig": {
+                            "cryptoKey": {
+                              "unwrapped": {
+                                "key": "YWJjZGVmZ2hpamtsbW5vcA=="
+                              }
+                            },
+                            "surrogateInfoType": {
+                              "name": "MAIL_TOKEN"
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangedContent"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/content:reidentify": {
+      "post": {
+        "operationId": "projects.content.reidentify",
+        "summary": "Restore values",
+        "description": "Reverses cryptoDeterministicConfig with the same key.",
+        "tags": [
+          "Content"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.content/reidentify"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReidentifyContentRequest"
+              },
+              "example": {
+                "item": {
+                  "value": "TEXT WITH MAIL_TOKEN(…):…"
+                },
+                "inspectConfig": {
+                  "customInfoTypes": [
+                    {
+                      "infoType": {
+                        "name": "MAIL_TOKEN"
+                      },
+                      "surrogateType": {}
+                    }
+                  ]
+                },
+                "reidentifyConfig": {
+                  "infoTypeTransformations": {
+                    "transformations": [
+                      {
+                        "primitiveTransformation": {
+                          "cryptoDeterministicConfig": {
+                            "cryptoKey": {
+                              "unwrapped": {
+                                "key": "YWJjZGVmZ2hpamtsbW5vcA=="
+                              }
+                            },
+                            "surrogateInfoType": {
+                              "name": "MAIL_TOKEN"
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangedContent"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/inspectTemplates": {
+      "post": {
+        "operationId": "projects.inspectTemplates.create",
+        "summary": "Create a template for inspect",
+        "description": "The configuration is checked completely. It cannot have a key.",
+        "tags": [
+          "Inspect templates"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.inspectTemplates/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInspectTemplateRequest"
+              },
+              "example": {
+                "templateId": "mail",
+                "inspectTemplate": {
+                  "displayName": "Mail",
+                  "inspectConfig": {
+                    "infoTypes": [
+                      {
+                        "name": "EMAIL_ADDRESS"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectTemplate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "projects.inspectTemplates.list",
+        "summary": "List the templates for inspect",
+        "description": "Sorted by name.",
+        "tags": [
+          "Inspect templates"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.inspectTemplates/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListInspectTemplatesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/inspectTemplates/{template}": {
+      "get": {
+        "operationId": "projects.inspectTemplates.get",
+        "summary": "Get a template for inspect",
+        "description": "Returns the template.",
+        "tags": [
+          "Inspect templates"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.inspectTemplates/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/template"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectTemplate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "projects.inspectTemplates.patch",
+        "summary": "Change a template for inspect",
+        "description": "updateMask names the fields to change.",
+        "tags": [
+          "Inspect templates"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.inspectTemplates/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/template"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInspectTemplateRequest"
+              },
+              "example": {
+                "updateMask": "displayName",
+                "inspectTemplate": {
+                  "displayName": "All mail"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectTemplate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "projects.inspectTemplates.delete",
+        "summary": "Delete a template for inspect",
+        "description": "Deletes the template.",
+        "tags": [
+          "Inspect templates"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.inspectTemplates/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/template"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/deidentifyTemplates": {
+      "post": {
+        "operationId": "projects.deidentifyTemplates.create",
+        "summary": "Create a template for deidentify",
+        "description": "The configuration is checked completely. It cannot have a key.",
+        "tags": [
+          "Deidentify templates"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.deidentifyTemplates/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDeidentifyTemplateRequest"
+              },
+              "example": {
+                "templateId": "mail",
+                "deidentifyTemplate": {
+                  "displayName": "Mail",
+                  "deidentifyConfig": {
+                    "infoTypeTransformations": {
+                      "transformations": [
+                        {
+                          "primitiveTransformation": {
+                            "replaceWithInfoTypeConfig": {}
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeidentifyTemplate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "projects.deidentifyTemplates.list",
+        "summary": "List the templates for deidentify",
+        "description": "Sorted by name.",
+        "tags": [
+          "Deidentify templates"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.deidentifyTemplates/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListDeidentifyTemplatesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/deidentifyTemplates/{template}": {
+      "get": {
+        "operationId": "projects.deidentifyTemplates.get",
+        "summary": "Get a template for deidentify",
+        "description": "Returns the template.",
+        "tags": [
+          "Deidentify templates"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.deidentifyTemplates/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/template"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeidentifyTemplate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "projects.deidentifyTemplates.patch",
+        "summary": "Change a template for deidentify",
+        "description": "updateMask names the fields to change.",
+        "tags": [
+          "Deidentify templates"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.deidentifyTemplates/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/template"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDeidentifyTemplateRequest"
+              },
+              "example": {
+                "updateMask": "displayName",
+                "deidentifyTemplate": {
+                  "displayName": "All mail"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeidentifyTemplate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "projects.deidentifyTemplates.delete",
+        "summary": "Delete a template for deidentify",
+        "description": "Deletes the template.",
+        "tags": [
+          "Deidentify templates"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.deidentifyTemplates/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/template"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/content:inspect": {
+      "post": {
+        "operationId": "projects.locations.content.inspect",
+        "summary": "Find values",
+        "description": "Nothing of the content is stored.",
+        "tags": [
+          "Content of a location"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.locations.content/inspect"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InspectContentRequest"
+              },
+              "example": {
+                "item": {
+                  "value": "Mail to a@example.com"
+                },
+                "inspectConfig": {
+                  "infoTypes": [
+                    {
+                      "name": "EMAIL_ADDRESS"
+                    }
+                  ],
+                  "includeQuote": true
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectContentResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/content:deidentify": {
+      "post": {
+        "operationId": "projects.locations.content.deidentify",
+        "summary": "Change values",
+        "description": "Masks, replaces or encrypts values.",
+        "tags": [
+          "Content of a location"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.locations.content/deidentify"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeidentifyContentRequest"
+              },
+              "example": {
+                "item": {
+                  "value": "Mail to a@example.com"
+                },
+                "inspectConfig": {
+                  "infoTypes": [
+                    {
+                      "name": "EMAIL_ADDRESS"
+                    }
+                  ]
+                },
+                "deidentifyConfig": {
+                  "infoTypeTransformations": {
+                    "transformations": [
+                      {
+                        "primitiveTransformation": {
+                          "cryptoDeterministicConfig": {
+                            "cryptoKey": {
+                              "unwrapped": {
+                                "key": "YWJjZGVmZ2hpamtsbW5vcA=="
+                              }
+                            },
+                            "surrogateInfoType": {
+                              "name": "MAIL_TOKEN"
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangedContent"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/content:reidentify": {
+      "post": {
+        "operationId": "projects.locations.content.reidentify",
+        "summary": "Restore values",
+        "description": "Reverses cryptoDeterministicConfig with the same key.",
+        "tags": [
+          "Content of a location"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.locations.content/reidentify"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReidentifyContentRequest"
+              },
+              "example": {
+                "item": {
+                  "value": "TEXT WITH MAIL_TOKEN(…):…"
+                },
+                "inspectConfig": {
+                  "customInfoTypes": [
+                    {
+                      "infoType": {
+                        "name": "MAIL_TOKEN"
+                      },
+                      "surrogateType": {}
+                    }
+                  ]
+                },
+                "reidentifyConfig": {
+                  "infoTypeTransformations": {
+                    "transformations": [
+                      {
+                        "primitiveTransformation": {
+                          "cryptoDeterministicConfig": {
+                            "cryptoKey": {
+                              "unwrapped": {
+                                "key": "YWJjZGVmZ2hpamtsbW5vcA=="
+                              }
+                            },
+                            "surrogateInfoType": {
+                              "name": "MAIL_TOKEN"
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangedContent"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/inspectTemplates": {
+      "post": {
+        "operationId": "projects.locations.inspectTemplates.create",
+        "summary": "Create a template for inspect",
+        "description": "The configuration is checked completely. It cannot have a key.",
+        "tags": [
+          "Inspect templates of a location"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.locations.inspectTemplates/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInspectTemplateRequest"
+              },
+              "example": {
+                "templateId": "mail",
+                "inspectTemplate": {
+                  "displayName": "Mail",
+                  "inspectConfig": {
+                    "infoTypes": [
+                      {
+                        "name": "EMAIL_ADDRESS"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectTemplate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "projects.locations.inspectTemplates.list",
+        "summary": "List the templates for inspect",
+        "description": "Sorted by name.",
+        "tags": [
+          "Inspect templates of a location"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.locations.inspectTemplates/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListInspectTemplatesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/inspectTemplates/{template}": {
+      "get": {
+        "operationId": "projects.locations.inspectTemplates.get",
+        "summary": "Get a template for inspect",
+        "description": "Returns the template.",
+        "tags": [
+          "Inspect templates of a location"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.locations.inspectTemplates/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/template"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectTemplate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "projects.locations.inspectTemplates.patch",
+        "summary": "Change a template for inspect",
+        "description": "updateMask names the fields to change.",
+        "tags": [
+          "Inspect templates of a location"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.locations.inspectTemplates/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/template"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInspectTemplateRequest"
+              },
+              "example": {
+                "updateMask": "displayName",
+                "inspectTemplate": {
+                  "displayName": "All mail"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectTemplate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "projects.locations.inspectTemplates.delete",
+        "summary": "Delete a template for inspect",
+        "description": "Deletes the template.",
+        "tags": [
+          "Inspect templates of a location"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.locations.inspectTemplates/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/template"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/deidentifyTemplates": {
+      "post": {
+        "operationId": "projects.locations.deidentifyTemplates.create",
+        "summary": "Create a template for deidentify",
+        "description": "The configuration is checked completely. It cannot have a key.",
+        "tags": [
+          "Deidentify templates of a location"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.locations.deidentifyTemplates/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDeidentifyTemplateRequest"
+              },
+              "example": {
+                "templateId": "mail",
+                "deidentifyTemplate": {
+                  "displayName": "Mail",
+                  "deidentifyConfig": {
+                    "infoTypeTransformations": {
+                      "transformations": [
+                        {
+                          "primitiveTransformation": {
+                            "replaceWithInfoTypeConfig": {}
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeidentifyTemplate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "projects.locations.deidentifyTemplates.list",
+        "summary": "List the templates for deidentify",
+        "description": "Sorted by name.",
+        "tags": [
+          "Deidentify templates of a location"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.locations.deidentifyTemplates/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListDeidentifyTemplatesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/deidentifyTemplates/{template}": {
+      "get": {
+        "operationId": "projects.locations.deidentifyTemplates.get",
+        "summary": "Get a template for deidentify",
+        "description": "Returns the template.",
+        "tags": [
+          "Deidentify templates of a location"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.locations.deidentifyTemplates/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/template"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeidentifyTemplate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "projects.locations.deidentifyTemplates.patch",
+        "summary": "Change a template for deidentify",
+        "description": "updateMask names the fields to change.",
+        "tags": [
+          "Deidentify templates of a location"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.locations.deidentifyTemplates/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/template"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDeidentifyTemplateRequest"
+              },
+              "example": {
+                "updateMask": "displayName",
+                "deidentifyTemplate": {
+                  "displayName": "All mail"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeidentifyTemplate"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "projects.locations.deidentifyTemplates.delete",
+        "summary": "Delete a template for deidentify",
+        "description": "Deletes the template.",
+        "tags": [
+          "Deidentify templates of a location"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/sensitive-data-protection/docs/reference/rest/v2/projects.locations.deidentifyTemplates/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/template"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "project": {
+        "name": "project",
+        "in": "path",
+        "required": true,
+        "description": "Configured local project ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "location": {
+        "name": "location",
+        "in": "path",
+        "required": true,
+        "description": "global or a region.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "template": {
+        "name": "template",
+        "in": "path",
+        "required": true,
+        "description": "Template ID.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "InfoType": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "One that infoTypes.list has, or the name of a custom infoType."
+          }
+        }
+      },
+      "InspectConfig": {
+        "type": "object",
+        "properties": {
+          "infoTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InfoType"
+            }
+          },
+          "minLikelihood": {
+            "type": "string",
+            "description": "VERY_UNLIKELY to VERY_LIKELY. The default is POSSIBLE."
+          },
+          "minLikelihoodPerInfoType": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "limits": {
+            "type": "object",
+            "description": "maxFindingsPerRequest and maxFindingsPerInfoType."
+          },
+          "includeQuote": {
+            "type": "boolean"
+          },
+          "excludeInfoTypes": {
+            "type": "boolean"
+          },
+          "customInfoTypes": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Each with an infoType and a dictionary, a regex or a surrogateType."
+          },
+          "ruleSet": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "infoTypes with hotwordRule, exclusionRule and adjustmentRule."
+          }
+        }
+      },
+      "ContentItem": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "table": {
+            "type": "object",
+            "description": "headers and rows."
+          },
+          "byteItem": {
+            "type": "object",
+            "description": "data in base64 with the type TEXT_UTF8."
+          }
+        }
+      },
+      "DeidentifyConfig": {
+        "type": "object",
+        "properties": {
+          "infoTypeTransformations": {
+            "type": "object",
+            "description": "Changes findings."
+          },
+          "recordTransformations": {
+            "type": "object",
+            "description": "Changes columns of a table and suppresses rows."
+          },
+          "transformationErrorHandling": {
+            "type": "object",
+            "description": "throwError, the default, or leaveUntransformed."
+          }
+        }
+      },
+      "InspectContentRequest": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/ContentItem"
+          },
+          "inspectConfig": {
+            "$ref": "#/components/schemas/InspectConfig"
+          },
+          "inspectTemplateName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "item"
+        ]
+      },
+      "InspectContentResponse": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "description": "findings with infoType, likelihood, location and quote, and findingsTruncated."
+          }
+        }
+      },
+      "DeidentifyContentRequest": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/ContentItem"
+          },
+          "inspectConfig": {
+            "$ref": "#/components/schemas/InspectConfig"
+          },
+          "inspectTemplateName": {
+            "type": "string"
+          },
+          "deidentifyConfig": {
+            "$ref": "#/components/schemas/DeidentifyConfig"
+          },
+          "deidentifyTemplateName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "item"
+        ]
+      },
+      "ReidentifyContentRequest": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/ContentItem"
+          },
+          "inspectConfig": {
+            "$ref": "#/components/schemas/InspectConfig"
+          },
+          "inspectTemplateName": {
+            "type": "string"
+          },
+          "reidentifyConfig": {
+            "$ref": "#/components/schemas/DeidentifyConfig"
+          },
+          "reidentifyTemplateName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "item"
+        ]
+      },
+      "ChangedContent": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/ContentItem"
+          },
+          "overview": {
+            "type": "object",
+            "description": "transformedBytes and transformationSummaries."
+          }
+        }
+      },
+      "InspectTemplate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "inspectConfig": {
+            "$ref": "#/components/schemas/InspectConfig"
+          },
+          "createTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "updateTime": {
+            "type": "string",
+            "description": "Output only."
+          }
+        }
+      },
+      "DeidentifyTemplate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "deidentifyConfig": {
+            "$ref": "#/components/schemas/DeidentifyConfig"
+          },
+          "createTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "updateTime": {
+            "type": "string",
+            "description": "Output only."
+          }
+        }
+      },
+      "CreateInspectTemplateRequest": {
+        "type": "object",
+        "properties": {
+          "inspectTemplate": {
+            "$ref": "#/components/schemas/InspectTemplate"
+          },
+          "templateId": {
+            "type": "string",
+            "description": "Without it, an ID is made."
+          }
+        },
+        "required": [
+          "inspectTemplate"
+        ]
+      },
+      "CreateDeidentifyTemplateRequest": {
+        "type": "object",
+        "properties": {
+          "deidentifyTemplate": {
+            "$ref": "#/components/schemas/DeidentifyTemplate"
+          },
+          "templateId": {
+            "type": "string",
+            "description": "Without it, an ID is made."
+          }
+        },
+        "required": [
+          "deidentifyTemplate"
+        ]
+      },
+      "UpdateInspectTemplateRequest": {
+        "type": "object",
+        "properties": {
+          "inspectTemplate": {
+            "$ref": "#/components/schemas/InspectTemplate"
+          },
+          "updateMask": {
+            "type": "string"
+          }
+        }
+      },
+      "UpdateDeidentifyTemplateRequest": {
+        "type": "object",
+        "properties": {
+          "deidentifyTemplate": {
+            "$ref": "#/components/schemas/DeidentifyTemplate"
+          },
+          "updateMask": {
+            "type": "string"
+          }
+        }
+      },
+      "ListInspectTemplatesResponse": {
+        "type": "object",
+        "properties": {
+          "inspectTemplates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InspectTemplate"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "ListDeidentifyTemplatesResponse": {
+        "type": "object",
+        "properties": {
+          "deidentifyTemplates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeidentifyTemplate"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "ListInfoTypesResponse": {
+        "type": "object",
+        "properties": {
+          "infoTypes": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "name, displayName, description, categories and sensitivityScore."
+          }
+        }
+      },
+      "Empty": {
+        "type": "object",
+        "properties": {}
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "details": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
