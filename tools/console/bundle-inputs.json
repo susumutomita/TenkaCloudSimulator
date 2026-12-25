@@ -38441,7 +38441,7 @@
       "imports": []
     },
     "src/azure-arm.jsx": {
-      "bytes": 27212,
+      "bytes": 27273,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -62953,7 +62953,7 @@
           "bytesInOutput": 554
         },
         "src/azure-arm.jsx": {
-          "bytesInOutput": 23490
+          "bytesInOutput": 23561
         },
         "src/azure-arm-nsg-rules.jsx": {
           "bytesInOutput": 2960
@@ -64555,7 +64555,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5434355
+      "bytes": 5434426
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
