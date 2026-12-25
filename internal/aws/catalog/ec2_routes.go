@@ -29,6 +29,14 @@ func InitEC2Routes(db *sql.DB) error {
 	return err
 }
 
+// ec2TableMissing reports a table that a state file does not have because no
+// version that makes it has opened the file. The offline repair of a main route
+// table reads such a file: it has no rows of the kind.
+func ec2TableMissing(db querier, table string) (missing bool, err error) {
+	err = db.QueryRow("SELECT NOT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?)", table).Scan(&missing)
+	return missing, err
+}
+
 // EC2GatewayRoute is one stored route of a VPC route table.
 type EC2GatewayRoute struct {
 	RouteTable, VPC, Destination, Gateway string
@@ -36,6 +44,9 @@ type EC2GatewayRoute struct {
 
 // EC2GatewayRoutes lists the routes of a Region.
 func EC2GatewayRoutes(tx *sql.Tx, region string) ([]EC2GatewayRoute, error) {
+	if missing, err := ec2TableMissing(tx, "aws_ec2_gateway_routes"); missing || err != nil {
+		return nil, err
+	}
 	rows, err := tx.Query("SELECT route_table, vpc, destination, gateway FROM aws_ec2_gateway_routes WHERE region=? ORDER BY route_table, destination", region)
 	if err != nil {
 		return nil, err
@@ -65,6 +76,9 @@ func DeleteEC2GatewayRoute(tx *sql.Tx, region string, r EC2GatewayRoute) error {
 // EC2RoutePropagations lists, by route table, the virtual private gateways
 // that may propagate routes to it.
 func EC2RoutePropagations(tx *sql.Tx, region string) (map[string][]string, error) {
+	if missing, err := ec2TableMissing(tx, "aws_ec2_route_propagation"); missing || err != nil {
+		return nil, err
+	}
 	rows, err := tx.Query("SELECT route_table, gateway FROM aws_ec2_route_propagation WHERE region=? ORDER BY route_table, gateway", region)
 	if err != nil {
 		return nil, err
@@ -102,6 +116,9 @@ type EC2EdgeAssociation struct{ ID, RouteTable, VPC, Gateway string }
 // EC2EdgeAssociations lists the edge associations of a Region, at most one for
 // each internet gateway.
 func EC2EdgeAssociations(tx *sql.Tx, region string) ([]EC2EdgeAssociation, error) {
+	if missing, err := ec2TableMissing(tx, "aws_ec2_edge_associations"); missing || err != nil {
+		return nil, err
+	}
 	rows, err := tx.Query("SELECT id, route_table, vpc, gateway FROM aws_ec2_edge_associations WHERE region=? ORDER BY gateway", region)
 	if err != nil {
 		return nil, err

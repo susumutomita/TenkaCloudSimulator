@@ -61,6 +61,9 @@ type EC2CIDRBlock struct {
 
 // EC2CIDRBlocks lists the added blocks of a Region in the order they were added.
 func EC2CIDRBlocks(db querier, region string) ([]EC2CIDRBlock, error) {
+	if missing, err := ec2TableMissing(db, "aws_ec2_cidr_blocks"); missing || err != nil {
+		return nil, err
+	}
 	return ec2CIDRBlocksWhere(db, "region=?", region)
 }
 

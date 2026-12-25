@@ -1,6 +1,7 @@
 package aws
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,4 +68,24 @@ func TestEC2AddedCIDRBlocksServeSubnetsAndRoutes(t *testing.T) {
 	call(admin, 200, "DeleteRouteTable", "RouteTableId", table)
 	call(admin, 200, "DeleteVpc", "VpcId", vpc)
 	refused("InvalidVpcCidrBlockAssociationID.NotFound", "DisassociateVpcCidrBlock", "AssociationId", block)
+}
+
+// The offline repair reads a state file that only an older version has opened,
+// which has none of the tables that later versions add.
+func TestEC2NativeMainRepairReadsAStateOfAnOlderVersion(t *testing.T) {
+	f, custom := legacyMainRepairFixture(t)
+	db := f.store.Database()
+	for _, table := range []string{"aws_ec2_gateway_routes", "aws_ec2_route_propagation", "aws_ec2_edge_associations", "aws_ec2_cidr_blocks"} {
+		if _, err := db.Exec("DROP TABLE " + table); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plan, err := PlanEC2NativeMainRouteRepair(t.Context(), db, repairRegion, repairVPC)
+	if err != nil || plan.Status != "ready" || !slices.Equal(plan.CustomRouteTableIDs, []string{custom.ID}) {
+		t.Fatal(plan, err)
+	}
+	allow := func() error { return nil }
+	if done, err := ApplyEC2NativeMainRouteRepair(t.Context(), db, repairRegion, repairVPC, strings.Repeat("d", 64), allow, allow); err != nil || done.Status != "applied" {
+		t.Fatal(done, err)
+	}
 }
