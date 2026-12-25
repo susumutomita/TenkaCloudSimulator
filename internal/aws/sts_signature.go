@@ -35,7 +35,7 @@ func parseRequestSignature(r *http.Request, routes *ServiceRoutes) (sdkSignature
 }
 
 func parseScopedSignature(r *http.Request, routes *ServiceRoutes, emulatorRole bool) (sdkSignature, error) {
-	fail := func() (sdkSignature, error) { return sdkSignature{}, fmt.Errorf("invalid local SigV4 authentication") }
+	fail := func() (sdkSignature, error) { return sdkSignature{}, errSignedHeader }
 	if len(r.Header.Values("Authorization")) != 1 {
 		return fail()
 	}
@@ -118,14 +118,17 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 	routed := routes.enabled(s.service) && s.key == "TCSIMOPERATOR" && !lambdaREST
 	query := ""
 	nativeS3 := s.service == "s3" && !routed
-	// nativeSignedS3Request checks the encoding of an object path itself.
-	if secret == "" || r.URL.RawPath != "" && !nativeS3 || r.URL.User != nil {
+	// signedS3Target checks the encoding of an object path itself.
+	if secret == "" || r.URL.RawPath != "" && s.service != "s3" || r.URL.User != nil {
 		return fail()
 	}
 	switch {
 	case routed:
 		var ok bool
 		query, ok = routedRequest(r, s.service)
+		if !ok && s.service == "s3" {
+			return errS3Unrouted
+		}
 		if !ok {
 			return fail()
 		}
@@ -133,7 +136,7 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 		var ok bool
 		query, ok = nativeSignedS3Request(r)
 		if !ok {
-			return fail()
+			return errS3Unserved
 		}
 	case lambdaREST:
 		// The REST method and path decide the operation; there is no target header.
@@ -182,9 +185,8 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 		return fail()
 	}
 	stamp := r.Header.Get("X-Amz-Date")
-	date, err := time.Parse("20060102T150405Z", stamp)
-	if err != nil || date.Format("20060102") != s.date || date.Before(now.Add(-5*time.Minute)) || date.After(now.Add(5*time.Minute)) {
-		return fail()
+	if err := signedNow(stamp, s.date, now); err != nil {
+		return err
 	}
 	names := strings.Split(s.headers, ";")
 	if len(names) < 2 || len(names) > 64 || !sort.StringsAreSorted(names) {
@@ -239,6 +241,7 @@ func verifyRequestSignature(r *http.Request, s sdkSignature, secret string, now 
 	}
 	var body []byte
 	if r.Body != nil {
+		var err error
 		body, err = io.ReadAll(io.LimitReader(r.Body, limit+1))
 		_ = r.Body.Close()
 		if err != nil || int64(len(body)) > limit {
