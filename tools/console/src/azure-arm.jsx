@@ -19,6 +19,10 @@ const JA_TITLES = {
   'Microsoft.Resources/resourceGroups': 'リソース グループ', [KEY_VAULT]: 'キー コンテナー',
   'Microsoft.Network/virtualNetworks': '仮想ネットワーク', 'Microsoft.Network/virtualNetworks/subnets': 'サブネット',
   [NETWORK_SECURITY_GROUP]: 'ネットワーク セキュリティ グループ', 'Microsoft.Network/publicIPAddresses': 'パブリック IP アドレス',
+  'Microsoft.Network/loadBalancers': 'ロード バランサー', 'Microsoft.Network/loadBalancers/frontendIPConfigurations': 'フロントエンド IP 構成',
+  'Microsoft.Network/loadBalancers/backendAddressPools': 'バックエンド プール', 'Microsoft.Network/loadBalancers/loadBalancingRules': '負荷分散規則',
+  'Microsoft.Network/loadBalancers/probes': '正常性プローブ', 'Microsoft.Network/loadBalancers/outboundRules': 'アウトバウンド規則',
+  'Microsoft.Network/loadBalancers/inboundNatRules': 'インバウンド NAT 規則', 'Microsoft.Network/natGateways': 'NAT ゲートウェイ',
   'Microsoft.Network/dnsZones': 'DNS ゾーン', 'Microsoft.Network/privateDnsZones': 'プライベート DNS ゾーン',
   'Microsoft.Network/privateDnsZones/virtualNetworkLinks': '仮想ネットワーク リンク',
   'Microsoft.ManagedIdentity/userAssignedIdentities': 'ユーザー割り当てマネージド ID', 'Microsoft.OperationalInsights/workspaces': 'Log Analytics ワークスペース',
@@ -207,7 +211,7 @@ export default function AzureARMView({request, catalog}) {
   const vaultMismatch = vaultDetail && detail && !keyVaultMatches(detail, selected, sub, group);
   const cosmosMismatch = cosmosDetail && detail && !cosmosAccountMatches(detail, selected, sub, group);
   const queueMismatch = queueDetail && detail && !serviceBusQueueMatches(detail, selected, sub, group, parent);
-  const canCreate = type && (type.type === GROUP_TYPE || (group && (!parentType || parent)));
+  const canCreate = type?.operations.put && (type.type === GROUP_TYPE || (group && (!parentType || parent)));
   const filter = menuFilter.normalize('NFKC').toLowerCase();
   const visible = types.filter(x => !filter || (x.title + ' ' + (JA_TITLES[x.type] || '') + ' ' + x.type).normalize('NFKC').toLowerCase().includes(filter));
   return <section className="azure-blob-view azure-arm-view" aria-labelledby={ids + 'title'}>
@@ -253,7 +257,7 @@ export default function AzureARMView({request, catalog}) {
         <div className="azure-command-bar" aria-label={t('Resource actions', 'リソース操作')}>
           <button type="button" disabled={busy || loading || !canCreate} onClick={() => open('create')}>+ {t('Create', '作成')}</button>
           <button type="button" disabled={busy || loading} onClick={() => { setNotice(''); load(); }}>↻ {t('Refresh', '最新の情報に更新')}</button>
-          <button type="button" disabled={busy || !selected} onClick={() => { setError(''); setNotice(''); setConfirming(true); }}>{t('Delete', '削除')}</button>
+          <button type="button" disabled={busy || !selected || !type?.operations.delete} onClick={() => { setError(''); setNotice(''); setConfirming(true); }}>{t('Delete', '削除')}</button>
           <a className="azure-arm-reference" href="/_simulator/docs/azure-catalog.html" target="_blank" rel="noreferrer">{t('API reference', 'API リファレンス')}</a>
         </div>
         {confirming && selected && <div className="azure-message azure-arm-confirm" role="group" aria-labelledby={ids + 'confirm'}>

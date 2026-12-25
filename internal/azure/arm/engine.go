@@ -227,14 +227,18 @@ func (e *Engine) add(p *Provider, model *Model) error {
 	}
 	for _, bt := range types {
 		puts := bt.kinds[Put]
-		if len(puts) != 1 || len(bt.kinds[Get]) != 1 {
+		part := bt.spec.Within != "" && bt.parent != nil && len(puts) == 0
+		if len(puts) != 1 && !part || len(bt.kinds[Get]) != 1 {
 			return fmt.Errorf("azure ARM type %s needs exactly one create-or-update and one get operation", bt.full)
 		}
-		for _, header := range puts[0].op.Parameters {
-			bt.versioned = bt.versioned || header.In == "header" && header.Name == "If-Match"
+		bt.response = bt.kinds[Get][0].op.Responses["200"]
+		bt.request = bt.response
+		if !part {
+			for _, header := range puts[0].op.Parameters {
+				bt.versioned = bt.versioned || header.In == "header" && header.Name == "If-Match"
+			}
+			bt.request, bt.response = puts[0].body.Schema, puts[0].op.Responses["200"]
 		}
-		bt.request = puts[0].body.Schema
-		bt.response = puts[0].op.Responses["200"]
 		if bt.response == "" {
 			return fmt.Errorf("azure ARM type %s create-or-update has no 200 response definition", bt.full)
 		}

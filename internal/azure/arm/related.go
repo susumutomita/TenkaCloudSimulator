@@ -2,7 +2,9 @@ package arm
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 )
 
@@ -68,7 +70,9 @@ func (q *request) observed(db querier, document map[string]any) (map[string]any,
 		if err != nil {
 			return nil, err
 		}
-		assign(document, field, value)
+		if value != nil {
+			assign(document, field, value)
+		}
 	}
 	return document, nil
 }
@@ -95,6 +99,69 @@ func referring(resourceType string) Derive {
 			ids[i] = map[string]any{"id": document["id"]}
 		}
 		return ids, err
+	}
+}
+
+// users returns the elements of the arrays with a name ending in "holder[]"
+// that refer to a public IP address or subnet: for the reference
+// "properties.ipConfigurations[].properties.subnet.id" the IP configurations.
+func users(db querier, key, holder string) ([]any, error) {
+	result, err := db.Query("SELECT s.document, r.path FROM azure_arm_references r JOIN azure_arm_resources s ON s.key=r.source WHERE r.target=? AND r.path LIKE ? ORDER BY s.seq, r.path", key, "%"+holder+"[].%")
+	if err != nil {
+		return nil, err
+	}
+	defer result.Close()
+	var out []any
+	for result.Next() {
+		var written, path string
+		if err := result.Scan(&written, &path); err != nil {
+			return nil, err
+		}
+		var document map[string]any
+		if err := json.Unmarshal([]byte(written), &document); err != nil {
+			return nil, err
+		}
+		member := splitRef(path)
+		at := slices.Index(member, "[]") + 1
+		for _, element := range objects(document, member[:at]) {
+			if slices.ContainsFunc(collect(element, member[at:]), func(id string) bool { return strings.EqualFold(id, key) }) {
+				out = append(out, map[string]any{"id": element["id"]})
+			}
+		}
+	}
+	return out, result.Err()
+}
+
+// userOf derives the first element that uses a resource, usersOf all of them. A
+// resource without users has no such member.
+func userOf(holder string) Derive {
+	return func(_ *request, db querier, key string) (any, error) {
+		list, err := users(db, key, holder)
+		if err != nil || len(list) == 0 {
+			return nil, err
+		}
+		return list[0], nil
+	}
+}
+
+func usersOf(holder string) Derive {
+	return func(_ *request, db querier, key string) (any, error) {
+		list, err := users(db, key, holder)
+		if err != nil || len(list) == 0 {
+			return nil, err
+		}
+		return list, nil
+	}
+}
+
+// ownerOf derives the one resource of a type that refers to this one.
+func ownerOf(resourceType string) Derive {
+	return func(_ *request, db querier, key string) (any, error) {
+		list, err := referrers(db, key, strings.ToLower(resourceType), "")
+		if err != nil || len(list) == 0 {
+			return nil, err
+		}
+		return map[string]any{"id": list[0]["id"]}, nil
 	}
 }
 

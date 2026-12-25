@@ -18,7 +18,7 @@ var (
 
 var network = &Provider{
 	Namespace: "Microsoft.Network", APIVersion: "2026-03-01", Title: "Virtual networking", Issues: catalogIssue,
-	Types: []*ResourceType{
+	Types: append([]*ResourceType{
 		{Name: "virtualNetworks", Title: "Virtual networks", Limit: 50, NamePattern: vnetName,
 			Generate: map[string]any{"properties.resourceGuid": "$uuid"},
 			Unsupported: map[string]string{
@@ -33,7 +33,6 @@ var network = &Provider{
 			Check: vnetCheck, Form: []string{"properties.addressSpace.addressPrefixes"}, Defaults: map[string]any{"properties.addressSpace.addressPrefixes": []any{"10.0.0.0/16"}}},
 		{Name: "virtualNetworks/subnets", Title: "Subnets", Limit: 50, NamePattern: networkName,
 			Unsupported: map[string]string{
-				"properties.natGateway":                         "NAT gateways are not in the catalog.",
 				"properties.routeTable":                         "route tables are not in the catalog.",
 				"properties.serviceEndpointPolicies":            "service endpoint policies are not in the catalog.",
 				"properties.ipAllocations":                      "IP allocations are not in the catalog.",
@@ -41,8 +40,10 @@ var network = &Provider{
 				"properties.applicationGatewayIPConfigurations": "application gateways are not in the catalog.",
 				"properties.serviceGateway":                     "service gateways are not in the catalog.",
 			},
-			Refs:  []Ref{{Path: "properties.networkSecurityGroup.id", Type: "Microsoft.Network/networkSecurityGroups", InUse: "InUseNetworkSecurityGroupCannotBeDeleted"}},
-			Check: subnetCheck, Form: []string{"properties.addressPrefix"}, Defaults: map[string]any{"properties.addressPrefix": "10.0.0.0/24"}},
+			Refs: []Ref{{Path: "properties.networkSecurityGroup.id", Type: "Microsoft.Network/networkSecurityGroups", InUse: "InUseNetworkSecurityGroupCannotBeDeleted"},
+				{Path: "properties.natGateway.id", Type: natType, InUse: "InUseNatGatewayCannotBeDeleted", Bare: true}},
+			Derived: map[string]Derive{"properties.ipConfigurations": usersOf("IPConfigurations")},
+			Check:   subnetCheck, Form: []string{"properties.addressPrefix"}, Defaults: map[string]any{"properties.addressPrefix": "10.0.0.0/24"}},
 		{Name: "networkSecurityGroups", Title: "Network security groups", Limit: 50, NamePattern: networkName,
 			Generate: map[string]any{"properties.resourceGuid": "$uuid"}, Check: securityGroupCheck, Form: []string{}},
 		{Name: "publicIPAddresses", Title: "Public IP addresses", Limit: 50, NamePattern: networkName,
@@ -50,16 +51,17 @@ var network = &Provider{
 			Unsupported: map[string]string{
 				"properties.ipAddress":                       "no address is allocated or routed by the simulator.",
 				"properties.publicIPPrefix":                  "public IP prefixes are not in the catalog.",
-				"properties.natGateway":                      "NAT gateways are not in the catalog.",
+				"properties.natGateway":                      "name the address in the NAT gateway.",
 				"properties.linkedPublicIPAddress":           "linked addresses are not simulated.",
 				"properties.servicePublicIPAddress":          "service addresses are not simulated.",
 				"properties.ddosSettings.ddosProtectionPlan": "DDoS protection plans are not in the catalog.",
 				"extendedLocation":                           "edge zones are not simulated.",
 			},
-			Check: publicAddressCheck, Form: []string{"sku.name", "properties.publicIPAllocationMethod", "properties.publicIPAddressVersion"},
+			Derived: map[string]Derive{"properties.ipConfiguration": userOf("IPConfigurations"), "properties.natGateway": ownerOf(natType)},
+			Check:   publicAddressCheck, Form: []string{"sku.name", "properties.publicIPAllocationMethod", "properties.publicIPAddressVersion"},
 			Defaults: map[string]any{"sku.name": "Standard", "properties.publicIPAllocationMethod": "Static"}},
-	},
-	Bindings: append(append(append(
+	}, balancerTypes...),
+	Bindings: append(append(append(append(
 		standard("virtualNetworks", "VirtualNetworks_CreateOrUpdate", "VirtualNetworks_Get", "VirtualNetworks_UpdateTags", "VirtualNetworks_Delete", "VirtualNetworks_List", "VirtualNetworks_ListAll", nil),
 		Binding{Operation: "Subnets_CreateOrUpdate", Kind: Put, Type: "virtualNetworks/subnets"},
 		Binding{Operation: "Subnets_Get", Kind: Get, Type: "virtualNetworks/subnets"},
@@ -67,11 +69,14 @@ var network = &Provider{
 		Binding{Operation: "Subnets_List", Kind: List, Type: "virtualNetworks/subnets"}),
 		standard("networkSecurityGroups", "NetworkSecurityGroups_CreateOrUpdate", "NetworkSecurityGroups_Get", "NetworkSecurityGroups_UpdateTags", "NetworkSecurityGroups_Delete", "NetworkSecurityGroups_List", "NetworkSecurityGroups_ListAll", nil)...),
 		standard("publicIPAddresses", "PublicIPAddresses_CreateOrUpdate", "PublicIPAddresses_Get", "PublicIPAddresses_UpdateTags", "PublicIPAddresses_Delete", "PublicIPAddresses_List", "PublicIPAddresses_ListAll", nil)...),
+		balancerBindings...),
 	Bounds: []string{
 		"Address metadata only: no packet is routed, filtered or translated and no public address is allocated (properties.ipAddress stays absent).",
 		"Virtual networks need at least one valid, non-overlapping CIDR prefix; subnets must lie inside it and must not overlap one another. Subnets are separate child resources and are not embedded in the virtual network document.",
 		"Security rules are stored inline in their network security group with unique names and priorities; default rules, effective rules, flow logs and $expand are not simulated.",
-		"A network security group referenced by a subnet cannot be deleted; peering, gateways, NAT, route tables and every other Microsoft.Network operation are not implemented (HTTP 501).",
+		"A network security group or NAT gateway referenced by a subnet cannot be deleted, nor can a subnet or public IP address that another resource uses. A public IP address serves one resource. Peering, route tables and every other Microsoft.Network operation are not implemented (HTTP 501).",
+		"Load balancers of the Standard SKU are records: no connection is accepted, forwarded or probed. References between frontends, backend pools, probes and rules, their ports, and the addresses of a pool are checked. The Basic, Gateway and cross-region load balancers, NAT pools and the state of health are not simulated. A dynamic private address stays absent.",
+		"NAT gateways of the Standard SKU are records with at most 16 public IPv4 addresses, for subnets of one virtual network; nothing is translated. StandardV2 and public IP prefixes are not simulated.",
 	},
 }
 
@@ -187,7 +192,7 @@ func subnetCheck(c *Change) error {
 			return refuse("properties.networkSecurityGroup must contain only the id of an existing network security group.")
 		}
 	}
-	return nil
+	return subnetNATCheck(c)
 }
 
 func securityGroupCheck(c *Change) error {

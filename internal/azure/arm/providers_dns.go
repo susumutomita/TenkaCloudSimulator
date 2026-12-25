@@ -300,11 +300,11 @@ func (f dnsFlavor) recordNameCheck(c *Change, kind, zone string) error {
 		if other == kind || kind != "CNAME" && other != "CNAME" {
 			continue
 		}
-		taken, err := c.Exists(id + "/" + other + "/" + c.Name)
+		taken, err := c.Resource(id + "/" + other + "/" + c.Name)
 		if err != nil {
 			return err
 		}
-		if taken {
+		if taken != nil {
 			return fail(409, "Conflict", "A record set of type %s cannot be created: '%s' already has a record set of type %s, and a CNAME record set must be the only one with its name.", kind, c.Name, other)
 		}
 	}

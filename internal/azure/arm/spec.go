@@ -54,8 +54,8 @@ type Change struct {
 	Tenant    string
 	Name      string
 	Locations []string
-	// Exists reports whether an ARM ID names a resource of the catalog.
-	Exists func(id string) (bool, error)
+	// Resource returns the catalog resource with an ARM ID, nil if there is none.
+	Resource func(id string) (map[string]any, error)
 	// Referrers returns the other resources of a full type that refer to an ID.
 	Referrers func(id, resourceType string) ([]map[string]any, error)
 }
@@ -100,6 +100,10 @@ type ResourceType struct {
 	// Holds is the error code returned when deleting the parent while a
 	// resource of this type exists; "" deletes it with the parent.
 	Holds string
+	// Within is the array of the parent document that holds the resources of
+	// this type, such as "properties.backendAddressPools" of a load balancer.
+	// They are parts of the parent: a write to one is a write to the parent.
+	Within string
 	// First lists the children that Azure creates together with the resource.
 	First []FirstChild
 	// Derived sets members that follow from other state, such as the number

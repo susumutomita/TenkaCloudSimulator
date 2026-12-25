@@ -89,6 +89,9 @@ func (q *request) display() string {
 }
 
 func (q *request) execute() (int, any, error) {
+	if q.rt().spec.Within != "" {
+		return q.element()
+	}
 	switch q.b.binding.Kind {
 	case Put:
 		return q.put()
@@ -176,6 +179,18 @@ func present(body map[string]any, dotted string) bool {
 	return ok
 }
 
+// carries reports whether a body has a member at a path that may cross
+// arrays with "[]".
+func carries(body map[string]any, path string) bool {
+	parts := splitRef(path)
+	for _, holder := range objects(body, parts[:len(parts)-1]) {
+		if _, ok := holder[parts[len(parts)-1]]; ok {
+			return true
+		}
+	}
+	return false
+}
+
 // admitted refuses unsupported and secret members of a request body.
 func (q *request) admitted(body map[string]any) error {
 	t := q.rt().spec
@@ -185,12 +200,12 @@ func (q *request) admitted(body map[string]any) error {
 	}
 	sort.Strings(fields)
 	for _, field := range fields {
-		if present(body, field) {
+		if carries(body, field) {
 			return fail(400, "InvalidRequestContent", "Member '%s' is not supported by the simulator: %s", field, t.Unsupported[field])
 		}
 	}
 	for _, field := range t.Secrets {
-		if present(body, field) {
+		if carries(body, field) {
 			return fail(400, "InvalidRequestContent", "Member '%s' would carry a secret; the simulator never accepts or stores secret values.", field)
 		}
 	}
@@ -297,12 +312,12 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 		if t.parent != nil {
 			change.Parent = parent
 		}
-		change.Exists = func(id string) (bool, error) {
-			_, err := find(tx, strings.ToLower(id))
+		change.Resource = func(id string) (map[string]any, error) {
+			r, err := find(tx, strings.ToLower(id))
 			if errors.Is(err, sql.ErrNoRows) {
-				return false, nil
+				return nil, nil
 			}
-			return err == nil, err
+			return r.Document, err
 		}
 		change.Referrers = func(id, resourceType string) ([]map[string]any, error) {
 			return referrers(tx, strings.ToLower(id), strings.ToLower(resourceType), q.key())

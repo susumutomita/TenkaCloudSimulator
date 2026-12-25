@@ -240,6 +240,9 @@
    "expect": {
     "public_ip_allocation_method": "Static",
     "ip_address": null
+   },
+   "save": {
+    "ip": "id"
    }
   },
   {
@@ -299,6 +302,533 @@
    },
    "error": "StandardSkuPublicIPAddressCannotBeDynamic",
    "status": 400
+  },
+  {
+   "call": "load_balancers.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-lb",
+    "parameters": {
+     "location": "eastus",
+     "sku": {
+      "name": "Standard"
+     },
+     "properties": {
+      "frontendIPConfigurations": [
+       {
+        "name": "front",
+        "properties": {
+         "publicIPAddress": {
+          "id": "${ip}"
+         }
+        }
+       }
+      ],
+      "backendAddressPools": [
+       {
+        "name": "web",
+        "properties": {
+         "loadBalancerBackendAddresses": [
+          {
+           "name": "first",
+           "properties": {
+            "ipAddress": "10.10.1.4",
+            "virtualNetwork": {
+             "id": "${vnet}"
+            }
+           }
+          }
+         ]
+        }
+       }
+      ],
+      "probes": [
+       {
+        "name": "live",
+        "properties": {
+         "protocol": "Http",
+         "port": 80,
+         "requestPath": "/live",
+         "intervalInSeconds": 15
+        }
+       }
+      ],
+      "loadBalancingRules": [
+       {
+        "name": "http",
+        "properties": {
+         "protocol": "Tcp",
+         "frontendPort": 80,
+         "backendPort": 8080,
+         "disableOutboundSnat": true,
+         "frontendIPConfiguration": {
+          "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/${rg}/providers/Microsoft.Network/loadBalancers/fixture-lb/frontendIPConfigurations/front"
+         },
+         "backendAddressPool": {
+          "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/${rg}/providers/Microsoft.Network/loadBalancers/fixture-lb/backendAddressPools/web"
+         },
+         "probe": {
+          "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/${rg}/providers/Microsoft.Network/loadBalancers/fixture-lb/probes/live"
+         }
+        }
+       }
+      ],
+      "outboundRules": [
+       {
+        "name": "out",
+        "properties": {
+         "protocol": "All",
+         "allocatedOutboundPorts": 1024,
+         "frontendIPConfigurations": [
+          {
+           "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/${rg}/providers/Microsoft.Network/loadBalancers/fixture-lb/frontendIPConfigurations/front"
+          }
+         ],
+         "backendAddressPool": {
+          "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/${rg}/providers/Microsoft.Network/loadBalancers/fixture-lb/backendAddressPools/web"
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "save": {
+    "lb": "id"
+   },
+   "expect": {
+    "provisioning_state": "Succeeded",
+    "sku.tier": "Regional",
+    "frontend_ip_configurations[0].load_balancing_rules[0].id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/${rg}/providers/Microsoft.Network/loadBalancers/fixture-lb/loadBalancingRules/http",
+    "load_balancing_rules[0].idle_timeout_in_minutes": 4
+   }
+  },
+  {
+   "call": "load_balancers.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-lb"
+   },
+   "expect": {
+    "probes[0].request_path": "/live"
+   }
+  },
+  {
+   "call": "load_balancers.update_tags",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-lb",
+    "parameters": {
+     "tags": {
+      "team": "a"
+     }
+    }
+   },
+   "expect": {
+    "tags.team": "a"
+   }
+  },
+  {
+   "call": "load_balancers.list",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "load_balancers.list_all",
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "load_balancer_frontend_ip_configurations.list",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-lb"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "load_balancer_frontend_ip_configurations.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-lb",
+    "frontend_ip_configuration_name": "front"
+   },
+   "expect": {
+    "public_ip_address.id": "${ip}"
+   }
+  },
+  {
+   "call": "load_balancer_load_balancing_rules.list",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-lb"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "load_balancer_load_balancing_rules.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-lb",
+    "load_balancing_rule_name": "http"
+   },
+   "expect": {
+    "backend_address_pool.id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/${rg}/providers/Microsoft.Network/loadBalancers/fixture-lb/backendAddressPools/web"
+   }
+  },
+  {
+   "call": "load_balancer_probes.list",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-lb"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "load_balancer_probes.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-lb",
+    "probe_name": "live"
+   },
+   "expect": {
+    "port": 80
+   }
+  },
+  {
+   "call": "load_balancer_outbound_rules.list",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-lb"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "load_balancer_outbound_rules.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-lb",
+    "outbound_rule_name": "out"
+   },
+   "expect": {
+    "allocated_outbound_ports": 1024
+   }
+  },
+  {
+   "call": "load_balancer_backend_address_pools.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-lb",
+    "backend_address_pool_name": "spare",
+    "parameters": {
+     "properties": {}
+    }
+   },
+   "expect": {
+    "name": "spare"
+   }
+  },
+  {
+   "call": "load_balancer_backend_address_pools.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-lb",
+    "backend_address_pool_name": "web"
+   },
+   "expect": {
+    "load_balancer_backend_addresses[0].ip_address": "10.10.1.4"
+   }
+  },
+  {
+   "call": "load_balancer_backend_address_pools.list",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-lb"
+   },
+   "expect": {
+    "#count": 2
+   }
+  },
+  {
+   "call": "load_balancer_backend_address_pools.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-lb",
+    "backend_address_pool_name": "web"
+   },
+   "error": "InUseSubResourceCannotBeDeleted",
+   "status": 409
+  },
+  {
+   "call": "load_balancer_backend_address_pools.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-lb",
+    "backend_address_pool_name": "spare"
+   }
+  },
+  {
+   "call": "inbound_nat_rules.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-lb",
+    "inbound_nat_rule_name": "ssh",
+    "inbound_nat_rule_parameters": {
+     "properties": {
+      "protocol": "Tcp",
+      "frontendPort": 2222,
+      "backendPort": 22,
+      "frontendIPConfiguration": {
+       "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/${rg}/providers/Microsoft.Network/loadBalancers/fixture-lb/frontendIPConfigurations/front"
+      }
+     }
+    }
+   },
+   "expect": {
+    "frontend_port": 2222
+   }
+  },
+  {
+   "call": "inbound_nat_rules.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-lb",
+    "inbound_nat_rule_name": "web",
+    "inbound_nat_rule_parameters": {
+     "properties": {
+      "protocol": "Tcp",
+      "frontendPort": 80,
+      "backendPort": 22,
+      "frontendIPConfiguration": {
+       "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/${rg}/providers/Microsoft.Network/loadBalancers/fixture-lb/frontendIPConfigurations/front"
+      }
+     }
+    }
+   },
+   "error": "FrontendPortInUse",
+   "status": 400
+  },
+  {
+   "call": "inbound_nat_rules.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-lb",
+    "inbound_nat_rule_name": "ssh"
+   },
+   "expect": {
+    "backend_port": 22
+   }
+  },
+  {
+   "call": "inbound_nat_rules.list",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-lb"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "public_ip_addresses.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "public_ip_address_name": "fixture-ip"
+   },
+   "expect": {
+    "ip_configuration.id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/${rg}/providers/Microsoft.Network/loadBalancers/fixture-lb/frontendIPConfigurations/front"
+   }
+  },
+  {
+   "call": "public_ip_addresses.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "public_ip_address_name": "fixture-ip"
+   },
+   "error": "PublicIPAddressCannotBeDeleted",
+   "status": 409
+  },
+  {
+   "call": "load_balancers.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "basic-lb",
+    "parameters": {
+     "location": "eastus",
+     "sku": {
+      "name": "Basic"
+     }
+    }
+   },
+   "error": "InvalidRequestContent",
+   "status": 400
+  },
+  {
+   "call": "load_balancers.list_all",
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "public_ip_addresses.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "public_ip_address_name": "fixture-nat-ip",
+    "parameters": {
+     "location": "eastus",
+     "sku": {
+      "name": "Standard"
+     },
+     "properties": {
+      "publicIPAllocationMethod": "Static"
+     }
+    }
+   },
+   "save": {
+    "natip": "id"
+   }
+  },
+  {
+   "call": "nat_gateways.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "nat_gateway_name": "fixture-nat",
+    "parameters": {
+     "location": "eastus",
+     "sku": {
+      "name": "Standard"
+     },
+     "properties": {
+      "publicIpAddresses": [
+       {
+        "id": "${natip}"
+       }
+      ]
+     }
+    }
+   },
+   "save": {
+    "nat": "id"
+   },
+   "expect": {
+    "idle_timeout_in_minutes": 4
+   }
+  },
+  {
+   "call": "nat_gateways.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "nat_gateway_name": "fixture-nat"
+   },
+   "expect": {
+    "public_ip_addresses[0].id": "${natip}"
+   }
+  },
+  {
+   "call": "nat_gateways.update_tags",
+   "args": {
+    "resource_group_name": "${rg}",
+    "nat_gateway_name": "fixture-nat",
+    "parameters": {
+     "tags": {
+      "team": "a"
+     }
+    }
+   },
+   "expect": {
+    "tags.team": "a"
+   }
+  },
+  {
+   "call": "nat_gateways.list",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "nat_gateways.list_all",
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "nat_gateways.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "nat_gateway_name": "second",
+    "parameters": {
+     "location": "eastus",
+     "sku": {
+      "name": "Standard"
+     },
+     "properties": {
+      "publicIpAddresses": [
+       {
+        "id": "${ip}"
+       }
+      ]
+     }
+    }
+   },
+   "error": "PublicIPAddressInUse",
+   "status": 400
+  },
+  {
+   "call": "subnets.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_name": "fixture-vnet",
+    "subnet_name": "out",
+    "subnet_parameters": {
+     "properties": {
+      "addressPrefix": "10.10.2.0/24",
+      "natGateway": {
+       "id": "${nat}"
+      }
+     }
+    }
+   },
+   "save": {
+    "outsubnet": "id"
+   },
+   "expect": {
+    "nat_gateway.id": "${nat}"
+   }
+  },
+  {
+   "call": "nat_gateways.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "nat_gateway_name": "fixture-nat"
+   },
+   "expect": {
+    "subnets[0].id": "${outsubnet}"
+   }
+  },
+  {
+   "call": "nat_gateways.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "nat_gateway_name": "fixture-nat"
+   },
+   "error": "InUseNatGatewayCannotBeDeleted",
+   "status": 409
   }
  ],
  "probe": {
@@ -327,6 +857,18 @@
    "expect": {
     "#count": 0
    }
+  },
+  {
+   "call": "load_balancers.list_all",
+   "expect": {
+    "#count": 0
+   }
+  },
+  {
+   "call": "nat_gateways.list_all",
+   "expect": {
+    "#count": 0
+   }
   }
  ],
  "after_restart": [
@@ -340,9 +882,57 @@
    "expect": {
     "network_security_group.id": "${nsg}"
    }
+  },
+  {
+   "call": "inbound_nat_rules.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-lb",
+    "inbound_nat_rule_name": "ssh"
+   },
+   "expect": {
+    "frontend_port": 2222
+   }
   }
  ],
  "cleanup": [
+  {
+   "call": "inbound_nat_rules.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-lb",
+    "inbound_nat_rule_name": "ssh"
+   }
+  },
+  {
+   "call": "load_balancers.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-lb"
+   }
+  },
+  {
+   "call": "subnets.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_name": "fixture-vnet",
+    "subnet_name": "out"
+   }
+  },
+  {
+   "call": "nat_gateways.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "nat_gateway_name": "fixture-nat"
+   }
+  },
+  {
+   "call": "public_ip_addresses.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "public_ip_address_name": "fixture-nat-ip"
+   }
+  },
   {
    "call": "subnets.begin_delete",
    "args": {
@@ -374,6 +964,12 @@
   },
   {
    "call": "virtual_networks.list_all",
+   "expect": {
+    "#count": 0
+   }
+  },
+  {
+   "call": "load_balancers.list_all",
    "expect": {
     "#count": 0
    }
