@@ -148,7 +148,7 @@ match. A text matches a part of the value and spaces separate parts that must al
 an array matches any of its values exactly; `Tags.Name` with `[["a","b"]]` asks for both
 tags. The operators `<`, `<=`, `>` and `>=` after a key compare times and numbers.
 `Filter` and `Sort` accept the keys that the resource answers, such as `Name` or
-`Switch.Name`; an unknown key at any level is HTTP400, never an empty result. The
+`Switch.Name`, but not `Index`; an unknown key at any level is HTTP400, never an empty result. The
 documented `ServerPlan.ID` is accepted but selects no server, because this provider
 gives its plan no ID. A search has at most 100 terms (HTTP400): the words and values in
 `Filter`, the keys in `Sort`, and the names and asterisks in `Include` and `Exclude`.

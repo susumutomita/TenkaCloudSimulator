@@ -209,11 +209,19 @@ def project_before_sakura_connections(spec):
     for path in (COLLECTION, ITEM):
         for method in METHODS & set(spec['paths'].get(path, ())):
             operation = spec['paths'][path][method]
-            text = operation['description']
+            if method == 'delete':
+                assert digest(operation['responses'].pop('409', None)) == 'dafd13e0172e4995644b1a1476d4b943b9fadb6398ef634a63159a65928082c4', 'Refusal of a connected Disk changed'
+            text = operation['description'].replace(' With Include or Exclude, a Disk has only the chosen members, not every required member of the schema.', '')
             assert text.count('billing, copies/resize') == 1, 'Disk reference text changed'
             operation['description'] = text.replace('billing, copies/resize', 'billing, server attachment, copies/resize').replace(
                 'The same object accepts Filter, Sort, Include and Exclude; see docs/sakura.md for their keys and limits.', 'No Filter/Sort parameters.')
     schemas = spec['components']['schemas']
+    window = schemas['SakuraDiskListWindow']
+    assert digest(window) == 'f3fc31101478ff8abbe918a4a00745490671bd512d8b95a6c842ae64047217c0', 'Disk search keys changed'
+    for key in ('Filter', 'Sort', 'Include', 'Exclude'):
+        del window['properties'][key]
+    window['properties']['Count']['maximum'] = 100
+    window['description'] = window['description'].replace('means all the remaining rows, at most100.', 'means remaining up to100.')
     names = ('Tags', 'Icon', 'Server')
     disk = schemas['SakuraDisk']['properties']
     assert digest({name: disk.pop(name, None) for name in names}) == 'd09dd82f0d5c6e45e35c419983ae415148f595a46e08983c0c4463dc6b27d6cb', 'Disk labels or connection changed'
@@ -230,7 +238,7 @@ def project_sakura_server_list_only(spec):
     spec = copy.deepcopy(spec)
     project_before_sakura_connections(spec)
     tag = {'name': 'Sakura Server metadata',
-           'description': 'Read saved Server metadata in the configured local zone; no VM or network state.'}
+           'description': 'Read saved Server metadata and its saved connections to interfaces and Disks in the configured local zone; no VM runs.'}
     declared = [entry for entry in spec['tags'] if entry['name'] == tag['name']]
     grouped = [group for group in spec['x-tagGroups'] if tag['name'] in group['tags']]
     assert declared == [tag], 'Server List tag missing or changed'

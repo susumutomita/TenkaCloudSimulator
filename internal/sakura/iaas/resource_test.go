@@ -185,6 +185,7 @@ func TestCreationBoundaries(t *testing.T) {
 		{"icon", icon(append(photo.Bytes(), bytes.Repeat([]byte{0xFF, 0xDA}, maxScans)...)), 400},
 		{"sshkey", `{"SSHKey":{"Name":"k","PublicKey":"` + key + `\n"}}`, 201},
 		{"sshkey", `{"SSHKey":{"Name":"k","PublicKey":"` + key + `\n` + key + `"}}`, 400},
+		{"sshkey", `{"SSHKey":{"Name":"k","PublicKey":"` + key + `\r` + key + `"}}`, 400},
 		{"sshkey", `{"SSHKey":{"Name":"k","PublicKey":"note\n` + key + `"}}`, 400},
 		{"sshkey", `{"SSHKey":{"Name":"k","PublicKey":"note ` + key + `"}}`, 400},
 		{"switch", `{"Switch":{"Name":"a"},"Count":"abc"}`, 400},

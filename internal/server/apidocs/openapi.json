@@ -15936,7 +15936,7 @@
         "tags": [
           "Sakura Disk configuration"
         ],
-        "description": "**Static examples are documentation, not current saved state.** This is opt-in local Disk configuration metadata only. The provider is disabled by default; authenticated requests then receive plain-text404 Provider not implemented. The host must enable --enable-sakura-disks with all four fixed scope flags, establish its opaque token/session, and attach a typed Actor bound to the configured exercise owner. The fixed public dummy Basic marker is required AFTER owner authorization and grants nothing. Never use real Sakura keys. No implicit owner/operator bypass, real Sakura IAM, VM, boot/block storage, Availability, billing, copies/resize, Object Storage or AppRun. Create/Read/Update/Delete/List share actual SQLite state; no simulator success for unsupported options. Mutating bodies are strict UTF-8 JSON at most64KiB; duplicate/case-ambiguous keys and unsupported fields are refused. Integer lexical forms and Unicode/encoding rules are stricter than structural JSON Schema. Error envelopes differ for host authentication and disabled provider. No authenticated real-console or live cloud differential equivalence is claimed. The no-query default works with Test Request→Send. Optional paging uses an UNNAMED raw/once-encoded JSON query object, not From/Count form parameters: append ?%7B%22From%22%3A0%2C%22Count%22%3A1%7D manually. The standard OpenAPI query builder cannot represent that syntax. Count omitted/0 means remaining rows up to100; query bound8KiB. The same object accepts Filter, Sort, Include and Exclude; see docs/sakura.md for their keys and limits.",
+        "description": "**Static examples are documentation, not current saved state.** This is opt-in local Disk configuration metadata only. The provider is disabled by default; authenticated requests then receive plain-text404 Provider not implemented. The host must enable --enable-sakura-disks with all four fixed scope flags, establish its opaque token/session, and attach a typed Actor bound to the configured exercise owner. The fixed public dummy Basic marker is required AFTER owner authorization and grants nothing. Never use real Sakura keys. No implicit owner/operator bypass, real Sakura IAM, VM, boot/block storage, Availability, billing, copies/resize, Object Storage or AppRun. Create/Read/Update/Delete/List share actual SQLite state; no simulator success for unsupported options. Mutating bodies are strict UTF-8 JSON at most64KiB; duplicate/case-ambiguous keys and unsupported fields are refused. Integer lexical forms and Unicode/encoding rules are stricter than structural JSON Schema. Error envelopes differ for host authentication and disabled provider. No authenticated real-console or live cloud differential equivalence is claimed. The no-query default works with Test Request→Send. Optional paging uses an UNNAMED raw/once-encoded JSON query object, not From/Count form parameters: append ?%7B%22From%22%3A0%2C%22Count%22%3A1%7D manually. The standard OpenAPI query builder cannot represent that syntax. Count omitted/0 means remaining rows up to100; query bound8KiB. The same object accepts Filter, Sort, Include and Exclude; see docs/sakura.md for their keys and limits. With Include or Exclude, a Disk has only the chosen members, not every required member of the schema.",
         "security": [
           {
             "SakuraDummyProtocolMarker": []
@@ -17239,6 +17239,29 @@
                   "type": "string"
                 },
                 "example": "Provider not implemented\n"
+              }
+            }
+          },
+          "409": {
+            "description": "The Disk is connected to a saved Server: leaf JSON409. Disconnect it first with DELETE /disk/{diskId}/to/server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SakuraDiskError"
+                },
+                "examples": {
+                  "LocalLeafError": {
+                    "summary": "Static leaf refusal, not saved state",
+                    "value": {
+                      "is_ok": false,
+                      "is_fatal": true,
+                      "serial": "local-0000000000000001",
+                      "status": "409 Conflict",
+                      "error_code": "conflict",
+                      "error_msg": "Disk 1 is connected to a server"
+                    }
+                  }
+                }
               }
             }
           },
@@ -21435,11 +21458,33 @@
           "Count": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 100
+            "maximum": 9223372036854775807
+          },
+          "Filter": {
+            "type": "object",
+            "description": "Keys of the answered Disk with the values to match."
+          },
+          "Sort": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "Include": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "Exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "additionalProperties": false,
-        "description": "Optional raw JSON query object, NOT named/form query parameters. From omitted=0; Count omitted/0 means remaining up to100. Native integer spelling is canonical. This component is a reference for manual URI construction; the standard OpenAPI query builder cannot represent this unnamed JSON query."
+        "description": "Optional raw JSON query object, NOT named/form query parameters. From omitted=0; Count omitted/0 means all the remaining rows, at most100. Native integer spelling is canonical. This component is a reference for manual URI construction; the standard OpenAPI query builder cannot represent this unnamed JSON query."
       },
       "SakuraListDisksResult": {
         "type": "object",
@@ -23087,7 +23132,7 @@
     },
     {
       "name": "Sakura Server metadata",
-      "description": "Read saved Server metadata in the configured local zone; no VM or network state."
+      "description": "Read saved Server metadata and its saved connections to interfaces and Disks in the configured local zone; no VM runs."
     },
     {
       "name": "Sakura Disk configuration",

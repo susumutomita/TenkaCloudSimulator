@@ -253,7 +253,7 @@ func setImage(r *resource, v any) error {
 func setPublicKey(r *resource, v any) error {
 	s, _ := v.(string)
 	bad := invalid("PublicKey must be one OpenSSH public key of at most 2048 characters")
-	if len(s) > 2048 || strings.Contains(strings.TrimSpace(s), "\n") {
+	if len(s) > 2048 || strings.ContainsAny(strings.TrimSpace(s), "\r\n") {
 		return bad
 	}
 	if _, _, options, _, e := ssh.ParseAuthorizedKey([]byte(s)); e != nil || len(options) > 0 {
