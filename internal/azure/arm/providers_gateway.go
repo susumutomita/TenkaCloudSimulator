@@ -176,9 +176,6 @@ func gatewayAddresses(c *Change, p *parts) error {
 		return unsuitable("An application gateway needs one gatewayIPConfiguration.")
 	}
 	subnet := text(places[0], "properties.subnet.id")
-	if subnet == "" {
-		return unsuitable("The gatewayIPConfiguration '%s' needs a subnet.", places[0]["name"])
-	}
 	if err := c.sharedSubnet(subnet); err != nil {
 		return err
 	}
@@ -221,9 +218,6 @@ func gatewayAddresses(c *Change, p *parts) error {
 			return unsuitable("An application gateway has at most one public and one private frontend for each IP version.")
 		}
 		kinds[kind] = true
-	}
-	if len(frontends) == 0 {
-		return unsuitable("An application gateway needs a frontendIPConfiguration.")
 	}
 	ports, err := p.add("frontendPorts")
 	if err != nil {

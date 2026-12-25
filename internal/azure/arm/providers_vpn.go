@@ -268,6 +268,11 @@ func vpnConnectionCheck(c *Change) error {
 	if err != nil {
 		return err
 	}
+	for _, end := range []map[string]any{gateway, peer} {
+		if err := vpnTunnels(c, end); err != nil {
+			return err
+		}
+	}
 	if err := vpnSpaces(c, gateway, peer); err != nil {
 		return err
 	}
@@ -292,6 +297,28 @@ func vpnConnectionCheck(c *Change) error {
 	// There is no tunnel, so the connection never gets another status.
 	assign(c.Document, "properties.connectionStatus", "NotConnected")
 	return vpnPolicies(c, gateway)
+}
+
+// vpnTunnels applies the documented number of tunnels of each SKU.
+func vpnTunnels(c *Change, gateway map[string]any) error {
+	if text(gateway, "type") != vpnGatewayType {
+		return nil
+	}
+	limit := 30
+	switch sku := text(gateway, "properties.sku.name"); strings.TrimSuffix(sku, "AZ") {
+	case "Basic":
+		limit = 10
+	case "VpnGw4", "VpnGw5":
+		limit = 100
+	}
+	others, err := c.Referrers(text(gateway, "id"), vpnConnectionType)
+	if err != nil {
+		return err
+	}
+	if len(others) >= limit {
+		return fail(409, "QuotaExceeded", "The gateway '%s' can have at most %d connections.", gateway["id"], limit)
+	}
+	return nil
 }
 
 // vpnSpaces refuses networks with common addresses at the ends of a connection.

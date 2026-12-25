@@ -238,6 +238,8 @@ func TestAccountSettings(t *testing.T) {
 	service := account + "/blobServices/default"
 	s.do("GET", service+version, "", 200, `"enabled":false`)
 	s.do("PUT", service+version, `{"properties":{"isVersioningEnabled":true}}`, 400, "InvalidRequestContent")
+	s.do("PUT", service+version, `{"properties":{"defaultServiceVersion":"2023-11-03"}}`, 400, "each request must name its version")
+	s.do("PUT", account+version, with(`"encryption":{"keySource":"Microsoft.Storage","keyvaultproperties":{"keyname":"a"}}`), 400, "cannot name a key")
 	s.do("PUT", service+version, `{"properties":{"deleteRetentionPolicy":{"enabled":true,"days":7}}}`, 400, "InvalidRequestContent")
 	s.do("PUT", service+version, `{"properties":{"isVersioningEnabled":false}}`, 200, "")
 	s.do("PUT", account+"/queueServices/default"+version, `{"properties":{"cors":{"corsRules":[{"allowedOrigins":["*"],"allowedMethods":["GET"],"maxAgeInSeconds":1,"exposedHeaders":[],"allowedHeaders":[]}]}}}`, 400, "InvalidRequestContent")

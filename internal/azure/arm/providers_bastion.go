@@ -32,9 +32,6 @@ var bastionBindings = standard("bastionHosts", "BastionHosts_CreateOrUpdate", "B
 func bastionCheck(c *Change) error {
 	sku := text(c.Document, "sku.name")
 	tier := slices.Index(bastionTiers, sku)
-	if tier < 0 {
-		return refuse("Member 'sku.name' must be Developer, Basic, Standard or Premium.")
-	}
 	if before := text(c.Previous, "sku.name"); before != "" && tier < slices.Index(bastionTiers, before) {
 		return unsuitable("A bastion host cannot be downgraded from %s to %s.", before, sku)
 	}

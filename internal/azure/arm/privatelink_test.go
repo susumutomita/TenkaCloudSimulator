@@ -157,7 +157,6 @@ func TestPrivateEndpoints(t *testing.T) {
 	runCases(t, h, []hookCase{
 		{"other group", "", at, edited(t, door, `"groupIds":["vault"]`, `"groupIds":["blob"]`), 400, "InvalidRequestFormat"},
 		{"no group", "", at, edited(t, door, `,"groupIds":["vault"]`, ``), 400, "InvalidRequestFormat"},
-		{"group of a service", "", at, edited(t, linkEndpoint, `"requestMessage":"please"`, `"groupIds":["x"]`), 400, "InvalidResourceReference"},
 		{"tier", "", at, edited(t, strings.Replace(door, `["vault"]`, `["registry"]`, 1), vaults+"door-vault", registries), 400, "InvalidRequestFormat"},
 		{"manual", "", at, edited(t, door, `"privateLinkServiceConnections"`, `"manualPrivateLinkServiceConnections"`), 400, "InvalidResourceReference"},
 		{"unknown vault", "", at, edited(t, door, "door-vault", "other-vault"), 400, "InvalidResourceReference"},

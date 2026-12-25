@@ -6644,6 +6644,7 @@
         "internal/azure/arm/providers_privatelink.go",
         "internal/azure/arm/providers_storage.go",
         "internal/azure/arm/providers_vpn.go",
+        "internal/azure/arm/refusals_test.go",
         "internal/azure/arm/related.go",
         "internal/azure/arm/selection.json",
         "internal/azure/arm/semantics.go",
