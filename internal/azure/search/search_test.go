@@ -339,8 +339,8 @@ func TestLimits(t *testing.T) {
 	h := newHotels(t)
 	const post = "POST " + hotels + "/docs/search.post.search" + api
 	h.Want("POST "+hotels+"/docs/search.index"+api, `{"value":[{"id":"long","name":"`+strings.Repeat("x", 3000)+`"}]}`, 200)
-	steps, made, wait, response := maxSteps, maxMade, maxWait, maxResponse
-	defer func() { maxSteps, maxMade, maxWait, maxResponse = steps, made, wait, response }()
+	steps, made, wait, answer := maxSteps, maxMade, maxWait, maxResponse
+	defer func() { maxSteps, maxMade, maxWait, maxResponse = steps, made, wait, answer }()
 	maxSteps = 20000
 	h.Want(post, `{"search":"/.*o.*o.*l.*/","queryType":"full"}`, 400, "RequestTooExpensive")
 	maxSteps, maxMade = steps, 1500
@@ -352,7 +352,7 @@ func TestLimits(t *testing.T) {
 	maxMade, maxResponse = made, 3000
 	h.Want(post, `{"select":"id"}`, 200)
 	h.Want(post, `{"select":"name"}`, 400, "RequestTooExpensive")
-	maxResponse = response
+	maxResponse = answer
 
 	b := newBudget(context.Background())
 	if _, err := within(func() ([]token, error) { return grams(1, 300)(b, []token{{text: strings.Repeat("a", 5000)}}), nil }); err == nil {

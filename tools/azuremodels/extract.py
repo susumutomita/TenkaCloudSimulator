@@ -22,6 +22,7 @@ Usage:
 import hashlib
 import json
 import posixpath
+import re
 import sys
 from pathlib import Path
 
@@ -35,6 +36,8 @@ SCHEMA_KEYS = ('type', 'format', 'pattern', 'minLength', 'maxLength', 'minimum',
                'x-ms-mutability', 'x-nullable', 'x-ms-azure-resource')
 PARAMETER_KEYS = ('name', 'in', 'required', 'type', 'format', 'enum', 'pattern', 'minLength',
                   'maxLength', 'minimum', 'maximum', 'x-ms-skip-url-encoding')
+# Go has no lookahead. The specifications use it only to limit a length.
+LENGTH = re.compile(r'\^\(\?=\.\{(\d+),(\d+)\}\$\)')
 
 
 def head_commit(checkout):
@@ -101,6 +104,8 @@ class Extractor:
         if '$ref' in raw:
             file, _, raw = self.specs.pointer(file, raw['$ref'])
         out = {k: raw[k] for k in PARAMETER_KEYS if k in raw}
+        if length := LENGTH.match(out.get('pattern', '')):
+            out |= {'pattern': '^' + out['pattern'][length.end():], 'minLength': int(length[1]), 'maxLength': int(length[2])}
         if 'items' in raw:
             out['items'] = {k: raw['items'][k] for k in ('type', 'format', 'enum') if k in raw['items']}
         if raw.get('in') == 'body':
