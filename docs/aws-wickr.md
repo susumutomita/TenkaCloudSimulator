@@ -55,6 +55,10 @@ Choices of the simulator, because AWS does not document them:
 - The API reference gives `federationMode` two different meanings. The simulator takes 0 to 2.
 - A setting that nobody has set is left out of the answers, except `dataRetention` and `enableTrustedDataFormat`, which are false.
 
+## Console
+
+The service catalog of the console lists networks, groups, users and bots, and edits networks, groups and bots. Suspend and resume a bot with an SDK: the edit form of a bot always shows `suspend` as off, also for a suspended bot, so it cannot resume one. The form shows the password of a bot (`challenge`) as plain text while you type it.
+
 ## Authorization
 
 The network is the only resource type in the [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/wickr/wickr.json). An operation is authorized on the ARN of its network, before the simulator says whether the network exists. ListNetworks is authorized on `*`. CreateNetwork is authorized on the new ARN, and with tags also as `wickr:TagResource`.
