@@ -67,6 +67,8 @@ var expressions = []struct{ expression, want string }{
 	{`ROUND(1234.567, -2)`, `1200`}, {`ROUND(1234.567, 2)`, `1234.57`}, {`ROUND(1.5, 400)`, `1.5`},
 
 	{`CONCAT("Ferpal", "Ropes")`, `"FerpalRopes"`}, {`CONCAT("a", 1)`, ``}, {`CONTAINS("AdventureWorks", "adventure")`, `false`},
+	{`CONTAINS(CONCAT(REPLICATE("Abc", 100), "d"), CONCAT(REPLICATE("abc", 50), "D"), true)`, `true`}, {`CONTAINS(REPLICATE("abc", 100), CONCAT(REPLICATE("abc", 50), "d"))`, `false`},
+	{`INDEX_OF(CONCAT(REPLICATE("éb", 100), "d"), CONCAT(REPLICATE("éb", 50), "d"))`, `100`}, {`REPLACE(CONCAT("-", REPLICATE("ab", 60), "-"), REPLICATE("ab", 20), "xy")`, `"-xyxyxy-"`},
 	{`CONTAINS("AdventureWorks", "works", true)`, `true`}, {`CONTAINS("a", "a", 1)`, ``}, {`STARTSWITH("AdventureWorks", "Adventure")`, `true`},
 	{`ENDSWITH("AdventureWorks", "works", true)`, `true`}, {`STRINGEQUALS("AdventureWorks", "adventureworks", true)`, `true`},
 	{`INDEX_OF("AdventureWorks", "tureW")`, `5`}, {`INDEX_OF("éa", "a")`, `1`}, {`INDEX_OF("AdventureWorks", "Works", 5)`, `9`},
@@ -238,13 +240,14 @@ func TestQueryLimits(t *testing.T) {
 		{`SELECT DISTINCT VALUE x9` + ten(9), nil, "larger than 4 MiB"},
 		{`SELECT VALUE LENGTH(REPLACE(REPLICATE("a", 10000), "a", REPLICATE("b", 10000)))`, nil, "64 MiB from one document"},
 		{`SELECT VALUE LENGTH(CONCAT(` + strings.TrimSuffix(strings.Repeat(`REPLICATE("a", 10000),`, 1000), ",") + `))`, func(ev *evaluator) { ev.made = 15_000_000 }, "64 MiB from one document"},
+		{`SELECT VALUE ARRAY_LENGTH(ARRAY(SELECT VALUE {} FROM a IN ` + numbers + ` JOIN b IN ` + numbers + `))`, nil, "64 MiB from one document"},
 		{`SELECT VALUE REPLICATE("a", 10000) LIKE "%a%a%a%b"`, func(ev *evaluator) { ev.work = 35_000 }, "200 million steps"},
 		{`SELECT VALUE a FROM a IN ` + numbers + ` ORDER BY a.b`, func(ev *evaluator) { ev.kept = 100_000 }, "keeps more than 64 MiB"},
 		{`SELECT DISTINCT VALUE [a, b] FROM a IN ` + numbers + ` JOIN b IN (SELECT VALUE [1, 2])`, func(ev *evaluator) { ev.kept = 100 }, "keeps more than 64 MiB"},
 		{`SELECT COUNT(1) FROM a IN ` + numbers + ` GROUP BY a`, func(ev *evaluator) { ev.kept = 300 }, "keeps more than 64 MiB"},
 		// What an inner query gives back is not what the outer one keeps.
 		{`SELECT DISTINCT VALUE [a, b] FROM a IN (SELECT VALUE [1, 2, 3]) JOIN (SELECT DISTINCT VALUE n FROM n IN (SELECT VALUE [1, 2, 3])) b`,
-			func(ev *evaluator) { ev.kept = 600 }, "keeps more than 64 MiB"},
+			func(ev *evaluator) { ev.kept = 1200 }, "keeps more than 64 MiB"},
 	} {
 		if got, err := evaluate(c.query, c.limit); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%.80s: %.80s %v, want %q", c.query, got, err, c.want)
@@ -258,6 +261,32 @@ func TestQueryLimits(t *testing.T) {
 	// A group takes its memory once, not for each of its rows.
 	if got, err := evaluate(`SELECT VALUE COUNT(1) FROM a IN `+numbers+` GROUP BY a, [a, a]`, func(ev *evaluator) { ev.kept = 2000 }); got != "1000" || err != nil {
 		t.Fatal(got, err)
+	}
+}
+
+// Each of these makes strings.Index compare the whole part at one byte in
+// sixteen, which takes the product of the two lengths.
+func TestSearchTakesSteps(t *testing.T) {
+	word := "ab" + strings.Repeat("c", 14)
+	text, part := strings.Repeat(word, 1<<16), strings.Repeat(word, 1<<15)+"z"
+	for _, c := range []struct {
+		name string
+		args []any
+		work int
+	}{
+		{"CONTAINS", []any{text, part}, 2 * len(part)},
+		{"CONTAINS", []any{text, part, true}, 5 * len(part)}, // 3 of them for the lower case
+		{"INDEX_OF", []any{text, part}, 2 * len(part)},
+		{"REPLACE", []any{text, part, "x"}, 2 * len(part)},
+	} {
+		ev := &evaluator{ctx: context.Background(), deadline: time.Now().Add(time.Minute), work: c.work, made: maxMade}
+		if functions[c.name].eval(ev, c.args); ev.err == nil || !ev.exhausted {
+			t.Error(c.name, len(c.args), "did not take its steps:", ev.err)
+		}
+		ev = &evaluator{ctx: context.Background(), deadline: time.Now().Add(time.Minute), work: 10 * c.work, made: maxMade}
+		if functions[c.name].eval(ev, c.args); ev.err != nil {
+			t.Error(c.name, len(c.args), ev.err)
+		}
 	}
 }
 
@@ -298,6 +327,8 @@ func TestPages(t *testing.T) {
 	datatest.Check(t, "other query", h.query(queryBody("SELECT VALUE c.id FROM c ORDER BY c.id"), token), 400, "x-ms-continuation")
 	datatest.Check(t, "other partition", h.query(body, token, in(`"Rome"`)), 400, "x-ms-continuation")
 	datatest.Check(t, "list", h.Call("GET "+orders+"/docs", "", token), 400, "x-ms-continuation")
+	_, next = h.results(h.Call("GET "+orders+"/docs", "", "x-ms-max-item-count: 1"))
+	datatest.Check(t, "token of a list", h.query(body, "x-ms-continuation: "+next), 400, "x-ms-continuation")
 }
 
 // A query that has no steps left ends its page after the last document that it
@@ -311,7 +342,7 @@ func TestPageOfWork(t *testing.T) {
 	})
 	h.add(`{"id":"1","city":"Oslo"}`, `{"id":"2","city":"Oslo"}`, `{"id":"3","city":"Oslo"}`)
 	query := queryBody(`SELECT VALUE c.id FROM c WHERE (SELECT VALUE COUNT(1) FROM a IN ` + list1000() + ` JOIN b IN ` + list1000() + `) > 0`)
-	opened.work = 25_000_000 // enough for one document and not for two
+	opened.work = 50_000_000 // enough for one document and not for two
 	pages := h.pages(query)
 	if ids := strings.Join(strings.FieldsFunc(pages, func(c rune) bool { return strings.ContainsRune(`[]", `, c) }), ""); ids != "123" || !strings.Contains(pages, "] [") {
 		t.Fatal(pages)

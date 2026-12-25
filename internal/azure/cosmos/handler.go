@@ -367,7 +367,7 @@ func (c *call) getAccount() (*response, error) {
 		}
 	}
 	// There is one endpoint, also for an account with more regions.
-	here := []any{map[string]any{"name": region, "databaseAccountEndpoint": c.base + "/"}}
+	here := []any{map[string]any{"name": region, "databaseAccountEndpoint": c.base}}
 	return answer(http.StatusOK, "", map[string]any{"_self": "", "id": name, "_rid": name, "_dbs": "//dbs/",
 		"writableLocations": here, "readableLocations": here, "enableMultipleWriteLocations": false,
 		"userConsistencyPolicy": map[string]any{"defaultConsistencyLevel": c.consistency()}})

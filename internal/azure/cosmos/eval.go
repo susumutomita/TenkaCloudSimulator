@@ -18,6 +18,7 @@ const (
 	maxTime = 5 * time.Second // the limit of Azure for one operation
 	maxKept = 64 << 20        // bytes that wait for ORDER BY, GROUP BY and DISTINCT
 	maxMade = 64 << 20        // bytes that expressions make from one document
+	place   = 64              // bytes for one value in a list that grows, with a small value in it
 )
 
 // evaluator answers one query. All that it does takes from the same limits,
@@ -130,7 +131,7 @@ func (ev *evaluator) run(q *query, emit func(any) bool) bool {
 		}
 		if q.distinct {
 			sum := sha256.Sum256(ev.encode(v, true))
-			if _, again := seen[sum]; again || !ev.keep(&own, 2*len(sum)) {
+			if _, again := seen[sum]; again || !ev.keep(&own, 4*len(sum)) {
 				return ev.err == nil
 			}
 			seen[sum] = struct{}{}
@@ -426,7 +427,7 @@ func (ev *evaluator) equal(a, b any) bool {
 // within tells whether b has all members of a.
 func (ev *evaluator) within(a, b *object) bool {
 	for i, name := range a.names {
-		if !ev.equal(a.values[i], b.get(name)) {
+		if !ev.spend(len(name)) || !ev.equal(a.values[i], b.get(name)) {
 			return false
 		}
 	}
@@ -495,7 +496,7 @@ func (ev *evaluator) eval(e *expr) any {
 	case "subquery", "EXISTS", "ARRAY":
 		return ev.subquery(e)
 	case "array":
-		if !ev.make(16 * len(e.args)) {
+		if !ev.make(24 + place/2*len(e.args)) {
 			return undefined{}
 		}
 		list := make([]any, 0, len(e.args))
@@ -506,12 +507,12 @@ func (ev *evaluator) eval(e *expr) any {
 		}
 		return list
 	case "object":
-		if !ev.make(64 * len(e.args)) {
+		if !ev.make(place + 2*place*len(e.args)) {
 			return undefined{}
 		}
 		o := &object{}
 		for i, arg := range e.args {
-			if v := ev.eval(arg); exists(v) {
+			if v := ev.eval(arg); exists(v) && ev.spend(len(e.names[i])) {
 				o.add(e.names[i], v)
 			}
 		}
@@ -559,6 +560,7 @@ func (ev *evaluator) eval(e *expr) any {
 	b := ev.eval(e.args[1])
 	switch e.op {
 	case "member":
+		ev.spend(length(b))
 		return member(a, b)
 	case "BETWEEN":
 		return both(ev.compare(">=", a, b), ev.compare("<=", a, ev.eval(e.args[2])))
@@ -653,7 +655,7 @@ func (ev *evaluator) subquery(e *expr) any {
 			return false
 		}
 		list = append(list, v)
-		return ev.make(16) && e.op != "EXISTS"
+		return ev.make(place) && e.op != "EXISTS"
 	})
 	switch {
 	case ev.err != nil:
@@ -692,7 +694,7 @@ func (ev *evaluator) concat(args []any) any {
 		}
 		texts[i], size = text, size+len(text)
 	}
-	if !ev.make(size) {
+	if !ev.make(16 + size) {
 		return undefined{}
 	}
 	return strings.Join(texts, "")

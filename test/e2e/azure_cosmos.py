@@ -28,6 +28,9 @@ ORDERS = [
 ]
 
 
+WRONG = []
+
+
 class Simulator(HTTPAdapter):
     """Sends to the simulator of the team only, without the signature of the client."""
 
@@ -39,6 +42,9 @@ class Simulator(HTTPAdapter):
         target = urlsplit(request.url)
         assert (target.scheme, target.netloc) == ('http', f'127.0.0.1:{self.team.port}'), 'the client left its simulator'
         assert request.headers['Authorization'].startswith('type%3Dmaster')
+        # The client checks its endpoint in the background, and hides a failure there.
+        if target.path.count('/_simulator/') != 1:
+            WRONG.append(target.path)
         if not self.signed:
             del request.headers['Authorization']
         if self.token:
@@ -175,6 +181,7 @@ def main():
         a.stop()
         with closing(sqlite3.connect(a.database)) as state:
             assert state.execute('SELECT count(*) FROM azure_cosmos_documents').fetchone() == (0,)
+    assert not WRONG, WRONG
     print('Cosmos DB passed: documents, entity tags, lifetimes, queries, pages, refusals, restart, two teams, deletion')
 
 

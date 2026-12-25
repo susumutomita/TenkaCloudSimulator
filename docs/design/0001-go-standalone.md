@@ -521,6 +521,8 @@ Azure Table Storage は、Blob・Queue と同じ固定のストレージアカ�
 
 Azure Key Vault は、ARM のカタログにある vault の秘密と鍵を、版ごとの行に保存する。秘密の値と秘密鍵は、Secrets Manager・KMS と同じように、チームの SQLite のファイルに暗号化せずに置く。シミュレーターはこのファイルを `0600` で作る。値は一覧、エラー文、ログに出さない。鍵の生成と計算は、SQLite の接続を返してから行う。削除した秘密と鍵は保持期間のあいだ残るが、vault を消すと、消去保護があっても中身はすぐに消える。`publicNetworkAccess` が `Disabled` か、既定のネットワーク規則が `Deny` の vault は 403 で断る。アクセスポリシーと RBAC は評価しない。[操作と制限](../azure-key-vault.md)。
 
+Azure Cosmos DB for NoSQL は、ARM のカタログにあるコンテナーの文書を、チームの SQLite のファイルに暗号化せずに保存する。どの文書もコンテナーの行を外部キーで参照し、コンテナー、データベース、アカウントを消すと一緒に消える。問い合わせは独自の構文木にしてから評価し、文書を少しずつ読んで、計算の前に SQLite の接続を返す。読む量、作る量、比べる回数、文字列の検索は1つの上限から引き、メモリー、実時間、取り消しも同じ所で確かめる。上限に達した単純な問い合わせは、終えた文書までの結果と続きのトークンを返す。呼べるのは設定した Azure の所有者だけで、鍵の署名、Entra のトークン、ロールは評価せず、`Authorization` の付いた要求を 401 で断る。要求ユニットの値は返さない。[操作と制限](../azure-cosmos-db.md)。
+
 CLI token authorityはoperatorと15分participantを区別し、participant identity header上書きを拒否する。主催ホストはチームごとに別プロセス/DB/tokenを管理し、ログイン済み利用者とチームを認可する。単一プロセス内のidentity選択でチーム分離しない。library compositionのserver.Newは認証を自動追加しない。
 
 SQLiteは既存のncruces SQLite/Wasm engineをGo process内で実行する。外部SQLite実行ファイルやWasm runtimeサービスは不要。有限quotaと接続数制限を維持し、実AWSの整合性/リージョン/アカウント/クォータ全体を再現しない。

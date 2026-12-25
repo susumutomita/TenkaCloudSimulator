@@ -2,12 +2,15 @@ package cosmos
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -108,20 +111,22 @@ func list(rid, kind string, items [][]byte, next *position) *response {
 // up to and with the document Done. Skip results of the document In, or of the
 // whole answer to a query that has no such position, were sent.
 type position struct {
-	Query string `json:"q,omitempty"` // the request that the token belongs to
-	Done  int64  `json:"d,omitempty"`
-	In    int64  `json:"i,omitempty"`
-	Skip  int    `json:"s,omitempty"`
+	Request string `json:"r"` // the request that the token belongs to
+	Done    int64  `json:"d,omitempty"`
+	In      int64  `json:"i,omitempty"`
+	Skip    int    `json:"s,omitempty"`
 }
 
 const maxToken = 1024
 
-// position reads the continuation token of a request, or the start.
-func (c *call) position(query string) (position, error) {
-	at := position{Query: query}
+// position reads the continuation token of a request, or the start. A token is
+// good only for the same container, partition key value and query.
+func (c *call) position(partition string) (position, error) {
+	sum := sha256.Sum256(slices.Concat([]byte(c.container.text("_rid")+"\n"+partition+"\n"), c.body))
+	request, at := hex.EncodeToString(sum[:12]), position{}
 	text := c.header.Get("x-ms-continuation")
 	if text == "" {
-		return at, nil
+		return position{Request: request}, nil
 	}
 	refused := bad("The header x-ms-continuation is not a token of this request.")
 	if len(text) > maxToken {
@@ -131,7 +136,7 @@ func (c *call) position(query string) (position, error) {
 	if err == nil {
 		err = json.Unmarshal(data, &at)
 	}
-	if err != nil || at.Query != query || at.Done < 0 || at.In < 0 || at.Skip < 0 {
+	if err != nil || at.Request != request || at.Done < 0 || at.In < 0 || at.Skip < 0 {
 		return at, refused
 	}
 	return at, nil
@@ -230,8 +235,11 @@ func (c *call) checkConsistency() error {
 // outside is the URL of the account as the caller sees it. path is the part of
 // the request below the account.
 func outside(r *http.Request, path string) string {
-	sent, _, _ := strings.Cut(r.RequestURI, "?")
-	base := url.URL{Scheme: "http", Host: r.Host, Path: strings.TrimSuffix(strings.TrimSuffix(sent, path), "/")}
+	sent, err := url.ParseRequestURI(r.RequestURI) // a proxy gets the whole URL here
+	if err != nil {
+		sent = r.URL
+	}
+	base := url.URL{Scheme: "http", Host: r.Host, Path: strings.TrimSuffix(strings.TrimSuffix(sent.EscapedPath(), path), "/")}
 	if r.TLS != nil {
 		base.Scheme = "https"
 	}

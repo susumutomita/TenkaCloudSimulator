@@ -6,6 +6,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/internal/textsearch"
 )
 
 // function is a function of the query language. Without any, a call with an
@@ -63,10 +65,10 @@ var functions = map[string]function{
 	"ROUND": {1, 2, false, round},
 
 	"CONCAT":       {2, maxArguments, false, (*evaluator).concat},
-	"CONTAINS":     search(strings.Contains),
-	"ENDSWITH":     search(strings.HasSuffix),
-	"STARTSWITH":   search(strings.HasPrefix),
-	"STRINGEQUALS": search(func(a, b string) bool { return a == b }),
+	"CONTAINS":     search(func(ev *evaluator, s, part string) bool { return ev.index(s, part) >= 0 }),
+	"ENDSWITH":     search(func(_ *evaluator, s, end string) bool { return strings.HasSuffix(s, end) }),
+	"STARTSWITH":   search(func(_ *evaluator, s, start string) bool { return strings.HasPrefix(s, start) }),
+	"STRINGEQUALS": search(func(_ *evaluator, a, b string) bool { return a == b }),
 	"INDEX_OF":     text(2, 3, indexOf),
 	"LEFT": text(2, 2, func(_ *evaluator, s string, args []any) any {
 		n, ok := whole(args[0])
@@ -168,7 +170,7 @@ func array(least, most int, f func(*evaluator, []any, []any) any) function {
 }
 
 // search is a test of two texts, whose third argument ignores the case.
-func search(test func(string, string) bool) function {
+func search(test func(*evaluator, string, string) bool) function {
 	return text(2, 3, func(ev *evaluator, s string, args []any) any {
 		other, ok := args[0].(string)
 		if !ok {
@@ -183,8 +185,32 @@ func search(test func(string, string) bool) function {
 				s, other = ev.lower(s), ev.lower(other)
 			}
 		}
-		return test(s, other)
+		return test(ev, s, other)
 	})
+}
+
+// index is the place of the first part in s, or -1. It is also -1 when the
+// query must end.
+func (ev *evaluator) index(s, part string) int {
+	first := -1
+	if part == "" {
+		return 0
+	}
+	ev.search(s, part, func(at int) bool { first = at; return false })
+	return first
+}
+
+// search calls found for each place of a part in s. It is false when the query
+// must end.
+func (ev *evaluator) search(s, part string, found func(at int) bool) bool {
+	if len(part) > len(s) {
+		return ev.err == nil
+	}
+	if !ev.spend(len(s)) || !ev.make(4*len(part)) {
+		return false
+	}
+	textsearch.Each(s, part, false, found)
+	return true
 }
 
 func (ev *evaluator) lower(s string) string {
@@ -214,7 +240,7 @@ func offset(s string, number int) int {
 	return len(s)
 }
 
-func indexOf(_ *evaluator, s string, args []any) any {
+func indexOf(ev *evaluator, s string, args []any) any {
 	part, ok := args[0].(string)
 	start := 0
 	if ok && len(args) == 2 {
@@ -224,7 +250,7 @@ func indexOf(_ *evaluator, s string, args []any) any {
 		return undefined{}
 	}
 	from := offset(s, start)
-	at := strings.Index(s[from:], part)
+	at := ev.index(s[from:], part)
 	if at < 0 {
 		return -1.0
 	}
@@ -265,10 +291,21 @@ func replace(ev *evaluator, s string, args []any) any {
 	if old == "" {
 		return s
 	}
-	if !ev.make(len(s) + strings.Count(s, old)*max(len(by)-len(old), 0)) {
+	size := len(s)
+	if !ev.search(s, old, func(int) bool { size += len(by) - len(old); return true }) || !ev.make(size) {
 		return undefined{}
 	}
-	return strings.ReplaceAll(s, old, by)
+	var b strings.Builder
+	b.Grow(size)
+	done := 0
+	ev.search(s, old, func(at int) bool {
+		b.WriteString(s[done:at])
+		b.WriteString(by)
+		done = at + len(old)
+		return true
+	})
+	b.WriteString(s[done:])
+	return b.String()
 }
 
 func replicate(ev *evaluator, s string, args []any) any {
@@ -329,7 +366,7 @@ func arrayConcat(ev *evaluator, args []any) any {
 		}
 		size += len(list)
 	}
-	if !ev.make(16 * size) {
+	if !ev.make(24 + 16*size) {
 		return undefined{}
 	}
 	all := make([]any, 0, size)

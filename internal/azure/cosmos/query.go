@@ -2,8 +2,6 @@ package cosmos
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"slices"
 	"strings"
@@ -81,9 +79,7 @@ func (c *call) runQuery() (*response, error) {
 	if !s.one && !across {
 		return nil, bad("A query needs the header x-ms-documentdb-partitionkey, or x-ms-documentdb-query-enablecrosspartition with the value True.")
 	}
-	// A token is good only for the same query on the same documents.
-	sum := sha256.Sum256(slices.Concat([]byte(c.container.text("_rid")+"\n"+s.partition+"\n"), c.body))
-	at, err := c.position(hex.EncodeToString(sum[:12]))
+	at, err := c.position(s.partition)
 	if err != nil {
 		return nil, err
 	}
@@ -162,7 +158,7 @@ func (c *call) page(s scan, at position, size int) ([][]byte, *position, error) 
 		}
 		data := ev.encode(v, false)
 		if len(items) == size || len(items) > 0 && bytes+len(data) > maxPageBytes {
-			next = &position{Query: at.Query, Done: done, In: row, Skip: results - 1}
+			next = &position{Request: at.Request, Done: done, In: row, Skip: results - 1}
 			return false
 		}
 		items, bytes = append(items, data), bytes+len(data)
@@ -172,7 +168,7 @@ func (c *call) page(s scan, at position, size int) ([][]byte, *position, error) 
 		return items, next, nil
 	}
 	if ev.exhausted && done > at.Done {
-		return items[:before], &position{Query: at.Query, Done: done}, nil // a page may have fewer items
+		return items[:before], &position{Request: at.Request, Done: done}, nil // a page may have fewer items
 	}
 	return items, nil, ev.err
 }

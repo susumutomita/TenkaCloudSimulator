@@ -6614,6 +6614,8 @@
         "internal/azure/appconfig/protocol.go",
         "internal/azure/appconfig/store.go",
         "internal/azure/internal/dataplane/dataplane.go",
+        "internal/azure/internal/textsearch/textsearch.go",
+        "internal/azure/internal/textsearch/textsearch_test.go",
         "internal/azure/internal/datatest/datatest.go",
         "internal/azure/cosmos/bounds.go",
         "internal/azure/cosmos/cosmos_test.go",

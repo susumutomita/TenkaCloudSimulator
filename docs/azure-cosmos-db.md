@@ -10,7 +10,19 @@ Part of [#316](https://github.com/susumutomita/TenkaCloudSimulator/issues/316). 
 
 **The simulator checks no key, resource token, Microsoft Entra token or role.** It cannot check a signature with a primary key, because it has no such key. So it does not pretend to: a request with an `Authorization` header gets `401`. Only the configured Azure owner (`--cloud-storage-owner`) may call the accounts. Any other identity gets `403` before the simulator looks for the account, and a request without a valid access token gets `401`.
 
-The official clients always sign their requests. Give them a dummy key and a transport that takes the header away before it leaves the program:
+The official client for JavaScript signs nothing when it has no key:
+
+```js
+const { CosmosClient } = require('@azure/cosmos');
+const client = new CosmosClient({
+  endpoint: 'http://127.0.0.1:4566/_simulator/providers/azure-cosmos/acct',
+  defaultHeaders: { 'X-Simulator-Token': token },
+});
+const orders = client.database('shop').container('orders');
+await orders.items.upsert({ id: 'order-1', city: 'Seattle', total: 12.5 });
+```
+
+The one for Python always signs its requests. Give it a dummy key and a transport that takes the header away before it leaves the program:
 
 ```python
 from azure.core.pipeline.transport import RequestsTransport
@@ -52,7 +64,7 @@ The names are the titles in the [REST reference](https://learn.microsoft.com/en-
 - **Partition key**: every operation on one document needs `x-ms-documentdb-partitionkey`, as in `["Seattle"]`, and the value must be that of the document (`400` with the substatus 1001). `[{}]` stands for a document without the property. An `id` is unique in its partition. A replacement can change the `id`, and not the partition key value.
 - **Entity tags**: `If-Match` for a replacement, a deletion and an upsert of a document that exists (`412`), and `If-None-Match` for a read (`304`).
 - **Lifetime**: `defaultTtl` of the container and `ttl` of a document, as [documented](https://learn.microsoft.com/en-us/cosmos-db/time-to-live). Nobody can read a document after its end. Its row is deleted with the next request to the container, or when a write needs the space.
-- **Pages**: `x-ms-max-item-count` and `x-ms-continuation`. A page can have fewer items than asked for, also none, while there is a continuation. A token is good only for the same query, parameters and partition.
+- **Pages**: `x-ms-max-item-count` and `x-ms-continuation`. A page can have fewer items than asked for, also none, while there is a continuation. A token is good only for the same container, partition key value, query and parameters.
 - **System properties**: `_rid`, `_self`, `_etag`, `_ts` and `_attachments`. A change keeps `_rid`.
 
 ## Queries
@@ -90,7 +102,7 @@ These limits are the simulator's own:
 | Values in one document | 100,000 |
 | Terms in a query, levels of parentheses and subqueries | 20,000 and 64 |
 | Expressions of `GROUP BY`, properties of `ORDER BY` | 10 each |
-| Steps of a query for one page (a term, a comparison, or a byte that is read, compared or made) | 200 million |
+| Steps of a query for one page (a term, a comparison, or a byte that is read, searched, compared or made) | 200 million |
 | Memory that a query keeps for `ORDER BY`, `GROUP BY` and `DISTINCT` | 64 MiB |
 | Memory that the expressions make from one document | 64 MiB |
 | Queries that run at the same time | 2; the next one waits, for at most 10 seconds, and then gets `429` |

@@ -2,6 +2,7 @@ package cosmos
 
 import (
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -144,7 +145,8 @@ func TestAccess(t *testing.T) {
 // The resources of the resource catalog as the protocol describes them.
 func TestContainers(t *testing.T) {
 	h := newHost(t)
-	h.Want("GET /acct/", "", 200, `"databaseAccountEndpoint":"http://example.com/acct/"`, `"name":"eastus"`, `"defaultConsistencyLevel":"Session"`)
+	h.Want("GET /acct/", "", 200, `"databaseAccountEndpoint":"http://example.com/acct"`, `"name":"eastus"`, `"defaultConsistencyLevel":"Session"`)
+	h.Want("GET http://localhost:8080/acct/", "", 200, `"databaseAccountEndpoint":"http://localhost:8080/acct"`)
 	h.Want("GET /acct/dbs", "", 200, `{"_rid":"","Databases":[{`, `"id":"shop"`, `],"_count":1}`)
 	h.Want("GET /acct/dbs/shop", "", 200, `"_colls":"colls/"`, `"_etag":"\"`, `"_rid":"`, `"_self":"dbs/`, `"_ts":1800000000`)
 	h.container("second", "/a/b", nil)
@@ -281,11 +283,17 @@ func TestLists(t *testing.T) {
 	if ids != "13" || next == "" {
 		t.Fatal(ids, next)
 	}
+	before, _ := base64.RawURLEncoding.DecodeString(next)
+	negative := base64.RawURLEncoding.EncodeToString([]byte(strings.Replace(string(before), `"d":`, `"d":-`, 1)))
+	for _, headers := range [][]string{{next}, {next, in(`"Rome"`)}, {negative, in(`"Oslo"`)}} {
+		headers[0] = "x-ms-continuation: " + headers[0]
+		datatest.Check(t, "token of another list", h.Call("GET "+orders+"/docs", "", headers...), 400, "x-ms-continuation")
+	}
 	h.want("DELETE "+orders+"/docs/3", "", `"Oslo"`, 204) // the token does not need its document
 	if ids, next = list(in(`"Oslo"`), "x-ms-max-item-count: 2", "x-ms-continuation: "+next); ids != "4" || next != "" {
 		t.Fatal(ids, next)
 	}
-	for _, header := range []string{"x-ms-max-item-count: 0", "x-ms-max-item-count: x", "x-ms-continuation: x", "x-ms-continuation: e30x", "x-ms-continuation: eyJkIjotMX0"} {
+	for _, header := range []string{"x-ms-max-item-count: 0", "x-ms-max-item-count: x", "x-ms-continuation: x", "x-ms-continuation: e30x", "x-ms-continuation: e30"} {
 		datatest.Check(t, header, h.Call("GET "+orders+"/docs", "", header), 400)
 	}
 	large := strings.Repeat("x", maxPageBytes*2/5)

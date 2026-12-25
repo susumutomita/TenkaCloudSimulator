@@ -308,14 +308,15 @@ func (c *call) listDocuments() (*response, error) {
 	if err != nil {
 		return nil, err
 	}
-	at, err := c.position("")
-	if err != nil {
-		return nil, err
-	}
-	s := scan{container: c.container.key, done: at.Done}
+	s := scan{container: c.container.key}
 	if s.partition, s.one, err = c.partition(); err != nil {
 		return nil, err
 	}
+	at, err := c.position(s.partition)
+	if err != nil {
+		return nil, err
+	}
+	s.done = at.Done
 	found, err := s.read(c.ctx, c.tx, size+1)
 	if err != nil {
 		return nil, err
@@ -325,13 +326,13 @@ func (c *call) listDocuments() (*response, error) {
 	for _, d := range found {
 		data := c.json(d)
 		if bytes += len(data); len(items) == size || len(items) > 0 && bytes > maxPageBytes {
-			next = &position{Done: at.Done}
+			next = &position{Request: at.Request, Done: at.Done}
 			break
 		}
 		items, at.Done = append(items, data), d.row
 	}
 	if next == nil && s.more {
-		next = &position{Done: at.Done}
+		next = &position{Request: at.Request, Done: at.Done}
 	}
 	return list(c.container.text("_rid"), "Documents", items, next), nil
 }
