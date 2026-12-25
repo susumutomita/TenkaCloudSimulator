@@ -414,6 +414,8 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [saved Compute Engine global operations](docs/gcp-catalog.md#console-and-api-reference),
   [Azure console](docs/azure-console.md),
   [Azure Queue Storage (bounded named-queue operations)](docs/acceptance/azure-queue.md),
+  [Azure App Configuration key-values, labels, locks, revisions and snapshots with the official client](docs/azure-app-configuration.md),
+  [Azure Table Storage tables, typed entities, filters and transactions with the official client](docs/azure-table-storage.md),
   [local Entra OIDC verification fixture (not login or SAML)](docs/azure-entra-verification-fixture.md),
   [opt-in Sakura Disk metadata](docs/sakura.md).
 - **Cognito User Pools:** [Local pools, directory and password sign-in](docs/design/cognito-user-pools.md). Verified local SigV4
@@ -685,11 +687,12 @@ Use an explicit local endpoint and the guide's local authentication, never real 
   IAM and console behavior are limited subsets. Unlisted services and operations
   are unsupported; roadmap entries are not working features.
 - Secrets Manager values and KMS key material are stored in local SQLite.
+  So are Azure App Configuration values and Azure Table Storage entities, without encryption.
   Do not use real secrets or treat this as production secret storage.
 - Give each team its own **process, SQLite database and operator token**.
   Hosts authenticate users, authorize proxy routes and issue identity-bound
   participant tokens. Selecting an IAM identity or binding to localhost is not tenant isolation.
-- Google Cloud Storage and Azure Blob use local ownership, not Google IAM or Azure RBAC.
+- Google Cloud Storage, and Azure Blob, Table Storage and App Configuration use local ownership, not Google IAM or Azure RBAC.
   In Cloud Storage, **Buckets → Configuration** reads [saved bucket metadata](docs/gcp-console.md#bucket-configuration)
   without editing settings or performing geographic replication.
 - `--allow-remote` adds no TLS or tenant isolation. Use it only behind a trusted
