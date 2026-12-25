@@ -6834,6 +6834,15 @@
         "internal/gcp/internal/rest/rest.go",
         "internal/gcp/internal/rest/values.go",
         "internal/gcp/internal/rest/rest_test.go",
+        "internal/gcp/binaryauthorization/analysis.go",
+        "internal/gcp/binaryauthorization/attestors.go",
+        "internal/gcp/binaryauthorization/binaryauthorization.go",
+        "internal/gcp/binaryauthorization/binaryauthorization_test.go",
+        "internal/gcp/binaryauthorization/evaluate.go",
+        "internal/gcp/binaryauthorization/keys.go",
+        "internal/gcp/binaryauthorization/platform.go",
+        "internal/gcp/binaryauthorization/policy.go",
+        "internal/gcp/binaryauthorization/store.go",
         "internal/gcp/dlp/config.go",
         "internal/gcp/dlp/crypto.go",
         "internal/gcp/dlp/deidentify.go",
@@ -6848,6 +6857,7 @@
         "internal/gcp/dlp/words.go",
         "internal/gcp/dlp/work.go",
         "internal/server/gcp_protection.go",
+        "test/e2e/gcp_binary_authorization_sdk.py",
         "test/e2e/gcp_sensitive_data_protection_sdk.py"
       ],
       "mutants": [

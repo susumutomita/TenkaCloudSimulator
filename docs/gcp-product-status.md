@@ -51,9 +51,9 @@ involve. It is not a plan.
 
 | Status | With an issue | Without an issue | Total |
 | --- | ---: | ---: | ---: |
-| Implemented in part | 15 | 1 | 16 |
+| Implemented in part | 15 | 2 | 17 |
 | Configuration records only | 59 | 0 | 59 |
-| Not started | 7 | 80 | 87 |
+| Not started | 7 | 79 | 86 |
 | No separate API | 2 | 14 | 16 |
 | Part of another product | 1 | 33 | 34 |
 | Retired or closed to new use | 2 | 1 | 3 |
@@ -236,7 +236,7 @@ others.
 | Security | Access Transparency | Part of another product | Log entries about Google staff access, shown in Cloud Logging | — |
 | Security | Assured Workloads | Not started | Folder and control records | [assuredworkloads v1](https://assuredworkloads.googleapis.com/$discovery/rest?version=v1) |
 | Security | Audit Manager | Not started | Audit reports | [auditmanager v1](https://auditmanager.googleapis.com/$discovery/rest?version=v1) (outside the pinned package) |
-| Security | Binary Authorization | Not started | Signatures and policies could be checked locally | [binaryauthorization v1](https://binaryauthorization.googleapis.com/$discovery/rest?version=v1); [containeranalysis v1](https://containeranalysis.googleapis.com/$discovery/rest?version=v1) |
+| Security | Binary Authorization | Implemented in part | Policies, attestors, attestations with verified signatures, and the evaluation of Kubernetes resources. Nothing is blocked by a policy. [Operations and limits](gcp-binary-authorization.md) | [binaryauthorization v1](https://binaryauthorization.googleapis.com/$discovery/rest?version=v1); [containeranalysis v1](https://containeranalysis.googleapis.com/$discovery/rest?version=v1) |
 | Security | Certificate Authority Service | Not started | Certificates could be issued and revoked locally | [privateca v1](https://privateca.googleapis.com/$discovery/rest?version=v1) |
 | Security | Certificate Manager | Not started | Certificate and map records | [certificatemanager v1](https://certificatemanager.googleapis.com/$discovery/rest?version=v1) |
 | Security | Cloud Asset Inventory | Not started | Local resources could be listed and searched | [cloudasset v1](https://cloudasset.googleapis.com/$discovery/rest?version=v1) |

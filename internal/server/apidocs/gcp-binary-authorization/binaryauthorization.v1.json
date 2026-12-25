@@ -1,0 +1,1917 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Binary Authorization v1 and attestations of Container Analysis v1",
+    "version": "v1",
+    "description": "Verifies the signatures of container images and evaluates Kubernetes resources on the local simulator. The configured project owner can use the API."
+  },
+  "servers": [
+    {
+      "url": "/_simulator/providers/gcp"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Policy"
+    },
+    {
+      "name": "Attestors"
+    },
+    {
+      "name": "Platform policies"
+    },
+    {
+      "name": "Attestations (Container Analysis)"
+    }
+  ],
+  "paths": {
+    "/binaryauthorization/v1/projects/{project}/policy": {
+      "get": {
+        "operationId": "projects.getPolicy",
+        "summary": "Get the policy of the project",
+        "description": "Without one, the documented default policy.",
+        "tags": [
+          "Policy"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/binary-authorization/docs/reference/rest/v1/projects/getPolicy"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "projects.updatePolicy",
+        "summary": "Replace the policy of the project",
+        "description": "The attestors that it names must exist. No service of the simulator asks for this policy.",
+        "tags": [
+          "Policy"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/binary-authorization/docs/reference/rest/v1/projects/updatePolicy"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Policy"
+              },
+              "example": {
+                "defaultAdmissionRule": {
+                  "evaluationMode": "ALWAYS_DENY",
+                  "enforcementMode": "ENFORCED_BLOCK_AND_AUDIT_LOG"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/binaryauthorization/v1/projects/{project}/attestors": {
+      "post": {
+        "operationId": "projects.attestors.create",
+        "summary": "Create an attestor",
+        "description": "Every public key is read and checked.",
+        "tags": [
+          "Attestors"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/binary-authorization/docs/reference/rest/v1/projects.attestors/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "name": "attestorId",
+            "in": "query",
+            "required": false,
+            "description": "Required.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Attestor"
+              },
+              "example": {
+                "userOwnedGrafeasNote": {
+                  "noteReference": "projects/tenkacloud-local/notes/qa",
+                  "publicKeys": [
+                    {
+                      "pkixPublicKey": {
+                        "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXnpuYEfvLl1kj4fjxViFRwY1a+zC\n5qzlf9LJIK+rnjq42tiKGyyXMbnZKJiYPPdMDGyltnkrABnztg2jJ48aYQ==\n-----END PUBLIC KEY-----\n",
+                        "signatureAlgorithm": "ECDSA_P256_SHA256"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attestor"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "projects.attestors.list",
+        "summary": "List the attestors",
+        "description": "Sorted by name.",
+        "tags": [
+          "Attestors"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/binary-authorization/docs/reference/rest/v1/projects.attestors/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListAttestorsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/binaryauthorization/v1/projects/{project}/attestors/{attestor}": {
+      "get": {
+        "operationId": "projects.attestors.get",
+        "summary": "Get an attestor",
+        "description": "Returns the attestor with its key IDs.",
+        "tags": [
+          "Attestors"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/binary-authorization/docs/reference/rest/v1/projects.attestors/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/attestor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attestor"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "projects.attestors.update",
+        "summary": "Replace an attestor",
+        "description": "Its noteReference cannot change.",
+        "tags": [
+          "Attestors"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/binary-authorization/docs/reference/rest/v1/projects.attestors/update"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/attestor"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Attestor"
+              },
+              "example": {
+                "userOwnedGrafeasNote": {
+                  "noteReference": "projects/tenkacloud-local/notes/qa",
+                  "publicKeys": [
+                    {
+                      "pkixPublicKey": {
+                        "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXnpuYEfvLl1kj4fjxViFRwY1a+zC\n5qzlf9LJIK+rnjq42tiKGyyXMbnZKJiYPPdMDGyltnkrABnztg2jJ48aYQ==\n-----END PUBLIC KEY-----\n",
+                        "signatureAlgorithm": "ECDSA_P256_SHA256"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attestor"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "projects.attestors.delete",
+        "summary": "Delete an attestor",
+        "description": "Its note and its attestations stay.",
+        "tags": [
+          "Attestors"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/binary-authorization/docs/reference/rest/v1/projects.attestors/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/attestor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/binaryauthorization/v1/projects/{project}/attestors/{attestor}:validateAttestationOccurrence": {
+      "post": {
+        "operationId": "projects.attestors.validateAttestationOccurrence",
+        "summary": "Verify an attestation",
+        "description": "Verifies the signature with the keys of the attestor. The attestation need not be stored.",
+        "tags": [
+          "Attestors"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/binary-authorization/docs/reference/rest/v1/projects.attestors/validateAttestationOccurrence"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/attestor"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidateAttestationOccurrenceRequest"
+              },
+              "example": {
+                "attestation": {
+                  "serializedPayload": "BASE64",
+                  "signatures": [
+                    {
+                      "publicKeyId": "ni:///sha-256;EwVxs8fNUAHq9FI2AMfh8WNIXVBuuTMeGtPH72U-I70",
+                      "signature": "BASE64"
+                    }
+                  ]
+                },
+                "occurrenceNote": "projects/tenkacloud-local/notes/qa",
+                "occurrenceResourceUri": "gcr.io/my-project/app@sha256:abababababababababababababababababababababababababababababababab"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidateAttestationOccurrenceResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/binaryauthorization/v1/projects/{project}/platforms/gke/policies": {
+      "post": {
+        "operationId": "projects.platforms.policies.create",
+        "summary": "Create a platform policy",
+        "description": "A policy with checks for GKE.",
+        "tags": [
+          "Platform policies"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/binary-authorization/docs/reference/rest/v1/projects.platforms.policies/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "name": "policyId",
+            "in": "query",
+            "required": false,
+            "description": "Required.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformPolicy"
+              },
+              "example": {
+                "gkePolicy": {
+                  "checkSets": [
+                    {
+                      "checks": [
+                        {
+                          "trustedDirectoryCheck": {
+                            "trustedDirPatterns": [
+                              "gcr.io/my-project"
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformPolicy"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "projects.platforms.policies.list",
+        "summary": "List the platform policies",
+        "description": "Sorted by name.",
+        "tags": [
+          "Platform policies"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/binary-authorization/docs/reference/rest/v1/projects.platforms.policies/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListPlatformPoliciesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/binaryauthorization/v1/projects/{project}/platforms/gke/policies/{policy}": {
+      "get": {
+        "operationId": "projects.platforms.policies.get",
+        "summary": "Get a platform policy",
+        "description": "Returns the policy.",
+        "tags": [
+          "Platform policies"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/binary-authorization/docs/reference/rest/v1/projects.platforms.policies/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/policy"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformPolicy"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "projects.platforms.policies.replacePlatformPolicy",
+        "summary": "Replace a platform policy",
+        "description": "With an etag, only that version.",
+        "tags": [
+          "Platform policies"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/binary-authorization/docs/reference/rest/v1/projects.platforms.policies/replacePlatformPolicy"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/policy"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformPolicy"
+              },
+              "example": {
+                "gkePolicy": {
+                  "checkSets": [
+                    {
+                      "checks": [
+                        {
+                          "trustedDirectoryCheck": {
+                            "trustedDirPatterns": [
+                              "gcr.io/my-project"
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformPolicy"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "projects.platforms.policies.delete",
+        "summary": "Delete a platform policy",
+        "description": "With an etag, only that version.",
+        "tags": [
+          "Platform policies"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/binary-authorization/docs/reference/rest/v1/projects.platforms.policies/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/policy"
+          },
+          {
+            "name": "etag",
+            "in": "query",
+            "required": false,
+            "description": "The version to delete.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/binaryauthorization/v1/projects/{project}/platforms/gke/policies/{policy}:evaluate": {
+      "post": {
+        "operationId": "projects.platforms.gke.policies.evaluate",
+        "summary": "Evaluate a Kubernetes resource",
+        "description": "Applies the checks to each image and verifies stored attestations.",
+        "tags": [
+          "Platform policies"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/binary-authorization/docs/reference/rest/v1/projects.platforms.gke.policies/evaluate"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/policy"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluateGkePolicyRequest"
+              },
+              "example": {
+                "resource": {
+                  "apiVersion": "v1",
+                  "kind": "Pod",
+                  "metadata": {
+                    "name": "web"
+                  },
+                  "spec": {
+                    "containers": [
+                      {
+                        "name": "web",
+                        "image": "gcr.io/my-project/app@sha256:abababababababababababababababababababababababababababababababab"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluateGkePolicyResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/containeranalysis/v1/projects/{project}/notes": {
+      "post": {
+        "operationId": "projects.notes.create",
+        "summary": "Create a note",
+        "description": "Only the kind ATTESTATION.",
+        "tags": [
+          "Attestations (Container Analysis)"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/container-analysis/docs/reference/rest/v1/projects.notes/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "name": "noteId",
+            "in": "query",
+            "required": false,
+            "description": "Required.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Note"
+              },
+              "example": {
+                "attestation": {
+                  "hint": {
+                    "humanReadableName": "QA"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Note"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "projects.notes.list",
+        "summary": "List the notes",
+        "description": "Sorted by name.",
+        "tags": [
+          "Attestations (Container Analysis)"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/container-analysis/docs/reference/rest/v1/projects.notes/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "description": "For example kind=\"ATTESTATION\" AND resourceUrl=\"…\".",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListNotesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/containeranalysis/v1/projects/{project}/notes/{note}": {
+      "get": {
+        "operationId": "projects.notes.get",
+        "summary": "Get a note",
+        "description": "Returns the note.",
+        "tags": [
+          "Attestations (Container Analysis)"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/container-analysis/docs/reference/rest/v1/projects.notes/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/note"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Note"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "projects.notes.delete",
+        "summary": "Delete a note",
+        "description": "Its occurrences stay.",
+        "tags": [
+          "Attestations (Container Analysis)"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/container-analysis/docs/reference/rest/v1/projects.notes/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/note"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/containeranalysis/v1/projects/{project}/notes/{note}/occurrences": {
+      "get": {
+        "operationId": "projects.notes.occurrences.list",
+        "summary": "List the occurrences of a note",
+        "description": "Sorted by name.",
+        "tags": [
+          "Attestations (Container Analysis)"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/container-analysis/docs/reference/rest/v1/projects.notes.occurrences/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/note"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "description": "For example kind=\"ATTESTATION\" AND resourceUrl=\"…\".",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListOccurrencesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/containeranalysis/v1/projects/{project}/occurrences": {
+      "post": {
+        "operationId": "projects.occurrences.create",
+        "summary": "Create an attestation",
+        "description": "Stores it without verifying it.",
+        "tags": [
+          "Attestations (Container Analysis)"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/container-analysis/docs/reference/rest/v1/projects.occurrences/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Occurrence"
+              },
+              "example": {
+                "resourceUri": "https://gcr.io/my-project/app@sha256:abababababababababababababababababababababababababababababababab",
+                "noteName": "projects/tenkacloud-local/notes/qa",
+                "attestation": {
+                  "serializedPayload": "BASE64",
+                  "signatures": [
+                    {
+                      "publicKeyId": "ni:///sha-256;EwVxs8fNUAHq9FI2AMfh8WNIXVBuuTMeGtPH72U-I70",
+                      "signature": "BASE64"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Occurrence"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "projects.occurrences.list",
+        "summary": "List the occurrences",
+        "description": "Sorted by name.",
+        "tags": [
+          "Attestations (Container Analysis)"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/container-analysis/docs/reference/rest/v1/projects.occurrences/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "description": "For example kind=\"ATTESTATION\" AND resourceUrl=\"…\".",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListOccurrencesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/containeranalysis/v1/projects/{project}/occurrences/{occurrence}": {
+      "get": {
+        "operationId": "projects.occurrences.get",
+        "summary": "Get an occurrence",
+        "description": "Returns the attestation.",
+        "tags": [
+          "Attestations (Container Analysis)"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/container-analysis/docs/reference/rest/v1/projects.occurrences/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/occurrence"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Occurrence"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "projects.occurrences.delete",
+        "summary": "Delete an attestation",
+        "description": "The image no longer has it.",
+        "tags": [
+          "Attestations (Container Analysis)"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/container-analysis/docs/reference/rest/v1/projects.occurrences/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/occurrence"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/containeranalysis/v1/projects/{project}/occurrences/{occurrence}/notes": {
+      "get": {
+        "operationId": "projects.occurrences.getNotes",
+        "summary": "Get the note of an occurrence",
+        "description": "Returns the note.",
+        "tags": [
+          "Attestations (Container Analysis)"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/container-analysis/docs/reference/rest/v1/projects.occurrences/getNotes"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/occurrence"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Note"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "project": {
+        "name": "project",
+        "in": "path",
+        "required": true,
+        "description": "Configured local project ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "attestor": {
+        "name": "attestor",
+        "in": "path",
+        "required": true,
+        "description": "Attestor ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "policy": {
+        "name": "policy",
+        "in": "path",
+        "required": true,
+        "description": "Policy ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "note": {
+        "name": "note",
+        "in": "path",
+        "required": true,
+        "description": "Note ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "occurrence": {
+        "name": "occurrence",
+        "in": "path",
+        "required": true,
+        "description": "Occurrence ID.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "AdmissionRule": {
+        "type": "object",
+        "properties": {
+          "evaluationMode": {
+            "type": "string",
+            "description": "ALWAYS_ALLOW, REQUIRE_ATTESTATION or ALWAYS_DENY."
+          },
+          "requireAttestationsBy": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Attestors, for REQUIRE_ATTESTATION only."
+          },
+          "enforcementMode": {
+            "type": "string",
+            "description": "ENFORCED_BLOCK_AND_AUDIT_LOG or DRYRUN_AUDIT_LOG_ONLY."
+          }
+        },
+        "required": [
+          "evaluationMode",
+          "enforcementMode"
+        ]
+      },
+      "Policy": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "globalPolicyEvaluationMode": {
+            "type": "string",
+            "description": "ENABLE or DISABLE."
+          },
+          "admissionWhitelistPatterns": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Each has a namePattern."
+          },
+          "clusterAdmissionRules": {
+            "type": "object",
+            "description": "Admission rules by LOCATION.CLUSTER. Only one of these maps can have rules."
+          },
+          "kubernetesNamespaceAdmissionRules": {
+            "type": "object",
+            "description": "Admission rules by namespace."
+          },
+          "kubernetesServiceAccountAdmissionRules": {
+            "type": "object",
+            "description": "Admission rules by NAMESPACE:ACCOUNT."
+          },
+          "istioServiceIdentityAdmissionRules": {
+            "type": "object",
+            "description": "Admission rules by the identity of a service."
+          },
+          "defaultAdmissionRule": {
+            "$ref": "#/components/schemas/AdmissionRule"
+          },
+          "etag": {
+            "type": "string"
+          },
+          "updateTime": {
+            "type": "string",
+            "description": "Output only."
+          }
+        },
+        "required": [
+          "defaultAdmissionRule"
+        ]
+      },
+      "PkixPublicKey": {
+        "type": "object",
+        "properties": {
+          "publicKeyPem": {
+            "type": "string"
+          },
+          "signatureAlgorithm": {
+            "type": "string",
+            "description": "An algorithm for RSA or ECDSA, not ML_DSA_65."
+          },
+          "keyId": {
+            "type": "string",
+            "description": "A URI. Without it, one is made from the digest of the key."
+          }
+        },
+        "required": [
+          "publicKeyPem",
+          "signatureAlgorithm"
+        ]
+      },
+      "Attestor": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "userOwnedGrafeasNote": {
+            "type": "object",
+            "description": "noteReference and publicKeys, each with an id, a comment and a pkixPublicKey."
+          },
+          "etag": {
+            "type": "string"
+          },
+          "updateTime": {
+            "type": "string",
+            "description": "Output only."
+          }
+        },
+        "required": [
+          "userOwnedGrafeasNote"
+        ]
+      },
+      "ListAttestorsResponse": {
+        "type": "object",
+        "properties": {
+          "attestors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Attestor"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "AttestationOccurrence": {
+        "type": "object",
+        "properties": {
+          "serializedPayload": {
+            "type": "string",
+            "description": "The signed payload in base64."
+          },
+          "signatures": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Each has a publicKeyId and a signature in base64."
+          }
+        },
+        "required": [
+          "serializedPayload",
+          "signatures"
+        ]
+      },
+      "ValidateAttestationOccurrenceRequest": {
+        "type": "object",
+        "properties": {
+          "attestation": {
+            "$ref": "#/components/schemas/AttestationOccurrence"
+          },
+          "occurrenceNote": {
+            "type": "string"
+          },
+          "occurrenceResourceUri": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "attestation",
+          "occurrenceNote",
+          "occurrenceResourceUri"
+        ]
+      },
+      "ValidateAttestationOccurrenceResponse": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "VERIFIED or ATTESTATION_NOT_VERIFIABLE."
+          },
+          "denialReason": {
+            "type": "string"
+          }
+        }
+      },
+      "Check": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "imageAllowlist": {
+            "type": "object"
+          },
+          "alwaysDeny": {
+            "type": "boolean"
+          },
+          "simpleSigningAttestationCheck": {
+            "type": "object",
+            "properties": {
+              "containerAnalysisAttestationProjects": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "attestationAuthenticators": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "pkixPublicKeySet": {
+                      "$ref": "#/components/schemas/PkixPublicKeySet"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "trustedDirectoryCheck": {
+            "type": "object",
+            "description": "trustedDirPatterns."
+          }
+        }
+      },
+      "PkixPublicKeySet": {
+        "type": "object",
+        "properties": {
+          "pkixPublicKeys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PkixPublicKey"
+            }
+          }
+        },
+        "description": "The keys of an authenticator."
+      },
+      "CheckSet": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "object",
+            "description": "A kubernetesNamespace or a kubernetesServiceAccount. The last check set has none."
+          },
+          "imageAllowlist": {
+            "type": "object"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Check"
+            }
+          }
+        }
+      },
+      "GkePolicy": {
+        "type": "object",
+        "properties": {
+          "imageAllowlist": {
+            "type": "object",
+            "description": "allowPattern."
+          },
+          "checkSets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckSet"
+            }
+          }
+        }
+      },
+      "PlatformPolicy": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "gkePolicy": {
+            "$ref": "#/components/schemas/GkePolicy"
+          },
+          "etag": {
+            "type": "string"
+          },
+          "updateTime": {
+            "type": "string",
+            "description": "Output only."
+          }
+        },
+        "required": [
+          "gkePolicy"
+        ]
+      },
+      "ListPlatformPoliciesResponse": {
+        "type": "object",
+        "properties": {
+          "platformPolicies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformPolicy"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "EvaluateGkePolicyRequest": {
+        "type": "object",
+        "properties": {
+          "resource": {
+            "type": "object",
+            "description": "A Pod, a workload with a template of a Pod, or a List of them."
+          }
+        },
+        "required": [
+          "resource"
+        ]
+      },
+      "EvaluateGkePolicyResponse": {
+        "type": "object",
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "description": "CONFORMANT or NON_CONFORMANT."
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "The result of each Pod and of its images."
+          }
+        }
+      },
+      "Note": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "shortDescription": {
+            "type": "string"
+          },
+          "longDescription": {
+            "type": "string"
+          },
+          "relatedUrl": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "kind": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "attestation": {
+            "type": "object",
+            "description": "A hint with a humanReadableName."
+          },
+          "createTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "updateTime": {
+            "type": "string",
+            "description": "Output only."
+          }
+        },
+        "required": [
+          "attestation"
+        ]
+      },
+      "ListNotesResponse": {
+        "type": "object",
+        "properties": {
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Note"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "Occurrence": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "resourceUri": {
+            "type": "string",
+            "description": "The image with its digest."
+          },
+          "noteName": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "attestation": {
+            "$ref": "#/components/schemas/AttestationOccurrence"
+          },
+          "createTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "updateTime": {
+            "type": "string",
+            "description": "Output only."
+          }
+        },
+        "required": [
+          "resourceUri",
+          "noteName",
+          "attestation"
+        ]
+      },
+      "ListOccurrencesResponse": {
+        "type": "object",
+        "properties": {
+          "occurrences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Occurrence"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "Empty": {
+        "type": "object",
+        "properties": {}
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "details": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
