@@ -11,8 +11,8 @@ import SelectableTable from './selectable-table.jsx';
 import {deviceStatistics, listDevicesPage, nextPages, testDevice} from './iotwireless-devices.mjs';
 
 // Wireless devices from ListWirelessDevices, and for the selected device its
-// statistics and TestWirelessDevice. The simulator routes the documented
-// Hello uplink to the device's destination only; no IoT rule runs.
+// statistics and TestWirelessDevice, which hands the documented Hello uplink to
+// the AWS IoT rule or MQTT topic of the device's destination.
 export default function WirelessDevices({request, region, t}) {
   const [pages, setPages] = useState(['']);
   const [index, setIndex] = useState(0);
@@ -94,8 +94,8 @@ export default function WirelessDevices({request, region, t}) {
         {id: 'lastUplink', header: t('Last uplink', '最終アップリンク'), minWidth: 200, cell: d => d.lastUplink || '-'},
       ]}/>
     {selected && <Container header={<Header variant="h3"
-      description={t('Sends the documented Hello uplink to the device destination. The simulator has no AWS IoT rules engine and publishes no uplink to an MQTT topic, so no rule action runs.',
-        '公式に定義された Hello アップリンクをデバイスの送信先へ送ります。シミュレーターには AWS IoT ルールエンジンがなく、アップリンクを MQTT トピックにも発行しないため、ルールアクションは実行されません。')}
+      description={t('Sends the documented Hello uplink to the AWS IoT rule or MQTT topic of the device destination. The result says whether it was delivered.',
+        '公式に定義された Hello アップリンクを、デバイスの送信先の AWS IoT ルールまたは MQTT トピックへ送ります。届いたかどうかは結果に表示されます。')}
       actions={<Button loading={testing} disabled={testing} onClick={runTest}>{t('Send test uplink', 'テストアップリンクを送信')}</Button>}>
       <span className="catalog-key">{selected.id}</span></Header>}>
       <SpaceBetween size="s">
