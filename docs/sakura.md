@@ -1,14 +1,16 @@
-# Sakura Disk configuration metadata
+# Sakura IaaS configuration metadata
 
-Sakura is **disabled by default**. This optional provider implements five local
-IaaS API 1.1 Disk configuration operations. It does not allocate storage, create
-VMs, attach disks, boot an OS, provide SSH/block I/O, or report physical
-`Availability`. The local Scalar reference documents only these five Disk
-operations. The original local configuration console uses the same five native
-operations and configured owner. Neither the console nor this reference claims
+Sakura is **disabled by default**. This optional provider implements local IaaS
+API 1.1 configuration records: disks, servers, and the
+[network and shared resources](#network-and-shared-resources) beside them. It does
+not allocate storage, create VMs, boot an OS, move packets, provide SSH/block I/O,
+or report physical `Availability`. The local Scalar reference documents the five
+Disk operations and `GET /server`. The original local configuration console uses the
+Disk operations and configured owner. Neither the console nor this reference claims
 authenticated real Sakura console fidelity.
-Object Storage management and its separate S3-compatible API, Server, networking
-and AppRun are unsupported; AWS CreateBucket is not Sakura Object Storage.
+The same opt-in enables [Object Storage](sakura-object-storage.md) with its
+S3-compatible API and the configuration API of [AppRun](sakura-apprun.md). AWS
+CreateBucket is not Sakura Object Storage.
 
 ## Explicit startup
 
@@ -50,8 +52,9 @@ The mounted endpoint in this example is:
 | Delete | `DELETE /disk/{id}` | Remove the actual owned local row; retired numeric IDs are never reused |
 
 List parameters use a single JSON query object, raw or once URL-encoded, for
-example `?%7B%22From%22%3A0%2C%22Count%22%3A1%7D`. Form query strings and extra
-filters/sort are rejected. IDs and syntax are validated rather than normalized.
+example `?%7B%22From%22%3A0%2C%22Count%22%3A1%7D`. Form query strings are rejected.
+See [Search](#search) for `Filter`, `Sort`, `Include` and `Exclude`. IDs and syntax
+are validated rather than normalized.
 A minimal create body is:
 
 ```json
@@ -78,10 +81,9 @@ unchanged. Private generations and fixed ownership fields are not returned.
 Limits are100 active disks, exactly20480 logical MB, Plan ID4 and virtio only;
 local names are1–64 Unicode runes and descriptions0–512, without control
 characters. Requests are limited to64KiB and queries to8KiB. No huge backing file
-is created. Neutral empty Tags/Icon/KMS/placement markers do not implement those
-features; see the exact [community SDK no-icon subset](sakura-sdk-compatibility.md).
-Nonempty tags, real icons/KMS, disk copies, archives, resize and attachment remain
-unsupported.
+is created. Neutral empty KMS/placement markers do not implement those features; see
+the exact [community SDK no-icon subset](sakura-sdk-compatibility.md). KMS, disk
+copies, archives and resize remain unsupported.
 
 These are deliberate local deviations from the broader public API. The primary
 Disk reference includes other plans, optional source/copy and server-related
@@ -89,6 +91,85 @@ fields, Availability, and an update example containing Description null. This
 local slice requires Plan4/SizeMB20480 for empty metadata creation, rejects null
 descriptions, and omits physical/readiness fields. No live-cloud differential
 comparison is implied by using the same endpoint names.
+
+## Network and shared resources
+
+These records use the same mount, owner check, Basic marker, error envelope and
+database as disks and servers. The paths below follow
+`/_simulator/providers/sakura/cloud/zone/is1a/api/cloud/1.1`.
+
+| Resource | Paths beside list, create, read, update and delete | Local limit |
+|---|---|---|
+| `/switch` | `PUT /switch/{id}/to/bridge/{bridge}`, `DELETE /switch/{id}/to/bridge`, `GET /switch/{id}/server` | 20 |
+| `/interface` | `PUT /interface/{id}/to/switch/{switch}`, `PUT …/to/switch/shared`, `DELETE …/to/switch`, `PUT …/to/packetfilter/{filter}`, `DELETE …/to/packetfilter` | 1000, and 10 for each server |
+| `/packetfilter` | | 100, and 30 rules for each |
+| `/bridge` | | 4 |
+| `/note` | | 100, and 10000 characters for each |
+| `/icon` | `GET /icon/{id}?{"Size":"small"}` (`medium`, `large`) answers a PNG of 16, 32 or 64 pixels | 100, PNG or JPEG up to 1024 x 1024 pixels in a 64 KiB request, a JPEG with at most 20 scans |
+| `/sshkey` | | 200 |
+| `/disk` | `PUT /disk/{id}/to/server/{server}`, `DELETE /disk/{id}/to/server` | 3 disks for each server |
+| `/server` | `GET /server/{id}/interface`; `ConnectedSwitches` or `InterfaceNum` at creation; `WithDisk` at deletion | 100, with 2 CPUs and 4096 MB only |
+
+The limits for switches, bridges, SSH keys, interfaces and disks for each server,
+and rules are the documented quotas. The others are choices of the simulator. Tags
+(at most 10, of 1 to 64 characters) and an `Icon` work on servers, disks, switches
+and notes; an icon has tags too.
+
+**Nothing here moves a packet.** A switch, an interface and a packet filter are saved
+configuration. No filter rule is applied, a server never runs, and
+`UserIPAddress` is a note, as in the real service. Power, console, traffic and
+monitoring operations are refused. No global address is given to an interface on the
+shared segment: its `IPAddress` and `Subnet` are null.
+
+- An interface belongs to the server that it was created with. The API has no move:
+  `POST /interface` with `Server.ID` adds one, and `DELETE /interface/{id}` removes it.
+- Only the first interface of a server connects to the shared segment. A connected
+  interface must be disconnected before it is connected elsewhere (HTTP409).
+- A resource in use is not deleted (HTTP409): a switch with an interface or a
+  bridge, a packet filter on an interface, a bridge with a switch, an icon on any
+  resource, and a disk on a server. A bridge holds one switch, because this provider
+  has one zone.
+- An icon image is decoded when it is created. A damaged image is refused (HTTP400),
+  and only the three documented sizes are kept.
+- Deleting a server deletes its interfaces and disconnects its disks. `WithDisk`
+  also deletes the named disks, which must be connected to that server.
+- A packet filter update with an `OriginalExpressionHash` that is no longer current
+  is refused (HTTP409), so two editors cannot overwrite each other.
+- `ID`, `MACAddress`, the expression hash and the ID `100000000000` of the shared
+  segment are local values. The SDK disconnects an interface only when its switch has
+  an ID, so the shared segment has one. No ID or MAC address is used again after a
+  deletion.
+
+### Search
+
+Every list accepts `From`, `Count`, `Sort`, `Filter`, `Include` and `Exclude`. The query
+is one JSON object, sent literally or percent-encoded, also as a browser encodes it.
+Without `Count`, or with 0, a list answers all the rows. In `Filter`, all keys must
+match. A text matches a part of the value and spaces separate parts that must all match;
+an array matches any of its values exactly; `Tags.Name` with `[["a","b"]]` asks for both
+tags. The operators `<`, `<=`, `>` and `>=` after a key compare times and numbers.
+`Filter` and `Sort` accept the keys that the resource answers, such as `Name` or
+`Switch.Name`, but not `Index`; an unknown key at any level is HTTP400, never an empty result. The
+documented `ServerPlan.ID` is accepted but selects no server, because this provider
+gives its plan no ID. A search has at most 100 terms (HTTP400): the words and values in
+`Filter`, the keys in `Sort`, and the names and asterisks in `Include` and `Exclude`.
+This limit is a choice of the simulator. The local rows of the new resources also have
+the documented `Index`.
+
+### Not implemented
+
+Archives and ISO images need disk contents and an FTPS upload, which this provider
+does not have. Routers, global addresses, appliances, plan and zone lookup, tag
+lists, disk copies and edits, and SSH key generation are refused with an error, HTTP501
+for a documented resource that is missing here.
+
+References: [switch](https://manual.sakura.ad.jp/cloud-api/1.1/switch/),
+[interface and packet filter](https://manual.sakura.ad.jp/cloud-api/1.1/interface/),
+[bridge](https://manual.sakura.ad.jp/cloud-api/1.1/bridge/),
+[note](https://manual.sakura.ad.jp/cloud-api/1.1/note/),
+[icon](https://manual.sakura.ad.jp/cloud-api/1.1/icon/),
+[SSH key](https://manual.sakura.ad.jp/cloud-api/1.1/sshkey/) and
+[quotas](https://manual.sakura.ad.jp/cloud/payment/resource-limit.html).
 
 ## API reference examples
 
