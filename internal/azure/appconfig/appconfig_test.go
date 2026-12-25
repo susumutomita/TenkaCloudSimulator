@@ -188,6 +188,7 @@ func TestListsAreFilteredAndPaged(t *testing.T) {
 		"kv?tags=a=b*", "kv?tags=a=1&tags=b=1&tags=c=1&tags=d=1&tags=e=1&tags=f=1", "kv?key=a&key=b", "kv?after=x", "kv?snapshot=s&key=a", "labels?$select=key"} {
 		h.Want("GET /settings-1/"+strings.Replace(path, "?", api+"&", 1), "", 400, "invalid-argument")
 	}
+	h.Want("GET /settings-1/kv"+api+"&label="+strings.Repeat("a,", 9000), "", 400, "label is too long")
 	list := h.Want("GET /settings-1/kv"+api, "", 200)
 	datatest.Check(t, "same list", h.Call("GET /settings-1/kv"+api, "", "If-None-Match: "+list.Header().Get("ETag")), 304)
 
@@ -195,8 +196,9 @@ func TestListsAreFilteredAndPaged(t *testing.T) {
 		put(h, fmt.Sprintf("page-%03d", i)+api, "v")
 	}
 	for path, last := range map[string]string{"kv": `"key":"x*"`, "keys": `"name":"x*"`, "revisions": `"key":"app1/a"`} {
-		var page struct {
-			Next string `json:"@nextLink"`
+		var page, rest struct {
+			Items []json.RawMessage
+			Next  string `json:"@nextLink"`
 		}
 		w := h.Want("GET /settings-1/"+path+api, "", 200)
 		if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || page.Next == "" || !strings.Contains(w.Header().Get("Link"), page.Next) {
@@ -207,9 +209,9 @@ func TestListsAreFilteredAndPaged(t *testing.T) {
 			t.Fatal(path, "a client cannot go on from an unchanged page:", same.Header())
 		}
 		put(h, "between-"+path+api, "v") // a write does not repeat or leave out an item of the next page
-		h.Want("GET /settings-1"+page.Next, "", 200, last)
-		if next := h.Call("GET /settings-1"+page.Next, ""); strings.Contains(next.Body.String(), "nextLink") {
-			t.Fatal(path, "has a third page")
+		w = h.Want("GET /settings-1"+page.Next, "", 200, last)
+		if err := json.Unmarshal(w.Body.Bytes(), &rest); err != nil || rest.Next != "" || string(rest.Items[0]) == string(page.Items[len(page.Items)-1]) {
+			t.Fatal(path, "has a third page or repeats an item:", err, w.Body)
 		}
 	}
 	revisions := h.Call("GET /settings-1/revisions"+api, "", "Range: items=2-3")
@@ -236,7 +238,7 @@ func TestListsAreFilteredAndPaged(t *testing.T) {
 func TestHistory(t *testing.T) {
 	h := newHost(t)
 	put(h, "color"+api, "blue")
-	h.Now = h.Now.Add(time.Hour)
+	h.Now = h.Now.Add(time.Hour + time.Second/2) // a time without a fraction means the end of its second
 	put(h, "color"+api, "green")
 	h.Now = h.Now.Add(time.Hour)
 	h.Want("DELETE /settings-1/kv/color"+api, "", 200)

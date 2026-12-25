@@ -2,7 +2,7 @@
 
 Part of [#316](https://github.com/susumutomita/TenkaCloudSimulator/issues/316). Key vaults hold real secrets and software keys with versions, soft delete and purge protection. The keys sign and encrypt. Everything is kept across a restart with `--state`.
 
-**Use dummy values only. Secret values and private keys are stored without encryption** in the SQLite state file of the simulator. The simulator creates the file with mode `0600`, so that only the user that runs it can read it. It does not change the mode of a file that already exists. This is the same as for [Secrets Manager](secrets-manager.md) and [KMS](kms.md). There is no HSM, no envelope encryption and no secure erasure: whoever reads the file, or a copy of it, reads every value. Values and private keys are in no list, no error message and no log. Every response carries `X-Simulator-Encryption: none`.
+**Use dummy values only. Secret values and private keys are stored without encryption** in the SQLite state file of the simulator. The simulator creates the file with mode `0600`, so that only the user that runs it can read it. On Windows this mode has no effect. It does not change the mode of a file that already exists. This is the same as for [Secrets Manager](secrets-manager.md) and [KMS](kms.md). There is no HSM, no envelope encryption and no secure erasure: whoever reads the file, or a copy of it, reads every value. Values and private keys are in no list, no error message and no log. Every response carries `X-Simulator-Encryption: none`.
 
 ## Connect
 
