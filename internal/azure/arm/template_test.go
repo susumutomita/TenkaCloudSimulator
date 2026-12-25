@@ -299,3 +299,23 @@ func TestSecureValuesStayOutOfErrors(t *testing.T) {
 		t.Fatalf("stored secure values: %d %v", stored, err)
 	}
 }
+
+// Every change below a long name repeats that name in its path, so the answer
+// of what-if would be the product of both.
+func TestWhatIfBoundsLongPaths(t *testing.T) {
+	h := newHarness(t)
+	h.group("rg1")
+	template := func(value int) map[string]any {
+		members := []string{}
+		for i := 0; i < 1000; i++ {
+			members = append(members, fmt.Sprintf(`"m%d":%d`, i, value))
+		}
+		features := `{"` + strings.Repeat("n", 20000) + `":{` + strings.Join(members, ",") + `},"plain":{"a":` + fmt.Sprint(value) + `}}`
+		return templateBody(t, small(`{"type":"Microsoft.OperationalInsights/workspaces","apiVersion":"2025-07-01","name":"work","location":"eastus","properties":{"sku":{"name":"PerGB2018"},"features":`+features+`}}`, ""), nil)
+	}
+	expect(t, h.do("PUT", deploymentPath("d")+deploymentAPI, template(1)), 201, "")
+	got := expect(t, h.do("POST", deploymentPath("d")+"/whatIf"+deploymentAPI, template(2)), 200, "")
+	if len(got.raw) > 1<<20 || !strings.Contains(got.raw, `"propertyChangeType":"Modify"`) {
+		t.Fatalf("%d bytes: %.300s", len(got.raw), got.raw)
+	}
+}

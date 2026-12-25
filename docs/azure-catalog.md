@@ -129,9 +129,10 @@ back, so they report what the deployment would report. Bodies that use
 the database, and see only the resources that the deployment writes before them.
 Validate and what-if do not evaluate outputs that use `reference()`, so a mistake
 in such an output appears only in the deployment. What-if returns `Create`,
-`Modify`, `NoChange`, `Ignore` and property changes. `validationLevel` `Template`
-makes validate skip this step; the member is accepted and has no effect anywhere
-else.
+`Modify`, `NoChange`, `Ignore` and property changes. When the changes are too many
+or the names above them too long, it reports the change of the object that holds
+them. `validationLevel` `Template` makes validate skip this step; the member is
+accepted and has no effect anywhere else.
 
 **Failure.** As in Azure, there is no rollback. When a resource fails, the
 resources written before it stay, those that depend on it are not attempted, the

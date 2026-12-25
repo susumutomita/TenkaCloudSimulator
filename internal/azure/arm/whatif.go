@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/expression"
 )
 
 // whatIf predicts the changes of a deployment by rehearsing it, so the
@@ -23,6 +25,7 @@ func whatIf(q *request) (int, any, error) {
 	if details := failures(outcomes); len(details) > 0 {
 		return 0, nil, d.refused(details...)
 	}
+	d.budget = expression.NewBudget(d.ctx, evaluationTime, templateSteps, templateText)
 	full := !strings.EqualFold(text(q.body, "properties.whatIfSettings.resultFormat"), "ResourceIdOnly")
 	changes := []any{}
 	named := map[string]bool{}
@@ -76,7 +79,7 @@ func (d *deployment) change(o outcome) map[string]any {
 	before := p.payload(o.before)
 	out["before"] = before
 	out["changeType"] = "NoChange"
-	if delta := differences(before, after, ""); len(delta) > 0 {
+	if delta := d.differences(before, after, ""); len(delta) > 0 {
 		out["changeType"], out["delta"] = "Modify", delta
 	}
 	return out
@@ -157,7 +160,7 @@ func unresolved(value, planned any) any {
 }
 
 // differences lists the property changes from before to after.
-func differences(before, after map[string]any, at string) []any {
+func (d *deployment) differences(before, after map[string]any, at string) []any {
 	names := sortedKeys(before)
 	for name := range after {
 		if _, ok := before[name]; !ok {
@@ -176,31 +179,38 @@ func differences(before, after map[string]any, at string) []any {
 		case !has:
 			out = append(out, map[string]any{"path": path, "propertyChangeType": "Delete", "before": old})
 		default:
-			out = append(out, compared(path, old, value)...)
+			out = append(out, d.compared(path, old, value)...)
 		}
 	}
 	return out
 }
 
-func compared(path string, old, value any) []any {
+// itemize pays for reporting the members of an object or array one by one,
+// each with the path above it. Without the means, the caller reports the
+// change of the whole value, so long names cannot multiply the answer.
+func (d *deployment) itemize(members int, path string) bool {
+	return d.budget.Step(members) == nil && d.budget.Grow(members*len(path)) == nil
+}
+
+func (d *deployment) compared(path string, old, value any) []any {
 	if reflect.DeepEqual(old, value) {
 		return nil
 	}
 	if x, ok := old.(map[string]any); ok {
-		if y, ok := value.(map[string]any); ok {
-			return differences(x, y, path)
+		if y, ok := value.(map[string]any); ok && d.itemize(len(x)+len(y), path) {
+			return d.differences(x, y, path)
 		}
 	}
 	if x, ok := old.([]any); ok {
-		if y, ok := value.([]any); ok {
-			return []any{map[string]any{"path": path, "propertyChangeType": "Array", "children": elements(x, y)}}
+		if y, ok := value.([]any); ok && d.itemize(len(x)+len(y), "") {
+			return []any{map[string]any{"path": path, "propertyChangeType": "Array", "children": d.elements(x, y)}}
 		}
 	}
 	return []any{map[string]any{"path": path, "propertyChangeType": "Modify", "before": old, "after": value}}
 }
 
 // elements compares arrays by position; the path of a child is its index.
-func elements(old, value []any) []any {
+func (d *deployment) elements(old, value []any) []any {
 	out := []any{}
 	for i := 0; i < max(len(old), len(value)); i++ {
 		path := strconv.Itoa(i)
@@ -210,7 +220,7 @@ func elements(old, value []any) []any {
 		case i >= len(value):
 			out = append(out, map[string]any{"path": path, "propertyChangeType": "Delete", "before": old[i]})
 		default:
-			children := compared("", old[i], value[i])
+			children := d.compared("", old[i], value[i])
 			if len(children) == 0 {
 				continue
 			}
