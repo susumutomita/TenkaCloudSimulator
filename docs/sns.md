@@ -78,7 +78,10 @@ The three values accept either a string or a singleton string list. Action
 names are ASCII case-insensitive. Optional document `Id` and statement `Sid`
 contain 1–128 bytes of printable UTF-8. Statement identifiers must be unique.
 An explicit `Deny` overrides any `Allow`. The local size limit is 8192 bytes
-per document. Other principals, actions, resources, conditions and wildcard
+per document. The only accepted `Condition` is
+`{"StringEqualsIfExists":{"AWS:SourceAccount":"<account>"}}`, which the
+[Incident Manager guide](https://docs.aws.amazon.com/incident-manager/latest/userguide/chat.html)
+uses: the statement applies when the account is the one of the topic. Other principals, actions, resources, conditions and wildcard
 values return `InvalidParameter`. The simulator checks ordinary callers and
 SQS queue access through their existing IAM policies.
 

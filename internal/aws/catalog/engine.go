@@ -2180,9 +2180,10 @@ func (b *binding) status(code, kind string) int {
 // its denial status from status too, so the two cannot differ.
 func accessDeniedIsBadRequest(model string) bool {
 	switch model {
-	// The IAM Identity Center and Amazon Rekognition API references document
-	// AccessDeniedException as HTTP 400 in the Errors section of every operation.
-	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, smsModel, gaModel, odbModel, "workspaces", "kendra", fraudService, "keyspaces", fwModel, ssoModel, rekModel:
+	// The IAM Identity Center, Amazon Rekognition and Incident Manager Contacts
+	// API references document AccessDeniedException as HTTP 400 in the Errors
+	// section of every operation.
+	case "service-quotas", "organizations", "lightsail", pcModel, "license-manager", arcClusterModel, smsModel, gaModel, odbModel, "workspaces", "kendra", fraudService, "keyspaces", fwModel, ssoModel, rekModel, contactsModel:
 		return true
 	}
 	return false

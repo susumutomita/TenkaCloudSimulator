@@ -32,9 +32,13 @@ const (
 	contactsMaxContacts = 1000
 	contactsMaxStages   = 10
 	contactsMaxTargets  = 10 // contact channels per plan stage
-	// Limits of the simulator.
-	contactsMaxChannels    = 20 // of one contact
-	contactsMaxEngagements = 200
+	// Limits of the simulator. The pages of an engagement are counted when it
+	// starts, those of later stages included, because their creation at the
+	// stage time cannot be refused any more.
+	contactsMaxChannels    = 20   // of one contact
+	contactsMaxSteps       = 100  // pages of one engagement: as many as the quotas give one contact
+	contactsMaxEngagements = 200  // per Region
+	contactsMaxPages       = 2000 // per Region, made or still to come
 
 	// Private document members, dropped by the projection onto official shapes.
 	contactsCode     = "simulatorCode"
@@ -94,11 +98,11 @@ var incidentContacts = &Service{
 	Bounds: []string{
 		"No text message, voice call or email is sent, and no result says so: a page has no SentTime and no SENT receipt, and RetryIntervalInMinutes is stored without an effect because no send can fail. Activation codes and pages with their accept codes are kept for the team operator at GET /_simulator/v1/incident-manager/sink/<region>/messages, the only place that shows a code. A DELIVERED or READ receipt, with DeliveryTime or ReadTime, exists only after AcceptPage.",
 		"Contacts of the types PERSONAL and ESCALATION. The type ONCALL_SCHEDULE, RotationIds and every rotation operation are refused, as are contact policies (PutContactPolicy, GetContactPolicy), which share contacts between accounts. CreateContact needs the replication set of Incident Manager and answers ValidationException without one; DeleteReplicationSet deletes the contacts, channels, engagements and pages of every Region with the other Incident Manager data.",
-		"A plan has at most 10 stages with at most 10 contact channels each (AWS quotas). A stage of a PERSONAL contact names existing channels of that contact, a stage of an escalation plan names existing PERSONAL contacts of the Region, and a stage of 0 minutes needs a target. The caller needs ssm-contacts:AssociateContact on every contact that an escalation plan names. The simulator keeps at most 20 channels per contact.",
-		"A channel is engaged only while it is ACTIVATED. CreateContactChannel makes a six-digit activation code unless DeferActivation is true, SendActivationCode replaces it, ActivateContactChannel takes it once, and a changed DeliveryAddress needs a new activation. A phone number is + and 8 to 15 digits, and an email address has one @.",
+		"A plan has at most 10 stages with at most 10 contact channels each (AWS quotas). A stage of a PERSONAL contact names existing channels of that contact, a stage of an escalation plan names existing PERSONAL contacts of the Region, and a stage of 0 minutes needs a target; a target that a stage names twice is engaged once. The simulator refuses a plan that engages more than 100 channels in all its stages, those of its contacts included, when it is stored and when it starts. The caller needs ssm-contacts:AssociateContact on every contact that an escalation plan names. The simulator keeps at most 20 channels per contact.",
+		"A channel is engaged only while it is ACTIVATED. CreateContactChannel makes a six-digit activation code unless DeferActivation is true, SendActivationCode replaces it, ActivateContactChannel takes it once and does not limit wrong attempts, and a changed DeliveryAddress needs a new activation. A phone number is + and 8 to 15 digits, and an email address has one @.",
 		"StartEngagement copies the plans of the contact, or of the escalation plan and its contacts, and pages each channel at the start of its stage on the engine clock: a later change of a plan does not alter a running engagement, while a channel that is deleted or not activated at that time, or a contact deleted before the start, is passed over. StopTime is the end of the last stage, or the time of StopEngagement, or of the acknowledgement that ends the engagement.",
 		"AcceptPage with READ ends the stages of that contact; when the escalation plan marks the contact as essential, no later stage of the plan begins, and contacts engaged before go on with their own plans. AcceptCodeValidation defaults to ENFORCE here, since the documentation names no default: a wrong code answers ValidationException. A second AcceptPage of the same type changes nothing.",
-		"The simulator keeps 200 engagements per Region: a new one replaces the oldest that has ended, together with its pages, and is refused with ValidationException when none has ended. Lists hold 100 items per page by default, engagements and pages newest first; ListEngagements compares TimeRangeValue with the start time.",
+		"The simulator keeps 200 engagements and 2,000 pages, made or still to come, per Region: a new engagement replaces the oldest that have ended, together with their pages, and is refused with ValidationException when too few have ended. DeleteContact also deletes the ended engagements of the contact. Pages that are due are created even when the metadata budget is exhausted, so stopping and deleting always work. Lists hold 100 items per page by default, engagements and pages newest first; ListEngagements compares TimeRangeValue with the start time.",
 	},
 }
 
@@ -134,14 +138,25 @@ type contactsTarget struct {
 func contactsTargets(stage map[string]any) []contactsTarget {
 	list, _ := stage["Targets"].([]any)
 	out := make([]contactsTarget, 0, len(list))
+	seen := map[string]int{}
 	for _, item := range list {
+		var next contactsTarget
 		target, _ := item.(map[string]any)
 		if info, ok := target["ContactTargetInfo"].(map[string]any); ok {
 			essential, _ := info["IsEssential"].(bool)
-			out = append(out, contactsTarget{dataText(info["ContactId"]), true, essential})
+			next = contactsTarget{dataText(info["ContactId"]), true, essential}
 		} else if info, ok := target["ChannelTargetInfo"].(map[string]any); ok {
-			out = append(out, contactsTarget{arn: dataText(info["ContactChannelId"])})
+			next = contactsTarget{arn: dataText(info["ContactChannelId"])}
+		} else {
+			continue
 		}
+		// A stage engages a target once, however often it names it.
+		if at, again := seen[next.arn]; again {
+			out[at].essential = out[at].essential || next.essential
+			continue
+		}
+		seen[next.arn] = len(out)
+		out = append(out, next)
 	}
 	return out
 }
@@ -230,7 +245,8 @@ func contactsCheckPlan(db querier, r row) error {
 			}
 		}
 	}
-	return nil
+	_, err := contactsPlanned(db, r, 0)
+	return err
 }
 
 func contactsPrefixed(input, document map[string]any) bool {
@@ -244,8 +260,28 @@ func contactsTaggable(input map[string]any) error {
 	return nil
 }
 
+// contactsDelete also deletes the ended engagements of the contact: no other
+// operation gives their room back.
 func contactsDelete(q *request) (map[string]any, error) {
 	return q.contactsChange(contactsKind, "ContactId", func(tx *sql.Tx, r row) error {
+		held, err := list(tx, contactsModel, q.region, contactsEngagement, "")
+		if err != nil {
+			return err
+		}
+		for _, engagement := range held {
+			if engagement.Document["ContactArn"] != r.ARN {
+				continue
+			}
+			state, err := contactsLoad(engagement)
+			if err != nil {
+				return err
+			}
+			if state.over(engagement, q.now()) {
+				if err := contactsDrop(tx, engagement); err != nil {
+					return err
+				}
+			}
+		}
 		if err := deleteChildren(tx, contactsModel, q.region, r.ID, []string{contactsChannel}); err != nil {
 			return err
 		}
@@ -390,6 +426,19 @@ func (s contactsState) end() int64 {
 	return end
 }
 
+// pages counts what an engagement may still have to page.
+func (s contactsState) pages() int {
+	n := 0
+	for _, track := range s.Tracks {
+		n += len(track.Steps)
+	}
+	return n
+}
+
+func (s contactsState) over(r row, now time.Time) bool {
+	return r.Document["StopTime"] != nil || s.end() <= now.UnixMilli()
+}
+
 func contactsLoad(r row) (contactsState, error) {
 	var state contactsState
 	if err := json.Unmarshal([]byte(dataText(r.Document[contactsProgress])), &state); err != nil {
@@ -440,12 +489,14 @@ func contactsPlanTrack(contact row, stage int, essential bool, start int64) cont
 	return track
 }
 
-// contactsPlanned lays out all stages of an engagement that starts now.
+// contactsPlanned lays out all stages of an engagement that starts now. It
+// refuses a plan with more pages than one engagement may have, when the plan is
+// stored and again at the start: the plans of its contacts may have grown.
 func contactsPlanned(db querier, contact row, now int64) (contactsState, error) {
 	if contact.Document["Type"] != "ESCALATION" {
 		return contactsState{End: now, Tracks: []contactsTrack{contactsPlanTrack(contact, -1, false, now)}}, nil
 	}
-	state := contactsState{End: now}
+	state, size := contactsState{End: now}, 0
 	for i, stage := range contactsStages(contact.Document) {
 		for _, target := range contactsTargets(stage) {
 			person, err := findARN(db, contactsModel, target.arn)
@@ -455,7 +506,11 @@ func contactsPlanned(db querier, contact row, now int64) (contactsState, error) 
 			if err != nil {
 				return state, err
 			}
-			state.Tracks = append(state.Tracks, contactsPlanTrack(person, i, target.essential, state.End))
+			track := contactsPlanTrack(person, i, target.essential, state.End)
+			if size += max(1, len(track.Steps)); size > contactsMaxSteps {
+				return state, Failure("ValidationException", fmt.Sprintf("The simulator engages at most %d contact channels in all stages of one plan, those of its contacts included.", contactsMaxSteps))
+			}
+			state.Tracks = append(state.Tracks, track)
 		}
 		state.End += contactsMinutes(stage)
 	}
@@ -469,7 +524,7 @@ func (e *Engine) contactsEngage(tx *sql.Tx, contact row, document map[string]any
 	if err != nil {
 		return "", err
 	}
-	if err := contactsMakeRoom(tx, contact.Region, now); err != nil {
+	if err := contactsMakeRoom(tx, contact.Region, state.pages(), now); err != nil {
 		return "", err
 	}
 	id := newID("uuid", "")
@@ -482,33 +537,59 @@ func (e *Engine) contactsEngage(tx *sql.Tx, contact row, document map[string]any
 	if err := e.contactsRun(tx, &r, state, now); err != nil {
 		return "", err
 	}
-	return r.ARN, insertRow(tx, r)
+	if err := insertUnchecked(tx, r); err != nil {
+		return "", err
+	}
+	return r.ARN, withinBudget(tx) // Once for the engagement and all its pages.
 }
 
-// contactsMakeRoom deletes the oldest ended engagement when the Region is full.
-func contactsMakeRoom(tx *sql.Tx, region string, now time.Time) error {
-	rows, err := list(tx, contactsModel, region, contactsEngagement, "")
-	if err != nil || len(rows) < contactsMaxEngagements {
+func contactsDrop(tx *sql.Tx, engagement row) error {
+	if err := deleteChildren(tx, contactsModel, engagement.Region, engagement.ID, []string{contactsPage}); err != nil {
 		return err
 	}
-	for _, r := range rows {
-		state, err := contactsLoad(r)
+	return deleteRow(tx, engagement)
+}
+
+// contactsMakeRoom deletes the oldest ended engagements until the Region has
+// room for a new one with its pages.
+func contactsMakeRoom(tx *sql.Tx, region string, pages int, now time.Time) error {
+	rows, err := list(tx, contactsModel, region, contactsEngagement, "")
+	if err != nil {
+		return err
+	}
+	states, sizes := make([]contactsState, len(rows)), make([]int, len(rows))
+	for i, r := range rows {
+		if states[i], err = contactsLoad(r); err != nil {
+			return err
+		}
+		made, err := countKind(tx, contactsModel, region, contactsPage, r.ID)
 		if err != nil {
 			return err
 		}
-		if r.Document["StopTime"] != nil || state.end() <= now.UnixMilli() {
-			if err := deleteChildren(tx, contactsModel, region, r.ID, []string{contactsPage}); err != nil {
+		sizes[i] = made + states[i].pages()
+		pages += sizes[i]
+	}
+	held := len(rows)
+	full := func() bool { return held >= contactsMaxEngagements || pages > contactsMaxPages }
+	for i := 0; i < len(rows) && full(); i++ {
+		if states[i].over(rows[i], now) {
+			if err := contactsDrop(tx, rows[i]); err != nil {
 				return err
 			}
-			return deleteRow(tx, r)
+			held, pages = held-1, pages-sizes[i]
 		}
 	}
-	return Failure("ValidationException", fmt.Sprintf("The simulator keeps %d engagements per Region and none has ended; stop one first.", contactsMaxEngagements))
+	if full() {
+		return Failure("ValidationException", fmt.Sprintf("The simulator keeps %d engagements with %d pages per Region, and too few of them have ended; stop one first.", contactsMaxEngagements, contactsMaxPages))
+	}
+	return nil
 }
 
 // contactsSettle creates every page of a Region that is due until now. An
 // operation that reads pages or changes what decides them runs it first, so the
-// result is the same as if the pages had been created at their time.
+// result is the same as if the pages had been created at their time. It leaves
+// the budget alone: contactsMakeRoom has limited these pages, and a refusal here
+// would also stop the operations that give room back.
 func (e *Engine) contactsSettle(tx *sql.Tx, region string, now time.Time) error {
 	rows, err := listWhere(tx, contactsIsDue, contactsModel, region, contactsEngagement, now.UnixMilli())
 	if err != nil {
@@ -522,7 +603,7 @@ func (e *Engine) contactsSettle(tx *sql.Tx, region string, now time.Time) error 
 		if err := e.contactsRun(tx, &r, state, now); err != nil {
 			return err
 		}
-		if err := updateRow(tx, r); err != nil {
+		if err := updateUnchecked(tx, r); err != nil {
 			return err
 		}
 	}
@@ -531,7 +612,8 @@ func (e *Engine) contactsSettle(tx *sql.Tx, region string, now time.Time) error 
 
 const contactsIsDue = "service=? AND region=? AND kind=? AND json_extract(document,'$." + contactsDue + "')<=?"
 
-// contactsRun creates the pages of one engagement that are due and keeps the rest.
+// contactsRun creates the pages of one engagement that are due and keeps the
+// rest. The caller answers for the budget.
 func (e *Engine) contactsRun(tx *sql.Tx, engagement *row, state contactsState, now time.Time) error {
 	type page struct {
 		contactsStep
@@ -567,7 +649,7 @@ func (e *Engine) contactsRun(tx *sql.Tx, engagement *row, state contactsState, n
 		if r.Seq, err = nextSeq(tx); err != nil {
 			return err
 		}
-		if err := insertRow(tx, r); err != nil {
+		if err := insertUnchecked(tx, r); err != nil {
 			return err
 		}
 	}
@@ -628,7 +710,7 @@ func contactsStop(q *request) (map[string]any, error) {
 		if err := contactsSave(&r, contactsState{End: q.now().UnixMilli()}, q.now().UnixMilli()); err != nil {
 			return err
 		}
-		return updateRow(tx, r)
+		return updateUnchecked(tx, r) // It drops the remaining stages, so it must work without room.
 	})
 }
 
@@ -743,36 +825,72 @@ func contactsListEngagements(q *request) (map[string]any, error) {
 	window, _ := q.input["TimeRangeValue"].(map[string]any)
 	from, hasFrom := window["StartTime"].(time.Time)
 	to, hasTo := window["EndTime"].(time.Time)
-	items := []any{}
-	for _, r := range slices.Backward(rows) {
+	incident, filtered := q.input["IncidentId"]
+	matched := []row{}
+	for _, r := range rows {
 		started, err := time.Parse(time.RFC3339Nano, dataText(r.Document["StartTime"]))
 		if err != nil {
 			return nil, err
 		}
-		incident, filtered := q.input["IncidentId"]
-		if filtered && incident != r.Document["IncidentId"] || hasFrom && started.Before(from) || hasTo && started.After(to) {
+		if !(filtered && incident != r.Document["IncidentId"] || hasFrom && started.Before(from) || hasTo && started.After(to)) {
+			matched = append(matched, r)
+		}
+	}
+	return q.contactsNewest(matched, "Engagements", func(r row) (any, error) {
+		r, err := q.contactsEnded(r)
+		return q.incidentsEncode("Engagement", r.Document), err
+	})
+}
+
+// contactsNewest answers one page of rows that are in the order of their
+// creation, newest first. The token names the last row shown, so an engagement
+// that begins between two requests moves nothing.
+func (q *request) contactsNewest(rows []row, member string, view func(row) (any, error)) (map[string]any, error) {
+	inputToken, outputToken, limitKey := q.pagination()
+	scope := fingerprint(q.input, inputToken, limitKey)
+	before := int64(math.MaxInt64)
+	if text := dataText(q.input[inputToken]); text != "" {
+		last, ok := pageAfter(text, q.op.Name, q.region, scope)
+		if !ok {
+			return nil, &fault{kind: "token", message: "Invalid pagination token for this request."}
+		}
+		before = last
+	}
+	limit := 100
+	if n, ok := q.input[limitKey].(int64); ok && n > 0 {
+		limit = int(n)
+	}
+	out, items, last := map[string]any{}, []any{}, int64(0)
+	for _, r := range slices.Backward(rows) {
+		if r.Seq >= before {
 			continue
 		}
-		if r, err = q.contactsEnded(r); err != nil {
+		if len(items) == limit {
+			out[outputToken] = pageToken(q.op.Name, q.region, scope, last)
+			break
+		}
+		item, err := view(r)
+		if err != nil {
 			return nil, err
 		}
-		items = append(items, q.incidentsEncode("Engagement", r.Document))
+		items, last = append(items, item), r.Seq
 	}
-	return q.incidentsPaged(items, "Engagements")
+	out[member] = items
+	return out, nil
 }
 
 // contactsPageView adds what a page shares with its engagement.
-func (q *request) contactsPageView(shape string, r row) (any, error) {
-	engagement, err := findBy(q.e.store.db, contactsModel, q.region, contactsEngagement, "", r.Parent, "id")
-	if err != nil {
-		return nil, err
-	}
+func (q *request) contactsPageView(shape string, page, engagement row) any {
 	for _, member := range []string{"Sender", "Subject", "Content", "PublicSubject", "PublicContent", "IncidentId"} {
 		if value, ok := engagement.Document[member]; ok {
-			r.Document[member] = value
+			page.Document[member] = value
 		}
 	}
-	return q.incidentsEncode(shape, r.Document), nil
+	return q.incidentsEncode(shape, page.Document)
+}
+
+func (q *request) contactsEngagementOf(page row) (row, error) {
+	return findBy(q.e.store.db, contactsModel, q.region, contactsEngagement, "", page.Parent, "id")
 }
 
 func contactsDescribePage(q *request) (map[string]any, error) {
@@ -780,11 +898,11 @@ func contactsDescribePage(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	view, err := q.contactsPageView(q.official.Output, r)
+	engagement, err := q.contactsEngagementOf(r)
 	if err != nil {
 		return nil, err
 	}
-	return view.(map[string]any), nil
+	return q.contactsPageView(q.official.Output, r, engagement).(map[string]any), nil
 }
 
 func (q *request) contactsPageRow() (row, error) {
@@ -811,18 +929,18 @@ func contactsListPages(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	items := []any{}
-	for _, r := range slices.Backward(rows) {
-		if r.Document["ContactArn"] != arn && r.Document["EngagementArn"] != arn {
-			continue
+	rows = slices.DeleteFunc(rows, func(r row) bool { return r.Document["ContactArn"] != arn && r.Document["EngagementArn"] != arn })
+	engagements := map[string]row{}
+	return q.contactsNewest(rows, "Pages", func(r row) (any, error) {
+		engagement, read := engagements[r.Parent]
+		if !read {
+			if engagement, err = q.contactsEngagementOf(r); err != nil {
+				return nil, err
+			}
+			engagements[r.Parent] = engagement
 		}
-		view, err := q.contactsPageView("Page", r)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, view)
-	}
-	return q.incidentsPaged(items, "Pages")
+		return q.contactsPageView("Page", r, engagement), nil
+	})
 }
 
 func contactsListReceipts(q *request) (map[string]any, error) {
@@ -848,7 +966,7 @@ func contactsListResolutions(q *request) (map[string]any, error) {
 	person := map[string]any{"ContactArn": r.Document["ContactArn"], "Type": "PERSONAL"}
 	items := []any{person}
 	if stage, _ := Number(r.Document[contactsStage]); stage >= 0 {
-		engagement, err := findBy(q.e.store.db, contactsModel, q.region, contactsEngagement, "", r.Parent, "id")
+		engagement, err := q.contactsEngagementOf(r)
 		if err != nil {
 			return nil, err
 		}

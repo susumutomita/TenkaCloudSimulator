@@ -50,6 +50,26 @@ func snsPolicyID(object map[string]any, field string) (string, bool) {
 	return s, ok && len(s) > 0 && len(s) <= 128 && strings.IndexFunc(s, func(r rune) bool { return !unicode.IsPrint(r) }) < 0
 }
 
+// snsPolicyApplies evaluates the one condition of a statement that this subset
+// accepts: the one of the Incident Manager user guide for a chat channel topic.
+// Every local publisher acts for the account that owns the topic.
+func snsPolicyApplies(statement map[string]any, arn string) (applies, ok bool) {
+	value, present := statement["Condition"]
+	if !present {
+		return true, true
+	}
+	condition, _ := value.(map[string]any)
+	operands, _ := condition["StringEqualsIfExists"].(map[string]any)
+	if len(condition) != 1 || len(operands) != 1 {
+		return false, false
+	}
+	for key, value := range operands {
+		account := snsPolicyString(value)
+		return account == strings.Split(arn, ":")[4], account != "" && strings.EqualFold(key, "aws:SourceAccount")
+	}
+	return false, false
+}
+
 func snsPolicyDecision(policy, arn string) (bool, error) {
 	return snsPolicyAllows(policy, arn, snsNotificationService)
 }
@@ -86,7 +106,11 @@ func snsPolicyAllows(policy, arn, publisher string) (bool, error) {
 	allowed, denied := false, false
 	for _, value := range statements {
 		st, ok := value.(map[string]any)
-		if !ok || !snsPolicyFields(st, "Sid", "Effect", "Principal", "Action", "Resource") {
+		if !ok || !snsPolicyFields(st, "Sid", "Effect", "Principal", "Action", "Resource", "Condition") {
+			return false, invalid
+		}
+		applies, ok := snsPolicyApplies(st, arn)
+		if !ok {
 			return false, invalid
 		}
 		sid, ok := snsPolicyID(st, "Sid")
@@ -103,9 +127,9 @@ func snsPolicyAllows(policy, arn, publisher string) (bool, error) {
 		}
 		switch st["Effect"] {
 		case "Allow":
-			allowed = allowed || service == publisher
+			allowed = allowed || applies && service == publisher
 		case "Deny":
-			denied = denied || service == publisher
+			denied = denied || applies && service == publisher
 		default:
 			return false, invalid
 		}

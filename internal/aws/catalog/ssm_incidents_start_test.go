@@ -21,7 +21,7 @@ func incOpen(h *harness) []map[string]any {
 	return out
 }
 
-func TestIncidentStartEngagesTheContactsOfThePlanOrStartsNothing(t *testing.T) {
+func TestIncidentStartEngagesTheContactsOfThePlanOrTellsWhoWasNot(t *testing.T) {
 	h := incHarness(t)
 	incSet(t, h, "us-east-1")
 	contact, _ := h.person("oncall")
@@ -44,9 +44,10 @@ func TestIncidentStartEngagesTheContactsOfThePlanOrStartsNothing(t *testing.T) {
 	}
 	expect(t, incPost(h, "deleteTimelineEvent", map[string]any{"incidentRecordArn": incident, "eventId": events[1].(map[string]any)["eventId"]}), 400, "ValidationException")
 	h.contactOK("DeleteContact", map[string]any{"ContactId": contact})
-	expect(t, incPost(h, "startIncident", map[string]any{"responsePlanArn": plan}), 404, "ResourceNotFoundException")
-	if len(incOpen(h)) != 1 {
-		t.Fatal("an incident without its contact was stored")
+	alone := incStart(t, h, plan, nil)
+	events = incPost(h, "listTimelineEvents", map[string]any{"incidentRecordArn": alone, "sortOrder": "ASCENDING"}).body["eventSummaries"].([]any)
+	if len(events) != 3 || events[2].(map[string]any)["eventType"] != incidentsNotEngaged {
+		t.Fatalf("the timeline must tell that nobody was engaged: %v", events)
 	}
 }
 
@@ -75,10 +76,10 @@ func TestIncidentUpdatesArePublishedAndRefusalsAreKept(t *testing.T) {
 	}
 }
 
-func TestIncidentAlarmsStartOneIncidentAndKeepWhatWasRefused(t *testing.T) {
+func TestIncidentAlarmsStartOneIncidentOfEachPlanAndKeepWhatWasRefused(t *testing.T) {
 	h := incHarness(t)
-	plan := incPlan(t, h, "alarmed", nil)
-	alarm := func() {
+	plan, other := incPlan(t, h, "alarmed", nil), incPlan(t, h, "also", nil)
+	perform := func(plan string) {
 		t.Helper()
 		tx, err := h.db.Begin()
 		if err != nil {
@@ -92,6 +93,7 @@ func TestIncidentAlarmsStartOneIncidentAndKeepWhatWasRefused(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	alarm := func() { t.Helper(); perform(plan) }
 	alarm() // Refused: there is no replication set.
 	incSet(t, h, "us-east-1")
 	alarm()
@@ -113,6 +115,18 @@ func TestIncidentAlarmsStartOneIncidentAndKeepWhatWasRefused(t *testing.T) {
 	alarm()
 	if got := incOpen(h); len(got) != 2 {
 		t.Fatalf("a resolved incident absorbed the alarm: %v", got)
+	}
+	perform(other)
+	if got := incOpen(h); len(got) != 3 {
+		t.Fatalf("the open incident of one plan absorbed the start of another: %v", got)
+	}
+	// Without room for an incident the alarm still changes its state, and the
+	// refusal is kept.
+	expect(t, incPost(h, "updateIncidentRecord", map[string]any{"arn": incOpen(h)[2]["arn"], "status": "RESOLVED"}), 204, "")
+	h.exhaust()
+	perform(other)
+	if kept, err := h.engine.IncidentAttempts("us-east-1"); err != nil || !strings.Contains(str(kept.AlarmActions[0]["failure"]), "budget") {
+		t.Fatalf("%v: %v", err, kept.AlarmActions)
 	}
 }
 

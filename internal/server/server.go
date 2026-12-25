@@ -345,7 +345,9 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		catalogConfig.RecordCodeCommitRef = notifications.RecordRef
 		catalogEngine, err = catalog.New(store.Database(), catalogConfig, catalog.Services())
 		if err == nil {
-			err = metrics.StartIncidentsWith(catalogEngine.StartAlarmIncident)
+			// An alarm that cannot be evaluated must not keep the simulator from
+			// starting. The next request that evaluates it answers the error.
+			_ = metrics.StartIncidentsWith(catalogEngine.StartAlarmIncident)
 		}
 		if err != nil {
 			_ = lambdas.Close()

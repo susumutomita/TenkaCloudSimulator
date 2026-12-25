@@ -51,7 +51,8 @@ def main():
             # One topic lets Incident Manager publish to a queue, the other does not.
             told, silent = (sns.create_topic(Name=name)['TopicArn'] for name in ('told', 'silent'))
             sns.set_topic_attributes(TopicArn=told, AttributeName='Policy', AttributeValue=json.dumps({'Version': '2012-10-17', 'Statement': [
-                {'Effect': 'Allow', 'Principal': {'Service': 'ssm-incidents.amazonaws.com'}, 'Action': 'SNS:Publish', 'Resource': told}]}))
+                {'Sid': 'IncidentManagerSNSPublishingPermissions', 'Effect': 'Allow', 'Principal': {'Service': 'ssm-incidents.amazonaws.com'},
+                 'Action': 'SNS:Publish', 'Resource': told, 'Condition': {'StringEqualsIfExists': {'AWS:SourceAccount': ACCOUNT}}}]}))
             queue = sqs.create_queue(QueueName='updates')['QueueUrl']
             sns.subscribe(TopicArn=told, Protocol='sqs', Endpoint=sqs.get_queue_attributes(QueueUrl=queue, AttributeNames=['QueueArn'])['Attributes']['QueueArn'])
             plan = incidents.create_response_plan(name='checkout', engagements=[chain], chatChannel={'chatbotSns': [told]},
@@ -76,6 +77,9 @@ def main():
             contacts.accept_page(PageId=page['PageArn'], AcceptType='READ', AcceptCode=message['code'], Note='on it')
             assert contacts.describe_engagement(EngagementId=engagement['EngagementArn'])['StopTime']
             assert [r['ReceiptType'] for r in contacts.list_page_receipts(PageId=page['PageArn'])['Receipts']] == ['READ']
+
+            # A denial of Incident Manager Contacts is HTTP 400, as its API reference documents.
+            refused('AccessDeniedException', lambda: team.client('ssm-contacts', token=identity(team, 'nobody', ['sns:Publish'])).list_contacts(), 400)
 
             # A rule starts one incident for its events, and only for a caller who may start it.
             events = team.client('events')
@@ -123,7 +127,7 @@ def main():
             assert contacts.list_page_receipts(PageId=page['PageArn'])['Receipts'][0]['ReceiptInfo'] == 'on it'
             foreign = other.client('ssm-contacts')
             assert foreign.list_contacts()['Contacts'] == [] and other.control('GET', SINK)['messages'] == []
-            refused('ResourceNotFoundException', lambda: foreign.get_contact(ContactId=contact), 404)
+            refused('ResourceNotFoundException', lambda: foreign.get_contact(ContactId=contact), 400)
 
             # The replication set takes all data of Incident Manager with it.
             incidents.delete_replication_set(arn=replication)

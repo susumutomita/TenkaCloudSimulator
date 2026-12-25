@@ -309,8 +309,13 @@ func incidentsDeleteSet(q *request) (map[string]any, error) {
 		if protected, _ := r.Document["deletionProtected"].(bool); protected {
 			return &fault{kind: "conflict", message: "Deletion protection is enabled; turn it off with UpdateDeletionProtection first."}
 		}
-		_, err = tx.ExecContext(q.ctx, "DELETE FROM aws_catalog_resources WHERE service IN (?,?)", incidentsService, contactsModel)
-		return err
+		// Their client tokens name resources that are gone with the set.
+		for _, table := range []string{"aws_catalog_resources", "aws_catalog_idempotency"} {
+			if _, err := tx.ExecContext(q.ctx, "DELETE FROM "+table+" WHERE service IN (?,?)", incidentsService, contactsModel); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	return map[string]any{}, err
 }

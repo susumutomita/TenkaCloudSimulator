@@ -1,6 +1,7 @@
 {
  "client": "ssm-contacts",
  "own_team": true,
+ "denied_status": 400,
  "steps": [
   {"op": "create_contact", "args": {"Alias": "oncall", "Type": "PERSONAL", "Plan": {"Stages": []}}, "error": "ValidationException", "status": 400},
   {"op": "create_replication_set", "args": {"regions": {"us-east-1": {}}}, "client": "ssm-incidents", "save": {"set": "arn"}},
@@ -39,7 +40,7 @@
   {"op": "deactivate_contact_channel", "args": {"ContactChannelId": "${mail}"}},
   {"op": "list_rotations", "args": {}, "error": "UnknownOperationException", "status": 501},
   {"op": "put_contact_policy", "args": {"ContactArn": "${contact}", "Policy": "{}"}, "error": "UnknownOperationException", "status": 501},
-  {"op": "get_contact", "args": {"ContactId": "arn:aws:ssm-contacts:us-east-1:000000000000:contact/missing"}, "error": "ResourceNotFoundException", "status": 404}
+  {"op": "get_contact", "args": {"ContactId": "arn:aws:ssm-contacts:us-east-1:000000000000:contact/missing"}, "error": "ResourceNotFoundException", "status": 400}
  ],
  "isolation": [
   {"op": "list_contacts", "args": {}, "expect": {"Contacts#count": 0}}

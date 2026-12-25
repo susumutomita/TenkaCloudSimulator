@@ -22,6 +22,9 @@ const (
 	// reference shows them for ssm-incidents list-timeline-events.
 	incidentsUpdated    = "SSM Incident Record Update"
 	incidentsNotStarted = "SSM Automation Execution Start Failure for Incident"
+	// incidentsNotEngaged is a type of the simulator: AWS documents none for a
+	// contact that could not be engaged.
+	incidentsNotEngaged = "Simulator Engagement Start Failure"
 	// incidentsMaxNotices is the simulator's own limit of kept SNS attempts per
 	// incident, and of kept alarm actions.
 	incidentsMaxNotices = 100
@@ -34,7 +37,7 @@ var incidentsPlanName = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,200}$`)
 type incidentsCause struct {
 	createdBy, source  string
 	invokedBy, trigger string // the AWS service, and the ARN of the alarm or rule
-	dedupe             string // used when the response plan names no string
+	dedupe             string // used within the response plan when it names no string
 	related            []map[string]any
 	// engaged holds the contacts that the caller may engage. A service that
 	// starts an incident engages through the service-linked role of Incident
@@ -117,13 +120,14 @@ func (q *request) incidentsOpen(tx *sql.Tx, planARN string, cause incidentsCause
 	template, _ := plan.Document["incidentTemplate"].(map[string]any)
 	id := newID("uuid", "")
 	dedupe := dataText(template["dedupeString"])
-	if dedupe == "" {
+	shared := dedupe != "" // A string of the template also absorbs the starts of other plans.
+	if !shared {
 		dedupe = cause.dedupe
 	}
 	if dedupe != "" {
 		// An open incident with the same string absorbs the newer one.
 		for _, r := range all {
-			if r.Document["status"] == "OPEN" && r.Document["dedupeString"] == dedupe {
+			if r.Document["status"] == "OPEN" && r.Document["dedupeString"] == dedupe && (shared || r.Document[incidentsPlanARN] == plan.ARN) {
 				return r.ARN, nil
 			}
 		}
@@ -186,21 +190,12 @@ func (q *request) incidentsOpen(tx *sql.Tx, planARN string, cause incidentsCause
 }
 
 // incidentsEngage starts an engagement of every contact and escalation plan of
-// the response plan, in the Region of its ARN.
+// the response plan, in the Region of its ARN. A contact that cannot be engaged
+// does not stop the incident: the timeline tells the responders who was not.
 func (q *request) incidentsEngage(tx *sql.Tx, plan, incident row, cause incidentsCause) error {
 	for _, arn := range incidentsEngagements(plan) {
 		if cause.engaged != nil && !cause.engaged[arn] {
 			return &fault{kind: "conflict", message: "The response plan changed while the request was authorized; retry the request."}
-		}
-		contact, err := findARN(tx, contactsModel, arn)
-		if errors.Is(err, sql.ErrNoRows) || err == nil && contact.Kind != contactsKind {
-			return &fault{kind: "notfound", message: "The response plan engages " + arn + ", which does not exist; no incident was started."}
-		}
-		if err != nil {
-			return err
-		}
-		if err := q.e.contactsSettle(tx, contact.Region, q.now()); err != nil {
-			return err
 		}
 		// AWS does not document the text of these messages. An SMS channel gets
 		// the public one, which names no incident details.
@@ -208,8 +203,27 @@ func (q *request) incidentsEngage(tx *sql.Tx, plan, incident row, cause incident
 		message := map[string]any{"Sender": cause.createdBy, "IncidentId": incident.ARN, "Subject": "Incident: " + title,
 			"Content":       fmt.Sprintf("Incident: %s\nImpact: %v\nRecord: %s", title, incident.Document["impact"], incident.ARN),
 			"PublicSubject": "Incident Manager", "PublicContent": "You are engaged in an incident. Open Incident Manager for the details."}
-		if _, err := q.e.contactsEngage(tx, contact, message, q.now()); err != nil {
+		reason, err := incidentsAttempt(q.ctx, tx, func() error {
+			contact, err := findARN(tx, contactsModel, arn)
+			if errors.Is(err, sql.ErrNoRows) || err == nil && contact.Kind != contactsKind {
+				return contactsMissing("contact", arn)
+			}
+			if err != nil {
+				return err
+			}
+			if err := q.e.contactsSettle(tx, contact.Region, q.now()); err != nil {
+				return err
+			}
+			_, err = q.e.contactsEngage(tx, contact, message, q.now())
 			return err
+		})
+		if err != nil {
+			return err
+		}
+		if reason != "" {
+			if err := q.incidentsRecordEvent(tx, incident, incidentsNotEngaged, map[string]any{"contactArn": arn, "reason": reason}); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -301,16 +315,36 @@ func (q *request) incidentsNotify(tx *sql.Tx, incident row, what string) error {
 	return nil
 }
 
-// incidentsKeep stores one attempt and drops the oldest beyond the limit.
+// incidentsKeep stores one attempt and drops the oldest beyond the limit. That
+// limit bounds the attempts, not the budget: an alarm must be able to change its
+// state, and the simulator to start, when the budget is exhausted.
 func (q *request) incidentsKeep(tx *sql.Tx, kind, parent, prefix string, document map[string]any) error {
 	id := newID("uuid", "")
-	if err := q.incidentsInsert(tx, row{Kind: kind, Parent: parent, ID: id, Name: id, ARN: prefix + id, Tags: map[string]string{}, Document: document}); err != nil {
+	seq, err := nextSeq(tx)
+	if err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(q.ctx, `DELETE FROM aws_catalog_resources WHERE service=? AND region=? AND kind=? AND parent=? AND seq NOT IN
+	if err := insertUnchecked(tx, row{Service: incidentsService, Region: q.region, Kind: kind, Parent: parent, ID: id, Name: id, ARN: prefix + id,
+		Tags: map[string]string{}, Document: document, Seq: seq}); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(q.ctx, `DELETE FROM aws_catalog_resources WHERE service=? AND region=? AND kind=? AND parent=? AND seq NOT IN
  (SELECT seq FROM aws_catalog_resources WHERE service=? AND region=? AND kind=? AND parent=? ORDER BY seq DESC LIMIT ?)`,
 		incidentsService, q.region, kind, parent, incidentsService, q.region, kind, parent, incidentsMaxNotices)
 	return err
+}
+
+// incidentsAttempt runs a step that a refusal undoes completely, and returns
+// the message of the refusal.
+func incidentsAttempt(ctx context.Context, tx *sql.Tx, step func() error) (string, error) {
+	return attemptDelivery(ctx, tx, func() error {
+		err := step()
+		var refused *fault
+		if errors.As(err, &refused) && refused.kind != "internal" {
+			return &EventDeliveryFailure{Reason: refused.message}
+		}
+		return err
+	})
 }
 
 // ---- starts by other services ----
@@ -328,12 +362,8 @@ func (e *Engine) incidentsPlanTarget(arn string) bool {
 func (e *Engine) incidentsStartFor(ctx context.Context, tx *sql.Tx, plan string, cause incidentsCause) (string, error) {
 	q := &request{e: e, region: globalScope, principal: cause.createdBy, ctx: ctx}
 	arn := ""
-	reason, err := attemptDelivery(ctx, tx, func() (err error) {
+	reason, err := incidentsAttempt(ctx, tx, func() (err error) {
 		arn, err = q.incidentsOpen(tx, plan, cause)
-		var refused *fault
-		if errors.As(err, &refused) && refused.kind != "internal" {
-			return &EventDeliveryFailure{Reason: refused.message}
-		}
 		return err
 	})
 	if err == nil && reason != "" {

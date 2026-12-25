@@ -2,6 +2,8 @@ package catalog
 
 import (
 	"fmt"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 )
@@ -147,4 +149,90 @@ func TestContactPlansPageChannelsAtTheirStageUntilSomebodyAccepts(t *testing.T) 
 	// Rotations need schedules that the simulator does not have.
 	expect(t, h.contacts("CreateContact", map[string]any{"Alias": "shift", "Type": "ONCALL_SCHEDULE", "Plan": map[string]any{"RotationIds": []any{}}}), 400, "ValidationException")
 	expect(t, h.contacts("ListRotations", map[string]any{}), 501, "UnknownOperationException")
+}
+
+// exhaust leaves less room in the metadata budget than a page needs.
+func (h *harness) exhaust() {
+	h.t.Helper()
+	tx, err := h.db.Begin()
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer tx.Rollback()
+	held, err := storedBytes(tx)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	if _, err := tx.Exec("INSERT INTO aws_catalog_resources("+columns+") VALUES('filler','','','','x','x','x',?,'{}',0,1)", strings.Repeat("x", int(maxStoredBytes-held)-100)); err != nil {
+		h.t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func TestContactEngagementsAreLimitedBeforeTheyStartAndGiveTheirRoomBack(t *testing.T) {
+	h := incHarness(t)
+	incSet(t, h, "us-east-1")
+	busy, email := h.person("busy")
+	phone := str(h.contactOK("GetContact", map[string]any{"ContactId": busy})["Plan"].(map[string]any)["Stages"].([]any)[1].(map[string]any)["Targets"].([]any)[0].(map[string]any)["ChannelTargetInfo"].(map[string]any)["ContactChannelId"])
+	stages := []map[string]any{}
+	for range contactsMaxStages {
+		stages = append(stages, contactStage(0, toChannel(email), toChannel(phone), toChannel(email)))
+	}
+	h.contactOK("UpdateContact", map[string]any{"ContactId": busy, "Plan": contactPlan(stages...)})
+	// Ten stages with two channels each make 20 pages, so five stages of an
+	// escalation plan reach the limit of 100. All are due after an hour.
+	chain := func(alias string, times int) reply {
+		stages := []map[string]any{contactStage(60)}
+		for range times {
+			stages = append(stages, contactStage(0, toContact(busy, false), toContact(busy, false)))
+		}
+		return h.contacts("CreateContact", map[string]any{"Alias": alias, "Type": "ESCALATION", "Plan": contactPlan(append(stages, contactStage(5))...)})
+	}
+	expect(t, chain("more", 6), 400, "ValidationException")
+	most := chain("most", 5)
+	expect(t, most, 200, "")
+	start := func() reply {
+		return h.contacts("StartEngagement", map[string]any{"ContactId": most.body["ContactArn"], "Sender": "s", "Subject": "s", "Content": "c"})
+	}
+	engagements := []string{}
+	for range contactsMaxPages / contactsMaxSteps {
+		started := start()
+		expect(t, started, 200, "")
+		engagements = append(engagements, str(started.body["EngagementArn"]))
+	}
+	expect(t, start(), 400, "ValidationException")
+
+	// The pages come at their time without room in the budget, and stopping and
+	// deleting still work.
+	h.exhaust()
+	h.now = h.now.Add(time.Hour)
+	began := time.Now()
+	if got := len(h.messages()); got != contactsMaxPages {
+		t.Fatalf("%d pages", got)
+	}
+	t.Logf("%d pages created in %v", contactsMaxPages, time.Since(began))
+	expect(t, start(), 400, "ValidationException")
+	first := h.contactOK("ListPagesByContact", map[string]any{"ContactId": busy, "MaxResults": 7})
+	second := h.contactOK("ListPagesByContact", map[string]any{"ContactId": busy, "MaxResults": 7, "NextToken": first["NextToken"]})
+	if a, b := first["Pages"].([]any), second["Pages"].([]any); len(a) != 7 || len(b) != 7 || a[6].(map[string]any)["PageArn"] == b[0].(map[string]any)["PageArn"] {
+		t.Fatalf("pages %v, then %v", a, b)
+	}
+	for _, engagement := range engagements {
+		h.contactOK("StopEngagement", map[string]any{"EngagementId": engagement})
+	}
+	h.contactOK("DeleteContact", map[string]any{"ContactId": most.body["ContactArn"]})
+	if got := h.messages(); len(got) != 0 {
+		t.Fatalf("%d messages remain", len(got))
+	}
+}
+
+func TestDeletingTheReplicationSetForgetsTheTokensOfContacts(t *testing.T) {
+	h := incHarness(t)
+	set := incSet(t, h, "us-east-1")
+	h.contactOK("CreateContact", map[string]any{"Alias": "before", "Type": "PERSONAL", "Plan": contactPlan(), "IdempotencyToken": "token"})
+	expect(t, h.rest("ssm-incidents", "POST", "/deleteReplicationSet?arn="+url.QueryEscape(set), nil), 204, "")
+	incSet(t, h, "us-east-1")
+	h.contactOK("CreateContact", map[string]any{"Alias": "after", "Type": "PERSONAL", "Plan": contactPlan(), "IdempotencyToken": "token"})
 }
