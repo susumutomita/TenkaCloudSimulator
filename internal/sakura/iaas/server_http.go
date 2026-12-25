@@ -6,9 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
-	"time"
 )
 
 type ServerHandler struct {
@@ -50,6 +48,10 @@ func (h *ServerHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		tail := strings.TrimPrefix(r.URL.Path, base+"/")
+		if tail == "tag" {
+			h.fail(w, 501, "simulator_unsupported", "The list of server tags is not implemented")
+			return
+		}
 		if head, suffix, nested := strings.Cut(tail, "/"); nested && suffix != "" {
 			if id, e := decimalID(head); e == nil && suffix == "interface" && r.Method == "GET" {
 				h.interfaces(w, r, id)
@@ -115,10 +117,10 @@ func (h *ServerHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // answer runs one operation and shows the server in the state that the same transaction left.
 func (h *ServerHandler) answer(w http.ResponseWriter, status int, success any, r *http.Request, f func(unit) (Server, error)) {
-	view, e := transact(r.Context(), h.store, func(u unit) (map[string]any, error) {
+	view, e := transact(r.Context(), h.store, func(u unit) (serverRow, error) {
 		s, e := f(u)
 		if e != nil {
-			return nil, e
+			return serverRow{}, e
 		}
 		return u.serverView(s)
 	})
@@ -126,7 +128,7 @@ func (h *ServerHandler) answer(w http.ResponseWriter, status int, success any, r
 		h.requestError(w, e)
 		return
 	}
-	body := map[string]any{"Server": bare(view), "is_ok": true}
+	body := map[string]any{"Server": view, "is_ok": true}
 	if success != nil {
 		body["Success"] = success
 	}
@@ -151,29 +153,27 @@ func (h *ServerHandler) update(w http.ResponseWriter, r *http.Request, id int64,
 	h.answer(w, 200, true, r, func(u unit) (Server, error) { return h.store.update(u, id, ServerPatch{name, desc}, l) })
 }
 func (h *ServerHandler) list(w http.ResponseWriter, r *http.Request) {
-	page, e := transact(r.Context(), h.store, func(u unit) (map[string]any, error) { return h.store.search(u, r.URL.RawQuery, 0) })
+	h.search(w, r, serverKind, func(u unit) ([]any, error) { return h.store.rows(u, 0) })
+}
+func (h *ServerHandler) interfaces(w http.ResponseWriter, r *http.Request, id int64) {
+	h.search(w, r, kinds["interface"], func(u unit) ([]any, error) {
+		if _, e := h.store.get(u, id); e != nil {
+			return nil, e
+		}
+		held, e := u.resources("interface", " AND r.server=?", id)
+		if e != nil {
+			return nil, e
+		}
+		return u.views(held)
+	})
+}
+func (h *ServerHandler) search(w http.ResponseWriter, r *http.Request, k kind, read func(unit) ([]any, error)) {
+	page, e := find(r.Context(), h.store, k, r.URL.RawQuery, read)
 	if e != nil {
 		h.requestError(w, e)
 		return
 	}
 	response(w, page)
-}
-func (h *ServerHandler) interfaces(w http.ResponseWriter, r *http.Request, id int64) {
-	page, e := transact(r.Context(), h.store, func(u unit) (reply, error) {
-		if _, e := h.store.get(u, id); e != nil {
-			return reply{}, e
-		}
-		held, e := u.resources("interface", " AND r.server=?", id)
-		if e != nil {
-			return reply{}, e
-		}
-		return u.search("interface", held, r.URL.RawQuery)
-	})
-	if e != nil {
-		h.requestError(w, e)
-		return
-	}
-	response(w, page.body)
 }
 
 // remove deletes a server and the disks in WithDisk, which must be connected to it.
@@ -195,12 +195,17 @@ func (h *ServerHandler) remove(w http.ResponseWriter, r *http.Request, id int64,
 				disks = append(disks, disk)
 			}
 		}
+		slices.Sort(disks)
+		disks = slices.Compact(disks)
 		if e != nil {
 			h.requestError(w, e)
 			return
 		}
 	}
 	_, e := transact(r.Context(), h.store, func(u unit) (any, error) {
+		if _, e := h.store.get(u, id); e != nil {
+			return nil, e
+		}
 		connected, e := u.disksOf(id)
 		if e != nil {
 			return nil, e
@@ -261,7 +266,10 @@ func neutralPrivateHost(v any) bool {
 	return true
 }
 func serverFields(m map[string]any, create bool) (f map[string]any, l labels, e error) {
-	if e = keys(m, "Server"); e != nil {
+	if e = neutralCount(m); e == nil {
+		e = keys(m, "Server")
+	}
+	if e != nil {
 		return nil, l, e
 	}
 	if f, e = object(m["Server"]); e != nil {
@@ -346,7 +354,7 @@ func (h *ServerHandler) create(w http.ResponseWriter, r *http.Request, m map[str
 		h.requestError(w, e)
 		return
 	}
-	if e = keys(plan, "CPU", "MemoryMB", "Commitment", "ConfidentialVM"); e != nil {
+	if e = keys(plan, "CPU", "MemoryMB", "Commitment", "ConfidentialVM", "GPU", "CPUModel"); e != nil {
 		h.requestError(w, e)
 		return
 	}
@@ -372,6 +380,15 @@ func (h *ServerHandler) create(w http.ResponseWriter, r *http.Request, m map[str
 		h.requestError(w, errUnsupported)
 		return
 	}
+	// The documented defaults, which the example of the reference sends, choose nothing.
+	if v, ok := plan["GPU"]; ok && v != json.Number("0") {
+		h.requestError(w, errUnsupported)
+		return
+	}
+	if v, ok := plan["CPUModel"]; ok && v != "uncategorized" {
+		h.requestError(w, errUnsupported)
+		return
+	}
 	in := CreateServerInput{Name: *name, CPU: 2, MemoryMB: 4096}
 	if desc != nil {
 		in.Description = *desc
@@ -385,7 +402,7 @@ func (h *ServerHandler) create(w http.ResponseWriter, r *http.Request, m map[str
 			return s, e
 		}
 		for _, target := range interfaces {
-			nic := resource{kind: "interface", server: s.ID}
+			nic := resource{kind: "interface", server: link{ID: s.ID}}
 			if e = u.create(&nic); e == nil && target != nil {
 				e = u.connect("interface", nic.id, "switch", *target, invalid("Switch %d does not exist", *target))
 			}
@@ -395,9 +412,4 @@ func (h *ServerHandler) create(w http.ResponseWriter, r *http.Request, m map[str
 		}
 		return s, nil
 	})
-}
-func projectServer(s Server) map[string]any {
-	return map[string]any{"ID": strconv.FormatInt(s.ID, 10), "Name": s.Name, "Description": s.Description,
-		"ServerPlan": map[string]any{"CPU": s.CPU, "MemoryMB": s.MemoryMB},
-		"CreatedAt":  s.Created.Format(time.RFC3339Nano), "ModifiedAt": s.Modified.Format(time.RFC3339Nano)}
 }

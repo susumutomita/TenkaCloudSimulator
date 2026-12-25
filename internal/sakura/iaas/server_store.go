@@ -253,21 +253,13 @@ func (s *ServerStore) list(u unit, from int64, count int) (ServerPage, error) {
 	return p, nil
 }
 
-// search answers one page of the servers, or of those that are connected to one switch.
-func (s *ServerStore) search(u unit, query string, onSwitch int64) (map[string]any, error) {
-	q, e := parseSearch(query, 100)
-	if e != nil {
-		return nil, e
-	}
+// rows answers every server, or those that are connected to one switch, for a search.
+func (s *ServerStore) rows(u unit, onSwitch int64) ([]any, error) {
 	all, e := s.list(u, 0, 100)
 	if e != nil {
 		return nil, e
 	}
-	columns, e := u.serverView(Server{})
-	if e != nil {
-		return nil, e
-	}
-	var rows []map[string]any
+	var rows []any
 	for _, server := range all.Servers {
 		if onSwitch != 0 {
 			n, e := u.number("SELECT count(*) FROM sakura_links l JOIN sakura_resources r ON r.id=l.id WHERE l.kind='switch' AND l.target=? AND r.server=?", onSwitch, server.ID)
@@ -284,7 +276,7 @@ func (s *ServerStore) search(u unit, query string, onSwitch int64) (map[string]a
 		}
 		rows = append(rows, view)
 	}
-	return q.run("Servers", columns, rows, func(_ int64, row map[string]any) { bare(row) })
+	return rows, nil
 }
 func (s *ServerStore) UpdateNameDesc(ctx context.Context, id int64, patch ServerPatch, expected ...string) (Server, error) {
 	return transact(ctx, s, func(u unit) (Server, error) { return s.update(u, id, patch, labels{}, expected...) })

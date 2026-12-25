@@ -104,7 +104,7 @@ database as disks and servers. The paths below follow
 | `/packetfilter` | | 100, and 30 rules for each |
 | `/bridge` | | 4 |
 | `/note` | | 100, and 10000 characters for each |
-| `/icon` | `GET /icon/{id}?{"Size":"small"}` (`medium`, `large`) answers a PNG | 100, PNG or JPEG up to 1024 x 1024 pixels in a 64 KiB request |
+| `/icon` | `GET /icon/{id}?{"Size":"small"}` (`medium`, `large`) answers a PNG of 16, 32 or 64 pixels | 100, PNG or JPEG up to 1024 x 1024 pixels in a 64 KiB request, a JPEG with at most 20 scans |
 | `/sshkey` | | 200 |
 | `/disk` | `PUT /disk/{id}/to/server/{server}`, `DELETE /disk/{id}/to/server` | 3 disks for each server |
 | `/server` | `GET /server/{id}/interface`; `ConnectedSwitches` or `InterfaceNum` at creation; `WithDisk` at deletion | 100, with 2 CPUs and 4096 MB only |
@@ -128,6 +128,8 @@ shared segment: its `IPAddress` and `Subnet` are null.
   bridge, a packet filter on an interface, a bridge with a switch, an icon on any
   resource, and a disk on a server. A bridge holds one switch, because this provider
   has one zone.
+- An icon image is decoded when it is created. A damaged image is refused (HTTP400),
+  and only the three documented sizes are kept.
 - Deleting a server deletes its interfaces and disconnects its disks. `WithDisk`
   also deletes the named disks, which must be connected to that server.
 - A packet filter update with an `OriginalExpressionHash` that is no longer current
@@ -139,20 +141,26 @@ shared segment: its `IPAddress` and `Subnet` are null.
 
 ### Search
 
-Every list accepts `From`, `Count`, `Sort`, `Filter`, `Include` and `Exclude`, on
-the keys that the resource answers. `Count` is at most the local limit of the
-resource, or 100 for servers and disks. In `Filter`, all keys must match. A text
-matches a part of the value and spaces separate parts that must all match; an array
-matches any of its values exactly; `Tags.Name` with `[["a","b"]]` asks for both tags. The
-operators `<`, `<=`, `>` and `>=` after a key compare times and numbers. An unknown
-key is HTTP400, never an empty result. The local rows of the new resources also have
+Every list accepts `From`, `Count`, `Sort`, `Filter`, `Include` and `Exclude`. The query
+is one JSON object, sent literally or percent-encoded, also as a browser encodes it.
+Without `Count`, or with 0, a list answers all the rows. In `Filter`, all keys must
+match. A text matches a part of the value and spaces separate parts that must all match;
+an array matches any of its values exactly; `Tags.Name` with `[["a","b"]]` asks for both
+tags. The operators `<`, `<=`, `>` and `>=` after a key compare times and numbers.
+`Filter` and `Sort` accept the keys that the resource answers, such as `Name` or
+`Switch.Name`; an unknown key at any level is HTTP400, never an empty result. The
+documented `ServerPlan.ID` is accepted but selects no server, because this provider
+gives its plan no ID. A search has at most 100 terms (HTTP400): the words and values in
+`Filter`, the keys in `Sort`, and the names and asterisks in `Include` and `Exclude`.
+This limit is a choice of the simulator. The local rows of the new resources also have
 the documented `Index`.
 
 ### Not implemented
 
 Archives and ISO images need disk contents and an FTPS upload, which this provider
 does not have. Routers, global addresses, appliances, plan and zone lookup, tag
-lists, disk copies and edits, and SSH key generation are refused with an error.
+lists, disk copies and edits, and SSH key generation are refused with an error, HTTP501
+for a documented resource that is missing here.
 
 References: [switch](https://manual.sakura.ad.jp/cloud-api/1.1/switch/),
 [interface and packet filter](https://manual.sakura.ad.jp/cloud-api/1.1/interface/),

@@ -50,17 +50,32 @@ type spec struct {
 	Expression     []expression `json:",omitempty"`
 	Class          string       `json:",omitempty"`
 	Content        string       `json:",omitempty"`
-	Image          []byte       `json:",omitempty"`
-	PublicKey      string       `json:",omitempty"`
+	// Images are the three PNG sizes of an icon by name. JSON keeps them as Base64.
+	Images    map[string][]byte `json:",omitempty"`
+	PublicKey string            `json:",omitempty"`
 }
 type resource struct {
 	id                      int64
 	kind, name, description string
 	tags                    []string
 	spec                    spec
-	server                  int64            // the server that holds an interface, or 0
-	links                   map[string]int64 // kind of the target to its ID; ID 0 is the shared segment
+	server                  link            // the server that holds an interface
+	links                   map[string]link // by the kind of the target
 	created, modified       string
+}
+
+// link names what a resource refers to. ID 0 is nothing or, for a switch, the shared segment.
+type link struct {
+	ID   int64
+	Name string
+	Spec spec // of a switch only
+}
+
+func (l link) ref() *ref {
+	if l.ID == 0 {
+		return nil
+	}
+	return &ref{idText(l.ID), l.Name}
 }
 
 // unit is one transaction whose namespace binding is already checked.
@@ -71,10 +86,12 @@ type unit struct {
 	zone string
 }
 
-// transact runs f in one transaction, so an answer that f builds belongs to the same state as its change.
-func transact[T any](ctx context.Context, s interface {
+type beginner interface {
 	begin(context.Context) (unit, error)
-}, f func(unit) (T, error)) (out T, e error) {
+}
+
+// transact runs f in one transaction, so an answer that f builds belongs to the same state as its change.
+func transact[T any](ctx context.Context, s beginner, f func(unit) (T, error)) (out T, e error) {
 	u, e := s.begin(ctx)
 	if e != nil {
 		return out, e
@@ -106,11 +123,14 @@ func (u unit) number(query string, args ...any) (n int64, e error) {
 	return n, e
 }
 
-// resources reads the rows of a kind in creation order, narrowed by a condition on r.
+// resources reads the rows of a kind in creation order, narrowed by a condition on r. One
+// statement also reads the names of what they refer to, however many rows there are.
 func (u unit) resources(kind, where string, args ...any) ([]resource, error) {
-	rows, e := u.tx.QueryContext(u.ctx, `SELECT r.id,r.name,r.description,r.tags,r.spec,COALESCE(r.server,0),r.created,r.modified,
- (SELECT json_group_object(l.kind,COALESCE(l.target,0)) FROM sakura_links l WHERE l.id=r.id)
- FROM sakura_resources r WHERE r.kind=?`+where+` ORDER BY r.id`, append([]any{kind}, args...)...)
+	rows, e := u.tx.QueryContext(u.ctx, `SELECT r.id,r.name,r.description,r.tags,r.spec,COALESCE(r.server,0),COALESCE(s.name,''),r.created,r.modified,
+ (SELECT json_group_object(l.kind,json_object('ID',COALESCE(l.target,0),'Name',COALESCE(t.name,''),
+   'Spec',CASE t.kind WHEN 'switch' THEN json(CAST(t.spec AS TEXT)) END))
+  FROM sakura_links l LEFT JOIN sakura_resources t ON t.id=l.target WHERE l.id=r.id)
+ FROM sakura_resources r LEFT JOIN sakura_servers s ON s.id=r.server WHERE r.kind=?`+where+` ORDER BY r.id`, append([]any{kind}, args...)...)
 	if e != nil {
 		return nil, e
 	}
@@ -119,7 +139,7 @@ func (u unit) resources(kind, where string, args ...any) ([]resource, error) {
 	for rows.Next() {
 		r := resource{kind: kind}
 		var tags, spec, links []byte
-		if e = rows.Scan(&r.id, &r.name, &r.description, &tags, &spec, &r.server, &r.created, &r.modified, &links); e != nil {
+		if e = rows.Scan(&r.id, &r.name, &r.description, &tags, &spec, &r.server.ID, &r.server.Name, &r.created, &r.modified, &links); e != nil {
 			return nil, e
 		}
 		if json.Unmarshal(tags, &r.tags) != nil || json.Unmarshal(spec, &r.spec) != nil || json.Unmarshal(links, &r.links) != nil {
@@ -149,8 +169,8 @@ func (u unit) create(r *resource) error {
 	if n >= k.limit {
 		return overQuota("The local limit of %d %s is reached", k.limit, k.many)
 	}
-	if r.server != 0 {
-		if n, e = u.number("SELECT count(*) FROM sakura_resources WHERE server=?", r.server); e != nil {
+	if r.server.ID != 0 {
+		if n, e = u.number("SELECT count(*) FROM sakura_resources WHERE server=?", r.server.ID); e != nil {
 			return e
 		}
 		if n >= maxServerInterfaces {
@@ -162,9 +182,9 @@ func (u unit) create(r *resource) error {
 		return e
 	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	done, e := u.exec(invalid("Server %d does not exist", r.server), nil,
+	done, e := u.exec(invalid("Server %d does not exist", r.server.ID), nil,
 		"INSERT INTO sakura_resources(kind,name,description,tags,spec,server,created,modified) VALUES(?,?,?,?,?,NULLIF(?,0),?,?)",
-		r.kind, r.name, r.description, tags, spec, r.server, now, now)
+		r.kind, r.name, r.description, tags, spec, r.server.ID, now, now)
 	if e != nil {
 		return e
 	}
@@ -194,10 +214,11 @@ func (u unit) setIcon(r resource) error {
 	if _, e := u.exec(nil, nil, "DELETE FROM sakura_links WHERE id=? AND kind='icon'", r.id); e != nil {
 		return e
 	}
-	if r.links["icon"] == 0 {
+	icon := r.links["icon"].ID
+	if icon == 0 {
 		return nil
 	}
-	return ack(u.exec(invalid("Icon %d does not exist", r.links["icon"]), nil, "INSERT INTO sakura_links VALUES(?,'icon',?)", r.id, r.links["icon"]))
+	return ack(u.exec(invalid("Icon %d does not exist", icon), nil, "INSERT INTO sakura_links VALUES(?,'icon',?)", r.id, icon))
 }
 
 // remove deletes a resource with the connections that it owns. A bridge connection stays,
@@ -220,7 +241,7 @@ func (u unit) connect(kind string, id int64, to string, target int64, absent err
 		return e
 	}
 	if to == "switch" && target == 0 {
-		first, e := u.number("SELECT COALESCE(MIN(id),0) FROM sakura_resources WHERE server=?", r.server)
+		first, e := u.number("SELECT COALESCE(MIN(id),0) FROM sakura_resources WHERE server=?", r.server.ID)
 		if e != nil {
 			return e
 		}

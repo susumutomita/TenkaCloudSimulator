@@ -9,11 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/jpeg"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -69,7 +71,7 @@ func TestDiskConnectionAndLabels(t *testing.T) {
 	store, db, _ := fixture(t)
 	disks, servers := testHandler(t, store), serverContractHandler(t, db)
 	resources := NewResourceHandler(servers)
-	if !resources.Serves(zonePath+"icon") || resources.Serves(zonePath+"archive") || resources.Serves("/cloud/zone/tk1a/api/cloud/1.1/icon") {
+	if !resources.Serves(zonePath+"icon") || resources.Serves(zonePath+"disk") || resources.Serves("/cloud/zone/tk1a/api/cloud/1.1/icon") {
 		t.Fatal("wrong routes")
 	}
 	diskCall(t, resources, "POST", zonePath+"icon", `{"Icon":{"Name":"i","Image":"`+testIcon(t)+`"}}`, 201)
@@ -151,11 +153,62 @@ func TestResourceFields(t *testing.T) {
 		if kind == "icon" {
 			r := diskRequest("GET", path, "")
 			r.URL.RawQuery = `{"Size":"large"}`
-			diskResult(t, h, r, 200)
+			if b, e := base64.StdEncoding.DecodeString(diskResult(t, h, r, 200)["Image"].(string)); e != nil || !bytes.HasPrefix(b, []byte("\x89PNG")) {
+				t.Fatal("no PNG", e)
+			}
 		}
 		diskCall(t, h, "DELETE", path, "", 200)
 		diskCall(t, h, "GET", path, "", 404)
 	}
+}
+
+// Requests that must not look accepted, and the example of the reference that must work.
+func TestCreationBoundaries(t *testing.T) {
+	store, db, _ := fixture(t)
+	disks, servers := testHandler(t, store), serverContractHandler(t, db)
+	resources := NewResourceHandler(servers)
+	var photo bytes.Buffer
+	if e := jpeg.Encode(&photo, image.NewRGBA(image.Rect(0, 0, 4, 4)), nil); e != nil {
+		t.Fatal(e)
+	}
+	icon := func(b []byte) string {
+		return `{"Icon":{"Name":"i","Image":"` + base64.StdEncoding.EncodeToString(b) + `"}}`
+	}
+	whole, _ := base64.StdEncoding.DecodeString(testIcon(t))
+	key := `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`
+	for _, c := range []struct {
+		path, body string
+		status     int
+	}{
+		{"icon", icon(photo.Bytes()), 201},
+		{"icon", icon(whole[:33]), 400}, // the header alone
+		{"icon", icon(append(photo.Bytes(), bytes.Repeat([]byte{0xFF, 0xDA}, maxScans)...)), 400},
+		{"sshkey", `{"SSHKey":{"Name":"k","PublicKey":"` + key + `\n"}}`, 201},
+		{"sshkey", `{"SSHKey":{"Name":"k","PublicKey":"` + key + `\n` + key + `"}}`, 400},
+		{"sshkey", `{"SSHKey":{"Name":"k","PublicKey":"note\n` + key + `"}}`, 400},
+		{"sshkey", `{"SSHKey":{"Name":"k","PublicKey":"note ` + key + `"}}`, 400},
+		{"switch", `{"Switch":{"Name":"a"},"Count":"abc"}`, 400},
+		{"switch", `{"Switch":{"Name":"a"},"Count":-5}`, 400},
+		{"switch", `{"Switch":{"Name":"a"},"Count":1}`, 501},
+		{"switch/tag", `{}`, 501},
+		{"archive", `{}`, 501},
+	} {
+		diskCall(t, resources, "POST", zonePath+c.path, c.body, c.status)
+	}
+	example := `{"Server":{"Name":"New Server","Description":"Hello Sakura Cloud!","ServerPlan":{"CPU":2,"MemoryMB":4096,"GPU":0,"Commitment":"standard","CPUModel":"uncategorized"},
+"Icon":{"ID":100000000001},"Tags":["My Server"],"ConnectedSwitches":[{"Scope":"shared"}],"InterfaceDriver":"virtio"},"Count":0}`
+	diskCall(t, servers, "POST", zonePath+"server", example, 201)
+	diskCall(t, servers, "POST", zonePath+"server", strings.Replace(example, `"GPU":0`, `"GPU":1`, 1), 400)
+	r := diskRequest("GET", zonePath+"server", "")
+	r.URL.RawQuery = `{"Filter":{"ServerPlan.ID":1}}`
+	if page := diskResult(t, servers, r, 200); page["Total"] != 0.0 {
+		t.Fatal("no server has the ID of a plan", page)
+	}
+	diskCall(t, disks, "POST", diskPath, validDiskJSON, 201)
+	diskCall(t, disks, "PUT", diskPath+"/1/to/server/1", "", 200)
+	diskCall(t, servers, "DELETE", zonePath+"server/9", `{"WithDisk":1}`, 404)
+	diskCall(t, servers, "DELETE", zonePath+"server/1", `{"WithDisk":[1,1]}`, 200)
+	diskCall(t, disks, "GET", diskPath+"/1", "", 404)
 }
 
 // A failed read or write is an internal error, never "not found" or "in use".
@@ -211,27 +264,43 @@ func TestPacketFilterRules(t *testing.T) {
 }
 
 func TestSearchConditions(t *testing.T) {
-	row := func(id int64, name string, size int, tags ...string) map[string]any {
-		return map[string]any{"ID": idText(id), "Name": name, "SizeMB": size, "Tags": tags, "CreatedAt": fmt.Sprintf("2026-01-0%dT00:00:00Z", id)}
+	type row struct {
+		ID, Name  string
+		SizeMB    int
+		Tags      []string
+		CreatedAt string
+		Switch    *switchRef
 	}
-	rows := []map[string]any{row(1, "Web front", 20, "prod", "web"), row(2, "web back", 100, "web"), row(3, "db", 9, "prod")}
+	rows := kind{many: "Rows", limit: 100, row: row{}}
+	all := []any{
+		row{"1", "Web front", 20, []string{"prod", "web"}, "2026-01-01T00:00:00Z", nil},
+		row{"2", "web back", 100, []string{"web"}, "2026-01-02T00:00:00Z", &switchRef{ID: "10", Name: "lan"}},
+		row{"3", "db", 9, []string{}, "2026-01-03T00:00:00Z", &switchRef{ID: "9", Name: "wan"}},
+	}
+	words := func(n int) string { return strings.TrimSpace(strings.Repeat("k ", n)) }
 	for query, want := range map[string][]string{
 		``:                                     {"1", "2", "3"},
 		`{"Filter":{"Name":"WEB fr"}}`:         {"1"},
 		`{"Filter":{"Name":["db","web"]}}`:     {"3"},
 		`{"Filter":{"ID":"1"}}`:                {"1"},
-		`{"Filter":{"Tags.Name":["prod"]}}`:    {"1", "3"},
+		`{"Filter":{"Name":[]}}`:               nil,
+		`{"Filter":{"SizeMB":"2"}}`:            nil,
+		`{"Filter":{"Tags.Name":["prod"]}}`:    {"1"},
 		`{"Filter":{"Tags":[["prod","web"]]}}`: {"1"},
+		`{"Filter":{"Switch.Name":"AN"},"Sort":["Switch.ID"]}`:       {"3", "2"},
 		`{"Filter":{"SizeMB>=":20,"Name":"web"},"Sort":["-SizeMB"]}`: {"2", "1"},
-		`{"Filter":{"CreatedAt<":"2026-01-02T00:00:00Z"}}`:           {"1"},
+		`{"Filter":{"CreatedAt <":"2026-01-02T09:00:00+0900"}}`:      {"1"},
 		`{"Sort":"SizeMB","From":1,"Count":1}`:                       {"1"},
+		`{"Count":101}`:                                              {"1", "2", "3"},
 		`{"Filter":{"Name":"web%20back"}}`:                           {"2"},
+		`{%22Filter%22:{%22Name%22:%22web%20back%22}}`:               {"2"}, // the form of a browser
+		`{"Filter":{"Name":"` + words(maxSearchTerms) + `"}}`:        {"2"},
 	} {
-		s, e := parseSearch(query, 100)
+		s, e := parseSearch(query, rows)
 		if e != nil {
 			t.Fatal(query, e)
 		}
-		answer, e := s.run("Rows", rows[0], rows, func(int64, map[string]any) {})
+		answer, e := s.page(rows, all)
 		if e != nil {
 			t.Fatal(query, e)
 		}
@@ -243,20 +312,26 @@ func TestSearchConditions(t *testing.T) {
 			t.Errorf("%s: got %v, want %v", query, got, want)
 		}
 	}
-	for _, query := range []string{`{"Filter":{"Nmae":"x"}}`, `{"Filter":{"Name~":"x"}}`, `{"Sort":["x"]}`} {
-		s, e := parseSearch(query, 100)
-		if e == nil {
-			_, e = s.run("Rows", rows[0], rows, func(int64, map[string]any) {})
-		}
-		if e == nil {
+	for _, query := range []string{`{"Filter":{"Nmae":"x"}}`, `{"Filter":{"Name~":"x"}}`, `{"Sort":["x"]}`, `{"Sort":["Switch"]}`,
+		`{"Filter":{"Switch.Nmae":"x"}}`, `{"Filter":{"Name.x":"x"}}`, `{"Filter":{"Name":"a","Name ":"b"}}`,
+		`{"Filter":{"Name":"` + words(maxSearchTerms+1) + `"}}`, `{"Filter":{"SizeMB":[0` + strings.Repeat(",0", maxSearchTerms) + `]}}`,
+		`{"Sort":["ID"` + strings.Repeat(`,"ID"`, maxSearchTerms) + `]}`, `{"Exclude":["` + strings.Repeat("a*", maxSearchTerms) + `"]}`} {
+		if _, e := parseSearch(query, rows); e == nil {
 			t.Error(query, "was accepted")
 		}
 	}
-	s, e := parseSearch(`{"Include":["Name","Tags"],"Exclude":["Ta*"]}`, 100)
-	if e != nil {
-		t.Fatal(e)
-	}
-	if b, _ := json.Marshal(s.trim(rows[2])); string(b) != `{"Name":"db"}` {
-		t.Error(string(b))
+	for query, want := range map[string]string{
+		`{"Include":["Name","Tags"],"Exclude":["Ta***"]}`:            `{"Name":"db"}`,
+		`{"Exclude":["Name","S*","Cr*"]}`:                            `{"ID":"3","Tags":[]}`,
+		`{"Include":["Switch.*"],"Exclude":["*.Subnet","*.*User*"]}`: `{"Switch":{"ID":"9","Name":"wan","Scope":""}}`,
+	} {
+		s, e := parseSearch(query, rows)
+		if e != nil {
+			t.Fatal(e)
+		}
+		row, _ := plain(all[2])
+		if b, _ := json.Marshal(s.trim(row)); string(b) != want {
+			t.Error(query, string(b))
+		}
 	}
 }

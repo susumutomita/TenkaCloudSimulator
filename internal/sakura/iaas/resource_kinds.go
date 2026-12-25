@@ -5,8 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"image"
-	_ "image/jpeg" // the two icon formats that the control panel documents
-	_ "image/png"
+	_ "image/jpeg" // with PNG, the two icon formats that the control panel documents
+	"image/png"
 	"net"
 	"net/netip"
 	"strconv"
@@ -18,10 +18,13 @@ import (
 
 type setter = func(*resource, any) error
 
-// kind is one resource type: its names, its local limit and the only fields that it accepts.
+// kind is one resource type: its names, its local limit, the answer type that a search
+// reads its keys from, and the only fields that it accepts.
 type kind struct {
 	one, many string
 	limit     int64
+	row       any
+	indexed   bool // the rows of a search have the documented Index
 	set       map[string]setter
 	once      map[string]setter // accepted at creation only
 	to        []string          // the kinds that /to/<kind> connects and disconnects
@@ -34,21 +37,24 @@ var (
 	}
 	// The limits of switches, bridges and SSH keys are the documented quotas; the others are local bounds.
 	kinds = map[string]kind{
-		"switch": {one: "Switch", many: "Switches", limit: 20, to: []string{"bridge"},
+		"switch": {one: "Switch", many: "Switches", limit: 20, row: switchRow{}, indexed: true, to: []string{"bridge"},
 			set: map[string]setter{"Name": setName, "Description": setNotes(512), "Tags": setTags, "Icon": setIcon, "UserSubnet": setUserSubnet}},
-		"interface": {one: "Interface", many: "Interfaces", limit: 1000, to: []string{"switch", "packetfilter"},
+		"interface": {one: "Interface", many: "Interfaces", limit: 1000, row: interfaceRow{}, indexed: true, to: []string{"switch", "packetfilter"},
 			set: map[string]setter{"UserIPAddress": setUserIP, "Index": setNothing, "UpstreamType": setNothing}, once: map[string]setter{"Server": setServer}},
-		"packetfilter": {one: "PacketFilter", many: "PacketFilters", limit: 100,
+		"packetfilter": {one: "PacketFilter", many: "PacketFilters", limit: 100, row: filterRow{}, indexed: true,
 			set: map[string]setter{"Name": setName, "Description": setNotes(512), "Expression": setExpression, "CreatedAt": setNothing}},
-		"bridge": {one: "Bridge", many: "Bridges", limit: 4,
+		"bridge": {one: "Bridge", many: "Bridges", limit: 4, row: bridgeRow{}, indexed: true,
 			set: map[string]setter{"Name": setName, "Description": setNotes(512)}, once: map[string]setter{"Region": setNothing}},
-		"note": {one: "Note", many: "Notes", limit: 100,
+		"note": {one: "Note", many: "Notes", limit: 100, row: noteRow{}, indexed: true,
 			set: map[string]setter{"Name": setName, "Description": setNotes(1000), "Tags": setTags, "Icon": setIcon, "Class": setClass, "Content": setContent}},
-		"icon": {one: "Icon", many: "Icons", limit: 100,
+		"icon": {one: "Icon", many: "Icons", limit: 100, row: iconRow{}, indexed: true,
 			set: map[string]setter{"Name": setName, "Tags": setTags, "ID": setNothing}, once: map[string]setter{"Image": setImage}},
-		"sshkey": {one: "SSHKey", many: "SSHKeys", limit: 200,
+		"sshkey": {one: "SSHKey", many: "SSHKeys", limit: 200, row: keyRow{}, indexed: true,
 			set: map[string]setter{"Name": setName, "Description": setNotes(512)}, once: map[string]setter{"PublicKey": setPublicKey}},
 	}
+	// Servers and disks have their own handlers and share only the search.
+	serverKind = kind{many: "Servers", limit: 100, row: serverRow{}}
+	diskKind   = kind{many: "Disks", limit: 100, row: diskRow{}}
 )
 
 // apply writes only the fields that the request has, then requires a complete resource.
@@ -71,7 +77,7 @@ func (r *resource) apply(fields map[string]any, create bool) error {
 	for field, absent := range map[string]bool{
 		"Name":      k.set["Name"] != nil && r.name == "",
 		"Content":   r.kind == "note" && r.spec.Content == "",
-		"Image":     r.kind == "icon" && len(r.spec.Image) == 0,
+		"Image":     r.kind == "icon" && len(r.spec.Images) == 0,
 		"PublicKey": r.kind == "sshkey" && r.spec.PublicKey == "",
 	} {
 		if absent {
@@ -134,11 +140,11 @@ func reference(name string, v any) (int64, error) {
 }
 func setIcon(r *resource, v any) error {
 	id, e := reference("Icon", v)
-	r.links = map[string]int64{"icon": id}
+	r.links = map[string]link{"icon": {ID: id}}
 	return e
 }
 func setServer(r *resource, v any) (e error) {
-	r.server, e = reference("Server", v)
+	r.server.ID, e = reference("Server", v)
 	return e
 }
 
@@ -201,24 +207,57 @@ func setContent(r *resource, v any) error {
 	return nil
 }
 
-// setImage checks the header only up to a size that a later GET can decode safely.
+// iconSizes are the documented values of Size and their pixels.
+var iconSizes = map[string]int{"small": 16, "medium": 32, "large": 64}
+
+// maxScans bounds the work of one JPEG: a scan can take 14 bytes of a request and still cost
+// a pass over the whole image. A usual progressive JPEG has about 10.
+const maxScans = 20
+
+// setImage decodes the image once, when it arrives, and keeps only the documented sizes. So a
+// damaged image is refused at once, and no later read has to decode anything.
 func setImage(r *resource, v any) error {
 	s, _ := v.(string)
 	b, e := base64.StdEncoding.DecodeString(s)
 	if e != nil {
 		return invalid("Image must be Base64")
 	}
-	c, _, e := image.DecodeConfig(bytes.NewReader(b))
-	if e != nil || c.Width < 1 || c.Height < 1 || c.Width > 1024 || c.Height > 1024 {
+	c, format, e := image.DecodeConfig(bytes.NewReader(b))
+	if e != nil || format != "png" && format != "jpeg" || c.Width < 1 || c.Height < 1 || c.Width > 1024 || c.Height > 1024 {
 		return invalid("Image must be a PNG or JPEG of at most 1024 x 1024 pixels")
 	}
-	r.spec.Image = b
+	// Compressed data never holds these two bytes, so the count is at least that of the scans.
+	if format == "jpeg" && bytes.Count(b, []byte{0xFF, 0xDA}) > maxScans {
+		return invalid("A JPEG image must have at most %d scans", maxScans)
+	}
+	from, _, e := image.Decode(bytes.NewReader(b))
+	if e != nil {
+		return invalid("Image is damaged or incomplete")
+	}
+	r.spec.Images = map[string][]byte{}
+	for name, side := range iconSizes {
+		to, all := image.NewNRGBA(image.Rect(0, 0, side, side)), from.Bounds()
+		for y := range side {
+			for x := range side {
+				to.Set(x, y, from.At(all.Min.X+x*all.Dx()/side, all.Min.Y+y*all.Dy()/side))
+			}
+		}
+		var out bytes.Buffer
+		if e = png.Encode(&out, to); e != nil {
+			return e
+		}
+		r.spec.Images[name] = out.Bytes()
+	}
 	return nil
 }
 func setPublicKey(r *resource, v any) error {
 	s, _ := v.(string)
-	if _, _, _, _, e := ssh.ParseAuthorizedKey([]byte(s)); e != nil || len(s) > 2048 {
-		return invalid("PublicKey must be one OpenSSH public key of at most 2048 characters")
+	bad := invalid("PublicKey must be one OpenSSH public key of at most 2048 characters")
+	if len(s) > 2048 || strings.Contains(strings.TrimSpace(s), "\n") {
+		return bad
+	}
+	if _, _, options, _, e := ssh.ParseAuthorizedKey([]byte(s)); e != nil || len(options) > 0 {
+		return bad
 	}
 	r.spec.PublicKey = s
 	return nil

@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 )
 
@@ -78,6 +77,10 @@ func (h *DiskHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		tail := strings.TrimPrefix(r.URL.Path, base+"/")
+		if tail == "tag" {
+			h.fail(w, 501, "simulator_unsupported", "The list of disk tags is not implemented")
+			return
+		}
 		if head, suffix, nested := strings.Cut(tail, "/"); nested && suffix != "" {
 			if id, e := decimalID(head); e == nil && h.connection(w, r, id, suffix) {
 				return
@@ -227,6 +230,22 @@ func keys(m map[string]any, allowed ...string) error {
 	}
 	return nil
 }
+
+// neutralCount drops the "Count": 0 that the examples of the reference send beside a resource.
+func neutralCount(m map[string]any) error {
+	v, sent := m["Count"]
+	n, e := integer(v)
+	switch {
+	case !sent:
+		return nil
+	case e != nil:
+		return e
+	case n != 0:
+		return errUnsupported
+	}
+	delete(m, "Count")
+	return nil
+}
 func neutralArray(v any) bool {
 	if v == nil {
 		return true
@@ -275,7 +294,10 @@ func diskFields(m map[string]any, create bool) (d map[string]any, l labels, e er
 	if create {
 		allowed = append(allowed, "DistantFrom", "KMSKey")
 	}
-	if e = keys(m, allowed...); e != nil {
+	if e = neutralCount(m); e == nil {
+		e = keys(m, allowed...)
+	}
+	if e != nil {
 		return nil, l, e
 	}
 	if v, ok := m["DistantFrom"]; ok && !neutralArray(v) {
@@ -381,10 +403,10 @@ func (h *DiskHandler) create(w http.ResponseWriter, r *http.Request, m map[strin
 
 // answer runs one operation and shows the disk in the state that the same transaction left.
 func (h *DiskHandler) answer(w http.ResponseWriter, status int, success any, r *http.Request, f func(unit) (Disk, error)) {
-	view, e := transact(r.Context(), h.store, func(u unit) (map[string]any, error) {
+	view, e := transact(r.Context(), h.store, func(u unit) (diskRow, error) {
 		d, e := f(u)
 		if e != nil {
-			return nil, e
+			return diskRow{}, e
 		}
 		return u.diskView(d)
 	})
@@ -392,7 +414,7 @@ func (h *DiskHandler) answer(w http.ResponseWriter, status int, success any, r *
 		h.storeError(w, e)
 		return
 	}
-	body := map[string]any{"Disk": bare(view), "is_ok": true}
+	body := map[string]any{"Disk": view, "is_ok": true}
 	if success != nil {
 		body["Success"] = success
 	}
@@ -450,35 +472,24 @@ func (h *DiskHandler) update(w http.ResponseWriter, r *http.Request, id int64, m
 	h.answer(w, 200, true, r, func(u unit) (Disk, error) { return h.store.update(u, id, DiskPatch{name, desc}, l) })
 }
 func (h *DiskHandler) list(w http.ResponseWriter, r *http.Request) {
-	page, e := transact(r.Context(), h.store, func(u unit) (map[string]any, error) {
-		q, e := parseSearch(r.URL.RawQuery, 100)
-		if e != nil {
-			return nil, e
-		}
+	page, e := find(r.Context(), h.store, diskKind, r.URL.RawQuery, func(u unit) ([]any, error) {
 		all, e := h.store.list(u, 0, 100)
 		if e != nil {
 			return nil, e
 		}
-		columns, e := u.diskView(Disk{})
-		if e != nil {
-			return nil, e
-		}
-		rows := make([]map[string]any, len(all.Disks))
+		rows := make([]any, len(all.Disks))
 		for i, d := range all.Disks {
 			if rows[i], e = u.diskView(d); e != nil {
 				return nil, e
 			}
 		}
-		return q.run("Disks", columns, rows, func(_ int64, row map[string]any) { bare(row) })
+		return rows, nil
 	})
 	if e != nil {
 		h.requestError(w, e)
 		return
 	}
 	response(w, page)
-}
-func projectDisk(d Disk) map[string]any {
-	return map[string]any{"ID": strconv.FormatInt(d.ID, 10), "Name": d.Name, "Description": d.Description, "SizeMB": d.SizeMB, "Plan": map[string]any{"ID": d.PlanID}, "Connection": d.Connection, "CreatedAt": d.Created.Format(time.RFC3339Nano), "ModifiedAt": d.Modified.Format(time.RFC3339Nano)}
 }
 
 // parseObject preserves number spelling and rejects duplicate keys recursively.

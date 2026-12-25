@@ -1,10 +1,7 @@
 package iaas
 
 import (
-	"bytes"
-	"encoding/base64"
-	"image"
-	"image/png"
+	"context"
 	"net/http"
 	"slices"
 	"strings"
@@ -24,12 +21,17 @@ func NewResourceHandler(servers *ServerHandler) *ResourceHandler {
 		gate: gate{noun: "resource", config: servers.config, extract: servers.extract}}
 }
 
-// Serves tells whether a literal path belongs to one of the kinds of this handler.
+// notImplemented are the other documented resources of the API. They answer 501, not that
+// the path does not exist.
+var notImplemented = []string{"appliance", "archive", "auth", "cdrom", "commonserviceitem", "internet", "ipaddress", "ipv6addr", "ipv6net",
+	"license", "privatehost", "product", "public", "region", "subnet", "zone"}
+
+// Serves tells whether a literal path belongs to a documented resource beside servers and disks.
 func (h *ResourceHandler) Serves(path string) bool {
 	tail, ok := strings.CutPrefix(path, h.base)
 	name, _, _ := strings.Cut(tail, "/")
 	_, known := kinds[name]
-	return ok && known
+	return ok && (known || slices.Contains(notImplemented, name))
 }
 
 type reply struct {
@@ -49,6 +51,10 @@ func (h *ResourceHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	path := strings.Split(strings.TrimPrefix(r.URL.Path, h.base), "/")
 	kind := path[0]
+	if kinds[kind].one == "" || len(path) == 2 && path[1] == "tag" && kinds[kind].set["Tags"] != nil {
+		h.fail(w, 501, "simulator_unsupported", "This resource is not implemented here")
+		return
+	}
 	var id int64
 	if len(path) > 1 {
 		var e error
@@ -80,7 +86,7 @@ func (h *ResourceHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, 400, "bad_request", "This operation requires an empty body")
 		return
 	}
-	answer, e := transact(r.Context(), h.store, func(u unit) (reply, error) { return action(u, r.URL.RawQuery, body) })
+	answer, e := action(r.Context(), r.URL.RawQuery, body)
 	if e != nil {
 		h.requestError(w, e)
 		return
@@ -88,15 +94,21 @@ func (h *ResourceHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	respond(w, answer.status, answer.body)
 }
 
-type action func(u unit, query string, body map[string]any) (reply, error)
+type action func(ctx context.Context, query string, body map[string]any) (reply, error)
 
-// plainAction refuses a query, which only a search and an icon image read.
-func plainAction(f func(u unit, body map[string]any) (reply, error)) action {
-	return func(u unit, query string, body map[string]any) (reply, error) {
+// inside runs f in one transaction and refuses a query, which only a search and an icon image read.
+func (h *ResourceHandler) inside(f func(u unit, body map[string]any) (reply, error)) action {
+	return func(ctx context.Context, query string, body map[string]any) (reply, error) {
 		if query != "" {
 			return reply{}, invalid("Query is unsupported for this operation")
 		}
-		return f(u, body)
+		return transact(ctx, h.store, func(u unit) (reply, error) { return f(u, body) })
+	}
+}
+func (h *ResourceHandler) search(k kind, read func(unit) ([]any, error)) action {
+	return func(ctx context.Context, query string, _ map[string]any) (reply, error) {
+		page, e := find(ctx, h.store, k, query, read)
+		return reply{200, page}, e
 	}
 }
 
@@ -106,58 +118,81 @@ func (h *ResourceHandler) route(kind string, id int64, rest []string, method str
 	switch {
 	case id == 0:
 		return choose(method, map[string]action{
-			"GET": func(u unit, query string, _ map[string]any) (reply, error) {
+			"GET": h.search(k, func(u unit) ([]any, error) {
 				all, e := u.resources(kind, "")
 				if e != nil {
-					return reply{}, e
+					return nil, e
 				}
-				return u.search(kind, all, query)
-			},
-			"POST": plainAction(func(u unit, body map[string]any) (reply, error) {
-				r := resource{kind: kind, spec: spec{}}
+				return u.views(all)
+			}),
+			"POST": func(ctx context.Context, query string, body map[string]any) (reply, error) {
+				r := resource{kind: kind}
 				if kind == "note" {
 					r.spec.Class = "shell"
 				}
-				answer, e := u.save(&r, body)
+				if e := r.assign(body); e != nil { // before the transaction: it can decode an image
+					return reply{}, e
+				}
+				answer, e := h.inside(func(u unit, _ map[string]any) (reply, error) {
+					if e := u.create(&r); e != nil {
+						return reply{}, e
+					}
+					return u.saved(r)
+				})(ctx, query, nil)
 				answer.status = 201
 				return answer, e
-			}),
+			},
 		})
 	case len(rest) == 0:
 		return choose(method, map[string]action{
-			"GET": func(u unit, query string, _ map[string]any) (reply, error) {
-				r, e := u.resource(kind, id)
-				if e != nil {
-					return reply{}, e
-				}
+			"GET": func(ctx context.Context, query string, _ map[string]any) (reply, error) {
+				size := ""
 				if query != "" && kind == "icon" {
-					return iconImage(r, query)
+					m, _, e := parseQuery(query)
+					if e != nil {
+						return reply{}, e
+					}
+					if size, _ = m["Size"].(string); iconSizes[size] == 0 || len(m) != 1 {
+						return reply{}, invalid("Size must be small, medium or large")
+					}
+					query = ""
 				}
-				if query != "" {
-					return reply{}, invalid("Query is unsupported for this operation")
-				}
-				view, e := u.view(r)
-				return done(k.one, view), e
+				return h.inside(func(u unit, _ map[string]any) (reply, error) {
+					r, e := u.resource(kind, id)
+					if e != nil {
+						return reply{}, e
+					}
+					if size != "" {
+						return done("Image", r.spec.Images[size]), nil
+					}
+					view, e := u.view(r)
+					return done(k.one, view), e
+				})(ctx, query, nil)
 			},
-			"PUT": plainAction(func(u unit, body map[string]any) (reply, error) {
+			"PUT": h.inside(func(u unit, body map[string]any) (reply, error) {
 				r, e := u.resource(kind, id)
+				if e == nil {
+					e = r.assign(body)
+				}
+				if e == nil {
+					e = u.update(r)
+				}
 				if e != nil {
 					return reply{}, e
 				}
-				return u.save(&r, body)
+				return u.saved(r)
 			}),
-			"DELETE": plainAction(func(u unit, _ map[string]any) (reply, error) { return success, u.remove(kind, id) }),
+			"DELETE": h.inside(func(u unit, _ map[string]any) (reply, error) { return success, u.remove(kind, id) }),
 		})
 	case kind == "switch" && len(rest) == 1 && rest[0] == "server":
-		return choose(method, map[string]action{"GET": func(u unit, query string, _ map[string]any) (reply, error) {
+		return choose(method, map[string]action{"GET": h.search(serverKind, func(u unit) ([]any, error) {
 			if _, e := u.resource("switch", id); e != nil {
-				return reply{}, e
+				return nil, e
 			}
-			answer, e := h.store.search(u, query, id)
-			return reply{200, answer}, e
-		}})
+			return h.store.rows(u, id)
+		})})
 	case len(rest) == 2 && rest[0] == "to" && slices.Contains(k.to, rest[1]):
-		return choose(method, map[string]action{"DELETE": plainAction(func(u unit, _ map[string]any) (reply, error) {
+		return choose(method, map[string]action{"DELETE": h.inside(func(u unit, _ map[string]any) (reply, error) {
 			return success, u.disconnect(kind, id, rest[1])
 		})})
 	case len(rest) == 3 && rest[0] == "to" && slices.Contains(k.to, rest[1]):
@@ -165,7 +200,7 @@ func (h *ResourceHandler) route(kind string, id int64, rest []string, method str
 		if e != nil && rest[2] != "shared" || rest[2] == "shared" && rest[1] != "switch" {
 			return nil, ""
 		}
-		return choose(method, map[string]action{"PUT": plainAction(func(u unit, _ map[string]any) (reply, error) {
+		return choose(method, map[string]action{"PUT": h.inside(func(u unit, _ map[string]any) (reply, error) {
 			return success, u.connect(kind, id, rest[1], target, missing("%s %d not found", kinds[rest[1]].one, target))
 		})})
 	}
@@ -181,87 +216,36 @@ func choose(method string, actions map[string]action) (action, string) {
 	return actions[method], strings.Join(allow, ", ")
 }
 
-// save creates r when it has no ID yet and otherwise replaces it, then answers the stored state.
-func (u unit) save(r *resource, body map[string]any) (reply, error) {
+// assign reads a request into a new resource, which has no ID yet, or into a stored one.
+func (r *resource) assign(body map[string]any) error {
 	k := kinds[r.kind]
+	if e := neutralCount(body); e != nil {
+		return e
+	}
 	for key, v := range body {
-		n, _ := integer(v)
 		switch {
 		case key == k.one:
-		case key == "Count" && n == 0: // the reference sends this neutral member
 		case key == "OriginalExpressionHash" && r.kind == "packetfilter" && r.id != 0:
 			if v != "" && v != nil && v != r.expressionHash() {
-				return reply{}, conflict("The rules changed after OriginalExpressionHash was read")
+				return conflict("The rules changed after OriginalExpressionHash was read")
 			}
 		default:
-			return reply{}, unsupported("%s is not supported by this operation", key)
+			return unsupported("%s is not supported by this operation", key)
 		}
 	}
 	fields, e := object(body[k.one])
 	if e != nil {
-		return reply{}, invalid("%s must be an object", k.one)
+		return invalid("%s must be an object", k.one)
 	}
-	if e = r.apply(fields, r.id == 0); e != nil {
-		return reply{}, e
-	}
-	if r.id == 0 {
-		e = u.create(r)
-	} else {
-		e = u.update(*r)
-	}
-	if e != nil {
-		return reply{}, e
-	}
+	return r.apply(fields, r.id == 0)
+}
+
+// saved answers the stored state of a resource that was just written.
+func (u unit) saved(r resource) (reply, error) {
 	stored, e := u.resource(r.kind, r.id)
 	if e != nil {
 		return reply{}, e
 	}
 	view, e := u.view(stored)
-	return reply{200, map[string]any{k.one: view, "Success": true, "is_ok": true}}, e
-}
-
-// search answers one page of rows of a kind.
-func (u unit) search(kind string, all []resource, query string) (reply, error) {
-	s, e := parseSearch(query, kinds[kind].limit)
-	if e != nil {
-		return reply{}, e
-	}
-	columns, e := u.view(resource{kind: kind})
-	if e != nil {
-		return reply{}, e
-	}
-	rows, e := u.views(all)
-	if e != nil {
-		return reply{}, e
-	}
-	answer, e := s.run(kinds[kind].many, columns, rows, func(offset int64, row map[string]any) { row["Index"] = offset })
-	return reply{200, answer}, e
-}
-
-// iconImage scales the stored image to one of the three documented sizes.
-func iconImage(r resource, query string) (reply, error) {
-	m, e := parseQuery(query)
-	if e != nil {
-		return reply{}, e
-	}
-	name, _ := m["Size"].(string)
-	side := map[string]int{"small": 16, "medium": 32, "large": 64}[name]
-	if side == 0 || len(m) != 1 {
-		return reply{}, invalid("Size must be small, medium or large")
-	}
-	from, _, e := image.Decode(bytes.NewReader(r.spec.Image))
-	if e != nil {
-		return reply{}, invalid("The stored image is damaged")
-	}
-	to, b := image.NewNRGBA(image.Rect(0, 0, side, side)), from.Bounds()
-	for y := range side {
-		for x := range side {
-			to.Set(x, y, from.At(b.Min.X+x*b.Dx()/side, b.Min.Y+y*b.Dy()/side))
-		}
-	}
-	var out bytes.Buffer
-	if e = png.Encode(&out, to); e != nil {
-		return reply{}, e
-	}
-	return done("Image", base64.StdEncoding.EncodeToString(out.Bytes())), nil
+	return reply{200, map[string]any{kinds[r.kind].one: view, "Success": true, "is_ok": true}}, e
 }

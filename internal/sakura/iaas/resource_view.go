@@ -20,90 +20,127 @@ func orNull(s string) any {
 	return s
 }
 
-// view is the API form of a resource. Every key of a kind is always present, null when there
-// is no value, so a search can tell an unknown key from an empty one.
-func (u unit) view(r resource) (map[string]any, error) {
-	v := map[string]any{"ID": idText(r.id), "CreatedAt": r.created}
-	if kinds[r.kind].set["Name"] != nil {
-		v["Name"] = r.name
+// The answers of every kind. Their fields are also the keys that Filter and Sort accept, so
+// no second list can disagree with them. A member that is always null says that no router,
+// guest or global address exists here.
+type (
+	ref     struct{ ID, Name string }
+	iconRef struct{ ID, Name, Scope string }
+	subnet  struct {
+		DefaultRoute   string
+		NetworkMaskLen int64
 	}
-	if kinds[r.kind].set["Description"] != nil {
-		v["Description"] = r.description
+	switchRow struct {
+		ID, Name, Description string
+		Tags                  []string
+		Icon                  *iconRef
+		Scope                 string
+		Zone                  struct{ Name string }
+		UserSubnet            *subnet
+		Bridge                *ref
+		Subnets               []any
+		Internet              any
+		HybridConnection      any
+		ServerCount           int64
+		ApplianceCount        int64
+		CreatedAt, ModifiedAt string
 	}
-	if kinds[r.kind].set["Tags"] != nil {
-		v["Tags"] = append([]string{}, r.tags...)
-		v["ModifiedAt"] = r.modified
+	switchRef struct {
+		ID         string
+		Name       string `json:",omitempty"`
+		Scope      string
+		Subnet     any
+		UserSubnet *subnet
 	}
-	var e error
-	if kinds[r.kind].set["Icon"] != nil {
-		if v["Icon"], e = u.iconView(r.links["icon"]); e != nil {
-			return nil, e
-		}
+	// nic is an interface inside the answer of its server.
+	nic struct {
+		ID, MACAddress                     string
+		IPAddress, HostName, UserIPAddress any
+		Switch                             *switchRef
+		PacketFilter                       *ref
+		CreatedAt                          string
 	}
+	interfaceRow struct {
+		nic
+		Server *ref
+	}
+	filterRow struct {
+		ID, Name, Description string
+		Expression            []expression
+		ExpressionHash        string
+		CreatedAt             string
+	}
+	bridgeRow struct {
+		ID, Name, Description string
+		Info                  any
+		SwitchInZone          *bridged
+		CreatedAt             string
+	}
+	bridged struct {
+		ref
+		Scope                       string
+		ServerCount, ApplianceCount int64
+	}
+	noteRow struct {
+		ID, Name, Description               string
+		Tags                                []string
+		Icon                                *iconRef
+		Class, Content, Scope, Availability string
+		CreatedAt, ModifiedAt               string
+	}
+	iconRow struct {
+		ID, Name              string
+		Tags                  []string
+		Scope, Availability   string
+		CreatedAt, ModifiedAt string
+	}
+	keyRow struct {
+		ID, Name, Description string
+		PublicKey             string
+		Fingerprint           any
+		CreatedAt             string
+	}
+)
+
+// view is the answer for a resource that was read from the store.
+func (u unit) view(r resource) (any, error) {
+	id, tags, icon := idText(r.id), append([]string{}, r.tags...), r.links["icon"].icon()
 	switch r.kind {
 	case "switch":
-		v["Scope"], v["Zone"], v["UserSubnet"], v["Bridge"] = "user", map[string]any{"Name": u.zone}, r.subnet(), nil
-		// No router or appliance can exist here, so these are facts, not placeholders.
-		v["Subnets"], v["Internet"], v["HybridConnection"], v["ApplianceCount"] = []any{}, nil, nil, 0
-		if v["ServerCount"], e = u.serverCount(r.id); e != nil {
-			return nil, e
-		}
-		if id := r.links["bridge"]; id != 0 {
-			bridge, e := u.resource("bridge", id)
-			if e != nil {
-				return nil, e
-			}
-			v["Bridge"] = map[string]any{"ID": idText(id), "Name": bridge.name}
-		}
+		row := switchRow{ID: id, Name: r.name, Description: r.description, Tags: tags, Icon: icon, Scope: "user",
+			UserSubnet: r.spec.subnet(), Bridge: r.links["bridge"].ref(), Subnets: []any{}, CreatedAt: r.created, ModifiedAt: r.modified}
+		row.Zone.Name = u.zone
+		var e error
+		row.ServerCount, e = u.serverCount(r.id)
+		return row, e
 	case "interface":
-		// The address repeats the ID, so it is unique and never returns after a deletion.
-		// 02 marks it as locally administered; no device answers to it.
-		v["MACAddress"] = fmt.Sprintf("02:%02X:%02X:%02X:%02X:%02X", byte(r.id>>32), byte(r.id>>24), byte(r.id>>16), byte(r.id>>8), byte(r.id))
-		v["IPAddress"], v["HostName"], v["UserIPAddress"], v["Server"] = nil, nil, orNull(r.spec.UserIPAddress), nil
-		if v["Switch"], e = u.switchOf(r); e != nil {
-			return nil, e
-		}
-		if v["PacketFilter"], e = u.filterOf(r); e != nil {
-			return nil, e
-		}
-		if r.server != 0 {
-			if v["Server"], e = u.serverRef(r.server); e != nil {
-				return nil, e
-			}
-		}
+		return interfaceRow{r.nic(), r.server.ref()}, nil
 	case "packetfilter":
-		v["Expression"], v["ExpressionHash"] = append([]expression{}, r.spec.Expression...), r.expressionHash()
+		return filterRow{id, r.name, r.description, append([]expression{}, r.spec.Expression...), r.expressionHash(), r.created}, nil
 	case "bridge":
-		v["Info"], v["SwitchInZone"] = nil, nil
-		id, e := u.number("SELECT COALESCE(MAX(id),0) FROM sakura_links WHERE kind='bridge' AND target=?", r.id)
-		if e != nil {
-			return nil, e
+		row := bridgeRow{ID: id, Name: r.name, Description: r.description, CreatedAt: r.created}
+		connected, e := u.resources("switch", " AND r.id IN (SELECT id FROM sakura_links WHERE kind='bridge' AND target=?)", r.id)
+		if e != nil || len(connected) == 0 {
+			return row, e
 		}
-		if id != 0 {
-			sw, e := u.resource("switch", id)
-			if e != nil {
-				return nil, e
-			}
-			servers, e := u.serverCount(id)
-			if e != nil {
-				return nil, e
-			}
-			v["SwitchInZone"] = map[string]any{"ID": idText(id), "Name": sw.name, "Scope": "user", "ServerCount": servers, "ApplianceCount": 0}
-		}
+		servers, e := u.serverCount(connected[0].id)
+		row.SwitchInZone = &bridged{ref{idText(connected[0].id), connected[0].name}, "user", servers, 0}
+		return row, e
 	case "note":
-		v["Class"], v["Content"], v["Scope"], v["Availability"] = r.spec.Class, r.spec.Content, "user", "available"
+		return noteRow{id, r.name, r.description, tags, icon, r.spec.Class, r.spec.Content, "user", "available", r.created, r.modified}, nil
 	case "icon":
-		v["Scope"], v["Availability"] = "user", "available"
+		return iconRow{id, r.name, tags, "user", "available", r.created, r.modified}, nil
 	case "sshkey":
-		v["PublicKey"], v["Fingerprint"] = r.spec.PublicKey, nil
+		row := keyRow{id, r.name, r.description, r.spec.PublicKey, nil, r.created}
 		if key, _, _, _, e := ssh.ParseAuthorizedKey([]byte(r.spec.PublicKey)); e == nil {
-			v["Fingerprint"] = ssh.FingerprintLegacyMD5(key)
+			row.Fingerprint = ssh.FingerprintLegacyMD5(key)
 		}
+		return row, nil
 	}
-	return v, nil
+	return nil, ErrCorrupt
 }
-func (u unit) views(all []resource) ([]map[string]any, error) {
-	views := make([]map[string]any, len(all))
+func (u unit) views(all []resource) ([]any, error) {
+	views := make([]any, len(all))
 	for i, r := range all {
 		var e error
 		if views[i], e = u.view(r); e != nil {
@@ -113,11 +150,35 @@ func (u unit) views(all []resource) ([]map[string]any, error) {
 	return views, nil
 }
 
-func (r resource) subnet() any {
-	if r.spec.DefaultRoute == "" {
+// nic describes an interface. Its address repeats the ID, so it is unique and never returns
+// after a deletion. 02 marks it as locally administered; no device answers to it.
+func (r resource) nic() nic {
+	row := nic{ID: idText(r.id), UserIPAddress: orNull(r.spec.UserIPAddress), PacketFilter: r.links["packetfilter"].ref(), CreatedAt: r.created,
+		MACAddress: fmt.Sprintf("02:%02X:%02X:%02X:%02X:%02X", byte(r.id>>32), byte(r.id>>24), byte(r.id>>16), byte(r.id>>8), byte(r.id))}
+	if to, connected := r.links["switch"]; connected && to.ID == 0 {
+		// There is no global address to give, and none is made up.
+		row.Switch = &switchRef{ID: sharedSegmentID, Scope: "shared"}
+	} else if connected {
+		row.Switch = &switchRef{ID: idText(to.ID), Name: to.Name, Scope: "user", UserSubnet: to.Spec.subnet()}
+	}
+	return row
+}
+
+// sharedSegmentID is a local ID that no switch can get. The SDK skips the disconnection of
+// an interface whose switch has no ID.
+const sharedSegmentID = "100000000000"
+
+func (s spec) subnet() *subnet {
+	if s.DefaultRoute == "" {
 		return nil
 	}
-	return map[string]any{"DefaultRoute": r.spec.DefaultRoute, "NetworkMaskLen": r.spec.NetworkMaskLen}
+	return &subnet{s.DefaultRoute, s.NetworkMaskLen}
+}
+func (l link) icon() *iconRef {
+	if l.ID == 0 {
+		return nil
+	}
+	return &iconRef{idText(l.ID), l.Name, "user"}
 }
 
 // expressionHash identifies one version of the rules. Its algorithm is local: clients only compare it.
@@ -128,46 +189,4 @@ func (r resource) expressionHash() string {
 }
 func (u unit) serverCount(id int64) (int64, error) {
 	return u.number("SELECT count(DISTINCT r.server) FROM sakura_links l JOIN sakura_resources r ON r.id=l.id WHERE l.kind='switch' AND l.target=?", id)
-}
-func (u unit) iconView(id int64) (any, error) {
-	if id == 0 {
-		return nil, nil
-	}
-	icon, e := u.resource("icon", id)
-	if e != nil {
-		return nil, e
-	}
-	return map[string]any{"ID": idText(id), "Name": icon.name, "Scope": "user"}, nil
-}
-
-// sharedSegmentID is a local ID that no switch can get. The SDK skips the disconnection of
-// an interface whose switch has no ID.
-const sharedSegmentID = "100000000000"
-
-// switchOf describes where an interface is connected. The shared segment has no Subnet:
-// there is no global address to give, and none is made up.
-func (u unit) switchOf(r resource) (any, error) {
-	id, connected := r.links["switch"]
-	if !connected {
-		return nil, nil
-	}
-	if id == 0 {
-		return map[string]any{"ID": sharedSegmentID, "Scope": "shared", "Subnet": nil}, nil
-	}
-	sw, e := u.resource("switch", id)
-	if e != nil {
-		return nil, e
-	}
-	return map[string]any{"ID": idText(id), "Name": sw.name, "Scope": "user", "Subnet": nil, "UserSubnet": sw.subnet()}, nil
-}
-func (u unit) filterOf(r resource) (any, error) {
-	id := r.links["packetfilter"]
-	if id == 0 {
-		return nil, nil
-	}
-	filter, e := u.resource("packetfilter", id)
-	if e != nil {
-		return nil, e
-	}
-	return map[string]any{"ID": idText(id), "Name": filter.name}, nil
 }
