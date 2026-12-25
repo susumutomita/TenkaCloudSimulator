@@ -248,6 +248,24 @@ func TestQueries(t *testing.T) {
 	if rows, w := h.rows(""); rows != "abcd" || w.Header().Get("x-ms-continuation-NextRowKey") != continuation("e") {
 		t.Fatal(rows, w.Header())
 	}
+
+	// Long names in $select make a page much larger than what is stored.
+	if _, err := h.DB().Exec("WITH RECURSIVE n(i) AS (SELECT 10 UNION ALL SELECT i+1 FROM n WHERE i<39) INSERT INTO azure_table_entities SELECT 1,'s',i,1,9,'{}' FROM n"); err != nil {
+		t.Fatal(err)
+	}
+	names := []string{"RowKey"}
+	for i := range maxProperties - 1 {
+		names = append(names, fmt.Sprintf("N%03d", i)+strings.Repeat("あ", maxNameLength-4))
+	}
+	long := "$filter=" + url.QueryEscape("PartitionKey eq 's'") + "&$select=" + url.QueryEscape(strings.Join(names, ","))
+	first, w := h.rows(long)
+	if size := w.Body.Len(); size > maxPageBytes+200 || size < maxPageBytes/2 {
+		t.Fatal("a page has", size, "bytes")
+	}
+	next = url.Values{"NextPartitionKey": {w.Header().Get("x-ms-continuation-NextPartitionKey")}, "NextRowKey": {w.Header().Get("x-ms-continuation-NextRowKey")}}
+	if second, end := h.rows(long + "&" + next.Encode()); len(first+second) != 60 || !strings.HasPrefix(second, fmt.Sprint(10+len(first)/2)) || len(end.Header().Values("x-ms-continuation-NextRowKey")) > 0 {
+		t.Fatal(first, second, end.Header())
+	}
 }
 
 // batch makes a change set of requests, "METHOD path" and body.
@@ -303,7 +321,13 @@ func TestBatches(t *testing.T) {
 	}
 	send(batch(many[:100]...), 202, "HTTP/1.1 204")
 	send(batch(), 400, "InvalidInput")
-	send("--b\r\nContent-Type: application/http\r\n\r\nGET "+key("p", "b")+" HTTP/1.1\r\n\r\n--b--", 202, "HTTP/1.1 200 OK", `"N":2`)
+	query := func(address string) string {
+		return "--b\r\nContent-Type: application/http\r\n\r\nGET " + address + " HTTP/1.1\r\n\r\n--b--"
+	}
+	send(query(key("p", "b")), 202, "HTTP/1.1 200 OK", `"N":2`)
+	send(query("http://example.com/acct/Items(PartitionKey='p', RowKey='b')"), 202, "HTTP/1.1 200 OK", `"N":2`) // as the official examples write it
+	send(query("Items()?$select="+strings.Repeat("a", maxLine)), 202, "HTTP/1.1 400", "too long")
+	send(strings.Replace(query("Items()"), " HTTP/1.1", "", 1), 202, "HTTP/1.1 400", "not an HTTP request")
 	send(strings.Replace(batch(insert("p", "z")), "--b--", "--b\r\nContent-Type: application/http\r\n\r\nGET Items() HTTP/1.1\r\n\r\n--b--", 1), 400, "exactly one change set")
 	datatest.Check(t, "JSON", h.call("POST $batch", "{}"), 400, "InvalidInput")
 }

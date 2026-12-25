@@ -199,6 +199,9 @@ func withinBudget(tx *sql.Tx) error {
 // there is none.
 func (e *Engine) Named(tx *sql.Tx, resourceType, name string) (string, map[string]any, error) {
 	end := "/" + strings.ToLower(name)
+	if strings.Contains(name, "/") {
+		return "", nil, sql.ErrNoRows // the end of a longer key, but no name
+	}
 	found, err := rows(tx, "subscription=? AND type=? AND substr(key, -length(?))=?", e.cfg.Subscription, strings.ToLower(resourceType), end, end)
 	if err == nil && len(found) != 1 {
 		err = sql.ErrNoRows

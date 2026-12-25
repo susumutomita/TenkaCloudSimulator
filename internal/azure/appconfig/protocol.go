@@ -29,12 +29,18 @@ type problem struct {
 	Detail string `json:"detail,omitempty"`
 	Policy string `json:"policy,omitempty"`
 	Status int    `json:"status"`
+	// challenge is the header WWW-Authenticate.
+	challenge string
 }
 
 func (p *problem) Error() string { return p.Title + ": " + p.Detail }
 
 var (
 	notFound  = &problem{Status: http.StatusNotFound}
+	forbidden = &problem{Status: 403, Type: "about:blank", Title: "Forbidden", Detail: "The store has publicNetworkAccess Disabled. The simulator has no private endpoint, so nothing reaches its key-values."}
+	// Azure deletes the access keys of a store that turns them off.
+	noKeys = &problem{Status: 401, Type: "about:blank", Title: "Unauthorized", Detail: "The store has disableLocalAuth: a request that is signed with an access key is refused.",
+		challenge: `HMAC-SHA256 error="invalid_token" error_description="Invalid Credential", Bearer`}
 	unmet     = &problem{Status: http.StatusPreconditionFailed}
 	unchanged = &problem{Status: http.StatusNotModified}
 	overQuota = &problem{Status: 429, Type: errorType + "too-many-requests", Title: "Resource utilization has surpassed the assigned quota", Policy: "Storage"}
@@ -250,21 +256,22 @@ func (m *matcher) matches(kv *keyValue) bool {
 }
 
 // condition checks the headers If-Match and If-None-Match against the current
-// entity tag, which is "" when there is nothing.
+// entity tag, which is "" when there is nothing. The official documentation
+// writes the wildcard with quotes, and the official clients without them.
 func condition(r *http.Request, etag string) error {
-	names := func(header string) bool {
-		for _, tag := range strings.Split(header, ",") {
-			tag = strings.TrimSpace(tag)
-			if etag != "" && (tag == "*" || strings.Trim(tag, `"`) == etag) {
-				return true
+	names := func(header string) (given, matches bool) {
+		for _, tag := range strings.Split(strings.Join(r.Header.Values(header), ","), ",") {
+			if tag = strings.Trim(strings.TrimSpace(tag), `"`); tag != "" {
+				given = true
+				matches = matches || etag != "" && (tag == "*" || tag == etag)
 			}
 		}
-		return false
+		return given, matches
 	}
-	if match := r.Header.Get("If-Match"); match != "" && !names(match) {
+	if given, matches := names("If-Match"); given && !matches {
 		return unmet
 	}
-	if match := r.Header.Get("If-None-Match"); match != "" && names(match) {
+	if _, matches := names("If-None-Match"); matches {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			return unchanged
 		}

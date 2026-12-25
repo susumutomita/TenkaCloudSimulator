@@ -74,8 +74,15 @@ def lifecycle(c):
 
     for number in range(101):
         c.set_configuration_setting(ConfigurationSetting(key=f'page/{number:03}', value=str(number)))
-    pages = [list(page) for page in c.list_configuration_settings(key_filter='page/*').by_page()]
-    assert [len(page) for page in pages] == [100, 1] and pages[1][0].value == '100'
+    pages, sizes, etags = c.list_configuration_settings(key_filter='page/*').by_page(), [], []
+    for page in pages:
+        sizes.append(len(list(page)))
+        etags.append(pages.etag)
+    assert sizes == [100, 1]
+    # The client finds the changed page behind an unchanged one.
+    c.set_configuration_setting(ConfigurationSetting(key='page/100', value='changed'))
+    changes = [[s.value for s in page] for page in c.list_configuration_settings(key_filter='page/*').by_page(match_conditions=etags)]
+    assert changes == [['changed']], changes
     refused(413, c.set_configuration_setting, ConfigurationSetting(key='large', value='v' * 10240))
 
 
@@ -95,6 +102,9 @@ def main():
         a.start()
         assert connect(a).get_configuration_setting('app1/size,1').value == '10'
         assert [s.value for s in connect(a).list_configuration_settings(snapshot_name='release-1')] == ['red']
+        for settings, status in (({'disableLocalAuth': True}, 401), ({'publicNetworkAccess': 'Disabled'}, 403)):
+            stores.begin_create(GROUP, STORE, {**body, 'properties': settings}).result()
+            refused(status, connect(a).get_configuration_setting, 'app1/size,1')
         stores.begin_delete(GROUP, STORE).result()
         refused(404, connect(a).get_configuration_setting, 'app1/size,1')
         stores.begin_create(GROUP, STORE, body).result()

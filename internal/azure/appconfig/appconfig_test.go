@@ -51,12 +51,36 @@ func TestStoresBelongToTheOwner(t *testing.T) {
 	h.Want("GET /settings-1/kv/color"+api+"&why=1", "", 400, "why")
 	h.Want("POST /settings-1/kv/color"+api, "", 405, "Method")
 	h.Want("GET /settings-1/kv/a/b"+api, "", 404)
+	h.Want("GET /configurationstores%2Fsettings-1/kv/color"+api, "", 404, "No such configuration store")
 	h.Want("GET /SETTINGS-1/kv/color"+api, "", 200, "blue")
 	h.Restart()
 	h.Want("GET /settings-1/kv/color"+api, "", 200, "blue")
 	h.Delete(management, "settings-1")
 	h.Resource(management, "settings-1", store("Standard"))
 	h.Want("GET /settings-1/revisions"+api, "", 200, `"items":[]`)
+}
+
+// The settings of the store that the simulator can apply shut callers out.
+func TestStoreSettings(t *testing.T) {
+	h := newHost(t)
+	const address = "GET /settings-1/keys" + api
+	set := func(properties map[string]any) {
+		body := store("Standard")
+		body["properties"] = properties
+		h.Resource(management, "settings-1", body)
+	}
+	const signed = "Authorization: HMAC-SHA256 Credential=local&SignedHeaders=x&Signature=x"
+	datatest.Check(t, "signed", h.Call(address, "", signed), 200)
+	set(map[string]any{"disableLocalAuth": true})
+	w := h.Call(address, "", signed)
+	if datatest.Check(t, "access keys are off", w, 401); !strings.Contains(w.Header().Get("WWW-Authenticate"), "Invalid Credential") {
+		t.Fatal(w.Header())
+	}
+	datatest.Check(t, "another scheme", h.Call(address, "", "Authorization: Bearer x"), 200)
+	set(map[string]any{"publicNetworkAccess": "Disabled"})
+	h.Want(address, "", 403, "publicNetworkAccess")
+	set(map[string]any{"publicNetworkAccess": "Enabled"})
+	h.Want(address, "", 200)
 }
 
 // A key-value is written, changed on a condition, locked and deleted.
@@ -74,12 +98,16 @@ func TestKeyValues(t *testing.T) {
 	h.Want("GET "+address+"&label=prod&$select=color", "", 400, "$select")
 	h.Want("GET "+address+"&label=prod&tags=env=x", "", 404)
 
+	same := h.Call("GET "+address+"&label=prod", "", "If-None-Match: \"x\", "+etag)
+	if datatest.Check(t, "unchanged", same, 304); same.Header().Get("ETag") != etag || same.Body.Len() != 0 || same.Header().Get("Content-Type") != "" {
+		t.Fatal(same.Header(), same.Body)
+	}
 	for _, c := range []struct {
 		request, header string
 		status          int
 	}{
 		{"GET", "If-None-Match: " + etag, 304}, {"GET", "If-Match: \"x\"", 412}, {"HEAD", "If-Match: " + etag, 200},
-		{"PUT", "If-None-Match: *", 412}, {"PUT", "If-Match: \"x\"", 412}, {"DELETE", "If-Match: \"x\"", 412}, {"PUT", "If-Match: " + etag, 200}, {"PUT", "If-Match: " + etag, 412},
+		{"PUT", "If-None-Match: *", 412}, {"PUT", `If-None-Match: "*"`, 412}, {"GET", `If-Match: "*"`, 200}, {"PUT", "If-Match: \"x\"", 412}, {"DELETE", "If-Match: \"x\"", 412}, {"PUT", "If-Match: " + etag, 200}, {"PUT", "If-Match: " + etag, 412},
 	} {
 		body := ""
 		if c.request == "PUT" {
@@ -104,10 +132,11 @@ func TestKeyValues(t *testing.T) {
 	for request, body := range map[string]string{
 		"/settings-1/kv/" + api: `{}`, "/settings-1/kv/.." + api: `{}`, "/settings-1/kv/a%25" + api: `{}`, "/settings-1/kv/" + long + api: `{}`,
 		"/settings-1/kv/a" + api + "&label=" + long: `{}`, "/settings-1/kv/b" + api: `{"key":"a"}`, "/settings-1/kv/c" + api: `{"value":"a","Value":"b"}`,
-		"/settings-1/kv/d" + api: `{"values":"a"}`, "/settings-1/kv/e" + api: `{"tags":{"` + long + `":"a"}}`, "/settings-1/kv/f" + api: `{} {}`,
+		"/settings-1/kv/d" + api: `{"values":"a"}`, "/settings-1/kv/e" + api: `{"tags":{"` + long + `":"a"}}`, "/settings-1/kv/f" + api: `{} {}`, "/settings-1/kv/g" + api: `{"tags":{"a":"b","a":"c"}}`,
 	} {
 		h.Want("PUT "+request, body, 400, "invalid-argument")
 	}
+	h.Want("PUT /settings-1/kv/k"+api, `{"tags":{"Env":"a","env":"b"}}`, 200, `"Env":"a","env":"b"`) // the names of tags are data
 	h.Want("PUT /settings-1/kv/k"+api, `{"value":"`+strings.Repeat("v", maxKeyValueBytes)+`"}`, 413, "10 KB")
 	h.Want("PUT /settings-1/kv/k"+api, `{"value":"`+strings.Repeat("v", maxKeyValueBytes-1)+`"}`, 200)
 	h.Want("PUT /settings-1/kv/k"+api, strings.Repeat(" ", maxRequest+1), 413, "too large")
@@ -146,7 +175,7 @@ func TestListsAreFilteredAndPaged(t *testing.T) {
 	for path, want := range map[string]string{
 		"kv?": all, "kv?key=*&label=*": all, "kv?key=app1/*": "app1/a app1/b:prod app1/b:test", "kv?key=app1/a,x%5C*": "app1/a x*",
 		"kv?key=app2/a%5C,b": "app2/a,b:prod", "kv?label=%00": "app1/a x*", "kv?label=prod,test": "app1/b:prod app1/b:test app2/a,b:prod", "kv?label=%00,te*": "app1/a app1/b:test x*",
-		"kv?tags=n=%00&tags=e=&tags=t=a%5C,b": all, "kv?tags=n=": "", "kv?tags=e=%00": "", "kv?tags=t=a": "", "kv?tags=": all,
+		"kv?tags=n=%00&tags=e=&tags=t=a%5C,b": all, "keys?$select=name&name=x*": "x*", "kv?tags=n=": "", "kv?tags=e=%00": "", "kv?tags=t=a": "", "kv?tags=": all,
 		"keys?": "app1/a app1/b app2/a,b x*", "keys?name=app*": "app1/a app1/b app2/a,b", "labels?": " prod test", "labels?name=t*": "test",
 		"revisions?key=*b&label=prod": "app2/a,b:prod app1/b:prod", "revisions?key=*1*": "app1/b:test app1/b:prod app1/a",
 	} {
@@ -172,6 +201,10 @@ func TestListsAreFilteredAndPaged(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || page.Next == "" || !strings.Contains(w.Header().Get("Link"), page.Next) {
 			t.Fatal(path, err, page.Next, w.Header())
 		}
+		same := h.Call("GET /settings-1/"+path+api, "", "If-None-Match: "+w.Header().Get("ETag"))
+		if datatest.Check(t, "unchanged page", same, 304); same.Header().Get("Link") != w.Header().Get("Link") || same.Header().Get("ETag") != w.Header().Get("ETag") {
+			t.Fatal(path, "a client cannot go on from an unchanged page:", same.Header())
+		}
 		put(h, "between-"+path+api, "v") // a write does not repeat or leave out an item of the next page
 		h.Want("GET /settings-1"+page.Next, "", 200, last)
 		if next := h.Call("GET /settings-1"+page.Next, ""); strings.Contains(next.Body.String(), "nextLink") {
@@ -185,6 +218,17 @@ func TestListsAreFilteredAndPaged(t *testing.T) {
 	}
 	datatest.Check(t, "range", h.Call("GET /settings-1/revisions"+api, "", "Range: items=500-501"), 416)
 	datatest.Check(t, "range", h.Call("GET /settings-1/revisions"+api, "", "Range: bytes=0-1"), 400)
+	// The revisions of a page can be gone before the next page is read.
+	var page struct {
+		Next string `json:"@nextLink"`
+	}
+	if err := json.Unmarshal(h.Want("GET /settings-1/revisions"+api, "", 200).Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.DB().Exec("DELETE FROM azure_appconfig_revisions WHERE key LIKE 'page-%'"); err != nil {
+		t.Fatal(err)
+	}
+	h.Want("GET /settings-1"+page.Next, "", 200, `"key":"x*"`, `"key":"app1/a"`)
 }
 
 // The state of a past time is served until the tier forgets it.
@@ -235,6 +279,8 @@ func TestSnapshots(t *testing.T) {
 	create("s2", `{"filters":[{"key":"color","label":"prod,test"}],"composition_type":"key_label","retention_period":3600}`, 201, `"items_count":2`)
 	create("s3", `{"filters":[{"key":"color"}]}`, 201, `"items_count":1`)
 	create("s1", `{"filters":[{"key":"color"}]}`, 409, "already-exists")
+	datatest.Check(t, "snapshot on a condition", h.Call("PUT /settings-1/snapshots/s1"+api, `{"filters":[{"key":"color"}]}`, `If-None-Match: "*"`), 412)
+	datatest.Check(t, "unchanged snapshot", h.Call("GET /settings-1/snapshots/s1"+api, "", "If-None-Match: "+header.Get("ETag")), 304)
 	for _, body := range []string{`{"filters":[]}`, `{}`, `{"filters":[{"key":""}]}`, `{"filters":[{"key":"a","label":"*"}]}`, `{"filters":[{"key":"a","label":"a,b"}]}`, `{"filters":[{"key":"a"}],"composition_type":"x"}`,
 		`{"filters":[{"key":"a"}],"retention_period":3599}`, `{"filters":[{"key":"a"}],"retention_period":7776001}`, `{"filters":[{"key":"a"},{"key":"a"},{"key":"a"},{"key":"a"}]}`,
 		`{"filters":[{"key":"a","tags":["a=1","b=1","c=1","d=1","e=1","f=1"]}]}`} {
@@ -289,14 +335,30 @@ func TestBounds(t *testing.T) {
 		t.Fatal(history, err)
 	}
 	fill("DELETE FROM azure_appconfig_revisions WHERE until IS NOT NULL")
+	// The history of all stores makes room too, the oldest first.
+	h.Resource(management, "settings-2", store("Standard"))
+	h.Want("PUT /settings-2/kv/other"+api, `{}`, 200)
+	fill(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?)
+ INSERT INTO azure_appconfig_revisions(store,until,size,key,label,etag,locked,modified,tags) SELECT store,modified+i,10240,'big','','b'||i,0,modified,'{}' FROM n,azure_appconfig_revisions WHERE key='other'`, maxAllHistory/(10240+rowBytes)+1)
+	h.Now = h.Now.Add(time.Hour)
+	put(h, "color"+api, "next")
+	var bytes, gone int64
+	if err := h.DB().QueryRow("SELECT sum(size+256),min(until)-min(modified)-1 FROM azure_appconfig_revisions WHERE until IS NOT NULL").Scan(&bytes, &gone); err != nil || bytes > maxAllHistory || gone != 1 {
+		t.Fatal(bytes, gone, err)
+	}
+	h.Delete(management, "settings-2")
+	fill("DELETE FROM azure_appconfig_revisions WHERE until IS NOT NULL")
 	fill(copies+`NULL,1,'k'||i,'','c'||i,0,modified,'{}'`+strings.Replace(from, "last", "next", 1), maxKeyValues-1)
 	h.Want("PUT /settings-1/kv/more"+api, `{}`, 429, "too-many-requests", "Storage")
 	h.Want("PUT /settings-1/kv/color"+api, `{}`, 200)
 	fill("UPDATE azure_appconfig_revisions SET size=10240")
 	fill(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<23)
- INSERT INTO azure_appconfig_snapshots(store,name,etag,created,modified,retention,size,items,composition,filters,tags)
- SELECT store,'s'||i,'e',1,1,3600,1048576,0,'key','[]','{}' FROM n,azure_appconfig_revisions WHERE key='color' AND until IS NULL`)
+ INSERT INTO azure_appconfig_snapshots(store,name,etag,created,modified,retention,size,items,cost,composition,filters,tags)
+ SELECT store,'s'||i,'e',1,1,3600,0,0,1048576,'key','[]','{}' FROM n,azure_appconfig_revisions WHERE key='color' AND until IS NULL`)
 	h.Want("PUT /settings-1/kv/color"+api, `{"value":"over the budget"}`, 429, "Storage")
+	if h.Call("PUT /settings-1/kv/color"+api, `{"value":"over"}`).Header().Get("retry-after-ms") == "" {
+		t.Fatal("429 does not say when to try again")
+	}
 	h.Want("PUT /settings-1/snapshots/big"+api, `{"filters":[{"key":"*"}]}`, 413, "1 MB")
 
 	fill("ALTER TABLE azure_appconfig_revisions RENAME COLUMN value TO gone")

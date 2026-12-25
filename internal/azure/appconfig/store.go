@@ -17,8 +17,10 @@ const (
 	maxKeyValues      = 1000
 	maxHistory        = 5000
 	maxHistoryBytes   = 8 << 20
+	maxAllHistory     = 32 << 20
 	maxSnapshots      = 100
 	maxStoredBytes    = 32 << 20
+	rowBytes          = 256 // is counted for every row besides its content, in the bounds of all stores
 	paidRetention     = 30 * 24 * time.Hour
 	freeRetention     = 7 * 24 * time.Hour
 	maxPaidSnapshot   = 90 * 24 * time.Hour
@@ -37,11 +39,12 @@ const schema = `CREATE TABLE IF NOT EXISTS azure_appconfig_revisions(
 CREATE UNIQUE INDEX IF NOT EXISTS azure_appconfig_current ON azure_appconfig_revisions(store,key,label) WHERE until IS NULL;
 CREATE INDEX IF NOT EXISTS azure_appconfig_order ON azure_appconfig_revisions(store,key,label);
 CREATE INDEX IF NOT EXISTS azure_appconfig_history ON azure_appconfig_revisions(store,until);
+CREATE INDEX IF NOT EXISTS azure_appconfig_oldest ON azure_appconfig_revisions(until,seq,size) WHERE until IS NOT NULL;
 CREATE TABLE IF NOT EXISTS azure_appconfig_snapshots(
  seq INTEGER PRIMARY KEY AUTOINCREMENT, store TEXT NOT NULL REFERENCES azure_arm_resources(key) ON DELETE CASCADE,
  name TEXT NOT NULL CHECK(name<>''), etag TEXT NOT NULL, created INTEGER NOT NULL, modified INTEGER NOT NULL, expires INTEGER,
  retention INTEGER NOT NULL CHECK(retention>0), size INTEGER NOT NULL CHECK(size BETWEEN 0 AND 1048576), items INTEGER NOT NULL,
- composition TEXT NOT NULL CHECK(composition IN ('key','key_label')), filters TEXT NOT NULL CHECK(json_valid(filters)),
+ cost INTEGER NOT NULL CHECK(cost>=size), composition TEXT NOT NULL CHECK(composition IN ('key','key_label')), filters TEXT NOT NULL CHECK(json_valid(filters)),
  tags TEXT NOT NULL CHECK(json_valid(tags)), description TEXT, UNIQUE(store,name));
 CREATE TABLE IF NOT EXISTS azure_appconfig_snapshot_items(
  snapshot INTEGER NOT NULL REFERENCES azure_appconfig_snapshots(seq) ON DELETE CASCADE,
@@ -197,19 +200,28 @@ func (q *request) room(count string, limit int) error {
 	return nil
 }
 
-// withinBudget drops the oldest history of the store beyond its bounds, so that
-// history never keeps a team from writing, and then refuses a write that takes
-// the content of all stores over the budget. Its caller rolls back.
+// withinBudget drops the oldest history of the store and then that of all stores
+// beyond their bounds, so that history never keeps a team from writing. Then it
+// refuses a write that takes the content of all stores over the budget. Its
+// caller rolls back.
 func (q *request) withinBudget() error {
 	if _, err := q.tx.Exec(`DELETE FROM azure_appconfig_revisions WHERE seq IN (SELECT seq FROM (
  SELECT seq, row_number() OVER newest AS n, sum(size) OVER newest AS bytes FROM azure_appconfig_revisions WHERE store=? AND until IS NOT NULL
  WINDOW newest AS (ORDER BY until DESC, seq DESC)) WHERE n>? OR bytes>?)`, q.store, maxHistory, maxHistoryBytes); err != nil {
 		return err
 	}
-	var bytes int64
-	if err := q.tx.QueryRow(`SELECT (SELECT coalesce(sum(size),0) FROM azure_appconfig_revisions WHERE until IS NULL)+
- (SELECT coalesce(sum(size),0) FROM azure_appconfig_snapshots)`).Scan(&bytes); err != nil {
+	var bytes, history int64
+	if err := q.tx.QueryRow(`SELECT (SELECT coalesce(sum(size+?1),0) FROM azure_appconfig_revisions WHERE until IS NULL)+
+ (SELECT coalesce(sum(cost),0) FROM azure_appconfig_snapshots), (SELECT coalesce(sum(size+?1),0) FROM azure_appconfig_revisions WHERE until IS NOT NULL)`, rowBytes).Scan(&bytes, &history); err != nil {
 		return err
+	}
+	if history > maxAllHistory {
+		// One write adds less than what 100 rows count at least.
+		if _, err := q.tx.Exec(`DELETE FROM azure_appconfig_revisions WHERE seq IN (SELECT seq FROM (
+ SELECT seq, sum(size+?1) OVER (ORDER BY until,seq)-size-?1 AS older FROM (
+ SELECT seq,until,size FROM azure_appconfig_revisions WHERE until IS NOT NULL ORDER BY until,seq LIMIT 100)) WHERE older<?2)`, rowBytes, history-maxAllHistory); err != nil {
+			return err
+		}
 	}
 	if bytes > maxStoredBytes {
 		return overQuota
@@ -329,8 +341,13 @@ func (q *request) capture(s *snapshot) error {
 	if s.Items = int64(len(etags)); s.Size > maxSnapshotBytes {
 		return &problem{Status: 413, Type: "about:blank", Title: "The snapshot is too large", Detail: "A snapshot holds at most 1 MB."}
 	}
-	saved, err := q.tx.Exec("INSERT INTO azure_appconfig_snapshots(store,name,etag,created,modified,retention,size,items,composition,filters,tags,description) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-		q.store, s.Name, s.ETag, s.Created, s.Modified, s.Retention, s.Size, s.Items, s.Composition, encode(s.Filters), encode(s.Tags), s.Description)
+	filters, tags := encode(s.Filters), encode(s.Tags)
+	cost := s.Size + rowBytes*(s.Items+1) + int64(len(s.Name)+len(filters)+len(tags))
+	if s.Description != nil {
+		cost += int64(len(*s.Description))
+	}
+	saved, err := q.tx.Exec("INSERT INTO azure_appconfig_snapshots(store,name,etag,created,modified,retention,size,items,cost,composition,filters,tags,description) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+		q.store, s.Name, s.ETag, s.Created, s.Modified, s.Retention, s.Size, s.Items, cost, s.Composition, filters, tags, s.Description)
 	if err != nil {
 		return err
 	}

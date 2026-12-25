@@ -18,6 +18,10 @@ import (
 // maxChanges is the limit of Azure for one change set.
 const maxChanges = 100
 
+// maxLine bounds the address of a request in a batch, as the server bounds that
+// of a request on its own.
+const maxLine = 32 << 10
+
 type part struct {
 	header textproto.MIMEHeader
 	body   []byte
@@ -58,8 +62,13 @@ func (c *call) inner(p part) (*call, error) {
 	}
 	reader := textproto.NewReader(bufio.NewReader(bytes.NewReader(p.body)))
 	line, err := reader.ReadLine()
-	words := strings.Fields(line)
-	if err != nil || len(words) != 3 {
+	if len(line) > maxLine {
+		return nil, because("InvalidInput", "The address of a request in the batch is too long.")
+	}
+	// The official examples have a space within the address.
+	method, address, _ := strings.Cut(line, " ")
+	address, found := strings.CutSuffix(address, " HTTP/1.1")
+	if err != nil || !found {
 		return nil, invalid
 	}
 	header, err := reader.ReadMIMEHeader()
@@ -70,7 +79,7 @@ func (c *call) inner(p part) (*call, error) {
 	if err != nil {
 		return nil, invalid
 	}
-	target, err := url.Parse(words[1])
+	target, err := url.Parse(address)
 	if err != nil {
 		return nil, refuse("InvalidUri")
 	}
@@ -82,7 +91,7 @@ func (c *call) inner(p part) (*call, error) {
 		return nil, because("InvalidHeaderValue", "The header x-ms-version must be "+APIVersion+".")
 	}
 	path := strings.TrimPrefix(strings.TrimPrefix(target.EscapedPath(), c.base.EscapedPath()), "/")
-	in := &call{Handler: c.Handler, tx: c.tx, base: c.base, method: words[0], path: path, query: query, header: http.Header(header), body: body}
+	in := &call{Handler: c.Handler, tx: c.tx, base: c.base, method: method, path: path, query: query, header: http.Header(header), body: body}
 	return in, in.prepare()
 }
 
@@ -112,7 +121,7 @@ func (c *call) batch() (*response, error) {
 		if out, err = settle(out, err, ""); err != nil {
 			return nil, err
 		}
-		return wrap("batchresponse_"+id, []string{out.text(outer[0])}, false), nil
+		return wrap("batchresponse_"+id, []*response{out}, outer, false), nil
 	}
 	changes, err := parts(outer[0].header.Get("Content-Type"), outer[0].body)
 	if err != nil {
@@ -123,10 +132,10 @@ func (c *call) batch() (*response, error) {
 	}
 	if len(changes) > maxChanges {
 		out := refusal(because("InvalidInput", "The batch request operation exceeds the maximum 100 changes per change set."), fmt.Sprintf("%d:", maxChanges))
-		return change(id, []string{out.text(changes[maxChanges])}, true), nil
+		return change(id, []*response{out}, changes[maxChanges:], true), nil
 	}
 	var first *call
-	rows, texts := map[string]bool{}, []string{}
+	rows, answers := map[string]bool{}, []*response{}
 	for i, p := range changes {
 		var out *response
 		in, err := c.inner(p)
@@ -150,11 +159,11 @@ func (c *call) batch() (*response, error) {
 		}
 		if out.failed {
 			// The only answer of a change set that failed is that of the change that failed.
-			return change(id, []string{out.text(p)}, true), nil
+			return change(id, []*response{out}, changes[i:], true), nil
 		}
-		texts = append(texts, out.text(p))
+		answers = append(answers, out)
 	}
-	return change(id, texts, false), nil
+	return change(id, answers, changes, false), nil
 }
 
 // settle turns a refusal into the answer of one operation. Any other error is
@@ -169,39 +178,51 @@ func settle(out *response, err error, place string) (*response, error) {
 	return out, nil
 }
 
-// text is the response as the part of a batch. It repeats the Content-ID of
-// the request.
-func (r *response) text(request part) string {
-	var b bytes.Buffer
-	b.WriteString("Content-Type: application/http\r\nContent-Transfer-Encoding: binary\r\n\r\n")
-	fmt.Fprintf(&b, "HTTP/1.1 %d %s\r\n", r.status, http.StatusText(r.status))
-	header := http.Header{}
-	for name, values := range r.header {
-		header[name] = values
+// mixed writes the answers to the requests as the parts of a batch. Each one
+// repeats the Content-ID of its request.
+func mixed(b *bytes.Buffer, boundary string, answers []*response, requests []part) error {
+	for i, answer := range answers {
+		r, err := answer.written()
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(b, "--%s\r\nContent-Type: application/http\r\nContent-Transfer-Encoding: binary\r\n\r\nHTTP/1.1 %d %s\r\n", boundary, r.status, http.StatusText(r.status))
+		header := r.header.Clone()
+		if id := requests[i].header.Get("Content-ID"); id != "" {
+			if header == nil {
+				header = http.Header{}
+			}
+			header.Set("Content-ID", id)
+		}
+		_ = header.Write(b)
+		b.WriteString("\r\n")
+		b.Write(r.body)
+		b.WriteString("\r\n")
 	}
-	if id := request.header.Get("Content-ID"); id != "" {
-		header.Set("Content-ID", id)
-	}
-	_ = header.Write(&b)
-	b.WriteString("\r\n")
-	b.Write(r.body)
-	return b.String()
+	fmt.Fprintf(b, "--%s--\r\n", boundary)
+	return nil
 }
 
-func mixed(boundary string, texts []string) string {
-	var b strings.Builder
-	for _, text := range texts {
-		b.WriteString("--" + boundary + "\r\n" + text + "\r\n")
-	}
-	return b.String() + "--" + boundary + "--\r\n"
+func wrap(boundary string, answers []*response, requests []part, failed bool) *response {
+	return batched(boundary, failed, func(b *bytes.Buffer) error { return mixed(b, boundary, answers, requests) })
 }
 
-func wrap(boundary string, texts []string, failed bool) *response {
-	return &response{status: http.StatusAccepted, body: []byte(mixed(boundary, texts)), failed: failed,
-		header: http.Header{"Content-Type": {"multipart/mixed; boundary=" + boundary}}}
+func change(id string, answers []*response, requests []part, failed bool) *response {
+	outer, inner := "batchresponse_"+id, "changesetresponse_"+id
+	return batched(outer, failed, func(b *bytes.Buffer) error {
+		fmt.Fprintf(b, "--%s\r\nContent-Type: multipart/mixed; boundary=%s\r\n\r\n", outer, inner)
+		err := mixed(b, inner, answers, requests)
+		fmt.Fprintf(b, "\r\n--%s--\r\n", outer)
+		return err
+	})
 }
 
-func change(id string, texts []string, failed bool) *response {
-	boundary := "changesetresponse_" + id
-	return wrap("batchresponse_"+id, []string{"Content-Type: multipart/mixed; boundary=" + boundary + "\r\n\r\n" + mixed(boundary, texts)}, failed)
+func batched(boundary string, failed bool, write func(*bytes.Buffer) error) *response {
+	return &response{status: http.StatusAccepted, header: http.Header{"Content-Type": {"multipart/mixed; boundary=" + boundary}}, failed: failed,
+		write: func(r *response) error {
+			var b bytes.Buffer
+			err := write(&b)
+			r.body = b.Bytes()
+			return err
+		}}
 }

@@ -70,6 +70,8 @@ type response struct {
 	kind    string // completes the media type
 	body    any
 	headers map[string]string
+	// finish makes the answer from what was read, after the transaction.
+	finish func() (*response, error)
 }
 
 // operation is one operation of the protocol. HEAD is served with GET.
@@ -81,7 +83,7 @@ type operation struct {
 var keyValueExample = map[string]any{"value": "blue", "content_type": "text/plain", "tags": map[string]any{"env": "prod"}}
 
 var operations = []operation{
-	{dataplane.Operation{ID: "GetKeys", Method: "GET", Path: "/keys", Query: []string{"name", "After"}}, (*request).names},
+	{dataplane.Operation{ID: "GetKeys", Method: "GET", Path: "/keys", Query: []string{"name", "$Select", "After"}}, (*request).names},
 	{dataplane.Operation{ID: "GetKeyValues", Method: "GET", Path: "/kv", Query: []string{"key", "label", "tags", "snapshot", "$Select", "After"}}, (*request).keyValues},
 	{dataplane.Operation{ID: "GetKeyValue", Method: "GET", Path: "/kv/{key}", Query: []string{"label", "tags", "$Select"}}, (*request).keyValue},
 	{dataplane.Operation{ID: "PutKeyValue", Method: "PUT", Path: "/kv/{key}", Query: []string{"label"}, Body: keyValueExample}, (*request).putKeyValue},
@@ -130,6 +132,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			out.body = nil
 			header.Del("Content-Type")
 		}
+		if p.challenge != "" {
+			header.Set("WWW-Authenticate", p.challenge)
+		}
+		if p.Status == http.StatusTooManyRequests {
+			header.Set("retry-after-ms", "10")
+		}
 	} else {
 		if out.body != nil {
 			header.Set("Content-Type", mediaType+out.kind+"+json; charset=utf-8")
@@ -168,6 +176,13 @@ func (h *Handler) serve(r *http.Request) (*response, int64, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		err = &problem{Status: 404, Type: "about:blank", Title: "No such configuration store", Detail: "Create it through Azure Resource Manager as " + ResourceType + "."}
 	}
+	if private, _ := dataplane.Network(document); err == nil && private {
+		err = forbidden
+	}
+	settings, _ := document["properties"].(map[string]any)
+	if scheme, _, _ := strings.Cut(r.Header.Get("Authorization"), " "); err == nil && settings["disableLocalAuth"] == true && strings.EqualFold(scheme, "HMAC-SHA256") {
+		err = noKeys
+	}
 	if err != nil {
 		return nil, 0, err
 	}
@@ -185,7 +200,10 @@ func (h *Handler) serve(r *http.Request) (*response, int64, error) {
 	if err := q.tx.QueryRow("SELECT coalesce(max(seq),0) FROM azure_appconfig_revisions WHERE store=?", key).Scan(&sequence); err != nil {
 		return nil, 0, err
 	}
-	return out, sequence, q.tx.Commit()
+	if err = q.tx.Commit(); err == nil && out.finish != nil {
+		out, err = out.finish()
+	}
+	return out, sequence, err
 }
 
 // route finds the operation of a request and checks its query.
@@ -324,28 +342,37 @@ func (q *request) after(n int) ([]string, error) {
 
 // page is one page of a list with the relative link to the next one, which
 // starts after next. Its entity tag stands for exactly these items.
-func (q *request) page(kind, list string, items []map[string]any, next []string) (*response, error) {
-	if items == nil {
-		items = []map[string]any{}
+func (q *request) page(kind, list string, items []map[string]any, next []string) *response {
+	return &response{finish: func() (*response, error) {
+		if items == nil {
+			items = []map[string]any{}
+		}
+		body := map[string]any{"items": items}
+		out := &response{status: 200, kind: kind, body: body, headers: map[string]string{}}
+		links := []string{}
+		if next != nil {
+			link := q.link(list, base64.RawURLEncoding.EncodeToString([]byte(encode(next))))
+			body["@nextLink"] = link
+			links = append(links, "<"+link+`>; rel="next"`)
+		}
+		sum := sha256.Sum256([]byte(encode(body)))
+		etag := base64.RawURLEncoding.EncodeToString(sum[:])
+		if kind == "kvset" {
+			body["etag"] = etag
+		}
+		out.headers["ETag"] = `"` + etag + `"`
+		return q.conditional(q.dated(out, list, links), etag)
+	}}
+}
+
+// conditional applies the conditions of a request that only reads. When nothing
+// changed, the headers stay: a client goes on to the next page with them.
+func (q *request) conditional(out *response, etag string) (*response, error) {
+	err := condition(q.Request, etag)
+	if err == unchanged {
+		return &response{status: http.StatusNotModified, headers: out.headers}, nil
 	}
-	body := map[string]any{"items": items}
-	out := &response{status: 200, kind: kind, body: body, headers: map[string]string{}}
-	links := []string{}
-	if next != nil {
-		link := q.link(list, base64.RawURLEncoding.EncodeToString([]byte(encode(next))))
-		body["@nextLink"] = link
-		links = append(links, "<"+link+`>; rel="next"`)
-	}
-	sum := sha256.Sum256([]byte(encode(body)))
-	etag := base64.RawURLEncoding.EncodeToString(sum[:])
-	if err := condition(q.Request, etag); err != nil {
-		return nil, err
-	}
-	if kind == "kvset" {
-		body["etag"] = etag
-	}
-	out.headers["ETag"] = `"` + etag + `"`
-	return q.dated(out, list, links), nil
+	return out, err
 }
 
 // link is the relative URI of the same list, from the place after.
@@ -417,7 +444,7 @@ func (q *request) keyValues() (*response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return q.page("kvset", "/kv", items, next)
+	return q.page("kvset", "/kv", items, next), nil
 }
 
 // names lists the keys or the labels in use, each once.
@@ -469,7 +496,7 @@ func (q *request) names() (*response, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return q.page(kind, list, items, next)
+	return q.page(kind, list, items, next), nil
 }
 
 // revisions lists the states of key-values, the newest first.
@@ -499,8 +526,13 @@ func (q *request) revisions() (*response, error) {
 		if ranged {
 			return nil, invalid("Range", "A range is of the whole list, not of a page.")
 		}
-		from.from += " AND seq<(SELECT seq FROM azure_appconfig_revisions WHERE etag=?)"
-		from.args = append(from.args, place[0])
+		// The place is a number, because the revision itself can be gone by now.
+		seq, err := strconv.ParseInt(place[0], 10, 64)
+		if err != nil {
+			return nil, invalid("After", "The value must be that of the link to the next page.")
+		}
+		from.from += " AND seq<?"
+		from.args = append(from.args, seq)
 	}
 	var items []map[string]any
 	var last, next []string
@@ -529,15 +561,25 @@ func (q *request) revisions() (*response, error) {
 	if ranged && len(items) == 0 {
 		return nil, &problem{Status: http.StatusRequestedRangeNotSatisfiable}
 	}
-	out, err := q.page("kvset", "/revisions", items, next)
-	if err != nil {
-		return nil, err
+	if next != nil {
+		var seq int64
+		if err := q.tx.QueryRow("SELECT seq FROM azure_appconfig_revisions WHERE etag=?", next[0]).Scan(&seq); err != nil {
+			return nil, err
+		}
+		next = []string{strconv.FormatInt(seq, 10)}
 	}
-	if out.headers["Accept-Ranges"] = "items"; ranged {
-		out.status = http.StatusPartialContent
-		out.headers["Content-Range"] = fmt.Sprintf("items %d-%d/%d", first, first+len(items)-1, total)
-	}
-	return out, nil
+	page := q.page("kvset", "/revisions", items, next)
+	return &response{finish: func() (*response, error) {
+		out, err := page.finish()
+		if err != nil {
+			return nil, err
+		}
+		if out.headers["Accept-Ranges"] = "items"; ranged && out.status == http.StatusOK {
+			out.status = http.StatusPartialContent
+			out.headers["Content-Range"] = fmt.Sprintf("items %d-%d/%d", first, first+len(items)-1, total)
+		}
+		return out, nil
+	}}, nil
 }
 
 // itemRange reads "items=first-last". A page is the most that a range returns.
@@ -604,10 +646,11 @@ func (q *request) keyValue() (*response, error) {
 	if kv == nil || !match.matches(kv) {
 		return nil, notFound
 	}
-	if err := condition(q.Request, kv.ETag); err != nil {
+	out, err := q.show(kv)
+	if err != nil {
 		return nil, err
 	}
-	return q.show(kv)
+	return q.conditional(out, kv.ETag)
 }
 
 func (q *request) putKeyValue() (*response, error) {
@@ -749,18 +792,19 @@ func (q *request) listSnapshots() (*response, error) {
 			items = append(items, fields(s.wire()))
 		}
 	}
-	return q.page("snapshotset", "/snapshots", items, nil)
+	return q.page("snapshotset", "/snapshots", items, nil), nil
 }
 
 func (q *request) getSnapshot() (*response, error) {
 	s, err := q.snapshot(q.name)
-	if err == nil {
-		err = condition(q.Request, s.ETag)
-	}
 	if err != nil {
 		return nil, err
 	}
-	return q.describe(200, s)
+	out, err := q.describe(200, s)
+	if err != nil {
+		return nil, err
+	}
+	return q.conditional(out, s.ETag)
 }
 
 // createSnapshot copies the key-values at once, so the snapshot is ready in the
@@ -786,10 +830,17 @@ func (q *request) createSnapshot() (*response, error) {
 	if err := dataplane.Object(q.body, &body); err != nil {
 		return nil, invalid("entity", err.Error())
 	}
-	if _, err := q.snapshot(q.name); err == nil {
-		return nil, exists
+	etag := ""
+	if old, err := q.snapshot(q.name); err == nil {
+		etag = old.ETag
 	} else if err != notFound {
 		return nil, err
+	}
+	if err := condition(q.Request, etag); err != nil {
+		return nil, err
+	}
+	if etag != "" {
+		return nil, exists
 	}
 	if len(body.Filters) < 1 || len(body.Filters) > 3 {
 		return nil, invalid("filters", "A snapshot has 1 to 3 filters.")

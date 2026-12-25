@@ -54,6 +54,17 @@ func (c Config) Refused(r *http.Request) int {
 	return 0
 }
 
+// Network tells whether the settings of a resource shut out every caller of the
+// simulator. All of them come over the public endpoint: there is no private
+// endpoint, perimeter or trusted service, and no rule can name a local address.
+func Network(document map[string]any) (private, firewall bool) {
+	properties, _ := document["properties"].(map[string]any)
+	access, _ := properties["publicNetworkAccess"].(string)
+	rules, _ := properties["networkAcls"].(map[string]any)
+	action, _ := rules["defaultAction"].(string)
+	return access != "" && !strings.EqualFold(access, "Enabled"), strings.EqualFold(action, "Deny")
+}
+
 // ErrTooLarge says that a request body is over the limit of its operation.
 var ErrTooLarge = errors.New("the request body is too large")
 
@@ -76,11 +87,12 @@ var errObject = errors.New("the body must be one JSON object without unknown or 
 
 // Object reads data as exactly one JSON object into target. It refuses unknown
 // and repeated members and values after the object. The standard decoder takes
-// a name in any letter case, so two spellings of one name are a repetition too.
+// a name in any letter case, so two spellings of one name are a repetition too,
+// except in tags, whose names are data.
 // The error never holds a part of the data.
 func Object(data []byte, target any) error {
 	d := json.NewDecoder(bytes.NewReader(data))
-	if token, err := d.Token(); !utf8.Valid(data) || err != nil || token != json.Delim('{') || members(d, '{', 1) != nil {
+	if token, err := d.Token(); !utf8.Valid(data) || err != nil || token != json.Delim('{') || members(d, '{', false, 1) != nil {
 		return errObject
 	}
 	if _, err := d.Token(); err != io.EOF {
@@ -95,13 +107,16 @@ func Object(data []byte, target any) error {
 }
 
 // members reads the rest of the object or array whose opening token was read.
-func members(d *json.Decoder, open json.Delim, depth int) error {
+func members(d *json.Decoder, open json.Delim, data bool, depth int) error {
 	seen := map[string]bool{}
 	for d.More() {
 		token, err := d.Token()
+		name := ""
 		if err == nil && open == '{' {
-			name, _ := token.(string)
-			if name = strings.ToLower(name); seen[name] {
+			if name, _ = token.(string); !data {
+				name = strings.ToLower(name)
+			}
+			if seen[name] {
 				return errObject
 			}
 			seen[name] = true
@@ -111,7 +126,7 @@ func members(d *json.Decoder, open json.Delim, depth int) error {
 			if depth == maxDepth {
 				return errObject
 			}
-			err = members(d, inner, depth+1)
+			err = members(d, inner, name == "tags", depth+1)
 		}
 		if err != nil {
 			return err

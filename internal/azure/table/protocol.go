@@ -1,6 +1,7 @@
 package table
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -20,6 +21,16 @@ type response struct {
 	header http.Header
 	body   []byte
 	failed bool
+	// write makes the body, and headers that depend on it, after the
+	// transaction: the one connection to the state file does not wait for JSON.
+	write func(*response) error
+}
+
+func (r *response) written() (*response, error) {
+	if r.write == nil {
+		return r, nil
+	}
+	return r, r.write(r)
 }
 
 // problem is a refusal with a code of the protocol.
@@ -120,16 +131,55 @@ func (c *call) level() (int, error) {
 }
 
 // answer is a response with a JSON object. about completes the metadata URL.
-func (c *call) answer(status, level int, about string, body map[string]any, header http.Header) (*response, error) {
-	if level != noMetadata {
-		body["odata.metadata"] = c.base.String() + "/$metadata#" + about
-	}
-	data, err := json.Marshal(body)
+func (c *call) answer(status, level int, about string, describe func() map[string]any, header http.Header) *response {
 	if header == nil {
 		header = http.Header{}
 	}
 	header.Set("Content-Type", mediaTypes[level])
-	return &response{status: status, header: header, body: data}, err
+	return &response{status: status, header: header, write: func(r *response) (err error) {
+		body := describe()
+		if level != noMetadata {
+			body["odata.metadata"] = c.base.String() + "/$metadata#" + about
+		}
+		r.body, err = json.Marshal(body)
+		return err
+	}}
+}
+
+// page is a response with a list of at most limit of the n items that were
+// read. It ends before maxPageBytes of JSON, because names in $select make an
+// answer much larger than what is stored. next names the first item left out.
+func (c *call) page(level int, about string, limit, n int, describe func(int) map[string]any, next func(int, http.Header)) *response {
+	return &response{status: http.StatusOK, header: http.Header{"Content-Type": {mediaTypes[level]}}, write: func(r *response) error {
+		var b bytes.Buffer
+		b.WriteByte('{')
+		if level != noMetadata {
+			metadata, _ := json.Marshal(c.base.String() + "/$metadata#" + about)
+			fmt.Fprintf(&b, `"odata.metadata":%s,`, metadata)
+		}
+		b.WriteString(`"value":[`)
+		for i := range n {
+			if i == limit {
+				next(i, r.header)
+				break
+			}
+			item, err := json.Marshal(describe(i))
+			if err != nil {
+				return err
+			}
+			if i > 0 {
+				if b.Len()+len(item) > maxPageBytes {
+					next(i, r.header)
+					break
+				}
+				b.WriteByte(',')
+			}
+			b.Write(item)
+		}
+		b.WriteString("]}")
+		r.body = b.Bytes()
+		return nil
+	}}
 }
 
 // created answers a creation, with or without the new object as Prefer says.
@@ -150,7 +200,7 @@ func (c *call) created(link, about, tag string, describe func(level int) map[str
 		header.Set("DataServiceId", c.base.String()+"/"+link)
 		return &response{status: http.StatusNoContent, header: header}, nil
 	}
-	return c.answer(http.StatusCreated, level, about, describe(level), header)
+	return c.answer(http.StatusCreated, level, about, func() map[string]any { return describe(level) }, header), nil
 }
 
 // link is the address of an entity below the account.

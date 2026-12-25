@@ -14,11 +14,12 @@ from azure.data.tables import TableServiceClient
 import requests
 
 session = requests.Session()
+session.trust_env = False  # no proxy of the environment gets the token
 session.headers['X-Simulator-Token'] = token
 service = TableServiceClient(
     'http://127.0.0.1:4566/_simulator/providers/azure-table/tenkacloudlocal',
     credential=AzureNamedKeyCredential('tenkacloudlocal', 'bG9jYWw='),
-    transport=RequestsTransport(session=session))
+    transport=RequestsTransport(session=session, use_env_settings=False))
 ```
 
 Write `127.0.0.1`, not `localhost`: the Python client takes `localhost` for the emulator of Azure Cosmos DB and then sends a different protocol.
@@ -55,9 +56,10 @@ These limits are the simulator's own:
 | --- | --- |
 | Tables | 100 |
 | Entities of all tables | 10,000 and 64 MiB |
-| Page | 4 MiB of stored entities; one larger page is never sent |
+| Page | 4 MiB of JSON, with the names from `$select`, and 4 MiB of stored entities. At least one entity is sent |
 | Filter | 32 KiB and 32 levels of brackets and `not` |
 | Request body | 4 MiB for every operation |
+| Address of a request in a batch | 32 KiB |
 
 A full account answers `409` with the code `QuotaExceeded`, which Azure does not have. The simulator does not count requests.
 
@@ -70,7 +72,7 @@ A full account answers `409` with the code `QuotaExceeded`, which Azure does not
 - A batch with more than one change set is refused as a whole. Azure processes the first change set.
 - Deleting a table takes effect at once; the state `TableBeingDeleted` does not exist.
 - Azure Cosmos DB for Table, geo-replication, encryption settings, network rules and metrics do not exist.
-- There is no console page. The [API reference](/_simulator/docs/azure-data.html) can send every request except a batch.
+- There is no console page. The [API reference](/_simulator/docs/azure-data.html) lists the operations and sends requests, except a batch.
 
 ## Test
 

@@ -80,6 +80,10 @@ const (
 	pathEntity   = "/{table}(PartitionKey='{partitionKey}',RowKey='{rowKey}')"
 )
 
+// queryOne is a form of Table_Query. The official specification has no name for
+// it, so it is only in the API reference.
+const queryOne = "Table_Query_One"
+
 var (
 	version       = map[string]string{"x-ms-version": APIVersion}
 	conditional   = map[string]string{"x-ms-version": APIVersion, "If-Match": "*"}
@@ -90,7 +94,7 @@ var (
 var operations = []operation{
 	{dataplane.Operation{ID: "Table_Query", Method: "GET", Path: pathTables, Query: []string{"$filter", "$select", "$top", "NextTableName"}, Headers: version}, (*call).listTables},
 	{dataplane.Operation{ID: "Table_Create", Method: "POST", Path: pathTables, Headers: version, Body: map[string]any{"TableName": "Orders"}}, (*call).createTable},
-	{dataplane.Operation{ID: "Table_Get", Method: "GET", Path: pathTable, Headers: version}, (*call).getTable},
+	{dataplane.Operation{ID: queryOne, Method: "GET", Path: pathTable, Headers: version}, (*call).getTable},
 	{dataplane.Operation{ID: "Table_Delete", Method: "DELETE", Path: pathTable, Headers: version}, (*call).deleteTable},
 	{dataplane.Operation{ID: "Table_QueryEntities", Method: "GET", Path: pathQuery, Query: []string{"$filter", "$select", "$top", "NextPartitionKey", "NextRowKey"}, Headers: version}, (*call).listEntities},
 	{dataplane.Operation{ID: "Table_InsertEntity", Method: "POST", Path: pathEntities, Headers: version, Body: entityExample}, (*call).insertEntity},
@@ -114,7 +118,9 @@ func Reference(base, account string) map[string]any {
 func Operations() []string {
 	names := []string{}
 	for _, o := range operations {
-		names = append(names, o.ID)
+		if o.ID != queryOne {
+			names = append(names, o.ID)
+		}
 	}
 	return append(names, "EntityGroupTransaction")
 }
@@ -169,10 +175,18 @@ func (h *Handler) serve(r *http.Request) (*response, error) {
 	} else {
 		out, err = c.alone()
 	}
-	if err != nil || out.failed {
-		return out, err
+	if err != nil {
+		return nil, err
 	}
-	return out, c.tx.Commit()
+	if out.failed {
+		err = c.tx.Rollback()
+	} else {
+		err = c.tx.Commit()
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out.written()
 }
 
 // outside is the URL of the account as the caller sees it. path is the part of
@@ -370,25 +384,21 @@ func (c *call) listTables() (*response, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	page, next := []any{}, http.Header{}
+	var found []string
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
 			return nil, err
 		}
-		if !where.matches(func(property string) (value, bool) { return value{edmString, name}, property == "TableName" }) {
-			continue
+		if where.matches(func(property string) (value, bool) { return value{edmString, name}, property == "TableName" }) {
+			found = append(found, name)
 		}
-		if len(page) == top {
-			next.Set("x-ms-continuation-NextTableName", continuation(name))
-			break
-		}
-		page = append(page, c.describeTable(name, level))
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return c.answer(200, level, "Tables", map[string]any{"value": page}, next)
+	return c.page(level, "Tables", top, len(found), func(i int) map[string]any { return c.describeTable(found[i], level) },
+		func(i int, header http.Header) { header.Set("x-ms-continuation-NextTableName", continuation(found[i])) }), nil
 }
 
 func (c *call) describeTable(name string, level int) map[string]any {
@@ -409,7 +419,7 @@ func (c *call) getTable() (*response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return c.answer(200, level, "Tables/@Element", c.describeTable(name, level), nil)
+	return c.answer(200, level, "Tables/@Element", func() map[string]any { return c.describeTable(name, level) }, nil), nil
 }
 
 func (c *call) createTable() (*response, error) {
@@ -470,23 +480,26 @@ func (c *call) listEntities() (*response, error) {
 	if err != nil {
 		return nil, err
 	}
-	page, size, next := []any{}, int64(0), http.Header{}
+	var found []*entity
+	size := int64(0)
 	err = c.scan(id, partition, row, func(e *entity, bytes int64) (bool, error) {
 		if !where.matches(e.get) {
 			return true, nil
 		}
-		if size += bytes; len(page) == top || len(page) > 0 && size > maxPageBytes {
-			next.Set("x-ms-continuation-NextPartitionKey", continuation(e.partition))
-			next.Set("x-ms-continuation-NextRowKey", continuation(e.row))
-			return false, nil
+		found = append(found, e)
+		if size += bytes; len(found) > 1 && size > maxPageBytes {
+			top = min(top, len(found)-1)
 		}
-		page = append(page, c.describe(name, e, names, level))
-		return true, nil
+		return len(found) <= top, nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	return c.answer(200, level, name, map[string]any{"value": page}, next)
+	return c.page(level, name, top, len(found), func(i int) map[string]any { return c.describe(name, found[i], names, level) },
+		func(i int, header http.Header) {
+			header.Set("x-ms-continuation-NextPartitionKey", continuation(found[i].partition))
+			header.Set("x-ms-continuation-NextRowKey", continuation(found[i].row))
+		}), nil
 }
 
 func (c *call) getEntity() (*response, error) {
@@ -509,7 +522,7 @@ func (c *call) getEntity() (*response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return c.answer(200, level, name+"/@Element", c.describe(name, e, names, level), http.Header{"Etag": {e.tag()}})
+	return c.answer(200, level, name+"/@Element", func() map[string]any { return c.describe(name, e, names, level) }, http.Header{"Etag": {e.tag()}}), nil
 }
 
 func (c *call) insertEntity() (*response, error) {

@@ -14,10 +14,11 @@ from azure.core.pipeline.transport import RequestsTransport
 import requests
 
 session = requests.Session()
+session.trust_env = False  # no proxy of the environment gets the token
 session.headers['X-Simulator-Token'] = token
 client = AzureAppConfigurationClient.from_connection_string(
     'Endpoint=http://127.0.0.1:4566/_simulator/providers/azure-appconfig/settings-1;Id=local;Secret=bG9jYWw=',
-    transport=RequestsTransport(session=session))
+    transport=RequestsTransport(session=session, use_env_settings=False))
 ```
 
 The client signs its requests with the `Id` and `Secret`, which can be any text and any base64 value. **The simulator does not check the signature.** It also checks no Microsoft Entra token and no role. Only the configured Azure owner (`--cloud-storage-owner`) may call the stores. Any other identity gets `403` before the simulator looks for the store, and a request without a valid access token gets `401`.
@@ -35,7 +36,7 @@ The names are those of the [official specification](https://github.com/Azure/azu
 | `GetSnapshots`, `GetSnapshot`, `CreateSnapshot`, `UpdateSnapshot`, `GetOperationDetails` | `/snapshots`, `/snapshots/{name}`, `/operations` |
 
 - **Filters** follow the [documented rules](https://learn.microsoft.com/en-us/azure/azure-app-configuration/rest-api-key-value#filtering): `abc`, `abc*`, up to five values with commas, `\` before a reserved character, `%00` for "no label", and up to five `tags`. `/revisions` also takes `*abc` and `*abc*`. Every other place of a wildcard is refused with `400`.
-- **Conditions**: `If-Match` and `If-None-Match` work on key-values, locks, snapshots and lists.
+- **Conditions**: `If-Match` and `If-None-Match` work on key-values, locks, snapshots and lists. `*` and `"*"` mean any entity tag. An unchanged list answers `304` with its `ETag` and the `Link` to the next page.
 - **Locks**: a locked key-value refuses changes and deletion with `409`. In the simulator, a lock and an unlock are changes: they give a new `ETag` and a new revision.
 - **Past states**: `Accept-Datetime` returns the state at that time. Responses show whole seconds, so a time without a fraction means the end of its second.
 - **Revisions** are listed newest first. `Range: items=0-2` selects a part. A deletion ends the last revision; it is not a revision itself.
@@ -53,20 +54,22 @@ These limits are the simulator's own:
 | Key-values of a store | 1,000 |
 | Snapshots of a store, with archived ones | 100 |
 | Replaced revisions of a store | The newest 5,000 and 8 MiB. Older ones are dropped, so the history never blocks a write |
-| Key-values and snapshots of all stores | 32 MiB |
+| Replaced revisions of all stores | 32 MiB, with 256 bytes for each revision. The oldest ones are dropped |
+| Key-values and snapshots of all stores | 32 MiB, with 256 bytes for each key-value and snapshot |
 | Page of a list, items of one `Range` | 100 |
 | Request body | 128 KiB |
 
-A full store answers `429` with the policy `Storage`. The simulator does not count requests, so the request quotas of the tiers do not apply.
+A full store answers `429` with the policy `Storage` and `retry-after-ms`. The simulator does not count requests, so the request quotas of the tiers do not apply.
 
 ## What is different or refused
 
 - A member of a request body or a query parameter that the operation does not have is refused with `400`. `PutKeyValue` accepts and ignores `etag`, `last_modified` and `locked`, because the official clients send them.
 - `resourceType` of `/labels`, which is documented but not in the specification of this version, is refused.
-- `publicNetworkAccess` and `disableLocalAuth` of the store are stored settings without an effect here.
+- A store with `publicNetworkAccess` `Disabled` answers `403` to every request for its content. The simulator has no private endpoint, so nothing reaches it.
+- A store with `disableLocalAuth` answers `401` to a request that is signed with an access key (`Authorization: HMAC-SHA256`), as Azure does for a deleted key. Other requests of the owner work.
 - Deleting a store, or its resource group, deletes its content at once. There are no deleted stores to recover.
 - Replicas, customer-managed keys, access keys, Event Grid events, import and export do not exist.
-- There is no console page. The [API reference](/_simulator/docs/azure-data.html) can send every request.
+- There is no console page. The [API reference](/_simulator/docs/azure-data.html) lists the operations and sends requests.
 
 ## Test
 
