@@ -117,6 +117,19 @@ func TestVaultsBelongToTheOwner(t *testing.T) {
 	}
 	h.Resource(management, "vault-1", properties(nil))
 	h.Want("GET /vault-1/secrets"+api, "", 200, `"value":[]`)
+	h.Want("GET /vaults%2Fvault-1/secrets"+api, "", 404, "VaultNotFound")
+
+	// Every caller comes over the public endpoint, which these settings close.
+	for inner, settings := range map[string]map[string]any{
+		"ForbiddenByConnection": {"publicNetworkAccess": "Disabled"},
+		"ForbiddenByFirewall":   {"networkAcls": map[string]any{"defaultAction": "Deny", "ipRules": []any{map[string]any{"value": "127.0.0.1"}}}},
+	} {
+		h.Resource(management, "vault-1", properties(settings))
+		h.Want("GET /vault-1/secrets"+api, "", 403, `"code":"Forbidden"`, `"code":"`+inner+`"`)
+		h.Want("PUT /vault-1/secrets/password"+api, "", 403, inner)
+	}
+	h.Resource(management, "vault-1", properties(map[string]any{"publicNetworkAccess": "enabled", "networkAcls": map[string]any{"defaultAction": "Allow"}}))
+	h.Want("GET /vault-1/secrets"+api, "", 200)
 }
 
 func TestSecrets(t *testing.T) {
@@ -169,6 +182,8 @@ func TestSecrets(t *testing.T) {
 			t.Fatal("an error shows the value", w.Body)
 		}
 	}
+	// What a client read can be sent back. The attributes that are only shown do nothing.
+	h.Want("PATCH "+address+api, `{"attributes":{"enabled":true,"created":1,"updated":1,"recoveryLevel":"Purgeable","recoverableDays":0}}`, 200, `"created":1800000001`, `"recoverableDays":90,"recoveryLevel":"Recoverable+Purgeable"`)
 	h.Want("PATCH "+address+api, `{"key_ops":["sign"]}`, 400)
 	h.Want("PUT "+address+api, `{"value":"`+strings.Repeat("v", maxValue)+`"}`, 200)
 	h.Want("PUT "+address+api, strings.Repeat(" ", maxRequest+1), 413)
@@ -244,15 +259,29 @@ func TestSoftDelete(t *testing.T) {
 	h.Now = h.Now.Add(7*day - time.Second)
 	h.Want("GET /vault-2/deletedsecrets/password"+api, "", 200)
 	h.Now = h.Now.Add(time.Second)
-	h.Want("GET /vault-2/deletedsecrets/password"+api, "", 404)
-	h.Restart()
+	h.Want("GET /vault-2/deletedsecrets/password"+api, "", 404) // a refused request purges too
 	if n := rows(t, h); n != 0 {
 		t.Fatal(n, "rows after the retention period")
 	}
+	h.Want("PUT /vault-2/secrets/password"+api, `{"value":"dummy"}`, 200)
+	h.Want("DELETE /vault-2/secrets/password"+api, "", 200)
+	h.Now = h.Now.Add(7 * day)
+	h.Restart()
+	if n := rows(t, h); n != 0 {
+		t.Fatal(n, "rows after the retention period and a restart")
+	}
+
+	// An earlier version stored purge protection without soft delete.
+	if _, err := h.DB().Exec("UPDATE azure_arm_resources SET document=json_set(document,'$.properties.enableSoftDelete',json('false')) WHERE key LIKE '%/vault-2'"); err != nil {
+		t.Fatal(err)
+	}
+	h.Want("PUT /vault-2/secrets/password"+api, `{"value":"dummy"}`, 200)
+	h.Want("DELETE /vault-2/secrets/password"+api, "", 200, "recoveryId")
+	h.Want("DELETE /vault-2/deletedsecrets/password"+api, "", 403)
 
 	h.Resource(management, "vault-3", properties(map[string]any{"enableSoftDelete": false}))
 	h.Want("PUT /vault-3/secrets/password"+api, `{"value":"dummy"}`, 200, `"recoverableDays":0,"recoveryLevel":"Purgeable"`)
-	if w := h.Want("DELETE /vault-3/secrets/password"+api, "", 200); strings.Contains(w.Body.String(), "recoveryId") || rows(t, h) != 0 {
+	if w := h.Want("DELETE /vault-3/secrets/password"+api, "", 200); strings.Contains(w.Body.String(), "recoveryId") || rows(t, h) != 2 {
 		t.Fatal("a vault without soft delete keeps a deleted secret", w.Body)
 	}
 }
@@ -375,6 +404,7 @@ func TestKeys(t *testing.T) {
 		h.Want("POST /vault-1/keys/"+curve+"/verify"+api, `{"alg":"`+alg+`","digest":"`+base64URL(long)+`","value":"AAAA"}`, 200, "false")
 		h.Want("POST /vault-1/keys/"+curve+"/sign"+api, `{"alg":"`+alg+`","value":"`+base64URL(long[1:])+`"}`, 400) // ECDSA itself takes any length
 		h.Want("POST /vault-1/keys/"+curve+"/encrypt"+api, `{"alg":"RSA-OAEP","value":"AAAA"}`, 403)
+		h.Want("POST /vault-1/keys/"+curve+"/rotate"+api, "", 200, `"crv":"`+curve+`"`)
 	}
 	for _, body := range []string{`{}`, `{"kty":"oct"}`, `{"kty":"RSA-HSM"}`, `{"kty":"EC-HSM"}`, `{"kty":"RSA","key_size":1024}`, `{"kty":"RSA","key_size":2049}`, `{"kty":"RSA","crv":"P-256"}`, `{"kty":"RSA","public_exponent":3}`,
 		`{"kty":"EC","crv":"P-256K"}`, `{"kty":"EC","key_size":256}`, `{"kty":"EC","key_ops":["encrypt"]}`, `{"kty":"RSA","key_ops":["sign","sign"]}`, `{"kty":"RSA","key_ops":["export"]}`, `{"kty":"RSA","release_policy":{}}`, `{"kty":"RSA","attributes":{"exportable":true}}`,
@@ -449,7 +479,12 @@ func TestImport(t *testing.T) {
 
 // The bounds hold, and a failure of the storage is not an answer about the data.
 func TestBounds(t *testing.T) {
-	h := newHost(t)
+	var handler *Handler
+	h := datatest.New(t, ResourceType, func(db *sql.DB, cfg dataplane.Config) (_ http.Handler, err error) {
+		handler, err = New(db, cfg)
+		return handler, err
+	})
+	h.Resource(management, "vault-1", properties(nil))
 	fill := func(query string, args ...any) {
 		t.Helper()
 		if _, err := h.DB().Exec(query, args...); err != nil {
@@ -457,8 +492,8 @@ func TestBounds(t *testing.T) {
 		}
 	}
 	h.Want("PUT /vault-1/secrets/first"+api, `{"value":"dummy"}`, 200)
-	const versions = `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?) INSERT INTO azure_keyvault_versions(object,size,version,enabled,created,updated,operations,tags,material)
- SELECT o.id,?,lower(hex(randomblob(16))),1,1,1,'[]','{}',x'00' FROM n,azure_keyvault_objects o WHERE o.name=?`
+	const versions = `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?) INSERT INTO azure_keyvault_versions(object,size,version,enabled,created,updated,operations,tags,public,material)
+ SELECT o.id,?,lower(hex(randomblob(16))),1,1,1,'[]','{}','{}',x'00' FROM n,azure_keyvault_objects o WHERE o.name=?`
 	fill(versions, maxVersions-1, 1, "first")
 	h.Want("PUT /vault-1/secrets/first"+api, `{"value":"dummy"}`, 409, "QuotaExceeded", "100 versions")
 	fill(`WITH RECURSIVE n(i) AS (SELECT 2 UNION ALL SELECT i+1 FROM n WHERE i<?) INSERT INTO azure_keyvault_objects(vault,kind,name,deleted,purge)
@@ -479,7 +514,18 @@ func TestBounds(t *testing.T) {
 	h.Want("PATCH /vault-2/secrets/other"+api, `{"tags":{"a":"b"}}`, 409, "32 MiB")
 	listed(t, h, "/secrets/more/versions"+api, 2)
 
+	// The simulator makes one key at a time, and nobody waits for long.
+	h.Want("DELETE /vault-1/secrets/more"+api, "", 200)
+	h.Want("DELETE /vault-1/deletedsecrets/more"+api, "", 204)
+	defer func(wait time.Duration) { maxWait = wait }(maxWait)
+	maxWait = time.Millisecond
+	handler.making <- struct{}{}
+	h.Want("POST /vault-1/keys/late/create"+api, `{"kty":"EC"}`, 429, "Throttled")
+	<-handler.making
+	h.Want("POST /vault-1/keys/late/create"+api, `{"kty":"EC"}`, 200)
+
 	fill("ALTER TABLE azure_keyvault_versions RENAME COLUMN material TO gone")
+	h.Want("GET /vault-1/keys/late"+api, "", 200) // does not touch the private key
 	for _, request := range []string{"GET /vault-2/secrets/other" + api, "PUT /vault-2/secrets/new" + api} {
 		body := ""
 		if strings.HasPrefix(request, "PUT") {

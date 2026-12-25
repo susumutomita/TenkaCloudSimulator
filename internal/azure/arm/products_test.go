@@ -69,9 +69,23 @@ func TestKeyVaultChecks(t *testing.T) {
 		{"settings left out", "", vault + "vault-p" + kvAPI, body(nil), 200, ""},
 	})
 	kept := expect(t, h.do("GET", vault+"vault-p"+kvAPI, nil), 200, "")
-	for _, member := range []string{`"enableSoftDelete":true`, `"enablePurgeProtection":true`, `"softDeleteRetentionInDays":7`} {
+	for _, member := range []string{`"vaultUri":"https://vault-p.vault.azure.net/"`, `"enableSoftDelete":true`, `"enablePurgeProtection":true`, `"softDeleteRetentionInDays":7`} {
 		if !strings.Contains(kept.raw, member) {
 			t.Fatal(member, kept.raw)
+		}
+	}
+	// An earlier version stored settings that are refused now. An update that
+	// does not name them works.
+	for stored, want := range map[string]string{
+		`{"properties":{"enablePurgeProtection":false}}`:                         `"accessPolicies"`,
+		`{"properties":{"enableSoftDelete":false,"enablePurgeProtection":true}}`: `"enablePurgeProtection":true,"enableSoftDelete":true`,
+	} {
+		if _, err := h.core.Database().Exec("UPDATE azure_arm_resources SET document=json_patch(json_remove(document,'$.properties.vaultUri'),?) WHERE key LIKE '%/vault-a'", stored); err != nil {
+			t.Fatal(err)
+		}
+		updated := expect(t, h.do("PATCH", vault+"vault-a"+kvAPI, map[string]any{"tags": map[string]any{"a": "b"}}), 200, "")
+		if !strings.Contains(updated.raw, want) || !strings.Contains(updated.raw, "vaultUri") || strings.Contains(updated.raw, "false") {
+			t.Fatal(updated.raw)
 		}
 	}
 	// A vault network rule does not block deleting its subnet.

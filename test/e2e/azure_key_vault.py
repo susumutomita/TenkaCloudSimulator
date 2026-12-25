@@ -189,7 +189,7 @@ def main():
         vaults = management(a, 'keyvault').vaults
         body = {'location': 'eastus', 'properties': {'tenantId': TENANT, 'sku': {'family': 'A', 'name': 'standard'}, 'accessPolicies': []}}
         refused(404, connect(SecretClient, a).get_secret, 'password')
-        vaults.begin_create_or_update(GROUP, VAULT, body).result()
+        assert vaults.begin_create_or_update(GROUP, VAULT, body).result().properties.vault_uri == f'https://{VAULT}.vault.azure.net/'
         secrets(a)
         key, sealed = keys(a)
         for token, status in ((outsider(a), 403), ('', 401), (b.token, 401)):
@@ -214,6 +214,9 @@ def main():
         assert connect(CryptographyClient, a, key.id).decrypt(EncryptionAlgorithm.rsa_oaep_256, sealed).plaintext == b'data'
         assert connect(SecretClient, a, 'vault-2').get_deleted_secret('password').name == 'password'
 
+        for closed, inner in (({'publicNetworkAccess': 'Disabled'}, 'ForbiddenByConnection'), ({'networkAcls': {'defaultAction': 'Deny'}}, 'ForbiddenByFirewall')):
+            vaults.begin_create_or_update(GROUP, 'vault-3', {**body, 'properties': {**body['properties'], **closed}}).result()
+            assert inner in str(refused(403, connect(SecretClient, a, 'vault-3').set_secret, 'password', 'dummy').error.innererror)
         for name in (VAULT, 'vault-2'):
             vaults.delete(GROUP, name)
             refused(404, connect(SecretClient, a, name).get_secret, 'password')

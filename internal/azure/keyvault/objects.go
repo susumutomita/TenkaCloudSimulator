@@ -55,7 +55,7 @@ func (q *request) setSecret() (*response, error) {
 	}
 	out := q.describe(e, true)
 	out["value"] = *body.Value
-	return &response{200, out}, nil
+	return &response{status: 200, body: out}, nil
 }
 
 // getSecret returns the value, also before nbf and after exp, which only inform.
@@ -73,7 +73,7 @@ func (q *request) getSecret() (*response, error) {
 	}
 	out := q.describe(e, true)
 	out["value"] = string(value)
-	return &response{200, out}, nil
+	return &response{status: 200, body: out}, nil
 }
 
 // update changes a version of a secret or a key, but never its material.
@@ -105,18 +105,14 @@ func (q *request) update() (*response, error) {
 		e.contentType = body.ContentType
 	}
 	if body.KeyOps != nil {
-		key, err := q.private(e)
-		if err != nil {
-			return nil, err
-		}
-		if e.operations, err = keyOperations(body.KeyOps, specOf(key)); err != nil {
+		if e.operations, err = keyOperations(body.KeyOps, e.spec()); err != nil {
 			return nil, err
 		}
 	}
 	if err := q.save(e); err != nil {
 		return nil, err
 	}
-	return q.bundle(e)
+	return q.bundle(e), nil
 }
 
 func (q *request) list() (*response, error) {
@@ -139,17 +135,13 @@ func (q *request) remove() (*response, error) {
 		return nil, err
 	}
 	if !q.vault.soft {
-		out, err := q.bundle(e)
-		if err == nil {
-			err = q.erase(e)
-		}
-		return out, err
+		return q.bundle(e), q.erase(e)
 	}
 	e.deleted, e.purge = new(q.now), new(q.now+q.vault.days*24*60*60)
 	if err := one(q.tx.Exec("UPDATE azure_keyvault_objects SET deleted=?,purge=? WHERE id=?", *e.deleted, *e.purge, e.object)); err != nil {
 		return nil, err
 	}
-	return q.bundle(e)
+	return q.bundle(e), nil
 }
 
 func (q *request) erase(e *entry) error {
@@ -161,7 +153,7 @@ func (q *request) getDeleted() (*response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return q.bundle(e)
+	return q.bundle(e), nil
 }
 
 func (q *request) purge() (*response, error) {
@@ -184,7 +176,7 @@ func (q *request) restore() (*response, error) {
 		return nil, err
 	}
 	e.deleted, e.purge = nil, nil
-	return q.bundle(e)
+	return q.bundle(e), nil
 }
 
 // usable tells whether a key may do the operation now. What an expired key

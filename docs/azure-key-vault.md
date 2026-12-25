@@ -37,16 +37,17 @@ class NoSignIn:
 
 
 session = requests.Session()
+session.trust_env = False  # no proxy of the environment gets the token and the secrets
 session.headers['X-Simulator-Token'] = token
 session.mount('https://', Simulator())
-client = SecretClient('https://vault-1.vault.azure.net', NoSignIn(), transport=RequestsTransport(session=session))
+client = SecretClient('https://vault-1.vault.azure.net', NoSignIn(), transport=RequestsTransport(session=session, use_env_settings=False))
 ```
 
 `KeyClient` and `CryptographyClient` of `azure-keyvault-keys` take the same arguments. Without the adapter, a program that follows an identifier or a `nextLink` leaves the simulator. Never send the simulator's token to such an address.
 
 An official client first sends a request without its body and without a token, and expects `401` with a challenge. The simulator answers so, and only so, when an operation needs a body and the request has neither. The challenge names `login.invalid`, which does not exist, so do not use a credential that signs in.
 
-**The simulator does not read the bearer token.** It checks no Microsoft Entra token, no role, no access policy and no network rule. Only the configured Azure owner (`--cloud-storage-owner`) may call the vaults. Any other identity gets `403` before the simulator looks for the vault, and a request without a valid access token gets `401`.
+**The simulator does not read the bearer token.** It checks no Microsoft Entra token, no role and no access policy. Only the configured Azure owner (`--cloud-storage-owner`) may call the vaults. Any other identity gets `403` before the simulator looks for the vault, and a request without a valid access token gets `401`.
 
 ## Operations
 
@@ -70,7 +71,7 @@ The names are those of the official specification of [secrets](https://github.co
 
 ## Deletion
 
-A deleted secret or key stays for the retention period of the vault, 90 days or `softDeleteRetentionInDays` (7 to 90). It can then only be listed, read without its value, recovered or purged, and its name cannot be used again (`409`). At the end of the period it is purged. With `enablePurgeProtection` it cannot be purged before (`403`). As in Azure, soft delete and purge protection cannot be turned off again, and the period cannot be changed after the vault was created. A vault that was created with `enableSoftDelete: false` deletes at once.
+A deleted secret or key stays for the retention period of the vault, 90 days or `softDeleteRetentionInDays` (7 to 90). It can then only be listed, read without its value, recovered or purged, and its name cannot be used again (`409`). At the end of the period it is purged, with the next request to any vault or at the next start of the simulator. With `enablePurgeProtection` it cannot be purged before (`403`). As in Azure, soft delete and purge protection cannot be turned off again, and the period cannot be changed after the vault was created. A vault that was created with `enableSoftDelete: false` deletes at once.
 
 **Deleting the vault, or its resource group, deletes all its secrets and keys at once and for good, also with purge protection.** Azure keeps a deleted vault for the same period; the simulator does not. Deleted rows can leave traces in the state file until SQLite uses the space again.
 
@@ -87,9 +88,9 @@ These limits are the simulator's own:
 | Content of a vault, with 256 bytes for each version | 8 MiB |
 | Content of all vaults | 32 MiB |
 | Request body | 256 KiB |
-| Keys that are made at the same time | 1; the next request waits |
+| Keys that are made at the same time | 1; the next request waits, for at most 10 seconds |
 
-A write over these limits gets `409` with the code `QuotaExceeded`. The simulator does not count requests, so it never answers `429`.
+A write over these limits gets `409` with the code `QuotaExceeded`. The simulator does not count requests. It answers `429` with the code `Throttled` only when a request has waited for 10 seconds to make a key.
 
 ## What is different or refused
 
@@ -97,9 +98,11 @@ A write over these limits gets `409` with the code `QuotaExceeded`. The simulato
 - Refused with `400`: HSM keys, symmetric keys, the curve P-256K, exportable keys, a public exponent other than 65,537 for a new key, and `Hsm: true` for an imported one.
 - An imported RSA key needs `p` and `q`. Its `kid` is ignored, because the vault gives it a new identifier.
 - A member of a request body or a query parameter that the operation does not have is refused with `400`.
-- `publicNetworkAccess`, `networkAcls`, `accessPolicies` and `enableRbacAuthorization` of the vault are stored settings without an effect here.
+- A vault with `publicNetworkAccess` `Disabled` answers `403` with the inner code `ForbiddenByConnection` to every request for its content, and one with `networkAcls.defaultAction` `Deny` answers `403` with `ForbiddenByFirewall`. The simulator has no private endpoint and no trusted service, and it does not evaluate `ipRules` and `virtualNetworkRules`, so nothing reaches such a vault.
+- `accessPolicies` and `enableRbacAuthorization` of the vault are stored settings without an effect here.
+- The attributes `created`, `updated`, `recoveryLevel` and `recoverableDays` in a request are ignored.
 - No other simulated service reads a vault: Key Vault references of App Configuration are not resolved, and customer-managed keys do not exist.
-- There is no console page. The [API reference](/_simulator/docs/azure-data.html) can send every request.
+- There is no console page. The [API reference](/_simulator/docs/azure-data.html) lists the operations and sends requests.
 
 ## Test
 

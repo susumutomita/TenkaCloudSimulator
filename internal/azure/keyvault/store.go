@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"strconv"
 	"unicode/utf8"
@@ -26,8 +27,9 @@ const (
 
 // An object is a secret or a key; the version with the highest number is the
 // latest one. material is the secret value, or the private key as PKCS #8. It
-// is not encrypted, and only the function material reads it. Every row hangs on
-// the vault in the resource catalog, so nothing outlives its vault.
+// is not encrypted, and only the function material reads it. public is the
+// public part of a key. Every row hangs on the vault in the resource catalog, so
+// nothing outlives its vault.
 const schema = `CREATE TABLE IF NOT EXISTS azure_keyvault_objects(
  id INTEGER PRIMARY KEY AUTOINCREMENT, vault TEXT NOT NULL REFERENCES azure_arm_resources(key) ON DELETE CASCADE,
  kind TEXT NOT NULL CHECK(kind IN ('secrets','keys')), name TEXT NOT NULL COLLATE NOCASE CHECK(name<>''),
@@ -37,7 +39,7 @@ CREATE TABLE IF NOT EXISTS azure_keyvault_versions(
  seq INTEGER PRIMARY KEY AUTOINCREMENT, object INTEGER NOT NULL REFERENCES azure_keyvault_objects(id) ON DELETE CASCADE,
  size INTEGER NOT NULL CHECK(size>0), version TEXT NOT NULL UNIQUE CHECK(length(version)=32), enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),
  nbf INTEGER, exp INTEGER, created INTEGER NOT NULL, updated INTEGER NOT NULL, content_type TEXT,
- operations TEXT NOT NULL CHECK(json_valid(operations)), tags TEXT NOT NULL CHECK(json_valid(tags)),
+ operations TEXT NOT NULL CHECK(json_valid(operations)), tags TEXT NOT NULL CHECK(json_valid(tags)), public TEXT NOT NULL CHECK(json_valid(public)),
  material BLOB NOT NULL CHECK(typeof(material)='blob'));
 CREATE INDEX IF NOT EXISTS azure_keyvault_order ON azure_keyvault_versions(object,seq);`
 
@@ -55,10 +57,11 @@ type entry struct {
 	contentType      *string
 	operations       []string
 	tags             map[string]*string
+	public           map[string]any // the public part of a key, as a JSON Web Key
 }
 
 const (
-	columns = "o.id,v.seq,o.name,v.version,o.deleted,o.purge,v.enabled,v.nbf,v.exp,v.created,v.updated,v.content_type,v.operations,v.tags"
+	columns = "o.id,v.seq,o.name,v.version,o.deleted,o.purge,v.enabled,v.nbf,v.exp,v.created,v.updated,v.content_type,v.operations,v.tags,v.public"
 	latest  = " AND v.seq=(SELECT max(seq) FROM azure_keyvault_versions WHERE object=o.id)"
 )
 
@@ -72,11 +75,11 @@ func (q *request) entries(where string, args ...any) ([]*entry, error) {
 	var out []*entry
 	for rows.Next() {
 		var e entry
-		var operations, tags string
-		if err := rows.Scan(&e.object, &e.seq, &e.name, &e.version, &e.deleted, &e.purge, &e.enabled, &e.nbf, &e.exp, &e.created, &e.updated, &e.contentType, &operations, &tags); err != nil {
+		var operations, tags, public string
+		if err := rows.Scan(&e.object, &e.seq, &e.name, &e.version, &e.deleted, &e.purge, &e.enabled, &e.nbf, &e.exp, &e.created, &e.updated, &e.contentType, &operations, &tags, &public); err != nil {
 			return nil, err
 		}
-		if err := errors.Join(json.Unmarshal([]byte(operations), &e.operations), json.Unmarshal([]byte(tags), &e.tags)); err != nil {
+		if err := errors.Join(json.Unmarshal([]byte(operations), &e.operations), json.Unmarshal([]byte(tags), &e.tags), json.Unmarshal([]byte(public), &e.public)); err != nil {
 			return nil, err
 		}
 		out = append(out, &e)
@@ -161,8 +164,8 @@ func (q *request) add(object int64, e *entry, material []byte) error {
 		}
 	}
 	e.version, e.created, e.updated = newID(), q.now, q.now
-	saved, err := q.tx.Exec("INSERT INTO azure_keyvault_versions(object,size,version,enabled,nbf,exp,created,updated,content_type,operations,tags,material) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-		object, len(material)+e.bytes(), e.version, e.enabled, e.nbf, e.exp, e.created, e.updated, e.contentType, encode(e.operations), encode(e.tags), material)
+	saved, err := q.tx.Exec("INSERT INTO azure_keyvault_versions(object,size,version,enabled,nbf,exp,created,updated,content_type,operations,tags,public,material) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+		object, len(material)+e.bytes(), e.version, e.enabled, e.nbf, e.exp, e.created, e.updated, e.contentType, encode(e.operations), encode(e.tags), encode(e.public), material)
 	if err != nil {
 		return err
 	}
@@ -187,7 +190,7 @@ func (q *request) save(e *entry) error {
 }
 
 func (e *entry) bytes() int {
-	n := rowBytes + len(encode(e.tags))
+	n := rowBytes + len(encode(e.tags)) + len(encode(e.public))
 	if e.contentType != nil {
 		n += len(*e.contentType)
 	}
@@ -208,11 +211,15 @@ func (q *request) withinBudget() error {
 	return nil
 }
 
-// attributes are those that a request can set.
+// attributes are those that a request can set. The others are only shown; they
+// are accepted and ignored, so that a client can send back what it read.
 type attributes struct {
 	Enabled    *bool
 	Nbf, Exp   *int64
 	Exportable *bool
+
+	Created, Updated, RecoverableDays *int64
+	RecoveryLevel                     *string
 }
 
 // maxTime is the end of the year 9999.
@@ -306,22 +313,15 @@ func (q *request) describe(e *entry, versioned bool) map[string]any {
 
 // bundle is the whole answer about one version: for a key with its public part,
 // for a secret without its value.
-func (q *request) bundle(e *entry) (*response, error) {
+func (q *request) bundle(e *entry) *response {
 	out := q.describe(e, true)
 	if q.kind == "keys" {
-		key, err := q.private(e)
-		if err != nil {
-			return nil, err
-		}
-		public, err := publicJWK(key.Public())
-		if err != nil {
-			return nil, err
-		}
-		public["kid"], public["key_ops"] = out["kid"], e.operations
+		key := maps.Clone(e.public)
+		key["kid"], key["key_ops"] = out["kid"], e.operations
 		delete(out, "kid")
-		out["key"] = public
+		out["key"] = key
 	}
-	return &response{200, out}, nil
+	return &response{status: 200, body: out}
 }
 
 // pageOf answers with one page of versions in the order of the column. The link
@@ -359,7 +359,7 @@ func (q *request) pageOf(column, where string, versioned bool, args ...any) (*re
 		}
 		items = append(items, q.describe(e, versioned))
 	}
-	return &response{200, map[string]any{"value": items, "nextLink": next}}, nil
+	return &response{status: 200, body: map[string]any{"value": items, "nextLink": next}}, nil
 }
 
 func one(result sql.Result, err error) error {

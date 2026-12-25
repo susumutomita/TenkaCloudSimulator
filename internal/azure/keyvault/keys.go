@@ -17,18 +17,37 @@ import (
 	"strings"
 )
 
-// keySpec is the kind of a key: an RSA key of a size, or a key on a curve. As
-// an error it asks for a new key of the kind.
+// keySource is the wish for a key, which an operation returns as its error: a
+// keySpec for a new key, or a jsonWebKey for the one to import.
+type keySource interface {
+	error
+	generate() (crypto.Signer, error)
+}
+
+// keySpec is the kind of a key: an RSA key of a size, or a key on a curve.
 type keySpec struct {
 	curve string
 	bits  int
 }
 
-func (keySpec) Error() string { return "a new key is needed" }
+func (keySpec) Error() string     { return "a new key is needed" }
+func (*jsonWebKey) Error() string { return "a key must be read" }
 
+// madeKey is a key in the forms in which it is stored.
 type madeKey struct {
-	spec keySpec
-	key  crypto.Signer
+	source  keySource
+	spec    keySpec
+	private []byte
+	public  map[string]any
+}
+
+func newMadeKey(source keySource, key crypto.Signer) (*madeKey, error) {
+	private, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return nil, err
+	}
+	public, err := publicJWK(key.Public())
+	return &madeKey{source, specOf(key), private, public}, err
 }
 
 var (
@@ -58,24 +77,21 @@ func specOf(key crypto.Signer) keySpec {
 }
 
 // newKey is the key that was made for this request, or the wish for it.
-func (q *request) newKey(spec keySpec) (crypto.Signer, error) {
-	if q.made == nil || q.made.spec != spec {
+func (q *request) newKey(spec keySpec) (*madeKey, error) {
+	if q.made == nil || q.made.source != keySource(spec) {
 		return nil, spec
 	}
-	return q.made.key, nil
+	return q.made, nil
 }
 
-// private reads the private key of a version.
-func (q *request) private(e *entry) (crypto.Signer, error) {
-	data, err := q.material(e)
-	if err != nil {
-		return nil, err
+// spec is the kind of a stored key.
+func (e *entry) spec() keySpec {
+	if curve, _ := e.public["crv"].(string); curve != "" {
+		return keySpec{curve: curve}
 	}
-	key, err := x509.ParsePKCS8PrivateKey(data)
-	if signer, ok := key.(crypto.Signer); err == nil && ok {
-		return signer, nil
-	}
-	return nil, errors.New("a stored key cannot be read")
+	modulus, _ := e.public["n"].(string)
+	data, _ := decode(&modulus)
+	return keySpec{bits: new(big.Int).SetBytes(data).BitLen()}
 }
 
 func base64URL(data []byte) string { return base64.RawURLEncoding.EncodeToString(data) }
@@ -126,15 +142,12 @@ func keyOperations(wanted []string, spec keySpec) ([]string, error) {
 }
 
 // store adds a version with the key.
-func (q *request) store(object int64, e *entry, key crypto.Signer) (*response, error) {
-	data, err := x509.MarshalPKCS8PrivateKey(key)
-	if err == nil {
-		err = q.add(object, e, data)
-	}
-	if err != nil {
+func (q *request) store(object int64, e *entry, key *madeKey) (*response, error) {
+	e.public = key.public
+	if err := q.add(object, e, key.private); err != nil {
 		return nil, err
 	}
-	return q.bundle(e)
+	return q.bundle(e), nil
 }
 
 func (q *request) createKey() (*response, error) {
@@ -205,10 +218,7 @@ func (q *request) rotate() (*response, error) {
 	if err != nil {
 		return nil, err
 	}
-	key, err := q.private(old)
-	if err == nil {
-		key, err = q.newKey(specOf(key))
-	}
+	key, err := q.newKey(old.spec())
 	if err != nil {
 		return nil, err
 	}
@@ -243,15 +253,7 @@ func (q *request) importKey() (*response, error) {
 	if body.Hsm != nil && *body.Hsm || body.ReleasePolicy != nil || body.Key.K != nil || body.Key.Hsm != nil {
 		return nil, errKeyType
 	}
-	key, err := body.Key.private()
-	if err != nil {
-		return nil, err
-	}
-	operations, err := keyOperations(body.Key.KeyOps, specOf(key))
-	if err != nil {
-		return nil, err
-	}
-	e := &entry{enabled: true, operations: operations, tags: map[string]*string{}}
+	e := &entry{enabled: true, tags: map[string]*string{}}
 	if err := q.apply(e, body.Attributes, body.Tags); err != nil {
 		return nil, err
 	}
@@ -259,10 +261,16 @@ func (q *request) importKey() (*response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return q.store(object, e, key)
+	if q.made == nil {
+		return nil, body.Key
+	}
+	if e.operations, err = keyOperations(body.Key.KeyOps, q.made.spec); err != nil {
+		return nil, err
+	}
+	return q.store(object, e, q.made)
 }
 
-func (k *jsonWebKey) private() (crypto.Signer, error) {
+func (k *jsonWebKey) generate() (crypto.Signer, error) {
 	if k.Kty == nil {
 		return nil, errKeyType
 	}
@@ -334,7 +342,7 @@ func (q *request) getKey() (*response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return q.bundle(e)
+	return q.bundle(e), nil
 }
 
 // use does a cryptographic operation. The names of the operations are those in
@@ -362,26 +370,28 @@ func (q *request) use() (*response, error) {
 	if err := e.usable(q.ID, q.now); err != nil {
 		return nil, err
 	}
-	key, err := q.private(e)
+	material, err := q.material(e)
 	if err != nil {
 		return nil, err
 	}
-	var out []byte
-	switch q.ID {
-	case "sign":
-		out, err = sign(key, *body.Alg, value)
-	case "verify":
-		var valid bool
-		if valid, err = verify(key.Public(), *body.Alg, digest, value); err == nil {
-			return &response{200, map[string]any{"value": valid}}, nil
+	return &response{status: 200, finish: func() (map[string]any, error) {
+		stored, err := x509.ParsePKCS8PrivateKey(material)
+		key, ok := stored.(crypto.Signer)
+		if err != nil || !ok {
+			return nil, errors.New("a stored key cannot be read")
 		}
-	default:
-		out, err = cipher(key, *body.Alg, value, q.ID == "encrypt" || q.ID == "wrapKey")
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &response{200, map[string]any{"kid": q.describe(e, true)["kid"], "value": base64URL(out)}}, nil
+		var out []byte
+		switch q.ID {
+		case "sign":
+			out, err = sign(key, *body.Alg, value)
+		case "verify":
+			valid, err := verify(key.Public(), *body.Alg, digest, value)
+			return map[string]any{"value": valid}, err
+		default:
+			out, err = cipher(key, *body.Alg, value, q.ID == "encrypt" || q.ID == "wrapKey")
+		}
+		return map[string]any{"kid": q.describe(e, true)["kid"], "value": base64URL(out)}, err
+	}}, nil
 }
 
 // signature is a signature algorithm: with a curve ECDSA, otherwise RSA with

@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/internal/dataplane"
 )
@@ -114,6 +115,9 @@ type request struct {
 type response struct {
 	status int
 	body   any
+	// finish makes the body after the transaction. Work with a key belongs
+	// there: the one connection to the state file must not wait for it.
+	finish func() (map[string]any, error)
 }
 
 type operation struct {
@@ -146,7 +150,9 @@ func newVault(key, name string, document map[string]any) (vault, error) {
 	}
 	p := stored.Properties
 	v := vault{key: key, url: "https://" + strings.ToLower(name) + ".vault.azure.net", soft: true, protected: p.EnablePurgeProtection, days: 90, tenant: p.TenantID}
-	if p.EnableSoftDelete != nil {
+	// An earlier version stored vaults with purge protection and without soft
+	// delete. The protection counts.
+	if p.EnableSoftDelete != nil && !v.protected {
 		v.soft = *p.EnableSoftDelete
 	}
 	if p.SoftDeleteRetentionInDays != nil {
@@ -251,7 +257,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if f.inner != "" {
 			body["innererror"] = map[string]any{"code": f.inner}
 		}
-		out = &response{f.status, map[string]any{"error": body}}
+		out = &response{status: f.status, body: map[string]any{"error": body}}
 	}
 	if out.body != nil {
 		header.Set("Content-Type", "application/json; charset=utf-8")
@@ -283,12 +289,17 @@ func (h *Handler) serve(r *http.Request) (*response, error) {
 	case len(q.body) > 0 && !strings.Contains(r.Header.Get("Content-Type"), "json"):
 		return nil, &failure{status: 415, code: "UnsupportedMediaType", message: "The request body must be JSON."}
 	}
+	// This is not a part of the operation, which can be refused and undone.
+	q.now = h.cfg.Now().Unix()
+	if _, err := h.db.ExecContext(r.Context(), expire, q.now); err != nil {
+		return nil, err
+	}
 	// An operation that needs a new key ends without an effect and says which.
 	// The key is made outside of a transaction, because that can take seconds,
 	// and the operation runs again. A second change of the wish is a race.
 	for range 3 {
 		out, err := h.attempt(r, name, q)
-		var wanted keySpec
+		var wanted keySource
 		if !errors.As(err, &wanted) {
 			return out, err
 		}
@@ -315,6 +326,12 @@ func (h *Handler) attempt(r *http.Request, name string, q *request) (*response, 
 	if err != nil {
 		return nil, err
 	}
+	switch private, firewall := dataplane.Network(document); {
+	case private:
+		return nil, forbidden("ForbiddenByConnection", "Public network access is disabled and request is not from a trusted service nor via an approved private link.")
+	case firewall:
+		return nil, forbidden("ForbiddenByFirewall", "Client address is not authorized and caller is not a trusted service.")
+	}
 	// The official clients first send a request without its body and expect the
 	// challenge of Key Vault. It names no sign-in service that exists. The
 	// token that they send afterwards is not read.
@@ -322,15 +339,14 @@ func (h *Handler) attempt(r *http.Request, name string, q *request) (*response, 
 		return nil, &failure{status: 401, code: "Unauthorized", message: "The request has no body and no bearer token.",
 			challenge: fmt.Sprintf(`Bearer authorization="https://login.invalid/%s", resource="https://vault.azure.net"`, q.vault.tenant)}
 	}
-	q.now = h.cfg.Now().Unix()
-	if _, err := q.tx.Exec(expire, q.now); err != nil {
-		return nil, err
-	}
 	out, err := q.run(q)
 	if err != nil {
 		return nil, err
 	}
-	return out, q.tx.Commit()
+	if err = q.tx.Commit(); err == nil && out.finish != nil {
+		out.body, err = out.finish()
+	}
+	return out, err
 }
 
 var nameForm = regexp.MustCompile(`^[0-9A-Za-z-]{1,127}$`)
@@ -410,16 +426,25 @@ func (q *request) match(pattern, parts []string) bool {
 	return true
 }
 
-// makeKey makes a new key, one at a time.
-func (h *Handler) makeKey(ctx context.Context, spec keySpec) (*madeKey, error) {
+// maxWait ends before the server gives up on the response, so that no key is
+// stored whose creator got no answer.
+var maxWait = 10 * time.Second
+
+// makeKey makes or reads a new key, one at a time.
+func (h *Handler) makeKey(ctx context.Context, source keySource) (*madeKey, error) {
 	select {
 	case h.making <- struct{}{}:
 		defer func() { <-h.making }()
+	case <-time.After(maxWait):
+		return nil, &failure{status: http.StatusTooManyRequests, code: "Throttled", message: "The simulator makes one key at a time. Try again later."}
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	key, err := spec.generate()
-	return &madeKey{spec, key}, err
+	key, err := source.generate()
+	if err != nil {
+		return nil, err
+	}
+	return newMadeKey(source, key)
 }
 
 // newID is a new version or request identifier.

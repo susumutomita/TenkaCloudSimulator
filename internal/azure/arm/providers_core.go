@@ -42,10 +42,11 @@ var keyVault = &Provider{
 	Bindings: standard("vaults", "Vaults_CreateOrUpdate", "Vaults_Get", "Vaults_Update", "Vaults_Delete", "Vaults_ListByResourceGroup", "Vaults_ListBySubscription",
 		map[string][]string{"Vaults_ListByResourceGroup": {"$top"}, "Vaults_ListBySubscription": {"$top"}}),
 	Bounds: []string{
-		"A vault holds the secrets and keys of the data plane azure-keyvault. There are no certificates, and the resource has no vaultUri.",
+		"A vault holds the secrets and keys of the data plane azure-keyvault. There are no certificates. Nothing listens at the vaultUri of the resource.",
 		"tenantId and access-policy tenants must be the simulator tenant; createMode recover is refused because deleted vaults are not retained.",
 		"Deleting a vault is immediate and permanent, with its secrets and keys and also with purge protection; purge, deleted-vault and access-policy operations are not implemented (HTTP 501).",
-		"enableSoftDelete, enablePurgeProtection and softDeleteRetentionInDays apply to deleted secrets and keys. They cannot be taken back or changed later; access policies, roles and network rules are not evaluated.",
+		"enableSoftDelete, enablePurgeProtection and softDeleteRetentionInDays apply to deleted secrets and keys. They cannot be taken back or changed later; access policies and roles are not evaluated.",
+		"A vault with publicNetworkAccess Disabled, or with networkAcls.defaultAction Deny, refuses every request to its secrets and keys: no network rule lets a local caller in.",
 	},
 }
 
@@ -70,6 +71,7 @@ func vaultCheck(c *Change) error {
 	if err := rangeCheck(c, "properties.softDeleteRetentionInDays", 7, 90); err != nil {
 		return err
 	}
+	assign(c.Document, "properties.vaultUri", "https://"+strings.ToLower(c.Name)+".vault.azure.net/")
 	return vaultProtection(c)
 }
 
@@ -89,6 +91,15 @@ func vaultProtection(c *Change) error {
 	is := func(document map[string]any, setting string, want bool) bool {
 		value, _ := lookup(document, setting)
 		return value == want
+	}
+	// An earlier version stored these settings without a meaning. Purge
+	// protection that is false there says nothing, and the one that is true
+	// needs soft delete.
+	if _, sent := lookup(c.Request, purge); !sent && is(c.Document, purge, false) {
+		delete(c.Document["properties"].(map[string]any), "enablePurgeProtection")
+	}
+	if is(c.Previous, soft, false) && is(c.Previous, purge, true) {
+		assign(c.Document, soft, true)
 	}
 	period := func(document map[string]any) int64 {
 		if n, ok := number(document, days); ok {
