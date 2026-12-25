@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -163,9 +164,11 @@ func TestWickrAuthorizesOnTheNetwork(t *testing.T) {
 	expect(t, w.send("GET", "/networks", "", nil), 403, "ForbiddenError")
 	w.policy.deny = map[string]bool{}
 	w.policy.calls = nil
-	w.ok("POST", "/networks", wickrIn{"networkName": "a", "accessLevel": "STANDARD", "tags": wickrIn{"team": "red"}})
-	if calls := fmt.Sprint(w.policy.calls); !strings.Contains(calls, "wickr:CreateNetwork "+arn) || !strings.Contains(calls, "wickr:TagResource "+arn) {
-		t.Fatal(calls)
+	arn += str(w.ok("POST", "/networks", wickrIn{"networkName": "a", "accessLevel": "STANDARD", "tags": wickrIn{"team": "red"}})["networkId"])
+	for _, action := range []string{"CreateNetwork", "TagResource"} {
+		if !slices.Contains(w.policy.calls, "simulator-admin wickr:"+action+" "+arn) {
+			t.Fatal(w.policy.calls)
+		}
 	}
 }
 
@@ -348,10 +351,13 @@ func TestWickrListsPageThroughChanges(t *testing.T) {
 	if got := w.ok("GET", list+"&nextToken="+next, nil); wickrField(got["users"], "username") != "u10 u11" || got["nextToken"] != nil {
 		t.Fatal(got)
 	}
-	if got := wickrField(w.ok("GET", network+"/users?sortFields=username&maxResults=1", nil)["users"], "username"); got != "u11" {
-		t.Fatal(got)
+	list = network + "/users?maxResults=1&sortFields="
+	page = w.ok("GET", list+"username", nil)
+	next = "&nextToken=" + str(page["nextToken"])
+	if first, second := page["users"], w.ok("GET", list+"username"+next, nil)["users"]; wickrField(first, "username") != "u11" || wickrField(second, "username") != "u10" {
+		t.Fatal(first, second)
 	}
-	w.refused("nextToken", "GET", network+"/users?sortFields=username&nextToken="+next, nil)
+	w.refused("nextToken", "GET", list+"firstName"+next, nil)
 	w.refused("maxResults", "GET", "/networks?maxResults=101", nil)
 	w.refused("maxResults", "GET", "/networks?maxResults=0", nil)
 	w.refused("sortFields", "GET", "/networks?sortFields=accessLevel", nil)
