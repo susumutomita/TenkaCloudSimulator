@@ -16,6 +16,10 @@ import (
 // simulator's choice.
 const operatorFileLimit = 1 << 20
 
+// suppliedRegion holds the Region of an operator's record that exists in one
+// Region only. No answer has it.
+const suppliedRegion = "$region"
+
 // advance brings a row's document to the engine clock.
 func (res *Resource) advance(r row, now time.Time) {
 	if res.At != nil {
@@ -30,7 +34,11 @@ func (q *request) current(res *Resource, rows []row) []row {
 	if res.Supplied != nil {
 		rows = nil
 		for i, record := range res.Supplied(&q.e.cfg) {
+			if region, ok := record[suppliedRegion]; ok && region != q.region {
+				continue
+			}
 			r := row{Service: q.b.spec.Model, Region: q.region, Kind: res.Kind, ID: dataText(record[res.IDMember]), Tags: map[string]string{}, Document: maps.Clone(record), Seq: int64(i + 1)}
+			delete(r.Document, suppliedRegion)
 			if r.Name = dataText(record[res.NameMember]); r.Name == "" {
 				r.Name = r.ID
 			}

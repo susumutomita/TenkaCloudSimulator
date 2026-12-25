@@ -742,7 +742,7 @@ var aiopsGroup = &Service{
 	Resources: []*Resource{
 		{Kind: "investigationGroup", Shape: "GetInvestigationGroupResponse", Summary: "ListInvestigationGroupsModel", ID: "alnum:16",
 			ARN: "arn:{partition}:aiops:{region}:{account}:investigation-group/{id}", ARNMember: "arn",
-			NameMember: "name", Unique: true, Limit: 1, Cascade: true,
+			NameMember: "name", Unique: true, Limit: 1, Cascade: true, TagOnCreate: "TagResource",
 			Generate: map[string]any{"retentionInDays": 90, "isCloudTrailEventHistoryEnabled": true,
 				"encryptionConfiguration": map[string]any{"type": "AWS_OWNED_KEY"}, "createdBy": "$account", "lastModifiedBy": "$account"}},
 		{Kind: "policy", Shape: "GetInvestigationGroupPolicyResponse", Singleton: true, ID: "name", Parent: "investigationGroup", ParentMember: "investigationGroupArn",
@@ -750,24 +750,27 @@ var aiopsGroup = &Service{
 			Generate: map[string]any{"investigationGroupArn": "$parentArn"}},
 	},
 	Ops: []Op{
-		{Name: "CreateInvestigationGroup", Kind: Create, Resource: "investigationGroup", Check: aiopsGroupCheck},
+		// The service authorization reference gives the create and the list no resource type.
+		{Name: "CreateInvestigationGroup", Kind: Create, Resource: "investigationGroup", Check: aiopsGroupCheck, PassRoles: []string{"roleArn"},
+			AuthorizeResource: func(*request, string) string { return "*" }},
 		{Name: "GetInvestigationGroup", Kind: Read, Resource: "investigationGroup", Lookup: "identifier"},
-		{Name: "ListInvestigationGroups", Kind: List, Resource: "investigationGroup"},
+		{Name: "ListInvestigationGroups", Kind: List, Resource: "investigationGroup", ListRequiresWildcard: true},
 		{Name: "UpdateInvestigationGroup", Kind: Update, Resource: "investigationGroup", Lookup: "identifier",
 			Fields: []string{"roleArn", "encryptionConfiguration", "tagKeyBoundaries", "chatbotNotificationChannel", "isCloudTrailEventHistoryEnabled", "crossAccountConfigurations"},
-			Check:  aiopsGroupCheck},
+			Check:  aiopsGroupCheck, PassRoles: []string{"roleArn"}},
 		{Name: "DeleteInvestigationGroup", Kind: Delete, Resource: "investigationGroup", Lookup: "identifier"},
-		{Name: "PutInvestigationGroupPolicy", Kind: Put, Resource: "policy", Parent: "identifier", Check: aiopsPolicy},
-		{Name: "GetInvestigationGroupPolicy", Kind: Read, Resource: "policy", Parent: "identifier"},
-		{Name: "DeleteInvestigationGroupPolicy", Kind: Delete, Resource: "policy", Parent: "identifier"},
+		{Name: "PutInvestigationGroupPolicy", Kind: Put, Resource: "policy", Parent: "identifier", AuthorizeParent: true, Check: aiopsPolicy},
+		{Name: "GetInvestigationGroupPolicy", Kind: Read, Resource: "policy", Parent: "identifier", AuthorizeParent: true},
+		{Name: "DeleteInvestigationGroupPolicy", Kind: Delete, Resource: "policy", Parent: "identifier", AuthorizeParent: true},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"The investigation group and its resource policy are stored configuration: no investigation, investigation event or finding exists, nothing is scanned or analyzed, no role is assumed, no chat message is sent and no CloudWatch alarm can start an investigation. The policy is stored as text and is not evaluated, so it grants no access.",
-		"One investigation group is allowed per Region, as in AWS. createdAt and lastModifiedAt are not reported, createdBy and lastModifiedBy report the account ID, and the retention default of 90 days, the AWS-owned key and CloudTrail event history enabled are stored as the documented defaults. The role, the KMS key, the SNS topic, chat application configurations and cross-account roles are stored without being resolved.",
+		"The investigation group and its resource policy are stored configuration: no investigation, investigation event or finding exists, nothing is scanned or analyzed, no role is assumed, no chat message is sent and no CloudWatch alarm can start an investigation. The policy is stored as text and is not evaluated, so it neither grants nor denies access.",
+		"One investigation group is allowed per Region, as in AWS. createdAt and lastModifiedAt are not reported, createdBy and lastModifiedBy report the account ID, and the retention default of 90 days, the AWS-owned key and CloudTrail event history enabled are stored as the documented defaults. An encryptionConfiguration must have type, and kmsKeyId with the type CUSTOMER_MANAGED_KMS_KEY only. The role, the KMS key, the SNS topic, chat application configurations and cross-account roles are stored without being resolved.",
 		"UpdateInvestigationGroup cannot change the name or retention, as the official operation offers neither. A group that has no policy reports only its ARN from GetInvestigationGroupPolicy instead of failing. Deleting a group deletes its policy.",
+		"IAM follows the service authorization reference: CreateInvestigationGroup and UpdateInvestigationGroup also need iam:PassRole on the roleArn they send, CreateInvestigationGroup with tags also needs aiops:TagResource on the new group, and CreateInvestigationGroup and ListInvestigationGroups have no resource type, so a policy allows them only on *. The three operations on the resource policy are authorized on the group. A refused request stores nothing. IAM of the simulator does not accept a policy with the condition key iam:PassedToService, aws:RequestTag or aws:TagKeys. Not checked: crossAccountConfigurations sourceRoleArn, for which the reference does not say whether iam:PassRole applies, and the kms permissions the user guide asks of the caller for a customer managed key.",
 	},
 }
 
@@ -784,8 +787,9 @@ func aiopsGroupCheck(input map[string]any) error {
 			}
 		}
 	}
-	if encryption, ok := input["encryptionConfiguration"].(map[string]any); ok && encryption["type"] == "CUSTOMER_MANAGED_KMS_KEY" && encryption["kmsKeyId"] == nil {
-		return invalid("A customer managed key needs kmsKeyId.")
+	if encryption, ok := input["encryptionConfiguration"].(map[string]any); ok &&
+		(encryption["type"] == nil || (encryption["type"] == "CUSTOMER_MANAGED_KMS_KEY") != (encryption["kmsKeyId"] != nil)) {
+		return invalid("encryptionConfiguration needs type, and kmsKeyId with the type CUSTOMER_MANAGED_KMS_KEY only.")
 	}
 	return nil
 }

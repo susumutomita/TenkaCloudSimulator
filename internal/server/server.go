@@ -323,6 +323,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.ComputeOptimizer = options.ComputeOptimizer
 	catalogConfig.Artifact = options.Artifact
 	catalogConfig.GroundStation = options.GroundStation
+	catalogConfig.Interconnect = options.Interconnect
 	catalogConfig.InspectorVulnerabilities = options.InspectorVulnerabilities
 	catalogConfig.ContinuumPackages = options.ContinuumPackages
 	catalogConfig.InspectorFunctions = aws.LocalInspectorFunctions

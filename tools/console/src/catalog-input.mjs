@@ -240,3 +240,18 @@ export function catalogParent(service, resource, services) {
 export function ancestorInput(ancestry, op, value) {
   return ancestry && value && (op?.members || []).some(m => m.name === ancestry.member) ? {[ancestry.member]: value} : {};
 }
+
+// The parents of a listed row, for an operation on it, where one list returns
+// the children of every parent and the panel offers no parent to choose. The
+// row names its parents: a schedule its group, an act its run and session. The
+// scope of the list names the ones above, as the workflow definition of an act.
+export function rowParents(op, row, scope) {
+  if (!op?.parent || !row) return {};
+  const input = {};
+  for (const {name, location} of op.members || []) {
+    if (name === op.lookup || name !== op.parent && location !== 'uri') continue;
+    const value = row[name] ?? scope?.[name];
+    if (value !== undefined && value !== '') input[name] = value;
+  }
+  return input;
+}
