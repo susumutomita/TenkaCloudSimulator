@@ -7,7 +7,7 @@ percentage.
 
 - Assessed on 2026-12-25 at
   [`567aa99a`](https://github.com/susumutomita/TenkaCloudSimulator/commit/567aa99a25465b95417c999e094d988c730a5803).
-  Rows 71 and 86 were assessed again when their data planes were added.
+  Rows 71, 86 and 185 were assessed again when their data planes were added.
 - Product names and links follow the list in #316, taken on 2026-11-04 from the
   [official Azure products page](https://azure.microsoft.com/en-us/products/).
 - API links point to commit `8254fa29b6360b48084554122a7c49f6c4237d84` of
@@ -40,8 +40,8 @@ would involve. It is not a plan.
 
 | Status | Products |
 | --- | ---: |
-| Implemented in part | 6 |
-| Configuration records only | 8 |
+| Implemented in part | 7 |
+| Configuration records only | 7 |
 | Not started | 143 |
 | No separate API | 12 |
 | Part of another product | 20 |
@@ -242,7 +242,7 @@ are not a product of #316 and are not counted.
 | 182 | [Azure Multicloud Interconnect](https://azure.microsoft.com/en-us/products/multicloud-interconnect) | Part of another product | Created as a port type of ExpressRoute, row 111. [Procedure](https://learn.microsoft.com/en-us/azure/multicloud-interconnect/create-interconnect). No specification of its own in the pinned commit | [Microsoft.Network/Network](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/network) 2026-03-01 (ARM) |
 | 183 | [Azure Cloud HSM](https://azure.microsoft.com/en-us/products/cloud-hsm) | Not started | Dedicated hardware security module records | [Microsoft.HardwareSecurityModules/HardwareSecurityModules](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/hardwaresecuritymodules) 2025-03-31 (ARM) |
 | 184 | [Azure Information Protection](https://www.microsoft.com/en-us/security/business/information-protection/microsoft-purview-information-protection) | Part of another product | A feature of Microsoft Purview and Microsoft 365 | — |
-| 185 | [Azure Key Vault](https://azure.microsoft.com/en-us/products/key-vault) | Configuration records only | Vaults (Microsoft.KeyVault 2026-05-15). No secret, key or certificate. [Operations and limits](azure-catalog.md) | [Secrets](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/keyvault) 7.6 (data plane); [Keys](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/keyvault) 7.6 (data plane); [Microsoft.KeyVault/KeyVault](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/keyvault) 2026-05-15 (ARM) |
+| 185 | [Azure Key Vault](https://azure.microsoft.com/en-us/products/key-vault) | Implemented in part | Secrets and software keys of vaults, with versions, soft delete, purge protection and real signatures and encryption. No certificate, HSM key, backup or rotation policy; no Entra token, role or access policy is checked. [Operations and limits](azure-key-vault.md) | [Secrets](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/keyvault) 2026-04-01 (data plane); [Keys](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/keyvault) 2026-04-01 (data plane); [Microsoft.KeyVault/KeyVault](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/keyvault) 2026-05-15 (ARM) |
 | 186 | [Microsoft Azure Attestation](https://azure.microsoft.com/en-us/products/azure-attestation) | Not started | Policies could be evaluated, but there is no evidence from trusted hardware | [Attestation](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/attestation) 2025-06-01 (data plane) |
 | 187 | [Archive Storage](https://azure.microsoft.com/en-us/products/storage) | Part of another product | An access tier of Blob Storage, row 192 | [BlobStorage](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/storage) 2027-03-07 (data plane) |
 | 188 | [Azure Managed Lustre](https://azure.microsoft.com/en-us/products/managed-lustre) | Not started | File system records | [Microsoft.StorageCache/StorageCache](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/storagecache) 2026-08-01 (ARM) |

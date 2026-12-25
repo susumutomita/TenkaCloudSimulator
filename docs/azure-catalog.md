@@ -17,8 +17,9 @@ other official operation of the same api-version returns HTTP 501
 `NotImplemented`. Request members outside the official definition are refused
 with `InvalidRequestContent`. The catalog itself has no workload, data plane,
 network, secret, Entra ID token or real Azure call. The
-[key-values of App Configuration stores](azure-app-configuration.md) are a
-separate API over the stores of this catalog. Issue #316 indexes the
+[key-values of App Configuration stores](azure-app-configuration.md) and the
+[secrets and keys of key vaults](azure-key-vault.md) are separate APIs over the
+resources of this catalog. Issue #316 indexes the
 product plans; this catalog is the P0 engine and its first products, not
 the completion of #316.
 
@@ -27,7 +28,7 @@ the completion of #316.
 | Product | Namespace and api-version | Bound operations | Bounds |
 | --- | --- | --- | --- |
 | Resource groups | `Microsoft.Resources` 2025-04-01 | `ResourceGroups_{CreateOrUpdate,Get,CheckExistence,Update,Delete,List}` | One synthetic subscription. Deleting a group synchronously deletes its catalog resources unless a resource outside it still references one. `forceDeletionTypes`, `$filter`, export, move and the generic `Resources_*` operations are refused or 501 |
-| Key Vault | `Microsoft.KeyVault` 2026-05-15 | `Vaults_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,ListBySubscription}` | No vault data plane: no keys, secrets, certificates or `vaultUri` endpoint. `tenantId` and access-policy tenants must be the simulator tenant. `createMode` `recover` is refused; deletion is immediate (no soft delete or purge) |
+| Key Vault | `Microsoft.KeyVault` 2026-05-15 | `Vaults_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,ListBySubscription}` | The secrets and keys of a vault are in the [data plane](azure-key-vault.md); the resource has no `vaultUri`. `tenantId` and access-policy tenants must be the simulator tenant. `createMode` `recover` is refused; deleting a vault is immediate and permanent, with its secrets and keys. `enableSoftDelete`, `enablePurgeProtection` and `softDeleteRetentionInDays` cannot be taken back or changed after creation |
 | Virtual Network | `Microsoft.Network` 2026-03-01 | `VirtualNetworks_{CreateOrUpdate,Get,UpdateTags,Delete,List,ListAll}`, `Subnets_{CreateOrUpdate,Get,Delete,List}`, `NetworkSecurityGroups_{CreateOrUpdate,Get,UpdateTags,Delete,List,ListAll}`, `PublicIPAddresses_{CreateOrUpdate,Get,UpdateTags,Delete,List,ListAll}` | Address metadata only: nothing is routed or filtered and no public address is allocated (`ipAddress` stays absent). Valid non-overlapping CIDRs; subnets inside the address space and not overlapping. Subnets are child resources and are not embedded in the virtual network; security rules are inline with unique names and priorities. A group referenced by a subnet cannot be deleted. Peering, gateways, NAT, route tables, DDoS plans and `$expand` are refused or 501 |
 | Managed identities | `Microsoft.ManagedIdentity` 2024-11-30 | `UserAssignedIdentities_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,ListBySubscription}` | Generated `principalId` and `clientId`; no Entra service principal, token or credential. Other catalog resources may assign them through `identity.userAssignedIdentities`; deleting an assigned identity is allowed, as in Azure |
 | Log Analytics | `Microsoft.OperationalInsights` 2025-07-01 | `Workspaces_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}` | No ingestion, query, table, agent or shared key. Retention 30–730 days. Deletion is immediate (`force` changes nothing) |
