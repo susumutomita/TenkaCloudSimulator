@@ -1935,6 +1935,11 @@ func (q *request) prepareUpdateDocument(r row, parent *row) (row, error) {
 		}
 		r.Document[target] = stored(value)
 	}
+	for _, key := range q.op.Replaces {
+		if _, sent := members[key]; !sent {
+			delete(r.Document, res.member(key))
+		}
+	}
 	if q.op.Patch != nil {
 		if err := q.op.Patch(before, r.Document); err != nil {
 			return row{}, err
