@@ -59,6 +59,7 @@ func TestServiceRoutesS3CanonicalQuery(t *testing.T) {
 		{"/_simulator/login", "", false}, {"/__admin/health", "", false},
 		{"/bucket/../key", "", false}, {"/bucket?versionId=x&versionId=y", "", false},
 		{"/bucket?other=unsupported", "", false},
+		{"/bucket/day%3D1/a%20b.txt", "", true}, {"/bucket/a+b.txt", "", false},
 	} {
 		r := httptest.NewRequest("GET", tc.url, nil)
 		if q, ok := routedRequest(r, "s3"); ok != tc.valid || q != tc.want {
@@ -75,6 +76,7 @@ func TestServiceRoutesS3PublicAccessBlock(t *testing.T) {
 		{"PUT", "/example-bucket?publicAccessBlock", true},
 		{"GET", "/example-bucket?publicAccessBlock=", true},
 		{"DELETE", "/example-bucket?publicAccessBlock", true},
+		{"GET", "/example-bucket/?publicAccessBlock", true},
 		{"HEAD", "/example-bucket?publicAccessBlock", false},
 		{"POST", "/example-bucket?publicAccessBlock", false},
 		{"GET", "/?publicAccessBlock", false},

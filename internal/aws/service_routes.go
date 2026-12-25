@@ -376,7 +376,7 @@ func routedS3Transfer(method, path string, q url.Values) bool {
 // under a route. Dispatch is authorized by both the signing scope and its wire
 // protocol. S3 is path-style, with an unambiguous subset of subresources.
 func routedRequest(r *http.Request, service string) (string, bool) {
-	if r.URL.IsAbs() || r.URL.RawPath != "" || r.URL.Host != "" || r.URL.ForceQuery || r.URL.Opaque != "" || len(r.URL.RawQuery) > 4096 ||
+	if r.URL.IsAbs() || r.URL.RawPath != "" && service != "s3" || r.URL.Host != "" || r.URL.ForceQuery || r.URL.Opaque != "" || len(r.URL.RawQuery) > 4096 ||
 		len(r.Header.Values("Cookie")) != 0 || len(r.Header.Values("X-Amz-Security-Token")) != 0 || len(r.Trailer) != 0 {
 		return "", false
 	}
@@ -387,13 +387,9 @@ func routedRequest(r *http.Request, service string) (string, bool) {
 	}
 	target := r.Header.Get("X-Amz-Target")
 	if service == "s3" {
-		if target != "" || !plainObjectPath.MatchString(r.URL.Path) || strings.Contains(r.URL.Path, "//") {
+		bucket, key, ok := signedS3Target(r.URL)
+		if !ok || target != "" || !plainObjectPath.MatchString("/"+bucket) {
 			return "", false
-		}
-		for _, part := range strings.Split(r.URL.Path, "/") {
-			if part == "." || part == ".." {
-				return "", false
-			}
 		}
 		q, err := url.ParseQuery(r.URL.RawQuery)
 		if err != nil {
@@ -415,7 +411,7 @@ func routedRequest(r *http.Request, service string) (string, bool) {
 			// This is a bucket subresource, never an object or a list filter.
 			action := map[string]string{"GET": "GetPublicAccessBlock", "PUT": "PutPublicAccessBlock", "DELETE": "DeletePublicAccessBlock"}[r.Method]
 			validID := len(q) == 1 || len(q) == 2 && len(q["x-id"]) == 1 && q.Get("x-id") == action
-			if !ValidBucket(strings.TrimPrefix(r.URL.Path, "/")) || action == "" || len(values) != 1 || values[0] != "" || !validID {
+			if !ValidBucket(bucket) || key != "" || action == "" || len(values) != 1 || values[0] != "" || !validID {
 				return "", false
 			}
 			return q.Encode(), true
