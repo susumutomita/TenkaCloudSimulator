@@ -2,7 +2,8 @@
 
 The catalog serves bounded configuration metadata for additional AWS services
 through each service's own native protocol: JSON 1.0/1.1, REST-JSON or Query. Contracts come from documentation-free
-subsets of the pinned official botocore 1.41.6 models; see
+subsets of the pinned official botocore models (1.41.6, or a later version for the
+services named in `tools/awsmodels/versions.json`); see
 [design 0007](design/0007-model-driven-aws-catalog.md).
 
 The catalog stores resource records in provider-owned SQLite. Service Quotas
@@ -475,7 +476,11 @@ verified.
    through a specification in `internal/aws/catalog/services_*.go`, then run
    `CATALOG_WRITE_SELECTION=1 go test ./internal/aws/catalog -run TestSelection`.
 2. Run `python tools/awsmodels/extract.py` with the pinned botocore from
-   `scripts/requirements-test.txt`.
+   `scripts/requirements-test.txt`. A service that this version does not have,
+   or has only in an older form, is listed in `tools/awsmodels/versions.json` with
+   the version it comes from; run the script
+   with `test/e2e/requirements-newer-models.txt` for those. A run leaves the
+   models of the other version alone and stops with any other botocore.
 3. Build the simulator and write the service table with
    `dist/tenkacloud-simulator --print-aws-catalog-services > docs/aws-catalog-services.md`.
    `make structure-go` compares the two. The API reference needs no step: the
