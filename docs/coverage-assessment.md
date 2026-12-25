@@ -10,7 +10,7 @@ model gains an honest configuration surface, or when an engine feature named her
 is added.
 
 Pinned sources:
-- AWS: botocore 1.41.6 service models. The services in `NEWER` of `tools/awsmodels/extract.py`,
+- AWS: botocore 1.41.6 service models. The services in `tools/awsmodels/versions.json`,
   which that version does not have, come from botocore 1.45.8.
 - Google Cloud: the discovery documents bundled with google-api-python-client 2.199.0.
   A product that this package lacks may still have a document that Google
@@ -30,6 +30,10 @@ AWS publishes a Change Management API for creating, reading, updating and cancel
 The official incident-reporting workflow uses an AWS Support case with `serviceCode` set to `sentinel-report-incident`. AWS has announced that AMS Advanced will end support on June 30, 2027. Its transition guide identifies AMS Accelerate as a separate option. [Incident reporting](https://docs.aws.amazon.com/managedservices/latest/userguide/report-manage-incidents-api.html) · [AMS Advanced end of support](https://docs.aws.amazon.com/managedservices/latest/userguide/SunsetPlan.html)
 
 ## No public API in the pinned official models
+
+“No botocore model” is about botocore 1.41.6. Version 1.45.8 has a model of the
+services in `tools/awsmodels/versions.json`; each leaves this table when the
+simulator serves it.
 
 | Issue | Product | Finding |
 | --- | --- | --- |
@@ -51,7 +55,7 @@ The official incident-reporting workflow uses an AWS Support case with `serviceC
 | #197 | AWS DevOps Agent | No botocore model. |
 | #191 | AWS Security Agent | No botocore model. |
 | #209 | AWS Service Management Connector | No botocore model; it is distributed as an integration package. |
-| #192 | AWS Assurance | No botocore model. |
+| #192 | AWS Assurance | No model in botocore 1.41.6. That of 1.45.8 (`assurance`) offers only the Smithy RPC v2 CBOR protocol, which the catalog does not speak. |
 | #267 | AWS Continuum | No botocore model. |
 | #244 | AWS Interconnect | No botocore model. |
 | #215 | AWS Well-Architected Agent | No separate API; the Well-Architected Tool (#216) is served. |
@@ -61,13 +65,13 @@ The official incident-reporting workflow uses an AWS Support case with `serviceC
 | #370 | Telecom Network Automation | No `telcoautomation` discovery document. |
 | #380 | Assured Open Source Software | No discovery document. |
 | #387 | Google Device Cloud | No discovery document. |
-| #352 | Cloud Network Insights | No discovery document names it. The closest, `networkmanagement` network monitoring providers, links an external platform and reports observed data. |
 
 ## Google Cloud APIs outside the pinned discovery corpus
 
 The 2026-11-07 assessment found no discovery document for these three APIs in
 `google-api-python-client` 2.199.0. Google also publishes the contracts below.
-The simulator serves none of these APIs. Their P0 issues under
+The simulator now serves [License Manager](gcp-license-manager.md). It serves
+neither of the other two, and their issues under
 [#317](https://github.com/susumutomita/TenkaCloudSimulator/issues/317) remain open.
 
 ### Data Studio
@@ -138,6 +142,7 @@ and [onboarding guide](https://docs.cloud.google.com/universal-ledger/getting-st
 | #319 | Batch (Google Cloud) | Only jobs (which run work) and tasks exist in `batch.v1`. The simulator separately runs jobs with one Python script per task in its contained interpreter. [Local workflow](gcp-batch.md) |
 | #386 | Firebase Test Lab | Test matrices run tests on devices; the environment catalog is Google-owned data. |
 | #378 | Android Device Streaming | Every device session reserves a physical device. |
+| #352 | Cloud Network Insights | [Google documents](https://docs.cloud.google.com/network-intelligence-center/docs/cloud-network-insights/apis) its methods in the Network Management API v1. The pinned `networkmanagement.v1` document (revision `20260724`) has them under `networkMonitoringProviders`. A provider links an external monitoring platform, and its monitoring points, network paths and web paths report what that platform observed. The simulator serves none of these methods. |
 | #369 | Spectrum Access System | Alpha only; device registration and signing are regulated real-world actions. |
 | #360 | Media CDN | The pinned `networkservices` document has only IAM policy methods for edge cache services, origins and keysets, but Google publishes their full REST reference. The simulator separately keeps these resources, and a local path of its own evaluates their routes, signed requests and cache over local Cloud Storage buckets. [Local workflow](gcp-media-cdn.md) |
 | #334 | Cloud Storage for Firebase | The default bucket belongs to Google's Spark pricing plan, and Security Rules decide the access of the client SDKs. The simulator separately links the buckets of its own Cloud Storage to a registered project. [Bucket links](gcp-firebase-storage.md) |

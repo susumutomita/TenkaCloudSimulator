@@ -125,8 +125,13 @@ def lifecycle(engine):
             refused('DBClusterNotFoundFault', lambda: rds.describe_db_clusters(DBClusterIdentifier='orders'), 404)
             snapshot_status(rds, 'orders-final', 'available')
             assert {s['DBClusterSnapshotIdentifier'] for s in rds.describe_db_cluster_snapshots(DBClusterIdentifier='orders')['DBClusterSnapshots']} == {'before-stop', 'orders-final'}
-            refused('InvalidDBClusterSnapshotStateFault', lambda: rds.restore_db_cluster_from_snapshot(
-                DBClusterIdentifier='restored', SnapshotIdentifier='orders-final', Engine=engine), 400)
+            restore = dict(DBClusterIdentifier='restored', SnapshotIdentifier='orders-final', Engine=engine)
+            if engine == 'docdb':
+                assert rds.restore_db_cluster_from_snapshot(**restore)['DBCluster']['Status'] == 'creating'
+                cluster_status(rds, 'restored', 'available')
+                rds.delete_db_cluster(DBClusterIdentifier='restored', SkipFinalSnapshot=True)
+            else:
+                refused('InvalidDBClusterSnapshotStateFault', lambda: rds.restore_db_cluster_from_snapshot(**restore), 400)
 
             # Cleanup through the native operations.
             for name in ('before-stop', 'orders-final'):

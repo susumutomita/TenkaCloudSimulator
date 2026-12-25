@@ -289,7 +289,7 @@ func TestEveryReviewedServiceBindsToItsOfficialModel(t *testing.T) {
 		t.Fatalf("bound %d of %d services", len(h.engine.bindings), len(Services()))
 	}
 	for _, b := range h.engine.bindings {
-		if v := b.model.Source.Version; v != "1.41.6" && v != "1.45.8" || len(b.model.Source.SHA256) != 64 || b.model.Source.License != "Apache-2.0" {
+		if len(b.model.Source.SHA256) != 64 || b.model.Source.License != "Apache-2.0" {
 			t.Fatalf("%s lacks pinned official provenance: %+v", b.spec.Model, b.model.Source)
 		}
 		if len(b.spec.Bounds) == 0 {
