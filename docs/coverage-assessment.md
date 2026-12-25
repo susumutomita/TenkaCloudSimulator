@@ -49,8 +49,6 @@ simulator serves it.
 | #289 | Amazon PartyRock | No botocore model; it is a consumer web application. |
 | #299 | AWS DeepRacer | No botocore model. |
 | #87 | AWS App Studio | No botocore model. |
-| #197 | AWS DevOps Agent | No botocore model. |
-| #191 | AWS Security Agent | No botocore model. |
 | #209 | AWS Service Management Connector | No botocore model; it is distributed as an integration package. |
 | #192 | AWS Assurance | No model in botocore 1.41.6. That of 1.45.8 (`assurance`) offers only the Smithy RPC v2 CBOR protocol, which the catalog does not speak. |
 | #245 | AWS Network Security Manager | No botocore model. |

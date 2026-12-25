@@ -241,7 +241,8 @@ type Op struct {
 	// BodyLimit replaces the catalog request bound, in bytes, for an operation
 	// whose official input payload is a streaming blob (for example an
 	// archive upload) or whose JSON request carries a blob in a structure (the
-	// image of Amazon Rekognition). Zero keeps the catalog bound.
+	// image of Amazon Rekognition, the document of AWS Security Agent), not in
+	// a list or a map. Zero keeps the catalog bound.
 	BodyLimit int64
 }
 

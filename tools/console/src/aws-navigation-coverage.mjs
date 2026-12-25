@@ -147,6 +147,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('health', 'AWS Health', 'management', model('health', 'DescribeEvents', 'catalog-panel')),
   // https://docs.aws.amazon.com/devops-guru/latest/userguide/working-with-insights.html
   product('devops-guru', 'Amazon DevOps Guru', 'management', model('devops-guru', 'ListInsights', 'catalog-panel')),
+  product('devops-agent', 'AWS DevOps Agent', 'management', model('devops-agent', 'ListAgentSpaces')),
   product('organizations', 'AWS Organizations', 'management', model('organizations', 'DescribeOrganization', 'catalog-panel')),
   // The local generic Service catalog (`catalog`) is a tool, not this AWS product.
   product('servicecatalog', 'AWS Service Catalog', 'management', model('servicecatalog', 'ListPortfolios')),
@@ -193,6 +194,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('kms', 'AWS Key Management Service', 'security', route('kms')),
   product('ram', 'AWS Resource Access Manager', 'security', model('ram', 'GetResourceShares')),
   product('secretsmanager', 'AWS Secrets Manager', 'security', route('secretsmanager')),
+  product('securityagent', 'AWS Security Agent', 'security', model('securityagent', 'ListAgentSpaces')),
   product('waf', 'AWS WAF', 'security', route('wafv2')),
   product('payment-cryptography-data', 'AWS Payment Cryptography Data', 'security', model('payment-cryptography-data', 'EncryptData', 'catalog-panel')),
 

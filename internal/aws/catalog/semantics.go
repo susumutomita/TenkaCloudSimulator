@@ -1032,7 +1032,7 @@ func newID(generator, name string) string {
 	if kind == "uuid" {
 		b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
 		h := hex.EncodeToString(b)
-		return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
+		return prefix + h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
 	}
 	alphabet := idAlphabets[kind]
 	for i := range b {
@@ -1053,7 +1053,7 @@ func idGenerator(text string) (kind string, size int, prefix string, err error) 
 	case "name":
 		return kind, 0, "", nil
 	case "uuid":
-		return kind, 16, "", nil
+		return kind, 16, rest, nil
 	case "digits":
 		size, err = strconv.Atoi(rest)
 		if err != nil || size < 4 || size > 32 {

@@ -1150,6 +1150,16 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == daModel {
+			if _, err := db.Exec(daSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == saModel {
+			if _, err := db.Exec(saSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == ngModel {
 			if _, err := db.Exec(ngSchema); err != nil {
 				return nil, err
@@ -1530,6 +1540,15 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 				return nil, fmt.Errorf("catalog %s operation %s names an ancestor member without a grandparent resource", spec.Model, op.Name)
 			}
 		}
+		if op.Kind == Create && op.Handle == nil && res != nil && res.ParentMember != "" && res.Generate[res.ParentMember] == nil {
+			// The member that names the parent only finds it; a create stores what
+			// Generate gives.
+			for _, name := range []string{res.Shape, res.Summary} {
+				if shape := model.Shapes[name]; shape != nil && slices.Contains(shape.Required, res.ParentMember) {
+					return nil, fmt.Errorf("catalog %s operation %s does not store %s, which every %s has", spec.Model, op.Name, res.ParentMember, name)
+				}
+			}
+		}
 		if op.AuthorizeParent {
 			res := spec.resource(op.Resource)
 			if (op.Kind != Read && op.Kind != Put && op.Kind != Create && op.Kind != Update && op.Kind != Delete && op.Kind != List) || res == nil || op.Parent == "" ||
@@ -1682,12 +1701,10 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	official := b.model.Operations[op.Name]
 	var raw map[string]any
-	if b.model.Metadata.Protocol == "json" {
-		if len(body) > maxRequestBytes && !boundedJSON(body) {
-			err = invalid("Request structure exceeds the simulator's bounded nesting or size.")
-		} else {
-			raw, err = decodeJSONObject(body)
-		}
+	if len(body) > maxRequestBytes && carriesBlob(b.model, b.model.Shapes[official.Input]) && !boundedJSON(body) {
+		err = invalid("Request structure exceeds the simulator's bounded nesting or size.")
+	} else if b.model.Metadata.Protocol == "json" {
+		raw, err = decodeJSONObject(body)
 	} else {
 		raw, err = restInput(b.model, official, r, labels, body)
 	}
@@ -1898,6 +1915,9 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 			}
 			if b.spec.Model == miModel && !miRegions[region] {
 				return "", invalid("AWS HealthImaging has no endpoint in %s.", region)
+			}
+			if b.spec.Model == daModel && !daRegions[region] {
+				return "", invalid("AWS DevOps Agent has no endpoint in %s.", region)
 			}
 			if b.spec.Model == thinClientModel && !thinClientRegions[region] {
 				// Older databases may contain environments in Regions without
@@ -2140,13 +2160,17 @@ func unrelatedFragment(name, kind string) bool {
 // family: every exact candidate first, then documented name fragments.
 func (b *binding) errorCode(opName, kind string) (string, int) {
 	if official := b.model.Operations[opName]; official != nil {
+		modeled := official.Errors
+		if len(modeled) == 0 && b.spec.Model == saModel {
+			modeled = saErrors
+		}
 		for _, candidates := range [][]string{errorFamilies[kind], genericFamilies[kind]} {
-			if name, ok := pick(official.Errors, candidates, kind); ok {
+			if name, ok := pick(modeled, candidates, kind); ok {
 				return name, b.status(name, kind)
 			}
 		}
 		if fallbackToValidation[kind] {
-			if name, ok := pick(official.Errors, errorFamilies["validation"], "validation"); ok {
+			if name, ok := pick(modeled, errorFamilies["validation"], "validation"); ok {
 				return name, b.status(name, "validation")
 			}
 		}
@@ -2232,18 +2256,20 @@ func accessDeniedIsBadRequest(model string) bool {
 	return false
 }
 
-// carriesBlob reports whether a JSON protocol request holds a blob in one of
-// its structures (the image of an Amazon Rekognition request), so that its
-// whole body can need more than the catalog bound.
+// carriesBlob tells whether a JSON request has a blob among its members, as the
+// image of Amazon Rekognition or the document of AWS Security Agent.
 func carriesBlob(model *Model, input *Shape) bool {
-	if model.Metadata.Protocol != "json" || input == nil {
+	if input == nil || input.Payload != "" || model.Metadata.Protocol != "json" && model.Metadata.Protocol != "rest-json" {
 		return false
 	}
-	for _, member := range input.Members {
-		for _, nested := range model.shape(member.Shape).Members {
-			if model.shape(nested.Shape).Type == "blob" {
-				return true
-			}
+	return holdsBlob(model, input, 0)
+}
+
+func holdsBlob(model *Model, shape *Shape, depth int) bool {
+	for _, member := range shape.Members {
+		nested := model.shape(member.Shape)
+		if nested.Type == "blob" || depth < 4 && holdsBlob(model, nested, depth+1) {
+			return true
 		}
 	}
 	return false
