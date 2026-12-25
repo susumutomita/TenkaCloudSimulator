@@ -36026,12 +36026,12 @@
       "format": "esm"
     },
     "src/cloudformation-events.mjs": {
-      "bytes": 2655,
+      "bytes": 2754,
       "imports": [],
       "format": "esm"
     },
     "src/cloudformation-events.jsx": {
-      "bytes": 7395,
+      "bytes": 7792,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -58630,7 +58630,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 91848,
+      "bytes": 92125,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -61072,7 +61072,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 68148
+          "bytesInOutput": 68519
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -62743,10 +62743,10 @@
           "bytesInOutput": 8151
         },
         "src/cloudformation-events.jsx": {
-          "bytesInOutput": 6291
+          "bytesInOutput": 6868
         },
         "src/cloudformation-events.mjs": {
-          "bytesInOutput": 1752
+          "bytesInOutput": 1788
         },
         "src/secrets-manager.jsx": {
           "bytesInOutput": 24386
@@ -64555,7 +64555,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5434273
+      "bytes": 5435257
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
