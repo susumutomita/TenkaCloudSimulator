@@ -542,7 +542,7 @@ func TestTheLengthIsStatedOnce(t *testing.T) {
 // place to name an operation would let a caller reach another one.
 func TestAnOperationHasOnePlace(t *testing.T) {
 	const key, secret, token = "ASIAARCHIVE", "synthetic-key", "synthetic-token"
-	services := append([]string{"s3", "dynamodb", "apigateway"}, interpretedServices...)
+	services := append([]string{"s3", "s3express", "dynamodb", "apigateway"}, interpretedServices...)
 	front, routes, operator, seen := relayFront(t, services, nil)
 	routes.roles.grants = map[[32]byte]roleGrant{roleGrantID(key, token): {until: time.Now().Add(time.Hour)}}
 	form := map[string]string{"Content-Type": "application/x-www-form-urlencoded"}
@@ -587,6 +587,28 @@ func TestAnOperationHasOnePlace(t *testing.T) {
 	own := map[string]string{"Content-Type": "application/x-amz-json-1.0", "X-Amz-Target": "DynamoDB_20120810.ListTables"}
 	if status, _, body := deliver(t, front, signedAs("TCSIMOPERATOR", operator, "dynamodb", "POST", "/", "/", "", own, []byte("{}"))); status != http.StatusOK {
 		t.Error("a service's own target:", status, body)
+	}
+	for _, r := range []*http.Request{ // The API has the address of a sign-in page.
+		signedAs("TCSIMOPERATOR", operator, "apigateway", "PATCH", "/restapis/login", "/restapis/login", "", nil, []byte("{}")),
+		signedAs(key, secret, "apigateway", "PATCH", "/restapis/login", "/restapis/login", "", map[string]string{"X-Amz-Security-Token": token}, []byte("{}")),
+	} {
+		if status, _, body := deliver(t, front, r); status != http.StatusOK {
+			t.Error("a resource with the name login:", status, body)
+		}
+	}
+	release, err := routes.emulator.pools.write(briefly(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	for _, service := range []string{"s3", "s3express"} {
+		r := signedAs(key, secret, service, "GET", "/archive/login", "/archive/login", "", map[string]string{"X-Amz-Security-Token": token, "X-Amz-Content-Sha256": payloadHash(nil)}, nil)
+		if status, _, body := deliver(t, front, r); status != http.StatusOK {
+			t.Errorf("an object of %s waits for the user pools: %d %s", service, status, body)
+		}
+	}
+	if got := seen(); len(got) != 5 || got[1].uri != "/restapis/login" || got[1].body != "{}" || got[2].uri != "/restapis/login" || got[2].body != "{}" {
+		t.Errorf("the owner received %+v", got)
 	}
 }
 

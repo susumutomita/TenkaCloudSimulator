@@ -62,6 +62,11 @@ with the private emulator port directory. The simulator checks the project role'
 trust for `codebuild.amazonaws.com` and `s3:GetObject` permission on the exact
 object before reading it. Delegated reads require a signed local operator request.
 The router never retries a denied or missing object against a different store.
+With S3 in AWS Emulator, the simulator checks the policies of the role and then reads
+as its own operator. A bucket policy that denies only the role therefore has no
+effect. Neither has one that allows the role what its own policies do not, which
+is enough in the same account on AWS. The S3 operations of the [Node.js worker](#optional-sdk-operations-in-a-build)
+work the same way. [Container builds](#permissions) read as the role.
 
 Set `source.type` to `S3` and `source.location` to `bucket/key.zip`. Use the
 latest object and the same environment, logs and artifact limits as the default
@@ -481,6 +486,13 @@ request decides about it, with the role policy and, for example, the bucket
 policy. The source, the parameters, the secrets, the artifacts and the log use
 the same role. A role that cannot create the log stream fails `PROVISIONING`.
 
+For example, `aws s3 cp s3://<bucket>/<key> <path>` copies an object into the
+container with the AWS CLI of the image. If the object is missing, the role does not
+allow the read, or the bucket policy denies it, the command fails and leaves no
+file. The build then reads `FAILED`. A permission of another project's role does not help.
+Only container builds decide this way. The [default mode](#default-no_source-build)
+refuses the command.
+
 A command reaches only the services that accept role sessions at the endpoint.
 [Assumed roles](aws-service-routing.md#assumed-roles) describes them.
 
@@ -505,7 +517,11 @@ viewers, of the sign-in with SAML and of the local Entra directory, unless a pro
 in the build already uses the port. The simulator looks for new names every few
 seconds during a build. Requests of a page and the steps of a sign-in that a browser
 takes go through the [browser endpoints](aws-service-routing.md#isolated-browser-endpoints).
-All other requests go to the AWS Emulator as they are.
+All other requests go to the AWS Emulator as they are. A request to a sign-in domain
+can have at most 64 KiB. It waits up to 25 seconds while a
+[SAML sign-in](aws-service-routing.md#saml-sign-in-for-emulator-pools) changes a user pool,
+and then gets HTTP 503. The emulator has another 25 seconds to answer it. After
+that, the request gets HTTP 502.
 
 Chromium does not read the CA variables. The simulator therefore writes a
 certificate database to `$HOME/.pki/nssdb` that contains the same CA
@@ -529,8 +545,15 @@ TENKACLOUD_BUILD_ENGINE=/usr/local/bin/docker TENKACLOUD_BUILD_IMAGE=local-build
 ```
 
 It runs a report job that reads one object, is refused another one, calls a
-mapped host name, exports variables and uploads an artifact. Then it stops a
-build, and stops the simulator during a build.
+mapped host name, exports variables and uploads an artifact. Other builds copy a
+binary object with `aws s3 cp`: with success, with a role that does not allow it, with a
+role that a bucket policy denies, without the object, and with an option that does not
+exist. Then the test stops a build, and stops the simulator during a build.
+
+A stand-in for the AWS Emulator decides about these requests with its own copy of the
+two policies, by the session that it issued for the role. It does not check signatures.
+The denial by a bucket policy was not run against the AWS Emulator itself. A state
+machine that waits for a build has a test of its own, without a real container.
 
 These parts were not compared with AWS: the text of the phase contexts, the exact
 lines of the log, and the names of artifacts with unusual characters.

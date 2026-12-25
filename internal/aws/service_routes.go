@@ -629,6 +629,11 @@ func (routes *ServiceRoutes) Forward(w http.ResponseWriter, r *http.Request) boo
 	}
 	ctx, cancel := routes.settings.lifetime(r, s.service, allowTime(w, s.service))
 	defer cancel()
+	w, leavePage, entered := routes.enterPage(ctx, w, r, s.service)
+	if !entered {
+		return true
+	}
+	defer leavePage()
 	operator := roleGrant{signer: signer{routes.emulator.key, routes.emulator.secret, ""}}
 	if payload := r.Header.Get("X-Amz-Content-Sha256"); s.service == "s3" && payload != "" {
 		return routes.finish(w, r, s, operator, nil, func() (*http.Response, error) {
@@ -734,6 +739,35 @@ func (routes *ServiceRoutes) enterPools(ctx context.Context, s sdkSignature, tar
 	}, nil
 }
 
+// enterPage holds a request back like enterPools if a sign-in page has its
+// address. If the AWS Emulator does not know the service of the signature, it
+// lets a user pool answer there. It knows S3, whose objects can be too large to
+// hold.
+func (routes *ServiceRoutes) enterPage(ctx context.Context, w http.ResponseWriter, r *http.Request, service string) (answer http.ResponseWriter, leave func(), entered bool) {
+	if service == "s3" || service == "s3express" || !signInPage.MatchString(r.URL.Path) {
+		return w, func() {}, true
+	}
+	// A slow caller must not hold the place while it sends or receives.
+	body, err := io.ReadAll(io.LimitReader(r.Body, relayedLimit(service)+1))
+	if err != nil || int64(len(body)) > relayedLimit(service) {
+		http.Error(w, "Invalid local request", http.StatusBadRequest)
+		return nil, nil, false
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	wait, done := context.WithTimeout(ctx, relayDeadline)
+	defer done()
+	release, err := routes.emulator.pools.read(wait)
+	if err != nil {
+		http.Error(w, string(errSignInsBusy), http.StatusServiceUnavailable)
+		return nil, nil, false
+	}
+	held := &heldResponse{ResponseWriter: w}
+	return held, func() {
+		release()
+		held.send()
+	}, true
+}
+
 // enterStacks lets no composite stack begin until the answer to a request about
 // another stack is there. It refuses the request if one has begun since the
 // first look at the plans.
@@ -801,7 +835,7 @@ type heldResponse struct {
 }
 
 func (h *heldResponse) WriteHeader(status int) {
-	if h.status == 0 {
+	if h.status == 0 && status >= http.StatusOK { // An interim status is no answer.
 		h.status = status
 	}
 }

@@ -338,6 +338,21 @@ func (d readersDesk) browse(ctx context.Context, endpoints *BrowserEndpoints, me
 	return w
 }
 
+// sign sends a request for a token with a signature for a service without pools.
+func (d readersDesk) sign(ctx context.Context, path, key string, headers map[string]string, forward func(http.ResponseWriter, *http.Request) bool) *httptest.ResponseRecorder {
+	r := signedAs(key, "synthetic", "synthetics", http.MethodPost, path, path, "", headers, []byte("grant_type=refresh_token"))
+	r.TLS = &tls.ConnectionState{}
+	s, err := parseScopedSignature(r, d.routes, key != "TCSIMOPERATOR")
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	if !forward(w, r.WithContext(context.WithValue(ctx, routedSignatureKey{}, s))) {
+		d.t.Errorf("the request of %s was not forwarded", key)
+	}
+	return w
+}
+
 func TestARoutedSignInReturnsTheEmulatorsCode(t *testing.T) {
 	d := openReadersDesk(t)
 	for range 2 { // a new user, then a known one
@@ -385,7 +400,26 @@ func TestEveryPathToThePoolsWaitsForARepair(t *testing.T) {
 			"token exchange": func(ctx context.Context) *httptest.ResponseRecorder {
 				return d.browse(ctx, endpoints, http.MethodPost, readersHost, "/oauth2/token", url.Values{"grant_type": {"authorization_code"}, "client_id": {readersClient}, "code": {"one"}, "redirect_uri": {readersViewer + "/back"}, "code_verifier": {strings.Repeat("v", 43)}})
 			},
+			"program of a build": func(ctx context.Context) *httptest.ResponseRecorder {
+				w := httptest.NewRecorder()
+				r := httptest.NewRequest(http.MethodPost, "/oauth2/token", strings.NewReader("grant_type=refresh_token")).WithContext(ctx)
+				r.Host = readersHost
+				endpoints.buildEntries()[readersHost].ServeHTTP(w, r)
+				return w
+			},
 		}
+		// The emulator reads both paths as the first one, and gives the request to
+		// the pool if it does not know the service.
+		for _, path := range []string{"/readers/oauth2/token", "/x://y/readers/oauth2/token"} {
+			ways["operator who signs for another service at "+path] = func(ctx context.Context) *httptest.ResponseRecorder {
+				return d.sign(ctx, path, "TCSIMOPERATOR", nil, d.routes.Forward)
+			}
+			ways["role that signs for another service at "+path] = func(ctx context.Context) *httptest.ResponseRecorder {
+				return d.sign(ctx, path, "ASIAREADER", map[string]string{"X-Amz-Security-Token": "synthetic-token"}, d.routes.ForwardEmulatorRole)
+			}
+		}
+		d.routes.external["synthetics"] = true
+		d.routes.roles = &emulatorRoleGrants{keep: true, grants: map[[32]byte]roleGrant{roleGrantID("ASIAREADER", "synthetic-token"): {until: time.Now().Add(time.Hour)}}}
 		callback, late := d.begin("bob"), d.begin("bob")
 		d.set(func() { d.fails["Restore"] = true })
 		interrupt(d, first)

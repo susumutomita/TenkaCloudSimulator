@@ -4,6 +4,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -23,36 +25,60 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
-// harbour stands in for the AWS Emulator. It issues sessions of one role,
-// which may read one object, write one prefix and write logs.
+// harbour stands in for the AWS Emulator. It issues sessions of two roles, and
+// decides about a request with the policies of the role to which it issued the
+// session. It checks no signature.
 type harbour struct {
-	mu      sync.Mutex
-	scripts []byte
-	stored  map[string][]byte
-	lines   []string
-	denied  []string
-	issued  int
+	mu       sync.Mutex
+	objects  map[string][]byte // by path
+	sessions map[string]string // access key and token to a role
+	lines    []string
+	denied   []string
 }
 
-const harbourRole = "arn:aws:iam::000000000000:role/tide-report"
+const (
+	harbourRole = "arn:aws:iam::000000000000:role/tide-report"
+	gaugeRole   = "arn:aws:iam::000000000000:role/tide-gauge"
+)
+
+var (
+	harbourRoles = map[string]core.Statements{
+		harbourRole: {{Effect: "Allow", Action: core.StringList{"s3:GetObject"}, Resource: core.StringList{"arn:aws:s3:::harbour-data/*"}},
+			{Effect: "Allow", Action: core.StringList{"s3:PutObject"}, Resource: core.StringList{"arn:aws:s3:::harbour-reports/*"}}},
+		gaugeRole: {{Effect: "Allow", Action: core.StringList{"s3:GetObject"}, Resource: core.StringList{"arn:aws:s3:::harbour-data/gauge.bin", "arn:aws:s3:::harbour-data/missing.bin"}}},
+	}
+	// harbourBucket has the statements of the bucket policy by their principal.
+	harbourBucket = map[string]core.Statements{
+		harbourRole: {{Effect: "Deny", Action: core.StringList{"s3:GetObject"}, Resource: core.StringList{"arn:aws:s3:::harbour-data/closed.csv", "arn:aws:s3:::harbour-data/gauge.bin"}}},
+	}
+)
 
 func (h *harbour) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	body, _ := io.ReadAll(r.Body)
 	operation := r.Header.Get("X-Amz-Target")
-	asRole := strings.Contains(r.Header.Get("Authorization"), "Credential=ASIATIDEREPORT/") && strings.HasPrefix(r.Header.Get("X-Amz-Security-Token"), "synthetic-session-")
+	_, key, _ := strings.Cut(r.Header.Get("Authorization"), "Credential=")
+	key, _, _ = strings.Cut(key, "/")
+	role := h.sessions[key+r.Header.Get("X-Amz-Security-Token")]
+	action := map[string]string{http.MethodGet: "s3:GetObject", http.MethodHead: "s3:GetObject", http.MethodPut: "s3:PutObject"}[r.Method]
+	policy := core.Policy{Version: "2012-10-17", Statement: slices.Concat(harbourRoles[role], harbourBucket[role])}
+	decision := core.Evaluate(policy, action, "arn:aws:s3:::"+strings.TrimPrefix(r.URL.Path, "/"))
+	form, _ := url.ParseQuery(string(body))
 	switch {
-	case strings.Contains(string(body), "Action=GetRole&") && !asRole:
-		_, _ = fmt.Fprintf(w, "<GetRoleResponse><GetRoleResult><Role><Arn>%s</Arn><AssumeRolePolicyDocument>%s</AssumeRolePolicyDocument></Role></GetRoleResult></GetRoleResponse>", harbourRole,
+	case role == "" && form.Get("Action") == "GetRole":
+		_, _ = fmt.Fprintf(w, "<GetRoleResponse><GetRoleResult><Role><Arn>arn:aws:iam::000000000000:role/%s</Arn><AssumeRolePolicyDocument>%s</AssumeRolePolicyDocument></Role></GetRoleResult></GetRoleResponse>", form.Get("RoleName"),
 			url.PathEscape(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"codebuild.amazonaws.com"},"Action":"sts:AssumeRole"}]}`))
-	case strings.Contains(string(body), "Action=AssumeRole") && !asRole:
-		h.issued++
-		_, _ = fmt.Fprintf(w, "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>ASIATIDEREPORT</AccessKeyId><SecretAccessKey>synthetic-secret</SecretAccessKey><SessionToken>synthetic-session-%d</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>",
-			h.issued, time.Now().Add(time.Hour).UTC().Format(time.RFC3339))
-	case !asRole:
+	case role == "" && form.Get("Action") == "AssumeRole":
+		key, token := fmt.Sprintf("ASIATIDE%04d", len(h.sessions)), "synthetic-session-"+rand.Text()
+		h.sessions[key+token] = form.Get("RoleArn")
+		_, _ = fmt.Fprintf(w, "<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>%s</AccessKeyId><SecretAccessKey>synthetic-secret</SecretAccessKey><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>",
+			key, token, time.Now().Add(time.Hour).UTC().Format(time.RFC3339))
+	case role == "":
 		http.Error(w, "<Error><Code>AccessDenied</Code></Error>", http.StatusForbidden)
 	case operation == "Logs_20140328.PutLogEvents":
 		var in struct {
@@ -66,17 +92,20 @@ func (h *harbour) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("{}"))
 	case strings.HasPrefix(operation, "Logs_20140328."):
 		_, _ = w.Write([]byte("{}"))
-	case (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.URL.Path == "/harbour-data/scripts.zip":
-		w.Header().Set("Content-Length", fmt.Sprint(len(h.scripts)))
-		w.Header().Set("Last-Modified", time.Now().UTC().Format(http.TimeFormat))
-		w.Header().Set("ETag", `"scripts"`)
-		_, _ = w.Write(h.scripts)
-	case r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/harbour-reports/"):
-		h.stored[r.URL.Path] = body
-	default:
-		h.denied = append(h.denied, r.Method+" "+r.URL.Path)
+	case decision != "allowed":
+		h.denied = append(h.denied, decision+" "+r.Method+" "+r.URL.Path)
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = w.Write([]byte("<Error><Code>AccessDenied</Code><Message>not allowed</Message></Error>"))
+	case r.Method == http.MethodPut:
+		h.objects[r.URL.Path] = body
+	case h.objects[r.URL.Path] == nil:
+		w.WriteHeader(http.StatusNotFound)
+	default:
+		object := h.objects[r.URL.Path]
+		w.Header().Set("Content-Length", fmt.Sprint(len(object)))
+		w.Header().Set("Last-Modified", time.Now().UTC().Format(http.TimeFormat))
+		w.Header().Set("ETag", `"object"`)
+		_, _ = w.Write(object)
 	}
 }
 
@@ -106,14 +135,18 @@ func TestContainerBuildsWithARealEngine(t *testing.T) {
 	if engine == "" || image == "" {
 		t.Skip("set TENKACLOUD_BUILD_ENGINE to the absolute path of a Docker-compatible command and TENKACLOUD_BUILD_IMAGE to a local image with node, bash, unzip and the AWS CLI")
 	}
-	state := &harbour{stored: map[string][]byte{}, scripts: harbourArchive(t, map[string]string{
+	gauge := make([]byte, 100_000)
+	for i := range gauge {
+		gauge[i] = byte(i * 7 >> (i % 3)) // no text in any encoding
+	}
+	state := &harbour{sessions: map[string]string{}, objects: map[string][]byte{"/harbour-data/gauge.bin": gauge, "/harbour-data/closed.csv": []byte("closed"), "/harbour-data/scripts.zip": harbourArchive(t, map[string]string{
 		"tides.csv": "north,3\nsouth,7\neast,5\n",
 		"run.sh": `HIGHEST=$(awk -F, '$2 > top { top = $2; name = $1 } END { print name }' "$(dirname "${BASH_SOURCE[0]}")/tides.csv")
 aws s3 cp s3://harbour-data/closed.csv /tmp/closed.csv && CLOSED=readable || CLOSED="refused with $?"
 curl --silent --fail https://tides.example.test/now > now.txt
 mkdir -p out && cp now.txt out/now.txt
 `,
-	})}
+	})}}
 	emulator := httptest.NewTLSServer(state)
 	defer emulator.Close()
 	tides := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -190,6 +223,13 @@ mkdir -p out && cp now.txt out/now.txt
 	build := func(id string) map[string]any {
 		return call("BatchGetBuilds", map[string]any{"ids": []string{id}})["builds"].([]any)[0].(map[string]any)
 	}
+	finished := func(id string) map[string]any {
+		result := build(id)
+		for deadline := time.Now().Add(2 * time.Minute); result["buildComplete"] != true && time.Now().Before(deadline); result = build(id) {
+			time.Sleep(200 * time.Millisecond)
+		}
+		return result
+	}
 	containers := func() string {
 		out, err := exec.Command(engine, "ps", "--all", "--quiet", "--filter", "name=tenkacloud-build-").Output()
 		if err != nil {
@@ -212,11 +252,7 @@ mkdir -p out && cp now.txt out/now.txt
 		if first["buildStatus"] != "IN_PROGRESS" || time.Since(started) > 5*time.Second {
 			t.Fatalf("StartBuild waited %v and returned %v", time.Since(started), first["buildStatus"])
 		}
-		id := first["id"].(string)
-		result := first
-		for deadline := time.Now().Add(2 * time.Minute); result["buildComplete"] != true && time.Now().Before(deadline); result = build(id) {
-			time.Sleep(200 * time.Millisecond)
-		}
+		result := finished(first["id"].(string))
 		if containers() != "" {
 			t.Error("the container outlived the build")
 		}
@@ -227,14 +263,39 @@ mkdir -p out && cp now.txt out/now.txt
 		if result["buildStatus"] != "SUCCEEDED" || string(exported) != `[{"name":"HIGHEST","value":"south"},{"name":"CLOSED","value":"refused with 1"},{"name":"ENDED","value":"in /codebuild/output/src/src with 1"}]` {
 			t.Fatalf("%v %s\n%v\n%s", result["buildStatus"], exported, result["phases"], text)
 		}
-		if !slices.Contains(state.denied, "HEAD /harbour-data/closed.csv") {
+		if !slices.Contains(state.denied, "explicitDeny HEAD /harbour-data/closed.csv") {
 			t.Errorf("the role's refusal was not seen: %v", state.denied)
 		}
-		if got := string(state.stored["/harbour-reports/daily/latest/now.txt"]); got != "high water, asked as "+tides.Listener.Addr().String() {
+		if got := string(state.objects["/harbour-reports/daily/latest/now.txt"]); got != "high water, asked as "+tides.Listener.Addr().String() {
 			t.Errorf("artifact: %q", got)
 		}
-		if !strings.Contains(text, "/aws/codebuild/tide-report [Container] ") || !strings.Contains(text, "Phase complete: BUILD State: SUCCEEDED") || strings.Contains(text, "ASIATIDEREPORT") {
+		if !strings.Contains(text, "/aws/codebuild/tide-report [Container] ") || !strings.Contains(text, "Phase complete: BUILD State: SUCCEEDED") || strings.Contains(text, "ASIATIDE") {
 			t.Errorf("log:\n%s", text)
+		}
+	})
+	t.Run("aws s3 cp copies an object as the role of its build", func(t *testing.T) {
+		call("CreateProject", map[string]any{"name": "tide-gauge", "serviceRole": gaugeRole, "source": map[string]any{"type": "NO_SOURCE", "buildspec": "{}"},
+			"artifacts": map[string]any{"type": "NO_ARTIFACTS"}, "environment": map[string]any{"type": "LINUX_CONTAINER", "image": "aws/codebuild/standard:7.0", "computeType": "BUILD_GENERAL1_SMALL"}})
+		for _, tc := range []struct{ project, object, option, status, copied, seen string }{
+			{"tide-gauge", "gauge.bin", "", "SUCCEEDED", fmt.Sprintf("%x  -", sha256.Sum256(gauge)), "download: s3://harbour-data/gauge.bin to copy/gauge.bin"},
+			{"tide-gauge", "missing.bin", "", "FAILED", "absent", "(404)"},
+			{"tide-gauge", "scripts.zip", "", "FAILED", "absent", "implicitDeny HEAD /harbour-data/scripts.zip"}, // The policy of the other role allows it.
+			{"tide-report", "gauge.bin", "", "FAILED", "absent", "explicitDeny HEAD /harbour-data/gauge.bin"},    // The role allows it, and the bucket refuses this role.
+			{"tide-gauge", "gauge.bin", "--no-such-option", "FAILED", "absent", "Unknown options: --no-such-option"},
+		} {
+			state.mu.Lock()
+			state.lines, state.denied = nil, nil
+			state.mu.Unlock()
+			result := finished(call("StartBuild", map[string]any{"projectName": tc.project, "buildspecOverride": `{"version":"0.2","env":{"exported-variables":["COPIED"]},"phases":{
+				"build":{"commands":["aws s3 cp s3://harbour-data/` + tc.object + ` copy/gauge.bin ` + tc.option + `"]},
+				"post_build":{"commands":["COPIED=$(test -e copy && sha256sum < copy/gauge.bin || echo absent)"]}}}`})["build"].(map[string]any)["id"].(string))
+			exported, _ := json.Marshal(result["exportedEnvironmentVariables"])
+			state.mu.Lock()
+			text := strings.Join(state.lines, "") + strings.Join(state.denied, "\n")
+			state.mu.Unlock()
+			if result["buildStatus"] != tc.status || string(exported) != `[{"name":"COPIED","value":"`+tc.copied+`"}]` || !strings.Contains(text, tc.seen) {
+				t.Errorf("%s %s of %s: %v %s\n%v\n%s", tc.object, tc.option, tc.project, result["buildStatus"], exported, result["phases"], text)
+			}
 		}
 	})
 	sleeping := func(t *testing.T) string {

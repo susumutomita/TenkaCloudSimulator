@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -72,6 +73,12 @@ var interpretedServices = []string{"cloudformation", "cognito-idp", "sts", "wafv
 
 // objectMetadata are the headers that Amazon S3 stores with an object.
 var objectMetadata = []string{"cache-control", "content-disposition", "content-language", "expires"}
+
+// signInPage matches the addresses at which the AWS Emulator gives out codes and
+// tokens of a user pool, with or without the name of its domain. Another service
+// can have a resource there, for example one with the name login. The emulator
+// takes a path with :// for a whole URL and reads only what follows its host.
+var signInPage = regexp.MustCompile(`^(?s:.*://[^/]*)?/*([^/]+/+)?(login|(oauth2/+)?authorize|oauth2/+token)/*$`)
 
 // relayable accepts every AWS request and refuses what is not one.
 func relayable(r *http.Request, service string) error {

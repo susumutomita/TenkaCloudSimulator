@@ -245,6 +245,11 @@ func (routes *ServiceRoutes) ForwardEmulatorRole(w http.ResponseWriter, r *http.
 	w.Header().Set("X-Simulator-AWS-Backend", "aws-emulator")
 	ctx, cancel := routes.settings.lifetime(r, sig.service, allowTime(w, sig.service))
 	defer cancel()
+	w, leavePage, entered := routes.enterPage(ctx, w, r, sig.service)
+	if !entered {
+		return true
+	}
+	defer leavePage()
 	interpreted := slices.Contains(interpretedServices, sig.service)
 	repeatable := routes.standIns.repeatable(r, sig, grant)
 	if !interpreted && !repeatable && !routes.settings.changedBy(sig.service, r.Header.Get("X-Amz-Target")) {
