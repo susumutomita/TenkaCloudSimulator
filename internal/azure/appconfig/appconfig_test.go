@@ -133,6 +133,7 @@ func TestKeyValues(t *testing.T) {
 		"/settings-1/kv/" + api: `{}`, "/settings-1/kv/.." + api: `{}`, "/settings-1/kv/a%25" + api: `{}`, "/settings-1/kv/" + long + api: `{}`,
 		"/settings-1/kv/a" + api + "&label=" + long: `{}`, "/settings-1/kv/b" + api: `{"key":"a"}`, "/settings-1/kv/c" + api: `{"value":"a","Value":"b"}`,
 		"/settings-1/kv/d" + api: `{"values":"a"}`, "/settings-1/kv/e" + api: `{"tags":{"` + long + `":"a"}}`, "/settings-1/kv/f" + api: `{} {}`, "/settings-1/kv/g" + api: `{"tags":{"a":"b","a":"c"}}`,
+		"/settings-1/kv/h" + api: `{"tags":{},"tag\u017f":{}}`, // the decoder takes a long s for an s
 	} {
 		h.Want("PUT "+request, body, 400, "invalid-argument")
 	}

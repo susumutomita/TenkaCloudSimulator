@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -57,6 +58,8 @@ func (c Config) Refused(r *http.Request) int {
 // Network tells whether the settings of a resource shut out every caller of the
 // simulator. All of them come over the public endpoint: there is no private
 // endpoint, perimeter or trusted service, and no rule can name a local address.
+// It looks at publicNetworkAccess and networkAcls.defaultAction only. A resource
+// with other network settings, such as networkRuleSet, must check them itself.
 func Network(document map[string]any) (private, firewall bool) {
 	properties, _ := document["properties"].(map[string]any)
 	access, _ := properties["publicNetworkAccess"].(string)
@@ -87,8 +90,8 @@ var errObject = errors.New("the body must be one JSON object without unknown or 
 
 // Object reads data as exactly one JSON object into target. It refuses unknown
 // and repeated members and values after the object. The standard decoder takes
-// a name in any letter case, so two spellings of one name are a repetition too,
-// except in tags, whose names are data.
+// a name in any letter case, so two spellings of one name are a repetition too.
+// Only directly below a member tags, whose names are data, the letter case counts.
 // The error never holds a part of the data.
 func Object(data []byte, target any) error {
 	d := json.NewDecoder(bytes.NewReader(data))
@@ -106,6 +109,18 @@ func Object(data []byte, target any) error {
 	return nil
 }
 
+// fold is the same for all letters that encoding/json takes for one another in a
+// name. For most letters that is their upper case, and for the long s an S.
+func fold(r rune) rune {
+	for {
+		next := unicode.SimpleFold(r)
+		if next <= r {
+			return next
+		}
+		r = next
+	}
+}
+
 // members reads the rest of the object or array whose opening token was read.
 func members(d *json.Decoder, open json.Delim, data bool, depth int) error {
 	seen := map[string]bool{}
@@ -114,7 +129,7 @@ func members(d *json.Decoder, open json.Delim, data bool, depth int) error {
 		name := ""
 		if err == nil && open == '{' {
 			if name, _ = token.(string); !data {
-				name = strings.ToLower(name)
+				name = strings.Map(fold, name)
 			}
 			if seen[name] {
 				return errObject
@@ -126,7 +141,7 @@ func members(d *json.Decoder, open json.Delim, data bool, depth int) error {
 			if depth == maxDepth {
 				return errObject
 			}
-			err = members(d, inner, name == "tags", depth+1)
+			err = members(d, inner, name == "TAGS", depth+1)
 		}
 		if err != nil {
 			return err

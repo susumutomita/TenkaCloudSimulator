@@ -69,6 +69,7 @@ A full account answers `409` with the code `QuotaExceeded`, which Azure does not
 - Atom feeds are refused. Azure also serves only JSON in this version.
 - An unknown query parameter, `If-None-Match`, and `If-Match` on an operation that has no use for it are refused with `400`.
 - `timeout` must be a positive number and has no effect.
+- The URL of a request in a batch must have the host of the batch itself, or no host. Another host is refused with `400`.
 - A batch with more than one change set is refused as a whole. Azure processes the first change set.
 - Deleting a table takes effect at once; the state `TableBeingDeleted` does not exist.
 - Azure Cosmos DB for Table, geo-replication, encryption settings, network rules and metrics do not exist.
