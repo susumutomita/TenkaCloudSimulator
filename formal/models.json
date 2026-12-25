@@ -6844,7 +6844,11 @@
         "internal/gcp/cloudtasks/http.go",
         "internal/gcp/cloudtasks/queues.go",
         "internal/gcp/cloudtasks/tasks.go",
-        "internal/gcp/cloudtasks/worker.go"
+        "internal/gcp/cloudtasks/worker.go",
+        "internal/gcp/cloudscheduler/http.go",
+        "internal/gcp/cloudscheduler/jobs.go",
+        "internal/gcp/cloudscheduler/worker.go",
+        "internal/gcp/cloudscheduler/cron.go"
       ],
       "mutants": [
         {

@@ -128,8 +128,9 @@ official App Engine hostname of the configured project:
    so are headers that begin with `X-AppEngine-` or have an underscore in their
    name. WSGI writes a dash as an underscore, so an application could not tell
    `X_AppEngine_QueueName` from `X-AppEngine-QueueName`. Only [Cloud
-   Tasks](gcp-cloud-tasks.md) sends the headers of App Engine. Its requests
-   come from the address `0.1.0.2`, which the default firewall rule does not deny.
+   Tasks](gcp-cloud-tasks.md) sends the headers of App Engine. Its requests and
+   those of [Cloud Scheduler](gcp-cloud-scheduler.md) come from the address
+   `0.1.0.2`, which the default firewall rule does not deny.
 7. The response keeps the status, body and only `Content-Type`,
    `Content-Language`, `Content-Disposition`, `ETag`, `Last-Modified` and `Vary`
    headers. `Set-Cookie`, `Location` and security headers are dropped. Every

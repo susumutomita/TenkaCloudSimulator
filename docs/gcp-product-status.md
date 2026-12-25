@@ -51,9 +51,9 @@ involve. It is not a plan.
 
 | Status | With an issue | Without an issue | Total |
 | --- | ---: | ---: | ---: |
-| Implemented in part | 15 | 2 | 17 |
+| Implemented in part | 15 | 3 | 18 |
 | Configuration records only | 59 | 0 | 59 |
-| Not started | 7 | 79 | 86 |
+| Not started | 7 | 78 | 85 |
 | No separate API | 2 | 14 | 16 |
 | Part of another product | 1 | 33 | 34 |
 | Retired or closed to new use | 2 | 1 | 3 |
@@ -272,7 +272,7 @@ others.
 | Serverless | Cloud Run Jobs | Not started | The simulator does not run containers | [run v2](https://run.googleapis.com/$discovery/rest?version=v2) |
 | Serverless | Cloud Run functions | Not started | Python functions could run in the built-in interpreter | [cloudfunctions v2](https://cloudfunctions.googleapis.com/$discovery/rest?version=v2) |
 | Serverless | Cloud Functions for Firebase | Part of another product | Cloud Run functions deployed through the Firebase tools | — |
-| Serverless | Cloud Scheduler | Not started | Schedules could deliver locally | [cloudscheduler v1](https://cloudscheduler.googleapis.com/$discovery/rest?version=v1) |
+| Serverless | Cloud Scheduler | Implemented in part | Jobs with unix-cron schedules, time zones and retries, which publish to Pub/Sub or call App Engine. No HTTP target. [Operations and limits](gcp-cloud-scheduler.md) | [cloudscheduler v1](https://cloudscheduler.googleapis.com/$discovery/rest?version=v1) |
 | Serverless | Cloud Tasks | Implemented in part | Queues with rates and retries, which send tasks to App Engine. No HTTP target. [Operations and limits](gcp-cloud-tasks.md) | [cloudtasks v2](https://cloudtasks.googleapis.com/$discovery/rest?version=v2) |
 | Serverless | Eventarc | Not started | Events of local services could be delivered | [eventarc v1](https://eventarc.googleapis.com/$discovery/rest?version=v1) |
 | Serverless | Workflows | Not started | Definitions could run locally | [workflows v1](https://workflows.googleapis.com/$discovery/rest?version=v1); [workflowexecutions v1](https://workflowexecutions.googleapis.com/$discovery/rest?version=v1) |

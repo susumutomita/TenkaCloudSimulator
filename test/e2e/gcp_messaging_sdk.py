@@ -1,10 +1,11 @@
-"""Pub/Sub and Cloud Tasks through the official discovery client against two
-real binaries.
+"""Pub/Sub, Cloud Tasks and Cloud Scheduler through the official discovery
+client against two real binaries.
 
 A message is redelivered after its deadline and ends in the dead-letter topic.
 A task reaches a deployed App Engine version, which fails it once and then
-takes it. A backlog, a snapshot and a paused queue survive a restart, another
-subject and another team see nothing, and cleanup leaves nothing. The client is google-api-python-client
+takes it. A job publishes a message and calls the same version. A backlog, a
+snapshot and a paused queue survive a restart, another subject and another team
+see nothing, and cleanup leaves nothing. The client is google-api-python-client
 with its pinned static discovery documents. No Google account or network is
 used.
 """
@@ -23,13 +24,13 @@ from gcp_catalog_fixtures import client
 
 PROJECT = 'projects/tenkacloud-local'
 REGION = PROJECT + '/locations/us-central1'
-# Fails the first attempt of a task, with what it received.
+# Fails the first attempt of a task and all requests of a job, with what it received.
 SOURCE = '''import os
 def app(environ, start_response):
-    retries = environ.get("HTTP_X_APPENGINE_TASKRETRYCOUNT")
-    start_response("500 Not yet" if retries == "0" else "200 OK", [("Content-Type", "text/plain")])
+    retries, job = environ.get("HTTP_X_APPENGINE_TASKRETRYCOUNT"), environ.get("HTTP_X_CLOUDSCHEDULER_JOBNAME")
+    start_response("500 Not yet" if retries == "0" or job else "200 OK", [("Content-Type", "text/plain")])
     return [" ".join([os.environ["GAE_SERVICE"], environ["REQUEST_METHOD"], environ["PATH_INFO"], environ["QUERY_STRING"], environ["wsgi.input"].read().decode(),
-                      environ.get("HTTP_X_APPENGINE_QUEUENAME", "-")]).encode()]
+                      environ.get("HTTP_X_APPENGINE_QUEUENAME", "-"), str(job)]).encode()]
 '''
 
 
@@ -210,7 +211,7 @@ def cloud_tasks(team, other):
         if 'responseStatus' in now.get('lastAttempt', {}):
             seen.update(now)
     until(ended)
-    assert seen['responseCount'] == 1 and seen['lastAttempt']['responseStatus'] == {'code': 13, 'message': 'HTTP status code 500: worker POST /work n=1 hi jobs'}, seen
+    assert seen['responseCount'] == 1 and seen['lastAttempt']['responseStatus'] == {'code': 13, 'message': 'HTTP status code 500: worker POST /work n=1 hi jobs None'}, seen
     refused(tasks.create(parent=jobs, body={'task': work}), 409, 'ALREADY_EXISTS')
 
     do(queues.pause(name=jobs, body={}))
@@ -237,6 +238,48 @@ def cloud_tasks(team, other):
     do(queues.delete(name=jobs))
 
 
+def jobs_api(team, token=None):
+    return client(team, {'api': 'cloudscheduler.v1'}, token).projects().locations().jobs()
+
+
+def cloud_scheduler(team, other):
+    topics, jobs = Topics(team), jobs_api(team)
+    topics.topic('ticks')
+    topics.subscribe('ticks', 'ticks')
+    tick, call = REGION + '/jobs/tick', REGION + '/jobs/call'
+    yearly = {'schedule': '0 0 1 JAN *', 'timeZone': 'Asia/Tokyo'}
+    made = do(jobs.create(parent=REGION, body={'name': tick, **yearly, 'pubsubTarget': {'topicName': f'{PROJECT}/topics/ticks', 'data': base64.b64encode(b'tick').decode(), 'attributes': {'k': 'v'}}}))
+    assert made['state'] == 'ENABLED' and made['scheduleTime'].endswith('-12-31T15:00:00Z'), made
+    do(jobs.run(name=tick, body={}))
+    received = topics.pull('ticks', wait=True)
+    assert texts(received) == ['tick'] and received[0]['message']['attributes'] == {'k': 'v'}, received
+    topics.answer('ticks', received)
+    assert until(lambda: do(jobs.get(name=tick)) if 'status' in do(jobs.get(name=tick)) else None)['scheduleTime'] == made['scheduleTime']
+
+    do(jobs.create(parent=REGION, body={'name': call, **yearly, 'appEngineHttpTarget': {'relativeUri': '/tick', 'httpMethod': 'GET'}}))
+    do(jobs.pause(name=call, body={}))
+    do(jobs.run(name=call, body={}))
+    status = until(lambda: do(jobs.get(name=call)).get('status'))
+    assert status == {'code': 13, 'message': 'HTTP status code 500: default GET /tick   - call'}, status
+    team.stop()
+    team.start()
+    jobs = jobs_api(team)
+    assert do(jobs.get(name=call))['state'] == 'PAUSED' and do(jobs.resume(name=call, body={}))['state'] == 'ENABLED'
+    changed = do(jobs.patch(name=call, updateMask='description,schedule', body={'description': 'calls', 'schedule': '0 0 1 JUL *'}))
+    assert changed['description'] == 'calls' and changed['scheduleTime'].endswith('-06-30T15:00:00Z') and changed['appEngineHttpTarget']['relativeUri'] == '/tick', changed
+
+    refused(jobs.create(parent=REGION, body={**yearly, 'httpTarget': {'uri': 'https://example.com/'}}), 400, 'INVALID_ARGUMENT', 'httpTarget')
+    refused(jobs.patch(name=call, updateMask='schedule', body={'schedule': 'every 5 minutes'}), 400, 'INVALID_ARGUMENT', 'unix-cron')
+    refused(jobs_api(team, outsider(team)).run(name=REGION + '/jobs/none', body={}), 403, 'PERMISSION_DENIED', 'cloudscheduler.jobs.run')
+    assert do(jobs_api(other).list(parent=REGION)) == {}, 'another team sees the jobs'
+    assert [j['name'] for j in do(jobs.list(parent=REGION))['jobs']] == [call, tick]
+    for name in (call, tick):
+        do(jobs.delete(name=name))
+    topics = Topics(team)
+    do(topics.subscriptions.delete(subscription=f'{PROJECT}/subscriptions/ticks'))
+    do(topics.topics.delete(topic=f'{PROJECT}/topics/ticks'))
+
+
 def empty(team, prefix):
     """No table of the service has a row left. The counter of message IDs stays."""
     with sqlite3.connect(f'file:{team.database}?mode=ro', uri=True) as db:
@@ -254,13 +297,14 @@ def run():
             try:
                 pubsub(team, other)
                 cloud_tasks(team, other)
+                cloud_scheduler(team, other)
             finally:
                 other.stop()
         finally:
             team.stop()
-        for prefix in ('gcp_pubsub_', 'gcp_cloudtasks_'):
+        for prefix in ('gcp_pubsub_', 'gcp_cloudtasks_', 'gcp_cloudscheduler_'):
             empty(team, prefix)
-    print(json.dumps({'gcpMessaging': 'PASS', 'services': ['pubsub.v1', 'cloudtasks.v2'], 'externalCloud': False}))
+    print(json.dumps({'gcpMessaging': 'PASS', 'services': ['pubsub.v1', 'cloudtasks.v2', 'cloudscheduler.v1'], 'externalCloud': False}))
 
 
 if __name__ == '__main__':
