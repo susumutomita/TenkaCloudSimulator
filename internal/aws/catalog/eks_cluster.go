@@ -259,6 +259,9 @@ func eksDescribeCluster(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if status, _ := eksPhase(r.Document, q.now()); status == "ACTIVE" {
+		r.Document["endpoint"] = q.eksEndpoint(name)
+	}
 	return q.eksOutput("cluster", r), nil
 }
 
@@ -299,8 +302,9 @@ func eksListClusters(q *request) (map[string]any, error) {
 	return out, nil
 }
 
-// eksDeleteCluster starts the deletion of a cluster without node groups.
-// Its access entries and their policy associations go at once.
+// eksDeleteCluster starts the deletion of a cluster without node groups and
+// Fargate profiles, so no Pod of it runs. Its access entries with their policy
+// associations and its namespaces with their Pods go at once.
 func eksDeleteCluster(q *request) (map[string]any, error) {
 	name, _ := q.input["name"].(string)
 	if err := q.authorize(q.eksClusterARN(name)); err != nil {
@@ -318,14 +322,19 @@ func eksDeleteCluster(q *request) (map[string]any, error) {
 		if status, _ := eksPhase(r.Document, q.now()); status == "DELETING" {
 			return eksInUse(name, "", "Cluster %s is already being deleted.", name)
 		}
-		n, err := q.eksLiveCount(tx, "nodegroup", name)
-		if err != nil {
-			return err
-		}
-		if n > 0 {
-			return eksInUse(name, "", "Cluster has nodegroups attached; delete them first.")
+		for _, c := range []eksCapacity{eksNodegroups, eksFargateProfiles} {
+			n, err := q.eksLiveCount(tx, c.kind, name)
+			if err != nil {
+				return err
+			}
+			if n > 0 {
+				return eksInUse(name, "", "Cluster has %ss attached; delete them first.", c.label)
+			}
 		}
 		if err := deleteChildren(tx, "eks", q.region, name, []string{"accessEntry"}); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("DELETE FROM aws_eks_namespaces WHERE cluster=?", r.ARN); err != nil {
 			return err
 		}
 		r.Document[eksDeleteAt] = eksStamp(q.now())

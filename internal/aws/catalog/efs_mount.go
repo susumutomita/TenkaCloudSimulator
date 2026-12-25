@@ -132,10 +132,10 @@ func efsAddress(cidr, requested string, used map[string]bool) (string, error) {
 
 func efsCreateMountTarget(q *request) (map[string]any, error) {
 	if t, _ := q.input["IpAddressType"].(string); t != "" && t != "IPV4_ONLY" {
-		return nil, efsBad("Only the IPV4_ONLY address type is supported: native EC2 subnets have no IPv6 CIDR block.")
+		return nil, efsBad("Only the IPV4_ONLY address type is supported: a mount target gets no IPv6 address.")
 	}
 	if _, ok := q.input["Ipv6Address"]; ok {
-		return nil, efsBad("Ipv6Address is not supported: native EC2 subnets have no IPv6 CIDR block.")
+		return nil, efsBad("Ipv6Address is not supported: a mount target gets no IPv6 address.")
 	}
 	subnetID, _ := q.input["SubnetId"].(string)
 	requested, _ := q.input["IpAddress"].(string)

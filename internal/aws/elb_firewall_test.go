@@ -66,6 +66,7 @@ func TestNetworkFirewallFiltersRequestsToALoadBalancer(t *testing.T) {
 		"DefaultActions.member.1.FixedResponseConfig.StatusCode", "200", "DefaultActions.member.1.FixedResponseConfig.MessageBody", "hello")
 	internet, vpc := id("internetGatewayId", "CreateInternetGateway"), h.network.vpc
 	call(admin, 200, "AttachInternetGateway", "InternetGatewayId", internet, "VpcId", vpc)
+	call(admin, 200, "AssociateVpcCidrBlock", "VpcId", vpc, "AmazonProvidedIpv6CidrBlock", "true") // its local routes are on no path below
 
 	nf(200, "CreateRuleGroup", `{"RuleGroupName":"edge","Type":"STATEFUL","Capacity":9,"RuleGroup":{"StatefulRuleOptions":{"RuleOrder":"STRICT_ORDER"},"RulesSource":{"RulesString":"drop ip 203.0.113.0/24 any -> any any (msg:\"blocked client\"; sid:7; rev:2;)\ndrop http any any -> any any (http.host; content:\"bad.example.com\"; sid:8;)"}}}`)
 	nf(200, "CreateFirewallPolicy", `{"FirewallPolicyName":"edge","FirewallPolicy":{"StatelessDefaultActions":["aws:forward_to_sfe"],"StatelessFragmentDefaultActions":["aws:drop"],"StatefulEngineOptions":{"RuleOrder":"STRICT_ORDER"},

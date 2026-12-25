@@ -53,7 +53,6 @@ simulator serves it.
 | #191 | AWS Security Agent | No botocore model. |
 | #209 | AWS Service Management Connector | No botocore model; it is distributed as an integration package. |
 | #192 | AWS Assurance | No model in botocore 1.41.6. That of 1.45.8 (`assurance`) offers only the Smithy RPC v2 CBOR protocol, which the catalog does not speak. |
-| #267 | AWS Continuum | No botocore model. |
 | #245 | AWS Network Security Manager | No botocore model. |
 | #244 | AWS Interconnect | No botocore model. |
 | #215 | AWS Well-Architected Agent | No separate API; the Well-Architected Tool (#216) is served. |
@@ -68,9 +67,8 @@ simulator serves it.
 
 The 2026-11-07 assessment found no discovery document for these three APIs in
 `google-api-python-client` 2.199.0. Google also publishes the contracts below.
-The simulator now serves [License Manager](gcp-license-manager.md). It serves
-neither of the other two, and their issues under
-[#317](https://github.com/susumutomita/TenkaCloudSimulator/issues/317) remain open.
+Each section says what the simulator serves of its API. The issues are part of
+[#317](https://github.com/susumutomita/TenkaCloudSimulator/issues/317).
 
 ### Data Studio
 
@@ -83,9 +81,9 @@ and [Google Cloud services summary](https://cloud.google.com/terms/services).
 `GET https://datastudio.googleapis.com/v1/assets:search` searches existing
 assets of exactly one requested type. The API also reads and changes asset
 permissions. Access requires a Google Workspace or Cloud Identity organization
-whose administrator authorizes the app. P0 must identify how local assets and
-their owners would be established before defining search or sharing behavior.
-[Asset search](https://developers.google.com/data-studio/integrate/api/reference/assets/search),
+whose administrator authorizes the app. The simulator serves all methods over
+synthetic assets that the operator supplies in a file. [Data Studio](gcp-data-studio.md),
+[asset search](https://developers.google.com/data-studio/integrate/api/reference/assets/search),
 [API reference](https://developers.google.com/data-studio/integrate/api/reference)
 and [authorization guide](https://developers.google.com/data-studio/integrate/api).
 
@@ -112,11 +110,12 @@ Google Cloud Universal Ledger (GCUL). Blockchain Node Engine has a separate
 node resource (#320). At `universalledger.googleapis.com`, v1
 lists endpoints at `/v1/projects/{project}/locations/{location}/endpoints` and
 gets an endpoint by name. The published discovery document (revision
-`20261120`) also defines transaction submission. P0 must identify a source for
-existing endpoints before serving these reads. Project IAM grants endpoint
-reads through `roles/universalledger.viewer`. Submitting signed transactions
-requires a ledger account created by a privileged ledger administrator. Ledger
-execution falls outside configuration metadata. [REST reference](https://docs.cloud.google.com/universal-ledger/reference/rest),
+`20261216`) also defines transaction submission and queries. Project IAM grants
+endpoint reads through `roles/universalledger.viewer`. Submitting signed
+transactions requires a ledger account created by a privileged ledger
+administrator. The simulator keeps one local ledger, which begins with a public
+key that the operator supplies. [Universal Ledger](gcp-universal-ledger.md),
+[REST reference](https://docs.cloud.google.com/universal-ledger/reference/rest),
 [v1 discovery document](https://universalledger.googleapis.com/$discovery/rest?version=v1)
 and [onboarding guide](https://docs.cloud.google.com/universal-ledger/getting-started).
 
@@ -140,7 +139,7 @@ and [onboarding guide](https://docs.cloud.google.com/universal-ledger/getting-st
 | #319 | Batch (Google Cloud) | Only jobs (which run work) and tasks exist in `batch.v1`. The simulator separately runs jobs with one Python script per task in its contained interpreter. [Local workflow](gcp-batch.md) |
 | #386 | Firebase Test Lab | Test matrices run tests on devices; the environment catalog is Google-owned data. |
 | #378 | Android Device Streaming | Every device session reserves a physical device. |
-| #352 | Cloud Network Insights | [Google documents](https://docs.cloud.google.com/network-intelligence-center/docs/cloud-network-insights/apis) its methods in the Network Management API v1. The pinned `networkmanagement.v1` document (revision `20260724`) has them under `networkMonitoringProviders`. A provider links an external monitoring platform, and its monitoring points, network paths and web paths report what that platform observed. The simulator serves none of these methods. |
+| #352 | Cloud Network Insights | [Google documents](https://docs.cloud.google.com/network-intelligence-center/docs/cloud-network-insights/apis) its methods in the Network Management API v1. The pinned `networkmanagement.v1` document (revision `20260724`) has them under `networkMonitoringProviders`. A provider links an external monitoring platform, and its monitoring points, network paths and web paths report what that platform observed. The simulator separately keeps the provider, which never becomes active, and measures nothing. [Local behaviour](gcp-catalog.md#cloud-network-insights) |
 | #369 | Spectrum Access System | Alpha only; device registration and signing are regulated real-world actions. |
 | #360 | Media CDN | The pinned `networkservices` document has only IAM policy methods for edge cache services, origins and keysets, but Google publishes their full REST reference. The simulator separately keeps these resources, and a local path of its own evaluates their routes, signed requests and cache over local Cloud Storage buckets. [Local workflow](gcp-media-cdn.md) |
 | #334 | Cloud Storage for Firebase | The default bucket belongs to Google's Spark pricing plan, and Security Rules decide the access of the client SDKs. The simulator separately links the buckets of its own Cloud Storage to a registered project. [Bucket links](gcp-firebase-storage.md) |

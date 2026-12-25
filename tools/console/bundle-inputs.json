@@ -30020,7 +30020,7 @@
       "format": "esm"
     },
     "src/ec2-response.mjs": {
-      "bytes": 16495,
+      "bytes": 18042,
       "imports": [
         {
           "path": "src/ec2-ipv4-route-prefix.mjs",
@@ -30031,12 +30031,12 @@
       "format": "esm"
     },
     "src/ec2-vpc-tags.mjs": {
-      "bytes": 7476,
+      "bytes": 7596,
       "imports": [],
       "format": "esm"
     },
     "src/ec2-native-subnets.mjs": {
-      "bytes": 15017,
+      "bytes": 15198,
       "imports": [
         {
           "path": "src/ec2-response.mjs",
@@ -30052,7 +30052,7 @@
       "format": "esm"
     },
     "src/ec2-vpc-native-subnets.jsx": {
-      "bytes": 11639,
+      "bytes": 11660,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -30252,7 +30252,7 @@
       "format": "esm"
     },
     "src/ec2-route-table-console.mjs": {
-      "bytes": 4706,
+      "bytes": 4826,
       "imports": [
         {
           "path": "src/ec2-ipv4-route-prefix.mjs",
@@ -30393,8 +30393,13 @@
       "format": "esm"
     },
     "src/ec2-vpc-topology-read.mjs": {
-      "bytes": 7077,
+      "bytes": 7216,
       "imports": [
+        {
+          "path": "src/ec2-response.mjs",
+          "kind": "import-statement",
+          "original": "./ec2-response.mjs"
+        },
         {
           "path": "src/ec2-internet-gateways.mjs",
           "kind": "import-statement",
@@ -30429,7 +30434,7 @@
       "format": "esm"
     },
     "src/ec2-vpc-resource-map.jsx": {
-      "bytes": 8561,
+      "bytes": 8557,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -30746,7 +30751,7 @@
       "format": "esm"
     },
     "src/ec2-native-route-tables.mjs": {
-      "bytes": 19993,
+      "bytes": 20160,
       "imports": [
         {
           "path": "src/ec2-route-table-pages.mjs",
@@ -31137,7 +31142,7 @@
       "format": "esm"
     },
     "src/ec2-vpc-native-route-tables.jsx": {
-      "bytes": 30479,
+      "bytes": 30560,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -31371,7 +31376,7 @@
       "format": "esm"
     },
     "src/ec2-vpc-delete.mjs": {
-      "bytes": 17073,
+      "bytes": 17112,
       "imports": [
         {
           "path": "src/ec2-native-subnets.mjs",
@@ -31937,7 +31942,7 @@
       "format": "esm"
     },
     "src/ec2-route-table-console.jsx": {
-      "bytes": 25041,
+      "bytes": 25097,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -39937,12 +39942,12 @@
       "format": "esm"
     },
     "src/eks-clusters.mjs": {
-      "bytes": 5311,
+      "bytes": 5346,
       "imports": [],
       "format": "esm"
     },
     "src/eks-clusters.jsx": {
-      "bytes": 9411,
+      "bytes": 9438,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -47102,12 +47107,12 @@
       "format": "esm"
     },
     "src/pcs-cluster.mjs": {
-      "bytes": 5593,
+      "bytes": 5700,
       "imports": [],
       "format": "esm"
     },
     "src/pcs-cluster.jsx": {
-      "bytes": 7814,
+      "bytes": 7889,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -55321,7 +55326,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 131231,
+      "bytes": 131464,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -56895,7 +56900,7 @@
       "format": "esm"
     },
     "src/gcp-catalog.jsx": {
-      "bytes": 26119,
+      "bytes": 26224,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -58630,7 +58635,7 @@
       "format": "esm"
     },
     "src/main.jsx": {
-      "bytes": 92125,
+      "bytes": 92372,
       "imports": [
         {
           "path": "src/kinesis-data-streams.jsx",
@@ -59275,7 +59280,7 @@
           "bytesInOutput": 56
         },
         "node_modules/react-dom/cjs/react-dom-client.production.js": {
-          "bytesInOutput": 207174
+          "bytesInOutput": 207182
         },
         "node_modules/react-dom/client.js": {
           "bytesInOutput": 261
@@ -61072,7 +61077,7 @@
           "bytesInOutput": 0
         },
         "src/main.jsx": {
-          "bytesInOutput": 68519
+          "bytesInOutput": 68625
         },
         "node_modules/@cloudscape-design/global-styles/index.css": {
           "bytesInOutput": 0
@@ -62293,19 +62298,19 @@
           "bytesInOutput": 3579
         },
         "src/ec2-vpc-native-subnets.jsx": {
-          "bytesInOutput": 10019
+          "bytesInOutput": 10039
         },
         "src/ec2-ipv4-route-prefix.mjs": {
           "bytesInOutput": 711
         },
         "src/ec2-response.mjs": {
-          "bytesInOutput": 9067
+          "bytesInOutput": 9773
         },
         "src/ec2-vpc-tags.mjs": {
-          "bytesInOutput": 4503
+          "bytesInOutput": 4623
         },
         "src/ec2-native-subnets.mjs": {
-          "bytesInOutput": 8513
+          "bytesInOutput": 8667
         },
         "src/ec2-vpc-dns-settings.jsx": {
           "bytesInOutput": 9372
@@ -62314,7 +62319,7 @@
           "bytesInOutput": 4186
         },
         "src/ec2-vpc-resource-map.jsx": {
-          "bytesInOutput": 8281
+          "bytesInOutput": 8300
         },
         "src/ec2-network-acls.mjs": {
           "bytesInOutput": 11887
@@ -62326,7 +62331,7 @@
           "bytesInOutput": 1023
         },
         "src/ec2-route-table-console.mjs": {
-          "bytesInOutput": 2484
+          "bytesInOutput": 2553
         },
         "src/ec2-security-groups.mjs": {
           "bytesInOutput": 924
@@ -62347,7 +62352,7 @@
           "bytesInOutput": 2762
         },
         "src/ec2-vpc-topology-read.mjs": {
-          "bytesInOutput": 3222
+          "bytesInOutput": 3276
         },
         "src/ec2-instance-metadata.jsx": {
           "bytesInOutput": 1377
@@ -62377,7 +62382,7 @@
           "bytesInOutput": 12501
         },
         "src/ec2-native-route-tables.mjs": {
-          "bytesInOutput": 10601
+          "bytesInOutput": 10693
         },
         "src/ec2-route-table-tags.mjs": {
           "bytesInOutput": 3139
@@ -62389,7 +62394,7 @@
           "bytesInOutput": 7284
         },
         "src/ec2-vpc-native-route-tables.jsx": {
-          "bytesInOutput": 27483
+          "bytesInOutput": 27555
         },
         "src/ec2-vpc-internet-gateways.jsx": {
           "bytesInOutput": 10556
@@ -62410,7 +62415,7 @@
           "bytesInOutput": 4588
         },
         "src/ec2-vpc-delete.mjs": {
-          "bytesInOutput": 9055
+          "bytesInOutput": 9088
         },
         "src/ec2-vpc-resource-view.jsx": {
           "bytesInOutput": 1791
@@ -62428,7 +62433,7 @@
           "bytesInOutput": 807
         },
         "src/ec2-route-table-console.jsx": {
-          "bytesInOutput": 19288
+          "bytesInOutput": 19325
         },
         "src/ec2-network-acl-inventory.jsx": {
           "bytesInOutput": 20992
@@ -63121,7 +63126,7 @@
           "bytesInOutput": 1181
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 81205
+          "bytesInOutput": 81325
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10385
@@ -63154,10 +63159,10 @@
           "bytesInOutput": 5435
         },
         "src/eks-clusters.jsx": {
-          "bytesInOutput": 7238
+          "bytesInOutput": 7285
         },
         "src/eks-clusters.mjs": {
-          "bytesInOutput": 2802
+          "bytesInOutput": 2827
         },
         "src/ram-sharing.jsx": {
           "bytesInOutput": 7061
@@ -63709,10 +63714,10 @@
           "bytesInOutput": 3777
         },
         "src/pcs-cluster.jsx": {
-          "bytesInOutput": 6713
+          "bytesInOutput": 6780
         },
         "src/pcs-cluster.mjs": {
-          "bytesInOutput": 2754
+          "bytesInOutput": 2848
         },
         "src/dlm-schedules.jsx": {
           "bytesInOutput": 5057
@@ -64423,7 +64428,7 @@
           "bytesInOutput": 2600
         },
         "src/gcp-catalog.jsx": {
-          "bytesInOutput": 18280
+          "bytesInOutput": 18344
         },
         "src/gcp-compute-operations.jsx": {
           "bytesInOutput": 7152
@@ -64555,7 +64560,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5436126
+      "bytes": 5438033
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

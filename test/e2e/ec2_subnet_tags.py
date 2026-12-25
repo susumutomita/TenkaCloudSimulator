@@ -47,8 +47,8 @@ class NativeSubnetTags(unittest.TestCase):
             primary = {"Key": "Name", "Value": "研修 & <fixture>"}
             empty = {"Key": "name", "Value": ""}
             self.reject(other.create_tags, "InvalidSubnetID.NotFound", Resources=[subnet], Tags=[primary])
-            self.reject(ec2.create_tags, "UnsupportedOperation", Resources=[subnet, vpc], Tags=[primary])
-            self.reject(ec2.delete_tags, "MissingParameter", Resources=[subnet])
+            self.reject(ec2.create_tags, "InvalidVpcID.NotFound", Resources=[subnet, "vpc-0123456789abcdef0"], Tags=[primary])
+            self.reject(ec2.delete_tags, "DryRunOperation", Resources=[subnet], DryRun=True)
             for tag in (primary, empty):
                 ec2.create_tags(Resources=[subnet], Tags=[tag])
             ec2.delete_tags(Resources=[subnet], Tags=[{"Key": "Name", "Value": ""}])

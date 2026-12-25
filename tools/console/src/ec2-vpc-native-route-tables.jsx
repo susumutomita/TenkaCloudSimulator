@@ -25,9 +25,9 @@ const newToken=()=>Array.from(globalThis.crypto.getRandomValues(new Uint8Array(1
 export default function VPCNativeRouteTables({request,region,vpc,acquireWrite,writeBlocked=false,associations=false,replacement=false,routeLimit=0,
   focusedTableId='',actionView='overview',onMutation}) {
   const {t}=useLocale();
-  const {id,managedBy,cidr}=vpc??{};
-  const scope=useMemo(()=>({request,region,vpc:{id,managedBy,cidr},associations,replacement,routeLimit,focusedTableId}),
-    [request,region,id,managedBy,cidr,associations,replacement,routeLimit,focusedTableId]);
+  const {id,managedBy,cidr,blocks}=vpc??{};
+  const scope=useMemo(()=>({request,region,vpc:{id,managedBy,cidr,blocks},associations,replacement,routeLimit,focusedTableId}),
+    [request,region,id,managedBy,cidr,blocks,associations,replacement,routeLimit,focusedTableId]);
   const validScope=nativeRouteTableTarget(scope.vpc);
   const options=signal=>({signal,associations:scope.associations,replacement:scope.replacement,routeLimit:scope.routeLimit});
   const active=useRef(null);
@@ -275,7 +275,7 @@ export default function VPCNativeRouteTables({request,region,vpc,acquireWrite,wr
         ...(hasMain?[{id:'effective-subnets',header:t('Subnets using the main table implicitly','メインテーブルが暗黙的に適用されるサブネット'),
           cell:effectiveFallback}]:[]),
         ...(scope.routeLimit||hasMain?[{id:'ipv4-routes',header:t('IPv4 routes','IPv4 ルート'),cell:item=>
-          item.localRoute||item.routes?.length||item.gatewayRoutes?<>{item.localRoute&&<div>{identifier(item.localRoute.cidr)} → {identifier('local')} · {t('Read-only','読み取り専用')}</div>}
+          item.localRoute||item.routes?.length||item.gatewayRoutes?<>{item.localRoute&&[item.localRoute,...item.addedLocal??[]].map(route=><div key={route.cidr}>{identifier(route.cidr)} → {identifier('local')} · {t('Read-only','読み取り専用')}</div>)}
             {[...item.routes??[],...item.gatewayRoutes??[]].map(route=><div key={route.cidr}>{identifier(route.cidr)} → {identifier(route.gateway)}{route.state==='blackhole'&&<> · {t('Blackhole','ブラックホール')}</>}</div>)}</>:t('None','なし')}]:[]),
         {id:'actions',header:t('Actions','操作'),cell:rowActions},
       ]}

@@ -167,6 +167,9 @@ type Collection struct {
 	// zones of the supported regions, such as us-central1-a, instead of the
 	// regions and global themselves.
 	Zonal bool
+	// Global leaves location global as the only one of the collection, where
+	// the service documents it although the official path takes any location.
+	Global bool
 }
 
 // Reference is a field path that names other resources of the same API.

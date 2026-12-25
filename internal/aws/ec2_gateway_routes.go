@@ -74,11 +74,11 @@ func changeGatewayRoute(ctx context.Context, tx *sql.Tx, region string, table EC
 	if err != nil {
 		return false, err
 	}
-	cidr, err := netip.ParsePrefix(vpc.CIDR)
+	blocks, err := nativeVPCBlocks(tx, vpc)
 	if err != nil {
 		return false, err
 	}
-	if edge && !edgeRoute(cidr, q.destination, q.gateway) {
+	if edge && !edgeRoute(blocks, q.destination, q.gateway) {
 		return false, ec2Invalid("InvalidParameterValue", "The route table is associated with an internet gateway, so it takes only routes from subnets of the VPC to firewall endpoints.")
 	}
 	// A firewall endpoint can take the traffic to a whole subnet of the VPC.
@@ -88,7 +88,7 @@ func changeGatewayRoute(ctx context.Context, tx *sql.Tx, region string, table EC
 			return false, err
 		}
 	}
-	for _, reserved := range []netip.Prefix{cidr, reservedEC2RouteDestination} {
+	for _, reserved := range append(blocks, reservedEC2RouteDestination) {
 		if !subnet && reserved.Bits() <= q.destination.Bits() && reserved.Overlaps(q.destination) {
 			return false, ec2Invalid("InvalidParameterValue", "The destination is inside "+reserved.String()+", which keeps its own route.")
 		}
@@ -191,6 +191,9 @@ func LocalEC2RouteTables(ctx context.Context, tx *sql.Tx, region, vpc string) ([
 			}
 		}
 		for _, route := range item.Routes {
+			if route.CIDR == "" {
+				continue // the local route of an IPv6 block: the question is about IPv4 addresses
+			}
 			destination, err := netip.ParsePrefix(route.CIDR)
 			if err != nil {
 				return nil, err
@@ -218,8 +221,8 @@ func (g *Gateway) serveEC2Question(w http.ResponseWriter, r *http.Request) bool 
 
 func sortEC2Routes(routes []ec2RouteRead) {
 	slices.SortFunc(routes, func(a, b ec2RouteRead) int {
-		aPrefix, _ := netip.ParsePrefix(a.CIDR)
-		bPrefix, _ := netip.ParsePrefix(b.CIDR)
+		aPrefix, _ := netip.ParsePrefix(a.CIDR + a.IPv6)
+		bPrefix, _ := netip.ParsePrefix(b.CIDR + b.IPv6)
 		return aPrefix.Compare(bPrefix)
 	})
 }

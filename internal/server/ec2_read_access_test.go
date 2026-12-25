@@ -160,6 +160,8 @@ func TestEC2ReadAccessBoundary(t *testing.T) {
 		t.Fatalf("unexpected EC2 operations: got %v, want %v", ec2.Operations, wantOperations)
 	}
 	wantSelectors := map[string][]string{
+		"DescribeVpcs":             {"VpcId.N", "Filter.N", "MaxResults", "NextToken"},
+		"DescribeSubnets":          {"SubnetId.N", "Filter.N", "MaxResults", "NextToken"},
 		"DescribeSecurityGroups":   {"GroupId.N", "vpc-id"},
 		"DescribeNetworkAcls":      {"NetworkAclId.N", "vpc-id", "association.subnet-id"},
 		"DescribeInternetGateways": {"InternetGatewayId.N", "MaxResults", "NextToken"},

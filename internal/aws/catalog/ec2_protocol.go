@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -23,12 +22,7 @@ import (
 // https://docs.aws.amazon.com/ec2/latest/devguide/ec2-api-permissions.html
 // https://docs.aws.amazon.com/AWSEC2/latest/APIReference/errors-overview.html
 
-const (
-	ec2Model = "ec2"
-	// ec2FilterLimit bounds the filters of one request, and the values of one
-	// filter; AWS refuses more than 200 values.
-	ec2FilterLimit = 50
-)
+const ec2Model = "ec2"
 
 // ec2Query renames the shapes that requests use the way botocore's EC2
 // serializer does: a member is queryName, or its locationName with an upper
@@ -166,11 +160,37 @@ func EC2ErrorCode(err error) (code, message string, status int, ok bool) {
 	return code, f.message, status, true
 }
 
+// ec2MalformedIDs are the documented codes for an ID of another form.
+var ec2MalformedIDs = []struct {
+	members []string
+	form    *regexp.Regexp
+	code    string
+}{
+	{[]string{"PrefixListId", "PrefixListIds[]"}, regexp.MustCompile(`^pl-([0-9a-f]{8}|[0-9a-f]{17})$`), "InvalidPrefixListId.Malformed"},
+	{[]string{"DhcpOptionsId", "DhcpOptionsIds[]"}, regexp.MustCompile(`^(dopt-([0-9a-f]{8}|[0-9a-f]{17})|` + noDHCPOptions + `)$`), "InvalidDhcpOptionsId.Malformed"},
+}
+
+func ec2IDsWellFormed(input map[string]any) error {
+	for _, kind := range ec2MalformedIDs {
+		for _, member := range kind.members {
+			for _, id := range refValues(input, member) {
+				if !kind.form.MatchString(id) {
+					return ec2Refusal(kind.code, "Invalid id: \"%s\"", clip(id))
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // ec2Execute runs one EC2 operation. A dry run makes the same checks inside the
 // same transaction, which commitMutation then does not commit.
 func (q *request) ec2Execute() (map[string]any, error) {
 	q.dryRun, _ = q.input["DryRun"].(bool)
 	delete(q.input, "DryRun")
+	if err := ec2IDsWellFormed(q.input); err != nil {
+		return nil, err
+	}
 	res := q.resource()
 	if specifications, sent := q.input["TagSpecifications"].([]any); sent {
 		if err := ec2TagSpecifications(res, specifications); err != nil {
@@ -245,70 +265,25 @@ func ec2Tag(key, value string) error {
 	return nil
 }
 
-// ec2Filter is one Filter of a Describe request: a resource is selected when
-// any of its values matches any pattern.
-type ec2Filter struct {
-	name, path string
-	patterns   []*regexp.Regexp
-}
-
-// ec2ParseFilters checks the filters of a list request against the filter names
-// that the operation evaluates, each with the stored member that it reads. A
-// Describe operation declares them in Op.Filters; tag:<key> and tag-key read
-// the tags.
-// https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/Using_Filtering.html
+// ec2ParseFilters reads the filters of a list request. paths names the stored
+// member that each filter reads; a Describe operation declares them in Op.Filters.
 func (q *request) ec2ParseFilters(filters []any, paths map[string]string) error {
-	if len(filters) > ec2FilterLimit {
-		return &fault{kind: "limit", code: "FilterLimitExceeded", message: fmt.Sprintf("At most %d filters are supported.", ec2FilterLimit)}
-	}
+	q.filters, q.filterPaths = nil, paths
 	for _, item := range filters {
 		filter, _ := item.(map[string]any)
-		name, _ := filter["Name"].(string)
-		values, _ := filter["Values"].([]any)
-		path, known := paths[name]
-		if !known && name != "tag-key" && (!strings.HasPrefix(name, "tag:") || name == "tag:") {
-			return invalid("The filter '%s' is invalid or is not evaluated by the simulator; use %s, tag-key or tag:<key>.", clip(name), strings.Join(slices.Sorted(maps.Keys(paths)), ", "))
-		}
-		if len(values) == 0 || len(values) > ec2FilterLimit {
-			return invalid("The filter '%s' needs 1 to %d values.", clip(name), ec2FilterLimit)
-		}
-		parsed := ec2Filter{name: name, path: path}
-		for _, value := range values {
-			text, _ := value.(string)
-			if strings.Contains(text, `\`) {
-				return invalid("Escaped wildcards in the filter '%s' are not supported by the simulator.", clip(name))
-			}
-			pattern, err := regexp.Compile(`^(?s:` + strings.NewReplacer(`\*`, `.*`, `\?`, `.`).Replace(regexp.QuoteMeta(text)) + `)$`)
-			if err != nil {
-				return invalid("The filter '%s' has a value that is too long.", clip(name))
-			}
-			parsed.patterns = append(parsed.patterns, pattern)
-		}
-		q.filters = append(q.filters, parsed)
+		q.filters = append(q.filters, EC2Filter{Name: dataText(filter["Name"]), Values: refValues(filter, "Values[]")})
 	}
-	return nil
+	return ParseEC2Filters(q.filters, slices.Collect(maps.Keys(paths)))
 }
 
 // ec2Selects reports whether a stored resource passes every filter.
 func (q *request) ec2Selects(r row) bool {
-	for _, filter := range q.filters {
-		var facts []string
-		if key, tagged := strings.CutPrefix(filter.name, "tag:"); tagged {
-			if value, set := r.Tags[key]; set {
-				facts = append(facts, value)
-			}
-		} else if filter.name == "tag-key" {
-			facts = slices.Collect(maps.Keys(r.Tags))
-		} else {
-			for _, value := range refItems(r.Document, filter.path) {
-				facts = append(facts, fmt.Sprint(value))
-			}
+	return EC2Selected(q.filters, r.Tags, func(name string) (facts []string) {
+		for _, value := range refItems(r.Document, q.filterPaths[name]) {
+			facts = append(facts, fmt.Sprint(value))
 		}
-		if !slices.ContainsFunc(filter.patterns, func(p *regexp.Regexp) bool { return slices.ContainsFunc(facts, p.MatchString) }) {
-			return false
-		}
-	}
-	return true
+		return facts
+	})
 }
 
 // Implements reports whether the catalog binds an operation of a model.
@@ -323,7 +298,7 @@ func (e *Engine) Implements(model, operation string) bool {
 
 // EC2TagType is the resource type of an EC2 identifier that the catalog issues,
 // or "" for any other. CreateTags and DeleteTags are native operations that
-// change the tags of these resources with ChangeEC2Tag.
+// change the tags of these resources with ChangeEC2Tags.
 func EC2TagType(id string) string {
 	for _, res := range ec2Networking.Resources {
 		if parts := strings.SplitN(res.ID, ":", 3); len(parts) == 3 && ec2Identifier.MatchString(strings.TrimPrefix(id, parts[2])) && strings.HasPrefix(id, parts[2]) {
@@ -335,14 +310,9 @@ func EC2TagType(id string) string {
 
 var ec2Identifier = regexp.MustCompile(`^[0-9a-f]{17}$`)
 
-// ChangeEC2Tag sets one tag of a catalog EC2 resource, or deletes it. A deletion
-// with a value deletes the tag only while it has that value.
-func ChangeEC2Tag(ctx context.Context, db *sql.DB, region, arn, key string, value *string, remove bool) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
+// ChangeEC2Tags applies a checked change to the tags of a catalog EC2 resource in
+// the caller's transaction.
+func ChangeEC2Tags(tx *sql.Tx, region, arn string, change func(map[string]string)) error {
 	r, err := findARN(tx, ec2Model, arn)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && r.Region != region {
 		code := ""
@@ -356,22 +326,12 @@ func ChangeEC2Tag(ctx context.Context, db *sql.DB, region, arn, key string, valu
 	if err != nil {
 		return err
 	}
-	old, set := r.Tags[key]
-	if remove {
-		if !set || value != nil && *value != old {
-			return nil
-		}
-		delete(r.Tags, key)
-	} else {
-		if err := ec2Tag(key, *value); err != nil {
-			return err
-		}
-		if r.Tags[key] = *value; len(r.Tags) > maxTagsPerResource {
-			return &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", maxTagsPerResource)}
-		}
+	old := maps.Clone(r.Tags)
+	if change(r.Tags); maps.Equal(old, r.Tags) {
+		return nil
 	}
-	if err := updateRow(tx, r); err != nil {
-		return err
+	if len(r.Tags) > maxTagsPerResource {
+		return &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", maxTagsPerResource)}
 	}
-	return tx.Commit()
+	return updateRow(tx, r)
 }

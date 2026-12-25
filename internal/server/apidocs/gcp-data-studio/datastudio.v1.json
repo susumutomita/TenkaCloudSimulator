@@ -1,0 +1,824 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Data Studio API",
+    "version": "v1",
+    "description": "Searches the synthetic assets that the operator supplied with --data-studio-assets-file, and changes their trash state and sharing. No method creates an asset. The owner of the configured project calls the API as the user that the file names."
+  },
+  "servers": [
+    {
+      "url": "/_simulator/providers/gcp/datastudio/v1"
+    }
+  ],
+  "paths": {
+    "/assets:search": {
+      "get": {
+        "operationId": "assets.search",
+        "summary": "assets.search",
+        "tags": [
+          "Assets"
+        ],
+        "description": "Finds the assets of one type that the user owns or that are shared with the user by address or domain.",
+        "parameters": [
+          {
+            "name": "assetTypes",
+            "in": "query",
+            "required": true,
+            "description": "Exactly one type.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "REPORT",
+                "DATA_SOURCE"
+              ],
+              "default": "REPORT"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "required": false,
+            "description": "Words that all occur in the title or description, and the filters owner: and creator: with an address or me.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "includeTrashed",
+            "in": "query",
+            "required": false,
+            "description": "true finds only assets in the trash. Without it only assets outside the trash are found.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "required": false,
+            "description": "Email address of the owner.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orderBy",
+            "in": "query",
+            "required": false,
+            "description": "Sort field, ascending. id without a value.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "title",
+                "last_viewed_by_me",
+                "create_time",
+                "last_accessed_time",
+                "id"
+              ]
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "Assets per page: 1000 without a value and at most.",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken or previousPageToken of the same search.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchAssetsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_ARGUMENT. A value or member that the method does not take.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "PERMISSION_DENIED. A caller other than the project owner, no assets file, or a role that is not enough.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "UNIMPLEMENTED. A search filter over facts that the simulator does not have.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assets/{asset}": {
+      "parameters": [
+        {
+          "name": "asset",
+          "in": "path",
+          "required": true,
+          "description": "Name of the asset without assets/.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "delete": {
+        "operationId": "assets.delete",
+        "summary": "assets.delete",
+        "tags": [
+          "Assets"
+        ],
+        "description": "Moves the asset to the trash. Needs the EDITOR or OWNER role.",
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Asset"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_ARGUMENT. A value or member that the method does not take.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "PERMISSION_DENIED. A caller other than the project owner, no assets file, or a role that is not enough.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. The asset does not exist, or the user has no access to it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assets/{asset}:undelete": {
+      "parameters": [
+        {
+          "name": "asset",
+          "in": "path",
+          "required": true,
+          "description": "Name of the asset without assets/.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "assets.undelete",
+        "summary": "assets.undelete",
+        "tags": [
+          "Assets"
+        ],
+        "description": "Restores the asset from the trash. Needs the EDITOR or OWNER role.",
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Asset"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_ARGUMENT. A value or member that the method does not take.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "PERMISSION_DENIED. A caller other than the project owner, no assets file, or a role that is not enough.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. The asset does not exist, or the user has no access to it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assets:purge": {
+      "post": {
+        "operationId": "assets.purge",
+        "summary": "assets.purge",
+        "tags": [
+          "Assets"
+        ],
+        "description": "Deletes one asset for good with force true; otherwise only names what it would delete. Needs the OWNER role.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "filter": {
+                    "type": "string"
+                  },
+                  "force": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "example": {
+                "filter": "name = \"assets/ASSET\"",
+                "force": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_ARGUMENT. A value or member that the method does not take.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "PERMISSION_DENIED. A caller other than the project owner, no assets file, or a role that is not enough.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. The asset does not exist, or the user has no access to it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assets/{asset}/permissions": {
+      "parameters": [
+        {
+          "name": "asset",
+          "in": "path",
+          "required": true,
+          "description": "Name of the asset without assets/.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "permissions.get",
+        "summary": "permissions.get",
+        "tags": [
+          "Permissions"
+        ],
+        "description": "Gets the roles of an asset. Needs the EDITOR or OWNER role.",
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Permissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_ARGUMENT. A value or member that the method does not take.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "PERMISSION_DENIED. A caller other than the project owner, no assets file, or a role that is not enough.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. The asset does not exist, or the user has no access to it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "permissions.patch",
+        "summary": "permissions.patch",
+        "tags": [
+          "Permissions"
+        ],
+        "description": "Replaces all roles except OWNER.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "permissions": {
+                    "$ref": "#/components/schemas/Permissions"
+                  }
+                }
+              },
+              "example": {
+                "permissions": {
+                  "permissions": {
+                    "VIEWER": {
+                      "members": [
+                        "user:reader@example.com"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Permissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_ARGUMENT. A value or member that the method does not take.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "PERMISSION_DENIED. A caller other than the project owner, no assets file, or a role that is not enough.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. The asset does not exist, or the user has no access to it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ABORTED. The permissions have changed since the etag was read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assets/{asset}/permissions:addMembers": {
+      "parameters": [
+        {
+          "name": "asset",
+          "in": "path",
+          "required": true,
+          "description": "Name of the asset without assets/.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "permissions.addMembers",
+        "summary": "permissions.addMembers",
+        "tags": [
+          "Permissions"
+        ],
+        "description": "Gives members a role other than OWNER.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "VIEWER",
+                      "EDITOR",
+                      "LINK_VIEWER",
+                      "LINK_EDITOR"
+                    ]
+                  },
+                  "members": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "example": {
+                "role": "VIEWER",
+                "members": [
+                  "user:reader@example.com"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Permissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_ARGUMENT. A value or member that the method does not take.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "PERMISSION_DENIED. A caller other than the project owner, no assets file, or a role that is not enough.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. The asset does not exist, or the user has no access to it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assets/{asset}/permissions:revokeAllPermissions": {
+      "parameters": [
+        {
+          "name": "asset",
+          "in": "path",
+          "required": true,
+          "description": "Name of the asset without assets/.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "permissions.revokeAllPermissions",
+        "summary": "permissions.revokeAllPermissions",
+        "tags": [
+          "Permissions"
+        ],
+        "description": "Removes members from every role. The owner and the calling user stay.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "members": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "example": {
+                "members": [
+                  "user:reader@example.com"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Permissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_ARGUMENT. A value or member that the method does not take.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "PERMISSION_DENIED. A caller other than the project owner, no assets file, or a role that is not enough.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. The asset does not exist, or the user has no access to it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Asset": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "assetType": {
+            "type": "string",
+            "enum": [
+              "REPORT",
+              "DATA_SOURCE"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "creator": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "workspace": {
+            "type": "string"
+          },
+          "trashed": {
+            "type": "boolean"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updateTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updateByMeTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastViewByMeTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastAccessTime": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SearchAssetsResponse": {
+        "type": "object",
+        "properties": {
+          "assets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Asset"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          },
+          "previousPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "Permissions": {
+        "type": "object",
+        "properties": {
+          "permissions": {
+            "type": "object",
+            "description": "Members by role.",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "members": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "etag": {
+            "type": "string"
+          }
+        }
+      },
+      "Operation": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "metadata": {
+            "type": "object"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "response": {
+            "type": "object",
+            "properties": {
+              "purgeCount": {
+                "type": "integer"
+              },
+              "purgeSample": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

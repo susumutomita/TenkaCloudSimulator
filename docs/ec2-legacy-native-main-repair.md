@@ -55,8 +55,8 @@ rewritten. An implicit subnet still does not match `association.subnet-id`.
 
 For rollback, stop the simulator and select the untouched original or a new
 copy of it. Never run a simulator version older than the repair against the
-repaired state. This config-only repair does not replace a main table, add
-secondary CIDRs, or implement packet routing, reachability or AWS parity.
+repaired state. This config-only repair does not replace a main table, or
+implement packet routing, reachability or AWS parity.
 
 The [pinned SDK and served Console fixture](../test/console/ec2_legacy_main_repair.py)
 creates a disposable state using a separate signed pre-change binary, applies

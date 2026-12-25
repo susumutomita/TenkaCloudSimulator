@@ -166,6 +166,8 @@ type Config struct {
 	Artifact *ArtifactCatalog
 	// GroundStation holds the operator-supplied synthetic satellites and ground stations. nil means none.
 	GroundStation *GroundStationData
+	// ContinuumPackages holds the operator-supplied package information of AWS Continuum. nil means none.
+	ContinuumPackages *ContinuumPackages
 	// InspectorVulnerabilities holds the operator-supplied vulnerability file. nil finds nothing.
 	InspectorVulnerabilities *InspectorVulnerabilities
 	// InspectorFunctions reads, inside the caller's transaction, the functions
@@ -400,11 +402,13 @@ type Engine struct {
 	reOnce  sync.Once
 	reKinds map[[2]string]reKind
 	reTypes []reTypeEntry
-	// batchGuest and ecsGuest are the AWS Batch job and the Amazon ECS task that
-	// have the interpreter or wait for it.
-	batchGuest, ecsGuest containerSlot
-	// ecsWake tells RunECSTasks that RunTask accepted a task.
-	ecsWake chan struct{}
+	// batchGuest, ecsGuest, eksGuest and pcsGuest are the AWS Batch job, the
+	// Amazon ECS task, the Amazon EKS Pod and the AWS PCS job that have the
+	// interpreter or wait for it.
+	batchGuest, ecsGuest, eksGuest, pcsGuest containerSlot
+	// ecsWake tells RunECSTasks that RunTask accepted a task, and eksWake tells
+	// RunEKSPods that a Fargate profile has a new Pod.
+	ecsWake, eksWake chan struct{}
 	// appRunnerRequests has a place for each request to App Runner services that
 	// may be in memory at once.
 	appRunnerRequests chan struct{}
@@ -456,7 +460,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			return nil, err
 		}
 	}
-	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}, omicsJobs: make(chan struct{}, omicsJobsAtOnce), ecsWake: make(chan struct{}, 1), rekDecoding: make(chan struct{}, 1), ampRuling: make(chan struct{}, 1), largeBodies: make(chan struct{}, largeBodiesAtOnce), appRunnerRequests: make(chan struct{}, appRunnerRequestsAtOnce)}
+	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}, omicsJobs: make(chan struct{}, omicsJobsAtOnce), ecsWake: make(chan struct{}, 1), eksWake: make(chan struct{}, 1), rekDecoding: make(chan struct{}, 1), ampRuling: make(chan struct{}, 1), largeBodies: make(chan struct{}, largeBodiesAtOnce), appRunnerRequests: make(chan struct{}, appRunnerRequestsAtOnce)}
 	if _, err := db.Exec(portSchema + ";" + redisSchema + ";" + docdbSchema); err != nil {
 		return nil, err
 	}
@@ -480,6 +484,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec != nil && spec.Model == mpModel {
 			if _, err := db.Exec(mpStreamSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == "pcs" {
+			if _, err := db.Exec(pcsJobSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -520,6 +529,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec != nil && spec.Model == pipesModel {
 			if _, err := db.Exec(pipesSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec == continuum {
+			if _, err := db.Exec(continuumSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -1205,7 +1219,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 	}
 	if seen["eks"] {
-		if _, err := db.Exec(eksSchema); err != nil {
+		if _, err := db.Exec(eksSchema + eksKubernetesSchema); err != nil {
 			return nil, err
 		}
 	}
@@ -1577,7 +1591,7 @@ func (e *Engine) Owns(r *http.Request) bool {
 	_, owned := e.bySigning[service]
 	// EC2 is native: its handler checks a request first and hands over the
 	// operations that the catalog implements.
-	if query := e.byQuery[service]; owned || query != nil && !query.model.EC2 || e.healthLakeFHIR(r) != nil || aossEndpoint(r) || e.dfUploadBinding(r) != nil || e.mpStreamBinding(r) != nil || e.appRunnerTraffic(r) != nil || e.mqttBinding(r) != nil {
+	if query := e.byQuery[service]; owned || query != nil && !query.model.EC2 || e.healthLakeFHIR(r) != nil || aossEndpoint(r) || e.dfUploadBinding(r) != nil || e.mpStreamBinding(r) != nil || e.pcsSlurmBinding(r) != nil || e.appRunnerTraffic(r) != nil || e.mqttBinding(r) != nil {
 		return true
 	}
 	b, _ := e.question(r)
@@ -1613,7 +1627,7 @@ func credentialService(r *http.Request) string {
 
 // ServeHTTP decodes, authorizes, executes and encodes one catalog request.
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveOpenSearchCollection(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) || e.serveAppSyncQuery(w, r) || e.serveAppRunnerRequest(w, r) || e.serveEFSFiles(w, r) || e.serveGrafanaPanel(w, r) || e.serveHealthLake(w, r) || e.serveRTBTraffic(w, r) || e.serveDeviceFarmUpload(w, r) || e.serveMediaPackageStream(w, r) || e.serveMQTT(w, r) {
+	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveOpenSearchCollection(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) || e.serveAppSyncQuery(w, r) || e.serveAppRunnerRequest(w, r) || e.serveEFSFiles(w, r) || e.serveGrafanaPanel(w, r) || e.serveHealthLake(w, r) || e.serveRTBTraffic(w, r) || e.serveDeviceFarmUpload(w, r) || e.serveMediaPackageStream(w, r) || e.serveSlurm(w, r) || e.serveMQTT(w, r) {
 		return
 	}
 	if b := e.queryBinding(r); b != nil {
@@ -1729,7 +1743,7 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 		e.fail(w, b, op, invalid("This operation accepts no input members."))
 		return
 	}
-	q := &request{e: e, b: b, op: op, official: official, region: region, callerRegion: callerRegion(r), principal: principal, input: input, ctx: r.Context(), tls: r.TLS != nil, w: w, header: r.Header}
+	q := &request{e: e, b: b, op: op, official: official, region: region, callerRegion: callerRegion(r), principal: principal, input: input, ctx: r.Context(), tls: r.TLS != nil, host: r.Host, w: w, header: r.Header}
 	run := q.execute
 	if b.model.EC2 {
 		run = q.ec2Execute
@@ -1866,6 +1880,9 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 			}
 			if b.spec.Model == chimeMessagingModel && !chimeMessagingRegions[region] {
 				return "", invalid("Amazon Chime SDK messaging has no endpoint in %s.", region)
+			}
+			if b.spec.Model == continuumModel && !continuumRegions[region] {
+				return "", invalid("The preview of AWS Continuum for software supply chain is not available in %s.", region)
 			}
 			if b.spec.Model == wickrModel && !wickrRegions[region] {
 				return "", invalid("AWS Wickr has no endpoint in %s.", region)

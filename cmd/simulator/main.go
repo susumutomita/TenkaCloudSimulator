@@ -22,6 +22,8 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/delegation"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/datastudio"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/universalledger"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/server"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/guestprocess"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/probeclock"
@@ -124,6 +126,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	artifactFile := flags.String("artifact-documents-file", "", "Operator-supplied JSON file of synthetic AWS Artifact reports, their documents and customer agreements (not AWS documents); without it the simulator has none")
 	groundStationFile := flags.String("ground-station-data-file", "", "Operator-supplied JSON file of synthetic AWS Ground Station satellites and ground stations (no antenna or satellite exists); without it the simulator has none")
 	inspectorFile := flags.String("inspector-vulnerability-file", "", "Operator-supplied JSON file of vulnerabilities and affected Python package versions that Amazon Inspector compares with the simulator's Lambda functions (not the AWS vulnerability database); without it nothing is found")
+	continuumFile := flags.String("continuum-package-file", "", "Operator-supplied JSON file of vulnerabilities, their ratings and affected packages for AWS Continuum package decisions (not data of AWS or CISA); without it no package has any information")
 	chatbotWorkspacesFile := flags.String("chatbot-workspaces-file", "", "Operator-supplied JSON file of synthetic Slack workspaces and Microsoft Teams teams for AWS Chatbot channel configurations (nothing is contacted); without it none is authorized")
 	appFabricFile := flags.String("appfabric-tenants-file", "", "Operator-supplied JSON file of synthetic application tenants and their audit records for AWS AppFabric (not data of a real application); without it no app authorization can be connected")
 	discoveryService := ""
@@ -141,6 +144,8 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	var lmProducts []string
 	flags.Func("license-manager-product", "Enroll an additional local product ID with --enable-license-manager", func(id string) error { lmProducts = append(lmProducts, id); return nil })
 	firebaseStorage := flags.Bool("enable-firebase-storage", false, "Persistently register this local project for Cloud Storage for Firebase, so that its owner can link existing Cloud Storage buckets")
+	dataStudioFile := flags.String("data-studio-assets-file", "", "Operator-supplied JSON file of one Data Studio user and synthetic reports and data sources (not real assets); assets that the database does not have yet are added, and without a file it keeps those it has")
+	ledgerKeyFile := flags.String("universal-ledger-operator-key-file", "", "PEM file with the public P-256 key of the first platform operator; creates the local Universal Ledger of this database (no network of Google), which later starts keep without the flag")
 	cloudOwner := flags.String("cloud-storage-owner", "simulator-admin", "Trusted exercise owner of the local GCP project and Azure account (not an AWS IAM grant)")
 	sakuraOptions, err := registerSakuraFlags(flags)
 	if err != nil {
@@ -206,6 +211,16 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	cloudConfig.EnableLicenseManager = *lmEnable
 	cloudConfig.LicenseProducts = lmProducts
 	cloudConfig.EnableFirebaseStorage = *firebaseStorage
+	if *dataStudioFile != "" {
+		if cloudConfig.DataStudioAssets, err = datastudio.LoadAssets(*dataStudioFile); err != nil {
+			return err
+		}
+	}
+	if *ledgerKeyFile != "" {
+		if cloudConfig.UniversalLedgerKey, err = universalledger.LoadOperatorKey(*ledgerKeyFile); err != nil {
+			return err
+		}
+	}
 	cloudConfig.GCPOwner = *cloudOwner
 	cloudConfig.AzureOwner = *cloudOwner
 	cloudConfig.Stop = ctx // Its end begins the shutdown below, which waits for open requests.
@@ -357,6 +372,12 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
+	var continuumPackages *catalog.ContinuumPackages
+	if *continuumFile != "" {
+		if continuumPackages, err = catalog.LoadContinuumPackages(*continuumFile); err != nil {
+			return err
+		}
+	}
 	var chatbotWorkspaces catalog.ChatbotWorkspaces
 	if *chatbotWorkspacesFile != "" {
 		if chatbotWorkspaces, err = catalog.LoadChatbotWorkspaces(*chatbotWorkspacesFile); err != nil {
@@ -408,6 +429,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		CognitoLocalFederationConfig: *cognitoConfig}
 	options.ChatbotWorkspaces = chatbotWorkspaces
 	options.InspectorVulnerabilities = inspectorVulnerabilities
+	options.ContinuumPackages = continuumPackages
 	options.DiscoveryCloudMapService = discoveryService
 	if *ssmKeyFile != "" {
 		options.SSMKey, err = loadSSMKey(*ssmKeyFile, *tokenFile, *statePath)

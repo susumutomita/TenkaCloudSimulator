@@ -26,6 +26,7 @@ func TestTransitGatewayRoutesBetweenVPCs(t *testing.T) {
 	}
 	here, from := network("10.1.0.0/16", "10.1.0.0/24")
 	there, to := network("10.2.0.0/16", "10.2.0.0/24")
+	call(admin, 200, "AssociateVpcCidrBlock", "VpcId", here, "AmazonProvidedIpv6CidrBlock", "true") // no IPv4 answer reads its local route
 	decide := func(principal string, status int, parts ...string) {
 		t.Helper()
 		r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/_ec2/route?"+url.Values{"subnet": {from}, "destination": {"10.2.0.9"}}.Encode(), nil)
@@ -94,6 +95,14 @@ func TestTransitGatewayRoutesBetweenVPCs(t *testing.T) {
 		return answer
 	}
 	search("type", "propagated", "10.1.0.0/16", "10.2.0.0/16", "<additionalRoutesAvailable>false</additionalRoutesAvailable>")
+	// No block of a VPC that overlaps the one attached first appears.
+	twin, zone := network("10.2.0.0/16", "10.2.9.0/24")
+	call(admin, 200, "AssociateVpcCidrBlock", "VpcId", twin, "CidrBlock", "10.4.0.0/16")
+	late := attach(hub, twin, zone)
+	if all := search("type", "propagated", "10.2.0.0/16"); strings.Contains(all, "10.4.0.0/16") || strings.Contains(all, late) {
+		t.Fatal("a route to an overlapping VPC", all)
+	}
+	call(admin, 200, "DeleteTransitGatewayVpcAttachment", "TransitGatewayAttachmentId", late)
 	drop := []string{"TransitGatewayRouteTableId", table, "DestinationCidrBlock", "10.2.0.0/24"}
 	ec2Has(t, call(admin, 200, "CreateTransitGatewayRoute", append(drop, "Blackhole", "true")...), "<state>blackhole</state><type>static</type>")
 	if best := search("route-search.longest-prefix-match", "10.2.0.9", "10.2.0.0/24"); strings.Contains(best, "10.2.0.0/16") {

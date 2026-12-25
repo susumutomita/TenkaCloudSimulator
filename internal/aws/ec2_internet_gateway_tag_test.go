@@ -83,8 +83,8 @@ func TestEC2NativeInternetGatewayTagsKeepAttachmentOwnershipAndRestart(t *testin
 	bound := context.WithValue(t.Context(), consoleInstanceBoundaryKey{}, consoleInstanceBoundary{region: vpcTagRegion, instance: "i-00000000"})
 	f.expect(f.call("", vpcTagRegion, bound, add), 403, "UnauthorizedOperation")
 	both := vpcTagForm(ec2CreateVPCTag, gw, "Name", "other")
-	both.Set("ResourceId.2", peer)
-	f.expect(f.call("", vpcTagRegion, nil, both), 400, "UnsupportedOperation")
+	both.Set("ResourceId.2", "igw-0123456789abcdef0")
+	f.expect(f.call("", vpcTagRegion, nil, both), 400, "InvalidInternetGatewayID.NotFound")
 	if !reflect.DeepEqual(before, replaceTestInventory(t, db)) || !reflect.DeepEqual(gateways, describeTagFixtureGateways(t, f)) {
 		t.Fatal("a refused tag request changed the network inventory")
 	}

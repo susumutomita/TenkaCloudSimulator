@@ -6803,6 +6803,16 @@
         "internal/aws/catalog/verified_access.go",
         "internal/aws/ec2_catalog.go",
         "internal/aws/catalog/ec2_routes.go",
+        "internal/aws/catalog/ec2_filters.go",
+        "internal/aws/catalog/ec2_filters_test.go",
+        "internal/aws/catalog/ec2_tags.go",
+        "internal/aws/catalog/vpc_cidrs.go",
+        "internal/aws/ec2_cidr_blocks.go",
+        "internal/aws/ec2_describe.go",
+        "internal/aws/catalog/vpc_prefix_lists.go",
+        "internal/aws/catalog/vpc_dhcp_options.go",
+        "internal/aws/catalog/vpc_cidr_reservations.go",
+        "internal/aws/ec2_tags_test.go",
         "internal/aws/catalog/transit_gateway.go",
         "internal/aws/catalog/transit_gateway_routes.go",
         "internal/aws/catalog/vpn.go",
@@ -6820,6 +6830,9 @@
         "internal/gcp/dataflow/jobs.go",
         "internal/gcp/dataflow/wordcount.go",
         "internal/gcp/dataflow/worker.go",
+        "internal/server/gcp_datastudio.go",
+        "internal/gcp/datastudio/assets.go",
+        "internal/gcp/datastudio/handler.go",
         "internal/server/gcp_earthengine.go",
         "internal/gcp/earthengine/algorithms.go",
         "internal/gcp/earthengine/assets.go",
@@ -6828,6 +6841,11 @@
         "internal/gcp/earthengine/http.go",
         "internal/gcp/earthengine/image.go",
         "internal/gcp/earthengine/imports.go",
+        "internal/server/gcp_universalledger.go",
+        "internal/gcp/internal/protowire/protowire.go",
+        "internal/gcp/universalledger/handler.go",
+        "internal/gcp/universalledger/ledger.go",
+        "internal/gcp/universalledger/wire.go",
         "internal/aws/catalog/ec2_network.go",
         "internal/aws/catalog/privatelink.go",
         "internal/aws/catalog/verified_access_policy.go",
@@ -29810,7 +29828,7 @@
         "VerifiedConsoleOutcome",
         "NoConfirmationRollback"
       ],
-      "limits": "Local one-VPC, one-tag metadata and normalized exact selection, admission, store/commit and selected-key readback witnesses only. No raw Query/XML/Unicode grammar, IAM evaluator, full-tag snapshot or SQL isolation/crash proof, arbitrary concurrent schedules, browser lease/timing proof, offline file fingerprint, broader AWS parity, packet/traffic behavior or Go/JavaScript refinement. Console pre-read is not compare-and-set; unconfirmed does not imply rollback.",
+      "limits": "Local one-VPC, one-tag metadata (several resources or tags are the same step for each, committed together; DeleteTags without a tag is outside) and normalized exact selection, admission, store/commit and selected-key readback witnesses only. No raw Query/XML/Unicode grammar, IAM evaluator, full-tag snapshot or SQL isolation/crash proof, arbitrary concurrent schedules, browser lease/timing proof, offline file fingerprint, broader AWS parity, packet/traffic behavior or Go/JavaScript refinement. Console pre-read is not compare-and-set; unconfirmed does not imply rollback.",
       "source_scope": [
         "internal/aws/ec2_read.go",
         "internal/aws/ec2_vpc.go",
@@ -29882,7 +29900,7 @@
           "edits": [
             {
               "old": "ValidShape(q) == q.shape = \"single\"",
-              "new": "ValidShape(q) == q.shape \\in {\"single\",\"second-resource\"}",
+              "new": "ValidShape(q) == q.shape \\in {\"single\",\"second-resource-refused\"}",
               "count": 1
             }
           ],
@@ -29893,7 +29911,7 @@
           "edits": [
             {
               "old": "ValidShape(q) == q.shape = \"single\"",
-              "new": "ValidShape(q) == q.shape \\in {\"single\",\"second-tag\"}",
+              "new": "ValidShape(q) == q.shape \\in {\"single\",\"second-tag-refused\"}",
               "count": 1
             }
           ],
@@ -53261,9 +53279,14 @@
         "UpdatedSettled",
         "RefusedFrame"
       ],
-      "limits": "The finite model checks that only one cluster stored by the current release is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted (a CREATING cluster or group can be deleted; queues are not modeled), and that a refused request changes nothing. Rows stored by an earlier release are not modeled: such a cluster reads CREATING, admits nothing and does not count against that limit, so it coexists with a new CREATING cluster (TestPCSEarlierReleaseClusterDoesNotBlockCreation). It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model a scheduler, node or job, because none exists. Native tests and the SDK script exercise the wire and storage.",
+      "limits": "The finite model checks that only one cluster stored by the current release is CREATING at a time, that groups are admitted into an ACTIVE cluster only, that the sum of maximum instance counts stays within the node limit, that UpdateCluster needs an ACTIVE cluster whose groups are all ACTIVE, that a cluster with a group is not deleted (a CREATING cluster or group can be deleted; queues are not modeled), and that a refused request changes nothing. Rows stored by an earlier release are not modeled: such a cluster reads CREATING, admits nothing and does not count against that limit, so it coexists with a new CREATING cluster (TestPCSEarlierReleaseClusterDoesNotBlockCreation). It abstracts queues, names, Slurm settings, native EC2 and IAM reference checks, tags, client tokens, IAM, the length of the creation interval, the HTTP wire, SQLite and the console. It does not model the small scheduler of the Slurm REST API, its jobs and the names of the nodes; no instance exists. Native tests and the SDK scripts exercise them, the wire and storage.",
       "source_scope": [
         "internal/aws/catalog/pcs_lifecycle.go",
+        "internal/aws/catalog/pcs_slurm.go",
+        "internal/aws/catalog/pcs_jobs.go",
+        "internal/aws/catalog/pcs_jobs_test.go",
+        "internal/aws/catalog/container_programs.go",
+        "test/e2e/pcs_slurm_jobs.py",
         "internal/aws/catalog/pcs_lifecycle_helpers_test.go",
         "internal/aws/catalog/pcs_references_test.go",
         "internal/aws/catalog/pcs_availability.go",
@@ -70499,7 +70522,7 @@
         "AuthorizedWrites",
         "RegionIsolation"
       ],
-      "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite and the console, which the Go tests in eks_test.go, eks_nodegroup_test.go and eks_access_test.go and the boto3 fixture exercise.",
+      "limits": "The finite model checks the cluster, node group and access entry lifecycle on the engine clock, the node group and authentication mode guards, cascading removal of access entries and associations, authorization before every change and Region isolation. It abstracts names, quotas, client tokens, validation, tags, paging, the HTTP wire, SQLite, the console, Fargate profiles, tokens, the Kubernetes API and Pods, which the Go tests in eks_test.go, eks_nodegroup_test.go, eks_access_test.go, eks_fargate_test.go, eks_pods_test.go and eks_kubernetes_test.go and the boto3 scripts exercise.",
       "source_scope": [
         "internal/aws/catalog/eks.go",
         "internal/aws/catalog/eks_cluster.go",
@@ -70508,6 +70531,14 @@
         "internal/aws/catalog/eks_test.go",
         "internal/aws/catalog/eks_nodegroup_test.go",
         "internal/aws/catalog/eks_access_test.go",
+        "internal/aws/catalog/eks_fargate.go",
+        "internal/aws/catalog/eks_kubernetes.go",
+        "internal/aws/catalog/eks_pods.go",
+        "internal/aws/eks_token.go",
+        "internal/aws/catalog/eks_fargate_test.go",
+        "internal/aws/catalog/eks_pods_test.go",
+        "internal/server/eks_kubernetes_test.go",
+        "test/e2e/eks_pods.py",
         "internal/aws/catalog/services_compute.go",
         "internal/aws/catalog/services_compute_test.go",
         "internal/aws/catalog/securityir.go",
@@ -77614,6 +77645,142 @@
             }
           ],
           "expect_invariant": "ResultOnce"
+        }
+      ]
+    },
+    {
+      "id": "ContinuumPackageDecisions",
+      "model": "formal/ContinuumPackageDecisions.tla",
+      "config": "formal/ContinuumPackageDecisions.cfg",
+      "bounds": "One package that is malicious or not, the malicious-package baseline, one customer rule in audit or enforce mode, one exception for each of them that names this package or another and expires after the first of two times, and one decision.",
+      "properties": [
+        "TypeOK",
+        "BaselineDeniesUnlessExcepted",
+        "ExceptionLiftsOnlyItsRule",
+        "NoInformationNoDenial",
+        "ReasonFollowsMode",
+        "DecisionIsImmutable",
+        "ExceptionNeedsItsPolicy",
+        "ExceptedRuleStays"
+      ],
+      "limits": "The finite model checks that a malicious package is denied unless an unexpired exception on the baseline names it, that an exception takes only its own rule out of a decision, that a package without information and without a rule is allowed, that a decision keeps its result after every later change, that deleting a policy deletes its exceptions, and that a rule with an active exception does not change. It abstracts the HTTP wire, SQLite, conditions, package URLs and version ranges, the operator's file, evidence, client tokens, quotas, IAM actions, tags and paging, which native tests and the SDK fixture exercise, and it does not prove the Go implementation.",
+      "source_scope": [
+        "internal/aws/catalog/continuum.go",
+        "internal/aws/catalog/continuum_packages.go",
+        "internal/aws/catalog/continuum_test.go",
+        "internal/aws/catalog/models/continuum.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/store.go",
+        "internal/aws/catalog/securityir.go",
+        "cmd/simulator/main.go",
+        "internal/server/server.go",
+        "internal/server/sakura_provider.go",
+        "test/e2e/catalog_fixtures/continuum.json",
+        "test/e2e/aws_catalog_fixtures.py",
+        "internal/aws/catalog/describe.go",
+        "tools/console/src/catalog.jsx"
+      ],
+      "mutants": [
+        {
+          "id": "ApplyExpiredException",
+          "edits": [
+            {
+              "old": "Lifted(t) == Active(t) /\\",
+              "new": "Lifted(t) == exc[t] # None /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BaselineDeniesUnlessExcepted"
+        },
+        {
+          "id": "ApplyToAnotherPackage",
+          "edits": [
+            {
+              "old": "Active(t) /\\ exc[t].pkg = \"this\"",
+              "new": "Active(t)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BaselineDeniesUnlessExcepted"
+        },
+        {
+          "id": "PolicyExceptionLiftsBaseline",
+          "edits": [
+            {
+              "old": "Denied == malicious /\\ ~Lifted(\"baseline\")",
+              "new": "Denied == malicious /\\ ~Lifted(\"baseline\") /\\ ~Lifted(\"rule\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BaselineDeniesUnlessExcepted"
+        },
+        {
+          "id": "BaselineExceptionLiftsPolicy",
+          "edits": [
+            {
+              "old": "Matched == rule # \"none\" /\\ ~Lifted(\"rule\")",
+              "new": "Matched == rule # \"none\" /\\ ~Lifted(\"rule\") /\\ ~Lifted(\"baseline\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExceptionLiftsOnlyItsRule"
+        },
+        {
+          "id": "InventMalice",
+          "edits": [
+            {
+              "old": "Denied == malicious /\\ ~Lifted",
+              "new": "Denied == ~Lifted",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoInformationNoDenial"
+        },
+        {
+          "id": "ReasonBeforeExceptions",
+          "edits": [
+            {
+              "old": "ELSE IF Matched THEN \"POLICY_RULE_MATCHED\"",
+              "new": "ELSE IF rule # \"none\" THEN \"POLICY_RULE_MATCHED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReasonFollowsMode"
+        },
+        {
+          "id": "ReevaluateLater",
+          "edits": [
+            {
+              "old": "time' = 1 /\\ UNCHANGED <<malicious,rule,exc,dec,kept>>",
+              "new": "time' = 1 /\\ dec' = (IF dec = Undecided THEN dec ELSE Verdict) /\\ UNCHANGED <<malicious,rule,exc,kept>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DecisionIsImmutable"
+        },
+        {
+          "id": "KeepExceptionsOfDeletedPolicy",
+          "edits": [
+            {
+              "old": "                /\\ exc' = [exc EXCEPT ![\"rule\"] = None]\n                /\\ UNCHANGED <<malicious,time,dec,kept>>",
+              "new": "                /\\ UNCHANGED <<malicious,exc,time,dec,kept>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExceptionNeedsItsPolicy"
+        },
+        {
+          "id": "ChangeExceptedRule",
+          "edits": [
+            {
+              "old": "                   /\\ ~Active(\"rule\")\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExceptedRuleStays"
         }
       ]
     },

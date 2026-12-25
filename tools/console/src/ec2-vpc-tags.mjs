@@ -68,7 +68,7 @@ export function parseVpcTagSnapshot(document,id) {
     if(found===id) selected=row;
   }
   if(!selected) invalid();
-  fields(selected,['vpcId','cidrBlock','tagSet','simulatorManagedBy']);
+  fields(selected,['vpcId','ownerId','state','cidrBlock','dhcpOptionsId','instanceTenancy','isDefault','cidrBlockAssociationSet','ipv6CidrBlockAssociationSet','tagSet','simulatorManagedBy']);
   if(value(selected,'simulatorManagedBy')!=='ec2') invalid();
   const tagSet=one(selected,'tagSet',false), tags=[];
   const keys=new Set();

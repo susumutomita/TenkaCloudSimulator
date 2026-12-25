@@ -9,6 +9,7 @@ import (
 	"maps"
 	"net/netip"
 	"reflect"
+	"slices"
 	"strings"
 )
 
@@ -182,7 +183,15 @@ func (s *StackStore) changeNativeDefaultRoute(ctx context.Context, region string
 	if err != nil {
 		return err
 	}
-	if table.CIDR != "" && q.destination.String() == table.CIDR {
+	parent, err := networkRead(ctx, tx, region, table.VPCID)
+	if err != nil {
+		return err
+	}
+	blocks, err := nativeVPCBlocks(tx, parent)
+	if err != nil {
+		return err
+	}
+	if table.CIDR != "" && slices.Contains(blocks, q.destination) {
 		return ec2Invalid("InvalidParameterValue", "The automatic VPC-local route is not editable in this simulator.")
 	}
 	if changed, err := changeGatewayRoute(ctx, tx, region, table, q, create); err != nil {
@@ -230,7 +239,9 @@ func (s *StackStore) changeNativeDefaultRoute(ctx context.Context, region string
 	}
 	if create {
 		prefix, _ := netip.ParsePrefix(vpc.CIDR) // verified by the attachment snapshot
-		if !nativeRouteDestinationAllowed(key.destination, prefix) {
+		// A block can be added inside the destination of a route that exists, so
+		// only a new route is checked against the added blocks.
+		if !nativeRouteDestinationAllowed(key.destination, prefix) || insideBlock(blocks[1:], key.destination) {
 			return ec2Invalid("InvalidParameterValue", "A non-default route cannot overlap the VPC or the reserved IPv4 service range.")
 		}
 		row := EC2NetworkResource{ID: id, Region: region, StackID: ec2NativeOwner, Kind: ec2Route,

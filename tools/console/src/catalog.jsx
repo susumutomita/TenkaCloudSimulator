@@ -630,8 +630,9 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  };
  const parentInput=op=>op?.parent&&parent?{...ancestorInput(ancestry,op,grandparent),[op.parent]:parent}:{};
  // Some official lists return plain ARNs or names; each becomes an item
- // carrying that one identifying key.
- const listRows=(list,page)=>list.items?page[list.items]||[]:list.valueItems?(page[list.valueItems]||[]).map(value=>({[list.valueMember]:value})):[];
+ // carrying that one identifying key. An item that is a union holds its
+ // resource in one member.
+ const listRows=(list,page)=>list.items?(page[list.items]||[]).map(row=>list.itemMember?row[list.itemMember]:row):list.valueItems?(page[list.valueItems]||[]).map(value=>({[list.valueMember]:value})):[];
  const continuation=(list,page)=>(list.moreResults&&page[list.moreResults]?page[list.valueItems]?.at(-1):page[list.outputToken])||'';
  // The input of one list page, or null while a required member has no value.
  function listInput(list,token,owner=parent,values=scope,ancestor=grandparent){
@@ -1004,7 +1005,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  </Modal>;
  const confirmModal=!batchDefinition&&<Modal visible={!!confirm} onDismiss={()=>setConfirm(null)} header={t('Delete ','削除: ')+phrase(singular)}
    footer={<Box float="right"><SpaceBetween direction="horizontal" size="xs"><Button onClick={()=>setConfirm(null)}>{t('Cancel','キャンセル')}</Button><Button variant="primary" onClick={()=>remove(confirm)}>{t('Delete','削除')}</Button></SpaceBetween></Box>}>
-   {t('Delete','削除')} <strong>{identity(confirm||{})}</strong>? {t('This sends ','次の操作を送信します: ')}<code>{resource?.operations.delete?.name}</code>.
+   {t('Delete','削除')} <strong>{identity(confirm||{})}</strong>{confirm?.[keys.id]&&confirm[keys.id]!==identity(confirm)?' ('+confirm[keys.id]+')':''}? {t('This sends ','次の操作を送信します: ')}<code>{resource?.operations.delete?.name}</code>.
    {offered(confirm).map(member=>field(member,form,values=>setForm(values)))}
   </Modal>;
  if(page==='create'&&createOp&&appBlock){
@@ -1411,7 +1412,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    {service.model==='wellarchitected'&&resource.kind==='customLens'?<LensLibrary key={region} request={request} region={region} lock={lockCustomReview}/>:wirelessDevicePanel(service,resource)?<WirelessDevices key={region} request={request} region={region} t={t}/>:service.model==='elasticbeanstalk'&&resource.kind==='environment'&&beanstalkOperations.every(op=>service.operations.includes(op))?<BeanstalkEnvironments key={region} request={request} region={region} t={t} busy={busy}
     write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>:service.model==='elasticbeanstalk'&&resource.kind==='configurationTemplate'&&beanstalkTemplateOperations.every(op=>service.operations.includes(op))?<BeanstalkTemplates key={region} request={request} region={region} t={t} busy={busy}
     write={()=>{if(busy||writer.current)return null;const owner=beginCatalogWrite();setBusy(true);return ()=>{endCatalogWrite(owner);if(alive.current)setBusy(false)}}}/>:<SelectableTable label={phrase(many)} rowName={item=>identity(item)} selectable={!!(resource.operations.delete||updateOp)}
-    loading={loading} loadingText={t('Loading ','読み込み中: ')+phrase(many)} items={shown} columnDefinitions={columns} trackBy={item=>identity(item)}
+    loading={loading} loadingText={t('Loading ','読み込み中: ')+phrase(many)} items={shown} columnDefinitions={columns} trackBy={item=>item[keys.id]||item[keys.arn]||identity(item)}
     selectedItems={chosen} onSelectionChange={e=>setChosen(e.detail.selectedItems)}
     header={<Header counter={counted?'('+items.length+(next?'+':'')+')':undefined} description={<span className="catalog-key">{resource.operations.list?.name}</span>}
      actions={<SpaceBetween direction="horizontal" size="xs">

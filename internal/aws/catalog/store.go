@@ -26,6 +26,8 @@ func tokenLifetime(service, operation string) int64 {
 	case service == "appflow":
 		// appFlowUpdateToken drops AppFlow token rows at the same age.
 		return int64(appFlowTokenLife / time.Second)
+	case service == continuumModel:
+		return int64(continuumTokenLife / time.Second)
 	case service == directoryDataModel:
 		return 8 * 3600
 	case service == wickrModel:
@@ -95,7 +97,7 @@ CREATE TABLE IF NOT EXISTS aws_catalog_idempotency(
  fingerprint TEXT NOT NULL, arn TEXT NOT NULL, created INTEGER NOT NULL,
  PRIMARY KEY(service, region, operation, token));
 CREATE TABLE IF NOT EXISTS aws_catalog_sequence(id INTEGER PRIMARY KEY CHECK(id = 1), next INTEGER NOT NULL);
-INSERT OR IGNORE INTO aws_catalog_sequence VALUES(1, 1);`)
+INSERT OR IGNORE INTO aws_catalog_sequence VALUES(1, 1);` + ec2PrefixListSchema)
 	if err != nil {
 		return nil, err
 	}
@@ -229,9 +231,10 @@ func encodeRow(r row) (string, string, error) {
 }
 
 func storedBytes(tx *sql.Tx) (int64, error) {
-	var total sql.NullInt64
-	err := tx.QueryRow("SELECT sum(length(document) + length(tags)) FROM aws_catalog_resources").Scan(&total)
-	return total.Int64, err
+	var total int64
+	err := tx.QueryRow(`SELECT (SELECT COALESCE(sum(length(document) + length(tags)), 0) FROM aws_catalog_resources) +
+ (SELECT COALESCE(sum(length(CAST(description AS BLOB)) + 200), 0) FROM aws_ec2_prefix_list_entries)`).Scan(&total)
+	return total, err
 }
 
 func nextSeq(tx *sql.Tx) (int64, error) {

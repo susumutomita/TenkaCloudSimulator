@@ -16,7 +16,7 @@ func Services() []*Service {
 		// Security, identity and compliance.
 		acm, acmPCA, detective, ram, securityHub, shield, signer, verifiedPermissions,
 		auditManager, cloudDirectory, firewallManager, guardDuty, identityCenter, inspector, macie, paymentCryptography, paymentCryptographyData,
-		cloudHSM, securityIncidentResponse, securityLake,
+		cloudHSM, continuum, securityIncidentResponse, securityLake,
 		// Networking and content delivery, front-end web and mobile, and location.
 		appMesh, appSync, cloudMap, deviceFarm, ec2Networking, globalAccelerator, location, networkManager, recoveryControl, recoveryCluster, zonalShift, rtbFabric, vpcLattice,
 		// Databases, storage, backup, archive, streaming and messaging.

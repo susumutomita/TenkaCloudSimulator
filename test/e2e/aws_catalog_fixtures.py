@@ -437,6 +437,9 @@ def run_group(fixtures, owner_flags=()):
                 if model == "detective":
                     # The scope of an investigation is at least 3 hours.
                     saved["scope_start"] = int(time.time()) - 4 * 3600
+                if model == 'continuum':
+                    # A policy exception must expire in the future, within 365 days.
+                    saved['expires'] = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
                 if model == "elementalinference":
                     # A schedule action runs at least 1 hour ahead of the clock.
                     now = int(time.time())

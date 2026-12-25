@@ -198,7 +198,7 @@ func (s *StackStore) createNativeRouteTable(ctx context.Context, region string, 
 			if err != nil {
 				return r, err
 			}
-			if isNativeMainTable(r) || r.VPCID != q.vpc || !maps.Equal(r.Tags, q.tags) {
+			if isNativeMainTable(r) || r.VPCID != q.vpc { // Its tags can have changed since.
 				return EC2NetworkResource{}, errEC2NativeRouteTableState
 			}
 			return r, tx.Commit()

@@ -62,7 +62,7 @@ func TestPCSOfficialActionResourceTable(t *testing.T) {
 			targets := []string{parent}
 			switch operation {
 			case "CreateCluster":
-				input = map[string]any{"clusterName": "new-cluster", "scheduler": map[string]any{"type": "SLURM", "version": "24.11"}, "size": "SMALL", "networking": map[string]any{"subnetIds": []any{"subnet-0a1b2c3d"}}}
+				input = map[string]any{"clusterName": "new-cluster", "scheduler": map[string]any{"type": "SLURM", "version": "25.11"}, "size": "SMALL", "networking": map[string]any{"subnetIds": []any{"subnet-0a1b2c3d"}}}
 				targets = []string{"*"}
 			case "ListClusters":
 				targets = []string{"*"}
@@ -271,7 +271,7 @@ func TestPCSCanonicalIAMRefusesRetargetedStoredARN(t *testing.T) {
 func TestPCSTagScopeAndPolicyOrdering(t *testing.T) {
 	h := newPCSHarness(t)
 	cluster := h.json1("pcs", "CreateCluster", map[string]any{
-		"clusterName": "tag-scope", "scheduler": map[string]any{"type": "SLURM", "version": "24.11"},
+		"clusterName": "tag-scope", "scheduler": map[string]any{"type": "SLURM", "version": "25.11"},
 		"size": "SMALL", "networking": map[string]any{"subnetIds": []any{"subnet-0a1b2c3d"}},
 		"tags": map[string]string{"example": "saved"},
 	})

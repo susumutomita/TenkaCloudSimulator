@@ -2,7 +2,7 @@
 
 The PCS catalog stores cluster, compute node group and queue configuration; see
 [AWS Parallel Computing Service](aws-pcs.md) for the lifecycle, limits and
-reference checks. No Slurm controller, compute instance, scheduler or job exists.
+reference checks and for the jobs that a queue takes through the Slurm REST API.
 
 A queue is admitted only into an `ACTIVE` cluster and updated only while it is
 `ACTIVE`; otherwise the request is refused with HTTP 400 `ConflictException`

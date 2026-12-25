@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 )
@@ -204,6 +205,10 @@ func (g *Gateway) serveEC2(w http.ResponseWriter, r *http.Request) {
 			aclAssociationAuthority = ec2NetworkACLAssociationAuthority{check: allow, revealMissingID: true}
 		}
 	}
+	if request.dryRun || request.subnet.dryRun {
+		fail("DryRunOperation", "The local request is authorized; no operation was performed.", http.StatusPreconditionFailed)
+		return
+	}
 	var out any
 	const sgFailure = "Local security group configuration could not be read or changed."
 	switch action {
@@ -338,18 +343,26 @@ func (g *Gateway) serveEC2(w http.ResponseWriter, r *http.Request) {
 		}
 		out = result
 	case ec2CreateVPCTag, ec2DeleteVPCTag:
-		if err := g.Stacks.mutateNativeEC2Tag(r.Context(), action, region, request.nativeTag); err != nil {
+		if err := g.Stacks.changeEC2Tags(r.Context(), action, region, request.nativeTag); err != nil {
 			failChild(err, "Local resource tags are unavailable; no tag change was acknowledged.")
 			return
 		}
 		out = &ec2VPCTagResponse{XMLName: xml.Name{Local: action + "Response"}, Return: true}
 	case "CreateVpc":
-		vpc, e := g.Stacks.createNativeVPC(r.Context(), region, request.cidr, request.tags)
+		var added []catalog.EC2CIDRBlock
+		vpc, e := g.Stacks.createNativeVPC(r.Context(), region, request.cidr, request.tags, func(tx *sql.Tx, id string) error {
+			if !request.ipv6 {
+				return nil
+			}
+			block, err := catalog.AssociateEC2IPv6(tx, region, id)
+			added = append(added, block)
+			return ec2CatalogRefusal(err)
+		})
 		if e != nil {
 			g.failEC2Mutation(w, e)
 			return
 		}
-		out = &ec2CreateVpcResponse{VPC: ec2VPCRecord(vpc)}
+		out = &ec2CreateVpcResponse{VPC: ec2VPCRecord(vpc, ec2ManagedByEC2, added, "")}
 	case "DeleteVpc":
 		if e := g.Stacks.deleteNativeVPC(r.Context(), region, request.vpcID); e != nil {
 			g.failEC2Mutation(w, e)
@@ -363,8 +376,19 @@ func (g *Gateway) serveEC2(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if action == "DescribeSubnets" {
-			out = &ec2DescribeSubnetsResponse{Subnets: *read.Subnets}
+			subnets, next, err := chooseNetwork(request.selection, action, region, read.Subnets.Items)
+			if err != nil {
+				failChild(err, "Local subnets could not be selected.")
+				return
+			}
+			out = &ec2DescribeSubnetsResponse{Subnets: ec2SubnetSet{subnets}, NextToken: next}
 			break
+		}
+		if action == "DescribeVpcs" {
+			if read.VPCs, read.NextToken, e = chooseNetwork(request.selection, action, region, read.VPCs); e != nil {
+				failChild(e, "Local VPCs could not be selected.")
+				return
+			}
 		}
 		if action == "DescribeSecurityGroups" {
 			groups, err := request.securityGroup.filterSecurityGroups(read.securityGroups)
@@ -411,20 +435,33 @@ type ec2ReservationRead struct {
 // ManagedBy is a local extension: "ec2" VPCs come from CreateVpc and can be
 // deleted with DeleteVpc; "cloudformation" VPCs are deleted with their stack.
 type ec2VPCRead struct {
-	ID        string   `xml:"vpcId"`
-	CIDR      string   `xml:"cidrBlock"`
-	Tags      []ec2Tag `xml:"tagSet>item"`
-	ManagedBy string   `xml:"simulatorManagedBy"`
+	ID          string             `xml:"vpcId"`
+	Owner       string             `xml:"ownerId"`
+	State       string             `xml:"state"`
+	CIDR        string             `xml:"cidrBlock"`
+	DHCPOptions string             `xml:"dhcpOptionsId"`
+	Tenancy     string             `xml:"instanceTenancy"`
+	Default     bool               `xml:"isDefault"`
+	IPv4        []ec2IPv4BlockRead `xml:"cidrBlockAssociationSet>item"`
+	IPv6        []ec2IPv6BlockRead `xml:"ipv6CidrBlockAssociationSet>item"`
+	Tags        []ec2Tag           `xml:"tagSet>item"`
+	ManagedBy   string             `xml:"simulatorManagedBy"`
 }
 type ec2SubnetRead struct {
-	ID         string   `xml:"subnetId"`
-	VPC        string   `xml:"vpcId"`
-	CIDR       string   `xml:"cidrBlock"`
-	State      string   `xml:"state"`
-	AZ         string   `xml:"availabilityZone,omitempty"`
-	ManagedBy  string   `xml:"simulatorManagedBy,omitempty"`
-	PublicIPv4 *bool    `xml:"mapPublicIpOnLaunch,omitempty"`
-	Tags       []ec2Tag `xml:"tagSet>item"`
+	ID         string          `xml:"subnetId"`
+	ARN        string          `xml:"subnetArn"`
+	Owner      string          `xml:"ownerId"`
+	VPC        string          `xml:"vpcId"`
+	CIDR       string          `xml:"cidrBlock"`
+	State      string          `xml:"state"`
+	AZ         string          `xml:"availabilityZone,omitempty"`
+	ZoneID     string          `xml:"availabilityZoneId,omitempty"`
+	Default    bool            `xml:"defaultForAz"`
+	IPv6Native bool            `xml:"ipv6Native"`
+	IPv6       ec2IPv6BlockSet `xml:"ipv6CidrBlockAssociationSet"` // EC2 sends it when it is empty, too
+	ManagedBy  string          `xml:"simulatorManagedBy,omitempty"`
+	PublicIPv4 *bool           `xml:"mapPublicIpOnLaunch,omitempty"`
+	Tags       []ec2Tag        `xml:"tagSet>item"`
 }
 type ec2SubnetSet struct {
 	Items []ec2SubnetRead `xml:"item"`
@@ -436,6 +473,7 @@ type ec2ReadResponse struct {
 	RequestID    string               `xml:"requestId"`
 	Reservations []ec2ReservationRead `xml:"reservationSet>item,omitempty"`
 	VPCs         []ec2VPCRead         `xml:"vpcSet>item,omitempty"`
+	NextToken    string               `xml:"nextToken,omitempty"`
 
 	securityGroups []ec2SecurityGroupRead // Only serialized by ec2DescribeSecurityGroupsResponse.
 }
@@ -453,12 +491,20 @@ func ec2ReadTags(tags map[string]string) []ec2Tag {
 	return out
 }
 func (s *StackStore) ec2Read(ctx context.Context, region, action string) (ec2ReadResponse, error) {
-	out := ec2ReadResponse{}
 	tx, e := s.db.BeginTx(ctx, nil)
+	if e != nil {
+		return ec2ReadResponse{}, e
+	}
+	defer tx.Rollback()
+	out, e := ec2ReadIn(ctx, tx, region, action)
 	if e != nil {
 		return out, e
 	}
-	defer tx.Rollback()
+	return out, tx.Commit()
+}
+
+func ec2ReadIn(ctx context.Context, tx *sql.Tx, region, action string) (ec2ReadResponse, error) {
+	out := ec2ReadResponse{}
 	kind := "AWS::EC2::VPC"
 	if action == "DescribeInstances" {
 		kind = "AWS::EC2::Instance"
@@ -524,7 +570,7 @@ func (s *StackStore) ec2Read(ctx context.Context, region, action string) (ec2Rea
 			if kind == "AWS::EC2::Subnet" {
 				out.Subnets.Items = append(out.Subnets.Items, ec2SubnetRead{ID: v.ID, VPC: v.VPCID, CIDR: v.CIDR, State: "available", AZ: v.AvailabilityZone, Tags: ec2ReadTags(v.Tags)})
 			} else {
-				out.VPCs = append(out.VPCs, ec2VPCRead{v.ID, v.CIDR, ec2ReadTags(v.Tags), ec2ManagedByCloudFormation})
+				out.VPCs = append(out.VPCs, ec2VPCRecord(v, ec2ManagedByCloudFormation, nil, ""))
 			}
 			continue
 		}
@@ -575,8 +621,16 @@ func (s *StackStore) ec2Read(ctx context.Context, region, action string) (ec2Rea
 		if e != nil {
 			return out, e
 		}
+		added, e := catalog.EC2CIDRBlocks(tx, region)
+		if e != nil {
+			return out, e
+		}
+		options, e := catalog.EC2VPCOptions(tx, region)
+		if e != nil {
+			return out, e
+		}
 		for _, v := range native {
-			out.VPCs = append(out.VPCs, ec2VPCRecord(v))
+			out.VPCs = append(out.VPCs, ec2VPCRecord(v, ec2ManagedByEC2, added, options[v.ID]))
 		}
 		if len(out.VPCs) > 1000 {
 			return out, fmt.Errorf("resource bound")
@@ -598,7 +652,7 @@ func (s *StackStore) ec2Read(ctx context.Context, region, action string) (ec2Rea
 		}
 		sort.Slice(out.securityGroups, func(i, j int) bool { return out.securityGroups[i].ID < out.securityGroups[j].ID })
 	}
-	return out, tx.Commit()
+	return out, nil
 }
 
 // onlyInstance keeps the one bound instance; every other resource is dropped

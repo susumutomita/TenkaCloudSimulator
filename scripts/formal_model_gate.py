@@ -8722,6 +8722,11 @@ REQUIRED_MUTANTS['PCSClusterLifecycle'] = {
 }
 REQUIRED_SOURCE_SCOPES['PCSClusterLifecycle'] = {
     'internal/aws/catalog/pcs_lifecycle.go',
+    'internal/aws/catalog/pcs_slurm.go',
+    'internal/aws/catalog/pcs_jobs.go',
+    'internal/aws/catalog/pcs_jobs_test.go',
+    'internal/aws/catalog/container_programs.go',
+    'test/e2e/pcs_slurm_jobs.py',
     'internal/aws/catalog/pcs_lifecycle_helpers_test.go',
     'internal/aws/catalog/pcs_references_test.go',
     'internal/aws/catalog/pcs_availability.go',
@@ -14632,6 +14637,14 @@ REQUIRED_SOURCE_SCOPES['EKSClusterLifecycle'] = {
     'internal/aws/catalog/eks_test.go',
     'internal/aws/catalog/eks_nodegroup_test.go',
     'internal/aws/catalog/eks_access_test.go',
+    'internal/aws/catalog/eks_fargate.go',
+    'internal/aws/catalog/eks_kubernetes.go',
+    'internal/aws/catalog/eks_pods.go',
+    'internal/aws/eks_token.go',
+    'internal/aws/catalog/eks_fargate_test.go',
+    'internal/aws/catalog/eks_pods_test.go',
+    'internal/server/eks_kubernetes_test.go',
+    'test/e2e/eks_pods.py',
     'internal/aws/catalog/services_compute.go',
     'internal/aws/catalog/services_compute_test.go',
     'internal/aws/catalog/securityir.go',
@@ -16240,6 +16253,46 @@ REQUIRED_SOURCE_SCOPES['GCPServiceOperations'] = {
     'test/e2e/gcp_services_browser.py',
 }
 
+BASE_MODELS.add('ContinuumPackageDecisions')
+BASE_INVARIANTS['ContinuumPackageDecisions'] = {
+    'TypeOK',
+    'BaselineDeniesUnlessExcepted',
+    'ExceptionLiftsOnlyItsRule',
+    'NoInformationNoDenial',
+    'ReasonFollowsMode',
+    'DecisionIsImmutable',
+    'ExceptionNeedsItsPolicy',
+    'ExceptedRuleStays',
+}
+REQUIRED_MUTANTS['ContinuumPackageDecisions'] = {
+    'ApplyExpiredException',
+    'ApplyToAnotherPackage',
+    'PolicyExceptionLiftsBaseline',
+    'BaselineExceptionLiftsPolicy',
+    'InventMalice',
+    'ReasonBeforeExceptions',
+    'ReevaluateLater',
+    'KeepExceptionsOfDeletedPolicy',
+    'ChangeExceptedRule',
+}
+REQUIRED_SOURCE_SCOPES['ContinuumPackageDecisions'] = {
+    'internal/aws/catalog/continuum.go',
+    'internal/aws/catalog/continuum_packages.go',
+    'internal/aws/catalog/continuum_test.go',
+    'internal/aws/catalog/models/continuum.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/store.go',
+    'internal/aws/catalog/securityir.go',
+    'cmd/simulator/main.go',
+    'internal/server/server.go',
+    'internal/server/sakura_provider.go',
+    'test/e2e/catalog_fixtures/continuum.json',
+    'test/e2e/aws_catalog_fixtures.py',
+    'internal/aws/catalog/describe.go',
+    'tools/console/src/catalog.jsx',
+}
 
 BASE_MODELS.add('CFNCustomResourceStack')
 BASE_INVARIANTS['CFNCustomResourceStack'] = {

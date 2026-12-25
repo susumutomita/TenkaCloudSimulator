@@ -14,8 +14,8 @@ import {loadCluster, saveScaleDown} from './pcs-cluster.mjs';
 
 // One PCS cluster: its status, scheduling limits and Slurm configuration, and
 // the names and statuses of its compute node groups and queues. Every value was
-// read from the service. The simulator runs no scheduler and launches no
-// instance, so no node or job is shown.
+// read from the service. The panel shows no node and no job of the Slurm REST
+// API.
 export default function PCSCluster({region, request, identifier, busy, write, onCluster}) {
   const {t} = useLocale();
   const [state, setState] = useState(null);
@@ -79,10 +79,10 @@ export default function PCSCluster({region, request, identifier, busy, write, on
           {label: t('Custom Slurm settings', 'カスタム Slurm 設定'), value: facts.settings.length ? facts.settings.map(s => s.parameterName + '=' + s.parameterValue).join(', ') : t('None', 'なし')},
           {label: t('Compute node groups', 'コンピュートノードグループ'), value: names(state.groups) + (state.groups.truncated ? t(' (list truncated)', ' (一覧は途中で切れています)') : '')},
           {label: t('Queues', 'キュー'), value: names(state.queues) + (state.queues.truncated ? t(' (list truncated)', ' (一覧は途中で切れています)') : '')},
-          {label: t('Scheduler endpoint', 'スケジューラーエンドポイント'), value: t('None in the simulator', 'シミュレーターにはありません')},
+          {label: t('Scheduler endpoint', 'スケジューラーエンドポイント'), value: facts.endpoints.join(', ') || t('None', 'なし')},
         ]}/> : <Box>{t('The cluster could not be read.', 'クラスターを読み取れませんでした。')}</Box>}
-        <Alert type="info">{t('The simulator stores this configuration only. No Slurm controller runs, no instance is launched, no node exists and no job can be submitted. ACTIVE means the configuration was accepted.',
-          'シミュレーターはこの設定を保存するだけです。Slurm コントローラーは動かず、インスタンスは起動せず、ノードは存在せず、ジョブも投入できません。ACTIVE は設定が受け付けられたことを意味します。')}</Alert>
+        <Alert type="info">{t('This is not Slurm, and no instance is launched. With the Slurm REST mode STANDARD (Slurm 25.05 or higher), a small scheduler of the simulator takes Python jobs through a subset of the Slurm REST API. ACTIVE means the configuration was accepted.',
+          'これは Slurm ではなく、インスタンスも起動しません。Slurm REST のモードが STANDARD (Slurm 25.05 以上) のときは、シミュレーターの小さなスケジューラーが Slurm REST API の一部で Python のジョブを受け付けます。ACTIVE は設定が受け付けられたことを意味します。')}</Alert>
       </SpaceBetween>
     </Container>
     <Container header={<Header variant="h2" description={t('UpdateCluster merges this member into the stored Slurm configuration and leaves the other members as they are.',

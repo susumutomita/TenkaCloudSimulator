@@ -13,7 +13,7 @@ import (
 // EC2Network gives the EC2 kinds of the catalog the native VPC and load balancer
 // stores. gateway is read per request because it is composed after the catalog.
 func EC2Network(gateway func() *Gateway) *catalog.EC2Network {
-	return &catalog.EC2Network{LoadBalancer: ec2EndpointBalancer, Place: ec2EndpointPlace, Refer: ec2EndpointRefer,
+	return &catalog.EC2Network{LoadBalancer: ec2EndpointBalancer, Place: ec2EndpointPlace, Refer: ec2EndpointRefer, Tags: ec2NativeTagged,
 		Forward: func(w http.ResponseWriter, r *http.Request, region, balancer string, port int, path string) (int, string) {
 			found := elbAnyARNPattern.FindStringSubmatch(balancer)
 			if g := gateway(); g != nil && found != nil {

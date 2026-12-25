@@ -122,6 +122,9 @@ func bindAPI(api *API, model *Model) (*binding, error) {
 		if c.Zonal && api.Scope == "zonal" {
 			return nil, fmt.Errorf("GCP catalog %s collection %s is zonal in a flat API, whose paths name zones", api.Key, c.ID)
 		}
+		if c.Global && (c.Zonal || api.Scope == "zonal") {
+			return nil, fmt.Errorf("GCP catalog %s collection %s is global and zonal, or global in a flat API, whose paths name global", api.Key, c.ID)
+		}
 		for _, field := range strings.Split(strings.Join(c.Needs, "|"), "|") {
 			if p := model.Schemas[c.Schema].Properties[field]; len(c.Needs) > 0 && (p == nil || p.ReadOnly) {
 				return nil, fmt.Errorf("GCP catalog %s collection %s needs unknown field %s", api.Key, c.ID, field)
@@ -505,6 +508,9 @@ func (e *Engine) authorize(q *request) error {
 		return nil
 	}
 	if q.location != "" {
+		if q.bound.Collection != "" && q.collection().Global && q.location != "global" {
+			return invalid("Location %q is not supported: %s exist only in location global.", q.location, q.collection().ID)
+		}
 		// A flat path says whether it names a zone. An AIP location is a
 		// zone for zonal collections and a region (or global) otherwise,
 		// and either for the operations and locations of an API with zonal

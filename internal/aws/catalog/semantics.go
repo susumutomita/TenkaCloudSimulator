@@ -30,6 +30,7 @@ type request struct {
 	sarFirst         sarVersion
 	waWrites         waWrites
 	conductorChecks  []conductorCheck
+	committed        func() // runs after the change of the request is stored
 	curDelivery      *CURDelivery
 	budgetPolicy     func(string, string) string
 	budgetOwner      row
@@ -46,6 +47,7 @@ type request struct {
 	input        map[string]any
 	ctx          context.Context
 	tls          bool
+	host         string // of the request
 	w            http.ResponseWriter
 	// header holds the request headers for a service handler that verifies a
 	// documented header outside the official input shape.
@@ -79,7 +81,8 @@ type request struct {
 	// dryRun makes every check of an EC2 request and commits nothing.
 	dryRun bool
 	// filters are the parsed Filters of an EC2 Describe request.
-	filters []ec2Filter
+	filters     []EC2Filter
+	filterPaths map[string]string
 	// ampStarted is when a request that writes a Prometheus rules file began to
 	// have the due rules evaluated.
 	ampStarted time.Time
@@ -2231,7 +2234,13 @@ func (q *request) commitMutation(tx *sql.Tx) error {
 			return err
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if q.committed != nil {
+		q.committed()
+	}
+	return nil
 }
 
 func (q *request) commit(change func(*sql.Tx) error) error {
@@ -2802,6 +2811,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if q.b.spec.Model == cloudHSMModel && res.Kind == "cluster" {
 		q.cloudHSMView(r, doc)
+	}
+	if q.b.spec.Model == "pcs" && shapeName == "Cluster" {
+		q.pcsEndpoints(r, doc)
 	}
 	if q.b.spec.Model == "mediaconvert" && res.Kind == "queue" {
 		q.mediaConvertCounts(r.ARN, doc)

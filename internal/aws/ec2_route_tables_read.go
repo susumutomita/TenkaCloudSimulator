@@ -42,7 +42,8 @@ type ec2RouteTableRead struct {
 	Propagating  []ec2PropagatingVGW       `xml:"propagatingVgwSet>item"`
 }
 type ec2RouteRead struct {
-	CIDR           string `xml:"destinationCidrBlock"`
+	CIDR           string `xml:"destinationCidrBlock,omitempty"`
+	IPv6           string `xml:"destinationIpv6CidrBlock,omitempty"`
 	Gateway        string `xml:"gatewayId,omitempty"`
 	TransitGateway string `xml:"transitGatewayId,omitempty"`
 	Origin         string `xml:"origin"`
@@ -291,8 +292,15 @@ func describeEC2RouteTablesInSnapshot(ctx context.Context, tx *sql.Tx, region st
 			associationIDs[association.ID] = true
 		}
 	}
+	blocks, err := catalog.EC2CIDRBlocks(tx, region)
+	if err != nil {
+		return nil, err
+	}
 	for _, item := range native {
 		table := ec2NativeRouteTableRecord(item)
+		if item.CIDR != "" {
+			table.Routes = append(table.Routes, localBlockRoutes(item.VPCID, blocks)...)
+		}
 		if len(table.Associations) > 0 {
 			main := table.Associations[0].ID
 			if associationIDs[main] {

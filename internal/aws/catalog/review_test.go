@@ -97,6 +97,9 @@ func TestUpdatesRespectTheAggregateMetadataBudget(t *testing.T) {
 		t.Fatalf("a refused update must roll back, got %v", got)
 	}
 	expect(t, h.rest("amplify", "POST", "/apps", map[string]any{"name": strings.Repeat("n", 200)}), 429, "LimitExceededException")
+	// The versions of prefix lists take from the same budget.
+	inject(t, h.db, "DELETE FROM aws_catalog_resources WHERE service='filler'", "INSERT INTO aws_ec2_prefix_list_entries VALUES('us-east-1','pl-1','10.0.0.0/8','"+strings.Repeat("f", int(maxStoredBytes-total)-264)+"',1,2)")
+	expect(t, h.rest("amplify", "POST", "/apps", map[string]any{"name": strings.Repeat("n", 200)}), 429, "LimitExceededException")
 }
 
 // Budgets authorizes the documented budgets:ModifyBudget/ViewBudget

@@ -449,3 +449,6 @@ func (q *request) arcCancelShift() (map[string]any, error) {
 		return nil
 	})
 }
+
+// EC2ZoneID is the Availability Zone ID that EC2 answers for a zone.
+func EC2ZoneID(region, zone string) string { return arcZoneID(region, zone) }

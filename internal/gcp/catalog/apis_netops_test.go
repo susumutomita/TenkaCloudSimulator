@@ -40,6 +40,7 @@ func netopsCases() []netopsCase {
 		{ncc, netopsRegion, "spokes", "spokeId=gw", "gw", m("hub", netopsGlobal+"/hubs/hub", "gateway", m("capacity", "CAPACITY_1_GBPS", "ipRangeReservations", []any{m("ipRange", "10.1.0.0/23")})), "description", "Gateway spoke"},
 		{ncc, netopsRegion + "/spokes/gw", "gatewayAdvertisedRoutes", "gatewayAdvertisedRouteId=route", "route", m("ipRange", "10.2.0.0/24", "recipient", "ADVERTISE_TO_HUB", "priority", 100), "priority", 200},
 		{nm, netopsGlobal, "connectivityTests", "testId=web-1", "web-1", m("source", m("ipAddress", "10.0.0.1"), "destination", m("ipAddress", "10.0.0.2", "port", 443), "protocol", "TCP"), "description", "Web"},
+		{nm, netopsGlobal, "networkMonitoringProviders", "networkMonitoringProviderId=external", "external", m("providerType", "EXTERNAL"), "", nil},
 		{ids, netopsZone, "endpoints", "endpointId=ids", "ids", m("network", netopsNetwork, "severity", "HIGH"), "trafficLogs", true},
 		{ns, netopsGlobal, "securityProfiles", "securityProfileId=sp", "sp", m("type", "THREAT_PREVENTION", "threatPreventionProfile", m("severityOverrides", []any{m("severity", "HIGH", "action", "DENY")})), "description", "Strict"},
 		{ns, netopsGlobal, "securityProfileGroups", "securityProfileGroupId=spg", "spg", m("threatPreventionProfile", netopsGlobal+"/securityProfiles/sp"), "description", "Group"},
@@ -154,6 +155,24 @@ func TestNetopsServerFieldsAndUnboundMethods(t *testing.T) {
 		t.Fatalf("connectivity tests never claim a result: %v", test)
 	}
 	expect(t, h.call("owner", "POST", "/networkmanagement/v1/"+netopsGlobal+"/connectivityTests/t:rerun", map[string]any{}), 501, "UNIMPLEMENTED")
+	insights := "/networkmanagement/v1/" + netopsGlobal + "/networkMonitoringProviders"
+	external := map[string]any{"providerType": "EXTERNAL"}
+	expect(t, h.call("owner", "POST", strings.Replace(insights, "global", "us-central1", 1)+"?networkMonitoringProviderId=external", external), 400, "INVALID_ARGUMENT")
+	expect(t, h.call("owner", "POST", insights+"?networkMonitoringProviderId=external", map[string]any{"providerType": "PROVIDER_TYPE_UNSPECIFIED"}), 400, "INVALID_ARGUMENT")
+	provider := resourceOf(h.call("owner", "POST", insights+"?networkMonitoringProviderId=external", external))
+	if provider["state"] != "ACTIVATING" || fmt.Sprint(provider["errors"]) != "["+insightsUnlinked+"]" || provider["providerUri"] != nil {
+		t.Fatalf("a provider without AppNeta says so: %v", provider)
+	}
+	expect(t, h.call("owner", "POST", insights+"?networkMonitoringProviderId=second", external), 429, "RESOURCE_EXHAUSTED")
+	for _, measured := range []string{"monitoringPoints", "networkPaths", "webPaths"} {
+		listed := h.call("owner", "GET", insights+"/external/"+measured, nil)
+		if items, ok := listed.body[measured].([]any); !ok || len(items) != 0 {
+			t.Fatalf("%s %v", measured, listed.body)
+		}
+		expect(t, h.call("owner", "GET", insights+"/none/"+measured, nil), 404, "NOT_FOUND")
+		expect(t, h.call("owner", "GET", insights+"/external/"+measured+"/x", nil), 404, "NOT_FOUND")
+	}
+	expect(t, h.call("owner", "GET", insights+"/external/monitoringPoints:downloadInstallScript", nil), 501, "UNIMPLEMENTED")
 	ids := resourceOf(h.call("owner", "POST", "/ids/v1/"+netopsZone+"/endpoints?endpointId=e", map[string]any{"network": netopsNetwork, "severity": "LOW"}))
 	if ids["state"] != "READY" || ids["endpointIp"] != nil {
 		t.Fatalf("ids endpoint %v", ids)

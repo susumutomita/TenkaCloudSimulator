@@ -33,6 +33,8 @@ type ProviderConfig struct {
 	GroundStation *catalog.GroundStationData
 	// InspectorVulnerabilities is the validated operator-supplied vulnerability file of Amazon Inspector scans; nil means none.
 	InspectorVulnerabilities *catalog.InspectorVulnerabilities
+	// ContinuumPackages is the validated operator-supplied package information file of AWS Continuum; nil means none.
+	ContinuumPackages *catalog.ContinuumPackages
 	// AppFabric is the validated operator-supplied synthetic application tenants file; nil means none.
 	AppFabric *catalog.AppFabricTenants
 	// DevOpsGuru is the validated operator-supplied synthetic insights file; nil means none.

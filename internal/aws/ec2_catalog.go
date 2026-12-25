@@ -2,7 +2,7 @@ package aws
 
 import (
 	"bytes"
-	"context"
+	"database/sql"
 	"io"
 	"net/http"
 	"net/url"
@@ -33,14 +33,10 @@ func ec2OneAction(fields url.Values) bool {
 	return len(fields["Action"]) == 1 && len(fields["Version"]) == 1 && fields.Get("Version") == "2016-11-15"
 }
 
-// changeCatalogEC2Tag changes one tag of a resource that the catalog's EC2
+// changeCatalogEC2Tags changes the tags of a resource that the catalog's EC2
 // specification declares.
-func (s *StackStore) changeCatalogEC2Tag(ctx context.Context, action, region string, q ec2NativeTagQuery) error {
-	var value *string
-	if q.hasValue {
-		value = &q.value
-	}
-	err := catalog.ChangeEC2Tag(ctx, s.db, region, networkARN(region, q.resourceType, q.id), q.key, value, action == ec2DeleteVPCTag)
+func changeCatalogEC2Tags(tx *sql.Tx, region string, target ec2TagTarget, apply func(map[string]string)) error {
+	err := catalog.ChangeEC2Tags(tx, region, networkARN(region, target.resourceType, target.id), apply)
 	if code, message, status, ok := catalog.EC2ErrorCode(err); ok {
 		return &ec2Failure{code, message, status}
 	}

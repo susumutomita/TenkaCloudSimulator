@@ -126,7 +126,7 @@ func ec2Native(db querier, region, kind, id, missing string) (cwanEC2, error) {
 		return found, ec2Refusal(missing, "The %s does not exist in this Region.", kind)
 	}
 	if found.StackID != "ec2:native" {
-		return found, ec2Refusal("UnsupportedOperation", "A CloudFormation stack owns this %s; the simulator attaches gateways only to those EC2 created.", kind)
+		return found, ec2Refusal("UnsupportedOperation", "A CloudFormation stack owns this %s; the simulator changes only those that EC2 created.", kind)
 	}
 	return found, nil
 }

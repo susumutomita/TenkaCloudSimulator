@@ -305,7 +305,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('    inputs:\n      full_suite:', called_inputs)
         self.assertIn('type: boolean', called_inputs)
         self.assertIn('--draft ', workflow)
-        self.assertEqual(workflow.count('scripts/verify-release-tag.py --repository'), 2)
+        self.assertEqual(workflow.count('scripts/verify-release-tag.py --repository'), 3)
+        self.assertGreater(workflow.rindex('scripts/verify-release-tag.py'), workflow.index('--draft=false'))
         self.assertLess(workflow.index('--draft '), workflow.index('--draft=false'))
         for target in verify.TARGETS:
             self.assertIn('target: ' + target, workflow)
@@ -381,7 +382,7 @@ concurrency:
           cd release
           flags=()
           if [[ "$RELEASE_TAG" == *-* ]]; then flags+=(--prerelease); fi
-          gh release create "$RELEASE_TAG" --verify-tag --target "$GITHUB_SHA" --draft \
+          gh release create "$RELEASE_TAG" --verify-tag --draft \
             --title "$RELEASE_TAG" --notes "Standalone simulator from source $GITHUB_SHA. See BUILDINFO.json and SHA256SUMS for provenance and integrity. Darwin binaries are not signed or notarized. Windows is not a release target." \
             "${flags[@]}" tenkacloud-simulator_* BUILDINFO.json SHA256SUMS
           gh release view "$RELEASE_TAG" --json assets > "$RUNNER_TEMP/release-assets.json"
@@ -396,6 +397,7 @@ concurrency:
           PYTHON
           python3 ../scripts/verify-release-tag.py --repository "$GH_REPO" --tag "$RELEASE_TAG" --commit "$GITHUB_SHA"
           gh release edit "$RELEASE_TAG" --draft=false
+          python3 ../scripts/verify-release-tag.py --repository "$GH_REPO" --tag "$RELEASE_TAG" --commit "$GITHUB_SHA"
 """[1:]
 
     def check_release_verification(self, workflow):

@@ -128,8 +128,9 @@ func TestEKSClusterLifecycleOverHTTP(t *testing.T) {
 		t.Fatalf("status before settle %s", got)
 	}
 	h.now = h.now.Add(time.Millisecond)
-	if got := eksStatus(t, h.eks("GET", "/clusters/demo", nil), "cluster"); got != "ACTIVE" {
-		t.Fatalf("status after settle %s", got)
+	active := h.eks("GET", "/clusters/demo", nil)
+	if got := eksStatus(t, active, "cluster"); got != "ACTIVE" || !strings.Contains(active.raw, `"endpoint":"http://example.com/_eks/us-east-1/demo"`) {
+		t.Fatalf("after settle %s", active.raw)
 	}
 	h.now = h.now.Add(48 * time.Hour)
 	if got := eksStatus(t, h.eks("GET", "/clusters/demo", nil), "cluster"); got != "ACTIVE" {
@@ -566,7 +567,6 @@ func TestEKSUnboundOperationsAnswer501(t *testing.T) {
 	for _, c := range []struct{ method, path string }{
 		{"POST", "/clusters/c/update-config"},
 		{"POST", "/clusters/c/updates"},
-		{"POST", "/clusters/c/fargate-profiles"},
 		{"POST", "/clusters/c/addons"},
 		{"POST", "/clusters/c/node-groups/n/update-config"},
 	} {
