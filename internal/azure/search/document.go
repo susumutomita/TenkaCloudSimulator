@@ -373,7 +373,7 @@ func (x *index) weigh(b *budget, document map[string]any) (body string, size, te
 		}
 	}()
 	tooLarge := bad("A document has at most %d bytes, with %d bytes for each value.", maxDocument, valueBytes)
-	values, objects := 0, 0
+	values, objects, texts := 0, 0, 0
 	var visit func(f *field, v any) error
 	visit = func(f *field, v any) error {
 		b.work(1)
@@ -399,8 +399,8 @@ func (x *index) weigh(b *budget, document map[string]any) (body string, size, te
 				}
 			}
 		case string:
-			// The terms of a text take many times its memory.
-			if len(v) > maxDocument {
+			// This comes first: the terms of a text take many times its memory.
+			if texts += len(v); texts > maxDocument {
 				return tooLarge
 			}
 			long := len(v) > maxTerm && (*f.Filterable || *f.Sortable || *f.Facetable)
