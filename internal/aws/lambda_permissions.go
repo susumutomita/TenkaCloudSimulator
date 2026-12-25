@@ -94,7 +94,7 @@ func addTx(ctx context.Context, tx *sql.Tx, region, name, sid, principal, action
 	var err error
 	local := lambdaServiceSources[principal]
 	if !lambdaStatementID.MatchString(sid) || local == nil || !local(region, source) || action != "lambda:InvokeFunction" {
-		return LambdaResourceStatement{}, apiFailure("InvalidParameterValueException", "Use a bounded local API Gateway, Elastic Load Balancing target group or VPC Lattice target group SourceArn and InvokeFunction permission.")
+		return LambdaResourceStatement{}, apiFailure("InvalidParameterValueException", "Use a bounded local API Gateway, Elastic Load Balancing target group, VPC Lattice target group or AWS IoT rule SourceArn and InvokeFunction permission.")
 	}
 	policy, current, err := lambdaPolicyRead(ctx, tx, region, name)
 	if err != nil {
@@ -145,6 +145,7 @@ const (
 	lambdaAPIPrincipal     = "apigateway.amazonaws.com"
 	lambdaELBPrincipal     = "elasticloadbalancing.amazonaws.com"
 	lambdaLatticePrincipal = "vpc-lattice.amazonaws.com"
+	lambdaIoTPrincipal     = "iot.amazonaws.com"
 )
 
 // lambdaServiceSources names the service principals a function can be shared
@@ -157,7 +158,14 @@ var lambdaServiceSources = map[string]func(region, source string) bool{
 	lambdaLatticePrincipal: func(region, source string) bool {
 		return localTargetGroupSource("arn:aws:vpc-lattice:"+region+":000000000000:", source)
 	},
+	lambdaIoTPrincipal: func(region, source string) bool {
+		rule, ok := strings.CutPrefix(source, "arn:aws:iot:"+region+":000000000000:rule/")
+		return ok && lambdaIoTRule.MatchString(rule)
+	},
 }
+
+// lambdaIoTRule is the name of an AWS IoT rule or an ArnLike pattern over names.
+var lambdaIoTRule = regexp.MustCompile(`^[a-zA-Z0-9_*?]{1,128}$`)
 
 // localTargetGroupSource admits a target group ARN under a service's local
 // prefix or an ArnLike pattern over target group names and IDs. No other
