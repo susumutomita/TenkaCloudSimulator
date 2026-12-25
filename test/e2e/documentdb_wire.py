@@ -3,7 +3,7 @@
 No CI job starts it. It needs dist/tenkacloud-simulator, the pinned boto3 and
 PyMongo 4. It shows what a user does: create a cluster, connect with an access
 key over TLS, keep documents over a restart, and lose access and data when the
-policy or the cluster goes.
+policy or the cluster goes, and take snapshots and make new clusters from them.
 """
 import tempfile
 import time
@@ -12,6 +12,7 @@ from pathlib import Path
 
 import boto3
 import pymongo
+from botocore.exceptions import ClientError
 from bson import Decimal128, Int64, ObjectId
 from pymongo.errors import AutoReconnect, BulkWriteError, DuplicateKeyError, OperationFailure, ServerSelectionTimeoutError
 from pymongo.monitoring import ServerHeartbeatListener
@@ -109,6 +110,60 @@ def documents(db):
     refused(303, lambda: people.create_index('age', expireAfterSeconds=10))
 
 
+def available(rds, snapshot):
+    return wait_for(lambda: next((s for s in rds.describe_db_cluster_snapshots(DBClusterSnapshotIdentifier=snapshot)['DBClusterSnapshots'] if s['Status'] == 'available'), None))
+
+
+def with_instance(rds, cluster):
+    rds.create_db_instance(DBInstanceIdentifier=cluster + '-1', DBInstanceClass='db.r6g.large', Engine='docdb', DBClusterIdentifier=cluster)
+
+
+def snapshots(rds, denied, stranger, client):
+    """New clusters from a snapshot, from its copy and from the cluster itself."""
+    with client() as orders:
+        orders.shop.notes.create_index('code', unique=True)
+        orders.shop.notes.insert_one({'_id': 1, 'code': 'a'})
+        taken = rds.create_db_cluster_snapshot(DBClusterSnapshotIdentifier='day-1', DBClusterIdentifier='orders')['DBClusterSnapshot']
+        assert (taken['Status'], taken['PercentProgress']) == ('creating', 0), taken
+        orders.shop.drop_collection('notes')
+    assert available(rds, 'day-1')['PercentProgress'] == 100
+    restore = dict(DBClusterIdentifier='back', SnapshotIdentifier='day-1', Engine='docdb')
+    copy = dict(SourceDBClusterSnapshotIdentifier='day-1', TargetDBClusterSnapshotIdentifier='day-2')
+    clone = dict(DBClusterIdentifier='twin', SourceDBClusterIdentifier='orders', RestoreType='copy-on-write', UseLatestRestorableTime=True)
+    for error, function, request in (
+            ('AccessDenied', denied.restore_db_cluster_from_snapshot, restore),
+            ('AccessDenied', denied.copy_db_cluster_snapshot, copy),
+            ('AccessDenied', denied.restore_db_cluster_to_point_in_time, clone),
+            ('DBClusterSnapshotNotFoundFault', stranger.restore_db_cluster_from_snapshot, restore),
+            ('DBClusterNotFoundFault', stranger.restore_db_cluster_to_point_in_time, clone),
+            ('InvalidParameterValue', rds.restore_db_cluster_to_point_in_time, {**clone, 'UseLatestRestorableTime': False})):
+        try:
+            function(**request)
+            raise AssertionError(f'expected {error}')
+        except ClientError as answer:
+            assert answer.response['Error']['Code'] == error, answer.response
+    rds.copy_db_cluster_snapshot(**copy)
+    available(rds, 'day-2')
+    rds.delete_db_cluster_snapshot(DBClusterSnapshotIdentifier='day-1')
+    assert rds.restore_db_cluster_from_snapshot(**{**restore, 'SnapshotIdentifier': 'day-2'})['DBCluster']['Status'] == 'creating'
+    rds.delete_db_cluster_snapshot(DBClusterSnapshotIdentifier='day-2')
+    assert rds.restore_db_cluster_to_point_in_time(**clone)['DBCluster']['EngineVersion'] == '5.0.0'
+    for cluster in ('back', 'twin'):
+        with_instance(rds, cluster)
+
+
+def restored(client):
+    with client('back') as back, client('twin') as twin:
+        assert back.shop.people.count_documents({}) == twin.shop.people.count_documents({}) == 292
+        assert list(back.shop.notes.find()) == [{'_id': 1, 'code': 'a'}] and twin.shop.list_collection_names() == ['people']
+        try:
+            back.shop.notes.insert_one({'code': 'a'})
+            raise AssertionError('a restored unique index accepted a duplicate')
+        except DuplicateKeyError:
+            pass
+        assert back.shop.people.delete_many({}).deleted_count == 292 and twin.shop.people.count_documents({}) == 292
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='tcsim-documentdb-') as directory:
         team = Team(directory)
@@ -170,6 +225,17 @@ def main():
                 allow('rds:Describe*')
                 refused(13, lambda: app.shop.people.find_one())
 
+            team.control('PUT', '/_simulator/v1/iam/principals/reader/policy',
+                         {'Version': '2012-10-17', 'Statement': [{'Effect': 'Allow', 'Action': ['rds:Describe*'], 'Resource': '*'}]})
+            denied = team.client('docdb', token=team.control('POST', '/_simulator/v1/access', {'Principal': 'reader'})['AccessToken'])
+            with tempfile.TemporaryDirectory(prefix='tcsim-documentdb-other-') as elsewhere:
+                other = Team(elsewhere)
+                other.start()
+                try:
+                    snapshots(rds, denied, other.client('docdb'), client)
+                finally:
+                    other.stop()
+
             team.stop()
             team.start()
             rds = team.client('docdb')
@@ -196,6 +262,7 @@ def main():
                     raise AssertionError('a deleted cluster answered')
                 except (AutoReconnect, OperationFailure, ServerSelectionTimeoutError):
                     pass
+            restored(client)
             # A new cluster of the same name has none of the old documents.
             rds.create_db_cluster(DBClusterIdentifier='orders', Engine='docdb', EngineVersion='5.0.0', MasterUsername='unused')
             rds.create_db_instance(DBInstanceIdentifier='orders-1', DBInstanceClass='db.r6g.large', Engine='docdb', DBClusterIdentifier='orders')
@@ -204,7 +271,7 @@ def main():
         finally:
             if team.process:
                 team.stop()
-    print('DocumentDB clients: documents, indexes, sign-in, IAM, restart, stop and deletion checked with PyMongo ' + pymongo.version)
+    print('DocumentDB clients: documents, indexes, sign-in, IAM, restart, stop, deletion, snapshots and restores checked with PyMongo ' + pymongo.version)
 
 
 if __name__ == '__main__':
