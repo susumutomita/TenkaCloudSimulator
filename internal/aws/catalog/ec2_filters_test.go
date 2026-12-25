@@ -14,7 +14,7 @@ func TestEC2FiltersFollowTheirWildcardsAndBounds(t *testing.T) {
 		want        bool
 	}{
 		{"web", "web", true}, {"web", "web1", false}, {"", "", true},
-		{"web?", "web", true}, {"web?", "web1", true}, {"web?", "web12", false},
+		{"web?", "web", true}, {"web?", "web1", true}, {"web?", "web12", false}, {"*b?", "bab", true},
 		{"*b", "web", true}, {"w*", "Web", false}, {"a*b?*c", "a--bc", true}, {"a*b", "a--bc", false}, {"*", "", true},
 		{`\*\?\\`, `*?\`, true}, {`\*`, "web", false},
 	} {
