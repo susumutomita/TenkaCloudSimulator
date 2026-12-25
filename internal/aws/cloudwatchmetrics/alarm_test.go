@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -295,10 +296,11 @@ func TestAlarmStartsAnIncidentOnceWhenItGoesIntoAlarm(t *testing.T) {
 	allow := func(string, string) bool { return true }
 	f := alarmWire("paged")
 	f.Set("AlarmActions.member.1", plan)
+	f.Set("AlarmActions.member.2", plan+"-2")
 	alarmServe(t, s, "us-east-1", "PutMetricAlarm", f, allow, 400) // Nothing serves incidents.
 	var started []string
-	start := func(_ context.Context, _ *sql.Tx, alarm, target string) error {
-		started = append(started, alarm+" "+target)
+	start := func(_ context.Context, _ *sql.Tx, alarm, target string, before int) error {
+		started = append(started, fmt.Sprint(alarm, " ", target, " ", before))
 		return nil
 	}
 	if err := s.StartIncidentsWith(start); err != nil {
@@ -315,11 +317,12 @@ func TestAlarmStartsAnIncidentOnceWhenItGoesIntoAlarm(t *testing.T) {
 	}
 	alarmState(t, s, "quiet", "ALARM")
 	alarmState(t, s, "paged", "ALARM")
-	const want = "arn:aws:cloudwatch:us-east-1:000000000000:alarm:paged " + plan
-	if len(started) != 1 || started[0] != want {
+	const paged = "arn:aws:cloudwatch:us-east-1:000000000000:alarm:paged " + plan
+	want := []string{paged + " 0", paged + "-2 1"}
+	if !slices.Equal(started, want) {
 		t.Fatalf("actions %v", started)
 	}
-	if body := alarmServe(t, s, "us-east-1", "DescribeAlarms", url.Values{}, allow, 200); strings.Count(body, "<AlarmActions><member>"+plan+"</member></AlarmActions>") != 2 {
+	if body := alarmServe(t, s, "us-east-1", "DescribeAlarms", url.Values{}, allow, 200); strings.Count(body, "<AlarmActions><member>"+plan+"</member>") != 2 {
 		t.Fatal(body)
 	}
 	// The end of the minute makes it INSUFFICIENT_DATA. The next breach comes
@@ -335,10 +338,10 @@ func TestAlarmStartsAnIncidentOnceWhenItGoesIntoAlarm(t *testing.T) {
 	}
 	s, _ = testStore(t, path)
 	s.now = func() time.Time { return now }
-	if len(started) != 1 {
+	if len(started) != 2 {
 		t.Fatalf("actions before the connection %v", started)
 	}
-	if err := s.StartIncidentsWith(start); err != nil || len(started) != 2 || started[1] != want {
+	if err := s.StartIncidentsWith(start); err != nil || !slices.Equal(started[2:], want) {
 		t.Fatalf("%v: actions after the restart %v", err, started)
 	}
 }

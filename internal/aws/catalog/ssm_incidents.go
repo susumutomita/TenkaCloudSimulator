@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -61,13 +62,15 @@ func (q *request) incidentsRow(db querier, kind, arn string) (row, error) {
 	return r, err
 }
 
+// incidentsInsert leaves the budget to the caller: an incident has some
+// 50 rows, one request may start several, and withinBudget reads every stored row.
 func (q *request) incidentsInsert(tx *sql.Tx, r row) error {
 	var err error
 	if r.Seq, err = nextSeq(tx); err != nil {
 		return err
 	}
 	r.Service, r.Region = incidentsService, q.region
-	return insertRow(tx, r)
+	return insertUnchecked(tx, r)
 }
 
 // incidentsReplay finds a prior create that used the same client token. The
@@ -189,7 +192,7 @@ func incidentsCreateSet(q *request) (map[string]any, error) {
 		doc := map[string]any{"arn": arn, "status": "ACTIVE", "deletionProtected": false, "createdBy": q.principal, "createdTime": now,
 			"lastModifiedBy": q.principal, "lastModifiedTime": now, "regionMap": regionMap}
 		q.incidentsSeal(doc, "clientToken")
-		return q.incidentsInsert(tx, row{Kind: incidentsSetKind, ID: id, Name: id, ARN: arn, Tags: tags, Document: doc})
+		return cmp.Or(q.incidentsInsert(tx, row{Kind: incidentsSetKind, ID: id, Name: id, ARN: arn, Tags: tags, Document: doc}), withinBudget(tx))
 	})
 	if err != nil {
 		return nil, err
@@ -339,7 +342,8 @@ func (q *request) incidentsRelatedDoc(item map[string]any) (map[string]any, erro
 	return doc, nil
 }
 
-func incidentsSameItem(a, b any) bool { return fmt.Sprint(stored(a)) == fmt.Sprint(stored(b)) }
+// incidentsItemKey is equal for identifiers of the same related item.
+func incidentsItemKey(identifier any) string { return fmt.Sprint(stored(identifier)) }
 
 func (q *request) incidentsAddRelated(tx *sql.Tx, incident row, items []map[string]any) error {
 	existing, err := list(tx, incidentsService, q.region, incidentsRelatedKind, incident.ID)
@@ -349,19 +353,20 @@ func (q *request) incidentsAddRelated(tx *sql.Tx, incident row, items []map[stri
 	if len(existing)+len(items) > incidentsMaxRelatedItems {
 		return &fault{kind: "limit", message: "An incident holds at most 50 related items."}
 	}
-	seen := []any{}
+	seen := map[string]bool{}
 	for _, r := range existing {
-		seen = append(seen, r.Document["identifier"])
+		seen[incidentsItemKey(r.Document["identifier"])] = true
 	}
 	for _, item := range items {
 		doc, err := q.incidentsRelatedDoc(item)
 		if err != nil {
 			return err
 		}
-		if slices.ContainsFunc(seen, func(s any) bool { return incidentsSameItem(s, doc["identifier"]) }) {
+		key := incidentsItemKey(doc["identifier"])
+		if seen[key] {
 			return &fault{kind: "conflict", message: "The incident already holds this related item."}
 		}
-		seen = append(seen, doc["identifier"])
+		seen[key] = true
 		id := strings.ReplaceAll(doc["generatedId"].(string), "/", "-")
 		if err := q.incidentsInsert(tx, row{Kind: incidentsRelatedKind, Parent: incident.ID, ID: id, Name: id, ARN: incident.ARN + "/" + doc["generatedId"].(string), Tags: map[string]string{}, Document: doc}); err != nil {
 			return err
@@ -419,10 +424,15 @@ func incidentsUpdateRecord(q *request) (map[string]any, error) {
 			return invalid("A resolved incident cannot be reopened in the simulator; start a new incident.")
 		}
 		r.Document["lastModifiedBy"], r.Document["lastModifiedTime"] = q.principal, now
-		if err := updateRow(tx, r); err != nil || len(changes) == 0 {
+		if err := updateUnchecked(tx, r); err != nil {
 			return err
 		}
-		if err := q.incidentsRecordEvent(tx, r, incidentsUpdated, changes); err != nil {
+		if len(changes) > 0 {
+			if err := q.incidentsRecordEvent(tx, r, incidentsUpdated, changes); err != nil {
+				return err
+			}
+		}
+		if err := withinBudget(tx); err != nil || len(changes) == 0 {
 			return err
 		}
 		return q.incidentsNotify(tx, r, "Incident updated")
@@ -641,7 +651,7 @@ func incidentsCreateEvent(q *request) (map[string]any, error) {
 		doc := map[string]any{"eventId": id, "incidentRecordArn": arn, "eventData": q.input["eventData"], "eventType": q.input["eventType"],
 			"eventTime": stored(q.input["eventTime"]), "eventUpdatedTime": q.now().Format(time.RFC3339Nano), "eventReferences": refs}
 		q.incidentsSeal(doc, "clientToken")
-		return q.incidentsInsert(tx, row{Kind: incidentsEventKind, Parent: incident.ID, ID: id, Name: id, ARN: arn + "/timeline-event/" + id, Tags: map[string]string{}, Document: doc})
+		return cmp.Or(q.incidentsInsert(tx, row{Kind: incidentsEventKind, Parent: incident.ID, ID: id, Name: id, ARN: arn + "/timeline-event/" + id, Tags: map[string]string{}, Document: doc}), withinBudget(tx))
 	})
 	if err != nil {
 		return nil, err
@@ -806,14 +816,14 @@ func incidentsUpdateRelated(q *request) (map[string]any, error) {
 			return err
 		}
 		if add != nil {
-			return q.incidentsAddRelated(tx, incident, []map[string]any{add})
+			return cmp.Or(q.incidentsAddRelated(tx, incident, []map[string]any{add}), withinBudget(tx))
 		}
 		items, err := list(tx, incidentsService, q.region, incidentsRelatedKind, incident.ID)
 		if err != nil {
 			return err
 		}
 		for _, r := range items {
-			if incidentsSameItem(r.Document["identifier"], remove) {
+			if incidentsItemKey(r.Document["identifier"]) == incidentsItemKey(remove) {
 				return deleteRow(tx, r)
 			}
 		}

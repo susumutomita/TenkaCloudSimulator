@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -86,7 +87,7 @@ func TestIncidentAlarmsStartOneIncidentOfEachPlanAndKeepWhatWasRefused(t *testin
 			t.Fatal(err)
 		}
 		defer tx.Rollback()
-		if err := h.engine.StartAlarmIncident(t.Context(), tx, incAlarm, plan); err != nil {
+		if err := h.engine.StartAlarmIncident(t.Context(), tx, incAlarm, plan, 0); err != nil {
 			t.Fatal(err)
 		}
 		if err := tx.Commit(); err != nil {
@@ -128,6 +129,17 @@ func TestIncidentAlarmsStartOneIncidentOfEachPlanAndKeepWhatWasRefused(t *testin
 	if kept, err := h.engine.IncidentAttempts("us-east-1"); err != nil || !strings.Contains(str(kept.AlarmActions[0]["failure"]), "budget") {
 		t.Fatalf("%v: %v", err, kept.AlarmActions)
 	}
+	incident, long := opened[0]["arn"], strings.Repeat("x", 500)
+	item := map[string]any{"identifier": map[string]any{"type": "OTHER", "value": map[string]any{"url": "https://example.test/" + long}}}
+	for op, input := range map[string]map[string]any{
+		"createTimelineEvent":  {"incidentRecordArn": incident, "eventTime": "2026-11-06T12:00:00Z", "eventType": "Note", "eventData": long},
+		"updateRelatedItems":   {"incidentRecordArn": incident, "relatedItemsUpdate": map[string]any{"itemToAdd": item}},
+		"updateIncidentRecord": {"arn": incident, "summary": long},
+	} {
+		if got := incPost(h, op, input); got.status < 400 || !strings.Contains(got.raw, "budget") {
+			t.Errorf("%s without room: %d %s", op, got.status, got.raw)
+		}
+	}
 }
 
 func TestEventRulesStartIncidentsOfAResponsePlan(t *testing.T) {
@@ -145,6 +157,9 @@ func TestEventRulesStartIncidentsOfAResponsePlan(t *testing.T) {
 	h.bus("ops")
 	h.rule("ops", "broken", `{"source":["shop"]}`)
 	expect(t, h.target("ops", "broken", map[string]any{"Id": "1", "Arn": plan, "Input": "{}"}), 400, "ValidationException")
+	h.policy.deny["ssm-incidents:StartIncident "+plan] = true
+	expect(t, h.target("ops", "broken", map[string]any{"Id": "1", "Arn": plan}), 403, "AccessDeniedException")
+	delete(h.policy.deny, "ssm-incidents:StartIncident "+plan)
 	expect(t, h.target("ops", "broken", map[string]any{"Id": "1", "Arn": plan}), 200, "")
 	event := entry("ops", "shop", "Failed", `{}`)
 	event["Resources"] = []any{"arn:aws:ec2:us-east-1:000000000000:instance/i-1"}
@@ -162,5 +177,37 @@ func TestEventRulesStartIncidentsOfAResponsePlan(t *testing.T) {
 	items := incPost(h, "listRelatedItems", map[string]any{"incidentRecordArn": opened[0]["arn"]}).body["relatedItems"].([]any)
 	if len(items) != 1 || items[0].(map[string]any)["identifier"].(map[string]any)["type"] != "INVOLVED_RESOURCE" {
 		t.Fatalf("related items %v", items)
+	}
+
+	// One request starts a limited number of incidents, and says so of the rest.
+	many := make([]any, incidentsMaxRelatedItems)
+	for i := range many {
+		many[i] = fmt.Sprintf("arn:aws:ec2:us-east-1:000000000000:instance/i-%d", i)
+	}
+	h.bus("wide")
+	for rule := range incidentsMaxStarts/eventsMaxTargetsPerRule + 1 {
+		var targets []map[string]any
+		for i := range eventsMaxTargetsPerRule {
+			name := fmt.Sprintf("wide-%d", i)
+			if rule == 0 {
+				incPlan(t, h, name, nil)
+			}
+			targets = append(targets, map[string]any{"Id": name, "Arn": strings.Replace(plan, "evented", name, 1)})
+		}
+		h.rule("wide", fmt.Sprint("r", rule), `{"source":["shop"]}`)
+		expect(t, h.target("wide", fmt.Sprint("r", rule), targets...), 200, "")
+	}
+	event["EventBusName"], event["Resources"] = "wide", many
+	began := time.Now()
+	expect(t, h.put(event), 200, "")
+	t.Logf("%d incidents of %d related items in %v", incidentsMaxStarts, len(many), time.Since(began))
+	refused := 0
+	for _, d := range h.deliveries() {
+		if d.Bus == "wide" && d.Status == "FAILED" && strings.Contains(d.Detail, "at most 50 starts") {
+			refused++
+		}
+	}
+	if got := len(incOpen(h)); got != 1+incidentsMaxStarts || refused != eventsMaxTargetsPerRule {
+		t.Fatalf("%d incidents, %d refused", got, refused)
 	}
 }

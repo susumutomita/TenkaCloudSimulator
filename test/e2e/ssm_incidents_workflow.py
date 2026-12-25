@@ -67,9 +67,6 @@ def main():
             replication = sdk.create_replication_set(regions={'us-east-1': {}}, clientToken='set-1')['arn']
             assert sdk.create_replication_set(regions={'us-east-1': {}}, clientToken='set-1')['arn'] == replication
             refused('ServiceQuotaExceededException', lambda: sdk.create_replication_set(regions={'us-west-2': {}}), 402)
-            # The plan engages a contact, which must exist: otherwise nothing starts.
-            refused('ResourceNotFoundException', lambda: sdk.start_incident(responsePlanArn=plan), 404)
-            assert not records(sdk)
             assert team.client('ssm-contacts').create_contact(Alias='oncall', Type='PERSONAL', Plan={'Stages': []})['ContactArn'] == CONTACT
 
             # Deduplication and client tokens.

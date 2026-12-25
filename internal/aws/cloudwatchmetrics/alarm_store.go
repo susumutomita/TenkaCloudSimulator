@@ -138,8 +138,9 @@ func (s *Store) saveAlarm(ctx context.Context, region string, c alarmConfig, now
 }
 
 // evaluateAlarm brings an alarm to its state now and performs its actions in the
-// same transaction when it goes into ALARM.
-func (s *Store) evaluateAlarm(ctx context.Context, tx *sql.Tx, region string, a metricAlarm, now time.Time) (metricAlarm, error) {
+// same transaction when it goes into ALARM. performed counts the actions of the
+// transaction, which Incident Manager limits.
+func (s *Store) evaluateAlarm(ctx context.Context, tx *sql.Tx, region string, a metricAlarm, now time.Time, performed *int) (metricAlarm, error) {
 	end := now.Truncate(time.Minute)
 	start := end.Add(-time.Minute)
 	rows, err := tx.QueryContext(ctx, `SELECT value FROM aws_cloudwatch_samples WHERE region=? AND namespace=? AND metric=? AND dimensions=? AND unit=? AND at_ns>=? AND at_ns<? ORDER BY at_ns,id`, region, a.Namespace, a.MetricName, a.DimensionsJSON, a.Unit, start.UnixNano(), end.UnixNano())
@@ -225,9 +226,10 @@ func (s *Store) evaluateAlarm(ctx context.Context, tx *sql.Tx, region string, a 
 			return a, err
 		}
 		for _, plan := range a.AlarmActions {
-			if err = s.startIncident(ctx, tx, a.AlarmArn, plan); err != nil {
+			if err = s.startIncident(ctx, tx, a.AlarmArn, plan, *performed); err != nil {
 				return a, err
 			}
+			*performed++
 		}
 	}
 	return a, nil
@@ -251,13 +253,14 @@ func (s *Store) evaluateAlarms(ctx context.Context, tx *sql.Tx, region, namespac
 	if err != nil {
 		return err
 	}
+	performed := 0
 	for _, name := range names {
 		a, err := readAlarm(ctx, tx, region, name)
 		if err != nil {
 			return err
 		}
 		if a.Namespace == namespace {
-			if _, err = s.evaluateAlarm(ctx, tx, region, a, now); err != nil {
+			if _, err = s.evaluateAlarm(ctx, tx, region, a, now, &performed); err != nil {
 				return err
 			}
 		}
@@ -353,6 +356,7 @@ func (s *Store) describeAlarms(ctx context.Context, region string, q alarmDescri
 		return nil, "", err
 	}
 	var result []metricAlarm
+	performed := 0
 	for _, name := range names {
 		if q.name != "" && name != q.name || !strings.HasPrefix(name, q.prefix) {
 			continue
@@ -361,7 +365,7 @@ func (s *Store) describeAlarms(ctx context.Context, region string, q alarmDescri
 		if err != nil {
 			return nil, "", err
 		}
-		a, err = s.evaluateAlarm(ctx, tx, region, a, now)
+		a, err = s.evaluateAlarm(ctx, tx, region, a, now, &performed)
 		if err != nil {
 			return nil, "", err
 		}
@@ -407,6 +411,7 @@ func (s *Store) evaluateAllAlarms(ctx context.Context, tx *sql.Tx, now time.Time
 	if len(keys) > 1000 {
 		return errors.New("saved alarm quota exceeded")
 	}
+	performed := 0
 	for _, key := range keys {
 		a, err := readAlarm(ctx, tx, key[0], key[1])
 		if err != nil {
@@ -415,7 +420,7 @@ func (s *Store) evaluateAllAlarms(ctx context.Context, tx *sql.Tx, now time.Time
 		if withActions != (len(a.AlarmActions) > 0) {
 			continue
 		}
-		if _, err = s.evaluateAlarm(ctx, tx, key[0], a, now); err != nil {
+		if _, err = s.evaluateAlarm(ctx, tx, key[0], a, now, &performed); err != nil {
 			return err
 		}
 	}

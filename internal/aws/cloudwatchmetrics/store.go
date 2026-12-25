@@ -20,13 +20,14 @@ type Store struct {
 	alarmKey []byte
 	now      func() time.Time
 	// startIncident performs the action of an alarm that names a response plan.
-	startIncident func(ctx context.Context, tx *sql.Tx, alarmARN, planARN string) error
+	// before counts the actions that the transaction already performed.
+	startIncident func(ctx context.Context, tx *sql.Tx, alarmARN, planARN string, before int) error
 }
 
 // StartIncidentsWith connects the alarm actions to Incident Manager. The alarms
 // that have one are evaluated only now, so that a change of state while the
 // process was down does not lose its action.
-func (s *Store) StartIncidentsWith(start func(ctx context.Context, tx *sql.Tx, alarmARN, planARN string) error) error {
+func (s *Store) StartIncidentsWith(start func(ctx context.Context, tx *sql.Tx, alarmARN, planARN string, before int) error) error {
 	s.startIncident = start
 	return s.EvaluateAlarmActions(context.Background())
 }

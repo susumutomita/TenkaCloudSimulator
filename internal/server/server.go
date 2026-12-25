@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -349,7 +350,9 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		if err == nil {
 			// An alarm that cannot be evaluated must not keep the simulator from
 			// starting. The next request that evaluates it answers the error.
-			_ = metrics.StartIncidentsWith(catalogEngine.StartAlarmIncident)
+			if failure := metrics.StartIncidentsWith(catalogEngine.StartAlarmIncident); failure != nil {
+				slog.Error("CloudWatch alarms were not evaluated at the start", "error", failure)
+			}
 		}
 		if err != nil {
 			_ = lambdas.Close()

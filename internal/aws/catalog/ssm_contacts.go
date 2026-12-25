@@ -537,10 +537,7 @@ func (e *Engine) contactsEngage(tx *sql.Tx, contact row, document map[string]any
 	if err := e.contactsRun(tx, &r, state, now); err != nil {
 		return "", err
 	}
-	if err := insertUnchecked(tx, r); err != nil {
-		return "", err
-	}
-	return r.ARN, withinBudget(tx) // Once for the engagement and all its pages.
+	return r.ARN, insertUnchecked(tx, r)
 }
 
 func contactsDrop(tx *sql.Tx, engagement row) error {
@@ -690,7 +687,7 @@ func contactsStart(q *request) (map[string]any, error) {
 		}
 		q.incidentsSeal(document, "IdempotencyToken")
 		started, err = q.e.contactsEngage(tx, contact, document, q.now())
-		return err
+		return cmp.Or(err, withinBudget(tx)) // Once for the engagement and all its pages.
 	})
 	if err != nil {
 		return nil, err

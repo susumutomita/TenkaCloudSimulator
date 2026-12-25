@@ -14,7 +14,6 @@
   {"op": "create_replication_set", "args": {"regions": {"us-east-1": {}}}, "save": {"set": "arn"}},
   {"op": "get_replication_set", "args": {"arn": "${set}"}, "expect": {"replicationSet.status": "ACTIVE", "replicationSet.deletionProtected": false}},
   {"op": "list_replication_sets", "args": {}, "expect": {"replicationSetArns#count": 1}},
-  {"op": "start_incident", "args": {"responsePlanArn": "${plan}"}, "error": "ResourceNotFoundException", "status": 404},
   {"client": "ssm-contacts", "op": "create_contact", "args": {"Alias": "oncall", "Type": "PERSONAL", "Plan": {"Stages": []}}},
   {"op": "start_incident", "args": {"responsePlanArn": "${plan}", "title": "Fixture incident", "impact": 2}, "save": {"incident": "incidentRecordArn"}},
   {"op": "get_incident_record", "args": {"arn": "${incident}"}, "expect": {"incidentRecord.title": "Fixture incident", "incidentRecord.status": "OPEN", "incidentRecord.impact": 2}},

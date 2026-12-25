@@ -257,6 +257,13 @@ func eventsPutTargets(q *request) (map[string]any, error) {
 		if kind == "bus" && name == busName {
 			return nil, invalid("A rule cannot target the event bus it belongs to.")
 		}
+		if kind == "incident" {
+			// AWS starts the incident with the role of the target. Here the author
+			// must be allowed to start it, so that a rule grants nothing new.
+			if err := q.authorizeAction("ssm-incidents:StartIncident", name); err != nil {
+				return nil, err
+			}
+		}
 		if kind != "sqs" {
 			for _, member := range []string{"Input", "InputPath", "InputTransformer"} {
 				if _, set := target[member]; set {
@@ -548,6 +555,7 @@ type eventsRouter struct {
 	tx       *sql.Tx
 	decide   func(action, resource string) string
 	attempts int
+	starts   *int // incidents that the transaction started or refused; a pipe has several routers
 	at       string
 }
 
@@ -653,7 +661,8 @@ func (r *eventsRouter) deliver(bus, rule row, target eventsTarget, event map[str
 			return "FAILED", "AccessDenied: the caller may not call ssm-incidents:StartIncident on " + arn, nil
 		}
 		incident, err := r.q.e.incidentsStartFor(r.q.ctx, r.tx, arn, incidentsCause{createdBy: "events.amazonaws.com", invokedBy: "events.amazonaws.com",
-			source: "aws.events", trigger: rule.ARN, dedupe: rule.ARN, related: incidentsInvolved(event)})
+			source: "aws.events", trigger: rule.ARN, dedupe: rule.ARN, related: incidentsInvolved(event), before: *r.starts})
+		*r.starts++
 		var refused *EventDeliveryFailure
 		if errors.As(err, &refused) {
 			return "FAILED", refused.Reason, nil
@@ -716,7 +725,7 @@ func eventsPutEvents(q *request) (map[string]any, error) {
 	results := make([]any, len(entries))
 	failed := int64(0)
 	err = q.commit(func(tx *sql.Tx) error {
-		router := &eventsRouter{q: q, tx: tx, decide: decide, at: now.Format(time.RFC3339Nano)}
+		router := &eventsRouter{q: q, tx: tx, decide: decide, starts: new(int), at: now.Format(time.RFC3339Nano)}
 		failed = 0
 		for i, item := range entries {
 			entry, _ := item.(map[string]any)

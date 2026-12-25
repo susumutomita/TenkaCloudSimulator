@@ -28,7 +28,11 @@ const (
 	// incidentsMaxNotices is the simulator's own limit of kept SNS attempts per
 	// incident, and of kept alarm actions.
 	incidentsMaxNotices = 100
-	incidentsAlarmKind  = "alarmAction"
+	// incidentsMaxStarts is the simulator's own limit of starts by a service in
+	// one transaction, which every other request waits for: one PutEvents may
+	// match hundreds of rules, and one PutMetricData may change 100 alarms.
+	incidentsMaxStarts = 50
+	incidentsAlarmKind = "alarmAction"
 )
 
 var incidentsPlanName = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,200}$`)
@@ -39,6 +43,7 @@ type incidentsCause struct {
 	invokedBy, trigger string // the AWS service, and the ARN of the alarm or rule
 	dedupe             string // used within the response plan when it names no string
 	related            []map[string]any
+	before             int // the starts that the same transaction already made
 	// engaged holds the contacts that the caller may engage. A service that
 	// starts an incident engages through the service-linked role of Incident
 	// Manager, which may engage every contact; it leaves engaged nil.
@@ -106,16 +111,18 @@ func (q *request) incidentsOpen(tx *sql.Tx, planARN string, cause incidentsCause
 	if set == nil {
 		return "", &fault{kind: "notfound", message: "Incident Manager needs a replication set; create one with CreateReplicationSet first."}
 	}
-	all, err := listKind(tx, incidentsService, incidentsRecordKind)
-	if err != nil {
-		return "", err
-	}
-	replay, err := q.incidentsReplay(all, "clientToken")
-	if err != nil {
-		return "", err
-	}
-	if replay != nil {
-		return replay.ARN, nil
+	if token := dataText(q.input["clientToken"]); token != "" {
+		same, err := q.incidentsHaving(tx, incidentsToken, token)
+		if err != nil {
+			return "", err
+		}
+		replay, err := q.incidentsReplay(same, "clientToken")
+		if err != nil {
+			return "", err
+		}
+		if replay != nil {
+			return replay.ARN, nil
+		}
 	}
 	template, _ := plan.Document["incidentTemplate"].(map[string]any)
 	id := newID("uuid", "")
@@ -126,8 +133,12 @@ func (q *request) incidentsOpen(tx *sql.Tx, planARN string, cause incidentsCause
 	}
 	if dedupe != "" {
 		// An open incident with the same string absorbs the newer one.
-		for _, r := range all {
-			if r.Document["status"] == "OPEN" && r.Document["dedupeString"] == dedupe && (shared || r.Document[incidentsPlanARN] == plan.ARN) {
+		same, err := q.incidentsHaving(tx, "dedupeString", dedupe)
+		if err != nil {
+			return "", err
+		}
+		for _, r := range same {
+			if r.Document["status"] == "OPEN" && (shared || r.Document[incidentsPlanARN] == plan.ARN) {
 				return r.ARN, nil
 			}
 		}
@@ -186,7 +197,17 @@ func (q *request) incidentsOpen(tx *sql.Tx, planARN string, cause incidentsCause
 	if err := q.incidentsEngage(tx, plan, incident, cause); err != nil {
 		return "", err
 	}
+	if err := withinBudget(tx); err != nil { // Once for the incident and its engagements.
+		return "", err
+	}
 	return arn, q.incidentsNotify(tx, incident, "Incident started")
+}
+
+// incidentsHaving lists the incident records whose document has the value in a
+// member. SQLite compares them, so that each of many starts in one transaction
+// does not decode every record.
+func (q *request) incidentsHaving(tx *sql.Tx, member, value string) ([]row, error) {
+	return listWhere(tx, "service=? AND region=? AND kind=? AND json_extract(document,'$."+member+"')=?", incidentsService, q.region, incidentsRecordKind, value)
 }
 
 // incidentsEngage starts an engagement of every contact and escalation plan of
@@ -360,6 +381,9 @@ func (e *Engine) incidentsPlanTarget(arn string) bool {
 // transaction. What Incident Manager refuses is an *EventDeliveryFailure and
 // leaves nothing behind.
 func (e *Engine) incidentsStartFor(ctx context.Context, tx *sql.Tx, plan string, cause incidentsCause) (string, error) {
+	if cause.before >= incidentsMaxStarts {
+		return "", &EventDeliveryFailure{Reason: fmt.Sprintf("The simulator makes at most %d starts of incidents for one request; this one was not made.", incidentsMaxStarts)}
+	}
 	q := &request{e: e, region: globalScope, principal: cause.createdBy, ctx: ctx}
 	arn := ""
 	reason, err := incidentsAttempt(ctx, tx, func() (err error) {
@@ -377,10 +401,11 @@ func (e *Engine) incidentsStartFor(ctx context.Context, tx *sql.Tx, plan string,
 func incidentsInvolved(event map[string]any) []map[string]any {
 	resources, _ := event["resources"].([]any)
 	var out []map[string]any
-	for _, arn := range resources {
-		item := map[string]any{"identifier": map[string]any{"type": "INVOLVED_RESOURCE", "value": map[string]any{"arn": arn}}}
-		if len(out) < incidentsMaxRelatedItems && !slices.ContainsFunc(out, func(held map[string]any) bool { return incidentsSameItem(held, item) }) {
-			out = append(out, item)
+	seen := map[string]bool{}
+	for _, resource := range resources {
+		if arn := dataText(resource); len(out) < incidentsMaxRelatedItems && !seen[arn] {
+			seen[arn] = true
+			out = append(out, map[string]any{"identifier": map[string]any{"type": "INVOLVED_RESOURCE", "value": map[string]any{"arn": arn}}})
 		}
 	}
 	return out
@@ -389,9 +414,10 @@ func incidentsInvolved(event map[string]any) []map[string]any {
 // StartAlarmIncident performs the action of a CloudWatch alarm that went into
 // the ALARM state, in the transaction of that change. A refused action does not
 // undo the change: the attempt is kept with its reason for the team operator.
-func (e *Engine) StartAlarmIncident(ctx context.Context, tx *sql.Tx, alarmARN, planARN string) error {
+// before counts the actions that the transaction already performed.
+func (e *Engine) StartAlarmIncident(ctx context.Context, tx *sql.Tx, alarmARN, planARN string, before int) error {
 	const cloudWatch = "cloudwatch.amazonaws.com"
-	incident, err := e.incidentsStartFor(ctx, tx, planARN, incidentsCause{createdBy: cloudWatch, invokedBy: cloudWatch, source: "aws.cloudwatch", trigger: alarmARN, dedupe: alarmARN})
+	incident, err := e.incidentsStartFor(ctx, tx, planARN, incidentsCause{createdBy: cloudWatch, invokedBy: cloudWatch, source: "aws.cloudwatch", trigger: alarmARN, dedupe: alarmARN, before: before})
 	var refused *EventDeliveryFailure
 	if err != nil && !errors.As(err, &refused) {
 		return err
