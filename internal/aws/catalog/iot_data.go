@@ -35,6 +35,9 @@ type iotMessage struct {
 	payload []byte
 	qos     byte
 	retain  bool
+	client  string // of the MQTT connection, if any
+	rule    string // the one rule it is sent to, past the message broker
+	hops    int    // republish actions it went through
 }
 
 // iotTopicText checks what topic names and topic filters have in common.
@@ -45,7 +48,7 @@ func iotTopicText(text string) error {
 	case strings.Count(text, "/") > iotMaxTopicSlashes:
 		return iotRequest("A topic holds at most %d forward slashes.", iotMaxTopicSlashes)
 	case strings.HasPrefix(text, "$"):
-		return iotRequest("Topics that begin with $ are reserved; the simulator serves no shadow, job, rule, event or shared subscription topic.")
+		return iotRequest("Topics that begin with $ are reserved; the simulator serves only messages to $aws/rules/<rule name> that are not retained, and no shadow, job, event or shared subscription topic.")
 	}
 	return nil
 }
@@ -83,15 +86,28 @@ func iotTopicMatches(filter, topic string) bool {
 	return len(levels) == len(names)
 }
 
+// iotIngest resolves the reserved topic $aws/rules/<rule>/<topic>, whose first
+// three levels no limit and no rule sees (Basic Ingest).
+func iotIngest(m iotMessage) iotMessage {
+	if rest, ok := strings.CutPrefix(m.topic, iotBasicIngest); ok && !m.retain {
+		if rule, topic, _ := strings.Cut(rest, "/"); iotRuleName.MatchString(rule) {
+			m.rule, m.topic = rule, topic
+		}
+	}
+	return m
+}
+
 // iotMayPublish checks a message and the caller's permission to publish it.
 func (q *request) iotMayPublish(m iotMessage) error {
-	if err := iotTopicName(m.topic); err != nil {
-		return err
+	topic := q.iotNamedARN("topic", m.topic)
+	if m = iotIngest(m); m.rule == "" || m.topic != "" {
+		if err := iotTopicName(m.topic); err != nil {
+			return err
+		}
 	}
 	if len(m.payload) > iotMaxPayload {
 		return iotRequest("A message payload holds at most 128 KB.")
 	}
-	topic := q.iotNamedARN("topic", m.topic)
 	if err := q.authorizeAction("iot:Publish", topic); err != nil {
 		return err
 	}
@@ -103,7 +119,8 @@ func (q *request) iotMayPublish(m iotMessage) error {
 
 // iotPublish is the one way a message enters the simulator, from the Publish
 // operation, an MQTT client or a Will: it is authorized, kept when it is
-// retained, and handed to every subscriber of the Region.
+// retained, and handed to the rules it triggers and every subscriber of the
+// Region.
 func (q *request) iotPublish(m iotMessage) error {
 	broker := &q.e.mqtt
 	if m.retain {
@@ -119,12 +136,27 @@ func (q *request) iotPublish(m iotMessage) error {
 	if err := q.iotMayPublish(m); err != nil {
 		return err
 	}
-	if m.retain {
-		if err := q.commit(func(tx *sql.Tx) error { return q.iotRetain(tx, m) }); err != nil {
+	m = iotIngest(m)
+	rules, err := iotTriggered(q.e.store.db, q.region, m)
+	if err != nil {
+		return err
+	}
+	if m.retain || m.rule != "" || len(rules) > 0 {
+		if err := q.commit(func(tx *sql.Tx) error {
+			if m.retain {
+				if err := q.iotRetain(tx, m); err != nil {
+					return err
+				}
+			}
+			_, err := q.e.iotTrigger(tx, q.region, m)
+			return err
+		}); err != nil {
 			return err
 		}
 	}
-	broker.deliver(q.region, m)
+	if m.rule == "" {
+		broker.deliver(q.region, m)
+	}
 	return nil
 }
 
@@ -232,10 +264,10 @@ var iotData = &Service{
 		{Name: "ListRetainedMessages", Kind: Native, Handle: iotListRetainedMessages},
 	},
 	Bounds: []string{
-		"Publish hands a message to every MQTT client of the Region whose topic filter matches and returns without waiting for them. It is authorized as iot:Publish on the topic ARN, and with retain also as iot:RetainPublish. A payload holds at most 128 KB, a topic 256 bytes of UTF-8 and 7 forward slashes (documented quotas). Topics that begin with $ are refused, because the simulator serves no device shadow, no job, event or shared subscription topic and no rules engine (Basic Ingest). The MQTT 5 members (contentType, correlationData, messageExpiry, payloadFormatIndicator, responseTopic, userProperties) answer InvalidRequestException.",
+		"Publish hands a message to every MQTT client and AWS IoT rule of the Region whose topic filter matches and returns without waiting for them. It is authorized as iot:Publish on the topic ARN, and with retain also as iot:RetainPublish. A payload holds at most 128 KB, a topic 256 bytes of UTF-8 and 7 forward slashes (documented quotas). Topics that begin with $ are refused, because the simulator serves no device shadow and no job, event or shared subscription topic, except $aws/rules/<rule>/<topic> (Basic Ingest), which runs that rule only, reaches no subscriber, cannot be retained or subscribed to and is authorized as iot:Publish on the whole topic; a rule that does not exist or is disabled leaves only a record (documented). The MQTT 5 members (contentType, correlationData, messageExpiry, payloadFormatIndicator, responseTopic, userProperties) answer InvalidRequestException.",
 		"One retained message is kept per topic, in the team's database: a later one replaces it and an empty one deletes it (documented). A Region keeps at most 1000 of them and the team 32 MiB of payloads (simulator choices, not the AWS quota); beyond them a retained message answers ThrottlingException and is not delivered. ListRetainedMessages lists topics in the order they were first retained, 25 per page when maxResults is absent (simulator choices), authorized as iot:ListRetainedMessages on *; GetRetainedMessage is authorized as iot:GetRetainedMessage on the topic ARN.",
 		"MQTT 3.1.1 is served over WebSocket at /mqtt of the simulator's own address, for a URL presigned with Signature Version 4 for the service iotdevicegateway. The signature of an STS session of the simulator (or of the operator) is verified, with the session token appended after signing as AWS documents; other TCSIM access keys are dummies and need the local access token. iot:Connect is checked on the client ARN, iot:Publish and iot:RetainPublish on the topic ARN, iot:Subscribe on the topic filter ARN, and iot:Receive on the topic ARN at every delivery. A denied connection answers CONNACK 5 and a denied subscription SUBACK 0x80; a denied or invalid message closes the connection with a WebSocket status that names the reason. The first packet or delivery after the credentials expired ends the connection.",
 		"QoS 0 and 1 are served, QoS 2 is refused. The documented quotas apply: client IDs of 128 bytes, 8 filters per SUBSCRIBE, 50 subscriptions per connection, 100 unacknowledged QoS 1 messages, a keep-alive of 30 to 1200 seconds and 24 hours per WebSocket connection; a second connection with a client ID ends the first. The team has at most 100 connections, of which 25 per identity may wait for their CONNECT, and 100 messages or 1 MiB wait for a subscriber that reads slowly (simulator choices): beyond them it misses QoS 0 messages and a QoS 1 message ends its connection, and no other client waits. A retained message is sent for a filter that equals its topic, not for a wildcard (documented). A Will is published when a connection ends without DISCONNECT, except when the simulator stops or the credentials are no longer valid; a client that takes over a client ID is connected only after that Will.",
-		"Connections, subscriptions and undelivered messages live in memory and end with the process. Not served: TLS client certificates (X.509) and MQTT on another port, custom authorizers, Amazon Cognito identities, MQTT 5, persistent sessions (a connection must ask for a clean session), redelivery of unacknowledged messages, lifecycle events and DeleteConnection. The rules engine and device shadows do not exist; their operations and the other iot-data operations return UnknownOperationException with HTTP 501. AWS IoT policies and certificates never authorize a connection, only IAM policies do.",
+		"Connections, subscriptions and undelivered messages live in memory and end with the process. Not served: TLS client certificates (X.509) and MQTT on another port, custom authorizers, Amazon Cognito identities, MQTT 5, persistent sessions (a connection must ask for a clean session), redelivery of unacknowledged messages, lifecycle events and DeleteConnection. Device shadows do not exist; their operations and the other iot-data operations return UnknownOperationException with HTTP 501. AWS IoT policies and certificates never authorize a connection, only IAM policies do.",
 	},
 }

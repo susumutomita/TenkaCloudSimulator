@@ -164,6 +164,10 @@ type Op struct {
 	// resource (for example DatabaseInput); they are stored like top-level
 	// members.
 	From string
+	// Replaces lists the optional Fields that an update removes when the request
+	// leaves them out, because the official operation replaces the resource. The
+	// descriptor says so, and the console then sends every value that it shows.
+	Replaces []string
 	// Accept lists input members whose official effect is already implied by
 	// the bounded model (for example force on a resource without children).
 	Accept []string
