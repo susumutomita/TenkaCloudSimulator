@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"regexp"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -34,5 +36,23 @@ func TestSelectionMatchesReviewedSpecifications(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("selection.json is stale; run CATALOG_WRITE_SELECTION=1 go test ./internal/aws/catalog -run TestSelection and tools/awsmodels/extract.py")
+	}
+}
+
+// Only the models in the table of the extractor come from the newer botocore.
+func TestModelVersionsFollowTheExtractor(t *testing.T) {
+	source, err := os.ReadFile("../../../tools/awsmodels/extract.py")
+	table := regexp.MustCompile(`(?s)\nPINNED = '([^']+)'.*\nNEWER = dict\.fromkeys\(\((.+?)\), '([^']+)'\)`).FindStringSubmatch(string(source))
+	if err != nil || table == nil {
+		t.Fatal("no table of versions", err)
+	}
+	for _, name := range embeddedModels() {
+		want := table[1]
+		if strings.Contains(table[2], "'"+name+"'") {
+			want = table[3]
+		}
+		if model, err := loadModel(name); err != nil || model.Source.Version != want {
+			t.Fatalf("%s is not from botocore %s: %v", name, want, err)
+		}
 	}
 }
