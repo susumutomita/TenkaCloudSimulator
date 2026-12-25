@@ -128,24 +128,24 @@ func (r *reader) scalar(token json.Token, s Shape, at *place) error {
 	if token == nil { // null
 		return nil
 	}
-	text, written := "", ""
+	text, quote := "", int64(0) // quote is 1 when the number is written as a text
 	switch given := token.(type) {
 	case json.Number:
-		text, written = string(given), string(given)
+		text = string(given)
 	case string:
-		text, written = given, `"`+given+`"`
+		text, quote = given, 1
 	}
 	to := r.InputOffset()
-	from := to - int64(len(written))
+	from := to - int64(len(text)) - 2*quote
 	isInteger := s[""] == nil
 	plain, ok := digits(text, isInteger)
-	if !ok || string(r.raw[from:to]) != written { // or a text with escapes
+	if !ok || quote == 1 && r.raw[from] != '"' { // or a text with escapes, which is longer
 		if isInteger {
 			return Refusal(at.String() + " must be a 64-bit integer.")
 		}
 		return Refusal(at.String() + " must be a number.")
 	}
-	if plain != written {
+	if quote == 1 || plain != text {
 		r.numbers = append(r.numbers, number{from, to, plain})
 	}
 	return nil
