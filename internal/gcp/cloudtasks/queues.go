@@ -115,15 +115,16 @@ func scanQueue(scan func(...any) error) (*queue, error) {
 		return nil, err
 	}
 	if err := json.Unmarshal([]byte(spec), &q.spec); err != nil || q.spec.RetryConfig.MinBackoff == nil || q.spec.RetryConfig.MaxBackoff == nil || q.spec.RateLimits.MaxDispatchesPerSecond <= 0 {
-		return nil, damaged(q.location + "/" + q.id)
+		return nil, damaged("queue " + q.location + "/" + q.id)
 	}
 	return q, nil
 }
 
-// damaged is a stored queue that cannot be read. It still can be deleted.
+// damaged is a stored queue or task that cannot be read. The queue still can
+// be deleted, which deletes its tasks.
 type damaged string
 
-func (d damaged) Error() string { return "the stored queue " + string(d) + " is damaged" }
+func (d damaged) Error() string { return "the stored " + string(d) + " is damaged" }
 
 func (e *Engine) loadQueue(tx *sql.Tx, location, id string) (*queue, error) {
 	q, err := scanQueue(tx.QueryRow(queueColumns+"project=? AND location=? AND id=?", e.config.Project, location, id).Scan)

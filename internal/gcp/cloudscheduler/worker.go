@@ -80,16 +80,21 @@ func (e *Engine) pause(ctx context.Context, wake <-chan struct{}, wait time.Dura
 }
 
 // resume skips the times that passed while the simulator was stopped. An
-// execution that the stop interrupted goes on.
+// execution that the stop interrupted, or that a caller asked for, goes on.
 func (e *Engine) resume(ctx context.Context) error {
 	now := e.config.Now()
 	return e.transact(ctx, func(tx *sql.Tx) error {
-		missed, err := e.readJobs(tx, true, "project=? AND started=0 AND forced=0 AND due<?", e.config.Project, now.UnixMilli())
+		missed, err := e.readJobs(tx, true, "project=? AND next<?", e.config.Project, now.UnixMilli())
 		if err != nil {
 			return err
 		}
 		for _, j := range missed {
-			j.plan(now)
+			if j.started == 0 && !j.forced {
+				j.plan(now)
+			} else {
+				next, _ := j.cron.next(now)
+				j.next = next.UnixMilli()
+			}
 			if err := j.save(tx); err != nil {
 				return err
 			}

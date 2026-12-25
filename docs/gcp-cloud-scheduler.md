@@ -36,7 +36,7 @@ The [schedule](https://docs.cloud.google.com/scheduler/docs/configuring/cron-job
 - Two runs of a job never overlap. The retries of a run end before the next time of the schedule. Google Cloud can skip that next time instead.
 - `run` starts the job now, also one that is paused, with its retries, and leaves the schedule as it is. The header has the time of the request.
 - `pause` needs a job that is `ENABLED` and `resume` one that is `PAUSED`. A paused job has no `scheduleTime`. Neither `resume` nor a change of a job catches up on times that passed.
-- With `--state`, jobs stay after a restart. Times that passed while the simulator was stopped are skipped. A run that the stop interrupted is tried again, also one of a paused job, so a target can receive it more than once.
+- With `--state`, jobs stay after a restart. Times that passed while the simulator was stopped are skipped. A run that the stop interrupted goes on with its retries, also one of a paused job, so a target can receive it more than once.
 
 The simulator sends the requests to App Engine one at a time, and the messages to Pub/Sub one at a time beside them. A request to App Engine uses the sandbox place that the simulator keeps for work that no client waits for. It can wait there for [Batch](gcp-batch.md) and other such work.
 

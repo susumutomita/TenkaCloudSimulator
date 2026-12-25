@@ -91,9 +91,11 @@ func scanTask(scan func(...any) error) (*task, error) {
 	if err := scan(&t.seq, &t.id, &t.created, &t.due, &t.first, &t.dispatches, &t.responses, &t.previous, &last, &spec, &body); err != nil {
 		return nil, err
 	}
-	err := errors.Join(json.Unmarshal([]byte(last), &t.last), json.Unmarshal([]byte(spec), &t.spec))
+	if errors.Join(json.Unmarshal([]byte(last), &t.last), json.Unmarshal([]byte(spec), &t.spec)) != nil {
+		return nil, damaged("task " + t.id)
+	}
 	t.spec.Request.Body = body
-	return t, err
+	return t, nil
 }
 
 func loadTask(tx *sql.Tx, q *queue, id string) (*task, error) {

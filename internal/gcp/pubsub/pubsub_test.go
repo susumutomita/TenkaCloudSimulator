@@ -184,7 +184,23 @@ func TestOrderingKeys(t *testing.T) {
 	c.answer(200, "ordered", "acknowledge", "", got[2], got[1])
 	c.answer(200, "ordered", "acknowledge", "", got[0])
 	c.now = c.now.Add(time.Hour)
-	c.pull("ordered", "x")
+	c.answer(200, "ordered", "acknowledge", "", c.pull("ordered", "x")...)
+	// Several deadlines that end at once bring back what follows the first of them.
+	c.publish("news", "k", "4", "5", "6")
+	c.publish("news", "l", "7", "8")
+	c.answer(200, "ordered", "acknowledge", "", c.pull("ordered", "4", "5", "6", "7", "8")[1])
+	c.now = c.now.Add(time.Minute)
+	c.answer(200, "ordered", "acknowledge", "", c.pull("ordered", "4", "5", "6", "7", "8")...)
+	// An acknowledgment does not wait for a message that is gone.
+	c.call(200, "PATCH", "subscriptions/ordered", `{"subscription":{"messageRetentionDuration":"600s","ackDeadlineSeconds":600},"updateMask":"messageRetentionDuration,ackDeadlineSeconds"}`)
+	c.publish("news", "k", "old")
+	c.now = c.now.Add(300 * time.Second)
+	c.publish("news", "k", "newer")
+	c.answer(200, "ordered", "acknowledge", "", c.pull("ordered", "old", "newer")[1])
+	c.publish("news", "k", "last")
+	c.pull("ordered")
+	c.now = c.now.Add(400 * time.Second)
+	c.pull("ordered", "last")
 }
 
 // A message that fails as often as the policy allows moves to the dead-letter

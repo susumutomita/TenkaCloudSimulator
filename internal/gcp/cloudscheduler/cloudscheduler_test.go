@@ -178,10 +178,13 @@ func TestJobRunsOnScheduleAndRetries(t *testing.T) {
 	if taken, _, err := c.e.take(c.Context(), toAppEngine); err != nil || taken == nil {
 		t.Fatal(taken, err)
 	}
+	c.now = c.now.Add(time.Hour)
 	if err := c.e.resume(c.Context()); err != nil {
 		t.Fatal(err)
 	}
-	c.at("04:55:00", 200, "GET /tick#x one 2026-01-02T04:40:00Z", "GET /tick#x one 2026-01-02T04:50:00Z")
+	c.at("05:45:00", 500, "GET /tick#x one 2026-01-02T04:40:00Z")
+	c.at("05:47:00", 200, "GET /tick#x one 2026-01-02T04:40:00Z") // The retries go on as well.
+	c.shows("scheduleTime", `"2026-01-02T05:50:00Z"`)
 }
 
 // The loops follow the clock without a request, and end with their context.

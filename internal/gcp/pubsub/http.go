@@ -85,6 +85,7 @@ CREATE TABLE IF NOT EXISTS gcp_pubsub_messages(
  ordering TEXT NOT NULL, attributes TEXT NOT NULL, data BLOB NOT NULL);
 CREATE INDEX IF NOT EXISTS gcp_pubsub_messages_topic ON gcp_pubsub_messages(topic, published, bytes);
 CREATE INDEX IF NOT EXISTS gcp_pubsub_messages_project ON gcp_pubsub_messages(project, topic, bytes);
+CREATE INDEX IF NOT EXISTS gcp_pubsub_messages_ordering ON gcp_pubsub_messages(topic, ordering);
 CREATE TABLE IF NOT EXISTS gcp_pubsub_deliveries(
  subscription INTEGER NOT NULL REFERENCES gcp_pubsub_subscriptions(seq) ON DELETE CASCADE,
  message INTEGER NOT NULL REFERENCES gcp_pubsub_messages(seq) ON DELETE CASCADE,

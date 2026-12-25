@@ -107,7 +107,14 @@ func (e *Engine) take(ctx context.Context) (q *queue, t *task, wait time.Duratio
 		if _, err := tx.Exec("UPDATE gcp_cloudtasks_queues SET tokens=?, refilled=?, served=(SELECT max(served)+1 FROM gcp_cloudtasks_queues) WHERE seq=?", q.tokens, q.refilled, q.seq); err != nil {
 			return err
 		}
-		if t, err = scanTask(tx.QueryRow(taskColumns+"t.seq=?", chosen.seq).Scan); err != nil {
+		t, err = scanTask(tx.QueryRow(taskColumns+"t.seq=?", chosen.seq).Scan)
+		if errors.As(err, new(damaged)) {
+			// It keeps its place until its age ends it, and holds back no other.
+			slog.Error("Cloud Tasks leaves out a task", "error", err)
+			q, t, wait = nil, nil, 0
+			_, err = tx.Exec("UPDATE gcp_cloudtasks_tasks SET forced=0, due=created+? WHERE seq=?", maxAge.Milliseconds(), chosen.seq)
+		}
+		if err != nil || t == nil {
 			return err
 		}
 		if t.dispatches++; t.first == 0 {

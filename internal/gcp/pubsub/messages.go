@@ -231,7 +231,15 @@ func (e *Engine) trim(tx *sql.Tx, where string, value any, now time.Time) error 
 			return err
 		}
 		for _, s := range holders {
-			if _, err := tx.Exec("DELETE FROM gcp_pubsub_deliveries WHERE subscription=? AND message IN (SELECT seq FROM gcp_pubsub_messages WHERE topic=? AND published<?)", s.seq, seq, s.horizon(now)); err != nil {
+			gone, err := tx.Exec("DELETE FROM gcp_pubsub_deliveries WHERE subscription=? AND message IN (SELECT seq FROM gcp_pubsub_messages WHERE topic=? AND published<?)", s.seq, seq, s.horizon(now))
+			if err != nil {
+				return err
+			}
+			// An acknowledgment may have waited for that of a message that is gone.
+			if n, err := gone.RowsAffected(); err != nil || n == 0 {
+				continue
+			}
+			if err := e.advance(tx, s); err != nil {
 				return err
 			}
 		}
@@ -356,7 +364,7 @@ type failure struct{ message, at int64 }
 // holds the topics that had no room in this transaction.
 func (e *Engine) fail(tx *sql.Tx, s *subscription, failures []failure, full map[int64]bool, now time.Time) (forwarded bool, err error) {
 	slices.SortFunc(failures, func(a, b failure) int { return cmp.Compare(b.message, a.message) })
-	dead := []int64{}
+	dead, oldest := []int64{}, map[string]int64{} // by ordering key
 	for _, f := range failures {
 		var count int
 		var ordering string
@@ -372,15 +380,18 @@ func (e *Engine) fail(tx *sql.Tx, s *subscription, failures []failure, full map[
 			return false, err
 		}
 		if s.spec.EnableMessageOrdering && ordering != "" {
-			// What follows the message under its key is delivered again after it, even
-			// what was acknowledged meanwhile.
-			if _, err := tx.Exec(`UPDATE gcp_pubsub_deliveries SET state='ready', due=0, lease='' WHERE subscription=? AND message>? AND state IN ('leased','held')
- AND message IN (SELECT seq FROM gcp_pubsub_messages WHERE topic=? AND ordering=?)`, s.seq, f.message, s.topic, ordering); err != nil {
-				return false, err
-			}
+			oldest[ordering] = f.message // The failures come from the newest message to the oldest.
 		}
 		if p := s.spec.DeadLetterPolicy; p != nil && count >= p.MaxDeliveryAttempts {
 			dead = append(dead, f.message)
+		}
+	}
+	for ordering, first := range oldest {
+		// What follows the message under its key is delivered again after it, even
+		// what was acknowledged meanwhile.
+		if _, err := tx.Exec(`UPDATE gcp_pubsub_deliveries SET state='ready', due=0, lease='' WHERE subscription=? AND message>? AND state IN ('leased','held')
+ AND message IN (SELECT seq FROM gcp_pubsub_messages WHERE topic=? AND ordering=?)`, s.seq, first, s.topic, ordering); err != nil {
+			return false, err
 		}
 	}
 	if len(dead) == 0 {

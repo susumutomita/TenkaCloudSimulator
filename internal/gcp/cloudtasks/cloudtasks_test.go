@@ -236,6 +236,16 @@ func TestDamagedAndSlowQueues(t *testing.T) {
 	c.send(0, 200)
 	c.now = c.now.Add(time.Hour)
 	c.idle()
+	// A task that cannot be read is left out as well.
+	if _, err := c.e.db.Exec("UPDATE gcp_cloudtasks_tasks SET spec='' WHERE queue=(SELECT seq FROM gcp_cloudtasks_queues WHERE id='jobs')"); err != nil {
+		t.Fatal(err)
+	}
+	c.call(200, "PATCH", jobs, `{"rateLimits":{"maxDispatchesPerSecond":5}}`)
+	c.call(200, "POST", jobs+"/tasks", `{"task":{"appEngineHttpRequest":{}}}`)
+	c.now = c.now.Add(time.Second)
+	c.idle()
+	c.send(0, 200)
+	c.idle()
 	c.call(200, "DELETE", "us-central1/queues/bad", "")
 	c.call(404, "DELETE", "us-central1/queues/bad", "")
 }
