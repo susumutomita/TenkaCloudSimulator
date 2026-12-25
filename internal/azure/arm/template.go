@@ -41,6 +41,10 @@ const (
 // any resource is deployed.
 var errDeferred = errors.New("the expression is evaluated during the deployment")
 
+// errPending reports that a body needs a resource that an earlier step of the
+// rehearsed deployment has yet to write.
+var errPending = errors.New("the expression is evaluated in a later round")
+
 // deferred stands for such an expression in an evaluated value.
 type deferred struct {
 	text string
@@ -137,11 +141,12 @@ type deployment struct {
 	results    map[string]any // the outputs as responses show them
 	parsed     map[string]*expression.Node
 
-	open      []*deferred    // every deferred expression so far
-	secret    bool           // a secure parameter was read
-	running   bool           // reference() reads resources
-	seen      map[string]row // resources that reference() read for this body
-	rehearsed map[string]row // resources that a rehearsal wrote
+	open      []*deferred     // every deferred expression so far
+	secret    bool            // a secure parameter was read
+	running   bool            // reference() reads resources
+	seen      map[string]row  // resources that reference() read for this body
+	rehearsed map[string]row  // resources that a rehearsal wrote before this body
+	pending   map[string]bool // those that it has yet to write before this body
 }
 
 type variable struct {
@@ -988,7 +993,7 @@ func (d *deployment) accepted(p *planned) error {
 		}
 	}
 	for i, rt := len(p.names)-1, p.bound.rt; i >= 0 && rt != nil; i, rt = i-1, rt.parent {
-		valid = valid && (rt.spec.NamePattern == nil || rt.spec.NamePattern.MatchString(p.names[i]))
+		valid = valid && rt.spec.admits(p.names[i]) == nil
 	}
 	if !valid {
 		return d.refused(fail(400, "InvalidResourceName", "The resource name '%s' is not valid for the type '%s'.", sourceText(member(p.source, "name")), p.bound.rt.full))

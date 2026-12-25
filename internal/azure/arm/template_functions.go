@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -25,7 +26,12 @@ func (d *deployment) function(name string, at *site) *expression.Function {
 	case "copyindex":
 		return call(0, 2, func(args []any) (any, error) { return copyIndex(args, at) })
 	case "deployment":
-		return call(0, 0, func([]any) (any, error) { return d.self(), d.budget.Step(len(d.parameters)) })
+		return call(0, 0, func([]any) (any, error) {
+			if err := d.budget.Step(len(d.parameters)); err != nil {
+				return nil, err
+			}
+			return d.self(), nil
+		})
 	case "environment":
 		return call(0, 0, func([]any) (any, error) { return publicCloud, nil })
 	case "subscription":
@@ -38,18 +44,18 @@ func (d *deployment) function(name string, at *site) *expression.Function {
 		return call(2, -1, func(args []any) (any, error) { return d.resourceID(args) })
 	case "subscriptionresourceid":
 		return call(2, -1, func(args []any) (any, error) {
-			scope := d.q.subscriptionKey()
+			scope := []string{d.q.subscriptionKey()}
 			if first, _ := args[0].(string); !strings.Contains(first, "/") {
-				scope, args = "/subscriptions/"+first, args[1:]
+				scope, args = []string{"/subscriptions", first}, args[1:]
 			}
-			return joinID(scope, args)
+			return d.joinID(args, scope...)
 		})
 	case "tenantresourceid":
-		return call(2, -1, func(args []any) (any, error) { return joinID("", args) })
+		return call(2, -1, func(args []any) (any, error) { return d.joinID(args, "") })
 	case "extensionresourceid":
 		return call(3, -1, func(args []any) (any, error) {
 			scope, _ := args[0].(string)
-			return joinID(strings.TrimSuffix(scope, "/"), args[1:])
+			return d.joinID(args[1:], strings.TrimSuffix(scope, "/"))
 		})
 	case "reference":
 		return call(1, 3, func(args []any) (any, error) { return d.reference(args, at) })
@@ -201,30 +207,37 @@ func (d *deployment) self() map[string]any {
 	return map[string]any{"name": d.name, "properties": map[string]any{"template": d.public, "templateHash": d.hash, "parameters": parameters, "mode": d.mode, "provisioningState": "Accepted"}}
 }
 
-// joinID appends "/providers/<type>/<name>..." with the names interleaved.
-func joinID(scope string, args []any) (any, error) {
-	kind, err := argument(args[0], "resource type")
-	if err != nil {
-		return nil, err
-	}
-	parts := strings.Split(kind, "/")
-	if len(parts) != len(args) || len(parts) < 2 {
-		return nil, expression.Errorf("Unable to evaluate template language function 'resourceId': the type requires '%d' resource name argument(s). Please see https://aka.ms/arm-functions-resource#resourceid for usage details.", max(len(parts)-1, 1))
-	}
-	id := scope + "/providers/" + parts[0]
-	for i, part := range parts[1:] {
-		name, err := argument(args[i+1], "resource name")
-		if err != nil {
+// joinID appends "/providers/<type>/<name>..." to the scope with the names
+// interleaved. It pays for the text before it builds any of it.
+func (d *deployment) joinID(args []any, scope ...string) (any, error) {
+	texts, size := make([]string, len(args)), 0
+	for i, what := 0, "resource type"; i < len(args); i, what = i+1, "resource name" {
+		var err error
+		if texts[i], err = argument(args[i], what); err != nil {
 			return nil, err
 		}
-		id += "/" + part + "/" + name
+		size += len(texts[i])
 	}
-	return id, nil
+	for _, part := range scope {
+		size += len(part)
+	}
+	if err := d.budget.Grow(size); err != nil {
+		return nil, err
+	}
+	if names := strings.Count(texts[0], "/"); names != len(args)-1 || names == 0 {
+		return nil, expression.Errorf("Unable to evaluate template language function 'resourceId': the type requires '%d' resource name argument(s). Please see https://aka.ms/arm-functions-resource#resourceid for usage details.", max(names, 1))
+	}
+	parts := strings.Split(texts[0], "/")
+	id := append(slices.Clone(scope), "providers", parts[0])
+	for i, part := range parts[1:] {
+		id = append(id, part, texts[i+1])
+	}
+	return strings.Join(id, "/"), nil
 }
 
 // resourceID is resourceId([subscriptionId], [resourceGroupName], type, names...).
 func (d *deployment) resourceID(args []any) (any, error) {
-	subscription, group := d.q.subscriptionKey(), fmt.Sprint(d.group["name"])
+	scope := []string{d.q.subscriptionKey(), "resourceGroups", fmt.Sprint(d.group["name"])}
 	lead := 0
 	for lead < min(2, len(args)-1) {
 		if text, _ := args[lead].(string); strings.Contains(text, "/") {
@@ -237,16 +250,16 @@ func (d *deployment) resourceID(args []any) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		subscription = "/subscriptions/" + id
+		scope = []string{"/subscriptions", id, "resourceGroups", ""}
 	}
 	if lead > 0 {
 		name, err := argument(args[lead-1], "resource group name")
 		if err != nil {
 			return nil, err
 		}
-		group = name
+		scope[len(scope)-1] = name
 	}
-	return joinID(subscription+"/resourceGroups/"+group, args[lead:])
+	return d.joinID(args[lead:], scope...)
 }
 
 // target finds the resource that reference() names and the api-version it
@@ -320,6 +333,9 @@ func (d *deployment) read(id, version string, full bool) (any, error) {
 	}
 	if rt.provider.spec.APIVersion != version {
 		return nil, fail(400, "NoRegisteredProviderFound", "No registered resource provider found for the api-version that the template function 'reference' asks for and the type '%s'. The supported api-versions are '%s'.", rt.full, rt.provider.spec.APIVersion)
+	}
+	if d.pending[key] {
+		return nil, errPending
 	}
 	found, ok := d.seen[key]
 	if !ok {

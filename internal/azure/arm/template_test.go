@@ -172,6 +172,8 @@ func TestTemplateRefusals(t *testing.T) {
 		"static output":     {small(identityResource("ok-name", ""), `,"outputs":{"o":{"type":"string","value":"[string(range(0, 10000))]"},"p":{"type":"int","value":"[length(map(range(0, 10000), lambda('i', map(range(0, 100), lambda('j', 1)))))]"}}`), "InvalidTemplate", "more evaluation steps"},
 		"shared value":      {small("", `,"parameters":{"a":{"type":"array","defaultValue":"`+sharedValue+`"}}`), "InvalidTemplate", "evaluation steps"},
 		"dependencies":      {small(identityResource("[concat('id-', copyIndex())]", `,"copy":{"name":"c","count":100},"dependsOn":"[variables('d')]"`), `,"variables":{"d":"[map(range(0, 10000), lambda('i', 'id-0'))]"}`), "InvalidTemplate", "evaluation steps"},
+		"resource IDs":      {small("", `,"variables":{"big":"[join(map(range(0,40), lambda('i', padLeft('a',24000))), '')]"},"outputs":{"o":{"type":"int","value":"[length(map(range(0,10000), lambda('i', resourceId('A/b', variables('big')))))]"}}`), "InvalidTemplate", "more text"},
+		"late name":         {small(identityResource("ok-name", "")+`,{"type":"Microsoft.EventHub/namespaces","apiVersion":"2026-01-01","name":"events-sb"},{"type":"Microsoft.KeyVault/vaults","apiVersion":"2026-05-15","name":"kv"}`, ""), "InvalidTemplateDeployment", "InvalidResourceName"},
 		"new guid":          {small(identityResource("[newGuid()]", ""), ""), "InvalidTemplate", "only allowed in the default value"},
 	} {
 		got := h.do("PUT", deploymentPath("d")+deploymentAPI, templateBody(t, c.template, nil))
@@ -186,6 +188,44 @@ func TestTemplateRefusals(t *testing.T) {
 	expect(t, h.do("GET", deploymentPath("d")+deploymentAPI, nil), 404, "DeploymentNotFound")
 	if list := h.do("GET", rg+"/providers/Microsoft.ManagedIdentity/userAssignedIdentities"+v("2024-11-30"), nil).body["value"].([]any); len(list) != 0 {
 		t.Fatal("a refused template must write nothing")
+	}
+}
+
+// A reference by resource ID adds no dependency. Validation sees the same
+// resources as the deployment: the earlier ones, and none that come later.
+func TestReferenceFollowsTheOrder(t *testing.T) {
+	h := newHarness(t)
+	h.group("rg1")
+	network := func(name, space string) string {
+		return fmt.Sprintf(`{"type":"Microsoft.Network/virtualNetworks","apiVersion":"2026-03-01","name":%q,"location":"eastus","properties":{"addressSpace":{"addressPrefixes":[%q]}}}`, name, space)
+	}
+	after := func(name string) string {
+		return "[reference(resourceId('Microsoft.Network/virtualNetworks', '" + name + "'), '2026-03-01').addressSpace.addressPrefixes[0]]"
+	}
+	early := templateBody(t, small(network("net-a", after("net-b"))+","+network("net-b", "10.1.0.0/16"), ""), nil)
+	if got := expect(t, h.do("POST", deploymentPath("d")+"/validate"+deploymentAPI, early), 400, "InvalidTemplateDeployment"); !strings.Contains(got.raw, "ResourceNotFound") {
+		t.Fatalf("validate: %s", got.raw)
+	}
+	if got := expect(t, h.do("PUT", deploymentPath("d")+deploymentAPI, early), 201, ""); !strings.Contains(got.raw, "ResourceNotFound") {
+		t.Fatalf("deployment: %s", got.raw)
+	}
+	chain := templateBody(t, small(network("net-c", after("net-b"))+","+network("net-d", after("net-c"))+","+network("net-e", after("net-d")), ""), nil)
+	expect(t, h.do("POST", deploymentPath("d")+"/validate"+deploymentAPI, chain), 200, "")
+	if got := expect(t, h.do("PUT", deploymentPath("d")+deploymentAPI, chain), 201, ""); get(got.body, "properties.provisioningState") != "Succeeded" {
+		t.Fatalf("chain: %s", got.raw)
+	}
+	// reference() pays for each call and for the state it reads.
+	tags := `,"tags":"[toObject(range(0, 50), lambda('i', padLeft(string(lambdaVariables('i')), 500, 'n')), lambda('i', padLeft('a', 256)))]"`
+	tagged := strings.Replace(small(identityResource("[concat('id-', copyIndex())]", tags+`,"copy":{"name":"all","count":30}`), `,"outputs":{"o":{"type":"int","value":"[length(references('ids', 'Full'))]"}}`), `"resources":[`, `"languageVersion":"2.0","resources":{"ids":`, 1)
+	tagged = strings.Replace(tagged, `}],"outputs"`, `}},"outputs"`, 1)
+	for text, template := range map[string]string{
+		"evaluation steps": small("", `,"outputs":{"o":{"type":"int","value":"[length(map(range(0,10000), lambda('i', reference(resourceId('Microsoft.Network/virtualNetworks', 'net-b'), '2026-03-01'))))]"}}`),
+		"more text":        tagged,
+	} {
+		got := expect(t, h.do("PUT", deploymentPath("d")+deploymentAPI, templateBody(t, template, nil)), 201, "")
+		if !strings.Contains(got.raw, "DeploymentOutputEvaluationFailed") || !strings.Contains(got.raw, text) {
+			t.Errorf("%s: %.600s", text, got.raw)
+		}
 	}
 }
 

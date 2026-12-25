@@ -449,6 +449,9 @@ func intersection(s *Scope, args []any) (any, error) {
 		}
 		return common, nil
 	}
+	if err := s.Budget.Step(len(objects[0])); err != nil {
+		return nil, err
+	}
 	out := map[string]any{}
 	for key, value := range objects[0] {
 		shared := true
