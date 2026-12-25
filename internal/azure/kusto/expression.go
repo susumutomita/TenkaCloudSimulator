@@ -104,18 +104,26 @@ func (c *compiler) expression(n *node, s *scope) (expression, error) {
 		return expression{}, err
 	}
 	e, err := c.part(n, s)
-	if err == nil && e.fixed && n.kind != literalNode {
-		var value any
-		if value, err = e.eval(nil); err == nil {
-			name := e.name
-			e = constant(e.typ, value)
-			e.name = name
-		}
+	// A name stands for a value that is already known.
+	if err != nil || !e.fixed || n.kind == literalNode || n.kind == nameNode {
+		return e, err
 	}
-	return e, err
+	var value any
+	if err = c.b.during(func() error { value, err = e.eval(nil); return err }); err != nil {
+		return e, err
+	}
+	out := constant(e.typ, value)
+	out.name = e.name
+	return out, c.b.holdRow([]any{value})
 }
 
 func (c *compiler) part(n *node, s *scope) (expression, error) {
+	if c.allowed != nil && (n.kind == rangeNode || (n.kind == binaryNode || n.kind == listNode) && notTransforms[strings.TrimPrefix(n.name, "!")]) {
+		return expression{}, refuse(n.at, "a transformation cannot use the operator '%s'", n.name)
+	}
+	if c.allowed != nil && n.kind == literalNode && n.typ == Dynamic {
+		return expression{}, refuse(n.at, "a transformation cannot use dynamic(); use parse_json()")
+	}
 	switch n.kind {
 	case literalNode:
 		return constant(n.typ, n.value), nil
@@ -540,7 +548,10 @@ func (c *compiler) asText(value any) (string, error) {
 	case string:
 		return v, nil
 	case []any, map[string]any:
-		out, err := c.b.appendValue(nil, v, maxString)
+		out, err := c.b.appendValue(nil, v, maxString, 0)
+		if err == nil {
+			err = c.b.make(len(out))
+		}
 		return string(out), err
 	}
 	return cast(value, String).(string), c.b.spend(16)
@@ -577,7 +588,7 @@ func (c *compiler) match(n *node, a, b expression) (expression, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := c.b.spend(2 * (len(text) + len(wanted))); err != nil {
+		if err := c.b.search(text, wanted); err != nil {
 			return nil, err
 		}
 		if !exact {
@@ -608,6 +619,9 @@ func (c *compiler) hasTerm(text, wanted string, start, end bool) (bool, error) {
 		after, _ := utf8.DecodeRuneInString(text[at:])
 		return at == 0 || at == len(text) || !wordRune(before) || !wordRune(after)
 	}
+	if err := c.b.search(text, wanted); err != nil {
+		return false, err
+	}
 	for from := 0; ; {
 		i := strings.Index(text[from:], wanted)
 		if i < 0 {
@@ -618,7 +632,7 @@ func (c *compiler) hasTerm(text, wanted string, start, end bool) (bool, error) {
 			return true, nil
 		}
 		// The next match can overlap this one.
-		if err := c.b.spend(8 + len(wanted)); err != nil {
+		if err := c.b.spend(8 + 8*len(wanted)); err != nil {
 			return false, err
 		}
 		from = at + 1
@@ -662,7 +676,7 @@ func (c *compiler) key(out []byte, value any) ([]byte, error) {
 		}
 		out = appendLength(append(out, 7), int(math.Float64bits(v)))
 	default:
-		text, err := c.b.appendValue(nil, value, maxString)
+		text, err := c.b.appendValue(nil, value, maxString, 0)
 		if err != nil {
 			return nil, err
 		}

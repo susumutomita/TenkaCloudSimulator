@@ -16,3 +16,7 @@ var transformFunctions = func() map[string]bool {
 	}
 	return out
 }()
+
+// notTransforms are the operators, besides between, that the same page leaves
+// out.
+var notTransforms = map[string]bool{"in~": true, "has_any": true, "has_all": true, "hasprefix": true, "hassuffix": true, "hasprefix_cs": true, "hassuffix_cs": true}

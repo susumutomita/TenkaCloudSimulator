@@ -49,7 +49,8 @@ func TestLogTables(t *testing.T) {
 		{"column twice", "", table, tableBody(nil, append(basic, "message", "string")...), 400, "InvalidRequestContent"},
 		{"too many columns", "", table, tableBody(nil, many...), 400, "InvalidRequestContent"},
 		{"plan", "", table, tableBody(map[string]any{"plan": "Basic"}, basic...), 400, "InvalidRequestContent"},
-		{"retention", "", table, tableBody(map[string]any{"retentionInDays": 3}, basic...), 400, ""},
+		{"retention", "", table, tableBody(map[string]any{"retentionInDays": 3}, basic...), 400, "InvalidRequestContent"},
+		{"long retention", "", table, tableBody(map[string]any{"retentionInDays": 731}, basic...), 400, ""},
 		{"long-term retention", "", table, tableBody(map[string]any{"totalRetentionInDays": 90}, basic...), 400, "InvalidRequestContent"},
 		{"search job", "", table, tableBody(map[string]any{"searchResults": map[string]any{"query": "x"}}, basic...), 400, ""},
 		{"table", "", table, tableBody(nil, basic...), 200, ""},
@@ -76,6 +77,9 @@ func TestLogTables(t *testing.T) {
 	days(float64(7), false)
 	expect(t, h.do("PATCH", table, tableBody(nil, append(basic, "Level", "int")...)), 200, "")
 	days(float64(7), false)
+	expect(t, h.do("PATCH", table, map[string]any{"properties": map[string]any{"retentionInDays": -1, "totalRetentionInDays": -1}}), 200, "")
+	days(float64(90), true)
+	retention(table, 8)
 	expect(t, h.do("PUT", table, tableBody(nil, basic...)), 200, "")
 	days(float64(90), true)
 }
@@ -132,8 +136,9 @@ func TestDataCollectionRules(t *testing.T) {
 		"built-in transform":    flow("builtInTransform", "x"),
 		"operator":              flow("transformKql", "source | summarize count()"),
 		"unknown column":        flow("transformKql", "source | where Nothing == 1"),
-		"type of another table": flow("transformKql", "source | extend Code=Level"),
-		"long transform":        flow("transformKql", "source"+strings.Repeat(" ", maxTransformation)),
+		"no time":               flow("transformKql", "source | extend Code=toint(Level)"),
+		"type of another table": flow("transformKql", "source | extend TimeGenerated=now(), Code=Level"),
+		"long transform":        flow("transformKql", "source | extend TimeGenerated=now()"+strings.Repeat(" ", maxTransformation)),
 	} {
 		cases = append(cases, hookCase{name, "", path, rule(change), 400, ""})
 	}

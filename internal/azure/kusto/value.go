@@ -198,7 +198,11 @@ func formatReal(f float64) string {
 	case math.IsInf(f, 0):
 		return strings.TrimPrefix(strconv.FormatFloat(f, 'f', -1, 64), "+") + "inity"
 	}
-	text := strconv.FormatFloat(f, 'g', -1, 64)
+	form := byte('g')
+	if size := math.Abs(f); size >= 1e-4 && size < 1e15 {
+		form = 'f' // 'g' has an exponent from 1e6
+	}
+	text := strconv.FormatFloat(f, form, -1, 64)
 	if !strings.ContainsAny(text, ".e") {
 		text += ".0"
 	}
@@ -403,7 +407,13 @@ func appendText(out []byte, text string) []byte {
 
 // appendValue writes a value as JSON. A value can hold the same part many
 // times, so what is written is counted, and limit bounds the length.
-func (b *Budget) appendValue(out []byte, value any, limit int) ([]byte, error) {
+func (b *Budget) appendValue(out []byte, value any, limit, depth int) ([]byte, error) {
+	switch value.(type) {
+	case []any, map[string]any:
+		if depth == maxNesting {
+			return nil, ErrNested
+		}
+	}
 	start := len(out)
 	var err error
 	switch v := value.(type) {
@@ -436,7 +446,7 @@ func (b *Budget) appendValue(out []byte, value any, limit int) ([]byte, error) {
 			if i > 0 {
 				out = append(out, ',')
 			}
-			if out, err = b.appendValue(out, item, limit); err != nil {
+			if out, err = b.appendValue(out, item, limit, depth+1); err != nil {
 				return nil, err
 			}
 		}
@@ -458,7 +468,7 @@ func (b *Budget) appendValue(out []byte, value any, limit int) ([]byte, error) {
 				out = append(out, ',')
 			}
 			out = append(appendText(out, name), ':')
-			if out, err = b.appendValue(out, v[name], limit); err != nil {
+			if out, err = b.appendValue(out, v[name], limit, depth+1); err != nil {
 				return nil, err
 			}
 		}

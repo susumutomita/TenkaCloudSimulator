@@ -96,7 +96,8 @@ type Provider struct {
 	Title      string
 	Issues     []int
 	// Extensible names the members, as "Definition.member", whose enumeration
-	// Azure keeps open. Check decides about their other values.
+	// Azure keeps open, or whose description allows a number below the minimum.
+	// Check decides about their other values.
 	Extensible []string
 	Types      []*ResourceType
 	Bindings   []Binding

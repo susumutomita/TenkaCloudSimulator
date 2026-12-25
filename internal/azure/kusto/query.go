@@ -114,7 +114,17 @@ func (c *compiler) relation(at int, columns []Column, run func(yield func([]any)
 	if len(columns) > maxColumns {
 		return nil, refuse(at, "the table has %d columns, but the simulator allows %d", len(columns), maxColumns)
 	}
-	return &relation{columns: columns, run: run}, c.b.hold(64 * len(columns))
+	counted := func(yield func([]any) error) error {
+		// A table without rows costs something too: a short query can read it
+		// very often.
+		if err := c.b.spend(64); err != nil {
+			return err
+		}
+		return run(func(row []any) error {
+			return c.b.during(func() error { return yield(row) })
+		})
+	}
+	return &relation{columns: columns, run: counted}, c.b.hold(64 * len(columns))
 }
 
 // unique gives every column a name of its own.

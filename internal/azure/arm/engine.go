@@ -171,10 +171,14 @@ func (e *Engine) add(p *Provider, model *Model) error {
 		if open != nil && open.Items != nil {
 			open = open.Items
 		}
-		if open == nil || !open.ModelAsString || len(open.Enum) == 0 {
-			return fmt.Errorf("azure ARM %s has no open enumeration %s", p.Namespace, path)
+		switch {
+		case open != nil && open.ModelAsString && len(open.Enum) > 0:
+			open.Enum = nil
+		case open != nil && open.Minimum != nil:
+			open.Minimum = nil
+		default:
+			return fmt.Errorf("azure ARM %s has no open enumeration or minimum %s", p.Namespace, path)
 		}
-		open.Enum = nil
 	}
 	bp := &boundProvider{spec: p, model: model, ops: map[string]*bound{}}
 	types := map[string]*boundType{}

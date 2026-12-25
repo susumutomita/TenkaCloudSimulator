@@ -115,6 +115,15 @@ func TestUpload(t *testing.T) {
 	h.Want(strings.Replace(h.upload, "dcr-", "dcr-0", 1), "[{}]", 404, "NotFound")
 	h.Want(strings.Replace(h.upload, IngestionVersion, "2021-01-01", 1), "[{}]", 400, "UnsupportedApiVersion")
 
+	// A value that is too deep to be read again is not stored. An array for a
+	// string is kept as its text.
+	nested := func(n int) string { return strings.Repeat("[", n) + strings.Repeat("]", n) }
+	h.rule("source | extend Data=iff(Level == 1, parse_json(Message), Data)", "Custom-App_CL")
+	h.Want(h.upload, `[{"Message":"deep","Data":`+nested(101)+`}]`, 400, "InvalidPayload", "100 levels")
+	h.Want(h.upload, `[{"Message":"`+nested(5000)+`","Level":1}]`, 400, "InvalidPayload", "100 levels")
+	h.Want(h.upload, `[{"Message":{"a":[1]},"Level":9,"Data":`+nested(100)+`}]`, 204)
+	h.query(t, "App_CL | where Level == 9 | project Message, strlen(tostring(Data))", `[["{\"a\":[1]}",200]]`)
+
 	// All tables of a rule get the records, or none does.
 	h.table("Other_CL", "TimeGenerated", "dateTime", "Text", "string", "Level", "int")
 	h.rule("source | where Level > 1 | extend Text=strcat(Message, '!'), Level=toint(Level*9223372036854775807)", "Custom-App_CL", "Custom-Other_CL", "Custom-Other_CL")
@@ -152,6 +161,7 @@ func TestQueryAPI(t *testing.T) {
 	h.Want("POST "+path, `{"query":"App_CL | where ("}`, 400, "SyntaxError")
 	h.Want("POST "+path, `{"query":"app_cl"}`, 400, "SemanticError")
 	h.Want("POST "+path, `{"query":"range a from 1 to 10000000 step 1 | sort by a"}`, 400, "LimitExceeded")
+	h.Want("POST "+path, `{"query":"print parse_json('`+strings.Repeat("[", 200)+strings.Repeat("]", 200)+`')"}`, 400, "LimitExceeded", "100 levels")
 	h.Want("POST "+path, `{"query":"range a from 1 to 10001 step 1"}`, 200, `[10000]]}],"error":{"code":"PartialError"`)
 	h.Want("POST "+path, `{"query":"range a from 1 to 40 step 1 | extend b=strcat_delim('`+strings.Repeat("x", 60_000)+`','','','','','','','','')"}`, 200, `"PartialError"`)
 	h.Want("POST "+path, `{"query":" "}`, 400, "BadArgumentError")

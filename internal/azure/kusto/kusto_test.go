@@ -68,6 +68,7 @@ func TestQueries(t *testing.T) {
 		{`Logs | summarize count(), sum(Size), avg(Load), dcount(Level), max(TimeGenerated) by day = bin(TimeGenerated, 1d)`,
 			`day:datetime,count_:long,sum_Size:long,avg_Load:real,dcount_Level:long,max_TimeGenerated:datetime ["2030-01-02T00:00:00Z",3,12,2.0,3,"2030-01-02T05:04:05Z"]`},
 		{`Logs | where false | summarize count(), max(Size), avg(Load), make_list(Size)`, `count_:long,max_Size:int,avg_Load:real,list_Size:dynamic [0,null,"NaN",[]]`},
+		{`Logs | summarize a = maxif(Level, Size > 9), b = minif(Level, Size > 9) | project strlen(a), strcat(b, "!")`, `strlen_a:long,Column1:string [0,"!"]`},
 		{`Logs | summarize n = countif(Size > 5) + 1, sumif(Load, Level != "") by empty = isempty(Level) | order by n desc`,
 			`empty:bool,n:long,sumif_Load:real [false,2,4.0] [true,1,0.0]`},
 		{`Logs | summarize arg_max(Size, *) | project Size, Level`, `Size:int,Level:string [7,"Info"]`},
@@ -103,6 +104,8 @@ func TestQueries(t *testing.T) {
 			`print_0:long,print_1:long,print_2:real,print_3:string,print_4:string,print_5:string [2,1,45.6,"1a$12b$1","a--b--","É"]`},
 		{`print round(2.15, 1), round(-50.55, -2), round(21.5, -1), bin(4.5, 1), bin(-5, 3), bin(16d, 7d), log(0), sqrt(-1), abs(-3)`,
 			`print_0:real,print_1:real,print_2:real,print_3:real,print_4:long,print_5:timespan,print_6:real,print_7:real,print_8:long [2.2,-100.0,20.0,4.0,-6,"14.00:00:00","-Infinity",null,3]`},
+		{`print tostring(1e6), strcat(1234567.5), tostring(1e15), tostring(0.00001), tostring(-0.0001), 1e6`,
+			`print_0:string,print_1:string,print_2:string,print_3:string,print_4:string,print_5:real ["1000000.0","1234567.5","1e+15","1e-05","-0.0001",1000000.0]`},
 		{`print iff(1 > 2, "a", "b"), case(false, 1, true, 2.5, 3), coalesce(tolong("x"), 42), max_of(1, 3, 2), parse_json("{\"a\": [1]}").a[0], parse_json("no json")`,
 			`print_0:string,print_1:real,print_2:long,print_3:long,print_4:dynamic,print_5:dynamic ["b",2.5,42,3,1,"no json"]`},
 		{`print now(), ago(1h), startofweek(now()), endofmonth(now()), dayofweek(now()), hourofday(now()), datetime_add('month', -15, datetime(2017-01-01)), datetime_add('month', 1, datetime(2030-01-31)), format_datetime(now(), "yyyy-MM-dd [HH:mm:ss.fff tt]")`,
@@ -140,6 +143,7 @@ func TestRefusals(t *testing.T) {
 		{`print "a" matches regex "((a{1000}){1000}){1000}"`, "regular expression", false},
 		{`print "a" matches regex "a{999}b{999}c{999}"`, "too large", false},
 		{`print s = "` + strings.Repeat("a", 1000) + `"` + strings.Repeat(` | extend s = strcat(s, s)`, 11), string(errLong), false},
+		{`Logs | extend n = countof(Level, "a", Level)`, "or \"regex\"", false},
 		{`print x = 9223372036854775807 + 1`, "outside of the range", false},
 		{`let f = (a:long) { a }; print f(1)`, "functions and views", false},
 		{`workspace("other").Logs`, "the function 'workspace' is not supported", false},
@@ -157,7 +161,8 @@ func TestRefusals(t *testing.T) {
 	if got, err := answer(`source | where Size > 5 | project Level = toupper(Level)`, transform); err != nil || got != `Level:string ["INFO"]` {
 		t.Errorf("transformation: %s (%v)", got, err)
 	}
-	for _, query := range []string{`source | summarize count()`, `source | join (source) on Size`, `source | take 1`, `source | extend a = toscalar(source | project Size)`, `source | where Size in (source)`, `source | extend a = replace_regex(Level, "a", "b")`} {
+	for _, query := range []string{`source | summarize count()`, `source | join (source) on Size`, `source | take 1`, `source | extend a = toscalar(source | project Size)`, `source | where Size in (source)`, `source | extend a = replace_regex(Level, "a", "b")`,
+		`source | where Size between (1 .. 5)`, `source | where Level in~ ("a")`, `source | where Level has_any ("a")`, `source | where Level hasprefix "a"`, `source | extend a = dynamic([1])`} {
 		if _, err := answer(query, transform); err == nil {
 			t.Errorf("the transformation %q passes", query)
 		}
@@ -170,6 +175,15 @@ func TestBudget(t *testing.T) {
 	for i := range 60 {
 		doubled += fmt.Sprintf("let a%d = a%d | union a%[2]d;", i+1, i)
 	}
+	joined := func(first string) string {
+		text := "let a0 = " + first + ";"
+		for i := range 60 {
+			text += fmt.Sprintf("let a%d = a%d | join kind=leftsemi a%[2]d on x;", i+1, i)
+		}
+		return text + "a60 | count"
+	}
+	// Most of a long wanted text is compared at every 16th byte.
+	near := `let t = replace_string("` + strings.Repeat("s", 1000) + `", "s", "` + strings.Repeat("a", 15) + strings.Repeat("b", 1) + strings.Repeat("a", 984) + `"); let w = strcat(substring(t, 0, 500000), "c"); range x from 1 to 1000 step 1 | extend `
 	long := `print s = "` + strings.Repeat("a", 1000) + `"` + strings.Repeat(` | extend s = strcat(s, s)`, 9)
 	for _, query := range []string{
 		`range x from 1 to 9000000000 step 1 | count`,
@@ -179,6 +193,19 @@ func TestBudget(t *testing.T) {
 		`range x from 1 to 9000000000 step 1 | summarize make_list(x)`,
 		`range x from 1 to 9000000000 step 1 | distinct x`,
 		doubled + "a60 | count",
+		joined("print x = 1 | take 0"),
+		joined("range x from 2 to 1 step 1"),
+		joined("datatable(x:long)[]"),
+		near + `n = countof(t, w)`,
+		near + `n = indexof(t, w)`,
+		near + `n = array_length(split(t, w))`,
+		near + `n = strlen(replace_string(t, w, "x"))`,
+		near + `n = t contains_cs w`,
+		near + `n = t has_cs w`,
+		`let s = replace_string("` + strings.Repeat("a", 1000) + `", "a", "` + strings.Repeat("b", 1000) + `"); print ` + strings.Repeat(`replace_regex("x", "y", s), `, 99) + "1",
+		`let s = replace_string("` + strings.Repeat("a", 1000) + `", "a", "bbbbbbbbbb"); print extract("` + strings.Repeat("()", 400) + `(?:.?){200}", 0, s)`,
+		`let a = "` + strings.Repeat("a", 1000) + `"; print ` + strings.Repeat(`replace_string(a, "a", a), `, 99) + "1",
+		`print a = "` + strings.Repeat("a", 1000) + `" | project ` + strings.Repeat(`replace_string(a, "a", a), `, 99) + "1",
 		long + ` | extend s = strcat(s, s, s)`,
 		long + ` | extend n = countof(s, "a?a?a?a?a?a?a?a?a?a?", "regex")`,
 		long + ` | extend r = replace_regex(s, "a", @"\0\0\0\0\0\0\0\0\0\0")`,
@@ -195,11 +222,31 @@ func TestBudget(t *testing.T) {
 			t.Errorf("%.120s took %s", query[max(0, len(query)-120):], spent)
 		}
 	}
-	for _, keep := range []string{"sort by x", "distinct x", "summarize count() by x", "summarize make_list(x)"} {
-		// What is kept has a limit of its own.
-		b := NewBudget(context.Background(), 1<<40, 1<<16)
-		if _, err := answer(`range x from 1 to 9999 step 1 | `+keep, Env{Budget: b}); err != ErrMemory {
-			t.Errorf("%s ends with %v", keep, err)
+	// What is kept at one time has a limit of its own.
+	some := `let a = "` + strings.Repeat("a", 999) + `"; `
+	for query, want := range map[string]error{
+		`range x from 1 to 9999 step 1 | sort by x`:                                                 ErrMemory,
+		`range x from 1 to 9999 step 1 | distinct x`:                                                ErrMemory,
+		`range x from 1 to 9999 step 1 | summarize count() by x`:                                    ErrMemory,
+		`range x from 1 to 9999 step 1 | summarize make_list(x)`:                                    ErrMemory,
+		some + `print ` + strings.Repeat(`strcat(1, a), `, 99) + `1`:                                ErrMemory,
+		some + `range x from 1 to 1 step 1 | project ` + strings.Repeat(`strcat(x, a), `, 99) + `x`: ErrMemory,
+		// The strings of one row are gone with it.
+		some + `range x from 1 to 999 step 1 | extend s = strcat(x, a) | summarize s = max(s) by y = x % 2 | extend s = strcat(s, y) | count`: nil,
+	} {
+		if _, err := answer(query, Env{Budget: NewBudget(context.Background(), 1<<40, 1<<16)}); err != want {
+			t.Errorf("… %s ends with %v", query[max(0, len(query)-120):], err)
+		}
+	}
+	nested := func(n int) string { return strings.Repeat("[", n) + strings.Repeat("]", n) }
+	for query, want := range map[string]error{
+		`print strlen(tostring(parse_json("` + nested(100) + `")))`:           nil,
+		`print strlen(tostring(parse_json("` + nested(101) + `")))`:           ErrNested,
+		`print array_length(parse_json("` + nested(103) + `"))`:               ErrNested,
+		`print strlen(tostring(parse_json("[\"\\\"` + nested(103) + `\"]")))`: nil,
+	} {
+		if _, err := answer(query, Env{}); err != want {
+			t.Errorf("%.120s ends with %v", query, err)
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())

@@ -521,6 +521,8 @@ Azure Table Storage は、Blob・Queue と同じ固定のストレージアカ�
 
 Azure Key Vault は、ARM のカタログにある vault の秘密と鍵を、版ごとの行に保存する。秘密の値と秘密鍵は、Secrets Manager・KMS と同じように、チームの SQLite のファイルに暗号化せずに置く。シミュレーターはこのファイルを `0600` で作る。値は一覧、エラー文、ログに出さない。鍵の生成と計算は、SQLite の接続を返してから行う。削除した秘密と鍵は保持期間のあいだ残るが、vault を消すと、消去保護があっても中身はすぐに消える。`publicNetworkAccess` が `Disabled` か、既定のネットワーク規則が `Deny` の vault は 403 で断る。アクセスポリシーと RBAC は評価しない。[操作と制限](../azure-key-vault.md)。
 
+Azure Monitor のログは、データ収集ルールで受けた記録を、表ごとに 256 KiB くらいのまとまりで保存する。まとまりは ARM のカタログにある表の行を外部キーで参照し、表かワークスペースを消すと一緒に消える。1回の取り込みは、ルールが送るすべての表に入るか、どれにも入らない。保持の期間を過ぎた記録は問い合わせに見せず、次の取り込みか起動のときに消す。問い合わせの言語(KQL)は独立した部品 `internal/azure/kusto` が構文木にしてから評価し、対応しない構文は行と列を付けて断る。読む量、作る量、比べる量、同時に保つ量を1つの予算で数え、時間の上限と取り消しも同じ場所で確かめる。変換と問い合わせの計算は SQLite の接続を返してから行い、同時に2件までにする。[操作と制限](../azure-monitor-logs.md)。
+
 CLI token authorityはoperatorと15分participantを区別し、participant identity header上書きを拒否する。主催ホストはチームごとに別プロセス/DB/tokenを管理し、ログイン済み利用者とチームを認可する。単一プロセス内のidentity選択でチーム分離しない。library compositionのserver.Newは認証を自動追加しない。
 
 SQLiteは既存のncruces SQLite/Wasm engineをGo process内で実行する。外部SQLite実行ファイルやWasm runtimeサービスは不要。有限quotaと接続数制限を維持し、実AWSの整合性/リージョン/アカウント/クォータ全体を再現しない。

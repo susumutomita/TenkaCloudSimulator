@@ -48,7 +48,7 @@ func (h *Handler) upload(q *request) ([]byte, error) {
 		if err == nil && ok {
 			ok = !slices.ContainsFunc(records, func(record any) bool { _, object := record.(map[string]any); return !object })
 		}
-		if errors.Is(err, kusto.ErrWork) {
+		if errors.Is(err, kusto.ErrWork) || errors.Is(err, kusto.ErrNested) {
 			return err
 		}
 		if err != nil || !ok {
@@ -65,6 +65,8 @@ func (h *Handler) upload(q *request) ([]byte, error) {
 		var e *kusto.Error
 		if errors.As(err, &e) {
 			err = fail(400, "InvalidTransformOutput", "The transformation of the data collection rule failed: %s", e)
+		} else if errors.Is(err, kusto.ErrNested) {
+			err = fail(400, "InvalidPayload", "A record cannot be stored: %s.", err)
 		}
 		return nil, err
 	}
@@ -180,7 +182,18 @@ func (f flow) run(b *kusto.Budget, columns, records []any, size int, now kusto.T
 			members := record.(map[string]any)
 			row := make([]any, len(declared))
 			for i, c := range declared {
-				row[i] = kusto.Cast(members[c.Name], c.Type)
+				value := members[c.Name]
+				switch value.(type) {
+				case []any, map[string]any:
+					if c.Type == kusto.String { // keeps its JSON text
+						text, err := b.AppendJSON(nil, value, maxAdded)
+						if err != nil {
+							return tooLong(err)
+						}
+						value = string(text)
+					}
+				}
+				row[i] = kusto.Cast(value, c.Type)
 			}
 			if err := yield(row); err != nil {
 				return err

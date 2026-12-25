@@ -209,7 +209,12 @@ func extremeOf(sign int) func(*compiler, Type, int64) accumulator {
 			}
 			best = v[0]
 			return c.keep(&size, best)
-		}, func() (any, error) { return best, nil }}
+		}, func() (any, error) {
+			if best == nil {
+				best = null(typ)
+			}
+			return best, nil
+		}}
 	}
 }
 
@@ -473,11 +478,13 @@ func (c *compiler) summarize(t *relation, step *step) (*relation, error) {
 					return refuse(step.at, "%s", err)
 				}
 			}
-			made, err := c.values(values, row)
-			if err == nil {
-				err = yield(append(done.keys[:len(done.keys):len(done.keys)], made...))
-			}
-			if err != nil {
+			if err := c.b.during(func() error {
+				made, err := c.values(values, row)
+				if err != nil {
+					return err
+				}
+				return yield(append(done.keys[:len(done.keys):len(done.keys)], made...))
+			}); err != nil {
 				return err
 			}
 		}

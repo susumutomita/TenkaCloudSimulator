@@ -10,12 +10,39 @@ import (
 
 var errNoJSON = errors.New("the text is no JSON value")
 
+// maxNesting is the depth of the arrays and objects of a value. A list of records
+// adds two levels.
+const maxNesting = 100
+
+// nesting is the depth of a JSON text.
+func nesting(text []byte) int {
+	depth, most, quoted := 0, 0, false
+	for i := 0; i < len(text); i++ {
+		switch c := text[i]; {
+		case quoted && c == '\\':
+			i++
+		case c == '"':
+			quoted = !quoted
+		case quoted:
+		case c == '[' || c == '{':
+			depth++
+			most = max(most, depth)
+		case c == ']' || c == '}':
+			depth--
+		}
+	}
+	return most
+}
+
 // ParseJSON reads a value of the type dynamic. A whole number of 64 bits is an
 // int64 and any other number a float64.
 func (b *Budget) ParseJSON(text []byte) (any, error) {
 	// Short parts such as {} take much more memory than text.
 	if err := b.spend(16 * len(text)); err != nil {
 		return nil, err
+	}
+	if nesting(text) > maxNesting+2 {
+		return nil, ErrNested
 	}
 	d := json.NewDecoder(bytes.NewReader(text))
 	d.UseNumber()

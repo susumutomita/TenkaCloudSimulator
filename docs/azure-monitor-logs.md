@@ -75,11 +75,12 @@ The names are those of the official specifications of the [ingestion](https://gi
 - **`TimeGenerated`** is the time of arrival when a record has none, or one that is more than two days old or more than one day ahead, as in Azure.
 - **Long values**: text over 64 KB is cut, as in Azure. A longer `dynamic` value becomes the start of its JSON text.
 - **A GUID** is stored and queried as a string, as in Azure.
-- **Transformations** can use the operators `where`, `extend`, `project`, `project-away`, `project-rename`, `print` and `datatable`, and the functions of the Azure list that the simulator has. The rule is refused when its transformation is not valid, or makes a column with another type than the table has. A column that the table does not have is not stored.
+- **An array or an object** for a column of the type `string` is kept as its JSON text. This is the choice of the simulator.
+- **Transformations** can use the operators `where`, `extend`, `project`, `project-away`, `project-rename`, `print` and `datatable`, and the functions of the Azure list that the simulator has. That list does not have `between`, `in~`, `has_any`, `has_all`, `hasprefix`, `hassuffix` and literals of the type `dynamic`, which are refused here. The rule is refused when its transformation is not valid, does not make the column `TimeGenerated`, or makes a column with another type than the table has. A column that the table does not have is not stored.
 
 ### Retention
 
-A table follows the retention of its workspace, 30 days without a setting, until it gets `retentionInDays` (4 to 730) of its own. Older records are not shown. They are deleted with the next request that adds records, or at the next start. Deleting a table or a workspace deletes its records at once and for good. Long-term retention, search jobs and restore are refused.
+A table follows the retention of its workspace, 30 days without a setting, until it gets `retentionInDays` (4 to 730) of its own. The value -1 goes back to that of the workspace. Older records are not shown. They are deleted with the next request that adds records, or at the next start. Deleting a table or a workspace deletes its records at once and for good. Long-term retention, search jobs and restore are refused.
 
 ## Queries
 
@@ -87,7 +88,7 @@ These parts of KQL work:
 
 - **Sources**: a table, `print`, `range`, `datatable`, `union` (with `kind` and `withsource`), `let` for values and tables, `toscalar()` and `materialize()`.
 - **Operators**: `where`, `project`, `project-away`, `project-keep`, `project-rename`, `extend`, `distinct`, `summarize … by`, `sort`, `top`, `take`, `count`, `union` and `join` with all kinds (`innerunique` is the default). `render` is accepted at the end and draws nothing.
-- **Comparisons**: `==`, `!=`, `=~`, `!~`, `<`, `<=`, `>`, `>=`, `between`, `in`, `in~`, `has`, `has_any`, `has_all`, `hasprefix`, `hassuffix`, `contains`, `startswith`, `endswith`, their forms with `!` and `_cs`, and `matches regex`.
+- **Comparisons**: `==`, `!=`, `=~`, `!~`, `<`, `<=`, `>`, `>=`, `between`, `in`, `in~`, `has`, `has_any`, `has_all`, `hasprefix`, `hassuffix`, `contains`, `startswith`, `endswith`, `matches regex`, and the negated (`!has`) and case-sensitive (`has_cs`) forms that the language has.
 - **Aggregations**: `count`, `countif`, `sum`, `sumif`, `avg`, `avgif`, `min`, `minif`, `max`, `maxif`, `dcount`, `dcountif`, `make_list`, `make_set`, `take_any`, `arg_max` and `arg_min`.
 - **Functions**: the common ones for text, numbers, JSON, conversions, conditions, dates and times, such as `strcat`, `split`, `extract`, `replace_regex`, `parse_json`, `bin`, `iff`, `case`, `ago`, `startofday`, `datetime_diff` and `format_datetime`.
 
@@ -102,6 +103,7 @@ The simulator chooses these behaviors, where the documentation of Azure leaves t
 - `summarize`, `distinct` and `join` do not take a `dynamic` value as a key. Convert it, for example with `tostring()`.
 - The pattern of a regular expression must be a constant. `\d`, `\w`, `\s` and `\b` know ASCII characters only.
 - A column of the type `dynamic` is returned as JSON text.
+- `tostring()` writes a real number without an exponent from 0.0001 up to 1e15.
 - Without `sort` or `top`, the order of the rows is not promised.
 
 ## Limits
@@ -119,11 +121,14 @@ These limits are the simulator's own:
 | An ingestion request after decompression | 2 MiB |
 | A request with a query | 256 KiB |
 | Rows of a result | 10,000 and 16 MiB |
+| Arrays and objects inside each other in a `dynamic` value | 100 levels |
+| Length of a string that a query makes | 1 MiB |
 | Time of a query, or of a transformation | 10 seconds, or the shorter `wait` of the header `Prefer` |
 | Requests that compute at the same time | 2; the next one waits, for at most 10 seconds |
 
 - A request that would fill a table gets `409` with the code `QuotaExceeded`. Azure has no such limit.
 - A result over the limit is cut. It has the status `200` and the error `PartialError`, which the official client shows as a partial result.
+- An ingestion request with a deeper `dynamic` value gets `400`, and nothing of it is stored.
 - The simulator counts what a query reads, makes, compares and keeps. A query that needs too much gets `400` with the inner code `LimitExceeded`, and one that takes too long gets `504`. A request that has waited for 10 seconds gets `429`.
 
 ## What is different or refused

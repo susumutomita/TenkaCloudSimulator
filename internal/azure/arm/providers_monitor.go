@@ -19,6 +19,8 @@ const (
 
 var operationalInsights = &Provider{
 	Namespace: "Microsoft.OperationalInsights", APIVersion: "2025-07-01", Title: "Log Analytics", Issues: catalogIssue,
+	// -1 is documented as "the retention of the workspace, or of the table".
+	Extensible: []string{"TableProperties.retentionInDays", "TableProperties.totalRetentionInDays"},
 	Types: []*ResourceType{{
 		Name: "workspaces", Title: "Log Analytics workspaces", Limit: 10,
 		NamePattern: name(`^[A-Za-z0-9][A-Za-z0-9-]{2,61}[A-Za-z0-9]$`),
@@ -124,14 +126,17 @@ func checkTable(c *Change) error {
 		return refuse("The table plan '%s' is not simulated; use Analytics.", plan)
 	}
 	assign(c.Document, "properties.plan", "Analytics")
-	switch {
-	case present(c.Request, "properties.retentionInDays"):
+	switch days, given := number(c.Request, "properties.retentionInDays"); {
+	case given && days != -1:
+		if days < 4 {
+			return refuse("properties.retentionInDays must be 4 to 730, or -1 for that of the workspace.")
+		}
 		assign(c.Document, "properties.retentionInDaysAsDefault", false)
-	case !present(c.Document, "properties.retentionInDays"), byDefault(c.Document):
+	case given, !present(c.Document, "properties.retentionInDays"), byDefault(c.Document):
 		defaultRetention(c.Document, c.Parent)
 	}
 	days, _ := number(c.Document, "properties.retentionInDays")
-	if total, _ := number(c.Request, "properties.totalRetentionInDays"); total != 0 && total != days {
+	if total, given := number(c.Request, "properties.totalRetentionInDays"); given && total != -1 && total != days {
 		return refuse("Long-term retention is not simulated: totalRetentionInDays must be the same as retentionInDays, which is %d.", days)
 	}
 	assign(c.Document, "properties.totalRetentionInDays", days)
@@ -348,6 +353,9 @@ func checkFlow(c *Change, flow, declared map[string]any, workspaces map[string]s
 		made, err := Transformation(columns, transform, nil, time.Unix(0, 0), budget)
 		if err != nil {
 			return refuse("The transformation for '%.100s' is not valid: %s", output, err)
+		}
+		if transform != "" && !slices.Contains(made.Columns, kusto.Column{Name: "TimeGenerated", Type: kusto.Datetime}) {
+			return refuse("The transformation for '%.100s' must make the column TimeGenerated of the type datetime.", output)
 		}
 		// A column that the table does not have is not stored.
 		for _, table := range tables {

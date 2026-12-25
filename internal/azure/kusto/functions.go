@@ -197,6 +197,13 @@ var functions = map[string]function{
 		if err == errNoJSON {
 			return text, nil
 		}
+		if err != nil {
+			return nil, err
+		}
+		size, err := c.b.size(value)
+		if err == nil {
+			err = c.b.make(size)
+		}
 		return value, err
 	}},
 	"array_length": {"j", Long, "", func(_ *compiler, v []any) (any, error) {
@@ -205,7 +212,7 @@ var functions = map[string]function{
 		}
 		return nil, nil
 	}},
-	"pack_array": {"a+", Dynamic, "", func(_ *compiler, v []any) (any, error) { return v, nil }},
+	"pack_array": {"a+", Dynamic, "", func(c *compiler, v []any) (any, error) { return v, c.b.make(16 * len(v)) }},
 
 	"toint": conversion(Int), "tolong": conversion(Long), "toreal": conversion(Real), "tobool": conversion(Bool),
 	"todatetime": conversion(Datetime), "totimespan": conversion(Timespan), "toguid": conversion(GUID),
@@ -264,7 +271,7 @@ func (c *compiler) text(text string) (any, error) {
 	if len(text) > maxString {
 		return nil, errLong
 	}
-	return text, c.b.spend(len(text))
+	return text, c.b.make(len(text))
 }
 
 func (c *compiler) concat(between string, v []any) (any, error) {
@@ -275,7 +282,7 @@ func (c *compiler) concat(between string, v []any) (any, error) {
 	if n > maxString {
 		return nil, errLong
 	}
-	if err := c.b.spend(2 * n); err != nil {
+	if err := c.b.make(n); err != nil {
 		return nil, err
 	}
 	var out strings.Builder
@@ -329,7 +336,7 @@ func substring(c *compiler, v []any) (any, error) {
 
 func split(c *compiler, v []any) (any, error) {
 	text, between := v[0].(string), v[1].(string)
-	if err := c.b.spend(2*len(text) + len(between)); err != nil {
+	if err := c.b.search(text, between); err != nil {
 		return nil, err
 	}
 	// A part takes the memory of a value, however short it is.
@@ -337,7 +344,7 @@ func split(c *compiler, v []any) (any, error) {
 	if between != "" {
 		parts += strings.Count(text, between)
 	}
-	if err := c.b.spend(32 * parts); err != nil {
+	if err := c.b.make(32 * parts); err != nil {
 		return nil, err
 	}
 	out := make([]any, 0, parts)
@@ -369,7 +376,7 @@ func indexOf(c *compiler, v []any) (any, error) {
 	if length < -1 || occurrence < 0 {
 		return nil, nil
 	}
-	if err := c.b.spend(4*len(text) + len(wanted)); err != nil {
+	if err := c.b.search(text, wanted); err != nil {
 		return nil, err
 	}
 	part, before := characters(text, start, length)
@@ -381,7 +388,7 @@ func indexOf(c *compiler, v []any) (any, error) {
 		if occurrence--; occurrence == 0 {
 			return before + int64(utf8.RuneCountInString(part[:from+i])), nil
 		}
-		if err := c.b.spend(8 + len(wanted)); err != nil {
+		if err := c.b.spend(8 + 8*len(wanted)); err != nil {
 			return nil, err
 		}
 		if from += i + 1; from > len(part) {
@@ -397,8 +404,10 @@ func countOf(c *compiler, n *node, s *scope) (expression, error) {
 		return expression{}, err
 	}
 	kind := any("normal")
-	if len(args) == 3 && args[2].fixed {
-		kind, _ = args[2].eval(nil)
+	if len(args) == 3 {
+		if kind = nil; args[2].fixed {
+			kind, _ = args[2].eval(nil)
+		}
 	}
 	if args[0].typ != String || args[1].typ != String || kind != "normal" && kind != "regex" {
 		return args[0], refuse(n.at, "countof() takes two strings, and \"normal\" or \"regex\"")
@@ -412,7 +421,7 @@ func countOf(c *compiler, n *node, s *scope) (expression, error) {
 	}
 	return c.apply(Long, args[:2], func(v []any) (any, error) {
 		text, wanted := v[0].(string), v[1].(string)
-		if err := c.b.spend(len(text) + len(wanted)); err != nil || wanted == "" {
+		if err := c.b.search(text, wanted); err != nil || wanted == "" {
 			return int64(0), err
 		}
 		// Matches of a plain text can overlap.
@@ -424,7 +433,7 @@ func countOf(c *compiler, n *node, s *scope) (expression, error) {
 			}
 			count++
 			text = text[i+1:]
-			if err := c.b.spend(8 + len(wanted)); err != nil {
+			if err := c.b.spend(8 + 8*len(wanted)); err != nil {
 				return nil, err
 			}
 		}
@@ -436,7 +445,7 @@ func replaceString(c *compiler, v []any) (any, error) {
 	if old == "" {
 		return text, nil
 	}
-	if err := c.b.spend(2*len(text) + len(old)); err != nil {
+	if err := c.b.search(text, old); err != nil {
 		return nil, err
 	}
 	n := strings.Count(text, old)
@@ -444,7 +453,10 @@ func replaceString(c *compiler, v []any) (any, error) {
 	if size > maxString {
 		return nil, errLong
 	}
-	if err := c.b.spend(8*n + size); err != nil {
+	if err := c.b.spend(n * (8 + 8*len(old))); err != nil {
+		return nil, err
+	}
+	if err := c.b.make(size); err != nil {
 		return nil, err
 	}
 	return strings.ReplaceAll(text, old, with), nil
@@ -472,14 +484,15 @@ func rounded(value any, digits int) any {
 	return out
 }
 
-// regex is a regular expression with the number of its instructions.
+// regex is a regular expression. size is the work for one character: every
+// instruction can copy the places of all groups.
 type regex struct {
 	*regexp.Regexp
 	size int
 }
 
 // cost is the most work that one look at the text can take.
-func (r *regex) cost(text string) int64 { return int64(len(text)+16) * int64(r.size) * 4 }
+func (r *regex) cost(text string) int64 { return int64(len(text)+16) * int64(r.size) }
 
 // matches finds every match. Each one can read the whole rest of the text, so
 // they are asked for in growing numbers that are paid before.
@@ -525,7 +538,7 @@ func (c *compiler) regex(at int, e expression) (*regex, error) {
 	if err != nil {
 		return nil, refuse(at, "the regular expression is not valid: %.200s", err)
 	}
-	return &regex{re, size}, nil
+	return &regex{re, size * (4 + re.NumSubexp())}, nil
 }
 
 // instructions is at least about the size of the program of an expression. It
@@ -846,21 +859,25 @@ func replaceRegex(c *compiler, n *node, s *scope) (expression, error) {
 		return args[0], refuse(n.at, "replace_regex() takes a string, a regular expression and a string that does not depend on a row")
 	}
 	rewrite, _ := args[2].eval(nil)
+	text := rewrite.(string)
+	if err := c.b.hold(16 * len(text)); err != nil {
+		return expression{}, err
+	}
 	// parts are texts and, as \1, the groups of the match.
 	var parts []any
-	plain := ""
-	for text := rewrite.(string); text != ""; text = text[1:] {
+	var plain []byte
+	for ; text != ""; text = text[1:] {
 		if text[0] == '\\' && len(text) > 1 {
 			text = text[1:]
 			if digit(text[0]) {
-				parts = append(parts, plain, int(text[0]-'0'))
-				plain = ""
+				parts = append(parts, string(plain), int(text[0]-'0'))
+				plain = plain[:0]
 				continue
 			}
 		}
-		plain += text[:1]
+		plain = append(plain, text[0])
 	}
-	parts = append(parts, plain)
+	parts = append(parts, string(plain))
 	return c.apply(String, args[:1], func(v []any) (any, error) {
 		text := v[0].(string)
 		found, err := c.matches(re, text)
@@ -893,7 +910,9 @@ func replaceRegex(c *compiler, n *node, s *scope) (expression, error) {
 			}
 			last = match[1]
 		}
-		err = add(text[last:])
+		if err = add(text[last:]); err == nil {
+			err = c.b.make(len(out))
+		}
 		return string(out), err
 	}), nil
 }
@@ -913,7 +932,7 @@ func bagPack(c *compiler, n *node, s *scope) (expression, error) {
 		for i := 0; i < len(v); i += 2 {
 			out[v[i].(string)] = v[i+1]
 		}
-		return out, c.b.spend(64 * len(out))
+		return out, c.b.make(320 + 32*len(out))
 	}), nil
 }
 

@@ -86,7 +86,7 @@ func failureOf(err error) *failure {
 		}
 		return &failure{status: 400, code: "BadArgumentError", message: "The request had some invalid properties",
 			inner: map[string]any{"code": code, "message": q.Error(), "line": q.Line, "pos": q.Column}}
-	case errors.Is(err, kusto.ErrWork), errors.Is(err, kusto.ErrMemory):
+	case errors.Is(err, kusto.ErrWork), errors.Is(err, kusto.ErrMemory), errors.Is(err, kusto.ErrNested):
 		return &failure{status: 400, code: "BadArgumentError", message: "The request had some invalid properties",
 			inner: map[string]any{"code": "LimitExceeded", "message": err.Error()}}
 	case errors.Is(err, dataplane.ErrTooLarge):
