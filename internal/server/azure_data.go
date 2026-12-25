@@ -37,7 +37,7 @@ func catalogued(catalog *arm.Engine, resourceType string) func(*sql.Tx, string) 
 // resource catalog, which must exist.
 func registerAzureData(db *sql.DB, registry *provider.Registry, cfg CloudStorageConfig, catalog *arm.Engine) ([]azureDataPlane, error) {
 	planes := []azureDataPlane{}
-	for _, open := range []func(*sql.DB, CloudStorageConfig, *arm.Engine) (azureDataPlane, error){newAzureAppConfiguration, newAzureTable, newAzureKeyVault} {
+	for _, open := range []func(*sql.DB, CloudStorageConfig, *arm.Engine) (azureDataPlane, error){newAzureAppConfiguration, newAzureTable, newAzureKeyVault, newAzureSearch} {
 		plane, err := open(db, cfg, catalog)
 		if err == nil {
 			err = registry.Register(plane.name, plane.handler)
