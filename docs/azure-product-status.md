@@ -7,7 +7,7 @@ percentage.
 
 - Assessed on 2026-12-25 at
   [`567aa99a`](https://github.com/susumutomita/TenkaCloudSimulator/commit/567aa99a25465b95417c999e094d988c730a5803).
-  Row 71 was assessed again when its data plane was added.
+  Rows 71 and 86 were assessed again when their data planes were added.
 - Product names and links follow the list in #316, taken on 2026-11-04 from the
   [official Azure products page](https://azure.microsoft.com/en-us/products/).
 - API links point to commit `8254fa29b6360b48084554122a7c49f6c4237d84` of
@@ -40,9 +40,9 @@ would involve. It is not a plan.
 
 | Status | Products |
 | --- | ---: |
-| Implemented in part | 5 |
+| Implemented in part | 6 |
 | Configuration records only | 8 |
-| Not started | 144 |
+| Not started | 143 |
 | No separate API | 12 |
 | Part of another product | 20 |
 | Retired or closed to new use | 12 |
@@ -143,7 +143,7 @@ are not a product of #316 and are not counted.
 | 83 | [Azure Managed Redis](https://azure.microsoft.com/en-us/products/managed-redis) | Not started | The data plane speaks the Redis protocol | [Microsoft.Cache/RedisEnterprise](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/redisenterprise) 2026-09-01 (ARM) |
 | 84 | [Azure Database Migration Service](https://azure.microsoft.com/en-us/products/database-migration) | Not started | Migration task records | [Microsoft.DataMigration/DataMigration](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/datamigration) 2025-06-30 (ARM) |
 | 85 | [Azure Managed Instance for Apache Cassandra](https://azure.microsoft.com/en-us/products/managed-instance-apache-cassandra) | Not started | Microsoft.DocumentDB/cassandraClusters | [Microsoft.DocumentDB/DocumentDB](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/cosmos-db) 2026-07-15 (ARM) |
-| 86 | [Table Storage](https://azure.microsoft.com/en-us/products/storage/tables) | Not started | Tables and entities could be stored and queried locally. [Table REST](https://learn.microsoft.com/en-us/rest/api/storageservices/table-service-rest-api) | [Tables](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/cosmos-db) 2019-02-02 (data plane) |
+| 86 | [Table Storage](https://azure.microsoft.com/en-us/products/storage/tables) | Implemented in part | Tables, typed entities, filters, pages and entity group transactions. No signatures, access policies or Cosmos DB features. [Operations and limits](azure-table-storage.md) | [Tables](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/cosmos-db) 2019-02-02 (data plane) |
 | 87 | [Azure confidential ledger](https://azure.microsoft.com/en-us/products/azure-confidential-ledger) | Not started | An append-only ledger. Proofs from confidential computing hardware are not possible | [ConfidentialLedger](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/confidentialledger) 2026-02-23 (data plane) |
 | 88 | [Azure HorizonDB](https://azure.microsoft.com/en-us/products/horizondb) | Not started | Preview specification only | [Microsoft.HorizonDb/HorizonDb](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/horizondb) preview only, 2026-10-01-preview (ARM) |
 | 89 | [Azure DevOps](https://azure.microsoft.com/en-us/products/devops) | Part of another product | Umbrella name for rows 91, 100, 101, 103, 104 and 106. [Azure DevOps REST](https://learn.microsoft.com/en-us/rest/api/azure/devops/?view=azure-devops-rest-7.2) | — |

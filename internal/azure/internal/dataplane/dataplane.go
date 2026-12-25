@@ -126,6 +126,8 @@ func members(d *json.Decoder, open json.Delim, depth int) error {
 type Operation struct {
 	ID, Method, Path string
 	Query            []string
+	// Headers are the headers that every request needs, with an example.
+	Headers map[string]string
 	// Body is an example of the request body in the media type Media, which is
 	// application/json when it is not set.
 	Body  any
@@ -144,6 +146,9 @@ func Reference(title, version, base, about string, operations []Operation) map[s
 		}
 		for _, name := range o.Query {
 			parameters = append(parameters, map[string]any{"name": name, "in": "query", "schema": map[string]any{"type": "string"}})
+		}
+		for name, example := range o.Headers {
+			parameters = append(parameters, map[string]any{"name": name, "in": "header", "required": true, "schema": map[string]any{"type": "string", "default": example}})
 		}
 		operation := map[string]any{"operationId": o.ID, "summary": o.ID, "parameters": parameters,
 			"responses": map[string]any{"default": map[string]any{"description": "The response of the simulator."}}}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/appconfig"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/arm"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/table"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 )
 
@@ -36,7 +37,7 @@ func catalogued(catalog *arm.Engine, resourceType string) func(*sql.Tx, string) 
 // resource catalog, which must exist.
 func registerAzureData(db *sql.DB, registry *provider.Registry, cfg CloudStorageConfig, catalog *arm.Engine) ([]azureDataPlane, error) {
 	planes := []azureDataPlane{}
-	for _, open := range []func(*sql.DB, CloudStorageConfig, *arm.Engine) (azureDataPlane, error){newAzureAppConfiguration} {
+	for _, open := range []func(*sql.DB, CloudStorageConfig, *arm.Engine) (azureDataPlane, error){newAzureAppConfiguration, newAzureTable} {
 		plane, err := open(db, cfg, catalog)
 		if err == nil {
 			err = registry.Register(plane.name, plane.handler)
@@ -54,6 +55,16 @@ func newAzureAppConfiguration(db *sql.DB, cfg CloudStorageConfig, catalog *arm.E
 	handler, err := appconfig.New(db, appconfig.Config{Owner: cfg.AzureOwner, Subject: azureDataOwner, Resource: catalogued(catalog, appconfig.ResourceType)})
 	return azureDataPlane{name, "App Configuration", handler, appconfig.Reference(provider.Prefix + name), map[string]any{
 		"endpoint": provider.Prefix + name + "/{store}", "apiVersion": appconfig.APIVersion, "operations": appconfig.Operations(), "bounds": appconfig.Bounds,
+	}}, err
+}
+
+func newAzureTable(db *sql.DB, cfg CloudStorageConfig, _ *arm.Engine) (azureDataPlane, error) {
+	const name = "azure-table"
+	settings := table.Config{Account: cfg.AzureAccount, Environment: cfg.Environment}
+	settings.Owner, settings.Subject = cfg.AzureOwner, azureDataOwner
+	handler, err := table.New(db, settings)
+	return azureDataPlane{name, "Table Storage", handler, table.Reference(provider.Prefix+name, cfg.AzureAccount), map[string]any{
+		"endpoint": provider.Prefix + name + "/" + cfg.AzureAccount, "account": cfg.AzureAccount, "apiVersion": table.APIVersion, "operations": table.Operations(), "bounds": table.Bounds,
 	}}, err
 }
 
