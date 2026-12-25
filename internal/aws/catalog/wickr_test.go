@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -103,7 +104,7 @@ func TestWickrNetworksOwnEverythingInThem(t *testing.T) {
 	if arn != "arn:aws:wickr:us-east-1:000000000000:network/"+strings.TrimPrefix(red, "/networks/") {
 		t.Fatal(arn)
 	}
-	w.ok("POST", "/tags/"+arn, wickrIn{"tags": wickrIn{"team": "red"}})
+	w.ok("POST", "/tags/"+url.PathEscape(arn), wickrIn{"tags": wickrIn{"team": "red"}})
 	w.ok("PATCH", red, wickrIn{"networkName": "crimson"})
 	if got := w.ok("GET", red, nil); got["networkName"] != "crimson" || str(lookupPath(got, "tags.team")) != "red" || got["migrationState"] != 0.0 {
 		t.Fatalf("network %v", got)
@@ -232,7 +233,7 @@ func TestWickrUsersAndBotsShareTheirNames(t *testing.T) {
 	w.refused("users[1].securityGroupIds", "POST", users, wickrIn{"users": []any{wickrPerson("ana", home), wickrPerson("bo", "nogroup")}})
 	w.refused("users[0].securityGroupIds", "POST", users, wickrIn{"users": []any{wickrPerson("ana", home, home)}})
 	w.refused("users[0].username", "POST", users, wickrIn{"users": []any{wickrPerson("a b", home)}})
-	w.refused("users[0].username", "POST", users, wickrIn{"users": []any{wickrPerson(strings.Repeat("a", wickrTextLimit+1), home)}})
+	w.refused("users[0].firstName", "POST", users, wickrIn{"users": []any{wickrPerson(strings.Repeat("a", wickrTextLimit+1), home)}})
 	if w.rows("kind='user'") != 0 {
 		t.Fatal("a refused request stored a user")
 	}
