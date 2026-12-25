@@ -38,11 +38,11 @@ func (a *Access) sdkAuthentication(w http.ResponseWriter, r *http.Request) (*htt
 		return r, "", false
 	}
 	if r.Header.Get("X-Simulator-Token") != "" {
-		sdkAuthenticationError(w, r)
+		sdkAuthenticationError(w, r, nil)
 		return r, "", true
 	}
 	if _, err := r.Cookie(a.cookie); err == nil {
-		sdkAuthenticationError(w, r)
+		sdkAuthenticationError(w, r, nil)
 		return r, "", true
 	}
 	request, identity, err := authenticate(r)
@@ -51,13 +51,16 @@ func (a *Access) sdkAuthentication(w http.ResponseWriter, r *http.Request) (*htt
 		return r, "", true
 	}
 	if err != nil {
-		sdkAuthenticationError(w, r)
+		sdkAuthenticationError(w, r, err)
 		return r, "", true
 	}
 	return request, identity.Principal, true
 }
 
-func sdkAuthenticationError(w http.ResponseWriter, r *http.Request) {
+func sdkAuthenticationError(w http.ResponseWriter, r *http.Request, err error) {
+	if aws.RefuseSignedS3(w, r, err) {
+		return
+	}
 	// Do not expose whether a key, role or token exists. Preserve official wire
 	// envelopes so SDK clients can display a typed error instead of XML parsing.
 	const message = "The local AWS credentials or signature are invalid or expired."

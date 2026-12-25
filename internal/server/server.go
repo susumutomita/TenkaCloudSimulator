@@ -308,6 +308,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.DLMRole = aws.LocalDLMRole
 	catalogConfig.MediaConvert = aws.LocalMediaConvert()
 	catalogConfig.Pipes = aws.LocalPipes(func() *aws.Gateway { return gateway })
+	catalogConfig.IoTRules = aws.LocalIoTRules(options.AWSRoutes, func() *aws.Gateway { return gateway }, cloudWatchLogs)
 	catalogConfig.RTBResponder = aws.RTBResponder(func() *aws.Gateway { return gateway })
 	catalogConfig.EC2 = aws.EC2Network(func() *aws.Gateway { return gateway })
 	catalogConfig.CostExplorerMicrosPerByteDay = options.CostExplorerMicrosPerByteDay
@@ -598,6 +599,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	}
 	schedulesDone := make(chan struct{})
 	go func() { defer close(schedulesDone); catalogEngine.RunSchedules(healthContext) }()
+	iotRulesDone := make(chan struct{})
+	go func() { defer close(iotRulesDone); catalogEngine.RunIoTRules(healthContext) }()
 	smsEventsDone := make(chan struct{})
 	go func() { defer close(smsEventsDone); catalogEngine.RunSMSEvents(healthContext) }()
 	awsBatchDone := make(chan struct{})
@@ -651,6 +654,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 			<-firehoseDone
 		}
 		<-schedulesDone
+		<-iotRulesDone
 		<-smsEventsDone
 		<-awsBatchDone
 		<-ecsTasksDone

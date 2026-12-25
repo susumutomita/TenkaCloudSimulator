@@ -38511,7 +38511,7 @@
       "imports": []
     },
     "src/sakura-console.jsx": {
-      "bytes": 3322,
+      "bytes": 3425,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -38532,7 +38532,7 @@
       "format": "esm"
     },
     "src/sakura-disks.jsx": {
-      "bytes": 17254,
+      "bytes": 17298,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -38553,12 +38553,12 @@
       "format": "esm"
     },
     "src/sakura-server-read.mjs": {
-      "bytes": 2850,
+      "bytes": 3199,
       "imports": [],
       "format": "esm"
     },
     "src/sakura-servers.jsx": {
-      "bytes": 5362,
+      "bytes": 5840,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -51231,7 +51231,7 @@
       "format": "esm"
     },
     "src/iotwireless-devices.jsx": {
-      "bytes": 6939,
+      "bytes": 6825,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -62983,19 +62983,19 @@
           "bytesInOutput": 0
         },
         "src/sakura-console.jsx": {
-          "bytesInOutput": 3289
+          "bytesInOutput": 3440
         },
         "src/sakura-console.css": {
           "bytesInOutput": 0
         },
         "src/sakura-disks.jsx": {
-          "bytesInOutput": 15608
+          "bytesInOutput": 15679
         },
         "src/sakura-servers.jsx": {
-          "bytesInOutput": 5424
+          "bytesInOutput": 5954
         },
         "src/sakura-server-read.mjs": {
-          "bytesInOutput": 1780
+          "bytesInOutput": 2015
         },
         "src/global-navigation.jsx": {
           "bytesInOutput": 14768
@@ -64039,7 +64039,7 @@
           "bytesInOutput": 2580
         },
         "src/iotwireless-devices.jsx": {
-          "bytesInOutput": 4825
+          "bytesInOutput": 4625
         },
         "src/iotwireless-devices.mjs": {
           "bytesInOutput": 2009
@@ -64555,7 +64555,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5434427
+      "bytes": 5435214
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

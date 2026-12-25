@@ -38,6 +38,15 @@ test('actual List/Get request shape, abort signal and no identity override', asy
   assert.equal(detail.MemoryMB, 4096);
 });
 
+test('a server with interfaces and disks stays readable', async () => {
+  const held = {...server, Interfaces: [{ID: '100000000002', MACAddress: '02:00:00:00:00:02', Switch: {Scope: 'shared'}},
+    {ID: '100000000003', MACAddress: '02:00:00:00:00:03', Switch: {Scope: 'user', Name: 'lan'}},
+    {ID: '100000000004', MACAddress: '02:00:00:00:00:04', Switch: null}], Disks: [{ID: '7', Name: 'data'}]};
+  const row = await readSakuraServers(response({is_ok: true, Server: held}), capability, server.ID);
+  assert.deepEqual(row.interfaces.map(({shared, network}) => [shared, network]), [[true, ''], [false, 'lan'], [false, '']]);
+  assert.deepEqual(row.disks, [{ID: '7', name: 'data'}]);
+});
+
 test('rejects path, overflow and leading-zero IDs before dispatch', async () => {
   let called = 0;
   for (const id of ['0', '-1', '01', '9223372036854775808', '1/2', '1?away', '1\n', '1%2F2', 1, undefined]) {

@@ -51,6 +51,9 @@ separate process, SQLite, endpoint, credential authority and host authorization.
 - A header-signed JSON 1.1 POST at `/` for CloudTrail `LookupEvents`, which the
   operator or the policy of the role session has to be allowed. See the
   [event history](aws-cloudtrail.md#console-and-checks).
+- Header-signed, path-style S3 `GetPublicAccessBlock`, `PutPublicAccessBlock` and
+  `GetObject`, which the policy of the role session has to allow. Other S3
+  operations are refused. See [native signed S3](design/native-s3-signed-role.md).
 - The authenticated capability document advertises `nativeSdk: {version: 1,
   services: [...]}` with the enabled signing services, so a host can
   check for `lambda` before offering a problem that needs it. An embedding
@@ -115,7 +118,7 @@ An authorized caller can request fresh credentials. [AWS temporary credentials](
 
 | Local failure | HTTP status and STS code |
 | --- | --- |
-| Invalid or expired local SDK credentials | 403 `InvalidClientTokenId` |
+| Invalid or expired local SDK credentials | 403 `InvalidClientTokenId` (S3 has [codes of its own](design/native-s3-signed-role.md#errors)) |
 | Malformed form, wrong version, duplicate or unsupported field, invalid session name, external ID or duration, or invalid stored trust document | 400 `ValidationError` |
 | Missing or unavailable role ARN, caller or trust denial (including an unmet external ID condition), or session issuance failure such as the 1,000-session limit | 403 `AccessDenied` |
 | Another STS action in an authenticated Query request, including `GetSessionToken` or `AssumeRoleWithSAML` | 501 `NotImplemented` |
