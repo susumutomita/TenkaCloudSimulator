@@ -47,7 +47,7 @@ The IAM actions have the prefix `elemental-inference` and the names of the opera
 | Operations on versions | The question set |
 | Operations on associations and schedule actions | The feed |
 
-`CreateFeed` and `UpdateFeed` with `accessRoleArn` also need `iam:PassRole` on that role. The condition keys are not evaluated: a statement that allows with a condition allows nothing.
+`CreateFeed` and `UpdateFeed` with `accessRoleArn` also need `iam:PassRole` on that role. The condition keys of the service are not evaluated: a statement that allows with a condition allows nothing, and a policy with a condition that the simulator does not know, such as `iam:PassedToService`, is refused when it is stored. Leave out the `Condition` for an exercise.
 
 ## Dictionaries
 
@@ -119,7 +119,7 @@ AWS does not document these, so they can differ from AWS:
 
 **AWS service catalog** → **AWS Elemental Inference** lists, creates and deletes dictionaries, question sets, functions, feeds and schedule actions, and edits all but the schedule actions. It lists and deletes the versions of a question set. Use an SDK or the API reference to publish a version, to export the entries of a dictionary, and to associate or disassociate a feed.
 
-`UpdateFeed` replaces the feed, so the edit form sends every value that it shows. Empty the field of the access role to remove the role.
+`UpdateFeed` replaces the feed, so the edit form sends every value that it shows. The edit of a feed that has an access role therefore needs `iam:PassRole` on that role, also when only the name changes. Empty the field of the access role to remove the role.
 
 ## Checks
 

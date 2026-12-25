@@ -31,7 +31,7 @@ Use the endpoint and the credentials that the simulator shows. The service answe
 | `GetDomain`, `DeleteDomain`, `ListSubscriptions`, `TagResource`, `UntagResource`, `ListTagsForResource` | `<domain>` |
 | `CreateSubscription`, `GetSubscription`, `ActivateSubscription`, `DeactivateSubscription` | `<domain>` and `<subscription>` |
 
-A denied request answers `AccessDeniedException` with HTTP 401, as the model says. The condition keys are not evaluated: a statement that allows with a condition allows nothing.
+A denied request answers `AccessDeniedException` with HTTP 401, as the model says. The condition keys of the service are not evaluated: a statement that allows with a condition allows nothing, and a policy with a condition that the simulator does not know, such as `aws:RequestTag/…`, is refused when it is stored. Leave out the `Condition` for an exercise.
 
 ## Refused operations
 
