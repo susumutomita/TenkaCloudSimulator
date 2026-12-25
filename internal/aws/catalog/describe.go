@@ -218,6 +218,16 @@ func (e *Engine) Describe() []Descriptor {
 	return out
 }
 
+// ModelVersions lists the botocore versions that the served models come from.
+func (e *Engine) ModelVersions() []string {
+	versions := []string{}
+	for _, b := range e.bindings {
+		versions = append(versions, b.model.Source.Version)
+	}
+	slices.Sort(versions)
+	return slices.Compact(versions)
+}
+
 // WriteServiceTable prints docs/aws-catalog-services.md from the reviewed
 // specifications, each bound to its official model.
 func WriteServiceTable(w io.Writer) error {
