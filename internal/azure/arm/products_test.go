@@ -55,6 +55,39 @@ func TestKeyVaultChecks(t *testing.T) {
 			"networkAcls": map[string]any{"virtualNetworkRules": []any{map[string]any{"id": vnetPath + "/subnets/kv"}}}}), 201, ""},
 		{"missing subnet rule", "", vault + "vault-b" + kvAPI, body(map[string]any{"networkAcls": map[string]any{"virtualNetworkRules": []any{map[string]any{"id": vnetPath + "/subnets/none"}}}}), 400, "InvalidResourceReference"},
 	})
+	// The protection of deleted secrets and keys is not taken back, also not by
+	// an update that leaves it out.
+	protected := map[string]any{"enableSoftDelete": true, "enablePurgeProtection": true, "softDeleteRetentionInDays": 7}
+	runCases(t, h, []hookCase{
+		{"purge protection off", "", vault + "vault-p" + kvAPI, body(map[string]any{"enablePurgeProtection": false}), 400, "InvalidRequestContent"},
+		{"purge protection alone", "", vault + "vault-p" + kvAPI, body(map[string]any{"enableSoftDelete": false, "enablePurgeProtection": true}), 400, "InvalidRequestContent"},
+		{"no soft delete", "", vault + "vault-q" + kvAPI, body(map[string]any{"enableSoftDelete": false}), 201, ""},
+		{"soft delete on", "", vault + "vault-q" + kvAPI, body(map[string]any{"enableSoftDelete": true}), 200, ""},
+		{"soft delete off again", "", vault + "vault-q" + kvAPI, body(map[string]any{"enableSoftDelete": false}), 400, "InvalidRequestContent"},
+		{"protected", "", vault + "vault-p" + kvAPI, body(protected), 201, ""},
+		{"other period", "", vault + "vault-p" + kvAPI, body(map[string]any{"softDeleteRetentionInDays": 90}), 400, "InvalidRequestContent"},
+		{"settings left out", "", vault + "vault-p" + kvAPI, body(nil), 200, ""},
+	})
+	kept := expect(t, h.do("GET", vault+"vault-p"+kvAPI, nil), 200, "")
+	for _, member := range []string{`"vaultUri":"https://vault-p.vault.azure.net/"`, `"enableSoftDelete":true`, `"enablePurgeProtection":true`, `"softDeleteRetentionInDays":7`} {
+		if !strings.Contains(kept.raw, member) {
+			t.Fatal(member, kept.raw)
+		}
+	}
+	// An earlier version stored settings that are refused now. An update that
+	// does not name them works.
+	for stored, want := range map[string]string{
+		`{"properties":{"enablePurgeProtection":false}}`:                         `"accessPolicies"`,
+		`{"properties":{"enableSoftDelete":false,"enablePurgeProtection":true}}`: `"enablePurgeProtection":true,"enableSoftDelete":true`,
+	} {
+		if _, err := h.core.Database().Exec("UPDATE azure_arm_resources SET document=json_patch(json_remove(document,'$.properties.vaultUri'),?) WHERE key LIKE '%/vault-a'", stored); err != nil {
+			t.Fatal(err)
+		}
+		updated := expect(t, h.do("PATCH", vault+"vault-a"+kvAPI, map[string]any{"tags": map[string]any{"a": "b"}}), 200, "")
+		if !strings.Contains(updated.raw, want) || !strings.Contains(updated.raw, "vaultUri") || strings.Contains(updated.raw, "false") {
+			t.Fatal(updated.raw)
+		}
+	}
 	// A vault network rule does not block deleting its subnet.
 	expect(t, h.do("DELETE", vnetPath+"/subnets/kv"+netAPI, nil), 200, "")
 }
