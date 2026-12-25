@@ -193,7 +193,7 @@ def visit(event, context):
     client = _Client(event)
     _install(client)
     try:
-        client.note = "The program ended with exit status %d." % (program_status(event["argv"]) & 0xFF)
+        client.note = "The program ended with exit status %d." % (program_status(event["argv"], context) & 0xFF)
         client.healthy = False
         return client.result()
     finally:

@@ -23,6 +23,10 @@ const ProgramFile = "/var/task/script.py"
 type Program struct {
 	Source string
 	Argv   []string // sys.argv
+	// Directory, when set, is the working directory, one of Invocation.Files.
+	// Argv[0] can then also be a file, as in `python file`, or "-m" before the
+	// name of a module, and there is no Source for these two.
+	Directory string
 }
 
 // Invocation returns the run of the program. The caller adds the environment
@@ -56,5 +60,9 @@ func (p Program) invocation(handler string, event []byte, more ...programFile) (
 	if err := archive.Close(); err != nil {
 		return Invocation{}, err
 	}
-	return Invocation{Code: code.Bytes(), Handler: handler, Event: event}, nil
+	in := Invocation{Code: code.Bytes(), Handler: handler, Event: event}
+	if p.Directory != "" {
+		in.Context = map[string]string{"directory": p.Directory}
+	}
+	return in, nil
 }

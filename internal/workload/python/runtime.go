@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"github.com/tetratelabs/wazero"
+	"github.com/tetratelabs/wazero/experimental/sysfs"
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
 	"github.com/tetratelabs/wazero/sys"
 )
@@ -67,6 +69,9 @@ type Invocation struct {
 	// hold at most one sandbox, which leaves one to the requests of clients, and
 	// they take turns. The wait for the sandbox is not part of Timeout.
 	Background bool
+	// Files are directories in memory by the path at which the guest finds them,
+	// such as /workspace.
+	Files map[string]*Files
 	// Begin, when set, is called when the run has its sandbox and before any
 	// guest code. An error of Begin ends the run before it starts.
 	Begin func() error
@@ -124,6 +129,15 @@ func PackageMetadata(name string) bool {
 	parts := strings.Split(name, "/")
 	return parts[len(parts)-1] == "requirements.txt" ||
 		slices.ContainsFunc(parts[:len(parts)-1], func(directory string) bool { return strings.HasSuffix(directory, ".dist-info") })
+}
+
+// FilesPath reports whether Invocation.Files can have a directory at a path: an
+// absolute one that neither holds nor lies in a directory of the interpreter.
+func FilesPath(at string) bool {
+	return path.IsAbs(at) && at == path.Clean(at) && fs.ValidPath(at[1:]) && at != "/" &&
+		!slices.ContainsFunc([]string{"/python", "/var/task", "/simulator"}, func(own string) bool {
+			return strings.HasPrefix(own+"/", at+"/") || strings.HasPrefix(at, own+"/")
+		})
 }
 
 func ValidateCode(code []byte, handler string) (*zip.Reader, error) {
@@ -323,6 +337,12 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 	var input io.Reader = bytes.NewReader(envelope)
 	var stdout io.Writer = &output
 	fsConfig := wazero.NewFSConfig().WithFSMount(r.stdlib, "/python/lib/python3.12").WithFSMount(code, "/var/task")
+	for at, files := range in.Files {
+		if !FilesPath(at) {
+			return Result{}, errors.New("A directory in memory needs an absolute path outside those of the interpreter")
+		}
+		fsConfig = fsConfig.(sysfs.FSConfig).WithSysFSMount(files, at)
+	}
 	var exchange *exchangeOutput
 	if in.Exchange != nil {
 		stream := &exchangeInput{context: ctx, initial: bytes.NewReader(envelope), replies: make(chan []byte, 1)}
