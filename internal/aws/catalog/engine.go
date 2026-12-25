@@ -1854,6 +1854,9 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 			if b.spec.Model == connectHealthModel && !connectHealthRegions[region] {
 				return "", invalid("Amazon Connect Health has no endpoint in %s.", region)
 			}
+			if b.spec.Model == eiModel && eiRegions[region] == 0 {
+				return "", invalid("AWS Elemental Inference has no endpoint in %s.", region)
+			}
 			if b.spec.Model == miModel && !miRegions[region] {
 				return "", invalid("AWS HealthImaging has no endpoint in %s.", region)
 			}

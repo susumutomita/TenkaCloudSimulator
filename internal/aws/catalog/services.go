@@ -33,7 +33,7 @@ func Services() []*Service {
 		directConnect, groundStation, kinesisVideo, forecast, forecastQuery, fraudDetector, personalize, personalizeRuntime, codeGuruProfiler, codeGuruReviewer, directoryService, directoryServiceData,
 		mainframeModernization, migrationHub, discoveryImport, transferFamily, applicationMigration, elasticDisasterRecovery,
 		mediaConvert, mediaPackage, mediaPackageV2, mediaPackageVOD, mediaTailor,
-		mediaConnect, mediaLive, ivs, ivsChat, ivsRealtime,
+		mediaConnect, mediaLive, elementalInference, ivs, ivsChat, ivsRealtime,
 		appFlow, cleanRooms, cleanRoomsML, cloudSearch, dataZone, emr, emrServerless, emrContainers, lakeFormation, quickSight,
 		deadlineCloud, databaseMigration, costExplorer, bcmDataExports, braket, artifact, aiopsGroup,
 		batch, outposts, pcs, serverlessRepo,
