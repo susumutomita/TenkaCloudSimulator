@@ -187,6 +187,14 @@ func rdsRebootGuard(q *request, instance row, _ *row) error {
 }
 
 func rdsModifyGuard(q *request, instance row, _ *row) error {
+	if protected, _ := q.input["DeletionProtection"].(bool); protected && rdsClusterInstance(instance.Document) {
+		return rdsClusterProtection()
+	}
+	if name, renamed := q.input["NewDBInstanceIdentifier"].(string); renamed {
+		if err := q.rdsRenameGuard(instance, name); err != nil {
+			return err
+		}
+	}
 	if instance.Document["DBInstanceStatus"] != "stopped" {
 		return nil
 	}
@@ -198,7 +206,57 @@ func rdsModifyGuard(q *request, instance row, _ *row) error {
 	return nil
 }
 
+// rdsRenameGuard also needs the action on the new ARN, so that a permission for
+// some names cannot take another one; the service authorization reference does
+// not say which db resource it means. The local PostgreSQL process is bound to
+// the name of its instance.
+func (q *request) rdsRenameGuard(instance row, name string) error {
+	if err := q.authorizeAction("rds:ModifyDBInstance", q.docdbARN("dbInstance", name)); err != nil {
+		return err
+	}
+	if name == instance.Name {
+		return q.resource().exists(name)
+	}
+	if owner := q.e.ownedPrivateRDS; owner != nil && owner.owns(instance) {
+		return rdsInstanceState("The DB instance %s runs the local PostgreSQL process, which keeps its name.", instance.Name)
+	}
+	return nil
+}
+
+// rdsModified reboots a renamed instance that has a lifecycle, as "Renaming a
+// DB instance" describes. Another instance runs nothing that could reboot.
+func rdsModified(q *request, tx *sql.Tx, instance *row) error {
+	if _, renamed := q.input["NewDBInstanceIdentifier"]; !renamed || !auroraTracked(instance.Document) && !docdbTracked(instance.Document) {
+		return nil
+	}
+	if err := q.rdsEvents(tx, *instance, "RebootDBInstance"); err != nil {
+		return err
+	}
+	return rdsReboot(q, tx, instance)
+}
+
+func rdsClusterProtection() error {
+	return invalid("DeletionProtection does not apply to an instance of a DB cluster: set it on the DB cluster.")
+}
+
+// rdsUnprotected refuses to delete an instance or a cluster with deletion
+// protection. deleteRow calls it, so that no way of deleting one can miss it.
+// The API reference gives the refusal no error code; this is the common error
+// that callers of AWS report for it.
+func rdsUnprotected(r row) error {
+	if protected, _ := r.Document["DeletionProtection"].(bool); r.Service != "rds" || !protected {
+		return nil
+	}
+	kind := map[string]string{"dbInstance": "DB Instance", "dbCluster": "Cluster"}[r.Kind]
+	return &fault{kind: "missing", code: "InvalidParameterCombination", message: fmt.Sprintf("Cannot delete protected %s, please disable deletion protection and try again.", kind)}
+}
+
+// rdsDeleteGuard refuses a protected instance before its local PostgreSQL
+// process is stopped, which happens ahead of the delete.
 func rdsDeleteGuard(q *request, instance row, _ *row) error {
+	if err := rdsUnprotected(instance); err != nil {
+		return err
+	}
 	return q.rdsFinalSnapshotGuard(instance, "FinalDBSnapshotIdentifier")
 }
 
@@ -272,14 +330,17 @@ func (q *request) rdsFinalSnapshot(tx *sql.Tx, instance row, member string) erro
 		return err
 	}
 	rdsFillSnapshot(instance, &snapshot)
-	return insertNewResource(tx, one.resource(), &snapshot, nil)
+	if err := insertNewResource(tx, one.resource(), &snapshot, nil); err != nil {
+		return err
+	}
+	return q.rdsEvents(tx, snapshot, one.op.Name)
 }
 
 // rdsFillSnapshot copies the configuration of an instance into its snapshot.
 // An instance with CopyTagsToSnapshot gives its tags to the snapshot, unless
 // the request names at least one tag ("Tagging Amazon RDS resources").
 func rdsFillSnapshot(instance row, snapshot *row) {
-	for _, member := range slices.Concat(rdsRestoredMembers, []string{"AvailabilityZone", "IAMDatabaseAuthenticationEnabled", "InstanceCreateTime"}) {
+	for _, member := range slices.Concat(rdsRestoredMembers, []string{"AvailabilityZone", "DbiResourceId", "IAMDatabaseAuthenticationEnabled", "InstanceCreateTime"}) {
 		if value, ok := instance.Document[member]; ok {
 			snapshot.Document[rdsSnapshotMember(member)] = value
 		}
@@ -458,5 +519,8 @@ func rdsRestoreInstance(q *request, tx *sql.Tx, instance *row) error {
 		}
 	}
 	rdsOmitUnappliedInstanceGroupStatuses(instance.Document)
+	if err := q.rdsEvent(tx, snapshot, 0, "RDS-EVENT-0043", snapshot.Name); err != nil {
+		return err
+	}
 	return q.checkRDSPrivatePostgresTopology(tx, *instance)
 }

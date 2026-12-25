@@ -92,7 +92,7 @@ func TestRDSInstanceRecordLifecycle(t *testing.T) {
 	}
 	expectFault(t, h.query("DescribeDBInstances", "DBInstanceIdentifier", "missing"), 404, "DBInstanceNotFound")
 	expectFault(t, h.query("DescribeDBInstances", "MaxRecords", "19"), 400, "InvalidParameterValue")
-	expectFault(t, h.query("DescribeDBInstances", "Filters.Filter.1.Name", "engine", "Filters.Filter.1.Values.Value.1", "mysql"), 400, "InvalidParameterValue")
+	expectFault(t, h.query("DescribeDBInstances", "Filters.Filter.1.Name", "domain", "Filters.Filter.1.Values.Value.1", "d-1"), 400, "InvalidParameterValue")
 
 	modified := h.query("ModifyDBInstance", "DBInstanceIdentifier", "app-db", "ApplyImmediately", "true", "AllocatedStorage", "50", "MultiAZ", "true",
 		"DBParameterGroupName", "other", "VpcSecurityGroupIds.VpcSecurityGroupId.1", "sg-0123456789abcdef0", "EnablePerformanceInsights", "true", "DeletionProtection", "false")
@@ -107,7 +107,6 @@ func TestRDSInstanceRecordLifecycle(t *testing.T) {
 	expectFault(t, h.query("ModifyDBInstance", "DBInstanceIdentifier", "missing", "AllocatedStorage", "5"), 404, "DBInstanceNotFound")
 	expectFault(t, h.query("ModifyDBInstance", "DBInstanceIdentifier", "app-db", "NewDBInstanceIdentifier", "renamed"), 400, "InvalidParameterValue")
 	expectFault(t, h.query("ModifyDBInstance", "DBInstanceIdentifier", "app-db", "Engine", "postgres"), 400, "InvalidParameterValue")
-	expectFault(t, h.query("ModifyDBInstance", "DBInstanceIdentifier", "app-db", "DeletionProtection", "true"), 400, "InvalidParameterValue")
 	expectFault(t, h.query("ModifyDBInstance", "DBInstanceIdentifier", "app-db", "BackupRetentionPeriod", "36"), 400, "InvalidParameterValue")
 
 	// Tags work by ARN on the record.
@@ -144,7 +143,6 @@ func TestRDSInstanceRefusesWhatItCannotStoreHonestly(t *testing.T) {
 	expectRefusal(t, create("Port", "3306"), 400, "InvalidParameterValue", "listener")
 	expectFault(t, create("Domain", "d-1"), 400, "InvalidParameterValue")
 	expectFault(t, create("DBSecurityGroups.DBSecurityGroupName.1", "classic"), 400, "InvalidParameterValue")
-	expectFault(t, create("DeletionProtection", "true"), 400, "InvalidParameterValue")
 	expectFault(t, create("Endpoint.Address", "db.example"), 400, "InvalidParameterValue")
 	expectFault(t, create("MonitoringInterval", "7"), 400, "InvalidParameterValue")
 	expectFault(t, create("PromotionTier", "16"), 400, "InvalidParameterValue")
@@ -249,7 +247,6 @@ func TestRDSClusterRefusesWhatItCannotStoreHonestly(t *testing.T) {
 		expectFault(t, create(member, "x"), 400, "InvalidParameterValue")
 	}
 	expectFault(t, create("EngineMode", "bogus"), 400, "InvalidParameterValue")
-	expectFault(t, create("DeletionProtection", "true"), 400, "InvalidParameterValue")
 	expectFault(t, create("OptionGroupName", "9"), 400, "InvalidParameterValue")
 	expectFault(t, create("DBClusterParameterGroupName", "9"), 400, "InvalidParameterValue")
 	expectFault(t, h.query("CreateDBCluster", "DBClusterIdentifier", "c1", "Engine", "mariadb"), 400, "InvalidParameterValue")

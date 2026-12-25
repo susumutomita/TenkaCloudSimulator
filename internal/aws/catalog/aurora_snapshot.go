@@ -209,6 +209,9 @@ func (q *request) rdsFinalClusterSnapshot(tx *sql.Tx, cluster row) error {
 	if err := insertNewResource(tx, one.resource(), &snapshot, nil); err != nil {
 		return err
 	}
+	if err := q.rdsEvents(tx, snapshot, one.op.Name); err != nil {
+		return err
+	}
 	return one.rdsClusterStored(tx, snapshot)
 }
 
@@ -363,7 +366,7 @@ const docdbClone = "copy-on-write" // the RestoreType that clones a cluster
 
 // docdbPointInTimeDefaults are the settings that the API reference and the
 // guide give their defaults unless the request states them.
-var docdbPointInTimeDefaults = []string{"DBClusterParameterGroup", "VpcSecurityGroups", "StorageType", "CopyTagsToSnapshot",
+var docdbPointInTimeDefaults = []string{"DBClusterParameterGroup", "DeletionProtection", "VpcSecurityGroups", "StorageType", "CopyTagsToSnapshot",
 	"IAMDatabaseAuthenticationEnabled", "MonitoringInterval", "MonitoringRoleArn"}
 
 // docdbPointInTimeInput accepts the one time that the simulator can restore.
