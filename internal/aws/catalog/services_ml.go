@@ -16,16 +16,6 @@ import (
 // loops and every job stay unbound (HTTP 501), and no resource ever claims
 // to hold a trained model.
 
-// replaceOmitted clears the optional members an update omits, for official
-// updates that replace the whole stored draft instead of merging it.
-func replaceOmitted(input map[string]any, members ...string) {
-	for _, member := range members {
-		if _, ok := input[member]; !ok {
-			input[member] = nil
-		}
-	}
-}
-
 // refuseMembers refuses the first supplied member of a list whose official
 // effect the simulator does not perform.
 func refuseMembers(input map[string]any, code, message string, members ...string) error {
@@ -60,7 +50,8 @@ var bedrock = &Service{
 		{Name: "CreateGuardrail", Kind: Create, Resource: "guardrail", Check: guardrailCreate},
 		{Name: "GetGuardrail", Kind: Read, Resource: "guardrail", Lookup: "guardrailIdentifier", Accept: []string{"guardrailVersion"}, Check: guardrailDraft},
 		{Name: "ListGuardrails", Kind: List, Resource: "guardrail", Filters: map[string]string{"guardrailIdentifier": "guardrailId"}, Check: guardrailFilter},
-		{Name: "UpdateGuardrail", Kind: Update, Resource: "guardrail", Lookup: "guardrailIdentifier", Check: guardrailUpdate, Touch: []string{"updatedAt"},
+		{Name: "UpdateGuardrail", Kind: Update, Resource: "guardrail", Lookup: "guardrailIdentifier", Check: guardrailCreate, Touch: []string{"updatedAt"},
+			Replaces: true, Reads: guardrailReads, Hide: []string{"automatedReasoningPolicyConfig", "crossRegionConfig"},
 			Fields: []string{"name", "description", "topicPolicy", "contentPolicy", "wordPolicy", "sensitiveInformationPolicy", "contextualGroundingPolicy",
 				"blockedInputMessaging", "blockedOutputsMessaging", "kmsKeyArn"}},
 		{Name: "DeleteGuardrail", Kind: Delete, Resource: "guardrail", Lookup: "guardrailIdentifier", Accept: []string{"guardrailVersion"}, Check: guardrailDraft},
@@ -86,16 +77,13 @@ var bedrock = &Service{
 	},
 }
 
-// guardrailPolicyNames maps each create/update policy configuration member
-// onto the member of the official GetGuardrail response that returns it.
-var guardrailPolicyNames = map[string]string{
-	"topicPolicyConfig": "topicPolicy", "contentPolicyConfig": "contentPolicy", "wordPolicyConfig": "wordPolicy",
+// guardrailReads maps each member of a create or update request that the
+// official GetGuardrail response returns under another name onto that name: the
+// policy configurations, the lists in them, and the key. The elements of the
+// lists share every member name.
+var guardrailReads = map[string]string{
+	"kmsKeyId": "kmsKeyArn", "topicPolicyConfig": "topicPolicy", "contentPolicyConfig": "contentPolicy", "wordPolicyConfig": "wordPolicy",
 	"sensitiveInformationPolicyConfig": "sensitiveInformationPolicy", "contextualGroundingPolicyConfig": "contextualGroundingPolicy",
-}
-
-// guardrailListNames maps the policy configuration lists onto the members
-// of the official policy shapes; their elements share every member name.
-var guardrailListNames = map[string]string{
 	"topicsConfig": "topics", "tierConfig": "tier", "filtersConfig": "filters", "wordsConfig": "words",
 	"managedWordListsConfig": "managedWordLists", "piiEntitiesConfig": "piiEntities", "regexesConfig": "regexes",
 }
@@ -109,35 +97,24 @@ func guardrailCreate(input map[string]any) error {
 		"automatedReasoningPolicyConfig", "crossRegionConfig"); err != nil {
 		return err
 	}
-	if key, ok := input["kmsKeyId"].(string); ok {
-		if !kmsKeyARN.MatchString(key) {
-			return Failure("ValidationException", "kmsKeyId must be a KMS key ARN in the simulator; key IDs and aliases are not resolved.")
-		}
-		delete(input, "kmsKeyId")
-		input["kmsKeyArn"] = key
+	if key, ok := input["kmsKeyId"].(string); ok && !kmsKeyARN.MatchString(key) {
+		return Failure("ValidationException", "kmsKeyId must be a KMS key ARN in the simulator; key IDs and aliases are not resolved.")
 	}
-	for config, policy := range guardrailPolicyNames {
-		value, ok := input[config].(map[string]any)
-		if !ok {
+	for member, name := range guardrailReads {
+		value, sent := input[member]
+		if !sent {
 			continue
 		}
-		renamed := map[string]any{}
-		for member, item := range value {
-			renamed[guardrailListNames[member]] = item
+		if policy, ok := value.(map[string]any); ok {
+			renamed := map[string]any{}
+			for list, items := range policy {
+				renamed[guardrailReads[list]] = items
+			}
+			value = renamed
 		}
-		delete(input, config)
-		input[policy] = renamed
+		delete(input, member)
+		input[name] = value
 	}
-	return nil
-}
-
-// guardrailUpdate applies the create rules; the official update replaces
-// the whole draft, so omitted optional members are cleared.
-func guardrailUpdate(input map[string]any) error {
-	if err := guardrailCreate(input); err != nil {
-		return err
-	}
-	replaceOmitted(input, "description", "topicPolicy", "contentPolicy", "wordPolicy", "sensitiveInformationPolicy", "contextualGroundingPolicy", "kmsKeyArn")
 	return nil
 }
 
@@ -417,7 +394,7 @@ var lexModels = &Service{
 		{Name: "CreateBot", Kind: Create, Resource: "bot", Check: lexBot, Handle: lexCreateBot, Described: true},
 		{Name: "DescribeBot", Kind: Read, Resource: "bot", Lookup: "botId"},
 		{Name: "ListBots", Kind: List, Resource: "bot"},
-		{Name: "UpdateBot", Kind: Update, Resource: "bot", Lookup: "botId", Check: lexBotUpdate, Touch: []string{"lastUpdatedDateTime"}, Handle: lexCreateBot, Described: true,
+		{Name: "UpdateBot", Kind: Update, Resource: "bot", Lookup: "botId", Check: lexBot, Touch: []string{"lastUpdatedDateTime"}, Handle: lexCreateBot, Described: true, Replaces: true,
 			Fields: []string{"botName", "description", "roleArn", "dataPrivacy", "idleSessionTTLInSeconds", "botType", "errorLogSettings"}},
 		{Name: "DeleteBot", Kind: Delete, Resource: "bot", Lookup: "botId", Accept: []string{"skipResourceInUseCheck"}, Set: map[string]any{"botStatus": "Deleting"}, CheckInUse: lexBotInUse},
 		{Name: "CreateBotLocale", Kind: Create, Resource: "botLocale", Parent: "botId", Accept: []string{"botVersion"}, Check: lexLocale, AuthorizeResource: lexOnBot},
@@ -450,7 +427,7 @@ var lexModels = &Service{
 		{Name: "CreateBotAlias", Kind: Create, Resource: "botAlias", Parent: "botId", Check: lexAliasInput},
 		{Name: "DescribeBotAlias", Kind: Read, Resource: "botAlias", Parent: "botId", Lookup: "botAliasId", By: "id"},
 		{Name: "ListBotAliases", Kind: List, Resource: "botAlias", Parent: "botId", AuthorizeParent: true},
-		{Name: "UpdateBotAlias", Kind: Update, Resource: "botAlias", Parent: "botId", Lookup: "botAliasId", By: "id", Check: lexAliasUpdate, CheckUpdate: lexAliasUpdating,
+		{Name: "UpdateBotAlias", Kind: Update, Resource: "botAlias", Parent: "botId", Lookup: "botAliasId", By: "id", Check: lexAliasInput, CheckUpdate: lexAliasUpdating, Replaces: true,
 			Touch: []string{"lastUpdatedDateTime"}, Fields: []string{"botAliasName", "description", "botVersion", "botAliasLocaleSettings", "sentimentAnalysisSettings"}},
 		{Name: "DeleteBotAlias", Kind: Delete, Resource: "botAlias", Parent: "botId", Lookup: "botAliasId", By: "id", Accept: []string{"skipResourceInUseCheck"}, Set: map[string]any{"botAliasStatus": "Deleting"}},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceARN"},
@@ -482,16 +459,6 @@ func lexBot(input map[string]any) error {
 		return Failure("ValidationException", "Bot networks are not supported by the simulator.")
 	}
 	return refuseMembers(input, "ValidationException", "bot networks are not supported by the simulator.", "botMembers")
-}
-
-// lexBotUpdate applies the bot rules; the official update replaces the bot
-// settings, so an omitted description and error log settings are cleared.
-func lexBotUpdate(input map[string]any) error {
-	if err := lexBot(input); err != nil {
-		return err
-	}
-	replaceOmitted(input, "description", "errorLogSettings")
-	return nil
 }
 
 var lexLocaleID = regexp.MustCompile(`^[a-z]{2,3}_[A-Z0-9]{2,3}$`)

@@ -1484,14 +1484,6 @@ func lexAliasInput(input map[string]any) error {
 	return nil
 }
 
-func lexAliasUpdate(input map[string]any) error {
-	if err := lexAliasInput(input); err != nil {
-		return err
-	}
-	replaceOmitted(input, "description", "botVersion", "botAliasLocaleSettings", "sentimentAnalysisSettings")
-	return nil
-}
-
 // lexAliasTarget checks, in the write transaction, that an alias names an
 // existing version that holds every locale the alias enables.
 func lexAliasTarget(tx querier, r row) error {

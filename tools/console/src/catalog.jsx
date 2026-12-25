@@ -404,14 +404,20 @@ export function formInput(service,members,values,{initial,replaces,t=en=>en}={})
 
 // fieldText renders a current value as the text its control edits, so an
 // update form starts from the resource as the service last described it.
-export function fieldText(service,member,value){
+export function fieldText(service,member,value,reads){
  if(value===undefined||value===null)return member.type==='boolean'?false:'';
  const kind=control(service,member);
  if(kind==='tags')return tagPairs(value).map(([k,v])=>k+'='+v).join('\n');
- if(kind==='json')return JSON.stringify(fromWire(service.inputShapes,member.shape,value),null,2);
+ if(kind==='json')return JSON.stringify(fromWire(service.inputShapes,member.shape,value,reads),null,2);
  if(kind==='toggle')return value===true;
  if(Array.isArray(value))return value.join(', ');
  return typeof value==='object'?'':String(value);
+}
+
+// editValues starts the form of an update from the resource as its read returned
+// it, also where the read gives a member another name.
+export function editValues(service,op,members,current){
+ return Object.fromEntries(members.map(m=>[m.name,fieldText(service,m,current[op.reads?.[m.name]||m.locationName||m.name],op.reads)]));
 }
 
 // resourceARN is the described ARN, or the simulator's ARN template filled
@@ -876,7 +882,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    const definition={...value};delete definition.ReportStatus;
    current.ReportDefinition=definition;
   }
-  const values=Object.fromEntries(updateFields.map(m=>[m.name,fieldText(service,m,current[m.locationName||m.name])]));
+  const values=editValues(service,updateOp,updateFields,current);
   setNotice('');setError('');setFieldErrors({});setEditing({values,initial:values,token});setPage('edit');
  }
  // Editing from the list reads the resource first, so the form starts from

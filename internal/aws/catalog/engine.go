@@ -1439,8 +1439,14 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if err := bindToken(spec, op, input); err != nil {
 			return nil, fmt.Errorf("catalog %s operation %s: %w", spec.Model, op.Name, err)
 		}
-		if len(op.Replaces) > 0 && (op.Kind != Update || op.Handle != nil) || slices.ContainsFunc(op.Replaces, func(member string) bool { return !slices.Contains(op.Fields, member) }) {
+		if op.Replaces && (op.Kind != Update || len(op.Fields) == 0) || op.Reads != nil && !op.Replaces {
 			return nil, fmt.Errorf("catalog %s operation %s replaces members that the catalog does not update", spec.Model, op.Name)
+		}
+		if op.Replaces {
+			// The console would lose such a member: it sends back what it read.
+			if member := b.unread(op, spec.resource(op.Resource)); member != "" {
+				return nil, fmt.Errorf("catalog %s operation %s replaces %s, which its resource does not report", spec.Model, op.Name, member)
+			}
 		}
 		if op.BodyLimit != 0 {
 			payload := ""

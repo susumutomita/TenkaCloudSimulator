@@ -552,7 +552,10 @@ var appSync = &Service{
 		{Name: "GetDataSource", Kind: Read, Resource: "dataSource", Parent: "apiId", Lookup: "name"},
 		{Name: "ListDataSources", Kind: List, Resource: "dataSource", Parent: "apiId"},
 		{Name: "UpdateDataSource", Kind: Update, Resource: "dataSource", Parent: "apiId", Lookup: "name", Check: appSyncDataSource,
-			Fields: appSyncDataSourceFields, Merged: appSyncReplaceDataSource, CheckUpdate: appSyncDataSourceUpdate},
+			// A replacement: the configuration of the previous type never stays behind.
+			Replaces: true, CheckUpdate: appSyncDataSourceUpdate,
+			Fields: []string{"description", "type", "serviceRoleArn", "dynamodbConfig", "lambdaConfig", "elasticsearchConfig",
+				"openSearchServiceConfig", "httpConfig", "relationalDatabaseConfig", "eventBridgeConfig", "metricsConfig"}},
 		{Name: "DeleteDataSource", Kind: Delete, Resource: "dataSource", Parent: "apiId", Lookup: "name", CheckDelete: appSyncDataSourceInUse},
 		{Name: "CreateApiKey", Kind: Create, Resource: "apiKey", Parent: "apiId", AuthorizeResource: appSyncKeyOwner, Record: appSyncKeyValidity},
 		{Name: "ListApiKeys", Kind: List, Resource: "apiKey", Parent: "apiId", AuthorizeResource: appSyncKeyOwner},

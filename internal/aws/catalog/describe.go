@@ -137,9 +137,11 @@ type OpDescriptor struct {
 	// resource, fixed and account members, and resource members the bounded
 	// operation refuses (outside its reviewed fields).
 	Editable []string `json:"editable,omitempty"`
-	// Replaces marks an update that removes the optional members which the
-	// request leaves out, so a client sends every current value.
-	Replaces bool `json:"replaces,omitempty"`
+	// Replaces marks an update that removes or resets the members which the
+	// request leaves out, so a client sends every current value. Reads names the
+	// input members, at every depth, that the read returns under another name.
+	Replaces bool              `json:"replaces,omitempty"`
+	Reads    map[string]string `json:"reads,omitempty"`
 	// Token is the input member that must carry the resource's current
 	// concurrency token (ResourceDescriptor.TokenWire).
 	Token string `json:"token,omitempty"`
@@ -359,7 +361,7 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 	if b.model.Metadata.Protocol == "json" {
 		method, uri = "POST", "/"
 	}
-	od := OpDescriptor{Name: op.Name, Method: method, URI: uri, Lookup: op.Lookup, Parent: op.Parent, LookupKey: lookupKey(op.Lookup, res), Fixed: op.Fixed, Token: op.Token, Offer: op.Offer, Replaces: len(op.Replaces) > 0}
+	od := OpDescriptor{Name: op.Name, Method: method, URI: uri, Lookup: op.Lookup, Parent: op.Parent, LookupKey: lookupKey(op.Lookup, res), Fixed: op.Fixed, Token: op.Token, Offer: op.Offer, Replaces: op.Replaces, Reads: op.Reads}
 	if input := b.model.Shapes[official.Input]; input != nil {
 		for _, name := range input.sortedMembers() {
 			member := input.Members[name]
@@ -594,6 +596,61 @@ func (b *binding) editable(op *Op, res *Resource) []string {
 		out = append(out, name)
 	}
 	return out
+}
+
+// unread returns the path of an editable member whose value the read of the
+// resource does not return, or "".
+func (b *binding) unread(op *Op, res *Resource) string {
+	input, seen := b.model.shape(b.model.Operations[op.Name].Input), map[[2]string]bool{}
+	for _, name := range b.editable(op, res) {
+		if name == op.From && slices.Contains(input.Required, name) {
+			continue // The console asks for all of it.
+		}
+		if path := b.lostMember(name, input.Members[name], b.model.shape(res.Shape), op.Reads, seen); path != "" {
+			return path
+		}
+	}
+	return ""
+}
+
+func (b *binding) lostMember(name string, member Member, read *Shape, reads map[string]string, seen map[[2]string]bool) string {
+	as, wire := name, member.wire(name)
+	if other, renamed := reads[name]; renamed {
+		as, wire = other, other
+	}
+	current, ok := read.Members[as]
+	if !ok || current.wire(as) != wire {
+		return name
+	}
+	if path := b.lost(member.Shape, current.Shape, reads, seen); path != "" {
+		return name + "." + path
+	}
+	return ""
+}
+
+// lost returns the path of the first member of an input shape that the shape of
+// its current value does not have, or "".
+func (b *binding) lost(input, read string, reads map[string]string, seen map[[2]string]bool) string {
+	if input == read || seen[[2]string{input, read}] {
+		return ""
+	}
+	seen[[2]string{input, read}] = true
+	from, to := b.model.shape(input), b.model.shape(read)
+	switch {
+	case from.Type != to.Type:
+		return "(" + to.Type + ")"
+	case from.Type == "structure":
+		for _, name := range from.sortedMembers() {
+			if path := b.lostMember(name, from.Members[name], to, reads, seen); path != "" {
+				return path
+			}
+		}
+	case from.Type == "list":
+		return b.lost(from.Member.Shape, to.Member.Shape, reads, seen)
+	case from.Type == "map":
+		return b.lost(from.Value.Shape, to.Value.Shape, reads, seen)
+	}
+	return ""
 }
 
 // inputShape registers a shape and every shape it reaches for clients.

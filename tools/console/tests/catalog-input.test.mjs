@@ -21,7 +21,7 @@ const modules = Object.fromEntries(await Promise.all([...source.matchAll(/from '
 const view = {exports: {}};
 vm.runInNewContext(compiled, {module: view, exports: view.exports, console, URLSearchParams,
   require: id => modules[id] ?? (id === 'react' ? {} : id === './i18n.jsx' ? {useLocale: () => ({t: en => en})} : {})});
-const {buildCatalogRequest, formMembers, control, convertField, fieldText, formInput, resourceARN, tagTarget, fieldOrder} = view.exports;
+const {buildCatalogRequest, formMembers, control, convertField, editValues, fieldText, formInput, resourceARN, tagTarget, fieldOrder} = view.exports;
 const plain = value => JSON.parse(JSON.stringify(value));
 
 // Parameter order and the escaping of characters such as "~" and "*" differ
@@ -311,4 +311,12 @@ test('an update that replaces the resource keeps what the form did not change', 
   assert.deepEqual(edit({accessRoleArn: ''}, true), {input: {name: 'a'}, problems: {}, changed: true});
   assert.deepEqual(Object.keys(edit({accessRoleArn: ''}).problems), ['accessRoleArn']);
   assert.equal(edit({}, true).changed, false);
+});
+
+test('an edit starts from members that the read returns under another name', () => {
+  const shapes = {P: {type: 'structure', members: [{name: 'topicsConfig', shape: 'L'}, {name: 'tierConfig', shape: 'T'}]}, L: {type: 'list', member: {shape: 'T'}}, T: {type: 'structure', members: [{name: 'name', shape: 'S'}]}, S: {type: 'string'}};
+  const op = {reads: {kmsKeyId: 'kmsKeyArn', topicPolicyConfig: 'topicPolicy', topicsConfig: 'topics', tierConfig: 'tier'}};
+  const members = [{name: 'name', type: 'string'}, {name: 'kmsKeyId', type: 'string'}, {name: 'topicPolicyConfig', type: 'structure', shape: 'P'}];
+  assert.deepEqual(plain(editValues({inputShapes: shapes}, op, members, {name: 'n', kmsKeyArn: 'k', topicPolicy: {topics: [{name: 'a', extra: 1}], tier: {name: 'b'}}})),
+    {name: 'n', kmsKeyId: 'k', topicPolicyConfig: JSON.stringify({topicsConfig: [{name: 'a'}], tierConfig: {name: 'b'}}, null, 2)});
 });

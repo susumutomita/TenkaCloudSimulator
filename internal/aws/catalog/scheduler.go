@@ -34,7 +34,7 @@ var eventBridgeScheduler = &Service{
 		{Name: "GetSchedule", Kind: Read, Resource: "schedule", Lookup: "Name", Parent: "GroupName", Check: schedulerInGroup},
 		{Name: "UpdateSchedule", Kind: Update, Resource: "schedule", Lookup: "Name", Parent: "GroupName", Accept: []string{"ClientToken"},
 			Fields: []string{"ActionAfterCompletion", "Description", "EndDate", "FlexibleTimeWindow", "ScheduleExpression", "ScheduleExpressionTimezone", "StartDate", "State", "Target"},
-			Check:  schedulerCheck, PassRoles: []string{"Target.RoleArn"}, Merged: schedulerReplaced, Touch: []string{"LastModificationDate"}, Record: schedulerPlan},
+			Check:  schedulerCheck, PassRoles: []string{"Target.RoleArn"}, Replaces: true, Touch: []string{"LastModificationDate"}, Record: schedulerPlan},
 		{Name: "DeleteSchedule", Kind: Delete, Resource: "schedule", Lookup: "Name", Parent: "GroupName", Accept: []string{"ClientToken"}, Check: schedulerInGroup},
 		{Name: "ListSchedules", Kind: List, Resource: "schedule", Parent: "GroupName", EveryParent: true, ListRequiresWildcard: true,
 			Filters: map[string]string{"State": "State"}, Accept: []string{"NamePrefix"}, Keep: schedulerNamePrefix},
@@ -149,17 +149,6 @@ func schedulerInput(target map[string]any) string {
 		return input
 	}
 	return "{}"
-}
-
-// schedulerReplaced drops the optional members that an update leaves out: an
-// update replaces the whole schedule.
-func schedulerReplaced(document, supplied map[string]any) error {
-	for _, member := range []string{"Description", "StartDate", "EndDate"} {
-		if _, sent := supplied[member]; !sent {
-			delete(document, member)
-		}
-	}
-	return nil
 }
 
 // schedulerTargets are the target ARNs the simulator can invoke, with the IAM

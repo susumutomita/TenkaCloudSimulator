@@ -162,20 +162,21 @@ export function toWire(shapes, name, value) {
 }
 
 // fromWire maps a decoded response value back to official member names,
-// keeping only members the input shape has (used to pre-fill edits).
-export function fromWire(shapes, name, value) {
+// keeping only members the input shape has (used to pre-fill edits). reads
+// names the members that the response returns under another name.
+export function fromWire(shapes, name, value, reads = {}) {
   const shape = shapes?.[name];
   if (!shape || shape.document || value === null || typeof value !== 'object') return value;
   if (shape.type === 'structure') {
     const out = {};
     for (const member of shape.members || []) {
-      const wire = member.wire || member.name;
-      if (wire in value) out[member.name] = fromWire(shapes, member.shape, value[wire]);
+      const wire = reads[member.name] || member.wire || member.name;
+      if (wire in value) out[member.name] = fromWire(shapes, member.shape, value[wire], reads);
     }
     return out;
   }
-  if (shape.type === 'list') return Array.isArray(value) ? value.map(item => fromWire(shapes, shape.member.shape, item)) : value;
-  if (shape.type === 'map') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fromWire(shapes, shape.value.shape, v)]));
+  if (shape.type === 'list') return Array.isArray(value) ? value.map(item => fromWire(shapes, shape.member.shape, item, reads)) : value;
+  if (shape.type === 'map') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fromWire(shapes, shape.value.shape, v, reads)]));
   return value;
 }
 

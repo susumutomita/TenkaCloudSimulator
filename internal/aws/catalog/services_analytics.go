@@ -384,7 +384,7 @@ var entityResolution = &Service{
 		{Name: "ListMatchingWorkflows", Kind: List, Resource: "matchingWorkflow"},
 		{Name: "UpdateMatchingWorkflow", Kind: Update, Resource: "matchingWorkflow", Lookup: "workflowName",
 			Fields: []string{"description", "inputSourceConfig", "outputSourceConfig", "resolutionTechniques", "incrementalRunConfig", "roleArn"},
-			Touch:  []string{"updatedAt"}, Check: erWorkflowCheck, Merged: erReplaceWorkflow},
+			Touch:  []string{"updatedAt"}, Check: erWorkflowCheck, Replaces: true},
 		{Name: "DeleteMatchingWorkflow", Kind: Delete, Resource: "matchingWorkflow", Lookup: "workflowName", IdempotentDelete: true, Set: map[string]any{"message": erDeleted}},
 		{Name: "GenerateMatchId", Kind: Native, Handle: erGenerateMatchID, Check: erGenerateCheck},
 		{Name: "StartMatchingJob", Kind: Native, Handle: erStartMatchingJob},

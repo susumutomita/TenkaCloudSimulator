@@ -6831,6 +6831,7 @@
         "internal/aws/container_logs.go",
         "internal/aws/container_logs_test.go",
         "internal/aws/catalog/container_programs.go",
+        "internal/aws/catalog/replace_update_test.go",
         "internal/aws/catalog/elemental_inference.go",
         "internal/aws/catalog/elemental_inference_questions.go",
         "internal/aws/catalog/elemental_inference_functions.go",
