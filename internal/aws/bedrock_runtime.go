@@ -114,7 +114,28 @@ func (b *BedrockRuntime) Timeout() time.Duration { return b.backend.Timeout() }
 // Concurrency is the number of simultaneous generations admitted.
 func (b *BedrockRuntime) Concurrency() int { return b.backend.Concurrency() }
 
-func (b *BedrockRuntime) generate(ctx context.Context, request inference.Request) (inference.Result, error) {
+// Mapped is the generator of one operator mapping for another service of this
+// process, which then shares the slots, the deadline and the shutdown of
+// Bedrock Runtime. It is nil unless the operator mapped id.
+func (b *BedrockRuntime) Mapped(id string) func(context.Context, http.ResponseWriter, inference.Request) (inference.Result, error) {
+	model, mapped := b.models[id]
+	if !mapped {
+		return nil
+	}
+	return func(ctx context.Context, w http.ResponseWriter, request inference.Request) (inference.Result, error) {
+		request.Model = model
+		return b.generate(ctx, w, request)
+	}
+}
+
+// generate runs one generation. It extends the listener's fixed deadlines for
+// this bounded request only; a writer that cannot extend them keeps the host's
+// shorter deadline.
+func (b *BedrockRuntime) generate(ctx context.Context, w http.ResponseWriter, request inference.Request) (inference.Result, error) {
+	deadline := time.Now().Add(b.Timeout() + bedrockDeadlineSlack)
+	controller := http.NewResponseController(w)
+	_ = controller.SetReadDeadline(deadline)
+	_ = controller.SetWriteDeadline(deadline)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	release := context.AfterFunc(b.base, cancel)
@@ -373,14 +394,8 @@ func (g *Gateway) bedrockRuntime(w http.ResponseWriter, r *http.Request) *bedroc
 		return failure
 	}
 	request.Model = backendModel
-	deadline := time.Now().Add(runtime.Timeout() + bedrockDeadlineSlack)
-	controller := http.NewResponseController(w)
-	// Extend the listener's fixed deadlines for this bounded request only. A
-	// writer that cannot extend them keeps the host's shorter deadline.
-	_ = controller.SetReadDeadline(deadline)
-	_ = controller.SetWriteDeadline(deadline)
 	started := time.Now()
-	result, err := runtime.generate(r.Context(), request)
+	result, err := runtime.generate(r.Context(), w, request)
 	if err != nil {
 		return bedrockInferenceError(err, modelID)
 	}
