@@ -1160,7 +1160,7 @@ const fetches = {
     const error = await fetch(`http://127.0.0.1:${port}/`).catch(error => error);
     return [failure(error), error.message, error.cause.code];
   },
-  "fetch of data addresses": () => outcomes(...["data:text/x;base64,aGk=", "data:,a%20b%C3%A9#c", "data:text/html;charset=utf-8,<p>"].map(input => async () => {
+  "fetch of data addresses": () => outcomes(...["data:text/x;base64,aGk=", "data:,a%20b%C3%A9#c", "data:text/html;charset=utf-8,<p>", "data:,a,b", "data:;charset=utf-8,x", "data:;BASE64,WWE=", "data:text/plain;base64=1,WWE=", "DATA:text/x,a b #c d", "data:text/x?x;base64 ,<W W>", "data:/x y;base64 ,WWE="].map(input => async () => {
     const response = await fetch(input);
     return [response.status, response.statusText, response.headers.get("content-type"), response.type, response.redirected, response.url, await response.text(), await outcome(() => response.text())];
   })),

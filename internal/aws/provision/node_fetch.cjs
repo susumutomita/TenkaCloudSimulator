@@ -99,7 +99,10 @@ const locate = (input, base) => {
     }
   }
   const url = new URL(text), {protocol, host: given, pathname, search, hash} = url;
-  if (!clients[protocol]) return {protocol, href: text.replace(/[^ -~]+/g, encodeURIComponent)};
+  if (!clients[protocol]) {
+    const [, way, query, rest] = /^([^?#]*)([^#]*)(.*)/s.exec(text.slice(protocol.length));
+    return {protocol, href: protocol + encode(way, way.startsWith("/") ? inPath : /[^ -~]+| $/g) + encode(query, /[^!-~]+|["<>]/g) + encode(rest, inHash)};
+  }
   const host = hostOf(given, protocol === "https:" ? ":443" : ":80");
   const steps = [], dotted = pathname.replace(/(?<=\/)(?:\.|%2e){1,2}(?=\/|$)/gi, step => step.replace(/%2e/gi, "."));
   for (const step of dotted.split("/").slice(1)) {
@@ -638,9 +641,9 @@ const dataOf = href => {
   const comma = url.indexOf(",");
   if (comma < 0) throw failed(broken);
   const media = url.slice("data:".length, comma).trim();
-  const type = media.replace(/; *base64$/i, "").trim();
+  const type = media.replace(/; *base64$/i, "").replace(/^(?=;)/, "text/plain");
   const content = unescaped(url.slice(comma + 1));
-  const headers = new Headers({"content-type": type.replace(/^(?=;)/, "text/plain") || "text/plain;charset=US-ASCII"});
+  const headers = new Headers({"content-type": /^[!#-'*+.^`|~\w-]+\/[!#-'*+.^`|~\w-]+ *(;|$)/.test(type) ? type : "text/plain;charset=US-ASCII"});
   const body = {stream: streamed([/; *base64$/i.test(media) ? forgiving(content.toString("latin1")) : content])};
   return make(Response, {type: "basic", url, redirected: false, status: 200, statusText: "OK", headers: fix(headers), body});
 };
