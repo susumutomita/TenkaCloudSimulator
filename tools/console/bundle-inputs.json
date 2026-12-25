@@ -43287,7 +43287,7 @@
       "format": "esm"
     },
     "src/docdb-lifecycle.jsx": {
-      "bytes": 8166,
+      "bytes": 8453,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -63403,7 +63403,7 @@
           "bytesInOutput": 2364
         },
         "src/docdb-lifecycle.jsx": {
-          "bytesInOutput": 6968
+          "bytesInOutput": 7402
         },
         "src/docdb-lifecycle.mjs": {
           "bytesInOutput": 3387
@@ -64555,7 +64555,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5433639
+      "bytes": 5434073
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
