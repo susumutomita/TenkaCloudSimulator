@@ -8,8 +8,8 @@ sys.path.insert(0, "/var/task")
 request = json.loads(sys.stdin.readline())
 if request.get("capabilities"):
     capability = types.ModuleType("_simulator_bridge")
-    def call(message):
-        print("\n\x1eTCSIM_CALL " + json.dumps(message, allow_nan=False, separators=(",", ":")), flush=True)
+    def call(message, out=sys.stdout):  # The channel, also while guest code replaces sys.stdout.
+        print("\n\x1eTCSIM_CALL " + json.dumps(message, allow_nan=False, separators=(",", ":")), file=out, flush=True)
         line = sys.stdin.readline()
         if not line:
             raise RuntimeError("Local capability channel closed")

@@ -3418,6 +3418,7 @@
     "CreateEnvironment",
     "DeleteEnvironment",
     "GetEnvironment",
+    "InvokeRestApi",
     "ListEnvironments",
     "ListTagsForResource",
     "TagResource",

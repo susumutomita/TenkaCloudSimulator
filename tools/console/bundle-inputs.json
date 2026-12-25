@@ -51678,12 +51678,12 @@
       "format": "esm"
     },
     "src/mwaa-environment.mjs": {
-      "bytes": 4313,
+      "bytes": 4284,
       "imports": [],
       "format": "esm"
     },
     "src/mwaa-environment.jsx": {
-      "bytes": 4308,
+      "bytes": 4327,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -64086,7 +64086,7 @@
           "bytesInOutput": 2042
         },
         "src/mwaa-environment.jsx": {
-          "bytesInOutput": 3050
+          "bytesInOutput": 3081
         },
         "src/mwaa-environment.mjs": {
           "bytesInOutput": 2198
@@ -64560,7 +64560,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5438463
+      "bytes": 5438494
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

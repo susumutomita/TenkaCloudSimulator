@@ -1441,7 +1441,7 @@ REQUIRED_SOURCE_SCOPES['ConsoleHandoff'] = {'internal/aws/sts_terminal_binding.g
 BASE_MODELS.add('LambdaLogTailDisclosure')
 BASE_INVARIANTS['LambdaLogTailDisclosure'] = {'TypeOK', 'DisplayCurrent', 'DisplayHasResponse', 'TailBound', 'ResponseAuthorized', 'ResponseSync', 'ResponseOptIn'}
 REQUIRED_MUTANTS['LambdaLogTailDisclosure'] = {'AcceptOldEpoch', 'SkipOptIn', 'KeepOnEpoch', 'KeepOnUnmount', 'AcceptUnmounted', 'KeepOnContext', 'SkipSync', 'SkipInvokePermission', 'SkipTailCap', 'SkipContextInvalidation', 'DisplayWithoutResponse'}
-REQUIRED_SOURCE_SCOPES['LambdaLogTailDisclosure'] = {'internal/workload/python/runtime_log_tail_test.go', 'internal/aws/lambda_log_tail_test.go', 'tools/console/src/lambda-invoke.mjs', 'internal/server/server.go', 'test/e2e/lambda_log_tail_console.py', 'test/console/lambda-invoke.test.mjs', 'internal/server/lambda_test.go', 'internal/server/web/app.js', 'internal/aws/lambda.go', 'internal/workload/python/runtime.go', 'tools/console/src/lambda.jsx'}
+REQUIRED_SOURCE_SCOPES['LambdaLogTailDisclosure'] = {'internal/workload/python/bootstrap.py', 'internal/workload/python/runtime_log_tail_test.go', 'internal/aws/lambda_log_tail_test.go', 'tools/console/src/lambda-invoke.mjs', 'internal/server/server.go', 'test/e2e/lambda_log_tail_console.py', 'test/console/lambda-invoke.test.mjs', 'internal/server/lambda_test.go', 'internal/server/web/app.js', 'internal/aws/lambda.go', 'internal/workload/python/runtime.go', 'tools/console/src/lambda.jsx'}
 
 IDENTIFIER = re.compile(r'^[A-Za-z][A-Za-z0-9_]*$')
 
@@ -9441,7 +9441,7 @@ REQUIRED_SOURCE_SCOPES['MQBrokerLifecycle'] = {
 }
 
 
-# Amazon MWAA environments: documented rules, refused writes, Region isolation and a status that time never advances.
+# Amazon MWAA environments: documented rules, refused writes, Region isolation and a status that only a read DAG folder advances.
 BASE_MODELS.add('MWAAEnvironmentRules')
 BASE_INVARIANTS['MWAAEnvironmentRules'] = {
     'TypeOK',
@@ -9451,6 +9451,8 @@ BASE_INVARIANTS['MWAAEnvironmentRules'] = {
     'RegionIsolation',
     'RegionLimit',
     'StatusStaysCreating',
+    'StatusFollowsFolder',
+    'RoleWasPassed',
     'DeleteRemoves',
     'VersionFamilyStable',
 }
@@ -9465,9 +9467,18 @@ REQUIRED_MUTANTS['MWAAEnvironmentRules'] = {
     'AdvanceStatusWithTime',
     'DeleteKeepsRow',
     'AllowMajorVersionChange',
+    'AcceptRefusedFolder',
+    'UseUnpassedRole',
 }
 REQUIRED_SOURCE_SCOPES['MWAAEnvironmentRules'] = {
+    'internal/aws/mwaa_airflow.py',
+    'internal/aws/mwaa_run.go',
     'internal/aws/catalog/mwaa.go',
+    'internal/aws/catalog/mwaa_dags.go',
+    'internal/aws/catalog/mwaa_guest.go',
+    'internal/aws/catalog/mwaa_rest.go',
+    'internal/aws/catalog/mwaa_runs.go',
+    'internal/aws/catalog/mwaa_schedule.go',
     'internal/aws/catalog/services_integration.go',
     'internal/aws/catalog/semantics.go',
 }
