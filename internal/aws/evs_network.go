@@ -35,7 +35,7 @@ func (EVSNetwork) Provide(ctx context.Context, tx *sql.Tx, region, owner, vpc, s
 		if err != nil {
 			return "", nil, evsProblem("The VLAN subnet "+cidr+" can't be created", err)
 		}
-		subnets = append(subnets, subnet.ID)
+		zone, subnets = subnet.AZ, append(subnets, subnet.ID) // the zone it really has
 	}
 	uses := append(append([]string{service}, groups...), subnets...)
 	return zone, subnets, ec2EndpointRefer(ctx, tx, owner, region, nil, uses)
