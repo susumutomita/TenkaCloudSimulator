@@ -1,0 +1,41 @@
+{
+ "client": "rbin",
+ "own_team": true,
+ "steps": [
+  {"op": "list_rules", "args": {"ResourceType": "EBS_SNAPSHOT"}, "expect": {"Rules#count": 0}},
+  {"op": "create_rule", "args": {"ResourceType": "EBS_SNAPSHOT", "RetentionPeriod": {"RetentionPeriodValue": 7, "RetentionPeriodUnit": "DAYS"}}, "allow": ["rbin:GetRule"], "error": "AccessDeniedException", "status": 403},
+  {"op": "create_rule", "args": {"ResourceType": "EBS_VOLUME", "RetentionPeriod": {"RetentionPeriodValue": 8, "RetentionPeriodUnit": "DAYS"}}, "error": "ValidationException", "status": 400},
+  {"op": "create_rule", "args": {"ResourceType": "EC2_IMAGE", "RetentionPeriod": {"RetentionPeriodValue": 1, "RetentionPeriodUnit": "DAYS"}}, "error": "ValidationException", "status": 400},
+  {"op": "create_rule", "args": {"ResourceType": "EBS_SNAPSHOT", "RetentionPeriod": {"RetentionPeriodValue": 7, "RetentionPeriodUnit": "DAYS"}, "Description": "Fixture snapshots", "ResourceTags": [{"ResourceTagKey": "purpose", "ResourceTagValue": "fixture"}], "Tags": [{"Key": "team", "Value": "a"}]}, "expect": {"Status": "available", "ResourceType": "EBS_SNAPSHOT", "RetentionPeriod.RetentionPeriodValue": 7}, "save": {"rule": "Identifier", "arn": "RuleArn"}},
+  {"op": "get_rule", "args": {"Identifier": "${rule}"}, "expect": {"RuleArn": "arn:aws:rbin:us-east-1:000000000000:rule/${rule}", "ResourceTags": [{"ResourceTagKey": "purpose", "ResourceTagValue": "fixture"}]}},
+  {"op": "update_rule", "args": {"Identifier": "${rule}", "RetentionPeriod": {"RetentionPeriodValue": 30, "RetentionPeriodUnit": "DAYS"}}, "expect": {"RetentionPeriod.RetentionPeriodValue": 30, "Description": "Fixture snapshots"}},
+  {"op": "lock_rule", "args": {"Identifier": "${rule}", "LockConfiguration": {"UnlockDelay": {"UnlockDelayValue": 7, "UnlockDelayUnit": "DAYS"}}}, "error": "ValidationException", "status": 400},
+  {"op": "create_rule", "args": {"ResourceType": "EBS_VOLUME", "RetentionPeriod": {"RetentionPeriodValue": 7, "RetentionPeriodUnit": "DAYS"}, "ExcludeResourceTags": []}, "save": {"volumes": "Identifier"}},
+  {"op": "lock_rule", "args": {"Identifier": "${volumes}", "LockConfiguration": {"UnlockDelay": {"UnlockDelayValue": 7, "UnlockDelayUnit": "DAYS"}}}, "expect": {"LockState": "locked", "LockConfiguration.UnlockDelay.UnlockDelayValue": 7}},
+  {"op": "update_rule", "args": {"Identifier": "${volumes}", "Description": "changed"}, "error": "ConflictException", "status": 409},
+  {"op": "tag_resource", "args": {"ResourceArn": "${arn}", "Tags": [{"Key": "extra", "Value": "x"}]}},
+  {"op": "untag_resource", "args": {"ResourceArn": "${arn}", "TagKeys": ["extra"]}},
+  {"op": "list_tags_for_resource", "args": {"ResourceArn": "${arn}"}, "expect": {"Tags": [{"Key": "team", "Value": "a"}]}},
+  {"op": "create_rule", "args": {"ResourceType": "EBS_SNAPSHOT", "RetentionPeriod": {"RetentionPeriodValue": 1, "RetentionPeriodUnit": "DAYS"}, "LockConfiguration": {"UnlockDelay": {"UnlockDelayValue": 7, "UnlockDelayUnit": "DAYS"}}}, "expect": {"LockState": "locked"}, "save": {"locked": "Identifier"}},
+  {"op": "delete_rule", "args": {"Identifier": "${locked}"}, "error": "ConflictException", "status": 409},
+  {"op": "unlock_rule", "args": {"Identifier": "${locked}"}, "expect": {"LockState": "pending_unlock"}},
+  {"op": "delete_rule", "args": {"Identifier": "${locked}"}, "error": "ConflictException", "status": 409},
+  {"op": "list_rules", "args": {"ResourceType": "EBS_SNAPSHOT", "LockState": "pending_unlock"}, "expect": {"Rules#count": 1, "Rules[0].Identifier": "${locked}"}},
+  {"op": "list_rules", "args": {"ResourceType": "EBS_SNAPSHOT", "ResourceTags": [{"ResourceTagKey": "purpose", "ResourceTagValue": "fixture"}]}, "expect": {"Rules#count": 1, "Rules[0].Identifier": "${rule}"}},
+  {"op": "list_rules", "args": {"ResourceType": "EBS_SNAPSHOT", "MaxResults": 1}, "expect": {"Rules#count": 1, "Rules[0].Identifier": "${rule}"}, "save": {"page": "NextToken"}},
+  {"op": "list_rules", "args": {"ResourceType": "EBS_SNAPSHOT", "MaxResults": 1, "NextToken": "${page}"}, "expect": {"Rules#count": 1, "Rules[0].Identifier": "${locked}"}},
+  {"op": "list_rules", "args": {"ResourceType": "EBS_VOLUME", "MaxResults": 1, "NextToken": "${page}"}, "error": "ValidationException", "status": 400}
+ ],
+ "isolation": [
+  {"op": "list_rules", "args": {"ResourceType": "EBS_SNAPSHOT"}, "expect": {"Rules#count": 0}},
+  {"op": "get_rule", "args": {"Identifier": "00000000000"}, "error": "ResourceNotFoundException", "status": 404}
+ ],
+ "after_restart": [
+  {"op": "get_rule", "args": {"Identifier": "${rule}"}, "expect": {"RetentionPeriod.RetentionPeriodValue": 30}},
+  {"op": "get_rule", "args": {"Identifier": "${locked}"}, "expect": {"LockState": "pending_unlock"}}
+ ],
+ "cleanup": [
+  {"op": "delete_rule", "args": {"Identifier": "${rule}"}},
+  {"op": "get_rule", "args": {"Identifier": "${rule}"}, "error": "ResourceNotFoundException", "status": 404}
+ ]
+}

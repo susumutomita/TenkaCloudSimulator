@@ -242,7 +242,7 @@ Amazon Security Lake は、リージョンごとのデータレイク、AWS ロ�
 
 [Amazon EventBridge Schemas](../aws-eventbridge-schemas.md) は、カスタムレジストリ、スキーマ、全バージョンの内容を保存する。内容か型を変える `UpdateSchema` は、スキーマの行と新しいバージョンの行を1つのトランザクションで書く。バージョン番号は再利用しない。ディスカバラー、コードバインディング、AWS が提供するレジストリは実装せず、イベントをスキーマで検証しない。
 
-Amazon EBS は、ボリュームとスナップショットを EC2 Query API の、ブロックの読み書きを EBS direct API の操作として提供し、両者が `internal/aws/catalog/ebs_store.go` の同じ状態を使う。512 KiB のブロックは SHA-256 をキーに一度だけ保存し、ボリュームとスナップショットは番号からの対応表だけを持つ。このため、スナップショットから作ったボリュームやコピーは内容を引き継ぎ、どこからも参照されない内容は最後の参照とともに消える。ゲストから見えないアタッチは成功させず、`AttachVolume` は拒否する。[操作と上限の仕様](../aws-ebs.md)
+Amazon EBS は、ボリュームとスナップショットを EC2 Query API の、ブロックの読み書きを EBS direct API の操作として提供し、両者が `internal/aws/catalog/ebs_store.go` の同じ状態を使う。512 KiB のブロックは SHA-256 をキーに一度だけ保存し、ボリュームとスナップショットは番号からの対応表だけを持つ。このため、スナップショットから作ったボリュームやコピーは内容を引き継ぎ、どこからも参照されない内容は最後の参照とともに消える。ゲストから見えないアタッチは成功させず、`AttachVolume` は拒否する。スナップショットのロック、アーカイブ、共有の設定、ごみ箱の期限は `ebs_protection.go` が文書の一部として保存し、読み取り時の時計から状態を決めるので、期限のための常駐処理はない。削除の入口は `DeleteEBS` だけで、ロックの拒否とごみ箱（`rbin` の保持ルール）への移動をそこで行うため、Data Lifecycle Manager や Elastic Disaster Recovery の削除にも同じ規則が働く。ごみ箱の中のものは、使用中を読む関数からは見えない。[操作と上限の仕様](../aws-ebs.md)
 
 [AWS Site-to-Site VPN](../aws-vpn.md) は、カスタマーゲートウェイ、仮想プライベートゲートウェイ、VPN 接続を EC2 のカタログ宣言（`internal/aws/catalog/vpn.go`）として持つ。接続は設定の記録として `available` になるが、トンネルは交渉しないため、`VgwTelemetry` の2本は理由付きで常に `DOWN` である。事前共有鍵は生成も受け取りも保存もせず、`CustomerGatewayConfiguration` は返さない。VPC のルートテーブルからゲートウェイへのルートは、既存のルートの行の形を変えずに `aws_ec2_gateway_routes` に保存し、`DescribeRouteTables` が読み取り時に合わせる。ゲートウェイが VPC から外れたルートは `blackhole` と表示する。
 

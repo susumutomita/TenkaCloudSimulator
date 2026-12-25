@@ -171,9 +171,12 @@ func EC2ErrorCode(err error) (code, message string, status int, ok bool) {
 func (q *request) ec2Execute() (map[string]any, error) {
 	q.dryRun, _ = q.input["DryRun"].(bool)
 	delete(q.input, "DryRun")
-	res := q.resource()
 	if specifications, sent := q.input["TagSpecifications"].([]any); sent {
-		if err := ec2TagSpecifications(res, specifications); err != nil {
+		tagged := ebsTagKinds[q.op.Name]
+		if res := q.resource(); res != nil {
+			tagged = res.ec2Type()
+		}
+		if err := ec2TagSpecifications(tagged, specifications); err != nil {
 			return nil, err
 		}
 	}
@@ -214,11 +217,11 @@ func (res *Resource) ec2Type() string {
 // ec2TagSpecifications checks the tags of a create request: each specification
 // names the type of the new resource, and the tags follow the tag restrictions.
 // https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/Using_Tags.html#tag-restrictions
-func ec2TagSpecifications(res *Resource, specifications []any) error {
+func ec2TagSpecifications(tagged string, specifications []any) error {
 	seen := map[string]bool{}
 	for _, item := range specifications {
 		specification, _ := item.(map[string]any)
-		if kind, _ := specification["ResourceType"].(string); res == nil || kind != res.ec2Type() {
+		if kind, _ := specification["ResourceType"].(string); tagged == "" || kind != tagged {
 			return invalid("'%s' is not a valid taggable resource type for this operation.", clip(kind))
 		}
 		tags, _ := specification["Tags"].([]any)

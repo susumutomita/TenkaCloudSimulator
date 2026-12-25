@@ -197,7 +197,8 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('lambda', 'AWS Lambda', 'serverless', route('lambda')),
 
   product('backup', 'AWS Backup', 'storage', model('backup', 'ListBackupVaults')),
-  product('ebs', 'Amazon Elastic Block Store', 'storage', model('ebs', 'ListSnapshotBlocks', 'catalog-panel')),
+  // https://docs.aws.amazon.com/ebs/latest/userguide/recycle-bin.html
+  product('ebs', 'Amazon Elastic Block Store', 'storage', model('ebs', 'ListSnapshotBlocks', 'catalog-panel'), model('rbin', 'ListRules')),
   product('efs', 'Amazon Elastic File System', 'storage', model('efs', 'DescribeFileSystems')),
   product('fsx', 'Amazon FSx', 'storage', model('fsx', 'DescribeFileSystems')),
   product('s3', 'Amazon S3', 'storage', route('s3')),
