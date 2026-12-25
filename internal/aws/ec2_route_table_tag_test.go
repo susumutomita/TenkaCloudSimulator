@@ -93,7 +93,7 @@ func TestEC2NativeRouteTableTagsKeepRoutesAssociationsAndRestart(t *testing.T) {
 	bound := context.WithValue(t.Context(), consoleInstanceBoundaryKey{}, consoleInstanceBoundary{region: vpcTagRegion, instance: "i-00000000"})
 	f.expect(f.call("", vpcTagRegion, bound, add), 403, "UnauthorizedOperation")
 	both := vpcTagForm(ec2CreateVPCTag, table, "Name", "other")
-	both.Set("ResourceId.2", peer.ID)
+	both.Set("ResourceId.2", main)
 	f.expect(f.call("", vpcTagRegion, nil, both), 400, "UnsupportedOperation")
 	if !reflect.DeepEqual(before, replaceTestInventory(t, db)) || !reflect.DeepEqual(tables, describeTagFixtureRouteTables(t, f)) {
 		t.Fatal("a refused tag request changed the network inventory")

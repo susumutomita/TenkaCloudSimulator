@@ -22,7 +22,7 @@ dummy SDK signing credentials are not authentication.
 | [AttachInternetGateway][attach] | An exact `InternetGatewayId` and `VpcId`. | Both exact local endpoint ARNs require `ec2:AttachInternetGateway`. Creates one canonical native link and returns `return=true` only after durable readback. Both endpoints must be native and free; an occupied endpoint returns `Resource.AlreadyAssociated`. |
 | [DetachInternetGateway][detach] | The exact attached `InternetGatewayId` and `VpcId`. | Both exact local endpoint ARNs require `ec2:DetachInternetGateway`. Removes only that native link in one transaction, preserving both parents. A detached gateway or wrong existing VPC returns `Gateway.NotAttached`; a referenced or inconsistent link is not cleared. |
 | [DeleteInternetGateway][delete] | Exactly one `InternetGatewayId`. | Requires `ec2:DeleteInternetGateway` on the exact local gateway ARN. Deletes only a detached EC2-owned row; ownership, live references and row removal are checked in the same transaction. A stack-owned gateway must be removed through its stack, even while detached. |
-| [CreateTags][create-tags] / [DeleteTags][delete-tags] | One `ResourceId.1` with an exact `igw-…` ID and one explicit `Tag.1.Key`. `CreateTags` needs `Tag.1.Value` (an explicit empty value is allowed). `DeleteTags` without a value removes the key; with a value, even empty, only an exact match. | Requires `ec2:CreateTags` or `ec2:DeleteTags` on the exact local gateway ARN. Changes one tag of one EC2-owned gateway, attached or detached, and returns `return=true`. Read the result with the exact-ID `DescribeInternetGateways`. See [Gateway tags](#gateway-tags). |
+| [CreateTags][create-tags] / [DeleteTags][delete-tags] | `ResourceId.N` with exact `igw-…` IDs and `Tag.N`, by the [shared tag rules](ec2-read-discovery.md#native-vpc-tag-editing). | Requires `ec2:CreateTags` or `ec2:DeleteTags` on the exact local gateway ARN. Changes the tags of EC2-owned gateways, attached or detached, and returns `return=true`. Read the result with the exact-ID `DescribeInternetGateways`. See [Gateway tags](#gateway-tags). |
 
 The regional read uses the typed stack claims, declarations and committed network
 graph to verify CloudFormation and EC2-managed gateways and their links. There
@@ -71,11 +71,7 @@ A stack's gateway and attachments are unchanged by native mutations.
 ## Gateway tags
 
 `CreateTags` and `DeleteTags` follow the [native VPC tag](ec2-read-discovery.md#native-vpc-tag-editing)
-and [native subnet tag](ec2-native-subnet.md#native-subnet-tag-editing) rules:
-`Name` is an ordinary case-sensitive key, the local limit is 50 tags per
-gateway, keys are 1–128 UTF-8 bytes and values at most 256 bytes of valid XML
-text, and reserved case-insensitive `aws:` keys, additional tags or resource
-IDs, and `DryRun=true` are refused. A missing or malformed ID returns
+rules. A missing or malformed ID returns
 `InvalidInternetGatewayID.NotFound` or `InvalidInternetGatewayID.Malformed`; a
 gateway in another region is not found. A CloudFormation-owned gateway
 returns `UnsupportedOperation`: change its tags through its stack.

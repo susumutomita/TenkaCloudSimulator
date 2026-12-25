@@ -74,12 +74,25 @@ test('fresh native main/local are verified in full pagination; exact/read filter
   assert.deepEqual(byId.calls,[{Action:'DescribeRouteTables',Version:'2016-11-15','RouteTableId.1':custom}]);
 });
 
+test('the local routes of added blocks stay beside the one of the first block, and their subnets are accepted',async()=>{
+  const v6='2001:db8:0:100::/56',wide={...vpc,blocks:cidr+' 10.0.5.0/24'};
+  const locals={routeSet:[route('10.0.5.0/24'),route(),record({destinationIpv6CidrBlock:v6,gatewayId:'local',origin:'CreateRouteTable',state:'active'})]};
+  const added=doc('DescribeSubnets',{subnetSet:[record({subnetId:id('subnet',5),subnetArn:'arn',ownerId:'000000000000',vpcId:vpc.id,cidrBlock:'10.0.5.0/25',
+    state:'available',availabilityZone:region+'a',availabilityZoneId:'use1-az1',defaultForAz:'false',ipv6Native:'false',ipv6CidrBlockAssociationSet:[],simulatorManagedBy:'ec2'})]});
+  const f=fixture(page([table(main,locals)]),added);
+  const rows=await loadVpcNativeRouteTables(f.request,region,wide,cfg(f));
+  assert.equal(rows[0].localRoute.cidr,cidr);
+  assert.deepEqual(rows[0].addedLocal.map(item=>item.cidr),['10.0.5.0/24',v6]);
+  assert.deepEqual((await loadVpcNativeRouteFallback(f.request,region,wide,rows,cfg(f))).subnetIDs,[id('subnet',5)]);
+});
+
 test('rejects malformed, ambiguous, cross-scope and duplicate main or local witnesses',async()=>{
   for (const rows of [
     [table(main,{routeSet:[]})],
     [table(main,{routeSet:[route(cidr,'local','CreateRoute')]})],
     [table(main,{routeSet:[route(cidr,'local','CreateRouteTable','blackhole')]})],
-    [table(main,{routeSet:[route(cidr),route('10.2.0.0/16')]})],
+    [table(main,{routeSet:[route(cidr),route(cidr)]})],
+    [table(main,{routeSet:[route(cidr),route('10.2.0.0/16','local','CreateRoute')]})],
     [table(main,{routeSet:[route('10.9.0.0/16')]})],
     [table(main,{associationSet:[primary({subnetId:''})]})],
     [table(main,{associationSet:[primary({gatewayId:id('igw',1)})]})],

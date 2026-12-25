@@ -8,7 +8,9 @@ const region='us-east-1';
 const nd=(localName,body=[])=>({localName,namespaceURI:ns,children:Array.isArray(body)?body:[],textContent:typeof body==='string'?body:''});
 const item=obj=>nd('item',Object.entries(obj).map(([k,v])=>nd(k,v)));
 const tags=record=>Object.entries(record).map(([key,value])=>item({key,value}));
-const row=(target,items)=>item({vpcId:target.id,cidrBlock:'10.20.0.0/16',simulatorManagedBy:target.managedBy,...items!==undefined?{tagSet:items}:{}});
+const row=(target,items)=>item({vpcId:target.id,ownerId:'000000000000',state:'available',cidrBlock:'10.20.0.0/16',dhcpOptionsId:'default',
+  instanceTenancy:'default',isDefault:'false',cidrBlockAssociationSet:[item({associationId:'vpc-cidr-assoc-1',cidrBlock:'10.20.0.0/16'})],
+  simulatorManagedBy:target.managedBy,...items!==undefined?{tagSet:items}:{}});
 const doc=(action,rows)=>({documentElement:nd(action+'Response',[nd('requestId','fixture-id'),...rows])});
 const vpcs=(...rows)=>doc('DescribeVpcs',[nd('vpcSet',rows)]);
 const state=(record={})=>vpcs(row(vpc,tags(record)),row(peer,tags({Name:'peer'})));

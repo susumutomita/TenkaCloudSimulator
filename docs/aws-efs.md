@@ -46,7 +46,7 @@ Lifecycle transitions are immediate: `creating`, `updating` and `deleting` are n
 
 - CreateMountTarget resolves `SubnetId` and every security group in the native EC2 store in the write transaction. An unknown subnet answers `SubnetNotFound` (400); a security group that does not exist in the subnet's VPC answers `SecurityGroupNotFound` (400).
 - `SecurityGroups` is required: AWS uses the VPC's default security group when it is omitted, and the native EC2 store has none. One to five distinct groups (Amazon EFS quotas: 5 per mount target); six or more answer `SecurityGroupLimitExceeded` (400). The same rules apply to ModifyMountTargetSecurityGroups.
-- Only `IPV4_ONLY` is accepted; `DUAL_STACK`, `IPV6_ONLY` and `Ipv6Address` are refused because native subnets have no IPv6 CIDR block.
+- Only `IPV4_ONLY` is accepted; `DUAL_STACK`, `IPV6_ONLY` and `Ipv6Address` are refused because the simulator gives a mount target no IPv6 address.
 - The address is the requested `IpAddress` or the lowest free address of the subnet's CIDR block, skipping the five addresses AWS reserves in every subnet (the first four and the last). An address outside the block or reserved answers `BadRequest`; one held by another EFS mount target answers `IpAddressInUse` (409); a full subnet answers `NoFreeAddressesInSubnet` (409). Addresses of other native EC2 resources are not consulted.
 - A file system's mount targets share one VPC and use distinct Availability Zones (`MountTargetConflict`, 409). A One Zone file system accepts only a subnet in its zone (`AvailabilityZonesMismatch`, 400). The 1,400 mount targets per VPC quota is not enforced.
 - The native EC2 store does not know about mount targets: deleting a subnet or security group used by one is not refused there.

@@ -114,7 +114,7 @@ func TestDirectConnectInterfacesNeverLeaveThePreCircuitStates(t *testing.T) {
 func TestDirectConnectGatewayAssociationsForwardNothing(t *testing.T) {
 	h := newHarness(t, directConnect, ec2Networking)
 	inject(t, h.db, `CREATE TABLE IF NOT EXISTS aws_ec2_network_resources(region TEXT NOT NULL,id TEXT NOT NULL,stack_id TEXT NOT NULL,kind TEXT NOT NULL,document TEXT NOT NULL,revision INTEGER NOT NULL,PRIMARY KEY(region,id))`)
-	for id, more := range map[string]string{"vpc-a": `VPC","CIDR":"10.1.0.0/16`, "vpc-b": `VPC","CIDR":"10.1.128.0/17`, "subnet-a": `Subnet","VPCID":"vpc-a","AvailabilityZone":"us-east-1a","CIDR":"10.1.0.0/24`} {
+	for id, more := range map[string]string{"vpc-a": `VPC","CIDR":"10.1.0.0/16`, "vpc-b": `VPC","CIDR":"10.1.128.0/17`, "vpc-c": `VPC","CIDR":"10.9.0.0/16`, "subnet-a": `Subnet","VPCID":"vpc-a","AvailabilityZone":"us-east-1a","CIDR":"10.1.0.0/24`} {
 		inject(t, h.db, fmt.Sprintf(`INSERT INTO aws_ec2_network_resources VALUES('us-east-1','%s','native','','{"StackID":"ec2:native","Kind":"AWS::EC2::%s"}',1)`, id, more))
 	}
 	ec2 := func(status int, action, member string, pairs ...string) string {
@@ -187,6 +187,19 @@ func TestDirectConnectGatewayAssociationsForwardNothing(t *testing.T) {
 	if left := call("DescribeDirectConnectGatewayAssociations", map[string]any{"directConnectGatewayId": dx}); len(left["directConnectGatewayAssociations"].([]any)) != 0 {
 		t.Fatalf("a detached gateway stays associated: %v", left)
 	}
+
+	// Two VPCs that do not overlap stay apart when one gets another block.
+	ec2(200, "AttachVpnGateway", "state", "VpnGatewayId", a, "VpcId", "vpc-c")
+	for _, id := range []string{a, b} {
+		call(create, map[string]any{"directConnectGatewayId": dx, "virtualGatewayId": id})
+	}
+	if why := ec2(400, "AssociateVpcCidrBlock", "Message", "VpcId", "vpc-c", "CidrBlock", "10.1.192.0/20"); !strings.Contains(why, "of "+b+" overlap") {
+		t.Fatal(why)
+	}
+	ec2(200, "AssociateVpcCidrBlock", "associationId", "VpcId", "vpc-c", "CidrBlock", "10.1.0.0/17")
+	ec2(200, "DetachVpnGateway", "requestId", "VpnGatewayId", a, "VpcId", "vpc-c")
+	ec2(200, "AssociateVpcCidrBlock", "associationId", "VpcId", "vpc-c", "CidrBlock", "10.1.192.0/20")
+	ec2(200, "DetachVpnGateway", "requestId", "VpnGatewayId", b, "VpcId", "vpc-b")
 
 	// The transit gateway, by a proposal of this account.
 	asked := pair(dx, hub, "10.0.0.0/8")

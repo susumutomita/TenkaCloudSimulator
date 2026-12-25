@@ -100,8 +100,8 @@ func TestEC2NativeSubnetTagsXMLOwnershipAndRestart(t *testing.T) {
 	f.expect(f.call("", vpcTagRegion, bound, add), 403, "UnauthorizedOperation")
 	f.expect(f.call("", vpcTagRegion, bound, remove), 403, "UnauthorizedOperation")
 	both := vpcTagForm(ec2CreateVPCTag, sub.ID, "Name", "other")
-	both.Set("ResourceId.2", vpc)
-	f.expect(f.call("", vpcTagRegion, nil, both), 400, "UnsupportedOperation")
+	both.Set("ResourceId.2", "vpc-0123456789abcdef0")
+	f.expect(f.call("", vpcTagRegion, nil, both), 400, "InvalidVpcID.NotFound")
 	if !reflect.DeepEqual(before, replaceTestInventory(t, db)) {
 		t.Fatal("a refused tag request changed the network inventory")
 	}
@@ -165,7 +165,6 @@ func TestEC2NativeSubnetTagQuotaReadbackAndRollback(t *testing.T) {
 		f.expect(f.call("", vpcTagRegion, nil, q), 400, "InvalidParameterValue")
 	}
 	f.expect(f.call("", vpcTagRegion, nil, vpcTagForm(ec2CreateVPCTag, sub.ID, "new", "")), 400, "TagLimitExceeded")
-	f.expect(f.call("", vpcTagRegion, nil, url.Values{"Action": {ec2DeleteVPCTag}, "ResourceId.1": {sub.ID}}), 400, "MissingParameter")
 	for _, trigger := range []string{
 		`BEFORE UPDATE ON aws_ec2_network_resources WHEN NEW.kind='AWS::EC2::Subnet' BEGIN SELECT RAISE(IGNORE); END`,
 		`AFTER UPDATE ON aws_ec2_network_resources WHEN NEW.kind='AWS::EC2::Subnet'

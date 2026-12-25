@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 var ec2NativeRouteTableMutations = []string{"CreateRouteTable", "DeleteRouteTable"}
@@ -162,11 +164,17 @@ func (s *StackStore) executeEC2NativeRouteTableMutation(ctx context.Context, act
 	out := &ec2NativeRouteTableMutationResponse{XMLName: xml.Name{Local: action + "Response"}}
 	switch action {
 	case "CreateRouteTable":
+		added, err := catalog.EC2CIDRBlocks(s.db, region)
+		if err != nil {
+			return nil, err
+		}
 		r, err := s.createNativeRouteTable(ctx, region, q)
 		if err != nil {
 			return nil, err
 		}
 		table := ec2NativeRouteTableRecord(r)
+		table.Routes = append(table.Routes, localBlockRoutes(r.VPCID, added)...)
+		sortEC2Routes(table.Routes)
 		out.Table, out.ClientToken = &table, q.clientToken
 	case "DeleteRouteTable":
 		if err := s.deleteNativeRouteTable(ctx, region, q.id); err != nil {

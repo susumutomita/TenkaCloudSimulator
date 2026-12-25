@@ -146,9 +146,10 @@ func TestEC2DescribeSubnetsContract(t *testing.T) {
 		}
 	})
 	t.Run("unsupported-options-remain-explicit", func(t *testing.T) {
-		for _, field := range []string{"Filter.1.Name", "SubnetId.1", "DryRun", "MaxResults", "NextToken"} {
-			if body := call(t, east, "subnet-reader", url.Values{field: {"fixture"}}, false, 400); !strings.Contains(body, "<Code>UnsupportedOperation</Code>") {
-				t.Fatalf("unsupported %s: %s", field, body)
+		for field, code := range map[string]string{"Filter.1.Name": "InvalidParameterValue", "SubnetId.1": "InvalidSubnetID.Malformed", "DryRun": "InvalidParameterValue",
+			"MaxResults": "InvalidMaxResults", "NextToken": "InvalidNextToken", "Owner": "UnsupportedOperation"} {
+			if body := call(t, east, "subnet-reader", url.Values{field: {"fixture"}}, false, 400); !strings.Contains(body, "<Code>"+code+"</Code>") {
+				t.Fatalf("%s: %s", field, body)
 			}
 		}
 	})

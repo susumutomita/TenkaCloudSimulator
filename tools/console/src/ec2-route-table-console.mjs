@@ -1,6 +1,6 @@
 import {ec2IPv4Prefix} from './ec2-ipv4-route-prefix.mjs';
 import {loadVpcSubnets} from './ec2-native-subnets.mjs';
-import {parseEC2Document} from './ec2-response.mjs';
+import {parseEC2Document, routeTableOfBlock} from './ec2-response.mjs';
 import {loadEC2RouteTablePages, readEC2RouteTableReply} from './ec2-route-table-pages.mjs';
 import {vpcRouteTablesAvailable} from './ec2-route-tables.mjs';
 
@@ -25,6 +25,7 @@ export async function loadRouteTableConsoleInventory(request, region, {signal, p
     routes: Object.freeze(row.routes.map(Object.freeze)),
     associations: Object.freeze(row.associations.map(Object.freeze)),
     ...(row.localRoute && {localRoute: Object.freeze(row.localRoute)}),
+    ...(row.addedLocal && {addedLocal: Object.freeze(row.addedLocal)}),
     ...(row.mainAssociation && {mainAssociation: Object.freeze(row.mainAssociation)}),
     name: row.tags.find(tag => tag.key === 'Name')?.value ?? '',
   })));
@@ -67,7 +68,7 @@ export async function loadRouteTableImplicitSubnets(request, region, vpc, tables
   const rows = tables.filter(row => row.vpc === vpc.id);
   const main = rows.find(row => row.mainAssociation);
   if (!main) return null;
-  if (main.localRoute?.cidr !== vpc.cidr) invalid();
+  if (routeTableOfBlock(main, vpc.cidr).localRoute?.cidr !== vpc.cidr) invalid();
   const subnets = await loadVpcSubnets(request, region, vpc, {signal, parse});
   signal?.throwIfAborted();
   const explicit = new Set(rows.flatMap(row => row.associations.map(item => item.subnet)));

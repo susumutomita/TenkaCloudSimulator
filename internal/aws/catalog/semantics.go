@@ -81,7 +81,8 @@ type request struct {
 	// dryRun makes every check of an EC2 request and commits nothing.
 	dryRun bool
 	// filters are the parsed Filters of an EC2 Describe request.
-	filters []ec2Filter
+	filters     []EC2Filter
+	filterPaths map[string]string
 	// ampStarted is when a request that writes a Prometheus rules file began to
 	// have the due rules evaluated.
 	ampStarted time.Time

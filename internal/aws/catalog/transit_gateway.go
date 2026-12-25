@@ -627,14 +627,15 @@ func transitRoutes(db querier, table row) ([]transitRoute, error) {
 		if err != nil {
 			return nil, err
 		}
-		prefix, err := netip.ParsePrefix(vpc.CIDR)
-		if err != nil || slices.ContainsFunc(propagated, prefix.Overlaps) {
-			continue
+		if slices.ContainsFunc(vpc.Blocks, func(prefix netip.Prefix) bool { return slices.ContainsFunc(propagated, prefix.Overlaps) }) {
+			continue // No block of a VPC that overlaps an earlier one appears.
 		}
-		propagated = append(propagated, prefix)
-		if !static[prefix] {
-			routes = append(routes, transitRoute{prefix, map[string]any{"DestinationCidrBlock": vpc.CIDR, "Type": "propagated", "State": "active",
-				"TransitGatewayAttachments": []any{transitAttached(attachment)}}})
+		for _, prefix := range vpc.Blocks {
+			propagated = append(propagated, prefix)
+			if !static[prefix] {
+				routes = append(routes, transitRoute{prefix, map[string]any{"DestinationCidrBlock": prefix.String(), "Type": "propagated", "State": "active",
+					"TransitGatewayAttachments": []any{transitAttached(attachment)}}})
+			}
 		}
 	}
 	slices.SortFunc(routes, func(a, b transitRoute) int { return a.prefix.Compare(b.prefix) })

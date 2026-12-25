@@ -111,6 +111,7 @@ func ec2RouteTableSnapshot(rows []ec2RouteTableRead) (digest [sha256.Size]byte) 
 		out.count(len(row.Routes))
 		for _, route := range row.Routes {
 			out.field(route.CIDR)
+			out.field(route.IPv6)
 			out.field(route.Gateway)
 			out.field(route.TransitGateway)
 			out.field(route.Origin)

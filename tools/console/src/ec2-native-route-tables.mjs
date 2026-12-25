@@ -1,6 +1,6 @@
 import {loadEC2RouteTablePages,readEC2RouteTableReply} from './ec2-route-table-pages.mjs';
 import {loadVpcSubnets} from './ec2-native-subnets.mjs';
-import {parseEC2RouteTableWireRow} from './ec2-response.mjs';
+import {parseEC2RouteTableWireRow,routeTableOfBlock} from './ec2-response.mjs';
 import {vpcRouteTablesAvailable} from './ec2-route-tables.mjs';
 import {describeInternetGateways,internetGatewaysAvailable} from './ec2-internet-gateways.mjs';
 import {compareIPv4RoutePrefixes,ec2IPv4Prefix,ipv4DefaultRoute,nativeIPv4RouteDestination,nativeIPv4RouteLimit} from './ec2-ipv4-route-prefix.mjs';
@@ -99,7 +99,7 @@ async function send(request,region,vpc,action,params,{signal,parse=xml,maxBytes}
 async function snapshot(request,region,vpc,options) {
   if (!nativeRouteTableTarget(vpc)) invalid();
   const {tables,regionalIDs,regionalAssociations,regionalSubnets}=await loadEC2RouteTablePages(request,region,options);
-  const saved=tables.filter(table=>table.vpc===vpc.id), associations=options.associations===true;
+  const saved=tables.filter(table=>table.vpc===vpc.id).map(table=>routeTableOfBlock(table,vpc.cidr)), associations=options.associations===true;
   if (options.exactID&&saved.length!==1) invalid();
   const routeLimit=options.routeLimit??0;
   if (![0,1,nativeIPv4RouteLimit].includes(routeLimit)) invalid();
@@ -114,6 +114,7 @@ async function snapshot(request,region,vpc,options) {
     const row=Object.freeze({id:item.id,vpc:item.vpc,name:item.tags.find(tag=>tag.key==='Name')?.value??'',
       ...(item.mainAssociation?{mainAssociation:Object.freeze(item.mainAssociation)}:{}),
       ...(item.localRoute?{localRoute:Object.freeze(item.localRoute)}:{}),
+      ...(item.addedLocal?{addedLocal:Object.freeze(item.addedLocal)}:{}),
       ...(associations?{associations:Object.freeze(item.associations.map(Object.freeze))}:{}),
       ...(item.gatewayRoutes?{gatewayRoutes:Object.freeze(item.gatewayRoutes)}:{}),
       ...(routeLimit?{routes:Object.freeze(item.routes.map(Object.freeze))}:{})});
@@ -175,7 +176,7 @@ export async function createVpcNativeRouteTable(request,region,vpc,name,clientTo
   const doc=await send(request,region,vpc,'CreateRouteTable',{VpcId:vpc?.id,ClientToken:clientToken,...tags},options);
   const receipt=envelope(doc,'CreateRouteTable',['routeTable','clientToken']);
   let table;
-  try {table=parseEC2RouteTableWireRow(receipt.get('routeTable'));} catch {invalid();}
+  try {table=routeTableOfBlock(parseEC2RouteTableWireRow(receipt.get('routeTable')),vpc.cidr);} catch {invalid();}
   if (table.vpc!==vpc.id||leaf(receipt.get('clientToken'))!==clientToken||table.mainAssociation||
       table.routes.length||table.associations.length||table.localRoute&&table.localRoute.cidr!==vpc.cidr||
       table.tags.length!==(name?1:0)||name&&(table.tags[0].key!=='Name'||table.tags[0].value!==name)) invalid();

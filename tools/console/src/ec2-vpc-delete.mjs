@@ -152,7 +152,7 @@ export async function planVpcDeletion(request,region,vpc,access,{signal,deps=rea
     else for (const row of read(list,attachments[at])) blockers.push({kind,id:row.id,name:'',reason:'attached'});
   });
   items.sort((a,b)=>vpcDeleteOrder.indexOf(a.kind)-vpcDeleteOrder.indexOf(b.kind));
-  return Object.freeze({vpc:Object.freeze({id:vpc.id,cidr:vpc.cidr,managedBy:vpc.managedBy,name:vpc.name??''}),
+  return Object.freeze({vpc:Object.freeze({id:vpc.id,cidr:vpc.cidr,managedBy:vpc.managedBy,name:vpc.name??'',...(vpc.blocks?{blocks:vpc.blocks}:{})}),
     items:Object.freeze(items.map(Object.freeze)),blockers:Object.freeze(blockers.map(Object.freeze)),
     unreadable:Object.freeze(unreadable),unchecked:Object.freeze(unchecked)});
 }

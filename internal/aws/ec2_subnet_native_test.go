@@ -115,10 +115,10 @@ func TestEC2NativeSubnetLifecycle(t *testing.T) {
 			ec2(test.region, admin, "CreateSubnet", create(test.vpc, test.cidr, test.az), 400, test.code)
 		})
 	}
-	for field, value := range map[string]string{"DryRun": "true", "TagSpecification.1.ResourceType": "subnet", "Ipv6CidrBlock": "::/64"} {
+	for field, value := range map[string][2]string{"DryRun": {"yes", "UnsupportedOperation"}, "TagSpecification.1.ResourceType": {"subnet", "UnsupportedOperation"}, "Ipv6CidrBlock": {"::/64", "InvalidSubnet.Range"}} {
 		p := create(vpc.VPC.ID, "10.70.1.0/24", "")
-		p.Set(field, value)
-		ec2(east, admin, "CreateSubnet", p, 400, "UnsupportedOperation")
+		p.Set(field, value[0])
+		ec2(east, admin, "CreateSubnet", p, 400, value[1])
 	}
 	e := create(vpc.VPC.ID, "10.70.1.0/24", "")
 	e.Add("VpcId", vpc.VPC.ID)

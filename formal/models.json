@@ -6803,6 +6803,16 @@
         "internal/aws/catalog/verified_access.go",
         "internal/aws/ec2_catalog.go",
         "internal/aws/catalog/ec2_routes.go",
+        "internal/aws/catalog/ec2_filters.go",
+        "internal/aws/catalog/ec2_filters_test.go",
+        "internal/aws/catalog/ec2_tags.go",
+        "internal/aws/catalog/vpc_cidrs.go",
+        "internal/aws/ec2_cidr_blocks.go",
+        "internal/aws/ec2_describe.go",
+        "internal/aws/catalog/vpc_prefix_lists.go",
+        "internal/aws/catalog/vpc_dhcp_options.go",
+        "internal/aws/catalog/vpc_cidr_reservations.go",
+        "internal/aws/ec2_tags_test.go",
         "internal/aws/catalog/transit_gateway.go",
         "internal/aws/catalog/transit_gateway_routes.go",
         "internal/aws/catalog/vpn.go",
@@ -29818,7 +29828,7 @@
         "VerifiedConsoleOutcome",
         "NoConfirmationRollback"
       ],
-      "limits": "Local one-VPC, one-tag metadata and normalized exact selection, admission, store/commit and selected-key readback witnesses only. No raw Query/XML/Unicode grammar, IAM evaluator, full-tag snapshot or SQL isolation/crash proof, arbitrary concurrent schedules, browser lease/timing proof, offline file fingerprint, broader AWS parity, packet/traffic behavior or Go/JavaScript refinement. Console pre-read is not compare-and-set; unconfirmed does not imply rollback.",
+      "limits": "Local one-VPC, one-tag metadata (several resources or tags are the same step for each, committed together; DeleteTags without a tag is outside) and normalized exact selection, admission, store/commit and selected-key readback witnesses only. No raw Query/XML/Unicode grammar, IAM evaluator, full-tag snapshot or SQL isolation/crash proof, arbitrary concurrent schedules, browser lease/timing proof, offline file fingerprint, broader AWS parity, packet/traffic behavior or Go/JavaScript refinement. Console pre-read is not compare-and-set; unconfirmed does not imply rollback.",
       "source_scope": [
         "internal/aws/ec2_read.go",
         "internal/aws/ec2_vpc.go",
@@ -29890,7 +29900,7 @@
           "edits": [
             {
               "old": "ValidShape(q) == q.shape = \"single\"",
-              "new": "ValidShape(q) == q.shape \\in {\"single\",\"second-resource\"}",
+              "new": "ValidShape(q) == q.shape \\in {\"single\",\"second-resource-refused\"}",
               "count": 1
             }
           ],
@@ -29901,7 +29911,7 @@
           "edits": [
             {
               "old": "ValidShape(q) == q.shape = \"single\"",
-              "new": "ValidShape(q) == q.shape \\in {\"single\",\"second-tag\"}",
+              "new": "ValidShape(q) == q.shape \\in {\"single\",\"second-tag-refused\"}",
               "count": 1
             }
           ],

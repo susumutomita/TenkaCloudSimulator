@@ -155,11 +155,12 @@ func TestEC2VPCTagValidationLimitsAndRollback(t *testing.T) {
 	for _, tc := range []struct {
 		key, value, reason string
 	}{
-		{"ResourceId.1", "eni-00000000", "InvalidVpcID.Malformed"}, {"ResourceId.2", id, "UnsupportedOperation"},
-		{"Tag.2.Key", "other", "UnsupportedOperation"}, {"Tag.1.Key", "", "InvalidParameterValue"},
+		{"ResourceId.1", "vpc-invalid", "InvalidVpcID.Malformed"}, {"ResourceId.1", "eni-00000000", "InvalidID"},
+		{"ResourceId.1", "vpc-0123456789abcdef0", "InvalidVpcID.NotFound"}, {"ResourceId.3", id, "InvalidID"}, {"Color", "blue", "UnknownParameter"},
+		{"Tag.2.Key", "other", "MissingParameter"}, {"Tag.2.Value", "other", "MissingParameter"}, {"Tag.1.Key", "", "InvalidParameterValue"},
 		{"Tag.1.Key", "AWS:system", "InvalidParameterValue"}, {"Tag.1.Key", strings.Repeat("日", 43), "InvalidParameterValue"},
 		{"Tag.1.Value", strings.Repeat("日", 86), "InvalidParameterValue"}, {"Tag.1.Value", "hi\x00", "InvalidParameterValue"},
-		{"Tag.1.Value", "\xff", "InvalidParameterValue"}, {"DryRun", "true", "UnsupportedOperation"},
+		{"Tag.1.Value", "\xff", "InvalidParameterValue"}, {"DryRun", "yes", "InvalidParameterValue"},
 	} {
 		q := vpcTagForm(ec2CreateVPCTag, id, "Name", "fixture")
 		q.Set(tc.key, tc.value)
@@ -169,8 +170,9 @@ func TestEC2VPCTagValidationLimitsAndRollback(t *testing.T) {
 	f.expect(f.call("", vpcTagRegion, nil, q), 400, "MissingParameter")
 	q = vpcTagForm(ec2CreateVPCTag, id, "Name", "one", "two")
 	f.expect(f.call("", vpcTagRegion, nil, q), 400, "InvalidParameterValue")
-	q = url.Values{"Action": {ec2DeleteVPCTag}, "ResourceId.1": {id}}
-	f.expect(f.call("", vpcTagRegion, nil, q), 400, "MissingParameter") // never strip all
+	q = vpcTagForm(ec2CreateVPCTag, id, "tag-01", "fixture")
+	q.Set("DryRun", "true")
+	f.expect(f.call("", vpcTagRegion, nil, q), 412, "DryRunOperation")
 	f.expect(f.call("", vpcTagRegion, nil, vpcTagForm(ec2DeleteVPCTag, id, "aws:system")), 400, "InvalidParameterValue")
 	f.expect(f.call("", vpcTagRegion, nil, vpcTagForm(ec2CreateVPCTag, id, "new", "fixture")), 400, "TagLimitExceeded")
 	if !reflect.DeepEqual(before, replaceTestInventory(t, db)) {
