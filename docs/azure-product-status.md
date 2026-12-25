@@ -7,6 +7,7 @@ percentage.
 
 - Assessed on 2026-12-25 at
   [`567aa99a`](https://github.com/susumutomita/TenkaCloudSimulator/commit/567aa99a25465b95417c999e094d988c730a5803).
+  Row 71 was assessed again when its data plane was added.
 - Product names and links follow the list in #316, taken on 2026-11-04 from the
   [official Azure products page](https://azure.microsoft.com/en-us/products/).
 - API links point to commit `8254fa29b6360b48084554122a7c49f6c4237d84` of
@@ -39,8 +40,8 @@ would involve. It is not a plan.
 
 | Status | Products |
 | --- | ---: |
-| Implemented in part | 4 |
-| Configuration records only | 9 |
+| Implemented in part | 5 |
+| Configuration records only | 8 |
 | Not started | 144 |
 | No separate API | 12 |
 | Part of another product | 20 |
@@ -127,7 +128,7 @@ are not a product of #316 and are not counted.
 | 68 | [Azure Container Apps](https://azure.microsoft.com/en-us/products/container-apps) | Not started | A local version would hold configuration records only | [Microsoft.App/ContainerApps](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/app) 2026-07-01 (ARM) |
 | 69 | [Nutanix Cloud Clusters](https://azure.microsoft.com/en-us/products/nutanix) | No separate API | A third-party product managed in the NC2 console. [Documentation](https://learn.microsoft.com/en-us/azure/nutanix/about-nc2-on-azure) | — |
 | 70 | [Azure Linux](https://azure.microsoft.com/en-us/products/azure-linux) | No separate API | An operating system image. [Product page](https://azure.microsoft.com/en-us/products/azure-linux) | — |
-| 71 | [App Configuration](https://azure.microsoft.com/en-us/products/app-configuration) | Configuration records only | Configuration stores (Microsoft.AppConfiguration 2024-06-01). No keys or values. [Operations and limits](azure-catalog.md) | [AppConfiguration](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/appconfiguration) 2026-04-01 (data plane) |
+| 71 | [App Configuration](https://azure.microsoft.com/en-us/products/app-configuration) | Implemented in part | Stores with key-values, labels, locks, revisions and snapshots. No signatures, replicas or events. [Operations and limits](azure-app-configuration.md) | [AppConfiguration](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/appconfiguration) 2026-04-01 (data plane) |
 | 72 | [Azure Kubernetes Fleet Manager](https://azure.microsoft.com/en-us/products/kubernetes-fleet-manager) | Not started | Fleet records | [Microsoft.ContainerService/fleet](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/containerservice) 2026-06-01 (ARM) |
 | 73 | [Azure Red Hat OpenShift](https://azure.microsoft.com/en-us/products/openshift) | Not started | Cluster records | [Microsoft.RedHatOpenShift/OpenShiftClusters](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/redhatopenshift) 2025-07-25 (ARM) |
 | 74 | [Azure Container Registry](https://azure.microsoft.com/en-us/products/container-registry) | Configuration records only | Registries (Microsoft.ContainerRegistry 2025-11-01). No image is pushed or pulled. [Operations and limits](azure-catalog.md) | [Registry](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/containerregistry) 2021-07-01 (data plane) |

@@ -58,8 +58,8 @@ var appConfiguration = &Provider{
 	Bindings: standard("configurationStores", "ConfigurationStores_Create", "ConfigurationStores_Get", "ConfigurationStores_Update", "ConfigurationStores_Delete",
 		"ConfigurationStores_ListByResourceGroup", "ConfigurationStores_List", map[string][]string{"ConfigurationStores_ListByResourceGroup": {"$skipToken"}, "ConfigurationStores_List": {"$skipToken"}}),
 	Bounds: []string{
-		"Store metadata only: no key-value data plane, endpoint, access key or connection string exists.",
-		"Deletion is immediate and permanent; createMode Recover, customer-managed keys, key listing and regeneration are refused or not implemented (HTTP 501).",
+		"These operations manage the store. Its key-values are at /_simulator/providers/azure-appconfig/{store}; no endpoint, access key or connection string is returned.",
+		"Deletion is immediate and permanent, with all key-values; createMode Recover, customer-managed keys, key listing and regeneration are refused or not implemented (HTTP 501).",
 	},
 }
 
