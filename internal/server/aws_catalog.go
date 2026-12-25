@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
@@ -42,7 +43,7 @@ func catalogCapabilities(engine *catalog.Engine) map[string]any {
 		"routing":      "X-Amz-Target prefix for JSON protocols; SigV4 credential-scope service for REST-JSON and Query (form POST to / with Action and Version, XML responses). Signatures are not verified; use dummy TCSIM credentials.",
 		"state":        "configuration metadata in provider-owned SQLite; no workload, data plane, network, OAuth or real AWS call",
 		"reference":    "/_simulator/docs/catalog.html",
-		"model":        "documentation-free subsets of the pinned official botocore 1.41.6 service models (Apache-2.0)",
+		"model":        "documentation-free subsets of the pinned official botocore " + strings.Join(engine.ModelVersions(), " and ") + " service models (Apache-2.0)",
 		"requestBytes": 256 << 10, "documentBytes": 64 << 10, "storedBytes": 32 << 20, "tagsPerResource": 50,
 		"idempotencyHours": 24, "unsupported": "official operations not listed per service return HTTP 501 UnknownOperationException; unsupported members return the operation's validation exception",
 	}

@@ -29,12 +29,48 @@ const qbSchema = `CREATE TABLE IF NOT EXISTS aws_qbusiness_documents(
 	created_ms INTEGER NOT NULL,
 	updated_ms INTEGER NOT NULL,
 	PRIMARY KEY(index_arn, document_id),
-	UNIQUE(index_arn, seq))`
+	UNIQUE(index_arn, seq));
+CREATE TABLE IF NOT EXISTS aws_qbusiness_syncs(
+	source_arn TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE,
+	seq INTEGER NOT NULL,
+	execution_id TEXT NOT NULL,
+	started_ms INTEGER NOT NULL,
+	ended_ms INTEGER NOT NULL,
+	status TEXT NOT NULL CHECK(status IN ('SUCCEEDED','INCOMPLETE','FAILED')),
+	message TEXT NOT NULL,
+	metrics TEXT NOT NULL,
+	PRIMARY KEY(source_arn, seq))`
+
+// qbPrepare creates the tables. A document that a data source ingested names
+// it and the S3 key, so deleting the data source deletes its documents; the
+// table of an earlier release lacks both columns and gets NULL. The index
+// keeps the deletion of any catalog resource from reading every document.
+func qbPrepare(db *sql.DB) error {
+	if _, err := db.Exec(qbSchema); err != nil {
+		return err
+	}
+	for _, column := range [][2]string{{"source_arn", "TEXT REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE"}, {"source_key", "TEXT"}} {
+		var present int
+		if err := db.QueryRow("SELECT count(*) FROM pragma_table_info('aws_qbusiness_documents') WHERE name=?", column[0]).Scan(&present); err != nil {
+			return err
+		}
+		if present == 0 {
+			if _, err := db.Exec("ALTER TABLE aws_qbusiness_documents ADD COLUMN " + column[0] + " " + column[1]); err != nil {
+				return err
+			}
+		}
+	}
+	_, err := db.Exec("CREATE INDEX IF NOT EXISTS aws_qbusiness_documents_source ON aws_qbusiness_documents(source_arn)")
+	return err
+}
 
 const (
-	// qbMaxDocuments is a simulator limit per index; the Amazon Q Business
-	// quotas page states no document count per index.
+	// qbMaxDocuments and qbMaxText are simulator limits per index; the Amazon Q
+	// Business quotas page states neither. A search reads the whole index.
 	qbMaxDocuments = 1000
+	qbMaxText      = 32 << 20
+	// qbMaxRead bounds the S3 objects that one request reads, a simulator limit.
+	qbMaxRead = 8 << 20
 	// qbDefaultPage is the simulator's page size when maxResults is omitted;
 	// the pinned model documents no default for ListDocuments or
 	// SearchRelevantContent.
@@ -106,11 +142,12 @@ func qbNotFound(kind, id, message string) error {
 	return &fault{kind: "notfound", message: message, fields: map[string]any{"resourceId": id, "resourceType": kind}}
 }
 
-// qbChild reads one index or retriever row of an application in this Region.
-func (q *request) qbChild(db querier, kind, appID, id string) (row, error) {
-	r, err := scanRow(db.QueryRow("SELECT "+columns+" FROM aws_catalog_resources WHERE service='qbusiness' AND region=? AND kind=? AND parent=? AND id=?", q.region, kind, appID, id))
+// qbChild reads one index or retriever row of an application, or one data
+// source row of an index, in this Region.
+func (q *request) qbChild(db querier, kind, parent, id string) (row, error) {
+	r, err := scanRow(db.QueryRow("SELECT "+columns+" FROM aws_catalog_resources WHERE service='qbusiness' AND region=? AND kind=? AND parent=? AND id=?", q.region, kind, parent, id))
 	if errors.Is(err, sql.ErrNoRows) {
-		return row{}, qbNotFound(kind, id, fmt.Sprintf("The %s %s does not exist in application %s in this Region.", kind, id, appID))
+		return row{}, qbNotFound(kind, id, fmt.Sprintf("The %s %s does not exist under %s in this Region.", kind, id, parent))
 	}
 	return r, err
 }
@@ -227,119 +264,163 @@ func qbParseValue(raw any, at string) (qbValue, error) {
 type qbDocument struct {
 	ID, Title, ContentType, Body string
 	Attributes                   []qbAttribute
+	// Bucket and Key locate the S3 object that holds the body.
+	Bucket, Key string
+	// Restricted says that metadata names an access control list, which this
+	// service cannot enforce.
+	Restricted bool
 }
 
-// qbParseDocuments validates a BatchPutDocument request completely before
-// anything is read or written, so a refused batch changes nothing.
-func (q *request) qbParseDocuments() ([]qbDocument, error) {
-	if _, ok := q.input["roleArn"]; ok {
-		return nil, invalid("roleArn is not supported: it only grants access to S3 content, which the simulator does not ingest.")
+// qbParseDocument validates one decoded Document of the official shape, except
+// the content of an S3 object, which setBody takes when it was read.
+func qbParseDocument(doc map[string]any, at string) (qbDocument, error) {
+	var out qbDocument
+	for _, member := range []string{"accessConfiguration", "documentEnrichmentConfiguration", "mediaExtractionConfiguration"} {
+		if _, ok := doc[member]; ok {
+			return out, invalid("%s.%s is not supported: anonymous applications ingest documents without access control lists, and no enrichment or media extraction runs.", at, member)
+		}
 	}
-	if _, ok := q.input["dataSourceSyncId"]; ok {
-		return nil, invalid("dataSourceSyncId is not supported: data sources and their sync jobs are not served.")
+	out.ID, _ = doc["id"].(string)
+	out.Title, _ = doc["title"].(string)
+	out.ContentType, _ = doc["contentType"].(string)
+	if !qbTextTypes[out.ContentType] {
+		return out, invalid("%s.contentType must be PLAIN_TEXT, MD, CSV or JSON: the simulator has no parser for other document formats.", at)
 	}
-	raw, _ := q.input["documents"].([]any)
-	seen := map[string]bool{}
-	out := make([]qbDocument, 0, len(raw))
-	for i, item := range raw {
-		doc, _ := item.(map[string]any)
-		at := fmt.Sprintf("documents[%d]", i)
-		for _, member := range []string{"accessConfiguration", "documentEnrichmentConfiguration", "mediaExtractionConfiguration"} {
-			if _, ok := doc[member]; ok {
-				return nil, invalid("%s.%s is not supported: anonymous applications ingest documents without access control lists, and no enrichment or media extraction runs.", at, member)
-			}
-		}
-		id, _ := doc["id"].(string)
-		if seen[id] {
-			return nil, invalid("%s repeats the document id %s in one batch.", at, id)
-		}
-		seen[id] = true
-		content, _ := doc["content"].(map[string]any)
-		if content == nil {
-			return nil, invalid("%s.content is required by the simulator: a document without content has nothing to index.", at)
-		}
-		if _, ok := content["s3"]; ok {
-			return nil, invalid("%s.content.s3 is not supported: send the document as content.blob.", at)
-		}
-		blob, _ := content["blob"].([]byte)
-		kind, _ := doc["contentType"].(string)
-		if !qbTextTypes[kind] {
-			return nil, invalid("%s.contentType must be PLAIN_TEXT, MD, CSV or JSON: the simulator has no parser for other document formats.", at)
-		}
-		body := strings.TrimPrefix(string(blob), "\ufeff")
-		if err := qbPlainText(body, at+".content.blob"); err != nil {
-			return nil, err
-		}
-		title, _ := doc["title"].(string)
-		if err := qbPlainText(title, at+".title"); err != nil {
-			return nil, err
-		}
-		attributes, err := qbParseAttributes(doc["attributes"], at+".attributes")
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, qbDocument{ID: id, Title: title, ContentType: kind, Body: body, Attributes: attributes})
+	if err := qbPlainText(out.Title, at+".title"); err != nil {
+		return out, err
 	}
-	return out, nil
+	var err error
+	if out.Attributes, err = qbParseAttributes(doc["attributes"], at+".attributes"); err != nil {
+		return out, err
+	}
+	content, _ := doc["content"].(map[string]any)
+	if content == nil {
+		return out, invalid("%s.content is required by the simulator: a document without content has nothing to index.", at)
+	}
+	if object, ok := content["s3"].(map[string]any); ok {
+		out.Bucket, _ = object["bucket"].(string)
+		out.Key, _ = object["key"].(string)
+		return out, nil
+	}
+	blob, _ := content["blob"].([]byte)
+	return out, out.setBody(blob, at)
 }
 
-// qbBatchPutDocument indexes inline text documents synchronously.
+func (d *qbDocument) setBody(content []byte, at string) error {
+	d.Body = strings.TrimPrefix(string(content), "\ufeff")
+	return qbPlainText(d.Body, at+".content")
+}
+
+// qbBatchPutDocument indexes text documents synchronously: inline ones, and
+// S3 objects that the request's role may read.
 func qbBatchPutDocument(q *request) (map[string]any, error) {
 	appID, _ := q.input["applicationId"].(string)
 	indexID, _ := q.input["indexId"].(string)
-	docs, err := q.qbParseDocuments()
-	if err != nil {
-		return nil, err
+	role, named := q.input["roleArn"].(string)
+	if named && role == "" {
+		return nil, invalid("roleArn must name a role.")
+	}
+	if _, ok := q.input["dataSourceSyncId"]; ok {
+		return nil, invalid("dataSourceSyncId is not supported: only S3 data sources are served, and their sync jobs ingest by themselves.")
+	}
+	raw, _ := q.input["documents"].([]any)
+	seen := map[string]bool{}
+	docs := make([]qbDocument, len(raw))
+	for i, item := range raw {
+		at := fmt.Sprintf("documents[%d]", i)
+		doc, _ := item.(map[string]any)
+		var err error
+		if docs[i], err = qbParseDocument(doc, at); err != nil {
+			return nil, err
+		}
+		if seen[docs[i].ID] {
+			return nil, invalid("%s repeats a document id of the batch.", at)
+		}
+		seen[docs[i].ID] = true
+		if docs[i].Key != "" && role == "" {
+			return nil, invalid("%s.content.s3 needs roleArn, the role that reads the object.", at)
+		}
 	}
 	indexARN, err := q.qbAuthorizeIndex(appID, indexID)
 	if err != nil {
 		return nil, err
 	}
-	now := q.now().UnixMilli()
+	if role != "" {
+		if err := q.authorizeAction("iam:PassRole", role); err != nil {
+			return nil, err
+		}
+	}
 	err = q.commit(func(tx *sql.Tx) error {
 		if _, err := q.qbChild(tx, "index", appID, indexID); err != nil {
 			return err
 		}
-		var count, next int64
-		if err := tx.QueryRowContext(q.ctx, "SELECT COUNT(*), COALESCE(MAX(seq),0)+1 FROM aws_qbusiness_documents WHERE index_arn=?", indexARN).Scan(&count, &next); err != nil {
-			return err
-		}
-		for _, doc := range docs {
-			var exists int
-			err := tx.QueryRowContext(q.ctx, "SELECT 1 FROM aws_qbusiness_documents WHERE index_arn=? AND document_id=?", indexARN, doc.ID).Scan(&exists)
-			if errors.Is(err, sql.ErrNoRows) {
-				count++
-			} else if err != nil {
-				return err
+		left := qbMaxRead
+		for i := range docs {
+			if docs[i].Key == "" {
+				continue
 			}
-		}
-		if count > qbMaxDocuments {
-			return &fault{kind: "limit", code: "ServiceQuotaExceededException", message: fmt.Sprintf("An index holds at most %d documents in the simulator.", qbMaxDocuments), fields: map[string]any{"resourceId": indexID, "resourceType": "index"}}
-		}
-		for _, doc := range docs {
-			attributes, err := json.Marshal(doc.Attributes)
+			at := fmt.Sprintf("documents[%d]", i)
+			objects, err := q.qbObjects(tx, ComprehendS3Request{Role: role, Bucket: docs[i].Bucket, Key: docs[i].Key, Exact: true, MaxObjects: 1, MaxBytes: left})
 			if err != nil {
 				return err
 			}
-			var title any
-			if doc.Title != "" {
-				title = doc.Title
-			}
-			if _, err := tx.ExecContext(q.ctx, `INSERT INTO aws_qbusiness_documents(index_arn,document_id,seq,title,content_type,body,bytes,attributes,status,created_ms,updated_ms)
-				VALUES(?,?,?,?,?,?,?,?,'INDEXED',?,?)
-				ON CONFLICT(index_arn,document_id) DO UPDATE SET title=excluded.title, content_type=excluded.content_type, body=excluded.body,
-				bytes=excluded.bytes, attributes=excluded.attributes, status='UPDATED', updated_ms=excluded.updated_ms`,
-				indexARN, doc.ID, next, title, doc.ContentType, doc.Body, len(doc.Body), string(attributes), now, now); err != nil {
+			if err := docs[i].setBody(objects[0].Data, at); err != nil {
 				return err
 			}
-			next++
+			left -= len(objects[0].Data)
+			docs[i].Key = ""
 		}
-		return nil
+		return q.qbWrite(tx, indexARN, "", docs)
 	})
 	if err != nil {
 		return nil, err
 	}
 	return map[string]any{"failedDocuments": []any{}}, nil
+}
+
+// qbObjects reads S3 objects with a role. A refusal is a validation fault.
+func (q *request) qbObjects(tx *sql.Tx, read ComprehendS3Request) ([]ComprehendS3Object, error) {
+	if q.e.cfg.QBusinessS3 == nil {
+		return nil, invalid("This simulator process serves no local S3 store to read.")
+	}
+	read.Region = q.region
+	objects, err := q.e.cfg.QBusinessS3(q.ctx, tx, read)
+	var refused *ComprehendS3Error
+	if errors.As(err, &refused) {
+		return nil, invalid("%s", refused.Message)
+	}
+	return objects, err
+}
+
+// qbWrite adds or replaces documents and then holds the index to its limits;
+// the caller's transaction undoes a refused write. source is the ARN of the
+// data source that the documents belong to, if any.
+func (q *request) qbWrite(tx *sql.Tx, indexARN, source string, docs []qbDocument) error {
+	now := q.now().UnixMilli()
+	var next, count, size int64
+	if err := tx.QueryRowContext(q.ctx, "SELECT COALESCE(MAX(seq),0)+1 FROM aws_qbusiness_documents WHERE index_arn=?", indexARN).Scan(&next); err != nil {
+		return err
+	}
+	for i, doc := range docs {
+		attributes, err := json.Marshal(doc.Attributes)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(q.ctx, `INSERT INTO aws_qbusiness_documents(index_arn,document_id,seq,title,content_type,body,bytes,attributes,status,created_ms,updated_ms,source_arn,source_key)
+			VALUES(?,?,?,NULLIF(?,''),?,?,?,?,'INDEXED',?,?,NULLIF(?,''),NULLIF(?,''))
+			ON CONFLICT(index_arn,document_id) DO UPDATE SET title=excluded.title, content_type=excluded.content_type, body=excluded.body,
+			bytes=excluded.bytes, attributes=excluded.attributes, status='UPDATED', updated_ms=excluded.updated_ms, source_arn=excluded.source_arn, source_key=excluded.source_key`,
+			indexARN, doc.ID, next+int64(i), doc.Title, doc.ContentType, doc.Body, len(doc.Body), string(attributes), now, now, source, doc.Key); err != nil {
+			return err
+		}
+	}
+	if err := tx.QueryRowContext(q.ctx, "SELECT COUNT(*), COALESCE(SUM(bytes),0) FROM aws_qbusiness_documents WHERE index_arn=?", indexARN).Scan(&count, &size); err != nil {
+		return err
+	}
+	if count > qbMaxDocuments || size > qbMaxText {
+		return &fault{kind: "limit", code: "ServiceQuotaExceededException", message: fmt.Sprintf("An index holds at most %d documents and %d MiB of text in the simulator.", qbMaxDocuments, qbMaxText>>20), fields: map[string]any{"resourceId": q.input["indexId"], "resourceType": "index"}}
+	}
+	return nil
 }
 
 // qbBatchDeleteDocument removes documents synchronously. A document that is
@@ -348,7 +429,7 @@ func qbBatchDeleteDocument(q *request) (map[string]any, error) {
 	appID, _ := q.input["applicationId"].(string)
 	indexID, _ := q.input["indexId"].(string)
 	if _, ok := q.input["dataSourceSyncId"]; ok {
-		return nil, invalid("dataSourceSyncId is not supported: data sources and their sync jobs are not served.")
+		return nil, invalid("dataSourceSyncId is not supported: only S3 data sources are served, and their sync jobs delete by themselves.")
 	}
 	indexARN, err := q.qbAuthorizeIndex(appID, indexID)
 	if err != nil {
@@ -424,10 +505,12 @@ func qbListDocuments(q *request) (map[string]any, error) {
 	out := map[string]any{"documentDetailList": []any{}}
 	// Documents added with BatchPutDocument belong to no data source, so a
 	// data source filter matches none of them.
-	if _, ok := q.input["dataSourceIds"]; ok {
-		return out, nil
+	sources, err := json.Marshal(q.input["dataSourceIds"])
+	if err != nil {
+		return nil, err
 	}
-	rows, err := tx.QueryContext(q.ctx, "SELECT document_id,status,created_ms,updated_ms,seq FROM aws_qbusiness_documents WHERE index_arn=? AND seq>? ORDER BY seq LIMIT ?", indexARN, after, limit+1)
+	rows, err := tx.QueryContext(q.ctx, `SELECT document_id,status,created_ms,updated_ms,seq FROM aws_qbusiness_documents WHERE index_arn=?1 AND seq>?2
+		AND (?4='null' OR source_arn IN (SELECT ?1||'/data-source/'||value FROM json_each(?4))) ORDER BY seq LIMIT ?3`, indexARN, after, limit+1, string(sources))
 	if err != nil {
 		return nil, err
 	}

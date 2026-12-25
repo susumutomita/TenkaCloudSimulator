@@ -74,7 +74,7 @@ func (c *claudeCall) createMessage() (any, error) {
 		return nil, claudeplatform.Invalid("%s", failure.message)
 	}
 	request.Model = local
-	result, err := runtime.answer(c.w, c.r, request)
+	result, err := runtime.generate(c.r.Context(), c.w, request)
 	if err != nil {
 		return nil, claudeInferenceFault(err)
 	}

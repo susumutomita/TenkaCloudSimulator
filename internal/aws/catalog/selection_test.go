@@ -1,10 +1,12 @@
 package catalog
 
 import (
+	"cmp"
 	"encoding/json"
 	"os"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -34,5 +36,32 @@ func TestSelectionMatchesReviewedSpecifications(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("selection.json is stale; run CATALOG_WRITE_SELECTION=1 go test ./internal/aws/catalog -run TestSelection and tools/awsmodels/extract.py")
+	}
+}
+
+// Every model comes from the botocore version that the extractor's table names,
+// and the redistributed notices name that version.
+func TestModelVersionsFollowTheExtractor(t *testing.T) {
+	var table struct {
+		Pinned string
+		Newer  map[string]string
+	}
+	source, err := os.ReadFile("../../../tools/awsmodels/versions.json")
+	if err != nil || json.Unmarshal(source, &table) != nil {
+		t.Fatal("no table of versions", err)
+	}
+	notices, err := os.ReadFile("../../../third_party/BOTOCORE-NOTICES.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range embeddedModels() {
+		want := cmp.Or(table.Newer[name], table.Pinned)
+		model, err := loadModel(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := model.Source.Version; got != want || !strings.Contains(string(notices), got) {
+			t.Fatalf("%s comes from botocore %s; the table names %s and the notices must name it", name, got, want)
+		}
 	}
 }

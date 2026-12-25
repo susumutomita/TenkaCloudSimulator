@@ -1160,9 +1160,13 @@ const fetches = {
     const error = await fetch(`http://127.0.0.1:${port}/`).catch(error => error);
     return [failure(error), error.message, error.cause.code];
   },
-  "fetch of data addresses": () => outcomes(...["data:text/x;base64,aGk=", "data:,a%20b%C3%A9#c", "data:text/html;charset=utf-8,<p>"].map(input => async () => {
+  "fetch of data addresses": () => outcomes(...["data:text/x;base64,aGk=", "data:,a%20b%C3%A9#c", "data:text/html;charset=utf-8,<p>", "data:,a,b", "data:;charset=utf-8,x", "data:;BASE64,WWE=", "data:text/plain;base64=1,WWE=", "DATA:text/x,a b #c d", "data:text/x?x;base64 ,<W W>", "data:/x y;base64 ,WWE="].map(input => async () => {
     const response = await fetch(input);
     return [response.status, response.statusText, response.headers.get("content-type"), response.type, response.redirected, response.url, await response.text(), await outcome(() => response.text())];
+  })),
+  "fetch of data addresses with other base64": () => outcomes(...[",YWI=", ",YWI", ",Y Q%0A", ",YQ%09%0C%0D", ",YQ%3D%3D", ",+/+/", " ,YWI=", "#a,YWI=", ",YQ=", ",YQ===", ",====", ",Y", ",=", ",%%%", ",-_-_", ",YQ==YQ==", ",YQ%0B", ",YQ%A0", ",YWI%E3%81%82"].map(rest => async () => {
+    const response = await fetch(`data:;base64${rest}`).catch(error => error);
+    return response instanceof Error ? [failure(response), response.cause.message] : [response.headers.get("content-type"), Buffer.from(await response.arrayBuffer()).toString("hex")];
   })),
   "fetch of data addresses with other text than ASCII": () => outcomes(...["data:text/plain,こんにちは", "data:,é%C3%A9%ffÿ\x01\x7f#é", "data:text/x;a=あ,b", "data:,😀\ud800"].map(input => async () => {
     const response = await fetch(input);

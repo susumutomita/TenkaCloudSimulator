@@ -118,7 +118,7 @@ func TestClaudePlatformInferenceFailures(t *testing.T) {
 	h := newClaudeInferenceHarness(t, backend, time.Second)
 	done := make(chan error)
 	go func() {
-		_, err := h.gateway.BedrockRuntime.generate(context.Background(), inference.Request{Model: "local-b", MaxTokens: 1})
+		_, err := h.gateway.BedrockRuntime.generate(context.Background(), httptest.NewRecorder(), inference.Request{Model: "local-b", MaxTokens: 1})
 		done <- err
 	}()
 	<-backend.started

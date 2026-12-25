@@ -33,7 +33,7 @@ Messages are off by default. To enable them, the operator chooses a local backen
   --claude-platform-model claude-sonnet-4-6=llama3.2:1b
 ```
 
-Repeat `--claude-platform-model` for more model IDs. The [flags for the backend, the timeout and the number of simultaneous requests](bedrock-runtime.md#start-it-with-ollama) are those of Bedrock Runtime, including the optional Apple helper. Both services share the same slots.
+Repeat `--claude-platform-model` for more model IDs. The [flags for the backend, the timeout and the number of simultaneous requests](bedrock-runtime.md#start-it-with-ollama) are those of Bedrock Runtime, including the optional Apple helper. All services that use this backend share its slots.
 
 ```python
 reply = client.messages.create(model="claude-sonnet-4-6", max_tokens=64,

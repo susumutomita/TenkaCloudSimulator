@@ -50,6 +50,11 @@ Official contracts are [ListFoundationModels](https://docs.aws.amazon.com/bedroc
 [GetFoundationModel](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_GetFoundationModel.html)
 and [Bedrock IAM actions and resource types](https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonbedrock.html).
 
+The alias `local.amazon-q-business` has a second use: Amazon Q Business
+[ChatSync](aws-qbusiness.md#answers-with-chatsync) answers with the model it
+names. Without this alias ChatSync stays at HTTP 501. Like every alias, it is
+also listed here and can be called with InvokeModel and Converse.
+
 ## Start it with Ollama
 
 1. Install [Ollama](https://ollama.com/) yourself and pull a model with
