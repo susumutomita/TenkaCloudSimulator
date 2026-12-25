@@ -247,10 +247,17 @@ type nsmCover struct {
 	deployments []any
 }
 
+// nsmReach is what the deployments that hold a stage ask of it. Stages with the
+// same deployments share one, because an evaluation runs every second.
+type nsmReach struct {
+	covers []nsmCover     // the highest priority first
+	key    string         // the ARNs of the covers
+	want   map[string]any // the merged settings
+}
+
 type nsmStage struct {
 	FirewallStage
-	covers   []nsmCover     // the highest priority first
-	key      string         // the ARNs of the covers
+	*nsmReach
 	settings map[string]any // of the web ACL that the stage has now
 	issue    map[string]any // why remediation could not give it one
 }
@@ -391,7 +398,12 @@ func (v *nsmEvaluation) cover() ([]nsmStage, error) {
 		stages[i].FirewallStage = found[i]
 	}
 	policies := map[string]*nsmPolicy{}
-	for _, d := range deployments {
+	asked := make([][]string, len(deployments)) // the policies of each deployment
+	held := make([][]byte, len(stages))         // 1 for each deployment that holds the stage
+	for i := range held {
+		held[i] = make([]byte, len(deployments))
+	}
+	for n, d := range deployments {
 		content := nsmPublished(d)
 		if content == nil {
 			continue
@@ -400,28 +412,35 @@ func (v *nsmEvaluation) cover() ([]nsmStage, error) {
 		if err != nil {
 			return nil, err
 		}
-		selected := nsmSelected(scope, stages)
-		for _, arn := range nsmRefs(content, "associatedPolicyList") {
+		for _, i := range nsmSelected(scope, stages) {
+			held[i][n] = 1
+		}
+		asked[n] = nsmRefs(content, "associatedPolicyList")
+		for _, arn := range asked[n] {
 			if policies[arn] == nil {
 				if policies[arn], err = v.policy(arn); err != nil {
 					return nil, err
 				}
 			}
-			for _, i := range selected {
-				stages[i].cover(policies[arn], d.ARN)
-			}
 		}
 	}
+	shared := map[string]*nsmReach{}
 	for i := range stages {
-		slices.SortFunc(stages[i].covers, func(a, b nsmCover) int {
-			return cmp.Or(cmp.Compare(a.priority, b.priority), cmp.Compare(a.arn, b.arn))
-		})
-		var arns []string
-		for _, cover := range stages[i].covers {
-			arns = append(arns, cover.arn)
+		reach := shared[string(held[i])]
+		if reach == nil {
+			reach = &nsmReach{}
+			for n, holds := range held[i] {
+				if holds == 1 {
+					for _, arn := range asked[n] {
+						reach.cover(policies[arn], deployments[n].ARN)
+					}
+				}
+			}
+			reach.merge()
+			shared[string(held[i])] = reach
 		}
-		stages[i].key = strings.Join(arns, " ")
-		v.needed[stages[i].key] = true
+		stages[i].nsmReach = reach
+		v.needed[reach.key] = true
 		// Another stage must not turn a web ACL that stays here into its own.
 		if made := v.made(stages[i].WebACL); stages[i].keeps(made) {
 			v.needed[made] = true
@@ -441,26 +460,38 @@ func (v *nsmEvaluation) made(acl string) string {
 	return ""
 }
 
-func (s *nsmStage) lead() int {
-	return slices.IndexFunc(s.covers, func(c nsmCover) bool { return c.remediate })
+func (r *nsmReach) lead() int {
+	return slices.IndexFunc(r.covers, func(c nsmCover) bool { return c.remediate })
 }
 
 // keeps reports whether a stage that no policy may correct stays with the web ACL
 // that the service made for the given policies: none of them may be gone.
-func (s *nsmStage) keeps(made string) bool {
-	return s.lead() < 0 && !slices.ContainsFunc(strings.Fields(made), func(former string) bool {
-		return !slices.ContainsFunc(s.covers, func(c nsmCover) bool { return c.arn == former })
-	})
+func (r *nsmReach) keeps(made string) bool {
+	return r.lead() < 0 && (made == r.key || !slices.ContainsFunc(strings.Fields(made), func(former string) bool {
+		return !slices.ContainsFunc(r.covers, func(c nsmCover) bool { return c.arn == former })
+	}))
 }
 
-func (s *nsmStage) cover(policy *nsmPolicy, deployment string) {
-	for i := range s.covers {
-		if s.covers[i].nsmPolicy == policy {
-			s.covers[i].deployments = append(s.covers[i].deployments, deployment)
+func (r *nsmReach) cover(policy *nsmPolicy, deployment string) {
+	for i := range r.covers {
+		if r.covers[i].nsmPolicy == policy {
+			r.covers[i].deployments = append(r.covers[i].deployments, deployment)
 			return
 		}
 	}
-	s.covers = append(s.covers, nsmCover{policy, []any{deployment}})
+	r.covers = append(r.covers, nsmCover{policy, []any{deployment}})
+}
+
+// merge puts the covers in the order of their priority and merges their settings.
+func (r *nsmReach) merge() {
+	slices.SortFunc(r.covers, func(a, b nsmCover) int {
+		return cmp.Or(cmp.Compare(a.priority, b.priority), cmp.Compare(a.arn, b.arn))
+	})
+	var arns []string
+	for _, cover := range r.covers {
+		arns = append(arns, cover.arn)
+	}
+	r.key, r.want = strings.Join(arns, " "), nsmMerge(r.covers)
 }
 
 func (q *request) nsmOwned(tx *sql.Tx) (map[string]string, error) {
@@ -485,7 +516,7 @@ func (q *request) nsmOwned(tx *sql.Tx) (map[string]string, error) {
 func (v *nsmEvaluation) correct(s *nsmStage) (err error) {
 	made, lead := v.made(s.WebACL), s.lead()
 	customers := s.WebACL != "" && made == ""
-	want, acl := nsmMerge(s.covers), s.WebACL
+	acl := s.WebACL
 	switch {
 	case lead < 0:
 		// No policy here may correct anything. The service still takes back a web ACL
@@ -497,9 +528,9 @@ func (v *nsmEvaluation) correct(s *nsmStage) (err error) {
 	case customers && s.covers[lead].resolution == "RETROFIT":
 		// Stages can share a web ACL. The first one decides, so that two
 		// configurations don't replace each other for ever.
-		_, err = v.update(acl, want, false)
+		_, err = v.update(acl, s.want, false)
 	default:
-		acl, s.issue, err = v.own(s, made, want)
+		acl, s.issue, err = v.own(s, made)
 	}
 	if err != nil || acl == s.WebACL {
 		return err
@@ -520,9 +551,9 @@ func (v *nsmEvaluation) update(acl string, want map[string]any, whole bool) (exi
 // own returns the web ACL that the service keeps for the policies of a stage,
 // with their merged settings and nothing else. When there can't be one, it
 // returns the reason with the web ACL that the stage has then.
-func (v *nsmEvaluation) own(s *nsmStage, made string, want map[string]any) (string, map[string]any, error) {
+func (v *nsmEvaluation) own(s *nsmStage, made string) (string, map[string]any, error) {
 	for _, name := range []string{"DefaultAction", "VisibilityConfig"} {
-		if want[name] == nil {
+		if s.want[name] == nil {
 			left := s.WebACL
 			if made != "" {
 				left = "" // its settings are not those of the policies
@@ -532,7 +563,7 @@ func (v *nsmEvaluation) own(s *nsmStage, made string, want map[string]any) (stri
 		}
 	}
 	if acl := v.owned[s.key]; acl != "" {
-		if exists, err := v.update(acl, want, true); exists || err != nil {
+		if exists, err := v.update(acl, s.want, true); exists || err != nil {
 			return acl, nil, err
 		}
 		delete(v.owned, s.key) // somebody deleted the web ACL
@@ -545,10 +576,10 @@ func (v *nsmEvaluation) own(s *nsmStage, made string, want map[string]any) (stri
 		}
 		delete(v.owned, made)
 		v.owned[s.key] = s.WebACL
-		_, err := v.update(s.WebACL, want, true)
+		_, err := v.update(s.WebACL, s.want, true)
 		return s.WebACL, nil, err
 	}
-	acl, refused, err := v.firewalls.Create(v.ctx, v.tx, v.region, "NetworkSecurityManager-"+newID("uuid", ""), want)
+	acl, refused, err := v.firewalls.Create(v.ctx, v.tx, v.region, "NetworkSecurityManager-"+newID("uuid", ""), s.want)
 	if err != nil {
 		return "", nil, err
 	}
@@ -589,8 +620,8 @@ func (q *request) nsmStages(check func(*sql.Tx) error) (stages []nsmStage, err e
 	return stages, err
 }
 
-// nsmStatus compares a stage with the merged configuration of the given covers.
-func (q *request) nsmStatus(s nsmStage, covers []nsmCover, deployment string) map[string]any {
+// nsmStatus compares a stage with a merged configuration.
+func (q *request) nsmStatus(s nsmStage, want map[string]any, deployment string) map[string]any {
 	now := q.now().Format(time.RFC3339Nano)
 	out := map[string]any{"synchronizationStatus": "IN_SYNC", "accountId": q.e.cfg.Account, "resourceArn": s.ARN, "resourceType": nsmStageType, "updatedAt": now, "evaluatedAt": now}
 	if deployment != "" {
@@ -599,7 +630,7 @@ func (q *request) nsmStatus(s nsmStage, covers []nsmCover, deployment string) ma
 	var reason map[string]any
 	if s.WebACL == "" {
 		reason = map[string]any{"missingFirewall": "AWS::WAFv2::WebACL"}
-	} else if wrong := nsmDifferences(s.settings, nsmMerge(covers)); len(wrong) > 0 {
+	} else if wrong := nsmDifferences(s.settings, want); len(wrong) > 0 {
 		reason = map[string]any{"invalidFirewall": map[string]any{"incorrectSingleValueConfigurations": wrong}}
 	}
 	if reason != nil {
@@ -614,11 +645,15 @@ func (q *request) nsmStatus(s nsmStage, covers []nsmCover, deployment string) ma
 func (q *request) nsmStatuses(stages []nsmStage, deployment string) (map[string]any, error) {
 	items := []nsmItem{}
 	for i, s := range stages {
-		covers := slices.DeleteFunc(slices.Clone(s.covers), func(c nsmCover) bool { return deployment != "" && !slices.Contains(c.deployments, any(deployment)) })
+		covers, want := s.covers, s.want
+		if deployment != "" {
+			covers = slices.DeleteFunc(slices.Clone(covers), func(c nsmCover) bool { return !slices.Contains(c.deployments, any(deployment)) })
+			want = nsmMerge(covers)
+		}
 		if len(covers) == 0 {
 			continue
 		}
-		view := q.nsmStatus(s, covers, deployment)
+		view := q.nsmStatus(s, want, deployment)
 		if wanted, sent := q.input["synchronizationStatus"]; !sent || wanted == view["synchronizationStatus"] {
 			items = append(items, nsmItem{int64(i) + 1, view})
 		}
