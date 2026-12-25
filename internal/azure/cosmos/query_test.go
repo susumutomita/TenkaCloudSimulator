@@ -241,6 +241,7 @@ func TestQueryLimits(t *testing.T) {
 		{`SELECT VALUE LENGTH(REPLACE(REPLICATE("a", 10000), "a", REPLICATE("b", 10000)))`, nil, "64 MiB from one document"},
 		{`SELECT VALUE LENGTH(CONCAT(` + strings.TrimSuffix(strings.Repeat(`REPLICATE("a", 10000),`, 1000), ",") + `))`, func(ev *evaluator) { ev.made = 15_000_000 }, "64 MiB from one document"},
 		{`SELECT VALUE ARRAY_LENGTH(ARRAY(SELECT VALUE {} FROM a IN ` + numbers + ` JOIN b IN ` + numbers + `))`, nil, "64 MiB from one document"},
+		{`SELECT VALUE COUNT(1) FROM (SELECT VALUE REPLICATE("a", 10000)) s JOIN a IN ` + numbers + ` WHERE CONTAINS(s, "b")`, func(ev *evaluator) { ev.work = 5_000_000 }, "200 million steps"},
 		{`SELECT VALUE REPLICATE("a", 10000) LIKE "%a%a%a%b"`, func(ev *evaluator) { ev.work = 35_000 }, "200 million steps"},
 		{`SELECT VALUE a FROM a IN ` + numbers + ` ORDER BY a.b`, func(ev *evaluator) { ev.kept = 100_000 }, "keeps more than 64 MiB"},
 		{`SELECT DISTINCT VALUE [a, b] FROM a IN ` + numbers + ` JOIN b IN (SELECT VALUE [1, 2])`, func(ev *evaluator) { ev.kept = 100 }, "keeps more than 64 MiB"},
@@ -261,6 +262,21 @@ func TestQueryLimits(t *testing.T) {
 	// A group takes its memory once, not for each of its rows.
 	if got, err := evaluate(`SELECT VALUE COUNT(1) FROM a IN `+numbers+` GROUP BY a, [a, a]`, func(ev *evaluator) { ev.kept = 2000 }); got != "1000" || err != nil {
 		t.Fatal(got, err)
+	}
+}
+
+// A control character takes six bytes in JSON. A text above the limit is not
+// written at all.
+func TestEncoderKeepsToItsLimit(t *testing.T) {
+	for _, v := range []any{strings.Repeat("\x01", 1<<20), []any{"a", strings.Repeat("\x01", 1<<20)}, &object{names: []string{strings.Repeat("\x01", 1<<20)}, values: []any{1.0}}} {
+		e := encoder{limit: 1 << 16}
+		if e.value(v); !e.over() || cap(e.data) > 8*e.limit {
+			t.Errorf("%T: over %t with %d bytes", v, e.over(), cap(e.data))
+		}
+	}
+	e := encoder{limit: 5}
+	if e.value("abc"); e.over() || string(e.data) != `"abc"` {
+		t.Error(string(e.data))
 	}
 }
 

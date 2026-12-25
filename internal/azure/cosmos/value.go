@@ -196,9 +196,10 @@ type encoder struct {
 	data   []byte
 	limit  int
 	sorted bool // members in the order of their names, for a comparison of texts
+	cut    bool // a text was left out, because the limit is less than its length
 }
 
-func (e *encoder) over() bool { return len(e.data) > e.limit }
+func (e *encoder) over() bool { return e.cut || len(e.data) > e.limit }
 
 func (e *encoder) value(v any) {
 	switch v := v.(type) {
@@ -253,6 +254,11 @@ func (e *encoder) comma(before int) {
 const hexDigits = "0123456789abcdef"
 
 func (e *encoder) quote(s string) {
+	// JSON is never shorter than its text, and up to six times as long.
+	if len(e.data)+len(s) > e.limit {
+		e.cut = true
+		return
+	}
 	b := append(e.data, '"')
 	start := 0
 	for i := range len(s) {

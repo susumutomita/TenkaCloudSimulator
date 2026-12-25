@@ -201,12 +201,12 @@ func (ev *evaluator) index(s, part string) int {
 }
 
 // search calls found for each place of a part in s. It is false when the query
-// must end.
+// must end. The call of the function has paid for the length of s.
 func (ev *evaluator) search(s, part string, found func(at int) bool) bool {
 	if len(part) > len(s) {
 		return ev.err == nil
 	}
-	if !ev.spend(len(s)) || !ev.make(4*len(part)) {
+	if !ev.make(4 * len(part)) {
 		return false
 	}
 	textsearch.Each(s, part, false, found)
