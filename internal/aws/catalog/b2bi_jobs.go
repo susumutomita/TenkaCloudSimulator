@@ -38,11 +38,16 @@ func (o B2BIObjects) store(ctx context.Context, tx *sql.Tx, region, bucket, key 
 	if o.Write == nil {
 		return "This simulator has no local Amazon S3 store to write to.", nil
 	}
+	return refusable(ctx, tx, func() error { return o.Write(ctx, tx, region, bucket, key, data) })
+}
+
+// refusable makes a change of the native store that a refusal takes back.
+func refusable(ctx context.Context, tx *sql.Tx, change func() error) (refusal string, err error) {
 	if _, err := tx.ExecContext(ctx, "SAVEPOINT object_store"); err != nil {
 		return "", err
 	}
 	var refused *ObjectRefusal
-	if err := o.Write(ctx, tx, region, bucket, key, data); errors.As(err, &refused) {
+	if err := change(); errors.As(err, &refused) {
 		refusal = refused.Message
 		if _, err := tx.ExecContext(ctx, "ROLLBACK TO object_store"); err != nil {
 			return "", err

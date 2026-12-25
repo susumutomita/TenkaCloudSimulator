@@ -28,9 +28,14 @@ export default function MediaLiveSchedule({region, request, t}) {
   const attachments = view.current?.attachments() ?? [];
   const ready = validName(form.name) && validTime(form.time) && attachments.includes(form.attachment);
   return <SpaceBetween size="l">
-    <Alert type="info">{t('No channel runs in the simulator, so schedule actions are stored and validated but never execute. StartChannel and StopChannel return HTTP 501.',
-      'シミュレーターではチャネルが実行されないため、スケジュールのアクションは検証して保存されるだけで実行されません。StartChannel と StopChannel は HTTP 501 を返します。')}</Alert>
-    <Container header={<Header variant="h2" counter={state.channels ? '(' + state.channels.length + ')' : undefined}>{t('Channel schedules', 'チャネルのスケジュール')}</Header>}>
+    <Alert type="info">{t('The simulator encodes nothing: a channel can start when it only passes Dolby audio through to audio-only HLS outputs in Amazon S3. A channel that needs an encoder says why it does not start.',
+      'シミュレーターにはエンコーダーがありません。Dolby 音声をそのまま Amazon S3 の音声だけの HLS 出力へ渡すチャネルだけを開始できます。エンコードが必要なチャネルは、開始できない理由を返します。')}</Alert>
+    <Container header={<Header variant="h2" counter={state.channels ? '(' + state.channels.length + ')' : undefined}
+      actions={<SpaceBetween direction="horizontal" size="xs">
+        <Button iconName="refresh" ariaLabel={t('Refresh channels', 'チャネルを更新')} disabled={state.busy} onClick={() => view.current.load()}/>
+        <Button disabled={state.busy || channel?.state !== 'IDLE'} onClick={() => view.current.run('start')}>{t('Start channel', 'チャネルを開始')}</Button>
+        <Button disabled={state.busy || !channel || ['IDLE', 'STOPPING'].includes(channel.state)} onClick={() => view.current.run('stop')}>{t('Stop channel', 'チャネルを停止')}</Button>
+      </SpaceBetween>}>{t('Channel schedules', 'チャネルのスケジュール')}</Header>}>
       <SpaceBetween size="m">
         {state.listError && <Alert type="error">{state.listError}</Alert>}
         <SelectableTable label={t('Channel schedules', 'チャネルのスケジュール')} rowName={item => (item.name ?? '') + ' ' + item.id}

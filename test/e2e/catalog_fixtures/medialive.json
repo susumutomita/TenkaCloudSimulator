@@ -39,7 +39,9 @@
   {"op": "batch_update_schedule", "args": {"ChannelId": "${live}", "Deletes": {"ActionNames": ["open"]}}, "error": "UnprocessableEntityException", "status": 422},
   {"op": "describe_schedule", "args": {"ChannelId": "${live}", "MaxResults": 1}, "save": {"page": "NextToken"}, "expect": {"ScheduleActions[0].ActionName": "open"}},
   {"op": "describe_schedule", "args": {"ChannelId": "${live}", "MaxResults": 1, "NextToken": "${page}"}, "expect": {"ScheduleActions[0].ActionName": "after"}},
-  {"op": "start_channel", "args": {"ChannelId": "${live}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "start_channel", "args": {"ChannelId": "${live}"}, "error": "BadRequestException", "status": 400},
+  {"op": "stop_channel", "args": {"ChannelId": "${live}"}, "error": "ConflictException", "status": 409},
+  {"op": "list_alerts", "args": {"ChannelId": "${live}"}, "expect": {"Alerts#count": 0}},
   {"op": "describe_channel", "args": {"ChannelId": "0000000"}, "error": "NotFoundException", "status": 404}
  ],
  "isolation": [

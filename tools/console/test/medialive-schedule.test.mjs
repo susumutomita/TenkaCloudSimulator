@@ -50,6 +50,24 @@ test('actions and errors render', () => {
   assert.equal(errorMessage(500, {unreadable: true}, ''), 'HTTP 500');
 });
 
+test('starting a channel reads the new state, and a refusal shows', async () => {
+  const {request, pending} = deferred();
+  const view = new ScheduleView(request, 'us-east-1');
+  view.state = {...view.state, channels: [channel('1', ['a'])], channel: '1'};
+  const started = view.run('start');
+  assert.deepEqual([pending[0].method, pending[0].path], ['POST', '/prod/channels/1/start']);
+  pending[0].answer({id: '1', state: 'STARTING'});
+  await tick();
+  pending[1].answer({channels: [{...channel('1', ['a']), state: 'STARTING'}]});
+  await started;
+  assert.equal(view.state.channels[0].state, 'STARTING');
+  assert.equal(view.state.busy, false);
+  const stopped = view.run('stop');
+  pending[2].answer({message: 'not running'}, 409, 'ConflictException');
+  await stopped;
+  assert.equal(view.state.writeError, 'ConflictException: not running');
+});
+
 test('calls carry the routing headers and a JSON body only when there is one', async () => {
   const {request, pending} = deferred();
   const call = liveCall(request, 'ap-northeast-1', 'DELETE', '/prod/channels/1/schedule');

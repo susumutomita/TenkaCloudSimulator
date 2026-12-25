@@ -317,8 +317,8 @@ func TestMediaLiveScheduleLifecycle(t *testing.T) {
 	if err := h.db.QueryRow("SELECT count(*) FROM aws_medialive_schedule").Scan(&n); err != nil || n != 0 {
 		t.Fatalf("schedule rows outlived the channel: %d %v", n, err)
 	}
-	expect(t, h.live("POST", "/prod/channels/"+channel+"/start", nil), 501, "UnknownOperationException")
-	expect(t, h.live("POST", "/prod/channels/"+channel+"/stop", nil), 501, "UnknownOperationException")
+	expect(t, h.live("POST", "/prod/channels/"+channel+"/start", nil), 404, "NotFoundException")
+	expect(t, h.live("POST", "/prod/channels/"+channel+"/stop", nil), 404, "NotFoundException")
 }
 
 func TestMediaLiveSchedulePagingAndLimit(t *testing.T) {

@@ -1,9 +1,9 @@
 // AWS Elemental MediaLive channel schedules (rest-json). The panel lists the
 // Region's channels, the schedule of the selected channel (following every
-// nextToken), adds an input switch at a fixed time and deletes actions.
-// No channel runs in the simulator, so no action ever executes.
+// nextToken), adds an input switch at a fixed time, deletes actions, and
+// starts and stops the channel.
 
-export const scheduleOperations = ['ListChannels', 'DescribeSchedule', 'BatchUpdateSchedule', 'DeleteSchedule'];
+export const scheduleOperations = ['ListChannels', 'DescribeSchedule', 'BatchUpdateSchedule', 'DeleteSchedule', 'StartChannel', 'StopChannel'];
 const maxPages = 200;
 
 export function schedulePanel(service) {
@@ -167,6 +167,21 @@ export class ScheduleView {
       if (this.disposed || this.state.channel !== channel) return;
       this.set({message});
       await this.loadSchedule(channel);
+    } catch (error) {
+      if (this.state.channel === channel) this.set({writeError: error.message});
+    } finally {
+      this.set({busy: false});
+    }
+  }
+
+  // run starts or stops the selected channel and reads the new states.
+  async run(verb) {
+    const channel = this.state.channel;
+    if (!channel) return;
+    this.set({busy: true, writeError: null, message: null});
+    try {
+      await liveCall(this.request, this.region, 'POST', '/prod/channels/' + encodeURIComponent(channel) + '/' + verb);
+      await this.load();
     } catch (error) {
       if (this.state.channel === channel) this.set({writeError: error.message});
     } finally {

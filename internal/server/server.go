@@ -305,6 +305,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.Scheduler = aws.SchedulerTargets(func() *aws.Gateway { return gateway })
 	catalogConfig.DLMRole = aws.LocalDLMRole
 	catalogConfig.MediaConvert = aws.LocalMediaConvert()
+	catalogConfig.MediaLive = aws.LocalMediaLive()
 	catalogConfig.Pipes = aws.LocalPipes(func() *aws.Gateway { return gateway })
 	catalogConfig.RTBResponder = aws.RTBResponder(func() *aws.Gateway { return gateway })
 	catalogConfig.EC2 = aws.EC2Network(func() *aws.Gateway { return gateway })
@@ -609,6 +610,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	go func() { defer close(portsDone); catalogEngine.RunPorts(healthContext) }()
 	mediaConvertDone := make(chan struct{})
 	go func() { defer close(mediaConvertDone); catalogEngine.RunMediaConvert(healthContext) }()
+	mediaLiveDone := make(chan struct{})
+	go func() { defer close(mediaLiveDone); catalogEngine.RunMediaLive(healthContext) }()
 	pipesDone := make(chan struct{})
 	go func() {
 		defer close(pipesDone)
@@ -651,6 +654,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		<-discoveryDone
 		<-portsDone
 		<-mediaConvertDone
+		<-mediaLiveDone
 		<-pipesDone
 		<-lakeDone
 		<-scalingDone
