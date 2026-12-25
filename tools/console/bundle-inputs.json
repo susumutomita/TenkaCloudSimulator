@@ -38441,7 +38441,7 @@
       "imports": []
     },
     "src/azure-arm.jsx": {
-      "bytes": 27212,
+      "bytes": 28075,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -59275,7 +59275,7 @@
           "bytesInOutput": 56
         },
         "node_modules/react-dom/cjs/react-dom-client.production.js": {
-          "bytesInOutput": 207174
+          "bytesInOutput": 207178
         },
         "node_modules/react-dom/client.js": {
           "bytesInOutput": 261
@@ -62953,7 +62953,7 @@
           "bytesInOutput": 554
         },
         "src/azure-arm.jsx": {
-          "bytesInOutput": 23490
+          "bytesInOutput": 23909
         },
         "src/azure-arm-nsg-rules.jsx": {
           "bytesInOutput": 2960
@@ -64555,7 +64555,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5434355
+      "bytes": 5434778
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
