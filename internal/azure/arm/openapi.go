@@ -77,7 +77,7 @@ func (e *Engine) openAPI(p *boundProvider) map[string]any {
 			}
 			response := map[string]any{"description": "Official " + code + " response."}
 			if ref != "" {
-				response["content"] = map[string]any{"application/json": map[string]any{"schema": e.schema(p.model, ref, schemas)}}
+				response["content"] = map[string]any{media(p.model, ref): map[string]any{"schema": e.schema(p.model, ref, schemas)}}
 			}
 			responses[code] = response
 		}
@@ -91,7 +91,7 @@ func (e *Engine) openAPI(p *boundProvider) map[string]any {
 			entry["description"] = "Long-running in Azure; the simulator completes it synchronously with provisioningState Succeeded."
 		}
 		if b.body != nil {
-			entry["requestBody"] = map[string]any{"required": true, "content": map[string]any{"application/json": map[string]any{"schema": e.schema(p.model, b.body.Schema, schemas)}}}
+			entry["requestBody"] = map[string]any{"required": true, "content": map[string]any{media(p.model, b.body.Schema): map[string]any{"schema": e.schema(p.model, b.body.Schema, schemas)}}}
 		}
 		item, _ := paths[op.Path].(map[string]any)
 		if item == nil {
@@ -109,6 +109,13 @@ func (e *Engine) openAPI(p *boundProvider) map[string]any {
 		"components":         map[string]any{"schemas": schemas},
 		"x-simulator-source": p.model.Source,
 	}
+}
+
+func media(m *Model, definition string) string {
+	if m.plain(definition) {
+		return "text/plain"
+	}
+	return "application/json"
 }
 
 func (e *Engine) schema(m *Model, name string, schemas map[string]any) map[string]any {

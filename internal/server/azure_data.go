@@ -4,11 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"sync"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/appconfig"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/arm"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/table"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
+	pythonruntime "github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
 )
 
 // azureDataPlane is a data plane of Azure resources. It is a provider of its
@@ -18,6 +20,8 @@ type azureDataPlane struct {
 	handler     http.Handler
 	reference   map[string]any
 	capability  map[string]any
+	// run does the work that no request starts, until the context ends.
+	run func(context.Context)
 }
 
 // azureDataOwner says how a data plane learns who calls it.
@@ -35,9 +39,9 @@ func catalogued(catalog *arm.Engine, resourceType string) func(*sql.Tx, string) 
 
 // registerAzureData adds the data planes. Their tables refer to those of the
 // resource catalog, which must exist.
-func registerAzureData(db *sql.DB, registry *provider.Registry, cfg CloudStorageConfig, catalog *arm.Engine) ([]azureDataPlane, error) {
+func registerAzureData(db *sql.DB, registry *provider.Registry, cfg CloudStorageConfig, catalog *arm.Engine, python func(context.Context) (*pythonruntime.Runtime, error)) ([]azureDataPlane, error) {
 	planes := []azureDataPlane{}
-	for _, open := range []func(*sql.DB, CloudStorageConfig, *arm.Engine) (azureDataPlane, error){newAzureAppConfiguration, newAzureTable, newAzureKeyVault} {
+	for _, open := range []func(*sql.DB, CloudStorageConfig, *arm.Engine) (azureDataPlane, error){newAzureAppConfiguration, newAzureTable, newAzureKeyVault, newAzureFunctions(python)} {
 		plane, err := open(db, cfg, catalog)
 		if err == nil {
 			err = registry.Register(plane.name, plane.handler)
@@ -47,13 +51,27 @@ func registerAzureData(db *sql.DB, registry *provider.Registry, cfg CloudStorage
 		}
 		planes = append(planes, plane)
 	}
-	return planes, nil
+	return planes, catalog.Complete()
+}
+
+// runAzureData starts the work of the data planes that no request starts. The
+// channel closes when all of it has ended.
+func runAzureData(ctx context.Context, planes []azureDataPlane) <-chan struct{} {
+	var running sync.WaitGroup
+	for _, plane := range planes {
+		if plane.run != nil {
+			running.Go(func() { plane.run(ctx) })
+		}
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); running.Wait() }()
+	return done
 }
 
 func newAzureAppConfiguration(db *sql.DB, cfg CloudStorageConfig, catalog *arm.Engine) (azureDataPlane, error) {
 	const name = "azure-appconfig"
 	handler, err := appconfig.New(db, appconfig.Config{Owner: cfg.AzureOwner, Subject: azureDataOwner, Resource: catalogued(catalog, appconfig.ResourceType)})
-	return azureDataPlane{name, "App Configuration", handler, appconfig.Reference(provider.Prefix + name), map[string]any{
+	return azureDataPlane{name: name, title: "App Configuration", handler: handler, reference: appconfig.Reference(provider.Prefix + name), capability: map[string]any{
 		"endpoint": provider.Prefix + name + "/{store}", "apiVersion": appconfig.APIVersion, "operations": appconfig.Operations(), "bounds": appconfig.Bounds,
 	}}, err
 }
@@ -63,7 +81,7 @@ func newAzureTable(db *sql.DB, cfg CloudStorageConfig, _ *arm.Engine) (azureData
 	settings := table.Config{Account: cfg.AzureAccount, Environment: cfg.Environment}
 	settings.Owner, settings.Subject = cfg.AzureOwner, azureDataOwner
 	handler, err := table.New(db, settings)
-	return azureDataPlane{name, "Table Storage", handler, table.Reference(provider.Prefix+name, cfg.AzureAccount), map[string]any{
+	return azureDataPlane{name: name, title: "Table Storage", handler: handler, reference: table.Reference(provider.Prefix+name, cfg.AzureAccount), capability: map[string]any{
 		"endpoint": provider.Prefix + name + "/" + cfg.AzureAccount, "account": cfg.AzureAccount, "apiVersion": table.APIVersion, "operations": table.Operations(), "bounds": table.Bounds,
 	}}, err
 }

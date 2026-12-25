@@ -74,7 +74,7 @@ func (e *Engine) Describe() []Descriptor {
 				td.Location = !readOnly(location, m.resolve(location))
 			}
 			for _, b := range p.spec.Bindings {
-				if b.Type != t.Name {
+				if b.Type != t.Name || b.Kind == Action {
 					continue
 				}
 				nb := p.ops[b.Operation]

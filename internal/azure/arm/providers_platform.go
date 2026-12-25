@@ -254,7 +254,7 @@ var web = &Provider{
 	Types: []*ResourceType{{
 		Name: "serverfarms", Title: "App Service plans", Limit: 20,
 		NamePattern: name(`^[A-Za-z0-9-]{1,60}$`),
-		Generate:    map[string]any{"properties.status": "Ready", "properties.numberOfSites": int64(0), "properties.numberOfWorkers": int64(1), "properties.maximumNumberOfWorkers": int64(1)},
+		Generate:    map[string]any{"properties.status": "Ready", "properties.numberOfWorkers": int64(1), "properties.maximumNumberOfWorkers": int64(1)},
 		Unsupported: map[string]string{
 			"properties.hostingEnvironmentProfile": "App Service Environments are not in the catalog.",
 			"properties.kubeEnvironmentProfile":    "Kubernetes environments are not in the catalog.",
@@ -277,12 +277,13 @@ var web = &Provider{
 			return nil
 		},
 		Form: []string{"sku.name", "kind", "properties.reserved"}, Defaults: map[string]any{"sku.name": "B1", "kind": "linux", "properties.reserved": true},
-	}},
-	Bindings: standard("serverfarms", "AppServicePlans_CreateOrUpdate", "AppServicePlans_Get", "AppServicePlans_Update", "AppServicePlans_Delete",
-		"AppServicePlans_ListByResourceGroup", "AppServicePlans_List", map[string][]string{"AppServicePlans_List": {"detailed"}}),
+	}, functionApps},
+	Bindings: append(functionAppBindings(), standard("serverfarms", "AppServicePlans_CreateOrUpdate", "AppServicePlans_Get", "AppServicePlans_Update", "AppServicePlans_Delete",
+		"AppServicePlans_ListByResourceGroup", "AppServicePlans_List", map[string][]string{"AppServicePlans_List": {"detailed"}})...),
 	Bounds: []string{
-		"Plan metadata only: no worker, site, deployment, certificate or hybrid connection exists; numberOfSites stays 0.",
+		"A plan is metadata: it has no worker of its own, certificate or hybrid connection, and does not show numberOfSites. An app can be deleted without its plan only: deleteEmptyServerFarm is refused, and the plan stays.",
 		"The official plan PATCH definition has no tags; change tags with a full create-or-update. detailed is accepted because every stored property is always returned.",
-		"Sites, App Service Environments, Kubernetes environments, registry adapters, storage mounts and every other operation are not implemented (HTTP 501).",
+		"Sites are function apps on Linux with Python 3.12, which run in the simulator. Web apps, containers, workflow apps, slots, custom domains, certificates, keys and publishing profiles do not exist. Without properties.serverFarmId an app is on the Consumption plan, and no plan resource is made for it. TLS versions, HTTP/2, alwaysOn and httpsOnly are kept and change nothing.",
+		"App Service Environments, Kubernetes environments, registry adapters, storage mounts and every other operation are not implemented (HTTP 501).",
 	},
 }

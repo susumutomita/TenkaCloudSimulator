@@ -81,6 +81,229 @@
    },
    "error": "PropertyChangeNotAllowed",
    "status": 400
+  },
+  {
+   "call": "web_apps.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "name": "fixture-app",
+    "site_envelope": {
+     "location": "eastus",
+     "kind": "functionapp,linux",
+     "properties": {
+      "siteConfig": {
+       "linuxFxVersion": "Python|3.12",
+       "appSettings": [
+        {
+         "name": "COLOR",
+         "value": "red"
+        }
+       ]
+      },
+      "serverFarmId": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/${rg}/providers/Microsoft.Web/serverfarms/fixture-plan"
+     }
+    }
+   },
+   "expect": {
+    "state": "Running",
+    "default_host_name": "fixture-app.azurewebsites.net",
+    "reserved": true
+   }
+  },
+  {
+   "call": "web_apps.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "name": "fixture-app"
+   },
+   "expect": {
+    "kind": "functionapp,linux"
+   }
+  },
+  {
+   "call": "web_apps.update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "name": "fixture-app",
+    "site_envelope": {
+     "properties": {
+      "siteConfig": {
+       "minTlsVersion": "1.2"
+      },
+      "httpsOnly": true
+     }
+    }
+   },
+   "expect": {
+    "https_only": true
+   }
+  },
+  {
+   "call": "web_apps.get_configuration",
+   "args": {
+    "resource_group_name": "${rg}",
+    "name": "fixture-app"
+   },
+   "expect": {
+    "linux_fx_version": "Python|3.12",
+    "min_tls_version": "1.2"
+   }
+  },
+  {
+   "call": "web_apps.list_application_settings",
+   "args": {
+    "resource_group_name": "${rg}",
+    "name": "fixture-app"
+   },
+   "expect": {
+    "properties.COLOR": "red"
+   }
+  },
+  {
+   "call": "web_apps.update_application_settings",
+   "args": {
+    "resource_group_name": "${rg}",
+    "name": "fixture-app",
+    "app_settings": {
+     "properties": {
+      "COLOR": "blue"
+     }
+    }
+   },
+   "expect": {
+    "properties.COLOR": "blue"
+   }
+  },
+  {
+   "call": "web_apps.update_application_settings",
+   "args": {
+    "resource_group_name": "${rg}",
+    "name": "fixture-app",
+    "app_settings": {
+     "properties": {
+      "FUNCTIONS_WORKER_RUNTIME": "node"
+     }
+    }
+   },
+   "error": "InvalidRequestContent",
+   "status": 400
+  },
+  {
+   "call": "web_apps.update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "name": "fixture-app",
+    "site_envelope": {
+     "properties": {
+      "clientCertEnabled": true
+     }
+    }
+   },
+   "error": "InvalidRequestContent",
+   "status": 400
+  },
+  {
+   "call": "web_apps.list_by_resource_group",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "web_apps.list",
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "web_apps.stop",
+   "args": {
+    "resource_group_name": "${rg}",
+    "name": "fixture-app"
+   }
+  },
+  {
+   "call": "web_apps.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "name": "fixture-app"
+   },
+   "expect": {
+    "state": "Stopped"
+   }
+  },
+  {
+   "call": "web_apps.start",
+   "args": {
+    "resource_group_name": "${rg}",
+    "name": "fixture-app"
+   }
+  },
+  {
+   "call": "web_apps.restart",
+   "args": {
+    "resource_group_name": "${rg}",
+    "name": "fixture-app",
+    "soft_restart": true
+   }
+  },
+  {
+   "call": "web_apps.sync_function_triggers",
+   "args": {
+    "resource_group_name": "${rg}",
+    "name": "fixture-app"
+   }
+  },
+  {
+   "call": "web_apps.list_functions",
+   "args": {
+    "resource_group_name": "${rg}",
+    "name": "fixture-app"
+   },
+   "expect": {
+    "#count": 0
+   }
+  },
+  {
+   "call": "web_apps.get_function",
+   "args": {
+    "resource_group_name": "${rg}",
+    "name": "fixture-app",
+    "function_name": "none"
+   },
+   "error": "NotFound",
+   "status": 404
+  },
+  {
+   "call": "web_apps.list_deployments",
+   "args": {
+    "resource_group_name": "${rg}",
+    "name": "fixture-app"
+   },
+   "expect": {
+    "#count": 0
+   }
+  },
+  {
+   "call": "web_apps.get_deployment",
+   "args": {
+    "resource_group_name": "${rg}",
+    "name": "fixture-app",
+    "id": "none"
+   },
+   "error": "NotFound",
+   "status": 404
+  },
+  {
+   "call": "app_service_plans.delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "name": "fixture-plan"
+   },
+   "error": "Conflict",
+   "status": 409
   }
  ],
  "probe": {
@@ -111,9 +334,26 @@
    "expect": {
     "per_site_scaling": true
    }
+  },
+  {
+   "call": "web_apps.list_application_settings",
+   "args": {
+    "resource_group_name": "${rg}",
+    "name": "fixture-app"
+   },
+   "expect": {
+    "properties.COLOR": "blue"
+   }
   }
  ],
  "cleanup": [
+  {
+   "call": "web_apps.delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "name": "fixture-app"
+   }
+  },
   {
    "call": "app_service_plans.delete",
    "args": {

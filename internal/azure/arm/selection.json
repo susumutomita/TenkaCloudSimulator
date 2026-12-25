@@ -195,7 +195,24 @@
         "AppServicePlans_Get",
         "AppServicePlans_List",
         "AppServicePlans_ListByResourceGroup",
-        "AppServicePlans_Update"
+        "AppServicePlans_Update",
+        "WebApps_CreateOrUpdate",
+        "WebApps_Delete",
+        "WebApps_Get",
+        "WebApps_GetConfiguration",
+        "WebApps_GetDeployment",
+        "WebApps_GetFunction",
+        "WebApps_List",
+        "WebApps_ListApplicationSettings",
+        "WebApps_ListByResourceGroup",
+        "WebApps_ListDeployments",
+        "WebApps_ListFunctions",
+        "WebApps_Restart",
+        "WebApps_Start",
+        "WebApps_Stop",
+        "WebApps_SyncFunctionTriggers",
+        "WebApps_Update",
+        "WebApps_UpdateApplicationSettings"
       ]
     }
   }

@@ -11,7 +11,7 @@ import (
 func newAzureKeyVault(db *sql.DB, cfg CloudStorageConfig, catalog *arm.Engine) (azureDataPlane, error) {
 	const name = "azure-keyvault"
 	handler, err := keyvault.New(db, keyvault.Config{Owner: cfg.AzureOwner, Subject: azureDataOwner, Resource: catalogued(catalog, keyvault.ResourceType)})
-	return azureDataPlane{name, "Key Vault", handler, keyvault.Reference(provider.Prefix + name), map[string]any{
+	return azureDataPlane{name: name, title: "Key Vault", handler: handler, reference: keyvault.Reference(provider.Prefix + name), capability: map[string]any{
 		"endpoint": provider.Prefix + name + "/{vault}", "apiVersion": keyvault.APIVersion, "operations": keyvault.Operations(), "bounds": keyvault.Bounds,
 	}}, err
 }

@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const maxRequestBytes = 256 << 10
@@ -68,6 +69,7 @@ type boundType struct {
 	kinds    map[Kind][]*bound
 	request  string // PUT body definition
 	response string // PUT 200 response definition
+	after    func(*sql.Tx, Written) error
 }
 
 type bound struct {
@@ -82,6 +84,7 @@ type bound struct {
 	body     *Parameter
 	query    map[string]*Parameter // lower-case official query parameter names
 	accepted map[string]bool
+	serve    func(*Call) (int, any, error) // of an Action
 }
 
 // Engine serves every reviewed resource provider from one provider database.
@@ -279,6 +282,9 @@ func bindOperation(bp *boundProvider, b *Binding, op *Operation, bt *boundType) 
 			return nil, broken("does not name its provider namespace")
 		}
 		for j := i + 2; j < len(s); j++ {
+			if b.Kind == Action && strings.EqualFold(strings.Join(types, "/"), bt.spec.Name) {
+				break // The rest of the path names the action.
+			}
 			if s[j].literal == "" {
 				return nil, broken("has a variable type segment")
 			}
@@ -302,7 +308,7 @@ func bindOperation(bp *boundProvider, b *Binding, op *Operation, bt *boundType) 
 			return nil, broken("is subscription-scoped but not a top-level list")
 		}
 	}
-	wantMethod := map[Kind]string{Put: "PUT", Get: "GET", Head: "HEAD", Patch: "PATCH", Delete: "DELETE", List: "GET"}[b.Kind]
+	wantMethod := map[Kind]string{Put: "PUT", Get: "GET", Head: "HEAD", Patch: "PATCH", Delete: "DELETE", List: "GET", Action: op.Method}[b.Kind]
 	if wantMethod == "" || op.Method != wantMethod {
 		return nil, broken("has an unknown kind or a method that does not match it")
 	}
@@ -394,6 +400,10 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 		w.WriteHeader(status)
 		return
 	}
+	if text, ok := value.(Text); ok {
+		writeText(w, status, text)
+		return
+	}
 	data, _ := json.Marshal(value)
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
@@ -480,6 +490,7 @@ type request struct {
 	params  map[string]any
 	token   string
 	body    map[string]any
+	text    string
 	now     time.Time
 }
 
@@ -541,6 +552,12 @@ func (e *Engine) prepare(w http.ResponseWriter, r *http.Request, b *bound, value
 		}
 		return q, nil
 	}
+	if b.provider.model.plain(b.body.Schema) {
+		if q.text = string(data); !utf8.Valid(data) {
+			return nil, invalidContent("the body must be text in UTF-8.")
+		}
+		return q, nil
+	}
 	if len(bytes.TrimSpace(data)) == 0 {
 		return nil, invalidContent("the request content was empty.")
 	}
@@ -562,7 +579,7 @@ func (e *Engine) prepare(w http.ResponseWriter, r *http.Request, b *bound, value
 // action names the descriptive RBAC-style action of a request. It is shown
 // in errors only; authorization is the configured owner, not Azure RBAC.
 func (q *request) action() string {
-	verb := map[Kind]string{Put: "write", Patch: "write", Delete: "delete"}[q.b.binding.Kind]
+	verb := map[string]string{"PUT": "write", "PATCH": "write", "DELETE": "delete", "POST": lastSegment(q.b.op.Path) + "/action"}[q.b.op.Method]
 	if verb == "" {
 		verb = "read"
 	}

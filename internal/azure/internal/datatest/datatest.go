@@ -31,7 +31,7 @@ type Host struct {
 	store   *core.Store
 	catalog *arm.Engine
 	plane   http.Handler
-	open    func(*sql.DB, dataplane.Config) (http.Handler, error)
+	open    func(*sql.DB, dataplane.Config, *arm.Engine) (http.Handler, error)
 	kind    string
 	Now     time.Time
 	Subject string
@@ -40,6 +40,13 @@ type Host struct {
 // New opens the data plane of the resources of a type, such as
 // "Microsoft.KeyVault/vaults", in a new state file.
 func New(t *testing.T, kind string, open func(*sql.DB, dataplane.Config) (http.Handler, error)) *Host {
+	t.Helper()
+	return NewIn(t, kind, func(db *sql.DB, cfg dataplane.Config, _ *arm.Engine) (http.Handler, error) { return open(db, cfg) })
+}
+
+// NewIn is New for a data plane that also serves actions of the resource
+// catalog.
+func NewIn(t *testing.T, kind string, open func(*sql.DB, dataplane.Config, *arm.Engine) (http.Handler, error)) *Host {
 	t.Helper()
 	h := &Host{t: t, kind: kind, open: open, path: filepath.Join(t.TempDir(), "state.db"), Now: time.UnixMilli(1_800_000_000_000).UTC(), Subject: "owner"}
 	h.start()
@@ -64,7 +71,7 @@ func (h *Host) start() {
 	h.plane, err = h.open(store.Database(), dataplane.Config{Owner: "owner", Subject: subject, Now: now,
 		Resource: func(tx *sql.Tx, name string) (string, map[string]any, error) {
 			return h.catalog.Named(tx, h.kind, name)
-		}})
+		}}, h.catalog)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -85,7 +92,7 @@ func (h *Host) DB() *sql.DB { return h.store.Database() }
 // Resource creates the resource, or changes it, in the resource group "rg".
 func (h *Host) Resource(version, name string, body map[string]any) {
 	h.t.Helper()
-	h.manage("PUT", "/subscriptions/"+subscription+"/resourceGroups/rg?api-version=2025-04-01", map[string]any{"location": "eastus"})
+	h.manage("PUT", Group+"?api-version=2025-04-01", map[string]any{"location": "eastus"})
 	h.manage("PUT", h.id(name)+"?api-version="+version, body)
 }
 
@@ -96,24 +103,36 @@ func (h *Host) Delete(version, name string) {
 }
 
 func (h *Host) id(name string) string {
-	return "/subscriptions/" + subscription + "/resourceGroups/rg/providers/" + h.kind + "/" + name
+	return Group + "/providers/" + h.kind + "/" + name
 }
 
 func (h *Host) manage(method, path string, body map[string]any) {
 	h.t.Helper()
-	text := ""
-	if body != nil {
+	if w := h.Manage(method, path, body); w.Code >= 300 {
+		h.t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
+	}
+}
+
+// Group is the ID of the resource group of the test.
+const Group = "/subscriptions/" + subscription + "/resourceGroups/rg"
+
+// Manage sends a request to the resource catalog. The body is JSON, or a text
+// as it is.
+func (h *Host) Manage(method, path string, body any) *httptest.ResponseRecorder {
+	h.t.Helper()
+	text, plain := body.(string)
+	if !plain {
 		data, err := json.Marshal(body)
 		if err != nil {
 			h.t.Fatal(err)
 		}
-		text = string(data)
+		if text = string(data); text == "null" {
+			text = ""
+		}
 	}
 	w := httptest.NewRecorder()
 	h.catalog.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(text)))
-	if w.Code >= 300 {
-		h.t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
-	}
+	return w
 }
 
 // Call sends a request, "METHOD path", to the data plane. The headers are

@@ -108,6 +108,8 @@ func (q *request) execute() (int, any, error) {
 		return q.patch()
 	case Delete:
 		return q.remove()
+	case Action:
+		return q.act()
 	}
 	return q.list()
 }
@@ -338,6 +340,11 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 	}
 	for _, target := range targets {
 		if _, err := tx.Exec("INSERT OR IGNORE INTO azure_arm_references VALUES(?,?,?,?)", q.key(), target.key, target.path, target.inUse); err != nil {
+			return 0, nil, err
+		}
+	}
+	if t.after != nil {
+		if err := t.after(tx, Written{q.key(), q.names[len(q.names)-1], previous == nil, q.body, document}); err != nil {
 			return 0, nil, err
 		}
 	}

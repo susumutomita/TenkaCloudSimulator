@@ -412,7 +412,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		_ = store.Close()
 		return nil, nil, err
 	}
-	azureData, err := registerAzureData(store.Database(), registry, cloudConfig, azureCatalog)
+	azureData, err := registerAzureData(store.Database(), registry, cloudConfig, azureCatalog, lambdas.Python)
 	if err != nil {
 		return nil, nil, errors.Join(err, appEngine.Close(), lambdas.Close(), store.Close())
 	}
@@ -632,6 +632,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	go func() { defer close(batchDone); batch.Run(healthContext) }()
 	dataflowDone := make(chan struct{})
 	go func() { defer close(dataflowDone); dataflow.Run(healthContext) }()
+	azureDone := runAzureData(healthContext, azureData)
 	var notificationsDone chan struct{}
 	if notifications != nil {
 		notificationsDone = make(chan struct{})
@@ -664,6 +665,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		<-scalingDone
 		<-batchDone
 		<-dataflowDone
+		<-azureDone
 		if notificationsDone != nil {
 			<-notificationsDone
 		}
