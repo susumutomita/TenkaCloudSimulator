@@ -124,6 +124,9 @@ type Config struct {
 	// stream. Without messages it only checks that the group exists. A refusal is
 	// an *EventDeliveryFailure. nil means that CloudWatch Logs is not served here.
 	FirewallLog func(ctx context.Context, tx *sql.Tx, region, group, stream string, messages []string) error
+	// IoTRules lets the actions of AWS IoT rules use the native targets. nil
+	// runs no rule.
+	IoTRules *IoTRuleTargets
 	// Pipes connects EventBridge Pipes to the native queues, topics, functions
 	// and roles. nil refuses every pipe.
 	Pipes              *PipesServices
@@ -831,6 +834,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "iot" || spec.Model == "iot-data" || spec.Model == iwModel {
+			if _, err := db.Exec(iotRulesSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec != nil && spec.Model == "iot-data" {
 			if _, err := db.Exec(iotRetainedSchema); err != nil {
 				return nil, err
@@ -1439,6 +1447,9 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if err := bindToken(spec, op, input); err != nil {
 			return nil, fmt.Errorf("catalog %s operation %s: %w", spec.Model, op.Name, err)
 		}
+		if len(op.Replaces) > 0 && (op.Kind != Update || op.Handle != nil) || slices.ContainsFunc(op.Replaces, func(member string) bool { return !slices.Contains(op.Fields, member) }) {
+			return nil, fmt.Errorf("catalog %s operation %s replaces members that the catalog does not update", spec.Model, op.Name)
+		}
 		if op.BodyLimit != 0 {
 			payload := ""
 			if input != nil {
@@ -1856,8 +1867,17 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 			if b.spec.Model == chimeMessagingModel && !chimeMessagingRegions[region] {
 				return "", invalid("Amazon Chime SDK messaging has no endpoint in %s.", region)
 			}
+			if b.spec.Model == wickrModel && !wickrRegions[region] {
+				return "", invalid("AWS Wickr has no endpoint in %s.", region)
+			}
 			if b.spec.Model == medicalModel && !medicalRegions[region] {
 				return "", invalid("Amazon Comprehend Medical has no endpoint in %s.", region)
+			}
+			if b.spec.Model == connectHealthModel && !connectHealthRegions[region] {
+				return "", invalid("Amazon Connect Health has no endpoint in %s.", region)
+			}
+			if b.spec.Model == eiModel && eiRegions[region] == 0 {
+				return "", invalid("AWS Elemental Inference has no endpoint in %s.", region)
 			}
 			if b.spec.Model == miModel && !miRegions[region] {
 				return "", invalid("AWS HealthImaging has no endpoint in %s.", region)
@@ -2047,7 +2067,7 @@ var errorFamilies = map[string][]string{
 	"tags":          {"TooManyTagsException", "TagsLimitExceededException", "TagLimitExceededException", "TooManyTags", "TagLimit", "TagsLimit", "LimitExceededException"},
 	"mismatch":      {"IdempotentParameterMismatchException", "IdempotentParameterMismatch", "IncompatibleParameterError", "Idempotency"},
 	"stale":         {"InvalidTokenException", "VersionMismatchException", "ConcurrentModificationException", "InvalidRevisionException", "PreconditionFailed", "VersionConflict"},
-	"denied":        {"AccessDeniedException"},
+	"denied":        {"AccessDeniedException", "ForbiddenError"},
 	"internal":      {"InternalServerException", "InternalFailure", "InternalServiceError", "InternalServerError", "ServiceException", "ServerException"},
 	"serialization": {"SerializationException"},
 	"token":         {"InvalidNextTokenException", "InvalidNextToken", "InvalidToken", "InvalidPaginationToken", "InvalidPaginationTokenException", "ValidationException", "InvalidParameterException", "InvalidParameterValueException", "InvalidInputException", "InvalidRequestException", "BadRequestException"},
@@ -2116,6 +2136,11 @@ func (b *binding) errorCode(opName, kind string) (string, int) {
 	}
 	if b.model.Metadata.Protocol == "query" {
 		return queryDefaults[kind][0].(string), queryDefaults[kind][1].(int)
+	}
+	// The tag operations of Connect Health list no error, and its model has no
+	// LimitExceededException.
+	if kind == "tags" && b.spec.Model == connectHealthModel {
+		kind = "validation"
 	}
 	code := familyDefaults[kind][0].(string)
 	return code, b.status(code, kind)

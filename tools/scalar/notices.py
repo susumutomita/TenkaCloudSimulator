@@ -1,8 +1,22 @@
 """Inventory only esbuild inputs; collect upstream notices without fabricating text.
 Run after build.mjs. Missing notices fail the rebuild rather than becoming a waiver.
 """
-import hashlib,io,json,tarfile,urllib.request
+import hashlib,io,json,tarfile,time,urllib.error,urllib.request
 from pathlib import Path
+
+def fetch(url):
+    # A registry or CDN edge may be busy for a moment; a refusal such as 404 is final.
+    for delay in (2,8,20,None):
+        try:
+            with urllib.request.urlopen(url,timeout=30) as response:
+                return response.read()
+        except (urllib.error.URLError,TimeoutError,ConnectionError) as failure:
+            busy=not isinstance(failure,urllib.error.HTTPError) or failure.code==429 or failure.code>=500
+            if delay is None or not busy:
+                raise
+            print(f'{url}: {failure}; trying again in {delay} s',flush=True)
+            time.sleep(delay)
+
 root=Path(__file__).resolve().parent
 repo=root.parent.parent
 meta=json.loads((root/'bundle-inputs.json').read_text())
@@ -35,15 +49,15 @@ for (name,version),(directory,info) in sorted(packages.items()):
         # Both exact published versions have a public upstream license at gitHead.
         origins={'@headlessui/vue':('tailwindlabs/headlessui','LICENSE'),'@ai-sdk/provider-utils':('vercel/ai','LICENSE')}
         assert name in origins,f'No upstream notice located for {name}@{version}'
-        registry=json.loads(urllib.request.urlopen('https://registry.npmjs.org/'+name+'/'+version).read())
+        registry=json.loads(fetch('https://registry.npmjs.org/'+name+'/'+version))
         pinned_refs={'@ai-sdk/provider-utils':'a2d8be2aa0c024f1e3d275d94b67cc17c9159043'}
         commit=registry.get('gitHead') or pinned_refs.get(name);assert commit,f'No immutable upstream ref for {name}'
         if name=='@ai-sdk/provider-utils':
-            source=json.loads(urllib.request.urlopen('https://raw.githubusercontent.com/vercel/ai/'+commit+'/packages/provider-utils/package.json').read())
+            source=json.loads(fetch('https://raw.githubusercontent.com/vercel/ai/'+commit+'/packages/provider-utils/package.json'))
             assert source['version']==version,'Upstream license reference is not the exact version'
         project,filename=origins[name]
         url='https://raw.githubusercontent.com/'+project+'/'+commit+'/'+filename
-        evidence=[(url,urllib.request.urlopen(url).read().decode())]
+        evidence=[(url,fetch(url).decode())]
     license_name=info.get('license')
     assert license_name in ['MIT','Apache-2.0','ISC','BSD-2-Clause','BSD-3-Clause'],(name,license_name)
     texts.append('\n'+'='*70+'\n'+name+'@'+version+'\nLicense: '+license_name+'\n')
@@ -56,8 +70,8 @@ for (name,version),(directory,info) in sorted(packages.items()):
     inventory.append({'name':name,'version':version,'license':license_name,'integrity':package_lock.get('integrity'),'noticeEvidence':notices})
 # Precompiled Tailwind CSS is distributed with Scalar, but is not a JS module input.
 version='4.3.3'
-metadata=json.loads(urllib.request.urlopen('https://registry.npmjs.org/tailwindcss/'+version).read())
-archive=urllib.request.urlopen(metadata['dist']['tarball']).read()
+metadata=json.loads(fetch('https://registry.npmjs.org/tailwindcss/'+version))
+archive=fetch(metadata['dist']['tarball'])
 import base64
 algorithm,expected=metadata['dist']['integrity'].split('-',1)
 assert base64.b64encode(hashlib.new(algorithm,archive).digest()).decode()==expected

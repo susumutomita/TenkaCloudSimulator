@@ -112,6 +112,10 @@ modules that other scripts import, the scripts that a workflow, `make e2e`,
 `make audit` or `check.py` starts, and those in its `SPECIAL` table. A new script
 needs no registration. The table says what the job does not have for a script; most of
 these are run by hand, and the reason names the script or input that starts the others.
+A second step of the job starts the scripts whose reason is `NEWER`, and the catalog
+fixtures of the services that only the newer SDK of `tools/awsmodels/versions.json`
+knows, in an environment with `test/e2e/requirements-newer-models.txt`
+(`service_scripts.py --newer`).
 `test/ci/release_pipeline.py` fails when a script of the table is gone or started
 elsewhere, when a selected script would run nothing, when a switch of a selected
 script (`add_argument("--name", action=…)`) is neither given by the runner nor listed

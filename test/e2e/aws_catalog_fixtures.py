@@ -437,6 +437,10 @@ def run_group(fixtures, owner_flags=()):
                 if model == "detective":
                     # The scope of an investigation is at least 3 hours.
                     saved["scope_start"] = int(time.time()) - 4 * 3600
+                if model == "elementalinference":
+                    # A schedule action runs at least 1 hour ahead of the clock.
+                    now = int(time.time())
+                    saved.update(too_soon=now + 1800, tomorrow=now + 24 * 3600)
                 if model == "iot":
                     now = int(time.time())
                     saved.update(audit_start=now - 3600, audit_end=now + 24 * 3600)
