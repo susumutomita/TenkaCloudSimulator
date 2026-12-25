@@ -475,7 +475,10 @@ verified.
    through a specification in `internal/aws/catalog/services_*.go`, then run
    `CATALOG_WRITE_SELECTION=1 go test ./internal/aws/catalog -run TestSelection`.
 2. Run `python tools/awsmodels/extract.py` with the pinned botocore from
-   `scripts/requirements-test.txt`.
+   `scripts/requirements-test.txt`. A service that this version does not have is
+   listed in `NEWER` of that script with the version that has it; run the script
+   with `test/e2e/requirements-newer-models.txt` for those. A run leaves the
+   models of the other version alone and stops with any other botocore.
 3. Build the simulator and write the service table with
    `dist/tenkacloud-simulator --print-aws-catalog-services > docs/aws-catalog-services.md`.
    `make structure-go` compares the two. The API reference needs no step: the

@@ -10,7 +10,8 @@ model gains an honest configuration surface, or when an engine feature named her
 is added.
 
 Pinned sources:
-- AWS: botocore 1.41.6 service models.
+- AWS: botocore 1.41.6 service models. The services in `NEWER` of `tools/awsmodels/extract.py`,
+  which that version does not have, come from botocore 1.45.8.
 - Google Cloud: the discovery documents bundled with google-api-python-client 2.199.0.
   A product that this package lacks may still have a document that Google
   publishes on its own host, as Managed Lustre (#330) and Earth Engine (#398) have.

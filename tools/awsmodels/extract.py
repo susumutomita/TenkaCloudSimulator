@@ -5,8 +5,10 @@ output under internal/aws/catalog/models keeps only the shapes reachable from
 the implemented operations, plus routing metadata for every official operation
 so the runtime can refuse real-but-unimplemented operations explicitly.
 
-Usage: python tools/awsmodels/extract.py  (requires the pinned botocore from
-scripts/requirements-test.txt). The selection is internal/aws/catalog/selection.json.
+Usage: python tools/awsmodels/extract.py. The selection is
+internal/aws/catalog/selection.json. A run writes only the models that belong to
+the installed botocore: PINNED (scripts/requirements-test.txt) or, for the models
+in NEWER, the version named there (test/e2e/requirements-newer-models.txt).
 """
 import gzip
 import hashlib
@@ -21,6 +23,13 @@ ROOT = Path(__file__).resolve().parents[2]
 SELECTION = ROOT / 'internal/aws/catalog/selection.json'
 OUTPUT = ROOT / 'internal/aws/catalog/models'
 PINNED = '1.41.6'
+# Models that PINNED lacks or holds in an older form, with the version each comes
+# from. The other models stay at PINNED: later versions have dropped services that
+# the simulator serves. A served model that moves here changes with its next run.
+NEWER = dict.fromkeys(('connecthealth', 'devops-agent', 'elementalinference', 'interconnect',
+                       'network-security-manager', 'nova-act', 'securityagent', 'wickr'), '1.45.8')
+# The protocols the engine speaks, in the order in which botocore prefers them.
+SPOKEN = ('json', 'rest-json', 'rest-xml', 'query', 'ec2')
 KEEP = {'type', 'members', 'member', 'key', 'value', 'required', 'enum', 'min', 'max',
         'pattern', 'location', 'locationName', 'idempotencyToken', 'timestampFormat',
         'jsonvalue', 'payload', 'streaming', 'sensitive', 'flattened', 'xmlName',
@@ -43,6 +52,15 @@ def model_dir(service):
     root = Path(botocore.__file__).parent / 'data' / service
     versions = sorted(v for v in os.listdir(root) if (root / v).is_dir())
     return root / versions[-1]
+
+
+def spoken(service, metadata):
+    """The service's main protocol, or the first other one it offers that the engine speaks."""
+    offered = metadata.get('protocols', [])
+    for protocol in (metadata['protocol'], *(p for p in SPOKEN if p in offered)):
+        if protocol in SPOKEN:
+            return protocol
+    raise SystemExit(f'{service}: the engine speaks none of {offered or metadata["protocol"]}')
 
 
 def clean_shape(shape):
@@ -109,6 +127,7 @@ def extract(service, operations):
     metadata = {k: v for k, v in model['metadata'].items()
                 if k in ('apiVersion', 'endpointPrefix', 'jsonVersion', 'protocol', 'serviceFullName',
                          'serviceId', 'signingName', 'targetPrefix', 'globalEndpoint', 'xmlNamespace')}
+    metadata['protocol'] = spoken(service, model['metadata'])
     return {'source': {'package': 'botocore', 'version': botocore.__version__,
                        'file': f'botocore/data/{service}/{directory.name}/service-2.json',
                        'sha256': hashlib.sha256(raw).hexdigest(), 'license': 'Apache-2.0'},
@@ -116,20 +135,25 @@ def extract(service, operations):
 
 
 def main():
-    if botocore.__version__ != PINNED:
-        raise SystemExit(f'botocore {PINNED} is required; found {botocore.__version__}')
+    installed = botocore.__version__
+    if installed not in (PINNED, *NEWER.values()):
+        raise SystemExit(f'botocore {" or ".join(sorted({PINNED, *NEWER.values()}))} is required; found {installed}')
     selection = json.loads(SELECTION.read_text())
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    wanted = set()
+    written, waiting = 0, {}
     for service, operations in sorted(selection.items()):
-        data = extract(service, operations)
-        target = OUTPUT / f'{service}.json'
-        target.write_text(json.dumps(data, sort_keys=True, separators=(',', ':')) + '\n')
-        wanted.add(target.name)
+        target, version = OUTPUT / f'{service}.json', NEWER.get(service, PINNED)
+        if version == installed:
+            target.write_text(json.dumps(extract(service, operations), sort_keys=True, separators=(',', ':')) + '\n')
+            written += 1
+        elif not target.exists() or json.loads(target.read_text())['source']['version'] != version:
+            waiting.setdefault(version, []).append(service)
     for stale in OUTPUT.glob('*.json'):
-        if stale.name not in wanted:
+        if stale.stem not in selection:
             stale.unlink()
-    print(f'Extracted {len(selection)} official service models into {OUTPUT.relative_to(ROOT)}')
+    print(f'Extracted {written} official service models of botocore {installed} into {OUTPUT.relative_to(ROOT)}')
+    if waiting:
+        raise SystemExit('Run again with ' + ' and '.join(f'botocore {v} for {", ".join(names)}' for v, names in sorted(waiting.items())))
 
 
 if __name__ == '__main__':
