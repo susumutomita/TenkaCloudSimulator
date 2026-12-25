@@ -573,6 +573,10 @@ func (d *deployment) text(text string, at *site) (any, error) {
 	}
 	value, err := d.scope(at).Eval(node)
 	if errors.Is(err, errDeferred) {
+		// What-if shows the text in place of each value that is not known yet.
+		if err := d.budget.Grow(len(text)); err != nil {
+			return nil, err
+		}
 		late := &deferred{text, node, at}
 		d.open = append(d.open, late)
 		return late, nil

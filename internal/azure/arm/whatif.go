@@ -189,7 +189,7 @@ func (d *deployment) differences(before, after map[string]any, at string) []any 
 // each with the path above it. Without the means, the caller reports the
 // change of the whole value, so long names cannot multiply the answer.
 func (d *deployment) itemize(members int, path string) bool {
-	return d.budget.Step(members) == nil && d.budget.Grow(members*len(path)) == nil
+	return len(path) <= maxPathText && d.budget.Step(members) == nil && d.budget.Grow(members*len(path)) == nil
 }
 
 func (d *deployment) compared(path string, old, value any) []any {
