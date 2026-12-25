@@ -96,7 +96,8 @@ func (q *request) execute() (int, any, error) {
 		if err != nil {
 			return 0, nil, err
 		}
-		return 200, r.Document, nil
+		out, err := q.observed(r.Document)
+		return 200, out, err
 	case Head:
 		if _, err := find(q.e.store.db, q.key()); errors.Is(err, sql.ErrNoRows) {
 			return 404, nil, nil
@@ -239,12 +240,13 @@ func (q *request) put() (int, any, error) {
 	if err := tx.Commit(); err != nil {
 		return 0, nil, err
 	}
-	return status, out, nil
+	out, err = q.observed(out)
+	return status, out, err
 }
 
 // write builds, checks and stores the next document inside tx. previous is
 // nil on create.
-func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing row) (int, any, error) {
+func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing row) (int, map[string]any, error) {
 	t := q.rt()
 	parentKey := q.parentKey()
 	var parent map[string]any
@@ -292,6 +294,17 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 		if t.parent != nil {
 			change.Parent = parent
 		}
+		change.Exists = func(id string) (bool, error) {
+			key := strings.ToLower(id)
+			if q.e.storageAccount(key) {
+				return true, nil
+			}
+			_, err := find(tx, key)
+			if errors.Is(err, sql.ErrNoRows) {
+				return false, nil
+			}
+			return err == nil, err
+		}
 		siblings, err := rows(tx, "parent=? AND type=? AND key<>? ORDER BY seq", parentKey, t.key, q.key())
 		if err != nil {
 			return 0, nil, err
@@ -318,7 +331,7 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 	if err != nil {
 		return 0, nil, err
 	}
-	status := 200
+	status := q.updated()
 	if previous == nil {
 		seq, err := nextSeq(tx)
 		if err != nil {
@@ -338,6 +351,13 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 	}
 	for _, target := range targets {
 		if _, err := tx.Exec("INSERT OR IGNORE INTO azure_arm_references VALUES(?,?,?,?)", q.key(), target.key, target.path, target.inUse); err != nil {
+			return 0, nil, err
+		}
+	}
+	if first := t.spec.First; first != nil && previous == nil {
+		child := q.e.types[strings.ToLower(t.provider.spec.Namespace+"/"+first.Type)]
+		inner := &request{e: q.e, b: child.kinds[Put][0], r: q.r, subject: q.subject, group: q.group, now: q.now, names: append(append([]string{}, q.names...), first.Name)}
+		if _, _, err := inner.write(tx, first.Body(), nil, row{}); err != nil {
 			return 0, nil, err
 		}
 	}
@@ -700,6 +720,14 @@ func (q *request) identity(tx *sql.Tx, document, previous map[string]any) error 
 	return nil
 }
 
+// updated is the status of an update: 200 unless the operation has only 201.
+func (q *request) updated() int {
+	if q.b.op.Responses["200"] == "" && q.b.op.Responses["201"] != "" {
+		return 201
+	}
+	return 200
+}
+
 // merge applies an ARM PATCH body: objects merge member by member, while
 // maps such as tags, arrays and scalars replace the stored value.
 func merge(m *Model, s *Schema, stored, patch map[string]any) map[string]any {
@@ -722,6 +750,10 @@ func merge(m *Model, s *Schema, stored, patch map[string]any) map[string]any {
 }
 
 func (q *request) patch() (int, any, error) {
+	schema := &Schema{Ref: q.b.body.Schema}
+	if q.rt().spec.FlatPatch {
+		q.body, schema.Ref = map[string]any{"properties": q.body}, q.rt().request
+	}
 	if err := q.identityFields(q.body); err != nil {
 		return 0, nil, err
 	}
@@ -738,7 +770,7 @@ func (q *request) patch() (int, any, error) {
 		return 0, nil, err
 	}
 	m := q.rt().provider.model
-	if err := q.immutable(q.body, existing.Document, m, &Schema{Ref: q.b.body.Schema}, ""); err != nil {
+	if err := q.immutable(q.body, existing.Document, m, schema, ""); err != nil {
 		return 0, nil, err
 	}
 	if location, ok := q.body["location"].(string); ok && normalizeLocation(location) != normalizeLocation(fmt.Sprint(existing.Document["location"])) {
@@ -752,7 +784,8 @@ func (q *request) patch() (int, any, error) {
 	if err := tx.Commit(); err != nil {
 		return 0, nil, err
 	}
-	return 200, out, nil
+	out, err = q.observed(out)
+	return q.updated(), out, err
 }
 
 func (q *request) remove() (int, any, error) {
@@ -861,7 +894,11 @@ func (q *request) list() (int, any, error) {
 			next = q.nextLink(base64.RawURLEncoding.EncodeToString(data))
 			break
 		}
-		items = append(items, r.Document)
+		document, err := q.observed(r.Document)
+		if err != nil {
+			return 0, nil, err
+		}
+		items = append(items, document)
 	}
 	out := map[string]any{pageable.ItemName: items}
 	if next != "" {

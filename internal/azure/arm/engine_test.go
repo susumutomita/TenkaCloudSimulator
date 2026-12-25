@@ -30,7 +30,7 @@ type harness struct {
 }
 
 func testConfig(h *harness) Config {
-	return Config{Environment: "local", Subscription: sub, Tenant: tenant, Owner: "owner", Locations: []string{"eastus", "westeurope", "japaneast"}, BasePath: "/_simulator/providers/azure-arm",
+	return Config{Environment: "local", Subscription: sub, Tenant: tenant, Owner: "owner", Locations: []string{"eastus", "westeurope", "japaneast"}, BasePath: "/_simulator/providers/azure-arm", StorageAccount: "tenkacloudlocal",
 		Subject: func(ctx context.Context) (string, bool) { s, ok := ctx.Value(subjectKey{}).(string); return s, ok }, Now: func() time.Time { return h.now }}
 }
 

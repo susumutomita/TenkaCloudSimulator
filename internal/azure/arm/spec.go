@@ -47,6 +47,9 @@ type Change struct {
 	Tenant    string
 	Name      string
 	Locations []string
+	// Exists reports whether an ARM ID names a resource of the catalog or the
+	// storage account of the simulator.
+	Exists func(id string) (bool, error)
 }
 
 // ResourceType is one reviewed ARM resource type.
@@ -80,6 +83,18 @@ type ResourceType struct {
 	Form []string
 	// Defaults prefills console form fields ("$tenant" or literals).
 	Defaults map[string]any
+	// FlatPatch says that the PATCH body has the members of "properties" at
+	// its top.
+	FlatPatch bool
+	// First is the child that Azure creates together with the resource.
+	First *FirstChild
+}
+
+// FirstChild is a child resource with its request body.
+type FirstChild struct {
+	Type string // the type path below the namespace
+	Name string
+	Body func() map[string]any
 }
 
 // Provider is a reviewed bounded specification of one resource provider

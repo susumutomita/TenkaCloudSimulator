@@ -30,7 +30,7 @@ var azureLocations = []string{"eastus", "eastus2", "westus2", "westeurope", "nor
 // is local authority, not Azure RBAC, and AWS identity policies grant nothing.
 func registerAzureARM(db *sql.DB, registry *provider.Registry, cfg CloudStorageConfig) (*arm.Engine, error) {
 	engine, err := arm.New(db, arm.Config{Environment: cfg.Environment, Subscription: AzureSubscription, Tenant: AzureTenant, Owner: cfg.AzureOwner,
-		Locations: azureLocations, BasePath: provider.Prefix + AzureARMProvider,
+		Locations: azureLocations, BasePath: provider.Prefix + AzureARMProvider, StorageAccount: cfg.AzureAccount,
 		Subject: func(ctx context.Context) (string, bool) {
 			actor, ok := provider.ActorFromContext(ctx)
 			return actor.ExerciseIdentity, ok
@@ -77,7 +77,7 @@ func azureCatalogCapabilities(engine *arm.Engine) map[string]any {
 		"endpoint": provider.Prefix + AzureARMProvider, "reference": "/_simulator/docs/azure-catalog.html",
 		"authorization": "Local configured Azure owner only (--cloud-storage-owner); not Azure RBAC or Entra ID",
 		"operations":    "long-running operations complete synchronously with provisioningState Succeeded; lists page with absolute nextLink URLs",
-		"state":         "configuration metadata in provider-owned SQLite; the data planes of azureData hold content; no workload, network or real Azure call",
+		"state":         "configuration metadata in provider-owned SQLite; the data planes of azureData hold content and those of azureMessaging hold messages; no workload, network or real Azure call",
 		"requestBytes":  256 << 10, "documentBytes": 64 << 10, "storedBytes": 32 << 20, "resources": 10000,
 		"unsupported": "official operations of each reviewed api-version not listed in the descriptors return HTTP 501 NotImplemented; unsupported members are refused with InvalidRequestContent",
 		"model":       "documentation-free subsets of github.com/Azure/azure-rest-api-specs (MIT) at the pinned commit in each provider source"}

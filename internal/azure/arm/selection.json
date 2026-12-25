@@ -181,7 +181,19 @@
         "Queues_CreateOrUpdate",
         "Queues_Delete",
         "Queues_Get",
-        "Queues_ListByNamespace"
+        "Queues_ListByNamespace",
+        "Rules_CreateOrUpdate",
+        "Rules_Delete",
+        "Rules_Get",
+        "Rules_ListBySubscriptions",
+        "Subscriptions_CreateOrUpdate",
+        "Subscriptions_Delete",
+        "Subscriptions_Get",
+        "Subscriptions_ListByTopic",
+        "Topics_CreateOrUpdate",
+        "Topics_Delete",
+        "Topics_Get",
+        "Topics_ListByNamespace"
       ]
     },
     "Microsoft.Web": {

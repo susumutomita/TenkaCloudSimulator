@@ -28,8 +28,8 @@ export default function AzureServiceBusQueueSettings({detail}) {
     {settings === null ? <p className="azure-message azure-error" role="alert">
       {t('The saved delivery settings could not be read from this response.','この応答から保存済みの配信設定を読み取れませんでした。')}
     </p> : <>
-      <p>{t('Saved settings only. Service Bus messages, sessions and forwarding are not simulated.',
-        '保存済みの設定のみを表示します。Service Bus のメッセージ、セッション、転送は再現しません。')}</p>
+      <p>{t('Saved settings only. Messages have their own API. Sessions and forwarding are not simulated.',
+        '保存済みの設定のみを表示します。メッセージは専用の API で扱います。セッションと転送は再現しません。')}</p>
       <dl>{fields.map(([field,en,ja]) => <React.Fragment key={field}>
         <dt>{t(en,ja)}</dt><dd>{display(settings[field],t)}</dd>
       </React.Fragment>)}</dl>

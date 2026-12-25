@@ -121,6 +121,193 @@
    },
    "error": "ParentResourceNotFound",
    "status": 404
+  },
+  {
+   "call": "topics.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-queues",
+    "topic_name": "events",
+    "parameters": {
+     "properties": {
+      "requiresDuplicateDetection": true
+     }
+    }
+   },
+   "expect": {
+    "requires_duplicate_detection": true,
+    "subscription_count": 0
+   }
+  },
+  {
+   "call": "topics.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-queues",
+    "topic_name": "orders",
+    "parameters": {
+     "properties": {}
+    }
+   },
+   "error": "Conflict",
+   "status": 409
+  },
+  {
+   "call": "subscriptions.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-queues",
+    "topic_name": "events",
+    "subscription_name": "red",
+    "parameters": {
+     "properties": {
+      "lockDuration": "PT30S"
+     }
+    }
+   },
+   "expect": {
+    "max_delivery_count": 10,
+    "count_details.active_message_count": 0
+   }
+  },
+  {
+   "call": "subscriptions.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-queues",
+    "topic_name": "events",
+    "subscription_name": "red",
+    "parameters": {
+     "properties": {
+      "requiresSession": true
+     }
+    }
+   },
+   "error": "InvalidRequestContent",
+   "status": 400
+  },
+  {
+   "call": "rules.list_by_subscriptions",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-queues",
+    "topic_name": "events",
+    "subscription_name": "red"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "rules.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-queues",
+    "topic_name": "events",
+    "subscription_name": "red",
+    "rule_name": "color",
+    "parameters": {
+     "properties": {
+      "filterType": "SqlFilter",
+      "sqlFilter": {
+       "sqlExpression": "color = 'red'"
+      },
+      "action": {
+       "sqlExpression": "SET seen = TRUE"
+      }
+     }
+    }
+   },
+   "expect": {
+    "sql_filter.sql_expression": "color = 'red'",
+    "sql_filter.compatibility_level": 20
+   }
+  },
+  {
+   "call": "rules.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-queues",
+    "topic_name": "events",
+    "subscription_name": "red",
+    "rule_name": "color",
+    "parameters": {
+     "properties": {
+      "sqlFilter": {
+       "sqlExpression": "color = @color"
+      }
+     }
+    }
+   },
+   "error": "InvalidRequestContent",
+   "status": 400
+  },
+  {
+   "call": "rules.delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-queues",
+    "topic_name": "events",
+    "subscription_name": "red",
+    "rule_name": "$Default"
+   }
+  },
+  {
+   "call": "rules.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-queues",
+    "topic_name": "events",
+    "subscription_name": "red",
+    "rule_name": "color"
+   },
+   "expect": {
+    "filter_type": "SqlFilter"
+   }
+  },
+  {
+   "call": "topics.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-queues",
+    "topic_name": "events"
+   },
+   "expect": {
+    "subscription_count": 1
+   }
+  },
+  {
+   "call": "topics.list_by_namespace",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-queues"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "subscriptions.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-queues",
+    "topic_name": "events",
+    "subscription_name": "red"
+   },
+   "expect": {
+    "name": "red"
+   }
+  },
+  {
+   "call": "subscriptions.list_by_topic",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-queues",
+    "topic_name": "events"
+   },
+   "expect": {
+    "#count": 1
+   }
   }
  ],
  "probe": {
@@ -153,9 +340,59 @@
    "expect": {
     "name": "orders"
    }
+  },
+  {
+   "call": "rules.list_by_subscriptions",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-queues",
+    "topic_name": "events",
+    "subscription_name": "red"
+   },
+   "expect": {
+    "#count": 1
+   }
   }
  ],
  "cleanup": [
+  {
+   "call": "rules.delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-queues",
+    "topic_name": "events",
+    "subscription_name": "red",
+    "rule_name": "color"
+   }
+  },
+  {
+   "call": "subscriptions.delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-queues",
+    "topic_name": "events",
+    "subscription_name": "red"
+   }
+  },
+  {
+   "call": "subscriptions.list_by_topic",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-queues",
+    "topic_name": "events"
+   },
+   "expect": {
+    "#count": 0
+   }
+  },
+  {
+   "call": "topics.delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-queues",
+    "topic_name": "events"
+   }
+  },
   {
    "call": "queues.delete",
    "args": {

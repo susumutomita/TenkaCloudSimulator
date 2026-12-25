@@ -23,6 +23,8 @@ const JA_TITLES = {
   'Microsoft.AppConfiguration/configurationStores': 'App Configuration ストア', 'Microsoft.ContainerRegistry/registries': 'コンテナー レジストリ',
   'Microsoft.EventHub/namespaces': 'Event Hubs 名前空間', 'Microsoft.EventHub/namespaces/eventhubs': 'イベント ハブ',
   'Microsoft.ServiceBus/namespaces': 'Service Bus 名前空間', [SERVICE_BUS_QUEUE]: 'キュー',
+  'Microsoft.ServiceBus/namespaces/topics': 'トピック', 'Microsoft.ServiceBus/namespaces/topics/subscriptions': 'サブスクリプション',
+  'Microsoft.ServiceBus/namespaces/topics/subscriptions/rules': '規則',
   [COSMOS_ACCOUNT_TYPE]: 'Azure Cosmos DB アカウント', 'Microsoft.Web/serverfarms': 'App Service プラン',
 };
 
@@ -74,8 +76,12 @@ export default function AzureARMView({request, catalog}) {
   const types = providers.flatMap(p => p.types.map(type => ({...type, provider: p})));
   const [typeName, setTypeName] = useState(GROUP_TYPE);
   const type = types.find(x => x.type === typeName);
-  const parentType = type?.parent ? types.find(x => x.type === type.parent) : null;
-  const [groups, setGroups] = useState([]), [group, setGroup] = useState(''), [parents, setParents] = useState([]), [parent, setParent] = useState('');
+  // The types above the selected one, outermost first, and the chosen resource of each.
+  const ancestors = [];
+  for (let x = type; x?.parent;) { x = types.find(y => y.type === x.parent); if (x) ancestors.unshift(x); }
+  const parentType = ancestors.at(-1);
+  const [groups, setGroups] = useState([]), [group, setGroup] = useState(''), [parents, setParents] = useState([]), [chosen, setChosen] = useState([]);
+  const parent = chosen.length === ancestors.length ? chosen.at(-1) || '' : '';
   const [items, setItems] = useState([]), [next, setNext] = useState(''), [selected, setSelected] = useState(null), [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [pane, setPane] = useState(''), [form, setForm] = useState({}), [name, setName] = useState(''), [location, setLocation] = useState(''), [confirming, setConfirming] = useState(false);
@@ -123,15 +129,18 @@ export default function AzureARMView({request, catalog}) {
       if (parentType && !scope) scope = g.rows[0]?.name || '';
       setGroup(scope);
       if (parentType) {
-        if (!scope) { setParents([]); setItems([]); setNext(''); return; }
-        const p = await listAll(parentType.operations.list, [sub, scope], parentType.provider);
-        if (!valid(epoch)) return;
-        setParents(p.rows);
-        let chosen = options.parent ?? parent;
-        if (!p.rows.some(r => r.name === chosen)) chosen = p.rows[0]?.name || '';
-        setParent(chosen);
-        if (!chosen) { setItems([]); setNext(''); return; }
-        const page = await listAll(type.operations.list, [sub, scope, chosen], type.provider);
+        const wanted = options.chosen ?? chosen, lists = [], names = [];
+        for (const ancestor of scope ? ancestors : []) {
+          const p = await listAll(ancestor.operations.list, [sub, scope, ...names], ancestor.provider);
+          if (!valid(epoch)) return;
+          const name = p.rows.some(r => r.name === wanted[names.length]) ? wanted[names.length] : p.rows[0]?.name;
+          lists.push(p.rows);
+          if (!name) break;
+          names.push(name);
+        }
+        setParents(lists); setChosen(names);
+        if (names.length < ancestors.length) { setItems([]); setNext(''); return; }
+        const page = await listAll(type.operations.list, [sub, scope, ...names], type.provider);
         if (valid(epoch)) { setItems(page.rows); setNext(page.next); }
         return;
       }
@@ -174,7 +183,7 @@ export default function AzureARMView({request, catalog}) {
     fresh(); setBusy(true); setError(''); setNotice('');
     let created = false;
     try {
-      const values = type.type === GROUP_TYPE ? [sub, name] : parentType ? [sub, group, parent, name] : [sub, group, name];
+      const values = type.type === GROUP_TYPE ? [sub, name] : [sub, group, ...(parentType ? chosen : []), name];
       await call(descriptors.endpoint + fill(type.operations.put.path, values) + version(type), {method: 'PUT', body: JSON.stringify(buildBody(type, form, location))});
       created = true;
     } catch (e) { if (life.current.alive) setError(e.message); }
@@ -243,10 +252,11 @@ export default function AzureARMView({request, catalog}) {
             {!parentType && <option value="">{t('All resource groups', 'すべてのリソース グループ')}</option>}
             {groups.map(g => <option key={g.name} value={g.name}>{g.name}</option>)}
           </select>
-          {parentType && <><label htmlFor={ids + 'parent'}>{title(parentType)}</label>
-            <select id={ids + 'parent'} value={parent} disabled={busy || loading || !parents.length} onChange={e => { setParent(e.target.value); load({parent: e.target.value}); }}>
-              {parents.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
-            </select></>}
+          {ancestors.map((ancestor, i) => <React.Fragment key={ancestor.type}><label htmlFor={ids + 'parent' + i}>{title(ancestor)}</label>
+            <select id={ids + 'parent' + i} value={chosen[i] || ''} disabled={busy || loading || !parents[i]?.length}
+              onChange={e => { const names = [...chosen.slice(0, i), e.target.value]; setChosen(names); load({chosen: names}); }}>
+              {(parents[i] || []).map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
+            </select></React.Fragment>)}
         </div>}
         <div className="azure-command-bar" aria-label={t('Resource actions', 'リソース操作')}>
           <button type="button" disabled={busy || loading || !canCreate} onClick={() => open('create')}>+ {t('Create', '作成')}</button>
@@ -310,7 +320,7 @@ export default function AzureARMView({request, catalog}) {
         : pane === 'create' ? <form onSubmit={create}><div className="azure-pane-body">
           {error && <p className="azure-message azure-error" role="alert">{error}</p>}
           <label>{t('Name', '名前')} <span aria-hidden="true">*</span><input ref={firstField} required value={name} disabled={busy} onChange={e => setName(e.target.value)}/></label>
-          {type.type !== GROUP_TYPE && <p>{t('Resource group', 'リソース グループ')}: <strong>{group}</strong>{parentType && <> · {title(parentType)}: <strong>{parent}</strong></>}</p>}
+          {type.type !== GROUP_TYPE && <p>{t('Resource group', 'リソース グループ')}: <strong>{group}</strong>{ancestors.map((ancestor, i) => <React.Fragment key={ancestor.type}> · {title(ancestor)}: <strong>{chosen[i]}</strong></React.Fragment>)}</p>}
           {type.location && <label>{t('Region', 'リージョン')}<select value={location} disabled={busy} onChange={e => setLocation(e.target.value)}>
             {descriptors.locations.map(l => <option key={l} value={l}>{l}</option>)}</select></label>}
           {type.fields.map(field => field.type === 'boolean'

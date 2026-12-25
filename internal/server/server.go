@@ -417,6 +417,10 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	if err != nil {
 		return nil, nil, errors.Join(err, appEngine.Close(), lambdas.Close(), store.Close())
 	}
+	azureMessaging, err := registerAzureMessaging(store.Database(), registry, cloudConfig, azureCatalog)
+	if err != nil {
+		return nil, nil, errors.Join(err, appEngine.Close(), lambdas.Close(), store.Close())
+	}
 	// Select the real owned catalog only after the other fallible provider
 	// initializers, while this gateway and its SQLite handle are still private.
 	var closeOwnedPostgres func() error
@@ -468,7 +472,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	docs, _ := fs.Sub(assets, "apidocs")
 	reference := newReferenceFiles(docs, map[string]map[string]func() any{
 		"catalog": catalogEngine.Reference(), "gcp-catalog": gcpCatalog.Reference(), "azure-catalog": azureCatalog.Reference(),
-		"azure-data": azureDataReference(azureData),
+		"azure-data":      azureDataReference(azureData),
+		"azure-messaging": azureMessagingReference(azureMessaging),
 	})
 	mux.Handle("/_simulator/docs/", http.StripPrefix("/_simulator/docs/", http.FileServer(http.FS(reference))))
 	registerAzureQueueReference(mux, cloudConfig)
@@ -539,6 +544,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		}
 		addAzureQueueConsoleCapability(r, capabilities, cloudConfig)
 		addAzureDataCapability(r, capabilities, cloudConfig, azureData)
+		addAzureMessagingCapability(r, capabilities, cloudConfig, azureMessaging)
 		if ecrSettings != nil && ecrSettings.admitted(r) {
 			capabilities["services"].(map[string]any)["catalog"].(map[string]any)["ecrTagMutabilityProfile"] = ecrTagMutabilityProfile
 		}

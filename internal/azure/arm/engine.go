@@ -28,6 +28,9 @@ type Config struct {
 	// BasePath is the external prefix of provider-relative paths, used for
 	// absolute nextLink URLs, for example "/_simulator/providers/azure-arm".
 	BasePath string
+	// StorageAccount is the name of the one storage account of the simulator,
+	// which is not a resource of the catalog. Its resource group is not checked.
+	StorageAccount string
 	// Subject returns the authenticated exercise identity of the request.
 	Subject func(ctx context.Context) (string, bool)
 	Now     func() time.Time
@@ -68,6 +71,7 @@ type boundType struct {
 	kinds    map[Kind][]*bound
 	request  string // PUT body definition
 	response string // PUT 200 response definition
+	live     func(ctx context.Context, key string, document map[string]any) error
 }
 
 type bound struct {
@@ -207,9 +211,11 @@ func (e *Engine) add(p *Provider, model *Model) error {
 			return fmt.Errorf("azure ARM type %s needs exactly one create-or-update and one get operation", bt.full)
 		}
 		bt.request = puts[0].body.Schema
-		bt.response = puts[0].op.Responses["200"]
+		if bt.response = puts[0].op.Responses["200"]; bt.response == "" {
+			bt.response = puts[0].op.Responses["201"]
+		}
 		if bt.response == "" {
-			return fmt.Errorf("azure ARM type %s create-or-update has no 200 response definition", bt.full)
+			return fmt.Errorf("azure ARM type %s create-or-update has no response definition", bt.full)
 		}
 		for _, ref := range bt.spec.Refs {
 			if ref.Path == "" || !strings.Contains(ref.Type, "/") {

@@ -1,8 +1,12 @@
 package arm
 
 import (
+	"context"
+	"fmt"
+	"math"
 	"strings"
 	"testing"
+	"time"
 )
 
 type hookCase struct {
@@ -214,6 +218,7 @@ func TestPlatformChecks(t *testing.T) {
 	if get(queue, "properties.messageCount") != float64(0) || get(queue, "properties.status") != "Active" {
 		t.Fatalf("queue %v", queue)
 	}
+	serviceBusCases(t, h, sb)
 	cosmos := p + "Microsoft.DocumentDB/databaseAccounts/acct?api-version=2026-03-15"
 	account := func(locations ...any) map[string]any {
 		return map[string]any{"location": "eastus", "properties": map[string]any{"databaseAccountOfferType": "Standard", "locations": locations}}
@@ -239,4 +244,144 @@ func TestPlatformChecks(t *testing.T) {
 	if !strings.Contains(h.do("GET", cosmos, nil).raw, "westeurope") {
 		t.Fatal("cosmos locations persist")
 	}
+}
+
+func serviceBusCases(t *testing.T, h *harness, sb string) {
+	const api = "?api-version=2026-01-01"
+	props := func(pairs ...any) map[string]any {
+		p := map[string]any{}
+		for i := 0; i < len(pairs); i += 2 {
+			p[pairs[i].(string)] = pairs[i+1]
+		}
+		return map[string]any{"properties": p}
+	}
+	topic := sb + "queues-one/topics/t"
+	subscription := topic + "/subscriptions/s"
+	const content = "InvalidRequestContent"
+	runCases(t, h, []hookCase{
+		{"basic", "", sb + "basic-one" + api, map[string]any{"location": "eastus", "sku": map[string]any{"name": "Basic"}}, 201, ""},
+		{"basic topic", "", sb + "basic-one/topics/t" + api, props(), 400, content},
+		{"basic duplicate detection", "", sb + "basic-one/queues/q" + api, props("requiresDuplicateDetection", true), 400, content},
+		{"basic time to live", "", sb + "basic-one/queues/q" + api, props("defaultMessageTimeToLive", "P15D"), 400, content},
+		{"basic queue", "", sb + "basic-one/queues/q" + api, props("defaultMessageTimeToLive", "P14D", "requiresSession", false), 200, ""},
+		{"taken name", "", sb + "queues-one/topics/A" + api, props(), 409, "Conflict"},
+		{"topic", "", topic + api, props("autoDeleteOnIdle", "P10675199DT2H48M5.4775807S", "maxSizeInMegabytes", 2048), 200, ""},
+		{"taken by topic", "", sb + "queues-one/queues/T" + api, props(), 409, "Conflict"},
+		{"idle", "", topic + api, props("autoDeleteOnIdle", "PT5M"), 400, content},
+		{"size", "", topic + api, props("maxSizeInMegabytes", 1000), 400, content},
+		{"large messages", "", topic + api, props("maxMessageSizeInKilobytes", 1024), 400, content},
+		{"window", "", topic + api, props("duplicateDetectionHistoryTimeWindow", "PT19S"), 400, content},
+		{"change", "", topic + api, props("requiresDuplicateDetection", true), 400, "PropertyChangeNotAllowed"},
+		{"remembering queue", "", sb + "queues-one/queues/dup" + api, props("requiresDuplicateDetection", true, "requiresSession", true), 200, ""},
+		{"settings left out", "", sb + "queues-one/queues/dup" + api, props("maxDeliveryCount", 5), 200, ""},
+		{"duplicate detection off", "", sb + "queues-one/queues/dup" + api, props("requiresDuplicateDetection", false), 400, "PropertyChangeNotAllowed"},
+		{"topic status", "", topic + api, props("status", "ReceiveDisabled"), 400, content},
+		{"lock", "", subscription + api, props("lockDuration", "PT5M1S"), 400, content},
+		{"sessions", "", subscription + api, props("requiresSession", true), 400, content},
+		{"forward", "", subscription + api, props("forwardTo", "a"), 400, content},
+		{"long name", "", subscription + strings.Repeat("s", 50) + api, props(), 400, "InvalidResourceName"},
+		{"subscription", "", subscription + api, props("lockDuration", "PT5S"), 200, ""},
+		{"bad filter", "", subscription + "/rules/r" + api, props("sqlFilter", map[string]any{"sqlExpression": "color ="}), 400, content},
+		{"bad action", "", subscription + "/rules/r" + api, props("action", map[string]any{"sqlExpression": "SET sys.SequenceNumber = 1"}), 400, content},
+		{"two filters", "", subscription + "/rules/r" + api, props("sqlFilter", map[string]any{}, "correlationFilter", map[string]any{"label": "a"}), 400, content},
+		{"empty correlation", "", subscription + "/rules/r" + api, props("correlationFilter", map[string]any{}), 400, content},
+		{"correlation", "", subscription + "/rules/r" + api, props("correlationFilter", map[string]any{"properties": map[string]any{"a": "b"}}), 200, ""},
+	})
+	if kept := expect(t, h.do("GET", sb+"queues-one/queues/dup"+api, nil), 200, "").body; get(kept, "properties.requiresDuplicateDetection") != true || get(kept, "properties.requiresSession") != true {
+		t.Fatal(kept)
+	}
+	first := expect(t, h.do("GET", subscription+"/rules/%24Default"+api, nil), 200, "").body
+	if get(first, "properties.sqlFilter.sqlExpression") != "1=1" || get(first, "properties.filterType") != "SqlFilter" || first["name"] != "$Default" || first["type"] != "Microsoft.ServiceBus/namespaces/topics/subscriptions/rules" {
+		t.Fatalf("default rule %v", first)
+	}
+	if kind := get(expect(t, h.do("GET", subscription+"/rules/r"+api, nil), 200, "").body, "properties.filterType"); kind != "CorrelationFilter" {
+		t.Fatal(kind)
+	}
+	// Only a creation adds the default rule.
+	expect(t, h.do("DELETE", subscription+"/rules/$Default"+api, nil), 200, "")
+	expect(t, h.do("PUT", subscription+api, props("maxDeliveryCount", 3)), 200, "")
+	expect(t, h.do("GET", subscription+"/rules/$Default"+api, nil), 404, "ResourceNotFound")
+
+	// The members that a data plane adds are returned and not stored.
+	calls := 0
+	h.engine.Observe("Microsoft.ServiceBus/namespaces/topics", func(_ context.Context, key string, document map[string]any) error {
+		calls++
+		if key != strings.ToLower(topic) {
+			t.Errorf("observed %s", key)
+		}
+		assign(document, "properties.subscriptionCount", calls)
+		return nil
+	})
+	for i, path := range []string{"PUT " + topic, "GET " + topic, "GET " + sb + "queues-one/topics"} {
+		method, path, _ := strings.Cut(path, " ")
+		var body any
+		if method == "PUT" {
+			body = props()
+		}
+		if r := expect(t, h.do(method, path+api, body), 200, ""); !strings.Contains(r.raw, fmt.Sprintf(`"subscriptionCount":%d`, i+1)) {
+			t.Fatal(r.raw)
+		}
+	}
+	h.engine.Observe("Microsoft.ServiceBus/namespaces/topics", nil)
+	if r := h.do("GET", topic+api, nil); !strings.Contains(r.raw, `"subscriptionCount":0`) {
+		t.Fatal(r.raw)
+	}
+}
+
+func TestDuration(t *testing.T) {
+	for text, want := range map[string]time.Duration{"PT1M": time.Minute, "P1DT2H3M4.5S": 26*time.Hour + 3*time.Minute + 4500*time.Millisecond, "P1W": 7 * 24 * time.Hour, "P1M": 30 * 24 * time.Hour,
+		"P10675199DT2H48M5.4775807S": math.MaxInt64, "P": -1, "PT": -1, "-PT1S": -1, "1M": -1, "P1D\n": -1} {
+		got, ok := Duration(text)
+		if !ok {
+			got = -1
+		}
+		if got != want {
+			t.Errorf("%q: %v", text, got)
+		}
+	}
+}
+
+// A stamp differs after every kind of change below a resource.
+func TestStamp(t *testing.T) {
+	h := newHarness(t)
+	h.group("rg1")
+	vnet := vnetPath
+	put := func(path, prefix string) {
+		t.Helper()
+		body := map[string]any{"properties": map[string]any{"addressPrefix": prefix}}
+		if path == vnet {
+			body = map[string]any{"location": "eastus", "properties": map[string]any{"addressSpace": map[string]any{"addressPrefixes": []any{prefix}}}}
+		}
+		if r := h.do("PUT", path+netAPI, body); r.status > 201 {
+			t.Fatal(r.raw)
+		}
+	}
+	seen := map[[3]int64]string{}
+	check := func(step string) {
+		t.Helper()
+		tx, err := h.core.Database().Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		stamp, err := Stamp(tx, strings.ToLower(vnet))
+		if err != nil || seen[stamp] != "" {
+			t.Fatal(step, seen[stamp], err)
+		}
+		seen[stamp] = step
+		if below, err := Tree(tx, strings.ToLower(vnet)); err != nil || int64(len(below)) != stamp[0]-1 {
+			t.Fatal(below, err)
+		}
+	}
+	put(vnet, "10.0.0.0/16")
+	check("created")
+	put(vnet+"/subnets/a", "10.0.1.0/24")
+	check("child")
+	put(vnet+"/subnets/a", "10.0.2.0/24")
+	check("changed")
+	put(vnet+"/subnets/b", "10.0.3.0/24")
+	check("second child")
+	expect(t, h.do("DELETE", vnet+"/subnets/b"+netAPI, nil), 200, "")
+	put(vnet+"/subnets/b", "10.0.3.0/24")
+	check("child again")
 }

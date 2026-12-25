@@ -157,48 +157,6 @@ var eventHub = &Provider{
 	},
 }
 
-var serviceBus = &Provider{
-	Namespace: "Microsoft.ServiceBus", APIVersion: "2026-01-01", Title: "Service Bus", Issues: catalogIssue,
-	Types: []*ResourceType{messagingNamespace("Service Bus namespaces"), {
-		Name: "namespaces/queues", Title: "Queues", Limit: 100,
-		NamePattern: name(`^[A-Za-z0-9]([A-Za-z0-9._-]{0,258}[A-Za-z0-9])?$`),
-		Generate: map[string]any{"properties.createdAt": "$created", "properties.updatedAt": "$now", "properties.accessedAt": "$created", "properties.status": "Active",
-			"properties.messageCount": int64(0), "properties.sizeInBytes": int64(0)},
-		Check: func(c *Change) error {
-			for _, field := range []string{"properties.forwardTo", "properties.forwardDeadLetteredMessagesTo"} {
-				target := text(c.Document, field)
-				if target == "" {
-					continue
-				}
-				found := false
-				for _, sibling := range c.Siblings {
-					found = found || strings.EqualFold(text(sibling, "name"), target)
-				}
-				if !found || strings.EqualFold(target, c.Name) {
-					return refuse("Member '%s' must name another existing queue in this namespace.", field)
-				}
-			}
-			if partitioned, _ := lookup(c.Document, "properties.enablePartitioning"); c.Previous != nil && partitioned != nil {
-				if prior, _ := lookup(c.Previous, "properties.enablePartitioning"); prior != nil && prior != partitioned {
-					return fail(400, "PropertyChangeNotAllowed", "Changing property 'properties.enablePartitioning' is not allowed.")
-				}
-			}
-			return rangeCheck(c, "properties.maxDeliveryCount", 1, 2000)
-		},
-		Form: []string{"properties.maxDeliveryCount", "properties.requiresSession"}, Defaults: map[string]any{"properties.maxDeliveryCount": int64(10)},
-	}},
-	Bindings: append(standard("namespaces", "Namespaces_CreateOrUpdate", "Namespaces_Get", "Namespaces_Update", "Namespaces_Delete", "Namespaces_ListByResourceGroup", "Namespaces_List", nil),
-		Binding{Operation: "Queues_CreateOrUpdate", Kind: Put, Type: "namespaces/queues"},
-		Binding{Operation: "Queues_Get", Kind: Get, Type: "namespaces/queues"},
-		Binding{Operation: "Queues_Delete", Kind: Delete, Type: "namespaces/queues"},
-		Binding{Operation: "Queues_ListByNamespace", Kind: List, Type: "namespaces/queues", Query: []string{"$skip", "$top"}}),
-	Bounds: []string{
-		"Namespace and queue metadata only: no endpoint, message, session, topic, authorization rule, SAS key or connection string exists; message counts stay 0.",
-		"Queue forwarding must name another existing queue in the same namespace; partitioning cannot change after creation.",
-		"Deleting a namespace deletes its queues; every other operation is not implemented (HTTP 501).",
-	},
-}
-
 var documentDB = &Provider{
 	Namespace: "Microsoft.DocumentDB", APIVersion: "2026-03-15", Title: "Azure Cosmos DB", Issues: catalogIssue,
 	Types: []*ResourceType{{

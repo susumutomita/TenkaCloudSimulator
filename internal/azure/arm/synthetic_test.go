@@ -91,8 +91,8 @@ func TestSpecificationsAndModelsFailClosed(t *testing.T) {
 			delete(m.Operations, "Widgets_List")
 			delete(m.Operations, "Widgets_Delete")
 		},
-		"no 200": func(p *Provider, m *Model) {
-			m.Operations["Widgets_Put"].Responses = map[string]string{"201": "Widget"}
+		"no response": func(p *Provider, m *Model) {
+			m.Operations["Widgets_Put"].Responses = map[string]string{"202": "Widget"}
 		},
 		"bad ref":    func(p *Provider, m *Model) { p.Types[0].Refs = []Ref{{Path: "x", Type: "nope"}} },
 		"bad form":   func(p *Provider, m *Model) { p.Types[0].Form = []string{"properties.missing"} },
