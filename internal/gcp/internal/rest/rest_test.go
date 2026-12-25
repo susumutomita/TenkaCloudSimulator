@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -70,8 +71,9 @@ func TestMergeChangesTheNamedFields(t *testing.T) {
 		TimeLeft *Duration `json:"timeLeft,omitempty"`
 		Labels   Labels    `json:"labels,omitempty"`
 		Inner    *inner    `json:"inner,omitempty"`
+		None     *inner    `json:"none,omitempty"`
 	}
-	fields := []string{"timeLeft", "labels", "inner"}
+	fields := []string{"timeLeft", "labels", "inner", "none"}
 	stored := message{Fixed: 1, Labels: Labels{"k": "v"}, Inner: &inner{A: 1, B: 2}}
 	var given message
 	if err := json.Unmarshal([]byte(`{"timeLeft":"1.500s","inner":{"a":5}}`), &given); err != nil {
@@ -81,7 +83,8 @@ func TestMergeChangesTheNamedFields(t *testing.T) {
 		"time_left,inner.a": `{"fixed":1,"timeLeft":"1.500s","labels":{"k":"v"},"inner":{"a":5,"b":2}}`,
 		"labels,inner.b":    `{"fixed":1,"inner":{"a":1}}`,
 		"inner":             `{"fixed":1,"labels":{"k":"v"},"inner":{"a":5}}`,
-		"fixed":             "", "": "", "inner.c": "", "labels.k": "",
+		"none.b":            `{"fixed":1,"labels":{"k":"v"},"inner":{"a":1,"b":2}}`,
+		"fixed":             "", "": "", "inner.c": "", "labels.k": "", "timeLeft.": "", "inner.": "",
 	} {
 		var merged message
 		err := Merge(mask, fields, stored, given, &merged)
@@ -97,6 +100,43 @@ func TestEnumOfAQuery(t *testing.T) {
 		q := &Request{Query: url.Values{"view": {given}}}
 		if got, err := q.Enum("view", []string{"NONE", "FULL"}); got != want || (err != nil) != (want == "") {
 			t.Errorf("%q: %q %v", given, got, err)
+		}
+	}
+}
+
+func TestDurations(t *testing.T) {
+	for given, want := range map[string]string{
+		"0s": "0s", "-0.0s": "0s", "1.5s": "1.500s", "0.000000001s": "0.000000001s",
+		"3153600000s":           "3153600000s", // 100 years, the longest rotation period of Cloud KMS
+		"9223372035.999999999s": "9223372035.999999999s",
+		"9223372036s":           "", "315576000000s": "", "315576000000.1s": "", "-1s": "", "1": "", "s": "", "1e3s": "", "1.0000000001s": "",
+	} {
+		var d Duration
+		err := json.Unmarshal([]byte(strconv.Quote(given)), &d)
+		if text, _ := json.Marshal(d); (err != nil) != (want == "") || err == nil && string(text) != strconv.Quote(want) {
+			t.Errorf("%s: %s %v", given, text, err)
+		}
+	}
+}
+
+// The values 1 and 3 of this enum have no name.
+func TestEnumsWithGaps(t *testing.T) {
+	for given, want := range map[string]string{`null`: "NONE", `0`: "NONE", `2`: "TWO", `"FOUR"`: "FOUR", `4`: "FOUR", `1`: "", `3`: "", `5`: "", `""`: "", `"ONE"`: ""} {
+		if got, err := Enum(json.RawMessage(given), "e", []string{"NONE", "", "TWO", "", "FOUR"}); got != want || (err != nil) != (want == "") {
+			t.Errorf("%s: %q %v", given, got, err)
+		}
+	}
+}
+
+func TestTextsHaveALimit(t *testing.T) {
+	for _, count := range []int{maxTexts, maxTexts + 1} {
+		given := map[string]string{}
+		for i := range count {
+			given[strconv.Itoa(i)] = ""
+		}
+		raw, _ := json.Marshal(given)
+		if err := json.Unmarshal(raw, new(Texts)); (err != nil) != (count > maxTexts) {
+			t.Error(count, err)
 		}
 	}
 }
