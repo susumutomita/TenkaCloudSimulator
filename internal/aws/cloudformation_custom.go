@@ -29,8 +29,8 @@ const (
 
 const (
 	customComplete = "COMPLETE" // the function answered SUCCESS to Create
-	customFailed   = "FAILED"   // Create failed; the function still gets a Delete request
-	customGone     = "GONE"     // deleted, or retained by request
+	customFailed   = "FAILED"   // Create failed; its function got it, so it also gets a Delete request
+	customGone     = "GONE"     // deleted, retained by request, or its function never got a Create request
 )
 
 var stackCustomName = regexp.MustCompile(`^Custom::[A-Za-z0-9_@-]+$`)

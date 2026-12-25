@@ -16,7 +16,10 @@ Nothing leaves the simulator.
    `CREATE_COMPLETE`.
 4. One request fails: the resource is `CREATE_FAILED` with the reason, the
    functions that got a `Create` get a `Delete` in reverse order, also the one
-   that failed, and the native resources are removed. The stack ends as
+   that failed, and the native resources are removed. A resource whose function
+   never got its `Create`, because the function does not exist, cannot use its
+   role or did not start, or because a property cannot be resolved, gets no
+   `Delete`. The stack ends as
    `ROLLBACK_COMPLETE` without resources, or as `ROLLBACK_FAILED` with a reason.
 5. `DeleteStack` also returns at once (`DELETE_IN_PROGRESS`). The functions get
    `Delete` in reverse order, then all native resources go in one transaction. A
@@ -47,7 +50,7 @@ it continues every unfinished stack:
 | Saved state | What happens |
 | --- | --- |
 | The answer had arrived | It is used. |
-| `Create` without an answer | It is not sent again. The resource fails and the stack rolls back. |
+| `Create` without an answer | It is not sent again. The resource fails and the stack rolls back. Its function gets a `Delete`, because nothing tells whether it had started. |
 | `Delete` without an answer | It is sent again with a new request ID. |
 
 ### What a request holds
@@ -70,8 +73,10 @@ The caller needs `lambda:InvokeFunction` on the function for `CreateStack` and
   are created together first. Such a template is refused before anything exists.
   So is one that also declares `AWS::EC2::Instance`, and a Service Catalog product
   with a custom resource.
-- `ServiceTimeout` is 1 to 3,600 seconds, 3,600 by default. A function that ends
-  without an answer fails its request at once, where AWS waits for the timeout.
+- `ServiceTimeout` is 1 to 3,600 seconds, 3,600 by default. It counts from the
+  start of the function. A request that waits an hour for a sandbox fails.
+- A function that ends without an answer fails its request at once, where AWS
+  waits for the timeout.
 - The stack continues when the function has ended, not at the moment of its answer.
 - The resolved properties of one resource have at most 192 KiB.
 - One custom resource of a stack runs at a time, and the functions of all stacks
@@ -82,8 +87,8 @@ The caller needs `lambda:InvokeFunction` on the function for `CreateStack` and
 
 1. Open `cfncallback.New` on the team's simulator database. In a short host
    transaction call `Issue` with the local stack ARN, request ID, invocation ID,
-   logical ID, request type and deadline. Include the existing physical ID for
-   Update and Delete. Persist the same request reference with the orchestration
+   logical ID, request type and the deadline for its start. Include the existing
+   physical ID for Update and Delete. Persist the same request reference with the orchestration
    checkpoint and commit before invoking the function.
 2. Put `sink.ResponseURL()` in the event, supply the trusted SDK module files,
    and wrap the Lambda's existing saved-role exchange with `sink.Exchange`.
@@ -92,6 +97,7 @@ The caller needs `lambda:InvokeFunction` on the function for `CreateStack` and
    function's own `urllib` code to that URL, checks the whole URL and the host
    binding, and consumes at most one response. A second or late `PUT` gets 403 and
    an invalid body 400. Other operations go through the saved role as usual.
+   Call `Start` with the time for an answer when the function has its sandbox.
 3. Use `Inspect` in a short host transaction to reconcile the durable state.
    It returns PENDING, SUCCESS, FAILED, CANCELLED or EXPIRED. The host may
    cancel a pending request by its exact reference. An elapsed deadline is
@@ -121,6 +127,7 @@ def handler(event, context):
 ```
 
 Create and Update responses accept a JSON object for Data and a boolean NoEcho.
+A `null` for Data or Reason counts as absent, as `None` in Python code.
 The module defaults NoEcho to false. On failure, pass `cfnresponse.FAILED` and
 an optional `reason`; the module supplies a generic reason when omitted. The
 internal receipt preserves the exact payload, including NoEcho data, so
@@ -140,8 +147,10 @@ removal of its native resources itself.
 
 ## Verification
 
-`test/e2e/cloudformation_custom_resources.py` runs all of this against the real
-binary with boto3. The states are modeled in
+`test/e2e/cloudformation_custom_resources.py` runs the lifecycle, a restart and
+the HTTP of a function against the real binary with boto3. No check of a pull
+request starts it: run it by hand, or with `test/e2e/service_scripts.py`, which a
+full CI run starts. Go tests cover the refusals and the queue. The states are modeled in
 [CFNCustomResourceStack](../formal/CFNCustomResourceStack.tla) and
 [CFNCallbackLifecycle](../formal/CFNCallbackLifecycle.tla).
 

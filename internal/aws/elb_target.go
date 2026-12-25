@@ -327,6 +327,8 @@ func (g *Gateway) runLambda(ctx context.Context, region, name string, event []by
 
 // lambdaSavedFunction reads a function in the caller's transaction. A function
 // that does not exist is sql.ErrNoRows.
+var errSavedFunction = errors.New("stored Lambda function is corrupt; preserved for explicit repair")
+
 func lambdaSavedFunction(ctx context.Context, tx *sql.Tx, region, name string) (LambdaFunction, error) {
 	var data string
 	if err := tx.QueryRowContext(ctx, "SELECT document FROM aws_lambda_functions WHERE region=? AND name=?", region, name).Scan(&data); err != nil {
@@ -334,7 +336,7 @@ func lambdaSavedFunction(ctx context.Context, tx *sql.Tx, region, name string) (
 	}
 	var saved LambdaFunction
 	if err := json.Unmarshal([]byte(data), &saved); err != nil || saved.Name != name || saved.Region != region {
-		return LambdaFunction{}, errors.New("stored Lambda function is corrupt; preserved for explicit repair")
+		return LambdaFunction{}, errSavedFunction
 	}
 	return saved, nil
 }

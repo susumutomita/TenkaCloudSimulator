@@ -326,7 +326,17 @@ func TestCallbackRequestBoundsAndPhysicalIdentity(t *testing.T) {
 	}
 	req.Type, req.PhysicalID = "Delete", "old"
 	sink := issue(t, s, req)
+	// The deadline is first the one of the queue, then the one of the answer.
+	s.now = func() time.Time { return req.Deadline.Add(-time.Second) }
+	if err := s.Start(t.Context(), req.Ref, 2*time.Hour); !errors.Is(err, ErrInvalid) {
+		t.Fatal("unbounded start", err)
+	}
+	if err := s.Start(t.Context(), req.Ref, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	s.now = func() time.Time { return req.Deadline.Add(time.Second) }
 	r := response(sink)
+	r["Reason"] = nil
 	// The AWS module sends these on Delete too, with the log stream as the ID.
 	r["PhysicalResourceId"], r["Data"], r["NoEcho"] = "2026/12/24/[$LATEST]stream", map[string]any{}, false
 	if !send(t, sink, frame(sink.ResponseURL(), r)) {
@@ -335,11 +345,15 @@ func TestCallbackRequestBoundsAndPhysicalIdentity(t *testing.T) {
 	if got := inspect(t, s, req.Ref); got.PhysicalID != "old" {
 		t.Fatal("an answer changed the ID that is deleted", got.PhysicalID)
 	}
+	if err := s.Start(t.Context(), req.Ref, time.Minute); !errors.Is(err, ErrNotPending) {
+		t.Fatal("started an answered request", err)
+	}
+	s.now = time.Now
 	req = request("replace")
 	req.Type, req.PhysicalID = "Update", "old"
 	sink = issue(t, s, req)
 	r = response(sink)
-	r["PhysicalResourceId"] = strings.Repeat("z", 1024)
+	r["PhysicalResourceId"], r["Data"] = strings.Repeat("z", 1024), nil
 	r["Reason"] = ""
 	base, err := json.Marshal(r)
 	if err != nil {

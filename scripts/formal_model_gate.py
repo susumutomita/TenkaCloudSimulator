@@ -16210,11 +16210,12 @@ REQUIRED_SOURCE_SCOPES['GCPServiceOperations'] = {
 BASE_MODELS.add('CFNCustomResourceStack')
 BASE_INVARIANTS['CFNCustomResourceStack'] = {
     'TypeOK', 'CreateRunsOnce', 'CompleteIsWhole', 'NativeOutlivesEffects',
-    'ReverseRemoval', 'AcceptedAnswerIsUsed',
+    'ReverseRemoval', 'DeleteFollowsCreate', 'AcceptedAnswerIsUsed',
 }
 REQUIRED_MUTANTS['CFNCustomResourceStack'] = {
     'RerunCreateAfterStop', 'CompleteWithoutAll', 'SkipDeleteAfterFailedCreate',
     'AcceptFailedDelete', 'DeleteInAnyOrder', 'DropAnswerAfterStop',
+    'DeleteAfterRefusedCreate', 'DeleteAfterUnstartedCreate',
 }
 REQUIRED_SOURCE_SCOPES['CFNCustomResourceStack'] = {
     'internal/aws/cloudformation.go',

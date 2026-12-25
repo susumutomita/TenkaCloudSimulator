@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cfncallback"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
@@ -69,6 +70,7 @@ Resources:
     Type: AWS::CloudFormation::CustomResource
     Properties:
       ServiceToken: !GetAtt Function.Arn
+      ServiceTimeout: 120
       Bucket: !Ref Data
       Mode: chained
       From: !Sub '${Seed}/${Seed.Word}/${Seed.Count}/${Seed.Flag}/${Data}'
@@ -118,7 +120,12 @@ func (c *customStacks) halt() { c.stop(); <-c.done }
 
 func (c *customStacks) create(name, mode, timeout string) StackRecord {
 	c.Helper()
-	record, err := compileStack("us-east-1", name, customStackTemplate, map[string]string{"Mode": mode, "Timeout": timeout}, "CAPABILITY_IAM")
+	return c.createFrom(customStackTemplate, name, mode, timeout)
+}
+
+func (c *customStacks) createFrom(template, name, mode, timeout string) StackRecord {
+	c.Helper()
+	record, err := compileStack("us-east-1", name, template, map[string]string{"Mode": mode, "Timeout": timeout}, "CAPABILITY_IAM")
 	c.check(err)
 	c.check(c.g.Stacks.Create(record))
 	return record
@@ -254,6 +261,53 @@ func TestCustomResourceStackLifecycle(t *testing.T) {
 	}
 }
 
+// A request that no function got has nothing to delete: the rollback ends, and a
+// function that never ran for a resource is not asked to delete it.
+func TestCustomResourceStackRefusedCreate(t *testing.T) {
+	c := newCustomStacks(t, ":memory:")
+	c.check(c.g.S3.Create("versions-test", "us-east-1"))
+	c.run()
+	plain := strings.Replace(customStackTemplate, ", VersioningConfiguration: {Status: Enabled}", "", 1)
+	for name, change := range map[string][4]string{
+		"missing": {"{ServiceToken: !GetAtt Function.Arn, S", "{ServiceToken: 'arn:aws:lambda:us-east-1:000000000000:function:missing', S", "Seed", "does not exist"},
+		"typo":    {"/${Seed.Word}/", "/${Seed.Kye}/", "After", "cannot be resolved"},
+	} {
+		record := c.createFrom(strings.Replace(plain, change[0], change[1], 1), name, "none", "60")
+		saved, got := c.settled(record.ID), c.statuses(record.ID, change[2])
+		if saved.Status != "ROLLBACK_COMPLETE" || len(saved.Resources) != 0 || len(got) != 2 || !strings.HasPrefix(got[1], "CREATE_FAILED") || !strings.Contains(got[1], change[3]) {
+			t.Error(name, saved.Status, saved.StatusReason, got)
+		}
+	}
+	if _, err := c.g.S3.Get("versions-test", "After-Delete", ""); err == nil {
+		t.Error("Delete without Create")
+	}
+	if _, err := c.g.S3.Get("versions-test", "Seed-Delete", ""); err != nil {
+		t.Error("the created resource was not deleted", err)
+	}
+}
+
+// A refusal must come before the instance of the stack stops.
+func TestRetainResourcesRefusedBeforeInstanceStops(t *testing.T) {
+	_, _, stack, record, attempt := inventoryCFNSeed(t)
+	if err := stack.deleteCheckedContext(t.Context(), record.Region, record.ID, nil, "Node"); iamCode(err) != "ValidationError" || attempt.seals != 0 {
+		t.Fatal(err, attempt.seals)
+	}
+}
+
+func TestStackDriverStopsOnlyTheNamedRequest(t *testing.T) {
+	d, stopped := newStackDriver(), 0
+	first, second := cfncallback.Ref{StackID: "stack", RequestID: "create"}, cfncallback.Ref{StackID: "stack", RequestID: "delete"}
+	d.begin("stack")
+	d.stop(first)
+	d.running(second, func() { stopped++ })
+	if d.stop(first); stopped != 0 {
+		t.Fatal("stopped the request that came after")
+	}
+	if d.stop(second); stopped != 1 {
+		t.Fatal("did not stop")
+	}
+}
+
 // A stop between the saved request and its answer neither runs Create again nor
 // loses an answer, and a Delete request is sent again.
 func TestCustomResourceStackRestart(t *testing.T) {
@@ -261,6 +315,16 @@ func TestCustomResourceStackRestart(t *testing.T) {
 	c := newCustomStacks(t, path)
 	c.check(c.g.S3.Create("versions-test", "us-east-1"))
 	none := stackRun{}
+
+	queued := c.create("queued", "none", "60")
+	waiting, err := c.g.Stacks.advance(t.Context(), queued.ID, none)
+	c.check(err)
+	c.check(c.g.Stacks.Delete("us-east-1", "queued"))
+	end := c.g.callStackFunction(t.Context(), *waiting)
+	if next, err := c.g.Stacks.advance(t.Context(), queued.ID, end); end.started || next != nil || err != nil || c.settled(queued.ID).ID != "" {
+		t.Fatal("cancelled before its function started", end, next, err)
+	}
+
 	stopped := c.create("stopped", "none", "60")
 	call, err := c.g.Stacks.advance(t.Context(), stopped.ID, none)
 	if err != nil || call == nil {
@@ -288,8 +352,20 @@ func TestCustomResourceStackRestart(t *testing.T) {
 	if err != nil || first.request.LogicalID != "After" {
 		t.Fatal(first, err)
 	}
-	if reason := c.g.callStackFunction(t.Context(), *first); reason == "" {
-		t.Fatal("no reason")
+	deadline := func() (at time.Time) {
+		tx, err := c.g.Store.Database().Begin()
+		c.check(err)
+		defer tx.Rollback()
+		saved, err := c.g.Stacks.callbacks.Inspect(t.Context(), tx, first.request.Ref)
+		c.check(err)
+		return saved.Deadline
+	}
+	queue := time.Until(deadline())
+	if end = c.g.callStackFunction(t.Context(), *first); !end.started || end.reason == "" {
+		t.Fatal(end)
+	}
+	if limit := time.Until(deadline()); queue < 50*time.Minute || limit > 2*time.Minute {
+		t.Fatal("ServiceTimeout must count from the start of the function", queue, limit)
 	}
 	second, err := c.g.Stacks.advance(t.Context(), answered.ID, stackRun{interrupted: true})
 	if err != nil || second.request.LogicalID != "Seed" {
@@ -298,6 +374,12 @@ func TestCustomResourceStackRestart(t *testing.T) {
 	again, err := c.g.Stacks.advance(t.Context(), answered.ID, stackRun{interrupted: true})
 	if err != nil || again.request.LogicalID != "Seed" || again.request.RequestID == second.request.RequestID {
 		t.Fatal("an interrupted Delete must be sent again", again, err)
+	}
+	_, err = c.g.Store.Database().Exec("UPDATE aws_lambda_functions SET document='{'")
+	c.check(err)
+	call, err = c.g.Stacks.advance(t.Context(), answered.ID, stackRun{interrupted: true})
+	if saved := c.settled(answered.ID); call != nil || err != nil || saved.Status != "DELETE_FAILED" {
+		t.Fatal("a corrupt function must not be tried forever", call, err, saved.Status)
 	}
 }
 

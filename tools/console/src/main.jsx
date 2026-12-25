@@ -160,6 +160,7 @@ export function Console({ transport = standaloneTransport } = {}){
   const feedbackPairs = new Map([
     ['Object uploaded.','オブジェクトをアップロードしました。'],
     ['Resource deleted.','リソースを削除しました。'],
+    ['Stack deletion started. The stack events show its progress.','スタックの削除を開始しました。進み具合はスタックのイベントで確認できます。'],
     ['Identity policy saved.','IDポリシーを保存しました。'],
     ['Parameter saved.','パラメータを保存しました。'],
     ['Sign out was not confirmed. Your session may still be active. Try Sign out again.','サインアウトを確認できませんでした。セッションが有効な可能性があります。もう一度お試しください。'],
@@ -505,7 +506,7 @@ export function Console({ transport = standaloneTransport } = {}){
       }else if(modal==='upload'){
         if(!file.current)throw Error('Choose a file.');if(file.current.size>8388608)throw Error('This file exceeds the 8 MiB simulator limit.');if(!form.name)throw Error('Enter an object key.');if(new TextEncoder().encode(form.name).length>1024)throw Error('Object keys must be at most 1024 bytes.');await request(keyPath(bucket,form.name),{method:'PUT',body:file.current,headers:{'Content-Type':file.current.type||'application/octet-stream','Cache-Control':''}});setMessage('Object uploaded.');
       }else if(modal==='delete'){
-        if(form.confirmation!==form.name)throw Error('Enter the exact name to confirm deletion.');if(service==='s3')await request(bucket?keyPath(bucket,form.name)+(form.versionId?'?versionId='+encodeURIComponent(form.versionId):''):'/'+form.name,{method:'DELETE'});else if(service==='ssm'){await ssm('DeleteParameter',{Name:form.name});history.replaceState(null,'','#/parameters?'+new URLSearchParams({region}).toString())}else await cfn('DeleteStack',{StackName:form.name});setDetail(null);setMessage('Resource deleted.');
+        if(form.confirmation!==form.name)throw Error('Enter the exact name to confirm deletion.');if(service==='s3')await request(bucket?keyPath(bucket,form.name)+(form.versionId?'?versionId='+encodeURIComponent(form.versionId):''):'/'+form.name,{method:'DELETE'});else if(service==='ssm'){await ssm('DeleteParameter',{Name:form.name});history.replaceState(null,'','#/parameters?'+new URLSearchParams({region}).toString())}else await cfn('DeleteStack',{StackName:form.name});setDetail(null);setMessage(service==='s3'||service==='ssm'?'Resource deleted.':'Stack deletion started. The stack events show its progress.');
       }else if(modal==='object'){
         const r=await request(keyPath(bucket,form.name)+(form.versionId?'?versionId='+encodeURIComponent(form.versionId):''));const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=form.name.split('/').pop()||'object';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);setModal(null);return;
       }else if(modal==='identity'){if(!/^[a-zA-Z0-9_-]{1,64}$/.test(form.principal||''))throw Error('Use a 1–64 character principal name.');if(form.principal!==principal){setDNSEpoch(epoch=>epoch+1);setPrincipal(form.principal);resetNativeList();setBucket(null);setShowVersions(false);setBucketTab('objects');setDetail(null);setFilter('');}setModal(stackOverlay && form.principal===principal?'create-stack':null);return;

@@ -1,5 +1,6 @@
 // Only native, allowlisted CloudFormation response fields enter this view.
-// Template/property/parameter values and arbitrary failure text are not events.
+// Template/property/parameter values are not events. The reason is the one that a
+// custom resource gave, or how its function ended.
 const text = (node, name) => [...node.children].find(child => child.localName === name)?.textContent || '';
 function result(xml, operation) {
   if (xml.getElementsByTagName('parsererror').length || xml.documentElement?.localName !== operation + 'Response') {
@@ -18,7 +19,7 @@ export function stackEvents(xml) {
       id: text(event, 'EventId'), stackId: text(event, 'StackId'),
       timestamp: text(event, 'Timestamp'), status: text(event, 'ResourceStatus'),
       logicalId: text(event, 'LogicalResourceId'), physicalId: text(event, 'PhysicalResourceId'),
-      resourceType: text(event, 'ResourceType'),
+      resourceType: text(event, 'ResourceType'), reason: text(event, 'ResourceStatusReason'),
     })),
     nextToken: text(node, 'NextToken'),
   };

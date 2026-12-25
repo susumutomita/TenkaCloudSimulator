@@ -225,8 +225,9 @@ Primary: [CreateFunction](https://docs.aws.amazon.com/lambda/latest/api/API_Crea
 
 **Wire/subset:** Query/XML Version2010-05-15; CreateStack/DescribeStacks/ListStacks/
 DeleteStack, inline JSON/YAML TemplateBody, String parameters, supported Ref/
-GetAtt/Sub/DependsOn and bounded Outputs. Synchronous local lifecycle differs
-from AWS asynchronous creation. Types: IAM::Role (legacy aggregate),
+GetAtt/Sub/DependsOn and bounded Outputs. The request creates or
+deletes the stack before it returns, where AWS works in the background; only a stack with
+[custom resources](cloudformation-callbacks.md) continues after the request. Types: IAM::Role (legacy aggregate),
 SSM::Parameter, S3::Bucket, inline Python Lambda::Function, ApiGateway::RestApi/
 Resource/Method/Deployment/Stage and Lambda::Permission. [API property subset](cloudformation-rest.md).
 **Source:** `internal/aws/cloudformation.go`, `s3_cloudformation.go`,

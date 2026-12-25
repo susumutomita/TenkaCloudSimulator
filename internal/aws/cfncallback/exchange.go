@@ -136,6 +136,12 @@ func (s *Sink) validate(body json.RawMessage) (string, error) {
 		wireString(fields["LogicalResourceId"]) != s.request.LogicalID {
 		return "", ErrInvalid
 	}
+	// Python code sends None for a value that it does not have.
+	for _, name := range []string{"Data", "Reason"} {
+		if string(fields[name]) == "null" {
+			delete(fields, name)
+		}
+	}
 	status, physical := wireString(fields["Status"]), wireString(fields["PhysicalResourceId"])
 	// The answer to Delete may name another ID: handlers send the log stream of
 	// the invocation. The stack deletes the ID that it asked for either way.

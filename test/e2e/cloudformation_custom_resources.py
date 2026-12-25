@@ -102,8 +102,8 @@ Outputs:
 SLOW = Config(read_timeout=90)
 
 
-def create(cfn, name, mode='seed'):
-    return cfn.create_stack(StackName=name, TemplateBody=TEMPLATE, Capabilities=['CAPABILITY_IAM'],
+def create(cfn, name, mode='seed', body=TEMPLATE):
+    return cfn.create_stack(StackName=name, TemplateBody=body, Capabilities=['CAPABILITY_IAM'],
                             Parameters=[{'ParameterKey': 'Mode', 'ParameterValue': mode}])['StackId']
 
 
@@ -170,6 +170,11 @@ def run():
             assert history(cfn, failed, 'Seed')[1:] == [('CREATE_FAILED', 'The function answered FAILED: seed refused'), ('DELETE_IN_PROGRESS', ''), ('DELETE_COMPLETE', '')]
             assert [x['FunctionName'] for x in functions.list_functions()['Functions']] == ['graded-app']
 
+            # Nobody gets a request, so there is nothing to delete.
+            missing = create(cfn, 'missing', body=TEMPLATE.replace('!GetAtt App.Arn, Mode', "'arn:aws:lambda:us-east-1:000000000000:function:missing', Mode"))
+            assert settled(cfn, missing)[0] == 'ROLLBACK_COMPLETE'
+            assert history(cfn, missing, 'Seed')[1:] == [('CREATE_FAILED', 'The function of ServiceToken does not exist.')]
+
             # A kill in the middle of Create: the function does not run twice, and the stack rolls back.
             stopped = create(cfn, 'stopped', 'slow')
             while not history(cfn, stopped, 'Seed'):
@@ -191,7 +196,7 @@ def run():
             status, reason = settled(cfn, kept)
             assert status == 'DELETE_FAILED' and 'empty it' in reason, (status, reason)
             s3.delete_object(Bucket='kept-evidence', Key='seed')
-            for name, identity in [('kept', kept), ('graded', stack), ('failed', failed), ('stopped', stopped)]:
+            for name, identity in [('kept', kept), ('graded', stack), ('failed', failed), ('missing', missing), ('stopped', stopped)]:
                 cfn.delete_stack(StackName=name)
                 assert settled(cfn, identity) is None, (name, settled(cfn, identity))
             assert [s for s, _ in history(cfn, kept, 'Seed')].count('DELETE_IN_PROGRESS') == 1

@@ -27,11 +27,17 @@ import (
 type stackDriver struct {
 	mu   *sync.Mutex
 	wake chan struct{}
-	live map[string]context.CancelFunc // by the ID of a stack that has a driver
+	live map[string]stackRunning // by the ID of a stack that has a driver
+}
+
+// stackRunning is the request whose function runs now, if there is one.
+type stackRunning struct {
+	request string
+	stop    context.CancelFunc
 }
 
 func newStackDriver() stackDriver {
-	return stackDriver{mu: &sync.Mutex{}, wake: make(chan struct{}, 1), live: map[string]context.CancelFunc{}}
+	return stackDriver{mu: &sync.Mutex{}, wake: make(chan struct{}, 1), live: map[string]stackRunning{}}
 }
 
 func (d *stackDriver) notify() {
@@ -48,21 +54,22 @@ func (d *stackDriver) begin(id string) bool {
 	if _, claimed := d.live[id]; claimed {
 		return false
 	}
-	d.live[id] = func() {}
+	d.live[id] = stackRunning{}
 	return true
 }
 
-func (d *stackDriver) running(id string, stop context.CancelFunc) {
+func (d *stackDriver) running(ref cfncallback.Ref, stop context.CancelFunc) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.live[id] = stop
+	d.live[ref.StackID] = stackRunning{ref.RequestID, stop}
 }
 
-func (d *stackDriver) stop(id string) {
+// stop ends the function of one request, not of the one that came after it.
+func (d *stackDriver) stop(ref cfncallback.Ref) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if stop := d.live[id]; stop != nil {
-		stop()
+	if run := d.live[ref.StackID]; run.stop != nil && run.request == ref.RequestID {
+		run.stop()
 	}
 }
 
@@ -145,20 +152,24 @@ func (g *Gateway) driveStack(ctx context.Context, id string) {
 		if call == nil {
 			return
 		}
-		last = stackRun{reason: g.callStackFunction(ctx, *call)}
+		last = g.callStackFunction(ctx, *call)
 	}
 }
 
 // stackRun tells a step how the request in flight ended if it has no answer.
 type stackRun struct {
 	reason      string
-	interrupted bool // by a stop of the simulator, not by the function
+	started     bool // the function got the request
+	interrupted bool // by a stop of the simulator: nobody knows whether it started
 }
+
+// stackStartLimit bounds the wait of a request for the runtime and a sandbox.
+const stackStartLimit = time.Hour
 
 // customCall is one request to the function of a custom resource.
 type customCall struct {
-	stack    string
 	function LambdaFunction
+	limit    time.Duration // from the start of the function to its answer
 	event    []byte
 	sink     *cfncallback.Sink
 	request  cfncallback.Request
@@ -166,13 +177,16 @@ type customCall struct {
 
 // callStackFunction runs the function once under its own execution role. Its
 // answer is already saved when it returns. The result says why there is none.
-func (g *Gateway) callStackFunction(ctx context.Context, call customCall) string {
-	ctx, cancel := context.WithDeadline(ctx, call.request.Deadline)
+func (g *Gateway) callStackFunction(ctx context.Context, call customCall) stackRun {
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	g.Stacks.driver.running(call.stack, cancel)
+	g.Stacks.driver.running(call.request.Ref, cancel)
+	timer := time.AfterFunc(time.Until(call.request.Deadline), cancel)
+	defer timer.Stop()
+	end := stackRun{reason: "The simulator could not start the function."}
 	runner, err := g.Lambdas.runner(ctx)
 	if err != nil {
-		return "The simulator could not start the function."
+		return end
 	}
 	run := g.savedInvocation(call.function, call.event, time.Duration(call.function.Timeout)*time.Second)
 	run.Exchange = call.sink.Exchange(run.Exchange)
@@ -181,35 +195,31 @@ func (g *Gateway) callStackFunction(ctx context.Context, call customCall) string
 	run.Context["log_group_name"] = "/aws/lambda/" + call.function.Name
 	run.Context["log_stream_name"] = "simulator/" + call.request.InvocationID
 	run.Background = true
-	run.Begin = func() error { return g.Stacks.callPending(ctx, call.request.Ref) }
+	// ServiceTimeout starts here, so a queue costs the function no time. Start
+	// refuses a request that DeleteStack cancelled in the meantime.
+	run.Begin = func() error {
+		err := g.Stacks.callbacks.Start(ctx, call.request.Ref, call.limit)
+		if end.started = err == nil; end.started {
+			timer.Reset(call.limit)
+		}
+		return err
+	}
 	result, err := runner.Run(ctx, run)
 	switch {
+	case !end.started:
 	case errors.Is(err, context.DeadlineExceeded):
-		return "The function ended at its time limit without an answer."
+		end.reason = "The function ended at its time limit without an answer."
 	case err != nil:
-		return "The function stopped without an answer."
+		end.reason = "The function stopped without an answer."
 	case result.FunctionError:
 		// The message can hold a value that the function meant to keep private.
 		var failure struct{ ErrorType string }
 		_ = json.Unmarshal(result.Payload, &failure)
-		return "The function failed without an answer: " + failure.ErrorType + "."
+		end.reason = "The function failed without an answer: " + failure.ErrorType + "."
+	default:
+		end.reason = "The function returned without an answer to its ResponseURL."
 	}
-	return "The function returned without an answer to its ResponseURL."
-}
-
-// callPending refuses to start a function that DeleteStack cancelled while it
-// waited for a sandbox.
-func (s *StackStore) callPending(ctx context.Context, ref cfncallback.Ref) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	answer, err := s.callbacks.Inspect(ctx, tx, ref)
-	if err == nil && answer.State != cfncallback.Pending {
-		err = cfncallback.ErrNotPending
-	}
-	return err
+	return end
 }
 
 // advance makes one step of a stack. It returns the request to run next, or nil
@@ -338,7 +348,11 @@ func (step *stackStep) settle(r *StackResource, last stackRun) error {
 	case cfncallback.Cancelled:
 		reason = "DeleteStack cancelled the request."
 	case cfncallback.Expired:
-		reason = fmt.Sprintf("The function did not answer within %d seconds.", custom.Timeout)
+		if last.started {
+			reason = fmt.Sprintf("The function did not answer within %d seconds.", custom.Timeout)
+		} else if !last.interrupted {
+			reason = "The function did not start within one hour."
+		}
 	}
 	if saved.Type == "Delete" {
 		switch {
@@ -355,17 +369,21 @@ func (step *stackStep) settle(r *StackResource, last stackRun) error {
 		custom.State, custom.Attributes, custom.NoEcho = customComplete, attributes, answer.NoEcho
 		return step.event(r, "CREATE_COMPLETE", "")
 	}
-	return step.createFailed(r, reason)
+	return step.createFailed(r, reason, last.started || last.interrupted)
 }
 
-// createFailed starts the rollback. The function may have done a part of its
-// work, so it still gets a Delete request, for an ID chosen here if it gave none.
-func (step *stackStep) createFailed(r *StackResource, reason string) error {
-	if r.PhysicalID == "" {
-		sum := sha256.Sum256([]byte(step.record.ID + "\x00" + r.LogicalID))
-		r.PhysicalID = step.record.Name + "-" + r.LogicalID + "-" + hex.EncodeToString(sum[:6])
+// createFailed starts the rollback. A function that got the request may have
+// done a part of its work, so it still gets a Delete request, for an ID chosen
+// here if it gave none. One that never got it has nothing to delete.
+func (step *stackStep) createFailed(r *StackResource, reason string, called bool) error {
+	r.Custom.State = customGone
+	if called {
+		r.Custom.State = customFailed
+		if r.PhysicalID == "" {
+			sum := sha256.Sum256([]byte(step.record.ID + "\x00" + r.LogicalID))
+			r.PhysicalID = step.record.Name + "-" + r.LogicalID + "-" + hex.EncodeToString(sum[:6])
+		}
 	}
-	r.Custom.State = customFailed
 	if err := step.event(r, "CREATE_FAILED", reason); err != nil || step.record.Status != "CREATE_IN_PROGRESS" {
 		return err
 	}
@@ -399,7 +417,7 @@ func (step *stackStep) next() (*customCall, error) {
 		if err != nil || refused == "" {
 			return call, err
 		}
-		if err = step.createFailed(r, refused); err != nil {
+		if err = step.createFailed(r, refused, false); err != nil {
 			return nil, err
 		}
 	}
@@ -494,12 +512,18 @@ func (step *stackStep) request(r *StackResource, kind string) (call *customCall,
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, "The function of ServiceToken does not exist.", nil
 	}
+	if errors.Is(err, errSavedFunction) { // Trying again cannot repair it.
+		return nil, "The saved function of ServiceToken is corrupt.", nil
+	}
 	if err != nil {
 		return nil, "", err
 	}
 	var refusal ssmFailure
+	var corrupt *time.ParseError
 	if err = iamExecutionRole(step.ctx, step.tx, function.Role); errors.As(err, &refusal) {
 		return nil, "The function cannot use its execution role: " + refusal.message, nil
+	} else if errors.As(err, &corrupt) {
+		return nil, "The saved execution role of the function is corrupt.", nil
 	} else if err != nil {
 		return nil, "", err
 	}
@@ -520,7 +544,7 @@ func (step *stackStep) request(r *StackResource, kind string) (call *customCall,
 	request := cfncallback.Request{
 		Ref:  cfncallback.Ref{StackID: step.record.ID, RequestID: rand.Text(), InvocationID: rand.Text()},
 		Type: kind, LogicalID: r.LogicalID, PhysicalID: r.PhysicalID,
-		Deadline: time.Now().Add(time.Duration(custom.Timeout) * time.Second),
+		Deadline: time.Now().Add(stackStartLimit),
 	}
 	sink, err := step.s.callbacks.Issue(step.ctx, step.tx, request)
 	if errors.Is(err, cfncallback.ErrInvalid) || errors.Is(err, cfncallback.ErrCannotIssue) {
@@ -539,7 +563,7 @@ func (step *stackStep) request(r *StackResource, kind string) (call *customCall,
 		return nil, "", err
 	}
 	custom.Request = &request.Ref
-	return &customCall{stack: step.record.ID, function: function, event: event, sink: sink, request: request}, "", nil
+	return &customCall{function: function, limit: time.Duration(custom.Timeout) * time.Second, event: event, sink: sink, request: request}, "", nil
 }
 
 // retainStackCustom marks the resources whose Delete request DeleteStack should
@@ -566,12 +590,12 @@ func (s *StackStore) beginStackDelete(ctx context.Context, tx *sql.Tx, record St
 		return nil
 	}
 	step := stackStep{s: s, ctx: ctx, tx: tx, record: &record}
-	creating := false
+	var creating *cfncallback.Ref
 	for _, r := range record.Resources {
 		if r.Custom == nil || r.Custom.Request == nil || r.Custom.State != "" {
 			continue // A Delete request of a rollback goes on.
 		}
-		creating = true
+		creating = r.Custom.Request
 		// An answer that came first stays valid; a later one is refused.
 		if err := s.callbacks.Cancel(ctx, tx, *r.Custom.Request); err != nil && !errors.Is(err, cfncallback.ErrNotPending) {
 			return err
@@ -586,8 +610,8 @@ func (s *StackStore) beginStackDelete(ctx context.Context, tx *sql.Tx, record St
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	if creating {
-		s.driver.stop(record.ID)
+	if creating != nil {
+		s.driver.stop(*creating)
 	}
 	s.driver.notify()
 	return nil

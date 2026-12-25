@@ -1102,6 +1102,10 @@ func (s *StackStore) deleteCheckedContext(ctx context.Context, region, name stri
 			return err
 		}
 	}
+	// Refuse before the instance stops. The transaction below checks again.
+	if err = retainStackCustom(captured[0], retain); err != nil {
+		return err
+	}
 	if err = s.checkPolicyOwner(captured[0]); err != nil {
 		return err
 	}

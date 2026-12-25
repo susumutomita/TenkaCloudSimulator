@@ -45,7 +45,9 @@ type Ref struct {
 type Request struct {
 	Ref
 	Type, LogicalID, PhysicalID string
-	Deadline                    time.Time
+	// Deadline is the latest time to start the function, and after Start the
+	// latest time for its answer.
+	Deadline time.Time
 }
 
 // Record is private to the orchestrator. Response may contain NoEcho data and
@@ -126,6 +128,28 @@ func changed(result sql.Result, err, missing error) error {
 		return missing
 	}
 	return err
+}
+
+// Start gives a pending request its time to answer. Call it when the function
+// has its sandbox and before any of its code runs.
+func (s *Store) Start(ctx context.Context, ref Ref, limit time.Duration) error {
+	if limit <= 0 || limit > time.Hour {
+		return ErrInvalid
+	}
+	// As in accept: sample the time after the wait for the write lock.
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	now := s.now()
+	res, err := tx.ExecContext(ctx, `UPDATE aws_cfn_custom_callbacks SET deadline=?
+		WHERE stack_id=? AND request_id=? AND invocation_id=? AND state=? AND deadline>?`,
+		now.Add(limit).UnixNano(), ref.StackID, ref.RequestID, ref.InvocationID, Pending, now.UnixNano())
+	if err = changed(res, err, ErrNotPending); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // Inspect reconciles an elapsed deadline in the host's checkpoint transaction.
