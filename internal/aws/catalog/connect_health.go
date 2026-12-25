@@ -11,8 +11,8 @@ import (
 // and the subscriptions of the documentation agent. They are settings. The
 // clinical operations (medical coding, patient insights, listening sessions,
 // datasets and feedback) need models that do not exist here. They have no
-// binding, so the engine answers them with 501 before it reads their body: no
-// clinical text is parsed, stored or logged.
+// binding, so the engine answers them with 501 and never decodes their body: no
+// clinical text is stored or logged.
 // docs/aws-connect-health.md lists every choice.
 const (
 	connectHealthModel = "connecthealth"
@@ -57,10 +57,10 @@ var connectHealth = &Service{
 	},
 	Bounds: []string{
 		"Domains and subscriptions are records. No agent, web application, patient call, listening session or clinical model exists, so a subscription enables nothing and nothing is billed. The service must not be used for clinical decisions.",
-		"StartMedicalCodingJob, GetMedicalCodingJob, StartPatientInsightsJob, GetPatientInsightsJob, StartMedicalScribeListeningSession, GetMedicalScribeListeningSession, CreateDataset, GetDataset, ListDatasets, DeleteDataset and SubmitFeedback return UnknownOperationException with HTTP 501. The simulator refuses them before it reads the request body, so no clinical text is stored or logged. Send synthetic text only.",
+		"StartMedicalCodingJob, GetMedicalCodingJob, StartPatientInsightsJob, GetPatientInsightsJob, StartMedicalScribeListeningSession, GetMedicalScribeListeningSession, CreateDataset, GetDataset, ListDatasets, DeleteDataset and SubmitFeedback return UnknownOperationException with HTTP 501. The simulator does not decode their request body, so no clinical text is stored or logged. Send synthetic text only.",
 		"webAppSetupConfiguration of CreateDomain is refused with ValidationException: there is no web application, so the simulator has no idcApplicationId and no webAppUrl to report.",
 		"kmsKeyArn must name an enabled key of this account and Region in the local AWS KMS. Then encryptionContext is CUSTOMER_MANAGED_KEY, otherwise AWS_OWNED_KEY. It tells the setting only: the records are stored like all others and are not encrypted with that key.",
-		"A subscription starts ACTIVE, as the user guide says, with activatedAt equal to createdAt, a simulator choice. DeactivateSubscription makes it INACTIVE and ActivateSubscription ACTIVE again. Asking for the state that it has succeeds and changes nothing, a simulator choice. There is no free trial and no operation that deletes a subscription.",
+		"A subscription starts ACTIVE, as the user guide says, with activatedAt equal to createdAt, a simulator choice. DeactivateSubscription makes it INACTIVE and ActivateSubscription ACTIVE again. Asking for the state that it has succeeds and changes nothing, a simulator choice. There is no free trial and no operation that deletes a subscription. The console has no button for the two operations: use the SDK or the API reference.",
 		"DeleteDomain also deletes the subscriptions of the domain. It answers DELETING and the records are gone at once, so ListDomains with the status DELETING or DELETED is empty.",
 		"An account holds 10 domains in all Regions together, the quota of the user guide, and a domain 1000 subscriptions, a simulator limit. One more answers ServiceQuotaExceededException with HTTP 402. Request rates are not limited.",
 		"A denied request answers AccessDeniedException with HTTP 401, as the model says. IAM condition keys (aws:RequestTag, aws:ResourceTag, aws:TagKeys) are not evaluated. Only a domain has tags.",

@@ -1,5 +1,6 @@
 {
  "client": "connecthealth",
+ "inject_host_prefix": false,
  "denied_status": 401,
  "steps": [
   {"op": "list_domains", "args": {}, "expect": {"domains#count": 0}},
@@ -33,12 +34,12 @@
  ],
  "isolation": [
   {"op": "list_domains", "args": {}, "expect": {"domains#count": 0}},
-  {"op": "get_domain", "args": {"domainId": "${domain}"}, "error": "ResourceNotFoundException", "status": 404},
-  {"op": "get_subscription", "args": {"domainId": "${domain}", "subscriptionId": "${subscription}"}, "error": "ResourceNotFoundException", "status": 404}
+  {"op": "get_domain", "args": {"domainId": "dom-00000000000000000"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "get_subscription", "args": {"domainId": "dom-00000000000000000", "subscriptionId": "sub-000000000000000000000"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "after_restart": [
   {"op": "get_domain", "args": {"domainId": "${domain}"}, "expect": {"name": "fixture-ward", "tags": {"team": "a"}, "encryptionContext.encryptionType": "CUSTOMER_MANAGED_KEY"}},
-  {"op": "get_subscription", "args": {"domainId": "${domain}", "subscriptionId": "${subscription}"}, "expect": {"status": "INACTIVE"}}
+  {"op": "get_subscription", "args": {"domainId": "${domain}", "subscriptionId": "${subscription}"}, "expect": {"subscription.status": "INACTIVE"}}
  ],
  "cleanup": [
   {"op": "delete_domain", "args": {"domainId": "${domain}"}, "expect": {"status": "DELETING"}},

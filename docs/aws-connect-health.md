@@ -43,13 +43,15 @@ These need a clinical model, a voice stream or the data of patients. They return
 - `CreateDataset`, `GetDataset`, `ListDatasets`, `DeleteDataset`
 - `SubmitFeedback`
 
-The simulator refuses them before it reads the request body. So no note, patient detail or access token of a FHIR server is parsed, stored or logged.
+The simulator does not decode their request body, so no note, patient detail or access token of a FHIR server is stored or logged. To check a signature, it can read the body into memory and compute its digest.
 
-`CreateDomain` with `webAppSetupConfiguration` answers `ValidationException`. It would create a web application in IAM Identity Center, which does not exist here. No answer has a `webAppUrl` or a `webAppConfiguration`.
+Some of them have the official host prefix `runtime.` or `streaming.`, which cannot address the loopback endpoint. To see the 501 with boto3, turn the prefix off with `Config(inject_host_prefix=False)`. The served operations have no prefix.
+
+`CreateDomain` with `webAppSetupConfiguration` answers `ValidationException`. It would create a web application in IAM Identity Center, which does not exist here. The create form of the console shows this member too: leave it empty. No answer has a `webAppUrl` or a `webAppConfiguration`.
 
 ## Behaviour
 
-- A subscription starts `ACTIVE`. `DeactivateSubscription` makes it `INACTIVE` and `ActivateSubscription` makes it `ACTIVE` again. The API has no operation that deletes a subscription.
+- A subscription starts `ACTIVE`. `DeactivateSubscription` makes it `INACTIVE` and `ActivateSubscription` makes it `ACTIVE` again. The API has no operation that deletes a subscription. The console has no button for the two operations: use an SDK or the API reference.
 - `DeleteDomain` deletes the domain and its subscriptions.
 - An account has at most 10 domains, in all Regions together. One more answers `ServiceQuotaExceededException` with HTTP 402.
 - `kmsKeyArn` must name an enabled key of the local AWS KMS in the same account and Region. The domain then reports `CUSTOMER_MANAGED_KEY`, otherwise `AWS_OWNED_KEY`. **The records are not encrypted with that key.**
@@ -60,11 +62,11 @@ AWS does not document these, so they can differ from AWS:
 
 - A new domain is `ACTIVE` at once.
 - `activatedAt` of a new subscription equals `createdAt`.
-- `ActivateSubscription` for an active subscription, and `DeactivateSubscription` for an inactive one, succeed and change nothing.
+- `ActivateSubscription` for an active subscription, and `DeactivateSubscription` for an inactive one, succeed and change nothing. If two such requests for one subscription run at the same time, one of them can answer `ValidationException`; send it again.
 - `DeleteDomain` answers `DELETING` and the records are gone at once. `ListDomains` with the status `DELETING` or `DELETED` is empty.
 - A key that cannot be used, a tag key that starts with `aws:`, and more than 50 tags answer `ValidationException`.
 - A domain has at most 1,000 subscriptions. Request rates are not limited.
 
 ## Checks
 
-`test/e2e/catalog_fixtures/connecthealth.json` runs every served operation with boto3 1.45.8 through `test/e2e/aws_catalog_fixtures.py`: the refusals, a restart, a second team and the cleanup. `test/e2e/connect_health_text.py` sends synthetic clinical text to the refused operations and then searches the files and the output of the simulator for it. `internal/aws/catalog/connect_health_test.go` checks the states, the quota and both IAM resources.
+`test/e2e/catalog_fixtures/connecthealth.json` runs every served operation with boto3 1.45.8 through `test/e2e/aws_catalog_fixtures.py`: the refusals, a restart, a second team and the cleanup. `test/e2e/connect_health_text.py` sends synthetic clinical text to the refused operations and then searches the files and the error output of the simulator for it. The service-scripts job of a manual CI run starts both with the newer SDK. `internal/aws/catalog/connect_health_test.go` checks the states, the quota and both IAM resources.
