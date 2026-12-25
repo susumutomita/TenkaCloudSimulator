@@ -226,6 +226,48 @@ func TestTransactions(t *testing.T) {
 	b.call("POST", root+":beginTransaction", `{}`, 429, "transactions open")
 }
 
+// TestBounds goes over the limits of a document, of a reply and of the store.
+func TestBounds(t *testing.T) {
+	b := newBench(t)
+	half := `{"stringValue":"` + strings.Repeat("a", 600<<10) + `"}`
+	b.call("PATCH", root+"/c/a", `{"fields":{"a":`+half+`,"b":`+half+`}}`, 400, "The most is 1048576")
+	b.call("POST", root+":commit", `{"writes":[{"transform":{"document":"`+documents+`/c/a","fieldTransforms":[{"fieldPath":"`+strings.Repeat("a.", 19)+`a","appendMissingElements":{"values":[{"mapValue":{}}]}}]}}]}`, 400, "more than 20 levels")
+
+	b.call("PATCH", root+"/c/a", `{"fields":{"a":{"integerValue":"1"}}}`, 200)
+	db := b.store.Database()
+	set := func(query string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set("UPDATE gcp_firestore_databases SET documents=?", maxDocuments)
+	b.call("PATCH", root+"/c/b", `{}`, 429, "RESOURCE_EXHAUSTED")
+	b.call("PATCH", root+"/c/a", `{"fields":{"a":{"integerValue":"10"}}}`, 200)
+	set("UPDATE gcp_firestore_databases SET documents=1, bytes=?", maxStoredBytes)
+	b.call("PATCH", root+"/c/a", `{"fields":{"a":{"integerValue":"100"}}}`, 429, "RESOURCE_EXHAUSTED")
+	b.call("PATCH", root+"/c/a", `{"fields":{"a":{"integerValue":"1"}}}`, 200)
+	for i := range 17 {
+		set("INSERT INTO gcp_firestore_documents SELECT base, ?, ?, ?, created, updated, ? FROM gcp_firestore_documents WHERE kind=?",
+			[]byte("big"+separator+fmt.Sprint(i)), []byte("big"), []byte("big"), []byte(`{"a":{"stringValue":"`+strings.Repeat("a", 1<<20)+`"}}`), []byte("c"))
+	}
+	b.call("POST", root+":runQuery", `{"structuredQuery":{"from":[{"collectionId":"big"}]}}`, 429, "16 MiB")
+
+	// A transaction belongs to one database, not to another with its name.
+	begin := func() string {
+		return member(b.call("POST", root+":beginTransaction", `{}`, 200), "transaction")
+	}
+	b.call("POST", parent+"?databaseId=other", `{"locationId":"nam5","type":"FIRESTORE_NATIVE"}`, 200)
+	b.call("POST", parent+"other/documents:commit", `{"transaction":"`+begin()+`"}`, 400, "another database")
+	id := begin()
+	b.call("GET", root+"/c/none?transaction="+strings.ReplaceAll(id, "+", "%2B"), "", 404)
+	b.call("DELETE", parent+"(default)", "", 200)
+	b.call("POST", parent+"?databaseId=(default)", `{"locationId":"nam5","type":"FIRESTORE_NATIVE"}`, 200)
+	b.call("POST", root+":commit", `{"transaction":"`+id+`"}`, 409, "was deleted")
+	b.call("POST", parent+"?databaseId=older", `{"locationId":"nam5","type":"DATASTORE_MODE"}`, 200)
+	b.call("GET", parent+"older/documents/c/a", "", 400, "FIRESTORE_NATIVE")
+}
+
 // TestValuesHaveOneOrder checks keys against the order in the documentation.
 func TestValuesHaveOneOrder(t *testing.T) {
 	reference := `{"referenceValue":"projects/p/databases/d/documents/`
@@ -379,7 +421,11 @@ func TestQueries(t *testing.T) {
 	b.call("POST", root+":runQuery", `{"structuredQuery":{`+where(isCalifornia)+order("pop", "-__name__")+`}}`, 400, "requires an index")
 	run("", where(both("AND", isCalifornia, filter("tags", "ARRAY_CONTAINS", `{"stringValue":"socal"}`)))+order("pop"), "LA") // two indexes merged
 
+	b.call("POST", root+":runQuery", `{"structuredQuery":{`+where(both("AND", isCalifornia, filter("name", "EQUAL", california)))+order("pop")+`}}`, 400, "requires an index") // one that covers a part
+
 	for _, c := range [][2]string{
+		{where(filter("a", "EQUAL", strings.Repeat(`{"mapValue":{"fields":{"a":`, 22)+nothing+strings.Repeat(`}}}`, 22))), "levels deep"},
+		{where(both("OR", isCalifornia, filter("a", "NOT_IN", words("1")))), "NOT_IN cannot"},
 		{`"from":[{"collectionId":"cities"},{"collectionId":"a"}]`, "one collection"},
 		{where(filter("state", "NOT_IN", words(strings.Split("a b c d e f g h i j k", " ")...))), "at most 10"},
 		{where(filter("state", "IN", words(strings.Split(strings.Repeat("a", 31), "")...))), ""}, // one value

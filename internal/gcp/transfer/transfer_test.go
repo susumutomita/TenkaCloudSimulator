@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/http/httptest"
@@ -203,6 +204,12 @@ func TestInterruptions(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	// A pause during the work stops it at the next object.
+	b.call("POST", o+":pause", "{}", 200)
+	if err := b.engine.step(t.Context(), running.seq, "1b", func(*sql.Tx, *progress) error { return nil }); !errors.Is(err, errStopped) {
+		t.Error(err)
+	}
+	b.call("POST", o+":resume", "{}", 200)
 	b.start()
 	b.work()
 	b.has("into", "a=1 b=2 c=3")

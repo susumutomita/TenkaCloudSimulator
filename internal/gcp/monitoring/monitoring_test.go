@@ -90,6 +90,8 @@ func (b *bench) get(filter string, code int, part string, more ...string) string
 	return b.call("GET", root+"timeSeries?"+q.Encode(), "", code, part)
 }
 
+var member = regexp.MustCompile(`"nextPageToken":"([^"]+)"`)
+
 // TestTimeSeries follows a metric from its first points to its end.
 func TestTimeSeries(t *testing.T) {
 	b := newBench(t)
@@ -109,6 +111,10 @@ func TestTimeSeries(t *testing.T) {
 		series(orders, `"shop":"a"`, "07:30:00", `"int64Value":1,"doubleValue":1`, ""):                                                              "exactly one",
 		series(orders, `"shop":"a"`, "07:30:00", `"int64Value":1`, `,"startTime":"2027-01-15T07:00:00Z"`):                                           "GAUGE",
 		series(orders, `"shop":"a"`, "08:30:00", `"int64Value":1`, ""):                                                                              "5 minutes",
+		strings.Replace(series(orders, "", "07:30:00", `"int64Value":1`, ""), "01-15", "01-13", 1):                                                  "25 hours",
+		`{"valueType":"DOUBLE",` + series(orders, "", "07:30:00", `"int64Value":1`, "")[1:]:                                                         "The valueType is",
+		`{"metricKind":"CUMULATIVE",` + series(orders+"/total", "", "07:30:00", `"int64Value":1`, "")[1:]:                                           "start time before its end time",
+		series(orders+"/twice", "", "07:30:00", `"int64Value":1`, "") + "," + series(orders+"/twice", "", "07:40:00", `"int64Value":1`, ""):         "only one point",
 		series(orders, `"city":"a"`, "07:30:00", `"int64Value":1`, ""):                                                                              "no label",
 		series(orders, `"open":"maybe"`, "07:30:00", `"int64Value":1`, ""):                                                                          "BOOL",
 		strings.Replace(series(orders, "", "07:30:00", `"int64Value":1`, ""), "global", "generic_node", 1):                                          "all labels",
@@ -155,6 +161,10 @@ func TestTimeSeries(t *testing.T) {
 		b.get(filter, 400, reason)
 	}
 	b.get(`metric.type = "custom.googleapis.com/none"`, 404, "NOT_FOUND")
+	b.get(`metric.type = "`+orders+`"`, 400, "before interval.endTime", "interval.startTime=2027-01-15T08:00:00Z")
+	b.get(`metric.type = "`+orders+`"`, 400, "20000 alignment periods", "interval.startTime=2027-01-01T00:00:00Z", "aggregation.alignmentPeriod=60s", "aggregation.perSeriesAligner=ALIGN_MEAN")
+	other := member.FindStringSubmatch(b.get(`metric.type = "`+orders+`"`, 200, "", "pageSize=1"))[1]
+	b.get(`metric.type = "`+orders+`" metric.labels.shop = "a"`, 400, "page token", "pageSize=1", "pageToken="+other)
 	b.call("GET", root+"metricDescriptors?filter="+url.QueryEscape(`metric.type = starts_with("custom.googleapis.com/shop")`)+"&activeOnly=true", "", 200, orders)
 	b.call("GET", root+"monitoredResourceDescriptors?filter="+url.QueryEscape(`resource.label:node_id`), "", 200, `{"resourceDescriptors":[{"name":"projects/local-project/monitoredResourceDescriptors/generic_node"`)
 	b.call("GET", root+"monitoredResourceDescriptors/gce_instance", "", 200, `{"key":"project_id"},{"key":"instance_id"},{"key":"zone"}`)
@@ -179,6 +189,7 @@ func TestTimeSeries(t *testing.T) {
 func TestAggregation(t *testing.T) {
 	b := newBench(t)
 	const gauge, counter, flag, spread = "custom.googleapis.com/gauge", "custom.googleapis.com/counter", "custom.googleapis.com/flag", "custom.googleapis.com/spread"
+	const fallen = "custom.googleapis.com/fallen"
 	kind := func(kind, series string) string { return `{"metricKind":"` + kind + `",` + series[1:] }
 	since := func(clock string) string { return `,"startTime":"2027-01-15T` + clock + `Z"` }
 	buckets := func(counts, count string) string {
@@ -190,6 +201,9 @@ func TestAggregation(t *testing.T) {
 	b.write(kind("CUMULATIVE", series(counter, "", "06:40:00", `"int64Value":10`, since("06:00:00"))))
 	b.write(kind("CUMULATIVE", series(counter, "", "07:20:00", `"int64Value":50`, since("06:00:00"))))
 	b.write(kind("CUMULATIVE", series(counter, "", "07:40:00", `"int64Value":30`, since("07:30:00"))))
+	b.call("POST", root+"timeSeries", `{"timeSeries":[`+kind("CUMULATIVE", series(counter, "", "07:50:00", `"int64Value":1`, since("07:35:00")))+`]}`, 400, "start time of a cumulative point")
+	b.write(kind("CUMULATIVE", series(fallen, "", "07:10:00", `"int64Value":10`, since("07:00:00"))))
+	b.write(kind("CUMULATIVE", series(fallen, "", "07:20:00", `"int64Value":4`, since("07:00:00"))))
 	b.write(series(flag, "", "07:10:00", `"boolValue":true`, ""))
 	b.write(series(flag, "", "07:20:00", `"boolValue":false`, ""))
 	b.write(series(spread, `"n":"1"`, "07:10:00", buckets("0,2,2", "4"), ""), series(spread, `"n":"2"`, "07:20:00", buckets("0,0,4", "4"), ""))
@@ -208,6 +222,7 @@ func TestAggregation(t *testing.T) {
 		// 30 of 40 are after 07:00, all before 07:30, and 30 since it started again.
 		{counter, "ALIGN_DELTA", "07:30 int64 20, 08:00 int64 30"},
 		{counter, "ALIGN_RATE", "07:30 double 0.016666666666666666, 08:00 double 0.05"},
+		{fallen, "ALIGN_DELTA", "07:30 int64 14"}, // less than before: it started again
 		{flag, "ALIGN_FRACTION_TRUE", "07:30 double 0.5"},
 		{flag, "ALIGN_COUNT_FALSE", "07:30 int64 1"},
 		{flag, "ALIGN_NEXT_OLDER REDUCE_COUNT_TRUE", "07:30 int64 0"},
@@ -240,7 +255,7 @@ func TestAggregation(t *testing.T) {
 	b.get(`metric.type="`+counter+`"`, 200, `"metricKind":"DELTA","valueType":"INT64","points":[{"interval":{"startTime":"2027-01-15T07:30:00Z","endTime":"2027-01-15T08:00:00Z"}`, "aggregation.alignmentPeriod=1800s", "aggregation.perSeriesAligner=ALIGN_DELTA")
 	for _, test := range [][]string{
 		{gauge, "ALIGN_RATE", "60s", "cannot be used"}, {counter, "ALIGN_MEAN", "60s", "cannot be used"}, {gauge, "ALIGN_PERCENT_CHANGE", "60s", "does not compute"}, {gauge, "ALIGN_MEAN", "59s", "60 seconds"},
-		{gauge, "ALIGN_MEAN", "", "alignmentPeriod"}, {gauge, "ALIGN_NONE", "60s", "perSeriesAligner"}, {gauge, "ALIGN_BEST", "60s", "one of"},
+		{flag, "ALIGN_NEXT_OLDER", "60s", "which the aligner gives"}, {gauge, "ALIGN_MEAN", "", "alignmentPeriod"}, {gauge, "ALIGN_NONE", "60s", "perSeriesAligner"}, {gauge, "ALIGN_BEST", "60s", "one of"},
 	} {
 		b.get(`metric.type="`+test[0]+`"`, 400, test[3], "aggregation.perSeriesAligner="+test[1], "aggregation.alignmentPeriod="+test[2], "aggregation.crossSeriesReducer=REDUCE_SUM")
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"math"
 	"net/http/httptest"
 	"path/filepath"
@@ -125,6 +126,13 @@ func TestEntries(t *testing.T) {
 		}
 	}
 	b.call("POST", list, `{"resourceNames":["`+project+`"],"pageToken":"AAAA"}`, 400, "page token")
+	token := regexp.MustCompile(`"nextPageToken":"([^"]+)"`).FindStringSubmatch(b.call("POST", list, `{"resourceNames":["`+project+`"],"pageSize":1}`, 200, ""))[1]
+	b.call("POST", list, `{"resourceNames":["`+project+`"],"filter":"a","pageToken":"`+token+`"}`, 400, "page token")
+	b.call("DELETE", "/logging/v2/"+project+"/logs/errors.example%2Freported", "", 400, "Another service")
+	var stored int // without the duplicate and the one that is too old
+	if err := b.store.Database().QueryRow("SELECT count(*) FROM gcp_log_entries").Scan(&stored); err != nil || stored != 2 {
+		t.Error(stored, err)
+	}
 
 	// Without partialSuccess one bad entry stops all, and dryRun stores none.
 	bad := `"logName":"` + project + `/logs/x","resource":{"type":"global"},"entries":[{"insertId":"good"},{"logName":"projects/other/logs/x"}]}`
@@ -139,7 +147,12 @@ func TestEntries(t *testing.T) {
 	if found := b.ids(`log_id("x")`, ""); found != "good" {
 		t.Error(found)
 	}
+	labels := []string{}
+	for i := range maxLabels + 1 {
+		labels = append(labels, fmt.Sprintf(`"%d":""`, i))
+	}
 	for body, reason := range map[string]string{
+		`{"logName":"` + project + `/logs/x","resource":{"type":"global"},"entries":[{"labels":{` + strings.Join(labels, ",") + `}}]}`: "64 labels",
 		`{"entries":[]}`: "at least one", `{"entries":[{"resource":{"type":"global"}}]}`: "logName", `{"entries":[{"logName":"` + project + `/logs/x"}]}`: "resource",
 		`{"entries":[{"logName":"` + project + `/logs/a b","resource":{"type":"global"}}]}`:                                                     "URL-encoded",
 		`{"entries":[{"logName":"` + project + `/logs/x","resource":{"type":"global"},"textPayload":"a","jsonPayload":{}}]}`:                    "only one",
@@ -179,7 +192,7 @@ func TestFilters(t *testing.T) {
 		// NOT binds more than OR, and OR more than AND.
 		`insertId=a OR insertId=b AND severity=INFO`: "b", `NOT insertId=a OR insertId=a`: "a b c", `insertId=(a OR c) insertId!=a`: "c", `(insertId=a) OR (insertId=b severity=ERROR)`: "a",
 		`severity>=ERROR`: "a", `severity<info`: "c", `severity=200`: "b", `SEVERITY:*`: "a b", `severity>=LOUD`: "",
-		`timestamp>="2027-01-15T02:00:00Z" timestamp<"2027-01-15T03:00:00Z"`: "b", `timestamp>"2027-01-15T10:00:00+09:00"`: "b c", `timestamp<"2027-01-15"`: "",
+		`timestamp>="2027-01-15T02:00:00Z" timestamp<"2027-01-15T03:00:00Z"`: "b", `timestamp>"2027-01-15T10:00:00+09:00"`: "b c", `timestamp<"2027-01-15"`: "", `timestamp<"2027-01-15T02:00:01Z"`: "a b",
 		`textPayload="disk full on host-1"`: "a", `textPayload:FULL`: "a", `textPayload=""`: "b c", `textPayload=~"disk"`: "", `textPayload=~"^Disk .*\d$"`: "a", `textPayload!~"Disk"`: "b c",
 		`labels."k8s.io/app"=WEB`: "a", `labels.other!=x`: "", `NOT labels.other=x`: "a b c", `labels:*`: "a", `resource.labels.zone=z1`: "b", `resource.labels.project_id=local-project`: "a b c",
 		`httpRequest.latency>2.5s`: "a", `httpRequest.status>=400`: "a", `httpRequest.status<400`: "b c", `httpRequest:*`: "a", `httprequest.remoteip=""`: "a b c",
