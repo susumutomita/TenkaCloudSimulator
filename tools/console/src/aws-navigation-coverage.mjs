@@ -76,6 +76,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('connect', 'Amazon Connect', 'business-applications', model('connect', 'ListInstances')),
   product('ses', 'Amazon SES', 'business-applications', model('sesv2', 'ListEmailIdentities')),
   product('chime-sdk', 'Amazon Chime SDK', 'business-applications', model('chime-sdk-meetings', 'GetMeeting', 'catalog-panel'), model('chime-sdk-messaging', 'ListChannels', 'catalog-panel')),
+  product('wickr', 'AWS Wickr', 'business-applications', model('wickr', 'ListNetworks')),
   product('end-user-messaging-social', 'AWS End User Messaging Social', 'business-applications', model('socialmessaging', 'ListLinkedWhatsAppBusinessAccounts', 'catalog-panel')),
 
   product('budgets', 'AWS Budgets', 'cloud-financial-management', model('budgets', 'DescribeBudgets')),

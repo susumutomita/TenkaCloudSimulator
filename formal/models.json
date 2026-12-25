@@ -6548,6 +6548,7 @@
         "internal/aws/catalog/models/verifiedpermissions.json",
         "internal/aws/catalog/models/vpc-lattice.json",
         "internal/aws/catalog/models/wellarchitected.json",
+        "internal/aws/catalog/models/wickr.json",
         "internal/aws/catalog/models/workmail.json",
         "internal/aws/catalog/models/workspaces-thin-client.json",
         "internal/aws/catalog/models/workspaces-web.json",
@@ -6829,7 +6830,12 @@
         "internal/workload/python/server.go",
         "internal/aws/container_logs.go",
         "internal/aws/container_logs_test.go",
-        "internal/aws/catalog/container_programs.go"
+        "internal/aws/catalog/container_programs.go",
+        "internal/aws/catalog/wickr.go",
+        "internal/aws/catalog/wickr_directory.go",
+        "internal/aws/catalog/wickr_settings.go",
+        "internal/aws/catalog/wickr_test.go",
+        "test/e2e/wickr_networks.py"
       ],
       "mutants": [
         {

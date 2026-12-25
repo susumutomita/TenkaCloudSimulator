@@ -51,6 +51,7 @@ SPECIAL = {
     'sns_console_subscriptions': LOOPBACK,
     'ssm_documents_sdk': 'a running simulator; ssm_documents.py starts it with one',
     'wafv2_original_http': 'the folder of another repository in CHALLENGE_ROOT',
+    'wickr_networks': 'a newer botocore than the pinned one',
 }
 # Without these a script leaves its console or its SDK out.
 OPTIONS = {'gcp_error_reporting': ['--browser'], 'support_console': ['--sdk']}
