@@ -829,6 +829,686 @@
    },
    "error": "InUseNatGatewayCannotBeDeleted",
    "status": 409
+  },
+  {
+   "call": "ddos_protection_plans.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "ddos_protection_plan_name": "fixture-plan",
+    "parameters": {
+     "location": "eastus"
+    }
+   },
+   "save": {
+    "plan": "id"
+   },
+   "expect": {
+    "provisioning_state": "Succeeded"
+   }
+  },
+  {
+   "call": "ddos_protection_plans.update_tags",
+   "args": {
+    "resource_group_name": "${rg}",
+    "ddos_protection_plan_name": "fixture-plan",
+    "parameters": {
+     "tags": {
+      "team": "a"
+     }
+    }
+   },
+   "expect": {
+    "tags.team": "a"
+   }
+  },
+  {
+   "call": "public_ip_addresses.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "public_ip_address_name": "fixture-agw-ip",
+    "parameters": {
+     "location": "eastus",
+     "sku": {
+      "name": "Standard"
+     },
+     "properties": {
+      "publicIPAllocationMethod": "Static",
+      "ddosSettings": {
+       "protectionMode": "Enabled",
+       "ddosProtectionPlan": {
+        "id": "${plan}"
+       }
+      }
+     }
+    }
+   },
+   "save": {
+    "agwip": "id"
+   },
+   "expect": {
+    "ddos_settings.ddos_protection_plan.id": "${plan}"
+   }
+  },
+  {
+   "call": "ddos_protection_plans.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "ddos_protection_plan_name": "fixture-plan"
+   },
+   "expect": {
+    "public_ip_addresses[0].id": "${agwip}"
+   }
+  },
+  {
+   "call": "ddos_protection_plans.list",
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "ddos_protection_plans.list_by_resource_group",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "ddos_protection_plans.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "ddos_protection_plan_name": "fixture-plan"
+   },
+   "error": "InUseDdosProtectionPlanCannotBeDeleted",
+   "status": 409
+  },
+  {
+   "call": "subnets.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_name": "fixture-vnet",
+    "subnet_name": "agw",
+    "subnet_parameters": {
+     "properties": {
+      "addressPrefix": "10.10.3.0/24"
+     }
+    }
+   },
+   "save": {
+    "agwsubnet": "id"
+   }
+  },
+  {
+   "call": "web_application_firewall_policies.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "policy_name": "fixture-waf",
+    "parameters": {
+     "location": "eastus",
+     "properties": {
+      "managedRules": {
+       "managedRuleSets": [
+        {
+         "ruleSetType": "OWASP",
+         "ruleSetVersion": "3.2"
+        }
+       ]
+      },
+      "customRules": [
+       {
+        "name": "office",
+        "priority": 1,
+        "ruleType": "MatchRule",
+        "action": "Block",
+        "matchConditions": [
+         {
+          "operator": "IPMatch",
+          "matchVariables": [
+           {
+            "variableName": "RemoteAddr"
+           }
+          ],
+          "matchValues": [
+           "192.0.2.0/24"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "save": {
+    "waf": "id"
+   },
+   "expect": {
+    "custom_rules[0].name": "office"
+   }
+  },
+  {
+   "call": "application_gateways.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "application_gateway_name": "fixture-agw",
+    "parameters": {
+     "location": "eastus",
+     "properties": {
+      "sku": {
+       "name": "WAF_v2",
+       "tier": "WAF_v2",
+       "capacity": 1
+      },
+      "firewallPolicy": {
+       "id": "${waf}"
+      },
+      "gatewayIPConfigurations": [
+       {
+        "name": "place",
+        "properties": {
+         "subnet": {
+          "id": "${agwsubnet}"
+         }
+        }
+       }
+      ],
+      "frontendIPConfigurations": [
+       {
+        "name": "front",
+        "properties": {
+         "publicIPAddress": {
+          "id": "${agwip}"
+         }
+        }
+       }
+      ],
+      "frontendPorts": [
+       {
+        "name": "http",
+        "properties": {
+         "port": 80
+        }
+       }
+      ],
+      "backendAddressPools": [
+       {
+        "name": "web",
+        "properties": {
+         "backendAddresses": [
+          {
+           "ipAddress": "10.10.1.4"
+          }
+         ]
+        }
+       }
+      ],
+      "backendHttpSettingsCollection": [
+       {
+        "name": "plain",
+        "properties": {
+         "port": 80,
+         "protocol": "Http",
+         "requestTimeout": 20
+        }
+       }
+      ],
+      "httpListeners": [
+       {
+        "name": "http",
+        "properties": {
+         "protocol": "Http",
+         "frontendIPConfiguration": {
+          "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/${rg}/providers/Microsoft.Network/applicationGateways/fixture-agw/frontendIPConfigurations/front"
+         },
+         "frontendPort": {
+          "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/${rg}/providers/Microsoft.Network/applicationGateways/fixture-agw/frontendPorts/http"
+         }
+        }
+       }
+      ],
+      "urlPathMaps": [
+       {
+        "name": "paths",
+        "properties": {
+         "defaultBackendAddressPool": {
+          "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/${rg}/providers/Microsoft.Network/applicationGateways/fixture-agw/backendAddressPools/web"
+         },
+         "defaultBackendHttpSettings": {
+          "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/${rg}/providers/Microsoft.Network/applicationGateways/fixture-agw/backendHttpSettingsCollection/plain"
+         },
+         "pathRules": [
+          {
+           "name": "images",
+           "properties": {
+            "paths": [
+             "/images/*"
+            ],
+            "backendAddressPool": {
+             "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/${rg}/providers/Microsoft.Network/applicationGateways/fixture-agw/backendAddressPools/web"
+            },
+            "backendHttpSettings": {
+             "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/${rg}/providers/Microsoft.Network/applicationGateways/fixture-agw/backendHttpSettingsCollection/plain"
+            }
+           }
+          }
+         ]
+        }
+       }
+      ],
+      "requestRoutingRules": [
+       {
+        "name": "http",
+        "properties": {
+         "ruleType": "PathBasedRouting",
+         "priority": 10,
+         "httpListener": {
+          "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/${rg}/providers/Microsoft.Network/applicationGateways/fixture-agw/httpListeners/http"
+         },
+         "urlPathMap": {
+          "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/${rg}/providers/Microsoft.Network/applicationGateways/fixture-agw/urlPathMaps/paths"
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "expect": {
+    "provisioning_state": "Succeeded",
+    "url_path_maps[0].path_rules[0].id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/${rg}/providers/Microsoft.Network/applicationGateways/fixture-agw/urlPathMaps/paths/pathRules/images",
+    "operational_state": null
+   }
+  },
+  {
+   "call": "application_gateways.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "application_gateway_name": "fixture-agw"
+   },
+   "expect": {
+    "http_listeners[0].protocol": "Http"
+   }
+  },
+  {
+   "call": "application_gateways.update_tags",
+   "args": {
+    "resource_group_name": "${rg}",
+    "application_gateway_name": "fixture-agw",
+    "parameters": {
+     "tags": {
+      "team": "a"
+     }
+    }
+   },
+   "expect": {
+    "tags.team": "a"
+   }
+  },
+  {
+   "call": "application_gateways.list",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "application_gateways.list_all",
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "application_gateways.begin_start",
+   "args": {
+    "resource_group_name": "${rg}",
+    "application_gateway_name": "fixture-agw"
+   },
+   "error": "NotImplemented",
+   "status": 501
+  },
+  {
+   "call": "web_application_firewall_policies.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "policy_name": "fixture-waf"
+   },
+   "expect": {
+    "application_gateways[0].id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/${rg}/providers/Microsoft.Network/applicationGateways/fixture-agw"
+   }
+  },
+  {
+   "call": "web_application_firewall_policies.list",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "web_application_firewall_policies.list_all",
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "web_application_firewall_policies.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "policy_name": "fixture-waf"
+   },
+   "error": "InUseFirewallPolicyCannotBeDeleted",
+   "status": 409
+  },
+  {
+   "call": "ip_groups.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "ip_groups_name": "fixture-office",
+    "parameters": {
+     "location": "eastus",
+     "properties": {
+      "ipAddresses": [
+       "10.1.0.0/24",
+       "10.2.0.1-10.2.0.9"
+      ]
+     }
+    }
+   },
+   "save": {
+    "office": "id"
+   }
+  },
+  {
+   "call": "ip_groups.update_groups",
+   "args": {
+    "resource_group_name": "${rg}",
+    "ip_groups_name": "fixture-office",
+    "parameters": {
+     "tags": {
+      "team": "a"
+     }
+    }
+   },
+   "expect": {
+    "tags.team": "a"
+   }
+  },
+  {
+   "call": "ip_groups.list",
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "ip_groups.list_by_resource_group",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "firewall_policies.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "firewall_policy_name": "fixture-policy",
+    "parameters": {
+     "location": "eastus",
+     "properties": {
+      "threatIntelMode": "Alert"
+     }
+    }
+   },
+   "save": {
+    "policy": "id"
+   },
+   "expect": {
+    "sku.tier": "Standard"
+   }
+  },
+  {
+   "call": "firewall_policies.update_tags",
+   "args": {
+    "resource_group_name": "${rg}",
+    "firewall_policy_name": "fixture-policy",
+    "parameters": {
+     "tags": {
+      "team": "a"
+     }
+    }
+   },
+   "expect": {
+    "tags.team": "a"
+   }
+  },
+  {
+   "call": "firewall_policies.list",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "firewall_policies.list_all",
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "firewall_policy_rule_collection_groups.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "firewall_policy_name": "fixture-policy",
+    "rule_collection_group_name": "main",
+    "parameters": {
+     "properties": {
+      "priority": 200,
+      "ruleCollections": [
+       {
+        "ruleCollectionType": "FirewallPolicyFilterRuleCollection",
+        "name": "net",
+        "priority": 100,
+        "action": {
+         "type": "Allow"
+        },
+        "rules": [
+         {
+          "ruleType": "NetworkRule",
+          "name": "dns",
+          "ipProtocols": [
+           "UDP"
+          ],
+          "sourceIpGroups": [
+           "${office}"
+          ],
+          "destinationAddresses": [
+           "10.0.0.0/8"
+          ],
+          "destinationPorts": [
+           "53"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "expect": {
+    "rule_collections[0].name": "net"
+   }
+  },
+  {
+   "call": "firewall_policy_rule_collection_groups.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "firewall_policy_name": "fixture-policy",
+    "rule_collection_group_name": "main"
+   },
+   "expect": {
+    "rule_collections[0].rules[0].name": "dns"
+   }
+  },
+  {
+   "call": "firewall_policy_rule_collection_groups.list",
+   "args": {
+    "resource_group_name": "${rg}",
+    "firewall_policy_name": "fixture-policy"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "ip_groups.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "ip_groups_name": "fixture-office"
+   },
+   "expect": {
+    "firewall_policies[0].id": "${policy}"
+   }
+  },
+  {
+   "call": "ip_groups.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "ip_groups_name": "fixture-office"
+   },
+   "error": "InUseIpGroupCannotBeDeleted",
+   "status": 409
+  },
+  {
+   "call": "subnets.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_name": "fixture-vnet",
+    "subnet_name": "AzureFirewallSubnet",
+    "subnet_parameters": {
+     "properties": {
+      "addressPrefix": "10.10.4.0/26"
+     }
+    }
+   },
+   "save": {
+    "fwsubnet": "id"
+   }
+  },
+  {
+   "call": "public_ip_addresses.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "public_ip_address_name": "fixture-fw-ip",
+    "parameters": {
+     "location": "eastus",
+     "sku": {
+      "name": "Standard"
+     },
+     "properties": {
+      "publicIPAllocationMethod": "Static"
+     }
+    }
+   },
+   "save": {
+    "fwip": "id"
+   }
+  },
+  {
+   "call": "azure_firewalls.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "azure_firewall_name": "fixture-fw",
+    "parameters": {
+     "location": "eastus",
+     "properties": {
+      "firewallPolicy": {
+       "id": "${policy}"
+      },
+      "ipConfigurations": [
+       {
+        "name": "main",
+        "properties": {
+         "subnet": {
+          "id": "${fwsubnet}"
+         },
+         "publicIPAddress": {
+          "id": "${fwip}"
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "expect": {
+    "sku.name": "AZFW_VNet",
+    "ip_configurations[0].private_ip_address": null
+   }
+  },
+  {
+   "call": "azure_firewalls.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "azure_firewall_name": "fixture-fw"
+   },
+   "expect": {
+    "firewall_policy.id": "${policy}"
+   }
+  },
+  {
+   "call": "azure_firewalls.begin_update_tags",
+   "args": {
+    "resource_group_name": "${rg}",
+    "azure_firewall_name": "fixture-fw",
+    "parameters": {
+     "tags": {
+      "team": "a"
+     }
+    }
+   },
+   "expect": {
+    "tags.team": "a"
+   }
+  },
+  {
+   "call": "azure_firewalls.list",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "azure_firewalls.list_all",
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "firewall_policies.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "firewall_policy_name": "fixture-policy"
+   },
+   "expect": {
+    "firewalls[0].id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/${rg}/providers/Microsoft.Network/azureFirewalls/fixture-fw"
+   }
+  },
+  {
+   "call": "firewall_policies.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "firewall_policy_name": "fixture-policy"
+   },
+   "error": "InUseFirewallPolicyCannotBeDeleted",
+   "status": 409
   }
  ],
  "probe": {
@@ -869,6 +1549,30 @@
    "expect": {
     "#count": 0
    }
+  },
+  {
+   "call": "application_gateways.list_all",
+   "expect": {
+    "#count": 0
+   }
+  },
+  {
+   "call": "azure_firewalls.list_all",
+   "expect": {
+    "#count": 0
+   }
+  },
+  {
+   "call": "firewall_policies.list_all",
+   "expect": {
+    "#count": 0
+   }
+  },
+  {
+   "call": "ddos_protection_plans.list",
+   "expect": {
+    "#count": 0
+   }
   }
  ],
  "after_restart": [
@@ -893,9 +1597,94 @@
    "expect": {
     "frontend_port": 2222
    }
+  },
+  {
+   "call": "firewall_policy_rule_collection_groups.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "firewall_policy_name": "fixture-policy",
+    "rule_collection_group_name": "main"
+   },
+   "expect": {
+    "priority": 200
+   }
+  },
+  {
+   "call": "application_gateways.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "application_gateway_name": "fixture-agw"
+   },
+   "expect": {
+    "sku.name": "WAF_v2"
+   }
   }
  ],
  "cleanup": [
+  {
+   "call": "application_gateways.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "application_gateway_name": "fixture-agw"
+   }
+  },
+  {
+   "call": "web_application_firewall_policies.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "policy_name": "fixture-waf"
+   }
+  },
+  {
+   "call": "azure_firewalls.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "azure_firewall_name": "fixture-fw"
+   }
+  },
+  {
+   "call": "firewall_policy_rule_collection_groups.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "firewall_policy_name": "fixture-policy",
+    "rule_collection_group_name": "main"
+   }
+  },
+  {
+   "call": "firewall_policies.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "firewall_policy_name": "fixture-policy"
+   }
+  },
+  {
+   "call": "ip_groups.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "ip_groups_name": "fixture-office"
+   }
+  },
+  {
+   "call": "public_ip_addresses.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "public_ip_address_name": "fixture-agw-ip"
+   }
+  },
+  {
+   "call": "public_ip_addresses.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "public_ip_address_name": "fixture-fw-ip"
+   }
+  },
+  {
+   "call": "ddos_protection_plans.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "ddos_protection_plan_name": "fixture-plan"
+   }
+  },
   {
    "call": "inbound_nat_rules.begin_delete",
    "args": {

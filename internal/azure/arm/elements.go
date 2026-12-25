@@ -128,32 +128,46 @@ func (c *Change) parts() *parts { return &parts{c, map[string]map[string]any{}} 
 // valid name, and gets its ID, ETag and state. The members in users are lists
 // of the elements that refer to it, which link fills in again.
 func (p *parts) add(member string, users ...string) ([]map[string]any, error) {
-	list := objects(p.c.Document, []string{"properties", member, "[]"})
+	return p.below(p.c.Document, member, member, users...)
+}
+
+// below names the elements of an array in the properties of the document or of
+// one of its elements. segment is the name of the collection in their IDs.
+func (p *parts) below(owner map[string]any, member, segment string, users ...string) ([]map[string]any, error) {
+	list := objects(owner, []string{"properties", member, "[]"})
 	if len(list) > maxElements {
 		return nil, fail(409, "QuotaExceeded", "The simulator allows at most %d elements in '%s'.", maxElements, member)
 	}
 	for _, item := range list {
-		name := text(item, "name")
-		if len(name) > 80 || !networkName.MatchString(name) {
-			return nil, fail(400, "InvalidRequestFormat", "Each element of '%s' needs a valid name of at most 80 characters.", member)
+		if err := p.named(owner, item, segment); err != nil {
+			return nil, err
 		}
-		id := p.c.Document["id"].(string) + "/" + member + "/" + name
-		if p.byID[strings.ToLower(id)] != nil {
-			return nil, fail(400, "InvalidRequestFormat", "The name '%s' is used twice in '%s'.", name, member)
-		}
-		p.byID[strings.ToLower(id)] = item
-		item["id"], item["etag"], item["type"] = id, p.c.Document["etag"], text(p.c.Document, "type")+"/"+member
-		properties, _ := item["properties"].(map[string]any)
-		if properties == nil {
-			properties = map[string]any{}
-			item["properties"] = properties
-		}
-		properties["provisioningState"] = "Succeeded"
 		for _, user := range users {
-			delete(properties, user)
+			delete(item["properties"].(map[string]any), user)
 		}
 	}
 	return list, nil
+}
+
+// named gives one element its ID, ETag and state.
+func (p *parts) named(owner, item map[string]any, segment string) error {
+	name := text(item, "name")
+	if len(name) > 80 || !networkName.MatchString(name) {
+		return fail(400, "InvalidRequestFormat", "Each element of '%s' needs a valid name of at most 80 characters.", segment)
+	}
+	id := owner["id"].(string) + "/" + segment + "/" + name
+	if p.byID[strings.ToLower(id)] != nil {
+		return fail(400, "InvalidRequestFormat", "The name '%s' is used twice in '%s'.", name, segment)
+	}
+	p.byID[strings.ToLower(id)] = item
+	item["id"], item["etag"], item["type"] = id, p.c.Document["etag"], text(owner, "type")+"/"+segment
+	properties, _ := item["properties"].(map[string]any)
+	if properties == nil {
+		properties = map[string]any{}
+		item["properties"] = properties
+	}
+	properties["provisioningState"] = "Succeeded"
+	return nil
 }
 
 // target returns the element of a collection that a member of the properties

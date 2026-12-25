@@ -113,16 +113,53 @@ func networkOf(subnet string) string {
 	return subnet
 }
 
-// privateAddress checks the subnet of an IP configuration, and a static
-// address in it. A dynamic address stays absent, because none is allocated.
-func (c *Change) privateAddress(config map[string]any) error {
-	id := text(config, "properties.subnet.id")
-	network, err := c.Resource(networkOf(id))
+// near requires the virtual network of a subnet to be in the location of the
+// resource.
+func (c *Change) near(subnet string) error {
+	network, err := c.Resource(networkOf(subnet))
 	if err != nil {
 		return err
 	}
 	if location := text(c.Document, "location"); location != "" && network["location"] != location {
-		return unsuitable("The virtual network of the subnet '%s' must be in the location '%s'.", id, location)
+		return unsuitable("The virtual network of the subnet '%s' must be in the location '%s'.", subnet, location)
+	}
+	return nil
+}
+
+// serviceSubnet checks a subnet that a service needs for itself: it has a
+// fixed name and at most the given prefix length.
+func (c *Change) serviceSubnet(id, name string, bits int) error {
+	if !strings.EqualFold(lastSegment(id), name) {
+		return unsuitable("The subnet '%s' must have the name %s.", id, name)
+	}
+	if err := c.near(id); err != nil {
+		return err
+	}
+	subnet, err := c.Resource(id)
+	if err != nil {
+		return err
+	}
+	list, err := subnetPrefixes(subnet)
+	if err != nil {
+		return err
+	}
+	for _, prefix := range list {
+		if prefix.Addr().Is4() && prefix.Bits() > bits {
+			return unsuitable("The subnet %s must be a /%d or larger.", name, bits)
+		}
+	}
+	return nil
+}
+
+// privateAddress checks the subnet of an IP configuration, and a static
+// address in it. A dynamic address stays absent, because none is allocated.
+func (c *Change) privateAddress(config map[string]any) error {
+	id := text(config, "properties.subnet.id")
+	if equalsAny(lastSegment(id), "GatewaySubnet", "AzureBastionSubnet", "AzureFirewallSubnet", "AzureFirewallManagementSubnet") {
+		return unsuitable("The subnet '%s' can only be used by the service that it is named after.", id)
+	}
+	if err := c.near(id); err != nil {
+		return err
 	}
 	if text(config, "properties.privateIPAllocationMethod") == "" {
 		assign(config, "properties.privateIPAllocationMethod", "Dynamic")

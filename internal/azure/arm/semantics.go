@@ -328,6 +328,11 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 		change.Referrers = func(id, resourceType string) ([]map[string]any, error) {
 			return referrers(tx, strings.ToLower(id), strings.ToLower(resourceType), q.key())
 		}
+		change.Used = func() (bool, error) {
+			var count int
+			err := tx.QueryRow("SELECT count(*) FROM azure_arm_references WHERE target=? AND source<>? AND in_use<>''", q.key(), q.key()).Scan(&count)
+			return count > 0, err
+		}
 		siblings, err := rows(tx, "parent=? AND type=? AND key<>? ORDER BY seq", parentKey, t.key, q.key())
 		if err != nil {
 			return 0, nil, err
@@ -694,6 +699,7 @@ func (q *request) parseID(id string) (string, string, bool) {
 // inside tx.
 func (q *request) references(tx *sql.Tx, document map[string]any) ([]target, error) {
 	var out []target
+	used := map[string]bool{} // exclusive targets
 	for _, ref := range q.rt().spec.Refs {
 		if ref.Bare {
 			for _, holder := range objects(document, splitRef(strings.TrimSuffix(ref.Path, ".id"))) {
@@ -702,7 +708,6 @@ func (q *request) references(tx *sql.Tx, document map[string]any) ([]target, err
 				}
 			}
 		}
-		used := map[string]bool{}
 		for _, id := range collect(document, splitRef(ref.Path)) {
 			key, kind, ok := q.parseID(id)
 			if ok && kind == strings.ToLower(ref.Type) {
@@ -712,7 +717,10 @@ func (q *request) references(tx *sql.Tx, document map[string]any) ([]target, err
 					if err := q.exclusive(tx, ref, id, key, used[key]); err != nil {
 						return nil, err
 					}
-					used[key] = true
+					if err := q.dedicated(tx, ref, id, key); err != nil {
+						return nil, err
+					}
+					used[key] = used[key] || ref.Exclusive != ""
 					out = append(out, target{key, ref.Path, ref.InUse})
 					continue
 				}
@@ -866,7 +874,10 @@ func (q *request) remove() (int, any, error) {
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return 0, nil, err
 	}
-	if err := errors.Join(q.cascade(tx, key, below), q.release(tx, key, below)); err != nil {
+	if err := q.cascade(tx, key, below); err != nil {
+		return 0, nil, err
+	}
+	if err := q.release(tx, key, below); err != nil {
 		return 0, nil, err
 	}
 	// Non-blocking references (such as identity assignments) are released;

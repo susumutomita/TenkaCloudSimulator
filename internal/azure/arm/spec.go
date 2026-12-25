@@ -40,6 +40,9 @@ type Ref struct {
 	// Exclusive is the error code returned when another resource, or another
 	// element of the same document, already refers to the target.
 	Exclusive string
+	// Dedicated is the error code returned when a resource of another type
+	// uses the target: nothing else can be in the subnet of some services.
+	Dedicated string
 	// Bare says that the official definition would accept a whole resource, of
 	// which only the id has a meaning; other members are refused.
 	Bare bool
@@ -60,6 +63,8 @@ type Change struct {
 	Resource func(id string) (map[string]any, error)
 	// Referrers returns the other resources of a full type that refer to an ID.
 	Referrers func(id, resourceType string) ([]map[string]any, error)
+	// Used reports whether another resource needs this one, as in Ref.InUse.
+	Used func() (bool, error)
 }
 
 // ResourceType is one reviewed ARM resource type.
