@@ -137,6 +137,54 @@
         "VirtualNetworks_UpdateTags"
       ]
     },
+    "Microsoft.Network.dns": {
+      "namespace": "Microsoft.Network",
+      "apiVersion": "2018-05-01",
+      "files": [
+        "specification/dns/resource-manager/Microsoft.Network/Dns/stable/2018-05-01/dns.json"
+      ],
+      "operations": [
+        "RecordSets_CreateOrUpdate",
+        "RecordSets_Delete",
+        "RecordSets_Get",
+        "RecordSets_ListAllByDnsZone",
+        "RecordSets_ListByDnsZone",
+        "RecordSets_ListByType",
+        "RecordSets_Update",
+        "Zones_CreateOrUpdate",
+        "Zones_Delete",
+        "Zones_Get",
+        "Zones_List",
+        "Zones_ListByResourceGroup",
+        "Zones_Update"
+      ]
+    },
+    "Microsoft.Network.privateDns": {
+      "namespace": "Microsoft.Network",
+      "apiVersion": "2024-06-01",
+      "files": [
+        "specification/privatedns/resource-manager/Microsoft.Network/PrivateDns/stable/2024-06-01/privatedns.json"
+      ],
+      "operations": [
+        "PrivateZones_CreateOrUpdate",
+        "PrivateZones_Delete",
+        "PrivateZones_Get",
+        "PrivateZones_List",
+        "PrivateZones_ListByResourceGroup",
+        "PrivateZones_Update",
+        "RecordSets_CreateOrUpdate",
+        "RecordSets_Delete",
+        "RecordSets_Get",
+        "RecordSets_List",
+        "RecordSets_ListByType",
+        "RecordSets_Update",
+        "VirtualNetworkLinks_CreateOrUpdate",
+        "VirtualNetworkLinks_Delete",
+        "VirtualNetworkLinks_Get",
+        "VirtualNetworkLinks_List",
+        "VirtualNetworkLinks_Update"
+      ]
+    },
     "Microsoft.OperationalInsights": {
       "apiVersion": "2025-07-01",
       "files": [

@@ -43,6 +43,7 @@ type TypeDescriptor struct {
 // Descriptor is the capability entry of one resource provider.
 type Descriptor struct {
 	Namespace  string           `json:"namespace"`
+	Model      string           `json:"model"`
 	APIVersion string           `json:"apiVersion"`
 	Title      string           `json:"title"`
 	Issues     []int            `json:"issues"`
@@ -57,7 +58,7 @@ type Descriptor struct {
 func (e *Engine) Describe() []Descriptor {
 	out := make([]Descriptor, 0, len(e.order))
 	for _, p := range e.order {
-		d := Descriptor{Namespace: p.spec.Namespace, APIVersion: p.spec.APIVersion, Title: p.spec.Title, Issues: p.spec.Issues,
+		d := Descriptor{Namespace: p.spec.Namespace, Model: p.spec.model(), Types: []TypeDescriptor{}, APIVersion: p.spec.APIVersion, Title: p.spec.Title, Issues: p.spec.Issues,
 			Official: len(p.model.Routes), Bounds: p.spec.Bounds, Source: p.model.Source}
 		for id := range p.ops {
 			d.Operations = append(d.Operations, id)
@@ -70,14 +71,17 @@ func (e *Engine) Describe() []Descriptor {
 				td.Parent = bt.parent.full
 			}
 			m := p.model
-			if location, ok := m.merged(m.Definitions[bt.response]).properties["location"]; ok && bt.parent == nil {
+			if location, ok := m.merged(m.Definitions[bt.response]).properties["location"]; ok && bt.parent == nil && !t.Global {
 				td.Location = !readOnly(location, m.resolve(location))
 			}
 			for _, b := range p.spec.Bindings {
 				if b.Type != t.Name {
 					continue
 				}
-				nb := p.ops[b.Operation]
+				nb := bt.operation(b.Operation)
+				if nb == nil { // it lists the whole Set, not this type
+					continue
+				}
 				od := OperationDescriptor{ID: b.Operation, Method: nb.op.Method, Path: nb.op.Path, Query: b.Query}
 				key := string(b.Kind)
 				if b.Kind == List {
@@ -109,6 +113,18 @@ func (e *Engine) Describe() []Descriptor {
 		out = append(out, d)
 	}
 	return out
+}
+
+// operation returns the bound operation that serves exactly this type.
+func (t *boundType) operation(id string) *bound {
+	for _, list := range t.kinds {
+		for _, b := range list {
+			if b.binding.Operation == id {
+				return b
+			}
+		}
+	}
+	return nil
 }
 
 // field resolves a dotted request path to its official type and enum.

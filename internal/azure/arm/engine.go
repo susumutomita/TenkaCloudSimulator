@@ -68,6 +68,9 @@ type boundType struct {
 	kinds    map[Kind][]*bound
 	request  string // PUT body definition
 	response string // PUT 200 response definition
+	// versioned types compare the ETag with If-Match and If-None-Match, so
+	// the etag of a request body is never stored.
+	versioned bool
 }
 
 type bound struct {
@@ -82,6 +85,7 @@ type bound struct {
 	body     *Parameter
 	query    map[string]*Parameter // lower-case official query parameter names
 	accepted map[string]bool
+	whole    bool // lists every type of the Set of rt
 }
 
 // Engine serves every reviewed resource provider from one provider database.
@@ -114,7 +118,7 @@ func New(db *sql.DB, cfg Config, providers []*Provider) (*Engine, error) {
 		e.locations[normalizeLocation(l)] = l
 	}
 	for _, p := range providers {
-		model, err := loadModel(p.Namespace)
+		model, err := loadModel(p.model())
 		if err != nil {
 			return nil, err
 		}
@@ -156,8 +160,10 @@ func parseTemplate(path string, multi []string) ([]segment, int) {
 
 func (e *Engine) add(p *Provider, model *Model) error {
 	key := strings.ToLower(p.Namespace)
-	if e.providers[key] != nil {
-		return fmt.Errorf("azure ARM provider %s is registered twice", p.Namespace)
+	for _, other := range e.order {
+		if other.spec.model() == p.model() {
+			return fmt.Errorf("azure ARM provider %s is registered twice", p.model())
+		}
 	}
 	if p.Title == "" || len(p.Issues) == 0 || len(p.Bounds) == 0 || model.Namespace != p.Namespace || model.APIVersion != p.APIVersion {
 		return fmt.Errorf("azure ARM provider %s lacks a title, Issue, bounds or matching api-version", p.Namespace)
@@ -182,19 +188,37 @@ func (e *Engine) add(p *Provider, model *Model) error {
 			bt.parent.children = append(bt.parent.children, bt)
 		}
 	}
+	bounds := map[string][]*bound{}
 	for i := range p.Bindings {
 		b := &p.Bindings[i]
 		op := model.Operations[b.Operation]
 		bt := types[strings.ToLower(p.Namespace+"/"+b.Type)]
-		if op == nil || bp.ops[b.Operation] != nil || bt == nil {
-			return fmt.Errorf("azure ARM %s operation %s is missing, bound twice or names an unknown type", p.Namespace, b.Operation)
+		if op == nil || bt == nil {
+			return fmt.Errorf("azure ARM %s operation %s is missing or names an unknown type", p.Namespace, b.Operation)
 		}
 		nb, err := bindOperation(bp, b, op, bt)
 		if err != nil {
 			return err
 		}
-		bp.ops[b.Operation] = nb
-		bt.kinds[b.Kind] = append(bt.kinds[b.Kind], nb)
+		// Only an operation with a variable type segment, which bindOperation
+		// replaced by the type, serves more than one type.
+		if bp.ops[b.Operation] != nil && nb.op == op {
+			return fmt.Errorf("azure ARM %s operation %s is bound twice", p.Namespace, b.Operation)
+		}
+		if bp.ops[b.Operation] == nil {
+			bp.ops[b.Operation] = nb
+		}
+		bounds[b.Operation] = append(bounds[b.Operation], nb)
+		if !nb.whole {
+			bt.kinds[b.Kind] = append(bt.kinds[b.Kind], nb)
+		}
+	}
+	for _, bt := range types {
+		for _, first := range bt.spec.First {
+			if child := types[strings.ToLower(p.Namespace+"/"+first.Type)]; child == nil || child.parent != bt || len(child.kinds[Put]) != 1 {
+				return fmt.Errorf("azure ARM type %s creates %s, which is not one of its child types", bt.full, first.Type)
+			}
+		}
 	}
 	for id := range model.Operations {
 		if bp.ops[id] == nil {
@@ -205,6 +229,9 @@ func (e *Engine) add(p *Provider, model *Model) error {
 		puts := bt.kinds[Put]
 		if len(puts) != 1 || len(bt.kinds[Get]) != 1 {
 			return fmt.Errorf("azure ARM type %s needs exactly one create-or-update and one get operation", bt.full)
+		}
+		for _, header := range puts[0].op.Parameters {
+			bt.versioned = bt.versioned || header.In == "header" && header.Name == "If-Match"
 		}
 		bt.request = puts[0].body.Schema
 		bt.response = puts[0].op.Responses["200"]
@@ -230,6 +257,18 @@ func (e *Engine) add(p *Provider, model *Model) error {
 	sort.Strings(ids)
 	for _, id := range ids {
 		r := model.Routes[id]
+		if first := bp.ops[id]; first != nil && first.op != model.Operations[id] {
+			// One route for each official value of the variable type segment,
+			// so another value is an unknown resource type.
+			if len(bounds[id]) != first.op.variants {
+				return fmt.Errorf("azure ARM %s operation %s does not serve all %d values of its type segment", p.Namespace, id, first.op.variants)
+			}
+			for _, nb := range bounds[id] {
+				segments, literals := parseTemplate(nb.op.Path, nil)
+				e.routes = append(e.routes, &route{id: id, provider: bp, method: r.Method, segments: segments, literals: literals, bound: nb})
+			}
+			continue
+		}
 		segments, literals := parseTemplate(r.Path, r.Multi)
 		// A route is generic when a multi-segment variable or a variable
 		// namespace after "providers" can stand for another provider's path.
@@ -243,7 +282,7 @@ func (e *Engine) add(p *Provider, model *Model) error {
 	}
 	e.providers[key] = bp
 	e.order = append(e.order, bp)
-	sort.Slice(e.order, func(i, j int) bool { return e.order[i].spec.Namespace < e.order[j].spec.Namespace })
+	sort.Slice(e.order, func(i, j int) bool { return e.order[i].spec.model() < e.order[j].spec.model() })
 	return nil
 }
 
@@ -280,7 +319,14 @@ func bindOperation(bp *boundProvider, b *Binding, op *Operation, bt *boundType) 
 		}
 		for j := i + 2; j < len(s); j++ {
 			if s[j].literal == "" {
-				return nil, broken("has a variable type segment")
+				own := strings.Split(bt.spec.Name, "/")
+				if len(types) != len(own)-1 {
+					return nil, broken("has a variable type segment")
+				}
+				if nb.op = op.forType(s[j].name, own[len(types)]); nb.op == nil {
+					return nil, broken("does not serve type " + bt.full)
+				}
+				s[j] = segment{literal: own[len(types)]}
 			}
 			types = append(types, s[j].literal)
 			if j+1 < len(s) {
@@ -292,7 +338,10 @@ func bindOperation(bp *boundProvider, b *Binding, op *Operation, bt *boundType) 
 			}
 		}
 		if !strings.EqualFold(strings.Join(types, "/"), bt.spec.Name) {
-			return nil, broken("does not address type " + bt.full)
+			nb.whole = b.Kind == List && bt.spec.Set != "" && bt.parent != nil && strings.EqualFold(strings.Join(types[:len(types)-1], "/"), bt.parent.spec.Name)
+			if !nb.whole {
+				return nil, broken("does not address type " + bt.full)
+			}
 		}
 		item := len(nb.names) == len(types)
 		switch {
@@ -309,7 +358,7 @@ func bindOperation(bp *boundProvider, b *Binding, op *Operation, bt *boundType) 
 	if b.Kind == List && op.Pageable == nil {
 		return nil, broken("lists without x-ms-pageable")
 	}
-	for _, p := range op.Parameters {
+	for _, p := range nb.op.Parameters {
 		switch p.In {
 		case "body":
 			nb.body = p
@@ -327,6 +376,24 @@ func bindOperation(bp *boundProvider, b *Binding, op *Operation, bt *boundType) 
 		nb.accepted[strings.ToLower(name)] = true
 	}
 	return nb, nil
+}
+
+// forType returns the operation for one value of a variable type segment, such
+// as {recordType}, or nil if the official enum does not have the value.
+func (op *Operation) forType(variable, name string) *Operation {
+	own := *op
+	own.Path, own.Parameters = strings.Replace(op.Path, "{"+variable+"}", name, 1), nil
+	for _, p := range op.Parameters {
+		if p.In != "path" || p.Name != variable {
+			own.Parameters = append(own.Parameters, p)
+		} else if _, known := enumValue(p.Enum, name); known {
+			own.variants = len(p.Enum)
+		}
+	}
+	if own.variants == 0 {
+		return nil
+	}
+	return &own
 }
 
 // match finds the most specific official route for a request path. Generic

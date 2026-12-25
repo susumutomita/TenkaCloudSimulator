@@ -92,6 +92,8 @@ type Operation struct {
 	Responses   map[string]string `json:"responses"`
 	LongRunning bool              `json:"longRunning"`
 	Pageable    *Pageable         `json:"pageable"`
+
+	variants int // number of values of a type segment that forType replaced
 }
 
 // Route is the official HTTP binding of any operation, reviewed or not.

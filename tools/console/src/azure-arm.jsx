@@ -19,6 +19,8 @@ const JA_TITLES = {
   'Microsoft.Resources/resourceGroups': 'リソース グループ', [KEY_VAULT]: 'キー コンテナー',
   'Microsoft.Network/virtualNetworks': '仮想ネットワーク', 'Microsoft.Network/virtualNetworks/subnets': 'サブネット',
   [NETWORK_SECURITY_GROUP]: 'ネットワーク セキュリティ グループ', 'Microsoft.Network/publicIPAddresses': 'パブリック IP アドレス',
+  'Microsoft.Network/dnsZones': 'DNS ゾーン', 'Microsoft.Network/privateDnsZones': 'プライベート DNS ゾーン',
+  'Microsoft.Network/privateDnsZones/virtualNetworkLinks': '仮想ネットワーク リンク',
   'Microsoft.ManagedIdentity/userAssignedIdentities': 'ユーザー割り当てマネージド ID', 'Microsoft.OperationalInsights/workspaces': 'Log Analytics ワークスペース',
   'Microsoft.AppConfiguration/configurationStores': 'App Configuration ストア', 'Microsoft.ContainerRegistry/registries': 'コンテナー レジストリ',
   'Microsoft.EventHub/namespaces': 'Event Hubs 名前空間', 'Microsoft.EventHub/namespaces/eventhubs': 'イベント ハブ',
@@ -226,7 +228,7 @@ export default function AzureARMView({request, catalog}) {
             <input type="search" placeholder={t('Search', '検索')} value={menuFilter} onChange={e => setMenuFilter(e.target.value)}/></label>
           {providers.map(p => {
             const listed = visible.filter(x => x.provider === p);
-            return listed.length ? <React.Fragment key={p.namespace}><h2>{p.title}</h2>
+            return listed.length ? <React.Fragment key={p.model}><h2>{p.title}</h2>
               {listed.map(x => <button type="button" key={x.type} aria-current={x.type === typeName ? 'page' : undefined} disabled={busy}
                 className={x.parent ? 'azure-arm-child' : undefined} onClick={() => { setNotice(''); setMenuOpen(false); setTypeName(x.type); }}>{title(x)}</button>)}</React.Fragment> : null;
           })}

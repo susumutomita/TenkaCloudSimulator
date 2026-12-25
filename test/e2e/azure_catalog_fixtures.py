@@ -1,6 +1,7 @@
 """Fixture-driven Azure Resource Manager lifecycles through official azure-mgmt SDKs.
 
-Each test/e2e/azure_catalog_fixtures/<Namespace>.json lists SDK calls. The
+Each test/e2e/azure_catalog_fixtures/<model>.json lists SDK calls; the model
+is the namespace, with a suffix for products at another api-version. The
 driver runs the pinned azure-mgmt-* clients against two real binaries with
 separate databases and token authorities. A custom azure-core policy adds the
 local X-Simulator-Token and refuses any non-loopback origin; the credential
@@ -39,6 +40,9 @@ CLIENTS = {
     'servicebus': 'azure.mgmt.servicebus:ServiceBusManagementClient',
     'cosmosdb': 'azure.mgmt.cosmosdb:CosmosDBManagementClient',
     'web': 'azure.mgmt.web:WebSiteManagementClient',
+    'dns': 'azure.mgmt.dns:DnsManagementClient',
+    'privatedns': 'azure.mgmt.privatedns:PrivateDnsManagementClient',
+    'storage': 'azure.mgmt.storage:StorageManagementClient',
 }
 
 
@@ -157,8 +161,8 @@ def main(selected=None):
             summary = a.control('GET', '/_simulator/v1/capabilities')['azureCatalog']
             assert summary['subscription'] == SUBSCRIPTION and summary['tenant'] == TENANT
             catalog = a.control('GET', summary['descriptors'])
-            providers = {p['namespace']: p for p in catalog['providers']}
-            assert {p['namespace']: p['operations'] for p in summary['providers']} == {k: len(p['operations']) for k, p in providers.items()}
+            providers = {p['model']: p for p in catalog['providers']}
+            assert {p['model']: p['operations'] for p in summary['providers']} == {k: len(p['operations']) for k, p in providers.items()}
             # AWS-style policies grant nothing: only the configured Azure owner may act.
             a.control('PUT', '/_simulator/v1/iam/principals/azure-outsider/policy',
                       {'Version': '2012-10-17', 'Statement': [{'Effect': 'Allow', 'Action': '*', 'Resource': '*'}]})
@@ -169,7 +173,7 @@ def main(selected=None):
             for path in fixtures:
                 fixture = json.loads(path.read_text())
                 namespace = fixture['namespace']
-                assert namespace == path.stem and namespace in providers, f'{path.stem} has no reviewed provider'
+                assert path.stem in providers and namespace == providers[path.stem]['namespace'], f'{path.stem} has no reviewed provider'
                 saved = {'rg': GROUP, 'subscription': SUBSCRIPTION, 'tenant': TENANT}
                 denied = {**fixture['steps'][0], 'error': 'AuthorizationFailed', 'status': 403}
                 denied.pop('save', None)
@@ -181,17 +185,17 @@ def main(selected=None):
                 run_steps(a, fixture, [probe], saved, set(), api_version=fixture.get('probeVersion', '2015-01-01'))
                 run_steps(a, fixture, [{**fixture['unbound'], 'error': 'NotImplemented', 'status': 501}], saved, set())
                 run_steps(b, fixture, fixture.get('isolation', []), dict(saved), set())
-                states[namespace] = (fixture, saved)
+                states[path.stem] = (fixture, saved)
             a.stop()
             a.start()
-            for namespace, (fixture, saved) in sorted(states.items(), reverse=True):
+            for _, (fixture, saved) in sorted(states.items(), reverse=True):
                 run_steps(a, fixture, fixture.get('after_restart', []), saved, reached)
                 run_steps(a, fixture, fixture.get('cleanup', []), saved, reached)
             run_steps(a, setup, [{'call': 'resource_groups.begin_delete', 'args': {'resource_group_name': GROUP}},
                                  {'call': 'resource_groups.list', 'expect': {'#count': 0}}], {}, set())
-            for namespace in states:
-                missing = {f'{namespace}/{op}' for op in providers[namespace]['operations']} - reached
-                assert not missing, f'{namespace} bound operations were not reached through the SDK: {sorted(missing)}'
+            for model in states:
+                missing = {f"{providers[model]['namespace']}/{op}" for op in providers[model]['operations']} - reached
+                assert not missing, f'{model} bound operations were not reached through the SDK: {sorted(missing)}'
         finally:
             for team in (a, b):
                 if team.process is not None:

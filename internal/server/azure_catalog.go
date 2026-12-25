@@ -70,7 +70,7 @@ func azureCatalogCapabilities(engine *arm.Engine) map[string]any {
 		for _, t := range d.Types {
 			types = append(types, map[string]any{"type": t.Type, "title": t.Title})
 		}
-		summaries = append(summaries, map[string]any{"namespace": d.Namespace, "apiVersion": d.APIVersion, "title": d.Title, "issues": d.Issues,
+		summaries = append(summaries, map[string]any{"namespace": d.Namespace, "model": d.Model, "apiVersion": d.APIVersion, "title": d.Title, "issues": d.Issues,
 			"operations": len(d.Operations), "officialOperations": d.Official, "types": types})
 	}
 	return map[string]any{"providers": summaries, "descriptors": azureCatalogDescriptorsPath, "subscription": AzureSubscription, "tenant": AzureTenant, "locations": azureLocations,

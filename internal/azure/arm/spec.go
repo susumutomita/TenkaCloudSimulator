@@ -33,6 +33,14 @@ type Ref struct {
 	// InUse is the error code returned when deleting a referenced target;
 	// "" means the reference does not block deletion (as for identities).
 	InUse string
+	// Cascade deletes the referring resource together with its target.
+	Cascade bool
+	// Exclusive is the error code returned when another resource, or another
+	// element of the same document, already refers to the target.
+	Exclusive string
+	// Bare says that the official definition would accept a whole resource, of
+	// which only the id has a meaning; other members are refused.
+	Bare bool
 }
 
 // Change is the semantic context of one validated write, evaluated inside its
@@ -46,6 +54,10 @@ type Change struct {
 	Tenant    string
 	Name      string
 	Locations []string
+	// Exists reports whether an ARM ID names a resource of the catalog.
+	Exists func(id string) (bool, error)
+	// Referrers returns the other resources of a full type that refer to an ID.
+	Referrers func(id, resourceType string) ([]map[string]any, error)
 }
 
 // ResourceType is one reviewed ARM resource type.
@@ -79,16 +91,53 @@ type ResourceType struct {
 	Form []string
 	// Defaults prefills console form fields ("$tenant" or literals).
 	Defaults map[string]any
+	// Global says that the only location of the type is "global".
+	Global bool
+	// Set names a collection that several types of one parent form, such as
+	// the record sets of a DNS zone. They share Limit, and an official
+	// operation can list all of them.
+	Set string
+	// Holds is the error code returned when deleting the parent while a
+	// resource of this type exists; "" deletes it with the parent.
+	Holds string
+	// First lists the children that Azure creates together with the resource.
+	First []FirstChild
+	// Derived sets members that follow from other state, such as the number
+	// of record sets of a zone, whenever a document is returned. They are not
+	// stored.
+	Derived map[string]Derive
 }
+
+// FirstChild is a child resource with its request body.
+type FirstChild struct {
+	Type string // the type path below the namespace
+	Name string
+	Body func() map[string]any
+	// Fixed says that the child exists as long as its parent.
+	Fixed bool
+}
+
+// Derive computes one member of the resource with the key.
+type Derive func(q *request, db querier, key string) (any, error)
 
 // Provider is a reviewed bounded specification of one resource provider
 // namespace at one stable api-version.
 type Provider struct {
 	Namespace  string
 	APIVersion string
-	Title      string
-	Issues     []int
-	Types      []*ResourceType
-	Bindings   []Binding
-	Bounds     []string
+	// Model names the embedded subset when a namespace has more than one,
+	// because its products follow different api-versions; default Namespace.
+	Model    string
+	Title    string
+	Issues   []int
+	Types    []*ResourceType
+	Bindings []Binding
+	Bounds   []string
+}
+
+func (p *Provider) model() string {
+	if p.Model != "" {
+		return p.Model
+	}
+	return p.Namespace
 }

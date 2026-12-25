@@ -27,6 +27,7 @@ type harness struct {
 	core   *core.Store
 	path   string
 	now    time.Time
+	header [2]string // one more header of the next call
 }
 
 func testConfig(h *harness) Config {
@@ -75,6 +76,9 @@ func (h *harness) call(subject, method, path string, body any) reply {
 	}
 	req := httptest.NewRequest(method, path, bytes.NewReader(data))
 	req.Host = "127.0.0.1:4566"
+	if h.header[0] != "" {
+		req.Header.Set(h.header[0], h.header[1])
+	}
 	if subject != "" {
 		req = req.WithContext(context.WithValue(req.Context(), subjectKey{}, subject))
 	}
