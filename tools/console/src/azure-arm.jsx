@@ -20,6 +20,7 @@ const JA_TITLES = {
   'Microsoft.Network/virtualNetworks': '仮想ネットワーク', 'Microsoft.Network/virtualNetworks/subnets': 'サブネット',
   [NETWORK_SECURITY_GROUP]: 'ネットワーク セキュリティ グループ', 'Microsoft.Network/publicIPAddresses': 'パブリック IP アドレス',
   'Microsoft.ManagedIdentity/userAssignedIdentities': 'ユーザー割り当てマネージド ID', 'Microsoft.OperationalInsights/workspaces': 'Log Analytics ワークスペース',
+  'Microsoft.OperationalInsights/workspaces/tables': 'Log Analytics テーブル', 'Microsoft.Insights/dataCollectionRules': 'データ収集ルール',
   'Microsoft.AppConfiguration/configurationStores': 'App Configuration ストア', 'Microsoft.ContainerRegistry/registries': 'コンテナー レジストリ',
   'Microsoft.EventHub/namespaces': 'Event Hubs 名前空間', 'Microsoft.EventHub/namespaces/eventhubs': 'イベント ハブ',
   'Microsoft.ServiceBus/namespaces': 'Service Bus 名前空間', [SERVICE_BUS_QUEUE]: 'キュー',
@@ -37,6 +38,8 @@ export function assign(body, dotted, value) {
   for (const part of parts.slice(0, -1)) node = node[part] ??= {};
   node[parts.at(-1)] = value;
 }
+// Objects, and arrays of them, are written as JSON in the form.
+const isJSON = field => field.type === 'object' || field.type === 'array:object';
 export function buildBody(type, form, location) {
   const body = {};
   if (type.location) body.location = location;
@@ -49,6 +52,7 @@ export function buildBody(type, form, location) {
     let value = raw;
     if (field.type === 'integer') value = Number(raw);
     else if (field.type === 'boolean') value = raw === true;
+    else if (isJSON(field)) value = JSON.parse(raw);
     else if (field.type.startsWith('array:')) value = String(raw).split(',').map(s => s.trim()).filter(Boolean);
     assign(body, field.path, value);
   }
@@ -59,7 +63,7 @@ function initialForm(type) {
   for (const field of type?.fields || []) {
     const value = field.default;
     if (value === undefined) continue;
-    form[field.path] = Array.isArray(value) ? value.join(', ') : value;
+    form[field.path] = isJSON(field) ? JSON.stringify(value, null, 2) : Array.isArray(value) ? value.join(', ') : value;
   }
   return form;
 }
@@ -318,9 +322,12 @@ export default function AzureARMView({request, catalog}) {
             : <label key={field.path}>{field.path}{field.required ? <span aria-hidden="true"> *</span> : ' (' + t('optional', '任意') + ')'}
               {field.enum ? <select value={form[field.path] ?? ''} required={field.required} disabled={busy} onChange={e => setForm(f => ({...f, [field.path]: e.target.value}))}>
                 <option value="">{t('Choose', '選択')}</option>{field.enum.map(value => <option key={value} value={value}>{value}</option>)}</select>
+                : isJSON(field) ? <textarea rows={6} spellCheck={false} value={form[field.path] ?? ''} required={field.required} disabled={busy}
+                  onChange={e => setForm(f => ({...f, [field.path]: e.target.value}))}/>
                 : <input value={form[field.path] ?? ''} required={field.required} disabled={busy} inputMode={field.type === 'integer' ? 'numeric' : undefined}
                   onChange={e => setForm(f => ({...f, [field.path]: e.target.value}))}/>}
-              {field.type.startsWith('array:') && <span className="azure-arm-hint">{t('Separate values with commas.', '値はカンマで区切ります。')}</span>}</label>)}
+              {isJSON(field) ? <span className="azure-arm-hint">{t('Write JSON.', 'JSON で書きます。')}</span>
+                : field.type.startsWith('array:') && <span className="azure-arm-hint">{t('Separate values with commas.', '値はカンマで区切ります。')}</span>}</label>)}
           <p className="azure-arm-hint">{t('Other official fields are available through SDKs and the API reference.', 'その他の公式フィールドは SDK と API リファレンスで指定できます。')}</p>
         </div><footer><button type="submit" className="azure-primary" disabled={busy || !name}>{busy ? t('Working…', '処理中…') : t('Create', '作成')}</button>
           <button type="button" disabled={busy} onClick={closePane}>{t('Cancel', 'キャンセル')}</button></footer></form> : null}

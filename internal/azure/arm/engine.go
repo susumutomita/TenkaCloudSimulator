@@ -162,6 +162,20 @@ func (e *Engine) add(p *Provider, model *Model) error {
 	if p.Title == "" || len(p.Issues) == 0 || len(p.Bounds) == 0 || model.Namespace != p.Namespace || model.APIVersion != p.APIVersion {
 		return fmt.Errorf("azure ARM provider %s lacks a title, Issue, bounds or matching api-version", p.Namespace)
 	}
+	for _, path := range p.Extensible {
+		definition, member, _ := strings.Cut(path, ".")
+		var open *Schema
+		if d := model.Definitions[definition]; d != nil {
+			open = d.Properties[member]
+		}
+		if open != nil && open.Items != nil {
+			open = open.Items
+		}
+		if open == nil || !open.ModelAsString || len(open.Enum) == 0 {
+			return fmt.Errorf("azure ARM %s has no open enumeration %s", p.Namespace, path)
+		}
+		open.Enum = nil
+	}
 	bp := &boundProvider{spec: p, model: model, ops: map[string]*bound{}}
 	types := map[string]*boundType{}
 	for _, t := range p.Types {
@@ -317,8 +331,9 @@ func bindOperation(bp *boundProvider, b *Binding, op *Operation, bt *boundType) 
 			nb.query[strings.ToLower(p.Name)] = p
 		}
 	}
-	if (b.Kind == Put || b.Kind == Patch) && (nb.body == nil || !nb.body.Required) {
-		return nil, broken("writes without a required body")
+	// Some official bodies are optional. The engine asks for every one of them.
+	if (b.Kind == Put || b.Kind == Patch) && nb.body == nil {
+		return nil, broken("writes without a body")
 	}
 	for _, name := range b.Query {
 		if nb.query[strings.ToLower(name)] == nil {

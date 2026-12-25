@@ -292,6 +292,17 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 		if t.parent != nil {
 			change.Parent = parent
 		}
+		change.Find = func(id, resourceType string) (map[string]any, error) {
+			key, kind, ok := q.parseID(id)
+			if !ok || kind != strings.ToLower(resourceType) {
+				return nil, nil
+			}
+			found, err := find(tx, key)
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil, nil
+			}
+			return found.Document, err
+		}
 		siblings, err := rows(tx, "parent=? AND type=? AND key<>? ORDER BY seq", parentKey, t.key, q.key())
 		if err != nil {
 			return 0, nil, err
@@ -310,6 +321,15 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 		}
 		if err := t.spec.Check(change); err != nil {
 			return 0, nil, err
+		}
+		for _, child := range change.Changed {
+			data, err := encode(child)
+			if err == nil {
+				err = exactlyOne(tx.Exec("UPDATE azure_arm_resources SET document=?, generation=generation+1 WHERE key=? AND parent=?", data, strings.ToLower(text(child, "id")), q.key()))
+			}
+			if err != nil {
+				return 0, nil, err
+			}
 		}
 	}
 	id, _ := document["id"].(string)

@@ -144,6 +144,20 @@ def run():
                 expect(page.get_by_role('dialog').get_by_role('alert')).to_contain_text('overlaps')
                 page.get_by_role('dialog').get_by_role('button', name='Cancel', exact=True).click()
                 audit('subnets')
+                # Lists of objects are JSON in the form. A mistake there sends nothing.
+                logs = client(team, 'loganalytics').workspaces.begin_create_or_update('ui-group', 'ui-logs', {'location': 'eastus'}).result()
+                menu('Log Analytics tables')
+                expect(page.get_by_label('Log Analytics workspaces', exact=True)).to_have_value('ui-logs')
+                create('MyTable_CL')
+                expect(page.get_by_role('button', name='MyTable_CL', exact=True)).to_be_visible()
+                menu('Data collection rules')
+                create('ui-rule', [(re.compile('^properties.destinations.logAnalytics'), '[{')])
+                expect(page.get_by_role('dialog').get_by_role('alert')).to_contain_text('JSON')
+                page.get_by_role('dialog').get_by_role('button', name='Cancel', exact=True).click()
+                create('ui-rule', [(re.compile('^properties.destinations.logAnalytics'), json.dumps([{'name': 'workspace', 'workspaceResourceId': logs.id}]))])
+                expect(page.get_by_role('button', name='ui-rule', exact=True)).to_be_visible()
+                assert client(team, 'monitor').data_collection_rules.get('ui-group', 'ui-rule').data_flows[0].transform_kql == 'source'
+                audit('data-collection-rules')
                 # At 390 px the type menu collapses behind a keyboard-operable disclosure.
                 page.set_viewport_size({'width': 390, 'height': 1000})
                 toggle = page.get_by_role('button', name='Resource types: Subnets', exact=True)

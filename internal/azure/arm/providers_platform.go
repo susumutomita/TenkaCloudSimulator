@@ -8,35 +8,6 @@ import (
 // Reviewed bounded specifications for monitoring, configuration, registry,
 // messaging, database and App Service plan metadata.
 
-var operationalInsights = &Provider{
-	Namespace: "Microsoft.OperationalInsights", APIVersion: "2025-07-01", Title: "Log Analytics", Issues: catalogIssue,
-	Types: []*ResourceType{{
-		Name: "workspaces", Title: "Log Analytics workspaces", Limit: 10,
-		NamePattern: name(`^[A-Za-z0-9][A-Za-z0-9-]{2,61}[A-Za-z0-9]$`),
-		Generate:    map[string]any{"properties.customerId": "$uuid", "properties.createdDate": "$created", "properties.modifiedDate": "$now"},
-		Unsupported: map[string]string{
-			"properties.defaultDataCollectionRuleResourceId": "data collection rules are not in the catalog.",
-			"properties.replication":                         "workspace replication is not simulated.",
-			"properties.failover":                            "workspace failover is not simulated.",
-			"properties.features.clusterResourceId":          "dedicated clusters are not in the catalog.",
-		},
-		Check: func(c *Change) error {
-			if text(c.Document, "properties.sku.name") == "" {
-				assign(c.Document, "properties.sku.name", "PerGB2018")
-			}
-			return rangeCheck(c, "properties.retentionInDays", 30, 730)
-		},
-		Form: []string{"properties.sku.name", "properties.retentionInDays"}, Defaults: map[string]any{"properties.sku.name": "PerGB2018", "properties.retentionInDays": int64(30)},
-	}},
-	Bindings: standard("workspaces", "Workspaces_CreateOrUpdate", "Workspaces_Get", "Workspaces_Update", "Workspaces_Delete", "Workspaces_ListByResourceGroup", "Workspaces_List",
-		map[string][]string{"Workspaces_Delete": {"force"}}),
-	Bounds: []string{
-		"Workspace metadata only: no log ingestion, query, table, agent or shared key exists.",
-		"Deletion is always immediate and permanent (force is accepted and changes nothing); deleted-workspace recovery is not simulated.",
-		"Retention must be 30-730 days; failover, replication, data collection rules and every other operation are not implemented (HTTP 501).",
-	},
-}
-
 var appConfiguration = &Provider{
 	Namespace: "Microsoft.AppConfiguration", APIVersion: "2024-06-01", Title: "App Configuration", Issues: catalogIssue,
 	Types: []*ResourceType{{

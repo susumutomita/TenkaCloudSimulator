@@ -211,3 +211,40 @@ func (e *Engine) Named(tx *sql.Tx, resourceType, name string) (string, map[strin
 	}
 	return found[0].Key, found[0].Document, nil
 }
+
+// Resource is a stored resource, for the data planes.
+type Resource struct {
+	Key      string
+	Document map[string]any
+}
+
+// Where returns the resource of a type that has the value at a dotted path,
+// such as "properties.customerId". It is sql.ErrNoRows when there is none. The
+// member must be one that the simulator generates, so that it is unique.
+func (e *Engine) Where(tx *sql.Tx, resourceType, member, value string) (Resource, error) {
+	found, err := rows(tx, "subscription=? AND type=? AND json_extract(document, ?)=?", e.cfg.Subscription, strings.ToLower(resourceType), "$."+member, value)
+	if err == nil && len(found) != 1 {
+		err = sql.ErrNoRows
+	}
+	if err != nil {
+		return Resource{}, err
+	}
+	return Resource{found[0].Key, found[0].Document}, nil
+}
+
+// Get returns the resource with the key of its row, the ID in small letters. It
+// is sql.ErrNoRows when there is none.
+func (e *Engine) Get(tx *sql.Tx, key string) (Resource, error) {
+	found, err := find(tx, key)
+	return Resource{found.Key, found.Document}, err
+}
+
+// Below returns the resources of a type that stand directly below another one.
+func (e *Engine) Below(tx *sql.Tx, key, resourceType string) ([]Resource, error) {
+	found, err := rows(tx, "parent=? AND type=? ORDER BY seq", key, strings.ToLower(resourceType))
+	out := make([]Resource, 0, len(found))
+	for _, r := range found {
+		out = append(out, Resource{r.Key, r.Document})
+	}
+	return out, err
+}

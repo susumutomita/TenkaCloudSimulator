@@ -27,3 +27,4 @@
 .azure-arm-view .azure-arm-menu-toggle{display:none;width:100%;text-align:start;background:#fff;border:1px solid var(--az-border);font-weight:600}
 @media(max-width:700px){.azure-arm-scope{grid-template-columns:minmax(0,1fr)}.azure-arm-scope label,.azure-arm-scope select{grid-row:auto}
 .azure-arm-view .azure-arm-menu-toggle{display:block}.azure-arm-menu-list{display:none;margin-top:8px}.azure-arm-menu-list.is-open{display:block}}
+.azure-pane-body textarea{display:block;box-sizing:border-box;width:100%;margin-top:6px;border:1px solid #737373;padding:6px 9px;font:12px/1.4 ui-monospace,monospace;resize:vertical}

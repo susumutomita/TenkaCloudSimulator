@@ -81,6 +81,98 @@
    },
    "error": "InvalidRequestContent",
    "status": 400
+  },
+  {
+   "call": "tables.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "workspace_name": "fixture-logs",
+    "table_name": "Fixture_CL",
+    "parameters": {
+     "properties": {
+      "schema": {
+       "name": "Fixture_CL",
+       "columns": [
+        {
+         "name": "TimeGenerated",
+         "type": "dateTime"
+        },
+        {
+         "name": "Message",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   },
+   "expect": {
+    "retention_in_days": 60,
+    "retention_in_days_as_default": true,
+    "schema.table_sub_type": "DataCollectionRuleBased"
+   }
+  },
+  {
+   "call": "tables.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "workspace_name": "fixture-logs",
+    "table_name": "Fixture_CL"
+   },
+   "expect": {
+    "name": "Fixture_CL",
+    "schema.columns[1].name": "Message"
+   }
+  },
+  {
+   "call": "tables.begin_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "workspace_name": "fixture-logs",
+    "table_name": "Fixture_CL",
+    "parameters": {
+     "properties": {
+      "retentionInDays": 7
+     }
+    }
+   },
+   "expect": {
+    "retention_in_days": 7,
+    "retention_in_days_as_default": false
+   }
+  },
+  {
+   "call": "tables.list_by_workspace",
+   "args": {
+    "resource_group_name": "${rg}",
+    "workspace_name": "fixture-logs"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "tables.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "workspace_name": "fixture-logs",
+    "table_name": "Fixture_CL",
+    "parameters": {
+     "properties": {
+      "schema": {
+       "name": "Fixture_CL",
+       "columns": [
+        {
+         "name": "Message",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   },
+   "error": "InvalidRequestContent",
+   "status": 400
   }
  ],
  "probe": {
@@ -111,9 +203,38 @@
    "expect": {
     "retention_in_days": 60
    }
+  },
+  {
+   "call": "tables.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "workspace_name": "fixture-logs",
+    "table_name": "Fixture_CL"
+   },
+   "expect": {
+    "retention_in_days": 7
+   }
   }
  ],
  "cleanup": [
+  {
+   "call": "tables.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "workspace_name": "fixture-logs",
+    "table_name": "Fixture_CL"
+   }
+  },
+  {
+   "call": "tables.list_by_workspace",
+   "args": {
+    "resource_group_name": "${rg}",
+    "workspace_name": "fixture-logs"
+   },
+   "expect": {
+    "#count": 0
+   }
+  },
   {
    "call": "workspaces.begin_delete",
    "args": {

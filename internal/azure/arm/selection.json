@@ -61,6 +61,22 @@
         "Namespaces_Update"
       ]
     },
+    "Microsoft.Insights": {
+      "apiVersion": "2023-03-11",
+      "files": [
+        "specification/monitor/resource-manager/Microsoft.Insights/Insights/stable/2023-03-11/dataCollectionEndpoints_API.json",
+        "specification/monitor/resource-manager/Microsoft.Insights/Insights/stable/2023-03-11/dataCollectionRuleAssociations_API.json",
+        "specification/monitor/resource-manager/Microsoft.Insights/Insights/stable/2023-03-11/dataCollectionRules_API.json"
+      ],
+      "operations": [
+        "DataCollectionRules_Create",
+        "DataCollectionRules_Delete",
+        "DataCollectionRules_Get",
+        "DataCollectionRules_ListByResourceGroup",
+        "DataCollectionRules_ListBySubscription",
+        "DataCollectionRules_Update"
+      ]
+    },
     "Microsoft.KeyVault": {
       "apiVersion": "2026-05-15",
       "files": [
@@ -143,6 +159,11 @@
         "specification/operationalinsights/resource-manager/Microsoft.OperationalInsights/OperationalInsights/stable/2025-07-01/openapi.json"
       ],
       "operations": [
+        "Tables_CreateOrUpdate",
+        "Tables_Delete",
+        "Tables_Get",
+        "Tables_ListByWorkspace",
+        "Tables_Update",
         "Workspaces_CreateOrUpdate",
         "Workspaces_Delete",
         "Workspaces_Get",

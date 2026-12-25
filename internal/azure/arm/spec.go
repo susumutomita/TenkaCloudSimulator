@@ -47,6 +47,12 @@ type Change struct {
 	Tenant    string
 	Name      string
 	Locations []string
+	// Find reads another resource by its ID. It returns nil when the ID names
+	// none of that type in this subscription.
+	Find func(id, resourceType string) (map[string]any, error)
+	// Changed are documents of Children that the hook changed. They are stored
+	// with this write.
+	Changed []map[string]any
 }
 
 // ResourceType is one reviewed ARM resource type.
@@ -89,6 +95,9 @@ type Provider struct {
 	APIVersion string
 	Title      string
 	Issues     []int
+	// Extensible names the members, as "Definition.member", whose enumeration
+	// Azure keeps open. Check decides about their other values.
+	Extensible []string
 	Types      []*ResourceType
 	Bindings   []Binding
 	Bounds     []string
