@@ -234,7 +234,7 @@ func (sig *signature) readChunks(body io.Reader, length int64) ([]byte, error) {
 			return nil, err
 		}
 		head, claimed, _ := strings.Cut(head, ";chunk-signature=")
-		size, err := strconv.ParseInt(head, 16, 64)
+		size, err := strconv.ParseInt(head, 16, 32)
 		if err != nil || size < 0 || size > length-int64(len(data)) {
 			return nil, malformed
 		}
