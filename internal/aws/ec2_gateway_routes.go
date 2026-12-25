@@ -23,17 +23,35 @@ import (
 const ec2GatewayRouteLimit = 1000
 
 var (
-	ec2CatalogGatewayID   = regexp.MustCompile(`^(vgw|tgw|vpce)-[0-9a-f]{17}$`)
 	ec2TransitGatewayID   = regexp.MustCompile(`^tgw-[0-9a-f]{17}$`)
 	ec2FirewallEndpointID = regexp.MustCompile(`^vpce-[0-9a-f]{17}$`)
+	ec2NATGatewayID       = regexp.MustCompile(`^nat-[0-9a-f]{17}$`)
+	// ec2NAT64Prefix is the only IPv6 destination of a NAT gateway: addresses of
+	// IPv4 hosts that DNS64 makes.
+	// https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-nat64-dns64.html
+	ec2NAT64Prefix = netip.MustParsePrefix("64:ff9b::/96")
+	// ec2IPv6ServiceRange is the range that AWS keeps for its own services.
+	ec2IPv6ServiceRange = netip.MustParsePrefix("fd00:ec2::/32")
 )
+
+// ec2MissingTargets are the errors for a target that does not exist, by the
+// prefix of its ID.
+var ec2MissingTargets = map[string][2]string{
+	"igw":  {"InvalidInternetGatewayID.NotFound", "The internet gateway"},
+	"vgw":  {"InvalidGatewayID.NotFound", "The virtual private gateway"},
+	"tgw":  {"InvalidTransitGatewayID.NotFound", "An attachment of the VPC to the transit gateway"},
+	"vpce": {"InvalidVpcEndpointId.NotFound", "Among the endpoints that DescribeFirewall of AWS Network Firewall returns, the firewall endpoint"},
+	"nat":  {"InvalidNatGatewayID.NotFound", "The NAT gateway"},
+	"eigw": {"InvalidEgressOnlyInternetGatewayId.NotFound", "The egress-only internet gateway"},
+}
 
 type ec2PropagatingVGW struct {
 	Gateway string `xml:"gatewayId"`
 }
 
-// changeGatewayRoute creates or deletes a route to such a gateway. It reports
-// false for a request about an internet gateway route, which its caller serves.
+// changeGatewayRoute creates or deletes a route to such a gateway, or an IPv6
+// route. It reports false for a request about an IPv4 route to an internet
+// gateway, which its caller serves.
 func changeGatewayRoute(ctx context.Context, tx *sql.Tx, region string, table EC2NetworkResource, q ec2NativeDefaultRouteQuery, create bool) (bool, error) {
 	stored, err := catalog.EC2GatewayRoutes(tx, region)
 	if err != nil {
@@ -48,6 +66,9 @@ func changeGatewayRoute(ctx context.Context, tx *sql.Tx, region string, table EC
 		}
 	}
 	if !create {
+		if !exists && q.destination.Addr().Is6() {
+			return false, ec2Invalid("InvalidRoute.NotFound", "That IPv6 destination does not exist in this route table.")
+		}
 		if !exists {
 			return false, nil
 		}
@@ -58,17 +79,21 @@ func changeGatewayRoute(ctx context.Context, tx *sql.Tx, region string, table EC
 		return false, err
 	}
 	if _, taken := native[nativeIPv4RouteKey{table.ID, q.destination}]; exists || taken {
-		return false, ec2Invalid("RouteAlreadyExists", "This IPv4 destination already exists in this route table.")
+		return false, ec2Invalid("RouteAlreadyExists", "This destination already exists in this route table.")
 	}
 	if inTable+nativeIPv4RoutesForTable(native, table.ID) >= EC2NativeIPv4RouteLimit || len(stored) >= ec2GatewayRouteLimit {
-		return false, ec2Invalid("RouteLimitExceeded", "The local IPv4 route-table bound has been reached.")
+		return false, ec2Invalid("RouteLimitExceeded", "The local bound of the routes of a table has been reached.")
 	}
 	_, edge, err := edgeOfTable(tx, region, table.ID)
 	if err != nil {
 		return false, err
 	}
-	if !edge && !ec2CatalogGatewayID.MatchString(q.gateway) {
+	target, _, _ := strings.Cut(q.gateway, "-")
+	if !edge && target == "igw" && q.destination.Addr().Is4() {
 		return false, nil
+	}
+	if err := ec2RouteFamily(target, q.destination); err != nil {
+		return false, err
 	}
 	vpc, err := networkRead(ctx, tx, region, table.VPCID)
 	if err != nil {
@@ -78,42 +103,57 @@ func changeGatewayRoute(ctx context.Context, tx *sql.Tx, region string, table EC
 	if err != nil {
 		return false, err
 	}
+	extended, err := catalog.EC2VPCIPv6Blocks(tx, region, table.VPCID)
+	if err != nil {
+		return false, err
+	}
 	if edge && !edgeRoute(blocks, q.destination, q.gateway) {
 		return false, ec2Invalid("InvalidParameterValue", "The route table is associated with an internet gateway, so it takes only routes from subnets of the VPC to firewall endpoints.")
 	}
-	// A firewall endpoint can take the traffic to a whole subnet of the VPC.
+	// A firewall endpoint or a NAT gateway can take the traffic to a whole subnet
+	// of the VPC.
 	subnet := false
-	if ec2FirewallEndpointID.MatchString(q.gateway) {
+	if target == "vpce" || target == "nat" {
 		if subnet, err = wholeSubnet(ctx, tx, region, table.VPCID, q.destination); err != nil {
 			return false, err
 		}
 	}
-	for _, reserved := range append(blocks, reservedEC2RouteDestination) {
+	for _, reserved := range slices.Concat(blocks, extended, []netip.Prefix{reservedEC2RouteDestination, ec2IPv6ServiceRange}) {
 		if !subnet && reserved.Bits() <= q.destination.Bits() && reserved.Overlaps(q.destination) {
 			return false, ec2Invalid("InvalidParameterValue", "The destination is inside "+reserved.String()+", which keeps its own route.")
 		}
 	}
-	found, attached, err := catalog.EC2GatewayServes(tx, region, q.gateway, table.VPCID)
-	if err != nil {
+	switch state, err := catalog.EC2TargetState(tx, region, q.gateway, table.VPCID); {
+	case err != nil:
 		return false, err
-	}
-	if !found && ec2TransitGatewayID.MatchString(q.gateway) {
-		return false, ec2Invalid("InvalidTransitGatewayID.NotFound", "The transit gateway '"+q.gateway+"' does not exist, or has no attachment to the VPC of the route table.")
-	}
-	if !found && ec2FirewallEndpointID.MatchString(q.gateway) {
-		return false, ec2Invalid("InvalidVpcEndpointId.NotFound", "The firewall endpoint '"+q.gateway+"' does not exist. A route can name only the endpoints that DescribeFirewall of AWS Network Firewall returns.")
-	}
-	if !found {
-		return false, ec2Invalid("InvalidGatewayID.NotFound", "The gateway ID '"+q.gateway+"' does not exist.")
-	}
-	if !attached {
+	case state == catalog.EC2TargetMissing:
+		missing := ec2MissingTargets[target]
+		return false, ec2Invalid(missing[0], missing[1]+" '"+q.gateway+"' does not exist.")
+	case state == catalog.EC2TargetElsewhere:
 		return false, ec2Invalid("InvalidParameterValue", "The route table "+table.ID+" and the gateway "+q.gateway+" belong to different networks.")
 	}
 	return true, catalog.PutEC2GatewayRoute(tx, region, route)
 }
 
+// ec2RouteFamily refuses a target that serves the other address family. The
+// simulator has no IPv6 traffic of transit gateways, virtual private gateways
+// and firewall endpoints.
+func ec2RouteFamily(target string, destination netip.Prefix) error {
+	switch {
+	case destination.Addr().Is4() && target == "eigw":
+		return ec2Invalid("InvalidParameterValue", "An egress-only internet gateway takes only IPv6 routes.")
+	case destination.Addr().Is4() || target == "igw" || target == "eigw":
+		return nil
+	case target == "nat" && destination == ec2NAT64Prefix:
+		return nil
+	case target == "nat":
+		return ec2Invalid("InvalidParameterValue", "The only IPv6 destination of a NAT gateway is "+ec2NAT64Prefix.String()+".")
+	}
+	return ec2Invalid("UnsupportedOperation", "The simulator does not support an IPv6 route to this target.")
+}
+
 // addGatewayRoutes adds these routes to the routes of their tables. A route is
-// blackhole while its gateway is missing or not attached to the VPC.
+// blackhole while its gateway is missing or does not serve the VPC.
 func addGatewayRoutes(tx *sql.Tx, region string, byTable map[string][]ec2RouteRead) error {
 	stored, err := catalog.EC2GatewayRoutes(tx, region)
 	if err != nil {
@@ -123,18 +163,28 @@ func addGatewayRoutes(tx *sql.Tx, region string, byTable map[string][]ec2RouteRe
 	for _, route := range stored {
 		target := [2]string{route.Gateway, route.VPC}
 		if states[target] == "" {
-			_, attached, err := catalog.EC2GatewayServes(tx, region, route.Gateway, route.VPC)
+			state, err := catalog.EC2TargetState(tx, region, route.Gateway, route.VPC)
 			if err != nil {
 				return err
 			}
 			states[target] = "blackhole"
-			if attached {
+			if state == catalog.EC2TargetActive {
 				states[target] = "active"
 			}
 		}
-		read := ec2RouteRead{CIDR: route.Destination, Gateway: route.Gateway, Origin: "CreateRoute", State: states[target]}
-		if ec2TransitGatewayID.MatchString(route.Gateway) {
-			read.Gateway, read.TransitGateway = "", route.Gateway
+		read := ec2RouteRead{CIDR: route.Destination, Origin: "CreateRoute", State: states[target]}
+		if strings.Contains(route.Destination, ":") {
+			read.CIDR, read.IPv6 = "", route.Destination
+		}
+		switch kind, _, _ := strings.Cut(route.Gateway, "-"); kind {
+		case "tgw":
+			read.TransitGateway = route.Gateway
+		case "nat":
+			read.NATGateway = route.Gateway
+		case "eigw":
+			read.EgressOnlyGateway = route.Gateway
+		default:
+			read.Gateway = route.Gateway
 		}
 		byTable[route.RouteTable] = append(byTable[route.RouteTable], read)
 	}
@@ -192,13 +242,13 @@ func LocalEC2RouteTables(ctx context.Context, tx *sql.Tx, region, vpc string) ([
 		}
 		for _, route := range item.Routes {
 			if route.CIDR == "" {
-				continue // the local route of an IPv6 block: the question is about IPv4 addresses
+				continue // an IPv6 route: the question is about IPv4 addresses
 			}
 			destination, err := netip.ParsePrefix(route.CIDR)
 			if err != nil {
 				return nil, err
 			}
-			table.Routes = append(table.Routes, catalog.EC2Route{Destination: destination, Target: cmp.Or(route.TransitGateway, route.Gateway), State: route.State})
+			table.Routes = append(table.Routes, catalog.EC2Route{Destination: destination, Target: cmp.Or(route.TransitGateway, route.NATGateway, route.Gateway), State: route.State})
 		}
 		tables = append(tables, table)
 	}

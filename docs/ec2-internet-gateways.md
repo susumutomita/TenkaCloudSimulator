@@ -33,8 +33,8 @@ an independently named non-network resource such as an S3 bucket does not.
 [Explicit native IPv4 routes](ec2-native-default-route.md) can reference an
 attached native gateway. Delete these routes, and disassociate a
 [route table of the gateway itself](ec2-native-default-route.md#routes-to-a-firewall-endpoint),
-before detaching it; address
-assignment remains unsupported. A configured link also makes that VPC ineligible for the optional
+before detaching it. An [IPv6 route](ec2-native-default-route.md#routes-to-other-targets) to the
+gateway stays and becomes `blackhole`. A configured link also makes that VPC ineligible for the optional
 private PostgreSQL topology check; this is not a network reachability check. A saved attachment is
 returned with its VPC ID and `state=available`: this reports the configuration,
 not successful traffic. A mismatched row or relationship fails the read without

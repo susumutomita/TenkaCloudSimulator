@@ -102,11 +102,23 @@ func EC2VPCBlocks(db querier, region, vpc string, first netip.Prefix) ([]netip.P
 
 // EC2VPCHasIPv6 reports whether a VPC has an IPv6 block.
 func EC2VPCHasIPv6(db querier, region, vpc string) (bool, error) {
+	blocks, err := EC2VPCIPv6Blocks(db, region, vpc)
+	return len(blocks) > 0, err
+}
+
+// EC2VPCIPv6Blocks is every IPv6 block of a VPC.
+func EC2VPCIPv6Blocks(db querier, region, vpc string) ([]netip.Prefix, error) {
 	if missing, err := ec2TableMissing(db, "aws_ec2_cidr_blocks"); missing || err != nil {
-		return false, err
+		return nil, err
 	}
 	added, err := ec2CIDRBlocksWhere(db, "region=? AND vpc=? AND subnet=''", region, vpc)
-	return slices.ContainsFunc(added, func(b EC2CIDRBlock) bool { return b.Block.Addr().Is6() }), err
+	var blocks []netip.Prefix
+	for _, b := range added {
+		if b.Block.Addr().Is6() {
+			blocks = append(blocks, b.Block)
+		}
+	}
+	return blocks, err
 }
 
 // ForgetEC2Settings removes what the catalog keeps of a VPC or subnet that is

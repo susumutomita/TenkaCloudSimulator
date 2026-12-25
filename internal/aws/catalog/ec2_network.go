@@ -71,6 +71,15 @@ func (q *request) ec2KindARNs(kind string, ids ...string) []string {
 	return arns
 }
 
+// ec2Row reads a resource of the Region that a request names.
+func (q *request) ec2Row(db querier, kind, id string) (row, error) {
+	r, err := findBy(db, ec2Model, q.region, kind, "", id, "id")
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ec2Refusal(q.b.spec.resource(kind).Missing, "The %s '%s' does not exist.", kind, clip(id))
+	}
+	return r, err
+}
+
 // listedChange adds values to a list and removes others. Adding a present value
 // or removing an absent one is refused, so an answer never reports a change
 // that did not happen.

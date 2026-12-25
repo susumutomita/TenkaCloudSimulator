@@ -46,7 +46,10 @@ var eniOps = []Op{
 			if err != nil {
 				return err
 			}
-			return q.eniPlace(tx, r, crStrings(q.input["Groups"]), want)
+			if err := q.eniAddress(tx, r, want); err != nil {
+				return err
+			}
+			return q.eniSecure(tx, r, crStrings(q.input["Groups"]))
 		}},
 	{Name: "DescribeNetworkInterfaces", Kind: List, Resource: eniKind, ListRequiresWildcard: true, Names: "NetworkInterfaceIds", Described: true,
 		Handle: (*request).eniDescribe, Filters: map[string]string{
@@ -66,7 +69,7 @@ var eniOps = []Op{
 }
 
 var eniBounds = []string{
-	"An elastic network interface keeps addresses, security groups and a MAC address in a subnet that EC2 created. It is a record: no instance can have one, so its status stays available and AttachNetworkInterface answers UnsupportedOperation, and no packet reaches its addresses. CreateNetworkInterface takes the lowest free IPv4 address outside the CIDR reservations and random IPv6 addresses, or the addresses of the request; an address that another interface or an EFS mount target of the subnet has answers InvalidIPAddress.InUse. It needs security groups, because a simulator VPC has no default one. Prefixes, connection tracking and other interface types are refused. A Region has at most 1,000 interfaces and an interface 50 addresses of each family, limits of the simulator.",
+	"An elastic network interface keeps addresses, security groups and a MAC address in a subnet that EC2 created. It is a record: no instance can have one, so the status of an interface that you create stays available and AttachNetworkInterface answers UnsupportedOperation, and no packet reaches its addresses. CreateNetworkInterface takes the lowest free IPv4 address outside the CIDR reservations and random IPv6 addresses, or the addresses of the request; an address that another interface or an EFS mount target of the subnet has answers InvalidIPAddress.InUse. It needs security groups, because a simulator VPC has no default one. Prefixes, connection tracking and other interface types are refused. A Region has at most 1,000 interfaces and an interface 50 addresses of each family, limits of the simulator.",
 }
 
 // ec2Accepts refuses the members of a request that the simulator does not act on.
@@ -138,9 +141,9 @@ func eniWanted(input map[string]any) (eniAddresses, error) {
 	return want, nil
 }
 
-// eniPlace completes a new interface: its subnet and security groups exist in one
-// VPC that EC2 created, and its addresses are free.
-func (q *request) eniPlace(tx *sql.Tx, r *row, groups []string, want eniAddresses) error {
+// eniAddress gives a new interface free addresses of its subnet, which is in a VPC
+// that EC2 created.
+func (q *request) eniAddress(tx *sql.Tx, r *row, want eniAddresses) error {
 	id := dataText(r.Document["SubnetId"])
 	subnet, err := ec2Native(tx, q.region, "Subnet", id, "InvalidSubnetID.NotFound")
 	if err != nil {
@@ -187,7 +190,7 @@ func (q *request) eniPlace(tx *sql.Tx, r *row, groups []string, want eniAddresse
 		"PrivateIpAddresses": private, "Ipv6Addresses": extended,
 		// 02 is the prefix of locally administered addresses, so it is no vendor's.
 		"MacAddress": strings.ReplaceAll(fmt.Sprintf("02 % x", mac), " ", ":")})
-	return q.eniSecure(tx, r, groups)
+	return nil
 }
 
 // eniSecure gives an interface its security groups. Neither they nor the subnet

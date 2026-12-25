@@ -165,7 +165,9 @@ function routePageMembers(node,name,max) {
 // AssociateVpcCidrBlock adds up to 4 IPv4 blocks and 1 IPv6 block.
 const vpcAddedBlockLimit=5;
 const whole=(pattern,text)=>pattern.exec(text)?.[0]===text;
-const vpnGatewayId=/^vgw-[0-9a-f]{17}$/,firewallEndpointId=/^vpce-[0-9a-f]{17}$/,transitGatewayId=/^tgw-[0-9a-f]{17}$/;
+const vpnGatewayId=/^vgw-[0-9a-f]{17}$/,firewallEndpointId=/^vpce-[0-9a-f]{17}$/,internetGatewayId=/^igw-[0-9a-f]{17}$/;
+// The members that name a target of another kind than GatewayId does.
+const routeTargets={transitGatewayId:/^tgw-[0-9a-f]{17}$/,natGatewayId:/^nat-[0-9a-f]{17}$/,egressOnlyInternetGatewayId:/^eigw-[0-9a-f]{17}$/};
 function distinct(set,id) {
   if (set.has(id)) invalid();
   set.add(id);
@@ -180,26 +182,31 @@ export function parseEC2RouteTableWireRow(item) {
   let previous=null, gatewayForTable='', localRoute=null;
   const routes=[],gatewayRoutes=[],addedLocal=[];
   for (const route of routePageMembers(item,'routeSet',nativeIPv4RouteLimit+1+vpcAddedBlockLimit)) {
-    routePageFields(route,['destinationCidrBlock','destinationIpv6CidrBlock','gatewayId','transitGatewayId','origin','state']);
-    if (one(route,'destinationIpv6CidrBlock')) {
-      // The simulator has only the local route of the IPv6 block of the VPC.
-      const cidr=routePageValue(route,'destinationIpv6CidrBlock',true);
-      if (one(route,'destinationCidrBlock')||!whole(/^[0-9a-f:]{2,39}\/56$/,cidr)||routePageValue(route,'gatewayId',true)!=='local'||
-          routePageValue(route,'origin',true)!=='CreateRouteTable'||routePageValue(route,'state',true)!=='active') invalid();
-      addedLocal.push({cidr,gateway:'local'});
-      continue;
-    }
-    const transit=!!one(route,'transitGatewayId',false);
-    const cidr=routePageValue(route,'destinationCidrBlock',true),gateway=routePageValue(route,transit?'transitGatewayId':'gatewayId',true);
-    if (transit&&(one(route,'gatewayId',false)||!whole(transitGatewayId,gateway))) invalid();
-    const prefix=ec2IPv4Prefix(cidr),origin=routePageValue(route,'origin',true),state=routePageValue(route,'state',true);
-    if (!prefix||prefix.masked!==cidr||previous&&compareIPv4RoutePrefixes(previous,prefix)>=0) invalid();
-    previous=prefix;
-    // A route to a virtual private gateway, a transit gateway or a firewall
-    // endpoint is shown, but the console changes it only when it deletes the VPC.
-    if (transit||whole(vpnGatewayId,gateway)||whole(firewallEndpointId,gateway)) {
+    routePageFields(route,['destinationCidrBlock','destinationIpv6CidrBlock','gatewayId',...Object.keys(routeTargets),'origin','state']);
+    const [other,...more]=Object.keys(routeTargets).filter(name=>one(route,name,false)),gateway=routePageValue(route,other??'gatewayId',true);
+    if (more.length||other&&(one(route,'gatewayId',false)||!whole(routeTargets[other],gateway))) invalid();
+    const origin=routePageValue(route,'origin',true),state=routePageValue(route,'state',true);
+    // A route to another target than an internet gateway, and every IPv6 route, is
+    // shown, but the console changes it only when it deletes the VPC.
+    const shown=cidr=>{
       if (origin!=='CreateRoute'||state!=='active'&&state!=='blackhole') invalid();
       gatewayRoutes.push({cidr,gateway,state});
+    };
+    if (one(route,'destinationIpv6CidrBlock')) {
+      const cidr=routePageValue(route,'destinationIpv6CidrBlock',true);
+      if (one(route,'destinationCidrBlock')||!whole(/^[0-9a-f:]{2,39}\/[0-9]{1,3}$/,cidr)) invalid();
+      if (gateway!=='local') {
+        if (!other&&!whole(internetGatewayId,gateway)) invalid();
+        shown(cidr);
+      } else if (origin!=='CreateRouteTable'||state!=='active'||!cidr.endsWith('/56')) invalid();
+      else addedLocal.push({cidr,gateway});
+      continue;
+    }
+    const cidr=routePageValue(route,'destinationCidrBlock',true),prefix=ec2IPv4Prefix(cidr);
+    if (!prefix||prefix.masked!==cidr||previous&&compareIPv4RoutePrefixes(previous,prefix)>=0) invalid();
+    previous=prefix;
+    if (other||whole(vpnGatewayId,gateway)||whole(firewallEndpointId,gateway)) {
+      shown(cidr);
       continue;
     }
     if (state!=='active') invalid();
@@ -207,7 +214,7 @@ export function parseEC2RouteTableWireRow(item) {
       if (origin!=='CreateRouteTable'||prefix.bits<16||prefix.bits>28) invalid();
       if (localRoute) addedLocal.push({cidr,gateway}); else localRoute={cidr,gateway};
     } else {
-      if (origin!=='CreateRoute'||!whole(/^igw-[0-9a-f]{17}$/,gateway)||gatewayForTable&&gatewayForTable!==gateway||
+      if (origin!=='CreateRoute'||!whole(internetGatewayId,gateway)||gatewayForTable&&gatewayForTable!==gateway||
           routes.length>=nativeIPv4RouteLimit) invalid();
       gatewayForTable=gateway;
       routes.push({cidr,gateway});

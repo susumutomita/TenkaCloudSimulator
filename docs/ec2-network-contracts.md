@@ -77,7 +77,7 @@ with eight invalid-template and three native-to-CFN admission subcases. It uses
 fresh local token/store state and dummy SDK signing credentials. It is imported by the
 [platform runner][platform-runner], not gated on the optional full E2E job.
 
-**Still outside these receipts:** changing a saved route’s target (`ReplaceRoute`), routes to local or reserved ranges, IPv6, prefix lists and alternate targets, full AWS IAM condition parity, and gateway
+**Still outside these receipts:** routes to local or reserved ranges, prefix lists, full AWS IAM condition parity, and gateway
 [VPC endpoints][cfn-endpoint]. The participant refusal covers one local
 policy that omits the subnet grant, not all IAM policies, service roles or
 organizations. The CFN restart receipt covers an orderly shutdown, not process

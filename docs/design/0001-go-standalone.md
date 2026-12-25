@@ -248,6 +248,8 @@ Amazon EBS は、ボリュームとスナップショットを EC2 Query API の
 
 [Elastic IP アドレスとネットワークインターフェイス](../ec2-vpc-interfaces.md) も EC2 のカタログ宣言として持つ設定の記録である。アドレスは文書用の `198.51.100.0/24` から割り当て、全リージョンで重ならない。関連付けはアドレスの行だけに保存し、インターフェイスの側は読み取り時に合わせる。サブネットで使用中のアドレスは、インターフェイスの行と EFS のマウントターゲットの行から同じ関数で求める。シミュレーターのインスタンスは CloudFormation が所有するネットワークで動くので、インターフェイスのアタッチは拒否する。
 
+[NAT ゲートウェイと Egress-Only インターネットゲートウェイ](../ec2-vpc-gateways.md) は、EC2 のカタログ宣言として持つ設定の記録で、アドレスの変換も転送もしない。NAT ゲートウェイの作成は、ゲートウェイの行、要求者管理のインターフェイスの行、Elastic IP の関連付けを1つのトランザクションで書く。これらを宛先にするルートと IPv6 のルートは、仮想プライベートゲートウェイへのルートと同じ `aws_ec2_gateway_routes` に保存する。状態は保存せず、`DescribeRouteTables` が読み取り時に、宛先が VPC に対応していれば `active`、なければ `blackhole` とする。`ReplaceRoute` は削除と作成を同じトランザクションで行うので、断った要求は元のルートを残す。
+
 [セキュリティグループのルール](../ec2-vpc-security-group-rules.md) は、ID とタグを持つカタログの行（`internal/aws/catalog/vpc_security_group_rules.go`）に1つの送信元または宛先ごとに保存する。グループの行は従来どおり native の EC2 が持ち、`DescribeSecurityGroups` はこの行を読み取り時に合わせる。ほかのグループを参照するルールは、ロードバランサーなどと同じ `aws_ec2_endpoint_refs` で参照先の削除を止める。ID のない以前の表のルールは、起動時に1回、1つのトランザクションで行に移し、表を消す。
 
 [AWS Site-to-Site VPN](../aws-vpn.md) は、カスタマーゲートウェイ、仮想プライベートゲートウェイ、VPN 接続を EC2 のカタログ宣言（`internal/aws/catalog/vpn.go`）として持つ。接続は設定の記録として `available` になるが、トンネルは交渉しないため、`VgwTelemetry` の2本は理由付きで常に `DOWN` である。事前共有鍵は生成も受け取りも保存もせず、`CustomerGatewayConfiguration` は返さない。VPC のルートテーブルからゲートウェイへのルートは、既存のルートの行の形を変えずに `aws_ec2_gateway_routes` に保存し、`DescribeRouteTables` が読み取り時に合わせる。ゲートウェイが VPC から外れたルートは `blackhole` と表示する。

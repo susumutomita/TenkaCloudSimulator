@@ -133,9 +133,19 @@
   {"op": "delete_managed_prefix_list", "args": {"PrefixListId": "${offices}"}, "error": "DependencyViolation", "status": 400},
   {"client": "ec2", "op": "create_network_acl", "args": {"VpcId": "${wide}"}, "save": {"wide_acl": "NetworkAcl.NetworkAclId"}, "expect": {"NetworkAcl.Entries#count": 4, "NetworkAcl.Entries[1].RuleNumber": 32768, "NetworkAcl.Entries[1].Ipv6CidrBlock": "::/0"}},
   {"client": "ec2", "op": "create_network_acl_entry", "args": {"NetworkAclId": "${wide_acl}", "RuleNumber": 10, "Egress": false, "Protocol": "58", "RuleAction": "allow", "Ipv6CidrBlock": "2001:db8::/32", "IcmpTypeCode": {"Type": 128, "Code": -1}}},
-  {"client": "ec2", "op": "create_network_acl_entry", "args": {"NetworkAclId": "${wide_acl}", "RuleNumber": 20, "Egress": false, "Protocol": "1", "RuleAction": "allow", "CidrBlock": "0.0.0.0/0"}, "error": "MissingParameter", "status": 400}
+  {"client": "ec2", "op": "create_network_acl_entry", "args": {"NetworkAclId": "${wide_acl}", "RuleNumber": 20, "Egress": false, "Protocol": "1", "RuleAction": "allow", "CidrBlock": "0.0.0.0/0"}, "error": "MissingParameter", "status": 400},
+  {"op": "allocate_address", "args": {"Domain": "vpc"}, "save": {"nat_eip": "AllocationId"}},
+  {"op": "create_nat_gateway", "args": {"SubnetId": "${wide_subnet}", "AllocationId": "${eip}"}, "error": "Resource.AlreadyAssociated", "status": 400},
+  {"op": "create_nat_gateway", "args": {"SubnetId": "${wide_subnet}", "AllocationId": "${nat_eip}", "TagSpecifications": [{"ResourceType": "natgateway", "Tags": [{"Key": "team", "Value": "a"}]}]}, "save": {"nat": "NatGateway.NatGatewayId"}, "expect": {"NatGateway.State": "available", "NatGateway.VpcId": "${wide}", "NatGateway.NatGatewayAddresses[0].AllocationId": "${nat_eip}"}},
+  {"op": "describe_nat_gateways", "args": {"Filter": [{"Name": "subnet-id", "Values": ["${wide_subnet}"]}]}, "expect": {"NatGateways#count": 1, "NatGateways[0].Tags[0].Value": "a"}},
+  {"op": "create_egress_only_internet_gateway", "args": {"VpcId": "${wide}"}, "save": {"eigw": "EgressOnlyInternetGateway.EgressOnlyInternetGatewayId"}, "expect": {"EgressOnlyInternetGateway.Attachments[0].State": "attached"}},
+  {"client": "ec2", "op": "create_route_table", "args": {"VpcId": "${wide}"}, "save": {"wide_routes": "RouteTable.RouteTableId"}},
+  {"client": "ec2", "op": "create_route", "args": {"RouteTableId": "${wide_routes}", "DestinationCidrBlock": "0.0.0.0/0", "GatewayId": "${wide_igw}"}, "expect": {"Return": true}},
+  {"client": "ec2", "op": "replace_route", "args": {"RouteTableId": "${wide_routes}", "DestinationCidrBlock": "0.0.0.0/0", "NatGatewayId": "${nat}"}},
+  {"client": "ec2", "op": "create_route", "args": {"RouteTableId": "${wide_routes}", "DestinationIpv6CidrBlock": "::/0", "EgressOnlyInternetGatewayId": "${eigw}"}, "expect": {"Return": true}}
  ],
  "isolation": [
+  {"op": "describe_nat_gateways", "args": {}, "expect": {"NatGateways#count": 0}},
   {"op": "describe_security_group_rules", "args": {}, "expect": {"SecurityGroupRules#count": 0}},
   {"op": "describe_addresses", "args": {}, "expect": {"Addresses#count": 0}},
   {"op": "describe_network_interfaces", "args": {}, "expect": {"NetworkInterfaces#count": 0}},
@@ -146,6 +156,8 @@
   {"op": "describe_vpc_endpoints", "args": {"VpcEndpointIds": ["vpce-00000000000000000"]}, "error": "InvalidVpcEndpointId.NotFound", "status": 400}
  ],
  "after_restart": [
+  {"op": "describe_egress_only_internet_gateways", "args": {"EgressOnlyInternetGatewayIds": ["${eigw}"]}, "expect": {"EgressOnlyInternetGateways[0].Attachments[0].VpcId": "${wide}"}},
+  {"client": "ec2", "op": "describe_route_tables", "args": {"RouteTableIds": ["${wide_routes}"]}, "expect": {"RouteTables[0].Routes#count": 5}},
   {"client": "ec2", "op": "describe_network_acls", "args": {"NetworkAclIds": ["${wide_acl}"]}, "expect": {"NetworkAcls[0].Entries#count": 5, "NetworkAcls[0].Entries[0].Ipv6CidrBlock": "2001:db8::/32", "NetworkAcls[0].Entries[0].IcmpTypeCode.Type": 128}},
   {"op": "describe_security_group_rules", "args": {"SecurityGroupRuleIds": ["${open_rule}"]}, "expect": {"SecurityGroupRules[0].CidrIpv4": "10.0.0.0/8", "SecurityGroupRules[0].Description": "ping", "SecurityGroupRules[0].Tags[0].Value": "a"}},
   {"op": "describe_addresses", "args": {"PublicIps": ["${eip_address}"]}, "expect": {"Addresses[0].NetworkInterfaceId": "${eni}", "Addresses[0].PrivateIpAddress": "10.40.1.40", "Addresses[0].Tags[0].Value": "a"}},
@@ -162,6 +174,11 @@
   {"op": "search_transit_gateway_routes", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "Filters": [{"Name": "state", "Values": ["blackhole"]}]}, "expect": {"Routes#count": 1}}
  ],
  "cleanup": [
+  {"op": "delete_nat_gateway", "args": {"NatGatewayId": "${nat}"}, "expect": {"NatGatewayId": "${nat}"}},
+  {"op": "describe_nat_gateways", "args": {"NatGatewayIds": ["${nat}"]}, "error": "NatGatewayNotFound", "status": 400},
+  {"op": "release_address", "args": {"AllocationId": "${nat_eip}"}},
+  {"op": "delete_egress_only_internet_gateway", "args": {"EgressOnlyInternetGatewayId": "${eigw}"}, "expect": {"ReturnCode": true}},
+  {"client": "ec2", "op": "delete_route_table", "args": {"RouteTableId": "${wide_routes}"}},
   {"client": "ec2", "op": "delete_network_acl", "args": {"NetworkAclId": "${wide_acl}"}},
   {"op": "revoke_security_group_ingress", "args": {"GroupId": "${wide_group}", "SecurityGroupRuleIds": ["${open_rule}"]}, "expect": {"RevokedSecurityGroupRules[0].FromPort": 8}},
   {"op": "revoke_security_group_ingress", "args": {"GroupId": "${wide_group}", "SecurityGroupRuleIds": ["${open_rule}"]}, "error": "InvalidSecurityGroupRuleId.NotFound", "status": 400},

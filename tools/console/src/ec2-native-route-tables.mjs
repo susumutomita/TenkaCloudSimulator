@@ -291,7 +291,7 @@ export async function loadVpcNativeRouteGateway(request,region,vpc,table,options
 export async function changeVpcNativeIPv4Route(request,region,vpc,table,target,destination,create,options={}) {
   const binding=scopedTable(request,region,vpc,table,options);
   if(!binding.routeLimit)invalid();
-  // A route to a virtual private or transit gateway is only deleted here. Its
+  // A route of table.gatewayRoutes, also an IPv6 one, is only deleted here. Its
   // destination may contain the VPC, which a route to an internet gateway may not.
   const held=create?undefined:table.gatewayRoutes?.find(route=>route===target);
   const cidr=held?held.cidr:nativeIPv4RouteDestination(destination,vpc.cidr);
@@ -300,7 +300,7 @@ export async function changeVpcNativeIPv4Route(request,region,vpc,table,target,d
   if(create ? current||table.routes.length>=binding.routeLimit||gatewayScopes.get(target)!==table :
     !current||current!==target||destination!==cidr) invalid();
   const action=create?'CreateRoute':'DeleteRoute';
-  const params={RouteTableId:table.id,DestinationCidrBlock:cidr,...(create?{GatewayId:target.id}:{})};
+  const params={RouteTableId:table.id,[cidr.includes(':')?'DestinationIpv6CidrBlock':'DestinationCidrBlock']:cidr,...(create?{GatewayId:target.id}:{})};
   const doc=await send(request,region,vpc,action,params,options);
   if (leaf(envelope(doc,action,['return']).get('return'))!=='true') invalid();
   const {rows,saved}=await snapshot(request,region,vpc,{...options,exactID:table.id});

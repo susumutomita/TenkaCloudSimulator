@@ -17,7 +17,10 @@ const unreadableKinds={subnets:['subnets','サブネット'],'route-tables':['ro
   'network-acls':['network ACLs','ネットワーク ACL'],'load-balancers':['load balancers','ロードバランサー'],
   'vpn-gateways':['virtual private gateways','仮想プライベートゲートウェイ'],
   'transit-gateway-attachments':['transit gateway attachments','トランジットゲートウェイのアタッチメント'],
-  'vpc-endpoints':['VPC endpoints','VPC エンドポイント']};
+  'vpc-endpoints':['VPC endpoints','VPC エンドポイント'],'nat-gateways':['NAT gateways','NAT ゲートウェイ'],
+  'network-interfaces':['network interfaces','ネットワークインターフェイス'],
+  'egress-only-internet-gateways':['egress-only internet gateways','Egress-Only インターネットゲートウェイ']};
+const usesSubnet=[' uses a subnet of this VPC. Delete it first.',' がこの VPC のサブネットを使っています。先に削除してください。'];
 // One entry for each kind of vpcAttachmentReads, and the route table association
 // of an internet gateway: what stands before and after the ID.
 const attachedKinds={
@@ -27,8 +30,11 @@ const attachedKinds={
     [' is attached to this VPC. Detach it first.',' がこの VPC にアタッチされています。先にデタッチしてください。']],
   'transit-gateway-attachment':[['Transit gateway attachment ','トランジットゲートウェイのアタッチメント '],
     [' connects this VPC to a transit gateway. Delete it first.',' がこの VPC をトランジットゲートウェイに接続しています。先に削除してください。']],
-  'vpc-endpoint':[['VPC endpoint ','VPC エンドポイント '],
-    [' uses a subnet of this VPC. Delete it first.',' がこの VPC のサブネットを使っています。先に削除してください。']],
+  'vpc-endpoint':[['VPC endpoint ','VPC エンドポイント '],usesSubnet],
+  'nat-gateway':[['NAT gateway ','NAT ゲートウェイ '],usesSubnet],
+  'network-interface':[['Network interface ','ネットワークインターフェイス '],usesSubnet],
+  'egress-only-internet-gateway':[['Egress-only internet gateway ','Egress-Only インターネットゲートウェイ '],
+    [' is attached to this VPC. Delete it first.',' がこの VPC にアタッチされています。先に削除してください。']],
 };
 const code=value=><span className="resource-identifier">{value}</span>;
 

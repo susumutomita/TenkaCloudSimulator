@@ -173,12 +173,7 @@ func nativeIPv4RoutesInRegion(ctx context.Context, tx *sql.Tx, region string) (m
 	return nativeIPv4Routes(ctx, tx, region, all, declared, links)
 }
 
-func (s *StackStore) changeNativeDefaultRoute(ctx context.Context, region string, q ec2NativeDefaultRouteQuery, create bool) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
+func changeNativeDefaultRoute(ctx context.Context, tx *sql.Tx, region string, q ec2NativeDefaultRouteQuery, create bool) error {
 	table, err := readNativeRouteTable(ctx, tx, region, q.table)
 	if err != nil {
 		return err
@@ -194,10 +189,8 @@ func (s *StackStore) changeNativeDefaultRoute(ctx context.Context, region string
 	if table.CIDR != "" && slices.Contains(blocks, q.destination) {
 		return ec2Invalid("InvalidParameterValue", "The automatic VPC-local route is not editable in this simulator.")
 	}
-	if changed, err := changeGatewayRoute(ctx, tx, region, table, q, create); err != nil {
+	if changed, err := changeGatewayRoute(ctx, tx, region, table, q, create); err != nil || changed {
 		return err
-	} else if changed {
-		return tx.Commit()
 	}
 	before, err := readInternetGatewayInventory(ctx, tx, region)
 	if err != nil {
@@ -289,5 +282,5 @@ func (s *StackStore) changeNativeDefaultRoute(ctx context.Context, region string
 		!reflect.DeepEqual(after.links.byVPC[table.VPCID], link) {
 		return errEC2NativeDefaultRouteState
 	}
-	return tx.Commit()
+	return nil
 }

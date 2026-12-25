@@ -7,7 +7,7 @@ import (
 )
 
 // Routes of native VPC route tables whose target is a gateway or a firewall
-// endpoint of this catalog, the virtual private gateways that may propagate
+// endpoint of this catalog, and IPv6 routes, the virtual private gateways that may propagate
 // routes to a table, and the route table that an internet gateway uses for the
 // traffic it brings into its VPC (an edge association). The route tables belong to the native EC2 network store. A route holds no state:
 // whether its gateway still serves the VPC is answered when it is read.
@@ -145,33 +145,79 @@ func DeleteEC2EdgeAssociation(tx *sql.Tx, region string, a EC2EdgeAssociation) e
 	return exactlyOne(tx.Exec("DELETE FROM aws_ec2_edge_associations WHERE region=? AND gateway=? AND id=?", region, a.Gateway, a.ID))
 }
 
-// EC2GatewayServes reports whether a gateway exists and is attached to the VPC,
-// as a route to it needs. For a VPC, a transit gateway exists only through its
-// attachment, as in the errors of AWS. A firewall endpoint is in the VPC of its
-// firewall.
-func EC2GatewayServes(db querier, region, gateway, vpc string) (exists, attached bool, err error) {
-	if strings.HasPrefix(gateway, "tgw-") {
-		_, attached, err = transitVPCAttachment(db, region, gateway, vpc)
-		return attached, attached, err
+// What the target of a route is to the VPC of the route table: a route can name
+// a target that serves the VPC, and is active while it does.
+const (
+	EC2TargetMissing = iota
+	EC2TargetElsewhere
+	EC2TargetActive
+)
+
+// EC2TargetState finds the target of a route. For a VPC, a transit gateway
+// exists only through its attachment, as in the errors of AWS. A firewall
+// endpoint is in the VPC of its firewall.
+func EC2TargetState(db querier, region, target, vpc string) (int, error) {
+	in := func(found string) (int, error) {
+		if found == vpc {
+			return EC2TargetActive, nil
+		}
+		return EC2TargetElsewhere, nil
 	}
-	if strings.HasPrefix(gateway, "vpce-") {
-		endpoint, exists, err := nfFindEndpoint(db, region, gateway)
-		return exists, exists && endpoint.VPC == vpc, err
+	of := func(kind string, vpcOf func(row) string) (int, error) {
+		found, err := findBy(db, ec2Model, region, kind, "", target, "id")
+		if errors.Is(err, sql.ErrNoRows) {
+			return EC2TargetMissing, nil
+		} else if err != nil {
+			return EC2TargetMissing, err
+		}
+		return in(vpcOf(found))
 	}
-	found, err := findBy(db, ec2Model, region, vpnGatewayKind, "", gateway, "id")
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, false, nil
+	switch kind, _, _ := strings.Cut(target, "-"); kind {
+	case "tgw":
+		if _, attached, err := transitVPCAttachment(db, region, target, vpc); err != nil || !attached {
+			return EC2TargetMissing, err
+		}
+		return EC2TargetActive, nil
+	case "vpce":
+		endpoint, exists, err := nfFindEndpoint(db, region, target)
+		if err != nil || !exists {
+			return EC2TargetMissing, err
+		}
+		return in(endpoint.VPC)
+	case "igw":
+		found, exists, err := cwanReadEC2(db, region, target)
+		if err != nil || !exists || found.Kind != "AWS::EC2::InternetGateway" {
+			return EC2TargetMissing, err
+		}
+		links, err := ec2NativeRows(db, region, "VPCGatewayAttachment")
+		if err != nil {
+			return EC2TargetMissing, err
+		}
+		for _, link := range links {
+			if link.GatewayID == target {
+				return in(link.VPCID)
+			}
+		}
+		return EC2TargetElsewhere, nil
+	case "nat":
+		return of(natGatewayKind, func(r row) string { return dataText(r.Document["VpcId"]) })
+	case "eigw":
+		return of(egressGatewayKind, egressGatewayVPC)
 	}
-	return err == nil, err == nil && vpnGatewayVPC(found) == vpc, err
+	return of(vpnGatewayKind, vpnGatewayVPC)
 }
 
-// EC2GatewayUses names the virtual private gateway or the transit gateway
-// attachment of a VPC, or "". The native EC2 store refuses to delete a VPC that
-// has one.
+// EC2GatewayUses names the virtual private gateway, the egress-only internet
+// gateway or the transit gateway attachment of a VPC, or "". The native EC2 store
+// refuses to delete a VPC that has one.
 func EC2GatewayUses(db querier, region, vpc string) (string, error) {
 	gateway, err := attachedVPNGateway(db, region, vpc)
 	if err != nil || gateway != "" {
 		return gateway, err
+	}
+	egress, err := egressGatewayOf(db, region, vpc)
+	if err != nil || egress != "" {
+		return egress, err
 	}
 	attachment, _, err := transitVPCAttachment(db, region, "", vpc)
 	return attachment.ID, err

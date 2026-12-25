@@ -2482,7 +2482,7 @@ func (q *request) list() (map[string]any, error) {
 	if q.b.spec.Model == "acm" {
 		consumed["Includes"], consumed["CertificateStatuses"] = true, true
 	}
-	if q.b.model.EC2 && len(q.op.Filters) > 0 {
+	if q.b.model.EC2 && q.op.Filters != nil {
 		consumed["Filters"] = true
 	}
 	appFlowProfileList := q.op.Name == "DescribeConnectorProfiles"

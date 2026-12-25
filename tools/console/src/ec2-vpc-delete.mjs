@@ -15,7 +15,8 @@ import {elbClient} from './elb.mjs';
 export const vpcDeleteOrder=Object.freeze(['route','association','route-table','internet-gateway','security-group','network-acl','subnet']);
 const loadBalancerPages=50;
 // What else keeps DeleteSubnet or DeleteVpc from working and is not removed
-// here: one entry is one EC2 list, read with its filter for the VPC. Each
+// here: one entry is one EC2 list, read with its filter for the VPC, or with none
+// where EC2 has no such filter and each item names its VPC. Each
 // resource in it blocks the deletion, and so does a list that cannot be read.
 // Without permission for the list the deletion stays possible, as DeleteVpc
 // needs none for it: the review then names the list, in plan.unchecked.
@@ -24,6 +25,10 @@ export const vpcAttachmentReads=Object.freeze([
   {kind:'transit-gateway-attachment',list:'transit-gateway-attachments',action:'DescribeTransitGatewayVpcAttachments',filter:'vpc-id',
     set:'transitGatewayVpcAttachments',id:'transitGatewayAttachmentId'},
   {kind:'vpc-endpoint',list:'vpc-endpoints',action:'DescribeVpcEndpoints',filter:'vpc-id',set:'vpcEndpointSet',id:'vpcEndpointId'},
+  {kind:'nat-gateway',list:'nat-gateways',action:'DescribeNatGateways',filter:'vpc-id',set:'natGatewaySet',id:'natGatewayId'},
+  {kind:'network-interface',list:'network-interfaces',action:'DescribeNetworkInterfaces',filter:'vpc-id',set:'networkInterfaceSet',id:'networkInterfaceId'},
+  {kind:'egress-only-internet-gateway',list:'egress-only-internet-gateways',action:'DescribeEgressOnlyInternetGateways',
+    set:'egressOnlyInternetGatewaySet',id:'egressOnlyInternetGatewayId'},
 ].map(Object.freeze));
 const attachmentPages=50;
 const attachmentID=/^[a-z]+(?:-[a-z]+)*-[0-9a-f]{17}$/;
@@ -75,7 +80,7 @@ export async function listVpcAttachments(request,region,vpc,{action,filter,set,i
   for (let page=0;page<attachmentPages;page++) {
     const response=await request('/',{method:'POST',credentials:'same-origin',redirect:'error',signal,
       headers:{'Content-Type':'application/x-www-form-urlencoded','X-Simulator-Service':'ec2','X-Simulator-Region':region},
-      body:new URLSearchParams({Action:action,Version:'2016-11-15','Filter.1.Name':filter,'Filter.1.Value.1':vpc.id,...(next?{NextToken:next}:{})})});
+      body:new URLSearchParams({Action:action,Version:'2016-11-15',...(filter?{'Filter.1.Name':filter,'Filter.1.Value.1':vpc.id}:{}),...(next?{NextToken:next}:{})})});
     signal?.throwIfAborted();
     if (!response?.ok) throw Error((response?.status??0)+': '+action+' failed.');
     const root=parseXML(await readEC2RouteTableReply(response,signal)),member=(node,name)=>node.children.find(child=>child.name===name);
@@ -84,6 +89,9 @@ export async function listVpcAttachments(request,region,vpc,{action,filter,set,i
     for (const item of items) {
       const found=member(item,id)?.text??'';
       if (!attachmentID.test(found)) throw Error('Invalid '+action+' response.');
+      if (!filter&&!member(item,'attachmentSet')?.children.some(attachment=>member(attachment,'vpcId')?.text===vpc.id)) continue;
+      // The interface of a NAT gateway goes with the gateway.
+      if (member(item,'requesterManaged')?.text==='true') continue;
       rows.push({id:found});
     }
     const token=member(root,'nextToken')?.text??'';

@@ -50,7 +50,7 @@ While an interface exists, `DeleteSubnet`, `DeleteSecurityGroup` and
 a CloudFormation stack owns, and an interface exists only in a network that EC2 created.
 `AttachNetworkInterface` and `DetachNetworkInterface` therefore answer
 `UnsupportedOperation`, and the status of an interface that you create is always
-`available`. Address prefixes, connection tracking settings, a primary IPv6 address,
+`available`. The interface of a [NAT gateway](ec2-vpc-gateways.md#nat-gateways) is `in-use`. Address prefixes, connection tracking settings, a primary IPv6 address,
 other interface types, `AssignPrivateIpAddresses` and `UnassignPrivateIpAddresses` do not
 exist. An interface has no DNS name, because nothing would answer for it. Load balancers,
 interface endpoints and file systems of the simulator show no interface of their own.

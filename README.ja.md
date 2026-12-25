@@ -89,6 +89,7 @@ Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜30秒で�
   [VPC への IPv4 ブロックの追加と、VPC・サブネットの IPv6 ブロック（SDK）](docs/ec2-vpc-addresses.md)、
   [マネージドプレフィックスリスト・DHCP オプションセット・サブネットの CIDR 予約の設定の保存（SDK）](docs/ec2-vpc-configuration.md)、
   [Elastic IP アドレスとネットワークインターフェイスの設定の保存（通信はしません）](docs/ec2-vpc-interfaces.md)、
+  [NAT ゲートウェイと Egress-Only インターネットゲートウェイの設定の保存（通信はしません）](docs/ec2-vpc-gateways.md)、
   [セキュリティグループのルール（IPv4・IPv6・プレフィックスリスト・ほかのグループ。保存だけで通信は制限しません）](docs/ec2-vpc-security-group-rules.md)、
   [EC2 管理 VPC の名前とタグの設定 API](docs/ec2-read-discovery.md#native-vpc-tag-editing)、
   [保存済みの EC2 管理サブネットの名前とタグの設定 API](docs/ec2-native-subnet.md#native-subnet-tag-editing)、

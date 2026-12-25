@@ -170,6 +170,8 @@ var ec2MalformedIDs = []struct {
 	{[]string{"GroupId", "Groups[]", "IpPermissions[].UserIdGroupPairs[].GroupId", "SecurityGroupRules[].SecurityGroupRule.ReferencedGroupId"}, regexp.MustCompile(`^sg-([0-9a-f]{8}|[0-9a-f]{17})$`), "InvalidGroupId.Malformed"},
 	{[]string{"SecurityGroupRuleIds[]", "SecurityGroupRules[].SecurityGroupRuleId", "SecurityGroupRuleDescriptions[].SecurityGroupRuleId"}, regexp.MustCompile(`^sgr-([0-9a-f]{8}|[0-9a-f]{17})$`), "InvalidSecurityGroupRuleId.Malformed"},
 	{[]string{"NetworkInterfaceId", "NetworkInterfaceIds[]"}, regexp.MustCompile(`^eni-([0-9a-f]{8}|[0-9a-f]{17})$`), "InvalidNetworkInterfaceId.Malformed"},
+	{[]string{"NatGatewayId", "NatGatewayIds[]"}, regexp.MustCompile(`^nat-([0-9a-f]{8}|[0-9a-f]{17})$`), "NatGatewayMalformed"},
+	{[]string{"EgressOnlyInternetGatewayId", "EgressOnlyInternetGatewayIds[]"}, regexp.MustCompile(`^eigw-([0-9a-f]{8}|[0-9a-f]{17})$`), "InvalidEgressOnlyInternetGatewayId.Malformed"},
 	{[]string{"PublicIps[]"}, regexp.MustCompile(`^[0-9]{1,3}(\.[0-9]{1,3}){3}$`), "InvalidAddress.Malformed"},
 	{[]string{"DhcpOptionsId", "DhcpOptionsIds[]"}, regexp.MustCompile(`^(dopt-([0-9a-f]{8}|[0-9a-f]{17})|` + noDHCPOptions + `)$`), "InvalidDhcpOptionsId.Malformed"},
 }
@@ -201,7 +203,12 @@ func (q *request) ec2Execute() (map[string]any, error) {
 			return nil, err
 		}
 	}
-	if filters, sent := q.input["Filters"].([]any); sent && len(q.op.Filters) > 0 {
+	// DescribeNatGateways and DescribeFlowLogs name their filters in the singular.
+	if filters, sent := q.input["Filter"]; sent && q.op.Filters != nil {
+		q.input["Filters"] = filters
+		delete(q.input, "Filter")
+	}
+	if filters, sent := q.input["Filters"].([]any); sent && q.op.Filters != nil {
 		if err := q.ec2ParseFilters(filters, q.op.Filters); err != nil {
 			return nil, err
 		}

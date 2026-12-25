@@ -133,7 +133,8 @@ test('load balancers, CloudFormation gateways and unreadable lists block the del
   assert.ok(!plan.items.some(item=>item.kind==='internet-gateway'));
   for (const [name,kind] of [['loadVpcSubnets','subnets'],['loadVpcNativeRouteTables','route-tables'],['describeInternetGateways','internet-gateways'],
     ['loadVpcNativeSecurityGroups','security-groups'],['loadVpcNetworkACLs','network-acls'],['listLoadBalancers','load-balancers'],
-    ['DescribeVpnGateways','vpn-gateways'],['DescribeTransitGatewayVpcAttachments','transit-gateway-attachments'],['DescribeVpcEndpoints','vpc-endpoints']]) {
+    ['DescribeVpnGateways','vpn-gateways'],['DescribeTransitGatewayVpcAttachments','transit-gateway-attachments'],['DescribeVpcEndpoints','vpc-endpoints'],
+    ['DescribeNatGateways','nat-gateways'],['DescribeNetworkInterfaces','network-interfaces'],['DescribeEgressOnlyInternetGateways','egress-only-internet-gateways']]) {
     const broken=world();
     broken.fail[name]=Error((name.startsWith('Describe')?'500':'403')+': failed');
     plan=await planVpcDeletion(request,region,vpc,access,{deps:broken.deps});
@@ -185,14 +186,26 @@ test('the attachment lists are read from EC2 completely, a partial answer keeps 
   assert.deepEqual(paged.blockers.map(item=>item.id),[id('tgw-attach',1),id('tgw-attach',2)]);
   assert.deepEqual(paged.sent,[['DescribeVpnGateways','attachment.vpc-id',vpc.id,undefined],
     ['DescribeTransitGatewayVpcAttachments','vpc-id',vpc.id,undefined],['DescribeVpcEndpoints','vpc-id',vpc.id,undefined],
+    ['DescribeNatGateways','vpc-id',vpc.id,undefined],['DescribeNetworkInterfaces','vpc-id',vpc.id,undefined],['DescribeEgressOnlyInternetGateways',undefined,undefined,undefined],
     ['DescribeTransitGatewayVpcAttachments','vpc-id',vpc.id,'more']]);
   for (const answer of [()=>[500,[]],()=>[200,['not an ID']],()=>[200,[],'same']]) {
     const refused=await plan(answer);
-    assert.deepEqual(refused.unreadable,['vpn-gateways','transit-gateway-attachments','vpc-endpoints']);
+    assert.deepEqual(refused.unreadable,vpcAttachmentReads.map(read=>read.list));
     assert.equal(vpcDeleteReady(refused),false);
   }
   const denied=await plan(({Action})=>[Action==='DescribeVpnGateways'?403:200,[]]);
   assert.deepEqual([denied.unchecked,denied.unreadable,vpcDeleteReady(denied)],[['vpn-gateways'],[],true]);
+});
+
+test('an egress-only internet gateway of another VPC and the interface of a NAT gateway are no blockers of their own',async()=>{
+  const items={DescribeEgressOnlyInternetGateways:[[1,vpc.id],[2,other]].map(([n,owner])=>`<egressOnlyInternetGatewayId>${id('eigw',n)}</egressOnlyInternetGatewayId><attachmentSet><item><vpcId>${owner}</vpcId></item></attachmentSet>`),
+    DescribeNatGateways:[`<natGatewayId>${id('nat',3)}</natGatewayId>`],
+    DescribeNetworkInterfaces:[[4,true],[5,false]].map(([n,managed])=>`<networkInterfaceId>${id('eni',n)}</networkInterfaceId><requesterManaged>${managed}</requesterManaged>`)};
+  const w=world(),plan=await planVpcDeletion(async(_path,{body})=>{
+    const {action,set}=vpcAttachmentReads.find(read=>read.action===body.get('Action'));
+    return new Response(`<${action}Response><${set}>${(items[action]??[]).map(item=>`<item>${item}</item>`).join('')}</${set}></${action}Response>`,{headers:{'Content-Type':'text/xml'}});
+  },region,vpc,access,{deps:{...w.deps,listVpcAttachments}});
+  assert.deepEqual(plan.blockers.map(item=>item.id),[id('nat',3),id('eni',5),id('eigw',1)]);
 });
 
 test('a confirmed review removes the components in dependency order and then deletes the VPC',async()=>{

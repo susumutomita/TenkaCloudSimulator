@@ -154,6 +154,14 @@ test('a route to a virtual private or transit gateway is deleted, also one that 
   }
 });
 
+test('an IPv6 route is deleted by its IPv6 destination',async()=>{
+  const v6=record({destinationIpv6CidrBlock:'::/0',egressOnlyInternetGatewayId:id('eigw',1),origin:'CreateRoute',state:'active'});
+  const f=fixture(page([table(main),table(custom,{routeSet:[route(),v6]})]),doc('DeleteRoute',{return:'true'}),page([table(custom,{routeSet:[route()]})]));
+  const [,saved]=await loadVpcNativeRouteTables(f.request,region,vpc,cfg(f));
+  assert.equal((await changeVpcNativeIPv4Route(f.request,region,vpc,saved,saved.gatewayRoutes[0],'::/0',false,cfg(f))).gatewayRoutes,undefined);
+  assert.deepEqual(f.calls[1],{Action:'DeleteRoute',Version:'2016-11-15',RouteTableId:custom,DestinationIpv6CidrBlock:'::/0'});
+});
+
 test('protects system rows, confirms local on create and does not let local consume a static-route slot or prevent custom deletion',async()=>{
   const token='bounded-local-create';
   const fresh=fixture(doc('CreateRouteTable',{clientToken:token,routeTable:members(values(custom))}),

@@ -256,7 +256,7 @@ func (g *Gateway) serveEC2(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		out = result
-	case ec2CreateNativeDefaultRoute, ec2DeleteNativeDefaultRoute:
+	case ec2CreateNativeDefaultRoute, ec2DeleteNativeDefaultRoute, ec2ReplaceNativeRoute:
 		route, err := g.Stacks.executeEC2NativeDefaultRoute(r.Context(), action, region, *request.nativeDefaultRoute)
 		if err != nil {
 			failChild(err, "Local native route state could not be changed; nothing was committed.")

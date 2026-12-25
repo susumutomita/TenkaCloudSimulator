@@ -170,6 +170,8 @@ type ec2RouteAnswer struct {
 	// consulted are the transit gateway route tables that were read, also one
 	// without a route to the address, which is in no step.
 	consulted []string
+	// told are the other Describe operations that tell what the answer tells.
+	told []string
 	// firewalls are the firewall endpoints on the way, in this order.
 	firewalls []nfEndpoint
 	// tables are the route tables of the VPCs that were read.
@@ -201,6 +203,11 @@ func (q *request) ec2Route(query url.Values) (any, error) {
 	answer := &ec2RouteAnswer{Subnet: query.Get("subnet"), Destination: destination.String(), Steps: []ec2RouteStep{}, Notice: ec2RouteNotice}
 	if err := q.readTogether(func(tx *sql.Tx) error { return q.followEC2Route(tx, answer, destination) }); err != nil {
 		return nil, err
+	}
+	for _, action := range answer.told {
+		if err := q.authorizeAction("ec2:"+action, "*"); err != nil {
+			return nil, err
+		}
 	}
 	for _, table := range answer.consulted {
 		if err := q.authorizeAction("ec2:SearchTransitGatewayRoutes", q.ec2ARNs("transit-gateway-route-table/" + table)[0]); err != nil {
@@ -269,6 +276,19 @@ func (q *request) walkEC2Route(tx *sql.Tx, answer *ec2RouteAnswer, vpc, subnet, 
 			}
 			answer.firewalls = append(answer.firewalls, endpoint)
 			subnet, zone = endpoint.Subnet, endpoint.Zone
+			continue
+		case kind == "nat":
+			gateway, err := q.ec2Row(tx, natGatewayKind, route.Target)
+			if err != nil {
+				return err
+			}
+			answer.told = append(answer.told, "DescribeNatGateways")
+			subnet = dataText(gateway.Document["SubnetId"])
+			stored, _, err := cwanReadEC2(tx, q.region, subnet)
+			if err != nil {
+				return err
+			}
+			zone = stored.AvailabilityZone
 			continue
 		case kind != "tgw":
 			return answer.end("UNKNOWN", "The simulator does not follow a route to %s.", route.Target)

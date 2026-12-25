@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"maps"
 	"net/netip"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -12,11 +13,26 @@ import (
 const (
 	ec2CreateNativeDefaultRoute = "CreateRoute"
 	ec2DeleteNativeDefaultRoute = "DeleteRoute"
+	ec2ReplaceNativeRoute       = "ReplaceRoute"
 	ec2NativeDefaultCIDR        = "0.0.0.0/0"
 	EC2NativeIPv4RouteLimit     = 16
 )
 
-var ec2NativeDefaultRouteOperations = []string{ec2CreateNativeDefaultRoute, ec2DeleteNativeDefaultRoute}
+var ec2NativeDefaultRouteOperations = []string{ec2CreateNativeDefaultRoute, ec2DeleteNativeDefaultRoute, ec2ReplaceNativeRoute}
+
+// ec2RouteTargets are the members that name the target of a route, with the form
+// of their IDs and the documented code for another form. GatewayId also names an
+// internet gateway, whose ID can be a short one.
+var ec2RouteTargets = map[string]struct {
+	id        *regexp.Regexp
+	malformed string
+}{
+	"GatewayId":                   {regexp.MustCompile(`^(igw-[0-9a-f]{8}|(igw|vgw)-[0-9a-f]{17})$`), "InvalidInternetGatewayId.Malformed"},
+	"TransitGatewayId":            {ec2TransitGatewayID, "InvalidParameterValue"},
+	"VpcEndpointId":               {ec2FirewallEndpointID, "InvalidParameterValue"},
+	"NatGatewayId":                {ec2NATGatewayID, "NatGatewayMalformed"},
+	"EgressOnlyInternetGatewayId": {regexp.MustCompile(`^eigw-[0-9a-f]{17}$`), "InvalidEgressOnlyInternetGatewayId.Malformed"},
+}
 
 type ec2NativeDefaultRouteQuery struct {
 	table, gateway string
@@ -31,9 +47,9 @@ func (q ec2NativeDefaultRouteQuery) permissions(action, region string) [][2]stri
 func parseEC2NativeDefaultRoute(action string, fields map[string][]string) (ec2NativeDefaultRouteQuery, *ec2Failure) {
 	var q ec2NativeDefaultRouteQuery
 	if !slices.Contains(ec2NativeDefaultRouteOperations, action) {
-		return q, ec2Invalid("UnsupportedOperation", "Only CreateRoute and DeleteRoute are supported.")
+		return q, ec2Invalid("UnsupportedOperation", "Only CreateRoute, ReplaceRoute and DeleteRoute are supported.")
 	}
-	var destination string
+	var destination, family string
 	for _, field := range slices.Sorted(maps.Keys(fields)) {
 		values := fields[field]
 		if len(values) != 1 {
@@ -44,55 +60,57 @@ func parseEC2NativeDefaultRoute(action string, fields map[string][]string) (ec2N
 		case "Action", "Version":
 		case "RouteTableId":
 			q.table = value
-		case "DestinationCidrBlock":
-			destination = value
-		case "GatewayId", "TransitGatewayId", "VpcEndpointId":
-			if action != ec2CreateNativeDefaultRoute {
-				return q, ec2Invalid("UnsupportedOperation", "DeleteRoute uses only the exact destination and route table.")
+		case "DestinationCidrBlock", "DestinationIpv6CidrBlock":
+			if destination != "" {
+				return q, ec2Invalid("InvalidParameterCombination", "Send either DestinationCidrBlock or DestinationIpv6CidrBlock.")
 			}
-			if q.gateway != "" {
-				return q, ec2Invalid("InvalidParameterCombination", "Send one of GatewayId, TransitGatewayId and VpcEndpointId.")
-			}
-			if ec2TransitGatewayID.MatchString(value) != (field == "TransitGatewayId") {
-				return q, ec2Invalid("InvalidParameterValue", "TransitGatewayId must be a complete tgw- ID, and GatewayId names another gateway.")
-			}
-			if ec2FirewallEndpointID.MatchString(value) != (field == "VpcEndpointId") {
-				return q, ec2Invalid("InvalidParameterValue", "VpcEndpointId must be a complete vpce- ID, and GatewayId names a gateway.")
-			}
-			q.gateway = value
+			destination, family = value, field
 		case "DryRun":
 			if value != "false" && value != "true" {
 				return q, ec2Invalid("InvalidParameterValue", "DryRun must be true or false.")
 			}
 			q.dryRun = value == "true"
 		default:
-			return q, ec2Invalid("UnsupportedOperation", "Only an IPv4 route to an internet gateway, a virtual private gateway, a transit gateway or a firewall endpoint is supported.")
+			target, known := ec2RouteTargets[field]
+			if !known {
+				return q, ec2Invalid("UnsupportedOperation", "The simulator does not support "+field+" of a route.")
+			}
+			if action == ec2DeleteNativeDefaultRoute {
+				return q, ec2Invalid("UnsupportedOperation", "DeleteRoute uses only the exact destination and route table.")
+			}
+			if q.gateway != "" {
+				return q, ec2Invalid("InvalidParameterCombination", "Send only one target of the route.")
+			}
+			if !target.id.MatchString(value) {
+				return q, ec2RouteTargetMalformed(field, value, target.malformed)
+			}
+			q.gateway = value
 		}
 	}
-	if q.table == "" || destination == "" || action == ec2CreateNativeDefaultRoute && q.gateway == "" {
-		return q, ec2Invalid("MissingParameter", "RouteTableId and DestinationCidrBlock are required. CreateRoute also requires GatewayId, TransitGatewayId or VpcEndpointId.")
+	if q.table == "" || destination == "" || action != ec2DeleteNativeDefaultRoute && q.gateway == "" {
+		return q, ec2Invalid("MissingParameter", "RouteTableId and a destination are required. CreateRoute and ReplaceRoute also require a target.")
 	}
 	if !ec2NativeRouteTableID.MatchString(q.table) {
 		return q, ec2Invalid("InvalidRouteTableId.Malformed", "RouteTableId must be an rtb- ID.")
 	}
 	prefix, err := netip.ParsePrefix(destination)
-	if err != nil || !prefix.Addr().Is4() {
-		return q, ec2Invalid("InvalidParameterValue", "DestinationCidrBlock must be an IPv4 CIDR.")
+	if err != nil || prefix.Addr().Is4In6() || prefix.Addr().Is4() != (family == "DestinationCidrBlock") {
+		return q, ec2Invalid("InvalidParameterValue", family+" must be a CIDR block of its address family.")
 	}
 	q.destination = prefix.Masked()
 	if action == ec2DeleteNativeDefaultRoute && destination != q.destination.String() {
-		return q, ec2Invalid("InvalidRoute.NotFound", "DeleteRoute requires the exact saved IPv4 CIDR.")
-	}
-	if action == ec2CreateNativeDefaultRoute && !ec2InternetGatewayID.MatchString(q.gateway) && !ec2CatalogGatewayID.MatchString(q.gateway) {
-		if strings.HasPrefix(q.gateway, "vgw-") {
-			return q, ec2Invalid("InvalidVpnGatewayID.Malformed", "GatewayId must be a complete vgw- ID.")
-		}
-		if !strings.HasPrefix(q.gateway, "igw-") {
-			return q, ec2Invalid("UnsupportedOperation", "This target is not an internet gateway or a virtual private gateway.")
-		}
-		return q, ec2Invalid("InvalidInternetGatewayId.Malformed", "GatewayId must be an igw- ID.")
+		return q, ec2Invalid("InvalidRoute.NotFound", "DeleteRoute requires the exact saved CIDR.")
 	}
 	return q, nil
+}
+
+func ec2RouteTargetMalformed(field, value, code string) *ec2Failure {
+	if field == "GatewayId" && strings.HasPrefix(value, "vgw-") {
+		code = "InvalidVpnGatewayID.Malformed"
+	} else if field == "GatewayId" && !strings.HasPrefix(value, "igw-") {
+		return ec2Invalid("UnsupportedOperation", "GatewayId names an internet gateway or a virtual private gateway.")
+	}
+	return ec2Invalid(code, field+" is not a complete ID of its kind.")
 }
 
 type ec2NativeDefaultRouteResponse struct {
@@ -106,7 +124,24 @@ func (s *StackStore) executeEC2NativeDefaultRoute(ctx context.Context, action, r
 	if q.dryRun {
 		return nil, ec2Invalid("DryRunOperation", "The caller has the requested permission; DryRun changed nothing.")
 	}
-	if err := s.changeNativeDefaultRoute(ctx, region, q, action == ec2CreateNativeDefaultRoute); err != nil {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	// A replacement is the deletion and the creation together, so it makes every
+	// check of both and a refusal leaves the old route.
+	if action != ec2CreateNativeDefaultRoute {
+		if err := changeNativeDefaultRoute(ctx, tx, region, q, false); err != nil {
+			return nil, err
+		}
+	}
+	if action != ec2DeleteNativeDefaultRoute {
+		if err := changeNativeDefaultRoute(ctx, tx, region, q, true); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 	return &ec2NativeDefaultRouteResponse{XMLName: xml.Name{Local: action + "Response"}, Return: true}, nil

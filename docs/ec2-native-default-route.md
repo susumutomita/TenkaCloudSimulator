@@ -7,7 +7,8 @@ that target the **native internet gateway currently attached to the table's
 native VPC** in the same local region. A `GatewayId` can also name a
 [virtual private gateway](aws-vpn.md#routes-in-a-vpc-route-table), and
 `TransitGatewayId` a [transit gateway](aws-transit-gateway.md#routes) and `VpcEndpointId`
-a [firewall endpoint](#routes-to-a-firewall-endpoint); these routes share the 16
+a [firewall endpoint](#routes-to-a-firewall-endpoint), and there are
+[other targets and IPv6 routes](#routes-to-other-targets); these routes share the 16
 and have their own rules. A non-default route lets you describe a narrow
 outside-VPC destination without adding a catch-all route. New EC2-owned VPCs
 also have a main table, and each of their tables includes a read-only `local`
@@ -25,11 +26,12 @@ cannot read or mutate these route tables.
 | [CreateRoute][create] | Send one `RouteTableId`, IPv4 `DestinationCidrBlock` and `GatewayId`. The destination is canonicalized; for example, `198.51.100.19/24` becomes `198.51.100.0/24`. Detached and other-VPC gateways are refused. A duplicate canonical destination returns `RouteAlreadyExists` without replacing it. |
 | [DescribeRouteTables][describe] | Each saved route appears with canonical `DestinationCidrBlock`, the target `GatewayId`, `Origin=CreateRoute` and `State=active`. This means validated, saved configuration only. Use a single exact `RouteTableId.1` (SDK `RouteTableIds=[id]`), an explicit `association.subnet-id` filter, or no selector. The exact selector has at most one response row; a missing table returns `InvalidRouteTableID.NotFound`. The full regional consistency check occurs before selecting any output. Exact-ID readback is unpaged and cannot be combined with a filter. The [regional list](ec2-read-discovery.md#route-table-readback) can be paged with or without an explicit subnet filter. |
 | [DeleteRoute][delete] | Send the exact `RouteTableId` and exact canonical `DestinationCidrBlock`. No target parameter. Removes only the saved gateway route for that destination; other routes stay unchanged. An absent route returns `InvalidRoute.NotFound`. The managed `local` route cannot be removed and returns `InvalidParameterValue`. |
+| [ReplaceRoute][replace] | Send the parameters of `CreateRoute` for a destination that has a route. It is the deletion and the creation in one transaction, so it makes the checks of both, and a refusal keeps the old target. The target can be of another kind. A destination without a route returns `InvalidRoute.NotFound`. `LocalTarget` is refused, because a `local` route is never replaced here. |
 
 For writes, the [EC2 action][iam] must be allowed on the exact
 `arn:aws:ec2:<region>:000000000000:route-table/<id>`. Ordinary
 `ec2:DescribeRouteTables` is required on `*`, even with the exact selector.
-`DryRun=true` for the two mutations checks permissions only, returns
+`DryRun=true` for the mutations checks permissions only, returns
 `DryRunOperation` or `UnauthorizedOperation` and never reads or changes route
 state. The native table, VPC, linked gateway, typed claims and regional stack
 declarations must agree within the same SQLite transaction. Failures, including
@@ -52,13 +54,32 @@ one another; the simulator stores each exact canonical prefix independently
 and does not perform longest-prefix forwarding. Existing saved IPv4 default
 routes keep the same durable identity and work without migration.
 
-[ReplaceRoute][replace], IPv6/prefix-list destinations,
-other targets and main route-table associations are
+Prefix-list destinations, routes to instances, network interfaces, local and carrier
+gateways and core networks, and main route-table associations are
 outside this slice. It does not make a NIC, assign public addresses,
 forward packets, or validate internet connectivity. Do not downgrade a
 database containing a saved native route to an older binary that treats those
 records as invalid. See [EC2 error codes][errors] for names; these are the
 simulator's bounded refusal rules, not full AWS compatibility.
+
+### Routes to other targets
+
+| Member | Target | Destinations |
+| --- | --- | --- |
+| `GatewayId` | The internet gateway of the VPC | IPv4, IPv6 |
+| `NatGatewayId` | A [NAT gateway](ec2-vpc-gateways.md#nat-gateways) of the VPC | IPv4, also exactly the block of [one of its subnets][local-ranges], and the IPv6 block [`64:ff9b::/96`][nat64] |
+| `EgressOnlyInternetGatewayId` | The [egress-only internet gateway](ec2-vpc-gateways.md#egress-only-internet-gateways) of the VPC | IPv6 |
+
+`DestinationIpv6CidrBlock` names an IPv6 destination. It cannot lie inside the IPv6 block of
+the VPC or inside `fd00:ec2::/32`, and it may contain them. IPv6 routes to other targets answer
+`UnsupportedOperation`.
+
+A target that does not exist, or that belongs to another VPC, is refused. The target can be
+deleted, and an internet gateway detached, while an IPv6 route or a route of this table names
+it: `DescribeRouteTables` then returns the route with the state `blackhole`. Only an IPv4 route
+to an internet gateway prevents the detachment. The VPC console shows these routes and removes
+them when it [deletes the VPC](ec2-vpc-console.md#delete-a-vpc-with-its-components); only the
+API creates them.
 
 ### Routes to a firewall endpoint
 
@@ -116,6 +137,7 @@ rather than expecting a complete AWS console clone.
 [replace]: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_ReplaceRoute.html
 [iam]: https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonec2.html
 [errors]: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/errors-overview.html
+[nat64]: https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-nat64-dns64.html
 [local-ranges]: https://docs.aws.amazon.com/vpc/latest/userguide/subnet-route-tables.html
 [gateway-tables]: https://docs.aws.amazon.com/vpc/latest/userguide/gateway-route-tables.html
 [quotas]: https://docs.aws.amazon.com/vpc/latest/userguide/amazon-vpc-limits.html#vpc-limits-route-tables

@@ -37,23 +37,25 @@ As in the [AWS VPC console](https://docs.aws.amazon.com/vpc/latest/userguide/del
 VPC and what you must delete yourself. It reads the VPC's subnets, route
 tables, internet gateways, security groups, network ACLs, virtual private
 gateways (`DescribeVpnGateways`), transit gateway attachments
-(`DescribeTransitGatewayVpcAttachments`) and VPC endpoints
-(`DescribeVpcEndpoints`), and the region's load balancers.
+(`DescribeTransitGatewayVpcAttachments`), VPC endpoints
+(`DescribeVpcEndpoints`), NAT gateways (`DescribeNatGateways`), network interfaces
+(`DescribeNetworkInterfaces`) and egress-only internet gateways
+(`DescribeEgressOnlyInternetGateways`), and the region's load balancers.
 Nothing is deleted while that review is loading or has failed.
 
 | Listed for deletion, in this order | Delete yourself first |
 | --- | --- |
-| Saved IPv4 routes, including those in the main route table | A load balancer that uses a subnet or security group of this VPC |
+| Saved routes, including those in the main route table | A load balancer that uses a subnet or security group of this VPC |
 | Explicit subnet associations | An internet gateway attached to this VPC and managed by CloudFormation |
 | Route tables other than the main route table | An attached [virtual private gateway](aws-vpn.md): detach it. A route table [associated with the internet gateway](ec2-native-default-route.md#routes-to-a-firewall-endpoint): disassociate it with the API |
 | The attached EC2-managed internet gateway (detached, then deleted) | An attachment to a [transit gateway](aws-transit-gateway.md) |
-| Security groups, network ACLs and subnets | A [VPC endpoint](aws-privatelink.md) |
+| Security groups, network ACLs and subnets | A [VPC endpoint](aws-privatelink.md), a [NAT gateway or an egress-only internet gateway](ec2-vpc-gateways.md), or a [network interface](ec2-vpc-interfaces.md) |
 
-The saved routes include those to a virtual private or transit gateway, which
-stay as `blackhole` after the gateway is detached. The main route table goes with
+The saved routes include IPv6 routes and those to other gateways, which
+stay as `blackhole` after the gateway is detached or deleted. The main route table goes with
 `DeleteVpc`. While anything is in the second column, or a list could not be read,
 **Delete** stays disabled and **Check again** reads the VPC again. Without
-permission for one of the three operations named above, the review only warns
+permission for one of the operations named above, the review only warns
 that it could not check them: if the VPC has one, the deletion stops at a security
 group, a subnet or the VPC, after the resources before it are deleted.
 The review does not list AWS Network Firewall: delete the firewalls of the VPC
