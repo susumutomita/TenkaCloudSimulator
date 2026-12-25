@@ -196,14 +196,8 @@ func everyTick(ctx context.Context, interval time.Duration, work func()) {
 // run beside the loop, so a slow one delays no schedule. A function that is
 // stopped with the simulator runs again at the next start.
 func (e *Engine) RunSchedules(ctx context.Context) {
-	runner := 1 + rand.Int64N(1<<62)
 	var running sync.WaitGroup
-	running.Go(func() {
-		everyTick(ctx, time.Second, func() {
-			for e.runAcceptedEvent(ctx, runner) {
-			}
-		})
-	})
+	running.Go(func() { e.runAcceptedEvents(ctx, e.schedulerLambda()) })
 	worker := &scheduleWorker{e: e}
 	everyTick(ctx, time.Second, func() { worker.invokeDue(ctx) })
 	running.Wait()
@@ -259,23 +253,42 @@ func (w *scheduleWorker) invokeDue(ctx context.Context) {
 	}
 }
 
+// lambdaEvents are the tables in which a service keeps the events that Lambda
+// accepted from it, each until its run has ended, and the records of its calls.
+type lambdaEvents struct {
+	events, records string
+	run             func(ctx context.Context, functionARN string, event []byte) error
+}
+
+func (e *Engine) schedulerLambda() lambdaEvents {
+	return lambdaEvents{"aws_scheduler_events", "aws_scheduler_attempts", e.cfg.Scheduler.Run}
+}
+
+func (e *Engine) runAcceptedEvents(ctx context.Context, from lambdaEvents) {
+	runner := 1 + rand.Int64N(1<<62)
+	everyTick(ctx, time.Second, func() {
+		for e.runAcceptedEvent(ctx, from, runner) {
+		}
+	})
+}
+
 // runAcceptedEvent runs the function of the oldest event that Lambda accepted
 // and that this runner has not taken yet, and reports whether there was one.
 // The event is kept until the result is recorded, so a function can run twice
 // for one event, as in Lambda.
-func (e *Engine) runAcceptedEvent(ctx context.Context, runner int64) bool {
+func (e *Engine) runAcceptedEvent(ctx context.Context, from lambdaEvents, runner int64) bool {
 	var attempt, accepted int64
 	var function string
 	var event []byte
-	if err := e.store.db.QueryRowContext(ctx, `UPDATE aws_scheduler_events SET runner=?1
- WHERE attempt=(SELECT min(attempt) FROM aws_scheduler_events WHERE runner<>?1) RETURNING attempt, function, event, accepted`, runner).
+	if err := e.store.db.QueryRowContext(ctx, `UPDATE `+from.events+` SET runner=?1
+ WHERE attempt=(SELECT min(attempt) FROM `+from.events+` WHERE runner<>?1) RETURNING attempt, function, event, accepted`, runner).
 		Scan(&attempt, &function, &event, &accepted); err != nil {
 		return false
 	}
 	detail := "The function ran without an error."
 	if e.cfg.Now().Sub(time.UnixMilli(accepted)) > schedulerEventAge {
 		detail = "Lambda accepted the event, but discarded it: it waited for more than 6 hours."
-	} else if err := e.cfg.Scheduler.Run(ctx, function, event); ctx.Err() != nil {
+	} else if err := recovered("the function "+function, func() error { return from.run(ctx, function, event) }); ctx.Err() != nil {
 		return false // The simulator is stopping; the next start runs the event.
 	} else if err != nil {
 		detail = "Lambda accepted the event, but the function failed: " + err.Error()
@@ -285,10 +298,10 @@ func (e *Engine) runAcceptedEvent(ctx context.Context, runner int64) bool {
 		return false
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec("UPDATE aws_scheduler_attempts SET detail=? WHERE seq=?", detail, attempt); err != nil {
+	if _, err := tx.Exec("UPDATE "+from.records+" SET detail=? WHERE seq=?", detail, attempt); err != nil {
 		return false
 	}
-	if _, err := tx.Exec("DELETE FROM aws_scheduler_events WHERE attempt=?", attempt); err != nil {
+	if _, err := tx.Exec("DELETE FROM "+from.events+" WHERE attempt=?", attempt); err != nil {
 		return false
 	}
 	return tx.Commit() == nil
