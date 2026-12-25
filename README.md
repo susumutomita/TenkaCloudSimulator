@@ -415,7 +415,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [Azure console](docs/azure-console.md),
   [Azure Queue Storage (bounded named-queue operations)](docs/acceptance/azure-queue.md),
   [local Entra OIDC verification fixture (not login or SAML)](docs/azure-entra-verification-fixture.md),
-  [opt-in Sakura Disk metadata](docs/sakura.md),
+  [opt-in Sakura Cloud IaaS configuration: servers, disks, switches, interfaces and packet filters, without VMs or traffic](docs/sakura.md),
   [opt-in Sakura Object Storage with its S3-compatible data API](docs/sakura-object-storage.md),
   [opt-in Sakura AppRun configuration (no container runs)](docs/sakura-apprun.md).
 - **Cognito User Pools:** [Local pools, directory and password sign-in](docs/design/cognito-user-pools.md). Verified local SigV4

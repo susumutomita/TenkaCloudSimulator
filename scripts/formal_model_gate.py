@@ -910,7 +910,8 @@ REQUIRED_SOURCE_SCOPES = {'BedrockRuntimeAdmission': {'native/apple/main.swift',
                          'internal/sakura/objectstorage/signature.go',
                          'internal/sakura/objectstorage/store.go',
                          'test/e2e/sakura_object_storage.py',
-                         'internal/sakura/iaas/disk_http.go'},
+                         'internal/sakura/iaas/disk_http.go',
+                         'internal/sakura/iaas/gate.go'},
  'SakuraDiskMetadata': {'internal/sakura/iaas/disk_store.go'},
  'SakuraDisksViewEpoch': {'internal/server/web/app.js',
                           'tools/console/src/main.jsx',
@@ -3800,6 +3801,12 @@ REQUIRED_MUTANTS['SakuraServerMetadata'] = {
     'ReuseDeletedServerID',
 }
 REQUIRED_SOURCE_SCOPES['SakuraServerMetadata'] = {
+    'internal/sakura/iaas/attachments.go',
+    'internal/sakura/iaas/find.go',
+    'internal/sakura/iaas/resource_http.go',
+    'internal/sakura/iaas/resource_kinds.go',
+    'internal/sakura/iaas/resource_store.go',
+    'internal/sakura/iaas/resource_view.go',
     'internal/sakura/iaas/server_http.go',
     'internal/sakura/iaas/server_store.go',
 }

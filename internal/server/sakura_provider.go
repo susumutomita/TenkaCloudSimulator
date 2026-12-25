@@ -110,7 +110,7 @@ func addSakuraCapabilities(base map[string]any, scope *sakura.Config, serverCons
 		"storage":              "SQLite configuration metadata only; no block device or VM",
 		"availabilityReported": false, "console": true, "sdkVerified": false,
 		"limits":      map[string]any{"activeDisks": 100, "sizeMB": 20480, "planID": 4, "connection": "virtio", "requestBytes": 65536, "queryBytes": 8192},
-		"unsupported": []string{"VM/boot/block I/O", "copies/snapshots/archives", "encryption/KMS", "tags/icons/placement except neutral empty markers", "disk attachment/resize/config/monitor", "Sakura IAM/real credentials", "SDK verification"},
+		"unsupported": []string{"VM/boot/block I/O", "copies/snapshots/archives", "encryption/KMS", "placement except neutral empty markers", "disk resize/config/monitor", "Sakura IAM/real credentials", "SDK verification"},
 	}
 	// A separate read surface lets a Server view discover the native endpoint
 	// without treating the legacy Sakura Disk capability as a Server contract.
@@ -125,6 +125,14 @@ func addSakuraCapabilities(base map[string]any, scope *sakura.Config, serverCons
 		"availabilityReported": false,
 		"console":              serverConsole,
 		"sdkVerified":          false,
+	}
+	base["sakuraNetwork"] = map[string]any{
+		"service": "IaaS network and shared resource configuration", "apiVersion": "1.1", "zone": scope.Zone,
+		"endpoint":      "/_simulator/providers/sakura/cloud/zone/" + scope.Zone + "/api/cloud/1.1",
+		"resources":     []string{"switch", "interface", "packetfilter", "bridge", "note", "icon", "sshkey"},
+		"authorization": "Explicit local configured owner through authenticated typed context; not Sakura IAM",
+		"storage":       "SQLite configuration metadata only; no packet, filter or script runs",
+		"unsupported":   []string{"traffic and monitoring", "routers and global addresses", "appliances", "archives and ISO images", "SSH key generation", "plan and zone lookup"},
 	}
 	base["sakuraObjectStorage"] = map[string]any{
 		"service":       "Object Storage",
