@@ -72,6 +72,12 @@ Actions follow the [service authorization reference](https://servicereference.us
 | Description of a resource with its draft | 64 KiB | simulator |
 | Web ACLs | 100 in the simulator | [Regional WAFv2](wafv2.md) |
 
+## Console and checks
+
+The page of the service in the AWS service catalog lists, creates (published, or as a draft) and deletes the five kinds of resources. Two read-only panels under it show the synchronization status of the stages, with what differs and why the service could not correct it, and the versions of a resource. Updates, new versions and coverage need an SDK or the API reference.
+
+`go test ./internal/aws/catalog ./internal/aws -run TestNetworkSecurityManager` covers drafts, versions, references, permissions and the web ACLs of two stages. `test/e2e/network_security_manager.py` sends requests to a stage of the built binary and checks IAM, a second team and a restart, and the fixture `test/e2e/catalog_fixtures/network-security-manager.json` calls every served operation. Both need the newer SDK, which the CI jobs do not install, so they are run by hand. `formal/NetworkSecurityManager.tla` is a finite model of which policy decides, not a proof of the implementation.
+
 ## Not served or not checked
 
 - `GenerateRuleConfiguration`, `PutAdminAccount`, `GetAdminAccount`, `ListAdminAccounts` and `DeleteAdminAccount` answer HTTP 501. `ListTemplates` with `templateOwner` `AWS` is empty: the AWS managed templates are not copied.
