@@ -51,15 +51,6 @@ func eiFeedRequest(in map[string]any) error {
 	return nil
 }
 
-// eiReplaceFeed removes the role that an update leaves out: UpdateFeed replaces
-// the role like the outputs, and a role that stays has passed iam:PassRole.
-func eiReplaceFeed(document, supplied map[string]any) error {
-	if supplied["accessRoleArn"] == nil {
-		delete(document, "accessRoleArn")
-	}
-	return nil
-}
-
 // eiFeedReplaceable compares the outputs of an update with those they replace.
 func eiFeedReplaceable(_ querier, previous, next row) error {
 	if previous.Document["status"] == "ARCHIVED" {

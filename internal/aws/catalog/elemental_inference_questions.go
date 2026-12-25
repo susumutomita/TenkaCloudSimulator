@@ -127,12 +127,14 @@ func eiSetReleased(tx querier, set row) error {
 	if err != nil {
 		return err
 	}
+	feeds := map[any]bool{}
 	for _, r := range append(versions, set) {
-		if err := eiReleased(tx, r); err != nil {
-			return err
+		references, _ := r.Document["references"].([]any)
+		for _, id := range references {
+			feeds[id] = true
 		}
 	}
-	return nil
+	return eiInUse(set, len(feeds))
 }
 
 // eiPublish makes a version of the draft. An unchanged draft answers with the
@@ -217,15 +219,18 @@ func eiGetQuestionSet(q *request) (map[string]any, error) {
 // eiListVersions lists the DRAFT and then the versions from the highest number
 // to the lowest. A page token holds the number that the page before ended with.
 func eiListVersions(q *request) (map[string]any, error) {
-	set, _, err := q.lookup()
+	set, err := q.parentRow(q.resource())
 	if err != nil {
+		return nil, err
+	}
+	if err := q.authorizeTarget("", set); err != nil {
 		return nil, err
 	}
 	versions, err := list(q.readStore(), eiModel, set.Region, "questionSetVersion", set.ID)
 	if err != nil {
 		return nil, err
 	}
-	versions = append(versions, set)
+	versions = append(versions, *set)
 	slices.Reverse(versions)
 	if token := dataText(q.input["nextToken"]); token != "" {
 		after, ok := pageAfter(token, q.op.Name, q.region, set.ID)

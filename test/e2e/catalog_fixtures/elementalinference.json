@@ -47,15 +47,10 @@
   {"op": "create_schedule_action", "args": {"id": "${feed}", "actionName": "stop-2", "startConfiguration": {"fixedModeScheduleActionStartSettings": {"scheduledAt": "${tomorrow}"}}, "operations": [{"updateOutputStatus": {"outputName": "crop", "status": "DISABLED"}}]}},
   {"op": "delete_schedule_action", "args": {"id": "${feed}", "actionName": "stop-2"}, "expect": {"actionName": "stop-2"}},
   {"op": "list_schedule_actions", "args": {"id": "${feed}"}, "expect": {"scheduleActions#count": 1}},
-  {"op": "put_feed_policy", "args": {"id": "${feed}", "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"Read\",\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"mediatailor.amazonaws.com\"},\"Action\":\"elemental-inference:PutMedia\",\"Resource\":\"*\"}]}"}, "error": "ValidationException", "status": 400},
-  {"op": "put_feed_policy", "args": {"id": "${feed}", "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"Read\",\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"mediatailor.amazonaws.com\"},\"Action\":\"elemental-inference:GetMetadata\",\"Resource\":\"*\"}]}"}},
-  {"op": "delete_feed_policy", "args": {"id": "${feed}"}},
-  {"op": "get_feed_policy", "args": {"id": "${feed}"}, "error": "ResourceNotFoundException", "status": 404},
-  {"op": "put_feed_policy", "args": {"id": "${feed}", "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"Read\",\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"mediatailor.amazonaws.com\"},\"Action\":\"elemental-inference:GetMetadata\",\"Resource\":\"*\"}]}"}},
-  {"op": "get_feed_policy", "args": {"id": "${feed}"}, "expect": {"policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"Read\",\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"mediatailor.amazonaws.com\"},\"Action\":\"elemental-inference:GetMetadata\",\"Resource\":\"*\"}]}"}},
   {"op": "list_feeds", "args": {}, "expect": {"feeds[0].status": "ACTIVE"}},
   {"op": "search_fixtures", "args": {"sport": "soccer", "startDate": "2026-12-25"}, "error": "UnknownOperationException", "status": 501},
-  {"op": "get_fixture", "args": {"fixtureId": "fixture"}, "error": "UnknownOperationException", "status": 501}
+  {"op": "get_fixture", "args": {"fixtureId": "fixture"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "put_feed_policy", "args": {"id": "${feed}", "policy": "{}"}, "error": "UnknownOperationException", "status": 501}
  ],
  "isolation": [
   {"op": "list_feeds", "args": {}, "expect": {"feeds#count": 0}},
@@ -68,8 +63,7 @@
   {"op": "get_feed", "args": {"id": "${feed}"}, "expect": {"name": "match-2", "status": "ACTIVE", "outputs#count": 5}},
   {"op": "list_schedule_actions", "args": {"id": "${feed}"}, "expect": {"scheduleActions[0].actionName": "stop", "scheduleActions[0].status": "PENDING"}},
   {"op": "export_dictionary_entries", "args": {"id": "${dictionary}"}, "expect": {"entries": "[{\"content\": \"Kubernetes\", \"sounds_like\": [\"koo-ber-net-eez\"]}]"}},
-  {"op": "get_question_set", "args": {"id": "${set}", "questionSetVersion": "1"}, "expect": {"description": "first", "sha256": "${digest}"}},
-  {"op": "get_feed_policy", "args": {"id": "${feed}"}, "expect": {"policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"Read\",\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"mediatailor.amazonaws.com\"},\"Action\":\"elemental-inference:GetMetadata\",\"Resource\":\"*\"}]}"}}
+  {"op": "get_question_set", "args": {"id": "${set}", "questionSetVersion": "1"}, "expect": {"description": "first", "sha256": "${digest}"}}
  ],
  "cleanup": [
   {"op": "disassociate_feed", "args": {"id": "${feed}", "associatedResourceName": "other"}, "error": "ValidationException", "status": 400},

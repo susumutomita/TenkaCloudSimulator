@@ -2,10 +2,8 @@ package catalog
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -88,7 +86,7 @@ func eiActionPending(_ querier, action row) error {
 }
 
 // eiDue applies the actions of a feed that are due before a request about the
-// feed, its schedule or its policy reads or changes anything.
+// feed or its schedule reads or changes anything.
 func eiDue(q *request) error {
 	if id := dataText(q.input["id"]); q.op.Resource == "scheduleAction" || q.op.Resource == "feed" && id != "" {
 		actions, err := list(q.readStore(), eiModel, q.region, "scheduleAction", id)
@@ -165,86 +163,4 @@ func eiCatchUp(q *request, tx *sql.Tx, id string) error {
 	// A status is a few bytes. A full store must not stop the requests that
 	// only read this feed.
 	return updateUnchecked(tx, feed)
-}
-
-// eiPolicyRequest applies "Policy requirements" of the user guide.
-func eiPolicyRequest(in map[string]any) error {
-	var policy map[string]any
-	err := json.Unmarshal([]byte(dataText(in["policy"])), &policy)
-	statements, many := policy["Statement"].([]any)
-	if !many {
-		statements = []any{policy["Statement"]}
-	}
-	if err != nil || dataText(policy["Version"]) == "" || len(statements) == 0 {
-		return invalid("policy: expected a JSON policy with a Version and a Statement.")
-	}
-	ids := map[string]bool{}
-	for _, item := range statements {
-		statement, _ := item.(map[string]any)
-		for _, member := range []string{"Sid", "Effect", "Principal", "Action", "Resource"} {
-			if statement[member] == nil {
-				return invalid("policy: a statement has no %s.", member)
-			}
-		}
-		for _, member := range []string{"NotAction", "NotPrincipal", "NotResource"} {
-			if _, sent := statement[member]; sent {
-				return invalid("policy: %s is not supported.", member)
-			}
-		}
-		id := dataText(statement["Sid"])
-		if id == "" || ids[id] {
-			return invalid("policy: every statement needs a Sid of its own.")
-		}
-		ids[id] = true
-		if effect := statement["Effect"]; effect != "Allow" && effect != "Deny" {
-			return invalid("policy: Effect must be Allow or Deny.")
-		}
-		actions, many := statement["Action"].([]any)
-		if !many {
-			actions = []any{statement["Action"]}
-		}
-		if len(actions) == 0 || slices.ContainsFunc(actions, func(action any) bool { return action != "elemental-inference:GetMetadata" }) {
-			return invalid("policy: the only supported action is elemental-inference:GetMetadata.")
-		}
-		principals, _ := json.Marshal(statement["Principal"])
-		if strings.Contains(string(principals), ":group/") {
-			return invalid("policy: a group cannot be a principal.")
-		}
-	}
-	return nil
-}
-
-func eiPutPolicy(q *request) (map[string]any, error) {
-	_, err := eiChangeFeed(q, func(_ *sql.Tx, feed *row) error {
-		// GetFeedResponse has no such member, so no other operation shows it.
-		feed.Document["policy"] = q.input["policy"]
-		return nil
-	})
-	return map[string]any{}, err
-}
-
-func eiGetPolicy(q *request) (map[string]any, error) {
-	feed, _, err := q.lookup()
-	if err != nil {
-		return nil, err
-	}
-	if feed.Document["policy"] == nil {
-		return nil, eiNoPolicy(feed)
-	}
-	return map[string]any{"policy": feed.Document["policy"]}, nil
-}
-
-func eiDeletePolicy(q *request) (map[string]any, error) {
-	_, err := eiChangeFeed(q, func(_ *sql.Tx, feed *row) error {
-		if feed.Document["policy"] == nil {
-			return eiNoPolicy(*feed)
-		}
-		delete(feed.Document, "policy")
-		return nil
-	})
-	return map[string]any{}, err
-}
-
-func eiNoPolicy(feed row) error {
-	return &fault{kind: "notfound", message: "The feed " + feed.ID + " has no policy."}
 }

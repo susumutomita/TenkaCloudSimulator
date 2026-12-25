@@ -12,11 +12,14 @@ import (
 
 // AWS Elemental Inference (elementalinference, signed as elemental-inference):
 // dictionaries, question sets with versions, functions, and feeds with their
-// outputs, association, schedule and policy. They are settings. No video is
+// outputs, association and schedule. They are settings. No video is
 // received and no model runs, so a feed never has metadata.
 // docs/aws-elemental-inference.md lists every choice.
 const (
 	eiModel = "elementalinference"
+	// The entries of a dictionary are in rows of their own, in parts that fit a
+	// row. No operation returns such a row, so it is not a Resource.
+	eiEntriesKind = "dictionaryEntries"
 	// Characters of dictionary entries in one row. A character takes at most six
 	// bytes in the stored JSON, so a part always fits the limit of a row.
 	eiEntriesPart = 10240
@@ -34,11 +37,8 @@ var elementalInference = &Service{
 	Model: eiModel, Title: "AWS Elemental Inference", IAMPrefix: "elemental-inference", Issues: []int{219}, Preflight: eiDue,
 	Resources: []*Resource{
 		{Kind: "dictionary", Shape: "GetDictionaryResponse", Summary: "DictionarySummary", ARN: "arn:{partition}:elemental-inference:{region}:{account}:dictionary/{id}",
-			ID: "alnum:19", ARNMember: "arn", IDMember: "id", NameMember: "name", IdentityOnly: true, Limit: 10, Cascade: true, TagOnCreate: "TagResource",
+			ID: "alnum:19", ARNMember: "arn", IDMember: "id", NameMember: "name", IdentityOnly: true, Limit: 10, TagOnCreate: "TagResource",
 			Generate: map[string]any{"status": "CREATING"}, InitDocument: eiUnreferenced, At: eiStatus, Beside: []string{"entries"}},
-		// The entries of a dictionary, in parts that fit a row.
-		{Kind: "dictionaryEntries", Shape: "ExportDictionaryEntriesResponse", Parent: "dictionary", ID: "name", IDMember: "part",
-			ARN: "arn:{partition}:elemental-inference:{region}:{account}:dictionary/{parent}/entries/{id}"},
 
 		// The row of a question set is its DRAFT. A published version is a child row.
 		{Kind: "questionSet", Shape: "GetQuestionSetResponse", Summary: "QuestionSetSummary", ARN: "arn:{partition}:elemental-inference:{region}:{account}:question-set/{id}",
@@ -64,17 +64,18 @@ var elementalInference = &Service{
 		{Name: "ListDictionaries", Kind: List, Resource: "dictionary", ListRequiresWildcard: true},
 		{Name: "UpdateDictionary", Kind: Update, Resource: "dictionary", Lookup: "id", Fields: []string{"name", "language", "entries"},
 			CheckUpdate: eiSameLanguage, Record: eiKeepEntries},
-		{Name: "DeleteDictionary", Kind: Delete, Resource: "dictionary", Lookup: "id", CheckDelete: eiReleased, Set: map[string]any{"status": "DELETING"}},
+		{Name: "DeleteDictionary", Kind: Delete, Resource: "dictionary", Lookup: "id", CheckDelete: eiReleased, Set: map[string]any{"status": "DELETING"},
+			Record: func(_ *request, tx *sql.Tx, r *row) error { return eiDropEntries(tx, *r) }},
 		{Name: "ExportDictionaryEntries", Kind: Read, Resource: "dictionary", Lookup: "id", Handle: eiExport},
 
 		{Name: "CreateQuestionSet", Kind: Create, Resource: "questionSet", Check: eiQuestionRequest},
-		{Name: "GetQuestionSet", Kind: Read, Resource: "questionSet", Lookup: "id", Handle: eiGetQuestionSet},
+		{Name: "GetQuestionSet", Kind: Read, Resource: "questionSet", Lookup: "id", Handle: eiGetQuestionSet, Described: true},
 		{Name: "ListQuestionSets", Kind: List, Resource: "questionSet", ListRequiresWildcard: true},
 		{Name: "UpdateQuestionSet", Kind: Update, Resource: "questionSet", Lookup: "id", Fields: []string{"name", "yesNo", "yesNoPerOption", "chooseOne"},
 			Merged: eiDraftChanged, Record: eiDraftTime},
 		{Name: "DeleteQuestionSet", Kind: Delete, Resource: "questionSet", Lookup: "id", CheckDelete: eiSetReleased},
 		{Name: "CreateQuestionSetVersion", Kind: Update, Resource: "questionSet", Lookup: "id", Handle: eiPublish},
-		{Name: "ListQuestionSetVersions", Kind: Read, Resource: "questionSet", Lookup: "id", Handle: eiListVersions},
+		{Name: "ListQuestionSetVersions", Kind: List, Resource: "questionSetVersion", Parent: "id", AuthorizeParent: true, Handle: eiListVersions, Described: true},
 		{Name: "DeleteQuestionSetVersion", Kind: Delete, Resource: "questionSetVersion", Parent: "id", Lookup: "questionSetVersion", By: "id", AuthorizeParent: true,
 			CheckDelete: eiReleased},
 
@@ -90,7 +91,7 @@ var elementalInference = &Service{
 		{Name: "GetFeed", Kind: Read, Resource: "feed", Lookup: "id"},
 		{Name: "ListFeeds", Kind: List, Resource: "feed", ListRequiresWildcard: true},
 		{Name: "UpdateFeed", Kind: Update, Resource: "feed", Lookup: "id", Fields: []string{"name", "accessRoleArn", "outputs"}, PassRoles: []string{"accessRoleArn"},
-			Merged: eiReplaceFeed, CheckUpdate: eiFeedReplaceable, Record: eiKeepFeed},
+			Replaces: []string{"accessRoleArn"}, CheckUpdate: eiFeedReplaceable, Record: eiKeepFeed},
 		{Name: "DeleteFeed", Kind: Delete, Resource: "feed", Lookup: "id", Set: map[string]any{"status": "DELETING"},
 			Record: func(_ *request, tx *sql.Tx, r *row) error { return eiLink(tx, *r, nil) }},
 		{Name: "AssociateFeed", Kind: Update, Resource: "feed", Lookup: "id", Handle: eiAssociate},
@@ -99,10 +100,6 @@ var elementalInference = &Service{
 		{Name: "CreateScheduleAction", Kind: Create, Resource: "scheduleAction", Parent: "id", AuthorizeParent: true, Check: eiActionRequest, Record: eiPlanAction},
 		{Name: "ListScheduleActions", Kind: List, Resource: "scheduleAction", Parent: "id", AuthorizeParent: true, DefaultPage: 10},
 		{Name: "DeleteScheduleAction", Kind: Delete, Resource: "scheduleAction", Parent: "id", Lookup: "actionName", By: "id", AuthorizeParent: true, CheckDelete: eiActionPending},
-
-		{Name: "PutFeedPolicy", Kind: Update, Resource: "feed", Lookup: "id", Check: eiPolicyRequest, Handle: eiPutPolicy},
-		{Name: "GetFeedPolicy", Kind: Read, Resource: "feed", Lookup: "id", Handle: eiGetPolicy},
-		{Name: "DeleteFeedPolicy", Kind: Update, Resource: "feed", Lookup: "id", Handle: eiDeletePolicy},
 
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: eiTags},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
@@ -118,8 +115,8 @@ var elementalInference = &Service{
 		"accessRoleArn needs iam:PassRole. The role, its trust policy, the model of a function and the images of a template group are not looked up. Whether the frames of a function output fit one model request is not checked.",
 		"A resource that AssociateFeed names is not looked up. AWS Elemental MediaLive and MediaConvert of the simulator do not associate feeds. A second resource on an ACTIVE feed and any resource on an ARCHIVED feed return ConflictException, a simulator choice.",
 		"A schedule action that is due is applied before the next request about its feed, with all of its operations or none. A failed one has the error INVALID_ACTION_TARGET and changes nothing. AWS applies an action some minutes after its time. A finished action is deleted 48 hours after its time.",
-		"A feed policy is checked and stored, and returned as it was sent. Nothing evaluates it, because GetMetadata has no entrance. Without a policy GetFeedPolicy and DeleteFeedPolicy return ResourceNotFoundException, a simulator choice.",
-		"Quotas per Region: 10 dictionaries, 50 question sets, 1,000 feeds and 2 ACTIVE feeds (1 in eu-west-1); per feed 30 outputs, 5 enabled outputs, 2 enabled function outputs and 100 schedule actions; 98 published versions per question set. 100 functions per Region is a simulator limit. One more returns ServiceQuotaExceededException with HTTP 402. Request rates are not limited.",
+		"PutFeedPolicy, GetFeedPolicy and DeleteFeedPolicy return UnknownOperationException with HTTP 501. A feed policy can only allow or deny GetMetadata, which has no entrance here, so a stored one would have no effect.",
+		"Quotas per Region: 10 dictionaries, 50 question sets, 1,000 feeds and 2 ACTIVE feeds (1 in eu-west-1); per feed 30 outputs, 5 enabled outputs, 2 enabled function outputs and 100 schedule actions; 98 published versions per question set. 100 functions per Region is a simulator limit. One more returns ServiceQuotaExceededException with HTTP 402. So does a feed whose settings take more than 64 KiB as JSON, a simulator limit. Request rates are not limited.",
 		"IAM condition keys (aws:RequestTag, aws:ResourceTag, aws:TagKeys) are not evaluated. The service is served in the Regions where AWS has an endpoint for it.",
 	},
 }
@@ -145,10 +142,19 @@ func eiFeeds(document map[string]any) int {
 
 // eiReleased keeps what a feed refers to.
 func eiReleased(_ querier, r row) error {
-	if n := eiFeeds(r.Document); n > 0 {
-		return &fault{kind: "conflict", message: fmt.Sprintf("%s %s is in use by %d feed(s).", r.Kind, r.ID, n)}
+	return eiInUse(r, eiFeeds(r.Document))
+}
+
+func eiInUse(r row, feeds int) error {
+	if feeds == 0 {
+		return nil
 	}
-	return nil
+	return &fault{kind: "conflict", message: fmt.Sprintf("%s %s is in use by %d feed(s).", r.Kind, r.ID, feeds)}
+}
+
+// eiDropEntries deletes the stored entries of a dictionary.
+func eiDropEntries(tx *sql.Tx, dictionary row) error {
+	return deleteChildren(tx, eiModel, dictionary.Region, dictionary.ID, []string{eiEntriesKind})
 }
 
 // eiSameLanguage keeps the language that the subtitles of a feed rely on.
@@ -173,7 +179,7 @@ func eiKeepEntries(_ *request, tx *sql.Tx, r *row) error {
 	if err := eiCheckEntries(text, dataText(r.Document["language"])); err != nil || !sent {
 		return err
 	}
-	if err := deleteChildren(tx, r.Service, r.Region, r.ID, []string{"dictionaryEntries"}); err != nil {
+	if err := eiDropEntries(tx, *r); err != nil {
 		return err
 	}
 	rest := []rune(text)
@@ -184,7 +190,7 @@ func eiKeepEntries(_ *request, tx *sql.Tx, r *row) error {
 		if err != nil {
 			return err
 		}
-		if err := insertUnchecked(tx, row{Service: r.Service, Region: r.Region, Kind: "dictionaryEntries", Parent: r.ID, ID: id, Name: id, ARN: r.ARN + "/entries/" + id,
+		if err := insertUnchecked(tx, row{Service: r.Service, Region: r.Region, Kind: eiEntriesKind, Parent: r.ID, ID: id, Name: id, ARN: r.ARN + "/entries/" + id,
 			Seq: seq, Tags: map[string]string{}, Document: map[string]any{"part": id, "entries": string(rest[:n])}}); err != nil {
 			return err
 		}
@@ -195,7 +201,7 @@ func eiKeepEntries(_ *request, tx *sql.Tx, r *row) error {
 
 // eiEntries joins the stored entries of a dictionary.
 func eiEntries(db querier, dictionary row) (string, error) {
-	parts, err := list(db, eiModel, dictionary.Region, "dictionaryEntries", dictionary.ID)
+	parts, err := list(db, eiModel, dictionary.Region, eiEntriesKind, dictionary.ID)
 	var text strings.Builder
 	for _, part := range parts {
 		text.WriteString(dataText(part.Document["entries"]))

@@ -497,27 +497,19 @@ func TestElementalInferenceSchedule(t *testing.T) {
 	}
 }
 
-func TestElementalInferenceFeedPolicy(t *testing.T) {
-	_, call := eiHarness(t)
-	path := "feed/" + call.made(t, "feed", eiFeed(eiCrop("a"))) + "/policy"
-	statement := func(sid, action, principal, more string) string {
-		return fmt.Sprintf(`{"Sid":%q,"Effect":"Allow","Principal":%s,"Action":%s,"Resource":"*"%s}`, sid, principal, action, more)
+// The console edits, lists and hides what the descriptors say.
+func TestElementalInferenceDescriptors(t *testing.T) {
+	h, _ := eiHarness(t)
+	kinds := map[string]map[string]OpDescriptor{}
+	for _, res := range h.engine.Describe()[0].Resources {
+		kinds[res.Kind] = res.Ops
 	}
-	policy := func(statements ...string) map[string]any {
-		return map[string]any{"policy": `{"Version":"2012-10-17", "Statement":[` + strings.Join(statements, ",") + `]}`}
+	if len(kinds) != 6 || !kinds["feed"]["update"].Replaces || kinds["function"]["update"].Replaces {
+		t.Fatalf("%d kinds; UpdateFeed is %+v", len(kinds), kinds["feed"]["update"])
 	}
-	get, anyone := `"elemental-inference:GetMetadata"`, `{"AWS":"111122223333"}`
-	call.refuses(t, "GET", path, 404, "ResourceNotFoundException", nil)
-	call.refuses(t, "DELETE", path, 404, "ResourceNotFoundException", nil)
-	call.refuses(t, "PUT", path, 400, "ValidationException", policy(), policy(statement("", get, anyone, "")), policy(statement("a", get, anyone, ""), statement("a", get, anyone, "")),
-		policy(statement("a", `"elemental-inference:*"`, anyone, "")), policy(statement("a", `[]`, anyone, "")), policy(statement("a", get, `null`, "")), policy(statement("a", get, `{"AWS":"arn:aws:iam::111122223333:group/x"}`, "")),
-		policy(statement("a", get, anyone, `,"NotResource":"*"`)), map[string]any{"policy": "{}"}, map[string]any{"policy": policy(statement("a", get, anyone, ""))["policy"].(string) + strings.Repeat(" ", 2048)})
-	sent := policy(statement("a", get, anyone, ""), statement("b", "["+get+"]", `{"Service":"mediatailor.amazonaws.com"}`, `,"Condition":{"StringEquals":{"aws:SourceAccount":"000000000000"}}`))
-	expect(t, call("PUT", path, sent), 200, "")
-	call.has(t, path, "policy", sent["policy"])
-	call.has(t, strings.TrimSuffix(path, "/policy"), "policy", nil)
-	expect(t, call("DELETE", path, nil), 204, "")
-	call.refuses(t, "GET", path, 404, "ResourceNotFoundException", nil)
+	if read, list := kinds["questionSet"]["read"], kinds["questionSetVersion"]["list"]; read.Name != "GetQuestionSet" || list.Name != "ListQuestionSetVersions" || list.Items != "versions" || list.Parent != "id" {
+		t.Fatalf("read %+v, list %+v", read, list)
+	}
 }
 
 func TestElementalInferenceAuthorization(t *testing.T) {
@@ -537,8 +529,7 @@ func TestElementalInferenceAuthorization(t *testing.T) {
 		{"elemental-inference:ListQuestionSetVersions " + arn + set, "GET", set + "/versions", nil}, {"elemental-inference:DeleteQuestionSetVersion " + arn + set, "DELETE", set + "/versions/1", nil},
 		{"elemental-inference:AssociateFeed " + arn + feed, "POST", feed + "/associate", map[string]any{"associatedResourceName": "a", "outputs": []any{}}}, {"elemental-inference:DisassociateFeed " + arn + feed, "POST", feed + "/disassociate", map[string]any{"associatedResourceName": "a"}},
 		{"elemental-inference:CreateScheduleAction " + arn + feed, "POST", feed + "/schedule-actions", action}, {"elemental-inference:ListScheduleActions " + arn + feed, "GET", feed + "/schedule-actions", nil},
-		{"elemental-inference:DeleteScheduleAction " + arn + feed, "DELETE", feed + "/schedule-actions?actionName=x", nil}, {"elemental-inference:PutFeedPolicy " + arn + feed, "PUT", feed + "/policy", map[string]any{"policy": `{"Version":"2012-10-17","Statement":{"Sid":"a","Effect":"Deny","Principal":"*","Action":"elemental-inference:GetMetadata","Resource":"*"}}`}},
-		{"elemental-inference:GetFeedPolicy " + arn + feed, "GET", feed + "/policy", nil}, {"elemental-inference:DeleteFeedPolicy " + arn + feed, "DELETE", feed + "/policy", nil},
+		{"elemental-inference:DeleteScheduleAction " + arn + feed, "DELETE", feed + "/schedule-actions?actionName=x", nil},
 	} {
 		h.policy.deny = map[string]bool{c.denied: true}
 		if r := call(c.method, c.path, c.input); r.status != 403 || r.code() != "AccessDeniedException" {
@@ -550,4 +541,5 @@ func TestElementalInferenceAuthorization(t *testing.T) {
 		t.Fatalf("a denied request changed something: %v", kinds)
 	}
 	expect(t, call("POST", "fixtures", map[string]any{"sport": "soccer", "startDate": "2026-11-06"}), 501, "UnknownOperationException")
+	expect(t, call("PUT", feed+"/policy", map[string]any{"policy": "{}"}), 501, "UnknownOperationException")
 }

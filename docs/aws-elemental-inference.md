@@ -1,6 +1,6 @@
 # AWS Elemental Inference
 
-The simulator serves 35 of the 37 operations of the API `elementalinference`, which AWS signs as `elemental-inference`: dictionaries, question sets and their versions, functions, feeds with their association, schedule and policy, and tags.
+The simulator serves 32 of the 37 operations of the API `elementalinference`, which AWS signs as `elemental-inference`: dictionaries, question sets and their versions, functions, feeds with their association and schedule, and tags.
 
 **They are settings only.** The simulator receives no video and runs no model. It answers no question, calls no function and writes no subtitle, so a feed never has metadata, events or metrics. A feed that is `ACTIVE` only has the name of a resource.
 
@@ -30,8 +30,10 @@ Use the endpoint and the credentials that the simulator shows. The service answe
 ## What does not work
 
 - **`dataEndpoints` of a feed does not work.** The API requires the member, so the simulator answers a name below `.invalid`, which never resolves. `PutMedia` and `GetMetadata` are not in the AWS SDKs and have no entrance here.
+- `PutFeedPolicy`, `GetFeedPolicy` and `DeleteFeedPolicy` return `UnknownOperationException` with HTTP 501. A feed policy can only allow or deny `GetMetadata`, so a stored one would have no effect here.
 - `SearchFixtures` and `GetFixture` return `UnknownOperationException` with HTTP 501. The games belong to a sports data source.
 - `dataSourceConfiguration` of a clipping output, and `updateClippingDataSourceConfiguration` of a schedule action, answer `ValidationException`, because no `fixtureId` can be found.
+- `removeClippingDataSourceConfiguration` of a schedule action changes nothing, because no output has such a source. The action still becomes `COMPLETED`.
 - AWS Elemental MediaLive and AWS Elemental MediaConvert of the simulator do not associate a feed.
 
 ## Permissions
@@ -43,7 +45,7 @@ The IAM actions have the prefix `elemental-inference` and the names of the opera
 | `ListDictionaries`, `ListQuestionSets`, `ListFunctions`, `ListFeeds`, `ListTagsForResource` | `*` |
 | Every `Create…` of a dictionary, question set, function or feed | The ARN of the new resource, so a policy needs `<type>/*` or `*`. Tags also need `elemental-inference:TagResource`. |
 | Operations on versions | The question set |
-| Operations on associations, schedule actions and policies | The feed |
+| Operations on associations and schedule actions | The feed |
 
 `CreateFeed` and `UpdateFeed` with `accessRoleArn` also need `iam:PassRole` on that role. The condition keys are not evaluated: a statement that allows with a condition allows nothing.
 
@@ -65,7 +67,7 @@ The entries must be a JSON array of objects with a `content` and an optional lis
 
 `contextTypes` lists what the request expression reads: `media.frames`, `media.transcript`, `media.contextual` or `media.clip`. A function reads at most one of the last three, and a passthrough function cannot read `media.frames`.
 
-**The simulator does not evaluate the JSONata expressions.** It refuses only strings, comments and brackets that do not end. AWS also checks the syntax and runs the expression on sample media. The simulator finds the paths that the expression writes out, and not a path through a variable or a block.
+**The simulator does not evaluate the JSONata expressions.** It refuses only strings, comments and brackets that do not end. AWS also checks the syntax and runs the expression on sample media. For example, the simulator stores the request expression `1` for a Bedrock target, and AWS refuses it, because the result is not a JSON object. The simulator finds the paths that the expression writes out, and not a path through a variable or a block.
 
 While a feed uses a function, its name, its target and its `contextTypes` cannot change, and `eventBridgeDelivery` cannot become `ENABLED`.
 
@@ -80,11 +82,9 @@ While a feed uses a function, its name, its target and its `contextTypes` cannot
 
 Not checked: that the role exists and trusts the service, that a model or a template image exists, and that the frames of a function output fit one model request.
 
-## Schedule and policy
+## Schedule
 
 A schedule action runs 1 hour to 3 years ahead, in whole seconds. The simulator applies a due action before the next request about its feed, in the order of the times, with all of its operations or none. AWS takes some minutes. If the feed no longer fits the action, the action becomes `FAILED` with `INVALID_ACTION_TARGET`. A finished action is deleted 48 hours after its time and counts for the quota until then.
-
-`PutFeedPolicy` checks a policy: at most 2,048 characters, a `Sid` of its own for each statement, only the action `elemental-inference:GetMetadata`, no `NotAction`, `NotPrincipal` or `NotResource`, and no IAM group. **The policy has no effect**, because there is no `GetMetadata` to protect.
 
 ## Quotas
 
@@ -99,6 +99,7 @@ A schedule action runs 1 hour to 3 years ahead, in whole seconds. The simulator 
 | Enabled function outputs per feed | 2 |
 | Schedule actions per feed | 100 |
 | Functions per Region | 100, a simulator limit |
+| Settings of one feed | 64 KiB as JSON, a simulator limit. 30 cropping outputs with many long template URIs can exceed it. |
 
 One more answers `ServiceQuotaExceededException` with HTTP 402. Request rates are not limited.
 
@@ -110,8 +111,15 @@ AWS does not document these, so they can differ from AWS:
 - Names need not be unique.
 - An empty string as `entries` means no entries. The language of a dictionary cannot change while a feed uses it.
 - `AssociateFeed` answers `ConflictException` for a second resource, for an `ARCHIVED` feed and for an output name that the feed has. The same resource again is allowed.
+- A second `AssociateFeed` with the same new outputs and a second `DisassociateFeed` answer `ConflictException`, also when an SDK sends the request again after a lost answer.
+- The template URIs of one output must differ, also within one template group. The user guide says so only for different groups.
 - A second clipping output answers `ValidationException`.
-- `GetFeedPolicy` and `DeleteFeedPolicy` answer `ResourceNotFoundException` for a feed without a policy. `GetFeedPolicy` answers the text as it was sent; AWS changes its spaces.
+
+## The console
+
+**AWS service catalog** → **AWS Elemental Inference** lists, creates and deletes dictionaries, question sets, functions, feeds and schedule actions, and edits all but the schedule actions. It lists and deletes the versions of a question set. Use an SDK or the API reference to publish a version, to export the entries of a dictionary, and to associate or disassociate a feed.
+
+`UpdateFeed` replaces the feed, so the edit form sends every value that it shows. Empty the field of the access role to remove the role.
 
 ## Checks
 
