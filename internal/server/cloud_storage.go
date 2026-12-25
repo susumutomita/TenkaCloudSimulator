@@ -169,7 +169,7 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 		_ = appEngine.Close()
 		return nil, nil, nil, nil, nil, err
 	}
-	messaging, err := newGCPMessaging(db, cfg)
+	messaging, err := newGCPMessaging(db, cfg, appEngine)
 	if err != nil {
 		_ = appEngine.Close()
 		return nil, nil, nil, nil, nil, err

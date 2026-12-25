@@ -6839,7 +6839,12 @@
         "internal/gcp/pubsub/resources.go",
         "internal/gcp/pubsub/pubsub_test.go",
         "internal/server/gcp_messaging.go",
-        "test/e2e/gcp_messaging_sdk.py"
+        "test/e2e/gcp_messaging_sdk.py",
+        "internal/gcp/internal/retry/retry.go",
+        "internal/gcp/cloudtasks/http.go",
+        "internal/gcp/cloudtasks/queues.go",
+        "internal/gcp/cloudtasks/tasks.go",
+        "internal/gcp/cloudtasks/worker.go"
       ],
       "mutants": [
         {
@@ -18496,7 +18501,8 @@
         "internal/gcp/storage/source.go",
         "internal/server/cloud_storage.go",
         "internal/server/server.go",
-        "tools/gcpmodels/appengine.py"
+        "tools/gcpmodels/appengine.py",
+        "internal/gcp/appengine/internal.go"
       ],
       "mutants": [
         {

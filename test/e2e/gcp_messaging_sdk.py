@@ -1,23 +1,36 @@
-"""Pub/Sub through the official discovery client against two real binaries.
+"""Pub/Sub and Cloud Tasks through the official discovery client against two
+real binaries.
 
-A message is redelivered after its deadline and ends in the dead-letter topic,
-an ordered backlog and a snapshot survive a restart, another subject and
-another team see nothing, and cleanup leaves nothing. The client is
-google-api-python-client with its pinned static discovery documents. No Google
-account or network is used.
+A message is redelivered after its deadline and ends in the dead-letter topic.
+A task reaches a deployed App Engine version, which fails it once and then
+takes it. A backlog, a snapshot and a paused queue survive a restart, another
+subject and another team see nothing, and cleanup leaves nothing. The client is google-api-python-client
+with its pinned static discovery documents. No Google account or network is
+used.
 """
 import base64
 import json
 import sqlite3
 import tempfile
 import time
+import urllib.request
 
 from googleapiclient.errors import HttpError
 
 from aws_catalog import Team
+from gcp_appengine_sdk import APP, appengine, gcs, zipped
 from gcp_catalog_fixtures import client
 
 PROJECT = 'projects/tenkacloud-local'
+REGION = PROJECT + '/locations/us-central1'
+# Fails the first attempt of a task, with what it received.
+SOURCE = '''import os
+def app(environ, start_response):
+    retries = environ.get("HTTP_X_APPENGINE_TASKRETRYCOUNT")
+    start_response("500 Not yet" if retries == "0" else "200 OK", [("Content-Type", "text/plain")])
+    return [" ".join([os.environ["GAE_SERVICE"], environ["REQUEST_METHOD"], environ["PATH_INFO"], environ["QUERY_STRING"], environ["wsgi.input"].read().decode(),
+                      environ.get("HTTP_X_APPENGINE_QUEUENAME", "-")]).encode()]
+'''
 
 
 def refused(call, code, status, text=''):
@@ -139,6 +152,91 @@ def pubsub(team, other):
         do(api.topics.delete(topic=f'{PROJECT}/topics/{name}'))
 
 
+def until(check, seconds=30):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        found = check()
+        if found:
+            return found
+        time.sleep(0.1)
+    raise AssertionError('did not happen in time')
+
+
+def gone(call):
+    try:
+        do(call)
+    except HttpError as error:
+        assert error.resp.status == 404, error.content
+        return True
+
+
+def deploy(team):
+    bucket = gcs(team).create_bucket('messaging-sources')
+    bucket.blob('v1.zip').upload_from_string(zipped({'main.py': SOURCE}), content_type='application/zip')
+    apps = appengine(team)
+    do(apps.create(body={'id': APP.split('/')[1], 'locationId': 'us-central'}))
+    for service in ('default', 'worker'):
+        do(apps.services().versions().create(parent=f'{APP}/services/{service}', body={'id': 'v1', 'runtime': 'python312',
+           'deployment': {'zip': {'sourceUrl': 'https://storage.googleapis.com/messaging-sources/v1.zip'}}}))
+
+
+def tasks_api(team, token=None):
+    queues = client(team, {'api': 'cloudtasks.v2'}, token).projects().locations().queues()
+    return queues, queues.tasks()
+
+
+def cloud_tasks(team, other):
+    queues, tasks = tasks_api(team)
+    jobs = REGION + '/queues/jobs'
+    queue = do(queues.create(parent=REGION, body={'name': jobs, 'retryConfig': {'minBackoff': '1s', 'maxAttempts': 3}}))
+    assert queue['state'] == 'RUNNING' and queue['rateLimits'] == {'maxDispatchesPerSecond': 500, 'maxBurstSize': 100, 'maxConcurrentDispatches': 1000}, queue
+    work = {'name': jobs + '/tasks/one', 'appEngineHttpRequest': {'relativeUri': '/work?n=1', 'body': base64.b64encode(b'hi').decode(), 'appEngineRouting': {'service': 'worker'}}}
+    refused(tasks.create(parent=jobs, body={'task': work}), 400, 'FAILED_PRECONDITION', 'App Engine application')
+    deploy(team)
+    for name in ('X-AppEngine-QueueName', 'X_AppEngine_QueueName'):  # Another client cannot pass for the queue.
+        public = urllib.request.Request(team.endpoint + '/_simulator/providers/gcp/appspot/tenkacloud-local.uc.r.appspot.com/', headers={'X-Simulator-Token': team.token, name: 'jobs'})
+        with urllib.request.urlopen(public, timeout=30) as reply:
+            assert reply.read().split()[3] == b'-', name
+    made = do(tasks.create(parent=jobs, body={'task': work, 'responseView': 'FULL'}))
+    assert made['appEngineHttpRequest']['body'] == 'aGk=' and made['appEngineHttpRequest']['appEngineRouting']['host'] == 'worker-dot-tenkacloud-local.uc.r.appspot.com', made
+    seen = {}
+
+    def ended():
+        try:
+            now = do(tasks.get(name=work['name']))
+        except HttpError as error:
+            assert error.resp.status == 404, error.content
+            return True
+        if 'responseStatus' in now.get('lastAttempt', {}):
+            seen.update(now)
+    until(ended)
+    assert seen['responseCount'] == 1 and seen['lastAttempt']['responseStatus'] == {'code': 13, 'message': 'HTTP status code 500: worker POST /work n=1 hi jobs'}, seen
+    refused(tasks.create(parent=jobs, body={'task': work}), 409, 'ALREADY_EXISTS')
+
+    do(queues.pause(name=jobs, body={}))
+    held = do(tasks.create(parent=jobs, body={'task': {'appEngineHttpRequest': {'httpMethod': 'GET'}}}))['name']
+    team.stop()
+    team.start()
+    queues, tasks = tasks_api(team)
+    assert do(queues.get(name=jobs))['state'] == 'PAUSED' and 'dispatchCount' not in do(tasks.get(name=held))
+    do(tasks.run(name=held, body={}))  # also while the queue is paused
+    until(lambda: do(tasks.get(name=held)).get('responseCount') == 1)
+    time.sleep(1.5)
+    assert do(tasks.get(name=held))['dispatchCount'] == 1, 'a paused queue sent a retry'
+    do(queues.resume(name=jobs, body={}))
+    until(lambda: gone(tasks.get(name=held)))
+
+    refused(tasks.create(parent=jobs, body={'task': {'httpRequest': {'url': 'https://example.com/'}}}), 400, 'INVALID_ARGUMENT', 'httpRequest')
+    refused(queues.getIamPolicy(resource=jobs, body={}), 501, 'UNIMPLEMENTED')
+    strange_queues, strange_tasks = tasks_api(team, outsider(team))
+    refused(strange_queues.get(name=REGION + '/queues/none'), 403, 'PERMISSION_DENIED', 'cloudtasks.queues.get')
+    refused(strange_tasks.create(parent=jobs, body={'task': work}), 403, 'PERMISSION_DENIED', 'cloudtasks.tasks.create')
+    assert do(tasks_api(other)[0].list(parent=REGION)) == {}, 'another team sees the queues'
+    do(queues.pause(name=jobs, body={}))
+    do(tasks.create(parent=jobs, body={'task': {'appEngineHttpRequest': {}}}))
+    do(queues.delete(name=jobs))
+
+
 def empty(team, prefix):
     """No table of the service has a row left. The counter of message IDs stays."""
     with sqlite3.connect(f'file:{team.database}?mode=ro', uri=True) as db:
@@ -155,12 +253,14 @@ def run():
             other.start()
             try:
                 pubsub(team, other)
+                cloud_tasks(team, other)
             finally:
                 other.stop()
         finally:
             team.stop()
-        empty(team, 'gcp_pubsub_')
-    print(json.dumps({'gcpMessaging': 'PASS', 'services': ['pubsub.v1'], 'externalCloud': False}))
+        for prefix in ('gcp_pubsub_', 'gcp_cloudtasks_'):
+            empty(team, prefix)
+    print(json.dumps({'gcpMessaging': 'PASS', 'services': ['pubsub.v1', 'cloudtasks.v2'], 'externalCloud': False}))
 
 
 if __name__ == '__main__':
