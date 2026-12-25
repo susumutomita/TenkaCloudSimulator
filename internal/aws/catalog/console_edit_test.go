@@ -102,8 +102,8 @@ func TestReplacingUpdates(t *testing.T) {
 	feed["name"] = "first"
 	feedID := feeds.made(t, "feed", feed)
 
-	distribution := images.ib("CreateDistributionConfiguration", map[string]any{"name": "d", "description": "first", "distributions": []any{map[string]any{"region": "us-east-1"}}, "clientToken": "d"}).body["distributionConfigurationArn"]
-	policy := images.ib("CreateLifecyclePolicy", map[string]any{"name": "p", "description": "first", "status": "DISABLED", "executionRole": role, "resourceType": "AMI_IMAGE", "clientToken": "p",
+	distribution := images.ib("CreateDistributionConfiguration", map[string]any{"name": "dist", "description": "first", "distributions": []any{map[string]any{"region": "us-east-1"}}, "clientToken": "d"}).body["distributionConfigurationArn"]
+	policy := images.ib("CreateLifecyclePolicy", map[string]any{"name": "retain", "description": "first", "status": "DISABLED", "executionRole": role, "resourceType": "AMI_IMAGE", "clientToken": "p",
 		"policyDetails":     []any{map[string]any{"action": map[string]any{"type": "DEPRECATE"}, "filter": map[string]any{"type": "COUNT", "value": 3}}},
 		"resourceSelection": map[string]any{"tagMap": map[string]any{"stage": "test"}}}).body["lifecyclePolicyArn"]
 	built := func(op string, input map[string]any) reply {
