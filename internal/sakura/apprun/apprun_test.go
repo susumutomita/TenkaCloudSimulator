@@ -117,4 +117,11 @@ func TestApplicationsVersionsAndTraffic(t *testing.T) {
 	h.owner = "learner"
 	h.send("DELETE", app, "", 204)
 	h.send("GET", app, "", 404)
+
+	// A failure of the store is no missing user.
+	if _, err = store.Database().Exec("DROP TABLE sakura_apprun_user"); err != nil {
+		t.Fatal(err)
+	}
+	h.send("GET", "user", "", 500)
+	h.send("POST", "user", "", 500)
 }

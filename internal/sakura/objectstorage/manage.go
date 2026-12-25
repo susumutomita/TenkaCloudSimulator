@@ -100,11 +100,8 @@ func (h *Handler) manageRoutes() *http.ServeMux {
 	})
 	route(h, mux, "POST /{site}/v2/account", 201, func(c call, _ none) (any, error) {
 		result, err := c.tx.ExecContext(c.Context(), "INSERT INTO sakura_os_accounts VALUES(?,?,?) ON CONFLICT(site) DO NOTHING", c.site.id, newResourceID(), h.stamp())
-		if err != nil {
+		if err = control.OneRow(result, err, refuse(http.StatusConflict, "Site account exists", "already_exists", "path_parameter", "account")); err != nil {
 			return nil, err
-		}
-		if n, err := result.RowsAffected(); err != nil || n == 0 {
-			return nil, refuse(http.StatusConflict, "Site account exists", "already_exists", "path_parameter", "account")
 		}
 		return readAccount(c.Context(), c.tx, c.site)
 	})

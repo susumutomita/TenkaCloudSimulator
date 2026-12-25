@@ -141,6 +141,18 @@ func noBody(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// OneRow is the refusal if the write touched no row; a failed write stays a
+// failure.
+func OneRow(result sql.Result, err, refusal error) error {
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 0 {
+		return err
+	}
+	return refusal
+}
+
 // Change commits what f wrote, or nothing if f fails.
 func Change(ctx context.Context, db *sql.DB, f func(*sql.Tx) error) error {
 	tx, err := db.BeginTx(ctx, nil)

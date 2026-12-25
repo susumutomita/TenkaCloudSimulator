@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"net/http"
@@ -109,20 +110,15 @@ func (h *Handler) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	limits := map[string]any{"limit": map[string]any{"application_count": maxApplications}}
 	route(h, mux, "GET /user", 200, func(c call, _ none) (any, error) {
-		if h.mustHaveUser(c) != nil {
-			return nil, control.Refuse(http.StatusNotFound, "The user does not exist", "not_found", "parameter", "user")
+		err := h.mustHaveUser(c)
+		if refusal := new(control.Failure); errors.As(err, &refusal) {
+			err = control.Refuse(http.StatusNotFound, "The user does not exist", "not_found", "parameter", "user")
 		}
-		return limits, nil
+		return limits, err
 	})
 	route(h, mux, "POST /user", 201, func(c call, _ none) (any, error) {
 		result, err := c.tx.ExecContext(c.Context(), "INSERT INTO sakura_apprun_user VALUES(1) ON CONFLICT DO NOTHING")
-		if err != nil {
-			return nil, err
-		}
-		if n, err := result.RowsAffected(); err != nil || n == 0 {
-			return nil, control.Refuse(http.StatusConflict, "The user already exists", "already_exists", "parameter", "user")
-		}
-		return limits, nil
+		return limits, control.OneRow(result, err, control.Refuse(http.StatusConflict, "The user already exists", "already_exists", "parameter", "user"))
 	})
 
 	route(h, mux, "GET /applications", 200, h.listApplications)

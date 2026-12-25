@@ -8,7 +8,6 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"math/big"
 	"net/http"
 	"regexp"
@@ -307,11 +306,8 @@ func (h *Handler) writePermission(ctx context.Context, tx *sql.Tx, s site, id in
 			return in, refuse(http.StatusBadRequest, "A bucket is named twice", "invalid", "body", "bucket_controls")
 		}
 		result, err := tx.ExecContext(ctx, "INSERT INTO sakura_os_controls SELECT ?,name,?,?,? FROM sakura_os_buckets WHERE name=? AND site=?", id, c.Read, c.Write, now, c.Bucket, s.id)
-		if err != nil {
+		if err = control.OneRow(result, err, refuse(http.StatusNotFound, "Bucket was not found", "not_found", "body", "bucket_controls")); err != nil {
 			return in, err
-		}
-		if n, err := result.RowsAffected(); err != nil || n != 1 {
-			return in, errors.Join(err, refuse(http.StatusNotFound, "Bucket was not found", "not_found", "body", "bucket_controls"))
 		}
 	}
 	out, err := readPermissions(ctx, tx, s, id)

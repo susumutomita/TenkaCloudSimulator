@@ -194,6 +194,13 @@ func TestAccessKeysDecideDataRequests(t *testing.T) {
 	h.data(reader, "GET", "first/a.txt", "", 403)
 	h.data(root, "PUT", "first", "", 501) // CreateBucket is not in the documented list
 	h.data(root, "PUT", "first/a.txt", "x", 501, "x-amz-server-side-encryption: AES256")
+
+	// A failure of the store is no unknown key.
+	if _, err := h.db.Exec("DROP TABLE sakura_os_keys"); err != nil {
+		t.Fatal(err)
+	}
+	h.data(root, "GET", "first/a.txt", "", 500)
+	h.manage("POST", "isk01/v2/account/keys", "", 500)
 }
 
 func TestVersionsHideDeleteAndPage(t *testing.T) {
