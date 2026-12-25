@@ -28,6 +28,8 @@ func tokenLifetime(service, operation string) int64 {
 		return int64(appFlowTokenLife / time.Second)
 	case service == directoryDataModel:
 		return 8 * 3600
+	case service == wickrModel:
+		return wickrTokenLifetime
 	case service == "m2" && operation == "CreateEnvironment":
 		return m2EnvironmentTokenLife
 	case service == "mediaconvert":
