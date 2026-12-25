@@ -221,9 +221,14 @@ type Op struct {
 	// or the request fails as stale and changes nothing; the official shape
 	// decides whether it is required.
 	Token string
-	// Hide lists update members the operation always refuses, so the
-	// published edit form does not offer them; Check still refuses them.
+	// Hide lists update members that the published edit form does not offer,
+	// because the operation always refuses them (Check still does) or because
+	// it is an action, such as StartDeliveryStreamEncryption, and no edit.
 	Hide []string
+	// Edit marks the update that the console sends to change the resource: one
+	// of several that offer members, or one that offers none and that a page of
+	// its own sends, such as DeregisterJobDefinition.
+	Edit bool
 	// By restricts the lookup to the stored "name" or "id" only, for an
 	// operation whose official lookup member is exactly that one value. A tag
 	// operation with "id" takes a resource identifier instead of an ARN; the

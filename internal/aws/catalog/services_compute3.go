@@ -79,7 +79,7 @@ var batch = &Service{
 		{Name: "TerminateJob", Kind: Native, Handle: batchCancelJob},
 		{Name: "RegisterJobDefinition", Kind: Create, Resource: "jobDefinition", Check: batchRegisterDefinition, PassRoles: []string{"containerProperties.executionRoleArn"}},
 		{Name: "DescribeJobDefinitions", Kind: List, Resource: "jobDefinition", Names: "jobDefinitions"},
-		{Name: "DeregisterJobDefinition", Kind: Update, Resource: "jobDefinition", Lookup: "jobDefinition",
+		{Name: "DeregisterJobDefinition", Kind: Update, Resource: "jobDefinition", Edit: true, Lookup: "jobDefinition",
 			Check: batchDeregisterDefinition, Set: map[string]any{"status": "INACTIVE"}, CheckReplacement: batchRequireActiveDefinition},
 		{Name: "CreateServiceEnvironment", Kind: Create, Resource: "serviceEnvironment", Check: batchServiceEnvironment},
 		{Name: "DescribeServiceEnvironments", Kind: List, Resource: "serviceEnvironment", Names: "serviceEnvironments"},

@@ -372,7 +372,8 @@ native requests and reads every result back from the service.
   fixed and account members and resource members outside the reviewed update
   fields, and sends only changed and required members. Members the bounded
   model still refuses (for example ElastiCache `Passwords`) are refused by the
-  service with its error.
+  service with its error. An action, such as `StopPipe` or `ArchiveWave`, is
+  no edit. Of several updates that take values, the specification marks one.
 - **Tags** are added and removed on the resource page through the bound tag
   and untag operations. They are read with the list-tags operation or,
   without one (Redshift), from the description; a resource whose shape
@@ -401,8 +402,9 @@ operation reads it alone. When that read fails, the view shows the error and no
 values.
 
 The console cannot clear an optional value in an edit (an empty field is
-refused; use an SDK), does not pre-fill members the description names
-differently (RDS `SubnetIds` against `Subnets`), offers one update operation
+refused; use an SDK) unless the update replaces the resource, does not pre-fill
+members the description names differently (RDS `SubnetIds` against `Subnets`)
+unless the specification gives that name, offers one update operation
 per resource kind (ECR repositories edit `PutImageScanningConfiguration`
 only), filters only the rows already loaded rather than sending service-side
 filters, does not page through tags, has no column preferences or

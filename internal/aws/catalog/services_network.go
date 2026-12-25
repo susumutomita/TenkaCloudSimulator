@@ -299,7 +299,7 @@ var rtbFabric = &Service{
 			Set: map[string]any{"status": "ACTIVE"}, Check: rtbNoMasking, CheckUpdate: rtbAnswerable, Record: rtbAnswerLink},
 		{Name: "RejectLink", Kind: Update, Resource: rtbLink, Parent: "gatewayId", Lookup: "linkId", Touch: []string{"updatedAt"},
 			Set: map[string]any{"status": "REJECTED"}, CheckUpdate: rtbAnswerable, Record: rtbAnswerLink},
-		{Name: "UpdateLink", Kind: Update, Resource: rtbLink, Parent: "gatewayId", Lookup: "linkId", Fields: []string{"logSettings"}, Touch: []string{"updatedAt"}},
+		{Name: "UpdateLink", Kind: Update, Resource: rtbLink, Edit: true, Parent: "gatewayId", Lookup: "linkId", Fields: []string{"logSettings"}, Touch: []string{"updatedAt"}},
 		{Name: "DeleteLink", Kind: Delete, Resource: rtbLink, Parent: "gatewayId", Lookup: "linkId", Set: map[string]any{"status": "DELETED"}, Record: rtbUnlink},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},

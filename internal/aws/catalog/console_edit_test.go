@@ -163,4 +163,46 @@ func TestReplacingUpdateNeedsReadableMembers(t *testing.T) {
 	if _, err := bind(&spec); err == nil || !strings.Contains(err.Error(), "contentPolicyConfig.tierConfig") {
 		t.Fatal(err)
 	}
+	// A merging update loses nothing, but Reads must name a member.
+	op.Replaces, op.Reads = false, map[string]string{"name": "nope"}
+	if _, err := bind(&spec); err == nil || !strings.Contains(err.Error(), "edits name,") {
+		t.Fatal(err)
+	}
+}
+
+// Edit sends the update that takes values, wherever it stands among the
+// operations, and never an action such as StopPipe.
+func TestConsoleEditIsNoAction(t *testing.T) {
+	want := map[string]string{
+		"appfabric appAuthorization": "UpdateAppAuthorization", "appfabric ingestion": "", "appstream fleet": "", "batch jobDefinition": "DeregisterJobDefinition", "budgets budget": "UpdateBudget",
+		"cloudhsmv2 cluster": "ModifyCluster", "connect queue": "UpdateQueueStatus", "controltower enabledBaseline": "UpdateEnabledBaseline",
+		"ec2 transitGatewayAttachment": "", "ec2 transitGatewayRouteTable": "", "ec2 vpnGateway": "", "events rule": "", "firehose deliveryStream": "",
+		"kinesis stream": "UpdateStreamMode", "kinesisvideo stream": "UpdateDataRetention", "mgn application": "UpdateApplication", "mgn wave": "UpdateWave",
+		"pipes pipe": "UpdatePipe", "rds dbInstance": "ModifyDBInstance", "security-ir membership": "UpdateMembership",
+	}
+	for _, spec := range Services() {
+		b, err := bind(spec)
+		if err != nil {
+			t.Error(err) // An ambiguous edit is refused here.
+			continue
+		}
+		for _, res := range b.describe().Resources {
+			kind := spec.Model + " " + res.Kind
+			if name, listed := want[kind]; listed && res.Ops["update"].Name != name {
+				t.Errorf("%s edits with %q, not %q", kind, res.Ops["update"].Name, name)
+			}
+			delete(want, kind)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("missing %v", want)
+	}
+	ambiguous := *kinesis
+	ambiguous.Ops = slices.Clone(ambiguous.Ops)
+	for i := range ambiguous.Ops {
+		ambiguous.Ops[i].Edit = false
+	}
+	if _, err := bind(&ambiguous); err == nil || !strings.Contains(err.Error(), "UpdateStreamMode") {
+		t.Fatal(err)
+	}
 }

@@ -1439,13 +1439,12 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if err := bindToken(spec, op, input); err != nil {
 			return nil, fmt.Errorf("catalog %s operation %s: %w", spec.Model, op.Name, err)
 		}
-		if op.Replaces && (op.Kind != Update || len(op.Fields) == 0) || op.Reads != nil && !op.Replaces {
-			return nil, fmt.Errorf("catalog %s operation %s replaces members that the catalog does not update", spec.Model, op.Name)
-		}
-		if op.Replaces {
-			// The console would lose such a member: it sends back what it read.
+		if op.Replaces || op.Reads != nil {
+			if op.Kind != Update || len(op.Fields) == 0 {
+				return nil, fmt.Errorf("catalog %s operation %s replaces members that the catalog does not update", spec.Model, op.Name)
+			}
 			if member := b.unread(op, spec.resource(op.Resource)); member != "" {
-				return nil, fmt.Errorf("catalog %s operation %s replaces %s, which its resource does not report", spec.Model, op.Name, member)
+				return nil, fmt.Errorf("catalog %s operation %s edits %s, which its resource does not report", spec.Model, op.Name, member)
 			}
 		}
 		if op.BodyLimit != 0 {
@@ -1522,6 +1521,11 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 			}
 		}
 		b.ops[op.Name] = op
+	}
+	for _, res := range spec.Resources {
+		if _, err := b.edit(res); err != nil {
+			return nil, err
+		}
 	}
 	for _, question := range spec.Questions {
 		if b.ops[question.Op] == nil {

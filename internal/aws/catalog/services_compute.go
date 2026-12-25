@@ -212,7 +212,7 @@ var ecs = &Service{
 		{Name: "ListClusters", Kind: List, Resource: "cluster", ListValue: "clusterArn"},
 		{Name: "UpdateCluster", Kind: Update, Resource: "cluster", Lookup: "cluster", Fields: []string{"settings", "configuration"}, Check: ecsCapacityProviders, Handle: ecsClustersCounted, Described: true},
 		{Name: "UpdateClusterSettings", Kind: Update, Resource: "cluster", Lookup: "cluster", Fields: []string{"settings"}, Handle: ecsClustersCounted, Described: true},
-		{Name: "PutClusterCapacityProviders", Kind: Update, Resource: "cluster", Lookup: "cluster",
+		{Name: "PutClusterCapacityProviders", Kind: Update, Resource: "cluster", Edit: true, Lookup: "cluster",
 			Fields: []string{"capacityProviders", "defaultCapacityProviderStrategy"}, Check: ecsCapacityProviders, Handle: ecsClustersCounted, Described: true},
 		{Name: "DeleteCluster", Kind: Delete, Resource: "cluster", Lookup: "cluster", Set: map[string]any{"status": "INACTIVE"}, CheckInUse: ecsClusterInUse},
 		{Name: "RegisterTaskDefinition", Kind: Create, Resource: "taskDefinition", Check: ecsTaskDefinition},

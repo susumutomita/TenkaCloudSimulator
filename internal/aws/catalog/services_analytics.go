@@ -209,7 +209,7 @@ var kinesis = &Service{
 		{Name: "DeleteStream", Kind: Delete, Resource: "stream", Lookup: "StreamName", Accept: []string{"EnforceConsumerDeletion"}, Check: kinesisStream},
 		{Name: "IncreaseStreamRetentionPeriod", Kind: Update, Resource: "stream", Lookup: "StreamName", Fields: []string{"RetentionPeriodHours"}, Check: kinesisRetention},
 		{Name: "DecreaseStreamRetentionPeriod", Kind: Update, Resource: "stream", Lookup: "StreamName", Fields: []string{"RetentionPeriodHours"}, Check: kinesisRetention},
-		{Name: "UpdateStreamMode", Kind: Update, Resource: "stream", Lookup: "StreamARN", Fields: []string{"StreamModeDetails"}},
+		{Name: "UpdateStreamMode", Kind: Update, Resource: "stream", Edit: true, Hide: []string{"WarmThroughputMiBps"}, Lookup: "StreamARN", Fields: []string{"StreamModeDetails"}},
 		{Name: "StartStreamEncryption", Kind: Update, Resource: "stream", Lookup: "StreamName", Fields: []string{"EncryptionType", "KeyId"}, Check: kinesisEncryption},
 		{Name: "StopStreamEncryption", Kind: Update, Resource: "stream", Lookup: "StreamName", Fields: []string{"EncryptionType", "KeyId"}, Check: kinesisEncryption,
 			Set: map[string]any{"EncryptionType": "NONE", "KeyId": nil}},
