@@ -593,15 +593,21 @@ Google Cloud SQL は構成済みプロジェクトの owner を確認し、MySQL
 
 Google Cloud Managed Lustre は汎用の Google Cloud カタログで提供し、公開されている Discovery 文書から取り出したモデルを使う。ファイルシステムを持たないため、インスタンスは理由を付けて CREATING のままとし、マウントポイントを返さない。作成のオペレーションは完了させず、待っている対象を別の表に記録する。対象を削除すると、同じトランザクションでエラーとして終了する。完了していないオペレーションは、履歴の上限を超えても消さない。ファイルシステムが必要な操作は理由を付けて拒否する。[対応 API と制限](../gcp-catalog.md#managed-lustre)
 
+Google Cloud の Cloud Network Insights は、汎用の Google Cloud カタログの Network Management API v1 で提供する。1 プロジェクトに 1 つの network monitoring provider を、場所 `global` だけに保存する。計測に使う AppNeta のインスタンスを持たないため、provider は理由を付けて ACTIVATING のままとし、monitoring point と経路の一覧は空を返す。計測値は作らない。アクセストークンと、監視点の設定・導入用ファイルを渡す操作は、理由を付けて 501 で拒否する。[対応 API と制限](../gcp-catalog.md#cloud-network-insights)
+
 Google BigQuery v2 は構成済みプロジェクトの owner を確認し、データセット、テーブル、行、クエリジョブとその結果を SQLite に保存する。クエリは GoogleSQL の SELECT の一部を自前の構文解析器と評価器で実行し、利用者の文字列を SQLite の SQL として渡さない。必要な行を短いトランザクションで読み、閉じてから、行数、結合の組、グループ、評価の手数、時間の上限の中で 1 件ずつ評価する。対象外の構文は位置を付けて invalidQuery で拒否する。totalBytesProcessed はシミュレーターが数えた論理サイズだけを返す。[対応 API と制限](../gcp-bigquery.md)
 
 Google Cloud Bigtable は構成済みプロジェクトの owner を確認し、Admin API v2 と Data API v2 の REST マッピングを既存のリスナーと認証で提供する。gRPC サーバーは持たないため、gRPC のクライアントライブラリは接続できない。インスタンス、クラスタ、アプリ プロファイルは設定だけで、ノードは動作しない。行はバイト順のセルとして SQLite に保存し、テーブルを削除すると外部キーで消える。行の変更は、読み取りと書き込みを別の短いトランザクションに分け、その間はエンジンの排他制御で同じ行を守り、フィルターや変更の計算中はトランザクションを開かない。ガベージ コレクションのルールは読み取りと書き込みのたびに適用する。[対応 API と制限](../gcp-bigtable.md)
+
+Google Cloud Universal Ledger v1 は構成済みプロジェクトの owner を確認し、1 つのローカル台帳を SQLite に保存する。台帳は、運営者が `--universal-ledger-operator-key-file` で渡す最初の platform operator の公開鍵から始まり、秘密鍵は受け取らない。署名付きの protobuf メッセージは、依存を足さずに標準ライブラリだけの小さな読み取り器で読み、知らないフィールドは拒否する。ECDSA P-256 の署名と順番の番号を確かめ、役割、残高、発行上限、清算、まとめて実行する chain を 1 つのトランザクションで処理する。途中で失敗した取引は、送り手の順番の番号だけを進める。chain の後ろの取引は、その時点の鍵で署名を確かめ直す。検証者、合意形成、コントラクトは持たず、対応しない鍵の形式と操作は理由を付けて 501 で拒否する。Google のネットワークには接続しない。[対応 API と制限](../gcp-universal-ledger.md)
 
 Google Cloud Media CDN は構成済みプロジェクトの owner を確認し、サービス、オリジン、キーセットと参照関係を SQLite に保存する。参照中のリソースは削除できない。シミュレーター独自のローカルパスは、ほかのパスと同じトークンを要求し、ホスト、パス、ヘッダー、クエリでルートを選び、Ed25519 の公開鍵で署名付きリクエストを検証する。オリジンとして読むのはローカルの Cloud Storage バケットだけで、ほかのアドレスには接続せず 502 を返す。応答はキャッシュキーと TTL に従ってプロセスのメモリーに保存し、ヒットとミスを実際の動作だけから報告する。エッジロケーション、IP アドレス、証明書、DNS は持たず、評価しない設定は保存せずに拒否する。[対応 API と制限](../gcp-media-cdn.md)
 
 Google Cloud Dataflow v1b3 は構成済みプロジェクトの owner を確認し、クラシック テンプレート Word_Count のジョブを受理時のトランザクションで SQLite に保存する。パイプラインは Go で実装し、テンプレートファイル、コンテナ、ワーカー VM は持たない。ワーカーは 1 件ずつ実行し、同じプロジェクトの Cloud Storage オブジェクトを 1 個ごとの短いトランザクションで読み、閉じてから単語を数える。出力オブジェクト、指標、状態 DONE は 1 つのトランザクションで保存するので、停止、キャンセル、上限超過では出力を残さない。ほかのテンプレート、Flex Template、jobs.create、ストリーミングは理由を付けて拒否する。[対応 API と制限](../gcp-dataflow.md)
 
 Google Cloud Earth Engine v1 は構成済みプロジェクトの owner を確認し、フォルダ、画像アセット、インポートの記録を SQLite に保存する。画像のピクセルは、同じプロジェクトの Cloud Storage にある非圧縮 GeoTIFF をリクエスト内で読み取ったもので、公開データカタログや見本の画像は持たない。式は、決めた一覧のアルゴリズムだけを Go で評価し、一覧にないものは名前を示して拒否する。画像は短いトランザクションで読み取り、閉じてから計算する。計算は 1 件ずつ実行し、式の大きさ、ピクセルのメモリー、時間を先に制限する。再投影、ピラミッド、地図、エクスポートは持たないため、元のピクセルと異なる縮尺や座標参照系の要求は拒否する。公式の Python クライアントが起動時に読む discovery 文書は、提供するメソッドの定義から生成する。[対応 API と制限](../gcp-earth-engine.md)
+
+Google Cloud の Data Studio API v1 には資産を作る操作がないため、運営者が `--data-studio-assets-file` で 1 人の利用者と合成のレポート・データソースを渡す。ファイルは DB を開く前に全体を検査し、1 つでも誤りがあれば起動しない。資産、ゴミ箱の状態、共有は SQLite に保存し、完全に消した資産は同じファイルで再起動しても戻らない。構成済みプロジェクトの owner だけがその利用者として呼び出せ、資産の役割で操作を判定する。届かない資産は、存在しない資産と同じ 404 とする。検索は、文書を読み終えて DB の接続を返してから突き合わせる。レポートの描画とデータの接続は行わない。[対応 API と制限](../gcp-data-studio.md)
 
 Protocol/API subsetと制限は[README](../../README.md)。限定的なGoogle Cloud Storage/Azure Blob Storageを独立providerとして接続し、認証済みActorから固定project/account所有者へ写像する。[Cloud DNS](../acceptance/gcp-cloud-dns.md) は同じproject所有者の範囲でSRVを含むRRsetの変更と参照を提供する。所有者コンソールではSRVの追加・置換・削除を変更受領証と再読で確認する。SRVの優先度・重み・ポートは保存するが、名前解決や接続先の選択は行わない。[Cloud Trace v1](../gcp-trace.md) は固定projectの所有者にスパンの一括追記、traceの取得、期間指定の一覧を提供する。同じspan IDの観測もSQLiteに順序を保って保存し、公式SDK、Scalar、Google CloudコンソールのTrace explorerが同じデータを参照する。Trace explorer では、一覧のページや期間に含まれない保存済みトレースも、既知の16進IDで同じプロジェクトの `projects.traces.get` から読み取れる。一覧へ戻る際に元のページを再取得しない。AWS IAMの権限を継承せず、owner-onlyローカル認可と公式SDKの検証範囲は[マルチクラウドストレージ](../multicloud-storage.md)に記す。旧Python world/deploy/grading protocolは復活させず、必要なSSM/CFNの知識だけGoへ移行。問題取り込み・採点はTenkaCloud/Challenge責務とする。
 

@@ -3,9 +3,10 @@ package profiler
 import (
 	"bytes"
 	"compress/gzip"
-	"encoding/binary"
 	"errors"
 	"io"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/protowire"
 )
 
 // readContent checks that data is a gzip-compressed pprof profile and returns
@@ -85,58 +86,11 @@ var profileFields = map[uint64]field{
 }
 
 var (
-	errWire      = errors.New("malformed protocol buffer")
 	errStrings   = errors.New("the string table must start with an empty string")
 	errID        = errors.New("mapping, location and function IDs must be unique and nonzero")
 	errReference = errors.New("an entry refers to a missing string, mapping, location or function")
 	errValues    = errors.New("a sample does not have one value for each sample type")
 )
-
-// element is one field on the wire: a number, or bytes when data is set.
-type element struct {
-	number uint64
-	wire   uint64
-	value  uint64
-	data   []byte
-}
-
-func each(buf []byte, visit func(element) error) error {
-	for len(buf) > 0 {
-		key, n := binary.Uvarint(buf)
-		if n <= 0 || key>>3 == 0 {
-			return errWire
-		}
-		buf = buf[n:]
-		e := element{number: key >> 3, wire: key & 7}
-		size := uint64(0)
-		switch e.wire {
-		case 0:
-			if e.value, n = binary.Uvarint(buf); n <= 0 {
-				return errWire
-			}
-			size = uint64(n)
-		case 1:
-			size = 8
-		case 2:
-			if size, n = binary.Uvarint(buf); n <= 0 {
-				return errWire
-			}
-			buf = buf[n:]
-		case 5:
-			size = 4
-		default:
-			return errWire
-		}
-		if size > uint64(len(buf)) {
-			return errWire
-		}
-		e.data, buf = buf[:size], buf[size:]
-		if err := visit(e); err != nil {
-			return err
-		}
-	}
-	return nil
-}
 
 // tables is what a first pass over the profile finds, so that the second pass
 // can check every reference whatever the order of the entries is.
@@ -148,26 +102,26 @@ type tables struct {
 
 func readProfile(raw []byte) (int64, error) {
 	t := tables{ids: map[kind]map[uint64]struct{}{mappingID: {}, locationID: {}, functionID: {}}}
-	if err := each(raw, t.index); err != nil {
+	if err := protowire.Each(raw, t.index); err != nil {
 		return 0, err
 	}
 	if t.strings == 0 {
 		return 0, errStrings
 	}
-	return t.recorded, each(raw, func(e element) error {
+	return t.recorded, protowire.Each(raw, func(e protowire.Element) error {
 		t.values = 0
 		if err := t.check(e, profileFields); err != nil {
 			return err
 		}
-		if e.number == sampleField && t.values != t.types {
+		if e.Number == sampleField && t.values != t.types {
 			return errValues
 		}
 		return nil
 	})
 }
 
-func (t *tables) index(e element) error {
-	switch e.number {
+func (t *tables) index(e protowire.Element) error {
+	switch e.Number {
 	case sampleTypeField:
 		t.types++
 	case mappingField:
@@ -177,24 +131,24 @@ func (t *tables) index(e element) error {
 	case functionField:
 		return t.add(functionID, e)
 	case stringField:
-		if t.strings == 0 && len(e.data) != 0 {
+		if t.strings == 0 && len(e.Data) != 0 {
 			return errStrings
 		}
 		t.strings++
 	case timeField:
-		t.recorded = int64(e.value)
+		t.recorded = int64(e.Value)
 	}
 	return nil
 }
 
-func (t *tables) add(k kind, entry element) error {
+func (t *tables) add(k kind, entry protowire.Element) error {
 	var id uint64
-	if entry.wire != 2 {
-		return errWire
+	if entry.Wire != 2 {
+		return protowire.ErrMalformed
 	}
-	err := each(entry.data, func(e element) error {
-		if e.number == 1 {
-			id = e.value
+	err := protowire.Each(entry.Data, func(e protowire.Element) error {
+		if e.Number == 1 {
+			id = e.Value
 		}
 		return nil
 	})
@@ -209,33 +163,21 @@ func (t *tables) add(k kind, entry element) error {
 }
 
 // check skips the fields that a newer profile.proto may add.
-func (t *tables) check(e element, fields map[uint64]field) error {
-	f, known := fields[e.number]
+func (t *tables) check(e protowire.Element, fields map[uint64]field) error {
+	f, known := fields[e.Number]
 	switch {
 	case !known:
 		return nil
-	case f.kind == message && e.wire == 2:
-		return each(e.data, func(inner element) error { return t.check(inner, f.message) })
-	case f.kind == text && e.wire == 2:
+	case f.kind == message && e.Wire == 2:
+		return protowire.Each(e.Data, func(inner protowire.Element) error { return t.check(inner, f.message) })
+	case f.kind == text && e.Wire == 2:
 		return nil
 	case f.kind == message || f.kind == text:
-		return errWire
-	case e.wire == 0:
-		return t.refer(f.kind, e.value)
-	case e.wire != 2 || !f.repeated:
-		return errWire
+		return protowire.ErrMalformed
+	case e.Wire != 0 && !f.repeated:
+		return protowire.ErrMalformed
 	}
-	for packed := e.data; len(packed) > 0; {
-		v, n := binary.Uvarint(packed)
-		if n <= 0 {
-			return errWire
-		}
-		if err := t.refer(f.kind, v); err != nil {
-			return err
-		}
-		packed = packed[n:]
-	}
-	return nil
+	return e.Numbers(func(v uint64) error { return t.refer(f.kind, v) })
 }
 
 func (t *tables) refer(k kind, v uint64) error {

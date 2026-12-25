@@ -4,7 +4,8 @@ Each test/e2e/gcp_catalog_fixtures/<api>.<version>.json lists native calls.
 The driver uses google-api-python-client with its pinned static discovery
 documents, or the repository's subset for an API that the package lacks,
 against two real binaries (separate databases and token authorities). A step
-with its own "api" prepares a resource of that API for the others. Every reviewed method must succeed at least once, another
+with its own "api" prepares a resource of that API for the others. Every reviewed method must succeed at least once
+(or be refused by a step marked "only"), another
 subject and another project are refused, a second team stays empty, state
 survives restart and cleanup removes everything. No Google account or network.
 """
@@ -106,6 +107,9 @@ def run_steps(team, fixture, steps, saved, called, token=None):
             assert status == step['error'], (step, status)
             if 'status' in step:
                 assert error.resp.status == step['status'], (step, error.resp.status)
+            if step.get('only'):
+                # The method has no other answer, as get of a resource type that never exists.
+                called.add(step['call'])
             continue
         assert 'error' not in step, f"{fixture['api']} {step['call']} unexpectedly succeeded"
         if 'api' not in step:

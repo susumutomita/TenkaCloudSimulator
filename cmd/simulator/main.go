@@ -22,6 +22,8 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cognitoidp"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/delegation"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/datastudio"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/universalledger"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/server"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/guestprocess"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/probeclock"
@@ -141,6 +143,8 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	var lmProducts []string
 	flags.Func("license-manager-product", "Enroll an additional local product ID with --enable-license-manager", func(id string) error { lmProducts = append(lmProducts, id); return nil })
 	firebaseStorage := flags.Bool("enable-firebase-storage", false, "Persistently register this local project for Cloud Storage for Firebase, so that its owner can link existing Cloud Storage buckets")
+	dataStudioFile := flags.String("data-studio-assets-file", "", "Operator-supplied JSON file of one Data Studio user and synthetic reports and data sources (not real assets); assets that the database does not have yet are added, and without a file it keeps those it has")
+	ledgerKeyFile := flags.String("universal-ledger-operator-key-file", "", "PEM file with the public P-256 key of the first platform operator; creates the local Universal Ledger of this database (no network of Google), which later starts keep without the flag")
 	cloudOwner := flags.String("cloud-storage-owner", "simulator-admin", "Trusted exercise owner of the local GCP project and Azure account (not an AWS IAM grant)")
 	sakuraOptions, err := registerSakuraFlags(flags)
 	if err != nil {
@@ -206,6 +210,16 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	cloudConfig.EnableLicenseManager = *lmEnable
 	cloudConfig.LicenseProducts = lmProducts
 	cloudConfig.EnableFirebaseStorage = *firebaseStorage
+	if *dataStudioFile != "" {
+		if cloudConfig.DataStudioAssets, err = datastudio.LoadAssets(*dataStudioFile); err != nil {
+			return err
+		}
+	}
+	if *ledgerKeyFile != "" {
+		if cloudConfig.UniversalLedgerKey, err = universalledger.LoadOperatorKey(*ledgerKeyFile); err != nil {
+			return err
+		}
+	}
 	cloudConfig.GCPOwner = *cloudOwner
 	cloudConfig.AzureOwner = *cloudOwner
 	cloudConfig.Stop = ctx // Its end begins the shutdown below, which waits for open requests.

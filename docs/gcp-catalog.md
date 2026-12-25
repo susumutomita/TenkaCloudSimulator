@@ -64,7 +64,7 @@ flat APIs, currently Compute Engine (`projects/{project}/global/...`,
 | Cloud Logging (`logging.v2`) | #372 | `projects.sinks.{create,get,list,patch,delete}`, `projects.exclusions.{create,get,list,patch,delete}`, `projects.metrics.{create,get,list,delete}`, `projects.locations.buckets.{create,get,list,patch,delete}`, `buckets.views.{create,get,list,patch,delete}` | Configuration only: no log entry is written, read, routed, excluded, counted or exported. Sinks get no writer identity, `_Default` and `_Required` are not pre-created, bucket locks are refused, deleted buckets are removed immediately and `metrics.update` is not implemented |
 | Cloud Monitoring (`monitoring.v3`) | #374 | `projects.alertPolicies.{create,get,list,patch,delete}`, `projects.notificationChannels.{create,get,list,patch,delete}`, `projects.uptimeCheckConfigs.{create,get,list,patch,delete}` | Server-generated IDs. No metric, incident, probe or notification exists. Channel credentials and uptime check passwords or secret headers are refused. A patch without `updateMask` updates only the supplied fields |
 | Network Connectivity Center (`networkconnectivity.v1`) | #361, #362 | `projects.locations.global.hubs.{create,get,list,patch,delete}`, `projects.locations.spokes.{create,get,list,patch,delete}`, `spokes.gatewayAdvertisedRoutes.{create,get,list,patch,delete}`, `operations.{get,list}` | Hubs, spokes (including NCC gateway spokes) and gateway advertised routes are metadata that report `ACTIVE`. No route is exchanged and no linked resource is resolved. Spoke review, hub groups and route tables are not implemented |
-| Network Management (`networkmanagement.v1`) | #363 | `projects.locations.global.connectivityTests.{create,get,list,patch,delete}`, `global.operations.{get,list}` | Stored test definitions only. No reachability analysis runs, `reachabilityDetails` stays absent and `rerun` is not implemented |
+| Network Management (`networkmanagement.v1`) | #363, #352 | `projects.locations.global.connectivityTests.{create,get,list,patch,delete}`, `projects.locations.networkMonitoringProviders.{create,get,list,delete}`, `networkMonitoringProviders.{monitoringPoints,networkPaths,webPaths}.{get,list}`, `global.operations.{get,list}` | Stored test definitions only. No reachability analysis runs, `reachabilityDetails` stays absent and `rerun` is not implemented. [Cloud Network Insights](#cloud-network-insights) keeps its provider and measures nothing |
 | Network Security (`networksecurity.v1`) | #353, #354, #364, #367 | `projects.locations.{securityProfiles,securityProfileGroups,firewallEndpoints,firewallEndpointAssociations,mirroringDeploymentGroups,mirroringDeployments,mirroringEndpointGroups,mirroringEndpointGroupAssociations,interceptDeploymentGroups,interceptDeployments,interceptEndpointGroups,interceptEndpointGroupAssociations,gatewaySecurityPolicies,urlLists,tlsInspectionPolicies,addressGroups}.{create,get,list,patch,delete}`, `gatewaySecurityPolicies.rules.{create,get,list,patch,delete}`, `operations.{get,list}` | Configuration metadata. No firewall engine, mirroring, interception, TLS inspection or proxy runs. Firewall endpoints, associations and deployments are zonal. Organization-level resources are not implemented |
 | Network Services (`networkservices.v1`) | #367 | `projects.locations.gateways.{create,get,list,patch,delete}`, `operations.{get,list}` | Secure Web Proxy and mesh gateways are metadata. No proxy is deployed and no address is allocated. Meshes and routes are not implemented. The dedicated [Media CDN](gcp-media-cdn.md) handler serves the edge cache resources, and their operations are in the same list |
 | Service Directory (`servicedirectory.v1`) | #368 | `projects.locations.namespaces.{create,get,list,patch,delete}`, `namespaces.services.{create,get,list,patch,delete}`, `services.endpoints.{create,get,list,patch,delete}` | Registry metadata. No DNS or resolution (`services.resolve`) exists. Endpoint addresses must be literal IP addresses. Deleting a namespace or service deletes its children, as the official API does |
@@ -295,6 +295,32 @@ Private Service Connect; Google API bundles; regional proxy load balancers;
 organization policies. `setTarget`, `aggregatedList` and the IAM policy methods
 return `UNIMPLEMENTED`.
 
+## Cloud Network Insights
+
+Google serves this product through the Network Management API
+([APIs and references](https://docs.cloud.google.com/network-intelligence-center/docs/cloud-network-insights/apis)).
+Enabling it creates one `networkMonitoringProviders` resource and
+[provisions an AppNeta instance](https://docs.cloud.google.com/network-intelligence-center/docs/cloud-network-insights/enable-network-insights)
+of Broadcom, whose monitoring points send probes and report paths. The
+simulator has no AppNeta instance and sends no probe, so:
+
+- A project holds one provider, the
+  [documented limit](https://docs.cloud.google.com/network-intelligence-center/docs/cloud-network-insights/quotas).
+  Location `global` is the
+  [only one supported](https://docs.cloud.google.com/sdk/gcloud/reference/network-management/network-monitoring-providers/create);
+  another location is refused with `INVALID_ARGUMENT`. The ID follows AIP-122.
+- The create operation is done once the provider is stored. The provider then
+  stays `ACTIVATING`, gives the reason in `errors` and has no `providerUri`.
+  This is a choice of the simulator, so that no client takes it for a working one.
+- `monitoringPoints`, `networkPaths` and `webPaths` list empty, and `get`
+  answers `NOT_FOUND`. No API method creates them.
+- `generateProviderAccessToken`, `generateMonitoringPointConfig` and the three
+  `monitoringPoints` downloads hand out AppNeta software or credentials. They
+  answer HTTP 501 with the reason.
+- The simulator does not check the acceptance of the Broadcom terms, which
+  Google asks for once in its console. No metric, alarm log or monitoring
+  policy exists.
+
 ## Managed Lustre
 
 [Managed Lustre](https://docs.cloud.google.com/managed-lustre/docs/overview)
@@ -430,14 +456,13 @@ single permanent application and runs Python code deployments. [App Engine guide
 | Issue | Service | Reason |
 | --- | --- | --- |
 | #319 | Batch | The only create method, `jobs.create`, runs a workload. The dedicated v1 handler runs Python script jobs in the contained interpreter. [Operations and limits](gcp-batch.md) |
-| #323 | Google Cloud Universal Ledger | The published v1 API lists and gets existing network endpoints. [P0 scope and discovery evidence](coverage-assessment.md#google-cloud-universal-ledger) |
+| #323 | Google Cloud Universal Ledger | The state changes only by signed transactions, not by create and update methods. A native v1 provider keeps one local ledger, verifies the signatures and computes balances and settlement. [Methods and limits](gcp-universal-ledger.md) |
 | #325 | License Manager | The native v1 provider stores regional configurations, local product quotas, monthly counts and typed long-running operation receipts. [Native scope and clients](gcp-license-manager.md) |
 | #331 | Cloud Storage | Served by the native Cloud Storage provider ([guide](gcp-storage.md)), not the catalog |
 | #334 | Cloud Storage for Firebase | A native `firebasestorage.v1beta` provider links the buckets of the native Cloud Storage provider to the registered project. [Bucket links and limits](gcp-firebase-storage.md) |
 | #337 | Bigtable | `instances.create` creates an instance and its map of clusters in one request, which the one-resource create cannot represent. A dedicated handler serves the Admin API v2 and the REST mapping of the Data API v2, with real rows and without gRPC. [Operations and limits](gcp-bigtable.md) |
 | #341 | Cloud SQL | `sqladmin.v1` flat paths have no `global`, `regions` or `zones` scope, which the flat conventions require, and many instance methods are lifecycle actions (`restart`, `failover`, `clone`, `import`, `executeSql`). The dedicated v1 handler keeps instances, databases and users without a database server. [Operations and limits](gcp-cloudsql.md) |
 | #343 | Cloud DNS | The native Cloud DNS provider serves public managed zones, change batches and record sets with the `dns.v1` paths. [Cloud DNS operations and limits](acceptance/gcp-cloud-dns.md) |
-| #352 | Cloud Network Insights | Its methods are `networkMonitoringProviders` in the pinned `networkmanagement.v1` document. They link an external monitoring platform and report what it observed, so none is bound. [Evidence](coverage-assessment.md#every-operation-performs-real-work-or-reads-provider-owned-data) |
 | #360 | Media CDN | The `edgeCache*` resources of the `networkservices.v1` discovery document have only IAM policy methods. The dedicated v1 handler follows the published REST reference: it keeps services, origins and keysets, and serves local buckets through their routes. [Operations and limits](gcp-media-cdn.md) |
 | #369 | Spectrum Access System | `sasportal.v1alpha1` names resources under `customers/` and `nodes/`, not `projects/` |
 | #370 | Telecom Network Automation | No discovery document in the pinned corpus |
@@ -451,7 +476,7 @@ single permanent application and runs Python code deployments. [App Engine guide
 | #387 | Google Device Cloud | No discovery document in the pinned corpus |
 | #389 | BigQuery | Datasets and tables hold row data (`tabledata.insertAll`) and jobs run queries (`jobs.insert`, `jobs.query`). The dedicated v2 handler stores the rows and runs a subset of GoogleSQL `SELECT`. [Operations and limits](gcp-bigquery.md) |
 | #391 | Cloud Life Sciences | The only resource method, `pipelines.run`, runs a workload, and operations exist only for runs |
-| #392 | Data Studio (formerly Looker Studio) | The API searches assets and manages their permissions for authorized organizations. [P0 scope and API reference](coverage-assessment.md#data-studio) |
+| #392 | Data Studio (formerly Looker Studio) | The API has no method that creates an asset. A native v1 provider searches, trashes, purges and shares synthetic assets of a file that the operator supplies. [Methods and limits](gcp-data-studio.md) |
 | #393 | Data Studio Pro | No discovery document in the pinned corpus |
 | #395 | Dataflow | Every resource-creating method runs or launches a pipeline, and the paths use `{projectId}` and `{location}` without AIP resource names. The dedicated v1b3 handler runs the classic batch template Word_Count over the simulated Cloud Storage. [Operations and limits](gcp-dataflow.md) |
 | #398 | Earth Engine | The pinned corpus lacks it; Google publishes the document of `earthengine.v1` on its own host. Its images hold pixels and its other methods compute over them. The dedicated v1 handler imports GeoTIFF objects of the simulated Cloud Storage and evaluates expressions over them. [Operations and limits](gcp-earth-engine.md) |
