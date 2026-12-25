@@ -40,6 +40,10 @@ def transfers(s3):
         crc = base64.b64encode(bytes.fromhex(check)).decode()
         s3.put_object(Bucket=BUCKET, Key='nvme', Body=b'123456789', **{name: crc})
         assert s3.head_object(Bucket=BUCKET, Key='nvme', ChecksumMode='ENABLED')[name] == crc
+    # The SDK waits for 100 Continue on an empty body too, and reuses the connection.
+    for body in (b'', b'', b'after'):
+        s3.put_object(Bucket=BUCKET, Key='empty', Body=body)
+    assert s3.get_object(Bucket=BUCKET, Key='empty')['Body'].read() == b'after'
     refused('BadDigest', lambda: s3.put_object(Bucket=BUCKET, Key='nvme', Body=b'other', ChecksumCRC64NVME=crc), 400)
     refused('MetadataTooLarge', lambda: s3.put_object(Bucket=BUCKET, Key='nvme', Body=b'', Metadata={'k': 'v' * 2048}), 400)
 
