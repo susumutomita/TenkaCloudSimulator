@@ -155,18 +155,20 @@ func qbChatPrompt(question, indexID string, passages []*qbPassage) (string, []an
 	if len(passages) == 0 {
 		return question, sources
 	}
-	question = "Question: " + question
+	closing := "Question: " + question
 	for i, p := range passages {
 		// A title takes one line, so that it cannot pass for another passage.
-		head := fmt.Sprintf("[%d] %s\n", i+1, qbCut(strings.Join(strings.Fields(p.doc.Title), " "), qbTitleBytes))
-		text := qbCut(p.text, qbPromptBytes-len(prompt+head+"\n\n"+question))
-		if i > 0 && text != p.text {
+		title := qbCut(strings.Join(strings.Fields(p.doc.Title), " "), qbTitleBytes)
+		head := fmt.Sprintf("[%d] %s\n", i+1, title)
+		size := qbPromptBytes - len(prompt+head+"\n\n"+closing)
+		if i > 0 && len(p.text) > size {
 			break
 		}
+		text := qbAround(p.text, question, size)
 		prompt += head + text + "\n\n"
 		source := map[string]any{"citationNumber": int64(i + 1), "snippet": text, "documentId": p.doc.ID, "indexId": indexID}
-		if p.doc.Title != "" {
-			source["title"] = p.doc.Title
+		if title != "" {
+			source["title"] = title
 		}
 		if uri := p.doc.uri(); uri != "" {
 			source["url"] = uri
@@ -176,7 +178,41 @@ func qbChatPrompt(question, indexID string, passages []*qbPassage) (string, []an
 		}
 		sources = append(sources, source)
 	}
-	return prompt + question, sources
+	return prompt + closing, sources
+}
+
+// qbAround is the part of text that fits in size bytes and holds the most words
+// of question. They are in its middle, because the answer stands around them.
+func qbAround(text, question string, size int) string {
+	if len(text) <= size {
+		return text
+	}
+	words := map[string]bool{}
+	for word := range qbTerms(question) {
+		words[word] = true
+	}
+	const step = 10 // characters between two parts that are compared
+	runes := []rune(text)
+	// The parts from first to first+run hold the most words; last reaches the end.
+	first, run, most, last := 0, 0, -1, 0
+	for i := 0; i*step < len(runes); i++ {
+		rest := string(runes[i*step:])
+		if last == 0 && len(rest) <= size {
+			last = i
+		}
+		found := map[string]bool{}
+		for word := range qbTerms(qbCut(rest, size)) {
+			if words[word] {
+				found[word] = true
+			}
+		}
+		if len(found) > most {
+			first, run, most = i, 0, len(found)
+		} else if len(found) == most && i == first+run+1 {
+			run++
+		}
+	}
+	return qbCut(string(runes[min(first+run/2, last)*step:]), size)
 }
 
 // qbCut is the start of text that fits in size bytes, without half a character.

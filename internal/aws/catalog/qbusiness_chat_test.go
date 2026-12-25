@@ -22,11 +22,12 @@ func qbFixedModel(context.Context, http.ResponseWriter, inference.Request) (infe
 func TestQBusinessChatSyncAttributesExactlyWhatTheModelWasGiven(t *testing.T) {
 	h, _ := qbHarness(t)
 	s := h.qbSceneIn("us-east-1")
-	receipts := strings.Repeat("領収書を添えて申請する。", 80)
+	const answerText = "精算の締切は翌月の五日までに必ず経理部へ提出すること。"
+	receipts := strings.Repeat("領収書を添えて申請する。", 79)
 	expect(t, h.qbPut(s,
 		qbDoc("handbook", "Travel\nhandbook", "Hotel stays are limited to three nights.\n\nThe cafeteria serves soup.", qbAttr("_source_uri", map[string]any{"stringValue": "https://intranet.example.com/travel"})),
 		qbDoc("ja", "", "宿泊は三泊までです。", qbAttr("lang", map[string]any{"stringValue": "ja"})),
-		qbDoc("long", "", receipts+"\n\n"+receipts)), 200, "")
+		qbDoc("long", strings.Repeat("旅", 100), receipts+answerText+"\n\n"+receipts)), 200, "")
 	path := "/applications/" + s.app + "/conversations?sync"
 	h.engine.cfg.QBusinessModel = qbFixedModel
 	expect(t, h.qb("POST", path, map[string]any{"userMessage": "How many hotel nights?"}), 200, "")
@@ -55,7 +56,7 @@ func TestQBusinessChatSyncAttributesExactlyWhatTheModelWasGiven(t *testing.T) {
 
 	got := ask(map[string]any{"userMessage": "How many hotel nights?", "clientToken": "t"})
 	expect(t, got, 200, "")
-	want := []any{map[string]any{"citationNumber": json.Number("1"), "title": "Travel\nhandbook", "snippet": "Hotel stays are limited to three nights.",
+	want := []any{map[string]any{"citationNumber": json.Number("1"), "title": "Travel handbook", "snippet": "Hotel stays are limited to three nights.",
 		"url": "https://intranet.example.com/travel", "documentId": "handbook", "indexId": s.index}}
 	if got.body["systemMessage"] != "Three nights." || !reflect.DeepEqual(got.body["sourceAttributions"], want) {
 		t.Fatalf("answer %s", got.raw)
@@ -67,14 +68,19 @@ func TestQBusinessChatSyncAttributesExactlyWhatTheModelWasGiven(t *testing.T) {
 	if sources := items(t, got, "sourceAttributions"); len(sources) != 1 || !strings.Contains(sent[0].Messages[0].Text, "宿泊は三泊までです。") {
 		t.Fatalf("Japanese question %s", got.raw)
 	}
-	// The second passage no longer fits, and a long question cuts the first.
-	for question, whole := range map[string]bool{"領収書": true, "領収書 " + strings.Repeat("a", qbQuestionBytes-10): false} {
+	// The best passage has 975 characters and is cut around the words of the
+	// question; the other one no longer fits.
+	for question, kept := range map[string]string{"精算の締切はいつですか": answerText, "締切 " + strings.Repeat("a", qbQuestionBytes-7): answerText, "領収書": ""} {
 		got = ask(map[string]any{"userMessage": question})
 		sources, prompt := items(t, got, "sourceAttributions"), sent[0].Messages[0].Text
-		text := str(sources[0].(map[string]any)["snippet"])
-		if len(sources) != 1 || prompt != "[1] \n"+text+"\n\nQuestion: "+question || len(prompt) > qbPromptBytes || !strings.HasPrefix(receipts, text) || (text == receipts) != whole {
+		source := sources[0].(map[string]any)
+		title, text := strings.Repeat("旅", qbTitleBytes/3), str(source["snippet"])
+		if len(sources) != 1 || source["title"] != title || prompt != "[1] "+title+"\n"+text+"\n\nQuestion: "+question || len(prompt) > qbPromptBytes || !strings.HasSuffix(text, kept) || !strings.Contains(receipts+answerText, text) {
 			t.Fatalf("long passages %d %s", len(prompt), got.raw)
 		}
+	}
+	if text := qbAround(receipts+answerText+receipts, "締切", 300); len(text) > 300 || !strings.Contains(text, answerText) {
+		t.Fatalf("words in the middle %q", text)
 	}
 	got = ask(map[string]any{"userMessage": "submarine"})
 	if got.body["systemMessage"] != "No Answer Found" || len(items(t, got, "sourceAttributions")) != 0 || sent != nil {

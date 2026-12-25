@@ -33,9 +33,9 @@ var qbAttributeName = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,199}$`)
 // qbS3Source is the documented S3 configuration template, without the members
 // that qbS3Settings refuses as unknown.
 type qbS3Source struct {
-	Type                    string `json:"type"`
-	SyncMode                string `json:"syncMode"`
-	Version                 string `json:"version"`
+	Type                    string  `json:"type"`
+	SyncMode                string  `json:"syncMode"`
+	Version                 *string `json:"version"`
 	ConnectionConfiguration struct {
 		RepositoryEndpointMetadata struct{ BucketName string } `json:"repositoryEndpointMetadata"`
 	} `json:"connectionConfiguration"`
@@ -121,7 +121,7 @@ func qbS3Settings(configuration any) (qbS3Source, error) {
 	switch {
 	case s.Type != "S3":
 		return s, invalid("configuration.type must be S3: no other connector is served.")
-	case s.Version != "" && s.Version != "1.0.0" && s.Version != "2.0.0": // the page states both
+	case s.Version != nil && *s.Version != "1.0.0" && *s.Version != "2.0.0": // the page states both
 		return s, invalid("configuration.version must be 1.0.0 or 2.0.0.")
 	case s.SyncMode != "FULL_CRAWL" && s.SyncMode != "FORCED_FULL_CRAWL":
 		return s, invalid("configuration.syncMode must be FULL_CRAWL or FORCED_FULL_CRAWL.")
@@ -344,9 +344,9 @@ func (q *request) qbCrawl(tx *sql.Tx, source row, indexARN string) (map[string]s
 		return nil, nil, err
 	}
 	crawled := map[string]string{} // the document of each key, empty when it failed
-	taken := map[string]bool{}
+	taken, restricted := map[string]bool{}, map[string]bool{}
 	problems, changed := []string{}, []qbDocument{}
-	added, modified, deleted := 0, 0, []string{}
+	added, modified, deleted, withdrawn := 0, 0, []string{}, []string{}
 	for _, object := range objects {
 		if _, ok := settings.describes(object.Key); ok {
 			continue
@@ -359,6 +359,11 @@ func (q *request) qbCrawl(tx *sql.Tx, source row, indexARN string) (map[string]s
 		if errors.As(err, &refused) {
 			crawled[object.Key] = ""
 			problems = append(problems, refused.message)
+			if doc.Restricted {
+				for id, previous := range stored {
+					restricted[id] = restricted[id] || previous.doc.Key == object.Key || id == doc.ID
+				}
+			}
 			continue
 		} else if err != nil {
 			return nil, nil, err
@@ -380,12 +385,15 @@ func (q *request) qbCrawl(tx *sql.Tx, source row, indexARN string) (map[string]s
 		changed = append(changed, doc)
 	}
 	for id, previous := range stored {
-		if previous.source != source.ARN {
+		// A document whose object moved to another key is replaced, not deleted.
+		if previous.source != source.ARN || taken[id] {
 			continue
 		}
-		// An object that failed keeps the document that it gave before, and a
-		// document whose object moved to another key is replaced, not deleted.
-		if now, present := crawled[previous.doc.Key]; !taken[id] && (!present || now != "" && now != id) {
+		// An object that failed keeps the document that it gave before, unless it
+		// failed for an access control list: answers must not use that document.
+		if now, present := crawled[previous.doc.Key]; restricted[id] {
+			withdrawn = append(withdrawn, id)
+		} else if !present || now != "" && now != id {
 			deleted = append(deleted, id)
 		}
 	}
@@ -393,6 +401,7 @@ func (q *request) qbCrawl(tx *sql.Tx, source row, indexARN string) (map[string]s
 	if len(deleted) > 0 && 100*len(deleted) > settings.maxDeleted*(len(crawled)+len(deleted)) {
 		deleted = nil
 	}
+	deleted = append(deleted, withdrawn...)
 	for _, id := range deleted {
 		if _, err := tx.ExecContext(q.ctx, "DELETE FROM aws_qbusiness_documents WHERE index_arn=? AND document_id=?", indexARN, id); err != nil {
 			return nil, nil, err
@@ -438,23 +447,26 @@ func (q *request) qbObjectDocument(settings *qbS3Source, bucket string, object C
 		DocumentID         string `json:"DocumentId"`
 		Title, ContentType string
 		Attributes         map[string]any
-		AccessControlList  []any
 	}
 	if metadata != nil {
 		// Unmarshal refuses text after the object, and the decoder keeps numbers.
 		var members map[string]any
 		decoder := json.NewDecoder(bytes.NewReader(metadata))
 		decoder.UseNumber()
-		if json.Unmarshal(metadata, &members) != nil || members == nil || decoder.Decode(&file) != nil {
-			return qbDocument{}, invalid("%s: the metadata file does not follow the documented structure.", object.Key)
-		}
-		for name, value := range members {
-			if value == nil || value == "" || !slices.Contains([]string{"DocumentId", "Title", "ContentType", "Attributes", "AccessControlList"}, name) {
-				return qbDocument{}, invalid("%s: the metadata file has an empty or unknown member %q.", object.Key, name)
+		err := json.Unmarshal(metadata, &members)
+		for name := range members {
+			if strings.EqualFold(name, "AccessControlList") {
+				id, _ := members["DocumentId"].(string)
+				return qbDocument{ID: id, Restricted: true}, invalid("%s: anonymous applications ingest documents without access control lists.", object.Key)
 			}
 		}
-		if len(file.AccessControlList) > 0 {
-			return qbDocument{}, invalid("%s: anonymous applications ingest documents without access control lists.", object.Key)
+		if err != nil || members == nil || decoder.Decode(&file) != nil {
+			return qbDocument{Restricted: bytes.Contains(metadata, []byte("AccessControlList"))}, invalid("%s: the metadata file does not follow the documented structure.", object.Key)
+		}
+		for name, value := range members {
+			if value == nil || value == "" || !slices.Contains([]string{"DocumentId", "Title", "ContentType", "Attributes"}, name) {
+				return qbDocument{}, invalid("%s: the metadata file has an empty or unknown member %q.", object.Key, name)
+			}
 		}
 	}
 	id := file.DocumentID

@@ -266,6 +266,9 @@ type qbDocument struct {
 	Attributes                   []qbAttribute
 	// Bucket and Key locate the S3 object that holds the body.
 	Bucket, Key string
+	// Restricted says that metadata names an access control list, which this
+	// service cannot enforce.
+	Restricted bool
 }
 
 // qbParseDocument validates one decoded Document of the official shape, except

@@ -18,9 +18,13 @@ import (
 type qbBucket struct {
 	objects map[string]string
 	refusal error
+	denied  [2]string // the grant that the role lacks
 }
 
 func (b *qbBucket) read(_ context.Context, _ *sql.Tx, read ComprehendS3Request) (out []ComprehendS3Object, _ error) {
+	if slices.Contains(read.Needs, b.denied) {
+		return nil, &ComprehendS3Error{Message: "Access denied: " + b.denied[0]}
+	}
 	for _, key := range slices.Sorted(maps.Keys(b.objects)) {
 		body := b.objects[key]
 		if read.Exact && key == read.Key || read.Select != nil && read.Select(key, len(body)) {
@@ -65,6 +69,7 @@ func TestQBusinessS3SourceMakesTheIndexWhatTheBucketHolds(t *testing.T) {
 		settings(map[string]any{"maxFileSizeInMegaBytes": 50}),
 		with(settings(map[string]any{}), "type", nil, "TYPE", "S3"),
 		with(settings(map[string]any{}), "version", "zzz"),
+		with(settings(map[string]any{}), "version", ""),
 		with(settings(map[string]any{}), "repositoryConfigurations", map[string]any{"document": map[string]any{"fieldMappings": []any{mapping, mapping}}}),
 	} {
 		got := h.qb("POST", base, with(create, "configuration", configuration))
@@ -142,6 +147,29 @@ func TestQBusinessS3SourceMakesTheIndexWhatTheBucketHolds(t *testing.T) {
 	s3.objects["docs/big.txt"] = strings.Repeat("a", qbMaxText)
 	sync("FAILED", "", "", "", "", "")
 	delete(s3.objects, "docs/big.txt")
+	application := "arn:aws:qbusiness:us-east-1:000000000000:application/" + s.app
+	for _, resource := range []string{application, application + "/index/" + s.index} {
+		for _, action := range []string{"qbusiness:BatchPutDocument", "qbusiness:BatchDeleteDocument"} {
+			s3.denied = [2]string{action, resource}
+			sync("FAILED", "", "", "", "", "")
+		}
+	}
+	s3.denied = [2]string{}
+	// A failure of the store is not a failed job: it is reported and not recorded.
+	jobs := func() (n int) {
+		if err := h.db.QueryRow("SELECT COUNT(*) FROM aws_qbusiness_syncs").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := jobs()
+	if _, err := h.db.Exec("CREATE TRIGGER disk_full BEFORE INSERT ON aws_qbusiness_documents BEGIN SELECT RAISE(ABORT,'disk'); END"); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, h.qb("POST", base+"/"+id+"/startsync", nil), 500, "")
+	if _, err := h.db.Exec("DROP TRIGGER disk_full"); err != nil || jobs() != before {
+		t.Fatalf("%d jobs after a failed write, before %d, %v", jobs(), before, err)
+	}
 	if got := items(t, h.qbSearch(s, "approval", nil), "relevantContent"); len(got) != 1 || listed("") != "inline travel" {
 		t.Fatalf("a failed job changed the index: %v %s", got, listed(""))
 	}
@@ -154,6 +182,20 @@ func TestQBusinessS3SourceMakesTheIndexWhatTheBucketHolds(t *testing.T) {
 		s3.objects[key], s3.objects[key+qbMetadata] = "Text.", metadata
 	}
 	sync("INCOMPLETE", "3", "0", "0", "0", "3")
+
+	// An access control list cannot be enforced, so the version that was indexed
+	// without it goes too, even past the deletion safeguard.
+	s3.objects = map[string]string{"pay.txt": "Payroll.", "pay.txt" + qbMetadata: `{"DocumentId":"pay"}`}
+	sync("SUCCEEDED", "1", "1", "0", "0", "0")
+	for _, list := range []string{`[]`, `[`, `[{"Name":"hr","Type":"GROUP","Access":"ALLOW"}]`} {
+		s3.objects["pay.txt"+qbMetadata] = `{"DocumentId":"pay","AccessControlList":` + list + `}`
+		sync("INCOMPLETE", "1", "0", "0", "1", "1")
+		if got := listed("?dataSourceIds=" + id); got != "travel" {
+			t.Fatalf("documents after an access control list %q", got)
+		}
+		s3.objects["pay.txt"+qbMetadata] = `{"DocumentId":"pay"}`
+		sync("SUCCEEDED", "1", "1", "0", "0", "0")
+	}
 
 	object := func(key string) map[string]any {
 		return map[string]any{"roleArn": create["roleArn"], "documents": []any{map[string]any{"id": "object", "contentType": "PLAIN_TEXT", "content": map[string]any{"s3": map[string]any{"bucket": "handbooks", "key": key}}}}}
