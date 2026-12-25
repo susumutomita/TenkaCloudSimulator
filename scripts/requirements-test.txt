@@ -45,6 +45,7 @@ azure-appconfiguration==1.10.1
 azure-data-tables==12.7.0
 azure-keyvault-keys==4.12.0
 azure-keyvault-secrets==4.12.0
+azure-search-documents==12.1.0
 multidict==7.3.0
 propcache==0.5.4
 yarl==1.25.1
@@ -59,6 +60,7 @@ azure-mgmt-loganalytics==14.0.0
 azure-mgmt-msi==7.1.0
 azure-mgmt-network==33.1.0
 azure-mgmt-resource==26.0.0
+azure-mgmt-search==10.0.0
 azure-mgmt-servicebus==10.0.0
 azure-mgmt-web==11.0.1
 

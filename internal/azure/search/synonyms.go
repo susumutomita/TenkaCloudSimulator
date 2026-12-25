@@ -49,7 +49,7 @@ func readSynonyms(data []byte) (*synonymMap, error) {
 // rules reads the format of Apache Solr: "a, b" or "a, b => c, d". A backslash
 // takes the meaning from the next character, and "#" starts a comment.
 func (m *synonymMap) rules() ([]rule, error) {
-	var out []rule
+	out := []rule{} // not nil: a map without rules exists
 	number := 0
 	for line := range strings.SplitSeq(m.Synonyms, "\n") {
 		number++

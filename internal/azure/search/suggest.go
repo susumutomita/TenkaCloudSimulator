@@ -55,7 +55,7 @@ func (q *query) typed(b *budget, r *suggestRequest) (*typed, error) {
 	if at < 0 {
 		return nil, bad("The index has no suggester with the name in suggesterName.")
 	}
-	sources, paths := q.x.Suggesters[at].Fields, []string(nil)
+	sources := q.x.Suggesters[at].Fields
 	paths, err := list("searchFields", r.SearchFields)
 	if err != nil {
 		return nil, err
@@ -146,13 +146,12 @@ func (q *query) suggest(b *budget, r *suggestRequest, documents []string) ([]byt
 		if i > 0 {
 			out.WriteByte(',')
 		}
-		from := out.Len()
 		text, _ := json.Marshal(texts[m.at])
+		b.keep(64 + len(text))
 		out.WriteString(`{"@search.text":`)
 		out.Write(text)
 		writeMembers(b, out, q.x.root, q.x.decode(b, documents[m.at]), shown, true, false)
 		out.WriteByte('}')
-		b.keep(out.Len() - from)
 	}
 	return out.Bytes(), nil
 }
@@ -188,7 +187,7 @@ func (t *typed) mark(b *budget, f *field, text string, r *suggestRequest) (strin
 	at := 0
 	for _, have := range tokens {
 		if end := ends[have.start]; end > 0 {
-			b.work(len(*r.HighlightPreTag) + len(*r.HighlightPostTag) + end - at)
+			b.keep(len(*r.HighlightPreTag) + len(*r.HighlightPostTag) + end - at)
 			out.WriteString(text[at:have.start] + *r.HighlightPreTag + text[have.start:end] + *r.HighlightPostTag)
 			at = end
 		}

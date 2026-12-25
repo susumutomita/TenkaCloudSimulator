@@ -45,8 +45,16 @@ func (b *budget) work(steps int) {
 	}
 }
 
+// terms bounds the terms of one text. Only n-grams make more of them than the
+// text has characters.
+func (b *budget) terms(count int) {
+	if b.work(8); count > maxDocTokens {
+		panic(spent{bad("The analyzer of a field makes more than %d terms of one text.", maxDocTokens)})
+	}
+}
+
 func (b *budget) keep(bytes int) {
-	b.work(0)
+	b.work(bytes)
 	if b.made -= int64(bytes); b.made < 0 {
 		panic(spent{&failure{400, "RequestTooExpensive", "The request makes a larger result than the simulator keeps. Ask for fewer results, fields, facets or highlights."}})
 	}

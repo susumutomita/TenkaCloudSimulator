@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"math"
 	"regexp"
+	regex "regexp/syntax"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,6 +16,7 @@ const (
 	maxSearchText = 100000 // characters
 	maxTerms      = 3000
 	maxPattern    = 1000 // characters of a prefix, wildcard or regular expression
+	maxStates     = 10000
 	maxExpression = 1 << 20
 	itemGap       = 100 // positions between two items of a collection
 )
@@ -81,6 +83,9 @@ func (q *query) newLeaf(b *budget, text string, fields []*field, phrase bool, sl
 		first := slots(f.search.tokens(b, text))
 		if len(first) == 0 {
 			continue
+		}
+		if len(f.SynonymMaps) > 0 && q.synonyms[f.SynonymMaps[0]] == nil {
+			return nil, missing("synonym map", f.SynonymMaps[0])
 		}
 		fl := &fieldLeaf{leaf: l, field: f, weight: q.weight(f)}
 		others, replaced := q.expand(b, f, first)
@@ -624,7 +629,9 @@ func (s *syntax) term(fields []*field) (*node, error) {
 	if distance > 2 || utf8.RuneCountInString(text) > maxPattern {
 		return nil, s.wrong("the distance of a fuzzy term is 0, 1 or 2, and the term has at most %d characters.", maxPattern)
 	}
-	return s.newPattern(fields, fuzzy(text, distance, false))
+	// As in Azure, lower case is all that is done to a fuzzy term. The other
+	// patterns are compared as they are.
+	return s.newPattern(fields, fuzzy(strings.ToLower(text), distance, false))
 }
 
 // tilde reads "~" and a number, which is -1 if it is not there.
@@ -652,14 +659,36 @@ func (s *syntax) regular(fields []*field, pattern string) (*node, error) {
 	if pattern == "" || !luceneOnly.MatchString(pattern) || strings.Contains(pattern, "(?") {
 		return nil, s.wrong("the regular expression is empty, or uses one of ~ & @ # < > \" ^ $ or a class such as \\d, which the simulator does not have.")
 	}
+	tree, err := regex.Parse(pattern, regex.Perl)
+	size := 0
+	if err == nil {
+		size = states(tree)
+	}
+	if err != nil || size > maxStates {
+		return nil, s.wrong("the regular expression cannot be read, or repeats too much.")
+	}
+	s.b.keep(128 * size)
 	r, err := regexp.Compile(`^(?s:` + pattern + `)$`)
 	if err != nil {
 		return nil, s.wrong("the regular expression cannot be read.")
 	}
 	return s.newPattern(fields, func(b *budget, term string) bool {
-		b.work((len(term) + 1) * (len(pattern) + 1))
+		b.work((len(term) + 1) * size)
 		return r.MatchString(term)
 	})
+}
+
+// states is about the size of a regular expression after its repetitions are
+// written out. That is what it takes in memory, and for each character.
+func states(r *regex.Regexp) int {
+	n := 1 + len(r.Rune)
+	for _, part := range r.Sub {
+		n += states(part)
+	}
+	if r.Op == regex.OpRepeat {
+		n *= max(r.Min, r.Max, 1)
+	}
+	return n
 }
 
 // fuzzy matches the terms that at most distance changes make equal to the

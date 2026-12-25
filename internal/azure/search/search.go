@@ -234,7 +234,7 @@ func (q *query) run(b *budget, r *searchRequest, documents []string) (*result, e
 		if i > 0 {
 			items.WriteByte(',')
 		}
-		from := items.Len()
+		b.keep(64)
 		document := q.x.decode(b, documents[m.at])
 		items.WriteString(`{"@search.score":` + strconv.FormatFloat(m.score, 'g', -1, 64))
 		if len(marks) > 0 {
@@ -246,13 +246,13 @@ func (q *query) run(b *budget, r *searchRequest, documents []string) (*result, e
 			}
 			if len(highlights) > 0 {
 				data, _ := json.Marshal(highlights)
+				b.keep(len(data))
 				items.WriteString(`,"@search.highlights":`)
 				items.Write(data)
 			}
 		}
 		writeMembers(b, items, q.x.root, document, shown, true, false)
 		items.WriteByte('}')
-		b.keep(items.Len() - from)
 	}
 	out.items = items.Bytes()
 	if len(facets) > 0 {
@@ -383,12 +383,13 @@ func (k *marker) fragments(b *budget, x *index, document map[string]any) []strin
 			b.work(end - start)
 			var fragment strings.Builder
 			for ; i < len(spans) && spans[i][0] < end; i++ {
+				b.keep(spans[i][1] - start + len(k.before) + len(k.after))
 				fragment.WriteString(text[start:spans[i][0]] + k.before + text[spans[i][0]:spans[i][1]] + k.after)
 				start = spans[i][1]
 				end = max(end, start)
 			}
 			fragment.WriteString(text[start:end])
-			b.keep(fragment.Len())
+			b.keep(64 + end - start)
 			out = append(out, strings.TrimSpace(fragment.String()))
 		}
 	})
@@ -458,30 +459,26 @@ func (k *marker) spans(b *budget, text string) [][2]int {
 }
 
 // sentence is the part of the text around a span up to the end of a sentence
-// or line.
+// or line. It reads no more of the text than that.
 func sentence(text string, span [2]int) (start, end int) {
-	stop := func(r rune) bool { return strings.ContainsRune("\n。！？", r) }
-	if i := strings.LastIndexFunc(text[:span[0]], stop); i >= 0 {
-		_, size := utf8.DecodeRuneInString(text[i:])
-		start = i + size
+	// stop returns the end of the character at i, and whether a sentence ends
+	// with it.
+	stop := func(i int) (int, bool) {
+		r, size := utf8.DecodeRuneInString(text[i:])
+		i += size
+		return i, strings.ContainsRune("\n。！？", r) || strings.ContainsRune(".!?", r) && i < len(text) && text[i] == ' '
 	}
-	for _, mark := range []string{". ", "! ", "? "} {
-		if i := strings.LastIndex(text[start:span[0]], mark); i >= 0 {
-			start += i + len(mark)
+	for start = span[0]; start > 0; {
+		_, size := utf8.DecodeLastRuneInString(text[:start])
+		if _, last := stop(start - size); last {
+			break
 		}
+		start -= size
 	}
-	rest := text[span[1]:]
-	end = len(rest)
-	if i := strings.IndexFunc(rest, stop); i >= 0 {
-		_, size := utf8.DecodeRuneInString(rest[i:])
-		end = i + size
+	for last := false; !last && span[1] < len(text); {
+		span[1], last = stop(span[1])
 	}
-	for _, mark := range []string{". ", "! ", "? "} {
-		if i := strings.Index(rest[:end], mark); i >= 0 {
-			end = i + 1
-		}
-	}
-	return start, span[1] + end
+	return start, span[1]
 }
 
 // facet counts the documents for each value of a field.
@@ -503,8 +500,8 @@ func (q *query) facet(b *budget, text string) (*facet, error) {
 	}
 	kind, given := f.field.kind, map[string]string{}
 	for option := range strings.SplitSeq(options, ",") {
-		if options == "" {
-			break
+		if text == path {
+			break // there are no options
 		}
 		name, value, ok := strings.Cut(option, ":")
 		if name = strings.TrimSpace(name); !ok || given[name] != "" || !slices.Contains([]string{"count", "sort", "values", "interval", "timeoffset"}, name) {
@@ -588,50 +585,39 @@ func interval(kind, size, offset string) (func(any) any, error) {
 	}
 	zone := time.UTC
 	if offset != "" {
-		var at time.Time
-		err := error(errStored)
+		zone = nil
 		for _, form := range []string{"-07:00", "-0700", "-07"} {
-			if err != nil {
-				at, err = time.Parse(form, offset)
+			if at, err := time.Parse(form, offset); err == nil {
+				_, seconds := at.Zone()
+				zone = time.FixedZone("", seconds)
 			}
 		}
-		if err != nil {
+		if zone == nil {
 			return nil, bad("facet: timeoffset has the form +hh:mm, +hhmm or +hh.")
 		}
-		_, seconds := at.Zone()
-		zone = time.FixedZone("", seconds)
 	}
-	steps := map[string]func(y int, m time.Month, d, hour, minute int, week time.Weekday) time.Time{
-		"minute": func(y int, m time.Month, d, hour, minute int, _ time.Weekday) time.Time {
-			return time.Date(y, m, d, hour, minute, 0, 0, zone)
-		},
-		"hour": func(y int, m time.Month, d, hour, _ int, _ time.Weekday) time.Time {
-			return time.Date(y, m, d, hour, 0, 0, 0, zone)
-		},
-		"day": func(y int, m time.Month, d, _, _ int, _ time.Weekday) time.Time {
-			return time.Date(y, m, d, 0, 0, 0, 0, zone)
-		},
-		"week": func(y int, m time.Month, d, _, _ int, week time.Weekday) time.Time {
-			return time.Date(y, m, d-int(week+6)%7, 0, 0, 0, 0, zone)
-		},
-		"month": func(y int, m time.Month, _, _, _ int, _ time.Weekday) time.Time {
-			return time.Date(y, m, 1, 0, 0, 0, 0, zone)
-		},
-		"quarter": func(y int, m time.Month, _, _, _ int, _ time.Weekday) time.Time {
-			return time.Date(y, m-(m-1)%3, 1, 0, 0, 0, 0, zone)
-		},
-		"year": func(y int, _ time.Month, _, _, _ int, _ time.Weekday) time.Time {
-			return time.Date(y, 1, 1, 0, 0, 0, 0, zone)
-		},
-	}
-	start := steps[size]
-	if start == nil {
+	if !slices.Contains([]string{"minute", "hour", "day", "week", "month", "quarter", "year"}, size) {
 		return nil, bad("facet: the interval of a date is minute, hour, day, week, month, quarter or year.")
 	}
 	return func(v any) any {
 		t := time.UnixMilli(int64(v.(instant))).In(zone)
 		y, m, d := t.Date()
-		return instant(start(y, m, d, t.Hour(), t.Minute(), t.Weekday()).UnixMilli())
+		hour, minute := t.Hour(), t.Minute()
+		switch size {
+		case "year":
+			m, d, hour, minute = 1, 1, 0, 0
+		case "quarter":
+			m, d, hour, minute = m-(m-1)%3, 1, 0, 0
+		case "month":
+			d, hour, minute = 1, 0, 0
+		case "week": // starts on Monday, a choice of the simulator
+			d, hour, minute = d-int(t.Weekday()+6)%7, 0, 0
+		case "day":
+			hour, minute = 0, 0
+		case "hour":
+			minute = 0
+		}
+		return instant(time.Date(y, m, d, hour, minute, 0, 0, zone).UnixMilli())
 	}, nil
 }
 

@@ -24,7 +24,6 @@ import (
 	"strings"
 	"time"
 	"unicode/utf16"
-	"unicode/utf8"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/internal/dataplane"
 )
@@ -143,7 +142,7 @@ var searchQuery = []string{"search", "$count", "facet", "$filter", "highlight", 
 var operations = []operation{
 	{dataplane.Operation{ID: "Indexes_Create", Method: "POST", Path: "/indexes", Body: map[string]any{"name": "hotels", "fields": []any{
 		map[string]any{"name": "id", "type": "Edm.String", "key": true}, map[string]any{"name": "description", "type": "Edm.String"}}}}, maxDefinitionBytes, (*request).createIndex},
-	{dataplane.Operation{ID: "Indexes_List", Method: "GET", Path: "/indexes", Query: []string{"search", "searchType"}}, 0, (*request).listIndexes},
+	{dataplane.Operation{ID: "Indexes_List", Method: "GET", Path: "/indexes", Query: []string{"$select", "search", "searchType"}}, 0, func(q *request) (*response, error) { return q.list(indexTable) }},
 	{dataplane.Operation{ID: "Indexes_Get", Method: "GET", Path: "/indexes('{indexName}')"}, 0, (*request).getIndex},
 	{dataplane.Operation{ID: "Indexes_CreateOrUpdate", Method: "PUT", Path: "/indexes('{indexName}')", Query: []string{"allowIndexDowntime"}, Body: map[string]any{"name": "hotels", "fields": []any{
 		map[string]any{"name": "id", "type": "Edm.String", "key": true}, map[string]any{"name": "description", "type": "Edm.String"}}}}, maxDefinitionBytes, (*request).putIndex},
@@ -163,12 +162,12 @@ var operations = []operation{
 		"highlightPostTag", "highlightPreTag", "minimumCoverage", "searchFields", "$top"}}, 0, (*request).complete},
 	{dataplane.Operation{ID: "Documents_Get", Method: "GET", Path: "/indexes('{indexName}')/docs('{key}')", Query: []string{"$select"}}, 0, (*request).document},
 	{dataplane.Operation{ID: "SynonymMaps_Create", Method: "POST", Path: "/synonymmaps", Body: map[string]any{"name": "words", "format": "solr", "synonyms": "hotel, inn"}}, maxDefinitionBytes, (*request).createSynonyms},
-	{dataplane.Operation{ID: "SynonymMaps_List", Method: "GET", Path: "/synonymmaps"}, 0, func(q *request) (*response, error) { return q.list(synonymTable) }},
+	{dataplane.Operation{ID: "SynonymMaps_List", Method: "GET", Path: "/synonymmaps", Query: []string{"$select", "search", "searchType"}}, 0, func(q *request) (*response, error) { return q.list(synonymTable) }},
 	{dataplane.Operation{ID: "SynonymMaps_Get", Method: "GET", Path: "/synonymmaps('{synonymMapName}')"}, 0, func(q *request) (*response, error) { return q.get(synonymTable, q.name) }},
 	{dataplane.Operation{ID: "SynonymMaps_CreateOrUpdate", Method: "PUT", Path: "/synonymmaps('{synonymMapName}')", Body: map[string]any{"name": "words", "format": "solr", "synonyms": "hotel, inn"}}, maxDefinitionBytes, (*request).putSynonyms},
 	{dataplane.Operation{ID: "SynonymMaps_Delete", Method: "DELETE", Path: "/synonymmaps('{synonymMapName}')"}, 0, func(q *request) (*response, error) { return q.remove(synonymTable, q.name) }},
 	{dataplane.Operation{ID: "GetServiceStatistics", Method: "GET", Path: "/servicestats"}, 0, (*request).serviceStatistics},
-	{dataplane.Operation{ID: "GetIndexStatsSummary", Method: "GET", Path: "/indexstats"}, 0, (*request).indexStatistics},
+	{dataplane.Operation{ID: "GetIndexStatsSummary", Method: "GET", Path: "/indexstats", Query: []string{"search", "searchType"}}, 0, (*request).indexStatistics},
 }
 
 // Reference is the OpenAPI document of the operations, for a service below base.
@@ -252,8 +251,8 @@ func (h *Handler) serve(r *http.Request) (*response, error) {
 // name, two quotation marks stand for one.
 var quoted = regexp.MustCompile(`^([a-z]+)\('((?:[^']|'')*)'\)$`)
 
-// words are the parts of a path. A name in quotation marks is marked, so that
-// it is never taken for the word of an operation. The documentation also has
+// split returns the parts of a path. A name in quotation marks keeps the first
+// of them, so that it is never taken for the word of an operation. The documentation also has
 // paths without quotation marks, such as indexes/hotels/docs/search.
 func split(r *http.Request) ([]string, error) {
 	var out []string
@@ -401,7 +400,8 @@ func (q *request) answer(rest string, members map[string]any) map[string]any {
 	return members
 }
 
-func (q *request) shown(t table, o *object) (map[string]any, error) {
+// shown is a definition as clients read it.
+func (o *object) shown() (map[string]any, error) {
 	out := map[string]any{}
 	err := json.Unmarshal([]byte(o.text), &out)
 	out["@odata.etag"] = o.etag
@@ -409,11 +409,11 @@ func (q *request) shown(t table, o *object) (map[string]any, error) {
 }
 
 func (q *request) object(t table, o *object, status int) (*response, error) {
-	body, err := q.shown(t, o)
+	body, err := o.shown()
 	if err != nil {
 		return nil, err
 	}
-	return &response{status: status, etag: o.etag, body: q.answer(map[string]string{indexTable.name: "$metadata#indexes/$entity", synonymTable.name: "$metadata#synonymmaps/$entity"}[t.name], body)}, nil
+	return &response{status: status, etag: o.etag, body: q.answer("$metadata#"+t.set+"/$entity", body)}, nil
 }
 
 func (q *request) get(t table, name string) (*response, error) {
@@ -427,23 +427,46 @@ func (q *request) get(t table, name string) (*response, error) {
 	return q.object(t, o, 200)
 }
 
+// listed returns the test for the names that a listing is asked for.
+func (q *request) listed() (func(name string) bool, error) {
+	if kind := q.query.Get("searchType"); kind != "" && kind != "prefix" {
+		return nil, bad("searchType must be prefix.")
+	}
+	return func(name string) bool { return strings.HasPrefix(name, q.query.Get("search")) }, nil
+}
+
 func (q *request) list(t table) (*response, error) {
+	wanted, err := q.listed()
+	if err != nil {
+		return nil, err
+	}
+	members, err := list("$select", q.query.Get("$select"))
+	if err != nil {
+		return nil, err
+	}
 	var all []object
 	if err := q.in(func(s *session) (err error) { all, err = s.objects(t); return err }); err != nil {
 		return nil, err
 	}
-	list := []any{}
-	for i := range all {
-		if !strings.HasPrefix(all[i].name, q.query.Get("search")) {
+	out := []any{}
+	for _, o := range all {
+		if !wanted(o.name) {
 			continue
 		}
-		o, err := q.shown(t, &all[i])
+		shown, err := o.shown()
 		if err != nil {
 			return nil, err
 		}
-		list = append(list, o)
+		if len(members) > 0 && !slices.Contains(members, "*") {
+			for name := range shown {
+				if !slices.Contains(members, name) {
+					delete(shown, name)
+				}
+			}
+		}
+		out = append(out, shown)
 	}
-	return &response{status: 200, body: q.answer("$metadata#"+map[string]string{indexTable.name: "indexes", synonymTable.name: "synonymmaps"}[t.name], map[string]any{"value": list})}, nil
+	return &response{status: 200, body: q.answer("$metadata#"+t.set, map[string]any{"value": out})}, nil
 }
 
 // allowed checks If-Match and If-None-Match. old is nil if there is no object.
@@ -566,13 +589,6 @@ func (s *session) knows(x *index) error {
 
 func (q *request) getIndex() (*response, error) { return q.get(indexTable, q.index) }
 
-func (q *request) listIndexes() (*response, error) {
-	if kind := q.query.Get("searchType"); kind != "" && kind != "prefix" {
-		return nil, bad("searchType must be prefix.")
-	}
-	return q.list(indexTable)
-}
-
 func (q *request) createSynonyms() (*response, error) {
 	m, err := readSynonyms(q.body)
 	if err != nil {
@@ -649,12 +665,19 @@ func (q *request) summary() (names []string, all []usage, maps int, err error) {
 }
 
 func (q *request) indexStatistics() (*response, error) {
+	wanted, err := q.listed()
+	if err != nil {
+		return nil, err
+	}
 	names, all, _, err := q.summary()
 	if err != nil {
 		return nil, err
 	}
 	list := []any{}
 	for i, u := range all {
+		if !wanted(names[i]) {
+			continue
+		}
 		list = append(list, map[string]any{"name": names[i], "documentCount": u.documents, "storageSize": u.bytes, "vectorIndexSize": 0})
 	}
 	return &response{status: 200, body: q.answer("$metadata#Collection(Microsoft.Azure.Search.V2026_10_01.IndexStatisticsSummary)", map[string]any{"value": list})}, nil
@@ -715,50 +738,35 @@ func (q *request) analyze() (*response, error) {
 	if given != 1 || r.Tokenizer == "" && len(r.Filters) > 0 || len(r.Chars) > 0 {
 		return nil, bad("Set one of analyzer, tokenizer and normalizer. tokenFilters can only be set with a tokenizer, and the simulator has no character filters.")
 	}
-	if r.Tokenizer != "" {
-		// The tokenizer and its filters are an analyzer without a name.
-		r.Analyzer = "-"
-		x.Analyzers = append(x.Analyzers[:0:0], &component{Type: "#Microsoft.Azure.Search.CustomAnalyzer", Name: "request", Tokenizer: &r.Tokenizer, TokenFilters: r.Filters})
+	if x.Analyzers = nil; r.Tokenizer != "" {
+		// The tokenizer and its filters are an analyzer of this request only.
+		r.Analyzer = "request"
+		x.Analyzers = []*component{{Type: "#Microsoft.Azure.Search.CustomAnalyzer", Name: r.Analyzer, Tokenizer: &r.Tokenizer, TokenFilters: r.Filters}}
 	}
 	parts, err := x.components()
 	if err != nil {
 		return nil, err
 	}
 	a := parts.analyzers[r.Analyzer]
-	if r.Tokenizer != "" {
-		a = parts.analyzers["request"]
-	}
-	if change := parts.normalizers[r.Normalizer]; r.Normalizer != "" && change != nil {
-		a = &analyzer{split: whole(0), filters: []func(*budget, []token) []token{func(_ *budget, tokens []token) []token {
-			for i := range tokens {
-				tokens[i].text = change(tokens[i].text)
-			}
-			return tokens
-		}}}
+	if normalize := parts.normalizers[r.Normalizer]; normalize != nil {
+		a = &analyzer{split: whole(0), filters: []func(*budget, []token) []token{change(normalize)}}
 	}
 	if a == nil {
 		return nil, bad("The simulator does not have the analyzer or normalizer. Analyzers: %s. Normalizers: %s.", known(parts.analyzers), known(parts.normalizers))
 	}
 	return work(q, func(b *budget) (*response, error) {
-		list := []any{}
-		// The offsets are in UTF-16 units, as those of the official service.
-		units, at := 0, 0
-		offset := func(to int) int {
-			if to < at {
-				units, at = 0, 0
-			}
-			for at < to {
-				b.work(1)
-				c, size := utf8.DecodeRuneInString(r.Text[at:])
-				units, at = units+utf16.RuneLen(c), at+size
-			}
-			return units
+		// The offsets are in UTF-16 units, as those of Azure.
+		units, sum := make([]int, len(r.Text)+1), 0
+		for i, c := range r.Text {
+			units[i], sum = sum, sum+utf16.RuneLen(c)
 		}
+		units[len(r.Text)] = sum
+		out := []any{}
 		for _, t := range a.tokens(b, r.Text) {
 			b.keep(256 + len(t.text))
-			list = append(list, map[string]any{"token": t.text, "startOffset": offset(t.start), "endOffset": offset(t.end), "position": t.position})
+			out = append(out, map[string]any{"token": t.text, "startOffset": units[t.start], "endOffset": units[t.end], "position": t.position})
 		}
-		return &response{status: 200, body: q.answer("$metadata#Microsoft.Azure.Search.V2026_10_01.AnalyzeResult", map[string]any{"tokens": list})}, nil
+		return &response{status: 200, body: q.answer("$metadata#Microsoft.Azure.Search.V2026_10_01.AnalyzeResult", map[string]any{"tokens": out})}, nil
 	})
 }
 
@@ -795,23 +803,14 @@ func (q *request) document() (*response, error) {
 	})
 }
 
-// upload runs an indexing batch. The documents are read in one transaction and
-// written in another one, and the work is between them. If the index changed in
-// the meantime, the work is done again.
+// upload runs an indexing batch. The definition and the documents are read in
+// transactions of their own and the results are written in another one, with the
+// work between them. If the index changed in the meantime, the work is done
+// again.
 func (q *request) upload() (*response, error) {
 	return work(q, func(b *budget) (*response, error) {
-		var read *object
-		x, err := q.load(func(_ *session, o *object) error { read = o; return nil })
-		if err != nil {
-			return nil, err
-		}
-		actions, err := x.batch(b, q.body)
-		if err != nil {
-			return nil, err
-		}
 		for range 3 {
-			out, err := q.attempt(b, x, read.etag, actions)
-			if err != errChanged {
+			if out, err := q.attempt(b); !errors.Is(err, errChanged) {
 				return out, err
 			}
 		}
@@ -821,22 +820,22 @@ func (q *request) upload() (*response, error) {
 
 var errChanged = errors.New("the index was changed by another request")
 
-func (q *request) attempt(b *budget, x *index, etag string, actions []*action) (*response, error) {
+func (q *request) attempt(b *budget) (*response, error) {
 	var id, revision int64
+	x, err := q.load(func(s *session, o *object) error {
+		id = o.id
+		return s.tx.QueryRow("SELECT revision FROM azure_search_indexes WHERE id=?", id).Scan(&revision)
+	})
+	if err != nil {
+		return nil, err
+	}
+	actions, err := x.batch(b, q.body)
+	if err != nil {
+		return nil, err
+	}
 	var u usage
 	entries, order := map[string]*entry{}, []string{}
-	if err := q.in(func(s *session) error {
-		o, err := q.found(s)
-		if err != nil {
-			return err
-		}
-		if o.etag != etag {
-			return &failure{409, "Conflict", "The definition of the index was changed by another request."}
-		}
-		id = o.id
-		if err := s.tx.QueryRow("SELECT revision FROM azure_search_indexes WHERE id=?", id).Scan(&revision); err != nil {
-			return err
-		}
+	if err := q.in(func(s *session) (err error) {
 		for _, a := range actions {
 			if entries[a.key] == nil {
 				if entries[a.key], err = s.entry(id, a.key); err != nil {
@@ -860,8 +859,10 @@ func (q *request) attempt(b *budget, x *index, etag string, actions []*action) (
 		}
 		results = append(results, result)
 	}
-	err := q.in(func(s *session) error {
-		changed, err := s.tx.Exec("UPDATE azure_search_indexes SET revision=revision+1 WHERE id=? AND revision=? AND etag=?", id, revision, etag)
+	if err := q.in(func(s *session) error {
+		// The revision is that of the definition and of the documents that were
+		// read: another write changed it.
+		changed, err := s.tx.Exec("UPDATE azure_search_indexes SET revision=revision+1 WHERE id=? AND revision=?", id, revision)
 		if err != nil {
 			return err
 		}
@@ -882,11 +883,7 @@ func (q *request) attempt(b *budget, x *index, etag string, actions []*action) (
 			}
 		}
 		return s.fits()
-	})
-	if errors.Is(err, errChanged) {
-		return nil, errChanged
-	}
-	if err != nil {
+	}); err != nil {
 		return nil, err
 	}
 	return &response{status: status, body: q.answer("indexes('"+x.Name+"')/$metadata#Collection(Microsoft.Azure.Search.V2026_10_01.IndexResult)", map[string]any{"value": results})}, nil
@@ -915,7 +912,6 @@ func (x *index) apply(b *budget, a *action, e *entry, u *usage) (int, error) {
 	if next.documents > maxDocuments && !e.exists || next.bytes > maxIndexBytes && size > e.size || next.terms > maxIndexTerms && terms > e.terms {
 		return 0, full("An index has at most %d documents with %d bytes and %d terms.", maxDocuments, maxIndexBytes, maxIndexTerms)
 	}
-	b.keep(len(body))
 	status := 201
 	if e.exists {
 		status = 200

@@ -181,7 +181,7 @@ func edges(least, most int, back bool) func(*budget, []token) []token {
 				if piece.text = t.text[:at[n]]; back {
 					piece.text = t.text[at[len(at)-1-n]:]
 				}
-				b.work(8)
+				b.terms(len(out))
 				out = append(out, piece)
 			}
 		}
@@ -198,7 +198,7 @@ func grams(least, most int) func(*budget, []token) []token {
 				for n := least; n <= most && from+n < len(at); n++ {
 					piece := t
 					piece.text = t.text[at[from]:at[from+n]]
-					b.work(8)
+					b.terms(len(out))
 					out = append(out, piece)
 				}
 			}
@@ -224,12 +224,12 @@ func gramTokens(least, most int, edge bool, wanted func(rune) bool) func(*budget
 	}
 	return func(b *budget, text string) []token {
 		var out []token
-		make := func(start, end int) {
+		add := func(start, end int) {
 			at := bounds(text[start:end])
 			b.work(end - start)
 			for from := range at {
 				for n := least; n <= most && from+n < len(at); n++ {
-					b.work(8)
+					b.terms(len(out))
 					out = append(out, token{text: text[start+at[from] : start+at[from+n]], start: start + at[from], end: start + at[from+n], position: len(out)})
 				}
 				if edge {
@@ -243,12 +243,12 @@ func gramTokens(least, most int, edge bool, wanted func(rune) bool) func(*budget
 			case in && start < 0:
 				start = i
 			case !in && start >= 0:
-				make(start, i)
+				add(start, i)
 				start = -1
 			}
 		}
 		if start >= 0 {
-			make(start, len(text))
+			add(start, len(text))
 		}
 		return out
 	}

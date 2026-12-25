@@ -203,6 +203,18 @@ func (d *definition) ready() (*index, error) {
 		}
 	}
 	d.Similarity = &similarity{"#Microsoft.Azure.Search.BM25Similarity", &x.k1, &x.b}
+	// Clients read these members as lists, so none of them is null.
+	if d.Profiles == nil {
+		d.Profiles = []*scoringProfile{}
+	}
+	if d.Suggesters == nil {
+		d.Suggesters = []*suggester{}
+	}
+	for _, list := range []*[]*component{&d.Analyzers, &d.Tokenizers, &d.TokenFilters, &d.Normalizers} {
+		if *list == nil {
+			*list = []*component{}
+		}
+	}
 	parts, err := d.components()
 	if err != nil {
 		return nil, err
@@ -459,8 +471,12 @@ func (d *definition) components() (*parts, error) {
 			if !known || least < 1 || longest > 300 || least >= longest || most > 300 || most < 0 || c.MaxTokenLength != nil && most == 0 {
 				return errPart
 			}
-			return define(splits, c.Name, map[string]func(*budget, string) []token{"StandardTokenizerV2": standard(most), "KeywordTokenizerV2": whole(most),
-				"NGramTokenizer": gramTokens(least, longest, false, wanted), "EdgeNGramTokenizer": gramTokens(least, longest, true, wanted)}[kind])
+			split := map[string]func(*budget, string) []token{"StandardTokenizerV2": standard(most), "KeywordTokenizerV2": whole(most),
+				"NGramTokenizer": gramTokens(least, longest, false, wanted), "EdgeNGramTokenizer": gramTokens(least, longest, true, wanted)}[kind]
+			if split == nil {
+				return errPart
+			}
+			return define(splits, c.Name, split)
 		}},
 		{"token filter", d.TokenFilters, func(kind string, c *component) error {
 			least, longest := number(c.MinGram, 1), number(c.MaxGram, 2)
@@ -476,8 +492,12 @@ func (d *definition) components() (*parts, error) {
 			if c.StopwordsList != nil && (*c.StopwordsList != "english" || len(c.Stopwords) > 0) {
 				return bad("The token filter %s: the only list of stopwords is english, and stopwords cannot be set with it.", c.Name)
 			}
-			return define(filters, c.Name, map[string]func(*budget, []token) []token{"NGramTokenFilterV2": grams(least, longest), "EdgeNGramTokenFilterV2": edges(least, longest, back),
-				"LengthTokenFilter": length(shortest, most), "StopwordsTokenFilter": without(words, c.IgnoreCase != nil && *c.IgnoreCase)}[kind])
+			filter := map[string]func(*budget, []token) []token{"NGramTokenFilterV2": grams(least, longest), "EdgeNGramTokenFilterV2": edges(least, longest, back),
+				"LengthTokenFilter": length(shortest, most), "StopwordsTokenFilter": without(words, c.IgnoreCase != nil && *c.IgnoreCase)}[kind]
+			if filter == nil {
+				return errPart
+			}
+			return define(filters, c.Name, filter)
 		}},
 		{"analyzer", d.Analyzers, func(kind string, c *component) error {
 			lower := []func(*budget, []token) []token{change(strings.ToLower)}

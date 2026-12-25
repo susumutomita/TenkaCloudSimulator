@@ -105,9 +105,13 @@ func (r *reader) complex(f *field) (map[string]any, error) {
 
 func (r *reader) value(f *field, list bool) (any, error) {
 	r.count(64)
-	wrong := bad("The field %s does not have a value of the type %s.", f.path, f.Type)
+	wrong := func() error { return bad("The field %s does not have a value of the type %s.", f.path, f.Type) }
 	if f.kind == "GeographyPoint" && !list {
-		return r.point(wrong)
+		v, ok := r.point()
+		if !ok {
+			return nil, wrong()
+		}
+		return v, nil
 	}
 	t, err := r.token()
 	if err != nil {
@@ -116,12 +120,12 @@ func (r *reader) value(f *field, list bool) (any, error) {
 	if list {
 		out := []any{}
 		if t != json.Delim('[') {
-			return nil, wrong
+			return nil, wrong()
 		}
 		for r.d.More() {
 			v, err := r.value(f, false)
 			if err == nil && v == nil {
-				err = wrong
+				err = wrong()
 			}
 			if err != nil {
 				return nil, err
@@ -135,14 +139,14 @@ func (r *reader) value(f *field, list bool) (any, error) {
 	}
 	if f.kind == "ComplexType" {
 		if t != json.Delim('{') {
-			return nil, wrong
+			return nil, wrong()
 		}
 		return r.complex(f)
 	}
 	if v, ok := parse(f.kind, t); ok {
 		return v, nil
 	}
-	return nil, wrong
+	return nil, wrong()
 }
 
 // parse reads the JSON form of a simple value.
@@ -181,17 +185,15 @@ func parse(kind string, t any) (any, bool) {
 	return nil, false
 }
 
-func (r *reader) point(wrong error) (any, error) {
+// point reads a point of GeoJSON, or null.
+func (r *reader) point() (any, bool) {
 	var g *struct {
 		Type        string          `json:"type"`
 		Coordinates json.RawMessage `json:"coordinates"`
 		CRS         json.RawMessage `json:"crs"`
 	}
-	if err := r.d.Decode(&g); err != nil {
-		return nil, wrong
-	}
-	if g == nil {
-		return nil, nil
+	if err := r.d.Decode(&g); err != nil || g == nil {
+		return nil, err == nil
 	}
 	var at []float64
 	var system struct {
@@ -201,13 +203,10 @@ func (r *reader) point(wrong error) (any, error) {
 	}
 	if len(g.Coordinates) > 200 || len(g.CRS) > 200 || g.Type != "Point" || json.Unmarshal(g.Coordinates, &at) != nil || len(at) != 2 ||
 		g.CRS != nil && (json.Unmarshal(g.CRS, &system) != nil || system.Properties.Name != "EPSG:4326") {
-		return nil, wrong
+		return nil, false
 	}
 	p := point{at[0], at[1]}
-	if !p.valid() {
-		return nil, wrong
-	}
-	return p, nil
+	return p, p.valid()
 }
 
 func (p point) valid() bool { return math.Abs(p.lon) <= 180 && math.Abs(p.lat) <= 90 }
@@ -382,18 +381,17 @@ func (x *index) weigh(b *budget, document map[string]any) (body string, size, te
 	return out.String(), size, terms, nil
 }
 
-// write writes a value as JSON. shown says which fields are written; nil means
+// write writes a value as JSON and counts it. shown says which fields are written; nil means
 // all. With blanks, every field is there: null or an empty list for one that
 // the document does not have.
 func write(b *budget, out *bytes.Buffer, f *field, v any, shown map[*field]bool, blanks bool) {
-	start := out.Len()
 	switch v := v.(type) {
 	case nil:
 		out.WriteString(map[bool]string{true: "[]", false: "null"}[f.collection])
 	case []any:
 		out.WriteByte('[')
 		for i, item := range v {
-			if i > 0 {
+			if b.keep(1); i > 0 {
 				out.WriteByte(',')
 			}
 			write(b, out, f, item, shown, blanks)
@@ -405,10 +403,8 @@ func write(b *budget, out *bytes.Buffer, f *field, v any, shown map[*field]bool,
 		out.WriteByte('}')
 	default:
 		data, _ := json.Marshal(plain(v))
+		b.keep(len(data))
 		out.Write(data)
-	}
-	if _, nested := v.(map[string]any); !nested {
-		b.work(out.Len() - start)
 	}
 }
 
@@ -422,6 +418,7 @@ func writeMembers(b *budget, out *bytes.Buffer, f *field, v map[string]any, show
 			out.WriteByte(',')
 		}
 		first = false
+		b.keep(len(inner.Name) + 8)
 		out.WriteString(`"` + inner.Name + `":`)
 		write(b, out, inner, item, shown, blanks)
 	}

@@ -7,7 +7,7 @@ percentage.
 
 - Assessed on 2026-12-25 at
   [`567aa99a`](https://github.com/susumutomita/TenkaCloudSimulator/commit/567aa99a25465b95417c999e094d988c730a5803).
-  Rows 71, 86 and 185 were assessed again when their data planes were added.
+  Rows 3, 71, 86 and 185 were assessed again when their data planes were added.
 - Product names and links follow the list in #316, taken on 2026-11-04 from the
   [official Azure products page](https://azure.microsoft.com/en-us/products/).
 - API links point to commit `8254fa29b6360b48084554122a7c49f6c4237d84` of
@@ -40,9 +40,9 @@ would involve. It is not a plan.
 
 | Status | Products |
 | --- | ---: |
-| Implemented in part | 7 |
+| Implemented in part | 8 |
 | Configuration records only | 7 |
-| Not started | 143 |
+| Not started | 142 |
 | No separate API | 12 |
 | Part of another product | 20 |
 | Retired or closed to new use | 12 |
@@ -60,7 +60,7 @@ are not a product of #316 and are not counted.
 | ---: | --- | --- | --- | --- |
 | 1 | [Microsoft Foundry](https://azure.microsoft.com/en-us/products/ai-foundry) | Not started | Accounts, projects and their data plane. Local generation would be possible only through an Ollama that the user enables | [Microsoft.CognitiveServices/CognitiveServices](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/cognitiveservices) 2026-09-01 (ARM); [AIProjects](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/ai) v1 (data plane) |
 | 2 | [Azure AI Bot Service](https://azure.microsoft.com/en-us/products/ai-services/ai-bot-service) | Not started | Bot registrations. Relaying conversations needs external channels | [Microsoft.BotService/BotService](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/botservice) 2022-09-15 (ARM) |
-| 3 | [Azure AI Search](https://azure.microsoft.com/en-us/products/ai-services/ai-search) | Not started | Indexes and full-text search could be computed locally. Microsoft Learn now also names it Foundry IQ | [Search](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/search) 2026-10-01 (data plane); [Microsoft.Search/Search](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/search) 2026-11-01 (ARM) |
+| 3 | [Azure AI Search](https://azure.microsoft.com/en-us/products/ai-services/ai-search) | Implemented in part | Indexes, documents, synonym maps and full-text search with BM25, filters, facets, highlights and suggestions. No vectors, semantic ranking, indexers, skillsets, API keys or analyzers for a language. Microsoft Learn now also names it Foundry IQ. [Operations and limits](azure-ai-search.md) | [Search](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/search) 2026-10-01 (data plane); [Microsoft.Search/Search](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/search) 2026-11-01 (ARM) |
 | 4 | [Azure Databricks](https://azure.microsoft.com/en-us/products/databricks) | Not started | A local version would hold configuration records only; it would run no Spark | [Microsoft.Databricks/Databricks](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/databricks) 2026-01-01 (ARM) |
 | 5 | [Azure Machine Learning](https://azure.microsoft.com/en-us/products/machine-learning) | Not started | Workspaces and job records | [Microsoft.MachineLearningServices/MachineLearningServices](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/machinelearningservices) 2026-09-01 (ARM) |
 | 6 | [Azure Open Datasets](https://azure.microsoft.com/en-us/products/open-datasets) | No separate API | A distribution of public data. [Product page](https://azure.microsoft.com/en-us/products/open-datasets). No folder in the pinned specifications | — |

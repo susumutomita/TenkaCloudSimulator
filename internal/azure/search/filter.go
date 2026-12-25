@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 )
 
@@ -695,7 +694,7 @@ func (p *expression) match(scoring bool) (*operand, error) {
 	case len(arguments) == 3:
 		return nil, p.wrong("A full-text function takes 1, 2 or 4 arguments.")
 	}
-	arguments = append(arguments, "", "simple", "any")
+	arguments = append(arguments, []string{"", "", "simple", "any"}[len(arguments):]...)
 	fields, full, mode := arguments[1], arguments[2], arguments[3]
 	if full != "simple" && full != "full" || mode != "any" && mode != "all" {
 		return nil, p.wrong("The third argument of a full-text function is 'simple' or 'full', and the fourth one 'any' or 'all'.")

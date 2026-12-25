@@ -1,0 +1,133 @@
+{
+ "namespace": "Microsoft.Search",
+ "client": "search",
+ "steps": [
+  {
+   "call": "services.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "search_service_name": "fixture-search",
+    "service": {
+     "location": "eastus",
+     "sku": {
+      "name": "basic"
+     },
+     "properties": {
+      "replicaCount": 2
+     }
+    }
+   },
+   "expect": {
+    "properties.provisioning_state": "Succeeded",
+    "properties.replica_count": 2,
+    "properties.partition_count": 1,
+    "properties.endpoint": null
+   }
+  },
+  {
+   "call": "services.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "search_service_name": "fixture-search"
+   },
+   "expect": {
+    "sku.name": "basic",
+    "properties.status": "running"
+   }
+  },
+  {
+   "call": "services.update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "search_service_name": "fixture-search",
+    "service": {
+     "tags": {
+      "team": "a"
+     }
+    }
+   },
+   "expect": {
+    "tags.team": "a",
+    "properties.replica_count": 2
+   }
+  },
+  {
+   "call": "services.list_by_resource_group",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "services.list_by_subscription",
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "services.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "search_service_name": "fixture-search2",
+    "service": {
+     "location": "eastus",
+     "sku": {
+      "name": "free"
+     },
+     "properties": {
+      "replicaCount": 2
+     }
+    }
+   },
+   "error": "InvalidRequestContent",
+   "status": 400
+  }
+ ],
+ "probe": {
+  "call": "services.list_by_subscription"
+ },
+ "unbound": {
+  "call": "admin_keys.get",
+  "args": {
+   "resource_group_name": "${rg}",
+   "search_service_name": "fixture-search"
+  }
+ },
+ "isolation": [
+  {
+   "call": "services.list_by_subscription",
+   "expect": {
+    "#count": 0
+   }
+  }
+ ],
+ "after_restart": [
+  {
+   "call": "services.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "search_service_name": "fixture-search"
+   },
+   "expect": {
+    "tags.team": "a"
+   }
+  }
+ ],
+ "cleanup": [
+  {
+   "call": "services.delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "search_service_name": "fixture-search"
+   }
+  },
+  {
+   "call": "services.list_by_subscription",
+   "expect": {
+    "#count": 0
+   }
+  }
+ ]
+}

@@ -31,24 +31,24 @@ CREATE TABLE IF NOT EXISTS azure_search_documents(
 CREATE INDEX IF NOT EXISTS azure_search_sizes ON azure_search_documents(owner,size,terms);
 CREATE TABLE IF NOT EXISTS azure_search_synonyms(
  id INTEGER PRIMARY KEY AUTOINCREMENT, service TEXT NOT NULL REFERENCES azure_arm_resources(key) ON DELETE CASCADE,
- name TEXT NOT NULL CHECK(name<>''), etag TEXT NOT NULL CHECK(etag<>''), size INTEGER NOT NULL CHECK(size>0),
+ name TEXT NOT NULL CHECK(name<>''), etag TEXT NOT NULL CHECK(etag<>''), revision INTEGER NOT NULL DEFAULT 0, size INTEGER NOT NULL CHECK(size>0),
  definition TEXT NOT NULL CHECK(json_valid(definition)), UNIQUE(service,name));`
 
 // object is a stored definition: of an index or of a synonym map.
 type object struct {
-	id, revision     int64
+	id               int64
 	name, etag, text string
 }
 
 // table is one of the two tables of definitions.
 type table struct {
-	name, what string
-	most       int
+	name, what, set string // set is its name in a path
+	most            int
 }
 
 var (
-	indexTable   = table{"azure_search_indexes", "index", maxIndexes}
-	synonymTable = table{"azure_search_synonyms", "synonym map", maxSynonymMaps}
+	indexTable   = table{"azure_search_indexes", "index", "indexes", maxIndexes}
+	synonymTable = table{"azure_search_synonyms", "synonym map", "synonymmaps", maxSynonymMaps}
 )
 
 // objects returns the definitions of the service in the order of their names.
@@ -93,7 +93,7 @@ func (s *session) save(t table, old *object, name string, definition any) (*obje
 	o := &object{name: name, etag: newETag(), text: string(text)}
 	size := len(text) + documentBytes
 	if old != nil {
-		err = one(s.tx.Exec("UPDATE "+t.name+" SET etag=?,size=?,definition=? WHERE id=?", o.etag, size, o.text, old.id))
+		err = one(s.tx.Exec("UPDATE "+t.name+" SET revision=revision+1,etag=?,size=?,definition=? WHERE id=?", o.etag, size, o.text, old.id))
 	} else {
 		all, err := s.objects(t)
 		if err != nil {
