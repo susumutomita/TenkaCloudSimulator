@@ -50,14 +50,16 @@ s3.meta.events.register('before-send.s3', local)
 
 A client needs an endpoint with a path and a way to add a header. minio-go takes no path in its endpoint and cannot be used.
 
-Every operation of the official list is served: GET Service; HEAD Bucket; GET Bucket Location; List Objects v1 and v2; GET Bucket Object Versions; PUT/GET Bucket Versioning, ACL and CORS, DELETE Bucket CORS; PUT/GET/HEAD/DELETE Object; Copy Object; Multi-Object Delete; Object Tagging and ACL; the multipart operations with Upload Part Copy, List Parts and List Multipart Uploads; presigned GET. Any other operation, query parameter or `x-amz-*` header answers 501 `NotImplemented` and changes nothing. That includes creating and deleting buckets, which belong to the management API, encryption headers, conditional writes, `response-*` parameters and ACLs in XML.
+Every operation of the official list is served: GET Service; HEAD Bucket; GET Bucket Location; List Objects v1 and v2; GET Bucket Object Versions; PUT/GET Bucket Versioning, ACL and CORS, DELETE Bucket CORS; PUT/GET/HEAD/DELETE Object; Copy Object; Multi-Object Delete; Object Tagging and ACL; the multipart operations with Upload Part Copy, List Parts and List Multipart Uploads; presigned GET and HEAD. Any other operation, query parameter or `x-amz-*` header answers 501 `NotImplemented` and changes nothing. That includes creating and deleting buckets, which belong to the management API, encryption headers, conditional writes, `response-*` parameters and ACLs in XML.
 
 * **Checksums.** As documented, a wrong `Content-MD5` is refused and any other checksum is accepted without a comparison. The signed hash of the payload and the signatures of aws-chunked bodies are verified.
-* **ACL.** `private` (default) and `public-read` for buckets and objects, through `x-amz-acl`. A public bucket opens its object list, a public object its bytes, to a request without an access key.
+* **ACL.** `private` (default) and `public-read` for buckets and objects, through `x-amz-acl`. A public bucket opens its object list, a public object its bytes, to a request without an access key. An ACL given with PUT, Copy or a multipart upload belongs to the new version only.
 * **CORS.** The configuration is checked, kept and answered. It has no effect: the host refuses every cross-origin request before this API sees it.
-* **Versions.** Off, `Enabled` and `Suspended`, with version IDs, the `null` version and delete markers.
+* **Versions.** Off, `Enabled` and `Suspended`, with version IDs, the `null` version and delete markers. An empty or malformed `versionId` is refused.
+* **Listings.** `NextVersionIdMarker` and `NextUploadIdMarker` are the ID with a place in the order (simulator's choice), so a client may delete what a page shows before it asks for the next one. The bare ID of a version or upload that still exists is a marker, too.
+* **Ranges.** One range per request; several are answered with the whole object. `If-Range` takes an ETag or a date; if it does not match, the answer is the whole object.
 * **Multipart.** Every part but the last has at least 5 MiB.
-* **Keys.** At most 1024 bytes of UTF-8, taken as they are written, also with empty, `.` or `..` path segments.
+* **Keys.** 1 to 1024 bytes of UTF-8, taken as they are written, also with empty, `.` or `..` path segments. A key in Multi-Object Delete or in a copy source follows the same rule.
 
 ## Who may do what
 
@@ -71,7 +73,7 @@ Every operation of the official list is served: GET Service; HEAD Bucket; GET Bu
 | of a permission with `can_read` | read operations of the named buckets |
 | of a permission with `can_write` | write and delete operations of the named buckets |
 
-As documented, the key of a permission cannot list buckets. Bucket ACL, CORS and versioning need the key of the site account (simulator's choice; the manual does not say). A copy needs `can_read` on its source.
+As documented, the key of a permission cannot list buckets. Bucket ACL, CORS and versioning need the key of the site account (simulator's choice; the manual does not say). A copy needs `can_read` on its source. Changing the ACL of a saved object needs `can_read` and `can_write` or the key of the site account (simulator's choice): otherwise a key that may only write could open what it may not read.
 
 An access key is a random value of this simulator (`SAKURASIM…`, secret `dummy/…`) and works nowhere else. It selects a permission; without the host token it opens nothing. The secret is answered once and stays readable in the private state database, because a signature cannot be checked without it. Real credentials do not belong here.
 
@@ -82,12 +84,13 @@ An access key is a random value of this simulator (`SAKURASIM…`, secret `dummy
 | Buckets, permissions, keys per permission, buckets per permission, account keys | 20, 30, 1, 20, 1 | the same |
 | One PUT or part | 8 MiB | not stated |
 | One object joined from parts | 32 MiB | 5 TiB |
-| All versions and parts together | 64 MiB | 10 TiB per bucket |
-| All versions and delete markers together | 10,000 | 10,000,000 objects per bucket |
-| Unfinished uploads | 1,000 | not stated |
+| All versions and parts together, with their keys, headers and tags | 64 MiB | 10 TiB per bucket |
+| All versions, delete markers, unfinished uploads and parts together | 10,000 | 10,000,000 objects per bucket |
 | User metadata, tags | 2 KB, 10 | not stated |
+| CORS configuration | 64 KiB | not stated |
+| Object bytes in memory for all requests at once | 128 MiB | not stated |
 
-The `quota` operations answer the simulator's values. The count and size limits hold for all buckets together. A write over them answers 403 `UsageLimit`. The request rate is not limited.
+The `quota` operations answer the simulator's values. The count and size limits hold for all buckets together. A write over them answers 403 `UsageLimit`. A request that would need more memory than the last row answers 503 `SlowDown`, which SDKs try again. The request rate is not limited.
 
 ## Not implemented
 

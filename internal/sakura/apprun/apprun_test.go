@@ -89,6 +89,8 @@ func TestApplicationsVersionsAndTraffic(t *testing.T) {
 	if n := len(versions()); n != 1 {
 		t.Fatalf("the same configuration made %d versions", n)
 	}
+	h.send("PATCH", app, `{"PORT":8081}`, 400)
+	h.send("PATCH", app, `{"port":8081,"port":8082}`, 400)
 	h.send("PATCH", app, `{"port":8081}`, 200)
 	h.send("PUT", app+"/traffics", `[{"is_latest_version":true,"percent":60},{"version_name":"`+name(0)+`","percent":30}]`, 400)
 	h.send("PUT", app+"/traffics", `[{"is_latest_version":true,"percent":60},{"version_name":"`+name(0)+`","percent":40}]`, 200)

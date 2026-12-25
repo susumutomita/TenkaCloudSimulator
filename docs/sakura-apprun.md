@@ -27,7 +27,7 @@ These are all operations of the definition. Only the configured owner is admitte
 
 ## Checks and limits
 
-5 applications with unique names; exactly 1 component; the official ranges of timeout, scale and concurrency; the five offered pairs of vCPU and memory; the reserved ports 8008, 8012, 8013, 8022, 8443, 9090 and 9091; 100 variables of at most 128 bytes (name) and 512 bytes (value) without the reserved names; 5 probe headers. Server, username and password of a registry are given together (simulator's choice). An unknown field is refused, and a body has at most 64 KiB.
+5 applications with unique names; exactly 1 component; the official ranges of timeout, scale and concurrency; the five offered pairs of vCPU and memory; the reserved ports 8008, 8012, 8013, 8022, 8443, 9090 and 9091; 100 variables of at most 128 bytes (name) and 512 bytes (value) without the reserved names; 5 probe headers. Server, username and password of a registry are given together (simulator's choice). A field that is unknown, repeated or written in another case is refused, and a body has at most 64 KiB.
 
 Lists take `page_num`, `page_size` (1 to 100, default 50), `sort_order` and `sort_field`. The definition does not list the fields; the simulator takes `created_at` and `name`, which the manual names.
 

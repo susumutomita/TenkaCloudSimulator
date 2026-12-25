@@ -11,10 +11,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura/objectstorage/objectkey"
 )
 
 const (
-	maxUploads    = 1000
 	maxPartNumber = 10000
 	minPartBytes  = 5 << 20
 	// maxJoinedBytes bounds the memory that completing one upload takes.
@@ -22,8 +23,12 @@ const (
 )
 
 type upload struct {
-	id, name, headers, tags, acl, created string
+	name                            objectkey.Key
+	id, headers, tags, acl, created string
 }
+
+// order sorts the uploads of a key: by time, and by ID within the same instant.
+func (u upload) order() string { return u.created + u.id }
 
 func (q *request) uploads() ([]upload, error) {
 	rows, err := q.tx.QueryContext(q.Context(), "SELECT id,name,created FROM sakura_os_uploads WHERE bucket=? ORDER BY name,created,id", q.name)
@@ -56,20 +61,13 @@ func (q *request) createUpload() (answer, error) {
 	if err != nil {
 		return answer{}, err
 	}
-	var held int
-	if err = q.tx.QueryRowContext(q.Context(), "SELECT count(*) FROM sakura_os_uploads").Scan(&held); err != nil {
-		return answer{}, err
-	}
-	if held >= maxUploads {
-		return answer{}, fail("UsageLimit", "Usage Limit")
-	}
 	headers, _ := json.Marshal(o.headers)
 	tags, _ := json.Marshal(o.tags)
 	id := rand.Text() + rand.Text()
 	return answer{status: 200, document: struct {
 		XMLName               xml.Name `xml:"http://s3.amazonaws.com/doc/2006-03-01/ InitiateMultipartUploadResult"`
 		Bucket, Key, UploadId string
-	}{Bucket: q.name, Key: q.key, UploadId: id}}, q.exec("INSERT INTO sakura_os_uploads VALUES(?,?,?,?,?,?,?)", id, q.name, q.key, string(headers), string(tags), o.acl, q.h.stamp())
+	}{Bucket: q.name, Key: q.key.String(), UploadId: id}}, q.exec("INSERT INTO sakura_os_uploads VALUES(?,?,?,?,?,?,?)", id, q.name, q.key, string(headers), string(tags), o.acl, q.h.stamp())
 }
 
 // putPart saves a part, in place of an earlier one of the number.
@@ -83,9 +81,6 @@ func (q *request) putPart(data []byte) (etag, modified string, err error) {
 		return "", "", err
 	}
 	if err = q.exec("DELETE FROM sakura_os_parts WHERE upload=? AND number=?", u.id, number); err != nil {
-		return "", "", err
-	}
-	if err = q.room(0, int64(len(data))); err != nil {
 		return "", "", err
 	}
 	etag, modified = etagOf(data), q.h.now().UTC().Format(time.RFC3339)
@@ -102,19 +97,22 @@ func (q *request) uploadPartCopy() (answer, error) {
 	if err != nil {
 		return answer{}, err
 	}
-	data := source.data
+	start, end := int64(0), source.size
 	if text := q.Header.Get("X-Amz-Copy-Source-Range"); text != "" {
-		start, end, ok := byteRange(text, source.size)
+		var ok bool
+		start, end, ok = byteRange(text, source.size)
 		// Unlike a read, a copy takes only a full range inside the source.
 		if !ok || end < 0 || "bytes="+strconv.FormatInt(start, 10)+"-"+strconv.FormatInt(end-1, 10) != text {
 			return answer{}, fail("InvalidArgument", "The x-amz-copy-source-range value must be of the form bytes=first-last inside the source object")
 		}
-		data = data[start:end]
 	}
-	if len(data) > maxObjectBytes {
+	if end-start > maxObjectBytes {
 		return answer{}, fail("EntityTooLarge", "The simulator accepts at most 8 MiB in one part; name a range of the source.")
 	}
-	etag, modified, err := q.putPart(data)
+	if err = q.load(&source, start, end); err != nil {
+		return answer{}, err
+	}
+	etag, modified, err := q.putPart(source.data)
 	return answer{status: 200, document: struct {
 		XMLName            xml.Name `xml:"http://s3.amazonaws.com/doc/2006-03-01/ CopyPartResult"`
 		LastModified, ETag string
@@ -161,16 +159,15 @@ func (q *request) completeUpload() (answer, error) {
 	if err != nil {
 		return answer{}, err
 	}
-	sums, previous := md5.New(), 0
+	sums, previous, total := md5.New(), 0, int64(0)
 	for i, part := range in.Parts {
 		if part.PartNumber <= previous {
 			return answer{}, fail("InvalidPartOrder", "The list of parts was not in ascending order. Parts must be ordered by part number.")
 		}
 		previous = part.PartNumber
 		var etag string
-		var size int
-		var data []byte
-		err = q.tx.QueryRowContext(q.Context(), "SELECT etag,size,iif(size<=?,data,NULL) FROM sakura_os_parts WHERE upload=? AND number=?", maxJoinedBytes-len(o.data), u.id, part.PartNumber).Scan(&etag, &size, &data)
+		var size int64
+		err = q.tx.QueryRowContext(q.Context(), "SELECT etag,size FROM sakura_os_parts WHERE upload=? AND number=?", u.id, part.PartNumber).Scan(&etag, &size)
 		if err != nil && err != sql.ErrNoRows {
 			return answer{}, err
 		}
@@ -179,14 +176,26 @@ func (q *request) completeUpload() (answer, error) {
 			return answer{}, fail("InvalidPart", "One or more of the specified parts could not be found. The part may not have been uploaded, or the specified entity tag may not match the part's entity tag.")
 		case size < minPartBytes && i < len(in.Parts)-1:
 			return answer{}, fail("EntityTooSmall", "Your proposed upload is smaller than the minimum allowed size")
-		case size > maxJoinedBytes-len(o.data):
+		case total+size > maxJoinedBytes:
 			return answer{}, fail("EntityTooLarge", "The simulator joins at most 32 MiB into one object.")
 		}
-		o.data = append(o.data, data...)
+		total += size
 		sum, _ := hex.DecodeString(etag)
 		_, _ = sums.Write(sum)
 	}
 	o.etag = hex.EncodeToString(sums.Sum(nil)) + "-" + strconv.Itoa(len(in.Parts))
+	// One part is in memory twice while it is joined.
+	if err = q.held.take(total + maxObjectBytes); err != nil {
+		return answer{}, err
+	}
+	o.data = make([]byte, 0, total)
+	for _, part := range in.Parts {
+		var data []byte
+		if err = q.tx.QueryRowContext(q.Context(), "SELECT data FROM sakura_os_parts WHERE upload=? AND number=?", u.id, part.PartNumber).Scan(&data); err != nil {
+			return answer{}, err
+		}
+		o.data = append(o.data, data...)
+	}
 	if err = q.exec("DELETE FROM sakura_os_uploads WHERE id=?", u.id); err != nil {
 		return answer{}, err
 	}
@@ -197,7 +206,7 @@ func (q *request) completeUpload() (answer, error) {
 	return answer{status: 200, header: q.versionHeader(o), document: struct {
 		XMLName                     xml.Name `xml:"http://s3.amazonaws.com/doc/2006-03-01/ CompleteMultipartUploadResult"`
 		Location, Bucket, Key, ETag string
-	}{Location: "http://" + q.Host + path, Bucket: q.name, Key: q.key, ETag: quote(o.etag)}}, nil
+	}{Location: "http://" + q.Host + path, Bucket: q.name, Key: q.key.String(), ETag: quote(o.etag)}}, nil
 }
 
 func (q *request) abortUpload() (answer, error) {
@@ -218,14 +227,12 @@ func (q *request) listUploads() (answer, error) {
 	if err != nil {
 		return answer{}, err
 	}
-	reached := idMarker == ""
-	kept, last := cut(&p, all, func(u upload) string { return u.name }, keyMarker, func(u upload) bool {
-		if idMarker == "" || !reached {
-			reached = reached || u.id == idMarker
-			return true
-		}
-		return false
-	})
+	reached, err := mark(keyMarker, idMarker, all, func(u upload) (objectkey.Key, string, string) { return u.name, u.id, u.order() })
+	if err != nil {
+		return answer{}, err
+	}
+	// Without an upload marker every upload of the marker key was listed.
+	kept, last := cut(&p, all, func(u upload) string { return u.name.String() }, keyMarker, func(u upload) bool { return reached == "" || u.order() <= reached })
 	type entry struct {
 		Key, UploadId    string
 		Initiator, Owner *owner
@@ -234,12 +241,12 @@ func (q *request) listUploads() (answer, error) {
 	}
 	entries := make([]entry, len(kept))
 	for i, u := range kept {
-		entries[i] = entry{p.encode(u.name), u.id, q.owner(), q.owner(), "STANDARD", u.created}
+		entries[i] = entry{p.encode(u.name.String()), u.id, q.owner(), q.owner(), "STANDARD", u.created}
 	}
 	nextKey, nextID := "", ""
 	if p.truncated {
-		if nextKey = p.next(last.name); nextKey == last.name {
-			nextID = last.id
+		if nextKey = p.next(last.name.String()); nextKey == last.name.String() {
+			nextID = last.id + "." + last.order()
 		}
 	}
 	return answer{status: 200, document: struct {
@@ -309,5 +316,5 @@ func (q *request) listParts() (answer, error) {
 		EncodingType         string `xml:",omitempty"`
 		IsTruncated          bool
 		Part                 []part
-	}{Bucket: q.name, Key: p.encode(q.key), UploadId: u.id, Initiator: q.owner(), Owner: q.owner(), StorageClass: "STANDARD", PartNumberMarker: after, NextPartNumberMarker: next, MaxParts: p.limit, EncodingType: p.encoding, IsTruncated: p.truncated, Part: parts}}, rows.Err()
+	}{Bucket: q.name, Key: p.encode(q.key.String()), UploadId: u.id, Initiator: q.owner(), Owner: q.owner(), StorageClass: "STANDARD", PartNumberMarker: after, NextPartNumberMarker: next, MaxParts: p.limit, EncodingType: p.encoding, IsTruncated: p.truncated, Part: parts}}, rows.Err()
 }

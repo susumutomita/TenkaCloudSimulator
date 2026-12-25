@@ -1,6 +1,7 @@
 package objectstorage
 
 import (
+	"bytes"
 	"context"
 	"crypto/md5"
 	"crypto/rand"
@@ -8,22 +9,28 @@ import (
 	"encoding/base64"
 	"encoding/xml"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
-	"unicode/utf8"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura/control"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura/objectstorage/objectkey"
 )
 
 const (
 	xmlns = "http://s3.amazonaws.com/doc/2006-03-01/"
-	// maxDocumentBytes bounds an XML body.
+	// maxDocumentBytes bounds an XML body, maxCORSBytes one that is saved.
 	maxDocumentBytes = 1 << 20
+	maxCORSBytes     = 64 << 10
+	// maxHeldBytes bounds the object bytes in memory for all requests at once.
+	maxHeldBytes = 128 << 20
 	// Saved bytes are never part of the console origin.
 	objectPolicy = "sandbox; default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
@@ -45,7 +52,7 @@ var statuses = map[string]int{
 	"AccessDenied": 403, "InvalidAccessKeyId": 403, "RequestTimeTooSkewed": 403, "SignatureDoesNotMatch": 403, "UsageLimit": 403,
 	"NoSuchBucket": 404, "NoSuchKey": 404, "NoSuchVersion": 404, "NoSuchUpload": 404, "NoSuchCORSConfiguration": 404,
 	"MethodNotAllowed": 405, "MissingContentLength": 411, "PreconditionFailed": 412, "InvalidRange": 416,
-	"NotModified": 304, "InternalError": 500, "NotImplemented": 501,
+	"NotModified": 304, "InternalError": 500, "NotImplemented": 501, "SlowDown": 503,
 }
 
 // answer is what an operation says once its transaction is committed.
@@ -62,6 +69,7 @@ const (
 	byRoot  access = iota // only the key of the site account
 	byRead                // a permission that can read the bucket, too
 	byWrite               // a permission that can write the bucket, too
+	byBoth                // a permission that can do both, too
 )
 
 // operation is one row of the documented list. A query parameter or x-amz-*
@@ -89,7 +97,7 @@ var operations = []operation{
 	{method: "GET", sub: "acl", run: (*request).getBucketACL},
 	{method: "PUT", sub: "acl", headers: []string{"x-amz-acl"}, run: (*request).putBucketACL},
 	{method: "GET", sub: "cors", run: (*request).getCORS},
-	{method: "PUT", sub: "cors", limit: maxDocumentBytes, run: (*request).putCORS},
+	{method: "PUT", sub: "cors", limit: maxCORSBytes, run: (*request).putCORS},
 	{method: "DELETE", sub: "cors", run: (*request).deleteCORS},
 	{method: "GET", sub: "versions", access: byRead, query: []string{"prefix", "delimiter", "key-marker", "version-id-marker", "max-keys", "encoding-type"}, run: (*request).listVersions},
 	{method: "GET", sub: "uploads", access: byRead, query: []string{"prefix", "delimiter", "key-marker", "upload-id-marker", "max-uploads", "encoding-type"}, run: (*request).listUploads},
@@ -102,7 +110,8 @@ var operations = []operation{
 	{object: true, method: "PUT", sub: "tagging", access: byWrite, query: []string{"versionId"}, limit: maxDocumentBytes, run: (*request).putTagging},
 	{object: true, method: "DELETE", sub: "tagging", access: byWrite, query: []string{"versionId"}, run: (*request).deleteTagging},
 	{object: true, method: "GET", sub: "acl", access: byRead, query: []string{"versionId"}, run: (*request).getObjectACL},
-	{object: true, method: "PUT", sub: "acl", access: byWrite, query: []string{"versionId"}, headers: []string{"x-amz-acl"}, run: (*request).putObjectACL},
+	// Opening a saved object shows its bytes, so the right to write is not enough.
+	{object: true, method: "PUT", sub: "acl", access: byBoth, query: []string{"versionId"}, headers: []string{"x-amz-acl"}, run: (*request).putObjectACL},
 	{object: true, method: "POST", sub: "uploads", access: byWrite, headers: writeHeaders, run: (*request).createUpload},
 	{object: true, method: "PUT", sub: "uploadId", copies: true, access: byWrite, query: []string{"partNumber"}, headers: append([]string{"x-amz-copy-source-range"}, copyHeaders...), run: (*request).uploadPartCopy},
 	{object: true, method: "PUT", sub: "uploadId", access: byWrite, query: []string{"partNumber"}, limit: maxObjectBytes, run: (*request).uploadPart},
@@ -128,9 +137,27 @@ type request struct {
 	query  url.Values
 	name   string // of the bucket in the path
 	bucket s3Bucket
-	key    string
+	key    objectkey.Key
+	want   wanted
 	body   []byte
 	sig    signature
+	held   *hold
+}
+
+// hold counts the object bytes of one request until its answer is sent, so that
+// many slow clients cannot fill the memory.
+type hold struct {
+	all  *atomic.Int64
+	mine int64
+}
+
+func (h *hold) take(n int64) error {
+	if h.all.Add(n) > maxHeldBytes {
+		h.all.Add(-n)
+		return fail("SlowDown", "Please reduce your request rate.")
+	}
+	h.mine += n
+	return nil
 }
 
 type s3Bucket struct{ versioning, acl, cors string }
@@ -147,7 +174,9 @@ func (h *Handler) ServeData(w http.ResponseWriter, r *http.Request) bool {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	id := rand.Text()[:16]
 	w.Header().Set("x-amz-request-id", id)
-	out, err := h.serveData(w, r, s, rest)
+	held := &hold{all: &h.held}
+	defer func() { h.held.Add(-held.mine) }()
+	out, err := h.serveData(w, r, s, rest, held)
 	if err != nil {
 		var refusal *s3Error
 		if !errors.As(err, &refusal) {
@@ -185,22 +214,26 @@ func (h *Handler) ServeData(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-func (h *Handler) serveData(w http.ResponseWriter, r *http.Request, s site, rest string) (answer, error) {
+func (h *Handler) serveData(w http.ResponseWriter, r *http.Request, s site, rest string, held *hold) (answer, error) {
 	// The host token and the owner are asked first, as in the management API. An
 	// access key only chooses what this owner may do; alone it opens nothing.
 	if !control.IsOwner(r, h.owner) {
 		return answer{}, denied()
 	}
 	name, rawKey, _ := strings.Cut(rest, "/")
-	key, err := url.PathUnescape(rawKey)
-	if err != nil || !utf8.ValidString(key) || len(key) > 1024 || strings.HasPrefix(r.RequestURI, "http") {
-		return answer{}, fail("InvalidArgument", "The key must be UTF-8 of at most 1024 bytes in an origin-form request.")
-	}
 	query, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil {
-		return answer{}, fail("InvalidArgument", "The query is malformed.")
+	if err != nil || strings.HasPrefix(r.RequestURI, "http") {
+		return answer{}, fail("InvalidArgument", "The request must have the origin form and a percent-encoded query.")
 	}
-	q := &request{Request: r, h: h, site: s, query: query, name: name, key: key}
+	q := &request{Request: r, h: h, site: s, query: query, name: name, held: held}
+	if rawKey != "" {
+		if q.key, err = readKeyName(url.PathUnescape(rawKey)); err != nil {
+			return answer{}, err
+		}
+	}
+	if q.want, err = readVersionID(query.Get("versionId"), query.Has("versionId")); err != nil {
+		return answer{}, err
+	}
 	if q.sig, err = h.readSignature(r, query, s); err != nil {
 		return answer{}, err
 	}
@@ -218,7 +251,7 @@ func (h *Handler) serveData(w http.ResponseWriter, r *http.Request, s site, rest
 		return answer{}, err
 	}
 	if q.sig.key != "" {
-		if q.body, err = q.sig.readBody(w, r, op.limit); err != nil {
+		if q.body, err = q.sig.readBody(w, r, op.limit, held); err != nil {
 			return answer{}, err
 		}
 		if want := r.Header.Get("Content-MD5"); want != "" {
@@ -233,26 +266,60 @@ func (h *Handler) serveData(w http.ResponseWriter, r *http.Request, s site, rest
 		if err = q.authorize(op); err == nil {
 			out, err = op.run(q)
 		}
+		if err == nil && op.method != http.MethodGet && op.method != http.MethodHead {
+			err = q.fits()
+		}
 		return err
 	})
 	return out, err
+}
+
+// readKeyName takes the result of a decoder; a key it lets in is a documented one.
+func readKeyName(text string, err error) (objectkey.Key, error) {
+	key, ok := objectkey.Parse(text)
+	if err != nil || !ok {
+		return key, fail("InvalidArgument", "A key must be UTF-8 of 1 to 1024 bytes.")
+	}
+	return key, nil
+}
+
+// wanted is a version of a key: the newest one, or the one of id, which is
+// empty for the null version.
+type wanted struct {
+	newest bool
+	id     string
+}
+
+var versionID = regexp.MustCompile(`^[A-Z2-7]{26}$`)
+
+func readVersionID(text string, given bool) (wanted, error) {
+	switch {
+	case !given:
+		return wanted{newest: true}, nil
+	case text == "null":
+		return wanted{}, nil
+	case versionID.MatchString(text):
+		return wanted{id: text}, nil
+	}
+	return wanted{}, fail("InvalidArgument", "Invalid version id specified")
 }
 
 // find returns the operation of the request and refuses what it does not read.
 func (q *request) find() (operation, error) {
 	copies := q.Header.Get("X-Amz-Copy-Source") != ""
 	i := slices.IndexFunc(operations, func(op operation) bool {
-		return op.method == q.Method && op.object == (q.key != "") && (op.sub == "" || q.query.Has(op.sub)) && (!op.copies || copies)
+		return op.method == q.Method && op.object == (q.key != objectkey.Key{}) && (op.sub == "" || q.query.Has(op.sub)) && (!op.copies || copies)
 	})
 	op := service
 	switch {
-	case q.name == "" && (q.Method != http.MethodGet || q.key != ""), q.name != "" && i < 0:
+	case q.name == "" && (q.Method != http.MethodGet || q.key != objectkey.Key{}), q.name != "" && i < 0:
 		return op, fail("NotImplemented", "The simulator does not implement this operation; Sakura Object Storage does not list it or it is out of scope.")
 	case q.name != "":
 		op = operations[i]
 	}
 	for name, values := range q.query {
-		known := name == op.sub && name != "" || slices.Contains(op.query, name) || name == "x-id" || q.sig.presigned && slices.Contains(presignParameters, name)
+		known := name == op.sub && name != "" || slices.Contains(op.query, name) || name == "x-id" ||
+			q.sig.presigned && (slices.Contains(presignParameters, name) || name == "x-amz-checksum-mode" || name == "X-Amz-Content-Sha256" && values[0] == unsignedPayload)
 		if !known {
 			return op, fail("NotImplemented", "The simulator does not implement the query parameter "+name+" here.")
 		}
@@ -284,8 +351,9 @@ func (q *request) find() (operation, error) {
 }
 
 // signatureHeaders belong to any request. A checksum other than MD5 is accepted
-// and never compared, which is what the service documents.
-var signatureHeaders = []string{"x-amz-date", "x-amz-content-sha256", "x-amz-decoded-content-length", "x-amz-trailer", "x-amz-sdk-checksum-algorithm", "x-amz-checksum-"}
+// and never compared, which is what the service documents. x-amz-user-agent is
+// how the JavaScript SDK names itself.
+var signatureHeaders = []string{"x-amz-user-agent", "x-amz-date", "x-amz-content-sha256", "x-amz-decoded-content-length", "x-amz-trailer", "x-amz-sdk-checksum-algorithm", "x-amz-checksum-"}
 
 // findKey returns the secret of an access key and its permission, 0 for the key
 // of the site account.
@@ -336,7 +404,7 @@ func (q *request) permitted(permission int64, bucket string, need access) error 
 	if err != nil && err != sql.ErrNoRows {
 		return err
 	}
-	if need == byRead && read || need == byWrite && write {
+	if need == byRead && read || need == byWrite && write || need == byBoth && read && write {
 		return nil
 	}
 	return denied()
@@ -354,7 +422,7 @@ func (q *request) bucketIsPublic() (bool, error) { return q.bucket.acl == public
 
 // objectIsPublic also hides whether a key exists, unless the bucket may be listed.
 func (q *request) objectIsPublic() (bool, error) {
-	o, err := q.findObject(q.name, q.key, q.query.Get("versionId"))
+	o, err := q.findObject(q.name, q.key, q.want)
 	if refusal := new(s3Error); errors.As(err, &refusal) {
 		return q.bucket.acl == publicRead, nil
 	}
@@ -377,10 +445,13 @@ func (q *request) cannedACL() (string, error) {
 	return "", fail("NotImplemented", "Only the ACLs private and public-read are supported.")
 }
 
-// room refuses a write that would pass the limits of the simulator.
-func (q *request) room(rows, bytes int64) error {
-	count, held, err := usage(q.Context(), q.tx, "")
-	if err == nil && (count+rows > maxObjects || held+bytes > maxStoredBytes) {
+// fits refuses a write that leaves more than the simulator keeps. It is asked
+// once, after the write and before the commit, so no operation has to foresee
+// what it adds.
+func (q *request) fits() error {
+	var rows, bytes int64
+	err := q.tx.QueryRowContext(q.Context(), `SELECT count(*),coalesce(sum(weight),0) FROM (SELECT weight FROM sakura_os_objects UNION ALL SELECT weight FROM sakura_os_uploads UNION ALL SELECT size FROM sakura_os_parts)`).Scan(&rows, &bytes)
+	if err == nil && (rows > maxObjects || bytes > maxStoredBytes) {
 		err = fail("UsageLimit", "Usage Limit")
 	}
 	return err
@@ -394,7 +465,17 @@ func (q *request) exec(statement string, args ...any) error {
 // parse reads an XML body into v, whose "any" fields collect what it has no
 // field for; unknown reports them.
 func parse(body []byte, v any, unknown func() int) error {
-	if err := xml.Unmarshal(body, v); err != nil {
+	d := xml.NewDecoder(bytes.NewReader(body))
+	err := d.Decode(v)
+	for err == nil { // Only space may follow the document.
+		var token xml.Token
+		if token, err = d.Token(); err == nil {
+			if text, ok := token.(xml.CharData); !ok || len(bytes.TrimSpace(text)) != 0 {
+				err = io.ErrUnexpectedEOF
+			}
+		}
+	}
+	if err != io.EOF {
 		return fail("MalformedXML", "The XML you provided was not well-formed or did not validate against our published schema")
 	}
 	if unknown() != 0 {

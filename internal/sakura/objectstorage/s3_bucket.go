@@ -1,6 +1,7 @@
 package objectstorage
 
 import (
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/xml"
@@ -9,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura/objectstorage/objectkey"
 )
 
 // maxKeys is the documented page size of every listing.
@@ -255,6 +258,22 @@ func (p *page) next(last string) string {
 	return last
 }
 
+// mark is where a listing goes on inside the marker key: after the item of the
+// order. NextVersionIdMarker and NextUploadIdMarker carry it as "<id>.<order>",
+// so that the place stays when the item is deleted between two pages. The bare
+// ID of an item is a marker, too, as long as the item exists.
+func mark[T any](key, text string, items []T, describe func(T) (key objectkey.Key, id, order string)) (string, error) {
+	if _, order, ok := strings.Cut(text, "."); ok || text == "" {
+		return order, nil
+	}
+	for _, item := range items {
+		if k, id, order := describe(item); k.String() == key && id == text {
+			return order, nil
+		}
+	}
+	return "", fail("InvalidArgument", "The marker names no item of the marker key.")
+}
+
 // versions lists the rows of the bucket by key, newest first.
 func (q *request) versions(newest bool) ([]object, error) {
 	rows, err := q.tx.QueryContext(q.Context(), `SELECT seq,name,version,marker,modified,etag,size FROM sakura_os_objects o WHERE bucket=? AND (? OR marker=0 AND seq=(SELECT max(seq) FROM sakura_os_objects WHERE bucket=o.bucket AND name=o.name)) ORDER BY name,seq DESC`, q.name, !newest)
@@ -289,12 +308,12 @@ func (q *request) objectPage(p *page, after string, who *owner) ([]listedObject,
 	if err != nil {
 		return nil, "", err
 	}
-	kept, last := cut(p, all, func(o object) string { return o.name }, after, func(object) bool { return true })
+	kept, last := cut(p, all, func(o object) string { return o.name.String() }, after, func(object) bool { return true })
 	out := make([]listedObject, len(kept))
 	for i, o := range kept {
-		out[i] = listedObject{p.encode(o.name), o.modified.Format(time.RFC3339), quote(o.etag), o.size, "STANDARD", who}
+		out[i] = listedObject{p.encode(o.name.String()), o.modified.Format(time.RFC3339), quote(o.etag), o.size, "STANDARD", who}
 	}
-	return out, p.next(last.name), nil
+	return out, p.next(last.name.String()), nil
 }
 
 func (q *request) listObjects() (answer, error) {
@@ -399,22 +418,25 @@ func (q *request) listVersions() (answer, error) {
 	if err != nil {
 		return answer{}, err
 	}
-	// Without a version marker every version of the marker key was listed.
-	reached := versionMarker == ""
-	kept, last := cut(&p, all, func(o object) string { return o.name }, keyMarker, func(o object) bool {
-		if versionMarker == "" || !reached {
-			reached = reached || o.versionID() == versionMarker
-			return true
-		}
-		return false
+	order, err := mark(keyMarker, versionMarker, all, func(o object) (objectkey.Key, string, string) {
+		return o.name, o.versionID(), strconv.FormatInt(o.seq, 10)
 	})
+	if err != nil {
+		return answer{}, err
+	}
+	// Without a version marker every version of the marker key was listed.
+	reached, err := strconv.ParseInt(cmp.Or(order, "0"), 10, 64)
+	if err != nil {
+		return answer{}, fail("InvalidArgument", "The version-id marker is malformed.")
+	}
+	kept, last := cut(&p, all, func(o object) string { return o.name.String() }, keyMarker, func(o object) bool { return o.seq >= reached })
 	entries := make([]listedVersion, len(kept))
-	latest := map[string]int64{}
+	latest := map[objectkey.Key]int64{}
 	for _, o := range all {
 		latest[o.name] = max(latest[o.name], o.seq)
 	}
 	for i, o := range kept {
-		e := listedVersion{element: "DeleteMarker", Key: p.encode(o.name), VersionId: o.versionID(), IsLatest: latest[o.name] == o.seq, LastModified: o.modified.Format(time.RFC3339), Owner: q.owner()}
+		e := listedVersion{element: "DeleteMarker", Key: p.encode(o.name.String()), VersionId: o.versionID(), IsLatest: latest[o.name] == o.seq, LastModified: o.modified.Format(time.RFC3339), Owner: q.owner()}
 		if !o.marker {
 			e.element, e.ETag, e.Size, e.StorageClass = "Version", quote(o.etag), &o.size, "STANDARD"
 		}
@@ -422,8 +444,8 @@ func (q *request) listVersions() (answer, error) {
 	}
 	nextKey, nextVersion := "", ""
 	if p.truncated {
-		if nextKey = p.next(last.name); nextKey == last.name {
-			nextVersion = last.versionID()
+		if nextKey = p.next(last.name.String()); nextKey == last.name.String() {
+			nextVersion = last.versionID() + "." + strconv.FormatInt(last.seq, 10)
 		}
 	}
 	return answer{status: 200, document: struct {

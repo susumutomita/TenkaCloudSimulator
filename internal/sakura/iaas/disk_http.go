@@ -541,9 +541,17 @@ func projectDisk(d Disk) map[string]any {
 	return map[string]any{"ID": strconv.FormatInt(d.ID, 10), "Name": d.Name, "Description": d.Description, "SizeMB": d.SizeMB, "Plan": map[string]any{"ID": d.PlanID}, "Connection": d.Connection, "CreatedAt": d.Created.Format(time.RFC3339Nano), "ModifiedAt": d.Modified.Format(time.RFC3339Nano)}
 }
 
-// parseObject preserves number spelling and rejects duplicate keys recursively.
-// A preliminary lexical guard rejects the unpaired surrogates encoding/json replaces.
 func parseObject(b []byte) (map[string]any, error) {
+	v, e := ParseJSON(b)
+	if e != nil {
+		return nil, e
+	}
+	return object(v)
+}
+
+// ParseJSON preserves number spelling and rejects duplicate keys recursively.
+// A preliminary lexical guard rejects the unpaired surrogates encoding/json replaces.
+func ParseJSON(b []byte) (any, error) {
 	if !utf8.Valid(b) || !pairedSurrogates(b) {
 		return nil, ErrInvalid
 	}
@@ -556,7 +564,7 @@ func parseObject(b []byte) (map[string]any, error) {
 	if _, e = d.Token(); e != io.EOF {
 		return nil, ErrInvalid
 	}
-	return object(v)
+	return v, nil
 }
 func jsonValue(d *json.Decoder, depth int) (any, error) {
 	if depth > 16 {

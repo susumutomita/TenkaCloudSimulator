@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura/objectstorage/objectkey"
 )
 
 const versioningEnabled = "Enabled"
@@ -25,7 +27,7 @@ const maxDeletes = 1000
 type object struct {
 	seq      int64
 	bucket   string
-	name     string
+	name     objectkey.Key
 	version  string // empty for the null version
 	marker   bool
 	modified time.Time
@@ -34,7 +36,7 @@ type object struct {
 	headers  map[string]string
 	tags     []tag
 	acl      string
-	data     []byte
+	data     []byte // only after load
 }
 
 type tag struct {
@@ -44,17 +46,12 @@ type tag struct {
 
 const noKey, noVersion = "The specified key does not exist.", "The specified version does not exist."
 
-// findObject reads the newest version of a key, or the one of id.
-func (q *request) findObject(bucket, key, id string) (object, error) {
+// findObject reads what is saved about a version of a key, but not its bytes.
+func (q *request) findObject(bucket string, key objectkey.Key, want wanted) (object, error) {
 	o := object{bucket: bucket, name: key}
 	var modified, headers, tags string
-	if id == "null" {
-		id = ""
-	} else if id == "" {
-		id = "*"
-	}
-	err := q.tx.QueryRowContext(q.Context(), `SELECT seq,version,marker,modified,etag,size,headers,tags,acl,data FROM sakura_os_objects WHERE bucket=? AND name=? AND ? IN ('*',version) ORDER BY seq DESC LIMIT 1`, bucket, key, id).
-		Scan(&o.seq, &o.version, &o.marker, &modified, &o.etag, &o.size, &headers, &tags, &o.acl, &o.data)
+	err := q.tx.QueryRowContext(q.Context(), `SELECT seq,version,marker,modified,etag,size,headers,tags,acl FROM sakura_os_objects WHERE bucket=? AND name=? AND (? OR version=?) ORDER BY seq DESC LIMIT 1`, bucket, key, want.newest, want.id).
+		Scan(&o.seq, &o.version, &o.marker, &modified, &o.etag, &o.size, &headers, &tags, &o.acl)
 	if err == nil {
 		err = errors.Join(json.Unmarshal([]byte(headers), &o.headers), json.Unmarshal([]byte(tags), &o.tags))
 	}
@@ -62,16 +59,24 @@ func (q *request) findObject(bucket, key, id string) (object, error) {
 		o.modified, err = time.Parse(time.RFC3339, modified)
 	}
 	switch {
-	case err == sql.ErrNoRows && id == "*":
+	case err == sql.ErrNoRows && want.newest:
 		return o, fail("NoSuchKey", noKey)
 	case err == sql.ErrNoRows:
 		return o, fail("NoSuchVersion", noVersion)
 	case err != nil || !o.marker:
 		return o, err
-	case id == "*":
+	case want.newest:
 		return o, &s3Error{"NoSuchKey", noKey, map[string]string{"x-amz-delete-marker": "true", "x-amz-version-id": o.versionID()}}
 	}
 	return o, &s3Error{"MethodNotAllowed", "The specified method is not allowed against this resource.", map[string]string{"x-amz-delete-marker": "true"}}
+}
+
+// load reads the bytes from start up to end, and counts them first.
+func (q *request) load(o *object, start, end int64) error {
+	if err := q.held.take(end - start); err != nil {
+		return err
+	}
+	return q.tx.QueryRowContext(q.Context(), "SELECT substr(data,?,?) FROM sakura_os_objects WHERE seq=?", start+1, end-start, o.seq).Scan(&o.data)
 }
 
 func (o object) versionID() string {
@@ -88,9 +93,6 @@ func (q *request) store(o *object) error {
 	if q.bucket.versioning == versioningEnabled {
 		o.version = rand.Text()
 	} else if err := q.exec("DELETE FROM sakura_os_objects WHERE bucket=? AND name=? AND version=''", o.bucket, o.name); err != nil {
-		return err
-	}
-	if err := q.room(1, o.size); err != nil {
 		return err
 	}
 	headers, _ := json.Marshal(o.headers)
@@ -125,7 +127,9 @@ func (q *request) describe() (object, error) {
 		value := strings.Join(values, ", ")
 		if name == "Content-Encoding" {
 			// The framing of the transfer is not part of the object.
-			value = strings.Trim(strings.TrimPrefix(value, "aws-chunked"), ", ")
+			value = strings.TrimSpace(strings.Join(slices.DeleteFunc(strings.Split(value, ","), func(coding string) bool {
+				return strings.EqualFold(strings.TrimSpace(coding), "aws-chunked")
+			}), ","))
 		}
 		lower := strings.ToLower(name)
 		meta := strings.HasPrefix(lower, "x-amz-meta-")
@@ -191,7 +195,7 @@ func (q *request) putObject() (answer, error) {
 func quote(etag string) string { return `"` + etag + `"` }
 
 func (q *request) getObject() (answer, error) {
-	o, err := q.findObject(q.name, q.key, q.query.Get("versionId"))
+	o, err := q.findObject(q.name, q.key, q.want)
 	if err != nil {
 		return answer{}, err
 	}
@@ -209,18 +213,25 @@ func (q *request) getObject() (answer, error) {
 		}
 		return answer{}, err
 	}
-	out := answer{status: 200, header: header, body: o.data}
-	if text := q.Header.Get("Range"); text != "" {
-		start, end, ok := byteRange(text, o.size)
+	out, start, end := answer{status: 200, header: header}, int64(0), o.size
+	// A range of another object than the client has a part of is no use to it.
+	since := q.Header.Get("If-Range")
+	if text := q.Header.Get("Range"); text != "" && (since == "" || since == header["ETag"] || since == header["Last-Modified"]) {
+		first, last, ok := byteRange(text, o.size)
 		if !ok {
 			return answer{}, &s3Error{"InvalidRange", "The requested range is not satisfiable", map[string]string{"Content-Range": "bytes */" + strconv.FormatInt(o.size, 10)}}
 		}
-		if end >= 0 {
-			out.status, out.body = http.StatusPartialContent, o.data[start:end]
+		if last >= 0 {
+			out.status, start, end = http.StatusPartialContent, first, last
 			header["Content-Range"] = "bytes " + strconv.FormatInt(start, 10) + "-" + strconv.FormatInt(end-1, 10) + "/" + strconv.FormatInt(o.size, 10)
 		}
 	}
-	return out, nil
+	header["Content-Length"] = strconv.FormatInt(end-start, 10)
+	if q.Method != http.MethodHead {
+		err = q.load(&o, start, end)
+	}
+	out.body = o.data
+	return out, err
 }
 
 // byteRange reads one range as [start,end). An unsupported form is ignored, as
@@ -278,22 +289,18 @@ func conditions(h http.Header, prefix string, o object) error {
 
 // remove deletes one version for good, or hides the key behind a delete marker
 // if the bucket has versioning and the caller names none.
-func (q *request) remove(key, id string) (header map[string]string, err error) {
-	if id == "" && q.bucket.versioning != "" {
+func (q *request) remove(key objectkey.Key, want wanted) (header map[string]string, err error) {
+	if want.newest && q.bucket.versioning != "" {
 		o := object{name: key, marker: true, acl: private}
 		err = q.store(&o)
 		return map[string]string{"x-amz-delete-marker": "true", "x-amz-version-id": o.versionID()}, err
 	}
-	version := id
-	if id == "null" {
-		version = ""
-	}
 	header = map[string]string{}
-	if id != "" {
-		header["x-amz-version-id"] = id
+	if !want.newest {
+		header["x-amz-version-id"] = object{version: want.id}.versionID()
 	}
 	var marker bool
-	err = q.tx.QueryRowContext(q.Context(), "DELETE FROM sakura_os_objects WHERE bucket=? AND name=? AND version=? RETURNING marker", q.name, key, version).Scan(&marker)
+	err = q.tx.QueryRowContext(q.Context(), "DELETE FROM sakura_os_objects WHERE bucket=? AND name=? AND version=? RETURNING marker", q.name, key, want.id).Scan(&marker)
 	if marker {
 		header["x-amz-delete-marker"] = "true"
 	}
@@ -304,7 +311,7 @@ func (q *request) remove(key, id string) (header map[string]string, err error) {
 }
 
 func (q *request) deleteObject() (answer, error) {
-	header, err := q.remove(q.key, q.query.Get("versionId"))
+	header, err := q.remove(q.key, q.want)
 	return answer{status: http.StatusNoContent, header: header}, err
 }
 
@@ -313,8 +320,9 @@ func (q *request) deleteObjects() (answer, error) {
 		XMLName xml.Name `xml:"Delete"`
 		Quiet   bool
 		Objects []struct {
-			Key, VersionId string
-			Unknown        extra `xml:",any"`
+			Key       string
+			VersionId *string
+			Unknown   extra `xml:",any"`
 		} `xml:"Object"`
 		Unknown extra `xml:",any"`
 	}
@@ -328,12 +336,7 @@ func (q *request) deleteObjects() (answer, error) {
 	if err != nil {
 		return answer{}, err
 	}
-	if n := len(in.Objects); n < 1 || n > maxDeletes || slices.ContainsFunc(in.Objects, func(o struct {
-		Key, VersionId string
-		Unknown        extra `xml:",any"`
-	}) bool {
-		return o.Key == ""
-	}) {
+	if n := len(in.Objects); n < 1 || n > maxDeletes {
 		return answer{}, fail("MalformedXML", "Name 1 to 1000 keys.")
 	}
 	type deleted struct {
@@ -347,11 +350,22 @@ func (q *request) deleteObjects() (answer, error) {
 		Deleted []deleted
 	}
 	for _, o := range in.Objects {
-		header, err := q.remove(o.Key, o.VersionId)
+		d := deleted{Key: o.Key}
+		if o.VersionId != nil {
+			d.VersionId = *o.VersionId
+		}
+		key, err := readKeyName(o.Key, nil)
 		if err != nil {
 			return answer{}, err
 		}
-		d := deleted{Key: o.Key, VersionId: o.VersionId}
+		want, err := readVersionID(d.VersionId, o.VersionId != nil)
+		if err != nil {
+			return answer{}, err
+		}
+		header, err := q.remove(key, want)
+		if err != nil {
+			return answer{}, err
+		}
 		if header["x-amz-delete-marker"] != "" {
 			d.DeleteMarker, d.DeleteMarkerVersionId = true, header["x-amz-version-id"]
 		}
@@ -365,11 +379,18 @@ func (q *request) deleteObjects() (answer, error) {
 // copySource finds the object that x-amz-copy-source names in the same site,
 // and asks the key for the right to read it.
 func (q *request) copySource() (object, error) {
-	path, version, _ := strings.Cut(q.Header.Get("X-Amz-Copy-Source"), "?versionId=")
+	path, version, given := strings.Cut(q.Header.Get("X-Amz-Copy-Source"), "?versionId=")
 	bucket, rawKey, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
-	key, err := url.PathUnescape(rawKey)
-	if err != nil || key == "" || strings.Contains(path, "?") {
+	if rawKey == "" || strings.Contains(path, "?") {
 		return object{}, fail("InvalidArgument", "Copy Source must mention the source bucket and key: sourcebucket/sourcekey")
+	}
+	key, err := readKeyName(url.PathUnescape(rawKey))
+	if err != nil {
+		return object{}, err
+	}
+	want, err := readVersionID(version, given)
+	if err != nil {
+		return object{}, err
 	}
 	_, permission, err := findKey(q.Context(), q.tx, q.sig.key, q.site)
 	if err == nil && permission != 0 {
@@ -382,7 +403,7 @@ func (q *request) copySource() (object, error) {
 	if err = source.loadBucket(); err != nil {
 		return object{}, err
 	}
-	o, err := q.findObject(bucket, key, version)
+	o, err := q.findObject(bucket, key, want)
 	if err != nil {
 		return o, err
 	}
@@ -424,6 +445,9 @@ func (q *request) copyObject() (answer, error) {
 	if !newTags {
 		o.tags = source.tags
 	}
+	if err = q.load(&source, 0, source.size); err != nil {
+		return answer{}, err
+	}
 	o.data, o.etag = source.data, etagOf(source.data)
 	if err = q.store(&o); err != nil {
 		return answer{}, err
@@ -450,7 +474,7 @@ type tagging struct {
 }
 
 func (q *request) getTagging() (answer, error) {
-	o, err := q.findObject(q.name, q.key, q.query.Get("versionId"))
+	o, err := q.findObject(q.name, q.key, q.want)
 	out := tagging{Space: xmlns}
 	out.Set = &struct {
 		Tags    []tag `xml:"Tag"`
@@ -486,7 +510,7 @@ func (q *request) setTags(status int, tags []tag) (answer, error) {
 	if err := validTags(tags); err != nil {
 		return answer{}, err
 	}
-	o, err := q.findObject(q.name, q.key, q.query.Get("versionId"))
+	o, err := q.findObject(q.name, q.key, q.want)
 	if err != nil {
 		return answer{}, err
 	}
@@ -495,7 +519,7 @@ func (q *request) setTags(status int, tags []tag) (answer, error) {
 }
 
 func (q *request) getObjectACL() (answer, error) {
-	o, err := q.findObject(q.name, q.key, q.query.Get("versionId"))
+	o, err := q.findObject(q.name, q.key, q.want)
 	if err != nil {
 		return answer{}, err
 	}
@@ -507,7 +531,7 @@ func (q *request) putObjectACL() (answer, error) {
 	if err != nil {
 		return answer{}, err
 	}
-	o, err := q.findObject(q.name, q.key, q.query.Get("versionId"))
+	o, err := q.findObject(q.name, q.key, q.want)
 	if err != nil {
 		return answer{}, err
 	}

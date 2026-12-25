@@ -157,9 +157,10 @@ def main():
             assert cli.call('GET', APPRUN + 'applications/' + app)['name'] == 'web'
             cli.call('DELETE', APPRUN + 'applications/' + app, status=204)
             cli.call('DELETE', MANAGE + 'fed/v1/buckets/photos', status=409)
-            entries = owner.list_object_versions(Bucket='photos')
-            gone = [{'Key': o['Key'], 'VersionId': o['VersionId']} for kind in ('Versions', 'DeleteMarkers') for o in entries.get(kind, [])]
-            assert not owner.delete_objects(Bucket='photos', Delete={'Objects': gone}).get('Errors')
+            # Each page is deleted before the next one is asked for.
+            for page in owner.get_paginator('list_object_versions').paginate(Bucket='photos', PaginationConfig={'PageSize': 1}):
+                gone = [{'Key': o['Key'], 'VersionId': o['VersionId']} for kind in ('Versions', 'DeleteMarkers') for o in page.get(kind, [])]
+                assert not owner.delete_objects(Bucket='photos', Delete={'Objects': gone}).get('Errors')
             cli.call('DELETE', MANAGE + 'fed/v1/buckets/photos', status=204)
             refused(404, owner.list_objects_v2, Bucket='photos')
             refused(403, s3(cli, reading).list_objects_v2, Bucket='photos')

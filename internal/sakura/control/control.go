@@ -14,9 +14,12 @@ import (
 	"log/slog"
 	"net/http"
 	"path"
+	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura/iaas"
 )
 
 // MaxBody is the largest JSON body a control API reads.
@@ -108,14 +111,14 @@ func (a API) Fail(w http.ResponseWriter, err error) {
 	a.Reply(w, f.Status, map[string]any{"error": body})
 }
 
-// Decode reads exactly one JSON value of known fields. An unknown field is
-// refused, so no setting is dropped without a word.
+// Decode reads exactly one JSON value of known fields, in the way of the Disk
+// API. A field that is unknown, repeated or in another case is refused, so no
+// setting is dropped without a word.
 func Decode(w http.ResponseWriter, r *http.Request, value any) error {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxBody))
-	d.DisallowUnknownFields()
-	err := d.Decode(value)
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBody))
 	if err == nil {
-		if _, err = d.Token(); err == io.EOF {
+		parsed, invalid := iaas.ParseJSON(body)
+		if invalid == nil && parsed != nil && known(parsed, reflect.TypeOf(value)) && json.Unmarshal(body, value) == nil {
 			return nil
 		}
 	}
@@ -123,6 +126,33 @@ func Decode(w http.ResponseWriter, r *http.Request, value any) error {
 		return Refuse(http.StatusRequestEntityTooLarge, "The request body is larger than 64 KiB", "too_large", "body", "")
 	}
 	return Refuse(http.StatusBadRequest, "The request body is not one JSON value with supported fields", "invalid", "body", "")
+}
+
+// known reports whether t has every member of v by its exact name. The standard
+// decoder would also take PORT for port.
+func known(v any, t reflect.Type) bool {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	switch v := v.(type) {
+	case map[string]any:
+		if t.Kind() != reflect.Struct {
+			return false
+		}
+		fields := map[string]reflect.Type{}
+		for _, f := range reflect.VisibleFields(t) {
+			name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+			fields[name] = f.Type
+		}
+		for name, member := range v {
+			if of := fields[name]; name == "" || of == nil || !known(member, of) {
+				return false
+			}
+		}
+	case []any:
+		return t.Kind() == reflect.Slice && !slices.ContainsFunc(v, func(item any) bool { return !known(item, t.Elem()) })
+	}
+	return true
 }
 
 // None is the input of an operation without a body.

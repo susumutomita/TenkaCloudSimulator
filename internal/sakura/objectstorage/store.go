@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
@@ -26,8 +27,8 @@ const (
 	maxPermissions          = 30
 	maxKeysPerPermission    = 1
 	maxBucketsPerPermission = 20
-	maxObjects              = core.MaxObjects     // versions and delete markers of all buckets
-	maxStoredBytes          = core.MaxStoredBytes // versions and uploaded parts of all buckets
+	maxObjects              = core.MaxObjects     // rows of all buckets: versions, delete markers, uploads and parts
+	maxStoredBytes          = core.MaxStoredBytes // of these rows, names and headers included
 	maxObjectBytes          = core.MaxObjectBytes
 )
 
@@ -59,6 +60,7 @@ type Handler struct {
 	manage  *http.ServeMux
 	now     func() time.Time
 	started time.Time
+	held    atomic.Int64 // bytes that hold.take counts
 }
 
 // New borrows db, whose owner scope the caller has already bound.
@@ -76,7 +78,8 @@ func New(db *sql.DB, owner string) (*Handler, error) {
 // schema leaves the order of deletion to foreign keys: a bucket with an object
 // or an upload cannot go, and a permission takes its controls and keys along.
 // sakura_os_keys.secret is a random value of this simulator and stays readable
-// here, because checking a signature needs it.
+// here, because checking a signature needs it. A weight is what a row counts
+// against the limit of the simulator: its names and headers take space, too.
 var schema = []string{
 	`CREATE TABLE IF NOT EXISTS sakura_os_accounts(site TEXT PRIMARY KEY, resource_id TEXT NOT NULL UNIQUE, created TEXT NOT NULL)`,
 	`CREATE TABLE IF NOT EXISTS sakura_os_buckets(name TEXT PRIMARY KEY, site TEXT NOT NULL REFERENCES sakura_os_accounts(site), resource_id TEXT NOT NULL UNIQUE, created TEXT NOT NULL, versioning TEXT NOT NULL DEFAULT '', acl TEXT NOT NULL DEFAULT 'private', cors TEXT NOT NULL DEFAULT '')`,
@@ -84,10 +87,11 @@ var schema = []string{
 	`CREATE TABLE IF NOT EXISTS sakura_os_permissions(id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL REFERENCES sakura_os_accounts(site) ON DELETE CASCADE, display_name TEXT NOT NULL, created TEXT NOT NULL)`,
 	`CREATE TABLE IF NOT EXISTS sakura_os_controls(permission INTEGER NOT NULL REFERENCES sakura_os_permissions(id) ON DELETE CASCADE, bucket TEXT NOT NULL REFERENCES sakura_os_buckets(name) ON DELETE CASCADE, can_read INTEGER NOT NULL, can_write INTEGER NOT NULL, created TEXT NOT NULL, PRIMARY KEY(permission,bucket))`,
 	`CREATE TABLE IF NOT EXISTS sakura_os_keys(id TEXT PRIMARY KEY, site TEXT NOT NULL REFERENCES sakura_os_accounts(site) ON DELETE CASCADE, permission INTEGER REFERENCES sakura_os_permissions(id) ON DELETE CASCADE, secret TEXT NOT NULL, created TEXT NOT NULL)`,
-	`CREATE TABLE IF NOT EXISTS sakura_os_objects(seq INTEGER PRIMARY KEY AUTOINCREMENT, bucket TEXT NOT NULL REFERENCES sakura_os_buckets(name), name TEXT NOT NULL, version TEXT NOT NULL, marker INTEGER NOT NULL, modified TEXT NOT NULL, etag TEXT NOT NULL, size INTEGER NOT NULL, headers TEXT NOT NULL, tags TEXT NOT NULL, acl TEXT NOT NULL, data BLOB NOT NULL, UNIQUE(bucket,name,version))`,
+	`CREATE TABLE IF NOT EXISTS sakura_os_objects(seq INTEGER PRIMARY KEY AUTOINCREMENT, bucket TEXT NOT NULL REFERENCES sakura_os_buckets(name), name TEXT NOT NULL, version TEXT NOT NULL, marker INTEGER NOT NULL, modified TEXT NOT NULL, etag TEXT NOT NULL, size INTEGER NOT NULL, headers TEXT NOT NULL, tags TEXT NOT NULL, acl TEXT NOT NULL, weight INTEGER GENERATED ALWAYS AS (size+octet_length(name)+octet_length(headers)+octet_length(tags)) STORED, data BLOB NOT NULL, UNIQUE(bucket,name,version))`,
 	`CREATE INDEX IF NOT EXISTS sakura_os_objects_latest ON sakura_os_objects(bucket,name,seq)`,
-	`CREATE INDEX IF NOT EXISTS sakura_os_objects_usage ON sakura_os_objects(bucket,size)`,
-	`CREATE TABLE IF NOT EXISTS sakura_os_uploads(id TEXT PRIMARY KEY, bucket TEXT NOT NULL REFERENCES sakura_os_buckets(name), name TEXT NOT NULL, headers TEXT NOT NULL, tags TEXT NOT NULL, acl TEXT NOT NULL, created TEXT NOT NULL)`,
+	`CREATE INDEX IF NOT EXISTS sakura_os_objects_usage ON sakura_os_objects(bucket,size,weight)`,
+	`CREATE TABLE IF NOT EXISTS sakura_os_uploads(id TEXT PRIMARY KEY, bucket TEXT NOT NULL REFERENCES sakura_os_buckets(name), name TEXT NOT NULL, headers TEXT NOT NULL, tags TEXT NOT NULL, acl TEXT NOT NULL, created TEXT NOT NULL, weight INTEGER GENERATED ALWAYS AS (octet_length(name)+octet_length(headers)+octet_length(tags)) STORED)`,
+	`CREATE INDEX IF NOT EXISTS sakura_os_uploads_usage ON sakura_os_uploads(bucket,weight)`,
 	`CREATE TABLE IF NOT EXISTS sakura_os_parts(upload TEXT NOT NULL REFERENCES sakura_os_uploads(id) ON DELETE CASCADE, number INTEGER NOT NULL, etag TEXT NOT NULL, size INTEGER NOT NULL, modified TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY(upload,number))`,
 	`CREATE INDEX IF NOT EXISTS sakura_os_parts_usage ON sakura_os_parts(upload,size)`,
 }
@@ -217,11 +221,11 @@ func bucketMissing() error {
 }
 
 // usage counts the versions, delete markers included, and the bytes of the
-// versions and uploaded parts of one bucket, or of all buckets if name is empty.
+// versions and uploaded parts of a bucket.
 func usage(ctx context.Context, tx *sql.Tx, name string) (count, bytes int64, err error) {
-	err = tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM sakura_os_objects WHERE ?1 IN ('',bucket)),
- (SELECT coalesce(sum(size),0) FROM sakura_os_objects WHERE ?1 IN ('',bucket))+
- (SELECT coalesce(sum(p.size),0) FROM sakura_os_parts p JOIN sakura_os_uploads u ON u.id=p.upload WHERE ?1 IN ('',u.bucket))`, name).Scan(&count, &bytes)
+	err = tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM sakura_os_objects WHERE bucket=?1),
+ (SELECT coalesce(sum(size),0) FROM sakura_os_objects WHERE bucket=?1)+
+ (SELECT coalesce(sum(p.size),0) FROM sakura_os_parts p JOIN sakura_os_uploads u ON u.id=p.upload WHERE u.bucket=?1)`, name).Scan(&count, &bytes)
 	return count, bytes, err
 }
 

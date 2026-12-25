@@ -3,13 +3,14 @@
 Sakura is **disabled by default**. This optional provider implements five local
 IaaS API 1.1 Disk configuration operations. It does not allocate storage, create
 VMs, attach disks, boot an OS, provide SSH/block I/O, or report physical
-`Availability`. The local Scalar reference documents only these five Disk
+`Availability`. The local Scalar reference documents these five Disk
 operations. The original local configuration console uses the same five native
 operations and configured owner. Neither the console nor this reference claims
 authenticated real Sakura console fidelity.
 The same opt-in enables [Object Storage](sakura-object-storage.md) with its
-S3-compatible API and the configuration API of [AppRun](sakura-apprun.md). Server
-and networking are unsupported; AWS CreateBucket is not Sakura Object Storage.
+S3-compatible API and the configuration API of [AppRun](sakura-apprun.md), and it
+keeps Server configuration records, of which the reference documents `GET /server`.
+Networking is unsupported; AWS CreateBucket is not Sakura Object Storage.
 
 ## Explicit startup
 

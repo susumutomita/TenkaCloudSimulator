@@ -7,12 +7,14 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura/objectstorage/objectkey"
 )
 
 type harness struct {
@@ -32,6 +34,16 @@ func newHarness(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	return &harness{t, h, "learner"}
+}
+
+// newBucket returns the key of the site account, too. The bucket is versioned.
+func newBucket(t *testing.T) (h *harness, root [2]string) {
+	h = newHarness(t)
+	h.manage("POST", "isk01/v2/account", "", 201)
+	h.manage("PUT", "fed/v1/buckets/first", `{"cluster_id":"isk01"}`, 201)
+	root = h.key("isk01/v2/account/keys")
+	h.data(root, "PUT", "first?versioning", "<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>", 200)
+	return h, root
 }
 
 func (h *harness) send(r *http.Request, status int) *httptest.ResponseRecorder {
@@ -94,10 +106,8 @@ func (h *harness) data(key [2]string, method, path, body string, status int, hea
 		lines += name + ":" + r.Header.Get(name) + "\n"
 	}
 	if key[0] != "" {
-		uri, query, _ := strings.Cut(r.RequestURI, "?")
-		if query != "" && !strings.Contains(query, "=") {
-			query += "="
-		}
+		uri, _, _ := strings.Cut(r.RequestURI, "?")
+		query := strings.ReplaceAll(r.URL.Query().Encode(), "+", "%20")
 		scope := stamp[:8] + "/jp-north-1/s3/aws4_request"
 		text := digest([]byte(strings.Join([]string{method, uri, query, lines, names, digest([]byte(body))}, "\n")))
 		signing := []byte("AWS4" + key[1])
@@ -267,6 +277,128 @@ func TestMultipartJoinsOnlyWhatWasUploaded(t *testing.T) {
 	h.manage("DELETE", "fed/v1/buckets/first", "", 204)
 }
 
+// A key that may only write opens nothing that is saved, by no way.
+func TestTheRightToWriteOpensNoObject(t *testing.T) {
+	h, root := newBucket(t)
+	h.manage("POST", "isk01/v2/permissions", `{"display_name":"writer","bucket_controls":[{"bucket_name":"first","can_read":false,"can_write":true}]}`, 201)
+	writer := h.key("isk01/v2/permissions/1/keys")
+	old := h.data(root, "PUT", "first/a", "secret", 200).Header().Get("x-amz-version-id")
+	h.data(writer, "PUT", "first/a?acl", "", 403, "x-amz-acl: public-read")
+	h.data(writer, "PUT", "first/b", "", 403, "x-amz-copy-source: first/a", "x-amz-acl: public-read")
+	h.data(writer, "PUT", "first/a", "mine", 200, "x-amz-acl: public-read")
+	h.data([2]string{}, "GET", "first/a", "", 200)
+	h.data([2]string{}, "GET", "first/a?versionId="+old, "", 403)
+	h.manage("PUT", "isk01/v2/permissions/1", `{"display_name":"both","bucket_controls":[{"bucket_name":"first","can_read":true,"can_write":true}]}`, 200)
+	h.data(writer, "PUT", "first/a?acl", "", 200, "x-amz-acl: private")
+}
+
+func TestPagesGoOnAfterTheirItemsAreDeleted(t *testing.T) {
+	h, root := newBucket(t)
+	for range 5 {
+		h.data(root, "PUT", "first/k", "", 200)
+		h.data(root, "POST", "first/k?uploads", "", 200)
+	}
+	for _, list := range []struct{ page, marker, id, remove string }{
+		{"first?versions&max-keys=2", "version-id-marker", "VersionId", ""},
+		{"first?versions&max-keys=2", "version-id-marker", "VersionId", "first/k?versionId="},
+		{"first?uploads&max-uploads=2", "upload-id-marker", "UploadId", ""},
+		{"first?uploads&max-uploads=2", "upload-id-marker", "UploadId", "first/k?uploadId="},
+	} {
+		seen, mark := 0, ""
+		for next := list.page; seen <= 5; {
+			page := h.data(root, "GET", next, "", 200).Body.String()
+			for _, item := range strings.Split(page, "<"+list.id+">")[1:] {
+				if id, _, _ := strings.Cut(item, "<"); list.remove != "" {
+					h.data(root, "DELETE", list.remove+id, "", 204)
+				}
+				seen++
+			}
+			_, mark, _ = strings.Cut(page, "<Next"+list.id+"Marker>")
+			if mark, _, _ = strings.Cut(mark, "<"); mark == "" {
+				break
+			}
+			next = list.page + "&key-marker=k&" + list.marker + "=" + mark
+		}
+		if seen != 5 {
+			t.Fatalf("%+v: %d of 5 items were listed", list, seen)
+		}
+	}
+	h.data(root, "GET", "first?versions&key-marker=k&version-id-marker="+strings.Repeat("A", 26), "", 400)
+}
+
+func TestOnlyDocumentedNamesReachTheStore(t *testing.T) {
+	h, root := newBucket(t)
+	h.data(root, "PUT", "first/a", "hello", 200, "Content-Encoding: gzip,aws-chunked", "x-amz-user-agent: aws-sdk-js/3")
+	long := strings.Repeat("k", objectkey.MaxBytes+1)
+	h.data(root, "PUT", "first/"+long, "", 400)
+	h.data(root, "PUT", "first/%FF", "", 400)
+	h.data(root, "PUT", "first/b", "", 400, "x-amz-copy-source: first/"+long)
+	for _, item := range []string{"<Key>" + long + "</Key>", "<Key></Key>", "<Key>a</Key><VersionId></VersionId>", "<Key>a</Key><VersionId>*</VersionId>"} {
+		h.data(root, "POST", "first?delete", "<Delete><Object><Key>a</Key></Object><Object>"+item+"</Object></Delete>", 400)
+	}
+	h.data(root, "POST", "first?delete", "<Delete><Object><Key>a</Key></Object></Delete><x/>", 400)
+	h.data(root, "GET", "first/a?versionId=%2A", "", 400)
+	h.data(root, "GET", "first/a?versionId=", "", 400)
+	got := h.data(root, "GET", "first/a", "", 200, "Range: bytes=0-1", `If-Range: "another"`)
+	if got.Body.String() != "hello" || got.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatalf("%s %v", got.Body, got.Header())
+	}
+	h.data(root, "GET", "first/a", "", 206, "Range: bytes=0-1", "If-Range: "+got.Header().Get("ETag"))
+}
+
+// What the JavaScript SDK adds to a presigned URL says nothing more than this.
+func TestPresignedURLsOfTheJavaScriptSDK(t *testing.T) {
+	for _, c := range []struct {
+		query     string
+		presigned bool
+		known     bool
+	}{
+		{"X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&x-amz-checksum-mode=ENABLED&x-id=GetObject", true, true},
+		{"X-Amz-Content-Sha256=" + digest(nil), true, false},
+		{"X-Amz-Content-Sha256=UNSIGNED-PAYLOAD", false, false},
+	} {
+		r := httptest.NewRequest("GET", "/first/a?"+c.query, nil)
+		key, _ := objectkey.Parse("a")
+		q := &request{Request: r, query: r.URL.Query(), name: "first", key: key, sig: signature{presigned: c.presigned}}
+		if _, err := q.find(); (err == nil) != c.known {
+			t.Fatalf("%+v: %v", c, err)
+		}
+	}
+}
+
+func TestEveryRowAndEveryHeldByteCounts(t *testing.T) {
+	h := newHarness(t)
+	h.manage("POST", "isk01/v2/account", "", 201)
+	h.manage("PUT", "fed/v1/buckets/first", `{"cluster_id":"isk01"}`, 201)
+	root := h.key("isk01/v2/account/keys")
+	h.data(root, "PUT", "first/a", "hello", 200)
+	_, id, _ := strings.Cut(h.data(root, "POST", "first/m?uploads", "", 200).Body.String(), "<UploadId>")
+	id, _, _ = strings.Cut(id, "<")
+	h.held.Store(maxHeldBytes - 4)
+	h.data(root, "GET", "first/a", "", 503)
+	h.data(root, "PUT", "first/b", "hello", 503)
+	h.data(root, "GET", "first/a", "", 206, "Range: bytes=0-1")
+	h.data(root, "HEAD", "first/a", "", 200)
+	if left := h.held.Load(); left != maxHeldBytes-4 {
+		t.Fatalf("%d bytes are still held", left-maxHeldBytes+4)
+	}
+	h.held.Store(0)
+
+	fill := func(statement string) {
+		t.Helper()
+		if _, err := h.db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fill("UPDATE sakura_os_objects SET headers=json_object('Cache-Control',printf('%.*c'," + strconv.Itoa(maxStoredBytes) + ",'x'))")
+	h.data(root, "PUT", "first/b", "", 403)
+	fill("UPDATE sakura_os_objects SET headers='{}'")
+	fill("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<" + strconv.Itoa(maxObjects-2) + ") INSERT INTO sakura_os_parts SELECT upload.id,i,'',0,'',x'' FROM n,(SELECT id FROM sakura_os_uploads) upload")
+	h.data(root, "PUT", "first/m?partNumber="+strconv.Itoa(maxPartNumber)+"&uploadId="+id, "", 403)
+	h.data(root, "PUT", "first/m?partNumber=1&uploadId="+id, "again", 200)
+	h.data(root, "DELETE", "first/a", "", 204)
+}
+
 // The example of https://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-streaming.html
 func TestChunksFollowTheDocumentedSignature(t *testing.T) {
 	sig := signature{payload: signedChunks, stamp: "20130524T000000Z", scope: "20130524/us-east-1/s3/aws4_request", value: "4f232c4386841ef735655705268965c44a0e4690baa4adea153f7db9fa80a0a9"}
@@ -280,7 +412,7 @@ func TestChunksFollowTheDocumentedSignature(t *testing.T) {
 	if data, err := sig.readChunks(strings.NewReader(body), 66560); err != nil || string(data) != strings.Repeat("a", 66560) {
 		t.Fatalf("%d bytes, %v", len(data), err)
 	}
-	for _, changed := range []string{strings.Replace(body, "aa\r\n0;", "ab\r\n0;", 1), strings.Replace(body, "400;", "ffffff;", 1), body[:66000]} {
+	for _, changed := range []string{strings.Replace(body, "aa\r\n0;", "ab\r\n0;", 1), strings.Replace(body, "400;", "ffffff;", 1), body[:66000], body + "x"} {
 		if _, err := sig.readChunks(strings.NewReader(changed), 66560); err == nil {
 			t.Fatal("a changed stream was accepted")
 		}

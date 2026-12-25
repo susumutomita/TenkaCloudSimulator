@@ -3906,6 +3906,7 @@
         "internal/sakura/apprun/configuration.go",
         "internal/sakura/control/control.go",
         "internal/sakura/objectstorage/manage.go",
+        "internal/sakura/objectstorage/objectkey/objectkey.go",
         "internal/sakura/objectstorage/objectstorage_test.go",
         "internal/sakura/objectstorage/s3.go",
         "internal/sakura/objectstorage/s3_bucket.go",

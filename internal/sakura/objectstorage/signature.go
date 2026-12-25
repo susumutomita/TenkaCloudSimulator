@@ -174,7 +174,7 @@ func escape(value string) string {
 
 // readBody returns the payload, at most limit bytes, after checking what the
 // signature says about it.
-func (sig *signature) readBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, error) {
+func (sig *signature) readBody(w http.ResponseWriter, r *http.Request, limit int64, held *hold) ([]byte, error) {
 	chunked := strings.HasPrefix(sig.payload, "STREAMING-")
 	length := r.ContentLength
 	if chunked {
@@ -191,6 +191,9 @@ func (sig *signature) readBody(w http.ResponseWriter, r *http.Request, limit int
 	}
 	if length > limit {
 		return nil, fail("EntityTooLarge", "The simulator accepts at most "+strconv.FormatInt(limit, 10)+" bytes here.")
+	}
+	if err := held.take(length); err != nil {
+		return nil, err
 	}
 	if chunked {
 		// Framing of small chunks may weigh more than the data it carries.
@@ -234,8 +237,8 @@ func (sig *signature) readChunks(body io.Reader, length int64) ([]byte, error) {
 			return nil, err
 		}
 		head, claimed, _ := strings.Cut(head, ";chunk-signature=")
-		size, err := strconv.ParseInt(head, 16, 32)
-		if err != nil || size < 0 || size > length-int64(len(data)) {
+		size, err := strconv.ParseUint(head, 16, 31)
+		if err != nil || int64(size) > length-int64(len(data)) {
 			return nil, malformed
 		}
 		start := len(data)
@@ -272,7 +275,7 @@ func (sig *signature) readChunks(body io.Reader, length int64) ([]byte, error) {
 	if sig.payload == signedTrailer && !matches(algorithm+"-TRAILER", claimed, digest([]byte(trailing.String()))) {
 		return nil, mismatch
 	}
-	if int64(len(data)) != length {
+	if _, err := in.ReadByte(); err != io.EOF || int64(len(data)) != length {
 		return nil, malformed
 	}
 	return data, nil
