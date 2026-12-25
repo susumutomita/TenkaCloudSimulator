@@ -400,7 +400,19 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		_ = store.Close()
 		return nil, nil, err
 	}
-	gcpCatalog, appEngine, licenses, firebase, err := registerCloudStorage(store.Database(), registry, cloudConfig, batch, dataflow)
+	dataStudio, err := newGCPDataStudio(store.Database(), cloudConfig)
+	if err != nil {
+		_ = lambdas.Close()
+		_ = store.Close()
+		return nil, nil, err
+	}
+	universalLedger, err := newGCPUniversalLedger(store.Database(), cloudConfig)
+	if err != nil {
+		_ = lambdas.Close()
+		_ = store.Close()
+		return nil, nil, err
+	}
+	gcpCatalog, appEngine, licenses, firebase, err := registerCloudStorage(store.Database(), registry, cloudConfig, batch, dataflow, dataStudio, universalLedger)
 	if err != nil {
 		_ = lambdas.Close()
 		_ = store.Close()
@@ -505,7 +517,9 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		addGCPBigQueryCapability(r, capabilities, cloudConfig)
 		addGCPBigtableCapability(r, capabilities, cloudConfig)
 		addGCPDataflowCapability(r, capabilities, cloudConfig)
+		addGCPDataStudioCapability(r, capabilities, cloudConfig, dataStudio)
 		addGCPEarthEngineCapability(r, capabilities, cloudConfig)
+		addGCPUniversalLedgerCapability(r, capabilities, cloudConfig, universalLedger)
 		addLicenseManagerCapability(r, capabilities, cloudConfig, licenses)
 		addFirebaseStorageCapability(r, capabilities, cloudConfig, firebase)
 		_, trustedSupportActor := provider.ActorFromContext(r.Context())

@@ -6,7 +6,8 @@ what the simulator does with each one. It is a dated record, not a completion
 percentage.
 
 - Assessed on 2026-12-25 at
-  [`567aa99a`](https://github.com/susumutomita/TenkaCloudSimulator/commit/567aa99a25465b95417c999e094d988c730a5803).
+  [`567aa99a`](https://github.com/susumutomita/TenkaCloudSimulator/commit/567aa99a25465b95417c999e094d988c730a5803);
+  the rows of #323, #352 and #392 describe the later change that serves them.
 - Product names come from the issues linked from #317 and from the Google Cloud
   section of the
   [Google Cloud services summary](https://cloud.google.com/terms/services), last
@@ -51,16 +52,16 @@ involve. It is not a plan.
 
 | Status | With an issue | Without an issue | Total |
 | --- | ---: | ---: | ---: |
-| Implemented in part | 15 | 0 | 15 |
-| Configuration records only | 59 | 0 | 59 |
-| Not started | 7 | 81 | 88 |
+| Implemented in part | 17 | 0 | 17 |
+| Configuration records only | 60 | 0 | 60 |
+| Not started | 4 | 81 | 85 |
 | No separate API | 2 | 14 | 16 |
 | Part of another product | 1 | 33 | 34 |
 | Retired or closed to new use | 2 | 1 | 3 |
 | Total | 86 | 129 | 215 |
 
-Of the 86 issues, 74 are closed as completed, 8 are closed as not planned and
-4 are open: #323, #352, #370 and #392. A completed issue can still be
+Of the 86 issues, 77 are closed as completed, 8 are closed as not planned and
+1 is open: #370. A completed issue can still be
 "Configuration records only", because its accepted scope was the configuration.
 [Coverage assessment](coverage-assessment.md) records the evidence for products
 that are not served.
@@ -74,7 +75,7 @@ that are not served.
 | [#320](https://github.com/susumutomita/TenkaCloudSimulator/issues/320) | Compute | Blockchain Node Engine | Configuration records only | Blockchain nodes. [Operations and limits](gcp-catalog.md) | [blockchainnodeengine v1](https://blockchainnodeengine.googleapis.com/$discovery/rest?version=v1) |
 | [#321](https://github.com/susumutomita/TenkaCloudSimulator/issues/321) | Compute | Cluster Director | Configuration records only | Clusters. [Operations and limits](gcp-catalog.md) | [hypercomputecluster v1](https://hypercomputecluster.googleapis.com/$discovery/rest?version=v1) |
 | [#322](https://github.com/susumutomita/TenkaCloudSimulator/issues/322) | Compute | Compute Engine | Configuration records only | Instance templates. No virtual machine. [Operations and limits](gcp-catalog.md) | [compute v1](https://compute.googleapis.com/$discovery/rest?version=v1) |
-| [#323](https://github.com/susumutomita/TenkaCloudSimulator/issues/323) | Compute | Google Cloud Universal Ledger (GCUL) | Not started | Issue open. A published API submits signed transactions to a ledger. [Assessment](coverage-assessment.md#google-cloud-universal-ledger) | [universalledger v1](https://universalledger.googleapis.com/$discovery/rest?version=v1) (outside the pinned package) |
+| [#323](https://github.com/susumutomita/TenkaCloudSimulator/issues/323) | Compute | Google Cloud Universal Ledger (GCUL) | Implemented in part | One local ledger that verifies signed transactions and computes balances and settlement. No validators or contracts. [Operations and limits](gcp-universal-ledger.md) | [universalledger v1](https://universalledger.googleapis.com/$discovery/rest?version=v1) (outside the pinned package) |
 | [#324](https://github.com/susumutomita/TenkaCloudSimulator/issues/324) | Compute | Google Cloud VMware Engine (GCVE) | Configuration records only | VMware Engine networks and network policies. [Operations and limits](gcp-catalog.md) | [vmwareengine v1](https://vmwareengine.googleapis.com/$discovery/rest?version=v1) |
 | [#325](https://github.com/susumutomita/TenkaCloudSimulator/issues/325) | Compute | License Manager | Implemented in part | Regional configurations, product quotas, usage counts and operations. [Operations and limits](gcp-license-manager.md) | — |
 | [#326](https://github.com/susumutomita/TenkaCloudSimulator/issues/326) | Compute | VM Manager | Configuration records only | Patch deployments. [Operations and limits](gcp-catalog.md) | [osconfig v1](https://osconfig.googleapis.com/$discovery/rest?version=v1) |
@@ -102,7 +103,7 @@ that are not served.
 | [#349](https://github.com/susumutomita/TenkaCloudSimulator/issues/349) | Networking | Cross-Site Interconnect (CSI) | Configuration records only | Empty Cross-Site networks. [Operations and limits](gcp-catalog.md) | [compute v1](https://compute.googleapis.com/$discovery/rest?version=v1) |
 | [#350](https://github.com/susumutomita/TenkaCloudSimulator/issues/350) | Networking | Cloud Load Balancing | Configuration records only | Backend services, URL maps, proxies, forwarding rules and health checks. No traffic. [Operations and limits](gcp-catalog.md) | [compute v1](https://compute.googleapis.com/$discovery/rest?version=v1) |
 | [#351](https://github.com/susumutomita/TenkaCloudSimulator/issues/351) | Networking | Cloud NAT (Network Address Translation) | Configuration records only | NAT settings of routers. [Operations and limits](gcp-catalog.md) | [compute v1](https://compute.googleapis.com/$discovery/rest?version=v1) |
-| [#352](https://github.com/susumutomita/TenkaCloudSimulator/issues/352) | Networking | Cloud Network Insights | Not started | Issue open. The API links an external monitoring platform and reports what it observed. [Assessment](coverage-assessment.md#every-operation-performs-real-work-or-reads-provider-owned-data) | [networkmanagement v1](https://networkmanagement.googleapis.com/$discovery/rest?version=v1) |
+| [#352](https://github.com/susumutomita/TenkaCloudSimulator/issues/352) | Networking | Cloud Network Insights | Configuration records only | The network monitoring provider. Nothing is measured, so monitoring points and paths are empty. [Operations and limits](gcp-catalog.md#cloud-network-insights) | [networkmanagement v1](https://networkmanagement.googleapis.com/$discovery/rest?version=v1) |
 | [#353](https://github.com/susumutomita/TenkaCloudSimulator/issues/353) | Networking | Cloud Next Generation Firewall (Cloud NGFW) | Configuration records only | Firewall endpoints, associations and address groups. [Operations and limits](gcp-catalog.md) | [networksecurity v1](https://networksecurity.googleapis.com/$discovery/rest?version=v1) |
 | [#354](https://github.com/susumutomita/TenkaCloudSimulator/issues/354) | Networking | Cloud NGFW Enterprise | Configuration records only | Security profiles, profile groups and TLS inspection policies. [Operations and limits](gcp-catalog.md) | [networksecurity v1](https://networksecurity.googleapis.com/$discovery/rest?version=v1) |
 | [#355](https://github.com/susumutomita/TenkaCloudSimulator/issues/355) | Networking | Cloud Router | Configuration records only | Routers. No BGP session. [Operations and limits](gcp-catalog.md) | [compute v1](https://compute.googleapis.com/$discovery/rest?version=v1) |
@@ -142,7 +143,7 @@ that are not served.
 | [#389](https://github.com/susumutomita/TenkaCloudSimulator/issues/389) | Data Analytics | BigQuery | Implemented in part | Datasets, tables, rows and a subset of GoogleSQL SELECT. [Operations and limits](gcp-bigquery.md) | — |
 | [#390](https://github.com/susumutomita/TenkaCloudSimulator/issues/390) | Data Analytics | Cloud Data Fusion | Configuration records only | Instances and DNS peerings. [Operations and limits](gcp-catalog.md) | [datafusion v1](https://datafusion.googleapis.com/$discovery/rest?version=v1) |
 | [#391](https://github.com/susumutomita/TenkaCloudSimulator/issues/391) | Data Analytics | Cloud Life Sciences | Retired or closed to new use | Closed as not planned. Treated as retired: Google published a guide for moving to Batch in July 2023, the documentation pages are gone and Google no longer lists the API. No end notice was found. [Batch release notes](https://docs.cloud.google.com/batch/docs/release-notes) | — |
-| [#392](https://github.com/susumutomita/TenkaCloudSimulator/issues/392) | Data Analytics | Data Studio | Not started | Issue open. The API searches assets and manages their permissions; it cannot create assets. [Assessment](coverage-assessment.md#data-studio) | — |
+| [#392](https://github.com/susumutomita/TenkaCloudSimulator/issues/392) | Data Analytics | Data Studio | Implemented in part | Search, trash and sharing of synthetic assets that the operator supplies. No reports are rendered. [Operations and limits](gcp-data-studio.md) | — |
 | [#393](https://github.com/susumutomita/TenkaCloudSimulator/issues/393) | Data Analytics | Data Studio Pro | Part of another product | Closed as not planned. The paid edition of Data Studio | — |
 | [#394](https://github.com/susumutomita/TenkaCloudSimulator/issues/394) | Data Analytics | Dataform | Configuration records only | Repositories, workspaces, release configs and workflow configs. [Operations and limits](gcp-catalog.md) | [dataform v1](https://dataform.googleapis.com/$discovery/rest?version=v1) |
 | [#395](https://github.com/susumutomita/TenkaCloudSimulator/issues/395) | Data Analytics | Dataflow | Implemented in part | Runs the Word_Count template. [Operations and limits](gcp-dataflow.md) | — |

@@ -62,6 +62,7 @@ export function rootTemplate(collection) {
     place = placeKinds[parts[i - 1]];
   }
   if (place === 'location' && collection.zonal) place = 'zone';
+  if (place === 'location' && collection.global) place = 'global';
   return {place, build: (project, value) => parts.map((p, i) => !p.startsWith('{') ? p : i === 1 ? project : value).join('/')};
 }
 
@@ -94,7 +95,7 @@ export default function GCPCatalogView({request, catalog}) {
   const template = chain[0] || collection ? rootTemplate(chain[0] || collection) : null;
   const placeKind = template?.place || '';
   const locations = catalog?.locations || [];
-  const options = placeKind === 'zone' ? (catalog?.zones || []).filter(zone => !api.unavailable?.includes(zone)) : placeKind === 'region' ? locations.filter(l => l !== 'global') : locations;
+  const options = placeKind === 'zone' ? (catalog?.zones || []).filter(zone => !api.unavailable?.includes(zone)) : placeKind === 'region' ? locations.filter(l => l !== 'global') : placeKind === 'global' ? ['global'] : locations;
   // Each API remembers its own location, region and zone choice.
   const placeKey = api?.name + ':' + placeKind;
   const place = !placeKind ? '' : options.includes(places[placeKey]) ? places[placeKey] : options.find(l => l !== 'global') || options[0] || '';

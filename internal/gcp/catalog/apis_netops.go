@@ -184,13 +184,28 @@ func validRange(text string) bool {
 	return net.ParseIP(text) != nil
 }
 
+const (
+	// insightsUnlinked is why a provider never becomes active: Google Cloud
+	// enables Cloud Network Insights by provisioning an AppNeta instance.
+	insightsUnlinked = "The simulator provisions no AppNeta instance, so this provider stays ACTIVATING and nothing is measured."
+	insightsMethods  = "projects.locations.networkMonitoringProviders."
+	insightsAgent    = "It hands out the software or credentials of a Broadcom AppNeta monitoring point, and the simulator has none."
+)
+
 var networkManagement = &API{
-	Key: "networkmanagement.v1", Title: "Network Intelligence Center (Network Management)", Issues: []int{363}, Scope: "location",
+	Key: "networkmanagement.v1", Title: "Network Intelligence Center (Network Management)", Issues: []int{363, 352}, Scope: "location",
 	TypeURL: "type.googleapis.com/google.cloud.networkmanagement.v1.",
 	Collections: []*Collection{
 		{ID: "connectivityTests", Schema: "ConnectivityTest", IDParam: "testId", Limit: 50, Permission: "networkmanagement.connectivitytests",
 			IDPattern: regexp.MustCompile(`^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$`), Generate: netopsStamp(nil),
 			Mutable: []string{"description", "labels", "source", "destination", "protocol", "relatedProjects", "bypassFirewallChecks", "roundTrip"}},
+		// Cloud Network Insights: one provider per project, whose monitoring
+		// points and paths only AppNeta reports. No method creates them.
+		{ID: "networkMonitoringProviders", Schema: "NetworkMonitoringProvider", IDParam: "networkMonitoringProviderId", Global: true, Limit: 1, Cascade: true,
+			Permission: "networkmanagement.providers", Generate: netopsStamp(map[string]any{"state": "ACTIVATING", "errors": []any{insightsUnlinked}})},
+		{ID: "monitoringPoints", Schema: "MonitoringPoint", Parent: "networkMonitoringProviders", Global: true, Permission: "networkmanagement.monitoringpoints"},
+		{ID: "networkPaths", Schema: "NetworkPath", Parent: "networkMonitoringProviders", Global: true, Permission: "networkmanagement.networkpaths"},
+		{ID: "webPaths", Schema: "WebPath", Parent: "networkMonitoringProviders", Global: true, Permission: "networkmanagement.webpaths"},
 	},
 	Bindings: []Binding{
 		{Method: "projects.locations.global.connectivityTests.create", Kind: Create, Collection: "connectivityTests"},
@@ -200,12 +215,39 @@ var networkManagement = &API{
 		{Method: "projects.locations.global.connectivityTests.delete", Kind: Delete, Collection: "connectivityTests"},
 		{Method: "projects.locations.global.operations.get", Kind: OperationGet},
 		{Method: "projects.locations.global.operations.list", Kind: OperationList},
+		{Method: insightsMethods + "create", Kind: Create, Collection: "networkMonitoringProviders", Check: insightsProvider},
+		{Method: insightsMethods + "get", Kind: Get, Collection: "networkMonitoringProviders"},
+		{Method: insightsMethods + "list", Kind: List, Collection: "networkMonitoringProviders"},
+		{Method: insightsMethods + "delete", Kind: Delete, Collection: "networkMonitoringProviders"},
+		{Method: insightsMethods + "monitoringPoints.get", Kind: Get, Collection: "monitoringPoints"},
+		{Method: insightsMethods + "monitoringPoints.list", Kind: List, Collection: "monitoringPoints"},
+		{Method: insightsMethods + "networkPaths.get", Kind: Get, Collection: "networkPaths"},
+		{Method: insightsMethods + "networkPaths.list", Kind: List, Collection: "networkPaths"},
+		{Method: insightsMethods + "webPaths.get", Kind: Get, Collection: "webPaths"},
+		{Method: insightsMethods + "webPaths.list", Kind: List, Collection: "webPaths"},
+	},
+	Unserved: map[string]string{
+		insightsMethods + "generateProviderAccessToken":                    "The token signs a user in to AppNeta, which the simulator does not have.",
+		insightsMethods + "generateMonitoringPointConfig":                  insightsAgent,
+		insightsMethods + "monitoringPoints.downloadInstallScript":         insightsAgent,
+		insightsMethods + "monitoringPoints.downloadRecreateInstallScript": insightsAgent,
+		insightsMethods + "monitoringPoints.downloadServerConnectConfig":   insightsAgent,
 	},
 	Bounds: []string{
 		"Connectivity tests are stored test definitions only: no reachability analysis or probing runs, so reachabilityDetails, returnReachabilityDetails and probingDetails stay absent and rerun is not implemented.",
-		"Source and destination endpoints are recorded as given and not resolved. VPC Flow Logs configurations and network monitoring providers are not implemented.",
+		"Source and destination endpoints are recorded as given and not resolved. VPC Flow Logs configurations are not implemented.",
+		"Cloud Network Insights keeps its network monitoring provider, one per project in location global. No AppNeta instance is provisioned: the provider stays ACTIVATING with the reason in errors and has no providerUri.",
+		"Nothing is measured, so monitoringPoints, networkPaths and webPaths list empty and get answers NOT_FOUND. Access tokens, monitoring point configurations and installation downloads return 501 with the reason.",
 		"Long-running operations complete synchronously and remain readable through operations.get/list.",
 	},
+}
+
+// insightsProvider refuses the unset value of the one provider type there is.
+func insightsProvider(body map[string]any) error {
+	if body["providerType"] == "PROVIDER_TYPE_UNSPECIFIED" {
+		return invalid("Field 'providerType' must be EXTERNAL.")
+	}
+	return nil
 }
 
 var cloudIDS = &API{

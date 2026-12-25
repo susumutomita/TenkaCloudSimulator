@@ -628,7 +628,17 @@
     "projects.locations.global.connectivityTests.list",
     "projects.locations.global.connectivityTests.patch",
     "projects.locations.global.operations.get",
-    "projects.locations.global.operations.list"
+    "projects.locations.global.operations.list",
+    "projects.locations.networkMonitoringProviders.create",
+    "projects.locations.networkMonitoringProviders.delete",
+    "projects.locations.networkMonitoringProviders.get",
+    "projects.locations.networkMonitoringProviders.list",
+    "projects.locations.networkMonitoringProviders.monitoringPoints.get",
+    "projects.locations.networkMonitoringProviders.monitoringPoints.list",
+    "projects.locations.networkMonitoringProviders.networkPaths.get",
+    "projects.locations.networkMonitoringProviders.networkPaths.list",
+    "projects.locations.networkMonitoringProviders.webPaths.get",
+    "projects.locations.networkMonitoringProviders.webPaths.list"
   ],
   "networksecurity.v1": [
     "projects.locations.addressGroups.create",

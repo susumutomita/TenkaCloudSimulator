@@ -10,16 +10,36 @@
   {"call": "projects.locations.global.connectivityTests.create", "args": {"parent": "projects/tenkacloud-local/locations/global", "testId": "Bad_ID"}, "error": "INVALID_ARGUMENT", "status": 400, "body": {"source": {"ipAddress": "10.0.0.1"}, "destination": {"ipAddress": "10.0.0.2"}}},
   {"call": "projects.locations.global.connectivityTests.rerun", "args": {"name": "projects/tenkacloud-local/locations/global/connectivityTests/web-1", "body": {}}, "error": "UNIMPLEMENTED", "status": 501},
   {"call": "projects.locations.global.connectivityTests.get", "args": {"name": "projects/tenkacloud-local/locations/global/connectivityTests/missing"}, "error": "NOT_FOUND", "status": 404},
-  {"call": "projects.locations.global.connectivityTests.list", "args": {"parent": "projects/other-project/locations/global"}, "error": "PERMISSION_DENIED", "status": 403}
+  {"call": "projects.locations.global.connectivityTests.list", "args": {"parent": "projects/other-project/locations/global"}, "error": "PERMISSION_DENIED", "status": 403},
+  {"call": "projects.locations.networkMonitoringProviders.create", "args": {"parent": "projects/tenkacloud-local/locations/us-central1", "networkMonitoringProviderId": "external"}, "body": {"providerType": "EXTERNAL"}, "error": "INVALID_ARGUMENT", "status": 400},
+  {"call": "projects.locations.networkMonitoringProviders.create", "args": {"parent": "projects/tenkacloud-local/locations/global", "networkMonitoringProviderId": "external"}, "body": {"providerType": "EXTERNAL"}, "save": {"op1": "name", "r1": "response.name"}, "expect": {"done": true, "response.state": "ACTIVATING", "response.errors#count": 1}},
+  {"call": "projects.locations.global.operations.get", "args": {"name": "${op1}"}, "expect": {"done": true}},
+  {"call": "projects.locations.networkMonitoringProviders.create", "args": {"parent": "projects/tenkacloud-local/locations/global", "networkMonitoringProviderId": "second"}, "body": {"providerType": "EXTERNAL"}, "error": "RESOURCE_EXHAUSTED", "status": 429},
+  {"call": "projects.locations.networkMonitoringProviders.get", "args": {"name": "${r1}"}, "expect": {"name": "projects/tenkacloud-local/locations/global/networkMonitoringProviders/external", "providerType": "EXTERNAL"}},
+  {"call": "projects.locations.networkMonitoringProviders.list", "args": {"parent": "projects/tenkacloud-local/locations/global"}, "expect": {"networkMonitoringProviders#count": 1}},
+  {"call": "projects.locations.networkMonitoringProviders.monitoringPoints.list", "args": {"parent": "${r1}"}, "expect": {"monitoringPoints#count": 0}},
+  {"call": "projects.locations.networkMonitoringProviders.monitoringPoints.get", "args": {"name": "projects/tenkacloud-local/locations/global/networkMonitoringProviders/external/monitoringPoints/none"}, "error": "NOT_FOUND", "status": 404, "only": true},
+  {"call": "projects.locations.networkMonitoringProviders.networkPaths.list", "args": {"parent": "${r1}"}, "expect": {"networkPaths#count": 0}},
+  {"call": "projects.locations.networkMonitoringProviders.networkPaths.get", "args": {"name": "projects/tenkacloud-local/locations/global/networkMonitoringProviders/external/networkPaths/none"}, "error": "NOT_FOUND", "status": 404, "only": true},
+  {"call": "projects.locations.networkMonitoringProviders.webPaths.list", "args": {"parent": "${r1}"}, "expect": {"webPaths#count": 0}},
+  {"call": "projects.locations.networkMonitoringProviders.webPaths.get", "args": {"name": "projects/tenkacloud-local/locations/global/networkMonitoringProviders/external/webPaths/none"}, "error": "NOT_FOUND", "status": 404, "only": true},
+  {"call": "projects.locations.networkMonitoringProviders.generateProviderAccessToken", "args": {"name": "projects/tenkacloud-local/locations/global/networkMonitoringProviders/external"}, "error": "UNIMPLEMENTED", "status": 501},
+  {"call": "projects.locations.networkMonitoringProviders.monitoringPoints.downloadServerConnectConfig", "args": {"parent": "projects/tenkacloud-local/locations/global/networkMonitoringProviders/external"}, "error": "UNIMPLEMENTED", "status": 501},
+  {"call": "projects.locations.networkMonitoringProviders.list", "args": {"parent": "projects/other-project/locations/global"}, "error": "PERMISSION_DENIED", "status": 403}
  ],
  "isolation": [
-  {"call": "projects.locations.global.connectivityTests.list", "args": {"parent": "projects/tenkacloud-local/locations/global"}, "expect": {"resources#count": 0}}
+  {"call": "projects.locations.global.connectivityTests.list", "args": {"parent": "projects/tenkacloud-local/locations/global"}, "expect": {"resources#count": 0}},
+  {"call": "projects.locations.networkMonitoringProviders.list", "args": {"parent": "projects/tenkacloud-local/locations/global"}, "expect": {"networkMonitoringProviders#count": 0}}
  ],
  "after_restart": [
-  {"call": "projects.locations.global.connectivityTests.get", "args": {"name": "${r0}"}, "expect": {"description": "Web reachability"}}
+  {"call": "projects.locations.global.connectivityTests.get", "args": {"name": "${r0}"}, "expect": {"description": "Web reachability"}},
+  {"call": "projects.locations.networkMonitoringProviders.get", "args": {"name": "${r1}"}, "expect": {"state": "ACTIVATING"}}
  ],
  "cleanup": [
   {"call": "projects.locations.global.connectivityTests.delete", "args": {"name": "${r0}"}},
-  {"call": "projects.locations.global.connectivityTests.list", "args": {"parent": "projects/tenkacloud-local/locations/global"}, "expect": {"resources#count": 0}}
+  {"call": "projects.locations.global.connectivityTests.list", "args": {"parent": "projects/tenkacloud-local/locations/global"}, "expect": {"resources#count": 0}},
+  {"call": "projects.locations.networkMonitoringProviders.delete", "args": {"name": "${r1}"}},
+  {"call": "projects.locations.networkMonitoringProviders.list", "args": {"parent": "projects/tenkacloud-local/locations/global"}, "expect": {"networkMonitoringProviders#count": 0}},
+  {"call": "projects.locations.networkMonitoringProviders.monitoringPoints.list", "args": {"parent": "${r1}"}, "error": "NOT_FOUND", "status": 404}
  ]
 }

@@ -38,6 +38,7 @@ type CollectionDescriptor struct {
 	Limit      int                         `json:"limit"`
 	Mutable    []string                    `json:"mutable,omitempty"`
 	Zonal      bool                        `json:"zonal,omitempty"`
+	Global     bool                        `json:"global,omitempty"`
 	Permission string                      `json:"permission"`
 	Methods    map[string]MethodDescriptor `json:"methods"`
 	Fields     []FieldDescriptor           `json:"fields,omitempty"`
@@ -74,7 +75,7 @@ func (e *Engine) Describe() []Descriptor {
 		}
 		sort.Strings(d.Methods)
 		for _, c := range b.api.Collections {
-			cd := CollectionDescriptor{ID: c.ID, Schema: c.Schema, Parent: c.Parent, Implicit: c.Implicit, IDParam: c.IDParam, IDField: c.IDField, FullName: c.FullName, ShortName: c.ShortName, Limit: c.Limit, Mutable: c.Mutable, Zonal: c.Zonal, Permission: c.Permission, Methods: map[string]MethodDescriptor{}}
+			cd := CollectionDescriptor{ID: c.ID, Schema: c.Schema, Parent: c.Parent, Implicit: c.Implicit, IDParam: c.IDParam, IDField: c.IDField, FullName: c.FullName, ShortName: c.ShortName, Limit: c.Limit, Mutable: c.Mutable, Zonal: c.Zonal, Global: c.Global, Permission: c.Permission, Methods: map[string]MethodDescriptor{}}
 			if cd.Limit == 0 {
 				cd.Limit = defaultLimit
 			}
