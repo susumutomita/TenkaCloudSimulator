@@ -85,9 +85,9 @@ async function startSimulator(account: string) {
   throw new Error('Simulator did not start');
 }
 
-async function settled(operator: Identity, stackId: string) {
+async function settled(describe: () => Promise<any>) {
   for (const deadline = Date.now() + 240_000; Date.now() < deadline; await Bun.sleep(500)) {
-    const [stack] = (await operator.cfn.send(new DescribeStacksCommand({ StackName: stackId }))).Stacks;
+    const stack = await describe();
     if (!stack.StackStatus.endsWith('_IN_PROGRESS')) return stack;
   }
   throw new Error('The stack did not settle.');
@@ -120,19 +120,23 @@ async function remediate(participant: Identity, prefix: string, outputs: Record<
 /** Deletes the stack, and the history of its bucket only when the stack made all of it. */
 async function tearDown(operator: Identity, team: Team, stackId: string, bucket: string, created: any[]) {
   await host!.destroy(team, stackId);
-  let stack = await settled(operator, stackId);
+  let stack = await settled(() => host!.deletion(team, stackId));
   if (stack.StackStatus === 'DELETE_FAILED') {
     const history = ownedHistory(created, await operator.s3.send(new ListObjectVersionsCommand({ Bucket: bucket })));
     if (history.unowned.length) return { status: stack.StackStatus, unowned: history.unowned };
     for (const entry of history.owned) await operator.s3.send(new DeleteObjectCommand({ Bucket: bucket, ...entry }));
     await host!.destroy(team, stackId);
-    stack = await settled(operator, stackId);
+    stack = await settled(() => host!.deletion(team, stackId));
   }
   return { status: stack.StackStatus, reason: stack.StackStatusReason, unowned: [] };
 }
 
 async function leftovers(operator: Identity) {
-  const names = async (path: string, pattern: RegExp, init?: any) => [...(await (await operator.fetch(path, init)).text()).matchAll(pattern)].map(match => match[1]);
+  const names = async (path: string, pattern: RegExp, init?: any) => {
+    const response = await operator.fetch(path, init);
+    assert(response.ok, `Listing what is left failed with ${response.status}`);
+    return [...(await response.text()).matchAll(pattern)].map(match => match[1]);
+  };
   return {
     buckets: (await operator.s3.send(new ListBucketsCommand({}))).Buckets?.length ?? 0,
     functions: (await operator.lambda.send(new ListFunctionsCommand({}))).Functions.length,
@@ -197,7 +201,7 @@ try {
   }
   const stackIds = [first, await host.deploy(teams[1], body, settings)];
   const stacks = await Promise.all(teams.map(async (team, index) => {
-    const stack = await settled(operator(team), stackIds[index]);
+    const stack = await settled(async () => (await operator(team).cfn.send(new DescribeStacksCommand({ StackName: stackIds[index] }))).Stacks[0]);
     assert.equal(stack.StackStatus, 'CREATE_COMPLETE', stack.StackStatusReason);
     await host!.deployed(team, stackIds[index], stack.Outputs);
     const outputs: Record<string, string> = Object.fromEntries(stack.Outputs.map((output: any) => [output.OutputKey, output.OutputValue]));
@@ -256,7 +260,8 @@ try {
     const [api] = stacks[0].outputs.ApiInvokeUrl.match(/(?<=\/\/)[a-z0-9]+/)!;
     const site = Object.fromEntries(await Promise.all(['/wp-json/', '/wp-json/wp/v2/posts'].map(async path =>
       [path, (await operator(teams[0]).fetch(`/_simulator/providers/aws/_execute-api/ap-northeast-1/${api}/prod${path}`)).status])));
-    if (id === 'uptime-and-legit-traffic' && site['/wp-json/'] === 404 && site['/wp-json/wp/v2/posts'] === 200)
+    // Only a grader that ran says anything about the path that it asked for.
+    if (!errors.length && id === 'uptime-and-legit-traffic' && site['/wp-json/'] === 404 && site['/wp-json/wp/v2/posts'] === 200)
       report.missing(stage, 'the trailing slash of a request path in pathParameters of a {proxy+} route', { site, errors, seconds });
     else report.fail(stage, `not ready: ${JSON.stringify({ ready, site, errors, seconds })}`);
   }

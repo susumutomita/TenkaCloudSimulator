@@ -19,7 +19,7 @@ export interface Team {
 export async function openHost(platform: string, problemId: string, metadata: any, send: (account: string, region: string, command: any) => Promise<any>) {
   const load = (path: string) => import(join(platform, 'infrastructure/lib/problem-deploy', path));
   const { createStackForDeployment, parseCfnParameters } = await load('handlers/cfn-deploy-handler/create-stack.ts');
-  const { deleteStackForDeployment } = await load('handlers/cfn-deploy-handler/delete-stack.ts');
+  const { deleteStackForDeployment, describeDeleteStackForPoll } = await load('handlers/cfn-deploy-handler/delete-stack.ts');
   const { submitFlag } = await load('handlers/participant-handler/submit-flag.ts');
   const { buildStackPrefix } = await load('handlers/deploy-handler/naming.ts');
   const { createAggregateResolvers } = await load('control-data/aggregate-resolvers.ts');
@@ -65,6 +65,7 @@ export async function openHost(platform: string, problemId: string, metadata: an
     cfnClient: ({ region, credentials }: any) => ({ send: (command: any) => send(credentials.AccessKeyId.slice(5), region, command) }),
     stsIdentityClient: ({ credentials }: any) => sts(credentials.AccessKeyId.slice(5)),
   };
+  type Status = { StackStatus: string; StackStatusReason?: string };
   const target = (team: Team) => ({
     jobId: team.jobId, tenantId, region, awsAccountId: team.account,
     competitorRoleArn: `arn:aws:iam::${team.account}:role/LocalRoutingRole`, externalIdParameterName: '/local/external-id',
@@ -99,6 +100,10 @@ export async function openHost(platform: string, problemId: string, metadata: an
     },
     async destroy(team: Team, stackId: string) {
       await deleteStackForDeployment({ detail: { ...target(team), stackName: stackId } }, clients);
+    },
+    /** What the platform's poll sees. A stack that is gone is DELETE_COMPLETE to it. */
+    async deletion(team: Team, stackId: string): Promise<Status> {
+      return (await describeDeleteStackForPoll({ detail: { ...target(team), stackName: stackId } }, clients)).Stacks[0];
     },
     destroyed: (team: Team) => deployments.markDeleted(team.jobId, now()),
     close: () => db.close(),

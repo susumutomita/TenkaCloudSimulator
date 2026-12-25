@@ -64,7 +64,9 @@ stack cleanup. Flags/tokens are never printed.
 platform's own code: the catalog import, the stack deployment and teardown of its
 deployment handlers, and the multi-flag scoring with its SQL repositories, here on
 SQLite in memory. The same checkouts, tools and variables as above apply;
-`SIMULATOR_BINARY` names another executable than `dist/tenkacloud-simulator`.
+`SIMULATOR_BINARY` names another executable than `dist/tenkacloud-simulator`, and
+with `WP_LIFECYCLE_TRACE=1` stderr also shows the stack trace of an error that ended
+the run.
 
 ```sh
 "$BUN" test/platform/wp-lifecycle.ts

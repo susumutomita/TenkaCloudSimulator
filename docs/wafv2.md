@@ -68,8 +68,10 @@ present LockToken and removes the ACL also after UpdateWebACL changed its rules.
 This follows the published resource schema, in which `Name`, `Id` and `Scope`
 identify the ACL and the delete handler calls GetWebACL and DeleteWebACL. An ACL
 that somebody deleted and created again under the same name has another ID, and
-DeleteStack leaves it. DeleteStack fails and changes nothing while the ACL is
-associated with a stage outside the stack.
+DeleteStack leaves it. DeleteStack fails while the ACL is associated with a stage
+outside the stack, and then removes no native resource. The functions of custom
+resources have had their `Delete` by then: such a stack stays in `DELETE_FAILED`,
+and the next DeleteStack goes on from there.
 
 Moving or recreating a binding transfers ownership even if the stage eventually
 uses the same ACL. DeleteStack refuses to remove that replacement. An operator
