@@ -33,7 +33,9 @@ const { SSMClient, PutParameterCommand, DescribeParametersCommand } = await modu
 const { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, ListObjectVersionsCommand, ListBucketsCommand } = await module('@aws-sdk/client-s3');
 const { LambdaClient, InvokeCommand, GetFunctionConfigurationCommand, ListFunctionsCommand } = await module('@aws-sdk/client-lambda');
 const { WAFV2Client, GetWebACLCommand, UpdateWebACLCommand, ListWebACLsCommand } = await module('@aws-sdk/client-wafv2');
-const { parse } = await module('yaml');
+const yaml = await module('yaml');
+// A warning would quote the line of the original.
+const parse = (text: string) => yaml.parse(text, { logLevel: 'error' });
 
 const metadataText = readFileSync(join(challenges, 'challenges', PROBLEM, 'metadata.json'), 'utf8');
 const metadata = JSON.parse(metadataText);

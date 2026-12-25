@@ -30,8 +30,8 @@ import (
 //go:embed compile_library.py
 var compileLibrary string
 
-// maxCompiledBytes bounds what the compiling interpreter may print. The present
-// list of modules needs about a quarter of it.
+// maxCompiledBytes bounds what the compiling interpreter may print. For the
+// present list that is 3.7 MB, the bytecode of 100 modules in base64.
 const maxCompiledBytes = 8 << 20
 
 var compiledModule = regexp.MustCompile(`^([a-z0-9_]+/)*__pycache__/[A-Za-z0-9_]+\.cpython-312\.pyc$`)

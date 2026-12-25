@@ -58,15 +58,16 @@ def handler(event, context):
     SourceFileLoader.source_to_code = refuse
     import sqlite3, urllib.request, http.server
     cached = urllib.request.__cached__
-    refused = []
+    before, refused = open(cached, 'rb').read(), []
     for mode in ['wb', 'ab', 'r+b']:
         try:
-            open(cached, mode)
+            with open(cached, mode) as file:
+                file.write(b'x')
         except OSError:
             refused.append(mode)
-    return {'cached': cached, 'refused': refused, 'quote': urllib.request.quote('a b')}
+    return {'cached': cached, 'refused': refused, 'same': open(cached, 'rb').read() == before, 'quote': urllib.request.quote('a b')}
 `)})
-	if want := `{"cached": "/python/lib/python3.12/urllib/__pycache__/request.cpython-312.pyc", "refused": ["wb", "ab", "r+b"], "quote": "a%20b"}`; err != nil || string(result.Payload) != want {
+	if want := `{"cached": "/python/lib/python3.12/urllib/__pycache__/request.cpython-312.pyc", "refused": ["wb", "ab", "r+b"], "same": true, "quote": "a%20b"}`; err != nil || string(result.Payload) != want {
 		t.Fatalf("%s %v", result.Payload, err)
 	}
 	// A module outside the list still comes from its source.
