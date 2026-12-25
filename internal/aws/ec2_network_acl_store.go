@@ -11,6 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 const (
@@ -233,7 +235,11 @@ func (s *StackStore) createNativeNetworkACL(ctx context.Context, region string, 
 	if err := validateDetachedNativeACLForWrite(ctx, tx, r); err != nil {
 		return result, err
 	}
-	return nativeNetworkACLCreateResult{r, ec2NetworkACLRecord(r)}, tx.Commit()
+	ipv6, err := catalog.EC2VPCHasIPv6(tx, region, r.VPCID)
+	if err != nil {
+		return result, err
+	}
+	return nativeNetworkACLCreateResult{r, ec2NetworkACLRecord(r, ipv6)}, tx.Commit()
 }
 
 func listNativeNetworkACLIDs(ctx context.Context, tx *sql.Tx, region string) ([]string, error) {

@@ -29293,7 +29293,7 @@
         "ExactReadProjection",
         "VerifiedSelectedConsole"
       ],
-      "limits": "Symbolic metadata configuration only. Does not model actual 20-per-direction count, full SDK/HTTP/XML/SQL or IAM parsing, real 64-bit wrap, raw CIDR/port validation or snapshot isolation, concurrency between browser pre-read and write, React lease scheduling, rollback of a committed write when UI confirmation fails, ACL creation/deletion/association, or packet behavior. No Go/JavaScript refinement proof.",
+      "limits": "Symbolic metadata configuration only. Does not model actual 20-per-direction count, full SDK/HTTP/XML/SQL or IAM parsing, real 64-bit wrap, raw CIDR/port validation, IPv6 rules and their terminal rule 32768, ICMP types and codes, protocols other than -1, 6 and 17, or snapshot isolation, concurrency between browser pre-read and write, React lease scheduling, rollback of a committed write when UI confirmation fails, ACL creation/deletion/association, or packet behavior. No Go/JavaScript refinement proof.",
       "source_scope": [
         "internal/aws/ec2_network.go",
         "internal/aws/ec2_network_acl.go",

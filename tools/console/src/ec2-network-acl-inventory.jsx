@@ -17,10 +17,11 @@ import Table from '@cloudscape-design/components/table';
 import Tabs from '@cloudscape-design/components/tabs';
 import {useLocale} from './i18n.jsx';
 import {changeNetworkACLRule,createVpcNetworkACL,deleteVpcNetworkACL,loadNetworkACLInventory,loadNetworkACLVpcs,
-  networkACLFailure,networkACLInventoryOperations,networkACLRuleActionsAvailable,subnetACLAssociationAvailable,normalizeNetworkACLRule,validNetworkACLID,validNetworkACLName,validNetworkACLVpcID} from './ec2-network-acls.mjs';
+  networkACLFailure,networkACLInventoryOperations,networkACLRuleActionsAvailable,networkACLRuleNumbers,subnetACLAssociationAvailable,normalizeNetworkACLRule,validNetworkACLID,validNetworkACLName,validNetworkACLVpcID} from './ec2-network-acls.mjs';
 
 const noSaving=()=>{};
 const pageSize=20;
+const protocolNames={1:'ICMP (1)',6:'TCP (6)',17:'UDP (17)',58:'ICMPv6 (58)'};
 const idCell=value=><span className="resource-identifier">{value||'—'}</span>;
 
 // Details are a projection of one validated ACL record. No VPC subnet list or
@@ -30,15 +31,16 @@ export function NetworkACLDetails({acl,onOpenSubnet,onRuleChange}) {
   const ruleTable=(egress,label)=>{
     const rules=acl.entries.filter(rule=>rule.egress===egress).sort((a,b)=>a.number-b.number);
     return <Table variant="embedded" items={rules} header={onRuleChange&&<Header variant="h3" actions={
-      <Button disabled={rules.length>=21} onClick={()=>onRuleChange('create',{egress})}>{t('Add rule','ルールを追加')}</Button>
+      <Button disabled={rules.filter(rule=>rule.number<32767).length>=20} onClick={()=>onRuleChange('create',{egress})}>{t('Add rule','ルールを追加')}</Button>
     }>{label}</Header>} trackBy="number" ariaLabels={{tableLabel:label}}
       columnDefinitions={[
         {id:'number',header:t('Rule number','ルール番号'),cell:row=>row.number},
-        {id:'protocol',header:t('Protocol','プロトコル'),cell:row=>row.protocol==='-1'?t('All (-1)','すべて (-1)'):row.protocol==='6'?'TCP (6)':'UDP (17)'},
-        {id:'ports',header:t('Port range','ポート範囲'),cell:row=>row.ports?(row.ports.from===row.ports.to?row.ports.from:row.ports.from+'–'+row.ports.to):'—'},
+        {id:'protocol',header:t('Protocol','プロトコル'),cell:row=>row.protocol==='-1'?t('All (-1)','すべて (-1)'):protocolNames[row.protocol]??row.protocol},
+        {id:'ports',header:t('Port range, or ICMP type and code','ポート範囲、または ICMP のタイプとコード'),
+          cell:row=>row.icmp?row.icmp.type+' / '+row.icmp.code:row.ports?(row.ports.from===row.ports.to?row.ports.from:row.ports.from+'–'+row.ports.to):'—'},
         {id:'cidr',header:egress?t('Destination','送信先'):t('Source','送信元'),cell:row=>idCell(row.cidr)},
         {id:'action',header:t('Allow / Deny','許可 / 拒否'),cell:row=>row.action==='deny'?t('Deny','拒否'):t('Allow','許可')},
-        ...(onRuleChange?[{id:'manage',header:t('Actions','操作'),cell:row=>row.number===32767
+        ...(onRuleChange?[{id:'manage',header:t('Actions','操作'),cell:row=>row.number>=32767
           ? t('Fixed','固定') : <SpaceBetween direction="horizontal" size="xs">
           <Button ariaLabel={t('Edit rule ','ルールを編集 ')+row.number} onClick={()=>onRuleChange('replace',row)}>{t('Edit','編集')}</Button>
           <Button ariaLabel={t('Delete rule ','ルールを削除 ')+row.number} onClick={()=>onRuleChange('delete',row)}>{t('Delete','削除')}</Button>
@@ -291,7 +293,16 @@ function NetworkACLRuleFields({dialog,edit,disabled,duplicate}) {
     <Box>{direction} {rule.number} / {idCell(dialog.acl.id)}</Box>
     <Box>{t('Delete this saved rule configuration?','この保存済みルール設定を削除しますか？')}</Box>
   </>;
-  const protocols=[{label:t('All (-1)','すべて (-1)'),value:'-1'},{label:'TCP (6)',value:'6'},{label:'UDP (17)',value:'17'}];
+  const protocols=[{label:t('All (-1)','すべて (-1)'),value:'-1'},...Object.entries(protocolNames).map(([value,label])=>({label,value}))];
+  if (!protocols.some(item=>item.value===rule.protocol)) protocols.push({label:rule.protocol,value:rule.protocol});
+  const numbers=networkACLRuleNumbers(rule.protocol,rule.cidr);
+  // A field of another protocol or address family must not stay in the rule.
+  const change=next=>{
+    const wanted=networkACLRuleNumbers(next.protocol,next.cidr);
+    for (const key of ['protocol','cidr']) edit(key,next[key]);
+    edit('ports',wanted==='ports'?rule.ports??{from:'',to:''}:undefined);
+    edit('icmp',wanted==='icmp'?rule.icmp??{type:'',code:''}:undefined);
+  };
   const actions=[{label:t('Allow','許可'),value:'allow'},{label:t('Deny','拒否'),value:'deny'}];
   return <>
     <Box>{direction} / {idCell(dialog.acl.id)}</Box>
@@ -299,19 +310,19 @@ function NetworkACLRuleFields({dialog,edit,disabled,duplicate}) {
       errorText={duplicate?t('This direction already has this rule number.','この方向には同じ番号のルールがあります。'):undefined}><Input inputMode="numeric" value={String(rule.number)}
       readOnly={dialog.action==='replace'} disabled={disabled} onChange={({detail})=>edit('number',detail.value)}/></FormField>
     <FormField label={t('Protocol','プロトコル')}><Select options={protocols} selectedOption={protocols.find(item=>item.value===rule.protocol)}
-      disabled={disabled} onChange={({detail})=>{
-        const protocol=detail.selectedOption.value;
-        edit('protocol',protocol);edit('ports',protocol==='-1'?undefined:rule.ports??{from:'',to:''});
-      }}/></FormField>
-    {rule.protocol!=='-1'&&<>
+      disabled={disabled} onChange={({detail})=>change({...rule,protocol:detail.selectedOption.value})}/></FormField>
+    {numbers==='icmp'&&[['type',t('ICMP type','ICMP タイプ')],['code',t('ICMP code','ICMP コード')]].map(([key,label])=>
+      <FormField key={key} label={label} constraintText={t('-1–255. -1 is all.','-1〜255。-1 はすべてです。')}><Input value={String(rule.icmp?.[key]??'')}
+        disabled={disabled} onChange={({detail})=>edit('icmp',{...rule.icmp,[key]:detail.value})}/></FormField>)}
+    {numbers==='ports'&&<>
       <FormField label={t('From port','開始ポート')} constraintText="0–65535"><Input inputMode="numeric" value={String(rule.ports?.from??'')}
         disabled={disabled} onChange={({detail})=>edit('ports',{...rule.ports,from:detail.value})}/></FormField>
       <FormField label={t('To port','終了ポート')} constraintText="0–65535"><Input inputMode="numeric" value={String(rule.ports?.to??'')}
         disabled={disabled} onChange={({detail})=>edit('ports',{...rule.ports,to:detail.value})}/></FormField>
     </>}
-    <FormField label={rule.egress?t('Destination IPv4 CIDR','送信先 IPv4 CIDR'):t('Source IPv4 CIDR','送信元 IPv4 CIDR')}
-      constraintText={t('Example: 192.0.2.0/24','例: 192.0.2.0/24')}>
-      <Input value={rule.cidr} disabled={disabled} onChange={({detail})=>edit('cidr',detail.value)}/></FormField>
+    <FormField label={rule.egress?t('Destination CIDR','送信先 CIDR'):t('Source CIDR','送信元 CIDR')}
+      constraintText={t('Examples: 192.0.2.0/24, 2001:db8::/32','例: 192.0.2.0/24、2001:db8::/32')}>
+      <Input value={rule.cidr} disabled={disabled} onChange={({detail})=>change({...rule,cidr:detail.value})}/></FormField>
     <FormField label={t('Allow / Deny','許可 / 拒否')}><Select options={actions} selectedOption={actions.find(item=>item.value===rule.action)}
       disabled={disabled} onChange={({detail})=>edit('action',detail.selectedOption.value)}/></FormField>
   </>;

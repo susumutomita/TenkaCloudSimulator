@@ -50,9 +50,9 @@ VPC `OperationNotPermitted`.
 A VPC has one `/56` block. It comes from the documentation prefix `2001:db8::/32`,
 so that it can never be mistaken for a public address; AWS gives a block of its own
 pool. A subnet has one block of `/44` to `/64` in steps of 4 inside the block of the
-VPC. A [network interface](ec2-vpc-interfaces.md) can have addresses of it. IPv6 routes to
-gateways, IPv6 rules of security groups and network ACLs and IPv6 addresses of instances
-do not exist.
+VPC. A [network interface](ec2-vpc-interfaces.md) can have addresses of it. [Security group rules](ec2-vpc-security-group-rules.md)
+and [network ACL rules](ec2-detached-network-acls.md) can name IPv6 blocks. IPv6 routes to
+gateways and IPv6 addresses of instances do not exist.
 
 An unknown association answers `InvalidVpcCidrBlockAssociationID.NotFound` or
 `InvalidSubnetCidrBlockAssociationID.NotFound`. The EC2 list of error codes names no

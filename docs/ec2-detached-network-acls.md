@@ -1,10 +1,10 @@
-# EC2: IPv4 network ACLs and native subnet associations
+# EC2: network ACLs and native subnet associations
 
 Issue [#605](https://github.com/susumutomita/TenkaCloudSimulator/issues/605)
-tracks the broader VPC workflow. The simulator stores custom IPv4 ACLs,
+tracks the broader VPC workflow. The simulator stores custom ACLs with IPv4 and IPv6 rules,
 bounded rule configuration, per-VPC defaults for newly created native VPCs,
 and a single saved association per eligible native subnet. These are
-**saved configuration only**; no packet filtering, IPv6, Terraform workflow
+**saved configuration only**; no packet filtering, Terraform workflow
 or CloudFormation ACL lifecycle is implemented.
 
 In the signed-in **VPC → Resource details → Network ACLs** pane, select a
@@ -15,7 +15,7 @@ cannot be confirmed, refresh before retrying. For a CloudFormation VPC the
 pane makes no ACL query or mutation. Instance-scoped handoffs have no controls.
 To edit rules, open **VPC → Network ACLs**, select the same ACL ID and
 choose **Inbound rules** or **Outbound rules**. Add, edit or delete one rule at
-a time. Rule 32767 is fixed. The editor verifies the current VPC and ACL,
+a time. Rules 32767 and 32768 are fixed. The editor verifies the current VPC and ACL,
 sends the corresponding native operation, and checks the saved rule in
 `DescribeNetworkAcls`. If verification fails, refresh before trying again.
 Both the VPC details pane and the rule editor restrict writes to detached
@@ -29,7 +29,7 @@ Both the SDK and Console use authenticated EC2 Query/XML, version `2016-11-15`.
 | [DescribeNetworkAcls](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeNetworkAcls.html) | All supported native ACLs, up to 50 explicit ACL IDs or one exact `vpc-id` filter with up to 50 VPC IDs (also accepted with ACL IDs), or one `association.subnet-id` filter with one exact subnet ID. Other filters and pagination return an error. |
 | [DeleteNetworkAcl](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DeleteNetworkAcl.html) | `NetworkAclId`. Deletes only the requested detached ACL and its saved rules. Missing IDs return an error. Delete ACLs before deleting their VPC. |
 | [CreateTags](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateTags.html), [DeleteTags](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DeleteTags.html) | The tags of custom ACLs, attached or not, by the [rules of the other EC2 resources](ec2-read-discovery.md#native-vpc-tag-editing). The default ACL of a VPC keeps no tags and returns `UnsupportedOperation`. |
-| [CreateNetworkAclEntry](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateNetworkAclEntry.html) | `NetworkAclId`, `RuleNumber`, `Egress`, `Protocol`, `RuleAction`, `CidrBlock`, plus `PortRange.From` and `PortRange.To` for TCP/UDP. Adds one numbered rule. Duplicate numbers in that direction return `NetworkAclEntryAlreadyExists`. |
+| [CreateNetworkAclEntry](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateNetworkAclEntry.html) | `NetworkAclId`, `RuleNumber`, `Egress`, `Protocol`, `RuleAction`, and `CidrBlock` or `Ipv6CidrBlock`, plus `PortRange.From` and `PortRange.To` for TCP/UDP or `Icmp.Type` and `Icmp.Code` for ICMP. Adds one numbered rule. Duplicate numbers in that direction return `NetworkAclEntryAlreadyExists`. |
 | [ReplaceNetworkAclEntry](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_ReplaceNetworkAclEntry.html) | Same arguments as create. Replaces only that existing direction and rule number. An identical normalized replacement leaves the saved generation unchanged. |
 | [DeleteNetworkAclEntry](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DeleteNetworkAclEntry.html) | `NetworkAclId`, `RuleNumber`, `Egress`. Removes only that existing rule. Replace and delete return `InvalidNetworkAclEntry.NotFound` if it does not exist. |
 
@@ -43,7 +43,7 @@ enrolled and cannot use this association workflow.
 
 In **VPC → Subnets**, open that subnet and open **Actions → Edit network
 ACL association** in the Network ACL pane. Choose a different ACL from the
-same VPC, review its saved IPv4 rules, and save. To switch back, choose the
+same VPC, review its saved rules, and save. To switch back, choose the
 default ACL. The Console checks the exact current association before sending
 one request and matches the new receipt against a fresh API read. If
 confirmation fails, refresh instead of replaying or assuming a rollback.
@@ -61,7 +61,8 @@ must allow `ec2:ReplaceNetworkAclAssociation`. `DescribeNetworkAcls` with
 `association.subnet-id` reads the whole matching ACL and reports its saved
 links as `associationSet/item` entries with ACL, subnet and association IDs.
 The VPC default is marked `default=true` with one immutable allow rule
-and terminal deny in each IPv4 direction. A custom ACL with a subnet is
+and terminal deny in each direction, and with one more of each (`101` and `32768`)
+for IPv6 while the VPC has an [IPv6 block](ec2-vpc-addresses.md#ipv6-blocks). A custom ACL with a subnet is
 read-only for deletion and rule changes. This operation does not change
 subnet CIDR, neighbors, routes, or actual network traffic.
 
@@ -70,14 +71,18 @@ subnet CIDR, neighbors, routes, or actual network traffic.
 - Use `Egress=false` for inbound and `Egress=true` for outbound. Both directions
   have their own rule numbers from 1 to 32766 and a fixed limit of 20 editable
   rules. Adding a 21st returns `NetworkAclEntryLimitExceeded`.
-- `RuleAction` is `allow` or `deny`. IPv4 `CidrBlock` is saved in canonical form.
-  Protocols are `6` (TCP), `17` (UDP) and `-1` (all). TCP/UDP require both
-  ordered ports in 0–65535. All-protocol rules take no port range. Rule and
-  port numbers are unpadded decimals. IPv6, ICMP, other protocols,
+- `RuleAction` is `allow` or `deny`. A rule has either an IPv4 `CidrBlock` or an
+  `Ipv6CidrBlock`, saved in canonical form; the VPC needs no IPv6 block for it.
+- `Protocol` is `-1` (all) or a number from 0 to 255. TCP (`6`) and UDP (`17`)
+  require both ordered ports in 0–65535. ICMP (`1`), and ICMPv6 (`58`) with an IPv6
+  block, require `Icmp.Type` and `Icmp.Code` from -1 to 255, where `-1` means all.
+  EC2 ignores ports and ICMP types of other protocols; the simulator refuses
+  them with `UnsupportedOperation`. Numbers are unpadded decimals.
   `DryRun=true` and unrecognized parameters are rejected, not ignored.
 - `DescribeNetworkAcls` returns inbound and outbound in separate ascending
   sequences in `entrySet`, including the immutable terminal IPv4 deny at
-  `32767` in each as with a custom ACL. TCP/UDP use `portRange/from` and
+  `32767` in each, and the IPv6 one at `32768` while the VPC has an IPv6 block.
+  ICMP uses `icmpTypeCode/type` and `icmpTypeCode/code`. TCP/UDP use `portRange/from` and
   `portRange/to`. Detached custom rows are `default=false`, association-free and
   `simulatorNetworkAclMode=detached-config-only`. Attached custom rows are
   `attached-config-only` and the stored VPC default is `default-config-only`.

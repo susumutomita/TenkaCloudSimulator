@@ -400,11 +400,17 @@ func nativeACLProjectionFromSnapshot(ctx context.Context, tx *sql.Tx, region, vp
 	return d, out, nil
 }
 
-func nativeDefaultNetworkACLEntries() []ec2NetworkACLEntry {
-	in := ec2NetworkACLEntry{Rule: 100, Protocol: "-1", Action: "allow", CIDR: "0.0.0.0/0"}
-	out := in
-	out.Egress = true
-	return networkACLRecordEntries(&nativeNetworkACLRuleState{Entries: []ec2NetworkACLEntry{in, out}})
+// nativeDefaultNetworkACLEntries is a default ACL, which allows all traffic. A VPC
+// with an IPv6 block has rule 101 for it.
+func nativeDefaultNetworkACLEntries(ipv6 bool) []ec2NetworkACLEntry {
+	var open nativeNetworkACLRuleState
+	for _, egress := range []bool{false, true} {
+		open.Entries = append(open.Entries, ec2NetworkACLEntry{Rule: 100, Protocol: "-1", Action: "allow", Egress: egress, CIDR: "0.0.0.0/0"})
+		if ipv6 {
+			open.Entries = append(open.Entries, ec2NetworkACLEntry{Rule: 101, Protocol: "-1", Action: "allow", Egress: egress, IPv6CIDR: "::/0"})
+		}
+	}
+	return networkACLRecordEntries(&open, ipv6)
 }
 
 // Deleting an attached custom ACL or editing an attached/default rule set

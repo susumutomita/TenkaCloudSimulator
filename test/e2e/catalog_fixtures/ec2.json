@@ -130,7 +130,10 @@
   {"op": "update_security_group_rule_descriptions_ingress", "args": {"GroupId": "${wide_group}", "SecurityGroupRuleDescriptions": [{"SecurityGroupRuleId": "${open_rule}", "Description": "ping"}]}},
   {"client": "ec2", "op": "describe_security_groups", "args": {"GroupIds": ["${wide_group}"]}, "expect": {"SecurityGroups[0].IpPermissions#count": 2, "SecurityGroups[0].IpPermissions[0].IpProtocol": "icmp", "SecurityGroups[0].IpPermissions[1].UserIdGroupPairs[0].GroupId": "${wide_group}", "SecurityGroups[0].IpPermissions[1].Ipv6Ranges[0].CidrIpv6": "::/0"}},
   {"op": "get_managed_prefix_list_associations", "args": {"PrefixListId": "${offices}"}, "expect": {"PrefixListAssociations#count": 1, "PrefixListAssociations[0].ResourceId": "${wide_group}"}},
-  {"op": "delete_managed_prefix_list", "args": {"PrefixListId": "${offices}"}, "error": "DependencyViolation", "status": 400}
+  {"op": "delete_managed_prefix_list", "args": {"PrefixListId": "${offices}"}, "error": "DependencyViolation", "status": 400},
+  {"client": "ec2", "op": "create_network_acl", "args": {"VpcId": "${wide}"}, "save": {"wide_acl": "NetworkAcl.NetworkAclId"}, "expect": {"NetworkAcl.Entries#count": 4, "NetworkAcl.Entries[1].RuleNumber": 32768, "NetworkAcl.Entries[1].Ipv6CidrBlock": "::/0"}},
+  {"client": "ec2", "op": "create_network_acl_entry", "args": {"NetworkAclId": "${wide_acl}", "RuleNumber": 10, "Egress": false, "Protocol": "58", "RuleAction": "allow", "Ipv6CidrBlock": "2001:db8::/32", "IcmpTypeCode": {"Type": 128, "Code": -1}}},
+  {"client": "ec2", "op": "create_network_acl_entry", "args": {"NetworkAclId": "${wide_acl}", "RuleNumber": 20, "Egress": false, "Protocol": "1", "RuleAction": "allow", "CidrBlock": "0.0.0.0/0"}, "error": "MissingParameter", "status": 400}
  ],
  "isolation": [
   {"op": "describe_security_group_rules", "args": {}, "expect": {"SecurityGroupRules#count": 0}},
@@ -143,6 +146,7 @@
   {"op": "describe_vpc_endpoints", "args": {"VpcEndpointIds": ["vpce-00000000000000000"]}, "error": "InvalidVpcEndpointId.NotFound", "status": 400}
  ],
  "after_restart": [
+  {"client": "ec2", "op": "describe_network_acls", "args": {"NetworkAclIds": ["${wide_acl}"]}, "expect": {"NetworkAcls[0].Entries#count": 5, "NetworkAcls[0].Entries[0].Ipv6CidrBlock": "2001:db8::/32", "NetworkAcls[0].Entries[0].IcmpTypeCode.Type": 128}},
   {"op": "describe_security_group_rules", "args": {"SecurityGroupRuleIds": ["${open_rule}"]}, "expect": {"SecurityGroupRules[0].CidrIpv4": "10.0.0.0/8", "SecurityGroupRules[0].Description": "ping", "SecurityGroupRules[0].Tags[0].Value": "a"}},
   {"op": "describe_addresses", "args": {"PublicIps": ["${eip_address}"]}, "expect": {"Addresses[0].NetworkInterfaceId": "${eni}", "Addresses[0].PrivateIpAddress": "10.40.1.40", "Addresses[0].Tags[0].Value": "a"}},
   {"op": "describe_network_interface_attribute", "args": {"NetworkInterfaceId": "${eni}", "Attribute": "sourceDestCheck"}, "expect": {"SourceDestCheck.Value": false}},
@@ -158,6 +162,7 @@
   {"op": "search_transit_gateway_routes", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "Filters": [{"Name": "state", "Values": ["blackhole"]}]}, "expect": {"Routes#count": 1}}
  ],
  "cleanup": [
+  {"client": "ec2", "op": "delete_network_acl", "args": {"NetworkAclId": "${wide_acl}"}},
   {"op": "revoke_security_group_ingress", "args": {"GroupId": "${wide_group}", "SecurityGroupRuleIds": ["${open_rule}"]}, "expect": {"RevokedSecurityGroupRules[0].FromPort": 8}},
   {"op": "revoke_security_group_ingress", "args": {"GroupId": "${wide_group}", "SecurityGroupRuleIds": ["${open_rule}"]}, "error": "InvalidSecurityGroupRuleId.NotFound", "status": 400},
   {"op": "revoke_security_group_ingress", "args": {"GroupId": "${wide_group}", "IpPermissions": [{"IpProtocol": "tcp", "FromPort": 443, "ToPort": 443, "Ipv6Ranges": [{"CidrIpv6": "::/0"}], "PrefixListIds": [{"PrefixListId": "${offices}"}], "UserIdGroupPairs": [{"GroupId": "${wide_group}"}]}]}, "expect": {"RevokedSecurityGroupRules#count": 3}},
