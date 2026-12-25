@@ -55,7 +55,7 @@ func TestEC2AddressesBelongToTheirInterface(t *testing.T) {
 	has := func(address, networkInterface string) {
 		t.Helper()
 		out := ok("DescribeNetworkInterfaces", "Filter.1.Name", "association.public-ip", "Filter.1.Value.1", address)
-		if strings.Contains(out, networkInterface) != (networkInterface != "") || networkInterface == "" && strings.Contains(out, "<networkInterfaceId>") {
+		if strings.Contains(out, "<networkInterfaceId>") != (networkInterface != "") || !strings.Contains(out, networkInterface) {
 			t.Fatal(address, networkInterface, out)
 		}
 	}

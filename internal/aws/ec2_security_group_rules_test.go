@@ -68,9 +68,10 @@ func TestEC2SecurityGroupRulesNameTheirSources(t *testing.T) {
 		return answer
 	}
 
-	ok(in, append(rule(db, "6", "5432", "5432", "Groups.1.GroupId", web, "Groups.1.Description", "from web", "IpRanges.1.CidrIp", "0.0.0.0/0", "Ipv6Ranges.1.CidrIpv6", "2001:DB8::/32"),
-		"TagSpecification.1.ResourceType", "security-group-rule", "TagSpecification.1.Tag.1.Key", "team", "TagSpecification.1.Tag.1.Value", "a")...)
-	rules(3, "Filter.2.Name", "tag:team", "Filter.2.Value.1", "a")
+	id := ec2Element(t, ok(in, append(rule(db, "6", "5432", "5432", "Groups.1.GroupId", web, "Groups.1.Description", "from web"),
+		"TagSpecification.1.ResourceType", "security-group-rule", "TagSpecification.1.Tag.1.Key", "team", "TagSpecification.1.Tag.1.Value", "a")...), "securityGroupRuleId")
+	ok(in, rule(db, "tcp", "5432", "5432", "IpRanges.1.CidrIp", "0.0.0.0/0", "Ipv6Ranges.1.CidrIpv6", "2001:DB8::/32")...)
+	rules(1, "Filter.2.Name", "tag:team", "Filter.2.Value.1", "a")
 	ok(in, rule(db, "icmpv6", "", "", "Groups.1.GroupId", db)...)
 	ok(out, rule(db, "-1", "1", "2", "PrefixListIds.1.PrefixListId", list)...)
 	answer := ok("DescribeSecurityGroups", "GroupId.1", db)
@@ -100,7 +101,6 @@ func TestEC2SecurityGroupRulesNameTheirSources(t *testing.T) {
 		t.Fatal(got)
 	}
 
-	id := ec2Element(t, rules(3, "Filter.2.Name", "tag-key", "Filter.2.Value.1", "team"), "securityGroupRuleId") // the one that names web
 	change := func(pairs ...string) []string {
 		return append([]string{"GroupId", db, "SecurityGroupRule.1.SecurityGroupRuleId", id, "SecurityGroupRule.1.SecurityGroupRule.IpProtocol", "tcp",
 			"SecurityGroupRule.1.SecurityGroupRule.FromPort", "5432", "SecurityGroupRule.1.SecurityGroupRule.ToPort", "5432"}, pairs...)
