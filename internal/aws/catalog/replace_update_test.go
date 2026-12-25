@@ -76,7 +76,7 @@ func TestReplacingUpdates(t *testing.T) {
 	bot, alias := "/bots/"+b.bot+"/", "/bots/"+b.bot+"/botaliases/"+b.alias+"/"
 	lexMust(t, lex.lex("PUT", bot, map[string]any{"botName": "Flowers", "roleArn": role, "dataPrivacy": map[string]any{"childDirected": false}, "idleSessionTTLInSeconds": 300,
 		"description": "first", "errorLogSettings": map[string]any{"enabled": true}}), 202)
-	lexMust(t, lex.lex("PUT", alias, map[string]any{"botAliasName": "live", "description": "first", "botVersion": "1", "sentimentAnalysisSettings": map[string]any{"detectSentiment": true},
+	lexMust(t, lex.lex("PUT", alias, map[string]any{"botAliasName": "live", "description": "first", "botVersion": "1", "sentimentAnalysisSettings": map[string]any{"detectSentiment": false},
 		"botAliasLocaleSettings": map[string]any{"en_US": map[string]any{"enabled": true}}}), 202)
 
 	path := func(h *harness, scope, write, path string) func(map[string]any) reply {
@@ -107,8 +107,8 @@ func TestReplacingUpdates(t *testing.T) {
 			return costs.json1("ce", "UpdateCostCategoryDefinition", input)
 		}, "CostCategory", 5, map[string]any{"EffectiveStart": time.Now().UTC().Format("2006-01") + "-01T00:00:00Z"}},
 		{guardrails, "bedrock", "guardrail", "description", path(guardrails, "bedrock", "PUT", "/guardrails/"+str(guardrail.body["guardrailId"])), "", 10, nil},
-		{lex, "lexv2-models", "bot", "description", path(lex, "lex", "PUT", bot), "", 7, map[string]any{"botType": "Bot"}},
-		{lex, "lexv2-models", "botAlias", "description", path(lex, "lex", "PUT", alias), "", 5, nil},
+		{lex, "lexv2-models", "bot", "description", path(lex, "lexv2-models", "PUT", bot), "", 7, map[string]any{"botType": "Bot"}},
+		{lex, "lexv2-models", "botAlias", "description", path(lex, "lexv2-models", "PUT", alias), "", 5, nil},
 	} {
 		read := func() map[string]any {
 			got := c.call(nil)
