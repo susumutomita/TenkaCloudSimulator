@@ -60,6 +60,7 @@ SPECIAL = {
     'storagegateway_nfs': 'the tools and the library of libnfs',
     'transfer_sftp': 'the paramiko package',
     'wafv2_original_http': 'the folder of another repository in CHALLENGE_ROOT',
+    'wickr_networks': NEWER,
 }
 # Without these a script leaves its console or its SDK out.
 OPTIONS = {'gcp_error_reporting': ['--browser'], 'support_console': ['--sdk']}
