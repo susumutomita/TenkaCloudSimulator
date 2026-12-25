@@ -1,0 +1,905 @@
+{
+ "namespace": "Microsoft.Resources",
+ "client": "deployments",
+ "steps": [
+  {
+   "call": "deployments.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "deployment_name": "main",
+    "parameters": {
+     "properties": {
+      "mode": "Incremental",
+      "template": {
+       "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+       "contentVersion": "1.0.0.0",
+       "resources": []
+      }
+     }
+    }
+   },
+   "expect": {
+    "properties.provisioning_state": "Succeeded"
+   }
+  },
+  {
+   "call": "deployments.begin_validate",
+   "args": {
+    "resource_group_name": "${rg}",
+    "deployment_name": "main",
+    "parameters": {
+     "properties": {
+      "mode": "Incremental",
+      "template": {
+       "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+       "contentVersion": "1.0.0.0",
+       "parameters": {
+        "vnetName": {
+         "type": "string"
+        },
+        "subnetCount": {
+         "type": "int",
+         "defaultValue": 2,
+         "maxValue": 4
+        },
+        "withIdentity": {
+         "type": "bool",
+         "defaultValue": false
+        },
+        "note": {
+         "type": "securestring",
+         "defaultValue": "unused"
+        }
+       },
+       "variables": {
+        "nsg": "[concat(parameters('vnetName'), '-nsg')]"
+       },
+       "resources": [
+        {
+         "type": "Microsoft.Network/virtualNetworks/subnets",
+         "apiVersion": "2026-03-01",
+         "name": "[format('{0}/subnet{1}', parameters('vnetName'), copyIndex())]",
+         "copy": {
+          "name": "subnets",
+          "count": "[parameters('subnetCount')]"
+         },
+         "dependsOn": [
+          "[resourceId('Microsoft.Network/virtualNetworks', parameters('vnetName'))]",
+          "[variables('nsg')]"
+         ],
+         "properties": {
+          "addressPrefix": "[cidrSubnet('10.20.0.0/16', 24, copyIndex())]",
+          "networkSecurityGroup": {
+           "id": "[resourceId('Microsoft.Network/networkSecurityGroups', variables('nsg'))]"
+          }
+         }
+        },
+        {
+         "type": "Microsoft.Network/virtualNetworks",
+         "apiVersion": "2026-03-01",
+         "name": "[parameters('vnetName')]",
+         "location": "[resourceGroup().location]",
+         "properties": {
+          "addressSpace": {
+           "addressPrefixes": [
+            "10.20.0.0/16"
+           ]
+          }
+         }
+        },
+        {
+         "type": "Microsoft.Network/networkSecurityGroups",
+         "apiVersion": "2026-03-01",
+         "name": "[variables('nsg')]",
+         "location": "[resourceGroup().location]",
+         "tags": {
+          "purpose": "template"
+         },
+         "properties": {
+          "securityRules": [
+           {
+            "name": "deny-all",
+            "properties": {
+             "priority": 200,
+             "direction": "Inbound",
+             "access": "Deny",
+             "protocol": "*",
+             "sourceAddressPrefix": "*",
+             "sourcePortRange": "*",
+             "destinationAddressPrefix": "*",
+             "destinationPortRange": "*"
+            }
+           }
+          ]
+         }
+        },
+        {
+         "condition": "[parameters('withIdentity')]",
+         "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+         "apiVersion": "2024-11-30",
+         "name": "[concat(parameters('vnetName'), '-identity')]",
+         "location": "eastus"
+        }
+       ],
+       "outputs": {
+        "addressSpace": {
+         "type": "string",
+         "value": "[reference(parameters('vnetName')).addressSpace.addressPrefixes[0]]"
+        }
+       }
+      },
+      "parameters": {
+       "vnetName": {
+        "value": "arm-vnet"
+       }
+      }
+     }
+    }
+   },
+   "expect": {
+    "properties.provisioning_state": "Succeeded"
+   }
+  },
+  {
+   "call": "deployments.begin_what_if",
+   "args": {
+    "resource_group_name": "${rg}",
+    "deployment_name": "main",
+    "parameters": {
+     "properties": {
+      "mode": "Incremental",
+      "template": {
+       "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+       "contentVersion": "1.0.0.0",
+       "parameters": {
+        "vnetName": {
+         "type": "string"
+        },
+        "subnetCount": {
+         "type": "int",
+         "defaultValue": 2,
+         "maxValue": 4
+        },
+        "withIdentity": {
+         "type": "bool",
+         "defaultValue": false
+        },
+        "note": {
+         "type": "securestring",
+         "defaultValue": "unused"
+        }
+       },
+       "variables": {
+        "nsg": "[concat(parameters('vnetName'), '-nsg')]"
+       },
+       "resources": [
+        {
+         "type": "Microsoft.Network/virtualNetworks/subnets",
+         "apiVersion": "2026-03-01",
+         "name": "[format('{0}/subnet{1}', parameters('vnetName'), copyIndex())]",
+         "copy": {
+          "name": "subnets",
+          "count": "[parameters('subnetCount')]"
+         },
+         "dependsOn": [
+          "[resourceId('Microsoft.Network/virtualNetworks', parameters('vnetName'))]",
+          "[variables('nsg')]"
+         ],
+         "properties": {
+          "addressPrefix": "[cidrSubnet('10.20.0.0/16', 24, copyIndex())]",
+          "networkSecurityGroup": {
+           "id": "[resourceId('Microsoft.Network/networkSecurityGroups', variables('nsg'))]"
+          }
+         }
+        },
+        {
+         "type": "Microsoft.Network/virtualNetworks",
+         "apiVersion": "2026-03-01",
+         "name": "[parameters('vnetName')]",
+         "location": "[resourceGroup().location]",
+         "properties": {
+          "addressSpace": {
+           "addressPrefixes": [
+            "10.20.0.0/16"
+           ]
+          }
+         }
+        },
+        {
+         "type": "Microsoft.Network/networkSecurityGroups",
+         "apiVersion": "2026-03-01",
+         "name": "[variables('nsg')]",
+         "location": "[resourceGroup().location]",
+         "tags": {
+          "purpose": "template"
+         },
+         "properties": {
+          "securityRules": [
+           {
+            "name": "deny-all",
+            "properties": {
+             "priority": 200,
+             "direction": "Inbound",
+             "access": "Deny",
+             "protocol": "*",
+             "sourceAddressPrefix": "*",
+             "sourcePortRange": "*",
+             "destinationAddressPrefix": "*",
+             "destinationPortRange": "*"
+            }
+           }
+          ]
+         }
+        },
+        {
+         "condition": "[parameters('withIdentity')]",
+         "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+         "apiVersion": "2024-11-30",
+         "name": "[concat(parameters('vnetName'), '-identity')]",
+         "location": "eastus"
+        }
+       ],
+       "outputs": {
+        "addressSpace": {
+         "type": "string",
+         "value": "[reference(parameters('vnetName')).addressSpace.addressPrefixes[0]]"
+        }
+       }
+      },
+      "parameters": {
+       "vnetName": {
+        "value": "arm-vnet"
+       }
+      }
+     }
+    }
+   },
+   "expect": {
+    "status": "Succeeded",
+    "properties.changes[0].change_type": "Create"
+   }
+  },
+  {
+   "client": "network",
+   "call": "virtual_networks.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_name": "arm-vnet"
+   },
+   "error": "ResourceNotFound",
+   "status": 404
+  },
+  {
+   "call": "deployments.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "deployment_name": "main",
+    "parameters": {
+     "properties": {
+      "mode": "Incremental",
+      "template": {
+       "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+       "contentVersion": "1.0.0.0",
+       "parameters": {
+        "vnetName": {
+         "type": "string"
+        },
+        "subnetCount": {
+         "type": "int",
+         "defaultValue": 2,
+         "maxValue": 4
+        },
+        "withIdentity": {
+         "type": "bool",
+         "defaultValue": false
+        },
+        "note": {
+         "type": "securestring",
+         "defaultValue": "unused"
+        }
+       },
+       "variables": {
+        "nsg": "[concat(parameters('vnetName'), '-nsg')]"
+       },
+       "resources": [
+        {
+         "type": "Microsoft.Network/virtualNetworks/subnets",
+         "apiVersion": "2026-03-01",
+         "name": "[format('{0}/subnet{1}', parameters('vnetName'), copyIndex())]",
+         "copy": {
+          "name": "subnets",
+          "count": "[parameters('subnetCount')]"
+         },
+         "dependsOn": [
+          "[resourceId('Microsoft.Network/virtualNetworks', parameters('vnetName'))]",
+          "[variables('nsg')]"
+         ],
+         "properties": {
+          "addressPrefix": "[cidrSubnet('10.20.0.0/16', 24, copyIndex())]",
+          "networkSecurityGroup": {
+           "id": "[resourceId('Microsoft.Network/networkSecurityGroups', variables('nsg'))]"
+          }
+         }
+        },
+        {
+         "type": "Microsoft.Network/virtualNetworks",
+         "apiVersion": "2026-03-01",
+         "name": "[parameters('vnetName')]",
+         "location": "[resourceGroup().location]",
+         "properties": {
+          "addressSpace": {
+           "addressPrefixes": [
+            "10.20.0.0/16"
+           ]
+          }
+         }
+        },
+        {
+         "type": "Microsoft.Network/networkSecurityGroups",
+         "apiVersion": "2026-03-01",
+         "name": "[variables('nsg')]",
+         "location": "[resourceGroup().location]",
+         "tags": {
+          "purpose": "template"
+         },
+         "properties": {
+          "securityRules": [
+           {
+            "name": "deny-all",
+            "properties": {
+             "priority": 200,
+             "direction": "Inbound",
+             "access": "Deny",
+             "protocol": "*",
+             "sourceAddressPrefix": "*",
+             "sourcePortRange": "*",
+             "destinationAddressPrefix": "*",
+             "destinationPortRange": "*"
+            }
+           }
+          ]
+         }
+        },
+        {
+         "condition": "[parameters('withIdentity')]",
+         "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+         "apiVersion": "2024-11-30",
+         "name": "[concat(parameters('vnetName'), '-identity')]",
+         "location": "eastus"
+        }
+       ],
+       "outputs": {
+        "addressSpace": {
+         "type": "string",
+         "value": "[reference(parameters('vnetName')).addressSpace.addressPrefixes[0]]"
+        }
+       }
+      },
+      "parameters": {
+       "vnetName": {
+        "value": "arm-vnet"
+       }
+      }
+     }
+    }
+   },
+   "expect": {
+    "properties.provisioning_state": "Succeeded",
+    "properties.outputs.addressSpace.value": "10.20.0.0/16",
+    "properties.parameters.note.type": "SecureString"
+   },
+   "save": {
+    "hash": "properties.template_hash"
+   }
+  },
+  {
+   "client": "network",
+   "call": "subnets.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_name": "arm-vnet",
+    "subnet_name": "subnet1"
+   },
+   "expect": {
+    "address_prefix": "10.20.1.0/24"
+   }
+  },
+  {
+   "call": "deployments.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "deployment_name": "main"
+   },
+   "expect": {
+    "properties.template_hash": "${hash}",
+    "properties.mode": "Incremental"
+   }
+  },
+  {
+   "call": "deployments.check_existence",
+   "args": {
+    "resource_group_name": "${rg}",
+    "deployment_name": "main"
+   },
+   "expect": {
+    "#value": true
+   }
+  },
+  {
+   "call": "deployments.check_existence",
+   "args": {
+    "resource_group_name": "${rg}",
+    "deployment_name": "absent"
+   },
+   "expect": {
+    "#value": false
+   }
+  },
+  {
+   "call": "deployments.list_by_resource_group",
+   "args": {
+    "resource_group_name": "${rg}",
+    "top": 1,
+    "filter": "provisioningState eq 'Succeeded'"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "deployments.export_template",
+   "args": {
+    "resource_group_name": "${rg}",
+    "deployment_name": "main"
+   },
+   "expect": {
+    "template.contentVersion": "1.0.0.0"
+   }
+  },
+  {
+   "call": "deployments.calculate_template_hash",
+   "args": {
+    "template": {
+     "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+     "contentVersion": "1.0.0.0",
+     "parameters": {
+      "vnetName": {
+       "type": "string"
+      },
+      "subnetCount": {
+       "type": "int",
+       "defaultValue": 2,
+       "maxValue": 4
+      },
+      "withIdentity": {
+       "type": "bool",
+       "defaultValue": false
+      },
+      "note": {
+       "type": "securestring",
+       "defaultValue": "unused"
+      }
+     },
+     "variables": {
+      "nsg": "[concat(parameters('vnetName'), '-nsg')]"
+     },
+     "resources": [
+      {
+       "type": "Microsoft.Network/virtualNetworks/subnets",
+       "apiVersion": "2026-03-01",
+       "name": "[format('{0}/subnet{1}', parameters('vnetName'), copyIndex())]",
+       "copy": {
+        "name": "subnets",
+        "count": "[parameters('subnetCount')]"
+       },
+       "dependsOn": [
+        "[resourceId('Microsoft.Network/virtualNetworks', parameters('vnetName'))]",
+        "[variables('nsg')]"
+       ],
+       "properties": {
+        "addressPrefix": "[cidrSubnet('10.20.0.0/16', 24, copyIndex())]",
+        "networkSecurityGroup": {
+         "id": "[resourceId('Microsoft.Network/networkSecurityGroups', variables('nsg'))]"
+        }
+       }
+      },
+      {
+       "type": "Microsoft.Network/virtualNetworks",
+       "apiVersion": "2026-03-01",
+       "name": "[parameters('vnetName')]",
+       "location": "[resourceGroup().location]",
+       "properties": {
+        "addressSpace": {
+         "addressPrefixes": [
+          "10.20.0.0/16"
+         ]
+        }
+       }
+      },
+      {
+       "type": "Microsoft.Network/networkSecurityGroups",
+       "apiVersion": "2026-03-01",
+       "name": "[variables('nsg')]",
+       "location": "[resourceGroup().location]",
+       "tags": {
+        "purpose": "template"
+       },
+       "properties": {
+        "securityRules": [
+         {
+          "name": "deny-all",
+          "properties": {
+           "priority": 200,
+           "direction": "Inbound",
+           "access": "Deny",
+           "protocol": "*",
+           "sourceAddressPrefix": "*",
+           "sourcePortRange": "*",
+           "destinationAddressPrefix": "*",
+           "destinationPortRange": "*"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "condition": "[parameters('withIdentity')]",
+       "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+       "apiVersion": "2024-11-30",
+       "name": "[concat(parameters('vnetName'), '-identity')]",
+       "location": "eastus"
+      }
+     ],
+     "outputs": {
+      "addressSpace": {
+       "type": "string",
+       "value": "[reference(parameters('vnetName')).addressSpace.addressPrefixes[0]]"
+      }
+     }
+    }
+   },
+   "expect": {
+    "template_hash": "${hash}"
+   }
+  },
+  {
+   "call": "deployment_operations.list",
+   "args": {
+    "resource_group_name": "${rg}",
+    "deployment_name": "main"
+   },
+   "save": {
+    "operation": "[0].operation_id"
+   },
+   "expect": {
+    "#count": 5,
+    "[0].properties.target_resource.resource_type": "Microsoft.Network/virtualNetworks"
+   }
+  },
+  {
+   "call": "deployment_operations.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "deployment_name": "main",
+    "operation_id": "${operation}"
+   },
+   "expect": {
+    "properties.provisioning_state": "Succeeded"
+   }
+  },
+  {
+   "call": "deployments.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "deployment_name": "broken",
+    "parameters": {
+     "properties": {
+      "mode": "Incremental",
+      "template": {
+       "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+       "contentVersion": "1.0.0.0",
+       "resources": [
+        {
+         "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+         "apiVersion": "2024-11-30",
+         "name": "before-failure",
+         "location": "eastus"
+        },
+        {
+         "type": "Microsoft.Network/virtualNetworks/subnets",
+         "apiVersion": "2026-03-01",
+         "name": "missing-vnet/subnet",
+         "dependsOn": [
+          "before-failure"
+         ],
+         "properties": {
+          "addressPrefix": "10.0.0.0/24"
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   "error": "DeploymentFailed"
+  },
+  {
+   "call": "deployments.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "deployment_name": "broken"
+   },
+   "expect": {
+    "properties.provisioning_state": "Failed",
+    "properties.error.details[0].code": "ParentResourceNotFound"
+   }
+  },
+  {
+   "client": "msi",
+   "call": "user_assigned_identities.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "resource_name": "before-failure"
+   },
+   "expect": {
+    "name": "before-failure"
+   }
+  },
+  {
+   "call": "deployments.begin_validate",
+   "args": {
+    "resource_group_name": "${rg}",
+    "deployment_name": "unknown",
+    "parameters": {
+     "properties": {
+      "mode": "Incremental",
+      "template": {
+       "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+       "contentVersion": "1.0.0.0",
+       "resources": [
+        {
+         "type": "Microsoft.Resources/deploymentScripts",
+         "apiVersion": "2023-08-01",
+         "name": "script",
+         "location": "eastus"
+        }
+       ]
+      }
+     }
+    }
+   },
+   "error": "InvalidTemplateDeployment",
+   "status": 400
+  },
+  {
+   "call": "deployments.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "deployment_name": "complete",
+    "parameters": {
+     "properties": {
+      "mode": "Complete",
+      "template": {
+       "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+       "contentVersion": "1.0.0.0",
+       "parameters": {
+        "vnetName": {
+         "type": "string"
+        },
+        "subnetCount": {
+         "type": "int",
+         "defaultValue": 2,
+         "maxValue": 4
+        },
+        "withIdentity": {
+         "type": "bool",
+         "defaultValue": false
+        },
+        "note": {
+         "type": "securestring",
+         "defaultValue": "unused"
+        }
+       },
+       "variables": {
+        "nsg": "[concat(parameters('vnetName'), '-nsg')]"
+       },
+       "resources": [
+        {
+         "type": "Microsoft.Network/virtualNetworks/subnets",
+         "apiVersion": "2026-03-01",
+         "name": "[format('{0}/subnet{1}', parameters('vnetName'), copyIndex())]",
+         "copy": {
+          "name": "subnets",
+          "count": "[parameters('subnetCount')]"
+         },
+         "dependsOn": [
+          "[resourceId('Microsoft.Network/virtualNetworks', parameters('vnetName'))]",
+          "[variables('nsg')]"
+         ],
+         "properties": {
+          "addressPrefix": "[cidrSubnet('10.20.0.0/16', 24, copyIndex())]",
+          "networkSecurityGroup": {
+           "id": "[resourceId('Microsoft.Network/networkSecurityGroups', variables('nsg'))]"
+          }
+         }
+        },
+        {
+         "type": "Microsoft.Network/virtualNetworks",
+         "apiVersion": "2026-03-01",
+         "name": "[parameters('vnetName')]",
+         "location": "[resourceGroup().location]",
+         "properties": {
+          "addressSpace": {
+           "addressPrefixes": [
+            "10.20.0.0/16"
+           ]
+          }
+         }
+        },
+        {
+         "type": "Microsoft.Network/networkSecurityGroups",
+         "apiVersion": "2026-03-01",
+         "name": "[variables('nsg')]",
+         "location": "[resourceGroup().location]",
+         "tags": {
+          "purpose": "template"
+         },
+         "properties": {
+          "securityRules": [
+           {
+            "name": "deny-all",
+            "properties": {
+             "priority": 200,
+             "direction": "Inbound",
+             "access": "Deny",
+             "protocol": "*",
+             "sourceAddressPrefix": "*",
+             "sourcePortRange": "*",
+             "destinationAddressPrefix": "*",
+             "destinationPortRange": "*"
+            }
+           }
+          ]
+         }
+        },
+        {
+         "condition": "[parameters('withIdentity')]",
+         "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+         "apiVersion": "2024-11-30",
+         "name": "[concat(parameters('vnetName'), '-identity')]",
+         "location": "eastus"
+        }
+       ],
+       "outputs": {
+        "addressSpace": {
+         "type": "string",
+         "value": "[reference(parameters('vnetName')).addressSpace.addressPrefixes[0]]"
+        }
+       }
+      }
+     }
+    }
+   },
+   "error": "InvalidRequestContent",
+   "status": 400
+  },
+  {
+   "call": "deployments.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "deployment_name": "complete"
+   },
+   "error": "DeploymentNotFound",
+   "status": 404
+  }
+ ],
+ "probe": {
+  "call": "deployments.get",
+  "args": {
+   "resource_group_name": "${rg}",
+   "deployment_name": "main"
+  }
+ },
+ "probeVersion": "2015-01-01",
+ "unbound": {
+  "call": "deployments.cancel",
+  "args": {
+   "resource_group_name": "${rg}",
+   "deployment_name": "main"
+  }
+ },
+ "isolation": [
+  {
+   "client": "resources",
+   "call": "resource_groups.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "parameters": {
+     "location": "eastus"
+    }
+   }
+  },
+  {
+   "call": "deployments.list_by_resource_group",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 0
+   }
+  },
+  {
+   "client": "resources",
+   "call": "resource_groups.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}"
+   }
+  }
+ ],
+ "after_restart": [
+  {
+   "call": "deployments.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "deployment_name": "main"
+   },
+   "expect": {
+    "properties.outputs.addressSpace.value": "10.20.0.0/16"
+   }
+  },
+  {
+   "client": "network",
+   "call": "subnets.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_name": "arm-vnet",
+    "subnet_name": "subnet0"
+   },
+   "expect": {
+    "address_prefix": "10.20.0.0/24"
+   }
+  }
+ ],
+ "cleanup": [
+  {
+   "call": "deployments.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "deployment_name": "main"
+   }
+  },
+  {
+   "call": "deployments.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "deployment_name": "main"
+   },
+   "error": "DeploymentNotFound",
+   "status": 404
+  },
+  {
+   "client": "network",
+   "call": "virtual_networks.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_name": "arm-vnet"
+   }
+  },
+  {
+   "client": "network",
+   "call": "network_security_groups.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "network_security_group_name": "arm-vnet-nsg"
+   }
+  },
+  {
+   "client": "msi",
+   "call": "user_assigned_identities.delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "resource_name": "before-failure"
+   }
+  }
+ ]
+}

@@ -21,6 +21,7 @@ type row struct {
 	Parent     string
 	Type       string
 	Document   map[string]any
+	Size       int // of the stored document
 	Seq        int64
 	Generation int64
 }
@@ -50,6 +51,11 @@ CREATE TABLE IF NOT EXISTS azure_arm_references(
  target TEXT NOT NULL REFERENCES azure_arm_resources(key) DEFERRABLE INITIALLY DEFERRED,
  path TEXT NOT NULL, in_use TEXT NOT NULL, PRIMARY KEY(source, path, target));
 CREATE INDEX IF NOT EXISTS azure_arm_references_target ON azure_arm_references(target);
+CREATE TABLE IF NOT EXISTS azure_arm_records(
+ kind TEXT NOT NULL, key TEXT NOT NULL, scope TEXT NOT NULL, document TEXT NOT NULL, seq INTEGER NOT NULL,
+ history TEXT NOT NULL, PRIMARY KEY(kind, key));
+CREATE INDEX IF NOT EXISTS azure_arm_records_scope ON azure_arm_records(kind, scope, seq);
+CREATE INDEX IF NOT EXISTS azure_arm_records_history ON azure_arm_records(history, seq);
 CREATE TABLE IF NOT EXISTS azure_arm_sequence(id INTEGER PRIMARY KEY CHECK(id = 1), next INTEGER NOT NULL);
 INSERT OR IGNORE INTO azure_arm_sequence VALUES(1, 1);`); err != nil {
 		return nil, err
@@ -89,7 +95,7 @@ func scanRow(s scanner) (row, error) {
 	if err := decoder.Decode(&r.Document); err != nil || r.Document == nil {
 		return row{}, errors.New("azure ARM resource document is corrupt; preserved for explicit repair")
 	}
-	r.Document = numbers(r.Document).(map[string]any)
+	r.Document, r.Size = numbers(r.Document).(map[string]any), len(document)
 	return r, nil
 }
 
@@ -176,7 +182,8 @@ func exactlyOne(result sql.Result, err error) error {
 
 func storedBytes(tx *sql.Tx) (int64, error) {
 	var total sql.NullInt64
-	err := tx.QueryRow("SELECT sum(length(document)) FROM azure_arm_resources").Scan(&total)
+	err := tx.QueryRow(`SELECT sum(bytes) FROM (SELECT sum(length(document)) AS bytes FROM azure_arm_resources
+ UNION ALL SELECT sum(length(document)) FROM azure_arm_records WHERE history='')`).Scan(&total)
 	return total.Int64, err
 }
 

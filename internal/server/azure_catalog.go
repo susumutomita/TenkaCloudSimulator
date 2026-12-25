@@ -70,7 +70,7 @@ func azureCatalogCapabilities(engine *arm.Engine) map[string]any {
 		for _, t := range d.Types {
 			types = append(types, map[string]any{"type": t.Type, "title": t.Title})
 		}
-		summaries = append(summaries, map[string]any{"namespace": d.Namespace, "apiVersion": d.APIVersion, "title": d.Title, "issues": d.Issues,
+		summaries = append(summaries, map[string]any{"namespace": d.Namespace, "model": d.Model, "apiVersion": d.APIVersion, "title": d.Title, "issues": d.Issues,
 			"operations": len(d.Operations), "officialOperations": d.Official, "types": types})
 	}
 	return map[string]any{"providers": summaries, "descriptors": azureCatalogDescriptorsPath, "subscription": AzureSubscription, "tenant": AzureTenant, "locations": azureLocations,
@@ -78,7 +78,7 @@ func azureCatalogCapabilities(engine *arm.Engine) map[string]any {
 		"authorization": "Local configured Azure owner only (--cloud-storage-owner); not Azure RBAC or Entra ID",
 		"operations":    "long-running operations complete synchronously with provisioningState Succeeded; lists page with absolute nextLink URLs",
 		"state":         "configuration metadata in provider-owned SQLite; no workload, data plane, network, secret or real Azure call",
-		"requestBytes":  256 << 10, "documentBytes": 64 << 10, "storedBytes": 32 << 20, "resources": 10000,
+		"requestBytes":  256 << 10, "templateBytes": 1 << 20, "documentBytes": 64 << 10, "storedBytes": 32 << 20, "resources": 10000,
 		"unsupported": "official operations of each reviewed api-version not listed in the descriptors return HTTP 501 NotImplemented; unsupported members are refused with InvalidRequestContent",
 		"model":       "documentation-free subsets of github.com/Azure/azure-rest-api-specs (MIT) at the pinned commit in each provider source"}
 }

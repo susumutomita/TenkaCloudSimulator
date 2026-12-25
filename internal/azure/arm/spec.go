@@ -24,6 +24,29 @@ type Binding struct {
 	Query []string
 }
 
+// Handler serves one official operation that is not the life cycle of a stored
+// resource type, such as an action or a collection of records.
+type Handler struct {
+	Operation string
+	// Action is the RBAC-style action name shown in errors.
+	Action string
+	// Query lists the official optional query parameters it honours.
+	Query []string
+	// MaxBody replaces the usual request size limit. A body with its own limit
+	// carries user programs, so it may also hold more JSON nodes.
+	MaxBody int
+	Serve   func(*request) (int, any, error)
+}
+
+// Protocol serves an address that ARM's documented protocol for long-running
+// operations uses but the specification does not list as an operation.
+type Protocol struct {
+	Path string
+	// Like names the bound operation whose parameters and action it shares.
+	Like  string
+	Serve func(*request) (int, any, error)
+}
+
 // Ref declares that a request field names another catalog resource by ARM ID.
 // Paths use dots; "[]" crosses arrays and "{}" selects map keys, for example
 // "properties.networkSecurityGroup.id" or "identity.userAssignedIdentities.{}".
@@ -58,6 +81,8 @@ type ResourceType struct {
 	Title string
 	// NamePattern is the documented Azure naming rule of the resource name.
 	NamePattern *regexp.Regexp
+	// NameRule checks what NamePattern cannot express.
+	NameRule func(name string) error
 	// GlobalName refuses a second resource of this type with the same name
 	// anywhere in the environment, as DNS-scoped Azure names are.
 	GlobalName bool
@@ -86,9 +111,32 @@ type ResourceType struct {
 type Provider struct {
 	Namespace  string
 	APIVersion string
-	Title      string
-	Issues     []int
-	Types      []*ResourceType
-	Bindings   []Binding
-	Bounds     []string
+	// Model names the embedded subset when a namespace has more than one,
+	// because its products follow different api-versions; default Namespace.
+	Model    string
+	Title    string
+	Issues   []int
+	Types    []*ResourceType
+	Bindings []Binding
+	Handlers []Handler
+	Protocol []Protocol
+	Bounds   []string
+}
+
+func (p *Provider) model() string {
+	if p.Model != "" {
+		return p.Model
+	}
+	return p.Namespace
+}
+
+// admits applies the documented naming rules to a new resource.
+func (t *ResourceType) admits(name string) error {
+	if t.NamePattern != nil && !t.NamePattern.MatchString(name) {
+		return fail(400, "InvalidResourceName", "Resource name '%s' is invalid. It must match %s.", name, t.NamePattern.String())
+	}
+	if t.NameRule != nil {
+		return t.NameRule(name)
+	}
+	return nil
 }

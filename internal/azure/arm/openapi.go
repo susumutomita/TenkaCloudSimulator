@@ -13,12 +13,12 @@ func (e *Engine) Reference() map[string]func() any {
 	files := map[string]func() any{"index.json": func() any {
 		index := []map[string]any{}
 		for _, d := range e.Describe() {
-			index = append(index, map[string]any{"model": d.Namespace, "title": d.Title + " (" + d.Namespace + " " + d.APIVersion + ")", "operations": len(d.Operations), "official": d.Official})
+			index = append(index, map[string]any{"model": d.Model, "title": d.Title + " (" + d.Namespace + " " + d.APIVersion + ")", "operations": len(d.Operations), "official": d.Official})
 		}
 		return index
 	}}
 	for _, p := range e.order {
-		files[p.spec.Namespace+".json"] = func() any { return e.openAPI(p) }
+		files[p.spec.model()+".json"] = func() any { return e.openAPI(p) }
 	}
 	return files
 }
@@ -91,7 +91,7 @@ func (e *Engine) openAPI(p *boundProvider) map[string]any {
 			entry["description"] = "Long-running in Azure; the simulator completes it synchronously with provisioningState Succeeded."
 		}
 		if b.body != nil {
-			entry["requestBody"] = map[string]any{"required": true, "content": map[string]any{"application/json": map[string]any{"schema": e.schema(p.model, b.body.Schema, schemas)}}}
+			entry["requestBody"] = map[string]any{"required": b.body.Required, "content": map[string]any{"application/json": map[string]any{"schema": e.schema(p.model, b.body.Schema, schemas)}}}
 		}
 		item, _ := paths[op.Path].(map[string]any)
 		if item == nil {

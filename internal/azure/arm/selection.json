@@ -166,6 +166,26 @@
         "ResourceGroups_Update"
       ]
     },
+    "Microsoft.Resources.deployments": {
+      "namespace": "Microsoft.Resources",
+      "apiVersion": "2026-06-01",
+      "files": [
+        "specification/resources/resource-manager/Microsoft.Resources/deployments/stable/2026-06-01/deployments.json"
+      ],
+      "operations": [
+        "DeploymentOperations_Get",
+        "DeploymentOperations_List",
+        "Deployments_CalculateTemplateHash",
+        "Deployments_CheckExistence",
+        "Deployments_CreateOrUpdate",
+        "Deployments_Delete",
+        "Deployments_ExportTemplate",
+        "Deployments_Get",
+        "Deployments_ListByResourceGroup",
+        "Deployments_Validate",
+        "Deployments_WhatIf"
+      ]
+    },
     "Microsoft.ServiceBus": {
       "apiVersion": "2026-01-01",
       "files": [

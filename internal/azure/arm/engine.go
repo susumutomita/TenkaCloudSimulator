@@ -73,16 +73,20 @@ type boundType struct {
 type bound struct {
 	provider *boundProvider
 	binding  *Binding
+	handler  *Handler // set instead of binding and rt
 	op       *Operation
 	rt       *boundType
 	segments []segment
 	group    string   // resource group variable, "" at subscription scope
 	sub      string   // subscription variable
+	scope    string   // variable of a whole ARM scope, for extension resources
 	names    []string // name variables, outermost first
 	body     *Parameter
 	query    map[string]*Parameter // lower-case official query parameter names
 	accepted map[string]bool
 }
+
+func (b *bound) lists() bool { return b.op.Pageable != nil && b.op.Method == "GET" }
 
 // Engine serves every reviewed resource provider from one provider database.
 type Engine struct {
@@ -93,6 +97,7 @@ type Engine struct {
 	types     map[string]*boundType
 	routes    []*route
 	locations map[string]string
+	active    active
 }
 
 // New validates every specification against its embedded official subset
@@ -114,7 +119,7 @@ func New(db *sql.DB, cfg Config, providers []*Provider) (*Engine, error) {
 		e.locations[normalizeLocation(l)] = l
 	}
 	for _, p := range providers {
-		model, err := loadModel(p.Namespace)
+		model, err := loadModel(p.model())
 		if err != nil {
 			return nil, err
 		}
@@ -156,8 +161,10 @@ func parseTemplate(path string, multi []string) ([]segment, int) {
 
 func (e *Engine) add(p *Provider, model *Model) error {
 	key := strings.ToLower(p.Namespace)
-	if e.providers[key] != nil {
-		return fmt.Errorf("azure ARM provider %s is registered twice", p.Namespace)
+	for _, other := range e.order {
+		if other.spec.model() == p.model() {
+			return fmt.Errorf("azure ARM provider %s is registered twice", p.model())
+		}
 	}
 	if p.Title == "" || len(p.Issues) == 0 || len(p.Bounds) == 0 || model.Namespace != p.Namespace || model.APIVersion != p.APIVersion {
 		return fmt.Errorf("azure ARM provider %s lacks a title, Issue, bounds or matching api-version", p.Namespace)
@@ -195,6 +202,18 @@ func (e *Engine) add(p *Provider, model *Model) error {
 		}
 		bp.ops[b.Operation] = nb
 		bt.kinds[b.Kind] = append(bt.kinds[b.Kind], nb)
+	}
+	for i := range p.Handlers {
+		h := &p.Handlers[i]
+		op := model.Operations[h.Operation]
+		if op == nil || bp.ops[h.Operation] != nil || h.Serve == nil || h.Action == "" {
+			return fmt.Errorf("azure ARM %s operation %s is missing, bound twice or lacks a handler", p.Namespace, h.Operation)
+		}
+		nb, err := bindHandler(bp, h, op)
+		if err != nil {
+			return err
+		}
+		bp.ops[h.Operation] = nb
 	}
 	for id := range model.Operations {
 		if bp.ops[id] == nil {
@@ -241,9 +260,21 @@ func (e *Engine) add(p *Provider, model *Model) error {
 		}
 		e.routes = append(e.routes, &route{id: id, provider: bp, method: r.Method, segments: segments, literals: literals, bound: bp.ops[id], generic: generic})
 	}
+	for _, extra := range p.Protocol {
+		like := bp.ops[extra.Like]
+		if like == nil || like.handler == nil {
+			return fmt.Errorf("azure ARM %s protocol address %s follows no bound operation", p.Namespace, extra.Path)
+		}
+		op := *like.op
+		op.Path = extra.Path
+		segments, literals := parseTemplate(op.Path, nil)
+		nb := *like
+		nb.op, nb.segments, nb.handler = &op, segments, &Handler{Operation: op.ID, Action: like.handler.Action, Serve: extra.Serve}
+		e.routes = append(e.routes, &route{id: op.ID, provider: bp, method: "GET", segments: segments, literals: literals, bound: &nb})
+	}
 	e.providers[key] = bp
 	e.order = append(e.order, bp)
-	sort.Slice(e.order, func(i, j int) bool { return e.order[i].spec.Namespace < e.order[j].spec.Namespace })
+	sort.Slice(e.order, func(i, j int) bool { return e.order[i].spec.model() < e.order[j].spec.model() })
 	return nil
 }
 
@@ -309,28 +340,59 @@ func bindOperation(bp *boundProvider, b *Binding, op *Operation, bt *boundType) 
 	if b.Kind == List && op.Pageable == nil {
 		return nil, broken("lists without x-ms-pageable")
 	}
-	for _, p := range op.Parameters {
-		switch p.In {
-		case "body":
-			nb.body = p
-		case "query":
-			nb.query[strings.ToLower(p.Name)] = p
-		}
+	if err := nb.parameters(b.Query); err != nil {
+		return nil, err
 	}
 	if (b.Kind == Put || b.Kind == Patch) && (nb.body == nil || !nb.body.Required) {
 		return nil, broken("writes without a required body")
 	}
-	for _, name := range b.Query {
-		if nb.query[strings.ToLower(name)] == nil {
-			return nil, broken("accepts an unofficial query parameter " + name)
-		}
-		nb.accepted[strings.ToLower(name)] = true
-	}
 	return nb, nil
 }
 
+// parameters records the official body and query parameters and the accepted
+// ones among them.
+func (b *bound) parameters(accepted []string) error {
+	for _, p := range b.op.Parameters {
+		switch p.In {
+		case "body":
+			b.body = p
+		case "query":
+			b.query[strings.ToLower(p.Name)] = p
+		}
+	}
+	for _, name := range accepted {
+		if b.query[strings.ToLower(name)] == nil {
+			return fmt.Errorf("azure ARM %s operation %s accepts an unofficial query parameter %s", b.provider.spec.Namespace, b.op.ID, name)
+		}
+		b.accepted[strings.ToLower(name)] = true
+	}
+	return nil
+}
+
+// bindHandler records how the official path names its subscription, resource
+// group or scope, so authorization never depends on the handler.
+func bindHandler(bp *boundProvider, h *Handler, op *Operation) (*bound, error) {
+	nb := &bound{provider: bp, handler: h, op: op, query: map[string]*Parameter{}, accepted: map[string]bool{}}
+	nb.segments, _ = parseTemplate(op.Path, bp.model.Routes[op.ID].Multi)
+	s := nb.segments
+	switch {
+	case len(s) > 1 && strings.EqualFold(s[0].literal, "subscriptions") && s[1].name != "":
+		nb.sub = s[1].name
+		if len(s) > 3 && strings.EqualFold(s[2].literal, "resourceGroups") && s[3].name != "" {
+			nb.group = s[3].name
+		}
+	case len(s) > 0 && s[0].multi:
+		nb.scope = s[0].name
+	case len(s) > 0 && strings.EqualFold(s[0].literal, "providers"):
+	default:
+		return nil, fmt.Errorf("azure ARM %s operation %s names no known scope", bp.spec.Namespace, op.ID)
+	}
+	return nb, nb.parameters(h.Query)
+}
+
 // match finds the most specific official route for a request path. Generic
-// routes without a namespace literal only match their own api-version.
+// routes without a namespace literal only match their own api-version, and a
+// path that several api-versions declare belongs to the requested one.
 func (e *Engine) match(method string, parts []string, version string) (*route, map[string]string, bool) {
 	var best *route
 	var bestValues map[string]string
@@ -347,7 +409,8 @@ func (e *Engine) match(method string, parts []string, version string) (*route, m
 		if r.method != method {
 			continue
 		}
-		if best == nil || r.literals > best.literals {
+		exact := func(r *route) bool { return r.provider.spec.APIVersion == version }
+		if best == nil || r.literals > best.literals || r.literals == best.literals && exact(r) && !exact(best) {
 			best, bestValues = r, values
 		}
 	}
@@ -384,9 +447,9 @@ func matchSegments(template []segment, parts []string, values map[string]string)
 func writeError(w http.ResponseWriter, err error) {
 	var e *armError
 	if !errors.As(err, &e) {
-		e = &armError{500, "InternalServerError", "Simulator ARM state operation failed."}
+		e = fail(500, "InternalServerError", "Simulator ARM state operation failed.")
 	}
-	writeJSON(w, e.status, map[string]any{"error": map[string]any{"code": e.code, "message": e.message}})
+	writeJSON(w, e.status, map[string]any{"error": e.body()})
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
@@ -439,6 +502,9 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	for name, value := range q.headers {
+		w.Header().Set(name, value)
+	}
 	writeJSON(w, status, out)
 }
 
@@ -480,6 +546,8 @@ type request struct {
 	params  map[string]any
 	token   string
 	body    map[string]any
+	raw     []byte // the request body as sent
+	headers map[string]string
 	now     time.Time
 }
 
@@ -491,17 +559,8 @@ func (e *Engine) prepare(w http.ResponseWriter, r *http.Request, b *bound, value
 		return nil, fail(401, "AuthenticationFailed", "Authentication failed. A valid simulator access token is required.")
 	}
 	q := &request{e: e, b: b, r: r, subject: subject, values: values, params: map[string]any{}, now: e.cfg.Now().UTC().Truncate(time.Millisecond)}
-	for _, p := range b.op.Parameters {
-		if p.In != "path" {
-			continue
-		}
-		if _, err := parameterValue(p, values[p.Name]); err != nil {
-			return nil, err
-		}
-	}
-	q.group = values[b.group]
-	for _, name := range b.names {
-		q.names = append(q.names, values[name])
+	if err := q.path(); err != nil {
+		return nil, err
 	}
 	if err := e.authorize(q); err != nil {
 		return nil, err
@@ -514,7 +573,7 @@ func (e *Engine) prepare(w http.ResponseWriter, r *http.Request, b *bound, value
 		if len(list) != 1 {
 			return nil, fail(400, "InvalidQueryParameterValue", "Query parameter '%s' must appear once.", key)
 		}
-		if b.binding.Kind == List && lower == "$skiptoken" {
+		if b.lists() && lower == "$skiptoken" {
 			q.token = list[0]
 			continue
 		}
@@ -531,37 +590,72 @@ func (e *Engine) prepare(w http.ResponseWriter, r *http.Request, b *bound, value
 		}
 		q.params[lower] = value
 	}
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBytes))
+	limit := maxRequestBytes
+	if b.handler != nil && b.handler.MaxBody > 0 {
+		limit = b.handler.MaxBody
+	}
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, int64(limit)))
 	if err != nil {
-		return nil, fail(413, "RequestEntityTooLarge", "Requests are limited to 256 KiB by the simulator.")
+		return nil, fail(413, "RequestEntityTooLarge", "Requests of this operation are limited to %d KiB by the simulator.", limit>>10)
 	}
-	if b.body == nil {
-		if len(bytes.TrimSpace(data)) > 0 {
-			return nil, invalidContent("operation %s does not accept a request body.", b.op.ID)
+	return q, q.decode(data)
+}
+
+// path validates the path parameters and records the names among them.
+func (q *request) path() error {
+	for _, p := range q.b.op.Parameters {
+		if p.In != "path" {
+			continue
 		}
-		return q, nil
+		if _, err := parameterValue(p, q.values[p.Name]); err != nil {
+			return err
+		}
 	}
-	if len(bytes.TrimSpace(data)) == 0 {
-		return nil, invalidContent("the request content was empty.")
+	q.group = q.values[q.b.group]
+	for _, name := range q.b.names {
+		q.names = append(q.names, q.values[name])
+	}
+	return nil
+}
+
+// decode validates a request body against the operation's definition.
+func (q *request) decode(data []byte) error {
+	b := q.b
+	blank := len(bytes.TrimSpace(data)) == 0
+	if b.body == nil {
+		if !blank {
+			return invalidContent("operation %s does not accept a request body.", b.op.ID)
+		}
+		return nil
+	}
+	if blank {
+		if !b.body.Required {
+			return nil
+		}
+		return invalidContent("the request content was empty.")
 	}
 	raw := map[string]any{}
 	parser := json.NewDecoder(bytes.NewReader(data))
 	parser.UseNumber()
 	if parser.Decode(&raw) != nil || parser.More() {
-		return nil, invalidContent("the body must be one JSON object.")
+		return invalidContent("the body must be one JSON object.")
 	}
-	d := &decoder{model: b.provider.model}
+	d := &decoder{model: b.provider.model, large: b.handler != nil && b.handler.MaxBody > 0}
 	body, err := d.decode(&Schema{Ref: b.body.Schema}, raw, "", 0)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	q.body = body.(map[string]any)
-	return q, nil
+	q.body, _ = body.(map[string]any)
+	q.raw = data
+	return nil
 }
 
 // action names the descriptive RBAC-style action of a request. It is shown
 // in errors only; authorization is the configured owner, not Azure RBAC.
 func (q *request) action() string {
+	if q.b.handler != nil {
+		return q.b.handler.Action
+	}
 	verb := map[Kind]string{Put: "write", Patch: "write", Delete: "delete"}[q.b.binding.Kind]
 	if verb == "" {
 		verb = "read"
@@ -580,7 +674,16 @@ func (q *request) scope() string {
 // authorize binds the request to the configured subscription and its owner.
 // A denied caller learns nothing about whether the named resource exists.
 func (e *Engine) authorize(q *request) error {
-	if !strings.EqualFold(q.values[q.b.sub], e.cfg.Subscription) || q.subject != e.cfg.Owner {
+	subscription := e.cfg.Subscription // of a path that names none
+	if q.b.sub != "" {
+		subscription = q.values[q.b.sub]
+	} else if q.b.scope != "" {
+		parts := splitPath(q.values[q.b.scope])
+		if subscription = ""; len(parts) > 1 && strings.EqualFold(parts[0], "subscriptions") {
+			subscription = parts[1]
+		}
+	}
+	if !strings.EqualFold(subscription, e.cfg.Subscription) || q.subject != e.cfg.Owner {
 		scope := strings.TrimPrefix(q.scope(), e.cfg.BasePath)
 		return fail(403, "AuthorizationFailed", "The client '%s' does not have authorization to perform action '%s' over scope '%s' or the scope is invalid.", q.subject, q.action(), scope)
 	}

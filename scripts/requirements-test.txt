@@ -52,6 +52,7 @@ azure-mgmt-loganalytics==14.0.0
 azure-mgmt-msi==7.1.0
 azure-mgmt-network==33.1.0
 azure-mgmt-resource==26.0.0
+azure-mgmt-resource-deployments==2.0.0
 azure-mgmt-servicebus==10.0.0
 azure-mgmt-web==11.0.1
 

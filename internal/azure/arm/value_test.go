@@ -139,7 +139,7 @@ func TestDecoderFollowsTheOfficialDefinitions(t *testing.T) {
 	if _, err := (&decoder{model: m}).decode(&Schema{Ref: "Missing"}, map[string]any{}, "", 0); err == nil {
 		t.Fatal("a missing definition is refused")
 	}
-	if (&armError{500, "x", "m"}).Error() != "m" || definitionName("") != "the request body" || definitionName("a") != "a" {
+	if fail(500, "x", "m").Error() != "m" || definitionName("") != "the request body" || definitionName("a") != "a" {
 		t.Fatal("error text")
 	}
 }
