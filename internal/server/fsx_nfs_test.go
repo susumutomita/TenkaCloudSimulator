@@ -103,6 +103,11 @@ func TestOpenZFSVolumesServeNFSClients(t *testing.T) {
 	}
 	c.want(27, 7, draft, uint64(64<<20), 1, fileSync, "x")
 	c.want(0, 2, draft, 0, 0, 0, 1, uint64(5), 0, 0, 0)
+	c.want(0, 2, draft, 0, 0, 0, 1, uint64(128<<10+1), 0, 0, 0)
+	if data := string(c.want(0, 6, draft, uint64(128<<10), 8)[88+12:]); data != "\x00\x00\x00\x00" {
+		t.Fatalf("%q", data)
+	}
+	c.want(0, 2, draft, 0, 0, 0, 1, uint64(5), 0, 0, 0)
 	other := h.nfs(arn)
 	other.uid = 2000
 	other.want(13, 6, draft, uint64(0), 10)
@@ -181,7 +186,9 @@ func TestOpenZFSExportsDecideOnNFSClients(t *testing.T) {
 		h.volume("bad", root, `,"NfsExports":[{"ClientConfigurations":[{"Clients":"10.0.0.1","Options":["`+option+`"]}]}]`, 400)
 	}
 	inner := h.volume("inner", root, "", 200)
-	h.fsx("CreateVolume", `{"VolumeType":"OPENZFS","Name":"deep","OpenZFSConfiguration":{"ParentVolumeId":"`+inner+`"}}`, 200)
+	if made := h.fsx("CreateVolume", `{"VolumeType":"OPENZFS","Name":"deep","OpenZFSConfiguration":{"ParentVolumeId":"`+inner+`"}}`, 200); at(made, "Volume.Lifecycle") != "PENDING" {
+		t.Fatal(made)
+	}
 
 	// A volume is mounted in the one above it, and by its own path.
 	below := c.lookup(top, "inner")

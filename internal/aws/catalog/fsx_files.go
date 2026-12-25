@@ -698,7 +698,7 @@ func (t *fsxTx) loose(dir, f *nfsFile) error {
 	if err := t.change(dir, true); err != nil {
 		return err
 	}
-	if f.id>>32 != dir.id>>32 || f.id&math.MaxUint32 < fsxFirstFile {
+	if f.id&math.MaxUint32 < fsxFirstFile {
 		return nfsAccess
 	}
 	return nil
