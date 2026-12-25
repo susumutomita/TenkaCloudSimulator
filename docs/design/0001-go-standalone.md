@@ -38,7 +38,9 @@ Amazon WorkSpaces Thin Client は、チームごとの SQLite に環境を保存
 
 AWS Clean Rooms は、コラボレーション、作成者のメンバーシップ、集計分析ルール付きの設定済みテーブルと関連付けを `aws_catalog_resources` と専用テーブルに保存する。保護クエリはリクエスト内で、関連付けのロールが読めるローカル S3 上の Glue テキストテーブルに対して限定 SQL を実行し、ルールの最小値を満たさないグループを除いた CSV を結果ロールまたは呼び出し元の権限でローカル S3 に書く。単一アカウントのため招待メンバーは参加せず、結合、分析テンプレート、ML は 501 または拒否とする。[範囲と制限](../aws-clean-rooms.md)
 
-AWS IoT Core は、証明書を専用の SQLite テーブルに Region ごとに保存し、ポリシーとモノへのアタッチを ARN で参照する。CreateKeysAndCertificate の秘密鍵は応答で一度だけ返し、保存しない。メッセージは iot-data の Publish と、既存の HTTP ポートの `/mqtt`（WebSocket 上の MQTT 3.1.1、QoS 0 と 1）で送受信する。`/mqtt` は、シミュレーターの STS セッションまたは運用者のキーによる署名付き URL を検証し、`iot:Connect`、`iot:Publish`、`iot:RetainPublish`、`iot:Subscribe`、`iot:Receive` を IAM ポリシーで評価する。資格情報は、パケットの受信と配信のたびに確認し直す。保持メッセージだけを SQLite に保存し、接続、サブスクリプション、未配信のメッセージはメモリに置いてプロセスとともに終える。パブリッシュは購読者ごとの上限付きキューに積むだけなので、遅い購読者はほかの接続を待たせない。WebSocket のハンドシェイクとフレームは `internal/websocket` にまとめ、ターミナルと共用する。X.509 クライアント証明書による接続、MQTT 5、永続セッション、ルールエンジン、デバイスシャドウは提供しない。[証明書、メッセージの仕様](../aws-iot-core.md)
+AWS IoT Core は、証明書を専用の SQLite テーブルに Region ごとに保存し、ポリシーとモノへのアタッチを ARN で参照する。CreateKeysAndCertificate の秘密鍵は応答で一度だけ返し、保存しない。メッセージは iot-data の Publish と、既存の HTTP ポートの `/mqtt`（WebSocket 上の MQTT 3.1.1、QoS 0 と 1）で送受信する。`/mqtt` は、シミュレーターの STS セッションまたは運用者のキーによる署名付き URL を検証し、`iot:Connect`、`iot:Publish`、`iot:RetainPublish`、`iot:Subscribe`、`iot:Receive` を IAM ポリシーで評価する。資格情報は、パケットの受信と配信のたびに確認し直す。保持メッセージだけを SQLite に保存し、接続、サブスクリプション、未配信のメッセージはメモリに置いてプロセスとともに終える。パブリッシュは購読者ごとの上限付きキューに積むだけなので、遅い購読者はほかの接続を待たせない。WebSocket のハンドシェイクとフレームは `internal/websocket` にまとめ、ターミナルと共用する。X.509 クライアント証明書による接続、MQTT 5、永続セッション、デバイスシャドウは提供しない。[証明書、メッセージの仕様](../aws-iot-core.md)
+
+AWS IoT のルールは、SQL とアクションを保存の前に検証し、公式の SQL の部分集合だけを受け付ける。受け付けたメッセージは、発行と同じトランザクションでルールごとの待ち行列（SQLite、件数と量に上限あり）に入れ、ワーカーが 1 秒ごとに古い順で実行する。1 件のメッセージについて、アクションの書き込み、結果の記録、待ち行列からの削除は 1 つのトランザクションなので、途中で止まれば全部を戻し、次の起動でやり直す。3 回の起動で終わらないメッセージは、捨てて記録に残す。2 回動く可能性があるのは Lambda の関数だけである。権限は、保存するときに `iam:PassRole`、実行するたびにアクションの roleArn のポリシーで評価する。Lambda のアクションは、関数のリソースポリシー（`iot.amazonaws.com`、SourceArn はルールの ARN だけ）で評価する。失敗したアクションは再試行せず、errorAction に渡す。結果は運用者だけが読める記録に残す。本文は入れないが、テンプレートで置き換えた値が宛先と理由に入ることがあるので、それぞれ 512 バイトで切る。republish の連続は 10 回で止める。新しい待ち受けポートは開かない。[ルールの仕様](../aws-iot-core.md#rules)
 
 AWS IoT Device Defender は、保存済みの証明書とポリシーを公式の 17 の検査のうち 3 つで監査し、監査とその検出結果を 1 つのトランザクションで保存する。残りの検査は理由を付けて拒否する。セキュリティプロファイルの違反は、運営者だけが使える `POST /_simulator/v1/iot/device-metrics` で報告した合成の値から計算し、通信は観測しない。[監査と違反の仕様](../aws-iot-device-defender.md)
 
@@ -663,7 +665,7 @@ EC2管理の既存IPv4サブネットは、正確なサブネットARNの `ec2:M
 
 CFNのDependsOn文字列/配列をimplicit Ref/GetAtt/Subと統合して事前検証し、依存順で作成・逆順で削除する。inline Pythonはindex.pyのZIPへ変換し、native saveLambdaFunctionを同じtransactionで呼び出す。新しいresource typeのclaim namespaceは未対応旧readerのIAM fallbackに一致させず、未知kindはdefault処理で削除しない。旧binaryとのDB共有/downgradeはサポートしない。
 
-Native IAMはAWS layerのrole/inline-policy tablesを所有し、信頼先とaggregate identityを同じSQLiteへ保存する。空roleはidentity policy rowを作らずimplicit Deny。旧JSON control APIのnative ownership検査と書込はAWS adapterの同一transaction内で行い、coreへAWS schemaを入れない。既存CFN roleはmetadata-only trustを保ちnativeへの暗黙移行をしない。[IAM](../iam.md)。 IAM コンソールと API リファレンスの GetRole は同じロールを表示し、STS は署名済み SDK リクエストに対して保存済みの信頼ポリシーを評価する。[STS](../sts-native.md)
+Native IAMはAWS layerのrole/inline-policy tablesを所有し、信頼先とaggregate identityを同じSQLiteへ保存する。空roleはidentity policy rowを作らずimplicit Deny。旧JSON control APIのnative ownership検査と書込はAWS adapterの同一transaction内で行い、coreへAWS schemaを入れない。既存CFN roleはmetadata-only trustを保ちnativeへの暗黙移行をしない。[IAM](../iam.md)。 IAM コンソールと API リファレンスの GetRole は同じロールを表示し、STS は署名済み SDK リクエストに対して保存済みの信頼ポリシーを評価する。[STS](../sts-native.md) STS のロールで署名した S3 は GetObject と Get/PutPublicAccessBlock の 3 操作だけを受け、そのロールの IAM ポリシーで判定し、AWS Emulator には委譲しない。無いキーを読むと、一覧の許可があれば 404、無ければ 403 を返す。[署名した S3](native-s3-signed-role.md)
 
 SDK bridgeはAWS layerの固定shimとrole-bound closureが所有し、runtimeにはAWS service/action、DB、tokenや問題IDを渡さない。guest stdoutのbounded JSON交換は権限の根拠ではなく、各native handlerでIAMを再評価する。S3は直接S3 handlerへdispatchし、bucket/keyがLambda protocol pathに似ていても別serviceへ解釈しない。
 
@@ -848,7 +850,7 @@ Amazon Kendra は、インデックスとデータソースの設定に加え、
 
 ### AWS IoT Wireless のテストアップリンク
 
-AWS IoT Wireless の宛先、LoRaWAN のデバイスプロファイルとサービスプロファイル、ワイヤレスゲートウェイ、ワイヤレスデバイスは、チームごとの SQLite にリージョン単位で保存する。`TestWirelessDevice` は公式に定義された `Hello` ペイロードをデバイスが指定する宛先まで届け、デバイスごとに最後の 1 件だけを外部キー付きのテーブルに記録する。統計 API と一覧はその時刻を返す。無線、LoRaWAN ネットワークサーバー、AWS IoT ルールエンジンはなく、アップリンクを MQTT トピックにも発行しないため、ルールアクションは実行せず、メッセージも届かない。ダウンリンク、FUOTA、マルチキャスト、位置情報、Sidewalk は 501 または検証エラーで拒否する。[保存と認可の仕様](../aws-iot-wireless.md)
+AWS IoT Wireless の宛先、LoRaWAN のデバイスプロファイルとサービスプロファイル、ワイヤレスゲートウェイ、ワイヤレスデバイスは、チームごとの SQLite にリージョン単位で保存する。`TestWirelessDevice` は公式に定義された `Hello` ペイロードをデバイスが指定する宛先まで届け、デバイスごとに最後の 1 件だけを外部キー付きのテーブルに記録する。統計 API と一覧はその時刻を返す。宛先のロールの権限を評価したうえで、宛先が指す AWS IoT ルールの待ち行列か MQTT トピックへ、記録と同じトランザクションで渡す。届かなかった場合は、応答の文に理由を書く。無線と LoRaWAN ネットワークサーバーはないため、電波強度や周波数などの測定値は作らず、メッセージに含めない。ダウンリンク、FUOTA、マルチキャスト、位置情報、Sidewalk は 501 または検証エラーで拒否する。[保存と認可の仕様](../aws-iot-wireless.md)
 
 ### AWS IoT Greengrass V2 のコンポーネントとデプロイ
 

@@ -152,7 +152,7 @@ func TestSchedulesSurviveStopsAndLoad(t *testing.T) {
 			}
 			return ctx.Err()
 		}
-		ended := f.engine.runAcceptedEvent(ctx, int64(run+1))
+		ended := f.engine.runAcceptedEvent(ctx, f.engine.schedulerLambda(), int64(run+1))
 		attempts, err := f.engine.ScheduleAttempts(context.Background(), ScheduleAttemptsQuery{"us-east-1"})
 		if err != nil || ended != (run == 1) || attempts["attempts"][0].Detail != want {
 			t.Fatal(ended, attempts["attempts"][0], err)
