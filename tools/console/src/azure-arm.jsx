@@ -23,7 +23,8 @@ const JA_TITLES = {
   'Microsoft.AppConfiguration/configurationStores': 'App Configuration ストア', 'Microsoft.ContainerRegistry/registries': 'コンテナー レジストリ',
   'Microsoft.EventHub/namespaces': 'Event Hubs 名前空間', 'Microsoft.EventHub/namespaces/eventhubs': 'イベント ハブ',
   'Microsoft.ServiceBus/namespaces': 'Service Bus 名前空間', [SERVICE_BUS_QUEUE]: 'キュー',
-  [COSMOS_ACCOUNT_TYPE]: 'Azure Cosmos DB アカウント', 'Microsoft.Web/serverfarms': 'App Service プラン',
+  [COSMOS_ACCOUNT_TYPE]: 'Azure Cosmos DB アカウント', [COSMOS_ACCOUNT_TYPE + '/sqlDatabases']: 'Azure Cosmos DB データベース',
+  [COSMOS_ACCOUNT_TYPE + '/sqlDatabases/containers']: 'Azure Cosmos DB コンテナー', 'Microsoft.Web/serverfarms': 'App Service プラン',
 };
 
 // fill replaces the official path variables in order with encoded values.
@@ -37,11 +38,12 @@ export function assign(body, dotted, value) {
   for (const part of parts.slice(0, -1)) node = node[part] ??= {};
   node[parts.at(-1)] = value;
 }
-export function buildBody(type, form, location) {
+export function buildBody(type, form, location, name) {
   const body = {};
   if (type.location) body.location = location;
   for (const [path, value] of Object.entries(type.defaults || {})) {
     if (value === '$location-list') assign(body, path, [{locationName: location, failoverPriority: 0}]);
+    if (value === '$name') assign(body, path, name);
   }
   for (const field of type.fields) {
     const raw = form[field.path];
@@ -63,6 +65,8 @@ function initialForm(type) {
   }
   return form;
 }
+// names are the parts of a path of names. A name has no slash.
+function names(path) { return path ? path.split('/') : []; }
 function groupOf(id) { return /\/resourceGroups\/([^/]+)/i.exec(id || '')?.[1] || ''; }
 
 export default function AzureARMView({request, catalog}) {
@@ -110,6 +114,18 @@ export default function AzureARMView({request, catalog}) {
     const page = await call(descriptors.endpoint + fill(op.path, values) + '?api-version=' + encodeURIComponent(provider.apiVersion));
     return {rows: page[op.items] || [], next: op.nextLink ? page[op.nextLink] || '' : ''};
   }
+  // owners lists what can hold a resource of a type in the group: the path of
+  // names below the group, such as "account" or "account/database".
+  async function owners(child, scope) {
+    const holder = types.find(x => x.type === child.parent);
+    if (!holder) return [''];
+    const found = [];
+    for (const above of await owners(holder, scope)) {
+      const page = await listAll(holder.operations.list, [sub, scope, ...names(above)], holder.provider);
+      found.push(...page.rows.map(r => [...names(above), r.name].join('/')));
+    }
+    return found;
+  }
   async function load(options = {}) {
     if (!type || !groupType) return;
     const epoch = fresh(); setLoading(true); setError(''); setSelected(null); setConfirming(false);
@@ -124,14 +140,14 @@ export default function AzureARMView({request, catalog}) {
       setGroup(scope);
       if (parentType) {
         if (!scope) { setParents([]); setItems([]); setNext(''); return; }
-        const p = await listAll(parentType.operations.list, [sub, scope], parentType.provider);
+        const found = await owners(type, scope);
         if (!valid(epoch)) return;
-        setParents(p.rows);
+        setParents(found);
         let chosen = options.parent ?? parent;
-        if (!p.rows.some(r => r.name === chosen)) chosen = p.rows[0]?.name || '';
+        if (!found.includes(chosen)) chosen = found[0] || '';
         setParent(chosen);
         if (!chosen) { setItems([]); setNext(''); return; }
-        const page = await listAll(type.operations.list, [sub, scope, chosen], type.provider);
+        const page = await listAll(type.operations.list, [sub, scope, ...names(chosen)], type.provider);
         if (valid(epoch)) { setItems(page.rows); setNext(page.next); }
         return;
       }
@@ -174,8 +190,8 @@ export default function AzureARMView({request, catalog}) {
     fresh(); setBusy(true); setError(''); setNotice('');
     let created = false;
     try {
-      const values = type.type === GROUP_TYPE ? [sub, name] : parentType ? [sub, group, parent, name] : [sub, group, name];
-      await call(descriptors.endpoint + fill(type.operations.put.path, values) + version(type), {method: 'PUT', body: JSON.stringify(buildBody(type, form, location))});
+      const values = type.type === GROUP_TYPE ? [sub, name] : parentType ? [sub, group, ...names(parent), name] : [sub, group, name];
+      await call(descriptors.endpoint + fill(type.operations.put.path, values) + version(type), {method: 'PUT', body: JSON.stringify(buildBody(type, form, location, name))});
       created = true;
     } catch (e) { if (life.current.alive) setError(e.message); }
     finally { if (life.current.alive) setBusy(false); }
@@ -245,7 +261,7 @@ export default function AzureARMView({request, catalog}) {
           </select>
           {parentType && <><label htmlFor={ids + 'parent'}>{title(parentType)}</label>
             <select id={ids + 'parent'} value={parent} disabled={busy || loading || !parents.length} onChange={e => { setParent(e.target.value); load({parent: e.target.value}); }}>
-              {parents.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
+              {parents.map(p => <option key={p} value={p}>{p}</option>)}
             </select></>}
         </div>}
         <div className="azure-command-bar" aria-label={t('Resource actions', 'リソース操作')}>

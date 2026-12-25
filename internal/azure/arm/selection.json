@@ -40,7 +40,15 @@
         "DatabaseAccounts_Get",
         "DatabaseAccounts_List",
         "DatabaseAccounts_ListByResourceGroup",
-        "DatabaseAccounts_Update"
+        "DatabaseAccounts_Update",
+        "SqlResources_CreateUpdateSqlContainer",
+        "SqlResources_CreateUpdateSqlDatabase",
+        "SqlResources_DeleteSqlContainer",
+        "SqlResources_DeleteSqlDatabase",
+        "SqlResources_GetSqlContainer",
+        "SqlResources_GetSqlDatabase",
+        "SqlResources_ListSqlContainers",
+        "SqlResources_ListSqlDatabases"
       ]
     },
     "Microsoft.EventHub": {

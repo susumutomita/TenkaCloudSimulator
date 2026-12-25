@@ -101,6 +101,129 @@
    },
    "error": "InvalidRequestContent",
    "status": 400
+  },
+  {
+   "call": "sql_resources.begin_create_update_sql_database",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-cosmos",
+    "database_name": "shop",
+    "create_update_sql_database_parameters": {
+     "properties": {
+      "resource": {
+       "id": "shop"
+      }
+     }
+    }
+   },
+   "expect": {
+    "resource.id": "shop"
+   }
+  },
+  {
+   "call": "sql_resources.get_sql_database",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-cosmos",
+    "database_name": "shop"
+   },
+   "expect": {
+    "name": "shop"
+   }
+  },
+  {
+   "call": "sql_resources.list_sql_databases",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-cosmos"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "sql_resources.begin_create_update_sql_container",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-cosmos",
+    "database_name": "shop",
+    "container_name": "orders",
+    "create_update_sql_container_parameters": {
+     "properties": {
+      "resource": {
+       "id": "orders",
+       "partitionKey": {
+        "paths": [
+         "/customer"
+        ],
+        "kind": "Hash",
+        "version": 2
+       },
+       "defaultTtl": -1
+      },
+      "options": {
+       "throughput": 400
+      }
+     }
+    }
+   },
+   "expect": {
+    "resource.partition_key.paths": [
+     "/customer"
+    ]
+   }
+  },
+  {
+   "call": "sql_resources.get_sql_container",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-cosmos",
+    "database_name": "shop",
+    "container_name": "orders"
+   },
+   "expect": {
+    "resource.default_ttl": -1
+   }
+  },
+  {
+   "call": "sql_resources.list_sql_containers",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-cosmos",
+    "database_name": "shop"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "sql_resources.begin_create_update_sql_container",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-cosmos",
+    "database_name": "shop",
+    "container_name": "orders",
+    "create_update_sql_container_parameters": {
+     "properties": {
+      "resource": {
+       "id": "orders",
+       "partitionKey": {
+        "paths": [
+         "/region"
+        ],
+        "kind": "Hash",
+        "version": 2
+       },
+       "defaultTtl": -1
+      },
+      "options": {
+       "throughput": 400
+      }
+     }
+    }
+   },
+   "error": "PropertyChangeNotAllowed",
+   "status": 400
   }
  ],
  "probe": {
@@ -131,9 +254,59 @@
    "expect": {
     "tags.team": "a"
    }
+  },
+  {
+   "call": "sql_resources.get_sql_container",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-cosmos",
+    "database_name": "shop",
+    "container_name": "orders"
+   },
+   "expect": {
+    "name": "orders"
+   }
   }
  ],
  "cleanup": [
+  {
+   "call": "sql_resources.begin_delete_sql_container",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-cosmos",
+    "database_name": "shop",
+    "container_name": "orders"
+   }
+  },
+  {
+   "call": "sql_resources.list_sql_containers",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-cosmos",
+    "database_name": "shop"
+   },
+   "expect": {
+    "#count": 0
+   }
+  },
+  {
+   "call": "sql_resources.begin_delete_sql_database",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-cosmos",
+    "database_name": "shop"
+   }
+  },
+  {
+   "call": "sql_resources.list_sql_databases",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-cosmos"
+   },
+   "expect": {
+    "#count": 0
+   }
+  },
   {
    "call": "database_accounts.begin_delete",
    "args": {

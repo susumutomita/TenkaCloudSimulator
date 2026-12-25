@@ -65,7 +65,8 @@ type ResourceType struct {
 	// Limit bounds live resources of this type per parent.
 	Limit int
 	// Generate assigns server fields at dotted paths: "$uuid" (kept across
-	// updates), "$tenant", "$now" (each write), "$created" (kept) or literals.
+	// updates), "$tenant", "$now", "$seconds" and "$etag" (each write),
+	// "$created" (kept) or literals.
 	Generate map[string]any
 	// Unsupported lists request fields the simulator refuses because they
 	// need behaviour, data planes or resources it does not provide.

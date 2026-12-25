@@ -28,7 +28,11 @@ type Config struct {
 	// the transaction of the request, so that a resource cannot be deleted
 	// between the look and the write.
 	Resource func(tx *sql.Tx, name string) (key string, document map[string]any, err error)
-	Now      func() time.Time
+	// Below calls visit with the resources of a type right below the one with
+	// the key parent, in the order of their creation, or only with the one of a
+	// name if it is not "".
+	Below func(tx *sql.Tx, parent, resourceType, name string, visit func(key string, document map[string]any)) error
+	Now   func() time.Time
 }
 
 // Ready checks the configuration and sets the clock.

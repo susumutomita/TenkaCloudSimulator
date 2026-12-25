@@ -1,6 +1,12 @@
 package arm
 
 import (
+	"bytes"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -213,13 +219,51 @@ var documentDB = &Provider{
 		Check:    cosmosCheck,
 		Form:     []string{"kind", "properties.databaseAccountOfferType", "properties.consistencyPolicy.defaultConsistencyLevel"},
 		Defaults: map[string]any{"kind": "GlobalDocumentDB", "properties.databaseAccountOfferType": "Standard", "properties.locations": "$location-list", "properties.consistencyPolicy.defaultConsistencyLevel": "Session"},
+	}, {
+		Name: "databaseAccounts/sqlDatabases", Title: "Azure Cosmos DB databases", Limit: 20,
+		NamePattern: cosmosName,
+		Generate:    map[string]any{"properties.resource._ts": "$seconds", "properties.resource._etag": "$etag", "properties.resource._colls": "colls/", "properties.resource._users": "users/"},
+		Unsupported: map[string]string{
+			"identity":                              "databases have no identity in the simulator.",
+			"properties.resource.restoreParameters": "point-in-time restore is not simulated.",
+		},
+		Check:    cosmosDatabaseCheck,
+		Defaults: map[string]any{"properties.resource.id": "$name"},
+	}, {
+		Name: "databaseAccounts/sqlDatabases/containers", Title: "Azure Cosmos DB containers", Limit: 20,
+		NamePattern: cosmosName,
+		Generate:    map[string]any{"properties.resource._ts": "$seconds", "properties.resource._etag": "$etag"},
+		Unsupported: map[string]string{
+			"identity":                                           "containers have no identity in the simulator.",
+			"properties.resource.restoreParameters":              "point-in-time restore is not simulated.",
+			"properties.resource.clientEncryptionPolicy":         "client-side encryption is not simulated.",
+			"properties.resource.analyticalStorageTtl":           "the analytical store is not simulated.",
+			"properties.resource.computedProperties":             "computed properties are not simulated.",
+			"properties.resource.vectorEmbeddingPolicy":          "vector search is not simulated.",
+			"properties.resource.fullTextPolicy":                 "full-text search is not simulated.",
+			"properties.resource.indexingPolicy.vectorIndexes":   "vector search is not simulated.",
+			"properties.resource.indexingPolicy.fullTextIndexes": "full-text search is not simulated.",
+		},
+		Check:    cosmosContainerCheck,
+		Form:     []string{"properties.resource.partitionKey.paths", "properties.resource.defaultTtl"},
+		Defaults: map[string]any{"properties.resource.id": "$name", "properties.resource.partitionKey.paths": []any{"/id"}},
 	}},
-	Bindings: standard("databaseAccounts", "DatabaseAccounts_CreateOrUpdate", "DatabaseAccounts_Get", "DatabaseAccounts_Update", "DatabaseAccounts_Delete",
+	Bindings: append(standard("databaseAccounts", "DatabaseAccounts_CreateOrUpdate", "DatabaseAccounts_Get", "DatabaseAccounts_Update", "DatabaseAccounts_Delete",
 		"DatabaseAccounts_ListByResourceGroup", "DatabaseAccounts_List", nil),
+		Binding{Operation: "SqlResources_CreateUpdateSqlDatabase", Kind: Put, Type: "databaseAccounts/sqlDatabases"},
+		Binding{Operation: "SqlResources_GetSqlDatabase", Kind: Get, Type: "databaseAccounts/sqlDatabases"},
+		Binding{Operation: "SqlResources_DeleteSqlDatabase", Kind: Delete, Type: "databaseAccounts/sqlDatabases"},
+		Binding{Operation: "SqlResources_ListSqlDatabases", Kind: List, Type: "databaseAccounts/sqlDatabases"},
+		Binding{Operation: "SqlResources_CreateUpdateSqlContainer", Kind: Put, Type: "databaseAccounts/sqlDatabases/containers"},
+		Binding{Operation: "SqlResources_GetSqlContainer", Kind: Get, Type: "databaseAccounts/sqlDatabases/containers"},
+		Binding{Operation: "SqlResources_DeleteSqlContainer", Kind: Delete, Type: "databaseAccounts/sqlDatabases/containers"},
+		Binding{Operation: "SqlResources_ListSqlContainers", Kind: List, Type: "databaseAccounts/sqlDatabases/containers"}),
 	Bounds: []string{
-		"Account metadata only: no database engine, document endpoint, container, key, connection string or failover exists.",
+		"Accounts, and the databases and containers of the API for NoSQL. The documents are in the data plane azure-cosmos. No key, connection string or failover exists.",
 		"Locations must be distinct simulator regions with failover priorities 0..n-1; createMode Restore, restore parameters and customer-managed keys are refused.",
-		"Databases, containers, keys, regional failover and every other operation are not implemented (HTTP 501).",
+		"A container has one partition key path of the kind Hash, which cannot change. Unique keys, computed properties, vector, full-text, encryption and analytical settings are refused.",
+		"The throughput and the indexing policy are stored and have no effect. Deleting an account, a database or a container deletes its documents.",
+		"Keys, regional failover, the other APIs of Azure Cosmos DB and every other operation are not implemented (HTTP 501).",
 	},
 }
 
@@ -246,7 +290,119 @@ func cosmosCheck(c *Change) error {
 		}
 		seen[region], priorities[priority] = true, true
 	}
+	if len(c.Children["databaseAccounts/sqlDatabases"]) > 0 && !cosmosNoSQL(c.Document) {
+		return refuse("An account with databases of the API for NoSQL cannot change to another API.")
+	}
 	return nil
+}
+
+// cosmosName allows what the data plane can address. A slash cannot be in a
+// name, because names are parts of paths.
+var cosmosName = name(`^[^/\\?#%\x00-\x1f\x7f]{1,255}$`)
+
+// cosmosNoSQL tells whether the account serves the API for NoSQL.
+func cosmosNoSQL(account map[string]any) bool {
+	if kind := text(account, "kind"); kind != "" && !strings.EqualFold(kind, "GlobalDocumentDB") {
+		return false
+	}
+	value, _ := lookup(account, "properties.capabilities")
+	capabilities, _ := value.([]any)
+	for _, item := range capabilities {
+		capability, _ := item.(map[string]any)
+		switch strings.ToLower(text(capability, "name")) {
+		case "enablecassandra", "enabletable", "enablegremlin", "enablemongo":
+			return false
+		}
+	}
+	return true
+}
+
+// ridEncoding is Base64 without a slash, because a _rid is a part of paths.
+var ridEncoding = base64.NewEncoding("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+-")
+
+// cosmosResource checks what databases and containers share, and gives the
+// resource its _rid: that of the parent and four more bytes, as in Azure.
+func cosmosResource(c *Change, parent string) error {
+	if text(c.Document, "properties.resource.id") != text(c.Document, "name") {
+		return refuse("properties.resource.id must be the name in the request URI.")
+	}
+	if mode := text(c.Document, "properties.resource.createMode"); mode != "" && !strings.EqualFold(mode, "Default") {
+		return refuse("createMode '%s' is not supported: the simulator keeps no backups.", mode)
+	}
+	if present(c.Document, "properties.options.throughput") && present(c.Document, "properties.options.autoscaleSettings") {
+		return refuse("properties.options has either throughput or autoscaleSettings.")
+	}
+	rid := text(c.Previous, "properties.resource._rid")
+	if rid == "" {
+		id, _ := ridEncoding.DecodeString(parent)
+		id = append(id, make([]byte, 4)...)
+		_, _ = rand.Read(id[len(id)-4:])
+		rid = ridEncoding.EncodeToString(id)
+	}
+	assign(c.Document, "properties.resource._rid", rid)
+	return nil
+}
+
+func cosmosDatabaseCheck(c *Change) error {
+	if !cosmosNoSQL(c.Parent) {
+		return refuse("The account does not serve the API for NoSQL.")
+	}
+	return cosmosResource(c, "")
+}
+
+// partitionPath is a path of property names. A name with other characters is
+// in double quotes.
+var partitionPath = regexp.MustCompile(`^(/([^/"\\*?\[\]\s]+|"[^/"\\]+"))+$`)
+
+func cosmosContainerCheck(c *Change) error {
+	if err := cosmosResource(c, text(c.Parent, "properties.resource._rid")); err != nil {
+		return err
+	}
+	const at = "properties.resource."
+	previous, updating := lookup(c.Previous, at+"partitionKey")
+	if !present(c.Document, at+"partitionKey") && updating {
+		assign(c.Document, at+"partitionKey", previous)
+	}
+	if version, ok := lookup(c.Previous, at+"partitionKey.version"); ok && !present(c.Document, at+"partitionKey.version") {
+		assign(c.Document, at+"partitionKey.version", version)
+	}
+	kind := text(c.Document, at+"partitionKey.kind")
+	value, _ := lookup(c.Document, at+"partitionKey.paths")
+	paths, _ := value.([]any)
+	if len(paths) != 1 || kind != "" && !strings.EqualFold(kind, "Hash") {
+		return refuse("partitionKey needs exactly one path and the kind Hash. Hierarchical partition keys are not simulated.")
+	}
+	switch path, _ := paths[0].(string); {
+	case len(path) > 1024 || !partitionPath.MatchString(path):
+		return refuse("The partition key path must look like /category or /address/zipCode.")
+	case slices.Contains([]string{"_rid", "_self", "_etag", "_ts", "_attachments"}, strings.Split(path, "/")[1]):
+		return refuse("The partition key cannot be a system property.")
+	}
+	assign(c.Document, at+"partitionKey.kind", "Hash")
+	if current, _ := lookup(c.Document, at+"partitionKey"); updating && !samePartitionKey(previous, current) {
+		return fail(400, "PropertyChangeNotAllowed", "Changing property 'properties.resource.partitionKey' is not allowed.")
+	}
+	if ttl, ok := number(c.Document, at+"defaultTtl"); ok && ttl != -1 && ttl < 1 {
+		return refuse("defaultTtl must be -1 or a number of seconds from 1 to 2147483647.")
+	}
+	value, _ = lookup(c.Document, at+"uniqueKeyPolicy.uniqueKeys")
+	if keys, _ := value.([]any); len(keys) > 0 {
+		return refuse("Unique keys are not simulated.")
+	}
+	path := text(c.Document, at+"conflictResolutionPolicy.conflictResolutionPath")
+	if mode := text(c.Document, at+"conflictResolutionPolicy.mode"); mode != "" && !strings.EqualFold(mode, "LastWriterWins") || path != "" && path != "/_ts" ||
+		text(c.Document, at+"conflictResolutionPolicy.conflictResolutionProcedure") != "" {
+		return refuse("The conflict resolution policy must be LastWriterWins with the path /_ts: the simulator has one write region.")
+	}
+	return nil
+}
+
+// samePartitionKey compares the definitions with the case of the paths, which
+// are names of properties.
+func samePartitionKey(a, b any) bool {
+	x, _ := json.Marshal(a)
+	y, _ := json.Marshal(b)
+	return bytes.Equal(x, y)
 }
 
 var web = &Provider{

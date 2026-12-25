@@ -240,3 +240,54 @@ func TestPlatformChecks(t *testing.T) {
 		t.Fatal("cosmos locations persist")
 	}
 }
+
+func TestCosmosDatabasesAndContainers(t *testing.T) {
+	h := newHarness(t)
+	h.group("rg1")
+	const version = "?api-version=2026-03-15"
+	const account = rg + "/providers/Microsoft.DocumentDB/databaseAccounts/acct"
+	const container = account + "/sqlDatabases/shop/containers/orders"
+	of := func(kind string) map[string]any {
+		return map[string]any{"location": "eastus", "kind": kind, "properties": map[string]any{"databaseAccountOfferType": "Standard", "locations": []any{map[string]any{"locationName": "eastus", "failoverPriority": 0}}}}
+	}
+	resource := func(id string, more ...any) map[string]any {
+		members := map[string]any{"id": id}
+		for i := 0; i < len(more); i += 2 {
+			members[more[i].(string)] = more[i+1]
+		}
+		return map[string]any{"properties": map[string]any{"resource": members}}
+	}
+	key := func(kind string, paths ...any) map[string]any { return map[string]any{"kind": kind, "paths": paths} }
+	runCases(t, h, []hookCase{
+		{"MongoDB account", "", account + version, of("MongoDB"), 200, ""},
+		{"no API for NoSQL", "", account + "/sqlDatabases/shop" + version, resource("shop"), 400, "InvalidRequestContent"},
+		{"NoSQL account", "", account + version, of("GlobalDocumentDB"), 200, ""},
+		{"other id", "", account + "/sqlDatabases/shop" + version, resource("Shop"), 400, "InvalidRequestContent"},
+		{"database", "", account + "/sqlDatabases/shop" + version, resource("shop"), 200, ""},
+		{"account with a database", "", account + version, of("MongoDB"), 400, "InvalidRequestContent"},
+		{"no partition key", "", container + version, resource("orders"), 400, "InvalidRequestContent"},
+		{"hierarchical key", "", container + version, resource("orders", "partitionKey", key("MultiHash", "/a", "/b")), 400, "InvalidRequestContent"},
+		{"path without a slash", "", container + version, resource("orders", "partitionKey", key("Hash", "customer")), 400, "InvalidRequestContent"},
+		{"system property", "", container + version, resource("orders", "partitionKey", key("Hash", "/_ts")), 400, "InvalidRequestContent"},
+		{"no lifetime", "", container + version, resource("orders", "partitionKey", key("Hash", "/customer"), "defaultTtl", 0), 400, "InvalidRequestContent"},
+		{"unique keys", "", container + version, resource("orders", "partitionKey", key("Hash", "/customer"), "uniqueKeyPolicy", map[string]any{"uniqueKeys": []any{map[string]any{"paths": []any{"/sku"}}}}), 400, "InvalidRequestContent"},
+		{"conflict procedure", "", container + version, resource("orders", "partitionKey", key("Hash", "/customer"), "conflictResolutionPolicy", map[string]any{"mode": "Custom"}), 400, "InvalidRequestContent"},
+		{"container", "", container + version, resource("orders", "partitionKey", map[string]any{"paths": []any{"/customer"}, "version": 2}), 200, ""},
+		{"other key", "", container + version, resource("orders", "partitionKey", key("Hash", "/Customer")), 400, "PropertyChangeNotAllowed"},
+		{"kept version", "", container + version, resource("orders", "partitionKey", key("Hash", "/customer"), "defaultTtl", 60), 200, ""},
+	})
+	before := expect(t, h.do("GET", container+version, nil), 200, "").body
+	after := expect(t, h.do("PUT", container+version, resource("orders")), 200, "").body
+	if get(after, "properties.resource.partitionKey.version") != float64(2) || get(after, "properties.resource.defaultTtl") != nil {
+		t.Fatalf("an update keeps the partition key and replaces the rest: %v", after)
+	}
+	if get(before, "properties.resource._rid") != get(after, "properties.resource._rid") || get(before, "properties.resource._etag") == get(after, "properties.resource._etag") {
+		t.Fatalf("an update keeps _rid and changes _etag: %v, %v", before, after)
+	}
+	database := expect(t, h.do("GET", account+"/sqlDatabases/shop"+version, nil), 200, "").body
+	if parent, _ := get(database, "properties.resource._rid").(string); len(parent) != 8 || !strings.HasPrefix(get(after, "properties.resource._rid").(string), parent[:5]) {
+		t.Fatalf("the _rid of a container begins with that of its database: %v, %v", database, after)
+	}
+	expect(t, h.do("DELETE", account+"/sqlDatabases/shop"+version, nil), 204, "")
+	expect(t, h.do("GET", container+version, nil), 404, "ParentResourceNotFound")
+}

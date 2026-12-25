@@ -61,7 +61,7 @@ func (h *Host) start() {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	h.plane, err = h.open(store.Database(), dataplane.Config{Owner: "owner", Subject: subject, Now: now,
+	h.plane, err = h.open(store.Database(), dataplane.Config{Owner: "owner", Subject: subject, Now: now, Below: h.catalog.Below,
 		Resource: func(tx *sql.Tx, name string) (string, map[string]any, error) {
 			return h.catalog.Named(tx, h.kind, name)
 		}})

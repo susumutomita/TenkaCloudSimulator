@@ -472,6 +472,10 @@ func (q *request) build(content, previous, parent map[string]any) (map[string]an
 			current = q.e.cfg.Tenant
 		case "$now":
 			current = q.now.Format(time.RFC3339Nano)
+		case "$seconds":
+			current = q.now.Unix()
+		case "$etag":
+			current = `"` + newUUID() + `"`
 		case "$created":
 			current = q.now.Format(time.RFC3339Nano)
 			if hadPrior {

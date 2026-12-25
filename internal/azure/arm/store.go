@@ -211,3 +211,14 @@ func (e *Engine) Named(tx *sql.Tx, resourceType, name string) (string, map[strin
 	}
 	return found[0].Key, found[0].Document, nil
 }
+
+// Below calls visit with the resources of a type right below another one, in
+// the order of their creation, or only with the one of a name if it is not "".
+func (e *Engine) Below(tx *sql.Tx, parent, resourceType, name string, visit func(key string, document map[string]any)) error {
+	key := parent + "/" + strings.ToLower(lastSegment(resourceType)+"/"+name)
+	found, err := rows(tx, "parent=? AND type=? AND (key=? OR ?='') ORDER BY seq", parent, strings.ToLower(resourceType), key, name)
+	for _, r := range found {
+		visit(r.Key, r.Document)
+	}
+	return err
+}
