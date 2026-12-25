@@ -1,0 +1,847 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Cloud Scheduler v1",
+    "version": "v1",
+    "description": "Google Cloud Scheduler on the local simulator. A job publishes to a topic of the simulated Pub/Sub or sends a request to the App Engine application of the project, at the times of its schedule. The configured project owner can use it. The simulator sends nothing to an HTTP target or another cloud, and it refuses by name what it does not do."
+  },
+  "servers": [
+    {
+      "url": "/_simulator/providers/gcp/cloudscheduler/v1"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Locations"
+    },
+    {
+      "name": "Jobs"
+    }
+  ],
+  "paths": {
+    "/projects/{project}/locations": {
+      "get": {
+        "operationId": "locations.list",
+        "summary": "List locations",
+        "description": "Lists the locations that the simulator serves.",
+        "tags": [
+          "Locations"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListLocationsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}": {
+      "get": {
+        "operationId": "locations.get",
+        "summary": "Get a location",
+        "description": "Returns a location.",
+        "tags": [
+          "Locations"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Location"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/jobs": {
+      "post": {
+        "operationId": "locations.jobs.create",
+        "summary": "Create a job",
+        "description": "Creates a job, which runs at the times of its schedule. An existing name is refused with 409 ALREADY_EXISTS.",
+        "tags": [
+          "Jobs"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations.jobs/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Job"
+              },
+              "example": {
+                "name": "projects/PROJECT/locations/us-central1/jobs/tick",
+                "schedule": "*/5 * * * *",
+                "timeZone": "Asia/Tokyo",
+                "pubsubTarget": {
+                  "topicName": "projects/PROJECT/topics/orders",
+                  "data": "aGVsbG8="
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "locations.jobs.list",
+        "summary": "List jobs",
+        "description": "Lists the jobs of a location by name.",
+        "tags": [
+          "Jobs"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations.jobs/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListJobsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/jobs/{job}": {
+      "get": {
+        "operationId": "locations.jobs.get",
+        "summary": "Get a job",
+        "description": "Returns a job with its next time and the status of its last attempt.",
+        "tags": [
+          "Jobs"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations.jobs/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "locations.jobs.patch",
+        "summary": "Change a job",
+        "description": "Changes the fields that updateMask names, all of them without it. The next run follows the new schedule.",
+        "tags": [
+          "Jobs"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations.jobs/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "required": false,
+            "description": "description, schedule, timeZone, pubsubTarget, appEngineHttpTarget, retryConfig, attemptDeadline or a field in one of them.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Job"
+              },
+              "example": {
+                "schedule": "0 * * * *"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "locations.jobs.delete",
+        "summary": "Delete a job",
+        "description": "Deletes a job.",
+        "tags": [
+          "Jobs"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations.jobs/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/jobs/{job}:pause": {
+      "post": {
+        "operationId": "locations.jobs.pause",
+        "summary": "Pause a job",
+        "description": "The job does not run until it is resumed. A job that is paused is refused with 400 FAILED_PRECONDITION.",
+        "tags": [
+          "Jobs"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations.jobs/pause"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/jobs/{job}:resume": {
+      "post": {
+        "operationId": "locations.jobs.resume",
+        "summary": "Resume a job",
+        "description": "The job runs again from the next time of its schedule on.",
+        "tags": [
+          "Jobs"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations.jobs/resume"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/jobs/{job}:run": {
+      "post": {
+        "operationId": "locations.jobs.run",
+        "summary": "Run a job now",
+        "description": "Starts the job, also one that is paused. The schedule stays as it is.",
+        "tags": [
+          "Jobs"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations.jobs/run"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/job"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "project": {
+        "name": "project",
+        "in": "path",
+        "required": true,
+        "description": "Configured local project ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "location": {
+        "name": "location",
+        "in": "path",
+        "required": true,
+        "description": "A location that the simulator serves.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "job": {
+        "name": "job",
+        "in": "path",
+        "required": true,
+        "description": "Job ID.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "Job": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "projects/PROJECT/locations/LOCATION/jobs/JOB. A job without a name gets one."
+          },
+          "description": {
+            "type": "string",
+            "description": "At most 500 characters."
+          },
+          "schedule": {
+            "type": "string",
+            "description": "Five fields in the unix-cron format."
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "A name of the tz database. The default is UTC."
+          },
+          "pubsubTarget": {
+            "$ref": "#/components/schemas/PubsubTarget"
+          },
+          "appEngineHttpTarget": {
+            "$ref": "#/components/schemas/AppEngineHttpTarget"
+          },
+          "retryConfig": {
+            "$ref": "#/components/schemas/RetryConfig"
+          },
+          "attemptDeadline": {
+            "type": "string",
+            "description": "From 15s to 86415s, for an App Engine target. An attempt ends after 10 seconds in the simulator."
+          },
+          "state": {
+            "type": "string",
+            "description": "Output only: ENABLED or PAUSED."
+          },
+          "scheduleTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "lastAttemptTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "userUpdateTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          }
+        },
+        "required": [
+          "schedule"
+        ]
+      },
+      "PubsubTarget": {
+        "type": "object",
+        "properties": {
+          "topicName": {
+            "type": "string",
+            "description": "projects/PROJECT/topics/TOPIC"
+          },
+          "data": {
+            "type": "string",
+            "description": "Base64. A message has data or an attribute."
+          },
+          "attributes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "topicName"
+        ]
+      },
+      "AppEngineHttpTarget": {
+        "type": "object",
+        "properties": {
+          "httpMethod": {
+            "type": "string",
+            "description": "POST, the default, GET, HEAD, PUT or DELETE."
+          },
+          "appEngineRouting": {
+            "$ref": "#/components/schemas/AppEngineRouting"
+          },
+          "relativeUri": {
+            "type": "string",
+            "description": "A path with a query. The default is /."
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "body": {
+            "type": "string",
+            "description": "Base64, at most 64 KiB, only with POST and PUT."
+          }
+        }
+      },
+      "AppEngineRouting": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string",
+            "description": "The default service without it."
+          },
+          "version": {
+            "type": "string",
+            "description": "The version that the traffic split chooses without it."
+          },
+          "host": {
+            "type": "string",
+            "description": "Output only."
+          }
+        }
+      },
+      "RetryConfig": {
+        "type": "object",
+        "properties": {
+          "retryCount": {
+            "type": "integer",
+            "description": "From 0, the default, to 5."
+          },
+          "maxRetryDuration": {
+            "type": "string",
+            "description": "From the first attempt on. 0s, the default, is without a limit."
+          },
+          "minBackoffDuration": {
+            "type": "string",
+            "description": "The default is 5s."
+          },
+          "maxBackoffDuration": {
+            "type": "string",
+            "description": "The default is 3600s."
+          },
+          "maxDoublings": {
+            "type": "integer",
+            "description": "The default is 5."
+          }
+        }
+      },
+      "Status": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "description": "A google.rpc.Code, absent for a success."
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Location": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "locationId": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ListLocationsResponse": {
+        "type": "object",
+        "properties": {
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Location"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "ListJobsResponse": {
+        "type": "object",
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "Empty": {
+        "type": "object",
+        "properties": {}
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "details": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

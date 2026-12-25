@@ -51,9 +51,9 @@ involve. It is not a plan.
 
 | Status | With an issue | Without an issue | Total |
 | --- | ---: | ---: | ---: |
-| Implemented in part | 15 | 0 | 15 |
+| Implemented in part | 15 | 3 | 18 |
 | Configuration records only | 59 | 0 | 59 |
-| Not started | 7 | 81 | 88 |
+| Not started | 7 | 78 | 85 |
 | No separate API | 2 | 14 | 16 |
 | Part of another product | 1 | 33 | 34 |
 | Retired or closed to new use | 2 | 1 | 3 |
@@ -158,11 +158,12 @@ that are not served.
 
 ## Products without an issue
 
-The simulator serves none of these products.
+The simulator serves the products marked "Implemented in part" and none of the
+others.
 
 | Category | Product | Status | Scope or reason | Official API |
 | --- | --- | --- | --- | --- |
-| Data Analytics | Pub/Sub | Not started | Topics, subscriptions and acknowledgement could run locally | [pubsub v1](https://pubsub.googleapis.com/$discovery/rest?version=v1) |
+| Data Analytics | Pub/Sub | Implemented in part | Topics, pull subscriptions, redelivery, ordering, filters, dead letters, seek and snapshots. No push, export, schema or gRPC. [Operations and limits](gcp-pubsub.md) | [pubsub v1](https://pubsub.googleapis.com/$discovery/rest?version=v1) |
 | AI/ML | Anti Money Laundering AI (AML AI) | Not started | Needs a trained model that the simulator does not have | [financialservices v1](https://financialservices.googleapis.com/$discovery/rest?version=v1) (outside the pinned package) |
 | AI/ML | CX Agent Studio | Not started | Agent definitions | [ces v1](https://ces.googleapis.com/$discovery/rest?version=v1) |
 | AI/ML | Conversational Agents | Not started | Agents, intents and conversations | [dialogflow v3](https://dialogflow.googleapis.com/$discovery/rest?version=v3) |
@@ -271,8 +272,8 @@ The simulator serves none of these products.
 | Serverless | Cloud Run Jobs | Not started | The simulator does not run containers | [run v2](https://run.googleapis.com/$discovery/rest?version=v2) |
 | Serverless | Cloud Run functions | Not started | Python functions could run in the built-in interpreter | [cloudfunctions v2](https://cloudfunctions.googleapis.com/$discovery/rest?version=v2) |
 | Serverless | Cloud Functions for Firebase | Part of another product | Cloud Run functions deployed through the Firebase tools | — |
-| Serverless | Cloud Scheduler | Not started | Schedules could deliver locally | [cloudscheduler v1](https://cloudscheduler.googleapis.com/$discovery/rest?version=v1) |
-| Serverless | Cloud Tasks | Not started | Queues and retries could run locally | [cloudtasks v2](https://cloudtasks.googleapis.com/$discovery/rest?version=v2) |
+| Serverless | Cloud Scheduler | Implemented in part | Jobs with unix-cron schedules, time zones and retries, which publish to Pub/Sub or call App Engine. No HTTP target. [Operations and limits](gcp-cloud-scheduler.md) | [cloudscheduler v1](https://cloudscheduler.googleapis.com/$discovery/rest?version=v1) |
+| Serverless | Cloud Tasks | Implemented in part | Queues with rates and retries, which send tasks to App Engine. No HTTP target. [Operations and limits](gcp-cloud-tasks.md) | [cloudtasks v2](https://cloudtasks.googleapis.com/$discovery/rest?version=v2) |
 | Serverless | Eventarc | Not started | Events of local services could be delivered | [eventarc v1](https://eventarc.googleapis.com/$discovery/rest?version=v1) |
 | Serverless | Workflows | Not started | Definitions could run locally | [workflows v1](https://workflows.googleapis.com/$discovery/rest?version=v1); [workflowexecutions v1](https://workflowexecutions.googleapis.com/$discovery/rest?version=v1) |
 | Management | Cloud Shell | Not started | The terminal needs its own runtime | [cloudshell v1](https://cloudshell.googleapis.com/$discovery/rest?version=v1) |
