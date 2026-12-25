@@ -9,6 +9,7 @@ machine's AWS settings.
     python3 test/e2e/service_scripts.py              # all scripts
     python3 test/e2e/service_scripts.py swf_workflow # only these
     python3 test/e2e/service_scripts.py --list
+    python3 test/e2e/service_scripts.py --newer      # what needs requirements-newer-models.txt
 """
 import ast
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -27,6 +28,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 WORKERS, LIMIT = 3, 300
 LOOPBACK = 'a machine that has only a loopback network'
+# A second environment of the job has this SDK: --newer starts these scripts there.
+NEWER = 'the SDK of requirements-newer-models.txt'
 
 # The job cannot start these by themselves. The value says what it does not have.
 SPECIAL = {
@@ -101,6 +104,11 @@ def scripts():
     return sorted(startable() - set(SPECIAL) - started_elsewhere())
 
 
+def newer():
+    """What runs with the newer SDK: these scripts, and the catalog fixtures of the services that only it knows."""
+    return ['aws_catalog_fixtures', *sorted(name for name, need in SPECIAL.items() if need == NEWER)]
+
+
 def environment(home, reports):
     import playwright
     from playwright.sync_api import sync_playwright
@@ -165,6 +173,7 @@ def main(arguments):
     if arguments == ['--list']:
         print('\n'.join(scripts()))
         return 0
+    arguments = newer() if arguments == ['--newer'] else arguments
     unknown = sorted(set(arguments) - startable())
     if unknown:
         print('No such script: ' + ', '.join(unknown))
