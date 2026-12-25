@@ -81,7 +81,7 @@ The actions have the prefix `aws-external-anthropic:`. Where the table names no 
 A policy can limit a permission to workspaces with a tag through `aws:ResourceTag/{key}` and the operator `StringEquals` or `StringLike`. Two limits differ from AWS:
 
 - The simulator refuses to save a policy with any other condition operator, or with a condition key such as `aws:RequestTag/{key}`, `aws:TagKeys`, `aws:CalledViaLast` or `sts:IdentityTokenAudience`. The custom policy in the official guide has a statement for `sts:GetWebIdentityToken` with `ForAnyValue:StringEquals` and `aws:CalledViaLast`. Leave that statement out here, and keep it on AWS.
-- The simulator can save conditions on `aws:userid` and `ssm:resourceTag/{key}`, and the variable `${aws:userid}` in a resource, but this service does not know their values. If any statement of a policy contains one, even a statement for another service, the policy allows nothing here. Put such statements in the policy of another exercise identity.
+- The simulator can save conditions on `aws:userid` and `ssm:resourceTag/{key}`, and the variable `${aws:userid}` in a resource or in the value of a condition, but this service does not know their values. If any statement of a policy contains one, even a statement for another service, the policy allows nothing here. Put such statements in the policy of another exercise identity.
 
 A caller without the permission gets the same 403 for a workspace that exists and for one that does not.
 

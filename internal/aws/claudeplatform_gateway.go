@@ -248,15 +248,16 @@ func (g *Gateway) claudeAuthorize(w http.ResponseWriter, r *http.Request, princi
 // nil when the policy needs any other value, such as aws:userid. This service
 // does not know it, and nil makes such a policy grant nothing and keep its Deny.
 func claudePolicyContext(policy core.Policy, tags map[string]string) core.PolicyContext {
+	variable := func(text string) bool { return strings.Contains(text, "${") }
 	for _, statement := range policy.Statement {
 		for _, terms := range statement.Condition {
-			for key := range terms {
-				if !strings.HasPrefix(strings.ToLower(key), "aws:resourcetag/") {
+			for key, wanted := range terms {
+				if !strings.HasPrefix(strings.ToLower(key), "aws:resourcetag/") || slices.ContainsFunc(wanted, variable) {
 					return nil
 				}
 			}
 		}
-		if slices.ContainsFunc(statement.Resource, func(resource string) bool { return strings.Contains(resource, "${") }) {
+		if slices.ContainsFunc(statement.Resource, variable) {
 			return nil
 		}
 	}

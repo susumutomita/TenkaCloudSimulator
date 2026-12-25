@@ -122,7 +122,7 @@ func TestClaudePlatformRefusesWhatItCannotServe(t *testing.T) {
 		{400, "GET", claudeWorkspaces + "?include_default=1", "", "", "", "a flag"},
 		{400, "POST", claudeWorkspaces, `{"name":"a","name":"b"}`, "", "", "a repeated member"},
 		{400, "POST", claudeWorkspaces, `{"name":"a","tags":{"k":null}}`, "", "", "a tag without a value"},
-		{400, "POST", claudeWorkspaces, `{"name":"a","tags":{"Key":"1","key":"2"}}`, "", "", "tags that differ in case"},
+		{400, "POST", claudeWorkspaces, `{"name":"a","tags":{"Stage":"1","\u017ftage":"2"}}`, "", "", "tags that differ in case"},
 		{400, "POST", claudeWorkspaces, `{"name":"a","members":[]}`, "", "", "an unknown member"},
 		{400, "POST", claudeWorkspaces, `{"tags":{}}`, "", "", "no name"},
 		{413, "POST", claudeWorkspaces, `{"name":"` + strings.Repeat("a", claudeBodyBytes) + `"}`, "", "", "a long body"},
@@ -189,6 +189,7 @@ func TestClaudePlatformAuthorizesBeforeLookup(t *testing.T) {
 	tagged := `{"Effect":"Allow","Action":"aws-external-anthropic:*",` + arn + `,"Condition":{"StringEquals":{"aws:ResourceTag/Environment":"production"}}}`
 	h.allow("tagged", tagged)
 	h.allow("unknown-user", tagged+`,{"Effect":"Deny","Action":"aws-external-anthropic:GetWorkspace","Resource":"*","Condition":{"StringLike":{"aws:userid":"*:guest"}}}`)
+	h.allow("unknown-owner", tagged+`,{"Effect":"Deny","Action":"aws-external-anthropic:GetWorkspace","Resource":"*","Condition":{"StringEquals":{"aws:ResourceTag/Environment":"${aws:userid}"}}}`)
 	h.send(200, "tagged", "GET", claudeWorkspaces+"/"+id, "")
 	h.send(200, "tagged", "GET", "/v1/files", "", "Anthropic-Workspace-Id", id)
 	h.send(403, "tagged", "GET", claudeWorkspaces+"/wrkspc_absent", "")
@@ -197,6 +198,7 @@ func TestClaudePlatformAuthorizesBeforeLookup(t *testing.T) {
 	h.send(403, "tagged", "POST", claudeWorkspaces, `{"name":"b"}`)
 	// The service cannot tell this user ID, so the Deny must hold.
 	h.send(403, "unknown-user", "GET", claudeWorkspaces+"/"+id, "")
+	h.send(403, "unknown-owner", "GET", claudeWorkspaces+"/"+id, "")
 	h.send(403, "nobody", "GET", claudeWorkspaces+"/"+id, "")
 	// A larger upload than the limit is not read for a caller without the permission.
 	h.send(403, "nobody", "POST", "/v1/files", strings.Repeat("a", claudeplatform.MaxFileBytes*2), "Content-Type", "multipart/form-data; boundary=b")
