@@ -204,9 +204,31 @@ def project_simpledb_delete_attributes(spec):
 SERVER_COLLECTION = '/_simulator/providers/sakura/cloud/zone/{zone}/api/cloud/1.1/server'
 
 
+def project_before_sakura_connections(spec):
+    """Check and remove only the reviewed labels, Server connection and search of the Sakura Disks."""
+    for path in (COLLECTION, ITEM):
+        for method in METHODS & set(spec['paths'].get(path, ())):
+            operation = spec['paths'][path][method]
+            text = operation['description']
+            assert text.count('billing, copies/resize') == 1, 'Disk reference text changed'
+            operation['description'] = text.replace('billing, copies/resize', 'billing, server attachment, copies/resize').replace(
+                'The same object accepts Filter, Sort, Include and Exclude; see docs/sakura.md for their keys and limits.', 'No Filter/Sort parameters.')
+    schemas = spec['components']['schemas']
+    names = ('Tags', 'Icon', 'Server')
+    disk = schemas['SakuraDisk']['properties']
+    assert digest({name: disk.pop(name, None) for name in names}) == 'd09dd82f0d5c6e45e35c419983ae415148f595a46e08983c0c4463dc6b27d6cb', 'Disk labels or connection changed'
+    for request, expected in (('SakuraCreateDiskRequest', '18330bb7fe61424e6971493f4b4ffeaa08fb00fa537de78055f8406f59f4f1ac'),
+                              ('SakuraUpdateDiskRequest', '846ad532544638360f26aa85c2738b0f39e1a92c8e64db037c8a9f9c438a9065')):
+        fields = schemas[request]['properties']['Disk']['properties']
+        assert digest({name: fields.pop(name, None) for name in names}) == expected, request + ' labels or connection changed'
+        fields['Tags'] = {'anyOf': [{'type': 'array', 'maxItems': 0, 'items': False}, {'type': 'null'}]}
+        fields['Icon'] = {'$ref': '#/components/schemas/SakuraNeutralIcon'}
+
+
 def project_sakura_server_list_only(spec):
     """Check and remove only the reviewed Sakura Server list path and tag."""
     spec = copy.deepcopy(spec)
+    project_before_sakura_connections(spec)
     tag = {'name': 'Sakura Server metadata',
            'description': 'Read saved Server metadata in the configured local zone; no VM or network state.'}
     declared = [entry for entry in spec['tags'] if entry['name'] == tag['name']]
@@ -217,7 +239,7 @@ def project_sakura_server_list_only(spec):
     spec['tags'].remove(tag)
     grouped[0]['tags'].remove(tag['name'])
     server = spec['paths'].pop(SERVER_COLLECTION, None)
-    assert digest(server) == '81203e3d7065de93e30b5941964ba52f94a11c12888f61b85dbe7c542dc9a521', 'Server List reference changed'
+    assert digest(server) == '9957ce56e95c08504e6d2139faf08eaea159ef0970fd2b6635fa8f3667c9c737', 'Server List reference changed'
     return spec
 
 
@@ -305,7 +327,7 @@ def native_shape(spec):
     assert {m for m in spec['paths'][ITEM] if m in METHODS}=={'get','put','delete'}
     expected={'ID','Name','Description','SizeMB','Plan','Connection','CreatedAt','ModifiedAt'}
     disk=spec['components']['schemas']['SakuraDisk']
-    assert set(disk['properties'])==expected and set(disk['required'])==expected
+    assert set(disk['properties'])==expected|{'Tags','Icon','Server'} and set(disk['required'])==expected
     assert disk['additionalProperties'] is False
     assert disk['properties']['SizeMB']['const']==20480
     assert disk['properties']['Plan']['properties']['ID']['const']==4
@@ -784,13 +806,16 @@ class SakuraReference(unittest.TestCase):
         update=validator(self.spec,{'$ref':'#/components/schemas/SakuraUpdateDiskRequest'})
         update.validate({'Disk':{}})
         update.validate({'Disk':{'Description':''}})
-        for bad in ({'Description':None},{'Name':''},{'Plan':{'ID':4}},{'SizeMB':20480}):
+        for labels in ({'Tags':['tag'],'Icon':{'ID':1}},{'Tags':None,'Icon':{'ID':'12'}}):
+            update.validate({'Disk':labels})
+            check.validate({'Disk':{**base,**labels,'Server':{'ID':'3'}}})
+        for bad in ({'Description':None},{'Name':''},{'Plan':{'ID':4}},{'SizeMB':20480},{'Server':{'ID':'3'}}):
             with self.subTest(bad=bad),self.assertRaises(ValidationError):update.validate({'Disk':bad})
 
     def test_unsupported_options_and_default_lookalikes_are_rejected(self):
         check=validator(self.spec,{'$ref':'#/components/schemas/SakuraCreateDiskRequest'})
         base={'Name':'dummy','Plan':{'ID':4},'SizeMB':20480}
-        for extra in ({'Plan':{'ID':2}}, {'SizeMB':True}, {'SizeMB':1}, {'Description':None}, {'Availability':'available'}, {'Icon':{'ID':'0'}}, {'Icon':{'ID':1}}, {'Icon':{'ID':0,'Tags':None}}, {'Icon':{'ID':0,'Tags':['tag']}}, {'Icon':{'ID':0,'Name':''}}, {'Tags':['tag']}, {'name':'wrongcase'}):
+        for extra in ({'Plan':{'ID':2}}, {'SizeMB':True}, {'SizeMB':1}, {'Description':None}, {'Availability':'available'}, {'Icon':{'ID':'0'}}, {'Icon':{'ID':-1}}, {'Icon':{'ID':0,'Tags':None}}, {'Icon':{'ID':0,'Tags':['tag']}}, {'Icon':{'ID':0,'Name':''}}, {'Tags':['tag']*11}, {'Tags':['']}, {'Server':{'ID':1,'Name':'x'}}, {'name':'wrongcase'}):
             with self.subTest(extra=extra),self.assertRaises(ValidationError):check.validate({'Disk':{**base,**extra}})
         with self.assertRaises(ValidationError):check.validate({'Disk':base,'KMSKey':{'ID':0}})
         # Structural JSON Schema cannot distinguish lexical JSON4 from4.0 or4e0;
