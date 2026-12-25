@@ -35,6 +35,7 @@ SPECIAL = {
     'azure_queue_console_gui': LOOPBACK,
     'azure_queue_official': 'the packages of requirements-azure-queue-test.txt',
     'batch_job_definition_console': 'jsdom and a source revision',
+    'claude_platform': 'the anthropic[aws] package, which the pinned requirements do not have',
     'codebuild_service_routes': 'a folder with the AWS Emulator',
     'cognito_password_console': LOOPBACK,
     'gcp_dns_console_gui': LOOPBACK,
