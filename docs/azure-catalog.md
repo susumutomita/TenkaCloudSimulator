@@ -111,8 +111,8 @@ Requests are limited to 256 KiB and 32 nesting levels or 4,096 JSON nodes, store
 resource documents to 64 KiB, all ARM catalog metadata to 32 MiB and 10,000
 resources. Each type also has a per-parent limit, such as 100 resource groups or
 25 key vaults per group. Names that are DNS-global in Azure (key vaults,
-registries, App Configuration stores, messaging namespaces, Cosmos DB accounts)
-are unique within the environment. These are local limits, not Azure quotas.
+registries, App Configuration stores, messaging namespaces, Cosmos DB accounts,
+search services) are unique within the environment. These are local limits, not Azure quotas.
 
 ## Console and API reference
 
