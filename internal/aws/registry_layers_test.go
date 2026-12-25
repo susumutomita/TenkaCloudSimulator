@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,6 +24,9 @@ type tideStore struct {
 	blobs, manifests map[string][]byte // by digest, and manifests also by tag
 	refuses          bool
 }
+
+// manifestSubject is the part of a manifest whose digest a registry need not know.
+var manifestSubject = regexp.MustCompile(`"subject":\{[^}]*\}`)
 
 func (s *tideStore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
@@ -57,7 +61,7 @@ func (s *tideStore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		for _, digest := range registryDigest.FindAllString(string(body), -1) {
+		for _, digest := range registryDigest.FindAllString(manifestSubject.ReplaceAllString(string(body), ""), -1) {
 			if s.blobs[digest] == nil && s.manifests[digest] == nil {
 				w.WriteHeader(http.StatusNotFound)
 				return
@@ -209,6 +213,76 @@ func TestALayerAboveTheLimitOfTheEmulator(t *testing.T) {
 		t.Errorf("the simulator keeps %d bytes in %d layers", emulator.layers.used, len(emulator.layers.files))
 	}
 	expect(send("GET", "blobs/"+digest, nil), http.StatusOK)
+}
+
+// Docker sends the manifest of an image and the attestation about it at the same
+// time. The attestation names the image, which has another digest in the
+// emulator, so what the emulator gets of it depends on who is first.
+func TestManifestsThatNameEachOther(t *testing.T) {
+	store := &tideStore{blobs: map[string][]byte{}, manifests: map[string][]byte{}}
+	emulator := tideEmulator(t, tideRegistry+":45489/tides", store.ServeHTTP)
+	layers, digest, mark := &largeLayers{}, digestOf([]byte("tide")), markOf(digestOf([]byte("tide")), 4)
+	layers.files = map[string]largeLayer{digest: {size: 4, stored: 1}}
+	layers.name(digest, digestOf(mark))
+	store.blobs[digestOf(mark)] = mark
+	transport := layers.translate(emulator.transport)
+	send := func(method, reference string, body []byte) (int, string) {
+		r, err := http.NewRequest(method, "https://"+emulator.host+"/v2/tides/manifests/"+reference, bytes.NewReader(body))
+		if err != nil {
+			t.Error(err)
+			return 0, ""
+		}
+		r.Header.Set("Authorization", "Basic dGlkZQ==")
+		response, err := transport.RoundTrip(r)
+		if err != nil {
+			t.Error(err)
+			return 0, ""
+		}
+		defer response.Body.Close()
+		content, _ := io.ReadAll(response.Body)
+		return response.StatusCode, string(content)
+	}
+	pair := func(n int) (image, attestation []byte) {
+		image = fmt.Appendf(nil, `{"schemaVersion":2,"layers":[{"digest":%q}],"annotations":{"tide":"%d"}}`, digest, n)
+		return image, fmt.Appendf(nil, `{"schemaVersion":2,"layers":[],"subject":{"digest":%q}}`, digestOf(image))
+	}
+	for n := range 400 {
+		image, attestation := pair(n)
+		var clients sync.WaitGroup
+		for _, manifest := range [][]byte{image, attestation} {
+			clients.Go(func() {
+				if status, _ := send("PUT", digestOf(manifest), manifest); status != http.StatusCreated {
+					t.Errorf("pair %d: HTTP %d for %s", n, status, manifest)
+				}
+			})
+		}
+		clients.Wait()
+		// Both keep their digests for clients, also when they are read again.
+		for range 2 {
+			for _, manifest := range [][]byte{image, attestation} {
+				if status, content := send("GET", digestOf(manifest), nil); status != http.StatusOK || content != string(manifest) {
+					t.Fatalf("pair %d: HTTP %d, %s for %s", n, status, content, manifest)
+				}
+			}
+		}
+	}
+	// The attestation comes first.
+	image, attestation := pair(-1)
+	for range 2 {
+		for _, manifest := range [][]byte{attestation, image} {
+			if status, _ := send("PUT", digestOf(manifest), manifest); status != http.StatusCreated {
+				t.Errorf("HTTP %d for %s", status, manifest)
+			}
+			for range 2 {
+				if status, content := send("GET", digestOf(manifest), nil); status != http.StatusOK || content != string(manifest) {
+					t.Errorf("HTTP %d, %s for %s", status, content, manifest)
+				}
+			}
+		}
+		if status, _ := send("PUT", digestOf(image), attestation); status != http.StatusBadRequest {
+			t.Errorf("a manifest under the digest of another one: HTTP %d", status)
+		}
+	}
 }
 
 func TestLargeLayersHaveALimit(t *testing.T) {

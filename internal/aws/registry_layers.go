@@ -182,13 +182,19 @@ func (t registryTransport) RoundTrip(request *http.Request) (*http.Response, err
 		if err != nil || len(content) > imageManifestLimit {
 			return nil, errors.New("the manifest cannot be read")
 		}
-		t.layers.same(string(content)) // The path can name the manifest itself.
-		out.Body = io.NopCloser(strings.NewReader(t.layers.named(string(content), true)))
-		out.ContentLength = int64(len(content))
+		// Docker sends manifests that name each other at the same time, so a new
+		// name can come at any moment. One text decides about the content and
+		// about the digest in the path.
+		stored := t.layers.named(string(content), true)
+		t.layers.same(string(content), stored)
+		out.Body, out.ContentLength = io.NopCloser(strings.NewReader(stored)), int64(len(stored))
+		out.URL.Path = strings.Replace(out.URL.Path, digestOf(content), digestOf([]byte(stored)), 1)
+	} else {
+		// The digest in the path of a layer, a manifest or its referrers, and the
+		// one at the end of an upload or in a request to share a layer.
+		out.URL.Path = t.layers.named(out.URL.Path, true)
 	}
-	// The digest in the path of a layer, a manifest or its referrers, and the
-	// one at the end of an upload or in a request to share a layer.
-	out.URL.Path, out.URL.RawPath = t.layers.named(out.URL.Path, true), ""
+	out.URL.RawPath = ""
 	query, err := url.ParseQuery(out.URL.RawQuery)
 	if err != nil {
 		return nil, err
@@ -228,7 +234,7 @@ func (t registryTransport) RoundTrip(request *http.Request) (*http.Response, err
 		}
 		read := t.layers.named(string(content), false)
 		if manifest {
-			t.layers.same(read)
+			t.layers.same(read, string(content))
 		}
 		response.Body = io.NopCloser(strings.NewReader(read))
 	}
@@ -243,19 +249,18 @@ func (t registryTransport) RoundTrip(request *http.Request) (*http.Response, err
 // means reports whether a digest is that of a manifest, for clients or in the
 // emulator, whose API tells the second one.
 func (l *largeLayers) means(digest string, manifest []byte) bool {
-	return digest == digestOf(manifest) || digest == digestOf([]byte(l.named(string(manifest), true)))
+	return l.named(digest, false) == digestOf(manifest)
 }
 
-// same remembers the two digests of a manifest that is not the same in the
-// emulator.
-func (l *largeLayers) same(manifest string) {
-	stored := l.named(manifest, true)
-	if stored == manifest {
+// same remembers the two digests of a manifest, unless the emulator has the text
+// of the client.
+func (l *largeLayers) same(client, emulator string) {
+	if client == emulator {
 		return
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.name(digestOf([]byte(manifest)), digestOf([]byte(stored)))
+	l.name(digestOf([]byte(client)), digestOf([]byte(emulator)))
 }
 
 // layerContent is what the emulator gets of a layer: all of it, or the mark of a
