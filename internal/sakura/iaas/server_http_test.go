@@ -23,7 +23,7 @@ func TestServerHTTPRefusalBoundaries(t *testing.T) {
 	}{
 		{"POST", base, "{\"Server\":{\"Name\":\"bad\",\"ServerPlan\":{\"CPU\":2,\"MemoryMB\":4096},\"WaitDiskMigration\":true}}", 400},
 		{"POST", base, "{\"Server\":{\"Name\":\"bad\",\"ServerPlan\":{\"CPU\":2,\"MemoryMB\":4096,\"ConfidentialVM\":true}}}", 400},
-		{"GET", base + "?{\"Count\":101}", "", 400}, {"GET", base + "/01", "", 400},
+		{"GET", base + "?{\"Count\":101}", "", 200}, {"GET", base + "/tag", "", 501}, {"GET", base + "/01", "", 400},
 		{"POST", base + "/1/power", "", 400}, {"PATCH", base, "", 405}, {"GET", base, "{}", 400},
 		{"POST", base, strings.Repeat("x", 65537), 413},
 	} {

@@ -881,6 +881,16 @@ AWS HealthImaging は、データストアとイメージセットを汎用カ�
 
 AWS HealthLake のデータストア、インポートジョブ、エクスポートジョブは汎用カタログの行に、FHIR リソースの現在のバージョンは `aws_healthlake_resources` に保存する。データストアを削除すると、そのリソースとジョブも同じトランザクションで消える。データストアは作成から 1 秒後に ACTIVE と読め、`DatastoreEndpoint` は要求を受けたループバックのアドレスにある公式のパス `/datastore/{データストア ID}/r4/` を返す。このパスは署名スコープ healthlake で選び、データストアの ARN に対する `healthlake:CreateResource`、`ReadResource`、`UpdateResource`、`DeleteResource`、`SearchWithGet`、`SearchWithPost` を、データストアを読む前に評価する。扱うのは Patient、Encounter、Observation、Condition の作成、読み取り、更新、削除、検索だけで、要素名、JSON の型、必須要素、code 要素の値を R4 の定義の表と照合する。プロファイル、不変条件、用語集は検証しないため、完全な FHIR 検証とは主張しない。表にない要素、検索パラメーター、修飾子、ヘッダーは無視せず拒否する。トークンを検証しないため、SMART on FHIR のデータストアへの FHIR 要求は HTTP 501 とする。`StartFHIRImportJob` と `StartFHIRExportJob` は `iam:PassRole` を評価し、healthlake.amazonaws.com を信頼するローカルの IAM ロールの権限で、ローカル S3 の NDJSON をリクエストの中で読み書きする。ジョブの結果はジョブの行と同じトランザクションに入り、FAILED のジョブはリソースも結果ファイルも残さない。合成データ専用である。詳細は [AWS HealthLake](../aws-healthlake.md) に記す。
 
+### さくらのクラウドの IaaS 構成
+
+さくらのクラウドは、明示的に有効にしたときだけ、設定した所有者を確認し、IaaS API 1.1 のサーバー、ディスク、スイッチ、NIC、パケットフィルタ、ブリッジ、ノート、アイコン、公開鍵の構成を SQLite に保存する。資源の間の接続は外部キーで守り、使用中の資源の削除を断る。VM、通信、ディスクの中身はなく、電源や監視の操作は断る。検索は行を読むところだけをトランザクションに入れ、1 回の語、値、キー、アスタリスクを合計 100 個までとする。アイコンは受け付けたときに一度だけ復号する。[さくらの仕様](../sakura.md)
+
+### さくらのオブジェクトストレージと AppRun
+
+IaaS の構成と同じ `--enable-sakura-disks` で、オブジェクトストレージの管理 API と S3 互換のデータ API、AppRun（共用型）の管理 API も有効になる。AWS の S3 とはコードも状態も共有しない。バケットは管理 API だけで作り、データ API の CreateBucket は 501 で断る。サイトアカウント、パーミッション、アクセスキー、オブジェクトは、所有者として設定した 1 人のものとしてチームの SQLite に保存する。データ API は、ホストのトークンと所有者を先に確かめ、そのうえで署名バージョン 4 とキーごとの権限を評価する。期限付き URL と `public-read` でも、ホストのトークンは省けない。アクセスキーは乱数のダミー値を発行し、秘密は応答で一度だけ返す。署名の検証に秘密そのものが要るので、非公開の SQLite に保存する。データの量と件数には上限を置き、上限を超える書き込みはすぐに断る。保存済みオブジェクトの ACL の変更には、読み書き両方の権限かサイトアカウントのキーを求める（シミュレーターの選択）。同時に扱うオブジェクトのバイト数にも上限を置き、超える要求は 503 で断る。
+
+AppRun は設定の保存だけで、コンテナを動かさず、イメージも取得しない。状態は常に `UnHealthy`、`public_url` は常に空とする。レジストリのパスワードと secret の値は、形を確かめたあと保存しない。どちらも新しい待ち受けポートを開かず、外へ通信しない。[オブジェクトストレージの仕様](../sakura-object-storage.md)、[AppRun の仕様](../sakura-apprun.md)
+
 ### Native AWS-managed IAM policy catalog
 
 Native IAM owns an explicit catalog of immutable AWS-managed policy pins.
