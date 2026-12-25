@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"cmp"
-	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
 	"errors"
@@ -124,9 +123,7 @@ func fsxCopyFiles(q *request, tx *sql.Tx, from, fromVolume, to, toVolume string)
 // path admits the clients, as that of a Storage Gateway file share does, so it
 // has a random part that only somebody who may describe the volume knows.
 func fsxRootPath() string {
-	var random [16]byte
-	_, _ = rand.Read(random[:]) // never fails
-	return "/" + fsxRootName + "-" + hex.EncodeToString(random[:])
+	return "/" + fsxRootName + "-" + newID("hex:32", "")
 }
 
 // fsxSecret is the random part of the path of a root volume, or empty for one
@@ -161,13 +158,12 @@ func fsxPorts(e *Engine, _ *binding) ([]portTarget, error) {
 		export := nfsExport{path: fsxPath(volumes[root]), secret: fsxSecret(volumes[root]), run: func(s *nfsSession, user nfsUser, operation func(*nfsTx) error) error {
 			return fsxRun(s, system, user, operation)
 		}}
-		targets = append(targets, portTarget{id: fsxPort(system), protocol: "nfs", region: system.Region, resource: system.ARN,
+		// The ID in the ARN is random, so no later file system has it.
+		targets = append(targets, portTarget{id: system.ARN, protocol: "nfs", region: system.Region, resource: system.ARN,
 			action: "fsx:DescribeFileSystems", serve: func(c *portClient) { serveNFS(c, export) }})
 	}
 	return targets, nil
 }
-
-func fsxPort(system row) string { return system.ARN + "#" + strconv.FormatInt(system.Seq, 10) }
 
 // fsxView adds to the answer about an OpenZFS file system or volume what
 // depends on its port: a file system is AVAILABLE while clients can use it. As
@@ -177,17 +173,14 @@ func (q *request) fsxView(r row, doc map[string]any) {
 	if !ok || q.op.Kind == Create || q.op.Kind == Delete {
 		return
 	}
-	system, reason := r, ""
+	system, reason := r.ARN, ""
 	if r.Kind == "volume" {
-		var err error
-		system, err = findBy(q.e.store.db, r.Service, r.Region, "fileSystem", "", r.Parent, "id")
+		system = q.fsxARN("fileSystem", r.Parent)
 		if _, _, bad := fsxExports(zfs); bad != nil {
 			doc["Lifecycle"], reason = "MISCONFIGURED", bad.Error()
-		} else if err != nil {
-			reason = "The file system is gone."
 		}
 	}
-	if _, open := q.e.cfg.Ports.endpoint(fsxPort(system)); reason == "" && open {
+	if _, open := q.e.cfg.Ports.endpoint(system); reason == "" && open {
 		doc["Lifecycle"] = "AVAILABLE"
 		if r.Kind == "fileSystem" {
 			zfs = maps.Clone(zfs)

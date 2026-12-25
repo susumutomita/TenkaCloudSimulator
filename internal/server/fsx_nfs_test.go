@@ -205,7 +205,7 @@ func TestOpenZFSExportsDecideOnNFSClients(t *testing.T) {
 	c.want(30, 7, made, uint64(0), 1, fileSync, "x")
 	c.want(2, 3, top, "inner")
 
-	h.exports(root, "*", `"rw"`)
+	h.exports(root, "*", `"rw","no_root_squash"`)
 	hidden := c.lookup(top, "renamed")
 	if hidden == below || c.names(hidden, 4096) != ". .." {
 		t.Fatal("a client crosses into a volume without crossmnt")

@@ -28,32 +28,17 @@ func fsxNamed(db querier, region, kind, id string) (row, error) {
 	return found[0], nil
 }
 
-// fsxStoredARN is the ARN of a volume or a snapshot. The ID does not tell the
-// resource that it belongs to, so a missing one has a wildcard there.
-func (q *request) fsxStoredARN(kind, id string) string {
-	if found, err := fsxNamed(q.e.store.db, q.region, kind, id); err == nil {
-		return found.ARN
+// fsxAllowed authorizes an operation on a second resource, a volume or a
+// snapshot. The ID does not tell the resource that this one belongs to, so a
+// missing one has a wildcard there.
+func (q *request) fsxAllowed(kind, id string) error {
+	found, err := fsxNamed(q.e.store.db, q.region, kind, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		found.ARN = q.fsxARN(kind, id)
+	} else if err != nil {
+		return err
 	}
-	return q.fsxARN(kind, id)
-}
-
-// The resource types of CreateSnapshot, RestoreVolumeFromSnapshot and, for a
-// volume with a snapshot as its origin, CreateVolume in the service
-// authorization reference:
-// https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonfsx.html
-func fsxSnapshotTargets(q *request) []string {
-	return []string{q.fsxARN("snapshot", "*"), q.fsxStoredARN("volume", dataText(q.input["VolumeId"]))}
-}
-
-func fsxRollBackTargets(q *request) []string {
-	return []string{q.fsxStoredARN("snapshot", dataText(q.input["SnapshotId"])), q.fsxStoredARN("volume", dataText(q.input["VolumeId"]))}
-}
-
-func fsxOriginAllowed(q *request) error {
-	if origin := dataText(lookupPath(q.input, "OpenZFSConfiguration.OriginSnapshot.SnapshotARN")); q.op.Name == "CreateVolume" && origin != "" {
-		return q.authorizeAction("fsx:CreateVolume", origin)
-	}
-	return nil
+	return q.authorizeAction("fsx:"+q.op.Name, found.ARN)
 }
 
 func fsxCreateSnapshot(q *request, tx *sql.Tx, r *row) error {

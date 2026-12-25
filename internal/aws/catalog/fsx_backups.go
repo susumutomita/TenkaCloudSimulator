@@ -99,14 +99,26 @@ func fsxRestoreTargets(q *request) []string {
 	return []string{q.fsxARN("backup", dataText(q.input["BackupId"])), q.fsxARN("fileSystem", "*")}
 }
 
-// fsxPreflight requires fsx:TagResource for a file system that is restored
-// with tags, and the origin of a new volume. CreateFileSystem does not check
-// the tags yet.
+// fsxPreflight authorizes the resources that an operation names besides its
+// own, which the service authorization reference lists for it, and the tags of a
+// restored file system. CreateFileSystem does not check the tags yet.
+// https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonfsx.html
 func fsxPreflight(q *request) error {
-	if q.op.Name != "CreateFileSystemFromBackup" || q.input["Tags"] == nil {
-		return fsxOriginAllowed(q)
+	switch q.op.Name {
+	case "CreateFileSystemFromBackup":
+		if q.input["Tags"] != nil {
+			return q.authorizeAction("fsx:TagResource", q.fsxARN("fileSystem", "*"))
+		}
+	case "CreateVolume":
+		if origin := dataText(lookupPath(q.input, "OpenZFSConfiguration.OriginSnapshot.SnapshotARN")); origin != "" {
+			return q.authorizeAction("fsx:CreateVolume", origin)
+		}
+	case "CreateSnapshot":
+		return q.fsxAllowed("volume", dataText(q.input["VolumeId"]))
+	case "RestoreVolumeFromSnapshot":
+		return q.fsxAllowed("snapshot", dataText(q.input["SnapshotId"]))
 	}
-	return q.authorizeAction("fsx:TagResource", q.fsxARN("fileSystem", "*"))
+	return nil
 }
 
 // fsxRestore creates a file system with the settings in a backup and those the

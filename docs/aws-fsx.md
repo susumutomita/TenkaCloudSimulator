@@ -42,8 +42,8 @@ NFS version 3 has no sign-in: a client names any user it likes. On AWS the secur
 
 | Setting | Behavior |
 | --- | --- |
-| `Clients` | `*`, an IP address or a CIDR range. Every client of this simulator has the address `127.0.0.1`: a volume whose entries name other addresses only admits nobody. Of several entries that match, an address comes before a range and a range before `*`. |
-| No matching entry | A volume below an admitting one admits its clients with the options of that one: "If an IP address is permitted to mount a parent volume, it is also automatically permitted to mount any of the child volumes." The options are a simulator choice. |
+| `Clients` | `*`, an IP address or a CIDR range. Every client of this simulator has the address `127.0.0.1`: entries for other addresses do not admit it. Of several entries that match, an address comes before a range and a range before `*`. |
+| No matching entry | The root volume admits nobody. A volume below an admitting one admits its clients with the options of that one: "If an IP address is permitted to mount a parent volume, it is also automatically permitted to mount any of the child volumes." The options are a simulator choice. |
 | `rw`, `ro` | `ro` is the default of an entry, as in [exports(5)](https://linux.die.net/man/5/exports). A change answers `NFS3ERR_ROFS`, and so it does on a volume with `ReadOnly`. |
 | `root_squash`, `no_root_squash`, `all_squash`, `no_all_squash`, `anonuid=`, `anongid=` | `root_squash` is the default and turns root into the anonymous user, 65534 unless the entry names another one. |
 | `crossmnt`, `nocrossmnt` | With `crossmnt` a client that mounts a volume enters the volumes below it and the snapshots. Without it, the default of an entry, a volume below is an empty directory until the client mounts it itself. |
@@ -55,7 +55,7 @@ Within the exports, the permission bits of files apply to the user that the clie
 ### Files
 
 - READ, WRITE, CREATE, MKDIR, SYMLINK, READLINK, REMOVE, RMDIR, RENAME, SETATTR, READDIR, READDIRPLUS and the read-only calls are served. LINK and MKNOD answer `NFS3ERR_NOTSUPP`, a limit of the simulator. NLM locks, NFS version 4 with its locks and ACLs, UDP, the port mapper and Kerberos are not served, so a mount needs `nolock`.
-- A WRITE is stored when it answers (`FILE_SYNC`), and COMMIT has nothing left to do. A holey file takes room for its data only.
+- A WRITE is stored when it answers (`FILE_SYNC`), and COMMIT has nothing left to do. A file with holes takes room for its data only.
 - Access times change only when a client sets them.
 - A client that sends a call again after its connection ended gets the first reply, with [the rules of file shares](aws-storagegateway.md#calls-that-a-client-sends-again).
 - Files in SQLite survive a restart and are deleted with their volume, snapshot or backup.
@@ -168,3 +168,9 @@ Versions of the simulator before this one recorded backups as `FAILED`. Those st
 - `SecurityGroupIds` and more than one subnet ID are refused. The subnet ID is not looked up.
 - Updates of Lustre file systems.
 - Administrative actions of volumes: UpdateVolume changes the record at once and reports none.
+
+## Verification
+
+- `go test ./internal/aws/catalog -run FSx` and `go test ./internal/server -run OpenZFS`: the API, and files, exports, snapshots, backups and limits with an NFS client of the test.
+- `test/e2e/fsx_nfs.py` uses the SDK and libnfs, an independent NFS client, against the built binary. It is not part of CI and is run by hand. No kernel mount was tried.
+- `test/e2e/catalog_fixtures/fsx.json` through `test/e2e/aws_catalog_fixtures.py`.
