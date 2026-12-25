@@ -26,6 +26,8 @@ func tokenLifetime(service, operation string) int64 {
 	case service == "appflow":
 		// appFlowUpdateToken drops AppFlow token rows at the same age.
 		return int64(appFlowTokenLife / time.Second)
+	case service == continuumModel:
+		return int64(continuumTokenLife / time.Second)
 	case service == directoryDataModel:
 		return 8 * 3600
 	case service == wickrModel:

@@ -186,6 +186,8 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('acm', 'AWS Certificate Manager', 'security', model('acm', 'ListCertificates')),
   product('cloudhsm', 'AWS CloudHSM', 'security', model('cloudhsmv2', 'DescribeClusters')),
   product('cognito', 'Amazon Cognito', 'security', route('cognito-idp')),
+  // https://docs.aws.amazon.com/continuum/latest/userguide/software-supply-chain.html
+  product('continuum', 'AWS Continuum', 'security', model('continuum', 'ListSupplyChainPolicyExceptions')),
   product('directory-service', 'AWS Directory Service', 'security', model('ds', 'DescribeDirectories'), model('ds-data', 'ListUsers')),
   product('iam', 'AWS Identity and Access Management', 'security', route('iam')),
   product('kms', 'AWS Key Management Service', 'security', route('kms')),

@@ -1145,6 +1145,27 @@
     "TagResource",
     "UntagResource"
   ],
+  "continuum": [
+    "CreatePackageDecision",
+    "CreateSupplyChainPolicy",
+    "CreateSupplyChainPolicyException",
+    "DeleteSupplyChainPolicy",
+    "DeleteSupplyChainPolicyException",
+    "GetPackageDecision",
+    "GetSupplyChainManagedPolicy",
+    "GetSupplyChainPolicy",
+    "GetSupplyChainPolicyException",
+    "GetVulnerability",
+    "ListDecisionEvidence",
+    "ListPackageDecisions",
+    "ListSupplyChainPolicies",
+    "ListSupplyChainPolicyExceptions",
+    "ListTagsForResource",
+    "TagResource",
+    "UntagResource",
+    "UpdateSupplyChainPolicy",
+    "UpdateSupplyChainPolicyException"
+  ],
   "controlcatalog": [
     "GetControl",
     "ListCommonControls",
