@@ -91,18 +91,14 @@ func TestEVSVlansAreSubnetsOfTheVPC(t *testing.T) {
 	for _, used := range []string{vlan["subnetId"].(string), service.ID} {
 		wantNativeRouteTableError(t, stacks.deleteNativeSubnet(t.Context(), region, used), "DependencyViolation")
 	}
-	association, err := stacks.associateNativeRouteTable(t.Context(), region, ec2NativeRouteAssociationQuery{table: table.ID, subnet: vlan["subnetId"].(string)}, routeAssocAdminFixture)
-	if err != nil {
+	if _, err := stacks.associateNativeRouteTable(t.Context(), region, ec2NativeRouteAssociationQuery{table: table.ID, subnet: vlan["subnetId"].(string)}, routeAssocAdminFixture); err != nil {
 		t.Fatal(err)
 	}
-	call("DeleteEnvironment", id, "network dependency")
-	if n := subnets(); n != 11 {
-		t.Fatalf("a refused delete left %d subnets", n)
-	}
-	if err := stacks.disassociateNativeRouteTable(t.Context(), region, association.ID, routeAssocAdminFixture); err != nil {
-		t.Fatal(err)
-	}
+	// The order of the AWS guide: the environment first, then the route table.
 	call("DeleteEnvironment", id, "")
+	if err := stacks.deleteNativeRouteTable(t.Context(), region, table.ID); err != nil {
+		t.Fatal(err)
+	}
 	if err := stacks.deleteNativeSubnet(t.Context(), region, service.ID); err != nil || subnets() != 0 {
 		t.Fatalf("after the delete the VPC keeps %d subnets: %v", subnets(), err)
 	}

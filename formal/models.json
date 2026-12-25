@@ -77567,7 +77567,7 @@
         "UniqueHostNames",
         "CreatedHasSubnets"
       ],
-      "limits": "The finite model checks that the VLAN subnets live exactly as long as their environment, that EC2 calls on the same subnets do not break that, that a host is only recorded as failed and blocks the deletion, and that an environment with a VCF version is never shown as CREATED. It stands one subnet for the ten, and abstracts CIDR blocks, quotas, IAM, pagination, SQLite and the HTTP wire, which the Go tests and the boto3 script exercise. It is not a proof of the Go code.",
+      "limits": "The finite model checks that the VLAN subnets live exactly as long as their environment, that EC2 calls on the same subnets do not break that, that a host is only recorded as failed and blocks the deletion, and that an environment with a VCF version is never shown as CREATED. It stands one subnet for the ten, and abstracts CIDR blocks, quotas, the rule of one environment per VPC, IAM, pagination, SQLite and the HTTP wire, which the Go tests and the boto3 script exercise. It is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/evs.go",
         "internal/aws/catalog/evs_selfdeployed.go",
@@ -77575,6 +77575,7 @@
         "internal/aws/evs_network.go",
         "internal/aws/evs_network_test.go",
         "internal/aws/ec2_subnet_native.go",
+        "internal/aws/ec2_route_association_native_store.go",
         "internal/aws/ec2_endpoint_network.go",
         "internal/aws/catalog/engine.go",
         "internal/aws/catalog/models/evs.json",
@@ -77604,8 +77605,8 @@
           "id": "KeepSubnetsOnDelete",
           "edits": [
             {
-              "old": "EXCEPT ![e] = \"none\"]\n  /\\ subnet' = [subnet EXCEPT ![e] = FALSE]",
-              "new": "EXCEPT ![e] = \"none\"]\n  /\\ subnet' = subnet",
+              "old": "EXCEPT ![e] = \"none\"]\n  /\\ subnet' = [subnet EXCEPT ![e] = FALSE] /\\ routed",
+              "new": "EXCEPT ![e] = \"none\"]\n  /\\ subnet' = subnet /\\ routed",
               "count": 1
             }
           ],
@@ -77623,11 +77624,11 @@
           "expect_invariant": "SubnetsLiveWithEnvironment"
         },
         {
-          "id": "DeleteRoutedSubnet",
+          "id": "KeepRouteAssociation",
           "edits": [
             {
-              "old": "hosts[e] = {} /\\ ~routed[e]",
-              "new": "hosts[e] = {}",
+              "old": "/\\ routed' = [routed EXCEPT ![e] = FALSE]",
+              "new": "/\\ routed' = routed",
               "count": 1
             }
           ],
@@ -77637,8 +77638,8 @@
           "id": "DeleteWithHosts",
           "edits": [
             {
-              "old": "/\\ hosts[e] = {} /\\ ~routed[e]",
-              "new": "/\\ ~routed[e]",
+              "old": "  /\\ mode[e] # \"none\" /\\ hosts[e] = {}\n",
+              "new": "  /\\ mode[e] # \"none\"\n",
               "count": 1
             }
           ],

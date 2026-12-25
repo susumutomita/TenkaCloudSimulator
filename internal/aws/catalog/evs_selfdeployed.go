@@ -15,8 +15,9 @@ import (
 // installation is performed".
 const (
 	evsSelfDeployed = "SELF_DEPLOYED"
-	// Documented default quota: hosts per environment.
-	evsMaxHosts = 5
+	// Simulator choice: the records of failed hosts that an environment keeps. The
+	// documented quota of 5 hosts can't be reached, because no host is ever created.
+	evsMaxHosts = 20
 
 	evsSelfDeployedDetails = "The VLAN subnets exist in the simulator's Amazon EC2. The simulator has no bare-metal hosts, so VMware Cloud Foundation cannot be installed."
 	evsHostDetails         = "The simulator has no Amazon EC2 bare-metal instances, so it cannot create this ESX host. Delete the host before you delete the environment."
@@ -55,6 +56,33 @@ func evsCheckMode(input map[string]any) error {
 		return evsValidation("The simulator has no public IPv4 blocks of Amazon VPC IPAM and creates the HCX VLAN subnet as a private one with the default network ACL. Omit isHcxPublic and hcxNetworkAclId.")
 	}
 	return nil
+}
+
+// evsAuthorizeSubnets checks the caller's own permission to create the VLAN
+// subnets. The policy of the service-linked role has no ec2:CreateSubnet, and the
+// AWS guide lists it among the permissions of the caller.
+func (q *request) evsAuthorizeSubnets() error {
+	for _, resource := range []string{"vpc/" + dataText(q.input["vpcId"]), "subnet/*"} {
+		if err := q.authorizeAction("ec2:CreateSubnet", "arn:aws:ec2:"+q.region+":"+q.e.cfg.Account+":"+resource); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// evsVPCFree holds "A VPC can't be used by more than one deployed Amazon EVS
+// environment". An environment that stays CREATING is not deployed.
+func (q *request) evsVPCFree(tx *sql.Tx) error {
+	var other string
+	err := tx.QueryRowContext(q.ctx, "SELECT id FROM aws_evs_environments WHERE region=? AND json_extract(document,'$.vcfVersion')=? AND json_extract(document,'$.vpcId')=?",
+		q.region, evsSelfDeployed, q.input["vpcId"]).Scan(&other)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return evsStateRefusal("validation", "The environment %s already uses this VPC. A VPC can't be used by more than one deployed Amazon EVS environment.", other)
 }
 
 // evsNetworkRefusal turns a refusal by EC2 into one of Amazon EVS.
@@ -141,7 +169,7 @@ func (q *request) evsListParts(id string) (map[string]any, error) {
 func (q *request) evsCreateHost(id string) (map[string]any, error) {
 	return q.evsChangeHosts(id, func(tx *sql.Tx, env *evsEnvironment, now string) (map[string]any, error) {
 		if len(env.Hosts) >= evsMaxHosts {
-			return nil, evsStateRefusal("validation", "Environment %s already has %d hosts, the default quota (Host count per EVS environment).", id, evsMaxHosts)
+			return nil, evsStateRefusal("validation", "Environment %s already keeps %d hosts that could not be created. Delete them with DeleteEnvironmentHost.", id, evsMaxHosts)
 		}
 		host := map[string]any{"hostState": "CREATE_FAILED", "stateDetails": evsHostDetails, "createdAt": now, "modifiedAt": now}
 		for name, value := range q.input["host"].(map[string]any) {
@@ -153,11 +181,12 @@ func (q *request) evsCreateHost(id string) (map[string]any, error) {
 }
 
 func (q *request) evsDeleteHost(id string) (map[string]any, error) {
-	name := strings.ToLower(dataText(q.input["hostName"]))
+	given := dataText(q.input["hostName"])
+	name := strings.ToLower(given)
 	return q.evsChangeHosts(id, func(tx *sql.Tx, env *evsEnvironment, now string) (map[string]any, error) {
 		at := slices.IndexFunc(env.Hosts, func(host any) bool { return strings.ToLower(dataText(host.(map[string]any)["hostName"])) == name })
 		if at < 0 {
-			refusal := evsNotFound(name, "Environment "+id+" has no host "+name+".").(*fault)
+			refusal := evsNotFound(given, "Environment "+id+" has no host "+given+".").(*fault)
 			refusal.fields["resourceType"] = "host"
 			return nil, refusal
 		}
@@ -170,7 +199,7 @@ func (q *request) evsDeleteHost(id string) (map[string]any, error) {
 
 func (q *request) evsChangeHosts(id string, change func(tx *sql.Tx, env *evsEnvironment, now string) (map[string]any, error)) (map[string]any, error) {
 	var out map[string]any
-	return out, q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		env, err := q.evsDeployed(tx, id)
 		if err != nil {
 			return err
@@ -189,4 +218,8 @@ func (q *request) evsChangeHosts(id string, change func(tx *sql.Tx, env *evsEnvi
 		out, err = q.evsProject(map[string]any{"environmentSummary": q.evsSummary(env), "host": host})
 		return err
 	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }

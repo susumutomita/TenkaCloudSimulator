@@ -18,6 +18,7 @@ export default function EVSEnvironments({region, request, t}) {
   const [selected, setSelected] = useState('');
   const [detail, setDetail] = useState(null);
   const [hosts, setHosts] = useState(null);
+  const [host, setHost] = useState('');
   const [detailError, setDetailError] = useState('');
   const [action, setAction] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -40,7 +41,7 @@ export default function EVSEnvironments({region, request, t}) {
   useEffect(() => {refresh();}, [refresh]);
   const choose = useCallback(async id => {
     chosen.current = id;
-    setSelected(id); setDetail(null); setHosts(null); setDetailError('');
+    setSelected(id); setDetail(null); setHosts(null); setHost(''); setDetailError('');
     try {
       const answer = await loader.select(region, id);
       if (!answer || chosen.current !== id) return;
@@ -51,13 +52,14 @@ export default function EVSEnvironments({region, request, t}) {
       if (chosen.current === id && error.name !== 'AbortError') setDetailError(error.message);
     }
   }, [loader, request, region]);
-  const remove = async () => {
+  // Deletes the selected environment, or one host of it.
+  const remove = async hostName => {
     const id = selected;
     setBusy(true); setAction(null);
     try {
-      await evsCall(request, region, 'DeleteEnvironment', {environmentId: id});
-      setAction({type: 'success', message: t('Environment deleted: ', '環境を削除しました: ') + id});
-      if (chosen.current === id) choose('');
+      await evsCall(request, region, hostName ? 'DeleteEnvironmentHost' : 'DeleteEnvironment', {environmentId: id, ...(hostName && {hostName})});
+      setAction({type: 'success', message: hostName ? t('Host deleted: ', 'ホストを削除しました: ') + hostName : t('Environment deleted: ', '環境を削除しました: ') + id});
+      if (chosen.current === id) choose(hostName ? id : '');
       await refresh();
     } catch (error) {
       setAction({type: 'error', message: error.message});
@@ -86,15 +88,23 @@ export default function EVSEnvironments({region, request, t}) {
       </SpaceBetween>
     </Container>
     {selected && <Container header={<Header variant="h2"
-      actions={<Button disabled={busy || !detail} onClick={remove}>{t('Delete environment', '環境を削除')}</Button>}>{selected}</Header>}>
+      actions={<Button disabled={busy || !detail} onClick={() => remove()}>{t('Delete environment', '環境を削除')}</Button>}>{selected}</Header>}>
       <SpaceBetween size="m">
         {detailError && <Alert type="error">{detailError}</Alert>}
         {!detail && !detailError && <Box>{t('Loading', '読み込み中')}</Box>}
         {detail && <ColumnLayout columns={2} variant="text-grid">{detailRows(detail).map(row =>
           <div key={row.label}><Box variant="awsui-key-label">{row.label}</Box><div style={{overflowWrap: 'anywhere'}}>{row.value}</div></div>)}</ColumnLayout>}
         {hosts?.refused && <Alert type="info" header={t('Hosts and VLANs', 'ホストと VLAN')}>{hosts.refused}</Alert>}
-        {hosts?.hosts && <Box>{t('Hosts: ', 'ホスト: ')}{hosts.hosts.map(host => host.hostName + ' (' + host.hostState + ')').join(', ') || '-'}</Box>}
-        {hosts?.vlans && <SelectableTable label="VLAN" rowName={vlan => vlan.functionName} items={hosts.vlans} trackBy="vlanId" variant="embedded"
+        {hosts?.hosts && <SelectableTable label={t('Hosts', 'ホスト')} rowName={item => item.hostName} items={hosts.hosts} trackBy="hostName" variant="embedded"
+          header={<Header variant="h3" actions={<Button disabled={busy || !host} onClick={() => remove(host)}>{t('Delete host', 'ホストを削除')}</Button>}>{t('Hosts', 'ホスト')}</Header>}
+          selectedItems={hosts.hosts.filter(item => item.hostName === host)} onSelectionChange={e => setHost(e.detail.selectedItems[0]?.hostName || '')}
+          empty={t('No hosts', 'ホストはありません')}
+          columnDefinitions={[{id: 'name', header: t('Host name', 'ホスト名'), minWidth: 140, cell: item => item.hostName},
+            {id: 'state', header: t('State', '状態'), minWidth: 130, cell: item => item.hostState},
+            {id: 'type', header: t('Instance type', 'インスタンスタイプ'), minWidth: 140, cell: item => item.instanceType},
+            {id: 'details', header: t('State details', '状態の詳細'), minWidth: 260, cell: item => item.stateDetails || '-'}]}/>}
+        {hosts?.vlans && <SelectableTable label={t('VLAN subnets', 'VLAN サブネット')} rowName={vlan => vlan.functionName} selectable={false} items={hosts.vlans} trackBy="vlanId" variant="embedded"
+          header={<Header variant="h3">{t('VLAN subnets', 'VLAN サブネット')}</Header>}
           columnDefinitions={[{id: 'function', header: 'VLAN', minWidth: 140, cell: vlan => vlan.functionName},
             {id: 'id', header: 'VLAN ID', minWidth: 90, cell: vlan => vlan.vlanId},
             {id: 'cidr', header: 'CIDR', minWidth: 130, cell: vlan => vlan.cidr},

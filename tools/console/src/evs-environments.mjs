@@ -3,7 +3,7 @@
 // stays CREATING and its hosts and VLANs cannot be listed. Environments are
 // created with an SDK because the request needs at least ten VLAN CIDR blocks.
 export const evsTarget = 'AmazonElasticVMwareService';
-export const evsOperations = ['ListEnvironments', 'GetEnvironment', 'DeleteEnvironment', 'ListEnvironmentHosts', 'ListEnvironmentVlans'];
+export const evsOperations = ['ListEnvironments', 'GetEnvironment', 'DeleteEnvironment', 'ListEnvironmentHosts', 'ListEnvironmentVlans', 'DeleteEnvironmentHost'];
 const maxPages = 200;
 
 // Whether the selected service is the one this panel drives.
@@ -68,7 +68,7 @@ export function detailRows(environment) {
   if (!environment) return [];
   const rows = [
     ['ID', environment.environmentId], ['ARN', environment.environmentArn], ['Name', environment.environmentName],
-    ['State', environment.environmentState], ['State details', environment.stateDetails], ['VCF version', environment.vcfVersion],
+    ['State', environment.environmentState], ['Status', environment.environmentStatus], ['State details', environment.stateDetails], ['VCF version', environment.vcfVersion],
     ['VPC', environment.vpcId], ['Service access subnet', environment.serviceAccessSubnetId],
     ['Security groups', environment.serviceAccessSecurityGroups?.securityGroups?.join(', ')],
     ['Route server peers', environment.connectivityInfo?.privateRouteServerPeerings?.join(', ')],

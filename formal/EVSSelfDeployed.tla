@@ -25,13 +25,12 @@ Create(e, m, ec2Accepts) ==
   /\ subnet' = [subnet EXCEPT ![e] = (m = "self")]
   /\ shown' = [shown EXCEPT ![e] = "absent"] /\ UNCHANGED <<routed, hosts>>
 
-\* DeleteEnvironment removes the subnets with the environment. EC2 refuses it for
-\* a subnet that is associated with a route table.
+\* DeleteEnvironment removes the subnets, with their route table associations.
 Delete(e) ==
-  /\ mode[e] # "none" /\ hosts[e] = {} /\ ~routed[e]
+  /\ mode[e] # "none" /\ hosts[e] = {}
   /\ mode' = [mode EXCEPT ![e] = "none"]
-  /\ subnet' = [subnet EXCEPT ![e] = FALSE]
-  /\ shown' = [shown EXCEPT ![e] = "absent"] /\ UNCHANGED <<routed, hosts>>
+  /\ subnet' = [subnet EXCEPT ![e] = FALSE] /\ routed' = [routed EXCEPT ![e] = FALSE]
+  /\ shown' = [shown EXCEPT ![e] = "absent"] /\ UNCHANGED hosts
 
 \* The EC2 API: a subnet that an environment uses is not deleted.
 EC2DeleteSubnet(e) ==

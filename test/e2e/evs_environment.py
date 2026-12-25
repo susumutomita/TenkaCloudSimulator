@@ -69,15 +69,22 @@ def self_deployed(team, evs):
 
     # The documented next step: a VLAN subnet gets a route table.
     table = ec2.create_route_table(VpcId=vpc)['RouteTable']['RouteTableId']
-    association = ec2.associate_route_table(RouteTableId=table, SubnetId=vlans[0]['subnetId'])['AssociationId']
-    refused(lambda: evs.delete_environment(**name), 'ValidationException')
-    ec2.disassociate_route_table(AssociationId=association)
-    ec2.delete_route_table(RouteTableId=table)
+    ec2.associate_route_table(RouteTableId=table, SubnetId=vlans[0]['subnetId'])
+    refused(lambda: ec2.delete_route_table(RouteTableId=table), 'DependencyViolation')
+
+    # Neither another environment in this VPC nor a caller without ec2:CreateSubnet.
+    second = {**ask, 'environmentName': 'second', 'initialVlans': {member: {'cidr': f'10.80.{i + 20}.0/24'} for i, member in enumerate(VLANS)}}
+    assert 'already uses this VPC' in refused(lambda: evs.create_environment(**second), 'ValidationException')
+    team.control('PUT', '/_simulator/v1/iam/principals/evs-only/policy',
+                 {'Version': '2012-10-17', 'Statement': [{'Effect': 'Allow', 'Action': 'evs:*', 'Resource': '*'}]})
+    limited = team.client('evs', team.control('POST', '/_simulator/v1/access', {'Principal': 'evs-only'})['AccessToken'])
+    refused(lambda: limited.create_environment(**{**second, 'vpcId': 'vpc-0123456789abcdef0'}), 'AccessDeniedException', 403)
+    assert len(subnets()) == 11, 'a refused create left subnets'
 
     host = evs.create_environment_host(**name, esxVersion='ESXi-8.0', host={'hostName': 'self-esx1', 'keyName': 'ops-key', 'instanceType': 'r7i.metal-24xl'})['host']
     assert host['hostState'] == 'CREATE_FAILED' and 'bare-metal' in host['stateDetails'] and 'ec2InstanceId' not in host, host
     assert 'host' in refused(lambda: evs.delete_environment(**name), 'ValidationException')
-    return name, vlans, vpc, access
+    return name, vlans, vpc, access, table
 
 
 def refused(call, code, status=400):
@@ -102,7 +109,7 @@ def main():
             assert env['environmentState'] == 'CREATING' and 'does not' in env['stateDetails'], env
             for absent in ('environmentStatus', 'checks', 'credentials'):
                 assert absent not in env, env
-            name, vlans, vpc, access = self_deployed(team, evs)
+            name, vlans, vpc, access, table = self_deployed(team, evs)
             evs.create_environment(**request('lab2', 2))
             # The fourth environment exceeds the documented default quota of 3.
             assert 'quota' in refused(lambda: evs.create_environment(**request('lab4', 4)), 'ValidationException')
@@ -147,8 +154,9 @@ def main():
                 assert deleted['environmentState'] == 'DELETED', deleted
             assert evs.list_environments()['environmentSummaries'] == []
             refused(lambda: evs.get_environment(environmentId=env_id), 'ResourceNotFoundException')
-            # The VPC can only be deleted when the VLAN subnets are gone.
+            # The VLAN subnets and their route table association are gone.
             ec2 = team.client('ec2')
+            ec2.delete_route_table(RouteTableId=table)
             ec2.delete_subnet(SubnetId=access)
             ec2.delete_vpc(VpcId=vpc)
         finally:

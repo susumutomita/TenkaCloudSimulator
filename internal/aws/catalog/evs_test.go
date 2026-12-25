@@ -127,7 +127,7 @@ func evsInput(prefix string, octet int) map[string]any {
 // evsSelfInput asks for an environment whose VCF the customer installs.
 func evsSelfInput(prefix string, octet int) map[string]any {
 	input := evsInput(prefix, octet)
-	input["vcfVersion"] = "SELF_DEPLOYED"
+	input["vcfVersion"], input["vpcId"] = "SELF_DEPLOYED", fmt.Sprintf("vpc-%017x", octet)
 	for _, member := range []string{"licenseInfo", "hosts", "vcfHostnames", "siteId", "connectivityInfo"} {
 		delete(input, member)
 	}
@@ -303,8 +303,23 @@ func TestEVSSelfDeployedEnvironmentHasVlansAndNoWorkingHost(t *testing.T) {
 		}
 	}
 
+	// The subnets need the caller's own permission, on the VPC and on the subnet.
+	for _, resource := range []string{"vpc/" + str(evsSelfInput("self", 1)["vpcId"]), "subnet/*"} {
+		denied := "ec2:CreateSubnet arn:aws:ec2:us-east-1:000000000000:" + resource
+		e.policy.deny[denied] = true
+		if r := e.call("CreateEnvironment", evsSelfInput("self", 1)); r.status != 403 || e.dump() != before {
+			t.Fatalf("without %s: %d %s", denied, r.status, r.raw)
+		}
+		delete(e.policy.deny, denied)
+	}
+
 	env := e.create(evsSelfInput("self", 1))
 	id := str(env["environmentId"])
+	second := evsSelfInput("second", 3)
+	second["vpcId"] = evsSelfInput("self", 1)["vpcId"]
+	if r := e.call("CreateEnvironment", second); r.status != 400 || !strings.Contains(r.raw, "already uses this VPC") {
+		t.Fatalf("a second environment in the VPC: %d %s", r.status, r.raw)
+	}
 	named := map[string]any{"environmentId": id}
 	if env["environmentState"] != "CREATING" {
 		t.Fatalf("a create answers %v", env)
@@ -357,9 +372,9 @@ func TestEVSSelfDeployedEnvironmentHasVlansAndNoWorkingHost(t *testing.T) {
 	for i := 2; i <= evsMaxHosts; i++ {
 		expect(t, e.call("CreateEnvironmentHost", host(fmt.Sprintf("self-esx%d", i))), 200, "")
 	}
-	expect(t, e.call("CreateEnvironmentHost", host("self-esx6")), 400, "ValidationException")
+	expect(t, e.call("CreateEnvironmentHost", host("self-esx0")), 400, "ValidationException")
 	expect(t, e.call("DeleteEnvironment", named), 400, "ValidationException")
-	expect(t, e.call("DeleteEnvironmentHost", map[string]any{"environmentId": id, "hostName": "self-esx6"}), 400, "ResourceNotFoundException")
+	expect(t, e.call("DeleteEnvironmentHost", map[string]any{"environmentId": id, "hostName": "Self-esx0"}), 400, "ResourceNotFoundException")
 	for i := evsMaxHosts; i > 0; i-- {
 		if hosts := e.call("ListEnvironmentHosts", named).body["environmentHosts"].([]any); len(hosts) != i {
 			t.Fatalf("%d hosts, want %d", len(hosts), i)

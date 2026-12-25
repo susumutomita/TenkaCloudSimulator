@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
@@ -40,9 +41,22 @@ func (EVSNetwork) Provide(ctx context.Context, tx *sql.Tx, region, owner, vpc, s
 	return zone, subnets, ec2EndpointRefer(ctx, tx, owner, region, nil, uses)
 }
 
+// Release also ends the route table associations of the VLAN subnets: the AWS
+// guide deletes the environment first and the route tables afterwards.
 func (EVSNetwork) Release(ctx context.Context, tx *sql.Tx, region, owner string, subnets []string) error {
 	if err := ec2EndpointRefer(ctx, tx, owner, region, nil, nil); err != nil {
 		return err
+	}
+	associations, err := listNativeRouteAssociations(ctx, tx, region)
+	if err != nil {
+		return err
+	}
+	for _, association := range associations {
+		if slices.Contains(subnets, association.SubnetID) {
+			if err := removeNativeRouteAssociation(ctx, tx, association); err != nil {
+				return err
+			}
+		}
 	}
 	for _, id := range subnets {
 		if err := removeNativeSubnet(ctx, tx, region, id); err != nil {
