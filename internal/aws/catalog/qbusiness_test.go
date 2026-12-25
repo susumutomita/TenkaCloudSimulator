@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -27,9 +28,13 @@ func qbHarness(t *testing.T) (*harness, func() *harness) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = store.Close() })
-		h := &harness{t: t, db: store.Database(), policy: p, now: clock}
-		engine, err := New(store.Database(), Config{Regions: []string{"us-east-1", "ap-northeast-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Authorize: p.authorize, Now: func() time.Time { return h.now }}, []*Service{qBusiness})
+		if err = store.Close(); err != nil {
+			t.Fatal(err)
+		}
+		faults := openFaultDB(t, path)
+		p.faults = faults.faults
+		h := &harness{t: t, db: faults.DB, faults: faults, busy: new(sync.RWMutex), policy: p, now: clock}
+		engine, err := New(faults.DB, Config{Regions: []string{"us-east-1", "ap-northeast-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Authorize: p.authorize, Now: func() time.Time { return h.now }}, []*Service{qBusiness})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -307,7 +312,7 @@ func TestQBusinessRefusedBatchPutDocumentChangesNothing(t *testing.T) {
 	}
 	cases := map[string]map[string]any{
 		"s3 content":        {"documents": []any{good, with(qbDoc("kept", "", "x"), "content", map[string]any{"s3": map[string]any{"bucket": "bucket-a", "key": "k"}})}},
-		"role":              {"documents": []any{good}, "roleArn": "arn:aws:iam::000000000000:role/q"},
+		"unreadable object": {"documents": []any{good, with(qbDoc("kept", "", "x"), "content", map[string]any{"s3": map[string]any{"bucket": "bucket-a", "key": "k"}})}, "roleArn": "arn:aws:iam::000000000000:role/q"},
 		"sync id":           {"documents": []any{good}, "dataSourceSyncId": strings.Repeat("s", 36)},
 		"acl":               {"documents": []any{good, with(good, "accessConfiguration", map[string]any{"accessControls": []any{}})}},
 		"enrichment":        {"documents": []any{with(good, "documentEnrichmentConfiguration", map[string]any{})}},
@@ -838,14 +843,14 @@ func TestQBusinessConversationsAndOtherDataPlaneOperationsAreUnbound(t *testing.
 		{"DELETE", conversation + "/" + strings.Repeat("c", 36)},
 		{"GET", "/applications/" + s.app + "/index/" + s.index + "/documents/a/content"},
 		{"GET", "/applications/" + s.app + "/index/" + s.index + "/users/u/documents/a/check-document-access"},
-		{"POST", "/applications/" + s.app + "/indices/" + s.index + "/datasources"},
+		{"POST", "/applications/" + s.app + "/indices/" + s.index + "/datasources/" + strings.Repeat("c", 36) + "/stopsync"},
 	} {
 		expect(t, h.qb(c.method, c.path, map[string]any{}), 501, "UnknownOperationException")
 	}
 }
 
 func TestQBusinessPassagesAndTerms(t *testing.T) {
-	if got := qbTerms("Hello, WORLD! 東京-2024 x_y"); !reflect.DeepEqual(got, []string{"hello", "world", "東京", "2024", "x", "y"}) {
+	if got := slices.Collect(qbTerms("Hello, WORLD! 東京-2024 x_y 宿泊データ3日")); !reflect.DeepEqual(got, []string{"hello", "world", "東京", "2024", "x", "y", "宿泊", "泊デ", "デー", "ータ", "3", "日"}) {
 		t.Fatalf("terms %v", got)
 	}
 	if got := qbPassages("first line\nsame paragraph\r\n  \r\nsecond\n\n\n"); !reflect.DeepEqual(got, []string{"first line same paragraph", "second"}) {
