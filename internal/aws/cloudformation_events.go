@@ -51,9 +51,7 @@ func appendStackEvent(tx *sql.Tx, record StackRecord, resource *StackResource, s
 		logical, physical, kind = resource.LogicalID, resource.PhysicalID, resource.Type
 	}
 	var id [16]byte
-	if _, err := rand.Read(id[:]); err != nil {
-		return err
-	}
+	_, _ = rand.Read(id[:])
 	result, err := tx.Exec(`INSERT INTO aws_cfn_events(event_id,stack_id,logical_id,physical_id,resource_type,timestamp,status) VALUES(?,?,?,?,?,?,?)`, hex.EncodeToString(id[:]), record.ID, logical, physical, kind, time.Now().UTC().Format(time.RFC3339Nano), status)
 	if err != nil {
 		return err

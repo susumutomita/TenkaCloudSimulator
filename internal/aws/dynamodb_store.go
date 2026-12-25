@@ -128,9 +128,7 @@ func (s *DynamoDBStore) CreateTable(t DynamoDBTable) (DynamoDBTable, error) {
 		return DynamoDBTable{}, dynamoFailure{"LimitExceededException", "Simulator DynamoDB table limit reached."}
 	}
 	idBytes := make([]byte, 16)
-	if _, err := rand.Read(idBytes); err != nil {
-		return DynamoDBTable{}, err
-	}
+	_, _ = rand.Read(idBytes)
 	t.TableID = hex.EncodeToString(idBytes)
 	t.Created = float64(time.Now().UnixMilli()) / 1000
 	// A trusted native caller must not persist metadata that subsequent reads

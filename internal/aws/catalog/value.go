@@ -1,8 +1,10 @@
 package catalog
 
 import (
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"regexp"
@@ -29,6 +31,16 @@ type fault struct {
 }
 
 func (f *fault) Error() string { return f.message }
+
+// missingAs gives another refusal for a stored resource that is gone. An error
+// of the storage says nothing about the resource and stays.
+func missingAs(err, refusal error) error {
+	var f *fault
+	if errors.As(err, &f) || errors.Is(err, sql.ErrNoRows) {
+		return refusal
+	}
+	return err
+}
 
 func invalid(format string, args ...any) *fault {
 	return &fault{kind: "validation", message: fmt.Sprintf(format, args...)}

@@ -188,14 +188,9 @@ type auditedCall struct {
 // recordCloudTrailEvent builds the event of an executed request and stores it.
 func (e *Engine) recordCloudTrailEvent(r *http.Request, call auditedCall) {
 	now := e.cfg.Now().UTC().Truncate(time.Second)
-	eventID, err := newID("uuid", "")
-	if err != nil {
-		return
-	}
+	eventID := newID("uuid", "")
 	if call.requestID == "" {
-		if call.requestID, err = newID("uuid", ""); err != nil {
-			return
-		}
+		call.requestID = newID("uuid", "")
 	}
 	accessKey := ""
 	if _, credential, ok := strings.Cut(r.Header.Get("Authorization"), "Credential="); ok {

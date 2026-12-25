@@ -443,10 +443,7 @@ func latticeAssociate(q *request) (map[string]any, error) {
 	if len(tags) > maxTagsPerResource {
 		return nil, invalid("At most %d tags are supported per resource.", maxTagsPerResource)
 	}
-	id, err := newID(latticeIDs[kind], "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID(latticeIDs[kind], "")
 	arn := q.latticeARN(kind, id)
 	targets := []string{networkARN, arn}
 	if kind == latticeServiceAssociation {
@@ -463,7 +460,7 @@ func latticeAssociate(q *request) (map[string]any, error) {
 		}
 	}
 	var created row
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		existing, replayed, err := q.latticeReplay(tx, kind)
 		if err != nil || replayed {
 			created = existing

@@ -227,10 +227,7 @@ func (q *request) arcClusterRow(db querier, arn string) (row, error) {
 // arcClusterCreated gives a new cluster its default control panel in the
 // cluster's own transaction.
 func (q *request) arcClusterCreated(tx *sql.Tx, cluster row) error {
-	id, err := newID("hex:32", "")
-	if err != nil {
-		return err
-	}
+	id := newID("hex:32", "")
 	seq, err := nextSeq(tx)
 	if err != nil {
 		return err
@@ -415,10 +412,7 @@ func (q *request) arcCreatePanel() (map[string]any, error) {
 	if err := q.authorize(clusterARN); err != nil {
 		return nil, err
 	}
-	id, err := newID("hex:32", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("hex:32", "")
 	arn := q.arcARNOf("controlpanel", "", id)
 	if len(tags) > 0 {
 		if err := q.authorizeAction(arcConfigModel+":TagResource", arn); err != nil {
@@ -527,7 +521,7 @@ func (q *request) arcListPanels() (map[string]any, error) {
 		}
 		panels = append(panels, p)
 	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, err
 	}
 	out := map[string]any{}
@@ -618,12 +612,9 @@ func (q *request) arcCreateControl() (map[string]any, error) {
 	if err := q.authorize(clusterARN); err != nil {
 		return nil, err
 	}
-	id, err := newID("hex:32", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("hex:32", "")
 	var result map[string]any
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		if previous, replay, err := q.arcReplay(tx); err != nil || replay {
 			if err != nil {
 				return err

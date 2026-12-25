@@ -163,10 +163,7 @@ func makeDefaultTransitTable(q *request, tx *sql.Tx, r *row) error {
 		return nil
 	}
 	res := q.b.spec.resource(transitTableKind)
-	id, err := newID(res.ID, "")
-	if err != nil {
-		return err
-	}
+	id := newID(res.ID, "")
 	if associate {
 		options["AssociationDefaultRouteTableId"] = id
 	}

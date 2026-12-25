@@ -380,10 +380,7 @@ func (e *Engine) ThinClientRegister(ctx context.Context, in ThinClientRegistrati
 			return row{}, controlRefusal(http.StatusConflict, "The device with serial number %s is already stored; delete it before it registers again.", in.SerialNumber)
 		}
 		res := q.resource()
-		id, err := newID(res.ID, "")
-		if err != nil {
-			return row{}, err
-		}
+		id := newID(res.ID, "")
 		q.region = environments[at].Region
 		r := row{Service: thinClientModel, Region: q.region, Kind: res.Kind, ID: id, Name: id, ARN: q.formatARN(res, id, "", nil), Tags: map[string]string{},
 			Document: map[string]any{"environmentId": environments[at].ID, "serialNumber": in.SerialNumber}}

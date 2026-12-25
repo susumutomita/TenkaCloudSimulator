@@ -140,10 +140,7 @@ func (q *request) wspCreateWorkspaces() (map[string]any, error) {
 	ids := make([]string, len(requests))
 	for i, item := range requests {
 		request := item.(map[string]any)
-		id, err := newID("alnum:9:ws-", "")
-		if err != nil {
-			return nil, err
-		}
+		id := newID("alnum:9:ws-", "")
 		ids[i] = id
 		for _, arn := range []string{q.wspARN("directory", request["DirectoryId"].(string)), q.wspARN("workspacebundle", request["BundleId"].(string)), q.wspARN("workspace", id)} {
 			if err := q.authorize(arn); err != nil {

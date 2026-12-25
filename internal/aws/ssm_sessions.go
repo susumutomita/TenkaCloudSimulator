@@ -98,9 +98,7 @@ func (s *SSMSessionStore) Start(r *http.Request, region, targetID, document stri
 		return out, ssmFailure{"TargetNotConnected", "No retained interactive guest target."}
 	}
 	var id guestsession.ID
-	if _, err = rand.Read(id[:]); err != nil {
-		return out, err
-	}
+	_, _ = rand.Read(id[:])
 	sid := caller.identity.UserID + "-" + hex.EncodeToString(id[:8])
 	deadline := time.Now().Add(15 * time.Minute)
 	if caller.identity.Expires.Before(deadline) {
@@ -202,9 +200,7 @@ func (s *SSMSessionStore) Start(r *http.Request, region, targetID, document stri
 }
 func (s *SSMSessionStore) rotateToken(entry *ssmLiveSession) (SSMSessionResponse, error) {
 	var raw [32]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return SSMSessionResponse{}, err
-	}
+	_, _ = rand.Read(raw[:])
 	token := hex.EncodeToString(raw[:])
 	entry.token = sha256.Sum256([]byte(token))
 	entry.tokenUsed = false

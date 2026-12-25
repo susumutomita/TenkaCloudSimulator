@@ -23,10 +23,7 @@ func consoleAssetsHandler(web fs.FS) http.Handler {
 			return
 		}
 		nonceBytes := make([]byte, 24)
-		if _, err = rand.Read(nonceBytes); err != nil {
-			http.Error(w, "Console unavailable", 500)
-			return
-		}
+		_, _ = rand.Read(nonceBytes)
 		nonce := base64.RawStdEncoding.EncodeToString(nonceBytes)
 		csp := w.Header().Get("Content-Security-Policy")
 		if !strings.Contains(csp, "style-src 'self';") {

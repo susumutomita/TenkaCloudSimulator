@@ -512,6 +512,7 @@ func TestPutTargetsLimitsListingsAndRuleDeletion(t *testing.T) {
 
 func TestPutEventsDeliversToSQSWithInputShaping(t *testing.T) {
 	h, queues := newEventsHarness(t)
+	h.faults = nil // The test counts what its doubles are asked.
 	h.bus("orders")
 	h.rule("orders", "paid", `{"source":["shop"],"detail":{"status":["PAID"]}}`)
 	h.rule("orders", "off", `{"source":["shop"]}`)
@@ -583,6 +584,7 @@ func TestPutEventsDeliversToSQSWithInputShaping(t *testing.T) {
 
 func TestPutEventsRecordsFailedDeliveriesAndNeverReportsThemDelivered(t *testing.T) {
 	h, queues := newEventsHarness(t)
+	h.faults = nil // The test counts what its doubles are asked.
 	h.bus("orders")
 	h.rule("orders", "all", `{"source":["shop"]}`)
 	h.target("orders", "all",
@@ -681,6 +683,7 @@ func TestPutEventsEntriesAreValidatedAuthorizedAndBounded(t *testing.T) {
 
 func TestPutEventsForwardsToAnotherBusOnlyOneHop(t *testing.T) {
 	h, queues := newEventsHarness(t)
+	h.faults = nil // The test counts what its doubles are asked.
 	for _, name := range []string{"edge", "core", "third"} {
 		h.bus(name)
 	}
@@ -726,6 +729,7 @@ func TestPutEventsForwardsToAnotherBusOnlyOneHop(t *testing.T) {
 // wildcard, cidr or $or. It must still load, and must not break the bus.
 func TestRulesStoredByTheEarlierReleaseNeverBreakTheBus(t *testing.T) {
 	h, queues := newEventsHarness(t)
+	h.faults = nil // The test counts what its doubles are asked.
 	h.bus("orders")
 	h.rule("orders", "old", `{"source":["shop"]}`)
 	h.rule("orders", "good", `{"source":["shop"]}`)

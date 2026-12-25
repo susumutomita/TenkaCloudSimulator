@@ -67,10 +67,7 @@ func crStartQuery(q *request) (map[string]any, error) {
 	if hook == nil {
 		return nil, crInvalid("Protected queries need the local S3 bridge, which this simulator was started without.")
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	plan, err := q.crPlan(membershipID, id, text, requested)
 	if err != nil {
 		return nil, err

@@ -355,6 +355,7 @@ func TestEKSAccessEntryTokensQuotaAndUnknownPrincipals(t *testing.T) {
 // authorizer, after it was read and before the write transaction.
 func TestEKSUpdateAccessEntryRefusesAReplacedEntry(t *testing.T) {
 	h, p := newEKSPolicyHarness(t)
+	h.faults = nil // The test counts what its doubles are asked.
 	h.activeCluster("c", eksAPICluster)
 	expect(t, h.eks("POST", "/clusters/c/access-entries", map[string]any{"principalArn": eksAdminRole}), 200, "")
 	p.hook = func(action, _ string) {

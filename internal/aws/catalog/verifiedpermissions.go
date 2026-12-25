@@ -887,10 +887,7 @@ func (q *request) vpCreatePolicy() (map[string]any, error) {
 		if err := q.vpBudget(tx, store, len(statement)); err != nil {
 			return err
 		}
-		id, err := newID("alnum:22", "")
-		if err != nil {
-			return err
-		}
+		id := newID("alnum:22", "")
 		stamp := now.Format(time.RFC3339Nano)
 		var desc any
 		if description != "" {

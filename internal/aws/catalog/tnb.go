@@ -730,10 +730,7 @@ func (q *request) tnbTags() map[string]string {
 }
 
 func tnbCreateInstance(q *request) (map[string]any, error) {
-	id, err := newID("hex:17:ni-", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("hex:17:ni-", "")
 	arn := q.tnbARN("network-instance", id)
 	if err := q.authorize(arn); err != nil {
 		return nil, err
@@ -873,10 +870,7 @@ func tnbOperate(q *request) (map[string]any, error) {
 		}
 		return nil, tnbMissing(function)
 	}
-	id, err := newID("hex:17:no-", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("hex:17:no-", "")
 	res, now := q.b.spec.resource(tnbOperationKind), tnbTime(q.now())
 	metadata := map[string]any{"createdAt": now, "lastModified": now}
 	r := row{Service: tnbModel, Region: q.region, Kind: tnbOperationKind, ID: id, Name: id, ARN: q.formatARN(res, id, id, nil), Tags: q.tnbTags()}

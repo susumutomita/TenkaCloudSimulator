@@ -25,6 +25,9 @@ func LocalFirehoseS3(ctx context.Context, tx *sql.Tx, dest catalog.FirehoseDesti
 		return dest, failure
 	}
 	role, err := iamReadRole(ctx, tx, name, false)
+	if readFailed(err) {
+		return dest, err
+	}
 	if err != nil || role.Arn != dest.RoleARN || dest.RoleID != "" && dest.RoleID != role.RoleID {
 		return dest, failure
 	}
@@ -33,10 +36,18 @@ func LocalFirehoseS3(ctx context.Context, tx *sql.Tx, dest catalog.FirehoseDesti
 		return dest, failure
 	}
 	var region, created, document string
-	if err = tx.QueryRowContext(ctx, "SELECT region,created FROM buckets WHERE name=?", dest.Bucket).Scan(&region, &created); err != nil || region != dest.Region || dest.BucketCreated != "" && dest.BucketCreated != created {
+	err = tx.QueryRowContext(ctx, "SELECT region,created FROM buckets WHERE name=?", dest.Bucket).Scan(&region, &created)
+	if readFailed(err) {
+		return dest, err
+	}
+	if err != nil || region != dest.Region || dest.BucketCreated != "" && dest.BucketCreated != created {
 		return dest, failure
 	}
-	if err = tx.QueryRowContext(ctx, "SELECT document FROM identity_policies WHERE name=?", role.RoleName).Scan(&document); err != nil {
+	err = tx.QueryRowContext(ctx, "SELECT document FROM identity_policies WHERE name=?", role.RoleName).Scan(&document)
+	if readFailed(err) {
+		return dest, err
+	}
+	if err != nil {
 		return dest, failure
 	}
 	policy, err := core.ParsePolicy([]byte(document))
@@ -59,6 +70,9 @@ func LocalFirehoseS3(ctx context.Context, tx *sql.Tx, dest catalog.FirehoseDesti
 	} else {
 		var generation string
 		err := tx.QueryRowContext(ctx, "SELECT generation FROM aws_s3_bucket_generations WHERE bucket=?", dest.Bucket).Scan(&generation)
+		if readFailed(err) {
+			return dest, err
+		}
 		if err != nil || dest.BucketGeneration == "" || generation != dest.BucketGeneration {
 			return dest, failure
 		}
@@ -72,6 +86,9 @@ func LocalFirehoseS3(ctx context.Context, tx *sql.Tx, dest catalog.FirehoseDesti
 	}
 	sum := md5.Sum(output.Data)
 	_, err = s3PutTx(&s3RequestTx{Tx: tx, context: ctx}, dest.Bucket, key, "application/octet-stream", output.Data, "", "*", `"`+hex.EncodeToString(sum[:])+`"`)
+	if readFailed(err) {
+		return dest, err
+	}
 	if err != nil {
 		return dest, failure
 	}

@@ -165,9 +165,7 @@ func dmsResourceID(input map[string]any) (string, error) {
 		return id, nil
 	}
 	buf := make([]byte, 26)
-	if _, err := rand.Read(buf); err != nil {
-		return "", err
-	}
+	_, _ = rand.Read(buf)
 	for i := range buf {
 		buf[i] = dmsIDAlphabet[int(buf[i])%len(dmsIDAlphabet)]
 	}

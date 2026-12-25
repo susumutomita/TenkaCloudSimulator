@@ -547,10 +547,7 @@ func (q *request) gaCreateListener() (map[string]any, error) {
 	if err := q.authorize(accelerator); err != nil {
 		return nil, err
 	}
-	id, err := newID("hex:8", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("hex:8", "")
 	listener.ARN = accelerator + "/listener/" + id
 	var result map[string]any
 	err = q.commit(func(tx *sql.Tx) error {
@@ -906,13 +903,10 @@ func (q *request) gaCreateGroup() (map[string]any, error) {
 	if err := q.authorize(listenerARN); err != nil {
 		return nil, err
 	}
-	id, err := newID("hex:12", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("hex:12", "")
 	g.ARN = listenerARN + "/endpoint-group/" + id
 	var result map[string]any
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		if previous, replay, err := q.gaReplay(tx); err != nil || replay {
 			if err != nil {
 				return err

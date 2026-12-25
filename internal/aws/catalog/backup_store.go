@@ -100,10 +100,7 @@ func (e *Engine) initBackup() error {
 	return err
 }
 
-func bkUpperID() (string, error) {
-	id, err := newID("uuid", "")
-	return strings.ToUpper(id), err
-}
+func bkUpperID() string { return strings.ToUpper(newID("uuid", "")) }
 
 func bkVersionID() string {
 	var b [32]byte

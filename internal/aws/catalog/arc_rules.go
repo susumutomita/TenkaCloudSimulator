@@ -134,10 +134,7 @@ func (q *request) arcCreateRule() (map[string]any, error) {
 	if err := q.authorize(panel.ClusterARN); err != nil {
 		return nil, err
 	}
-	id, err := newID("hex:32", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("hex:32", "")
 	rule.ARN = q.arcARNOf("safetyrule", panel.ID, id)
 	if len(rule.Tags) > 0 {
 		if err := q.authorizeAction(arcConfigModel+":TagResource", rule.ARN); err != nil {

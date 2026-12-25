@@ -271,9 +271,7 @@ func (r *BattleCapabilityRegistry) Register(owner BattleDeployment, source *aws.
 	wire := guesttcp.HTTPProbeWireBinding{Owner: hex.EncodeToString(b.Owner[:]), Deployment: hex.EncodeToString(b.Deployment[:]), Lease: hex.EncodeToString(b.Lease[:]), BackendIncarnation: hex.EncodeToString(b.BackendIncarnation[:])}
 	lease := battleLease{issuance.Lease.Intent.Lease, wire.Lease}
 	handleBytes := make([]byte, 32)
-	if _, err = rand.Read(handleBytes); err != nil {
-		return err
-	}
+	_, _ = rand.Read(handleBytes)
 	handle := hex.EncodeToString(handleBytes)
 	entry := &battleEntry{source: source, dispatch: make(map[string]battleDispatch), receipt: battleReceipt{Version: 1, Handle: handle, ClockDomain: r.clock.Domain, Binding: battleBinding{owner, lease, make(map[string]string)}, Slots: make(map[string]battleMapping)}}
 	for _, slot := range []string{"frontend", "api"} {

@@ -122,10 +122,7 @@ func eksCreateAccessEntry(q *request) (map[string]any, error) {
 			username = fmt.Sprintf("arn:aws:sts::%s:assumed-role/%s/{{SessionName}}", account, roleName)
 		}
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	arn := q.eksEntryARN(cluster, principal, id)
 	if err := q.authorize(q.eksClusterARN(cluster)); err != nil {
 		return nil, err

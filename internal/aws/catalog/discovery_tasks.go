@@ -98,10 +98,7 @@ func startDiscoveryExport(q *request, tx *sql.Tx) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	id = "export-" + id
 	return map[string]any{"exportId": id}, storeDiscoveryTask(q, tx, "EXPORT", id, map[string]any{
 		"exportId": id, "exportStatus": "SUCCEEDED", "exportRequestTime": q.now().Format(time.RFC3339Nano),
@@ -211,10 +208,7 @@ func startDiscoveryDeletion(q *request, tx *sql.Tx) (map[string]any, error) {
 			failed = append(failed, map[string]any{"configurationId": id, "errorStatusCode": http.StatusNotFound, "errorMessage": "No server has this configuration ID."})
 		}
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	return map[string]any{"taskId": id}, storeDiscoveryTask(q, tx, "DELETE", id, map[string]any{
 		"taskId": id, "status": "COMPLETED", "startTime": started, "endTime": q.now().Format(time.RFC3339Nano),
 		"configurationType": q.input["configurationType"], "requestedConfigurations": ids,

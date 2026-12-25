@@ -436,6 +436,7 @@ func TestEKSCreateAuthorizationIncludesDependentActions(t *testing.T) {
 		}
 	}
 	h, p := newEKSPolicyHarness(t)
+	h.faults = nil // The test reads what its own requests asked for.
 	expect(t, h.eks("POST", "/clusters", eksClusterInput("iam", nil)), 200, "")
 	if p.called("eks:TagResource "+cluster) || !p.called("iam:PassRole arn:aws:iam::000000000000:role/eks-cluster") || !p.called("eks:CreateCluster *") {
 		t.Fatalf("calls %v", p.calls)

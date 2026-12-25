@@ -56,21 +56,16 @@ func ecsInvalid(message string) error {
 	return &fault{kind: "validation", code: "InvalidParameterException", message: message}
 }
 
-func ecsRandomHex(n int) (string, error) {
+func ecsRandomHex(n int) string {
 	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(b), nil
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }
 
 // ecsDeploymentID is "ecs-svc/" and 19 decimal digits, the documented form.
-func ecsDeploymentID() (string, error) {
-	n, err := rand.Int(rand.Reader, big.NewInt(8_000_000_000_000_000_000))
-	if err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("ecs-svc/%019d", n.Int64()+1_000_000_000_000_000_000), nil
+func ecsDeploymentID() string {
+	n, _ := rand.Int(rand.Reader, big.NewInt(8_000_000_000_000_000_000))
+	return fmt.Sprintf("ecs-svc/%019d", n.Int64()+1_000_000_000_000_000_000)
 }
 
 // ecsNoControl refuses U+0000 and other C0 controls in every stored string.

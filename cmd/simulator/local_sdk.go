@@ -66,9 +66,7 @@ func loadSSMKey(path, token, state string) ([]byte, error) {
 	if errors.Is(err, os.ErrNotExist) {
 		data := make([]byte, size)
 		copy(data, prefix)
-		if _, err := rand.Read(data[len(prefix):]); err != nil {
-			return nil, err
-		}
+		_, _ = rand.Read(data[len(prefix):])
 		if err := writePrivate(abs, data); err != nil {
 			return nil, err
 		}

@@ -90,13 +90,9 @@ func (s *KMSStore) CreateKey(ctx context.Context, region, description string) (K
 		return KMSKeyMetadata{}, kmsInvalid()
 	}
 	material := make([]byte, 32)
-	if _, err := rand.Read(material); err != nil {
-		return KMSKeyMetadata{}, err
-	}
+	_, _ = rand.Read(material)
 	var uuid [16]byte
-	if _, err := rand.Read(uuid[:]); err != nil {
-		return KMSKeyMetadata{}, err
-	}
+	_, _ = rand.Read(uuid[:])
 	uuid[6] = (uuid[6] & 15) | 64
 	uuid[8] = (uuid[8] & 63) | 128
 	id := fmt.Sprintf("%x-%x-%x-%x-%x", uuid[0:4], uuid[4:6], uuid[6:8], uuid[8:10], uuid[10:16])

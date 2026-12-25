@@ -657,6 +657,7 @@ func (d *dgDecisions) authorize(_ context.Context, _, action, resource string) (
 
 func TestDevOpsGuruAuthorizesEveryOperationOnStarBeforeAnyChange(t *testing.T) {
 	h := dgHarness(t)
+	h.faults = nil // The test counts what its doubles are asked.
 	d := &dgDecisions{decisions: map[string]string{}}
 	cfg := h.engine.cfg
 	cfg.Authorize = d.authorize

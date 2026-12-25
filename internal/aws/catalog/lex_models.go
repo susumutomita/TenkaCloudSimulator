@@ -819,10 +819,7 @@ func lexElementOp(q *request) (map[string]any, error) {
 			if err := lexElementQuota(tx, k, q.region, bot, locale, intent, doc); err != nil {
 				return err
 			}
-			id, err := lexID()
-			if err != nil {
-				return err
-			}
+			id := lexID()
 			saved = lexElement{ID: id, IntentID: intent, Name: name, Doc: doc, Created: now, Updated: now}
 		} else {
 			id, _ := q.input[k.idMember].(string)
@@ -1008,7 +1005,7 @@ func lexDropPriority(tx *sql.Tx, region, bot, locale, intent, slot string, now t
 
 // lexID generates a 10-character element identifier, the form the model's
 // identifier patterns take.
-func lexID() (string, error) { return newID("alnum:10", "") }
+func lexID() string { return newID("alnum:10", "") }
 
 // lexListElements serves ListIntents, ListSlotTypes and ListSlots with the
 // documented sort and filter members and an opaque page token.
