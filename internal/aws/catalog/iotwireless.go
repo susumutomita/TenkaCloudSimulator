@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
@@ -13,9 +14,9 @@ import (
 // AWS IoT Wireless (AWS IoT Core for LoRaWAN) control plane: destinations,
 // LoRaWAN device and service profiles, wireless gateways and wireless devices
 // are catalog rows; TestWirelessDevice routes the documented synthetic uplink
-// payload "Hello" from a device to its destination and records it in
-// aws_iotwireless_uplinks, one row per device. No radio, network
-// server or AWS IoT rule exists and no MQTT topic receives it; see docs/aws-iot-wireless.md.
+// payload "Hello" from a device to the AWS IoT rule or MQTT topic of its
+// destination and records it in aws_iotwireless_uplinks, one row per device. No
+// radio or network server exists; see docs/aws-iot-wireless.md.
 const iwModel = "iotwireless"
 
 const iwSchema = `CREATE TABLE IF NOT EXISTS aws_iotwireless_uplinks(
@@ -540,14 +541,51 @@ func iwStatistics(q *request) (map[string]any, error) {
 	return q.iwProject(q.official.Output, out)
 }
 
+// iwUplinkMessage is the documented message of a LoRaWAN uplink with the parts
+// that exist here. Nothing measured a radio signal, so none of its data is given.
+func iwUplinkMessage(device row, received time.Time) []byte {
+	lora := map[string]any{"Timestamp": received.Format("2006-01-02T15:04:05Z")}
+	if eui := lookupPath(device.Document, "LoRaWAN.DevEui"); eui != nil {
+		lora["DevEui"] = eui
+	}
+	return iotJSON(map[string]any{"WirelessDeviceId": device.ID, "PayloadData": base64.StdEncoding.EncodeToString([]byte(iwTestPayload)),
+		"WirelessMetadata": map[string]any{"LoRaWAN": lora}})
+}
+
+// iwForward hands an uplink to the rule or the topic of a destination, with
+// what the role of the destination allows.
+func (q *request) iwForward(tx *sql.Tx, destination row, m *iotMessage) (missed string, err error) {
+	if q.e.cfg.IoTRules == nil {
+		return "", iotActionRefusal("This simulator process runs no AWS IoT rule.")
+	}
+	topic, role := dataText(destination.Document["Expression"]), dataText(destination.Document["RoleArn"])
+	if m.topic = topic; destination.Document["ExpressionType"] == "RuleName" {
+		// The documentation names no resource; this one is that of Basic Ingest,
+		// which also reaches a rule without the message broker.
+		m.topic, m.rule, topic = "", topic, iotBasicIngest+topic
+	} else if err := iotTopicName(topic); err != nil {
+		return "", iotActionRefusal("%s", err.Error())
+	}
+	allowed, err := q.e.cfg.IoTRules.Role(q.ctx, tx, role, "iotwireless.amazonaws.com")
+	if err != nil {
+		return "", err
+	}
+	if resource := q.iotNamedARN("topic", topic); !allowed("iot:Publish", resource) {
+		return "", iotActionRefusal("The role %s is not allowed to perform iot:Publish on %s.", role, resource)
+	}
+	return q.e.iotTrigger(tx, q.region, *m)
+}
+
 // iwTestDevice routes the documented "Hello" uplink from a device to its
-// destination and records it as the device's last uplink.
+// destination and records it as the device's last uplink, also when the
+// destination cannot take it. Every call is a new uplink.
 func iwTestDevice(q *request) (map[string]any, error) {
 	id := dataText(q.input["Id"])
 	if err := q.authorize(q.iwARN("wirelessDevice", id)); err != nil {
 		return nil, err
 	}
-	var result string
+	var result, refused, missed string
+	var message iotMessage
 	err := q.commit(func(tx *sql.Tx) error {
 		device, err := q.iwRead(tx, "wirelessDevice", id)
 		if err != nil {
@@ -571,11 +609,30 @@ func iwTestDevice(q *request) (map[string]any, error) {
 			device.ARN, q.region, device.Seq, q.now().UnixMilli(), name, kind, expression, base64.StdEncoding.EncodeToString([]byte(iwTestPayload))); err != nil {
 			return err
 		}
-		result = fmt.Sprintf("Uplink payload %s from wireless device %s was routed to destination %s (%s %s). The simulator has no AWS IoT rules engine and publishes no uplink to an MQTT topic, so no rule action ran and no message was published.", iwTestPayload, id, name, kind, expression)
-		return nil
+		message.payload = iwUplinkMessage(device, q.now())
+		refused, err = attemptDelivery(q.ctx, tx, func() (err error) {
+			missed, err = q.iwForward(tx, destination, &message)
+			return err
+		})
+		if message.rule != "" {
+			refused = cmp.Or(refused, missed) // nothing else gets the message
+		}
+		result = fmt.Sprintf("Uplink payload %s from wireless device %s was routed to destination %s (%s %s). ", iwTestPayload, id, name, kind, expression)
+		return err
 	})
-	if err != nil {
+	switch {
+	case err != nil:
 		return nil, err
+	case refused != "":
+		result += "Nothing was delivered: " + refused
+	case message.rule != "":
+		result += "The rule accepted the message."
+	default:
+		q.e.mqtt.deliver(q.region, message)
+		result += "The message was published to the topic."
+		if missed != "" {
+			result += " A rule did not take it: " + missed
+		}
 	}
 	return map[string]any{"Result": result}, nil
 }
