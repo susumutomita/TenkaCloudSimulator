@@ -10,7 +10,7 @@ const ec2 = {console:true, securityGroupReadback:'DescribeSecurityGroups',
   operations:['DescribeVpcs','DescribeSecurityGroups','CreateSecurityGroup','DeleteSecurityGroup',
     'AuthorizeSecurityGroupIngress','AuthorizeSecurityGroupEgress','RevokeSecurityGroupIngress','RevokeSecurityGroupEgress'],
   detachedConfigurationOnly:['native security groups'], describeSelectors:{DescribeSecurityGroups:['vpc-id']},
-  detachedSecurityGroupRuleProfile:'tcp-ipv4-same-vpc',detachedSecurityGroupRulesPerDirection:60};
+  detachedSecurityGroupRuleProfile:'all-protocols-and-sources',detachedSecurityGroupRulesPerDirection:60};
 const caps = {services:{ec2}};
 const stack = {id:vpcID,managedBy:'cloudformation'};
 const owned = {id:vpcID,managedBy:'ec2'};

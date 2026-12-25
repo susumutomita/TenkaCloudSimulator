@@ -103,14 +103,8 @@ func allocateElasticIP(q *request, tx *sql.Tx, r *row) error {
 }
 
 func (q *request) elasticIPDescribe() (map[string]any, error) {
-	if err := q.authorizeAction("ec2:"+q.op.Name, "*"); err != nil {
-		return nil, err
-	}
-	rows, err := listRegion(q.e.store.db, ec2Model, q.region, elasticIPKind)
+	rows, err := q.ec2NamedRows("AllocationId")
 	if err != nil {
-		return nil, err
-	}
-	if rows, err = ec2Named(rows, crStrings(q.input["AllocationIds"]), "AllocationId", "InvalidAllocationID.NotFound"); err != nil {
 		return nil, err
 	}
 	if rows, err = ec2Named(rows, crStrings(q.input["PublicIps"]), "PublicIp", "InvalidAddress.NotFound"); err != nil {

@@ -353,6 +353,23 @@ func ec2AddressesUnused(db querier, region, subnet string, block netip.Prefix) e
 	return err
 }
 
+// ec2NamedRows authorizes a Describe operation of a kind and reads the resources
+// that the request names, or all.
+func (q *request) ec2NamedRows(member string) ([]row, error) {
+	if err := q.authorizeAction("ec2:"+q.op.Name, "*"); err != nil {
+		return nil, err
+	}
+	names := crStrings(q.input[q.op.Names])
+	if _, paged := q.input["MaxResults"]; paged && len(names) > 0 {
+		return nil, ec2Refusal("InvalidParameterCombination", "The parameter %s cannot be used with the parameter MaxResults", q.op.Names)
+	}
+	rows, err := listRegion(q.e.store.db, ec2Model, q.region, q.op.Resource)
+	if err != nil {
+		return nil, err
+	}
+	return ec2Named(rows, names, member, q.resource().Missing)
+}
+
 // ec2Named keeps the rows that a request names by one of their members, and
 // refuses a name that no row has. Without names it keeps all.
 func ec2Named(rows []row, names []string, member, missing string) ([]row, error) {

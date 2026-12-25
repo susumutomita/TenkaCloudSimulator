@@ -9,8 +9,8 @@ import "slices"
 // file; a new group is one line in Resources and one in Ops.
 var ec2Networking = &Service{
 	Model: ec2Model, Title: "Amazon EC2 networking", IAMPrefix: "ec2", Issues: []int{247, 248, 291, 292},
-	Resources: slices.Concat(verifiedAccessResources, privateLinkResources, vpnResources, transitGatewayResources, prefixListResources, dhcpOptionsResources, subnetReservationResources, eniResources, elasticIPResources),
-	Ops:       slices.Concat(verifiedAccessOps, privateLinkOps, vpnOps, transitGatewayOps, ec2TagOps, vpcCIDROps, prefixListOps, dhcpOptionsOps, subnetReservationOps, eniOps, elasticIPOps),
+	Resources: slices.Concat(verifiedAccessResources, privateLinkResources, vpnResources, transitGatewayResources, prefixListResources, dhcpOptionsResources, subnetReservationResources, eniResources, elasticIPResources, sgRuleResources),
+	Ops:       slices.Concat(verifiedAccessOps, privateLinkOps, vpnOps, transitGatewayOps, ec2TagOps, vpcCIDROps, prefixListOps, dhcpOptionsOps, subnetReservationOps, eniOps, elasticIPOps, sgRuleOps),
 	Questions: []Question{{Path: ec2RoutePath, Op: "SearchTransitGatewayRoutes", Required: []string{"subnet", "destination"}, Answer: (*request).ec2Route}},
 	Bounds: slices.Concat([]string{
 		"These operations are declared here; the other EC2 operations that the simulator serves (VPCs, subnets, security groups, routes, EBS volumes and snapshots) are listed under ec2, and every remaining one returns UnsupportedOperation.",
@@ -19,7 +19,7 @@ var ec2Networking = &Service{
 		"AWS Verified Access stores instances, trust providers, groups and endpoints with their Cedar policies. It contacts no trust provider and serves no traffic, so an endpoint stays pending; the client secret of an OIDC provider is discarded. The operator can evaluate one described request against the policies of an endpoint with POST /_simulator/v1/verified-access/evaluations.",
 		"DryRun of these operations makes every check of the request, commits nothing and answers DryRunOperation (HTTP 412).",
 		"A request has at most 50 filters with 200 values together and 255 characters in a value, as in AWS, and at most 1,000 characters in its values with wildcards together, a limit of the simulator.",
-	}, vpnBounds, transitGatewayBounds, vpcCIDRBounds, prefixListBounds, dhcpOptionsBounds, subnetReservationBounds, eniBounds, elasticIPBounds),
+	}, vpnBounds, transitGatewayBounds, vpcCIDRBounds, prefixListBounds, dhcpOptionsBounds, subnetReservationBounds, eniBounds, elasticIPBounds, sgRuleBounds),
 }
 
 // ec2Describe is a Describe operation of an EC2 kind. The service authorization

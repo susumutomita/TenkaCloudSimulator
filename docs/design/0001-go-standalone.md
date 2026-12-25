@@ -242,6 +242,10 @@ Amazon EBS は、ボリュームとスナップショットを EC2 Query API の
 
 [VPC とサブネットに追加した CIDR ブロック](../ec2-vpc-addresses.md) は `aws_ec2_cidr_blocks` に保存し、VPC とサブネットの保存済みの行の形は変えない。追加したブロックの `local` ルートは保存せず、`DescribeRouteTables` が読み取り時に合わせる。IPv6 ブロックは文書用の `2001:db8::/32` から割り当て、転送はしない。[マネージドプレフィックスリスト、DHCP オプションセット、サブネットの CIDR 予約](../ec2-vpc-configuration.md) は EC2 のカタログ宣言として持つ設定の記録で、パケットの経路はどれも読まない。プレフィックスリストの項目は、それを持つ版の範囲とともに `aws_ec2_prefix_list_entries` に一度だけ保存し、その量をカタログ全体のメタデータの上限に数える。VPC、サブネット、EBS、タグの一覧と、EC2 のカタログの一覧の `Filter` は、`internal/aws/catalog/ec2_filters.go` の同じ照合を使う。正規表現は使わず、手間は値の長さと事実の長さの積を超えない。
 
+[Elastic IP アドレスとネットワークインターフェイス](../ec2-vpc-interfaces.md) も EC2 のカタログ宣言として持つ設定の記録である。アドレスは文書用の `198.51.100.0/24` から割り当て、全リージョンで重ならない。関連付けはアドレスの行だけに保存し、インターフェイスの側は読み取り時に合わせる。サブネットで使用中のアドレスは、インターフェイスの行と EFS のマウントターゲットの行から同じ関数で求める。シミュレーターのインスタンスは CloudFormation が所有するネットワークで動くので、インターフェイスのアタッチは拒否する。
+
+[セキュリティグループのルール](../ec2-vpc-security-group-rules.md) は、ID とタグを持つカタログの行（`internal/aws/catalog/vpc_security_group_rules.go`）に1つの送信元または宛先ごとに保存する。グループの行は従来どおり native の EC2 が持ち、`DescribeSecurityGroups` はこの行を読み取り時に合わせる。ほかのグループを参照するルールは、ロードバランサーなどと同じ `aws_ec2_endpoint_refs` で参照先の削除を止める。ID のない以前の表のルールは、起動時に1回、1つのトランザクションで行に移し、表を消す。
+
 [AWS Site-to-Site VPN](../aws-vpn.md) は、カスタマーゲートウェイ、仮想プライベートゲートウェイ、VPN 接続を EC2 のカタログ宣言（`internal/aws/catalog/vpn.go`）として持つ。接続は設定の記録として `available` になるが、トンネルは交渉しないため、`VgwTelemetry` の2本は理由付きで常に `DOWN` である。事前共有鍵は生成も受け取りも保存もせず、`CustomerGatewayConfiguration` は返さない。VPC のルートテーブルからゲートウェイへのルートは、既存のルートの行の形を変えずに `aws_ec2_gateway_routes` に保存し、`DescribeRouteTables` が読み取り時に合わせる。ゲートウェイが VPC から外れたルートは `blackhole` と表示する。
 
 [AWS Transit Gateway](../aws-transit-gateway.md) は、トランジットゲートウェイ、VPC アタッチメント、ルートテーブルを EC2 のカタログ宣言（`internal/aws/catalog/transit_gateway.go`）として持つ。関連付けと伝播先はアタッチメントに、静的ルートはルートテーブルに保存する。伝播ルートは保存せず、アタッチ済みの VPC の CIDR から読み取りのたびに求める。`GET /_ec2/route` は、保存済みの VPC とトランジットゲートウェイのルートテーブルを最長プレフィックス一致でたどり、サブネットから宛先アドレスへの行き先を答える。これはシミュレーター独自の判定で、パケットは送らず、戻りの経路、セキュリティグループ、ネットワーク ACL は評価しない。
@@ -700,12 +704,11 @@ CloudFormation のリソース拡張は、新規ユーザープールだけを�
 
 ### Detached native EC2 security group rule configuration
 
-Native security group TCP/IPv4 rules are persisted by direction and exact tuple
-under the canonical region/group owner. A database foreign key removes rules
-with their group. SDK and Console share EC2 Query `DescribeSecurityGroups`
+Rules of native security groups are catalog rows whose parent is the group, one for each
+source. Deleting the group deletes them in the same transaction. SDK and Console share EC2 Query `DescribeSecurityGroups`
 readback. This separate detached state never modifies CloudFormation-owned
 ingress or feeds live network/instance attachment decisions. See the
-[security group subset](../ec2-read-discovery.md#security-group-readback).
+[security group rules](../ec2-vpc-security-group-rules.md).
 
 The local SimpleDB Query reference also offers explicit PutAttributes and
 DeleteDomain practice examples. Put replaces one named attribute; whole-domain

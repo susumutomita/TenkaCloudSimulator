@@ -1969,8 +1969,8 @@ REQUIRED_SOURCE_SCOPES['EC2NativeRouteTableLifecycle'] = {'internal/aws/cloudfor
 BASE_MODELS.add('EC2DetachedSecurityGroupRules')
 BASE_INVARIANTS['EC2DetachedSecurityGroupRules'] = {'OwnershipFrame', 'TypeOK', 'DirectionBounds', 'ExactTransition'}
 REQUIRED_SOURCE_SCOPES['EC2DetachedSecurityGroupRules'] = {
+    'internal/aws/catalog/vpc_security_group_rules.go',
     'internal/aws/ec2_read.go',
-    'internal/aws/ec2_security_group_rules_native.go',
     'internal/aws/ec2_security_groups_native_query.go',
     'internal/aws/ec2_security_groups_native_store.go',
     'internal/aws/ec2_security_groups_read.go',

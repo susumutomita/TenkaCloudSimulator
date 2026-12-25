@@ -39,10 +39,8 @@ Each block gives every custom and main route table of the VPC a `local` route, a
 subnets can be created in it. A transit gateway and Cloud WAN propagate every block of
 an attached VPC. An association with a Direct Connect gateway allows, unless it names
 prefixes, the blocks that the VPC has when the association is made; add a later one with
-[UpdateDirectConnectGatewayAssociation](aws-direct-connect.md). The rules of a
-[security group](ec2-read-discovery.md) still take only addresses of the first block,
-and the default `$HOME_NET` of a [network firewall](aws-network-firewall.md) is that
-block alone.
+[UpdateDirectConnectGatewayAssociation](aws-direct-connect.md). The default `$HOME_NET`
+of a [network firewall](aws-network-firewall.md) is the first block alone.
 
 A block that a subnet uses answers `DependencyViolation`, and the first block of a
 VPC `OperationNotPermitted`.
