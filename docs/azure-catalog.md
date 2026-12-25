@@ -126,9 +126,12 @@ default value.
 **Validate and what-if.** Both write the resources in a transaction and roll it
 back, so they report what the deployment would report. Bodies that use
 `reference()` are evaluated between such rounds, because evaluation never holds
-the database. What-if returns `Create`, `Modify`, `NoChange`, `Ignore` and property
-changes. `validationLevel` `Template` makes validate skip this step; the member is
-accepted and has no effect anywhere else.
+the database, and see only the resources that the deployment writes before them.
+Validate and what-if do not evaluate outputs that use `reference()`, so a mistake
+in such an output appears only in the deployment. What-if returns `Create`,
+`Modify`, `NoChange`, `Ignore` and property changes. `validationLevel` `Template`
+makes validate skip this step; the member is accepted and has no effect anywhere
+else.
 
 **Failure.** As in Azure, there is no rollback. When a resource fails, the
 resources written before it stay, those that depend on it are not attempted, the

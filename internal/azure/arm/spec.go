@@ -81,6 +81,8 @@ type ResourceType struct {
 	Title string
 	// NamePattern is the documented Azure naming rule of the resource name.
 	NamePattern *regexp.Regexp
+	// NameRule checks what NamePattern cannot express.
+	NameRule func(name string) error
 	// GlobalName refuses a second resource of this type with the same name
 	// anywhere in the environment, as DNS-scoped Azure names are.
 	GlobalName bool
@@ -126,4 +128,15 @@ func (p *Provider) model() string {
 		return p.Model
 	}
 	return p.Namespace
+}
+
+// admits applies the documented naming rules to a new resource.
+func (t *ResourceType) admits(name string) error {
+	if t.NamePattern != nil && !t.NamePattern.MatchString(name) {
+		return fail(400, "InvalidResourceName", "Resource name '%s' is invalid. It must match %s.", name, t.NamePattern.String())
+	}
+	if t.NameRule != nil {
+		return t.NameRule(name)
+	}
+	return nil
 }

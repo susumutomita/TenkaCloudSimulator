@@ -10,6 +10,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -211,7 +212,7 @@ type outcome struct {
 // itself, as in a deployment. With tx nothing remains once it is rolled back,
 // and waiting returns the resources whose bodies can be settled next.
 func (d *deployment) run(tx *sql.Tx) (out []outcome, waiting []*planned, err error) {
-	blocked := map[int]bool{}
+	blocked, postponed := map[int]bool{}, map[int]bool{}
 	for _, i := range d.order {
 		if err := d.ctx.Err(); err != nil {
 			return out, nil, err
@@ -221,17 +222,17 @@ func (d *deployment) run(tx *sql.Tx) (out []outcome, waiting []*planned, err err
 			continue
 		}
 		for _, before := range p.after {
-			blocked[i] = blocked[i] || blocked[before]
+			blocked[i], postponed[i] = blocked[i] || blocked[before], postponed[i] || postponed[before]
 		}
 		if blocked[i] {
 			continue
 		}
+		if postponed[i] = postponed[i] || tx != nil && !p.settled(); postponed[i] {
+			waiting = append(waiting, p)
+			continue
+		}
 		o := outcome{planned: p, started: d.q.e.cfg.Now()}
 		if !p.settled() {
-			if tx != nil {
-				waiting, blocked[i] = append(waiting, p), true
-				continue
-			}
 			if err := d.settle(p); err != nil {
 				return out, nil, err
 			}
@@ -316,16 +317,31 @@ func (d *deployment) rehearse() ([]outcome, error) {
 		if err != nil || len(waiting) == 0 {
 			return outcomes, err
 		}
-		d.rehearsed = map[string]row{}
+		written := map[*planned]row{}
 		for _, o := range outcomes {
 			if o.failure == nil {
-				d.rehearsed[o.stored.Key] = o.stored
+				written[o.planned] = o.stored
 			}
 		}
-		for _, p := range waiting {
-			if err := d.settle(p); err != nil {
-				return nil, err
+		// A body sees what the deployment writes before it, and nothing that
+		// it writes later. The first body that waits never has to wait again.
+		d.rehearsed, d.pending = map[string]row{}, map[string]bool{}
+		for _, i := range d.order {
+			p := d.resources[i]
+			if stored, ok := written[p]; ok {
+				d.rehearsed[stored.Key] = stored
 			}
+			if !slices.Contains(waiting, p) {
+				continue
+			}
+			if !p.settled() {
+				if err := d.settle(p); errors.Is(err, errPending) {
+					break
+				} else if err != nil {
+					return nil, err
+				}
+			}
+			d.pending[p.key()] = true
 		}
 	}
 }
@@ -429,8 +445,9 @@ func (d *deployment) document(properties map[string]any) map[string]any {
 	return out
 }
 
-// save stores the deployment while its resource group exists.
-func (d *deployment) save(document map[string]any, operations []any, template bool) error {
+// save stores the deployment while its resource group exists. It stores every
+// part each time, because newer history may have displaced the first version.
+func (d *deployment) save(document map[string]any, operations []any) error {
 	tx, err := d.q.e.store.db.Begin()
 	if err != nil {
 		return err
@@ -443,10 +460,8 @@ func (d *deployment) save(document map[string]any, operations []any, template bo
 	if err := deploymentRecords.save(tx, key, scope, document); err != nil {
 		return err
 	}
-	if template {
-		if err := deploymentTemplates.save(tx, key, scope, d.public); err != nil {
-			return err
-		}
+	if err := deploymentTemplates.save(tx, key, scope, d.public); err != nil {
+		return err
 	}
 	if err := deploymentOperations.save(tx, key, scope, map[string]any{"value": operations}); err != nil {
 		return err
@@ -470,7 +485,7 @@ func deploy(q *request) (int, any, error) {
 	if data, err := compact(first); err != nil || len(data) > maxDeploymentState {
 		return 0, nil, fail(400, "InvalidRequestContent", "The parameters and dependencies of the deployment exceed the simulator's %d KiB limit.", maxDeploymentState>>10)
 	}
-	if err := d.save(first, []any{}, true); err != nil {
+	if err := d.save(first, []any{}); err != nil {
 		return 0, nil, err
 	}
 	outcomes, _, err := d.run(nil)
@@ -522,7 +537,7 @@ func deploy(q *request) (int, any, error) {
 		properties["outputResources"] = resources
 	}
 	document := d.document(properties)
-	if err := d.save(document, operations, false); err != nil {
+	if err := d.save(document, operations); err != nil {
 		return 0, nil, err
 	}
 	if internal != nil {

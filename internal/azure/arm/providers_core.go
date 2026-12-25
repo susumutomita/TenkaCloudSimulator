@@ -34,6 +34,7 @@ var keyVault = &Provider{
 		Name: "vaults", Title: "Key vaults", Limit: 25, GlobalName: true,
 		// 3-24 letters, digits and hyphens; starts with a letter, ends with a letter or digit, no consecutive hyphens.
 		NamePattern: name(`^[A-Za-z](-?[A-Za-z0-9])+$`),
+		NameRule:    vaultName,
 		Refs:        []Ref{{Path: "properties.networkAcls.virtualNetworkRules[].id", Type: "Microsoft.Network/virtualNetworks/subnets"}},
 		Check:       vaultCheck,
 		Form:        []string{"properties.tenantId", "properties.sku.family", "properties.sku.name", "properties.enableRbacAuthorization"},
@@ -48,10 +49,14 @@ var keyVault = &Provider{
 	},
 }
 
-func vaultCheck(c *Change) error {
-	if n := len(c.Name); n < 3 || n > 24 {
-		return fail(400, "VaultNameNotValid", "The vault name '%s' must be 3-24 characters.", c.Name)
+func vaultName(name string) error {
+	if n := len(name); n < 3 || n > 24 {
+		return fail(400, "VaultNameNotValid", "The vault name '%s' must be 3-24 characters.", name)
 	}
+	return nil
+}
+
+func vaultCheck(c *Change) error {
 	if err := sameTenant(c, "properties.tenantId"); err != nil {
 		return err
 	}

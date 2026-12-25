@@ -235,8 +235,8 @@ func (q *request) putIn(tx *sql.Tx) (int, any, error) {
 		return 0, nil, err
 	}
 	if creating {
-		if p := q.rt().spec.NamePattern; p != nil && !p.MatchString(q.names[len(q.names)-1]) {
-			return 0, nil, fail(400, "InvalidResourceName", "Resource name '%s' is invalid. It must match %s.", q.names[len(q.names)-1], p.String())
+		if err := q.rt().spec.admits(q.names[len(q.names)-1]); err != nil {
+			return 0, nil, err
 		}
 	}
 	var previous map[string]any
