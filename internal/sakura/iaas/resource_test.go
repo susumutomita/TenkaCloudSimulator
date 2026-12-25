@@ -2,11 +2,16 @@ package iaas
 
 import (
 	"bytes"
+	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/png"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"slices"
 	"testing"
@@ -151,6 +156,37 @@ func TestResourceFields(t *testing.T) {
 		diskCall(t, h, "DELETE", path, "", 200)
 		diskCall(t, h, "GET", path, "", 404)
 	}
+}
+
+// A failed read or write is an internal error, never "not found" or "in use".
+func TestStorageFaultsAreNotRefusals(t *testing.T) {
+	sweepFaultsMode(t, faultReported, func(t *testing.T, db *sql.DB) func(context.Context) error {
+		if _, e := NewDiskStore(db, testConfig); e != nil {
+			t.Fatal(e)
+		}
+		servers := serverContractHandler(t, db)
+		resources := NewResourceHandler(servers)
+		diskCall(t, resources, "POST", zonePath+"switch", `{"Switch":{"Name":"lan"}}`, 201)
+		return func(context.Context) error {
+			for _, step := range []struct {
+				h                  http.Handler
+				method, path, body string
+			}{
+				{servers, "POST", "server", `{"Server":{"Name":"web","ServerPlan":{"CPU":2,"MemoryMB":4096},"ConnectedSwitches":[{"ID":100000000001}]}}`},
+				{resources, "DELETE", "interface/100000000002/to/switch", ""},
+				{servers, "DELETE", "server/1", ""},
+			} {
+				w := httptest.NewRecorder()
+				step.h.ServeHTTP(w, diskRequest(step.method, zonePath+step.path, step.body))
+				if w.Code >= 500 {
+					return errors.New(w.Body.String())
+				} else if w.Code >= 400 {
+					t.Fatal(step.method, step.path, w.Body.String())
+				}
+			}
+			return nil
+		}
+	})
 }
 
 func TestPacketFilterRules(t *testing.T) {
