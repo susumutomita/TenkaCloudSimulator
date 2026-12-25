@@ -299,6 +299,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.GrafanaRole = aws.LocalGrafanaRole
 	catalogConfig.TransferObjects = aws.LocalTransferObjects
 	catalogConfig.SecurityLake = aws.LocalSecurityLake
+	catalogConfig.SupplyChainS3 = aws.LocalSupplyChainS3
 	// The gateway that runs functions is composed after the catalog.
 	var gateway *aws.Gateway
 	catalogConfig.LatticeLambda = aws.LatticeLambda(func() *aws.Gateway { return gateway })
@@ -650,6 +651,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	}()
 	lakeDone := make(chan struct{})
 	go func() { defer close(lakeDone); catalogEngine.RunSecurityLake(healthContext) }()
+	supplyChainDone := make(chan struct{})
+	go func() { defer close(supplyChainDone); catalogEngine.RunSupplyChain(healthContext) }()
 	scalingDone := make(chan struct{})
 	go func() { defer close(scalingDone); applicationScaling.Run(healthContext) }()
 	batchDone := make(chan struct{})
@@ -689,6 +692,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		<-mediaConvertDone
 		<-pipesDone
 		<-lakeDone
+		<-supplyChainDone
 		<-scalingDone
 		<-batchDone
 		<-dataflowDone

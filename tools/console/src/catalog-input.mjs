@@ -236,6 +236,12 @@ export function catalogParent(service, resource, services) {
   return parent ? {service: owner, resource: parent} : null;
 }
 
+// Parents that exist although the official list leaves them out: the predefined
+// namespaces of every AWS Supply Chain instance.
+export function unlistedParents(service, resource) {
+  return service?.model === 'supplychain' && resource?.kind === 'namespace' ? [{name: 'asc'}, {name: 'default'}] : [];
+}
+
 // The grandparent input of an operation that takes the ancestry's member.
 export function ancestorInput(ancestry, op, value) {
   return ancestry && value && (op?.members || []).some(m => m.name === ancestry.member) ? {[ancestry.member]: value} : {};

@@ -300,6 +300,9 @@ type Config struct {
 	// SecurityLake is the trusted local S3, IAM and SQS composition that
 	// Amazon Security Lake keeps records and subscriber access in.
 	SecurityLake *SecurityLakeResources
+	// SupplyChainS3 is the Amazon S3 access of AWS Supply Chain. nil means that
+	// no flow or import can read or write a file.
+	SupplyChainS3 *SupplyChainObjects
 	// TransferObjects opens the local S3 objects of a Transfer Family user
 	// inside the caller's transaction. A refusal is a *TransferRefusal. Without
 	// it no SFTP server opens a port.
@@ -439,6 +442,9 @@ type Engine struct {
 	// rekDecoding has the one place for an Amazon Rekognition image whose pixels
 	// are in memory.
 	rekDecoding chan struct{}
+	// scnReading has the one place for a supply chain import whose file is in
+	// memory. Flows need none: they run one after another.
+	scnReading chan struct{}
 }
 
 // New validates every reviewed specification against its embedded official
@@ -462,7 +468,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			return nil, err
 		}
 	}
-	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}, omicsJobs: make(chan struct{}, omicsJobsAtOnce), ecsWake: make(chan struct{}, 1), eksWake: make(chan struct{}, 1), rekDecoding: make(chan struct{}, 1), ampRuling: make(chan struct{}, 1), largeBodies: make(chan struct{}, largeBodiesAtOnce), appRunnerRequests: make(chan struct{}, appRunnerRequestsAtOnce)}
+	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}, omicsJobs: make(chan struct{}, omicsJobsAtOnce), ecsWake: make(chan struct{}, 1), eksWake: make(chan struct{}, 1), rekDecoding: make(chan struct{}, 1), scnReading: make(chan struct{}, 1), ampRuling: make(chan struct{}, 1), largeBodies: make(chan struct{}, largeBodiesAtOnce), appRunnerRequests: make(chan struct{}, appRunnerRequestsAtOnce)}
 	if _, err := db.Exec(portSchema + ";" + redisSchema + ";" + docdbSchema); err != nil {
 		return nil, err
 	}
@@ -1159,6 +1165,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == saModel {
 			if _, err := db.Exec(saSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == scnModel {
+			if _, err := db.Exec(scnSchema); err != nil {
 				return nil, err
 			}
 		}

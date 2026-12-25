@@ -38,7 +38,7 @@ func (q *request) missingResource(kind, identifier, message string) error {
 	if res := q.b.spec.resource(kind); res != nil {
 		failure.code = res.Missing
 	}
-	if q.b.spec.Model == dlModel || q.b.spec.Model == novaActModel {
+	if q.b.spec.Model == dlModel || q.b.spec.Model == novaActModel || q.b.spec.Model == "repostspace" {
 		failure.fields = map[string]any{"resourceId": identifier, "resourceType": kind}
 	}
 	if q.b.spec.Model != "pcs" {

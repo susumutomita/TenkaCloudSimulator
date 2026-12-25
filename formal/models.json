@@ -77668,6 +77668,159 @@
       ]
     },
     {
+      "id": "SupplyChainLake",
+      "model": "formal/SupplyChainLake.tla",
+      "config": "formal/SupplyChainLake.cfg",
+      "bounds": "One dataset, one flow with two files that may each be wrong, one event of two records sent with one client token again and again, one loss of the right to read, one deletion of the dataset and of the flow, and a stop at any point of a transaction.",
+      "properties": [
+        "TypeOK",
+        "RunAfterPut",
+        "EventWhole",
+        "TokenStoresOnce",
+        "OneRunPerPut",
+        "FailedRunStoresNothing",
+        "RightsAtEveryRun",
+        "NothingLeftBehind"
+      ],
+      "limits": "Checks that an event is stored whole or not at all and once per token, that each file has exactly one run after any stop, that a run which reads its file before its transaction neither stores a file read without rights nor outlives its flow or dataset, that a failed run stores nothing, and that deletion leaves nothing. Schemas, value types, partitions, UPSERT and DELETE, INCREMENTAL loads of several files, deduplication, updates of a flow and datasets created again during a run, chains and order of flows, imports, limits, the order of puts in Amazon S3, liveness, the real IAM evaluator and refinement to Go are excluded and belong to the Go and SDK tests.",
+      "source_scope": [
+        "internal/aws/catalog/models/supplychain.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/supplychain.go",
+        "internal/aws/catalog/supplychain_entities.txt",
+        "internal/aws/catalog/supplychain_flows.go",
+        "internal/aws/catalog/supplychain_records.go",
+        "internal/aws/catalog/supplychain_test.go",
+        "internal/aws/supplychain_s3.go",
+        "internal/aws/supplychain_s3_test.go",
+        "test/e2e/catalog_fixtures/supplychain.json",
+        "test/e2e/supplychain_workflow.py"
+      ],
+      "mutants": [
+        {
+          "id": "PositionPassesPuts",
+          "edits": [
+            {
+              "old": "saved.position<puts",
+              "new": "saved.position<=puts",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RunAfterPut"
+        },
+        {
+          "id": "KeepFirstRecordOfWrongEvent",
+          "edits": [
+            {
+              "old": "Commit([tx EXCEPT !.rows=@ \\ EventRows])",
+              "new": "Commit(tx)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "EventWhole"
+        },
+        {
+          "id": "IgnoreToken",
+          "edits": [
+            {
+              "old": "/\\ ~saved.token",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "TokenStoresOnce"
+        },
+        {
+          "id": "CommitPositionFirst",
+          "edits": [
+            {
+              "old": "saved'=saved",
+              "new": "saved'=tx'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneRunPerPut"
+        },
+        {
+          "id": "ForgetFailedRun",
+          "edits": [
+            {
+              "old": "Commit([tx EXCEPT !.runs=@ \\cup {<<n,\"failed\">>}])",
+              "new": "Commit(tx)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OneRunPerPut"
+        },
+        {
+          "id": "FailedRunKeepsRecords",
+          "edits": [
+            {
+              "old": "Commit([tx EXCEPT !.runs=@ \\cup {<<n,\"failed\">>}])",
+              "new": "Commit([tx EXCEPT !.runs=@ \\cup {<<n,\"failed\">>}, !.rows=IF tx.dataset THEN @ \\cup {<<\"file\",n>>} ELSE @])",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailedRunStoresNothing"
+        },
+        {
+          "id": "ReadWithoutRights",
+          "edits": [
+            {
+              "old": "loads |-> good.file[n] /\\ allowed]",
+              "new": "loads |-> good.file[n]]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RightsAtEveryRun"
+        },
+        {
+          "id": "DeleteLeavesRecords",
+          "edits": [
+            {
+              "old": "!.dataset=FALSE, !.rows={}",
+              "new": "!.dataset=FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NothingLeftBehind"
+        },
+        {
+          "id": "DeleteLeavesRuns",
+          "edits": [
+            {
+              "old": "!.flow=FALSE, !.runs={}",
+              "new": "!.flow=FALSE",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NothingLeftBehind"
+        },
+        {
+          "id": "StoreIntoDeletedDataset",
+          "edits": [
+            {
+              "old": "held.loads /\\ tx.dataset",
+              "new": "held.loads",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NothingLeftBehind"
+        },
+        {
+          "id": "RunOutlivesFlow",
+          "edits": [
+            {
+              "old": "IF saved.flow THEN tx'",
+              "new": "IF TRUE THEN tx'",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NothingLeftBehind"
+        }
+      ]
+    },
+    {
       "id": "ContinuumPackageDecisions",
       "model": "formal/ContinuumPackageDecisions.tla",
       "config": "formal/ContinuumPackageDecisions.cfg",

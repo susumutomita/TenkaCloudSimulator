@@ -31355,7 +31355,7 @@
       "format": "esm"
     },
     "src/catalog-input.mjs": {
-      "bytes": 12973,
+      "bytes": 13279,
       "imports": [],
       "format": "esm"
     },
@@ -51053,12 +51053,12 @@
       "format": "esm"
     },
     "src/repostspace-access.mjs": {
-      "bytes": 3468,
+      "bytes": 5026,
       "imports": [],
       "format": "esm"
     },
     "src/repostspace-access.jsx": {
-      "bytes": 5801,
+      "bytes": 6491,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -55326,7 +55326,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 131900,
+      "bytes": 131882,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -62406,7 +62406,7 @@
           "bytesInOutput": 12551
         },
         "src/catalog-input.mjs": {
-          "bytesInOutput": 6025
+          "bytesInOutput": 6133
         },
         "src/catalog-query.mjs": {
           "bytesInOutput": 3379
@@ -63126,7 +63126,7 @@
           "bytesInOutput": 1212
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 81517
+          "bytesInOutput": 81493
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10385
@@ -64026,10 +64026,10 @@
           "bytesInOutput": 1857
         },
         "src/repostspace-access.jsx": {
-          "bytesInOutput": 4541
+          "bytesInOutput": 5211
         },
         "src/repostspace-access.mjs": {
-          "bytesInOutput": 2012
+          "bytesInOutput": 2771
         },
         "src/appfabric-destinations.jsx": {
           "bytesInOutput": 2704
@@ -64560,7 +64560,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5438463
+      "bytes": 5439976
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

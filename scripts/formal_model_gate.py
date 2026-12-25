@@ -16253,6 +16253,45 @@ REQUIRED_SOURCE_SCOPES['GCPServiceOperations'] = {
     'test/e2e/gcp_services_browser.py',
 }
 
+# AWS Supply Chain: records of events and flows, client tokens, runs and deletion.
+BASE_MODELS.add('SupplyChainLake')
+BASE_INVARIANTS['SupplyChainLake'] = {
+    'TypeOK',
+    'RunAfterPut',
+    'EventWhole',
+    'TokenStoresOnce',
+    'OneRunPerPut',
+    'FailedRunStoresNothing',
+    'RightsAtEveryRun',
+    'NothingLeftBehind',
+}
+REQUIRED_MUTANTS['SupplyChainLake'] = {
+    'StoreIntoDeletedDataset',
+    'RunOutlivesFlow',
+    'PositionPassesPuts',
+    'KeepFirstRecordOfWrongEvent',
+    'IgnoreToken',
+    'CommitPositionFirst',
+    'ForgetFailedRun',
+    'FailedRunKeepsRecords',
+    'ReadWithoutRights',
+    'DeleteLeavesRecords',
+    'DeleteLeavesRuns',
+}
+REQUIRED_SOURCE_SCOPES['SupplyChainLake'] = {
+    'internal/aws/catalog/models/supplychain.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/supplychain.go',
+    'internal/aws/catalog/supplychain_entities.txt',
+    'internal/aws/catalog/supplychain_flows.go',
+    'internal/aws/catalog/supplychain_records.go',
+    'internal/aws/catalog/supplychain_test.go',
+    'internal/aws/supplychain_s3.go',
+    'internal/aws/supplychain_s3_test.go',
+    'test/e2e/catalog_fixtures/supplychain.json',
+    'test/e2e/supplychain_workflow.py',
+}
+
 BASE_MODELS.add('ContinuumPackageDecisions')
 BASE_INVARIANTS['ContinuumPackageDecisions'] = {
     'TypeOK',
