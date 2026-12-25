@@ -235,8 +235,8 @@ func (p *expression) inner() *rangeVariable {
 	return &p.ranges[len(p.ranges)-1]
 }
 
-// all says whether the lambda expression means "all" at this place: a "not"
-// in it turns "any" into "all" and back.
+// means says whether the lambda expression is "all" at this place: a "not" in
+// it turns "any" into "all" and back.
 func (v *rangeVariable) means() (all bool) { return v.all != (v.nots%2 == 1) }
 
 var operators = []string{"eq", "ne", "gt", "ge", "lt", "le"}

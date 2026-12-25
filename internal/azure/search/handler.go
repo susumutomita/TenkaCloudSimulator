@@ -252,8 +252,8 @@ func (h *Handler) serve(r *http.Request) (*response, error) {
 var quoted = regexp.MustCompile(`^([a-z]+)\('((?:[^']|'')*)'\)$`)
 
 // split returns the parts of a path. A name in quotation marks keeps the first
-// of them, so that it is never taken for the word of an operation. The documentation also has
-// paths without quotation marks, such as indexes/hotels/docs/search.
+// of them, so that it is never taken for the word of an operation. The
+// documentation also has paths without them, such as indexes/hotels/docs/search.
 func split(r *http.Request) ([]string, error) {
 	var out []string
 	for part := range strings.SplitSeq(strings.TrimPrefix(r.URL.EscapedPath(), "/"), "/") {
@@ -738,7 +738,7 @@ func (q *request) analyze() (*response, error) {
 	if given != 1 || r.Tokenizer == "" && len(r.Filters) > 0 || len(r.Chars) > 0 {
 		return nil, bad("Set one of analyzer, tokenizer and normalizer. tokenFilters can only be set with a tokenizer, and the simulator has no character filters.")
 	}
-	if x.Analyzers = nil; r.Tokenizer != "" {
+	if r.Tokenizer != "" {
 		// The tokenizer and its filters are an analyzer of this request only.
 		r.Analyzer = "request"
 		x.Analyzers = []*component{{Type: "#Microsoft.Azure.Search.CustomAnalyzer", Name: r.Analyzer, Tokenizer: &r.Tokenizer, TokenFilters: r.Filters}}

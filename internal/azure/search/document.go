@@ -381,9 +381,9 @@ func (x *index) weigh(b *budget, document map[string]any) (body string, size, te
 	return out.String(), size, terms, nil
 }
 
-// write writes a value as JSON and counts it. shown says which fields are written; nil means
-// all. With blanks, every field is there: null or an empty list for one that
-// the document does not have.
+// write writes a value as JSON and counts it. shown says which fields are
+// written; nil means all. With blanks, every field is there: null or an empty
+// list for one that the document does not have.
 func write(b *budget, out *bytes.Buffer, f *field, v any, shown map[*field]bool, blanks bool) {
 	switch v := v.(type) {
 	case nil:
