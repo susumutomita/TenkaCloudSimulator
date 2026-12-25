@@ -1,0 +1,440 @@
+{
+ "namespace": "Microsoft.Authorization",
+ "client": "policy",
+ "steps": [
+  {
+   "call": "policy_definitions.create_or_update",
+   "args": {
+    "policy_definition_name": "tcsim-regions",
+    "parameters": {
+     "properties": {
+      "displayName": "Allowed regions",
+      "mode": "Indexed",
+      "metadata": {
+       "category": "General"
+      },
+      "parameters": {
+       "allowed": {
+        "type": "Array",
+        "metadata": {
+         "displayName": "Allowed regions"
+        }
+       }
+      },
+      "policyRule": {
+       "if": {
+        "allOf": [
+         {
+          "field": "name",
+          "like": "policy-*"
+         },
+         {
+          "field": "location",
+          "notIn": "[parameters('allowed')]"
+         }
+        ]
+       },
+       "then": {
+        "effect": "deny"
+       }
+      }
+     }
+    }
+   },
+   "expect": {
+    "name": "tcsim-regions",
+    "properties.policy_type": "Custom"
+   }
+  },
+  {
+   "call": "policy_definitions.create_or_update",
+   "args": {
+    "policy_definition_name": "tcsim-stamp",
+    "parameters": {
+     "properties": {
+      "mode": "Indexed",
+      "policyRule": {
+       "if": {
+        "allOf": [
+         {
+          "field": "name",
+          "like": "policy-*"
+         },
+         {
+          "field": "tags['group']",
+          "exists": false
+         }
+        ]
+       },
+       "then": {
+        "effect": "modify",
+        "details": {
+         "roleDefinitionIds": [
+          "/providers/Microsoft.Authorization/roleDefinitions/b24988ac-6180-42a0-ab88-20f7382dd24c"
+         ],
+         "operations": [
+          {
+           "operation": "addOrReplace",
+           "field": "tags['group']",
+           "value": "[resourceGroup().name]"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "call": "policy_definitions.get",
+   "args": {
+    "policy_definition_name": "tcsim-regions"
+   },
+   "expect": {
+    "properties.display_name": "Allowed regions"
+   }
+  },
+  {
+   "call": "policy_definitions.list",
+   "args": {},
+   "expect": {
+    "#count": 2
+   }
+  },
+  {
+   "call": "policy_set_definitions.create_or_update",
+   "args": {
+    "policy_set_definition_name": "tcsim-baseline",
+    "parameters": {
+     "properties": {
+      "displayName": "Baseline",
+      "parameters": {
+       "regions": {
+        "type": "Array",
+        "defaultValue": [
+         "East US",
+         "japaneast"
+        ]
+       }
+      },
+      "policyDefinitions": [
+       {
+        "policyDefinitionId": "/subscriptions/${subscription}/providers/Microsoft.Authorization/policyDefinitions/tcsim-regions",
+        "policyDefinitionReferenceId": "regions",
+        "parameters": {
+         "allowed": {
+          "value": "[parameters('regions')]"
+         }
+        }
+       },
+       {
+        "policyDefinitionId": "/subscriptions/${subscription}/providers/Microsoft.Authorization/policyDefinitions/tcsim-stamp",
+        "policyDefinitionReferenceId": "stamp"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "call": "policy_set_definitions.get",
+   "args": {
+    "policy_set_definition_name": "tcsim-baseline"
+   },
+   "expect": {
+    "properties.policy_definitions[1].policy_definition_reference_id": "stamp"
+   }
+  },
+  {
+   "call": "policy_set_definitions.list",
+   "args": {},
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "policy_assignments.create",
+   "args": {
+    "scope": "/subscriptions/${subscription}/resourceGroups/${rg}",
+    "policy_assignment_name": "baseline",
+    "parameters": {
+     "location": "eastus",
+     "identity": {
+      "type": "SystemAssigned"
+     },
+     "properties": {
+      "displayName": "Baseline of the group",
+      "policyDefinitionId": "/subscriptions/${subscription}/providers/Microsoft.Authorization/policySetDefinitions/tcsim-baseline",
+      "nonComplianceMessages": [
+       {
+        "message": "Use East US or Japan East.",
+        "policyDefinitionReferenceId": "regions"
+       }
+      ]
+     }
+    }
+   },
+   "expect": {
+    "properties.scope": "/subscriptions/${subscription}/resourceGroups/${rg}",
+    "identity.type": "SystemAssigned"
+   }
+  },
+  {
+   "call": "policy_assignments.get",
+   "args": {
+    "scope": "/subscriptions/${subscription}/resourceGroups/${rg}",
+    "policy_assignment_name": "baseline"
+   },
+   "expect": {
+    "properties.enforcement_mode": "Default"
+   }
+  },
+  {
+   "call": "policy_assignments.list",
+   "args": {},
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "policy_assignments.list_for_resource_group",
+   "args": {
+    "resource_group_name": "${rg}",
+    "filter": "atExactScope()"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "client": "msi",
+   "call": "user_assigned_identities.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "resource_name": "policy-a",
+    "parameters": {
+     "location": "westeurope"
+    }
+   },
+   "error": "RequestDisallowedByPolicy",
+   "status": 403
+  },
+  {
+   "client": "deployments",
+   "call": "deployments.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "deployment_name": "policy",
+    "parameters": {
+     "properties": {
+      "mode": "Incremental",
+      "template": {
+       "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+       "contentVersion": "1.0.0.0",
+       "resources": [
+        {
+         "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+         "apiVersion": "2024-11-30",
+         "name": "policy-template",
+         "location": "westeurope"
+        }
+       ]
+      }
+     }
+    }
+   },
+   "error": "InvalidTemplateDeployment",
+   "status": 400
+  },
+  {
+   "client": "msi",
+   "call": "user_assigned_identities.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "resource_name": "policy-a",
+    "parameters": {
+     "location": "japaneast",
+     "tags": {
+      "team": "a"
+     }
+    }
+   },
+   "expect": {
+    "tags": {
+     "team": "a",
+     "group": "${rg}"
+    }
+   }
+  },
+  {
+   "client": "msi",
+   "call": "user_assigned_identities.delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "resource_name": "policy-a"
+   }
+  },
+  {
+   "call": "policy_definitions.delete",
+   "args": {
+    "policy_definition_name": "tcsim-regions"
+   },
+   "error": "InvalidDeletePolicyDefinitionRequest",
+   "status": 400
+  },
+  {
+   "call": "policy_definitions.create_or_update",
+   "args": {
+    "policy_definition_name": "tcsim-bad",
+    "parameters": {
+     "properties": {
+      "policyRule": {
+       "if": {
+        "field": "name",
+        "equals": "x"
+       },
+       "then": {
+        "effect": "deployIfNotExists"
+       }
+      }
+     }
+    }
+   },
+   "error": "InvalidPolicyRule",
+   "status": 400
+  }
+ ],
+ "unbound": {
+  "call": "policy_definitions.list_built_in",
+  "args": {}
+ },
+ "probe": {
+  "call": "policy_definitions.get",
+  "args": {
+   "policy_definition_name": "tcsim-regions"
+  }
+ },
+ "probeVersion": "2015-01-01",
+ "isolation": [
+  {
+   "call": "policy_definitions.list",
+   "args": {},
+   "expect": {
+    "#count": 0
+   }
+  },
+  {
+   "call": "policy_assignments.list",
+   "args": {},
+   "expect": {
+    "#count": 0
+   }
+  }
+ ],
+ "after_restart": [
+  {
+   "call": "policy_assignments.get",
+   "args": {
+    "scope": "/subscriptions/${subscription}/resourceGroups/${rg}",
+    "policy_assignment_name": "baseline"
+   },
+   "expect": {
+    "properties.display_name": "Baseline of the group"
+   }
+  },
+  {
+   "client": "msi",
+   "call": "user_assigned_identities.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "resource_name": "policy-b",
+    "parameters": {
+     "location": "westeurope"
+    }
+   },
+   "error": "RequestDisallowedByPolicy",
+   "status": 403
+  }
+ ],
+ "cleanup": [
+  {
+   "call": "policy_assignments.delete",
+   "args": {
+    "scope": "/subscriptions/${subscription}/resourceGroups/${rg}",
+    "policy_assignment_name": "baseline"
+   }
+  },
+  {
+   "call": "policy_assignments.list_for_resource_group",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 0
+   }
+  },
+  {
+   "client": "deployments",
+   "call": "deployments.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "deployment_name": "policy",
+    "parameters": {
+     "properties": {
+      "mode": "Incremental",
+      "template": {
+       "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+       "contentVersion": "1.0.0.0",
+       "resources": [
+        {
+         "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+         "apiVersion": "2024-11-30",
+         "name": "policy-template",
+         "location": "westeurope"
+        }
+       ]
+      }
+     }
+    }
+   },
+   "expect": {
+    "properties.provisioning_state": "Succeeded"
+   }
+  },
+  {
+   "call": "policy_set_definitions.delete",
+   "args": {
+    "policy_set_definition_name": "tcsim-baseline"
+   }
+  },
+  {
+   "call": "policy_definitions.delete",
+   "args": {
+    "policy_definition_name": "tcsim-stamp"
+   }
+  },
+  {
+   "call": "policy_definitions.delete",
+   "args": {
+    "policy_definition_name": "tcsim-regions"
+   }
+  },
+  {
+   "call": "policy_definitions.get",
+   "args": {
+    "policy_definition_name": "tcsim-regions"
+   },
+   "error": "PolicyDefinitionNotFound",
+   "status": 404
+  },
+  {
+   "client": "msi",
+   "call": "user_assigned_identities.delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "resource_name": "policy-template"
+   }
+  }
+ ]
+}

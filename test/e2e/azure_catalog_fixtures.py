@@ -41,6 +41,8 @@ CLIENTS = {
     'cosmosdb': 'azure.mgmt.cosmosdb:CosmosDBManagementClient',
     'web': 'azure.mgmt.web:WebSiteManagementClient',
     'deployments': 'azure.mgmt.resource.deployments:DeploymentsMgmtClient',
+    'policy': 'azure.mgmt.resource.policy:PolicyClient',
+    'policyinsights': 'azure.mgmt.policyinsights:PolicyInsightsClient',
 }
 
 

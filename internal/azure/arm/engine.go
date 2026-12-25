@@ -66,6 +66,7 @@ type boundType struct {
 	parent   *boundType
 	children []*boundType
 	kinds    map[Kind][]*bound
+	indexed  bool   // has tags and its own location, as policies with mode Indexed need
 	request  string // PUT body definition
 	response string // PUT 200 response definition
 }
@@ -230,6 +231,9 @@ func (e *Engine) add(p *Provider, model *Model) error {
 		if bt.response == "" {
 			return fmt.Errorf("azure ARM type %s create-or-update has no 200 response definition", bt.full)
 		}
+		members := model.merged(model.Definitions[bt.response]).properties
+		location := members["location"]
+		bt.indexed = !bt.group && members["tags"] != nil && location != nil && !readOnly(location, model.resolve(location))
 		for _, ref := range bt.spec.Refs {
 			if ref.Path == "" || !strings.Contains(ref.Type, "/") {
 				return fmt.Errorf("azure ARM type %s has a malformed reference", bt.full)
@@ -549,6 +553,8 @@ type request struct {
 	raw     []byte // the request body as sent
 	headers map[string]string
 	now     time.Time
+	// policies are those that a rehearsal has read; nil reads them anew.
+	policies *policyLoader
 }
 
 // prepare authenticates, validates parameters, authorizes the subscription

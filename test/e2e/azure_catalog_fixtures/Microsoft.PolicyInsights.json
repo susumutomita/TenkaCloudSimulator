@@ -1,0 +1,458 @@
+{
+ "namespace": "Microsoft.PolicyInsights",
+ "client": "policyinsights",
+ "steps": [
+  {
+   "call": "policy_states.list_query_results_for_subscription",
+   "args": {
+    "subscription_id": "${subscription}",
+    "policy_states_resource": "latest"
+   }
+  },
+  {
+   "client": "policy",
+   "call": "policy_definitions.create_or_update",
+   "args": {
+    "policy_definition_name": "tcsim-owner",
+    "parameters": {
+     "properties": {
+      "mode": "Indexed",
+      "policyRule": {
+       "if": {
+        "allOf": [
+         {
+          "field": "type",
+          "equals": "Microsoft.ManagedIdentity/userAssignedIdentities"
+         },
+         {
+          "field": "name",
+          "like": "insights-*"
+         },
+         {
+          "field": "tags['owner']",
+          "exists": false
+         }
+        ]
+       },
+       "then": {
+        "effect": "audit"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "client": "policy",
+   "call": "policy_set_definitions.create_or_update",
+   "args": {
+    "policy_set_definition_name": "tcsim-audit",
+    "parameters": {
+     "properties": {
+      "policyDefinitions": [
+       {
+        "policyDefinitionId": "/subscriptions/${subscription}/providers/Microsoft.Authorization/policyDefinitions/tcsim-owner",
+        "policyDefinitionReferenceId": "owner"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "client": "policy",
+   "call": "policy_assignments.create",
+   "args": {
+    "scope": "/subscriptions/${subscription}/resourceGroups/${rg}",
+    "policy_assignment_name": "owner",
+    "parameters": {
+     "properties": {
+      "policyDefinitionId": "/subscriptions/${subscription}/providers/Microsoft.Authorization/policyDefinitions/tcsim-owner"
+     }
+    }
+   }
+  },
+  {
+   "client": "policy",
+   "call": "policy_assignments.create",
+   "args": {
+    "scope": "/subscriptions/${subscription}",
+    "policy_assignment_name": "audit",
+    "parameters": {
+     "properties": {
+      "policyDefinitionId": "/subscriptions/${subscription}/providers/Microsoft.Authorization/policySetDefinitions/tcsim-audit"
+     }
+    }
+   }
+  },
+  {
+   "client": "msi",
+   "call": "user_assigned_identities.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "resource_name": "insights-bad",
+    "parameters": {
+     "location": "eastus"
+    }
+   }
+  },
+  {
+   "client": "msi",
+   "call": "user_assigned_identities.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "resource_name": "insights-good",
+    "parameters": {
+     "location": "eastus",
+     "tags": {
+      "owner": "a"
+     }
+    }
+   }
+  },
+  {
+   "call": "policy_states.begin_trigger_subscription_evaluation",
+   "args": {
+    "subscription_id": "${subscription}"
+   }
+  },
+  {
+   "call": "policy_states.begin_trigger_resource_group_evaluation",
+   "args": {
+    "subscription_id": "${subscription}",
+    "resource_group_name": "${rg}"
+   }
+  },
+  {
+   "call": "policy_states.list_query_results_for_resource_group",
+   "args": {
+    "subscription_id": "${subscription}",
+    "policy_states_resource": "latest",
+    "resource_group_name": "${rg}",
+    "filter": "ComplianceState eq 'NonCompliant' and PolicyDefinitionName eq 'tcsim-owner'"
+   },
+   "expect": {
+    "#count": 2,
+    "[0].resource_id": "/subscriptions/${subscription}/resourceGroups/${rg}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/insights-bad",
+    "[0].is_compliant": false
+   }
+  },
+  {
+   "call": "policy_states.list_query_results_for_subscription",
+   "args": {
+    "subscription_id": "${subscription}",
+    "policy_states_resource": "latest",
+    "filter": "ComplianceState eq 'NonCompliant' and PolicyDefinitionName eq 'tcsim-owner'"
+   },
+   "expect": {
+    "#count": 2
+   }
+  },
+  {
+   "call": "policy_states.summarize_for_subscription",
+   "args": {
+    "subscription_id": "${subscription}",
+    "policy_states_summary_resource": "latest",
+    "filter": "ComplianceState eq 'NonCompliant' and PolicyDefinitionName eq 'tcsim-owner'"
+   },
+   "expect": {
+    "value[0].results.non_compliant_resources": 1
+   }
+  },
+  {
+   "call": "policy_states.list_query_results_for_resource_group",
+   "args": {
+    "subscription_id": "${subscription}",
+    "policy_states_resource": "latest",
+    "resource_group_name": "${rg}",
+    "filter": "ComplianceState eq 'NonCompliant' and PolicyDefinitionName eq 'tcsim-owner'"
+   },
+   "expect": {
+    "#count": 2
+   }
+  },
+  {
+   "call": "policy_states.summarize_for_resource_group",
+   "args": {
+    "subscription_id": "${subscription}",
+    "policy_states_summary_resource": "latest",
+    "resource_group_name": "${rg}",
+    "filter": "ComplianceState eq 'NonCompliant' and PolicyDefinitionName eq 'tcsim-owner'"
+   },
+   "expect": {
+    "value[0].results.non_compliant_resources": 1
+   }
+  },
+  {
+   "call": "policy_states.list_query_results_for_resource",
+   "args": {
+    "policy_states_resource": "latest",
+    "resource_id": "/subscriptions/${subscription}/resourceGroups/${rg}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/insights-bad",
+    "filter": "ComplianceState eq 'NonCompliant' and PolicyDefinitionName eq 'tcsim-owner'"
+   },
+   "expect": {
+    "#count": 2
+   }
+  },
+  {
+   "call": "policy_states.summarize_for_resource",
+   "args": {
+    "policy_states_summary_resource": "latest",
+    "resource_id": "/subscriptions/${subscription}/resourceGroups/${rg}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/insights-bad",
+    "filter": "ComplianceState eq 'NonCompliant' and PolicyDefinitionName eq 'tcsim-owner'"
+   },
+   "expect": {
+    "value[0].results.non_compliant_resources": 1
+   }
+  },
+  {
+   "call": "policy_states.list_query_results_for_policy_definition",
+   "args": {
+    "subscription_id": "${subscription}",
+    "policy_states_resource": "latest",
+    "policy_definition_name": "tcsim-owner",
+    "filter": "ComplianceState eq 'NonCompliant' and PolicyDefinitionName eq 'tcsim-owner'"
+   },
+   "expect": {
+    "#count": 2
+   }
+  },
+  {
+   "call": "policy_states.summarize_for_policy_definition",
+   "args": {
+    "subscription_id": "${subscription}",
+    "policy_states_summary_resource": "latest",
+    "policy_definition_name": "tcsim-owner",
+    "filter": "ComplianceState eq 'NonCompliant' and PolicyDefinitionName eq 'tcsim-owner'"
+   },
+   "expect": {
+    "value[0].results.non_compliant_resources": 1
+   }
+  },
+  {
+   "call": "policy_states.list_query_results_for_policy_set_definition",
+   "args": {
+    "subscription_id": "${subscription}",
+    "policy_states_resource": "latest",
+    "policy_set_definition_name": "tcsim-audit",
+    "filter": "ComplianceState eq 'NonCompliant' and PolicyDefinitionName eq 'tcsim-owner'"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "policy_states.summarize_for_policy_set_definition",
+   "args": {
+    "subscription_id": "${subscription}",
+    "policy_states_summary_resource": "latest",
+    "policy_set_definition_name": "tcsim-audit",
+    "filter": "ComplianceState eq 'NonCompliant' and PolicyDefinitionName eq 'tcsim-owner'"
+   },
+   "expect": {
+    "value[0].results.non_compliant_resources": 1
+   }
+  },
+  {
+   "call": "policy_states.list_query_results_for_subscription_level_policy_assignment",
+   "args": {
+    "subscription_id": "${subscription}",
+    "policy_states_resource": "latest",
+    "policy_assignment_name": "audit",
+    "filter": "ComplianceState eq 'NonCompliant' and PolicyDefinitionName eq 'tcsim-owner'"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "policy_states.summarize_for_subscription_level_policy_assignment",
+   "args": {
+    "subscription_id": "${subscription}",
+    "policy_states_summary_resource": "latest",
+    "policy_assignment_name": "audit",
+    "filter": "ComplianceState eq 'NonCompliant' and PolicyDefinitionName eq 'tcsim-owner'"
+   },
+   "expect": {
+    "value[0].results.non_compliant_resources": 1
+   }
+  },
+  {
+   "call": "policy_states.list_query_results_for_resource_group_level_policy_assignment",
+   "args": {
+    "subscription_id": "${subscription}",
+    "policy_states_resource": "latest",
+    "resource_group_name": "${rg}",
+    "policy_assignment_name": "owner",
+    "filter": "ComplianceState eq 'NonCompliant' and PolicyDefinitionName eq 'tcsim-owner'"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "policy_states.summarize_for_resource_group_level_policy_assignment",
+   "args": {
+    "subscription_id": "${subscription}",
+    "policy_states_summary_resource": "latest",
+    "resource_group_name": "${rg}",
+    "policy_assignment_name": "owner",
+    "filter": "ComplianceState eq 'NonCompliant' and PolicyDefinitionName eq 'tcsim-owner'"
+   },
+   "expect": {
+    "value[0].results.non_compliant_resources": 1
+   }
+  },
+  {
+   "call": "policy_restrictions.check_at_resource_group_scope",
+   "args": {
+    "resource_group_name": "${rg}",
+    "parameters": {
+     "resourceDetails": {
+      "resourceContent": {
+       "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+       "name": "insights-x",
+       "location": "eastus"
+      }
+     },
+     "includeAuditEffect": true,
+     "pendingFields": [
+      {
+       "field": "tags"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "content_evaluation_result.policy_evaluations[0].evaluation_result": "NonCompliant"
+   }
+  },
+  {
+   "call": "policy_restrictions.check_at_subscription_scope",
+   "args": {
+    "parameters": {
+     "resourceDetails": {
+      "resourceContent": {
+       "type": "Microsoft.Resources/subscriptions/resourceGroups",
+       "name": "x",
+       "location": "eastus"
+      }
+     }
+    }
+   },
+   "expect": {
+    "content_evaluation_result.policy_evaluations": []
+   }
+  },
+  {
+   "call": "policy_states.list_query_results_for_subscription",
+   "args": {
+    "subscription_id": "${subscription}",
+    "policy_states_resource": "default"
+   },
+   "error": "InvalidPolicyStatesResource",
+   "status": 400
+  }
+ ],
+ "unbound": {
+  "call": "policy_events.list_query_results_for_subscription",
+  "args": {
+   "subscription_id": "${subscription}",
+   "policy_events_resource": "default"
+  }
+ },
+ "probe": {
+  "call": "policy_states.list_query_results_for_subscription",
+  "args": {
+   "subscription_id": "${subscription}",
+   "policy_states_resource": "latest"
+  }
+ },
+ "probeVersion": "2015-01-01",
+ "isolation": [
+  {
+   "call": "policy_states.list_query_results_for_subscription",
+   "args": {
+    "subscription_id": "${subscription}",
+    "policy_states_resource": "latest"
+   },
+   "expect": {
+    "#count": 0
+   }
+  }
+ ],
+ "after_restart": [
+  {
+   "call": "policy_states.list_query_results_for_resource_group",
+   "args": {
+    "subscription_id": "${subscription}",
+    "policy_states_resource": "latest",
+    "resource_group_name": "${rg}",
+    "filter": "ComplianceState eq 'NonCompliant' and PolicyDefinitionName eq 'tcsim-owner'"
+   },
+   "expect": {
+    "#count": 2
+   }
+  }
+ ],
+ "cleanup": [
+  {
+   "client": "policy",
+   "call": "policy_assignments.delete",
+   "args": {
+    "scope": "/subscriptions/${subscription}/resourceGroups/${rg}",
+    "policy_assignment_name": "owner"
+   }
+  },
+  {
+   "client": "policy",
+   "call": "policy_assignments.delete",
+   "args": {
+    "scope": "/subscriptions/${subscription}",
+    "policy_assignment_name": "audit"
+   }
+  },
+  {
+   "call": "policy_states.list_query_results_for_resource_group",
+   "args": {
+    "subscription_id": "${subscription}",
+    "policy_states_resource": "latest",
+    "resource_group_name": "${rg}",
+    "filter": "ComplianceState eq 'NonCompliant' and PolicyDefinitionName eq 'tcsim-owner'"
+   },
+   "expect": {
+    "#count": 0
+   }
+  },
+  {
+   "client": "policy",
+   "call": "policy_set_definitions.delete",
+   "args": {
+    "policy_set_definition_name": "tcsim-audit"
+   }
+  },
+  {
+   "client": "policy",
+   "call": "policy_definitions.delete",
+   "args": {
+    "policy_definition_name": "tcsim-owner"
+   }
+  },
+  {
+   "client": "msi",
+   "call": "user_assigned_identities.delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "resource_name": "insights-bad"
+   }
+  },
+  {
+   "client": "msi",
+   "call": "user_assigned_identities.delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "resource_name": "insights-good"
+   }
+  }
+ ]
+}

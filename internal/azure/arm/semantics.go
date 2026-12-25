@@ -251,7 +251,7 @@ func (q *request) putIn(tx *sql.Tx) (int, any, error) {
 func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing row) (int, any, error) {
 	t := q.rt()
 	parentKey := q.parentKey()
-	var parent map[string]any
+	var parent, within map[string]any
 	if !t.group {
 		group, err := find(tx, q.groupKey())
 		if errors.Is(err, sql.ErrNoRows) {
@@ -259,7 +259,7 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 		} else if err != nil {
 			return 0, nil, err
 		}
-		parent = group.Document
+		parent, within = group.Document, group.Document
 		// The parent is re-read inside the write transaction, so a
 		// concurrent deletion cannot leave an orphaned child.
 		if t.parent != nil {
@@ -277,7 +277,11 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 			return 0, nil, err
 		}
 	}
-	document, err := q.build(content, previous, parent)
+	allowed, err := q.enforce(tx, content, previous, within)
+	if err != nil {
+		return 0, nil, err
+	}
+	document, err := q.build(allowed, previous, parent)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -379,14 +383,14 @@ func (q *request) capacity(tx *sql.Tx, parentKey string) error {
 	return nil
 }
 
-// build assembles the next stored document from validated content and the
-// server-owned members of the previous document.
-func (q *request) build(content, previous, parent map[string]any) (map[string]any, error) {
+// build assembles the next stored document from content that the assigned
+// policies let through and the server-owned members of the previous document.
+func (q *request) build(allowed approved, previous, parent map[string]any) (map[string]any, error) {
 	t := q.rt()
 	m := t.provider.model
 	response := m.merged(m.Definitions[t.response])
 	document := map[string]any{}
-	for k, v := range content {
+	for k, v := range allowed.content {
 		document[k] = v
 	}
 	if previous != nil {
@@ -438,13 +442,7 @@ func (q *request) build(content, previous, parent map[string]any) (map[string]an
 		}
 	}
 	if _, ok := response.properties["systemData"]; ok {
-		created, createdBy := q.now.Format(time.RFC3339Nano), q.subject
-		if prior, ok := previous["systemData"].(map[string]any); ok {
-			created, _ = prior["createdAt"].(string)
-			createdBy, _ = prior["createdBy"].(string)
-		}
-		document["systemData"] = map[string]any{"createdBy": createdBy, "createdByType": "User", "createdAt": created,
-			"lastModifiedBy": q.subject, "lastModifiedByType": "User", "lastModifiedAt": q.now.Format(time.RFC3339Nano)}
+		document["systemData"] = q.systemData(previous)
 	}
 	if etag, ok := response.properties["etag"]; ok && readOnly(etag, m.resolve(etag)) {
 		document["etag"] = `W/"` + newUUID() + `"`
@@ -489,6 +487,17 @@ func (q *request) build(content, previous, parent map[string]any) (map[string]an
 		assign(document, field, current)
 	}
 	return document, nil
+}
+
+// systemData records who created and last changed a document.
+func (q *request) systemData(previous map[string]any) map[string]any {
+	created, createdBy := q.now.Format(time.RFC3339Nano), q.subject
+	if prior, ok := previous["systemData"].(map[string]any); ok {
+		created, _ = prior["createdAt"].(string)
+		createdBy, _ = prior["createdBy"].(string)
+	}
+	return map[string]any{"createdBy": createdBy, "createdByType": "User", "createdAt": created,
+		"lastModifiedBy": q.subject, "lastModifiedByType": "User", "lastModifiedAt": q.now.Format(time.RFC3339Nano)}
 }
 
 func sortedKeys[V any](m map[string]V) []string {
@@ -624,7 +633,7 @@ func (q *request) parseID(id string) (string, string, bool) {
 		return "", "", false
 	}
 	if len(parts) == 4 {
-		return "/" + strings.Join(parts, "/"), "microsoft.resources/resourcegroups", true
+		return "/" + strings.Join(parts, "/"), groupType, true
 	}
 	if len(parts) < 8 || parts[4] != "providers" || len(parts)%2 != 0 {
 		return "", "", false

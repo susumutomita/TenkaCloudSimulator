@@ -74,3 +74,26 @@ func TestDeploymentReportsStorageFaults(t *testing.T) {
 		{"DELETE", deploymentPath("d") + deploymentAPI, nil},
 	})
 }
+
+func TestPolicyReportsStorageFaults(t *testing.T) {
+	rule := func(effect, more string) map[string]any {
+		return fromJSON(t, `{"properties":{"mode":"All","policyRule":{"if":{"field":"tags.a","exists":false},"then":{"effect":"`+effect+`"`+more+`}}}}`)
+	}
+	use := fromJSON(t, `{"properties":{"policyDefinitionId":"`+definitions+`p"}}`)
+	set := fromJSON(t, `{"properties":{"policyDefinitions":[{"policyDefinitionId":"`+definitions+`p"}]}}`)
+	armFaultSweep(t, []armStep{
+		{"PUT", rg + v("2025-04-01"), map[string]any{"location": "eastus"}},
+		{"PUT", definitions + "p" + policyAPI, rule("append", `,"details":[{"field":"tags.a","value":"b"}]`)},
+		{"PUT", initiatives + "s" + policyAPI, set},
+		{"PUT", rg + assigned + "p" + policyAPI, use},
+		{"PUT", identities + "id-a" + identityAPI, map[string]any{"location": "eastus"}},
+		{"PUT", definitions + "p" + policyAPI, rule("audit", "")},
+		{"GET", rg + assigned + "p" + policyAPI, nil},
+		{"GET", rg + "/providers/Microsoft.Authorization/policyAssignments" + policyAPI, nil},
+		{"POST", rg + "/providers/Microsoft.PolicyInsights/policyStates/latest/queryResults" + statesAPI, nil},
+		{"POST", rg + "/providers/Microsoft.PolicyInsights/policyStates/latest/triggerEvaluation" + statesAPI, nil},
+		{"DELETE", rg + assigned + "p" + policyAPI, nil},
+		{"DELETE", initiatives + "s" + policyAPI, nil},
+		{"DELETE", definitions + "p" + policyAPI, nil},
+	})
+}

@@ -244,6 +244,9 @@ func (d *deployment) run(tx *sql.Tx) (out []outcome, waiting []*planned, err err
 		}
 		if blocked[i] = err != nil; blocked[i] {
 			o.failure = o.failure.guarded(p).brief()
+			if tx == nil {
+				o.failure.info = nil // too long for the record
+			}
 		}
 		out = append(out, o)
 	}
@@ -261,7 +264,7 @@ func (d *deployment) write(tx *sql.Tx, p *planned, o *outcome) error {
 	for i, name := range b.names {
 		values[name] = p.names[i]
 	}
-	q := &request{e: d.q.e, b: b, r: d.q.r, subject: d.q.subject, values: values, params: map[string]any{}, now: d.q.now}
+	q := &request{e: d.q.e, b: b, r: d.q.r.WithContext(d.ctx), subject: d.q.subject, values: values, params: map[string]any{}, now: d.q.now, policies: d.judging}
 	if err := q.path(); err != nil {
 		return err
 	}
@@ -311,7 +314,18 @@ func savepoint(tx *sql.Tx, f func() error) error {
 // rehearse finds what a deployment would write. Each round writes the
 // resources whose bodies are settled and rolls them back. The bodies that
 // refer to them are evaluated between the rounds, when the connection is free.
+// What they read is forgotten at the end, because a deployment reads anew.
 func (d *deployment) rehearse() ([]outcome, error) {
+	d.judging = newPolicyLoader(d.ctx, d.q.e, nil)
+	d.judging.budget = expression.NewBudget(d.ctx, policyRehearsalTime, policyRehearsalSteps, policyRehearsalText)
+	defer func() {
+		d.rehearsed, d.pending, d.judging = nil, nil, nil
+		for _, p := range d.resources {
+			if len(p.late) > 0 {
+				p.data, p.fault = nil, nil
+			}
+		}
+	}()
 	for {
 		outcomes, waiting, err := d.attempt()
 		if err != nil || len(waiting) == 0 {
@@ -357,13 +371,41 @@ func (d *deployment) attempt() ([]outcome, []*planned, error) {
 	return d.run(tx)
 }
 
+// policies refuses a deployment before it starts when a policy would deny one
+// of its resources.
+func (d *deployment) policies() error {
+	assignments, err := assignmentRecords.all(d.q.e.store.db)
+	if err != nil || len(assignments) == 0 {
+		return err
+	}
+	outcomes, err := d.rehearse()
+	if err != nil {
+		return err
+	}
+	var denied []*armError
+	for _, failure := range failures(outcomes) {
+		if failure.code == policyDenied {
+			denied = append(denied, failure)
+		}
+	}
+	if len(denied) == 0 {
+		return nil
+	}
+	out := fail(400, "InvalidTemplateDeployment", "The template deployment failed because of policy violation. Please see details for more information.")
+	out.details = denied
+	return out
+}
+
 // guarded is the error of a resource as responses and records show it. The
 // text of a provider can repeat the request, so it is left out when the
 // resource uses a secure parameter.
 func (e *armError) guarded(p *planned) *armError {
 	out := *e
 	if p.secret && p.fault == nil {
-		out = armError{status: e.status, code: e.code, message: "The provider refused the resource '" + p.id + "'. It uses a secure parameter, so the simulator leaves out the message."}
+		out.info, out.details = nil, nil
+		if e.code != policyDenied { // which names only the resource and the policies
+			out.message = "The provider refused the resource '" + p.id + "'. It uses a secure parameter, so the simulator leaves out the message."
+		}
 	}
 	return &out
 }
@@ -478,6 +520,9 @@ func deploy(q *request) (int, any, error) {
 	// As in Azure, a deployment continues when its client leaves.
 	d, err := newDeployment(context.WithoutCancel(q.r.Context()), q)
 	if err != nil {
+		return 0, nil, err
+	}
+	if err := d.policies(); err != nil {
 		return 0, nil, err
 	}
 	started, correlation := q.e.cfg.Now().UTC(), newUUID()

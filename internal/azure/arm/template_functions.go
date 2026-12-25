@@ -12,12 +12,19 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/expression"
 )
 
+func hostFunction(low, high int, f func(args []any) (any, error)) *expression.Function {
+	return &expression.Function{Min: low, Max: high, Call: func(_ *expression.Scope, args []any) (any, error) { return f(args) }}
+}
+
+// subscriptionValue is the value of subscription().
+func (e *Engine) subscriptionValue() map[string]any {
+	return map[string]any{"id": e.subscriptionKey(), "subscriptionId": e.cfg.Subscription, "tenantId": e.cfg.Tenant, "displayName": e.cfg.Environment}
+}
+
 // function returns the functions that read the deployment. The rest of the
 // template language is expression.TemplateLibrary.
 func (d *deployment) function(name string, at *site) *expression.Function {
-	call := func(low, high int, f func(args []any) (any, error)) *expression.Function {
-		return &expression.Function{Min: low, Max: high, Call: func(_ *expression.Scope, args []any) (any, error) { return f(args) }}
-	}
+	call := hostFunction
 	switch name {
 	case "parameters":
 		return d.byName(func(name, shown string) (any, error) { return d.parameter(name, shown, at) })
@@ -35,9 +42,7 @@ func (d *deployment) function(name string, at *site) *expression.Function {
 	case "environment":
 		return call(0, 0, func([]any) (any, error) { return publicCloud, nil })
 	case "subscription":
-		return call(0, 0, func([]any) (any, error) {
-			return map[string]any{"id": d.q.subscriptionKey(), "subscriptionId": d.q.e.cfg.Subscription, "tenantId": d.q.e.cfg.Tenant, "displayName": d.q.e.cfg.Environment}, nil
-		})
+		return call(0, 0, func([]any) (any, error) { return d.q.e.subscriptionValue(), nil })
 	case "resourcegroup":
 		return call(0, 0, func([]any) (any, error) { return d.group, nil })
 	case "resourceid":

@@ -15,6 +15,27 @@
         "ConfigurationStores_Update"
       ]
     },
+    "Microsoft.Authorization": {
+      "apiVersion": "2026-06-01",
+      "files": [
+        "specification/resources/resource-manager/Microsoft.Authorization/policy/stable/2026-06-01/openapi.json"
+      ],
+      "operations": [
+        "PolicyAssignments_Create",
+        "PolicyAssignments_Delete",
+        "PolicyAssignments_Get",
+        "PolicyAssignments_List",
+        "PolicyAssignments_ListForResourceGroup",
+        "PolicyDefinitions_CreateOrUpdate",
+        "PolicyDefinitions_Delete",
+        "PolicyDefinitions_Get",
+        "PolicyDefinitions_List",
+        "PolicySetDefinitions_CreateOrUpdate",
+        "PolicySetDefinitions_Delete",
+        "PolicySetDefinitions_Get",
+        "PolicySetDefinitions_List"
+      ]
+    },
     "Microsoft.ContainerRegistry": {
       "apiVersion": "2025-11-01",
       "files": [
@@ -149,6 +170,32 @@
         "Workspaces_List",
         "Workspaces_ListByResourceGroup",
         "Workspaces_Update"
+      ]
+    },
+    "Microsoft.PolicyInsights": {
+      "apiVersion": "2024-10-01",
+      "files": [
+        "specification/policyinsights/resource-manager/Microsoft.PolicyInsights/PolicyInsights/stable/2024-10-01/openapi.json"
+      ],
+      "operations": [
+        "PolicyRestrictions_CheckAtResourceGroupScope",
+        "PolicyRestrictions_CheckAtSubscriptionScope",
+        "PolicyStates_ListQueryResultsForPolicyDefinition",
+        "PolicyStates_ListQueryResultsForPolicySetDefinition",
+        "PolicyStates_ListQueryResultsForResource",
+        "PolicyStates_ListQueryResultsForResourceGroup",
+        "PolicyStates_ListQueryResultsForResourceGroupLevelPolicyAssignment",
+        "PolicyStates_ListQueryResultsForSubscription",
+        "PolicyStates_ListQueryResultsForSubscriptionLevelPolicyAssignment",
+        "PolicyStates_SummarizeForPolicyDefinition",
+        "PolicyStates_SummarizeForPolicySetDefinition",
+        "PolicyStates_SummarizeForResource",
+        "PolicyStates_SummarizeForResourceGroup",
+        "PolicyStates_SummarizeForResourceGroupLevelPolicyAssignment",
+        "PolicyStates_SummarizeForSubscription",
+        "PolicyStates_SummarizeForSubscriptionLevelPolicyAssignment",
+        "PolicyStates_TriggerResourceGroupEvaluation",
+        "PolicyStates_TriggerSubscriptionEvaluation"
       ]
     },
     "Microsoft.Resources": {

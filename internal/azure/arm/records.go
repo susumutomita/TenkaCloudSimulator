@@ -68,7 +68,10 @@ func scanRecord(s scanner) (record, error) {
 
 // after lists the records of a scope in creation order.
 func (k recordKind) after(q querier, scope string, seq int64, limit int) ([]record, error) {
-	result, err := q.Query("SELECT key, document, seq FROM azure_arm_records WHERE kind=? AND scope=? AND seq>? ORDER BY seq LIMIT ?", k.name, scope, seq, limit)
+	return scanRecords(q.Query("SELECT key, document, seq FROM azure_arm_records WHERE kind=? AND scope=? AND seq>? ORDER BY seq LIMIT ?", k.name, scope, seq, limit))
+}
+
+func scanRecords(result *sql.Rows, err error) ([]record, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -82,6 +85,11 @@ func (k recordKind) after(q querier, scope string, seq int64, limit int) ([]reco
 		out = append(out, r)
 	}
 	return out, result.Err()
+}
+
+// all lists the records of every scope in creation order.
+func (k recordKind) all(q querier) ([]record, error) {
+	return scanRecords(q.Query("SELECT key, document, seq FROM azure_arm_records WHERE kind=? ORDER BY seq", k.name))
 }
 
 func (k recordKind) count(q querier, scope string) (int, error) {

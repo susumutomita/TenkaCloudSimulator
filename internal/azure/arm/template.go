@@ -147,6 +147,7 @@ type deployment struct {
 	seen      map[string]row  // resources that reference() read for this body
 	rehearsed map[string]row  // resources that a rehearsal wrote before this body
 	pending   map[string]bool // those that it has yet to write before this body
+	judging   *policyLoader   // of a rehearsal, which reads the policies once
 }
 
 type variable struct {

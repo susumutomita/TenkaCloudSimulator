@@ -26,6 +26,8 @@ the completion of #316.
 | --- | --- | --- | --- |
 | Resource groups | `Microsoft.Resources` 2025-04-01 | `ResourceGroups_{CreateOrUpdate,Get,CheckExistence,Update,Delete,List}` | One synthetic subscription. Deleting a group synchronously deletes its catalog resources unless a resource outside it still references one. `forceDeletionTypes`, `$filter`, export, move and the generic `Resources_*` operations are refused or 501 |
 | Template deployments | `Microsoft.Resources` 2026-06-01 (deployments) | `Deployments_{CreateOrUpdate,Validate,WhatIf,Get,CheckExistence,ListByResourceGroup,Delete,ExportTemplate,CalculateTemplateHash}`, `DeploymentOperations_{List,Get}` | Resource group scope and incremental mode only. A template deploys only the types of this table, each at its listed api-version. See [ARM template deployments](#arm-template-deployments) |
+| Azure Policy | `Microsoft.Authorization` 2026-06-01 (policy) | `PolicyDefinitions_{CreateOrUpdate,Get,List,Delete}`, `PolicySetDefinitions_{CreateOrUpdate,Get,List,Delete}`, `PolicyAssignments_{Create,Get,Delete,List,ListForResourceGroup}` | Custom definitions and initiatives of the subscription, assigned to the subscription, a resource group or a resource. They apply to every write of a catalog resource. See [Azure Policy](#azure-policy) |
+| Policy compliance | `Microsoft.PolicyInsights` 2024-10-01 | `PolicyStates_{ListQueryResults,Summarize}For{Subscription,ResourceGroup,Resource,PolicyDefinition,PolicySetDefinition,SubscriptionLevelPolicyAssignment,ResourceGroupLevelPolicyAssignment}`, `PolicyStates_Trigger{Subscription,ResourceGroup}Evaluation`, `PolicyRestrictions_CheckAt{Subscription,ResourceGroup}Scope` | Only `latest` states, computed from the current resources at each query. No history, events, component states, remediation or attestation |
 | Key Vault | `Microsoft.KeyVault` 2026-05-15 | `Vaults_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,ListBySubscription}` | No vault data plane: no keys, secrets, certificates or `vaultUri` endpoint. `tenantId` and access-policy tenants must be the simulator tenant. `createMode` `recover` is refused; deletion is immediate (no soft delete or purge) |
 | Virtual Network | `Microsoft.Network` 2026-03-01 | `VirtualNetworks_{CreateOrUpdate,Get,UpdateTags,Delete,List,ListAll}`, `Subnets_{CreateOrUpdate,Get,Delete,List}`, `NetworkSecurityGroups_{CreateOrUpdate,Get,UpdateTags,Delete,List,ListAll}`, `PublicIPAddresses_{CreateOrUpdate,Get,UpdateTags,Delete,List,ListAll}` | Address metadata only: nothing is routed or filtered and no public address is allocated (`ipAddress` stays absent). Valid non-overlapping CIDRs; subnets inside the address space and not overlapping. Subnets are child resources and are not embedded in the virtual network; security rules are inline with unique names and priorities. A group referenced by a subnet cannot be deleted. Peering, gateways, NAT, route tables, DDoS plans and `$expand` are refused or 501 |
 | Managed identities | `Microsoft.ManagedIdentity` 2024-11-30 | `UserAssignedIdentities_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,ListBySubscription}` | Generated `principalId` and `clientId`; no Entra service principal, token or credential. Other catalog resources may assign them through `identity.userAssignedIdentities`; deleting an assigned identity is allowed, as in Azure |
@@ -176,6 +178,64 @@ newest 50 deployments of a resource group are kept, and
 8 MiB of deployment history in total; older deployments are deleted first, so
 finished deployments never block new ones.
 
+## Azure Policy
+
+Every create or update of a catalog resource passes one evaluation inside the
+transaction that stores it, whether it comes from a PUT, a PATCH or a template.
+The store accepts only content that this evaluation returned, so no write path can
+go around it. As in Azure, deployments and policy resources are not evaluated, a
+PATCH of `tags` alone meets only the rules that read tags, and deleting a resource
+is not evaluated.
+
+**Conditions.** `allOf`, `anyOf`, `not`, `field`, `value` and `count` (of an array
+alias or a value, with `where` and `current()`), with all 19 documented
+operators. The functions are those of templates that Azure allows in policies,
+and `parameters`, `field`, `current`, `resourceGroup`, `subscription`, `utcNow`,
+`addDays`, `ipRangeContains`, `policy` and `requestContext().apiVersion`.
+
+**Aliases.** Azure publishes its aliases as a list. The simulator derives them from
+the official definitions instead: `Microsoft.Network/virtualNetworks/subnets/addressPrefix`
+names the member below `properties`, and `[*]` selects the members of an array. An
+alias of a type outside this catalog, or of a member that the definition does not
+have, is refused with `InvalidPolicyAlias`.
+
+**Effects**, in the documented order: `disabled`; `append` and `modify`, which change
+the request; `deny`; `audit`. A denied request returns 403
+`RequestDisallowedByPolicy` with the assignment, the definition, custom
+non-compliance messages and the conditions that matched. A denied deployment
+returns `InvalidTemplateDeployment` before any resource is written. When two
+policies change a member to different values, `conflictEffect` decides as
+documented. `enforcementMode` `DoNotEnforce` changes and denies nothing but still
+reports compliance. A rule that fails to evaluate, or that needs more work than the
+limit, denies the write; for a failed evaluation Azure documents the same.
+
+**Compliance.** A query evaluates the stored resources at that moment, so a result
+is never older than the resources and `triggerEvaluation` finishes at once. This is
+a choice of the simulator: Azure stores results of periodic scans.
+
+**Refused**: built-in definitions, management groups, exemptions, definition versions,
+`overrides`, `resourceSelectors`, `Enroll`, resource provider modes, other effects such
+as `deployIfNotExists`, `auditIfNotExists`, `denyAction` and `manual`, `PATCH` of an
+assignment (501), and `$apply`, `$orderby`, `$select`, `$expand`, `$from` and `$to` in
+compliance queries, and a `$filter` on the parameters, tags or group names of a state.
+A definition that an assignment or an initiative uses cannot be
+deleted.
+
+Only the owner manages policies, and policies also apply to the owner. There is no
+Azure RBAC: a `modify` assignment needs a managed identity, as in Azure, but the
+identity is metadata without permissions, `roleDefinitionIds` are recorded and not
+checked, and there are no remediation tasks for existing resources.
+
+Limits: 64 KiB for a definition or assignment, 100 definitions, 50 initiatives of at
+most 100 policies, 50 assignments of one scope, 200 assignments that together apply
+1,000 definitions, 512 conditions nested 16 deep, 20 parameters, 100 `notScopes`,
+101 non-compliance messages of 1,024 characters,
+100 iterations of value counts, 200,000 evaluation steps and 2 seconds for all rules of one write,
+1,000,000 steps and 5 seconds for all writes that validate, what-if or the check
+before a deployment tries, and 5,000,000 steps, 32 MiB of text and 10 seconds for
+one compliance query of at most 20,000 states. A page of states ends at 4 MiB, and
+`nextLink` continues it; with `$top`, such a page is refused.
+
 ## Limits
 
 Requests are limited to 256 KiB and 32 nesting levels or 4,096 JSON nodes, except
@@ -277,7 +337,7 @@ references, tenants, partitions).
   console-made state.
 
 Unverified: authenticated Azure portal parity, live Azure differential
-behaviour, Azure RBAC, Azure Policy, real quotas, other SDK languages and every
+behaviour, Azure RBAC, the published list of policy aliases, real quotas, other SDK languages and every
 unlisted official operation. The finite model `CatalogResourceLifecycle` covers the
 store's authorization, quota, generation and reference rules, not the products,
 templates or expressions.
