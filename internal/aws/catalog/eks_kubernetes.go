@@ -38,8 +38,11 @@ const (
 	// KubernetesPath is where the Kubernetes APIs of the clusters are.
 	KubernetesPath = "/_eks/"
 	// Limits of the simulator.
-	kubeBodyBytes  = 32 << 10
-	kubeNamespaces = 50 // of one cluster, with the four that Kubernetes has itself
+	kubeBodyBytes     = 32 << 10
+	kubeNamespaces    = 50  // of one cluster, with the four that Kubernetes has itself
+	kubeAllNamespaces = 300 // of all clusters, without those four
+	kubeLabels        = 50  // of one object
+	kubeTermsMax      = 50  // of one selector
 )
 
 // kubeSystemNamespaces are in every Kubernetes cluster from its start.
@@ -128,11 +131,13 @@ type kubeTarget struct{ resource, namespace, name string }
 var kubePath = regexp.MustCompile(`^(?:pods|namespaces(?:/([^/]+)(?:/(pods)(?:/([^/]+)(/log|/status)?)?)?)?)$`)
 
 // kubeTargetOf reads /namespaces, /pods and what is below them. The namespace of
-// a request for one namespace is that namespace, as in Kubernetes.
+// a request for one namespace is that namespace, as in Kubernetes. A name that no
+// object can have is no target: names are matched against patterns while the
+// request holds the database, so they are never long.
 func kubeTargetOf(path string) (t kubeTarget, ok bool) {
 	part := kubePath.FindStringSubmatch(path)
 	switch {
-	case part == nil:
+	case part == nil, part[1] != "" && !kubeLabelName.MatchString(part[1]), part[3] != "" && !kubePodName(part[3]):
 		return t, false
 	case path == "pods":
 		return kubeTarget{resource: "pods"}, true
@@ -179,7 +184,7 @@ type kubeRequest struct {
 	query   url.Values
 	body    []byte
 	stopped []string // the Pods whose programs the request ends
-	placed  bool     // a Pod waits for the worker
+	created *kubePod // a Pod to place on a Fargate profile
 }
 
 // ServeKubernetes answers a request to the Kubernetes API of a cluster.
@@ -236,7 +241,10 @@ func (e *Engine) kubernetes(w http.ResponseWriter, r *http.Request) (any, error)
 		return nil, err
 	}
 	e.kubeStop(k.stopped)
-	if k.placed {
+	if k.created != nil {
+		if err := e.placeEKSPod(r.Context(), k.created); err != nil {
+			log.Printf("Amazon EKS leaves the placement of a new Pod to its worker: %v", err)
+		}
 		wake(e.eksWake)
 	}
 	return answer, nil
@@ -264,7 +272,8 @@ func (k *kubeRequest) enter(caller KubernetesCaller) (entry row, err error) {
 
 // kubeRules are what the access policies allow on the resources that the
 // simulator serves, from "Review access policy permissions" as read on
-// 2026-12-24. The others allow nothing here.
+// 2026-12-24. "Read access" there is get, list and watch. The others name no
+// verb on these resources and allow nothing here.
 var kubeRules = map[string][]struct{ resources, verbs string }{
 	"AmazonEKSClusterAdminPolicy":         {{"*", "*"}},
 	"AmazonEKSAdminPolicy":                kubeEdit,
@@ -274,6 +283,8 @@ var kubeRules = map[string][]struct{ resources, verbs string }{
 	"AWSBackupFullAccessPolicyForBackup":  {{"*", "get list"}},
 	"AWSBackupFullAccessPolicyForRestore": {{"*", "create get list"}},
 	"AmazonEKSACKPolicy":                  {{"namespaces", "get list watch"}},
+	"AmazonEKSLoadBalancingClusterPolicy": {{"namespaces pods", "get list watch"}},
+	"AmazonEKSNetworkingClusterPolicy":    {{"pods", "get list watch"}},
 	"AmazonEKSArgoCDClusterPolicy":        {{"namespaces", "create delete get patch update"}},
 }
 
@@ -303,11 +314,12 @@ func (k *kubeRequest) authorize(entry row, verb string) error {
 		if err := json.Unmarshal([]byte(text), &scope); err != nil {
 			return err
 		}
-		inside := scope.Type == "cluster" || k.namespace != "" && slices.ContainsFunc(scope.Namespaces, func(pattern string) bool { return latticeGlob(pattern, k.namespace) })
+		allowed := false
 		for _, rule := range kubeRules[strings.TrimPrefix(policy, eksPolicyPrefix)] {
-			if inside && names(rule.resources, k.resource) && names(rule.verbs, verb) {
-				return nil
-			}
+			allowed = allowed || names(rule.resources, k.resource) && names(rule.verbs, verb)
+		}
+		if allowed && (scope.Type == "cluster" || k.namespace != "" && slices.ContainsFunc(scope.Namespaces, func(pattern string) bool { return latticeGlob(pattern, k.namespace) })) {
+			return nil
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -472,6 +484,8 @@ var (
 	kubeLabelPart = regexp.MustCompile(`^[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$`)
 )
 
+func kubePodName(name string) bool { return len(name) <= 253 && kubeSubdomain.MatchString(name) }
+
 // kubeProblems collects what is wrong with a new object.
 type kubeProblems []kubeCause
 
@@ -480,11 +494,16 @@ func (p *kubeProblems) add(field, format string, args ...any) {
 }
 
 // unread refuses the members that the simulator does not read. A member with
-// its documented default changes nothing.
+// its documented default changes nothing. One that differs from a member that is
+// read only in case is refused even when it is empty: encoding/json takes it for
+// that member.
 func (p *kubeProblems) unread(field string, given any, defaults map[string]any, read ...string) {
 	members := map[string]any{}
 	all, _ := given.(map[string]any)
 	for name, value := range all {
+		if slices.ContainsFunc(read, func(known string) bool { return name != known && strings.EqualFold(name, known) }) {
+			value = true
+		}
 		if standard, known := defaults[name]; !known || value != standard {
 			members[name] = value
 		}
@@ -508,6 +527,9 @@ func (p kubeProblems) refusal(kind, name string) error {
 // checkMeta validates the metadata of a new object.
 func (p *kubeProblems) checkMeta(m kubeMeta, given map[string]any) {
 	p.unread("metadata", given["metadata"], nil, "name", "namespace", "labels", "annotations")
+	if len(m.Labels) > kubeLabels {
+		p.add("metadata.labels", "The simulator allows at most %d labels.", kubeLabels)
+	}
 	label := func(field, key string) {
 		prefix, name, prefixed := strings.Cut(key, "/")
 		if !prefixed {
@@ -581,7 +603,11 @@ func kubeSelector(text string) (kubeTerms, error) {
 	if text == "" {
 		return nil, nil
 	}
-	for _, part := range strings.Split(text, ",") {
+	parts := strings.Split(text, ",")
+	if len(parts) > kubeTermsMax {
+		return nil, kubeBad("The simulator allows at most %d requirements in a selector.", kubeTermsMax)
+	}
+	for _, part := range parts {
 		var term kubeTerm
 		if key, value, ok := strings.Cut(part, "!="); ok {
 			term = kubeTerm{key, "!=", value}
@@ -626,11 +652,21 @@ func (k *kubeRequest) addNamespace(n *kubeNamespace) error {
 	}
 	n.Metadata.Labels["kubernetes.io/metadata.name"] = n.Metadata.Name
 	n.Kind, n.APIVersion, n.Status = "Namespace", "v1", map[string]string{"phase": "Active"}
-	document, err := json.Marshal(n)
+	document, err := kubeDocument(n)
 	if err != nil {
 		return err
 	}
-	return exactlyOne(k.tx.Exec("INSERT INTO aws_eks_namespaces(cluster,name,document) VALUES(?,?,?)", k.cluster.ARN, n.Metadata.Name, string(document)))
+	return exactlyOne(k.tx.Exec("INSERT INTO aws_eks_namespaces(cluster,name,document) VALUES(?,?,?)", k.cluster.ARN, n.Metadata.Name, document))
+}
+
+// kubeDocument is an object as it is stored. It has no HTML escapes, which would
+// make it several times as large as the request.
+func kubeDocument(object any) (string, error) {
+	var out strings.Builder
+	encoder := json.NewEncoder(&out)
+	encoder.SetEscapeHTML(false)
+	err := encoder.Encode(object)
+	return out.String(), err
 }
 
 // systemNamespaces adds the namespaces that a cluster has from its start with
@@ -711,8 +747,12 @@ func (k *kubeRequest) createNamespace() (any, error) {
 	if slices.ContainsFunc(all, func(n kubeNamespace) bool { return n.Metadata.Name == name }) {
 		return nil, kubeRefuse(http.StatusConflict, "AlreadyExists", "namespaces %q already exists", name)
 	}
-	if len(all) >= kubeNamespaces {
-		return nil, kubeRefuse(http.StatusForbidden, "Forbidden", "namespaces %q is forbidden: the simulator keeps at most %d namespaces for each cluster.", name, kubeNamespaces)
+	var total int // of all clusters, each of which has the system namespaces
+	if err := k.tx.QueryRow("SELECT count(*)-count(DISTINCT cluster)*? FROM aws_eks_namespaces", len(kubeSystemNamespaces)).Scan(&total); err != nil {
+		return nil, err
+	}
+	if len(all) >= kubeNamespaces || total >= kubeAllNamespaces {
+		return nil, kubeRefuse(http.StatusForbidden, "Forbidden", "namespaces %q is forbidden: the simulator keeps at most %d namespaces for a cluster and %d for all clusters.", name, kubeNamespaces, kubeAllNamespaces)
 	}
 	return &n, k.addNamespace(&n)
 }

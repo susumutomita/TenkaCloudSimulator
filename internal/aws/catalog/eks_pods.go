@@ -19,8 +19,8 @@ import (
 // A Pod that matches an ACTIVE Fargate profile when it is created runs once in
 // the contained interpreter, as an Amazon ECS task on Fargate does. Any other
 // Pod stays Pending: a cluster has no nodes here. The profile column is what
-// schedules a Pod, and the phase column repeats the phase of the document for
-// the worker.
+// schedules a Pod: it is empty until a profile is looked for and NULL when none
+// matched. The phase column repeats the phase of the document for the worker.
 const (
 	// Limits of the simulator.
 	kubeClusterPods = 100
@@ -38,6 +38,7 @@ type kubePod struct {
 	Metadata   kubeMeta      `json:"metadata"`
 	Spec       kubePodSpec   `json:"spec"`
 	Status     kubePodStatus `json:"status"`
+	cluster    string        // the ARN of its cluster
 	profile    string        // the Fargate profile that it is scheduled on, if any
 }
 
@@ -132,7 +133,7 @@ func (p *kubePod) check(given map[string]any) error {
 	var problems kubeProblems
 	problems.unread("", given, nil, "kind", "apiVersion", "metadata", "spec")
 	problems.checkMeta(p.Metadata, given)
-	if len(p.Metadata.Name) > 253 || !kubeSubdomain.MatchString(p.Metadata.Name) {
+	if !kubePodName(p.Metadata.Name) {
 		problems.add("metadata.name", "A Pod needs a name of lowercase letters, digits, hyphens and dots, at most 253 characters.")
 	}
 	problems.unread("spec", given["spec"], map[string]any{"dnsPolicy": "ClusterFirst", "schedulerName": "default-scheduler", "terminationGracePeriodSeconds": float64(30), "enableServiceLinks": true},
@@ -191,9 +192,12 @@ func (p *kubePod) container(ready bool, state string, detail kubeContainerState)
 	p.Status.ContainerStatuses = []kubeContainerStatus{{Name: c.Name, Image: c.Image, Ready: ready, State: map[string]kubeContainerState{state: detail}}}
 }
 
+// unplaced is the status of a Pod before a Fargate profile is looked for.
+func unplaced() kubePodStatus { return kubePodStatus{Phase: "Pending", Conditions: []kubeCondition{}} }
+
 // place schedules a Pod on a Fargate profile, or leaves it pending without one.
 func (p *kubePod) place(profile, now string) {
-	p.profile, p.Status = profile, kubePodStatus{Phase: "Pending"}
+	p.profile, p.Status = profile, unplaced()
 	if profile == "" {
 		// The words of kube-scheduler in a cluster without nodes.
 		p.Status.condition("PodScheduled", false, "Unschedulable", "no nodes available to schedule pods", now)
@@ -237,7 +241,7 @@ func (p *kubePod) finish(end containerEnd, now string) {
 
 // kubePods reads the Pods that a condition selects, oldest first.
 func kubePods(db querier, where string, args ...any) ([]kubePod, error) {
-	rows, err := db.Query("SELECT COALESCE(profile,''), document FROM aws_eks_pods WHERE "+where+" ORDER BY seq", args...)
+	rows, err := db.Query("SELECT cluster, COALESCE(profile,''), document FROM aws_eks_pods WHERE "+where+" ORDER BY seq", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -246,7 +250,7 @@ func kubePods(db querier, where string, args ...any) ([]kubePod, error) {
 	for rows.Next() {
 		var p kubePod
 		var document []byte
-		if err := rows.Scan(&p.profile, &document); err != nil {
+		if err := rows.Scan(&p.cluster, &p.profile, &document); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(document, &p); err != nil {
@@ -264,15 +268,15 @@ func (p *kubePod) save(tx *sql.Tx, output []byte) error {
 		return err
 	}
 	p.Metadata.ResourceVersion = strconv.FormatInt(seq, 10)
-	document, err := json.Marshal(p)
+	document, err := kubeDocument(p)
 	if err != nil {
 		return err
 	}
-	return exactlyOne(tx.Exec("UPDATE aws_eks_pods SET profile=NULLIF(?,''), phase=?, document=?, log=? WHERE uid=?", p.profile, p.Status.Phase, string(document), output, p.Metadata.UID))
+	return exactlyOne(tx.Exec("UPDATE aws_eks_pods SET profile=NULLIF(?,''), phase=?, document=?, log=? WHERE uid=?", p.profile, p.Status.Phase, document, output, p.Metadata.UID))
 }
 
 func (k *kubeRequest) createPod() (any, error) {
-	p := &kubePod{Kind: "Pod", APIVersion: "v1"}
+	p := &kubePod{Kind: "Pod", APIVersion: "v1", Status: unplaced(), cluster: k.cluster.ARN}
 	given, err := k.decode("Pod", &struct {
 		Metadata *kubeMeta
 		Spec     *kubePodSpec
@@ -306,18 +310,47 @@ func (k *kubeRequest) createPod() (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	profile, err := k.q.eksProfileFor(k.tx, k.cluster.Name, k.namespace, p.Metadata.Labels)
+	document, err := kubeDocument(p)
 	if err != nil {
 		return nil, err
 	}
-	p.place(profile, p.Metadata.CreationTimestamp)
-	k.placed = profile != ""
-	document, err := json.Marshal(p)
+	k.created = p
+	return p, exactlyOne(k.tx.Exec("INSERT INTO aws_eks_pods(uid,seq,cluster,namespace,name,profile,phase,document) VALUES(?,?,?,?,?,'',?,?)",
+		p.Metadata.UID, seq, k.cluster.ARN, k.namespace, name, p.Status.Phase, document))
+}
+
+// placeEKSPod looks for the Fargate profile of a Pod that has none yet. When the
+// profile that it found is deleted meanwhile, the worker looks again.
+func (e *Engine) placeEKSPod(ctx context.Context, p *kubePod) error {
+	of := strings.Split(p.cluster, ":")
+	q, cluster := &request{e: e, region: of[3], ctx: ctx}, strings.TrimPrefix(of[5], "cluster/")
+	profile, err := q.eksProfileFor(cluster, p.Metadata.Namespace, p.Metadata.Labels)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return p, exactlyOne(k.tx.Exec("INSERT INTO aws_eks_pods(uid,seq,cluster,namespace,name,profile,phase,document) VALUES(?,?,?,?,?,NULLIF(?,''),?,?)",
-		p.Metadata.UID, seq, k.cluster.ARN, k.namespace, name, p.profile, p.Status.Phase, string(document)))
+	placed, err := e.changePod(ctx, p.Metadata.UID, nil, func(tx *sql.Tx, stored *kubePod, now string) error {
+		if stored.profile != "" {
+			return errContainerWithdrawn // The worker was faster.
+		}
+		if profile.Name != "" {
+			live, err := q.eksLive(tx, eksFargateProfiles.kind, cluster, profile.Name)
+			if err != nil {
+				return missingAs(err, errContainerWithdrawn)
+			}
+			if live.ID != profile.ID || !q.eksSchedules(live) {
+				return errContainerWithdrawn
+			}
+		}
+		stored.place(profile.Name, now)
+		return nil
+	})
+	if errors.Is(err, errContainerWithdrawn) {
+		return nil
+	}
+	if err == nil {
+		*p = *placed
+	}
+	return err
 }
 
 func (k *kubeRequest) pod() (kubePod, error) {
@@ -403,29 +436,24 @@ func (k *kubeRequest) podLog() (any, error) {
 
 // kubeLeaveProfile takes the Pods that have not ended off a Fargate profile that
 // is being deleted. AWS deletes these Pods. Here a new Pod takes the place of
-// each; another matching profile runs it, or it stays pending. It has its own
-// UID, so that kubeStop with the old one never ends its program.
+// each, for the worker to place. It has its own UID, so that kubeStop with the
+// old one never ends its program.
 func (q *request) kubeLeaveProfile(tx *sql.Tx, profile row) (stopped []string, err error) {
 	pods, err := kubePods(tx, "cluster=? AND profile=? AND phase IN ('Pending','Running')", q.eksClusterARN(profile.Parent), profile.Name)
 	if err != nil {
 		return nil, err
 	}
 	for _, p := range pods {
+		stopped = append(stopped, p.Metadata.UID)
 		delete(p.Metadata.Labels, eksFargateLabel)
-		next, err := q.eksProfileFor(tx, profile.Parent, p.Metadata.Namespace, p.Metadata.Labels)
+		p.Metadata.UID, p.Status = newID("uuid", ""), unplaced()
+		document, err := kubeDocument(p)
 		if err != nil {
 			return nil, err
 		}
-		old := p.Metadata.UID
-		p.Metadata.UID = newID("uuid", "")
-		if err := exactlyOne(tx.Exec("UPDATE aws_eks_pods SET uid=? WHERE uid=?", p.Metadata.UID, old)); err != nil {
+		if err := exactlyOne(tx.Exec("UPDATE aws_eks_pods SET uid=?, profile='', phase=?, document=? WHERE uid=?", p.Metadata.UID, p.Status.Phase, document, stopped[len(stopped)-1])); err != nil {
 			return nil, err
 		}
-		p.place(next, kubeTime(q.now()))
-		if err := p.save(tx, nil); err != nil {
-			return nil, err
-		}
-		stopped = append(stopped, old)
 	}
 	return stopped, nil
 }
@@ -451,14 +479,21 @@ func (e *Engine) runEKSPod(ctx context.Context) (bool, error) {
 	if err != nil || pod == nil {
 		return false, err
 	}
-	args, environment, err := pod.Spec.Containers[0].program()
-	if err != nil {
-		return false, err
+	if pod.profile == "" {
+		return true, e.placeEKSPod(ctx, pod)
 	}
 	uid := pod.Metadata.UID
-	output, end := e.runContainer(ctx, &e.eksGuest, row{ARN: uid}, args, environment, func(ctx context.Context) error {
-		return e.changePod(ctx, uid, nil, func(p *kubePod, now string) { p.start(now) })
-	})
+	var output string
+	var end containerEnd
+	if args, environment, refusal := pod.Spec.Containers[0].program(); refusal != nil {
+		// The release of the simulator that accepted the Pod could run it.
+		end = containerEnd{reason: refusal.Error(), final: true}
+	} else {
+		output, end = e.runContainer(ctx, &e.eksGuest, row{ARN: uid}, args, environment, func(ctx context.Context) error {
+			_, err := e.changePod(ctx, uid, nil, func(_ *sql.Tx, p *kubePod, now string) error { p.start(now); return nil })
+			return err
+		})
+	}
 	if !end.began && !end.final {
 		return ctx.Err() == nil, nil // It was deleted, or it waits again.
 	}
@@ -466,7 +501,7 @@ func (e *Engine) runEKSPod(ctx context.Context) (bool, error) {
 		end.note = fmt.Sprintf("The log has at most the first %d bytes of the output.", pythonruntime.MaxLogBytes)
 	}
 	// The end of a run is recorded even while the simulator is stopping.
-	err = e.changePod(context.WithoutCancel(ctx), uid, []byte(output), func(p *kubePod, now string) { p.finish(end, now) })
+	_, err = e.changePod(context.WithoutCancel(ctx), uid, []byte(output), func(_ *sql.Tx, p *kubePod, now string) error { p.finish(end, now); return nil })
 	if errors.Is(err, errContainerWithdrawn) {
 		err = nil // The Pod was deleted, or it left its profile.
 	}
@@ -474,7 +509,7 @@ func (e *Engine) runEKSPod(ctx context.Context) (bool, error) {
 }
 
 // takeEKSPod ends the run that a stop of the simulator interrupted, and returns
-// the scheduled Pod that waited longest.
+// a Pod to place or else the scheduled Pod that waited longest.
 func (e *Engine) takeEKSPod(ctx context.Context) (*kubePod, error) {
 	tx, err := e.store.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -492,7 +527,7 @@ func (e *Engine) takeEKSPod(ctx context.Context) (*kubePod, error) {
 			return nil, err
 		}
 	}
-	waiting, err := kubePods(tx, "uid=(SELECT uid FROM aws_eks_pods WHERE phase='Pending' AND profile IS NOT NULL ORDER BY seq LIMIT 1)")
+	waiting, err := kubePods(tx, "uid=(SELECT uid FROM aws_eks_pods WHERE phase='Pending' AND profile IS NOT NULL ORDER BY profile<>'', seq LIMIT 1)")
 	if err != nil {
 		return nil, err
 	}
@@ -502,24 +537,26 @@ func (e *Engine) takeEKSPod(ctx context.Context) (*kubePod, error) {
 	return &waiting[0], nil
 }
 
-// changePod changes a Pod for the worker, which alone changes the phase of a UID.
-// A Pod that is no longer there answers errContainerWithdrawn.
-func (e *Engine) changePod(ctx context.Context, uid string, output []byte, change func(p *kubePod, now string)) error {
+// changePod changes a stored Pod and returns it. The worker alone changes the
+// phase of a UID. A Pod that is no longer there answers errContainerWithdrawn.
+func (e *Engine) changePod(ctx context.Context, uid string, output []byte, change func(tx *sql.Tx, p *kubePod, now string) error) (*kubePod, error) {
 	tx, err := e.store.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Rollback()
 	found, err := kubePods(tx, "uid=?", uid)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(found) == 0 {
-		return errContainerWithdrawn
+		return nil, errContainerWithdrawn
 	}
-	change(&found[0], kubeTime(e.cfg.Now()))
+	if err := change(tx, &found[0], kubeTime(e.cfg.Now())); err != nil {
+		return nil, err
+	}
 	if err := found[0].save(tx, output); err != nil {
-		return err
+		return nil, err
 	}
-	return tx.Commit()
+	return &found[0], tx.Commit()
 }

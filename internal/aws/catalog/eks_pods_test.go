@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -81,12 +82,29 @@ func TestEKSAccessPoliciesDecideKubernetesRequests(t *testing.T) {
 	h.kube("viewer", "DELETE", "/api/v1/namespaces/app-1", "", 403)
 	h.kube("admin", "DELETE", "/api/v1/namespaces/default", "", 403)
 
+	// The names and the patterns of a scope are bounded before they are compared.
+	patterns := slices.Repeat([]any{"*" + strings.Repeat("a", 61) + "b"}, eksScopeNamespaces)
+	associate := func(patterns []any) reply {
+		return h.eks("POST", "/clusters/c/access-entries/arn:aws:iam::000000000000:role%2Fviewer/access-policies",
+			map[string]any{"policyArn": eksPolicyPrefix + "AmazonEKSViewPolicy", "accessScope": map[string]any{"type": "namespace", "namespaces": patterns}})
+	}
+	expect(t, associate(append(patterns, "app-*")), 400, "InvalidParameterException")
+	expect(t, associate(append(patterns[1:], "app-*")), 200, "")
+	h.kube("viewer", "GET", "/api/v1/namespaces/"+strings.Repeat("a", 33000)+"/pods", "", 404)
+	h.kube("viewer", "GET", "/api/v1/namespaces/app-1/pods/"+strings.Repeat("a", 254), "", 404)
+	h.kube("viewer", "GET", "/api/v1/namespaces/"+strings.Repeat("a", 63)+"/pods", "", 403)
+
 	// What the simulator would not do is refused, never dropped.
+	labels := ""
+	for i := range kubeLabels {
+		labels += fmt.Sprintf(`"l%d":"",`, i)
+	}
 	for _, change := range [][2]string{
 		{`"containers"`, `"volumes":[{"name":"v"}],"containers"`}, {`"name":"app"`, `"name":"app","livenessProbe":{"httpGet":{}}`},
 		{`"value":"x"`, `"valueFrom":{"fieldRef":{}}`}, {`"cpu":1`, `"nvidia.com/gpu":1`}, {`work()`, `$(WORD)`}, {`python:3.12`, `nginx`}, {`"Never"`, `"Always"`},
+		{`"env"`, `"Env":[],"env"`}, {`"labels":{`, `"labels":{` + labels},
 	} {
-		h.kube("admin", "POST", pods, strings.Replace(kubePodInput("p", ""), change[0], change[1], 1), 422)
+		h.kube("admin", "POST", pods, strings.Replace(kubePodInput("p", `"one":"more"`), change[0], change[1], 1), 422)
 	}
 	h.kube("admin", "POST", pods+"?dryRun=All", kubePodInput("p", ""), 400)
 	h.kube("admin", "POST", pods, strings.Replace(kubePodInput("p", ""), `"spec"`, `"spec":{"volumes":[{}]},"spec"`, 1), 400)
@@ -151,7 +169,7 @@ func TestEKSPodsRunStopAndEnd(t *testing.T) {
 		}
 		is(pods+"/p", "Running first running <nil> <nil>")
 		expect(t, h.eks("DELETE", "/clusters/c/fargate-profiles/first", nil), 200, "")
-		is(pods+"/p", "Pending second waiting ContainerCreating <nil>")
+		is(pods+"/p", "Pending <nil>")
 		<-ctx.Done()
 		return ctx.Err()
 	}
@@ -173,14 +191,21 @@ func TestEKSPodsRunStopAndEnd(t *testing.T) {
 		h.kube("admin", "GET", pods+"/q", "", 404)
 	}
 
-	// A run that a stop of the simulator interrupted ends at the next start.
+	// A run that a stop of the simulator interrupted ends at the next start. So
+	// does a Pod that this release cannot run, and the next one still runs.
 	h.kube("admin", "POST", "/api/v1/namespaces", `{"metadata":{"name":"app-1"}}`, 201)
-	h.kube("admin", "POST", pods, kubePodInput("r", `"tier":"web"`), 201)
-	if _, err := h.db.Exec(`UPDATE aws_eks_pods SET phase='Running', document=json_set(document,'$.status.phase','Running') WHERE name='r'`); err != nil {
+	for _, name := range []string{"r", "s", "t"} {
+		h.kube("admin", "POST", pods, kubePodInput(name, `"tier":"web"`), 201)
+	}
+	if _, err := h.db.Exec(`UPDATE aws_eks_pods SET phase='Running', document=json_set(document,'$.status.phase','Running') WHERE name='r';
+UPDATE aws_eks_pods SET document=json_set(document,'$.spec.containers[0].image','python:3.12.0') WHERE name='s'`); err != nil {
 		t.Fatal(err)
 	}
+	program.run = func(context.Context, pythonruntime.Invocation) error { return nil }
 	work()
 	is(pods+"/r", "Failed second terminated Error 137")
+	is(pods+"/s", "Failed second terminated StartError 128")
+	is(pods+"/t", "Succeeded second terminated Completed 0")
 
 	// The cluster goes after its profiles, with every namespace and Pod.
 	expect(t, h.eks("DELETE", "/clusters/c", nil), 409, "ResourceInUseException")

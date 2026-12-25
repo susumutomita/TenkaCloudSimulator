@@ -40,7 +40,7 @@ func (a *STSAuthority) AuthenticateKubernetes(r *http.Request) (*http.Request, S
 	if err != nil {
 		return nil, SDKIdentity{}, fail
 	}
-	s, ok := eksTokenSignature(string(signed))
+	s, ok := eksTokenSignature(string(signed), r.Host)
 	if !ok {
 		return nil, SDKIdentity{}, fail
 	}
@@ -57,10 +57,11 @@ func (a *STSAuthority) AuthenticateKubernetes(r *http.Request) (*http.Request, S
 	return r.Clone(catalog.WithKubernetesCaller(ctx, caller)), identity, nil
 }
 
-// eksTokenSignature reads the presigned URL of a token.
-func eksTokenSignature(text string) (s PortSignature, ok bool) {
+// eksTokenSignature reads the presigned URL of a token. here is the host of the
+// request that brought it.
+func eksTokenSignature(text, here string) (s PortSignature, ok bool) {
 	target, err := url.Parse(text)
-	if err != nil || target.Scheme != "https" && target.Scheme != "http" || target.User != nil || target.Path != "/" || target.Fragment != "" || !eksTokenHost(target) {
+	if err != nil || target.Scheme != "https" && target.Scheme != "http" || target.User != nil || target.Path != "/" || target.Fragment != "" || !eksTokenHost(target, here) {
 		return s, false
 	}
 	values, err := url.ParseQuery(target.RawQuery)
@@ -89,9 +90,10 @@ func eksTokenSignature(text string) (s PortSignature, ok bool) {
 }
 
 // eksTokenHost accepts an STS endpoint of AWS, whose name is only signed here,
-// and the endpoint of a local simulator.
-func eksTokenHost(target *url.URL) bool {
-	if ip := net.ParseIP(target.Hostname()); target.Hostname() == "localhost" || ip != nil && ip.IsLoopback() {
+// and the endpoint of the simulator: a loopback name of it, or the one that the
+// client uses for this request.
+func eksTokenHost(target *url.URL, here string) bool {
+	if ip := net.ParseIP(target.Hostname()); target.Host == here || target.Hostname() == "localhost" || ip != nil && ip.IsLoopback() {
 		return true
 	}
 	return target.Host == "sts.amazonaws.com" || slices.ContainsFunc(Regions, func(region string) bool { return target.Host == "sts."+region+".amazonaws.com" })

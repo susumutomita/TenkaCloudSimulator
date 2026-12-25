@@ -134,7 +134,7 @@ func eksListFargateProfiles(q *request) (map[string]any, error) {
 }
 
 // eksDeleteFargateProfile starts the deletion of a profile. Its Pods that have
-// not ended stop at once, and another profile takes them or they stay pending.
+// not ended stop at once, and the worker places them again.
 func eksDeleteFargateProfile(q *request) (map[string]any, error) {
 	found, err := q.eksFind(eksFargateProfiles)
 	if err != nil {
@@ -167,28 +167,31 @@ func eksDeleteFargateProfile(q *request) (map[string]any, error) {
 		return nil, err
 	}
 	q.e.kubeStop(stopped)
+	wake(q.e.eksWake)
 	return q.eksOutput("fargateProfile", found), nil
 }
 
 // eksProfileFor chooses the ACTIVE Fargate profile that runs a new Pod of a
 // namespace: the one its label asks for, else the first by name that matches.
-func (q *request) eksProfileFor(tx *sql.Tx, cluster, namespace string, labels map[string]string) (string, error) {
-	profiles, err := list(tx, "eks", q.region, eksFargateProfiles.kind, cluster)
+// Without one it returns no row. It takes no transaction, because the wildcards
+// of many selectors take time.
+func (q *request) eksProfileFor(cluster, namespace string, labels map[string]string) (chosen row, err error) {
+	profiles, err := list(q.e.store.db, "eks", q.region, eksFargateProfiles.kind, cluster)
 	if err != nil {
-		return "", err
+		return row{}, err
 	}
 	asked := labels[eksFargateLabel]
-	var matching []string
 	for _, profile := range profiles {
-		status, _ := eksPhase(profile.Document, q.now())
-		if status == "ACTIVE" && (asked == "" || asked == profile.Name) && eksSelects(profile, namespace, labels) {
-			matching = append(matching, profile.Name)
+		if (chosen.Name == "" || profile.Name < chosen.Name) && (asked == "" || asked == profile.Name) && q.eksSchedules(profile) && eksSelects(profile, namespace, labels) {
+			chosen = profile
 		}
 	}
-	if len(matching) == 0 {
-		return "", nil
-	}
-	return slices.Min(matching), nil
+	return chosen, nil
+}
+
+func (q *request) eksSchedules(profile row) bool {
+	status, _ := eksPhase(profile.Document, q.now())
+	return status == "ACTIVE"
 }
 
 // eksSelects reports whether a selector of the profile has the namespace and

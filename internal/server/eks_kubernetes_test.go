@@ -55,6 +55,7 @@ func TestEKSTokenOpensOneCluster(t *testing.T) {
 		opens  bool
 	}{
 		"valid":           {valid, true},
+		"host of request": {token(role.AccessKeyID, role.SecretAccessKey, role.SessionToken, "c", "example.com", 0, nil), true},
 		"other cluster":   {token(role.AccessKeyID, role.SecretAccessKey, role.SessionToken, "d", host, 0, nil), false},
 		"other host":      {token(role.AccessKeyID, role.SecretAccessKey, role.SessionToken, "c", "sts.example.com", 0, nil), false},
 		"too old":         {token(role.AccessKeyID, role.SecretAccessKey, role.SessionToken, "c", host, 16*time.Minute, nil), false},
