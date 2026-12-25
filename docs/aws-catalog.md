@@ -61,14 +61,14 @@ clusters and instances become available on the simulator clock; an instance of
 another engine is `creating`, `stopped` or `starting` and never available
 ([states and DB snapshots](aws-rds.md)). No database, endpoint, address or
 port exists, and no password is ever stored (a password, secret or port member
-is refused with `InvalidParameterValue`). The `neptune` client can use 29 of the
-39 bound operations and the `docdb` client 26, since neither model has option
+is refused with `InvalidParameterValue`). The `neptune` client can use 34 of the
+44 bound operations and the `docdb` client 28, since neither model has option
 groups, DB snapshots, StopDBInstance or StartDBInstance and DocumentDB has no DB
 parameter groups. A DB cluster snapshot
 is copied and restored only for [Aurora](aws-aurora.md), whose snapshots hold
 the SQL data. Failover, point-in-time restore, replica, backtrack, switchover and
 data plane operations return 501
-`UnknownOperationException`, the RDS refusals apply (a non-empty `Filters`,
+`UnknownOperationException`, the RDS refusals apply (such as
 subnet group names that do not start with a letter), and parameter group
 families such as `aurora-mysql8.0`, `neptune1.3` and `docdb5.0` are stored
 without being checked.

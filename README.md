@@ -654,8 +654,11 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   configuration. Instance status is `creating`, `stopped` or `starting`
   (`deleting` in a successful delete response) and never `available`, with no
   database endpoint. An instance can be stopped, started and restored from a
-  manual DB snapshot, which holds configuration only.
-  [States and DB snapshots](docs/aws-rds.md)
+  manual DB snapshot, which holds configuration only. An instance can also be
+  renamed, and an instance or a DB cluster can be protected from deletion. A DB
+  parameter group returns only the values its user changed, and DescribeEvents
+  lists what the RDS operations here did, for up to 14 days.
+  [States, settings, events and DB snapshots](docs/aws-rds.md)
   These do not run workloads, provide data planes or provision real cloud resources.
   AppFlow stores S3-to-S3 flow definitions. An `OnDemand` definition
   rejects schedule settings; a `Scheduled` definition requires a nonblank
