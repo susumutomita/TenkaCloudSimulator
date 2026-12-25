@@ -42,6 +42,8 @@ function SakuraServerSession({request, capability}) {
   const detail = target.id ? current?.data : null;
   const rows = target.id ? [] : current?.data || [];
   const selected = rows.find(server => server.ID === selection);
+  const network = nic => nic.shared ? t('Shared segment', '共有セグメント') : nic.network || t('Not connected', '未接続');
+  const listed = (rows, line) => rows.length ? <ul>{rows.map(row => <li key={row.ID}>{line(row)}</li>)}</ul> : '—';
   const plan = server => `${server.CPU} vCPU / ${server.MemoryMB} MB`;
 
   return <section className="sakura-disks" aria-busy={loading}>
@@ -78,6 +80,8 @@ function SakuraServerSession({request, capability}) {
       <dt>{t('Name', '名前')}</dt><dd>{detail.Name}</dd>
       <dt>{t('Description', '説明')}</dt><dd>{detail.Description || '—'}</dd>
       <dt>{t('Plan', 'プラン')}</dt><dd>{plan(detail)}</dd>
+      <dt>{t('Interfaces', 'NIC')}</dt><dd>{listed(detail.interfaces, nic => `${network(nic)} (${nic.mac})`)}</dd>
+      <dt>{t('Disks', 'ディスク')}</dt><dd>{listed(detail.disks, disk => `${disk.name} (${disk.ID})`)}</dd>
       <dt>{t('Created', '作成日時')}</dt><dd>{detail.CreatedAt}</dd>
       <dt>{t('Modified', '修正日時')}</dt><dd>{detail.ModifiedAt}</dd>
     </dl>}

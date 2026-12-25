@@ -32,8 +32,8 @@ export default function SakuraConsole({children, controls, configuration, servic
             <button type="button" aria-current={service === 'sakura-disks' ? 'page' : undefined} disabled={!canOpenDisks} onClick={() => select('sakura-disks')}>{t('Disks', 'ディスク')}</button>
             {canOpenServers && <button type="button" aria-current={service === 'sakura-servers' ? 'page' : undefined} onClick={() => select('sakura-servers')}>{t('Servers', 'サーバ')}</button>}
             <p>{canOpenServers
-              ? t('Disk configuration and read-only Server metadata. Networking and AppRun are not implemented.', 'ディスク構成と読み取り専用のサーバメタデータに対応します。ネットワークとAppRunは未実装です。')
-              : t('Disk configuration only. Servers, networking and AppRun are not implemented.', 'ディスク構成のみ。サーバ・ネットワーク・AppRun は未実装です。')}</p>
+              ? t('Disk configuration and read-only Server metadata. Switches and other IaaS resources are available through the API only.', 'ディスク構成と読み取り専用のサーバメタデータに対応します。スイッチなどのIaaSリソースはAPIでのみ操作できます。')
+              : t('Disk configuration only. Servers, switches and other IaaS resources are available through the API only.', 'ディスク構成のみ。サーバ・スイッチなどのIaaSリソースはAPIでのみ操作できます。')}</p>
           </nav>
         </aside>
         <main className="sakura-content">{children}</main>

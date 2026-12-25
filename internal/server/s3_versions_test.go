@@ -48,6 +48,17 @@ func TestS3VersionsNativeProtocolAndIAM(t *testing.T) {
 	if r.StatusCode != 404 || r.Header.Get("x-amz-delete-marker") != "true" || r.Header.Get("x-amz-version-id") != marker {
 		t.Fatal(r.StatusCode, r.Header)
 	}
+	// Without s3:ListBucket, a deleted object and one that never existed are only denied.
+	status(t, s, "PUT", "/_simulator/v1/iam/principals/object-reader/policy", `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::version-bucket/*"}]}`, 200, nil)
+	for _, key := range []string{"report.txt", "absent"} {
+		for _, method := range []string{"GET", "HEAD"} {
+			status(t, s, method, "/version-bucket/"+key, "", 404, nil)
+			r, _ = call(t, s, method, "/version-bucket/"+key, "", map[string]string{"X-Simulator-Principal": "object-reader"})
+			if r.StatusCode != 403 || r.Header.Get("x-amz-delete-marker") != "" || r.Header.Get("x-amz-version-id") != "" {
+				t.Fatal(method, key, r.StatusCode, r.Header)
+			}
+		}
+	}
 	r, _ = call(t, s, "HEAD", "/version-bucket/report.txt?versionId="+marker, "", nil)
 	if r.StatusCode != 405 || r.Header.Get("Last-Modified") == "" || r.Header.Get("x-amz-delete-marker") != "true" {
 		t.Fatal(r.StatusCode, r.Header)
