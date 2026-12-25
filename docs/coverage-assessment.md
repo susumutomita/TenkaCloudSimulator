@@ -41,8 +41,6 @@ simulator serves it.
 | #114 | Red Hat OpenShift Service on AWS | No botocore model. |
 | #99 | AWS Wickr | No botocore model. |
 | #93 | Amazon Connect Talent | No botocore model. |
-| #92 | Amazon Connect Health | No botocore model. |
-| #219 | AWS Elemental Inference | No botocore model. |
 | #227 | AWS Data Transfer Terminal | No botocore model. |
 | #234 | AWS Transform | No botocore model. AWS Transform MGN (#235) is served through `mgn`. |
 | #287 | Amazon Q Developer | No `q`, `qdeveloper` or `codewhisperer` model; `qconnect` and `qapps` are other products. |
@@ -228,6 +226,18 @@ and [creation permissions](https://docs.cloud.google.com/network-connectivity/do
   the operation or receipt, or return the wrong retry result. The SQLite
   fault tests separately interrupt receipt storage for each verb. [Catalog bounds](gcp-catalog.md)
   and [reviewed method selection](../internal/gcp/catalog/selection.json).
+
+## Amazon Connect Health and AWS Elemental Inference
+
+[#92](https://github.com/susumutomita/TenkaCloudSimulator/issues/92) serves 12 of
+23 operations: domains, subscriptions and tags. The other 11 need a clinical model,
+a voice stream or patient data. The API has no operation that creates an agent or a
+record of a conversation. [Limits](aws-connect-health.md)
+
+[#219](https://github.com/susumutomita/TenkaCloudSimulator/issues/219) serves 32 of
+37 operations: dictionaries, question sets, functions, feeds, schedules and tags.
+Sending video and reading results are not in the AWS SDKs, and the API has no
+processing job. [Limits](aws-elemental-inference.md)
 
 ## Service Quotas
 
