@@ -11,7 +11,8 @@ import (
 )
 
 // PortSignature is a SigV4 signature that a client sent inside a protocol
-// other than HTTP. It covers a canonical request whose one header is the host.
+// other than HTTP, or in a token. It covers a canonical request whose one header
+// is the host, unless the function that verifies it says otherwise.
 type PortSignature struct {
 	AccessKeyID, SessionToken, Region, Service string
 	Time                                       string
@@ -26,6 +27,11 @@ const portSignatureLifetime = 15 * time.Minute
 // AuthenticatePort verifies s and returns the context of the connection it
 // opens, as AuthenticateMQTT does.
 func (a *STSAuthority) AuthenticatePort(ctx context.Context, s PortSignature) (context.Context, SDKIdentity, error) {
+	return a.authenticatePresigned(ctx, s, "host", "host:"+s.Host+"\n")
+}
+
+// authenticatePresigned verifies s, whose canonical request has these headers.
+func (a *STSAuthority) authenticatePresigned(ctx context.Context, s PortSignature, names, headers string) (context.Context, SDKIdentity, error) {
 	fail := fmt.Errorf("local SigV4 signature verification failed")
 	session, now, err := a.lookup(s.AccessKeyID, s.SessionToken)
 	if err != nil {
@@ -38,8 +44,8 @@ func (a *STSAuthority) AuthenticatePort(ctx context.Context, s PortSignature) (c
 	}
 	day := date.Format("20060102")
 	body := sha256.Sum256([]byte(s.Body))
-	expected := signatureMAC(sdkSignature{date: day, region: s.Region, service: s.Service, scope: day + "/" + s.Region + "/" + s.Service + "/aws4_request", headers: "host"},
-		session.credentials.SecretAccessKey, s.Time, s.Method, s.Path, s.Query, "host:"+s.Host+"\n", hex.EncodeToString(body[:]))
+	expected := signatureMAC(sdkSignature{date: day, region: s.Region, service: s.Service, scope: day + "/" + s.Region + "/" + s.Service + "/aws4_request", headers: names},
+		session.credentials.SecretAccessKey, s.Time, s.Method, s.Path, s.Query, headers, hex.EncodeToString(body[:]))
 	provided, err := hex.DecodeString(s.Signature)
 	if err != nil || session.credentials.SecretAccessKey == "" || !hmac.Equal(provided, expected) {
 		return nil, SDKIdentity{}, fail

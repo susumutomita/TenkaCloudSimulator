@@ -569,6 +569,11 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 			http.NotFound(w, r)
 			return
 		}
+		// A token for the Kubernetes API of a cluster reaches nothing else.
+		if strings.HasPrefix(r.URL.Path, catalog.KubernetesPath) {
+			catalogEngine.ServeKubernetes(w, r)
+			return
+		}
 		if !strings.HasPrefix(r.URL.Path, "/_simulator/") || strings.HasPrefix(r.URL.Path, provider.Prefix) {
 			registry.ServeHTTP(w, r)
 			return
@@ -604,6 +609,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	go func() { defer close(awsBatchDone); catalogEngine.RunBatchJobs(healthContext) }()
 	ecsTasksDone := make(chan struct{})
 	go func() { defer close(ecsTasksDone); catalogEngine.RunECSTasks(healthContext) }()
+	eksPodsDone := make(chan struct{})
+	go func() { defer close(eksPodsDone); catalogEngine.RunEKSPods(healthContext) }()
 	appRunnerDone := make(chan struct{})
 	go func() { defer close(appRunnerDone); catalogEngine.RunAppRunnerDeployments(healthContext) }()
 	lifecycleDone := make(chan struct{})
@@ -654,6 +661,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		<-smsEventsDone
 		<-awsBatchDone
 		<-ecsTasksDone
+		<-eksPodsDone
 		<-appRunnerDone
 		<-lifecycleDone
 		<-sageMakerDone

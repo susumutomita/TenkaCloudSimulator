@@ -39937,12 +39937,12 @@
       "format": "esm"
     },
     "src/eks-clusters.mjs": {
-      "bytes": 5311,
+      "bytes": 5346,
       "imports": [],
       "format": "esm"
     },
     "src/eks-clusters.jsx": {
-      "bytes": 9411,
+      "bytes": 9438,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -63154,10 +63154,10 @@
           "bytesInOutput": 5435
         },
         "src/eks-clusters.jsx": {
-          "bytesInOutput": 7238
+          "bytesInOutput": 7285
         },
         "src/eks-clusters.mjs": {
-          "bytesInOutput": 2802
+          "bytesInOutput": 2827
         },
         "src/ram-sharing.jsx": {
           "bytesInOutput": 7061
@@ -64555,7 +64555,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5436126
+      "bytes": 5436198
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

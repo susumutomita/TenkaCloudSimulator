@@ -30,6 +30,10 @@ var eksServiceLinkedPolicies = []string{
 	"AmazonEKSComputePolicy", "AmazonEKSComputeClusterPolicy", "AmazonEKSHybridPolicy", "AmazonEKSClusterInsightsPolicy",
 }
 
+// eksScopeNamespaces is a limit of the simulator. AWS documents none. Every
+// request to the Kubernetes API of a cluster matches these patterns.
+const eksScopeNamespaces = 100
+
 const eksPolicyPrefix = "arn:aws:eks::aws:cluster-access-policy/"
 
 // eksNamespace is a Kubernetes namespace name (an RFC 1123 label of at most
@@ -384,6 +388,9 @@ func eksScope(cluster string, scope map[string]any) (map[string]any, error) {
 	case "namespace":
 		if len(namespaces) == 0 {
 			return nil, eksInvalid(cluster, "A namespace scope needs at least one namespace.")
+		}
+		if len(namespaces) > eksScopeNamespaces {
+			return nil, eksInvalid(cluster, "The simulator allows at most %d namespaces in an access scope.", eksScopeNamespaces)
 		}
 		for _, name := range namespaces {
 			if !eksNamespace.MatchString(name) {
