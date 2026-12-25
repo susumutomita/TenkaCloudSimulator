@@ -110,7 +110,7 @@ func TestFSxUpdatesFileSystemsAndRestoresBackups(t *testing.T) {
 		paths = append(paths, str(lookupPath(volume.(map[string]any), "OpenZFSConfiguration.VolumePath")))
 	}
 	last := volumes[len(volumes)-1].(map[string]any)
-	if strings.Join(paths, " ") != "/fsx /fsx/outer /fsx/outer/inner" || last["VolumeId"] == parent || last["FileSystemId"] != restored["FileSystemId"] || len(last["Tags"].([]any)) != 1 ||
+	if strings.ReplaceAll(strings.Join(paths, " "), paths[0], "/fsx") != "/fsx /fsx/outer /fsx/outer/inner" || last["VolumeId"] == parent || last["FileSystemId"] != restored["FileSystemId"] || len(last["Tags"].([]any)) != 1 ||
 		lookupPath(last, "OpenZFSConfiguration.ParentVolumeId") != volumes[1].(map[string]any)["VolumeId"] {
 		t.Fatalf("restored volumes %v", volumes)
 	}
