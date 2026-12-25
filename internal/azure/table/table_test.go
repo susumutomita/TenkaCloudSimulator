@@ -213,6 +213,14 @@ func TestEntityRefusals(t *testing.T) {
 	}
 	h.want("PUT "+key("p", "a"), "{}", 409, "QuotaExceeded")
 	h.put("p", "large", "") // a full account still takes changes
+	for _, query := range []string{"DELETE FROM azure_table_entities WHERE row_key<>'1'", fmt.Sprintf("UPDATE azure_table_entities SET size=%d", maxStoredBytes),
+		fmt.Sprintf("WITH RECURSIVE n(i) AS (SELECT 2 UNION ALL SELECT i+1 FROM n WHERE i<%d) INSERT INTO azure_tables(name) SELECT 'T'||i FROM n", maxTables)} {
+		if _, err := h.DB().Exec(query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.want("PUT "+key("p", "a"), "{}", 409, "QuotaExceeded")
+	h.want("POST Tables", `{"TableName":"More"}`, 409, "QuotaExceeded")
 }
 
 // A filter selects by typed values, and a page ends at $top or at its size.
@@ -326,6 +334,7 @@ func TestBatches(t *testing.T) {
 	}
 	send(query(key("p", "b")), 202, "HTTP/1.1 200 OK", `"N":2`)
 	send(query("http://example.com/acct/Items(PartitionKey='p', RowKey='b')"), 202, "HTTP/1.1 200 OK", `"N":2`) // as the official examples write it
+	send(strings.Replace(query(key("p", "b")), "GET", "DELETE", 1), 202, "HTTP/1.1 400", "must be in a change set")
 	send(query("http://other.example/acct/Items()"), 202, "HTTP/1.1 400", "InvalidUri")
 	send(query("Items()?$select="+strings.Repeat("a", maxLine)), 202, "HTTP/1.1 400", "too long")
 	send(strings.Replace(query("Items()"), " HTTP/1.1", "", 1), 202, "HTTP/1.1 400", "not an HTTP request")
