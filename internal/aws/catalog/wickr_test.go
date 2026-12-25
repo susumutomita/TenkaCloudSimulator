@@ -22,7 +22,10 @@ func newWickr(t *testing.T) wickrTeam { return wickrTeam{newHarness(t, wickr), t
 
 func (w wickrTeam) send(method, path, token string, input wickrIn) reply {
 	w.t.Helper()
-	body, _ := json.Marshal(input)
+	var body []byte
+	if input != nil {
+		body, _ = json.Marshal(input)
+	}
 	req := httptest.NewRequest(method, path, bytes.NewReader(body))
 	if token != "" {
 		req.Header.Set("X-Client-Token", token)
@@ -140,13 +143,17 @@ func TestWickrAuthorizesOnTheNetwork(t *testing.T) {
 	w := newWickr(t)
 	network := w.network("red")
 	arn := "arn:aws:wickr:us-east-1:000000000000:network/"
-	for _, denied := range []struct{ action, method, path string }{
-		{"GetNetwork", "GET", network}, {"GetNetwork", "GET", "/networks/00000000"},
-		{"UpdateNetworkDetails", "PATCH", network}, {"BatchDeleteUser", "POST", network + "/users/batch-delete"},
-		{"UpdateBot", "PATCH", network + "/bots/1"},
+	for _, denied := range []struct {
+		action, method, path string
+		input                wickrIn
+	}{
+		{"GetNetwork", "GET", network, nil}, {"GetNetwork", "GET", "/networks/00000000", nil},
+		{"UpdateNetworkDetails", "PATCH", network, wickrIn{"networkName": "x"}},
+		{"BatchDeleteUser", "POST", network + "/users/batch-delete", wickrIn{"userIds": []any{"1"}}},
+		{"UpdateBot", "PATCH", network + "/bots/1", wickrIn{"suspend": true}},
 	} {
 		w.policy.deny = map[string]bool{"wickr:" + denied.action + " " + arn + strings.Split(denied.path, "/")[2]: true}
-		r := w.send(denied.method, denied.path, "", wickrIn{"networkName": "x", "userIds": []any{"1"}})
+		r := w.send(denied.method, denied.path, "", denied.input)
 		if expect(t, r, 403, "ForbiddenError"); strings.Contains(r.raw, "exist") {
 			t.Fatal(r.raw)
 		}
