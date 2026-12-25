@@ -1,11 +1,9 @@
 package aws
 
 import (
-	"maps"
 	"regexp"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
@@ -13,18 +11,10 @@ import (
 
 // Which rows a native Describe operation answers: identifiers, filters and pages.
 
-const ec2FilterLimit = 10
-
-type ec2Filter struct {
-	name   string
-	values []*regexp.Regexp
-	source []string
-}
-
 // ec2Selection is what a request asks of a listing.
 type ec2Selection struct {
 	ids        []string
-	filters    []ec2Filter
+	filters    []catalog.EC2Filter
 	maxResults int
 	token      string
 }
@@ -72,61 +62,30 @@ func (m *ec2FilterMembers) take(key, value string) bool {
 
 // parse checks the filters against the documented ones that a listing
 // evaluates, beside tag:<key> and tag-key.
-func (m ec2FilterMembers) parse(known []string) ([]ec2Filter, *ec2Failure) {
-	if len(m.names) > ec2FilterLimit || len(m.values) > ec2FilterLimit {
-		return nil, ec2Invalid("InvalidParameterValue", "At most 10 filters are supported.")
-	}
-	var filters []ec2Filter
+func (m ec2FilterMembers) parse(known []string) ([]catalog.EC2Filter, *ec2Failure) {
+	var filters []catalog.EC2Filter
 	for i := 1; i <= max(len(m.names), len(m.values)); i++ {
-		filter := ec2Filter{name: m.names[i]}
-		if !slices.Contains(known, filter.name) && filter.name != "tag-key" && !strings.HasPrefix(filter.name, "tag:") {
-			return nil, ec2Invalid("InvalidParameterValue", "Filters must be numbered from 1 without gaps and named "+strings.Join(known, ", ")+", tag-key or tag:<key>.")
-		}
+		filter := catalog.EC2Filter{Name: m.names[i]}
 		for n := 1; n <= len(m.values[i]); n++ {
 			value, found := m.values[i][n]
-			if !found || strings.Contains(value, `\`) {
-				return nil, ec2Invalid("InvalidParameterValue", "Filter values must be numbered from 1 without gaps; escaped wildcards are not supported.")
+			if !found {
+				return nil, ec2Invalid("InvalidParameterValue", "Filter values must be numbered from 1 without gaps.")
 			}
-			pattern := strings.NewReplacer(`\*`, `.*`, `\?`, `.`).Replace(regexp.QuoteMeta(value))
-			compiled, err := regexp.Compile(`^(?s:` + pattern + `)$`)
-			if err != nil {
-				return nil, ec2Invalid("InvalidParameterValue", "A filter value is too long.")
-			}
-			filter.values = append(filter.values, compiled)
-			filter.source = append(filter.source, value)
-		}
-		if len(filter.values) == 0 {
-			return nil, ec2Invalid("InvalidParameterValue", "A filter needs a value.")
+			filter.Values = append(filter.Values, value)
 		}
 		filters = append(filters, filter)
 	}
-	return filters, nil
-}
-
-func (r ec2ListRow) matches(filters []ec2Filter) bool {
-	for _, filter := range filters {
-		facts := r.facts[filter.name]
-		if key, tagged := strings.CutPrefix(filter.name, "tag:"); tagged {
-			value, set := r.tags[key]
-			if !set {
-				return false
-			}
-			facts = []string{value}
-		} else if filter.name == "tag-key" {
-			facts = slices.Collect(maps.Keys(r.tags))
-		}
-		if !slices.ContainsFunc(filter.values, func(p *regexp.Regexp) bool { return slices.ContainsFunc(facts, p.MatchString) }) {
-			return false
-		}
+	if code, message, status, refused := catalog.EC2ErrorCode(catalog.ParseEC2Filters(filters, known)); refused {
+		return nil, &ec2Failure{code, message, status}
 	}
-	return true
+	return filters, nil
 }
 
 // choose returns the positions of the requested rows and the next token. A
 // token belongs to one scope and to the filters of its request.
 func (q ec2Selection) choose(scope []string, limit int, now time.Time, rows []ec2ListRow) ([]int, string, error) {
 	for _, filter := range q.filters {
-		scope = append(append(scope, "filter", filter.name), filter.source...)
+		scope = append(append(scope, "filter", filter.Name), filter.Values...)
 	}
 	after := int64(0)
 	if q.token != "" {
@@ -140,7 +99,7 @@ func (q ec2Selection) choose(scope []string, limit int, now time.Time, rows []ec
 	}
 	out := []int{}
 	for i, row := range rows {
-		if row.seq <= after || len(q.ids) > 0 && !slices.Contains(q.ids, row.id) || !row.matches(q.filters) {
+		if row.seq <= after || len(q.ids) > 0 && !slices.Contains(q.ids, row.id) || !catalog.EC2Selected(q.filters, row.tags, func(name string) []string { return row.facts[name] }) {
 			continue
 		}
 		if len(out) == limit {

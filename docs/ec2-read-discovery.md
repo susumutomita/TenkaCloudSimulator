@@ -82,7 +82,7 @@ The other supported tag targets are an [existing EC2-managed subnet](ec2-native-
 lists the tags of all of these resources, of instances and of the resources of
 CloudFormation stacks, ordered by resource ID and key. It needs
 `ec2:DescribeTags` on `*` and accepts the filters `key`, `resource-id`,
-`resource-type`, `value` and `tag:<key>` (with `*` and `?` in the values),
+`resource-type`, `value` and `tag:<key>` by [these rules](ec2-vpc-addresses.md#describe-vpcs-and-subnets),
 `MaxResults` from 5 to 1000, `NextToken` and `DryRun`.
 
 Both writes acknowledge with `requestId` and `return=true`. Confirm the result

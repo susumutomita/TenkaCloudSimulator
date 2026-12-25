@@ -17,7 +17,8 @@ var ec2Networking = &Service{
 		"CreateTags and DeleteTags also change the tags of these kinds, of at most 100 resources in one request: when one resource refuses the change, none is changed. DescribeTags lists the tags of every EC2 resource of the simulator; tag:<key> selects the tags with that key and value, not the other tags of their resources.",
 		"AWS PrivateLink connects interface endpoints to endpoint services in front of local Network Load Balancers. An available endpoint carries requests on /_privatelink/{region}/{vpc-endpoint-id}/{port}/{path}; it has no network interface, no private DNS and no endpoint policy, and there are no endpoints of AWS services.",
 		"AWS Verified Access stores instances, trust providers, groups and endpoints with their Cedar policies. It contacts no trust provider and serves no traffic, so an endpoint stays pending; the client secret of an OIDC provider is discarded. The operator can evaluate one described request against the policies of an endpoint with POST /_simulator/v1/verified-access/evaluations.",
-		"DryRun makes every check of the request, commits nothing and answers DryRunOperation (HTTP 412).",
+		"DryRun of these operations makes every check of the request, commits nothing and answers DryRunOperation (HTTP 412).",
+		"A request has at most 50 filters with 200 values together and 255 characters in a value, as in AWS, and at most 1,000 characters in its values with wildcards together, a limit of the simulator.",
 	}, vpnBounds, transitGatewayBounds, vpcCIDRBounds, prefixListBounds, dhcpOptionsBounds, subnetReservationBounds),
 }
 

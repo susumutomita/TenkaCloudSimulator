@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"cmp"
+	"database/sql"
 	"maps"
 	"slices"
 	"strings"
@@ -29,44 +30,42 @@ func (q *request) ec2DescribeTags() (map[string]any, error) {
 	if err := q.ec2ParseFilters(filters, ec2TagFilters); err != nil {
 		return nil, err
 	}
-	if slices.ContainsFunc(q.filters, func(f ec2Filter) bool { return f.name == "tag-key" }) {
+	if slices.ContainsFunc(q.filters, func(f EC2Filter) bool { return f.Name == "tag-key" }) {
 		return nil, invalid("DescribeTags has no filter 'tag-key'; use key.")
 	}
 	network, err := q.ec2Network()
 	if err != nil {
 		return nil, err
 	}
-	tx, err := q.e.store.db.BeginTx(q.ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback()
-	tagged, err := network.Tags(q.ctx, tx, q.region)
-	if err != nil {
-		return nil, err
-	}
-	for _, res := range q.b.spec.Resources {
-		rows, err := listRegion(tx, ec2Model, q.region, res.Kind)
+	var tagged []EC2Tagged
+	// The filters run after this transaction, which other requests wait for.
+	if err := q.readTogether(func(tx *sql.Tx) error {
+		if tagged, err = network.Tags(q.ctx, tx, q.region); err != nil {
+			return err
+		}
+		for _, res := range q.b.spec.Resources {
+			rows, err := listRegion(tx, ec2Model, q.region, res.Kind)
+			if err != nil {
+				return err
+			}
+			for _, r := range rows {
+				tagged = append(tagged, EC2Tagged{r.ID, res.ec2Type(), r.Tags})
+			}
+		}
+		volumes, err := EBSVolumes(tx, q.region)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		for _, r := range rows {
-			tagged = append(tagged, EC2Tagged{r.ID, res.ec2Type(), r.Tags})
+		for _, v := range volumes {
+			tagged = append(tagged, EC2Tagged{v.ID, "volume", v.Tags})
 		}
-	}
-	volumes, err := EBSVolumes(tx, q.region)
-	if err != nil {
+		snapshots, err := EBSSnapshots(tx, q.region, time.Now())
+		for _, s := range snapshots {
+			tagged = append(tagged, EC2Tagged{s.ID, "snapshot", s.Tags})
+		}
+		return err
+	}); err != nil {
 		return nil, err
-	}
-	for _, v := range volumes {
-		tagged = append(tagged, EC2Tagged{v.ID, "volume", v.Tags})
-	}
-	snapshots, err := EBSSnapshots(tx, q.region, time.Now())
-	if err != nil {
-		return nil, err
-	}
-	for _, s := range snapshots {
-		tagged = append(tagged, EC2Tagged{s.ID, "snapshot", s.Tags})
 	}
 	slices.SortFunc(tagged, func(a, b EC2Tagged) int { return strings.Compare(a.ID, b.ID) })
 	var rows []row

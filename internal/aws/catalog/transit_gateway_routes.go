@@ -76,8 +76,8 @@ func searchTransitRoutes(q *request) (map[string]any, error) {
 			continue
 		}
 		values := refValues(filter, "Values[]")
-		if len(values) == 0 || len(values) > ec2FilterLimit {
-			return nil, invalid("The filter '%s' needs 1 to %d values.", name, ec2FilterLimit)
+		if len(values) == 0 || len(values) > ec2FilterValueLimit {
+			return nil, invalid("The filter '%s' needs 1 to %d values.", name, ec2FilterValueLimit)
 		}
 		for _, value := range values {
 			if address, err := netip.ParseAddr(value); err == nil && address.Is4() && name == "route-search.longest-prefix-match" {

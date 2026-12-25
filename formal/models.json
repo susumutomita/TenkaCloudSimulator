@@ -6783,6 +6783,8 @@
         "internal/aws/catalog/verified_access.go",
         "internal/aws/ec2_catalog.go",
         "internal/aws/catalog/ec2_routes.go",
+        "internal/aws/catalog/ec2_filters.go",
+        "internal/aws/catalog/ec2_filters_test.go",
         "internal/aws/catalog/ec2_tags.go",
         "internal/aws/catalog/vpc_cidrs.go",
         "internal/aws/ec2_cidr_blocks.go",
