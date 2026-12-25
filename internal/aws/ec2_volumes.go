@@ -281,6 +281,7 @@ type ec2Volume struct {
 	ID          string   `xml:"volumeId"`
 	Size        int64    `xml:"size"`
 	SnapshotID  string   `xml:"snapshotId"`
+	SourceID    string   `xml:"sourceVolumeId,omitempty"`
 	Zone        string   `xml:"availabilityZone"`
 	Status      string   `xml:"status"`
 	Created     string   `xml:"createTime"`
@@ -294,21 +295,22 @@ type ec2Volume struct {
 }
 
 type ec2Snapshot struct {
-	ID           string   `xml:"snapshotId"`
-	VolumeID     string   `xml:"volumeId"`
-	Status       string   `xml:"status"`
-	Message      string   `xml:"statusMessage,omitempty"`
-	Started      string   `xml:"startTime"`
-	Completed    string   `xml:"completionTime,omitempty"`
-	Progress     string   `xml:"progress,omitempty"`
-	OwnerID      string   `xml:"ownerId"`
-	Size         int64    `xml:"volumeSize"`
-	Description  string   `xml:"description"`
-	Encrypted    bool     `xml:"encrypted"`
-	StorageTier  string   `xml:"storageTier"`
-	FullSize     int64    `xml:"fullSnapshotSizeInBytes"`
-	TransferType string   `xml:"transferType,omitempty"`
-	Tags         []ec2Tag `xml:"tagSet>item"`
+	ID            string   `xml:"snapshotId"`
+	VolumeID      string   `xml:"volumeId"`
+	Status        string   `xml:"status"`
+	Message       string   `xml:"statusMessage,omitempty"`
+	Started       string   `xml:"startTime"`
+	Completed     string   `xml:"completionTime,omitempty"`
+	Progress      string   `xml:"progress,omitempty"`
+	OwnerID       string   `xml:"ownerId"`
+	Size          int64    `xml:"volumeSize"`
+	Description   string   `xml:"description"`
+	Encrypted     bool     `xml:"encrypted"`
+	StorageTier   string   `xml:"storageTier"`
+	RestoreExpiry string   `xml:"restoreExpiryTime,omitempty"`
+	FullSize      int64    `xml:"fullSnapshotSizeInBytes"`
+	TransferType  string   `xml:"transferType,omitempty"`
+	Tags          []ec2Tag `xml:"tagSet>item"`
 }
 
 type ec2VolumeModification struct {
@@ -364,18 +366,21 @@ type ec2CreateSnapshotResponse struct {
 func ec2Time(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }
 
 func ec2VolumeRecord(v catalog.EBSVolume) ec2Volume {
-	return ec2Volume{ID: v.ID, Size: v.SizeGiB, SnapshotID: v.SnapshotID, Zone: v.Zone, Status: "available", Created: ec2Time(v.Created),
+	return ec2Volume{ID: v.ID, Size: v.SizeGiB, SnapshotID: v.SnapshotID, SourceID: v.SourceVolumeID, Zone: v.Zone, Status: "available", Created: ec2Time(v.Created),
 		Tags: ec2ReadTags(v.Tags), Type: v.Type, IOPS: v.PerformanceIOPS(), Throughput: v.Throughput}
 }
 
 func ec2SnapshotRecord(s catalog.EBSSnapshot) ec2Snapshot {
 	out := ec2Snapshot{ID: s.ID, VolumeID: s.VolumeID, Status: s.State, Started: ec2Time(s.Started), OwnerID: "000000000000", Size: s.SizeGiB,
-		Description: s.Description, StorageTier: "standard", FullSize: s.Blocks * catalog.EBSBlockBytes, Tags: ec2ReadTags(s.Tags)}
+		Description: s.Description, StorageTier: s.StorageTier, FullSize: s.Blocks * catalog.EBSBlockBytes, Tags: ec2ReadTags(s.Tags)}
 	switch s.State {
 	case catalog.EBSCompleted:
 		out.Completed, out.Progress = ec2Time(s.Completed), "100%"
 	case catalog.EBSError:
 		out.Message = "No block was written and the snapshot was not completed within the Timeout of StartSnapshot."
+	}
+	if !s.RestoreExpiry.IsZero() {
+		out.RestoreExpiry = ec2Time(s.RestoreExpiry)
 	}
 	if s.Copied {
 		out.TransferType = "standard"
@@ -427,14 +432,14 @@ func (q ec2BlockStoreQuery) execute(tx *sql.Tx, now time.Time, action, region, i
 			SizeGiB: q.size, IOPS: q.iops, Throughput: q.rate, SnapshotID: q.parameters["SnapshotId"], Tags: q.tags}, q.parameters["ClientToken"])
 		return &ec2CreateVolumeResponse{ec2Volume: ec2VolumeRecord(volume)}, err
 	case ec2ModifyVolume:
-		before, after, err := catalog.ModifyEBSVolume(tx, region, id, catalog.EBSVolumeChange{SizeGiB: q.size, IOPS: q.iops, Throughput: q.rate, Type: q.parameters["VolumeType"]})
+		before, after, err := catalog.ModifyEBSVolume(tx, now, region, id, catalog.EBSVolumeChange{SizeGiB: q.size, IOPS: q.iops, Throughput: q.rate, Type: q.parameters["VolumeType"]})
 		out.Modification = &ec2VolumeModification{VolumeID: id, State: "completed", Progress: 100, Started: ec2Time(now), Ended: ec2Time(now),
 			TargetSize: after.SizeGiB, TargetIOPS: after.PerformanceIOPS(), TargetType: after.Type, TargetThroughput: after.Throughput,
 			OriginalSize: before.SizeGiB, OriginalIOPS: before.PerformanceIOPS(), OriginalType: before.Type, OriginalThroughput: before.Throughput}
 		return out, err
 	case ec2DeleteVolume, ec2DeleteSnapshot:
 		out.Return = &done
-		return out, catalog.DeleteEBS(tx, q.kind, region, id)
+		return out, catalog.DeleteEBS(tx, now, q.kind, region, id)
 	case ec2CreateSnapshot:
 		snapshot, err := catalog.SnapshotEBSVolume(tx, now, catalog.EBSSnapshot{ID: id, Region: region, VolumeID: q.parameters["VolumeId"], Description: q.parameters["Description"], Tags: q.tags})
 		return &ec2CreateSnapshotResponse{ec2Snapshot: ec2SnapshotRecord(snapshot)}, err
@@ -469,7 +474,7 @@ func (q ec2BlockStoreQuery) execute(tx *sql.Tx, now time.Time, action, region, i
 		rows := make([]ec2ListRow, len(snapshots))
 		for i, v := range snapshots {
 			rows[i] = ec2ListRow{v.Seq, v.ID, map[string][]string{"description": {v.Description}, "encrypted": {"false"}, "owner-id": {"000000000000"},
-				"snapshot-id": {v.ID}, "status": {v.State}, "storage-tier": {"standard"}, "volume-id": {v.VolumeID}, "volume-size": {fmt.Sprint(v.SizeGiB)}}, v.Tags}
+				"snapshot-id": {v.ID}, "status": {v.State}, "storage-tier": {v.StorageTier}, "volume-id": {v.VolumeID}, "volume-size": {fmt.Sprint(v.SizeGiB)}}, v.Tags}
 		}
 		chosen, next, err := q.selectRows(action, region, now, rows)
 		out.Snapshots, out.NextToken = &ec2SnapshotSet{}, next

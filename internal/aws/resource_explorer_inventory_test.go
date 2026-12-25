@@ -94,6 +94,7 @@ func TestLocalResourceExplorerInventoryReadsEveryNativeStore(t *testing.T) {
 		`INSERT INTO aws_ec2_network_resources VALUES('us-east-1','route-1','stack','AWS::EC2::Route','{}',1)`,
 		`INSERT INTO aws_ebs_resources(id,kind,region,request,document) VALUES('vol-1','volume','us-east-1','','{"Tags":{"disk":"data"}}')`,
 		`INSERT INTO aws_ebs_resources(id,kind,region,request,document) VALUES('snap-1','snapshot','us-east-1','','{}')`,
+		`INSERT INTO aws_ebs_resources(id,kind,region,request,document) VALUES('snap-2','snapshot','us-east-1','','{"Bin":{"Exit":1}}')`,
 		`INSERT INTO aws_lambda_functions VALUES('us-east-1','handler','{"Tags":{"app":"web"}}',0)`,
 		`INSERT INTO aws_sqs_queues VALUES('us-east-1','jobs',1,30,0,345600)`,
 		`INSERT INTO aws_sns_topics(region,name,arn,created) VALUES('us-east-1','alerts','` + topic + `',1)`,
