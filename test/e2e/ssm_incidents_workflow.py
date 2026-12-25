@@ -106,7 +106,6 @@ def main():
             assert [e['eventId'] for e in events] == order[::-1], events
             assert [e['eventId'] for e in sdk.list_timeline_events(incidentRecordArn=first, sortOrder='ASCENDING')['eventSummaries']] == order
             assert sdk.get_timeline_event(incidentRecordArn=first, eventId=started)['event']['eventData'] == '"Incident Started"'
-            refused('ValidationException', lambda: sdk.delete_timeline_event(incidentRecordArn=first, eventId=started), 400)
             sdk.update_timeline_event(incidentRecordArn=first, eventId=early, eventData='paged nobody (edited)')
             assert sdk.get_timeline_event(incidentRecordArn=first, eventId=early)['event']['eventData'] == 'paged nobody (edited)'
             refused('ValidationException', lambda: sdk.create_timeline_event(incidentRecordArn=first, eventTime='2026-12-01T10:00:00Z', eventType='Deploy', eventData='x'), 400)

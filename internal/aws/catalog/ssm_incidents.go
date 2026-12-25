@@ -594,7 +594,7 @@ func (q *request) incidentsReferences(tx querier, incident row, value any) ([]an
 
 func incidentsEventType(value any) error {
 	if value != "Custom Event" && value != "Note" {
-		return invalid("Only Custom Event and Note timeline events can be written; Incident Manager records the other types itself.")
+		return invalid("Only Custom Event and Note timeline events can be written or deleted; Incident Manager records the other types itself.")
 	}
 	return nil
 }
@@ -713,6 +713,9 @@ func incidentsDeleteEvent(q *request) (map[string]any, error) {
 			return nil
 		}
 		if err != nil {
+			return err
+		}
+		if err := incidentsEventType(event.Document["eventType"]); err != nil {
 			return err
 		}
 		return deleteRow(tx, event)

@@ -174,7 +174,7 @@ def run_steps(team, fixture, steps, saved, called, token=None):
             response = team.control(step.get('method', 'POST'), step['control'], substitute(step.get('args'), saved))
             saved.update({name: lookup(response, path) for name, path in step.get('save', {}).items()})
             for path, expected in step.get('expect', {}).items():
-                assert lookup(response, path) == substitute(expected, saved), (step['control'], response)
+                assert measure(response, path) == substitute(expected, saved), (step['control'], response)
             continue
         if 'sign_csr' in step:
             signed = sign_request(substitute(step['sign_csr'], saved))

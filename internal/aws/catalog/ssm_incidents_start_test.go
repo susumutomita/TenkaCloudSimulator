@@ -42,7 +42,7 @@ func TestIncidentStartEngagesTheContactsOfThePlanOrStartsNothing(t *testing.T) {
 	if len(events) != 2 || events[1].(map[string]any)["eventType"] != incidentsNotStarted {
 		t.Fatalf("the timeline must tell that the runbook did not run: %v", events)
 	}
-	expect(t, incPost(h, "deleteTimelineEvent", map[string]any{"incidentRecordArn": incident, "eventId": events[0].(map[string]any)["eventId"]}), 400, "ValidationException")
+	expect(t, incPost(h, "deleteTimelineEvent", map[string]any{"incidentRecordArn": incident, "eventId": events[1].(map[string]any)["eventId"]}), 400, "ValidationException")
 	h.contactOK("DeleteContact", map[string]any{"ContactId": contact})
 	expect(t, incPost(h, "startIncident", map[string]any{"responsePlanArn": plan}), 404, "ResourceNotFoundException")
 	if len(incOpen(h)) != 1 {
