@@ -256,7 +256,6 @@ func (s *DynamoDBStore) TableStats(table DynamoDBTable) (int64, int64, error) {
 // PutItem stores itemJSON under (pk, sk). condition is "", "exists" or
 // "not_exists" and is evaluated against the same key inside the transaction.
 func (s *DynamoDBStore) PutItem(snapshot DynamoDBTable, pk, sk, itemJSON, condition string) error {
-	region, table := snapshot.Region, snapshot.Name
 	if err := validDynamoConditionMode(condition); err != nil {
 		return err
 	}
@@ -268,8 +267,17 @@ func (s *DynamoDBStore) PutItem(snapshot DynamoDBTable, pk, sk, itemJSON, condit
 	if err = checkDynamoGeneration(tx, snapshot); err != nil {
 		return err
 	}
+	if err = dynamoPutTx(tx, snapshot, pk, sk, itemJSON, condition); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// dynamoPutTx is PutItem in the transaction that read the table.
+func dynamoPutTx(tx *sql.Tx, snapshot DynamoDBTable, pk, sk, itemJSON, condition string) error {
+	region, table := snapshot.Region, snapshot.Name
 	var item map[string]any
-	if err = json.Unmarshal([]byte(itemJSON), &item); err != nil {
+	if err := json.Unmarshal([]byte(itemJSON), &item); err != nil {
 		return fmt.Errorf("invalid DynamoDB item document")
 	}
 	size, err := dynamoItemSize(item)
@@ -304,10 +312,7 @@ func (s *DynamoDBStore) PutItem(snapshot DynamoDBTable, pk, sk, itemJSON, condit
 			return dynamoFailure{"LimitExceededException", "Simulator DynamoDB per-table item limit reached."}
 		}
 	}
-	if err = dynamoExecExact(tx, 1, `INSERT INTO aws_dynamodb_items VALUES(?,?,?,?,?) ON CONFLICT(region,table_name,pk,sk) DO UPDATE SET item=excluded.item`, region, table, pk, sk, itemJSON); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return dynamoExecExact(tx, 1, `INSERT INTO aws_dynamodb_items VALUES(?,?,?,?,?) ON CONFLICT(region,table_name,pk,sk) DO UPDATE SET item=excluded.item`, region, table, pk, sk, itemJSON)
 }
 
 func (s *DynamoDBStore) GetItem(snapshot DynamoDBTable, pk, sk string) (map[string]any, bool, error) {

@@ -87,6 +87,52 @@ func TestSTSAssumeRoleCancellationBeforePublication(t *testing.T) {
 	}
 }
 
+// A session ends with its role. State that cannot be read is a failure of the
+// simulator and says nothing about the key.
+func TestSTSSessionEndsWithItsRoleNotWithItsStorage(t *testing.T) {
+	db, _ := s3TestState(t)
+	roles, err := NewIAMRoleStore(db.Database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	role, err := roles.Create(t.Context(), "ending-role", stsRootTrust, "", 3600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gateway := &Gateway{Roles: roles, Identities: core.NewIdentities(db)}
+	authority := NewSTSAuthority("local-test-only")
+	ctx := context.WithValue(t.Context(), stsAuthorityContextKey{}, authority)
+	ctx = context.WithValue(ctx, sdkIdentityContextKey{}, SDKIdentity{Principal: core.Administrator, Account: "000000000000", ARN: "arn:aws:iam::000000000000:root"})
+	form := url.Values{"Action": {"AssumeRole"}, "Version": {"2011-06-15"}, "RoleArn": {role.Arn}, "RoleSessionName": {"drill"}, "ExternalId": {"team-external"}}
+	gateway.serveSTS(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodPost, "/", strings.NewReader(form.Encode())))
+	use := func(want error) {
+		t.Helper()
+		if len(authority.sessions) != 1 {
+			t.Fatal("no session was issued")
+		}
+		for key, session := range authority.sessions {
+			if _, _, err := authority.Authenticate(signedSTSRequest(key, session.credentials.SecretAccessKey, session.credentials.SessionToken, time.Now())); !errors.Is(err, want) {
+				t.Errorf("%v, not %v", err, want)
+			}
+		}
+	}
+	use(nil)
+	for _, table := range []string{"aws_iam_roles", "identity_policies"} {
+		s3SQL(t, db, "ALTER TABLE "+table+" RENAME TO away")
+		use(errSessionState)
+		s3SQL(t, db, "ALTER TABLE away RENAME TO "+table)
+	}
+	use(nil)
+	if err := roles.Delete(t.Context(), role.RoleName); err != nil {
+		t.Fatal(err)
+	}
+	use(errLocalKey)
+	if _, err := roles.Create(t.Context(), role.RoleName, stsRootTrust, "", 3600); err != nil {
+		t.Fatal(err)
+	}
+	use(errLocalKey)
+}
+
 func TestSTSIssuanceCancelsQueuedRoleLookup(t *testing.T) {
 	store, _ := s3TestState(t)
 	db := store.Database()

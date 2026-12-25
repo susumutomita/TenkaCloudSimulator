@@ -600,7 +600,7 @@ func (c *mqttClient) connect() error {
 	hasWill, willQoS, willRetain, password, user := flags&4 != 0, flags>>3&3, flags&32 != 0, flags&64 != 0, flags&128 != 0
 	var will *iotMessage
 	if hasWill {
-		will = &iotMessage{topic: f.text(), payload: f.bytes(), qos: willQoS, retain: willRetain}
+		will = &iotMessage{client: c.id, topic: f.text(), payload: f.bytes(), qos: willQoS, retain: willRetain}
 	}
 	// AWS SDKs send metrics as the user name. Neither field signs in a client
 	// that signed its URL.
@@ -657,7 +657,7 @@ func (c *mqttClient) receive() error {
 	}
 	switch {
 	case kind == mqttPublish:
-		m, id := iotMessage{topic: f.text(), qos: flags >> 1 & 3, retain: flags&1 != 0}, uint16(1)
+		m, id := iotMessage{client: c.id, topic: f.text(), qos: flags >> 1 & 3, retain: flags&1 != 0}, uint16(1)
 		if m.qos > 0 {
 			id = f.uint16()
 		}
