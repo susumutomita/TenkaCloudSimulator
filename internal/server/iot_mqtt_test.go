@@ -181,6 +181,18 @@ func TestIoTMessagesReachMQTTSubscribers(t *testing.T) {
 	status(t, srv, "POST", "/topics/door", "open", 200, operator)
 	role.expect("", "\x30\x0a\x00\x04dooropen")
 
+	// A rule acts on the message of a client and answers with its own role.
+	iam := map[string]string{"X-Simulator-Token": token, "Content-Type": "application/x-www-form-urlencoded", "Authorization": strings.Replace(operator["Authorization"], "iotdata", "iam", 1)}
+	for _, form := range []string{
+		"Action=CreateRole&AssumeRolePolicyDocument=" + url.QueryEscape(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"iot.amazonaws.com"},"Action":"sts:AssumeRole"}]}`),
+		"Action=PutRolePolicy&PolicyName=door&PolicyDocument=" + url.QueryEscape(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"iot:Publish","Resource":"arn:aws:iot:us-east-1:000000000000:topic/door"}]}`),
+	} {
+		status(t, srv, "POST", "/", form+"&Version=2010-05-08&RoleName=rules", 200, iam)
+	}
+	status(t, srv, "POST", "/rules/answer", `{"sql":"SELECT clientid() AS id FROM 'bell/+'","actions":[{"republish":{"topic":"door","roleArn":"arn:aws:iam::000000000000:role/rules"}}]}`, 200,
+		map[string]string{"X-Simulator-Token": token, "Authorization": strings.Replace(operator["Authorization"], "iotdata", "iot", 1)})
+	role.expect(mqttPacket(0x30, mqttString("bell/1")+"ring"), "\x30\x13\x00\x04door"+`{"id":"role"}`)
+
 	// A client that connects again publishes after the Will of its former
 	// connection, whether it ended that one or the network did.
 	own := "X-Simulator-Token: " + token + "\r\n"

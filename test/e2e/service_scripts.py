@@ -42,11 +42,14 @@ SPECIAL = {
     'cognito_password_console': LOOPBACK,
     'connect_health_text': NEWER,
     'evs_environment': NEWER,
+    'documentdb_wire': 'the pymongo package',
     'gcp_dns_console_gui': LOOPBACK,
     'gcp_earth_engine_sdk': 'the earthengine-api package, which conflicts with the pinned google-api-python-client',
     'gcp_license_manager': 'the google-cloud-licensemanager package',
+    'keyspaces_cql': 'the cassandra-driver and cassandra-sigv4 packages',
     'kinesis_video_fragments': 'Java and its video libraries; the kinesis_video input of a manual run starts it',
     'kinesis_video_media_console': LOOPBACK + '; run_kinesis_video.py starts it in one',
+    'mediapackage_hls': 'ffmpeg and ffprobe',
     'run_kinesis_video': 'Java and its video libraries; the kinesis_video input of a manual run starts it',
     'network_security_manager': NEWER,
     's3_multipart_paging': LOOPBACK + '; run_s3_multipart_paging.py starts it in one',
@@ -56,7 +59,10 @@ SPECIAL = {
     'simpledb_terraform_provider': 'Terraform and its AWS provider',
     'sns_console_subscriptions': LOOPBACK,
     'ssm_documents_sdk': 'a running simulator; ssm_documents.py starts it with one',
+    'storagegateway_nfs': 'the tools and the library of libnfs',
+    'transfer_sftp': 'the paramiko package',
     'wafv2_original_http': 'the folder of another repository in CHALLENGE_ROOT',
+    'wickr_networks': NEWER,
 }
 # Without these a script leaves its console or its SDK out.
 OPTIONS = {'gcp_error_reporting': ['--browser'], 'support_console': ['--sdk']}

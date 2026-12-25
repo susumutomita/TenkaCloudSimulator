@@ -124,6 +124,9 @@ type Config struct {
 	// stream. Without messages it only checks that the group exists. A refusal is
 	// an *EventDeliveryFailure. nil means that CloudWatch Logs is not served here.
 	FirewallLog func(ctx context.Context, tx *sql.Tx, region, group, stream string, messages []string) error
+	// IoTRules lets the actions of AWS IoT rules use the native targets. nil
+	// runs no rule.
+	IoTRules *IoTRuleTargets
 	// Pipes connects EventBridge Pipes to the native queues, topics, functions
 	// and roles. nil refuses every pipe.
 	Pipes              *PipesServices
@@ -833,6 +836,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "iot" {
 			if _, err := db.Exec(iotCertSchema + iotDefenderSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "iot" || spec.Model == "iot-data" || spec.Model == iwModel {
+			if _, err := db.Exec(iotRulesSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -1874,6 +1882,9 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 			if b.spec.Model == chimeMessagingModel && !chimeMessagingRegions[region] {
 				return "", invalid("Amazon Chime SDK messaging has no endpoint in %s.", region)
 			}
+			if b.spec.Model == wickrModel && !wickrRegions[region] {
+				return "", invalid("AWS Wickr has no endpoint in %s.", region)
+			}
 			if b.spec.Model == medicalModel && !medicalRegions[region] {
 				return "", invalid("Amazon Comprehend Medical has no endpoint in %s.", region)
 			}
@@ -2071,7 +2082,7 @@ var errorFamilies = map[string][]string{
 	"tags":          {"TooManyTagsException", "TagsLimitExceededException", "TagLimitExceededException", "TooManyTags", "TagLimit", "TagsLimit", "LimitExceededException"},
 	"mismatch":      {"IdempotentParameterMismatchException", "IdempotentParameterMismatch", "IncompatibleParameterError", "Idempotency"},
 	"stale":         {"InvalidTokenException", "VersionMismatchException", "ConcurrentModificationException", "InvalidRevisionException", "PreconditionFailed", "VersionConflict"},
-	"denied":        {"AccessDeniedException"},
+	"denied":        {"AccessDeniedException", "ForbiddenError"},
 	"internal":      {"InternalServerException", "InternalFailure", "InternalServiceError", "InternalServerError", "ServiceException", "ServerException"},
 	"serialization": {"SerializationException"},
 	"token":         {"InvalidNextTokenException", "InvalidNextToken", "InvalidToken", "InvalidPaginationToken", "InvalidPaginationTokenException", "ValidationException", "InvalidParameterException", "InvalidParameterValueException", "InvalidInputException", "InvalidRequestException", "BadRequestException"},

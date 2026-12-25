@@ -24,7 +24,9 @@ observes that ID; UpdateNameDesc alters only selected metadata; Delete removes
 exactly that ID without advancing or rewinding the counter. A failed commit
 is abstract, not actual SQL fault injection. A patch of both fields is not
 represented by the separate name/description actions. Collection list and query
-are also out of scope. CPU/RAM and a symbolic
+are also out of scope. So are the network and shared resources in the source scope:
+switches, interfaces, packet filters, bridges, notes, icons and SSH keys, their
+connections, tags and search. CPU/RAM and a symbolic
 stable generation are preserved; the model does not claim generation randomness,
 a wire precondition, or timestamp correctness. No HTTP/parser/authentication,
 SQL/locking/crash/Go, SDK or VM proof.
