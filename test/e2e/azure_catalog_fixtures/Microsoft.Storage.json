@@ -327,10 +327,7 @@
   }
  ],
  "probe": {
-  "call": "storage_accounts.list",
-  "args": {
-   "api_version": "2015-01-01"
-  }
+  "call": "storage_accounts.list"
  },
  "unbound": {
   "call": "storage_accounts.regenerate_key",
