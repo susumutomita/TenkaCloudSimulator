@@ -324,6 +324,7 @@ func TestPagesGoOnAfterTheirItemsAreDeleted(t *testing.T) {
 		}
 	}
 	h.data(root, "GET", "first?versions&key-marker=k&version-id-marker="+strings.Repeat("A", 26), "", 400)
+	h.data(root, "GET", "first?uploads&upload-id-marker=ignored", "", 200)
 }
 
 func TestOnlyDocumentedNamesReachTheStore(t *testing.T) {
@@ -390,13 +391,16 @@ func TestEveryRowAndEveryHeldByteCounts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	fill("UPDATE sakura_os_objects SET headers=json_object('Cache-Control',printf('%.*c'," + strconv.Itoa(maxStoredBytes) + ",'x'))")
+	// A state over a limit takes no more, but whatever adds nothing.
+	fill("UPDATE sakura_os_objects SET headers=json_object('Cache-Control',printf('%.*c'," + strconv.Itoa(maxStoredBytes) + ",'x')),weight=size+octet_length(name)+octet_length(tags)+" + strconv.Itoa(maxStoredBytes+len(`{"Cache-Control":""}`)))
 	h.data(root, "PUT", "first/b", "", 403)
-	fill("UPDATE sakura_os_objects SET headers='{}'")
-	fill("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<" + strconv.Itoa(maxObjects-2) + ") INSERT INTO sakura_os_parts SELECT upload.id,i,'',0,'',x'' FROM n,(SELECT id FROM sakura_os_uploads) upload")
+	h.data(root, "PUT", "first/a?acl", "", 200, "x-amz-acl: private")
+	h.data(root, "PUT", "first/a", "hello", 200)
+	fill("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<" + strconv.Itoa(maxObjects-1) + ") INSERT INTO sakura_os_parts SELECT upload.id,i,'',0,'',x'' FROM n,(SELECT id FROM sakura_os_uploads) upload")
 	h.data(root, "PUT", "first/m?partNumber="+strconv.Itoa(maxPartNumber)+"&uploadId="+id, "", 403)
 	h.data(root, "PUT", "first/m?partNumber=1&uploadId="+id, "again", 200)
 	h.data(root, "DELETE", "first/a", "", 204)
+	h.data(root, "PUT", "first/a", "", 403)
 }
 
 // The example of https://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-streaming.html

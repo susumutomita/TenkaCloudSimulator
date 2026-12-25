@@ -79,7 +79,9 @@ func New(db *sql.DB, owner string) (*Handler, error) {
 // or an upload cannot go, and a permission takes its controls and keys along.
 // sakura_os_keys.secret is a random value of this simulator and stays readable
 // here, because checking a signature needs it. A weight is what a row counts
-// against the limit of the simulator: its names and headers take space, too.
+// against the limit of the simulator: its names and headers take space, too. A
+// generated column would say the same but read every row to add them up; the
+// check refuses a statement that forgets the weight.
 var schema = []string{
 	`CREATE TABLE IF NOT EXISTS sakura_os_accounts(site TEXT PRIMARY KEY, resource_id TEXT NOT NULL UNIQUE, created TEXT NOT NULL)`,
 	`CREATE TABLE IF NOT EXISTS sakura_os_buckets(name TEXT PRIMARY KEY, site TEXT NOT NULL REFERENCES sakura_os_accounts(site), resource_id TEXT NOT NULL UNIQUE, created TEXT NOT NULL, versioning TEXT NOT NULL DEFAULT '', acl TEXT NOT NULL DEFAULT 'private', cors TEXT NOT NULL DEFAULT '')`,
@@ -87,10 +89,10 @@ var schema = []string{
 	`CREATE TABLE IF NOT EXISTS sakura_os_permissions(id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL REFERENCES sakura_os_accounts(site) ON DELETE CASCADE, display_name TEXT NOT NULL, created TEXT NOT NULL)`,
 	`CREATE TABLE IF NOT EXISTS sakura_os_controls(permission INTEGER NOT NULL REFERENCES sakura_os_permissions(id) ON DELETE CASCADE, bucket TEXT NOT NULL REFERENCES sakura_os_buckets(name) ON DELETE CASCADE, can_read INTEGER NOT NULL, can_write INTEGER NOT NULL, created TEXT NOT NULL, PRIMARY KEY(permission,bucket))`,
 	`CREATE TABLE IF NOT EXISTS sakura_os_keys(id TEXT PRIMARY KEY, site TEXT NOT NULL REFERENCES sakura_os_accounts(site) ON DELETE CASCADE, permission INTEGER REFERENCES sakura_os_permissions(id) ON DELETE CASCADE, secret TEXT NOT NULL, created TEXT NOT NULL)`,
-	`CREATE TABLE IF NOT EXISTS sakura_os_objects(seq INTEGER PRIMARY KEY AUTOINCREMENT, bucket TEXT NOT NULL REFERENCES sakura_os_buckets(name), name TEXT NOT NULL, version TEXT NOT NULL, marker INTEGER NOT NULL, modified TEXT NOT NULL, etag TEXT NOT NULL, size INTEGER NOT NULL, headers TEXT NOT NULL, tags TEXT NOT NULL, acl TEXT NOT NULL, weight INTEGER GENERATED ALWAYS AS (size+octet_length(name)+octet_length(headers)+octet_length(tags)) STORED, data BLOB NOT NULL, UNIQUE(bucket,name,version))`,
+	`CREATE TABLE IF NOT EXISTS sakura_os_objects(seq INTEGER PRIMARY KEY AUTOINCREMENT, bucket TEXT NOT NULL REFERENCES sakura_os_buckets(name), name TEXT NOT NULL, version TEXT NOT NULL, marker INTEGER NOT NULL, modified TEXT NOT NULL, etag TEXT NOT NULL, size INTEGER NOT NULL, headers TEXT NOT NULL, tags TEXT NOT NULL, acl TEXT NOT NULL, weight INTEGER NOT NULL CHECK(weight=size+octet_length(name)+octet_length(headers)+octet_length(tags)), data BLOB NOT NULL, UNIQUE(bucket,name,version))`,
 	`CREATE INDEX IF NOT EXISTS sakura_os_objects_latest ON sakura_os_objects(bucket,name,seq)`,
 	`CREATE INDEX IF NOT EXISTS sakura_os_objects_usage ON sakura_os_objects(bucket,size,weight)`,
-	`CREATE TABLE IF NOT EXISTS sakura_os_uploads(id TEXT PRIMARY KEY, bucket TEXT NOT NULL REFERENCES sakura_os_buckets(name), name TEXT NOT NULL, headers TEXT NOT NULL, tags TEXT NOT NULL, acl TEXT NOT NULL, created TEXT NOT NULL, weight INTEGER GENERATED ALWAYS AS (octet_length(name)+octet_length(headers)+octet_length(tags)) STORED)`,
+	`CREATE TABLE IF NOT EXISTS sakura_os_uploads(id TEXT PRIMARY KEY, bucket TEXT NOT NULL REFERENCES sakura_os_buckets(name), name TEXT NOT NULL, headers TEXT NOT NULL, tags TEXT NOT NULL, acl TEXT NOT NULL, created TEXT NOT NULL, weight INTEGER NOT NULL CHECK(weight=octet_length(name)+octet_length(headers)+octet_length(tags)))`,
 	`CREATE INDEX IF NOT EXISTS sakura_os_uploads_usage ON sakura_os_uploads(bucket,weight)`,
 	`CREATE TABLE IF NOT EXISTS sakura_os_parts(upload TEXT NOT NULL REFERENCES sakura_os_uploads(id) ON DELETE CASCADE, number INTEGER NOT NULL, etag TEXT NOT NULL, size INTEGER NOT NULL, modified TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY(upload,number))`,
 	`CREATE INDEX IF NOT EXISTS sakura_os_parts_usage ON sakura_os_parts(upload,size)`,

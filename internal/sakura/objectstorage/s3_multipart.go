@@ -67,7 +67,7 @@ func (q *request) createUpload() (answer, error) {
 	return answer{status: 200, document: struct {
 		XMLName               xml.Name `xml:"http://s3.amazonaws.com/doc/2006-03-01/ InitiateMultipartUploadResult"`
 		Bucket, Key, UploadId string
-	}{Bucket: q.name, Key: q.key.String(), UploadId: id}}, q.exec("INSERT INTO sakura_os_uploads VALUES(?,?,?,?,?,?,?)", id, q.name, q.key, string(headers), string(tags), o.acl, q.h.stamp())
+	}{Bucket: q.name, Key: q.key.String(), UploadId: id}}, q.exec("INSERT INTO sakura_os_uploads VALUES(?,?,?,?,?,?,?,?)", id, q.name, q.key, string(headers), string(tags), o.acl, q.h.stamp(), len(q.key.String())+len(headers)+len(tags))
 }
 
 // putPart saves a part, in place of an earlier one of the number.
@@ -223,6 +223,9 @@ func (q *request) listUploads() (answer, error) {
 		return answer{}, err
 	}
 	keyMarker, idMarker := q.query.Get("key-marker"), q.query.Get("upload-id-marker")
+	if keyMarker == "" {
+		idMarker = "" // S3 documents that it is ignored then.
+	}
 	all, err := q.uploads()
 	if err != nil {
 		return answer{}, err

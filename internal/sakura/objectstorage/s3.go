@@ -263,11 +263,25 @@ func (h *Handler) serveData(w http.ResponseWriter, r *http.Request, s site, rest
 	var out answer
 	err = h.change(r.Context(), func(tx *sql.Tx) (err error) {
 		q.tx = tx
-		if err = q.authorize(op); err == nil {
-			out, err = op.run(q)
+		if err = q.authorize(op); err != nil {
+			return err
 		}
-		if err == nil && op.method != http.MethodGet && op.method != http.MethodHead {
-			err = q.fits()
+		if op.method == http.MethodGet || op.method == http.MethodHead {
+			out, err = op.run(q)
+			return err
+		}
+		// The limits are asked once, after the write and before the commit, so no
+		// operation has to foresee what it adds.
+		before, err := q.saved()
+		if err != nil {
+			return err
+		}
+		if out, err = op.run(q); err != nil {
+			return err
+		}
+		after, err := q.saved()
+		if err == nil && after.exceeds(before) {
+			err = fail("UsageLimit", "Usage Limit")
 		}
 		return err
 	})
@@ -445,16 +459,19 @@ func (q *request) cannedACL() (string, error) {
 	return "", fail("NotImplemented", "Only the ACLs private and public-read are supported.")
 }
 
-// fits refuses a write that leaves more than the simulator keeps. It is asked
-// once, after the write and before the commit, so no operation has to foresee
-// what it adds.
-func (q *request) fits() error {
-	var rows, bytes int64
-	err := q.tx.QueryRowContext(q.Context(), `SELECT count(*),coalesce(sum(weight),0) FROM (SELECT weight FROM sakura_os_objects UNION ALL SELECT weight FROM sakura_os_uploads UNION ALL SELECT size FROM sakura_os_parts)`).Scan(&rows, &bytes)
-	if err == nil && (rows > maxObjects || bytes > maxStoredBytes) {
-		err = fail("UsageLimit", "Usage Limit")
-	}
-	return err
+// amount is what all buckets keep together.
+type amount struct{ rows, bytes int64 }
+
+// exceeds reports a limit that a write has passed or moved further away from. A
+// write that adds nothing is no reason to refuse it, so a state over the limit
+// can always be cleaned up.
+func (after amount) exceeds(before amount) bool {
+	return after.rows > max(maxObjects, before.rows) || after.bytes > max(maxStoredBytes, before.bytes)
+}
+
+func (q *request) saved() (a amount, err error) {
+	err = q.tx.QueryRowContext(q.Context(), `SELECT count(*),coalesce(sum(weight),0) FROM (SELECT weight FROM sakura_os_objects UNION ALL SELECT weight FROM sakura_os_uploads UNION ALL SELECT size FROM sakura_os_parts)`).Scan(&a.rows, &a.bytes)
+	return a, err
 }
 
 func (q *request) exec(statement string, args ...any) error {

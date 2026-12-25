@@ -100,8 +100,8 @@ func (q *request) store(o *object) error {
 	if o.data == nil {
 		o.data = []byte{}
 	}
-	return q.exec("INSERT INTO sakura_os_objects(bucket,name,version,marker,modified,etag,size,headers,tags,acl,data) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-		o.bucket, o.name, o.version, o.marker, o.modified.Format(time.RFC3339), o.etag, o.size, string(headers), string(tags), o.acl, o.data)
+	return q.exec("INSERT INTO sakura_os_objects(bucket,name,version,marker,modified,etag,size,headers,tags,acl,weight,data) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+		o.bucket, o.name, o.version, o.marker, o.modified.Format(time.RFC3339), o.etag, o.size, string(headers), string(tags), o.acl, o.size+int64(len(o.name.String())+len(headers)+len(tags)), o.data)
 }
 
 // versionHeader names the version of a write, once the bucket has versions.
@@ -515,7 +515,7 @@ func (q *request) setTags(status int, tags []tag) (answer, error) {
 		return answer{}, err
 	}
 	text, _ := json.Marshal(tags)
-	return answer{status: status, header: q.versionHeader(o)}, q.exec("UPDATE sakura_os_objects SET tags=? WHERE seq=?", string(text), o.seq)
+	return answer{status: status, header: q.versionHeader(o)}, q.exec("UPDATE sakura_os_objects SET tags=?1,weight=weight-octet_length(tags)+octet_length(?1) WHERE seq=?2", string(text), o.seq)
 }
 
 func (q *request) getObjectACL() (answer, error) {
