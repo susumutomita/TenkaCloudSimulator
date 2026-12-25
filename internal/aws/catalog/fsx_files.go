@@ -74,12 +74,13 @@ CREATE TRIGGER IF NOT EXISTS aws_fsx_block_made AFTER INSERT ON aws_fsx_blocks
 CREATE TRIGGER IF NOT EXISTS aws_fsx_block_deleted AFTER DELETE ON aws_fsx_blocks
  BEGIN UPDATE aws_fsx_usage SET bytes=bytes-OLD.cost; END`
 
-// fsxFits refuses more files than the simulator keeps. All that adds files or
-// blocks ends with it, so nothing else can find the store too full.
-func fsxFits(tx *sql.Tx) error {
+// fsxFits refuses more files than the simulator keeps, with those that a copy
+// is about to add. All that adds files or blocks asks it, so nothing else can
+// find the store too full.
+func fsxFits(tx *sql.Tx, more int64) error {
 	var bytes, records int64
 	err := tx.QueryRow("SELECT bytes,records FROM aws_fsx_usage").Scan(&bytes, &records)
-	if err == nil && (bytes > fsxMaxData || records > fsxMaxRecords) {
+	if err == nil && (bytes > fsxMaxData || records+more > fsxMaxRecords) {
 		return &ObjectRefusal{Message: fmt.Sprintf("The simulator keeps at most %d MiB in %d files and blocks for Amazon FSx, with snapshots and backups.", fsxMaxData>>20, fsxMaxRecords)}
 	}
 	return err
@@ -97,6 +98,18 @@ func fsxCopyFiles(q *request, tx *sql.Tx, from, fromVolume, to, toVolume string)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
+	// A copy refers to the blocks that exist. It takes the only connection for
+	// as long as it runs, so one that does not fit never begins.
+	var more int64
+	if err := tx.QueryRow("SELECT max(1,(SELECT count(*) FROM aws_fsx_files WHERE tree=?)+(SELECT count(*) FROM aws_fsx_extents WHERE tree=?))", source, source).Scan(&more); err != nil {
+		return err
+	}
+	if err := fsxFits(tx, more); err != nil {
+		if full, ok := errors.AsType[*ObjectRefusal](err); ok {
+			return Failure("ServiceLimitExceeded", full.Message)
+		}
+		return err
+	}
 	if err := tx.QueryRow("INSERT INTO aws_fsx_trees(owner,volume) VALUES(?,?) RETURNING id", to, toVolume).Scan(&tree); err != nil {
 		return err
 	}
@@ -105,13 +118,6 @@ func fsxCopyFiles(q *request, tx *sql.Tx, from, fromVolume, to, toVolume string)
 		_, err = tx.Exec("INSERT INTO aws_fsx_files VALUES(?,?,0,x'',?,0,?,0,0,?,?,?,NULL)", tree, fsxRootFile, nfsFolder, 0o755, now, now, now)
 	} else if _, err = tx.Exec("INSERT INTO aws_fsx_files SELECT ?,id,parent,name,kind,size,mode,uid,gid,atime,mtime,ctime,verifier FROM aws_fsx_files WHERE tree=?", tree, source); err == nil {
 		_, err = tx.Exec("INSERT INTO aws_fsx_extents SELECT ?,file,place,block FROM aws_fsx_extents WHERE tree=?", tree, source)
-	}
-	if err != nil {
-		return err
-	}
-	err = fsxFits(tx)
-	if full, ok := errors.AsType[*ObjectRefusal](err); ok {
-		return Failure("ServiceLimitExceeded", full.Message)
 	}
 	return err
 }
@@ -137,10 +143,14 @@ func fsxParent(volume row) any {
 	return lookupPath(volume.Document, "OpenZFSConfiguration.ParentVolumeId")
 }
 
-// fsxPorts runs every second, and all others wait for the store meanwhile. The
-// path of a root volume never changes, so an open port needs no document.
+// fsxPorts runs every second, and all others wait for the store meanwhile, so
+// it reads the documents only of a file system that can get a port: its root
+// volume keeps files, which one of an earlier release does not. An open port
+// needs none, because the path of a root volume never changes.
 func fsxPorts(e *Engine, _ *binding) ([]portTarget, error) {
-	arns, err := dgStrings(e.store.db, "SELECT arn FROM aws_catalog_resources WHERE service='fsx' AND kind='fileSystem' ORDER BY rowid")
+	arns, err := dgStrings(e.store.db, `SELECT arn FROM aws_catalog_resources s WHERE service='fsx' AND kind='fileSystem' AND EXISTS(
+		SELECT 1 FROM aws_catalog_resources v JOIN aws_fsx_trees t ON t.owner=v.id AND t.volume=''
+		WHERE v.service='fsx' AND v.region=s.region AND v.kind='volume' AND v.parent=s.id AND v.name=?) ORDER BY rowid`, fsxRootName)
 	if err != nil {
 		return nil, err
 	}
@@ -558,7 +568,8 @@ func (t *fsxTx) read(f *nfsFile, offset, count int64) ([]byte, error) {
 }
 
 // replace gives one place of a file a new block, which change makes of the
-// present data. The former block goes with its last reference.
+// present data; nil keeps what is there, also a hole. The former block goes
+// with its last reference.
 func (t *fsxTx) replace(f *nfsFile, place int64, change func([]byte) []byte) error {
 	v, number, err := t.of(f.id)
 	if err != nil {
@@ -569,13 +580,15 @@ func (t *fsxTx) replace(f *nfsFile, place int64, change func([]byte) []byte) err
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	data = change(data)
+	if data = change(data); data == nil {
+		return nil
+	}
 	var block int64
 	if err := t.tx.QueryRow("INSERT INTO aws_fsx_blocks(cost,data) VALUES(?,?) RETURNING id", max(len(data), fsxSector), data).Scan(&block); err != nil {
 		return err
 	}
 	_, err = t.tx.Exec("INSERT INTO aws_fsx_extents VALUES(?,?,?,?) ON CONFLICT DO UPDATE SET block=excluded.block", v.tree, number, place, block)
-	return errors.Join(err, fsxFits(t.tx), t.inTime())
+	return errors.Join(err, fsxFits(t.tx, 0), t.inTime())
 }
 
 func (t *fsxTx) write(f *nfsFile, offset int64, data []byte, _ bool) (bool, error) {
@@ -618,7 +631,12 @@ func (t *fsxTx) save(f *nfsFile, size *uint64) error {
 		}
 		place, rest := end/fsxBlock, int(end%fsxBlock)
 		if rest > 0 {
-			if err := t.replace(f, place, func(block []byte) []byte { return block[:min(rest, len(block))] }); err != nil {
+			if err := t.replace(f, place, func(block []byte) []byte {
+				if rest >= len(block) {
+					return nil
+				}
+				return block[:rest]
+			}); err != nil {
 				return err
 			}
 			place++
@@ -677,7 +695,7 @@ func (t *fsxTx) make(dir *nfsFile, name string, f *nfsFile, size uint64, verifie
 		return nil, err
 	}
 	dir.folders += map[bool]int{true: 1}[f.dir]
-	if err := errors.Join(t.touch(dir), fsxFits(t.tx)); err != nil {
+	if err := errors.Join(t.touch(dir), fsxFits(t.tx, 0)); err != nil {
 		return nil, err
 	}
 	return t.file(v.file(number))

@@ -15,7 +15,7 @@ import (
 const (
 	fsxRootName   = "fsx" // of the root volume; all others are below it
 	fsxMaxDepth   = 32
-	fsxMaxPath    = 2048
+	fsxMaxPath    = nfsPathBytes // of 2,048 characters in AWS: a client mounts no longer one
 	fsxMaxStorage = 524288
 )
 
@@ -316,8 +316,8 @@ func fsxPlaceVolume(_ *request, tx *sql.Tx, r *row) error {
 			return err
 		}
 	}
-	if strings.Count(path, "/")-1 > fsxMaxDepth || longest > fsxMaxPath {
-		return Failure("BadRequest", fmt.Sprintf("Volumes can be nested %d levels below the root volume, with paths of at most %d characters.", fsxMaxDepth, fsxMaxPath))
+	if before != path && (strings.Count(path, "/")-1 > fsxMaxDepth || longest > fsxMaxPath) {
+		return Failure("BadRequest", fmt.Sprintf("Volumes can be nested %d levels below the root volume, with paths of at most %d bytes.", fsxMaxDepth, fsxMaxPath))
 	}
 	return nil
 }

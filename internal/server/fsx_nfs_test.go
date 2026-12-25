@@ -305,21 +305,37 @@ func TestOpenZFSFilesAreBounded(t *testing.T) {
 		}
 	}
 	limit("bytes=bytes+(64<<20)-4096")
-	c.want(28, 7, c.create(root, "b", 0o644), uint64(0), 1, fileSync, "x")
-	c.write(file, "same", fileSync) // in the place of the former block
+	sparse := c.create(root, "b", 0o644)
+	c.want(28, 7, sparse, uint64(0), 1, fileSync, "x")
+	c.want(0, 2, sparse, 0, 0, 0, 1, uint64(9), 0, 0, 0)
+	c.want(0, 2, sparse, 0, 0, 0, 1, uint64(5), 0, 0, 0) // a hole takes no room
+	c.write(file, "same", fileSync)                      // in the place of the former block
 	limit("bytes=4096, records=50000")
 	c.want(28, 8, root, "c", 0, 0, 0, 0, 0, 0, 0)
-	for operation, body := range map[string]string{"CreateBackup": `{"FileSystemId":"` + system + `"}`, "CreateVolume": `{"VolumeType":"OPENZFS","Name":"v","OpenZFSConfiguration":{"ParentVolumeId":"` + volume + `"}}`} {
+	refused := func(operation, body string) {
+		t.Helper()
 		if refusal := h.fsx(operation, body, 400); !strings.Contains(at(refusal, "__type"), "ServiceLimitExceeded") {
 			t.Fatal(refusal)
 		}
 	}
+	refused("CreateVolume", `{"VolumeType":"OPENZFS","Name":"v","OpenZFSConfiguration":{"ParentVolumeId":"`+volume+`"}}`)
+	limit("records=49997") // a backup has three files and a block
+	refused("CreateBackup", `{"FileSystemId":"`+system+`"}`)
 	limit("records=50002") // what needs no room works in any case
 	c.chmod(file, 0o600, 0)
 	c.want(0, 12, root, "b")
 	if names := c.names(root, 4096); names != ". .. a" || c.read(file) != "same" {
 		t.Fatal(names)
 	}
+
+	// A client can mount every path that a volume can have.
+	limit("records=3")
+	long := strings.Repeat("n", 203)
+	for range 4 {
+		volume = h.volume(long, volume, "", 200)
+	}
+	h.volume(long, volume, "", 400)
+	c.mount(export + strings.Repeat("/"+long, 4))
 }
 
 func TestOpenZFSSnapshotsKeepFiles(t *testing.T) {
