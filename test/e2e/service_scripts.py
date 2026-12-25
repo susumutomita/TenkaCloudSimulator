@@ -9,6 +9,7 @@ machine's AWS settings.
     python3 test/e2e/service_scripts.py              # all scripts
     python3 test/e2e/service_scripts.py swf_workflow # only these
     python3 test/e2e/service_scripts.py --list
+    python3 test/e2e/service_scripts.py --newer      # what needs requirements-newer-models.txt
 """
 import ast
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -27,6 +28,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 WORKERS, LIMIT = 3, 300
 LOOPBACK = 'a machine that has only a loopback network'
+# A second environment of the job has this SDK: --newer starts these scripts there.
+NEWER = 'the SDK of requirements-newer-models.txt'
 
 # The job cannot start these by themselves. The value says what it does not have.
 SPECIAL = {
@@ -37,11 +40,15 @@ SPECIAL = {
     'batch_job_definition_console': 'jsdom and a source revision',
     'codebuild_service_routes': 'a folder with the AWS Emulator',
     'cognito_password_console': LOOPBACK,
+    'connect_health_text': NEWER,
+    'documentdb_wire': 'the pymongo package',
     'gcp_dns_console_gui': LOOPBACK,
     'gcp_earth_engine_sdk': 'the earthengine-api package, which conflicts with the pinned google-api-python-client',
     'gcp_license_manager': 'the google-cloud-licensemanager package',
+    'keyspaces_cql': 'the cassandra-driver and cassandra-sigv4 packages',
     'kinesis_video_fragments': 'Java and its video libraries; the kinesis_video input of a manual run starts it',
     'kinesis_video_media_console': LOOPBACK + '; run_kinesis_video.py starts it in one',
+    'mediapackage_hls': 'ffmpeg and ffprobe',
     'run_kinesis_video': 'Java and its video libraries; the kinesis_video input of a manual run starts it',
     's3_multipart_paging': LOOPBACK + '; run_s3_multipart_paging.py starts it in one',
     's3_default_storage_class': 'a newer botocore than the pinned one',
@@ -50,7 +57,10 @@ SPECIAL = {
     'simpledb_terraform_provider': 'Terraform and its AWS provider',
     'sns_console_subscriptions': LOOPBACK,
     'ssm_documents_sdk': 'a running simulator; ssm_documents.py starts it with one',
+    'storagegateway_nfs': 'the tools and the library of libnfs',
+    'transfer_sftp': 'the paramiko package',
     'wafv2_original_http': 'the folder of another repository in CHALLENGE_ROOT',
+    'wickr_networks': NEWER,
 }
 # Without these a script leaves its console or its SDK out.
 OPTIONS = {'gcp_error_reporting': ['--browser'], 'support_console': ['--sdk']}
@@ -98,6 +108,11 @@ def started_elsewhere():
 
 def scripts():
     return sorted(startable() - set(SPECIAL) - started_elsewhere())
+
+
+def newer():
+    """What runs with the newer SDK: these scripts, and the catalog fixtures of the services that only it knows."""
+    return ['aws_catalog_fixtures', *sorted(name for name, need in SPECIAL.items() if need == NEWER)]
 
 
 def environment(home, reports):
@@ -164,6 +179,7 @@ def main(arguments):
     if arguments == ['--list']:
         print('\n'.join(scripts()))
         return 0
+    arguments = newer() if arguments == ['--newer'] else arguments
     unknown = sorted(set(arguments) - startable())
     if unknown:
         print('No such script: ' + ', '.join(unknown))

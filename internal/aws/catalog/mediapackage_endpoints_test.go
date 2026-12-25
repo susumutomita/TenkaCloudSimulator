@@ -69,7 +69,7 @@ func TestMediaPackageOriginEndpointLifecycleOverTheWire(t *testing.T) {
 		t.Fatalf("created endpoint %v", body)
 	}
 	if _, ok := body["url"]; ok {
-		t.Fatal("no playback URL is served")
+		t.Fatal("a playback URL of an unknown listener")
 	}
 	if body["createdAt"] != h.now.Format("2006-01-02T15:04:05Z") {
 		t.Fatalf("createdAt %v", body["createdAt"])

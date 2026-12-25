@@ -45,7 +45,9 @@ type Ref struct {
 type Request struct {
 	Ref
 	Type, LogicalID, PhysicalID string
-	Deadline                    time.Time
+	// Deadline is the latest time to start the function, and after Start the
+	// latest time for its answer.
+	Deadline time.Time
 }
 
 // Record is private to the orchestrator. Response may contain NoEcho data and
@@ -80,8 +82,7 @@ func validPhysicalID(value string) bool {
 }
 
 // Issue records the pending callback in the same transaction as the host
-// checkpoint. Commit before dispatching the guest. The opaque URL carries no
-// network location and its contents are never used to look up a destination.
+// checkpoint. Commit before dispatching the guest.
 func (s *Store) Issue(ctx context.Context, tx *sql.Tx, req Request) (*Sink, error) {
 	now := s.now()
 	if !stackIDPattern.MatchString(req.StackID) || !requestIDPattern.MatchString(req.RequestID) ||
@@ -101,7 +102,10 @@ func (s *Store) Issue(ctx context.Context, tx *sql.Tx, req Request) (*Sink, erro
 	default:
 		return nil, ErrInvalid
 	}
-	url := "tenka-cfn:" + rand.Text()
+	// Handlers PUT to an https URL. Nothing connects to it: only the exchange of
+	// this invocation knows the host, and compares the whole URL.
+	host := "cloudformation-custom-resource-response.s3." + strings.Split(req.StackID, ":")[3] + ".amazonaws.com"
+	url := "https://" + host + "/" + rand.Text()
 	digest := sha256.Sum256([]byte(url))
 	res, err := tx.ExecContext(ctx, `INSERT INTO aws_cfn_custom_callbacks
 		(stack_id, request_id, invocation_id, request_type, logical_id, physical_id, deadline, nonce_hash, state)
@@ -112,7 +116,7 @@ func (s *Store) Issue(ctx context.Context, tx *sql.Tx, req Request) (*Sink, erro
 	if err := changed(res, err, ErrCannotIssue); err != nil {
 		return nil, err
 	}
-	return &Sink{store: s, request: req, url: url, digest: digest}, nil
+	return &Sink{store: s, request: req, host: host, url: url, digest: digest}, nil
 }
 
 func changed(result sql.Result, err, missing error) error {
@@ -124,6 +128,28 @@ func changed(result sql.Result, err, missing error) error {
 		return missing
 	}
 	return err
+}
+
+// Start gives a pending request its time to answer. Call it when the function
+// has its sandbox and before any of its code runs.
+func (s *Store) Start(ctx context.Context, ref Ref, limit time.Duration) error {
+	if limit <= 0 || limit > time.Hour {
+		return ErrInvalid
+	}
+	// As in accept: sample the time after the wait for the write lock.
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	now := s.now()
+	res, err := tx.ExecContext(ctx, `UPDATE aws_cfn_custom_callbacks SET deadline=?
+		WHERE stack_id=? AND request_id=? AND invocation_id=? AND state=? AND deadline>?`,
+		now.Add(limit).UnixNano(), ref.StackID, ref.RequestID, ref.InvocationID, Pending, now.UnixNano())
+	if err = changed(res, err, ErrNotPending); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // Inspect reconciles an elapsed deadline in the host's checkpoint transaction.

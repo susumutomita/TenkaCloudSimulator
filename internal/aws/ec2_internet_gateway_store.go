@@ -152,9 +152,7 @@ func internetGatewayHasDependents(ctx context.Context, tx *sql.Tx, region, id, e
 
 func (s *StackStore) createNativeInternetGateway(ctx context.Context, region string, q ec2InternetGatewayQuery) (EC2NetworkResource, error) {
 	var entropy [9]byte
-	if _, err := rand.Read(entropy[:]); err != nil {
-		return EC2NetworkResource{}, err
-	}
+	_, _ = rand.Read(entropy[:])
 	id := "igw-" + hex.EncodeToString(entropy[:])[:17]
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

@@ -122,6 +122,7 @@ func (h *harness) advance(d time.Duration) { h.now = h.now.Add(d) }
 
 func TestEMRRunJobFlowStepLifecycleAndAutoTermination(t *testing.T) {
 	h, fake := newEMRHarness(t)
+	h.faults = nil // The test counts what its doubles are asked.
 	r := h.emr("RunJobFlow", emrRun("demo", false, emrStepConfig("copy", "inbkt/data/", "outbkt/data/")))
 	expect(t, r, 200, "")
 	id := str(r.body["JobFlowId"])
@@ -198,6 +199,7 @@ func TestEMRClusterWithoutStepsTerminatesOnlyWhenNotKeptAlive(t *testing.T) {
 
 func TestEMRAddAndCancelSteps(t *testing.T) {
 	h, fake := newEMRHarness(t)
+	h.faults = nil // The test counts what its doubles are asked.
 	id := h.emrCluster(true)
 	h.advance(emrStartDelay)
 	add := h.emr("AddJobFlowSteps", map[string]any{"JobFlowId": id, "Steps": []any{emrStepConfig("a", "inbkt/a/", "outbkt/a/"), emrStepConfig("b", "inbkt/b/", "outbkt/b/")}})
@@ -724,6 +726,7 @@ func TestEMRSurvivesRestartAndContinuesExecution(t *testing.T) {
 
 func TestEMRConcurrentReadsExecuteAStepOnce(t *testing.T) {
 	h, fake := newEMRHarness(t)
+	h.faults = nil // The test counts what its doubles are asked.
 	id := h.emrCluster(true, emrStepConfig("a", "inbkt/a/", "outbkt/a/"))
 	h.advance(emrStartDelay + emrStepDelay)
 	var wg sync.WaitGroup
@@ -915,6 +918,7 @@ func TestEMRRunJobFlowRunsNoStepOfAnotherCluster(t *testing.T) {
 // counts against the live limit until a read runs the step and ends it.
 func TestEMRLiveLimitCountsAClusterWhoseDueStepHasNotRun(t *testing.T) {
 	h, fake := newEMRHarness(t)
+	h.faults = nil // The test counts what its doubles are asked.
 	for i := 1; i < emrLiveClusters; i++ {
 		h.emrCluster(true)
 	}

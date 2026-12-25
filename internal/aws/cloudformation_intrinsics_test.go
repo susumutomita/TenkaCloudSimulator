@@ -14,6 +14,10 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
+func resolve(value any, refs, attrs map[string]string) (any, error) {
+	return newStackValues(refs, attrs).resolve(value)
+}
+
 func intrinsicYAML(t *testing.T, source string) any {
 	t.Helper()
 	var node yaml.Node
@@ -269,5 +273,96 @@ func TestStackIntrinsicBoundsAndNoInputMutation(t *testing.T) {
 	after, _ := json.Marshal(original)
 	if string(before) != string(after) {
 		t.Fatal("resolution mutated original carrier")
+	}
+}
+
+// The budget must never count less than the document needs.
+func TestStackValuesCountTheirJSON(t *testing.T) {
+	every := make([]byte, 256)
+	for i := range every {
+		every[i] = byte(i)
+	}
+	for _, text := range []string{"", string(every), "雪\u2028\u2029\u00a0😀", "plain <b> & \"\\"} {
+		if want := len(encodeStackValue(t, text)); stackTextBytes(text) != want {
+			t.Errorf("%q takes %d bytes, counted %d", text, want, stackTextBytes(text))
+		}
+	}
+	refs := map[string]string{"AWS::Region": "us-east-1", "Text": "<&>", "Index": "1"}
+	for _, source := range []string{
+		`[]`, `{}`, `[true, false, null, "<", [], {"<": {"&": []}}]`, `!GetAZs ""`, `!Ref Text`, `{A: !Sub "${Text}${Text}", B: !Base64 {Ref: Text}}`,
+		`!Select [!Ref Index, [a, {"<<<<": [!Ref Text, !Ref Text]}]]`,
+	} {
+		values := newStackValues(refs, nil)
+		got, err := values.resolve(intrinsicYAML(t, source))
+		if err != nil {
+			t.Fatal(source, err)
+		}
+		if used, need := stackValuesBytes-int(*values.budget), len(encodeStackValue(t, got)); used < need || used > need+60 {
+			t.Errorf("%s takes %d bytes, counted %d", source, need, used)
+		}
+	}
+}
+
+func encodeStackValue(t *testing.T, value any) []byte {
+	t.Helper()
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestStackValuesStayWithinTheirBudget(t *testing.T) {
+	resource := "Resources:\n  Note: {Type: AWS::SSM::Parameter, Properties: {Name: note, Type: String, Value: x}}\n"
+	parameters := func(count, size int) (string, map[string]string) {
+		body, values := "Parameters:\n", map[string]string{}
+		for i := range count {
+			body += fmt.Sprintf("  P%d: {Type: String}\n", i)
+			values[fmt.Sprintf("P%d", i)] = strings.Repeat("<", size)
+		}
+		return body, values
+	}
+	outputs := func(count int, value string) string {
+		body := "Outputs:\n"
+		for i := range count {
+			body += fmt.Sprintf("  O%d: {Value: %s}\n", i, value)
+		}
+		return body
+	}
+	one, big := parameters(1, 4096)
+	compile := func(body string, values map[string]string) (StackRecord, error) {
+		return compileStack("us-east-1", "sizes", body, values, "")
+	}
+	most, small := parameters(200, 1)
+	if _, err := compile(most+resource+outputs(200, "!Ref P199"), small); err != nil {
+		t.Fatal("the documented quotas", err)
+	}
+	tooMany, extra := parameters(201, 1)
+	long, longer := parameters(1, 4097)
+	all, full := parameters(200, 4096)
+	for name, c := range map[string]struct {
+		body, want string
+		values     map[string]string
+	}{
+		"parameters":     {tooMany + resource, "parameter count exceeds 200", extra},
+		"outputs":        {resource + outputs(201, "x"), "at most 200 outputs", nil},
+		"parameter":      {long + resource, "value exceeds 4096 bytes", longer},
+		"all parameters": {all + resource, "exceed 4 MiB", full},
+		"all outputs":    {one + resource + outputs(200, "!Sub '${P0}x'"), "exceed 4 MiB", big},
+		"properties":     {one + strings.Replace(resource, "Value: x", "Value: [!Ref P0"+strings.Repeat(", !Ref P0", 180)+"]", 1), "exceed 4 MiB", big},
+	} {
+		if _, err := compile(c.body, c.values); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	db, _, stacks, _ := s3StackState(t)
+	record, err := compile(resource, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record.Tags = map[string]string{"k": strings.Repeat("<", 2<<20)}
+	before := stackConditionalDBFrame(t, db.Database())
+	if err = stacks.Create(record); iamCode(err) != "ValidationError" || stackConditionalDBFrame(t, db.Database()) != before {
+		t.Fatal("a document over the limit was accepted", err)
 	}
 }

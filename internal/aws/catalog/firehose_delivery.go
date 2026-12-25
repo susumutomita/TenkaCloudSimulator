@@ -249,10 +249,7 @@ func (q *request) firehoseRecords() (map[string]any, error) {
 	}
 	response := make([]any, 0, len(records))
 	for _, b := range records {
-		id, err := newID("uuid", "")
-		if err != nil {
-			return nil, err
-		}
+		id := newID("uuid", "")
 		if len(response) == 0 {
 			if _, err = q.e.cfg.FirehoseS3(q.ctx, tx, s.FirehoseDestination, firehoseKey(s.FirehoseDestination, id, now), nil); err != nil {
 				return nil, err

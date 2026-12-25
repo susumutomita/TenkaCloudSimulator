@@ -48,10 +48,7 @@ func shieldCreateSubscription(q *request) (map[string]any, error) {
 	if err := q.shieldAuthorize(); err != nil {
 		return nil, err
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	return map[string]any{}, q.commit(func(tx *sql.Tx) error {
 		if s, err := shieldLoad(tx); err == nil {
 			if s.active(q.now()) {

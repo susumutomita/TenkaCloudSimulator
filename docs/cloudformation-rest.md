@@ -70,6 +70,9 @@ stacks and change sets are not supported.
 `DeleteStack` accepts `ClientRequestToken`. Repeating a request with the same
 token succeeds and deletes nothing more, not even a newer stack of the same
 name. Tokens are kept for the latest 100 deletions.
+This also holds while a stack with [custom resources](cloudformation-callbacks.md)
+is being deleted in the background. After `DELETE_FAILED`, the next request
+starts the deletion again, with the same token or another one.
 
 The `aws_cloudformation_stack` resource of Terraform needs both: it reads the
 template after it creates a stack, and it takes the `ValidationError` for a
@@ -124,10 +127,13 @@ share their actual native SQLite state and existing console views.
 
 [Regional Web ACLs](wafv2.md#cloudformation) can protect an API Gateway REST stage.
 
-No UpdateStack/change sets, authorizers, API Gateway v2, custom resources,
-guest HTTP networking, active browser application hosting or full problem grading
-is enabled by this change. Native stage edits/method deletion remain unsupported.
-The existing bounded local saved-role SSM/S3 SDK is the only guest SDK transport.
+[Custom resources](cloudformation-callbacks.md) run a local Lambda function for a
+stack. A stack that has one is created and deleted in the background.
+
+No UpdateStack/change sets, authorizers, API Gateway v2, active browser
+application hosting or full problem grading is supported. Native stage edits and
+method deletion remain unsupported. A function reaches the bounded saved-role
+SSM/S3 SDK and, over HTTP, only [the stages of this simulator](lambda.md#関数内http).
 
 ## Verification
 
@@ -160,7 +166,9 @@ aliases. Every operand and alias must be valid, including unused conditions.
 Unknown names, cycles, and unsupported operators such as `Fn::Or` fail validation
 during stack compilation. The compiler limits conditions to 100 definitions,
 32 levels of nesting and 10,000 predicate nodes. Strings and the template body
-are each bounded to 51,200 bytes.
+are each bounded to 51,200 bytes, the value of a parameter to 4,096 bytes. A
+template has at most 200 parameters and 200 outputs. See
+[the limits of a whole stack](cloudformation-callbacks.md#limits-and-choices-of-the-simulator).
 
 A template may also declare up to 100 parameter rules. Each rule accepts an
 optional `RuleCondition` and 1–100 assertions. Rule conditions and assertions
@@ -179,8 +187,7 @@ must have supported syntax and known Ref/GetAtt/Sub symbols. Only selected activ
 links may require active resources. Disabled declarations still undergo resource
 kind/attribute/property validation and do not authorize unsupported types. This
 is validation before native state mutation (SSM-backed parameters read a local
-authorized snapshot); it adds no UpdateStack,
-custom resources, new resource types or host problem-specific behavior.
+authorized snapshot); it adds no UpdateStack or host problem-specific behavior.
 
 The exact original catalog fixture is retained at
 `test/fixtures/crypto-battle-a749/template.yaml` with its Apache-2.0 license and
@@ -246,12 +253,14 @@ Existing non-instance create/delete transitions remain in the same SQLite
 transaction as the actual operation. The explicitly configured local EC2 runtime
 is the exception described below: readiness happens outside SQLite and cannot
 be reported as complete merely because resource metadata was saved. Failed
-atomic operations return their API error and roll back event writes. Existing pre-upgrade stacks do not acquire
+atomic operations return their API error and roll back event writes. A stack with
+custom resources records each step when it happens and keeps failures visible. Existing pre-upgrade stacks do not acquire
 invented create history; deleting one can begin its actual recorded history.
 
 Events expose timestamps, IDs, resource types and statuses, never resource
-properties, parameter/output values, client request tokens or free-form failure
-reasons. `cloudformation:DescribeStackEvents` is evaluated for the exact stack
+properties, parameter/output values or client request tokens. A failed
+[custom resource](cloudformation-callbacks.md) shows the `Reason` that its function
+sent, or how the function ended. `cloudformation:DescribeStackEvents` is evaluated for the exact stack
 ARN. Legacy exercise participants remain blocked from host event history; native
 SDK assumed roles use their actual role permission snapshot. The original
 hello-world viewer role does not have this permission. The host may present a

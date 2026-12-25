@@ -20,7 +20,7 @@ The November 4 matrix below is historical and must not override this snapshot.
 | Google Cloud and Azure storage | [Cross-provider official SDK acceptance](acceptance/crossprovider-official-storage.md), [Cloud Storage](gcp-storage.md), [Blob Storage](azure-blob.md), [provider console acceptance](acceptance/crossprovider-console.md) | Bounded object/blob state and provider-specific authority in synthetic scopes, not general cloud tenancy or the full provider APIs. |
 | Google Cloud catalog | [Catalog contract](gcp-catalog.md), `internal/gcp/catalog/selection.json`, `internal/gcp/catalog/*_test.go` | Configuration metadata for 41 APIs from pinned discovery documents. No cloud workload execution. |
 | Azure Resource Manager catalog | [ARM contract](azure-catalog.md), `internal/azure/arm/selection.json`, `internal/azure/arm/*_test.go` | Eleven provider namespaces including resource groups, with synthetic subscription/tenant scope. No Azure RBAC, Entra tokens, data planes or real provisioning. |
-| Sakura | [Disk subset](sakura.md), [SDK compatibility](sakura-sdk-compatibility.md) | Explicit opt-in local Disk configuration metadata only. Not Server, Switch/NIC, object storage, a VM or block storage implementation. |
+| Sakura | [IaaS configuration](sakura.md), [SDK compatibility](sakura-sdk-compatibility.md), [Object Storage](sakura-object-storage.md), [AppRun](sakura-apprun.md) | Explicit opt-in. Local configuration metadata for disks, servers, switches, interfaces, packet filters, bridges, notes, icons and SSH keys, Object Storage with its S3-compatible API on local rows, and AppRun configuration without containers. Not a VM, network traffic, container or block storage implementation. |
 | Startup, console sessions and API reference | [Startup](start.md), [browser sessions](console-sessions.md), [token-file login](login-token-file.md), [API reference](api-reference.md) | Present in this base; the November 4 pending-PR descriptions below are historical. Authenticated provider-console equivalence and actual Dia/1Password behavior remain unverified. |
 | Standalone release pipeline | [Release contract](releases.md), [PR #444](https://github.com/susumutomita/TenkaCloudSimulator/pull/444) | Pipeline source is merged. This document does not assert a published release, tag, signing/notarization or deployment. |
 
@@ -225,8 +225,9 @@ Primary: [CreateFunction](https://docs.aws.amazon.com/lambda/latest/api/API_Crea
 
 **Wire/subset:** Query/XML Version2010-05-15; CreateStack/DescribeStacks/ListStacks/
 DeleteStack, inline JSON/YAML TemplateBody, String parameters, supported Ref/
-GetAtt/Sub/DependsOn and bounded Outputs. Synchronous local lifecycle differs
-from AWS asynchronous creation. Types: IAM::Role (legacy aggregate),
+GetAtt/Sub/DependsOn and bounded Outputs. The request creates or
+deletes the stack before it returns, where AWS works in the background; only a stack with
+[custom resources](cloudformation-callbacks.md) continues after the request. Types: IAM::Role (legacy aggregate),
 SSM::Parameter, S3::Bucket, inline Python Lambda::Function, ApiGateway::RestApi/
 Resource/Method/Deployment/Stage and Lambda::Permission. [API property subset](cloudformation-rest.md).
 **Source:** `internal/aws/cloudformation.go`, `s3_cloudformation.go`,
@@ -242,7 +243,7 @@ resource properties, reverse cleanup and actual CFN asynchronous states.
 `TestCFNAPITransactionHelpersNeverCommitOrRollbackCaller` (`apigateway_cloudformation_test.go`),
 `TestCFNAPIPersistenceFailuresAreAtomic` (`apigateway_cloudformation_faults_test.go`),
 `test/e2e/cloudformation_rest.py` two real local processes/restart/HTTP/cleanup. Main CI.
-**Unsupported:** UpdateStack/change sets/custom resources/WAF/events/Retain,
+**Unsupported:** UpdateStack/change sets/Retain of most types,
 service-role assumption and full catalog grading. Only hello-world has host
 import→start→operate→score→cleanup evidence; API support does not enable others.
 **Next:** model reverse cleanup with missing/changed/unowned child and injected

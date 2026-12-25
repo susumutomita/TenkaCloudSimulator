@@ -13,19 +13,20 @@ import (
 // caller needs cloudformation:CreateStack (DeleteStack) on the stack and the
 // resource permissions of every resource, as a Service Catalog end user
 // without a launch constraint does. Templates that declare
-// AWS::EC2::Instance are refused, because a local instance completes after
-// the request returns and the provisioned product could not report it.
+// AWS::EC2::Instance or a custom resource are refused, because such a stack
+// completes after the request returns and the provisioned product could not
+// report it.
 func ServiceCatalogStacks(stacks *StackStore) *catalog.ServiceCatalogStacks {
 	return &catalog.ServiceCatalogStacks{
 		Validate: func(body string) error {
 			if _, err := validateStackTemplate(body); err != nil {
 				return err
 			}
-			return scRefuseInstance(body)
+			return scRefuseDeferred(body)
 		},
 		Create: func(ctx context.Context, region, name, body string, parameters, tags map[string]string, decide func(string, string) string) (string, error) {
 			// A version stored with DisableTemplateValidation reaches here unchecked.
-			if err := scRefuseInstance(body); err != nil {
+			if err := scRefuseDeferred(body); err != nil {
 				return "", err
 			}
 			authorizeAction := scAuthorizer(decide)
@@ -71,18 +72,18 @@ func ServiceCatalogStacks(stacks *StackStore) *catalog.ServiceCatalogStacks {
 	}
 }
 
-// scRefuseInstance refuses a template that declares AWS::EC2::Instance: a
-// local instance completes after the request, so a provisioned product could
-// not report its outcome. A template that does not parse is left to the
+// scRefuseDeferred refuses a template that declares AWS::EC2::Instance or a
+// custom resource: such a stack completes after the request, so a provisioned
+// product could not report its outcome. A template that does not parse is left to the
 // compiler, which reports its own error.
-func scRefuseInstance(body string) error {
+func scRefuseDeferred(body string) error {
 	template, err := parseStackTemplate(body)
 	if err != nil {
 		return nil
 	}
 	for _, resource := range object(template["Resources"]) {
-		if stringValue(object(resource)["Type"]) == "AWS::EC2::Instance" {
-			return &catalog.StackFailure{Code: "ValidationError", Message: "Service Catalog provisioning does not support AWS::EC2::Instance resources in the simulator."}
+		if kind := stringValue(object(resource)["Type"]); kind == "AWS::EC2::Instance" || stackCustomKind(kind) {
+			return &catalog.StackFailure{Code: "ValidationError", Message: "Service Catalog provisioning does not support " + kind + " resources in the simulator."}
 		}
 	}
 	return nil

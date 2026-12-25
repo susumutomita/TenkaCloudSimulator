@@ -149,7 +149,7 @@ func (g *Gateway) serveSTS(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if current.RoleID != role.RoleID {
-			return fmt.Errorf("role generation changed")
+			return errRoleReplaced
 		}
 		return nil
 	}})

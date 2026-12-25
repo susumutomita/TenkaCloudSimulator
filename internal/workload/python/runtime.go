@@ -43,6 +43,7 @@ type Runtime struct {
 	stdlib   fs.FS
 	slots    chan struct{}
 	turn     chan struct{} // of background runs, taken before a slot
+	nested   chan struct{} // the sandbox of nested runs
 	lifetime context.Context
 	cancel   context.CancelFunc
 	active   sync.RWMutex
@@ -67,6 +68,11 @@ type Invocation struct {
 	// hold at most one sandbox, which leaves one to the requests of clients, and
 	// they take turns. The wait for the sandbox is not part of Timeout.
 	Background bool
+	// Nested marks a run that another run waits for in its Exchange. Nested runs
+	// take turns in one more sandbox, so runs that hold every other sandbox never
+	// wait for each other. The wait is not part of Timeout. The provider must not
+	// give a nested run an Exchange that starts another one.
+	Nested bool
 	// Begin, when set, is called when the run has its sandbox and before any
 	// guest code. An error of Begin ends the run before it starts.
 	Begin func() error
@@ -231,7 +237,7 @@ func New(ctx context.Context) (*Runtime, error) {
 		return fail(err)
 	}
 	lifetime, cancel := context.WithCancel(context.Background())
-	return &Runtime{runtime: rt, module: module, stdlib: stdlib, slots: make(chan struct{}, 2), turn: make(chan struct{}, 1), lifetime: lifetime, cancel: cancel}, nil
+	return &Runtime{runtime: rt, module: module, stdlib: stdlib, slots: make(chan struct{}, 2), turn: make(chan struct{}, 1), nested: make(chan struct{}, 1), lifetime: lifetime, cancel: cancel}, nil
 }
 
 func (r *Runtime) Close(ctx context.Context) error {
@@ -255,7 +261,12 @@ func (b *cappedOutput) Write(p []byte) (int, error) {
 }
 
 func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
-	r.active.RLock()
+	if !in.Nested {
+		r.active.RLock()
+	} else if !r.active.TryRLock() {
+		// Close waits for the run that waits for this one.
+		return Result{}, context.Canceled
+	}
 	defer r.active.RUnlock()
 	if err := r.lifetime.Err(); err != nil {
 		return Result{}, err
@@ -290,7 +301,11 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 	queues := []chan struct{}{r.slots}
 	if in.Background {
 		queues = []chan struct{}{r.turn, r.slots}
-	} else {
+	}
+	if in.Nested {
+		queues = []chan struct{}{r.nested}
+	}
+	if !in.Background && !in.Nested {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, in.Timeout)
 		defer cancel()
@@ -311,7 +326,7 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 			return Result{}, err
 		}
 	}
-	if in.Background {
+	if in.Background || in.Nested {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, in.Timeout)
 		defer cancel()

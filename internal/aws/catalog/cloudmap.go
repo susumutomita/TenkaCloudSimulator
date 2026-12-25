@@ -239,11 +239,8 @@ func (c *cloudMapRequest) addOperation(kind, ns, service, instance string) (map[
 	if err := c.prune(); err != nil {
 		return nil, err
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
-	err = exactlyOne(c.tx.ExecContext(c.ctx, "INSERT INTO aws_cloudmap_operations(region,id,ns,service,instance,kind,created) VALUES(?,?,?,?,?,?,?)", c.region, id, ns, service, instance, kind, c.now().UnixMilli()))
+	id := newID("uuid", "")
+	err := exactlyOne(c.tx.ExecContext(c.ctx, "INSERT INTO aws_cloudmap_operations(region,id,ns,service,instance,kind,created) VALUES(?,?,?,?,?,?,?)", c.region, id, ns, service, instance, kind, c.now().UnixMilli()))
 	return map[string]any{"OperationId": id}, err
 }
 func (c *cloudMapRequest) operation() (map[string]any, error) {
@@ -311,10 +308,7 @@ func (c *cloudMapRequest) createResource() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, err := newID(c.b.spec.resource(kind).ID, c.arg("Name"))
-	if err != nil {
-		return nil, err
-	}
+	id := newID(c.b.spec.resource(kind).ID, c.arg("Name"))
 	if service && prior != nil {
 		obj, _ := prior["Service"].(map[string]any)
 		id, _ = obj["Id"].(string)

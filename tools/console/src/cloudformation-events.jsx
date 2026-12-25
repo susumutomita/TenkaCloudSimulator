@@ -75,7 +75,7 @@ export default function CloudFormationDetails({request, region, stackName, onDis
       ]}/>
       {error && <Alert type="error">{error}</Alert>}
       {tab === 'events' ? <>
-        <Alert type="info">{t('Newest first. Events describe committed synchronous local stack operations, not CloudTrail or application logs. Failed requests are returned as API errors and do not create failure events. Parameter values, outputs and failure reasons are not recorded.','新しいイベントから表示します。ローカルで確定した同期スタック操作の履歴であり、CloudTrailやアプリケーションログではありません。失敗したリクエストはAPIエラーになり、失敗イベントは作成されません。パラメータ値、出力、失敗理由は記録しません。')}</Alert>
+        <Alert type="info">{t('Newest first. Events describe the operations of local stacks, not CloudTrail or application logs. A stack with custom resources is created and deleted in the background: refresh to follow it. A failed step shows its reason. For any other stack a failed request returns an API error and records no event. Parameter values and outputs are not recorded.','新しいイベントから表示します。ローカルのスタック操作の履歴であり、CloudTrailやアプリケーションログではありません。カスタムリソースのあるスタックは、作成と削除が裏で進みます。更新すると進み具合を確認できます。失敗した手順には理由を表示します。ほかのスタックでは、失敗したリクエストはAPIエラーになり、イベントは作成されません。パラメータ値と出力は記録しません。')}</Alert>
         <Table ariaLabels={{tableLabel:t('Stack events','スタックイベント')}} trackBy="id" wrapLines
           loading={busy} loadingText={t('Loading stack events','スタックイベントを読み込み中')} items={events}
           header={<Header variant="h3" counter={'('+events.length+')'}>{t('Stack events','スタックイベント')}</Header>}
@@ -83,6 +83,7 @@ export default function CloudFormationDetails({request, region, stackName, onDis
             {id:'time', header:t('Timestamp (UTC)','時刻（UTC）'), cell:event => identifier(event.timestamp)},
             {id:'logical', header:t('Logical ID','論理ID'), cell:event => identifier(event.logicalId)},
             {id:'status', header:t('Status','ステータス'), cell:event => event.status},
+            {id:'reason', header:t('Status reason','ステータスの理由'), cell:event => event.reason || '-'},
             {id:'type', header:t('Resource type','リソースタイプ'), cell:event => identifier(event.resourceType)},
             {id:'physical', header:t('Physical ID','物理ID'), cell:event => identifier(event.physicalId)},
             {id:'event', header:t('Event ID','イベントID'), cell:event => identifier(event.id)},

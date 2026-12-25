@@ -13,13 +13,15 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
-// LocalComprehendS3, LocalComprehendMedicalS3 and LocalSageMakerS3 give the jobs
-// of Amazon Comprehend, Amazon Comprehend Medical and Amazon SageMaker AI the S3
-// access of the role that the request names, not the caller's.
+// LocalComprehendS3, LocalComprehendMedicalS3, LocalSageMakerS3 and
+// LocalQBusinessS3 give Amazon Comprehend, Amazon Comprehend Medical, Amazon
+// SageMaker AI and Amazon Q Business the S3 access of the role that the request
+// names, not the caller's.
 var (
 	LocalComprehendS3        = serviceRoleS3("comprehend.amazonaws.com", "data access role")
 	LocalComprehendMedicalS3 = serviceRoleS3("comprehendmedical.amazonaws.com", "data access role")
 	LocalSageMakerS3         = serviceRoleS3("sagemaker.amazonaws.com", "execution role")
+	LocalQBusinessS3         = serviceRoleS3("qbusiness.amazonaws.com", "role")
 )
 
 // serviceRoleS3 binds that access to one service. The role must be a role of
@@ -74,6 +76,11 @@ func roleObjects(ctx context.Context, tx *sql.Tx, service, noun string, req cata
 	if err != nil {
 		return deny("The policy of %s %s cannot be evaluated.", noun, name)
 	}
+	for _, need := range req.Needs {
+		if core.Evaluate(policy, need[0], need[1]) != "allowed" {
+			return deny("Access denied: role %s may not call %s on %s.", name, need[0], need[1])
+		}
+	}
 	if req.Write {
 		resource := "arn:aws:s3:::" + req.Bucket + "/" + req.Key
 		if core.Evaluate(policy, "s3:PutObject", resource) != "allowed" {
@@ -89,7 +96,9 @@ func roleObjects(ctx context.Context, tx *sql.Tx, service, noun string, req cata
 		if req.ContentType != "" {
 			contentType = req.ContentType
 		}
-		if _, err := s3PutTx(&s3RequestTx{Tx: tx, context: ctx}, req.Bucket, req.Key, contentType, req.Data, "", "", `"`+hex.EncodeToString(sum[:])+`"`); err != nil {
+		if _, err := s3PutTx(&s3RequestTx{Tx: tx, context: ctx}, req.Bucket, req.Key, contentType, req.Data, "", "", `"`+hex.EncodeToString(sum[:])+`"`); readFailed(err) {
+			return nil, err
+		} else if err != nil {
 			return deny("Writing %s failed: the object cannot be stored.", resource)
 		}
 		return nil, nil
@@ -115,15 +124,15 @@ func roleObjects(ctx context.Context, tx *sql.Tx, service, noun string, req cata
 			rows.Close()
 			return nil, err
 		}
-		if e.size == 0 && strings.HasSuffix(e.key, "/") {
+		if e.size == 0 && strings.HasSuffix(e.key, "/") || req.Select != nil && !req.Select(e.key, e.size) {
 			continue
 		}
 		keys = append(keys, e)
 	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, err
 	}
-	if len(keys) == 0 {
+	if len(keys) == 0 && req.Select == nil {
 		return deny("No object of bucket %s has a key that starts with %q.", req.Bucket, req.Key)
 	}
 	if len(keys) > req.MaxObjects {

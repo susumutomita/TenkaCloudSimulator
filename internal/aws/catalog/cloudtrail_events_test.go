@@ -489,6 +489,7 @@ func TestCloudTrailLookupPagesAreBoundToTheirParameters(t *testing.T) {
 
 func TestCloudTrailEventsAreIsolatedByRegionAndBounded(t *testing.T) {
 	h := newTrailHarness(t, cloudTrail, globalAccelerator)
+	h.faults = nil // The test counts what its doubles are asked.
 	// Global Accelerator answers only requests signed for us-west-2; the event
 	// of a global service is still recorded in us-east-1.
 	gaServeWest(h, cloudTrail, globalAccelerator)
@@ -543,6 +544,7 @@ func TestCloudTrailEventsAreIsolatedByRegionAndBounded(t *testing.T) {
 // let the history grow past the bound plus one interval.
 func TestCloudTrailPrunesOnTheFirstEventAfterARestart(t *testing.T) {
 	h := newTrailHarness(t, cloudTrail)
+	h.faults = nil // The test counts what its doubles are asked.
 	inject(t, h.db, fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<%d)
 		INSERT INTO aws_cloudtrail_events(region,event_id,event_s,source,name,read_only,username,access_key,record)
 		SELECT 'us-east-1','bulk-'||i,%d,'cloudtrail.amazonaws.com','ListTrails','true','simulator-admin','','{}' FROM n`, cloudTrailEventLimit+1, h.now.Unix()))
@@ -643,7 +645,7 @@ func TestCloudTrailPruningUsesIndexes(t *testing.T) {
 		return strings.Join(out, "; ")
 	}
 	bound := plan(cloudTrailPruneBound, "us-east-1", "us-east-1", cloudTrailEventLimit)
-	if strings.Contains(bound, "TEMP B-TREE") || strings.Contains(bound, "SCAN") || strings.Count(bound, "aws_cloudtrail_events_bound") != 2 {
+	if strings.Contains(bound, "TEMP B-TREE") || strings.Contains(bound, "SCAN") || strings.Count(bound, "aws_cloudtrail_events_recorded") != 2 {
 		t.Fatalf("bound pruning plan: %s", bound)
 	}
 	expired := plan(cloudTrailPruneExpired, "us-east-1", 0)
@@ -822,6 +824,7 @@ func TestCloudTrailLoggingRefusalsChangeNothing(t *testing.T) {
 
 func TestCloudTrailConcurrentLoggingCallsAllSucceed(t *testing.T) {
 	h := newTrailHarness(t, cloudTrail)
+	h.faults = nil // Requests run at the same time.
 	expect(t, h.json1("cloudtrail", "CreateTrail", map[string]any{"Name": "audit", "S3BucketName": "logs"}), 200, "")
 	before := eventRows(t, h.db)
 	var wg sync.WaitGroup

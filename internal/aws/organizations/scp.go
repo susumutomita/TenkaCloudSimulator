@@ -149,11 +149,8 @@ func (q *request) policy(id string) (map[string]any, error) {
 	return map[string]any{"PolicySummary": map[string]any{"Id": id, "Arn": q.arn("policy", id), "Name": name, "Description": desc, "Type": policyType, "AwsManaged": managed}, "Content": content}, nil
 }
 func (q *request) createPolicy() (map[string]any, error) {
-	uid, e := id("p-", 6)
-	if e != nil {
-		return nil, e
-	}
-	if e = q.allow(q.arn("policy", uid)); e != nil {
+	uid := id("p-", 6)
+	if e := q.allow(q.arn("policy", uid)); e != nil {
 		return nil, e
 	}
 	name, desc, content := q.str("Name"), q.str("Description"), q.str("Content")

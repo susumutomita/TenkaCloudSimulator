@@ -386,12 +386,12 @@ func mqttDenied(err error) bool {
 	return errors.As(err, &refused) && refused.kind == "denied"
 }
 
-// mqttReply takes the decision header that an HTTP response would carry.
-type mqttReply http.Header
+// noReply takes the decision header that an HTTP response would carry.
+type noReply http.Header
 
-func (r mqttReply) Header() http.Header       { return http.Header(r) }
-func (mqttReply) Write(p []byte) (int, error) { return len(p), nil }
-func (mqttReply) WriteHeader(int)             {}
+func (r noReply) Header() http.Header       { return http.Header(r) }
+func (noReply) Write(p []byte) (int, error) { return len(p), nil }
+func (noReply) WriteHeader(int)             {}
 
 // caller returns the request that one packet or delivery acts as, after the
 // credential the connection was opened with was checked again.
@@ -400,7 +400,7 @@ func (c *mqttClient) caller() (*request, error) {
 	if err != nil {
 		return nil, &mqttEnd{1008, "The credentials of the connection are no longer valid."}
 	}
-	return &request{e: c.e, b: c.b, op: c.b.ops["Publish"], region: c.region, principal: c.principal, ctx: ctx, w: mqttReply{}}, nil
+	return &request{e: c.e, b: c.b, op: c.b.ops["Publish"], region: c.region, principal: c.principal, ctx: ctx, w: noReply{}}, nil
 }
 
 // mqttBinding is the iot-data binding when r opens an MQTT connection. The
@@ -600,7 +600,7 @@ func (c *mqttClient) connect() error {
 	hasWill, willQoS, willRetain, password, user := flags&4 != 0, flags>>3&3, flags&32 != 0, flags&64 != 0, flags&128 != 0
 	var will *iotMessage
 	if hasWill {
-		will = &iotMessage{topic: f.text(), payload: f.bytes(), qos: willQoS, retain: willRetain}
+		will = &iotMessage{client: c.id, topic: f.text(), payload: f.bytes(), qos: willQoS, retain: willRetain}
 	}
 	// AWS SDKs send metrics as the user name. Neither field signs in a client
 	// that signed its URL.
@@ -657,7 +657,7 @@ func (c *mqttClient) receive() error {
 	}
 	switch {
 	case kind == mqttPublish:
-		m, id := iotMessage{topic: f.text(), qos: flags >> 1 & 3, retain: flags&1 != 0}, uint16(1)
+		m, id := iotMessage{client: c.id, topic: f.text(), qos: flags >> 1 & 3, retain: flags&1 != 0}, uint16(1)
 		if m.qos > 0 {
 			id = f.uint16()
 		}

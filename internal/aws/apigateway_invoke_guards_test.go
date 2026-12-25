@@ -22,7 +22,7 @@ func TestRESTInvocationRejectsDamagedTargetsRolesAndUnavailableRuntime(t *testin
 	gateway := &Gateway{Store: db, Identities: identities, Lambdas: functions, LambdaPermissions: permissions}
 	denied := func(target *Gateway, value RESTRoute, event []byte) {
 		t.Helper()
-		if _, e := target.invokeREST(ctx, "us-east-1", value, "/", "POST", event); iamCode(e) != "BadGatewayException" {
+		if _, e := target.runREST(ctx, restTarget{region: "us-east-1", path: "/"}, value, "POST", event); iamCode(e) != "BadGatewayException" {
 			t.Fatal("invalid invocation did not fail closed", e)
 		}
 	}
@@ -73,7 +73,7 @@ func TestRESTInvocationRejectsDamagedTargetsRolesAndUnavailableRuntime(t *testin
 	denied(gateway, route, []byte(`{}`))
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err = gateway.invokeREST(canceled, "us-east-1", route, "/", "POST", []byte(`{}`)); iamCode(err) != "BadGatewayException" {
+	if _, err = gateway.runREST(canceled, restTarget{region: "us-east-1", path: "/"}, route, "POST", []byte(`{}`)); iamCode(err) != "BadGatewayException" {
 		t.Fatal(err)
 	}
 }

@@ -51,8 +51,9 @@ func edgeNumbers(v any) error {
 // resources. Until all providers commit, the plan is invisible to WAF reads.
 func (rs *routedStacks) prepareEdge(p *routedPlan, refs, attrs map[string]string) error {
 	p.acls = make(map[string]*stackEdgeACL)
+	values := newStackValues(refs, attrs)
 	for _, leaf := range p.aclSpecs {
-		v, err := resolve(leaf.Properties, refs, attrs)
+		v, err := values.resolve(leaf.Properties)
 		config := object(v)
 		if err != nil || config == nil {
 			return errors.New("cannot resolve edge policy")
@@ -63,10 +64,7 @@ func (rs *routedStacks) prepareEdge(p *routedPlan, refs, attrs map[string]string
 		}
 		name := stringValue(config["Name"])
 		if name == "" {
-			suffix, err := wafNewID()
-			if err != nil {
-				return errors.New("cannot allocate policy name")
-			}
+			suffix := wafNewID()
 			name = "acl-" + suffix
 			config["Name"] = name
 		}
@@ -75,14 +73,8 @@ func (rs *routedStacks) prepareEdge(p *routedPlan, refs, attrs map[string]string
 				return errors.New("edge policy already exists")
 			}
 		}
-		id, err := wafNewID()
-		if err != nil {
-			return errors.New("unable to allocate edge policy")
-		}
-		token, err := wafNewID()
-		if err != nil {
-			return errors.New("unable to allocate edge policy lock")
-		}
+		id := wafNewID()
+		token := wafNewID()
 		arn := fmt.Sprintf("arn:aws:wafv2:us-east-1:%s:global/webacl/%s/%s", refs["AWS::AccountId"], name, id)
 		summary := WAFSummary{Name: name, ID: id, ARN: arn, Description: stringValue(config["Description"]), LockToken: token}
 		delete(config, "Scope")
@@ -94,7 +86,7 @@ func (rs *routedStacks) prepareEdge(p *routedPlan, refs, attrs map[string]string
 	}
 	p.outputs = make(map[string]string)
 	for key, expression := range p.outputSpecs {
-		v, err := resolve(expression, refs, attrs)
+		v, err := values.resolve(expression)
 		if err != nil || stringValue(v) == "" {
 			return errors.New("cannot resolve edge stack output")
 		}

@@ -207,7 +207,7 @@ func (q *request) arcUpdateStates() (map[string]any, error) {
 			}
 			current[arn] = state
 		}
-		if err := rows.Close(); err != nil {
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 			return err
 		}
 		merged := map[string]string{}
@@ -230,7 +230,7 @@ func (q *request) arcUpdateStates() (map[string]any, error) {
 			}
 			ruleARNs = append(ruleARNs, arn)
 		}
-		if err := ruleRows.Close(); err != nil {
+		if err := errors.Join(ruleRows.Err(), ruleRows.Close()); err != nil {
 			return err
 		}
 		now := q.now().UnixMilli()

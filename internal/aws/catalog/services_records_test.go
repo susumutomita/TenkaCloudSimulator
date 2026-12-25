@@ -267,7 +267,7 @@ func TestRDSRecordsLeaveRunningDatabaseOperationsUnbound(t *testing.T) {
 	h := newHarness(t, rds)
 	// StartDBCluster, StopDBCluster and the DB cluster snapshot operations are
 	// bound for DocumentDB (docdb_lifecycle_test.go) and Aurora.
-	for _, action := range []string{"FailoverDBCluster", "RebootDBCluster", "RestoreDBClusterToPointInTime", "RestoreDBInstanceToPointInTime",
+	for _, action := range []string{"FailoverDBCluster", "RebootDBCluster", "RestoreDBInstanceToPointInTime",
 		"CreateDBInstanceReadReplica", "PromoteReadReplica", "BacktrackDBCluster", "SwitchoverReadReplica", "SwitchoverGlobalCluster", "CreateGlobalCluster",
 		"CreateDBProxy", "ModifyDBParameterGroup", "DescribeDBEngineVersions", "DescribeOrderableDBInstanceOptions", "DescribeDBLogFiles"} {
 		expectFault(t, h.query(action, "DBInstanceIdentifier", "db1"), 501, "UnknownOperationException")
@@ -308,7 +308,7 @@ func TestElastiCacheClusterRecordLifecycle(t *testing.T) {
 		t.Fatalf("describe %s", described.raw)
 	}
 	expectFault(t, h.cache("DescribeCacheClusters", "CacheClusterId", "missing"), 404, "CacheClusterNotFound")
-	expectFault(t, h.cache("DescribeCacheClusters", "ShowCacheNodeInfo", "true"), 400, "InvalidParameterValue")
+	noConnection(t, h.cache("DescribeCacheClusters", "ShowCacheNodeInfo", "true")) // no port opens in this host
 	expectFault(t, h.cache("DescribeCacheClusters", "MaxRecords", "5"), 400, "InvalidParameterValue")
 
 	expectFault(t, h.cache("ModifyCacheCluster", "CacheClusterId", "app-cache", "CacheNodeType", "cache.t3.small"), 400, "InvalidCacheClusterState")
@@ -349,7 +349,7 @@ func TestElastiCacheClusterRefusesWhatItCannotStoreHonestly(t *testing.T) {
 	}
 	expectRefusal(t, create("AuthToken", "x"), 400, "InvalidParameterValue", "never stores")
 	expectRefusal(t, h.cache("ModifyCacheCluster", "CacheClusterId", "c1", "AuthTokenUpdateStrategy", "SET"), 400, "InvalidParameterValue", "never stores")
-	expectRefusal(t, create("Port", "11211"), 400, "InvalidParameterValue", "listener")
+	expectRefusal(t, create("Port", "11211"), 400, "InvalidParameterValue", "omit Port")
 	for _, member := range []string{"CacheSecurityGroupNames.CacheSecurityGroupName.1", "ReplicationGroupId", "PreferredOutpostArn", "SnapshotName", "AZMode"} {
 		expectFault(t, create(member, "x"), 400, "InvalidParameterValue")
 	}
@@ -435,7 +435,7 @@ func TestElastiCacheReplicationGroupRefusesWhatItCannotStoreHonestly(t *testing.
 		return h.cache("CreateReplicationGroup", append([]string{"ReplicationGroupId", "g1", "ReplicationGroupDescription", "d", "Engine", "redis"}, extra...)...)
 	}
 	expectRefusal(t, create("AuthToken", "x"), 400, "InvalidParameterValue", "never stores")
-	expectRefusal(t, create("Port", "6379"), 400, "InvalidParameterValue", "listener")
+	expectRefusal(t, create("Port", "6379"), 400, "InvalidParameterValue", "omit Port")
 	for _, member := range []string{"UserGroupIds.member.1", "GlobalReplicationGroupId", "PrimaryClusterId", "CacheSecurityGroupNames.CacheSecurityGroupName.1",
 		"NumCacheClusters", "NumNodeGroups", "ReplicasPerNodeGroup", "EngineVersion", "PreferredMaintenanceWindow", "CacheParameterGroupName", "CacheSubnetGroupName", "SecurityGroupIds.SecurityGroupId.1"} {
 		expectFault(t, create(member, "2"), 400, "InvalidParameterValue")

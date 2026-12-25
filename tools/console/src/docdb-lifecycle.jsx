@@ -64,7 +64,7 @@ export default function DocDBLifecycle({region, request, onPending}) {
     }
   }
   const text = {
-    clusters: [t('DB clusters', 'DB クラスター'), t('No DB clusters in this Region', 'このリージョンに DB クラスターはありません'), [t('Engine', 'エンジン'), t('Engine version', 'エンジンバージョン')]],
+    clusters: [t('DB clusters', 'DB クラスター'), t('No DB clusters in this Region', 'このリージョンに DB クラスターはありません'), [t('Engine', 'エンジン'), t('Engine version', 'エンジンバージョン'), t('Endpoint', 'エンドポイント')]],
     instances: [t('DB instances', 'DB インスタンス'), t('No DB instances in this Region', 'このリージョンに DB インスタンスはありません'),
       [t('Engine', 'エンジン'), t('Cluster', 'クラスター'), t('Instance class', 'インスタンスクラス')]],
     snapshots: [t('Cluster snapshots', 'クラスタースナップショット'), t('No cluster snapshots in this Region', 'このリージョンにクラスタースナップショットはありません'),
@@ -75,8 +75,8 @@ export default function DocDBLifecycle({region, request, onPending}) {
     onSelectionChange: e => { if (!acting) { setSelected(e.detail.selectedItems[0]?.name || ''); setOutcome(null); } }};
   return <Container header={<Header variant="h2">{t('DocumentDB and Neptune lifecycle', 'DocumentDB と Neptune のライフサイクル')}</Header>}>
     <SpaceBetween size="l">
-      <Box>{t('Status of docdb and neptune clusters, instances and cluster snapshots is evaluated by the simulator clock on every read: creating, stopping and starting each last 3 seconds, and a stopped cluster starts again after seven days. No database engine runs, no endpoint is served, and a snapshot holds configuration only.',
-        'docdb と neptune のクラスター、インスタンス、クラスタースナップショットの状態は読み取りのたびにシミュレーターの時計で評価されます。creating、stopping、starting はそれぞれ 3 秒間で、停止したクラスターは 7 日後に再び起動します。データベースエンジンは動作せず、エンドポイントは提供されず、スナップショットが保持するのは設定のみです。')}</Box>
+      <Box>{t('Status of docdb and neptune clusters, instances and cluster snapshots is evaluated by the simulator clock on every read: creating, stopping and starting each last 3 seconds, and a stopped cluster starts again after seven days. MongoDB clients on this computer connect to the endpoint of a docdb cluster with an access key ID and its secret access key; neptune has no endpoint. A snapshot of a docdb cluster also holds its documents, and the RDS API restores it into a new cluster; one of a neptune cluster holds configuration only.',
+        'docdb と neptune のクラスター、インスタンス、クラスタースナップショットの状態は読み取りのたびにシミュレーターの時計で評価されます。creating、stopping、starting はそれぞれ 3 秒間で、停止したクラスターは 7 日後に再び起動します。このコンピューターの MongoDB クライアントは、アクセスキー ID とシークレットアクセスキーで docdb クラスターのエンドポイントに接続できます。neptune にエンドポイントはありません。docdb クラスターのスナップショットはドキュメントも保持し、RDS API で新しいクラスターに復元できます。neptune クラスターのスナップショットが保持するのは設定のみです。')}</Box>
       <Section state={states.clusters} loader={loaders.clusters} title={text.clusters[0]} empty={text.clusters[1]} labels={text.clusters[2]}
         columns={sections[0].columns} selection={clusterSelection}/>
       <SpaceBetween direction="horizontal" size="s">

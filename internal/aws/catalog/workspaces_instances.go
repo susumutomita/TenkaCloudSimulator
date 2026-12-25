@@ -214,15 +214,13 @@ func wsiCheckDevice(input map[string]any) error {
 	return nil
 }
 
-func wsiNewID(prefix string) (string, error) {
+func wsiNewID(prefix string) string {
 	b := make([]byte, 17)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
+	_, _ = rand.Read(b)
 	for i := range b {
 		b[i] = wsiIDAlphabet[int(b[i])%len(wsiIDAlphabet)]
 	}
-	return prefix + string(b), nil
+	return prefix + string(b)
 }
 
 func (q *request) wsiInstanceARN(id string) string {
@@ -378,10 +376,7 @@ func (q *request) wsiCreate() (map[string]any, error) {
 	if instance {
 		prefix, member = "wsinst-", "WorkspaceInstanceId"
 	}
-	id, err := wsiNewID(prefix)
-	if err != nil {
-		return nil, err
-	}
+	id := wsiNewID(prefix)
 	zone, _ := q.input["AvailabilityZone"].(string)
 	if !instance && !regexp.MustCompile(`^`+regexp.QuoteMeta(q.region)+`[a-z]$`).MatchString(zone) {
 		return nil, wsiValidation("AvailabilityZone %q is not an Availability Zone of %s (the Region name followed by one letter).", zone, q.region)
@@ -399,7 +394,7 @@ func (q *request) wsiCreate() (map[string]any, error) {
 	}
 	token, hasToken := q.input["ClientToken"].(string)
 	digest := q.wsiDigest()
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		now := q.now().UnixMilli()
 		if err := q.wsiPurge(tx, now); err != nil {
 			return err

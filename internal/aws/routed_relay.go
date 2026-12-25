@@ -206,7 +206,10 @@ func verifyRelayed(r *http.Request, s sdkSignature, secret string, now time.Time
 	invalid := errors.New("local SigV4 signature verification failed")
 	stamp := r.Header.Get("X-Amz-Date")
 	path, query, ok := canonicalTarget(s.service, r.URL)
-	if secret == "" || !ok || !signedNow(stamp, s.date, now) || !signsItsHeaders(r, s) {
+	if err := signedNow(stamp, s.date, now); err != nil {
+		return err
+	}
+	if secret == "" || !ok || !signsItsHeaders(r, s) {
 		return invalid
 	}
 	payload := r.Header.Get("X-Amz-Content-Sha256")
@@ -240,9 +243,17 @@ func verifyRelayed(r *http.Request, s sdkSignature, secret string, now time.Time
 	return nil
 }
 
-func signedNow(stamp, day string, now time.Time) bool {
+// signedNow tells a signature that is too old or too new from one without a
+// valid time. The day is the one of the scope.
+func signedNow(stamp, day string, now time.Time) error {
 	date, err := time.Parse("20060102T150405Z", stamp)
-	return err == nil && date.Format("20060102") == day && !date.Before(now.Add(-5*time.Minute)) && !date.After(now.Add(5*time.Minute))
+	if err != nil || date.Format("20060102") != day {
+		return errors.New("the signature does not name one valid time")
+	}
+	if date.Before(now.Add(-5*time.Minute)) || date.After(now.Add(5*time.Minute)) {
+		return errStaleSigned
+	}
+	return nil
 }
 
 var signedHeaderName = func(char rune) bool {

@@ -5,8 +5,8 @@ The service-scripts job of a manual CI run starts it. catalog_fixtures/docdb.jso
 fixture lifecycles. This script adds two teams with separate processes,
 databases and tokens, a participant whose identity policy is evaluated before
 any change, a restart while a cluster is stopping, instance membership, a
-delete with a final snapshot, and a check that no endpoint or port is ever
-returned. It needs dist/tenkacloud-simulator and the pinned boto3.
+delete with a final snapshot, and a check that a creating cluster has no
+endpoint or port. It needs dist/tenkacloud-simulator and the pinned boto3.
 """
 import tempfile
 import time
@@ -48,7 +48,7 @@ def lifecycle(engine):
             created = rds.create_db_cluster(DBClusterIdentifier='Orders', Engine=engine, MasterUsername='orders_admin')['DBCluster']
             assert created['Status'] == 'creating' and created['DBClusterIdentifier'] == 'orders', created
             for absent in ('Endpoint', 'ReaderEndpoint', 'Port'):
-                assert absent not in created, 'no endpoint or port is served: ' + absent
+                assert absent not in created, 'a creating cluster has no endpoint or port: ' + absent
             for name in ('orders-1', 'orders-2'):
                 rds.create_db_instance(DBInstanceIdentifier=name, DBInstanceClass='db.r6g.large', Engine=engine, DBClusterIdentifier='orders')
             refused('DBClusterNotFoundFault', lambda: rds.create_db_instance(
@@ -125,8 +125,13 @@ def lifecycle(engine):
             refused('DBClusterNotFoundFault', lambda: rds.describe_db_clusters(DBClusterIdentifier='orders'), 404)
             snapshot_status(rds, 'orders-final', 'available')
             assert {s['DBClusterSnapshotIdentifier'] for s in rds.describe_db_cluster_snapshots(DBClusterIdentifier='orders')['DBClusterSnapshots']} == {'before-stop', 'orders-final'}
-            refused('InvalidDBClusterSnapshotStateFault', lambda: rds.restore_db_cluster_from_snapshot(
-                DBClusterIdentifier='restored', SnapshotIdentifier='orders-final', Engine=engine), 400)
+            restore = dict(DBClusterIdentifier='restored', SnapshotIdentifier='orders-final', Engine=engine)
+            if engine == 'docdb':
+                assert rds.restore_db_cluster_from_snapshot(**restore)['DBCluster']['Status'] == 'creating'
+                cluster_status(rds, 'restored', 'available')
+                rds.delete_db_cluster(DBClusterIdentifier='restored', SkipFinalSnapshot=True)
+            else:
+                refused('InvalidDBClusterSnapshotStateFault', lambda: rds.restore_db_cluster_from_snapshot(**restore), 400)
 
             # Cleanup through the native operations.
             for name in ('before-stop', 'orders-final'):

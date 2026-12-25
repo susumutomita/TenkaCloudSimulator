@@ -895,7 +895,23 @@ REQUIRED_SOURCE_SCOPES = {'BedrockRuntimeAdmission': {'native/apple/main.swift',
  'NativeWireProjection': {'internal/aws/wire_json_projection.go'},
  'RESTProxyEventBoundary': {'internal/aws/apirouting/event.go'},
  'RESTRouteMatching': {'internal/aws/apirouting/path.go'},
- 'SakuraDiskAdmission': {'internal/sakura/provider.go', 'internal/sakura/iaas/disk_http.go'},
+ 'SakuraDiskAdmission': {'internal/sakura/provider.go',
+                         'internal/sakura/apprun/apprun.go',
+                         'internal/sakura/apprun/apprun_test.go',
+                         'internal/sakura/apprun/configuration.go',
+                         'internal/sakura/control/control.go',
+                         'internal/sakura/objectstorage/manage.go',
+                         'internal/sakura/objectstorage/objectkey/objectkey.go',
+                         'internal/sakura/objectstorage/objectstorage_test.go',
+                         'internal/sakura/objectstorage/s3.go',
+                         'internal/sakura/objectstorage/s3_bucket.go',
+                         'internal/sakura/objectstorage/s3_multipart.go',
+                         'internal/sakura/objectstorage/s3_objects.go',
+                         'internal/sakura/objectstorage/signature.go',
+                         'internal/sakura/objectstorage/store.go',
+                         'test/e2e/sakura_object_storage.py',
+                         'internal/sakura/iaas/disk_http.go',
+                         'internal/sakura/iaas/gate.go'},
  'SakuraDiskMetadata': {'internal/sakura/iaas/disk_store.go'},
  'SakuraDisksViewEpoch': {'internal/server/web/app.js',
                           'tools/console/src/main.jsx',
@@ -1334,6 +1350,7 @@ REQUIRED_SOURCE_SCOPES['WAFRequestEvaluation'] = {'formal/WAFRequestEvaluation.m
  'go.mod',
  'go.sum',
  'internal/aws/apigateway_deployments.go',
+ 'internal/aws/apigateway_dispatch.go',
  'internal/aws/apigateway_invoke.go',
  'internal/aws/apigateway_store.go',
  'internal/aws/s3.go',
@@ -2038,7 +2055,7 @@ REQUIRED_SOURCE_SCOPES['LambdaSourceEdit'] = {'internal/aws/lambda_source.go'}
 BASE_MODELS.add('LambdaExecutionRoleBridge')
 BASE_INVARIANTS['LambdaExecutionRoleBridge'] = {'TypeOK', 'NoCallerEscalation', 'NoCallerNarrowing', 'CanceledNotDispatched'}
 REQUIRED_MUTANTS['LambdaExecutionRoleBridge'] = {'InheritCallerSession', 'IntersectCallerSession', 'DispatchAfterCancel'}
-REQUIRED_SOURCE_SCOPES['LambdaExecutionRoleBridge'] = {'internal/aws/lambda_bridge.go', 'internal/aws/lambda_bridge_test.go', 'internal/aws/lambda_bridge_cancel_test.go'}
+REQUIRED_SOURCE_SCOPES['LambdaExecutionRoleBridge'] = {'internal/aws/lambda_bridge.go', 'internal/aws/lambda_bridge_test.go', 'internal/aws/lambda_bridge_cancel_test.go', 'internal/aws/apirouting/response.go', 'internal/aws/lambda_http.go', 'internal/aws/lambda_http_test.go', 'internal/aws/guesthttp/guesthttp.go', 'internal/aws/bridge/http/__init__.py', 'internal/aws/bridge/http/client.py'}
 
 class GateError(ValueError):
     pass
@@ -3785,6 +3802,12 @@ REQUIRED_MUTANTS['SakuraServerMetadata'] = {
     'ReuseDeletedServerID',
 }
 REQUIRED_SOURCE_SCOPES['SakuraServerMetadata'] = {
+    'internal/sakura/iaas/attachments.go',
+    'internal/sakura/iaas/find.go',
+    'internal/sakura/iaas/resource_http.go',
+    'internal/sakura/iaas/resource_kinds.go',
+    'internal/sakura/iaas/resource_store.go',
+    'internal/sakura/iaas/resource_view.go',
     'internal/sakura/iaas/server_http.go',
     'internal/sakura/iaas/server_store.go',
 }
@@ -6830,6 +6853,7 @@ REQUIRED_MUTANTS['CFNCallbackLifecycle'] = {
 REQUIRED_SOURCE_SCOPES['CFNCallbackLifecycle'] = {
     'internal/aws/bridge/cfnresponse.py',
     'internal/aws/cfncallback/exchange.go',
+    'internal/aws/guesthttp/guesthttp.go',
     'internal/aws/cfncallback/store.go',
 }
 
@@ -11671,6 +11695,17 @@ REQUIRED_MUTANTS['ElastiCacheSnapshotLifecycle'] = {
     'ReadStoredTransition',
 }
 REQUIRED_SOURCE_SCOPES['ElastiCacheSnapshotLifecycle'] = {
+    'internal/aws/catalog/ports.go',
+    'internal/aws/catalog/redis.go',
+    'internal/aws/catalog/redis_access.go',
+    'internal/aws/catalog/redis_collections.go',
+    'internal/aws/catalog/redis_commands.go',
+    'internal/aws/catalog/redis_protocol.go',
+    'internal/aws/catalog/redis_store.go',
+    'internal/aws/sts_ports.go',
+    'internal/server/local_ports.go',
+    'internal/server/local_ports_test.go',
+    'internal/server/redis_test.go',
     'internal/aws/catalog/elasticache_lifecycle.go',
     'internal/aws/catalog/elasticache_lifecycle_test.go',
     'internal/aws/catalog/services_data2.go',
@@ -11735,6 +11770,9 @@ BASE_MODELS.add('CloudTrailEventHistory')
 BASE_INVARIANTS['CloudTrailEventHistory'] = {
     'TypeOK',
     'ExecutedRequestRecorded',
+    'SuppliedEventReadable',
+    'KindsKeepApart',
+    'NoFutureEvent',
     'FailedRequestFrame',
     'RecordRegionFrame',
     'BoundedHistory',
@@ -11744,6 +11782,11 @@ BASE_INVARIANTS['CloudTrailEventHistory'] = {
     'LoggingRegionFrame',
 }
 REQUIRED_MUTANTS['CloudTrailEventHistory'] = {
+    'SupplyFutureEvent',
+    'SupplyIntoFullHistory',
+    'SuppliedTakesRecordedPlace',
+    'SupplyExpiredEvent',
+    'SkipSuppliedEvent',
     'RecordFailedRequest',
     'SkipRefusedRequest',
     'RecordInAnotherRegion',
@@ -11776,6 +11819,8 @@ REQUIRED_SOURCE_SCOPES['CloudTrailEventHistory'] = {
     'internal/aws/cloudtrail_native.go',
     'internal/server/cloudtrail_native_events_test.go',
     'test/e2e/cloudtrail_native_events.py',
+    'internal/aws/catalog/cloudtrail_synthetic.go',
+    'internal/aws/catalog/cloudtrail_synthetic_test.go',
 }
 
 
@@ -12031,6 +12076,13 @@ REQUIRED_MUTANTS['TransferServerPrincipals'] = {
     'DeleteAccessInEveryRegion',
 }
 REQUIRED_SOURCE_SCOPES['TransferServerPrincipals'] = {
+    'internal/aws/transfer_objects_test.go',
+    'internal/aws/catalog/transfer_sftp_test.go',
+    'internal/aws/catalog/transfer_sftp.go',
+    'internal/aws/catalog/transfer_files.go',
+    'internal/aws/transfer_objects.go',
+    'internal/server/transfer_sftp_test.go',
+    'test/e2e/transfer_sftp.py',
     'internal/aws/catalog/transfer_principals.go',
     'internal/aws/catalog/transfer_principals_test.go',
     'internal/aws/catalog/services_migration.go',
@@ -12075,6 +12127,14 @@ REQUIRED_MUTANTS['KeyspacesTypeUse'] = {
 }
 REQUIRED_SOURCE_SCOPES['KeyspacesTypeUse'] = {
     'internal/aws/catalog/keyspaces.go',
+    'internal/aws/catalog/keyspaces_cql.go',
+    'internal/aws/catalog/keyspaces_rows.go',
+    'internal/aws/catalog/keyspaces_rows_test.go',
+    'internal/aws/catalog/keyspaces_statement.go',
+    'internal/aws/catalog/keyspaces_system.go',
+    'internal/aws/catalog/keyspaces_types.go',
+    'internal/server/keyspaces_cql_test.go',
+    'test/e2e/keyspaces_cql.py',
     'internal/aws/catalog/keyspaces_test.go',
     'internal/aws/catalog/services_health.go',
     'internal/aws/catalog/services_health_test.go',
@@ -12272,6 +12332,8 @@ REQUIRED_MUTANTS['MemoryDBClusterACL'] = {
     'DeleteUserInEveryRegion',
 }
 REQUIRED_SOURCE_SCOPES['MemoryDBClusterACL'] = {
+    'internal/aws/catalog/redis.go',
+    'internal/aws/catalog/redis_access.go',
     'formal/MemoryDBClusterACL.cfg',
     'formal/MemoryDBClusterACL.tla',
     'internal/aws/catalog/engine.go',
@@ -13677,17 +13739,22 @@ REQUIRED_SOURCE_SCOPES['StorageGatewayAppliance'] = {
     'internal/aws/catalog/services_data.go',
     'internal/aws/catalog/storagegateway.go',
     'internal/aws/catalog/storagegateway_faults_test.go',
+    'internal/aws/catalog/storagegateway_files.go',
     'internal/aws/catalog/storagegateway_media.go',
     'internal/aws/catalog/storagegateway_media_test.go',
+    'internal/aws/catalog/storagegateway_nfs.go',
     'internal/aws/catalog/storagegateway_review_test.go',
     'internal/aws/catalog/storagegateway_test.go',
+    'internal/aws/storagegateway_objects.go',
     'internal/server/server.go',
     'internal/server/storagegateway_activation.go',
     'internal/server/storagegateway_activation_test.go',
+    'internal/server/storagegateway_nfs_test.go',
     'internal/server/web/app.js',
     'test/e2e/aws_catalog_fixtures.py',
     'test/e2e/catalog_fixtures/storagegateway.json',
     'test/e2e/storagegateway_appliance.py',
+    'test/e2e/storagegateway_nfs.py',
     'tools/console/bundle-digests.json',
     'tools/console/bundle-inputs.json',
     'tools/console/src/catalog.jsx',
@@ -13763,6 +13830,20 @@ REQUIRED_MUTANTS['DocDBClusterLifecycle'] = {
     'ReachPeerRegion',
 }
 REQUIRED_SOURCE_SCOPES['DocDBClusterLifecycle'] = {
+    'internal/aws/catalog/docdb_aggregate.go',
+    'internal/aws/catalog/docdb_bson.go',
+    'internal/aws/catalog/docdb_bson_test.go',
+    'internal/aws/catalog/docdb_documents.go',
+    'internal/aws/catalog/docdb_query.go',
+    'internal/aws/catalog/docdb_update.go',
+    'internal/aws/catalog/docdb_wire.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/ports.go',
+    'internal/aws/sts_ports.go',
+    'internal/server/docdb_wire_test.go',
+    'internal/server/local_ports.go',
+    'internal/server/local_ports_test.go',
+    'test/e2e/documentdb_wire.py',
     'internal/aws/catalog/aurora_snapshot.go',
     'internal/aws/catalog/docdb_lifecycle.go',
     'internal/aws/catalog/docdb_lifecycle_test.go',
@@ -14363,6 +14444,7 @@ REQUIRED_MUTANTS['IoTWirelessUplinkRouting'] = {
     'WriteAcrossRegions',
 }
 REQUIRED_SOURCE_SCOPES['IoTWirelessUplinkRouting'] = {
+    'internal/aws/catalog/iot_rules.go',
     'internal/aws/catalog/iotwireless.go',
     'internal/aws/catalog/iotwireless_test.go',
     'internal/aws/catalog/models/iotwireless.json',
@@ -15039,6 +15121,12 @@ REQUIRED_MUTANTS['IoTCertificateAttachments'] = {
     'DeleteCertificateAttachedToThing',
 }
 REQUIRED_SOURCE_SCOPES['IoTCertificateAttachments'] = {
+    'internal/aws/catalog/iot_rules.go',
+    'internal/aws/catalog/iot_rule_sql.go',
+    'internal/aws/catalog/iot_rules_test.go',
+    'internal/aws/catalog/iot_rule_sql_test.go',
+    'internal/aws/iot_rule_actions.go',
+    'test/e2e/iot_topic_rules.py',
     'internal/aws/catalog/iot_defender.go',
     'internal/aws/catalog/iot_defender_detect.go',
     'internal/aws/catalog/iot_data.go',
@@ -15176,6 +15264,10 @@ REQUIRED_MUTANTS['QBusinessDocumentIndex'] = {
 REQUIRED_SOURCE_SCOPES['QBusinessDocumentIndex'] = {
     'internal/aws/catalog/qbusiness_documents.go',
     'internal/aws/catalog/qbusiness_search.go',
+    'internal/aws/catalog/qbusiness_chat.go',
+    'internal/aws/catalog/qbusiness_chat_test.go',
+    'internal/aws/catalog/qbusiness_sources.go',
+    'internal/aws/catalog/qbusiness_sources_test.go',
     'internal/aws/catalog/qbusiness_test.go',
     'internal/aws/catalog/services_business.go',
     'internal/aws/catalog/services_business_test.go',
@@ -15184,6 +15276,7 @@ REQUIRED_SOURCE_SCOPES['QBusinessDocumentIndex'] = {
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/models/qbusiness.json',
     'test/e2e/catalog_fixtures/qbusiness.json',
+    'test/e2e/qbusiness_chat.py',
     'test/e2e/qbusiness_retrieval.py',
     'formal/QBusinessDocumentIndex.tla',
     'formal/QBusinessDocumentIndex.cfg',
@@ -15425,6 +15518,11 @@ REQUIRED_MUTANTS['MediaPackageOrigins'] = {
 REQUIRED_SOURCE_SCOPES['MediaPackageOrigins'] = {
     'internal/aws/catalog/mediapackage_endpoints.go',
     'internal/aws/catalog/mediapackage_endpoints_test.go',
+    'internal/aws/catalog/mediapackage_hls.go',
+    'internal/aws/catalog/mediapackage_ingest.go',
+    'internal/aws/catalog/mediapackage_delivery.go',
+    'internal/aws/catalog/mediapackage_hls_test.go',
+    'internal/server/mediapackage_hls_test.go',
     'internal/aws/catalog/services_media.go',
     'internal/aws/catalog/services_media_test.go',
     'internal/aws/catalog/models/mediapackage.json',
@@ -15435,6 +15533,7 @@ REQUIRED_SOURCE_SCOPES['MediaPackageOrigins'] = {
     'test/e2e/catalog_fixtures/mediapackage.json',
     'test/e2e/catalog_fixtures/mediapackage-vod.json',
     'test/e2e/mediapackage_origins.py',
+    'test/e2e/mediapackage_hls.py',
     'tools/console/src/mediapackage-origins.jsx',
     'tools/console/src/mediapackage-origins.mjs',
     'tools/console/test/mediapackage-origins.test.mjs',
@@ -16139,4 +16238,30 @@ REQUIRED_SOURCE_SCOPES['GCPServiceOperations'] = {
     'internal/gcp/mediacdn/mediacdn_test.go',
     'internal/gcp/mediacdn/store.go',
     'test/e2e/gcp_services_browser.py',
+}
+
+
+BASE_MODELS.add('CFNCustomResourceStack')
+BASE_INVARIANTS['CFNCustomResourceStack'] = {
+    'TypeOK', 'CreateRunsOnce', 'FailureEndsCreation', 'CompleteIsWhole',
+    'NativeOutlivesEffects', 'ReverseRemoval', 'DeleteFollowsCreate',
+    'AcceptedAnswerIsUsed',
+}
+REQUIRED_MUTANTS['CFNCustomResourceStack'] = {
+    'RerunCreateAfterStop', 'CompleteWithoutAll', 'SkipDeleteAfterFailedCreate',
+    'AcceptFailedDelete', 'DeleteInAnyOrder', 'DropAnswerAfterStop',
+    'DeleteAfterRefusedCreate', 'DeleteAfterUnstartedCreate',
+    'UnstartedCreateGoesOn',
+}
+REQUIRED_SOURCE_SCOPES['CFNCustomResourceStack'] = {
+    'internal/aws/cloudformation.go',
+    'internal/aws/cloudformation_custom.go',
+    'internal/aws/cloudformation_custom_run.go',
+    'internal/aws/cloudformation_custom_test.go',
+    'internal/aws/cloudformation_events.go',
+    'internal/aws/cloudformation_validate.go',
+    'internal/aws/cloudformation_conditions_link.go',
+    'internal/aws/s3_cloudformation.go',
+    'internal/aws/servicecatalog_stacks.go',
+    'internal/server/server.go',
 }

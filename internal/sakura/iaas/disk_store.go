@@ -138,6 +138,9 @@ func NewDiskStore(db *sql.DB, c Config) (*DiskStore, error) {
 	if _, e = s.check(ctx, tx); e != nil {
 		return nil, e
 	}
+	if _, e = tx.ExecContext(ctx, resourceSchema); e != nil {
+		return nil, e
+	}
 	if e = tx.Commit(); e != nil {
 		return nil, e
 	}
@@ -165,20 +168,20 @@ func (s *DiskStore) check(ctx context.Context, tx *sql.Tx) (int64, error) {
 	}
 	return next, nil
 }
-func (s *DiskStore) begin(ctx context.Context) (*sql.Tx, int64, error) {
+func (s *DiskStore) begin(ctx context.Context) (unit, error) {
 	if ctx == nil {
-		return nil, 0, ErrInvalid
+		return unit{}, ErrInvalid
 	}
 	tx, e := s.db.BeginTx(ctx, nil)
 	if e != nil {
-		return nil, 0, e
+		return unit{}, e
 	}
 	next, e := s.check(ctx, tx)
 	if e != nil {
 		tx.Rollback()
-		return nil, 0, e
+		return unit{}, e
 	}
-	return tx, next, nil
+	return unit{ctx, tx, next, s.config.Zone}, nil
 }
 
 const diskColumns = "id,generation,name,description,size_mb,plan_id,connection,created,modified"
@@ -225,88 +228,70 @@ func generationOK(d Disk, expected []string) error {
 	return nil
 }
 func (s *DiskStore) Create(ctx context.Context, in CreateDiskInput) (Disk, error) {
+	return transact(ctx, s, func(u unit) (Disk, error) { return s.create(u, in) })
+}
+func (s *DiskStore) create(u unit, in CreateDiskInput) (Disk, error) {
 	if !textOK(in.Name, 1, 64) || !textOK(in.Description, 0, 512) || in.SizeMB != 20480 || in.PlanID != 4 || in.Connection != "virtio" {
 		return Disk{}, ErrInvalid
 	}
-	tx, next, e := s.begin(ctx)
-	if e != nil {
-		return Disk{}, e
-	}
-	defer tx.Rollback()
 	var count int
-	if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM sakura_disks").Scan(&count); e != nil {
+	if e := u.tx.QueryRowContext(u.ctx, "SELECT count(*) FROM sakura_disks").Scan(&count); e != nil {
 		return Disk{}, e
 	}
 	if count >= 100 {
 		return Disk{}, ErrQuota
 	}
-	if next == math.MaxInt64 {
+	if u.next == math.MaxInt64 {
 		return Disk{}, ErrQuota
 	}
 	var b [16]byte
-	if _, e = rand.Read(b[:]); e != nil {
-		return Disk{}, e
-	}
+	_, _ = rand.Read(b[:])
 	now := time.Now().UTC()
-	d := Disk{next, hex.EncodeToString(b[:]), in.Name, in.Description, in.SizeMB, in.PlanID, in.Connection, now, now}
-	e = ack(tx.ExecContext(ctx, "INSERT INTO sakura_disks VALUES(?,?,?,?,?,?,?,?,?)", d.ID, d.Generation, d.Name, d.Description, d.SizeMB, d.PlanID, d.Connection, now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano)))
+	d := Disk{u.next, hex.EncodeToString(b[:]), in.Name, in.Description, in.SizeMB, in.PlanID, in.Connection, now, now}
+	e := ack(u.tx.ExecContext(u.ctx, "INSERT INTO sakura_disks VALUES(?,?,?,?,?,?,?,?,?)", d.ID, d.Generation, d.Name, d.Description, d.SizeMB, d.PlanID, d.Connection, now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano)))
 	if e != nil {
 		return Disk{}, e
 	}
-	if e = ack(tx.ExecContext(ctx, "UPDATE sakura_disk_scope SET next_id=? WHERE singleton=1 AND next_id=?", next+1, next)); e != nil {
+	if e = ack(u.tx.ExecContext(u.ctx, "UPDATE sakura_disk_scope SET next_id=? WHERE singleton=1 AND next_id=?", u.next+1, u.next)); e != nil {
 		return Disk{}, e
 	}
-	saved, e := readDisk(ctx, tx, next, next+1)
+	saved, e := readDisk(u.ctx, u.tx, u.next, u.next+1)
 	if e != nil {
 		return Disk{}, e
 	}
 	if saved != d {
 		return Disk{}, ErrCorrupt
 	}
-	if allocator, err := s.check(ctx, tx); err != nil {
+	if allocator, err := s.check(u.ctx, u.tx); err != nil {
 		return Disk{}, err
-	} else if allocator != next+1 {
+	} else if allocator != u.next+1 {
 		return Disk{}, ErrCorrupt
-	}
-	if e = tx.Commit(); e != nil {
-		return Disk{}, e
 	}
 	return d, nil
 }
 func (s *DiskStore) Get(ctx context.Context, id int64) (Disk, error) {
-	tx, next, e := s.begin(ctx)
-	if e != nil {
-		return Disk{}, e
-	}
-	defer tx.Rollback()
-	d, e := readDisk(ctx, tx, id, next)
-	if e != nil {
-		return Disk{}, e
-	}
-	if e = tx.Commit(); e != nil {
-		return Disk{}, e
-	}
-	return d, nil
+	return transact(ctx, s, func(u unit) (Disk, error) { return s.get(u, id) })
+}
+func (s *DiskStore) get(u unit, id int64) (Disk, error) {
+	return readDisk(u.ctx, u.tx, id, u.next)
 }
 func (s *DiskStore) ListFromCount(ctx context.Context, from int64, count int) (DiskPage, error) {
+	return transact(ctx, s, func(u unit) (DiskPage, error) { return s.list(u, from, count) })
+}
+func (s *DiskStore) list(u unit, from int64, count int) (DiskPage, error) {
 	if from < 0 || count < 1 || count > 100 {
 		return DiskPage{}, ErrInvalid
 	}
-	tx, next, e := s.begin(ctx)
-	if e != nil {
-		return DiskPage{}, e
-	}
-	defer tx.Rollback()
 	p := DiskPage{Disks: []Disk{}, From: from}
-	if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM sakura_disks").Scan(&p.Total); e != nil {
+	if e := u.tx.QueryRowContext(u.ctx, "SELECT count(*) FROM sakura_disks").Scan(&p.Total); e != nil {
 		return DiskPage{}, e
 	}
-	rows, e := tx.QueryContext(ctx, "SELECT "+diskColumns+" FROM sakura_disks ORDER BY id LIMIT ? OFFSET ?", count, from)
+	rows, e := u.tx.QueryContext(u.ctx, "SELECT "+diskColumns+" FROM sakura_disks ORDER BY id LIMIT ? OFFSET ?", count, from)
 	if e != nil {
 		return DiskPage{}, e
 	}
 	for rows.Next() {
-		d, err := scanDisk(rows, next)
+		d, err := scanDisk(rows, u.next)
 		if err != nil {
 			rows.Close()
 			return DiskPage{}, err
@@ -318,21 +303,16 @@ func (s *DiskStore) ListFromCount(ctx context.Context, from int64, count int) (D
 	if e != nil {
 		return DiskPage{}, e
 	}
-	if e = tx.Commit(); e != nil {
-		return DiskPage{}, e
-	}
 	return p, nil
 }
 func (s *DiskStore) UpdateNameDesc(ctx context.Context, id int64, patch DiskPatch, expected ...string) (Disk, error) {
+	return transact(ctx, s, func(u unit) (Disk, error) { return s.update(u, id, patch, labels{}, expected...) })
+}
+func (s *DiskStore) update(u unit, id int64, patch DiskPatch, l labels, expected ...string) (Disk, error) {
 	if (patch.Name != nil && !textOK(*patch.Name, 1, 64)) || (patch.Description != nil && !textOK(*patch.Description, 0, 512)) {
 		return Disk{}, ErrInvalid
 	}
-	tx, next, e := s.begin(ctx)
-	if e != nil {
-		return Disk{}, e
-	}
-	defer tx.Rollback()
-	d, e := readDisk(ctx, tx, id, next)
+	d, e := readDisk(u.ctx, u.tx, id, u.next)
 	if e != nil {
 		return Disk{}, e
 	}
@@ -346,16 +326,20 @@ func (s *DiskStore) UpdateNameDesc(ctx context.Context, id int64, patch DiskPatc
 	if patch.Description != nil {
 		d.Description = *patch.Description
 	}
-	if d != old {
+	relabeled, e := u.label(onDisk, id, l)
+	if e != nil {
+		return Disk{}, e
+	}
+	if d != old || relabeled {
 		d.Modified = time.Now().UTC()
 		if d.Modified.Before(old.Modified) {
 			d.Modified = old.Modified
 		}
-		e = ack(tx.ExecContext(ctx, "UPDATE sakura_disks SET name=?,description=?,modified=? WHERE id=? AND generation=?", d.Name, d.Description, d.Modified.Format(time.RFC3339Nano), id, d.Generation))
+		e = ack(u.tx.ExecContext(u.ctx, "UPDATE sakura_disks SET name=?,description=?,modified=? WHERE id=? AND generation=?", d.Name, d.Description, d.Modified.Format(time.RFC3339Nano), id, d.Generation))
 		if e != nil {
 			return Disk{}, e
 		}
-		saved, err := readDisk(ctx, tx, id, next)
+		saved, err := readDisk(u.ctx, u.tx, id, u.next)
 		if err != nil {
 			return Disk{}, err
 		}
@@ -363,32 +347,31 @@ func (s *DiskStore) UpdateNameDesc(ctx context.Context, id int64, patch DiskPatc
 			return Disk{}, ErrCorrupt
 		}
 	}
-	if e = tx.Commit(); e != nil {
-		return Disk{}, e
-	}
 	return d, nil
 }
 func (s *DiskStore) Delete(ctx context.Context, id int64, expected ...string) error {
-	tx, next, e := s.begin(ctx)
-	if e != nil {
-		return e
-	}
-	defer tx.Rollback()
-	d, e := readDisk(ctx, tx, id, next)
+	_, e := transact(ctx, s, func(u unit) (any, error) { return nil, s.remove(u, id, expected...) })
+	return e
+}
+func (s *DiskStore) remove(u unit, id int64, expected ...string) error {
+	d, e := readDisk(u.ctx, u.tx, id, u.next)
 	if e != nil {
 		return e
 	}
 	if e = generationOK(d, expected); e != nil {
 		return e
 	}
-	if e = ack(tx.ExecContext(ctx, "DELETE FROM sakura_disks WHERE id=? AND generation=?", id, d.Generation)); e != nil {
+	if e = u.unlabel(onDisk, id); e != nil {
 		return e
 	}
-	if _, e = readDisk(ctx, tx, id, next); !errors.Is(e, ErrNotFound) {
+	if e = ack(u.exec(conflict("Disk %d is connected to a server", id), nil, "DELETE FROM sakura_disks WHERE id=? AND generation=?", id, d.Generation)); e != nil {
+		return e
+	}
+	if _, e = readDisk(u.ctx, u.tx, id, u.next); !errors.Is(e, ErrNotFound) {
 		if e != nil {
 			return e
 		}
 		return ErrCorrupt
 	}
-	return tx.Commit()
+	return nil
 }

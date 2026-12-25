@@ -10,6 +10,28 @@ import tempfile
 from sakura_cli import BASE, CLI, create, frame
 
 
+def network(binary, client, owned, directory):
+    """Switches, interfaces and the resources beside them, across a restart of the process."""
+    for phase in ('create', 'restarted'):
+        cli = CLI(binary, directory, 'sdk-network')
+        owned.append(cli)
+        participant = cli.call('POST', '/_simulator/v1/access', {'Principal': 'learner'})['AccessToken']
+        other = cli.call('POST', '/_simulator/v1/access', {'Principal': 'other'})['AccessToken']
+        before = frame(cli.db)
+        switches = BASE.removesuffix('disk') + 'switch'
+        cli.call('GET', switches, status=403, token=other, principal='other')
+        cli.call('POST', switches, {'Switch': {'Name': 'x'}}, status=403, token=other, principal='other')
+        cli.call('POST', switches, {'Switch': {'Name': 'x'}}, status=401, token='')
+        assert frame(cli.db) == before, 'a refused caller changed the saved state'
+        completed = subprocess.run(
+            [client], input=json.dumps({'Origin': cli.origin, 'Token': participant, 'Network': phase}),
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=45,
+            env={'PATH': '/usr/bin:/bin', 'CI': '1'})
+        assert completed.returncode == 0, 'SDK network client failed; output redacted'
+        assert completed.stdout == f'Sakura SDK: network {phase} passed\n'
+        cli.close()
+
+
 def run(binary, client, report, server_metadata=False):
     owned = []
     with tempfile.TemporaryDirectory(prefix='sakura-sdk-') as directory:
@@ -49,6 +71,9 @@ def run(binary, client, report, server_metadata=False):
                 assert disks[0]['Name'] == 'sentinel'
                 cli.call('DELETE', BASE + '/1')
                 assert cli.call('GET', BASE)['Disks'] == []
+            peers = [frame(cli.db) for cli in (a, b)]
+            network(binary, client, owned, root / 'network')
+            assert peers == [frame(cli.db) for cli in (a, b)], 'another team changed'
         finally:
             cleanup_failures = 0
             for cli in reversed(owned):
@@ -69,9 +94,11 @@ def run(binary, client, report, server_metadata=False):
         'sdkCallsPerProcess': 9,
         'processes': 2,
         'checks': ['real SDK serializer and decoder', 'five Disk operations',
-                   'JSON pagination', 'neutral Icon', '501 and 404 SDK errors',
+                   'JSON pagination', 'neutral Icon', '400 and 404 SDK errors',
                    'description clear', 'participant credentials',
-                   'peer SQLite preservation', 'native cleanup'],
+                   'peer SQLite preservation', 'native cleanup',
+                   'switch, interface, packet filter, bridge, note, icon, SSH key and disk connection',
+                   'network state after a restart'],
         'unverified': ['stock SDK authentication/endpoint/retry/waiter behavior',
                        'real cloud equivalence', 'VM or block I/O'],
     }

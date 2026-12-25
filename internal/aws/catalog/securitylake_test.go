@@ -424,6 +424,7 @@ func (a *slAuthorizer) authorize(_ context.Context, _, action, resource string) 
 
 func TestSecurityLakeAuthorizationFollowsTheServiceReference(t *testing.T) {
 	h := slHarness(t)
+	h.faults = nil // The test counts what its doubles are asked.
 	h.slLake(slEast)
 	expect(t, h.slAwsSource("ROUTE53", "", slEast), 200, "")
 	sub := h.slSubscriber("reader", slAws("ROUTE53"))

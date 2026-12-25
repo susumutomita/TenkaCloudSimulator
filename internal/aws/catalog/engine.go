@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/inference"
 )
 
 // Authorizer evaluates the caller's local identity policy for one IAM action.
@@ -122,6 +124,9 @@ type Config struct {
 	// stream. Without messages it only checks that the group exists. A refusal is
 	// an *EventDeliveryFailure. nil means that CloudWatch Logs is not served here.
 	FirewallLog func(ctx context.Context, tx *sql.Tx, region, group, stream string, messages []string) error
+	// IoTRules lets the actions of AWS IoT rules use the native targets. nil
+	// runs no rule.
+	IoTRules *IoTRuleTargets
 	// Pipes connects EventBridge Pipes to the native queues, topics, functions
 	// and roles. nil refuses every pipe.
 	Pipes              *PipesServices
@@ -174,7 +179,10 @@ type Config struct {
 	// RecordCodeCommitRef records a real branch change before the Git commit.
 	RecordCodeCommitRef func(context.Context, *sql.Tx, CodeCommitRefChange) error
 	// BedrockModelIDs reads the immutable, operator-owned mapping keys. It performs no inference.
-	BedrockModelIDs  func() []string
+	BedrockModelIDs func() []string
+	// QBusinessModel generates text with the local model that the operator mapped
+	// to QBusinessModelID. nil refuses Amazon Q Business conversations.
+	QBusinessModel   func(context.Context, http.ResponseWriter, inference.Request) (inference.Result, error)
 	Regions          []string
 	Account          string
 	DefaultPrincipal string
@@ -188,6 +196,11 @@ type Config struct {
 	// PublicCNAME returns the target of the CNAME record that the public hosted
 	// zones of the simulator hold for a name, or "" when they hold none.
 	PublicCNAME func(ctx context.Context, tx *sql.Tx, name string) (string, error)
+	// StorageGatewayFiles is the trusted local IAM and S3 bridge of NFS file
+	// shares. Without it no share opens a port.
+	StorageGatewayFiles *StorageGatewayFiles
+	// Ports is the trusted composition of the TCP ports on 127.0.0.1; nil opens none.
+	Ports *LocalPorts
 	// AuroraSecret reads a Secrets Manager secret for the RDS Data API.
 	AuroraSecret AuroraSecret
 	// KMSKey resolves a customer managed key by key ID or key ARN in the native
@@ -262,6 +275,9 @@ type Config struct {
 	// SageMakerS3 is the same access for training jobs and endpoints of Amazon
 	// SageMaker AI with their execution role. nil refuses both.
 	SageMakerS3 func(context.Context, *sql.Tx, ComprehendS3Request) ([]ComprehendS3Object, error)
+	// QBusinessS3 is the same access for the documents and data sources of
+	// Amazon Q Business. nil refuses both.
+	QBusinessS3 func(context.Context, *sql.Tx, ComprehendS3Request) ([]ComprehendS3Object, error)
 	// DMS is the trusted native IAM and S3 composition that runs a Database
 	// Migration Service full load between two local S3 endpoints.
 	DMS *DMSBridge
@@ -280,6 +296,10 @@ type Config struct {
 	// SecurityLake is the trusted local S3, IAM and SQS composition that
 	// Amazon Security Lake keeps records and subscriber access in.
 	SecurityLake *SecurityLakeResources
+	// TransferObjects opens the local S3 objects of a Transfer Family user
+	// inside the caller's transaction. A refusal is a *TransferRefusal. Without
+	// it no SFTP server opens a port.
+	TransferObjects func(ctx context.Context, tx *sql.Tx, user TransferUser) (TransferObjects, error)
 	// GrafanaRole returns what the IAM role of an Amazon Managed Grafana
 	// workspace allows, inside the caller's transaction. nil draws no panel.
 	GrafanaRole func(ctx context.Context, tx *sql.Tx, roleARN string) (func(action, resource string) bool, error)
@@ -399,6 +419,8 @@ type Engine struct {
 	cloudTrailMu     sync.Mutex
 	cloudTrailStored map[string]int
 	mqtt             iotBroker
+	docdb            docdbShared
+	mediaPackage     mpIngesting
 	// ampRuling has the one place for a request that evaluates Prometheus rule
 	// groups.
 	ampRuling chan struct{}
@@ -435,6 +457,9 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 	}
 	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}, omicsJobs: make(chan struct{}, omicsJobsAtOnce), ecsWake: make(chan struct{}, 1), rekDecoding: make(chan struct{}, 1), ampRuling: make(chan struct{}, 1), largeBodies: make(chan struct{}, largeBodiesAtOnce), appRunnerRequests: make(chan struct{}, appRunnerRequestsAtOnce)}
+	if _, err := db.Exec(portSchema + ";" + redisSchema + ";" + docdbSchema); err != nil {
+		return nil, err
+	}
 	seen := map[string]bool{}
 	for _, spec := range services {
 		if spec != nil && spec.Model == "cloudtrail" {
@@ -450,6 +475,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec != nil && spec.Model == mtModel {
 			if _, err := db.Exec(mtSessionSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec != nil && spec.Model == mpModel {
+			if _, err := db.Exec(mpStreamSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -595,6 +625,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "keyspaces" {
+			if _, err := db.Exec(keyspacesRowSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "grafana" {
 			if _, err := db.Exec(grafanaSchema); err != nil {
 				return nil, err
@@ -711,6 +746,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "transfer" {
+			if _, err := db.Exec(transferSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec.Model == "apprunner" {
 			if _, err := db.Exec(appRunnerSchema); err != nil {
 				return nil, err
@@ -794,6 +834,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 				return nil, err
 			}
 		}
+		if spec.Model == "iot" || spec.Model == "iot-data" || spec.Model == iwModel {
+			if _, err := db.Exec(iotRulesSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec != nil && spec.Model == "iot-data" {
 			if _, err := db.Exec(iotRetainedSchema); err != nil {
 				return nil, err
@@ -805,7 +850,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec.Model == "qbusiness" {
-			if _, err := db.Exec(qbSchema); err != nil {
+			if err := qbPrepare(db); err != nil {
 				return nil, err
 			}
 		}
@@ -1329,7 +1374,7 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if res.Supplied != nil && res.IDMember == "" {
 			return nil, fmt.Errorf("catalog %s resource %s is supplied without an identifier member", spec.Model, res.Kind)
 		}
-		if _, err := newID(res.ID, "name"); err != nil {
+		if _, _, _, err := idGenerator(res.ID); err != nil {
 			return nil, fmt.Errorf("catalog %s resource %s: %w", spec.Model, res.Kind, err)
 		}
 		if err := bindStorage(model, res); err != nil {
@@ -1401,6 +1446,9 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		}
 		if err := bindToken(spec, op, input); err != nil {
 			return nil, fmt.Errorf("catalog %s operation %s: %w", spec.Model, op.Name, err)
+		}
+		if len(op.Replaces) > 0 && (op.Kind != Update || op.Handle != nil) || slices.ContainsFunc(op.Replaces, func(member string) bool { return !slices.Contains(op.Fields, member) }) {
+			return nil, fmt.Errorf("catalog %s operation %s replaces members that the catalog does not update", spec.Model, op.Name)
 		}
 		if op.BodyLimit != 0 {
 			payload := ""
@@ -1529,7 +1577,7 @@ func (e *Engine) Owns(r *http.Request) bool {
 	_, owned := e.bySigning[service]
 	// EC2 is native: its handler checks a request first and hands over the
 	// operations that the catalog implements.
-	if query := e.byQuery[service]; owned || query != nil && !query.model.EC2 || e.healthLakeFHIR(r) != nil || aossEndpoint(r) || e.dfUploadBinding(r) != nil || e.appRunnerTraffic(r) != nil || e.mqttBinding(r) != nil {
+	if query := e.byQuery[service]; owned || query != nil && !query.model.EC2 || e.healthLakeFHIR(r) != nil || aossEndpoint(r) || e.dfUploadBinding(r) != nil || e.mpStreamBinding(r) != nil || e.appRunnerTraffic(r) != nil || e.mqttBinding(r) != nil {
 		return true
 	}
 	b, _ := e.question(r)
@@ -1565,7 +1613,7 @@ func credentialService(r *http.Request) string {
 
 // ServeHTTP decodes, authorizes, executes and encodes one catalog request.
 func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveOpenSearchCollection(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) || e.serveAppSyncQuery(w, r) || e.serveAppRunnerRequest(w, r) || e.serveEFSFiles(w, r) || e.serveGrafanaPanel(w, r) || e.serveHealthLake(w, r) || e.serveRTBTraffic(w, r) || e.serveDeviceFarmUpload(w, r) || e.serveMQTT(w, r) {
+	if e.serveKinesisVideoMedia(w, r) || e.serveCloudSearchDomain(w, r) || e.serveOpenSearchDomain(w, r) || e.serveOpenSearchCollection(w, r) || e.serveManagedPrometheus(w, r) || e.serveLatticeTraffic(w, r) || e.serveQuestion(w, r) || e.serveMediaTailorPlayback(w, r) || e.serveAppSyncQuery(w, r) || e.serveAppRunnerRequest(w, r) || e.serveEFSFiles(w, r) || e.serveGrafanaPanel(w, r) || e.serveHealthLake(w, r) || e.serveRTBTraffic(w, r) || e.serveDeviceFarmUpload(w, r) || e.serveMediaPackageStream(w, r) || e.serveMQTT(w, r) {
 		return
 	}
 	if b := e.queryBinding(r); b != nil {
@@ -1819,8 +1867,17 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 			if b.spec.Model == chimeMessagingModel && !chimeMessagingRegions[region] {
 				return "", invalid("Amazon Chime SDK messaging has no endpoint in %s.", region)
 			}
+			if b.spec.Model == wickrModel && !wickrRegions[region] {
+				return "", invalid("AWS Wickr has no endpoint in %s.", region)
+			}
 			if b.spec.Model == medicalModel && !medicalRegions[region] {
 				return "", invalid("Amazon Comprehend Medical has no endpoint in %s.", region)
+			}
+			if b.spec.Model == connectHealthModel && !connectHealthRegions[region] {
+				return "", invalid("Amazon Connect Health has no endpoint in %s.", region)
+			}
+			if b.spec.Model == eiModel && eiRegions[region] == 0 {
+				return "", invalid("AWS Elemental Inference has no endpoint in %s.", region)
 			}
 			if b.spec.Model == miModel && !miRegions[region] {
 				return "", invalid("AWS HealthImaging has no endpoint in %s.", region)
@@ -2010,7 +2067,7 @@ var errorFamilies = map[string][]string{
 	"tags":          {"TooManyTagsException", "TagsLimitExceededException", "TagLimitExceededException", "TooManyTags", "TagLimit", "TagsLimit", "LimitExceededException"},
 	"mismatch":      {"IdempotentParameterMismatchException", "IdempotentParameterMismatch", "IncompatibleParameterError", "Idempotency"},
 	"stale":         {"InvalidTokenException", "VersionMismatchException", "ConcurrentModificationException", "InvalidRevisionException", "PreconditionFailed", "VersionConflict"},
-	"denied":        {"AccessDeniedException"},
+	"denied":        {"AccessDeniedException", "ForbiddenError"},
 	"internal":      {"InternalServerException", "InternalFailure", "InternalServiceError", "InternalServerError", "ServiceException", "ServerException"},
 	"serialization": {"SerializationException"},
 	"token":         {"InvalidNextTokenException", "InvalidNextToken", "InvalidToken", "InvalidPaginationToken", "InvalidPaginationTokenException", "ValidationException", "InvalidParameterException", "InvalidParameterValueException", "InvalidInputException", "InvalidRequestException", "BadRequestException"},
@@ -2079,6 +2136,11 @@ func (b *binding) errorCode(opName, kind string) (string, int) {
 	}
 	if b.model.Metadata.Protocol == "query" {
 		return queryDefaults[kind][0].(string), queryDefaults[kind][1].(int)
+	}
+	// The tag operations of Connect Health list no error, and its model has no
+	// LimitExceededException.
+	if kind == "tags" && b.spec.Model == connectHealthModel {
+		kind = "validation"
 	}
 	code := familyDefaults[kind][0].(string)
 	return code, b.status(code, kind)
@@ -2192,7 +2254,7 @@ func bindStorage(model *Model, res *Resource) error {
 		if generator == "" {
 			generator = "uuid"
 		}
-		if _, err := newID(generator, ""); err != nil || generator == "name" {
+		if _, _, _, err := idGenerator(generator); err != nil || generator == "name" {
 			return fmt.Errorf("token generator %q is not an identifier generator", res.TokenID)
 		}
 	}

@@ -116,7 +116,7 @@ func (q *request) guardDutyPending(tx querier, detector row) ([]gdFinding, error
 	}
 	watched, _ := json.Marshal(append(slices.Collect(maps.Keys(guardDutyRules)), guardDutyEnabled, guardDutyDisabled))
 	rows, err := tx.Query(`SELECT e.event_id, e.event_s, e.source||'/'||e.name, e.record FROM aws_cloudtrail_events e
-		WHERE e.region=? AND e.event_s>=? AND e.source||'/'||e.name IN (SELECT value FROM json_each(?))
+		WHERE e.region=? AND e.synthetic=0 AND e.event_s>=? AND e.source||'/'||e.name IN (SELECT value FROM json_each(?))
 		AND json_extract(e.record,'$.errorCode') IS NULL
 		AND NOT EXISTS (SELECT 1 FROM aws_guardduty_finding_events f WHERE f.event_id=e.event_id) ORDER BY e.seq`,
 		q.region, max(enabled.Unix(), q.guardDutyCutoff()/1000+1), string(watched))

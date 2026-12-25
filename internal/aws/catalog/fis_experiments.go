@@ -578,10 +578,7 @@ func fisStartExperiment(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, err := newID("alnum:14:EXP", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("alnum:14:EXP", "")
 	arn := q.fisExperimentARN(id)
 	if known != "" {
 		arn = known

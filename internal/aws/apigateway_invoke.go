@@ -3,6 +3,7 @@ package aws
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
@@ -24,11 +25,12 @@ type wafProxyEvent struct {
 	RequestContext  wafProxyContext `json:"requestContext"`
 }
 
-// invokeREST is private and not an HTTP entrypoint. The host must independently
+// runREST is private and not an HTTP entrypoint. The host must independently
 // authenticate its local client before selecting trusted regional routing state.
 // Function code, service permission and execution-role trust are captured in one
 // SQLite read transaction so deletion/recreation cannot borrow a previous grant.
-func (g *Gateway) invokeREST(ctx context.Context, region string, route RESTRoute, path, method string, event []byte) (apirouting.ProxyResponse, error) {
+func (g *Gateway) runREST(ctx context.Context, target restTarget, route RESTRoute, method string, event []byte) (apirouting.ProxyResponse, error) {
+	region, path := target.region, target.path
 	fail := func() (apirouting.ProxyResponse, error) {
 		return apirouting.ProxyResponse{}, apiFailure("BadGatewayException", "The local Lambda proxy integration failed.")
 	}
@@ -88,7 +90,14 @@ func (g *Gateway) invokeREST(ctx context.Context, region string, route RESTRoute
 	if err != nil {
 		return fail()
 	}
-	result, err := runner.Run(deadline, pythonruntime.Invocation{Exchange: g.lambdaExchange(function, region), Modules: lambdaSDKFiles(), Code: function.Code, Handler: function.Handler, Event: event, Environment: function.Environment, Context: map[string]string{"function_name": function.Name, "function_version": "$LATEST", "invoked_function_arn": lambdaARN(region, name)}, Timeout: time.Duration(function.Timeout) * time.Second})
+	run := g.savedInvocation(function, event, time.Duration(function.Timeout)*time.Second)
+	if target.guest {
+		run.Exchange, run.Nested, run.Answer = g.lambdaHTTP(false, g.lambdaSDKExchange(function, region)), true, target.answer
+	}
+	result, err := runner.Run(deadline, run)
+	if errors.Is(err, pythonruntime.ErrAnswer) {
+		return apirouting.ProxyResponse{}, err
+	}
 	if err != nil || result.FunctionError {
 		return fail()
 	}

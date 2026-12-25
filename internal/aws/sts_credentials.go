@@ -5,7 +5,9 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -112,12 +114,10 @@ func SDKIdentityFromContext(ctx context.Context) (SDKIdentity, bool) {
 	return i, ok && i.Principal != ""
 }
 
-func randomCredential(bytes int) (string, error) {
+func randomCredential(bytes int) string {
 	b := make([]byte, bytes)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(b), nil
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }
 
 func (a *STSAuthority) Issue(input STSSessionRequest) (STSCredentials, error) {
@@ -134,18 +134,9 @@ func (a *STSAuthority) IssueContext(ctx context.Context, input STSSessionRequest
 	if err := input.Validate(ctx); err != nil {
 		return STSCredentials{}, err
 	}
-	key, err := randomCredential(16)
-	if err != nil {
-		return STSCredentials{}, err
-	}
-	secret, err := randomCredential(32)
-	if err != nil {
-		return STSCredentials{}, err
-	}
-	token, err := randomCredential(32)
-	if err != nil {
-		return STSCredentials{}, err
-	}
+	key := randomCredential(16)
+	secret := randomCredential(32)
+	token := randomCredential(32)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := a.now()
@@ -175,7 +166,7 @@ func (a *STSAuthority) lookup(key, token string) (sdkSession, time.Time, error) 
 	now := a.now()
 	if key == "TCSIMOPERATOR" {
 		if token != "" {
-			return sdkSession{}, now, fmt.Errorf("operator credentials cannot carry a session token")
+			return sdkSession{}, now, fmt.Errorf("%w: operator credentials cannot carry a session token", errLocalKey)
 		}
 		// A synthetic operator account is deliberately distinct from the fixed local
 		// resource account, matching the host's cross-account deployment boundary.
@@ -184,10 +175,10 @@ func (a *STSAuthority) lookup(key, token string) (sdkSession, time.Time, error) 
 	session, ok := a.sessions[key]
 	if !ok || !now.Before(session.credentials.Expiration) {
 		delete(a.sessions, key)
-		return sdkSession{}, now, fmt.Errorf("invalid or expired local AWS credentials")
+		return sdkSession{}, now, errLocalKey
 	}
 	if subtle.ConstantTimeCompare([]byte(token), []byte(session.credentials.SessionToken)) != 1 {
-		return sdkSession{}, now, fmt.Errorf("invalid local session token")
+		return sdkSession{}, now, fmt.Errorf("%w: invalid local session token", errLocalKey)
 	}
 	return session, now, nil
 }
@@ -208,19 +199,29 @@ func (a *STSAuthority) AuthenticateMQTT(r *http.Request) (*http.Request, SDKIden
 	if err := verifyMQTTSignature(r, signature, query, session.credentials.SecretAccessKey, now); err != nil {
 		return nil, SDKIdentity{}, err
 	}
-	live := func(ctx context.Context) (context.Context, error) { return ctx, nil }
-	if signature.key != "TCSIMOPERATOR" {
-		caller := ssmSessionCaller{authority: a, key: signature.key, identity: session.identity}
-		live = func(ctx context.Context) (context.Context, error) {
+	ctx, err := a.live(r.Context(), signature.key, session.identity)
+	if err != nil {
+		return nil, SDKIdentity{}, err
+	}
+	return r.Clone(ctx), session.identity, nil
+}
+
+// live returns the context of a connection that a verified key opened. It
+// carries the check that repeats expiry, role generation and policy.
+func (a *STSAuthority) live(ctx context.Context, key string, identity SDKIdentity) (context.Context, error) {
+	check := func(ctx context.Context) (context.Context, error) { return ctx, nil }
+	if key != "TCSIMOPERATOR" {
+		caller := ssmSessionCaller{authority: a, key: key, identity: identity}
+		check = func(ctx context.Context) (context.Context, error) {
 			policy, err := caller.snapshot(ctx)
 			return context.WithValue(ctx, sdkPolicyContextKey{}, policy), err
 		}
 	}
-	ctx, err := live(context.WithValue(r.Context(), sdkIdentityContextKey{}, session.identity))
+	ctx, err := check(context.WithValue(ctx, sdkIdentityContextKey{}, identity))
 	if err != nil {
-		return nil, SDKIdentity{}, err
+		return nil, err
 	}
-	return r.Clone(provider.WithLiveCredential(ctx, live)), session.identity, nil
+	return provider.WithLiveCredential(ctx, check), nil
 }
 
 // Authenticate verifies a header-signed native request, then binds its immutable
@@ -247,13 +248,13 @@ func (a *STSAuthority) AuthenticateRouted(r *http.Request, routes *ServiceRoutes
 	}
 	if validate != nil {
 		if err := validate(r.Context()); err != nil {
-			return nil, SDKIdentity{}, fmt.Errorf("local role session is no longer valid")
+			return nil, SDKIdentity{}, roleSessionError(err)
 		}
 	}
 	ctx := context.WithValue(r.Context(), stsAuthorityContextKey{}, a)
 	if routes.enabled(signature.service) {
 		if routes.delegated(signature.service) && signature.key != "TCSIMOPERATOR" {
-			return nil, SDKIdentity{}, fmt.Errorf("local roles cannot be delegated")
+			return nil, SDKIdentity{}, errRoleDelegated
 		}
 		ctx = context.WithValue(ctx, routedSignatureKey{}, signature)
 	}
@@ -262,7 +263,7 @@ func (a *STSAuthority) AuthenticateRouted(r *http.Request, routes *ServiceRoutes
 	if snapshot != nil {
 		policy, err := snapshot(r.Context())
 		if err != nil {
-			return nil, SDKIdentity{}, fmt.Errorf("local role session is no longer valid")
+			return nil, SDKIdentity{}, roleSessionError(err)
 		}
 		ctx = context.WithValue(ctx, sdkPolicyContextKey{}, policy)
 	}
@@ -270,14 +271,25 @@ func (a *STSAuthority) AuthenticateRouted(r *http.Request, routes *ServiceRoutes
 	finished := a.now()
 	stamp, _ := time.Parse("20060102T150405Z", r.Header.Get("X-Amz-Date"))
 	if stamp.Before(finished.Add(-5*time.Minute)) || stamp.After(finished.Add(5*time.Minute)) {
-		return nil, SDKIdentity{}, fmt.Errorf("local signature expired during authentication")
+		return nil, SDKIdentity{}, fmt.Errorf("%w: local signature expired during authentication", errStaleSigned)
 	}
 	if !identity.Expires.IsZero() && !finished.Before(identity.Expires) {
-		return nil, SDKIdentity{}, fmt.Errorf("local session expired")
+		return nil, SDKIdentity{}, fmt.Errorf("%w: local session expired", errLocalKey)
 	}
 	clone := r.Clone(ctx)
 	clone.Header.Del("X-Amz-Security-Token")
 	return clone, identity, nil
+}
+
+// roleSessionError keeps a role that was deleted or replaced, which ends its
+// sessions, apart from stored state that could not be read. That cause goes to
+// the log here and into no answer.
+func roleSessionError(err error) error {
+	if refused := (ssmFailure{}); errors.As(err, &refused) || errors.Is(err, errRoleReplaced) {
+		return fmt.Errorf("%w: local role session is no longer valid", errLocalKey)
+	}
+	slog.Error("the role of a local session could not be read", "error", err)
+	return errSessionState
 }
 
 // ConsoleBinding retains only an internal session reference, never an operator

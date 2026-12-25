@@ -37,9 +37,7 @@ func (e *Engine) openKinesisRecords() error {
 		return err
 	}
 	key := make([]byte, 32)
-	if _, err = rand.Read(key); err != nil {
-		return err
-	}
+	_, _ = rand.Read(key)
 	if _, err = tx.Exec("INSERT OR IGNORE INTO aws_kinesis_authority VALUES(1,?)", key); err != nil {
 		return err
 	}

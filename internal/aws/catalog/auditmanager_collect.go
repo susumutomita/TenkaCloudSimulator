@@ -66,7 +66,7 @@ func (q *request) amCollect() error {
 		}
 		rows, err := tx.QueryContext(q.ctx, `SELECT t.seq, t.event_s, length(CAST(t.record AS BLOB)), t.source, t.name
 			FROM aws_auditmanager_collection c JOIN aws_cloudtrail_events t ON t.region=c.region AND t.seq>c.seq
-			WHERE c.region=? AND t.read_only='false' ORDER BY t.seq`, q.region)
+			WHERE c.region=? AND t.read_only='false' AND t.synthetic=0 ORDER BY t.seq`, q.region)
 		if err != nil {
 			return err
 		}
@@ -101,10 +101,7 @@ func (q *request) amCollect() error {
 					if err != nil {
 						return err
 					}
-					id, err := newID("uuid", "")
-					if err != nil {
-						return err
-					}
+					id := newID("uuid", "")
 					if _, err := tx.ExecContext(q.ctx, `INSERT INTO aws_auditmanager_evidence(id, folder, time_ms, kind, value, selected, event)
 						SELECT ?, ?, event_s*1000, 'text', record, 0, event_id FROM aws_cloudtrail_events WHERE seq=?
 						ON CONFLICT(folder, event) DO NOTHING`, id, folder, event.seq); err != nil {
@@ -172,16 +169,13 @@ func (e *Engine) amKeyword(source, name string) string {
 // amFolder returns the evidence folder of a control for one UTC day and
 // creates it with the first evidence. Audit Manager itself has no author name.
 func (q *request) amFolder(tx *sql.Tx, t amTarget, at time.Time, author string) (string, error) {
-	id, err := newID("uuid", "")
-	if err != nil {
-		return "", err
-	}
+	id := newID("uuid", "")
 	day := at.Format("2006-01-02")
 	if _, err := tx.ExecContext(q.ctx, `INSERT INTO aws_auditmanager_folders(id, assessment, control_set, control, control_name, day, created_ms, author)
 		VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(assessment, control_set, control, day) DO NOTHING`, id, t.assessment, t.set, t.control, t.name, day, at.UnixMilli(), author); err != nil {
 		return "", err
 	}
-	err = tx.QueryRowContext(q.ctx, "SELECT id FROM aws_auditmanager_folders WHERE assessment=? AND control_set=? AND control=? AND day=?", t.assessment, t.set, t.control, day).Scan(&id)
+	err := tx.QueryRowContext(q.ctx, "SELECT id FROM aws_auditmanager_folders WHERE assessment=? AND control_set=? AND control=? AND day=?", t.assessment, t.set, t.control, day).Scan(&id)
 	return id, err
 }
 

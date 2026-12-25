@@ -264,10 +264,7 @@ func dsCreateTask(q *request) (map[string]any, error) {
 	if err := dsDuplicateKeys(t.tags); err != nil {
 		return nil, err
 	}
-	id, err := newID("hex:17:task-", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("hex:17:task-", "")
 	t.arn = q.dsARN("task/" + id)
 	var dependent [][2]string
 	if len(t.tags) > 0 {
@@ -540,10 +537,7 @@ func dsStartExecution(q *request) (map[string]any, error) {
 	if err := dsDuplicateKeys(tags); err != nil {
 		return nil, err
 	}
-	id, err := newID("hex:17:exec-", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("hex:17:exec-", "")
 	arn := taskARN + "/execution/" + id
 	var dependent [][2]string
 	if len(tags) > 0 {
@@ -552,7 +546,7 @@ func dsStartExecution(q *request) (map[string]any, error) {
 	if err := q.dsAuthorize([]string{taskARN}, dependent...); err != nil {
 		return nil, err
 	}
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		if err := q.dsRun(tx); err != nil {
 			return err
 		}

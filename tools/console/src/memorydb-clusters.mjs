@@ -1,6 +1,6 @@
 // Pure helpers for the Amazon MemoryDB clusters and ACLs panel. The panel
 // sends the same JSON 1.1 operations an SDK sends and shows what they return.
-// The simulator keeps control-plane records only: no node or endpoint exists.
+// A cluster has an endpoint while its local port is open.
 
 export const memDBPanelOperations = ['DescribeClusters', 'DescribeACLs', 'DeleteCluster'];
 
@@ -55,6 +55,7 @@ export function memDBClusterRows(clusters) {
     name: String(c?.Name || ''), status: String(c?.Status || ''),
     engine: [c?.Engine, c?.EngineVersion].filter(Boolean).join(' '), nodeType: String(c?.NodeType || ''),
     shards: Number.isInteger(c?.NumberOfShards) ? c.NumberOfShards : '', acl: String(c?.ACLName || ''), tls: c?.TLSEnabled === true,
+    endpoint: c?.ClusterEndpoint ? c.ClusterEndpoint.Address + ':' + c.ClusterEndpoint.Port : '',
   }));
 }
 

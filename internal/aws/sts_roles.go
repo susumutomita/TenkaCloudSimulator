@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	"io"
@@ -206,12 +207,13 @@ func stsUniqueJSON(data []byte) bool {
 	return err == io.EOF
 }
 
+var errRoleReplaced = errors.New("role session generation is unavailable")
+
 // stsSessionPolicy binds current authorization to the issued role generation.
 // Each successful branch obtains generation and policy with one SQL statement,
 // so a concurrent delete/recreate cannot mix old identity with replacement policy.
 func (g *Gateway) stsSessionPolicy(ctx context.Context, expected IAMRole) (core.Policy, error) {
-	deny := core.Policy{Version: "2012-10-17"}
-	bad := fmt.Errorf("role session generation is unavailable")
+	deny, bad := core.Policy{Version: "2012-10-17"}, errRoleReplaced
 	if expected.Arn != "arn:aws:iam::000000000000:role/"+expected.RoleName || !iamRoleName.MatchString(expected.RoleName) || expected.RoleID == "" {
 		return deny, bad
 	}
@@ -238,6 +240,9 @@ func (g *Gateway) stsSessionPolicy(ctx context.Context, expected IAMRole) (core.
 	}
 	var raw, stackID, policy string
 	err := g.Stacks.db.QueryRowContext(ctx, `SELECT s.document,s.id,p.document FROM aws_cfn_stacks s JOIN aws_cfn_ownership o ON o.stack_id=s.id JOIN identity_policies p ON p.name=o.physical_id WHERE o.kind='AWS::IAM::Role' AND o.physical_id=?`, expected.RoleName).Scan(&raw, &stackID, &policy)
+	if err == sql.ErrNoRows {
+		return deny, bad
+	}
 	if err != nil {
 		return deny, err
 	}

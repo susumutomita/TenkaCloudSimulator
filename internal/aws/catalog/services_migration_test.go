@@ -226,7 +226,7 @@ func TestTransferWorkflowProfileAndConnector(t *testing.T) {
 	expect(t, h.json1("transfer", "DeleteConnector", map[string]any{"ConnectorId": connectorID}), 400, "ResourceNotFoundException")
 }
 
-func TestTransferServerIsAnOfflineRecord(t *testing.T) {
+func TestTransferServerIsOfflineWithoutLocalPorts(t *testing.T) {
 	h := newHarness(t, transferFamily)
 	created := h.json1("transfer", "CreateServer", map[string]any{"LoggingRole": migrationRole, "Tags": []any{map[string]any{"Key": "team", "Value": "a"}}})
 	expect(t, created, 200, "")
@@ -236,12 +236,14 @@ func TestTransferServerIsAnOfflineRecord(t *testing.T) {
 	server := described.body["Server"].(map[string]any)
 	if server["State"] != "OFFLINE" || server["EndpointType"] != "PUBLIC" || server["Domain"] != "S3" || server["IdentityProviderType"] != "SERVICE_MANAGED" ||
 		server["Protocols"].([]any)[0] != "SFTP" || server["Arn"] != "arn:aws:transfer:us-east-1:000000000000:server/"+id ||
-		server["HostKeyFingerprint"] != nil || server["EndpointDetails"] != nil {
+		!strings.HasPrefix(str(server["HostKeyFingerprint"]), "SHA256:") || server["EndpointDetails"] != nil {
 		t.Fatalf("server %v", server)
 	}
 	if items := h.json1("transfer", "ListServers", map[string]any{}).body["Servers"].([]any); len(items) != 1 || items[0].(map[string]any)["State"] != "OFFLINE" {
 		t.Fatalf("servers %v", items)
 	}
+	expect(t, h.json1("transfer", "StartServer", map[string]any{"ServerId": id}), 400, "InvalidRequestException")
+	expect(t, h.json1("transfer", "StopServer", map[string]any{"ServerId": id}), 200, "")
 	expect(t, h.json1("transfer", "UpdateServer", map[string]any{"ServerId": id, "PreAuthenticationLoginBanner": "welcome", "SecurityPolicyName": "TransferSecurityPolicy-2024-01"}), 200, "")
 	if banner := h.json1("transfer", "DescribeServer", map[string]any{"ServerId": id}).body["Server"].(map[string]any)["PreAuthenticationLoginBanner"]; banner != "welcome" {
 		t.Fatalf("banner %v", banner)
@@ -287,7 +289,7 @@ func TestTransferServerIsAnOfflineRecord(t *testing.T) {
 
 func TestTransferUnboundOperationsAnswer501(t *testing.T) {
 	h := newHarness(t, transferFamily)
-	for _, op := range []string{"StartServer", "StopServer", "StartFileTransfer", "TestConnection", "ImportCertificate", "ImportHostKey", "ListHostKeys", "CreateAgreement", "CreateWebApp"} {
+	for _, op := range []string{"StartFileTransfer", "TestConnection", "ImportCertificate", "ImportHostKey", "ListHostKeys", "CreateAgreement", "CreateWebApp"} {
 		expect(t, h.json1("transfer", op, map[string]any{}), 501, "UnknownOperationException")
 	}
 }

@@ -31,6 +31,7 @@ func main() {
 	// On Darwin a guest child runs under a private supervisor: this executable
 	// re-entered by guestprocess. That mode never reaches the simulator below.
 	guestprocess.RunSupervisorIfRequested()
+	keepFilesPrivate()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx, os.Args[1:], os.Stdout); err != nil && err != flag.ErrHelp {
@@ -499,6 +500,10 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	if *battleRuntime != "" {
 		handler, closeState, err = newBattleServer(ctx, *battleRuntime, "http://"+l.Addr().String(), *statePath, options, ownedClock)
 	} else if !*unsafe && !*remote {
+		if options.LocalPorts, err = catalog.NewLocalPorts(); err != nil {
+			_ = l.Close()
+			return err
+		}
 		handler, closeState, err = server.NewAuthenticatedStandaloneOnListener(*statePath, options, l.Addr())
 	} else {
 		handler, closeState, err = server.NewWithProviders(*statePath, options)
@@ -524,11 +529,13 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			_ = l.Close()
 			return err
 		}
-		handler, err = server.NewAccessWithRoutes(handler, token, *remote, routes)
+		access, err := server.NewAccessWithRoutes(handler, token, *remote, routes)
 		if err != nil {
 			_ = l.Close()
 			return err
 		}
+		handler = access
+		options.LocalPorts.Admit(access.PortIdentities())
 		routes.ServeOwned(handler, token)
 		if *profileDir != "" {
 			wrapped, cleanup, err := localSDKListener(l, *profileDir, token, routes)
@@ -585,9 +592,7 @@ func operatorToken(path string) (string, error) {
 	info, err := os.Lstat(path)
 	if os.IsNotExist(err) {
 		data := make([]byte, 32)
-		if _, err = rand.Read(data); err != nil {
-			return "", err
-		}
+		_, _ = rand.Read(data)
 		token := hex.EncodeToString(data)
 		file, e := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 		if e != nil {

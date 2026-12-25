@@ -2,7 +2,7 @@
 
 LambdaのPython 3.12関数を、埋込CPython 3.12.16/WASIで実際に実行する。S3/SSMと同じGoバイナリ・SQLite・local access tokenを使い、外部Python、Docker、Node、クラウド接続は実行時に不要。
 
-この段階では既存wp2shell問題の完走を意味しない。Lambdaの限定CloudFormationに対応するが、API GatewayのRegional REST→Lambda proxyと対応CFNリソースを利用できる。WAF、関数内HTTP接続はこのmainの対応範囲外。関数内SDKは下記SSM/S3の限定subset。問題の選択は引き続きhello-worldのみ。[対応順](design/0002-catalog-workloads.md)。
+この段階では既存wp2shell問題の完走を意味しない。Lambdaの限定CloudFormationに対応するが、API GatewayのRegional REST→Lambda proxyと対応CFNリソースを利用できる。関数内HTTPは[このシミュレーターのAPI Gatewayのステージだけ](#関数内http)に届く。関数内SDKは下記SSM/S3の限定subset。問題の選択は引き続きhello-worldのみ。[対応順](design/0002-catalog-workloads.md)。
 
 ## 対応API
 
@@ -30,7 +30,7 @@ Tailは従来の先頭64 KiBの内部Logsとは独立し、内部SDK交換・res
 ## 制限と実行境界
 
 - 4 region、100 functions/process、ZIP合計8 MiB。ZIP 256 KiB、展開1 MiB/64 entries、regular Python sourceと、コードとして読み込まれないpackage metadata（`requirements.txt`、`*.dist-info/`内のfile）のみ。危険なpath、symlink、重複、破損ZIP、展開量超過を拒否する。
-- MemorySize128 MiBのWASM linear memory、実行1–30秒、同時2 sandbox（EventBridge Scheduler、EventBridge Pipes、AWS Batch、Amazon ECS、AWS App Runnerのデプロイ、Google Cloud Batchの実行は順番に行い、合わせて最大1つを使う）、event/result/stdout/stderr各256 KiB、内部Logsは先頭64 KiB、明示要求のTailは末尾4096 bytes。queue待ちも実行期限に含む（順番に行う上記の実行では含まない）。Go runtime/JIT/embedded assets等を含むOS process全体のRSS上限ではない。
+- MemorySize128 MiBのWASM linear memory、実行1–30秒、同時2 sandbox（ほかに、関数内HTTPの先で動く関数のための1つ。EventBridge Scheduler、CloudFormationのカスタムリソース、EventBridge Pipes、AWS Batch、Amazon ECS、AWS App Runnerのデプロイ、Google Cloud Batchの実行は順番に行い、合わせて最大1つを使う）、event/result/stdout/stderr各256 KiB、内部Logsは先頭64 KiB、明示要求のTailは末尾4096 bytes。queue待ちも実行期限に含む（順番に行う上記の実行では含まない）。Go runtime/JIT/embedded assets等を含むOS process全体のRSS上限ではない。
 - 初回は固定interpreterをGo内でcompileする。待機は関数の実行時間とは別で、最大2分またはrequest/終了cancelまで。固定モジュールのJIT自体は終了後に後処理する場合があるが、終了処理は待たず、閉じたstoreへruntimeを公開しない。guestは終了後に開始しない。通常の実行ごとに独立したcold sandboxを作り、module globalsや/tmpのwarm保持は実装しない。
 - ホストfilesystem、process作成、socket、ホストenvironmentを渡さない。読取専用のstdlib・当該ZIPと固定のlocal SDK shimを提供する。日時は実時計、sleepは期限で中断できる相対時刻待機。外部native extension、ctypes/SSL、pip install、upstream boto3 package、任意networkは利用不可。
 - Versions/aliases、async/Event、CloudWatch Logsへの自動配送、client context、layers/images、VPC、KMS、resource policy/Function URL、source-download URL、UpdateFunctionConfiguration、GetFunction等は未対応。未知fieldsを黙って受理しない。
@@ -71,6 +71,18 @@ API呼出しはsocketを開かず、保存済みexecution roleと関数regionに
 
 role policy・SSM読取・S3 object処理のDB接続待ちとqueryにもinvocation contextを伝える。接続待ち中にcancelされた操作は接続の解放を待たず終了し、後からPutObject/DeleteObjectを開始しない。回帰テストは唯一の接続を保持し、5操作それぞれの待機を確認してからcancelし、解放前の終了と保存済みobjectの維持を検証する。
 
-任意service/operation、endpoint/credential/identity/header指定、別regionを拒否する。ネットワーク権限やtokenはguestに渡さない。互換ClientErrorはError.Code/MessageとHTTPStatusCodeを持つ。resource policy、STS、managed/trust policy、HTTP/API Gateway、paginator/session、upstream SDK全機能は未対応。
+任意service/operation、endpoint/credential/identity/header指定、別regionを拒否する。ネットワーク権限やtokenはguestに渡さない。互換ClientErrorはError.Code/MessageとHTTPStatusCodeを持つ。resource policy、STS、managed/trust policy、paginator/session、upstream SDK全機能は未対応。
 
 汎用runtimeはAWSを知らず、trusted providerが明示したcontext-bound capabilityと固定FSだけを受ける。JSON message64KiB、128calls、request+response合計1MiB、未読response1件まで。native response bufferはencoding前48KiBまでで、SSMの複数値やJSON escapeでも上限を超えればEntityTooLargeを返し、部分的な値を成功扱いしない。S3 object bodyの32KiB上限とは別の制限。read/host callbackはinvocation contextで終了し、Closeはactive/queued invocationをcancelする。native SQLite操作の完了とtimeoutが競合した場合、応答だけで副作用の有無を断定せずnative APIで状態を確認する。RPC本文をruntime logに混ぜない。これらはlocal simulatorの範囲で、実AWS全体の互換性を意味しない。
+
+## 関数内HTTP
+
+関数は`urllib.request`と`http.client`で、このシミュレーターのAPI Gatewayのステージを、AWSと同じURL`https://{api}.execute-api.{region}.amazonaws.com/{stage}/…`で呼べる。差し替えるのは`http.client`の接続部分だけで、標準ライブラリの残りと関数のコードは変えない。socketは開かず、Goのプロセスの中で処理する。
+
+- 届く先は、同じチームのシミュレーターに実在するREST APIの、httpsの443番だけ。ほかのhost、http、loopback、instance metadata、このシミュレーターの管理画面と管理API、存在しないAPI、そこへのredirectは、接続の拒否（`URLError`、理由は`ConnectionRefusedError`）になる。存在しないAPIに403を返すと、WAFの拒否と区別できないため。
+- 要求は、外からの要求と同じ道を通る。WAF、resource policy、呼ばれた関数自身の実行roleが判断する。関数を呼んだ人の身元、Cookie、tokenは付かない。関数が書いた`Authorization`、status、header、body、`HTTPError`はそのまま届く。
+- 1回の実行で32要求まで。要求と応答はheaderを含めてそれぞれ40 KiBまでで、関数内SDKと同じ合計1 MiB・128回の上限も共有する。`timeout`は、呼ばれた関数が動き始めてからの時間として守る。
+- 呼ばれた関数は、専用の1 sandboxで順番に動く。通常の2 sandboxを使い切った2つの関数が同じAPIを待っても、互いを待ち続けない。呼ばれた関数からさらにHTTPを使うことはできない（接続の拒否）。
+- 証明書の設定（`context`）は受け取るが使わない。proxyとCONNECTは使えない。
+
+CloudFormationのカスタムリソースの`ResponseURL`への`PUT`は、その要求を受けた実行だけが1回使える。[カスタムリソース](cloudformation-callbacks.md)

@@ -62,6 +62,11 @@ func TestAuditManagerCollectsCloudTrailEventsAsEvidence(t *testing.T) {
 	call("us-east-1", "StopLogging", "audit", 200)
 	call("ap-northeast-1", "StartLogging", "audit", 200)
 	started := lookup(h.harness, map[string]any{"LookupAttributes": []any{map[string]any{"AttributeKey": "EventName", "AttributeValue": "StartLogging"}}})[1]
+	supplied := syntheticEvent(h.harness, 0) // supplied events are no evidence
+	supplied.EventSource, supplied.EventName = "cloudtrail.amazonaws.com", "StartLogging"
+	if _, err := supply(h.harness, "us-east-1", supplied); err != nil {
+		t.Fatal(err)
+	}
 	at := h.now
 	h.now = h.now.Add(25 * time.Hour) // read a day later: the evidence keeps the time of its event
 	folder := counts("2 2 0 2 0")

@@ -113,10 +113,7 @@ func ecsServiceChecks(input map[string]any) error {
 }
 
 func ecsNewDeployment(doc map[string]any, now int64) (map[string]any, error) {
-	id, err := ecsDeploymentID()
-	if err != nil {
-		return nil, err
-	}
+	id := ecsDeploymentID()
 	d := map[string]any{"id": id, "status": "PRIMARY", "taskDefinition": doc["taskDefinition"], "desiredCount": int64(0),
 		"pendingCount": int64(0), "runningCount": int64(0), "failedTasks": int64(0), "createdAt": ecsTimeText(now),
 		"updatedAt": ecsTimeText(now), "platformVersion": doc["platformVersion"], "networkConfiguration": doc["networkConfiguration"],

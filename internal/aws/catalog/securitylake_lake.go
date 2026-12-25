@@ -104,10 +104,7 @@ func (q *request) slWriteLakes() (map[string]any, error) {
 			}
 		}
 	}
-	requestID, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	requestID := newID("uuid", "")
 	var lakes []any
 	err = q.slTx(func(tx *sql.Tx) error {
 		lakes = nil

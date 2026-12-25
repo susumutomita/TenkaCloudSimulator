@@ -64,7 +64,7 @@ SDK script, it means a full run.
 
 A full run is a release tag or a manual run (`workflow_dispatch`). The release
 workflow calls this workflow, so a release still requires one. Do not start one
-for an ordinary change: its 35 jobs hold every hosted runner of the repository for
+for an ordinary change: its 36 jobs hold every hosted runner of the repository for
 up to 45 minutes and keep the checks of all pull requests waiting. Its required
 `ci` job passes only when `console-acceptance`, `checks`, every `go-test` shard,
 `platform-audit` and `ssm-documents-browser` succeeded, and then runs
@@ -74,11 +74,11 @@ up to 45 minutes and keep the checks of all pull requests waiting. Its required
    `make test-scripts`, the registered factory acceptance suites
    (`scripts/factory_acceptance.py`, which compiles and runs Go tests), the static
    binary, the five OS/architecture targets and the canonical Go govulncheck.
-2. `go-test`: fifteen shards run the full-module race tests with `-coverpkg=./...`.
+2. `go-test`: sixteen shards run the full-module race tests with `-coverpkg=./...`.
    Each shard runs its packages with `-p 1` and records its head and package list.
-   `internal/server` is split into four shards, `internal/aws` into two and
+   `internal/server` is split into four shards, `internal/aws` into three and
    `internal/aws/catalog` into five: each lists the package's tests with
-   `go test -list`, runs every fourth, second or fifth name with `-run`, and fails
+   `go test -list`, runs every fourth, third or fifth name with `-run`, and fails
    unless the verbose log shows that exactly those top-level tests ran. Every shard
    gives a package 15 minutes instead of the 10-minute `go test` default
    (`GOFLAGS=-timeout=15m`). The tests in the largest share of `internal/server`
@@ -112,6 +112,10 @@ modules that other scripts import, the scripts that a workflow, `make e2e`,
 `make audit` or `check.py` starts, and those in its `SPECIAL` table. A new script
 needs no registration. The table says what the job does not have for a script; most of
 these are run by hand, and the reason names the script or input that starts the others.
+A second step of the job starts the scripts whose reason is `NEWER`, and the catalog
+fixtures of the services that only the newer SDK of `tools/awsmodels/versions.json`
+knows, in an environment with `test/e2e/requirements-newer-models.txt`
+(`service_scripts.py --newer`).
 `test/ci/release_pipeline.py` fails when a script of the table is gone or started
 elsewhere, when a selected script would run nothing, when a switch of a selected
 script (`add_argument("--name", action=…)`) is neither given by the runner nor listed

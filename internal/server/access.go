@@ -108,12 +108,16 @@ func (a *Access) browserIdentity(token string) (string, bool) {
 // withLiveIdentity lets a connection that outlives r check again that the
 // token still names the identity it was opened with.
 func withLiveIdentity(r *http.Request, identify func(string) (string, bool), token, principal string) *http.Request {
-	return r.WithContext(provider.WithLiveCredential(r.Context(), func(ctx context.Context) (context.Context, error) {
+	return r.WithContext(liveIdentity(r.Context(), identify, token, principal))
+}
+
+func liveIdentity(ctx context.Context, identify func(string) (string, bool), token, principal string) context.Context {
+	return provider.WithLiveCredential(ctx, func(ctx context.Context) (context.Context, error) {
 		if current, ok := identify(token); !ok || current != principal {
 			return nil, errors.New("the access token expired or was revoked")
 		}
 		return ctx, nil
-	}))
+	})
 }
 func (a *Access) browserCookie(r *http.Request, token string, expires time.Time) *http.Cookie {
 	return &http.Cookie{Name: a.cookie, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil, Expires: expires}
@@ -138,6 +142,12 @@ func isArtifactDocumentURL(r *http.Request) bool {
 }
 
 func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// net/http sends 100 Continue once a handler reads the body, so never for an
+	// empty one. boto3 then takes the final status for the interim answer, and
+	// waits in vain for the answer to the next upload on that connection.
+	if r.ContentLength == 0 && r.ProtoAtLeast(1, 1) && strings.EqualFold(r.Header.Get("Expect"), "100-continue") {
+		w.WriteHeader(http.StatusContinue)
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.Path == "/_simulator/login" || r.URL.Path == "/_simulator/v1/capabilities" {
 		w.Header().Set("X-Simulator-Authentication", "required")
@@ -255,10 +265,7 @@ func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		random := make([]byte, 32)
-		if _, err := rand.Read(random); err != nil {
-			http.Error(w, "Browser sign-in failed", 500)
-			return
-		}
+		_, _ = rand.Read(random)
 		browserToken := hex.EncodeToString(random)
 		now := a.now()
 		expires := now.Add(15 * time.Minute)
@@ -394,10 +401,7 @@ func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		random := make([]byte, 32)
-		if _, err := rand.Read(random); err != nil {
-			http.Error(w, "Access issuance failed", 500)
-			return
-		}
+		_, _ = rand.Read(random)
 		newToken := hex.EncodeToString(random)
 		a.mu.Lock()
 		for key, session := range a.sessions {

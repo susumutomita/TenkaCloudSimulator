@@ -25,17 +25,14 @@ const (
 	ivsMetadataMax = 1024
 )
 
-func ivsRandom(n int) (string, error) {
+func ivsRandom(n int) string {
 	out := make([]byte, n)
 	limit := big.NewInt(int64(len(ivsAlphabet)))
 	for i := range out {
-		v, err := rand.Int(rand.Reader, limit)
-		if err != nil {
-			return "", err
-		}
+		v, _ := rand.Int(rand.Reader, limit)
 		out[i] = ivsAlphabet[v.Int64()]
 	}
-	return string(out), nil
+	return string(out)
 }
 
 func (q *request) ivsARN(kind, id string) string {
@@ -187,14 +184,8 @@ func (q *request) ivsOutput(value map[string]any) map[string]any {
 // ivsNewKey builds a stream key row for a channel. The value is a random
 // secret of the simulator's own form "sk_<region>_<36 characters>".
 func (q *request) ivsNewKey(channel row) (row, error) {
-	id, err := ivsRandom(12)
-	if err != nil {
-		return row{}, err
-	}
-	secret, err := ivsRandom(36)
-	if err != nil {
-		return row{}, err
-	}
+	id := ivsRandom(12)
+	secret := ivsRandom(36)
 	arn := q.ivsARN("stream-key", id)
 	return row{Service: "ivs", Region: q.region, Kind: "streamKey", Parent: channel.ID, ID: id, Name: id, ARN: arn,
 		Document: map[string]any{"channelArn": channel.ARN, "value": "sk_" + q.region + "_" + secret}, Tags: map[string]string{}}, nil
@@ -209,10 +200,7 @@ func ivsCreateChannel(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, err := ivsRandom(12)
-	if err != nil {
-		return nil, err
-	}
+	id := ivsRandom(12)
 	channel := row{Service: "ivs", Region: q.region, Kind: "channel", ID: id, ARN: q.ivsARN("channel", id), Document: doc, Tags: tags}
 	channel.Name, _ = doc["name"].(string)
 	key, err := q.ivsNewKey(channel)
@@ -356,7 +344,7 @@ func ivsDeleteChannel(q *request) (map[string]any, error) {
 }
 
 // ivsBatchArns removes repeated ARNs; the official model bounds arns to 1-50.
-func ivsBatchArns(input map[string]any) ([]string, error) {
+func ivsBatchArns(input map[string]any) []string {
 	items, _ := input["arns"].([]any)
 	out := []string{}
 	seen := map[string]bool{}
@@ -367,14 +355,11 @@ func ivsBatchArns(input map[string]any) ([]string, error) {
 			out = append(out, arn)
 		}
 	}
-	return out, nil
+	return out
 }
 
 func ivsBatchGet(q *request, kind, member string, view func(row) map[string]any) (map[string]any, error) {
-	arns, err := ivsBatchArns(q.input)
-	if err != nil {
-		return nil, err
-	}
+	arns := ivsBatchArns(q.input)
 	for _, arn := range arns {
 		if err := q.authorize(arn); err != nil {
 			return nil, err

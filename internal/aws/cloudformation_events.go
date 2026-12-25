@@ -12,7 +12,8 @@ import (
 
 // StackEvent is deliberately an allowlist: no template, properties, parameter
 // values, outputs, request tokens or arbitrary exception strings are retained.
-// Events describe committed synchronous local operations, not AWS async work.
+// A reason is a sentence of the simulator, or the Reason that the function of a
+// custom resource reported, as AWS shows it, within stackReasonBytes.
 type StackEvent struct {
 	StackID            string `xml:"StackId"`
 	EventID            string `xml:"EventId"`
@@ -22,10 +23,14 @@ type StackEvent struct {
 	ResourceType       string `xml:"ResourceType"`
 	Timestamp          string `xml:"Timestamp"`
 	ResourceStatus     string `xml:"ResourceStatus"`
+	Reason             string `xml:"ResourceStatusReason,omitempty"`
 }
 
 const stackEventPageSize = 100
 const stackDeletedHistoryLimit = 100
+
+// stackEventLimit bounds the events of one stack whose deletion is retried.
+const stackEventLimit = 1000
 
 func initStackEvents(db *sql.DB) error {
 	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS aws_cfn_event_history(
@@ -38,7 +43,17 @@ func initStackEvents(db *sql.DB) error {
  timestamp TEXT NOT NULL, status TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS aws_cfn_events_stack ON aws_cfn_events(stack_id,sequence);
  CREATE TABLE IF NOT EXISTS aws_cfn_delete_tokens(
- stack_id TEXT PRIMARY KEY REFERENCES aws_cfn_event_history(stack_id) ON DELETE CASCADE, token TEXT NOT NULL);`)
+ stack_id TEXT NOT NULL REFERENCES aws_cfn_event_history(stack_id) ON DELETE CASCADE, token TEXT NOT NULL,
+ PRIMARY KEY(stack_id,token));`)
+	if err != nil {
+		return err
+	}
+	// Earlier versions kept no reason.
+	var reason bool
+	if err = db.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info('aws_cfn_events') WHERE name='reason')`).Scan(&reason); err != nil || reason {
+		return err
+	}
+	_, err = db.Exec(`ALTER TABLE aws_cfn_events ADD COLUMN reason TEXT NOT NULL DEFAULT ''`)
 	return err
 }
 
@@ -48,15 +63,17 @@ func beginStackEvents(tx *sql.Tx, record StackRecord) error {
 }
 
 func appendStackEvent(tx *sql.Tx, record StackRecord, resource *StackResource, status string) error {
+	return appendStackEventReason(tx, record, resource, status, "")
+}
+
+func appendStackEventReason(tx *sql.Tx, record StackRecord, resource *StackResource, status, reason string) error {
 	logical, physical, kind := record.Name, record.ID, "AWS::CloudFormation::Stack"
 	if resource != nil {
 		logical, physical, kind = resource.LogicalID, resource.PhysicalID, resource.Type
 	}
 	var id [16]byte
-	if _, err := rand.Read(id[:]); err != nil {
-		return err
-	}
-	result, err := tx.Exec(`INSERT INTO aws_cfn_events(event_id,stack_id,logical_id,physical_id,resource_type,timestamp,status) VALUES(?,?,?,?,?,?,?)`, hex.EncodeToString(id[:]), record.ID, logical, physical, kind, time.Now().UTC().Format(time.RFC3339Nano), status)
+	_, _ = rand.Read(id[:])
+	result, err := tx.Exec(`INSERT INTO aws_cfn_events(event_id,stack_id,logical_id,physical_id,resource_type,timestamp,status,reason) VALUES(?,?,?,?,?,?,?,?)`, hex.EncodeToString(id[:]), record.ID, logical, physical, kind, time.Now().UTC().Format(time.RFC3339Nano), status, reason)
 	if err != nil {
 		return err
 	}
@@ -100,7 +117,8 @@ func finishStackEvents(tx *sql.Tx, record StackRecord, deleted bool) error {
 		return err
 	}
 	// Keep all live generations and the latest 100 deleted generations globally.
-	// The max 100 resources per stack bounds each new lifecycle to 404 events.
+	// The max 100 resources per stack bounds each new lifecycle to 404 events, and
+	// stackEventLimit bounds a stack that a driver carries on.
 	_, err := tx.Exec(`DELETE FROM aws_cfn_event_history WHERE deleted=1 AND stack_id NOT IN (SELECT stack_id FROM aws_cfn_event_history WHERE deleted=1 ORDER BY last_sequence DESC LIMIT ?)`, stackDeletedHistoryLimit)
 	if err != nil {
 		return err
@@ -154,14 +172,14 @@ func (s *StackStore) Events(region, name, nextToken string, authorize func(strin
 			return nil, "", err
 		}
 	}
-	rows, err := tx.Query(`SELECT event_id,logical_id,physical_id,resource_type,timestamp,status FROM aws_cfn_events WHERE stack_id=? AND sequence<? ORDER BY sequence DESC LIMIT ?`, id, before, stackEventPageSize+1)
+	rows, err := tx.Query(`SELECT event_id,logical_id,physical_id,resource_type,timestamp,status,reason FROM aws_cfn_events WHERE stack_id=? AND sequence<? ORDER BY sequence DESC LIMIT ?`, id, before, stackEventPageSize+1)
 	if err != nil {
 		return nil, "", err
 	}
 	events := []StackEvent{}
 	for rows.Next() {
 		event := StackEvent{StackID: id, StackName: stackName}
-		if err = rows.Scan(&event.EventID, &event.LogicalResourceID, &event.PhysicalResourceID, &event.ResourceType, &event.Timestamp, &event.ResourceStatus); err != nil {
+		if err = rows.Scan(&event.EventID, &event.LogicalResourceID, &event.PhysicalResourceID, &event.ResourceType, &event.Timestamp, &event.ResourceStatus, &event.Reason); err != nil {
 			rows.Close()
 			return nil, "", err
 		}

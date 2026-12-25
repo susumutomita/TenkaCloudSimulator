@@ -89,10 +89,7 @@ func (s *ApplicationScaling) invoke(ctx context.Context, principal, region, op s
 		return nil, err
 	}
 	if missing {
-		target.UID, err = ssmNewCommandID()
-		if err != nil {
-			return nil, err
-		}
+		target.UID = ssmNewCommandID()
 	}
 	if err = appScalingCheck(decide, action, target.arn()); err != nil {
 		return nil, err
@@ -262,10 +259,8 @@ func (s *ApplicationScaling) putPolicy(ctx context.Context, tx *appScalingWrite,
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		created, updated = now.UnixMilli(), now.UnixMilli()
-		uid, err = ssmNewCommandID()
-		if err == nil {
-			err = appScalingExec(ctx, tx, `INSERT INTO aws_app_scaling_policies(target_uid,name,uid,config,created_ms,updated_ms) VALUES(?,?,?,?,?,?)`, t.UID, name, uid, config, created, updated)
-		}
+		uid = ssmNewCommandID()
+		err = appScalingExec(ctx, tx, `INSERT INTO aws_app_scaling_policies(target_uid,name,uid,config,created_ms,updated_ms) VALUES(?,?,?,?,?,?)`, t.UID, name, uid, config, created, updated)
 	case err != nil:
 		return "", err
 	case prior != name:

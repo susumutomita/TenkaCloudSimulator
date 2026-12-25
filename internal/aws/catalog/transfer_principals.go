@@ -14,9 +14,8 @@ import (
 )
 
 // AWS Transfer Family service-managed users, their SSH public keys and
-// directory-group accesses are stored below a stored server. Nothing listens:
-// a key never authenticates a session, and a role, session policy, home
-// directory or POSIX profile is configuration that no transfer evaluates.
+// directory-group accesses are stored below a stored server. The SFTP endpoint
+// reads the users for every request (transfer_sftp.go); nothing uses an access.
 // docs/aws-transfer-family.md lists every rule and its source.
 const (
 	// The "AWS Transfer Family endpoints and quotas" page gives these three.
@@ -342,10 +341,7 @@ func transferPrincipals(q *request) (map[string]any, error) {
 				settings["Arn"], settings["UserName"] = userARN, name
 				keys := []any{}
 				if blob != "" {
-					keyID, err := newID("hex:17:key-", "")
-					if err != nil {
-						return err
-					}
+					keyID := newID("hex:17:key-", "")
 					keys = append(keys, map[string]any{"SshPublicKeyId": keyID, "SshPublicKeyBody": q.input["SshPublicKeyBody"], "DateImported": q.now().Format(time.RFC3339Nano), "Blob": blob})
 				}
 				settings["SshPublicKeys"] = keys
@@ -391,10 +387,7 @@ func transferPrincipals(q *request) (map[string]any, error) {
 			if len(keys) >= transferMaxKeys {
 				return invalid("A service-managed user has at most %d SSH public keys.", transferMaxKeys)
 			}
-			keyID, err := newID("hex:17:key-", "")
-			if err != nil {
-				return err
-			}
+			keyID := newID("hex:17:key-", "")
 			out["SshPublicKeyId"] = keyID
 			child.Document["SshPublicKeys"] = append(keys, map[string]any{"SshPublicKeyId": keyID, "SshPublicKeyBody": q.input["SshPublicKeyBody"], "DateImported": q.now().Format(time.RFC3339Nano), "Blob": blob})
 		case "DeleteSshPublicKey":

@@ -64,6 +64,16 @@ func NoteParameter(w http.ResponseWriter, name string, value any) {
 	}
 }
 
+// NoteResource names the one resource that an audited native call has changed.
+// It replaces what a lookup before the call found, because another request may
+// have created or deleted that resource in between. It does nothing for a
+// request that is not audited.
+func NoteResource(w http.ResponseWriter, kind, name string) {
+	if a, ok := w.(*nativeAuditWriter); ok {
+		a.call.Resources = []NativeResource{{Type: kind, Name: name}}
+	}
+}
+
 // MaxBytesReader is http.MaxBytesReader for a handler whose request may be
 // audited. The original writer has to see a body that is too large, because it
 // then closes the connection.
@@ -102,10 +112,8 @@ func (e *Engine) AuditNative(w http.ResponseWriter, r *http.Request, principal s
 			}
 			if requestID == "" {
 				// The event and the response have to name the same request.
-				if id, err := newID("uuid", ""); err == nil {
-					requestID = id
-					w.Header().Set("X-Amzn-RequestId", id)
-				}
+				requestID = newID("uuid", "")
+				w.Header().Set("X-Amzn-RequestId", requestID)
 			}
 			e.recordCloudTrailEvent(r, auditedCall{source: call.Source, name: call.Name, region: call.Region, principal: principal,
 				requestID: requestID, failed: a.status >= 400, code: a.code, parameters: call.Parameters, resources: call.Resources})

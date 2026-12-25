@@ -164,10 +164,7 @@ func startDiscoveryImport(q *request) (map[string]any, error) {
 				applications[app] = ""
 			}
 		}
-		id, err := migrationID("import-task-", 16)
-		if err != nil {
-			return nil, err
-		}
+		id := migrationID("import-task-", 16)
 		created := q.now().Format(time.RFC3339Nano)
 		err = exactlyOne(tx.ExecContext(q.ctx, `INSERT INTO aws_ads_imports(id,region,name,uri,token,fingerprint,created,servers,apps) VALUES(?,?,?,?,NULLIF(?,''),?,?,?,?)`, id, q.region, name, uri, token, fp, created, len(records), len(applications)))
 		if err != nil {
@@ -205,10 +202,7 @@ func insertDiscoveryConfig(q *request, tx *sql.Tx, receipt, kind, name, external
 	if exists {
 		return "", Failure("ResourceInUseException", "This bounded importer requires fresh configuration identities.")
 	}
-	id, err := migrationID("d-"+strings.ToLower(kind)+"-", 8)
-	if err != nil {
-		return "", err
-	}
+	id := migrationID("d-"+strings.ToLower(kind)+"-", 8)
 	err = exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO aws_ads_configurations(id,region,kind,name,external,import_id) VALUES(?,?,?,?,NULLIF(?,''),?)", id, q.region, kind, name, external, receipt))
 	return id, err
 }

@@ -332,8 +332,9 @@ func (rs *routedStacks) provision(ctx context.Context, e *localEmulator, p *rout
 	}
 	// Validate the entire plan before the first write.
 	configs := make([]map[string]any, len(p.leaves))
+	values := newStackValues(refs, attrs)
 	for i, leaf := range p.leaves {
-		value, err := resolve(leaf.Properties, refs, attrs)
+		value, err := values.resolve(leaf.Properties)
 		if err != nil || leaf.Type != routedLoggingType || !validRoutedWAFLog(p.region, object(value)) {
 			return errors.New("unsupported stack resource properties")
 		}

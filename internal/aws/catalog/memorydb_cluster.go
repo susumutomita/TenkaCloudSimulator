@@ -91,6 +91,9 @@ func (q *request) memDBClusterView(r row, c memDBCluster, status string) map[str
 		}
 		out["SecurityGroups"] = groups
 	}
+	if endpoint := q.e.redisAddress(r); endpoint != nil && status != "creating" && status != "deleting" {
+		out["ClusterEndpoint"] = endpoint
+	}
 	return out
 }
 

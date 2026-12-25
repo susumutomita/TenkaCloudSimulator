@@ -32,9 +32,7 @@ func NewStore(db *sql.DB) (*Store, error) {
 		return nil, errors.New("SimpleDB requires caller-owned database")
 	}
 	s := &Store{db: db, writer: make(chan struct{}, 1)}
-	if _, err := rand.Read(s.tokenKey[:]); err != nil {
-		return nil, err
-	}
+	_, _ = rand.Read(s.tokenKey[:])
 	tx, err := db.Begin()
 	if err != nil {
 		return nil, err

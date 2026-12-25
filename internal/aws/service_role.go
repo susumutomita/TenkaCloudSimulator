@@ -11,40 +11,56 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
+// readFailed reports that err is a failure of the storage rather than an answer
+// about the resource, so that nothing is called missing when it wasn't read.
+func readFailed(err error) bool {
+	var refused ssmFailure
+	var coded *core.Error
+	if errors.As(err, &coded) {
+		return coded.Code == "InternalError"
+	}
+	return err != nil && !errors.Is(err, sql.ErrNoRows) && !errors.As(err, &refused)
+}
+
 // serviceRoleDecision returns what a local IAM role allows once an AWS service
 // assumed it: the role must exist in this account and trust the service, else
 // the error is unusable, and its identity policy decides every action.
 func serviceRoleDecision(ctx context.Context, tx *sql.Tx, roleARN, service string, unusable error) (func(action, resource string) bool, error) {
-	name, ok := strings.CutPrefix(roleARN, "arn:aws:iam::000000000000:role/")
-	if !ok || !iamRoleName.MatchString(name) {
-		return nil, unusable
-	}
-	role, err := iamReadRole(ctx, tx, name, false)
-	var missing ssmFailure
-	if errors.As(err, &missing) {
-		return nil, unusable
-	}
-	if err != nil {
-		return nil, err
-	}
-	trusted, err := iamTrustForService(role.AssumeRolePolicyDocument, service)
-	if err != nil || !trusted {
-		return nil, unusable
-	}
-	var document string
-	err = tx.QueryRowContext(ctx, "SELECT document FROM identity_policies WHERE name=?", role.RoleName).Scan(&document)
-	if errors.Is(err, sql.ErrNoRows) {
-		// A role without an identity policy is allowed nothing.
-		return func(string, string) bool { return false }, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	policy, err := core.ParsePolicy([]byte(document))
+	policy, err := serviceRolePolicy(ctx, tx, roleARN, service, unusable)
 	if err != nil {
 		return nil, err
 	}
 	return func(action, resource string) bool { return core.Evaluate(policy, action, resource) == "allowed" }, nil
+}
+
+// serviceRolePolicy returns the identity policy of the role instead. It has no
+// statement when the role has none, which allows nothing.
+func serviceRolePolicy(ctx context.Context, tx *sql.Tx, roleARN, service string, unusable error) (core.Policy, error) {
+	name, ok := strings.CutPrefix(roleARN, "arn:aws:iam::000000000000:role/")
+	if !ok || !iamRoleName.MatchString(name) {
+		return core.Policy{}, unusable
+	}
+	role, err := iamReadRole(ctx, tx, name, false)
+	var missing ssmFailure
+	if errors.As(err, &missing) {
+		return core.Policy{}, unusable
+	}
+	if err != nil {
+		return core.Policy{}, err
+	}
+	trusted, err := iamTrustForService(role.AssumeRolePolicyDocument, service)
+	if err != nil || !trusted {
+		return core.Policy{}, unusable
+	}
+	var document string
+	err = tx.QueryRowContext(ctx, "SELECT document FROM identity_policies WHERE name=?", role.RoleName).Scan(&document)
+	if errors.Is(err, sql.ErrNoRows) {
+		return core.Policy{}, nil
+	}
+	if err != nil {
+		return core.Policy{}, err
+	}
+	return core.ParsePolicy([]byte(document))
 }
 
 // serviceRoleCode reads a code package from the native S3 store with what the

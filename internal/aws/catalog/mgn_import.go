@@ -413,7 +413,7 @@ func (m *mgnImporter) container(r mgnImportRow, kind, column string, pattern *re
 		}
 		stored, err = serverRow(q, m.tx, kind, id)
 		if err != nil {
-			return row{}, false, invalid("The %s %s named by mgn:%s:id does not exist.", kind, id, column)
+			return row{}, false, missingAs(err, invalid("The %s %s named by mgn:%s:id does not exist.", kind, id, column))
 		}
 	case name != "":
 		stored, err = mgnFindBy(m.tx, q.region, kind, name)
@@ -432,10 +432,7 @@ func (m *mgnImporter) container(r mgnImportRow, kind, column string, pattern *re
 		if n >= res.Limit {
 			return row{}, false, invalid("The simulator keeps at most %d %ss per Region.", res.Limit, kind)
 		}
-		newID, err := newID(res.ID, "")
-		if err != nil {
-			return row{}, false, err
-		}
+		newID := newID(res.ID, "")
 		seq, err := nextSeq(m.tx)
 		if err != nil {
 			return row{}, false, err
@@ -507,7 +504,7 @@ func (m *mgnImporter) server(r mgnImportRow, ids map[string]any) (row, bool, err
 			return row{}, false, invalid("mgn:server:id must match s-[0-9a-zA-Z]{17}.")
 		}
 		if stored, err = serverRow(q, m.tx, "sourceServer", id); err != nil {
-			return row{}, false, invalid("The source server %s named by mgn:server:id does not exist.", id)
+			return row{}, false, missingAs(err, invalid("The source server %s named by mgn:server:id does not exist.", id))
 		}
 	case provided != "":
 		stored, err = mgnFindBy(m.tx, q.region, "sourceServer", provided)
@@ -529,10 +526,7 @@ func (m *mgnImporter) server(r mgnImportRow, ids map[string]any) (row, bool, err
 		if n >= mgnServerQuota {
 			return row{}, false, invalid("The Max non-archived source servers quota of %d would be exceeded.", mgnServerQuota)
 		}
-		newID, err := newID("alnum:17:s-", "")
-		if err != nil {
-			return row{}, false, err
-		}
+		newID := newID("alnum:17:s-", "")
 		seq, err := nextSeq(m.tx)
 		if err != nil {
 			return row{}, false, err
@@ -826,10 +820,7 @@ func mgnStartImport(q *request) (map[string]any, error) {
 				return err
 			}
 		}
-		id, err := newID("alnum:17:import-", "")
-		if err != nil {
-			return err
-		}
+		id := newID("alnum:17:import-", "")
 		seq, err := nextSeq(tx)
 		if err != nil {
 			return err

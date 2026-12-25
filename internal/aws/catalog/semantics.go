@@ -66,9 +66,9 @@ type request struct {
 	cacheErr error
 	// docdbErr records a DocumentDB record whose lifecycle could not be read.
 	docdbErr error
-	// auroraSource is the cluster or cluster snapshot whose SQL data a new
-	// cluster or snapshot takes over; zero for none.
-	auroraSource int64
+	// clusterSource is the cluster or cluster snapshot whose data a new cluster
+	// or snapshot takes over; nil for none.
+	clusterSource *row
 	// lexErr records a Lex locale whose build state could not be read.
 	lexErr error
 	// lexAliases holds the aliases DeleteBot authorized lex:DeleteBotAlias on.
@@ -415,9 +415,7 @@ func (q *request) putWithUpdateAuthorization(authorize func(row) error) (map[str
 	for key, value := range q.op.Set {
 		found.Document[key] = q.generated(value, found, parent)
 	}
-	if err := q.rotateToken(res, found.Document); err != nil {
-		return nil, err
-	}
+	q.rotateToken(res, found.Document)
 	if err := q.checkRefs(res, found.Document); err != nil {
 		return nil, err
 	}
@@ -1018,55 +1016,56 @@ func (q *request) matches(found row) bool {
 	return true
 }
 
-func newID(generator, name string) (string, error) {
-	kind, rest, _ := strings.Cut(generator, ":")
-	switch kind {
-	case "uuid":
-		var b [16]byte
-		if _, err := rand.Read(b[:]); err != nil {
-			return "", err
-		}
+func newID(generator, name string) string {
+	kind, size, prefix, err := idGenerator(generator)
+	if err != nil {
+		panic(err)
+	}
+	if kind == "name" {
+		return name
+	}
+	b := make([]byte, size)
+	_, _ = rand.Read(b)
+	if kind == "uuid" {
 		b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
-		h := hex.EncodeToString(b[:])
-		return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:], nil
+		h := hex.EncodeToString(b)
+		return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
+	}
+	alphabet := idAlphabets[kind]
+	for i := range b {
+		b[i] = alphabet[int(b[i])%len(alphabet)]
+	}
+	return prefix + string(b)
+}
+
+var idAlphabets = map[string]string{
+	"digits": "0123456789", "hex": "0123456789abcdef", "alnum": "0123456789abcdefghijklmnopqrstuvwxyz", "base32": "abcdefghijklmnopqrstuvwxyz234567",
+}
+
+// idGenerator reads the text of an identifier generator. New checks those of the
+// resources with it.
+func idGenerator(text string) (kind string, size int, prefix string, err error) {
+	kind, rest, _ := strings.Cut(text, ":")
+	switch kind {
 	case "name":
-		return name, nil
+		return kind, 0, "", nil
+	case "uuid":
+		return kind, 16, "", nil
 	case "digits":
-		size, err := strconv.Atoi(rest)
+		size, err = strconv.Atoi(rest)
 		if err != nil || size < 4 || size > 32 {
-			return "", errors.New("digits identifier generator needs a 4-32 character size")
+			return "", 0, "", errors.New("digits identifier generator needs a 4-32 character size")
 		}
-		b := make([]byte, size)
-		if _, err := rand.Read(b); err != nil {
-			return "", err
-		}
-		for i := range b {
-			b[i] = '0' + b[i]%10
-		}
-		return string(b), nil
+		return kind, size, "", nil
 	case "alnum", "hex", "base32":
 		sizeText, prefix, _ := strings.Cut(rest, ":")
-		size, err := strconv.Atoi(sizeText)
+		size, err = strconv.Atoi(sizeText)
 		if err != nil || size < 4 || size > 64 {
-			return "", errors.New("identifier generator needs a 4-64 character size")
+			return "", 0, "", errors.New("identifier generator needs a 4-64 character size")
 		}
-		alphabet := "0123456789abcdefghijklmnopqrstuvwxyz"
-		switch kind {
-		case "hex":
-			alphabet = "0123456789abcdef"
-		case "base32":
-			alphabet = "abcdefghijklmnopqrstuvwxyz234567"
-		}
-		var b = make([]byte, size)
-		if _, err := rand.Read(b); err != nil {
-			return "", err
-		}
-		for i := range b {
-			b[i] = alphabet[int(b[i])%len(alphabet)]
-		}
-		return prefix + string(b), nil
+		return kind, size, prefix, nil
 	}
-	return "", errors.New("unknown identifier generator " + generator)
+	return "", 0, "", errors.New("unknown identifier generator " + text)
 }
 
 // tagLike reports how a shape represents tags: "list" of key/value
@@ -1279,8 +1278,7 @@ func (q *request) generated(value any, r row, parent *row) any {
 	case "$now":
 		return q.now().Format(time.RFC3339Nano)
 	case "$uuid":
-		id, _ := newID("uuid", "")
-		return id
+		return newID("uuid", "")
 	case "$thinClientActivationCode":
 		return thinClientActivationCode()
 	case "$account":
@@ -1343,10 +1341,7 @@ func (q *request) prepareCreate(ecsRevision int) (row, *row, error) {
 	if res.NameMember != "" {
 		name, _ = document[res.NameMember].(string)
 	}
-	id, err := newID(res.ID, name)
-	if err != nil {
-		return row{}, nil, err
-	}
+	id := newID(res.ID, name)
 	if res.Singleton {
 		id, name = "default", "default"
 	}
@@ -1400,9 +1395,7 @@ func (q *request) prepareCreate(ecsRevision int) (row, *row, error) {
 	for key, value := range q.op.Set {
 		document[key] = q.generated(value, r, parent)
 	}
-	if err := q.rotateToken(res, document); err != nil {
-		return row{}, nil, err
-	}
+	q.rotateToken(res, document)
 	if res.InitDocument != nil {
 		res.InitDocument(document)
 	}
@@ -1579,6 +1572,9 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 			// An ARN made of a name can meanwhile belong to another kind: a
 			// Directory Service Data group can take a deleted user's name.
 			existing, err := findARN(tx, r.Service, arn)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return nil, err
+			}
 			if err != nil || existing.Kind != r.Kind {
 				return nil, &fault{kind: "conflict", message: "The resource created with this client token no longer exists."}
 			}
@@ -1667,7 +1663,7 @@ func (q *request) create(ecsRevision int) (map[string]any, error) {
 	if err := insertNewResource(tx, res, &r, parent); err != nil {
 		return nil, err
 	}
-	if err := q.auroraStored(tx, r); err != nil {
+	if err := q.rdsClusterStored(tx, r); err != nil {
 		return nil, err
 	}
 	for i := range children {
@@ -1938,6 +1934,11 @@ func (q *request) prepareUpdateDocument(r row, parent *row) (row, error) {
 		}
 		r.Document[target] = stored(value)
 	}
+	for _, key := range q.op.Replaces {
+		if _, sent := members[key]; !sent {
+			delete(r.Document, res.member(key))
+		}
+	}
 	if q.op.Patch != nil {
 		if err := q.op.Patch(before, r.Document); err != nil {
 			return row{}, err
@@ -1954,9 +1955,7 @@ func (q *request) prepareUpdateDocument(r row, parent *row) (row, error) {
 			return row{}, err
 		}
 	}
-	if err := q.rotateToken(res, r.Document); err != nil {
-		return row{}, err
-	}
+	q.rotateToken(res, r.Document)
 	if err := q.checkRefs(res, r.Document); err != nil {
 		return row{}, err
 	}
@@ -2776,7 +2775,7 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 		doc["Status"] = pcaStatus(doc, q.now())
 	}
 	if q.b.spec.Model == "elasticache" {
-		q.elastiCacheView(res.Kind, doc)
+		q.elastiCacheView(res.Kind, r, doc)
 	}
 	if q.b.spec.Model == "acm" {
 		if _, has := doc["Status"]; has {
@@ -2809,6 +2808,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if q.b.spec.Model == dfModel && res.Kind == "upload" {
 		doc["url"] = q.localURL(dfUploadPath + r.Parent + "/" + r.ID)
+	}
+	if q.b.spec.Model == mpModel && res.Kind == "channel" {
+		q.mpChannelView(r, doc)
 	}
 	// ApplicationTag identifies an application group. The supported plain and
 	// query groups expose their ordinary tags through the tag operations.
@@ -2845,6 +2847,12 @@ func (q *request) output(r row, parent *row) map[string]any {
 		// The locale operations answer with the locale description itself.
 		document := maps.Clone(r.Document)
 		q.lexLocaleView(r, document)
+		r.Document = document
+	}
+	if q.b.spec.Model == mpModel && r.Kind == "channel" {
+		// The channel operations answer with the channel itself.
+		document := maps.Clone(r.Document)
+		q.mpChannelView(r, document)
 		r.Document = document
 	}
 	if q.b.spec.Model == "license-manager" && r.Kind == "licenseConfiguration" && q.official.Output == "GetLicenseConfigurationResponse" {
@@ -3099,25 +3107,21 @@ func (q *request) checkToken(res *Resource, r row) error {
 
 // rotateToken gives a created or changed resource its next concurrency
 // token: a fresh identifier, or the next value of a counter.
-func (q *request) rotateToken(res *Resource, document map[string]any) error {
+func (q *request) rotateToken(res *Resource, document map[string]any) {
 	if res.Token == "" {
-		return nil
+		return
 	}
 	if res.TokenID == "counter" {
 		current, _ := Number(document[res.Token])
 		document[res.Token] = int64(current) + 1
-		return nil
+		return
 	}
 	generator := res.TokenID
 	if generator == "" {
 		generator = "uuid"
 	}
-	token, err := newID(generator, "")
-	if err != nil {
-		return err
-	}
+	token := newID(generator, "")
 	document[res.Token] = token
-	return nil
 }
 
 // arnMember matches the {member:Name} and {lower:Name} ARN placeholders,

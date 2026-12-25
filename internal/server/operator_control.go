@@ -27,6 +27,7 @@ func operatorControls(engine *catalog.Engine) map[string]http.Handler {
 		"/_simulator/v1/shield/attacks":          operatorControl(1<<20, `{"attacks": [AttackDetail, ...]}`, engine.ShieldSetAttacks),
 		"/_simulator/v1/discovery/agents":        operatorControl(4<<10, `{"hostName", "ipAddress", "macAddress", "version", "health"}`, engine.ReportDiscoveryAgent),
 		"/_simulator/v1/iot/device-metrics":      operatorControl(16<<10, `{"region", "thingName", "metrics": {"aws:num-messages-sent": {"count": 1}}}`, engine.IoTReportDeviceMetrics),
+		"/_simulator/v1/iot/rule-actions":        operatorControl(4<<10, `{"region"}`, engine.IoTRuleActions),
 		"/_simulator/v1/greengrass/core-devices": operatorControl(1<<20, `{"region", "coreDevice": {"coreDeviceThingName", "coreVersion", "platform", "architecture", "runtime", "status"}, "installedComponents": [{"componentName", "componentVersion", "lifecycleState", "isRoot"}]}`, engine.ReportGreengrassCoreDevice),
 		"/_simulator/v1/scheduler/invocations":   operatorControl(4<<10, `{"region"}`, engine.ScheduleAttempts),
 		// What a game server process tells AWS through the server SDK over a WebSocket.
@@ -38,6 +39,8 @@ func operatorControls(engine *catalog.Engine) map[string]http.Handler {
 		"/_simulator/v1/verified-access/evaluations": operatorControl(64<<10, `{"region", "verifiedAccessEndpointId", "context": {"http_request": {...}, "<policy reference name>": {...}}}`, engine.EvaluateVerifiedAccess),
 		// What a face, label or person model would find in a generated file; the simulator has no such model.
 		"/_simulator/v1/rekognition/media": operatorControl(1<<20, `{"synthetic": true, "media": [{"sha256", "faces": [{"vector": [8 numbers], "detail": FaceDetail}], "labels": [Label]} or {"sha256", "video": {"metadata": VideoMetadata, "persons": [{"timestampMs", "index", "vector", "detail"}]}}]}`, engine.RekognitionDeclareMedia),
+		// The made-up evidence an investigation exercise starts with. It only adds, and every event says that it is synthetic.
+		"/_simulator/v1/cloudtrail/events": operatorControl(64<<10, `{"synthetic": true, "region", "events": [{"eventTime", "eventSource", "eventName", "principalArn", "sourceIPAddress"} and optionally "readOnly", "accessKeyId", "requestParameters", "responseElements", "resources": [{"ResourceType", "ResourceName"}]]}`, engine.SupplyCloudTrailEvents),
 		// The places of a map data provider, for every place index of Amazon Location Service.
 		"/_simulator/v1/location/places": operatorControl(1<<20, `{"places": [{"place": Place}]} and optionally "languages": {"<BCP 47 tag>": {"Label": "..."}} beside each place`, engine.LocationSetPlaces),
 		// An association made before AWS closed them to customers on November 7, 2025.

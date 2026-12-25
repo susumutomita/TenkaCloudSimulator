@@ -1,6 +1,6 @@
 // Embed only views whose service operations go through the supplied transport.
 // Do not mount standalone login, handoff, or terminal clients in an embed.
-const services = ['s3', 'iam', 'lambda', 'logs'];
+const services = ['s3', 'iam', 'lambda', 'logs', 'cloudtrail'];
 const routes = new Set(['home', ...services]);
 
 export function embeddedConsoleRoute(id) {

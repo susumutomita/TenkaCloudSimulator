@@ -17,7 +17,7 @@ import (
 // ACLs are rows of aws_catalog_resources (kinds "cluster" and "acl"), so the
 // shared tag operations, Region isolation and restarts need no other table.
 // Their lifecycle is evaluated against the engine clock on every read; no
-// timer writes a row. No node, endpoint or Redis OSS or Valkey engine exists.
+// timer writes a row. Redis clients use the clusters over local ports (redis.go).
 
 // Simulator choices, reported in Bounds.
 const (

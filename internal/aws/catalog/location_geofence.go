@@ -551,10 +551,7 @@ func (v *locationEvaluator) fenceDetail(kind string, fence locFence, u locUpdate
 
 // event appends one EventBridge-shaped event to the bounded local log.
 func (v *locationEvaluator) event(resources []string, detailType string, detail map[string]any) error {
-	id, err := eventsNewID()
-	if err != nil {
-		return err
-	}
+	id := eventsNewID()
 	document, err := json.Marshal(map[string]any{"version": "0", "id": id, "detail-type": detailType, "source": "aws.geo", "account": v.q.e.cfg.Account,
 		"time": time.UnixMilli(v.now).UTC().Format(time.RFC3339), "region": v.q.region, "resources": resources, "detail": detail})
 	if err != nil {

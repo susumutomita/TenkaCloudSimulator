@@ -152,10 +152,7 @@ func comprehendStartJob(q *request) (map[string]any, error) {
 	if err := q.comprehendBound(); err != nil {
 		return nil, err
 	}
-	id, err := newID("hex:32", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("hex:32", "")
 	jobARN := q.comprehendJobARN(id)
 	if err := q.comprehendPassRole(role); err != nil {
 		return nil, err

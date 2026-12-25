@@ -76,15 +76,20 @@ func presignMQTT(srv *httptest.Server, id, secret string) (query, signature stri
 	now := time.Now().UTC().Format("20060102T150405Z")
 	scope := now[:8] + "/us-east-1/iotdevicegateway/aws4_request"
 	query = "X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=" + id + "%2F" + url.QueryEscape(scope) + "&X-Amz-Date=" + now + "&X-Amz-SignedHeaders=host"
+	return query, signCanonical(secret, now, scope, "GET\n/mqtt\n"+query+"\nhost:"+srv.Listener.Addr().String()+"\n\nhost\n")
+}
+
+// signCanonical signs a canonical request, given without the hash of its empty
+// body, as a client does.
+func signCanonical(secret, now, scope, canonical string) string {
 	hash := func(text string) string { sum := sha256.Sum256([]byte(text)); return hex.EncodeToString(sum[:]) }
 	key := []byte("AWS4" + secret)
-	request := hash("GET\n/mqtt\n" + query + "\nhost:" + srv.Listener.Addr().String() + "\n\nhost\n" + hash(""))
-	for _, part := range append(strings.Split(scope, "/"), "AWS4-HMAC-SHA256\n"+now+"\n"+scope+"\n"+request) {
+	for _, part := range append(strings.Split(scope, "/"), "AWS4-HMAC-SHA256\n"+now+"\n"+scope+"\n"+hash(canonical+hash(""))) {
 		mac := hmac.New(sha256.New, key)
 		mac.Write([]byte(part))
 		key = mac.Sum(nil)
 	}
-	return query, hex.EncodeToString(key)
+	return hex.EncodeToString(key)
 }
 
 // A signed client receives what the Publish operation and another client
@@ -175,6 +180,18 @@ func TestIoTMessagesReachMQTTSubscribers(t *testing.T) {
 	role.expect(mqttPacket(0x82, "\x00\x01"+mqttString("door")+"\x00"), "\x90\x03\x00\x01\x00")
 	status(t, srv, "POST", "/topics/door", "open", 200, operator)
 	role.expect("", "\x30\x0a\x00\x04dooropen")
+
+	// A rule acts on the message of a client and answers with its own role.
+	iam := map[string]string{"X-Simulator-Token": token, "Content-Type": "application/x-www-form-urlencoded", "Authorization": strings.Replace(operator["Authorization"], "iotdata", "iam", 1)}
+	for _, form := range []string{
+		"Action=CreateRole&AssumeRolePolicyDocument=" + url.QueryEscape(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"iot.amazonaws.com"},"Action":"sts:AssumeRole"}]}`),
+		"Action=PutRolePolicy&PolicyName=door&PolicyDocument=" + url.QueryEscape(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"iot:Publish","Resource":"arn:aws:iot:us-east-1:000000000000:topic/door"}]}`),
+	} {
+		status(t, srv, "POST", "/", form+"&Version=2010-05-08&RoleName=rules", 200, iam)
+	}
+	status(t, srv, "POST", "/rules/answer", `{"sql":"SELECT clientid() AS id FROM 'bell/+'","actions":[{"republish":{"topic":"door","roleArn":"arn:aws:iam::000000000000:role/rules"}}]}`, 200,
+		map[string]string{"X-Simulator-Token": token, "Authorization": strings.Replace(operator["Authorization"], "iotdata", "iot", 1)})
+	role.expect(mqttPacket(0x30, mqttString("bell/1")+"ring"), "\x30\x13\x00\x04door"+`{"id":"role"}`)
 
 	// A client that connects again publishes after the Will of its former
 	// connection, whether it ended that one or the network did.

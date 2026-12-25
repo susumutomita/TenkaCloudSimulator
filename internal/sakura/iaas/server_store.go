@@ -87,6 +87,9 @@ func NewServerStore(db *sql.DB, c Config) (*ServerStore, error) {
 	if _, e = s.check(ctx, tx); e != nil {
 		return nil, e
 	}
+	if _, e = tx.ExecContext(ctx, resourceSchema); e != nil {
+		return nil, e
+	}
 	if e = tx.Commit(); e != nil {
 		return nil, e
 	}
@@ -114,20 +117,20 @@ func (s *ServerStore) check(ctx context.Context, tx *sql.Tx) (int64, error) {
 	}
 	return next, nil
 }
-func (s *ServerStore) begin(ctx context.Context) (*sql.Tx, int64, error) {
+func (s *ServerStore) begin(ctx context.Context) (unit, error) {
 	if ctx == nil {
-		return nil, 0, ErrInvalid
+		return unit{}, ErrInvalid
 	}
 	tx, e := s.db.BeginTx(ctx, nil)
 	if e != nil {
-		return nil, 0, e
+		return unit{}, e
 	}
 	next, e := s.check(ctx, tx)
 	if e != nil {
 		tx.Rollback()
-		return nil, 0, e
+		return unit{}, e
 	}
-	return tx, next, nil
+	return unit{ctx, tx, next, s.config.Zone}, nil
 }
 
 const serverColumns = "id,generation,name,description,cpu,memory_mb,created,modified"
@@ -172,88 +175,70 @@ func serverGenerationOK(d Server, expected []string) error {
 	return nil
 }
 func (s *ServerStore) Create(ctx context.Context, in CreateServerInput) (Server, error) {
+	return transact(ctx, s, func(u unit) (Server, error) { return s.create(u, in) })
+}
+func (s *ServerStore) create(u unit, in CreateServerInput) (Server, error) {
 	if !textOK(in.Name, 1, 64) || !textOK(in.Description, 0, 512) || in.CPU != 2 || in.MemoryMB != 4096 {
 		return Server{}, ErrInvalid
 	}
-	tx, next, e := s.begin(ctx)
-	if e != nil {
-		return Server{}, e
-	}
-	defer tx.Rollback()
 	var count int
-	if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM sakura_servers").Scan(&count); e != nil {
+	if e := u.tx.QueryRowContext(u.ctx, "SELECT count(*) FROM sakura_servers").Scan(&count); e != nil {
 		return Server{}, e
 	}
 	if count >= 100 {
 		return Server{}, ErrQuota
 	}
-	if next == math.MaxInt64 {
+	if u.next == math.MaxInt64 {
 		return Server{}, ErrQuota
 	}
 	var b [16]byte
-	if _, e = rand.Read(b[:]); e != nil {
-		return Server{}, e
-	}
+	_, _ = rand.Read(b[:])
 	now := time.Now().UTC()
-	d := Server{next, hex.EncodeToString(b[:]), in.Name, in.Description, in.CPU, in.MemoryMB, now, now}
-	e = ack(tx.ExecContext(ctx, "INSERT INTO sakura_servers VALUES(?,?,?,?,?,?,?,?)", d.ID, d.Generation, d.Name, d.Description, d.CPU, d.MemoryMB, now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano)))
+	d := Server{u.next, hex.EncodeToString(b[:]), in.Name, in.Description, in.CPU, in.MemoryMB, now, now}
+	e := ack(u.tx.ExecContext(u.ctx, "INSERT INTO sakura_servers VALUES(?,?,?,?,?,?,?,?)", d.ID, d.Generation, d.Name, d.Description, d.CPU, d.MemoryMB, now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano)))
 	if e != nil {
 		return Server{}, e
 	}
-	if e = ack(tx.ExecContext(ctx, "UPDATE sakura_server_scope SET next_id=? WHERE singleton=1 AND next_id=?", next+1, next)); e != nil {
+	if e = ack(u.tx.ExecContext(u.ctx, "UPDATE sakura_server_scope SET next_id=? WHERE singleton=1 AND next_id=?", u.next+1, u.next)); e != nil {
 		return Server{}, e
 	}
-	saved, e := readServer(ctx, tx, next, next+1)
+	saved, e := readServer(u.ctx, u.tx, u.next, u.next+1)
 	if e != nil {
 		return Server{}, e
 	}
 	if saved != d {
 		return Server{}, ErrCorrupt
 	}
-	if allocator, err := s.check(ctx, tx); err != nil {
+	if allocator, err := s.check(u.ctx, u.tx); err != nil {
 		return Server{}, err
-	} else if allocator != next+1 {
+	} else if allocator != u.next+1 {
 		return Server{}, ErrCorrupt
-	}
-	if e = tx.Commit(); e != nil {
-		return Server{}, e
 	}
 	return d, nil
 }
 func (s *ServerStore) Get(ctx context.Context, id int64) (Server, error) {
-	tx, next, e := s.begin(ctx)
-	if e != nil {
-		return Server{}, e
-	}
-	defer tx.Rollback()
-	d, e := readServer(ctx, tx, id, next)
-	if e != nil {
-		return Server{}, e
-	}
-	if e = tx.Commit(); e != nil {
-		return Server{}, e
-	}
-	return d, nil
+	return transact(ctx, s, func(u unit) (Server, error) { return s.get(u, id) })
+}
+func (s *ServerStore) get(u unit, id int64) (Server, error) {
+	return readServer(u.ctx, u.tx, id, u.next)
 }
 func (s *ServerStore) ListFromCount(ctx context.Context, from int64, count int) (ServerPage, error) {
+	return transact(ctx, s, func(u unit) (ServerPage, error) { return s.list(u, from, count) })
+}
+func (s *ServerStore) list(u unit, from int64, count int) (ServerPage, error) {
 	if from < 0 || count < 1 || count > 100 {
 		return ServerPage{}, ErrInvalid
 	}
-	tx, next, e := s.begin(ctx)
-	if e != nil {
-		return ServerPage{}, e
-	}
-	defer tx.Rollback()
 	p := ServerPage{Servers: []Server{}, From: from}
-	if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM sakura_servers").Scan(&p.Total); e != nil {
+	if e := u.tx.QueryRowContext(u.ctx, "SELECT count(*) FROM sakura_servers").Scan(&p.Total); e != nil {
 		return ServerPage{}, e
 	}
-	rows, e := tx.QueryContext(ctx, "SELECT "+serverColumns+" FROM sakura_servers ORDER BY id LIMIT ? OFFSET ?", count, from)
+	rows, e := u.tx.QueryContext(u.ctx, "SELECT "+serverColumns+" FROM sakura_servers ORDER BY id LIMIT ? OFFSET ?", count, from)
 	if e != nil {
 		return ServerPage{}, e
 	}
 	for rows.Next() {
-		d, err := scanServer(rows, next)
+		d, err := scanServer(rows, u.next)
 		if err != nil {
 			rows.Close()
 			return ServerPage{}, err
@@ -265,21 +250,42 @@ func (s *ServerStore) ListFromCount(ctx context.Context, from int64, count int) 
 	if e != nil {
 		return ServerPage{}, e
 	}
-	if e = tx.Commit(); e != nil {
-		return ServerPage{}, e
-	}
 	return p, nil
 }
+
+// rows answers every server, or those that are connected to one switch, for a search.
+func (s *ServerStore) rows(u unit, onSwitch int64) ([]any, error) {
+	all, e := s.list(u, 0, 100)
+	if e != nil {
+		return nil, e
+	}
+	var rows []any
+	for _, server := range all.Servers {
+		if onSwitch != 0 {
+			n, e := u.number("SELECT count(*) FROM sakura_links l JOIN sakura_resources r ON r.id=l.id WHERE l.kind='switch' AND l.target=? AND r.server=?", onSwitch, server.ID)
+			if e != nil {
+				return nil, e
+			}
+			if n == 0 {
+				continue
+			}
+		}
+		view, e := u.serverView(server)
+		if e != nil {
+			return nil, e
+		}
+		rows = append(rows, view)
+	}
+	return rows, nil
+}
 func (s *ServerStore) UpdateNameDesc(ctx context.Context, id int64, patch ServerPatch, expected ...string) (Server, error) {
+	return transact(ctx, s, func(u unit) (Server, error) { return s.update(u, id, patch, labels{}, expected...) })
+}
+func (s *ServerStore) update(u unit, id int64, patch ServerPatch, l labels, expected ...string) (Server, error) {
 	if (patch.Name != nil && !textOK(*patch.Name, 1, 64)) || (patch.Description != nil && !textOK(*patch.Description, 0, 512)) {
 		return Server{}, ErrInvalid
 	}
-	tx, next, e := s.begin(ctx)
-	if e != nil {
-		return Server{}, e
-	}
-	defer tx.Rollback()
-	d, e := readServer(ctx, tx, id, next)
+	d, e := readServer(u.ctx, u.tx, id, u.next)
 	if e != nil {
 		return Server{}, e
 	}
@@ -293,16 +299,20 @@ func (s *ServerStore) UpdateNameDesc(ctx context.Context, id int64, patch Server
 	if patch.Description != nil {
 		d.Description = *patch.Description
 	}
-	if d != old {
+	relabeled, e := u.label(onServer, id, l)
+	if e != nil {
+		return Server{}, e
+	}
+	if d != old || relabeled {
 		d.Modified = time.Now().UTC()
 		if d.Modified.Before(old.Modified) {
 			d.Modified = old.Modified
 		}
-		e = ack(tx.ExecContext(ctx, "UPDATE sakura_servers SET name=?,description=?,modified=? WHERE id=? AND generation=?", d.Name, d.Description, d.Modified.Format(time.RFC3339Nano), id, d.Generation))
+		e = ack(u.tx.ExecContext(u.ctx, "UPDATE sakura_servers SET name=?,description=?,modified=? WHERE id=? AND generation=?", d.Name, d.Description, d.Modified.Format(time.RFC3339Nano), id, d.Generation))
 		if e != nil {
 			return Server{}, e
 		}
-		saved, err := readServer(ctx, tx, id, next)
+		saved, err := readServer(u.ctx, u.tx, id, u.next)
 		if err != nil {
 			return Server{}, err
 		}
@@ -310,32 +320,31 @@ func (s *ServerStore) UpdateNameDesc(ctx context.Context, id int64, patch Server
 			return Server{}, ErrCorrupt
 		}
 	}
-	if e = tx.Commit(); e != nil {
-		return Server{}, e
-	}
 	return d, nil
 }
 func (s *ServerStore) Delete(ctx context.Context, id int64, expected ...string) error {
-	tx, next, e := s.begin(ctx)
-	if e != nil {
-		return e
-	}
-	defer tx.Rollback()
-	d, e := readServer(ctx, tx, id, next)
+	_, e := transact(ctx, s, func(u unit) (any, error) { return nil, s.remove(u, id, expected...) })
+	return e
+}
+func (s *ServerStore) remove(u unit, id int64, expected ...string) error {
+	d, e := readServer(u.ctx, u.tx, id, u.next)
 	if e != nil {
 		return e
 	}
 	if e = serverGenerationOK(d, expected); e != nil {
 		return e
 	}
-	if e = ack(tx.ExecContext(ctx, "DELETE FROM sakura_servers WHERE id=? AND generation=?", id, d.Generation)); e != nil {
+	if e = u.releaseServer(id); e != nil {
 		return e
 	}
-	if _, e = readServer(ctx, tx, id, next); !errors.Is(e, ErrNotFound) {
+	if e = ack(u.tx.ExecContext(u.ctx, "DELETE FROM sakura_servers WHERE id=? AND generation=?", id, d.Generation)); e != nil {
+		return e
+	}
+	if _, e = readServer(u.ctx, u.tx, id, u.next); !errors.Is(e, ErrNotFound) {
 		if e != nil {
 			return e
 		}
 		return ErrCorrupt
 	}
-	return tx.Commit()
+	return nil
 }

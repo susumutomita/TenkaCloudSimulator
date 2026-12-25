@@ -719,6 +719,7 @@ func TestQuickSightConcurrentWritesNeverFail(t *testing.T) {
 // overwritten with data read from its previous state.
 func TestQuickSightChangesDuringAReadAreDetected(t *testing.T) {
 	s := newQSTest(t)
+	s.faults = nil // The hook changes the state.
 	s.seed()
 	once := func(f func()) func(action, resource string) {
 		done := false
@@ -940,6 +941,7 @@ func TestQuickSightDeniedReadsDiscloseNothing(t *testing.T) {
 // A manifest replaced after its files were authorized is not used.
 func TestQuickSightManifestChangedAfterAuthorizationIsSuperseded(t *testing.T) {
 	s := newQSTest(t)
+	s.faults = nil // The hook changes the state.
 	s.seed()
 	done := false
 	s.hook = func(action, resource string) {
@@ -968,6 +970,7 @@ func TestQuickSightCancelledRequestsStoreNothing(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s := newQSTest(t)
+			s.faults = nil // The hook changes the state.
 			s.seed()
 			expect(t, s.call("POST", "/dashboards/d1", map[string]any{"Name": "D", "Definition": qsDefinitionBody(map[string]string{"s": "sales"}, "")}), 200, "")
 			before := s.dump()
@@ -1021,6 +1024,7 @@ func TestQuickSightStoredUploadSettingsApplyToRefreshes(t *testing.T) {
 // ingestion is authorized is not taken for the one that was read.
 func TestQuickSightRecreatedDataSourceSupersedesTheIngestion(t *testing.T) {
 	s := newQSTest(t)
+	s.faults = nil // The hook changes the state.
 	s.seed()
 	done := false
 	s.hook = func(action, resource string) {

@@ -31,7 +31,7 @@
   {"op": "describe_cached_iscsi_volumes", "args": {"VolumeARNs": ["${volume}"]}, "expect": {"CachediSCSIVolumes#count": 1, "CachediSCSIVolumes[0].VolumeStatus": "AVAILABLE"}},
   {"op": "list_volumes", "args": {"GatewayARN": "${cached}"}, "expect": {"VolumeInfos#count": 1}},
   {"op": "create_nfs_file_share", "args": {"GatewayARN": "${file}", "ClientToken": "fixture-share", "Role": "arn:aws:iam::000000000000:role/fixture", "LocationARN": "arn:aws:s3:::fixture-bucket"}, "save": {"share": "FileShareARN"}},
-  {"op": "describe_nfs_file_shares", "args": {"FileShareARNList": ["${share}"]}, "expect": {"NFSFileShareInfoList[0].Path": "/fixture-bucket", "NFSFileShareInfoList[0].FileShareStatus": "AVAILABLE"}},
+  {"op": "describe_nfs_file_shares", "args": {"FileShareARNList": ["${share}"]}, "expect": {"NFSFileShareInfoList[0].FileShareName": "fixture-bucket", "NFSFileShareInfoList[0].FileShareStatus": "AVAILABLE"}},
   {"op": "list_file_shares", "args": {}, "expect": {"FileShareInfoList#count": 1}},
   {"op": "shutdown_gateway", "args": {"GatewayARN": "${vtl}"}},
   {"op": "list_local_disks", "args": {"GatewayARN": "${vtl}"}, "error": "InvalidGatewayRequestException"},

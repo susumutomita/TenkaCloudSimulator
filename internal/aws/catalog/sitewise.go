@@ -449,10 +449,7 @@ func swNewID(value any, member string, ids map[string]bool) (string, error) {
 			return "", err
 		}
 	} else {
-		var err error
-		if id, err = newID("uuid", ""); err != nil {
-			return "", err
-		}
+		id = newID("uuid", "")
 	}
 	if ids[id] {
 		return "", swInvalid("The %s %s is used twice.", member, id)
