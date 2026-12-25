@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"mime"
 	"net/http"
@@ -122,6 +123,9 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var refusal *Error
 		if !errors.As(err, &refusal) {
+			if r.Context().Err() == nil {
+				slog.Error("A Google Cloud request failed", "service", a.Name, "error", err)
+			}
 			refusal = &Error{Code: 500, Status: "INTERNAL", Message: "The local " + a.Name + " operation did not complete."}
 		}
 		body := map[string]any{"code": refusal.Code, "status": refusal.Status, "message": refusal.Message}
