@@ -100,7 +100,8 @@ Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜30秒で�
   既定では無効です。クラウドへの代替接続、ストリーミング、ツール利用には対応しません。
 - **他クラウド：** [Google Cloud Storage / Azure Blob Storage](docs/multicloud-storage.md)、
   [App Engine（Python 3.12 WSGIバージョン、トラフィック分割、ファイアウォール）](docs/gcp-appengine.md)、
-  [Azure App Configuration](docs/azure-app-configuration.md)、[Azure Table Storage](docs/azure-table-storage.md)（どちらも公式クライアントで操作できます。ガイドは英語です）、
+  [Azure App Configuration](docs/azure-app-configuration.md)、[Azure Table Storage](docs/azure-table-storage.md)、
+  [Azure Key Vaultの秘密と鍵](docs/azure-key-vault.md)（どれも公式クライアントで操作できます。ガイドは英語です）、
   [Google Cloudの画面](docs/gcp-console.md)、[Azureの画面](docs/azure-console.md)、
   [任意で有効化するSakura Disk構成メタデータ](docs/sakura.md)。
 - **製品ごとの対応状況：** [Azure](docs/azure-product-status.md)、[Google Cloud](docs/gcp-product-status.md)。
@@ -118,11 +119,11 @@ exampleは静的な説明です。**Test Request → Send**で、ローカルの
 
 - 学習用であり、本番クラウドの代替ではありません。API・IAM・画面の挙動は限定的です。
   記載のないサービスや操作は未対応で、ロードマップは実装済み機能ではありません。
-- Secrets Managerの値やKMSの鍵はローカルのSQLiteに保存します。Azure App Configurationの値とAzure Table Storageのエンティティも、暗号化せずに保存します。
+- Secrets Managerの値やKMSの鍵はローカルのSQLiteに保存します。Azure Key Vaultの秘密の値と秘密鍵、Azure App Configurationの値、Azure Table Storageのエンティティも、暗号化せずに保存します。
   実際の秘密情報の保管には使わないでください。
 - **チームごとに別のプロセス・SQLite・operator token**を用意します。ユーザー認証、プロキシ経路の認可、
   IDに固定した参加者トークンの発行はホスト側の責務です。IAMのID選択やlocalhostへの接続だけではチームを隔離できません。
-- Google Cloud Storage・Azure Blob・Azure Table Storage・Azure App Configurationの認可はローカルの所有者設定であり、Google IAM・Azure RBACではありません。
+- Google Cloud Storage・Azure Blob・Azure Table Storage・Azure App Configuration・Azure Key Vaultの認可はローカルの所有者設定であり、Google IAM・Azure RBACではありません。
 - `--allow-remote`はTLSやチーム隔離を追加しません。信頼できる認証付きプロキシの背後か、隔離したネットワークでのみ使ってください。
   同じOSユーザーからのファイルアクセスは防ぎません。
 - サービス対応と問題対応は別です。問題を有効にする前に[問題対応表](docs/catalog.md)を確認してください。
