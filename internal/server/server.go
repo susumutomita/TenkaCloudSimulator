@@ -268,6 +268,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.ShieldResource = aws.LocalShieldResource
 	catalogConfig.LoadBalancerHealth = aws.LocalLoadBalancerHealth
 	catalogConfig.FirewallManagerResources = aws.LocalFirewallManagerResources
+	catalogConfig.StageFirewalls = aws.StageFirewalls{}
 	catalogConfig.ZonalShiftResources = aws.LocalZonalShiftResources
 	catalogConfig.ResourceExplorerInventory = aws.LocalResourceExplorerInventory
 	catalogConfig.ValidatePCS = aws.ValidatePCSReferences
@@ -618,6 +619,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	}()
 	lakeDone := make(chan struct{})
 	go func() { defer close(lakeDone); catalogEngine.RunSecurityLake(healthContext) }()
+	networkSecurityDone := make(chan struct{})
+	go func() { defer close(networkSecurityDone); catalogEngine.RunNetworkSecurityManager(healthContext) }()
 	scalingDone := make(chan struct{})
 	go func() { defer close(scalingDone); applicationScaling.Run(healthContext) }()
 	batchDone := make(chan struct{})
@@ -653,6 +656,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		<-mediaConvertDone
 		<-pipesDone
 		<-lakeDone
+		<-networkSecurityDone
 		<-scalingDone
 		<-batchDone
 		<-dataflowDone

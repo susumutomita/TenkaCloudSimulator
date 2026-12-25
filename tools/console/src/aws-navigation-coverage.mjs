@@ -184,6 +184,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('directory-service', 'AWS Directory Service', 'security', model('ds', 'DescribeDirectories'), model('ds-data', 'ListUsers')),
   product('iam', 'AWS Identity and Access Management', 'security', route('iam')),
   product('kms', 'AWS Key Management Service', 'security', route('kms')),
+  product('network-security-manager', 'AWS Network Security Manager', 'security', model('network-security-manager', 'ListPolicies')),
   product('ram', 'AWS Resource Access Manager', 'security', model('ram', 'GetResourceShares')),
   product('secretsmanager', 'AWS Secrets Manager', 'security', route('secretsmanager')),
   product('waf', 'AWS WAF', 'security', route('wafv2')),

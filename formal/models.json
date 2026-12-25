@@ -77552,6 +77552,130 @@
           "expect_invariant": "ResultOnce"
         }
       ]
+    },
+    {
+      "id": "NetworkSecurityManager",
+      "model": "formal/NetworkSecurityManager.tla",
+      "config": "formal/NetworkSecurityManager.cfg",
+      "bounds": "One API Gateway stage, two policies with fixed priorities that set the default action or leave it unset, a published and a draft value for each, every combination of the three resolutions, one web ACL of the customer and the web ACL that the service makes.",
+      "properties": [
+        "TypeOK",
+        "HighestPriorityWins",
+        "UnprotectedIsProtected",
+        "OverrideReplaces",
+        "RetrofitApplies",
+        "DraftWithoutEffect",
+        "NothingLeft",
+        "CustomerACLKept"
+      ],
+      "limits": "The finite model checks which policy decides the default action, that a draft has no effect, how each resolution treats the web ACL of the customer, and that nothing of the service stays after the last deployment. It abstracts scopes, templates, versions, the other settings, several stages with one web ACL, IAM, SQLite and the HTTP wire, which the Go tests and the boto3 script exercise. It is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/nsm.go",
+        "internal/aws/catalog/nsm_enforce.go",
+        "internal/aws/catalog/services_nsm.go",
+        "internal/aws/catalog/nsm_test.go",
+        "internal/aws/nsm_firewalls.go",
+        "internal/aws/nsm_firewalls_test.go",
+        "internal/aws/wafv2_store.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/semantics.go",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/models/network-security-manager.json",
+        "internal/server/server.go",
+        "test/e2e/network_security_manager.py",
+        "formal/NetworkSecurityManager.tla",
+        "formal/NetworkSecurityManager.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "LastPriorityWins",
+          "edits": [
+            {
+              "old": "\\A q \\in setters : p <= q",
+              "new": "\\A q \\in setters : p >= q",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HighestPriorityWins"
+        },
+        {
+          "id": "KeepStaleConfiguration",
+          "edits": [
+            {
+              "old": "/\\ ours' = IF next = \"ours\" THEN want ELSE \"unset\"",
+              "new": "/\\ ours' = IF next = \"ours\" THEN (IF ours # \"unset\" THEN ours ELSE want) ELSE \"unset\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HighestPriorityWins"
+        },
+        {
+          "id": "LeaveStageOpen",
+          "edits": [
+            {
+              "old": "ELSE IF want # \"unset\" THEN \"ours\"",
+              "new": "ELSE IF want # \"unset\" /\\ web # \"none\" THEN \"ours\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UnprotectedIsProtected"
+        },
+        {
+          "id": "IgnoreOverride",
+          "edits": [
+            {
+              "old": "web = \"customer\" /\\ Lead(dep) # \"OVERRIDE_ASSOCIATION\" THEN",
+              "new": "web = \"customer\" THEN",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "OverrideReplaces"
+        },
+        {
+          "id": "SkipRetrofit",
+          "edits": [
+            {
+              "old": "/\\ customer' = IF retrofit THEN want ELSE customer",
+              "new": "/\\ customer' = customer",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "RetrofitApplies"
+        },
+        {
+          "id": "ApplyDraft",
+          "edits": [
+            {
+              "old": "/\\ UNCHANGED <<published, deployed, web, ours, customer, settled>>",
+              "new": "/\\ Evaluate(draft', deployed) /\\ UNCHANGED <<published, deployed>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DraftWithoutEffect"
+        },
+        {
+          "id": "KeepUnusedACL",
+          "edits": [
+            {
+              "old": "IF dep = {} THEN IF web = \"ours\" THEN \"none\" ELSE web",
+              "new": "IF dep = {} THEN web",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NothingLeft"
+        },
+        {
+          "id": "RetrofitWithoutConsent",
+          "edits": [
+            {
+              "old": "/\\ Lead(dep) = \"RETROFIT\" /\\",
+              "new": "/\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CustomerACLKept"
+        }
+      ]
     }
   ]
 }

@@ -15,7 +15,7 @@ func Services() []*Service {
 		appConfig, awsConfig, cloudControl, cloudTrail, dataLifecycleManager, managedPrometheus, resourceGroups, serviceCatalog, serviceQuotas,
 		// Security, identity and compliance.
 		acm, acmPCA, detective, ram, securityHub, shield, signer, verifiedPermissions,
-		auditManager, cloudDirectory, firewallManager, guardDuty, identityCenter, inspector, macie, paymentCryptography, paymentCryptographyData,
+		auditManager, cloudDirectory, firewallManager, guardDuty, identityCenter, inspector, macie, networkSecurityManager, paymentCryptography, paymentCryptographyData,
 		cloudHSM, securityIncidentResponse, securityLake,
 		// Networking and content delivery, front-end web and mobile, and location.
 		appMesh, appSync, cloudMap, deviceFarm, ec2Networking, globalAccelerator, location, networkManager, recoveryControl, recoveryCluster, zonalShift, rtbFabric, vpcLattice,

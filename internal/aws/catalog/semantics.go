@@ -2988,14 +2988,16 @@ func parentAlive(tx *sql.Tx, parent *row) error {
 }
 
 // tagLimit is the per-resource tag limit: the simulator's 50, or the TagMap
-// maximum of the official model for a service that serves it (Clean Rooms and
-// Control Tower).
+// maximum of the official model for a service that serves it (Clean Rooms,
+// Control Tower and Network Security Manager).
 func (q *request) tagLimit() int {
 	switch q.b.spec.Model {
 	case crService:
 		return crTagLimit
 	case "controltower":
 		return ctMaxTags
+	case nsmModel:
+		return nsmTagLimit
 	}
 	return maxTagsPerResource
 }

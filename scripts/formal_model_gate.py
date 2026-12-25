@@ -16203,3 +16203,42 @@ REQUIRED_SOURCE_SCOPES['GCPServiceOperations'] = {
     'internal/gcp/mediacdn/store.go',
     'test/e2e/gcp_services_browser.py',
 }
+
+BASE_MODELS.add('NetworkSecurityManager')
+BASE_INVARIANTS['NetworkSecurityManager'] = {
+    'TypeOK',
+    'HighestPriorityWins',
+    'UnprotectedIsProtected',
+    'OverrideReplaces',
+    'RetrofitApplies',
+    'DraftWithoutEffect',
+    'NothingLeft',
+    'CustomerACLKept',
+}
+REQUIRED_MUTANTS['NetworkSecurityManager'] = {
+    'LastPriorityWins',
+    'KeepStaleConfiguration',
+    'LeaveStageOpen',
+    'IgnoreOverride',
+    'SkipRetrofit',
+    'ApplyDraft',
+    'KeepUnusedACL',
+    'RetrofitWithoutConsent',
+}
+REQUIRED_SOURCE_SCOPES['NetworkSecurityManager'] = {
+    'internal/aws/catalog/nsm.go',
+    'internal/aws/catalog/nsm_enforce.go',
+    'internal/aws/catalog/services_nsm.go',
+    'internal/aws/catalog/nsm_test.go',
+    'internal/aws/nsm_firewalls.go',
+    'internal/aws/nsm_firewalls_test.go',
+    'internal/aws/wafv2_store.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/semantics.go',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/models/network-security-manager.json',
+    'internal/server/server.go',
+    'test/e2e/network_security_manager.py',
+    'formal/NetworkSecurityManager.tla',
+    'formal/NetworkSecurityManager.cfg',
+}

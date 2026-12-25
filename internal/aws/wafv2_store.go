@@ -144,6 +144,15 @@ func (s *WAFStore) Update(ctx context.Context, region string, acl WAFWebACL, tok
 		return "", e
 	}
 	defer tx.Rollback()
+	next, e := updateWebACLTx(ctx, tx, region, acl, token)
+	if e != nil {
+		return "", e
+	}
+	return next, tx.Commit()
+}
+
+// updateWebACLTx replaces a validated Web ACL and returns its new lock token.
+func updateWebACLTx(ctx context.Context, tx *sql.Tx, region string, acl WAFWebACL, token string) (string, error) {
 	old, lock, e := wafRead(ctx, tx, region, acl.ID, acl.Name)
 	if e != nil {
 		return "", e
@@ -171,7 +180,7 @@ func (s *WAFStore) Update(ctx context.Context, region string, acl WAFWebACL, tok
 	if n != 1 {
 		return "", ssmFailure{"WAFOptimisticLockException", "Web ACL changed concurrently."}
 	}
-	return next, tx.Commit()
+	return next, nil
 }
 func DeleteWebACLTx(ctx context.Context, tx *sql.Tx, region, id, name, token string) error {
 	_, lock, e := wafRead(ctx, tx, region, id, name)
