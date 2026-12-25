@@ -30,10 +30,10 @@ func (h *mlPull) due(leg *mlLeg, now int64) bool {
 }
 
 // pull reads the playlist when it is due and then segments.
-func (l *mlLeg) pull(fetch func(name string) ([]byte, error), first string, audio []mlAudio, now int64) error {
+func (l *mlLeg) pull(fetch func(name string, limit int) ([]byte, error), first string, now int64) error {
 	h := &l.hls
 	if h.playlist == "" {
-		body, err := fetch(first)
+		body, err := fetch(first, mpPlaylistBytes)
 		if err != nil {
 			return err
 		}
@@ -45,7 +45,7 @@ func (l *mlLeg) pull(fetch func(name string) ([]byte, error), first string, audi
 		}
 	}
 	if !h.over && now >= h.again {
-		body, err := fetch(h.playlist)
+		body, err := fetch(h.playlist, mpPlaylistBytes)
 		if err != nil {
 			return err
 		}
@@ -76,9 +76,9 @@ func (l *mlLeg) pull(fetch func(name string) ([]byte, error), first string, audi
 		}
 		segment := h.queue[0]
 		h.queue = h.queue[1:]
-		body, err := fetch(segment.Name)
+		body, err := fetch(segment.Name, mjMaxFile)
 		if err == nil {
-			err = l.load(body, audio, h.broken || segment.Break)
+			err = l.load(body, h.broken || segment.Break)
 		}
 		if h.broken = err != nil; err != nil {
 			return err // a segment that cannot be read is left out

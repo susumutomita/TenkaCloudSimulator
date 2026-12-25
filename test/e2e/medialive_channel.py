@@ -254,15 +254,18 @@ def main():
             time.sleep(5)
             assert [a['AlertType'] for a in live.list_alerts(ChannelId=first)['Alerts']] == ['Failed to Write to Output']
             allow('s3:GetObject', 's3:PutObject', 's3:DeleteObject')
-            time.sleep(4)
-            assert [a['State'] for a in live.list_alerts(ChannelId=first)['Alerts'] if a['AlertType'] == 'Failed to Write to Output'] == ['CLEARED']
+            until(lambda: [a['State'] for a in live.list_alerts(ChannelId=first)['Alerts'] if a['AlertType'] == 'Failed to Write to Output'] == ['CLEARED'])
             live.stop_channel(ChannelId=first)
             wait(first, 'IDLE')
             aac = encoder()
             aac['AudioDescriptions'][0]['CodecSettings'] = {'AacSettings': {}}
             for name, settings, part in (('aac', aac, 'AacSettings'), ('emit', encoder({'InputLossAction': 'EMIT_OUTPUT'}), 'InputLossAction'), ('key', encoder({'EncryptionType': 'AES128'}), 'EncryptionType')):
                 bad = channel(name, [], settings)
-                live.update_channel(ChannelId=bad, InputAttachments=[attach('missing', inputs['missing'])])
+                # "If you do not specify this on an update call but the role was previously set that role will be removed."
+                changed = live.update_channel(ChannelId=bad, InputAttachments=[attach('missing', inputs['missing'])])['Channel']
+                assert 'RoleArn' not in changed, changed
+                refused('BadRequestException', lambda: live.start_channel(ChannelId=bad), 400)
+                live.update_channel(ChannelId=bad, RoleArn=role)
                 try:
                     live.start_channel(ChannelId=bad)
                     raise AssertionError(name)
@@ -286,7 +289,7 @@ def main():
             for identifier in (first, second, third, fourth):
                 live.delete_channel(ChannelId=identifier)
             with sqlite3.connect(f'file:{team.database}?mode=ro', uri=True) as database:
-                for table in ('aws_medialive_alerts', 'aws_medialive_schedule'):
+                for table in ('aws_medialive_alerts', 'aws_medialive_schedule', 'aws_medialive_starts'):
                     assert database.execute(f'SELECT count(*) FROM {table}').fetchone() == (0,), table
             print('MediaLive passed Dolby audio through from Amazon S3 to HLS in Amazon S3, with schedule, alerts, recovery and refusals.')
         finally:

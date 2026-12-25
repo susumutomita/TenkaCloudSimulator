@@ -24,7 +24,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS aws_medialive_schedule_order ON aws_medialive_
 // mediaLivePrepare creates the tables, and adds the time of creation, from
 // which an immediate switch is due, to a schedule of an earlier release.
 func mediaLivePrepare(db *sql.DB) error {
-	if _, err := db.Exec(medialiveScheduleSchema + medialiveAlertSchema); err != nil {
+	if _, err := db.Exec(medialiveScheduleSchema + medialiveRunSchema); err != nil {
 		return err
 	}
 	var present int
@@ -221,6 +221,13 @@ func mediaLiveBatchUpdateSchedule(q *request) (map[string]any, error) {
 				return mediaLiveInvalid("deletes.actionNames", "The action "+a.name+" follows "+reference+"; delete the whole follow chain.")
 			}
 		}
+		// "Branching is not allowed in the chain."
+		followed := map[string]bool{}
+		for _, a := range existing {
+			if mediaLiveSwitchReference(a.document) != "" && !removed[a.name] {
+				followed[mediaLiveFollowReference(a.document)] = true
+			}
+		}
 		attachments := map[string]bool{}
 		attached, _ := channel.Document["InputAttachments"].([]any)
 		for _, item := range attached {
@@ -247,8 +254,16 @@ func mediaLiveBatchUpdateSchedule(q *request) (map[string]any, error) {
 			if reference := mediaLiveFollowReference(action); reference != "" && !present[reference] && !present[reference+"\x00new"] {
 				return mediaLiveInvalid(path+".scheduleActionStartSettings.followModeScheduleActionStartSettings.referenceActionName", "The reference action "+reference+" is not in the schedule.")
 			}
-			if reference := mediaLiveSwitchReference(action); reference != "" && !attachments[reference] {
-				return mediaLiveInvalid(path+".scheduleActionSettings.inputSwitchSettings.inputAttachmentNameReference", "The channel has no input attachment named "+reference+".")
+			if reference := mediaLiveSwitchReference(action); reference != "" {
+				if !attachments[reference] {
+					return mediaLiveInvalid(path+".scheduleActionSettings.inputSwitchSettings.inputAttachmentNameReference", "The channel has no input attachment named "+reference+".")
+				}
+				if previous := mediaLiveFollowReference(action); previous != "" {
+					if followed[previous] {
+						return mediaLiveInvalid(path+".scheduleActionStartSettings.followModeScheduleActionStartSettings.referenceActionName", "Another input switch already follows "+previous+": a follow chain has no branches.")
+					}
+					followed[previous] = true
+				}
 			}
 		}
 		total := len(existing) - len(names) + len(actions)
@@ -372,7 +387,7 @@ func mediaLiveChannelDeletable(_ *request, tx querier, channel row) error {
 	if !mlIdle(channel) {
 		return mlConflict("The channel %s is %v; stop it before you delete it.", channel.ID, channel.Document["State"])
 	}
-	for _, table := range []string{"aws_medialive_schedule", "aws_medialive_alerts"} {
+	for _, table := range []string{"aws_medialive_schedule", "aws_medialive_alerts", "aws_medialive_starts"} {
 		if _, err := write.Exec("DELETE FROM "+table+" WHERE channel_seq=?", channel.Seq); err != nil {
 			return err
 		}

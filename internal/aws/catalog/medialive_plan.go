@@ -20,6 +20,7 @@ const (
 	mlMaxKeep, mlMaxSegment       = 500, 60
 	mlSegment, mlIndex, mlKeep    = 10, 10, 21
 	mlMaxOutputs, mlTimestampTime = 20, 600
+	mlMaxRate                     = 240 // segments a minute of one channel, which 20 outputs of two pipelines write by default
 	mlScope                       = "passes Dolby audio through to audio-only HLS outputs in Amazon S3 and encodes nothing"
 )
 
@@ -28,7 +29,7 @@ const (
 // because they ask for nothing. An empty string or number is such a value.
 var mlMembers = map[string]map[string][]any{
 	"Channel": {"Name": nil, "Tags": nil, "RoleArn": nil, "ChannelClass": nil, "Destinations": nil, "EncoderSettings": nil, "InputAttachments": nil,
-		"InputSpecification": nil, "LogLevel": {"DISABLED"}, "CdiInputSpecification": {mjEmpty}, "Maintenance": {mjEmpty},
+		"InputSpecification": nil, "LogLevel": {"DISABLED"}, "CdiInputSpecification": {mjEmpty}, "Maintenance": nil,
 		"Id": nil, "Arn": nil, "State": nil, "PipelinesRunningCount": nil, "PipelineDetails": nil, "EgressEndpoints": nil},
 	"InputAttachment": {"InputId": nil, "InputAttachmentName": nil, "InputSettings": nil, "AutomaticInputFailoverSettings": {mjEmpty}, "LogicalInterfaceNames": {mjEmpty}},
 	// The filters and the video selector are for video, which no output has.
@@ -94,8 +95,10 @@ type mlInput struct {
 	sources   []mlSource // one for each pipeline
 	loop      bool
 	selectors map[string]mlSelector
-	bandwidth int64 // of the wanted variant, or 0
-	buffer    int   // segments from the end of a live playlist, or 0
+	tracks    []mlSelector // the different selections that the outputs use
+	track     []int        // the one of each audio description that an output uses
+	bandwidth int64        // of the wanted variant, or 0
+	buffer    int          // segments from the end of a live playlist, or 0
 }
 
 // mlSource is a transport stream file in S3, or a playlist when hls is set: in
@@ -165,10 +168,34 @@ func mlPlanChannel(channel row, input func(id string) (row, error)) (p *mlPlan, 
 		}
 		destinations[dataText(destination["Id"])] = mjList(destination["Settings"])
 	}
-	return p, p.planGroups(mjList(encoder["OutputGroups"]), destinations)
+	if err := p.planGroups(mjList(encoder["OutputGroups"]), destinations); err != nil {
+		return nil, err
+	}
+	for i := range p.inputs {
+		p.inputs[i].planTracks(p)
+	}
+	return p, nil
+}
+
+// planTracks finds what is read of an input: each selection once, and none
+// that only an unused audio description names.
+func (in *mlInput) planTracks(p *mlPlan) {
+	in.track = make([]int, len(p.audio))
+	for _, group := range p.groups {
+		for _, output := range group.outputs {
+			selection := in.selectors[p.audio[output.audio].selector]
+			if !slices.Contains(in.tracks, selection) {
+				in.tracks = append(in.tracks, selection)
+			}
+			in.track[output.audio] = slices.Index(in.tracks, selection)
+		}
+	}
 }
 
 func (p *mlPlan) planAudio(descriptions []any) error {
+	if len(descriptions) > mlMaxOutputs {
+		return invalid("EncoderSettings.AudioDescriptions: the simulator runs at most %d audio descriptions in a channel.", mlMaxOutputs)
+	}
 	for i, value := range descriptions {
 		at := fmt.Sprintf("EncoderSettings.AudioDescriptions[%d].", i)
 		description, err := mlOnly("AudioDescription", at, value)
@@ -330,7 +357,7 @@ func mlS3(url string) (mjObject, bool) {
 }
 
 func (p *mlPlan) planGroups(groups []any, destinations map[string][]any) error {
-	names, outputs := map[mjObject]bool{}, 0
+	names, outputs, rate := map[mjObject]bool{}, 0, int64(0)
 	if len(groups) == 0 {
 		return invalid("A channel needs an output group to start.")
 	}
@@ -352,6 +379,9 @@ func (p *mlPlan) planGroups(groups []any, destinations map[string][]any) error {
 		if outputs += len(list); len(list) == 0 || outputs > mlMaxOutputs {
 			return invalid("%sOutputs: every output group needs an output, and the simulator runs at most %d outputs in a channel.", at, mlMaxOutputs)
 		}
+		if rate += int64(len(list)*p.pipelines) * 60 * mlSecond / g.length; rate > mlMaxRate {
+			return invalid("%sSegmentLength: the channel would write %d segments a minute. The simulator writes at most %d for a channel: use longer segments or fewer outputs.", g.at, rate, mlMaxRate)
+		}
 		for j, value := range list {
 			at := fmt.Sprintf("%sOutputs[%d].", at, j)
 			output, err := p.planOutput(at, value)
@@ -364,10 +394,14 @@ func (p *mlPlan) planGroups(groups []any, destinations map[string][]any) error {
 			return err
 		}
 		for _, base := range g.bases {
-			for _, output := range append([]mlOutput{{}}, g.outputs...) {
-				file := mjObject{base.Bucket, base.Key + output.name + ".m3u8"}
+			files := []string{".m3u8"}
+			for _, output := range g.outputs {
+				files = append(files, output.name+".m3u8", output.name+output.segment+"_") // the segments differ after it
+			}
+			for _, name := range files {
+				file := mjObject{base.Bucket, base.Key + name}
 				if names[file] {
-					return invalid("%s: two manifests of the channel have the same location %s.", strings.TrimSuffix(at, "."), file.uri())
+					return invalid("%s: two manifests or two outputs of the channel have files at the same location %s.", strings.TrimSuffix(at, "."), file.uri())
 				}
 				names[file] = true
 			}

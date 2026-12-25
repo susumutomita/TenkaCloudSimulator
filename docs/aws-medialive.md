@@ -26,10 +26,11 @@ MediaLive decodes and encodes every video output, and `VideoCodecSettings` has n
   - `TS_FILE` at `s3ssl://bucket/key` (or `s3://`): an MPEG transport stream of at most 8 MiB in the Region of the channel;
   - `URL_PULL` at `s3ssl://bucket/key.m3u8`: an HLS playlist with transport stream segments beside it;
   - `URL_PULL` at the URL of a local MediaPackage origin endpoint, on `localhost` or a loopback address.
-- The first program with a video stream is read, because a source with audio alone must come from MediaConnect or RTP ([audio-only inputs](https://docs.aws.amazon.com/medialive/latest/ug/audio-only-inputs.html)).
+- The first program with a video stream is read (the simulator looks at the first 32 programs), because a source with audio alone must come from MediaConnect or RTP ([audio-only inputs](https://docs.aws.amazon.com/medialive/latest/ug/audio-only-inputs.html)).
 - `AudioSelectors` by PID, by language (`STRICT`) or by one track number. An attachment without selectors gives its first audio. The chosen audio must be AC-3 or E-AC-3.
 - `HlsInputSettings`: `Bandwidth` ("the HLS stream with the m3u8 BANDWIDTH that most closely matches this value will be chosen, otherwise the highest bandwidth stream in the m3u8 will be chosen") and `BufferSegments` ("reading of the HLS input will begin this many buffer segments from the end"). Without `BufferSegments` a live playlist is read from its oldest segment, and the channel shows the alert that MediaLive documents for it.
-- `AudioDescriptions` with `PassThroughSettings` (players show the `Name`, because the simulator stores no `StreamName`); `VideoDescriptions` empty; `TimecodeConfig` as given (no output carries a timecode).
+- `AudioDescriptions` with `PassThroughSettings` (players show the `Name`, because the simulator stores no `StreamName`; one that no output uses is not read); `VideoDescriptions` empty; `TimecodeConfig` as given (no output carries a timecode).
+- `Maintenance` is stored and has no effect: the simulator does no maintenance.
 - `HlsGroupSettings` with `HlsS3Settings`, `InputLossAction` `PAUSE_OUTPUT` (`EMIT_OUTPUT` makes MediaLive encode content of its own), and a `Destination` with one `Url` for each pipeline. Every output has a `NameModifier`, `AudioOnlyHlsSettings` with `SegmentType` `AAC` (packed audio) and one audio description. A group needs an `AUDIO_ONLY_VARIANT_STREAM`; an alternate audio needs the `AudioGroupId` of one.
 
 Every other setting that would change the output makes StartChannel answer `BadRequestException` with its path.
@@ -40,7 +41,9 @@ For the base file name `index`, the name modifier `-en` and no segment modifier:
 
 - `LIVE` lists the last `IndexNSegments` segments and deletes them after `KeepSegments`. `VOD` lists all of them: "VOD mode uses HLS EXT-X-PLAYLIST-TYPE of EVENT while the channel is running, converting it to a "VOD" type manifest on completion of the stream."
 - `SegmentLength`, `ProgramDateTime`, `ProgramDateTimePeriod`, `ManifestDurationFormat`, `DiscontinuityTags`, `ClientCache`, `OutputSelection` and `IncompleteSegmentBehavior` have their documented effect.
-- Simulator choices, where the pages that were read state nothing: the defaults 10 s, 10 segments, 21 segments and 600 s; the extensions `.ac3` and `.eac3` (FFmpeg plays both by default); five digits after an underscore; `EXT-X-DISCONTINUITY` at each input switch, after a lost input and after a segment that could not be written; `EXT-X-ENDLIST` when the channel stops; counting from 1 at each start, so a channel that starts again replaces the segments of the last run with the same numbers and leaves the others.
+- A gap in the audio of the source is not filled. A gap across the end of a segment gives the next one `EXT-X-DISCONTINUITY`; inside a segment the audio after it plays early until the next segment begins, because packed audio has one timestamp for each segment.
+- Outputs use the Amazon S3 capacity of the team, 64 MiB and 10,000 objects with their versions and delete markers. `VOD` deletes nothing, and in a versioned bucket `LIVE` frees nothing. **When it is full, every write of the team to Amazon S3 is refused**, not only those of the channel. The channel goes on with the alert *Failed to Write to Output*: it loses the segments and tries again every 10 seconds, as after every other refused write.
+- Simulator choices, where the pages that were read state nothing: the defaults 10 s, 10 segments, 21 segments and 600 s; the extensions `.ac3` and `.eac3` (FFmpeg plays both by default); five digits after an underscore; `EXT-X-DISCONTINUITY` at each input switch, after a lost input, after a gap and after a segment that could not be written; `EXT-X-ENDLIST` when the channel stops; counting from 1 at each start, so a channel that starts again replaces the segments of the last run with the same numbers and leaves the others.
 
 ### States, switches and failures
 
@@ -52,6 +55,7 @@ For the base file name `index`, the name modifier `-en` and no segment modifier:
 - When an input ends or cannot be read, the output pauses. A failed read is tried again after 10 seconds; a segment that cannot be read is left out.
 - StopChannel answers `STOPPING`; the last manifests are written and the channel is `IDLE`.
 - A restart or a pause of more than 30 seconds of the simulator is a failure of the channel: it is `RECOVERING`, and starts again on the switch that is due now with segment 1.
+- When the simulator was not stopped but ended (a crash, a kill) three times within 30 seconds after it began a channel, it does not begin the channel a fourth time: the channel is `IDLE` with the alert *Input Resource is Inaccessible*. StartChannel counts from the start again.
 - The two pipelines of a `STANDARD` channel run on their own; they are not locked to each other.
 - `ListAlerts` gives the alerts of the last run with the documented alert types: *Input Resource is Inaccessible*, *HTTP Get Failed*, *Live HLS Input Has No BufferSegments Set*, *Audio Not Detected*, *Audio PID Missing*, *Video Not Detected*, *Failed to Write to Output*, *Failed to Delete Output File*, *Output Group is Paused*. A cleared alert stays for 5 minutes.
 
@@ -74,6 +78,7 @@ These refusals answer HTTP 422 `UnprocessableEntityException` with `ValidationEr
   - Fixed: `Time` in the documented form `yyyy-mm-ddThh:mm:ss.nnnZ`.
   - Follow: `ReferenceActionName` must name an action in the schedule or in the same batch.
   - Immediate: accepted.
+  - Two input switches cannot follow one action: "Branching is not allowed in the chain." ([modifying actions](https://docs.aws.amazon.com/medialive/latest/ug/schedule-modify.html))
   - An input switch must name an input attachment of the channel. `UrlPath` (dynamic inputs) is refused.
   - The other action settings (SCTE-35, static images, motion graphics, pause, timed metadata and so on) are stored as given.
 - A deleted action must be in the schedule. An action that a remaining follow action references cannot be deleted alone: "To delete an action that is in a follow chain, you must delete the entire follow chain" ([managing input switch actions](https://docs.aws.amazon.com/medialive/latest/ug/ips-manage-schedule.html)).
@@ -86,7 +91,7 @@ These refusals answer HTTP 422 `UnprocessableEntityException` with `ValidationEr
 
 From the [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/medialive/medialive.json):
 
-- `CreateChannel` and `UpdateChannel` check `iam:PassRole` on `RoleArn` first.
+- `CreateChannel` and `UpdateChannel` check `iam:PassRole` on `RoleArn` first. `UpdateChannel` without `RoleArn` removes the role: "If you do not specify this on an update call but the role was previously set that role will be removed." So a principal that may not pass the role cannot run a channel that it has changed with that role.
 - `CreateInput`, `CreateChannel` and `CreateInputSecurityGroup` check `medialive:CreateTags` on the new ARN when tags are given. `UpdateChannel` also lists `CreateTags`, but it has no `Tags` member, so nothing is checked for it. `CreateInput` and `UpdateInput` list `iam:PassRole`; their `RoleArn` is refused, so no role is passed.
 - The schedule operations check their own action on `arn:aws:medialive:<region>:<account>:channel:<id>` before the channel is read, so a denied caller learns nothing about whether it exists.
 - A denial answers HTTP 403 `ForbiddenException`, the exception every MediaLive operation models.
@@ -103,14 +108,18 @@ From the [service authorization reference](https://servicereference.us-east-1.am
 | Channels per Region | 20 | Simulator choice, as before |
 | Schedule and alert page | 100 | Simulator choice |
 | Channels that run at a time, per team | 5 (`TooManyRequestsException`) | Simulator choice |
-| Outputs of a channel that runs | 20 | Simulator choice |
-| Source file or segment | 8 MiB | Simulator choice |
+| Outputs, and audio descriptions, of a channel that runs | 20 | Simulator choice |
+| Segments that a channel writes in a minute (outputs × pipelines × 60 / `SegmentLength`) | 240, which 20 outputs of two pipelines reach with the default `SegmentLength` | Simulator choice |
+| Source file or segment, also of an origin endpoint | 8 MiB; 65,536 audio frames in what the outputs use (every AC-3 file of 8 MiB has fewer); 16 bytes for each sample (6.144 Mbit/s at 48 kHz) | Simulator choice |
+| Source playlist | 256 KiB, 200 variants and renditions, 2,000 segments | Simulator choice |
+| Segment that a channel writes | 8 MiB; a longer one ends early | Simulator choice |
+| Action name of a running channel | 255 bytes | Simulator choice |
 | `SegmentLength` | 1 to 60 seconds | Simulator choice |
 | `KeepSegments` | 500 | Simulator choice |
 
 ## State, isolation and upgrades
 
-Inputs and channels live in `aws_catalog_resources`; an input's `State` and `AttachedChannels` are written in the same transaction as the channel change that attaches or detaches it. Schedule actions live in `aws_medialive_schedule`, keyed by the channel record's internal sequence number. Alerts live in `aws_medialive_alerts` and go with the channel; the objects that a channel wrote stay in Amazon S3. Everything survives a restart. Each Region and each team is separate. Channels stored by the earlier release (without `InputAttachments`) load, can be modified and deleted, and take schedule actions other than input switches.
+Inputs and channels live in `aws_catalog_resources`; an input's `State` and `AttachedChannels` are written in the same transaction as the channel change that attaches or detaches it. Schedule actions live in `aws_medialive_schedule`, keyed by the channel record's internal sequence number. Alerts live in `aws_medialive_alerts`, and the count of starts that ended the simulator in `aws_medialive_starts`; both go with the channel. The objects that a channel wrote stay in Amazon S3. Everything survives a restart. Each Region and each team is separate. Channels stored by the earlier release (without `InputAttachments`) load, can be modified and deleted, and take schedule actions other than input switches.
 
 Unsigned first-party requests are routed by the `X-Simulator-Service: medialive` header, which the served API reference marks required.
 

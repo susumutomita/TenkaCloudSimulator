@@ -267,6 +267,7 @@ func TestMediaLiveScheduleLifecycle(t *testing.T) {
 		"duplicate":        {liveSchedule("open", fixedAt("2026-12-24T10:00:00.000Z"), pause())},
 		"duplicate batch":  {liveSchedule("x", fixedAt("2026-12-24T10:00:00.000Z"), pause()), liveSchedule("x", fixedAt("2026-12-24T10:00:00.000Z"), pause())},
 		"missing follow":   {liveSchedule("y", followOf("ghost"), pause())},
+		"branch":           {liveSchedule("y", followOf("open"), switchTo("first"))},
 		"missing switch":   {liveSchedule("y", fixedAt("2026-12-24T10:00:00.000Z"), switchTo("third"))},
 		"time format":      {liveSchedule("y", fixedAt("2026-12-24T10:00:00Z"), pause())},
 		"time value":       {liveSchedule("y", fixedAt("2026-13-24T10:00:00.000Z"), pause())},
@@ -392,8 +393,16 @@ func TestMediaLiveAuthorizationPrecedesReads(t *testing.T) {
 		expect(t, h.live("POST", "/prod/channels", map[string]any{"name": "denied", "roleArn": role}), 403, "ForbiddenException")
 		expect(t, h.live("PUT", "/prod/channels/"+channel, map[string]any{"roleArn": role}), 403, "ForbiddenException")
 	}
+	// Who may not pass the role can change the channel, but only without the role.
+	h.policy.deny = nil
+	if got := h.live("PUT", "/prod/channels/"+channel, map[string]any{"roleArn": role}); member(t, got.body, "channel")["roleArn"] != role {
+		t.Fatal(got.raw)
+	}
 	h.policy.deny = map[string]bool{"iam:PassRole": true}
 	expect(t, h.live("PUT", "/prod/channels/"+channel, map[string]any{"name": "renamed"}), 200, "")
+	if got := h.live("GET", "/prod/channels/"+channel, nil); got.body["name"] != "renamed" || got.body["roleArn"] != nil {
+		t.Fatal(got.raw)
+	}
 	// Tags on create need medialive:CreateTags.
 	for _, deny := range []string{"medialive:CreateTags"} {
 		h.policy.deny = map[string]bool{deny: true}

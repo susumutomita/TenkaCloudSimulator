@@ -1,7 +1,9 @@
 package catalog
 
 import (
+	"bytes"
 	"encoding/binary"
+	"fmt"
 	"slices"
 )
 
@@ -11,7 +13,17 @@ import (
 // Times are ticks of the 90 kHz clock that a transport stream and an HLS
 // timestamp use.
 
-const mlSecond = 90000
+const (
+	mlSecond = 90000
+
+	// Simulator limits of one file, which bound the work and the memory that a
+	// source can cost: an AC-3 file of mjMaxFile bytes has fewer frames.
+	mlMaxFrames   = 1 << 16
+	mlMaxPrograms = 32
+	// mlMaxDensity is the bytes for one sample of the largest E-AC-3 substream,
+	// 4096 bytes in 256 samples: 6.144 Mbit/s at 48 kHz.
+	mlMaxDensity = 16
+)
 
 // mlStream is one audio stream of a program. Codec is empty when it is not a
 // Dolby stream.
@@ -20,7 +32,17 @@ type mlStream struct {
 	codec, language string
 }
 
-// mlFrame is one access unit. at counts from the first audio of its input.
+// content is what two entries of a program map table for the same audio share.
+func (s mlStream) content() mlStream { return mlStream{pid: s.pid, codec: s.codec} }
+
+// mlUnit is one access unit of a file. pts is -1 when it has no stamp.
+type mlUnit struct {
+	data               []byte
+	samples, rate, pts int64
+}
+
+// mlFrame is one access unit that a channel plays. at counts from the first
+// audio of its input.
 type mlFrame struct {
 	at, end int64
 	data    []byte
@@ -44,8 +66,8 @@ const (
 	mlNoBuffer     = "Live HLS Input Has No BufferSegments Set"
 )
 
-// mlProgram reads the audio streams of the first program of a transport
-// stream in the order of its program map table.
+// mlProgram reads the audio streams of the first program with video of a
+// transport stream, in the order of its program map table.
 func mlProgram(file []byte) (streams []mlStream, err error) {
 	if len(file) == 0 || len(file)%188 != 0 {
 		return nil, &mlProblem{mlInaccessible, "it is not a file of 188-byte MPEG transport stream packets"}
@@ -55,18 +77,30 @@ func mlProgram(file []byte) (streams []mlStream, err error) {
 			return nil, &mlProblem{mlInaccessible, "it is not a file of 188-byte MPEG transport stream packets"}
 		}
 	}
-	program := []byte{}
-	association := mpSection(file, 0, 0x00)
-	for i := 8; i+4 <= len(association)-4; i += 4 {
-		if association[i] != 0 || association[i+1] != 0 {
-			program = mpSection(file, int(association[i+2]&0x1f)<<8|int(association[i+3]), 0x02)
-			break
+	association, programs, mapped := mpSection(file, 0, 0x00), 0, false
+	for i := 8; i+4 <= len(association)-4 && programs < mlMaxPrograms; i += 4 {
+		if association[i] == 0 && association[i+1] == 0 {
+			continue // the network information table
+		}
+		programs++
+		program := mpSection(file, int(association[i+2]&0x1f)<<8|int(association[i+3]), 0x02)
+		if len(program) < 16 {
+			continue
+		}
+		mapped = true
+		if streams, video := mlStreams(program); video {
+			return streams, nil
 		}
 	}
-	if len(program) < 16 {
+	if !mapped {
 		return nil, &mlProblem{mlInaccessible, "it has no program association and program map table"}
 	}
-	video, end := false, len(program)-4
+	return nil, &mlProblem{mlNoVideo, "MediaLive takes a file or HLS source only when it contains video beside the audio"}
+}
+
+// mlStreams reads a program map table.
+func mlStreams(program []byte) (streams []mlStream, video bool) {
+	end := len(program) - 4
 	for i := 12 + (int(program[10]&0x0f)<<8 | int(program[11])); i+5 <= end; {
 		kind, stream := program[i], mlStream{pid: int(program[i+1]&0x1f)<<8 | int(program[i+2])}
 		next := i + 5 + (int(program[i+3]&0x0f)<<8 | int(program[i+4]))
@@ -97,10 +131,7 @@ func mlProgram(file []byte) (streams []mlStream, err error) {
 		}
 		i = next
 	}
-	if !video {
-		return nil, &mlProblem{mlNoVideo, "MediaLive takes a file or HLS source only when it contains video beside the audio"}
-	}
-	return streams, nil
+	return streams, video
 }
 
 // mlSelector is the audio that an audio selector extracts: a PID, a language
@@ -134,19 +165,30 @@ type mlClock struct {
 	last            int64 // the last stamp as read
 	media           int64 // the same without the 33-bit limit, and without jumps
 	anchor, samples int64 // the next frame is this many samples after the anchor
+	rate            int64 // of these samples
 }
 
-func (c *mlClock) next(rate int64) int64 { return c.anchor + c.samples*mlSecond/rate }
+func (c *mlClock) next() int64 { return c.anchor + c.samples*mlSecond/max(1, c.rate) }
+
+// play gives the next frame its time.
+func (c *mlClock) play(unit mlUnit) mlFrame {
+	if unit.rate != c.rate {
+		c.anchor, c.samples, c.rate = c.next(), 0, unit.rate
+	}
+	at := c.next()
+	c.samples += unit.samples
+	return mlFrame{at: at, end: c.next(), data: unit.data}
+}
 
 // stamp takes the time that a PES packet gives its first frame. A frame that
 // is a little off follows the one before it; missing audio leaves a gap.
-func (c *mlClock) stamp(pts, origin, rate int64) {
+func (c *mlClock) stamp(pts, origin int64) {
 	if !c.started {
 		c.started, c.media = true, mlSpan(origin, pts)
 		c.anchor = c.media
 	} else {
 		c.media += mlSpan(c.last, pts)
-		switch ahead := c.media - c.next(rate); {
+		switch ahead := c.media - c.next(); {
 		case c.broken:
 			c.media -= ahead
 		case ahead > mlSecond/20 && ahead < 10*mlSecond:
@@ -204,9 +246,9 @@ func mlExtract(file []byte, pid int) (es mlElementary, err error) {
 	return es, nil
 }
 
-// frames appends the access units of es to list.
-func (es mlElementary) frames(list []mlFrame, codec string, origin int64, clock *mlClock) []mlFrame {
-	first, marks := len(list), es.marks
+// units reads at most room access units. They keep nothing else of the file.
+func (es mlElementary) units(codec string, room int) (list []mlUnit, err error) {
+	marks, begin := es.marks, 0
 	for at := 0; at < len(es.data); {
 		size, samples, rate, main := mlSyncframe(es.data[at:], codec)
 		if size == 0 {
@@ -216,27 +258,30 @@ func (es mlElementary) frames(list []mlFrame, codec string, origin int64, clock 
 		if at+size > len(es.data) {
 			break
 		}
-		data := es.data[at : at+size]
-		if !main {
-			// A dependent substream belongs to the frame before it.
-			if n := len(list) - 1; n >= first {
-				list[n].data = slices.Concat(list[n].data, data)
+		last := len(list) - 1
+		switch {
+		case main:
+			if len(list) == room {
+				return nil, &mlProblem{mlNoAudio, fmt.Sprintf("the selected audio has more than %d frames in one file, the most that the simulator reads", mlMaxFrames)}
 			}
-			at += size
+			unit := mlUnit{samples: samples, rate: rate, pts: -1}
+			for ; len(marks) > 0 && marks[0].offset <= at; marks = marks[1:] {
+				unit.pts = marks[0].pts
+			}
+			list, last, begin = append(list, unit), last+1, at
+		case last < 0 || begin+len(list[last].data) != at:
+			at += size // a dependent substream without the frame it belongs to
 			continue
 		}
-		for ; len(marks) > 0 && marks[0].offset <= at; marks = marks[1:] {
-			clock.stamp(marks[0].pts, origin, rate)
-		}
-		if clock.started {
-			frame := mlFrame{at: clock.next(rate), data: data}
-			clock.samples += samples
-			frame.end = clock.next(rate)
-			list = append(list, frame)
-		}
 		at += size
+		if list[last].data = es.data[begin:at]; int64(at-begin) > mlMaxDensity*list[last].samples {
+			return nil, &mlProblem{mlNoAudio, fmt.Sprintf("a frame of the selected audio has more than %d bytes for each sample, the most that the simulator reads", mlMaxDensity)}
+		}
 	}
-	return list
+	for i := range list {
+		list[i].data = bytes.Clone(list[i].data)
+	}
+	return list, nil
 }
 
 // mlSyncframe reads the header of an AC-3 or E-AC-3 syncframe (ETSI TS 102
