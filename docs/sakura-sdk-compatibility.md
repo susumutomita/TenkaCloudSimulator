@@ -1,16 +1,15 @@
 # Sakura Disk metadata and the community SDK
 
 This local, opt-in provider implements bounded Disk configuration metadata. It does
-not allocate block storage, boot a VM, attach an Icon, or report physical Availability.
+not allocate block storage, boot a VM, or report physical Availability.
 
 The community `sacloud/sacloud-sdk-go` serializer at commit
 `d8e98d8762e049e3ffd40bc70667cf9ad20029c0` emits `Icon: {"ID": 0, "Tags": []}`
 for an unset Icon. A real local CLI request initially received HTTP 501 for this
 shape. The adapter now recognizes it as an explicit no-icon marker. Existing
 `Icon: null` and `{}` remain accepted; numeric `ID: 0` may omit `Tags`, or include
-exactly an empty array. String `"0"`, other numbers, booleans, null IDs, null Tags,
-nonempty Tags, unknown members, and real Icon IDs remain unsupported (HTTP 501).
-These neutral markers do not change persisted metadata or create Icon support.
+exactly an empty array. String `"0"`, booleans, null IDs, null Tags, nonempty Tags,
+unknown members, and the ID of an icon that does not exist are refused (HTTP 400).
 
 The compatibility fixture uses the pinned community SDK's real request serializer
 and response/error decoder through its public middleware seam, with a terminal
@@ -40,8 +39,11 @@ python3 test/e2e/sakura_sdk.py --binary dist/tenkacloud-simulator --client dist/
 
 The runner starts two regular opt-in CLI processes with distinct temporary DBs,
 token authorities and environments. Each receives nine real SDK calls using a
-host-issued participant credential: create, read, paged list, update, unsupported
-Icon create (501), persisted read, delete, deleted read (404), and final list.
+host-issued participant credential: create, read, paged list, update, create with a
+missing Icon (400), persisted read, delete, deleted read (404), and final list.
+A third process then runs the network calls of
+[Sakura](sakura.md#network-and-shared-resources): every relation, refusal and search,
+six concurrent connections of one disk, and the saved state from a new process.
 Native HTTP verifies sentinel preservation and final cleanup; actual SQLite
 frames verify peer preservation. Generated tokens travel only over client stdin
 and local HTTP, never command arguments or reports. The report records the

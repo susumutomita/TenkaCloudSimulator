@@ -106,7 +106,7 @@ func fail(w http.ResponseWriter, r *http.Request, code, message string) {
 		status = 501
 	case "MethodNotAllowed":
 		status = 405
-	case "AccessDenied":
+	case "AccessDenied", "InvalidAccessKeyId", "RequestTimeTooSkewed", "SignatureDoesNotMatch":
 		status = 403
 	case "EntityTooLarge":
 		status = 413
@@ -247,12 +247,17 @@ func (g *Gateway) s3Decisions(r *http.Request, principal string, sdk bool) (func
 	return func(action, resource string) (string, error) { return decide(action, resource), nil }, nil
 }
 
-func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
+// s3ResponseHeaders come before any branch of an S3 request.
+func s3ResponseHeaders(w http.ResponseWriter) {
 	// Random: the event history keeps request IDs across restarts.
 	w.Header().Set("x-amz-request-id", rand.Text()[:16])
-	// Before any branch: saved bytes and names are never part of the console origin.
+	// Saved bytes and names are never part of the console origin.
 	w.Header().Set("Content-Security-Policy", s3ObjectPolicy)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+}
+
+func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
+	s3ResponseHeaders(w)
 	if a := r.Header.Get("Authorization"); a != "" {
 		_, credential, ok := strings.Cut(a, "Credential=")
 		key, _, _ := strings.Cut(credential, "/")
@@ -394,7 +399,7 @@ func (g *Gateway) serveS3(w http.ResponseWriter, r *http.Request) {
 			g.copyObject(w, r, name, key, source)
 			return
 		}
-		g.object(w, r, name, key)
+		g.object(w, r, name, key, permitted)
 		return
 	}
 	if multipartIntent(r.URL.Query()) {
@@ -750,7 +755,7 @@ func s3ReadIfMatch(fields []string, selected string) bool {
 	return false
 }
 
-func (g *Gateway) object(w http.ResponseWriter, r *http.Request, name, key string) {
+func (g *Gateway) object(w http.ResponseWriter, r *http.Request, name, key string, permitted func(action, resource string) bool) {
 	switch r.Method {
 	case "PUT":
 		attributes, err := s3RequestMetadata(r.Header)
@@ -785,6 +790,12 @@ func (g *Gateway) object(w http.ResponseWriter, r *http.Request, name, key strin
 			return
 		}
 		obj, err := g.S3.GetContext(r.Context(), name, key, r.URL.Query().Get("versionId"))
+		// Only a caller who may list the bucket is told that a key has no object.
+		// https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html
+		absent := core.Code(err) == "NoSuchKey" || obj.Marker && !r.URL.Query().Has("versionId")
+		if absent && !permitted("s3:ListBucket", "arn:aws:s3:::"+name) {
+			return
+		}
 		if err != nil {
 			fromError(w, r, err)
 			return

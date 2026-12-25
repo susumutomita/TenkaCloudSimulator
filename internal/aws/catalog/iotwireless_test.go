@@ -199,7 +199,7 @@ func TestIoTWirelessDeviceRoutesTheTestUplinkToItsDestination(t *testing.T) {
 	test := h.call("POST", "/wireless-devices/"+id+"/test", nil)
 	expect(t, test, 200, "")
 	result := str(test.body["Result"])
-	if !strings.Contains(result, "routed to destination uplinks (RuleName ProcessUplinks)") || !strings.Contains(result, "no rule action ran") {
+	if !strings.Contains(result, "routed to destination uplinks (RuleName ProcessUplinks)") || !strings.Contains(result, "Nothing was delivered") {
 		t.Fatalf("result %q", result)
 	}
 	first := "2026-12-13T09:30:15.123Z"
