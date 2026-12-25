@@ -44,9 +44,10 @@ const (
 	wickrPending = 1
 )
 
-// wickrRegions are the endpoints of "AWS Wickr endpoints and quotas".
+// wickrRegions are the endpoints of "AWS Wickr endpoints and quotas", but for
+// AWS GovCloud, where other rules apply.
 var wickrRegions = map[string]bool{"us-east-1": true, "ap-southeast-1": true, "ap-southeast-2": true, "ap-northeast-1": true, "ca-central-1": true,
-	"eu-central-1": true, "eu-west-2": true, "eu-north-1": true, "eu-central-2": true, "us-gov-west-1": true}
+	"eu-central-1": true, "eu-west-2": true, "eu-north-1": true, "eu-central-2": true}
 
 // wickrChildren are the kinds that a network holds.
 var wickrChildren = []string{"securityGroup", "user", "bot"}
@@ -115,14 +116,14 @@ var wickr = &Service{
 		"The operations for OpenID Connect, OpenTDF, data retention bots, new invitations and device resets are not served.",
 		"Refused: enablePremiumFreeTrial true (there is no billing), encryptionKeyArn (nothing is encrypted with a customer key), inviteCode, inviteCodeTtl and codeValidation (the API reference restricts them to preview networks), and dataRetention and enableTrustedDataFormat true (the bot and the key access server they need do not exist).",
 		"A network starts with one default security group, which cannot be deleted. Members of a deleted group move to the default group. DeleteNetwork deletes everything in the network.",
-		"UpdateSecurityGroup replaces each supplied member of securityGroupSettings and keeps the others. The rules of the API reference are checked on the result: enableRestrictedGlobalFederation needs globalFederation, canVideoCall needs canStart11Call, forceOpenAccess needs enableOpenAccessOption, locationAllowMaps needs locationEnabled, maxAutoDownloadSize is 512000 or 7340032 and needs enableFileDownload, shredder.intensity is 0, 20, 60 or 100, and maxNonSsoSessionMinutes is 0 or 60 to 525600. A password has a minimum length of 8 to 256. The API reference gives federationMode two different meanings, so the simulator takes 0 to 2 and refuses enableGuestFederation only without any federation. A setting that nobody has set is left out.",
+		"UpdateSecurityGroup replaces each supplied member of securityGroupSettings and keeps the others. The rules of the API reference are checked on the result: enableRestrictedGlobalFederation needs globalFederation, canVideoCall needs canStart11Call, forceOpenAccess needs enableOpenAccessOption, locationAllowMaps needs locationEnabled, maxAutoDownloadSize is 512000 or 7340032 and needs enableFileDownload (turning that off removes a stored size), shredder.intensity is 0, 20, 60 or 100, and maxNonSsoSessionMinutes is 0 or 60 to 525600. A password has a minimum length of 8 to 256. The API reference gives federationMode two different meanings, so the simulator takes 0 to 2 and refuses enableGuestFederation only without any federation. A setting that nobody has set is left out.",
 		"A user name is unique among the users and bots of a network, whatever its letter case, and has no spaces. The name of a bot ends in bot. The password of a bot is not kept. uname is a SHA-256 hash of the name in lower case; AWS does not say how it makes it.",
-		"BatchCreateUser refuses the whole request for an unknown group or a bad value. A name that is taken is a failed item with the userId of the user or bot that has it. The other batch operations report each unknown item in failed. remaining of GetUsersCount counts up to the 30 users of the premium free trial.",
+		"A user is in exactly one security group. In BatchCreateUser, a user with another number of groups, an unknown group or a name that is taken is a failed item; its userId is that of the user or bot that has the name, or else empty. A bad value refuses the whole request. The other batch operations report each unknown item in failed. remaining of GetUsersCount counts up to the 30 users of the premium free trial.",
 		"A client token is compared for 8 hours in CreateNetwork, UpdateNetwork, DeleteNetwork, CreateSecurityGroup and the batch operations that write. The same request then gets the first answer again, another one ValidationError. The API reference gives this time for CreateNetwork only.",
 		"Lists return 10 items by default and at most 100, in descending order. Without sortFields they are in order of creation (ListNetworks: networkId). A filter matches the whole value, whatever its letter case.",
 		"GetNetworkSettings gives a structure as JSON text with type object. A setting that nobody has set is left out, but dataRetention and enableTrustedDataFormat are always false.",
 		"A Region holds 20 networks, a network 50 security groups, 1000 users and 100 bots. A text has at most 1024 characters and a list 100 items. More answers ValidationError.",
-		"IAM checks the action of the operation on the network, and wickr:TagResource for a new network with tags. The service authorization reference gives no action for UpdateNetwork; the simulator checks wickr:UpdateNetworkDetails, the only action of the reference without an operation. IAM condition keys (aws:RequestTag, aws:TagKeys, aws:ResourceTag) are not evaluated: a policy with a condition allows nothing, and a Deny with one always applies.",
+		"IAM checks the action of the operation on the network, and wickr:TagResource for a new network with tags. The service authorization reference gives no action for UpdateNetwork; the simulator checks wickr:UpdateNetworkDetails, which the reference lists and which is the name of no operation. IAM condition keys (aws:RequestTag, aws:TagKeys, aws:ResourceTag) are not evaluated: a policy with a condition allows nothing, and a Deny with one always applies.",
 		"The service is served in the Regions where AWS has an endpoint for it.",
 	},
 }

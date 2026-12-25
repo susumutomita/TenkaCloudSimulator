@@ -37,18 +37,19 @@ These inputs answer `ValidationError`:
 - **Names of networks** ([CreateNetwork](https://docs.aws.amazon.com/wickr/latest/APIReference/API_CreateNetwork.html)): 1 to 20 characters.
 - **Client tokens** (CreateNetwork): the same token and request within eight hours give the first answer again. The reference gives the time for this operation only. The simulator uses it for every operation with a token, and answers `ValidationError` for the token with another request.
 - **Batches** ([BatchCreateUser](https://docs.aws.amazon.com/wickr/latest/APIReference/API_BatchCreateUser.html)): at most 50 users in a request.
+- **One group for a user** ([BatchCreateUserRequestItem](https://docs.aws.amazon.com/wickr/latest/APIReference/API_BatchCreateUserRequestItem.html), [UpdateUserDetails](https://docs.aws.amazon.com/wickr/latest/APIReference/API_UpdateUserDetails.html)): more than one security group is an error. The reference does not name the error. The simulator answers with a failed item in BatchCreateUser and `ValidationError` in UpdateUser.
 - **Pages** ([ListUsers](https://docs.aws.amazon.com/wickr/latest/APIReference/API_ListUsers.html)): 1 to 100 items, 10 by default.
 - **Status** ([GetUser](https://docs.aws.amazon.com/wickr/latest/APIReference/API_GetUser.html)): 1 is a pending invitation and 2 is active. `activeMembers` of a group counts users with status 2, so it is 0.
 - **`remaining`** ([GetUsersCount](https://docs.aws.amazon.com/wickr/latest/APIReference/API_GetUsersCount.html), [premium free trial](https://docs.aws.amazon.com/wickr/latest/adminguide/manage-plan.html)): the users that the network can add and still get the premium free trial, which is for up to 30 users.
 - **Deletion of a group** ([administration guide](https://docs.aws.amazon.com/wickr/latest/adminguide/delete-security-group.html)): its users move to the default group. The simulator moves its bots too.
-- **Settings of a group** ([UpdateSecurityGroup](https://docs.aws.amazon.com/wickr/latest/APIReference/API_UpdateSecurityGroup.html)): a setting that needs another one is refused without it, for example `forceOpenAccess` without `enableOpenAccessOption`. The rules are checked on the stored settings together with the change.
+- **Settings of a group** ([UpdateSecurityGroup](https://docs.aws.amazon.com/wickr/latest/APIReference/API_UpdateSecurityGroup.html)): a setting that needs another one is refused without it, for example `forceOpenAccess` without `enableOpenAccessOption`. The rules are checked on the stored settings together with the change. `maxAutoDownloadSize` has no value for off, so the simulator removes it when `enableFileDownload` is turned off.
 - **Regions** ([endpoints](https://docs.aws.amazon.com/general/latest/gr/wickr.html)): of the Regions that a simulator may serve, only those where AWS has an endpoint for Wickr.
 
 Choices of the simulator, because AWS does not document them:
 
 - A Region holds 20 networks, a network 50 security groups, 1000 users and 100 bots. A text has at most 1024 characters.
 - A user name is unique among the users and bots of a network, whatever its letter case.
-- BatchCreateUser refuses the whole request for an unknown group. A name that is taken is one failed item with the `userId` of its holder.
+- A new user with a wrong group or with a name that is taken is a failed item of BatchCreateUser, and the other users are created. The official shape requires a `userId` in a failed item: it is that of the user or bot that has the name, or else empty. A bad value, such as a name with a space, refuses the whole request.
 - `uname` is a SHA-256 hash of the name in lower case.
 - A filter of a list matches the whole value.
 - The API reference gives `federationMode` two different meanings. The simulator takes 0 to 2.
@@ -58,7 +59,7 @@ Choices of the simulator, because AWS does not document them:
 
 The network is the only resource type in the [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/wickr/wickr.json). An operation is authorized on the ARN of its network, before the simulator says whether the network exists. ListNetworks is authorized on `*`. CreateNetwork is authorized on the new ARN, and with tags also as `wickr:TagResource`.
 
-The reference has no action for UpdateNetwork. The simulator checks `wickr:UpdateNetworkDetails`, the only action of the reference that is not the name of an operation.
+The reference has no action for UpdateNetwork. The simulator checks `wickr:UpdateNetworkDetails`, which the reference lists and which is the name of no operation.
 
 A denial answers `ForbiddenError` with HTTP 403. Condition keys are not evaluated: a policy with a condition allows nothing, and a Deny with one always applies.
 

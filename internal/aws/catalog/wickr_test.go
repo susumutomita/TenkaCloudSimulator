@@ -196,9 +196,13 @@ func TestWickrGroupsKeepTheirRulesAndMembers(t *testing.T) {
 	if got["name"] != "field" || lookupPath(got, "securityGroupSettings.lockoutThreshold") != 5.0 || lookupPath(got, "securityGroupSettings.maxAutoDownloadSize") != 512000.0 {
 		t.Fatalf("group %v", got)
 	}
+	got = w.ok("PATCH", ops, wickrIn{"securityGroupSettings": wickrIn{"enableFileDownload": false}})["securityGroup"].(wickrIn)
+	if lookupPath(got, "securityGroupSettings.enableFileDownload") != false || lookupPath(got, "securityGroupSettings.maxAutoDownloadSize") != nil {
+		t.Fatalf("downloads stay on %v", got)
+	}
 
 	id := made["id"]
-	users := w.ok("POST", network+"/users", wickrIn{"users": []any{wickrPerson("ana", id), wickrPerson("bo", id, home), wickrPerson("cy", home)}})
+	users := w.ok("POST", network+"/users", wickrIn{"users": []any{wickrPerson("ana", id), wickrPerson("bo", id), wickrPerson("cy", home)}})
 	w.ok("POST", network+"/bots", wickrIn{"username": "newsbot", "groupId": id, "challenge": "x"})
 	if got := w.ok("GET", ops, nil)["securityGroup"].(wickrIn); got["botMembers"] != 1.0 || got["activeMembers"] != 0.0 {
 		t.Fatalf("members %v", got)
@@ -230,8 +234,6 @@ func TestWickrUsersAndBotsShareTheirNames(t *testing.T) {
 	}
 	w.refused("users", "POST", users, wickrIn{"users": many})
 	w.refused("users[1].inviteCode", "POST", users, wickrIn{"users": []any{wickrPerson("ana", home), wickrIn{"username": "bo", "securityGroupIds": []any{home}, "inviteCode": "1"}}})
-	w.refused("users[1].securityGroupIds", "POST", users, wickrIn{"users": []any{wickrPerson("ana", home), wickrPerson("bo", "nogroup")}})
-	w.refused("users[0].securityGroupIds", "POST", users, wickrIn{"users": []any{wickrPerson("ana", home, home)}})
 	w.refused("users[0].username", "POST", users, wickrIn{"users": []any{wickrPerson("a b", home)}})
 	w.refused("users[0].firstName", "POST", users, wickrIn{"users": []any{wickrPerson(strings.Repeat("a", wickrTextLimit+1), home)}})
 	if w.rows("kind='user'") != 0 {
@@ -240,9 +242,12 @@ func TestWickrUsersAndBotsShareTheirNames(t *testing.T) {
 	w.refused("username", "POST", network+"/bots", wickrIn{"username": "news", "groupId": home, "challenge": "x"})
 	bot := str(w.ok("POST", network+"/bots", wickrIn{"username": "newsbot", "displayName": "News", "groupId": home, "challenge": "x"})["botId"])
 	w.refused("username", "POST", network+"/bots", wickrIn{"username": "NewsBot", "groupId": home, "challenge": "x"})
-	made := w.ok("POST", users, wickrIn{"users": []any{wickrPerson("Ana", home), wickrPerson("ana", home), wickrPerson("NEWSBOT", home), wickrPerson("bo", home)}})
+	other := str(w.ok("POST", network+"/security-groups", wickrIn{"name": "ops", "securityGroupSettings": wickrIn{}})["securityGroup"].(wickrIn)["id"])
+	made := w.ok("POST", users, wickrIn{"users": []any{wickrPerson("di", home, other), wickrPerson("di", "nogroup"), wickrPerson("di"),
+		wickrPerson("Ana", home), wickrPerson("ana", home), wickrPerson("NEWSBOT", home), wickrPerson("bo", home)}})
 	ana := str(made["successful"].([]any)[0].(wickrIn)["userId"])
-	if got := wickrField(made["failed"], "userId"); got != ana+" "+bot || wickrField(made["successful"], "status") != "1 1" {
+	if wickrField(made["failed"], "userId") != "   "+ana+" "+bot || wickrField(made["failed"], "field") != "securityGroupIds securityGroupIds securityGroupIds username username" ||
+		wickrField(made["successful"], "username") != "Ana bo" || wickrField(made["successful"], "status") != "1 1" {
 		t.Fatalf("batch %v", made)
 	}
 
@@ -256,10 +261,12 @@ func TestWickrUsersAndBotsShareTheirNames(t *testing.T) {
 		t.Fatal(got)
 	}
 	w.refused("userDetails.username", "PATCH", users, wickrIn{"userId": ana, "userDetails": wickrIn{"username": "BO"}})
-	if got := w.ok("PATCH", users, wickrIn{"userId": ana, "userDetails": wickrIn{"username": "ANA", "lastName": "Li"}}); got["suspended"] != true || got["lastName"] != "Li" || got["firstName"] != "ANA" {
+	w.refused("userDetails.securityGroupIds", "PATCH", users, wickrIn{"userId": ana, "userDetails": wickrIn{"securityGroupIds": []any{home, other}}})
+	w.refused("groupId", "PATCH", network+"/bots/"+bot, wickrIn{"groupId": "nogroup"})
+	if got := w.ok("PATCH", users, wickrIn{"userId": ana, "userDetails": wickrIn{"username": "ANA", "lastName": "Li", "securityGroupIds": []any{other}}}); got["suspended"] != true || got["lastName"] != "Li" || got["firstName"] != "ANA" || fmt.Sprint(got["securityGroupIds"]) != "["+other+"]" {
 		t.Fatal(got)
 	}
-	found := w.ok("GET", users+"?lastName=li&status=1", nil)["users"].([]any)
+	found := w.ok("GET", users+"?lastName=li&status=1&groupId="+other, nil)["users"].([]any)
 	uname := found[0].(wickrIn)["uname"]
 	if got := w.ok("POST", users+"/uname-lookup", wickrIn{"unames": []any{uname, "other"}}); len(found) != 1 || wickrField(got["successful"], "username") != "ANA" || wickrField(got["failed"], "uname") != "other" {
 		t.Fatal(got)

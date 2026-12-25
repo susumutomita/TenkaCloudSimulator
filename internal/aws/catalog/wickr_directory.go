@@ -112,6 +112,11 @@ func wickrUpdateGroup(q *request, tx *sql.Tx, network row) (map[string]any, erro
 	}
 	if changes, sent := q.input["securityGroupSettings"].(map[string]any); sent {
 		settings, _ := group.Document["securityGroupSettings"].(map[string]any)
+		// No value of maxAutoDownloadSize turns it off, so it goes with the
+		// downloads that it depends on.
+		if changes["enableFileDownload"] == false {
+			delete(settings, "maxAutoDownloadSize")
+		}
 		maps.Copy(settings, changes)
 		if err := wickrGroupRules(settings); err != nil {
 			return nil, err
@@ -143,40 +148,19 @@ func wickrDeleteGroup(q *request, tx *sql.Tx, network row) (map[string]any, erro
 	if fallback < 0 {
 		return nil, errors.New("the AWS Wickr network has no default security group; preserved for explicit repair")
 	}
-	home := groups[fallback].ID
-	users, err := q.wickrMembers(tx, network, "user")
-	if err != nil {
-		return nil, err
-	}
-	for _, user := range users {
-		in, moved := wickrTexts(user.Document["securityGroups"]), []string{}
-		if !slices.Contains(in, group.ID) {
-			continue
-		}
-		for _, id := range in {
-			if id == group.ID {
-				id = home
-			}
-			if !slices.Contains(moved, id) {
-				moved = append(moved, id)
-			}
-		}
-		user.Document["securityGroups"] = moved
-		if err := updateUnchecked(tx, user); err != nil {
+	for _, kind := range []string{"user", "bot"} {
+		members, err := q.wickrMembers(tx, network, kind)
+		if err != nil {
 			return nil, err
 		}
-	}
-	bots, err := q.wickrMembers(tx, network, "bot")
-	if err != nil {
-		return nil, err
-	}
-	for _, bot := range bots {
-		if bot.Document["groupId"] != group.ID {
-			continue
-		}
-		bot.Document["groupId"] = home
-		if err := updateUnchecked(tx, bot); err != nil {
-			return nil, err
+		for _, member := range members {
+			if member.Document["groupId"] != group.ID {
+				continue
+			}
+			member.Document["groupId"] = groups[fallback].ID
+			if err := updateUnchecked(tx, member); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return map[string]any{"message": "The security group was deleted.", "networkId": network.ID, "groupId": group.ID}, deleteRow(tx, group)
@@ -191,21 +175,30 @@ func wickrTexts(value any) []string {
 	return texts
 }
 
-// wickrKnownGroups refuses a list of groups that names an unknown group, or one
-// twice.
-func (q *request) wickrKnownGroups(tx *sql.Tx, network row, field string, named []string) error {
-	for i, id := range named {
-		_, err := findBy(tx, wickrModel, q.region, "securityGroup", network.ID, id, "id")
-		if errors.Is(err, sql.ErrNoRows) {
-			return wickrInvalid(field, "The network has no security group %s.", id)
-		}
-		if err != nil {
-			return err
-		}
-		if slices.Contains(named[:i], id) {
-			return wickrInvalid(field, "The security group %s is named twice.", id)
-		}
+// wickrOneGroup reports why the groups that a request gives a user or a bot are
+// refused. The API reference: "A user can only be assigned to a single security
+// group."
+func (q *request) wickrOneGroup(tx *sql.Tx, network row, groups []string) (string, error) {
+	if len(groups) != 1 {
+		return "A user is in exactly one security group.", nil
 	}
+	_, err := findBy(tx, wickrModel, q.region, "securityGroup", network.ID, groups[0], "id")
+	if errors.Is(err, sql.ErrNoRows) {
+		return "The security group does not exist in the network.", nil
+	}
+	return "", err
+}
+
+// wickrInGroup puts a user or a bot in the group that a request names.
+func (q *request) wickrInGroup(tx *sql.Tx, network, member row, field string, groups []string) error {
+	reason, err := q.wickrOneGroup(tx, network, groups)
+	if err != nil {
+		return err
+	}
+	if reason != "" {
+		return wickrInvalid(field, "%s", reason)
+	}
+	member.Document["groupId"] = groups[0]
 	return nil
 }
 
@@ -236,9 +229,6 @@ func wickrCheckPerson(path string, person map[string]any) error {
 	}
 	if name, sent := person["username"].(string); sent && wickrBadName(name) {
 		return wickrInvalid(path+"username", "The name must not be empty or have spaces.")
-	}
-	if groups, sent := person["securityGroupIds"].([]any); sent && len(groups) == 0 {
-		return wickrInvalid(path+"securityGroupIds", "A user needs a security group.")
 	}
 	return nil
 }
@@ -273,11 +263,16 @@ func wickrBatch(member string) func(map[string]any) error {
 func wickrCreateUsers(q *request, tx *sql.Tx, network row) ([]wickrDone, error) {
 	people, _ := q.input["users"].([]any)
 	done := make([]wickrDone, 0, len(people))
-	for i, item := range people {
+	for _, item := range people {
 		person, _ := item.(map[string]any)
 		groups := wickrTexts(person["securityGroupIds"])
-		if err := q.wickrKnownGroups(tx, network, fmt.Sprintf("users[%d].securityGroupIds", i), groups); err != nil {
+		reason, err := q.wickrOneGroup(tx, network, groups)
+		if err != nil {
 			return nil, err
+		}
+		if reason != "" {
+			done = append(done, wickrDone{Field: "securityGroupIds", Reason: reason})
+			continue
 		}
 		name := dataText(person["username"])
 		holder, err := q.wickrHolder(tx, network, name)
@@ -289,7 +284,7 @@ func wickrCreateUsers(q *request, tx *sql.Tx, network row) ([]wickrDone, error) 
 			continue
 		}
 		user := row{Kind: "user", ID: newID("digits:10", ""), Name: strings.ToLower(name), Document: map[string]any{
-			"username": name, "securityGroups": groups, "suspended": false, "modified": q.now().Unix()}}
+			"username": name, "groupId": groups[0], "suspended": false, "modified": q.now().Unix()}}
 		for _, member := range []string{"firstName", "lastName"} {
 			if text, sent := person[member]; sent {
 				user.Document[member] = text
@@ -304,7 +299,8 @@ func wickrCreateUsers(q *request, tx *sql.Tx, network row) ([]wickrDone, error) 
 }
 
 // wickrResults splits the outcome of a batch operation. success describes the
-// item with an index.
+// item with an index. The official shape requires the userId of a failed item,
+// which is empty when no user has to do with the failure.
 func wickrResults(done []wickrDone, success func(i int, id string) map[string]any) map[string]any {
 	successful, failed := []any{}, []any{}
 	for i, one := range done {
@@ -322,7 +318,7 @@ func wickrNewUsers(q *request, done []wickrDone, _ time.Time) map[string]any {
 	people, _ := q.input["users"].([]any)
 	return wickrResults(done, func(i int, id string) map[string]any {
 		document := maps.Clone(people[i].(map[string]any))
-		document["securityGroups"], document["suspended"] = document["securityGroupIds"], false
+		document["groupId"], document["suspended"] = document["securityGroupIds"].([]any)[0], false
 		return wickrUserView(row{ID: id, Document: document})
 	})
 }
@@ -333,7 +329,8 @@ func wickrUserResults(_ *request, done []wickrDone, _ time.Time) map[string]any 
 
 func wickrUserView(r row) map[string]any {
 	view := maps.Clone(r.Document)
-	view["userId"], view["securityGroupIds"], view["uname"] = r.ID, view["securityGroups"], wickrUname(dataText(view["username"]))
+	groups := []any{view["groupId"]}
+	view["userId"], view["securityGroups"], view["securityGroupIds"], view["uname"] = r.ID, groups, groups, wickrUname(dataText(view["username"]))
 	view["status"], view["isAdmin"], view["isUser"], view["type"] = wickrPending, false, true, "user"
 	return view
 }
@@ -410,15 +407,12 @@ func wickrListUsers(q *request, tx *sql.Tx, network row) (map[string]any, error)
 	users = slices.DeleteFunc(users, func(r row) bool {
 		group, sent := q.input["groupId"].(string)
 		status, chosen := q.input["status"].(int64)
-		return sent && !slices.Contains(wickrTexts(r.Document["securityGroups"]), group) || chosen && status != wickrPending ||
+		return sent && r.Document["groupId"] != group || chosen && status != wickrPending ||
 			!q.wickrMatches("username", r.Name) || !q.wickrMatches("firstName", dataText(r.Document["firstName"])) || !q.wickrMatches("lastName", dataText(r.Document["lastName"]))
 	})
 	return q.wickrPage("users", users, func(r row, name string) string {
-		switch name {
-		case "username":
+		if name == "username" {
 			return r.Name
-		case "groupId":
-			return strings.Join(wickrTexts(r.Document["securityGroups"]), " ")
 		}
 		return dataText(r.Document[name]) // Every status is the same.
 	}, wickrUserView)
@@ -441,10 +435,9 @@ func wickrUpdateUser(q *request, tx *sql.Tx, network row) (map[string]any, error
 		user.Name = strings.ToLower(name)
 	}
 	if groups, sent := details["securityGroupIds"]; sent {
-		if err := q.wickrKnownGroups(tx, network, "userDetails.securityGroupIds", wickrTexts(groups)); err != nil {
+		if err := q.wickrInGroup(tx, network, user, "userDetails.securityGroupIds", wickrTexts(groups)); err != nil {
 			return nil, err
 		}
-		user.Document["securityGroups"] = groups
 	}
 	for _, member := range []string{"username", "firstName", "lastName"} {
 		if text, sent := details[member]; sent {
@@ -481,8 +474,9 @@ func wickrCheckBot(input map[string]any) error {
 }
 
 func wickrCreateBot(q *request, tx *sql.Tx, network row) (map[string]any, error) {
-	name, group := dataText(q.input["username"]), dataText(q.input["groupId"])
-	if err := q.wickrKnownGroups(tx, network, "groupId", []string{group}); err != nil {
+	name := dataText(q.input["username"])
+	bot := row{Kind: "bot", ID: newID("digits:10", ""), Name: strings.ToLower(name), Document: map[string]any{"username": name, "suspended": false}}
+	if err := q.wickrInGroup(tx, network, bot, "groupId", []string{dataText(q.input["groupId"])}); err != nil {
 		return nil, err
 	}
 	holder, err := q.wickrHolder(tx, network, name)
@@ -492,7 +486,6 @@ func wickrCreateBot(q *request, tx *sql.Tx, network row) (map[string]any, error)
 	if holder != "" {
 		return nil, wickrInvalid("username", "The name is taken in the network.")
 	}
-	bot := row{Kind: "bot", ID: newID("digits:10", ""), Name: strings.ToLower(name), Document: map[string]any{"username": name, "groupId": group, "suspended": false}}
 	if display, sent := q.input["displayName"]; sent {
 		bot.Document["displayName"] = display
 	}
@@ -547,10 +540,9 @@ func wickrUpdateBot(q *request, tx *sql.Tx, network row) (map[string]any, error)
 		return nil, err
 	}
 	if group, sent := q.input["groupId"].(string); sent {
-		if err := q.wickrKnownGroups(tx, network, "groupId", []string{group}); err != nil {
+		if err := q.wickrInGroup(tx, network, bot, "groupId", []string{group}); err != nil {
 			return nil, err
 		}
-		bot.Document["groupId"] = group
 	}
 	if display, sent := q.input["displayName"]; sent {
 		bot.Document["displayName"] = display

@@ -60,11 +60,18 @@ def directory(wickr, password):
     changed = call(wickr, 'update_security_group', networkId=red, groupId=ops, name='field', securityGroupSettings={'globalFederation': True})['securityGroup']
     assert changed['name'] == 'field' and changed['securityGroupSettings']['lockoutThreshold'] == 5, changed
     invalid(lambda: wickr.update_security_group(networkId=red, groupId=ops, securityGroupSettings={'forceOpenAccess': True}), 'securityGroupSettings.forceOpenAccess')
+    wickr.update_security_group(networkId=red, groupId=ops, securityGroupSettings={'enableFileDownload': True, 'maxAutoDownloadSize': 512000})
+    off = wickr.update_security_group(networkId=red, groupId=ops, securityGroupSettings={'enableFileDownload': False})['securityGroup']['securityGroupSettings']
+    assert off['enableFileDownload'] is False and 'maxAutoDownloadSize' not in off, off
 
     made = call(wickr, 'batch_create_user', networkId=red, users=[
         {'username': name, 'firstName': name.title(), 'securityGroupIds': [ops]} for name in ('ana', 'bo', 'cy', 'ana')])
     users = {u['username']: u['userId'] for u in made['successful']}
     assert sorted(users) == ['ana', 'bo', 'cy'] and [f['userId'] for f in made['failed']] == [users['ana']], made
+    # A user is in one security group.
+    failed = wickr.batch_create_user(networkId=red, users=[{'username': 'di', 'securityGroupIds': [ops, home['id']]}])
+    assert failed['successful'] == [] and [(f['userId'], f['field']) for f in failed['failed']] == [('', 'securityGroupIds')], failed
+    invalid(lambda: wickr.update_user(networkId=red, userId=users['bo'], userDetails={'securityGroupIds': [ops, home['id']]}), 'userDetails.securityGroupIds')
     call(wickr, 'update_user', networkId=red, userId=users['bo'], userDetails={'lastName': 'Li'})
     call(wickr, 'batch_toggle_user_suspend_status', networkId=red, suspend=True, userIds=[users['cy']])
     assert call(wickr, 'get_user', networkId=red, userId=users['bo'])['lastName'] == 'Li'
