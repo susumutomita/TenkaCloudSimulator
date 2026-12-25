@@ -103,7 +103,7 @@ Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜30秒で�
   [Azure App Configuration](docs/azure-app-configuration.md)、[Azure Table Storage](docs/azure-table-storage.md)、
   [Azure Key Vaultの秘密と鍵](docs/azure-key-vault.md)、[Azure Monitorのログの取り込みとKQLの問い合わせ](docs/azure-monitor-logs.md)（どれも公式クライアントで操作できます。ガイドは英語です）、
   [Google Cloudの画面](docs/gcp-console.md)、[Azureの画面](docs/azure-console.md)、
-  [任意で有効化するSakura Disk構成メタデータ](docs/sakura.md)。
+  [任意で有効化するSakura CloudのIaaS構成（サーバー・ディスク・スイッチ・NIC・パケットフィルタ。VMと通信はなし）](docs/sakura.md)。
 - **製品ごとの対応状況：** [Azure](docs/azure-product-status.md)、[Google Cloud](docs/gcp-product-status.md)。
   動くもの、設定の記録だけのもの、未着手のものの一覧（英語）です。
 - **設定情報だけを扱うカタログ：** [AWS](docs/aws-catalog.md)、
