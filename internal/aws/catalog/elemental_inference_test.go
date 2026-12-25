@@ -450,7 +450,6 @@ func TestElementalInferenceSchedule(t *testing.T) {
 	call.refuses(t, "POST", path+"/schedule-actions", 400, "ValidationException", action("x", time.Hour-time.Second, off), action("x", 2*time.Hour+time.Millisecond, off), action("x", start.AddDate(3, 0, 0).Sub(start)+time.Second, off),
 		action("x", 2*time.Hour, eiSwitch("none", "DISABLED")), action("x", 2*time.Hour, game),
 		action("x", 2*time.Hour, map[string]any{"updateClippingDataSourceConfiguration": map[string]any{"outputName": "a", "dataSourceConfiguration": map[string]any{"fixtureId": "x"}}}))
-	// Created last and due first: it must run first.
 	plan(action("on", 3*time.Hour, eiSwitch("a", "ENABLED")))
 	plan(action("half", 4*time.Hour, eiSwitch("a", "DISABLED"), eiSwitch("b", "DISABLED")))
 	plan(action("off", time.Hour, off, eiSwitch("b", "DISABLED")))
@@ -486,11 +485,12 @@ func TestElementalInferenceSchedule(t *testing.T) {
 	}
 	call.refuses(t, "POST", path+"/schedule-actions", 402, "ServiceQuotaExceededException", action("more", 200*time.Hour, off))
 	h.now = start.Add(49 * time.Hour)
-	plan(action("more", 200*time.Hour, off))
+	// Created last and due before the others, so its ENABLED must not win below.
+	plan(action("more", 100*time.Hour, eiSwitch("a", "ENABLED")))
 	if got := statuses(); !strings.HasPrefix(got, "on COMPLETED, half FAILED INVALID_ACTION_TARGET, n0 PENDING") || strings.Count(got, ",") != 9 {
 		t.Fatalf("after 48 hours %s", got)
 	}
-	// An action that nobody asked about in time still ran.
+	// Actions that nobody asked about in time still ran, in the order of their times.
 	h.now = start.Add(300 * time.Hour)
 	if got := outputs(); got != "DISABLED" || h.eiRows("scheduleAction") != 0 {
 		t.Fatalf("after a long time %s, %d actions", got, h.eiRows("scheduleAction"))

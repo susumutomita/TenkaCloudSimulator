@@ -68,12 +68,7 @@ var connectHealth = &Service{
 	},
 }
 
-func connectHealthNewDomain(in map[string]any) error {
-	if err := refuseMembers(in, "ValidationException", "the simulator has no web application for a domain.", "webAppSetupConfiguration"); err != nil {
-		return err
-	}
-	return reservedTags(in["tags"])
-}
+func connectHealthNewDomain(in map[string]any) error { return reservedTags(in["tags"]) }
 
 // connectHealthTagged keeps tags on domains, the only resource type that the
 // service authorization reference gives the tag actions.
