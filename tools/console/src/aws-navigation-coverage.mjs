@@ -74,6 +74,8 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('augmented-ai', 'Amazon Augmented AI', 'machine-learning', model('sagemaker-a2i-runtime', 'ListHumanLoops', 'catalog-panel')),
 
   product('connect', 'Amazon Connect', 'business-applications', model('connect', 'ListInstances')),
+  // https://docs.aws.amazon.com/connecthealth/latest/userguide/what-is-service.html
+  product('connect-health', 'Amazon Connect Health', 'business-applications', model('connecthealth', 'ListDomains')),
   product('ses', 'Amazon SES', 'business-applications', model('sesv2', 'ListEmailIdentities')),
   product('chime-sdk', 'Amazon Chime SDK', 'business-applications', model('chime-sdk-meetings', 'GetMeeting', 'catalog-panel'), model('chime-sdk-messaging', 'ListChannels', 'catalog-panel')),
   product('end-user-messaging-social', 'AWS End User Messaging Social', 'business-applications', model('socialmessaging', 'ListLinkedWhatsAppBusinessAccounts', 'catalog-panel')),

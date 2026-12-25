@@ -37,6 +37,7 @@ SPECIAL = {
     'batch_job_definition_console': 'jsdom and a source revision',
     'codebuild_service_routes': 'a folder with the AWS Emulator',
     'cognito_password_console': LOOPBACK,
+    'connect_health_text': 'a newer botocore than the pinned one',
     'gcp_dns_console_gui': LOOPBACK,
     'gcp_earth_engine_sdk': 'the earthengine-api package, which conflicts with the pinned google-api-python-client',
     'gcp_license_manager': 'the google-cloud-licensemanager package',

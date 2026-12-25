@@ -37,7 +37,7 @@ func Services() []*Service {
 		appFlow, cleanRooms, cleanRoomsML, cloudSearch, dataZone, emr, emrServerless, emrContainers, lakeFormation, quickSight,
 		deadlineCloud, databaseMigration, costExplorer, bcmDataExports, braket, artifact, aiopsGroup,
 		batch, outposts, pcs, serverlessRepo,
-		healthImaging, healthLake, omics, keyspaces, grafana,
+		connectHealth, healthImaging, healthLake, omics, keyspaces, grafana,
 		b2bi, qBusiness, connect, chimeVoice, chimeIdentity, chimeMediaPipelines, chimeMeetingsService, chimeMessagingService, workMail, rePostPrivate, networkFirewall, simpleWorkflow, lightsail, dataPipeline, launchWizard, marketplaceCatalog, elasticVMware, devopsGuru,
 		workspacesInstances,
 	}

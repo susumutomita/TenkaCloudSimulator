@@ -1851,6 +1851,9 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 			if b.spec.Model == medicalModel && !medicalRegions[region] {
 				return "", invalid("Amazon Comprehend Medical has no endpoint in %s.", region)
 			}
+			if b.spec.Model == connectHealthModel && !connectHealthRegions[region] {
+				return "", invalid("Amazon Connect Health has no endpoint in %s.", region)
+			}
 			if b.spec.Model == miModel && !miRegions[region] {
 				return "", invalid("AWS HealthImaging has no endpoint in %s.", region)
 			}
@@ -2108,6 +2111,11 @@ func (b *binding) errorCode(opName, kind string) (string, int) {
 	}
 	if b.model.Metadata.Protocol == "query" {
 		return queryDefaults[kind][0].(string), queryDefaults[kind][1].(int)
+	}
+	// The tag operations of Connect Health list no error, and its model has no
+	// LimitExceededException.
+	if kind == "tags" && b.spec.Model == connectHealthModel {
+		kind = "validation"
 	}
 	code := familyDefaults[kind][0].(string)
 	return code, b.status(code, kind)

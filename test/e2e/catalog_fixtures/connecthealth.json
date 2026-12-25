@@ -1,0 +1,50 @@
+{
+ "client": "connecthealth",
+ "denied_status": 401,
+ "steps": [
+  {"op": "list_domains", "args": {}, "expect": {"domains#count": 0}},
+  {"op": "create_domain", "args": {"name": "fixture-ward"}, "allow": ["health-agent:GetDomain"], "error": "AccessDeniedException", "status": 401},
+  {"op": "create_domain", "args": {"name": "fixture-ward", "tags": {"team": "a"}}, "allow": ["health-agent:CreateDomain"], "error": "AccessDeniedException", "status": 401},
+  {"op": "create_domain", "args": {"name": "fixture-ward", "webAppSetupConfiguration": {"ehrRole": "arn:aws:iam::000000000000:role/fixture", "idcInstanceId": "ssoins-0000000000000000", "idcRegion": "us-east-1"}}, "error": "ValidationException", "status": 400},
+  {"op": "create_domain", "args": {"name": "fixture-ward", "kmsKeyArn": "arn:aws:kms:us-east-1:000000000000:key/00000000-0000-4000-8000-000000000000"}, "error": "ValidationException", "status": 400},
+  {"client": "kms", "op": "create_key", "args": {}, "save": {"key": "KeyMetadata.Arn"}},
+  {"op": "create_domain", "args": {"name": "fixture-ward", "kmsKeyArn": "${key}", "tags": {"team": "a"}}, "expect": {"status": "ACTIVE", "name": "fixture-ward", "encryptionContext.encryptionType": "CUSTOMER_MANAGED_KEY", "encryptionContext.kmsKeyArn": "${key}"}, "save": {"domain": "domainId", "arn": "arn"}},
+  {"op": "get_domain", "args": {"domainId": "${domain}"}, "expect": {"arn": "arn:aws:health-agent:us-east-1:000000000000:domain/${domain}", "tags.team": "a"}},
+  {"op": "tag_resource", "args": {"resourceArn": "${arn}", "tags": {"extra": "x"}}},
+  {"op": "untag_resource", "args": {"resourceArn": "${arn}", "tagKeys": ["extra"]}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${arn}"}, "expect": {"tags": {"team": "a"}}},
+  {"op": "create_domain", "args": {"name": "fixture-second"}, "expect": {"encryptionContext.encryptionType": "AWS_OWNED_KEY"}, "save": {"second": "domainId"}},
+  {"op": "list_domains", "args": {"status": "ACTIVE", "maxResults": 1}, "expect": {"domains#count": 1, "domains[0].domainId": "${domain}"}, "save": {"page": "nextToken"}},
+  {"op": "list_domains", "args": {"status": "ACTIVE", "maxResults": 1, "nextToken": "${page}"}, "expect": {"domains#count": 1, "domains[0].domainId": "${second}"}},
+  {"op": "create_subscription", "args": {"domainId": "${domain}"}, "expect": {"status": "ACTIVE", "domainId": "${domain}"}, "save": {"subscription": "subscriptionId"}},
+  {"op": "create_subscription", "args": {"domainId": "dom-00000000000000000"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "deactivate_subscription", "args": {"domainId": "${domain}", "subscriptionId": "${subscription}"}, "expect": {"subscription.status": "INACTIVE"}},
+  {"op": "activate_subscription", "args": {"domainId": "${domain}", "subscriptionId": "${subscription}"}, "expect": {"subscription.status": "ACTIVE"}},
+  {"op": "deactivate_subscription", "args": {"domainId": "${domain}", "subscriptionId": "${subscription}"}, "expect": {"subscription.status": "INACTIVE"}},
+  {"op": "get_subscription", "args": {"domainId": "${second}", "subscriptionId": "${subscription}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "list_subscriptions", "args": {"domainId": "${domain}"}, "expect": {"subscriptions#count": 1, "subscriptions[0].status": "INACTIVE"}},
+  {"op": "start_medical_coding_job", "args": {"domainId": "${domain}", "text": "Synthetic note: the patient has a cough.", "outputDataConfig": {"s3OutputPath": "s3://fixture-output/"}}, "error": "UnknownOperationException", "status": 501},
+  {"op": "get_medical_coding_job", "args": {"domainId": "${domain}", "jobId": "00000000-0000-4000-8000-000000000000"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "get_patient_insights_job", "args": {"domainId": "${domain}", "jobId": "00000000-0000-4000-8000-000000000000"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "create_dataset", "args": {"domainId": "${domain}", "name": "fixture-codes", "config": {"medicalCoding": {"s3InputPath": "s3://fixture-input/", "s3OutputPath": "s3://fixture-output/"}}}, "error": "UnknownOperationException", "status": 501},
+  {"op": "list_datasets", "args": {"domainId": "${domain}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "submit_feedback", "args": {"domainId": "${domain}", "artifactSourceId": "00000000-0000-4000-8000-000000000000", "artifactType": "CLINICAL_DOC", "signedArtifactS3Uri": "s3://fixture-output/note", "comments": "Synthetic note: the patient has a cough."}, "error": "UnknownOperationException", "status": 501},
+  {"op": "get_medical_scribe_listening_session", "args": {"domainId": "${domain}", "subscriptionId": "${subscription}", "sessionId": "00000000-0000-4000-8000-000000000000"}, "error": "UnknownOperationException", "status": 501}
+ ],
+ "isolation": [
+  {"op": "list_domains", "args": {}, "expect": {"domains#count": 0}},
+  {"op": "get_domain", "args": {"domainId": "${domain}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "get_subscription", "args": {"domainId": "${domain}", "subscriptionId": "${subscription}"}, "error": "ResourceNotFoundException", "status": 404}
+ ],
+ "after_restart": [
+  {"op": "get_domain", "args": {"domainId": "${domain}"}, "expect": {"name": "fixture-ward", "tags": {"team": "a"}, "encryptionContext.encryptionType": "CUSTOMER_MANAGED_KEY"}},
+  {"op": "get_subscription", "args": {"domainId": "${domain}", "subscriptionId": "${subscription}"}, "expect": {"status": "INACTIVE"}}
+ ],
+ "cleanup": [
+  {"op": "delete_domain", "args": {"domainId": "${domain}"}, "expect": {"status": "DELETING"}},
+  {"op": "get_subscription", "args": {"domainId": "${domain}", "subscriptionId": "${subscription}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "delete_domain", "args": {"domainId": "${second}"}},
+  {"op": "delete_domain", "args": {"domainId": "${second}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "list_domains", "args": {}, "expect": {"domains#count": 0}}
+ ]
+}

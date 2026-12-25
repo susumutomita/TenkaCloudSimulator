@@ -6829,7 +6829,12 @@
         "internal/workload/python/server.go",
         "internal/aws/container_logs.go",
         "internal/aws/container_logs_test.go",
-        "internal/aws/catalog/container_programs.go"
+        "internal/aws/catalog/container_programs.go",
+        "internal/aws/catalog/connect_health.go",
+        "internal/aws/catalog/connect_health_test.go",
+        "internal/aws/catalog/models/connecthealth.json",
+        "test/e2e/catalog_fixtures/connecthealth.json",
+        "test/e2e/connect_health_text.py"
       ],
       "mutants": [
         {

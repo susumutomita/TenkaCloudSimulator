@@ -1131,6 +1131,20 @@
     "UpdateQuickConnectConfig",
     "UpdateQuickConnectName"
   ],
+  "connecthealth": [
+    "ActivateSubscription",
+    "CreateDomain",
+    "CreateSubscription",
+    "DeactivateSubscription",
+    "DeleteDomain",
+    "GetDomain",
+    "GetSubscription",
+    "ListDomains",
+    "ListSubscriptions",
+    "ListTagsForResource",
+    "TagResource",
+    "UntagResource"
+  ],
   "controlcatalog": [
     "GetControl",
     "ListCommonControls",
