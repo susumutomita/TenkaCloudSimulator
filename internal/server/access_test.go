@@ -1,8 +1,12 @@
 package server
 
 import (
+	"bufio"
 	"crypto/sha256"
 	"encoding/json"
+	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -37,6 +41,46 @@ func TestAccessWithoutATokenReachesOnlyTheArtifactDocumentHandler(t *testing.T) 
 		a.ServeHTTP(w, httptest.NewRequest(request[0], "http://127.0.0.1:4566"+request[1], nil))
 		if w.Code != code {
 			t.Errorf("%s without a token: %d %s", request, w.Code, w.Body)
+		}
+	}
+}
+
+// An SDK that asks to continue gets the interim answer of an empty body too,
+// and exactly one: boto3 loses its place on the connection without it.
+func TestAccessContinuesAnEmptyBody(t *testing.T) {
+	a, err := NewAccess(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.Copy(w, r.Body) }), strings.Repeat("a", 64), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(a)
+	t.Cleanup(server.Close)
+	conn, err := net.Dial("tcp", server.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+	in := bufio.NewReader(conn)
+	for _, body := range []string{"", "x"} {
+		request := fmt.Sprintf("PUT /bucket/key HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Simulator-Token: %s\r\nExpect: 100-continue\r\nContent-Length: %d\r\n\r\n", strings.Repeat("a", 64), len(body))
+		if _, err := io.WriteString(conn, request); err != nil {
+			t.Fatal(err)
+		}
+		if line, err := in.ReadString('\n'); err != nil || line != "HTTP/1.1 100 Continue\r\n" {
+			t.Fatalf("body %q: %q %v", body, line, err)
+		}
+		if line, err := in.ReadString('\n'); err != nil || line != "\r\n" {
+			t.Fatalf("body %q: interim answer goes on with %q %v", body, line, err)
+		}
+		if _, err := io.WriteString(conn, body); err != nil {
+			t.Fatal(err)
+		}
+		answer, err := http.ReadResponse(in, nil)
+		if err != nil || answer.StatusCode != http.StatusOK {
+			t.Fatalf("body %q: %v %v", body, answer, err)
+		}
+		if got, err := io.ReadAll(answer.Body); err != nil || string(got) != body {
+			t.Fatalf("body %q came back as %q %v", body, got, err)
 		}
 	}
 }
