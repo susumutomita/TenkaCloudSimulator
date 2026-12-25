@@ -375,10 +375,17 @@ func compare(a, b any) int {
 
 const hexDigits = "0123456789abcdef"
 
-// appendText writes a string as JSON. Invalid UTF-8 becomes U+FFFD.
-func appendText(out []byte, text string) []byte {
+// appendText writes a string as JSON. Invalid UTF-8 becomes U+FFFD. One byte can
+// become six, so the limit is checked while it writes.
+func appendText(out []byte, text string, limit int) ([]byte, error) {
+	if len(out)+len(text) > limit {
+		return nil, ErrMemory
+	}
 	out = append(out, '"')
 	for i := 0; i < len(text); {
+		if len(out) > limit {
+			return nil, ErrMemory
+		}
 		c := text[i]
 		if c >= utf8.RuneSelf {
 			r, n := utf8.DecodeRuneInString(text[i:])
@@ -402,7 +409,7 @@ func appendText(out []byte, text string) []byte {
 		}
 		i++
 	}
-	return append(out, '"')
+	return append(out, '"'), nil
 }
 
 // appendValue writes a value as JSON. A value can hold the same part many
@@ -430,10 +437,9 @@ func (b *Budget) appendValue(out []byte, value any, limit, depth int) ([]byte, e
 		}
 		out = append(out, text...)
 	case string:
-		if len(out)+len(v) > limit {
-			return nil, ErrMemory
+		if out, err = appendText(out, v, limit); err != nil {
+			return nil, err
 		}
-		out = appendText(out, v)
 	case Time:
 		out = append(out, v.Time().Format(`"2006-01-02T15:04:05.9999999Z"`)...)
 	case Span:
@@ -467,7 +473,10 @@ func (b *Budget) appendValue(out []byte, value any, limit, depth int) ([]byte, e
 			if i > 0 {
 				out = append(out, ',')
 			}
-			out = append(appendText(out, name), ':')
+			if out, err = appendText(out, name, limit); err != nil {
+				return nil, err
+			}
+			out = append(out, ':')
 			if out, err = b.appendValue(out, v[name], limit, depth+1); err != nil {
 				return nil, err
 			}

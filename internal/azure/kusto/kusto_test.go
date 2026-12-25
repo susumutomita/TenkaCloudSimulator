@@ -241,6 +241,10 @@ func TestBudget(t *testing.T) {
 			t.Errorf("… %s ends with %v", query[max(0, len(query)-120):], err)
 		}
 	}
+	// The writer stops at the limit, also when each byte becomes six.
+	if _, err := appendText(nil, strings.Repeat("\x01", 100), 200); err != ErrMemory {
+		t.Errorf("a long JSON text ends with %v", err)
+	}
 	// The name of a member of a member of a member does not grow for ever.
 	made, err := Compile(`let s = replace_string("`+strings.Repeat("a", 1000)+`", "a", "`+strings.Repeat("b", 1000)+`"); datatable(d:dynamic)[] | project d[s][s][s][s], d.a.b, d["`+strings.Repeat("a", 1021)+`"], d["`+strings.Repeat("a", 1022)+`"].c`, Env{Budget: NewBudget(context.Background(), 1<<30, 1<<26)})
 	if err != nil {
