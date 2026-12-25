@@ -21,6 +21,7 @@ type config struct {
 	Origin         string
 	Token          string
 	ServerMetadata bool
+	Network        string // "create", then "restarted" against a new process
 }
 
 // This terminal middleware never pulls the SDK's stock credential/HTTP chain.
@@ -49,7 +50,11 @@ func localTransport(c config) (saclient.Middleware, func(), error) {
 				return nil, errors.New("unexpected Server metadata route refused")
 			}
 		}
-		if req.URL.Scheme != "https" || req.URL.Host != "secure.sakura.ad.jp" || (req.URL.Path != path && !strings.HasPrefix(req.URL.Path, path+"/")) {
+		expected := req.URL.Path == path || strings.HasPrefix(req.URL.Path, path+"/")
+		if c.Network != "" {
+			expected = networkRoute(req)
+		}
+		if req.URL.Scheme != "https" || req.URL.Host != "secure.sakura.ad.jp" || !expected {
 			return nil, errors.New("unexpected SDK route refused")
 		}
 		clone := req.Clone(req.Context())
@@ -141,6 +146,14 @@ func run(c config) {
 		serverMetadata(ctx, &sa)
 		return
 	}
+	switch c.Network {
+	case "create":
+		network(ctx, &sa)
+		return
+	case "restarted":
+		networkAfterRestart(ctx, &sa)
+		return
+	}
 	disks := iaas.NewDiskOp(iaas.NewClientFromSaclient(&sa))
 	created, err := disks.Create(ctx, "is1a", &iaas.DiskCreateRequest{DiskPlanID: 4, SizeMB: 20480, Name: "sdk-created", Description: "saved"}, nil, 0)
 	require(err == nil && created != nil && created.ID > 0 && created.Name == "sdk-created" && created.SizeMB == 20480, "SDK create / neutral Icon")
@@ -150,9 +163,9 @@ func run(c config) {
 	require(err == nil && listed.Total == 2 && listed.From == 1 && listed.Count == 1 && len(listed.Disks) == 1 && listed.Disks[0].ID == created.ID, "SDK JSON pagination")
 	updated, err := disks.Update(ctx, "is1a", created.ID, &iaas.DiskUpdateRequest{Name: "sdk-updated", Description: ""})
 	require(err == nil && updated.Name == "sdk-updated" && updated.Description == "", "SDK update / clear description")
-	_, err = disks.Create(ctx, "is1a", &iaas.DiskCreateRequest{DiskPlanID: 4, SizeMB: 20480, Name: "unsupported", IconID: 99}, nil, 0)
+	_, err = disks.Create(ctx, "is1a", &iaas.DiskCreateRequest{DiskPlanID: 4, SizeMB: 20480, Name: "missing-icon", IconID: 99}, nil, 0)
 	var apiError iaas.APIError
-	require(errors.As(err, &apiError) && apiError.ResponseCode() == 501, "SDK unsupported Icon error decoder")
+	require(errors.As(err, &apiError) && apiError.ResponseCode() == 400, "SDK missing Icon error decoder")
 	read, err = disks.Read(ctx, "is1a", created.ID)
 	require(err == nil && read.Name == "sdk-updated" && read.Description == "", "SDK read persisted update")
 	require(disks.Delete(ctx, "is1a", created.ID) == nil, "SDK delete")
@@ -173,6 +186,10 @@ func main() {
 	var c config
 	require(json.NewDecoder(os.Stdin).Decode(&c) == nil, "input")
 	run(c)
+	if c.Network != "" {
+		fmt.Println("Sakura SDK: network " + c.Network + " passed")
+		return
+	}
 	if c.ServerMetadata {
 		fmt.Println("Sakura SDK: 8 real Server metadata calls passed")
 		return

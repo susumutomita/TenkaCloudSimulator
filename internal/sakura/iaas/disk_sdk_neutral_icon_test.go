@@ -25,7 +25,7 @@ func TestDiskHTTPCommunitySDKNoIconDefaultIsMetadataEquivalent(t *testing.T) {
 			t.Fatal("neutral SDK default changed actual stored Disk metadata", err)
 		}
 		before := frame(t, db)
-		// An explicit no-icon update is a true no-op, not a new Icon capability.
+		// An explicit no-icon update is a true no-op.
 		updated := resultDisk(t, diskCall(t, handler, "PUT", diskPath+"/"+result["ID"].(string), `{"Disk":{"Icon":`+icon+`}}`, 200))
 		if updated["Name"] != "neutral" || updated["Description"] != "unchanged" || frame(t, db) != before {
 			t.Fatal("no-icon update changed saved graph")
@@ -46,10 +46,10 @@ func TestDiskHTTPCommunitySDKIconLookalikesRefuseWholeGraph(t *testing.T) {
 	} {
 		t.Run(icon, func(t *testing.T) {
 			create := `{"Disk":{"Name":"not-created","Plan":{"ID":4},"SizeMB":20480,"Icon":` + icon + `}}`
-			diskCall(t, handler, "POST", diskPath, create, 501)
-			diskCall(t, handler, "PUT", fmt.Sprintf("%s/%d", diskPath, kept.ID), `{"Disk":{"Name":"not-renamed","Icon":`+icon+`}}`, 501)
+			diskCall(t, handler, "POST", diskPath, create, 400)
+			diskCall(t, handler, "PUT", fmt.Sprintf("%s/%d", diskPath, kept.ID), `{"Disk":{"Name":"not-renamed","Icon":`+icon+`}}`, 400)
 			if frame(t, db) != before {
-				t.Fatal("unsupported Icon changed resources or allocator")
+				t.Fatal("refused Icon changed resources or allocator")
 			}
 		})
 	}
