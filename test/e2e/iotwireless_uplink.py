@@ -68,7 +68,7 @@ def main():
                 assert not outside and not errors, (outside, errors)
                 ctx.close()
             result = sdk.test_wireless_device(Id=device)['Result']
-            assert 'routed to destination uplinks (RuleName ProcessUplinks)' in result and 'no rule action ran' in result, result
+            assert 'routed to destination uplinks (RuleName ProcessUplinks)' in result and 'Nothing was delivered: ' in result, result
             last = sdk.get_wireless_device_statistics(WirelessDeviceId=device)['LastUplinkReceivedAt']
             team.stop()
             team.start()

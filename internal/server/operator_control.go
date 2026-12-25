@@ -27,6 +27,7 @@ func operatorControls(engine *catalog.Engine) map[string]http.Handler {
 		"/_simulator/v1/shield/attacks":          operatorControl(1<<20, `{"attacks": [AttackDetail, ...]}`, engine.ShieldSetAttacks),
 		"/_simulator/v1/discovery/agents":        operatorControl(4<<10, `{"hostName", "ipAddress", "macAddress", "version", "health"}`, engine.ReportDiscoveryAgent),
 		"/_simulator/v1/iot/device-metrics":      operatorControl(16<<10, `{"region", "thingName", "metrics": {"aws:num-messages-sent": {"count": 1}}}`, engine.IoTReportDeviceMetrics),
+		"/_simulator/v1/iot/rule-actions":        operatorControl(4<<10, `{"region"}`, engine.IoTRuleActions),
 		"/_simulator/v1/greengrass/core-devices": operatorControl(1<<20, `{"region", "coreDevice": {"coreDeviceThingName", "coreVersion", "platform", "architecture", "runtime", "status"}, "installedComponents": [{"componentName", "componentVersion", "lifecycleState", "isRoot"}]}`, engine.ReportGreengrassCoreDevice),
 		"/_simulator/v1/scheduler/invocations":   operatorControl(4<<10, `{"region"}`, engine.ScheduleAttempts),
 		// What a game server process tells AWS through the server SDK over a WebSocket.

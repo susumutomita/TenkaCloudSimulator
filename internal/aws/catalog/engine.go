@@ -124,6 +124,9 @@ type Config struct {
 	// stream. Without messages it only checks that the group exists. A refusal is
 	// an *EventDeliveryFailure. nil means that CloudWatch Logs is not served here.
 	FirewallLog func(ctx context.Context, tx *sql.Tx, region, group, stream string, messages []string) error
+	// IoTRules lets the actions of AWS IoT rules use the native targets. nil
+	// runs no rule.
+	IoTRules *IoTRuleTargets
 	// Pipes connects EventBridge Pipes to the native queues, topics, functions
 	// and roles. nil refuses every pipe.
 	Pipes              *PipesServices
@@ -828,6 +831,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec.Model == "iot" {
 			if _, err := db.Exec(iotCertSchema + iotDefenderSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec.Model == "iot" || spec.Model == "iot-data" || spec.Model == iwModel {
+			if _, err := db.Exec(iotRulesSchema); err != nil {
 				return nil, err
 			}
 		}
