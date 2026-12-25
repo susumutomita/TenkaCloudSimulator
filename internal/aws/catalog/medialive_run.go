@@ -768,6 +768,9 @@ func (p *mlPipe) pause(s *mlStep) error {
 		if !o.group.incomplete {
 			o.part = nil
 		}
+		if o.part != nil {
+			o.segments.retry, o.manifest.retry = 0, 0 // no later write would come
+		}
 		if err := o.cut(s, p.epoch); err != nil {
 			return err
 		}
