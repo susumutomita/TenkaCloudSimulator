@@ -173,7 +173,8 @@ func TestTemplateRefusals(t *testing.T) {
 		"shared value":      {small("", `,"parameters":{"a":{"type":"array","defaultValue":"`+sharedValue+`"}}`), "InvalidTemplate", "evaluation steps"},
 		"dependencies":      {small(identityResource("[concat('id-', copyIndex())]", `,"copy":{"name":"c","count":100},"dependsOn":"[variables('d')]"`), `,"variables":{"d":"[map(range(0, 10000), lambda('i', 'id-0'))]"}`), "InvalidTemplate", "evaluation steps"},
 		"resource IDs":      {small("", `,"variables":{"big":"[join(map(range(0,40), lambda('i', padLeft('a',24000))), '')]"},"outputs":{"o":{"type":"int","value":"[length(map(range(0,10000), lambda('i', resourceId('A/b', variables('big')))))]"}}`), "InvalidTemplate", "more text"},
-		"late name":         {small(identityResource("ok-name", "")+`,{"type":"Microsoft.EventHub/namespaces","apiVersion":"2026-01-01","name":"events-sb"},{"type":"Microsoft.KeyVault/vaults","apiVersion":"2026-05-15","name":"kv"}`, ""), "InvalidTemplateDeployment", "InvalidResourceName"},
+		"late name":         {small(identityResource("ok-name", "")+`,{"type":"Microsoft.EventHub/namespaces","apiVersion":"2026-01-01","name":"events-sb"}`, ""), "InvalidTemplateDeployment", "InvalidResourceName"},
+		"late short name":   {small(identityResource("ok-name", "")+`,{"type":"Microsoft.KeyVault/vaults","apiVersion":"2026-05-15","name":"kv"}`, ""), "InvalidTemplateDeployment", "InvalidResourceName"},
 		"new guid":          {small(identityResource("[newGuid()]", ""), ""), "InvalidTemplate", "only allowed in the default value"},
 	} {
 		got := h.do("PUT", deploymentPath("d")+deploymentAPI, templateBody(t, c.template, nil))

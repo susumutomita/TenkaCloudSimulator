@@ -58,7 +58,7 @@ var deployments = &Provider{
 		"Everything that is known before the deployment shares 100,000 evaluation steps, 4 MiB of text and 5 seconds, and a template that needs more is refused before anything is written. Each resource body that uses reference(), and the outputs, then have 20,000 steps, 1 MiB and 5 seconds of their own.",
 		"reference() is accepted in the properties of a resource and in outputs. Errors name members and types but never repeat a computed value.",
 		"Resources are written one at a time in dependency order. When one fails, the resources written before it stay, those that depend on it are not attempted, and independent ones continue.",
-		"Values of secure parameters and outputs are never stored or returned. Key Vault references and list* functions are refused.",
+		"Values of parameters and outputs with a secure type are never stored or returned; an ordinary output or a resource name that uses one keeps it. Key Vault references and list* functions are refused.",
 		"The newest 50 deployments of each resource group are kept, and 8 MiB of their history in total; the oldest are deleted first. Deleting a deployment does not delete its resources.",
 	},
 }

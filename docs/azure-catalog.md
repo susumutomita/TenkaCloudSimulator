@@ -152,9 +152,10 @@ management group and tenant deployments and `Deployments_Cancel` return 501.
 **Choices of the simulator.** Azure does not publish the algorithms of
 `uniqueString` and of the template hash. Both are stable here, but the values differ
 from Azure's. Members of an object
-are visited in name order. Values of `securestring` and `secureobject` parameters
-and outputs are neither stored nor returned, and an exported template leaves out
-their default and allowed values. Error messages name members, types and the text
+are visited in name order. Values of parameters
+and outputs declared as `securestring` or `secureobject` are neither stored nor
+returned, and an exported template leaves out their default and allowed values. An
+ordinary output or default value that uses one is stored and returned, as in Azure. Error messages name members, types and the text
 of the template, but never repeat a computed value. When a provider refuses a
 resource whose body uses a secure parameter, the error keeps its code and leaves
 out the provider's message. A resource name is not a secret: a secure value used
