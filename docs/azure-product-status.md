@@ -40,8 +40,8 @@ would involve. It is not a plan.
 
 | Status | Products |
 | --- | ---: |
-| Implemented in part | 7 |
-| Configuration records only | 7 |
+| Implemented in part | 8 |
+| Configuration records only | 6 |
 | Not started | 143 |
 | No separate API | 12 |
 | Part of another product | 20 |
@@ -133,7 +133,7 @@ are not a product of #316 and are not counted.
 | 73 | [Azure Red Hat OpenShift](https://azure.microsoft.com/en-us/products/openshift) | Not started | Cluster records | [Microsoft.RedHatOpenShift/OpenShiftClusters](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/redhatopenshift) 2025-07-25 (ARM) |
 | 74 | [Azure Container Registry](https://azure.microsoft.com/en-us/products/container-registry) | Configuration records only | Registries (Microsoft.ContainerRegistry 2025-11-01). No image is pushed or pulled. [Operations and limits](azure-catalog.md) | [Registry](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/containerregistry) 2021-07-01 (data plane) |
 | 75 | [Azure Container Storage](https://azure.microsoft.com/en-us/products/container-storage) | Part of another product | A Kubernetes extension installed in AKS. [Overview](https://learn.microsoft.com/en-us/azure/storage/container-storage/container-storage-introduction). Preview specification only | [Microsoft.ContainerStorage/ContainerStorage](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/containerstorage) preview only, 2023-07-01-preview (ARM) |
-| 76 | [Azure Cosmos DB](https://azure.microsoft.com/en-us/products/cosmos-db) | Configuration records only | Database accounts only (Microsoft.DocumentDB 2026-03-15). No database, container, item or key. [Operations and limits](azure-catalog.md) | [Microsoft.DocumentDB/DocumentDB](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/cosmos-db) 2026-07-15 (ARM) |
+| 76 | [Azure Cosmos DB](https://azure.microsoft.com/en-us/products/cosmos-db) | Implemented in part | The API for NoSQL: documents with partition keys, entity tags and lifetimes, and queries with joins, grouping, aggregates and subqueries. No keys or tokens, request units, patches, change feed or stored procedures, and no other API. [Operations and limits](azure-cosmos-db.md) | [Microsoft.DocumentDB/DocumentDB](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/cosmos-db) 2026-07-15 (ARM) |
 | 77 | [Azure DocumentDB](https://azure.microsoft.com/en-us/products/documentdb) | Not started | The data plane speaks the MongoDB protocol | [Microsoft.DocumentDB/MongoCluster](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/mongocluster) 2026-06-01 (ARM) |
 | 78 | [Azure SQL](https://azure.microsoft.com/en-us/products/azure-sql) | Part of another product | Umbrella name for rows 57, 79 and 80 | — |
 | 79 | [Azure SQL Database](https://azure.microsoft.com/en-us/products/azure-sql/database) | Not started | The data plane speaks TDS | [Microsoft.Sql/SQL](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/sql) 2025-01-01 (ARM) |

@@ -258,17 +258,17 @@ func trim(left, right bool) function {
 
 func replace(ev *evaluator, s string, args []any) any {
 	old, first := args[0].(string)
-	new, second := args[1].(string)
+	by, second := args[1].(string)
 	if !first || !second {
 		return undefined{}
 	}
 	if old == "" {
 		return s
 	}
-	if !ev.make(len(s) + strings.Count(s, old)*max(len(new)-len(old), 0)) {
+	if !ev.make(len(s) + strings.Count(s, old)*max(len(by)-len(old), 0)) {
 		return undefined{}
 	}
-	return strings.ReplaceAll(s, old, new)
+	return strings.ReplaceAll(s, old, by)
 }
 
 func replicate(ev *evaluator, s string, args []any) any {

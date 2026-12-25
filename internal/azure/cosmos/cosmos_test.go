@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/internal/dataplane"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/internal/datatest"
 )
 
@@ -28,7 +27,12 @@ type host struct {
 // whose partition key is /city.
 func newHost(t *testing.T) host {
 	t.Helper()
-	h := host{datatest.New(t, ResourceType, func(db *sql.DB, cfg dataplane.Config) (http.Handler, error) { return New(db, cfg) }), t}
+	return openHost(t, func(db *sql.DB, cfg Config) (http.Handler, error) { return New(db, cfg) })
+}
+
+func openHost(t *testing.T, open func(*sql.DB, Config) (http.Handler, error)) host {
+	t.Helper()
+	h := host{datatest.New(t, ResourceType, open), t}
 	h.account("acct", nil)
 	h.Resource(management, "acct/sqlDatabases/shop", map[string]any{"properties": map[string]any{"resource": map[string]any{"id": "shop"}}})
 	h.container("orders", "/city", nil)

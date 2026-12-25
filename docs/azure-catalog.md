@@ -17,8 +17,9 @@ other official operation of the same api-version returns HTTP 501
 `NotImplemented`. Request members outside the official definition are refused
 with `InvalidRequestContent`. The catalog itself has no workload, data plane,
 network, secret, Entra ID token or real Azure call. The
-[key-values of App Configuration stores](azure-app-configuration.md) and the
-[secrets and keys of key vaults](azure-key-vault.md) are separate APIs over the
+[key-values of App Configuration stores](azure-app-configuration.md), the
+[secrets and keys of key vaults](azure-key-vault.md) and the
+[documents of Cosmos DB containers](azure-cosmos-db.md) are separate APIs over the
 resources of this catalog. Issue #316 indexes the
 product plans; this catalog is the P0 engine and its first products, not
 the completion of #316.
@@ -36,7 +37,7 @@ the completion of #316.
 | Container Registry | `Microsoft.ContainerRegistry` 2025-11-01 | `Registries_{Create,Get,Update,Delete,ListByResourceGroup,List}` | No image, repository, login server, token or admin credential, even with `adminUserEnabled`. Classic SKU and non-Premium network rules are refused |
 | Event Hubs | `Microsoft.EventHub` 2026-01-01 | `Namespaces_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}`, `EventHubs_{CreateOrUpdate,Get,Delete,ListByNamespace}` | No endpoint, event, consumer group, authorization rule, SAS key or connection string. Generated partition IDs; 1–32 partitions that cannot decrease. Capture, geo-replication and customer-managed keys are refused |
 | Service Bus | `Microsoft.ServiceBus` 2026-01-01 | `Namespaces_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}`, `Queues_{CreateOrUpdate,Get,Delete,ListByNamespace}` | No endpoint, message, session, topic, authorization rule, SAS key or connection string; message counts stay 0. Forwarding must name another queue in the namespace; partitioning cannot change |
-| Azure Cosmos DB | `Microsoft.DocumentDB` 2026-03-15 | `DatabaseAccounts_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}` | No database engine, endpoint, database, container, key or connection string. Distinct simulator regions with failover priorities 0..n-1. `Restore`, restore parameters and customer-managed keys are refused |
+| Azure Cosmos DB | `Microsoft.DocumentDB` 2026-03-15 | `DatabaseAccounts_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}`, `SqlResources_{CreateUpdate,Get,Delete}Sql{Database,Container}`, `SqlResources_ListSql{Databases,Containers}` | The documents of the API for NoSQL are in the [data plane](azure-cosmos-db.md); no endpoint, key or connection string is returned. A container has one partition key path, which cannot change. Distinct simulator regions with failover priorities 0..n-1. Throughput and the indexing policy are stored settings. `Restore`, restore parameters, customer-managed keys, unique keys and hierarchical partition keys are refused |
 | App Service | `Microsoft.Web` 2025-05-01 | `AppServicePlans_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}` | Plan metadata only: no worker, site or deployment; `numberOfSites` stays 0. The official plan PATCH has no tags. App Service Environments, Kubernetes environments, registry adapters, storage mounts and install scripts are refused |
 
 The capability document lists the same providers under `azureCatalog` as compact
@@ -108,7 +109,7 @@ names, console form fields, defaults, references, bounds and source files.
 Requests are limited to 256 KiB and 32 nesting levels or 4,096 JSON nodes, stored
 resource documents to 64 KiB, all ARM catalog metadata to 32 MiB and 10,000
 resources. Each type also has a per-parent limit, such as 100 resource groups or
-25 key vaults per group. Names that are DNS-global in Azure (key vaults,
+25 key vaults per group, or 20 containers per Cosmos DB database. Names that are DNS-global in Azure (key vaults,
 registries, App Configuration stores, messaging namespaces, Cosmos DB accounts)
 are unique within the environment. These are local limits, not Azure quotas.
 

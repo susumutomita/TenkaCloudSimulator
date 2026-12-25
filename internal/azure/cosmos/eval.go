@@ -141,10 +141,10 @@ func (ev *evaluator) run(q *query, emit func(any) bool) bool {
 		r := row{value: v, size: 128, place: len(held)}
 		for _, key := range q.order {
 			k := ev.eval(key.expr)
-			if rank(k) >= rankArray {
+			if ev.spend(length(k)); rank(k) >= rankArray {
 				k = ranked(rank(k))
 			}
-			r.keys, r.size = append(r.keys, k), r.size+32+length(k)
+			r.keys, r.size = append(r.keys, detach(k)), r.size+32+length(k)
 		}
 		if q == ev.main {
 			data := ev.encode(v, false)
@@ -250,31 +250,34 @@ var aggregateNames = []string{"AVG", "COUNT", "MAX", "MIN", "SUM"}
 // groups calls each for every group, in the order of their first rows.
 func (ev *evaluator) groups(q *query, own *int, each func() bool) {
 	found, all := map[string]*group{}, []*group{}
-	add := func(text string, keys []any) *group {
-		g := &group{keys: keys}
-		if ev.keep(own, 256+2*len(text)+64*len(q.aggregates)) {
+	add := func(text string, keys []any, size int) *group {
+		g := &group{}
+		if ev.keep(own, 256+2*len(text)+size+64*len(q.aggregates)) {
+			for _, key := range keys {
+				g.keys = append(g.keys, detach(key))
+			}
 			g.results = make([]accumulator, len(q.aggregates))
 			found[text], all = g, append(all, g)
 		}
 		return g
 	}
 	if len(q.group) == 0 {
-		add("", nil)
+		add("", nil, 0)
 	}
 	ev.rows(q, func() bool {
-		text, keys := []byte{}, make([]any, len(q.group))
+		text, keys, size := []byte{}, make([]any, len(q.group)), 0
 		for i, e := range q.group {
 			if keys[i] = ev.eval(e); exists(keys[i]) {
 				data := ev.encode(keys[i], true)
-				if text = append(text, data...); rank(keys[i]) >= rankArray && found[string(text)] == nil {
-					ev.keep(own, 16*len(data)) // the value takes more than its text
+				if text = append(text, data...); rank(keys[i]) >= rankArray {
+					size += 16 * len(data) // such a value takes more than its text
 				}
 			}
 			text = append(text, ',')
 		}
 		g := found[string(text)]
 		if g == nil {
-			g = add(string(text), keys)
+			g = add(string(text), keys, size)
 		}
 		for i, e := range q.aggregates {
 			if ev.err != nil {
@@ -310,8 +313,9 @@ func (ev *evaluator) add(own *int, a *accumulator, name string, v any) {
 			n = ev.order(v, a.best)
 		}
 		if a.count == 1 || name == "MIN" && n < 0 || name == "MAX" && n > 0 {
+			ev.spend(length(v))
 			ev.keep(own, length(v)-length(a.best))
-			a.best = v
+			a.best = detach(v)
 		}
 	}
 }
@@ -328,6 +332,28 @@ func (a *accumulator) result(name string) any {
 		return a.sum / float64(a.count)
 	}
 	return a.best
+}
+
+// detach copies a value that is kept. A part of a text would otherwise keep the
+// whole text in memory.
+func detach(v any) any {
+	switch v := v.(type) {
+	case string:
+		return strings.Clone(v)
+	case []any:
+		list := make([]any, len(v))
+		for i, item := range v {
+			list[i] = detach(item)
+		}
+		return list
+	case *object:
+		o := &object{}
+		for i, name := range v.names {
+			o.add(strings.Clone(name), detach(v.values[i]))
+		}
+		return o
+	}
+	return v
 }
 
 // length is the number of bytes of a text and of items of an array.
@@ -354,6 +380,9 @@ func whole(v any) (int, bool) {
 // order compares two values in the order of ORDER BY. Arrays are equal to each
 // other in it, and so are objects.
 func (ev *evaluator) order(a, b any) int {
+	if !ev.spend(1) {
+		return 0
+	}
 	if n := cmp.Compare(rank(a), rank(b)); n != 0 {
 		return n
 	}
@@ -370,12 +399,9 @@ func (ev *evaluator) order(a, b any) int {
 		return cmp.Compare(a, b)
 	case string:
 		b, _ := b.(string)
-		if !ev.spend(1 + min(len(a), len(b))) {
-			return 0
-		}
+		ev.spend(min(len(a), len(b)))
 		return strings.Compare(a, b)
 	}
-	ev.spend(1)
 	return 0
 }
 

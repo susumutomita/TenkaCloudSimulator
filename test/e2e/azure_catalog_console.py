@@ -144,6 +144,15 @@ def run():
                 expect(page.get_by_role('dialog').get_by_role('alert')).to_contain_text('overlaps')
                 page.get_by_role('dialog').get_by_role('button', name='Cancel', exact=True).click()
                 audit('subnets')
+                # Each step below an account needs only a name; the parent of a container is "account/database".
+                for title, name in (('Azure Cosmos DB accounts', 'ui-cosmos'), ('Azure Cosmos DB databases', 'shop'), ('Azure Cosmos DB containers', 'orders')):
+                    menu(title)
+                    create(name)
+                    expect(page.get_by_role('button', name=name, exact=True)).to_be_visible()
+                expect(page.get_by_label('Azure Cosmos DB databases', exact=True)).to_have_value('ui-cosmos/shop')
+                assert client(team, 'cosmosdb').sql_resources.get_sql_container('ui-group', 'ui-cosmos', 'shop', 'orders').properties.resource.partition_key.paths == ['/id']
+                audit('cosmos-containers')
+                menu('Subnets')
                 # At 390 px the type menu collapses behind a keyboard-operable disclosure.
                 page.set_viewport_size({'width': 390, 'height': 1000})
                 toggle = page.get_by_role('button', name='Resource types: Subnets', exact=True)
