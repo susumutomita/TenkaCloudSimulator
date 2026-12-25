@@ -91,7 +91,7 @@ func TestEKSAccessPoliciesDecideKubernetesRequests(t *testing.T) {
 	expect(t, associate(append(patterns, "app-*")), 400, "InvalidParameterException")
 	expect(t, associate(append(patterns[1:], "app-*")), 200, "")
 	h.kube("viewer", "GET", "/api/v1/namespaces/"+strings.Repeat("a", 33000)+"/pods", "", 404)
-	h.kube("viewer", "GET", "/api/v1/namespaces/app-1/pods/"+strings.Repeat("a", 254), "", 404)
+	h.kube("nobody", "GET", "/api/v1/namespaces/app-1/pods/"+strings.Repeat("a", 254), "", 404)
 	h.kube("viewer", "GET", "/api/v1/namespaces/"+strings.Repeat("a", 63)+"/pods", "", 403)
 
 	// What the simulator would not do is refused, never dropped.
@@ -201,7 +201,7 @@ func TestEKSPodsRunStopAndEnd(t *testing.T) {
 UPDATE aws_eks_pods SET document=json_set(document,'$.spec.containers[0].image','python:3.12.0') WHERE name='s'`); err != nil {
 		t.Fatal(err)
 	}
-	program.run = func(context.Context, pythonruntime.Invocation) error { return nil }
+	program.run = func(context.Context, pythonruntime.Invocation) error { return sys.NewExitError(0) }
 	work()
 	is(pods+"/r", "Failed second terminated Error 137")
 	is(pods+"/s", "Failed second terminated StartError 128")
