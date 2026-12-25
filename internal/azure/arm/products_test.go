@@ -267,6 +267,7 @@ func TestCosmosDatabasesAndContainers(t *testing.T) {
 		{"account with a database", "", account + version, of("MongoDB"), 400, "InvalidRequestContent"},
 		{"no partition key", "", container + version, resource("orders"), 400, "InvalidRequestContent"},
 		{"hierarchical key", "", container + version, resource("orders", "partitionKey", key("MultiHash", "/a", "/b")), 400, "InvalidRequestContent"},
+		{"two paths", "", container + version, resource("orders", "partitionKey", key("Hash", "/a", "/b")), 400, "InvalidRequestContent"},
 		{"path without a slash", "", container + version, resource("orders", "partitionKey", key("Hash", "customer")), 400, "InvalidRequestContent"},
 		{"system property", "", container + version, resource("orders", "partitionKey", key("Hash", "/_ts")), 400, "InvalidRequestContent"},
 		{"no lifetime", "", container + version, resource("orders", "partitionKey", key("Hash", "/customer"), "defaultTtl", 0), 400, "InvalidRequestContent"},
