@@ -4,7 +4,7 @@ The optional Sakura provider serves the management API of Object Storage and its
 
 The official sources are the [API definition](https://manual.sakura.ad.jp/api/cloud/objectstorage/) (1.7.1), the [list of S3-compatible operations and limits](https://manual.sakura.ad.jp/cloud/objectstorage/api.html), the [manual](https://manual.sakura.ad.jp/cloud/objectstorage/about.html) and [sacloud-sdk-go](https://github.com/sacloud/sacloud-sdk-go) v0.11.0. Where they say nothing, this page writes "simulator's choice".
 
-In the example, `TOKEN` is the access token and `MARKER` is the public [protocol marker](sakura.md#explicit-startup), as `user:password`. The marker is the same for everyone and authorizes nothing.
+In the example, `TOKEN` is the access token and `MARKER` is the public [protocol marker](sakura.md#native-http-contract), as `user:password`. The marker is the same for everyone and authorizes nothing.
 
 ```sh
 BASE=http://127.0.0.1:4566/_simulator/providers/sakura
