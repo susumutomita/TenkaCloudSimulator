@@ -378,7 +378,7 @@ func TestCustomResourceStackRestart(t *testing.T) {
 	_, err = c.g.Store.Database().Exec("UPDATE aws_lambda_functions SET document='{'")
 	c.check(err)
 	call, err = c.g.Stacks.advance(t.Context(), answered.ID, stackRun{interrupted: true})
-	if saved := c.settled(answered.ID); call != nil || err != nil || saved.Status != "DELETE_FAILED" {
+	if saved, _ := stackByID(t.Context(), c.g.Store.Database(), answered.ID); call != nil || err != nil || saved.Status != "DELETE_FAILED" {
 		t.Fatal("a corrupt function must not be tried forever", call, err, saved.Status)
 	}
 }
