@@ -73,7 +73,7 @@ The service `rbin` (REST JSON, all ten operations of the pinned model) keeps [re
 | Retention | 1 to 365 days for `EBS_SNAPSHOT`, 1 to 7 days for `EBS_VOLUME`. `EC2_IMAGE` is refused, because the simulator has no AMI backed by EBS snapshots |
 | In the bin | Only the four operations above and `CreateTags` and `DeleteTags` find the resource. It cannot be deleted by hand, and it counts towards the limits below |
 | Restore | The resource returns with its tags, sharing settings, tier and content |
-| End of the retention | No request finds the resource any more. Its content leaves the database at the next change of EBS data |
+| End of the retention | No request finds the resource any more. Its content leaves the database when a volume or snapshot is next created or deleted, or a block is written |
 | Changed or deleted rule | Applies to later deletions only |
 | Lock | `LockRule` needs a Region-level rule without exclusion tags and an unlock delay of 7 to 30 days. A locked rule cannot be changed or deleted until `UnlockRule` was called and the delay has passed |
 
