@@ -226,7 +226,7 @@ func contains(s *Scope, args []any) (any, error) {
 		if err := s.Budget.Grow(len(container)); err != nil {
 			return nil, err
 		}
-		return strings.Contains(container, needle), nil
+		return s.Budget.Contains(container, needle)
 	case []any:
 		for _, item := range container {
 			if same, err := s.Budget.Equal(item, args[1]); same || err != nil {
@@ -527,9 +527,15 @@ func find(last bool) *Function {
 			return nil, err
 		}
 		text, part = strings.ToLower(text), strings.ToLower(part)
-		at := strings.Index(text, part)
-		if last {
-			at = strings.LastIndex(text, part)
+		at := -1
+		if part == "" {
+			at = 0
+			if last {
+				at = len(text)
+			}
+		}
+		if err := s.Budget.search(text, part, true, func(i int) bool { at = i; return last }); err != nil {
+			return nil, err
 		}
 		if at < 0 {
 			return int64(-1), nil
@@ -587,12 +593,19 @@ func split(s *Scope, args []any) (any, error) {
 		if err := s.Budget.Grow(len(text)); err != nil {
 			return nil, err
 		}
-		if err := s.Budget.Step(len(pieces) + strings.Count(text, by)); err != nil {
-			return nil, err
-		}
 		var next []string
 		for _, piece := range pieces {
-			next = append(next, strings.Split(piece, by)...)
+			from := 0
+			if err := s.Budget.search(piece, by, false, func(at int) bool {
+				next, from = append(next, piece[from:at]), at+len(by)
+				return s.Budget.Step(1) == nil
+			}); err != nil {
+				return nil, err
+			}
+			next = append(next, piece[from:])
+		}
+		if err := s.Budget.Spent(); err != nil {
+			return nil, err
 		}
 		pieces = next
 	}
@@ -803,10 +816,21 @@ var common = Functions{
 		if a[1] == "" {
 			return nil, Errorf("the text to replace is empty.")
 		}
-		if err := b.Grow(strings.Count(a[0], a[1]) * len(a[2])); err != nil {
+		var out strings.Builder
+		from := 0
+		if err := b.search(a[0], a[1], false, func(at int) bool {
+			if b.Grow(len(a[2])) != nil {
+				return false
+			}
+			out.WriteString(a[0][from:at])
+			out.WriteString(a[2])
+			from = at + len(a[1])
+			return true
+		}); err != nil {
 			return nil, err
 		}
-		return strings.ReplaceAll(a[0], a[1], a[2]), nil
+		out.WriteString(a[0][from:])
+		return out.String(), b.Spent()
 	}),
 	"base64":         texts(1, 1, func(_ *Budget, a []string) (any, error) { return base64.StdEncoding.EncodeToString([]byte(a[0])), nil }),
 	"base64tostring": texts(1, 1, func(_ *Budget, a []string) (any, error) { return decodeBase64(a[0]) }),
