@@ -375,9 +375,18 @@ func TestEVSSelfDeployedEnvironmentHasVlansAndNoWorkingHost(t *testing.T) {
 	expect(t, e.call("CreateEnvironmentHost", host("self-esx0")), 400, "ValidationException")
 	expect(t, e.call("DeleteEnvironment", named), 400, "ValidationException")
 	expect(t, e.call("DeleteEnvironmentHost", map[string]any{"environmentId": id, "hostName": "Self-esx0"}), 400, "ResourceNotFoundException")
-	for i := evsMaxHosts; i > 0; i-- {
-		if hosts := e.call("ListEnvironmentHosts", named).body["environmentHosts"].([]any); len(hosts) != i {
-			t.Fatalf("%d hosts, want %d", len(hosts), i)
+	// A host that is deleted between two pages moves no other.
+	page := e.call("ListEnvironmentHosts", map[string]any{"environmentId": id, "maxResults": 2})
+	expect(t, page, 200, "")
+	expect(t, e.call("DeleteEnvironmentHost", map[string]any{"environmentId": id, "hostName": "self-esx1"}), 200, "")
+	page = e.call("ListEnvironmentHosts", map[string]any{"environmentId": id, "maxResults": 1, "nextToken": page.body["nextToken"]})
+	expect(t, page, 200, "")
+	if next := page.body["environmentHosts"].([]any)[0].(map[string]any); next["hostName"] != "self-esx3" || next[evsHostNumber] != nil {
+		t.Fatalf("the next page starts with %v", next)
+	}
+	for i := evsMaxHosts; i > 1; i-- {
+		if hosts := e.call("ListEnvironmentHosts", named).body["environmentHosts"].([]any); len(hosts) != i-1 {
+			t.Fatalf("%d hosts, want %d", len(hosts), i-1)
 		}
 		gone := e.call("DeleteEnvironmentHost", map[string]any{"environmentId": id, "hostName": fmt.Sprintf("SELF-esx%d", i)})
 		expect(t, gone, 200, "")

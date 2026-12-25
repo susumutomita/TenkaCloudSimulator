@@ -151,17 +151,27 @@ func (q *request) evsListParts(id string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	member, parts := "environmentHosts", env.Hosts
+	member, parts, number := "environmentHosts", env.Hosts, evsHostNumber
 	if q.op.Name == "ListEnvironmentVlans" {
-		member, parts = "environmentVlans", env.Vlans
+		member, parts, number = "environmentVlans", env.Vlans, "vlanId"
 	}
-	first := min(int(after), len(parts))
-	last := min(first+limit, len(parts))
-	out := map[string]any{member: parts[first:last]}
-	if last < len(parts) {
-		out["nextToken"] = q.evsToken(int64(last))
+	// A token holds the number of the last item of its page, so that a host which
+	// is deleted between two pages doesn't move the others.
+	parts = slices.DeleteFunc(slices.Clone(parts), func(part any) bool { return evsNumber(part, number) <= after })
+	out := map[string]any{member: parts[:min(limit, len(parts))]}
+	if limit < len(parts) {
+		out["nextToken"] = q.evsToken(evsNumber(parts[limit-1], number))
 	}
 	return q.evsProject(out)
+}
+
+// evsHostNumber is a stored member that no answer shows, because the model doesn't
+// have it: it grows with every host of an environment.
+const evsHostNumber = "number"
+
+func evsNumber(part any, member string) int64 {
+	n, _ := Number(part.(map[string]any)[member])
+	return int64(n)
 }
 
 // evsCreateHost records the host in the state that AWS gives one that it could
@@ -175,6 +185,11 @@ func (q *request) evsCreateHost(id string) (map[string]any, error) {
 		for name, value := range q.input["host"].(map[string]any) {
 			host[name] = value
 		}
+		number := q.now().UnixMilli()
+		if n := len(env.Hosts); n > 0 {
+			number = max(number, evsNumber(env.Hosts[n-1], evsHostNumber)+1)
+		}
+		host[evsHostNumber] = number
 		env.Hosts = append(env.Hosts, host)
 		return host, q.evsTakeHostName(tx, id, dataText(host["hostName"]))
 	})
