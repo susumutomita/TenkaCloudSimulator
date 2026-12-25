@@ -138,7 +138,7 @@ func TestEC2NetworkACLAssociationLeafPersistenceAuthorizationAndRollback(t *test
 		[]ec2NetworkACLAssociationRead{{initial, d.id, subnet.ID}, {nativeACLBindingID(region, peer.ID, 1), d.id, peer.ID}}) {
 		t.Fatalf("stored default does not own both associations: %+v", byACL)
 	}
-	if entries := nativeDefaultNetworkACLEntries(); len(entries) != 4 || entries[0].Rule != 100 || entries[1].Rule != 32767 ||
+	if entries := nativeDefaultNetworkACLEntries(false); len(entries) != 4 || entries[0].Rule != 100 || entries[1].Rule != 32767 ||
 		entries[2].Action != "allow" || !entries[3].Egress || entries[3].Action != "deny" {
 		t.Fatalf("unexpected immutable IPv4 defaults: %+v", entries)
 	}

@@ -30208,8 +30208,13 @@
       ],
       "format": "esm"
     },
+    "src/ec2-ipv6-prefix.mjs": {
+      "bytes": 697,
+      "imports": [],
+      "format": "esm"
+    },
     "src/ec2-network-acls.mjs": {
-      "bytes": 20487,
+      "bytes": 22310,
       "imports": [
         {
           "path": "src/ec2-response.mjs",
@@ -30220,6 +30225,11 @@
           "path": "src/ec2-ipv4-route-prefix.mjs",
           "kind": "import-statement",
           "original": "./ec2-ipv4-route-prefix.mjs"
+        },
+        {
+          "path": "src/ec2-ipv6-prefix.mjs",
+          "kind": "import-statement",
+          "original": "./ec2-ipv6-prefix.mjs"
         }
       ],
       "format": "esm"
@@ -30294,7 +30304,7 @@
       "format": "esm"
     },
     "src/ec2-native-security-groups.mjs": {
-      "bytes": 11712,
+      "bytes": 13444,
       "imports": [
         {
           "path": "src/ec2-response.mjs",
@@ -30305,6 +30315,11 @@
           "path": "src/ec2-ipv4-route-prefix.mjs",
           "kind": "import-statement",
           "original": "./ec2-ipv4-route-prefix.mjs"
+        },
+        {
+          "path": "src/ec2-ipv6-prefix.mjs",
+          "kind": "import-statement",
+          "original": "./ec2-ipv6-prefix.mjs"
         },
         {
           "path": "src/ec2-security-groups.mjs",
@@ -30894,7 +30909,7 @@
       "format": "esm"
     },
     "src/ec2-vpc-security-groups.jsx": {
-      "bytes": 24451,
+      "bytes": 26203,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -31725,7 +31740,7 @@
       "format": "esm"
     },
     "src/ec2-subnet-network-acl-panel.jsx": {
-      "bytes": 9938,
+      "bytes": 10107,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -32068,7 +32083,7 @@
       "format": "esm"
     },
     "src/ec2-network-acl-inventory.jsx": {
-      "bytes": 24523,
+      "bytes": 25667,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -59280,7 +59295,7 @@
           "bytesInOutput": 56
         },
         "node_modules/react-dom/cjs/react-dom-client.production.js": {
-          "bytesInOutput": 207182
+          "bytesInOutput": 207206
         },
         "node_modules/react-dom/client.js": {
           "bytesInOutput": 261
@@ -62321,8 +62336,11 @@
         "src/ec2-vpc-resource-map.jsx": {
           "bytesInOutput": 8300
         },
+        "src/ec2-ipv6-prefix.mjs": {
+          "bytesInOutput": 427
+        },
         "src/ec2-network-acls.mjs": {
-          "bytesInOutput": 11887
+          "bytesInOutput": 12890
         },
         "src/ec2-route-table-pages.mjs": {
           "bytesInOutput": 2299
@@ -62337,7 +62355,7 @@
           "bytesInOutput": 924
         },
         "src/ec2-native-security-groups.mjs": {
-          "bytesInOutput": 7145
+          "bytesInOutput": 8082
         },
         "src/ec2-security-group-inventory.mjs": {
           "bytesInOutput": 1078
@@ -62373,7 +62391,7 @@
           "bytesInOutput": 5133
         },
         "src/ec2-vpc-security-groups.jsx": {
-          "bytesInOutput": 22188
+          "bytesInOutput": 24004
         },
         "src/ec2-security-group-tags.mjs": {
           "bytesInOutput": 3530
@@ -62424,7 +62442,7 @@
           "bytesInOutput": 17867
         },
         "src/ec2-subnet-network-acl-panel.jsx": {
-          "bytesInOutput": 7686
+          "bytesInOutput": 7858
         },
         "node_modules/@cloudscape-design/components/button-dropdown/index.js": {
           "bytesInOutput": 1770
@@ -62436,7 +62454,7 @@
           "bytesInOutput": 19325
         },
         "src/ec2-network-acl-inventory.jsx": {
-          "bytesInOutput": 20992
+          "bytesInOutput": 21864
         },
         "src/ec2-security-groups-console.jsx": {
           "bytesInOutput": 4286
@@ -64560,7 +64578,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5438463
+      "bytes": 5443714
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

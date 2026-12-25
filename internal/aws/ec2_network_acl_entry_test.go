@@ -178,10 +178,11 @@ func TestEC2NetworkACLEntryQueryRejectsUnsupportedAndReservedInputs(t *testing.T
 		{"RuleNumber", "0", "InvalidParameterValue"}, {"RuleNumber", "32767", "InvalidParameterValue"},
 		{"RuleNumber", "999999", "InvalidParameterValue"}, {"RuleNumber", "+100", "InvalidParameterValue"},
 		{"CidrBlock", "", "MissingParameter"}, {"CidrBlock", "2001:db8::/32", "InvalidParameterValue"},
-		{"Ipv6CidrBlock", "2001:db8::/32", "UnsupportedOperation"}, {"Protocol", "1", "UnsupportedOperation"},
-		{"Protocol", "-1", "UnsupportedOperation"}, {"Icmp.Type", "8", "UnsupportedOperation"},
+		{"Ipv6CidrBlock", "2001:db8::/32", "InvalidParameterValue"}, {"Protocol", "1", "MissingParameter"},
+		{"Protocol", "256", "InvalidParameterValue"}, {"Protocol", "tcp", "InvalidParameterValue"}, {"Protocol", "50", "UnsupportedOperation"},
+		{"Protocol", "-1", "UnsupportedOperation"}, {"Icmp.Type", "8", "MissingParameter"},
 		{"RuleAction", "accept", "InvalidParameterValue"}, {"PortRange.From", "", "MissingParameter"},
-		{"PortRange.From", "444", "InvalidParameterValue"}, {"PortRange.To", "65536", "InvalidParameterValue"},
+		{"PortRange.From", "444", "InvalidParameterValue"}, {"PortRange.To", "65536", "InvalidParameterValue"}, {"PortRange.From", "-1", "InvalidParameterValue"},
 		{"DryRun", "true", "UnsupportedOperation"}, {"VpcId", vpc, "UnsupportedOperation"},
 		{"PortRange.from", "443", "UnsupportedOperation"},
 	} {
@@ -210,6 +211,43 @@ func TestEC2NetworkACLEntryQueryRejectsUnsupportedAndReservedInputs(t *testing.T
 		t.Fatal("invalid request wrote ACL state")
 	}
 	f.expect(f.call("", naclRegressionRegion, nil, url.Values{"Action": {"ReplaceNetworkAclAssociation"}}), 400, "MissingParameter")
+}
+
+// An entry has one address family, ICMP has a type and a code, and a VPC with an
+// IPv6 block shows the IPv6 rules that nobody can change.
+func TestEC2NetworkACLEntriesForIPv6AndICMP(t *testing.T) {
+	ok, refused := ec2Calls(t)
+	vpc := ec2Element(t, ok("CreateVpc", "CidrBlock", "10.0.0.0/16", "AmazonProvidedIpv6CidrBlock", "true"), "vpcId")
+	acl := ec2Element(t, ok("CreateNetworkAcl", "VpcId", vpc), "networkAclId")
+	entry := func(number, protocol, block, cidr string, more ...string) []string {
+		return append([]string{"NetworkAclId", acl, "RuleNumber", number, "Egress", "false", "Protocol", protocol, "RuleAction", "allow", block, cidr}, more...)
+	}
+	const create, v4, v6 = "CreateNetworkAclEntry", "CidrBlock", "Ipv6CidrBlock"
+	ok(create, entry("10", "1", v4, "0.0.0.0/0", "Icmp.Type", "8", "Icmp.Code", "-1")...)
+	ok(create, entry("20", "58", v6, "2001:DB8::1/32", "Icmp.Type", "-1", "Icmp.Code", "-1")...)
+	ok(create, entry("30", "58", v4, "10.0.0.0/8")...)
+	ok(create, entry("40", "6", v6, "::/0", "PortRange.From", "443", "PortRange.To", "443")...)
+	ok(create, entry("50", "47", v4, "10.0.0.0/8")...)
+	refused("MissingParameter", create, entry("60", "58", v6, "::/0")...)
+	refused("InvalidParameterValue", create, entry("60", "1", v4, "0.0.0.0/0", "Icmp.Type", "-1", "Icmp.Code", "0")...)
+	refused("InvalidParameterValue", create, entry("60", "1", v4, "0.0.0.0/0", "Icmp.Type", "256", "Icmp.Code", "0")...)
+	refused("InvalidParameterValue", create, entry("60", "-1", v6, "10.0.0.0/8")...)
+	refused("InvalidParameterValue", create, entry("60", "-1", v6, "::ffff:10.0.0.0/104")...)
+	want := `<entrySet>` +
+		`<item><ruleNumber>10</ruleNumber><protocol>1</protocol><ruleAction>allow</ruleAction><egress>false</egress><cidrBlock>0.0.0.0/0</cidrBlock><icmpTypeCode><code>-1</code><type>8</type></icmpTypeCode></item>` +
+		`<item><ruleNumber>20</ruleNumber><protocol>58</protocol><ruleAction>allow</ruleAction><egress>false</egress><ipv6CidrBlock>2001:db8::/32</ipv6CidrBlock><icmpTypeCode><code>-1</code><type>-1</type></icmpTypeCode></item>` +
+		`<item><ruleNumber>30</ruleNumber><protocol>58</protocol><ruleAction>allow</ruleAction><egress>false</egress><cidrBlock>10.0.0.0/8</cidrBlock></item>` +
+		`<item><ruleNumber>40</ruleNumber><protocol>6</protocol><ruleAction>allow</ruleAction><egress>false</egress><ipv6CidrBlock>::/0</ipv6CidrBlock><portRange><from>443</from><to>443</to></portRange></item>` +
+		`<item><ruleNumber>50</ruleNumber><protocol>47</protocol><ruleAction>allow</ruleAction><egress>false</egress><cidrBlock>10.0.0.0/8</cidrBlock></item>` +
+		`<item><ruleNumber>32767</ruleNumber><protocol>-1</protocol><ruleAction>deny</ruleAction><egress>false</egress><cidrBlock>0.0.0.0/0</cidrBlock></item>` +
+		`<item><ruleNumber>32768</ruleNumber><protocol>-1</protocol><ruleAction>deny</ruleAction><egress>false</egress><ipv6CidrBlock>::/0</ipv6CidrBlock></item>`
+	if got := ok("DescribeNetworkAcls", "NetworkAclId.1", acl); !strings.Contains(got, want) {
+		t.Fatal(got)
+	}
+	all := ok("DescribeNetworkAcls", "Filter.1.Name", "vpc-id", "Filter.1.Value.1", vpc)
+	if strings.Count(all, "<ruleNumber>101</ruleNumber>") != 2 || strings.Count(all, "<ruleNumber>32768</ruleNumber>") != 4 {
+		t.Fatal(all)
+	}
 }
 
 func TestEC2NetworkACLEntryLimitAndTransactionalRefusals(t *testing.T) {

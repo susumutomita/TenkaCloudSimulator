@@ -186,7 +186,7 @@ async function run(){
     const addRule=dlg('Add inbound rule');
     await addRule.getByRole('textbox',{name:'From port',exact:true}).fill('443');
     await addRule.getByRole('textbox',{name:'To port',exact:true}).fill('443');
-    await addRule.getByRole('textbox',{name:'Source IPv4 CIDR',exact:true}).fill(egress);
+    await addRule.getByRole('textbox',{name:'Source',exact:true}).fill(egress);
     await btn('Add inbound rule',addRule).click();
     await page.getByText('Saved security group rule:',{exact:false}).waitFor();
     assert.ok((await ec2('DescribeSecurityGroups',{'Filter.1.Name':'vpc-id','Filter.1.Value.1':vpc})).includes('<cidrIp>'+egress+'</cidrIp>'));

@@ -10,6 +10,8 @@ import (
 	"maps"
 	"net/netip"
 	"strings"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 const ec2NativeSGNetworkLimit = 1000 // same DB-wide network-resource bound as native VPCs
@@ -18,9 +20,8 @@ var errEC2NativeSecurityGroupState = errors.New("inconsistent native security gr
 
 type ec2NativeSecurityGroup struct {
 	EC2NetworkResource
-	Name       string
-	parentCIDR string
-	rules      []ec2NativeSGRule
+	Name  string
+	rules []catalog.EC2SecurityGroupRule
 }
 
 func initEC2NativeSecurityGroups(db *sql.DB) error {
@@ -38,10 +39,7 @@ func initEC2NativeSecurityGroups(db *sql.DB) error {
 		FOREIGN KEY(region,vpc_id) REFERENCES aws_ec2_network_resources(region,id) ON DELETE RESTRICT,
 		CHECK(id<>vpc_id)
 	) WITHOUT ROWID`)
-	if err != nil {
-		return err
-	}
-	return initEC2NativeSGRules(db)
+	return err
 }
 
 func checkEC2NativeSGParent(ctx context.Context, tx *sql.Tx, region, id string) (EC2NetworkResource, error) {
@@ -105,24 +103,22 @@ func readEC2NativeSecurityGroup(ctx context.Context, tx *sql.Tx, region, id stri
 			return out, errEC2NativeSecurityGroupState
 		}
 	}
-	parent, err := checkEC2NativeSGParent(ctx, tx, region, vpc)
-	if err != nil {
+	if _, err := checkEC2NativeSGParent(ctx, tx, region, vpc); err != nil {
 		return out, fmt.Errorf("%w: parent unavailable", errEC2NativeSecurityGroupState)
 	}
 	var claimed bool
-	err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM aws_cfn_ownership WHERE namespace=? AND kind=? AND physical_id=?)`,
-		stackResourceNamespace(region, ec2SecurityGroupKind), ec2SecurityGroupKind, id).Scan(&claimed)
-	if err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM aws_cfn_ownership WHERE namespace=? AND kind=? AND physical_id=?)`,
+		stackResourceNamespace(region, ec2SecurityGroupKind), ec2SecurityGroupKind, id).Scan(&claimed); err != nil {
 		return out, err
 	}
 	if claimed {
 		return out, errEC2NativeSecurityGroupState
 	}
-	rules, err := readEC2NativeSGRules(ctx, tx, region, id, parent.CIDR)
+	rules, err := catalog.EC2SecurityGroupRules(tx, region, id)
 	if err != nil {
 		return out, err
 	}
-	return ec2NativeSecurityGroup{EC2NetworkResource: r, Name: name, parentCIDR: parent.CIDR, rules: rules}, nil
+	return ec2NativeSecurityGroup{EC2NetworkResource: r, Name: name, rules: rules}, nil
 }
 
 func (s *StackStore) createEC2NativeSecurityGroup(ctx context.Context, region string, q ec2NativeSecurityGroupQuery) (ec2NativeSecurityGroup, error) {
@@ -238,7 +234,15 @@ func (s *StackStore) deleteEC2NativeSecurityGroup(ctx context.Context, region, i
 	if err := ec2EndpointFree(ctx, tx, region, id); err != nil {
 		return err
 	}
-	// The FK atomically removes detached rules after dependencies have cleared.
+	arns, err := catalog.DropEC2SecurityGroupRules(tx, region, id)
+	if err != nil {
+		return err
+	}
+	for _, arn := range arns { // The rules can name other groups.
+		if err := ec2EndpointRefer(ctx, tx, arn, region, nil, nil); err != nil {
+			return err
+		}
+	}
 	result, err := tx.ExecContext(ctx, `DELETE FROM aws_ec2_native_security_groups WHERE region=? AND id=? AND vpc_id=?`, region, id, g.VPCID)
 	if err != nil {
 		return err
@@ -258,8 +262,7 @@ func (s *StackStore) deleteEC2NativeSecurityGroup(ctx context.Context, region, i
 		return errEC2NativeSecurityGroupState
 	}
 	var stillThere bool
-	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM aws_ec2_native_security_groups WHERE region=? AND id=?
-		UNION ALL SELECT 1 FROM aws_ec2_native_security_group_rules WHERE region=? AND group_id=?)`, region, id, region, id).Scan(&stillThere)
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM aws_ec2_native_security_groups WHERE region=? AND id=?)`, region, id).Scan(&stillThere)
 	if err != nil || stillThere {
 		return errEC2NativeSecurityGroupState
 	}

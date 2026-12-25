@@ -93,8 +93,8 @@ async function local(path,init={}) {
       assert.ok(button(action,dialog()).disabled);
       await fill(0,rule.from);await fill(1,rule.to);
       if(badFirst){
-        await fill(2,'0.0.0.0/0');
-        assert.ok(button(action,dialog()).disabled,'outside-VPC CIDR was offered');
+        await fill(2,'10.138.5.1/24');
+        assert.ok(button(action,dialog()).disabled,'a CIDR with host bits was offered');
         assert.equal(writes.length,0);
       }
       await fill(2,rule.cidr);

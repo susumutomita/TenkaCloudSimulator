@@ -62,7 +62,9 @@ def receipt(c, fn, group, r):
     out = getattr(c, fn)(**fields(group, r))
     meta = out['ResponseMetadata']
     assert meta['RequestId'] and meta['HTTPStatusCode'] == 200 and out['Return'] is True
-    assert 'SecurityGroupRules' not in out and 'RevokedSecurityGroupRules' not in out
+    saved, = out['SecurityGroupRules' if fn.startswith('authorize') else 'RevokedSecurityGroupRules']
+    assert saved['GroupId'] == group and saved['IsEgress'] is fn.endswith('egress') and saved['CidrIpv4'] == r['cidr']
+    return saved['SecurityGroupRuleId']
 
 
 def native(c, name, cidr='10.138.0.0/16'):
@@ -112,9 +114,8 @@ def check(binary):
                 c = sdk(ax, ap, at)
                 cfn = cfn_client(ax, ap, at)
                 caps = json.loads(Local(ap).call('GET', '/_simulator/v1/capabilities', **{'X-Simulator-Token': at})[1])['services']['ec2']
-                assert caps['detachedSecurityGroupRuleProfile'] == 'tcp-ipv4-same-vpc'
-                assert caps['detachedSecurityGroupRulesPerDirection'] == 60 and set(OPS.values()) <= set(caps['operations'])
-                assert not {'DescribeSecurityGroupRules', 'ModifySecurityGroupRules'} & set(caps['operations'])
+                assert caps['detachedSecurityGroupRuleProfile'] == 'all-protocols-and-sources'
+                assert caps['detachedSecurityGroupRulesPerDirection'] == 60
                 sid, legacy = stack(cfn)
                 original_legacy = rules(c, legacy['Group'], ({'from': 443, 'to': 443, 'cidr': '198.51.100.0/24'},))
                 av, ag = native(c, 'Native rule configuration')
@@ -128,9 +129,9 @@ def check(binary):
                     refused(getattr(c, m), 'UnsupportedOperation', **fields(legacy['Group'], INGRESS))
                     refused(getattr(b, m), 'InvalidGroup.NotFound', **fields(ag, INGRESS))
                 refused(c.authorize_security_group_ingress, 'InvalidGroup.NotFound', **fields(bg, INGRESS))
-                refused(c.authorize_security_group_ingress, 'InvalidParameterValue', **fields(ag, {**INGRESS, 'cidr': '10.139.0.0/16'}))
-                refused(c.describe_security_group_rules, 'UnsupportedOperation', Filters=[{'Name': 'group-id', 'Values': [ag]}])
-                refused(c.authorize_security_group_egress, 'UnsupportedOperation', DryRun=True, **fields(ag, EGRESS))
+                refused(c.authorize_security_group_ingress, 'InvalidParameterValue', **fields(ag, {**INGRESS, 'cidr': '10.139.0.1/16'}))
+                refused(c.authorize_security_group_egress, 'DryRunOperation', 412, DryRun=True, **fields(ag, EGRESS))
+                assert c.describe_security_group_rules(Filters=[{'Name': 'group-id', 'Values': [ag]}])['SecurityGroupRules'] == []
                 receipt(editor, 'authorize_security_group_ingress', ag, INGRESS)
                 rules(editor, ag, (INGRESS,))
                 receipt(editor, 'authorize_security_group_egress', ag, EGRESS)

@@ -34,8 +34,10 @@ The entries that the versions of all lists keep count towards the 32 MiB of meta
 the service catalog stores for a team, each with 200 bytes and its description. A change
 beyond that answers `ResourceLimitExceeded`; deleting a list frees its part.
 
-A prefix list is only a record: routes, security groups and transit gateway route tables
-cannot name one, and `GetManagedPrefixListAssociations` answers `UnsupportedOperation`.
+The rules of [security groups](ec2-vpc-security-group-rules.md) can name a prefix list.
+`GetManagedPrefixListAssociations` answers these groups, and the list cannot be deleted
+before the rules. A prefix list is only a record: no route or transit gateway route table
+can name one.
 
 The EC2 list of error codes names no code for some cases, so these are choices of the
 simulator:
@@ -96,8 +98,8 @@ A block outside the subnet or with host bits answers `InvalidParameterValue`.
 While a subnet has a reservation, `DeleteSubnet` answers `DependencyViolation`, and so
 does `DisassociateSubnetCidrBlock` for the IPv6 block around it. These answers, the
 code `InvalidSubnetCidrReservationId.NotFound` and the limit of 1,000 reservations in
-a Region are choices of the simulator. The simulator assigns no address that a
-reservation could keep free.
+a Region are choices of the simulator. [CreateNetworkInterface](ec2-vpc-interfaces.md)
+chooses no address in a reservation.
 
 `GetSubnetCidrReservations` takes the filters `reservationType`, `subnet-id`,
 `tag:<key>` and `tag-key`. One page counts the IPv4 and IPv6 reservations together.

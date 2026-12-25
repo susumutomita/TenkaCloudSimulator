@@ -1,5 +1,6 @@
 import {parseEC2Document} from './ec2-response.mjs';
 import {ec2IPv4Prefix} from './ec2-ipv4-route-prefix.mjs';
+import {ec2IPv6Prefix} from './ec2-ipv6-prefix.mjs';
 
 // This wire represents saved ACL configuration, not packet filtering. A
 // wrong or incomplete reply is unavailable, not an empty list or success.
@@ -15,6 +16,7 @@ const tokenShape = /^[ -~]{1,64}$/;
 const operations = ['DescribeNetworkAcls','CreateNetworkAcl','DeleteNetworkAcl'];
 const ruleActions = {create:'CreateNetworkAclEntry',replace:'ReplaceNetworkAclEntry',delete:'DeleteNetworkAclEntry'};
 const terminalRule = 32767;
+const terminalIPv6Rule = 32768; // a VPC with an IPv6 block has it as well
 const rulesPerDirection = 20;
 const isShape = (value, re) => typeof value === 'string' && re.exec(value)?.[0] === value;
 const invalid = () => {throw Error('Invalid or incomplete network ACL response.');};
@@ -103,41 +105,60 @@ function envelope(document, action, members) {
 
 const decimal = (value, min, max) => {
   const raw = (typeof value === 'string' || typeof value === 'number') ? String(value) : '';
-  return isShape(raw,/^(?:0|[1-9][0-9]{0,4})$/) && Number(raw)>=min && Number(raw)<=max ? Number(raw) : null;
+  return isShape(raw,/^(?:-1|0|[1-9][0-9]{0,4})$/) && Number(raw)>=min && Number(raw)<=max ? Number(raw) : null;
 };
 
+// networkACLRuleNumbers names the two numbers that a rule of a protocol has:
+// ports for TCP and UDP, a type and a code for ICMP, or none.
+export function networkACLRuleNumbers(protocol, cidr) {
+  if (protocol==='6'||protocol==='17') return 'ports';
+  return protocol==='1' || protocol==='58'&&String(cidr).includes(':') ? 'icmp' : '';
+}
+
 export function normalizeNetworkACLRule(input) {
-  const number=decimal(input?.number,1,terminalRule-1), prefix=ec2IPv4Prefix(input?.cidr);
-  if (number===null || !prefix || !['-1','6','17'].includes(input?.protocol) ||
-      !['allow','deny'].includes(input?.action) || typeof input?.egress!=='boolean') return null;
-  const value={number,protocol:input.protocol,action:input.action,cidr:prefix.masked,egress:input.egress};
-  if (value.protocol==='-1') return input.ports===undefined ? value : null;
-  const from=decimal(input?.ports?.from,0,65535), to=decimal(input?.ports?.to,0,65535);
-  return from!==null && to!==null && from<=to ? {...value,ports:{from,to}} : null;
+  const number=decimal(input?.number,1,terminalRule-1), protocol=decimal(input?.protocol,-1,255);
+  const cidr=ec2IPv4Prefix(input?.cidr)?.masked || ec2IPv6Prefix(input?.cidr);
+  if (number===null || protocol===null || !cidr || !['allow','deny'].includes(input?.action) || typeof input?.egress!=='boolean') return null;
+  const value={number,protocol:String(protocol),action:input.action,cidr,egress:input.egress};
+  const numbers=networkACLRuleNumbers(value.protocol,cidr);
+  if (['ports','icmp'].some(key=>key!==numbers&&input[key]!==undefined)) return null;
+  if (numbers==='ports') {
+    const from=decimal(input.ports?.from,0,65535), to=decimal(input.ports?.to,0,65535);
+    return from!==null && to!==null && from<=to ? {...value,ports:{from,to}} : null;
+  }
+  if (numbers==='icmp') {
+    const type=decimal(input.icmp?.type,-1,255), code=decimal(input.icmp?.code,-1,255);
+    return type!==null && code!==null && (type!==-1||code===-1) ? {...value,icmp:{type,code}} : null;
+  }
+  return value;
 }
 
 function aclEntries(node) {
-  const entries=items(node,2+2*rulesPerDirection).map(entry=>{
-    const f=fields(entry,['ruleNumber','protocol','ruleAction','egress','cidrBlock','portRange']);
+  const entries=items(node,4+2*rulesPerDirection).map(entry=>{
+    const f=fields(entry,['ruleNumber','protocol','ruleAction','egress','cidrBlock','ipv6CidrBlock','icmpTypeCode','portRange']);
     const number=text(f.get('ruleNumber')), protocol=text(f.get('protocol')), action=text(f.get('ruleAction'));
-    const cidr=text(f.get('cidrBlock')), direction=text(f.get('egress'));
-    if (!['false','true'].includes(direction)) invalid();
+    const ipv6=f.has('ipv6CidrBlock'), cidr=text(f.get(ipv6?'ipv6CidrBlock':'cidrBlock')), direction=text(f.get('egress'));
+    if (!['false','true'].includes(direction) || ipv6===f.has('cidrBlock') || ipv6!==cidr.includes(':')) invalid();
     const egress=direction==='true';
-    if (number===String(terminalRule)) {
-      if (protocol!=='-1' || action!=='deny' || cidr!=='0.0.0.0/0' || f.has('portRange')) invalid();
-      return {number:terminalRule,protocol,action,cidr,egress};
+    if (number===String(terminalRule) || number===String(terminalIPv6Rule)) {
+      const expected=number===String(terminalRule) ? '0.0.0.0/0' : '::/0';
+      if (protocol!=='-1' || action!=='deny' || cidr!==expected || f.has('portRange') || f.has('icmpTypeCode')) invalid();
+      return {number:Number(number),protocol,action,cidr,egress};
     }
     const ports=f.has('portRange') ? fields(f.get('portRange'),['from','to']) : null;
+    const icmp=f.has('icmpTypeCode') ? fields(f.get('icmpTypeCode'),['type','code']) : null;
     const result=normalizeNetworkACLRule({number,protocol,action,cidr,egress,
-      ...(ports ? {ports:{from:text(ports.get('from')),to:text(ports.get('to'))}} : {})});
+      ...(ports ? {ports:{from:text(ports.get('from')),to:text(ports.get('to'))}} : {}),
+      ...(icmp ? {icmp:{type:text(icmp.get('type')),code:text(icmp.get('code'))}} : {})});
     if (!result || result.cidr!==cidr) invalid();
     return result;
   });
   for (const direction of [false,true]) {
     const list=entries.filter(rule=>rule.egress===direction);
-    if (!list.length || list.length>rulesPerDirection+1 || list.at(-1).number!==terminalRule ||
+    if (list.filter(rule=>rule.number===terminalRule).length!==1 || list.filter(rule=>rule.number<terminalRule).length>rulesPerDirection ||
         list.some((rule,index)=>index>0 && list[index-1].number>=rule.number)) invalid();
   }
+  if (entries.filter(rule=>rule.number===terminalIPv6Rule).length===1) invalid();
   return entries;
 }
 
@@ -149,9 +170,11 @@ function row(node, selected) {
       !['false','true'].includes(defaultValue) || ![mode,defaultMode,attachedMode].includes(aclMode) ||
       (defaultValue==='true')!==(aclMode===defaultMode)) invalid();
   const entries=aclEntries(cols.get('entrySet'));
-  if (aclMode===defaultMode && (entries.length!==4 || [false,true].some(egress=>
-    !entries.some(rule=>rule.egress===egress&&rule.number===100&&rule.protocol==='-1'&&
-      rule.action==='allow'&&rule.cidr==='0.0.0.0/0')))) invalid();
+  const ipv6=entries.some(rule=>rule.number===terminalIPv6Rule);
+  const open=[[100,'0.0.0.0/0'],...(ipv6 ? [[101,'::/0']] : [])];
+  if (aclMode===defaultMode && (entries.length!==4*open.length || [false,true].some(egress=>open.some(([number,cidr])=>
+    !entries.some(rule=>rule.egress===egress&&rule.number===number&&rule.protocol==='-1'&&
+      rule.action==='allow'&&rule.cidr===cidr))))) invalid();
   const associations=items(cols.get('associationSet'),1000).map(item=>{
     const f=fields(item,['networkAclAssociationId','networkAclId','subnetId']);
     const assoc=text(f.get('networkAclAssociationId')), subnet=text(f.get('subnetId'));
@@ -332,7 +355,8 @@ export async function replaceSubnetNetworkACL(request, region, vpc, subnet, prio
 }
 
 const equalRule=(a,b)=>a===b || Boolean(a&&b&&a.number===b.number&&a.egress===b.egress&&
-  a.protocol===b.protocol&&a.action===b.action&&a.cidr===b.cidr&&a.ports?.from===b.ports?.from&&a.ports?.to===b.ports?.to);
+  a.protocol===b.protocol&&a.action===b.action&&a.cidr===b.cidr&&a.ports?.from===b.ports?.from&&a.ports?.to===b.ports?.to&&
+  a.icmp?.type===b.icmp?.type&&a.icmp?.code===b.icmp?.code);
 
 export async function changeNetworkACLRule(request, region, vpc, acl, kind, input, options={}) {
   if (!Object.hasOwn(ruleActions,kind) || networkACLTarget(vpc)!=='ec2' || acl?.vpc!==vpc.id ||
@@ -352,8 +376,9 @@ export async function changeNetworkACLRule(request, region, vpc, acl, kind, inpu
       (kind==='create' && current.entries.filter(rule=>rule.egress===value.egress&&rule.number<terminalRule).length>=rulesPerDirection)) invalid();
   const params={NetworkAclId:acl.id,RuleNumber:String(value.number),Egress:String(value.egress)};
   if (kind!=='delete') {
-    Object.assign(params,{Protocol:value.protocol,RuleAction:value.action,CidrBlock:value.cidr});
+    Object.assign(params,{Protocol:value.protocol,RuleAction:value.action,[value.cidr.includes(':')?'Ipv6CidrBlock':'CidrBlock']:value.cidr});
     if (value.ports) Object.assign(params,{'PortRange.From':String(value.ports.from),'PortRange.To':String(value.ports.to)});
+    if (value.icmp) Object.assign(params,{'Icmp.Type':String(value.icmp.type),'Icmp.Code':String(value.icmp.code)});
   }
   const action=ruleActions[kind];
   const reply=await send(request,region,vpc,action,params,options);

@@ -219,13 +219,6 @@ func (g *Gateway) serveEC2(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		out = group
-	case ec2AuthorizeNativeSGIngress, ec2AuthorizeNativeSGEgress, ec2RevokeNativeSGIngress, ec2RevokeNativeSGEgress:
-		rule, err := g.Stacks.executeEC2NativeSGRuleMutation(r.Context(), action, region, *request.securityGroup)
-		if err != nil {
-			failChild(err, sgFailure)
-			return
-		}
-		out = rule
 	case "CreateNetworkAcl", "DescribeNetworkAcls", "DeleteNetworkAcl",
 		ec2CreateNetworkACLEntry, ec2ReplaceNetworkACLEntry, ec2DeleteNetworkACLEntry:
 		result, err := g.Stacks.executeEC2NetworkACL(r.Context(), action, region, *request.networkACL)

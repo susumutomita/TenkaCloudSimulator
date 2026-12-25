@@ -1050,6 +1050,9 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			if err := InitEC2Routes(db); err != nil {
 				return nil, err
 			}
+			if err := e.adoptSecurityGroupRules(); err != nil {
+				return nil, err
+			}
 		}
 		if spec.Model == ebsModel || spec.Model == "dlm" {
 			if err := InitEBSStorage(db); err != nil {

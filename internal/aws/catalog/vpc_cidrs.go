@@ -100,6 +100,15 @@ func EC2VPCBlocks(db querier, region, vpc string, first netip.Prefix) ([]netip.P
 	return blocks, err
 }
 
+// EC2VPCHasIPv6 reports whether a VPC has an IPv6 block.
+func EC2VPCHasIPv6(db querier, region, vpc string) (bool, error) {
+	if missing, err := ec2TableMissing(db, "aws_ec2_cidr_blocks"); missing || err != nil {
+		return false, err
+	}
+	added, err := ec2CIDRBlocksWhere(db, "region=? AND vpc=? AND subnet=''", region, vpc)
+	return slices.ContainsFunc(added, func(b EC2CIDRBlock) bool { return b.Block.Addr().Is6() }), err
+}
+
 // ForgetEC2Settings removes what the catalog keeps of a VPC or subnet that is
 // deleted: its added blocks and its DHCP options.
 func ForgetEC2Settings(tx *sql.Tx, region, resource string) error {
@@ -402,7 +411,9 @@ func (q *request) ec2DisassociateBlock() (map[string]any, error) {
 			return ec2Refusal(missing, "The CIDR block association %s does not exist.", clip(id))
 		}
 		if subnets {
-			err = EC2SubnetUnreserved(tx, q.region, block.Subnet, block.Block)
+			if err = EC2SubnetUnreserved(tx, q.region, block.Subnet, block.Block); err == nil {
+				err = ec2AddressesUnused(tx, q.region, block.Subnet, block.Block)
+			}
 		} else {
 			err = ec2BlockUnused(tx, q.region, block, added)
 		}

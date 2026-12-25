@@ -39,10 +39,8 @@ Each block gives every custom and main route table of the VPC a `local` route, a
 subnets can be created in it. A transit gateway and Cloud WAN propagate every block of
 an attached VPC. An association with a Direct Connect gateway allows, unless it names
 prefixes, the blocks that the VPC has when the association is made; add a later one with
-[UpdateDirectConnectGatewayAssociation](aws-direct-connect.md). The rules of a
-[security group](ec2-read-discovery.md) still take only addresses of the first block,
-and the default `$HOME_NET` of a [network firewall](aws-network-firewall.md) is that
-block alone.
+[UpdateDirectConnectGatewayAssociation](aws-direct-connect.md). The default `$HOME_NET`
+of a [network firewall](aws-network-firewall.md) is the first block alone.
 
 A block that a subnet uses answers `DependencyViolation`, and the first block of a
 VPC `OperationNotPermitted`.
@@ -52,8 +50,9 @@ VPC `OperationNotPermitted`.
 A VPC has one `/56` block. It comes from the documentation prefix `2001:db8::/32`,
 so that it can never be mistaken for a public address; AWS gives a block of its own
 pool. A subnet has one block of `/44` to `/64` in steps of 4 inside the block of the
-VPC. IPv6 routes to gateways, IPv6 rules of security groups and network ACLs and
-IPv6 addresses of instances do not exist.
+VPC. A [network interface](ec2-vpc-interfaces.md) can have addresses of it. [Security group rules](ec2-vpc-security-group-rules.md)
+and [network ACL rules](ec2-detached-network-acls.md) can name IPv6 blocks. IPv6 routes to
+gateways and IPv6 addresses of instances do not exist.
 
 An unknown association answers `InvalidVpcCidrBlockAssociationID.NotFound` or
 `InvalidSubnetCidrBlockAssociationID.NotFound`. The EC2 list of error codes names no
@@ -83,8 +82,8 @@ a value has at most 255 characters, and a request 50 filters with 200 values tog
 (`FilterLimitExceeded`). The simulator adds one limit: the values with a wildcard have at
 most 1,000 characters together.
 
-A `NextToken` of `DescribeVpcs`, `DescribeSubnets` or `DescribeTags` is a position in the
-listing, so a row can be repeated or left out when a resource is created or deleted
+A `NextToken` of `DescribeVpcs`, `DescribeSubnets`, `DescribeTags` or
+`DescribeNetworkInterfaces` is a position in the listing, so a row can be repeated or left out when a resource is created or deleted
 between two pages.
 
 `availableIpAddressCount` is not answered, because the simulator does not count the

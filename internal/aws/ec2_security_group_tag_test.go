@@ -52,6 +52,7 @@ func nativeSGNameRows(t *testing.T, f ec2VPCFixture) [][3]string {
 func TestEC2NativeSecurityGroupTagsKeepRulesNameAndRestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sg-tags.sqlite")
 	f := vpcTagFileFixture(t, path)
+	f.withRules()
 	vpc := nativeRouteTableTestVPC(t, f.stacks, vpcTagRegion, "10.91.0.0/16")
 	group := createSGForRuleTest(t, f, vpc, "web")
 	peer := createSGForRuleTest(t, f, vpc, "peer")
@@ -161,6 +162,7 @@ func TestEC2NativeSecurityGroupTagsKeepRulesNameAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	f = vpcTagFileFixture(t, path)
+	f.withRules()
 	restarted := describeTagFixtureSecurityGroups(t, f, vpc)[group]
 	if !reflect.DeepEqual(restarted.Tags, want) || len(restarted.Ingress) != 1 {
 		t.Fatalf("group after restart = %+v", restarted)
