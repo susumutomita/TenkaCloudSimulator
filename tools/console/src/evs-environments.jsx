@@ -69,8 +69,8 @@ export default function EVSEnvironments({region, request, t}) {
   return <SpaceBetween size="l">
     <Container header={<Header variant="h2" counter={environments ? '(' + environments.length + ')' : undefined}
       actions={<Button iconName="refresh" disabled={busy} onClick={() => refresh()}>{t('Refresh', '更新')}</Button>}
-      description={t('Stored environment requests only: VMware Cloud Foundation is never deployed, so every environment stays CREATING and has no hosts or VLANs. Create environments with an SDK or the API reference.',
-        '保存された環境リクエストのみです。VMware Cloud Foundation はデプロイされないため、環境は常に CREATING で、ホストや VLAN はありません。環境は SDK または API リファレンスから作成してください。')}>
+      description={t('A self-deployed environment has its VLAN subnets in the simulator’s Amazon EC2. The simulator has no bare-metal hosts and never deploys VMware Cloud Foundation, so an environment with a VCF version stays CREATING. Create environments with an SDK or the API reference.',
+        'Self-deployed の環境は、シミュレーターの Amazon EC2 に VLAN サブネットを持ちます。ベアメタルのホストはなく VMware Cloud Foundation もデプロイされないため、VCF バージョンを指定した環境は CREATING のままです。環境は SDK または API リファレンスから作成してください。')}>
       {t('Elastic VMware Service environments', 'Elastic VMware Service 環境')}</Header>}>
       <SpaceBetween size="m">
         {listError && <Alert type="error">{listError}</Alert>}
@@ -93,7 +93,13 @@ export default function EVSEnvironments({region, request, t}) {
         {detail && <ColumnLayout columns={2} variant="text-grid">{detailRows(detail).map(row =>
           <div key={row.label}><Box variant="awsui-key-label">{row.label}</Box><div style={{overflowWrap: 'anywhere'}}>{row.value}</div></div>)}</ColumnLayout>}
         {hosts?.refused && <Alert type="info" header={t('Hosts and VLANs', 'ホストと VLAN')}>{hosts.refused}</Alert>}
-        {hosts?.hosts && <Box>{t('Hosts: ', 'ホスト: ')}{hosts.hosts.map(host => host.hostName).join(', ') || '-'}</Box>}
+        {hosts?.hosts && <Box>{t('Hosts: ', 'ホスト: ')}{hosts.hosts.map(host => host.hostName + ' (' + host.hostState + ')').join(', ') || '-'}</Box>}
+        {hosts?.vlans && <SelectableTable label="VLAN" rowName={vlan => vlan.functionName} items={hosts.vlans} trackBy="vlanId" variant="embedded"
+          columnDefinitions={[{id: 'function', header: 'VLAN', minWidth: 140, cell: vlan => vlan.functionName},
+            {id: 'id', header: 'VLAN ID', minWidth: 90, cell: vlan => vlan.vlanId},
+            {id: 'cidr', header: 'CIDR', minWidth: 130, cell: vlan => vlan.cidr},
+            {id: 'subnet', header: t('Subnet', 'サブネット'), minWidth: 200, cell: vlan => vlan.subnetId},
+            {id: 'state', header: t('State', '状態'), minWidth: 110, cell: vlan => vlan.vlanState}]}/>}
       </SpaceBetween>
     </Container>}
     {action && <Alert type={action.type} dismissible onDismiss={() => setAction(null)}>{action.message}</Alert>}

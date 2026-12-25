@@ -276,6 +276,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.EFSNetwork = aws.EFSNetwork
 	catalogConfig.WorkSpacesReferences = aws.WorkSpacesReferences
 	catalogConfig.M2Network = aws.M2Network
+	catalogConfig.EVSNetwork = aws.EVSNetwork{}
 	catalogConfig.DeliverCURReport = aws.DeliverCURReport
 	catalogConfig.B2BI = aws.LocalB2BIObjects()
 	catalogConfig.Macie = aws.LocalMacieObjects()

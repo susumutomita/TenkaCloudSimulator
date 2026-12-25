@@ -118,16 +118,21 @@ func ec2EndpointRefer(ctx context.Context, tx *sql.Tx, owner, region string, bal
 	return nil
 }
 
-// ec2EndpointFree refuses deleting a subnet or security group that an endpoint uses.
+// ec2EndpointFree refuses deleting a subnet or security group that an endpoint
+// or an Amazon EVS environment uses.
 func ec2EndpointFree(ctx context.Context, tx *sql.Tx, region, id string) error {
-	var used bool
-	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM aws_ec2_endpoint_refs WHERE region=? AND resource_id=?)", region, id).Scan(&used); err != nil {
+	var owner string
+	err := tx.QueryRowContext(ctx, "SELECT owner FROM aws_ec2_endpoint_refs WHERE region=? AND resource_id=? LIMIT 1", region, id).Scan(&owner)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
-	if used {
-		return ec2Invalid("DependencyViolation", "An endpoint still uses "+id+".")
+	if strings.HasPrefix(owner, "arn:aws:evs:") {
+		return ec2Invalid("DependencyViolation", "An Amazon EVS environment still uses "+id+".")
 	}
-	return nil
+	return ec2Invalid("DependencyViolation", "An endpoint still uses "+id+".")
 }
 
 func isPrivateLink(r *http.Request) bool { return catalog.IsPrivateLinkTraffic(r) }

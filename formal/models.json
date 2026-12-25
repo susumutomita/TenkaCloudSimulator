@@ -58356,7 +58356,7 @@
         "RegionIsolation",
         "NeverDeployed"
       ],
-      "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment is reported past CREATING. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation.",
+      "limits": "The finite model checks the Region quota, Region-unique host names, host-name release on delete, refused-write framing, authorization before disclosure, Region isolation and that no environment with a VCF version is reported past CREATING; EVSSelfDeployed models the environments with SELF_DEPLOYED. The tag operations (TagResource, UntagResource, ListTagsForResource), including their check that an ARN names the request's Region and account, the error members, pagination tokens, the input rules other than the create decision, the HTTP wire, SQLite and the console are outside the model, which the Go tests in internal/aws/catalog/evs_test.go, the console unit test and the SDK fixture exercise. It is not a proof of the implementation.",
       "source_scope": [
         "internal/aws/catalog/evs.go",
         "internal/aws/catalog/evs_test.go",
@@ -77550,6 +77550,131 @@
             }
           ],
           "expect_invariant": "ResultOnce"
+        }
+      ]
+    },
+    {
+      "id": "EVSSelfDeployed",
+      "model": "formal/EVSSelfDeployed.tla",
+      "config": "formal/EVSSelfDeployed.cfg",
+      "bounds": "Two environments that are self-deployed or have a VCF version, one VLAN subnet and one possible route table association for each, two host names, and an EC2 store that accepts or refuses a subnet.",
+      "properties": [
+        "TypeOK",
+        "SubnetsLiveWithEnvironment",
+        "NoDanglingRoute",
+        "HostsNeverCreated",
+        "UniqueHostNames",
+        "CreatedHasSubnets"
+      ],
+      "limits": "The finite model checks that the VLAN subnets live exactly as long as their environment, that EC2 calls on the same subnets do not break that, that a host is only recorded as failed and blocks the deletion, and that an environment with a VCF version is never shown as CREATED. It stands one subnet for the ten, and abstracts CIDR blocks, quotas, IAM, pagination, SQLite and the HTTP wire, which the Go tests and the boto3 script exercise. It is not a proof of the Go code.",
+      "source_scope": [
+        "internal/aws/catalog/evs.go",
+        "internal/aws/catalog/evs_selfdeployed.go",
+        "internal/aws/catalog/evs_test.go",
+        "internal/aws/evs_network.go",
+        "internal/aws/evs_network_test.go",
+        "internal/aws/ec2_subnet_native.go",
+        "internal/aws/ec2_endpoint_network.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/models/evs.json",
+        "internal/server/server.go",
+        "test/e2e/evs_environment.py",
+        "formal/EVSSelfDeployed.tla",
+        "formal/EVSSelfDeployed.cfg"
+      ],
+      "mutants": [
+        {
+          "id": "StoreWithoutSubnets",
+          "edits": [
+            {
+              "old": "(m = \"vcf\" \\/ ec2Accepts)",
+              "new": "TRUE",
+              "count": 1
+            },
+            {
+              "old": "= (m = \"self\")]",
+              "new": "= (m = \"self\" /\\ ec2Accepts)]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SubnetsLiveWithEnvironment"
+        },
+        {
+          "id": "KeepSubnetsOnDelete",
+          "edits": [
+            {
+              "old": "EXCEPT ![e] = \"none\"]\n  /\\ subnet' = [subnet EXCEPT ![e] = FALSE]",
+              "new": "EXCEPT ![e] = \"none\"]\n  /\\ subnet' = subnet",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SubnetsLiveWithEnvironment"
+        },
+        {
+          "id": "EC2DeletesUsedSubnet",
+          "edits": [
+            {
+              "old": " /\\ mode[e] # \"self\"\n",
+              "new": "\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "SubnetsLiveWithEnvironment"
+        },
+        {
+          "id": "DeleteRoutedSubnet",
+          "edits": [
+            {
+              "old": "hosts[e] = {} /\\ ~routed[e]",
+              "new": "hosts[e] = {}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoDanglingRoute"
+        },
+        {
+          "id": "DeleteWithHosts",
+          "edits": [
+            {
+              "old": "/\\ hosts[e] = {} /\\ ~routed[e]",
+              "new": "/\\ ~routed[e]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HostsNeverCreated"
+        },
+        {
+          "id": "PretendHostWorks",
+          "edits": [
+            {
+              "old": "@ \\cup {<<h, \"CREATE_FAILED\">>}",
+              "new": "@ \\cup {<<h, \"CREATED\">>}",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "HostsNeverCreated"
+        },
+        {
+          "id": "ShareHostName",
+          "edits": [
+            {
+              "old": "  /\\ \\A o \\in Envs : <<h, \"CREATE_FAILED\">> \\notin hosts[o]\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "UniqueHostNames"
+        },
+        {
+          "id": "PromoteStoredRequest",
+          "edits": [
+            {
+              "old": "THEN \"CREATING\" ELSE \"absent\"",
+              "new": "THEN \"CREATED\" ELSE \"absent\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreatedHasSubnets"
         }
       ]
     }

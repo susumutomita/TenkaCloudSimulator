@@ -17,9 +17,42 @@ import (
 
 type evsTest struct{ *harness }
 
+// evsSubnets stands in for the EC2 store, whose own test is in package aws. It
+// writes in the transaction it is given, so that the fault sweeps see it.
+type evsSubnets struct{}
+
+const evsSubnetsSchema = "CREATE TABLE IF NOT EXISTS evs_test_subnets(owner TEXT,id TEXT UNIQUE)"
+
+func (evsSubnets) Provide(ctx context.Context, tx *sql.Tx, _, owner, _, service string, _, cidrs []string) (string, []string, error) {
+	if service == "subnet-00000000" {
+		return "", nil, &EC2NetworkProblem{Code: "InvalidSubnetID.NotFound", Message: "no such subnet"}
+	}
+	var ids []string
+	for _, cidr := range cidrs {
+		ids = append(ids, "subnet-"+owner[len(owner)-10:]+cidr)
+		if _, err := tx.ExecContext(ctx, "INSERT INTO evs_test_subnets VALUES(?,?)", owner, ids[len(ids)-1]); err != nil {
+			return "", nil, err
+		}
+	}
+	return "us-east-1b", ids, nil
+}
+
+func (evsSubnets) Release(ctx context.Context, tx *sql.Tx, _, owner string, subnets []string) error {
+	for _, id := range subnets {
+		if err := exactlyOne(tx.ExecContext(ctx, "DELETE FROM evs_test_subnets WHERE owner=? AND id=?", owner, id)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func newEVSTest(t *testing.T) *evsTest {
 	t.Helper()
 	e := &evsTest{newHarness(t, elasticVMware)}
+	e.engine.cfg.EVSNetwork = evsSubnets{}
+	if _, err := e.db.Exec(evsSubnetsSchema); err != nil {
+		t.Fatal(err)
+	}
 	// Non-zero milliseconds so a revert to second precision is noticed.
 	e.now = time.Date(2026, 11, 6, 12, 0, 0, 123_000_000, time.UTC)
 	return e
@@ -91,6 +124,16 @@ func evsInput(prefix string, octet int) map[string]any {
 	}
 }
 
+// evsSelfInput asks for an environment whose VCF the customer installs.
+func evsSelfInput(prefix string, octet int) map[string]any {
+	input := evsInput(prefix, octet)
+	input["vcfVersion"] = "SELF_DEPLOYED"
+	for _, member := range []string{"licenseInfo", "hosts", "vcfHostnames", "siteId", "connectivityInfo"} {
+		delete(input, member)
+	}
+	return input
+}
+
 func (e *evsTest) create(input map[string]any) map[string]any {
 	e.t.Helper()
 	r := e.call("CreateEnvironment", input)
@@ -101,7 +144,7 @@ func (e *evsTest) create(input map[string]any) map[string]any {
 func (e *evsTest) dump() string {
 	e.t.Helper()
 	var out strings.Builder
-	for _, query := range []string{"SELECT id,region,name,document,hosts,vlans,tags,created_ms,modified_ms,seq FROM aws_evs_environments ORDER BY id", "SELECT * FROM aws_evs_host_names ORDER BY region,host_name"} {
+	for _, query := range []string{"SELECT id,region,name,document,hosts,vlans,tags,created_ms,modified_ms,seq FROM aws_evs_environments ORDER BY id", "SELECT * FROM aws_evs_host_names ORDER BY region,host_name", "SELECT * FROM evs_test_subnets ORDER BY id"} {
 		rows, err := e.db.Query(query)
 		if err != nil {
 			e.t.Fatal(err)
@@ -229,10 +272,135 @@ func TestEVSHostAndVlanOperationsAnswerTheDocumentedRefusals(t *testing.T) {
 	if len(e.policy.calls) != before {
 		t.Fatal("an invalid host must be refused before authorization")
 	}
-	for _, op := range []string{"DeleteEnvironmentHost", "AssociateEipToVlan", "DisassociateEipFromVlan"} {
+	expect(t, e.call("DeleteEnvironmentHost", map[string]any{"environmentId": id, "hostName": "lab-esx1"}), 400, "ValidationException")
+	expect(t, e.call("DeleteEnvironmentHost", map[string]any{"environmentId": missing, "hostName": "lab-esx1"}), 400, "ResourceNotFoundException")
+	for _, op := range []string{"AssociateEipToVlan", "DisassociateEipFromVlan", "GetVersions", "CreateEnvironmentConnector", "CreateEntitlement"} {
 		expect(t, e.call(op, map[string]any{}), 501, "UnknownOperationException")
 	}
-	expect(t, e.call("GetVersions", map[string]any{}), 400, "UnknownOperationException")
+}
+
+// The state of a self-deployed environment comes from what the simulator really
+// has: the VLAN subnets, and no host.
+func TestEVSSelfDeployedEnvironmentHasVlansAndNoWorkingHost(t *testing.T) {
+	e := newEVSTest(t)
+	before := e.dump()
+	for name, change := range map[string]func(map[string]any){
+		"licence":      func(in map[string]any) { in["licenseInfo"] = evsInput("x", 1)["licenseInfo"] },
+		"hosts":        func(in map[string]any) { in["hosts"] = evsInput("x", 1)["hosts"] },
+		"appliances":   func(in map[string]any) { in["vcfHostnames"] = evsInput("x", 1)["vcfHostnames"] },
+		"site":         func(in map[string]any) { in["siteId"] = "site-1" },
+		"route server": func(in map[string]any) { in["connectivityInfo"] = evsInput("x", 1)["connectivityInfo"] },
+		"other vMotion": func(in map[string]any) {
+			in["initialVlans"].(map[string]any)["vMotion"] = map[string]any{"cidr": "10.1.2.0/25"}
+		},
+		"public HCX":       func(in map[string]any) { in["initialVlans"].(map[string]any)["isHcxPublic"] = true },
+		"refusal from EC2": func(in map[string]any) { in["serviceAccessSubnetId"] = "subnet-00000000" },
+	} {
+		input := evsSelfInput("self", 1)
+		change(input)
+		if r := e.call("CreateEnvironment", input); r.status != 400 || r.code() != "ValidationException" || e.dump() != before {
+			t.Fatalf("%s: %d %s", name, r.status, r.raw)
+		}
+	}
+
+	env := e.create(evsSelfInput("self", 1))
+	id := str(env["environmentId"])
+	named := map[string]any{"environmentId": id}
+	if env["environmentState"] != "CREATING" {
+		t.Fatalf("a create answers %v", env)
+	}
+	e.create(evsInput("vcf", 2))
+	e.restart()
+	got := e.call("GetEnvironment", named).body["environment"].(map[string]any)
+	if got["environmentState"] != "CREATED" || got["environmentStatus"] != "UNKNOWN" || got["stateDetails"] != evsSelfDeployedDetails || got["checks"] != nil {
+		t.Fatalf("a read answers %v", got)
+	}
+	for state, want := range map[string]string{"CREATED": "self", "CREATING": "vcf"} {
+		listed := e.call("ListEnvironments", map[string]any{"state": []any{state}}).body["environmentSummaries"].([]any)
+		if len(listed) != 1 || listed[0].(map[string]any)["environmentName"] != want || listed[0].(map[string]any)["environmentState"] != state {
+			t.Fatalf("the filter %s lists %v", state, listed)
+		}
+	}
+
+	var functions []string
+	for input := map[string]any{"environmentId": id, "maxResults": 4}; ; {
+		page := e.call("ListEnvironmentVlans", input)
+		expect(t, page, 200, "")
+		for _, item := range page.body["environmentVlans"].([]any) {
+			vlan := item.(map[string]any)
+			if vlan["vlanState"] != "CREATED" || vlan["subnetId"] == nil || vlan["availabilityZone"] != "us-east-1b" {
+				t.Fatalf("VLAN %v", vlan)
+			}
+			functions = append(functions, str(vlan["functionName"]))
+		}
+		if page.body["nextToken"] == nil {
+			break
+		}
+		input["nextToken"] = page.body["nextToken"]
+		expect(t, e.call("ListEnvironmentHosts", input), 400, "InvalidToken")
+	}
+	if fmt.Sprint(functions) != fmt.Sprint(evsVlanMembers) {
+		t.Fatalf("VLANs %v", functions)
+	}
+
+	host := func(name string) map[string]any {
+		return map[string]any{"environmentId": id, "esxVersion": "ESXi-8.0U3", "host": map[string]any{"hostName": name, "keyName": "ops-key", "instanceType": "r7i.metal-24xl"}}
+	}
+	made := e.call("CreateEnvironmentHost", host("Self-ESX1"))
+	expect(t, made, 200, "")
+	if h := made.body["host"].(map[string]any); h["hostState"] != "CREATE_FAILED" || h["stateDetails"] != evsHostDetails || h["ec2InstanceId"] != nil || h["ipAddress"] != nil {
+		t.Fatalf("host %v", h)
+	}
+	for _, taken := range []string{"self-esx1", "vcf-esx1"} {
+		expect(t, e.call("CreateEnvironmentHost", host(taken)), 400, "ValidationException")
+	}
+	for i := 2; i <= evsMaxHosts; i++ {
+		expect(t, e.call("CreateEnvironmentHost", host(fmt.Sprintf("self-esx%d", i))), 200, "")
+	}
+	expect(t, e.call("CreateEnvironmentHost", host("self-esx6")), 400, "ValidationException")
+	expect(t, e.call("DeleteEnvironment", named), 400, "ValidationException")
+	expect(t, e.call("DeleteEnvironmentHost", map[string]any{"environmentId": id, "hostName": "self-esx6"}), 400, "ResourceNotFoundException")
+	for i := evsMaxHosts; i > 0; i-- {
+		if hosts := e.call("ListEnvironmentHosts", named).body["environmentHosts"].([]any); len(hosts) != i {
+			t.Fatalf("%d hosts, want %d", len(hosts), i)
+		}
+		gone := e.call("DeleteEnvironmentHost", map[string]any{"environmentId": id, "hostName": fmt.Sprintf("SELF-esx%d", i)})
+		expect(t, gone, 200, "")
+		if gone.body["host"].(map[string]any)["hostState"] != "DELETED" || gone.body["environmentSummary"].(map[string]any)["environmentId"] != id {
+			t.Fatal(gone.raw)
+		}
+	}
+	expect(t, e.call("DeleteEnvironment", named), 200, "")
+	expect(t, e.call("ListEnvironmentVlans", named), 400, "ResourceNotFoundException")
+	if strings.Contains(e.dump(), id) {
+		t.Fatalf("delete left rows: %s", e.dump())
+	}
+}
+
+// A row as the version without SELF_DEPLOYED wrote it: hosts and vlans hold the
+// request, and the environment must not become CREATED.
+func TestEVSRowOfAnEarlierVersionStaysCreating(t *testing.T) {
+	e := newEVSTest(t)
+	input := evsInput("old", 1)
+	document := map[string]any{}
+	for name, value := range input {
+		if name != "hosts" && name != "initialVlans" {
+			document[name] = value
+		}
+	}
+	text := func(value any) string { data, _ := json.Marshal(value); return string(data) }
+	if _, err := e.db.Exec("INSERT INTO aws_evs_environments(id,region,name,document,hosts,vlans,tags,created_ms,modified_ms,seq) VALUES('env-abcdefghij','us-east-1','old',?,?,?,'{}',1,1,1)",
+		text(document), text(input["hosts"]), text(input["initialVlans"])); err != nil {
+		t.Fatal(err)
+	}
+	e.restart()
+	id := map[string]any{"environmentId": "env-abcdefghij"}
+	env := e.call("GetEnvironment", id).body["environment"].(map[string]any)
+	if env["environmentState"] != "CREATING" || env["stateDetails"] != evsStateDetails || env["siteId"] != "site-1" {
+		t.Fatalf("the old row answers %v", env)
+	}
+	expect(t, e.call("ListEnvironmentVlans", id), 400, "ValidationException")
+	expect(t, e.call("DeleteEnvironment", id), 200, "")
 }
 
 func TestEVSCreateRefusesDocumentedViolationsWithoutSideEffects(t *testing.T) {
@@ -270,8 +438,8 @@ func TestEVSCreateRefusesDocumentedViolationsWithoutSideEffects(t *testing.T) {
 		"host of other env": mutate(func(in map[string]any) { in["hosts"].([]any)[2].(map[string]any)["hostName"] = "Taken-ESX3" }),
 		"name taken":        mutate(func(in map[string]any) { in["environmentName"] = "taken" }),
 		"three hosts":       mutate(func(in map[string]any) { in["hosts"] = in["hosts"].([]any)[:3] }),
-		"version":           mutate(func(in map[string]any) { in["vcfVersion"] = "VCF-5.2.2" }),
-		"instance":          mutate(func(in map[string]any) { in["hosts"].([]any)[0].(map[string]any)["instanceType"] = "i7i.metal-24xl" }),
+		"version":           mutate(func(in map[string]any) { in["vcfVersion"] = "VCF-9.0" }),
+		"instance":          mutate(func(in map[string]any) { in["hosts"].([]any)[0].(map[string]any)["instanceType"] = "r7i.metal-24xl" }),
 		"one peer": mutate(func(in map[string]any) {
 			in["connectivityInfo"] = map[string]any{"privateRouteServerPeerings": []any{"rsp-1"}}
 		}),
@@ -588,26 +756,35 @@ func TestEVSDamagedRowIsReportedNotHidden(t *testing.T) {
 func TestEVSStorageFaultsLeaveStateUnchanged(t *testing.T) {
 	steps := []struct {
 		name  string
-		input func(id, arn string) map[string]any
+		input func(id, arn, self string) map[string]any
 		write bool
 	}{
-		{"CreateEnvironment", func(string, string) map[string]any { return evsInput("next", 2) }, true},
-		{"DeleteEnvironment", func(id, _ string) map[string]any { return map[string]any{"environmentId": id} }, true},
-		{"TagResource", func(_, arn string) map[string]any {
+		{"CreateEnvironment", func(_, _, _ string) map[string]any { return evsInput("next", 2) }, true},
+		{"CreateEnvironment", func(_, _, _ string) map[string]any { return evsSelfInput("next", 2) }, true},
+		{"DeleteEnvironment", func(id, _, _ string) map[string]any { return map[string]any{"environmentId": id} }, true},
+		{"DeleteEnvironment", func(_, _, self string) map[string]any { return map[string]any{"environmentId": self} }, true},
+		{"CreateEnvironmentHost", func(_, _, self string) map[string]any {
+			return map[string]any{"environmentId": self, "host": map[string]any{"hostName": "h1", "keyName": "k", "instanceType": "i4i.metal"}}
+		}, true},
+		{"TagResource", func(_, arn, _ string) map[string]any {
 			return map[string]any{"resourceArn": arn, "tags": map[string]any{"a": "b"}}
 		}, true},
-		{"UntagResource", func(_, arn string) map[string]any {
+		{"UntagResource", func(_, arn, _ string) map[string]any {
 			return map[string]any{"resourceArn": arn, "tagKeys": []any{"team"}}
 		}, true},
-		{"GetEnvironment", func(id, _ string) map[string]any { return map[string]any{"environmentId": id} }, false},
-		{"ListEnvironments", func(string, string) map[string]any { return map[string]any{} }, false},
-		{"ListTagsForResource", func(_, arn string) map[string]any { return map[string]any{"resourceArn": arn} }, false},
+		{"GetEnvironment", func(id, _, _ string) map[string]any { return map[string]any{"environmentId": id} }, false},
+		{"ListEnvironments", func(_, _, _ string) map[string]any { return map[string]any{} }, false},
+		{"ListTagsForResource", func(_, arn, _ string) map[string]any { return map[string]any{"resourceArn": arn} }, false},
 	}
 	for _, s := range steps {
 		t.Run(s.name, func(t *testing.T) {
 			setup := func(t *testing.T, db *sql.DB) func(context.Context) error {
 				cfg := Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Now: func() time.Time { return time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC) },
 					Authorize: func(context.Context, string, string, string) (string, error) { return "allowed", nil }}
+				cfg.EVSNetwork = evsSubnets{}
+				if _, err := db.Exec(evsSubnetsSchema); err != nil {
+					t.Fatal(err)
+				}
 				engine, err := New(db, cfg, []*Service{elasticVMware})
 				if err != nil {
 					t.Fatal(err)
@@ -634,8 +811,12 @@ func TestEVSStorageFaultsLeaveStateUnchanged(t *testing.T) {
 					t.Fatal(err)
 				}
 				env := created["environment"].(map[string]any)
+				if created, err = send(context.Background(), "CreateEnvironment", evsSelfInput("self", 3)); err != nil {
+					t.Fatal(err)
+				}
+				self := created["environment"].(map[string]any)["environmentId"].(string)
 				return func(ctx context.Context) error {
-					_, err := send(ctx, s.name, s.input(env["environmentId"].(string), env["environmentArn"].(string)))
+					_, err := send(ctx, s.name, s.input(env["environmentId"].(string), env["environmentArn"].(string), self))
 					return err
 				}
 			}

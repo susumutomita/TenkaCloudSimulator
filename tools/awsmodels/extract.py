@@ -26,7 +26,7 @@ PINNED = '1.41.6'
 # Models that PINNED lacks or holds in an older form, with the version each comes
 # from. The other models stay at PINNED: later versions have dropped services that
 # the simulator serves. A served model that moves here changes with its next run.
-NEWER = dict.fromkeys(('connecthealth', 'devops-agent', 'elementalinference', 'interconnect',
+NEWER = dict.fromkeys(('connecthealth', 'devops-agent', 'elementalinference', 'evs', 'interconnect',
                        'network-security-manager', 'nova-act', 'securityagent', 'wickr'), '1.45.8')
 # The protocols the engine speaks, in the order in which botocore prefers them.
 SPOKEN = ('json', 'rest-json', 'rest-xml', 'query', 'ec2')

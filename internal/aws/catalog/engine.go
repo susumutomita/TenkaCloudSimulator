@@ -236,6 +236,8 @@ type Config struct {
 	// Modernization runtime environment in the native EC2 store, inside the
 	// creating transaction, and returns their VPC.
 	M2Network func(ctx context.Context, tx *sql.Tx, region string, subnets, groups []string) (string, error)
+	// EVSNetwork makes the VLAN subnets of an Amazon EVS environment.
+	EVSNetwork EVSNetwork
 	// DataPipelineRole resolves a local native IAM role that trusts
 	// datapipeline.amazonaws.com. A *DataPipelineProblem reports why it cannot serve.
 	DataPipelineRole func(context.Context, *sql.Tx, string) (DataPipelineRole, error)

@@ -1,10 +1,9 @@
-// Native Amazon Elastic VMware Service calls. The simulator stores environment
-// requests only: nothing is deployed, so every environment stays CREATING and
-// hosts and VLANs cannot be listed or changed. Environments are created with
-// an SDK because the request needs four hosts, ten VLAN CIDR blocks, licence
-// keys and nine appliance hostnames.
+// Native Amazon Elastic VMware Service calls. A self-deployed environment has
+// its VLAN subnets and is CREATED; one with a VCF version is never deployed, so it
+// stays CREATING and its hosts and VLANs cannot be listed. Environments are
+// created with an SDK because the request needs at least ten VLAN CIDR blocks.
 export const evsTarget = 'AmazonElasticVMwareService';
-export const evsOperations = ['ListEnvironments', 'GetEnvironment', 'DeleteEnvironment', 'ListEnvironmentHosts'];
+export const evsOperations = ['ListEnvironments', 'GetEnvironment', 'DeleteEnvironment', 'ListEnvironmentHosts', 'ListEnvironmentVlans'];
 const maxPages = 200;
 
 // Whether the selected service is the one this panel drives.
@@ -99,6 +98,7 @@ export function detailLoader(request) {
   };
 }
 
+// The hosts and VLANs of an environment, which fit in one page each.
 // The documented ValidationException for a list on an environment that is
 // still initializing (reason other, the simulator's state refusal); the panel
 // shows it as a notice instead of an empty host list. Any other failure (an
@@ -108,8 +108,9 @@ export function detailLoader(request) {
 // the body; evsCall sets both from the body.
 export async function hostsAnswer(request, region, id, signal) {
   try {
-    const output = await evsCall(request, region, 'ListEnvironmentHosts', {environmentId: id}, signal);
-    return {hosts: output.environmentHosts || []};
+    const {environmentHosts = []} = await evsCall(request, region, 'ListEnvironmentHosts', {environmentId: id}, signal);
+    const {environmentVlans = []} = await evsCall(request, region, 'ListEnvironmentVlans', {environmentId: id}, signal);
+    return {hosts: environmentHosts, vlans: environmentVlans};
   } catch (error) {
     if (error.code === 'ValidationException' && error.reason === 'other') return {refused: error.message};
     throw error;
