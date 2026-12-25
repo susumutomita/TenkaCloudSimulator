@@ -36,15 +36,29 @@ type ec2SecurityGroupPair struct {
 	Description string `xml:"description,omitempty"`
 }
 
+// ec2SecurityGroupSources is a list that the answer leaves out when it is nil:
+// encoding/xml writes the parent of an empty list, omitempty or not.
+type ec2SecurityGroupSources[T any] struct {
+	Items []T `xml:"item"`
+}
+
+func (s *ec2SecurityGroupSources[T]) with(item T) *ec2SecurityGroupSources[T] {
+	if s == nil {
+		s = &ec2SecurityGroupSources[T]{}
+	}
+	s.Items = append(s.Items, item)
+	return s
+}
+
 // ec2SecurityGroupPermission has no ports when its protocol has none.
 type ec2SecurityGroupPermission struct {
-	Protocol    string                       `xml:"ipProtocol"`
-	FromPort    *int                         `xml:"fromPort"`
-	ToPort      *int                         `xml:"toPort"`
-	Groups      []ec2SecurityGroupPair       `xml:"groups>item,omitempty"`
-	Ranges      []ec2SecurityGroupIPv4Range  `xml:"ipRanges>item"`
-	IPv6Ranges  []ec2SecurityGroupIPv6Range  `xml:"ipv6Ranges>item,omitempty"`
-	PrefixLists []ec2SecurityGroupPrefixList `xml:"prefixListIds>item,omitempty"`
+	Protocol    string                                               `xml:"ipProtocol"`
+	FromPort    *int                                                 `xml:"fromPort"`
+	ToPort      *int                                                 `xml:"toPort"`
+	Groups      *ec2SecurityGroupSources[ec2SecurityGroupPair]       `xml:"groups"`
+	Ranges      []ec2SecurityGroupIPv4Range                          `xml:"ipRanges>item"`
+	IPv6Ranges  *ec2SecurityGroupSources[ec2SecurityGroupIPv6Range]  `xml:"ipv6Ranges"`
+	PrefixLists *ec2SecurityGroupSources[ec2SecurityGroupPrefixList] `xml:"prefixListIds"`
 }
 
 type ec2SecurityGroupPermissionSet struct {
@@ -120,11 +134,11 @@ func (g ec2NativeSecurityGroup) readback() ec2SecurityGroupRead {
 		case "CidrIpv4":
 			item.Ranges = append(item.Ranges, ec2SecurityGroupIPv4Range{r.Source, r.Description})
 		case "CidrIpv6":
-			item.IPv6Ranges = append(item.IPv6Ranges, ec2SecurityGroupIPv6Range{r.Source, r.Description})
+			item.IPv6Ranges = item.IPv6Ranges.with(ec2SecurityGroupIPv6Range{r.Source, r.Description})
 		case "PrefixListId":
-			item.PrefixLists = append(item.PrefixLists, ec2SecurityGroupPrefixList{r.Source, r.Description})
+			item.PrefixLists = item.PrefixLists.with(ec2SecurityGroupPrefixList{r.Source, r.Description})
 		case "ReferencedGroupInfo":
-			item.Groups = append(item.Groups, ec2SecurityGroupPair{out.Owner, r.Source, r.Description})
+			item.Groups = item.Groups.with(ec2SecurityGroupPair{out.Owner, r.Source, r.Description})
 		}
 	}
 	if egress != nil {
