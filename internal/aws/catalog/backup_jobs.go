@@ -77,14 +77,8 @@ func (q *request) startBackupJob() (map[string]any, error) {
 	if err := q.authorizeAction("iam:PassRole", role); err != nil {
 		return nil, err
 	}
-	jobID, err := bkUpperID()
-	if err != nil {
-		return nil, err
-	}
-	pointID, err := bkUpperID()
-	if err != nil {
-		return nil, err
-	}
+	jobID := bkUpperID()
+	pointID := bkUpperID()
 	var out map[string]any
 	err = q.bkCommit(func(tx *sql.Tx) error {
 		saved, token, err := q.bkToken(tx, "IdempotencyToken")
@@ -489,10 +483,7 @@ func (q *request) startRestoreJob() (map[string]any, error) {
 			return nil, err
 		}
 	}
-	jobID, err := bkUpperID()
-	if err != nil {
-		return nil, err
-	}
+	jobID := bkUpperID()
 	var out map[string]any
 	err = q.bkCommit(func(tx *sql.Tx) error {
 		saved, token, err := q.bkToken(tx, "IdempotencyToken")

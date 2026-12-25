@@ -949,6 +949,7 @@ func (h *harness) dlDecide(decisions map[string]string) *dlDecisions {
 
 func TestDeadlineJobOperationsAuthorizeTheJobBeforeAnyLookup(t *testing.T) {
 	h := newHarness(t, deadlineCloud)
+	h.faults = nil // The test counts what its doubles are asked.
 	s := h.dlScene()
 	job := h.dlSubmit(s, nil)
 	steps := h.dlSteps(s, job)

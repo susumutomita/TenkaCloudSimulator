@@ -18,9 +18,7 @@ import (
 const maxQuotaRequestRecords = 1000
 
 func (e *Engine) initQuotaRequestHistory() error {
-	if _, err := rand.Read(e.quotaHistoryKey[:]); err != nil {
-		return err
-	}
+	_, _ = rand.Read(e.quotaHistoryKey[:])
 	tx, err := e.store.db.BeginTx(context.Background(), nil)
 	if err != nil {
 		return err
@@ -96,10 +94,7 @@ func (q *request) requestQuotaIncrease() (map[string]any, error) {
 	if count >= maxQuotaRequestRecords {
 		return nil, &fault{kind: "limit", code: "QuotaExceededException", message: "The local quota request history is full."}
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	rec := quotaIncrease{id: id, requester: q.principal, desired: desired, status: "PENDING", createdMS: q.now().UnixMilli()}
 	if q.input["SupportCaseAllowed"] == false {
 		rec.status = "NOT_APPROVED"

@@ -81,12 +81,10 @@ func migrationMissing(what string) error {
 	return &fault{kind: "notfound", message: what + " does not exist."}
 }
 
-func migrationID(prefix string, n int) (string, error) {
+func migrationID(prefix string, n int) string {
 	data := make([]byte, n)
-	if _, err := rand.Read(data); err != nil {
-		return "", err
-	}
-	return prefix + hex.EncodeToString(data), nil
+	_, _ = rand.Read(data)
+	return prefix + hex.EncodeToString(data)
 }
 
 func migrationHome(q *request) error {

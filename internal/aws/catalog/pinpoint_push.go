@@ -476,10 +476,7 @@ func pushSend(q *request) (map[string]any, error) {
 	if err := q.authorize(q.pushAppARN(id) + "/messages"); err != nil {
 		return nil, err
 	}
-	requestID, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	requestID := newID("uuid", "")
 	results := map[string]any{}
 	err = q.commit(func(tx *sql.Tx) error {
 		app, err := q.pushApp(tx)
@@ -496,9 +493,7 @@ func pushSend(q *request) (map[string]any, error) {
 			}
 			messageID := ""
 			if err == nil && channel.enabled {
-				if messageID, err = newID("uuid", ""); err != nil {
-					return err
-				}
+				messageID = newID("uuid", "")
 				result = map[string]any{"DeliveryStatus": "SUCCESSFUL", "StatusCode": 200, "MessageId": messageID,
 					"StatusMessage": "Delivered to the simulator's local push sink; no device was contacted."}
 			}

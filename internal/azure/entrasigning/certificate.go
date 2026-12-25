@@ -21,10 +21,7 @@ func New(name string, start, end time.Time) (crypto.Signer, []byte, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
-	if err != nil {
-		return nil, nil, err
-	}
+	serial, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
 	serial.Add(serial, big.NewInt(1))
 	t := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: name},
 		NotBefore: start, NotAfter: end, KeyUsage: x509.KeyUsageDigitalSignature,

@@ -193,17 +193,14 @@ func mpcQuota(message string) error {
 
 const mpcAlphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
 
-func mpcRandom(n int) (string, error) {
+func mpcRandom(n int) string {
 	out := make([]byte, n)
 	limit := big.NewInt(int64(len(mpcAlphabet)))
 	for i := range out {
-		k, err := rand.Int(rand.Reader, limit)
-		if err != nil {
-			return "", err
-		}
+		k, _ := rand.Int(rand.Reader, limit)
 		out[i] = mpcAlphabet[k.Int64()]
 	}
-	return string(out), nil
+	return string(out)
 }
 
 type mpcQuerier interface {
@@ -229,7 +226,7 @@ func (q *request) mpcSettle(tx *sql.Tx) error {
 		}
 		due = append(due, id)
 	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
 	}
 	for _, id := range due {

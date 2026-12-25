@@ -591,9 +591,7 @@ func operatorToken(path string) (string, error) {
 	info, err := os.Lstat(path)
 	if os.IsNotExist(err) {
 		data := make([]byte, 32)
-		if _, err = rand.Read(data); err != nil {
-			return "", err
-		}
+		_, _ = rand.Read(data)
 		token := hex.EncodeToString(data)
 		file, e := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 		if e != nil {

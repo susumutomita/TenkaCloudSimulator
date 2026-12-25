@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/inference"
 )
 
 // Authorizer evaluates the caller's local identity policy for one IAM action.
@@ -174,7 +176,10 @@ type Config struct {
 	// RecordCodeCommitRef records a real branch change before the Git commit.
 	RecordCodeCommitRef func(context.Context, *sql.Tx, CodeCommitRefChange) error
 	// BedrockModelIDs reads the immutable, operator-owned mapping keys. It performs no inference.
-	BedrockModelIDs  func() []string
+	BedrockModelIDs func() []string
+	// QBusinessModel generates text with the local model that the operator mapped
+	// to QBusinessModelID. nil refuses Amazon Q Business conversations.
+	QBusinessModel   func(context.Context, http.ResponseWriter, inference.Request) (inference.Result, error)
 	Regions          []string
 	Account          string
 	DefaultPrincipal string
@@ -267,6 +272,9 @@ type Config struct {
 	// SageMakerS3 is the same access for training jobs and endpoints of Amazon
 	// SageMaker AI with their execution role. nil refuses both.
 	SageMakerS3 func(context.Context, *sql.Tx, ComprehendS3Request) ([]ComprehendS3Object, error)
+	// QBusinessS3 is the same access for the documents and data sources of
+	// Amazon Q Business. nil refuses both.
+	QBusinessS3 func(context.Context, *sql.Tx, ComprehendS3Request) ([]ComprehendS3Object, error)
 	// DMS is the trusted native IAM and S3 composition that runs a Database
 	// Migration Service full load between two local S3 endpoints.
 	DMS *DMSBridge
@@ -834,7 +842,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec.Model == "qbusiness" {
-			if _, err := db.Exec(qbSchema); err != nil {
+			if err := qbPrepare(db); err != nil {
 				return nil, err
 			}
 		}
@@ -1358,7 +1366,7 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if res.Supplied != nil && res.IDMember == "" {
 			return nil, fmt.Errorf("catalog %s resource %s is supplied without an identifier member", spec.Model, res.Kind)
 		}
-		if _, err := newID(res.ID, "name"); err != nil {
+		if _, _, _, err := idGenerator(res.ID); err != nil {
 			return nil, fmt.Errorf("catalog %s resource %s: %w", spec.Model, res.Kind, err)
 		}
 		if err := bindStorage(model, res); err != nil {
@@ -1430,6 +1438,9 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		}
 		if err := bindToken(spec, op, input); err != nil {
 			return nil, fmt.Errorf("catalog %s operation %s: %w", spec.Model, op.Name, err)
+		}
+		if len(op.Replaces) > 0 && (op.Kind != Update || op.Handle != nil) || slices.ContainsFunc(op.Replaces, func(member string) bool { return !slices.Contains(op.Fields, member) }) {
+			return nil, fmt.Errorf("catalog %s operation %s replaces members that the catalog does not update", spec.Model, op.Name)
 		}
 		if op.BodyLimit != 0 {
 			payload := ""
@@ -1851,6 +1862,12 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 			if b.spec.Model == medicalModel && !medicalRegions[region] {
 				return "", invalid("Amazon Comprehend Medical has no endpoint in %s.", region)
 			}
+			if b.spec.Model == connectHealthModel && !connectHealthRegions[region] {
+				return "", invalid("Amazon Connect Health has no endpoint in %s.", region)
+			}
+			if b.spec.Model == eiModel && eiRegions[region] == 0 {
+				return "", invalid("AWS Elemental Inference has no endpoint in %s.", region)
+			}
 			if b.spec.Model == miModel && !miRegions[region] {
 				return "", invalid("AWS HealthImaging has no endpoint in %s.", region)
 			}
@@ -2109,6 +2126,11 @@ func (b *binding) errorCode(opName, kind string) (string, int) {
 	if b.model.Metadata.Protocol == "query" {
 		return queryDefaults[kind][0].(string), queryDefaults[kind][1].(int)
 	}
+	// The tag operations of Connect Health list no error, and its model has no
+	// LimitExceededException.
+	if kind == "tags" && b.spec.Model == connectHealthModel {
+		kind = "validation"
+	}
 	code := familyDefaults[kind][0].(string)
 	return code, b.status(code, kind)
 }
@@ -2221,7 +2243,7 @@ func bindStorage(model *Model, res *Resource) error {
 		if generator == "" {
 			generator = "uuid"
 		}
-		if _, err := newID(generator, ""); err != nil || generator == "name" {
+		if _, _, _, err := idGenerator(generator); err != nil || generator == "name" {
 			return fmt.Errorf("token generator %q is not an identifier generator", res.TokenID)
 		}
 	}

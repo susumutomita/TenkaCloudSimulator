@@ -186,9 +186,7 @@ func (s *StackStore) createNativeSubnet(ctx context.Context, region string, q ec
 		return ec2SubnetRead{}, ec2Invalid("InvalidParameterValue", "AvailabilityZone must be a supported zone of this region.")
 	}
 	random := make([]byte, 9)
-	if _, err := rand.Read(random); err != nil {
-		return ec2SubnetRead{}, err
-	}
+	_, _ = rand.Read(random)
 	id := "subnet-" + hex.EncodeToString(random)[:17]
 	if q.authorizeCreatedID != nil {
 		if err := q.authorizeCreatedID(id); err != nil {

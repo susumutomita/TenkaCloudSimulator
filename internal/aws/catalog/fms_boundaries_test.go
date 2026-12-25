@@ -647,6 +647,7 @@ func (d *fmsDecisions) authorize(_ context.Context, _, action, resource string) 
 
 func TestFMSChecksExactlyTheListedActionsBeforeAnyDisclosure(t *testing.T) {
 	env := newFMS(t)
+	env.faults = nil // The test counts what its doubles are asked.
 	env.ready()
 	env.resources[fmsLoadBalancerType+"|us-east-1"] = []string{fmsALB}
 	policy := env.put(fmsPolicyInput("edge", false))
@@ -726,6 +727,7 @@ func TestFMSChecksExactlyTheListedActionsBeforeAnyDisclosure(t *testing.T) {
 
 func TestFMSCreatingAPolicyAuthorizesItsNewARNAndTagsOnlyWhenSent(t *testing.T) {
 	env := newFMS(t)
+	env.faults = nil // The test counts what its doubles are asked.
 	env.ready()
 	decisions := &fmsDecisions{answer: map[string]string{}}
 	env.engine.cfg.Authorize = decisions.authorize

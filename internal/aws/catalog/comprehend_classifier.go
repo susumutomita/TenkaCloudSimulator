@@ -67,6 +67,11 @@ type ComprehendS3Request struct {
 	Data                      []byte
 	ContentType               string
 	MaxObjects, MaxBytes      int
+	// Select, when set, limits a read to the keys it accepts; such a read may
+	// find nothing. Only accepted objects need s3:GetObject.
+	Select func(key string, size int) bool
+	// Needs are other grants, as action and resource, that the role must hold.
+	Needs [][2]string
 }
 
 // ComprehendS3Object is one object read for training or analysis.
@@ -535,7 +540,7 @@ func comprehendCreateClassifier(q *request) (map[string]any, error) {
 			// The fingerprint covers the name and version, so the replayed
 			// ARN is this request's ARN.
 			if _, err := q.comprehendClassifier(tx, replayed); err != nil {
-				return false, comprehendInvalid("The document classifier created with this ClientRequestToken no longer exists.")
+				return false, missingAs(err, comprehendInvalid("The document classifier created with this ClientRequestToken no longer exists."))
 			}
 			return true, nil
 		}

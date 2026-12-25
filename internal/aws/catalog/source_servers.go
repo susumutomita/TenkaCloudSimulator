@@ -396,10 +396,7 @@ func (e *Engine) ReportSourceDisks(ctx context.Context, report SourceDiskReport)
 		case rule.register == nil:
 			return controlRefusal(http.StatusBadRequest, "Name the sourceServerID of an existing source server.")
 		default:
-			id, err := newID(res.ID, "")
-			if err != nil {
-				return err
-			}
+			id := newID(res.ID, "")
 			server = row{Service: q.b.spec.Model, Region: q.region, Kind: res.Kind, ID: id, Name: id, ARN: q.formatARN(res, id, id, nil), Tags: map[string]string{}, Document: rule.register(q)}
 			server.Document["sourceServerID"], server.Document["arn"] = id, server.ARN
 		}
@@ -450,10 +447,7 @@ func (e *Engine) ReportSourceDisks(ctx context.Context, report SourceDiskReport)
 // stagePoint writes the blocks of a report into one EBS snapshot per disk and
 // keeps the newest points of the server.
 func (q *request) stagePoint(tx *sql.Tx, server *row, report SourceDiskReport, staged [][]ebsContent, keep int, tag string) (recoveryPoint, error) {
-	id, err := newID("alnum:17:pit-", "")
-	if err != nil {
-		return recoveryPoint{}, err
-	}
+	id := newID("alnum:17:pit-", "")
 	points, err := recoveryPoints(*server)
 	if err != nil {
 		return recoveryPoint{}, err
@@ -678,10 +672,7 @@ func (l serverLaunch) start(q *request) (map[string]any, error) {
 	if len(l.orders) > launchLimit {
 		return nil, invalid("One launch job of the simulator takes at most %d source servers.", launchLimit)
 	}
-	id, err := newID(res.ID, "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID(res.ID, "")
 	job := row{Service: q.b.spec.Model, Region: q.region, Kind: res.Kind, ID: id, Name: id, ARN: q.formatARN(res, id, id, nil), Tags: map[string]string{}}
 	seen := map[string]bool{}
 	for _, order := range l.orders {
@@ -710,11 +701,13 @@ func (l serverLaunch) start(q *request) (map[string]any, error) {
 	}
 	targets := make([]launchTarget, len(l.orders))
 	for i, order := range l.orders {
-		if targets[i], err = l.target(q, order); err != nil {
+		target, err := l.target(q, order)
+		if err != nil {
 			return nil, err
 		}
+		targets[i] = target
 	}
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		now := serverTime(q)
 		log, servers := []any{}, []any{}
 		add := func(event, server, detail string) {

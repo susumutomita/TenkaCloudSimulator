@@ -270,14 +270,9 @@ func fmsPutPolicy(q *request) (map[string]any, error) {
 	id, updating := policy["PolicyId"].(string)
 	var err error
 	if !updating {
-		if id, err = newID("uuid", ""); err != nil {
-			return nil, err
-		}
+		id = newID("uuid", "")
 	}
-	token, err := newID("alnum:32", "")
-	if err != nil {
-		return nil, err
-	}
+	token := newID("alnum:32", "")
 	arn := q.fmsPolicyARN(id)
 	if err := q.authorize(arn); err != nil {
 		return nil, err

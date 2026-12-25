@@ -283,10 +283,7 @@ func braketCreateQuantumTask(q *request) (map[string]any, error) {
 	if q.e.cfg.BraketResult == nil {
 		return nil, braketInvalid("This simulator has no local S3 store bound for Braket results.")
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	arn := q.braketTaskARN(id)
 	if err := q.authorize(device); err != nil {
 		return nil, err

@@ -62,9 +62,7 @@ func (e *Engine) NewECRTagMutabilityEditor() (*ECRTagMutabilityEditor, error) {
 			break
 		}
 		editor := &ECRTagMutabilityEditor{engine: e, binding: b}
-		if _, err := rand.Read(editor.key[:]); err != nil {
-			return nil, err
-		}
+		_, _ = rand.Read(editor.key[:])
 		return editor, nil
 	}
 	return nil, errors.New("ECR settings require the native private repository binding")

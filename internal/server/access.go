@@ -142,6 +142,12 @@ func isArtifactDocumentURL(r *http.Request) bool {
 }
 
 func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// net/http sends 100 Continue once a handler reads the body, so never for an
+	// empty one. boto3 then takes the final status for the interim answer, and
+	// waits in vain for the answer to the next upload on that connection.
+	if r.ContentLength == 0 && r.ProtoAtLeast(1, 1) && strings.EqualFold(r.Header.Get("Expect"), "100-continue") {
+		w.WriteHeader(http.StatusContinue)
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.Path == "/_simulator/login" || r.URL.Path == "/_simulator/v1/capabilities" {
 		w.Header().Set("X-Simulator-Authentication", "required")
@@ -259,10 +265,7 @@ func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		random := make([]byte, 32)
-		if _, err := rand.Read(random); err != nil {
-			http.Error(w, "Browser sign-in failed", 500)
-			return
-		}
+		_, _ = rand.Read(random)
 		browserToken := hex.EncodeToString(random)
 		now := a.now()
 		expires := now.Add(15 * time.Minute)
@@ -398,10 +401,7 @@ func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		random := make([]byte, 32)
-		if _, err := rand.Read(random); err != nil {
-			http.Error(w, "Access issuance failed", 500)
-			return
-		}
+		_, _ = rand.Read(random)
 		newToken := hex.EncodeToString(random)
 		a.mu.Lock()
 		for key, session := range a.sessions {

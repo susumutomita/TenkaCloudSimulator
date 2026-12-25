@@ -11,11 +11,14 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 
+	"github.com/ncruces/go-sqlite3"
 	_ "github.com/ncruces/go-sqlite3/driver"
 	_ "github.com/ncruces/go-sqlite3/embed"
 )
@@ -26,9 +29,20 @@ var errInjectedStorage = errors.New("injected storage fault")
 type faultCounter struct {
 	seen  atomic.Int64
 	armed atomic.Int64
+	// fresh fails one operation at a place that hasn't met this kind of fault
+	// yet. outer is the end of the stack, which belongs to the test, and hit the
+	// kind of the fault.
+	fresh atomic.Bool
+	outer []uintptr
+	hit   atomic.Pointer[string]
+	// refuse fails every COMMIT; refused says that there was one.
+	refuse, refused atomic.Bool
 }
 
 func (c *faultCounter) step() error {
+	if c.first("storage") {
+		return errInjectedStorage
+	}
 	if c.armed.Load() == 0 {
 		return nil
 	}
@@ -38,10 +52,55 @@ func (c *faultCounter) step() error {
 	return nil
 }
 
+type faultPlace struct {
+	kind    string
+	counter uintptr // of a call
+}
+
+var faultPlaces sync.Map // faultPlace -> true
+
+// first reports whether a function on the way to the caller calls from a place
+// where no fault of this kind has come back yet.
+func (c *faultCounter) first(kind string) bool {
+	if !c.fresh.Load() || c.hit.Load() != nil {
+		return false
+	}
+	var frames [256]uintptr
+	stack := frames[:runtime.Callers(2, frames[:])]
+	inner := len(stack) - len(c.outer)
+	if inner < 0 || !slices.Equal(stack[inner:], c.outer) {
+		return false
+	}
+	found := false
+	for _, counter := range stack[:inner] {
+		if _, known := faultPlaces.LoadOrStore(faultPlace{kind, counter}, true); !known {
+			found = true
+		}
+	}
+	if !found {
+		return false
+	}
+	// What a test puts in the place of another package may answer as it likes.
+	for calls := runtime.CallersFrames(stack[:inner]); ; {
+		call, more := calls.Next()
+		if file := filepath.Base(call.File); strings.HasSuffix(file, "_test.go") && file != "sqlfault_test.go" && file != "engine_test.go" {
+			kind = "double"
+		}
+		if !more {
+			break
+		}
+	}
+	c.hit.Store(&kind)
+	return true
+}
+
 type faultDriver struct{ base driver.Driver }
 type faultConn struct {
 	base   driver.Conn
 	faults *faultCounter
+	// held says that one transaction around everything will be rolled back, so
+	// the transactions in it are savepoints.
+	held bool
 }
 type faultTx struct {
 	base   driver.Tx
@@ -71,15 +130,66 @@ func (c *faultConn) PrepareContext(ctx context.Context, q string) (driver.Stmt, 
 	if err := c.faults.step(); err != nil {
 		return nil, err
 	}
-	return c.base.(driver.ConnPrepareContext).PrepareContext(ctx, q)
+	stmt, err := c.base.(driver.ConnPrepareContext).PrepareContext(ctx, q)
+	if err != nil || !c.faults.fresh.Load() {
+		return stmt, err
+	}
+	return faultStmt{boundStmt: stmt.(boundStmt), faults: c.faults}, nil
 }
-func (c *faultConn) Close() error { return c.base.Close() }
+
+type boundStmt interface {
+	driver.Stmt
+	driver.StmtExecContext
+	driver.StmtQueryContext
+	driver.NamedValueChecker
+}
+
+// faultStmt also fails while its rows are read: at the first one, or with a
+// first one that has lost its values.
+type faultStmt struct {
+	boundStmt
+	faults *faultCounter
+}
+type faultRows struct {
+	driver.Rows
+	faults *faultCounter
+	read   bool
+}
+
+func (s faultStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
+	rows, err := s.boundStmt.QueryContext(ctx, args)
+	if err != nil {
+		return nil, err
+	}
+	return &faultRows{Rows: rows, faults: s.faults}, nil
+}
+func (r *faultRows) Next(values []driver.Value) error {
+	first := !r.read
+	if r.read = true; first && r.faults.first("storage") {
+		return errInjectedStorage
+	}
+	err := r.Rows.Next(values)
+	if err == nil && first && r.faults.first("damage") {
+		clear(values)
+	}
+	return err
+}
+func (c *faultConn) Close() error       { return c.base.Close() }
+func (c *faultConn) Raw() *sqlite3.Conn { return c.base.(interface{ Raw() *sqlite3.Conn }).Raw() }
 func (c *faultConn) Begin() (driver.Tx, error) {
 	return c.BeginTx(context.Background(), driver.TxOptions{})
 }
 func (c *faultConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
 	if err := c.faults.step(); err != nil {
 		return nil, err
+	}
+	if c.held {
+		t := heldTx{conn: c}
+		if opts.ReadOnly {
+			t.writable = "; PRAGMA query_only=off"
+			return &faultTx{base: t, faults: c.faults}, c.exec("SAVEPOINT held; PRAGMA query_only=on")
+		}
+		return &faultTx{base: t, faults: c.faults}, c.exec("SAVEPOINT held")
 	}
 	t, err := c.base.(driver.ConnBeginTx).BeginTx(ctx, opts)
 	if err != nil {
@@ -96,17 +206,35 @@ func (c *faultConn) ExecContext(ctx context.Context, q string, args []driver.Nam
 	}
 	return c.base.(driver.ExecerContext).ExecContext(ctx, q, args)
 }
+func (c *faultConn) exec(statement string) error {
+	_, err := c.base.(driver.ExecerContext).ExecContext(context.Background(), statement, nil)
+	return err
+}
 func (c *faultConn) CheckNamedValue(v *driver.NamedValue) error {
 	return c.base.(driver.NamedValueChecker).CheckNamedValue(v)
 }
 func (t *faultTx) Commit() error {
-	if err := t.faults.step(); err != nil {
+	err := t.faults.step()
+	if held, ok := t.base.(heldTx); ok && held.writable == "" && t.faults.refuse.Load() {
+		t.faults.refused.Store(true)
+		err = errInjectedStorage
+	}
+	if err != nil {
 		_ = t.base.Rollback()
 		return err
 	}
 	return t.base.Commit()
 }
 func (t *faultTx) Rollback() error { return t.base.Rollback() }
+
+// heldTx is a transaction inside the one that is rolled back in the end.
+type heldTx struct {
+	conn     *faultConn
+	writable string
+}
+
+func (t heldTx) Commit() error   { return t.conn.exec("RELEASE held" + t.writable) }
+func (t heldTx) Rollback() error { return t.conn.exec("ROLLBACK TO held; RELEASE held" + t.writable) }
 
 // faultDB is a real file-backed SQLite database whose driver can fail one chosen
 // operation. It is configured like the simulator's own state connection.
@@ -118,6 +246,11 @@ type faultDB struct {
 // newFaultDB opens a fresh database file in a test temporary directory.
 func newFaultDB(t testing.TB) *faultDB {
 	t.Helper()
+	return openFaultDB(t, filepath.Join(t.TempDir(), "state.db"))
+}
+
+func openFaultDB(t testing.TB, path string) *faultDB {
+	t.Helper()
 	registerFaultDriver.Do(func() {
 		probe, err := sql.Open("sqlite3", "file::memory:")
 		if err != nil {
@@ -126,7 +259,6 @@ func newFaultDB(t testing.TB) *faultDB {
 		sql.Register(faultDriverName, faultDriver{base: probe.Driver()})
 		_ = probe.Close()
 	})
-	path := filepath.Join(t.TempDir(), "state.db")
 	// The same connection parameters as the production store
 	// (internal/core/store.go), so read-only transactions behave alike.
 	params := url.Values{"_txlock": {"immediate"}, "_pragma": {"busy_timeout(5000)", "foreign_keys(ON)"}}
@@ -150,6 +282,44 @@ func newFaultDB(t testing.TB) *faultDB {
 // arm fails the at-th operation from now on; disarm stops injecting.
 func (d *faultDB) arm(at int64) { d.faults.seen.Store(0); d.faults.armed.Store(at) }
 func (d *faultDB) disarm()      { d.faults.armed.Store(0) }
+
+// fresh runs do with a fault at a place that hasn't met one yet and returns the
+// kind of the fault, or nothing when there was no such place.
+func (d *faultDB) fresh(do func()) string {
+	var frames [256]uintptr
+	d.faults.outer = frames[:runtime.Callers(2, frames[:])]
+	d.faults.hit.Store(nil)
+	d.faults.fresh.Store(true)
+	defer d.faults.fresh.Store(false)
+	do()
+	if hit := d.faults.hit.Load(); hit != nil {
+		return *hit
+	}
+	return ""
+}
+
+// hold begins the transaction around everything that runs until the next call,
+// which rolls it back. Work in the background belongs to one side of it.
+func (d *faultDB) hold(begin bool) error {
+	if _, used := openSearchReclaimers.Load(d.DB); used {
+		openSearchReclaimWait(d.DB)
+	}
+	conn, err := d.Conn(context.Background())
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	return conn.Raw(func(raw any) error {
+		c := raw.(*faultConn)
+		if c.held == begin {
+			return errors.New("the connection was replaced")
+		}
+		if c.held = begin; begin {
+			return c.exec("BEGIN IMMEDIATE")
+		}
+		return c.exec("ROLLBACK")
+	})
+}
 
 // dump renders every user table in a stable order so a failed operation can be
 // proven to have left no partial write behind.

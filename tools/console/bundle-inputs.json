@@ -43287,7 +43287,7 @@
       "format": "esm"
     },
     "src/docdb-lifecycle.jsx": {
-      "bytes": 8166,
+      "bytes": 8453,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -55321,7 +55321,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 130754,
+      "bytes": 131231,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -63121,7 +63121,7 @@
           "bytesInOutput": 1181
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 81123
+          "bytesInOutput": 81205
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10385
@@ -63403,7 +63403,7 @@
           "bytesInOutput": 2364
         },
         "src/docdb-lifecycle.jsx": {
-          "bytesInOutput": 6968
+          "bytesInOutput": 7402
         },
         "src/docdb-lifecycle.mjs": {
           "bytesInOutput": 3387
@@ -64555,7 +64555,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5433839
+      "bytes": 5434355
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

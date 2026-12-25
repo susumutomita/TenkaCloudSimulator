@@ -118,16 +118,14 @@ func beanstalkDescription(r row, now time.Time) (map[string]any, error) {
 	return out, nil
 }
 
-func beanstalkEnvID() (string, error) {
+func beanstalkEnvID() string {
 	const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
 	var b [10]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
+	_, _ = rand.Read(b[:])
 	for i := range b {
 		b[i] = alphabet[int(b[i])%len(alphabet)]
 	}
-	return "e-" + string(b[:]), nil
+	return "e-" + string(b[:])
 }
 
 // beanstalkUnsupported refuses members the simulator would otherwise ignore.
@@ -357,10 +355,7 @@ func (q *request) beanstalkCreate() (map[string]any, error) {
 		if active >= beanstalkMaxEnvs {
 			return &fault{kind: "limit", code: "TooManyEnvironmentsException", message: fmt.Sprintf("The simulator allows %d environments in each Region.", beanstalkMaxEnvs)}
 		}
-		id, err := beanstalkEnvID()
-		if err != nil {
-			return err
-		}
+		id := beanstalkEnvID()
 		tags := map[string]string{}
 		if value, ok := q.input["Tags"]; ok {
 			tags = q.tagsFrom(q.b.model.shape(q.official.Input).Members["Tags"].Shape, value)

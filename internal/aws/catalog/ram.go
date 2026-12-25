@@ -336,9 +336,9 @@ func (q *request) ramRemember(tx *sql.Tx, token, print string, out map[string]an
 
 // ramClientToken is the token echoed in the output: the caller's, or a
 // generated one when the caller sent none.
-func (q *request) ramClientToken(token string) (string, error) {
+func (q *request) ramClientToken(token string) string {
 	if token != "" {
-		return token, nil
+		return token
 	}
 	return newID("uuid", "")
 }
@@ -409,9 +409,7 @@ func (q *request) ramCreate() (map[string]any, error) {
 		return nil, err
 	}
 	out := q.output(r, parent)
-	if out["clientToken"], err = q.ramClientToken(token); err != nil {
-		return nil, err
-	}
+	out["clientToken"] = q.ramClientToken(token)
 	if err := q.ramRemember(tx, token, print, out); err != nil {
 		return nil, err
 	}
@@ -489,10 +487,7 @@ func (q *request) ramInvite(tx *sql.Tx, share row) (func(string) error, error) {
 		if pending++; pending > ramMaxPendingInvitations {
 			return ramFault("limit", "ResourceShareLimitExceededException", "A Region holds at most %d pending invitations.", ramMaxPendingInvitations)
 		}
-		id, err := newID("uuid", "")
-		if err != nil {
-			return err
-		}
+		id := newID("uuid", "")
 		return exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO aws_ram_invitations(id,share,receiver,sent_ms,status) VALUES(?,?,?,?,'PENDING')", id, share.ARN, principal, q.now().UnixMilli()))
 	}, nil
 }
@@ -567,9 +562,7 @@ func (q *request) ramAssociation() (map[string]any, error) {
 		return nil, err
 	}
 	out := map[string]any{"resourceShareAssociations": views}
-	if out["clientToken"], err = q.ramClientToken(token); err != nil {
-		return nil, err
-	}
+	out["clientToken"] = q.ramClientToken(token)
 	if err := q.ramRemember(tx, token, print, out); err != nil {
 		return nil, err
 	}
@@ -695,9 +688,7 @@ func (q *request) ramRespond() (map[string]any, error) {
 		return nil, err
 	}
 	out := map[string]any{"resourceShareInvitation": q.ramInvitationView(invitation)}
-	if out["clientToken"], err = q.ramClientToken(token); err != nil {
-		return nil, err
-	}
+	out["clientToken"] = q.ramClientToken(token)
 	if err := q.ramRemember(tx, token, print, out); err != nil {
 		return nil, err
 	}
@@ -720,7 +711,9 @@ func (q *request) ramShares(db ramQuerier) ([]string, error) {
 			return nil, err
 		}
 		found := rows.Next()
-		rows.Close()
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			return nil, err
+		}
 		if !found {
 			return nil, ramFault("notfound", "UnknownResourceException", "The resource share %s does not exist.", arn)
 		}

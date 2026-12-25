@@ -127,10 +127,7 @@ func (a *Access) issueConsoleHandoff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	random := make([]byte, 32)
-	if _, err := rand.Read(random); err != nil {
-		http.Error(w, "Handoff unavailable", 500)
-		return
-	}
+	_, _ = rand.Read(random)
 	code := hex.EncodeToString(random)
 	now := a.now()
 	expires := now.Add(60 * time.Second)
@@ -199,10 +196,7 @@ func (a *Access) redeemConsoleHandoff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	random := make([]byte, 32)
-	if _, err := rand.Read(random); err != nil {
-		http.Error(w, "Browser sign-in failed", 500)
-		return
-	}
+	_, _ = rand.Read(random)
 	token := hex.EncodeToString(random)
 	expires := a.now().Add(15 * time.Minute)
 	if identity.Expires.Before(expires) {

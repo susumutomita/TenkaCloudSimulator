@@ -682,6 +682,7 @@ func TestCodeGuruProfilerReadsGroupsStoredByThePreviousRelease(t *testing.T) {
 
 func TestCodeGuruProfilerConcurrentPostsAllLand(t *testing.T) {
 	h := newCGP(t)
+	h.faults = nil // Requests run at the same time.
 	h.cgpGroup("us-east-1", "svc")
 	var wg sync.WaitGroup
 	statuses := make(chan int, 24)
@@ -834,6 +835,7 @@ func TestCodeGuruProfilerProfileTimePagesContinueAfterTheLastTimeWhenNewAggregat
 
 func TestCodeGuruProfilerAgentTrafficNeverRewritesTheGroupRow(t *testing.T) {
 	h := newCGP(t)
+	h.faults = nil // Requests run at the same time.
 	h.cgpGroup("us-east-1", "svc")
 	var generation int
 	read := func() int {

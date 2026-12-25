@@ -147,19 +147,10 @@ func (q *request) createOrg() (map[string]any, error) {
 	if exists != 0 {
 		return nil, fail("AlreadyInOrganizationException", "The management account already belongs to an organization.")
 	}
-	org, e := id("o-", 6)
-	if e != nil {
-		return nil, e
-	}
-	root, e := id("r-", 3)
-	if e != nil {
-		return nil, e
-	}
+	org := id("o-", 6)
+	root := id("r-", 3)
 	q.org, q.root = org, root
-	gen, e := id("", 16)
-	if e != nil {
-		return nil, e
-	}
+	gen := id("", 16)
 	if _, e = q.tx.ExecContext(q.ctx, "INSERT OR IGNORE INTO aws_org_accounts(id,generation,created) VALUES(?,?,?)", q.management, gen, q.now); e != nil {
 		return nil, e
 	}
@@ -264,10 +255,7 @@ func (q *request) createUnit() (map[string]any, error) {
 	if e := q.max("SELECT count(*) FROM aws_org_units WHERE org=?", 64, q.org); e != nil {
 		return nil, e
 	}
-	id, e := id("ou-"+strings.TrimPrefix(q.root, "r-")+"-", 5)
-	if e != nil {
-		return nil, e
-	}
+	id := id("ou-"+strings.TrimPrefix(q.root, "r-")+"-", 5)
 	if e := q.one("INSERT INTO aws_org_units VALUES(?,?,?,?)", id, q.org, parent, name); e != nil {
 		return nil, e
 	}

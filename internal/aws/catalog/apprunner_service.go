@@ -277,10 +277,7 @@ func appRunnerLatest(db querier, arn string) (arOperation, error) {
 // appRunnerRecord appends an operation inside the transaction that changes the
 // service. One that starts instances is a deployment, which the worker ends.
 func appRunnerRecord(tx *sql.Tx, arn, kind string, nowMS int64) (string, error) {
-	id, err := newID("uuid", "")
-	if err != nil {
-		return "", err
-	}
+	id := newID("uuid", "")
 	var seq int64
 	if err := tx.QueryRow("SELECT COALESCE(MAX(seq),0)+1 FROM aws_apprunner_operations WHERE service_arn=?", arn).Scan(&seq); err != nil {
 		return "", err
@@ -293,7 +290,7 @@ func appRunnerRecord(tx *sql.Tx, arn, kind string, nowMS int64) (string, error) 
 			return "", err
 		}
 	}
-	_, err = tx.Exec("DELETE FROM aws_apprunner_operations WHERE service_arn=? AND seq<=?", arn, seq-appRunnerOperationsKept)
+	_, err := tx.Exec("DELETE FROM aws_apprunner_operations WHERE service_arn=? AND seq<=?", arn, seq-appRunnerOperationsKept)
 	return id, err
 }
 
@@ -692,10 +689,7 @@ func (q *request) appRunnerCreate() (map[string]any, error) {
 			return nil, err
 		}
 	}
-	id, err := newID("hex:32", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("hex:32", "")
 	r := row{Service: "apprunner", Region: q.region, Kind: "service", ID: id, Name: name, Tags: map[string]string{}}
 	r.ARN = q.formatARN(q.b.spec.resource("service"), id, name, nil)
 	nowMS := q.now().UnixMilli()
@@ -711,7 +705,7 @@ func (q *request) appRunnerCreate() (map[string]any, error) {
 	}
 	var operation string
 	var view map[string]any
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		live, err := appRunnerLive(tx, q.region, q.appRunnerDeletedBefore())
 		if err != nil {
 			return err
