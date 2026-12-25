@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -14,8 +15,23 @@ func eksNodegroupName(name string) bool {
 	return len(name) <= 63 && eksName.MatchString(name)
 }
 
-func (q *request) eksNodegroupARN(cluster, name, id string) string {
-	return fmt.Sprintf("arn:aws:eks:%s:%s:nodegroup/%s/%s/%s", q.region, q.e.cfg.Account, cluster, name, id)
+// eksCapacity is a kind of compute that a cluster has under names of its own: a
+// managed node group or a Fargate profile. Its ARN has the kind in lowercase.
+type eksCapacity struct{ kind, member, label string }
+
+var (
+	eksNodegroups      = eksCapacity{"nodegroup", "nodegroupName", "node group"}
+	eksFargateProfiles = eksCapacity{"fargateProfile", "fargateProfileName", "Fargate profile"}
+)
+
+func (q *request) eksCapacityARN(c eksCapacity, cluster, name, id string) string {
+	return fmt.Sprintf("arn:aws:eks:%s:%s:%s/%s/%s/%s", q.region, q.e.cfg.Account, strings.ToLower(c.kind), cluster, name, id)
+}
+
+func (c eksCapacity) missing(cluster, name string) *fault {
+	f := eksMissing(cluster, "", "No %s found for name: %s.", c.label, name)
+	f.fields[c.member] = name
+	return f
 }
 
 // eksCreateNodegroupInput validates CreateNodegroup and returns the stored
@@ -135,7 +151,7 @@ func eksCreateNodegroup(q *request) (map[string]any, error) {
 	}
 	name := doc["nodegroupName"].(string)
 	id := newID("uuid", "")
-	arn := q.eksNodegroupARN(cluster, name, id)
+	arn := q.eksCapacityARN(eksNodegroups, cluster, name, id)
 	if err := q.authorize(q.eksClusterARN(cluster)); err != nil {
 		return nil, err
 	}
@@ -152,48 +168,13 @@ func eksCreateNodegroup(q *request) (map[string]any, error) {
 	doc["modifiedAt"] = eksStamp(now)
 	doc["status"] = "CREATING"
 	doc[eksReadyAt] = eksStamp(now.Add(eksSettle))
-	var out row
-	err = q.commit(func(tx *sql.Tx) error {
-		if err := q.eksPurge(tx); err != nil {
-			return err
-		}
-		if replay, ok, err := q.eksTokenReplay(tx, cluster); err != nil || ok {
-			out = replay
-			return err
-		}
-		parent, err := q.eksCluster(tx, cluster)
-		if err != nil {
-			return err
-		}
-		if status, _ := eksPhase(parent.Document, q.now()); status != "ACTIVE" {
-			return eksState(cluster, "Cluster %s is %s; node groups can be created only on an ACTIVE cluster.", cluster, status)
-		}
+	out, err := q.eksAdd(eksNodegroups, eksNodegroupQuota, row{Parent: cluster, ID: id, Name: name, ARN: arn, Document: doc, Tags: tags}, func(_ *sql.Tx, parent row) error {
 		version, _ := parent.Document["version"].(string)
 		if given, ok := q.input["version"].(string); ok && given != version {
 			return eksInvalid(cluster, "The node group version must equal the cluster version %s.", version)
 		}
 		doc["version"] = version
-		if _, err := q.eksLive(tx, "nodegroup", cluster, name); err == nil {
-			return eksInUse(cluster, name, "NodeGroup already exists with name %s and cluster name %s.", name, cluster)
-		} else if !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		n, err := q.eksLiveCount(tx, "nodegroup", cluster)
-		if err != nil {
-			return err
-		}
-		if n >= eksNodegroupQuota {
-			return eksLimit(cluster, "Cluster %s already has %d managed node groups, the Amazon EKS quota.", cluster, eksNodegroupQuota)
-		}
-		seq, err := nextSeq(tx)
-		if err != nil {
-			return err
-		}
-		out = row{Service: "eks", Region: q.region, Kind: "nodegroup", Parent: cluster, ID: id, Name: name, ARN: arn, Document: doc, Tags: tags, Seq: seq}
-		if err := insertRow(tx, out); err != nil {
-			return err
-		}
-		return q.eksRecordToken(tx, arn)
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -201,21 +182,70 @@ func eksCreateNodegroup(q *request) (map[string]any, error) {
 	return q.eksOutput("nodegroup", out), nil
 }
 
-// eksFindNodegroup reads a live node group and authorizes the caller on its
-// ARN, or on the ARN pattern of the requested name when it does not exist,
-// before saying whether it exists.
-func (q *request) eksFindNodegroup() (row, error) {
+// eksAdd stores a new node group or Fargate profile of an ACTIVE cluster that
+// passes check, or finds the one that the same request created before.
+func (q *request) eksAdd(c eksCapacity, quota int, created row, check func(*sql.Tx, row) error) (row, error) {
+	cluster, name := created.Parent, created.Name
+	created.Service, created.Region, created.Kind = "eks", q.region, c.kind
+	err := q.commit(func(tx *sql.Tx) error {
+		if err := q.eksPurge(tx); err != nil {
+			return err
+		}
+		if replay, ok, err := q.eksTokenReplay(tx, cluster); err != nil || ok {
+			created = replay
+			return err
+		}
+		parent, err := q.eksCluster(tx, cluster)
+		if err != nil {
+			return err
+		}
+		if status, _ := eksPhase(parent.Document, q.now()); status != "ACTIVE" {
+			return eksState(cluster, "Cluster %s is %s; a %s can be created only on an ACTIVE cluster.", cluster, status, c.label)
+		}
+		if err := check(tx, parent); err != nil {
+			return err
+		}
+		if _, err := q.eksLive(tx, c.kind, cluster, name); err == nil {
+			if slices.Contains(q.official.Errors, "ResourceInUseException") {
+				return eksInUse(cluster, name, "NodeGroup already exists with name %s and cluster name %s.", name, cluster)
+			}
+			return eksState(cluster, "A %s named %s already exists in cluster %s.", c.label, name, cluster)
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		n, err := q.eksLiveCount(tx, c.kind, cluster)
+		if err != nil {
+			return err
+		}
+		if n >= quota {
+			return eksLimit(cluster, "Cluster %s already has %d of its %ss, the Amazon EKS quota.", cluster, quota, c.label)
+		}
+		if created.Seq, err = nextSeq(tx); err != nil {
+			return err
+		}
+		if err := insertRow(tx, created); err != nil {
+			return err
+		}
+		return q.eksRecordToken(tx, created.ARN)
+	})
+	return created, err
+}
+
+// eksFind reads a live node group or Fargate profile and authorizes the caller
+// on its ARN, or on the ARN pattern of the requested name when it does not
+// exist, before saying whether it exists.
+func (q *request) eksFind(c eksCapacity) (row, error) {
 	cluster, _ := q.input["clusterName"].(string)
-	name, _ := q.input["nodegroupName"].(string)
-	r, err := q.eksLive(q.e.store.db, "nodegroup", cluster, name)
+	name, _ := q.input[c.member].(string)
+	r, err := q.eksLive(q.e.store.db, c.kind, cluster, name)
 	if errors.Is(err, sql.ErrNoRows) {
-		if err := q.authorize(q.eksNodegroupARN(cluster, name, "*")); err != nil {
+		if err := q.authorize(q.eksCapacityARN(c, cluster, name, "*")); err != nil {
 			return row{}, err
 		}
 		if _, err := q.eksCluster(q.e.store.db, cluster); err != nil {
 			return row{}, err
 		}
-		return row{}, eksMissing(cluster, name, "No node group found for name: %s.", name)
+		return row{}, c.missing(cluster, name)
 	}
 	if err != nil {
 		return row{}, err
@@ -223,8 +253,18 @@ func (q *request) eksFindNodegroup() (row, error) {
 	return r, q.authorize(r.ARN)
 }
 
+// eksStillThere reads the row that eksFind authorized again inside a write
+// transaction. It may have been deleted or replaced meanwhile.
+func (q *request) eksStillThere(tx *sql.Tx, c eksCapacity, found row) (row, error) {
+	r, err := q.eksLive(tx, c.kind, found.Parent, found.Name)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && r.ID != found.ID {
+		return row{}, c.missing(found.Parent, found.Name)
+	}
+	return r, err
+}
+
 func eksDescribeNodegroup(q *request) (map[string]any, error) {
-	r, err := q.eksFindNodegroup()
+	r, err := q.eksFind(eksNodegroups)
 	if err != nil {
 		return nil, err
 	}
@@ -232,17 +272,13 @@ func eksDescribeNodegroup(q *request) (map[string]any, error) {
 }
 
 func eksDeleteNodegroup(q *request) (map[string]any, error) {
-	found, err := q.eksFindNodegroup()
+	found, err := q.eksFind(eksNodegroups)
 	if err != nil {
 		return nil, err
 	}
 	var out row
 	err = q.commit(func(tx *sql.Tx) error {
-		r, err := q.eksLive(tx, "nodegroup", found.Parent, found.Name)
-		if errors.Is(err, sql.ErrNoRows) || err == nil && r.ID != found.ID {
-			// The authorized node group was deleted or replaced meanwhile.
-			return eksMissing(found.Parent, found.Name, "No node group found for name: %s.", found.Name)
-		}
+		r, err := q.eksStillThere(tx, eksNodegroups, found)
 		if err != nil {
 			return err
 		}
@@ -265,6 +301,11 @@ func eksDeleteNodegroup(q *request) (map[string]any, error) {
 }
 
 func eksListNodegroups(q *request) (map[string]any, error) {
+	return q.eksNames(eksNodegroups, "nodegroups")
+}
+
+// eksNames lists the names of what a cluster has of one kind.
+func (q *request) eksNames(c eksCapacity, member string) (map[string]any, error) {
 	cluster, _ := q.input["clusterName"].(string)
 	if err := q.authorize(q.eksClusterARN(cluster)); err != nil {
 		return nil, err
@@ -277,7 +318,7 @@ func eksListNodegroups(q *request) (map[string]any, error) {
 	if _, err := q.eksCluster(tx, cluster); err != nil {
 		return nil, err
 	}
-	rows, err := list(tx, "eks", q.region, "nodegroup", cluster)
+	rows, err := list(tx, "eks", q.region, c.kind, cluster)
 	if err != nil {
 		return nil, err
 	}
@@ -296,7 +337,7 @@ func eksListNodegroups(q *request) (map[string]any, error) {
 	for _, r := range live[from:to] {
 		names = append(names, r.Name)
 	}
-	out := map[string]any{"nodegroups": names}
+	out := map[string]any{member: names}
 	if next != "" {
 		out["nextToken"] = next
 	}

@@ -400,11 +400,12 @@ type Engine struct {
 	reOnce  sync.Once
 	reKinds map[[2]string]reKind
 	reTypes []reTypeEntry
-	// batchGuest and ecsGuest are the AWS Batch job and the Amazon ECS task that
-	// have the interpreter or wait for it.
-	batchGuest, ecsGuest containerSlot
-	// ecsWake tells RunECSTasks that RunTask accepted a task.
-	ecsWake chan struct{}
+	// batchGuest, ecsGuest and eksGuest are the AWS Batch job, the Amazon ECS task
+	// and the Amazon EKS Pod that have the interpreter or wait for it.
+	batchGuest, ecsGuest, eksGuest containerSlot
+	// ecsWake tells RunECSTasks that RunTask accepted a task, and eksWake tells
+	// RunEKSPods that a Fargate profile has a new Pod.
+	ecsWake, eksWake chan struct{}
 	// appRunnerRequests has a place for each request to App Runner services that
 	// may be in memory at once.
 	appRunnerRequests chan struct{}
@@ -456,7 +457,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			return nil, err
 		}
 	}
-	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}, omicsJobs: make(chan struct{}, omicsJobsAtOnce), ecsWake: make(chan struct{}, 1), rekDecoding: make(chan struct{}, 1), ampRuling: make(chan struct{}, 1), largeBodies: make(chan struct{}, largeBodiesAtOnce), appRunnerRequests: make(chan struct{}, appRunnerRequestsAtOnce)}
+	e := &Engine{cfg: cfg, store: s, byTarget: map[string]*binding{}, bySigning: map[string][]*binding{}, byQuery: map[string]*binding{}, omicsJobs: make(chan struct{}, omicsJobsAtOnce), ecsWake: make(chan struct{}, 1), eksWake: make(chan struct{}, 1), rekDecoding: make(chan struct{}, 1), ampRuling: make(chan struct{}, 1), largeBodies: make(chan struct{}, largeBodiesAtOnce), appRunnerRequests: make(chan struct{}, appRunnerRequestsAtOnce)}
 	if _, err := db.Exec(portSchema + ";" + redisSchema + ";" + docdbSchema); err != nil {
 		return nil, err
 	}
@@ -1205,7 +1206,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 	}
 	if seen["eks"] {
-		if _, err := db.Exec(eksSchema); err != nil {
+		if _, err := db.Exec(eksSchema + eksKubernetesSchema); err != nil {
 			return nil, err
 		}
 	}
@@ -1729,7 +1730,7 @@ func (e *Engine) run(w http.ResponseWriter, r *http.Request, b *binding, op *Op,
 		e.fail(w, b, op, invalid("This operation accepts no input members."))
 		return
 	}
-	q := &request{e: e, b: b, op: op, official: official, region: region, callerRegion: callerRegion(r), principal: principal, input: input, ctx: r.Context(), tls: r.TLS != nil, w: w, header: r.Header}
+	q := &request{e: e, b: b, op: op, official: official, region: region, callerRegion: callerRegion(r), principal: principal, input: input, ctx: r.Context(), tls: r.TLS != nil, host: r.Host, w: w, header: r.Header}
 	run := q.execute
 	if b.model.EC2 {
 		run = q.ec2Execute

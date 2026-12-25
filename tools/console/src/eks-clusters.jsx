@@ -84,7 +84,7 @@ function ClusterDetail({request, region, cluster, t}) {
           {label: t('Endpoint access', 'エンドポイントアクセス'), value: facts.endpoint},
           {label: t('Cluster IAM role', 'クラスター IAM ロール'), value: <span className="catalog-key">{facts.roleArn}</span>},
           {label: t('Created', '作成日時'), value: facts.createdAt},
-          {label: t('Kubernetes API server', 'Kubernetes API サーバー'), value: t('None in the simulator', 'シミュレーターにはありません')},
+          {label: t('API server endpoint', 'API サーバーエンドポイント'), value: <span className="catalog-key">{facts.apiServer}</span>},
         ]}/>}
     </Container>
     <Container header={<Header variant="h2" description={t('Managed node groups are metadata; no EC2 instances are launched.',
@@ -100,8 +100,8 @@ function ClusterDetail({request, region, cluster, t}) {
           ]}/>)}
       </SpaceBetween>
     </Container>
-    <Container header={<Header variant="h2" description={t('Access entries and their access policies are stored; no Kubernetes request is evaluated against them.',
-      'アクセスエントリーとアクセスポリシーは保存されますが、Kubernetes リクエストの評価には使われません。')}>{t('Access entries', 'アクセスエントリー')}</Header>}>
+    <Container header={<Header variant="h2" description={t('The access policies of an entry decide which requests to the Kubernetes API of the cluster its role can make.',
+      'アクセスエントリーのロールがクラスターの Kubernetes API に送るリクエストは、関連付けられたアクセスポリシーが許可します。')}>{t('Access entries', 'アクセスエントリー')}</Header>}>
       <SpaceBetween size="m">
         <Section title={t('Access entries', 'アクセスエントリー')} list={entries} t={t} selected={principal} onSelect={setPrincipal}
           columns={[{id: 'name', header: t('Principal ARN', 'プリンシパル ARN'), cell: item => item.name, minWidth: 240}]}/>

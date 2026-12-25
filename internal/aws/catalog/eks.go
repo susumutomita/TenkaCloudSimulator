@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// Amazon EKS keeps clusters, managed node groups and access entries in the
-// shared catalog table, so clusters stored by the earlier catalog-only
+// Amazon EKS keeps clusters, managed node groups, Fargate profiles and access
+// entries in the shared catalog table, so clusters stored by the earlier catalog-only
 // release still load and the generic tag operations reach every resource.
 // Access policy associations have their own table, removed with their entry.
 const eksSchema = `
@@ -120,7 +120,7 @@ func eksLimit(cluster, format string, args ...any) *fault {
 	return eksFault("limit", "ResourceLimitExceededException", cluster, "", format, args...)
 }
 
-// eksPhase evaluates a stored cluster or node group at the engine clock. A
+// eksPhase evaluates a stored cluster, node group or Fargate profile at the engine clock. A
 // row whose deletion has finished is gone: it is never returned and the next
 // EKS write in its Region removes it.
 func eksPhase(document map[string]any, now time.Time) (status string, gone bool) {
@@ -188,7 +188,7 @@ func (q *request) eksCluster(db querier, name string) (row, error) {
 // eksPurge removes rows of the request's Region whose deletion has finished.
 // It runs inside an EKS write transaction and changes nothing a client sees.
 func (q *request) eksPurge(tx *sql.Tx) error {
-	for _, kind := range []string{"nodegroup", "cluster"} {
+	for _, kind := range []string{"nodegroup", "fargateProfile", "cluster"} {
 		rows, err := eksRegionKind(tx, q.region, kind)
 		if err != nil {
 			return err

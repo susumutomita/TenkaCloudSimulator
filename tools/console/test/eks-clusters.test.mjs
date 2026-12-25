@@ -112,11 +112,12 @@ test('an error for the current selection is reported, one for an old selection i
 });
 
 test('cluster facts and scopes are rendered from the read values only', () => {
-  const facts = clusterFacts({name: 'demo', arn: 'arn', status: 'CREATING', version: '1.36', roleArn: 'r', createdAt: 1797154215.123,
+  const facts = clusterFacts({name: 'demo', arn: 'arn', status: 'CREATING', version: '1.36', roleArn: 'r', createdAt: 1797154215.123, endpoint: 'http://127.0.0.1:8080/_eks/us-east-1/demo',
     accessConfig: {authenticationMode: 'API'}, resourcesVpcConfig: {endpointPublicAccess: true, endpointPrivateAccess: true, subnetIds: ['s1', 's2']}});
   assert.deepEqual(facts, {name: 'demo', arn: 'arn', status: 'CREATING', version: '1.36', mode: 'API', roleArn: 'r',
-    endpoint: 'public, private', subnets: ['s1', 's2'], createdAt: '2026-12-13T09:30:15.123Z'});
+    endpoint: 'public, private', apiServer: 'http://127.0.0.1:8080/_eks/us-east-1/demo', subnets: ['s1', 's2'], createdAt: '2026-12-13T09:30:15.123Z'});
   assert.equal(clusterFacts({}).createdAt, '');
+  assert.equal(clusterFacts({}).apiServer, '');
   assert.equal(scopeText({type: 'namespace', namespaces: ['dev-*', 'prod']}), 'namespace: dev-*, prod');
   assert.equal(scopeText({type: 'cluster', namespaces: []}), 'cluster');
 });
