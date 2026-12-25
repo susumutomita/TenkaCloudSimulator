@@ -71,7 +71,7 @@ func TestAzureCatalogCompositionCapabilitiesAndAuthentication(t *testing.T) {
 		} `json:"providers"`
 		Locations []string `json:"locations"`
 	}
-	if status != 200 || json.Unmarshal(data, &descriptors) != nil || len(descriptors.Providers) != 11 || len(descriptors.Locations) == 0 || len(descriptors.Providers[0].Operations) == 0 {
+	if status != 200 || json.Unmarshal(data, &descriptors) != nil || len(descriptors.Providers) != len(summary["providers"].([]any)) || len(descriptors.Locations) == 0 || len(descriptors.Providers[0].Operations) == 0 {
 		t.Fatalf("descriptors %d %s", status, data)
 	}
 	if status, _ := call("POST", azureCatalogDescriptorsPath, operator, ""); status != 405 {

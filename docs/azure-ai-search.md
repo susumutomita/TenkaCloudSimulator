@@ -2,6 +2,8 @@
 
 Part of [#316](https://github.com/susumutomita/TenkaCloudSimulator/issues/316). Search services hold real indexes, documents and synonym maps. The simulator analyzes the texts and computes full-text search with BM25, filters, facets, highlights, suggestions and completed terms. Everything is kept across a restart with `--state`. There are no vectors and no semantic ranking.
 
+**Use practice data only.** The documents are stored without encryption in the SQLite state file of the simulator.
+
 ## Connect
 
 1. Create a service through [Azure Resource Manager](azure-catalog.md) as `Microsoft.Search/searchServices`.
@@ -41,7 +43,7 @@ session.mount('https://', Simulator())
 client = SearchClient('https://search-1.search.windows.net', 'hotels', NoSignIn(), transport=RequestsTransport(session=session, use_env_settings=False))
 ```
 
-`SearchIndexClient` takes the same arguments without the name of the index.
+`SearchIndexClient` takes the same arguments without the name of the index. Without the adapter, a program that follows `@odata.nextLink` leaves the simulator. Never send the simulator's token to such an address.
 
 **The simulator has no API keys.** A request with the header `api-key` gets `403`, so that nobody takes an unchecked key for a checked one. The simulator does not read the bearer token and checks no Microsoft Entra token and no role. Only the configured Azure owner (`--cloud-storage-owner`) may call the services. Any other identity gets `403` before the simulator looks for the service, and a request without a valid access token gets `401`.
 
@@ -61,8 +63,8 @@ The names are those of the [official specification](https://github.com/Azure/azu
 | `GetServiceStatistics`, `GetIndexStatsSummary` | `/servicestats`, `/indexstats` |
 
 - **Indexes**: fields of the types `Edm.String`, `Int32`, `Int64`, `Double`, `Boolean`, `DateTimeOffset`, `GeographyPoint` and `ComplexType`, and collections of them. An index follows the [documented update rules](https://learn.microsoft.com/en-us/rest/api/searchservice/indexes/create-or-update): new fields can be added; of an existing field only `retrievable`, `searchAnalyzer` and `synonymMaps` can change; new analyzers and other values of `k1` and `b` need `allowIndexDowntime=true`.
-- **Documents**: `upload`, `merge`, `mergeOrUpload` and `delete`. Each document has its own status, and the response is `207` if one failed. A document can be found as soon as the request ends.
-- **Search**: the [simple syntax](https://learn.microsoft.com/en-us/azure/search/query-simple-syntax) and the [full Lucene syntax](https://learn.microsoft.com/en-us/azure/search/query-lucene-syntax) with fields, boosts, phrases with a distance, fuzzy terms, wildcards and regular expressions. A prefix, a wildcard, a regular expression and a fuzzy term have the constant score 1. As in Azure, they are not analyzed: `Hotel*` does not find `hotel` in a field whose analyzer writes lower case.
+- **Documents**: `upload`, `merge`, `mergeOrUpload` and `delete`. Each document has its own status, and the response is `207` if one failed. A `delete` ignores all members besides the key. A document can be found as soon as the request ends.
+- **Search**: the [simple syntax](https://learn.microsoft.com/en-us/azure/search/query-simple-syntax) and the [full Lucene syntax](https://learn.microsoft.com/en-us/azure/search/query-lucene-syntax) with fields, boosts, phrases with a distance, fuzzy terms, wildcards and regular expressions. A prefix, a wildcard, a regular expression and a fuzzy term have the constant score 1 and are not analyzed. `Hotel*` does not find `hotel` in a field whose analyzer writes lower case: the simulator follows the page on the full syntax, while the page on the simple syntax says that `*` ignores the case. A fuzzy term is written in lower case first.
 - **Filters**: OData comparisons, `and`, `or`, `not`, `any`, `all`, `search.in`, `search.ismatch`, `search.ismatchscoring` and `geo.distance`. `$orderby` also takes `search.score()`.
 - **Facets**: `count`, `sort`, `values`, `interval` and `timeoffset`. In the simulator, a week starts on Monday and a field can have one facet in a request.
 - **Highlights** return the sentences that match, five for a field by default. The simulator cuts at `.`, `!` and `?` before a space, at `。`, `！` and `？`, and at the end of a line.
@@ -102,14 +104,14 @@ These limits are the simulator's own:
 | --- | --- |
 | Documents of an index | 10,000, with 16 MiB and 2,000,000 terms. Over it, a document gets the status `429` |
 | One document | 1 MiB and 100,000 terms |
-| Terms of one text | 100,000 for an analyzer with n-grams |
+| Terms of one text | 100,000 for an analyzer with n-grams. Over it, a document gets the status `400` |
 | Indexes, documents and synonym maps of all services | 64 MiB. Over it, the request gets `429` |
 | Size of a document | Its JSON, 256 bytes, and 32 bytes for each value |
 | Search text | 3000 terms; 1000 characters for a wildcard or a regular expression, and 10,000 after the repetitions of a regular expression are written out |
-| Filter | 1 MiB, 3000 clauses, 100 levels |
+| Filter | 1 MiB, 3000 comparisons or other conditions, 100 levels. Azure stops at about 2000 comparisons, or 800 in one chain of `and` or `or` |
 | Facets of a request | 100 |
 | Requests that search or index at the same time | 2. Another one waits for up to 10 seconds and then gets `503` |
-| Work of a request | 10 seconds, about 600 million bytes read or compared, and a result of 48 MiB. Over it, the request gets `400` with the code `RequestTooExpensive` |
+| Work of a request | 10 seconds, about 600 million bytes read or compared, 48 MiB of results in memory, and an answer of 4 MiB. Over it, the request gets `400` with the code `RequestTooExpensive` |
 
 A search reads all documents of its index. It does so outside of the transaction, so that other requests to the simulator do not wait for it.
 

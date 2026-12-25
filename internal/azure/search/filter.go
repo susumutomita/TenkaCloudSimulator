@@ -9,8 +9,9 @@ import (
 	"unicode/utf8"
 )
 
-// The bounds of an OData expression. Azure documents about 100 levels and 3000
-// clauses; the depth here counts parentheses, functions and lambdas.
+// The bounds of an OData expression. Azure documents fewer than 100 levels of
+// parentheses, and about 2000 comparisons or 800 in one chain. The depth here
+// counts parentheses, functions and lambdas.
 const (
 	maxDepth   = 100
 	maxClauses = 3000
@@ -242,6 +243,9 @@ func (v *rangeVariable) means() (all bool) { return v.all != (v.nots%2 == 1) }
 var operators = []string{"eq", "ne", "gt", "ge", "lt", "le"}
 
 func (p *expression) comparison() (*operand, error) {
+	if p.clauses++; p.clauses > maxClauses {
+		return nil, bad("Invalid expression: The filter expression has too many clauses.")
+	}
 	left, err := p.unary()
 	if err != nil {
 		return nil, err
@@ -388,9 +392,6 @@ func truth(b bool) int {
 // unary parses "not a" or a single operand.
 func (p *expression) unary() (*operand, error) {
 	p.b.work(8)
-	if p.clauses++; p.clauses > maxClauses {
-		return nil, bad("Invalid expression: The filter expression has too many clauses.")
-	}
 	if p.depth++; p.depth > maxDepth {
 		return nil, bad("Invalid expression: Recursion depth exceeded allowed limit.")
 	}

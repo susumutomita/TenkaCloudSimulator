@@ -521,6 +521,8 @@ Azure Table Storage は、Blob・Queue と同じ固定のストレージアカ�
 
 Azure Key Vault は、ARM のカタログにある vault の秘密と鍵を、版ごとの行に保存する。秘密の値と秘密鍵は、Secrets Manager・KMS と同じように、チームの SQLite のファイルに暗号化せずに置く。シミュレーターはこのファイルを `0600` で作る。値は一覧、エラー文、ログに出さない。鍵の生成と計算は、SQLite の接続を返してから行う。削除した秘密と鍵は保持期間のあいだ残るが、vault を消すと、消去保護があっても中身はすぐに消える。`publicNetworkAccess` が `Disabled` か、既定のネットワーク規則が `Deny` の vault は 403 で断る。アクセスポリシーと RBAC は評価しない。[操作と制限](../azure-key-vault.md)。
 
+Azure AI Search は、ARM のカタログにある検索サービスの索引、文書、同義語の一覧を保存する。文書は暗号化しない。索引を別に作らず、検索のたびに索引の文書を全部読んで、語に分け、BM25 で点を付ける。この計算は SQLite の接続を返してから行い、同時に2件までにする。1つの要求には、読む量と比べる量、メモリに残す量、時間、応答の長さの上限があり、クライアントが切れたら止める。文書の書き込みは、語に分けた後で索引の版を確かめ、変わっていたらやり直す。言語別の分割器、ベクター、セマンティック検索は無く、似た動きに置き換えずに断る。`api-key` は検査しないので、付いた要求を 403 で断る。[操作と制限](../azure-ai-search.md)。
+
 CLI token authorityはoperatorと15分participantを区別し、participant identity header上書きを拒否する。主催ホストはチームごとに別プロセス/DB/tokenを管理し、ログイン済み利用者とチームを認可する。単一プロセス内のidentity選択でチーム分離しない。library compositionのserver.Newは認証を自動追加しない。
 
 SQLiteは既存のncruces SQLite/Wasm engineをGo process内で実行する。外部SQLite実行ファイルやWasm runtimeサービスは不要。有限quotaと接続数制限を維持し、実AWSの整合性/リージョン/アカウント/クォータ全体を再現しない。

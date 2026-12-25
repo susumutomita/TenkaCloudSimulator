@@ -114,8 +114,8 @@ type found struct {
 // the next page, or nil.
 type result struct {
 	count  int
-	facets []byte
-	items  []byte
+	facets json.RawMessage
+	items  json.RawMessage // a list
 	more   *searchRequest
 }
 
@@ -196,15 +196,10 @@ func (q *query) run(b *budget, r *searchRequest, documents []string) (*result, e
 		if test != nil && !test(e) {
 			continue
 		}
-		m := found{at: i, score: e.score}
-		for _, key := range keys {
-			m.keys = append(m.keys, key.value(e))
-		}
 		for _, f := range facets {
 			f.add(b, q.x, e.document)
 		}
-		b.keep(64 + 32*len(keys))
-		matches = append(matches, m)
+		matches = append(matches, e.found(i, keys))
 	}
 	sortFound(b, matches, keys)
 
@@ -229,7 +224,7 @@ func (q *query) run(b *budget, r *searchRequest, documents []string) (*result, e
 			out.more = &next
 		}
 	}
-	items := &bytes.Buffer{}
+	items := bytes.NewBufferString("[")
 	for i, m := range rest[:min(top, len(rest))] {
 		if i > 0 {
 			items.WriteByte(',')
@@ -253,7 +248,9 @@ func (q *query) run(b *budget, r *searchRequest, documents []string) (*result, e
 		}
 		writeMembers(b, items, q.x.root, document, shown, true, false)
 		items.WriteByte('}')
+		b.answer(items.Len())
 	}
+	items.WriteByte(']')
 	out.items = items.Bytes()
 	if len(facets) > 0 {
 		all := map[string][]map[string]any{}
@@ -263,6 +260,18 @@ func (q *query) run(b *budget, r *searchRequest, documents []string) (*result, e
 		out.facets, err = json.Marshal(all)
 	}
 	return out, err
+}
+
+// found makes an entry for the document at a place, with what it is sorted by.
+func (e *env) found(at int, keys []sortKey) found {
+	m := found{at: at, score: e.score}
+	e.b.keep(64)
+	for _, key := range keys {
+		v := key.value(e)
+		e.b.value(v)
+		m.keys = append(m.keys, v)
+	}
+	return m
 }
 
 // sortFound puts the best document first: by the keys, then by the score, then
@@ -350,6 +359,7 @@ func (q *query) markers(b *budget, main *node, r *searchRequest) ([]*marker, err
 			b.work(len(l.fields))
 			for _, fl := range l.fields {
 				if fl.field == k.field {
+					b.keep(16)
 					k.leaves = append(k.leaves, fl)
 				}
 			}
@@ -666,7 +676,7 @@ func (f *facet) add(b *budget, x *index, document map[string]any) {
 	walk(x.root, document, f.field.path)
 	for v := range seen {
 		if f.counts[v]++; f.counts[v] == 1 {
-			b.keep(64)
+			b.value(v)
 		}
 	}
 }
@@ -708,9 +718,7 @@ func (f *facet) buckets(b *budget) []map[string]any {
 		values = values[:min(f.most, len(values))]
 	}
 	for _, v := range values {
-		if s, ok := v.(string); ok {
-			b.keep(len(s))
-		}
+		b.value(v)
 		b.keep(400)
 		out = append(out, map[string]any{"count": f.counts[v], "value": plain(v)})
 	}

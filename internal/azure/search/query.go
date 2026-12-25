@@ -95,6 +95,7 @@ func (q *query) newLeaf(b *budget, text string, fields []*field, phrase bool, sl
 		for _, words := range others {
 			most = max(most, len(words))
 			b.keep(128 * len(words))
+			b.slots(words)
 			// A synonym of several words is a phrase.
 			fl.alternatives = append(fl.alternatives, &terms{slots: words, phrase: phrase || &words[0] != &first[0], slop: slop, all: all})
 		}
@@ -114,7 +115,8 @@ func (q *query) addLeaf(l *leaf, terms int) (*node, error) {
 	return &node{leaf: l, boost: 1}, nil
 }
 
-func (q *query) newPattern(fields []*field, pattern func(*budget, string) bool) (*node, error) {
+func (q *query) newPattern(b *budget, fields []*field, pattern func(*budget, string) bool) (*node, error) {
+	b.keep(64 * len(fields))
 	l := &leaf{id: len(q.leaves), pattern: pattern}
 	for _, f := range fields {
 		l.fields = append(l.fields, &fieldLeaf{leaf: l, field: f, weight: 1})
@@ -368,9 +370,9 @@ func (s *syntax) wildcard(fields []*field, text string, special func(at int) boo
 	}
 	if first == len(text)-1 && text[first] == '*' {
 		text = text[:first]
-		return s.newPattern(fields, func(b *budget, term string) bool { b.work(len(text)); return strings.HasPrefix(term, text) })
+		return s.newPattern(s.b, fields, func(b *budget, term string) bool { b.work(len(text)); return strings.HasPrefix(term, text) })
 	}
-	return s.newPattern(fields, func(b *budget, term string) bool { return like(b, []rune(term), pattern) })
+	return s.newPattern(s.b, fields, func(b *budget, term string) bool { return like(b, []rune(term), pattern) })
 }
 
 func like(b *budget, term, pattern []rune) bool {
@@ -631,7 +633,7 @@ func (s *syntax) term(fields []*field) (*node, error) {
 	}
 	// As in Azure, lower case is all that is done to a fuzzy term. The other
 	// patterns are compared as they are.
-	return s.newPattern(fields, fuzzy(strings.ToLower(text), distance, false))
+	return s.newPattern(s.b, fields, fuzzy(strings.ToLower(text), distance, false))
 }
 
 // tilde reads "~" and a number, which is -1 if it is not there.
@@ -672,7 +674,7 @@ func (s *syntax) regular(fields []*field, pattern string) (*node, error) {
 	if err != nil {
 		return nil, s.wrong("the regular expression cannot be read.")
 	}
-	return s.newPattern(fields, func(b *budget, term string) bool {
+	return s.newPattern(s.b, fields, func(b *budget, term string) bool {
 		b.work((len(term) + 1) * size)
 		return r.MatchString(term)
 	})

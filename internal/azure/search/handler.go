@@ -116,6 +116,7 @@ type request struct {
 	*Handler
 	*operation
 	ctx                       context.Context
+	http                      *http.Request
 	service, index, name, key string
 	query                     url.Values
 	header                    http.Header
@@ -210,10 +211,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		header.Set("Content-Type", "application/json; charset=utf-8")
 	}
 	w.WriteHeader(out.status)
-	if out.text != "" {
-		_, _ = w.Write([]byte(out.text))
+	if ready, ok := out.body.(json.RawMessage); ok {
+		_, _ = w.Write(ready)
 	} else if out.body != nil {
 		_ = json.NewEncoder(w).Encode(out.body)
+	} else if out.text != "" {
+		_, _ = w.Write([]byte(out.text))
 	}
 }
 
@@ -237,12 +240,15 @@ func (h *Handler) serve(r *http.Request) (*response, error) {
 	if err != nil {
 		return nil, err
 	}
-	q.Handler, q.ctx, q.header = h, r.Context(), r.Header
-	if q.body, err = dataplane.Body(r, q.limit); err != nil {
-		return nil, err
-	}
+	q.Handler, q.ctx, q.header, q.http = h, r.Context(), r.Header, r
 	if q.limit > 0 && !strings.Contains(r.Header.Get("Content-Type"), "json") {
 		return nil, &failure{415, "UnsupportedMediaType", "The request body must be JSON."}
+	}
+	// A batch waits for its turn first, so that few of its size are in memory.
+	if q.limit != maxBatchBytes {
+		if q.body, err = dataplane.Body(r, q.limit); err != nil {
+			return nil, err
+		}
 	}
 	return q.run(q)
 }
@@ -367,20 +373,30 @@ func (q *request) in(run func(*session) error) error {
 	return tx.Commit()
 }
 
-// work waits for its turn and runs work with a budget.
-func work[T any](q *request, run func(*budget) (T, error)) (out T, err error) {
+// work waits for its turn and runs work with a budget. The answer is written
+// before the turn ends: all that stays after it is a text of a bounded length.
+func (q *request) work(run func(*budget) (*response, error)) (*response, error) {
 	wait := time.NewTimer(maxWait)
 	defer wait.Stop()
 	select {
 	case q.working <- struct{}{}:
 		defer func() { <-q.working }()
 	case <-wait.C:
-		return out, &failure{503, "ServiceUnavailable", "The simulator works on other requests. Try again later."}
+		return nil, &failure{503, "ServiceUnavailable", "The simulator works on other requests. Try again later."}
 	case <-q.ctx.Done():
-		return out, q.ctx.Err()
+		return nil, q.ctx.Err()
 	}
 	b := newBudget(q.ctx)
-	return within(func() (T, error) { return run(b) })
+	return within(func() (*response, error) {
+		out, err := run(b)
+		if err != nil {
+			return nil, err
+		}
+		text, err := json.Marshal(out.body)
+		b.answer(len(text))
+		out.body = json.RawMessage(text)
+		return out, err
+	})
 }
 
 // context is the member @odata.context of an answer, unless the client does
@@ -754,7 +770,7 @@ func (q *request) analyze() (*response, error) {
 	if a == nil {
 		return nil, bad("The simulator does not have the analyzer or normalizer. Analyzers: %s. Normalizers: %s.", known(parts.analyzers), known(parts.normalizers))
 	}
-	return work(q, func(b *budget) (*response, error) {
+	return q.work(func(b *budget) (*response, error) {
 		// The offsets are in UTF-16 units, as those of Azure.
 		units, sum := make([]int, len(r.Text)+1), 0
 		for i, c := range r.Text {
@@ -763,7 +779,7 @@ func (q *request) analyze() (*response, error) {
 		units[len(r.Text)] = sum
 		out := []any{}
 		for _, t := range a.tokens(b, r.Text) {
-			b.keep(256 + len(t.text))
+			b.keep(512 + len(t.text))
 			out = append(out, map[string]any{"token": t.text, "startOffset": units[t.start], "endOffset": units[t.end], "position": t.position})
 		}
 		return &response{status: 200, body: q.answer("$metadata#Microsoft.Azure.Search.V2026_10_01.AnalyzeResult", map[string]any{"tokens": out})}, nil
@@ -786,7 +802,7 @@ func (q *request) document() (*response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return work(q, func(b *budget) (*response, error) {
+	return q.work(func(b *budget) (*response, error) {
 		out := &bytes.Buffer{}
 		out.WriteByte('{')
 		c := q.context("indexes('" + x.Name + "')/$metadata#docs(*)/$entity")
@@ -808,8 +824,13 @@ func (q *request) document() (*response, error) {
 // work between them. If the index changed in the meantime, the work is done
 // again.
 func (q *request) upload() (*response, error) {
-	return work(q, func(b *budget) (*response, error) {
+	return q.work(func(b *budget) (_ *response, err error) {
+		if q.body, err = dataplane.Body(q.http, q.limit); err != nil {
+			return nil, err
+		}
+		b.until = time.Now().Add(maxTime) // the time of the client does not count
 		for range 3 {
+			b.made = maxMade // nothing is left of the attempt before
 			if out, err := q.attempt(b); !errors.Is(err, errChanged) {
 				return out, err
 			}
@@ -923,7 +944,7 @@ func (x *index) apply(b *budget, a *action, e *entry, u *usage) (int, error) {
 // querying reads the index, its synonym maps and its documents, and runs a
 // query on them.
 func (q *request) querying(run func(*budget, *query, []string) (*response, error)) (*response, error) {
-	return work(q, func(b *budget) (*response, error) {
+	return q.work(func(b *budget) (*response, error) {
 		var maps []object
 		var documents []string
 		x, err := q.load(func(s *session, o *object) (err error) {
@@ -968,7 +989,7 @@ func (q *request) search() (*response, error) {
 		if err != nil {
 			return nil, err
 		}
-		body := q.answer("indexes('"+all.x.Name+"')/$metadata#docs(*)", map[string]any{"value": json.RawMessage("[" + string(found.items) + "]")})
+		body := q.answer("indexes('"+all.x.Name+"')/$metadata#docs(*)", map[string]any{"value": found.items})
 		if r.Count != nil && *r.Count {
 			body["@odata.count"] = found.count
 		}
@@ -976,7 +997,7 @@ func (q *request) search() (*response, error) {
 			body["@search.coverage"] = 100.0
 		}
 		if found.facets != nil {
-			body["@search.facets"] = json.RawMessage(found.facets)
+			body["@search.facets"] = found.facets
 		}
 		if found.more != nil {
 			// As in Azure, the link needs the same method as this request, and the
@@ -1059,7 +1080,7 @@ func (q *request) suggest() (*response, error) {
 	}
 	return q.querying(func(b *budget, all *query, documents []string) (*response, error) {
 		items, err := all.suggest(b, r, documents)
-		return q.covered(r, "indexes('"+all.x.Name+"')/$metadata#docs(*)", json.RawMessage("["+string(items)+"]")), err
+		return q.covered(r, "indexes('"+all.x.Name+"')/$metadata#docs(*)", items), err
 	})
 }
 

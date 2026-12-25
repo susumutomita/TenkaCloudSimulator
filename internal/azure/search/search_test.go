@@ -136,7 +136,7 @@ func TestDocuments(t *testing.T) {
  {"@search.action":"merge","id":"1","rating":1,"tags":["new"],"address":{"city":"Kyoto"}},
  {"@search.action":"merge","id":"9","rating":1},
  {"@search.action":"mergeOrUpload","id":"6","name":"Six"},
- {"@search.action":"delete","id":"2"},
+ {"id":"2","none":[{"x":1}],"rooms":"x","@search.action":"delete"},
  {"@search.action":"delete","id":"none"}]}`, 207,
 		`"key":"1","status":true,"statusCode":200`, `"errorMessage":"Document not found.","key":"9","status":false,"statusCode":404`, `"statusCode":201`, `"key":"2","status":true,"statusCode":200`, `"key":"none","status":true`)
 	h.Restart()
@@ -160,6 +160,9 @@ func TestDocuments(t *testing.T) {
 		datatest.Check(t, what, h.Call(batch, body), 400)
 	}
 	h.Want(batch, `{"value":[{"id":"7","name":"`+strings.Repeat("x", maxTerm+1)+`"},{"id":"8"}]}`, 207, `"key":"7","status":false,"statusCode":400`, `"key":"8","status":true,"statusCode":201`)
+	h.Want("POST /svc-1/indexes"+api, definitionOf("grams", `{"name":"id","type":"Edm.String","key":true},{"name":"text","type":"Edm.String","analyzer":"all"}`,
+		`,"analyzers":[{"@odata.type":"#Microsoft.Azure.Search.CustomAnalyzer","name":"all","tokenizer":"all"}],"tokenizers":[{"@odata.type":"#Microsoft.Azure.Search.NGramTokenizer","name":"all","minGram":1,"maxGram":300}]`), 201)
+	h.Want("POST /svc-1/indexes('grams')/docs/search.index"+api, `{"value":[{"id":"1","text":"`+strings.Repeat("a", 5000)+`"},{"id":"2","text":"a"}]}`, 207, `"key":"1","status":false,"statusCode":400`, `"key":"2","status":true,"statusCode":201`)
 }
 
 func TestSearch(t *testing.T) {
@@ -335,13 +338,21 @@ func TestSynonyms(t *testing.T) {
 func TestLimits(t *testing.T) {
 	h := newHotels(t)
 	const post = "POST " + hotels + "/docs/search.post.search" + api
-	steps, made, wait := maxSteps, maxMade, maxWait
-	defer func() { maxSteps, maxMade, maxWait = steps, made, wait }()
+	h.Want("POST "+hotels+"/docs/search.index"+api, `{"value":[{"id":"long","name":"`+strings.Repeat("x", 3000)+`"}]}`, 200)
+	steps, made, wait, response := maxSteps, maxMade, maxWait, maxResponse
+	defer func() { maxSteps, maxMade, maxWait, maxResponse = steps, made, wait, response }()
 	maxSteps = 20000
 	h.Want(post, `{"search":"/.*o.*o.*l.*/","queryType":"full"}`, 400, "RequestTooExpensive")
 	maxSteps, maxMade = steps, 1500
 	h.Want(post, `{"highlight":"description","search":"pool"}`, 400, "RequestTooExpensive")
-	maxMade = made
+	h.Want(post, `{"search":"none* none* none*"}`, 400, "RequestTooExpensive") // a part for each field
+	maxMade = 3000
+	h.Want(post, `{"select":"id"}`, 200)
+	h.Want(post, `{"select":"id","orderby":"name"}`, 400, "RequestTooExpensive")
+	maxMade, maxResponse = made, 3000
+	h.Want(post, `{"select":"id"}`, 200)
+	h.Want(post, `{"select":"name"}`, 400, "RequestTooExpensive")
+	maxResponse = response
 
 	b := newBudget(context.Background())
 	if _, err := within(func() ([]token, error) { return grams(1, 300)(b, []token{{text: strings.Repeat("a", 5000)}}), nil }); err == nil {
@@ -356,7 +367,7 @@ func TestLimits(t *testing.T) {
 	maxWait = time.Millisecond
 	handler := &Handler{working: make(chan struct{}, 1)}
 	handler.working <- struct{}{}
-	if _, err := work(&request{Handler: handler, ctx: context.Background()}, func(*budget) (int, error) { return 0, nil }); failureOf(err).status != 503 {
+	if _, err := (&request{Handler: handler, ctx: context.Background()}).work(func(*budget) (*response, error) { return nil, nil }); failureOf(err).status != 503 {
 		t.Errorf("a third request does not wait: %v", err)
 	}
 }

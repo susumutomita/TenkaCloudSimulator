@@ -141,7 +141,6 @@ func (q *query) expand(b *budget, f *field, text []slot) (others [][]slot, repla
 		for _, w := range words {
 			if key := key(b, w); !seen[key] {
 				seen[key] = true
-				b.keep(64 * len(w))
 				others = append(others, slices.Clone(w))
 			}
 		}
@@ -153,7 +152,7 @@ func analyzed(b *budget, f *field, texts []string) [][]slot {
 	var out [][]slot
 	for _, text := range texts {
 		if s := slots(f.search.tokens(b, text)); len(s) > 0 {
-			b.keep(64*len(s) + len(text))
+			b.slots(s)
 			out = append(out, s)
 		}
 	}

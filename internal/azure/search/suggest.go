@@ -102,8 +102,8 @@ func (t *typed) each(b *budget, x *index, documents []string, visit func(at int,
 }
 
 // suggest returns the documents with a source field that has all the words, as
-// the items of a JSON list.
-func (q *query) suggest(b *budget, r *suggestRequest, documents []string) ([]byte, error) {
+// a list.
+func (q *query) suggest(b *budget, r *suggestRequest, documents []string) (json.RawMessage, error) {
 	t, err := q.typed(b, r)
 	if err != nil {
 		return nil, err
@@ -132,16 +132,12 @@ func (q *query) suggest(b *budget, r *suggestRequest, documents []string) ([]byt
 		if !ok {
 			return
 		}
-		m := found{at: at, score: 1}
+		b.value(text)
 		e.score = 1
-		for _, key := range keys {
-			m.keys = append(m.keys, key.value(e))
-		}
-		b.keep(128 + 32*len(keys) + len(text))
-		matches, texts[at] = append(matches, m), text
+		matches, texts[at] = append(matches, e.found(at, keys)), text
 	})
 	sortFound(b, matches, keys)
-	out := &bytes.Buffer{}
+	out := bytes.NewBufferString("[")
 	for i, m := range matches[:min(*r.Top, len(matches))] {
 		if i > 0 {
 			out.WriteByte(',')
@@ -152,7 +148,9 @@ func (q *query) suggest(b *budget, r *suggestRequest, documents []string) ([]byt
 		out.Write(text)
 		writeMembers(b, out, q.x.root, q.x.decode(b, documents[m.at]), shown, true, false)
 		out.WriteByte('}')
+		b.answer(out.Len())
 	}
+	out.WriteByte(']')
 	return out.Bytes(), nil
 }
 

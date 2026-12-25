@@ -10,6 +10,9 @@ var (
 	maxSteps int64 = 600 << 20
 	maxMade  int64 = 48 << 20
 	maxTime        = 10 * time.Second
+	// maxResponse is for the answer, which stays in memory for as long as its
+	// client reads it.
+	maxResponse = 4 << 20
 )
 
 // budget is what the work of one request may still use. A step is about one
@@ -49,14 +52,39 @@ func (b *budget) work(steps int) {
 // text has characters.
 func (b *budget) terms(count int) {
 	if b.work(8); count > maxDocTokens {
-		panic(spent{bad("The analyzer of a field makes more than %d terms of one text.", maxDocTokens)})
+		panic(spent{errTerms})
 	}
 }
+
+var errTerms = bad("The analyzer of a field makes more than %d terms of one text.", maxDocTokens)
 
 func (b *budget) keep(bytes int) {
 	b.work(bytes)
 	if b.made -= int64(bytes); b.made < 0 {
 		panic(spent{&failure{400, "RequestTooExpensive", "The request makes a larger result than the simulator keeps. Ask for fewer results, fields, facets or highlights."}})
+	}
+}
+
+// value counts a value of a document that stays.
+func (b *budget) value(v any) {
+	text, _ := v.(string)
+	b.keep(64 + len(text))
+}
+
+// slots counts the terms of a text that stay.
+func (b *budget) slots(words []slot) {
+	for _, s := range words {
+		b.keep(64)
+		for _, term := range s.terms {
+			b.keep(64 + len(term))
+		}
+	}
+}
+
+// answer refuses an answer that is too long.
+func (b *budget) answer(bytes int) {
+	if bytes > maxResponse {
+		panic(spent{&failure{400, "RequestTooExpensive", "The answer is longer than 4 MiB. Ask for fewer results, fields, facets or highlights."}})
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"time"
 	"unicode/utf8"
@@ -239,7 +240,7 @@ func (x *index) batch(b *budget, data []byte) ([]*action, error) {
 			if len(out) == maxBatch {
 				return bad("An indexing request has at most %d documents.", maxBatch)
 			}
-			a, err := x.action(r)
+			a, err := x.action(b, r)
 			if err != nil {
 				return bad("actions[%d]: %s", len(out), failureOf(err).message)
 			}
@@ -258,24 +259,28 @@ func (x *index) batch(b *budget, data []byte) ([]*action, error) {
 	return out, nil
 }
 
-func (x *index) action(r *reader) (*action, error) {
-	a := &action{kind: "upload", document: map[string]any{}}
+func (x *index) action(b *budget, r *reader) (*action, error) {
+	var text json.RawMessage
+	if r.d.Decode(&text) != nil {
+		return nil, errJSON
+	}
+	// The action can be the last member, but says how to read the others.
+	kind, err := newReader(b, text, nil).kind()
+	if err != nil {
+		return nil, err
+	}
+	a := &action{kind: kind, document: map[string]any{}}
+	r = newReader(b, text, r.count)
 	if err := r.delimiter('{'); err != nil {
 		return nil, err
 	}
-	err := r.members(func(name string) (err error) {
-		if name == "@search.action" {
-			t, err := r.token()
-			if err != nil {
-				return err
-			}
-			switch a.kind, _ = t.(string); a.kind {
-			case "upload", "merge", "mergeOrUpload", "delete":
-				return nil
-			}
-			return bad("@search.action must be upload, merge, mergeOrUpload or delete.")
-		}
+	err = r.members(func(name string) (err error) {
 		f := x.root.inner[name]
+		// As in Azure, a deletion ignores all members besides the key.
+		if name == "@search.action" || kind == "delete" && f != x.key {
+			r.count(64)
+			return r.skip()
+		}
 		if f == nil {
 			return bad("The index has no field %.128q.", name)
 		}
@@ -290,6 +295,38 @@ func (x *index) action(r *reader) (*action, error) {
 		return nil, bad("A document needs its key: 1 to %d letters, digits, dashes, underscores and equal signs, and no underscore at the start.", maxKey)
 	}
 	return a, nil
+}
+
+func (r *reader) skip() error {
+	var text json.RawMessage
+	if r.d.Decode(&text) != nil {
+		return errJSON
+	}
+	return nil
+}
+
+// kind reads what an action is, and nothing else of it.
+func (r *reader) kind() (string, error) {
+	kind := "upload"
+	if err := r.delimiter('{'); err != nil {
+		return "", err
+	}
+	for r.d.More() {
+		name, err := r.token()
+		if err == nil && name != "@search.action" {
+			err = r.skip()
+		} else if err == nil {
+			var t json.Token
+			t, err = r.token()
+			if kind, _ = t.(string); err == nil && !slices.Contains([]string{"upload", "merge", "mergeOrUpload", "delete"}, kind) {
+				err = bad("@search.action must be upload, merge, mergeOrUpload or delete.")
+			}
+		}
+		if err != nil {
+			return "", err
+		}
+	}
+	return kind, nil
 }
 
 // decode reads a stored document.
@@ -327,6 +364,15 @@ func merge(f *field, old, change map[string]any) map[string]any {
 // weigh returns the stored form of a document, the bytes and the terms that
 // are counted for it, or why it cannot be stored.
 func (x *index) weigh(b *budget, document map[string]any) (body string, size, terms int, err error) {
+	// A document that makes too many terms is no reason to stop the whole batch.
+	defer func() {
+		if r := recover(); r == any(spent{errTerms}) {
+			err = errTerms
+		} else if r != nil {
+			panic(r)
+		}
+	}()
+	tooLarge := bad("A document has at most %d bytes, with %d bytes for each value.", maxDocument, valueBytes)
 	values, objects := 0, 0
 	var visit func(f *field, v any) error
 	visit = func(f *field, v any) error {
@@ -353,6 +399,10 @@ func (x *index) weigh(b *budget, document map[string]any) (body string, size, te
 				}
 			}
 		case string:
+			// The terms of a text take many times its memory.
+			if len(v) > maxDocument {
+				return tooLarge
+			}
 			long := len(v) > maxTerm && (*f.Filterable || *f.Sortable || *f.Facetable)
 			if *f.Searchable && !long {
 				tokens := f.index.tokens(b, v)
@@ -376,7 +426,7 @@ func (x *index) weigh(b *budget, document map[string]any) (body string, size, te
 	out := &bytes.Buffer{}
 	write(b, out, x.root, document, nil, false)
 	if size = out.Len() + documentBytes + values*valueBytes; size > maxDocument {
-		return "", 0, 0, bad("A document has at most %d bytes, with %d bytes for each value.", maxDocument, valueBytes)
+		return "", 0, 0, tooLarge
 	}
 	return out.String(), size, terms, nil
 }
