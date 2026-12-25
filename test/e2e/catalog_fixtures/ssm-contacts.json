@@ -1,0 +1,61 @@
+{
+ "client": "ssm-contacts",
+ "own_team": true,
+ "denied_status": 400,
+ "steps": [
+  {"op": "create_contact", "args": {"Alias": "oncall", "Type": "PERSONAL", "Plan": {"Stages": []}}, "error": "ValidationException", "status": 400},
+  {"op": "create_replication_set", "args": {"regions": {"us-east-1": {}}}, "client": "ssm-incidents", "save": {"set": "arn"}},
+  {"op": "create_contact", "args": {"Alias": "oncall", "DisplayName": "On call", "Type": "PERSONAL", "Plan": {"Stages": []}, "Tags": [{"Key": "team", "Value": "a"}]}, "save": {"contact": "ContactArn"}, "expect": {"ContactArn": "arn:aws:ssm-contacts:us-east-1:000000000000:contact/oncall"}},
+  {"op": "create_contact_channel", "args": {"ContactId": "${contact}", "Name": "mail", "Type": "EMAIL", "DeliveryAddress": {"SimpleAddress": "oncall@example.test"}}, "save": {"mail": "ContactChannelArn"}},
+  {"control": "/_simulator/v1/incident-manager/sink/us-east-1/messages", "method": "GET", "expect": {"messages#count": 1, "messages[0].kind": "ACTIVATION_CODE", "messages[0].sent": false}},
+  {"op": "send_activation_code", "args": {"ContactChannelId": "${mail}"}},
+  {"control": "/_simulator/v1/incident-manager/sink/us-east-1/messages", "method": "GET", "save": {"code": "messages[0].code"}},
+  {"op": "activate_contact_channel", "args": {"ContactChannelId": "${mail}", "ActivationCode": "0000000"}, "error": "ValidationException", "status": 400},
+  {"op": "activate_contact_channel", "args": {"ContactChannelId": "${mail}", "ActivationCode": "${code}"}},
+  {"op": "create_contact_channel", "args": {"ContactId": "${contact}", "Name": "phone", "Type": "VOICE", "DeliveryAddress": {"SimpleAddress": "+819012345678"}, "DeferActivation": true}, "save": {"phone": "ContactChannelArn"}},
+  {"op": "update_contact_channel", "args": {"ContactChannelId": "${phone}", "Name": "desk phone"}},
+  {"op": "get_contact_channel", "args": {"ContactChannelId": "${phone}"}, "expect": {"Name": "desk phone", "ActivationStatus": "NOT_ACTIVATED", "ContactArn": "${contact}"}},
+  {"op": "list_contact_channels", "args": {"ContactId": "${contact}"}, "expect": {"ContactChannels#count": 2}},
+  {"op": "update_contact", "args": {"ContactId": "${contact}", "Plan": {"Stages": [{"DurationInMinutes": 5, "Targets": [{"ChannelTargetInfo": {"ContactChannelId": "${mail}"}}]}]}}},
+  {"op": "get_contact", "args": {"ContactId": "${contact}"}, "expect": {"Plan.Stages[0].DurationInMinutes": 5, "DisplayName": "On call"}},
+  {"op": "create_contact", "args": {"Alias": "escalation", "Type": "ESCALATION", "Plan": {"Stages": [{"DurationInMinutes": 5, "Targets": [{"ContactTargetInfo": {"ContactId": "${contact}", "IsEssential": true}}]}]}}, "save": {"escalation": "ContactArn"}},
+  {"op": "list_contacts", "args": {"Type": "ESCALATION"}, "expect": {"Contacts#count": 1, "Contacts[0].Alias": "escalation"}},
+  {"op": "list_contacts", "args": {"AliasPrefix": "on"}, "expect": {"Contacts#count": 1}},
+  {"op": "tag_resource", "args": {"ResourceARN": "${contact}", "Tags": [{"Key": "k", "Value": "v"}]}},
+  {"op": "untag_resource", "args": {"ResourceARN": "${contact}", "TagKeys": ["team"]}},
+  {"op": "list_tags_for_resource", "args": {"ResourceARN": "${contact}"}, "expect": {"Tags": [{"Key": "k", "Value": "v"}]}},
+  {"op": "start_engagement", "args": {"ContactId": "${escalation}", "Sender": "fixture", "Subject": "Checkout", "Content": "Checkout is down"}, "save": {"engagement": "EngagementArn"}},
+  {"op": "describe_engagement", "args": {"EngagementId": "${engagement}"}, "expect": {"ContactArn": "${escalation}", "Subject": "Checkout"}},
+  {"op": "list_engagements", "args": {}, "expect": {"Engagements#count": 1}},
+  {"op": "list_pages_by_engagement", "args": {"EngagementId": "${engagement}"}, "save": {"page": "Pages[0].PageArn"}, "expect": {"Pages#count": 1}},
+  {"op": "list_pages_by_contact", "args": {"ContactId": "${contact}"}, "expect": {"Pages#count": 1}},
+  {"op": "list_page_resolutions", "args": {"PageId": "${page}"}, "expect": {"PageResolutions#count": 2, "PageResolutions[0].Type": "ESCALATION"}},
+  {"control": "/_simulator/v1/incident-manager/sink/us-east-1/messages", "method": "GET", "save": {"accept": "messages[0].code"}, "expect": {"messages[0].kind": "PAGE", "messages[0].content": "Checkout is down", "messages[0].sent": false}},
+  {"op": "accept_page", "args": {"PageId": "${page}", "AcceptType": "READ", "AcceptCode": "0000000"}, "error": "ValidationException", "status": 400},
+  {"op": "accept_page", "args": {"PageId": "${page}", "AcceptType": "READ", "AcceptCode": "${accept}", "Note": "on it"}},
+  {"op": "describe_page", "args": {"PageId": "${page}"}, "expect": {"Content": "Checkout is down"}},
+  {"op": "list_page_receipts", "args": {"PageId": "${page}"}, "expect": {"Receipts#count": 1, "Receipts[0].ReceiptType": "READ"}},
+  {"op": "start_engagement", "args": {"ContactId": "${contact}", "Sender": "fixture", "Subject": "Second", "Content": "Second"}, "save": {"second": "EngagementArn"}},
+  {"op": "stop_engagement", "args": {"EngagementId": "${second}", "Reason": "resolved"}},
+  {"op": "deactivate_contact_channel", "args": {"ContactChannelId": "${mail}"}},
+  {"op": "list_rotations", "args": {}, "error": "UnknownOperationException", "status": 501},
+  {"op": "put_contact_policy", "args": {"ContactArn": "${contact}", "Policy": "{}"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "get_contact", "args": {"ContactId": "arn:aws:ssm-contacts:us-east-1:000000000000:contact/missing"}, "error": "ResourceNotFoundException", "status": 400}
+ ],
+ "isolation": [
+  {"op": "list_contacts", "args": {}, "expect": {"Contacts#count": 0}}
+ ],
+ "after_restart": [
+  {"op": "get_contact_channel", "args": {"ContactChannelId": "${mail}"}, "expect": {"ActivationStatus": "NOT_ACTIVATED"}},
+  {"op": "list_engagements", "args": {}, "expect": {"Engagements#count": 2}},
+  {"op": "list_page_receipts", "args": {"PageId": "${page}"}, "expect": {"Receipts#count": 1}}
+ ],
+ "cleanup": [
+  {"op": "delete_contact_channel", "args": {"ContactChannelId": "${phone}"}},
+  {"op": "delete_contact", "args": {"ContactId": "${escalation}"}},
+  {"op": "delete_contact", "args": {"ContactId": "${contact}"}},
+  {"op": "list_contacts", "args": {}, "expect": {"Contacts#count": 0}},
+  {"op": "delete_replication_set", "args": {"arn": "${set}"}, "client": "ssm-incidents"},
+  {"op": "list_engagements", "args": {}, "expect": {"Engagements#count": 0}}
+ ]
+}

@@ -35,16 +35,16 @@ async function main() {
     page.on('pageerror', error => errors.push(String(error)));
     await page.goto(endpoint + '/_simulator/console/#/catalog');
     await page.getByRole('button', {name: /^Catalog service/}).click();
-    await page.getByRole('option', {name: /^AWS Systems Manager Incident Manager/}).click();
+    await page.getByRole('option', {name: /^AWS Systems Manager Incident Manager(?! Contacts)/}).click();
     await page.getByText('Replication set: ACTIVE').waitFor();
     await page.getByRole('heading', {name: /^Incident Manager \(3\)$/}).waitFor();
     await page.getByRole('link', {name: title, exact: true}).click();
     await page.getByText(arn, {exact: true}).waitFor();
-    await page.getByRole('heading', {name: /^Timeline \(2\)$/}).waitFor();
+    await page.getByRole('heading', {name: /^Timeline \(3\)$/}).waitFor();
     await page.getByRole('heading', {name: /^Related items \(1\)$/}).waitFor();
     await page.getByPlaceholder('Note text').fill('Mitigated from the console');
     await page.getByRole('button', {name: 'Add note', exact: true}).click();
-    await page.getByRole('heading', {name: /^Timeline \(3\)$/}).waitFor();
+    await page.getByRole('heading', {name: /^Timeline \(4\)$/}).waitFor();
     await page.getByRole('button', {name: 'Resolve incident', exact: true}).click();
     const resolve = page.getByRole('button', {name: 'Resolve incident', exact: true});
     await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Resolve incident' && b.disabled));
@@ -53,7 +53,7 @@ async function main() {
     if (process.env.SHOTS) await page.screenshot({path: process.env.SHOTS + '/incidents-1440.png', fullPage: true});
 
     await page.setViewportSize({width: 390, height: 844});
-    await page.getByRole('heading', {name: /^Timeline \(3\)$/}).waitFor();
+    await page.getByRole('heading', {name: /^Timeline \(5\)$/}).waitFor();
     assert.ok(await page.locator('html').evaluate(el => el.scrollWidth <= window.innerWidth + 1), 'horizontal page scroll at 390 px');
     if (process.env.SHOTS) await page.screenshot({path: process.env.SHOTS + '/incidents-390.png', fullPage: true});
     const status = page.getByRole('row', {name: new RegExp('^' + escape(title) + ' RESOLVED')}).getByText('RESOLVED', {exact: true});

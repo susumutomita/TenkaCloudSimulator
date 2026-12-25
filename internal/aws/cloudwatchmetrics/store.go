@@ -19,6 +19,31 @@ type Store struct {
 	db       *sql.DB
 	alarmKey []byte
 	now      func() time.Time
+	// startIncident performs the action of an alarm that names a response plan.
+	// before counts the actions that the transaction already performed.
+	startIncident func(ctx context.Context, tx *sql.Tx, alarmARN, planARN string, before int) error
+}
+
+// StartIncidentsWith connects the alarm actions to Incident Manager. The alarms
+// that have one are evaluated only now, so that a change of state while the
+// process was down does not lose its action.
+func (s *Store) StartIncidentsWith(start func(ctx context.Context, tx *sql.Tx, alarmARN, planARN string, before int) error) error {
+	s.startIncident = start
+	return s.EvaluateAlarmActions(context.Background())
+}
+
+// EvaluateAlarmActions evaluates the alarms that start incidents. No timer does
+// so: the list of incidents calls it, and shows what the alarms have started.
+func (s *Store) EvaluateAlarmActions(ctx context.Context) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := s.evaluateAllAlarms(ctx, tx, s.now().UTC(), true); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func NewStore(db *sql.DB) (*Store, error) {
@@ -42,13 +67,14 @@ func NewStore(db *sql.DB) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = evaluateRestartedAlarms(context.Background(), tx, time.Now().UTC()); err != nil {
+	s := &Store{db: db, alarmKey: key, now: time.Now}
+	if err = s.evaluateAllAlarms(context.Background(), tx, time.Now().UTC(), false); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(); err != nil {
 		return nil, err
 	}
-	return &Store{db: db, alarmKey: key, now: time.Now}, nil
+	return s, nil
 }
 
 func (s *Store) put(ctx context.Context, region, namespace string, samples []sample, now time.Time) error {

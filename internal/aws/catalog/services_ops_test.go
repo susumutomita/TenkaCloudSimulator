@@ -304,8 +304,8 @@ func TestIncidentPlansPackagesNotificationsAndGroups(t *testing.T) {
 		t.Fatalf("response plan %v", plan.body)
 	}
 	expect(t, h.rest("ssm-incidents", "POST", "/updateResponsePlan", map[string]any{"arn": planArn, "displayName": "Severity 2", "clientToken": "t"}), 204, "")
-	expect(t, h.rest("ssm-incidents", "POST", "/updateResponsePlan", map[string]any{"arn": planArn, "incidentTemplateTitle": "x"}), 400, "ValidationException")
-	if got := h.rest("ssm-incidents", "GET", "/getResponsePlan?arn="+url.QueryEscape(planArn), nil); got.body["displayName"] != "Severity 2" || got.body["incidentTemplate"].(map[string]any)["title"] != "Outage" {
+	expect(t, h.rest("ssm-incidents", "POST", "/updateResponsePlan", map[string]any{"arn": planArn, "incidentTemplateTitle": "x"}), 204, "")
+	if got := h.rest("ssm-incidents", "GET", "/getResponsePlan?arn="+url.QueryEscape(planArn), nil); got.body["displayName"] != "Severity 2" || got.body["incidentTemplate"].(map[string]any)["title"] != "x" || got.body["incidentTemplate"].(map[string]any)["impact"] == nil {
 		t.Fatalf("response plan %v", got.body)
 	}
 	expect(t, h.rest("ssm-incidents", "POST", "/startIncident", map[string]any{"responsePlanArn": planArn}), 404, "ResourceNotFoundException")

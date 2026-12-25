@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -251,6 +252,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.BudgetActionTargets = aws.LocalBudgetActionTargets
 	catalogConfig.EventQueueSend = aws.LocalEventQueueSend
 	catalogConfig.SocialEventPublish = aws.LocalSocialEventPublish
+	catalogConfig.IncidentPublish = aws.LocalIncidentPublish(options.AWSRoutes)
+	catalogConfig.EvaluateAlarms = metrics.EvaluateAlarmActions
 	catalogConfig.SMSEvents = aws.LocalSMSEvents(options.AWSRoutes, cloudWatchLogs)
 	catalogConfig.ContainerLog = aws.LocalContainerLog(options.AWSRoutes, cloudWatchLogs)
 	catalogConfig.FirewallLog = aws.LocalFirewallLog(options.AWSRoutes, cloudWatchLogs)
@@ -348,6 +351,13 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		}
 		catalogConfig.RecordCodeCommitRef = notifications.RecordRef
 		catalogEngine, err = catalog.New(store.Database(), catalogConfig, catalog.Services())
+		if err == nil {
+			// An alarm that cannot be evaluated must not keep the simulator from
+			// starting. The next request that evaluates it answers the error.
+			if failure := metrics.StartIncidentsWith(catalogEngine.StartAlarmIncident); failure != nil {
+				slog.Error("CloudWatch alarms were not evaluated at the start", "error", failure)
+			}
+		}
 		if err != nil {
 			_ = lambdas.Close()
 			_ = store.Close()
@@ -456,6 +466,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	mux.Handle("/_simulator/v1/ses/sink/", sesSinkInspection(catalogEngine))
 	mux.Handle(chatbotSinkPrefix, chatbotSinkInspection(catalogEngine))
 	mux.Handle(smsSinkPrefix, smsSinkInspection(catalogEngine))
+	mux.Handle(incidentSinkPrefix, incidentSinkInspection(catalogEngine))
 	mux.Handle(pushSinkPrefix, pushSinkInspection(catalogEngine))
 	mux.Handle(socialSinkPrefix, socialSinkInspection(catalogEngine))
 	mux.Handle("/_simulator/v1/events/", eventDeliveryInspection(catalogEngine))
@@ -582,7 +593,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 			return
 		}
 		ecrSettingsRequest := ecrSettings != nil && r.URL.Path == ecrTagMutabilityPath
-		if strings.HasPrefix(r.URL.Path, "/_simulator/v1/") && !ecrSettingsRequest && r.URL.Path != "/_simulator/v1/capabilities" && r.URL.Path != catalogDescriptorsPath && r.URL.Path != gcpCatalogDescriptorsPath && r.URL.Path != azureCatalogDescriptorsPath && r.URL.Path != budgetNoticesPath && r.URL.Path != dlmSchedulePath && r.URL.Path != localPortsPath && r.URL.Path != localPortsAuthorityPath && controls[r.URL.Path] == nil && r.URL.Path != storageGatewayActivationPath && !strings.HasPrefix(r.URL.Path, catalog.DiscoveryExportPath) && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/ses/sink/") && !strings.HasPrefix(r.URL.Path, chatbotSinkPrefix) && !strings.HasPrefix(r.URL.Path, pushSinkPrefix) && !strings.HasPrefix(r.URL.Path, socialSinkPrefix) && !strings.HasPrefix(r.URL.Path, smsSinkPrefix) && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/events/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/location/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/iam/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/lambda/") && !(options.battleCapabilities != nil && strings.HasPrefix(r.URL.Path, "/_simulator/v1/battle-capabilities/")) && !(options.terminalSessions != nil && (r.URL.Path == "/_simulator/v1/terminal-control" || r.URL.Path == "/_simulator/v1/terminal-readiness" || strings.HasPrefix(r.URL.Path, "/_simulator/v1/terminal-channel/"))) {
+		if strings.HasPrefix(r.URL.Path, "/_simulator/v1/") && !ecrSettingsRequest && r.URL.Path != "/_simulator/v1/capabilities" && r.URL.Path != catalogDescriptorsPath && r.URL.Path != gcpCatalogDescriptorsPath && r.URL.Path != azureCatalogDescriptorsPath && r.URL.Path != budgetNoticesPath && r.URL.Path != dlmSchedulePath && r.URL.Path != localPortsPath && r.URL.Path != localPortsAuthorityPath && controls[r.URL.Path] == nil && r.URL.Path != storageGatewayActivationPath && !strings.HasPrefix(r.URL.Path, catalog.DiscoveryExportPath) && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/ses/sink/") && !strings.HasPrefix(r.URL.Path, chatbotSinkPrefix) && !strings.HasPrefix(r.URL.Path, pushSinkPrefix) && !strings.HasPrefix(r.URL.Path, socialSinkPrefix) && !strings.HasPrefix(r.URL.Path, smsSinkPrefix) && !strings.HasPrefix(r.URL.Path, incidentSinkPrefix) && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/events/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/location/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/iam/") && !strings.HasPrefix(r.URL.Path, "/_simulator/v1/lambda/") && !(options.battleCapabilities != nil && strings.HasPrefix(r.URL.Path, "/_simulator/v1/battle-capabilities/")) && !(options.terminalSessions != nil && (r.URL.Path == "/_simulator/v1/terminal-control" || r.URL.Path == "/_simulator/v1/terminal-readiness" || strings.HasPrefix(r.URL.Path, "/_simulator/v1/terminal-channel/"))) {
 			http.NotFound(w, r)
 			return
 		}

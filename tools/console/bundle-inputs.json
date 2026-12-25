@@ -45973,12 +45973,12 @@
       "format": "esm"
     },
     "src/incident-manager.mjs": {
-      "bytes": 5760,
+      "bytes": 5761,
       "imports": [],
       "format": "esm"
     },
     "src/incident-manager.jsx": {
-      "bytes": 10532,
+      "bytes": 10520,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -63630,7 +63630,7 @@
           "bytesInOutput": 3885
         },
         "src/incident-manager.jsx": {
-          "bytesInOutput": 8299
+          "bytesInOutput": 8293
         },
         "src/incident-manager.mjs": {
           "bytesInOutput": 3331
@@ -64560,7 +64560,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5438463
+      "bytes": 5438457
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

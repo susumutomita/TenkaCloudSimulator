@@ -1,6 +1,7 @@
 package cloudwatchmetrics
 
 import (
+	"cmp"
 	"encoding/xml"
 	"net/http"
 )
@@ -39,6 +40,18 @@ func (s *Store) serveAlarm(w http.ResponseWriter, r *http.Request, region, actio
 	if !allowed {
 		writeError(w, requestError{"AccessDenied", "CloudWatch alarm action is not allowed.", 403})
 		return
+	}
+	// On AWS a service-linked role of CloudWatch starts the incident. Here the
+	// caller must be allowed to start it, so that an alarm grants nothing new.
+	for _, plan := range c.AlarmActions {
+		if s.startIncident == nil {
+			writeError(w, invalid("Alarm actions are unavailable without Incident Manager."))
+			return
+		}
+		if allowed, err = authorize("ssm-incidents:StartIncident", plan); err != nil || !allowed {
+			writeError(w, cmp.Or(err, error(requestError{"AccessDenied", "The caller may not start incidents of the response plan " + plan + ".", 403})))
+			return
+		}
 	}
 	now := s.now().UTC()
 	switch action {
