@@ -64,6 +64,9 @@ type request struct {
 	// child that childRows prepares, whose row is not stored yet, or the parent
 	// that a Preflight read from another service (Resource.ParentService).
 	owner *row
+	// m2Members are the batch sources that a new application version of AWS
+	// Mainframe Modernization keeps.
+	m2Members []m2Member
 	// cacheErr records an ElastiCache row whose lifecycle could not be evaluated.
 	cacheErr error
 	// docdbErr records a DocumentDB record whose lifecycle could not be read.

@@ -7,9 +7,9 @@ an inline definition and two further versions, reads every version back with
 its definition, pages the version list, checks Region isolation and the refusal
 of a subnet that native EC2 does not have, checks a participant identity with
 allow, explicit deny and default deny (including iam:PassRole and
-m2:TagResource on create), confirms that deployments and starting an
-application answer 501, restarts both teams, reads the same state back, and
-deletes everything.
+m2:TagResource on create), confirms that a version without batch settings is not
+deployed, restarts both teams, reads the same state back, and deletes everything.
+m2_batch.py deploys an application and runs its batch jobs.
 
 Run by hand against dist/tenkacloud-simulator (CI does not run this script).
 Needs boto3 and botocore at the versions pinned in scripts/requirements-test.txt.
@@ -113,8 +113,8 @@ def main():
             assert len(call(ma, 'list_environments')['environments']) == 1
 
             denial(teams['a'], a)
-            refused('UnknownOperationException', lambda: ma.create_deployment(applicationId=a['app'], applicationVersion=3, environmentId=a['env']), 501)
-            refused('UnknownOperationException', lambda: ma.start_application(applicationId=a['app']), 501)
+            refused('ValidationException', lambda: ma.create_deployment(applicationId=a['app'], applicationVersion=3, environmentId=a['env']), 400)
+            refused('ConflictException', lambda: ma.start_application(applicationId=a['app']), 409)
 
             expected = {name: readback(team, scenes[name]) for name, team in teams.items()}
             for team in teams.values():
@@ -137,7 +137,7 @@ def main():
                 if team.process is not None:
                     team.stop()
     print('AWS Mainframe Modernization: two teams, native EC2 networking, environments, application versions with definitions, '
-          'version pages, Region isolation, identity allow and deny, 501 deployments, restart readback and cleanup passed.')
+          'version pages, Region isolation, identity allow and deny, refused deployments, restart readback and cleanup passed.')
 
 
 if __name__ == '__main__':

@@ -340,7 +340,7 @@ func (e *Engine) logAppRunner(ctx context.Context, tx *sql.Tx, service row, grou
 		return false, nil // CloudWatch Logs is not served here.
 	}
 	var end containerEnd
-	err := e.keepOutput(ctx, tx, ContainerLog{Region: service.Region, Group: "/aws/apprunner/" + service.Name + "/" + service.ID + "/" + group, Stream: stream, ServiceOwned: true}, output, &end)
+	err := e.keepOutput(ctx, tx, ContainerLog{Region: service.Region, Group: "/aws/apprunner/" + service.Name + "/" + service.ID + "/" + group, Stream: stream, ServiceOwned: true}, output, containerLogBytes, &end)
 	if end.note != "" {
 		log.Printf("AWS App Runner did not keep all output of %s: %s", service.ARN, end.note)
 	}

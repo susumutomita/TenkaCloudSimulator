@@ -248,7 +248,7 @@ func (e *Engine) runECSTask(ctx context.Context) (bool, error) {
 			return nil // StopTask ended the task while it waited.
 		}
 		if end.began && program.log != nil {
-			if err := e.keepOutput(ctx, tx, *program.log, output, &end); err != nil {
+			if err := e.keepOutput(ctx, tx, *program.log, output, containerLogBytes, &end); err != nil {
 				return err
 			}
 		}

@@ -583,10 +583,7 @@ func TestM2StoredRowsThatCannotBeReadAnswer500(t *testing.T) {
 func TestM2UnboundOperationsAnswer501(t *testing.T) {
 	h := newM2Harness(t)
 	for _, test := range []struct{ method, path string }{
-		{"POST", "/applications/abc/deployments"}, {"GET", "/applications/abc/deployments"}, {"GET", "/applications/abc/deployments/d1"},
-		{"DELETE", "/applications/abc/environment/env1"}, {"POST", "/applications/abc/start"}, {"POST", "/applications/abc/stop"},
-		{"POST", "/applications/abc/batch-job"}, {"GET", "/applications/abc/batch-job-definitions"}, {"PATCH", "/environments/env1"},
-		{"GET", "/engine-versions"}, {"GET", "/signed-bi-url"}, {"GET", "/applications/abc/datasets"},
+		{"PATCH", "/environments/env1"}, {"GET", "/engine-versions"}, {"GET", "/signed-bi-url"}, {"GET", "/applications/abc/batch-job-executions/job1/steps"},
 	} {
 		expect(t, h.call(test.method, test.path, map[string]any{}), 501, "UnknownOperationException")
 	}

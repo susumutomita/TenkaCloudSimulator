@@ -43,7 +43,7 @@ func (e *Engine) runBatchJob(ctx context.Context) (bool, error) {
 	ctx = context.WithoutCancel(ctx)
 	err = e.changeBatchJob(ctx, job.ARN, func(tx *sql.Tx, job *batchJob) error {
 		if stream := dataText(job.container()["logStreamName"]); end.began && stream != "" {
-			if err := e.keepOutput(ctx, tx, job.log(stream), output, &end); err != nil {
+			if err := e.keepOutput(ctx, tx, job.log(stream), output, containerLogBytes, &end); err != nil {
 				return err
 			}
 		}
