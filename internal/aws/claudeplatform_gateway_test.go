@@ -147,7 +147,8 @@ func TestClaudePlatformStoresOnlyCompleteUploads(t *testing.T) {
 	kind := "multipart/form-data; boundary=b"
 	file := "--b\nContent-Disposition: form-data; name=\"file\"; filename=\"a/b.txt\"\n\nhello\n"
 	for reason, body := range map[string]string{
-		"a file without an end": file, "no last boundary": file + "--b\n", "no file": "--b--\n", "two files": file + file + "--b--\n",
+		"a file without an end": file, "no last boundary": file + "--b\n",
+		"a field without an end": file + "--b\nContent-Disposition: form-data; name=\"expires_in_seconds\"", "no file": "--b--\n", "two files": file + file + "--b--\n",
 		"an unknown field": file + "--b\nContent-Disposition: form-data; name=\"purpose\"\n\nx\n--b--\n",
 	} {
 		t.Run(reason, func(t *testing.T) {
@@ -157,7 +158,7 @@ func TestClaudePlatformStoresOnlyCompleteUploads(t *testing.T) {
 	if n := h.rows("aws_claude_files"); n != 0 {
 		t.Fatalf("refused uploads stored %d files", n)
 	}
-	out := h.send(200, core.Administrator, "POST", "/v1/files", claudeForm(file+"--b\nContent-Disposition: form-data; name=\"expires_in_seconds\"\n\n3600\n--b--\n"), "Content-Type", kind)
+	out := h.send(200, core.Administrator, "POST", "/v1/files", claudeForm(file+"--b\nContent-Disposition: form-data; name=\"expires_in_seconds\"\n\n3600\n--b--"), "Content-Type", kind)
 	if out["filename"] != "b.txt" || out["mime_type"] != "text/plain" || out["size_bytes"] != 5.0 {
 		t.Fatalf("file: %v", out)
 	}

@@ -443,13 +443,20 @@ func (c *claudeCall) archiveWorkspace() (any, error) {
 	return c.g.ClaudePlatform.ArchiveWorkspace(c.r.Context(), c.region, c.object, c.allow)
 }
 
+type claudeCutOff struct{}
+
+func (claudeCutOff) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+
 func (c *claudeCall) createFile() (any, error) {
 	// Check the permission before up to 8 MiB are read. The store checks it
 	// again together with the change.
 	if err := c.g.ClaudePlatform.Admit(c.r.Context(), c.region, c.workspace, "CreateFile", c.allow); err != nil {
 		return nil, err
 	}
-	c.r.Body = http.MaxBytesReader(c.w, c.r.Body, claudeplatform.MaxFileBytes+claudeFormBytes)
+	// NextPart returns io.EOF after the last boundary, but also when the body
+	// ends inside the header of a part. With another error at the end of the
+	// body, only the last boundary completes the form. It may lack its newline.
+	c.r.Body = io.NopCloser(io.MultiReader(http.MaxBytesReader(c.w, c.r.Body, claudeplatform.MaxFileBytes+claudeFormBytes), strings.NewReader("\r\n"), claudeCutOff{}))
 	form, err := c.r.MultipartReader()
 	if err != nil {
 		return nil, claudeplatform.Invalid("Send the file as multipart/form-data.")
@@ -458,7 +465,7 @@ func (c *claudeCall) createFile() (any, error) {
 	seen := map[string]bool{}
 	for {
 		part, err := form.NextPart()
-		if err == io.EOF { // A body that ends without its last boundary has another, wrapped error.
+		if err == io.EOF {
 			break
 		}
 		if err != nil {
