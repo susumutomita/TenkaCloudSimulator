@@ -97,7 +97,11 @@ func (q *request) ec2Pages(members []string, rows []row, member func(row) string
 		return nil, invalid("MaxResults must be from 5 to %d.", ec2PageLimit)
 	}
 	limit = cmp.Or(limit, ec2PageLimit)
-	rows = slices.DeleteFunc(rows, func(r row) bool { return !q.ec2Selects(r) })
+	// Nobody waits for the rest of a long listing once the request is given up.
+	rows = slices.DeleteFunc(rows, func(r row) bool { return q.ctx.Err() != nil || !q.ec2Selects(r) })
+	if err := q.ctx.Err(); err != nil {
+		return nil, err
+	}
 	request := maps.Clone(q.input)
 	delete(request, "MaxResults")
 	delete(request, "NextToken")

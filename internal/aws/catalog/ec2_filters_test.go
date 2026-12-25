@@ -9,6 +9,7 @@ import (
 // A filter value means what the EC2 user guide says, and a request cannot ask
 // for more matching than the bounds allow.
 func TestEC2FiltersFollowTheirWildcardsAndBounds(t *testing.T) {
+	a := func(count int) string { return strings.Repeat("a", count) }
 	for _, c := range []struct {
 		value, text string
 		want        bool
@@ -17,6 +18,9 @@ func TestEC2FiltersFollowTheirWildcardsAndBounds(t *testing.T) {
 		{"web?", "web", true}, {"web?", "web1", true}, {"web?", "web12", false}, {"*b?", "bab", true},
 		{"*b", "web", true}, {"w*", "Web", false}, {"a*b?*c", "a--bc", true}, {"a*b", "a--bc", false}, {"*", "", true},
 		{`\*\?\\`, `*?\`, true}, {`\*`, "web", false},
+		// More than the 64 places of one step.
+		{a(70) + "*b", a(130) + "b", true}, {"*b", a(63) + "b", true}, {a(70) + "*b", a(69) + "b", false},
+		{strings.Repeat("a?", 40) + "b", a(80) + "b", true}, {strings.Repeat("a?", 40) + "b", a(81) + "b", false},
 	} {
 		filters := []EC2Filter{{Name: "name", Values: []string{c.value}}}
 		if err := ParseEC2Filters(filters, []string{"name"}); err != nil {
@@ -27,7 +31,7 @@ func TestEC2FiltersFollowTheirWildcardsAndBounds(t *testing.T) {
 		}
 	}
 	values := func(value string, count int) EC2Filter {
-		return EC2Filter{"tag:a", slices.Repeat([]string{value}, count), nil}
+		return EC2Filter{Name: "tag:a", Values: slices.Repeat([]string{value}, count)}
 	}
 	for _, c := range []struct {
 		code    string

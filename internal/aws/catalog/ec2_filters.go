@@ -3,6 +3,7 @@ package catalog
 import (
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -15,17 +16,18 @@ const (
 	ec2FilterValueLimit = 200 // of all its filters together
 	ec2FilterCharacters = 255
 	// ec2WildcardCharacters bounds the values with a wildcard together, because
-	// the time of a listing grows with their length and with its facts. It is a
-	// limit of the simulator.
+	// the time of a listing grows with their length. It is a limit of the
+	// simulator.
 	ec2WildcardCharacters = 1000
 )
 
 // EC2Filter is one Filter of a Describe operation, of this catalog or of the
 // native stores: a resource is selected when any of its facts matches any value.
 type EC2Filter struct {
-	Name    string
-	Values  []string
-	matches []func(string) bool
+	Name     string
+	Values   []string
+	exact    []string
+	patterns [][]rune
 }
 
 // ParseEC2Filters checks the filters of a request against the names that the
@@ -46,11 +48,12 @@ func ParseEC2Filters(filters []EC2Filter, known []string) error {
 			if length > ec2FilterCharacters {
 				return invalid("A value of the filter '%s' has more than %d characters.", clip(filter.Name), ec2FilterCharacters)
 			}
-			match, wild := ec2FilterValue(value)
-			if wild {
+			if pattern := ec2FilterValue(value); slices.ContainsFunc(pattern, func(c rune) bool { return c < 0 }) {
 				wildcards += length
+				filters[i].patterns = append(filters[i].patterns, pattern)
+			} else {
+				filters[i].exact = append(filters[i].exact, string(pattern))
 			}
-			filters[i].matches = append(filters[i].matches, match)
 		}
 	}
 	if len(filters) > ec2FilterLimit || values > ec2FilterValueLimit || wildcards > ec2WildcardCharacters {
@@ -64,8 +67,7 @@ const ec2AnyCharacters, ec2OneCharacter = rune(-1), rune(-2)
 
 // ec2FilterValue reads * as any characters, ? as at most one, and a character
 // after a backslash as itself.
-func ec2FilterValue(value string) (match func(string) bool, wild bool) {
-	var pattern []rune
+func ec2FilterValue(value string) (pattern []rune) {
 	literal := false
 	for _, c := range value {
 		switch {
@@ -75,45 +77,68 @@ func ec2FilterValue(value string) (match func(string) bool, wild bool) {
 			literal = true
 			continue
 		case c == '*':
-			c, wild = ec2AnyCharacters, true
+			c = ec2AnyCharacters
 		case c == '?':
-			c, wild = ec2OneCharacter, true
+			c = ec2OneCharacter
 		}
 		pattern = append(pattern, c)
 	}
-	if exact := string(pattern); !wild {
-		return func(text string) bool { return text == exact }, false
-	}
-	return func(text string) bool { return ec2WildcardMatch(pattern, []rune(text)) }, true
+	return pattern
 }
 
-// ec2WildcardMatch takes at most len(pattern) times len(text) steps, whatever
-// the wildcards are. ends marks where the pattern so far can end in the text.
-func ec2WildcardMatch(pattern, text []rune) bool {
-	ends := make([]bool, len(text)+1)
-	ends[0] = true
+// ec2Text is a fact that patterns are matched with, 64 of its places in a step.
+// Bit i is the place after i characters: ends has the places after each character.
+type ec2Text struct {
+	length int
+	ends   map[rune][]uint64
+}
+
+func newEC2Text(text string) ec2Text {
+	characters := []rune(text)
+	out := ec2Text{len(characters), map[rune][]uint64{}}
+	for i, c := range characters {
+		if out.ends[c] == nil {
+			out.ends[c] = make([]uint64, out.length/64+1)
+		}
+		out.ends[c][(i+1)/64] |= 1 << ((i + 1) % 64)
+	}
+	return out
+}
+
+// matches keeps the places that the pattern so far can reach, so it never goes
+// back, whatever the wildcards are.
+func (t ec2Text) matches(pattern []rune) bool {
+	reached := make([]uint64, t.length/64+1)
+	reached[0] = 1
 	for _, c := range pattern {
-		first := slices.Index(ends, true)
-		if first < 0 {
+		ends := t.ends[c]
+		if c >= 0 && ends == nil {
 			return false
 		}
-		if c == ec2AnyCharacters {
-			for i := first; i < len(ends); i++ {
-				ends[i] = true
+		var carry, later uint64
+		for i, word := range reached {
+			next := word<<1 | carry
+			carry = word >> 63
+			switch c {
+			case ec2AnyCharacters:
+				reached[i] = word | -word | later // every place from the first one on
+				if reached[i] != 0 {
+					later = math.MaxUint64
+				}
+			case ec2OneCharacter:
+				reached[i] = word | next
+			default:
+				reached[i] = next & ends[i]
 			}
-			continue
 		}
-		for i := len(text); i > first; i-- {
-			ends[i] = ends[i-1] && text[i-1] == c || c == ec2OneCharacter && (ends[i-1] || ends[i])
-		}
-		ends[first] = c == ec2OneCharacter
 	}
-	return ends[len(text)]
+	return reached[t.length/64]>>(t.length%64)&1 == 1
 }
 
 // EC2Selected reports whether a resource passes every filter. facts answers the
 // values that a filter which is not about tags reads.
 func EC2Selected(filters []EC2Filter, tags map[string]string, facts func(name string) []string) bool {
+	texts := map[string]ec2Text{} // of this resource: more than one value can ask for a fact
 	return !slices.ContainsFunc(filters, func(filter EC2Filter) bool {
 		var found []string
 		if key, tagged := strings.CutPrefix(filter.Name, "tag:"); tagged {
@@ -125,6 +150,19 @@ func EC2Selected(filters []EC2Filter, tags map[string]string, facts func(name st
 		} else {
 			found = facts(filter.Name)
 		}
-		return !slices.ContainsFunc(filter.matches, func(match func(string) bool) bool { return slices.ContainsFunc(found, match) })
+		return !slices.ContainsFunc(found, func(fact string) bool {
+			if slices.Contains(filter.exact, fact) {
+				return true
+			}
+			if len(filter.patterns) == 0 {
+				return false
+			}
+			text, known := texts[fact]
+			if !known {
+				text = newEC2Text(fact)
+				texts[fact] = text
+			}
+			return slices.ContainsFunc(filter.patterns, text.matches)
+		})
 	})
 }
