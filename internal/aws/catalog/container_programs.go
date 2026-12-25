@@ -26,6 +26,7 @@ const (
 	// containerLogLines bounds the events of one run, which leaves room in the
 	// CloudWatch Logs store that the whole team shares.
 	containerLogLines = 500
+	containerLogBytes = pythonruntime.MaxLogBytes // where the interpreter cuts the output of a run
 	// The interpreter takes at most 64 variables of 8 KiB together; the rest is
 	// for the variables that a service sets.
 	containerVariables     = 50
@@ -244,14 +245,14 @@ func (e *Engine) containerLog(ctx context.Context, tx *sql.Tx, to ContainerLog) 
 }
 
 // keepOutput puts the output of a run in its log stream, one event for each
-// line, and notes output that is not there.
-func (e *Engine) keepOutput(ctx context.Context, tx *sql.Tx, to ContainerLog, output string, end *containerEnd) error {
+// line, and notes output that is not there. Whoever ran it cut it at limit bytes.
+func (e *Engine) keepOutput(ctx context.Context, tx *sql.Tx, to ContainerLog, output string, limit int, end *containerEnd) error {
 	lines := slices.DeleteFunc(strings.Split(strings.ToValidUTF8(output, "\uFFFD"), "\n"), func(line string) bool { return line == "" })
 	if len(lines) == 0 {
 		return nil
 	}
-	if len(output) >= pythonruntime.MaxLogBytes || len(lines) > containerLogLines {
-		lines, end.note = lines[:min(len(lines), containerLogLines)], fmt.Sprintf("The log stream has at most the first %d bytes and %d lines.", pythonruntime.MaxLogBytes, containerLogLines)
+	if len(output) >= limit || len(lines) > containerLogLines {
+		lines, end.note = lines[:min(len(lines), containerLogLines)], fmt.Sprintf("The log stream has at most the first %d bytes and %d lines.", limit, containerLogLines)
 	}
 	to.Messages = lines
 	refused, err := e.containerLog(ctx, tx, to)

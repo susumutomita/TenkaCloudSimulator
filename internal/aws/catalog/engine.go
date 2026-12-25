@@ -248,6 +248,8 @@ type Config struct {
 	// Modernization runtime environment in the native EC2 store, inside the
 	// creating transaction, and returns their VPC.
 	M2Network func(ctx context.Context, tx *sql.Tx, region string, subnets, groups []string) (string, error)
+	// MainframeS3 reads batch sources and data sets, and writes exported ones.
+	MainframeS3 MainframeObjects
 	// DataPipelineRole resolves a local native IAM role that trusts
 	// datapipeline.amazonaws.com. A *DataPipelineProblem reports why it cannot serve.
 	DataPipelineRole func(context.Context, *sql.Tx, string) (DataPipelineRole, error)
@@ -408,6 +410,8 @@ type Engine struct {
 	// Amazon ECS task, the Amazon EKS Pod and the AWS PCS job that have the
 	// interpreter or wait for it.
 	batchGuest, ecsGuest, eksGuest, pcsGuest containerSlot
+	// m2Guest is the batch job of AWS Mainframe Modernization that runs.
+	m2Guest containerSlot
 	// ecsWake tells RunECSTasks that RunTask accepted a task, and eksWake tells
 	// RunEKSPods that a Fargate profile has a new Pod.
 	ecsWake, eksWake chan struct{}
@@ -876,7 +880,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec.Model == "m2" {
-			if _, err := db.Exec(m2Schema); err != nil {
+			if _, err := db.Exec(m2Schema + ";" + m2BatchSchema); err != nil {
 				return nil, err
 			}
 		}

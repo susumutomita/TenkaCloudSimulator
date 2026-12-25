@@ -12,9 +12,9 @@ import (
 // which the team operator supplies in place of a replication agent.
 
 // mainframeModernization serves AWS Mainframe Modernization applications
-// with their stored versions, and runtime environments whose networking is
-// checked in the native EC2 store. No runtime engine exists, so nothing is
-// deployed, started or run.
+// with their stored versions, runtime environments whose networking is checked in
+// the native EC2 store, and the batch jobs of deployed applications, which the
+// interpreter of internal/aws/mainframe runs.
 var mainframeModernization = &Service{
 	Model: "m2", Title: "AWS Mainframe Modernization", IAMPrefix: "m2", Issues: []int{231},
 	Resources: []*Resource{
@@ -33,26 +33,51 @@ var mainframeModernization = &Service{
 		{Name: "GetApplication", Kind: Read, Resource: "application", Lookup: "applicationId", Match: []string{"applicationId"}},
 		{Name: "ListApplications", Kind: List, Resource: "application", Filters: map[string]string{"environmentId": "environmentId"}, ListRequiresWildcard: true},
 		{Name: "UpdateApplication", Kind: Update, Resource: "application", Lookup: "applicationId", Match: []string{"applicationId"}, Fields: []string{"description"},
+			Guard:  m2ReadUpdate,
 			Accept: []string{"currentApplicationVersion", "definition"}, Touch: []string{"updateTime"}, Check: m2UpdateApplication, Merged: m2NewVersion},
-		{Name: "DeleteApplication", Kind: Delete, Resource: "application", Lookup: "applicationId", Match: []string{"applicationId"}},
+		{Name: "DeleteApplication", Kind: Delete, Resource: "application", Lookup: "applicationId", Match: []string{"applicationId"}, Record: m2NotRunning},
 		{Name: "ListApplicationVersions", Kind: Native, Handle: m2ListApplicationVersions},
 		{Name: "GetApplicationVersion", Kind: Native, Handle: m2GetApplicationVersion},
 		{Name: "CreateEnvironment", Kind: Create, Resource: "environment", Check: m2CreateEnvironment, AuthorizeResource: m2Wildcard},
 		{Name: "GetEnvironment", Kind: Read, Resource: "environment", Lookup: "environmentId", Match: []string{"environmentId"}},
 		{Name: "ListEnvironments", Kind: List, Resource: "environment", Filters: map[string]string{"engineType": "engineType"}, ListRequiresWildcard: true},
-		{Name: "DeleteEnvironment", Kind: Delete, Resource: "environment", Lookup: "environmentId", Match: []string{"environmentId"}},
+		{Name: "DeleteEnvironment", Kind: Delete, Resource: "environment", Lookup: "environmentId", Match: []string{"environmentId"}, Record: m2Vacant},
+		{Name: "CreateDeployment", Kind: Native, Handle: m2CreateDeployment},
+		{Name: "GetDeployment", Kind: Native, Handle: m2Get("deployment", "deploymentId")},
+		{Name: "ListDeployments", Kind: Native, Handle: m2List("deployment", "deployments")},
+		{Name: "DeleteApplicationFromEnvironment", Kind: Native, Handle: m2DeleteApplicationFromEnvironment},
+		{Name: "StartApplication", Kind: Native, Handle: m2StartApplication},
+		{Name: "StopApplication", Kind: Native, Handle: m2StopApplication},
+		{Name: "ListBatchJobDefinitions", Kind: Native, Handle: m2ListBatchJobDefinitions},
+		{Name: "StartBatchJob", Kind: Native, Handle: m2StartBatchJob, Check: m2CheckStartBatchJob},
+		{Name: "GetBatchJobExecution", Kind: Native, Handle: m2Get("job", "executionId")},
+		{Name: "ListBatchJobExecutions", Kind: Native, Handle: m2List("job", "batchJobExecutions")},
+		{Name: "CancelBatchJobExecution", Kind: Native, Handle: m2CancelBatchJobExecution, Check: m2NoSecret},
+		{Name: "CreateDataSetImportTask", Kind: Native, Handle: m2CreateDataSetImportTask, Check: m2CheckImport},
+		{Name: "GetDataSetImportTask", Kind: Native, Handle: m2Get("import", "taskId")},
+		{Name: "ListDataSetImportHistory", Kind: Native, Handle: m2List("import", "dataSetImportTasks")},
+		{Name: "CreateDataSetExportTask", Kind: Native, Handle: m2CreateDataSetExportTask, Check: m2CheckExport},
+		{Name: "GetDataSetExportTask", Kind: Native, Handle: m2Get("export", "taskId")},
+		{Name: "ListDataSetExportHistory", Kind: Native, Handle: m2List("export", "dataSetExportTasks")},
+		{Name: "GetDataSetDetails", Kind: Native, Handle: m2GetDataSetDetails},
+		{Name: "ListDataSets", Kind: Native, Handle: m2ListDataSets},
 		{Name: "TagResource", Kind: Tag, Lookup: "resourceArn", Check: m2TagResource},
 		{Name: "UntagResource", Kind: Untag, Lookup: "resourceArn"},
 		{Name: "ListTagsForResource", Kind: ListTags, Lookup: "resourceArn"},
 	},
 	Bounds: []string{
-		"No runtime engine exists: nothing is deployed, started, stopped or run, and no instance, load balancer, listener, log group, data set or batch job exists. CreateDeployment, GetDeployment, ListDeployments, DeleteApplicationFromEnvironment, StartApplication, StopApplication, StartBatchJob, the batch job, data set and restart point operations, UpdateEnvironment, ListEngineVersions, GetSignedBluinsightsUrl and every other official operation return UnknownOperationException with HTTP 501. Applications therefore stay Created with no environment, deployed version or endpoint, ListApplications with environmentId never matches, and deleting an environment is never blocked by a deployed application.",
+		"The simulator runs the batch jobs of a deployed microfocus application with its own interpreter for a subset of JCL, COBOL and the usual utilities, not with the Rocket Software or AWS Transform runtime. It has no CICS transactions, no instance, load balancer or listener, and no bluage runtime. UpdateEnvironment, ListEngineVersions, ListBatchJobRestartPoints, GetSignedBluinsightsUrl and every other official operation return UnknownOperationException with HTTP 501.",
+		"CreateApplication and UpdateApplication read the files directly in jcl-file-location, and the COBOL sources (.cbl, .cob) and COPY members (.cpy) directly in the ${source-id} folders of program-path, from the local S3 with the s3:ListBucket and s3:GetObject permissions of the caller. AWS runs compiled programs from Amazon EFS there; the simulator interprets sources and skips the folders of a file system. Each version keeps its own copy of at most 200 files and 512 KiB, all versions of the account at most 16 MiB. All programs of a version with their COPY members have at most 2 MiB and 50,000 words. A COBOL statement outside the subset refuses the version with ValidationException, its program and its line.",
+		"CreateDeployment ends at once and refuses a bluage application, a version without batch-settings, a running application and an application that is deployed to another environment. The application is then Ready, Running after StartApplication, Stopped after StopApplication and Created again after DeleteApplicationFromEnvironment. StopApplication refuses while batch jobs are unfinished, unless forceStop cancels them. A running application cannot be deleted, nor an environment that has a deployed application.",
+		"StartBatchJob takes a fileBatchJobIdentifier with a JCL file of the deployed version and at most 50 jobParams, which give JCL symbols that the job does not set. Script, S3 and restart identifiers, folderPath and authSecretsManagerArn are refused, as is JCL outside the subset. Jobs run one at a time in the order of submission; an application has at most 10 unfinished jobs and remembers 200. A job has at most 5,000,000 units of work, 30 seconds, 100 steps, 256 KiB of SYSOUT and 32 MiB of memory for everything that it reads, writes and translates. Return code 0 is Succeeded, 1 to 4 Succeeded With Warning, anything else and every abend Failed. Nothing that a job did is stored before its end, so a job that the simulator was stopped in runs again, once: after a second beginning without an end it is Failed.",
+		"The SYSOUT of a job is one stream of the CloudWatch Logs group /aws/m2/<applicationId>/BatchJobLogs, a name that the simulator chose, with at most 500 lines. The newest 10 groups stay, each with its newest 10 streams and 512 KiB.",
+		"Data sets are sequential, with records of one length in ASCII. Imports take the formats F, FB and LSEQ from one S3 object each with the s3:GetObject permission of the caller, exports write the records to one object with s3:PutObject; both end at once and need a deployed application without unfinished jobs. VSAM, GDG and partitioned data sets, EBCDIC, a list of data sets in Amazon S3 and kmsKeyId are refused. A task has at most 20 data sets, a data set 1 MiB, an application 100 data sets and the account 32 MiB of them.",
 		"Applications and environments are limited by the documented quotas of 20 per Region (Max Applications Per AWS Account and Max Environments Per AWS Account, AWS Mainframe Modernization endpoints and quotas) and answer ServiceQuotaExceededException with HTTP 402. Application names are unique within the Region and environment names within the account, as the model documents for environments. The applicationId and environmentId are 10 character simulator identifiers. The names filter of ListApplications and ListEnvironments is refused with ValidationException instead of being ignored.",
-		"The application definition must be inline content holding exactly one JSON object; s3Location is refused with ValidationException because the simulator does not read Amazon S3. CreateApplication stores version 1 and every UpdateApplication stores the next version, keeping its definition content and the application description; a request without a definition copies the previous version's content. ListApplicationVersions and GetApplicationVersion return stored versions with status Available and definitionContent. An application keeps at most 25 versions, a simulator limit refused with ValidationException. UpdateApplication refuses a currentApplicationVersion other than the latest version with ConflictException.",
+		"The application definition must be inline content holding exactly one JSON object; s3Location is refused with ValidationException. CreateApplication stores version 1 and every UpdateApplication stores the next version, keeping its definition content and the application description; a request without a definition copies the previous version's content. ListApplicationVersions and GetApplicationVersion return stored versions with status Available and definitionContent. An application keeps at most 25 versions, a simulator limit refused with ValidationException. UpdateApplication refuses a currentApplicationVersion other than the latest version with ConflictException.",
 		"Applications stored by the earlier catalog release keep loading: their versions were stored without definitions, so GetApplicationVersion answers ResourceNotFoundException for them, ListApplicationVersions does not list them, and UpdateApplication needs a definition until a version with content exists.",
 		"CreateApplication checks m2:CreateApplication on *, iam:PassRole on roleArn and m2:TagResource on the new application when tags are given; kmsKeyId is refused. CreateEnvironment checks m2:CreateEnvironment on * and m2:TagResource when tags are given. Tag keys starting with aws: in any letter case are refused on create and TagResource.",
 		"CreateEnvironment requires engineVersion (the simulator has no engine version catalog), subnetIds and securityGroupIds (it does not choose a default VPC). Every subnet and security group must exist in the native EC2 store of the Region and lie in one VPC, which is reported as vpcId; Availability Zones, IPv6 addressing for networkType dual, instance types and engine versions are not checked against AWS. kmsKeyId and storageConfigurations are refused. preferredMaintenanceWindow must have the format ddd:hh24:mi-ddd:hh24:mi and be shorter than 24 hours; when it is omitted none is assigned. highAvailabilityConfig desiredCapacity is between 1 and 100 and above the documented quota of 12 instances per high availability environment answers ServiceQuotaExceededException. An environment is Available as soon as it is created and is deleted at once; actualCapacity, loadBalancerArn and pendingMaintenance are never reported.",
-		"DeleteApplication and DeleteEnvironment do not model ResourceNotFoundException, so deleting a missing application or environment fails with ValidationException. A CreateEnvironment client token is remembered for one hour, as its documentation states, and a CreateApplication client token for 24 hours.",
+		"DeleteApplication and DeleteEnvironment do not model ResourceNotFoundException, so deleting a missing application or environment fails with ValidationException. The client tokens of CreateEnvironment, CreateDeployment and the data set tasks are remembered for one hour, as their documentation states, and a CreateApplication client token for 24 hours.",
 	},
 }
 

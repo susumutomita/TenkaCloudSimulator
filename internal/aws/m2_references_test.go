@@ -60,3 +60,45 @@ func TestM2NetworkResolvesOneVPCInTheNativeStore(t *testing.T) {
 		}
 	})
 }
+
+func TestMainframeObjectsReadsOneFolderOrOneObject(t *testing.T) {
+	db, _ := s3TestState(t)
+	run := func(statement string, args ...any) {
+		t.Helper()
+		if _, err := db.Database().Exec(statement, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run("INSERT INTO buckets(name,region,created) VALUES('sources','us-east-1','2026-11-06T12:00:00Z')")
+	for _, key := range []string{"v1/jcl/", "v1/jcl/a.jcl", "v1/jcl/b.jcl", "v1/jcl/old/c.jcl", "v1/jclx"} {
+		run("INSERT INTO objects(bucket,key,content_type,etag,modified,data) VALUES('sources',?,'text/plain','e','2026-11-06T12:00:00Z',?)", key, []byte(key))
+	}
+	tx, err := db.Database().Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	for _, test := range []struct {
+		region, key       string
+		objects, bytes    int
+		found, refusedFor string
+	}{
+		{"us-east-1", "v1/jcl/", 2, 24, "v1/jcl/a.jcl v1/jcl/b.jcl", ""},
+		{"us-east-1", "v1/jclx", 1, 100, "v1/jclx", ""},
+		{"us-east-1", "v1/jcl/", 1, 100, "", "more than 1 objects"},
+		{"us-east-1", "v1/jcl/", 2, 23, "", "more than 23 bytes"},
+		{"us-east-1", "v1/jcl/none", 1, 100, "", "no object at s3://sources/v1/jcl/none"},
+		{"eu-west-1", "v1/jclx", 1, 100, "", "in this Region"},
+	} {
+		objects, err := mainframeObjects(t.Context(), tx, test.region, "sources", test.key, test.objects, test.bytes)
+		var keys []string
+		for _, object := range objects {
+			if keys = append(keys, object.Key); string(object.Data) != object.Key {
+				t.Errorf("%s holds %q", object.Key, object.Data)
+			}
+		}
+		if strings.Join(keys, " ") != test.found || (err != nil) != (test.refusedFor != "") || err != nil && !strings.Contains(err.Error(), test.refusedFor) {
+			t.Errorf("%s in %s: %q, %v", test.key, test.region, keys, err)
+		}
+	}
+}

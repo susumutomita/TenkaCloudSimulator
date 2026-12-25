@@ -278,6 +278,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.EFSNetwork = aws.EFSNetwork
 	catalogConfig.WorkSpacesReferences = aws.WorkSpacesReferences
 	catalogConfig.M2Network = aws.M2Network
+	catalogConfig.MainframeS3 = aws.LocalMainframeS3
 	catalogConfig.DeliverCURReport = aws.DeliverCURReport
 	catalogConfig.B2BI = aws.LocalB2BIObjects()
 	catalogConfig.Macie = aws.LocalMacieObjects()
@@ -623,6 +624,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	go func() { defer close(smsEventsDone); catalogEngine.RunSMSEvents(healthContext) }()
 	awsBatchDone := make(chan struct{})
 	go func() { defer close(awsBatchDone); catalogEngine.RunBatchJobs(healthContext) }()
+	mainframeDone := make(chan struct{})
+	go func() { defer close(mainframeDone); catalogEngine.RunMainframeJobs(healthContext) }()
 	ecsTasksDone := make(chan struct{})
 	go func() { defer close(ecsTasksDone); catalogEngine.RunECSTasks(healthContext) }()
 	eksPodsDone := make(chan struct{})
@@ -678,6 +681,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		<-iotRulesDone
 		<-smsEventsDone
 		<-awsBatchDone
+		<-mainframeDone
 		<-ecsTasksDone
 		<-eksPodsDone
 		<-pcsJobsDone
