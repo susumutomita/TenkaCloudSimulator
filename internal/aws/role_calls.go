@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 // roleCalls serves principals of the AWS Emulator that use a service of Tenka.
@@ -151,7 +153,7 @@ func (c *roleCalls) call(ctx context.Context, region, service string, caller rol
 	if refused != "" {
 		return callFailure(http.StatusBadRequest, "AccessDeniedException", "User: "+caller.arn()+" is not authorized to perform: "+service+":"+operation+" on resource: "+refused)
 	}
-	return c.owners[service].serve(ctx, region, caller.role, service, target, body)
+	return c.owners[service].serve(catalog.WithRoleSession(ctx, caller.session), region, caller.role, service, target, body)
 }
 
 // caller finds the role of a session. IAM never uses an ID again, and call

@@ -110,7 +110,7 @@ func (h *buildHost) role(ctx context.Context) (roleSession, error) {
 	err := h.builds.routes.trusts(ctx, h.order.Role, "codebuild.amazonaws.com")
 	var session roleSession
 	if err == nil {
-		session, err = h.builds.routes.assume(ctx, h.order.Region, h.order.Role, "AWSCodeBuild-"+uuid, buildSession)
+		session, err = h.builds.routes.assume(ctx, h.order.Region, h.order.Role, catalog.CodeBuildSession+uuid, buildSession)
 	}
 	if err != nil {
 		return roleSession{}, &catalog.BuildFailure{Code: "ACCESS_DENIED", Message: "the build cannot use the service role " + h.order.Role + ": " + err.Error()}

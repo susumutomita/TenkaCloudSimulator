@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -30,6 +31,8 @@ const (
 var (
 	registryDigest = regexp.MustCompile(`sha256:[0-9a-f]{64}`)
 	registryBlob   = regexp.MustCompile(`/blobs/(sha256:[0-9a-f]{64})$`)
+	// A repository can have either word in the middle of its name.
+	registryText = regexp.MustCompile(`/(manifests|referrers)/[^/]+$`)
 )
 
 func digestOf(content []byte) string {
@@ -175,20 +178,28 @@ func (t registryTransport) RoundTrip(request *http.Request) (*http.Response, err
 		return t.next.RoundTrip(request)
 	}
 	out := request.Clone(request.Context())
-	manifest := strings.Contains(out.URL.Path, "/manifests/")
-	if manifest && request.Method == http.MethodPut {
+	manifest, referrers := false, false
+	if parts := registryText.FindStringSubmatch(out.URL.Path); parts != nil {
+		manifest, referrers = parts[1] == "manifests", parts[1] == "referrers"
+	}
+	if manifest && request.Method == http.MethodPut && request.Body != nil {
 		content, err := io.ReadAll(io.LimitReader(request.Body, imageManifestLimit+1))
 		_ = request.Body.Close()
 		if err != nil || len(content) > imageManifestLimit {
 			return nil, errors.New("the manifest cannot be read")
 		}
-		t.layers.same(string(content)) // The path can name the manifest itself.
-		out.Body = io.NopCloser(strings.NewReader(t.layers.named(string(content), true)))
-		out.ContentLength = int64(len(content))
+		// One text decides about the content and about the digest in the path,
+		// because other uploads can add a name at any moment.
+		stored := t.layers.stored(content)
+		t.layers.same(string(content), stored)
+		out.Body, out.ContentLength = io.NopCloser(strings.NewReader(stored)), int64(len(stored))
+		out.URL.Path = strings.Replace(out.URL.Path, digestOf(content), digestOf([]byte(stored)), 1)
+	} else if !referrers { // They name their subject as clients do.
+		// The digest in the path of a layer or a manifest, and the one at the end of
+		// an upload or in a request to share a layer.
+		out.URL.Path = t.layers.named(out.URL.Path, true)
 	}
-	// The digest in the path of a layer, a manifest or its referrers, and the
-	// one at the end of an upload or in a request to share a layer.
-	out.URL.Path, out.URL.RawPath = t.layers.named(out.URL.Path, true), ""
+	out.URL.RawPath = ""
 	query, err := url.ParseQuery(out.URL.RawQuery)
 	if err != nil {
 		return nil, err
@@ -220,7 +231,7 @@ func (t registryTransport) RoundTrip(request *http.Request) (*http.Response, err
 		if request.Method == http.MethodGet {
 			response.Body = io.NopCloser(io.NewSectionReader(layer.file, 0, layer.size))
 		}
-	case (manifest || strings.Contains(out.URL.Path, "/referrers/")) && request.Method == http.MethodGet && response.StatusCode == http.StatusOK:
+	case (manifest || referrers) && request.Method == http.MethodGet && response.StatusCode == http.StatusOK:
 		content, err := io.ReadAll(io.LimitReader(response.Body, imageManifestLimit+1))
 		_ = response.Body.Close()
 		if err != nil || len(content) > imageManifestLimit {
@@ -228,7 +239,7 @@ func (t registryTransport) RoundTrip(request *http.Request) (*http.Response, err
 		}
 		read := t.layers.named(string(content), false)
 		if manifest {
-			t.layers.same(read)
+			t.layers.same(read, string(content))
 		}
 		response.Body = io.NopCloser(strings.NewReader(read))
 	}
@@ -240,22 +251,45 @@ func (t registryTransport) RoundTrip(request *http.Request) (*http.Response, err
 	return response, nil
 }
 
+// stored is the text of a manifest in the emulator. It keeps the digest of the
+// subject. Docker sends an image and the attestation about it at the same time,
+// and a registry takes a manifest whose subject it does not have. So the
+// attestation has the same text and digest in every repository, whoever is first.
+func (l *largeLayers) stored(manifest []byte) string {
+	text, done := strings.Builder{}, 0
+	decoder := json.NewDecoder(bytes.NewReader(manifest))
+	if start, err := decoder.Token(); err == nil && start == json.Delim('{') {
+		for decoder.More() {
+			name, err := decoder.Token()
+			var value json.RawMessage
+			if err != nil || decoder.Decode(&value) != nil {
+				break // The emulator refuses it.
+			}
+			if end := int(decoder.InputOffset()); name == "subject" {
+				text.WriteString(l.named(string(manifest[done:end-len(value)]), true))
+				text.Write(value)
+				done = end
+			}
+		}
+	}
+	return text.String() + l.named(string(manifest[done:]), true)
+}
+
 // means reports whether a digest is that of a manifest, for clients or in the
 // emulator, whose API tells the second one.
 func (l *largeLayers) means(digest string, manifest []byte) bool {
-	return digest == digestOf(manifest) || digest == digestOf([]byte(l.named(string(manifest), true)))
+	return l.named(digest, false) == digestOf(manifest)
 }
 
-// same remembers the two digests of a manifest that is not the same in the
-// emulator.
-func (l *largeLayers) same(manifest string) {
-	stored := l.named(manifest, true)
-	if stored == manifest {
+// same remembers the two digests of a manifest, unless the emulator has the text
+// of the client.
+func (l *largeLayers) same(client, emulator string) {
+	if client == emulator {
 		return
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.name(digestOf([]byte(manifest)), digestOf([]byte(stored)))
+	l.name(digestOf([]byte(client)), digestOf([]byte(emulator)))
 }
 
 // layerContent is what the emulator gets of a layer: all of it, or the mark of a

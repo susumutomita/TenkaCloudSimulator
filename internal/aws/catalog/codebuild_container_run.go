@@ -35,7 +35,7 @@ type cbContainerRun struct {
 	host                         BuildHost
 	id, project, arn, projectARN string
 	encryptionKey, logStream     string
-	start, end, number           int64
+	start, end, number, timeout  int64 // times in milliseconds
 	state                        cbRun
 	env                          map[string]string
 	failed                       bool
@@ -103,8 +103,37 @@ func (r *cbContainerRun) phase(ctx context.Context, kind string, work func() err
 	return phase.Status == "SUCCEEDED"
 }
 
-func (r *cbContainerRun) main(ctx context.Context) {
+// wait keeps a build in QUEUED until its turn. Its timeout begins only then. A
+// build that reads as TIMED_OUT by the engine clock never runs any more, even
+// when its turn comes before the timer ends.
+func (r *cbContainerRun) wait(ctx context.Context, turn <-chan struct{}) (context.Context, context.CancelFunc) {
+	if phase := &r.state.Phases[len(r.state.Phases)-1]; phase.Status == "IN_PROGRESS" {
+		if watcher, ok := r.host.(BuildWatcher); ok {
+			watcher.Reached(phase.Kind)
+		}
+		queued, stop := context.WithTimeoutCause(ctx, time.Duration(r.end-r.start)*time.Millisecond, errBuildTimeout)
+		select {
+		case <-queued.Done():
+			return queued, stop
+		case <-turn:
+			stop()
+		}
+		now := max(r.now(), phase.Start)
+		if now >= r.end {
+			late, end := context.WithCancelCause(ctx)
+			end(errBuildTimeout)
+			return late, func() { end(nil) }
+		}
+		phase.Status, phase.End = "SUCCEEDED", now
+		r.end = phase.End + r.timeout
+	}
+	return context.WithTimeoutCause(ctx, time.Duration(r.timeout)*time.Millisecond, errBuildTimeout)
+}
+
+func (r *cbContainerRun) main(ctx context.Context, turn <-chan struct{}) {
 	defer r.host.Close()
+	ctx, stop := r.wait(ctx, turn)
+	defer stop()
 	r.course(ctx)
 	r.state.Status = "SUCCEEDED"
 	if r.failed {

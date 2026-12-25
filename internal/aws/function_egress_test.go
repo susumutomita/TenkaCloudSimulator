@@ -27,6 +27,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/provision"
 )
 
@@ -251,13 +252,19 @@ func (c *egressCloud) reply(sender, environment string) functionReply {
 	return reply
 }
 
-type testOwner struct{ calls chan []string }
+type testOwner struct {
+	calls    chan []string
+	sessions chan string // the role sessions of StartBuild
+}
 
-func (o testOwner) serve(_ context.Context, region, role, service, target string, body []byte) (int, map[string]string, []byte) {
+func (o testOwner) serve(ctx context.Context, region, role, service, target string, body []byte) (int, map[string]string, []byte) {
 	o.calls <- []string{region, role, service, target, string(body)}
 	headers := map[string]string{"X-Amzn-RequestId": "r", "Content-Type": "application/x-amz-json-1.1"}
 	if target == buildTarget+"ListBuilds" {
 		delete(headers, "Content-Type")
+	}
+	if target == buildTarget+"StartBuild" && o.sessions != nil {
+		o.sessions <- catalog.RoleSession(ctx)
 	}
 	return http.StatusOK, headers, []byte(`{"build":{}}`)
 }
@@ -856,7 +863,7 @@ func TestFunctionsUseTenkasServicesWithTheirRole(t *testing.T) {
 	c := newEgressCloud(t)
 	const project = "arn:aws:codebuild:eu-west-1:000000000000:project/"
 	c.allowed["codebuild:StartBuild "+project+"archive"] = true
-	owner := testOwner{make(chan []string, 16)}
+	owner := testOwner{calls: make(chan []string, 16)}
 	egressRoutes(t, c, http.NotFoundHandler(), map[string]functionServer{"codebuild": owner})
 	method, address := "POST", "https://codebuild.eu-west-1.amazonaws.com/"
 	call := func(operation, body string) functionReply {
