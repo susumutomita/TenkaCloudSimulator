@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"math"
 	"reflect"
 	"regexp"
 	"slices"
@@ -17,10 +18,18 @@ import (
 )
 
 // Duration is a google.protobuf.Duration that is not negative, in protobuf JSON.
+// It reads the whole range of protobuf and refuses, instead of a wrong value,
+// what a time.Duration cannot hold. The limits of a field are those of its service.
 type Duration time.Duration
 
-// durationText leaves out what a time.Duration cannot hold: it has room for 292 years.
-var durationText = regexp.MustCompile(`^([0-9]{1,9})(?:\.([0-9]{1,9}))?s$`)
+var durationText = regexp.MustCompile(`^(-?)([0-9]{1,12})(?:\.([0-9]{1,9}))?s$`)
+
+const (
+	// protobufSeconds is the largest number of seconds of a google.protobuf.Duration, about 10,000 years.
+	protobufSeconds = 315_576_000_000
+	// heldSeconds is that of a time.Duration, about 292 years.
+	heldSeconds = int64(math.MaxInt64/time.Second) - 1
+)
 
 func (d Duration) MarshalJSON() ([]byte, error) {
 	text := strconv.FormatInt(int64(d)/int64(time.Second), 10)
@@ -44,10 +53,18 @@ func (d *Duration) UnmarshalJSON(raw []byte) error {
 	}
 	parts := durationText.FindStringSubmatch(text)
 	if parts == nil {
-		return jsonwire.Refusal("A duration must be a number of seconds from 0 to 999999999 with at most nine decimals and an s, such as \"10s\" or \"0.5s\".")
+		return jsonwire.Refusal("A duration must be a number of seconds with at most nine decimals and an s, such as \"10s\" or \"0.5s\".")
 	}
-	seconds, _ := strconv.ParseInt(parts[1], 10, 64)
-	nanos, _ := strconv.ParseInt((parts[2] + "000000000")[:9], 10, 64)
+	seconds, _ := strconv.ParseInt(parts[2], 10, 64)
+	nanos, _ := strconv.ParseInt((parts[3] + "000000000")[:9], 10, 64)
+	switch {
+	case seconds > protobufSeconds || seconds == protobufSeconds && nanos > 0:
+		return jsonwire.Refusal("A duration must be from -315576000000s to 315576000000s.")
+	case parts[1] != "" && (seconds > 0 || nanos > 0):
+		return jsonwire.Refusal("The duration must not be negative.")
+	case seconds > heldSeconds:
+		return jsonwire.Refusal(fmt.Sprintf("The duration is longer than %d seconds, about 292 years, the most that the simulator holds.", heldSeconds))
+	}
 	*d = Duration(time.Duration(seconds)*time.Second + time.Duration(nanos))
 	return nil
 }
@@ -108,20 +125,21 @@ func (b *Bytes) UnmarshalJSON(raw []byte) error {
 }
 
 // Enum reads an enum value as its name or its number. names begins with the
-// value 0, the unspecified one.
+// value 0, the unspecified one. A number without a name has an empty text in it.
 func Enum(raw json.RawMessage, member string, names []string) (string, error) {
 	if len(raw) == 0 || string(raw) == "null" {
 		return names[0], nil
 	}
-	if len(raw) > 64 {
-		return "", Invalid("%s must be one of %s.", member, strings.Join(names, ", "))
+	name, known := "", false
+	if len(raw) <= 64 {
+		if n, err := strconv.Atoi(string(raw)); err == nil && n >= 0 && n < len(names) {
+			name, known = names[n], n == 0
+		} else if name, err = strconv.Unquote(string(raw)); err == nil {
+			known = name == names[0]
+		}
 	}
-	if n, err := strconv.Atoi(string(raw)); err == nil && n >= 0 && n < len(names) {
-		return names[n], nil
-	}
-	name, err := strconv.Unquote(string(raw))
-	if err != nil || !slices.Contains(names, name) {
-		return "", Invalid("%s must be one of %s.", member, strings.Join(names, ", "))
+	if !known && (name == "" || !slices.Contains(names, name)) {
+		return "", Invalid("%s must be one of %s.", member, strings.Join(slices.DeleteFunc(slices.Clone(names), func(name string) bool { return name == "" }), ", "))
 	}
 	return name, nil
 }
@@ -141,6 +159,10 @@ func (q *Request) Enum(parameter string, names []string) (string, error) {
 // Texts is a map of texts without repeated keys.
 type Texts map[string]string
 
+// maxTexts is more than any map of these APIs may have. The limit of a field is
+// that of its service.
+const maxTexts = 1000
+
 func (t *Texts) UnmarshalJSON(raw []byte) error {
 	d := json.NewDecoder(bytes.NewReader(raw))
 	open, err := d.Token()
@@ -152,6 +174,9 @@ func (t *Texts) UnmarshalJSON(raw []byte) error {
 	}
 	*t = Texts{}
 	for d.More() {
+		if len(*t) == maxTexts {
+			return jsonwire.Refusal(fmt.Sprintf("A map must have at most %d entries.", maxTexts))
+		}
 		// The syntax is correct: the decoder checked it before this call.
 		key, _ := d.Token()
 		value, _ := d.Token()
@@ -235,12 +260,16 @@ func Merge(mask string, fields []string, stored, given, target any) error {
 			continue
 		}
 		// One level down is enough for the messages of these APIs.
-		if _, known := shape[top][inner]; !known {
+		if _, known := shape[top][inner]; !known || inner == "" {
 			return Invalid("updateMask: %.64s does not name a field.", path)
 		}
 		source, err := members(from[top])
 		if err != nil {
 			return err
+		}
+		_, given := source[inner]
+		if _, stored := to[top]; !given && !stored {
+			continue // Clearing a field makes no empty message around it.
 		}
 		sink, err := members(to[top])
 		if err != nil {
