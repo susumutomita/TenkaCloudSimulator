@@ -3,6 +3,7 @@ package aws
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	"os"
 	"strings"
@@ -139,7 +140,7 @@ func TestSTSRoleNativeGenerationAndCloudFormation(t *testing.T) {
 		t.Fatal("CFN generation reused", err)
 	}
 
-	if _, err = g.stsSessionPolicy(ctx, cfn); err == nil {
+	if _, err = g.stsSessionPolicy(ctx, cfn); !errors.Is(err, errRoleReplaced) {
 		t.Fatal("old CFN generation acquired replacement snapshot")
 	}
 	if _, err = g.stsSessionPolicy(ctx, next); err != nil {
@@ -150,6 +151,9 @@ func TestSTSRoleNativeGenerationAndCloudFormation(t *testing.T) {
 	}
 	if _, err = g.stsRole(ctx, cfn.Arn); err == nil {
 		t.Fatal("drifted CFN role resolved")
+	}
+	if _, err = g.stsSessionPolicy(ctx, next); !errors.Is(err, errRoleReplaced) {
+		t.Fatal("drifted CFN role kept its session", err)
 	}
 }
 

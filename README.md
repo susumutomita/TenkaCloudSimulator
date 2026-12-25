@@ -360,6 +360,9 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   A [local KMS grant](docs/kms.md#grants-for-a-local-iam-role) can give an existing IAM role access to one key’s metadata. Create, list and revoke it with the KMS SDK. The SDK also supports [scheduling and canceling key deletion](docs/kms.md#scheduled-key-deletion).
   Manage role trust in the IAM Console, read the role in the API reference and
   assume it through the local STS SDK.
+  Role sessions can sign S3 GetObject and Get/PutPublicAccessBlock
+  ([native signed S3](docs/design/native-s3-signed-role.md)), except when S3 is left to
+  the AWS Emulator.
 - **Networking:** [read-only EC2 instance discovery in the API Reference](docs/api-reference.md#aws-services-and-the-shared-endpoint),
   [EC2/VPC discovery and VPC create/delete](docs/ec2-read-discovery.md),
   [EC2-managed VPC Name and tags API](docs/ec2-read-discovery.md#native-vpc-tag-editing),
