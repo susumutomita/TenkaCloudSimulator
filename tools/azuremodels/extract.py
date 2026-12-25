@@ -282,11 +282,13 @@ def main(argv):
     specs = Specs(checkout)
     OUTPUT.mkdir(parents=True, exist_ok=True)
     wanted = set()
-    for namespace, entry in sorted(SELECTION_DATA['providers'].items()):
+    for name, entry in sorted(SELECTION_DATA['providers'].items()):
+        # A namespace has a second model when its products follow another api-version.
+        namespace = entry.get('namespace', name)
         for file in entry['files']:
             if f'/stable/{entry["apiVersion"]}/' not in file:
                 raise SystemExit(f'{namespace}: {file} is not a stable {entry["apiVersion"]} file')
-        target = OUTPUT / f'{namespace}.json'
+        target = OUTPUT / f'{name}.json'
         target.write_text(json.dumps(extract(specs, namespace, entry), sort_keys=True, separators=(',', ':')) + '\n')
         wanted.add(target.name)
     for stale in OUTPUT.glob('*.json'):

@@ -81,6 +81,40 @@ func queueExists(tx *sql.Tx, name string) error {
 	}
 	return err
 }
+
+// createQueue reports whether the queue is new.
+func createQueue(tx *sql.Tx, name string) (bool, error) {
+	var count int
+	if err := tx.QueryRow("SELECT count(*) FROM azure_queues").Scan(&count); err != nil {
+		return false, err
+	}
+	err := queueExists(tx, name)
+	if err == nil {
+		return false, nil
+	}
+	var missing *apiError
+	if !errors.As(err, &missing) {
+		return false, err
+	}
+	if count >= 1000 {
+		return false, problem(409, "QuotaExceeded")
+	}
+	if err = checkedExec(tx, 1, "INSERT INTO azure_queues VALUES(?)", name); err != nil {
+		return false, err
+	}
+	return true, queueExists(tx, name)
+}
+func deleteQueue(tx *sql.Tx, name string) error {
+	if err := checkedDelete(tx, "azure_queues", "name=?", name); err != nil {
+		return err
+	}
+	var remaining int
+	err := tx.QueryRow("SELECT count(*) FROM azure_queue_messages WHERE queue=?", name).Scan(&remaining)
+	if err == nil && remaining != 0 {
+		err = errors.New("Queue cascade left messages")
+	}
+	return err
+}
 func liveMessage(tx *sql.Tx, queue, id, receipt string, now int64) (storedMessage, error) {
 	var m storedMessage
 	err := tx.QueryRow("SELECT id,text,receipt,inserted,expires,visible,dequeues FROM azure_queue_messages WHERE queue=? AND id=? AND expires>?", queue, id, now).Scan(&m.ID, &m.Text, &m.Receipt, &m.Inserted, &m.Expires, &m.Visible, &m.Count)

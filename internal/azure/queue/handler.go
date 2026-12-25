@@ -15,6 +15,9 @@ import (
 type Config struct {
 	Account, Owner, Environment string
 	Now                         func() time.Time
+	// Others reports whether another account of the same owner exists, which
+	// the ARM catalog made. Without it only Account is served.
+	Others func(*sql.Tx, string) (bool, error)
 }
 type AuthenticatedActor struct{ ExerciseIdentity string }
 type Handler struct {
@@ -65,7 +68,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
-	if len(p) < 2 || len(p) > 4 || p[0] != h.cfg.Account {
+	other := p[0] != h.cfg.Account
+	if len(p) < 2 || len(p) > 4 || other && (h.cfg.Others == nil || !accountName.MatchString(p[0])) {
 		respondError(w, problem(404, "ResourceNotFound"))
 		return
 	}
@@ -142,6 +146,17 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		respondError(w, problem(500, "InternalError"))
 		return
 	}
+	if other {
+		found, err := h.cfg.Others(tx, p[0])
+		if err == nil && !found {
+			err = problem(404, "ResourceNotFound")
+		}
+		if err != nil {
+			respondError(w, err)
+			return
+		}
+		p[1] = scoped(p[0], p[1])
+	}
 	status, body, headers, err := h.execute(tx, r.Method, p, q, text)
 	if err != nil {
 		respondError(w, err)
@@ -165,40 +180,20 @@ func (h *Handler) execute(tx *sql.Tx, method string, p []string, q url.Values, t
 	name := p[1]
 	now := h.cfg.Now().Unix()
 	if len(p) == 2 && method == "PUT" {
-		var count int
-		if err := tx.QueryRow("SELECT count(*) FROM azure_queues").Scan(&count); err != nil {
+		created, err := createQueue(tx, name)
+		if err != nil {
 			return fail(err)
 		}
-		if err := queueExists(tx, name); err == nil {
+		if !created {
 			return 204, nil, nil, nil
-		} else {
-			var e *apiError
-			if !errors.As(err, &e) {
-				return fail(err)
-			}
 		}
-		if count >= 1000 {
-			return fail(problem(409, "QuotaExceeded"))
-		}
-		err := checkedExec(tx, 1, "INSERT INTO azure_queues VALUES(?)", name)
-		if err == nil {
-			err = queueExists(tx, name)
-		}
-		return 201, nil, nil, err
+		return 201, nil, nil, nil
 	}
 	if err := queueExists(tx, name); err != nil {
 		return fail(err)
 	}
 	if len(p) == 2 {
-		err := checkedDelete(tx, "azure_queues", "name=?", name)
-		if err == nil {
-			var remaining int
-			err = tx.QueryRow("SELECT count(*) FROM azure_queue_messages WHERE queue=?", name).Scan(&remaining)
-			if err == nil && remaining != 0 {
-				err = errors.New("Queue cascade left messages")
-			}
-		}
-		return 204, nil, nil, err
+		return 204, nil, nil, deleteQueue(tx, name)
 	}
 	// Puts and content updates check account-wide quotas. Reclaim expired rows
 	// from that same scope in this transaction, even if their queue stays idle.

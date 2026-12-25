@@ -1,0 +1,402 @@
+{
+ "namespace": "Microsoft.Network",
+ "client": "dns",
+ "steps": [
+  {
+   "call": "zones.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "zone_name": "fixture.example.com",
+    "parameters": {
+     "location": "global"
+    }
+   },
+   "save": {
+    "zone": "id"
+   },
+   "expect": {
+    "zone_type": "Public",
+    "number_of_record_sets": 2,
+    "location": "global"
+   }
+  },
+  {
+   "call": "zones.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "zone_name": "fixture.example.com",
+    "parameters": {
+     "location": "global"
+    },
+    "if_none_match": "*"
+   },
+   "error": "PreconditionFailed",
+   "status": 412
+  },
+  {
+   "call": "zones.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "zone_name": "fixture.example.com"
+   },
+   "expect": {
+    "name_servers[0]": "ns1.tenkacloud.invalid."
+   }
+  },
+  {
+   "call": "zones.update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "zone_name": "fixture.example.com",
+    "parameters": {
+     "tags": {
+      "team": "a"
+     }
+    }
+   },
+   "expect": {
+    "tags.team": "a"
+   }
+  },
+  {
+   "call": "zones.list_by_resource_group",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "zones.list",
+   "args": {
+    "top": 1
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "record_sets.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "zone_name": "fixture.example.com",
+    "relative_record_set_name": "www",
+    "record_type": "A",
+    "parameters": {
+     "properties": {
+      "TTL": 60,
+      "ARecords": [
+       {
+        "ipv4Address": "192.0.2.1"
+       }
+      ]
+     }
+    }
+   },
+   "save": {
+    "etag": "etag"
+   },
+   "expect": {
+    "fqdn": "www.fixture.example.com.",
+    "ttl": 60,
+    "type": "Microsoft.Network/dnsZones/A"
+   }
+  },
+  {
+   "call": "record_sets.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "zone_name": "fixture.example.com",
+    "relative_record_set_name": "www",
+    "record_type": "A",
+    "parameters": {
+     "properties": {
+      "TTL": 60,
+      "ARecords": [
+       {
+        "ipv4Address": "192.0.2.2"
+       }
+      ]
+     }
+    },
+    "if_none_match": "*"
+   },
+   "error": "PreconditionFailed",
+   "status": 412
+  },
+  {
+   "call": "record_sets.update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "zone_name": "fixture.example.com",
+    "relative_record_set_name": "www",
+    "record_type": "A",
+    "parameters": {
+     "properties": {
+      "TTL": 30,
+      "ARecords": [
+       {
+        "ipv4Address": "192.0.2.1"
+       },
+       {
+        "ipv4Address": "192.0.2.2"
+       }
+      ]
+     }
+    },
+    "if_match": "${etag}"
+   },
+   "expect": {
+    "ttl": 30,
+    "a_records[1].ipv4_address": "192.0.2.2"
+   }
+  },
+  {
+   "call": "record_sets.update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "zone_name": "fixture.example.com",
+    "relative_record_set_name": "www",
+    "record_type": "A",
+    "parameters": {
+     "properties": {
+      "TTL": 60,
+      "ARecords": [
+       {
+        "ipv4Address": "192.0.2.3"
+       }
+      ]
+     }
+    },
+    "if_match": "${etag}"
+   },
+   "error": "PreconditionFailed",
+   "status": 412
+  },
+  {
+   "call": "record_sets.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "zone_name": "fixture.example.com",
+    "relative_record_set_name": "www",
+    "record_type": "CNAME",
+    "parameters": {
+     "properties": {
+      "TTL": 60,
+      "CNAMERecord": {
+       "cname": "example.org"
+      }
+     }
+    }
+   },
+   "error": "Conflict",
+   "status": 409
+  },
+  {
+   "call": "record_sets.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "zone_name": "fixture.example.com",
+    "relative_record_set_name": "@",
+    "record_type": "TXT",
+    "parameters": {
+     "properties": {
+      "TTL": 60,
+      "TXTRecords": [
+       {
+        "value": [
+         "v=spf1 -all"
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "expect": {
+    "txt_records[0].value": [
+     "v=spf1 -all"
+    ],
+    "fqdn": "fixture.example.com."
+   }
+  },
+  {
+   "call": "record_sets.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "zone_name": "fixture.example.com",
+    "relative_record_set_name": "_sip._tcp",
+    "record_type": "SRV",
+    "parameters": {
+     "properties": {
+      "TTL": 60,
+      "SRVRecords": [
+       {
+        "priority": 1,
+        "weight": 5,
+        "port": 5060,
+        "target": "sip.example.org"
+       }
+      ]
+     }
+    }
+   },
+   "expect": {
+    "srv_records[0].port": 5060
+   }
+  },
+  {
+   "call": "record_sets.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "zone_name": "fixture.example.com",
+    "relative_record_set_name": "@",
+    "record_type": "SOA"
+   },
+   "expect": {
+    "soa_record.host": "ns1.tenkacloud.invalid."
+   }
+  },
+  {
+   "call": "record_sets.delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "zone_name": "fixture.example.com",
+    "relative_record_set_name": "@",
+    "record_type": "NS"
+   },
+   "error": "BadRequest",
+   "status": 400
+  },
+  {
+   "call": "record_sets.list_by_type",
+   "args": {
+    "resource_group_name": "${rg}",
+    "zone_name": "fixture.example.com",
+    "record_type": "A"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "record_sets.list_by_dns_zone",
+   "args": {
+    "resource_group_name": "${rg}",
+    "zone_name": "fixture.example.com",
+    "top": 2
+   },
+   "expect": {
+    "#count": 5
+   }
+  },
+  {
+   "call": "record_sets.list_all_by_dns_zone",
+   "args": {
+    "resource_group_name": "${rg}",
+    "zone_name": "fixture.example.com",
+    "record_set_name_suffix": "_tcp"
+   },
+   "expect": {
+    "#count": 1
+   }
+  }
+ ],
+ "probe": {
+  "call": "zones.list_by_resource_group",
+  "args": {
+   "resource_group_name": "${rg}"
+  }
+ },
+ "unbound": {
+  "call": "dns_resource_reference.get_by_target_resources",
+  "args": {
+   "parameters": {
+    "properties": {
+     "targetResources": [
+      {
+       "id": "${zone}"
+      }
+     ]
+    }
+   }
+  }
+ },
+ "isolation": [
+  {
+   "call": "zones.list",
+   "expect": {
+    "#count": 0
+   }
+  }
+ ],
+ "after_restart": [
+  {
+   "call": "record_sets.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "zone_name": "fixture.example.com",
+    "relative_record_set_name": "www",
+    "record_type": "A"
+   },
+   "expect": {
+    "ttl": 30,
+    "a_records[1].ipv4_address": "192.0.2.2"
+   }
+  },
+  {
+   "call": "zones.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "zone_name": "fixture.example.com"
+   },
+   "expect": {
+    "number_of_record_sets": 5
+   }
+  }
+ ],
+ "cleanup": [
+  {
+   "call": "record_sets.delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "zone_name": "fixture.example.com",
+    "relative_record_set_name": "www",
+    "record_type": "A"
+   }
+  },
+  {
+   "call": "zones.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "zone_name": "fixture.example.com"
+   }
+  },
+  {
+   "call": "zones.list",
+   "expect": {
+    "#count": 0
+   }
+  },
+  {
+   "call": "zones.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "zone_name": "fixture.example.com",
+    "parameters": {
+     "location": "global"
+    }
+   },
+   "expect": {
+    "number_of_record_sets": 2
+   }
+  },
+  {
+   "call": "zones.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "zone_name": "fixture.example.com"
+   }
+  }
+ ]
+}

@@ -81,6 +81,9 @@ func TestSpecificationsAndModelsFailClosed(t *testing.T) {
 		"orphan child": func(p *Provider, m *Model) {
 			p.Types = append(p.Types, &ResourceType{Name: "gadgets/parts", Title: "x", Limit: 1})
 		},
+		"first child": func(p *Provider, m *Model) {
+			p.Types[0].First = []FirstChild{{Type: "gadgets/parts", Name: "x"}}
+		},
 		"unknown op":   func(p *Provider, m *Model) { p.Bindings[0].Operation = "Widgets_Missing" },
 		"unknown type": func(p *Provider, m *Model) { p.Bindings[0].Type = "gadgets" },
 		"twice":        func(p *Provider, m *Model) { p.Bindings = append(p.Bindings, p.Bindings[0]) },

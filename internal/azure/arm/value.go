@@ -182,6 +182,11 @@ func (d *decoder) object(s *Schema, object map[string]any, at string, depth int)
 		}
 		out[key] = converted
 	}
+	if _, named := out["id"].(string); named && at != "" && len(out) == 1 {
+		// An object with only an ID refers to a resource, so the members that
+		// the definition requires for a new one are not needed.
+		return out, nil
+	}
 	for key := range v.required {
 		field := v.properties[key]
 		if field == nil || readOnly(field, d.model.resolve(field)) {

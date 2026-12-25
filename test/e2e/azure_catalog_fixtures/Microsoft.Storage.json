@@ -1,0 +1,405 @@
+{
+ "namespace": "Microsoft.Storage",
+ "client": "storage",
+ "steps": [
+  {
+   "call": "storage_accounts.check_name_availability",
+   "args": {
+    "account_name": {
+     "name": "fixturestorage",
+     "type": "Microsoft.Storage/storageAccounts"
+    }
+   },
+   "expect": {
+    "name_available": true
+   }
+  },
+  {
+   "call": "storage_accounts.begin_create",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixturestorage",
+    "parameters": {
+     "location": "eastus",
+     "kind": "StorageV2",
+     "sku": {
+      "name": "Standard_LRS"
+     },
+     "properties": {
+      "minimumTlsVersion": "TLS1_2",
+      "allowBlobPublicAccess": false
+     }
+    }
+   },
+   "save": {
+    "account": "id"
+   },
+   "expect": {
+    "provisioning_state": "Succeeded",
+    "sku.tier": "Standard",
+    "minimum_tls_version": "TLS1_2"
+   }
+  },
+  {
+   "call": "storage_accounts.check_name_availability",
+   "args": {
+    "account_name": {
+     "name": "fixturestorage",
+     "type": "Microsoft.Storage/storageAccounts"
+    }
+   },
+   "expect": {
+    "name_available": false,
+    "reason": "AlreadyExists"
+   }
+  },
+  {
+   "call": "storage_accounts.check_name_availability",
+   "args": {
+    "account_name": {
+     "name": "tenkacloudlocal",
+     "type": "Microsoft.Storage/storageAccounts"
+    }
+   },
+   "expect": {
+    "name_available": false
+   }
+  },
+  {
+   "call": "storage_accounts.begin_create",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "tenkacloudlocal",
+    "parameters": {
+     "location": "eastus",
+     "kind": "StorageV2",
+     "sku": {
+      "name": "Standard_LRS"
+     }
+    }
+   },
+   "error": "StorageAccountAlreadyTaken",
+   "status": 409
+  },
+  {
+   "call": "storage_accounts.get_properties",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixturestorage"
+   },
+   "expect": {
+    "primary_location": "eastus",
+    "kind": "StorageV2"
+   }
+  },
+  {
+   "call": "storage_accounts.update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixturestorage",
+    "parameters": {
+     "tags": {
+      "team": "a"
+     },
+     "sku": {
+      "name": "Standard_GRS"
+     }
+    }
+   },
+   "expect": {
+    "tags.team": "a",
+    "sku.name": "Standard_GRS"
+   }
+  },
+  {
+   "call": "storage_accounts.list",
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "storage_accounts.list_by_resource_group",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "storage_accounts.begin_create",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixturehns",
+    "parameters": {
+     "location": "eastus",
+     "kind": "StorageV2",
+     "sku": {
+      "name": "Standard_LRS"
+     },
+     "properties": {
+      "isHnsEnabled": true
+     }
+    }
+   },
+   "error": "InvalidRequestContent",
+   "status": 400
+  },
+  {
+   "call": "storage_accounts.list_keys",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixturestorage"
+   },
+   "error": "NotImplemented",
+   "status": 501
+  },
+  {
+   "call": "blob_services.get_service_properties",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixturestorage"
+   },
+   "expect": {
+    "name": "default"
+   }
+  },
+  {
+   "call": "blob_services.set_service_properties",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixturestorage",
+    "parameters": {
+     "properties": {
+      "isVersioningEnabled": false
+     }
+    }
+   },
+   "expect": {
+    "is_versioning_enabled": false
+   }
+  },
+  {
+   "call": "blob_services.list",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixturestorage"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "queue_services.get_service_properties",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixturestorage"
+   },
+   "expect": {
+    "name": "default"
+   }
+  },
+  {
+   "call": "queue_services.set_service_properties",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixturestorage",
+    "parameters": {
+     "properties": {
+      "cors": {
+       "corsRules": []
+      }
+     }
+    }
+   },
+   "expect": {
+    "name": "default"
+   }
+  },
+  {
+   "call": "blob_containers.create",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixturestorage",
+    "container_name": "reports",
+    "blob_container": {
+     "properties": {
+      "metadata": {
+       "team": "red"
+      }
+     }
+    }
+   },
+   "expect": {
+    "name": "reports",
+    "public_access": "None"
+   }
+  },
+  {
+   "call": "blob_containers.update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixturestorage",
+    "container_name": "reports",
+    "blob_container": {
+     "properties": {
+      "metadata": {
+       "team": "blue"
+      }
+     }
+    }
+   },
+   "expect": {
+    "metadata.team": "blue"
+   }
+  },
+  {
+   "call": "blob_containers.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixturestorage",
+    "container_name": "reports"
+   },
+   "expect": {
+    "metadata.team": "blue",
+    "has_legal_hold": false
+   }
+  },
+  {
+   "call": "blob_containers.list",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixturestorage"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "blob_containers.create",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixturestorage",
+    "container_name": "open",
+    "blob_container": {
+     "properties": {
+      "publicAccess": "Blob"
+     }
+    }
+   },
+   "error": "InvalidRequestContent",
+   "status": 400
+  },
+  {
+   "call": "queue.create",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixturestorage",
+    "queue_name": "jobs",
+    "queue": {
+     "properties": {}
+    }
+   },
+   "expect": {
+    "name": "jobs"
+   }
+  },
+  {
+   "call": "queue.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixturestorage",
+    "queue_name": "jobs"
+   },
+   "expect": {
+    "approximate_message_count": 0
+   }
+  },
+  {
+   "call": "queue.list",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixturestorage"
+   },
+   "expect": {
+    "#count": 1
+   }
+  }
+ ],
+ "probe": {
+  "call": "storage_accounts.list"
+ },
+ "unbound": {
+  "call": "storage_accounts.regenerate_key",
+  "args": {
+   "resource_group_name": "${rg}",
+   "account_name": "fixturestorage",
+   "regenerate_key": {
+    "keyName": "key1"
+   }
+  }
+ },
+ "isolation": [
+  {
+   "call": "storage_accounts.list",
+   "expect": {
+    "#count": 0
+   }
+  }
+ ],
+ "after_restart": [
+  {
+   "call": "blob_containers.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixturestorage",
+    "container_name": "reports"
+   },
+   "expect": {
+    "metadata.team": "blue"
+   }
+  },
+  {
+   "call": "queue.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixturestorage",
+    "queue_name": "jobs"
+   },
+   "expect": {
+    "name": "jobs"
+   }
+  }
+ ],
+ "cleanup": [
+  {
+   "call": "blob_containers.delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixturestorage",
+    "container_name": "reports"
+   }
+  },
+  {
+   "call": "queue.delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixturestorage",
+    "queue_name": "jobs"
+   }
+  },
+  {
+   "call": "storage_accounts.delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixturestorage"
+   }
+  },
+  {
+   "call": "storage_accounts.list",
+   "expect": {
+    "#count": 0
+   }
+  }
+ ]
+}

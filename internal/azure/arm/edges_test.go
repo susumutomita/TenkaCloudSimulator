@@ -103,7 +103,7 @@ func TestDescriptorsCoverReviewedTypes(t *testing.T) {
 		t.Fatalf("vault fields %+v", vault.Fields)
 	}
 	subnet := found["Microsoft.Network/virtualNetworks/subnets"]
-	if subnet.Parent != "Microsoft.Network/virtualNetworks" || subnet.Location || len(subnet.References) != 1 {
+	if subnet.Parent != "Microsoft.Network/virtualNetworks" || subnet.Location || subnet.References[0] != "properties.networkSecurityGroup.id -> Microsoft.Network/networkSecurityGroups" {
 		t.Fatalf("subnet descriptor %+v", subnet)
 	}
 	vnet := found["Microsoft.Network/virtualNetworks"]
