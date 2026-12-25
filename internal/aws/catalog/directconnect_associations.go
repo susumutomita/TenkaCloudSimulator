@@ -206,11 +206,10 @@ func (q *request) directConnectAssociated(target row) map[string]any {
 	return map[string]any{"id": target.ID, "type": directConnectJoins[prefix].name, "ownerAccount": q.e.cfg.Account, "region": target.Region}
 }
 
-// directConnectVPC is the CIDR block of the VPC of a virtual private gateway.
-func directConnectVPC(tx querier, gateway row) (netip.Prefix, error) {
+// directConnectVPC is the CIDR blocks of the VPC of a virtual private gateway.
+func directConnectVPC(tx querier, gateway row) ([]netip.Prefix, error) {
 	vpc, _, err := cwanReadEC2(tx, gateway.Region, vpnGatewayVPC(gateway))
-	block, _ := netip.ParsePrefix(vpc.CIDR)
-	return block, err
+	return vpc.Blocks, err
 }
 
 // directConnectBlocks reads the CIDR blocks of a list of prefixes.
@@ -263,12 +262,12 @@ func (q *request) directConnectRequested(tx querier, target row, association *ro
 	if association != nil {
 		current = refValues(association.Document, directConnectAllowed+"[].cidr")
 	} else if len(add) == 0 && target.Kind == vpnGatewayKind {
-		block, err := directConnectVPC(tx, target)
+		blocks, err := directConnectVPC(tx, target)
 		if err != nil {
 			return nil, err
 		}
-		if block.IsValid() {
-			add = []string{block.String()}
+		for _, block := range blocks {
+			add = append(add, block.String())
 		}
 	}
 	return directConnectList(current, add, remove)
@@ -313,7 +312,15 @@ func directConnectAdmit(tx querier, r, target row) error {
 		return &fault{kind: "limit", message: fmt.Sprintf("A Direct Connect gateway takes at most %d gateways of this type, and a transit gateway %d Direct Connect gateways.", quota, transitDirectConnects)}
 	}
 	if target.Kind == vpnGatewayKind {
-		return directConnectVPCsApart(tx, target, beside)
+		blocks, err := directConnectVPC(tx, target)
+		if err != nil {
+			return err
+		}
+		overlap, err := directConnectOverlap(tx, blocks, beside)
+		if err == nil && overlap != "" {
+			err = directConnectRefusal("The VPC of %s overlaps another one on the Direct Connect gateway: %s.", target.ID, overlap)
+		}
+		return err
 	}
 	// A transit gateway has no other source of prefixes.
 	if len(refItems(r.Document, directConnectAllowed+"[]")) == 0 {
@@ -350,25 +357,46 @@ func directConnectAdmit(tx querier, r, target row) error {
 	return nil
 }
 
-// directConnectVPCsApart refuses a virtual private gateway whose VPC overlaps
-// the VPC of another one on the Direct Connect gateway.
-func directConnectVPCsApart(tx querier, target row, beside []string) error {
-	block, err := directConnectVPC(tx, target)
-	if err != nil {
-		return err
-	}
-	for _, id := range beside {
+// directConnectOverlap says which block overlaps a VPC of the virtual private
+// gateways, or "".
+func directConnectOverlap(tx querier, blocks []netip.Prefix, gateways []string) (string, error) {
+	for _, id := range gateways {
 		peer, err := directConnectTarget(tx, id)
 		if err != nil {
-			return err
+			return "", err
 		}
-		if other, err := directConnectVPC(tx, peer); err != nil {
-			return err
-		} else if other.Overlaps(block) {
-			return directConnectRefusal("The VPCs of %s (%s) and %s (%s) overlap.", target.ID, block, id, other)
+		others, err := directConnectVPC(tx, peer)
+		if err != nil {
+			return "", err
+		}
+		for _, block := range blocks {
+			if i := slices.IndexFunc(others, block.Overlaps); i >= 0 {
+				return fmt.Sprintf("%s and %s of %s overlap", block, others[i], id), nil
+			}
 		}
 	}
-	return nil
+	return "", nil
+}
+
+// directConnectNeighbors are the other virtual private gateways on the Direct
+// Connect gateway of a VPC, which may be in another Region.
+func directConnectNeighbors(tx querier, region, vpc string) ([]string, error) {
+	gateway, err := attachedVPNGateway(tx, region, vpc)
+	if gateway == "" || err != nil {
+		return nil, err
+	}
+	associations, err := listKind(tx, directConnectModel, directConnectAssociation)
+	i := slices.IndexFunc(associations, func(r row) bool { return r.Document["virtualGatewayId"] == gateway })
+	if i < 0 {
+		return nil, err
+	}
+	var out []string
+	for j, r := range associations {
+		if other := dataText(r.Document["virtualGatewayId"]); j != i && other != "" && r.Document["directConnectGatewayId"] == associations[i].Document["directConnectGatewayId"] {
+			out = append(out, other)
+		}
+	}
+	return out, nil
 }
 
 // directConnectBetween is the association of two gateways, or nil.

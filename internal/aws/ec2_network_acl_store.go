@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 )
 
 const (
@@ -156,7 +155,7 @@ func (s *StackStore) createNativeNetworkACL(ctx context.Context, region string, 
 			if err != nil {
 				return result, err // a retired ACL never provisions a new ACL on retry
 			}
-			if r.VPCID != q.vpcID || !maps.Equal(r.Tags, q.tags) {
+			if r.VPCID != q.vpcID { // Its tags can have changed since.
 				return result, errNetworkACLState
 			}
 			// The same token and request only read the established ACL. An

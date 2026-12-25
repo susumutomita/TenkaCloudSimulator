@@ -20,6 +20,9 @@ type EC2Network struct {
 	// Refer replaces the load balancers, subnets and security groups that a
 	// catalog resource uses. None of them can be deleted while it uses them.
 	Refer func(ctx context.Context, tx *sql.Tx, owner, region string, balancers, resources []string) error
+	// Tags lists the tagged resources that the native network and instance stores
+	// keep in a Region.
+	Tags func(ctx context.Context, tx *sql.Tx, region string) ([]EC2Tagged, error)
 	// Forward sends one request to a listener of a load balancer. When it wrote
 	// nothing it returns the status and the reason.
 	Forward func(w http.ResponseWriter, r *http.Request, region, balancer string, port int, path string) (int, string)

@@ -106,9 +106,9 @@ export default function VPCResourceMap({request,region,vpc,capabilities,authenti
   active=true,navigationBlocked=false}) {
   const {t}=useLocale();
   const [revision,setRevision]=useState(0),[receipt,setReceipt]=useState(null);
-  const id=vpc?.id, cidr=vpc?.cidr, managedBy=vpc?.managedBy;
-  const scope=useMemo(()=>active?createVpcResourceMapScope(request,region,{id,cidr,managedBy},capabilities,authenticationRequired):null,
-    [active,request,region,id,cidr,managedBy,capabilities,authenticationRequired,revision]);
+  const {id,cidr,blocks,managedBy}=vpc??{};
+  const scope=useMemo(()=>active?createVpcResourceMapScope(request,region,{id,cidr,blocks,managedBy},capabilities,authenticationRequired):null,
+    [active,request,region,id,cidr,blocks,managedBy,capabilities,authenticationRequired,revision]);
   useEffect(()=>{
     if (!scope) return;
     return startVpcResourceMapRead(scope,setReceipt).cancel;

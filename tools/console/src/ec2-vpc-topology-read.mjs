@@ -1,3 +1,4 @@
+import {routeTableOfBlock} from './ec2-response.mjs';
 import {describeInternetGateways} from './ec2-internet-gateways.mjs';
 import {internetGatewayPageOperations} from './ec2-internet-gateway-console.mjs';
 import {ipv4DefaultRoute,nativeIPv4RouteDestination} from './ec2-ipv4-route-prefix.mjs';
@@ -28,7 +29,7 @@ export function createVpcResourceMapScope(request,region,vpc,capabilities,authen
     gateways:internetGatewayPageOperations(capabilities,authenticationRequired).read,
   });
   if (!Object.values(features).some(Boolean)) return null;
-  const scope=Object.freeze({request,region,features,vpc:Object.freeze({id:vpc.id,cidr:vpc.cidr,managedBy:vpc.managedBy})});
+  const scope=Object.freeze({request,region,features,vpc:Object.freeze({id:vpc.id,cidr:vpc.cidr,managedBy:vpc.managedBy,...(vpc.blocks?{blocks:vpc.blocks}:{})})});
   scopes.add(scope);
   return scope;
 }
@@ -47,7 +48,7 @@ async function read(enabled,task,signal) {
 }
 
 function project(vpc,subnets,regionalTables,regionalGateways) {
-  const tables=regionalTables.rows.filter(table=>table.vpc===vpc.id);
+  const tables=regionalTables.rows.filter(table=>table.vpc===vpc.id).map(table=>routeTableOfBlock(table,vpc.cidr));
   const main=tables.find(table=>table.mainAssociation);
   // A local route under a different CIDR or native system markers seen under
   // a stack-managed VPC cannot witness the selected network.

@@ -81,13 +81,13 @@ func (s *StackStore) associateEdgeRouteTable(ctx context.Context, region string,
 	if err != nil {
 		return "", err
 	}
-	block, err := netip.ParsePrefix(vpc.CIDR)
+	blocks, err := nativeVPCBlocks(tx, vpc)
 	if err != nil {
 		return "", err
 	}
 	if nativeIPv4RoutesForTable(inventory.routes, q.table) > 0 || len(propagations[q.table]) > 0 || slices.ContainsFunc(stored, func(r catalog.EC2GatewayRoute) bool {
 		destination, err := netip.ParsePrefix(r.Destination)
-		return r.RouteTable == q.table && (err != nil || !edgeRoute(block, destination, r.Gateway))
+		return r.RouteTable == q.table && (err != nil || !edgeRoute(blocks, destination, r.Gateway))
 	}) {
 		return "", ec2Invalid("InvalidParameterValue", "A route table for an internet gateway has only routes from subnets of the VPC to firewall endpoints, and no route propagation.")
 	}
@@ -104,8 +104,8 @@ func (s *StackStore) associateEdgeRouteTable(ctx context.Context, region string,
 }
 
 // edgeRoute reports whether the table of an internet gateway may have a route.
-func edgeRoute(vpc, destination netip.Prefix, target string) bool {
-	return strings.HasPrefix(target, "vpce-") && vpc.Bits() <= destination.Bits() && vpc.Contains(destination.Addr())
+func edgeRoute(blocks []netip.Prefix, destination netip.Prefix, target string) bool {
+	return strings.HasPrefix(target, "vpce-") && insideBlock(blocks, destination)
 }
 
 // disassociateEdge removes an edge association. It reports false for an ID that

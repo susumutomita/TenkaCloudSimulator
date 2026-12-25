@@ -432,8 +432,8 @@ func (q *request) plDeleteEndpoints() (map[string]any, error) {
 // tags of an endpoint are not tags of its connection.
 func (q *request) plConnections() (map[string]any, error) {
 	for _, filter := range q.filters {
-		if strings.HasPrefix(filter.name, "tag") {
-			return nil, invalid("DescribeVpcEndpointConnections has no filter '%s'.", clip(filter.name))
+		if strings.HasPrefix(filter.Name, "tag") {
+			return nil, invalid("DescribeVpcEndpointConnections has no filter '%s'.", clip(filter.Name))
 		}
 	}
 	out, err := q.list()

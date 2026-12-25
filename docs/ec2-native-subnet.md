@@ -30,23 +30,17 @@ This uses the same native Query API and SQLite state as SDK clients. It does not
 
 | Action | Input | Result |
 | --- | --- | --- |
-| `CreateSubnet` | `VpcId`, IPv4 `CidrBlock` (`/16`–`/28`, inside the VPC and nonoverlapping), optional `AvailabilityZone` (`<region>a`, `b`, or `c`, default `a`), optional `DryRun=false` | Saved `subnet` with canonical CIDR, VPC ID, availability zone, explicit `mapPublicIpOnLaunch=false`, and local `simulatorManagedBy=ec2` marker. |
-| `DescribeSubnets` | No operation-specific members | Bounded regional list of saved native and CloudFormation subnet rows. Native rows include the saved Boolean `mapPublicIpOnLaunch`; the CloudFormation projection is unchanged. The Console validates the response and selects one VPC locally; this is not an IAM filter. |
+| `CreateSubnet` | `VpcId`, IPv4 `CidrBlock` (`/16`–`/28`, inside the VPC and nonoverlapping), optional `AvailabilityZone` (`<region>a`, `b`, or `c`, default `a`), optional [`Ipv6CidrBlock`](ec2-vpc-addresses.md), optional `DryRun` | Saved `subnet` with canonical CIDR, VPC ID, availability zone, explicit `mapPublicIpOnLaunch=false`, and local `simulatorManagedBy=ec2` marker. |
+| `DescribeSubnets` | [`SubnetId.N`, `Filter.N`, `MaxResults`, `NextToken`](ec2-vpc-addresses.md#describe-vpcs-and-subnets) | Bounded regional list of saved native and CloudFormation subnet rows. Native rows include the saved Boolean `mapPublicIpOnLaunch`; the CloudFormation projection is unchanged. The Console validates the response and selects one VPC locally; this is not an IAM filter. |
 | `ModifySubnetAttribute` | `SubnetId`, precisely one `MapPublicIpOnLaunch.Value=true\|false`, optional `DryRun=false` | Commits that preference for one EC2-owned row; `return=true` acknowledges the write. A repeat is a no-op; all other attributes are unsupported. |
-| `DeleteSubnet` | `SubnetId`, optional `DryRun=false` | Removes exactly one unreferenced EC2-owned subnet in the current region. A saved [ALB placement](elb.md), a [transit gateway attachment](aws-transit-gateway.md) or a [firewall endpoint](aws-network-firewall.md#firewall-status) in the subnet also blocks its deletion. The parent VPC cannot be deleted while a subnet is attached. |
+| `DeleteSubnet` | `SubnetId`, optional `DryRun` | Removes exactly one unreferenced EC2-owned subnet in the current region. A saved [ALB placement](elb.md), a [transit gateway attachment](aws-transit-gateway.md) or a [firewall endpoint](aws-network-firewall.md#firewall-status) in the subnet also blocks its deletion. The parent VPC cannot be deleted while a subnet is attached. |
 
 ### Native subnet tag editing
 
 On an existing EC2-managed subnet, [CreateTags](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateTags.html)
 and [DeleteTags](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DeleteTags.html)
-accept one `ResourceId.1` bearing the subnet ID and one explicit `Tag.1.Key`.
-`Name` is a case-sensitive tag. For create, send `Tag.1.Value`, including an
-explicit empty string if needed. For delete, omit the value for a key-only
-match or supply the exact value, including empty. A missing key is rejected;
-there is no clear-all operation. Additional resource IDs and tags, `DryRun=true`,
-IPv6 parameters and reserved `aws:` keys are not supported. The same local
-limits as VPC tags apply: 50 tags, keys of 1–128 UTF-8 bytes, and values of up
-to 256 bytes, with valid XML text.
+follow the [native VPC tag](ec2-read-discovery.md#native-vpc-tag-editing) rules,
+also for several resources and tags in one request.
 
 The caller needs the matching `ec2:CreateTags` or `ec2:DeleteTags` permission
 on the exact subnet ARN in the request's region. CloudFormation subnets and
@@ -65,7 +59,7 @@ plan fingerprint for that file.
 
 ### Authorization and validation
 
-The selected exercise identity needs `ec2:CreateSubnet` on the exact VPC ARN, `arn:aws:ec2:<region>:000000000000:subnet/*` and the newly allocated subnet ARN before any write transaction, `ec2:DescribeSubnets` on `*`, `ec2:ModifySubnetAttribute` on the exact target subnet ARN, and `ec2:DeleteSubnet` on the target subnet ARN. Scoped handoffs do not offer the pane and cannot use these APIs. Unsupported attributes, tags at creation, IPAM, IPv6, filters, pagination and `DryRun=true` are rejected. The existing shared 1,000 network-resource bound applies; the Console also refuses snapshots above 16 MiB rather than showing truncated or empty success. The VPC filter is applied after this unpaginated regional response, so it cannot reduce the wire size. If the Console limit is reached, use native SDK regional `DescribeSubnets`, subject to the server’s resource bound, and filter that response locally. The simulator does not accept explicit subnet selectors or filter/page parameters for this operation.
+The selected exercise identity needs `ec2:CreateSubnet` on the exact VPC ARN, `arn:aws:ec2:<region>:000000000000:subnet/*` and the newly allocated subnet ARN before any write transaction, `ec2:DescribeSubnets` on `*`, `ec2:ModifySubnetAttribute` on the exact target subnet ARN, and `ec2:DeleteSubnet` on the target subnet ARN. Scoped handoffs do not offer the pane and cannot use these APIs. Unsupported attributes, tags at creation and IPAM are rejected. The existing shared 1,000 network-resource bound applies; the Console also refuses snapshots above 16 MiB rather than showing truncated or empty success. The Console applies its VPC filter after an unpaginated regional response, so it cannot reduce the wire size. If the Console limit is reached, use `DescribeSubnets` of an SDK with a filter or pages.
 
 Validation: `go test ./internal/aws -run 'TestEC2NativeSubnet|TestEC2DescribeSubnetsContract'`; `node --test tools/console/test/ec2-native-subnets.test.mjs`. Scoped settings acceptance uses the pinned SDK and served console via `python3 test/console/ec2_subnet_public_ipv4.py` (set `SIMULATOR_BINARY` and `JSDOM_MODULE`). For the embedded Console against the built local simulator, set `SIMULATOR_BINARY` and `JSDOM_MODULE` and run `python3 test/console/ec2_native_subnet.py` with pinned boto3/botocore. The optional combined VPC pane check uses JSDOM rather than Chromium.
 

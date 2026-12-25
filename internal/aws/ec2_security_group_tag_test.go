@@ -117,8 +117,8 @@ func TestEC2NativeSecurityGroupTagsKeepRulesNameAndRestart(t *testing.T) {
 	bound := context.WithValue(t.Context(), consoleInstanceBoundaryKey{}, consoleInstanceBoundary{region: vpcTagRegion, instance: "i-00000000"})
 	f.expect(f.call("", vpcTagRegion, bound, add), 403, "UnauthorizedOperation")
 	both := vpcTagForm(ec2CreateVPCTag, group, "Name", "other")
-	both.Set("ResourceId.2", peer)
-	f.expect(f.call("", vpcTagRegion, nil, both), 400, "UnsupportedOperation")
+	both.Set("ResourceId.2", "sg-0123456789abcdef0")
+	f.expect(f.call("", vpcTagRegion, nil, both), 400, "InvalidGroup.NotFound")
 	if !reflect.DeepEqual(before, replaceTestInventory(t, db)) || !reflect.DeepEqual(groups, describeTagFixtureSecurityGroups(t, f, vpc)) {
 		t.Fatal("a refused tag request changed the network inventory")
 	}
