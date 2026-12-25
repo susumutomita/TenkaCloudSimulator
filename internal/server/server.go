@@ -641,6 +641,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	go func() { defer close(batchDone); batch.Run(healthContext) }()
 	dataflowDone := make(chan struct{})
 	go func() { defer close(dataflowDone); dataflow.Run(healthContext) }()
+	azureMessagingDone := make(chan struct{})
+	go func() { defer close(azureMessagingDone); runAzureMessaging(healthContext, azureMessaging) }()
 	var notificationsDone chan struct{}
 	if notifications != nil {
 		notificationsDone = make(chan struct{})
@@ -674,6 +676,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		<-scalingDone
 		<-batchDone
 		<-dataflowDone
+		<-azureMessagingDone
 		if notificationsDone != nil {
 			<-notificationsDone
 		}

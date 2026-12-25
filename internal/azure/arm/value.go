@@ -72,7 +72,8 @@ func (d *decoder) decode(property *Schema, raw any, at string, depth int) (any, 
 	if s == nil {
 		return nil, invalidContent("'%s' has no official definition.", at)
 	}
-	if property.Secret || s.Secret || s.Format == "password" {
+	// Microsoft.EventGrid marks the flag isSecret itself, which holds no secret.
+	if (property.Secret || s.Secret) && s.Type != "boolean" || s.Format == "password" {
 		return nil, invalidContent("'%s' is a secret; the simulator never accepts or stores secret values.", at)
 	}
 	if d.model.isObject(s) {

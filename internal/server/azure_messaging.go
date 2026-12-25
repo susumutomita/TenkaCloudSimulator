@@ -1,10 +1,13 @@
 package server
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
+	"sync"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/arm"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/eventgrid"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/servicebus"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 )
@@ -16,6 +19,7 @@ type azureMessagePlane struct {
 	handler     http.Handler
 	reference   map[string]any
 	capability  map[string]any
+	run         func(context.Context) // nil without work between requests
 }
 
 // registerAzureMessaging adds the message APIs. Their tables refer to those of
@@ -29,8 +33,19 @@ func registerAzureMessaging(db *sql.DB, registry *provider.Registry, cfg CloudSt
 	for _, kind := range []string{"queues", "topics", "topics/subscriptions"} {
 		catalog.Observe(servicebus.ResourceType+"/"+kind, bus.Observe)
 	}
-	planes := []azureMessagePlane{{busName, "Service Bus", bus, servicebus.Reference(provider.Prefix + busName), map[string]any{
-		"endpoint": provider.Prefix + busName + "/{namespace}", "operations": servicebus.Operations(), "bounds": servicebus.Bounds}}}
+	const gridName = "azure-eventgrid"
+	settings := eventgrid.Config{Find: catalog.Named, Bus: bus.Deliver, Storage: azureStorageAsOwner(registry, cfg.AzureOwner)}
+	settings.Owner, settings.Subject = cfg.AzureOwner, azureDataOwner
+	grid, err := eventgrid.New(db, settings, cfg.Stop)
+	if err != nil {
+		return nil, err
+	}
+	planes := []azureMessagePlane{
+		{busName, "Service Bus", bus, servicebus.Reference(provider.Prefix + busName), map[string]any{
+			"endpoint": provider.Prefix + busName + "/{namespace}", "operations": servicebus.Operations(), "bounds": servicebus.Bounds}, nil},
+		{gridName, "Event Grid", grid, eventgrid.Reference(provider.Prefix + gridName), map[string]any{
+			"endpoint": provider.Prefix + gridName, "operations": eventgrid.Operations(), "bounds": eventgrid.Bounds}, grid.Run},
+	}
 	for _, plane := range planes {
 		if err := registry.Register(plane.name, plane.handler); err != nil {
 			return nil, err
@@ -38,6 +53,42 @@ func registerAzureMessaging(db *sql.DB, registry *provider.Registry, cfg CloudSt
 	}
 	return planes, nil
 }
+
+// runAzureMessaging does the work between requests until ctx ends.
+func runAzureMessaging(ctx context.Context, planes []azureMessagePlane) {
+	var group sync.WaitGroup
+	for _, plane := range planes {
+		if plane.run != nil {
+			group.Go(func() { plane.run(ctx) })
+		}
+	}
+	group.Wait()
+}
+
+// azureStorageAsOwner sends the requests of Event Grid to the Queue Storage
+// and Blob Storage of this process. Only the configured owner can create an
+// event subscription, and it could send the same requests, so this gives nobody
+// a new right.
+func azureStorageAsOwner(registry *provider.Registry, owner string) func(service string, r *http.Request) int {
+	actor := provider.Actor{CredentialIdentity: owner, ExerciseIdentity: owner, CredentialRole: provider.CredentialParticipant}
+	return func(service string, r *http.Request) int {
+		r = r.Clone(provider.WithActor(r.Context(), actor))
+		r.URL.Path, r.URL.RawPath = provider.Prefix+service+r.URL.Path, ""
+		w := statusOnly{header: http.Header{}, status: http.StatusOK}
+		registry.ServeHTTP(&w, r)
+		return w.status
+	}
+}
+
+// statusOnly keeps the status of a response and drops its body.
+type statusOnly struct {
+	header http.Header
+	status int
+}
+
+func (w *statusOnly) Header() http.Header            { return w.header }
+func (w *statusOnly) Write(data []byte) (int, error) { return len(data), nil }
+func (w *statusOnly) WriteHeader(status int)         { w.status = status }
 
 // azureMessagingReference are the API references of the message APIs.
 func azureMessagingReference(planes []azureMessagePlane) map[string]func() any {

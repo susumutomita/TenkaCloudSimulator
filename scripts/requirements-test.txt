@@ -49,10 +49,12 @@ multidict==7.3.0
 propcache==0.5.4
 yarl==1.25.1
 azure-common==1.1.28
+azure-eventgrid==4.22.1
 azure-mgmt-appconfiguration==5.0.0
 azure-mgmt-containerregistry==15.0.0
 azure-mgmt-core==1.6.0
 azure-mgmt-cosmosdb==10.0.0
+azure-mgmt-eventgrid==10.4.0
 azure-mgmt-eventhub==12.0.0
 azure-mgmt-keyvault==14.1.0
 azure-mgmt-loganalytics==14.0.0

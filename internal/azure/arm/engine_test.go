@@ -224,6 +224,12 @@ func products() []product {
 			map[string]any{"location": "eastus", "sku": map[string]any{"name": "Standard"}}, map[string]any{"tags": map[string]any{"k": "v"}}, nil},
 		{"2026-01-01", p + "Microsoft.ServiceBus/namespaces/queues-one", p + "Microsoft.ServiceBus/namespaces", all + "Microsoft.ServiceBus/namespaces",
 			map[string]any{"location": "eastus", "sku": map[string]any{"name": "Standard"}}, map[string]any{"tags": map[string]any{"k": "v"}}, nil},
+		{"2025-02-15", p + "Microsoft.EventGrid/namespaces/events-one", p + "Microsoft.EventGrid/namespaces", all + "Microsoft.EventGrid/namespaces",
+			map[string]any{"location": "eastus"}, map[string]any{"tags": map[string]any{"k": "v"}}, func(t *testing.T, c map[string]any) {
+				if get(c, "sku.name") != "Standard" || get(c, "sku.capacity") != float64(1) {
+					t.Fatalf("namespace %v", c)
+				}
+			}},
 		{"2026-03-15", p + "Microsoft.DocumentDB/databaseAccounts/cosmos-one", p + "Microsoft.DocumentDB/databaseAccounts", all + "Microsoft.DocumentDB/databaseAccounts",
 			map[string]any{"location": "eastus", "kind": "GlobalDocumentDB", "properties": map[string]any{"databaseAccountOfferType": "Standard", "locations": []any{map[string]any{"locationName": "East US", "failoverPriority": 0}},
 				"backupPolicy": map[string]any{"type": "Periodic", "periodicModeProperties": map[string]any{"backupIntervalInMinutes": 240}}}},

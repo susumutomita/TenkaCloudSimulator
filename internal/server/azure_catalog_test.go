@@ -53,7 +53,7 @@ func TestAzureCatalogCompositionCapabilitiesAndAuthentication(t *testing.T) {
 		t.Fatal(err)
 	}
 	summary := capabilities.AzureCatalog
-	if summary["descriptors"] != azureCatalogDescriptorsPath || summary["subscription"] != AzureSubscription || summary["endpoint"] != "/_simulator/providers/azure-arm" || len(summary["providers"].([]any)) != 11 {
+	if summary["descriptors"] != azureCatalogDescriptorsPath || summary["subscription"] != AzureSubscription || summary["endpoint"] != "/_simulator/providers/azure-arm" || len(summary["providers"].([]any)) != 12 {
 		t.Fatalf("summary %v", summary)
 	}
 	found := false
@@ -71,7 +71,7 @@ func TestAzureCatalogCompositionCapabilitiesAndAuthentication(t *testing.T) {
 		} `json:"providers"`
 		Locations []string `json:"locations"`
 	}
-	if status != 200 || json.Unmarshal(data, &descriptors) != nil || len(descriptors.Providers) != 11 || len(descriptors.Locations) == 0 || len(descriptors.Providers[0].Operations) == 0 {
+	if status != 200 || json.Unmarshal(data, &descriptors) != nil || len(descriptors.Providers) != 12 || len(descriptors.Locations) == 0 || len(descriptors.Providers[0].Operations) == 0 {
 		t.Fatalf("descriptors %d %s", status, data)
 	}
 	if status, _ := call("POST", azureCatalogDescriptorsPath, operator, ""); status != 405 {

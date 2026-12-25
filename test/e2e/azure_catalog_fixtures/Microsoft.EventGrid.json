@@ -1,0 +1,420 @@
+{
+ "namespace": "Microsoft.EventGrid",
+ "client": "eventgrid",
+ "steps": [
+  {
+   "call": "topics.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "topic_name": "fixture-topic",
+    "topic_info": {
+     "location": "eastus"
+    }
+   },
+   "expect": {
+    "provisioning_state": "Succeeded",
+    "input_schema": "EventGridSchema"
+   }
+  },
+  {
+   "call": "topics.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "topic_name": "fixture-topic"
+   },
+   "expect": {
+    "public_network_access": "Enabled",
+    "name": "fixture-topic"
+   }
+  },
+  {
+   "call": "topics.begin_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "topic_name": "fixture-topic",
+    "topic_update_parameters": {
+     "tags": {
+      "team": "a"
+     }
+    }
+   },
+   "expect": {
+    "tags.team": "a"
+   }
+  },
+  {
+   "call": "topics.list_by_resource_group",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "topics.list_by_subscription",
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "topic_event_subscriptions.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "topic_name": "fixture-topic",
+    "event_subscription_name": "fixture-queue",
+    "event_subscription_info": {
+     "properties": {
+      "destination": {
+       "endpointType": "StorageQueue",
+       "properties": {
+        "resourceId": "/subscriptions/${subscription}/resourceGroups/${rg}/providers/Microsoft.Storage/storageAccounts/tenkacloudlocal",
+        "queueName": "events"
+       }
+      },
+      "filter": {
+       "subjectBeginsWith": "orders/"
+      }
+     }
+    }
+   },
+   "expect": {
+    "destination.queue_name": "events",
+    "retry_policy.max_delivery_attempts": 30,
+    "event_delivery_schema": "EventGridSchema"
+   }
+  },
+  {
+   "call": "topic_event_subscriptions.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "topic_name": "fixture-topic",
+    "event_subscription_name": "fixture-queue",
+    "event_subscription_info": {
+     "properties": {
+      "destination": {
+       "endpointType": "WebHook",
+       "properties": {
+        "endpointUrl": "https://example.com/hook"
+       }
+      }
+     }
+    }
+   },
+   "error": "InvalidRequestContent",
+   "status": 400
+  },
+  {
+   "call": "topic_event_subscriptions.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "topic_name": "fixture-topic",
+    "event_subscription_name": "fixture-queue"
+   },
+   "expect": {
+    "filter.subject_begins_with": "orders/"
+   }
+  },
+  {
+   "call": "topic_event_subscriptions.begin_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "topic_name": "fixture-topic",
+    "event_subscription_name": "fixture-queue",
+    "event_subscription_update_parameters": {
+     "labels": [
+      "fixture"
+     ],
+     "retryPolicy": {
+      "maxDeliveryAttempts": 3
+     }
+    }
+   },
+   "expect": {
+    "labels[0]": "fixture",
+    "retry_policy.max_delivery_attempts": 3,
+    "retry_policy.event_time_to_live_in_minutes": 1440
+   }
+  },
+  {
+   "call": "topic_event_subscriptions.list",
+   "args": {
+    "resource_group_name": "${rg}",
+    "topic_name": "fixture-topic"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "namespaces.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-events",
+    "namespace_info": {
+     "location": "eastus"
+    }
+   },
+   "expect": {
+    "provisioning_state": "Succeeded",
+    "sku.name": "Standard"
+   }
+  },
+  {
+   "call": "namespaces.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-events"
+   },
+   "expect": {
+    "sku.capacity": 1
+   }
+  },
+  {
+   "call": "namespaces.begin_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-events",
+    "namespace_update_parameters": {
+     "tags": {
+      "team": "a"
+     }
+    }
+   },
+   "expect": {
+    "tags.team": "a"
+   }
+  },
+  {
+   "call": "namespaces.list_by_resource_group",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "namespaces.list_by_subscription",
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "namespace_topics.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-events",
+    "topic_name": "orders",
+    "namespace_topic_info": {
+     "properties": {}
+    }
+   },
+   "expect": {
+    "event_retention_in_days": 1,
+    "input_schema": "CloudEventSchemaV1_0"
+   }
+  },
+  {
+   "call": "namespace_topics.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-events",
+    "topic_name": "orders"
+   },
+   "expect": {
+    "publisher_type": "Custom"
+   }
+  },
+  {
+   "call": "namespace_topics.begin_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-events",
+    "topic_name": "orders",
+    "namespace_topic_update_parameters": {
+     "properties": {
+      "eventRetentionInDays": 2
+     }
+    }
+   },
+   "expect": {
+    "event_retention_in_days": 2
+   }
+  },
+  {
+   "call": "namespace_topics.list_by_namespace",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-events"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "namespace_topic_event_subscriptions.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-events",
+    "topic_name": "orders",
+    "event_subscription_name": "desk",
+    "event_subscription_info": {
+     "properties": {
+      "deliveryConfiguration": {
+       "deliveryMode": "Queue",
+       "queue": {
+        "maxDeliveryCount": 3
+       }
+      }
+     }
+    }
+   },
+   "expect": {
+    "delivery_configuration.queue.max_delivery_count": 3,
+    "delivery_configuration.queue.receive_lock_duration_in_seconds": 60
+   }
+  },
+  {
+   "call": "namespace_topic_event_subscriptions.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-events",
+    "topic_name": "orders",
+    "event_subscription_name": "desk"
+   },
+   "expect": {
+    "event_delivery_schema": "CloudEventSchemaV1_0"
+   }
+  },
+  {
+   "call": "namespace_topic_event_subscriptions.begin_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-events",
+    "topic_name": "orders",
+    "event_subscription_name": "desk",
+    "event_subscription_update_parameters": {
+     "properties": {
+      "deliveryConfiguration": {
+       "queue": {
+        "receiveLockDurationInSeconds": 90
+       }
+      }
+     }
+    }
+   },
+   "expect": {
+    "delivery_configuration.queue.receive_lock_duration_in_seconds": 90,
+    "delivery_configuration.queue.max_delivery_count": 3
+   }
+  },
+  {
+   "call": "namespace_topic_event_subscriptions.list_by_namespace_topic",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-events",
+    "topic_name": "orders"
+   },
+   "expect": {
+    "#count": 1
+   }
+  }
+ ],
+ "probe": {
+  "call": "topics.list_by_subscription"
+ },
+ "unbound": {
+  "call": "topics.list_shared_access_keys",
+  "args": {
+   "resource_group_name": "${rg}",
+   "topic_name": "fixture-topic"
+  }
+ },
+ "isolation": [
+  {
+   "call": "topics.list_by_subscription",
+   "expect": {
+    "#count": 0
+   }
+  },
+  {
+   "call": "namespaces.list_by_subscription",
+   "expect": {
+    "#count": 0
+   }
+  }
+ ],
+ "after_restart": [
+  {
+   "call": "topic_event_subscriptions.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "topic_name": "fixture-topic",
+    "event_subscription_name": "fixture-queue"
+   },
+   "expect": {
+    "destination.queue_name": "events"
+   }
+  },
+  {
+   "call": "namespace_topic_event_subscriptions.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-events",
+    "topic_name": "orders",
+    "event_subscription_name": "desk"
+   },
+   "expect": {
+    "delivery_configuration.queue.max_delivery_count": 3
+   }
+  }
+ ],
+ "cleanup": [
+  {
+   "call": "namespace_topic_event_subscriptions.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-events",
+    "topic_name": "orders",
+    "event_subscription_name": "desk"
+   }
+  },
+  {
+   "call": "namespace_topics.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-events",
+    "topic_name": "orders"
+   }
+  },
+  {
+   "call": "namespaces.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "namespace_name": "fixture-events"
+   }
+  },
+  {
+   "call": "topic_event_subscriptions.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "topic_name": "fixture-topic",
+    "event_subscription_name": "fixture-queue"
+   }
+  },
+  {
+   "call": "topics.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "topic_name": "fixture-topic"
+   }
+  },
+  {
+   "call": "topics.list_by_subscription",
+   "expect": {
+    "#count": 0
+   }
+  }
+ ]
+}

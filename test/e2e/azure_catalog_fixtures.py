@@ -35,6 +35,7 @@ CLIENTS = {
     'loganalytics': 'azure.mgmt.loganalytics:LogAnalyticsManagementClient',
     'appconfiguration': 'azure.mgmt.appconfiguration:AppConfigurationManagementClient',
     'containerregistry': 'azure.mgmt.containerregistry:ContainerRegistryManagementClient',
+    'eventgrid': 'azure.mgmt.eventgrid:EventGridManagementClient',
     'eventhub': 'azure.mgmt.eventhub:EventHubManagementClient',
     'servicebus': 'azure.mgmt.servicebus:ServiceBusManagementClient',
     'cosmosdb': 'azure.mgmt.cosmosdb:CosmosDBManagementClient',

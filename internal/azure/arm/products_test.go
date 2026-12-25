@@ -219,6 +219,7 @@ func TestPlatformChecks(t *testing.T) {
 		t.Fatalf("queue %v", queue)
 	}
 	serviceBusCases(t, h, sb)
+	eventGridCases(t, h, p, sb)
 	cosmos := p + "Microsoft.DocumentDB/databaseAccounts/acct?api-version=2026-03-15"
 	account := func(locations ...any) map[string]any {
 		return map[string]any{"location": "eastus", "properties": map[string]any{"databaseAccountOfferType": "Standard", "locations": locations}}
@@ -325,6 +326,113 @@ func serviceBusCases(t *testing.T, h *harness, sb string) {
 	h.engine.Observe("Microsoft.ServiceBus/namespaces/topics", nil)
 	if r := h.do("GET", topic+api, nil); !strings.Contains(r.raw, `"subscriptionCount":0`) {
 		t.Fatal(r.raw)
+	}
+}
+
+func eventGridCases(t *testing.T, h *harness, p, sb string) {
+	const api = "?api-version=2025-02-15"
+	const content = "InvalidRequestContent"
+	type m = map[string]any
+	storage := p + "Microsoft.Storage/storageAccounts/tenkacloudlocal"
+	topic := p + "Microsoft.EventGrid/topics/grid-one"
+	namespace := p + "Microsoft.EventGrid/namespaces/space-one"
+	to := func(kind, id string, more ...any) m {
+		properties := m{"resourceId": id}
+		for i := 0; i < len(more); i += 2 {
+			properties[more[i].(string)] = more[i+1]
+		}
+		return m{"endpointType": kind, "properties": properties}
+	}
+	push := func(destination any, more ...any) m {
+		properties := m{"destination": destination}
+		for i := 0; i < len(more); i += 2 {
+			properties[more[i].(string)] = more[i+1]
+		}
+		return m{"properties": properties}
+	}
+	queue := to("StorageQueue", storage, "queueName", "events")
+	bus := to("ServiceBusQueue", sb+"queues-one/queues/a")
+	mapped := func(mappings ...any) m {
+		return push(to("ServiceBusQueue", sb+"queues-one/queues/a", "deliveryAttributeMappings", mappings))
+	}
+	static := func(name, value string) m {
+		return m{"name": name, "type": "Static", "properties": m{"value": value}}
+	}
+	many := []any{}
+	for i := range 11 {
+		many = append(many, static(fmt.Sprintf("a%d", i), "x"))
+	}
+	filters := func(filters ...any) m { return push(queue, "filter", m{"advancedFilters": filters}) }
+	pull := func(queue m, more ...any) m {
+		properties := m{"deliveryConfiguration": m{"deliveryMode": "Queue", "queue": queue}}
+		for i := 0; i < len(more); i += 2 {
+			properties[more[i].(string)] = more[i+1]
+		}
+		return m{"properties": properties}
+	}
+	delivery, reader := topic+"/eventSubscriptions/sub", namespace+"/topics/orders/eventSubscriptions/reader"
+	runCases(t, h, []hookCase{
+		{"custom schema", "", topic + api, m{"location": "eastus", "properties": m{"inputSchema": "CustomEventSchema"}}, 400, content},
+		{"topic", "", topic + api, m{"location": "eastus"}, 201, ""},
+		{"topic schema change", "", topic + api, m{"location": "eastus", "properties": m{"inputSchema": "CloudEventSchemaV1_0"}}, 400, "PropertyChangeNotAllowed"},
+		{"no destination", "", delivery + api, m{"properties": m{}}, 400, content},
+		{"webhook", "", delivery + api, push(m{"endpointType": "WebHook", "properties": m{"endpointUrl": "https://example.com/hook"}}), 400, content},
+		{"event hub", "", delivery + api, push(to("EventHub", p+"Microsoft.EventHub/namespaces/a/eventhubs/b")), 400, content},
+		{"another account", "", delivery + api, push(to("StorageQueue", p+"Microsoft.Storage/storageAccounts/another", "queueName", "events")), 400, content},
+		{"another subscription", "", delivery + api, push(to("StorageQueue", strings.Replace(storage, sub, "00000000-0000-4000-8000-00000000ffff", 1), "queueName", "events")), 400, content},
+		{"no queue name", "", delivery + api, push(to("StorageQueue", storage)), 400, content},
+		{"message time to live", "", delivery + api, push(to("StorageQueue", storage, "queueName", "events", "queueMessageTimeToLiveInSeconds", 604801)), 400, content},
+		{"missing bus queue", "", delivery + api, push(to("ServiceBusQueue", sb+"queues-one/queues/none")), 400, content},
+		{"topic as a queue", "", delivery + api, push(to("ServiceBusQueue", sb+"queues-one/topics/t")), 400, content},
+		{"managed identity", "", delivery + api, push(queue, "deadLetterWithResourceIdentity", m{"identity": m{"type": "SystemAssigned"}}), 400, content},
+		{"end", "", delivery + api, push(queue, "expirationTimeUtc", "2030-01-01T00:00:00Z"), 400, content},
+		{"attempts", "", delivery + api, push(queue, "retryPolicy", m{"maxDeliveryAttempts": 31}), 400, content},
+		{"dead letters without container", "", delivery + api, push(queue, "deadLetterDestination", m{"endpointType": "StorageBlob", "properties": m{"resourceId": storage}}), 400, content},
+		{"secret attribute", "", delivery + api, mapped(m{"name": "a", "type": "Static", "properties": m{"value": "x", "isSecret": true}}), 400, content},
+		{"reserved attribute", "", delivery + api, mapped(static("aeg-a", "x")), 400, content},
+		{"header attribute", "", delivery + api, mapped(static("Authorization", "x")), 400, content},
+		{"session and message", "", delivery + api, mapped(static("SessionId", "x"), static("MessageId", "x")), 400, content},
+		{"eleven attributes", "", delivery + api, mapped(many...), 400, content},
+		{"long attribute", "", delivery + api, mapped(static("a", strings.Repeat("x", 4097))), 400, content},
+		{"filter without value", "", delivery + api, filters(m{"operatorType": "StringIn", "key": "subject", "values": []any{}}), 400, content},
+		{"filter range", "", delivery + api, filters(m{"operatorType": "NumberInRange", "key": "data.a", "values": []any{[]any{2, 1}}}), 400, content},
+		{"bus", "", delivery + api, mapped(m{"name": "Label", "type": "Static", "properties": m{"value": "x", "isSecret": false}}, m{"name": "color", "type": "Dynamic", "properties": m{"sourceField": "data.color"}}), 201, ""},
+		{"queue", "", delivery + api, push(queue, "filter", m{"advancedFilters": []any{m{"operatorType": "NumberInRange", "key": "data.a", "values": []any{[]any{1, 2.5}}}}}), 200, ""},
+		{"cloud topic", "", topic + "c" + api, m{"location": "eastus", "properties": m{"inputSchema": "CloudEventSchemaV1_0"}}, 201, ""},
+		{"schema left out", "", topic + "c" + api, m{"location": "eastus"}, 201, ""},
+		{"schema of cloud events", "", topic + "c/eventSubscriptions/sub" + api, push(bus, "eventDeliverySchema", "EventGridSchema"), 400, content},
+		{"cloud subscription", "", topic + "c/eventSubscriptions/sub" + api, push(bus), 201, ""},
+		{"mqtt", "", namespace + api, m{"location": "eastus", "properties": m{"topicSpacesConfiguration": m{"state": "Enabled"}}}, 400, content},
+		{"namespace", "", namespace + api, m{"location": "eastus"}, 201, ""},
+		{"retention", "", namespace + "/topics/orders" + api, m{"properties": m{"eventRetentionInDays": 8}}, 400, content},
+		{"namespace topic", "", namespace + "/topics/orders" + api, m{"properties": m{"eventRetentionInDays": 2}}, 201, ""},
+		{"push", "", reader + api, m{"properties": m{"deliveryConfiguration": m{"deliveryMode": "Push"}}}, 400, content},
+		{"short lock", "", reader + api, pull(m{"receiveLockDurationInSeconds": 59}), 400, content},
+		{"longer than the topic", "", reader + api, pull(m{"eventTimeToLive": "P3D"}), 400, content},
+		{"identity for dead letters", "", reader + api, pull(m{"deadLetterDestinationWithResourceIdentity": m{"identity": m{"type": "SystemAssigned"}}}), 400, content},
+		{"queue subscription", "", reader + api, pull(m{}, "filtersConfiguration", m{"includedEventTypes": []any{"Order"}, "filters": []any{m{"operatorType": "StringIn", "key": "subject", "values": []any{"a"}}}}), 201, ""},
+		{"retention under a subscription", "", namespace + "/topics/orders" + api, m{"properties": m{"eventRetentionInDays": 1}}, 400, content},
+	})
+	got := expect(t, h.do("GET", reader+api, nil), 200, "").body
+	if get(got, "properties.deliveryConfiguration.queue.eventTimeToLive") != "P2D" || get(got, "properties.deliveryConfiguration.queue.maxDeliveryCount") != float64(10) || get(got, "properties.provisioningState") != "Succeeded" {
+		t.Fatalf("defaults %v", got)
+	}
+	got = expect(t, h.do("GET", topic+"c/eventSubscriptions/sub"+api, nil), 200, "").body
+	if get(got, "properties.eventDeliverySchema") != "CloudEventSchemaV1_0" || get(got, "properties.topic") != topic+"c" {
+		t.Fatalf("defaults %v", got)
+	}
+	// The body of this PATCH has the members of "properties" at its top.
+	got = expect(t, h.do("PATCH", delivery+api, m{"labels": []any{"a"}, "retryPolicy": m{"maxDeliveryAttempts": 2}}), 201, "").body
+	if get(got, "properties.retryPolicy.maxDeliveryAttempts") != float64(2) || get(got, "properties.retryPolicy.eventTimeToLiveInMinutes") != float64(1440) || get(got, "properties.destination.endpointType") != "StorageQueue" || got["labels"] != nil {
+		t.Fatalf("patched %v", got)
+	}
+	expect(t, h.do("PATCH", delivery+api, m{"destination": m{"endpointType": "WebHook"}}), 400, content)
+	expect(t, h.do("PATCH", delivery+api, m{"expirationTimeUtc": "2030-01-01T00:00:00Z"}), 400, content)
+	for _, path := range []string{"POST " + topic + "/listKeys", "POST " + delivery + "/getFullUrl", "GET " + p + "Microsoft.EventGrid/domains/d", "PUT " + topic + "/providers/Microsoft.EventGrid/eventSubscriptions/e"} {
+		method, path, _ := strings.Cut(path, " ")
+		if r := h.do(method, path+api, nil); r.status != 501 {
+			t.Errorf("%s: %d %s", path, r.status, r.raw)
+		}
 	}
 }
 

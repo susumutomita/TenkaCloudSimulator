@@ -18,8 +18,9 @@ other official operation of the same api-version returns HTTP 501
 with `InvalidRequestContent`. The catalog itself has no workload, data plane,
 network, secret, Entra ID token or real Azure call. The
 [key-values of App Configuration stores](azure-app-configuration.md), the
-[secrets and keys of key vaults](azure-key-vault.md) and the
-[messages of Service Bus](azure-service-bus.md) are separate APIs over the
+[secrets and keys of key vaults](azure-key-vault.md), the
+[messages of Service Bus](azure-service-bus.md) and the
+[events of Event Grid](azure-event-grid.md) are separate APIs over the
 resources of this catalog. Issue #316 indexes the
 product plans; this catalog is the P0 engine and its first products, not
 the completion of #316.
@@ -35,6 +36,7 @@ the completion of #316.
 | Log Analytics | `Microsoft.OperationalInsights` 2025-07-01 | `Workspaces_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}` | No ingestion, query, table, agent or shared key. Retention 30–730 days. Deletion is immediate (`force` changes nothing) |
 | App Configuration | `Microsoft.AppConfiguration` 2024-06-01 | `ConfigurationStores_{Create,Get,Update,Delete,ListByResourceGroup,List}` | Key-values have [their own API](azure-app-configuration.md). No endpoint, access key or connection string is returned. `Recover` and customer-managed keys are refused |
 | Container Registry | `Microsoft.ContainerRegistry` 2025-11-01 | `Registries_{Create,Get,Update,Delete,ListByResourceGroup,List}` | No image, repository, login server, token or admin credential, even with `adminUserEnabled`. Classic SKU and non-Premium network rules are refused |
+| Event Grid | `Microsoft.EventGrid` 2025-02-15 | `Topics_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,ListBySubscription}`, `TopicEventSubscriptions_{CreateOrUpdate,Get,Update,Delete,List}`, `Namespaces_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,ListBySubscription}`, `NamespaceTopics_{CreateOrUpdate,Get,Update,Delete,ListByNamespace}`, `NamespaceTopicEventSubscriptions_{CreateOrUpdate,Get,Update,Delete,ListByNamespaceTopic}` | Events have [their own API](azure-event-grid.md). No endpoint, access key or shared access signature. Destinations are Queue Storage and Service Bus of the simulator only; webhooks, Event Hubs and every other type are refused, and so are managed identities, custom schemas and MQTT |
 | Event Hubs | `Microsoft.EventHub` 2026-01-01 | `Namespaces_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}`, `EventHubs_{CreateOrUpdate,Get,Delete,ListByNamespace}` | No endpoint, event, consumer group, authorization rule, SAS key or connection string. Generated partition IDs; 1–32 partitions that cannot decrease. Capture, geo-replication and customer-managed keys are refused |
 | Service Bus | `Microsoft.ServiceBus` 2026-01-01 | `Namespaces_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}`, `Queues_{CreateOrUpdate,Get,Delete,ListByNamespace}`, `Topics_{CreateOrUpdate,Get,Delete,ListByNamespace}`, `Subscriptions_{CreateOrUpdate,Get,Delete,ListByTopic}`, `Rules_{CreateOrUpdate,Get,Delete,ListBySubscriptions}` | Messages have [their own API](azure-service-bus.md), and the message counts are live. No endpoint, authorization rule, SAS key or connection string. Forwarding must name another queue in the namespace; partitioning, sessions and duplicate detection cannot change |
 | Azure Cosmos DB | `Microsoft.DocumentDB` 2026-03-15 | `DatabaseAccounts_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}` | No database engine, endpoint, database, container, key or connection string. Distinct simulator regions with failover priorities 0..n-1. `Restore`, restore parameters and customer-managed keys are refused |

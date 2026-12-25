@@ -7,8 +7,8 @@ percentage.
 
 - Assessed on 2026-12-25 at
   [`567aa99a`](https://github.com/susumutomita/TenkaCloudSimulator/commit/567aa99a25465b95417c999e094d988c730a5803).
-  Rows 71, 86, 129 and 185 were assessed again when their data planes were
-  added.
+  Rows 71, 86, 127, 129 and 185 were assessed again when their data planes
+  were added.
 - Product names and links follow the list in #316, taken on 2026-11-04 from the
   [official Azure products page](https://azure.microsoft.com/en-us/products/).
 - API links point to commit `8254fa29b6360b48084554122a7c49f6c4237d84` of
@@ -41,9 +41,9 @@ would involve. It is not a plan.
 
 | Status | Products |
 | --- | ---: |
-| Implemented in part | 8 |
+| Implemented in part | 9 |
 | Configuration records only | 6 |
-| Not started | 143 |
+| Not started | 142 |
 | No separate API | 12 |
 | Part of another product | 20 |
 | Retired or closed to new use | 12 |
@@ -185,7 +185,7 @@ are not a product of #316 and are not counted.
 | 124 | [Microsoft Entra External ID](https://www.microsoft.com/en-us/security/business/identity-access/microsoft-entra-external-id) | Not started | Entra tenants for customers | [Microsoft.AzureActiveDirectory/ExternalIdentities](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/cpim) 2021-04-01 (ARM) |
 | 125 | [API Management](https://azure.microsoft.com/en-us/products/api-management) | Not started | XML policies could be evaluated in a local gateway | [Microsoft.ApiManagement/ApiManagement](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/apimanagement) 2024-05-01 (ARM) |
 | 126 | [Azure Health Data Services](https://azure.microsoft.com/en-us/products/health-data-services) | Not started | FHIR resources could be stored and searched locally | [Microsoft.HealthcareApis/HealthcareApis](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/healthcareapis) 2024-03-31 (ARM) |
-| 127 | [Event Grid](https://azure.microsoft.com/en-us/products/event-grid) | Not started | Publishing, filtering, delivery to queues and acknowledgement could run locally | [EventGridNamespace](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/eventgrid) 2024-06-01 (data plane); [EventGrid](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/eventgrid) 2018-01-01 (data plane); [Microsoft.EventGrid/EventGrid](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/eventgrid) 2025-02-15 (ARM) |
+| 127 | [Event Grid](https://azure.microsoft.com/en-us/products/event-grid) | Implemented in part | Topics with filters, retries, dead letters and delivery to Queue Storage and Service Bus of the simulator, and namespace topics with receive, acknowledge, release, reject and lock renewal. No webhook, MQTT, system event or key. [Operations and limits](azure-event-grid.md) | [EventGridNamespace](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/eventgrid) 2024-06-01 (data plane); [EventGrid](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/eventgrid) 2018-01-01 (data plane); [Microsoft.EventGrid/EventGrid](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/eventgrid) 2025-02-15 (ARM) |
 | 128 | [Logic Apps](https://azure.microsoft.com/en-us/products/logic-apps) | Not started | Workflow definitions could run locally | [Microsoft.Logic/Logic](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/logic) 2019-05-01 (ARM) |
 | 129 | [Service Bus](https://azure.microsoft.com/en-us/products/service-bus) | Implemented in part | Messages in queues and topics over HTTP: locks, redelivery, dead-letter queues, schedules, duplicate detection, filters and actions. No AMQP, sessions, forwarding or signatures. [Operations and limits](azure-service-bus.md) | [Microsoft.ServiceBus/ServiceBus](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/servicebus) 2026-01-01 (ARM) |
 | 130 | [Azure Web PubSub](https://azure.microsoft.com/en-us/products/web-pubsub) | Not started | WebSocket delivery could run on the existing HTTP port | [WebPubSub](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/webpubsub) 2024-12-01 (data plane); [Microsoft.SignalRService/SignalRService](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/webpubsub) 2024-03-01 (ARM) |

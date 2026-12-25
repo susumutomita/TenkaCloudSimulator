@@ -43,6 +43,41 @@
         "DatabaseAccounts_Update"
       ]
     },
+    "Microsoft.EventGrid": {
+      "apiVersion": "2025-02-15",
+      "files": [
+        "specification/eventgrid/resource-manager/Microsoft.EventGrid/EventGrid/stable/2025-02-15/EventGrid.json"
+      ],
+      "operations": [
+        "NamespaceTopicEventSubscriptions_CreateOrUpdate",
+        "NamespaceTopicEventSubscriptions_Delete",
+        "NamespaceTopicEventSubscriptions_Get",
+        "NamespaceTopicEventSubscriptions_ListByNamespaceTopic",
+        "NamespaceTopicEventSubscriptions_Update",
+        "NamespaceTopics_CreateOrUpdate",
+        "NamespaceTopics_Delete",
+        "NamespaceTopics_Get",
+        "NamespaceTopics_ListByNamespace",
+        "NamespaceTopics_Update",
+        "Namespaces_CreateOrUpdate",
+        "Namespaces_Delete",
+        "Namespaces_Get",
+        "Namespaces_ListByResourceGroup",
+        "Namespaces_ListBySubscription",
+        "Namespaces_Update",
+        "TopicEventSubscriptions_CreateOrUpdate",
+        "TopicEventSubscriptions_Delete",
+        "TopicEventSubscriptions_Get",
+        "TopicEventSubscriptions_List",
+        "TopicEventSubscriptions_Update",
+        "Topics_CreateOrUpdate",
+        "Topics_Delete",
+        "Topics_Get",
+        "Topics_ListByResourceGroup",
+        "Topics_ListBySubscription",
+        "Topics_Update"
+      ]
+    },
     "Microsoft.EventHub": {
       "apiVersion": "2026-01-01",
       "files": [
