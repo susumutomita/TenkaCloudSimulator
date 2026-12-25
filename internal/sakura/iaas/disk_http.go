@@ -492,9 +492,17 @@ func (h *DiskHandler) list(w http.ResponseWriter, r *http.Request) {
 	response(w, page)
 }
 
-// parseObject preserves number spelling and rejects duplicate keys recursively.
-// A preliminary lexical guard rejects the unpaired surrogates encoding/json replaces.
 func parseObject(b []byte) (map[string]any, error) {
+	v, e := ParseJSON(b)
+	if e != nil {
+		return nil, e
+	}
+	return object(v)
+}
+
+// ParseJSON preserves number spelling and rejects duplicate keys recursively.
+// A preliminary lexical guard rejects the unpaired surrogates encoding/json replaces.
+func ParseJSON(b []byte) (any, error) {
 	if !utf8.Valid(b) || !pairedSurrogates(b) {
 		return nil, ErrInvalid
 	}
@@ -507,7 +515,7 @@ func parseObject(b []byte) (map[string]any, error) {
 	if _, e = d.Token(); e != io.EOF {
 		return nil, ErrInvalid
 	}
-	return object(v)
+	return v, nil
 }
 func jsonValue(d *json.Decoder, depth int) (any, error) {
 	if depth > 16 {

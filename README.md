@@ -418,7 +418,9 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [Azure console](docs/azure-console.md),
   [Azure Queue Storage (bounded named-queue operations)](docs/acceptance/azure-queue.md),
   [local Entra OIDC verification fixture (not login or SAML)](docs/azure-entra-verification-fixture.md),
-  [opt-in Sakura Cloud IaaS configuration: servers, disks, switches, interfaces and packet filters, without VMs or traffic](docs/sakura.md).
+  [opt-in Sakura Cloud IaaS configuration: servers, disks, switches, interfaces and packet filters, without VMs or traffic](docs/sakura.md),
+  [opt-in Sakura Object Storage with its S3-compatible data API](docs/sakura-object-storage.md),
+  [opt-in Sakura AppRun configuration (no container runs)](docs/sakura-apprun.md).
 - **Cognito User Pools:** [Local pools, directory and password sign-in](docs/design/cognito-user-pools.md). Verified local SigV4
   supports pool creation, description, listing and deletion, plus groups, administrator-created users and group membership. The team database retains immutable user subjects and both membership views across restart. A public app client supports registration, administrator confirmation, password login, refresh and revocation. Each pool publishes its signing keys at its local issuer. A signed-in participant can open **Amazon Cognito** in the Console or its linked Scalar reference to register, sign in, inspect the current subject, refresh or revoke an application session. Explicit
   [local configuration opt-in](docs/design/cognito-federation-configuration.md) adds Create/Describe for

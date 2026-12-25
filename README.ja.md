@@ -101,7 +101,9 @@ Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜30秒で�
 - **他クラウド：** [Google Cloud Storage / Azure Blob Storage](docs/multicloud-storage.md)、
   [App Engine（Python 3.12 WSGIバージョン、トラフィック分割、ファイアウォール）](docs/gcp-appengine.md)、
   [Google Cloudの画面](docs/gcp-console.md)、[Azureの画面](docs/azure-console.md)、
-  [任意で有効化するSakura CloudのIaaS構成（サーバー・ディスク・スイッチ・NIC・パケットフィルタ。VMと通信はなし）](docs/sakura.md)。
+  [任意で有効化するSakura CloudのIaaS構成（サーバー・ディスク・スイッチ・NIC・パケットフィルタ。VMと通信はなし）](docs/sakura.md)、
+  [任意で有効化するSakuraオブジェクトストレージ（S3互換のデータAPIを含む）](docs/sakura-object-storage.md)、
+  [任意で有効化するSakura AppRunの構成（コンテナは動かさない）](docs/sakura-apprun.md)。
 - **製品ごとの対応状況：** [Azure](docs/azure-product-status.md)、[Google Cloud](docs/gcp-product-status.md)。
   動くもの、設定の記録だけのもの、未着手のものの一覧（英語）です。
 - **設定情報だけを扱うカタログ：** [AWS](docs/aws-catalog.md)、
