@@ -19,8 +19,9 @@ with `InvalidRequestContent`. The catalog itself has no workload, data plane,
 network, secret, Entra ID token or real Azure call. The
 [key-values of App Configuration stores](azure-app-configuration.md), the
 [secrets and keys of key vaults](azure-key-vault.md), the
-[messages of Service Bus](azure-service-bus.md) and the
-[events of Event Grid](azure-event-grid.md) are separate APIs over the
+[messages of Service Bus](azure-service-bus.md), the
+[events of Event Grid](azure-event-grid.md) and the
+[clients of Web PubSub](azure-web-pubsub.md) have separate APIs over the
 resources of this catalog. Issue #316 indexes the
 product plans; this catalog is the P0 engine and its first products, not
 the completion of #316.
@@ -39,6 +40,7 @@ the completion of #316.
 | Event Grid | `Microsoft.EventGrid` 2025-02-15 | `Topics_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,ListBySubscription}`, `TopicEventSubscriptions_{CreateOrUpdate,Get,Update,Delete,List}`, `Namespaces_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,ListBySubscription}`, `NamespaceTopics_{CreateOrUpdate,Get,Update,Delete,ListByNamespace}`, `NamespaceTopicEventSubscriptions_{CreateOrUpdate,Get,Update,Delete,ListByNamespaceTopic}` | Events have [their own API](azure-event-grid.md). No endpoint, access key or shared access signature. Destinations are Queue Storage and Service Bus of the simulator only; webhooks, Event Hubs and every other type are refused, and so are managed identities, custom schemas and MQTT |
 | Event Hubs | `Microsoft.EventHub` 2026-01-01 | `Namespaces_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}`, `EventHubs_{CreateOrUpdate,Get,Delete,ListByNamespace}` | No endpoint, event, consumer group, authorization rule, SAS key or connection string. Generated partition IDs; 1–32 partitions that cannot decrease. Capture, geo-replication and customer-managed keys are refused |
 | Service Bus | `Microsoft.ServiceBus` 2026-01-01 | `Namespaces_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}`, `Queues_{CreateOrUpdate,Get,Delete,ListByNamespace}`, `Topics_{CreateOrUpdate,Get,Delete,ListByNamespace}`, `Subscriptions_{CreateOrUpdate,Get,Delete,ListByTopic}`, `Rules_{CreateOrUpdate,Get,Delete,ListBySubscriptions}` | Messages have [their own API](azure-service-bus.md), and the message counts are live. No endpoint, authorization rule, SAS key or connection string. Forwarding must name another queue in the namespace; partitioning, sessions and duplicate detection cannot change |
+| Web PubSub | `Microsoft.SignalRService` 2024-03-01 | `WebPubSub_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,ListBySubscription}` | Clients, groups and messages have [their own API](azure-web-pubsub.md), which `resourceStopped` stops. No host name, access key or connection string. Hub settings with event handlers, Socket.IO, client certificates, live traces, custom domains, replicas and private links are not simulated |
 | Azure Cosmos DB | `Microsoft.DocumentDB` 2026-03-15 | `DatabaseAccounts_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}` | No database engine, endpoint, database, container, key or connection string. Distinct simulator regions with failover priorities 0..n-1. `Restore`, restore parameters and customer-managed keys are refused |
 | App Service | `Microsoft.Web` 2025-05-01 | `AppServicePlans_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}` | Plan metadata only: no worker, site or deployment; `numberOfSites` stays 0. The official plan PATCH has no tags. App Service Environments, Kubernetes environments, registry adapters, storage mounts and install scripts are refused |
 

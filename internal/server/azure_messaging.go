@@ -9,10 +9,11 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/arm"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/eventgrid"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/servicebus"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/webpubsub"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 )
 
-// azureMessagePlane is one API for messages or events. It is a provider of its
+// azureMessagePlane is one API for messages, events or their clients. It is a provider of its
 // own, next to the resource catalog that holds the namespaces.
 type azureMessagePlane struct {
 	name, title string
@@ -40,11 +41,18 @@ func registerAzureMessaging(db *sql.DB, registry *provider.Registry, cfg CloudSt
 	if err != nil {
 		return nil, err
 	}
+	const socketName = "azure-webpubsub"
+	sockets, err := webpubsub.New(db, webpubsub.Config{Owner: cfg.AzureOwner, Subject: azureDataOwner, Resource: catalogued(catalog, webpubsub.ResourceType)}, provider.Prefix+socketName)
+	if err != nil {
+		return nil, err
+	}
 	planes := []azureMessagePlane{
 		{busName, "Service Bus", bus, servicebus.Reference(provider.Prefix + busName), map[string]any{
 			"endpoint": provider.Prefix + busName + "/{namespace}", "operations": servicebus.Operations(), "bounds": servicebus.Bounds}, nil},
 		{gridName, "Event Grid", grid, eventgrid.Reference(provider.Prefix + gridName), map[string]any{
 			"endpoint": provider.Prefix + gridName, "operations": eventgrid.Operations(), "bounds": eventgrid.Bounds}, grid.Run},
+		{socketName, "Web PubSub", sockets, webpubsub.Reference(provider.Prefix + socketName), map[string]any{
+			"endpoint": provider.Prefix + socketName + "/{resource}", "operations": webpubsub.Operations(), "bounds": webpubsub.Bounds}, sockets.Run},
 	}
 	for _, plane := range planes {
 		if err := registry.Register(plane.name, plane.handler); err != nil {
@@ -112,5 +120,5 @@ func addAzureMessagingCapability(r *http.Request, capabilities map[string]any, c
 		services[plane.name] = plane.capability
 	}
 	capabilities["azureMessaging"] = map[string]any{"services": services, "reference": "/_simulator/docs/azure-messaging.html",
-		"authorization": "Local configured Azure owner only (--cloud-storage-owner); shared access signatures, access keys and Entra tokens are refused"}
+		"authorization": "Local configured Azure owner only (--cloud-storage-owner); shared access signatures, access keys, client access tokens and Entra tokens are refused"}
 }

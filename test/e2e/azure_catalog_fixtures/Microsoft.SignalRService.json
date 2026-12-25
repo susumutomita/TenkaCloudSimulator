@@ -1,0 +1,130 @@
+{
+ "namespace": "Microsoft.SignalRService",
+ "client": "webpubsub",
+ "steps": [
+  {
+   "call": "web_pub_sub.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "resource_name": "fixture-live",
+    "parameters": {
+     "location": "eastus",
+     "sku": {
+      "name": "Standard_S1",
+      "capacity": 1
+     }
+    }
+   },
+   "expect": {
+    "provisioning_state": "Succeeded",
+    "sku.tier": "Standard",
+    "kind": "WebPubSub"
+   }
+  },
+  {
+   "call": "web_pub_sub.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "resource_name": "fixture-socketio",
+    "parameters": {
+     "location": "eastus",
+     "kind": "SocketIO"
+    }
+   },
+   "error": "InvalidRequestContent",
+   "status": 400
+  },
+  {
+   "call": "web_pub_sub.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "resource_name": "fixture-live"
+   },
+   "expect": {
+    "resource_stopped": "false",
+    "host_name": null
+   }
+  },
+  {
+   "call": "web_pub_sub.begin_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "resource_name": "fixture-live",
+    "parameters": {
+     "location": "eastus",
+     "tags": {
+      "team": "a"
+     },
+     "sku": {
+      "name": "Standard_S1",
+      "capacity": 2
+     }
+    }
+   },
+   "expect": {
+    "tags.team": "a",
+    "sku.capacity": 2
+   }
+  },
+  {
+   "call": "web_pub_sub.list_by_resource_group",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "web_pub_sub.list_by_subscription",
+   "expect": {
+    "#count": 1
+   }
+  }
+ ],
+ "probe": {
+  "call": "web_pub_sub.list_by_subscription"
+ },
+ "unbound": {
+  "call": "web_pub_sub.list_keys",
+  "args": {
+   "resource_group_name": "${rg}",
+   "resource_name": "fixture-live"
+  }
+ },
+ "isolation": [
+  {
+   "call": "web_pub_sub.list_by_subscription",
+   "expect": {
+    "#count": 0
+   }
+  }
+ ],
+ "after_restart": [
+  {
+   "call": "web_pub_sub.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "resource_name": "fixture-live"
+   },
+   "expect": {
+    "sku.capacity": 2
+   }
+  }
+ ],
+ "cleanup": [
+  {
+   "call": "web_pub_sub.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "resource_name": "fixture-live"
+   }
+  },
+  {
+   "call": "web_pub_sub.list_by_subscription",
+   "expect": {
+    "#count": 0
+   }
+  }
+ ]
+}

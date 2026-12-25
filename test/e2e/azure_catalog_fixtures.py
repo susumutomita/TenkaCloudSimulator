@@ -39,6 +39,7 @@ CLIENTS = {
     'eventhub': 'azure.mgmt.eventhub:EventHubManagementClient',
     'servicebus': 'azure.mgmt.servicebus:ServiceBusManagementClient',
     'cosmosdb': 'azure.mgmt.cosmosdb:CosmosDBManagementClient',
+    'webpubsub': 'azure.mgmt.webpubsub:WebPubSubManagementClient',
     'web': 'azure.mgmt.web:WebSiteManagementClient',
 }
 

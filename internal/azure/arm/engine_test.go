@@ -230,6 +230,12 @@ func products() []product {
 					t.Fatalf("namespace %v", c)
 				}
 			}},
+		{"2024-03-01", p + "Microsoft.SignalRService/webPubSub/live-one", p + "Microsoft.SignalRService/webPubSub", all + "Microsoft.SignalRService/webPubSub",
+			map[string]any{"location": "eastus"}, map[string]any{"location": "eastus", "tags": map[string]any{"k": "v"}}, func(t *testing.T, c map[string]any) {
+				if get(c, "sku.name") != "Free_F1" || get(c, "sku.tier") != "Free" || get(c, "sku.capacity") != float64(1) || get(c, "properties.hostName") != nil {
+					t.Fatalf("Web PubSub %v", c)
+				}
+			}},
 		{"2026-03-15", p + "Microsoft.DocumentDB/databaseAccounts/cosmos-one", p + "Microsoft.DocumentDB/databaseAccounts", all + "Microsoft.DocumentDB/databaseAccounts",
 			map[string]any{"location": "eastus", "kind": "GlobalDocumentDB", "properties": map[string]any{"databaseAccountOfferType": "Standard", "locations": []any{map[string]any{"locationName": "East US", "failoverPriority": 0}},
 				"backupPolicy": map[string]any{"type": "Periodic", "periodicModeProperties": map[string]any{"backupIntervalInMinutes": 240}}}},

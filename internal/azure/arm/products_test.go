@@ -220,6 +220,7 @@ func TestPlatformChecks(t *testing.T) {
 	}
 	serviceBusCases(t, h, sb)
 	eventGridCases(t, h, p, sb)
+	webPubSubCases(t, h, p+"Microsoft.SignalRService/webPubSub/live-one")
 	cosmos := p + "Microsoft.DocumentDB/databaseAccounts/acct?api-version=2026-03-15"
 	account := func(locations ...any) map[string]any {
 		return map[string]any{"location": "eastus", "properties": map[string]any{"databaseAccountOfferType": "Standard", "locations": locations}}
@@ -429,6 +430,37 @@ func eventGridCases(t *testing.T, h *harness, p, sb string) {
 	expect(t, h.do("PATCH", delivery+api, m{"destination": m{"endpointType": "WebHook"}}), 400, content)
 	expect(t, h.do("PATCH", delivery+api, m{"expirationTimeUtc": "2030-01-01T00:00:00Z"}), 400, content)
 	for _, path := range []string{"POST " + topic + "/listKeys", "POST " + delivery + "/getFullUrl", "GET " + p + "Microsoft.EventGrid/domains/d", "PUT " + topic + "/providers/Microsoft.EventGrid/eventSubscriptions/e"} {
+		method, path, _ := strings.Cut(path, " ")
+		if r := h.do(method, path+api, nil); r.status != 501 {
+			t.Errorf("%s: %d %s", path, r.status, r.raw)
+		}
+	}
+}
+
+func webPubSubCases(t *testing.T, h *harness, live string) {
+	const api = "?api-version=2024-03-01"
+	const content = "InvalidRequestContent"
+	type m = map[string]any
+	with := func(members m) m {
+		members["location"] = "eastus"
+		return members
+	}
+	runCases(t, h, []hookCase{
+		{"socket.io", "", live + api, with(m{"kind": "SocketIO"}), 400, content},
+		{"sku", "", live + api, with(m{"sku": m{"name": "Standard_S2"}}), 400, content},
+		{"tier", "", live + api, with(m{"sku": m{"name": "Standard_S1", "tier": "Free"}}), 400, content},
+		{"units", "", live + api, with(m{"sku": m{"name": "Standard_S1", "capacity": 11}}), 400, content},
+		{"client certificate", "", live + api, with(m{"properties": m{"tls": m{"clientCertEnabled": true}}}), 400, content},
+		{"live trace", "", live + api, with(m{"properties": m{"liveTraceConfiguration": m{"enabled": "true"}}}), 400, content},
+		{"endpoint", "", live + api, with(m{"properties": m{"regionEndpointEnabled": "Disabled"}}), 400, content},
+		{"stop", "", live + api, with(m{"properties": m{"resourceStopped": "maybe"}}), 400, content},
+		{"resource", "", live + api, with(m{"sku": m{"name": "Premium_P2"}, "properties": m{"tls": m{"clientCertEnabled": false}}}), 201, ""},
+	})
+	got := expect(t, h.do("PATCH", live+api, with(m{"sku": m{"name": "Standard_S1", "capacity": 2}, "properties": m{"resourceStopped": "true"}})), 200, "").body
+	if get(got, "sku.tier") != "Standard" || get(got, "sku.capacity") != float64(2) || get(got, "properties.resourceStopped") != "true" || get(got, "kind") != "WebPubSub" {
+		t.Fatalf("patched %v", got)
+	}
+	for _, path := range []string{"POST " + live + "/listKeys", "PUT " + live + "/hubs/chat"} {
 		method, path, _ := strings.Cut(path, " ")
 		if r := h.do(method, path+api, nil); r.status != 501 {
 			t.Errorf("%s: %d %s", path, r.status, r.raw)

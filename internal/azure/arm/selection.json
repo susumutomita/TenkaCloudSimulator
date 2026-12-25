@@ -231,6 +231,20 @@
         "Topics_ListByNamespace"
       ]
     },
+    "Microsoft.SignalRService": {
+      "apiVersion": "2024-03-01",
+      "files": [
+        "specification/webpubsub/resource-manager/Microsoft.SignalRService/SignalRService/stable/2024-03-01/webpubsub.json"
+      ],
+      "operations": [
+        "WebPubSub_CreateOrUpdate",
+        "WebPubSub_Delete",
+        "WebPubSub_Get",
+        "WebPubSub_ListByResourceGroup",
+        "WebPubSub_ListBySubscription",
+        "WebPubSub_Update"
+      ]
+    },
     "Microsoft.Web": {
       "apiVersion": "2025-05-01",
       "files": [

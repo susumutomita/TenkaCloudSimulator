@@ -28,6 +28,7 @@ const JA_TITLES = {
   'Microsoft.EventGrid/topics': 'Event Grid トピック', 'Microsoft.EventGrid/topics/eventSubscriptions': 'イベント サブスクリプション',
   'Microsoft.EventGrid/namespaces': 'Event Grid 名前空間', 'Microsoft.EventGrid/namespaces/topics': '名前空間トピック',
   'Microsoft.EventGrid/namespaces/topics/eventSubscriptions': 'イベント サブスクリプション',
+  'Microsoft.SignalRService/webPubSub': 'Web PubSub',
   [COSMOS_ACCOUNT_TYPE]: 'Azure Cosmos DB アカウント', 'Microsoft.Web/serverfarms': 'App Service プラン',
 };
 
