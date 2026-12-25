@@ -440,7 +440,7 @@ var costExplorer = &Service{
 		{Name: "DescribeCostCategoryDefinition", Kind: Read, Resource: "costCategory", Lookup: "CostCategoryArn", Accept: []string{"EffectiveOn"}},
 		{Name: "ListCostCategoryDefinitions", Kind: List, Resource: "costCategory", Accept: []string{"EffectiveOn"}},
 		{Name: "UpdateCostCategoryDefinition", Kind: Update, Resource: "costCategory", Lookup: "CostCategoryArn",
-			Fields: []string{"EffectiveStart", "RuleVersion", "Rules", "DefaultValue", "SplitChargeRules"}, Check: ceCostCategory, Merged: ceCostCategoryReplace},
+			Fields: []string{"EffectiveStart", "RuleVersion", "Rules", "DefaultValue", "SplitChargeRules"}, Check: ceCostCategory, Replaces: true},
 		{Name: "DeleteCostCategoryDefinition", Kind: Delete, Resource: "costCategory", Lookup: "CostCategoryArn"},
 		{Name: "CreateAnomalyMonitor", Kind: Create, Resource: "anomalyMonitor", From: "AnomalyMonitor", Check: ceAnomalyMonitor},
 		{Name: "GetAnomalyMonitors", Kind: List, Resource: "anomalyMonitor", Names: "MonitorArnList"},
@@ -491,17 +491,6 @@ func ceCostCategory(input map[string]any) error {
 			}
 		} else if rule["Value"] == nil || rule["InheritedValue"] != nil {
 			return invalid("A REGULAR rule needs Value and no InheritedValue.")
-		}
-	}
-	return nil
-}
-
-// ceCostCategoryReplace makes an update replace the optional members the
-// request leaves out, as the official update replaces the definition.
-func ceCostCategoryReplace(document, supplied map[string]any) error {
-	for _, key := range []string{"DefaultValue", "SplitChargeRules"} {
-		if _, ok := supplied[key]; !ok {
-			delete(document, key)
 		}
 	}
 	return nil
@@ -581,7 +570,8 @@ var bcmDataExports = &Service{
 		{Name: "GetExport", Kind: Read, Resource: "export", Lookup: "ExportArn"},
 		{Name: "ListExports", Kind: List, Resource: "export"},
 		{Name: "UpdateExport", Kind: Update, Resource: "export", Lookup: "ExportArn", From: "Export",
-			Fields: []string{"Name", "Description", "DataQuery", "DestinationConfigurations", "RefreshCadence"}, Check: bcmExportUpdate, Merged: bcmExportReplace},
+			Fields: []string{"Name", "Description", "DataQuery", "DestinationConfigurations", "RefreshCadence"}, Check: bcmExportUpdate, Replaces: true,
+			Merged: func(document, _ map[string]any) error { document["ExportName"] = document["Name"]; return nil }},
 		{Name: "DeleteExport", Kind: Delete, Resource: "export", Lookup: "ExportArn"},
 		{Name: "TagResource", Kind: Tag, Lookup: "ResourceArn"},
 		{Name: "UntagResource", Kind: Untag, Lookup: "ResourceArn"},
@@ -618,16 +608,6 @@ func bcmExportUpdate(input map[string]any) error {
 			return invalid("The ExportArn of Export must equal ExportArn.")
 		}
 		delete(export, "ExportArn")
-	}
-	return nil
-}
-
-// bcmExportReplace keeps the list name current and makes an update replace
-// the optional description.
-func bcmExportReplace(document, supplied map[string]any) error {
-	document["ExportName"] = document["Name"]
-	if _, ok := supplied["Description"]; !ok {
-		delete(document, "Description")
 	}
 	return nil
 }
