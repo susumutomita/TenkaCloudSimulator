@@ -10,7 +10,6 @@ import (
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/cloudfunctions"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/eventarc"
-	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/rest"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/workflows"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 	pythonruntime "github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
@@ -28,18 +27,17 @@ type gcpFlow struct {
 func gcpTriggerLocations() []string { return slices.Concat(gcpRegions(), []string{"us", "eu"}) }
 
 func newGCPFlow(db *sql.DB, cfg CloudStorageConfig, python func(context.Context) (*pythonruntime.Runtime, error)) (*gcpFlow, error) {
-	config := rest.Config{Project: cfg.GCPProject, Owner: cfg.GCPOwner, Locations: gcpRegions(), Subject: func(ctx context.Context) (string, bool) {
+	subject := func(ctx context.Context) (string, bool) {
 		actor, ok := provider.ActorFromContext(ctx)
 		return actor.ExerciseIdentity, ok
-	}}
-	steps, err := workflows.New(db, workflows.Config{Config: config, Number: cfg.GCPProjectNumber})
+	}
+	steps, err := workflows.New(db, workflows.Config{Project: cfg.GCPProject, Owner: cfg.GCPOwner, Locations: gcpRegions(), Subject: subject, Number: cfg.GCPProjectNumber})
 	if err != nil {
 		return nil, err
 	}
 	f := &gcpFlow{workflows: steps}
-	regions := config
-	regions.Locations = gcpTriggerLocations()
-	f.events, err = eventarc.New(db, eventarc.Config{Config: regions, Environment: cfg.Environment, Exists: steps.Exists, Started: steps.Notify,
+	f.events, err = eventarc.New(db, eventarc.Config{Project: cfg.GCPProject, Owner: cfg.GCPOwner, Locations: gcpTriggerLocations(), Subject: subject,
+		Environment: cfg.Environment, Exists: steps.Exists, Started: steps.Notify,
 		Start: func(tx *sql.Tx, location, workflow, event string) error {
 			_, err := steps.Start(tx, location, workflow, workflows.Execution{Argument: event})
 			return err
@@ -50,7 +48,8 @@ func newGCPFlow(db *sql.DB, cfg CloudStorageConfig, python func(context.Context)
 	if err != nil {
 		return nil, err
 	}
-	f.functions, err = cloudfunctions.New(db, cloudfunctions.Config{Config: config, Environment: cfg.Environment, Python: python, Events: f.events})
+	f.functions, err = cloudfunctions.New(db, cloudfunctions.Config{Project: cfg.GCPProject, Owner: cfg.GCPOwner, Locations: gcpRegions(), Subject: subject,
+		Environment: cfg.Environment, Python: python, Events: f.events})
 	return f, err
 }
 

@@ -25,8 +25,11 @@ const triggerBody = 32 << 10
 
 // Config is host composition; no request selects the project or its owner.
 type Config struct {
-	rest.Config
-	Environment string // of the Cloud Storage that has the buckets
+	Project, Owner string
+	Locations      []string
+	Subject        func(context.Context) (string, bool)
+	Now            func() time.Time
+	Environment    string // of the Cloud Storage that has the buckets
 	// Exists reports whether the project has a workflow.
 	Exists func(tx *sql.Tx, location, workflow string) (bool, error)
 	// Start starts a workflow with an event in tx. Started follows the commit.
@@ -52,7 +55,8 @@ func New(db *sql.DB, config Config) (*Engine, error) {
 	if config.Now == nil {
 		config.Now = time.Now
 	}
-	e := &Engine{config: config, region: regional.Service{DB: db, Config: config.Config, Name: "eventarc", Metadata: "google.cloud.eventarc.v1.OperationMetadata"}}
+	host := rest.Config{Project: config.Project, Owner: config.Owner, Locations: config.Locations, Subject: config.Subject, Now: config.Now}
+	e := &Engine{config: config, region: regional.Service{DB: db, Config: host, Name: "eventarc", Metadata: "google.cloud.eventarc.v1.OperationMetadata"}}
 	const triggers, one = "locations/*/triggers", "locations/*/triggers/*"
 	paging := []string{"pageSize", "pageToken"}
 	unserved := map[string]string{
@@ -69,7 +73,7 @@ func New(db *sql.DB, config Config) (*Engine, error) {
 			unserved[method+" locations/*/"+collection] = "The simulator has the triggers of Eventarc Standard and not Eventarc Advanced."
 		}
 	}
-	e.api = rest.API{Name: "Eventarc", Prefix: Prefix, Config: config.Config, ValidID: validID, Unserved: unserved, Methods: e.region.Methods(map[string]rest.Method{
+	e.api = rest.API{Name: "Eventarc", Prefix: Prefix, Config: host, ValidID: validID, Unserved: unserved, Methods: e.region.Methods(map[string]rest.Method{
 		"POST " + triggers:            {ID: "projects.locations.triggers.create", Permission: "eventarc.triggers.create", Query: []string{"triggerId"}, Body: triggerBody, Serve: e.create},
 		"GET " + triggers:             {ID: "projects.locations.triggers.list", Permission: "eventarc.triggers.list", Query: paging, Serve: e.list},
 		"GET " + one:                  {ID: "projects.locations.triggers.get", Permission: "eventarc.triggers.get", Serve: e.get},

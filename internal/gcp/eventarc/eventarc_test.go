@@ -61,9 +61,9 @@ func (f *fixture) restart() {
 	f.Helper()
 	var err error
 	f.Engine, err = New(f.db, Config{Environment: "test", Started: func() {},
-		Config: rest.Config{Project: "demo-shop", Owner: "owner", Locations: []string{"us", "us-east1"}, Now: func() time.Time { return f.now },
-			Subject: func(context.Context) (string, bool) { return f.subject, true }},
-		Exists: func(_ *sql.Tx, location, id string) (bool, error) { return location+id == "us-central1greet", nil },
+		Project: "demo-shop", Owner: "owner", Locations: []string{"us", "us-east1"}, Now: func() time.Time { return f.now },
+		Subject: func(context.Context) (string, bool) { return f.subject, true },
+		Exists:  func(_ *sql.Tx, location, id string) (bool, error) { return location+id == "us-central1greet", nil },
 		Start: func(_ *sql.Tx, location, id, event string) error {
 			if f.refuse == nil {
 				f.events = append(f.events, event)

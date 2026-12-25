@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
-	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/rest"
 )
 
 const (
@@ -43,8 +42,8 @@ func newFixture(t *testing.T) *fixture {
 func (f *fixture) restart() {
 	f.Helper()
 	var err error
-	f.Engine, err = New(f.db, Config{Number: "42", Config: rest.Config{Project: "demo", Owner: "owner", Locations: []string{"us-central1", "us-east1"},
-		Subject: func(context.Context) (string, bool) { return f.subject, true }}})
+	f.Engine, err = New(f.db, Config{Number: "42", Project: "demo", Owner: "owner", Locations: []string{"us-central1", "us-east1"},
+		Subject: func(context.Context) (string, bool) { return f.subject, true }})
 	if err != nil {
 		f.Fatal(err)
 	}

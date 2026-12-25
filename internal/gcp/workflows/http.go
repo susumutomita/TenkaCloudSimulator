@@ -35,8 +35,11 @@ const (
 
 // Config is host composition; no request selects the project or its owner.
 type Config struct {
-	rest.Config
-	Number string // of the project
+	Project, Owner string
+	Locations      []string
+	Subject        func(context.Context) (string, bool)
+	Now            func() time.Time
+	Number         string // of the project
 }
 
 // Engine holds the workflows of a project and runs their executions.
@@ -59,9 +62,10 @@ func New(db *sql.DB, config Config) (*Engine, error) {
 	if config.Now == nil {
 		config.Now = time.Now
 	}
-	e := &Engine{region: regional.Service{DB: db, Config: config.Config, Name: "workflows", Metadata: "google.cloud.workflows.v1.OperationMetadata"}, config: config, wake: make(chan struct{}, 1), compute: make(chan struct{}, maxComputing), running: map[int64]context.CancelFunc{}, most: maxCompute}
+	host := rest.Config{Project: config.Project, Owner: config.Owner, Locations: config.Locations, Subject: config.Subject, Now: config.Now}
+	e := &Engine{region: regional.Service{DB: db, Config: host, Name: "workflows", Metadata: "google.cloud.workflows.v1.OperationMetadata"}, config: config, wake: make(chan struct{}, 1), compute: make(chan struct{}, maxComputing), running: map[int64]context.CancelFunc{}, most: maxCompute}
 	const workflow, execution = "locations/*/workflows/*", "locations/*/workflows/*/executions/*"
-	e.deploy = rest.API{Name: "Workflows", Prefix: Prefix, Config: config.Config, ValidID: validID, Unserved: map[string]string{
+	e.deploy = rest.API{Name: "Workflows", Prefix: Prefix, Config: host, ValidID: validID, Unserved: map[string]string{
 		"DELETE locations/*/operations/*": "The simulator removes old operations itself.",
 	}, Methods: e.region.Methods(map[string]rest.Method{
 		"POST locations/*/workflows":         {ID: "projects.locations.workflows.create", Permission: "workflows.workflows.create", Query: []string{"workflowId"}, Body: workflowBody, Serve: e.createWorkflow},
@@ -71,7 +75,7 @@ func New(db *sql.DB, config Config) (*Engine, error) {
 		"DELETE " + workflow:                 {ID: "projects.locations.workflows.delete", Permission: "workflows.workflows.delete", Serve: e.deleteWorkflow},
 		"GET " + workflow + ":listRevisions": {ID: "projects.locations.workflows.listRevisions", Permission: "workflows.workflows.listRevision", Query: []string{"pageSize", "pageToken"}, Serve: e.listRevisions},
 	})}
-	e.executing = rest.API{Name: "Workflow Executions", Prefix: ExecutionsPrefix, Config: config.Config, ValidID: validID, Unserved: map[string]string{
+	e.executing = rest.API{Name: "Workflow Executions", Prefix: ExecutionsPrefix, Config: host, ValidID: validID, Unserved: map[string]string{
 		"GET " + execution + ":exportData":             "The simulator does not export the data of an execution. Read the execution and its step entries.",
 		"GET " + execution + "/callbacks":              "The simulator has no callback endpoints for a workflow.",
 		"POST " + workflow + ":triggerPubsubExecution": "Only Eventarc calls this method.",

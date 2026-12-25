@@ -19,7 +19,6 @@ import (
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/eventarc"
-	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/rest"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/storage"
 	pythonruntime "github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
 )
@@ -76,11 +75,9 @@ func newFixture(t *testing.T) *fixture {
 // restart makes the engine of a new process with the same state.
 func (f *fixture) restart() {
 	f.Helper()
-	config := rest.Config{Project: "demo-shop", Owner: "owner", Locations: []string{"us-central1", "us-east1"}, Subject: func(context.Context) (string, bool) { return f.subject, f.subject != "" }}
+	subject := func(context.Context) (string, bool) { return f.subject, f.subject != "" }
 	var err error
-	regions := config
-	regions.Locations = []string{"us", "us-east1"}
-	f.events, err = eventarc.New(f.db, eventarc.Config{Config: regions, Environment: "test", Started: func() {},
+	f.events, err = eventarc.New(f.db, eventarc.Config{Project: "demo-shop", Owner: "owner", Locations: []string{"us", "us-east1"}, Subject: subject, Environment: "test", Started: func() {},
 		Exists: func(*sql.Tx, string, string) (bool, error) { return false, nil }, Start: func(*sql.Tx, string, string, string) error { return nil },
 		Call: func(ctx context.Context, location, id string, event eventarc.Event) eventarc.Outcome {
 			return f.Receive(ctx, location, id, event)
@@ -91,7 +88,7 @@ func (f *fixture) restart() {
 	if err != nil {
 		f.Fatal(err)
 	}
-	f.Engine, err = New(f.db, Config{Config: config, Environment: "test", Events: f.events, Python: func(context.Context) (*pythonruntime.Runtime, error) { return python() }})
+	f.Engine, err = New(f.db, Config{Project: "demo-shop", Owner: "owner", Locations: []string{"us-central1", "us-east1"}, Subject: subject, Environment: "test", Events: f.events, Python: func(context.Context) (*pythonruntime.Runtime, error) { return python() }})
 	if err != nil {
 		f.Fatal(err)
 	}

@@ -32,8 +32,11 @@ const functionBody = 64 << 10
 
 // Config is host composition; no request selects the project or its owner.
 type Config struct {
-	rest.Config
-	Environment string // of the Cloud Storage that has the sources
+	Project, Owner string
+	Locations      []string
+	Subject        func(context.Context) (string, bool)
+	Now            func() time.Time
+	Environment    string // of the Cloud Storage that has the sources
 	// Python is the interpreter of the process. Functions run in the background
 	// share of it, which leaves a sandbox to Lambda.
 	Python func(context.Context) (*pythonruntime.Runtime, error)
@@ -58,10 +61,11 @@ func New(db *sql.DB, config Config) (*Engine, error) {
 	if config.Now == nil {
 		config.Now = time.Now
 	}
-	e := &Engine{config: config, wait: maxWait, answer: maxAnswer, region: regional.Service{DB: db, Config: config.Config, Name: "cloudfunctions", Metadata: "google.cloud.functions.v2.OperationMetadata"}}
+	host := rest.Config{Project: config.Project, Owner: config.Owner, Locations: config.Locations, Subject: config.Subject, Now: config.Now}
+	e := &Engine{config: config, wait: maxWait, answer: maxAnswer, region: regional.Service{DB: db, Config: host, Name: "cloudfunctions", Metadata: "google.cloud.functions.v2.OperationMetadata"}}
 	const functions, one = "locations/*/functions", "locations/*/functions/*"
 	upgrade := "The simulator has no 1st gen functions to upgrade."
-	e.api = rest.API{Name: "Cloud Functions", Prefix: Prefix, Config: config.Config, ValidID: validID, Unserved: map[string]string{
+	e.api = rest.API{Name: "Cloud Functions", Prefix: Prefix, Config: host, ValidID: validID, Unserved: map[string]string{
 		"POST " + functions + ":generateUploadUrl":        "The simulator signs no upload URLs. Put the source into a bucket with the Cloud Storage API.",
 		"POST " + one + ":generateDownloadUrl":            "The simulator signs no download URLs. The source is in the bucket from which it was deployed.",
 		"POST " + one + ":setupFunctionUpgradeConfig":     upgrade,
