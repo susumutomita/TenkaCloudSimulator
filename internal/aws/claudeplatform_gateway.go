@@ -67,10 +67,13 @@ var claudeOperations = []claudeOperation{
 	{"GET", "files/*", (*claudeCall).getFile, nil},
 	{"DELETE", "files/*", (*claudeCall).deleteFile, nil},
 	{"GET", "files/*/content", (*claudeCall).getFileContent, nil},
+	{"POST", "messages", (*claudeCall).createMessage, nil},
+	{"GET", "models", (*claudeCall).listModels, []string{"limit", "after_id", "before_id", "lifecycle[]"}},
+	{"GET", "models/*", (*claudeCall).getModel, nil},
 }
 
 // claudeUnavailable are routes that the service has and the simulator does not.
-var claudeUnavailable = []string{"messages", "models", "skills", "agents", "sessions", "environments", "vaults", "memory_stores",
+var claudeUnavailable = []string{"messages/count_tokens", "messages/batches", "skills", "agents", "sessions", "environments", "vaults", "memory_stores",
 	"webhooks", "user_profiles", "compliance", "organizations/external_keys", "organizations/telemetry_destinations", "organizations/analytics"}
 
 // ClaudePlatformOperations lists the implemented routes.

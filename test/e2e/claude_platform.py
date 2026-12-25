@@ -2,12 +2,17 @@
 
 Two teams, each with its own process, database and token. The SDK gets the
 loopback address of the simulator, and a request to any other host fails.
-Nothing here contacts Anthropic or AWS or runs a real model.
+A synthetic Ollama answers the messages. Nothing here contacts Anthropic or AWS
+or runs a real model.
 """
+import http.server
+import json
 import os
 from pathlib import Path
+import signal
 import sqlite3
 import tempfile
+import threading
 import time
 
 for name in [name for name in os.environ if name.startswith(('ANTHROPIC_', 'AWS_'))]:
@@ -18,6 +23,8 @@ from aws_catalog import Team
 
 SERVICE = 'aws-external-anthropic'
 BODY = b'synthetic-claude-file-4c1e'
+MODEL = 'claude-sonnet-4-6'
+PROMPT, REPLY = 'synthetic-claude-prompt-77a0', 'synthetic-claude-reply-b3d2'
 
 
 def connect(team, workspace, token=None, region='us-west-2', **options):
@@ -39,6 +46,33 @@ def refused(status, kind, call, code=None):
         assert error.request_id == error.body['request_id'] and error.response.headers['x-amzn-requestid']
         return detail['message']
     raise AssertionError('the simulator accepted a call that it must refuse')
+
+
+class FakeOllama(http.server.BaseHTTPRequestHandler):
+    """Answers one local model. The prompt selects a failure or a delay."""
+    requests = []
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        self.requests.append(body)
+        text = body['messages'][-1]['content']
+        if 'slow' in text:
+            time.sleep(3)
+        status, value = 200, {'model': body['model'], 'message': {'role': 'assistant', 'content': REPLY}, 'done': True, 'done_reason': 'stop', 'prompt_eval_count': 6, 'eval_count': 4}
+        if 'fail' in text:
+            status, value = 500, {'error': PROMPT}
+        data = json.dumps(value).encode()
+        try:
+            self.send_response(status)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        except OSError:
+            pass  # The simulator stopped waiting.
+
+    def log_message(self, *args):
+        pass
 
 
 def workspaces(team):
@@ -101,6 +135,53 @@ def files(team, red, blue, archived):
     return first, second
 
 
+def stop(team):
+    """Stops the process and returns what it logged."""
+    process, team.process = team.process, None
+    process.send_signal(signal.SIGTERM)
+    _, log = process.communicate(timeout=10)
+    assert process.returncode == 0, log
+    return log
+
+
+def messages(team, red, token):
+    client = connect(team, red.id)
+
+    def ask(text, client=client, **options):
+        return client.messages.create(**{'model': MODEL, 'max_tokens': 64, 'messages': [{'role': 'user', 'content': text}], **options})
+
+    answer = ask(PROMPT, system='Answer briefly.')
+    assert (answer.model, answer.stop_reason, answer.content[0].text) == (MODEL, 'end_turn', REPLY)
+    assert (answer.usage.input_tokens, answer.usage.output_tokens) == (6, 4)
+    assert FakeOllama.requests[-1]['model'] == 'synthetic:latest' and FakeOllama.requests[-1]['messages'][-1]['content'] == PROMPT
+    raw = client.messages.with_raw_response.create(model=MODEL, max_tokens=64, messages=[{'role': 'user', 'content': PROMPT}])
+    assert raw.headers['x-simulator-inference'] == 'a local ollama model answers, not Claude'
+    (model,) = client.models.list()
+    assert model.id == MODEL and 'not Claude' in model.display_name and client.models.retrieve(MODEL) == model
+    calls = len(FakeOllama.requests)
+    refused(404, 'not_found_error', lambda: ask(PROMPT, model='claude-opus-4-6'))
+    refused(404, 'not_found_error', lambda: client.models.retrieve('claude-opus-4-6'))
+    refused(400, 'invalid_request_error', lambda: ask(PROMPT, stream=True))
+    refused(400, 'invalid_request_error', lambda: ask(PROMPT, thinking={'type': 'adaptive'}))
+    refused(400, 'invalid_request_error', lambda: ask([{'type': 'image', 'source': {'type': 'url', 'url': 'http://127.0.0.1/a.png'}}]))
+    refused(501, 'api_error', lambda: client.messages.count_tokens(model=MODEL, messages=[{'role': 'user', 'content': PROMPT}]))
+    refused(501, 'api_error', lambda: client.messages.batches.list())
+    refused(403, 'permission_error', lambda: ask(PROMPT, connect(team, red.id, token)))
+    assert len(FakeOllama.requests) == calls, 'a refused request reached the local model'
+    assert PROMPT not in refused(500, 'api_error', lambda: ask('fail'))
+    outcomes = []
+
+    def slow():
+        outcomes.append(refused(504, 'timeout_error', lambda: ask('slow')))
+
+    waiting = threading.Thread(target=slow)
+    waiting.start()
+    time.sleep(0.5)
+    refused(529, 'overloaded_error', lambda: ask(PROMPT))  # The only slot is in use.
+    waiting.join()
+    assert len(outcomes) == 1 and ask(PROMPT).content[0].text == REPLY
+
+
 def participant(team, name, statements):
     team.control('PUT', '/_simulator/v1/iam/principals/%s/policy' % name, {'Version': '2012-10-17', 'Statement': statements})
     return team.control('POST', '/_simulator/v1/access', {'Principal': name})['AccessToken']
@@ -123,6 +204,7 @@ def permissions(team, red, blue):
     assert known.replace(blue.id, 'wrkspc_absent') == unknown, 'a denial shows whether a workspace exists'
     connect(team, red.id).organization.workspaces.update(red.id, tags={'Environment': 'test'})
     refused(403, 'permission_error', lambda: reader.files.retrieve_metadata('file_absent'))
+    return token
 
 
 def stored(team, value):
@@ -132,15 +214,23 @@ def stored(team, value):
 def main():
     with tempfile.TemporaryDirectory(prefix='tcsim-claude-') as a, tempfile.TemporaryDirectory(prefix='tcsim-claude-') as b:
         team, peer = Team(a), Team(b)
+        ollama = http.server.ThreadingHTTPServer(('127.0.0.1', 0), FakeOllama)
+        threading.Thread(target=ollama.serve_forever, daemon=True).start()
         try:
-            team.start()
+            team.start(['--bedrock-runtime-backend', 'ollama', '--bedrock-ollama-url', 'http://127.0.0.1:%d' % ollama.server_port, '--bedrock-runtime-timeout', '2s',
+                        '--bedrock-runtime-concurrency', '1', '--claude-platform-model', MODEL + '=synthetic:latest'])
             peer.start()
             default, red, others = workspaces(team)
             first, second = files(team, red, others[1], others[0])
-            permissions(team, red, others[1])
-            team.stop()
+            token = permissions(team, red, others[1])
+            messages(team, red, token)
+            assert PROMPT.encode() not in stop(team), 'the simulator logged a prompt'
+            for text in (PROMPT, REPLY):
+                assert not stored(team, text.encode()), 'the simulator stored a prompt or an answer'
             team.start()
             client = connect(team, red.id)
+            assert list(client.models.list()) == []
+            refused(501, 'api_error', lambda: client.messages.create(model=MODEL, max_tokens=1, messages=[{'role': 'user', 'content': PROMPT}]))
             assert client.organization.workspaces.retrieve(red.id).tags == {'Environment': 'test'}
             assert client.organization.workspaces.retrieve(default.id).tags == {'Environment': 'shared'}
             assert [f.id for f in client.files.list()] == [second.id, first.id]
@@ -165,6 +255,7 @@ def main():
             for running in (team, peer):
                 if running.process:
                     running.stop()
+            ollama.shutdown()
     print('Claude Platform on AWS: passed')
 
 

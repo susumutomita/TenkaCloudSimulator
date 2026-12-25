@@ -16204,6 +16204,13 @@ REQUIRED_SOURCE_SCOPES['GCPServiceOperations'] = {
     'test/e2e/gcp_services_browser.py',
 }
 
+# Messages of Claude Platform on AWS share the slots of Bedrock Runtime.
+REQUIRED_SOURCE_SCOPES['BedrockRuntimeAdmission'] |= {
+    'internal/aws/claudeplatform_gateway.go',
+    'internal/aws/claudeplatform_inference.go',
+    'internal/server/claude_platform.go',
+}
+
 # Workspaces and files of Claude Platform on AWS.
 BASE_MODELS.add('ClaudePlatformFiles')
 BASE_INVARIANTS['ClaudePlatformFiles'] = {'TypeOK', 'AuthorizationFirst', 'RefusalKeepsFiles', 'OwnFilesOnly', 'FilesNeedActiveWorkspace', 'ExpiredFilesGo', 'DefaultStays'}

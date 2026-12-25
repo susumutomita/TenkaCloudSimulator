@@ -2,7 +2,7 @@
 
 (() => {
   const specPath = "/_simulator/docs/claude-platform.json";
-  const routes = /^\/v1\/(organizations\/workspaces(\/\w+(\/archive)?)?|files(\/\w+(\/content)?)?)$/;
+  const routes = /^\/v1\/(organizations\/workspaces(\/\w+(\/archive)?)?|files(\/\w+(\/content)?)?|messages|models(\/[\w-]+)?)$/;
   const regions = new Set(["us-east-1", "us-west-2", "ap-northeast-1", "eu-west-1"]);
   const passed = ["accept", "content-type", "anthropic-version", "anthropic-workspace-id"];
   Scalar.createApiReference("#reference", {

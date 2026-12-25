@@ -6,8 +6,9 @@ import "github.com/susumutomita/TenkaCloudSimulator/internal/aws"
 // It names mapped Bedrock model IDs and the backend kind, never the backend
 // address, backend model names, prompts or responses.
 func bedrockRuntimeCapabilities(runtime *aws.BedrockRuntime) map[string]any {
+	enabled := runtime != nil && len(runtime.ModelIDs()) > 0
 	capabilities := map[string]any{
-		"enabled":                  runtime != nil,
+		"enabled":                  enabled,
 		"protocol":                 "REST/JSON 2023-09-30, signing name bedrock",
 		"operations":               []string{"InvokeModel", "Converse"},
 		"iamAction":                "bedrock:InvokeModel on arn:aws:bedrock:{region}::foundation-model/{modelId}",
@@ -27,7 +28,7 @@ func bedrockRuntimeCapabilities(runtime *aws.BedrockRuntime) map[string]any {
 			"images, documents, video, tool use, reasoning, citations and cache points", "stop sequences", "assistant prefill", "guardrails, trace, latency and service-tier options",
 			"inference profile and non-foundation-model ARNs", "Apple Foundation Models backend in this build", "Claude Code compatibility"},
 	}
-	if runtime != nil {
+	if enabled {
 		capabilities["backend"] = runtime.BackendName()
 		capabilities["models"] = runtime.ModelIDs()
 		capabilities["timeoutSeconds"] = int(runtime.Timeout().Seconds())

@@ -1,6 +1,6 @@
 # Claude Platform on AWS
 
-[Claude Platform on AWS](https://docs.aws.amazon.com/claude-platform/latest/userguide/welcome.html) serves the Claude API with AWS sign-in and IAM permissions. The simulator serves the workspaces and the files of that API from local state. It sends nothing to Anthropic or AWS.
+[Claude Platform on AWS](https://docs.aws.amazon.com/claude-platform/latest/userguide/welcome.html) serves the Claude API with AWS sign-in and IAM permissions. The simulator serves the workspaces and the files of that API from local state. It can also answer messages with a model on your own machine. **That model is not Claude**, and it answers only after the operator has enabled it. The simulator sends nothing to Anthropic or AWS.
 
 ## Use it
 
@@ -23,6 +23,40 @@ print(client.files.retrieve_metadata(uploaded.id).size_bytes)
 
 After signing in, open the local API reference at `/_simulator/docs/claude-platform.html`.
 
+## Answer messages with a local model
+
+Messages are off by default. To enable them, the operator installs [Ollama](https://ollama.com/), pulls a model, and maps a Claude model ID to it when the simulator starts:
+
+```sh
+./dist/tenkacloud-simulator --state ./practice.db --token-file ./simulator-token \
+  --bedrock-runtime-backend ollama \
+  --claude-platform-model claude-sonnet-4-6=llama3.2:1b
+```
+
+Repeat `--claude-platform-model` for more model IDs. The [flags for the backend, the timeout and the number of simultaneous requests](bedrock-runtime.md#start-it-with-ollama) are those of Bedrock Runtime. Both services share the same slots.
+
+```python
+reply = client.messages.create(model="claude-sonnet-4-6", max_tokens=64,
+                               messages=[{"role": "user", "content": "Say hello."}])
+print(reply.content[0].text)
+```
+
+Three places say that a local model answered: the output of the simulator at startup, the `display_name` of the model in `client.models.list()`, and the response header `X-Simulator-Inference`. The `model` member of a message repeats the requested ID, because clients compare it.
+
+- A message holds text only: `model`, `max_tokens` (at most 8,192), `messages`, `system` and `stream: false`. Any other member gets 400 with its name.
+- API version 2023-06-01 also accepts `temperature`, `top_p` and `top_k`. Version 2026-10-21 has no such parameters.
+- The last message must be from the user.
+- Token counts come from the local model. They are not Claude token counts.
+- The simulator neither stores nor logs prompts and answers.
+
+| Situation | Status and error type |
+| --- | --- |
+| Messages are not enabled | 501 `api_error` |
+| The model ID is not mapped, or Ollama does not have the model | 404 `not_found_error` |
+| All slots are in use | 529 `overloaded_error` |
+| The model does not finish in time | 504 `timeout_error` |
+| Ollama is not reachable or fails | 500 `api_error` |
+
 ## Operations
 
 | Operation | HTTP request | IAM action |
@@ -37,6 +71,9 @@ After signing in, open the local API reference at `/_simulator/docs/claude-platf
 | Read the metadata of a file | GET /v1/files/{id} | `GetFile` |
 | Delete a file | DELETE /v1/files/{id} | `DeleteFile` |
 | Download a file | GET /v1/files/{id}/content | `GetFile` |
+| Generate a message | POST /v1/messages | `CreateInference` |
+| List the mapped models | GET /v1/models | `ListModels` |
+| Read a mapped model | GET /v1/models/{id} | `GetModel` |
 
 The actions have the prefix `aws-external-anthropic:`. Where the table names no resource, the resource is `arn:aws:aws-external-anthropic:{region}:000000000000:workspace/{id}`.
 
@@ -65,8 +102,9 @@ A caller without the permission gets the same 403 for a workspace that exists an
 - **Token exchange permissions.** The real service also requires `sts:GetWebIdentityToken` and `sts:TagGetWebIdentityToken`. The simulator does not check them, so a policy that works here can lack them on AWS.
 - **Beta features.** A request with an `anthropic-beta` header gets 400.
 - **Encryption keys, data residency and user profiles.** Setting them on a workspace gets 400.
-- **Other parts of the API**, such as messages, models, skills, agents and usage reports, get 501. The console has no page for this service.
+- **Message features.** Streaming, tools, thinking, images, documents, citations, prompt caching, token counting and batches are refused.
+- **Other parts of the API**, such as skills, agents and usage reports, get 501. The console has no page for this service.
 
 These points are choices of the simulator, because the official documents do not define them: the order of workspace lists, two workspaces with the same name, the merge of tags, and the error for a change to an archived workspace.
 
-The [finite model](../formal/ClaudePlatformFiles.tla) covers authorization before lookup, files that stay inside their workspace, expiry and archiving.
+The [finite model](../formal/ClaudePlatformFiles.tla) covers authorization before lookup, files that stay inside their workspace, expiry and archiving. The [admission model of Bedrock Runtime](formal-bedrock-runtime.md) covers the shared slots and the refusals before the local model.

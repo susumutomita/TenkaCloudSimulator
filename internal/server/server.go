@@ -520,7 +520,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 			"scope": "team", "console": showSupportConsole, "reference": "/_simulator/docs/support.html", "attachmentBytes": supportcases.MaxFileBytes,
 			"attachmentFilesPerSet": supportcases.MaxFilesPerSet,
 		}
-		capabilities["services"].(map[string]any)[claudeplatform.Service] = claudePlatformCapabilities()
+		capabilities["services"].(map[string]any)[claudeplatform.Service] = claudePlatformCapabilities(options.BedrockRuntime)
 		addRoute53ConsoleCapability(w, r, capabilities)
 		addEmulatorResourcesCapability(w, r, capabilities, options.AWSRoutes)
 		if notifications != nil {

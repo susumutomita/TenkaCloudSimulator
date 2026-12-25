@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -16,12 +17,14 @@ import (
 
 type claudeHarness struct {
 	*testing.T
-	gateway *Gateway
-	store   *core.Store
+	gateway  *Gateway
+	store    *core.Store
+	database string
 }
 
 func newClaudeHarness(t *testing.T) claudeHarness {
-	store, err := core.New("")
+	database := filepath.Join(t.TempDir(), "claude.db")
+	store, err := core.New(database)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +33,7 @@ func newClaudeHarness(t *testing.T) claudeHarness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return claudeHarness{t, &Gateway{Identities: core.NewIdentities(store), ClaudePlatform: platform}, store}
+	return claudeHarness{t, &Gateway{Identities: core.NewIdentities(store), ClaudePlatform: platform}, store, database}
 }
 
 // send expects a status and returns the answer. Headers replace the usual ones;
@@ -121,7 +124,7 @@ func TestClaudePlatformRefusesWhatItCannotServe(t *testing.T) {
 			headers = append(headers, tc.header, tc.value)
 		}
 		t.Run(tc.reason, func(t *testing.T) {
-			claudeHarness{t, h.gateway, h.store}.send(tc.status, admin, tc.method, tc.path, tc.body, headers...)
+			claudeHarness{t, h.gateway, h.store, h.database}.send(tc.status, admin, tc.method, tc.path, tc.body, headers...)
 		})
 	}
 	h.send(200, admin, "GET", claudeWorkspaces+"?include_default=true", "")
@@ -140,7 +143,7 @@ func TestClaudePlatformStoresOnlyCompleteUploads(t *testing.T) {
 		"an unknown field": file + "--b\nContent-Disposition: form-data; name=\"purpose\"\n\nx\n--b--\n",
 	} {
 		t.Run(reason, func(t *testing.T) {
-			claudeHarness{t, h.gateway, h.store}.send(400, core.Administrator, "POST", "/v1/files", claudeForm(body), "Content-Type", kind)
+			claudeHarness{t, h.gateway, h.store, h.database}.send(400, core.Administrator, "POST", "/v1/files", claudeForm(body), "Content-Type", kind)
 		})
 	}
 	if n := h.rows("aws_claude_files"); n != 0 {

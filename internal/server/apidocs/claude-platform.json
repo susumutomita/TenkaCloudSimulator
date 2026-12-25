@@ -3,7 +3,7 @@
   "info": {
     "title": "Claude Platform on AWS",
     "version": "2026-10-21",
-    "description": "Workspaces and files of your local exercise. Create a workspace first, then select it with the anthropic-workspace-id header. Nothing is sent to Anthropic or AWS."
+    "description": "Workspaces and files of your local exercise. Create a workspace first, then select it with the anthropic-workspace-id header. Nothing is sent to Anthropic or AWS. No Claude model answers here. If the operator has enabled inference, a different model on this machine answers under the requested Claude model ID."
   },
   "servers": [
     {
@@ -828,6 +828,268 @@
           }
         }
       }
+    },
+    "/v1/models": {
+      "get": {
+        "operationId": "ListModels",
+        "summary": "List the models that the operator mapped",
+        "parameters": [
+          {
+            "name": "X-Simulator-Region",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "us-east-1",
+              "enum": [
+                "us-east-1",
+                "us-west-2",
+                "ap-northeast-1",
+                "eu-west-1"
+              ]
+            }
+          },
+          {
+            "name": "anthropic-version",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "default": "2026-10-21",
+              "enum": [
+                "2026-10-21",
+                "2023-06-01"
+              ]
+            }
+          },
+          {
+            "name": "anthropic-workspace-id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "wrkspc_01AbCdEf23GhIj"
+            },
+            "description": "The workspace that holds the data. List the workspaces to find its ID."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 20
+            }
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "The list is empty while inference is disabled. display_name says that a local model answers, not Claude.",
+        "responses": {
+          "200": {
+            "description": "The result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/models/{model_id}": {
+      "get": {
+        "operationId": "GetModel",
+        "summary": "Read a mapped model",
+        "parameters": [
+          {
+            "name": "X-Simulator-Region",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "us-east-1",
+              "enum": [
+                "us-east-1",
+                "us-west-2",
+                "ap-northeast-1",
+                "eu-west-1"
+              ]
+            }
+          },
+          {
+            "name": "anthropic-version",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "default": "2026-10-21",
+              "enum": [
+                "2026-10-21",
+                "2023-06-01"
+              ]
+            }
+          },
+          {
+            "name": "anthropic-workspace-id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "wrkspc_01AbCdEf23GhIj"
+            },
+            "description": "The workspace that holds the data. List the workspaces to find its ID."
+          },
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "claude-sonnet-4-6"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Model"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/messages": {
+      "post": {
+        "operationId": "CreateMessage",
+        "summary": "Generate text with the mapped local model",
+        "parameters": [
+          {
+            "name": "X-Simulator-Region",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "us-east-1",
+              "enum": [
+                "us-east-1",
+                "us-west-2",
+                "ap-northeast-1",
+                "eu-west-1"
+              ]
+            }
+          },
+          {
+            "name": "anthropic-version",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "default": "2026-10-21",
+              "enum": [
+                "2026-10-21",
+                "2023-06-01"
+              ]
+            }
+          },
+          {
+            "name": "anthropic-workspace-id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "wrkspc_01AbCdEf23GhIj"
+            },
+            "description": "The workspace that holds the data. List the workspaces to find its ID."
+          }
+        ],
+        "description": "Text only, without streaming. The model that answers is a local model, not Claude. Prompts and answers are not stored.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageCreate"
+              },
+              "example": {
+                "model": "claude-sonnet-4-6",
+                "max_tokens": 256,
+                "messages": [
+                  {
+                    "role": "user",
+                    "content": "Hello"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A refusal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1060,6 +1322,215 @@
           "type": {
             "type": "string",
             "const": "file_deleted"
+          }
+        }
+      },
+      "Model": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "model"
+          },
+          "id": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lifecycle": {
+            "type": "string"
+          },
+          "max_tokens": {
+            "type": "integer"
+          },
+          "max_input_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "capabilities": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "line": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deprecated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "retires_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ModelPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Model"
+            }
+          },
+          "first_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "has_more": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Text": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "text"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "text"
+                },
+                "text": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "MessageCreate": {
+        "type": "object",
+        "required": [
+          "model",
+          "max_tokens",
+          "messages"
+        ],
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "max_tokens": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "role",
+                "content"
+              ],
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "user",
+                    "assistant"
+                  ]
+                },
+                "content": {
+                  "$ref": "#/components/schemas/Text"
+                }
+              }
+            }
+          },
+          "system": {
+            "$ref": "#/components/schemas/Text"
+          },
+          "stream": {
+            "type": "boolean",
+            "const": false
+          }
+        }
+      },
+      "Message": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "const": "message"
+          },
+          "role": {
+            "type": "string",
+            "const": "assistant"
+          },
+          "model": {
+            "type": "string"
+          },
+          "content": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "text"
+                },
+                "text": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "stop_reason": {
+            "type": "string",
+            "enum": [
+              "end_turn",
+              "max_tokens"
+            ]
+          },
+          "stop_sequence": {
+            "type": "null"
+          },
+          "usage": {
+            "type": "object",
+            "properties": {
+              "input_tokens": {
+                "type": "integer"
+              },
+              "output_tokens": {
+                "type": "integer"
+              }
+            }
           }
         }
       }

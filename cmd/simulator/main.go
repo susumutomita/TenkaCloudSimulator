@@ -564,7 +564,12 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	}
 	fmt.Fprintf(&start, "TenkaCloud Simulator · independent local simulation\nConsole %s://%s/_simulator/console/\nAWS simulation endpoint %s://%s\n", scheme, l.Addr(), scheme, l.Addr())
 	if bedrockRuntime != nil {
-		fmt.Fprintf(&start, "Bedrock Runtime: local %s backend, %d mapped model(s); no cloud or synthetic fallback\n", bedrockRuntime.BackendName(), len(bedrockRuntime.ModelIDs()))
+		if n := len(bedrockRuntime.ModelIDs()); n > 0 {
+			fmt.Fprintf(&start, "Bedrock Runtime: local %s backend, %d mapped model(s); no cloud or synthetic fallback\n", bedrockRuntime.BackendName(), n)
+		}
+		if n := len(bedrockRuntime.ClaudeModelIDs()); n > 0 {
+			fmt.Fprintf(&start, "Claude Platform on AWS: a local %s model, not Claude, answers for %d mapped model ID(s)\n", bedrockRuntime.BackendName(), n)
+		}
 	}
 	// The listener already accepts connections; they wait for Serve.
 	if _, err := io.WriteString(output, start.String()); err != nil {

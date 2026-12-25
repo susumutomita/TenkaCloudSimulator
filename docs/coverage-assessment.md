@@ -43,7 +43,7 @@ The official incident-reporting workflow uses an AWS Support case with `serviceC
 | #287 | Amazon Q Developer | No `q`, `qdeveloper` or `codewhisperer` model; `qconnect` and `qapps` are other products. |
 | #178 | Amazon Nova Act | No botocore model. |
 | #177 | Amazon Monitron | No botocore model. |
-| #164 | Claude Platform on AWS | No botocore model; it serves the Claude API, so the catalog has no configuration to serve. The simulator separately serves its workspaces and files. [Local workflow](aws-claude-platform.md) |
+| #164 | Claude Platform on AWS | No botocore model; it serves the Claude API, so the catalog has no configuration to serve. The simulator separately serves its workspaces, its files and, with an opt-in local model, text messages. [Local workflow](aws-claude-platform.md) |
 | #289 | Amazon PartyRock | No botocore model; it is a consumer web application. |
 | #299 | AWS DeepRacer | No botocore model. |
 | #87 | AWS App Studio | No botocore model. |
