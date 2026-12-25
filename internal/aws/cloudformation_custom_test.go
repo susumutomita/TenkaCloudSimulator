@@ -319,6 +319,31 @@ func TestCustomResourceStackOversizedValues(t *testing.T) {
 	}
 }
 
+// What waits for a function is counted once, when it is resolved.
+func TestStackValuesOfDeferredOutputs(t *testing.T) {
+	body := customStackTemplate
+	for i := range 150 {
+		body += fmt.Sprintf("  O%d: {Value: !Sub '${Seed.Word}${Mode}'}\n", i)
+	}
+	record, err := compileStack("us-east-1", "sizes", body, map[string]string{"Mode": strings.Repeat("<", 4000)}, "CAPABILITY_IAM")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range record.Resources {
+		if custom := record.Resources[i].Custom; custom != nil {
+			custom.State, custom.Attributes = customComplete, map[string]string{"Word": "plain"}
+		}
+	}
+	left := record.Deferred.Left
+	if err = record.finishOutputs(); err != nil {
+		t.Fatal(err)
+	}
+	spent := left - record.Deferred.Left
+	if saved := stackBudget(len(encodeStackValue(t, record.Outputs))); spent < saved*98/100 || spent > saved {
+		t.Fatalf("%d bytes of outputs spent %d", saved, spent)
+	}
+}
+
 // A refusal must come before the instance of the stack stops.
 func TestRetainResourcesRefusedBeforeInstanceStops(t *testing.T) {
 	_, _, stack, record, attempt := inventoryCFNSeed(t)

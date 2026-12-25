@@ -127,9 +127,16 @@ func compileStackCustom(region string, properties map[string]any, values stackVa
 	if properties["ServiceToken"] == nil {
 		return nil, errors.New("A custom resource requires ServiceToken.")
 	}
-	token, err := values.resolve(properties["ServiceToken"])
+	fixed := func(name string) (any, error) {
+		value, err := values.resolve(properties[name])
+		if err != nil && !errors.Is(err, errStackValues) {
+			err = errors.New(name + " cannot come from another custom resource.")
+		}
+		return value, err
+	}
+	token, err := fixed("ServiceToken")
 	if err != nil {
-		return nil, errors.New("ServiceToken cannot come from another custom resource.")
+		return nil, err
 	}
 	function := stringValue(token)
 	if name, ok := strings.CutPrefix(function, lambdaARN(region, "")); !ok || !lambdaName.MatchString(name) {
@@ -140,10 +147,10 @@ func compileStackCustom(region string, properties map[string]any, values stackVa
 		return nil, err
 	}
 	custom := &stackCustom{Declared: object(declared), Function: function, Timeout: stackCustomTimeout}
-	if raw, ok := properties["ServiceTimeout"]; ok {
-		value, err := values.resolve(raw)
+	if _, ok := properties["ServiceTimeout"]; ok {
+		value, err := fixed("ServiceTimeout")
 		if err != nil {
-			return nil, errors.New("ServiceTimeout cannot come from another custom resource.")
+			return nil, err
 		}
 		seconds, err := strconv.Atoi(stringValue(value))
 		if err != nil || seconds < 1 || seconds > stackCustomTimeout {

@@ -62,7 +62,7 @@ SettleCreate ==
     /\ LET next == IF flight.answer = "SUCCESS" THEN "COMPLETE"
                    ELSE IF asked[flight.r] THEN "FAILED" ELSE "GONE"
        IN /\ res' = [res EXCEPT ![flight.r] = next]
-          /\ status' = IF next # "COMPLETE" /\ status = "CREATE_IN_PROGRESS" THEN "ROLLBACK_IN_PROGRESS" ELSE status
+          /\ status' = IF next \in {"FAILED", "GONE"} /\ status = "CREATE_IN_PROGRESS" THEN "ROLLBACK_IN_PROGRESS" ELSE status
           /\ proof' = (proof /\ (flight.answer = "SUCCESS" => next = "COMPLETE"))
     /\ flight' = NoFlight /\ UNCHANGED <<native, runs, effect, asked>>
 

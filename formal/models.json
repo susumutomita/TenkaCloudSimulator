@@ -77708,7 +77708,7 @@
           "id": "UnstartedCreateGoesOn",
           "edits": [
             {
-              "old": "IF next # \"COMPLETE\" /\\ status",
+              "old": "IF next \\in {\"FAILED\", \"GONE\"} /\\ status",
               "new": "IF next = \"FAILED\" /\\ status",
               "count": 1
             }
