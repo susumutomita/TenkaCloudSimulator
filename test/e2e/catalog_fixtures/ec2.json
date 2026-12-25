@@ -142,9 +142,15 @@
   {"client": "ec2", "op": "create_route_table", "args": {"VpcId": "${wide}"}, "save": {"wide_routes": "RouteTable.RouteTableId"}},
   {"client": "ec2", "op": "create_route", "args": {"RouteTableId": "${wide_routes}", "DestinationCidrBlock": "0.0.0.0/0", "GatewayId": "${wide_igw}"}, "expect": {"Return": true}},
   {"client": "ec2", "op": "replace_route", "args": {"RouteTableId": "${wide_routes}", "DestinationCidrBlock": "0.0.0.0/0", "NatGatewayId": "${nat}"}},
-  {"client": "ec2", "op": "create_route", "args": {"RouteTableId": "${wide_routes}", "DestinationIpv6CidrBlock": "::/0", "EgressOnlyInternetGatewayId": "${eigw}"}, "expect": {"Return": true}}
+  {"client": "ec2", "op": "create_route", "args": {"RouteTableId": "${wide_routes}", "DestinationIpv6CidrBlock": "::/0", "EgressOnlyInternetGatewayId": "${eigw}"}, "expect": {"Return": true}},
+  {"client": "ec2", "op": "create_vpc", "args": {"CidrBlock": "10.90.0.0/16"}, "save": {"peer": "Vpc.VpcId"}},
+  {"op": "create_vpc_peering_connection", "args": {"VpcId": "${wide}", "PeerVpcId": "${peer}", "TagSpecifications": [{"ResourceType": "vpc-peering-connection", "Tags": [{"Key": "team", "Value": "a"}]}]}, "save": {"pcx": "VpcPeeringConnection.VpcPeeringConnectionId"}, "expect": {"VpcPeeringConnection.Status.Code": "pending-acceptance"}},
+  {"client": "ec2", "op": "create_route", "args": {"RouteTableId": "${wide_routes}", "DestinationCidrBlock": "10.90.0.0/16", "VpcPeeringConnectionId": "${pcx}"}, "expect": {"Return": true}},
+  {"op": "accept_vpc_peering_connection", "args": {"VpcPeeringConnectionId": "${pcx}"}, "expect": {"VpcPeeringConnection.Status.Code": "active", "VpcPeeringConnection.AccepterVpcInfo.CidrBlock": "10.90.0.0/16"}},
+  {"op": "reject_vpc_peering_connection", "args": {"VpcPeeringConnectionId": "${pcx}"}, "error": "InvalidStateTransition", "status": 400}
  ],
  "isolation": [
+  {"op": "describe_vpc_peering_connections", "args": {}, "expect": {"VpcPeeringConnections#count": 0}},
   {"op": "describe_nat_gateways", "args": {}, "expect": {"NatGateways#count": 0}},
   {"op": "describe_security_group_rules", "args": {}, "expect": {"SecurityGroupRules#count": 0}},
   {"op": "describe_addresses", "args": {}, "expect": {"Addresses#count": 0}},
@@ -156,8 +162,9 @@
   {"op": "describe_vpc_endpoints", "args": {"VpcEndpointIds": ["vpce-00000000000000000"]}, "error": "InvalidVpcEndpointId.NotFound", "status": 400}
  ],
  "after_restart": [
+  {"op": "describe_vpc_peering_connections", "args": {"Filters": [{"Name": "requester-vpc-info.vpc-id", "Values": ["${wide}"]}]}, "expect": {"VpcPeeringConnections#count": 1, "VpcPeeringConnections[0].Status.Code": "active", "VpcPeeringConnections[0].Tags[0].Value": "a"}},
   {"op": "describe_egress_only_internet_gateways", "args": {"EgressOnlyInternetGatewayIds": ["${eigw}"]}, "expect": {"EgressOnlyInternetGateways[0].Attachments[0].VpcId": "${wide}"}},
-  {"client": "ec2", "op": "describe_route_tables", "args": {"RouteTableIds": ["${wide_routes}"]}, "expect": {"RouteTables[0].Routes#count": 5}},
+  {"client": "ec2", "op": "describe_route_tables", "args": {"RouteTableIds": ["${wide_routes}"]}, "expect": {"RouteTables[0].Routes#count": 6}},
   {"client": "ec2", "op": "describe_network_acls", "args": {"NetworkAclIds": ["${wide_acl}"]}, "expect": {"NetworkAcls[0].Entries#count": 5, "NetworkAcls[0].Entries[0].Ipv6CidrBlock": "2001:db8::/32", "NetworkAcls[0].Entries[0].IcmpTypeCode.Type": 128}},
   {"op": "describe_security_group_rules", "args": {"SecurityGroupRuleIds": ["${open_rule}"]}, "expect": {"SecurityGroupRules[0].CidrIpv4": "10.0.0.0/8", "SecurityGroupRules[0].Description": "ping", "SecurityGroupRules[0].Tags[0].Value": "a"}},
   {"op": "describe_addresses", "args": {"PublicIps": ["${eip_address}"]}, "expect": {"Addresses[0].NetworkInterfaceId": "${eni}", "Addresses[0].PrivateIpAddress": "10.40.1.40", "Addresses[0].Tags[0].Value": "a"}},
@@ -174,6 +181,9 @@
   {"op": "search_transit_gateway_routes", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "Filters": [{"Name": "state", "Values": ["blackhole"]}]}, "expect": {"Routes#count": 1}}
  ],
  "cleanup": [
+  {"op": "delete_vpc_peering_connection", "args": {"VpcPeeringConnectionId": "${pcx}"}, "expect": {"Return": true}},
+  {"op": "describe_vpc_peering_connections", "args": {"VpcPeeringConnectionIds": ["${pcx}"]}, "error": "InvalidVpcPeeringConnectionID.NotFound", "status": 400},
+  {"client": "ec2", "op": "delete_vpc", "args": {"VpcId": "${peer}"}},
   {"op": "delete_nat_gateway", "args": {"NatGatewayId": "${nat}"}, "expect": {"NatGatewayId": "${nat}"}},
   {"op": "describe_nat_gateways", "args": {"NatGatewayIds": ["${nat}"]}, "error": "NatGatewayNotFound", "status": 400},
   {"op": "release_address", "args": {"AllocationId": "${nat_eip}"}},

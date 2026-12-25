@@ -3,6 +3,7 @@ package catalog
 import (
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 )
 
@@ -146,10 +147,12 @@ func DeleteEC2EdgeAssociation(tx *sql.Tx, region string, a EC2EdgeAssociation) e
 }
 
 // What the target of a route is to the VPC of the route table: a route can name
-// a target that serves the VPC, and is active while it does.
+// a target that serves the VPC, and is active while it does. A peering connection
+// serves its VPCs once it is accepted, and can be named before.
 const (
 	EC2TargetMissing = iota
 	EC2TargetElsewhere
+	EC2TargetPending
 	EC2TargetActive
 )
 
@@ -163,11 +166,16 @@ func EC2TargetState(db querier, region, target, vpc string) (int, error) {
 		}
 		return EC2TargetElsewhere, nil
 	}
-	of := func(kind string, vpcOf func(row) string) (int, error) {
-		found, err := findBy(db, ec2Model, region, kind, "", target, "id")
+	read := func(kind string) (found row, exists bool, err error) {
+		found, err = findBy(db, ec2Model, region, kind, "", target, "id")
 		if errors.Is(err, sql.ErrNoRows) {
-			return EC2TargetMissing, nil
-		} else if err != nil {
+			return found, false, nil
+		}
+		return found, err == nil, err
+	}
+	of := func(kind string, vpcOf func(row) string) (int, error) {
+		found, exists, err := read(kind)
+		if err != nil || !exists {
 			return EC2TargetMissing, err
 		}
 		return in(vpcOf(found))
@@ -203,6 +211,21 @@ func EC2TargetState(db querier, region, target, vpc string) (int, error) {
 		return of(natGatewayKind, func(r row) string { return dataText(r.Document["VpcId"]) })
 	case "eigw":
 		return of(egressGatewayKind, egressGatewayVPC)
+	case "pcx":
+		found, exists, err := read(peeringKind)
+		if err != nil || !exists {
+			return EC2TargetMissing, err
+		}
+		pair := peeringVPCs(found)
+		switch code := peeringStatus(found); {
+		case code != peeringPending && code != peeringActive:
+			return EC2TargetMissing, nil
+		case !slices.Contains(pair[:], vpc):
+			return EC2TargetElsewhere, nil
+		case code == peeringPending:
+			return EC2TargetPending, nil
+		}
+		return EC2TargetActive, nil
 	}
 	return of(vpnGatewayKind, vpnGatewayVPC)
 }

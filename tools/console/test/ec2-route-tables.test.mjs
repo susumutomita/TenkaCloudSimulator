@@ -62,6 +62,8 @@ test('keeps routes to a virtual private or transit gateway apart from the intern
     [{cidr:'::/0',gateway:id('eigw','e'),state:'blackhole'},{cidr:'0.0.0.0/0',gateway:id('nat','d'),state:'active'},{cidr:'2600::/16',gateway,state:'active'}]);
   for(const bad of [toNAT({gatewayId:gateway}),toNAT({natGatewayId:vgw}),toNAT(egress),v6({gatewayId:'igw-1'}),v6(egress,{destinationIpv6CidrBlock:'0.0.0.0/0'}),v6({gatewayId:'local'})])
     assert.throws(()=>parse(document([table({routeSet:[bad]})])),/Invalid or incomplete EC2 response/);
+  const toPeer=item({destinationIpv6CidrBlock:'2001:db8:1::/56',vpcPeeringConnectionId:id('pcx','f'),origin:'CreateRoute',state:'blackhole'});
+  assert.deepEqual(parse(document([table({routeSet:[toPeer]})]))[0].gatewayRoutes,[{cidr:'2001:db8:1::/56',gateway:id('pcx','f'),state:'blackhole'}]);
   const endpoint=id('vpce','c'),edge=opts=>item({routeTableAssociationId:assoc,routeTableId:tab,gatewayId:gateway,main:'false',...opts});
   const [firewall]=parse(document([table({routeSet:[toVPN('active',{destinationCidrBlock:'10.0.1.0/24',gatewayId:endpoint})],associationSet:[edge()]})]));
   assert.deepEqual([firewall.gatewayRoutes,firewall.gatewayAssociations,firewall.associations],[[{cidr:'10.0.1.0/24',gateway:endpoint,state:'active'}],[{id:assoc,gateway}],[]]);

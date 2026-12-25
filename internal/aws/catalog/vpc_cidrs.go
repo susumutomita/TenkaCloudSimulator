@@ -122,8 +122,11 @@ func EC2VPCIPv6Blocks(db querier, region, vpc string) ([]netip.Prefix, error) {
 }
 
 // ForgetEC2Settings removes what the catalog keeps of a VPC or subnet that is
-// deleted: its added blocks and its DHCP options.
+// deleted: its added blocks, its DHCP options and its peering connections.
 func ForgetEC2Settings(tx *sql.Tx, region, resource string) error {
+	if err := forgetPeerings(tx, region, resource); err != nil {
+		return err
+	}
 	if _, err := tx.Exec("DELETE FROM aws_ec2_cidr_blocks WHERE region=? AND (vpc=? OR subnet=?)", region, resource, resource); err != nil {
 		return err
 	}
@@ -278,6 +281,17 @@ func (q *request) ec2AddIPv4(tx *sql.Tx, vpc string, blocks []netip.Prefix, text
 	for _, destination := range routes {
 		if destination.Bits() > 0 && block.Bits() <= destination.Bits() && block.Overlaps(destination) {
 			return EC2CIDRBlock{}, ec2Refusal("InvalidVpc.Range", "The CIDR '%s' is the same as or larger than the destination %s of a route of the VPC.", block, destination)
+		}
+	}
+	peers, err := activePeers(tx, q.region, vpc)
+	if err != nil {
+		return EC2CIDRBlock{}, err
+	}
+	for _, id := range peers {
+		if peer, _, err := cwanReadEC2(tx, q.region, id); err != nil {
+			return EC2CIDRBlock{}, err
+		} else if slices.ContainsFunc(peer.Blocks, block.Overlaps) {
+			return EC2CIDRBlock{}, ec2Refusal("InvalidVpc.Range", "The CIDR '%s' overlaps a CIDR block of the peer VPC %s.", block, id)
 		}
 	}
 	neighbors, err := directConnectNeighbors(tx, q.region, vpc)

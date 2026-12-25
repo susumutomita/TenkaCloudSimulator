@@ -370,6 +370,9 @@ func (q *request) ec2NamedRows(member string) ([]row, error) {
 	if err != nil {
 		return nil, err
 	}
+	for _, r := range rows {
+		q.resource().advance(r, q.now())
+	}
 	return ec2Named(rows, names, member, q.resource().Missing)
 }
 

@@ -167,7 +167,8 @@ const vpcAddedBlockLimit=5;
 const whole=(pattern,text)=>pattern.exec(text)?.[0]===text;
 const vpnGatewayId=/^vgw-[0-9a-f]{17}$/,firewallEndpointId=/^vpce-[0-9a-f]{17}$/,internetGatewayId=/^igw-[0-9a-f]{17}$/;
 // The members that name a target of another kind than GatewayId does.
-const routeTargets={transitGatewayId:/^tgw-[0-9a-f]{17}$/,natGatewayId:/^nat-[0-9a-f]{17}$/,egressOnlyInternetGatewayId:/^eigw-[0-9a-f]{17}$/};
+const routeTargets={transitGatewayId:/^tgw-[0-9a-f]{17}$/,natGatewayId:/^nat-[0-9a-f]{17}$/,egressOnlyInternetGatewayId:/^eigw-[0-9a-f]{17}$/,
+  vpcPeeringConnectionId:/^pcx-[0-9a-f]{17}$/};
 function distinct(set,id) {
   if (set.has(id)) invalid();
   set.add(id);

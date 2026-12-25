@@ -48,6 +48,7 @@ type ec2RouteRead struct {
 	TransitGateway    string `xml:"transitGatewayId,omitempty"`
 	NATGateway        string `xml:"natGatewayId,omitempty"`
 	EgressOnlyGateway string `xml:"egressOnlyInternetGatewayId,omitempty"`
+	PeeringConnection string `xml:"vpcPeeringConnectionId,omitempty"`
 	Origin            string `xml:"origin"`
 	State             string `xml:"state"`
 }

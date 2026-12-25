@@ -32,6 +32,7 @@ var ec2RouteTargets = map[string]struct {
 	"VpcEndpointId":               {ec2FirewallEndpointID, "InvalidParameterValue"},
 	"NatGatewayId":                {ec2NATGatewayID, "NatGatewayMalformed"},
 	"EgressOnlyInternetGatewayId": {regexp.MustCompile(`^eigw-[0-9a-f]{17}$`), "InvalidEgressOnlyInternetGatewayId.Malformed"},
+	"VpcPeeringConnectionId":      {regexp.MustCompile(`^pcx-[0-9a-f]{17}$`), "InvalidVpcPeeringConnectionId.Malformed"},
 }
 
 type ec2NativeDefaultRouteQuery struct {

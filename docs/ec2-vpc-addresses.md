@@ -32,6 +32,8 @@ and `InvalidVpc.Range` refuses anything else:
   needs a block of the same range in the VPC. `172.31.0.0/16` is refused, and so is
   a block of `10.0.0.0/16` beside one of `10.0.0.0/15`.
 - Loopback, link-local, multicast and `0.0.0.0/8` addresses are refused.
+- It overlaps no block of a VPC that has an active
+  [peering connection](ec2-vpc-gateways.md#vpc-peering-connections) with this one.
 - It overlaps no VPC that shares the [Direct Connect gateway](aws-direct-connect.md) of
   the VPC, by their virtual private gateways.
 

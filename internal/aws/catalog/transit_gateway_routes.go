@@ -253,7 +253,7 @@ func (q *request) walkEC2Route(tx *sql.Tx, answer *ec2RouteAnswer, vpc, subnet, 
 		kind, _, _ := strings.Cut(route.Target, "-")
 		switch {
 		case route.State != "active":
-			return answer.end("NONE", "The route is %s: its target is not attached to %s.", route.State, vpc)
+			return answer.end("NONE", "The route is %s: its target does not serve %s.", route.State, vpc)
 		case route.Target == "local":
 			if answer.DestinationSubnet, err = ec2SubnetWith(tx, q.region, vpc, destination); err != nil {
 				return err
@@ -290,6 +290,22 @@ func (q *request) walkEC2Route(tx *sql.Tx, answer *ec2RouteAnswer, vpc, subnet, 
 			}
 			zone = stored.AvailabilityZone
 			continue
+		case kind == "pcx":
+			// Only the subnets of the peer VPC: "VPC peering does not support
+			// transitive peering relationships".
+			connection, err := q.ec2Row(tx, peeringKind, route.Target)
+			if err != nil {
+				return err
+			}
+			answer.told = append(answer.told, "DescribeVpcPeeringConnections")
+			peer := peeringOther(peeringVPCs(connection), vpc)
+			if answer.DestinationSubnet, err = ec2SubnetWith(tx, q.region, peer, destination); err != nil {
+				return err
+			}
+			if answer.DestinationSubnet == "" {
+				return answer.end("NONE", "No subnet of the peer VPC %s contains the address, and a peering connection leads nowhere else.", peer)
+			}
+			return answer.end("REACHED", "The address is in %s of the peer VPC %s.", answer.DestinationSubnet, peer)
 		case kind != "tgw":
 			return answer.end("UNKNOWN", "The simulator does not follow a route to %s.", route.Target)
 		}

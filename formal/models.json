@@ -6814,6 +6814,7 @@
         "internal/aws/catalog/vpc_elastic_ips.go",
         "internal/aws/catalog/vpc_nat_gateways.go",
         "internal/aws/catalog/vpc_egress_only_gateways.go",
+        "internal/aws/catalog/vpc_peering.go",
         "internal/aws/ec2_tags_test.go",
         "internal/aws/catalog/transit_gateway.go",
         "internal/aws/catalog/transit_gateway_routes.go",

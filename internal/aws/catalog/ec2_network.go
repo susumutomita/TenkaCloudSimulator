@@ -75,9 +75,12 @@ func (q *request) ec2KindARNs(kind string, ids ...string) []string {
 func (q *request) ec2Row(db querier, kind, id string) (row, error) {
 	r, err := findBy(db, ec2Model, q.region, kind, "", id, "id")
 	if errors.Is(err, sql.ErrNoRows) {
-		err = ec2Refusal(q.b.spec.resource(kind).Missing, "The %s '%s' does not exist.", kind, clip(id))
+		return r, ec2Refusal(q.b.spec.resource(kind).Missing, "The %s '%s' does not exist.", kind, clip(id))
+	} else if err != nil {
+		return r, err
 	}
-	return r, err
+	q.b.spec.resource(kind).advance(r, q.now())
+	return r, nil
 }
 
 // listedChange adds values to a list and removes others. Adding a present value

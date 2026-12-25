@@ -370,7 +370,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [additional IPv4 blocks and IPv6 blocks of VPCs and subnets in the SDK](docs/ec2-vpc-addresses.md),
   [managed prefix lists, DHCP option sets and subnet CIDR reservations as saved settings in the SDK](docs/ec2-vpc-configuration.md),
   [Elastic IP addresses and network interfaces as saved settings, without packets](docs/ec2-vpc-interfaces.md),
-  [NAT gateways and egress-only internet gateways as saved settings](docs/ec2-vpc-gateways.md),
+  [NAT gateways, egress-only internet gateways and VPC peering connections as saved settings](docs/ec2-vpc-gateways.md),
   [read-only Resource map for a selected VPC](docs/ec2-vpc-console.md#read-only-resource-map),
   [local internet gateway allocation, VPC attachment and tags in SDK and Console](docs/ec2-internet-gateways.md),
   [route tables: CloudFormation readback, native tables and explicit subnet associations](docs/ec2-read-discovery.md#route-table-readback),

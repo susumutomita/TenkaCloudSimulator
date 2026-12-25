@@ -69,12 +69,14 @@ simulator's bounded refusal rules, not full AWS compatibility.
 | `GatewayId` | The internet gateway of the VPC | IPv4, IPv6 |
 | `NatGatewayId` | A [NAT gateway](ec2-vpc-gateways.md#nat-gateways) of the VPC | IPv4, also exactly the block of [one of its subnets][local-ranges], and the IPv6 block [`64:ff9b::/96`][nat64] |
 | `EgressOnlyInternetGatewayId` | The [egress-only internet gateway](ec2-vpc-gateways.md#egress-only-internet-gateways) of the VPC | IPv6 |
+| `VpcPeeringConnectionId` | A pending or active [VPC peering connection](ec2-vpc-gateways.md#vpc-peering-connections) of the VPC | IPv4, IPv6 |
 
 `DestinationIpv6CidrBlock` names an IPv6 destination. It cannot lie inside the IPv6 block of
 the VPC or inside `fd00:ec2::/32`, and it may contain them. IPv6 routes to other targets answer
 `UnsupportedOperation`.
 
-A target that does not exist, or that belongs to another VPC, is refused. The target can be
+A target that does not exist, or that belongs to another VPC, is refused. A destination over a
+peering connection is not compared with the blocks of the peer VPC. The target can be
 deleted, and an internet gateway detached, while an IPv6 route or a route of this table names
 it: `DescribeRouteTables` then returns the route with the state `blackhole`. Only an IPv4 route
 to an internet gateway prevents the detachment. The VPC console shows these routes and removes

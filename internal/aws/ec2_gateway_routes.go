@@ -43,6 +43,7 @@ var ec2MissingTargets = map[string][2]string{
 	"vpce": {"InvalidVpcEndpointId.NotFound", "Among the endpoints that DescribeFirewall of AWS Network Firewall returns, the firewall endpoint"},
 	"nat":  {"InvalidNatGatewayID.NotFound", "The NAT gateway"},
 	"eigw": {"InvalidEgressOnlyInternetGatewayId.NotFound", "The egress-only internet gateway"},
+	"pcx":  {"InvalidVpcPeeringConnectionID.NotFound", "A pending or active VPC peering connection"},
 }
 
 type ec2PropagatingVGW struct {
@@ -142,7 +143,7 @@ func ec2RouteFamily(target string, destination netip.Prefix) error {
 	switch {
 	case destination.Addr().Is4() && target == "eigw":
 		return ec2Invalid("InvalidParameterValue", "An egress-only internet gateway takes only IPv6 routes.")
-	case destination.Addr().Is4() || target == "igw" || target == "eigw":
+	case destination.Addr().Is4() || target == "igw" || target == "eigw" || target == "pcx":
 		return nil
 	case target == "nat" && destination == ec2NAT64Prefix:
 		return nil
@@ -183,6 +184,8 @@ func addGatewayRoutes(tx *sql.Tx, region string, byTable map[string][]ec2RouteRe
 			read.NATGateway = route.Gateway
 		case "eigw":
 			read.EgressOnlyGateway = route.Gateway
+		case "pcx":
+			read.PeeringConnection = route.Gateway
 		default:
 			read.Gateway = route.Gateway
 		}
@@ -248,7 +251,7 @@ func LocalEC2RouteTables(ctx context.Context, tx *sql.Tx, region, vpc string) ([
 			if err != nil {
 				return nil, err
 			}
-			table.Routes = append(table.Routes, catalog.EC2Route{Destination: destination, Target: cmp.Or(route.TransitGateway, route.NATGateway, route.Gateway), State: route.State})
+			table.Routes = append(table.Routes, catalog.EC2Route{Destination: destination, Target: cmp.Or(route.TransitGateway, route.NATGateway, route.PeeringConnection, route.Gateway), State: route.State})
 		}
 		tables = append(tables, table)
 	}
