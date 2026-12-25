@@ -59,7 +59,7 @@ Every operation of the official list is served: GET Service; HEAD Bucket; GET Bu
 * **Listings.** `NextVersionIdMarker` and `NextUploadIdMarker` are the ID with a place in the order (simulator's choice), so a client may delete what a page shows before it asks for the next one. The bare ID of a version or upload that still exists is a marker, too.
 * **Ranges.** One range per request; several are answered with the whole object. `If-Range` takes an ETag or a date; if it does not match, the answer is the whole object.
 * **Multipart.** Every part but the last has at least 5 MiB.
-* **Keys.** 1 to 1024 bytes of UTF-8, taken as they are written, also with empty, `.` or `..` path segments. A key in Multi-Object Delete or in a copy source follows the same rule.
+* **Keys.** 1 to 1024 bytes of UTF-8, taken as they are written, also with empty, `.` or `..` path segments. A key with a control character other than a tab or a line break is refused, because the XML of a listing cannot return it. A key in Multi-Object Delete or in a copy source follows the same rule.
 
 ## Who may do what
 

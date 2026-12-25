@@ -5,6 +5,7 @@ package objectkey
 import (
 	"database/sql/driver"
 	"fmt"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -15,11 +16,16 @@ const MaxBytes = 1024
 type Key struct{ text string }
 
 // Parse takes the key as it is written; no segment of it is a path to clean.
+// A listing is XML 1.0, so a key that XML cannot carry is not let in.
 func Parse(text string) (Key, bool) {
-	if text == "" || len(text) > MaxBytes || !utf8.ValidString(text) {
+	if text == "" || len(text) > MaxBytes || !utf8.ValidString(text) || strings.ContainsFunc(text, unlisted) {
 		return Key{}, false
 	}
 	return Key{text}, true
+}
+
+func unlisted(r rune) bool {
+	return r < ' ' && r != '\t' && r != '\n' && r != '\r' || r == 0xFFFE || r == 0xFFFF
 }
 
 func (k Key) String() string { return k.text }

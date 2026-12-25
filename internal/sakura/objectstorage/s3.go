@@ -292,7 +292,7 @@ func (h *Handler) serveData(w http.ResponseWriter, r *http.Request, s site, rest
 func readKeyName(text string, err error) (objectkey.Key, error) {
 	key, ok := objectkey.Parse(text)
 	if err != nil || !ok {
-		return key, fail("InvalidArgument", "A key must be UTF-8 of 1 to 1024 bytes.")
+		return key, fail("InvalidArgument", "A key must be UTF-8 of 1 to 1024 bytes, without characters that the XML of a listing cannot carry.")
 	}
 	return key, nil
 }

@@ -215,8 +215,9 @@ func (q *request) page(limit string) (page, error) {
 
 // cut returns the items of one page in their order. Names that share the prefix
 // up to the delimiter become one entry, and after is the last name of the
-// previous page: a key, or such an entry, which is not repeated. seen reports an
-// item of the name after that the previous page had already.
+// previous page or the marker of the caller: a key, or such an entry. An entry
+// that after lies in is not repeated. seen reports an item of the name after
+// that the previous page had already.
 func cut[T any](p *page, items []T, name func(T) string, after string, seen func(T) bool) (kept []T, last T) {
 	group := ""
 	for _, item := range items {
@@ -230,7 +231,7 @@ func cut[T any](p *page, items []T, name func(T) string, after string, seen func
 				common = n[:len(p.prefix)+i+len(p.delimiter)]
 			}
 		}
-		if common != "" && (common == group || common == after) {
+		if common != "" && (common == group || strings.HasPrefix(after, common)) {
 			continue
 		}
 		if len(kept)+len(p.prefixes) >= p.limit {

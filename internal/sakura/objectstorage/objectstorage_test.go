@@ -240,9 +240,11 @@ func TestVersionsHideDeleteAndPage(t *testing.T) {
 	}
 	_, token, _ := strings.Cut(page, "<NextContinuationToken>")
 	token, _, _ = strings.Cut(token, "<")
-	page = h.data(root, "GET", "first?continuation-token="+escape(token)+"&delimiter=%2F&list-type=2", "", 200).Body.String()
-	if strings.Contains(page, "<Prefix>a/</Prefix>") || !strings.Contains(page, "<Key>b</Key>") || !strings.Contains(page, "<IsTruncated>false") {
-		t.Fatal(page)
+	for _, rest := range []string{"continuation-token=" + escape(token) + "&delimiter=%2F&list-type=2", "delimiter=%2F&list-type=2&start-after=a%2F1", "delimiter=%2F&marker=a%2F1"} {
+		page = h.data(root, "GET", "first?"+rest, "", 200).Body.String()
+		if strings.Contains(page, "<Prefix>a/</Prefix>") || !strings.Contains(page, "<Key>b</Key>") || !strings.Contains(page, "<IsTruncated>false") {
+			t.Fatal(rest, page)
+		}
 	}
 }
 
@@ -333,6 +335,7 @@ func TestOnlyDocumentedNamesReachTheStore(t *testing.T) {
 	long := strings.Repeat("k", objectkey.MaxBytes+1)
 	h.data(root, "PUT", "first/"+long, "", 400)
 	h.data(root, "PUT", "first/%FF", "", 400)
+	h.data(root, "PUT", "first/a%01b", "", 400)
 	h.data(root, "PUT", "first/b", "", 400, "x-amz-copy-source: first/"+long)
 	for _, item := range []string{"<Key>" + long + "</Key>", "<Key></Key>", "<Key>a</Key><VersionId></VersionId>", "<Key>a</Key><VersionId>*</VersionId>"} {
 		h.data(root, "POST", "first?delete", "<Delete><Object><Key>a</Key></Object><Object>"+item+"</Object></Delete>", 400)
