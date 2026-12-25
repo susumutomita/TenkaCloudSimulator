@@ -100,7 +100,7 @@ Differences from AWS: `kubernetesGroups` grant nothing, because there are no RBA
 
 ### Clients
 
-The endpoint is plain HTTP and DescribeCluster returns no `certificateAuthority`. The official Python client works with `Configuration.host` set to the endpoint and the token as its bearer token, and so does `curl -H "Authorization: Bearer $TOKEN"`. `aws eks update-kubeconfig` needs `certificateAuthority`, and kubectl does not send a bearer token over plain HTTP, so kubectl works only behind a TLS proxy of your own. Behind one, kubectl 1.36 gets, describes and runs Pods and shows their logs. `kubectl create -f` needs `--validate=false`, because there is no OpenAPI document. `kubectl create namespace` sends protobuf, which answers 415, and `--watch` answers 405.
+The endpoint is plain HTTP, unless the simulator is started with `--aws-sdk-dir`: then its listener uses TLS, the endpoint is an `https://` URL, and `ca.pem` in that directory is the CA. DescribeCluster never returns `certificateAuthority`. The official Python client works with `Configuration.host` set to the endpoint and the token as its bearer token, and so does `curl -H "Authorization: Bearer $TOKEN"`. kubectl does not send a bearer token over plain HTTP. Over TLS, kubectl 1.36 with `--server`, `--certificate-authority` and `--token` gets, describes and runs Pods and shows their logs. `aws eks update-kubeconfig` needs `certificateAuthority`, so it does not work. `kubectl create -f` needs `--validate=false`, because there is no OpenAPI document. `kubectl create namespace` sends protobuf, which answers 415, and `--watch` answers 405.
 
 ## Pods
 
@@ -117,7 +117,7 @@ A Pod that matches an `ACTIVE` Fargate profile when it is created gets the label
 | `imagePullPolicy` | `Always` and `IfNotPresent` |
 | `restartPolicy` | `Never`. It has to be given, because Kubernetes uses `Always` otherwise |
 
-Any other member, such as `volumes`, `initContainers`, probes, `ports`, `serviceAccountName` or `valueFrom`, answers 422 and names the field. A member with the default value that Kubernetes documents is accepted when it changes nothing.
+Any other member, such as `volumes`, `initContainers`, probes, `ports`, `serviceAccountName` or `valueFrom`, answers 422 and names the field. Six such members are accepted when they have the default value of Kubernetes: `dnsPolicy`, `schedulerName`, `terminationGracePeriodSeconds`, `enableServiceLinks`, `terminationMessagePath` and `terminationMessagePolicy`. An empty, false or null value is accepted too, because it changes nothing.
 
 - `status` holds the real result. A program that ends with 0 makes the Pod `Succeeded` with the reason `Completed`; any other exit code makes it `Failed` with `Error`. A program that the simulator stops has the exit code 137 and a message that names the limit.
 - A run has 30 seconds, 128 MiB of memory and 64 KiB of log. One Pod runs at a time and takes turns with the other background programs. It has no network, no service account token and no AWS credentials.

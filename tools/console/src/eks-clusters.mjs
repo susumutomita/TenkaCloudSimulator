@@ -98,7 +98,7 @@ export function clusterFacts(cluster) {
     name: cluster.name, arn: cluster.arn, status: cluster.status, version: cluster.version,
     mode: access.authenticationMode ?? '', roleArn: cluster.roleArn ?? '',
     endpoint: [vpc.endpointPublicAccess ? 'public' : '', vpc.endpointPrivateAccess ? 'private' : ''].filter(Boolean).join(', '),
-    subnets: vpc.subnetIds ?? [], createdAt: typeof cluster.createdAt === 'number' ? new Date(cluster.createdAt * 1000).toISOString() : '',
+    apiServer: cluster.endpoint ?? '', subnets: vpc.subnetIds ?? [], createdAt: typeof cluster.createdAt === 'number' ? new Date(cluster.createdAt * 1000).toISOString() : '',
   };
 }
 
