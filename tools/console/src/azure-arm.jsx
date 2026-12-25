@@ -22,6 +22,7 @@ const JA_TITLES = {
   'Microsoft.ManagedIdentity/userAssignedIdentities': 'ユーザー割り当てマネージド ID', 'Microsoft.OperationalInsights/workspaces': 'Log Analytics ワークスペース',
   'Microsoft.AppConfiguration/configurationStores': 'App Configuration ストア', 'Microsoft.ContainerRegistry/registries': 'コンテナー レジストリ',
   'Microsoft.EventHub/namespaces': 'Event Hubs 名前空間', 'Microsoft.EventHub/namespaces/eventhubs': 'イベント ハブ',
+  'Microsoft.EventHub/namespaces/eventhubs/consumergroups': 'コンシューマー グループ',
   'Microsoft.ServiceBus/namespaces': 'Service Bus 名前空間', [SERVICE_BUS_QUEUE]: 'キュー',
   [COSMOS_ACCOUNT_TYPE]: 'Azure Cosmos DB アカウント', 'Microsoft.Web/serverfarms': 'App Service プラン',
 };

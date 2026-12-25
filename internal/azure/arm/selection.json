@@ -49,6 +49,10 @@
         "specification/eventhub/resource-manager/Microsoft.EventHub/Eventhub/stable/2026-01-01/openapi.json"
       ],
       "operations": [
+        "ConsumerGroups_CreateOrUpdate",
+        "ConsumerGroups_Delete",
+        "ConsumerGroups_Get",
+        "ConsumerGroups_ListByEventHub",
         "EventHubs_CreateOrUpdate",
         "EventHubs_Delete",
         "EventHubs_Get",

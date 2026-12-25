@@ -247,7 +247,7 @@ func (q *request) put() (int, any, error) {
 func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing row) (int, any, error) {
 	t := q.rt()
 	parentKey := q.parentKey()
-	var parent map[string]any
+	var parent, above map[string]any
 	if !t.group {
 		group, err := find(tx, q.groupKey())
 		if errors.Is(err, sql.ErrNoRows) {
@@ -266,6 +266,13 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 				return 0, nil, err
 			}
 			parent = p.Document
+			if t.parent.parent != nil {
+				a, err := find(tx, p.Parent)
+				if err != nil {
+					return 0, nil, err
+				}
+				above = a.Document
+			}
 		}
 	}
 	if previous == nil {
@@ -290,7 +297,7 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 			change.Locations = append(change.Locations, l)
 		}
 		if t.parent != nil {
-			change.Parent = parent
+			change.Parent, change.Above = parent, above
 		}
 		siblings, err := rows(tx, "parent=? AND type=? AND key<>? ORDER BY seq", parentKey, t.key, q.key())
 		if err != nil {
@@ -338,6 +345,13 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 	}
 	for _, target := range targets {
 		if _, err := tx.Exec("INSERT OR IGNORE INTO azure_arm_references VALUES(?,?,?,?)", q.key(), target.key, target.path, target.inUse); err != nil {
+			return 0, nil, err
+		}
+	}
+	if first := t.spec.First; first != nil && previous == nil {
+		child := q.e.types[strings.ToLower(t.provider.spec.Namespace+"/"+first.Type)]
+		inner := &request{e: q.e, b: child.kinds[Put][0], r: q.r, subject: q.subject, group: q.group, now: q.now, names: append(append([]string{}, q.names...), first.Name)}
+		if _, _, err := inner.write(tx, first.Body(), nil, row{}); err != nil {
 			return 0, nil, err
 		}
 	}
@@ -773,6 +787,9 @@ func (q *request) remove() (int, any, error) {
 		return 0, nil, q.notFound()
 	} else if err != nil {
 		return 0, nil, err
+	}
+	if kept := q.rt().spec.Kept; kept != "" && strings.EqualFold(kept, q.names[len(q.names)-1]) {
+		return 0, nil, fail(400, "BadRequest", "'%s' always exists and cannot be deleted.", kept)
 	}
 	key := q.key()
 	below := escapeLike(key) + "/%"

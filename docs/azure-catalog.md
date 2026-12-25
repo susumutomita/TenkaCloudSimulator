@@ -17,9 +17,10 @@ other official operation of the same api-version returns HTTP 501
 `NotImplemented`. Request members outside the official definition are refused
 with `InvalidRequestContent`. The catalog itself has no workload, data plane,
 network, secret, Entra ID token or real Azure call. The
-[key-values of App Configuration stores](azure-app-configuration.md) and the
-[secrets and keys of key vaults](azure-key-vault.md) are separate APIs over the
-resources of this catalog. Issue #316 indexes the
+[key-values of App Configuration stores](azure-app-configuration.md), the
+[secrets and keys of key vaults](azure-key-vault.md) and the
+[images of container registries](azure-container-registry.md) are separate APIs
+over the resources of this catalog. Issue #316 indexes the
 product plans; this catalog is the P0 engine and its first products, not
 the completion of #316.
 
@@ -33,7 +34,7 @@ the completion of #316.
 | Managed identities | `Microsoft.ManagedIdentity` 2024-11-30 | `UserAssignedIdentities_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,ListBySubscription}` | Generated `principalId` and `clientId`; no Entra service principal, token or credential. Other catalog resources may assign them through `identity.userAssignedIdentities`; deleting an assigned identity is allowed, as in Azure |
 | Log Analytics | `Microsoft.OperationalInsights` 2025-07-01 | `Workspaces_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}` | No ingestion, query, table, agent or shared key. Retention 30–730 days. Deletion is immediate (`force` changes nothing) |
 | App Configuration | `Microsoft.AppConfiguration` 2024-06-01 | `ConfigurationStores_{Create,Get,Update,Delete,ListByResourceGroup,List}` | Key-values have [their own API](azure-app-configuration.md). No endpoint, access key or connection string is returned. `Recover` and customer-managed keys are refused |
-| Container Registry | `Microsoft.ContainerRegistry` 2025-11-01 | `Registries_{Create,Get,Update,Delete,ListByResourceGroup,List}` | No image, repository, login server, token or admin credential, even with `adminUserEnabled`. Classic SKU and non-Premium network rules are refused |
+| Container Registry | `Microsoft.ContainerRegistry` 2025-11-01 | `Registries_{Create,Get,Update,Delete,ListByResourceGroup,List}` | Images have [their own API](azure-container-registry.md). No login server, token or admin credential is returned, even with `adminUserEnabled`. Classic SKU and non-Premium network rules are refused |
 | Event Hubs | `Microsoft.EventHub` 2026-01-01 | `Namespaces_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}`, `EventHubs_{CreateOrUpdate,Get,Delete,ListByNamespace}` | No endpoint, event, consumer group, authorization rule, SAS key or connection string. Generated partition IDs; 1–32 partitions that cannot decrease. Capture, geo-replication and customer-managed keys are refused |
 | Service Bus | `Microsoft.ServiceBus` 2026-01-01 | `Namespaces_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}`, `Queues_{CreateOrUpdate,Get,Delete,ListByNamespace}` | No endpoint, message, session, topic, authorization rule, SAS key or connection string; message counts stay 0. Forwarding must name another queue in the namespace; partitioning cannot change |
 | Azure Cosmos DB | `Microsoft.DocumentDB` 2026-03-15 | `DatabaseAccounts_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}` | No database engine, endpoint, database, container, key or connection string. Distinct simulator regions with failover priorities 0..n-1. `Restore`, restore parameters and customer-managed keys are refused |

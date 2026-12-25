@@ -42,6 +42,7 @@ typing-extensions==4.16.0
 # with resolved dependencies; azure-core, isodate and typing-extensions above.
 # Development tools only; none of these packages are simulator runtime dependencies.
 azure-appconfiguration==1.10.1
+azure-containerregistry==1.2.0
 azure-data-tables==12.7.0
 azure-keyvault-keys==4.12.0
 azure-keyvault-secrets==4.12.0

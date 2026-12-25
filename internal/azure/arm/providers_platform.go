@@ -85,7 +85,7 @@ var containerRegistry = &Provider{
 	}},
 	Bindings: standard("registries", "Registries_Create", "Registries_Get", "Registries_Update", "Registries_Delete", "Registries_ListByResourceGroup", "Registries_List", nil),
 	Bounds: []string{
-		"Registry metadata only: no image, repository, login server, token or admin credential exists, even when adminUserEnabled is true.",
+		"These operations manage the registry. Its repositories and images are at /_simulator/providers/azure-acr/{registry}; no login server, token or admin credential is returned, even when adminUserEnabled is true.",
 		"Credential listing, imports, replications, webhooks, tasks and every other operation are not implemented (HTTP 501).",
 	},
 }
@@ -123,38 +123,90 @@ var eventHub = &Provider{
 		Name: "namespaces/eventhubs", Title: "Event hubs", Limit: 40,
 		NamePattern: name(`^[A-Za-z0-9]([A-Za-z0-9._-]{0,254}[A-Za-z0-9])?$`),
 		Generate:    map[string]any{"properties.createdAt": "$created", "properties.updatedAt": "$now", "properties.status": "Active"},
-		Unsupported: map[string]string{"properties.captureDescription": "capture to storage is not simulated."},
-		Check: func(c *Change) error {
-			count, ok := number(c.Document, "properties.partitionCount")
-			if !ok {
-				count = 4
-				assign(c.Document, "properties.partitionCount", count)
-			}
-			if count < 1 || count > 32 {
-				return refuse("partitionCount must be between 1 and 32.")
-			}
-			if prior, ok := number(c.Previous, "properties.partitionCount"); ok && count < prior {
-				return refuse("The partition count cannot be decreased.")
-			}
-			ids := make([]any, count)
-			for i := range ids {
-				ids[i] = strconv.Itoa(i)
-			}
-			assign(c.Document, "properties.partitionIds", ids)
-			return rangeCheck(c, "properties.messageRetentionInDays", 1, 7)
+		Unsupported: map[string]string{
+			"properties.captureDescription":                                 "capture to storage is not simulated.",
+			"properties.messageTimestampDescription":                        "every event gets the time of its arrival.",
+			"properties.retentionDescription.tombstoneRetentionTimeInHours": "log compaction is not simulated.",
+			"properties.retentionDescription.minCompactionLagTimeInMinutes": "log compaction is not simulated.",
 		},
-		Form: []string{"properties.partitionCount", "properties.messageRetentionInDays"}, Defaults: map[string]any{"properties.partitionCount": int64(2), "properties.messageRetentionInDays": int64(1)},
+		Check: hubCheck,
+		First: &FirstChild{Type: "namespaces/eventhubs/consumergroups", Name: "$Default", Body: func() map[string]any { return map[string]any{} }},
+		Form:  []string{"properties.partitionCount", "properties.messageRetentionInDays"}, Defaults: map[string]any{"properties.partitionCount": int64(2), "properties.messageRetentionInDays": int64(1)},
+	}, {
+		Name: "namespaces/eventhubs/consumergroups", Title: "Consumer groups", Limit: 100, Kept: "$Default",
+		NamePattern: name(`^(\$Default|[A-Za-z0-9]([A-Za-z0-9._-]{0,48}[A-Za-z0-9])?)$`),
+		Generate:    map[string]any{"properties.createdAt": "$created", "properties.updatedAt": "$now"},
+		Check: func(c *Change) error {
+			tier := text(c.Above, "sku.name")
+			if limit := map[string]int{"basic": 1, "standard": 20}[strings.ToLower(tier)]; limit > 0 && c.Previous == nil && len(c.Siblings) >= limit {
+				return refuse("An event hub of the %s tier has at most %d consumer groups, with $Default.", tier, limit)
+			}
+			return nil
+		},
+		Form: []string{"properties.userMetadata"},
 	}},
 	Bindings: append(standard("namespaces", "Namespaces_CreateOrUpdate", "Namespaces_Get", "Namespaces_Update", "Namespaces_Delete", "Namespaces_ListByResourceGroup", "Namespaces_List", nil),
 		Binding{Operation: "EventHubs_CreateOrUpdate", Kind: Put, Type: "namespaces/eventhubs"},
 		Binding{Operation: "EventHubs_Get", Kind: Get, Type: "namespaces/eventhubs"},
 		Binding{Operation: "EventHubs_Delete", Kind: Delete, Type: "namespaces/eventhubs"},
-		Binding{Operation: "EventHubs_ListByNamespace", Kind: List, Type: "namespaces/eventhubs", Query: []string{"$skip", "$top"}}),
+		Binding{Operation: "EventHubs_ListByNamespace", Kind: List, Type: "namespaces/eventhubs", Query: []string{"$skip", "$top"}},
+		Binding{Operation: "ConsumerGroups_CreateOrUpdate", Kind: Put, Type: "namespaces/eventhubs/consumergroups"},
+		Binding{Operation: "ConsumerGroups_Get", Kind: Get, Type: "namespaces/eventhubs/consumergroups"},
+		Binding{Operation: "ConsumerGroups_Delete", Kind: Delete, Type: "namespaces/eventhubs/consumergroups"},
+		Binding{Operation: "ConsumerGroups_ListByEventHub", Kind: List, Type: "namespaces/eventhubs/consumergroups", Query: []string{"$skip", "$top"}}),
 	Bounds: []string{
-		"Namespace and event hub metadata only: no endpoint, AMQP or Kafka listener, event, consumer group, authorization rule, SAS key or connection string exists.",
-		"Event hubs get generated partition IDs; the partition count is 1-32 and cannot decrease. Capture, geo-replication and customer-managed keys are refused.",
-		"Deleting a namespace deletes its event hubs; every other operation is not implemented (HTTP 501).",
+		"These operations manage namespaces, event hubs and consumer groups. Events are sent and received at /_simulator/providers/azure-eventhubs/{namespace}; no authorization rule, SAS key or connection string is returned.",
+		"An event hub has 1-32 partitions. Their number cannot decrease, and can increase only in the Premium tier. The retention is at most 1 day in the Basic tier, 7 in Standard and 90 in Premium. Capture, log compaction, geo-replication and customer-managed keys are refused.",
+		"Every event hub has the consumer group $Default, which cannot be deleted. It has 1 consumer group in the Basic tier, 20 in Standard and 100 in Premium.",
+		"Deleting a namespace or an event hub deletes everything below it, with the events; every other operation is not implemented (HTTP 501).",
 	},
+}
+
+// hubCheck fills in the partitions of an event hub and checks the limits of
+// its tier.
+func hubCheck(c *Change) error {
+	tier := text(c.Parent, "sku.name")
+	premium := strings.EqualFold(tier, "Premium")
+	prior, exists := number(c.Previous, "properties.partitionCount")
+	count, ok := number(c.Document, "properties.partitionCount")
+	if !ok {
+		// A request that leaves it out must not change it.
+		if count = prior; !exists {
+			count = 4
+		}
+		assign(c.Document, "properties.partitionCount", count)
+	}
+	switch {
+	case count < 1 || count > 32:
+		return refuse("partitionCount must be between 1 and 32.")
+	case exists && count < prior:
+		return refuse("The partition count cannot be decreased.")
+	case exists && count != prior && !premium:
+		return refuse("The partition count can be increased only in the Premium tier.")
+	}
+	ids := make([]any, count)
+	for i := range ids {
+		ids[i] = strconv.Itoa(i)
+	}
+	assign(c.Document, "properties.partitionIds", ids)
+	days := int64(7)
+	if premium {
+		days = 90
+	} else if strings.EqualFold(tier, "Basic") {
+		days = 1
+	}
+	if policy := text(c.Document, "properties.retentionDescription.cleanupPolicy"); policy != "" && !strings.EqualFold(policy, "Delete") {
+		return refuse("cleanupPolicy must be Delete: log compaction is not simulated.")
+	}
+	whole, both := number(c.Document, "properties.messageRetentionInDays")
+	hours, precise := number(c.Document, "properties.retentionDescription.retentionTimeInHours")
+	if both && precise && hours != whole*24 {
+		return refuse("messageRetentionInDays and retentionTimeInHours must be the same time.")
+	}
+	if err := rangeCheck(c, "properties.retentionDescription.retentionTimeInHours", 1, 24*days); err != nil {
+		return err
+	}
+	return rangeCheck(c, "properties.messageRetentionInDays", 1, days)
 }
 
 var serviceBus = &Provider{

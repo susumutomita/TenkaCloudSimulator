@@ -47,6 +47,8 @@ type Change struct {
 	Tenant    string
 	Name      string
 	Locations []string
+	// Above is the parent of the parent, nil when that is a resource group.
+	Above map[string]any
 }
 
 // ResourceType is one reviewed ARM resource type.
@@ -64,6 +66,8 @@ type ResourceType struct {
 	GlobalName bool
 	// Limit bounds live resources of this type per parent.
 	Limit int
+	// Kept is the name of a resource that Azure creates and never deletes.
+	Kept string
 	// Generate assigns server fields at dotted paths: "$uuid" (kept across
 	// updates), "$tenant", "$now" (each write), "$created" (kept) or literals.
 	Generate map[string]any
@@ -80,6 +84,15 @@ type ResourceType struct {
 	Form []string
 	// Defaults prefills console form fields ("$tenant" or literals).
 	Defaults map[string]any
+	// First is the child that Azure creates together with the resource.
+	First *FirstChild
+}
+
+// FirstChild is a child resource with its request body.
+type FirstChild struct {
+	Type string // the type path below the namespace
+	Name string
+	Body func() map[string]any
 }
 
 // Provider is a reviewed bounded specification of one resource provider

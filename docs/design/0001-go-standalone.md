@@ -525,6 +525,8 @@ Azure Table Storage は、Blob・Queue と同じ固定のストレージアカ�
 
 Azure Key Vault は、ARM のカタログにある vault の秘密と鍵を、版ごとの行に保存する。秘密の値と秘密鍵は、Secrets Manager・KMS と同じように、チームの SQLite のファイルに暗号化せずに置く。シミュレーターはこのファイルを `0600` で作る。値は一覧、エラー文、ログに出さない。鍵の生成と計算は、SQLite の接続を返してから行う。削除した秘密と鍵は保持期間のあいだ残るが、vault を消すと、消去保護があっても中身はすぐに消える。`publicNetworkAccess` が `Disabled` か、既定のネットワーク規則が `Deny` の vault は 403 で断る。アクセスポリシーと RBAC は評価しない。[操作と制限](../azure-key-vault.md)。
 
+Azure Container Registry は、ARM のカタログにあるレジストリの中に、イメージなどの OCI の成果物を保存する。blob は 1 MiB ごとの行に分け、レジストリの中で同じ内容は1度だけ置く。アップロードは要求を読んだ分ずつ保存し、途中の SHA-256 の状態も一緒に残すので、再起動のあとも続けられる。ネットワークの読み書きのあいだは SQLite の接続を持たない。マニフェストを消すと、そのタグ、それを `subject` に持つマニフェスト、ほかで使わない blob も一緒に消える。レジストリはパスの下にあり、サインインの手順を持たないので、`docker` コマンドからは使えない。[操作と制限](../azure-container-registry.md)。
+
 CLI token authorityはoperatorと15分participantを区別し、participant identity header上書きを拒否する。主催ホストはチームごとに別プロセス/DB/tokenを管理し、ログイン済み利用者とチームを認可する。単一プロセス内のidentity選択でチーム分離しない。library compositionのserver.Newは認証を自動追加しない。
 
 SQLiteは既存のncruces SQLite/Wasm engineをGo process内で実行する。外部SQLite実行ファイルやWasm runtimeサービスは不要。有限quotaと接続数制限を維持し、実AWSの整合性/リージョン/アカウント/クォータ全体を再現しない。

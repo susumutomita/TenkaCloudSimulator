@@ -211,3 +211,11 @@ func (e *Engine) Named(tx *sql.Tx, resourceType, name string) (string, map[strin
 	}
 	return found[0].Key, found[0].Document, nil
 }
+
+// Keyed returns the document of the resource with the key, which is its ID in
+// lower case. A data plane reads the children of its resource with it. It is
+// sql.ErrNoRows when there is none.
+func Keyed(tx *sql.Tx, key string) (map[string]any, error) {
+	r, err := find(tx, key)
+	return r.Document, err
+}

@@ -7,7 +7,7 @@ percentage.
 
 - Assessed on 2026-12-25 at
   [`567aa99a`](https://github.com/susumutomita/TenkaCloudSimulator/commit/567aa99a25465b95417c999e094d988c730a5803).
-  Rows 71, 86 and 185 were assessed again when their data planes were added.
+  Rows 71, 74, 86 and 185 were assessed again when their data planes were added.
 - Product names and links follow the list in #316, taken on 2026-11-04 from the
   [official Azure products page](https://azure.microsoft.com/en-us/products/).
 - API links point to commit `8254fa29b6360b48084554122a7c49f6c4237d84` of
@@ -40,8 +40,8 @@ would involve. It is not a plan.
 
 | Status | Products |
 | --- | ---: |
-| Implemented in part | 7 |
-| Configuration records only | 7 |
+| Implemented in part | 8 |
+| Configuration records only | 6 |
 | Not started | 143 |
 | No separate API | 12 |
 | Part of another product | 20 |
@@ -131,7 +131,7 @@ are not a product of #316 and are not counted.
 | 71 | [App Configuration](https://azure.microsoft.com/en-us/products/app-configuration) | Implemented in part | Stores with key-values, labels, locks, revisions and snapshots. No signatures, replicas or events. [Operations and limits](azure-app-configuration.md) | [AppConfiguration](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/appconfiguration) 2026-04-01 (data plane) |
 | 72 | [Azure Kubernetes Fleet Manager](https://azure.microsoft.com/en-us/products/kubernetes-fleet-manager) | Not started | Fleet records | [Microsoft.ContainerService/fleet](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/containerservice) 2026-06-01 (ARM) |
 | 73 | [Azure Red Hat OpenShift](https://azure.microsoft.com/en-us/products/openshift) | Not started | Cluster records | [Microsoft.RedHatOpenShift/OpenShiftClusters](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/redhatopenshift) 2025-07-25 (ARM) |
-| 74 | [Azure Container Registry](https://azure.microsoft.com/en-us/products/container-registry) | Configuration records only | Registries (Microsoft.ContainerRegistry 2025-11-01). No image is pushed or pulled. [Operations and limits](azure-catalog.md) | [Registry](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/containerregistry) 2021-07-01 (data plane) |
+| 74 | [Azure Container Registry](https://azure.microsoft.com/en-us/products/container-registry) | Implemented in part | Registries with images and other OCI artifacts: push, pull, tags, referrers, locks and deletion. No sign-in, so not for the docker command; no task, import, replication or scan. [Operations and limits](azure-container-registry.md) | [Registry](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/containerregistry) 2021-07-01 (data plane) |
 | 75 | [Azure Container Storage](https://azure.microsoft.com/en-us/products/container-storage) | Part of another product | A Kubernetes extension installed in AKS. [Overview](https://learn.microsoft.com/en-us/azure/storage/container-storage/container-storage-introduction). Preview specification only | [Microsoft.ContainerStorage/ContainerStorage](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/containerstorage) preview only, 2023-07-01-preview (ARM) |
 | 76 | [Azure Cosmos DB](https://azure.microsoft.com/en-us/products/cosmos-db) | Configuration records only | Database accounts only (Microsoft.DocumentDB 2026-03-15). No database, container, item or key. [Operations and limits](azure-catalog.md) | [Microsoft.DocumentDB/DocumentDB](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/cosmos-db) 2026-07-15 (ARM) |
 | 77 | [Azure DocumentDB](https://azure.microsoft.com/en-us/products/documentdb) | Not started | The data plane speaks the MongoDB protocol | [Microsoft.DocumentDB/MongoCluster](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/mongocluster) 2026-06-01 (ARM) |

@@ -420,6 +420,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [Azure App Configuration key-values, labels, locks, revisions and snapshots with the official client](docs/azure-app-configuration.md),
   [Azure Table Storage tables, typed entities, filters and transactions with the official client](docs/azure-table-storage.md),
   [Azure Key Vault secrets and software keys with versions, soft delete, signatures and encryption](docs/azure-key-vault.md),
+  [Azure Container Registry images and OCI artifacts with tags, referrers and locks](docs/azure-container-registry.md),
   [local Entra OIDC verification fixture (not login or SAML)](docs/azure-entra-verification-fixture.md),
   [opt-in Sakura Cloud IaaS configuration: servers, disks, switches, interfaces and packet filters, without VMs or traffic](docs/sakura.md),
   [opt-in Sakura Object Storage with its S3-compatible data API](docs/sakura-object-storage.md),
@@ -702,7 +703,7 @@ Use an explicit local endpoint and the guide's local authentication, never real 
 - Give each team its own **process, SQLite database and operator token**.
   Hosts authenticate users, authorize proxy routes and issue identity-bound
   participant tokens. Selecting an IAM identity or binding to localhost is not tenant isolation.
-- Google Cloud Storage, and Azure Blob, Table Storage, App Configuration and Key Vault use local ownership, not Google IAM or Azure RBAC.
+- Google Cloud Storage, and Azure Blob, Table Storage, App Configuration, Key Vault and Container Registry use local ownership, not Google IAM or Azure RBAC.
   In Cloud Storage, **Buckets → Configuration** reads [saved bucket metadata](docs/gcp-console.md#bucket-configuration)
   without editing settings or performing geographic replication.
 - `--allow-remote` adds no TLS or tenant isolation. Use it only behind a trusted
