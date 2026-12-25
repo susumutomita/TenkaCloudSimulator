@@ -14428,6 +14428,7 @@ REQUIRED_MUTANTS['IoTWirelessUplinkRouting'] = {
     'WriteAcrossRegions',
 }
 REQUIRED_SOURCE_SCOPES['IoTWirelessUplinkRouting'] = {
+    'internal/aws/catalog/iot_rules.go',
     'internal/aws/catalog/iotwireless.go',
     'internal/aws/catalog/iotwireless_test.go',
     'internal/aws/catalog/models/iotwireless.json',
@@ -15104,6 +15105,12 @@ REQUIRED_MUTANTS['IoTCertificateAttachments'] = {
     'DeleteCertificateAttachedToThing',
 }
 REQUIRED_SOURCE_SCOPES['IoTCertificateAttachments'] = {
+    'internal/aws/catalog/iot_rules.go',
+    'internal/aws/catalog/iot_rule_sql.go',
+    'internal/aws/catalog/iot_rules_test.go',
+    'internal/aws/catalog/iot_rule_sql_test.go',
+    'internal/aws/iot_rule_actions.go',
+    'test/e2e/iot_topic_rules.py',
     'internal/aws/catalog/iot_defender.go',
     'internal/aws/catalog/iot_defender_detect.go',
     'internal/aws/catalog/iot_data.go',

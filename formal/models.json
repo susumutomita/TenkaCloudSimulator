@@ -69898,7 +69898,8 @@
         "tools/console/src/catalog.jsx",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "internal/aws/catalog/iot_rules.go"
       ],
       "mutants": [
         {
@@ -72222,7 +72223,13 @@
         "tools/console/src/catalog.jsx",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "internal/aws/catalog/iot_rules.go",
+        "internal/aws/catalog/iot_rule_sql.go",
+        "internal/aws/catalog/iot_rules_test.go",
+        "internal/aws/catalog/iot_rule_sql_test.go",
+        "internal/aws/iot_rule_actions.go",
+        "test/e2e/iot_topic_rules.py"
       ],
       "mutants": [
         {
