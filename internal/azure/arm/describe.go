@@ -85,7 +85,7 @@ func (e *Engine) Describe() []Descriptor {
 					continue
 				}
 				nb := bt.operation(b.Operation)
-				if nb == nil { // it lists the whole Set, not this type
+				if nb == nil { // it lists more or less than this type
 					continue
 				}
 				od := OperationDescriptor{ID: b.Operation, Method: nb.op.Method, Path: nb.op.Path, Query: b.Query}
@@ -112,7 +112,7 @@ func (e *Engine) Describe() []Descriptor {
 				}
 			}
 			for _, ref := range t.Refs {
-				td.References = append(td.References, ref.Path+" -> "+ref.Type)
+				td.References = append(td.References, ref.Path+" -> "+strings.Join(ref.types(), " or "))
 			}
 			d.Types = append(d.Types, td)
 		}

@@ -1,7 +1,10 @@
 package arm
 
 import (
+	"database/sql"
+	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 )
 
@@ -35,6 +38,84 @@ func (q *request) element() (int, any, error) {
 		return 200, items[at], nil
 	}
 	return 0, nil, q.notFound()
+}
+
+// holder returns the key of the stored resource that a key names: the resource
+// itself, or the parent of an element. It is "" if there is no such thing.
+func (q *request) holder(tx *sql.Tx, key, kind string) (string, error) {
+	t := q.e.types[kind]
+	if t == nil {
+		return "", nil
+	}
+	stored := key
+	if t.spec.Within != "" {
+		stored = key[:strings.LastIndex(key, "/"+strings.ToLower(lastSegment(t.spec.Name))+"/")]
+	}
+	r, err := find(tx, stored)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	} else if err != nil {
+		return "", err
+	}
+	if t.spec.Within != "" && !t.holds(r.Document, key) {
+		return "", nil
+	}
+	return stored, nil
+}
+
+// holds reports whether the document of the parent has the element with a key.
+func (t *boundType) holds(document map[string]any, key string) bool {
+	return slices.ContainsFunc(objects(document, splitRef(t.spec.Within+"[]")), func(element map[string]any) bool {
+		return strings.EqualFold(text(element, "id"), key)
+	})
+}
+
+// elementUse is a reference of another resource to an element.
+type elementUse struct{ key, source, inUse string }
+
+// elementUses lists the references to the elements of a resource. The store
+// has a reference to the resource; its source names the element.
+func (q *request) elementUses(tx *sql.Tx, owner string) ([]elementUse, error) {
+	result, err := tx.Query("SELECT s.key, s.document, r.path, r.in_use FROM azure_arm_references r JOIN azure_arm_resources s ON s.key=r.source WHERE r.target=? AND s.key<>? AND r.in_use<>'' ORDER BY s.seq, r.path", owner, q.key())
+	if err != nil {
+		return nil, err
+	}
+	defer result.Close()
+	var out []elementUse
+	for result.Next() {
+		var source, written, path, inUse string
+		if err := result.Scan(&source, &written, &path, &inUse); err != nil {
+			return nil, err
+		}
+		var document map[string]any
+		if err := json.Unmarshal([]byte(written), &document); err != nil {
+			return nil, err
+		}
+		for _, id := range collect(document, splitRef(path)) {
+			if key, _, _ := q.parseID(id); strings.HasPrefix(key, owner+"/") {
+				out = append(out, elementUse{key, source, inUse})
+			}
+		}
+	}
+	return out, result.Err()
+}
+
+// elementsKept refuses to take away an element that another resource needs.
+func (q *request) elementsKept(tx *sql.Tx, document map[string]any) error {
+	if !slices.ContainsFunc(q.rt().children, func(t *boundType) bool { return t.spec.Within != "" }) {
+		return nil
+	}
+	uses, err := q.elementUses(tx, q.key())
+	if err != nil {
+		return err
+	}
+	for _, use := range uses {
+		_, kind, _ := q.parseID(use.key)
+		if t := q.e.types[kind]; t != nil && t.spec.Within != "" && !t.holds(document, use.key) {
+			return fail(409, use.inUse, "'%s' cannot be taken away because '%s' refers to it.", use.key, use.source)
+		}
+	}
+	return nil
 }
 
 func (q *request) elements(document map[string]any) []any {

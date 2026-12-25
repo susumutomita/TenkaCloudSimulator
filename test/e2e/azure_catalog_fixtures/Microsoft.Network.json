@@ -1509,6 +1509,700 @@
    },
    "error": "InUseFirewallPolicyCannotBeDeleted",
    "status": 409
+  },
+  {
+   "call": "subnets.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_name": "fixture-vnet",
+    "subnet_name": "links",
+    "subnet_parameters": {
+     "properties": {
+      "addressPrefix": "10.10.5.0/24",
+      "privateLinkServiceNetworkPolicies": "Disabled"
+     }
+    }
+   },
+   "save": {
+    "links": "id"
+   }
+  },
+  {
+   "call": "load_balancers.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-pls-lb",
+    "parameters": {
+     "location": "eastus",
+     "sku": {
+      "name": "Standard"
+     },
+     "properties": {
+      "frontendIPConfigurations": [
+       {
+        "name": "front",
+        "properties": {
+         "subnet": {
+          "id": "${links}"
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "save": {
+    "plsfront": "frontend_ip_configurations[0].id"
+   }
+  },
+  {
+   "call": "private_link_services.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "service_name": "fixture-pls",
+    "parameters": {
+     "location": "eastus",
+     "properties": {
+      "loadBalancerFrontendIpConfigurations": [
+       {
+        "id": "${plsfront}"
+       }
+      ],
+      "ipConfigurations": [
+       {
+        "name": "nat",
+        "properties": {
+         "subnet": {
+          "id": "${links}"
+         },
+         "primary": true
+        }
+       }
+      ]
+     }
+    }
+   },
+   "save": {
+    "pls": "id"
+   },
+   "expect": {
+    "provisioning_state": "Succeeded"
+   }
+  },
+  {
+   "call": "private_link_services.list",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "private_link_services.list_by_subscription",
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "load_balancers.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-pls-lb"
+   },
+   "error": "InUseFrontendIPConfigurationCannotBeDeleted",
+   "status": 409
+  },
+  {
+   "call": "private_endpoints.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_endpoint_name": "fixture-door",
+    "parameters": {
+     "location": "eastus",
+     "properties": {
+      "subnet": {
+       "id": "${links}"
+      },
+      "manualPrivateLinkServiceConnections": [
+       {
+        "name": "shop",
+        "properties": {
+         "privateLinkServiceId": "${pls}",
+         "requestMessage": "please"
+        }
+       }
+      ]
+     }
+    }
+   },
+   "save": {
+    "door": "id"
+   },
+   "expect": {
+    "manual_private_link_service_connections[0].private_link_service_connection_state.status": "Pending",
+    "network_interfaces": null
+   }
+  },
+  {
+   "call": "private_link_services.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "service_name": "fixture-pls"
+   },
+   "save": {
+    "pe_connection": "private_endpoint_connections[0].name"
+   },
+   "expect": {
+    "private_endpoint_connections[0].private_endpoint.id": "${door}"
+   }
+  },
+  {
+   "call": "private_link_services.list_private_endpoint_connections",
+   "args": {
+    "resource_group_name": "${rg}",
+    "service_name": "fixture-pls"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "private_link_services.update_private_endpoint_connection",
+   "args": {
+    "resource_group_name": "${rg}",
+    "service_name": "fixture-pls",
+    "pe_connection_name": "${pe_connection}",
+    "parameters": {
+     "properties": {
+      "privateLinkServiceConnectionState": {
+       "status": "Approved",
+       "description": "reviewed"
+      }
+     }
+    }
+   },
+   "expect": {
+    "private_link_service_connection_state.status": "Approved"
+   }
+  },
+  {
+   "call": "private_link_services.get_private_endpoint_connection",
+   "args": {
+    "resource_group_name": "${rg}",
+    "service_name": "fixture-pls",
+    "pe_connection_name": "${pe_connection}"
+   },
+   "expect": {
+    "private_endpoint.id": "${door}"
+   }
+  },
+  {
+   "call": "private_endpoints.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_endpoint_name": "fixture-door"
+   },
+   "expect": {
+    "manual_private_link_service_connections[0].private_link_service_connection_state.status": "Approved"
+   }
+  },
+  {
+   "call": "private_link_services.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "service_name": "fixture-pls"
+   },
+   "error": "InUsePrivateLinkServiceCannotBeDeleted",
+   "status": 409
+  },
+  {
+   "call": "private_endpoints.list",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "private_endpoints.list_by_subscription",
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "private_dns_zone_groups.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_endpoint_name": "fixture-door",
+    "private_dns_zone_group_name": "default",
+    "parameters": {
+     "properties": {
+      "privateDnsZoneConfigs": [
+       {
+        "name": "shop",
+        "properties": {
+         "privateDnsZoneId": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/${rg}/providers/Microsoft.Network/privateDnsZones/none.example.com"
+        }
+       }
+      ]
+     }
+    }
+   },
+   "error": "InvalidResourceReference",
+   "status": 400
+  },
+  {
+   "client": "privatedns",
+   "call": "private_zones.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "links.example.com",
+    "parameters": {
+     "location": "global"
+    }
+   },
+   "save": {
+    "linkzone": "id"
+   }
+  },
+  {
+   "call": "private_dns_zone_groups.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_endpoint_name": "fixture-door",
+    "private_dns_zone_group_name": "default",
+    "parameters": {
+     "properties": {
+      "privateDnsZoneConfigs": [
+       {
+        "name": "shop",
+        "properties": {
+         "privateDnsZoneId": "${linkzone}"
+        }
+       }
+      ]
+     }
+    }
+   },
+   "expect": {
+    "private_dns_zone_configs[0].record_sets": null
+   }
+  },
+  {
+   "call": "private_dns_zone_groups.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_endpoint_name": "fixture-door",
+    "private_dns_zone_group_name": "default"
+   },
+   "expect": {
+    "private_dns_zone_configs[0].private_dns_zone_id": "${linkzone}"
+   }
+  },
+  {
+   "call": "private_dns_zone_groups.list",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_endpoint_name": "fixture-door"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "client": "privatedns",
+   "call": "private_zones.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "links.example.com"
+   }
+  },
+  {
+   "call": "subnets.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_name": "fixture-vnet",
+    "subnet_name": "AzureBastionSubnet",
+    "subnet_parameters": {
+     "properties": {
+      "addressPrefix": "10.10.6.0/26"
+     }
+    }
+   },
+   "save": {
+    "bastionsubnet": "id"
+   }
+  },
+  {
+   "call": "public_ip_addresses.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "public_ip_address_name": "fixture-bastion-ip",
+    "parameters": {
+     "location": "eastus",
+     "sku": {
+      "name": "Standard"
+     },
+     "properties": {
+      "publicIPAllocationMethod": "Static"
+     }
+    }
+   },
+   "save": {
+    "bastionip": "id"
+   }
+  },
+  {
+   "call": "bastion_hosts.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "bastion_host_name": "fixture-bastion",
+    "parameters": {
+     "location": "eastus",
+     "sku": {
+      "name": "Standard"
+     },
+     "properties": {
+      "enableTunneling": true,
+      "ipConfigurations": [
+       {
+        "name": "main",
+        "properties": {
+         "subnet": {
+          "id": "${bastionsubnet}"
+         },
+         "publicIPAddress": {
+          "id": "${bastionip}"
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "expect": {
+    "scale_units": 2,
+    "dns_name": null
+   }
+  },
+  {
+   "call": "bastion_hosts.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "bastion_host_name": "fixture-bastion"
+   },
+   "expect": {
+    "enable_tunneling": true
+   }
+  },
+  {
+   "call": "bastion_hosts.begin_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "bastion_host_name": "fixture-bastion",
+    "parameters": {
+     "tags": {
+      "team": "a"
+     }
+    }
+   },
+   "expect": {
+    "tags.team": "a"
+   }
+  },
+  {
+   "call": "bastion_hosts.list",
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "bastion_hosts.list_by_resource_group",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "subnets.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_name": "fixture-vnet",
+    "subnet_name": "GatewaySubnet",
+    "subnet_parameters": {
+     "properties": {
+      "addressPrefix": "10.10.7.0/27"
+     }
+    }
+   },
+   "save": {
+    "gwsubnet": "id"
+   }
+  },
+  {
+   "call": "public_ip_addresses.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "public_ip_address_name": "fixture-vgw-ip",
+    "parameters": {
+     "location": "eastus",
+     "sku": {
+      "name": "Standard"
+     },
+     "properties": {
+      "publicIPAllocationMethod": "Static"
+     }
+    }
+   },
+   "save": {
+    "vgwip": "id"
+   }
+  },
+  {
+   "call": "virtual_network_gateways.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_gateway_name": "fixture-vgw",
+    "parameters": {
+     "location": "eastus",
+     "properties": {
+      "gatewayType": "Vpn",
+      "vpnType": "RouteBased",
+      "sku": {
+       "name": "VpnGw1AZ",
+       "tier": "VpnGw1AZ"
+      },
+      "ipConfigurations": [
+       {
+        "name": "main",
+        "properties": {
+         "subnet": {
+          "id": "${gwsubnet}"
+         },
+         "publicIPAddress": {
+          "id": "${vgwip}"
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "save": {
+    "vgw": "id"
+   },
+   "expect": {
+    "vpn_gateway_generation": "Generation1",
+    "bgp_settings.asn": 65515
+   }
+  },
+  {
+   "call": "virtual_network_gateways.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_gateway_name": "fixture-vgw"
+   },
+   "expect": {
+    "sku.name": "VpnGw1AZ"
+   }
+  },
+  {
+   "call": "virtual_network_gateways.begin_update_tags",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_gateway_name": "fixture-vgw",
+    "parameters": {
+     "tags": {
+      "team": "a"
+     }
+    }
+   },
+   "expect": {
+    "tags.team": "a"
+   }
+  },
+  {
+   "call": "virtual_network_gateways.list",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "local_network_gateways.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "local_network_gateway_name": "fixture-office",
+    "parameters": {
+     "location": "eastus",
+     "properties": {
+      "gatewayIpAddress": "192.0.2.1",
+      "localNetworkAddressSpace": {
+       "addressPrefixes": [
+        "192.168.0.0/24"
+       ]
+      }
+     }
+    }
+   },
+   "save": {
+    "office_site": "id"
+   },
+   "expect": {
+    "gateway_ip_address": "192.0.2.1"
+   }
+  },
+  {
+   "call": "local_network_gateways.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "local_network_gateway_name": "fixture-office"
+   },
+   "expect": {
+    "provisioning_state": "Succeeded"
+   }
+  },
+  {
+   "call": "local_network_gateways.update_tags",
+   "args": {
+    "resource_group_name": "${rg}",
+    "local_network_gateway_name": "fixture-office",
+    "parameters": {
+     "tags": {
+      "team": "a"
+     }
+    }
+   },
+   "expect": {
+    "tags.team": "a"
+   }
+  },
+  {
+   "call": "local_network_gateways.list",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "virtual_network_gateway_connections.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_gateway_connection_name": "fixture-vpn",
+    "parameters": {
+     "location": "eastus",
+     "properties": {
+      "connectionType": "IPsec",
+      "sharedKey": "never-stored",
+      "virtualNetworkGateway1": {
+       "id": "${vgw}",
+       "properties": {}
+      },
+      "localNetworkGateway2": {
+       "id": "${office_site}",
+       "properties": {}
+      }
+     }
+    }
+   },
+   "error": "InvalidRequestContent",
+   "status": 400
+  },
+  {
+   "call": "virtual_network_gateway_connections.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_gateway_connection_name": "fixture-vpn",
+    "parameters": {
+     "location": "eastus",
+     "properties": {
+      "connectionType": "IPsec",
+      "virtualNetworkGateway1": {
+       "id": "${vgw}",
+       "properties": {}
+      },
+      "localNetworkGateway2": {
+       "id": "${office_site}",
+       "properties": {}
+      }
+     }
+    }
+   },
+   "expect": {
+    "connection_status": "NotConnected",
+    "connection_protocol": "IKEv2"
+   }
+  },
+  {
+   "call": "virtual_network_gateway_connections.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_gateway_connection_name": "fixture-vpn"
+   },
+   "expect": {
+    "virtual_network_gateway1.id": "${vgw}"
+   }
+  },
+  {
+   "call": "virtual_network_gateway_connections.begin_update_tags",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_gateway_connection_name": "fixture-vpn",
+    "parameters": {
+     "tags": {
+      "team": "a"
+     }
+    }
+   },
+   "expect": {
+    "tags.team": "a"
+   }
+  },
+  {
+   "call": "virtual_network_gateway_connections.list",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "virtual_network_gateways.list_connections",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_gateway_name": "fixture-vgw"
+   },
+   "expect": {
+    "#count": 1,
+    "[0].name": "fixture-vpn"
+   }
+  },
+  {
+   "call": "virtual_network_gateway_connections.get_shared_key",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_gateway_connection_name": "fixture-vpn"
+   },
+   "error": "NotImplemented",
+   "status": 501
+  },
+  {
+   "call": "virtual_network_gateways.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_gateway_name": "fixture-vgw"
+   },
+   "error": "InUseVirtualNetworkGatewayCannotBeDeleted",
+   "status": 409
   }
  ],
  "probe": {
@@ -1573,6 +2267,24 @@
    "expect": {
     "#count": 0
    }
+  },
+  {
+   "call": "private_endpoints.list_by_subscription",
+   "expect": {
+    "#count": 0
+   }
+  },
+  {
+   "call": "private_link_services.list_by_subscription",
+   "expect": {
+    "#count": 0
+   }
+  },
+  {
+   "call": "bastion_hosts.list",
+   "expect": {
+    "#count": 0
+   }
   }
  ],
  "after_restart": [
@@ -1618,9 +2330,118 @@
    "expect": {
     "sku.name": "WAF_v2"
    }
+  },
+  {
+   "call": "private_endpoints.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_endpoint_name": "fixture-door"
+   },
+   "expect": {
+    "manual_private_link_service_connections[0].private_link_service_connection_state.status": "Approved"
+   }
+  },
+  {
+   "call": "virtual_network_gateway_connections.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_gateway_connection_name": "fixture-vpn"
+   },
+   "expect": {
+    "connection_status": "NotConnected"
+   }
   }
  ],
  "cleanup": [
+  {
+   "call": "virtual_network_gateway_connections.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_gateway_connection_name": "fixture-vpn"
+   }
+  },
+  {
+   "call": "virtual_network_gateways.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_gateway_name": "fixture-vgw"
+   }
+  },
+  {
+   "call": "local_network_gateways.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "local_network_gateway_name": "fixture-office"
+   }
+  },
+  {
+   "call": "bastion_hosts.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "bastion_host_name": "fixture-bastion"
+   }
+  },
+  {
+   "call": "private_link_services.begin_delete_private_endpoint_connection",
+   "args": {
+    "resource_group_name": "${rg}",
+    "service_name": "fixture-pls",
+    "pe_connection_name": "${pe_connection}"
+   }
+  },
+  {
+   "call": "private_endpoints.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_endpoint_name": "fixture-door"
+   },
+   "expect": {
+    "manual_private_link_service_connections[0].private_link_service_connection_state.status": "Disconnected"
+   }
+  },
+  {
+   "call": "private_dns_zone_groups.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_endpoint_name": "fixture-door",
+    "private_dns_zone_group_name": "default"
+   }
+  },
+  {
+   "call": "private_endpoints.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_endpoint_name": "fixture-door"
+   }
+  },
+  {
+   "call": "private_link_services.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "service_name": "fixture-pls"
+   }
+  },
+  {
+   "call": "load_balancers.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "load_balancer_name": "fixture-pls-lb"
+   }
+  },
+  {
+   "call": "public_ip_addresses.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "public_ip_address_name": "fixture-bastion-ip"
+   }
+  },
+  {
+   "call": "public_ip_addresses.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "public_ip_address_name": "fixture-vgw-ip"
+   }
+  },
   {
    "call": "application_gateways.begin_delete",
    "args": {

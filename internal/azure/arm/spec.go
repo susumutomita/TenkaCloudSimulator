@@ -1,6 +1,9 @@
 package arm
 
-import "regexp"
+import (
+	"database/sql"
+	"regexp"
+)
 
 // Kind is the reviewed role of one official ARM operation.
 type Kind string
@@ -24,6 +27,9 @@ type Binding struct {
 	// Query lists the official optional query parameters this binding
 	// honours. Any other supplied query parameter is refused.
 	Query []string
+	// Through makes a List return the resources of Type that refer to the
+	// addressed resource with the Ref of this path.
+	Through string
 }
 
 // Ref declares that a request field names another catalog resource by ARM ID.
@@ -32,6 +38,8 @@ type Binding struct {
 type Ref struct {
 	Path string
 	Type string // full type, for example "Microsoft.Network/networkSecurityGroups"
+	// Or lists other full types that the reference can name.
+	Or []string
 	// InUse is the error code returned when deleting a referenced target;
 	// "" means the reference does not block deletion (as for identities).
 	InUse string
@@ -47,6 +55,8 @@ type Ref struct {
 	// which only the id has a meaning; other members are refused.
 	Bare bool
 }
+
+func (r *Ref) types() []string { return append([]string{r.Type}, r.Or...) }
 
 // Change is the semantic context of one validated write, evaluated inside its
 // write transaction. Hooks may refuse it or assign server-generated fields.
@@ -83,7 +93,8 @@ type ResourceType struct {
 	// Limit bounds live resources of this type per parent.
 	Limit int
 	// Generate assigns server fields at dotted paths: "$uuid" (kept across
-	// updates), "$tenant", "$now" (each write), "$created" (kept) or literals.
+	// updates), "$tenant", "$now" (each write), "$created" (kept), "$kept"
+	// (the value from the creation, absent without one) or literals.
 	Generate map[string]any
 	// Unsupported lists request fields the simulator refuses because they
 	// need behaviour, data planes or resources it does not provide.
@@ -116,6 +127,9 @@ type ResourceType struct {
 	DataPlane bool
 	// First lists the children that Azure creates together with the resource.
 	First []FirstChild
+	// Created runs after the resource is created, in its transaction, for
+	// what exists elsewhere because of it.
+	Created func(q *request, tx *sql.Tx, document map[string]any) error
 	// Derived sets members that follow from other state, such as the number
 	// of record sets of a zone, whenever a document is returned. They are not
 	// stored.

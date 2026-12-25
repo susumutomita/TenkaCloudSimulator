@@ -151,14 +151,23 @@ func (c *Change) serviceSubnet(id, name string, bits int) error {
 	return nil
 }
 
+// sharedSubnet checks the subnet of a resource that is none of the services
+// for which Azure reserves the name of a subnet.
+func (c *Change) sharedSubnet(id string) error {
+	if id == "" {
+		return unsuitable("The resource needs a subnet.")
+	}
+	if equalsAny(lastSegment(id), "GatewaySubnet", "AzureBastionSubnet", "AzureFirewallSubnet", "AzureFirewallManagementSubnet") {
+		return unsuitable("The subnet '%s' can only be used by the service that it is named after.", id)
+	}
+	return c.near(id)
+}
+
 // privateAddress checks the subnet of an IP configuration, and a static
 // address in it. A dynamic address stays absent, because none is allocated.
 func (c *Change) privateAddress(config map[string]any) error {
 	id := text(config, "properties.subnet.id")
-	if equalsAny(lastSegment(id), "GatewaySubnet", "AzureBastionSubnet", "AzureFirewallSubnet", "AzureFirewallManagementSubnet") {
-		return unsuitable("The subnet '%s' can only be used by the service that it is named after.", id)
-	}
-	if err := c.near(id); err != nil {
+	if err := c.sharedSubnet(id); err != nil {
 		return err
 	}
 	if text(config, "properties.privateIPAllocationMethod") == "" {

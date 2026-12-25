@@ -26,7 +26,11 @@ const JA_TITLES = {
   'Microsoft.Network/applicationGateways': 'アプリケーション ゲートウェイ', 'Microsoft.Network/ApplicationGatewayWebApplicationFirewallPolicies': 'WAF ポリシー',
   'Microsoft.Network/azureFirewalls': 'ファイアウォール', 'Microsoft.Network/firewallPolicies': 'ファイアウォール ポリシー',
   'Microsoft.Network/firewallPolicies/ruleCollectionGroups': '規則コレクション グループ', 'Microsoft.Network/ipGroups': 'IP グループ',
-  'Microsoft.Network/ddosProtectionPlans': 'DDoS 保護プラン',
+  'Microsoft.Network/ddosProtectionPlans': 'DDoS 保護プラン', 'Microsoft.Network/privateEndpoints': 'プライベート エンドポイント',
+  'Microsoft.Network/privateEndpoints/privateDnsZoneGroups': 'プライベート DNS ゾーン グループ', 'Microsoft.Network/privateLinkServices': 'プライベート リンク サービス',
+  'Microsoft.Network/privateLinkServices/privateEndpointConnections': 'プライベート エンドポイント接続', 'Microsoft.Network/bastionHosts': 'Bastion',
+  'Microsoft.Network/virtualNetworkGateways': 'VPN ゲートウェイ', 'Microsoft.Network/localNetworkGateways': 'ローカル ネットワーク ゲートウェイ',
+  'Microsoft.Network/connections': 'VPN 接続',
   'Microsoft.Network/dnsZones': 'DNS ゾーン', 'Microsoft.Network/privateDnsZones': 'プライベート DNS ゾーン',
   'Microsoft.Network/privateDnsZones/virtualNetworkLinks': '仮想ネットワーク リンク',
   'Microsoft.Storage/storageAccounts': 'ストレージ アカウント', 'Microsoft.Storage/storageAccounts/blobServices/containers': 'Blob コンテナー',
@@ -132,7 +136,8 @@ export default function AzureARMView({request, catalog}) {
       let scope = options.group ?? group;
       if (scope && !g.rows.some(r => r.name === scope)) scope = '';
       if (type.type === GROUP_TYPE) { setItems(g.rows); setNext(g.next); return; }
-      if (parentType && !scope) scope = g.rows[0]?.name || '';
+      // Some types have no list for the whole subscription.
+      if ((parentType || !type.operations.listAll) && !scope) scope = g.rows[0]?.name || '';
       setGroup(scope);
       if (parentType) {
         if (!scope) { setParents([]); setItems([]); setNext(''); return; }
@@ -147,6 +152,7 @@ export default function AzureARMView({request, catalog}) {
         if (valid(epoch)) { setItems(page.rows); setNext(page.next); }
         return;
       }
+      if (!scope && !type.operations.listAll) { setItems([]); setNext(''); return; }
       const page = scope ? await listAll(type.operations.list, [sub, scope], type.provider) : await listAll(type.operations.listAll, [sub], type.provider);
       if (valid(epoch)) { setItems(page.rows); setNext(page.next); }
     } catch (e) { if (valid(epoch)) { setItems([]); setError(e.message); } }

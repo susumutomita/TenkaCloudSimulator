@@ -91,6 +91,8 @@ func (q *request) display() string {
 func (q *request) execute() (int, any, error) {
 	t := q.rt()
 	switch {
+	case q.b.through != nil:
+		return q.throughReference()
 	case t.spec.Within != "":
 		return q.element()
 	case t.spec.DataPlane && t.data == nil:
@@ -353,6 +355,11 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 			return 0, nil, err
 		}
 	}
+	if previous != nil {
+		if err := q.elementsKept(tx, document); err != nil {
+			return 0, nil, err
+		}
+	}
 	id, _ := document["id"].(string)
 	document = q.project(document)
 	data, err := encode(document)
@@ -394,6 +401,11 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 		child := q.e.types[strings.ToLower(t.provider.spec.Namespace+"/"+first.Type)]
 		inner := &request{e: q.e, b: child.kinds[Put][0], r: q.r, subject: q.subject, group: q.group, now: q.now, names: append(append([]string{}, q.names...), first.Name)}
 		if _, _, err := inner.write(tx, first.Body(), nil, row{}); err != nil {
+			return 0, nil, err
+		}
+	}
+	if t.spec.Created != nil && previous == nil {
+		if err := t.spec.Created(q, tx, document); err != nil {
 			return 0, nil, err
 		}
 	}
@@ -533,6 +545,13 @@ func (q *request) build(content, previous, parent map[string]any) (map[string]an
 			}
 		case "$tenant":
 			current = q.e.cfg.Tenant
+		case "$kept":
+			if !supplied && !hadPrior {
+				continue
+			}
+			if !supplied {
+				current = prior
+			}
 		case "$now":
 			current = q.now.Format(time.RFC3339Nano)
 		case "$created":
@@ -703,6 +722,11 @@ func (q *request) references(tx *sql.Tx, document map[string]any) ([]target, err
 	for _, ref := range q.rt().spec.Refs {
 		if ref.Bare {
 			for _, holder := range objects(document, splitRef(strings.TrimSuffix(ref.Path, ".id"))) {
+				// Clients send empty properties where the definition of a new
+				// resource requires them.
+				if inner, ok := holder["properties"].(map[string]any); ok && len(inner) == 0 {
+					delete(holder, "properties")
+				}
 				if len(holder) != 1 || holder["id"] == nil {
 					return nil, refuse("Member '%s' must contain only the id of an existing %s.", strings.TrimSuffix(ref.Path, ".id"), ref.Type)
 				}
@@ -710,25 +734,24 @@ func (q *request) references(tx *sql.Tx, document map[string]any) ([]target, err
 		}
 		for _, id := range collect(document, splitRef(ref.Path)) {
 			key, kind, ok := q.parseID(id)
-			if ok && kind == strings.ToLower(ref.Type) {
-				var stored string
-				err := tx.QueryRow("SELECT type FROM azure_arm_resources WHERE key=?", key).Scan(&stored)
-				if err == nil && stored == kind {
-					if err := q.exclusive(tx, ref, id, key, used[key]); err != nil {
+			if ok && equalsAny(kind, ref.types()...) {
+				stored, err := q.holder(tx, key, kind)
+				if err != nil {
+					return nil, err
+				}
+				if stored != "" {
+					if err := q.exclusive(tx, ref, id, key, stored, used[key]); err != nil {
 						return nil, err
 					}
 					if err := q.dedicated(tx, ref, id, key); err != nil {
 						return nil, err
 					}
 					used[key] = used[key] || ref.Exclusive != ""
-					out = append(out, target{key, ref.Path, ref.InUse})
+					out = append(out, target{stored, ref.Path, ref.InUse})
 					continue
 				}
-				if err != nil && !errors.Is(err, sql.ErrNoRows) {
-					return nil, err
-				}
 			}
-			return nil, fail(400, "InvalidResourceReference", "Resource '%s' referenced by member '%s' was not found as a %s in this subscription.", id, ref.Path, ref.Type)
+			return nil, fail(400, "InvalidResourceReference", "Resource '%s' referenced by member '%s' was not found as a %s in this subscription.", id, ref.Path, strings.Join(ref.types(), " or "))
 		}
 	}
 	return out, nil

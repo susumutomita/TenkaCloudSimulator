@@ -99,6 +99,17 @@ func referring(resourceType string) Derive {
 	}
 }
 
+// filled leaves an empty list out.
+func filled(derive Derive) Derive {
+	return func(q *request, db querier, key string) (any, error) {
+		value, err := derive(q, db, key)
+		if list, ok := value.([]any); ok && len(list) == 0 {
+			return nil, err
+		}
+		return value, err
+	}
+}
+
 // parentsReferring derives the parents of the resources that refer to this one.
 func parentsReferring(resourceType string) Derive {
 	return func(_ *request, db querier, key string) (any, error) {
@@ -114,13 +125,30 @@ func parentsReferring(resourceType string) Derive {
 // containing derives the IDs of the children of a type.
 func containing(resourceType string) Derive {
 	return func(_ *request, db querier, key string) (any, error) {
-		list, err := rows(db, "parent=? AND type=? ORDER BY seq", key, strings.ToLower(resourceType))
-		documents := make([]map[string]any, len(list))
-		for i, r := range list {
-			documents[i] = r.Document
-		}
-		return identifiers(documents), err
+		list, err := within(db, key, resourceType)
+		return identifiers(list), err
 	}
+}
+
+// nested derives the children of a type with all of their members.
+func nested(resourceType string) Derive {
+	return func(_ *request, db querier, key string) (any, error) {
+		list, err := within(db, key, resourceType)
+		out := make([]any, len(list))
+		for i, document := range list {
+			out[i] = document
+		}
+		return out, err
+	}
+}
+
+func within(db querier, key, resourceType string) ([]map[string]any, error) {
+	list, err := rows(db, "parent=? AND type=? ORDER BY seq", key, strings.ToLower(resourceType))
+	documents := make([]map[string]any, len(list))
+	for i, r := range list {
+		documents[i] = r.Document
+	}
+	return documents, err
 }
 
 func identifiers(list []map[string]any) []any {
@@ -201,6 +229,31 @@ func ownerOf(resourceType string) Derive {
 	}
 }
 
+// throughReference lists the resources that refer to the addressed one with
+// the reference of the binding, in the form that the operation returns.
+func (q *request) throughReference() (int, any, error) {
+	outer := &request{e: q.e, b: q.b.through.kinds[Get][0], r: q.r, subject: q.subject, group: q.group, now: q.now, names: q.names}
+	db := q.e.store.db
+	if _, err := outer.read(db); err != nil {
+		return 0, nil, err
+	}
+	list, err := referrers(db, outer.key(), q.rt().key, "")
+	if err != nil {
+		return 0, nil, err
+	}
+	items := []any{}
+	for _, document := range list {
+		if !slices.ContainsFunc(collect(document, splitRef(q.b.binding.Through)), func(id string) bool { return strings.EqualFold(id, outer.key()) }) {
+			continue
+		}
+		if document, err = q.observed(db, document); err != nil {
+			return 0, nil, err
+		}
+		items = append(items, document)
+	}
+	return 200, projectValue(q.rt().provider.model, &Schema{Ref: q.b.op.Responses["200"]}, map[string]any{q.b.op.Pageable.ItemName: items}, 0), nil
+}
+
 // conditions compares the ETag of the stored document, nil if there is none,
 // with the condition headers that the operation declares.
 func (q *request) conditions(stored map[string]any) error {
@@ -245,8 +298,9 @@ func (q *request) removable(tx *sql.Tx) error {
 	return nil
 }
 
-// exclusive refuses a second user of a target that serves only one.
-func (q *request) exclusive(tx *sql.Tx, ref Ref, id, key string, repeated bool) error {
+// exclusive refuses a second user of a target that serves only one. stored is
+// the parent of a target that is an element.
+func (q *request) exclusive(tx *sql.Tx, ref Ref, id, key, stored string, repeated bool) error {
 	if ref.Exclusive == "" {
 		return nil
 	}
@@ -254,6 +308,15 @@ func (q *request) exclusive(tx *sql.Tx, ref Ref, id, key string, repeated bool) 
 	err := tx.QueryRow("SELECT source FROM azure_arm_references WHERE target=? AND source<>? AND in_use<>'' LIMIT 1", key, q.key()).Scan(&source)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
+	}
+	if stored != key {
+		uses, err := q.elementUses(tx, stored)
+		if err != nil {
+			return err
+		}
+		if at := slices.IndexFunc(uses, func(use elementUse) bool { return use.key == key }); at >= 0 {
+			source = uses[at].source
+		}
 	}
 	if repeated {
 		source = "another element of this resource"

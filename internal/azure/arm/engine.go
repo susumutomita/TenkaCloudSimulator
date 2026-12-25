@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -87,7 +88,8 @@ type bound struct {
 	body     *Parameter
 	query    map[string]*Parameter // lower-case official query parameter names
 	accepted map[string]bool
-	whole    bool // lists every type of the Set of rt
+	whole    bool       // lists every type of the Set of rt
+	through  *boundType // lists the resources of rt that refer to one of this type
 }
 
 // Engine serves every reviewed resource provider from one provider database.
@@ -198,7 +200,16 @@ func (e *Engine) add(p *Provider, model *Model) error {
 		if op == nil || bt == nil {
 			return fmt.Errorf("azure ARM %s operation %s is missing or names an unknown type", p.Namespace, b.Operation)
 		}
-		nb, err := bindOperation(bp, b, op, bt)
+		var through *boundType
+		for _, ref := range bt.spec.Refs {
+			if b.Through != "" && ref.Path == b.Through {
+				through = types[strings.ToLower(ref.Type)]
+			}
+		}
+		if (b.Through != "") != (through != nil) {
+			return fmt.Errorf("azure ARM %s operation %s lists through an unknown reference", p.Namespace, b.Operation)
+		}
+		nb, err := bindOperation(bp, b, op, bt, through)
 		if err != nil {
 			return err
 		}
@@ -211,7 +222,7 @@ func (e *Engine) add(p *Provider, model *Model) error {
 			bp.ops[b.Operation] = nb
 		}
 		bounds[b.Operation] = append(bounds[b.Operation], nb)
-		if !nb.whole {
+		if !nb.whole && through == nil {
 			bt.kinds[b.Kind] = append(bt.kinds[b.Kind], nb)
 		}
 	}
@@ -245,7 +256,7 @@ func (e *Engine) add(p *Provider, model *Model) error {
 			return fmt.Errorf("azure ARM type %s create-or-update has no 200 response definition", bt.full)
 		}
 		for _, ref := range bt.spec.Refs {
-			if ref.Path == "" || !strings.Contains(ref.Type, "/") {
+			if ref.Path == "" || slices.ContainsFunc(ref.types(), func(name string) bool { return !strings.Contains(name, "/") }) {
 				return fmt.Errorf("azure ARM type %s has a malformed reference", bt.full)
 			}
 		}
@@ -294,8 +305,8 @@ func (e *Engine) add(p *Provider, model *Model) error {
 
 // bindOperation checks that the official path has the ARM shape of the
 // reviewed kind and type, and records its variables and parameters.
-func bindOperation(bp *boundProvider, b *Binding, op *Operation, bt *boundType) (*bound, error) {
-	nb := &bound{provider: bp, binding: b, op: op, rt: bt, query: map[string]*Parameter{}, accepted: map[string]bool{}}
+func bindOperation(bp *boundProvider, b *Binding, op *Operation, bt, through *boundType) (*bound, error) {
+	nb := &bound{provider: bp, binding: b, op: op, rt: bt, through: through, query: map[string]*Parameter{}, accepted: map[string]bool{}}
 	nb.segments, _ = parseTemplate(op.Path, nil)
 	broken := func(reason string) error {
 		return fmt.Errorf("azure ARM %s operation %s %s", bp.spec.Namespace, op.ID, reason)
@@ -348,7 +359,11 @@ func bindOperation(bp *boundProvider, b *Binding, op *Operation, bt *boundType) 
 				j++
 			}
 		}
-		if !strings.EqualFold(strings.Join(types, "/"), bt.spec.Name) {
+		if through != nil {
+			if b.Kind != List || !strings.EqualFold(strings.Join(types, "/"), through.spec.Name+"/"+lastSegment(bt.spec.Name)) {
+				return nil, broken("does not list " + bt.full + " through " + through.full)
+			}
+		} else if !strings.EqualFold(strings.Join(types, "/"), bt.spec.Name) {
 			nb.whole = b.Kind == List && bt.spec.Set != "" && bt.parent != nil && strings.EqualFold(strings.Join(types[:len(types)-1], "/"), bt.parent.spec.Name)
 			if !nb.whole {
 				return nil, broken("does not address type " + bt.full)

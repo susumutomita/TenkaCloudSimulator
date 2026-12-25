@@ -44,7 +44,7 @@ var network = &Provider{
 			Refs: []Ref{{Path: "properties.networkSecurityGroup.id", Type: "Microsoft.Network/networkSecurityGroups", InUse: "InUseNetworkSecurityGroupCannotBeDeleted"},
 				{Path: "properties.natGateway.id", Type: natType, InUse: "InUseNatGatewayCannotBeDeleted", Bare: true}},
 			Derived: map[string]Derive{"properties.ipConfigurations": usersOf("frontendIPConfigurations", "ipConfigurations", "managementIpConfiguration"),
-				"properties.applicationGatewayIPConfigurations": usersOf("gatewayIPConfigurations")},
+				"properties.applicationGatewayIPConfigurations": usersOf("gatewayIPConfigurations"), "properties.privateEndpoints": filled(referring(endpointType))},
 			Check: subnetCheck, Form: []string{"properties.addressPrefix"}, Defaults: map[string]any{"properties.addressPrefix": "10.0.0.0/24"}},
 		{Name: "networkSecurityGroups", Title: "Network security groups", Limit: 50, NamePattern: networkName,
 			Generate: map[string]any{"properties.resourceGuid": "$uuid"}, Check: securityGroupCheck, Form: []string{}},
@@ -63,7 +63,7 @@ var network = &Provider{
 			Derived: map[string]Derive{"properties.ipConfiguration": userOf("frontendIPConfigurations", "ipConfigurations", "managementIpConfiguration"), "properties.natGateway": ownerOf(natType)},
 			Check:   publicAddressCheck, Form: []string{"sku.name", "properties.publicIPAllocationMethod", "properties.publicIPAddressVersion"},
 			Defaults: map[string]any{"sku.name": "Standard", "properties.publicIPAllocationMethod": "Static"}},
-	}, slices.Concat(balancerTypes, gatewayTypes, firewallTypes)...),
+	}, slices.Concat(balancerTypes, gatewayTypes, firewallTypes, privateLinkTypes, bastionTypes, vpnTypes)...),
 	Bindings: slices.Concat(append(
 		standard("virtualNetworks", "VirtualNetworks_CreateOrUpdate", "VirtualNetworks_Get", "VirtualNetworks_UpdateTags", "VirtualNetworks_Delete", "VirtualNetworks_List", "VirtualNetworks_ListAll", nil),
 		Binding{Operation: "Subnets_CreateOrUpdate", Kind: Put, Type: "virtualNetworks/subnets"},
@@ -72,7 +72,7 @@ var network = &Provider{
 		Binding{Operation: "Subnets_List", Kind: List, Type: "virtualNetworks/subnets"}),
 		standard("networkSecurityGroups", "NetworkSecurityGroups_CreateOrUpdate", "NetworkSecurityGroups_Get", "NetworkSecurityGroups_UpdateTags", "NetworkSecurityGroups_Delete", "NetworkSecurityGroups_List", "NetworkSecurityGroups_ListAll", nil),
 		standard("publicIPAddresses", "PublicIPAddresses_CreateOrUpdate", "PublicIPAddresses_Get", "PublicIPAddresses_UpdateTags", "PublicIPAddresses_Delete", "PublicIPAddresses_List", "PublicIPAddresses_ListAll", nil),
-		balancerBindings, gatewayBindings, firewallBindings),
+		balancerBindings, gatewayBindings, firewallBindings, privateLinkBindings, bastionBindings, vpnBindings),
 	Bounds: []string{
 		"Address metadata only: no packet is routed, filtered or translated and no public address is allocated (properties.ipAddress stays absent).",
 		"Virtual networks need at least one valid, non-overlapping CIDR prefix; subnets must lie inside it and must not overlap one another. Subnets are separate child resources and are not embedded in the virtual network document.",
@@ -82,6 +82,10 @@ var network = &Provider{
 		"Application gateways of the SKUs Standard_v2 and WAF_v2 are records: no request is served, forwarded or inspected, and operationalState stays absent. References between listeners, rules, path maps, pools, settings, probes and redirections are checked, and the subnet is only for application gateways. Certificates are names of Key Vault secrets that nothing reads; certificate data and passwords are refused. Layer 4 listeners, advanced routing, private link, start, stop and backend health are not simulated.",
 		"Web Application Firewall policies are records: custom rules are checked but never evaluated, and the name, version and rule IDs of a managed rule set are stored as they are written.",
 		"Azure Firewall is a record in a virtual network of its own resource group, with its rules in a firewall policy; no packet is filtered. Firewall policies, rule collection groups and IP groups check types, tiers, addresses, ports, priorities and references. Two rule collection groups of a policy cannot have one priority, which is a rule of the simulator. Virtual WAN hubs, rules in the firewall itself, intrusion detection, TLS inspection, the explicit proxy, drafts and packet capture are not simulated.",
+		"Private endpoints connect to a private link service, or to a sub-resource of another catalog resource whose SKU supports it, on record only: no private address or network interface is allocated, so customDnsConfigs and the record sets of a DNS zone group stay absent, and nothing is reachable through an endpoint. A connection to a private link service is approved, or waits as Pending if it is manual; the service can approve, reject or remove it, and the endpoint shows the state. The subnet and the connection of an endpoint cannot change. Other resources do not list their connections, and a connection by alias, visibility and automatic approval lists are not simulated.",
+		"Private link services name frontends of a load balancer without pools of IP addresses, and one to eight addresses in subnets with privateLinkServiceNetworkPolicies Disabled.",
+		"Azure Bastion hosts are records: no session exists. The subnet AzureBastionSubnet, the public IP address and the settings of each SKU are checked, and dnsName stays absent. Shareable links and the recording of sessions are not simulated.",
+		"VPN gateways, local network gateways and their connections are records: there is no tunnel, so connectionStatus is always NotConnected. SKUs, generations, addresses and prefixes, autonomous system numbers and IPsec policies are checked when a resource is written. A shared key is refused and none is generated. ExpressRoute, connections of clients, NAT rules, BGP peering addresses, reset, routes and packet capture are not simulated.",
 		"DDoS protection plans are records that virtual networks and public IP addresses can name. No attack is measured or mitigated.",
 		"NAT gateways of the Standard SKU are records with at most 16 public IPv4 addresses, for subnets of one virtual network; nothing is translated. StandardV2 and public IP prefixes are not simulated.",
 	},
@@ -203,6 +207,12 @@ func subnetCheck(c *Change) error {
 		if len(object) != 1 || object["id"] == nil {
 			return refuse("properties.networkSecurityGroup must contain only the id of an existing network security group.")
 		}
+		if strings.EqualFold(c.Name, "GatewaySubnet") {
+			return unsuitable("The subnet GatewaySubnet cannot use a network security group.")
+		}
+	}
+	if err := subnetLinkCheck(c); err != nil {
+		return err
 	}
 	return subnetNATCheck(c)
 }

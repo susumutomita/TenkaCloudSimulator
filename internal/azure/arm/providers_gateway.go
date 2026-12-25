@@ -179,9 +179,7 @@ func gatewayAddresses(c *Change, p *parts) error {
 	if subnet == "" {
 		return unsuitable("The gatewayIPConfiguration '%s' needs a subnet.", places[0]["name"])
 	}
-	// The same rules as for the frontends: the location and the names that
-	// belong to other services.
-	if err := c.privateAddress(map[string]any{"name": places[0]["name"], "properties": map[string]any{"subnet": map[string]any{"id": subnet}}}); err != nil {
+	if err := c.sharedSubnet(subnet); err != nil {
 		return err
 	}
 	frontends, err := p.add("frontendIPConfigurations")
