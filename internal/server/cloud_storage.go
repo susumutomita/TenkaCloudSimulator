@@ -174,6 +174,10 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 		_ = appEngine.Close()
 		return nil, nil, nil, nil, nil, err
 	}
+	if err = containers.addGateway(db, cfg, appEngine); err != nil {
+		_ = appEngine.Close()
+		return nil, nil, nil, nil, nil, err
+	}
 	storage := gcp
 	gcp = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if service := messaging.handler(r.URL.EscapedPath()); service != nil {
