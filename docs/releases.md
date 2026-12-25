@@ -71,12 +71,14 @@ jobs and publishes after they succeed. The tag, the commit and the built
 artifacts stay the same. The command repeats every unsuccessful job, so do not
 use it when the list has another job: that failure is a defect to correct.
 
-If `publish` alone failed with `HTTP 403: Resource not accessible by integration`,
-compare the workflow files of the tag with those of `main`. GitHub can refuse the
-token of a workflow a release whose target commit has other workflow files. This
-is the likely cause for v0.3.6, whose `publish` still passed the commit as
-`--target`: `main` had changed `ci.yml` after the tagged commit. A rerun uses the
-workflow of the tag, so a correction on `main` does not reach an existing tag.
+One other case may be repeated: `publish` alone failed with `HTTP 403: Resource
+not accessible by integration`, and no release or draft exists for the tag.
+GitHub refuses the token of a workflow a release whose target commit has a
+workflow file that is on no branch with the same path and content. v0.3.6 failed
+this way, because its `publish` still passed the commit as `--target` and `main`
+had changed `ci.yml` after the tagged commit. After a branch had the `ci.yml` of
+the tag again, repeating `publish` succeeded. A rerun uses the workflow of the
+tag, so a correction on `main` does not reach an existing tag.
 
 ## Prepare from a fixed source
 
