@@ -130,7 +130,7 @@ The rules come from the [CreateFileSystem](https://docs.aws.amazon.com/fsx/lates
 A [snapshot](https://docs.aws.amazon.com/fsx/latest/OpenZFSGuide/snapshots-openzfs.html) keeps the files of one volume, without the volumes below it. At most 100 exist per Region (a local limit).
 
 - Clients read them in `.zfs/snapshot/<name>` of the volume, a directory that no listing shows. As in AWS, the export needs `crossmnt`. A path in a snapshot can be mounted too. Every change there answers `NFS3ERR_ROFS`.
-- RestoreVolumeFromSnapshot refuses a snapshot that is not the newest one without `DELETE_INTERMEDIATE_SNAPSHOTS`, and one with clones of those newer snapshots without `DELETE_CLONED_VOLUMES`. It is complete when it answers, so `AdministrativeActions` is absent. Files that were created since are `NFS3ERR_STALE` for clients that have them open.
+- RestoreVolumeFromSnapshot refuses a snapshot that is not the newest one without `DELETE_INTERMEDIATE_SNAPSHOTS`, and one with clones of those newer snapshots without `DELETE_CLONED_VOLUMES`. It is complete when it answers, so `AdministrativeActions` is absent. Files that were created since are `NFS3ERR_STALE` for clients that have them open. A file that comes back under the name of a volume which was created since stays hidden below that volume.
 - `OriginSnapshot` of CreateVolume with `CLONE` or `FULL_COPY` begins the new volume with the files of the snapshot. A clone is on the file system of its snapshot, and the snapshot cannot be deleted before it. A full copy can be on another file system of the Region and has no such tie.
 - `INCREMENTAL_COPY` belongs to CopySnapshotAndUpdateVolume, which is not implemented, and is refused.
 
