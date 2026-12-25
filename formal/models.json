@@ -6443,6 +6443,7 @@
         "internal/aws/catalog/models/deadline.json",
         "internal/aws/catalog/models/detective.json",
         "internal/aws/catalog/models/devicefarm.json",
+        "internal/aws/catalog/models/devops-agent.json",
         "internal/aws/catalog/models/directconnect.json",
         "internal/aws/catalog/models/dlm.json",
         "internal/aws/catalog/models/dms.json",
@@ -6544,6 +6545,7 @@
         "internal/aws/catalog/models/sagemaker-runtime.json",
         "internal/aws/catalog/models/sagemaker.json",
         "internal/aws/catalog/models/security-ir.json",
+        "internal/aws/catalog/models/securityagent.json",
         "internal/aws/catalog/models/securityhub.json",
         "internal/aws/catalog/models/securitylake.json",
         "internal/aws/catalog/models/serverlessrepo.json",
@@ -6885,7 +6887,15 @@
         "internal/aws/catalog/connect_health_test.go",
         "internal/aws/catalog/models/connecthealth.json",
         "test/e2e/catalog_fixtures/connecthealth.json",
-        "test/e2e/connect_health_text.py"
+        "test/e2e/connect_health_text.py",
+        "internal/aws/catalog/devops_agent.go",
+        "internal/aws/catalog/devops_agent_assets.go",
+        "internal/aws/catalog/devops_agent_test.go",
+        "test/e2e/devops_agent_spaces.py",
+        "internal/aws/catalog/agent_records.go",
+        "internal/aws/catalog/security_agent.go",
+        "internal/aws/catalog/security_agent_test.go",
+        "test/e2e/security_agent_spaces.py"
       ],
       "mutants": [
         {

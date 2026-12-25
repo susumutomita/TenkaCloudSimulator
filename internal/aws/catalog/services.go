@@ -38,7 +38,7 @@ func Services() []*Service {
 		deadlineCloud, databaseMigration, costExplorer, bcmDataExports, braket, artifact, aiopsGroup,
 		batch, outposts, pcs, serverlessRepo,
 		connectHealth, healthImaging, healthLake, omics, keyspaces, grafana,
-		b2bi, qBusiness, connect, chimeVoice, chimeIdentity, chimeMediaPipelines, chimeMeetingsService, chimeMessagingService, workMail, wickr, rePostPrivate, networkFirewall, simpleWorkflow, lightsail, dataPipeline, launchWizard, marketplaceCatalog, elasticVMware, devopsGuru,
+		b2bi, qBusiness, connect, chimeVoice, chimeIdentity, chimeMediaPipelines, chimeMeetingsService, chimeMessagingService, workMail, wickr, rePostPrivate, networkFirewall, simpleWorkflow, lightsail, dataPipeline, launchWizard, marketplaceCatalog, elasticVMware, devopsGuru, devopsAgent, securityAgent,
 		workspacesInstances,
 	}
 }

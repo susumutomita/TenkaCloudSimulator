@@ -28,7 +28,7 @@ func tokenLifetime(service, operation string) int64 {
 		return int64(appFlowTokenLife / time.Second)
 	case service == continuumModel:
 		return int64(continuumTokenLife / time.Second)
-	case service == directoryDataModel:
+	case service == directoryDataModel, service == daModel && operation == "CreateAgentSpace":
 		return 8 * 3600
 	case service == wickrModel:
 		return wickrTokenLifetime
