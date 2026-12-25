@@ -950,6 +950,7 @@ func TestContainerBuildWaitsTooLong(t *testing.T) {
 // turn comes before the answer is written. So the build has phases of its own.
 func TestContainerBuildKeepsItsPhasesToItself(t *testing.T) {
 	q := newQueueTest(t)
+	q.containers.host = func(BuildOrder) BuildHost { return &shellHost{refuse: errors.New("no container")} }
 	const id = "wait:11111111-2222-4333-8444-555555555555"
 	if _, err := q.containers.reserve(context.Background(), id); err != nil {
 		t.Fatal(err)
@@ -958,7 +959,7 @@ func TestContainerBuildKeepsItsPhasesToItself(t *testing.T) {
 	build := &cbBuild{id: id, project: "wait", start: now, end: now + 60000, timeout: 5, snapshot: map[string]any{},
 		run: &cbRun{Phases: []cbRunPhase{{Kind: "SUBMITTED", Status: "SUCCEEDED"}, {Kind: "QUEUED", Status: "IN_PROGRESS", Start: now}}}}
 	(&request{e: q.engine, region: "us-east-1"}).cbLaunch(build, &cbContainerJob{})
-	q.containers.Close() // The build is over then.
+	q.containers.work.Wait()
 	if got := build.run.Phases; len(got) != 2 || got[1].Status != "IN_PROGRESS" {
 		t.Errorf("the build changed the answer: %+v", got)
 	}

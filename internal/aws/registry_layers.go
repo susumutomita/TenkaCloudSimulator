@@ -31,6 +31,8 @@ const (
 var (
 	registryDigest = regexp.MustCompile(`sha256:[0-9a-f]{64}`)
 	registryBlob   = regexp.MustCompile(`/blobs/(sha256:[0-9a-f]{64})$`)
+	// A repository can have either word in the middle of its name.
+	registryText = regexp.MustCompile(`/(manifests|referrers)/[^/]+$`)
 )
 
 func digestOf(content []byte) string {
@@ -176,7 +178,10 @@ func (t registryTransport) RoundTrip(request *http.Request) (*http.Response, err
 		return t.next.RoundTrip(request)
 	}
 	out := request.Clone(request.Context())
-	manifest := strings.Contains(out.URL.Path, "/manifests/")
+	manifest, referrers := false, false
+	if parts := registryText.FindStringSubmatch(out.URL.Path); parts != nil {
+		manifest, referrers = parts[1] == "manifests", parts[1] == "referrers"
+	}
 	if manifest && request.Method == http.MethodPut && request.Body != nil {
 		content, err := io.ReadAll(io.LimitReader(request.Body, imageManifestLimit+1))
 		_ = request.Body.Close()
@@ -189,7 +194,7 @@ func (t registryTransport) RoundTrip(request *http.Request) (*http.Response, err
 		t.layers.same(string(content), stored)
 		out.Body, out.ContentLength = io.NopCloser(strings.NewReader(stored)), int64(len(stored))
 		out.URL.Path = strings.Replace(out.URL.Path, digestOf(content), digestOf([]byte(stored)), 1)
-	} else if !strings.Contains(out.URL.Path, "/referrers/") { // They name their subject as clients do.
+	} else if !referrers { // They name their subject as clients do.
 		// The digest in the path of a layer or a manifest, and the one at the end of
 		// an upload or in a request to share a layer.
 		out.URL.Path = t.layers.named(out.URL.Path, true)
@@ -226,7 +231,7 @@ func (t registryTransport) RoundTrip(request *http.Request) (*http.Response, err
 		if request.Method == http.MethodGet {
 			response.Body = io.NopCloser(io.NewSectionReader(layer.file, 0, layer.size))
 		}
-	case (manifest || strings.Contains(out.URL.Path, "/referrers/")) && request.Method == http.MethodGet && response.StatusCode == http.StatusOK:
+	case (manifest || referrers) && request.Method == http.MethodGet && response.StatusCode == http.StatusOK:
 		content, err := io.ReadAll(io.LimitReader(response.Body, imageManifestLimit+1))
 		_ = response.Body.Close()
 		if err != nil || len(content) > imageManifestLimit {
