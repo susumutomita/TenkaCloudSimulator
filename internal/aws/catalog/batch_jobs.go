@@ -500,7 +500,9 @@ func batchCancelJob(q *request) (map[string]any, error) {
 
 // batchQueueDeleting stops the job of a queue that is deleted with its jobs.
 func batchQueueDeleting(q *request, _ *sql.Tx, queue *row) error {
-	q.e.batchGuest.stop(func(g *containerGuest) bool { return g.region == queue.Region && g.parent == queue.ID })
+	q.committed = func() {
+		q.e.batchGuest.stop(func(g *containerGuest) bool { return g.region == queue.Region && g.parent == queue.ID })
+	}
 	return nil
 }
 

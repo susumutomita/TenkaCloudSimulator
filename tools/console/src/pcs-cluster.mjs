@@ -1,7 +1,7 @@
 // Requests and response checks of the AWS Parallel Computing Service cluster
 // panel. The panel sends the same JSON 1.0 operations an SDK sends and shows
-// what they return. Nothing here is a node count or a job: the simulator runs
-// no scheduler and launches no instance.
+// what they return. Nothing here is a node count or a job: those are in the
+// Slurm REST API of the cluster, and no instance starts.
 
 export const pcsPanelOperations = ['GetCluster', 'UpdateCluster', 'ListComputeNodeGroups', 'ListQueues', 'GetComputeNodeGroup'];
 
@@ -30,12 +30,12 @@ async function pcsCall(request, region, operation, input, signal) {
 
 // clusterFacts checks that a GetCluster or UpdateCluster output describes the
 // requested cluster and projects what the panel shows. A cluster that reports
-// endpoints or an auth key is refused: the simulator has none to report.
+// an auth key is refused: the simulator has none to report.
 export function clusterFacts(output, identifier) {
   const cluster = output?.cluster;
   if (cluster?.id !== identifier || typeof cluster.arn !== 'string' || !cluster.arn || typeof cluster.status !== 'string' || !cluster.status ||
       !pcsSizeLimits[cluster.size] || cluster.scheduler?.type !== 'SLURM' || typeof cluster.scheduler.version !== 'string' ||
-      cluster.endpoints?.length || cluster.slurmConfiguration?.authKey)
+      cluster.slurmConfiguration?.authKey)
     throw Error('Invalid PCS cluster response.');
   const slurm = cluster.slurmConfiguration ?? {};
   return {
@@ -43,6 +43,7 @@ export function clusterFacts(output, identifier) {
     scheduler: cluster.scheduler.type + ' ' + cluster.scheduler.version,
     scaleDown: slurm.scaleDownIdleTimeInSeconds ?? null,
     accounting: slurm.accounting?.mode ?? '', slurmRest: slurm.slurmRest?.mode ?? '',
+    endpoints: (cluster.endpoints ?? []).map(e => `${e.type} ${e.ipv6Address ? `[${e.ipv6Address}]` : e.privateIpAddress}:${e.port}`),
     settings: Array.isArray(slurm.slurmCustomSettings) ? slurm.slurmCustomSettings : [],
     subnets: cluster.networking?.subnetIds ?? [], securityGroups: cluster.networking?.securityGroupIds ?? [],
   };

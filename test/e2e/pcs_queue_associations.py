@@ -2,8 +2,8 @@
 
 Native EC2 and IAM resources are created through their own SDK clients, PCS
 validates its references against them, statuses follow the engine clock, and
-the state survives a restart of the process. No scheduler, node or job exists
-or is exercised, and no cloud call is made. Not run by test/e2e/check.py or
+the state survives a restart of the process. No job is exercised
+(pcs_slurm_jobs.py does that), and no cloud call is made. Not run by test/e2e/check.py or
 CI; run it by hand with dist/tenkacloud-simulator built from the same source.
 """
 import contextlib
@@ -104,7 +104,7 @@ def main():
             iam.create_instance_profile(InstanceProfileName='plain-profile')
             iam.add_role_to_instance_profile(InstanceProfileName='plain-profile', RoleName='plain-role')
 
-            scheduler = {'type': 'SLURM', 'version': '24.11'}
+            scheduler = {'type': 'SLURM', 'version': '25.11'}
             refused('ValidationException', lambda: pcs.create_cluster(clusterName='hpc', scheduler=scheduler, size='SMALL', networking={'subnetIds': ['subnet-nothere']}), 400)
             refused('ValidationException', lambda: pcs.create_cluster(clusterName='hpc', scheduler=scheduler, size='SMALL',
                                                                      networking={'subnetIds': [subnet], 'securityGroupIds': ['sg-nothere']}), 400)

@@ -614,8 +614,10 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   with a lifecycle on the engine clock, validates subnets, security groups and
   instance profiles against the native EC2 and IAM stores, and keeps the
   documented Slurm settings and size limits readable and mergeable with
-  `UpdateCluster`. No Slurm scheduler runs, no instance is launched and no node
-  or job exists. [Lifecycle, limits and references](docs/aws-pcs.md);
+  `UpdateCluster`. A cluster with the Slurm REST API turned on takes Python jobs
+  through a subset of that API and really runs them, one at a time, in the
+  contained interpreter. Slurm itself does not run, shell jobs are refused and
+  no instance is launched. [Lifecycle, limits, jobs and references](docs/aws-pcs.md);
   [queue associations and IAM](docs/pcs-queue-associations.md).
   Amazon WorkSpaces Secure Browser stores portals and their user settings and
   network settings, associates one settings resource with several portals,

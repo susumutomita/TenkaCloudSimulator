@@ -8722,6 +8722,11 @@ REQUIRED_MUTANTS['PCSClusterLifecycle'] = {
 }
 REQUIRED_SOURCE_SCOPES['PCSClusterLifecycle'] = {
     'internal/aws/catalog/pcs_lifecycle.go',
+    'internal/aws/catalog/pcs_slurm.go',
+    'internal/aws/catalog/pcs_jobs.go',
+    'internal/aws/catalog/pcs_jobs_test.go',
+    'internal/aws/catalog/container_programs.go',
+    'test/e2e/pcs_slurm_jobs.py',
     'internal/aws/catalog/pcs_lifecycle_helpers_test.go',
     'internal/aws/catalog/pcs_references_test.go',
     'internal/aws/catalog/pcs_availability.go',

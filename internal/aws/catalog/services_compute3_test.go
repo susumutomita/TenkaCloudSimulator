@@ -265,7 +265,7 @@ func TestOutpostsSitesAndOutpostsAreStoredRecords(t *testing.T) {
 func TestPCSClustersNodeGroupsAndQueues(t *testing.T) {
 	h := newPCSHarness(t)
 	tick := func() { h.now = h.now.Add(pcsSettleInterval) }
-	cluster := map[string]any{"clusterName": "hpc", "scheduler": map[string]any{"type": "SLURM", "version": "24.11"}, "size": "SMALL",
+	cluster := map[string]any{"clusterName": "hpc", "scheduler": map[string]any{"type": "SLURM", "version": "25.11"}, "size": "SMALL",
 		"networking": map[string]any{"subnetIds": []any{"subnet-0a1b2c3d"}}, "tags": map[string]any{"team": "a"},
 		"slurmConfiguration": map[string]any{"scaleDownIdleTimeInSeconds": 120, "slurmCustomSettings": []any{map[string]any{"parameterName": "Prolog", "parameterValue": "/x"}}, "accounting": map[string]any{"mode": "NONE"}}}
 	created := h.json1("pcs", "CreateCluster", cluster)
@@ -301,8 +301,8 @@ func TestPCSClustersNodeGroupsAndQueues(t *testing.T) {
 		"accounting": func(m map[string]any) {
 			m["slurmConfiguration"] = map[string]any{"accounting": map[string]any{"mode": "STANDARD"}}
 		},
-		"slurm rest": func(m map[string]any) {
-			m["slurmConfiguration"] = map[string]any{"slurmRest": map[string]any{"mode": "STANDARD"}}
+		"version after its end of life": func(m map[string]any) {
+			m["scheduler"] = map[string]any{"type": "SLURM", "version": "25.05"}
 		},
 		"purge zero": func(m map[string]any) {
 			m["slurmConfiguration"] = map[string]any{"accounting": map[string]any{"mode": "NONE", "defaultPurgeTimeInDays": 0}}
@@ -446,7 +446,7 @@ func TestPCSClustersNodeGroupsAndQueues(t *testing.T) {
 func TestPCSUpdateClusterMergesNestedSlurmSettings(t *testing.T) {
 	h := newPCSHarness(t)
 	settings := []any{map[string]any{"parameterName": "Prolog", "parameterValue": "/x"}}
-	cluster := map[string]any{"clusterName": "merge", "scheduler": map[string]any{"type": "SLURM", "version": "24.05"}, "size": "MEDIUM",
+	cluster := map[string]any{"clusterName": "merge", "scheduler": map[string]any{"type": "SLURM", "version": "25.11"}, "size": "MEDIUM",
 		"networking":         map[string]any{"subnetIds": []any{"subnet-0a1b2c3d"}},
 		"slurmConfiguration": map[string]any{"scaleDownIdleTimeInSeconds": 120, "slurmCustomSettings": settings, "accounting": map[string]any{"mode": "NONE", "defaultPurgeTimeInDays": 30}}}
 	expect(t, h.json1("pcs", "CreateCluster", cluster), 200, "")
@@ -474,7 +474,6 @@ func TestPCSUpdateClusterMergesNestedSlurmSettings(t *testing.T) {
 		"empty":                   {},
 		"accounting":              {"accounting": map[string]any{"mode": "STANDARD"}},
 		"accounting without mode": {"accounting": map[string]any{"defaultPurgeTimeInDays": 5}},
-		"rest":                    {"slurmRest": map[string]any{"mode": "STANDARD"}},
 		"rest without mode":       {"slurmRest": map[string]any{}},
 		"range":                   {"scaleDownIdleTimeInSeconds": 0},
 		"networking":              nil,

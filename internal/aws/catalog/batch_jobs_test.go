@@ -35,7 +35,7 @@ func TestBatchJobsRunRetryAndEnd(t *testing.T) {
 	}
 	call := func(operation string, input map[string]any, status int) map[string]any {
 		t.Helper()
-		code := map[int]string{200: "", 400: "ClientException", 403: "AccessDeniedException"}[status]
+		code := map[int]string{200: "", 400: "ClientException", 403: "AccessDeniedException", 500: "ServerException"}[status]
 		r := h.rest("batch", "POST", "/v1/"+operation, input)
 		expect(t, r, status, code)
 		return r.body
@@ -145,4 +145,19 @@ func TestBatchJobsRunRetryAndEnd(t *testing.T) {
 	call("submitjob", map[string]any{"jobName": "array", "jobQueue": "jobs", "jobDefinition": "python", "arrayProperties": map[string]any{"size": 2}}, 400)
 	h.policy.deny["batch:SubmitJob arn:aws:batch:us-east-1:000000000000:job-definition/python:1"] = true
 	call("submitjob", map[string]any{"jobName": "denied", "jobQueue": "jobs", "jobDefinition": "python"}, 403)
+
+	// Deleting the queue stops its job, but only once the deletion is stored.
+	program.run = func(ctx context.Context, _ pythonruntime.Invocation) error {
+		call("updatejobqueue", map[string]any{"jobQueue": "jobs", "state": "DISABLED"}, 200)
+		inject(t, h.db, "CREATE TRIGGER full BEFORE DELETE ON aws_catalog_resources WHEN OLD.kind='jobQueue' BEGIN SELECT RAISE(ABORT,'disk'); END")
+		call("deletejobqueue", map[string]any{"jobQueue": "jobs"}, 500)
+		kept := ctx.Err()
+		inject(t, h.db, "DROP TRIGGER full")
+		call("deletejobqueue", map[string]any{"jobQueue": "jobs"}, 200)
+		if kept != nil || ctx.Err() == nil {
+			t.Errorf("the job ended with %v while its queue stayed, and with %v after the deletion", kept, ctx.Err())
+		}
+		return ctx.Err()
+	}
+	work()
 }
