@@ -1,10 +1,10 @@
 package catalog
 
 import (
+	"cmp"
 	"encoding/json"
 	"os"
 	"reflect"
-	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -39,20 +39,29 @@ func TestSelectionMatchesReviewedSpecifications(t *testing.T) {
 	}
 }
 
-// Only the models in the table of the extractor come from the newer botocore.
+// Every model comes from the botocore version that the extractor's table names,
+// and the redistributed notices name that version.
 func TestModelVersionsFollowTheExtractor(t *testing.T) {
-	source, err := os.ReadFile("../../../tools/awsmodels/extract.py")
-	table := regexp.MustCompile(`(?s)\nPINNED = '([^']+)'.*\nNEWER = dict\.fromkeys\(\((.+?)\), '([^']+)'\)`).FindStringSubmatch(string(source))
-	if err != nil || table == nil {
+	var table struct {
+		Pinned string
+		Newer  map[string]string
+	}
+	source, err := os.ReadFile("../../../tools/awsmodels/versions.json")
+	if err != nil || json.Unmarshal(source, &table) != nil {
 		t.Fatal("no table of versions", err)
 	}
+	notices, err := os.ReadFile("../../../third_party/BOTOCORE-NOTICES.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, name := range embeddedModels() {
-		want := table[1]
-		if strings.Contains(table[2], "'"+name+"'") {
-			want = table[3]
+		want := cmp.Or(table.Newer[name], table.Pinned)
+		model, err := loadModel(name)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if model, err := loadModel(name); err != nil || model.Source.Version != want {
-			t.Fatalf("%s is not from botocore %s: %v", name, want, err)
+		if got := model.Source.Version; got != want || !strings.Contains(string(notices), got) {
+			t.Fatalf("%s comes from botocore %s; the table names %s and the notices must name it", name, got, want)
 		}
 	}
 }
