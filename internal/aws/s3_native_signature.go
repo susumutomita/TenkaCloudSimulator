@@ -2,6 +2,7 @@ package aws
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -13,6 +14,7 @@ var (
 	errSignedHeader = errors.New("invalid local SigV4 authentication")
 	errLocalKey     = errors.New("invalid or expired local AWS credentials")
 	errStaleSigned  = errors.New("signed at another time than the clock of the simulator")
+	errSessionState = errors.New("the role of the local session could not be read")
 )
 
 // Why the simulator does not serve an S3 request, whether or not its signature
@@ -40,6 +42,9 @@ func RefuseSignedS3(w http.ResponseWriter, r *http.Request, err error) bool {
 		fail(w, r, "AuthorizationHeaderMalformed", "The Authorization header is not a SigV4 header for this simulator. Its Region has to be one of "+strings.Join(Regions, ", ")+".")
 	case errors.Is(err, errS3Unserved), errors.Is(err, errS3Unrouted), errors.Is(err, errRoleDelegated):
 		fail(w, r, "NotImplemented", err.Error())
+	case errors.Is(err, errSessionState):
+		slog.Error("S3 authentication failed", "error", err)
+		fail(w, r, "InternalError", "Identity state could not be read.")
 	case errors.Is(err, errLocalKey):
 		fail(w, r, "InvalidAccessKeyId", "The local access key and session token are not valid, or their session has ended.")
 	case errors.Is(err, errStaleSigned):

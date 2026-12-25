@@ -66,6 +66,8 @@ def main():
             assert reader.get_object(Bucket='records', Key=KEYS[0])['Body'].read() == KEYS[0].encode()
             refused('AccessDenied', lambda: reader.get_object(Bucket='records', Key=KEYS[2]), 403)
             refused('AccessDenied', lambda: reader.get_public_access_block(Bucket='records'), 403)
+            # As in AWS, only a role that may list the bucket learns that a key is absent.
+            refused('AccessDenied', lambda: reader.get_object(Bucket='records', Key='reports/absent'), 403)
 
             refused('SignatureDoesNotMatch', lambda: signed(team, 's3', access[0], '0' * 64, access[2]).get_object(Bucket='records', Key=KEYS[0]), 403)
             refused('InvalidAccessKeyId', lambda: signed(other, 's3', *access).get_object(Bucket='records', Key=KEYS[0]), 403)

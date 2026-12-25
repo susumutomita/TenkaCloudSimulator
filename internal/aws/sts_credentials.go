@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -246,7 +247,7 @@ func (a *STSAuthority) AuthenticateRouted(r *http.Request, routes *ServiceRoutes
 	}
 	if validate != nil {
 		if err := validate(r.Context()); err != nil {
-			return nil, SDKIdentity{}, fmt.Errorf("%w: local role session is no longer valid", errLocalKey)
+			return nil, SDKIdentity{}, roleSessionError(err)
 		}
 	}
 	ctx := context.WithValue(r.Context(), stsAuthorityContextKey{}, a)
@@ -261,7 +262,7 @@ func (a *STSAuthority) AuthenticateRouted(r *http.Request, routes *ServiceRoutes
 	if snapshot != nil {
 		policy, err := snapshot(r.Context())
 		if err != nil {
-			return nil, SDKIdentity{}, fmt.Errorf("%w: local role session is no longer valid", errLocalKey)
+			return nil, SDKIdentity{}, roleSessionError(err)
 		}
 		ctx = context.WithValue(ctx, sdkPolicyContextKey{}, policy)
 	}
@@ -277,6 +278,15 @@ func (a *STSAuthority) AuthenticateRouted(r *http.Request, routes *ServiceRoutes
 	clone := r.Clone(ctx)
 	clone.Header.Del("X-Amz-Security-Token")
 	return clone, identity, nil
+}
+
+// roleSessionError keeps a role that was deleted or replaced, which ends its
+// sessions, apart from stored state that could not be read.
+func roleSessionError(err error) error {
+	if refused := (ssmFailure{}); errors.As(err, &refused) || errors.Is(err, errRoleReplaced) {
+		return fmt.Errorf("%w: local role session is no longer valid", errLocalKey)
+	}
+	return fmt.Errorf("%w: %w", errSessionState, err)
 }
 
 // ConsoleBinding retains only an internal session reference, never an operator

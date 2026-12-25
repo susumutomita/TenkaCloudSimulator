@@ -30,6 +30,7 @@ The codes are from the S3 [error responses](https://docs.aws.amazon.com/AmazonS3
 | Reason | HTTP status and code |
 | --- | --- |
 | The policy of the role does not allow the operation on this bucket or object. Whether it exists is not told. | 403 `AccessDenied` |
+| `GetObject` of a key without a current object. As in AWS, only a role whose policy allows `s3:ListBucket` on the bucket is told so. | 404 `NoSuchKey`, or 403 `AccessDenied` without `s3:ListBucket` |
 | The signature does not match: wrong secret key, a changed path, header or body, an unsigned `x-amz-` header, a payload that is not hashed, a body that is not accepted | 403 `SignatureDoesNotMatch` |
 | Unknown key, wrong or missing session token, expired session, deleted or replaced role, a session of another team or from before a restart. The answer is the same for all of them. | 403 `InvalidAccessKeyId` |
 | Signed more than 5 minutes ago or ahead | 403 `RequestTimeTooSkewed` |
@@ -37,6 +38,7 @@ The codes are from the S3 [error responses](https://docs.aws.amazon.com/AmazonS3
 | An operation, query, path or header outside the table above | 501 `NotImplemented` |
 | A role session, when S3 is [left to the AWS Emulator](../aws-service-routing.md), which does not know the roles of the simulator | 501 `NotImplemented` |
 | A signature together with an access token or the cookie of the console | 400 `InvalidRequest` |
+| The simulator cannot read the role or its policy | 500 `InternalError` |
 
 AWS answers an expired or malformed session token with a code of its own (`ExpiredToken`, `InvalidToken`); the simulator does not tell these cases apart. The Region of the signature may differ from the Region of the bucket, which AWS refuses.
 

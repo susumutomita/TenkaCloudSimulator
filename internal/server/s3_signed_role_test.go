@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -72,7 +73,7 @@ func TestSignedS3RoleIsBoundToItsBucketAndSeesWhyItIsRefused(t *testing.T) {
 		c, err := access.sdk.Issue(aws.STSSessionRequest{Principal: "player", RoleARN: "arn:aws:iam::000000000000:role/player", RoleID: "AROA-player", SessionName: "drill", Duration: 15 * time.Minute,
 			Validate: func(context.Context) error {
 				if !live {
-					return http.ErrNoCookie
+					return errors.New("storage is broken")
 				}
 				return nil
 			}, Snapshot: func(context.Context) (core.Policy, error) {
@@ -125,6 +126,8 @@ func TestSignedS3RoleIsBoundToItsBucketAndSeesWhyItIsRefused(t *testing.T) {
 		// The SDK for JavaScript ends the path of a bucket with "/". The bucket is what the policy has to allow.
 		{"bucket with a slash", signedS3(issue(access, bucket), now, "us-east-1", "PUT", "/records/"+block, open), 200, ""},
 		{"bucket with a slash, objects allowed", signedS3(issue(access, objects), now, "us-east-1", "GET", "/records/"+block, ""), 403, "AccessDenied"},
+		{"absent object", signed("GET", "/records/absent", ""), 404, "NoSuchKey"},
+		{"absent object, bucket not allowed", signedS3(issue(access, objects), now, "us-east-1", "GET", "/records/absent", ""), 403, "AccessDenied"},
 		{"object of another bucket", signed("GET", "/private/a%20b%2B.txt", ""), 403, "AccessDenied"},
 		{"change of another bucket", signed("PUT", "/private"+block, open), 403, "AccessDenied"},
 		{"allowed by the policy, not served", signed("PUT", "/records/new.txt", "x"), 501, "NotImplemented"},
@@ -162,9 +165,5 @@ func TestSignedS3RoleIsBoundToItsBucketAndSeesWhyItIsRefused(t *testing.T) {
 		}
 	}
 	live = false
-	w := httptest.NewRecorder()
-	access.ServeHTTP(w, signed("GET", "/records/a%20b%2B.txt", ""))
-	if w.Code != 403 || !strings.Contains(w.Body.String(), "InvalidAccessKeyId") {
-		t.Errorf("a session of a deleted role: %d %s", w.Code, w.Body)
-	}
+	check(access, []row{{"role that cannot be read", signed("GET", "/records/a%20b%2B.txt", ""), 500, "InternalError"}})
 }
