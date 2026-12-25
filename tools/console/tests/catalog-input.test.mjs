@@ -260,6 +260,28 @@ test('the catalog view renders, opens a detail, edits and tags through native re
   await flush();
   assert.deepEqual(calls.at(-1), ['ListTags', {ResourceId: id}]);
   assert.deepEqual(plain(find(n => n.props?.trackBy === 'key').props.items), [{key: 'team', value: 'vault'}]);
+
+  // The edit of an update that replaces the resource starts from a new read,
+  // also in a member that holds the whole resource. Another user's change stays.
+  const stored = {Name: 'costs', Description: 'first'}, arn = 'arn:e', string = {type: 'string', required: true};
+  const billing = {model: 'bcm-data-exports', title: 'Data Exports', protocol: 'json', targetPrefix: 'E', signingName: 'bcm-data-exports', bounds: [], operations: [],
+    inputShapes: {Export: {type: 'structure', members: [{name: 'Description', shape: 'S'}, {name: 'Name', shape: 'S'}]}, S: {type: 'string'}},
+    resources: [{kind: 'export', arnWire: 'ExportArn', nameWire: 'Name', operations: {
+      list: {name: 'ListExports', members: [], items: 'Exports', itemName: 'ExportName', itemArn: 'ExportArn'},
+      read: {name: 'GetExport', lookup: 'ExportArn', lookupKey: 'arn', wrapper: 'Export', members: [{name: 'ExportArn', ...string}]},
+      update: {name: 'UpdateExport', lookup: 'ExportArn', lookupKey: 'arn', replaces: true, from: 'Export', editable: ['Export'],
+        members: [{name: 'Export', type: 'structure', shape: 'Export', required: true}, {name: 'ExportArn', ...string}]}}}]};
+  view = mountCatalog({...props, request: async (path, options) => path === '/d' ? {ok: true, json: async () => ({services: [billing]})}
+    : {ok: true, text: async () => JSON.stringify(options.headers['X-Amz-Target'] === 'E.GetExport' ? {Export: {...stored, ExportArn: arn}} : {Exports: [{ExportName: 'costs', ExportArn: arn}]})}});
+  render();
+  await flush();
+  const exports = find(n => n.props?.columnDefinitions && n.props?.items?.length);
+  exports.props.columnDefinitions[0].cell(exports.props.items[0]).props.onFollow({preventDefault() {}});
+  await flush();
+  stored.Description = 'changed by another user';
+  find(n => n.children?.flat(Infinity).includes('Edit') && n.props?.onClick).props.onClick();
+  await flush();
+  assert.deepEqual(JSON.parse(all(find(n => n.props?.controlId === 'catalog-field-Export')).find(n => n.props?.onChange).props.value), stored);
 });
 
 test('the legacy AIOps bookmark is visibly unavailable if the model or investigation group is missing', async () => {

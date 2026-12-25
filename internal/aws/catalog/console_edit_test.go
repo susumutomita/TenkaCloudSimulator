@@ -36,6 +36,9 @@ func consoleEdit(t *testing.T, h *harness, model, kind string, current map[strin
 		return out
 	}
 	edit := renamed(current).(map[string]any)
+	if op.From != "" {
+		return op, map[string]any{op.From: edit}
+	}
 	maps.DeleteFunc(edit, func(key string, _ any) bool { return !slices.Contains(op.Editable, key) })
 	return op, edit
 }
@@ -45,6 +48,8 @@ func consoleEdit(t *testing.T, h *harness, model, kind string, current map[strin
 func TestReplacingUpdates(t *testing.T) {
 	role := "arn:aws:iam::000000000000:role/clock"
 	schedules, sources, er, costs, guardrails, lex := newSchedulerFixture(t), newHarness(t, appSync), newER(t), newHarness(t, costExplorer), newHarness(t, bedrock), newLexHarness(t)
+	exports, images, mail := newHarness(t, bcmDataExports), newHarness(t, imageBuilder), newHarness(t, sesV2)
+	inference, feeds := eiHarness(t)
 
 	expect(t, schedules.schedule("POST", "s", "rate(5 minutes)", map[string]any{"Description": "first", "State": "DISABLED", "ScheduleExpressionTimezone": "Asia/Tokyo",
 		"ActionAfterCompletion": "DELETE", "StartDate": "2026-12-01T00:00:00.5Z", "EndDate": "2027-12-01T00:00:00Z"}), 200, "")
@@ -79,6 +84,38 @@ func TestReplacingUpdates(t *testing.T) {
 	lexMust(t, lex.lex("PUT", alias, map[string]any{"botAliasName": "live", "description": "first", "botVersion": "1", "sentimentAnalysisSettings": map[string]any{"detectSentiment": false},
 		"botAliasLocaleSettings": map[string]any{"en_US": map[string]any{"enabled": true}}}), 202)
 
+	export := exports.json1("bcm-data-exports", "CreateExport", map[string]any{"Export": map[string]any{"Name": "costs", "Description": "first", "RefreshCadence": map[string]any{"Frequency": "SYNCHRONOUS"},
+		"DataQuery": map[string]any{"QueryStatement": "SELECT 1"}, "DestinationConfigurations": map[string]any{"S3Destination": map[string]any{"S3Bucket": "bucket", "S3Prefix": "p", "S3Region": "us-east-1",
+			"S3OutputConfigurations": map[string]any{"Compression": "GZIP", "Format": "TEXT_OR_CSV", "OutputType": "CUSTOM", "Overwrite": "OVERWRITE_REPORT"}}}}}).body["ExportArn"]
+	named := func(call func(op string, input map[string]any) reply, read, update, member string, id any) func(map[string]any) reply {
+		return func(input map[string]any) reply {
+			if input == nil {
+				return call(read, map[string]any{member: id})
+			}
+			input = maps.Clone(input)
+			input[member] = id
+			return call(update, input)
+		}
+	}
+
+	feed := eiFeed(eiCrop("a"))
+	feed["name"] = "first"
+	feedID := feeds.made(t, "feed", feed)
+
+	distribution := images.ib("CreateDistributionConfiguration", map[string]any{"name": "d", "description": "first", "distributions": []any{map[string]any{"region": "us-east-1"}}, "clientToken": "d"}).body["distributionConfigurationArn"]
+	policy := images.ib("CreateLifecyclePolicy", map[string]any{"name": "p", "description": "first", "status": "DISABLED", "executionRole": role, "resourceType": "AMI_IMAGE", "clientToken": "p",
+		"policyDetails":     []any{map[string]any{"action": map[string]any{"type": "DEPRECATE"}, "filter": map[string]any{"type": "COUNT", "value": 3}}},
+		"resourceSelection": map[string]any{"tagMap": map[string]any{"stage": "test"}}}).body["lifecyclePolicyArn"]
+	built := func(op string, input map[string]any) reply {
+		if input["clientToken"] = "u"; strings.HasPrefix(op, "Get") {
+			delete(input, "clientToken")
+		}
+		return images.ib(op, input)
+	}
+
+	expect(t, mail.rest("sesv2", "POST", "/v2/email/contact-lists", map[string]any{"ContactListName": "c", "Description": "first",
+		"Topics": []any{map[string]any{"TopicName": "weekly", "DisplayName": "Weekly", "DefaultSubscriptionStatus": "OPT_OUT"}}}), 200, "")
+
 	path := func(h *harness, scope, write, path string) func(map[string]any) reply {
 		return func(input map[string]any) reply {
 			if input == nil {
@@ -99,16 +136,18 @@ func TestReplacingUpdates(t *testing.T) {
 			map[string]any{"State": "ENABLED", "ScheduleExpressionTimezone": "UTC", "ActionAfterCompletion": "NONE"}},
 		{sources, "appsync", "dataSource", "description", path(sources, "appsync", "POST", source+"/d"), "dataSource", 5, map[string]any{"type": "NONE"}},
 		{er.harness, "entityresolution", "matchingWorkflow", "description", path(er.harness, "entityresolution", "PUT", "/matchingworkflows/w"), "", 6, nil},
-		{costs, "ce", "costCategory", "DefaultValue", func(input map[string]any) reply {
-			if input == nil {
-				return costs.json1("ce", "DescribeCostCategoryDefinition", map[string]any{"CostCategoryArn": category})
-			}
-			input["CostCategoryArn"] = category
-			return costs.json1("ce", "UpdateCostCategoryDefinition", input)
-		}, "CostCategory", 5, map[string]any{"EffectiveStart": time.Now().UTC().Format("2006-01") + "-01T00:00:00Z"}},
+		{costs, "ce", "costCategory", "DefaultValue", named(func(op string, input map[string]any) reply { return costs.json1("ce", op, input) },
+			"DescribeCostCategoryDefinition", "UpdateCostCategoryDefinition", "CostCategoryArn", category), "CostCategory", 5, map[string]any{"EffectiveStart": time.Now().UTC().Format("2006-01") + "-01T00:00:00Z"}},
 		{guardrails, "bedrock", "guardrail", "description", path(guardrails, "bedrock", "PUT", "/guardrails/"+str(guardrail.body["guardrailId"])), "", 10, nil},
 		{lex, "lexv2-models", "bot", "description", path(lex, "lexv2-models", "PUT", bot), "", 7, map[string]any{"botType": "Bot"}},
 		{lex, "lexv2-models", "botAlias", "description", path(lex, "lexv2-models", "PUT", alias), "", 5, nil},
+		{exports, "bcm-data-exports", "export", "Description", named(func(op string, input map[string]any) reply { return exports.json1("bcm-data-exports", op, input) },
+			"GetExport", "UpdateExport", "ExportArn", export), "Export", 6, nil},
+		{inference, eiModel, "feed", "name", path(inference, eiModel, "PUT", "/v1/feed/"+feedID), "", 3, nil},
+		{images, "imagebuilder", "distributionConfiguration", "description", named(built, "GetDistributionConfiguration", "UpdateDistributionConfiguration", "distributionConfigurationArn", distribution),
+			"distributionConfiguration", 2, nil},
+		{images, "imagebuilder", "lifecyclePolicy", "description", named(built, "GetLifecyclePolicy", "UpdateLifecyclePolicy", "lifecyclePolicyArn", policy), "lifecyclePolicy", 6, map[string]any{"status": "ENABLED"}},
+		{mail, "sesv2", "contactList", "Description", path(mail, "sesv2", "PUT", "/v2/email/contact-lists/c"), "", 2, nil},
 	} {
 		read := func() map[string]any {
 			got := c.call(nil)
@@ -117,16 +156,20 @@ func TestReplacingUpdates(t *testing.T) {
 				got.body = got.body[c.wrapper].(map[string]any)
 			}
 			maps.DeleteFunc(got.body, func(key string, _ any) bool {
-				return strings.HasPrefix(strings.ToLower(key), "last") || key == "updatedAt" || strings.HasPrefix(key, "botAliasHistory")
+				return strings.HasPrefix(strings.ToLower(key), "last") || key == "updatedAt" || key == "dateUpdated" || strings.HasPrefix(key, "botAliasHistory")
 			})
 			return got.body
 		}
 		before := read()
 		op, edit := consoleEdit(t, c.h, c.model, c.kind, before)
-		if !op.Replaces || len(edit) != c.offered || edit[c.changes] != "first" {
+		fields := edit
+		if op.From != "" {
+			fields = edit[op.From].(map[string]any)
+		}
+		if !op.Replaces || len(fields) != c.offered || fields[c.changes] != "first" {
 			t.Fatalf("%s: the form of %+v starts with %v", c.kind, op, edit)
 		}
-		edit[c.changes], before[c.changes] = "second", "second"
+		fields[c.changes], before[c.changes] = "second", "second"
 		if r := c.call(edit); r.status/100 != 2 {
 			t.Fatalf("%s: %d %s", c.kind, r.status, r.raw)
 		}
@@ -139,6 +182,10 @@ func TestReplacingUpdates(t *testing.T) {
 				delete(before, member.Name)
 				delete(before, op.Reads[member.Name])
 			}
+		}
+		if op.From != "" {
+			delete(fields, c.changes) // The only optional value of an export.
+			delete(before, c.changes)
 		}
 		maps.Copy(before, c.bare)
 		if _, typed := edit["type"]; typed {
@@ -153,7 +200,8 @@ func TestReplacingUpdates(t *testing.T) {
 	}
 }
 
-// The console would lose a member that it cannot read back, at any depth.
+// The console would lose a member that it cannot read back, at any depth. A
+// member that holds the whole resource can have one too, such as credentials.
 func TestReplacingUpdateNeedsReadableMembers(t *testing.T) {
 	spec := *bedrock
 	spec.Ops = slices.Clone(spec.Ops)
@@ -161,6 +209,12 @@ func TestReplacingUpdateNeedsReadableMembers(t *testing.T) {
 	op.Reads = maps.Clone(op.Reads)
 	delete(op.Reads, "tierConfig")
 	if _, err := bind(&spec); err == nil || !strings.Contains(err.Error(), "contentPolicyConfig.tierConfig") {
+		t.Fatal(err)
+	}
+	profiles := *appFlow
+	profiles.Ops = slices.Clone(profiles.Ops)
+	profiles.Ops[slices.IndexFunc(profiles.Ops, func(op Op) bool { return op.Name == "UpdateConnectorProfile" })].Replaces = true
+	if _, err := bind(&profiles); err == nil || !strings.Contains(err.Error(), "connectorProfileConfig.connectorProfileCredentials") {
 		t.Fatal(err)
 	}
 	// A merging update loses nothing, but Reads must name a member.

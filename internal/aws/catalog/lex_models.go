@@ -1451,17 +1451,6 @@ func (q *request) lexListVersions(bot string) (map[string]any, error) {
 
 // --- bots and aliases
 
-// lexCreateBot checks iam:PassRole on the role the bot would assume before
-// the generic create authorizes the new bot.
-func lexCreateBot(q *request) (map[string]any, error) {
-	if role, ok := q.input["roleArn"].(string); ok {
-		if err := q.authorizeAction("iam:PassRole", role); err != nil {
-			return nil, err
-		}
-	}
-	return q.executeKind()
-}
-
 // lexAliasInput refuses alias settings the simulator would not honour.
 func lexAliasInput(input map[string]any) error {
 	if err := refuseMembers(input, "ValidationException", "not supported by the simulator: no conversation log or sentiment analysis exists.", "conversationLogSettings"); err != nil {

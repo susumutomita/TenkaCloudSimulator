@@ -1440,7 +1440,7 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 			return nil, fmt.Errorf("catalog %s operation %s: %w", spec.Model, op.Name, err)
 		}
 		if op.Replaces || op.Reads != nil {
-			if op.Kind != Update || len(op.Fields) == 0 {
+			if op.Kind != Update || len(op.Fields) == 0 || op.Replaces && op.Handle != nil {
 				return nil, fmt.Errorf("catalog %s operation %s replaces members that the catalog does not update", spec.Model, op.Name)
 			}
 			if member := b.unread(op, spec.resource(op.Resource)); member != "" {

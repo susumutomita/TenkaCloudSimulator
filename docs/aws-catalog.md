@@ -421,7 +421,8 @@ Descriptors of every service also publish `inputShapes` (with `shape` on each
 complex create, update, put or tag member), `editable` on update operations,
 `replaces` on an update that removes or resets the optional members left out (the
 console then sends every current value, also a role, which needs `iam:PassRole`),
-`reads` with the names under which the read returns input members that it renames, and `arnTemplate` or `tagsWire` where a resource needs them; they are served
+`from` with the input member that then holds the whole resource (Data Exports
+`Export`), `reads` with the names under which the read returns input members that it renames, and `arnTemplate` or `tagsWire` where a resource needs them; they are served
 at `/_simulator/v1/catalog/aws`, not in the capability document.
 
 The [catalog API reference](/_simulator/docs/catalog.html) serves one OpenAPI

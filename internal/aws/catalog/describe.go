@@ -140,8 +140,10 @@ type OpDescriptor struct {
 	// Replaces marks an update that removes or resets the members which the
 	// request leaves out, so a client sends every current value. Reads names the
 	// input members, at every depth, that the read returns under another name.
+	// From is the member, if any, that holds the whole resource.
 	Replaces bool              `json:"replaces,omitempty"`
 	Reads    map[string]string `json:"reads,omitempty"`
+	From     string            `json:"from,omitempty"`
 	// Token is the input member that must carry the resource's current
 	// concurrency token (ResourceDescriptor.TokenWire).
 	Token string `json:"token,omitempty"`
@@ -398,6 +400,9 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 		method, uri = "POST", "/"
 	}
 	od := OpDescriptor{Name: op.Name, Method: method, URI: uri, Lookup: op.Lookup, Parent: op.Parent, LookupKey: lookupKey(op.Lookup, res), Fixed: op.Fixed, Token: op.Token, Offer: op.Offer, Replaces: op.Replaces, Reads: op.Reads}
+	if op.Replaces {
+		od.From = op.From
+	}
 	if input := b.model.Shapes[official.Input]; input != nil {
 		for _, name := range input.sortedMembers() {
 			member := input.Members[name]
@@ -642,10 +647,16 @@ func (b *binding) editable(op *Op, res *Resource) []string {
 func (b *binding) unread(op *Op, res *Resource) string {
 	input, seen := b.model.shape(b.model.Operations[op.Name].Input), map[[2]string]bool{}
 	for _, name := range b.editable(op, res) {
-		if op.Reads[name] == "" && (!op.Replaces || name == op.From && slices.Contains(input.Required, name)) {
-			continue // The console asks for all of a required From.
+		if !op.Replaces && op.Reads[name] == "" {
+			continue
 		}
-		if path := b.lostMember(name, input.Members[name], b.model.shape(res.Shape), op.Reads, seen); path != "" {
+		read := b.model.shape(res.Shape)
+		if name == op.From { // It holds the whole resource.
+			whole := input.Members[name]
+			whole.Shape = res.Shape
+			read = &Shape{Members: map[string]Member{name: whole}}
+		}
+		if path := b.lostMember(name, input.Members[name], read, op.Reads, seen); path != "" {
 			return path
 		}
 	}

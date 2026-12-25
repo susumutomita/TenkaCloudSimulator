@@ -32,6 +32,7 @@ func TestBrokenSpecificationsFailComposition(t *testing.T) {
 		"missing lookup":    func(s *Service) { s.Ops[1].Lookup = "" },
 		"bad lookup member": func(s *Service) { s.Ops[1].Lookup = "Nope" },
 		"replacing create":  func(s *Service) { s.Ops[0].Replaces = true },
+		"replacing handler": func(s *Service) { s.Ops[2].Replaces, s.Ops[2].Handle = true, (*request).executeKind },
 		"unbound official":  func(s *Service) { s.Ops = s.Ops[:4] },
 		"child needs parent": func(s *Service) {
 			s.Resources = append(s.Resources, &Resource{Kind: "part", Shape: "Widget", Parent: "widget", ID: "name", ARN: "arn:{partition}:x", NameMember: "Name"})

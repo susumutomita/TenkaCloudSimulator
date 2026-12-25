@@ -167,7 +167,8 @@ type Op struct {
 	// Replaces marks an update that replaces the resource, as the official
 	// operation does: each of the Fields that the request leaves out returns to
 	// the value of a new resource, or is removed. The descriptor says so, and the
-	// console then sends every value that it read.
+	// console then sends every value that it read. Only the generic update does
+	// this, so the operation has no Handle.
 	Replaces bool
 	// Reads names, for the input members of an update that the official read
 	// returns under another name, that name. It holds at every depth.

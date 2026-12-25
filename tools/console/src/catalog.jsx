@@ -416,9 +416,10 @@ export function fieldText(service,member,value,reads){
 }
 
 // editValues starts the form of an update from the resource as its read returned
-// it, also where the read gives a member another name.
+// it, also where the read gives a member another name, or where one member holds
+// the whole resource (Data Exports Export).
 export function editValues(service,op,members,current){
- return Object.fromEntries(members.map(m=>[m.name,fieldText(service,m,current[op.reads?.[m.name]||m.locationName||m.name],op.reads)]));
+ return Object.fromEntries(members.map(m=>[m.name,fieldText(service,m,m.name===op.from?current:current[op.reads?.[m.name]||m.locationName||m.name],op.reads)]));
 }
 
 // resourceARN is the described ARN, or the simulator's ARN template filled
@@ -1080,7 +1081,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   };
   return <ContentLayout header={<SpaceBetween size="s">{named&&namedCatalogNav()}{crumbs(name)}<Header variant="h1" description={singular}
     actions={<SpaceBetween direction="horizontal" size="xs">
-     {canEdit&&<Button disabled={busy||loading||!detail} onClick={()=>updateOp.token?editFromList(selected):startEdit()}>{t('Edit','編集')}</Button>}
+     {canEdit&&<Button disabled={busy||loading||!detail} onClick={()=>updateOp.token||updateOp.replaces?editFromList(selected):startEdit()}>{t('Edit','編集')}</Button>}
      {batchDefinition&&batchOperations.describe&&<Button iconName="refresh" ariaLabel={t('Refresh revision','リビジョンを更新')} disabled={busy||loading||!batchARN(selected)} onClick={()=>inspect(selected)}/>}
      {deregisterButton(detail)}
      {!batchDefinition&&resource.operations.delete&&<Button disabled={busy||loading} onClick={()=>askRemove(selected)}>{t('Delete','削除')}</Button>}</SpaceBetween>}>{name}</Header></SpaceBetween>}>

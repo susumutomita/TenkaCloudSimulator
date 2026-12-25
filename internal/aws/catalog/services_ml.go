@@ -391,10 +391,10 @@ var lexModels = &Service{
 			Generate: map[string]any{"botId": "$parentId", "botAliasStatus": "Available", "creationDateTime": "$now", "lastUpdatedDateTime": "$now"}},
 	},
 	Ops: []Op{
-		{Name: "CreateBot", Kind: Create, Resource: "bot", Check: lexBot, Handle: lexCreateBot, Described: true},
+		{Name: "CreateBot", Kind: Create, Resource: "bot", Check: lexBot, PassRoles: []string{"roleArn"}},
 		{Name: "DescribeBot", Kind: Read, Resource: "bot", Lookup: "botId"},
 		{Name: "ListBots", Kind: List, Resource: "bot"},
-		{Name: "UpdateBot", Kind: Update, Resource: "bot", Lookup: "botId", Check: lexBot, Touch: []string{"lastUpdatedDateTime"}, Handle: lexCreateBot, Described: true, Replaces: true,
+		{Name: "UpdateBot", Kind: Update, Resource: "bot", Lookup: "botId", Check: lexBot, Touch: []string{"lastUpdatedDateTime"}, PassRoles: []string{"roleArn"}, Replaces: true,
 			Fields: []string{"botName", "description", "roleArn", "dataPrivacy", "idleSessionTTLInSeconds", "botType", "errorLogSettings"}},
 		{Name: "DeleteBot", Kind: Delete, Resource: "bot", Lookup: "botId", Accept: []string{"skipResourceInUseCheck"}, Set: map[string]any{"botStatus": "Deleting"}, CheckInUse: lexBotInUse},
 		{Name: "CreateBotLocale", Kind: Create, Resource: "botLocale", Parent: "botId", Accept: []string{"botVersion"}, Check: lexLocale, AuthorizeResource: lexOnBot},
