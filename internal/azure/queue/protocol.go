@@ -77,21 +77,17 @@ func respondXML(w http.ResponseWriter, status int, v any) {
 	w.WriteHeader(status)
 	_, _ = w.Write(append([]byte(xml.Header), body...))
 }
-func opaque() (string, error) {
+func opaque() string {
 	var b [24]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(b[:]), nil
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
 }
-func messageID() (string, error) {
+func messageID() string {
 	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
+	_, _ = rand.Read(b[:])
 	b[6] = b[6]&15 | 64
 	b[8] = b[8]&63 | 128
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 func stamp(t int64) string { return time.Unix(t, 0).UTC().Format(http.TimeFormat) }
 func integer(q url.Values, key string, def, min, max int64) (int64, error) {

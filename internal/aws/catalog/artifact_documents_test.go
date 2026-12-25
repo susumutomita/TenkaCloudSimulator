@@ -508,6 +508,7 @@ func TestArtifactIsOneGlobalScopeAndKeepsSettingsAcrossARestart(t *testing.T) {
 
 func TestArtifactConcurrentReadsNeverFail(t *testing.T) {
 	h := artifactHarness(t)
+	h.faults = nil // Requests run at the same time.
 	var wg sync.WaitGroup
 	failures := make(chan string, 64)
 	for i := 0; i < 32; i++ {

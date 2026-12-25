@@ -128,12 +128,10 @@ func NewELBStore(db *sql.DB) (*ELBStore, error) {
 	return &ELBStore{db}, nil
 }
 
-func elbID() (string, error) {
+func elbID() string {
 	b := make([]byte, 8)
-	if _, e := rand.Read(b); e != nil {
-		return "", e
-	}
-	return hex.EncodeToString(b), nil
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }
 func elbPrefix(region string) string {
 	return "arn:aws:elasticloadbalancing:" + region + ":" + elbAccount + ":"
@@ -331,9 +329,7 @@ func (s *ELBStore) CreateLoadBalancer(ctx context.Context, lb ELBLoadBalancer, a
 	if !errors.Is(err, sql.ErrNoRows) {
 		return ELBLoadBalancer{}, err
 	}
-	if lb.ID, err = elbID(); err != nil {
-		return ELBLoadBalancer{}, err
-	}
+	lb.ID = elbID()
 	if lb.ARN = elbLoadBalancerARN(lb.Region, lb.Name, lb.ID); lb.Type == elbNetwork {
 		lb.ARN = elbNetworkARN(lb.Region, lb.Name, lb.ID)
 	}
@@ -468,9 +464,7 @@ func (s *ELBStore) CreateTargetGroup(ctx context.Context, tg ELBTargetGroup, aut
 	if !errors.Is(err, sql.ErrNoRows) {
 		return ELBTargetGroup{}, err
 	}
-	if tg.ID, err = elbID(); err != nil {
-		return ELBTargetGroup{}, err
-	}
+	tg.ID = elbID()
 	tg.ARN = elbTargetGroupARN(tg.Region, tg.Name, tg.ID)
 	if err = authorize("elasticloadbalancing:CreateTargetGroup", tg.ARN); err != nil {
 		return ELBTargetGroup{}, err
@@ -716,10 +710,7 @@ func (s *ELBStore) CreateListener(ctx context.Context, listener ELBListener, aut
 	if count >= elbListenerLimit {
 		return ELBListener{}, elbErr("TooManyListeners", fmt.Sprintf("This local load balancer supports at most %d listeners.", elbListenerLimit))
 	}
-	id, err := elbID()
-	if err != nil {
-		return ELBListener{}, err
-	}
+	id := elbID()
 	listener.ARN = elbPrefix(listener.Region) + "listener/" + lb.kind() + "/" + lb.Name + "/" + lb.ID + "/" + id
 	data, _ := json.Marshal(listener)
 	if _, err = tx.ExecContext(ctx, "INSERT INTO aws_elb_listeners(arn,region,load_balancer,port,target_group,document) VALUES(?,?,?,?,?,?)", listener.ARN, listener.Region, lb.ARN, listener.Port, group, string(data)); err != nil {

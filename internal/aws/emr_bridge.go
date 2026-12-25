@@ -26,6 +26,9 @@ func emrInvalid(message string) error { return catalog.Failure("ValidationExcept
 func emrRoles(ctx context.Context, tx *sql.Tx, serviceRole, profile string) (catalog.EMRRoles, error) {
 	var out catalog.EMRRoles
 	role, err := iamManagedRole(ctx, tx, serviceRole)
+	if readFailed(err) {
+		return out, err
+	}
 	if err != nil || role.RoleName != serviceRole {
 		return out, emrInvalid("ServiceRole must name an existing native IAM role.")
 	}
@@ -33,6 +36,9 @@ func emrRoles(ctx context.Context, tx *sql.Tx, serviceRole, profile string) (cat
 		return out, emrInvalid("ServiceRole must trust elasticmapreduce.amazonaws.com.")
 	}
 	member, p, err := emrProfileRole(ctx, tx, profile)
+	if readFailed(err) {
+		return out, err
+	}
 	if err != nil {
 		return out, emrInvalid("JobFlowRole must name a native IAM instance profile holding one role of the same name that trusts ec2.amazonaws.com.")
 	}
@@ -48,10 +54,10 @@ func emrProfileRole(ctx context.Context, tx *sql.Tx, name string) (IAMRole, IAMI
 		return IAMRole{}, p, err
 	}
 	if p.InstanceProfileName != name || len(p.Roles) != 1 || p.Roles[0].RoleName != name {
-		return IAMRole{}, p, errors.New("instance profile membership")
+		return IAMRole{}, p, ssmFailure{"InvalidInput", "The instance profile must hold one role of the same name."}
 	}
 	if trusted, err := iamTrustForService(p.Roles[0].AssumeRolePolicyDocument, "ec2.amazonaws.com"); err != nil || !trusted {
-		return IAMRole{}, p, errors.New("instance profile trust")
+		return IAMRole{}, p, ssmFailure{"InvalidInput", "The role of the instance profile must trust EC2."}
 	}
 	return p.Roles[0], p, nil
 }
@@ -65,6 +71,9 @@ func emrDenied(message string) error {
 func emrCopy(ctx context.Context, tx *sql.Tx, c catalog.EMRCopy) (catalog.EMRCopyResult, error) {
 	var result catalog.EMRCopyResult
 	role, profile, err := emrProfileRole(ctx, tx, c.Roles.Profile)
+	if readFailed(err) {
+		return result, err
+	}
 	if err != nil || profile.InstanceProfileID != c.Roles.ProfileID || role.RoleID != c.Roles.RoleID || role.RoleName != c.Roles.Role {
 		return result, &catalog.EMRCopyFailure{Reason: "InvalidInstanceProfile", Message: "The cluster's instance profile or its role was replaced, removed or no longer trusts EC2."}
 	}
@@ -113,7 +122,7 @@ func emrCopy(ctx context.Context, tx *sql.Tx, c catalog.EMRCopy) (catalog.EMRCop
 		}
 		files = append(files, f)
 	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return result, err
 	}
 	if len(files) == 0 {

@@ -210,14 +210,8 @@ func (q *request) nfCreateFirewall() (map[string]any, error) {
 			return nil, err
 		}
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
-	token, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
+	token := newID("uuid", "")
 	document := map[string]any{"FirewallName": name, "FirewallArn": arn, "FirewallId": id, "FirewallPolicyArn": policyARN, "VpcId": vpc,
 		"SubnetMappings": subnets, "UpdateToken": token}
 	// The API reference: "When you create a firewall, the operation
@@ -380,10 +374,7 @@ func (q *request) nfMutate(change func(tx *sql.Tx, r *row) error) (row, error) {
 			return err
 		}
 		if q.op.Name != "DeleteFirewall" {
-			token, err := newID("uuid", "")
-			if err != nil {
-				return err
-			}
+			token := newID("uuid", "")
 			// The logging configuration has no part in the UpdateToken.
 			if q.op.Name != "UpdateLoggingConfiguration" {
 				r.Document["UpdateToken"] = token

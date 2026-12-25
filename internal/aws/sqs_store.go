@@ -81,9 +81,7 @@ CREATE TABLE IF NOT EXISTS aws_sqs_redrive(region TEXT NOT NULL,name TEXT NOT NU
 
 func newSQSID() string {
 	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		panic(err)
-	}
+	_, _ = rand.Read(b[:])
 	return hex.EncodeToString(b[:])
 }
 

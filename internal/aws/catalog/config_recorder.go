@@ -296,10 +296,7 @@ func (q *request) configPutRecorder() (map[string]any, error) {
 	update := found && existing.Name == name
 	target := existing
 	if !update {
-		id, err := newID(configRecorderResource.ID, name)
-		if err != nil {
-			return nil, err
-		}
+		id := newID(configRecorderResource.ID, name)
 		target = row{Service: configModel, Region: q.region, Kind: configRecorderKind, ID: id, Name: name, Tags: map[string]string{},
 			ARN: q.formatARN(configRecorderResource, id, name, nil)}
 		if tags, ok := q.input["Tags"]; ok {

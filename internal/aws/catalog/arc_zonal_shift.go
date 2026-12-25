@@ -322,10 +322,7 @@ func (q *request) arcStartShift() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	var shift arcShift
 	err = q.commit(func(tx *sql.Tx) error {
 		resource, err := q.arcManagedResource(tx, arn)

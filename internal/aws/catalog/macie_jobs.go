@@ -382,10 +382,7 @@ func (q *request) macieCommitJob(tx *sql.Tx, r *row, plan *maciePlan) error {
 }
 
 func (q *request) macieStoreFinding(tx *sql.Tx, job *row, target macieTarget, result map[string]any, severity int64, now time.Time) error {
-	id, err := newID("hex:32", "")
-	if err != nil {
-		return err
-	}
+	id := newID("hex:32", "")
 	stamp := now.Format(time.RFC3339Nano)
 	bucketARN := "arn:aws:s3:::" + target.bucket.Name
 	finding := map[string]any{

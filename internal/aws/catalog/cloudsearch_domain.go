@@ -131,7 +131,11 @@ func cloudSearchRefusal(status int, format string, args ...any) error {
 // with the sequence in the endpoint. A recreated domain, a domain whose index
 // was never deployed and a deleted domain are all the same unknown endpoint.
 func cloudSearchDeployed(db querier, target cloudSearchEndpointRequest) (map[string]map[string]any, error) {
+	var missing *fault
 	seq, err := cloudSearchSeq(db, target.region, target.domain)
+	if err != nil && !errors.As(err, &missing) {
+		return nil, err
+	}
 	if err != nil || seq != target.seq {
 		return nil, cloudSearchRefusal(http.StatusNotFound, "The CloudSearch domain endpoint does not exist.")
 	}

@@ -181,13 +181,7 @@ func (s *CloudFrontStore) save(ctx context.Context, id, match string, creating b
 	return o, tx.Commit()
 }
 
-func newCFOriginID() (string, error) {
-	id, err := elbID()
-	if err != nil {
-		return "", err
-	}
-	return "vo_" + id, nil
-}
+func newCFOriginID() string { return "vo_" + elbID() }
 
 // CloudFormation preallocates the ID so Ref/GetAtt and the native row agree.
 // Creation always uses INSERT; an existing ID can only change through a matched update.
@@ -243,10 +237,7 @@ func saveCFOriginTx(ctx context.Context, tx *sql.Tx, id, match string, creating 
 			return CFVpcOrigin{}, cfFailure{400, "EntityLimitExceeded", "The local limit is 50 VPC origins."}
 		}
 	}
-	o.ETag, err = elbID()
-	if err != nil {
-		return CFVpcOrigin{}, err
-	}
+	o.ETag = elbID()
 	o.XMLNS, o.Config, o.LastModifiedTime = cloudFrontNS, c, now
 	data, err := json.Marshal(o)
 	if err != nil {

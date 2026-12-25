@@ -217,12 +217,9 @@ func (q *request) lwCreate() (map[string]any, error) {
 		return nil, err
 	}
 	dryRun, _ := q.input["dryRun"].(bool)
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	arn := q.lwARN(id)
-	err = q.authorize(arn)
+	err := q.authorize(arn)
 	if err == nil && len(tags) > 0 {
 		err = q.authorizeAction("launchwizard:TagResource", arn)
 	}

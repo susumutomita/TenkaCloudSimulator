@@ -331,10 +331,7 @@ func crCreateAssociation(q *request) (map[string]any, error) {
 			return nil, err
 		}
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	arn := q.crAssociationARN(membershipID, id)
 	if err := q.crAuthorizeAll(q.crARN("configuredtable", tableID), arn, q.crARN("membership", membershipID)); err != nil {
 		return nil, err

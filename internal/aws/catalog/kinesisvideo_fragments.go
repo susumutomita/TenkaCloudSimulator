@@ -277,9 +277,7 @@ func (e *Engine) saveVideoFragment(ctx context.Context, owner row, producerStart
 		return empty, Failure("ClientLimitExceededException", "The local retained media budget is full.")
 	}
 	var random [24]byte
-	if _, err := rand.Read(random[:]); err != nil {
-		return empty, err
-	}
+	_, _ = rand.Read(random[:])
 	r.cursor = base64.RawURLEncoding.EncodeToString(random[:])
 	inserted, err := tx.ExecContext(ctx, `INSERT INTO aws_kinesisvideo_fragments
  (stream_arn,owner_seq,cursor,producer_ms,server_ms,expires_ms,media,digest)

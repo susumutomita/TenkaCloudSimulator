@@ -189,10 +189,7 @@ func (q *request) workMailCreateUser(tx *sql.Tx, organization row) (map[string]a
 	if len(users) >= workMailUserLimit {
 		return nil, &fault{kind: "limit", code: "InvalidParameterException", message: fmt.Sprintf("The organization %s already holds %d users, the default quota.", organization.ID, workMailUserLimit)}
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	document := map[string]any{"UserId": id, "Name": name, "State": "DISABLED", "UserRole": "USER", "MailboxQuota": int64(workMailMaxQuota)}
 	if role, ok := q.input["Role"].(string); ok {
 		document["UserRole"] = role

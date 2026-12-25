@@ -38,10 +38,7 @@ func (e *Engine) notifCodeCommit(ctx context.Context, tx *sql.Tx, now time.Time,
 	if c.OldCommit != "" {
 		detail["oldCommitId"] = c.OldCommit
 	}
-	sourceID, err := newID("uuid", "")
-	if err != nil {
-		return err
-	}
+	sourceID := newID("uuid", "")
 	at := now.UTC().Format("2006-01-02T15:04:05.000Z")
 	source := map[string]any{"version": "0", "id": sourceID, "detail-type": notifCodeCommitType, "source": notifCodeCommitSource,
 		"account": e.cfg.Account, "time": now.UTC().Format(time.RFC3339), "region": c.Region, "resources": []any{c.RepositoryARN}, "detail": detail}
@@ -83,10 +80,7 @@ func (e *Engine) notifCodeCommit(ctx context.Context, tx *sql.Tx, now time.Time,
 	}
 	headline := notifBound("CodeCommit branch "+c.Branch+" "+change+" in "+repository, notifHeadlineMax)
 	for _, config := range configs {
-		id, err := newID("alnum:27", "")
-		if err != nil {
-			return err
-		}
+		id := newID("alnum:27", "")
 		arn := "arn:aws:notifications:" + c.Region + ":" + e.cfg.Account + ":configuration/" + config[strings.LastIndex(config, "/")+1:] + "/event/" + id
 		text := func(value string) map[string]any {
 			return map[string]any{"type": "LOCALIZED_TEXT", "textByLocale": map[string]any{"en_US": value}}

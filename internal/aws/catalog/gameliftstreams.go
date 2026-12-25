@@ -500,10 +500,7 @@ func (q *request) glsReadyApplication(tx *sql.Tx, arn string) (row, error) {
 
 func (q *request) glsCreateStreamGroup() (map[string]any, error) {
 	res := q.resource()
-	id, err := newID(res.ID, "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID(res.ID, "")
 	arn := q.formatARN(res, id, id, nil)
 	class, _ := q.input["StreamClass"].(string)
 	configs, _ := q.input["LocationConfigurations"].([]any)

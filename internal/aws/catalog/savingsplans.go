@@ -538,10 +538,7 @@ func (q *request) spCreate() (map[string]any, error) {
 	if err := q.authorize("*"); err != nil {
 		return nil, err
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	// The service authorization reference lists TagResource for a tagged
 	// purchase, on the plan the request creates (or, for a replayed client
 	// token, on the plan the first request created). The authorizer cannot run

@@ -79,10 +79,7 @@ func cfSaveDistribution(ctx context.Context, tx *sql.Tx, id, match string, creat
 		if exists {
 			return row, cfFailure{409, "DistributionAlreadyExists", "The caller reference already identifies a distribution."}
 		}
-		id, err = cfNewDistributionID("D")
-		if err != nil {
-			return row, err
-		}
+		id = cfNewDistributionID("D")
 		row.value = cfDistribution{Id: id, ARN: cfDistributionARN + id, Status: "Deployed", DomainName: id + ".cloudfront.invalid"}
 	} else {
 		row, err = cfReadDistribution(ctx, tx, id)
@@ -101,10 +98,7 @@ func cfSaveDistribution(ctx context.Context, tx *sql.Tx, id, match string, creat
 		return row, err
 	}
 	row.bucket = bucket
-	row.revision, err = randomCredential(16)
-	if err != nil {
-		return row, err
-	}
+	row.revision = randomCredential(16)
 	row.value.LastModifiedTime = cfNow()
 	row.value.DistributionConfig = c
 	row.value.XMLNS = cloudFrontNS
@@ -224,10 +218,7 @@ func cfCreateInvalidation(ctx context.Context, tx *sql.Tx, id string, batch cfIn
 			return result, err
 		}
 	}
-	identifier, err := cfNewDistributionID("I")
-	if err != nil {
-		return result, err
-	}
+	identifier := cfNewDistributionID("I")
 	result = cfInvalidation{XMLNS: cloudFrontNS, Id: identifier, Status: "Completed", CreateTime: cfNow(), InvalidationBatch: batch}
 	encoded, err := json.Marshal(result)
 	if err != nil {

@@ -137,10 +137,10 @@ func (q *request) readTimeResult(tx *sql.Tx, table row, p timeSelectPlan) (timeR
 	}
 	return out, rows.Err()
 }
-func timeRandomID() (string, error) {
+func timeRandomID() string {
 	var b [20]byte
-	_, err := rand.Read(b[:])
-	return hex.EncodeToString(b[:]), err
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
 }
 func (q *request) queryTimeSeries() (map[string]any, error) {
 	text, _ := q.input["QueryString"].(string)
@@ -237,10 +237,7 @@ func (q *request) queryTimeSeries() (map[string]any, error) {
 		if len(bytes) > 256<<10 {
 			return nil, Failure("QueryExecutionException", "The local result exceeds 256 KiB.")
 		}
-		id, err = timeRandomID()
-		if err != nil {
-			return nil, err
-		}
+		id = timeRandomID()
 		if client != "" || len(output.Rows) > size {
 			var count int
 			if err = tx.QueryRowContext(q.ctx, "SELECT COUNT(*) FROM aws_timestream_queries").Scan(&count); err != nil {
@@ -266,10 +263,8 @@ func (q *request) queryTimeSeries() (map[string]any, error) {
 		var continuation string
 		err = tx.QueryRowContext(q.ctx, "SELECT token FROM aws_timestream_pages WHERE query_id=? AND offset_rows=?", id, end).Scan(&continuation)
 		if errors.Is(err, sql.ErrNoRows) {
-			continuation, err = timeRandomID()
-			if err == nil {
-				_, err = tx.ExecContext(q.ctx, "INSERT INTO aws_timestream_pages(token,query_id,offset_rows) VALUES(?,?,?)", continuation, id, end)
-			}
+			continuation = timeRandomID()
+			_, err = tx.ExecContext(q.ctx, "INSERT INTO aws_timestream_pages(token,query_id,offset_rows) VALUES(?,?,?)", continuation, id, end)
 		}
 		if err != nil {
 			return nil, err

@@ -24,6 +24,11 @@ var errInjectedStorage = errors.New("injected storage fault")
 type faultCounter struct {
 	seen  atomic.Int64
 	armed atomic.Int64
+	// rows also counts the first row of each query twice: its read can fail, and
+	// it can have lost its values.
+	rows atomic.Bool
+	// lost says that the fault was a row without its values.
+	lost atomic.Bool
 }
 
 func (f *faultCounter) step() error {
@@ -40,6 +45,9 @@ type faultDriver struct{ base driver.Driver }
 type faultConn struct {
 	base   driver.Conn
 	faults *faultCounter
+	// held says that one transaction around everything will be rolled back, so
+	// the transactions in it are savepoints.
+	held bool
 }
 type faultTx struct {
 	base   driver.Tx
@@ -66,7 +74,49 @@ func (c *faultConn) PrepareContext(ctx context.Context, q string) (driver.Stmt, 
 	if err := c.faults.step(); err != nil {
 		return nil, err
 	}
-	return c.base.(driver.ConnPrepareContext).PrepareContext(ctx, q)
+	stmt, err := c.base.(driver.ConnPrepareContext).PrepareContext(ctx, q)
+	if err != nil || !c.faults.rows.Load() {
+		return stmt, err
+	}
+	return faultStmt{boundStmt: stmt.(boundStmt), faults: c.faults}, nil
+}
+
+type boundStmt interface {
+	driver.Stmt
+	driver.StmtExecContext
+	driver.StmtQueryContext
+	driver.NamedValueChecker
+}
+type faultStmt struct {
+	boundStmt
+	faults *faultCounter
+}
+type faultRows struct {
+	driver.Rows
+	faults *faultCounter
+	read   bool
+}
+
+func (s faultStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
+	rows, err := s.boundStmt.QueryContext(ctx, args)
+	if err != nil {
+		return nil, err
+	}
+	return &faultRows{Rows: rows, faults: s.faults}, nil
+}
+func (r *faultRows) Next(values []driver.Value) error {
+	first := !r.read
+	if r.read = true; first {
+		if err := r.faults.step(); err != nil {
+			return err
+		}
+	}
+	err := r.Rows.Next(values)
+	if err == nil && first && r.faults.step() != nil {
+		r.faults.lost.Store(true)
+		clear(values)
+	}
+	return err
 }
 func (c *faultConn) Close() error { return c.base.Close() }
 func (c *faultConn) Begin() (driver.Tx, error) {
@@ -75,6 +125,14 @@ func (c *faultConn) Begin() (driver.Tx, error) {
 func (c *faultConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
 	if err := c.faults.step(); err != nil {
 		return nil, err
+	}
+	if c.held {
+		t := heldTx{conn: c}
+		if opts.ReadOnly {
+			t.writable = "; PRAGMA query_only=off"
+			return &faultTx{base: t, faults: c.faults}, c.exec("SAVEPOINT held; PRAGMA query_only=on")
+		}
+		return &faultTx{base: t, faults: c.faults}, c.exec("SAVEPOINT held")
 	}
 	tx, err := c.base.(driver.ConnBeginTx).BeginTx(ctx, opts)
 	if err != nil {
@@ -102,6 +160,19 @@ func (t *faultTx) Commit() error {
 	return t.base.Commit()
 }
 func (t *faultTx) Rollback() error { return t.base.Rollback() }
+func (c *faultConn) exec(statement string) error {
+	_, err := c.base.(driver.ExecerContext).ExecContext(context.Background(), statement, nil)
+	return err
+}
+
+// heldTx is a transaction inside the one that is rolled back in the end.
+type heldTx struct {
+	conn     *faultConn
+	writable string
+}
+
+func (t heldTx) Commit() error   { return t.conn.exec("RELEASE held" + t.writable) }
+func (t heldTx) Rollback() error { return t.conn.exec("ROLLBACK TO held; RELEASE held" + t.writable) }
 
 var registerFaultDriver sync.Once
 
@@ -147,8 +218,35 @@ func newFaultDB(t *testing.T) *faultDB {
 	return &faultDB{DB: db, faults: counter}
 }
 
-func (f *faultDB) arm(at int64) { f.faults.seen.Store(0); f.faults.armed.Store(at) }
-func (f *faultDB) disarm()      { f.faults.armed.Store(0) }
+func (f *faultDB) arm(at int64) {
+	f.faults.lost.Store(false)
+	f.faults.seen.Store(0)
+	f.faults.armed.Store(at)
+}
+
+// met reports whether the armed operation has come.
+func (f *faultDB) met() bool { return f.faults.seen.Load() >= f.faults.armed.Load() }
+func (f *faultDB) disarm()   { f.faults.armed.Store(0); f.faults.rows.Store(false) }
+
+// hold begins the transaction around everything that runs until the next call,
+// which rolls it back.
+func (f *faultDB) hold(begin bool) error {
+	conn, err := f.Conn(context.Background())
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	return conn.Raw(func(raw any) error {
+		c := raw.(*faultConn)
+		if c.held == begin {
+			return errors.New("the connection was replaced")
+		}
+		if c.held = begin; begin {
+			return c.exec("BEGIN IMMEDIATE")
+		}
+		return c.exec("ROLLBACK")
+	})
+}
 
 // dump renders every user table in a stable order so a failed operation can be
 // proven to have left no partial write behind.
@@ -217,6 +315,7 @@ func sweepFaults(t *testing.T, atomic, recover bool, setup func(t *testing.T, db
 	clean := newFaultDB(t)
 	op := setup(t, clean.DB)
 	clean.arm(1 << 62)
+	clean.faults.rows.Store(true)
 	if err := op(context.Background()); err != nil {
 		t.Fatal("fault-free run failed:", err)
 	}
@@ -231,6 +330,7 @@ func sweepFaults(t *testing.T, atomic, recover bool, setup func(t *testing.T, db
 		op := setup(t, db.DB)
 		before := db.dump(t)
 		db.arm(at)
+		db.faults.rows.Store(true)
 		err := op(context.Background())
 		db.disarm()
 		if err == nil {

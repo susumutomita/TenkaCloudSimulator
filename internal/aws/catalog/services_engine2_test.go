@@ -171,7 +171,7 @@ func TestCounterTokensCompareNumbers(t *testing.T) {
 	res := &Resource{Token: "Version", TokenID: "counter"}
 	q := &request{op: &Op{Token: "CurrentVersion"}}
 	document := map[string]any{}
-	if err := q.rotateToken(res, document); err != nil || document["Version"] != int64(1) {
+	if q.rotateToken(res, document); document["Version"] != int64(1) {
 		t.Fatalf("first %v", document)
 	}
 	document["Version"] = json.Number("1")
@@ -187,10 +187,10 @@ func TestCounterTokensCompareNumbers(t *testing.T) {
 	if err := q.checkToken(res, row{Document: document}); err == nil {
 		t.Fatal("a text token matched a number")
 	}
-	if err := q.rotateToken(res, document); err != nil || document["Version"] != int64(2) {
+	if q.rotateToken(res, document); document["Version"] != int64(2) {
 		t.Fatalf("next %v", document)
 	}
-	if err := q.rotateToken(&Resource{Token: "T", TokenID: "words"}, document); err == nil {
+	if _, _, _, err := idGenerator("words"); err == nil {
 		t.Fatal("unknown generator")
 	}
 }

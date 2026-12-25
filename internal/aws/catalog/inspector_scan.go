@@ -363,10 +363,7 @@ func (q *request) inspectorRecord(tx *sql.Tx, function string, latest map[string
 			}
 			continue
 		}
-		id, err := newID(res.ID, "")
-		if err != nil {
-			return err
-		}
+		id := newID(res.ID, "")
 		r = row{Service: inspectorModel, Region: q.region, Kind: res.Kind, ID: id, Name: name, ARN: q.formatARN(res, id, name, nil), Document: document, Tags: map[string]string{}}
 		document["findingArn"] = r.ARN
 		if err := admitNewResource(tx, res, &r, nil); err != nil {

@@ -45,8 +45,8 @@ func (q *request) bkPlanInput(tx *sql.Tx, v any, previous map[string]string) (ma
 		seen[ruleName] = true
 		if id, ok := previous[ruleName]; ok {
 			rule["RuleId"] = id
-		} else if rule["RuleId"], err = newID("uuid", ""); err != nil {
-			return nil, err
+		} else {
+			rule["RuleId"] = newID("uuid", "")
 		}
 		out = append(out, rule)
 	}
@@ -160,10 +160,7 @@ func (q *request) createBackupPlan() (map[string]any, error) {
 	if err := bkCheckTags("BackupPlanTags", tags, maxTagsPerResource); err != nil {
 		return nil, err
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	version := bkVersionID()
 	arn := q.bkARN("backup-plan", id)
 	if err := q.authorize(arn); err != nil {
@@ -556,10 +553,7 @@ func (q *request) createBackupSelection() (map[string]any, error) {
 	if err := q.authorizeAction("iam:PassRole", selection["IamRoleArn"].(string)); err != nil {
 		return nil, err
 	}
-	selectionID, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	selectionID := newID("uuid", "")
 	var out map[string]any
 	err = q.bkCommit(func(tx *sql.Tx) error {
 		plan, err := q.bkPlanRow(tx, id)

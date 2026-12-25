@@ -331,10 +331,7 @@ func mqCreateBroker(q *request) (map[string]any, error) {
 		if b.Current, err = q.mqResolveConfig(tx, q.input["Configuration"], b.EngineType); err != nil {
 			return err
 		}
-		id, err := newID("uuid", "")
-		if err != nil {
-			return err
-		}
+		id := newID("uuid", "")
 		id = "b-" + id
 		doc, err := encodeDoc(b)
 		if err != nil {
