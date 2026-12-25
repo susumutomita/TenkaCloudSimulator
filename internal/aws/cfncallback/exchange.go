@@ -8,10 +8,12 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/guesthttp"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/jsonwire"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
 )
@@ -23,6 +25,7 @@ const maxResponseBytes = 4096
 type Sink struct {
 	store   *Store
 	request Request
+	host    string
 	url     string
 	digest  [sha256.Size]byte
 }
@@ -30,12 +33,16 @@ type Sink struct {
 func (s *Sink) ResponseURL() string { return s.url }
 
 // Exchange wraps the embedding provider's existing saved-role SDK capability.
-// Only the callback frame is consumed here. SDK requests keep the original
-// exchange and the original invocation context.
+// Only the callback is consumed here: a frame of cfnresponse, or an HTTP PUT to
+// the ResponseURL. SDK requests keep the original exchange and the original
+// invocation context.
 func (s *Sink) Exchange(sdk python.Exchange) python.Exchange {
 	return func(ctx context.Context, body json.RawMessage) (json.RawMessage, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
+		}
+		if call, ok, err := guesthttp.Read(body); ok && err == nil && call.Host == s.host {
+			return s.put(ctx, call)
 		}
 		var header struct{ Service string }
 		if err := json.Unmarshal(body, &header); err == nil && header.Service != "cfnresponse" && sdk != nil {
@@ -58,6 +65,32 @@ func (s *Sink) Exchange(sdk python.Exchange) python.Exchange {
 		}
 		return json.RawMessage(`{"result":{}}`), nil
 	}
+}
+
+// put answers as the storage behind a presigned URL does: 403 once the URL is
+// no longer valid. A body that CloudFormation could not use gets 400 at once,
+// where AWS would only fail the resource later.
+func (s *Sink) put(ctx context.Context, call guesthttp.Call) (json.RawMessage, error) {
+	if call.Request == nil {
+		return guesthttp.Connected(), nil
+	}
+	answer := func(status int, text string) (json.RawMessage, error) {
+		return call.Answer(status, http.Header{"Content-Type": {"text/plain"}}, []byte(text)), nil
+	}
+	url := "https://" + s.host + call.Request.URL.RequestURI()
+	if call.Request.Method != http.MethodPut || subtle.ConstantTimeCompare([]byte(url), []byte(s.url)) != 1 {
+		return answer(403, "Not the ResponseURL of this request.")
+	}
+	state, err := s.validate(call.Body)
+	if err != nil {
+		return answer(400, "Invalid custom resource response.")
+	}
+	if err = s.accept(ctx, state, call.Body); errors.Is(err, ErrNotPending) {
+		return answer(403, "The callback is no longer pending.")
+	} else if err != nil {
+		return nil, err
+	}
+	return answer(200, "")
 }
 
 // wireObject preserves the raw nested response bytes (including its exact size)
@@ -104,16 +137,18 @@ func (s *Sink) validate(body json.RawMessage) (string, error) {
 		return "", ErrInvalid
 	}
 	status, physical := wireString(fields["Status"]), wireString(fields["PhysicalResourceId"])
-	if (status != Succeeded && status != Failed) || !validPhysicalID(physical) ||
-		(s.request.Type == "Delete" && physical != s.request.PhysicalID) {
+	// The answer to Delete may name another ID: handlers send the log stream of
+	// the invocation. The stack deletes the ID that it asked for either way.
+	if (status != Succeeded && status != Failed) || !validPhysicalID(physical) {
 		return "", ErrInvalid
 	}
 	if r := fields["Reason"]; (r != nil && r[0] != '"') || (status == Failed && strings.TrimSpace(wireString(r)) == "") {
 		return "", ErrInvalid
 	}
 	data, mask := fields["Data"], fields["NoEcho"]
-	if (data != nil && data[0] != '{') || (mask != nil && string(mask) != "true" && string(mask) != "false") ||
-		(s.request.Type == "Delete" && (data != nil || mask != nil)) {
+	// AWS documents both for Create and Update only, but its cfnresponse module
+	// sends them for Delete too, where they have no use.
+	if (data != nil && data[0] != '{') || (mask != nil && string(mask) != "true" && string(mask) != "false") {
 		return "", ErrInvalid
 	}
 	return status, nil

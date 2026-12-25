@@ -1,0 +1,267 @@
+package aws
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cfncallback"
+)
+
+// A custom resource is a Lambda function that prepares or removes something for
+// a stack. This file holds what a template may declare and what is saved about
+// it; cloudformation_custom_run.go carries such a stack on after the request.
+const (
+	stackCustomResource = "AWS::CloudFormation::CustomResource"
+	// stackCustomTimeout is the documented default and maximum of ServiceTimeout.
+	stackCustomTimeout = 3600
+	// stackReasonBytes bounds a visible reason, a simulator choice.
+	stackReasonBytes = 1024
+	// stackCustomPropertyBytes keeps a request within the event of a function.
+	stackCustomPropertyBytes = 192 << 10
+)
+
+const (
+	customComplete = "COMPLETE" // the function answered SUCCESS to Create
+	customFailed   = "FAILED"   // Create failed; the function still gets a Delete request
+	customGone     = "GONE"     // deleted, or retained by request
+)
+
+var stackCustomName = regexp.MustCompile(`^Custom::[A-Za-z0-9_@-]+$`)
+
+func stackCustomKind(kind string) bool {
+	return kind == stackCustomResource || len(kind) <= 60 && stackCustomName.MatchString(kind)
+}
+
+// stackCustom is the saved progress of one custom resource. Attributes can hold
+// values that the function marked NoEcho: they never leave the stack document,
+// except to the function of another custom resource that uses them.
+type stackCustom struct {
+	Declared map[string]any // properties, before references are resolved
+	Function string         // ARN of ServiceToken, authorized when the stack was accepted
+	Timeout  int            // seconds that one request may take
+	State    string         `json:",omitempty"` // "" until Create ended
+	// Request is the request in flight. The driver that finds one it did not
+	// start itself knows that the simulator stopped in between.
+	Request    *cfncallback.Ref  `json:",omitempty"`
+	Attributes map[string]string `json:",omitempty"`
+	NoEcho     bool              `json:",omitempty"`
+}
+
+// stackDeferred keeps what a stack needs to resolve values that depend on a
+// custom resource. Every other value was fixed when the stack was accepted.
+type stackDeferred struct {
+	Known   map[string]string // by reference: a name, or LogicalID.Attribute
+	Outputs map[string]any
+}
+
+func hasStackCustom(record StackRecord) bool {
+	return slices.ContainsFunc(record.Resources, func(r StackResource) bool { return r.Custom != nil })
+}
+
+// know saves the references of a value whose resolution is deferred.
+func (record *StackRecord) know(value any, refs, attrs map[string]string) {
+	if record.Deferred == nil {
+		record.Deferred = &stackDeferred{Known: map[string]string{"AWS::Region": record.Region}, Outputs: map[string]any{}}
+	}
+	walkStackReferences(value, func(name string) {
+		if known, ok := refs[name]; ok {
+			record.Deferred.Known[name] = known
+		} else if known, ok = attrs[name]; ok {
+			record.Deferred.Known[name] = known
+		}
+	})
+}
+
+// checkStackCustomUse refuses the compositions that the simulator cannot order:
+// native resources are created together, before any function runs.
+func checkStackCustomUse(resources map[string]any) error {
+	custom := func(key string) bool { return stackCustomKind(stringValue(object(resources[key])["Type"])) }
+	keys := slices.Sorted(maps.Keys(resources))
+	if !slices.ContainsFunc(keys, custom) {
+		return nil
+	}
+	for _, key := range keys {
+		if custom(key) {
+			continue
+		}
+		raw := object(resources[key])
+		if raw["Type"] == "AWS::EC2::Instance" {
+			return errors.New("A stack with a custom resource cannot declare AWS::EC2::Instance in the simulator.")
+		}
+		needs, err := stackDependencies(raw, resources)
+		if err != nil {
+			return err
+		}
+		for _, name := range slices.Sorted(maps.Keys(needs)) {
+			if custom(name) {
+				return fmt.Errorf("%s depends on the custom resource %s. In the simulator only other custom resources and Outputs can use a custom resource.", key, name)
+			}
+		}
+	}
+	return nil
+}
+
+func usesStackCustom(value any, resources map[string]any) (found bool) {
+	walkStackReferences(value, func(name string) {
+		logical, _, _ := strings.Cut(name, ".")
+		found = found || stackCustomKind(stringValue(object(resources[logical])["Type"]))
+	})
+	return found
+}
+
+func compileStackCustom(region string, properties map[string]any, refs, attrs map[string]string) (*stackCustom, error) {
+	if properties["ServiceToken"] == nil {
+		return nil, errors.New("A custom resource requires ServiceToken.")
+	}
+	token, err := resolve(properties["ServiceToken"], refs, attrs)
+	if err != nil {
+		return nil, errors.New("ServiceToken cannot come from another custom resource.")
+	}
+	function := stringValue(token)
+	if name, ok := strings.CutPrefix(function, lambdaARN(region, "")); !ok || !lambdaName.MatchString(name) {
+		return nil, errors.New("ServiceToken must be the ARN of a Lambda function in the Region of the stack, without a version or alias. The simulator does not support an Amazon SNS topic here.")
+	}
+	custom := &stackCustom{Declared: properties, Function: function, Timeout: stackCustomTimeout}
+	if raw, ok := properties["ServiceTimeout"]; ok {
+		value, err := resolve(raw, refs, attrs)
+		if err != nil {
+			return nil, errors.New("ServiceTimeout cannot come from another custom resource.")
+		}
+		seconds, err := strconv.Atoi(stringValue(value))
+		if err != nil || seconds < 1 || seconds > stackCustomTimeout {
+			return nil, errors.New("ServiceTimeout must be from 1 to 3600 seconds.")
+		}
+		custom.Timeout = seconds
+	}
+	return custom, nil
+}
+
+// resolveDeferred resolves a value with the answers that the functions gave so
+// far. mask hides NoEcho values, for everything that a caller can read.
+func (record StackRecord) resolveDeferred(value any, mask bool) (any, error) {
+	refs, attrs := map[string]string{}, map[string]string{}
+	for name, known := range record.Deferred.Known {
+		if strings.Contains(name, ".") {
+			attrs[name] = known
+		} else {
+			refs[name] = known
+		}
+	}
+	for _, r := range record.Resources {
+		if r.Custom == nil || r.Custom.State != customComplete {
+			continue
+		}
+		refs[r.LogicalID] = r.PhysicalID
+		for name, text := range r.Custom.Attributes {
+			if mask && r.Custom.NoEcho {
+				text = "*****"
+			}
+			attrs[r.LogicalID+"."+name] = text
+		}
+	}
+	return resolve(value, refs, attrs)
+}
+
+// stackCustomProperties resolves the properties for the function. AWS passes
+// every scalar as a string.
+func (record StackRecord) stackCustomProperties(r StackResource) (map[string]any, error) {
+	resolved, err := record.resolveDeferred(r.Custom.Declared, false)
+	if err != nil {
+		return nil, err
+	}
+	var text func(any) (any, error)
+	text = func(value any) (any, error) {
+		switch v := value.(type) {
+		case nil:
+			return nil, errors.New("null is not allowed in the properties of a custom resource")
+		case bool:
+			return strconv.FormatBool(v), nil
+		case []any:
+			for i := range v {
+				if v[i], err = text(v[i]); err != nil {
+					return nil, err
+				}
+			}
+		case map[string]any:
+			for key := range v {
+				if v[key], err = text(v[key]); err != nil {
+					return nil, err
+				}
+			}
+		}
+		return value, nil
+	}
+	if resolved, err = text(resolved); err != nil {
+		return nil, err
+	}
+	return object(resolved), nil
+}
+
+// finishOutputs resolves the outputs that waited for a custom resource.
+func (record *StackRecord) finishOutputs() error {
+	for _, key := range slices.Sorted(maps.Keys(record.Deferred.Outputs)) {
+		value, err := record.resolveDeferred(record.Deferred.Outputs[key], true)
+		if err != nil {
+			return fmt.Errorf("Output %s: %w", key, err)
+		}
+		text, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("Output %s must resolve to a string", key)
+		}
+		record.Outputs[key] = text
+	}
+	return nil
+}
+
+// customAnswer is the part of an accepted response that the stack uses.
+type customAnswer struct {
+	Reason, PhysicalResourceId string
+	NoEcho                     bool
+	Data                       map[string]any
+}
+
+func readCustomAnswer(body []byte) (customAnswer, map[string]string) {
+	var answer customAnswer
+	decoder := json.NewDecoder(strings.NewReader(string(body)))
+	decoder.UseNumber()
+	// cfncallback has already checked the shape of what it stored.
+	_ = decoder.Decode(&answer)
+	attributes := map[string]string{}
+	for name, value := range answer.Data {
+		// Fn::GetAtt gives text here, so a list or an object is not an attribute.
+		if truth, ok := value.(bool); ok {
+			attributes[name] = strconv.FormatBool(truth)
+		} else if text, ok := stackScalarText(value); ok {
+			attributes[name] = text
+		}
+	}
+	return answer, attributes
+}
+
+// stackReason makes a reason safe to store and to return as XML text.
+func stackReason(text string) string {
+	text = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, strings.ToValidUTF8(text, " "))
+	if len(text) > stackReasonBytes {
+		text = strings.ToValidUTF8(text[:stackReasonBytes-3], "") + "..."
+	}
+	return text
+}
+
+func stackReasonXML(record StackRecord) string {
+	if record.StatusReason == "" {
+		return ""
+	}
+	return "<StackStatusReason>" + xmlText(record.StatusReason) + "</StackStatusReason>"
+}

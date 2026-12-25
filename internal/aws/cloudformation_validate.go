@@ -65,9 +65,15 @@ func parseStackTemplate(body string) (map[string]any, error) {
 			return nil, fmt.Errorf("Unsupported resource type: %s", kind)
 		}
 		for key := range r {
-			if kind == stackTaskDefinition && (key == "DeletionPolicy" || key == "UpdateReplacePolicy") {
+			if (kind == stackTaskDefinition || stackCustomKind(kind)) && (key == "DeletionPolicy" || key == "UpdateReplacePolicy") {
 				if r[key] != "Retain" && r[key] != "Delete" {
-					return nil, fmt.Errorf("Task definitions support only Retain or Delete for %s", key)
+					return nil, fmt.Errorf("Task definitions and custom resources support only Retain or Delete for %s", key)
+				}
+				continue
+			}
+			if key == "Version" && stackCustomKind(kind) {
+				if r[key] != "1.0" {
+					return nil, fmt.Errorf("Custom resources support only Version 1.0.")
 				}
 				continue
 			}
@@ -114,7 +120,7 @@ func supportedStackResourceType(kind string) bool {
 	case stackWebACL, stackWebACLAssociation, stackTaskDefinition, stackVpcOrigin, "AWS::SSM::Parameter", "AWS::IAM::Role", "AWS::IAM::InstanceProfile", "AWS::S3::Bucket", "AWS::Lambda::Function", "AWS::EC2::Instance":
 		return true
 	default:
-		return stackAPIKind(kind) || stackNetworkKind(kind)
+		return stackAPIKind(kind) || stackNetworkKind(kind) || stackCustomKind(kind)
 	}
 }
 

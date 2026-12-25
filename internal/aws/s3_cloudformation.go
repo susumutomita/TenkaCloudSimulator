@@ -163,6 +163,13 @@ func stackResourcePermissions(record StackRecord, deleting bool, authorize func(
 			}
 			continue
 		}
+		if r.Custom != nil {
+			// CloudFormation calls the function for the caller, for Create and Delete.
+			if err := authorize("lambda:InvokeFunction", r.Custom.Function); err != nil {
+				return err
+			}
+			continue
+		}
 		if stackNetworkKind(r.Type) {
 			if err := stackNetworkPermissions(record, r, deleting, authorize); err != nil {
 				return err

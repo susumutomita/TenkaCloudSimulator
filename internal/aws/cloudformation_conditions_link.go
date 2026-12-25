@@ -43,7 +43,8 @@ func stackConditionalLinks(value any, resources map[string]any, refs map[string]
 			if stackNetworkAttribute(kind, field) || kind == "AWS::EC2::Instance" && field == "PublicDnsName" {
 				valid = true
 			}
-			if !valid {
+			// The function names the attributes of a custom resource in its answer.
+			if !valid && !stackCustomKind(kind) {
 				return fmt.Errorf("unsupported resource attribute reference")
 			}
 		}

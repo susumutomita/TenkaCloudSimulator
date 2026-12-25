@@ -119,27 +119,38 @@ func (g *Gateway) serveRESTInvocation(w http.ResponseWriter, r *http.Request) {
 	if len(parts) == 4 {
 		path += parts[3]
 	}
-	route, err := g.APIGateway.ResolveStage(r.Context(), region, parts[1], parts[2], path, r.Method)
-	if err != nil {
-		apiError(w, err)
-		return
-	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, apirouting.MaxProxyEventBytes))
 	if err != nil {
 		apiError(w, apiFailure("BadRequestException", "REST body exceeds256KiB."))
 		return
 	}
-	event, err := apirouting.BuildProxyEvent(r, apirouting.ProxyRequest{APIID: route.API.ID, Stage: route.Stage.StageName, ResourcePath: route.Resource.Path, Path: path, RequestID: fmt.Sprintf("TCSIMREST%016x", sequence.Add(1)), PathParameters: route.PathParameters, StageVariables: route.Stage.Variables}, body)
-	if err != nil {
-		apiError(w, apiFailure("BadRequestException", "Invalid or oversized local REST request event."))
-		return
-	}
-	response, err := g.invokeREST(r.Context(), region, route, path, r.Method, event)
-	if err != nil {
+	if err = g.serveRESTRoute(w, r, restTarget{region: region, api: parts[1], stage: parts[2], path: path}, body); err != nil {
 		apiError(w, err)
-		return
 	}
-	for name, values := range apirouting.DownloadHeaders(response) {
+}
+
+// serveRESTRoute answers one request to a stage. An error has written nothing.
+func (g *Gateway) serveRESTRoute(w http.ResponseWriter, r *http.Request, target restTarget, body []byte) error {
+	if !apiHTTPMethod(r.Method) || r.Method == "ANY" || !apiStageName.MatchString(target.stage) {
+		return apiFailure("BadRequestException", "Unsupported local REST invocation method or stage.")
+	}
+	route, err := g.APIGateway.ResolveStage(r.Context(), target.region, target.api, target.stage, target.path, r.Method)
+	if err != nil {
+		return err
+	}
+	event, err := apirouting.BuildProxyEvent(r, apirouting.ProxyRequest{APIID: route.API.ID, Stage: route.Stage.StageName, ResourcePath: route.Resource.Path, Path: target.path, RequestID: fmt.Sprintf("TCSIMREST%016x", sequence.Add(1)), PathParameters: route.PathParameters, StageVariables: route.Stage.Variables}, body)
+	if err != nil {
+		return apiFailure("BadRequestException", "Invalid or oversized local REST request event.")
+	}
+	response, err := g.runREST(r.Context(), target, route, r.Method, event)
+	if err != nil {
+		return err
+	}
+	headers := apirouting.DownloadHeaders(response)
+	if target.guest {
+		headers = response.Header()
+	}
+	for name, values := range headers {
 		w.Header().Del(name)
 		for _, value := range values {
 			w.Header().Add(name, value)
@@ -147,4 +158,5 @@ func (g *Gateway) serveRESTInvocation(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(response.StatusCode)
 	_, _ = io.WriteString(w, response.Body)
+	return nil
 }

@@ -80,8 +80,7 @@ func validPhysicalID(value string) bool {
 }
 
 // Issue records the pending callback in the same transaction as the host
-// checkpoint. Commit before dispatching the guest. The opaque URL carries no
-// network location and its contents are never used to look up a destination.
+// checkpoint. Commit before dispatching the guest.
 func (s *Store) Issue(ctx context.Context, tx *sql.Tx, req Request) (*Sink, error) {
 	now := s.now()
 	if !stackIDPattern.MatchString(req.StackID) || !requestIDPattern.MatchString(req.RequestID) ||
@@ -101,7 +100,10 @@ func (s *Store) Issue(ctx context.Context, tx *sql.Tx, req Request) (*Sink, erro
 	default:
 		return nil, ErrInvalid
 	}
-	url := "tenka-cfn:" + rand.Text()
+	// Handlers PUT to an https URL. Nothing connects to it: only the exchange of
+	// this invocation knows the host, and compares the whole URL.
+	host := "cloudformation-custom-resource-response.s3." + strings.Split(req.StackID, ":")[3] + ".amazonaws.com"
+	url := "https://" + host + "/" + rand.Text()
 	digest := sha256.Sum256([]byte(url))
 	res, err := tx.ExecContext(ctx, `INSERT INTO aws_cfn_custom_callbacks
 		(stack_id, request_id, invocation_id, request_type, logical_id, physical_id, deadline, nonce_hash, state)
@@ -112,7 +114,7 @@ func (s *Store) Issue(ctx context.Context, tx *sql.Tx, req Request) (*Sink, erro
 	if err := changed(res, err, ErrCannotIssue); err != nil {
 		return nil, err
 	}
-	return &Sink{store: s, request: req, url: url, digest: digest}, nil
+	return &Sink{store: s, request: req, host: host, url: url, digest: digest}, nil
 }
 
 func changed(result sql.Result, err, missing error) error {

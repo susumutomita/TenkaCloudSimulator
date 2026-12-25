@@ -28,10 +28,8 @@ def send(event, context, responseStatus, responseData, physicalResourceId=None,
         body['Reason'] = reason
     elif responseStatus == FAILED:
         body['Reason'] = 'Custom resource provider reported failure.'
-    if event['RequestType'] == 'Delete':
-        if responseData != {} or noEcho is not False:
-            raise ValueError('Delete responses do not support Data or NoEcho')
-    else:
+    # CloudFormation has no use for these two on Delete and ignores them.
+    if event['RequestType'] != 'Delete':
         body['Data'] = responseData
         body['NoEcho'] = noEcho
     reply = call({'service': 'cfnresponse', 'operation': 'Send',

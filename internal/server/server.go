@@ -589,6 +589,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		firehoseDone = make(chan struct{})
 		go func() { defer close(firehoseDone); catalogEngine.RunFirehoseDelivery(healthContext) }()
 	}
+	stacksDone := make(chan struct{})
+	go func() { defer close(stacksDone); gateway.RunCustomResources(healthContext) }()
 	schedulesDone := make(chan struct{})
 	go func() { defer close(schedulesDone); catalogEngine.RunSchedules(healthContext) }()
 	smsEventsDone := make(chan struct{})
@@ -641,6 +643,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		if firehoseDone != nil {
 			<-firehoseDone
 		}
+		<-stacksDone
 		<-schedulesDone
 		<-smsEventsDone
 		<-awsBatchDone

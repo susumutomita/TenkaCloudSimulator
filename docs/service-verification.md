@@ -242,7 +242,7 @@ resource properties, reverse cleanup and actual CFN asynchronous states.
 `TestCFNAPITransactionHelpersNeverCommitOrRollbackCaller` (`apigateway_cloudformation_test.go`),
 `TestCFNAPIPersistenceFailuresAreAtomic` (`apigateway_cloudformation_faults_test.go`),
 `test/e2e/cloudformation_rest.py` two real local processes/restart/HTTP/cleanup. Main CI.
-**Unsupported:** UpdateStack/change sets/custom resources/WAF/events/Retain,
+**Unsupported:** UpdateStack/change sets/Retain of most types,
 service-role assumption and full catalog grading. Only hello-world has host
 import→start→operate→score→cleanup evidence; API support does not enable others.
 **Next:** model reverse cleanup with missing/changed/unowned child and injected

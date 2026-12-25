@@ -1,0 +1,340 @@
+package aws
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+)
+
+const customStackTemplate = `
+Parameters:
+  Mode: {Type: String}
+  Timeout: {Type: String, Default: '60'}
+Resources:
+  Data:
+    Type: AWS::S3::Bucket
+    Properties: {BucketName: custom-data, VersioningConfiguration: {Status: Enabled}}
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      Policies:
+        - PolicyName: objects
+          PolicyDocument: {Version: '2012-10-17', Statement: [{Effect: Allow, Action: 's3:*', Resource: '*'}]}
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 20
+      Role: !GetAtt Role.Arn
+      Code:
+        ZipFile: |
+          import json, time
+          import boto3, cfnresponse
+          def handler(event, context):
+              props, kind = event['ResourceProperties'], event['RequestType']
+              s3 = boto3.client('s3')
+              s3.put_object(Bucket='versions-test', Key=event['LogicalResourceId'] + '-' + kind, Body=json.dumps(event))
+              mode = props['Mode'] + '-' + kind
+              if mode == 'fail-Create':
+                  return cfnresponse.send(event, context, cfnresponse.FAILED, {}, reason='no \x07seed')
+              if mode == 'silent-Create':
+                  return
+              if mode == 'raise-Create':
+                  raise ValueError('broken handler')
+              if mode in ('slow-Create', 'refuse-Delete'):
+                  if kind == 'Create':
+                      time.sleep(15)
+                  return cfnresponse.send(event, context, cfnresponse.FAILED, {}, reason='kept')
+              s3.put_object(Bucket=props['Bucket'], Key='seed', Body='one')
+              if kind == 'Delete':
+                  s3.delete_object(Bucket=props['Bucket'], Key='seed')
+              answer = {'Word': 'plain', 'Count': 3, 'Flag': True}
+              cfnresponse.send(event, context, cfnresponse.SUCCESS, answer, physicalResourceId='seed-' + kind, noEcho=kind + mode == 'Createsecret-Create')
+              try:
+                  cfnresponse.send(event, context, cfnresponse.FAILED, {}, reason='second')
+              except RuntimeError:
+                  return
+              raise ValueError('second answer accepted')
+  Seed:
+    Type: Custom::Seed
+    Properties: {ServiceToken: !GetAtt Function.Arn, ServiceTimeout: !Ref Timeout, Bucket: !Ref Data, Mode: !Ref Mode, On: true}
+  After:
+    Type: AWS::CloudFormation::CustomResource
+    Properties:
+      ServiceToken: !GetAtt Function.Arn
+      Bucket: !Ref Data
+      Mode: chained
+      From: !Sub '${Seed}/${Seed.Word}/${Seed.Count}/${Seed.Flag}/${Data}'
+Outputs:
+  Word: {Value: !Sub '${Seed} ${Seed.Word}'}
+  Name: {Value: !Ref Data}
+`
+
+type customStacks struct {
+	*testing.T
+	g    *Gateway
+	stop context.CancelFunc
+	done chan struct{}
+}
+
+func newCustomStacks(t *testing.T, path string) *customStacks {
+	t.Helper()
+	db, err := core.New(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	c := &customStacks{T: t, g: &Gateway{Store: db, Identities: core.NewIdentities(db)}}
+	c.check(func() (err error) { c.g.S3, err = NewS3Store(db.Database()); return }())
+	c.check(func() (err error) { c.g.Parameters, err = NewParameterStore(db.Database()); return }())
+	c.check(func() (err error) { c.g.Lambdas, err = NewLambdaStore(db.Database()); return }())
+	c.check(func() (err error) { c.g.Stacks, err = NewStackStore(db.Database()); return }())
+	t.Cleanup(func() { _ = c.g.Lambdas.Close() })
+	return c
+}
+
+func (c *customStacks) check(err error) {
+	c.Helper()
+	if err != nil {
+		c.Fatal(err)
+	}
+}
+
+func (c *customStacks) run() {
+	ctx, cancel := context.WithCancel(context.Background())
+	c.stop, c.done = cancel, make(chan struct{})
+	go func() { defer close(c.done); c.g.RunCustomResources(ctx) }()
+	c.Cleanup(c.halt)
+}
+
+func (c *customStacks) halt() { c.stop(); <-c.done }
+
+func (c *customStacks) create(name, mode, timeout string) StackRecord {
+	c.Helper()
+	record, err := compileStack("us-east-1", name, customStackTemplate, map[string]string{"Mode": mode, "Timeout": timeout}, "CAPABILITY_IAM")
+	c.check(err)
+	c.check(c.g.Stacks.Create(record))
+	return record
+}
+
+// settled waits until the driver leaves the stack to its owner.
+func (c *customStacks) settled(id string) StackRecord {
+	c.Helper()
+	for deadline := time.Now().Add(90 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		record, err := stackByID(c.Context(), c.g.Store.Database(), id)
+		c.check(err)
+		if record == nil {
+			return StackRecord{}
+		}
+		if !unfinished(*record) {
+			return *record
+		}
+	}
+	c.Fatal("stack did not settle")
+	return StackRecord{}
+}
+
+func (c *customStacks) event(key string) map[string]any {
+	c.Helper()
+	object, err := c.g.S3.Get("versions-test", key, "")
+	c.check(err)
+	var event map[string]any
+	c.check(json.Unmarshal(object.Data, &event))
+	return event
+}
+
+func (c *customStacks) empty(bucket string) {
+	c.Helper()
+	db := c.g.Store.Database()
+	_, err := db.Exec("DELETE FROM aws_s3_versions WHERE bucket=?", bucket)
+	c.check(err)
+	_, err = db.Exec("DELETE FROM objects WHERE bucket=?", bucket)
+	c.check(err)
+}
+
+func (c *customStacks) statuses(id, logical string) (list []string) {
+	c.Helper()
+	events, _, err := c.g.Stacks.Events("us-east-1", id, "", nil)
+	c.check(err)
+	for _, e := range events {
+		if e.LogicalResourceID == logical {
+			list = append([]string{strings.TrimSpace(e.ResourceStatus + " " + e.Reason)}, list...)
+		}
+	}
+	return list
+}
+
+// One simulator, one function: an answer completes the stack, and everything
+// else rolls it back, tells why and leaves no native resource.
+func TestCustomResourceStackLifecycle(t *testing.T) {
+	c := newCustomStacks(t, ":memory:")
+	c.check(c.g.S3.Create("versions-test", "us-east-1"))
+	c.run()
+
+	good := c.create("good", "secret", "60")
+	saved := c.settled(good.ID)
+	if saved.Status != "CREATE_COMPLETE" || saved.Outputs["Word"] != "seed-Create *****" || saved.Outputs["Name"] != "custom-data" {
+		t.Fatal(saved.Status, saved.StatusReason, saved.Outputs)
+	}
+	event := c.event("Seed-Create")
+	properties := event["ResourceProperties"].(map[string]any)
+	if event["ResourceType"] != "Custom::Seed" || event["StackId"] != good.ID || event["PhysicalResourceId"] != nil || properties["On"] != "true" || properties["Bucket"] != "custom-data" || properties["ServiceToken"] == nil {
+		t.Fatal(event)
+	}
+	if from := c.event("After-Create")["ResourceProperties"].(map[string]any)["From"]; from != "seed-Create/plain/3/true/custom-data" {
+		t.Fatal("chained value", from)
+	}
+	// The functions delete their object, which leaves versions behind.
+	c.check(c.g.Stacks.Delete("us-east-1", "good"))
+	if saved = c.settled(good.ID); saved.Status != "DELETE_FAILED" || !strings.Contains(saved.StatusReason, "delete markers") {
+		t.Fatal(saved.Status, saved.StatusReason)
+	}
+	if id := c.event("Seed-Delete")["PhysicalResourceId"]; id != "seed-Create" {
+		t.Fatal("Delete must name the created ID", id)
+	}
+	c.empty("custom-data")
+	c.check(c.g.Stacks.Delete("us-east-1", "good"))
+	if saved = c.settled(good.ID); saved.ID != "" {
+		t.Fatal(saved.Status, saved.StatusReason)
+	}
+	if got := strings.Join(c.statuses(good.ID, "Seed"), ","); got != "CREATE_IN_PROGRESS,CREATE_COMPLETE,DELETE_IN_PROGRESS,DELETE_COMPLETE" {
+		t.Fatal("a retry must not call a function that has already answered:", got)
+	}
+
+	for mode, reason := range map[string]string{"fail": "answered FAILED: no  seed", "silent": "returned without an answer", "raise": "without an answer: ValueError.", "slow": "within 1 seconds"} {
+		timeout := "60"
+		if mode == "slow" {
+			timeout = "1"
+		}
+		bad := c.create("bad-"+mode, mode, timeout)
+		if saved = c.settled(bad.ID); saved.Status != "ROLLBACK_FAILED" { // The Delete request wrote and deleted an object.
+			t.Fatal(mode, saved.Status, saved.StatusReason)
+		}
+		c.empty("custom-data")
+		c.check(c.g.Stacks.Delete("us-east-1", bad.ID))
+		if saved = c.settled(bad.ID); saved.ID != "" && mode == "slow" { // One second may be too short for Delete as well.
+			c.empty("custom-data")
+			c.check(c.g.Stacks.deleteCheckedContext(t.Context(), "us-east-1", bad.ID, nil, "Seed"))
+			saved = c.settled(bad.ID)
+		}
+		got := strings.Join(c.statuses(bad.ID, "Seed"), ",")
+		if saved.ID != "" || !strings.Contains(got, "CREATE_FAILED") || !strings.Contains(got, reason) || !strings.Contains(got, "DELETE_IN_PROGRESS") || len(c.statuses(bad.ID, "After")) != 0 {
+			t.Fatal(mode, saved.Status, got)
+		}
+	}
+
+	refused := c.create("refused", "refuse", "60")
+	c.settled(refused.ID)
+	c.check(c.g.Stacks.Delete("us-east-1", "refused"))
+	saved = c.settled(refused.ID)
+	if got := c.statuses(refused.ID, "Seed"); saved.Status != "DELETE_FAILED" || got[len(got)-1] != "DELETE_FAILED The function answered FAILED: kept" {
+		t.Fatal(saved.Status, got)
+	}
+	if _, err := c.g.Lambdas.get("us-east-1", saved.Resources[2].PhysicalID); err != nil {
+		t.Fatal("a failed Delete must keep the function for the retry", err)
+	}
+	drop := func(name string) error {
+		return c.g.Stacks.deleteCheckedContext(t.Context(), "us-east-1", "refused", nil, name)
+	}
+	if err := drop("Data"); iamCode(err) != "ValidationError" {
+		t.Fatal("retained a native resource", err)
+	}
+	c.empty("custom-data")
+	c.check(drop("Seed"))
+	saved = c.settled(refused.ID)
+	if got := c.statuses(refused.ID, "Seed"); saved.ID != "" || got[len(got)-1] != "DELETE_SKIPPED" {
+		t.Fatal("retained custom resource", saved.Status, got)
+	}
+}
+
+// A stop between the saved request and its answer neither runs Create again nor
+// loses an answer, and a Delete request is sent again.
+func TestCustomResourceStackRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "team.sqlite")
+	c := newCustomStacks(t, path)
+	c.check(c.g.S3.Create("versions-test", "us-east-1"))
+	none := stackRun{}
+	stopped := c.create("stopped", "none", "60")
+	call, err := c.g.Stacks.advance(t.Context(), stopped.ID, none)
+	if err != nil || call == nil {
+		t.Fatal(call, err)
+	}
+	c.run()
+	if saved := c.settled(stopped.ID); saved.Status != "ROLLBACK_FAILED" || !strings.Contains(strings.Join(c.statuses(stopped.ID, "Seed"), ","), "CREATE_FAILED The simulator stopped") {
+		t.Fatal(saved.Status, saved.StatusReason, c.statuses(stopped.ID, "Seed"))
+	}
+	if _, err = c.g.S3.Get("versions-test", "Seed-Create", ""); err == nil {
+		t.Fatal("the interrupted Create ran again")
+	}
+	if reply, err := call.sink.Exchange(nil)(t.Context(), json.RawMessage(`{"service":"cfnresponse","operation":"Send","responseURL":"`+call.sink.ResponseURL()+`","response":{"Status":"SUCCESS","StackId":"`+stopped.ID+`","RequestId":"`+call.request.RequestID+`","LogicalResourceId":"Seed","PhysicalResourceId":"late"}}`)); err != nil || !strings.Contains(string(reply), "CallbackClosed") {
+		t.Fatal("late answer", string(reply), err)
+	}
+	c.empty("custom-data")
+	c.check(c.g.Stacks.Delete("us-east-1", "stopped"))
+	c.settled(stopped.ID)
+
+	answered := c.create("answered", "none", "60")
+	c.settled(answered.ID)
+	c.halt()
+	c.check(c.g.Stacks.Delete("us-east-1", "answered"))
+	first, err := c.g.Stacks.advance(t.Context(), answered.ID, none)
+	if err != nil || first.request.LogicalID != "After" {
+		t.Fatal(first, err)
+	}
+	if reason := c.g.callStackFunction(t.Context(), *first); reason == "" {
+		t.Fatal("no reason")
+	}
+	second, err := c.g.Stacks.advance(t.Context(), answered.ID, stackRun{interrupted: true})
+	if err != nil || second.request.LogicalID != "Seed" {
+		t.Fatal("a saved answer must survive a stop", second, err)
+	}
+	again, err := c.g.Stacks.advance(t.Context(), answered.ID, stackRun{interrupted: true})
+	if err != nil || again.request.LogicalID != "Seed" || again.request.RequestID == second.request.RequestID {
+		t.Fatal("an interrupted Delete must be sent again", again, err)
+	}
+}
+
+func TestCustomResourceStackAdmission(t *testing.T) {
+	replace := func(old, new string) string {
+		if !strings.Contains(customStackTemplate, old) {
+			t.Fatal("stale fixture", old)
+		}
+		return strings.Replace(customStackTemplate, old, new, 1)
+	}
+	token := "Bucket: !Ref Data, Mode: !Ref Mode, On: true"
+	for name, body := range map[string]string{
+		"requires ServiceToken":       replace("{ServiceToken: !GetAtt Function.Arn, ServiceTimeout", "{ServiceTimeout"),
+		"Amazon SNS topic":            replace("{ServiceToken: !GetAtt Function.Arn, S", "{ServiceToken: 'arn:aws:sns:us-east-1:000000000000:topic', S"),
+		"from 1 to 3600":              replace("!Ref Timeout, "+token, "'3601', "+token),
+		"depends on the custom":       replace("Resources:\n", "Resources:\n  Note:\n    Type: AWS::SSM::Parameter\n    Properties: {Name: note, Type: String, Value: !GetAtt Seed.Word}\n"),
+		"cannot come from another":    replace("ServiceToken: !GetAtt Function.Arn\n", "ServiceToken: !GetAtt Seed.Arn\n"),
+		"Unsupported resource type":   replace("Custom::Seed", "Custom::Se.ed"),
+		"only Retain or Delete":       replace("Type: Custom::Seed", "Type: Custom::Seed\n    DeletionPolicy: Snapshot"),
+		"cyclic resource dependency:": replace("Mode: !Ref Mode, On: true", "Mode: !Ref After"),
+	} {
+		if _, err := compileStack("us-east-1", "refused", body, map[string]string{"Mode": "x"}, "CAPABILITY_IAM"); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	record, err := compileStack("us-east-1", "denied", customStackTemplate, map[string]string{"Mode": "x"}, "CAPABILITY_IAM")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, deleting := range []bool{false, true} {
+		err = stackResourcePermissions(record, deleting, func(action, resource string) error {
+			if action == "lambda:InvokeFunction" && strings.HasPrefix(resource, "arn:aws:lambda:us-east-1:000000000000:function:denied-Function-") {
+				return ssmFailure{"AccessDenied", "invoke"}
+			}
+			return nil
+		})
+		if err == nil || err.Error() != "invoke" {
+			t.Fatal("the caller needs lambda:InvokeFunction", deleting, err)
+		}
+	}
+}

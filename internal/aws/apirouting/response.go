@@ -77,6 +77,22 @@ func validHeader(name, value string) bool {
 	return true
 }
 
+// Header returns the headers that the function answered with. Multi-value
+// entries win for the same case-insensitive name.
+func (response ProxyResponse) Header() http.Header {
+	result := http.Header{}
+	for name, value := range response.Headers {
+		result.Set(name, value)
+	}
+	for name, values := range response.MultiValueHeaders {
+		result.Del(name)
+		for _, value := range values {
+			result.Add(name, value)
+		}
+	}
+	return result
+}
+
 // DownloadHeaders deliberately differs from live API Gateway: untrusted guest
 // output cannot execute on the operator console origin or change its cookies,
 // navigation, CSP or CORS. App hosting remains unavailable until isolated-origin
