@@ -215,26 +215,36 @@ func qbAround(text, question string, size int) string {
 	}
 	start := min(first+run/2, last) * step
 	end := start + utf8.RuneCountInString(qbCut(string(runes[start:]), size))
-	// The rest of a number or a word that a cut goes through would read as another one.
-	split := func(i int) bool {
-		return i > 0 && i < len(runes) && qbSpaced(runes[i-1]) && qbSpaced(runes[i])
-	}
+	// The rest of a number or a word that a cut goes through would read as another
+	// one. A longer run than this is neither, and dropping it could leave nothing.
+	const longest = 32
 	from, to := start, end
-	for from < to && split(from) {
+	for from < end && qbJoined(runes, from) {
 		from++
 	}
-	for to > from && split(to) {
+	for to > start && qbJoined(runes, to) {
 		to--
 	}
-	if from < to {
-		start, end = from, to
+	if from-start <= longest {
+		start = from
 	}
-	return string(runes[start:end])
+	if end-to <= longest {
+		end = to
+	}
+	return string(runes[start:max(start, end)])
 }
 
-// qbSpaced says that r stands within a number or a word that spaces separate.
-func qbSpaced(r rune) bool {
-	return r == '.' || r == ',' || (unicode.IsLetter(r) || unicode.IsDigit(r)) && !qbUnspaced(r)
+// qbJoined says that a cut before runes[i] goes through a word or a number.
+func qbJoined(runes []rune, i int) bool {
+	if i <= 0 || i >= len(runes) {
+		return false
+	}
+	digit := func(i int) bool { return i >= 0 && i < len(runes) && unicode.IsDigit(runes[i]) }
+	part := func(i int) bool {
+		r := runes[i]
+		return (unicode.IsLetter(r) || unicode.IsDigit(r)) && !qbUnspaced(r) || (r == '.' || r == ',') && digit(i-1) && digit(i+1)
+	}
+	return part(i-1) && part(i)
 }
 
 // qbCut is the start of text that fits in size bytes, without half a character.

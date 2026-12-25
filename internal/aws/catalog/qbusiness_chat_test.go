@@ -87,6 +87,12 @@ func TestQBusinessChatSyncAttributesExactlyWhatTheModelWasGiven(t *testing.T) {
 			t.Fatalf("a cut number %q", text)
 		}
 	}
+	if text := qbAround(strings.Repeat("a1,", 90)+"budget,"+strings.Repeat("b2,", 90)+" "+strings.Repeat("9,", 200), "budget", 60); !strings.Contains(text, "budget") {
+		t.Fatalf("a row without spaces %q", text)
+	}
+	if text := qbAround(strings.Repeat("9", 500)+" "+strings.Repeat("8", 500), "submarine", 60); len(text) != 60 {
+		t.Fatalf("a run that is no word %q", text)
+	}
 	got = ask(map[string]any{"userMessage": "submarine"})
 	if got.body["systemMessage"] != "No Answer Found" || len(items(t, got, "sourceAttributions")) != 0 || sent != nil {
 		t.Fatalf("no passage %s", got.raw)
