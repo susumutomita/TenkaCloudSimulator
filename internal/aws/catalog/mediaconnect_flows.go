@@ -329,10 +329,7 @@ func (q *request) mcNewChildren(items []any, kind string) ([]mcChild, error) {
 			return nil, mcBad("The %s name %s is used twice in this request.", kind, name)
 		}
 		names[name] = true
-		id, err := newID("alnum:12", "")
-		if err != nil {
-			return nil, err
-		}
+		id := newID("alnum:12", "")
 		out = append(out, mcChild{kind: kind, id: id, name: name, arn: q.mcARN(kind, id, name), settings: settings, tags: tags})
 	}
 	return out, nil
@@ -497,10 +494,7 @@ func mcCreateFlow(q *request) (map[string]any, error) {
 			return nil, err
 		}
 	}
-	id, err := newID("alnum:12", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("alnum:12", "")
 	flowARN := q.mcARN(mcFlowKind, id, name)
 	pairs := [][2]string{{"CreateFlow", flowARN}}
 	if len(tags) > 0 {

@@ -132,10 +132,7 @@ func dzCreateListingChangeSet(q *request) (map[string]any, error) {
 				}
 				l.Status, l.Revision = "ACTIVE", next
 			default:
-				id, err := dzNewID()
-				if err != nil {
-					return err
-				}
+				id := dzNewID()
 				seq, err := nextSeq(tx)
 				if err != nil {
 					return err
@@ -242,7 +239,7 @@ func dzSearchListings(q *request) (map[string]any, error) {
 			}
 			listings = append(listings, l)
 		}
-		if err := rows.Close(); err != nil {
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 			return err
 		}
 		needle := strings.ToLower(text)

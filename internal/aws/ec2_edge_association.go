@@ -92,9 +92,7 @@ func (s *StackStore) associateEdgeRouteTable(ctx context.Context, region string,
 		return "", ec2Invalid("InvalidParameterValue", "A route table for an internet gateway has only routes from subnets of the VPC to firewall endpoints, and no route propagation.")
 	}
 	var entropy [9]byte
-	if _, err := rand.Read(entropy[:]); err != nil {
-		return "", err
-	}
+	_, _ = rand.Read(entropy[:])
 	edge := catalog.EC2EdgeAssociation{ID: "rtbassoc-" + hex.EncodeToString(entropy[:])[:17], RouteTable: q.table, VPC: table.VPCID, Gateway: q.gateway}
 	if err := nativeRouteTableUnclaimed(ctx, tx, region, edge.ID); err != nil {
 		return "", err

@@ -382,6 +382,9 @@ func pcaKeyID(publicKeyInfo []byte) ([]byte, error) {
 // state is never committed.
 func pcaUnchanged(tx *sql.Tx, r row, code string) error {
 	current, err := findARN(tx, r.Service, r.ARN)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	if err != nil || current.Seq != r.Seq || current.Generation != r.Generation {
 		return pcaFailure(code, "The certificate authority changed while the request was running; read it again before retrying.")
 	}

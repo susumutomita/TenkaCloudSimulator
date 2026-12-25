@@ -535,7 +535,7 @@ func comprehendCreateClassifier(q *request) (map[string]any, error) {
 			// The fingerprint covers the name and version, so the replayed
 			// ARN is this request's ARN.
 			if _, err := q.comprehendClassifier(tx, replayed); err != nil {
-				return false, comprehendInvalid("The document classifier created with this ClientRequestToken no longer exists.")
+				return false, missingAs(err, comprehendInvalid("The document classifier created with this ClientRequestToken no longer exists."))
 			}
 			return true, nil
 		}

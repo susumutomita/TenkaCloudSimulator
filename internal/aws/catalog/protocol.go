@@ -930,10 +930,7 @@ func xmlText(buffer *bytes.Buffer, text string) {
 }
 
 // queryRequestID identifies one Query response, as AWS RequestId values do.
-func queryRequestID() string {
-	id, _ := newID("uuid", "")
-	return id
-}
+func queryRequestID() string { return newID("uuid", "") }
 
 // writeQueryOutput serializes a projected output as <Action>Response with
 // the operation's result wrapper and ResponseMetadata/RequestId, or as the EC2

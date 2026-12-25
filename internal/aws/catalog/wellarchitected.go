@@ -30,9 +30,7 @@ END;
 `
 
 func (e *Engine) initWellArchitected() error {
-	if _, err := rand.Read(e.waPageKey[:]); err != nil {
-		return err
-	}
+	_, _ = rand.Read(e.waPageKey[:])
 	_, err := e.store.db.Exec(waSchema)
 	return err
 }
@@ -250,10 +248,7 @@ func (q *request) waLensOp(tx *sql.Tx) (map[string]any, error) {
 		if _, err := waParseLens(raw); err != nil {
 			return nil, err
 		}
-		id, err := newID("hex:32", "")
-		if err != nil {
-			return nil, err
-		}
+		id := newID("hex:32", "")
 		arn = q.formatARN(q.resource(), id, "", nil)
 		var count int
 		if err := tx.QueryRowContext(q.ctx, "SELECT count(*) FROM aws_wa_lenses WHERE region=?", q.region).Scan(&count); err != nil {
@@ -264,8 +259,8 @@ func (q *request) waLensOp(tx *sql.Tx) (map[string]any, error) {
 		}
 		tags := []byte("{}")
 		if t, ok := q.input["Tags"]; ok {
-			tags, err = json.Marshal(t)
-			if err != nil {
+			var err error
+			if tags, err = json.Marshal(t); err != nil {
 				return nil, err
 			}
 		}

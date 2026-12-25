@@ -92,10 +92,7 @@ func gameLiftCreatePlayerSessions(q *request) (map[string]any, error) {
 			return Failure("InvalidRequestException", fmt.Sprintf("The simulator keeps at most %d player sessions per game session, including ended ones.", glPlayerSessionLimit))
 		}
 		for _, player := range ids {
-			id, err := newID("uuid", "")
-			if err != nil {
-				return err
-			}
+			id := newID("uuid", "")
 			document := map[string]any{"PlayerId": player}
 			if text, ok := data[dataText(player)]; ok {
 				document["PlayerData"] = text

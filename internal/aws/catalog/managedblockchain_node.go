@@ -255,10 +255,7 @@ func (q *request) mbCreateNode(network, member string) (map[string]any, error) {
 	if s, ok := config["StateDB"].(string); ok {
 		stateDB = s
 	}
-	id, err := mbNewID("nd-")
-	if err != nil {
-		return nil, err
-	}
+	id := mbNewID("nd-")
 	if len(tags) > 0 {
 		if err := q.authorizeAction(mbService+":TagResource", q.mbNodeARN(id)); err != nil {
 			return nil, err

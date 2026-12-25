@@ -185,10 +185,7 @@ func (e *Engine) insertJob(tx *sql.Tx, location, name string, spec jobSpec) (job
 		return job{}, err
 	}
 	now := e.config.Now().UTC()
-	random, err := rand.Int(rand.Reader, big.NewInt(1e10))
-	if err != nil {
-		return job{}, err
-	}
+	random, _ := rand.Int(rand.Reader, big.NewInt(1e10))
 	j := job{location: location, name: name, state: queued, spec: spec, created: now.Format(stampLayout), updated: now.Format(stampLayout),
 		id: fmt.Sprintf("%s-%09d%010d", now.Format("2006-01-02_15_04_05"), now.Nanosecond(), random)}
 	document, err := json.Marshal(spec)

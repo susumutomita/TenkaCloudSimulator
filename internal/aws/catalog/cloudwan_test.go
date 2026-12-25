@@ -887,6 +887,7 @@ func TestCloudWANTagsStateRestartAndClientTokens(t *testing.T) {
 // writer per LatestVersionId wins and one execution of a version succeeds.
 func TestCloudWANConcurrentWritesNeverFailInternally(t *testing.T) {
 	l := newCWANLab(t)
+	l.faults = nil // Requests run at the same time.
 	core := l.core(cwanDocument(nil))
 	const workers = 12
 	replies := make([]reply, workers)

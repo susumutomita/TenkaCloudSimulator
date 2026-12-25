@@ -23,6 +23,9 @@ var LocalCodePipelineS3 = &catalog.CodePipelineObjects{
 			return nil, catalog.ErrCodePipelineRole
 		}
 		role, err := iamReadRole(ctx, tx, name, false)
+		if readFailed(err) {
+			return nil, err
+		}
 		if err != nil || role.Arn != roleARN {
 			return nil, catalog.ErrCodePipelineRole
 		}

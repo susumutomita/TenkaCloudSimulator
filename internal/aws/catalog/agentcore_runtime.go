@@ -282,10 +282,7 @@ func (q *request) agcCreateRuntime() (map[string]any, error) {
 		return nil, err
 	}
 	tags := agcTagMap(q.input["tags"])
-	suffix, err := newID("alnum:10", "")
-	if err != nil {
-		return nil, err
-	}
+	suffix := newID("alnum:10", "")
 	id := name + "-" + suffix
 	arn := q.agcRuntimeARN(id)
 	role, _ := q.input["roleArn"].(string)
@@ -342,10 +339,7 @@ func (q *request) agcCreateRuntime() (map[string]any, error) {
 		if err := q.agcStoreCode(tx, id, 1, bundle, problem); err != nil {
 			return err
 		}
-		endpointID, err := newID("alnum:10", "")
-		if err != nil {
-			return err
-		}
+		endpointID := newID("alnum:10", "")
 		if _, err := tx.Exec("INSERT INTO aws_agentcore_endpoints(region,runtime,name,id,seq,target,pending,changed_ms,created_ms,tags) VALUES(?,?,?,?,?,1,'CREATING',?,?,'{}')",
 			q.region, id, agcDefault, agcDefault+"-"+endpointID, seq, now, now); err != nil {
 			return err
@@ -888,10 +882,7 @@ func (q *request) agcChangeEndpoint() (map[string]any, error) {
 			if count >= agcMaxEndpoints {
 				return agcQuota("An agent runtime holds at most %d endpoints, DEFAULT included (the default AgentCore quota).", agcMaxEndpoints)
 			}
-			suffix, err := newID("alnum:10", "")
-			if err != nil {
-				return err
-			}
+			suffix := newID("alnum:10", "")
 			seq, err := nextSeq(tx)
 			if err != nil {
 				return err

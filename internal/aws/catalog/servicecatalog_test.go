@@ -173,6 +173,7 @@ func (h *harness) scCount(table string) int {
 
 func TestServiceCatalogProvisionLifecycleOverTheWire(t *testing.T) {
 	h, fake := newSCHarness(t)
+	h.faults = nil // The test counts what its doubles are asked.
 	h.now = time.Date(2026, 12, 1, 8, 0, 0, 123_000_000, time.UTC)
 	portfolio, product, artifact := h.scSetup("alice")
 

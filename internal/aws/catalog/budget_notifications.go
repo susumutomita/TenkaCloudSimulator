@@ -97,11 +97,7 @@ func (q *request) budgetOperation() (map[string]any, error) {
 	id := dataText(q.input["ActionId"])
 	target := arn
 	if op == "CreateBudgetAction" {
-		var err error
-		id, err = newID("uuid", "")
-		if err != nil {
-			return nil, err
-		}
+		id = newID("uuid", "")
 	}
 	if id != "" {
 		target = arn + "/action/" + id

@@ -321,7 +321,7 @@ func (q *request) emrLive(tx *sql.Tx, now time.Time) (int, error) {
 		}
 		clusters = append(clusters, c)
 	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return 0, err
 	}
 	live := 0
@@ -633,7 +633,7 @@ func (q *request) emrRetire(tx *sql.Tx, now time.Time) error {
 		}
 		old = append(old, id)
 	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
 	}
 	for _, id := range old {
@@ -716,7 +716,7 @@ func (q *request) emrListClusters() (map[string]any, error) {
 		}
 		clusters = append(clusters, c)
 	}
-	if err := all.Close(); err != nil {
+	if err := errors.Join(all.Err(), all.Close()); err != nil {
 		return nil, err
 	}
 	now := q.now()
@@ -759,7 +759,7 @@ func (q *request) emrAddSteps() (map[string]any, error) {
 	now := q.now()
 	err := q.commit(func(tx *sql.Tx) error {
 		if _, err := q.emrLoad(tx, id); err != nil {
-			return emrRefuse("Cluster id '%s' is not valid.", id)
+			return missingAs(err, emrRefuse("Cluster id '%s' is not valid.", id))
 		}
 		if err := q.emrAdvance(tx, id, now); err != nil {
 			return err
@@ -924,7 +924,7 @@ func (q *request) emrTerminate() (map[string]any, error) {
 	err := q.commit(func(tx *sql.Tx) error {
 		for _, id := range ids {
 			if _, err := q.emrLoad(tx, id); err != nil {
-				return emrRefuse("Cluster id '%s' is not valid.", id)
+				return missingAs(err, emrRefuse("Cluster id '%s' is not valid.", id))
 			}
 		}
 		for _, id := range ids {

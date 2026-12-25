@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ncruces/go-sqlite3"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	"go.yaml.in/yaml/v3"
@@ -486,9 +487,7 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 	}
 	resources := object(template["Resources"])
 	bytes := make([]byte, 16)
-	if _, err = rand.Read(bytes); err != nil {
-		return StackRecord{}, err
-	}
+	_, _ = rand.Read(bytes)
 	id := fmt.Sprintf("arn:aws:cloudformation:%s:000000000000:stack/%s/%s", region, name, hex.EncodeToString(bytes))
 	record := StackRecord{Name: name, ID: id, Region: region, Created: time.Now().UTC().Format(time.RFC3339), Outputs: map[string]string{}, Parameters: map[string]string{}}
 	refs := map[string]string{"AWS::Region": region, "AWS::AccountId": "000000000000", "AWS::StackName": name, "AWS::StackId": id, "AWS::Partition": "aws", "AWS::URLSuffix": "amazonaws.com"}
@@ -772,6 +771,16 @@ func (s *StackStore) Create(record StackRecord) error {
 func (s *StackStore) createChecked(record StackRecord, authorize func(string, string) error) error {
 	return s.createCheckedContext(context.Background(), record, authorize)
 }
+
+// stackConflict is the refusal of a name that is taken or of a value that the
+// store of the resource doesn't accept. Any other error stays a failure.
+func stackConflict(err error, message string) error {
+	var refused ssmFailure
+	if errors.As(err, &refused) || errors.Is(err, sqlite3.CONSTRAINT) {
+		return ssmFailure{"AlreadyExistsException", message}
+	}
+	return err
+}
 func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecord, authorize func(string, string) error) error {
 	if err := s.checkPolicyOwner(record); err != nil {
 		return err
@@ -817,7 +826,7 @@ func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecor
 		return err
 	}
 	if _, err = tx.Exec("INSERT INTO aws_cfn_stacks VALUES(?,?,?,?)", record.Region, record.Name, record.ID, string(document)); err != nil {
-		return ssmFailure{"AlreadyExistsException", "Stack already exists."}
+		return stackConflict(err, "Stack already exists.")
 	}
 	if err = beginStackEvents(tx, record); err != nil {
 		return err
@@ -919,7 +928,7 @@ func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecor
 		}
 		namespace := stackResourceNamespace(record.Region, r.Type)
 		if _, err = tx.Exec("INSERT INTO aws_cfn_ownership VALUES(?,?,?,?)", namespace, r.Type, r.PhysicalID, record.ID); err != nil {
-			return ssmFailure{"AlreadyExistsException", "Resource belongs to an existing stack, including drifted resources."}
+			return stackConflict(err, "Resource belongs to an existing stack, including drifted resources.")
 		}
 		if r.Type == "AWS::SSM::Parameter" {
 			_, err = tx.Exec("INSERT INTO aws_ssm_parameters VALUES(?,?,?,?,?,?,?)", record.Region, r.PhysicalID, stringValue(r.Properties["Type"]), stringValue(r.Properties["Value"]), stringValue(r.Properties["Description"]), 1, float64(time.Now().UnixMilli())/1000)
@@ -939,7 +948,7 @@ func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecor
 			return ssmFailure{"ValidationError", "Unsupported stored stack resource type."}
 		}
 		if err != nil {
-			return ssmFailure{"AlreadyExistsException", "A resource already exists or its creation was rejected."}
+			return stackConflict(err, "A resource already exists or its creation was rejected.")
 		}
 		if err = appendStackEvent(tx, record, &r, "CREATE_COMPLETE"); err != nil {
 			return err

@@ -121,9 +121,7 @@ func AssociateEC2IPv6(tx *sql.Tx, region, vpc string) (EC2CIDRBlock, error) {
 	}
 	address := ec2IPv6Pool.Addr().As16()
 	for range 16 { // a repetition among 2^24 blocks is rare
-		if _, err := rand.Read(address[4:7]); err != nil {
-			return EC2CIDRBlock{}, err
-		}
+		_, _ = rand.Read(address[4:7])
 		block := netip.PrefixFrom(netip.AddrFrom16(address), 56)
 		if !slices.ContainsFunc(added, func(b EC2CIDRBlock) bool { return b.Block == block }) {
 			return putEC2CIDRBlock(tx, region, EC2CIDRBlock{VPC: vpc, Block: block})
@@ -137,11 +135,7 @@ func putEC2CIDRBlock(tx *sql.Tx, region string, b EC2CIDRBlock) (EC2CIDRBlock, e
 	if b.Subnet != "" {
 		kind = "subnet"
 	}
-	id, err := newID("hex:17:"+kind+"-cidr-assoc-", "")
-	if err != nil {
-		return b, err
-	}
-	b.ID = id
+	b.ID = newID("hex:17:"+kind+"-cidr-assoc-", "")
 	return b, exactlyOne(tx.Exec("INSERT INTO aws_ec2_cidr_blocks(region, id, vpc, subnet, block) VALUES(?,?,?,?,?)", region, b.ID, b.VPC, b.Subnet, b.Block.String()))
 }
 
@@ -420,7 +414,9 @@ func ec2BlockUnused(tx *sql.Tx, region string, block EC2CIDRBlock, added []EC2CI
 		return err
 	}
 	for id, subnet := range subnets {
-		if own, err := netip.ParsePrefix(subnet.CIDR); subnet.VPCID == block.VPC && (err != nil || own.Overlaps(block.Block)) {
+		if own, err := netip.ParsePrefix(subnet.CIDR); subnet.VPCID == block.VPC && err != nil {
+			return errors.New("a stored EC2 network resource is damaged")
+		} else if subnet.VPCID == block.VPC && own.Overlaps(block.Block) {
 			return inUse(id)
 		}
 	}

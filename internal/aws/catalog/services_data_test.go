@@ -1,12 +1,17 @@
 package catalog
 
 import (
+	"context"
 	"net/url"
 	"testing"
 )
 
 func dataHarness(t *testing.T) *harness {
-	return newHarness(t, auroraDSQL, timestreamWrite, memoryDB, fsx, efs, awsBackup, storageGateway, glacier, amazonMQ, firehose, msk, oracleDatabaseAtAWS)
+	h := newHarness(t, auroraDSQL, timestreamWrite, memoryDB, fsx, efs, awsBackup, storageGateway, glacier, amazonMQ, firehose, msk, oracleDatabaseAtAWS)
+	h.engine.cfg.AuthorizeSnapshot = func(context.Context, string) (func(string, string) string, error) {
+		return func(string, string) string { return "allowed" }, nil
+	}
+	return h
 }
 
 func TestDataCheckHooksApplyDocumentedRules(t *testing.T) {

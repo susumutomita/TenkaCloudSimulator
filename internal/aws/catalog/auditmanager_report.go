@@ -144,10 +144,7 @@ func amCreateReport(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	report := amReport{id: id, assessmentID: assessmentID, name: amText(q.input["name"]), description: amText(q.input["description"]), author: q.principal, status: "COMPLETE", created: q.now().UnixMilli()}
 	destination, bucket, prefix := amDestination(observed)
 	key := prefix + "auditmanager/" + assessmentID + "/" + report.name + "-" + id + ".json"

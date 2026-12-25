@@ -304,10 +304,7 @@ func (q *request) mpcParseChanges() ([]mpcTarget, error) {
 					return nil, err
 				}
 			}
-			id, err := mpcRandom(13)
-			if err != nil {
-				return nil, err
-			}
+			id := mpcRandom(13)
 			target.change.EntityID = "prod-" + id
 		case "UpdateInformation":
 			if !hasIdentifier {
@@ -391,10 +388,7 @@ func (q *request) mpcStartChangeSet() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, err := mpcRandom(25)
-	if err != nil {
-		return nil, err
-	}
+	id := mpcRandom(25)
 	setARN := q.mpcChangeSetARN(id)
 	// Authorize every action before anything is read or written.
 	for _, target := range targets {
@@ -626,10 +620,7 @@ func (q *request) mpcApply(tx *sql.Tx, id string) error {
 		change := &c.changes[i]
 		switch change.ChangeType {
 		case "CreateProduct":
-			code, err := mpcRandom(25)
-			if err != nil {
-				return err
-			}
+			code := mpcRandom(25)
 			description := map[string]any{"ProductCode": code, "Visibility": "Draft"}
 			if title, ok := change.Document["ProductTitle"]; ok {
 				description["ProductTitle"] = title
@@ -867,7 +858,7 @@ func (q *request) mpcListChangeSets() (map[string]any, error) {
 		}
 		sets = append(sets, c)
 	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, err
 	}
 	var matched []mpcChangeSet

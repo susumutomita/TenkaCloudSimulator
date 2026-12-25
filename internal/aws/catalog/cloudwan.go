@@ -414,8 +414,8 @@ func (q *request) cwanRemember(tx *sql.Tx, key string) error {
 		cwanModel, q.region, q.op.Name, token, fingerprint(q.input, "ClientToken"), key, q.now().Unix()))
 }
 
-func cwanReplayGone(token string) error {
-	return cwanConflict("client-token", token, "The resource created with this client token no longer exists.")
+func cwanReplayGone(token string, err error) error {
+	return missingAs(err, cwanConflict("client-token", token, "The resource created with this client token no longer exists."))
 }
 
 // ----- core networks -----
@@ -447,10 +447,7 @@ func (q *request) cwanCreateCore() (map[string]any, error) {
 			return nil, problems.fault()
 		}
 	}
-	id, err := newID("hex:17:core-network-", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("hex:17:core-network-", "")
 	if len(tags) > 0 {
 		if err := q.authorizeAction(cwanModel+":TagResource", q.cwanARN("core-network", id)); err != nil {
 			return nil, err
@@ -464,7 +461,7 @@ func (q *request) cwanCreateCore() (map[string]any, error) {
 			}
 			c, err := cwanLoadCore(tx, previous)
 			if err != nil {
-				return cwanReplayGone(dataText(q.input["ClientToken"]))
+				return cwanReplayGone(dataText(q.input["ClientToken"]), err)
 			}
 			out, err = q.cwanCoreOutput(tx, c, "AVAILABLE")
 			return err
@@ -671,11 +668,11 @@ func (q *request) cwanPutPolicy() (map[string]any, error) {
 				n, _ := strconv.ParseInt(version, 10, 64)
 				c, err := cwanLoadCore(tx, core)
 				if err != nil {
-					return cwanReplayGone(dataText(q.input["ClientToken"]))
+					return cwanReplayGone(dataText(q.input["ClientToken"]), err)
 				}
 				v, err := cwanLoadVersion(tx, core, n)
 				if err != nil {
-					return cwanReplayGone(dataText(q.input["ClientToken"]))
+					return cwanReplayGone(dataText(q.input["ClientToken"]), err)
 				}
 				out = q.cwanPolicyOutput(c, v, true)
 				return nil
@@ -1159,10 +1156,7 @@ func (q *request) cwanCreateAttachment() (map[string]any, error) {
 	if err := q.authorize(q.cwanARN("core-network", core)); err != nil {
 		return nil, err
 	}
-	id, err := newID("hex:17:attachment-", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("hex:17:attachment-", "")
 	if len(tags) > 0 {
 		if err := q.authorizeAction(cwanModel+":TagResource", q.cwanARN("attachment", id)); err != nil {
 			return nil, err
@@ -1176,7 +1170,7 @@ func (q *request) cwanCreateAttachment() (map[string]any, error) {
 			}
 			a, err := cwanLoadAttachment(tx, previous)
 			if err != nil {
-				return cwanReplayGone(dataText(q.input["ClientToken"]))
+				return cwanReplayGone(dataText(q.input["ClientToken"]), err)
 			}
 			out = q.cwanVPCAttachmentOutput(a, a.State)
 			return nil

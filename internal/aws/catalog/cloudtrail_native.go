@@ -112,10 +112,8 @@ func (e *Engine) AuditNative(w http.ResponseWriter, r *http.Request, principal s
 			}
 			if requestID == "" {
 				// The event and the response have to name the same request.
-				if id, err := newID("uuid", ""); err == nil {
-					requestID = id
-					w.Header().Set("X-Amzn-RequestId", id)
-				}
+				requestID = newID("uuid", "")
+				w.Header().Set("X-Amzn-RequestId", requestID)
 			}
 			e.recordCloudTrailEvent(r, auditedCall{source: call.Source, name: call.Name, region: call.Region, principal: principal,
 				requestID: requestID, failed: a.status >= 400, code: a.code, parameters: call.Parameters, resources: call.Resources})

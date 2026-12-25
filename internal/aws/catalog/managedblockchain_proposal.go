@@ -245,10 +245,7 @@ func (q *request) mbCreateProposal() (map[string]any, error) {
 	if err := q.authorize(q.mbNetworkARN(network)); err != nil {
 		return nil, err
 	}
-	id, err := mbNewID("p-")
-	if err != nil {
-		return nil, err
-	}
+	id := mbNewID("p-")
 	if len(tags) > 0 {
 		if err := q.authorizeAction(mbService+":TagResource", q.mbProposalARN(id)); err != nil {
 			return nil, err
@@ -261,7 +258,7 @@ func (q *request) mbCreateProposal() (map[string]any, error) {
 				return err
 			}
 			if _, err := q.mbProposalOf(tx, network, ids); err != nil {
-				return &fault{kind: "conflict", message: "The proposal created with this client request token no longer exists."}
+				return missingAs(err, &fault{kind: "conflict", message: "The proposal created with this client request token no longer exists."})
 			}
 			out = map[string]any{"ProposalId": ids}
 			return nil
@@ -370,7 +367,11 @@ func (q *request) mbListProposalVotes() (map[string]any, error) {
 	}
 	// ListProposalVotes models no ResourceNotFoundException.
 	if _, err := q.mbProposalOf(q.e.store.db, network, id); err != nil {
-		return nil, invalid("The proposal %s does not exist in network %s.", id, network)
+		var missing *fault
+		if errors.As(err, &missing) {
+			return nil, invalid("The proposal %s does not exist in network %s.", id, network)
+		}
+		return nil, err
 	}
 	query := "SELECT member_id, member_name, vote, seq FROM aws_mb_votes WHERE region=? AND proposal_id=? AND seq>? ORDER BY seq LIMIT ?"
 	items, token, err := q.mbPage(mbEncode([]string{network, id}), mbVotePage, query, []any{q.region, id},
@@ -465,10 +466,7 @@ func (q *request) mbCarryOut(tx *sql.Tx, p mbProposal, policy mbPolicy) (string,
 		if invite.Principal != q.e.cfg.Account {
 			continue
 		}
-		id, err := mbNewID("in-")
-		if err != nil {
-			return "", err
-		}
+		id := mbNewID("in-")
 		seq, err := nextSeq(tx)
 		if err != nil {
 			return "", err
@@ -605,23 +603,20 @@ func (q *request) mbCreateMember() (map[string]any, error) {
 	if err := q.authorize(q.mbNetworkARN(network)); err != nil {
 		return nil, err
 	}
-	id, err := mbNewID("m-")
-	if err != nil {
-		return nil, err
-	}
+	id := mbNewID("m-")
 	if len(tags) > 0 {
 		if err := q.authorizeAction(mbService+":TagResource", q.mbMemberARN(id)); err != nil {
 			return nil, err
 		}
 	}
 	var out map[string]any
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		if ids, replay, err := q.mbReplay(tx); err != nil || replay {
 			if err != nil {
 				return err
 			}
 			if _, err := q.mbMemberOf(tx, network, ids); err != nil {
-				return &fault{kind: "conflict", message: "The member created with this client request token no longer exists."}
+				return missingAs(err, &fault{kind: "conflict", message: "The member created with this client request token no longer exists."})
 			}
 			out = map[string]any{"MemberId": ids}
 			return nil

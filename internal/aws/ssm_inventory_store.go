@@ -181,10 +181,7 @@ func writeInventory(ctx context.Context, tx *sql.Tx, lease EC2GuestLease, item i
 	if !found && count >= 256 || used-len(before.content)+len(content) > 8<<20 {
 		return ssmFailure{"TotalSizeLimitExceededException", "The team inventory storage limit is reached."}
 	}
-	nonce, err := ssmRandom()
-	if err != nil {
-		return err
-	}
+	nonce := ssmRandom()
 	want := inventoryRow{lease.Intent.Fence, nonce, attributes, content}
 	_, err = tx.ExecContext(ctx, `INSERT INTO aws_ssm_inventory(region,instance,type,fence,nonce,attributes,content) VALUES(?,?,?,?,?,?,?)
 		ON CONFLICT(region,instance,type) DO UPDATE SET nonce=excluded.nonce,attributes=excluded.attributes,content=excluded.content WHERE aws_ssm_inventory.fence=excluded.fence`,

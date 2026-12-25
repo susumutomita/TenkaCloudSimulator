@@ -147,10 +147,7 @@ func efsCreateMountTarget(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, err := newID("hex:17:fsmt-", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("hex:17:fsmt-", "")
 	var out map[string]any
 	err = q.commit(func(tx *sql.Tx) error {
 		r, err := q.efsSame(tx, authorized, "FileSystemNotFound", "File system")

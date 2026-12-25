@@ -259,10 +259,7 @@ func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		random := make([]byte, 32)
-		if _, err := rand.Read(random); err != nil {
-			http.Error(w, "Browser sign-in failed", 500)
-			return
-		}
+		_, _ = rand.Read(random)
 		browserToken := hex.EncodeToString(random)
 		now := a.now()
 		expires := now.Add(15 * time.Minute)
@@ -398,10 +395,7 @@ func (a *Access) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		random := make([]byte, 32)
-		if _, err := rand.Read(random); err != nil {
-			http.Error(w, "Access issuance failed", 500)
-			return
-		}
+		_, _ = rand.Read(random)
 		newToken := hex.EncodeToString(random)
 		a.mu.Lock()
 		for key, session := range a.sessions {
