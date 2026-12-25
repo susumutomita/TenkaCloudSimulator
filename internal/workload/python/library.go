@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/tetratelabs/wazero"
 )
@@ -35,44 +36,32 @@ const maxCompiledBytes = 8 << 20
 
 var compiledModule = regexp.MustCompile(`^([a-z0-9_]+/)*__pycache__/[A-Za-z0-9_]+\.cpython-312\.pyc$`)
 
+// libraryTimeout bounds the preparation, which waits for nothing outside.
+const libraryTimeout = time.Minute
+
 // library is one for the process, as the compilation cache is: both hold only
 // what follows from the embedded assets.
 var library struct {
 	sync.Mutex
-	running bool
-	files   fs.FS // the standard library with its bytecode, once there is any
+	files fs.FS // the standard library with its bytecode, once there is any
 }
 
-// files returns the library that a run mounts.
-func (r *Runtime) files() fs.FS {
+// prepareLibrary returns the library for the runs of a Runtime. No run starts
+// before, so the preparation takes no time from the limit of a function. When it
+// fails, runs compile the sources themselves and the next Runtime tries again.
+func (r *Runtime) prepareLibrary(ctx context.Context) fs.FS {
 	library.Lock()
 	defer library.Unlock()
-	if library.files != nil {
-		return library.files
-	}
-	return r.stdlib
-}
-
-// prepareLibrary starts the compilation unless the process has done it. Runs do
-// not wait for it. When this Runtime closes first, the next one starts again.
-func (r *Runtime) prepareLibrary() {
-	library.Lock()
-	defer library.Unlock()
-	if library.running || library.files != nil {
-		return
-	}
-	library.running = true
-	r.active.RLock() // Close waits for the sandbox to end.
-	go func() {
-		defer r.active.RUnlock()
-		files, err := r.compiledLibrary(r.lifetime)
-		library.Lock()
-		defer library.Unlock()
-		library.running = false
-		if err == nil {
-			library.files = files
+	if library.files == nil {
+		ctx, cancel := context.WithTimeout(ctx, libraryTimeout)
+		defer cancel()
+		files, err := r.compiledLibrary(ctx)
+		if err != nil {
+			return r.stdlib
 		}
-	}()
+		library.files = files
+	}
+	return library.files
 }
 
 type limitedOutput struct {
