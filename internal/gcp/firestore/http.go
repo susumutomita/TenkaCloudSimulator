@@ -6,6 +6,7 @@
 package firestore
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -175,7 +176,17 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		at.RawQuery = values.Encode()
 	}
-	e.api.ServeHTTP(w, r)
+	e.api.ServeHTTP(unended{w}, r)
+}
+
+// unended leaves out the line break that json.Encoder writes after a reply, in
+// one Write. Google's Python client refuses all that follows the list of a
+// stream, such as the one of runQuery.
+type unended struct{ http.ResponseWriter }
+
+func (w unended) Write(reply []byte) (int, error) {
+	_, err := w.ResponseWriter.Write(bytes.TrimSuffix(reply, []byte("\n")))
+	return len(reply), err
 }
 
 var parentVerbs = map[string]bool{"listCollectionIds": true, "runQuery": true, "runAggregationQuery": true, "partitionQuery": true}

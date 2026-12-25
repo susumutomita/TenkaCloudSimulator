@@ -45,6 +45,7 @@ const (
 	point
 	array
 	object
+	edge // of a collection, only in queries, see edgeOf
 )
 
 // value is a value of a field. Only the members of its kind are set.
@@ -52,7 +53,7 @@ type value struct {
 	kind   kind
 	n      int64   // a boolean, an integer, or microseconds since 1970
 	f, g   float64 // a double, or a latitude and a longitude
-	s      string  // a text, bytes, or the name of a document
+	s      string  // a text, bytes, or the name of a document or a collection
 	list   []value
 	fields fields
 }
@@ -97,8 +98,16 @@ func (a *arrayValue) UnmarshalJSON(raw []byte) (err error) {
 	return err
 }
 
-// value reads a Value inside depth maps and arrays. A depth of -1 is for the
-// operand of a filter, which can be a list of arrays.
+// operand is a Value in a cursor.
+type operand struct{ value }
+
+func (o *operand) UnmarshalJSON(raw []byte) (err error) {
+	o.value, err = read(raw, func(r reader) (value, error) { return r.value(-1) })
+	return err
+}
+
+// value reads a Value inside depth maps and arrays. A depth of -1 is for an
+// operand of a query, which can be a list of arrays or an edge.
 func (r reader) value(depth int) (value, error) {
 	const one = jsonwire.Refusal(`A value must have exactly one type, as in {"stringValue": "a"}.`)
 	open, err := r.Token()
@@ -123,9 +132,17 @@ func (r reader) value(depth int) (value, error) {
 	case "geoPointValue":
 		v, err = r.point()
 	default:
-		if token, err = r.Token(); err == nil {
-			v, err = scalar(name, token)
+		if token, err = r.Token(); err != nil {
+			break
 		}
+		if name == "referenceValue" && depth < 0 {
+			if text, _ := token.(string); len(text) <= maxNameSize {
+				if v, ok = edgeOf(text); ok {
+					break
+				}
+			}
+		}
+		v, err = scalar(name, token)
 	}
 	if err != nil {
 		return value{}, err

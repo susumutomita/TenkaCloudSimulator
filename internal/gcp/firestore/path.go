@@ -65,6 +65,29 @@ func isDocumentName(name string) bool {
 	return ok && isDocumentPath(path)
 }
 
+// lowestID is an ID that no document has and that is before all others. The
+// client libraries delete a collection with all that lies below it by a query
+// on the names from this ID in the collection to this ID in a collection whose
+// name ends with a zero byte, which stands for the end of the first one.
+const lowestID = "/__id-9223372036854775808__"
+
+// edgeOf returns a value of the kind edge for such a name. Its text is the full
+// name of the collection, with the zero byte or without.
+func edgeOf(name string) (value, bool) {
+	collection, ok := strings.CutSuffix(name, lowestID)
+	return value{kind: edge, s: collection}, ok && isDocumentName(strings.TrimSuffix(collection, separator)+"/a")
+}
+
+// edgeKey is the key of an edge of a collection with this stored path. Like
+// every ID it follows a separator, and no ID begins with one of these bytes.
+func edgeKey(path string, end bool) []byte {
+	mark := "\x00\x00"
+	if end {
+		mark = "\xff"
+	}
+	return append(appendName([]byte{referenceLabel}, path), separator+mark...)
+}
+
 // nameSize is the storage size of the name of a document with this path, given
 // with slashes or as it is stored.
 func nameSize(path string) int { return len(path) + 1 + 16 }

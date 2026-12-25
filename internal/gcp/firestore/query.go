@@ -29,8 +29,8 @@ type fieldReference struct {
 }
 
 type cursor struct {
-	Values []value `json:"values"`
-	Before bool    `json:"before"`
+	Values []operand `json:"values"`
+	Before bool      `json:"before"`
 }
 
 type structuredQuery struct {
@@ -377,6 +377,9 @@ func (e *Engine) prepare(database string, q *query, f *filter) error {
 	if f.operand.kind == 0 {
 		return rest.Invalid("fieldFilter.value is required.")
 	}
+	if f.operand.kind == edge && f.names != nil {
+		return rest.Invalid("%s", edgeOnlyForNames)
+	}
 	operands := []value{f.operand}
 	many := f.op == "IN" || f.op == "NOT_IN" || f.op == "ARRAY_CONTAINS_ANY"
 	if many {
@@ -409,8 +412,15 @@ func (e *Engine) prepare(database string, q *query, f *filter) error {
 	return nil
 }
 
+const edgeOnlyForNames = "The ID __id-9223372036854775808__ can be compared only with " + nameField + "."
+
 // nameOperand is the key of a value that is compared with the name of a document.
 func (e *Engine) nameOperand(database string, operand value) ([]byte, error) {
+	if operand.kind == edge {
+		collection, end := strings.CutSuffix(operand.s, separator)
+		path, err := e.pathOf(database, "A value for "+nameField, collection+"/a")
+		return edgeKey(above(path), end), err
+	}
 	if operand.kind != reference {
 		return nil, rest.Invalid("%s can be compared only with a referenceValue.", nameField)
 	}
@@ -570,10 +580,13 @@ func (e *Engine) newBound(database string, q *query, member string, given *curso
 	b := &bound{before: given.Before}
 	for i, v := range given.Values {
 		o := q.orders[i]
+		if o.names != nil && v.kind == edge {
+			return nil, rest.Invalid("%s: %s", member, edgeOnlyForNames)
+		}
 		key := v.key(true)
 		if o.names == nil {
 			var err error
-			if key, err = e.nameOperand(database, v); err != nil {
+			if key, err = e.nameOperand(database, v.value); err != nil {
 				return nil, err
 			}
 		}

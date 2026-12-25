@@ -74,7 +74,7 @@ func (b *bench) call(method, path, body string, code int, parts ...string) strin
 		b.catalog.ServeHTTP(w, r)
 	}
 	reply := w.Body.String()
-	if w.Code != code {
+	if w.Code != code || Owns(r) && strings.HasSuffix(reply, "\n") { // a client refuses what follows a stream
 		b.Fatalf("%s %s %s: %d %s", method, path, body, w.Code, reply)
 	}
 	rest := reply
@@ -311,6 +311,7 @@ func TestQueries(t *testing.T) {
 		return `{"arrayValue":{"values":[{"stringValue":"` + strings.Join(list, `"},{"stringValue":"`) + `"}]}}`
 	}
 	name := func(id string) string { return `{"referenceValue":"` + documents + `/cities/` + id + `"}` }
+	begin, end := name("__id-9223372036854775808__"), strings.Replace(name("__id-9223372036854775808__"), "/cities/", `/cities\u0000/`, 1)
 	const california, nothing = `{"stringValue":"CA"}`, `{"nullValue":null}`
 	isCalifornia := filter("state", "EQUAL", california)
 	found := regexp.MustCompile(`"document":\{"name":"[^"]*/([^"/]+)"`)
@@ -347,6 +348,9 @@ func TestQueries(t *testing.T) {
 		{where(filter("__name__", "GREATER_THAN", name("LA"))), "SF TK"},
 		{`"from":[{"collectionId":"landmarks","allDescendants":true}]`, "bridge tower"},
 		{`"from":[{"allDescendants":true}],"limit":6`, "BJ DC LA SF bridge TK"},
+		// How client libraries find a collection with all that is below it.
+		{`"from":[{"allDescendants":true}],"startAt":{"values":[` + begin + `],"before":true},"endAt":{"values":[` + end + `]}` + order("__name__"), "BJ DC LA SF bridge TK"},
+		{`"from":[{"allDescendants":true}],"where":` + both("AND", filter("__name__", "GREATER_THAN_OR_EQUAL", begin), filter("__name__", "LESS_THAN", end)), "BJ DC LA SF bridge TK"},
 	} {
 		run("", c[0], c[1])
 	}
@@ -389,6 +393,8 @@ func TestQueries(t *testing.T) {
 		{`"from":[{"allDescendants":true}],"where":` + isCalifornia, "every collection"},
 		{cities + `,"startAt":{"values":[` + california + `]}`, "as many as orderBy"},
 		{cities + `,"findNearest":{}`, "findNearest"},
+		{where(filter("pop", "LESS_THAN", end)), "only with __name__"},
+		{where(filter("__name__", "IN", `{"arrayValue":{"values":[`+begin+`]}}`)), "the name of a document"},
 	} {
 		if c[1] == "" {
 			run("", c[0], "")

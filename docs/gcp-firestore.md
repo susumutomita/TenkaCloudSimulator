@@ -6,7 +6,17 @@ Issue [#338](https://github.com/susumutomita/TenkaCloudSimulator/issues/338). Do
 
 The endpoint is `/_simulator/providers/gcp/firestore/v1/`. It is the REST mapping of the Firestore API v1; names and members follow the public [discovery document](https://firestore.googleapis.com/$discovery/rest?version=v1), revision 20261210. Every request needs the header `X-Simulator-Token`.
 
-A REST client works, for example `google-api-python-client` with `api_endpoint` set to the endpoint without `v1/`. That library refuses the root of the documents as the parent of `runQuery`, `runAggregationQuery` and `listCollectionIds`, also for Google; send these requests yourself. **The client libraries of Firestore, such as `google-cloud-firestore`, and the web and mobile SDKs do not connect.** They use gRPC or WebChannel, which the simulator does not have.
+A REST client works, for example `google-api-python-client` with `api_endpoint` set to the endpoint without `v1/`. That library refuses the root of the documents as the parent of `runQuery`, `runAggregationQuery` and `listCollectionIds`, also for Google; send these requests yourself.
+
+The Python library `google-cloud-firestore` uses gRPC, which the simulator does not have, but it can be given its own REST transport. `credentials` is an object that adds the header:
+
+```python
+transport = FirestoreRestTransport(host="http://127.0.0.1:4566/_simulator/providers/gcp/firestore", url_scheme="http", credentials=credentials)
+db = firestore.Client(project="tenkacloud-local", credentials=credentials)
+db._firestore_api_internal = FirestoreClient(transport=transport)  # not a public member
+```
+
+Documents, batches, transactions, queries, aggregations and `recursive_delete` work this way. `on_snapshot`, `get_partitions` and pipelines do not. **Libraries that have only gRPC or WebChannel, such as the web and mobile SDKs, do not connect.**
 
 ## Operations
 
@@ -47,6 +57,7 @@ A transaction reads one state of the database. Every request in it checks that n
 `runQuery` takes `select`, `from`, `where`, `orderBy`, `startAt`, `endAt`, `offset` and `limit`. It serves all operators: comparisons, `IN`, `NOT_IN`, `ARRAY_CONTAINS`, `ARRAY_CONTAINS_ANY`, the unary ones, `AND` and `OR`, and collection groups with `allDescendants`. `runAggregationQuery` serves `count`, `sum` and `avg`.
 
 - As in Firestore, a query returns only documents that have all the fields it orders by, a range only finds values of the type of its operand, and the [limits](https://docs.cloud.google.com/firestore/quotas) of the Standard edition apply: 30 disjunctions, 100 filters and orders, ranges on 10 fields, 10 values for `NOT_IN`, 5 aggregations.
+- A bound on `__name__` can have the ID `__id-9223372036854775808__`, also in a collection whose ID ends with a zero byte. The client libraries find a collection with all that is below it in this way.
 - A query that needs a [composite index](https://docs.cloud.google.com/firestore/native/docs/concepts/index-overview) which the database does not have is refused with `400 FAILED_PRECONDITION` and the fields of the index. Create it with `projects.databases.collectionGroups.indexes.create`; it serves at once. The rules for merged and for reversed indexes are applied.
 - **Two needs for an index are not checked.** Firestore also wants an index of the collection group scope for a filter on one field across a collection group, and sometimes one for an aggregation of a field. Test these against Firestore itself.
 - Texts and bytes are compared by their first 1,500 bytes, as in the indexes of Firestore. Arrays and maps are compared by the first 4 KiB of their content.
