@@ -7,8 +7,7 @@ import {securityGroupInventoryAvailable, securityGroupInventoryVPCs, securityGro
 
 const vpcID = 'vpc-0123456789abcdef0';
 const ec2 = {console:true, securityGroupReadback:'DescribeSecurityGroups',
-  operations:['DescribeVpcs','DescribeSecurityGroups','CreateSecurityGroup','DeleteSecurityGroup',
-    'AuthorizeSecurityGroupIngress','AuthorizeSecurityGroupEgress','RevokeSecurityGroupIngress','RevokeSecurityGroupEgress'],
+  operations:['DescribeVpcs','DescribeSecurityGroups','CreateSecurityGroup','DeleteSecurityGroup'],
   detachedConfigurationOnly:['native security groups'], describeSelectors:{DescribeSecurityGroups:['vpc-id']},
   detachedSecurityGroupRuleProfile:'all-protocols-and-sources',detachedSecurityGroupRulesPerDirection:60};
 const caps = {services:{ec2}};
@@ -28,7 +27,7 @@ test('requires a local unbound read API and never enables writes for stack-owned
   assert.equal(securityGroupVPCProfile(owned,caps,true),'native-rules');
   assert.equal(securityGroupVPCProfile({...owned,managedBy:''},caps,true),null);
   assert.equal(securityGroupVPCProfile({...owned,id:vpcID+'\n'},caps,true),null);
-  assert.equal(securityGroupVPCProfile(owned,{services:{ec2:{...ec2,operations:ec2.operations.slice(0,4)}}},true),'native-groups');
+  assert.equal(securityGroupVPCProfile(owned,{services:{ec2:{...ec2,detachedSecurityGroupRuleProfile:'tcp-ipv4-same-vpc'}}},true),'native-groups');
   assert.equal(securityGroupVPCProfile(owned,{services:{ec2:{...ec2,operations:ec2.operations.slice(0,2)}}},true),null);
 });
 
