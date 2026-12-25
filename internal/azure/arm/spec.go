@@ -12,6 +12,8 @@ const (
 	Patch  Kind = "patch"
 	Delete Kind = "delete"
 	List   Kind = "list"
+	// Available checks a name for a new resource of the type.
+	Available Kind = "available"
 )
 
 // Binding binds one official operation to a reviewed role on a resource type.
@@ -104,6 +106,9 @@ type ResourceType struct {
 	// this type, such as "properties.backendAddressPools" of a load balancer.
 	// They are parts of the parent: a write to one is a write to the parent.
 	Within string
+	// DataPlane says that the resources exist together with those of a data
+	// plane, which Engine.Attach or Engine.Keep supplies.
+	DataPlane bool
 	// First lists the children that Azure creates together with the resource.
 	First []FirstChild
 	// Derived sets members that follow from other state, such as the number

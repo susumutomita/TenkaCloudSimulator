@@ -31,6 +31,7 @@ type TypeDescriptor struct {
 	Name       string                         `json:"name"`
 	Title      string                         `json:"title"`
 	Parent     string                         `json:"parent,omitempty"`
+	Single     bool                           `json:"single,omitempty"`
 	Limit      int                            `json:"limit"`
 	Location   bool                           `json:"location"`
 	GlobalName bool                           `json:"globalName,omitempty"`
@@ -67,8 +68,13 @@ func (e *Engine) Describe() []Descriptor {
 		for _, t := range p.spec.Types {
 			bt := e.types[strings.ToLower(p.spec.Namespace+"/"+t.Name)]
 			td := TypeDescriptor{Type: bt.full, Name: t.Name, Title: t.Title, Limit: t.Limit, GlobalName: t.GlobalName, Operations: map[string]OperationDescriptor{}, Fields: []FieldDescriptor{}}
-			if bt.parent != nil {
-				td.Parent = bt.parent.full
+			// A type with one resource of a fixed name is not a choice, so its
+			// children count as those of the type above it.
+			td.Single = bt.single()
+			for above := bt.parent; above != nil && td.Parent == ""; above = above.parent {
+				if !above.single() {
+					td.Parent = above.full
+				}
 			}
 			m := p.model
 			if location, ok := m.merged(m.Definitions[bt.response]).properties["location"]; ok && bt.parent == nil && !t.Global {
@@ -113,6 +119,12 @@ func (e *Engine) Describe() []Descriptor {
 		out = append(out, d)
 	}
 	return out
+}
+
+// single reports whether the official path gives the name of the resource.
+func (t *boundType) single() bool {
+	names := t.kinds[Get][0].names
+	return strings.HasPrefix(names[len(names)-1], "=")
 }
 
 // operation returns the bound operation that serves exactly this type.

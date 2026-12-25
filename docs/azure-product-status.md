@@ -39,9 +39,9 @@ would involve. It is not a plan.
 
 | Status | Products |
 | --- | ---: |
-| Implemented in part | 4 |
+| Implemented in part | 5 |
 | Configuration records only | 12 |
-| Not started | 141 |
+| Not started | 140 |
 | No separate API | 12 |
 | Part of another product | 20 |
 | Retired or closed to new use | 12 |
@@ -252,7 +252,7 @@ are not a product of #316 and are not counted.
 | 193 | [Azure Disk Storage](https://azure.microsoft.com/en-us/products/storage/disks) | Not started | A local version would hold configuration records only (Microsoft.Compute/disks) | [Microsoft.Compute/Compute](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/compute) 2026-04-01 (ARM) |
 | 194 | [Azure Elastic SAN](https://azure.microsoft.com/en-us/products/storage/elastic-san) | Not started | A local version would hold configuration records only | [Microsoft.ElasticSan/ElasticSan](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/elasticsan) 2025-09-01 (ARM) |
 | 195 | [Queue Storage](https://azure.microsoft.com/en-us/products/storage/queues) | Implemented in part | Named queues and their messages, eight operations. [Operations and limits](acceptance/azure-queue.md) | [QueueStorage](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/storage) 2026-04-06 (data plane) |
-| 196 | [Storage Accounts](https://azure.microsoft.com/en-us/products/category/storage) | Not started | No Microsoft.Storage/storageAccounts resource. One account name is set when the simulator starts | [Microsoft.Storage/Storage](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/storage) 2026-09-01 (ARM) |
+| 196 | [Storage Accounts](https://azure.microsoft.com/en-us/products/category/storage) | Implemented in part | General-purpose v2 accounts (Microsoft.Storage 2026-09-01) with the containers and queues of rows 192 and 195. No account keys, SAS, files or tables. [Operations and limits](azure-catalog.md) | [Microsoft.Storage/Storage](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/storage) 2026-09-01 (ARM) |
 | 197 | [Storage Explorer](https://azure.microsoft.com/en-us/products/storage/storage-explorer) | No separate API | A development tool | — |
 | 198 | [Azure Storage Discovery](https://azure.microsoft.com/en-us/products/storage-discovery) | Not started | Blob statistics | [Microsoft.StorageDiscovery/StorageDiscovery](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/storagediscovery) 2025-09-01 (ARM) |
 | 199 | [Azure Lab Services](https://azure.microsoft.com/en-us/products/lab-services) | Retired or closed to new use | New customers cannot join since July 2024. Retirement on 2027-06-28. [Notice](https://www.microsoft.com/releasecommunications/api/v2/azure/azure-lab-services-is-being-retired) | [Microsoft.LabServices/LabServices](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/labservices) 2023-06-07 (ARM) |

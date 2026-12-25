@@ -101,8 +101,10 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if account != s.config.Account {
-		finish(fail(404, "ResourceNotFound", "Configured synthetic account not found."))
-		return
+		if s, err = s.forAccount(r.Context(), account); err != nil {
+			finish(err)
+			return
+		}
 	}
 	cond, err := conditions(r.Header)
 	if err != nil {

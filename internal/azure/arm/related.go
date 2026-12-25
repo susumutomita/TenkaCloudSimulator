@@ -65,6 +65,7 @@ func referrers(q querier, target, resourceType, except string) ([]map[string]any
 
 // observed sets the derived members of a document that is returned.
 func (q *request) observed(db querier, document map[string]any) (map[string]any, error) {
+	q.endpoints(document)
 	for _, field := range sortedKeys(q.rt().spec.Derived) {
 		value, err := q.rt().spec.Derived[field](q, db, strings.ToLower(text(document, "id")))
 		if err != nil {

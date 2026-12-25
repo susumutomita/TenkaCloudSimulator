@@ -26,7 +26,9 @@ See [integration boundaries](multicloud-storage.md) and
 `blob.New(db, Config{Account, Owner, Environment}, authorize)` requires an existing
 SQLite database with enforced foreign keys and a non-nil transaction-aware
 Authorizer. The account fixture is trusted host configuration, not a successful
-Azure resource-creation API. Stored owner and cursor-secret identity cannot be
+Azure resource-creation API. With `Config.Others`, the handler also serves the
+accounts of the same owner and environment that the
+[ARM catalog](azure-catalog.md) created in the same tables. Stored owner and cursor-secret identity cannot be
 overwritten on reopen. Missing-account orphan containers/blobs are refused and
 preserved, not silently adopted by a new account fixture.
 
@@ -194,8 +196,9 @@ an Azure backend. No upstream service code or credential-discovery logic was cop
 
 ## Trusted local composition factory
 
-`NewOwnedHandler(db, cfg, extractor)` fixes one synthetic account, environment and
-owner in trusted host configuration. The required extractor receives only a Go
+`NewOwnedHandler(db, cfg, extractor)` fixes the first synthetic account, environment and
+owner in trusted host configuration. Other accounts of that owner come from the ARM
+catalog; a caller who is not the owner gets 403 whether such an account exists or not. The required extractor receives only a Go
 context and returns an authenticated exercise identity; the common-provider
 adapter maps `provider.Actor.ExerciseIdentity`, never credential role. The factory
 replaces any previous leaf actor. Missing/invalid identity refuses with403. Its

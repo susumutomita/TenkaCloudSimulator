@@ -260,6 +260,35 @@
         "Queues_ListByNamespace"
       ]
     },
+    "Microsoft.Storage": {
+      "apiVersion": "2026-09-01",
+      "files": [
+        "specification/storage/resource-manager/Microsoft.Storage/Storage/stable/2026-09-01/openapi.json"
+      ],
+      "operations": [
+        "BlobContainers_Create",
+        "BlobContainers_Delete",
+        "BlobContainers_Get",
+        "BlobContainers_List",
+        "BlobContainers_Update",
+        "BlobServices_GetServiceProperties",
+        "BlobServices_List",
+        "BlobServices_SetServiceProperties",
+        "QueueServices_GetServiceProperties",
+        "QueueServices_SetServiceProperties",
+        "Queue_Create",
+        "Queue_Delete",
+        "Queue_Get",
+        "Queue_List",
+        "StorageAccounts_CheckNameAvailability",
+        "StorageAccounts_Create",
+        "StorageAccounts_Delete",
+        "StorageAccounts_GetProperties",
+        "StorageAccounts_List",
+        "StorageAccounts_ListByResourceGroup",
+        "StorageAccounts_Update"
+      ]
+    },
     "Microsoft.Web": {
       "apiVersion": "2025-05-01",
       "files": [

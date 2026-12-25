@@ -7,8 +7,9 @@
 // are projected onto the official response definitions. Every official
 // operation of a selected api-version outside a reviewed specification is
 // refused with HTTP 501. Stored resources are configuration metadata in the
-// provider-owned SQLite tables; no workload, network, data plane or real Azure
-// call is executed or simulated. Authorization is the configured local owner,
+// provider-owned SQLite tables; no workload, network or real Azure call is
+// executed or simulated. Only a type with DataPlane has data, which the host
+// attaches. Authorization is the configured local owner,
 // not Azure RBAC.
 package arm
 
@@ -342,9 +343,20 @@ func createOnly(property *Schema) bool {
 	return create && !update
 }
 
+// lookaheads maps official patterns with a lookahead, which Go's expressions
+// do not have, to equal ones. "A hyphen that no hyphen follows, between
+// letters or digits" is one hyphen between groups of them; the lengths are in
+// minLength and maxLength.
+var lookaheads = map[string]string{
+	`^[a-z0-9]([a-z0-9]|(-(?!-))){1,61}[a-z0-9]$`: `^[a-z0-9]+(-[a-z0-9]+)*$`,
+}
+
 // compilePattern translates the .NET word class used by ARM specifications
 // to its Unicode RE2 equivalent and compiles the result.
 func compilePattern(pattern string) (*regexp.Regexp, error) {
+	if equal, ok := lookaheads[pattern]; ok {
+		pattern = equal
+	}
 	const word = `\p{L}\p{Mn}\p{Nd}\p{Pc}`
 	var b strings.Builder
 	inClass := false

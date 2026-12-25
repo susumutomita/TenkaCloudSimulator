@@ -15,8 +15,9 @@ and is served at `/_simulator/licenses/AZURE-REST-API-SPECS-NOTICES.txt`.
 Every listed operation is implemented against provider-owned SQLite state. Every
 other official operation of the same api-version returns HTTP 501
 `NotImplemented`. Request members outside the official definition are refused
-with `InvalidRequestContent`. No workload, data plane, network, secret, Entra ID
-token or real Azure call is executed or simulated. Issue #316 indexes the
+with `InvalidRequestContent`. No workload, network, secret, Entra ID token or
+real Azure call is executed or simulated, and only storage accounts have a data
+plane: the local Blob and Queue services. Issue #316 indexes the
 product plans; this catalog is the P0 engine and its first products, not
 the completion of #316.
 
@@ -39,6 +40,7 @@ the completion of #316.
 | Service Bus | `Microsoft.ServiceBus` 2026-01-01 | `Namespaces_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}`, `Queues_{CreateOrUpdate,Get,Delete,ListByNamespace}` | No endpoint, message, session, topic, authorization rule, SAS key or connection string; message counts stay 0. Forwarding must name another queue in the namespace; partitioning cannot change |
 | Azure Cosmos DB | `Microsoft.DocumentDB` 2026-03-15 | `DatabaseAccounts_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}` | No database engine, endpoint, database, container, key or connection string. Distinct simulator regions with failover priorities 0..n-1. `Restore`, restore parameters and customer-managed keys are refused |
 | App Service | `Microsoft.Web` 2025-05-01 | `AppServicePlans_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}` | Plan metadata only: no worker, site or deployment; `numberOfSites` stays 0. The official plan PATCH has no tags. App Service Environments, Kubernetes environments, registry adapters, storage mounts and install scripts are refused |
+| Storage accounts | `Microsoft.Storage` 2026-09-01 | `StorageAccounts_{CheckNameAvailability,Create,GetProperties,Update,Delete,List,ListByResourceGroup}`, `BlobServices_{SetServiceProperties,GetServiceProperties,List}`, `QueueServices_{SetServiceProperties,GetServiceProperties}`, `BlobContainers_{Create,Get,Update,Delete,List}`, `Queue_{Create,Get,Delete,List}` | Real local storage: the containers and queues are those of the [Blob](azure-blob.md) and [Queue](acceptance/azure-queue.md) services at the addresses in `primaryEndpoints`, and deleting an account deletes its data. Kind `StorageV2` with a Standard SKU. There are no account keys and no shared access signatures (501); the services accept the local access token of the owner. Redundancy, access tier, TLS and encryption settings are recorded and change nothing. Settings that would change how data is served are refused: network rules, hierarchical namespaces, public containers, versioning, soft delete and CORS. The account that the simulator starts with is not in the catalog, but its name is taken |
 
 The capability document lists the same providers under `azureCatalog` as compact
 summaries (namespace, api-version, title, issue, operation counts and types).
@@ -105,6 +107,9 @@ names, console form fields, defaults, references, bounds and source files.
   `ResourceNotFound`, `ResourceGroupNotFound`, `ParentResourceNotFound`,
   `InvalidRequestContent`, `LocationNotAvailableForResourceType`, `Conflict` and
   `QuotaExceeded`.
+- Containers and queues are not copies: the catalog reads and writes the rows of
+  the Blob and Queue services in one transaction, so a failure leaves both sides
+  as they were.
 - Lists page with absolute `nextLink` URLs carrying an opaque `$skiptoken` bound to
   the list scope; `$top` and `$skip` are honoured where the operation declares
   them. Pages default to 100 items.
@@ -115,7 +120,8 @@ Requests are limited to 256 KiB and 32 nesting levels or 4,096 JSON nodes, store
 resource documents to 64 KiB, all ARM catalog metadata to 32 MiB and 10,000
 resources. Each type also has a per-parent limit, such as 100 resource groups or
 25 key vaults per group. Names that are DNS-global in Azure (key vaults,
-registries, App Configuration stores, messaging namespaces, Cosmos DB accounts)
+registries, App Configuration stores, messaging namespaces, Cosmos DB and storage
+accounts)
 are unique within the environment. These are local limits, not Azure quotas.
 
 ## Console and API reference

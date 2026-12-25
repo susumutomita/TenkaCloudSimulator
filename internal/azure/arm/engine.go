@@ -68,6 +68,8 @@ type boundType struct {
 	kinds    map[Kind][]*bound
 	request  string // PUT body definition
 	response string // PUT 200 response definition
+	data     *Data
+	rows     *Rows
 	// versioned types compare the ETag with If-Match and If-None-Match, so
 	// the etag of a request body is never stored.
 	versioned bool
@@ -309,7 +311,11 @@ func bindOperation(bp *boundProvider, b *Binding, op *Operation, bt *boundType) 
 		i += 2
 	}
 	var types []string
-	if bt.group {
+	if b.Kind == Available {
+		if b.Type == "" || nb.group != "" || len(s) != 5 || s[3].literal != bp.spec.Namespace || !strings.EqualFold(s[4].literal, "checkNameAvailability") {
+			return nil, broken("is not a name availability path")
+		}
+	} else if bt.group {
 		switch {
 		case b.Kind == List && nb.group == "" && len(s) == 3 && strings.EqualFold(s[2].literal, "resourceGroups"):
 		case b.Kind != List && nb.group != "" && i == len(s):
@@ -334,10 +340,11 @@ func bindOperation(bp *boundProvider, b *Binding, op *Operation, bt *boundType) 
 			}
 			types = append(types, s[j].literal)
 			if j+1 < len(s) {
-				if s[j+1].name == "" {
+				if s[j+1].name == "" && s[j+1].literal != "default" {
 					return nil, broken("has consecutive type segments")
 				}
-				nb.names = append(nb.names, s[j+1].name)
+				// A type with one resource has its name in the official path.
+				nb.names = append(nb.names, s[j+1].name+fixedName(s[j+1].literal))
 				j++
 			}
 		}
@@ -355,7 +362,7 @@ func bindOperation(bp *boundProvider, b *Binding, op *Operation, bt *boundType) 
 			return nil, broken("is subscription-scoped but not a top-level list")
 		}
 	}
-	wantMethod := map[Kind]string{Put: "PUT", Get: "GET", Head: "HEAD", Patch: "PATCH", Delete: "DELETE", List: "GET"}[b.Kind]
+	wantMethod := map[Kind]string{Available: "POST", Put: "PUT", Get: "GET", Head: "HEAD", Patch: "PATCH", Delete: "DELETE", List: "GET"}[b.Kind]
 	if wantMethod == "" || op.Method != wantMethod {
 		return nil, broken("has an unknown kind or a method that does not match it")
 	}
@@ -370,7 +377,7 @@ func bindOperation(bp *boundProvider, b *Binding, op *Operation, bt *boundType) 
 			nb.query[strings.ToLower(p.Name)] = p
 		}
 	}
-	if (b.Kind == Put || b.Kind == Patch) && (nb.body == nil || !nb.body.Required) {
+	if (b.Kind == Put || b.Kind == Patch || b.Kind == Available) && (nb.body == nil || !nb.body.Required) {
 		return nil, broken("writes without a required body")
 	}
 	for _, name := range b.Query {
@@ -380,6 +387,14 @@ func bindOperation(bp *boundProvider, b *Binding, op *Operation, bt *boundType) 
 		nb.accepted[strings.ToLower(name)] = true
 	}
 	return nb, nil
+}
+
+// fixedName marks a name that is a literal of the path, "" for none.
+func fixedName(literal string) string {
+	if literal == "" {
+		return ""
+	}
+	return "=" + literal
 }
 
 // forType returns the operation for one value of a variable type segment, such
@@ -572,6 +587,10 @@ func (e *Engine) prepare(w http.ResponseWriter, r *http.Request, b *bound, value
 	}
 	q.group = values[b.group]
 	for _, name := range b.names {
+		if literal, fixed := strings.CutPrefix(name, "="); fixed {
+			q.names = append(q.names, literal)
+			continue
+		}
 		q.names = append(q.names, values[name])
 	}
 	if err := e.authorize(q); err != nil {

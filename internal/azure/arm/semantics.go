@@ -89,10 +89,16 @@ func (q *request) display() string {
 }
 
 func (q *request) execute() (int, any, error) {
-	if q.rt().spec.Within != "" {
+	t := q.rt()
+	switch {
+	case t.spec.Within != "":
 		return q.element()
+	case t.spec.DataPlane && t.data == nil:
+		return q.kept()
 	}
 	switch q.b.binding.Kind {
+	case Available:
+		return q.available()
 	case Put:
 		return q.put()
 	case Get:
@@ -369,6 +375,11 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 	for _, target := range targets {
 		if _, err := tx.Exec("INSERT OR IGNORE INTO azure_arm_references VALUES(?,?,?,?)", q.key(), target.key, target.path, target.inUse); err != nil {
 			return 0, nil, err
+		}
+	}
+	if t.data != nil && previous == nil {
+		if err := t.data.Create(tx, strings.ToLower(q.names[len(q.names)-1])); err != nil {
+			return 0, nil, refusal(err)
 		}
 	}
 	for _, first := range t.spec.First {
@@ -855,7 +866,7 @@ func (q *request) remove() (int, any, error) {
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return 0, nil, err
 	}
-	if err := q.cascade(tx, key, below); err != nil {
+	if err := errors.Join(q.cascade(tx, key, below), q.release(tx, key, below)); err != nil {
 		return 0, nil, err
 	}
 	// Non-blocking references (such as identity assignments) are released;
@@ -957,16 +968,14 @@ func (q *request) list() (int, any, error) {
 
 // nextLink is the absolute URL of the following page, as ARM returns it.
 func (q *request) nextLink(token string) string {
-	scheme := "http"
-	if q.r.TLS != nil {
-		scheme = "https"
-	}
 	query := url.Values{"api-version": {q.b.provider.spec.APIVersion}, "$skiptoken": {token}}
 	if top, ok := q.params["$top"].(int64); ok {
 		query.Set("$top", strconv.FormatInt(top, 10))
 	}
-	if suffix, ok := q.params[recordSuffix].(string); ok {
-		query.Set(recordSuffix, suffix)
+	for _, name := range []string{recordSuffix, pageSizeParameter, prefixParameter} {
+		if value, ok := q.params[name].(string); ok {
+			query.Set(name, value)
+		}
 	}
-	return scheme + "://" + q.r.Host + q.e.cfg.BasePath + "/" + strings.Join(splitPath(q.r.URL.EscapedPath()), "/") + "?" + query.Encode()
+	return q.origin() + q.e.cfg.BasePath + "/" + strings.Join(splitPath(q.r.URL.EscapedPath()), "/") + "?" + query.Encode()
 }

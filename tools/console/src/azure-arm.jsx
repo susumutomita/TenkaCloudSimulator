@@ -25,6 +25,8 @@ const JA_TITLES = {
   'Microsoft.Network/loadBalancers/inboundNatRules': 'インバウンド NAT 規則', 'Microsoft.Network/natGateways': 'NAT ゲートウェイ',
   'Microsoft.Network/dnsZones': 'DNS ゾーン', 'Microsoft.Network/privateDnsZones': 'プライベート DNS ゾーン',
   'Microsoft.Network/privateDnsZones/virtualNetworkLinks': '仮想ネットワーク リンク',
+  'Microsoft.Storage/storageAccounts': 'ストレージ アカウント', 'Microsoft.Storage/storageAccounts/blobServices/containers': 'Blob コンテナー',
+  'Microsoft.Storage/storageAccounts/queueServices/queues': 'ストレージ キュー',
   'Microsoft.ManagedIdentity/userAssignedIdentities': 'ユーザー割り当てマネージド ID', 'Microsoft.OperationalInsights/workspaces': 'Log Analytics ワークスペース',
   'Microsoft.AppConfiguration/configurationStores': 'App Configuration ストア', 'Microsoft.ContainerRegistry/registries': 'コンテナー レジストリ',
   'Microsoft.EventHub/namespaces': 'Event Hubs 名前空間', 'Microsoft.EventHub/namespaces/eventhubs': 'イベント ハブ',
@@ -77,7 +79,7 @@ export default function AzureARMView({request, catalog}) {
   const [descriptors, setDescriptors] = useState(null);
   // Resource groups lead the menu, as they scope every other resource.
   const providers = [...(descriptors?.providers || [])].sort((a, b) => (b.namespace === 'Microsoft.Resources') - (a.namespace === 'Microsoft.Resources'));
-  const types = providers.flatMap(p => p.types.map(type => ({...type, provider: p})));
+  const types = providers.flatMap(p => p.types.filter(type => !type.single).map(type => ({...type, provider: p})));
   const [typeName, setTypeName] = useState(GROUP_TYPE);
   const type = types.find(x => x.type === typeName);
   const parentType = type?.parent ? types.find(x => x.type === type.parent) : null;

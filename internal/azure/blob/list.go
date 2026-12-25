@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/md5"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
@@ -65,6 +66,15 @@ func (s *Service) list(ctx context.Context, op Operation, container string, o li
 			return page{}, err
 		}
 	}
+	result, err := s.page(ctx, tx, op, container, o, after)
+	if err != nil {
+		return page{}, err
+	}
+	return result, tx.Commit()
+}
+
+// page reads one page of a listing in the transaction of the caller.
+func (s *Service) page(ctx context.Context, tx *sql.Tx, op Operation, container string, o listOptions, after string) (page, error) {
 	query := "SELECT name,etag,modified,metadata FROM azure_blob_containers WHERE environment=? AND account=? AND name>? AND substr(name,1,length(?))=? ORDER BY name LIMIT ?"
 	args := []any{s.config.Environment, s.config.Account, after, o.Prefix, o.Prefix, o.Limit + 1}
 	if op == ListBlobs {
@@ -128,8 +138,5 @@ func (s *Service) list(ctx context.Context, op Operation, container string, o li
 		rows.Close()
 		return page{}, err
 	}
-	if err = rows.Close(); err != nil {
-		return page{}, err
-	}
-	return result, tx.Commit()
+	return result, rows.Close()
 }
