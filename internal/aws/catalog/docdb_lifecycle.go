@@ -244,7 +244,7 @@ func (q *request) docdbView(res *Resource, r row, doc map[string]any) {
 			q.docdbErr = err
 			return
 		}
-		doc["Status"] = status
+		doc["Status"], doc["PercentProgress"] = status, map[bool]int64{true: 100}[status == "available"]
 	}
 }
 

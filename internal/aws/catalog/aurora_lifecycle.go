@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -366,7 +367,7 @@ func rdsClusterSnapshotDeletable(q *request, tx querier, snapshot row) error {
 // with tags depends on rds:AddTagsToResource there. Both run with the other
 // create checks, before anything is read.
 func (q *request) auroraAuthorizeCreate(r row) error {
-	if (q.op.Name == "RestoreDBInstanceFromDBSnapshot" || q.op.Name == "RestoreDBClusterFromSnapshot") && len(r.Tags) > 0 {
+	if slices.Contains([]string{"RestoreDBInstanceFromDBSnapshot", "RestoreDBClusterFromSnapshot", "RestoreDBClusterToPointInTime"}, q.op.Name) && len(r.Tags) > 0 {
 		return q.authorizeAction("rds:AddTagsToResource", r.ARN)
 	}
 	if r.Service != "rds" || r.Kind != "dbInstance" || !auroraEngine(r.Document) && docdbEngine(r.Document) != "neptune" {
