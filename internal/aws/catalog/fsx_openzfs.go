@@ -4,22 +4,19 @@ import (
 	"database/sql"
 	"fmt"
 	"maps"
-	"net/netip"
 	"regexp"
 	"slices"
 	"strings"
 )
 
-// Amazon FSx for OpenZFS file systems with their volumes. All of them are
-// records: no file server and no file data exist. A volume therefore stays
-// PENDING, the state of a volume that Amazon FSx has not started to create.
+// Amazon FSx for OpenZFS file systems with their volumes. fsx_files.go serves
+// the files of the volumes over NFS.
 
 const (
-	// The root volume is named fsx and has this path; all others are below it.
-	fsxRootName, fsxRootPath = "fsx", "/fsx"
-	fsxMaxDepth              = 32
-	fsxMaxPath               = 2048
-	fsxMaxStorage            = 524288
+	fsxRootName   = "fsx" // of the root volume; all others are below it
+	fsxMaxDepth   = 32
+	fsxMaxPath    = 2048
+	fsxMaxStorage = 524288
 )
 
 // fsxVolumeFilters are the filters that DescribeVolumes documents.
@@ -123,11 +120,8 @@ func fsxVolumeSettings(zfs map[string]any, created bool) error {
 	if size, sent := Number(zfs["RecordSizeKiB"]); sent && !slices.Contains([]float64{4, 8, 16, 32, 64, 128, 256, 512, 1024}, size) {
 		return Failure("BadRequest", "RecordSizeKiB must be 4, 8, 16, 32, 64, 128, 256, 512 or 1024.")
 	}
-	for _, clients := range refValues(zfs, "NfsExports[].ClientConfigurations[].Clients") {
-		_, address := netip.ParseAddr(clients)
-		if _, network := netip.ParsePrefix(clients); clients != "*" && address != nil && network != nil {
-			return Failure("BadRequest", "Clients must be *, an IP address or a CIDR range.")
-		}
+	if _, _, err := fsxExports(zfs); err != nil {
+		return err
 	}
 	if created {
 		fsxDefaults(zfs, map[string]any{"CopyTagsToSnapshots": false, "DataCompressionType": "NONE", "ReadOnly": false, "RecordSizeKiB": int64(128),
@@ -143,9 +137,6 @@ func fsxCreateVolume(input map[string]any) error {
 	zfs, ok := input["OpenZFSConfiguration"].(map[string]any)
 	if !ok {
 		return Failure("MissingVolumeConfiguration", "OpenZFSConfiguration is required for an OPENZFS volume.")
-	}
-	if err := refuseMembers(zfs, "BadRequest", "volume snapshots are not implemented.", "OriginSnapshot"); err != nil {
-		return err
 	}
 	if err := fsxVolumeInput(input); err != nil {
 		return err
@@ -177,8 +168,8 @@ func fsxUpdateVolume(input map[string]any) error {
 }
 
 func fsxVolumeInput(input map[string]any) error {
-	if name, sent := input["Name"].(string); sent && !fsxVolumeName.MatchString(name) {
-		return Failure("BadRequest", "Name must fit in a volume path: letters, digits, underscores, periods, colons and hyphens.")
+	if name, sent := input["Name"].(string); sent && (!fsxVolumeName.MatchString(name) || name == fsxControlName) {
+		return Failure("BadRequest", "Name must fit in a volume path: letters, digits, underscores, periods, colons and hyphens. .zfs is the directory of the snapshots.")
 	}
 	return refuseMembers(input, "BadRequest", "applies to ONTAP volumes only.", "OntapConfiguration")
 }
@@ -209,22 +200,31 @@ func fsxCopyTags(r *row, system row, member string) {
 	}
 }
 
-// fsxRootVolume creates the root volume of a new OpenZFS file system with it.
-func fsxRootVolume(q *request, tx *sql.Tx, r *row) error {
+func fsxNewFileSystem(q *request, tx *sql.Tx, r *row) error {
+	_, err := fsxRootVolume(q, tx, r, "", "")
+	return err
+}
+
+// fsxRootVolume creates the root volume of a new OpenZFS file system with it,
+// with the files that a backup has of a volume, if any.
+func fsxRootVolume(q *request, tx *sql.Tx, r *row, backup, volume string) (root row, err error) {
 	zfs, ok := r.Document["OpenZFSConfiguration"].(map[string]any)
 	if !ok {
-		return nil
+		return root, nil
 	}
 	settings := zfs["RootVolumeConfiguration"].(map[string]any)
-	settings["VolumePath"] = fsxRootPath
-	root, err := q.childRow(r, "volume", "CreateVolumeRequest", map[string]any{"Name": fsxRootName, "VolumeType": "OPENZFS", "OpenZFSConfiguration": settings})
+	settings["VolumePath"] = fsxRootPath()
+	root, err = q.childRow(r, "volume", "CreateVolumeRequest", map[string]any{"Name": fsxRootName, "VolumeType": "OPENZFS", "OpenZFSConfiguration": settings})
 	if err != nil {
-		return err
+		return root, err
 	}
 	fsxCopyTags(&root, *r, "CopyTagsToVolumes")
 	delete(zfs, "RootVolumeConfiguration")
 	zfs["RootVolumeId"] = root.ID
-	return insertNewResource(tx, q.b.spec.resource("volume"), &root, nil)
+	if err := fsxCopyFiles(q, tx, backup, volume, root.ID, ""); err != nil {
+		return root, err
+	}
+	return root, insertNewResource(tx, q.b.spec.resource("volume"), &root, nil)
 }
 
 func fsxNewVolume(q *request, tx *sql.Tx, r *row) error {
@@ -233,7 +233,14 @@ func fsxNewVolume(q *request, tx *sql.Tx, r *row) error {
 		return err
 	}
 	fsxCopyTags(r, system, "CopyTagsToVolumes")
-	return fsxPlaceVolume(q, tx, r)
+	if err := fsxPlaceVolume(q, tx, r); err != nil {
+		return err
+	}
+	origin, err := fsxOrigin(tx, r)
+	if err != nil {
+		return err
+	}
+	return fsxCopyFiles(q, tx, origin, "", r.ID, "")
 }
 
 // fsxPlaceVolume puts a new or changed volume below its parent volume. It
@@ -282,6 +289,13 @@ func fsxPlaceVolume(_ *request, tx *sql.Tx, r *row) error {
 	if parent == nil {
 		return &fault{kind: "missing", code: "VolumeNotFound", message: fmt.Sprintf("The volume %v does not exist.", above)}
 	}
+	var taken bool
+	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM aws_fsx_files f JOIN aws_fsx_trees t ON t.id=f.tree WHERE t.owner=? AND t.volume='' AND f.parent=? AND f.name=?)", above, fsxRootFile, []byte(name)).Scan(&taken); err != nil {
+		return err
+	}
+	if taken {
+		return Failure("BadRequest", "The parent volume has a file or directory with this name.")
+	}
 	// Only the root volume has no parent volume.
 	if _, err := fsxTaken(below[nil], below, system.Document["StorageCapacity"]); err != nil {
 		return err
@@ -300,7 +314,7 @@ func fsxPlaceVolume(_ *request, tx *sql.Tx, r *row) error {
 			return err
 		}
 	}
-	if strings.Count(path, "/")-strings.Count(fsxRootPath, "/") > fsxMaxDepth || longest > fsxMaxPath {
+	if strings.Count(path, "/")-1 > fsxMaxDepth || longest > fsxMaxPath {
 		return Failure("BadRequest", fmt.Sprintf("Volumes can be nested %d levels below the root volume, with paths of at most %d characters.", fsxMaxDepth, fsxMaxPath))
 	}
 	return nil
@@ -343,25 +357,17 @@ func fsxDeletesBelow(input map[string]any) bool {
 	return len(refValues(input, "OpenZFSConfiguration.Options[]")) > 0
 }
 
-// fsxDeleteVolume deletes the volumes below a volume with it, on request.
+// fsxDeleteVolume deletes what depends on a volume with it, on request.
 func fsxDeleteVolume(q *request, tx *sql.Tx, r *row) error {
-	if fsxPath(*r) == fsxRootPath {
+	if fsxParent(*r) == nil {
 		return Failure("BadRequest", "The root volume is deleted with its file system only.")
 	}
-	volumes, err := list(tx, r.Service, r.Region, r.Kind, r.Parent)
+	volumes, snapshots, err := fsxDependents(tx, r.Region, r.ID)
 	if err != nil {
 		return err
 	}
-	for _, volume := range volumes {
-		if !strings.HasPrefix(fsxPath(volume), fsxPath(*r)+"/") {
-			continue
-		}
-		if !fsxDeletesBelow(q.input) {
-			return Failure("BadRequest", "The volume has child volumes; delete them with the option DELETE_CHILD_VOLUMES_AND_SNAPSHOTS.")
-		}
-		if err := deleteRow(tx, volume); err != nil {
-			return err
-		}
+	if len(volumes)+len(snapshots) > 0 && !fsxDeletesBelow(q.input) {
+		return Failure("BadRequest", "The volume has child volumes, snapshots or clones; delete them with the option DELETE_CHILD_VOLUMES_AND_SNAPSHOTS.")
 	}
-	return nil
+	return fsxDeleteRows(tx, volumes, snapshots)
 }

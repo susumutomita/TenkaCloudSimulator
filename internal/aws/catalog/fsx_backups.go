@@ -9,11 +9,10 @@ import (
 	"strings"
 )
 
-// Backups of FSx for OpenZFS and FSx for Lustre file systems. A file system has
-// no file data here, so a backup holds everything there is to restore: the
-// settings of the file system and of its volumes. It is AVAILABLE at once with
-// a size of zero bytes. A backup that an earlier version stored is FAILED,
-// holds no volumes and cannot be restored.
+// Backups of FSx for OpenZFS and FSx for Lustre file systems. A backup holds the
+// settings of the file system and of its volumes, with the files of the volumes;
+// a Lustre file system has no files here. It is AVAILABLE at once. A backup that
+// an earlier version stored as FAILED holds no volumes and cannot be restored.
 
 // fsxBackupVolumes holds the volumes of the file system, the root volume first.
 // It is stored beside the official backup members and never answered.
@@ -60,13 +59,13 @@ func fsxBackUp(q *request, tx *sql.Tx, r *row) error {
 	if err != nil {
 		return err
 	}
-	return fsxFillBackup(tx, system, r, "UnsupportedOperation")
+	return fsxFillBackup(q, tx, system, r, "UnsupportedOperation")
 }
 
 // fsxFillBackup keeps the description of the file system in its backup, which
-// outlives the file system, and the settings of its volumes. Refusals have the
+// outlives the file system, and its volumes with their files. Refusals have the
 // code that the operation documents.
-func fsxFillBackup(tx *sql.Tx, system row, backup *row, code string) error {
+func fsxFillBackup(q *request, tx *sql.Tx, system row, backup *row, code string) error {
 	if strings.HasPrefix(dataText(lookupPath(system.Document, "LustreConfiguration.DeploymentType")), "SCRATCH_") {
 		return Failure(code, "Backups are supported for persistent Lustre file systems, not for scratch file systems.")
 	}
@@ -77,8 +76,19 @@ func fsxFillBackup(tx *sql.Tx, system row, backup *row, code string) error {
 	kept := make([]any, 0, len(volumes))
 	for _, volume := range volumes {
 		kept = append(kept, map[string]any{"VolumeId": volume.ID, "Name": volume.Document["Name"], "OpenZFSConfiguration": volume.Document["OpenZFSConfiguration"]})
+		if err := fsxCopyFiles(q, tx, volume.ID, "", backup.ID, volume.ID); err != nil {
+			return err
+		}
 	}
-	backup.Document["FileSystem"], backup.Document[fsxBackupVolumes] = system.Document, kept
+	var size int64
+	if err := tx.QueryRow("SELECT coalesce(sum(cost),0) FROM aws_fsx_blocks WHERE id IN (SELECT block FROM aws_fsx_extents JOIN aws_fsx_trees ON id=tree WHERE owner=?)", backup.ID).Scan(&size); err != nil {
+		return err
+	}
+	described := maps.Clone(system.Document)
+	if described["FileSystemType"] == "OPENZFS" {
+		delete(described, "Lifecycle") // It depends on the port, and later the file system may be gone.
+	}
+	backup.Document["FileSystem"], backup.Document[fsxBackupVolumes], backup.Document["SizeInBytes"] = described, kept, size
 	fsxCopyTags(backup, system, "CopyTagsToBackups")
 	return nil
 }
@@ -89,18 +99,19 @@ func fsxRestoreTargets(q *request) []string {
 	return []string{q.fsxARN("backup", dataText(q.input["BackupId"])), q.fsxARN("fileSystem", "*")}
 }
 
-// fsxRestoreTags requires fsx:TagResource for a file system that is restored
-// with tags. CreateFileSystem does not check that action yet.
-func fsxRestoreTags(q *request) error {
+// fsxPreflight requires fsx:TagResource for a file system that is restored
+// with tags, and the origin of a new volume. CreateFileSystem does not check
+// the tags yet.
+func fsxPreflight(q *request) error {
 	if q.op.Name != "CreateFileSystemFromBackup" || q.input["Tags"] == nil {
-		return nil
+		return fsxOriginAllowed(q)
 	}
 	return q.authorizeAction("fsx:TagResource", q.fsxARN("fileSystem", "*"))
 }
 
 // fsxRestore creates a file system with the settings in a backup and those the
-// request gives, then its volumes under new IDs. The network, the KMS key and
-// the tags are the request's own.
+// request gives, then its volumes under new IDs, with their files. The network,
+// the KMS key and the tags are the request's own.
 func fsxRestore(q *request, tx *sql.Tx, r *row) error {
 	id := dataText(q.input["BackupId"])
 	backup, err := findBy(tx, r.Service, r.Region, "backup", "", id, "id")
@@ -132,15 +143,22 @@ func fsxRestore(q *request, tx *sql.Tx, r *row) error {
 		return err
 	}
 	maps.Copy(r.Document, wanted)
-	if err := fsxRootVolume(q, tx, r); err != nil || len(volumes) == 0 {
+	if len(volumes) == 0 {
+		return nil
+	}
+	first := volumes[0].(map[string]any)["VolumeId"]
+	root, err := fsxRootVolume(q, tx, r, id, dataText(first))
+	if err != nil {
 		return err
 	}
 	// A volume is older than the volumes below it, so its new ID is known first.
-	ids := map[any]any{volumes[0].(map[string]any)["VolumeId"]: lookupPath(r.Document, "OpenZFSConfiguration.RootVolumeId")}
+	made := map[any]row{first: root}
 	for _, item := range volumes[1:] {
 		kept := item.(map[string]any)
 		settings := kept["OpenZFSConfiguration"].(map[string]any)
-		settings["ParentVolumeId"] = ids[settings["ParentVolumeId"]]
+		above := made[settings["ParentVolumeId"]]
+		settings["ParentVolumeId"], settings["VolumePath"] = above.ID, fsxPath(above)+"/"+dataText(kept["Name"])
+		delete(settings, "OriginSnapshot") // It belongs to the former file system.
 		volume, err := q.childRow(r, "volume", "CreateVolumeRequest", map[string]any{"Name": kept["Name"], "VolumeType": "OPENZFS", "OpenZFSConfiguration": settings})
 		if err != nil {
 			return err
@@ -149,10 +167,10 @@ func fsxRestore(q *request, tx *sql.Tx, r *row) error {
 		if err := admitNewResource(tx, q.b.spec.resource("volume"), &volume, nil); err != nil {
 			return err
 		}
-		if err := insertUnchecked(tx, volume); err != nil {
+		if err := errors.Join(insertUnchecked(tx, volume), fsxCopyFiles(q, tx, id, dataText(kept["VolumeId"]), volume.ID, "")); err != nil {
 			return err
 		}
-		ids[kept["VolumeId"]] = volume.ID
+		made[kept["VolumeId"]] = volume
 	}
 	return withinBudget(tx) // It reads every stored row, so once for all volumes.
 }
@@ -283,8 +301,9 @@ func fsxDeletingFileSystem(q *request, tx querier, r row) error {
 	if len(volumes) > 1 && !fsxDeletesBelow(q.input) {
 		return Failure("BadRequest", "The file system has child volumes; delete them with the option DELETE_CHILD_VOLUMES_AND_SNAPSHOTS.")
 	}
+	write := tx.(*sql.Tx)
 	if !taken {
-		return nil
+		return fsxDeleteSnapshots(write, r, volumes)
 	}
 	input := map[string]any{}
 	if tags := settings["FinalBackupTags"]; tags != nil {
@@ -294,11 +313,21 @@ func fsxDeletingFileSystem(q *request, tx querier, r row) error {
 	if err != nil {
 		return err
 	}
-	write := tx.(*sql.Tx)
-	if err := fsxFillBackup(write, r, &backup, "BadRequest"); err != nil {
+	if err := fsxFillBackup(q, write, r, &backup, "BadRequest"); err != nil {
 		return err
 	}
-	return insertNewResource(write, q.b.spec.resource("backup"), &backup, nil)
+	return errors.Join(insertNewResource(write, q.b.spec.resource("backup"), &backup, nil), fsxDeleteSnapshots(write, r, volumes))
+}
+
+// fsxDeleteSnapshots deletes the snapshots of a file system that is about to go
+// with its volumes.
+func fsxDeleteSnapshots(tx *sql.Tx, system row, volumes []row) error {
+	var ids []string
+	for _, volume := range volumes {
+		ids = append(ids, volume.ID)
+	}
+	_, snapshots, err := fsxDependents(tx, system.Region, ids...)
+	return errors.Join(err, fsxDeleteRows(tx, snapshots))
 }
 
 // fsxDeletedFileSystem names the final backup, the newest one of the

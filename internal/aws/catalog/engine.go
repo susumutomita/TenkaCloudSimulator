@@ -458,6 +458,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 			e.cloudTrailEvents = cfg.CloudTrailEventHistory
 		}
+		if spec == fsx {
+			if _, err := db.Exec(fsxFilesSchema); err != nil {
+				return nil, err
+			}
+		}
 		if spec != nil && spec.Model == "budgets" {
 			if _, err := db.Exec(budgetSchema); err != nil {
 				return nil, err
