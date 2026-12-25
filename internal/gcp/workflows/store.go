@@ -12,7 +12,6 @@ import (
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/regional"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/rest"
-	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/retention"
 )
 
 // An execution without an end is what is left to run. Its seed and the times at
@@ -376,11 +375,11 @@ func (e *Engine) finish(tx *sql.Tx, seq int64, how outcome) error {
 	if _, err := tx.Exec("DELETE FROM gcp_workflows_waits WHERE execution=?", seq); err != nil {
 		return err
 	}
-	if err := retention.Newest(tx, "gcp_workflows_executions", e.config.Project, maxExecutions, "ended<>''"); err != nil {
-		return err
-	}
-	_, err := tx.Exec(`DELETE FROM gcp_workflows_executions WHERE seq IN (SELECT seq FROM (
-		SELECT seq, SUM(size) OVER (ORDER BY seq DESC) AS total FROM gcp_workflows_executions WHERE project=? AND ended<>'') WHERE total>?)`, e.config.Project, maxHistory)
+	// The ones that ended last stay, however early they were created, and always
+	// this one. Without the Z, the texts of the times sort like the times.
+	_, err := tx.Exec(`DELETE FROM gcp_workflows_executions WHERE seq<>?1 AND seq IN (SELECT seq FROM (
+		SELECT seq, ROW_NUMBER() OVER last AS place, SUM(size) OVER last AS total FROM gcp_workflows_executions WHERE project=?2 AND ended<>''
+		WINDOW last AS (ORDER BY rtrim(ended,'Z') DESC, seq DESC)) WHERE place>?3 OR total>?4)`, seq, e.config.Project, maxExecutions, maxHistory)
 	return err
 }
 

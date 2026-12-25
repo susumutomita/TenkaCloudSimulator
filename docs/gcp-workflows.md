@@ -81,12 +81,12 @@ An execution stores the time at which each of its waits ended. After a stop of t
 | Time of an execution | One year |
 | Environment variables, one with its name | 20, 4 KiB |
 | Active executions; queued ones; bytes of their arguments | 10; 100; 8 MiB |
-| Computation of an execution | A fixed budget of work, about a second of one processor, and 30 seconds of time between two waits. An execution that needs more fails with `ResourceLimitError` |
+| Computation of an execution | A fixed budget of work, which takes a few seconds of one processor, and 60 seconds in all without the waits. An execution that needs more fails with `ResourceLimitError` |
 | A wait | At least 0.1 seconds. After 100 waits of an execution, at least 1 second |
 | Parameters of a subworkflow | 50 |
 | Values of the steps that run, before a variable has them | 1 MiB |
 | Workflows, revisions of one, bytes of all sources and environment variables | 100, 20, 4 MiB |
-| Executions that ended | The newest 200, 16 MiB in all with their history |
+| Executions that ended | The 200 that ended last, 16 MiB in all with their history |
 | Operations | The newest 50 |
 
 The rows down to the environment variables are the [limits of Workflows](https://docs.cloud.google.com/workflows/quotas). The others belong to the simulator. An execution that goes over a limit fails, and `try` does not catch that.

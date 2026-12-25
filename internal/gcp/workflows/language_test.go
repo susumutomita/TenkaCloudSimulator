@@ -416,6 +416,7 @@ func TestARunIsBounded(t *testing.T) {
 		"regex":         {double(`{"y":"${text.find_all_regex(x + x, \"(a?){500}(a{0,500}){2}b\")}"}`), "The execution needs more computation"},
 		"regex matches": {double(`{"y":"${text.find_all_regex(x + x, \"a*b|a\")}"}`), "The execution needs more computation"},
 		"one regex":     {`[{"a":{"assign":[{"x":"` + text + `"}]}},{"r":{"return":"${text.find_all_regex(x + x, \"a*b|a\")}"}}]`, "The execution needs more computation"},
+		"long search":   {`[{"a":{"assign":[{"x":"` + text + `"},{"y":"${text.substring(x + x, 0, 131064) + \"oy}.'gwD\"}"},{"x":"${x + x + x + x}"}]}},{"b":{"assign":[{"l":"${len(text.replace_all(x, y, \"\")) + len(text.split(x, y)) + len(text.find_all(x, y))}"}],"next":"b"}}]`, "The execution needs more computation"},
 		"equal texts":   {`[{"a":{"assign":[{"x":"` + text + `"},{"y":"${x + x}"},{"z":"${x + x}"}]}},{"b":{"assign":[{"l":"${y == z and z == y and y == z}"}],"next":"b"}}]`, "The execution needs more computation"},
 		"member":        {`[{"a":{"assign":[{"x":"` + text + `"},{"m":{}},{"m[x]":1}]}},{"b":{"assign":[` + many(50, `{"l":"${x in m and m[x] == 1}"}`) + `],"next":"b"}}]`, "The execution needs more computation"},
 		"keys":          {`[{"a":{"assign":[` + members + `]}},{"b":{"assign":[{"l":"${keys(m)}"}],"next":"b"}}]`, "The execution needs more computation"},
@@ -474,6 +475,51 @@ func TestTheSearchFindsWhatPackageRegexpFinds(t *testing.T) {
 				t.Fatalf("%q in %q, at most %d: %v %v, want %v", p, s, most, got, err, want)
 			}
 		}
+	}
+}
+
+// The same for the search of a text, which reads each character once.
+func TestTheSearchFindsWhatPackageStringsFinds(t *testing.T) {
+	random := rand.New(rand.NewPCG(1, 2))
+	some := func(most int) (s string) {
+		for range random.IntN(most) {
+			s += []string{"a", "a", "b", "é"}[random.IntN(4)]
+		}
+		return s
+	}
+	runs := &thread{m: &machine{}}
+	for range 20000 {
+		runs.m.work = 0
+		s, sub := some(20), some(5)
+		found, err := runs.places(s, sub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := replaced(s, found, "-")
+		if want := strings.ReplaceAll(s, sub, "-"); err != nil || got != want {
+			t.Fatalf("%q in %q: %v %v, want %v", sub, s, got, err, want)
+		}
+	}
+}
+
+// A tag can make something else than a text of what looks like an expression.
+func TestTagsOfTheSource(t *testing.T) {
+	for source, want := range map[string]string{
+		`{!!bool "${x}": 1}`:          "failed to build: error in step a: line 1: the key of a map must be a text",
+		`{!!null "${x}": "${1 + 1}"}`: "failed to build: error in step a: line 1: the key of a map must be a text",
+		`{!!int "7": 1}`:              `{"7":1}`,
+		`{!!str "${string(1)}": 1}`:   `{"1":1}`,
+		`!!bool "${x}"`:               "failed to build: error in step a: line 1: ${x} is not a boolean",
+		`!!null "${x}"`:               "null",
+		`[true, FALSE, !!str true]`:   `[true,false,"true"]`,
+		`!!binary aGk=`:               "failed to build: error in step a: line 1: the simulator does not read the YAML tag !!binary",
+	} {
+		if got, _ := result(t, "- a: {return: "+source+"}", "null"); got != want {
+			t.Errorf("%s: %s, want %s", source, got, want)
+		}
+	}
+	if got, _ := result(t, `- a: {call: sys.sleep, args: {!!bool "${x}": 1}}`, "null"); !strings.Contains(got, "must be a text") {
+		t.Error(got)
 	}
 }
 

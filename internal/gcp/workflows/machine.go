@@ -23,8 +23,8 @@ const (
 	// nanosecond: a byte that is copied, or a part of a larger cost.
 	maxWork = 400_000_000
 	// What the budget does not count, the clock does: a run computes at most so
-	// long between two waits.
-	maxCompute = 30 * time.Second
+	// long, without its waits.
+	maxCompute = time.Minute
 	// The values that are computed while no variable holds them, such as the
 	// first items of a list whose next item is a call.
 	maxHeld = 2 * maxData

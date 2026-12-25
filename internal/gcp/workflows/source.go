@@ -1029,6 +1029,9 @@ func (b *builder) template(n *yaml.Node, scope *scope, what string) (*template, 
 		for i := 0; i < len(n.Content); i += 2 {
 			key := &template{constant: n.Content[i].Value, fixed: true}
 			if _, is := inBraces(n.Content[i].Value); is {
+				if n.Content[i].ShortTag() != "!!str" {
+					return nil, b.refuse("line %d: the key of a map must be a text", n.Content[i].Line)
+				}
 				if key, err = b.template(n.Content[i], scope, what); err != nil {
 					return nil, err
 				}
@@ -1069,7 +1072,11 @@ func (b *builder) scalar(n *yaml.Node) (value, error) {
 	case "!!null":
 		return nil, nil
 	case "!!bool":
-		return strings.EqualFold(n.Value, "true"), nil
+		var v bool
+		if err := n.Decode(&v); err != nil {
+			return nil, b.refuse("line %d: %.40s is not a boolean", n.Line, n.Value)
+		}
+		return v, nil
 	case "!!int":
 		var i int64
 		if err := n.Decode(&i); err != nil {

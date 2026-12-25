@@ -52,7 +52,7 @@ type Engine struct {
 	compute chan struct{}
 	mu      sync.Mutex
 	running map[int64]context.CancelFunc // by the seq of the execution
-	most    time.Duration                // that a run computes between two waits
+	most    time.Duration                // that a run computes in all
 }
 
 func New(db *sql.DB, config Config) (*Engine, error) {

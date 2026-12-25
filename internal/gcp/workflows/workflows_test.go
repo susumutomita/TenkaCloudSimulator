@@ -409,6 +409,21 @@ func TestARunThatComputesCanBeStopped(t *testing.T) {
 	}
 }
 
+// Waits do not give an execution more time to compute.
+func TestTheTimeOfAllComputationsCounts(t *testing.T) {
+	f := newFixture(t)
+	names := make([]string, 8000)
+	for i := range names {
+		names[i] = fmt.Sprintf(`"p%d":1`, i)
+	}
+	f.create("one", `[{"a":{"assign":[{"m":{`+strings.Join(names, ",")+`}}]}},{"b":{"for":{"value":"i","range":[1,75],"steps":[{"k":{"assign":[{"l":"${keys(m)}"}]}},{"s":{"call":"sys.sleep","args":{"seconds":0.01}}}]}}}]`)
+	f.most = 60 * time.Millisecond
+	defer f.work()()
+	if x := toJSON(f.until(f.start("one", nil), "FAILED")); !strings.Contains(x, "computed for more than 60ms") {
+		t.Error(x)
+	}
+}
+
 func TestManyWaitsTakeLonger(t *testing.T) {
 	f := newFixture(t)
 	f.compute <- struct{}{}
@@ -501,4 +516,37 @@ func TestTheHistoryIsBounded(t *testing.T) {
 	if len(page) != 1 || page[0].(dict)["argument"] != fmt.Sprint(maxExecutions+2) {
 		t.Error(len(page))
 	}
+}
+
+// An execution that took long is not the oldest one of the history when it ends.
+func TestAnOldExecutionThatEndsStays(t *testing.T) {
+	f := newFixture(t)
+	f.create("one", answer)
+	old := []string{}
+	for range 3 {
+		old = append(old, f.start("one", nil))
+	}
+	// The newer ones end at the same time, which their texts write in two ways.
+	if _, err := f.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?)
+		INSERT INTO gcp_workflows_executions(project,location,workflow,id,revision,revision_id,state,argument,labels,log_level,history_level,unbuffered,created,started,ended,seed,size)
+		SELECT project,location,workflow,'copy-'||i,revision,revision_id,'SUCCEEDED',argument,labels,log_level,history_level,unbuffered,created,started,
+		'2026-01-02T03:04:05'||iif(i%2,'Z','.500Z'),seed,1 FROM (SELECT * FROM gcp_workflows_executions LIMIT 1), n`, maxExecutions); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range old[:2] {
+		if x := f.call(200, "POST", path+":cancel", nil); x["state"] != "CANCELLED" {
+			t.Fatal(x)
+		}
+	}
+	f.call(200, "GET", old[0], nil)
+	var ended, early int
+	if err := f.db.QueryRow("SELECT TOTAL(ended<>''), TOTAL(ended LIKE '%05Z') FROM gcp_workflows_executions").Scan(&ended, &early); err != nil || ended != maxExecutions || early != maxExecutions/2-2 {
+		t.Error(ended, early, err)
+	}
+	// The same when the others take all the room.
+	if _, err := f.db.Exec("UPDATE gcp_workflows_executions SET size=? WHERE id='copy-200'", maxHistory); err != nil {
+		t.Fatal(err)
+	}
+	f.call(200, "POST", old[2]+":cancel", nil)
+	f.call(200, "GET", old[2], nil)
 }

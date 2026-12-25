@@ -226,17 +226,18 @@ func (e *Engine) calculate(ctx context.Context, x *work) (m *machine, how outcom
 			return nil, internal("The stored argument is damaged"), nil
 		}
 	}
-	segment := time.Now()
+	began, computed := time.Now(), time.Duration(0) // the time that it computes since its last wait, and before
 	m = &machine{program: p, environment: e.environment(x), seed: x.seed, began: started, now: started, clock: e.config.Now}
 	m.interrupted = func() error {
-		if time.Since(segment) > e.most {
-			return m.fail("The execution computed for more than %s without a wait, the limit of the simulator", e.most)
+		if computed+time.Since(began) > e.most {
+			return m.fail("The execution computed for more than %s, the limit of the simulator", e.most)
 		}
 		return ctx.Err()
 	}
 	waits := 0
 	m.wait = func(until time.Time) (time.Time, error) {
-		defer func() { segment = time.Now() }()
+		computed += time.Since(began)
+		defer func() { began = time.Now() }()
 		waits++
 		// The history of a wait that ended is stored, and so is the one of the
 		// wait that the last stop interrupted.

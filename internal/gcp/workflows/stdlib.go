@@ -225,15 +225,23 @@ func init() {
 
 		"text.decode": define("data ? charset", decodeText), "text.encode": define("text ? charset", encodeText),
 		"text.find_all": texts("source substr", func(t *thread, a []string) (value, error) {
-			return matches(t, a[0], a[1])
+			found, err := t.places(a[0], a[1])
+			if err != nil {
+				return nil, err
+			}
+			items, runes, last := make([]value, len(found)), 0, 0
+			for i, m := range found {
+				runes, last = runes+utf8.RuneCountInString(a[0][last:m.from]), m.from
+				items[i] = int64(runes)
+			}
+			return t.list(items)
 		}),
 		"text.replace_all": texts("source substr repl", func(t *thread, a []string) (value, error) {
-			// strings.Count of an empty text counts what the empty text matches too.
-			size := len(a[0]) + strings.Count(a[0], a[1])*(len(a[2])-len(a[1]))
-			if size > maxString {
-				return nil, memoryError("The string is larger than the limit of %d bytes", maxString)
+			found, err := t.places(a[0], a[1])
+			if err != nil {
+				return nil, err
 			}
-			return strings.ReplaceAll(a[0], a[1], a[2]), t.m.charge(size)
+			return replaced(a[0], found, a[2])
 		}),
 		"text.find_all_regex": texts("source regexp", func(t *thread, a []string) (value, error) {
 			found, err := t.search(a[0], a[1], -1)
@@ -267,15 +275,15 @@ func init() {
 			if a[1] == "" {
 				return nil, valueError("The separator must not be an empty string")
 			}
-			if n := strings.Count(a[0], a[1]); len(a[0])+(n+1)*word > maxData {
-				return nil, fits(maxData+1, 0)
+			found, err := t.places(a[0], a[1])
+			if err != nil {
+				return nil, err
 			}
-			parts := strings.Split(a[0], a[1])
-			items := make([]value, len(parts))
-			for i, part := range parts {
-				items[i] = part
+			items, last := make([]value, 0, len(found)+1), 0
+			for _, m := range found {
+				items, last = append(items, a[0][last:m.from]), m.to
 			}
-			return t.list(items)
+			return t.list(append(items, a[0][last:]))
 		}),
 		"text.substring": define("source start end", substring),
 		"text.to_lower":  texts("source", func(_ *thread, a []string) (value, error) { return newString(strings.ToLower(a[0])) }),
@@ -688,27 +696,45 @@ func encodeText(t *thread, a []value) (value, error) {
 	return data, nil
 }
 
-// matches lists where substr stands in s, counted in characters.
-func matches(t *thread, s, substr string) (value, error) {
-	items, runes := []value{}, 0
-	for {
-		i := strings.Index(s, substr)
-		if i < 0 {
-			return t.list(items)
-		}
-		runes += utf8.RuneCountInString(s[:i])
-		items = append(items, int64(runes))
-		skip := len(substr)
-		if skip == 0 { // The empty text stands before every character and at the end.
-			if s == "" {
-				return t.list(items)
-			}
-			_, skip = utf8.DecodeRuneInString(s)
-			runes++
-		}
-		runes += utf8.RuneCountInString(substr)
-		s = s[i+skip:]
+// places finds where sub stands in s, one after another. Package strings can
+// compare all of a long sub at each place. This search (Knuth, Morris, Pratt)
+// reads each text once.
+func (t *thread) places(s, sub string) ([]span, error) {
+	if err := t.m.charge(16 * (len(s) + len(sub))); err != nil {
+		return nil, err
 	}
+	found := []span{}
+	if sub == "" { // It stands before every character and at the end.
+		for i := range s {
+			found = append(found, span{i, i})
+		}
+		return append(found, span{len(s), len(s)}), nil
+	}
+	if len(sub) > len(s) {
+		return found, nil
+	}
+	// The length of the longest start of sub that ends at each of its bytes.
+	starts := make([]int32, len(sub))
+	same := int32(0)
+	follow := func(c byte) {
+		for same > 0 && c != sub[same] {
+			same = starts[same-1]
+		}
+		if c == sub[same] {
+			same++
+		}
+	}
+	for i := 1; i < len(sub); i++ {
+		follow(sub[i])
+		starts[i] = same
+	}
+	same = 0
+	for i := range len(s) {
+		if follow(s[i]); int(same) == len(sub) {
+			found, same = append(found, span{i + 1 - len(sub), i + 1}), 0
+		}
+	}
+	return found, nil
 }
 
 func replaceRegex(t *thread, a []string) (value, error) {
@@ -716,9 +742,14 @@ func replaceRegex(t *thread, a []string) (value, error) {
 	if err != nil {
 		return nil, err
 	}
-	size := len(a[0])
+	return replaced(a[0], found, a[2])
+}
+
+// replaced is s with another text in the place of each span.
+func replaced(s string, found []span, by string) (value, error) {
+	size := len(s)
 	for _, m := range found {
-		size += len(a[2]) - (m.to - m.from)
+		size += len(by) - (m.to - m.from)
 	}
 	if size > maxString {
 		return nil, memoryError("The string is larger than the limit of %d bytes", maxString)
@@ -726,11 +757,11 @@ func replaceRegex(t *thread, a []string) (value, error) {
 	var b strings.Builder
 	last := 0
 	for _, m := range found {
-		b.WriteString(a[0][last:m.from])
-		b.WriteString(a[2])
+		b.WriteString(s[last:m.from])
+		b.WriteString(by)
 		last = m.to
 	}
-	return b.String() + a[0][last:], nil
+	return b.String() + s[last:], nil
 }
 
 func substring(t *thread, a []value) (value, error) {
