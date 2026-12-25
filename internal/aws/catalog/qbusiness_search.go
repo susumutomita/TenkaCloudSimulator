@@ -2,9 +2,11 @@ package catalog
 
 import (
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"iter"
 	"math"
 	"regexp"
 	"slices"
@@ -13,6 +15,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 // qbURL is the official Url pattern of RelevantContent.documentUri.
@@ -34,21 +37,64 @@ type qbStored struct {
 	Body       string
 	Attributes []qbAttribute
 	Updated    int64
+	Source     string // the ARN of its data source, if any
+}
+
+// uri is the _source_uri attribute, which ingestion holds to the Url pattern.
+func (d *qbStored) uri() string {
+	for _, a := range d.Attributes {
+		if a.Name == "_source_uri" && a.Value.String != nil {
+			return *a.Value.String
+		}
+	}
+	return ""
 }
 
 type qbPassage struct {
-	doc    *qbStored
-	order  int
-	text   string
-	terms  []string
-	counts map[string]int
-	score  float64
+	doc     *qbStored
+	text    string
+	terms   int
+	matched []int       // positions of the query words it holds
+	counts  map[int]int // how often it holds each of them
+	score   float64
 }
 
-// qbTerms lowercases text and splits it at every rune that is not a letter
-// or a digit. There is no stemming and no stop word list.
-func qbTerms(text string) []string {
-	return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+// qbTerms yields the lowercased words of text: the runs of letters and digits.
+// Japanese and Chinese are written without spaces, so a run of their characters
+// yields its overlapping pairs. There is no stemming and no stop word list.
+func qbTerms(text string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for word := range strings.FieldsFuncSeq(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+			for word != "" {
+				first, _ := utf8.DecodeRuneInString(word)
+				unspaced := qbUnspaced(first)
+				end := strings.IndexFunc(word, func(r rune) bool { return qbUnspaced(r) != unspaced })
+				if end < 0 {
+					end = len(word)
+				}
+				run := word[:end]
+				word = word[end:]
+				for unspaced {
+					_, one := utf8.DecodeRuneInString(run)
+					_, two := utf8.DecodeRuneInString(run[one:])
+					if one+two == len(run) {
+						break
+					}
+					if !yield(run[:one+two]) {
+						return
+					}
+					run = run[one:]
+				}
+				if !yield(run) {
+					return
+				}
+			}
+		}
+	}
+}
+
+func qbUnspaced(r rune) bool {
+	return r == 'ー' || unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana)
 }
 
 // qbPassages splits a document body at blank lines and splits a longer
@@ -60,26 +106,24 @@ func qbPassages(body string) []string {
 		words := strings.Fields(paragraph)
 		current, size := []string{}, 0
 		for _, word := range words {
-			runes := len([]rune(word))
-			for runes > qbPassageRunes {
+			runes := []rune(word)
+			for len(runes) > qbPassageRunes {
 				if len(current) > 0 {
 					out = append(out, strings.Join(current, " "))
 					current, size = nil, 0
 				}
-				cut := string([]rune(word)[:qbPassageRunes])
-				out = append(out, cut)
-				word = word[len(cut):]
-				runes = len([]rune(word))
+				out = append(out, string(runes[:qbPassageRunes]))
+				runes = runes[qbPassageRunes:]
 			}
-			if size > 0 && size+1+runes > qbPassageRunes {
+			if size > 0 && size+1+len(runes) > qbPassageRunes {
 				out = append(out, strings.Join(current, " "))
 				current, size = nil, 0
 			}
 			if size > 0 {
 				size++
 			}
-			current = append(current, word)
-			size += runes
+			current = append(current, string(runes))
+			size += len(runes)
 		}
 		if len(current) > 0 {
 			out = append(out, strings.Join(current, " "))
@@ -232,14 +276,14 @@ func qbSearchToken(fingerprint string, offset int) string {
 	return strconv.Itoa(offset) + "." + fingerprint
 }
 
-// qbSearchRelevantContent ranks the passages of the documents in the index a
-// native retriever names, with BM25 over their words.
+// qbSearchRelevantContent pages the ranked passages of the retriever that the
+// request names.
 func qbSearchRelevantContent(q *request) (map[string]any, error) {
 	appID, _ := q.input["applicationId"].(string)
 	retrieverID, _ := lookupPath(q.input, "contentSource.retriever.retrieverId").(string)
 	query, _ := q.input["queryText"].(string)
-	filter, filtered := q.input["attributeFilter"]
-	if filtered {
+	filter := q.input["attributeFilter"]
+	if filter != nil {
 		if err := qbFilterNode(filter, "attributeFilter"); err != nil {
 			return nil, err
 		}
@@ -247,100 +291,17 @@ func qbSearchRelevantContent(q *request) (map[string]any, error) {
 	if err := q.authorize(q.qbApplicationARN(appID)); err != nil {
 		return nil, err
 	}
-	tx, err := q.e.store.db.BeginTx(q.ctx, nil)
+	corpus, err := q.qbRead(func(tx *sql.Tx) (row, error) { return q.qbChild(tx, "retriever", appID, retrieverID) })
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
-	retriever, err := q.qbChild(tx, "retriever", appID, retrieverID)
+	request, err := json.Marshal([]any{corpus.version, appID, retrieverID, corpus.indexID, query, stored(filter)})
 	if err != nil {
 		return nil, err
 	}
-	if retriever.Document["type"] != "NATIVE_INDEX" {
-		return nil, invalid("Only NATIVE_INDEX retrievers are searched by the simulator; no Amazon Kendra index is reachable.")
-	}
-	indexID, _ := lookupPath(retriever.Document, "configuration.nativeIndexConfiguration.indexId").(string)
-	if _, err := q.qbChild(tx, "index", appID, indexID); err != nil {
-		return nil, err
-	}
-	rows, err := tx.QueryContext(q.ctx, "SELECT document_id,COALESCE(title,''),body,attributes,updated_ms FROM aws_qbusiness_documents WHERE index_arn=? ORDER BY seq", q.qbIndexARN(appID, indexID))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	docs := []*qbStored{}
-	version := sha256.New()
-	for rows.Next() {
-		d := &qbStored{}
-		var attributes string
-		if err := rows.Scan(&d.ID, &d.Title, &d.Body, &attributes, &d.Updated); err != nil {
-			return nil, err
-		}
-		if err := json.Unmarshal([]byte(attributes), &d.Attributes); err != nil {
-			return nil, err
-		}
-		fmt.Fprintf(version, "%d:%s:%d;", len(d.ID), d.ID, d.Updated)
-		docs = append(docs, d)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	request, err := json.Marshal([]any{appID, retrieverID, indexID, query, stored(filter), filtered})
-	if err != nil {
-		return nil, err
-	}
-	version.Write(request)
-	fingerprint := hex.EncodeToString(version.Sum(nil)[:12])
-
-	passages := []*qbPassage{}
-	total := 0
-	for _, d := range docs {
-		if filtered && !qbMatch(filter, d.Attributes) {
-			continue
-		}
-		for i, text := range qbPassages(d.Body) {
-			p := &qbPassage{doc: d, order: i, text: text, terms: qbTerms(text)}
-			total += len(p.terms)
-			passages = append(passages, p)
-		}
-	}
-	queryTerms := []string{}
-	for _, term := range qbTerms(query) {
-		if !slices.Contains(queryTerms, term) {
-			queryTerms = append(queryTerms, term)
-		}
-	}
-	ranked := []*qbPassage{}
-	if len(passages) > 0 {
-		average := float64(total) / float64(len(passages))
-		frequency := map[string]int{}
-		for _, p := range passages {
-			p.counts = map[string]int{}
-			for _, term := range p.terms {
-				p.counts[term]++
-			}
-			for _, term := range queryTerms {
-				if p.counts[term] > 0 {
-					frequency[term]++
-				}
-			}
-		}
-		for _, p := range passages {
-			for _, term := range queryTerms {
-				tf := float64(p.counts[term])
-				if tf == 0 {
-					continue
-				}
-				df := float64(frequency[term])
-				idf := math.Log(1 + (float64(len(passages))-df+0.5)/(df+0.5))
-				p.score += idf * tf * (qbBM25K1 + 1) / (tf + qbBM25K1*(1-qbBM25B+qbBM25B*float64(len(p.terms))/average))
-			}
-			if p.score > 0 {
-				ranked = append(ranked, p)
-			}
-		}
-	}
-	sort.SliceStable(ranked, func(i, j int) bool { return ranked[i].score > ranked[j].score })
+	sum := sha256.Sum256(request)
+	fingerprint := hex.EncodeToString(sum[:12])
+	ranked := qbRank(corpus.docs, query, filter)
 
 	start := 0
 	if token, ok := q.input["nextToken"].(string); ok {
@@ -358,13 +319,13 @@ func qbSearchRelevantContent(q *request) (map[string]any, error) {
 		if p.doc.Title != "" {
 			item["documentTitle"] = p.doc.Title
 		}
+		if uri := p.doc.uri(); uri != "" {
+			item["documentUri"] = uri
+		}
 		if len(p.doc.Attributes) > 0 {
 			attributes := make([]any, len(p.doc.Attributes))
 			for i, a := range p.doc.Attributes {
 				attributes[i] = a.wire()
-				if a.Name == "_source_uri" && a.Value.String != nil {
-					item["documentUri"] = *a.Value.String
-				}
 			}
 			item["documentAttributes"] = attributes
 		}
@@ -375,4 +336,102 @@ func qbSearchRelevantContent(q *request) (map[string]any, error) {
 		out["nextToken"] = qbSearchToken(fingerprint, end)
 	}
 	return q.qbProject(out)
+}
+
+// qbCorpus is the document set of one index at one moment. version changes
+// with every change of the set.
+type qbCorpus struct {
+	indexID, version string
+	docs             []*qbStored
+}
+
+// qbRead reads the index that a native retriever names, in one snapshot with
+// the choice of the retriever. A choice without an ARN reads nothing. The
+// transaction, which holds the only connection of the store, ends here: ranking
+// and text generation run without it.
+func (q *request) qbRead(choose func(*sql.Tx) (row, error)) (qbCorpus, error) {
+	var corpus qbCorpus
+	tx, err := q.e.store.db.BeginTx(q.ctx, nil)
+	if err != nil {
+		return corpus, err
+	}
+	defer tx.Rollback()
+	retriever, err := choose(tx)
+	if err != nil || retriever.ARN == "" {
+		return corpus, err
+	}
+	if retriever.Document["type"] != "NATIVE_INDEX" {
+		return corpus, invalid("Only NATIVE_INDEX retrievers are searched by the simulator; no Amazon Kendra index is reachable.")
+	}
+	corpus.indexID, _ = lookupPath(retriever.Document, "configuration.nativeIndexConfiguration.indexId").(string)
+	index, err := q.qbChild(tx, "index", retriever.Parent, corpus.indexID)
+	if err != nil {
+		return corpus, err
+	}
+	rows, err := tx.QueryContext(q.ctx, "SELECT document_id,COALESCE(title,''),body,attributes,updated_ms,COALESCE(source_arn,'') FROM aws_qbusiness_documents WHERE index_arn=? ORDER BY seq", index.ARN)
+	if err != nil {
+		return corpus, err
+	}
+	defer rows.Close()
+	version := sha256.New()
+	for rows.Next() {
+		d := &qbStored{}
+		var attributes string
+		if err := rows.Scan(&d.ID, &d.Title, &d.Body, &attributes, &d.Updated, &d.Source); err != nil {
+			return corpus, err
+		}
+		if err := json.Unmarshal([]byte(attributes), &d.Attributes); err != nil {
+			return corpus, err
+		}
+		fmt.Fprintf(version, "%d:%s:%d;", len(d.ID), d.ID, d.Updated)
+		corpus.docs = append(corpus.docs, d)
+	}
+	corpus.version = hex.EncodeToString(version.Sum(nil))
+	return corpus, rows.Err()
+}
+
+// qbRank ranks, with BM25 over their words, the passages that hold a query
+// word in the documents that match filter.
+func qbRank(docs []*qbStored, query string, filter any) []*qbPassage {
+	wanted := map[string]int{}
+	for term := range qbTerms(query) {
+		if _, ok := wanted[term]; !ok {
+			wanted[term] = len(wanted)
+		}
+	}
+	holding, count, total := make([]int, len(wanted)), 0, 0
+	ranked := []*qbPassage{}
+	for _, d := range docs {
+		if filter != nil && !qbMatch(filter, d.Attributes) {
+			continue
+		}
+		for _, text := range qbPassages(d.Body) {
+			p := &qbPassage{doc: d, text: text, counts: map[int]int{}}
+			for term := range qbTerms(text) {
+				p.terms++
+				if at, ok := wanted[term]; ok {
+					if p.counts[at] == 0 {
+						p.matched = append(p.matched, at)
+						holding[at]++
+					}
+					p.counts[at]++
+				}
+			}
+			count++
+			total += p.terms
+			if len(p.matched) > 0 {
+				ranked = append(ranked, p)
+			}
+		}
+	}
+	for _, p := range ranked {
+		slices.Sort(p.matched) // equal counts give equal scores
+		for _, at := range p.matched {
+			tf, df := float64(p.counts[at]), float64(holding[at])
+			idf := math.Log(1 + (float64(count)-df+0.5)/(df+0.5))
+			p.score += idf * tf * (qbBM25K1 + 1) / (tf + qbBM25K1*(1-qbBM25B+qbBM25B*float64(p.terms)*float64(count)/float64(total)))
+		}
+	}
+	sort.SliceStable(ranked, func(i, j int) bool { return ranked[i].score > ranked[j].score })
+	return ranked
 }

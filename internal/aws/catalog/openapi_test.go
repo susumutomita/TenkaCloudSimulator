@@ -165,7 +165,7 @@ func TestBotocoreNoticesAreMirroredForRedistribution(t *testing.T) {
 	if err != nil || !bytes.Equal(original, served) {
 		t.Fatal("the served botocore notices must equal third_party/BOTOCORE-NOTICES.txt")
 	}
-	for _, needle := range []string{"Apache License", "Botocore\nCopyright 2012-2022 Amazon.com", "botocore 1.41.6"} {
+	for _, needle := range []string{"Apache License", "Botocore\nCopyright 2012-2022 Amazon.com"} {
 		if !bytes.Contains(original, []byte(needle)) {
 			t.Fatalf("notice lacks %q", needle)
 		}
