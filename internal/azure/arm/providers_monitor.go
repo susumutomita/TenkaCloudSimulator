@@ -126,7 +126,10 @@ func checkTable(c *Change) error {
 		return refuse("The table plan '%s' is not simulated; use Analytics.", plan)
 	}
 	assign(c.Document, "properties.plan", "Analytics")
-	switch days, given := number(c.Request, "properties.retentionInDays"); {
+	// The document can share its parts with the request, so that is read first.
+	days, given := number(c.Request, "properties.retentionInDays")
+	total, long := number(c.Request, "properties.totalRetentionInDays")
+	switch {
 	case given && days != -1:
 		if days < 4 {
 			return refuse("properties.retentionInDays must be 4 to 730, or -1 for that of the workspace.")
@@ -135,8 +138,8 @@ func checkTable(c *Change) error {
 	case given, !present(c.Document, "properties.retentionInDays"), byDefault(c.Document):
 		defaultRetention(c.Document, c.Parent)
 	}
-	days, _ := number(c.Document, "properties.retentionInDays")
-	if total, given := number(c.Request, "properties.totalRetentionInDays"); given && total != -1 && total != days {
+	days, _ = number(c.Document, "properties.retentionInDays")
+	if long && total != -1 && total != days {
 		return refuse("Long-term retention is not simulated: totalRetentionInDays must be the same as retentionInDays, which is %d.", days)
 	}
 	assign(c.Document, "properties.totalRetentionInDays", days)

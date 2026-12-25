@@ -47,8 +47,8 @@ func newHost(t *testing.T) *host {
 		h.plane, err = New(db, Config{cfg, catalog})
 		return h.plane, err
 	})
-	h.Resource("2025-07-01", "one", map[string]any{"location": "eastus"})
-	made := h.Manage("GET "+logs+"one"+logsAPI, nil)
+	h.Resource("2025-07-01", "logs", map[string]any{"location": "eastus"})
+	made := h.Manage("GET "+logs+"logs"+logsAPI, nil)
 	h.workspace, h.id = made["id"].(string), made["properties"].(map[string]any)["customerId"].(string)
 	h.table("App_CL", "TimeGenerated", "dateTime", "Message", "string", "Level", "int", "Data", "dynamic", "Took", "real")
 	h.rule("", "Custom-App_CL")
@@ -56,7 +56,7 @@ func newHost(t *testing.T) *host {
 }
 
 func (h *host) table(name string, pairs ...string) {
-	h.Manage("PUT "+logs+"one/tables/"+name+logsAPI, map[string]any{"properties": map[string]any{"schema": tableColumns(pairs...)}})
+	h.Manage("PUT "+logs+"logs/tables/"+name+logsAPI, map[string]any{"properties": map[string]any{"schema": tableColumns(pairs...)}})
 }
 
 func (h *host) rule(transform string, outputs ...string) {
@@ -132,12 +132,12 @@ func TestUpload(t *testing.T) {
 	h.Want(h.upload, `[{"Message":"b","Level":1},{"Message":"c","Level":2}]`, 204)
 	h.query(t, "Other_CL | project Text, Level, Type, TenantId", `[["c!",2,"Other_CL","`+h.id+`"],["c!",2,"Other_CL","`+h.id+`"]]`)
 	h.query(t, "App_CL | where Level == 2 and Message == 'c' | count", `[[1]]`)
-	h.Manage("DELETE "+logs+"one/tables/Other_CL"+logsAPI, nil)
+	h.Manage("DELETE "+logs+"logs/tables/Other_CL"+logsAPI, nil)
 	h.Want(h.upload, `[{"Message":"d","Level":3}]`, 404, "TableNotFound")
 	h.query(t, "App_CL | where Message == 'd' | count", `[[0]]`)
 
 	h.rule("", "Custom-App_CL")
-	h.Manage("PATCH "+logs+"one"+logsAPI, map[string]any{"properties": map[string]any{"publicNetworkAccessForIngestion": "Disabled", "publicNetworkAccessForQuery": "Disabled"}})
+	h.Manage("PATCH "+logs+"logs"+logsAPI, map[string]any{"properties": map[string]any{"publicNetworkAccessForIngestion": "Disabled", "publicNetworkAccessForQuery": "Disabled"}})
 	h.Want(h.upload, "[{}]", 403)
 	h.Want("GET /v1/workspaces/"+h.id+"/metadata", "", 403)
 }
@@ -175,7 +175,7 @@ func TestQueryAPI(t *testing.T) {
 	h.Want("DELETE "+path, "", 405)
 	h.Want("GET /v1/workspaces/one/query?query=App_CL", "", 404, "WorkspaceNotFoundError")
 	h.Want("GET /v1/workspaces/"+strings.Repeat("0", 8)+h.id[8:]+"/query?query=App_CL", "", 404, "WorkspaceNotFoundError")
-	h.Want("GET /v1/workspaces/"+strings.ToUpper(h.id)+"/metadata", "", 200, `"columns":[{"name":"TenantId","type":"string"},{"name":"TimeGenerated","type":"datetime"}`, `"name":"App_CL"`, `"name":"one"`)
+	h.Want("GET /v1/workspaces/"+strings.ToUpper(h.id)+"/metadata", "", 200, `"columns":[{"name":"TenantId","type":"string"},{"name":"TimeGenerated","type":"datetime"}`, `"name":"App_CL"`, `"name":"logs"`)
 	body := `{"query":"App_CL | count"}`
 	datatest.Check(t, "wait", h.Call("POST "+path, body, "Prefer: wait=600, include-statistics=false"), 200)
 	datatest.Check(t, "no wait", h.Call("POST "+path, body, "Prefer: wait=0"), 400)
@@ -206,7 +206,7 @@ func TestRetentionAndRoom(t *testing.T) {
 		}
 	}
 	retention := func(days int) {
-		h.Manage("PATCH "+logs+"one/tables/App_CL"+logsAPI, map[string]any{"properties": map[string]any{"retentionInDays": days}})
+		h.Manage("PATCH "+logs+"logs/tables/App_CL"+logsAPI, map[string]any{"properties": map[string]any{"retentionInDays": days}})
 	}
 	retention(4)
 	h.Want(h.upload, `[{"TimeGenerated":"2027-01-14T08:00:00Z","Message":"a"},{"TimeGenerated":"2027-01-15T08:00:00Z","Message":"b"}]`, 204)
@@ -234,6 +234,6 @@ func TestRetentionAndRoom(t *testing.T) {
 	h.Now = h.Now.Add(31 * 24 * time.Hour)
 	h.Want(h.upload, many, 204)
 	stored(60_001)
-	h.Delete("2025-07-01", "one")
+	h.Delete("2025-07-01", "logs")
 	stored(0)
 }
