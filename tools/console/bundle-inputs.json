@@ -57945,7 +57945,7 @@
       "format": "esm"
     },
     "src/gcp-messaging.jsx": {
-      "bytes": 22607,
+      "bytes": 22761,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -64637,7 +64637,7 @@
           "bytesInOutput": 7877
         },
         "src/gcp-messaging.jsx": {
-          "bytesInOutput": 19610
+          "bytesInOutput": 19593
         },
         "src/gcp-earth-engine.jsx": {
           "bytesInOutput": 12436
@@ -64682,7 +64682,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5457862
+      "bytes": 5457845
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
