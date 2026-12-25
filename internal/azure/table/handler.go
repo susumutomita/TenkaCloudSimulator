@@ -192,12 +192,15 @@ func (h *Handler) serve(r *http.Request) (*response, error) {
 // outside is the URL of the account as the caller sees it. path is the part of
 // the request below the account.
 func outside(r *http.Request, path string) *url.URL {
-	sent, _, _ := strings.Cut(r.RequestURI, "?")
+	sent, err := url.ParseRequestURI(r.RequestURI) // a proxy gets the whole URL here
+	if err != nil {
+		sent = r.URL
+	}
 	base := &url.URL{Scheme: "http", Host: r.Host}
 	if r.TLS != nil {
 		base.Scheme = "https"
 	}
-	base.Path = strings.TrimSuffix(strings.TrimSuffix(sent, path), "/")
+	base.Path = strings.TrimSuffix(strings.TrimSuffix(sent.EscapedPath(), path), "/")
 	return base
 }
 

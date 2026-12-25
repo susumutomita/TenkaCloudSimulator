@@ -280,7 +280,10 @@ func TestSnapshots(t *testing.T) {
 	}
 	h.Want("GET /settings-1/operations"+api+"&snapshot=s1", "", 200, `"status":"Succeeded"`)
 	create("s2", `{"filters":[{"key":"color","label":"prod,test"}],"composition_type":"key_label","retention_period":3600}`, 201, `"items_count":2`)
-	create("s3", `{"filters":[{"key":"color"}]}`, 201, `"items_count":1`)
+	whole := h.Want("PUT http://localhost:8080/settings-1/snapshots/s3"+api, `{"filters":[{"key":"color"}]}`, 201, `"items_count":1`)
+	if at := whole.Header().Get("Operation-Location"); !strings.HasPrefix(at, "http://localhost:8080/settings-1/operations?") {
+		t.Fatal(at)
+	}
 	create("s1", `{"filters":[{"key":"color"}]}`, 409, "already-exists")
 	datatest.Check(t, "snapshot on a condition", h.Call("PUT /settings-1/snapshots/s1"+api, `{"filters":[{"key":"color"}]}`, `If-None-Match: "*"`), 412)
 	datatest.Check(t, "unchanged snapshot", h.Call("GET /settings-1/snapshots/s1"+api, "", "If-None-Match: "+header.Get("ETag")), 304)

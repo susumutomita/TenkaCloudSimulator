@@ -80,6 +80,7 @@ func TestTables(t *testing.T) {
 
 	h.want("POST Tables", `{"TableName":"Items"}`, 201, `"TableName":"Items"`, `http://example.com/acct/$metadata#Tables/@Element`)
 	h.want("POST Tables", `{"TableName":"ITEMS"}`, 409, "TableAlreadyExists")
+	datatest.Check(t, "whole URL", h.Call("GET http://localhost:8080/acct/Tables", "", "x-ms-version: "+APIVersion), 200, `"http://localhost:8080/acct/$metadata#Tables"`)
 	w := h.call("POST Tables", `{"TableName":"More"}`, "Prefer: return-no-content")
 	if datatest.Check(t, "quiet creation", w, 204); w.Body.Len() != 0 || w.Header().Get("Preference-Applied") != "return-no-content" {
 		t.Fatal(w.Header(), w.Body)

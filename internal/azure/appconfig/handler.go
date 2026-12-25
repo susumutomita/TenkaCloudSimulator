@@ -233,8 +233,11 @@ func (h *Handler) route(r *http.Request) (string, func(*request) (*response, err
 	if r.TLS != nil {
 		scheme = "https"
 	}
-	outside, _, _ := strings.Cut(r.RequestURI, "?")
-	q.base = scheme + "://" + r.Host + strings.TrimSuffix(outside, strings.TrimPrefix(r.URL.EscapedPath(), "/"+url.PathEscape(parts[0])))
+	sent, err := url.ParseRequestURI(r.RequestURI) // a proxy gets the whole URL here
+	if err != nil {
+		sent = r.URL
+	}
+	q.base = scheme + "://" + r.Host + strings.TrimSuffix(sent.EscapedPath(), strings.TrimPrefix(r.URL.EscapedPath(), "/"+url.PathEscape(parts[0])))
 	method, known := r.Method, false
 	if method == http.MethodHead && path != "/operations" {
 		method = http.MethodGet
