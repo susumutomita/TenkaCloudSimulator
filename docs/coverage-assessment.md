@@ -227,6 +227,18 @@ and [creation permissions](https://docs.cloud.google.com/network-connectivity/do
   fault tests separately interrupt receipt storage for each verb. [Catalog bounds](gcp-catalog.md)
   and [reviewed method selection](../internal/gcp/catalog/selection.json).
 
+## Amazon Connect Health and AWS Elemental Inference
+
+[#92](https://github.com/susumutomita/TenkaCloudSimulator/issues/92) serves 12 of
+23 operations: domains, subscriptions and tags. The other 11 need a clinical model,
+a voice stream or patient data. The API has no operation that creates an agent or a
+record of a conversation. [Limits](aws-connect-health.md)
+
+[#219](https://github.com/susumutomita/TenkaCloudSimulator/issues/219) serves 32 of
+37 operations: dictionaries, question sets, functions, feeds, schedules and tags.
+Sending video and reading results are not in the AWS SDKs, and the API has no
+processing job. [Limits](aws-elemental-inference.md)
+
 ## Service Quotas
 
 [#210](https://github.com/susumutomita/TenkaCloudSimulator/issues/210) now serves
