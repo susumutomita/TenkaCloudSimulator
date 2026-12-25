@@ -3901,6 +3901,21 @@
       "limits": "Finite validated commonActor-class mapping and HTTP admission ordering only. Realm comes from copied host Config, never a commonActor realm field. Direct mode represents valid/invalid trusted leaf embeddings, not public request-selectable modes. Not private context keys/token/session/UTF8/parser validation, DB lease/SQL/locking, all Config syntax, CLI/SDK or Go refinement.",
       "source_scope": [
         "internal/sakura/iaas/disk_http.go",
+        "internal/sakura/iaas/gate.go",
+        "internal/sakura/apprun/apprun.go",
+        "internal/sakura/apprun/apprun_test.go",
+        "internal/sakura/apprun/configuration.go",
+        "internal/sakura/control/control.go",
+        "internal/sakura/objectstorage/manage.go",
+        "internal/sakura/objectstorage/objectkey/objectkey.go",
+        "internal/sakura/objectstorage/objectstorage_test.go",
+        "internal/sakura/objectstorage/s3.go",
+        "internal/sakura/objectstorage/s3_bucket.go",
+        "internal/sakura/objectstorage/s3_multipart.go",
+        "internal/sakura/objectstorage/s3_objects.go",
+        "internal/sakura/objectstorage/signature.go",
+        "internal/sakura/objectstorage/store.go",
+        "test/e2e/sakura_object_storage.py",
         "internal/sakura/provider.go"
       ],
       "mutants": [
@@ -6548,6 +6563,7 @@
         "internal/aws/catalog/models/verifiedpermissions.json",
         "internal/aws/catalog/models/vpc-lattice.json",
         "internal/aws/catalog/models/wellarchitected.json",
+        "internal/aws/catalog/models/wickr.json",
         "internal/aws/catalog/models/workmail.json",
         "internal/aws/catalog/models/workspaces-thin-client.json",
         "internal/aws/catalog/models/workspaces-web.json",
@@ -6832,6 +6848,11 @@
         "internal/aws/container_logs_test.go",
         "internal/aws/catalog/container_programs.go",
         "internal/aws/catalog/console_edit_test.go",
+        "internal/aws/catalog/wickr.go",
+        "internal/aws/catalog/wickr_directory.go",
+        "internal/aws/catalog/wickr_settings.go",
+        "internal/aws/catalog/wickr_test.go",
+        "test/e2e/wickr_networks.py",
         "internal/aws/catalog/elemental_inference.go",
         "internal/aws/catalog/elemental_inference_questions.go",
         "internal/aws/catalog/elemental_inference_functions.go",
@@ -20851,8 +20872,14 @@
         "CommitExact",
         "StoredIDsAndQuota"
       ],
-      "limits": "Abstract trusted-leaf metadata admission and atomic stores only. Realm equality is opaque; mount comparison is separate from HTTP marker. Not HTTP dispatch/parsing, host authentication, actual SQL/locking/crash or Go refinement, generation randomness, combined patches, collection list/query, SDK, Terraform, or real VM behavior.",
+      "limits": "Abstract trusted-leaf metadata admission and atomic stores only. Realm equality is opaque; mount comparison is separate from HTTP marker. Not HTTP dispatch/parsing, host authentication, actual SQL/locking/crash or Go refinement, generation randomness, combined patches, collection list/query, SDK, Terraform, or real VM behavior. It does not model switches, interfaces, packet filters, bridges, notes, icons and SSH keys, their connections to each other and to servers and disks, tags, search or icon decoding: the constraints of the tables keep the connections valid, and native tests and the SDK client cover the rest, not this model.",
       "source_scope": [
+        "internal/sakura/iaas/attachments.go",
+        "internal/sakura/iaas/find.go",
+        "internal/sakura/iaas/resource_http.go",
+        "internal/sakura/iaas/resource_kinds.go",
+        "internal/sakura/iaas/resource_store.go",
+        "internal/sakura/iaas/resource_view.go",
         "internal/sakura/iaas/server_http.go",
         "internal/sakura/iaas/server_store.go"
       ],
@@ -69892,7 +69919,8 @@
         "tools/console/src/catalog.jsx",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "internal/aws/catalog/iot_rules.go"
       ],
       "mutants": [
         {
@@ -72216,7 +72244,13 @@
         "tools/console/src/catalog.jsx",
         "internal/server/web/app.js",
         "tools/console/bundle-digests.json",
-        "tools/console/bundle-inputs.json"
+        "tools/console/bundle-inputs.json",
+        "internal/aws/catalog/iot_rules.go",
+        "internal/aws/catalog/iot_rule_sql.go",
+        "internal/aws/catalog/iot_rules_test.go",
+        "internal/aws/catalog/iot_rule_sql_test.go",
+        "internal/aws/iot_rule_actions.go",
+        "test/e2e/iot_topic_rules.py"
       ],
       "mutants": [
         {

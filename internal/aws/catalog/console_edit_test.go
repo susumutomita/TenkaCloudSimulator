@@ -37,6 +37,10 @@ func consoleEdit(t *testing.T, h *harness, model, kind string, current map[strin
 	}
 	edit := renamed(current).(map[string]any)
 	if op.From != "" {
+		shape := op.Members[slices.IndexFunc(op.Members, func(m MemberDescriptor) bool { return m.Name == op.From })].Shape
+		maps.DeleteFunc(edit, func(key string, _ any) bool {
+			return !slices.ContainsFunc(service.InputShapes[shape].Members, func(m InputMember) bool { return m.Name == key })
+		})
 		return op, map[string]any{op.From: edit}
 	}
 	maps.DeleteFunc(edit, func(key string, _ any) bool { return !slices.Contains(op.Editable, key) })
@@ -50,6 +54,7 @@ func TestReplacingUpdates(t *testing.T) {
 	schedules, sources, er, costs, guardrails, lex := newSchedulerFixture(t), newHarness(t, appSync), newER(t), newHarness(t, costExplorer), newHarness(t, bedrock), newLexHarness(t)
 	exports, images, mail := newHarness(t, bcmDataExports), newHarness(t, imageBuilder), newHarness(t, sesV2)
 	inference, feeds := eiHarness(t)
+	rules := newHarness(t, iotCore)
 
 	expect(t, schedules.schedule("POST", "s", "rate(5 minutes)", map[string]any{"Description": "first", "State": "DISABLED", "ScheduleExpressionTimezone": "Asia/Tokyo",
 		"ActionAfterCompletion": "DELETE", "StartDate": "2026-12-01T00:00:00.5Z", "EndDate": "2027-12-01T00:00:00Z"}), 200, "")
@@ -116,6 +121,14 @@ func TestReplacingUpdates(t *testing.T) {
 	expect(t, mail.rest("sesv2", "POST", "/v2/email/contact-lists", map[string]any{"ContactListName": "c", "Description": "first",
 		"Topics": []any{map[string]any{"TopicName": "weekly", "DisplayName": "Weekly", "DefaultSubscriptionStatus": "OPT_OUT"}}}), 200, "")
 
+	expect(t, rules.iotRule("POST", "r", "SELECT * FROM 'a'", []any{iotTestSQS("q")}, map[string]any{"description": "first", "ruleDisabled": true, "awsIotSqlVersion": iotSQL2016, "errorAction": iotTestSQS("e")}), 200, "")
+	replaced := func(input map[string]any) reply {
+		if input == nil {
+			return rules.rest("iot", "GET", "/rules/r", nil)
+		}
+		return rules.rest("iot", "PATCH", "/rules/r", input["topicRulePayload"])
+	}
+
 	path := func(h *harness, scope, write, path string) func(map[string]any) reply {
 		return func(input map[string]any) reply {
 			if input == nil {
@@ -148,6 +161,7 @@ func TestReplacingUpdates(t *testing.T) {
 			"distributionConfiguration", 2, nil},
 		{images, "imagebuilder", "lifecyclePolicy", "description", named(built, "GetLifecyclePolicy", "UpdateLifecyclePolicy", "lifecyclePolicyArn", policy), "lifecyclePolicy", 6, map[string]any{"status": "ENABLED"}},
 		{mail, "sesv2", "contactList", "Description", path(mail, "sesv2", "PUT", "/v2/email/contact-lists/c"), "", 2, nil},
+		{rules, "iot", "topicRule", "description", replaced, "rule", 6, nil},
 	} {
 		read := func() map[string]any {
 			got := c.call(nil)
@@ -184,7 +198,7 @@ func TestReplacingUpdates(t *testing.T) {
 			}
 		}
 		if op.From != "" {
-			delete(fields, c.changes) // The only optional value of an export.
+			delete(fields, c.changes) // One optional value shows that the update removes it.
 			delete(before, c.changes)
 		}
 		maps.Copy(before, c.bare)
