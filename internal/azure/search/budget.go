@@ -24,6 +24,7 @@ var (
 type budget struct {
 	ctx         context.Context
 	steps, made int64
+	said        int
 	next        int64 // the steps until the clock is read again
 	until       time.Time
 }
@@ -79,6 +80,13 @@ func (b *budget) slots(words []slot) {
 			b.keep(64 + len(term))
 		}
 	}
+}
+
+// say counts a text of the answer before it is written as JSON, which makes six
+// bytes of a control character and of "<", ">" and "&".
+func (b *budget) say(bytes int) {
+	b.said += bytes
+	b.answer(b.said)
 }
 
 // answer refuses an answer that is too long.

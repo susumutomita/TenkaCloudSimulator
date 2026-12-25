@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -353,6 +354,18 @@ func TestLimits(t *testing.T) {
 	h.Want(post, `{"select":"id"}`, 200)
 	h.Want(post, `{"select":"name"}`, 400, "RequestTooExpensive")
 	maxResponse = answer
+
+	// A tag takes six times its memory as JSON. The request ends before that.
+	h.Want("POST "+hotels+"/docs/search.index"+api, `{"value":[{"id":"long","name":"`+strings.Repeat("x ", 16000)+`"}]}`, 200)
+	tags := `"search":"x","highlightPostTag":"<","highlightPreTag":"` + strings.Repeat("<", 999) + `"`
+	for path, body := range map[string]string{post: `{"highlight":"name",` + tags + `}`, "POST " + hotels + "/docs/search.post.suggest" + api: `{"suggesterName":"sg",` + tags + `}`} {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		h.Want(path, body, 400, "RequestTooExpensive")
+		if runtime.ReadMemStats(&after); after.TotalAlloc-before.TotalAlloc > 64<<20 {
+			t.Errorf("%s makes %d MiB", path, (after.TotalAlloc-before.TotalAlloc)>>20)
+		}
+	}
 
 	b := newBudget(context.Background())
 	if _, err := within(func() ([]token, error) { return grams(1, 300)(b, []token{{text: strings.Repeat("a", 5000)}}), nil }); err == nil {

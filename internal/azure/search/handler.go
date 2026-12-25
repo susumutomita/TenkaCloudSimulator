@@ -45,7 +45,8 @@ const (
 
 // atOnce is the number of requests that work on texts at the same time, and
 // maxWait is how long the next one waits. With maxTime, that is less than the
-// time that the server has for a response.
+// time that the server has for a response. A client that sends a batch slowly
+// keeps its turn meanwhile, for no longer than the server reads a request.
 const atOnce = 2
 
 var maxWait = 10 * time.Second
@@ -780,6 +781,7 @@ func (q *request) analyze() (*response, error) {
 		out := []any{}
 		for _, t := range a.tokens(b, r.Text) {
 			b.keep(512 + len(t.text))
+			b.say(64 + len(t.text))
 			out = append(out, map[string]any{"token": t.text, "startOffset": units[t.start], "endOffset": units[t.end], "position": t.position})
 		}
 		return &response{status: 200, body: q.answer("$metadata#Microsoft.Azure.Search.V2026_10_01.AnalyzeResult", map[string]any{"tokens": out})}, nil

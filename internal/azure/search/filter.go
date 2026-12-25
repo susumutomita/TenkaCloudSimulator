@@ -663,12 +663,14 @@ func (p *expression) in() (*operand, error) {
 	if err != nil {
 		return nil, err
 	}
-	separators := " ,"
-	if len(arguments) == 2 {
-		separators = arguments[1]
+	between := append(arguments, " ,")[1]
+	p.b.work(8 * (len(arguments[0]) + len(between)))
+	separators := map[rune]bool{}
+	for _, r := range between {
+		separators[r] = true
 	}
 	set, words := map[string]bool{}, 0
-	for word := range strings.FieldsFuncSeq(arguments[0], func(r rune) bool { return strings.ContainsRune(separators, r) }) {
+	for word := range strings.FieldsFuncSeq(arguments[0], func(r rune) bool { return separators[r] }) {
 		p.b.keep(len(word) + 64)
 		if words++; words > maxInWords {
 			return nil, p.wrong("search.in takes at most %d values.", maxInWords)

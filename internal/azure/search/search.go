@@ -394,12 +394,14 @@ func (k *marker) fragments(b *budget, x *index, document map[string]any) []strin
 			var fragment strings.Builder
 			for ; i < len(spans) && spans[i][0] < end; i++ {
 				b.keep(spans[i][1] - start + len(k.before) + len(k.after))
+				b.say(spans[i][1] - start + len(k.before) + len(k.after))
 				fragment.WriteString(text[start:spans[i][0]] + k.before + text[spans[i][0]:spans[i][1]] + k.after)
 				start = spans[i][1]
 				end = max(end, start)
 			}
 			fragment.WriteString(text[start:end])
 			b.keep(64 + end - start)
+			b.say(end - start)
 			out = append(out, strings.TrimSpace(fragment.String()))
 		}
 	})
@@ -718,8 +720,9 @@ func (f *facet) buckets(b *budget) []map[string]any {
 		values = values[:min(f.most, len(values))]
 	}
 	for _, v := range values {
-		b.value(v)
-		b.keep(400)
+		text, _ := v.(string)
+		b.say(32 + len(text))
+		b.keep(400 + len(text))
 		out = append(out, map[string]any{"count": f.counts[v], "value": plain(v)})
 	}
 	return out

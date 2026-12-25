@@ -142,6 +142,7 @@ func (q *query) suggest(b *budget, r *suggestRequest, documents []string) (json.
 		if i > 0 {
 			out.WriteByte(',')
 		}
+		b.say(len(texts[m.at]))
 		text, _ := json.Marshal(texts[m.at])
 		b.keep(64 + len(text))
 		out.WriteString(`{"@search.text":`)
@@ -187,6 +188,7 @@ func (t *typed) mark(b *budget, f *field, text string, r *suggestRequest) (strin
 		if end := ends[have.start]; end > 0 {
 			b.keep(len(*r.HighlightPreTag) + len(*r.HighlightPostTag) + end - at)
 			out.WriteString(text[at:have.start] + *r.HighlightPreTag + text[have.start:end] + *r.HighlightPostTag)
+			b.answer(out.Len())
 			at = end
 		}
 	}
@@ -254,7 +256,9 @@ func (q *query) complete(b *budget, r *suggestRequest, documents []string) ([]ma
 		if r.HighlightPreTag != nil {
 			whole = *r.HighlightPreTag + term + *r.HighlightPostTag
 		}
-		out = append(out, map[string]any{"text": term, "queryPlusText": r.Search[:t.tokens[first].start] + whole})
+		whole = r.Search[:t.tokens[first].start] + whole
+		b.say(len(term) + len(whole))
+		out = append(out, map[string]any{"text": term, "queryPlusText": whole})
 	}
 	return out, nil
 }
