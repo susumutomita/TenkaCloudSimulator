@@ -402,7 +402,9 @@ func (q *request) ec2DisassociateBlock() (map[string]any, error) {
 			return ec2Refusal(missing, "The CIDR block association %s does not exist.", clip(id))
 		}
 		if subnets {
-			err = EC2SubnetUnreserved(tx, q.region, block.Subnet, block.Block)
+			if err = EC2SubnetUnreserved(tx, q.region, block.Subnet, block.Block); err == nil {
+				err = ec2AddressesUnused(tx, q.region, block.Subnet, block.Block)
+			}
 		} else {
 			err = ec2BlockUnused(tx, q.region, block, added)
 		}

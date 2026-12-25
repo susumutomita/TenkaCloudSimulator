@@ -25,7 +25,7 @@ var subnetReservationOps = []Op{
 }
 
 var subnetReservationBounds = []string{
-	"A subnet CIDR reservation lies in a block of its subnet and overlaps no other reservation of the VPC. It is a record: the simulator assigns no address that it could keep free. DeleteSubnet and DisassociateSubnetCidrBlock answer DependencyViolation while the subnet has one there, which is a choice of the simulator. A Region has at most 1,000, also a limit of the simulator.",
+	"A subnet CIDR reservation lies in a block of its subnet and overlaps no other reservation of the VPC. CreateNetworkInterface chooses no address in it; a request can still name one. DeleteSubnet and DisassociateSubnetCidrBlock answer DependencyViolation while the subnet has one there, which is a choice of the simulator. A Region has at most 1,000, also a limit of the simulator.",
 }
 
 // reserveSubnetCIDR checks a new reservation against the subnet and its other

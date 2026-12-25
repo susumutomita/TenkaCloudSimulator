@@ -167,6 +167,8 @@ var ec2MalformedIDs = []struct {
 	code    string
 }{
 	{[]string{"PrefixListId", "PrefixListIds[]"}, regexp.MustCompile(`^pl-([0-9a-f]{8}|[0-9a-f]{17})$`), "InvalidPrefixListId.Malformed"},
+	{[]string{"NetworkInterfaceId", "NetworkInterfaceIds[]"}, regexp.MustCompile(`^eni-([0-9a-f]{8}|[0-9a-f]{17})$`), "InvalidNetworkInterfaceId.Malformed"},
+	{[]string{"PublicIps[]"}, regexp.MustCompile(`^[0-9]{1,3}(\.[0-9]{1,3}){3}$`), "InvalidAddress.Malformed"},
 	{[]string{"DhcpOptionsId", "DhcpOptionsIds[]"}, regexp.MustCompile(`^(dopt-([0-9a-f]{8}|[0-9a-f]{17})|` + noDHCPOptions + `)$`), "InvalidDhcpOptionsId.Malformed"},
 }
 

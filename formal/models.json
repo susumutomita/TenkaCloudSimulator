@@ -6793,6 +6793,8 @@
         "internal/aws/catalog/vpc_prefix_lists.go",
         "internal/aws/catalog/vpc_dhcp_options.go",
         "internal/aws/catalog/vpc_cidr_reservations.go",
+        "internal/aws/catalog/vpc_network_interfaces.go",
+        "internal/aws/catalog/vpc_elastic_ips.go",
         "internal/aws/ec2_tags_test.go",
         "internal/aws/catalog/transit_gateway.go",
         "internal/aws/catalog/transit_gateway_routes.go",

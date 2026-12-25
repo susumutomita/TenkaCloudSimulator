@@ -6,6 +6,8 @@ import (
 	"errors"
 	"maps"
 	"strings"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 const nativeInternetGatewayLinkPrefix = "igwattach-"
@@ -154,6 +156,11 @@ func (s *StackStore) changeNativeInternetGatewayAttachment(ctx context.Context, 
 			return err
 		} else if found {
 			return ec2Invalid("DependencyViolation", "The attachment still has a route or a route table association; it was not detached.")
+		}
+		if mapped, err := catalog.EC2MappedAddress(tx, region, vpcID); err != nil {
+			return err
+		} else if mapped != "" {
+			return ec2Invalid("DependencyViolation", "Network "+vpcID+" has the mapped public address "+mapped+". Unmap it before detaching the gateway.")
 		}
 		result, err := tx.ExecContext(ctx, `DELETE FROM aws_ec2_network_resources
 			WHERE region=? AND id=? AND stack_id=? AND kind=? AND revision=?`,

@@ -92,11 +92,13 @@ func (q *request) ec2Page(member string, rows []row) (map[string]any, error) {
 // ec2Pages is ec2Page for an answer that has its rows in more than one member.
 func (q *request) ec2Pages(members []string, rows []row, member func(row) string) (map[string]any, error) {
 	limit, sent := q.input["MaxResults"].(int64)
-	bounded := q.b.model.shape(q.b.model.shape(q.official.Input).Members["MaxResults"].Shape).Min != nil
-	if sent && !bounded && (limit < 5 || limit > ec2PageLimit) {
+	size, paged := q.b.model.shape(q.official.Input).Members["MaxResults"]
+	if sent && q.b.model.shape(size.Shape).Min == nil && (limit < 5 || limit > ec2PageLimit) {
 		return nil, invalid("MaxResults must be from 5 to %d.", ec2PageLimit)
 	}
-	limit = cmp.Or(limit, ec2PageLimit)
+	if limit = cmp.Or(limit, ec2PageLimit); !paged {
+		limit = int64(len(rows)) // DescribeAddresses has no pages
+	}
 	// Nobody waits for the rest of a long listing once the request is given up.
 	rows = slices.DeleteFunc(rows, func(r row) bool { return q.ctx.Err() != nil || !q.ec2Selects(r) })
 	if err := q.ctx.Err(); err != nil {
