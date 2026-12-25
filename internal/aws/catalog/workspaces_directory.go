@@ -106,10 +106,7 @@ func (q *request) wspRegisterDirectory() (map[string]any, error) {
 	if tenancy == "" {
 		tenancy = "SHARED"
 	}
-	id, err := newID("alnum:10:wsd-", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("alnum:10:wsd-", "")
 	if err := q.authorize(q.wspARN("directory", id)); err != nil {
 		return nil, err
 	}
@@ -131,7 +128,7 @@ func (q *request) wspRegisterDirectory() (map[string]any, error) {
 			doc[member] = value
 		}
 	}
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		if err := q.wspPurge(tx); err != nil {
 			return err
 		}

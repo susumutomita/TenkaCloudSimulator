@@ -216,10 +216,7 @@ func (q *request) kendraSearch() (map[string]any, error) {
 	if err := q.authorizeAction("kendra:"+q.op.Name, arn); err != nil {
 		return nil, err
 	}
-	queryID, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	queryID := newID("uuid", "")
 	terms := kendraTerms(text)
 	if len(terms) > kendraMaxTerms {
 		terms = terms[:kendraMaxTerms]

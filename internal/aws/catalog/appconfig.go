@@ -901,6 +901,10 @@ func (q *request) acStartDeployment() (map[string]any, error) {
 			return err
 		}
 		again, err := acReadVersion(tx, profile.ARN, strconv.FormatInt(version.Number, 10))
+		var gone *fault
+		if err != nil && !errors.As(err, &gone) {
+			return err
+		}
 		if err != nil || !bytes.Equal(again.Content, version.Content) {
 			return &fault{kind: "conflict", code: "ConflictException", message: "The hosted configuration version changed while it was validated."}
 		}

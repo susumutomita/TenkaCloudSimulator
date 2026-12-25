@@ -69,10 +69,7 @@ func pushApp(h *harness, name string) string {
 // pushSecret generates credential-shaped text at run time; no literal key
 // material is stored in the repository.
 func pushSecret(t *testing.T) string {
-	id, err := newID("hex:32", "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	id := newID("hex:32", "")
 	return id
 }
 

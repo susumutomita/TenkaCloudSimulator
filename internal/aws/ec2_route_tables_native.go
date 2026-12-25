@@ -216,9 +216,7 @@ func (s *StackStore) createNativeRouteTable(ctx context.Context, region string, 
 	}
 
 	var entropy [9]byte
-	if _, err := rand.Read(entropy[:]); err != nil {
-		return r, err
-	}
+	_, _ = rand.Read(entropy[:])
 	id := "rtb-" + hex.EncodeToString(entropy[:])[:17]
 	if q.authorizeCreatedID != nil {
 		if err := q.authorizeCreatedID(id); err != nil {

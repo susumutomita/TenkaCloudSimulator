@@ -524,6 +524,7 @@ func TestComprehendMedicalRegionsAreIsolatedAndUnofferedRegionsRefused(t *testin
 
 func TestComprehendMedicalConcurrentStartsNeverFail(t *testing.T) {
 	m := newMedicalTest(t)
+	m.faults = nil // Requests run at the same time.
 	var wg sync.WaitGroup
 	statuses := make(chan int, 40)
 	for i := range 40 {

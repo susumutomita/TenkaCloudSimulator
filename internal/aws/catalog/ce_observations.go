@@ -30,9 +30,7 @@ type ceSample struct {
 }
 
 func (e *Engine) initCostExplorer() error {
-	if _, err := rand.Read(e.cePageKey[:]); err != nil {
-		return err
-	}
+	_, _ = rand.Read(e.cePageKey[:])
 	_, err := e.store.db.Exec(ceObservationSchema)
 	return err
 }

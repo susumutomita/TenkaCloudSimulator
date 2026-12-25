@@ -67,9 +67,7 @@ CREATE TABLE IF NOT EXISTS azure_blob_objects(environment TEXT NOT NULL,account 
 			return nil, errors.New("local Azure account fixture limit reached")
 		}
 		key = make([]byte, 32)
-		if _, err = rand.Read(key); err != nil {
-			return nil, err
-		}
+		_, _ = rand.Read(key)
 		result, e := tx.Exec("INSERT INTO azure_blob_accounts VALUES(?,?,?,?)", cfg.Environment, cfg.Account, cfg.Owner, key)
 		if e != nil {
 			return nil, e
@@ -182,12 +180,10 @@ func decodeMetadata(raw string) (map[string]string, error) {
 	}
 	return m, nil
 }
-func newTag() (string, error) {
+func newTag() string {
 	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
-	return `"0x` + hex.EncodeToString(b[:]) + `"`, nil
+	_, _ = rand.Read(b[:])
+	return `"0x` + hex.EncodeToString(b[:]) + `"`
 }
 func (s *Service) parent(tx *sql.Tx, name string) (entity, error) {
 	var e entity
@@ -237,10 +233,7 @@ func (s *Service) container(ctx context.Context, op Operation, name string, meta
 		if e = s.budget(tx, 0, int64(len(name)+len(raw)), 0); e != nil {
 			return out, e
 		}
-		tag, e := newTag()
-		if e != nil {
-			return out, e
-		}
+		tag := newTag()
 		out = entity{Name: name, ETag: tag, Modified: time.Now().UTC().Format(http.TimeFormat), Metadata: meta}
 		result, e := tx.Exec("INSERT INTO azure_blob_containers VALUES(?,?,?,?,?,?)", s.config.Environment, s.config.Account, name, tag, out.Modified, raw)
 		if e != nil {
@@ -382,10 +375,7 @@ func (s *Service) object(ctx context.Context, op Operation, container, key strin
 		if e = s.budget(tx, deltaCount, int64(len(data)+len(raw)+len(key)+len(contentType)), oldBytes); e != nil {
 			return out, e
 		}
-		tag, e := newTag()
-		if e != nil {
-			return out, e
-		}
+		tag := newTag()
 		sum := md5.Sum(data)
 		out = entity{Name: key, ETag: tag, Modified: time.Now().UTC().Format(http.TimeFormat), Metadata: normalized, ContentType: contentType, MD5: base64.StdEncoding.EncodeToString(sum[:]), Length: int64(len(data))}
 		result, e := tx.Exec(`INSERT INTO azure_blob_objects VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(environment,account,container,name) DO UPDATE SET body=excluded.body,etag=excluded.etag,modified=excluded.modified,metadata=excluded.metadata,content_type=excluded.content_type,md5=excluded.md5`, s.config.Environment, s.config.Account, container, key, data, tag, out.Modified, raw, contentType, out.MD5)

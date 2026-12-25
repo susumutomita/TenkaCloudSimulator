@@ -28,9 +28,7 @@ func initializeAlarms(tx *sql.Tx) ([]byte, error) {
 	err := tx.QueryRow("SELECT secret FROM aws_cloudwatch_alarm_settings WHERE id=1").Scan(&key)
 	if errors.Is(err, sql.ErrNoRows) {
 		var raw [32]byte
-		if _, err = rand.Read(raw[:]); err != nil {
-			return nil, err
-		}
+		_, _ = rand.Read(raw[:])
 		key = hex.EncodeToString(raw[:])
 		if _, err = tx.Exec("INSERT INTO aws_cloudwatch_alarm_settings VALUES(1,?)", key); err != nil {
 			return nil, err
@@ -125,9 +123,7 @@ func (s *Store) saveAlarm(ctx context.Context, region string, c alarmConfig, now
 			return requestError{"LimitExceeded", "Local alarm limits are 100 per Region and 1000 per team.", 400}
 		}
 		var raw [16]byte
-		if _, err = rand.Read(raw[:]); err != nil {
-			return err
-		}
+		_, _ = rand.Read(raw[:])
 		a = metricAlarm{AlarmArn: alarmARN(region, c.AlarmName), StateValue: "INSUFFICIENT_DATA", StateReason: "No completed local minute has been evaluated.", StateReasonData: `{"version":"1.0","reason":"created"}`, StateUpdatedTimestamp: now.Format(time.RFC3339Nano), StateTransitionedTimestamp: now.Format(time.RFC3339Nano), Generation: hex.EncodeToString(raw[:])}
 	}
 	a.alarmConfig = c

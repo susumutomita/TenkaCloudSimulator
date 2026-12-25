@@ -184,9 +184,7 @@ func (q *request) dpBegin() (*sql.Tx, error) { return q.e.store.db.BeginTx(q.ctx
 
 func (q *request) dpPipelineID() string {
 	id := make([]byte, 19)
-	if _, err := rand.Read(id); err != nil {
-		panic(err)
-	}
+	_, _ = rand.Read(id)
 	for i := range id {
 		id[i] = dpIDAlphabet[int(id[i])%len(dpIDAlphabet)]
 	}

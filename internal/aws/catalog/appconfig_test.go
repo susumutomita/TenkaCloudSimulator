@@ -526,6 +526,7 @@ func TestAppConfigHostileValidatorsAreRefusedOrBounded(t *testing.T) {
 		fmt.Fprintf(&b, `"d%d":{"allOf":[{"$ref":"#/definitions/d%d"},{"$ref":"#/definitions/d%d"}]},`, i, i+1, i+1)
 	}
 	b.WriteString(`"d23":{"type":"integer"}},"$ref":"#/definitions/d0"}`)
+	h.faults = nil // The test measures the time of its requests.
 	start := time.Now()
 	expect(t, h.rest("appconfig", "PATCH", ids.prof(), map[string]any{"Validators": []any{map[string]any{"Type": "JSON_SCHEMA", "Content": b.String()}}}), 400, "BadRequestException")
 	if time.Since(start) > 5*time.Second {
@@ -809,6 +810,7 @@ func TestAppConfigValidationWorkIsBoundedByTheStepCap(t *testing.T) {
 		numbers[i] = fmt.Sprint(i)
 	}
 	expect(t, h.acVersion(ids, "["+strings.Join(numbers, ",")+"]", nil), 201, "")
+	h.faults = nil // The test measures the time of its requests.
 	start := time.Now()
 	r := h.ac("POST", ids.prof()+"/validators?configuration_version=1", nil, nil)
 	expect(t, r, 400, "BadRequestException")

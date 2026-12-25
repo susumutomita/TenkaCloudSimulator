@@ -126,10 +126,7 @@ func (g *Gateway) ServeLambdaSource(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var revision [16]byte
-		if _, e = rand.Read(revision[:]); e != nil {
-			lambdaError(w, e)
-			return
-		}
+		_, _ = rand.Read(revision[:])
 		f.Code, f.Revision = code, hex.EncodeToString(revision[:])
 		f.Modified = time.Now().UTC().Format("2006-01-02T15:04:05.000+0000")
 		if e = g.Lambdas.save(&f, false, input["RevisionId"]); e != nil {

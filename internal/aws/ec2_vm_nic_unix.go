@@ -439,9 +439,7 @@ func (c *EC2GuestAttachmentCoordinator) launchVMAndAttach(admission, lifetime co
 	defer func() { stopOwned(); stopStartup() }()
 	fail := func(err error) (*EC2VMProbeLaunch, error) { _ = result.Close(); return result, err }
 	var incarnation [32]byte
-	if _, err := rand.Read(incarnation[:]); err != nil {
-		return fail(err)
-	}
+	_, _ = rand.Read(incarnation[:])
 	descriptor = cloneVMDescriptor(descriptor)
 	descriptor.Binding.BackendIncarnation = incarnation
 	policy, err := json.Marshal(descriptor)

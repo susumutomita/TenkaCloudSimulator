@@ -103,6 +103,7 @@ func TestAthenaEveryQueryOperationIsAuthorizedOnItsWorkGroup(t *testing.T) {
 func athenaDecisions(t *testing.T, decide func(action, resource string) string) *harness {
 	t.Helper()
 	h := newAthenaLab(t)
+	h.faults = nil // A decision may change the state.
 	engine, err := New(h.db, Config{Regions: []string{"us-east-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Now: func() time.Time { return h.now },
 		Authorize: func(_ context.Context, _, action, resource string) (string, error) {
 			return decide(action, resource), nil

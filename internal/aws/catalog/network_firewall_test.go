@@ -523,8 +523,8 @@ func TestNetworkFirewallStateSurvivesRestart(t *testing.T) {
 func TestNetworkFirewallPreviousReleasePolicyRow(t *testing.T) {
 	h := newNFHarness(t)
 	// Identifiers are generated at run time, in the form the previous release wrote.
-	id, _ := newID("uuid", "")
-	token, _ := newID("uuid", "")
+	id := newID("uuid", "")
+	token := newID("uuid", "")
 	document := `{"Arn":"arn:aws:network-firewall:us-east-1:000000000000:firewall-policy/legacy","FirewallPolicy":{"StatelessDefaultActions":["aws:forward_to_sfe"],"StatelessFragmentDefaultActions":["aws:drop"]},` +
 		`"FirewallPolicyArn":"arn:aws:network-firewall:us-east-1:000000000000:firewall-policy/legacy","FirewallPolicyId":"` + id + `","FirewallPolicyName":"legacy",` +
 		`"FirewallPolicyStatus":"ACTIVE","LastModifiedTime":"2026-11-01T00:00:00Z","Name":"legacy","NumberOfAssociations":0,"UpdateToken":"` + token + `"}`

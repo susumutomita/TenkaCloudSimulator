@@ -7,11 +7,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
+	"reflect"
+	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,6 +29,8 @@ type policy struct {
 	deny  map[string]bool
 	calls []string
 	err   error
+	// faults, when set, also makes decisions fail.
+	faults *faultCounter
 }
 
 func (p *policy) authorize(_ context.Context, principal, action, resource string) (string, error) {
@@ -32,6 +39,12 @@ func (p *policy) authorize(_ context.Context, principal, action, resource string
 	p.calls = append(p.calls, principal+" "+action+" "+resource)
 	if p.err != nil {
 		return "", p.err
+	}
+	if p.faults != nil && p.faults.first("storage") {
+		return "", errInjectedStorage
+	}
+	if p.faults != nil && p.faults.first("denial") {
+		return "explicit-deny", nil
 	}
 	if p.deny[action] || p.deny[action+" "+resource] {
 		return "explicit-deny", nil
@@ -47,20 +60,46 @@ type harness struct {
 	now    time.Time
 	// ctx, when set, replaces the context of the next requests.
 	ctx context.Context
+	// faults is the database of the engine. busy holds the requests off that
+	// arrive during a sweep.
+	faults *faultDB
+	busy   *sync.RWMutex
+}
+
+// ofTest finds a function in the engine that a test function has put there. It
+// may count its calls, wait or change the state.
+func ofTest(value reflect.Value, depth int) bool {
+	switch value.Kind() {
+	case reflect.Func:
+		return !value.IsNil() && strings.Contains(runtime.FuncForPC(value.Pointer()).Name(), ".Test")
+	case reflect.Pointer:
+		return depth > 0 && !value.IsNil() && ofTest(value.Elem(), depth)
+	case reflect.Struct:
+		for i := range value.NumField() {
+			if depth > 0 && ofTest(value.Field(i), depth-1) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func newHarness(t *testing.T, services ...*Service) *harness {
 	t.Helper()
-	store, err := core.New(filepath.Join(t.TempDir(), "state.db"))
+	path := filepath.Join(t.TempDir(), "state.db")
+	store, err := core.New(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = store.Close() })
-	h := &harness{t: t, db: store.Database(), policy: &policy{deny: map[string]bool{}}, now: time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)}
+	if err = store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	faults := openFaultDB(t, path)
+	h := &harness{t: t, db: faults.DB, faults: faults, busy: new(sync.RWMutex), policy: &policy{deny: map[string]bool{}, faults: faults.faults}, now: time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)}
 	if len(services) == 0 {
 		services = Services()
 	}
-	engine, err := New(store.Database(), Config{Regions: []string{"us-east-1", "ap-northeast-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Authorize: h.policy.authorize, Now: func() time.Time { return h.now }, ValidatePCS: pcsAcceptReferences}, services)
+	engine, err := New(faults.DB, Config{Regions: []string{"us-east-1", "ap-northeast-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Authorize: h.policy.authorize, Now: func() time.Time { return h.now }, ValidatePCS: pcsAcceptReferences}, services)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,6 +129,11 @@ func (h *harness) do(req *http.Request) reply {
 	if h.ctx != nil {
 		req = req.WithContext(h.ctx)
 	}
+	if h.faults != nil {
+		h.sweepRequest(req)
+		h.busy.RLock()
+		defer h.busy.RUnlock()
+	}
 	recorder := httptest.NewRecorder()
 	h.engine.ServeHTTP(recorder, req)
 	out := reply{status: recorder.Code, header: recorder.Header(), raw: recorder.Body.String()}
@@ -97,6 +141,99 @@ func (h *harness) do(req *http.Request) reply {
 	decoder.UseNumber()
 	_ = decoder.Decode(&out.body)
 	return out
+}
+
+// quiet reports whether requests can be sent in between, and takes busy.
+func (h *harness) quiet() bool {
+	return h.engine.store.db == h.faults.DB && !ofTest(reflect.ValueOf(h.engine), 1) && !ofTest(reflect.ValueOf(h.engine.cfg), 2) && h.busy.TryLock()
+}
+
+// keepCalls returns what restores the list of authorizations.
+func (h *harness) keepCalls() func() {
+	h.policy.mu.Lock()
+	defer h.policy.mu.Unlock()
+	calls := h.policy.calls
+	return func() {
+		h.policy.mu.Lock()
+		defer h.policy.mu.Unlock()
+		h.policy.calls = calls
+	}
+}
+
+// swept is the number of requests of each operation, one after the other, that
+// didn't find a new place for a fault.
+var swept sync.Map // operation -> *atomic.Int64
+
+// sweepFaults sends a request once for every place where its storage work or
+// its authorization can fail and hasn't failed before, and undoes every
+// attempt, so the test sends its request to the state that it made. A fault
+// must come back as an internal failure, unless it doesn't change the status.
+func (h *harness) sweepFaults(name string, send func(http.ResponseWriter)) {
+	h.t.Helper()
+	if !h.quiet() {
+		return
+	}
+	defer h.busy.Unlock()
+	entry, _ := swept.LoadOrStore(name, new(atomic.Int64))
+	idle := entry.(*atomic.Int64)
+	if idle.Load() >= 4 {
+		return
+	}
+	restore := h.keepCalls()
+	misreport := map[int]string{}
+	for {
+		if h.faults.hold(true) != nil {
+			return // the test has closed the database
+		}
+		recorder := httptest.NewRecorder()
+		fault := h.faults.fresh(func() { send(recorder) })
+		if err := h.faults.hold(false); err != nil {
+			h.t.Fatalf("%s after a %s fault: %v", name, fault, err)
+		}
+		restore()
+		switch {
+		case fault == "":
+			idle.Add(1)
+			for code, answer := range misreport {
+				if code != recorder.Code {
+					h.t.Errorf("%s answers a fault with %d %.300s", name, code, answer)
+				}
+			}
+			return
+		case fault == "storage" && recorder.Code < 500 && !strings.Contains(recorder.Body.String(), "Internal"):
+			misreport[recorder.Code] = recorder.Body.String()
+		}
+		idle.Store(0)
+	}
+}
+
+// sweepRequest sweeps an HTTP request and leaves its body to be read again.
+func (h *harness) sweepRequest(req *http.Request) {
+	h.t.Helper()
+	if h.ctx != nil || req.Context().Done() != nil {
+		return
+	}
+	body, err := io.ReadAll(req.Body)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	again := func() *http.Request {
+		r := req.Clone(req.Context())
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		return r
+	}
+	name := req.Method + " " + req.Host + req.URL.Path + " " + req.Header.Get("X-Amz-Target")
+	if b := h.engine.queryBinding(again()); b != nil {
+		form, _ := url.ParseQuery(string(body))
+		name = b.spec.Model + " " + form.Get("Action")
+	} else if b, op, _, failure := h.engine.resolve(again()); failure == nil {
+		name = b.spec.Model + " " + op.Name
+	}
+	h.sweepFaults(name, func(w http.ResponseWriter) { h.engine.ServeHTTP(w, again()) })
+	if b, op, region, raw := h.decoded(again(), body); op != nil {
+		h.sweepInputs(&walker{b: b, seen: map[string][]string{}}, again, op, region, raw)
+	}
+	req.Body = io.NopCloser(bytes.NewReader(body))
 }
 
 func sign(req *http.Request, service, region string) {

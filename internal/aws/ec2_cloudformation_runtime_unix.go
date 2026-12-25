@@ -339,9 +339,7 @@ func (r *EC2InstanceRuntime) Launch(ctx context.Context, plan *EC2InstancePlan) 
 		return nil, e
 	}
 	var supervisor [32]byte
-	if _, e = rand.Read(supervisor[:]); e != nil {
-		return nil, e
-	}
+	_, _ = rand.Read(supervisor[:])
 	coordinator, e := NewEC2GuestAttachmentCoordinator(store, hex.EncodeToString(supervisor[:]))
 	if e != nil {
 		return nil, e

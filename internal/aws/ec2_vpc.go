@@ -419,19 +419,14 @@ func nativeVPCs(ctx context.Context, tx *sql.Tx, region string) ([]EC2NetworkRes
 	return out, nil
 }
 
-func newVPCID() (string, error) {
+func newVPCID() string {
 	raw := make([]byte, 9)
-	if _, e := rand.Read(raw); e != nil {
-		return "", e
-	}
-	return "vpc-" + hex.EncodeToString(raw)[:17], nil
+	_, _ = rand.Read(raw)
+	return "vpc-" + hex.EncodeToString(raw)[:17]
 }
 
 func (s *StackStore) createNativeVPC(ctx context.Context, region, cidr string, tags map[string]string) (EC2NetworkResource, error) {
-	id, e := newVPCID()
-	if e != nil {
-		return EC2NetworkResource{}, e
-	}
+	id := newVPCID()
 	r := EC2NetworkResource{ID: id, Kind: "AWS::EC2::VPC", Region: region, StackID: ec2NativeOwner, CIDR: cidr, DNSSupport: true, Tags: tags, Revision: 1,
 		MainRouteTableID: nativeMainTableID(region, id)}
 	if r.Tags == nil {

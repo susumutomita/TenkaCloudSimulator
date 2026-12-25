@@ -178,10 +178,7 @@ func (q *request) connectStartTask() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	contactID, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	contactID := newID("uuid", "")
 	base := q.connectBaseARN()
 	// StartTaskContact is authorized on the flow and on the new contact, the
 	// resource types the service authorization reference lists for it.

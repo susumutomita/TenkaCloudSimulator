@@ -178,10 +178,7 @@ func tmCreateEntity(q *request) (map[string]any, error) {
 	}
 	id := tmString(q.input["entityId"])
 	if id == "" {
-		var err error
-		if id, err = newID("uuid", ""); err != nil {
-			return nil, err
-		}
+		id = newID("uuid", "")
 	}
 	parent := tmString(q.input["parentEntityId"])
 	if parent == "" {

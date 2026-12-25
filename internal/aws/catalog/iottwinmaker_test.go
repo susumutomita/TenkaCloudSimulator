@@ -959,6 +959,7 @@ func TestIoTTwinMakerWorkspaceQuotaIsTheDocumentedFifteen(t *testing.T) {
 
 func TestIoTTwinMakerConcurrentEntityWritesNeverFail(t *testing.T) {
 	h := newTM(t)
+	h.faults = nil // Requests run at the same time.
 	h.tmWorkspace("plant")
 	h.tmPump("plant")
 	expect(t, h.tmEntity("plant", map[string]any{"entityId": "shared", "entityName": "Shared", "components": map[string]any{"pump": map[string]any{"componentTypeId": "com.example.pump",

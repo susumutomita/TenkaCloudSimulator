@@ -170,10 +170,7 @@ func (q *request) slCreateSubscriber() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	if err := q.authorize("*"); err != nil {
 		return nil, err
 	}

@@ -812,6 +812,7 @@ func TestAppSyncRegionsAreIsolated(t *testing.T) {
 
 func TestAppSyncConcurrentWritesNeverFailInternally(t *testing.T) {
 	l := newAppSyncLab(t)
+	l.faults = nil // Requests run at the same time.
 	id := l.shop()
 	base := "/v1/apis/" + id
 	send := func(method, path string, input any) int {

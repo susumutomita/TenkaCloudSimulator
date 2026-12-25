@@ -236,12 +236,10 @@ func (q *request) chimeMeetingView(m *chimeMeeting) map[string]any {
 	return out
 }
 
-func chimeJoinToken() (string, error) {
+func chimeJoinToken() string {
 	raw := make([]byte, 48)
-	if _, err := rand.Read(raw); err != nil {
-		return "", err
-	}
-	return base64.RawURLEncoding.EncodeToString(raw), nil
+	_, _ = rand.Read(raw)
+	return base64.RawURLEncoding.EncodeToString(raw)
 }
 
 type chimeAttendee struct {
@@ -304,14 +302,8 @@ func (q *request) chimeAddAttendee(tx *sql.Tx, m *chimeMeeting, item map[string]
 	if count >= m.max {
 		return a, &fault{kind: "limit", message: "The meeting already has its maximum number of attendees."}
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return a, err
-	}
-	token, err := chimeJoinToken()
-	if err != nil {
-		return a, err
-	}
+	id := newID("uuid", "")
+	token := chimeJoinToken()
 	a = chimeAttendee{id: id, external: external, token: token}
 	var stored any
 	if hasCaps {
@@ -379,9 +371,7 @@ func (q *request) chimeCreateMeeting() (map[string]any, error) {
 			if live >= chimeConcurrentMeetings {
 				return &fault{kind: "limit", message: "The Region already has the maximum of 250 concurrent meetings."}
 			}
-			if id, err = newID("uuid", ""); err != nil {
-				return err
-			}
+			id = newID("uuid", "")
 			meeting = &chimeMeeting{id: id, external: chimeStr(q.input["ExternalMeetingId"]), media: chimeStr(q.input["MediaRegion"]), features: features, tenantList: tenants, max: chimeMaxAttendees(features)}
 			var host any
 			if h, ok := q.input["MeetingHostId"].(string); ok {

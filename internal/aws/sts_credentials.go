@@ -112,12 +112,10 @@ func SDKIdentityFromContext(ctx context.Context) (SDKIdentity, bool) {
 	return i, ok && i.Principal != ""
 }
 
-func randomCredential(bytes int) (string, error) {
+func randomCredential(bytes int) string {
 	b := make([]byte, bytes)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(b), nil
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }
 
 func (a *STSAuthority) Issue(input STSSessionRequest) (STSCredentials, error) {
@@ -134,18 +132,9 @@ func (a *STSAuthority) IssueContext(ctx context.Context, input STSSessionRequest
 	if err := input.Validate(ctx); err != nil {
 		return STSCredentials{}, err
 	}
-	key, err := randomCredential(16)
-	if err != nil {
-		return STSCredentials{}, err
-	}
-	secret, err := randomCredential(32)
-	if err != nil {
-		return STSCredentials{}, err
-	}
-	token, err := randomCredential(32)
-	if err != nil {
-		return STSCredentials{}, err
-	}
+	key := randomCredential(16)
+	secret := randomCredential(32)
+	token := randomCredential(32)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := a.now()

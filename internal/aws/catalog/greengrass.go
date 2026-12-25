@@ -284,13 +284,11 @@ func (q *request) ggRemember(tx *sql.Tx, out map[string]any) error {
 	return err
 }
 
-func ggNewID() (string, error) {
+func ggNewID() string {
 	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
+	_, _ = rand.Read(b)
 	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
 // ggPageSize reads maxResults; the model bounds it to 1-100.

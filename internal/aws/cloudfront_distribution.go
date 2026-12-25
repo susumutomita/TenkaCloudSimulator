@@ -275,8 +275,5 @@ func cfDistributionMatch(revision, match string) error {
 	return nil
 }
 
-func cfNewDistributionID(prefix string) (string, error) {
-	value, err := randomCredential(12)
-	return prefix + value, err
-}
-func cfNow() string { return time.Now().UTC().Format(time.RFC3339Nano) }
+func cfNewDistributionID(prefix string) string { return prefix + randomCredential(12) }
+func cfNow() string                            { return time.Now().UTC().Format(time.RFC3339Nano) }
