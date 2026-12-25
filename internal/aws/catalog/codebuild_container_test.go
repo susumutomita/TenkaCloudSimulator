@@ -947,27 +947,21 @@ func TestContainerBuildWaitsTooLong(t *testing.T) {
 }
 
 // The answer of StartBuild describes the build as it was admitted, also when its
-// turn comes before the answer is written.
-func TestContainerBuildStartsBeforeItsAnswer(t *testing.T) {
+// turn comes before the answer is written. So the build has phases of its own.
+func TestContainerBuildKeepsItsPhasesToItself(t *testing.T) {
 	q := newQueueTest(t)
-	first := q.fill()
-	host := q.containers.host
-	q.containers.host = func(order BuildOrder) BuildHost {
-		close(q.gate(first[0]))
-		for waiting := 1; waiting != 0; time.Sleep(time.Millisecond) {
-			q.containers.mu.Lock()
-			waiting = len(q.containers.queue)
-			q.containers.mu.Unlock()
-		}
-		return host(order)
+	const id = "wait:11111111-2222-4333-8444-555555555555"
+	if _, err := q.containers.reserve(context.Background(), id); err != nil {
+		t.Fatal(err)
 	}
-	r := q.starts("wait", "")
-	expect(t, r, 200, "")
-	build := r.body["build"].(map[string]any)
-	if got := statuses(build); got != cbWaiting {
-		t.Error(got)
+	now := q.now.UnixMilli()
+	build := &cbBuild{id: id, project: "wait", start: now, end: now + 60000, timeout: 5, snapshot: map[string]any{},
+		run: &cbRun{Phases: []cbRunPhase{{Kind: "SUBMITTED", Status: "SUCCEEDED"}, {Kind: "QUEUED", Status: "IN_PROGRESS", Start: now}}}}
+	(&request{e: q.engine, region: "us-east-1"}).cbLaunch(build, &cbContainerJob{})
+	q.containers.Close() // The build is over then.
+	if got := build.run.Phases; len(got) != 2 || got[1].Status != "IN_PROGRESS" {
+		t.Errorf("the build changed the answer: %+v", got)
 	}
-	q.becomes(str(build["id"]), cbWorks)
 }
 
 // Builds that start each other without an end wait at last.

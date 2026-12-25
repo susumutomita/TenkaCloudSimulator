@@ -26,7 +26,7 @@ type tideStore struct {
 }
 
 // manifestSubject is the part of a manifest whose digest a registry need not know.
-var manifestSubject = regexp.MustCompile(`"subject":\{[^}]*\}`)
+var manifestSubject = regexp.MustCompile(`"subject": ?\{[^}]*\}`)
 
 func (s *tideStore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
@@ -217,17 +217,24 @@ func TestALayerAboveTheLimitOfTheEmulator(t *testing.T) {
 
 // Docker sends the manifest of an image and the attestation about it at the same
 // time. The attestation names the image, which has another digest in the
-// emulator, so what the emulator gets of it depends on who is first.
+// emulator. Two repositories get both in different orders.
 func TestManifestsThatNameEachOther(t *testing.T) {
-	store := &tideStore{blobs: map[string][]byte{}, manifests: map[string][]byte{}}
-	emulator := tideEmulator(t, tideRegistry+":45489/tides", store.ServeHTTP)
-	layers, digest, mark := &largeLayers{}, digestOf([]byte("tide")), markOf(digestOf([]byte("tide")), 4)
+	stores := map[string]*tideStore{"tides": nil, "waves": nil}
+	for name := range stores {
+		stores[name] = &tideStore{blobs: map[string][]byte{}, manifests: map[string][]byte{}}
+	}
+	emulator := tideEmulator(t, tideRegistry+":45489/tides", func(w http.ResponseWriter, r *http.Request) {
+		repository := strings.Split(r.URL.Path, "/")[2]
+		r.URL.Path = strings.Replace(r.URL.Path, repository, "tides", 1)
+		stores[repository].ServeHTTP(w, r)
+	})
+	layers, digest := &largeLayers{}, digestOf([]byte("tide"))
+	mark := markOf(digest, 4)
 	layers.files = map[string]largeLayer{digest: {size: 4, stored: 1}}
 	layers.name(digest, digestOf(mark))
-	store.blobs[digestOf(mark)] = mark
 	transport := layers.translate(emulator.transport)
-	send := func(method, reference string, body []byte) (int, string) {
-		r, err := http.NewRequest(method, "https://"+emulator.host+"/v2/tides/manifests/"+reference, bytes.NewReader(body))
+	send := func(method, repository, reference string, body []byte) (int, string) {
+		r, err := http.NewRequest(method, "https://"+emulator.host+"/v2/"+repository+"/manifests/"+reference, bytes.NewReader(body))
 		if err != nil {
 			t.Error(err)
 			return 0, ""
@@ -242,45 +249,60 @@ func TestManifestsThatNameEachOther(t *testing.T) {
 		content, _ := io.ReadAll(response.Body)
 		return response.StatusCode, string(content)
 	}
-	pair := func(n int) (image, attestation []byte) {
-		image = fmt.Appendf(nil, `{"schemaVersion":2,"layers":[{"digest":%q}],"annotations":{"tide":"%d"}}`, digest, n)
-		return image, fmt.Appendf(nil, `{"schemaVersion":2,"layers":[],"subject":{"digest":%q}}`, digestOf(image))
+	push := func(repository string, manifest []byte) {
+		if status, _ := send("PUT", repository, digestOf(manifest), manifest); status != http.StatusCreated {
+			t.Errorf("HTTP %d for %s", status, manifest)
+		}
 	}
 	for n := range 400 {
-		image, attestation := pair(n)
+		image := fmt.Appendf(nil, `{"schemaVersion":2,"layers":[{"digest":%q}],"annotations":{"tide":"%d"}}`, digest, n)
+		attestation := fmt.Appendf(nil, `{"schemaVersion":2, "subject": {"digest":%q}, "layers":[]}`, digestOf(image))
+		index := fmt.Appendf(nil, `{"manifests":[{"digest":%q},{"digest":%q}],"schemaVersion":2}`, digestOf(image), digestOf(attestation))
+		for _, store := range stores {
+			store.blobs[digestOf(mark)] = mark
+		}
+		if n == 0 {
+			push("tides", attestation)
+			push("tides", image)
+			push("waves", image)
+			push("waves", attestation)
+		}
 		var clients sync.WaitGroup
 		for _, manifest := range [][]byte{image, attestation} {
-			clients.Go(func() {
-				if status, _ := send("PUT", digestOf(manifest), manifest); status != http.StatusCreated {
-					t.Errorf("pair %d: HTTP %d for %s", n, status, manifest)
-				}
-			})
+			for repository := range stores {
+				clients.Go(func() { push(repository, manifest) })
+			}
 		}
 		clients.Wait()
-		// Both keep their digests for clients, also when they are read again.
+		for repository, store := range stores {
+			push(repository, index)
+			if status, _ := send("PUT", repository, digestOf(image), attestation); status != http.StatusBadRequest {
+				t.Errorf("a manifest under the digest of another one: HTTP %d", status)
+			}
+			if !bytes.Equal(store.manifests[digestOf(attestation)], attestation) {
+				t.Errorf("the emulator has another attestation: %s", store.manifests[digestOf(attestation)])
+			}
+		}
+		// All keep their digests for clients, also when they are read again.
 		for range 2 {
-			for _, manifest := range [][]byte{image, attestation} {
-				if status, content := send("GET", digestOf(manifest), nil); status != http.StatusOK || content != string(manifest) {
-					t.Fatalf("pair %d: HTTP %d, %s for %s", n, status, content, manifest)
+			for repository := range stores {
+				for _, manifest := range [][]byte{index, image, attestation} {
+					if status, content := send("GET", repository, digestOf(manifest), nil); status != http.StatusOK || content != string(manifest) {
+						t.Fatalf("pair %d in %s: HTTP %d, %s for %s", n, repository, status, content, manifest)
+					}
 				}
 			}
 		}
 	}
-	// The attestation comes first.
-	image, attestation := pair(-1)
-	for range 2 {
-		for _, manifest := range [][]byte{attestation, image} {
-			if status, _ := send("PUT", digestOf(manifest), manifest); status != http.StatusCreated {
-				t.Errorf("HTTP %d for %s", status, manifest)
-			}
-			for range 2 {
-				if status, content := send("GET", digestOf(manifest), nil); status != http.StatusOK || content != string(manifest) {
-					t.Errorf("HTTP %d, %s for %s", status, content, manifest)
-				}
-			}
-		}
-		if status, _ := send("PUT", digestOf(image), attestation); status != http.StatusBadRequest {
-			t.Errorf("a manifest under the digest of another one: HTTP %d", status)
+	for text, want := range map[string]string{
+		`{"subject":{"a":"` + digest + `"},"b":"` + digest + `","subject":"` + digest + `"}`: `{"subject":{"a":"` + digest + `"},"b":"` + digestOf(mark) + `","subject":"` + digest + `"}`,
+		`{"b":{"subject":"` + digest + `"}}`:                                                 `{"b":{"subject":"` + digestOf(mark) + `"}}`,
+		`{"subject":"` + digest:                                                              `{"subject":"` + digestOf(mark),
+		`["` + digest + `"]`:                                                                 `["` + digestOf(mark) + `"]`,
+		``:                                                                                   ``,
+	} {
+		if got := layers.stored([]byte(text)); got != want {
+			t.Errorf("%s became %s", text, got)
 		}
 	}
 }

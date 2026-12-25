@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -176,22 +177,21 @@ func (t registryTransport) RoundTrip(request *http.Request) (*http.Response, err
 	}
 	out := request.Clone(request.Context())
 	manifest := strings.Contains(out.URL.Path, "/manifests/")
-	if manifest && request.Method == http.MethodPut {
+	if manifest && request.Method == http.MethodPut && request.Body != nil {
 		content, err := io.ReadAll(io.LimitReader(request.Body, imageManifestLimit+1))
 		_ = request.Body.Close()
 		if err != nil || len(content) > imageManifestLimit {
 			return nil, errors.New("the manifest cannot be read")
 		}
-		// Docker sends manifests that name each other at the same time, so a new
-		// name can come at any moment. One text decides about the content and
-		// about the digest in the path.
-		stored := t.layers.named(string(content), true)
+		// One text decides about the content and about the digest in the path,
+		// because other uploads can add a name at any moment.
+		stored := t.layers.stored(content)
 		t.layers.same(string(content), stored)
 		out.Body, out.ContentLength = io.NopCloser(strings.NewReader(stored)), int64(len(stored))
 		out.URL.Path = strings.Replace(out.URL.Path, digestOf(content), digestOf([]byte(stored)), 1)
-	} else {
-		// The digest in the path of a layer, a manifest or its referrers, and the
-		// one at the end of an upload or in a request to share a layer.
+	} else if !strings.Contains(out.URL.Path, "/referrers/") { // They name their subject as clients do.
+		// The digest in the path of a layer or a manifest, and the one at the end of
+		// an upload or in a request to share a layer.
 		out.URL.Path = t.layers.named(out.URL.Path, true)
 	}
 	out.URL.RawPath = ""
@@ -244,6 +244,30 @@ func (t registryTransport) RoundTrip(request *http.Request) (*http.Response, err
 		}
 	}
 	return response, nil
+}
+
+// stored is the text of a manifest in the emulator. It keeps the digest of the
+// subject. Docker sends an image and the attestation about it at the same time,
+// and a registry takes a manifest whose subject it does not have. So the
+// attestation has the same text and digest in every repository, whoever is first.
+func (l *largeLayers) stored(manifest []byte) string {
+	text, done := strings.Builder{}, 0
+	decoder := json.NewDecoder(bytes.NewReader(manifest))
+	if start, err := decoder.Token(); err == nil && start == json.Delim('{') {
+		for decoder.More() {
+			name, err := decoder.Token()
+			var value json.RawMessage
+			if err != nil || decoder.Decode(&value) != nil {
+				break // The emulator refuses it.
+			}
+			if end := int(decoder.InputOffset()); name == "subject" {
+				text.WriteString(l.named(string(manifest[done:end-len(value)]), true))
+				text.Write(value)
+				done = end
+			}
+		}
+	}
+	return text.String() + l.named(string(manifest[done:]), true)
 }
 
 // means reports whether a digest is that of a manifest, for clients or in the
