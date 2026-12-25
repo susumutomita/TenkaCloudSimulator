@@ -246,6 +246,10 @@ func mlExtract(file []byte, pid int) (es mlElementary, err error) {
 	return es, nil
 }
 
+func mlTooLong() error {
+	return &mlProblem{mlNoAudio, fmt.Sprintf("the selected audio has more than %d frames in one file, the most that the simulator reads", mlMaxFrames)}
+}
+
 // units reads at most room access units. They keep nothing else of the file.
 func (es mlElementary) units(codec string, room int) (list []mlUnit, err error) {
 	marks, begin := es.marks, 0
@@ -262,7 +266,7 @@ func (es mlElementary) units(codec string, room int) (list []mlUnit, err error) 
 		switch {
 		case main:
 			if len(list) == room {
-				return nil, &mlProblem{mlNoAudio, fmt.Sprintf("the selected audio has more than %d frames in one file, the most that the simulator reads", mlMaxFrames)}
+				return nil, mlTooLong()
 			}
 			unit := mlUnit{samples: samples, rate: rate, pts: -1}
 			for ; len(marks) > 0 && marks[0].offset <= at; marks = marks[1:] {

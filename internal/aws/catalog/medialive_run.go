@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -33,14 +34,15 @@ const (
 	mlLate       = 30 * mlSecond   // a longer pause of the simulator is a failure of the channel
 	mlRetry      = 10 * mlSecond   // between attempts to read an input
 	mlMaxRounds  = 100             // inputs that may begin in one pass
-	mlShortest   = mlSecond        // of a file, so that a loop does not read all the time
+	mlShortest   = mlSecond        // of an input, so that a chain of them does not read all the time
 	mlMaxPart    = mjMaxFile - 128 // of the frames in a segment, which with its tag must be an object that Amazon S3 takes
 
 	// "You can query for alerts from when the alert is first set until the
 	// alert has been in a CLEARED state for approximately 5 minutes."
 	mlAlertKept = 5 * time.Minute
 
-	// mlMaxName bounds the action name that a running channel shows.
+	// mlMaxName bounds the names of actions and input attachments, which a
+	// running channel reads every second.
 	mlMaxName = 255
 )
 
@@ -172,8 +174,12 @@ func (w *mlWorker) read(ctx context.Context, plan *mlPlan, leg *mlLeg, pipeline 
 		err = leg.load(file, false)
 		leg.complete = err == nil
 	}
-	if leg.complete && leg.length < mlShortest {
-		err = &mlProblem{mlNoAudio, "the selected audio has less than one second of frames that can be read"}
+	if least := plan.shortest(leg.input); err == nil && !leg.loaded && leg.length < least && (leg.complete || leg.hls.over) {
+		if !leg.complete {
+			return nil // the rest of the playlist is read first
+		}
+		err = &mlProblem{mlNoAudio, fmt.Sprintf("the selected audio has %.2f seconds of frames that can be read, and the simulator needs at least %.2f: a second, and for an input that is repeated a quarter of a second for each output of each pipeline",
+			float64(leg.length)/mlSecond, float64(least)/mlSecond)}
 	}
 	var problem *mlProblem
 	if errors.As(err, &problem) {
@@ -289,16 +295,24 @@ func (w *mlWorker) step(ctx context.Context, seq int64, arn string, now int64) (
 	live, state, before := w.live[seq], r.Document["State"], mlShown(r)
 	switch {
 	case state == "STOPPING":
+		if err := mlClear(tx, seq, now); err != nil {
+			return false, err
+		}
 		if live != nil {
 			s := &mlStep{ctx: ctx, tx: tx, io: w.e.cfg.MediaLive, plan: live.plan, now: now}
 			for _, p := range live.pipes {
 				if err := p.stop(s); err != nil {
 					return false, err
 				}
+				// Nothing writes the last files again, so this alert stays.
+				if refusal := p.refusal(); refusal != "" {
+					if err := mlAlert(tx, seq, p.number, mlNoWrite, refusal, now); err != nil {
+						return false, err
+					}
+				}
 			}
 		}
 		state, live = "IDLE", nil
-		err = mlClear(tx, seq, now)
 	case live == nil || now-live.clock > mlLate || live.clock-now > mlLate:
 		if state == "RUNNING" {
 			state = "RECOVERING"
@@ -602,7 +616,7 @@ func newMLChannel(plan *mlPlan, base mlSwitch, now int64) *mlChannel {
 // input finds an attachment, or gives the first one: a channel without a due
 // switch "starts ingesting the first input attachment listed in the channel".
 func (p *mlPlan) input(name string) *mlInput {
-	return &p.inputs[max(0, slices.IndexFunc(p.inputs, func(in mlInput) bool { return in.name == name }))]
+	return &p.inputs[max(0, slices.IndexFunc(p.inputs, func(in mlInput) bool { return name != "" && in.name == name }))]
 }
 
 // load appends the audio that the selectors choose out of a file, of every
@@ -613,14 +627,17 @@ func (l *mlLeg) load(file []byte, broken bool) error {
 	if err != nil {
 		return err
 	}
-	// Selections of the same stream share its access units.
+	// Selections of the same stream share its access units, but not their times.
 	chosen, read, room, first := make([]mlStream, len(l.input.tracks)), map[mlStream][]mlUnit{}, mlMaxFrames, int64(-1)
 	for i, selection := range l.input.tracks {
 		if chosen[i], err = selection.find(streams); err != nil {
 			return err
 		}
 		stream := chosen[i].content()
-		if _, done := read[stream]; done {
+		if units, shared := read[stream]; shared {
+			if room -= len(units); room < 0 {
+				return mlTooLong()
+			}
 			continue
 		}
 		content, err := mlExtract(file, stream.pid)
@@ -780,7 +797,7 @@ func (p *mlPipe) pause(s *mlStep) error {
 
 func (p *mlPipe) stop(s *mlStep) error {
 	for _, w := range p.writers() {
-		w.retry = 0
+		*w = mlWriter{}
 	}
 	if err := p.pause(s); err != nil {
 		return err
@@ -831,13 +848,19 @@ func (p *mlPipe) writers() (all []*mlWriter) {
 	return all
 }
 
+// refusal is why a file could not be written, or "".
+func (p *mlPipe) refusal() (why string) {
+	for _, w := range p.writers() {
+		why = cmp.Or(w.refusal, why)
+	}
+	return why
+}
+
 // alert stores the alerts that begin and end.
 func (p *mlPipe) alert(tx *sql.Tx, seq, now int64) error {
 	want := map[string]string{}
-	for _, w := range p.writers() {
-		if w.refusal != "" {
-			want[mlNoWrite] = w.refusal
-		}
+	if refusal := p.refusal(); refusal != "" {
+		want[mlNoWrite] = refusal
 	}
 	for _, o := range p.outs {
 		if o.deleting != "" {

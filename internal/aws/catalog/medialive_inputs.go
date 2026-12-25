@@ -286,17 +286,6 @@ func (q *request) mediaLivePassRole() error {
 	return q.authorizeAction("iam:PassRole", role)
 }
 
-// mediaLiveKeepNoRole is the Merged of UpdateChannel: "If you do not specify
-// this on an update call but the role was previously set that role will be
-// removed." So nobody runs a channel that they changed with a role that they
-// may not pass.
-func mediaLiveKeepNoRole(channel, supplied map[string]any) error {
-	if _, given := supplied["RoleArn"]; !given {
-		delete(channel, "RoleArn")
-	}
-	return nil
-}
-
 // mediaLiveResponses adds the statuses the MediaLive operations answer beside
 // the served reference's common ones, so the reference matches the wire.
 func mediaLiveResponses(name string, responses map[string]any) {

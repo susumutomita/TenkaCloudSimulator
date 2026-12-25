@@ -129,6 +129,18 @@ func livePassThrough(group map[string]any) map[string]any {
 				"audioOnlyHlsSettings": map[string]any{"audioTrackType": mlVariant}}}}}}}}}
 }
 
+// liveOutputs has an output for each NameModifier, with a SegmentModifier after a plus sign.
+func liveOutputs(group map[string]any, modifiers ...string) map[string]any {
+	encoder, list := livePassThrough(group), []any{}
+	for _, modifier := range modifiers {
+		name, segment, _ := strings.Cut(modifier, "+")
+		list = append(list, map[string]any{"audioDescriptionNames": []any{"a"}, "outputSettings": map[string]any{"hlsOutputSettings": map[string]any{"nameModifier": name, "segmentModifier": segment,
+			"hlsSettings": map[string]any{"audioOnlyHlsSettings": map[string]any{"audioTrackType": mlVariant}}}}})
+	}
+	encoder["outputGroups"].([]any)[0].(map[string]any)["outputs"] = list
+	return encoder
+}
+
 func (l *liveLab) channel(encoder map[string]any, attachments ...any) string {
 	got := l.live("POST", "/prod/channels", map[string]any{"name": "c", "channelClass": "SINGLE_PIPELINE", "roleArn": "arn:aws:iam::000000000000:role/live", "encoderSettings": encoder,
 		"destinations": []any{map[string]any{"id": "d", "settings": []any{map[string]any{"url": "s3ssl://out/x/i"}}}}, "inputAttachments": append([]any{}, attachments...)})
@@ -172,6 +184,9 @@ func TestMediaLiveChannelPassesAudioThrough(t *testing.T) {
 	}
 	if got := mlURI(mjObject{"b", "x/a:b c.m3u8"}); got != "./a:b%20c.m3u8" {
 		t.Fatal(got)
+	}
+	if plan := (mlPlan{inputs: []mlInput{{name: "show"}, {}}}); plan.input("") != &plan.inputs[0] {
+		t.Fatal("a channel without a switch starts with its first input, not with one without a name")
 	}
 	lab := newLiveLab(t)
 	aac, dolby := testAC3("aac", 250), testAC3("show", 250) // 8 seconds
@@ -274,6 +289,13 @@ func TestMediaLiveLivePlaylistRecoversAndForgets(t *testing.T) {
 	if lab.pass(1); lab.state(channel) != "RUNNING" {
 		t.Fatal(lab.state(channel), lab.alerts(channel))
 	}
+	// The last files are not written again, so their alert stays.
+	lab.pass(3)
+	lab.denied = "s3:PutObject"
+	expect(t, lab.live("POST", channel+"/stop", nil), 200, "")
+	if lab.pass(1); lab.state(channel) != "IDLE" || !slices.Equal(lab.alerts(channel), []string{mlNoWrite + " SET"}) {
+		t.Fatal(lab.state(channel), lab.alerts(channel))
+	}
 }
 
 // Files of the largest size that would cost a careless reader much more.
@@ -295,15 +317,26 @@ func TestMediaLiveBoundsWhatASourceCosts(t *testing.T) {
 
 	lab := newLiveLab(t)
 	const most = mjMaxFile/188*184 - 1<<10
+	// Two selections of one stream have their own times for its frames.
+	twice := liveOutputs(nil, "-a", "-b")
+	twice["audioDescriptions"] = append(twice["audioDescriptions"].([]any), map[string]any{"name": "b", "audioSelectorName": "t", "codecSettings": map[string]any{"passThroughSettings": map[string]any{}}})
+	twice["outputGroups"].([]any)[0].(map[string]any)["outputs"].([]any)[1].(map[string]any)["audioDescriptionNames"] = []any{"b"}
+	selectors := map[string]any{"audioSelectors": []any{
+		map[string]any{"name": "s", "selectorSettings": map[string]any{"audioPidSelection": map[string]any{"pid": 257}}},
+		map[string]any{"name": "t", "selectorSettings": map[string]any{"audioTrackSelection": map[string]any{"tracks": []any{map[string]any{"track": 1}}}}}}}
+	pad := make([]byte, most-8*(mlMaxFrames/2+1))
 	for name, test := range map[string]struct {
-		audio   []byte
-		message string
+		audio    []byte
+		message  string
+		encoder  map[string]any
+		settings map[string]any
 	}{
-		"small frames":      {bytes.Repeat(main, most/8), "more than 65536 frames"},
-		"dependent streams": {append(slices.Clone(main), bytes.Repeat(dependent, most/8-1)...), "more than 16 bytes for each sample"},
+		"small frames":      {bytes.Repeat(main, most/8), "more than 65536 frames", livePassThrough(nil), nil},
+		"dependent streams": {append(slices.Clone(main), bytes.Repeat(dependent, most/8-1)...), "more than 16 bytes for each sample", livePassThrough(nil), nil},
+		"one stream twice":  {append(bytes.Repeat(main, mlMaxFrames/2+1), pad...), "more than 65536 frames", twice, selectors},
 	} {
 		lab.objects["in/show.ts"] = testStream(0, []byte{0x87}, [][]byte{test.audio})
-		channel := lab.channel(livePassThrough(nil), attachFile(lab.file(name, "s3ssl://in/show.ts"), "show", nil))
+		channel := lab.channel(test.encoder, attachFile(lab.file(name, "s3ssl://in/show.ts"), "show", test.settings))
 		expect(t, lab.live("POST", channel+"/start", nil), 200, "")
 		began := time.Now()
 		lab.pass(1)
@@ -320,11 +353,11 @@ func TestMediaLiveBoundsWhatASourceCosts(t *testing.T) {
 		text += fmt.Sprintf("#EXTINF:1.28,\ns%d.ts\n", n)
 	}
 	lab.objects["in/dense.m3u8"] = []byte(text + "#EXT-X-ENDLIST\n")
-	pulled := func(name string) any {
+	pulled := func(name string, settings map[string]any) any {
 		input := lab.live("POST", "/prod/inputs", map[string]any{"name": name, "type": "URL_PULL", "sources": []any{map[string]any{"url": "s3ssl://in/" + name}}})
-		return attachFile(str(member(t, input.body, "input")["id"]), "live", nil)
+		return attachFile(str(member(t, input.body, "input")["id"]), "live", settings)
 	}
-	channel := lab.channel(livePassThrough(map[string]any{"mode": "VOD", "segmentLength": 60}), pulled("dense.m3u8"))
+	channel := lab.channel(livePassThrough(map[string]any{"mode": "VOD", "segmentLength": 60}), pulled("dense.m3u8", nil))
 	expect(t, lab.live("POST", channel+"/start", nil), 200, "")
 	lab.pass(18)
 	first, second := len(lab.objects["out/x/i-a_00001.eac3"]), len(lab.objects["out/x/i-a_00002.eac3"])
@@ -336,11 +369,37 @@ func TestMediaLiveBoundsWhatASourceCosts(t *testing.T) {
 	for entries, message := range map[int]string{mpPlaylistBytes / len(entry): "more than 262144 bytes", mpPlaylistEntries + 1: "at most 200"} {
 		name := fmt.Sprintf("%d.m3u8", entries)
 		lab.objects["in/"+name] = []byte("#EXTM3U\n" + strings.Repeat(entry, entries) + "#EXT-X-STREAM-INF:BANDWIDTH=1\na.m3u8\n")
-		channel := lab.channel(livePassThrough(nil), pulled(name))
+		channel := lab.channel(livePassThrough(nil), pulled(name, nil))
 		expect(t, lab.live("POST", channel+"/start", nil), 200, "")
 		lab.pass(1)
 		if alerts := lab.live("GET", channel+"/alerts", nil).raw; !strings.Contains(alerts, message) {
 			t.Fatal(message, alerts)
+		}
+	}
+	// Every round of a loop ends a segment of each output, so 20 outputs need 5
+	// seconds, also of a playlist whose end is not read at once.
+	var modifiers []string
+	for n := range mlMaxOutputs {
+		modifiers = append(modifiers, fmt.Sprintf("-%d", n))
+	}
+	text = "#EXTM3U\n#EXT-X-TARGETDURATION:1\n"
+	for n := range 30 {
+		lab.objects[fmt.Sprintf("in/t%d.ts", n)] = testStream(n*5, []byte{0x81}, testAC3("short", 5))
+		text += fmt.Sprintf("#EXTINF:0.16,\nt%d.ts\n", n)
+	}
+	lab.objects["in/short.m3u8"], lab.objects["in/short.ts"] = []byte(text+"#EXT-X-ENDLIST\n"), testStream(0, []byte{0x81}, testAC3("short", 150))
+	for state, loop := range map[string]string{"IDLE": "LOOP", "RUNNING": "CONTINUE"} {
+		settings := map[string]any{"sourceEndBehavior": loop}
+		for _, input := range []any{pulled("short.m3u8", settings), attachFile(lab.file("short", "s3ssl://in/short.ts"), "short", settings)} {
+			channel := lab.channel(liveOutputs(map[string]any{"segmentLength": 10}, modifiers...), input)
+			expect(t, lab.live("POST", channel+"/start", nil), 200, "")
+			lab.pass(2)
+			if alerts := lab.live("GET", channel+"/alerts", nil).raw; lab.state(channel) != state || strings.Contains(alerts, "has 4.80 seconds of frames that can be read, and the simulator needs at least 5.00") != (state == "IDLE") {
+				t.Fatal(loop, lab.state(channel), alerts)
+			}
+			if state == "RUNNING" {
+				expect(t, lab.live("POST", channel+"/stop", nil), 200, "")
+			}
 		}
 	}
 }
@@ -420,16 +479,6 @@ func TestMediaLiveStartRefusals(t *testing.T) {
 	encoded := livePassThrough(nil)
 	encoded["audioDescriptions"].([]any)[0].(map[string]any)["codecSettings"] = map[string]any{"aacSettings": map[string]any{}}
 	attached := func(name, url string) any { return attachFile(lab.file(name, url), name, nil) }
-	outputs := func(group map[string]any, modifiers ...string) map[string]any {
-		encoder, list := livePassThrough(group), []any{}
-		for _, modifier := range modifiers {
-			name, segment, _ := strings.Cut(modifier, "+")
-			list = append(list, map[string]any{"audioDescriptionNames": []any{"a"}, "outputSettings": map[string]any{"hlsOutputSettings": map[string]any{"nameModifier": name, "segmentModifier": segment,
-				"hlsSettings": map[string]any{"audioOnlyHlsSettings": map[string]any{"audioTrackType": mlVariant}}}}})
-		}
-		encoder["outputGroups"].([]any)[0].(map[string]any)["outputs"] = list
-		return encoder
-	}
 	roleless := lab.channel(livePassThrough(nil), attached("show", "s3ssl://in/show.ts"))
 	expect(t, lab.live("PUT", roleless, map[string]any{"name": "without a role"}), 200, "")
 	named := lab.channel(livePassThrough(nil), attached("show", "s3ssl://in/show.ts"))
@@ -446,9 +495,10 @@ func TestMediaLiveStartRefusals(t *testing.T) {
 		"needs an input":      lab.channel(livePassThrough(nil)),
 		"RoleArn is required": roleless,
 		"at most 255 bytes":   named,
+		"InputAttachmentName": lab.channel(livePassThrough(nil), attachFile(lab.file("long", "s3ssl://in/show.ts"), strings.Repeat("n", mlMaxName+1), nil)),
 		"too large to run":    large,
-		"the same location":   lab.channel(outputs(nil, "-a+b", "-ab"), attached("show", "s3ssl://in/show.ts")),
-		"at most 240":         lab.channel(outputs(map[string]any{"segmentLength": 1}, "-a", "-b", "-c", "-d", "-e"), attached("show", "s3ssl://in/show.ts")),
+		"the same location":   lab.channel(liveOutputs(nil, "-a+b", "-ab"), attached("show", "s3ssl://in/show.ts")),
+		"at most 240":         lab.channel(liveOutputs(map[string]any{"segmentLength": 1}, "-a", "-b", "-c", "-d", "-e"), attached("show", "s3ssl://in/show.ts")),
 		"https://example.com": lab.channel(livePassThrough(nil), attached("outside", "https://example.com/a.ts")),
 	} {
 		got := lab.live("POST", channel+"/start", nil)

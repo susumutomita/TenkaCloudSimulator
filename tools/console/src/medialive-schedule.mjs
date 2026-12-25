@@ -1,9 +1,9 @@
 // AWS Elemental MediaLive channel schedules (rest-json). The panel lists the
-// Region's channels, the schedule of the selected channel (following every
-// nextToken), adds an input switch at a fixed time, deletes actions, and
-// starts and stops the channel.
+// Region's channels, and the schedule and the alerts of the selected channel
+// (following every nextToken), adds an input switch at a fixed time, deletes
+// actions, and starts and stops the channel.
 
-export const scheduleOperations = ['ListChannels', 'DescribeSchedule', 'BatchUpdateSchedule', 'DeleteSchedule', 'StartChannel', 'StopChannel'];
+export const scheduleOperations = ['ListChannels', 'DescribeSchedule', 'BatchUpdateSchedule', 'DeleteSchedule', 'StartChannel', 'StopChannel', 'ListAlerts'];
 const maxPages = 200;
 
 export function schedulePanel(service) {
@@ -72,6 +72,15 @@ export function describeSchedule(request, region, channel, signal) {
   return listAll(request, region, '/prod/channels/' + encodeURIComponent(channel) + '/schedule', 'scheduleActions', signal);
 }
 
+// The alerts say why a channel did not start.
+export function listAlerts(request, region, channel, signal) {
+  return listAll(request, region, '/prod/channels/' + encodeURIComponent(channel) + '/alerts', 'alerts', signal);
+}
+
+// What is shown of a channel: the state that holds its rows, the one that
+// holds its error, and the list operation.
+const channelLists = [['actions', 'scheduleError', describeSchedule], ['alerts', 'alertError', listAlerts]];
+
 // The documented fixed start time format, yyyy-mm-ddThh:mm:ss.nnnZ.
 export const validTime = text => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(text) && !Number.isNaN(Date.parse(text));
 export const validName = text => typeof text === 'string' && text.length > 0 && !/[\u0000-\u001f\u007f]/.test(text);
@@ -96,18 +105,18 @@ export function kindText(action) {
   return Object.keys(settings)[0] ?? '-';
 }
 
-// The panel state. The channel list, the schedule and each write keep their
-// own error. Changing the channel aborts the schedule load of the previous
-// channel and drops its answer; a write's answer is shown only while the
-// channel it was sent for is still selected.
+// The panel state. The channel list, the schedule, the alerts and each write
+// keep their own error. Changing the channel aborts what is loading for the
+// previous channel and drops its answer; a write's answer is shown only while
+// the channel it was sent for is still selected.
 export class ScheduleView {
   constructor(request, region, notify) {
     this.request = request;
     this.region = region;
     this.notify = notify ?? (() => {});
-    this.state = {channels: null, listError: null, channel: null, actions: null, scheduleError: null, busy: false, writeError: null, message: null};
+    this.state = {channels: null, listError: null, channel: null, actions: null, scheduleError: null, alerts: null, alertError: null, busy: false, writeError: null, message: null};
     this.list = null;
-    this.schedule = null;
+    this.reads = {};
     this.disposed = false;
   }
 
@@ -119,7 +128,7 @@ export class ScheduleView {
   dispose() {
     this.disposed = true;
     this.list?.abort();
-    this.schedule?.abort();
+    for (const controller of Object.values(this.reads)) controller.abort();
   }
 
   attachments() {
@@ -127,7 +136,12 @@ export class ScheduleView {
     return (channel?.inputAttachments ?? []).map(item => item.inputAttachmentName).filter(Boolean);
   }
 
-  async load() {
+  // load reads the channels, and what the selected channel shows with its state.
+  load() {
+    return Promise.all([this.loadChannels(), this.state.channel && this.show('alerts', this.state.channel)]);
+  }
+
+  async loadChannels() {
     this.list?.abort();
     const controller = new AbortController();
     this.list = controller;
@@ -142,19 +156,20 @@ export class ScheduleView {
 
   select(channel) {
     this.set({channel, writeError: null, message: null});
-    return this.loadSchedule(channel);
+    return Promise.all(channelLists.map(([rows]) => this.show(rows, channel)));
   }
 
-  async loadSchedule(channel) {
-    this.schedule?.abort();
+  async show(name, channel) {
+    const [rows, failure, list] = channelLists.find(([rows]) => rows === name);
+    this.reads[rows]?.abort();
     const controller = new AbortController();
-    this.schedule = controller;
-    this.set({actions: null, scheduleError: null});
+    this.reads[rows] = controller;
+    this.set({[rows]: null, [failure]: null});
     try {
-      const actions = await describeSchedule(this.request, this.region, channel, controller.signal);
-      if (this.schedule === controller && this.state.channel === channel) this.set({actions});
+      const items = await list(this.request, this.region, channel, controller.signal);
+      if (this.reads[rows] === controller && this.state.channel === channel) this.set({[rows]: items});
     } catch (error) {
-      if (this.schedule === controller && this.state.channel === channel) this.set({actions: [], scheduleError: error.message});
+      if (this.reads[rows] === controller && this.state.channel === channel) this.set({[rows]: [], [failure]: error.message});
     }
   }
 
@@ -166,7 +181,7 @@ export class ScheduleView {
       await liveCall(this.request, this.region, method, '/prod/channels/' + encodeURIComponent(channel) + '/schedule', body);
       if (this.disposed || this.state.channel !== channel) return;
       this.set({message});
-      await this.loadSchedule(channel);
+      await this.show('actions', channel);
     } catch (error) {
       if (this.state.channel === channel) this.set({writeError: error.message});
     } finally {

@@ -1,6 +1,6 @@
 # AWS Elemental MediaLive
 
-The simulator serves AWS Elemental MediaLive (`medialive`, rest-json, paths under `/prod/`) from the pinned botocore 1.41.6 model in each team's own process and SQLite database. It has no encoder, so **a channel runs only when nothing has to be encoded**: it passes Dolby audio through from the simulator's own Amazon S3 or AWS Elemental MediaPackage to audio-only HLS in the simulator's own Amazon S3, and carries out the input switches of its schedule in real time. A channel that would need an encoder is stored, and StartChannel says which setting it cannot serve. No other server is contacted. Issue: #222. [Pinned model](https://github.com/boto/botocore/blob/1.41.6/botocore/data/medialive/2017-10-14/service-2.json)
+The simulator serves AWS Elemental MediaLive (`medialive`, rest-json, paths under `/prod/`) from the pinned botocore 1.41.6 model in each team's own process and SQLite database. It has no encoder, so **a channel runs only when nothing has to be encoded. Video and AAC do not work**: a channel passes Dolby audio through from the simulator's own Amazon S3 or AWS Elemental MediaPackage to audio-only HLS in the simulator's own Amazon S3, and carries out the input switches of its schedule in real time. A channel that would need an encoder is stored, and StartChannel says which setting it cannot serve. No other server is contacted. Issue: #222. [Pinned model](https://github.com/boto/botocore/blob/1.41.6/botocore/data/medialive/2017-10-14/service-2.json)
 
 ## Operations
 
@@ -23,9 +23,11 @@ MediaLive decodes and encodes every video output, and `VideoCodecSettings` has n
 
 - `RoleArn`: a role that trusts `medialive.amazonaws.com` and allows `s3:GetObject` on the sources, `s3:PutObject` on the outputs, `s3:DeleteObject` for a live playlist that forgets old segments, and `mediapackage:DescribeOriginEndpoint` for an origin endpoint (AWS has no action for playback; this is the action that the simulator's endpoints check for every viewer).
 - Inputs, each in a source for every pipeline:
-  - `TS_FILE` at `s3ssl://bucket/key` (or `s3://`): an MPEG transport stream of at most 8 MiB in the Region of the channel;
+  - `TS_FILE` at `s3ssl://bucket/key` (or `s3://`): an MPEG transport stream of at most 8 MiB;
   - `URL_PULL` at `s3ssl://bucket/key.m3u8`: an HLS playlist with transport stream segments beside it;
   - `URL_PULL` at the URL of a local MediaPackage origin endpoint, on `localhost` or a loopback address.
+- The buckets of the inputs and of the outputs are in the Region of the channel.
+- An input has at least one second of audio. With `SourceEndBehavior` `LOOP` it also has a quarter of a second for each output of each pipeline (10 seconds for 20 outputs of two pipelines), because every round ends a segment of each output.
 - The first program with a video stream is read (the simulator looks at the first 32 programs), because a source with audio alone must come from MediaConnect or RTP ([audio-only inputs](https://docs.aws.amazon.com/medialive/latest/ug/audio-only-inputs.html)).
 - `AudioSelectors` by PID, by language (`STRICT`) or by one track number. An attachment without selectors gives its first audio. The chosen audio must be AC-3 or E-AC-3.
 - `HlsInputSettings`: `Bandwidth` ("the HLS stream with the m3u8 BANDWIDTH that most closely matches this value will be chosen, otherwise the highest bandwidth stream in the m3u8 will be chosen") and `BufferSegments` ("reading of the HLS input will begin this many buffer segments from the end"). Without `BufferSegments` a live playlist is read from its oldest segment, and the channel shows the alert that MediaLive documents for it.
@@ -53,7 +55,7 @@ For the base file name `index`, the name modifier `-en` and no segment modifier:
 - A follow switch starts when the input before it has ended; an HLS input ends at `EXT-X-ENDLIST`. `SourceEndBehavior` `LOOP` repeats the input instead.
 - While a channel runs, only input switches may be added, and the most recent fixed or immediate switch and its follow chain cannot be deleted ([managing input switch actions](https://docs.aws.amazon.com/medialive/latest/ug/ips-manage-schedule.html)).
 - When an input ends or cannot be read, the output pauses. A failed read is tried again after 10 seconds; a segment that cannot be read is left out.
-- StopChannel answers `STOPPING`; the last manifests are written and the channel is `IDLE`.
+- StopChannel answers `STOPPING`; the last manifests are written and the channel is `IDLE`. Its alerts are cleared, except *Failed to Write to Output* when the last files could not be written: nothing writes them again.
 - A restart or a pause of more than 30 seconds of the simulator is a failure of the channel: it is `RECOVERING`, and starts again on the switch that is due now with segment 1.
 - When the simulator was not stopped but ended (a crash, a kill) three times within 30 seconds after it began a channel, it does not begin the channel a fourth time: the channel is `IDLE` with the alert *Input Resource is Inaccessible*. StartChannel counts from the start again.
 - The two pipelines of a `STANDARD` channel run on their own; they are not locked to each other.
@@ -109,11 +111,12 @@ From the [service authorization reference](https://servicereference.us-east-1.am
 | Schedule and alert page | 100 | Simulator choice |
 | Channels that run at a time, per team | 5 (`TooManyRequestsException`) | Simulator choice |
 | Outputs, and audio descriptions, of a channel that runs | 20 | Simulator choice |
-| Segments that a channel writes in a minute (outputs × pipelines × 60 / `SegmentLength`) | 240, which 20 outputs of two pipelines reach with the default `SegmentLength` | Simulator choice |
-| Source file or segment, also of an origin endpoint | 8 MiB; 65,536 audio frames in what the outputs use (every AC-3 file of 8 MiB has fewer); 16 bytes for each sample (6.144 Mbit/s at 48 kHz) | Simulator choice |
+| Segments that a channel writes in a minute (outputs × pipelines × 60 / `SegmentLength`) | 240, which 20 outputs of two pipelines reach with the default `SegmentLength`. The rounds of a looped input add at most 240; each input switch of the schedule and each segment of 8 MiB adds one for each output that it ends early | Simulator choice |
+| Shortest looped input | outputs × pipelines ÷ 4 seconds, at least 1 | Simulator choice |
+| Source file or segment, also of an origin endpoint | 8 MiB; 65,536 audio frames in what the outputs use (every AC-3 file of 8 MiB has fewer; a stream that different selectors choose counts for each of them); 16 bytes for each sample (6.144 Mbit/s at 48 kHz) | Simulator choice |
 | Source playlist | 256 KiB, 200 variants and renditions, 2,000 segments | Simulator choice |
 | Segment that a channel writes | 8 MiB; a longer one ends early | Simulator choice |
-| Action name of a running channel | 255 bytes | Simulator choice |
+| Action name and `InputAttachmentName` of a running channel | 255 bytes | Simulator choice |
 | `SegmentLength` | 1 to 60 seconds | Simulator choice |
 | `KeepSegments` | 500 | Simulator choice |
 
@@ -125,7 +128,7 @@ Unsigned first-party requests are routed by the `X-Simulator-Service: medialive`
 
 ## Console
 
-Open **AWS service catalog** and select **AWS Elemental MediaLive**. The schedule panel lists the Region's channels (following `nextToken`), shows the selected channel's schedule, adds an input switch at a fixed time, deletes selected actions, deletes the schedule, and starts and stops the channel. Inputs and channels can be created and edited on the generic tabs below it.
+Open **AWS service catalog** and select **AWS Elemental MediaLive**. The schedule panel lists the Region's channels (following `nextToken`), shows the selected channel's schedule and alerts, which say why a channel did not start, adds an input switch at a fixed time, deletes selected actions, deletes the schedule, and starts and stops the channel. Inputs and channels can be created and edited on the generic tabs below it. An edit sends the `RoleArn` that the form shows; an empty one removes the role.
 
 ## Tests
 

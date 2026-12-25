@@ -20,7 +20,7 @@ const (
 	mlMaxKeep, mlMaxSegment       = 500, 60
 	mlSegment, mlIndex, mlKeep    = 10, 10, 21
 	mlMaxOutputs, mlTimestampTime = 20, 600
-	mlMaxRate                     = 240 // segments a minute of one channel, which 20 outputs of two pipelines write by default
+	mlMaxRate                     = 240 // segments a minute of one channel by SegmentLength, which 20 outputs of two pipelines write by default
 	mlScope                       = "passes Dolby audio through to audio-only HLS outputs in Amazon S3 and encodes nothing"
 )
 
@@ -177,6 +177,20 @@ func mlPlanChannel(channel row, input func(id string) (row, error)) (p *mlPlan, 
 	return p, nil
 }
 
+// shortest is the least audio that an input must have. Each round of a looped
+// input ends a segment of every output, so that a round that is too short would
+// write more segments than mlMaxRate.
+func (p *mlPlan) shortest(in *mlInput) int64 {
+	outputs := 0
+	for _, group := range p.groups {
+		outputs += len(group.outputs)
+	}
+	if !in.loop {
+		return mlShortest
+	}
+	return max(mlShortest, int64(outputs*p.pipelines)*60*mlSecond/mlMaxRate)
+}
+
 // planTracks finds what is read of an input: each selection once, and none
 // that only an unused audio description names.
 func (in *mlInput) planTracks(p *mlPlan) {
@@ -246,6 +260,9 @@ func (p *mlPlan) planInputs(attachments []any, stored func(id string) (row, erro
 		}
 		in := mlInput{name: dataText(attachment["InputAttachmentName"]), loop: settings["SourceEndBehavior"] == "LOOP", selectors: map[string]mlSelector{},
 			bandwidth: int64(mjInt(hls["Bandwidth"])), buffer: mjInt(hls["BufferSegments"])}
+		if len(in.name) > mlMaxName {
+			return invalid("%sInputAttachmentName has at most %d bytes in a running channel of the simulator.", at, mlMaxName)
+		}
 		for j, value := range mjList(settings["AudioSelectors"]) {
 			at := fmt.Sprintf("%sInputSettings.AudioSelectors[%d].", at, j)
 			selector, err := mlOnly("AudioSelector", at, value)
