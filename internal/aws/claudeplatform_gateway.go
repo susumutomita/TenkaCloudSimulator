@@ -73,7 +73,7 @@ var claudeOperations = []claudeOperation{
 }
 
 // claudeUnavailable are routes that the service has and the simulator does not.
-var claudeUnavailable = []string{"messages/count_tokens", "messages/batches", "skills", "agents", "sessions", "environments", "vaults", "memory_stores",
+var claudeUnavailable = []string{"messages/count_tokens", "messages/batches", "skills", "agents", "deployments", "deployment_runs", "sessions", "environments", "vaults", "memory_stores",
 	"webhooks", "user_profiles", "compliance", "organizations/external_keys", "organizations/telemetry_destinations", "organizations/analytics"}
 
 // ClaudePlatformOperations lists the implemented routes.
@@ -98,7 +98,7 @@ func claudeRoute(r *http.Request) (claudeOperation, string, error) {
 	}
 	for _, prefix := range claudeUnavailable {
 		if ok && (route == prefix || strings.HasPrefix(route, prefix+"/")) {
-			return claudeOperation{}, "", claudeplatform.Fault{Status: http.StatusNotImplemented, Type: "api_error", Message: "The simulator does not implement /v1/" + prefix + "."}
+			return claudeOperation{}, "", claudeUnimplemented("The simulator does not implement /v1/" + prefix + ".")
 		}
 	}
 	return claudeOperation{}, "", claudeplatform.Missing("Claude Platform on AWS has no %s %s.", r.Method, r.URL.Path)
@@ -119,10 +119,14 @@ func (g *Gateway) serveClaudePlatform(w http.ResponseWriter, r *http.Request) {
 	if fault.Code != "" {
 		detail["details"] = map[string]string{"error_code": fault.Code}
 	}
-	if fault.Status == http.StatusNotImplemented {
+	if fault.Final {
 		w.Header().Set("X-Should-Retry", "false") // The official clients repeat a 5xx otherwise.
 	}
 	writeBedrockJSON(w, fault.Status, map[string]any{"type": "error", "error": detail, "request_id": id})
+}
+
+func claudeUnimplemented(message string) error {
+	return claudeplatform.Fault{Status: http.StatusNotImplemented, Type: "api_error", Message: message, Final: true}
 }
 
 func claudeUnauthenticated(message string) error {
@@ -353,6 +357,9 @@ func (c *claudeCall) workspaceChange(creating bool) (claudeplatform.Change, erro
 		absent := string(raw) == "null"
 		switch name {
 		case "name", "display_color":
+			if absent && creating && name == "display_color" {
+				continue
+			}
 			var text string
 			if absent || json.Unmarshal(raw, &text) != nil {
 				return in, claudeplatform.Invalid("%s must be a string.", name)

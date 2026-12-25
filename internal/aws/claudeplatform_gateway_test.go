@@ -40,6 +40,18 @@ func newClaudeHarness(t *testing.T) claudeHarness {
 // an empty value removes one.
 func (h claudeHarness) send(status int, principal, method, path, body string, headers ...string) map[string]any {
 	h.Helper()
+	w := h.call(principal, method, path, body, headers...)
+	var out map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || w.Code != status {
+		h.Fatalf("%s %s: status %d, want %d: %s", method, path, w.Code, status, w.Body)
+	}
+	if status != http.StatusOK && (out["type"] != "error" || out["request_id"] != w.Header().Get("Request-Id")) {
+		h.Fatalf("%s %s: not a Claude error: %s", method, path, w.Body)
+	}
+	return out
+}
+
+func (h claudeHarness) call(principal, method, path, body string, headers ...string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
 	r = r.WithContext(provider.WithActor(r.Context(), provider.Actor{CredentialRole: provider.CredentialParticipant, CredentialIdentity: principal, ExerciseIdentity: principal}))
 	headers = append([]string{"Anthropic-Version", claudeVersions[0], "Content-Type", "application/json", "Anthropic-Workspace-Id", claudeplatform.DefaultID("us-west-2"),
@@ -52,14 +64,7 @@ func (h claudeHarness) send(status int, principal, method, path, body string, he
 	}
 	w := httptest.NewRecorder()
 	h.gateway.ServeHTTP(w, r)
-	var out map[string]any
-	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || w.Code != status {
-		h.Fatalf("%s %s: status %d, want %d: %s", method, path, w.Code, status, w.Body)
-	}
-	if status != http.StatusOK && (out["type"] != "error" || out["request_id"] != w.Header().Get("Request-Id")) {
-		h.Fatalf("%s %s: not a Claude error: %s", method, path, w.Body)
-	}
-	return out
+	return w
 }
 
 func (h claudeHarness) rows(table string) (n int) {
@@ -95,7 +100,8 @@ func TestClaudePlatformRefusesWhatItCannotServe(t *testing.T) {
 		method, path, body    string
 		header, value, reason string
 	}{
-		{401, "GET", "/v1/files", "", "Authorization", "Bearer synthetic", "an API key"},
+		{401, "GET", "/v1/files", "", "Authorization", "Bearer synthetic", "a bearer token"},
+		{401, "GET", "/v1/files", "", "X-Api-Key", "synthetic", "an API key"},
 		{401, "GET", "/v1/files", "", "Authorization", "AWS4-HMAC-SHA256 Credential=OTHER/20261225/us-west-2/aws-external-anthropic/aws4_request", "a real access key"},
 		{401, "GET", "/v1/files", "", "X-Amz-Security-Token", "synthetic", "a session"},
 		{400, "GET", "/v1/files", "", "X-Simulator-Region", "us-east-1", "two Regions"},
@@ -107,6 +113,7 @@ func TestClaudePlatformRefusesWhatItCannotServe(t *testing.T) {
 		{400, "GET", "/v1/files?page=page_!", "", "", "", "a page"},
 		{400, "GET", "/v1/files?ids[]=a&limit=1", "", "", "", "IDs with a limit"},
 		{501, "GET", "/v1/skills/skill_1", "", "", "", "skills"},
+		{501, "GET", "/v1/deployments", "", "", "", "deployments"},
 		{404, "GET", "/v1/organizations/invites", "", "", "", "a route that the service does not have"},
 		{404, "PUT", "/v1/files", "", "", "", "a method"},
 		{404, "GET", "/v1/files/a%2Fb", "", "", "", "an escaped path"},
@@ -115,6 +122,7 @@ func TestClaudePlatformRefusesWhatItCannotServe(t *testing.T) {
 		{400, "GET", claudeWorkspaces + "?include_default=1", "", "", "", "a flag"},
 		{400, "POST", claudeWorkspaces, `{"name":"a","name":"b"}`, "", "", "a repeated member"},
 		{400, "POST", claudeWorkspaces, `{"name":"a","tags":{"k":null}}`, "", "", "a tag without a value"},
+		{400, "POST", claudeWorkspaces, `{"name":"a","tags":{"Key":"1","key":"2"}}`, "", "", "tags that differ in case"},
 		{400, "POST", claudeWorkspaces, `{"name":"a","members":[]}`, "", "", "an unknown member"},
 		{400, "POST", claudeWorkspaces, `{"tags":{}}`, "", "", "no name"},
 		{413, "POST", claudeWorkspaces, `{"name":"` + strings.Repeat("a", claudeBodyBytes) + `"}`, "", "", "a long body"},
@@ -139,7 +147,7 @@ func TestClaudePlatformStoresOnlyCompleteUploads(t *testing.T) {
 	kind := "multipart/form-data; boundary=b"
 	file := "--b\nContent-Disposition: form-data; name=\"file\"; filename=\"a/b.txt\"\n\nhello\n"
 	for reason, body := range map[string]string{
-		"no last boundary": file, "no file": "--b--\n", "two files": file + file + "--b--\n",
+		"a file without an end": file, "no last boundary": file + "--b\n", "no file": "--b--\n", "two files": file + file + "--b--\n",
 		"an unknown field": file + "--b\nContent-Disposition: form-data; name=\"purpose\"\n\nx\n--b--\n",
 	} {
 		t.Run(reason, func(t *testing.T) {
@@ -175,7 +183,7 @@ func TestClaudePlatformStoresOnlyCompleteUploads(t *testing.T) {
 
 func TestClaudePlatformAuthorizesBeforeLookup(t *testing.T) {
 	h := newClaudeHarness(t)
-	id := h.send(200, core.Administrator, "POST", claudeWorkspaces, `{"name":"a","tags":{"Environment":"production"}}`)["id"].(string)
+	id := h.send(200, core.Administrator, "POST", claudeWorkspaces, `{"name":"a","display_color":null,"tags":{"Environment":"production"}}`)["id"].(string)
 	arn := `"Resource":"arn:aws:aws-external-anthropic:us-west-2:000000000000:workspace/*"`
 	tagged := `{"Effect":"Allow","Action":"aws-external-anthropic:*",` + arn + `,"Condition":{"StringEquals":{"aws:ResourceTag/Environment":"production"}}}`
 	h.allow("tagged", tagged)

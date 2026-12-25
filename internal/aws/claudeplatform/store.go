@@ -18,10 +18,12 @@ import (
 const Service = "aws-external-anthropic"
 
 // Fault is a refusal in the terms of the Claude API. Code is the optional
-// error.details.error_code.
+// error.details.error_code. Final marks a server error that a repeated request
+// would only meet again.
 type Fault struct {
 	Status              int
 	Type, Message, Code string
+	Final               bool
 }
 
 func (f Fault) Error() string { return f.Message }

@@ -171,8 +171,8 @@ def messages(team, red, token):
     assert PROMPT not in refused(500, 'api_error', lambda: ask('fail'))
     outcomes = []
 
-    def slow():
-        outcomes.append(refused(504, 'timeout_error', lambda: ask('slow')))
+    def slow():  # An official client repeats most failures of a server, but not this one.
+        outcomes.append(refused(504, 'timeout_error', lambda: ask('slow', client.with_options(max_retries=2))))
 
     waiting = threading.Thread(target=slow)
     waiting.start()
@@ -180,6 +180,13 @@ def messages(team, red, token):
     refused(529, 'overloaded_error', lambda: ask(PROMPT))  # The only slot is in use.
     waiting.join()
     assert len(outcomes) == 1 and ask(PROMPT).content[0].text == REPLY
+    assert sum(request['messages'][-1]['content'] == 'slow' for request in FakeOllama.requests) == 1
+    try:
+        ask('slow', timeout=0.5)
+        raise AssertionError('the client did not give up')
+    except anthropic.APITimeoutError:
+        time.sleep(0.5)
+    assert ask(PROMPT).content[0].text == REPLY, 'a client that left still holds the slot'
 
 
 def participant(team, name, statements):

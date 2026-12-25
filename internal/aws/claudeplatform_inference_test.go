@@ -102,11 +102,16 @@ func TestClaudePlatformInferenceFailures(t *testing.T) {
 	for _, tc := range []struct {
 		status int
 		kind   inference.Kind
+		final  bool
 	}{
-		{529, inference.Busy}, {404, inference.ModelMissing}, {413, inference.TooLarge}, {500, inference.Unavailable},
+		{529, inference.Busy, false}, {404, inference.ModelMissing, false}, {413, inference.TooLarge, false}, {500, inference.Unavailable, false},
+		{504, inference.Timeout, true}, {500, inference.Unrepresentable, true},
 	} {
 		h := newClaudeInferenceHarness(t, &recordingBackend{err: &inference.Error{Kind: tc.kind, Message: "synthetic failure"}}, time.Second)
-		h.send(tc.status, core.Administrator, "POST", "/v1/messages", claudePrompt(""))
+		w := h.call(core.Administrator, "POST", "/v1/messages", claudePrompt(""))
+		if w.Code != tc.status || (w.Header().Get("X-Should-Retry") == "false") != tc.final || w.Header().Get("X-Simulator-Inference") != "" {
+			t.Fatalf("%v: %d %v", tc.kind, w.Code, w.Header())
+		}
 	}
 	// Bedrock Runtime and Claude Platform on AWS share the only slot.
 	backend := &recordingBackend{started: make(chan struct{}, 1), release: make(chan struct{})}

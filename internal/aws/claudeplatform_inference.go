@@ -21,7 +21,7 @@ var claudeModelID = regexp.MustCompile(`^claude-[a-z0-9-]{1,120}$`)
 // ClaudeModelIDs lists the Claude model IDs that the operator mapped.
 func (b *BedrockRuntime) ClaudeModelIDs() []string {
 	if b == nil {
-		return nil
+		return []string{}
 	}
 	return sortedModelIDs(b.claude)
 }
@@ -52,8 +52,7 @@ func claudeMessage(data []byte, version string) (model string, fields anthropicF
 func (c *claudeCall) createMessage() (any, error) {
 	runtime := c.g.BedrockRuntime
 	if len(runtime.ClaudeModelIDs()) == 0 {
-		return nil, claudeplatform.Fault{Status: http.StatusNotImplemented, Type: "api_error",
-			Message: "Inference is disabled. The operator can map a Claude model ID to a local model; the simulator never contacts Claude."}
+		return nil, claudeUnimplemented("Inference is disabled. The operator can map a Claude model ID to a local model; the simulator never contacts Claude.")
 	}
 	if err := c.g.ClaudePlatform.Admit(c.r.Context(), c.region, c.workspace, "CreateInference", c.allow); err != nil {
 		return nil, err
@@ -75,11 +74,11 @@ func (c *claudeCall) createMessage() (any, error) {
 		return nil, claudeplatform.Invalid("%s", failure.message)
 	}
 	request.Model = local
-	c.w.Header().Set("X-Simulator-Inference", c.localNotice())
 	result, err := runtime.answer(c.w, c.r, request)
 	if err != nil {
 		return nil, claudeInferenceFault(err)
 	}
+	c.w.Header().Set("X-Simulator-Inference", c.localNotice())
 	return anthropicMessage("msg_01"+rand.Text()[:22], model, result), nil
 }
 
@@ -89,7 +88,10 @@ func claudeInferenceFault(err error) error {
 	case inference.Busy:
 		fault.Status, fault.Type = 529, "overloaded_error"
 	case inference.Timeout:
-		fault.Status, fault.Type = http.StatusGatewayTimeout, "timeout_error"
+		// A repeat would hold a slot for the whole deadline again.
+		fault.Status, fault.Type, fault.Final = http.StatusGatewayTimeout, "timeout_error", true
+	case inference.Unrepresentable:
+		fault.Final = true
 	case inference.ModelMissing:
 		fault.Status, fault.Type = http.StatusNotFound, "not_found_error"
 	case inference.TooLarge:

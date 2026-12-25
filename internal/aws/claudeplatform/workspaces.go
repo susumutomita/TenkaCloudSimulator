@@ -192,6 +192,15 @@ func (w *Workspace) apply(in Change) error {
 		}
 		w.Tags[key] = *value
 	}
+	folded := map[string]bool{}
+	for key := range w.Tags {
+		// IAM ignores the case of a tag key in a condition, so no condition
+		// would match two such tags, not even one that denies.
+		if folded[strings.ToLower(key)] {
+			return Invalid("Two tag keys may not differ only in their case.")
+		}
+		folded[strings.ToLower(key)] = true
+	}
 	if len(w.Tags) > MaxTags {
 		return Invalid("The simulator accepts at most %d tags on a workspace.", MaxTags)
 	}
