@@ -6829,7 +6829,10 @@
         "internal/workload/python/server.go",
         "internal/aws/container_logs.go",
         "internal/aws/container_logs_test.go",
-        "internal/aws/catalog/container_programs.go"
+        "internal/aws/catalog/container_programs.go",
+        "internal/gcp/internal/rest/rest.go",
+        "internal/gcp/internal/rest/values.go",
+        "internal/gcp/internal/rest/rest_test.go"
       ],
       "mutants": [
         {
