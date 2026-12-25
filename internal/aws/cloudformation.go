@@ -796,7 +796,9 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 		}
 		if usesStackCustom(projected, resources) {
 			record.know(projected, refs, attrs)
-			record.Deferred.Outputs[key] = projected
+			if record.Deferred.Outputs[key], e = stackCustomScalars(projected); e != nil {
+				return fail(e.Error())
+			}
 			continue
 		}
 		v, e := resolve(projected, refs, attrs)

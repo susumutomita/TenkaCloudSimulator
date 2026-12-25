@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -131,7 +132,7 @@ func (g *Gateway) testGrade(t *testing.T, requests ...[]any) [][]any {
 	var answers [][]any
 	if err != nil || result.FunctionError || json.Unmarshal(result.Payload, &answers) != nil || len(answers) != len(requests) {
 		t.Errorf("grader: %v %s", err, result.Payload)
-		return make([][]any, len(requests))
+		return slices.Repeat([][]any{{nil, "", "", nil}}, len(requests))
 	}
 	return answers
 }
@@ -139,40 +140,38 @@ func (g *Gateway) testGrade(t *testing.T, requests ...[]any) [][]any {
 func TestGuestHTTPReachesOnlyLocalStages(t *testing.T) {
 	g, stage := lambdaHTTPFixture(t)
 	none := map[string]string{}
-	answers := g.testGrade(t,
+	// Two for each run, because every answer starts another interpreter.
+	answers := append(g.testGrade(t,
 		[]any{stage + "/v1/item?a=1&a=2", "POST", `{"x":1}`, map[string]string{"Authorization": "Bearer app", "Cookie": "simulator=1", "X-Simulator-Principal": "Administrator"}, 20},
-		[]any{stage + "/v1/item", "GET", nil, none, 20},
 		[]any{stage + "/nested", "GET", nil, none, 20},
+	), g.testGrade(t,
 		[]any{stage + "/redirect?to=http://169.254.169.254/latest/meta-data/", "GET", nil, none, 20},
 		[]any{stage + "/large", "GET", nil, none, 20},
-		[]any{stage + "/slow", "GET", nil, none, 1},
-	)
+	)...)
 	if got := answers[0]; got[0] != 200.0 || got[1] != `{"method": "POST", "path": "/v1/item", "body": "{\"x\":1}", "query": {"a": "2"}, "leaked": [], "role": "application"}` || got[2].(map[string]any)["X-Kind"] != "app" {
 		t.Error("answer", got)
 	}
-	if got := answers[1]; got[0] != 401.0 || !strings.Contains(got[1].(string), `"method": "GET"`) {
-		t.Error("HTTPError must keep the status and body", got)
-	}
-	if got := answers[2]; got[0] != 200.0 || !strings.Contains(got[1].(string), "reaches only") {
+	if got := answers[1]; got[0] != 200.0 || !strings.Contains(got[1].(string), "reaches only") {
 		t.Error("a function behind a guest request has no HTTP of its own", got)
 	}
-	if got := answers[3]; got[0] != 0.0 || got[1] != "ConnectionRefusedError" {
+	if got := answers[2]; got[0] != 0.0 || got[1] != "ConnectionRefusedError" {
 		t.Error("redirect to metadata", got)
 	}
-	if got := answers[4]; got[0] != -1.0 || !strings.Contains(got[2].(string), "at most 40 KiB") {
+	if got := answers[3]; got[0] != -1.0 || !strings.Contains(got[2].(string), "at most 40 KiB") {
 		t.Error("large answer", got)
-	}
-	if got := answers[5]; got[0] != -1.0 || got[1] != "TimeoutError" {
-		t.Error("timeout of the caller", got)
 	}
 	refused := []string{"http://127.0.0.1:4566/_simulator/v1/capabilities", "https://169.254.169.254/latest/meta-data/", "https://example.com/", "https://abcdefghij.execute-api.us-east-1.amazonaws.com/prod/ok",
 		strings.Replace(stage, "https", "http", 1) + "/ok", strings.Replace(stage, "us-east-1", "us-west-2", 1) + "/ok", strings.Replace(stage, ".com", ".com:8443", 1) + "/ok", strings.Replace(stage, "https://", "https://user@example.com:443/", 1)}
-	var requests [][]any
+	requests := [][]any{{stage + "/slow", "GET", nil, none, 1}}
 	for _, url := range refused {
 		requests = append(requests, []any{url, "GET", nil, none, 5})
 	}
-	for i, got := range g.testGrade(t, requests...) {
-		if got == nil || got[0] != 0.0 || got[1] != "ConnectionRefusedError" {
+	answers = g.testGrade(t, requests...)
+	if got := answers[0]; got[0] != -1.0 || got[1] != "TimeoutError" {
+		t.Error("timeout of the caller", got)
+	}
+	for i, got := range answers[1:] {
+		if got[0] != 0.0 || got[1] != "ConnectionRefusedError" {
 			t.Error(refused[i], got)
 		}
 	}
@@ -181,13 +180,13 @@ func TestGuestHTTPReachesOnlyLocalStages(t *testing.T) {
 // Two graders hold both ordinary sandboxes while each waits for the same API.
 func TestGuestHTTPConcurrentGradersDoNotWaitForEachOther(t *testing.T) {
 	g, stage := lambdaHTTPFixture(t)
-	ask := []any{stage + "/v1/item", "GET", nil, map[string]string{"Authorization": "Bearer app"}, 20}
+	ask := []any{stage + "/v1/item", "GET", nil, map[string]string{}, 20}
 	var graders sync.WaitGroup
 	for range 2 {
 		graders.Go(func() {
-			for _, got := range g.testGrade(t, ask, ask, ask) {
-				if got == nil || got[0] != 200.0 {
-					t.Error(got)
+			for _, got := range g.testGrade(t, ask) {
+				if got[0] != 401.0 || !strings.Contains(got[1].(string), `"method": "GET"`) {
+					t.Error("HTTPError must keep the status and body", got)
 				}
 			}
 		})

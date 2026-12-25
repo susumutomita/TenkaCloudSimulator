@@ -3,6 +3,7 @@ package aws
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -63,7 +64,7 @@ Resources:
               raise ValueError('second answer accepted')
   Seed:
     Type: Custom::Seed
-    Properties: {ServiceToken: !GetAtt Function.Arn, ServiceTimeout: !Ref Timeout, Bucket: !Ref Data, Mode: !Ref Mode, On: true}
+    Properties: {ServiceToken: !GetAtt Function.Arn, ServiceTimeout: !Ref Timeout, Bucket: !Ref Data, Mode: !Ref Mode, On: true, Sizes: [1.50, 2]}
   After:
     Type: AWS::CloudFormation::CustomResource
     Properties:
@@ -184,7 +185,7 @@ func TestCustomResourceStackLifecycle(t *testing.T) {
 	}
 	event := c.event("Seed-Create")
 	properties := event["ResourceProperties"].(map[string]any)
-	if event["ResourceType"] != "Custom::Seed" || event["StackId"] != good.ID || event["PhysicalResourceId"] != nil || properties["On"] != "true" || properties["Bucket"] != "custom-data" || properties["ServiceToken"] == nil {
+	if event["ResourceType"] != "Custom::Seed" || event["StackId"] != good.ID || event["PhysicalResourceId"] != nil || properties["On"] != "true" || fmt.Sprint(properties["Sizes"]) != "[1.50 2]" || properties["Bucket"] != "custom-data" || properties["ServiceToken"] == nil {
 		t.Fatal(event)
 	}
 	if from := c.event("After-Create")["ResourceProperties"].(map[string]any)["From"]; from != "seed-Create/plain/3/true/custom-data" {
@@ -316,7 +317,7 @@ func TestCustomResourceStackAdmission(t *testing.T) {
 		"cannot come from another":    replace("ServiceToken: !GetAtt Function.Arn\n", "ServiceToken: !GetAtt Seed.Arn\n"),
 		"Unsupported resource type":   replace("Custom::Seed", "Custom::Se.ed"),
 		"only Retain or Delete":       replace("Type: Custom::Seed", "Type: Custom::Seed\n    DeletionPolicy: Snapshot"),
-		"cyclic resource dependency:": replace("Mode: !Ref Mode, On: true", "Mode: !Ref After"),
+		"cyclic resource dependency:": replace("Mode: !Ref Mode, On", "Mode: !Ref After, On"),
 	} {
 		if _, err := compileStack("us-east-1", "refused", body, map[string]string{"Mode": "x"}, "CAPABILITY_IAM"); err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s: %v", name, err)

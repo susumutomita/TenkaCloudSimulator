@@ -54,7 +54,7 @@ it continues every unfinished stack:
 
 `RequestType`, `ResponseURL`, `StackId`, `RequestId`, `ResourceType`,
 `LogicalResourceId`, `ResourceProperties`, and for `Delete` `PhysicalResourceId`.
-Numbers keep their form of the template and booleans become strings. If a failed
+Numbers and booleans of the template arrive as strings. If a failed
 `Create` named no physical ID, `Delete` gets one that the simulator chose.
 `Data` of an answer is available to `Fn::GetAtt` in other custom resources and in
 outputs, for text, numbers and booleans. With `NoEcho` an output shows `*****`.

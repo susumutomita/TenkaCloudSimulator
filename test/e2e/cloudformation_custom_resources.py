@@ -170,12 +170,13 @@ def run():
             assert history(cfn, failed, 'Seed')[1:] == [('CREATE_FAILED', 'The function answered FAILED: seed refused'), ('DELETE_IN_PROGRESS', ''), ('DELETE_COMPLETE', '')]
             assert [x['FunctionName'] for x in functions.list_functions()['Functions']] == ['graded-app']
 
-            # A stop in the middle of Create: the function does not run twice, and the stack rolls back.
+            # A kill in the middle of Create: the function does not run twice, and the stack rolls back.
             stopped = create(cfn, 'stopped', 'slow')
             while not history(cfn, stopped, 'Seed'):
                 time.sleep(0.1)
             time.sleep(2)
-            a.stop()
+            a.process.kill()
+            a.process.communicate()
             a.start()
             cfn, s3, functions = a.client('cloudformation'), a.client('s3'), a.client('lambda', config=SLOW)
             assert settled(cfn, stopped)[0] == 'ROLLBACK_COMPLETE'

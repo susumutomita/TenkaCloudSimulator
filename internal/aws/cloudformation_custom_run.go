@@ -504,9 +504,11 @@ func (step *stackStep) request(r *StackResource, kind string) (call *customCall,
 		return nil, "", err
 	}
 	if kind == "Create" {
-		if r.Properties, err = step.record.stackCustomProperties(*r); err != nil {
+		resolved, err := step.record.resolveDeferred(custom.Declared, false)
+		if err != nil {
 			return nil, "The properties cannot be resolved: " + err.Error() + ".", nil
 		}
+		r.Properties = object(resolved)
 	}
 	properties, err := json.Marshal(r.Properties)
 	if err != nil {

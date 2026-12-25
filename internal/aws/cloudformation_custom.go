@@ -128,7 +128,11 @@ func compileStackCustom(region string, properties map[string]any, refs, attrs ma
 	if name, ok := strings.CutPrefix(function, lambdaARN(region, "")); !ok || !lambdaName.MatchString(name) {
 		return nil, errors.New("ServiceToken must be the ARN of a Lambda function in the Region of the stack, without a version or alias. The simulator does not support an Amazon SNS topic here.")
 	}
-	custom := &stackCustom{Declared: properties, Function: function, Timeout: stackCustomTimeout}
+	declared, err := stackCustomScalars(properties)
+	if err != nil {
+		return nil, err
+	}
+	custom := &stackCustom{Declared: object(declared), Function: function, Timeout: stackCustomTimeout}
 	if raw, ok := properties["ServiceTimeout"]; ok {
 		value, err := resolve(raw, refs, attrs)
 		if err != nil {
@@ -169,39 +173,36 @@ func (record StackRecord) resolveDeferred(value any, mask bool) (any, error) {
 	return resolve(value, refs, attrs)
 }
 
-// stackCustomProperties resolves the properties for the function. AWS passes
-// every scalar as a string.
-func (record StackRecord) stackCustomProperties(r StackResource) (map[string]any, error) {
-	resolved, err := record.resolveDeferred(r.Custom.Declared, false)
-	if err != nil {
-		return nil, err
-	}
-	var text func(any) (any, error)
-	text = func(value any) (any, error) {
-		switch v := value.(type) {
-		case nil:
-			return nil, errors.New("null is not allowed in the properties of a custom resource")
-		case bool:
-			return strconv.FormatBool(v), nil
-		case []any:
-			for i := range v {
-				if v[i], err = text(v[i]); err != nil {
-					return nil, err
-				}
-			}
-		case map[string]any:
-			for key := range v {
-				if v[key], err = text(v[key]); err != nil {
-					return nil, err
-				}
+// stackCustomScalars writes every scalar as text, as AWS passes it to the
+// function. It runs before the value is saved, which would lose a json.Number.
+func stackCustomScalars(value any) (any, error) {
+	switch v := value.(type) {
+	case nil:
+		return nil, errors.New("null is not allowed in the properties of a custom resource.")
+	case bool:
+		return strconv.FormatBool(v), nil
+	case json.Number:
+		return v.String(), nil
+	case []any:
+		list := make([]any, len(v))
+		for i := range v {
+			var err error
+			if list[i], err = stackCustomScalars(v[i]); err != nil {
+				return nil, err
 			}
 		}
-		return value, nil
+		return list, nil
+	case map[string]any:
+		fields := make(map[string]any, len(v))
+		for key := range v {
+			var err error
+			if fields[key], err = stackCustomScalars(v[key]); err != nil {
+				return nil, err
+			}
+		}
+		return fields, nil
 	}
-	if resolved, err = text(resolved); err != nil {
-		return nil, err
-	}
-	return object(resolved), nil
+	return value, nil
 }
 
 // finishOutputs resolves the outputs that waited for a custom resource.
