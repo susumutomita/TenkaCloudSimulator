@@ -599,7 +599,8 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
 - **Product status:** [Azure](docs/azure-product-status.md) and [Google Cloud](docs/gcp-product-status.md) list what works, what is only recorded and what is not started.
 - **Configuration-only catalogs:** [AWS](docs/aws-catalog.md),
   [Google Cloud](docs/gcp-catalog.md), [Azure Resource Manager](docs/azure-catalog.md)
-  ([view saved custom network security rules, Cosmos DB account regions, and Service Bus queue delivery settings](docs/azure-catalog.md#console-and-api-reference)).
+  ([deploy ARM templates to a resource group, with validate and what-if](docs/azure-catalog.md#arm-template-deployments);
+  [view saved custom network security rules, Cosmos DB account regions, and Service Bus queue delivery settings](docs/azure-catalog.md#console-and-api-reference)).
   AWS Parallel Computing Service stores clusters, compute node groups and queues
   with a lifecycle on the engine clock, validates subnets, security groups and
   instance profiles against the native EC2 and IAM stores, and keeps the

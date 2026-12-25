@@ -105,7 +105,7 @@ Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜30秒で�
 - **製品ごとの対応状況：** [Azure](docs/azure-product-status.md)、[Google Cloud](docs/gcp-product-status.md)。
   動くもの、設定の記録だけのもの、未着手のものの一覧（英語）です。
 - **設定情報だけを扱うカタログ：** [AWS](docs/aws-catalog.md)、
-  [Google Cloud](docs/gcp-catalog.md)、[Azure Resource Manager](docs/azure-catalog.md)。
+  [Google Cloud](docs/gcp-catalog.md)、[Azure Resource Manager](docs/azure-catalog.md)([ARM テンプレートのデプロイ](docs/azure-catalog.md#arm-template-deployments)を含む)。
   ワークロードの実行、データプレーン、実クラウドへのリソース作成には対応しません。
 
 サインイン後、<http://127.0.0.1:4566/_simulator/docs/> でAPIリファレンスを開けます。
