@@ -11,8 +11,9 @@ import (
 
 // LocalIoTRules lets the actions of AWS IoT rules use the native stores.
 // gateway is read per function run.
-func LocalIoTRules(gateway func() *Gateway, logs *CloudWatchLogsStore) *catalog.IoTRuleTargets {
+func LocalIoTRules(routes *ServiceRoutes, gateway func() *Gateway, logs *CloudWatchLogsStore) *catalog.IoTRuleTargets {
 	return &catalog.IoTRuleTargets{
+		Elsewhere: routes.delegated,
 		Role: func(ctx context.Context, tx *sql.Tx, roleARN, service string) (func(action, resource string) bool, error) {
 			return serviceRoleDecision(ctx, tx, roleARN, service,
 				&catalog.EventDeliveryFailure{Reason: "The role " + roleARN + " must exist in this account and trust " + service + " without a condition."})
@@ -71,6 +72,13 @@ func LocalIoTRules(gateway func() *Gateway, logs *CloudWatchLogsStore) *catalog.
 
 func iotPutItem(_ context.Context, tx *sql.Tx, region, name string, item map[string]any) error {
 	err := func() error {
+		// As in PutItem, before the item is encoded: a message can nest deeper
+		// than JSON is read back.
+		for _, value := range item {
+			if err := validateDynamoValue(value, 0); err != nil {
+				return err
+			}
+		}
 		table, err := readDynamoTable(tx, region, name)
 		if err != nil {
 			return err

@@ -31,6 +31,8 @@ func TestIoTRuleSQLSelectsWhatTheReferenceDocuments(t *testing.T) {
 		{`SELECT temperature FROM 'a/b' WHERE gone > 27 OR true`, reading, "skipped"},
 		{`SELECT temperature FROM 'a/b' WHERE s = 40`, reading, "skipped"},
 		{`SELECT temperature FROM 'a/b' WHERE gone <> 40`, reading, "skipped"},
+		{`SELECT temperature FROM 'a/b' WHERE 40 <> gone`, reading, "skipped"},
+		{`SELECT x * 1 AS n, s * 1 AS s FROM 'a/b' WHERE x <> y AND x = x`, `{"x":1e400,"y":2e400,"s":"` + strings.Repeat("9", iotNumberBytes+1) + `"}`, `{}`},
 		{`SELECT temperature FROM 'a/b' WHERE s <> 40 AND no <> no AND list = list`, reading, "skipped"},
 		{`SELECT temperature FROM 'a/b' WHERE 'true'`, reading, `{"temperature":27.50}`},
 		{`SELECT topic(2) AS d, topic() AS t, topic(9) AS x, clientid() AS c, timestamp() AS ts, accountid() AS a FROM 'a/b'`, reading, `{"a":"000000000000","c":"sensor","d":"b","t":"a/b","ts":1000}`},

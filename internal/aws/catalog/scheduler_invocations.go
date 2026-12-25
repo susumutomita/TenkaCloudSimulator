@@ -288,7 +288,7 @@ func (e *Engine) runAcceptedEvent(ctx context.Context, from lambdaEvents, runner
 	detail := "The function ran without an error."
 	if e.cfg.Now().Sub(time.UnixMilli(accepted)) > schedulerEventAge {
 		detail = "Lambda accepted the event, but discarded it: it waited for more than 6 hours."
-	} else if err := from.run(ctx, function, event); ctx.Err() != nil {
+	} else if err := recovered("the function "+function, func() error { return from.run(ctx, function, event) }); ctx.Err() != nil {
 		return false // The simulator is stopping; the next start runs the event.
 	} else if err != nil {
 		detail = "Lambda accepted the event, but the function failed: " + err.Error()

@@ -306,7 +306,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.DLMRole = aws.LocalDLMRole
 	catalogConfig.MediaConvert = aws.LocalMediaConvert()
 	catalogConfig.Pipes = aws.LocalPipes(func() *aws.Gateway { return gateway })
-	catalogConfig.IoTRules = aws.LocalIoTRules(func() *aws.Gateway { return gateway }, cloudWatchLogs)
+	catalogConfig.IoTRules = aws.LocalIoTRules(options.AWSRoutes, func() *aws.Gateway { return gateway }, cloudWatchLogs)
 	catalogConfig.RTBResponder = aws.RTBResponder(func() *aws.Gateway { return gateway })
 	catalogConfig.EC2 = aws.EC2Network(func() *aws.Gateway { return gateway })
 	catalogConfig.CostExplorerMicrosPerByteDay = options.CostExplorerMicrosPerByteDay

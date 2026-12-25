@@ -126,6 +126,8 @@ def failures(team, role, queue):
     for sql, action, code in (
             ("SELECT CASE t WHEN 1 THEN 2 END AS x FROM 'a'", target, 'SqlParseException'),
             ("SELECT * FROM '$aws/things/a/shadow/update'", target, 'SqlParseException'),
+            ("SELECT * FROM 'a'", {'sqs': {**target['sqs'], 'queueUrl': queue['readings'] + '.fifo'}}, 'InvalidRequestException'),
+            ("SELECT * FROM 'a'", {'republish': {'roleArn': role, 'topic': '$$aws/things/a/shadow/update'}}, 'InvalidRequestException'),
             ("SELECT * FROM 'a'", {'kinesis': {'roleArn': role, 'streamName': 's', 'partitionKey': 'k'}}, 'InvalidRequestException')):
         refused(code, lambda: iot.create_topic_rule(ruleName='refused', topicRulePayload={'sql': sql, 'actions': [action]}), 400)
     refused('UnauthorizedException', lambda: iot.get_topic_rule(ruleName='refused'), 401)
@@ -146,6 +148,12 @@ def failures(team, role, queue):
     assert 'resource policy' in report['failures'][0]['errorMessage'] and 'not allowed to perform iot:Publish' in report['failures'][1]['errorMessage'], report
     assert bodies(sqs, queue['readings'], 1) == ['{}']
     assert [r['traceId'] for r in records(team)[:5]] == [report['cloudwatchTraceId']] * 5
+    # What one action cannot take stops neither the other actions nor the simulator.
+    iot.create_topic_rule(ruleName='deep', topicRulePayload={'sql': 'SELECT *', 'actions': [
+        {'dynamoDBv2': {'roleArn': role, 'putItem': {'tableName': 'columns'}}}, {'lambda': {'functionArn': '${x}' * 2000}}, target]})
+    data.publish(topic='$aws/rules/deep/x', payload=b'{"x":' + b'[' * 6000 + b']' * 6000 + b'}')
+    assert [len(text) for text in bodies(sqs, queue['readings'], 1)] == [12006]
+    assert [(r['action'], r['status']) for r in records(team)[:3]] == [('sqs', 'DELIVERED'), ('lambda', 'FAILED'), ('dynamoDBv2', 'FAILED')]
     data.publish(topic='$aws/rules/gone/x', payload=b'{}')
     assert records(team)[0]['detail'].startswith('RuleNotFound')
 
@@ -175,7 +183,7 @@ def wireless(team, role, queue):
     profile, service = lora.create_device_profile(Name='p')['Id'], lora.create_service_profile(Name='s')['Id']
     device = lora.create_wireless_device(Type='LoRaWAN', Name='sensor', DestinationName='rule', LoRaWAN={
         'DevEui': '0011223344556677', 'DeviceProfileId': profile, 'ServiceProfileId': service, 'OtaaV1_0_x': {'AppKey': '0' * 32, 'AppEui': '0' * 16}})['Id']
-    assert 'Nothing was delivered: The rule uplinks does not exist' in lora.test_wireless_device(Id=device)['Result']
+    assert 'Nothing was delivered: RuleNotFound: The rule uplinks does not exist' in lora.test_wireless_device(Id=device)['Result']
     iot.create_topic_rule(ruleName='uplinks', topicRulePayload={
         'sql': "SELECT *, decode(PayloadData, 'base64') AS text, topic() AS topic, WirelessMetadata.LoRaWAN.FPort AS FPort FROM 'lorawan/#'",
         'awsIotSqlVersion': '2016-03-23', 'actions': [{'sqs': {'roleArn': role, 'queueUrl': queue['readings']}}]})

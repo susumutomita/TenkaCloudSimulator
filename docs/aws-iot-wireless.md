@@ -39,7 +39,7 @@ The message follows the [documented uplink format](https://docs.aws.amazon.com/i
 
 No radio measured a signal and no network server counted a frame. The other documented members of `LoRaWAN`, such as the data rate, the frequency, the frame counter, the port and the gateways with their signal strength, are therefore left out, not made up; a rule that selects one gets Undefined.
 
-**Failures.** The test always succeeds and records the uplink. When the rule does not exist or is disabled, or the role cannot be used, the Result text ends with `Nothing was delivered:` and the reason, and nothing is tried later. AWS does not publish an example Result text, so the wording is the simulator's. What an action of the rule does afterwards is in the [records of the rules](aws-iot-core.md#when-actions-run).
+**Failures.** The test always succeeds and records the uplink. When the rule does not exist or is disabled, too many messages wait for the rules, or the role cannot be used, the Result text ends with `Nothing was delivered:` and the reason, and nothing is tried later. An uplink for a topic is published also when a rule of the topic cannot take it; the Result text says so. AWS does not publish an example Result text, so the wording is the simulator's. What an action of the rule does afterwards is in the [records of the rules](aws-iot-core.md#when-actions-run).
 
 **Repeated tests, cancellation, time and restarts.** Every call is a new uplink; nothing is deduplicated. The record of the uplink and the message that waits for the rule are one transaction, so a restart neither loses nor doubles it. Disabling or deleting the rule drops the uplinks that wait for it; deleting the device, the destination or its role does not. A waiting uplink does not expire.
 
@@ -64,4 +64,4 @@ Every operation checks the `iotwireless:` action of the same name, on the resour
 
 Open **AWS service catalog**, select **AWS IoT Wireless** and choose the wireless device tab. The panel lists devices page by page with their last uplink time; select a device and choose **Send test uplink** to route the `Hello` payload and read the updated statistics. The other resources use the generic catalog views.
 
-`test/e2e/catalog_fixtures/iotwireless.json` runs through `test/e2e/aws_catalog_fixtures.py`. `test/e2e/iotwireless_uplink.py` drives boto3 and the console against the built binary, including a restart, and `test/e2e/iot_topic_rules.py` follows uplinks to a rule and a topic; no CI step runs them, so they are run by hand.
+`test/e2e/catalog_fixtures/iotwireless.json` runs through `test/e2e/aws_catalog_fixtures.py`. `test/e2e/iotwireless_uplink.py` drives boto3 and the console against the built binary, including a restart, and `test/e2e/iot_topic_rules.py` follows uplinks to a rule and a topic; both run in the CI job that is started by hand (`test/e2e/service_scripts.py`), not for a pull request.

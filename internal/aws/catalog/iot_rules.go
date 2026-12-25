@@ -6,10 +6,13 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"net/url"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -23,7 +26,8 @@ import (
 // aws_iot_rule_events holds what Lambda accepted, as aws_scheduler_events does.
 const iotRulesSchema = `CREATE TABLE IF NOT EXISTS aws_iot_rule_messages(
  seq INTEGER PRIMARY KEY AUTOINCREMENT, rule TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE,
- region TEXT NOT NULL, topic TEXT NOT NULL, payload BLOB NOT NULL, client TEXT NOT NULL, hops INTEGER NOT NULL);
+ region TEXT NOT NULL, topic TEXT NOT NULL, payload BLOB NOT NULL, client TEXT NOT NULL, hops INTEGER NOT NULL,
+ starts INTEGER NOT NULL DEFAULT 0);
  CREATE INDEX IF NOT EXISTS aws_iot_rule_messages_rule ON aws_iot_rule_messages(rule);
  CREATE TABLE IF NOT EXISTS aws_iot_rule_actions(
  seq INTEGER PRIMARY KEY AUTOINCREMENT, region TEXT NOT NULL, rule TEXT NOT NULL, topic TEXT NOT NULL, trace TEXT NOT NULL,
@@ -41,7 +45,9 @@ const (
 	iotRuleWaitingBytes = 32 << 20 // of their payloads
 	iotRuleEvents       = 1000     // accepted Lambda events whose run has not ended
 	iotRuleHistory      = 1000     // kept action records per Region
+	iotRecordBytes      = 512      // of the resource and of the detail of a record
 	iotRuleHops         = 10       // republish actions in a row
+	iotRuleStarts       = 3        // starts of the simulator that find the same message first
 	iotBasicIngest      = "$aws/rules/"
 )
 
@@ -51,6 +57,9 @@ var iotRuleName = regexp.MustCompile(`^[a-zA-Z0-9_]{1,128}$`) // documented
 // CloudWatch Logs and Lambda stores in the transaction that runs a rule. A
 // refusal is an *EventDeliveryFailure; any other error undoes the whole run.
 type IoTRuleTargets struct {
+	// Elsewhere reports whether another backend answers for a service, by its
+	// signing name. Its resources are not here, so that no action can reach them.
+	Elsewhere func(service string) bool
 	// Role returns what a role that trusts the service allows.
 	Role      func(ctx context.Context, tx *sql.Tx, roleARN, service string) (func(action, resource string) bool, error)
 	Send      func(ctx context.Context, tx *sql.Tx, region, queue, body string) error
@@ -70,26 +79,33 @@ func iotActionRefusal(format string, args ...any) error {
 
 // iotActionKind is a rule action the simulator runs.
 type iotActionKind struct {
-	name       string         // in the message for an error action
-	permission string         // the action its role needs on the target; none for Lambda
-	templates  []string       // members that can hold substitution templates
-	others     map[string]any // other members; one with a value serves only that value
-	text       bool           // it cannot carry a message that is not UTF-8 text
+	name       string                    // in the message for an error action
+	service    string                    // that takes the message, by its signing name
+	permission string                    // the action its role needs on the target; none for Lambda
+	templates  []string                  // members that can hold substitution templates
+	forms      map[string]*regexp.Regexp // of those the target needs in one form
+	others     map[string]any            // other members; one with a value serves only that value
+	text       bool                      // it cannot carry a message that is not UTF-8 text
 	target     func(x *iotRuleRun, p map[string]string) (string, error)
 	run        func(x *iotRuleRun, a iotAction) error
 }
 
 // iotAction is one action with its templates replaced.
 type iotAction struct {
+	name    string
+	kind    iotActionKind
 	params  map[string]any
 	text    map[string]string
 	target  string
+	refused error // why it cannot run, whatever its message
 	payload []byte
 	allowed func(action, resource string) bool
 }
 
+var iotTableName = regexp.MustCompile(`^[a-zA-Z0-9_.-]{3,255}$`) // documented
+
 var iotActions = map[string]iotActionKind{
-	"sqs": {name: "SqsAction", permission: "sqs:SendMessage", templates: []string{"queueUrl"}, others: map[string]any{"useBase64": nil},
+	"sqs": {name: "SqsAction", service: "sqs", permission: "sqs:SendMessage", templates: []string{"queueUrl"}, others: map[string]any{"useBase64": nil},
 		target: iotQueueTarget, run: func(x *iotRuleRun, a iotAction) error {
 			body := string(a.payload)
 			if a.params["useBase64"] == true {
@@ -99,19 +115,24 @@ var iotActions = map[string]iotActionKind{
 			}
 			return x.targets.Send(x.ctx, x.tx, x.region, a.target[strings.LastIndex(a.target, ":")+1:], body)
 		}},
-	"sns": {name: "SnsAction", permission: "sns:Publish", templates: []string{"targetArn"}, others: map[string]any{"messageFormat": "RAW"}, text: true,
+	"sns": {name: "SnsAction", service: "sns", permission: "sns:Publish", templates: []string{"targetArn"}, others: map[string]any{"messageFormat": "RAW"}, text: true,
 		target: iotARNTarget("targetArn", "sns:Publish"), run: func(x *iotRuleRun, a iotAction) error {
 			return x.targets.Publish(x.ctx, x.tx, a.target, string(a.payload), a.allowed)
 		}},
-	"lambda": {name: "LambdaAction", templates: []string{"functionArn"}, target: iotARNTarget("functionArn", "lambda:InvokeFunction"), run: iotInvoke},
-	"s3": {name: "S3Action", permission: "s3:PutObject", templates: []string{"bucketName", "key"}, others: map[string]any{"cannedAcl": "private"},
+	"lambda": {name: "LambdaAction", service: "lambda", templates: []string{"functionArn"}, target: iotARNTarget("functionArn", "lambda:InvokeFunction"), run: iotInvoke},
+	"s3": {name: "S3Action", service: "s3", permission: "s3:PutObject", templates: []string{"bucketName", "key"}, others: map[string]any{"cannedAcl": "private"},
+		forms: map[string]*regexp.Regexp{"bucketName": s3BucketName},
 		target: func(_ *iotRuleRun, p map[string]string) (string, error) {
+			if p["key"] == "" || len(p["key"]) > 1024 {
+				return "", iotActionRefusal("key must hold 1 to 1024 bytes.")
+			}
 			return "arn:aws:s3:::" + p["bucketName"] + "/" + p["key"], nil
 		},
 		run: func(x *iotRuleRun, a iotAction) error {
 			return x.targets.PutObject(x.ctx, x.tx, x.region, a.text["bucketName"], a.text["key"], a.payload)
 		}},
-	"dynamoDB": {name: "DynamoDBAction", permission: "dynamodb:PutItem", others: map[string]any{"operation": "INSERT"}, target: iotTableTarget,
+	"dynamoDB": {name: "DynamoDBAction", service: "dynamodb", permission: "dynamodb:PutItem", others: map[string]any{"operation": "INSERT"}, target: iotTableTarget,
+		forms:     map[string]*regexp.Regexp{"tableName": iotTableName},
 		templates: []string{"tableName", "hashKeyField", "hashKeyType", "hashKeyValue", "rangeKeyField", "rangeKeyType", "rangeKeyValue", "payloadField"},
 		run: func(x *iotRuleRun, a iotAction) error {
 			content := map[string]any{"B": base64.StdEncoding.EncodeToString(a.payload)}
@@ -130,7 +151,8 @@ var iotActions = map[string]iotActionKind{
 			}
 			return x.targets.PutItem(x.ctx, x.tx, x.region, a.text["tableName"], item)
 		}},
-	"dynamoDBv2": {name: "DynamoDBv2Action", permission: "dynamodb:PutItem", templates: []string{"tableName"}, target: iotTableTarget,
+	"dynamoDBv2": {name: "DynamoDBv2Action", service: "dynamodb", permission: "dynamodb:PutItem", templates: []string{"tableName"}, target: iotTableTarget,
+		forms: map[string]*regexp.Regexp{"tableName": iotTableName},
 		run: func(x *iotRuleRun, a iotAction) error {
 			object, ok := iotJSONValue(a.payload).(map[string]any)
 			if !ok {
@@ -138,7 +160,8 @@ var iotActions = map[string]iotActionKind{
 			}
 			return x.targets.PutItem(x.ctx, x.tx, x.region, a.text["tableName"], iotAttribute(object)["M"].(map[string]any))
 		}},
-	"cloudwatchLogs": {name: "CloudwatchLogsAction", permission: "logs:PutLogEvents", templates: []string{"logGroupName"}, others: map[string]any{"batchMode": false}, text: true,
+	"cloudwatchLogs": {name: "CloudwatchLogsAction", service: "logs", permission: "logs:PutLogEvents", templates: []string{"logGroupName"}, others: map[string]any{"batchMode": false}, text: true,
+		forms: map[string]*regexp.Regexp{"logGroupName": smsLogGroup},
 		// The name of the stream is a simulator choice: the documentation gives none.
 		target: func(x *iotRuleRun, p map[string]string) (string, error) {
 			return "arn:aws:logs:" + x.region + ":" + x.e.cfg.Account + ":log-group:" + p["logGroupName"] + ":log-stream:" + x.rule.Name, nil
@@ -148,6 +171,9 @@ var iotActions = map[string]iotActionKind{
 		}},
 	"republish": {name: "RepublishAction", permission: "iot:Publish", templates: []string{"topic"}, others: map[string]any{"qos": nil},
 		target: func(x *iotRuleRun, p map[string]string) (string, error) {
+			if strings.HasPrefix(p["topic"], "$") {
+				return "", iotActionRefusal("The simulator serves no reserved topic to republish on, so that the topic cannot begin with $ or $$.")
+			}
 			if err := iotTopicName(p["topic"]); err != nil {
 				return "", iotActionRefusal("%s", err.Error())
 			}
@@ -160,7 +186,8 @@ var iotActions = map[string]iotActionKind{
 				return iotActionRefusal("The message was already republished %d times in a row, the simulator's limit.", iotRuleHops)
 			}
 			x.published = append(x.published, m)
-			_, err := x.e.iotTrigger(x.tx, x.region, m)
+			var err error
+			x.missed, err = x.e.iotTrigger(x.tx, x.region, m)
 			return err
 		}},
 }
@@ -262,11 +289,7 @@ func iotCheckRule(input map[string]any) error {
 	if _, err := iotParseSQL(dataText(payload["sql"]), version); err != nil {
 		return err
 	}
-	actions, _ := payload["actions"].([]any)
-	if payload["errorAction"] != nil {
-		actions = append(slices.Clone(actions), payload["errorAction"])
-	}
-	for _, action := range actions {
+	for _, action := range iotRuleActions(payload) {
 		name, params := iotActionOf(action)
 		kind, known := iotActions[name]
 		if !known {
@@ -301,6 +324,15 @@ var iotRuleRoles = func() []string {
 	return paths
 }()
 
+// iotRuleActions are the actions of a rule with its error action.
+func iotRuleActions(rule map[string]any) []any {
+	actions, _ := rule["actions"].([]any)
+	if rule["errorAction"] != nil {
+		actions = append(slices.Clone(actions), rule["errorAction"])
+	}
+	return actions
+}
+
 func iotSQLVersion(rule map[string]any) string {
 	return cmp.Or(dataText(rule["awsIotSqlVersion"]), iotSQL2015) // the documented default
 }
@@ -329,8 +361,19 @@ func iotRuleReplaced(document, supplied map[string]any) error {
 	return nil
 }
 
-// iotRuleTagging authorizes the tags of a new rule.
-func iotRuleTagging(q *request) error {
+// iotRuleStored refuses a new version of a rule whose actions could never
+// reach their targets, and authorizes the tags of a new rule.
+func iotRuleStored(q *request) error {
+	payload, _ := q.input["topicRulePayload"].(map[string]any)
+	if q.op.Name != "CreateTopicRule" && q.op.Name != "ReplaceTopicRule" || q.e.cfg.IoTRules == nil {
+		return nil
+	}
+	x := &iotRuleRun{e: q.e, targets: q.e.cfg.IoTRules, region: q.region}
+	for _, action := range iotRuleActions(payload) {
+		if a := x.prepare(action); a.refused != nil {
+			return iotRequest("%s: %s", a.name, a.refused.Error())
+		}
+	}
 	if q.op.Name != "CreateTopicRule" || q.input["tags"] == nil {
 		return nil
 	}
@@ -392,34 +435,37 @@ func iotTriggered(db querier, region string, m iotMessage) ([]string, error) {
 	return rules, rows.Err()
 }
 
-// iotTrigger lets a message wait for every rule it triggers and returns their
-// number. What it cannot keep is recorded as failed.
-func (e *Engine) iotTrigger(tx *sql.Tx, region string, m iotMessage) (int, error) {
+// iotTrigger lets a message wait for every rule it triggers. missed is why a
+// rule that it should reach does not take it, which is also recorded.
+func (e *Engine) iotTrigger(tx *sql.Tx, region string, m iotMessage) (missed string, err error) {
 	rules, err := iotTriggered(tx, region, m)
 	if err != nil {
-		return 0, err
+		return "", err
+	}
+	miss := func(rule, reason string) error {
+		missed = reason
+		return e.iotRecord(tx, region, IoTRuleAction{RuleARN: rule, Topic: m.topic, Status: "FAILED", Detail: reason})
 	}
 	if m.rule != "" && len(rules) == 0 {
-		return 0, e.iotRecord(tx, region, IoTRuleAction{RuleARN: "arn:aws:iot:" + region + ":" + e.cfg.Account + ":rule/" + m.rule, Topic: m.topic,
-			Status: "FAILED", Detail: "RuleNotFound: The rule does not exist or is disabled."})
+		err := miss("arn:aws:iot:"+region+":"+e.cfg.Account+":rule/"+m.rule, "RuleNotFound: The rule "+m.rule+" does not exist or is disabled.")
+		return missed, err
+	}
+	var waiting, held int
+	if err := tx.QueryRow("SELECT count(*), COALESCE(sum(length(payload)),0) FROM aws_iot_rule_messages").Scan(&waiting, &held); err != nil {
+		return "", err
 	}
 	for _, rule := range rules {
-		var waiting, used int64
-		if err := tx.QueryRow("SELECT count(*), COALESCE(sum(length(payload)),0) FROM aws_iot_rule_messages").Scan(&waiting, &used); err != nil {
-			return 0, err
-		}
-		if waiting >= iotRuleWaiting || used+int64(len(m.payload)) > iotRuleWaitingBytes {
-			err = e.iotRecord(tx, region, IoTRuleAction{RuleARN: rule, Topic: m.topic, Status: "FAILED",
-				Detail: "RuleMessageThrottled: Too many messages wait for the rules of the simulator."})
+		if waiting, held = waiting+1, held+len(m.payload); waiting > iotRuleWaiting || held > iotRuleWaitingBytes {
+			err = miss(rule, "RuleMessageThrottled: Too many messages wait for the rules of the simulator.")
 		} else {
 			_, err = tx.Exec("INSERT INTO aws_iot_rule_messages(rule, region, topic, payload, client, hops) VALUES(?,?,?,?,?,?)",
 				rule, region, m.topic, append([]byte{}, m.payload...), m.client, m.hops)
 		}
 		if err != nil {
-			return 0, err
+			return "", err
 		}
 	}
-	return len(rules), nil
+	return missed, nil
 }
 
 // IoTRuleAction is one recorded action of a rule, or the reason why a message
@@ -436,8 +482,14 @@ type IoTRuleAction struct {
 	At       string `json:"at"`
 }
 
-// iotRecord keeps a record and forgets the oldest ones of the Region.
+// iotRecord keeps a record and forgets the oldest ones of the Region. Its texts
+// can hold what a template took from a message, so they are cut.
 func (e *Engine) iotRecord(tx *sql.Tx, region string, a IoTRuleAction) error {
+	for _, text := range []*string{&a.RuleARN, &a.Resource, &a.Detail} {
+		if len(*text) > iotRecordBytes {
+			*text = strings.ToValidUTF8((*text)[:iotRecordBytes], "") + "…"
+		}
+	}
 	if _, err := tx.Exec("INSERT INTO aws_iot_rule_actions(region, rule, topic, trace, action, resource, status, detail, at) VALUES(?,?,?,?,?,?,?,?,?)",
 		region, a.RuleARN, a.Topic, a.TraceID, a.Action, a.Resource, a.Status, a.Detail, e.cfg.Now().UTC().Format(time.RFC3339Nano)); err != nil {
 		return err
@@ -483,11 +535,33 @@ func (e *Engine) RunIoTRules(ctx context.Context) {
 	running.Go(func() {
 		e.runAcceptedEvents(ctx, lambdaEvents{"aws_iot_rule_events", "aws_iot_rule_actions", e.cfg.IoTRules.Run})
 	})
+	counted := false
 	everyTick(ctx, time.Second, func() {
+		counted = counted || e.countIoTStart(ctx) == nil
 		for e.runIoTRule(ctx) {
 		}
 	})
 	running.Wait()
+}
+
+// countIoTStart counts this start for the message that is first to run. One
+// that ended the simulator in a way that no recover sees, such as the lack of
+// memory, would do so at every start.
+func (e *Engine) countIoTStart(ctx context.Context) error {
+	_, err := e.store.db.ExecContext(ctx, "UPDATE aws_iot_rule_messages SET starts=starts+1 WHERE seq=(SELECT min(seq) FROM aws_iot_rule_messages)")
+	return err
+}
+
+// recovered makes an error of a panic, so that nothing in one message or event
+// can stop the simulator.
+func recovered(what string, work func() error) (err error) {
+	defer func() {
+		if fault := recover(); fault != nil {
+			log.Printf("%s: %v\n%s", what, fault, debug.Stack())
+			err = errors.New("the simulator failed while it ran")
+		}
+	}()
+	return work()
 }
 
 // iotRuleRun is one message while its rule runs.
@@ -497,90 +571,161 @@ type iotRuleRun struct {
 	tx        *sql.Tx
 	targets   *IoTRuleTargets
 	region    string
+	seq       int64
+	starts    int
 	message   iotMessage
 	rule      row
 	version   string
 	trace     string
 	eval      *iotEval
+	payload   []byte         // the result of the SQL statement
+	ended     *IoTRuleAction // why no action runs
+	actions   []iotAction
+	onError   *iotAction
+	missed    string       // why a rule did not take the message of a republish action
 	published []iotMessage // for the subscribers, once the transaction is committed
 }
 
+var errIoTRuleReplaced = errors.New("the rule changed while a message was evaluated")
+
 // runIoTRule runs the rule of the oldest waiting message, as the rule is now,
-// and reports whether there was one. What the actions write and the end of the
-// wait are one transaction: a stop undoes both and the next start runs the
-// message again, so no action but Lambda's function happens twice.
+// and reports whether there was one. The SQL is evaluated before the
+// transaction, which every other request waits for. What the actions write and
+// the end of the wait are one transaction: a stop undoes both and the next start
+// runs the message again, so no action but Lambda's function happens twice.
 func (e *Engine) runIoTRule(ctx context.Context) bool {
-	x := &iotRuleRun{e: e, ctx: ctx, targets: e.cfg.IoTRules}
-	seq, err := x.transact(func(rule string) (err error) {
-		if x.rule, err = findARN(x.tx, "iot", rule); err != nil {
-			return err
-		}
-		return x.run()
-	})
+	x := &iotRuleRun{e: e, ctx: ctx, targets: e.cfg.IoTRules, trace: newID("uuid", "")}
+	db := mskReader{ctx, e.store.db}
+	var rule string
+	err := db.QueryRow("SELECT seq, starts, rule, region, topic, payload, client, hops FROM aws_iot_rule_messages ORDER BY seq LIMIT 1").
+		Scan(&x.seq, &x.starts, &rule, &x.region, &x.message.topic, &x.message.payload, &x.message.client, &x.message.hops)
 	if err == nil {
+		x.rule, err = findARN(db, "iot", rule)
+	}
+	if err != nil {
+		return false
+	}
+	try := func(work func() error) error { return recovered("the AWS IoT rule "+x.rule.Name, work) }
+	lost := "The simulator could not finish the rule; the message was dropped."
+	if x.starts >= iotRuleStarts {
+		lost = fmt.Sprintf("The simulator stopped %d times before the rule had run; the message was dropped.", x.starts)
+	} else if err = try(func() error { x.evaluate(); return x.transact(x.run) }); err == nil {
 		for _, m := range x.published {
 			e.mqtt.deliver(x.region, m)
 		}
 		return true
+	} else if errors.Is(err, errIoTRuleReplaced) {
+		return true // the message still waits, for the rule as it is now
 	}
-	if seq == 0 {
-		return false
-	}
-	// A message whose run the store cannot record must not hold back the others.
-	// After a stop this fails as well, and the message stays.
-	_, err = x.transact(func(rule string) error {
-		return x.record(IoTRuleAction{RuleARN: rule, Status: "FAILED", Detail: "The simulator could not store the result of the rule; the message was dropped."})
-	})
-	return err == nil
+	// A message whose run cannot be stored must not hold back the others. After a
+	// stop this fails as well, and the message stays.
+	return try(func() error {
+		return x.transact(func() error { return x.record(IoTRuleAction{Status: "FAILED", Detail: lost}) })
+	}) == nil
 }
 
-// transact takes the oldest message off the queue and handles it, both or
-// neither. seq is 0 when none waits.
-func (x *iotRuleRun) transact(handle func(rule string) error) (seq int64, err error) {
+// transact ends the wait of the message and handles it, both or neither. It
+// does nothing for a message whose wait was cancelled.
+func (x *iotRuleRun) transact(handle func() error) (err error) {
 	x.published = nil
 	if x.tx, err = x.e.store.db.BeginTx(x.ctx, nil); err != nil {
-		return 0, err
+		return err
 	}
 	defer x.tx.Rollback()
-	var rule string
-	if err := x.tx.QueryRow("DELETE FROM aws_iot_rule_messages WHERE seq=(SELECT min(seq) FROM aws_iot_rule_messages) RETURNING seq, rule, region, topic, payload, client, hops").
-		Scan(&seq, &rule, &x.region, &x.message.topic, &x.message.payload, &x.message.client, &x.message.hops); err != nil {
-		return 0, err
+	ended, err := x.tx.Exec("DELETE FROM aws_iot_rule_messages WHERE seq=?", x.seq)
+	if err != nil {
+		return err
 	}
-	x.trace = newID("uuid", "")
-	if err := handle(rule); err != nil {
-		return seq, err
+	if n, err := ended.RowsAffected(); n == 0 || err != nil {
+		return err
 	}
-	return seq, x.tx.Commit()
+	if err := handle(); err != nil {
+		return err
+	}
+	return x.tx.Commit()
 }
 
 func (x *iotRuleRun) record(a IoTRuleAction) error {
-	a.RuleARN, a.Topic, a.TraceID = cmp.Or(a.RuleARN, x.rule.ARN), x.message.topic, x.trace
+	a.RuleARN, a.Topic, a.TraceID = x.rule.ARN, x.message.topic, x.trace
 	return x.e.iotRecord(x.tx, x.region, a)
 }
 
-func (x *iotRuleRun) run() error {
+// evaluate does everything that needs no transaction.
+func (x *iotRuleRun) evaluate() {
 	x.version = iotSQLVersion(x.rule.Document)
-	statement, err := iotParseSQL(dataText(x.rule.Document["sql"]), x.version)
-	if err != nil {
-		return err // it was parsed when the rule was stored
-	}
 	x.eval = &iotEval{payload: x.message.payload, document: iotJSONValue(x.message.payload), topic: x.message.topic, client: cmp.Or(x.message.client, "n/a"),
 		account: x.e.cfg.Account, now: x.e.cfg.Now(), v2016: x.version == iotSQL2016}
-	payload, selected, err := statement.result(x.eval)
-	switch {
-	case err != nil:
-		return x.record(IoTRuleAction{Status: "FAILED", Detail: "SQL: " + err.Error()})
-	case !selected:
-		return x.record(IoTRuleAction{Status: "SKIPPED", Detail: "The WHERE clause was not true."})
+	statement, err := iotParseSQL(dataText(x.rule.Document["sql"]), x.version)
+	selected := false
+	if err == nil {
+		x.payload, selected, err = statement.result(x.eval)
 	}
 	actions, _ := x.rule.Document["actions"].([]any)
-	if len(actions) == 0 {
-		return x.record(IoTRuleAction{Status: "SKIPPED", Detail: "The rule has no action."})
+	switch {
+	case err != nil:
+		x.ended = &IoTRuleAction{Status: "FAILED", Detail: "SQL: " + err.Error()}
+	case !selected:
+		x.ended = &IoTRuleAction{Status: "SKIPPED", Detail: "The WHERE clause was not true."}
+	case len(actions) == 0:
+		x.ended = &IoTRuleAction{Status: "SKIPPED", Detail: "The rule has no action."}
+	default:
+		for _, action := range actions {
+			x.actions = append(x.actions, x.prepare(action))
+		}
+		if action := x.rule.Document["errorAction"]; action != nil {
+			a := x.prepare(action)
+			x.onError = &a
+		}
+	}
+}
+
+// prepare replaces the templates of an action and finds its target. Without a
+// message it checks only the members that hold no template.
+func (x *iotRuleRun) prepare(action any) (a iotAction) {
+	a.name, a.params = iotActionOf(action)
+	a.kind, a.text = iotActions[a.name], map[string]string{}
+	if role := dataText(a.params["roleArn"]); a.kind.permission != "" && !strings.HasPrefix(role, "arn:aws:iam::"+x.e.cfg.Account+":role/") {
+		a.refused = iotActionRefusal("roleArn must be the ARN of a role of this account.")
+		return a
+	}
+	if x.targets.Elsewhere != nil && x.targets.Elsewhere(a.kind.service) {
+		a.refused = iotActionRefusal("Another backend serves %s in this simulator process, and a rule cannot reach it.", a.kind.service)
+		return a
+	}
+	later := false
+	for _, member := range a.kind.templates {
+		text, form := dataText(a.params[member]), a.kind.forms[member]
+		if x.eval == nil && strings.Contains(text, "${") {
+			later = true
+			continue
+		}
+		var err error
+		if a.text[member], err = iotTemplate(text, x.version, x.eval); err == nil && form != nil && !form.MatchString(a.text[member]) {
+			err = fmt.Errorf("it does not have the form of such a name")
+		}
+		if err != nil {
+			a.refused = iotActionRefusal("%s: %s", member, err.Error())
+			return a
+		}
+	}
+	if !later {
+		a.target, a.refused = a.kind.target(x, a.text)
+	}
+	return a
+}
+
+func (x *iotRuleRun) run() error {
+	switch now, err := findARN(x.tx, "iot", x.rule.ARN); {
+	case err != nil:
+		return err
+	case now.Seq != x.rule.Seq || now.Generation != x.rule.Generation:
+		return errIoTRuleReplaced
+	case x.ended != nil:
+		return x.record(*x.ended)
 	}
 	var failures []any
-	for _, action := range actions {
-		failure, err := x.act(action, payload)
+	for _, a := range x.actions {
+		failure, err := x.act(a, x.payload)
 		if err != nil {
 			return err
 		}
@@ -588,62 +733,60 @@ func (x *iotRuleRun) run() error {
 			failures = append(failures, failure)
 		}
 	}
-	if failures == nil || x.rule.Document["errorAction"] == nil {
+	if failures == nil || x.onError == nil {
 		return nil
 	}
 	// The documented message: one for all failed actions of a rule.
-	_, err = x.act(x.rule.Document["errorAction"], iotJSON(map[string]any{"ruleName": x.rule.Name, "topic": x.message.topic, "cloudwatchTraceId": x.trace,
+	_, err := x.act(*x.onError, iotJSON(map[string]any{"ruleName": x.rule.Name, "topic": x.message.topic, "cloudwatchTraceId": x.trace,
 		"clientId": x.eval.client, "base64OriginalPayload": base64.StdEncoding.EncodeToString(x.message.payload), "failures": failures}))
 	return err
 }
 
 // act runs one action, whose refusal undoes what it wrote, and records it. A
 // failed action returns its entry in the message for the error action.
-func (x *iotRuleRun) act(action any, payload []byte) (map[string]any, error) {
-	name, params := iotActionOf(action)
-	kind := iotActions[name]
-	a := iotAction{params: params, text: map[string]string{}, payload: payload}
+func (x *iotRuleRun) act(a iotAction, payload []byte) (map[string]any, error) {
+	a.payload, x.missed = payload, ""
 	published := len(x.published)
 	reason, err := attemptDelivery(x.ctx, x.tx, func() (err error) {
-		for _, member := range kind.templates {
-			x.eval.made = 0
-			if a.text[member], err = iotTemplate(dataText(params[member]), x.version, x.eval); err != nil {
-				return iotActionRefusal("%s: %s", member, err.Error())
-			}
+		if a.refused != nil {
+			return a.refused
 		}
-		if a.target, err = kind.target(x, a.text); err != nil {
-			return err
+		if len(payload) > iotMaxPayload {
+			return iotActionRefusal("The message for the action holds more than 128 KB, the simulator's limit.")
 		}
-		if kind.permission != "" {
-			if a.allowed, err = x.targets.Role(x.ctx, x.tx, dataText(params["roleArn"]), "iot.amazonaws.com"); err != nil {
+		if a.kind.permission != "" {
+			if a.allowed, err = x.targets.Role(x.ctx, x.tx, dataText(a.params["roleArn"]), "iot.amazonaws.com"); err != nil {
 				return err
 			}
-			if !a.allowed(kind.permission, a.target) {
-				return iotActionRefusal("The role %s is not allowed to perform %s on %s.", dataText(params["roleArn"]), kind.permission, a.target)
+			if !a.allowed(a.kind.permission, a.target) {
+				return iotActionRefusal("The role %s is not allowed to perform %s on %s.", dataText(a.params["roleArn"]), a.kind.permission, a.target)
 			}
 		}
-		if kind.text && !utf8.Valid(payload) {
+		if a.kind.text && !utf8.Valid(payload) {
 			return errIoTBinary
 		}
-		return kind.run(x, a)
+		return a.kind.run(x, a)
 	})
 	if err != nil {
 		return nil, err
 	}
-	done := IoTRuleAction{Action: name, Resource: a.target, Status: "DELIVERED", Detail: "The action succeeded."}
-	if reason != "" {
+	done := IoTRuleAction{Action: a.name, Resource: a.target, Status: "DELIVERED", Detail: "The action succeeded."}
+	switch {
+	case reason != "":
 		x.published = x.published[:published]
 		done.Status, done.Detail = "FAILED", reason
-	} else if name == "lambda" {
+	case a.name == "lambda":
 		done.Detail = "Lambda accepted the event; its function has not ended yet."
+	case x.missed != "":
+		done.Detail = "The subscribers of the topic get the message, but a rule did not take it: " + x.missed
 	}
 	if err := x.record(done); err != nil {
 		return nil, err
 	}
 	if reason != "" {
-		return map[string]any{"failedAction": kind.name, "failedResource": a.target, "errorMessage": reason}, nil
+		return map[string]any{"failedAction": a.kind.name, "failedResource": a.target, "errorMessage": reason}, nil
 	}
-	if name == "lambda" {
+	if a.name == "lambda" {
 		_, err = x.tx.Exec("INSERT INTO aws_iot_rule_events(attempt, function, event, accepted) VALUES((SELECT max(seq) FROM aws_iot_rule_actions),?,?,?)", a.target, payload, x.e.cfg.Now().UnixMilli())
 	}
 	return nil, err

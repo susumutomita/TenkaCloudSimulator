@@ -22,10 +22,12 @@ import (
 // What is not listed in docs/aws-iot-core.md is refused when a rule is stored.
 const (
 	// Simulator choices.
-	iotSQLBytes = 8 << 10 // of one statement or template
-	iotSQLNodes = 256     // values and operators in it
-	iotSQLDepth = 32      // nested parentheses, calls and prefix operators
-	iotSQLWork  = 1 << 20 // bytes that one evaluation may make or compare
+	iotSQLBytes       = 8 << 10 // of one statement or template
+	iotSQLNodes       = 256     // values and operators in it
+	iotSQLDepth       = 32      // nested parentheses, calls and prefix operators
+	iotSQLWork        = 1 << 20 // bytes that a rule may read, compare and make for one message
+	iotNumberBytes    = 1 << 10 // digits of a number that is computed with
+	iotParameterBytes = 2 << 10 // of an action parameter with its templates replaced
 
 	iotSQL2015   = "2015-10-08"
 	iotSQL2016   = "2016-03-23"
@@ -214,7 +216,7 @@ func (p *iotParser) operand(least int) (left iotExpr, attribute []string) {
 		}
 	case p.take("-"):
 		x := p.expr(7)
-		left = func(v *iotEval) any { return v.arithmetic("-", json.Number("0"), x(v)) }
+		left = func(v *iotEval) any { return v.binary("-", json.Number("0"), x(v)) }
 	default:
 		left, attribute = p.primary()
 	}
@@ -309,7 +311,12 @@ func (p *iotParser) call(name string) iotExpr {
 			p.expect(",")
 		}
 		if function.scheme && len(args) == 0 && p.take("*") {
-			args = append(args, func(v *iotEval) any { return string(v.payload) })
+			args = append(args, func(v *iotEval) any {
+				if v.exceeded() != nil {
+					return iotUndefined{}
+				}
+				return string(v.payload)
+			})
 			continue
 		}
 		if function.scheme && len(args) == 1 && (p.kind != 's' || p.text[1:len(p.text)-1] != "base64") {
@@ -323,13 +330,18 @@ func (p *iotParser) call(name string) iotExpr {
 	return func(v *iotEval) any {
 		values := make([]any, len(args))
 		for i, arg := range args {
-			values[i] = arg(v)
+			if values[i] = arg(v); !v.charge(values[i]) {
+				return iotUndefined{}
+			}
 		}
 		return function.call(v, values)
 	}
 }
 
-// iotEval is one message while a rule looks at it.
+// iotEval is one message while a rule looks at it. The statement and every
+// template of the rule share its budget: operators and functions charge what
+// they read before they run, so that the time and memory of a message have one
+// limit, however many parts the rule has.
 type iotEval struct {
 	payload  []byte
 	document any // the JSON of the payload, or Undefined
@@ -338,7 +350,7 @@ type iotEval struct {
 	account  string
 	now      time.Time
 	v2016    bool
-	made     int // bytes; over iotSQLWork no result counts
+	used     int // bytes; over iotSQLWork no result counts
 }
 
 func iotJSONValue(data []byte) any {
@@ -368,12 +380,15 @@ func iotJSON(value any) []byte {
 	return bytes.TrimSuffix(out.Bytes(), []byte("\n"))
 }
 
-var errIoTSQLWork = fmt.Errorf("the expression makes or compares more than %d bytes, the simulator's limit", iotSQLWork)
+var (
+	errIoTSQLWork   = fmt.Errorf("the expressions of the rule read, compare or make more than %d bytes for one message, the simulator's limit", iotSQLWork)
+	errIoTParameter = fmt.Errorf("an action parameter with its templates replaced holds at most %d bytes, the simulator's limit", iotParameterBytes)
+)
 
 // result evaluates the statement. selected is false when WHERE is not true.
 func (s *iotStatement) result(v *iotEval) (payload []byte, selected bool, err error) {
 	if s.where != nil {
-		if yes, _ := iotTruth(s.where(v)); !yes || v.made > iotSQLWork {
+		if yes, _ := iotTruth(s.where(v)); !yes || v.exceeded() != nil {
 			return nil, false, v.exceeded()
 		}
 	}
@@ -394,7 +409,7 @@ func (s *iotStatement) result(v *iotEval) (payload []byte, selected bool, err er
 		}
 		for _, item := range s.items {
 			if value := item.expr(v); value != (any)(iotUndefined{}) {
-				iotPlace(out, item.path, value)
+				v.place(out, item.path, value)
 			}
 		}
 		selection = out
@@ -410,25 +425,28 @@ func (s *iotStatement) result(v *iotEval) (payload []byte, selected bool, err er
 }
 
 func (v *iotEval) exceeded() error {
-	if v.made > iotSQLWork {
+	if v.used > iotSQLWork {
 		return errIoTSQLWork
 	}
 	return nil
 }
 
-// iotPlace sets a member that a dotted alias names. It copies the objects on
-// the way, which may belong to the message.
-func iotPlace(object map[string]any, path []string, value any) {
+// place sets a member that a dotted alias names. It copies the objects on the
+// way, which may belong to the message.
+func (v *iotEval) place(object map[string]any, path []string, value any) {
 	if len(path) == 1 {
 		object[path[0]] = value
 		return
 	}
 	inner, _ := object[path[0]].(map[string]any)
+	if !v.room(8 * len(inner)) {
+		return
+	}
 	if inner = maps.Clone(inner); inner == nil {
 		inner = map[string]any{}
 	}
 	object[path[0]] = inner
-	iotPlace(inner, path[1:], value)
+	v.place(inner, path[1:], value)
 }
 
 // iotTemplate replaces every ${expression} of text. Without a message it only
@@ -437,12 +455,14 @@ func iotTemplate(text, version string, v *iotEval) (string, error) {
 	if len(text) > iotSQLBytes {
 		return "", iotSQLError("The simulator supports action parameters of at most %d bytes.", iotSQLBytes)
 	}
-	var out strings.Builder
+	out := ""
 	for {
 		before, rest, found := strings.Cut(text, "${")
-		out.WriteString(before)
+		if out += before; len(out) > iotParameterBytes {
+			return "", errIoTParameter
+		}
 		if !found {
-			return out.String(), nil
+			return out, nil
 		}
 		p := &iotParser{src: rest, v2016: version == iotSQL2016}
 		p.advance()
@@ -454,24 +474,26 @@ func iotTemplate(text, version string, v *iotEval) (string, error) {
 			return "", p.failed
 		}
 		if v != nil {
-			value, _ := v.text(expr(v))
+			value := expr(v)
+			v.charge(value)
+			part, _ := v.text(value)
 			if err := v.exceeded(); err != nil {
 				return "", err
 			}
-			out.WriteString(value)
+			out += part
 		}
 		text = rest[p.pos:]
 	}
 }
 
-// room charges the text an evaluation is about to make.
+// room charges bytes that an evaluation is about to use.
 func (v *iotEval) room(n int) bool {
-	v.made += n
-	return v.made <= iotSQLWork
+	v.used += n
+	return v.used <= iotSQLWork
 }
 
 // charge charges a whole value, which can hold the same large part many times.
-func (v *iotEval) charge(value any) bool { return v.room(iotSize(value, iotSQLWork)) }
+func (v *iotEval) charge(value any) bool { return v.room(iotSize(value, iotSQLWork-v.used)) }
 
 // iotSize is about the size of the JSON of a value; it stops above limit.
 func iotSize(value any, limit int) int {
@@ -541,6 +563,9 @@ func (v *iotEval) number(value any) (whole *big.Int, decimal float64, ok bool) {
 	default:
 		return nil, 0, false
 	}
+	if len(text) > iotNumberBytes {
+		return nil, 0, false
+	}
 	decimal, err := strconv.ParseFloat(text, 64)
 	if err != nil {
 		return nil, 0, false
@@ -572,7 +597,7 @@ func iotDecimal(f float64) any {
 func (v *iotEval) binary(word string, l, r any) any {
 	_, noLeft := l.(iotUndefined)
 	_, noRight := r.(iotUndefined)
-	if noLeft || noRight {
+	if noLeft || noRight || !v.charge(l) || !v.charge(r) {
 		return iotUndefined{}
 	}
 	switch word {
@@ -584,7 +609,7 @@ func (v *iotEval) binary(word string, l, r any) any {
 		}
 		return word == "AND" && a && b || word == "OR" && (a || b)
 	case "=", "<>":
-		return v.charge(l) && v.equal(l, r) == (word == "=")
+		return v.equal(l, r) == (word == "=")
 	case "<", "<=", ">", ">=":
 		a, x, ok := v.number(l)
 		b, y, also := v.number(r)
@@ -614,7 +639,7 @@ func (v *iotEval) join(values []any) any {
 	parts := make([]string, len(values))
 	for i, value := range values {
 		text, ok := v.text(value)
-		if !ok || !v.room(len(text)) {
+		if !ok {
 			return iotUndefined{}
 		}
 		parts[i] = text
@@ -667,9 +692,12 @@ func (v *iotEval) equal(l, r any) bool {
 		if !ok {
 			return false
 		}
-		a, p, _ := v.number(x)
-		b, q, _ := v.number(y)
-		if a != nil && b != nil {
+		a, p, ok := v.number(x)
+		b, q, also := v.number(y)
+		switch {
+		case !ok || !also: // too large or too long to compute with
+			return x == y
+		case a != nil && b != nil:
 			return a.Cmp(b) == 0
 		}
 		return p == q
@@ -755,7 +783,7 @@ var iotFunctions = map[string]iotFunction{
 			if !array {
 				items = []any{arg}
 			}
-			if _, missing := arg.(iotUndefined); missing || !v.charge(arg) {
+			if _, missing := arg.(iotUndefined); missing {
 				return iotUndefined{}
 			}
 			out = append(out, items...)
@@ -765,7 +793,7 @@ var iotFunctions = map[string]iotFunction{
 	"decode": {min: 2, max: 2, v2016: true, scheme: true, call: func(v *iotEval, args []any) any {
 		text, _ := args[0].(string)
 		data, err := base64.StdEncoding.DecodeString(text)
-		if err != nil || !v.room(len(data)) {
+		if err != nil {
 			return nil // "The function returns NULL if the string cannot be decoded."
 		}
 		if value := iotJSONValue(data); value != (any)(iotUndefined{}) {
@@ -775,7 +803,7 @@ var iotFunctions = map[string]iotFunction{
 	}},
 	"encode": {min: 2, max: 2, v2016: true, scheme: true, call: func(v *iotEval, args []any) any {
 		text, ok := v.text(args[0])
-		if !ok || !v.room(base64.StdEncoding.EncodedLen(len(text))) {
+		if !ok {
 			return iotUndefined{}
 		}
 		return base64.StdEncoding.EncodeToString([]byte(text))
@@ -791,7 +819,7 @@ var iotFunctions = map[string]iotFunction{
 		if items, array := args[0].([]any); array && ok && i >= 0 && i < len(items) {
 			return items[i]
 		}
-		if text, _ := args[0].(string); ok && i >= 0 && i < utf8.RuneCountInString(text) && v.room(4*len(text)) {
+		if text, _ := args[0].(string); ok && i >= 0 && i < utf8.RuneCountInString(text) {
 			return string([]rune(text)[i])
 		}
 		return iotUndefined{}
@@ -801,15 +829,12 @@ var iotFunctions = map[string]iotFunction{
 	"length": iotSince2016(iotOnText(1, func(_ *iotEval, s []string) any {
 		return json.Number(strconv.Itoa(utf8.RuneCountInString(s[0])))
 	})),
-	"lower": iotOnText(1, func(v *iotEval, s []string) any { return v.changed(s[0], strings.ToLower) }),
-	"newuuid": {call: func(v *iotEval, _ []any) any {
-		if id := newID("uuid", ""); v.room(len(id)) {
-			return id
-		}
-		return iotUndefined{}
+	"lower": iotOnText(1, func(_ *iotEval, s []string) any { return strings.ToLower(s[0]) }),
+	"newuuid": {call: func(*iotEval, []any) any {
+		return newID("uuid", "")
 	}},
 	"replace": iotOnText(3, func(v *iotEval, s []string) any {
-		if !v.room(len(s[0]) + strings.Count(s[0], s[1])*len(s[2])) {
+		if !v.room(strings.Count(s[0], s[1]) * len(s[2])) {
 			return iotUndefined{}
 		}
 		return strings.ReplaceAll(s[0], s[1], s[2])
@@ -818,7 +843,7 @@ var iotFunctions = map[string]iotFunction{
 	"startswith": iotOnText(2, func(_ *iotEval, s []string) any { return strings.HasPrefix(s[0], s[1]) }),
 	"substring": {min: 2, max: 3, call: func(v *iotEval, args []any) any {
 		text, ok := v.text(args[0])
-		if !ok || !v.room(4*len(text)) {
+		if !ok {
 			return iotUndefined{}
 		}
 		runes := []rune(text)
@@ -844,12 +869,5 @@ var iotFunctions = map[string]iotFunction{
 		return iotUndefined{}
 	}},
 	"trim":  iotOnText(1, func(_ *iotEval, s []string) any { return strings.TrimSpace(s[0]) }),
-	"upper": iotOnText(1, func(v *iotEval, s []string) any { return v.changed(s[0], strings.ToUpper) }),
-}
-
-func (v *iotEval) changed(text string, change func(string) string) any {
-	if !v.room(len(text)) {
-		return iotUndefined{}
-	}
-	return change(text)
+	"upper": iotOnText(1, func(_ *iotEval, s []string) any { return strings.ToUpper(s[0]) }),
 }
