@@ -203,6 +203,53 @@ func (b *Budget) Equal(x, y any) (bool, error) {
 	return okA && okC && a == c, nil
 }
 
+// search calls found for each place where part occurs in text, until found
+// returns false. strings.Index compares a long part anew at every place that
+// looks alike, for minutes when the texts are chosen for it. This search
+// (Knuth, Morris and Pratt) reads each byte once, so its price is known before
+// it starts.
+func (b *Budget) search(text, part string, overlap bool, found func(at int) bool) error {
+	if err := b.Step(1 + (len(text)+len(part))/64); err != nil || part == "" || len(part) > len(text) {
+		return err
+	}
+	// again[i] is how much of part still fits after a mismatch behind part[i].
+	again := make([]int32, len(part))
+	for i, k := 1, 0; i < len(part); i++ {
+		for k > 0 && part[i] != part[k] {
+			k = int(again[k-1])
+		}
+		if part[i] == part[k] {
+			k++
+		}
+		again[i] = int32(k)
+	}
+	for i, k := 0, 0; i < len(text); i++ {
+		for k > 0 && text[i] != part[k] {
+			k = int(again[k-1])
+		}
+		if text[i] == part[k] {
+			k++
+		}
+		if k < len(part) {
+			continue
+		}
+		if !found(i + 1 - k) {
+			return nil
+		}
+		if k = 0; overlap {
+			k = int(again[len(part)-1])
+		}
+	}
+	return nil
+}
+
+// Contains reports whether part occurs in text.
+func (b *Budget) Contains(text, part string) (bool, error) {
+	found := part == ""
+	err := b.search(text, part, false, func(int) bool { found = true; return false })
+	return found, err
+}
+
 // compare orders two numbers or two strings.
 func (b *Budget) compare(x, y any) (int, error) {
 	if a, ok := x.(string); ok {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -57,6 +58,42 @@ func TestTemplateFunctions(t *testing.T) {
 		if got, _ := json.Marshal(value); string(got) != want {
 			t.Errorf("%s = %s, want %s", text, got, want)
 		}
+	}
+}
+
+// The library searches text itself, so that no search can run unpaid. It must
+// find what the standard library finds, also where a part overlaps itself.
+func TestSearch(t *testing.T) {
+	words := []string{""}
+	for i := 0; len(words[i]) < 8; i++ {
+		words = append(words, words[i]+"a", words[i]+"b")
+	}
+	list := func(parts []string) []any {
+		out := []any{}
+		for _, part := range parts {
+			out = append(out, part)
+		}
+		return out
+	}
+	for _, part := range words[1:31] { // up to four letters
+		for _, text := range words {
+			for name, want := range map[string]any{
+				"contains": strings.Contains(text, part), "indexof": int64(strings.Index(text, part)), "lastindexof": int64(strings.LastIndex(text, part)),
+				"split": list(strings.Split(text, part)), "replace": strings.ReplaceAll(text, part, "-"),
+			} {
+				args := []any{text, part}
+				if name == "replace" {
+					args = append(args, "-")
+				}
+				if got, err := common[name].Call(&Scope{Budget: bounded(1000, 1000)}, args); err != nil || !reflect.DeepEqual(got, want) {
+					t.Fatalf("%s(%q, %q) = %v, want %v: %v", name, text, part, got, want, err)
+				}
+			}
+		}
+	}
+	long := strings.Repeat("ab", 1<<16)
+	if found, err := bounded(1000, 1<<20).Contains(long, long[1:]); err == nil {
+		t.Errorf("a search of %d characters was not paid: %v", len(long), found)
 	}
 }
 
