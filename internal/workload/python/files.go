@@ -40,6 +40,7 @@ type Files struct {
 	limit, used int64
 	inodes      uint64 // given so far
 	entries     int
+	readOnly    bool
 }
 
 // entry is a file or, with children, a directory.
@@ -60,6 +61,9 @@ func NewFiles(limit int64) *Files {
 	f.root.linked = true
 	return f
 }
+
+// Protect refuses every change from now on, as a read-only mount does.
+func (f *Files) Protect() { f.readOnly = true }
 
 // Put writes a file and the directories above it. The guest did not write it.
 func (f *Files) Put(name string, data []byte) error {
@@ -227,6 +231,11 @@ func (e *entry) stat() wasisys.Stat_t {
 func (f *Files) OpenFile(name string, flag sys.Oflag, _ fs.FileMode) (sys.File, sys.Errno) {
 	e, errno := f.find(name)
 	writes := flag&(sys.O_RDWR|sys.O_WRONLY) != 0
+	if f.readOnly {
+		if errno == sys.ENOENT && flag&sys.O_CREAT != 0 || errno == 0 && (writes || flag&sys.O_TRUNC != 0) {
+			return nil, sys.EROFS
+		}
+	}
 	switch {
 	case errno == sys.ENOENT && flag&sys.O_CREAT != 0:
 		if len(name) > maxFilesPath {
@@ -278,6 +287,9 @@ func (f *Files) Mkdir(name string, _ fs.FileMode) sys.Errno {
 	if _, errno := f.find(name); errno == 0 {
 		return sys.EEXIST
 	}
+	if f.readOnly {
+		return sys.EROFS
+	}
 	directory, last, errno := f.parent(name)
 	if errno != 0 {
 		return errno
@@ -296,6 +308,8 @@ func (f *Files) remove(name string, directories bool) sys.Errno {
 	switch {
 	case errno != 0:
 		return errno
+	case f.readOnly:
+		return sys.EROFS
 	case e.children != nil && !directories:
 		return sys.EISDIR
 	case e.children == nil && directories:
@@ -315,6 +329,9 @@ func (f *Files) Rename(from, to string) sys.Errno {
 	e, errno := f.find(from)
 	if errno != 0 {
 		return errno
+	}
+	if f.readOnly {
+		return sys.EROFS
 	}
 	if len(to) > maxFilesPath {
 		return sys.ENAMETOOLONG
@@ -367,6 +384,9 @@ func (e *entry) markWritten() {
 // Utimens implements sys.FS.
 func (f *Files) Utimens(name string, _, modified int64) sys.Errno {
 	e, errno := f.find(name)
+	if errno == 0 && f.readOnly {
+		return sys.EROFS
+	}
 	if errno == 0 && modified != sys.UTIME_OMIT {
 		e.modified = modified
 	}
@@ -403,6 +423,9 @@ func (o *opened) Truncate(size int64) sys.Errno {
 	return o.change(func() sys.Errno { return o.resize(size) })
 }
 func (o *opened) Utimens(_, modified int64) sys.Errno {
+	if o.files.readOnly {
+		return sys.EROFS
+	}
 	if modified != sys.UTIME_OMIT {
 		o.entry.modified = modified
 	}

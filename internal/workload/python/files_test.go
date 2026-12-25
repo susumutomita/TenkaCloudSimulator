@@ -104,6 +104,18 @@ for name in os.listdir("."):
 	if got := strings.Join(written, ","); got != "log.txt=one\ntwo\n,out/b.bin=0123xy67" {
 		t.Errorf("written %q", got)
 	}
+	files.Protect()
+	if out, code := run([]string{"-c"}, `
+import errno, os
+assert open("log.txt").read() == "one\ntwo\n" and os.listdir("out/moved") == []
+for change in (lambda: open("log.txt", "r+"), lambda: open("log.txt", "a"), lambda: open("log.txt", "w"), lambda: open("new", "w"), lambda: os.mkdir("new"),
+               lambda: os.unlink("log.txt"), lambda: os.rmdir("out/moved"), lambda: os.rename("log.txt", "new"), lambda: os.utime("log.txt", (1, 1))):
+    try: change()
+    except OSError as error: assert error.errno == errno.EROFS, error
+    else: raise AssertionError("changed")
+`); code != 0 {
+		t.Errorf("read-only: %d %s", code, out)
+	}
 	if _, there := files.Get("old.txt"); there {
 		t.Error("a deleted file is still there")
 	}
