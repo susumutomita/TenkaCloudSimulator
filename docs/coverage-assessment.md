@@ -10,7 +10,7 @@ model gains an honest configuration surface, or when an engine feature named her
 is added.
 
 Pinned sources:
-- AWS: botocore 1.41.6 service models. The services in `NEWER` of `tools/awsmodels/extract.py`,
+- AWS: botocore 1.41.6 service models. The services in `tools/awsmodels/versions.json`,
   which that version does not have, come from botocore 1.45.8.
 - Google Cloud: the discovery documents bundled with google-api-python-client 2.199.0.
   A product that this package lacks may still have a document that Google
@@ -31,6 +31,10 @@ The official incident-reporting workflow uses an AWS Support case with `serviceC
 
 ## No public API in the pinned official models
 
+“No botocore model” is about botocore 1.41.6. Version 1.45.8 has a model of the
+services in `tools/awsmodels/versions.json`; each leaves this table when the
+simulator serves it.
+
 | Issue | Product | Finding |
 | --- | --- | --- |
 | #134 | AWS CloudShell | No botocore model. |
@@ -50,7 +54,7 @@ The official incident-reporting workflow uses an AWS Support case with `serviceC
 | #197 | AWS DevOps Agent | No botocore model. |
 | #191 | AWS Security Agent | No botocore model. |
 | #209 | AWS Service Management Connector | No botocore model; it is distributed as an integration package. |
-| #192 | AWS Assurance | No botocore model. |
+| #192 | AWS Assurance | No model in botocore 1.41.6. That of 1.45.8 (`assurance`) offers only the Smithy RPC v2 CBOR protocol, which the catalog does not speak. |
 | #267 | AWS Continuum | No botocore model. |
 | #245 | AWS Network Security Manager | No botocore model. |
 | #244 | AWS Interconnect | No botocore model. |

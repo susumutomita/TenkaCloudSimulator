@@ -14,7 +14,7 @@ to hundreds of services and repeats the same wire, validation and storage code.
 Add `internal/aws/catalog`, an engine that serves reviewed per-service
 specifications against documentation-free subsets of the pinned official
 botocore 1.41.6 service models. The services that this version does not have
-come from the later version that `NEWER` in the script below names.
+come from the later version that `tools/awsmodels/versions.json` names.
 
 - `tools/awsmodels/extract.py` copies only the reviewed operations, their
   transitive shapes, paginators and the HTTP route of every official operation
