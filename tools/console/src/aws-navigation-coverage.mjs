@@ -70,10 +70,14 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   product('stepfunctions', 'AWS Step Functions', 'integration', model('stepfunctions', 'ListStateMachines')),
   product('swf', 'Amazon Simple Workflow Service', 'integration', model('swf', 'ListDomains', 'catalog-panel')),
   product('comprehend-medical', 'Amazon Comprehend Medical', 'machine-learning', model('comprehendmedical', 'ListEntitiesDetectionV2Jobs', 'catalog-panel')),
+  // https://docs.aws.amazon.com/elemental-inference/latest/userguide/what-is.html
+  product('elemental-inference', 'AWS Elemental Inference', 'machine-learning', model('elementalinference', 'ListFeeds')),
   product('lex', 'Amazon Lex', 'machine-learning', model('lexv2-models', 'ListBots'), model('lexv2-runtime', 'RecognizeText', 'catalog-panel')),
   product('augmented-ai', 'Amazon Augmented AI', 'machine-learning', model('sagemaker-a2i-runtime', 'ListHumanLoops', 'catalog-panel')),
 
   product('connect', 'Amazon Connect', 'business-applications', model('connect', 'ListInstances')),
+  // https://docs.aws.amazon.com/connecthealth/latest/userguide/what-is-service.html
+  product('connect-health', 'Amazon Connect Health', 'business-applications', model('connecthealth', 'ListDomains')),
   product('ses', 'Amazon SES', 'business-applications', model('sesv2', 'ListEmailIdentities')),
   product('chime-sdk', 'Amazon Chime SDK', 'business-applications', model('chime-sdk-meetings', 'GetMeeting', 'catalog-panel'), model('chime-sdk-messaging', 'ListChannels', 'catalog-panel')),
   product('wickr', 'AWS Wickr', 'business-applications', model('wickr', 'ListNetworks')),
