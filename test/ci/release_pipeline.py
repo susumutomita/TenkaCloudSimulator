@@ -502,8 +502,10 @@ concurrency:
                          ["    if: github.event_name == 'workflow_dispatch'", '        if: always()'])
         self.assertIn('          make build\n          AXE_SCRIPT=/tmp/simulator-audit/axe.min.js '
                       '/tmp/simulator-tests/bin/python test/e2e/service_scripts.py\n', job)
+        self.assertIn('/tmp/simulator-newer-sdk/bin/python test/e2e/service_scripts.py --newer\n', job)
         self.assertIn('make audit PYTHON=', workflow)
         module = self.service_scripts()
+        self.assertLessEqual(set(module.newer()), module.startable())
         selected, elsewhere, special = set(module.scripts()), module.started_elsewhere(), set(module.SPECIAL)
         self.assertLessEqual(special, module.startable())
         self.assertFalse(special & elsewhere, 'explained although another step starts it')
