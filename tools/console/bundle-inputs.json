@@ -45968,12 +45968,12 @@
       "format": "esm"
     },
     "src/incident-manager.mjs": {
-      "bytes": 5760,
+      "bytes": 5761,
       "imports": [],
       "format": "esm"
     },
     "src/incident-manager.jsx": {
-      "bytes": 10532,
+      "bytes": 10520,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -55321,7 +55321,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 130754,
+      "bytes": 131231,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -63121,7 +63121,7 @@
           "bytesInOutput": 1181
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 81123
+          "bytesInOutput": 81205
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10385
@@ -63625,7 +63625,7 @@
           "bytesInOutput": 3885
         },
         "src/incident-manager.jsx": {
-          "bytesInOutput": 8299
+          "bytesInOutput": 8293
         },
         "src/incident-manager.mjs": {
           "bytesInOutput": 3331
@@ -64555,7 +64555,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5434273
+      "bytes": 5434349
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],
