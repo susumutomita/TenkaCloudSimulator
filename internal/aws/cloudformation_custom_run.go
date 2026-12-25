@@ -140,7 +140,7 @@ func (g *Gateway) driveStack(ctx context.Context, id string) {
 			case <-ctx.Done():
 			case <-time.After(time.Second):
 			}
-			return
+			continue
 		}
 		if call == nil {
 			return
