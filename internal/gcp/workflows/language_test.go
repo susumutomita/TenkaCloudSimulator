@@ -85,6 +85,21 @@ func TestExpressions(t *testing.T) {
 	}
 }
 
+// An expression cannot call a subworkflow that waits, also not through others
+// that call each other.
+func TestAnExpressionDoesNotWait(t *testing.T) {
+	for last, want := range map[string]string{
+		`{"call":"sys.sleep","args":{"seconds":1}}`: "failed to build: error in step e: error evaluating return value: a waits or writes, so only a call step can call it",
+		`{"return":1}`: "1",
+	} {
+		source := `{"main":{"steps":[{"e":{"return":"${a()}"}}]},"a":{"steps":[{"s":{"call":"b","result":"r"}},{"t":{"return":"${r}"}}]},
+			"b":{"steps":[{"u":{"switch":[{"condition":"${1 == 2}","call":"a"}]}},{"v":{"call":"c","result":"r"}},{"w":{"return":"${r}"}}]},"c":{"steps":[{"x":` + last + `}]}}`
+		if got, _ := result(t, source, "null"); got != want {
+			t.Errorf("%s, want %s", got, want)
+		}
+	}
+}
+
 func quote(t *testing.T, s string) string {
 	t.Helper()
 	text, err := encodeJSON(s, "", "")
