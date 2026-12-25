@@ -326,6 +326,7 @@ func TestBatches(t *testing.T) {
 	}
 	send(query(key("p", "b")), 202, "HTTP/1.1 200 OK", `"N":2`)
 	send(query("http://example.com/acct/Items(PartitionKey='p', RowKey='b')"), 202, "HTTP/1.1 200 OK", `"N":2`) // as the official examples write it
+	send(query("http://other.example/acct/Items()"), 202, "HTTP/1.1 400", "InvalidUri")
 	send(query("Items()?$select="+strings.Repeat("a", maxLine)), 202, "HTTP/1.1 400", "too long")
 	send(strings.Replace(query("Items()"), " HTTP/1.1", "", 1), 202, "HTTP/1.1 400", "not an HTTP request")
 	send(strings.Replace(batch(insert("p", "z")), "--b--", "--b\r\nContent-Type: application/http\r\n\r\nGET Items() HTTP/1.1\r\n\r\n--b--", 1), 400, "exactly one change set")
