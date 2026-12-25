@@ -71,6 +71,13 @@ jobs and publishes after they succeed. The tag, the commit and the built
 artifacts stay the same. The command repeats every unsuccessful job, so do not
 use it when the list has another job: that failure is a defect to correct.
 
+If `publish` alone failed with `HTTP 403: Resource not accessible by integration`,
+compare the workflow files of the tag with `main`. The token of a workflow may
+not create a release for a commit whose workflow files (path and content) are on
+no branch. v0.3.6 failed this way: `main` had changed `ci.yml` after the tagged
+commit. Every check had passed and no release or draft existed, so repeating
+that job is enough once a branch has the same files again.
+
 ## Prepare from a fixed source
 
 Use Python 3.11+ with tarfile's data filter and Go 1.26.12. The repository embeds

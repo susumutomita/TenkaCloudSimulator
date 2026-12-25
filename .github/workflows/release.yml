@@ -111,7 +111,9 @@ jobs:
           if [[ "$RELEASE_TAG" == *-* ]]; then flags+=(--prerelease); fi
           # Upload as a draft first; a failed upload must not expose a partial public release.
           # Existing releases are never overwritten or resumed automatically.
-          gh release create "$RELEASE_TAG" --verify-tag --target "$GITHUB_SHA" --draft \
+          # No --target: the tag exists and was compared with GITHUB_SHA above. GitHub refuses this
+          # token a target whose workflow files are on no branch, such as an older commit of main.
+          gh release create "$RELEASE_TAG" --verify-tag --draft \
             --title "$RELEASE_TAG" --notes "Standalone simulator from source $GITHUB_SHA. See BUILDINFO.json and SHA256SUMS for provenance and integrity. Darwin binaries are not signed or notarized. Windows is not a release target." \
             "${flags[@]}" tenkacloud-simulator_* BUILDINFO.json SHA256SUMS
           gh release view "$RELEASE_TAG" --json assets > "$RUNNER_TEMP/release-assets.json"

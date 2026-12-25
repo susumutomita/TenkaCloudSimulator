@@ -381,7 +381,7 @@ concurrency:
           cd release
           flags=()
           if [[ "$RELEASE_TAG" == *-* ]]; then flags+=(--prerelease); fi
-          gh release create "$RELEASE_TAG" --verify-tag --target "$GITHUB_SHA" --draft \
+          gh release create "$RELEASE_TAG" --verify-tag --draft \
             --title "$RELEASE_TAG" --notes "Standalone simulator from source $GITHUB_SHA. See BUILDINFO.json and SHA256SUMS for provenance and integrity. Darwin binaries are not signed or notarized. Windows is not a release target." \
             "${flags[@]}" tenkacloud-simulator_* BUILDINFO.json SHA256SUMS
           gh release view "$RELEASE_TAG" --json assets > "$RUNNER_TEMP/release-assets.json"
