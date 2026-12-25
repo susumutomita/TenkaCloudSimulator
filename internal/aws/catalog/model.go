@@ -158,7 +158,7 @@ func loadModel(name string) (*Model, error) {
 // validateModel requires official provenance and closed shape references.
 func validateModel(model *Model) error {
 	name := model.Name
-	if model.Source.Package != "botocore" || model.Source.SHA256 == "" || model.Metadata.Protocol == "" {
+	if model.Source.Package != "botocore" || model.Source.Version == "" || model.Source.SHA256 == "" || model.Metadata.Protocol == "" {
 		return fmt.Errorf("catalog model %s lacks official provenance", name)
 	}
 	for opName, op := range model.Operations {
