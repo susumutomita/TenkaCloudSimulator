@@ -54,7 +54,7 @@ func parts(contentType string, body []byte) ([]part, error) {
 }
 
 // inner reads the request in a part of a batch. Its URL is that of the account
-// or relative to the account; the host in it is not compared.
+// or relative to the account.
 func (c *call) inner(p part) (*call, error) {
 	invalid := because("InvalidInput", "A part of the batch is not an HTTP request.")
 	if media, _, err := mime.ParseMediaType(p.header.Get("Content-Type")); err != nil || media != "application/http" {
@@ -80,7 +80,7 @@ func (c *call) inner(p part) (*call, error) {
 		return nil, invalid
 	}
 	target, err := url.Parse(address)
-	if err != nil {
+	if err != nil || target.Host != "" && !strings.EqualFold(target.Host, c.base.Host) {
 		return nil, refuse("InvalidUri")
 	}
 	query, err := url.ParseQuery(target.RawQuery)
