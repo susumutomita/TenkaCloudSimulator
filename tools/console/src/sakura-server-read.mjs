@@ -26,9 +26,12 @@ function record(value) {
     value.ServerPlan?.CPU === 2 && value.ServerPlan?.MemoryMB === 4096 &&
     [value.CreatedAt, value.ModifiedAt].every(date => typeof date === 'string' &&
       timestampPattern.test(date) && Number.isFinite(Date.parse(date))) &&
-    !['Availability', 'Instance', 'Disks', 'Interfaces'].some(key => Object.hasOwn(value, key)));
-  const {ID, Name, Description, CreatedAt, ModifiedAt} = value;
-  return {ID, Name, Description, CreatedAt, ModifiedAt, CPU: value.ServerPlan.CPU, MemoryMB: value.ServerPlan.MemoryMB};
+    !['Availability', 'Instance'].some(key => Object.hasOwn(value, key)));
+  const {ID, Name, Description, CreatedAt, ModifiedAt, Interfaces = [], Disks = []} = value;
+  requireProjection([Interfaces, Disks].every(held => Array.isArray(held) && held.every(row => serverID(row?.ID))));
+  return {ID, Name, Description, CreatedAt, ModifiedAt, CPU: value.ServerPlan.CPU, MemoryMB: value.ServerPlan.MemoryMB,
+    interfaces: Interfaces.map(row => ({ID: row.ID, mac: String(row.MACAddress), shared: row.Switch?.Scope === 'shared', network: row.Switch?.Name || ''})),
+    disks: Disks.map(row => ({ID: row.ID, name: String(row.Name)}))};
 }
 
 export async function readSakuraServers(request, capability, resource, signal) {
