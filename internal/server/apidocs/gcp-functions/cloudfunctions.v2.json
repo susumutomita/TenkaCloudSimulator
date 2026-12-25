@@ -1,0 +1,923 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Cloud Functions v2",
+    "version": "v2",
+    "description": "Google Cloud Run functions on the local simulator. A Python 3.12 function is copied from the local Cloud Storage and runs in the built-in interpreter. The configured project owner can deploy and call functions. What the simulator does not do is refused by name."
+  },
+  "servers": [
+    {
+      "url": "/_simulator/providers/gcp/cloudfunctions/v2"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Functions"
+    },
+    {
+      "name": "Runtimes"
+    },
+    {
+      "name": "Operations"
+    },
+    {
+      "name": "Locations"
+    }
+  ],
+  "paths": {
+    "/projects/{project}/locations/{location}/functions": {
+      "post": {
+        "operationId": "functions.create",
+        "summary": "Create a function",
+        "description": "Copies the source, loads the function and stores it. The reply is an operation that is done. A source that cannot be loaded is refused with the Python error.",
+        "tags": [
+          "Functions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/functions/docs/reference/rest/v2/projects.locations.functions/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "functionId",
+            "in": "query",
+            "required": true,
+            "description": "4 to 63 lowercase letters, digits and hyphens, from a letter on.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Function"
+              },
+              "example": {
+                "buildConfig": {
+                  "runtime": "python312",
+                  "entryPoint": "hello",
+                  "source": {
+                    "storageSource": {
+                      "bucket": "BUCKET",
+                      "object": "hello.zip"
+                    }
+                  }
+                },
+                "serviceConfig": {
+                  "environmentVariables": {
+                    "GREETING": "Hello"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "functions.list",
+        "summary": "List functions",
+        "description": "Lists the functions of the location by their ID.",
+        "tags": [
+          "Functions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/functions/docs/reference/rest/v2/projects.locations.functions/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "At most, and by default, 100.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListFunctionsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/functions/{function}": {
+      "get": {
+        "operationId": "functions.get",
+        "summary": "Get a function",
+        "description": "Returns the function with its url.",
+        "tags": [
+          "Functions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/functions/docs/reference/rest/v2/projects.locations.functions/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/function"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Function"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "functions.patch",
+        "summary": "Change a function",
+        "description": "Another configuration makes a new revision. buildConfig reads the source again.",
+        "tags": [
+          "Functions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/functions/docs/reference/rest/v2/projects.locations.functions/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/function"
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "required": false,
+            "description": "The fields to change, such as serviceConfig.environmentVariables. All of them without it.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Function"
+              },
+              "example": {
+                "buildConfig": {
+                  "runtime": "python312",
+                  "entryPoint": "hello",
+                  "source": {
+                    "storageSource": {
+                      "bucket": "BUCKET",
+                      "object": "hello.zip"
+                    }
+                  }
+                },
+                "serviceConfig": {
+                  "environmentVariables": {
+                    "GREETING": "Hello"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "functions.delete",
+        "summary": "Delete a function",
+        "description": "Deletes the function with its copy of the source.",
+        "tags": [
+          "Functions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/functions/docs/reference/rest/v2/projects.locations.functions/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/function"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/runtimes": {
+      "get": {
+        "operationId": "runtimes.list",
+        "summary": "List runtimes",
+        "description": "Returns python312.",
+        "tags": [
+          "Runtimes"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/functions/docs/reference/rest/v2/projects.locations.runtimes/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListRuntimesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/operations": {
+      "get": {
+        "operationId": "operations.list",
+        "summary": "List operations",
+        "description": "Lists the operations of the location, the newest first.",
+        "tags": [
+          "Operations"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/functions/docs/reference/rest/v2/projects.locations.operations/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "At most, and by default, 100.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListOperationsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/operations/{operation}": {
+      "get": {
+        "operationId": "operations.get",
+        "summary": "Get an operation",
+        "description": "Returns an operation. All of them are done.",
+        "tags": [
+          "Operations"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/functions/docs/reference/rest/v2/projects.locations.operations/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/operation"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations": {
+      "get": {
+        "operationId": "locations.list",
+        "summary": "List locations",
+        "description": "Lists the locations that the simulator serves.",
+        "tags": [
+          "Locations"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/functions/docs/reference/rest/v2/projects.locations/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "At most, and by default, 100.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListLocationsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "project": {
+        "name": "project",
+        "in": "path",
+        "required": true,
+        "description": "Configured local project ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "location": {
+        "name": "location",
+        "in": "path",
+        "required": true,
+        "description": "A location that the simulator serves.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "function": {
+        "name": "function",
+        "in": "path",
+        "required": true,
+        "description": "Function ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "operation": {
+        "name": "operation",
+        "in": "path",
+        "required": true,
+        "description": "Operation ID.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "Function": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "description": {
+            "type": "string",
+            "description": "At most 1,000 characters."
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "buildConfig": {
+            "$ref": "#/components/schemas/BuildConfig"
+          },
+          "serviceConfig": {
+            "$ref": "#/components/schemas/ServiceConfig"
+          },
+          "environment": {
+            "type": "string",
+            "description": "Only GEN_2."
+          },
+          "state": {
+            "type": "string",
+            "description": "Output only: ACTIVE."
+          },
+          "url": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "createTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "updateTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "eventTrigger": {
+            "$ref": "#/components/schemas/EventTrigger"
+          }
+        }
+      },
+      "EventTrigger": {
+        "type": "object",
+        "properties": {
+          "trigger": {
+            "type": "string",
+            "description": "Output only: the Eventarc trigger."
+          },
+          "triggerRegion": {
+            "type": "string",
+            "description": "The location of the bucket. The one of the function without it."
+          },
+          "eventType": {
+            "type": "string",
+            "description": "google.cloud.storage.object.v1.finalized, deleted or metadataUpdated."
+          },
+          "eventFilters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventFilter"
+            },
+            "description": "The bucket."
+          },
+          "retryPolicy": {
+            "type": "string",
+            "description": "RETRY_POLICY_DO_NOT_RETRY or RETRY_POLICY_RETRY."
+          }
+        }
+      },
+      "EventFilter": {
+        "type": "object",
+        "properties": {
+          "attribute": {
+            "type": "string",
+            "description": "bucket"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "BuildConfig": {
+        "type": "object",
+        "properties": {
+          "runtime": {
+            "type": "string",
+            "description": "Only python312."
+          },
+          "entryPoint": {
+            "type": "string",
+            "description": "A function of main.py, the function ID without it."
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "sourceProvenance": {
+            "$ref": "#/components/schemas/SourceProvenance"
+          }
+        }
+      },
+      "Source": {
+        "type": "object",
+        "properties": {
+          "storageSource": {
+            "$ref": "#/components/schemas/StorageSource"
+          }
+        }
+      },
+      "SourceProvenance": {
+        "type": "object",
+        "properties": {
+          "resolvedStorageSource": {
+            "$ref": "#/components/schemas/StorageSource"
+          }
+        }
+      },
+      "StorageSource": {
+        "type": "object",
+        "properties": {
+          "bucket": {
+            "type": "string",
+            "description": "A bucket of the project."
+          },
+          "object": {
+            "type": "string",
+            "description": "A .zip or .tar.gz file with main.py at its root."
+          },
+          "generation": {
+            "type": "string",
+            "description": "The current generation of the object."
+          }
+        }
+      },
+      "ServiceConfig": {
+        "type": "object",
+        "properties": {
+          "timeoutSeconds": {
+            "type": "integer",
+            "description": "1 to 20, 20 without it."
+          },
+          "availableMemory": {
+            "type": "string",
+            "description": "Only 128Mi."
+          },
+          "environmentVariables": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "At most 50, 7 KiB in all."
+          },
+          "maxInstanceCount": {
+            "type": "integer",
+            "description": "Stored."
+          },
+          "maxInstanceRequestConcurrency": {
+            "type": "integer",
+            "description": "Only 1."
+          },
+          "ingressSettings": {
+            "type": "string",
+            "description": "Only ALLOW_ALL."
+          },
+          "allTrafficOnLatestRevision": {
+            "type": "boolean",
+            "description": "Only true."
+          },
+          "revision": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "uri": {
+            "type": "string",
+            "description": "Output only."
+          }
+        }
+      },
+      "ListFunctionsResponse": {
+        "type": "object",
+        "properties": {
+          "functions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Function"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "Runtime": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "deprecationDate": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "decommissionDate": {
+            "$ref": "#/components/schemas/Date"
+          }
+        }
+      },
+      "Date": {
+        "type": "object",
+        "properties": {
+          "year": {
+            "type": "integer"
+          },
+          "month": {
+            "type": "integer"
+          },
+          "day": {
+            "type": "integer"
+          }
+        }
+      },
+      "ListRuntimesResponse": {
+        "type": "object",
+        "properties": {
+          "runtimes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Runtime"
+            }
+          }
+        }
+      },
+      "Operation": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "metadata": {
+            "type": "object"
+          },
+          "response": {
+            "type": "object"
+          }
+        }
+      },
+      "ListOperationsResponse": {
+        "type": "object",
+        "properties": {
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Operation"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "Location": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "locationId": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ListLocationsResponse": {
+        "type": "object",
+        "properties": {
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Location"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "message": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
