@@ -1,0 +1,1457 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Workflows v1",
+    "version": "v1",
+    "description": "Google Cloud Workflows and Workflow Executions on the local simulator. A workflow is built and its steps run, wait and end here. The configured project owner can use it. A workflow makes no HTTP request and calls no connector, and what the simulator does not do is refused by name."
+  },
+  "servers": [
+    {
+      "url": "/_simulator/providers/gcp"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Workflows"
+    },
+    {
+      "name": "Executions"
+    },
+    {
+      "name": "Step entries"
+    },
+    {
+      "name": "Operations"
+    },
+    {
+      "name": "Locations"
+    }
+  ],
+  "paths": {
+    "/workflows/v1/projects/{project}/locations/{location}/workflows": {
+      "post": {
+        "operationId": "workflows.create",
+        "summary": "Create a workflow",
+        "description": "Builds the source and stores the workflow with its first revision. The reply is an operation that is done. A source that cannot be built is refused with the step and the reason.",
+        "tags": [
+          "Workflows"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/workflows/docs/reference/rest/v1/projects.locations.workflows/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "workflowId",
+            "in": "query",
+            "required": true,
+            "description": "1 to 64 letters, digits, underscores and hyphens, from a letter on.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Workflow"
+              },
+              "example": {
+                "sourceContents": "main:\n  params: [args]\n  steps:\n    - pause:\n        call: sys.sleep\n        args: {seconds: 2}\n    - done:\n        return: ${\"Hello \" + args.name}\n"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "workflows.list",
+        "summary": "List workflows",
+        "description": "Lists the workflows of the location by their ID.",
+        "tags": [
+          "Workflows"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/workflows/docs/reference/rest/v1/projects.locations.workflows/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "At most, and by default, 100.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListWorkflowsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows/v1/projects/{project}/locations/{location}/workflows/{workflow}": {
+      "get": {
+        "operationId": "workflows.get",
+        "summary": "Get a workflow",
+        "description": "Returns the current revision, or the one of revisionId.",
+        "tags": [
+          "Workflows"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/workflows/docs/reference/rest/v1/projects.locations.workflows/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/workflow"
+          },
+          {
+            "name": "revisionId",
+            "in": "query",
+            "required": false,
+            "description": "A revision, such as 000001-a4d.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workflow"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "workflows.patch",
+        "summary": "Change a workflow",
+        "description": "Another source or other environment variables make a new revision.",
+        "tags": [
+          "Workflows"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/workflows/docs/reference/rest/v1/projects.locations.workflows/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/workflow"
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "required": false,
+            "description": "The fields to change: description, labels, sourceContents, callLogLevel, executionHistoryLevel, userEnvVars. All of them without it.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Workflow"
+              },
+              "example": {
+                "sourceContents": "main:\n  params: [args]\n  steps:\n    - pause:\n        call: sys.sleep\n        args: {seconds: 2}\n    - done:\n        return: ${\"Hello \" + args.name}\n"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "workflows.delete",
+        "summary": "Delete a workflow",
+        "description": "Deletes the workflow with its revisions and executions, and stops the ones that run.",
+        "tags": [
+          "Workflows"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/workflows/docs/reference/rest/v1/projects.locations.workflows/delete"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/workflow"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows/v1/projects/{project}/locations/{location}/workflows/{workflow}:listRevisions": {
+      "get": {
+        "operationId": "workflows.listRevisions",
+        "summary": "List revisions",
+        "description": "Lists the newest 20 revisions, the newest first.",
+        "tags": [
+          "Workflows"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/workflows/docs/reference/rest/v1/projects.locations.workflows/listRevisions"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/workflow"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "At most, and by default, 100.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListWorkflowsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflowexecutions/v1/projects/{project}/locations/{location}/workflows/{workflow}/executions": {
+      "post": {
+        "operationId": "executions.create",
+        "summary": "Start an execution",
+        "description": "Starts an execution of the current revision. 10 run at once and the next ones are queued.",
+        "tags": [
+          "Executions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/workflows/docs/reference/executions/rest/v1/projects.locations.workflows.executions/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/workflow"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Execution"
+              },
+              "example": {
+                "argument": "{\"name\": \"Ada\"}"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Execution"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "executions.list",
+        "summary": "List executions",
+        "description": "Lists the executions, the newest first.",
+        "tags": [
+          "Executions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/workflows/docs/reference/executions/rest/v1/projects.locations.workflows.executions/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/workflow"
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "description": "BASIC, the default, or FULL.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "At most, and by default, 100.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListExecutionsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflowexecutions/v1/projects/{project}/locations/{location}/workflows/{workflow}/executions/{execution}": {
+      "get": {
+        "operationId": "executions.get",
+        "summary": "Get an execution",
+        "description": "Returns the state, the current step, the result or the error.",
+        "tags": [
+          "Executions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/workflows/docs/reference/executions/rest/v1/projects.locations.workflows.executions/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/workflow"
+          },
+          {
+            "$ref": "#/components/parameters/execution"
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "description": "BASIC, or FULL, the default.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Execution"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflowexecutions/v1/projects/{project}/locations/{location}/workflows/{workflow}/executions/{execution}:cancel": {
+      "post": {
+        "operationId": "executions.cancel",
+        "summary": "Cancel an execution",
+        "description": "Ends an execution that has not ended.",
+        "tags": [
+          "Executions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/workflows/docs/reference/executions/rest/v1/projects.locations.workflows.executions/cancel"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/workflow"
+          },
+          {
+            "$ref": "#/components/parameters/execution"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Execution"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflowexecutions/v1/projects/{project}/locations/{location}/workflows/{workflow}/executions/{execution}:deleteExecutionHistory": {
+      "post": {
+        "operationId": "executions.deleteExecutionHistory",
+        "summary": "Delete the step entries",
+        "description": "Deletes the step entries of an execution that has ended.",
+        "tags": [
+          "Executions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/workflows/docs/reference/executions/rest/v1/projects.locations.workflows.executions/deleteExecutionHistory"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/workflow"
+          },
+          {
+            "$ref": "#/components/parameters/execution"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflowexecutions/v1/projects/{project}/locations/{location}/workflows/{workflow}/executions/{execution}/stepEntries": {
+      "get": {
+        "operationId": "stepEntries.list",
+        "summary": "List step entries",
+        "description": "Lists the first 1,000 steps that the execution ran.",
+        "tags": [
+          "Step entries"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/workflows/docs/reference/executions/rest/v1/projects.locations.workflows.executions.stepEntries/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/workflow"
+          },
+          {
+            "$ref": "#/components/parameters/execution"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "At most, and by default, 1000.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListStepEntriesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflowexecutions/v1/projects/{project}/locations/{location}/workflows/{workflow}/executions/{execution}/stepEntries/{entry}": {
+      "get": {
+        "operationId": "stepEntries.get",
+        "summary": "Get a step entry",
+        "description": "Returns one step that the execution ran.",
+        "tags": [
+          "Step entries"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/workflows/docs/reference/executions/rest/v1/projects.locations.workflows.executions.stepEntries/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/workflow"
+          },
+          {
+            "$ref": "#/components/parameters/execution"
+          },
+          {
+            "$ref": "#/components/parameters/entry"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepEntry"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows/v1/projects/{project}/locations/{location}/operations": {
+      "get": {
+        "operationId": "operations.list",
+        "summary": "List operations",
+        "description": "Lists the operations of the location, the newest first.",
+        "tags": [
+          "Operations"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/workflows/docs/reference/rest/v1/projects.locations.operations/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "At most, and by default, 100.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListOperationsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows/v1/projects/{project}/locations/{location}/operations/{operation}": {
+      "get": {
+        "operationId": "operations.get",
+        "summary": "Get an operation",
+        "description": "Returns an operation. All of them are done.",
+        "tags": [
+          "Operations"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/workflows/docs/reference/rest/v1/projects.locations.operations/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/operation"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows/v1/projects/{project}/locations": {
+      "get": {
+        "operationId": "locations.list",
+        "summary": "List locations",
+        "description": "Lists the locations that the simulator serves.",
+        "tags": [
+          "Locations"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/workflows/docs/reference/rest/v1/projects.locations/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "At most, and by default, 100.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListLocationsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows/v1/projects/{project}/locations/{location}": {
+      "get": {
+        "operationId": "locations.get",
+        "summary": "Get a location",
+        "description": "Returns a location.",
+        "tags": [
+          "Locations"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/workflows/docs/reference/rest/v1/projects.locations/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Location"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "project": {
+        "name": "project",
+        "in": "path",
+        "required": true,
+        "description": "Configured local project ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "location": {
+        "name": "location",
+        "in": "path",
+        "required": true,
+        "description": "A location that the simulator serves.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "workflow": {
+        "name": "workflow",
+        "in": "path",
+        "required": true,
+        "description": "Workflow ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "execution": {
+        "name": "execution",
+        "in": "path",
+        "required": true,
+        "description": "Execution ID, a UUID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "entry": {
+        "name": "entry",
+        "in": "path",
+        "required": true,
+        "description": "Number of the step entry.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "operation": {
+        "name": "operation",
+        "in": "path",
+        "required": true,
+        "description": "Operation ID.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "Workflow": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "description": {
+            "type": "string",
+            "description": "At most 1,000 characters."
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "sourceContents": {
+            "type": "string",
+            "description": "The workflow in YAML or JSON, at most 128 KiB."
+          },
+          "userEnvVars": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "At most 20, for sys.get_env."
+          },
+          "callLogLevel": {
+            "type": "string",
+            "description": "Only LOG_NONE."
+          },
+          "executionHistoryLevel": {
+            "type": "string",
+            "description": "Only EXECUTION_HISTORY_BASIC."
+          },
+          "state": {
+            "type": "string",
+            "description": "Output only: ACTIVE."
+          },
+          "revisionId": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "createTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "updateTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "revisionCreateTime": {
+            "type": "string",
+            "description": "Output only."
+          }
+        }
+      },
+      "ListWorkflowsResponse": {
+        "type": "object",
+        "properties": {
+          "workflows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Workflow"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "Execution": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "argument": {
+            "type": "string",
+            "description": "A JSON text, at most 512 KiB. main gets its value."
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The labels of the workflow without it."
+          },
+          "callLogLevel": {
+            "type": "string",
+            "description": "Only LOG_NONE."
+          },
+          "executionHistoryLevel": {
+            "type": "string",
+            "description": "Only EXECUTION_HISTORY_BASIC."
+          },
+          "disableConcurrencyQuotaOverflowBuffering": {
+            "type": "boolean",
+            "description": "Refuse the execution instead of queueing it."
+          },
+          "state": {
+            "type": "string",
+            "description": "Output only: QUEUED, ACTIVE, SUCCEEDED, FAILED or CANCELLED."
+          },
+          "result": {
+            "type": "string",
+            "description": "Output only: a JSON text."
+          },
+          "error": {
+            "$ref": "#/components/schemas/ExecutionError"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "workflowRevisionId": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "createTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "startTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "endTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "duration": {
+            "type": "string",
+            "description": "Output only."
+          }
+        }
+      },
+      "ExecutionError": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "type": "string",
+            "description": "The error as a JSON text."
+          },
+          "context": {
+            "type": "string",
+            "description": "The message with the place in the source."
+          },
+          "stackTrace": {
+            "$ref": "#/components/schemas/StackTrace"
+          }
+        }
+      },
+      "StackTrace": {
+        "type": "object",
+        "properties": {
+          "elements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StackTraceElement"
+            }
+          }
+        }
+      },
+      "StackTraceElement": {
+        "type": "object",
+        "properties": {
+          "routine": {
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          },
+          "position": {
+            "type": "object",
+            "description": "line, column and length."
+          }
+        }
+      },
+      "Status": {
+        "type": "object",
+        "properties": {
+          "currentSteps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            }
+          }
+        }
+      },
+      "Step": {
+        "type": "object",
+        "properties": {
+          "routine": {
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          }
+        }
+      },
+      "ListExecutionsResponse": {
+        "type": "object",
+        "properties": {
+          "executions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Execution"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "StepEntry": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "entryId": {
+            "type": "string"
+          },
+          "routine": {
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          },
+          "stepType": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "description": "STATE_IN_PROGRESS, STATE_SUCCEEDED, STATE_FAILED or STATE_CANCELLED."
+          },
+          "createTime": {
+            "type": "string"
+          },
+          "updateTime": {
+            "type": "string"
+          },
+          "exception": {
+            "type": "object",
+            "description": "payload is the error of a failed step."
+          },
+          "navigationInfo": {
+            "type": "object",
+            "description": "parent, children, next and previous."
+          },
+          "stepEntryMetadata": {
+            "type": "object",
+            "description": "threadId, progressNumber and progressType of an iteration or a branch."
+          }
+        }
+      },
+      "ListStepEntriesResponse": {
+        "type": "object",
+        "properties": {
+          "stepEntries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StepEntry"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          },
+          "totalSize": {
+            "type": "integer"
+          }
+        }
+      },
+      "Operation": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "metadata": {
+            "type": "object"
+          },
+          "response": {
+            "type": "object"
+          }
+        }
+      },
+      "ListOperationsResponse": {
+        "type": "object",
+        "properties": {
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Operation"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "Location": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "locationId": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ListLocationsResponse": {
+        "type": "object",
+        "properties": {
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Location"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "Empty": {
+        "type": "object",
+        "properties": {}
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "message": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

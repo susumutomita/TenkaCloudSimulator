@@ -50,7 +50,7 @@ func DefaultCloudStorageConfig() CloudStorageConfig {
 // gcpLocations are the Google Cloud locations the catalog accepts.
 var gcpLocations = []string{"global", "us-central1", "us-east1", "us-west1", "europe-west1", "asia-northeast1"}
 
-func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStorageConfig, batch *gcpbatch.Engine, dataflow *gcpdataflow.Engine) (*gcpcatalog.Engine, *gcpappengine.Engine, *licensemanager.Engine, *firebasestorage.Handler, error) {
+func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStorageConfig, batch *gcpbatch.Engine, dataflow *gcpdataflow.Engine, flow *gcpFlow) (*gcpcatalog.Engine, *gcpappengine.Engine, *licensemanager.Engine, *firebasestorage.Handler, error) {
 	gcp, err := gcpstorage.NewProjectHandler(db, gcpstorage.FactoryConfig{
 		Environment: cfg.Environment,
 		Projects:    []gcpstorage.ProjectBinding{{Project: gcpstorage.Project{ID: cfg.GCPProject, Number: cfg.GCPProjectNumber}, OwnerSubject: cfg.GCPOwner}},
@@ -172,6 +172,8 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 	storage := gcp
 	gcp = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
+		case flow.handler(r.URL.EscapedPath()) != nil:
+			flow.handler(r.URL.EscapedPath()).ServeHTTP(w, r)
 		// Match literal v1 route syntax only, preserving the escaped tail for
 		// the leaf to validate. Lookalike names/versions retain existing routing.
 		case strings.HasPrefix(r.URL.EscapedPath(), "/licensemanager/"):

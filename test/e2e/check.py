@@ -875,6 +875,9 @@ def handler(event,context):
  def test_gcp_appengine_official_clients_deploy_serve_split_firewall_two_teams_restart(self):
   subprocess.run([sys.executable, str(Path(__file__).with_name('gcp_appengine_sdk.py'))], check=True, timeout=300)
 
+ def test_gcp_workflows_official_client_runs_waits_restart_two_teams(self):
+  subprocess.run([sys.executable, str(Path(__file__).with_name('gcp_workflows_sdk.py'))], check=True, timeout=300)
+
  def test_gcp_appengine_console_reference_and_shared_native_state(self):
   subprocess.run([sys.executable, str(Path(__file__).with_name('gcp_appengine_console.py'))], check=True, timeout=300)
 
