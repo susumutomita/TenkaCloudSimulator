@@ -2210,8 +2210,25 @@ to user pools through the simulator wait during that time, and get HTTP 503 if
 it takes too long. That includes other SAML sign-ins and sign-outs, and the
 discovery document and the token exchange of the browser endpoints. The list of
 browser endpoints does not wait, because it reads only the names of pools and
-domains. Requests that go directly to the emulator, such as its own sign-in
-page, do not wait either.
+domains. A program in a [container build](aws-codebuild.md#optional-container-builds)
+waits, too, if it uses the name of a sign-in domain. So does a signed request for a
+service other than S3 whose path has the form of a sign-in page or a token
+endpoint, such as `/canary/login`. If the emulator does not know the service, the
+user pool answers.
+
+Requests that go directly to the emulator, such as its own sign-in page, do not
+wait. Neither do requests that the emulator makes itself, for a distribution or an API
+whose origin or integration is a sign-in domain. **During that time a user who has not
+activated a second factor can sign in there with the password alone**, and the
+session stays valid afterwards. That is every user with an empty
+`UserMFASettingList`, also after `VerifySoftwareToken` without
+`SetUserMFAPreference`. A user who has activated one gets no code there.
+Amazon Cognito has no such time: it
+[leaves the authentication of federated users to their provider](https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-settings-mfa.html)
+and needs no change of the pool. The emulator (read in the source of 1.0.1358) gives
+codes only after a sign-in on its own
+[page](https://github.com/aws/aws-emulator/blob/v1.0.1358/services/service-com-amazonaws-cognitoidentityprovider-awscognitoidentityproviderservice/src/state/hosted_ui.rs).
+That page has no step for a second factor and no exception for a federated user.
 
 The pool carries the tag `tenka:mfa-required` with the value `true` until the
 requirement is back. Right before each change of the requirement, Tenka reads

@@ -150,6 +150,9 @@ and container images from public packages, and keeps the parameters and the
 Shield Advanced subscription that you set for the next start. With `--entra-directory`,
 Node.js functions and container builds reach a local Entra directory by its official
 host names. The simulator itself downloads something only for `--aws-support-dir`.
+A request of a container build to a [sign-in domain](docs/aws-codebuild.md) has at
+most 64 KiB. It waits up to 25 seconds while a SAML sign-in changes the user pool
+(then HTTP 503), and the emulator has another 25 seconds to answer (then HTTP 502).
 
 [Select services at startup](docs/aws-service-routing.md) with `--aws-route`.
 For example, `--aws-route '*=aws-emulator' --aws-route ssm=tenka` keeps SSM
