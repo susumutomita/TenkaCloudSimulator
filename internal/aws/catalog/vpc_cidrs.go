@@ -61,7 +61,11 @@ type EC2CIDRBlock struct {
 
 // EC2CIDRBlocks lists the added blocks of a Region in the order they were added.
 func EC2CIDRBlocks(db querier, region string) ([]EC2CIDRBlock, error) {
-	rows, err := db.Query("SELECT id, vpc, subnet, block FROM aws_ec2_cidr_blocks WHERE region=? ORDER BY seq", region)
+	return ec2CIDRBlocksWhere(db, "region=?", region)
+}
+
+func ec2CIDRBlocksWhere(db querier, where string, args ...any) ([]EC2CIDRBlock, error) {
+	rows, err := db.Query("SELECT id, vpc, subnet, block FROM aws_ec2_cidr_blocks WHERE "+where+" ORDER BY seq", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -83,10 +87,10 @@ func EC2CIDRBlocks(db querier, region string) ([]EC2CIDRBlock, error) {
 
 // EC2VPCBlocks is every IPv4 block of a VPC, the block it was created with first.
 func EC2VPCBlocks(db querier, region, vpc string, first netip.Prefix) ([]netip.Prefix, error) {
-	added, err := EC2CIDRBlocks(db, region)
+	added, err := ec2CIDRBlocksWhere(db, "region=? AND vpc=? AND subnet=''", region, vpc)
 	blocks := []netip.Prefix{first}
 	for _, b := range added {
-		if b.VPC == vpc && b.Subnet == "" && b.Block.Addr().Is4() {
+		if b.Block.Addr().Is4() {
 			blocks = append(blocks, b.Block)
 		}
 	}
@@ -251,6 +255,15 @@ func (q *request) ec2AddIPv4(tx *sql.Tx, vpc string, blocks []netip.Prefix, text
 		if destination.Bits() > 0 && block.Bits() <= destination.Bits() && block.Overlaps(destination) {
 			return EC2CIDRBlock{}, ec2Refusal("InvalidVpc.Range", "The CIDR '%s' is the same as or larger than the destination %s of a route of the VPC.", block, destination)
 		}
+	}
+	neighbors, err := directConnectNeighbors(tx, q.region, vpc)
+	if err != nil {
+		return EC2CIDRBlock{}, err
+	}
+	if overlap, err := directConnectOverlap(tx, []netip.Prefix{block}, neighbors); err != nil {
+		return EC2CIDRBlock{}, err
+	} else if overlap != "" {
+		return EC2CIDRBlock{}, ec2Refusal("InvalidVpc.Range", "The CIDR '%s' is restricted by the Direct Connect gateway of the VPC: %s.", block, overlap)
 	}
 	return putEC2CIDRBlock(tx, q.region, EC2CIDRBlock{VPC: vpc, Block: block})
 }

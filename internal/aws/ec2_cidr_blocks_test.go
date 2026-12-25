@@ -49,6 +49,7 @@ func TestEC2AddedCIDRBlocksServeSubnetsAndRoutes(t *testing.T) {
 
 	contains(call(admin, 200, "DescribeVpcs", "Filter.1.Name", "cidr-block-association.cidr-block", "Filter.1.Value.1", "10.70.1.*"), vpc, block, v6)
 	contains(call(admin, 200, "DescribeSubnets", "SubnetId.1", subnet), inside, "<availabilityZoneId>use1-az1<")
+	contains(call(admin, 200, "DescribeSubnets", "SubnetId.1", other), "<ipv6CidrBlockAssociationSet></ipv6CidrBlockAssociationSet>")
 	if page := call(admin, 200, "DescribeSubnets", "Filter.1.Name", "vpc-id", "Filter.1.Value.1", "vpc-other"); strings.Contains(page, "<item>") {
 		t.Fatal(page)
 	}

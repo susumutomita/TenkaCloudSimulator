@@ -33,6 +33,10 @@ type ec2IPv6BlockRead struct {
 	Source    string       `xml:"ipSource"`
 }
 
+type ec2IPv6BlockSet struct {
+	Items []ec2IPv6BlockRead `xml:"item"`
+}
+
 var ec2BlockAssociated = ec2CIDRState{"associated"}
 
 func ec2IPv6Block(b catalog.EC2CIDRBlock, group, pool string) ec2IPv6BlockRead {
@@ -113,7 +117,7 @@ func (s ec2SubnetRead) complete(region string, added []catalog.EC2CIDRBlock) ec2
 	}
 	for _, b := range added {
 		if b.Subnet == s.ID {
-			s.IPv6 = append(s.IPv6, ec2IPv6Block(b, "", ""))
+			s.IPv6.Items = append(s.IPv6.Items, ec2IPv6Block(b, "", ""))
 		}
 	}
 	return s
@@ -122,7 +126,7 @@ func (s ec2SubnetRead) complete(region string, added []catalog.EC2CIDRBlock) ec2
 func (s ec2SubnetRead) listed() ec2ListRow {
 	facts := map[string][]string{"availability-zone": {s.AZ}, "availability-zone-id": {s.ZoneID}, "cidr-block": {s.CIDR}, "default-for-az": {"false"}, "ipv6-native": {"false"},
 		"map-public-ip-on-launch": {strconv.FormatBool(s.PublicIPv4 != nil && *s.PublicIPv4)}, "owner-id": {s.Owner}, "state": {s.State}, "subnet-arn": {s.ARN}, "subnet-id": {s.ID}, "vpc-id": {s.VPC}}
-	for _, b := range s.IPv6 {
+	for _, b := range s.IPv6.Items {
 		addBlockFacts(facts, "ipv6-cidr-block-association.", "ipv6-cidr-block", b.ID, b.Block)
 	}
 	return ec2ListRow{id: s.ID, facts: facts, tags: ec2TagMap(s.Tags)}

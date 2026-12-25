@@ -12,7 +12,10 @@ subnet of a CloudFormation stack is refused with `UnsupportedOperation`.
 | [AssociateSubnetCidrBlock](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_AssociateSubnetCidrBlock.html) | `SubnetId`, `Ipv6CidrBlock` |
 | [CreateVpc](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateVpc.html), [CreateSubnet](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateSubnet.html) | also `AmazonProvidedIpv6CidrBlock` and `Ipv6CidrBlock` |
 
-`CreateVpc` and `CreateSubnet` take `DryRun`; the EC2 API has none for the others.
+`CreateVpc` and `CreateSubnet` take `DryRun`; the EC2 API has none for the others. Their
+dry run checks the form of the request and the permissions, but not the VPC, its blocks
+or a limit. The operations on [prefix lists, DHCP option sets and
+reservations](ec2-vpc-configuration.md) make every check in a dry run.
 The caller needs the action of the same name on the
 VPC or subnet ARN.
 
@@ -29,11 +32,15 @@ and `InvalidVpc.Range` refuses anything else:
   needs a block of the same range in the VPC. `172.31.0.0/16` is refused, and so is
   a block of `10.0.0.0/16` beside one of `10.0.0.0/15`.
 - Loopback, link-local, multicast and `0.0.0.0/8` addresses are refused.
+- It overlaps no VPC that shares the [Direct Connect gateway](aws-direct-connect.md) of
+  the VPC, by their virtual private gateways.
 
 Each block gives every custom and main route table of the VPC a `local` route, and
 subnets can be created in it. A transit gateway, Cloud WAN and Direct Connect
 propagate every block of an attached VPC. The rules of a
-[security group](ec2-read-discovery.md) still take only addresses of the first block.
+[security group](ec2-read-discovery.md) still take only addresses of the first block,
+and the default `$HOME_NET` of a [network firewall](aws-network-firewall.md) is that
+block alone.
 
 A block that a subnet uses answers `DependencyViolation`, and the first block of a
 VPC `OperationNotPermitted`.
@@ -56,8 +63,7 @@ answered, so the states `associating` and `disassociating` never appear.
 
 Both take `VpcId.N` or `SubnetId.N`, `Filter.N`, `MaxResults` (5 to 1000), `NextToken`
 and `DryRun`. A missing ID answers `InvalidVpcID.NotFound` or `InvalidSubnetID.NotFound`.
-Filter values take the wildcards `*` and `?`; a request has at most 10 filters. The
-filters are `tag:<key>`, `tag-key` and:
+The filters are `tag:<key>`, `tag-key` and:
 
 - [DescribeVpcs](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeVpcs.html):
   `cidr`, `cidr-block-association.*`, `dhcp-options-id`, `ipv6-cidr-block-association.*`,
@@ -66,6 +72,18 @@ filters are `tag:<key>`, `tag-key` and:
   `availability-zone`, `availability-zone-id`, `cidr-block`, `default-for-az`,
   `ipv6-cidr-block-association.*`, `ipv6-native`, `map-public-ip-on-launch`, `owner-id`,
   `state`, `subnet-arn`, `subnet-id`, `vpc-id`
+
+The filters of these two operations, of `DescribeTags`, of the
+[EBS listings](aws-ebs.md) and of the EC2 networking catalog follow the
+[user guide](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/Using_Filtering.html):
+`*` is any characters, `?` at most one, and a backslash makes the next character literal;
+a value has at most 255 characters, and a request 50 filters with 200 values together
+(`FilterLimitExceeded`). The simulator adds one limit: the values with a wildcard have at
+most 1,000 characters together.
+
+A `NextToken` of `DescribeVpcs`, `DescribeSubnets` or `DescribeTags` is a position in the
+listing, so a row can be repeated or left out when a resource is created or deleted
+between two pages.
 
 `availableIpAddressCount` is not answered, because the simulator does not count the
 addresses that its services use. There is no default VPC and no default subnet. The zone IDs are those of

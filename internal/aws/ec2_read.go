@@ -448,20 +448,20 @@ type ec2VPCRead struct {
 	ManagedBy   string             `xml:"simulatorManagedBy"`
 }
 type ec2SubnetRead struct {
-	ID         string             `xml:"subnetId"`
-	ARN        string             `xml:"subnetArn"`
-	Owner      string             `xml:"ownerId"`
-	VPC        string             `xml:"vpcId"`
-	CIDR       string             `xml:"cidrBlock"`
-	State      string             `xml:"state"`
-	AZ         string             `xml:"availabilityZone,omitempty"`
-	ZoneID     string             `xml:"availabilityZoneId,omitempty"`
-	Default    bool               `xml:"defaultForAz"`
-	IPv6Native bool               `xml:"ipv6Native"`
-	IPv6       []ec2IPv6BlockRead `xml:"ipv6CidrBlockAssociationSet>item"`
-	ManagedBy  string             `xml:"simulatorManagedBy,omitempty"`
-	PublicIPv4 *bool              `xml:"mapPublicIpOnLaunch,omitempty"`
-	Tags       []ec2Tag           `xml:"tagSet>item"`
+	ID         string          `xml:"subnetId"`
+	ARN        string          `xml:"subnetArn"`
+	Owner      string          `xml:"ownerId"`
+	VPC        string          `xml:"vpcId"`
+	CIDR       string          `xml:"cidrBlock"`
+	State      string          `xml:"state"`
+	AZ         string          `xml:"availabilityZone,omitempty"`
+	ZoneID     string          `xml:"availabilityZoneId,omitempty"`
+	Default    bool            `xml:"defaultForAz"`
+	IPv6Native bool            `xml:"ipv6Native"`
+	IPv6       ec2IPv6BlockSet `xml:"ipv6CidrBlockAssociationSet"` // EC2 sends it when it is empty, too
+	ManagedBy  string          `xml:"simulatorManagedBy,omitempty"`
+	PublicIPv4 *bool           `xml:"mapPublicIpOnLaunch,omitempty"`
+	Tags       []ec2Tag        `xml:"tagSet>item"`
 }
 type ec2SubnetSet struct {
 	Items []ec2SubnetRead `xml:"item"`

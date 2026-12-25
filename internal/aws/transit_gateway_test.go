@@ -26,6 +26,7 @@ func TestTransitGatewayRoutesBetweenVPCs(t *testing.T) {
 	}
 	here, from := network("10.1.0.0/16", "10.1.0.0/24")
 	there, to := network("10.2.0.0/16", "10.2.0.0/24")
+	call(admin, 200, "AssociateVpcCidrBlock", "VpcId", here, "AmazonProvidedIpv6CidrBlock", "true") // no IPv4 answer reads its local route
 	decide := func(principal string, status int, parts ...string) {
 		t.Helper()
 		r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/_ec2/route?"+url.Values{"subnet": {from}, "destination": {"10.2.0.9"}}.Encode(), nil)

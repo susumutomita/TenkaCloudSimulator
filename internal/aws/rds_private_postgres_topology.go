@@ -52,9 +52,13 @@ func ValidateRDSPrivatePostgresTopology(ctx context.Context, tx *sql.Tx, refs ca
 	if err != nil || vpc.Kind != "AWS::EC2::VPC" || vpc.StackID != owner || vpc.Revision <= 0 || !space.Addr().Is4() || space != space.Masked() {
 		return privatePostgresNetworkFault()
 	}
+	blocks, err := nativeVPCBlocks(tx, vpc)
+	if err != nil {
+		return privatePostgresReadFault(err)
+	}
 	for _, subnet := range subnets {
 		block, err := netip.ParsePrefix(subnet.CIDR)
-		if err != nil || !block.Addr().Is4() || block != block.Masked() || block.Bits() < space.Bits() || !space.Contains(block.Addr()) {
+		if err != nil || !block.Addr().Is4() || block != block.Masked() || !insideBlock(blocks, block) {
 			return privatePostgresNetworkFault()
 		}
 	}

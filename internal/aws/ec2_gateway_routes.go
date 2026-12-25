@@ -191,6 +191,9 @@ func LocalEC2RouteTables(ctx context.Context, tx *sql.Tx, region, vpc string) ([
 			}
 		}
 		for _, route := range item.Routes {
+			if route.CIDR == "" {
+				continue // the local route of an IPv6 block: the question is about IPv4 addresses
+			}
 			destination, err := netip.ParsePrefix(route.CIDR)
 			if err != nil {
 				return nil, err
