@@ -91,6 +91,8 @@ export default function AzureARMView({request, catalog}) {
   const [typeName, setTypeName] = useState(GROUP_TYPE);
   const type = types.find(x => x.type === typeName);
   const parentType = type?.parent ? types.find(x => x.type === type.parent) : null;
+  // Some types have no list for the whole subscription.
+  const oneGroup = Boolean(parentType || type && !type.operations.listAll);
   const [groups, setGroups] = useState([]), [group, setGroup] = useState(''), [parents, setParents] = useState([]), [parent, setParent] = useState('');
   const [items, setItems] = useState([]), [next, setNext] = useState(''), [selected, setSelected] = useState(null), [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
@@ -136,8 +138,7 @@ export default function AzureARMView({request, catalog}) {
       let scope = options.group ?? group;
       if (scope && !g.rows.some(r => r.name === scope)) scope = '';
       if (type.type === GROUP_TYPE) { setItems(g.rows); setNext(g.next); return; }
-      // Some types have no list for the whole subscription.
-      if ((parentType || !type.operations.listAll) && !scope) scope = g.rows[0]?.name || '';
+      if (oneGroup && !scope) scope = g.rows[0]?.name || '';
       setGroup(scope);
       if (parentType) {
         if (!scope) { setParents([]); setItems([]); setNext(''); return; }
@@ -152,7 +153,7 @@ export default function AzureARMView({request, catalog}) {
         if (valid(epoch)) { setItems(page.rows); setNext(page.next); }
         return;
       }
-      if (!scope && !type.operations.listAll) { setItems([]); setNext(''); return; }
+      if (!scope && oneGroup) { setItems([]); setNext(''); return; }
       const page = scope ? await listAll(type.operations.list, [sub, scope], type.provider) : await listAll(type.operations.listAll, [sub], type.provider);
       if (valid(epoch)) { setItems(page.rows); setNext(page.next); }
     } catch (e) { if (valid(epoch)) { setItems([]); setError(e.message); } }
@@ -258,7 +259,7 @@ export default function AzureARMView({request, catalog}) {
         {scoped && <div className="azure-arm-scope">
           <label htmlFor={ids + 'group'}>{t('Resource group', 'リソース グループ')}</label>
           <select id={ids + 'group'} value={group} disabled={busy || loading} onChange={e => { setGroup(e.target.value); load({group: e.target.value}); }}>
-            {!parentType && <option value="">{t('All resource groups', 'すべてのリソース グループ')}</option>}
+            {!oneGroup && <option value="">{t('All resource groups', 'すべてのリソース グループ')}</option>}
             {groups.map(g => <option key={g.name} value={g.name}>{g.name}</option>)}
           </select>
           {parentType && <><label htmlFor={ids + 'parent'}>{title(parentType)}</label>
