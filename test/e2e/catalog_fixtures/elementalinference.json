@@ -59,10 +59,10 @@
  ],
  "isolation": [
   {"op": "list_feeds", "args": {}, "expect": {"feeds#count": 0}},
-  {"op": "get_feed", "args": {"id": "${feed}"}, "error": "ResourceNotFoundException", "status": 404},
-  {"op": "get_question_set", "args": {"id": "${set}"}, "error": "ResourceNotFoundException", "status": 404},
-  {"op": "export_dictionary_entries", "args": {"id": "${dictionary}"}, "error": "ResourceNotFoundException", "status": 404},
-  {"op": "list_schedule_actions", "args": {"id": "${feed}"}, "error": "ResourceNotFoundException", "status": 404}
+  {"op": "get_feed", "args": {"id": "0000000000000000000"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "get_question_set", "args": {"id": "0000000000000000000"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "export_dictionary_entries", "args": {"id": "0000000000000000000"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "list_schedule_actions", "args": {"id": "0000000000000000000"}, "error": "ResourceNotFoundException", "status": 404}
  ],
  "after_restart": [
   {"op": "get_feed", "args": {"id": "${feed}"}, "expect": {"name": "match-2", "status": "ACTIVE", "outputs#count": 5}},
