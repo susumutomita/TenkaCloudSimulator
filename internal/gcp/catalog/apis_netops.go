@@ -515,11 +515,11 @@ var cloudMonitoring = &API{
 		{Method: "projects.uptimeCheckConfigs.delete", Kind: Delete, Collection: "uptimeCheckConfigs"},
 	},
 	Bounds: []string{
-		"Alert policies, notification channels and uptime check configurations are configuration metadata: no metric, time series, incident or uptime probe exists, conditions are never evaluated and no notification is sent.",
+		"Alert policies, notification channels and uptime check configurations are configuration metadata: no incident or uptime probe exists, conditions are never evaluated and no notification is sent. Metric descriptors and time series are served separately, see docs/gcp-monitoring.md.",
 		"Resource IDs are server-generated. Condition names, creation and mutation records and verification status are not assigned; client-sent records and verification status are dropped as the official API ignores them.",
 		"A patch without updateMask updates only the supplied fields rather than replacing the resource, and updateMask paths use JSON field names such as displayName. Deleting a notification channel does not check alert policies that reference it.",
 		"Notification channel credentials (tokens, passwords, service keys) and uptime check passwords or secret headers are refused and never stored; channel verification methods are not implemented.",
-		"Groups, snoozes, services, SLOs, metric descriptors and time series are not implemented.",
+		"Groups, snoozes, services and SLOs are not implemented.",
 	},
 }
 

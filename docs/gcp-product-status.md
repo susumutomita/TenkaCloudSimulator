@@ -51,8 +51,8 @@ involve. It is not a plan.
 
 | Status | With an issue | Without an issue | Total |
 | --- | ---: | ---: | ---: |
-| Implemented in part | 17 | 0 | 17 |
-| Configuration records only | 57 | 0 | 57 |
+| Implemented in part | 18 | 0 | 18 |
+| Configuration records only | 56 | 0 | 56 |
 | Not started | 7 | 81 | 88 |
 | No separate API | 2 | 14 | 16 |
 | Part of another product | 1 | 33 | 34 |
@@ -124,7 +124,7 @@ that are not served.
 | [#371](https://github.com/susumutomita/TenkaCloudSimulator/issues/371) | Networking | Virtual Private Cloud | Configuration records only | Networks, subnetworks, firewalls and routes. No packet is routed. [Operations and limits](gcp-catalog.md) | [compute v1](https://compute.googleapis.com/$discovery/rest?version=v1) |
 | [#372](https://github.com/susumutomita/TenkaCloudSimulator/issues/372) | Operations | Cloud Logging | Implemented in part | Entries are written and found with the query language over REST. Sinks, exclusions, metrics, buckets and views are records without effect. [Operations and limits](gcp-logging.md) | [logging v2](https://logging.googleapis.com/$discovery/rest?version=v2) |
 | [#373](https://github.com/susumutomita/TenkaCloudSimulator/issues/373) | Operations | Error Reporting | Implemented in part | Event grouping and group states. [Operations and limits](gcp-error-reporting.md) | — |
-| [#374](https://github.com/susumutomita/TenkaCloudSimulator/issues/374) | Operations | Cloud Monitoring | Configuration records only | Alert policies, notification channels and uptime checks. No time series. [Operations and limits](gcp-catalog.md) | [monitoring v3](https://monitoring.googleapis.com/$discovery/rest?version=v3) |
+| [#374](https://github.com/susumutomita/TenkaCloudSimulator/issues/374) | Operations | Cloud Monitoring | Implemented in part | Points of user-defined metrics are written, listed, aligned and reduced. Alert policies, notification channels and uptime checks are records without effect. [Operations and limits](gcp-monitoring.md) | [monitoring v3](https://monitoring.googleapis.com/$discovery/rest?version=v3) |
 | [#375](https://github.com/susumutomita/TenkaCloudSimulator/issues/375) | Operations | Cloud Profiler | Implemented in part | Checked and stored pprof profiles. [Operations and limits](gcp-profiler.md) | — |
 | [#376](https://github.com/susumutomita/TenkaCloudSimulator/issues/376) | Operations | Cloud Trace | Implemented in part | Stored and listed spans. [Operations and limits](gcp-trace.md) | — |
 | [#377](https://github.com/susumutomita/TenkaCloudSimulator/issues/377) | Operations | Backup and DR Service | Configuration records only | Backup vaults, backup plans and management servers. [Operations and limits](gcp-catalog.md) | [backupdr v1](https://backupdr.googleapis.com/$discovery/rest?version=v1) |
