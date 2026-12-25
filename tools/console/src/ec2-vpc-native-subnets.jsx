@@ -16,8 +16,8 @@ import {createVpcNativeSubnet,deleteVpcNativeSubnet,loadVpcSubnets,modifyVpcNati
 
 export default function VPCNativeSubnets({request,region,vpc,onSaving,publicIPv4=false}) {
   const {t} = useLocale();
-  const {id,cidr,managedBy} = vpc;
-  const scope = useMemo(()=>({request,region,vpc:{id,cidr,managedBy},publicIPv4}),[request,region,id,cidr,managedBy,publicIPv4]);
+  const {id,cidr,blocks,managedBy} = vpc;
+  const scope = useMemo(()=>({request,region,vpc:{id,cidr,blocks,managedBy},publicIPv4}),[request,region,id,cidr,blocks,managedBy,publicIPv4]);
   const target = subnetTarget(vpc), writable = target==='ec2', settings = writable&&scope.publicIPv4;
   const active = useRef(null);
   const [snapshot,setSnapshot] = useState(null), [modal,setModal] = useState(null), [notice,setNotice] = useState(null);

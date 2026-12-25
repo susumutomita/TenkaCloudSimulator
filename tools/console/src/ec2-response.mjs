@@ -27,9 +27,10 @@ function nameTag(node){
 // managedBy is the simulator extension: 'ec2' VPCs can be deleted natively,
 // 'cloudformation' VPCs only with their stack; absent means unconfirmed.
 function vpcRow(n){
-  // The first of these blocks is the cidrBlock of the VPC.
+  // The first of these blocks is the cidrBlock of the VPC. A text, so that a
+  // view that depends on it does not read again after an equal answer.
   const blocks=nodes(one(n,'cidrBlockAssociationSet'),'item').map(item=>value(item,'cidrBlock',true));
-  return {id:value(n,'vpcId'),name:nameTag(n),cidr:value(n,'cidrBlock'),managedBy:value(n,'simulatorManagedBy'),...(blocks.length>1?{blocks}:{})};
+  return {id:value(n,'vpcId'),name:nameTag(n),cidr:value(n,'cidrBlock'),managedBy:value(n,'simulatorManagedBy'),...(blocks.length>1?{blocks:blocks.join(' ')}:{})};
 }
 function instanceRow(n){
   const groups=nodes(one(n,'groupSet'),'item');

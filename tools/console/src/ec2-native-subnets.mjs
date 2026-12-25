@@ -44,7 +44,7 @@ export function subnetTarget(vpc) {
 }
 
 export function nativeSubnetCIDR(vpc, input) {
-  const child = prefix(input), parents = [vpc?.cidr, ...vpc?.blocks ?? []].map(prefix);
+  const child = prefix(input), parents = [vpc?.cidr, ...(vpc?.blocks ?? '').split(' ')].map(prefix);
   return child && parents[0] && parents.some(parent => parent && child.start >= parent.start && child.end <= parent.end) ? child.cidr : '';
 }
 

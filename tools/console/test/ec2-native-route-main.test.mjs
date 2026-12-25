@@ -75,7 +75,7 @@ test('fresh native main/local are verified in full pagination; exact/read filter
 });
 
 test('the local routes of added blocks stay beside the one of the first block, and their subnets are accepted',async()=>{
-  const v6='2001:db8:0:100::/56',wide={...vpc,blocks:[cidr,'10.0.5.0/24']};
+  const v6='2001:db8:0:100::/56',wide={...vpc,blocks:cidr+' 10.0.5.0/24'};
   const locals={routeSet:[route('10.0.5.0/24'),route(),record({destinationIpv6CidrBlock:v6,gatewayId:'local',origin:'CreateRouteTable',state:'active'})]};
   const added=doc('DescribeSubnets',{subnetSet:[record({subnetId:id('subnet',5),subnetArn:'arn',ownerId:'000000000000',vpcId:vpc.id,cidrBlock:'10.0.5.0/25',
     state:'available',availabilityZone:region+'a',availabilityZoneId:'use1-az1',defaultForAz:'false',ipv6Native:'false',ipv6CidrBlockAssociationSet:[],simulatorManagedBy:'ec2'})]});

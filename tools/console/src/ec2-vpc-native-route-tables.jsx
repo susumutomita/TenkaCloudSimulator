@@ -25,9 +25,9 @@ const newToken=()=>Array.from(globalThis.crypto.getRandomValues(new Uint8Array(1
 export default function VPCNativeRouteTables({request,region,vpc,acquireWrite,writeBlocked=false,associations=false,replacement=false,routeLimit=0,
   focusedTableId='',actionView='overview',onMutation}) {
   const {t}=useLocale();
-  const {id,managedBy,cidr}=vpc??{};
-  const scope=useMemo(()=>({request,region,vpc:{id,managedBy,cidr},associations,replacement,routeLimit,focusedTableId}),
-    [request,region,id,managedBy,cidr,associations,replacement,routeLimit,focusedTableId]);
+  const {id,managedBy,cidr,blocks}=vpc??{};
+  const scope=useMemo(()=>({request,region,vpc:{id,managedBy,cidr,blocks},associations,replacement,routeLimit,focusedTableId}),
+    [request,region,id,managedBy,cidr,blocks,associations,replacement,routeLimit,focusedTableId]);
   const validScope=nativeRouteTableTarget(scope.vpc);
   const options=signal=>({signal,associations:scope.associations,replacement:scope.replacement,routeLimit:scope.routeLimit});
   const active=useRef(null);
