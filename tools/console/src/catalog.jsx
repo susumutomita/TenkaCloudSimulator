@@ -382,6 +382,26 @@ export function convertField(member,text,service){
  return String(text);
 }
 
+// formInput converts the values of a form, and reports problems at their fields.
+// An edit form has initial values and sends the members that changed. An update
+// that replaces the resource removes what the request leaves out: it gets every
+// value, and leaves out a field that was emptied.
+export function formInput(service,members,values,{initial,replaces,t=en=>en}={}){
+ const input={},problems={};let changed=false;
+ for(const member of members){
+  const raw=values[member.name],before=initial?.[member.name],blank=raw===undefined||raw==='';
+  if(initial&&raw===before&&!member.required&&(blank||!replaces))continue;
+  if(blank){
+   if(member.required)problems[member.name]=t('Required.','必須です。');
+   else if(replaces)changed=true;
+   else if(initial)problems[member.name]=t('Clearing a value is not supported here; use an SDK.','ここでは値を空にできません。SDK を使ってください。');
+   continue;
+  }
+  try{input[member.name]=convertField(member,raw,service);changed=changed||raw!==before}catch(e){problems[member.name]=e.message}
+ }
+ return {input,problems,changed};
+}
+
 // fieldText renders a current value as the text its control edits, so an
 // update form starts from the resource as the service last described it.
 export function fieldText(service,member,value){
@@ -767,22 +787,9 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  }
  // Fixed and account members are filled by call(), so the form omits them.
  const skipped=op=>new Set([op?.parent,ancestry?.member,'ClientToken','clientToken','ClientRequestToken','clientRequestToken',...Object.keys(op?.fixed||{}),...(service?.accountMembers||[])].filter(Boolean));
- // Field values are converted and validated before any request; problems
- // are reported at their fields and nothing is sent.
- function readFields(members,values,initial){
-  const input={},problems={};let changed=false;
-  for(const member of members){
-   const raw=values[member.name],before=initial?.[member.name];
-   if(initial&&raw===before&&!member.required)continue;
-   if(raw===undefined||raw===''){
-    if(member.required)problems[member.name]=t('Required.','必須です。');
-    else if(initial)problems[member.name]=t('Clearing a value is not supported here; use an SDK.','ここでは値を空にできません。SDK を使ってください。');
-    continue;
-   }
-   try{input[member.name]=convertField(member,raw,service);changed=changed||raw!==before}catch(e){problems[member.name]=e.message}
-  }
-  return {input,problems,changed};
- }
+ // Field values are converted and validated before any request; with a
+ // problem nothing is sent.
+ const readFields=(members,values,edit)=>formInput(service,members,values,{...edit,t});
  const createOp=batchDefinition?batchOperations.create:resource?.operations.create;
  const fields=useMemo(()=>fieldOrder(formMembers(createOp,skipped(createOp)),resource),[createOp]);
  function openCreate(){setForm({});setFieldErrors({});setError('');setNotice('');setPage('create')}
@@ -886,7 +893,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    if(ok&&alive.current)setEditing(null);
    return;
   }
-  const {input,problems,changed}=readFields(updateFields,editing.values,editing.initial);
+  const {input,problems,changed}=readFields(updateFields,editing.values,{initial:editing.initial,replaces:op.replaces});
   setFieldErrors(problems);
   if(Object.keys(problems).length){setError('');return}
   if(!changed&&!curEdit){setError(t('Change at least one field.','少なくとも 1 つの項目を変更してください。'));return}
