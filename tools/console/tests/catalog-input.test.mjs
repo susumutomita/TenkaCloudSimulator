@@ -174,6 +174,73 @@ function mountCatalog(props) {
   return {render,flush};
 }
 
+// Elements passed in props (Header actions, Form actions) are part of the tree.
+const isElement = value => value && typeof value === 'object' && 'props' in value && 'children' in value;
+function elements(node) {
+  if (!isElement(node)) return [];
+  const inProps = Object.values(node.props).flatMap(v => [v].flat(Infinity)).filter(isElement);
+  return [node, ...[...node.children.flat(Infinity), ...inProps].flatMap(child => elements(child ?? null))];
+}
+
+test('a list of every parent sends the parents of the row, and a create asks for them', async () => {
+  const string = (name, more) => ({name, type: 'string', ...more}), uri = name => string(name, {location: 'uri', required: true});
+  const act = {kind: 'act', idWire: 'actId', operations: {
+    list: {name: 'ListActs', method: 'POST', uri: '/definitions/{workflowDefinitionName}/acts', items: 'actSummaries', itemId: 'actId',
+      members: [string('sessionId', {location: 'querystring'}), uri('workflowDefinitionName'), string('workflowRunId', {location: 'querystring'})]},
+    create: {name: 'CreateAct', method: 'PUT', uri: '/definitions/{workflowDefinitionName}/runs/{workflowRunId}/sessions/{sessionId}/acts', parent: 'sessionId',
+      members: [uri('sessionId'), string('task', {required: true}), uri('workflowDefinitionName'), uri('workflowRunId')]},
+    update: {name: 'UpdateAct', method: 'PUT', uri: '/definitions/{workflowDefinitionName}/runs/{workflowRunId}/sessions/{sessionId}/acts/{actId}', parent: 'sessionId', lookup: 'actId', lookupKey: 'id', editable: ['status'],
+      members: [uri('actId'), uri('sessionId'), string('status', {required: true}), uri('workflowDefinitionName'), uri('workflowRunId')]}}};
+  const group = string('GroupName', {location: 'querystring', locationName: 'groupName'});
+  const schedule = {kind: 'schedule', nameWire: 'Name', operations: {
+    list: {name: 'ListSchedules', method: 'GET', uri: '/schedules', parent: 'GroupName', items: 'Schedules', itemName: 'Name', members: [string('GroupName', {location: 'querystring', locationName: 'ScheduleGroup'})]},
+    read: {name: 'GetSchedule', method: 'GET', uri: '/schedules/{Name}', parent: 'GroupName', lookup: 'Name', lookupKey: 'name', members: [group, uri('Name')]},
+    delete: {name: 'DeleteSchedule', method: 'DELETE', uri: '/schedules/{Name}', parent: 'GroupName', lookup: 'Name', lookupKey: 'name', members: [group, uri('Name')]}}};
+  const open = async (resource, answer) => {
+    const sent = [], models = [{model: 'example', title: 'Example', protocol: 'rest-json', signingName: 'example', bounds: [], operations: ['x'], resources: [resource]}];
+    const view = mountCatalog({region: 'us-east-1', catalog: {descriptors: '/d'}, onSaving: () => {}, request: async (path, options) => {
+      if (path === '/d') return {ok: true, json: async () => ({services: models})};
+      sent.push([options.method + ' ' + path, options.body && JSON.parse(options.body)]);
+      return {ok: true, text: async () => JSON.stringify(answer)};
+    }});
+    view.render();
+    const page = {sent, tree: await view.flush(), find: predicate => elements(page.tree).find(predicate), settle: async () => { page.tree = await view.flush(); },
+      press: async label => { page.find(n => n.props?.onClick && !n.props.disabled && n.props.variant !== 'primary' && n.children.flat(Infinity).includes(label)).props.onClick(); await page.settle(); },
+      fill: async (id, value) => { page.find(n => n.props?.controlId === id).children.flat(Infinity)[0].props.onChange({detail: {value}}); await page.settle(); },
+      submit: async () => { page.find(n => n.type === 'form').props.onSubmit({preventDefault() {}}); await page.settle(); },
+      row: async () => { const table = page.find(n => n.props?.columnDefinitions && n.props?.items?.length); table.props.columnDefinitions[0].cell(table.props.items[0]).props.onFollow({preventDefault() {}}); await page.settle(); }};
+    return page;
+  };
+
+  const acts = await open(act, {actSummaries: [{actId: 'a1', sessionId: 's1', workflowRunId: 'r1', status: 'RUNNING'}]});
+  assert.deepEqual(acts.sent, []);
+  await acts.fill('catalog-scope-workflowDefinitionName', 'shop');
+  await acts.press('List');
+  await acts.row();
+  await acts.press('Edit');
+  await acts.fill('catalog-field-status', 'FAILED');
+  await acts.submit();
+  assert.deepEqual(acts.sent.filter(([target]) => target.startsWith('PUT')), [['PUT /definitions/shop/runs/r1/sessions/s1/acts/a1', {status: 'FAILED'}]]);
+
+  const fresh = await open(act, {actSummaries: []});
+  await fresh.fill('catalog-scope-workflowDefinitionName', 'shop');
+  fresh.find(n => n.props?.onClick && n.props.variant === 'primary').props.onClick();
+  await fresh.settle();
+  await fresh.submit();
+  assert.deepEqual(fresh.sent, [], 'the form asks for the run and the session');
+  for (const [id, value] of [['workflowRunId', 'r1'], ['sessionId', 's1'], ['task', 'buy milk']]) await fresh.fill('catalog-field-' + id, value);
+  await fresh.submit();
+  assert.deepEqual(fresh.sent[0], ['PUT /definitions/shop/runs/r1/sessions/s1/acts', {task: 'buy milk'}]);
+
+  // The schedule of another group with the same name must not be the one deleted.
+  const schedules = await open(schedule, {Schedules: [{Name: 'nightly', GroupName: 'ops'}], Name: 'nightly', GroupName: 'ops'});
+  await schedules.row();
+  await schedules.press('Delete');
+  elements(schedules.find(n => n.props?.visible === true)).find(n => n.props?.variant === 'primary').props.onClick();
+  await schedules.settle();
+  assert.deepEqual(schedules.sent.map(([target]) => target).slice(0, 3), ['GET /schedules', 'GET /schedules/nightly?groupName=ops', 'DELETE /schedules/nightly?groupName=ops']);
+});
+
 test('the catalog view renders, opens a detail, edits and tags through native requests', async () => {
   const rds = service('rds');
   const sent = [];
@@ -194,13 +261,7 @@ test('the catalog view renders, opens a detail, edits and tags through native re
   let view=mountCatalog(props);
   let tree;
   const render=()=>tree=view.render(), flush=async()=>tree=await view.flush();
-  // Elements passed in props (Header actions, Form actions) are part of the tree.
-  const isElement = value => value && typeof value === 'object' && 'props' in value && 'children' in value;
-  const all = (node = tree) => {
-    if (!isElement(node)) return [];
-    const inProps = Object.values(node.props).flatMap(v => [v].flat(Infinity)).filter(isElement);
-    return [node, ...[...node.children.flat(Infinity), ...inProps].flatMap(child => all(child ?? null))];
-  };
+  const all = () => elements(tree);
   const find = predicate => all().find(predicate);
   render();
   await flush();

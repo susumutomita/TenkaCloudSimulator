@@ -114,8 +114,8 @@ type Op struct {
 	Keep func(input, document map[string]any) bool
 	// Order is the order of creation in which a List answers by default, as the
 	// reference documents it: Ascending or Descending. Without it a list
-	// ascends. The members SortBy, as CreationTime only, and SortOrder or Order,
-	// where the operation has them, need it.
+	// ascends. The members SortBy, as CreationTime only, and SortOrder, sortOrder
+	// or Order, where the operation has them, need it.
 	Order string
 	// Element is the official list element of a List, or the official output
 	// structure of a Create, Update or Delete, that describes the resource in a
@@ -311,6 +311,9 @@ type Resource struct {
 	// ID selects the identifier generator: uuid, name, digits:<n>, or
 	// alnum, hex or base32 (a-z and 2-7) as alnum:<n>[:<prefix>].
 	ID string
+	// IDPrefix starts the generated identifier when the prefix depends on what
+	// the request names.
+	IDPrefix func(q *request) string
 	// Unique enforces name uniqueness within the region (and parent).
 	Unique bool
 	// Limit bounds live resources of this kind per region and parent. LimitCode
@@ -352,7 +355,8 @@ type Resource struct {
 	// Supplied returns the documents of a resource that AWS owns and no
 	// operation creates: the records of the file the operator named at
 	// start-up, or a fixed list the specification cites. The kind has no stored
-	// rows, and only reads and lists bind to it.
+	// rows, and only reads and lists bind to it. A document with the member
+	// suppliedRegion exists only in that Region.
 	Supplied func(cfg *Config) []map[string]any
 	// Unsearched says why AWS Resource Explorer cannot return this kind although
 	// its ARN is an official resource ARN format: its records are not rows of
@@ -487,6 +491,9 @@ type Service struct {
 	// AccountMembers are input members that name the owning account (for
 	// example registryId or CatalogId); when supplied they must equal it.
 	AccountMembers []string
+	// NeverTaken names members ("Shape.member") that the simulator refuses in
+	// every request. Clients offer the other members of the shape instead.
+	NeverTaken []string
 	// Bounds documents explicit differences and unsupported behavior.
 	Bounds []string
 }

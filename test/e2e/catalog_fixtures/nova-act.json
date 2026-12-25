@@ -1,0 +1,50 @@
+{
+ "client": "nova-act",
+ "steps": [
+  {"op": "list_workflow_definitions", "args": {}, "expect": {"workflowDefinitionSummaries#count": 0}},
+  {"op": "create_workflow_definition", "args": {"name": "fixture-shop"}, "allow": ["nova-act:GetWorkflowDefinition"], "error": "AccessDeniedException", "status": 403},
+  {"op": "create_workflow_definition", "args": {"name": "fixture-shop", "exportConfig": {"s3BucketName": "fixture-traces"}}, "error": "ValidationException", "status": 400},
+  {"op": "create_workflow_definition", "args": {"name": "fixture-shop", "description": "Buys milk"}, "expect": {"status": "ACTIVE"}},
+  {"op": "create_workflow_definition", "args": {"name": "fixture-shop"}, "error": "ConflictException", "status": 409},
+  {"op": "get_workflow_definition", "args": {"workflowDefinitionName": "fixture-shop"}, "expect": {"name": "fixture-shop", "description": "Buys milk", "status": "ACTIVE", "arn": "arn:aws:nova-act:us-east-1:000000000000:workflow-definition/fixture-shop"}},
+  {"op": "create_workflow_run", "args": {"workflowDefinitionName": "fixture-shop", "modelId": "nova-act-latest", "clientInfo": {"compatibilityVersion": 1, "sdkVersion": "4.0.304.0"}, "logGroupName": "/fixture"}, "error": "ValidationException", "status": 400},
+  {"op": "create_workflow_run", "args": {"workflowDefinitionName": "fixture-shop", "modelId": "nova-act-latest", "clientInfo": {"compatibilityVersion": 1, "sdkVersion": "4.0.304.0"}, "clientToken": "fixture-run-token-0000000000000000000001"}, "expect": {"status": "RUNNING"}, "save": {"run": "workflowRunId"}},
+  {"op": "create_workflow_run", "args": {"workflowDefinitionName": "fixture-shop", "modelId": "nova-act-latest", "clientInfo": {"compatibilityVersion": 1, "sdkVersion": "4.0.304.0"}, "clientToken": "fixture-run-token-0000000000000000000001"}, "expect": {"workflowRunId": "${run}"}},
+  {"op": "create_workflow_run", "args": {"workflowDefinitionName": "fixture-shop", "modelId": "nova-act-preview", "clientInfo": {"compatibilityVersion": 1, "sdkVersion": "4.0.304.0"}, "clientToken": "fixture-run-token-0000000000000000000001"}, "error": "ConflictException", "status": 409},
+  {"op": "create_workflow_run", "args": {"workflowDefinitionName": "missing", "modelId": "nova-act-latest", "clientInfo": {"compatibilityVersion": 1, "sdkVersion": "4.0.304.0"}}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "create_session", "args": {"workflowDefinitionName": "fixture-shop", "workflowRunId": "${run}"}, "save": {"session": "sessionId"}},
+  {"op": "list_sessions", "args": {"workflowDefinitionName": "fixture-shop", "workflowRunId": "${run}"}, "expect": {"sessionSummaries#count": 1, "sessionSummaries[0].sessionId": "${session}"}},
+  {"op": "create_act", "args": {"workflowDefinitionName": "fixture-shop", "workflowRunId": "${run}", "sessionId": "${session}", "task": "Put milk in the cart", "toolSpecs": [{"name": "ask", "description": "Asks the shopper", "inputSchema": {"json": {"type": "object", "properties": {"question": {"type": "string"}}}}}]}, "expect": {"status": "RUNNING"}, "save": {"act": "actId"}},
+  {"op": "create_act", "args": {"workflowDefinitionName": "fixture-shop", "workflowRunId": "${run}", "sessionId": "${session}", "task": "Pay", "clientToken": "fixture-act-token-0000000000000000000001"}, "save": {"second": "actId"}},
+  {"op": "create_act", "args": {"workflowDefinitionName": "fixture-shop", "workflowRunId": "${run}", "sessionId": "${session}", "task": "Pay", "clientToken": "fixture-act-token-0000000000000000000001"}, "expect": {"actId": "${second}"}},
+  {"op": "invoke_act_step", "args": {"workflowDefinitionName": "fixture-shop", "workflowRunId": "${run}", "sessionId": "${session}", "actId": "${act}", "callResults": [{"callId": "1", "content": [{"text": "x"}]}]}, "error": "UnknownOperationException", "status": 501},
+  {"op": "list_models", "args": {"clientCompatibilityVersion": 1}, "error": "UnknownOperationException", "status": 501},
+  {"op": "list_acts", "args": {"workflowDefinitionName": "fixture-shop", "sessionId": "${session}", "sortOrder": "Descending"}, "expect": {"actSummaries#count": 2, "actSummaries[0].actId": "${second}", "actSummaries[1].status": "RUNNING", "actSummaries[1].workflowRunId": "${run}"}},
+  {"op": "list_acts", "args": {"workflowDefinitionName": "fixture-shop", "workflowRunId": "00000000-0000-4000-8000-000000000000"}, "expect": {"actSummaries#count": 0}},
+  {"op": "update_act", "args": {"workflowDefinitionName": "fixture-shop", "workflowRunId": "${run}", "sessionId": "${session}", "actId": "${act}", "status": "SUCCEEDED"}},
+  {"op": "update_act", "args": {"workflowDefinitionName": "fixture-shop", "workflowRunId": "${run}", "sessionId": "${session}", "actId": "${act}", "status": "SUCCEEDED"}},
+  {"op": "update_act", "args": {"workflowDefinitionName": "fixture-shop", "workflowRunId": "${run}", "sessionId": "${session}", "actId": "${act}", "status": "RUNNING"}, "error": "ValidationException", "status": 400},
+  {"op": "update_act", "args": {"workflowDefinitionName": "fixture-shop", "workflowRunId": "${run}", "sessionId": "${session}", "actId": "${second}", "status": "FAILED", "error": {"message": "The card was refused", "type": "ActExecutionError"}}},
+  {"op": "update_workflow_run", "args": {"workflowDefinitionName": "fixture-shop", "workflowRunId": "${run}", "status": "SUCCEEDED"}, "allow": ["nova-act:GetWorkflowRun"], "error": "AccessDeniedException", "status": 403},
+  {"op": "get_workflow_run", "args": {"workflowDefinitionName": "fixture-shop", "workflowRunId": "${run}"}, "expect": {"status": "RUNNING", "modelId": "nova-act-latest", "workflowRunArn": "arn:aws:nova-act:us-east-1:000000000000:workflow-definition/fixture-shop/workflow-run/${run}"}},
+  {"op": "update_workflow_run", "args": {"workflowDefinitionName": "fixture-shop", "workflowRunId": "${run}", "status": "SUCCEEDED"}},
+  {"op": "update_workflow_run", "args": {"workflowDefinitionName": "fixture-shop", "workflowRunId": "${run}", "status": "FAILED"}, "error": "ValidationException", "status": 400},
+  {"op": "create_session", "args": {"workflowDefinitionName": "fixture-shop", "workflowRunId": "${run}"}, "error": "ConflictException", "status": 409},
+  {"op": "get_workflow_run", "args": {"workflowDefinitionName": "fixture-shop", "workflowRunId": "00000000-0000-4000-8000-000000000000"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "list_workflow_runs", "args": {"workflowDefinitionName": "fixture-shop"}, "expect": {"workflowRunSummaries#count": 1, "workflowRunSummaries[0].status": "SUCCEEDED"}}
+ ],
+ "isolation": [
+  {"op": "list_workflow_definitions", "args": {}, "expect": {"workflowDefinitionSummaries#count": 0}},
+  {"op": "get_workflow_definition", "args": {"workflowDefinitionName": "fixture-shop"}, "error": "ResourceNotFoundException", "status": 404}
+ ],
+ "after_restart": [
+  {"op": "get_workflow_run", "args": {"workflowDefinitionName": "fixture-shop", "workflowRunId": "${run}"}, "expect": {"status": "SUCCEEDED"}},
+  {"op": "list_acts", "args": {"workflowDefinitionName": "fixture-shop"}, "expect": {"actSummaries#count": 2, "actSummaries[0].status": "SUCCEEDED", "actSummaries[1].status": "FAILED"}}
+ ],
+ "cleanup": [
+  {"op": "delete_workflow_run", "args": {"workflowDefinitionName": "fixture-shop", "workflowRunId": "${run}"}, "expect": {"status": "DELETING"}},
+  {"op": "list_acts", "args": {"workflowDefinitionName": "fixture-shop"}, "expect": {"actSummaries#count": 0}},
+  {"op": "delete_workflow_definition", "args": {"workflowDefinitionName": "fixture-shop"}, "expect": {"status": "DELETING"}},
+  {"op": "list_workflow_definitions", "args": {}, "expect": {"workflowDefinitionSummaries#count": 0}}
+ ]
+}

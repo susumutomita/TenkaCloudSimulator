@@ -631,6 +631,9 @@ func (b *binding) inputShape(name string, inputs map[string]InputShape) {
 			break
 		}
 		for _, member := range shape.sortedMembers() {
+			if slices.Contains(b.spec.NeverTaken, name+"."+member) {
+				continue
+			}
 			r := shape.Members[member]
 			b.inputShape(r.Shape, inputs)
 			im := InputMember{Name: member, Shape: r.Shape, Required: slices.Contains(shape.Required, member)}

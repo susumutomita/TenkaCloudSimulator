@@ -2455,6 +2455,19 @@
     "UntagResource",
     "UpdateFilter"
   ],
+  "interconnect": [
+    "CreateConnection",
+    "DeleteConnection",
+    "GetConnection",
+    "GetEnvironment",
+    "ListAttachPoints",
+    "ListConnections",
+    "ListEnvironments",
+    "ListTagsForResource",
+    "TagResource",
+    "UntagResource",
+    "UpdateConnection"
+  ],
   "iot": [
     "AddThingToThingGroup",
     "AttachPolicy",
@@ -3519,6 +3532,22 @@
     "UntagResource",
     "UpdateEventRule",
     "UpdateNotificationConfiguration"
+  ],
+  "nova-act": [
+    "CreateAct",
+    "CreateSession",
+    "CreateWorkflowDefinition",
+    "CreateWorkflowRun",
+    "DeleteWorkflowDefinition",
+    "DeleteWorkflowRun",
+    "GetWorkflowDefinition",
+    "GetWorkflowRun",
+    "ListActs",
+    "ListSessions",
+    "ListWorkflowDefinitions",
+    "ListWorkflowRuns",
+    "UpdateAct",
+    "UpdateWorkflowRun"
   ],
   "odb": [
     "CreateCloudAutonomousVmCluster",

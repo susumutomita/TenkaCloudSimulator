@@ -19,9 +19,9 @@ function operationName({headers = {}, body}) {
 }
 
 // A REST request names no operation. Only a POST can be a read, and then the
-// last part of its path says so, as in /list-flows. Cloud Directory writes with
-// PUT alone. An unclear request counts as a write: it holds the picker for the
-// time of one request.
+// last part of its path says so, as in /list-flows. Cloud Directory and Nova
+// Act never write with POST. An unclear request counts as a write: it holds the
+// picker for the time of one request.
 export function changesState(path, options = {}) {
   const method = (options.method ?? 'GET').toUpperCase();
   if (method === 'GET' || method === 'HEAD') return false;
@@ -30,7 +30,7 @@ export function changesState(path, options = {}) {
   if (method !== 'POST') return true;
   // The media address of Kinesis Video is absolute.
   const parts = new URL(path, 'http://127.0.0.1').pathname.split('/').filter(Boolean);
-  if (parts[0] === 'amazonclouddirectory') return false;
+  if (parts[0] === 'amazonclouddirectory' || parts[0] === 'workflow-definitions') return false;
   if (readWhole.test(parts.join('/'))) return false;
   const before = parts.at(-2);
   return !readPath.test(parts.at(-1) ?? '') ||

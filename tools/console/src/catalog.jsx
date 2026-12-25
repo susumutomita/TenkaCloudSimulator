@@ -273,7 +273,7 @@ import KinesisVideoRetention from './kinesis-video-retention.jsx';
 import {isKinesisVideoRetention,kinesisRetentionEdit,kinesisRetentionUpdate} from './kinesis-video-retention.mjs';
 import {appStreamAppBlockDetailInput,isAppStreamAppBlock} from './appstream-app-block.mjs';
 import {decodeQuery,queryBody} from './catalog-query.mjs';
-import {ancestorInput,catalogAncestry,catalogParent,example,fromWire,parseComplex,parseTagLines,tagPairs,tagShape,tagValue,toWire} from './catalog-input.mjs';
+import {ancestorInput,catalogAncestry,catalogParent,example,fromWire,parseComplex,parseTagLines,rowParents,tagPairs,tagShape,tagValue,toWire} from './catalog-input.mjs';
 import {humanize,matches,phrase,pickColumns,plural,tableShape} from './catalog-names.mjs';
 import BreadcrumbGroup from '@cloudscape-design/components/breadcrumb-group';
 import ColumnLayout from '@cloudscape-design/components/column-layout';
@@ -628,7 +628,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   if(member?.pattern){try{const re=new RegExp('^(?:'+member.pattern+')$');const hit=values.find(v=>re.test(String(v)));if(hit!==undefined)return hit}catch{/* An RE2-only pattern falls back to the identity order. */}}
   return values[0]??identity(item);
  };
- const parentInput=op=>op?.parent&&parent?{...ancestorInput(ancestry,op,grandparent),[op.parent]:parent}:{};
+ const parentInput=(op,item)=>!parentResource?rowParents(op,item,scope):op?.parent&&parent?{...ancestorInput(ancestry,op,grandparent),[op.parent]:parent}:{};
  // Some official lists return plain ARNs or names; each becomes an item
  // carrying that one identifying key. An item that is a union holds its
  // resource in one member.
@@ -751,7 +751,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    let value=item,token;
    if(batchDefinition){value=await readBatchRevision(item);if(!valid(epoch))return null}
    else if(curEdit){value=await readCURDefinition(item,epoch);if(!valid(epoch))return null}
-   else if(read){const out=await call(read,{...parentInput(read),[read.lookup]:lookupValue(item,read)});if(!valid(epoch))return null;({value,token}=catalogReadSnapshot(read,resource,out))}
+   else if(read){const out=await call(read,{...parentInput(read,item),[read.lookup]:lookupValue(item,read)});if(!valid(epoch))return null;({value,token}=catalogReadSnapshot(read,resource,out))}
    else{
     const describe=resource.operations.describe,list=resource.operations.list;
     // A describe operation whose names member is one string (RDS
@@ -763,8 +763,8 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
      value=(out[list.items]||[]).find(row=>row.Arn===item.Arn);
      if(!value)throw Error(t('App block is no longer listed.','App Block が一覧にありません。'));
     }
-    else if(describe&&(describe.members||[]).some(m=>m.name===describe.names&&m.type==='string')){const page=await call(describe,{...parentInput(describe),[describe.names]:identity(item)});if(!valid(epoch))return null;value=(page[describe.items]||[])[0]||item}
-    else if(describe&&list?.valueItems){const page=await call(describe,{...parentInput(describe),[describe.names]:[item[list.valueMember]]});if(!valid(epoch))return null;value=(page[describe.items]||[])[0]||item}
+    else if(describe&&(describe.members||[]).some(m=>m.name===describe.names&&m.type==='string')){const page=await call(describe,{...parentInput(describe,item),[describe.names]:identity(item)});if(!valid(epoch))return null;value=(page[describe.items]||[])[0]||item}
+    else if(describe&&list?.valueItems){const page=await call(describe,{...parentInput(describe,item),[describe.names]:[item[list.valueMember]]});if(!valid(epoch))return null;value=(page[describe.items]||[])[0]||item}
     // The row was read before the write.
     else if(written&&list&&resource.operations.update){value=await listedRow(item,epoch);if(!valid(epoch))return null;setSelected(value)}
    }
@@ -786,14 +786,17 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   const target=listTags&&tagTarget(service,resource,value,region,listTags);
   if(target){try{const tagged=await call(listTags,{[listTags.lookup]:target});if(valid(epoch))setTags(tagged[listTags.tagsKey]||null)}catch{/* Tag permission is independent of read permission. */}}
  }
- // Fixed and account members are filled by call(), so the form omits them.
- const skipped=op=>new Set([op?.parent,ancestry?.member,'ClientToken','clientToken','ClientRequestToken','clientRequestToken',...Object.keys(op?.fixed||{}),...(service?.accountMembers||[])].filter(Boolean));
+ // Fixed and account members are filled by call(), so the form omits them. It
+ // asks for a parent that the panel does not offer.
+ const skipped=op=>new Set([parentResource&&op?.parent,ancestry?.member,'ClientToken','clientToken','ClientRequestToken','clientRequestToken',...Object.keys(op?.fixed||{}),...(service?.accountMembers||[])].filter(Boolean));
  // Field values are converted and validated before any request; with a
  // problem nothing is sent.
  const readFields=(members,values,edit)=>formInput(service,members,values,{...edit,t});
  const createOp=batchDefinition?batchOperations.create:resource?.operations.create;
  const fields=useMemo(()=>fieldOrder(formMembers(createOp,skipped(createOp)),resource),[createOp]);
- function openCreate(){setForm({});setFieldErrors({});setError('');setNotice('');setPage('create')}
+ // Without a parent to choose, the scope of the list is the likely place.
+ const placed=()=>parentResource||!createOp?.parent?{}:Object.fromEntries(scopeMembers.filter(m=>scope[m.name]&&fields.some(f=>f.name===m.name)).map(m=>[m.name,scope[m.name]]));
+ function openCreate(){setForm(placed());setFieldErrors({});setError('');setNotice('');setPage('create')}
  async function create(nativeInput){
   if(batchDefinition&&(busy||writer.current))return;
   const op=createOp;const {input,problems}=nativeInput?{input:nativeInput,problems:{}}:readFields(fields,form);
@@ -839,7 +842,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   // An operation that deletes several resources takes a list, and reports in
   // its answer the ones it did not delete.
   const listed=op.members?.find(m=>m.name===op.lookup)?.type==='list',target=lookupValue(item,op);
-  try{const kept=(await call(op,{...parentInput(op),...input,[op.lookup]:listed?[target]:target}))?.Unsuccessful?.[0];if(kept)throw Error(kept.Error?.Code+': '+kept.Error?.Message);removed=true}
+  try{const kept=(await call(op,{...parentInput(op,item),...input,[op.lookup]:listed?[target]:target}))?.Unsuccessful?.[0];if(kept)throw Error(kept.Error?.Code+': '+kept.Error?.Message);removed=true}
   catch(e){if(alive.current)setError(e.message)}finally{if(alive.current){setBusy(false);settle()}}
   if(removed&&alive.current){await load();if(alive.current)setNotice(t('Resource deleted.','リソースを削除しました。'))}
  }
@@ -861,7 +864,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
  }
  const updateOp=resource?.operations.update;
  const curEdit=service?.model==='cur' && updateOp?.name==='ModifyReportDefinition';
- const updateFields=updateOp?fieldOrder(formMembers(updateOp,new Set([...skipped(updateOp),updateOp.lookup,updateOp.token,...(updateOp.lookupAlt||[])])).filter(m=>!updateOp.editable||updateOp.editable.includes(m.name)||curEdit&&m.name==='ReportDefinition'),resource):[];
+ const updateFields=updateOp?fieldOrder(formMembers(updateOp,new Set([...skipped(updateOp),updateOp.parent,updateOp.lookup,updateOp.token,...(updateOp.lookupAlt||[])])).filter(m=>!updateOp.editable||updateOp.editable.includes(m.name)||curEdit&&m.name==='ReportDefinition'),resource):[];
  const retentionEdit=isKinesisVideoRetention(service,resource,updateOp);
  const canEdit=!batchDefinition&&updateOp&&(retentionEdit||updateFields.length>0);
  const missingEditToken=()=>t('The service did not return the current version. Reopen Edit to read the resource again.','現在のバージョンを取得できませんでした。編集を開き直してください。');
@@ -898,7 +901,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
   setFieldErrors(problems);
   if(Object.keys(problems).length){setError('');return}
   if(!changed&&!curEdit){setError(t('Change at least one field.','少なくとも 1 つの項目を変更してください。'));return}
-  const update=catalogUpdateInput(op,{...parentInput(op),[op.lookup]:lookupValue(selected,op)},input,editing.token);
+  const update=catalogUpdateInput(op,{...parentInput(op,selected),[op.lookup]:lookupValue(selected,op)},input,editing.token);
   if(update===null){setError(missingEditToken());return}
   const ok=await writeDetail(op,update,t('Resource updated.','リソースを更新しました。'));
   if(ok&&alive.current)setEditing(null);

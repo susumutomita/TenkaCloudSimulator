@@ -97,9 +97,12 @@ func (q *request) execute() (map[string]any, error) {
 		}
 		return out, err
 	}
-	if q.b.spec.Model == odbModel && !q.odbGuarded {
+	if (q.b.spec.Model == odbModel || q.b.spec.Model == novaActModel) && !q.odbGuarded {
 		q.odbGuarded = true
 		out, err := q.execute()
+		if q.b.spec.Model == novaActModel {
+			return out, q.novaActErrorFields(err)
+		}
 		return out, q.odbErrorFields(err)
 	}
 	if kind, ok := q.op.Kinds[dataText(q.input[q.op.KindBy])]; ok {
@@ -1345,6 +1348,9 @@ func (q *request) prepareCreate(ecsRevision int) (row, *row, error) {
 		name, _ = document[res.NameMember].(string)
 	}
 	id := newID(res.ID, name)
+	if res.IDPrefix != nil {
+		id = res.IDPrefix(q) + id
+	}
 	if res.Singleton {
 		id, name = "default", "default"
 	}
@@ -2507,7 +2513,7 @@ func (q *request) list() (map[string]any, error) {
 		if by, ok := q.input["SortBy"]; ok && by != "CreationTime" {
 			return nil, invalid("SortBy %v is not supported by the simulator: the list is sorted by CreationTime.", by)
 		}
-		for _, member := range []string{"SortOrder", "Order"} {
+		for _, member := range []string{"SortOrder", "Order", "sortOrder"} {
 			consumed[member] = true
 			if order, ok := q.input[member].(string); ok {
 				descending = strings.EqualFold(order, "Descending")

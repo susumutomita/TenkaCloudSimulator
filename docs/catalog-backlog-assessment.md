@@ -452,7 +452,7 @@ General notes: REST-JSON services sharing a signing name are supported (bySignin
 - DescribeVpcEndpointServices returns an AWS-owned service catalog and stays unbound.
 
 ### #294 Amazon AI Operations — A
-- Model aiops, rest-json, signing name aiops (CloudWatch investigations), 11 operations. No collision. I did not verify that the issue means this model (the product name is not an official botocore title).
+- Model aiops, rest-json, signing name aiops (CloudWatch investigations), 11 operations. No collision. The service authorization reference names the prefix `aiops` "AI Operations", so this model is the product: see [Amazon AI Operations](aws-ai-operations.md).
 - Resource investigationGroup: CreateInvestigationGroup, GetInvestigationGroup, ListInvestigationGroups, UpdateInvestigationGroup, DeleteInvestigationGroup, tags (TagResource, UntagResource, ListTagsForResource).
 - Resource policy: PutInvestigationGroupPolicy, GetInvestigationGroupPolicy, DeleteInvestigationGroupPolicy, as a Put-kind or child singleton keyed by the group identifier.
 - Check hooks: retention range, role ARN, chatbot notification channel ARN. Nothing is investigated.
