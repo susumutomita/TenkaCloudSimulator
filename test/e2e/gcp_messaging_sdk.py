@@ -177,7 +177,7 @@ def deploy(team):
     apps = appengine(team)
     do(apps.create(body={'id': APP.split('/')[1], 'locationId': 'us-central'}))
     for service in ('default', 'worker'):
-        do(apps.services().versions().create(parent=f'{APP}/services/{service}', body={'id': 'v1', 'runtime': 'python312',
+        do(apps.services().versions().create(appsId=APP.split('/')[1], servicesId=service, body={'id': 'v1', 'runtime': 'python312',
            'deployment': {'zip': {'sourceUrl': 'https://storage.googleapis.com/messaging-sources/v1.zip'}}}))
 
 
