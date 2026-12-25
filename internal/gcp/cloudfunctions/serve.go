@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/eventarc"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/dataplane"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/rest"
 	pythonruntime "github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
@@ -169,6 +170,23 @@ func (e *Engine) Invoke(ctx context.Context, location, id string, q Request) (Re
 		return Reply{Status: http.StatusInternalServerError, Failed: "The function returned an invalid status."}, nil
 	}
 	return Reply{Status: given.Status, Headers: given.Headers, Body: given.Body}, nil
+}
+
+// Receive sends an event to a function.
+func (e *Engine) Receive(ctx context.Context, location, id string, event eventarc.Event) eventarc.Outcome {
+	reply, err := e.Invoke(ctx, location, id, Request{Method: http.MethodPost, Path: "/", Headers: event.Headers(), Body: event.Data})
+	var refused *rest.Error
+	switch {
+	case errors.As(err, &refused):
+		return eventarc.Outcome{Code: refused.Status, Problem: refused.Message}
+	case err != nil:
+		return eventarc.Outcome{Code: "INTERNAL", Problem: "the simulator could not run the function."}
+	case reply.Failed != "" && reply.Status == http.StatusTooManyRequests:
+		return eventarc.Outcome{Busy: true}
+	case reply.Status > 299:
+		return eventarc.Outcome{Code: "UNKNOWN", Problem: fmt.Sprintf("the function answered with %d. %s", reply.Status, reply.Failed)}
+	}
+	return eventarc.Outcome{}
 }
 
 // host is the name of the server that has the functions of a location.

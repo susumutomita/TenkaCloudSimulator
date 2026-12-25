@@ -51,9 +51,9 @@ involve. It is not a plan.
 
 | Status | With an issue | Without an issue | Total |
 | --- | ---: | ---: | ---: |
-| Implemented in part | 15 | 2 | 17 |
+| Implemented in part | 15 | 3 | 18 |
 | Configuration records only | 59 | 0 | 59 |
-| Not started | 7 | 79 | 86 |
+| Not started | 7 | 78 | 85 |
 | No separate API | 2 | 14 | 16 |
 | Part of another product | 1 | 33 | 34 |
 | Retired or closed to new use | 2 | 1 | 3 |
@@ -270,11 +270,11 @@ others.
 | User Protection | Web Risk API | Not started | Decisions are data that Google owns | [webrisk v1](https://webrisk.googleapis.com/$discovery/rest?version=v1) |
 | Serverless | Cloud Run Services | Not started | The simulator does not run containers | [run v2](https://run.googleapis.com/$discovery/rest?version=v2) |
 | Serverless | Cloud Run Jobs | Not started | The simulator does not run containers | [run v2](https://run.googleapis.com/$discovery/rest?version=v2) |
-| Serverless | Cloud Run functions | Implemented in part | Python 3.12 HTTP functions from Cloud Storage sources run in the built-in interpreter, without packages. [Operations and limits](gcp-functions.md) | [cloudfunctions v2](https://cloudfunctions.googleapis.com/$discovery/rest?version=v2) |
+| Serverless | Cloud Run functions | Implemented in part | Python 3.12 functions for HTTP requests and for events, from Cloud Storage sources, run in the built-in interpreter, without packages. [Operations and limits](gcp-functions.md) | [cloudfunctions v2](https://cloudfunctions.googleapis.com/$discovery/rest?version=v2) |
 | Serverless | Cloud Functions for Firebase | Part of another product | Cloud Run functions deployed through the Firebase tools | — |
 | Serverless | Cloud Scheduler | Not started | Schedules could deliver locally | [cloudscheduler v1](https://cloudscheduler.googleapis.com/$discovery/rest?version=v1) |
 | Serverless | Cloud Tasks | Not started | Queues and retries could run locally | [cloudtasks v2](https://cloudtasks.googleapis.com/$discovery/rest?version=v2) |
-| Serverless | Eventarc | Not started | Events of local services could be delivered | [eventarc v1](https://eventarc.googleapis.com/$discovery/rest?version=v1) |
+| Serverless | Eventarc | Implemented in part | Triggers deliver object events of the local Cloud Storage to workflows and functions. [Operations and limits](gcp-eventarc.md) | [eventarc v1](https://eventarc.googleapis.com/$discovery/rest?version=v1) |
 | Serverless | Workflows | Implemented in part | Runs definitions with their steps, expressions, retries, parallel branches, waits and history. No HTTP calls, connectors or callbacks. [Operations and limits](gcp-workflows.md) | [workflows v1](https://workflows.googleapis.com/$discovery/rest?version=v1); [workflowexecutions v1](https://workflowexecutions.googleapis.com/$discovery/rest?version=v1) |
 | Management | Cloud Shell | Not started | The terminal needs its own runtime | [cloudshell v1](https://cloudshell.googleapis.com/$discovery/rest?version=v1) |
 | Management | Cloud Location Finder | Not started | Locations are data that Google owns | [cloudlocationfinder v1](https://cloudlocationfinder.googleapis.com/$discovery/rest?version=v1) |

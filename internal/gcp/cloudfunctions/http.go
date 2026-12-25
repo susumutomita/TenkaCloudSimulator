@@ -1,18 +1,21 @@
 // Package cloudfunctions serves the Cloud Run functions of one project through
-// the Cloud Functions API v2. A deployed function runs in the embedded Python
-// for the owner of the project.
+// the Cloud Functions API v2. A deployed function runs in the embedded Python,
+// for the owner of the project and for the events of Eventarc.
 package cloudfunctions
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/eventarc"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/regional"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/rest"
 	pythonruntime "github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
@@ -34,6 +37,8 @@ type Config struct {
 	// Python is the interpreter of the process. Functions run in the background
 	// share of it, which leaves a sandbox to Lambda.
 	Python func(context.Context) (*pythonruntime.Runtime, error)
+	// Events has the triggers of the functions.
+	Events *eventarc.Engine
 }
 
 // Engine holds the functions of a project and runs them.
@@ -47,8 +52,8 @@ type Engine struct {
 }
 
 func New(db *sql.DB, config Config) (*Engine, error) {
-	if db == nil || config.Python == nil {
-		return nil, errors.New("Cloud Run functions requires a database and an interpreter")
+	if db == nil || config.Python == nil || config.Events == nil {
+		return nil, errors.New("Cloud Run functions requires a database, an interpreter and the triggers of Eventarc")
 	}
 	if config.Now == nil {
 		config.Now = time.Now
@@ -123,7 +128,7 @@ func (e *Engine) create(q *rest.Request) (any, error) {
 		return nil, rest.Invalid("The name of the function does not match its parent and functionId.")
 	}
 	url := "https://" + e.host(location) + "/" + id
-	r := record{location: location, id: id, function: function{Name: e.name(location, id), Description: given.Description, Environment: given.Environment, Labels: given.Labels, URL: url}}
+	r := record{location: location, id: id, function: function{Name: e.name(location, id), Description: given.Description, Environment: given.Environment, Labels: given.Labels, EventTrigger: given.EventTrigger, URL: url}}
 	r.configure(given)
 	if err := r.settle(); err != nil {
 		return nil, err
@@ -142,7 +147,10 @@ func (e *Engine) create(q *rest.Request) (any, error) {
 	r.UpdateTime = r.CreateTime
 	var reply json.RawMessage
 	return reply, e.region.Transact(q.Context, func(tx *sql.Tx) (err error) {
-		if err = e.save(tx, &r, nil); err == nil {
+		if err = e.bind(tx, &r); err == nil {
+			err = e.save(tx, &r, nil)
+		}
+		if err == nil {
 			reply, err = e.report(tx, location, "create", "CREATE_FUNCTION", r.Name, functionType, r.function)
 		}
 		return err
@@ -175,13 +183,17 @@ func (e *Engine) patch(q *rest.Request) (any, error) {
 		return nil, err
 	}
 	r := before
-	r.Description, r.Labels = merged.Description, merged.Labels
+	r.Description, r.Labels, r.EventTrigger = merged.Description, merged.Labels, merged.EventTrigger
 	r.configure(merged)
 	if err := r.settle(); err != nil {
 		return nil, err
 	}
-	build := strings.Contains(mask, "build")
-	if build || strings.Contains(mask, "service") {
+	if r.receives() {
+		r.EventTrigger.Trigger, r.EventTrigger.TriggerRegion = before.EventTrigger.Trigger, cmp.Or(r.EventTrigger.TriggerRegion, location)
+	}
+	// The same trigger stays, with the events that wait.
+	build, events := strings.Contains(mask, "build"), !reflect.DeepEqual(r.EventTrigger, before.EventTrigger)
+	if build || events || strings.Contains(mask, "service") {
 		// A source without a generation is the object as it is now.
 		if err := e.deploy(q.Context, &r, build); err != nil {
 			return nil, err
@@ -190,7 +202,13 @@ func (e *Engine) patch(q *rest.Request) (any, error) {
 	r.UpdateTime = rest.Stamp(q.Now)
 	var reply json.RawMessage
 	return reply, e.region.Transact(q.Context, func(tx *sql.Tx) (err error) {
-		if err = e.save(tx, &r, &before); err == nil {
+		if events {
+			err = e.bind(tx, &r)
+		}
+		if err == nil {
+			err = e.save(tx, &r, &before)
+		}
+		if err == nil {
 			reply, err = e.report(tx, location, "update", "UPDATE_FUNCTION", r.Name, functionType, r.function)
 		}
 		return err
@@ -206,6 +224,9 @@ func (e *Engine) delete(q *rest.Request) (any, error) {
 			return err
 		}
 		if _, err := tx.Exec("DELETE FROM gcp_cloudfunctions_functions WHERE project=? AND location=? AND id=?", e.config.Project, location, id); err != nil {
+			return err
+		}
+		if err := e.config.Events.Unbind(tx, location, id); err != nil {
 			return err
 		}
 		reply, err = e.report(tx, location, "delete", "DELETE_FUNCTION", r.Name, "google.protobuf.Empty", struct{}{})

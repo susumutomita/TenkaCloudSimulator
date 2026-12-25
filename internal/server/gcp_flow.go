@@ -4,9 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"slices"
 	"strings"
+	"sync"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/cloudfunctions"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/eventarc"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/rest"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/workflows"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
@@ -14,11 +17,15 @@ import (
 )
 
 // gcpFlow are the services of the configured project that run the steps and the
-// functions of its owner.
+// functions of its owner, and the one that starts them with events.
 type gcpFlow struct {
 	workflows *workflows.Engine
 	functions *cloudfunctions.Engine
+	events    *eventarc.Engine
 }
+
+// gcpTriggerLocations are the ones of the buckets, which can be multi-regions.
+func gcpTriggerLocations() []string { return slices.Concat(gcpRegions(), []string{"us", "eu"}) }
 
 func newGCPFlow(db *sql.DB, cfg CloudStorageConfig, python func(context.Context) (*pythonruntime.Runtime, error)) (*gcpFlow, error) {
 	config := rest.Config{Project: cfg.GCPProject, Owner: cfg.GCPOwner, Locations: gcpRegions(), Subject: func(ctx context.Context) (string, bool) {
@@ -29,24 +36,40 @@ func newGCPFlow(db *sql.DB, cfg CloudStorageConfig, python func(context.Context)
 	if err != nil {
 		return nil, err
 	}
-	functions, err := cloudfunctions.New(db, cloudfunctions.Config{Config: config, Environment: cfg.Environment, Python: python})
+	f := &gcpFlow{workflows: steps}
+	regions := config
+	regions.Locations = gcpTriggerLocations()
+	f.events, err = eventarc.New(db, eventarc.Config{Config: regions, Environment: cfg.Environment, Exists: steps.Exists, Started: steps.Notify,
+		Start: func(tx *sql.Tx, location, workflow, event string) error {
+			_, err := steps.Start(tx, location, workflow, workflows.Execution{Argument: event})
+			return err
+		},
+		Call: func(ctx context.Context, location, function string, event eventarc.Event) eventarc.Outcome {
+			return f.functions.Receive(ctx, location, function, event)
+		}})
 	if err != nil {
 		return nil, err
 	}
-	return &gcpFlow{workflows: steps, functions: functions}, nil
+	f.functions, err = cloudfunctions.New(db, cloudfunctions.Config{Config: config, Environment: cfg.Environment, Python: python, Events: f.events})
+	return f, err
 }
 
 // handler returns the service of a path, nil when it is not one of them.
 func (f *gcpFlow) handler(path string) http.Handler {
-	if h := f.workflows.Handler(path); h != nil {
-		return h
+	for _, find := range []func(string) http.Handler{f.workflows.Handler, f.functions.Handler, f.events.Handler} {
+		if h := find(path); h != nil {
+			return h
+		}
 	}
-	return f.functions.Handler(path)
+	return nil
 }
 
 // run runs what waits until ctx ends.
 func (f *gcpFlow) run(ctx context.Context) {
+	var events sync.WaitGroup
+	events.Go(func() { f.events.Run(ctx) })
 	f.workflows.Run(ctx)
+	events.Wait()
 }
 
 func addGCPFlowCapabilities(r *http.Request, capabilities map[string]any, cfg CloudStorageConfig, f *gcpFlow) {
@@ -60,4 +83,6 @@ func addGCPFlowCapabilities(r *http.Request, capabilities map[string]any, cfg Cl
 		"endpoint": endpoint(workflows.Prefix), "methods": deploy, "executionsEndpoint": endpoint(workflows.ExecutionsPrefix), "executionsMethods": execute}
 	capabilities["gcpCloudFunctions"] = map[string]any{"project": cfg.GCPProject, "locations": gcpRegions(), "reference": "/_simulator/docs/gcp-functions.html",
 		"endpoint": endpoint(cloudfunctions.Prefix), "methods": f.functions.Methods(), "servePath": "/_simulator/providers/gcp" + cloudfunctions.ServePrefix, "runtimes": []string{"python312"}}
+	capabilities["gcpEventarc"] = map[string]any{"project": cfg.GCPProject, "locations": gcpTriggerLocations(), "reference": "/_simulator/docs/gcp-eventarc.html",
+		"endpoint": endpoint(eventarc.Prefix), "methods": f.events.Methods(), "eventTypes": eventarc.EventTypes()}
 }

@@ -129,6 +129,12 @@ func (e *Engine) workflow(tx *sql.Tx, location, id string) (workflow, error) {
 	return found[0], nil
 }
 
+// Exists reports whether there is a workflow.
+func (e *Engine) Exists(tx *sql.Tx, location, id string) (exists bool, err error) {
+	err = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM gcp_workflows WHERE project=? AND location=? AND id=?)", e.config.Project, location, id).Scan(&exists)
+	return exists, err
+}
+
 // revise stores a new revision of w and makes it the current one. Old revisions
 // make room, except the ones that an execution still needs.
 func (e *Engine) revise(tx *sql.Tx, location string, w *workflow, ordinal int) error {

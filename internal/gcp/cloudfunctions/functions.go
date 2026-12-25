@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/eventarc"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/regional"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/rest"
 )
@@ -36,6 +37,7 @@ type (
 	environment string
 	state       string
 	ingress     string
+	retry       string
 )
 
 func (e *environment) UnmarshalJSON(raw []byte) error {
@@ -56,12 +58,19 @@ func (i *ingress) UnmarshalJSON(raw []byte) error {
 	return err
 }
 
+func (r *retry) UnmarshalJSON(raw []byte) error {
+	name, err := regional.Enum(raw, "retryPolicy", "RETRY_POLICY_UNSPECIFIED", "RETRY_POLICY_DO_NOT_RETRY", "RETRY_POLICY_RETRY")
+	*r = retry(name)
+	return err
+}
+
 // function is a google.cloud.functions.v2.Function.
 type function struct {
 	Name          string        `json:"name,omitempty"`
 	Description   string        `json:"description,omitempty"`
 	BuildConfig   buildConfig   `json:"buildConfig,omitzero"`
 	ServiceConfig serviceConfig `json:"serviceConfig,omitzero"`
+	EventTrigger  eventTrigger  `json:"eventTrigger,omitzero"`
 	State         state         `json:"state,omitempty"`
 	Environment   environment   `json:"environment,omitempty"`
 	Labels        rest.Labels   `json:"labels,omitempty"`
@@ -103,6 +112,14 @@ type serviceConfig struct {
 	URI                  string     `json:"uri,omitempty"`
 }
 
+type eventTrigger struct {
+	Trigger       string            `json:"trigger,omitempty"`
+	TriggerRegion string            `json:"triggerRegion,omitempty"`
+	EventType     string            `json:"eventType,omitempty"`
+	EventFilters  []eventarc.Filter `json:"eventFilters,omitempty"`
+	RetryPolicy   retry             `json:"retryPolicy,omitempty"`
+}
+
 // record is a stored function.
 type record struct {
 	function
@@ -115,7 +132,7 @@ type record struct {
 const unknownMember = "The simulator runs the function in its own interpreter. It has no build, service account, secret, network or tuning settings for it."
 
 // fields are what a patch can change.
-var fields = []string{"description", "labels", "buildConfig", "serviceConfig"}
+var fields = []string{"description", "labels", "buildConfig", "serviceConfig", "eventTrigger"}
 
 var (
 	functionID = regexp.MustCompile(`^[a-z][a-z0-9-]{2,61}[a-z0-9]$`)
@@ -177,11 +194,41 @@ func (f *function) settle() error {
 			return rest.Invalid("The name of an environment variable has letters, digits and underscores, does not begin with a digit and does not begin with X_GOOGLE_.")
 		}
 	}
+	if t := &f.EventTrigger; f.receives() {
+		if len(t.EventFilters) != 1 || t.EventFilters[0].Attribute != "bucket" || t.EventFilters[0].Operator != "" {
+			return rest.Invalid("eventTrigger.eventFilters must have one filter, for the attribute bucket. The simulator delivers the events of Cloud Storage.")
+		}
+		t.RetryPolicy = cmp.Or(t.RetryPolicy, "RETRY_POLICY_DO_NOT_RETRY")
+	} else {
+		*t = eventTrigger{} // trigger alone is what the service said.
+	}
 	yes := true
 	f.State, f.Environment = "ACTIVE", "GEN_2"
 	s.TimeoutSeconds, s.AvailableMemory, s.Concurrency = cmp.Or(s.TimeoutSeconds, maxSeconds), memory, 1
 	s.IngressSettings, s.AllTraffic = "ALLOW_ALL", &yes
 	return nil
+}
+
+// receives reports whether the function gets events.
+func (f *function) receives() bool {
+	t := f.EventTrigger
+	return t.EventType != "" || len(t.EventFilters) > 0 || t.TriggerRegion != "" || t.RetryPolicy != ""
+}
+
+// bind gives the function the trigger that its eventTrigger describes, in place
+// of the one that it had.
+func (e *Engine) bind(tx *sql.Tx, r *record) error {
+	if err := e.config.Events.Unbind(tx, r.location, r.id); err != nil {
+		return err
+	}
+	t := &r.EventTrigger
+	if t.Trigger = ""; !r.receives() {
+		return nil
+	}
+	t.TriggerRegion = cmp.Or(t.TriggerRegion, r.location)
+	var err error
+	t.Trigger, err = e.config.Events.Bind(tx, eventarc.Binding{Location: t.TriggerRegion, Bucket: t.EventFilters[0].Value, Type: t.EventType, At: r.location, Function: r.id, Once: t.RetryPolicy != "RETRY_POLICY_RETRY"})
+	return err
 }
 
 func (e *Engine) name(location, id string) string {
@@ -243,6 +290,9 @@ func (e *Engine) deploy(ctx context.Context, r *record, fresh bool) error {
 	r.revision++
 	r.ServiceConfig.Revision = fmt.Sprintf("%s-%05d-%s", r.id, r.revision, regional.Hex(3))
 	r.kind, r.entry = "http", ""
+	if r.receives() {
+		r.kind = "cloudevent" // Unless main.py says something else.
+	}
 	var found struct{ Kind, Name string }
 	ctx, cancel := context.WithTimeout(ctx, e.answer)
 	defer cancel()

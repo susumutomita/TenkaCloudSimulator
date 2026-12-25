@@ -41,7 +41,7 @@ The simulator does not evaluate Google IAM. The owner of the configured project 
 - The simulator copies the source, so a later change of the object does not change the function. `generation` must be the one that the object has now. `sourceProvenance` shows the generation that was read.
 - The function is loaded once before anything is stored. If `main.py` cannot be loaded or has no such function, the reply is `400 INVALID_ARGUMENT` with the Python error. Otherwise it is an operation that is already done. Both are choices of the simulator; the service builds the function after its reply.
 - `entryPoint` is the function ID when it is not given. If `main.py` does not have it, the function named `function` is taken, as in the reference.
-- `patch` changes `description`, `labels`, `buildConfig` and `serviceConfig`, or the fields of `updateMask`. A change of `buildConfig` reads the source again. Every change of the two configurations makes a new `revision`.
+- `patch` changes `description`, `labels`, `buildConfig`, `serviceConfig` and `eventTrigger`, or the fields of `updateMask`. A change of `buildConfig` reads the source again. Every change of the two configurations or of `eventTrigger` makes a new `revision`.
 
 ## Call a function
 
@@ -67,7 +67,7 @@ No packages are installed. The simulator has its own small versions of what the 
 
 `requirements.txt` can name `functions-framework`, `flask`, `markupsafe` and `cloudevents`. Any other line is refused when the function is deployed.
 
-A function with `@functions_framework.cloud_event` takes a CloudEvent, which a request brings in the binary mode (`ce-id`, `ce-source`, `ce-type`, `ce-specversion`) or in the structured mode (`application/cloudevents+json`).
+A function with `@functions_framework.cloud_event` takes a CloudEvent, which a request brings in the binary mode (`ce-id`, `ce-source`, `ce-type`, `ce-specversion`) or in the structured mode (`application/cloudevents+json`). With an `eventTrigger`, the function also receives the events of a local bucket: see [Eventarc](gcp-eventarc.md#send-events-to-a-function).
 
 The environment has the variables of `serviceConfig.environmentVariables` and `FUNCTION_TARGET`, `FUNCTION_SIGNATURE_TYPE`, `K_SERVICE`, `K_REVISION`, `K_CONFIGURATION` and `PORT`, which cannot be set.
 
@@ -92,7 +92,7 @@ These limits belong to the simulator.
 
 - Other runtimes, `GEN_1`, source repositories and Docker or build settings.
 - Service accounts, secrets, VPC settings, CPU settings, minimum instances, Binary Authorization, `kmsKeyName` and an `ingressSettings` other than `ALLOW_ALL`.
-- `eventTrigger`.
+- `serviceAccountEmail`, `pubsubTopic`, `channel` and `service` of `eventTrigger`, and events other than the ones of Cloud Storage.
 - `generateUploadUrl`, `generateDownloadUrl`, the methods of the 1st gen upgrade and `detachFunction` return `501 UNIMPLEMENTED`, and so do the IAM policy methods. There is no public (`allUsers`) access.
 - `filter` and `orderBy` of `list`.
 

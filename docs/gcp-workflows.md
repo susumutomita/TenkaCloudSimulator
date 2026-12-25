@@ -36,7 +36,7 @@ The simulator does not evaluate Google IAM. The owner of the configured project 
 - `patch` without `updateMask` changes all fields: `description`, `labels`, `sourceContents`, `callLogLevel`, `executionHistoryLevel` and `userEnvVars`.
 - `delete` also deletes the executions and stops the ones that run.
 
-`POST projects/PROJECT/locations/us-central1/workflows/greet/executions` with `{"argument": "{\"name\": \"Ada\"}"}` starts an execution. `argument` and `result` are JSON texts.
+`POST projects/PROJECT/locations/us-central1/workflows/greet/executions` with `{"argument": "{\"name\": \"Ada\"}"}` starts an execution. `argument` and `result` are JSON texts. A change in a local bucket can start one too: see [Eventarc](gcp-eventarc.md).
 
 - An execution is `ACTIVE` and ends as `SUCCEEDED`, `FAILED` or `CANCELLED`. When 10 executions are active, the next ones are `QUEUED`, the oldest first. With `disableConcurrencyQuotaOverflowBuffering` they are refused with `429 RESOURCE_EXHAUSTED` instead.
 - `executions.cancel` ends an execution at once. One that has ended returns `400 FAILED_PRECONDITION`.

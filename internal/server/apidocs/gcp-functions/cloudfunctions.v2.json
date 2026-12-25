@@ -633,6 +633,49 @@
           "updateTime": {
             "type": "string",
             "description": "Output only."
+          },
+          "eventTrigger": {
+            "$ref": "#/components/schemas/EventTrigger"
+          }
+        }
+      },
+      "EventTrigger": {
+        "type": "object",
+        "properties": {
+          "trigger": {
+            "type": "string",
+            "description": "Output only: the Eventarc trigger."
+          },
+          "triggerRegion": {
+            "type": "string",
+            "description": "The location of the bucket. The one of the function without it."
+          },
+          "eventType": {
+            "type": "string",
+            "description": "google.cloud.storage.object.v1.finalized, deleted or metadataUpdated."
+          },
+          "eventFilters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventFilter"
+            },
+            "description": "The bucket."
+          },
+          "retryPolicy": {
+            "type": "string",
+            "description": "RETRY_POLICY_DO_NOT_RETRY or RETRY_POLICY_RETRY."
+          }
+        }
+      },
+      "EventFilter": {
+        "type": "object",
+        "properties": {
+          "attribute": {
+            "type": "string",
+            "description": "bucket"
+          },
+          "value": {
+            "type": "string"
           }
         }
       },

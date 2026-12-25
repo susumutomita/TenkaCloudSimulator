@@ -59,6 +59,9 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			return actor.ExerciseIdentity, ok
 		},
 	})
+	if err == nil {
+		err = flow.events.Watch()
+	}
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}

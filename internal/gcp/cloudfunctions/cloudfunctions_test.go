@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/eventarc"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/rest"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/storage"
 	pythonruntime "github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
@@ -47,6 +48,7 @@ type fixture struct {
 	db      *sql.DB
 	subject string
 	objects http.Handler
+	events  *eventarc.Engine
 	*Engine
 }
 
@@ -71,9 +73,22 @@ func newFixture(t *testing.T) *fixture {
 // restart makes the engine of a new process with the same state.
 func (f *fixture) restart() {
 	f.Helper()
+	config := rest.Config{Project: "demo-shop", Owner: "owner", Locations: []string{"us-central1", "us-east1"}, Subject: func(context.Context) (string, bool) { return f.subject, f.subject != "" }}
 	var err error
-	f.Engine, err = New(f.db, Config{Environment: "test", Python: func(context.Context) (*pythonruntime.Runtime, error) { return python() },
-		Config: rest.Config{Project: "demo-shop", Owner: "owner", Locations: []string{"us-central1", "us-east1"}, Subject: func(context.Context) (string, bool) { return f.subject, f.subject != "" }}})
+	regions := config
+	regions.Locations = []string{"us", "us-east1"}
+	f.events, err = eventarc.New(f.db, eventarc.Config{Config: regions, Environment: "test", Started: func() {},
+		Exists: func(*sql.Tx, string, string) (bool, error) { return false, nil }, Start: func(*sql.Tx, string, string, string) error { return nil },
+		Call: func(ctx context.Context, location, id string, event eventarc.Event) eventarc.Outcome {
+			return f.Receive(ctx, location, id, event)
+		}})
+	if err == nil {
+		err = f.events.Watch()
+	}
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Engine, err = New(f.db, Config{Config: config, Environment: "test", Events: f.events, Python: func(context.Context) (*pythonruntime.Runtime, error) { return python() }})
 	if err != nil {
 		f.Fatal(err)
 	}
@@ -126,6 +141,72 @@ func zipped(files ...string) []byte {
 
 func spec(object string, service dict) dict {
 	return dict{"buildConfig": dict{"runtime": "python312", "source": dict{"storageSource": dict{"bucket": "sources", "object": object}}}, "serviceConfig": service}
+}
+
+func trigger(eventType, bucket, region string) dict {
+	return dict{"eventType": eventType, "triggerRegion": region, "eventFilters": []dict{{"attribute": "bucket", "value": bucket}}}
+}
+
+// An object of the bucket reaches the function, which keeps its trigger until
+// it is deleted.
+func TestAFunctionReceivesEvents(t *testing.T) {
+	f := newFixture(t)
+	f.upload("seen.zip", zipped("main.py", `def function(event):
+    if event["subject"] != "objects/new %file.txt" or event.data["size"] != "4" or event["bucket"] != "sources":
+        raise ValueError(f"{event['subject']} {event.data}")
+`))
+	body := spec("seen.zip", nil)
+	body["eventTrigger"] = trigger("google.cloud.storage.object.v1.finalized", "sources", "us")
+	made := f.call(200, "POST", base+"functions?functionId=seen", body)["response"].(dict)["eventTrigger"].(dict)
+	name := made["trigger"].(string)
+	if !strings.HasPrefix(name, "projects/demo-shop/locations/us/triggers/seen-") || made["retryPolicy"] != "RETRY_POLICY_DO_NOT_RETRY" {
+		t.Fatal(made)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); f.events.Run(ctx) }()
+	defer func() { cancel(); <-done }()
+	// after waits until no delivery is left and returns what the trigger says.
+	after := func() any {
+		for range 600 {
+			var left int
+			if err := f.db.QueryRow("SELECT COUNT(*) FROM gcp_eventarc_deliveries").Scan(&left); err != nil {
+				t.Fatal(err)
+			}
+			if left == 0 {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		var reply dict
+		if err := json.Unmarshal(f.send(200, f.events.Handler(eventarc.Prefix), "GET", eventarc.Prefix+name, "").Body.Bytes(), &reply); err != nil {
+			t.Fatal(err)
+		}
+		return reply["conditions"]
+	}
+	f.upload("new%20%25file.txt", []byte("text"))
+	if got := after(); got != nil {
+		t.Error(got)
+	}
+	f.upload("other.txt", []byte("text"))
+	if got := fmt.Sprint(after()); !strings.Contains(got, "was not delivered: the function answered with 500. ValueError: objects/other.txt") {
+		t.Error(got)
+	}
+
+	// Another deployment with the same eventTrigger keeps the trigger.
+	delete(body["eventTrigger"].(dict), "trigger")
+	if same := f.call(200, "PATCH", base+"functions/seen", body)["response"].(dict)["eventTrigger"].(dict); fmt.Sprint(same) != fmt.Sprint(made) {
+		t.Error(same, made)
+	}
+	// The trigger belongs to the function.
+	f.send(400, f.events.Handler(eventarc.Prefix), "DELETE", eventarc.Prefix+name, "")
+	changed := f.call(200, "PATCH", base+"functions/seen?updateMask=eventTrigger.retryPolicy", dict{"eventTrigger": dict{"retryPolicy": "RETRY_POLICY_RETRY"}})["response"].(dict)["eventTrigger"].(dict)
+	if changed["retryPolicy"] != "RETRY_POLICY_RETRY" || changed["eventType"] != "google.cloud.storage.object.v1.finalized" || changed["trigger"] == name {
+		t.Error(changed)
+	}
+	f.send(404, f.events.Handler(eventarc.Prefix), "GET", eventarc.Prefix+name, "")
+	f.call(200, "DELETE", base+"functions/seen", nil)
+	f.send(404, f.events.Handler(eventarc.Prefix), "GET", eventarc.Prefix+changed["trigger"].(string), "")
 }
 
 func TestAFunctionRunsAndIsRevised(t *testing.T) {
@@ -294,8 +375,21 @@ func TestRefusals(t *testing.T) {
 		"limit of the simulator, 7168":      with(func(_, _, s dict) { s["environmentVariables"] = dict{"A": strings.Repeat("x", maxVariables)} }),
 		"can only be ALLOW_ALL":             with(func(_, _, s dict) { s["ingressSettings"] = "ALLOW_INTERNAL_ONLY" }),
 		"serviceConfig.serviceAccountEmail": with(func(_, _, s dict) { s["serviceAccountEmail"] = "a@example.com" }),
-		"eventTrigger":                      with(func(f, _, _ dict) { f["eventTrigger"] = dict{"eventType": "x"} }),
-		"environment can only be GEN_2":     with(func(f, _, _ dict) { f["environment"] = 1 }),
+		"one filter, for the attribute":     with(func(f, _, _ dict) { f["eventTrigger"] = dict{"eventType": "google.cloud.storage.object.v1.finalized"} }),
+		"does not deliver events": with(func(f, _, _ dict) {
+			f["eventTrigger"] = trigger("google.cloud.pubsub.topic.v1.messagePublished", "sources", "us")
+		}),
+		"does not exist in the project": with(func(f, _, _ dict) {
+			f["eventTrigger"] = trigger("google.cloud.storage.object.v1.finalized", "others", "us")
+		}),
+		"is in us and the trigger": with(func(f, _, _ dict) {
+			f["eventTrigger"] = trigger("google.cloud.storage.object.v1.finalized", "sources", "us-east1")
+		}),
+		"no trigger region": with(func(f, _, _ dict) {
+			f["eventTrigger"] = trigger("google.cloud.storage.object.v1.finalized", "sources", "global")
+		}),
+		"eventTrigger.serviceAccountEmail": with(func(f, _, _ dict) { f["eventTrigger"] = dict{"serviceAccountEmail": "a@example.com"} }),
+		"environment can only be GEN_2":    with(func(f, _, _ dict) { f["environment"] = 1 }),
 	} {
 		reply := f.call(400, "POST", path, body)["error"].(dict)
 		if !strings.Contains(reply["message"].(string), want) {
@@ -376,6 +470,9 @@ func TestTooManyRequestsWait(t *testing.T) {
 	f.call(200, "POST", base+"functions?functionId=made", spec("main.zip", nil))
 	f.waiting.Store(maxWaiting)
 	f.send(429, f.Handler(host), "GET", host+"made", "")
+	if got := f.Receive(t.Context(), "us-central1", "made", eventarc.Event{Data: []byte("{}")}); !got.Busy {
+		t.Error(got)
+	}
 	f.waiting.Store(0)
 	f.send(200, f.Handler(host), "GET", host+"made", "")
 	if got := f.waiting.Load(); got != 0 {

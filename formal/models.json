@@ -6853,7 +6853,12 @@
         "internal/gcp/cloudfunctions/source.go",
         "internal/gcp/cloudfunctions/cloudfunctions_test.go",
         "internal/gcp/cloudfunctions/guest.py",
-        "test/e2e/gcp_functions_sdk.py"
+        "test/e2e/gcp_functions_sdk.py",
+        "internal/gcp/eventarc/http.go",
+        "internal/gcp/eventarc/triggers.go",
+        "internal/gcp/eventarc/worker.go",
+        "internal/gcp/eventarc/eventarc_test.go",
+        "test/e2e/gcp_eventarc_sdk.py"
       ],
       "mutants": [
         {
