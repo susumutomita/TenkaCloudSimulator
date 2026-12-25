@@ -51,9 +51,9 @@ involve. It is not a plan.
 
 | Status | With an issue | Without an issue | Total |
 | --- | ---: | ---: | ---: |
-| Implemented in part | 18 | 0 | 18 |
+| Implemented in part | 18 | 1 | 19 |
 | Configuration records only | 56 | 0 | 56 |
-| Not started | 7 | 81 | 88 |
+| Not started | 7 | 80 | 87 |
 | No separate API | 2 | 14 | 16 |
 | Part of another product | 1 | 33 | 34 |
 | Retired or closed to new use | 2 | 1 | 3 |
@@ -230,7 +230,7 @@ The simulator serves none of these products.
 | Migration | Google Distributed Cloud connected Appliance Service | No separate API | A loan of physical equipment | — |
 | Migration | Google Cloud Migration Center | Not started | Asset and assessment records | [migrationcenter v1](https://migrationcenter.googleapis.com/$discovery/rest?version=v1) |
 | Migration | Migrate to Virtual Machines | Not started | Migration records | [vmmigration v1](https://vmmigration.googleapis.com/$discovery/rest?version=v1) |
-| Migration | Storage Transfer Service | Not started | Copies between local buckets could run | [storagetransfer v1](https://storagetransfer.googleapis.com/$discovery/rest?version=v1) |
+| Migration | Storage Transfer Service | Implemented in part | Jobs copy objects between local buckets. [Operations and limits](gcp-storage-transfer.md) | [storagetransfer v1](https://storagetransfer.googleapis.com/$discovery/rest?version=v1) |
 | Migration | Transfer Appliance | No separate API | Physical equipment. Its discovery document is not public | — |
 | Security | Access Transparency | Part of another product | Log entries about Google staff access, shown in Cloud Logging | — |
 | Security | Assured Workloads | Not started | Folder and control records | [assuredworkloads v1](https://assuredworkloads.googleapis.com/$discovery/rest?version=v1) |

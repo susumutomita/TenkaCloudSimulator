@@ -72,10 +72,11 @@ func ServeProjectObject(ctx context.Context, db *sql.DB, environment, project, b
 	return served, err
 }
 
-// ProjectObject is the name and the size of a stored object.
+// ProjectObject is what a list tells about a stored object.
 type ProjectObject struct {
-	Name string
-	Size int64
+	Name    string
+	Size    int64
+	Updated time.Time
 }
 
 // ownedBucket checks that the project owns the bucket. A bucket of another
@@ -100,7 +101,7 @@ func ListProjectObjects(ctx context.Context, db *sql.DB, environment, project, b
 	if err := ownedBucket(ctx, tx, environment, project, bucket); err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT name, length(data) FROM gcp_storage_objects WHERE environment=? AND bucket=? AND name>=? ORDER BY name", environment, bucket, prefix)
+	rows, err := tx.QueryContext(ctx, "SELECT name, length(data), updated FROM gcp_storage_objects WHERE environment=? AND bucket=? AND name>=? ORDER BY name", environment, bucket, prefix)
 	if err != nil {
 		return nil, err
 	}
@@ -108,11 +109,15 @@ func ListProjectObjects(ctx context.Context, db *sql.DB, environment, project, b
 	var objects []ProjectObject
 	for rows.Next() {
 		var o ProjectObject
-		if err := rows.Scan(&o.Name, &o.Size); err != nil {
+		var updated string
+		if err := rows.Scan(&o.Name, &o.Size, &updated); err != nil {
 			return nil, err
 		}
 		if !strings.HasPrefix(o.Name, prefix) {
 			break
+		}
+		if o.Updated, err = time.Parse(time.RFC3339Nano, updated); err != nil {
+			return nil, err
 		}
 		objects = append(objects, o)
 	}
@@ -141,4 +146,63 @@ func WriteProjectText(ctx context.Context, tx *sql.Tx, environment, project, buc
 		return ErrWriteRefused
 	}
 	return err
+}
+
+// CopyProjectObject copies an object with its content type and metadata to a
+// bucket of the same project, in the transaction of the caller and within the
+// budgets of the served Storage. If there is an object of the new name, replace
+// decides, knowing whether its content is the same, and copied tells the result.
+func CopyProjectObject(ctx context.Context, tx *sql.Tx, environment, project, from, object, to, name string, replace func(same bool) bool) (size int64, copied bool, err error) {
+	for _, bucket := range []string{from, to} {
+		if err := ownedBucket(ctx, tx, environment, project, bucket); err != nil {
+			return 0, false, err
+		}
+	}
+	if !validObject(name) {
+		return 0, false, ErrWriteRefused
+	}
+	s := &Store{environment: environment, limits: DefaultLimits()}
+	source, err := s.storedObject(ctx, tx, from, object)
+	if err == nil && source == nil {
+		err = ErrObjectNotFound
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	size = int64(len(source.Data))
+	old, err := s.storedObject(ctx, tx, to, name)
+	if err != nil || old != nil && !replace(old.MD5 == source.MD5 && len(old.Data) == len(source.Data)) {
+		return size, false, err
+	}
+	_, err = s.writeObject(ctx, tx, old, storedObject{Bucket: to, Name: name, Data: source.Data, ContentType: source.ContentType, Metadata: source.Metadata, CRC32C: source.CRC32C, MD5: source.MD5})
+	var refusal *apiError
+	if errors.As(err, &refusal) {
+		return size, false, ErrWriteRefused
+	}
+	return size, err == nil, err
+}
+
+// DeleteProjectObject deletes an object of a bucket of the project in the
+// transaction of the caller.
+func DeleteProjectObject(ctx context.Context, tx *sql.Tx, environment, project, bucket, object string) error {
+	if err := ownedBucket(ctx, tx, environment, project, bucket); err != nil {
+		return err
+	}
+	result, err := tx.ExecContext(ctx, "DELETE FROM gcp_storage_objects WHERE environment=? AND bucket=? AND name=?", environment, bucket, object)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n == 1 {
+		return err
+	}
+	return ErrObjectNotFound
+}
+
+// HasProjectBucket reports whether the project has a bucket.
+func HasProjectBucket(ctx context.Context, tx *sql.Tx, environment, project, bucket string) (bool, error) {
+	err := ownedBucket(ctx, tx, environment, project, bucket)
+	if errors.Is(err, ErrBucketNotFound) {
+		return false, nil
+	}
+	return err == nil, err
 }
