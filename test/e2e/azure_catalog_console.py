@@ -158,6 +158,7 @@ def run():
                 expect(page.get_by_role('button', name='ui-rule', exact=True)).to_be_visible()
                 assert client(team, 'monitor').data_collection_rules.get('ui-group', 'ui-rule').data_flows[0].transform_kql == 'source'
                 audit('data-collection-rules')
+                menu('Subnets')
                 # At 390 px the type menu collapses behind a keyboard-operable disclosure.
                 page.set_viewport_size({'width': 390, 'height': 1000})
                 toggle = page.get_by_role('button', name='Resource types: Subnets', exact=True)

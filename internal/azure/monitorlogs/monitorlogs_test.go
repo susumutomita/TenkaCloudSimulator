@@ -136,6 +136,9 @@ func TestUpload(t *testing.T) {
 	h.Want(h.upload, `[{"Message":"d","Level":3}]`, 404, "TableNotFound")
 	h.query(t, "App_CL | where Message == 'd' | count", `[[0]]`)
 
+	// Many flows can make much of one request.
+	h.rule("", strings.Fields(strings.Repeat("Custom-App_CL ", 20))...)
+	h.Want(h.upload, "["+strings.Repeat(`{"Message":"`+strings.Repeat("x", 60_000)+`"},`, 16)+"{}]", 413, "ContentLengthLimitExceeded", "16 MiB")
 	h.rule("", "Custom-App_CL")
 	h.Manage("PATCH "+logs+"logs"+logsAPI, map[string]any{"properties": map[string]any{"publicNetworkAccessForIngestion": "Disabled", "publicNetworkAccessForQuery": "Disabled"}})
 	h.Want(h.upload, "[{}]", 403)
@@ -234,6 +237,13 @@ func TestRetentionAndRoom(t *testing.T) {
 	h.Now = h.Now.Add(31 * 24 * time.Hour)
 	h.Want(h.upload, many, 204)
 	stored(60_001)
+	// The tables of all workspaces have one limit more.
+	h.table("Other_CL", "TimeGenerated", "dateTime", "Message", "string")
+	h.rule("", "Custom-Other_CL")
+	if _, err := h.DB().Exec("UPDATE azure_monitor_chunks SET bytes=?", maxStoredBytes); err != nil {
+		t.Fatal(err)
+	}
+	h.Want(h.upload, "[{}]", 409, "QuotaExceeded", "64 MiB of log records")
 	h.Delete("2025-07-01", "logs")
 	stored(0)
 }

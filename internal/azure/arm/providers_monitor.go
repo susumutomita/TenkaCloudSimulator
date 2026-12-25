@@ -135,7 +135,7 @@ func checkTable(c *Change) error {
 			return refuse("properties.retentionInDays must be 4 to 730, or -1 for that of the workspace.")
 		}
 		assign(c.Document, "properties.retentionInDaysAsDefault", false)
-	case given, !present(c.Document, "properties.retentionInDays"), byDefault(c.Document):
+	case given, !present(c.Document, "properties.retentionInDays"):
 		defaultRetention(c.Document, c.Parent)
 	}
 	days, _ = number(c.Document, "properties.retentionInDays")

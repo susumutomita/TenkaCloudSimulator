@@ -125,7 +125,6 @@ func (h *Handler) flows(tx *sql.Tx, id, stream string) ([]any, []flow, error) {
 	}
 	p := rule.Properties
 	var flows []flow
-	known := map[string]*table{}
 	for _, from := range p.DataFlows {
 		if !slices.Contains(from.Streams, stream) {
 			continue
@@ -154,11 +153,7 @@ func (h *Handler) flows(tx *sql.Tx, id, stream string) ([]any, []flow, error) {
 			if err != nil {
 				return nil, nil, err
 			}
-			// Two flows can go to one table.
-			if known[t.key] == nil {
-				known[t.key] = t
-			}
-			f.tables = append(f.tables, known[t.key])
+			f.tables = append(f.tables, t)
 		}
 		flows = append(flows, f)
 	}
