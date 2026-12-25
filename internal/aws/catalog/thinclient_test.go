@@ -525,6 +525,7 @@ func tcControl(t *testing.T, device ThinClientDevice, err error, want int) ThinC
 // Concurrent deletes and token retries never answer 500 and delete once.
 func TestThinClientConcurrentDeletes(t *testing.T) {
 	h := newTCHarness(t)
+	h.faults = nil // Requests run at the same time.
 	id := h.mustCreate(map[string]any{"name": "shared"})["id"].(string)
 	var wg sync.WaitGroup
 	statuses := make([]int, 24)

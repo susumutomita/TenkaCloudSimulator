@@ -82,9 +82,15 @@ func macieListFindings(q *request) (map[string]any, error) {
 	criterion, _ := criteria["criterion"].(map[string]any)
 	for property, value := range criterion {
 		condition, _ := value.(map[string]any)
+		unsupported := func(name string) error {
+			return invalid("The finding criterion %s %s; filter classificationDetails.jobId, resourcesAffected.s3Bucket.name, resourcesAffected.s3Object.key, severity.description, type or category with eq or neq.", name, macieOnlyThisScope)
+		}
+		if macieFindingFields[property] == nil && len(condition) == 0 {
+			return nil, unsupported(property)
+		}
 		for operator := range condition {
 			if macieFindingFields[property] == nil || operator != "eq" && operator != "neq" {
-				return nil, invalid("The finding criterion %s.%s %s; filter classificationDetails.jobId, resourcesAffected.s3Bucket.name, resourcesAffected.s3Object.key, severity.description, type or category with eq or neq.", property, operator, macieOnlyThisScope)
+				return nil, unsupported(property + "." + operator)
 			}
 		}
 	}

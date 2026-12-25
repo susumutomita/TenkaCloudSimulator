@@ -725,10 +725,7 @@ func personalizeCreateVersion(q *request) (map[string]any, error) {
 	if mode == "" {
 		mode = "FULL"
 	}
-	id, err := newID("hex:8", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("hex:8", "")
 	arn := solutionARN + "/" + id
 	if err := q.authorize(solutionARN); err != nil {
 		return nil, err
@@ -1017,10 +1014,7 @@ func personalizeRecommend(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	enc := encoder{model: q.b.model, protocol: q.b.model.Metadata.Protocol}
 	value, ok := enc.project(q.official.Output, map[string]any{"itemList": items, "recommendationId": "RID-" + id}, 0)
 	if !ok {

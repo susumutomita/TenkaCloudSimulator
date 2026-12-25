@@ -530,15 +530,13 @@ func eventsBuildEvent(q *request, entry map[string]any, id string, now time.Time
 		"time": when.UTC().Format("2006-01-02T15:04:05Z"), "region": q.region, "resources": resources, "detail": detail}, nil
 }
 
-func eventsNewID() (string, error) {
+func eventsNewID() string {
 	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
+	_, _ = rand.Read(b[:])
 	b[6] = b[6]&0x0f | 0x40
 	b[8] = b[8]&0x3f | 0x80
 	h := hex.EncodeToString(b[:])
-	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:], nil
+	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
 }
 
 type eventsRouter struct {
@@ -560,10 +558,7 @@ func (r *eventsRouter) record(bus, rule row, t eventsTarget, eventID, status, de
 // or the failure of an entry that is no valid event. The oldest delivery
 // records of the Region make room for the new ones.
 func (r *eventsRouter) publish(busName string, entry map[string]any, now time.Time) (string, map[string]any, error) {
-	id, err := eventsNewID()
-	if err != nil {
-		return "", nil, err
-	}
+	id := eventsNewID()
 	event, failure := eventsBuildEvent(r.q, entry, id, now)
 	if failure != nil {
 		return "", failure, nil

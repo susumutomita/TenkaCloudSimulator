@@ -397,10 +397,7 @@ func efsCreateFileSystem(q *request) (map[string]any, error) {
 	if err := q.authorize("*"); err != nil {
 		return nil, err
 	}
-	id, err := newID("hex:17:fs-", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("hex:17:fs-", "")
 	arn := q.efsARN("file-system", id)
 	if res := q.b.spec.resource("fileSystem"); len(tags) > 0 && res.TagOnCreate != "" {
 		if err := q.authorizeAction(q.b.spec.IAMPrefix+":"+res.TagOnCreate, arn); err != nil {

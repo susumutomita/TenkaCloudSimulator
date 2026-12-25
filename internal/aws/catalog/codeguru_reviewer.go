@@ -111,15 +111,12 @@ func (e *Engine) SupplyCodeGuruAssociation(ctx context.Context, in CodeGuruAssoc
 	}
 	q := &request{e: e, b: &binding{spec: codeGuruReviewer}, op: &Op{Resource: "association"}, region: in.Region, ctx: ctx}
 	res := q.resource()
-	id, err := newID(res.ID, "")
-	if err != nil {
-		return in, err
-	}
+	id := newID(res.ID, "")
 	now := q.now().Format(time.RFC3339Nano)
 	r := row{Service: codeGuruReviewer.Model, Region: in.Region, Kind: res.Kind, ID: id, Name: in.RepositoryName, ARN: q.formatARN(res, id, in.RepositoryName, nil), Tags: map[string]string{}}
 	r.Document = map[string]any{"AssociationId": id, "AssociationArn": r.ARN, "Name": r.Name, "Owner": e.cfg.Account, "ProviderType": "CodeCommit",
 		"State": "Associated", "StateReason": "Supplied by the simulator operator as an existing association.", "CreatedTimeStamp": now, "LastUpdatedTimeStamp": now}
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		repository, err := findARN(tx, codeCommit.Model, q.cgrRepository(r.Name))
 		if errors.Is(err, sql.ErrNoRows) {
 			return controlRefusal(http.StatusNotFound, "CodeCommit has no repository %q in %s.", r.Name, r.Region)

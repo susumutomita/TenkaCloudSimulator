@@ -30,9 +30,7 @@ func New(db *sql.DB, cfg Config) (*Engine, error) {
 		cfg.Now = time.Now
 	}
 	e := &Engine{db: db, cfg: cfg}
-	if _, err := rand.Read(e.pageKey[:]); err != nil {
-		return nil, err
-	}
+	_, _ = rand.Read(e.pageKey[:])
 	tx, err := db.Begin()
 	if err != nil {
 		return nil, err

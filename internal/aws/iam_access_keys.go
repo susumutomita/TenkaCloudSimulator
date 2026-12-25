@@ -119,11 +119,7 @@ func (g *Gateway) serveIAMAccess(w http.ResponseWriter, r *http.Request, action 
 
 	switch action {
 	case "CreateUser":
-		suffix, err := randomCredential(8)
-		if err != nil {
-			fail(err)
-			return
-		}
+		suffix := randomCredential(8)
 		item := iamAccessUser{"/", name, "AIDA" + strings.ToUpper(suffix), iamLocalUserARN + name, time.Now().UTC().Format(time.RFC3339)}
 		result, err := db.ExecContext(ctx, "INSERT INTO aws_iam_users (name,user_id,created) VALUES (?,?,?) ON CONFLICT(name) DO NOTHING", item.UserName, item.UserId, item.CreateDate)
 		if err != nil {
@@ -198,14 +194,8 @@ func (g *Gateway) serveIAMAccess(w http.ResponseWriter, r *http.Request, action 
 }
 
 func createIAMAccessMetadata(ctx context.Context, db *sql.DB, user string) (iamAccessKey, error) {
-	id, err := randomCredential(8)
-	if err != nil {
-		return iamAccessKey{}, err
-	}
-	material, err := randomCredential(20)
-	if err != nil {
-		return iamAccessKey{}, err
-	}
+	id := randomCredential(8)
+	material := randomCredential(20)
 	item := iamAccessKey{user, "SIMK" + strings.ToUpper(id), "Active", time.Now().UTC().Format(time.RFC3339), material}
 	result, err := db.ExecContext(ctx, `INSERT INTO aws_iam_access_keys(key_id,user_name,status,created)
 		SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM aws_iam_access_keys WHERE user_name=?) < 2`, item.AccessKeyId, user, item.Status, item.CreateDate, user)

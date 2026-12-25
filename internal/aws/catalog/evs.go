@@ -197,16 +197,14 @@ func (q *request) evsARN(id string) string {
 
 func evsTime(ms int64) string { return time.UnixMilli(ms).UTC().Format(time.RFC3339Nano) }
 
-func evsNewID() (string, error) {
+func evsNewID() string {
 	const alphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 	b := make([]byte, 10)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
+	_, _ = rand.Read(b)
 	for i := range b {
 		b[i] = alphabet[int(b[i])%len(alphabet)]
 	}
-	return "env-" + string(b), nil
+	return "env-" + string(b)
 }
 
 // evsLoad reads one environment of the request's Region by its ID.
@@ -305,10 +303,7 @@ func (q *request) evs() (map[string]any, error) {
 }
 
 func (q *request) evsCreate() (map[string]any, error) {
-	id, err := evsNewID()
-	if err != nil {
-		return nil, err
-	}
+	id := evsNewID()
 	arn := q.evsARN(id)
 	tags := map[string]string{}
 	if raw, ok := q.input["tags"].(map[string]any); ok {

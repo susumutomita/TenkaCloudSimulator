@@ -226,9 +226,7 @@ func (q *request) iotDatapoint(tx *sql.Tx, c iotCoverage, thing row, behavior st
 	} else {
 		c.breaches, c.clears = c.breaches+1, 0
 		if c.violation == "" && c.breaches >= needed("consecutiveDatapointsToAlarm") {
-			if c.violation, err = iotGeneration(); err != nil {
-				return "", err
-			}
+			c.violation = iotGeneration()
 			c.started = now
 			if err := event("in-alarm"); err != nil {
 				return "", err

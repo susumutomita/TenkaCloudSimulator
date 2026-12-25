@@ -153,12 +153,10 @@ func (q *request) iotStoreCert(tx *sql.Tx, c iotCert) error {
 	return exactlyOne(tx.Exec("INSERT INTO aws_iot_certificates VALUES(?,?,?,?,?,?,?,?,?,?,?)", q.region, c.id, c.status, c.mode, c.pem, c.notBefore, c.notAfter, c.created, c.updated, c.generation, seq))
 }
 
-func iotGeneration() (string, error) {
+func iotGeneration() string {
 	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(b[:]), nil
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
 }
 
 // iotCreateKeysAndCertificate creates a 2048-bit RSA key pair and a
@@ -172,10 +170,7 @@ func iotCreateKeysAndCertificate(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
-	if err != nil {
-		return nil, err
-	}
+	serial, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
 	now := q.now()
 	template := &x509.Certificate{
 		SerialNumber: serial,
@@ -194,10 +189,7 @@ func iotCreateKeysAndCertificate(q *request) (map[string]any, error) {
 		return nil, err
 	}
 	sum := sha256.Sum256(der)
-	generation, err := iotGeneration()
-	if err != nil {
-		return nil, err
-	}
+	generation := iotGeneration()
 	status := "INACTIVE"
 	if active, _ := q.input["setAsActive"].(bool); active {
 		status = "ACTIVE"
@@ -279,10 +271,7 @@ func iotRegisterCertificateWithoutCA(q *request) (map[string]any, error) {
 		return nil, err
 	}
 	sum := sha256.Sum256(der)
-	generation, err := iotGeneration()
-	if err != nil {
-		return nil, err
-	}
+	generation := iotGeneration()
 	now := q.now()
 	c := iotCert{id: hex.EncodeToString(sum[:]), status: status, mode: "SNI_ONLY", generation: generation,
 		pem:       string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})),
@@ -411,11 +400,8 @@ func iotUpdateCertificate(q *request) (map[string]any, error) {
 	if err := q.authorize(q.iotCertARN(id)); err != nil {
 		return nil, err
 	}
-	generation, err := iotGeneration()
-	if err != nil {
-		return nil, err
-	}
-	err = q.commit(func(tx *sql.Tx) error {
+	generation := iotGeneration()
+	err := q.commit(func(tx *sql.Tx) error {
 		c, err := iotReadCert(tx, q.region, id)
 		if err != nil {
 			return err

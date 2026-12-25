@@ -125,10 +125,7 @@ func compileStackWAF(region, stackID, logical, kind string, p map[string]any, at
 		if err != nil {
 			return "", "", err
 		}
-		id, err = wafNewID()
-		if err != nil {
-			return "", "", err
-		}
+		id = wafNewID()
 		physical = wafARN(region, name, id)
 		attrs[logical+".Arn"] = physical
 		attrs[logical+".Id"] = id

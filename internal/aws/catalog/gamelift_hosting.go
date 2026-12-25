@@ -229,10 +229,7 @@ func gameLiftCreateBuild(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	id = "build-" + id
 	if err := q.authorize("*"); err != nil {
 		return nil, err

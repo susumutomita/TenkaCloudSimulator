@@ -368,10 +368,7 @@ func (f *fhirRequest) run(ctx context.Context, tx *sql.Tx, datastore string) (fh
 	}
 	if f.action == "CreateResource" {
 		// The server assigns the id; one in the body is ignored, as R4 defines.
-		var err error
-		if f.id, err = newID("uuid", ""); err != nil {
-			return fhirReply{}, err
-		}
+		f.id = newID("uuid", "")
 	}
 	stored, err := fhirLoad(tx, datastore, f.kind, f.id)
 	if err != nil {

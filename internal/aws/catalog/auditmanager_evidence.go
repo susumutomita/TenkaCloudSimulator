@@ -150,10 +150,7 @@ func amImportEvidence(q *request) (map[string]any, error) {
 			return err
 		}
 		for _, item := range items {
-			id, err := newID("uuid", "")
-			if err != nil {
-				return err
-			}
+			id := newID("uuid", "")
 			if err := exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO aws_auditmanager_evidence(id, folder, time_ms, kind, value, selected) VALUES(?,?,?,?,?,0)", id, folder, now.UnixMilli(), item.kind, item.value)); err != nil {
 				return err
 			}

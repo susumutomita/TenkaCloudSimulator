@@ -130,10 +130,7 @@ func (q *request) fmsRemediate(tx *sql.Tx, policy row) error {
 		if used >= shieldResourceQuota {
 			return nil
 		}
-		id, err := newID("uuid", "")
-		if err != nil {
-			return err
-		}
+		id := newID("uuid", "")
 		r := row{Service: "shield", Region: fmsShieldRegion, Kind: "protection", ID: id, Name: arn, ARN: "arn:aws:shield::" + q.e.cfg.Account + ":protection/" + id, Tags: map[string]string{}}
 		r.Document = map[string]any{"Id": id, "ProtectionId": id, "ProtectionArn": r.ARN, "ResourceArn": arn,
 			"Name": "FMManagedShieldProtection-" + policy.ID, "HealthCheckIds": []any{}}

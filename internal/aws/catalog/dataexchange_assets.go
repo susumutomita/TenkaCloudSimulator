@@ -495,10 +495,7 @@ func dxCreateJob(q *request) (map[string]any, error) {
 	body, _ := details[member].(map[string]any)
 	dataSet, _ := body["DataSetId"].(string)
 	revision, _ := body["RevisionId"].(string)
-	id, err := newID("hex:32", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("hex:32", "")
 	// Authorize the job being created before any state is read or disclosed.
 	if err := q.authorize(q.dxARN("jobs/" + id)); err != nil {
 		return nil, err
@@ -713,10 +710,7 @@ func (q *request) dxImport(tx *sql.Tx, decide func(string, string) string, job d
 	}
 	now := q.now().UnixMilli()
 	for i, source := range sources {
-		assetID, err := newID("hex:32", "")
-		if err != nil {
-			return nil, err
-		}
+		assetID := newID("hex:32", "")
 		if err := exactlyOne(tx.ExecContext(q.ctx, "INSERT INTO aws_dx_assets(id,revision,name,size,created_ms,updated_ms,data) VALUES(?,?,?,?,?,?,?)",
 			assetID, job.revisionARN, source["Key"], len(objects[i]), now, now, objects[i])); err != nil {
 			return nil, err

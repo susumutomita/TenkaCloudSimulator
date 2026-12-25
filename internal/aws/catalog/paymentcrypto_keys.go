@@ -484,10 +484,7 @@ func pcCreateKey(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, err := newID("alnum:16", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("alnum:16", "")
 	// The service authorization reference lists no resource type for
 	// CreateKey and authorizes it with payment-cryptography:CreateKey and
 	// payment-cryptography:TagResource. TagResource is checked on the new

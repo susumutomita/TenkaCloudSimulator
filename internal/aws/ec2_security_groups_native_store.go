@@ -128,9 +128,7 @@ func readEC2NativeSecurityGroup(ctx context.Context, tx *sql.Tx, region, id stri
 func (s *StackStore) createEC2NativeSecurityGroup(ctx context.Context, region string, q ec2NativeSecurityGroupQuery) (ec2NativeSecurityGroup, error) {
 	var out ec2NativeSecurityGroup
 	var entropy [9]byte
-	if _, err := rand.Read(entropy[:]); err != nil {
-		return out, err
-	}
+	_, _ = rand.Read(entropy[:])
 	id := "sg-" + hex.EncodeToString(entropy[:])[:17]
 	if q.authorizeCreatedID != nil {
 		if err := q.authorizeCreatedID(id); err != nil {

@@ -63,10 +63,7 @@ func (s *ec2MetadataService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var bytes [32]byte
-		if _, e = rand.Read(bytes[:]); e != nil {
-			http.Error(w, "unavailable", http.StatusServiceUnavailable)
-			return
-		}
+		_, _ = rand.Read(bytes[:])
 		token := hex.EncodeToString(bytes[:])
 		expires := time.Now().Add(time.Duration(ttl) * time.Second)
 		if d, _ := s.ctx.Deadline(); expires.After(d) {

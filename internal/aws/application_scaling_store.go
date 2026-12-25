@@ -188,14 +188,11 @@ func setAppScalingCapacity(ctx context.Context, tx *appScalingWrite, t appScalin
 }
 
 func recordAppScalingActivity(ctx context.Context, tx *appScalingWrite, t appScalingTarget, cause, description, status string, now time.Time) error {
-	uid, err := ssmNewCommandID()
-	if err != nil {
+	uid := ssmNewCommandID()
+	if err := appScalingExec(ctx, tx, `INSERT INTO aws_app_scaling_activities(uid,region,resource,dimension,cause,description,status,at_ms) VALUES(?,?,?,?,?,?,?,?)`, uid, t.Region, t.Resource, t.Dimension, cause, description, status, now.UnixMilli()); err != nil {
 		return err
 	}
-	if err = appScalingExec(ctx, tx, `INSERT INTO aws_app_scaling_activities(uid,region,resource,dimension,cause,description,status,at_ms) VALUES(?,?,?,?,?,?,?,?)`, uid, t.Region, t.Resource, t.Dimension, cause, description, status, now.UnixMilli()); err != nil {
-		return err
-	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM aws_app_scaling_activities WHERE seq <= (SELECT seq FROM aws_app_scaling_activities ORDER BY seq DESC LIMIT 1 OFFSET 1024)`); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM aws_app_scaling_activities WHERE seq <= (SELECT seq FROM aws_app_scaling_activities ORDER BY seq DESC LIMIT 1 OFFSET 1024)`); err != nil {
 		return err
 	}
 	tx.expect(`SELECT EXISTS(SELECT 1 FROM aws_app_scaling_activities WHERE uid=? AND region=? AND resource=? AND dimension=? AND cause=? AND description=? AND status=? AND at_ms=?)

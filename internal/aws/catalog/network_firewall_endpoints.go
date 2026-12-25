@@ -47,9 +47,7 @@ func (q *request) nfPlaceEndpoints(tx *sql.Tx, r *row) error {
 		}
 		zones[zone] = true
 		if next[subnet] = stored[subnet]; next[subnet] == nil {
-			if next[subnet], err = newID("hex:17:vpce-", ""); err != nil {
-				return err
-			}
+			next[subnet] = newID("hex:17:vpce-", "")
 		}
 	}
 	r.Document["EndpointIds"] = next

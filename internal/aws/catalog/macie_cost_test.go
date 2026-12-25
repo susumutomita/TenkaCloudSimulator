@@ -41,6 +41,7 @@ func TestMacieRefusesExpressionsAndJobsWhoseMatchingCostIsUnbounded(t *testing.T
 		thirty = append(thirty, l.identifier(fmt.Sprint("id-", i), `a`, nil))
 	}
 	before := l.macieState()
+	l.faults = nil // The test measures the time of its requests.
 	started := time.Now()
 	r := l.call("POST", "/jobs", macieJobInput("costly", thirty, "big"))
 	if r.status != 400 || r.code() != "ValidationException" || !strings.Contains(r.raw, "too large for the simulator") || l.macieState() != before {

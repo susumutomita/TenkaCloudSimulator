@@ -219,10 +219,7 @@ func (q *request) sendSESEmail() (map[string]any, error) {
 	if count >= 100 {
 		return nil, Failure("LimitExceededException", "The local region already holds 100 accepted messages.")
 	}
-	id, err := sesChallenge()
-	if err != nil {
-		return nil, err
-	}
+	id := sesChallenge()
 	at := q.now().UTC()
 	raw, err := q.sesSubmitMIME(tx, s, id, at)
 	if err != nil {

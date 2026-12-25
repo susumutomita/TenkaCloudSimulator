@@ -63,12 +63,10 @@ func NewRoute53Store(db *sql.DB) (*Route53Store, error) {
 	}
 	return &Route53Store{db}, nil
 }
-func r53id(prefix string) (string, error) {
+func r53id(prefix string) string {
 	b := make([]byte, 15)
-	if _, e := rand.Read(b); e != nil {
-		return "", e
-	}
-	return prefix + strings.ToUpper(hex.EncodeToString(b)), nil
+	_, _ = rand.Read(b)
+	return prefix + strings.ToUpper(hex.EncodeToString(b))
 }
 func r53name(s string) (string, error) {
 	// Validate the original bytes before Unicode case folding can turn an
@@ -265,10 +263,7 @@ func r53receipt(ctx context.Context, tx *sql.Tx, comment string) (Route53Receipt
 			return Route53Receipt{}, e
 		}
 	}
-	id, e := r53id("C")
-	if e != nil {
-		return Route53Receipt{}, e
-	}
+	id := r53id("C")
 	r := Route53Receipt{"/change/" + id, "INSYNC", time.Now().UTC().Format(time.RFC3339Nano), comment}
 	b, e := json.Marshal(r)
 	if e != nil {
@@ -332,10 +327,7 @@ func (s *Route53Store) create(ctx context.Context, name, reference, comment stri
 	if count >= 100 {
 		return z, receipt, r53err("TooManyHostedZones", "Simulator permits 100 public zones.")
 	}
-	id, e := r53id("Z")
-	if e != nil {
-		return z, receipt, e
-	}
+	id := r53id("Z")
 	res, e := tx.ExecContext(ctx, "INSERT INTO aws_route53_zones VALUES(?,?,?,?)", id, name, reference, comment)
 	if e = r53ack(res, e); e != nil {
 		return z, receipt, e

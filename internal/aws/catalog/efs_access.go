@@ -92,10 +92,7 @@ func efsCreateAccessPoint(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, err := newID("hex:17:fsap-", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("hex:17:fsap-", "")
 	arn := q.efsARN("access-point", id)
 	if res := q.b.spec.resource("accessPoint"); len(tags) > 0 && res.TagOnCreate != "" {
 		if err := q.authorizeAction(q.b.spec.IAMPrefix+":"+res.TagOnCreate, arn); err != nil {
