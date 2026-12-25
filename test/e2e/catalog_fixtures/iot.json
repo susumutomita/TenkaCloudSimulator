@@ -848,6 +848,100 @@
    "args": {
     "policyName": "fleet-wide"
    }
+  },
+  {
+   "op": "create_topic_rule",
+   "args": {
+    "ruleName": "hot",
+    "topicRulePayload": {
+     "sql": "SELECT * FROM 'sensors/+' WHERE temperature > 30",
+     "actions": [
+      {
+       "republish": {
+        "topic": "alarms/${topic(2)}",
+        "roleArn": "arn:aws:iam::000000000000:role/rules"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "create_topic_rule",
+   "args": {
+    "ruleName": "cold",
+    "topicRulePayload": {
+     "sql": "SELECT * FROM 'sensors/+' WHERE temperature IN [1, 2]",
+     "actions": [
+      {
+       "republish": {
+        "topic": "alarms/${topic(2)}",
+        "roleArn": "arn:aws:iam::000000000000:role/rules"
+       }
+      }
+     ]
+    }
+   },
+   "error": "SqlParseException"
+  },
+  {
+   "op": "get_topic_rule",
+   "args": {
+    "ruleName": "hot"
+   },
+   "expect": {
+    "ruleArn": "arn:aws:iot:us-east-1:000000000000:rule/hot",
+    "rule.ruleDisabled": false,
+    "rule.actions[0].republish.topic": "alarms/${topic(2)}"
+   }
+  },
+  {
+   "op": "disable_topic_rule",
+   "args": {
+    "ruleName": "hot"
+   }
+  },
+  {
+   "op": "list_topic_rules",
+   "args": {
+    "ruleDisabled": true
+   },
+   "expect": {
+    "rules#count": 1,
+    "rules[0].topicPattern": "sensors/+"
+   }
+  },
+  {
+   "op": "enable_topic_rule",
+   "args": {
+    "ruleName": "hot"
+   }
+  },
+  {
+   "op": "replace_topic_rule",
+   "args": {
+    "ruleName": "hot",
+    "topicRulePayload": {
+     "sql": "SELECT temperature FROM 'rooms/+'",
+     "actions": [
+      {
+       "republish": {
+        "topic": "alarms/${topic(2)}",
+        "roleArn": "arn:aws:iam::000000000000:role/rules"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "op": "list_topic_rules",
+   "args": {
+    "ruleDisabled": false
+   },
+   "expect": {
+    "rules[0].topicPattern": "rooms/+"
+   }
   }
  ],
  "isolation": [
@@ -884,6 +978,13 @@
    "args": {},
    "expect": {
     "activeViolations#count": 0
+   }
+  },
+  {
+   "op": "list_topic_rules",
+   "args": {},
+   "expect": {
+    "rules#count": 0
    }
   }
  ],
@@ -962,6 +1063,15 @@
    },
    "expect": {
     "securityProfileTargets#count": 1
+   }
+  },
+  {
+   "op": "get_topic_rule",
+   "args": {
+    "ruleName": "hot"
+   },
+   "expect": {
+    "rule.sql": "SELECT temperature FROM 'rooms/+'"
    }
   }
  ],
@@ -1083,6 +1193,19 @@
    "args": {
     "securityProfileName": "msg-rate"
    }
+  },
+  {
+   "op": "delete_topic_rule",
+   "args": {
+    "ruleName": "hot"
+   }
+  },
+  {
+   "op": "get_topic_rule",
+   "args": {
+    "ruleName": "hot"
+   },
+   "error": "UnauthorizedException"
   },
   {
    "op": "list_things",

@@ -12,7 +12,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura/apprun"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura/iaas"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/sakura/objectstorage"
 )
 
 const ProviderName = "sakura"
@@ -85,6 +87,15 @@ func NewProvider(db *sql.DB, c Config) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	resources := iaas.NewResourceHandler(servers)
+	storage, err := objectstorage.New(db, c.Owner)
+	if err != nil {
+		return nil, err
+	}
+	apps, err := apprun.New(db, c.Owner)
+	if err != nil {
+		return nil, err
+	}
 	serverPath := "/cloud/zone/" + c.Zone + "/api/cloud/1.1/server"
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Literal native paths only. Encoded paths, other zones and all existing
@@ -92,6 +103,21 @@ func NewProvider(db *sql.DB, c Config) (http.Handler, error) {
 		path := r.URL.EscapedPath()
 		if path == r.URL.Path && (path == serverPath || strings.HasPrefix(path, serverPath+"/")) {
 			servers.ServeHTTP(w, r)
+			return
+		}
+		if strings.HasPrefix(path, objectstorage.ManagementPath) {
+			storage.ServeManagement(w, r)
+			return
+		}
+		if strings.HasPrefix(path, apprun.Path) {
+			apps.ServeHTTP(w, r)
+			return
+		}
+		if path == r.URL.Path && resources.Serves(path) {
+			resources.ServeHTTP(w, r)
+			return
+		}
+		if storage.ServeData(w, r) {
 			return
 		}
 		disks.ServeHTTP(w, r)

@@ -1023,7 +1023,7 @@ func (e *localEmulator) writeObject(ctx context.Context, region string, object t
 // relayable has admitted only a POST request to / without a query.
 func (c signer) verify(r *http.Request, sig sdkSignature, body []byte, now time.Time) bool {
 	stamp := r.Header.Get("X-Amz-Date")
-	if c.secret == "" || !signedNow(stamp, sig.date, now) {
+	if c.secret == "" || signedNow(stamp, sig.date, now) != nil {
 		return false
 	}
 	expected := signatureMAC(sig, c.secret, stamp, http.MethodPost, "/", "", signedHeaderBlock(r, strings.Split(sig.headers, ";")), payloadHash(body))
