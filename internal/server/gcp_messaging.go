@@ -70,10 +70,10 @@ func addGCPMessagingCapabilities(r *http.Request, capabilities map[string]any, c
 	if !ok || actor.ExerciseIdentity != cfg.GCPOwner || consoleScopeFromRequest(r) != nil {
 		return
 	}
-	capabilities["gcpPubSub"] = map[string]any{"project": cfg.GCPProject,
+	capabilities["gcpPubSub"] = map[string]any{"console": true, "project": cfg.GCPProject,
 		"endpoint": "/_simulator/providers/gcp" + strings.TrimSuffix(pubsub.Prefix, "/"), "reference": "/_simulator/docs/gcp-pubsub.html", "methods": m.pubsub.Methods()}
-	capabilities["gcpCloudTasks"] = map[string]any{"project": cfg.GCPProject, "locations": gcpRegions(),
+	capabilities["gcpCloudTasks"] = map[string]any{"console": true, "project": cfg.GCPProject, "locations": gcpRegions(),
 		"endpoint": "/_simulator/providers/gcp" + strings.TrimSuffix(cloudtasks.Prefix, "/"), "reference": "/_simulator/docs/gcp-cloud-tasks.html", "methods": m.tasks.Methods()}
-	capabilities["gcpCloudScheduler"] = map[string]any{"project": cfg.GCPProject, "locations": gcpRegions(),
+	capabilities["gcpCloudScheduler"] = map[string]any{"console": true, "project": cfg.GCPProject, "locations": gcpRegions(),
 		"endpoint": "/_simulator/providers/gcp" + strings.TrimSuffix(cloudscheduler.Prefix, "/"), "reference": "/_simulator/docs/gcp-cloud-scheduler.html", "methods": m.scheduler.Methods()}
 }
