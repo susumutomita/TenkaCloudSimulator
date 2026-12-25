@@ -152,22 +152,16 @@ func ctMissing(what string) error {
 	return &fault{kind: "notfound", code: "ResourceNotFoundException", message: what + " does not exist."}
 }
 
-func ctRandomID(n int) (string, error) {
+func ctRandomID(n int) string {
 	var b strings.Builder
 	for range n {
-		i, err := rand.Int(rand.Reader, big.NewInt(int64(len(ctIDAlphabet))))
-		if err != nil {
-			return "", err
-		}
+		i, _ := rand.Int(rand.Reader, big.NewInt(int64(len(ctIDAlphabet)))) // It fails only as rand.Read would: never.
 		b.WriteByte(ctIDAlphabet[i.Int64()])
 	}
-	return b.String(), nil
+	return b.String()
 }
 
-func ctOperationID() (string, error) {
-	id, err := newID("uuid", "")
-	return strings.ToLower(id), err
-}
+func ctOperationID() string { return newID("uuid", "") }
 
 func (q *request) ctEnabledARN(id string) string {
 	return "arn:aws:controltower:" + q.region + ":" + q.e.cfg.Account + ":enabledcontrol/" + id
@@ -308,10 +302,7 @@ func (q *request) ctRecord(tx *sql.Tx, kind, control, target, enabled string) (s
 // ctKeepOperation stores one completed operation in its history table, whose
 // own columns take values, and applies the retention bounds.
 func (q *request) ctKeepOperation(tx *sql.Tx, table, columns string, values ...any) (string, error) {
-	id, err := ctOperationID()
-	if err != nil {
-		return "", err
-	}
+	id := ctOperationID()
 	now := q.now()
 	if _, err := tx.ExecContext(q.ctx, `DELETE FROM `+table+` WHERE at_ms < ?`, now.Add(-ctOperationRetention).UnixMilli()); err != nil {
 		return "", err
@@ -320,7 +311,7 @@ func (q *request) ctKeepOperation(tx *sql.Tx, table, columns string, values ...a
 		VALUES(?, ?, ?, (SELECT coalesce(max(seq), 0) + 1 FROM `+table+`)`+strings.Repeat(", ?", len(values))+`)`, append([]any{id, q.region, now.UnixMilli()}, values...)...)); err != nil {
 		return "", err
 	}
-	_, err = tx.ExecContext(q.ctx, `DELETE FROM `+table+` WHERE region=? AND seq <= (SELECT seq FROM `+table+` WHERE region=? ORDER BY seq DESC LIMIT 1 OFFSET ?)`, q.region, q.region, ctMaxOperations)
+	_, err := tx.ExecContext(q.ctx, `DELETE FROM `+table+` WHERE region=? AND seq <= (SELECT seq FROM `+table+` WHERE region=? ORDER BY seq DESC LIMIT 1 OFFSET ?)`, q.region, q.region, ctMaxOperations)
 	return id, err
 }
 
@@ -372,10 +363,7 @@ func (q *request) ctEnable() (map[string]any, error) {
 	controlID, _ := q.input["controlIdentifier"].(string)
 	targetID, _ := q.input["targetIdentifier"].(string)
 	tags := ctTagInput(q.input["tags"])
-	id, err := ctRandomID(16)
-	if err != nil {
-		return nil, err
-	}
+	id := ctRandomID(16)
 	arn := q.ctEnabledARN(id)
 	if err := q.authorize(arn); err != nil {
 		return nil, err

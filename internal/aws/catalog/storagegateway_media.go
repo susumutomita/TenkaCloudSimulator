@@ -68,10 +68,7 @@ func sgwCreateTapes(q *request) (map[string]any, error) {
 		count, _ = q.input["NumTapesToCreate"].(int64)
 		prefix := dataText(q.input["TapeBarcodePrefix"])
 		for len(barcodes) < int(count) {
-			suffix, err := sgwRandom("0123456789ABCDEF", 8)
-			if err != nil {
-				return nil, err
-			}
+			suffix := sgwRandom("0123456789ABCDEF", 8)
 			barcodes = append(barcodes, prefix+suffix)
 		}
 	} else {
@@ -332,10 +329,7 @@ func sgwCreateVolume(q *request) (map[string]any, error) {
 	if err := q.sgwInterface(gw); err != nil {
 		return nil, err
 	}
-	id, err := sgwHexID("vol-")
-	if err != nil {
-		return nil, err
-	}
+	id := sgwHexID("vol-")
 	arn := gw.ARN + "/volume/" + id
 	if err := q.authorize(arn); err != nil {
 		return nil, err
@@ -563,10 +557,7 @@ func (q *request) sgwShareSettings() (map[string]any, string, error) {
 			return nil, "", sgwFault("InvalidParameters", "CacheStaleTimeoutInSeconds must be 0 or 300 to 2,592,000.")
 		}
 	}
-	secret, err := sgwRandom("0123456789abcdef", 32)
-	if err != nil {
-		return nil, "", err
-	}
+	secret := sgwRandom("0123456789abcdef", 32)
 	encryption, hasType := q.input["EncryptionType"].(string)
 	kms, hasKMS := q.input["KMSEncrypted"].(bool)
 	if !hasType {
@@ -621,10 +612,7 @@ func sgwCreateShare(q *request) (map[string]any, error) {
 	if err := sgwRequireType(gw, "FILE_S3"); err != nil {
 		return nil, err
 	}
-	id, err := sgwHexID("share-")
-	if err != nil {
-		return nil, err
-	}
+	id := sgwHexID("share-")
 	arn := q.sgwARN("share", id)
 	tags := q.sgwTags()
 	if len(tags) > 0 {

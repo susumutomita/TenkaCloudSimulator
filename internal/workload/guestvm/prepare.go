@@ -189,9 +189,7 @@ func prepare(ctx context.Context, parent string, bundle *guestbundle.Bundle, lay
 		return nil, err
 	}
 	var uuid [16]byte
-	if _, err = rand.Read(uuid[:]); err != nil {
-		return nil, err
-	}
+	_, _ = rand.Read(uuid[:])
 	uuid[6] = (uuid[6] & 15) | 64
 	uuid[8] = (uuid[8] & 63) | 128
 	id := fmt.Sprintf("%x-%x-%x-%x-%x", uuid[:4], uuid[4:6], uuid[6:8], uuid[8:10], uuid[10:])

@@ -128,10 +128,7 @@ func (q *request) dzSubscriptionView(db querier, domain row, s dzSubscription) (
 // and listing (CreateSubscriptionRequest refuses it); the partial unique index
 // keeps it so.
 func (q *request) dzApprove(tx *sql.Tx, r dzRequest) error {
-	id, err := dzNewID()
-	if err != nil {
-		return err
-	}
+	id := dzNewID()
 	seq, err := nextSeq(tx)
 	if err != nil {
 		return err
@@ -189,7 +186,7 @@ func dzCreateSubscriptionRequest(q *request) (map[string]any, error) {
 		} else if replay {
 			r, err := q.dzRequestRow(tx, domain, result)
 			if err != nil {
-				return dzConflict("The subscription request created with this clientToken no longer exists.")
+				return missingAs(err, dzConflict("The subscription request created with this clientToken no longer exists."))
 			}
 			out, err = q.dzRequestView(tx, domain, r)
 			return err
@@ -229,10 +226,7 @@ func dzCreateSubscriptionRequest(q *request) (map[string]any, error) {
 		if n >= dzMaxRequests {
 			return dzQuota("A domain keeps at most %d subscription requests in the simulator.", dzMaxRequests)
 		}
-		id, err := dzNewID()
-		if err != nil {
-			return err
-		}
+		id := dzNewID()
 		seq, err := nextSeq(tx)
 		if err != nil {
 			return err
@@ -561,7 +555,7 @@ func dzListSubscriptionRequests(q *request) (map[string]any, error) {
 			}
 			all = append(all, r)
 		}
-		if err := rows.Close(); err != nil {
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 			return err
 		}
 		var picked []dzRequest
@@ -634,7 +628,7 @@ func dzListSubscriptions(q *request) (map[string]any, error) {
 			}
 			all = append(all, s)
 		}
-		if err := rows.Close(); err != nil {
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 			return err
 		}
 		var picked []dzSubscription

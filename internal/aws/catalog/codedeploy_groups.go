@@ -253,12 +253,9 @@ func (q *request) codeDeployCreateGroup() (map[string]any, error) {
 			document[key] = stored(value)
 		}
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	document["deploymentGroupId"] = id
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		app, err := codeDeployApplication(tx, q.region, application)
 		if err != nil {
 			return err

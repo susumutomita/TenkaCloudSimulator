@@ -191,9 +191,7 @@ func (s *ServerStore) Create(ctx context.Context, in CreateServerInput) (Server,
 		return Server{}, ErrQuota
 	}
 	var b [16]byte
-	if _, e = rand.Read(b[:]); e != nil {
-		return Server{}, e
-	}
+	_, _ = rand.Read(b[:])
 	now := time.Now().UTC()
 	d := Server{next, hex.EncodeToString(b[:]), in.Name, in.Description, in.CPU, in.MemoryMB, now, now}
 	e = ack(tx.ExecContext(ctx, "INSERT INTO sakura_servers VALUES(?,?,?,?,?,?,?,?)", d.ID, d.Generation, d.Name, d.Description, d.CPU, d.MemoryMB, now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano)))

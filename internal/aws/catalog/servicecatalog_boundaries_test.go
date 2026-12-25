@@ -128,6 +128,7 @@ func TestServiceCatalogProvisionReplayAfterFailedTermination(t *testing.T) {
 
 func TestServiceCatalogInterruptedRequestIsReportedAsErrorOnRead(t *testing.T) {
 	h, fake := newSCHarness(t)
+	h.faults = nil // The test counts what its doubles are asked.
 	_, product, artifact := h.scSetup("alice")
 	r := h.scProvisionAs("alice", product, artifact, "web")
 	record := scText(t, r.body, "RecordDetail", "RecordId")
@@ -149,6 +150,7 @@ func TestServiceCatalogInterruptedRequestIsReportedAsErrorOnRead(t *testing.T) {
 
 func TestServiceCatalogAuthorizationPrecedesDisclosureAndChange(t *testing.T) {
 	h, fake := newSCHarness(t)
+	h.faults = nil // The test counts what its doubles are asked.
 	portfolio, product, artifact := h.scSetup("alice")
 	h.policy.deny["servicecatalog:CreateProduct"] = true
 	scWant(t, h.sc("CreateProduct", scProductInput("x", "deny")), 403, "AccessDeniedException")
@@ -539,6 +541,7 @@ func TestServiceCatalogDamagedRowsFailWithoutChange(t *testing.T) {
 
 func TestServiceCatalogConcurrentRequestsDoNotFail(t *testing.T) {
 	h, fake := newSCHarness(t)
+	h.faults = nil // The test counts what its doubles are asked.
 	portfolio, product, artifact := h.scSetup("alice")
 	var wg sync.WaitGroup
 	results := make(chan reply, 40)

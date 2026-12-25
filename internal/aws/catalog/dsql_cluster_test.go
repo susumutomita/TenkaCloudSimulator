@@ -941,6 +941,7 @@ func TestDSQLStorageFailureRollsTheChangeBack(t *testing.T) {
 		return out
 	}
 	before := clusters()
+	d.faults = nil // The requests below fail because the test takes their tables away.
 	// The receipt is written in the same transaction as the change it records.
 	if _, err := d.db.Exec("DROP TABLE aws_dsql_receipts"); err != nil {
 		t.Fatal(err)

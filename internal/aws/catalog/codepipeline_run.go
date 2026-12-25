@@ -328,7 +328,7 @@ func (q *request) cpExpire(tx *sql.Tx, arn string, now int64) error {
 		}
 		expired = append(expired, d)
 	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
 	}
 	for _, d := range expired {
@@ -389,7 +389,7 @@ func (q *request) cpRunStage(tx *sql.Tx, plan *cpPlan, e *cpExec, now int64) (bo
 		}
 		ran[name], failed = true, failed || status != "Succeeded"
 	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return false, err
 	}
 	finish := func(stage, execution string) (bool, error) {
@@ -486,10 +486,7 @@ func (q *request) cpArtifacts(tx *sql.Tx, execution int64) (map[string]map[strin
 // cpRunAction starts one action. S3 actions complete inside the transaction;
 // a manual approval stays in progress with a token and a deadline.
 func (q *request) cpRunAction(tx *sql.Tx, plan *cpPlan, e *cpExec, stage string, a cpAction, now int64) error {
-	id, err := newID("uuid", "")
-	if err != nil {
-		return err
-	}
+	id := newID("uuid", "")
 	if q.e.cfg.CodePipelineS3 == nil {
 		return errors.New("the CodePipeline local S3 bridge is not configured")
 	}
@@ -517,10 +514,7 @@ func (q *request) cpRunAction(tx *sql.Tx, plan *cpPlan, e *cpExec, stage string,
 	status := "InProgress"
 	var token, deadline any
 	if a.category == "Approval" {
-		approval, err := newID("uuid", "")
-		if err != nil {
-			return err
-		}
+		approval := newID("uuid", "")
 		token, deadline = approval, now+a.timeout*60_000
 	} else {
 		var result cpResult
@@ -639,10 +633,7 @@ func (q *request) cpSource(tx *sql.Tx, plan *cpPlan, a cpAction) (cpResult, erro
 	if err != nil {
 		return cpResult{}, err
 	}
-	suffix, err := newID("hex:32", "")
-	if err != nil {
-		return cpResult{}, err
-	}
+	suffix := newID("hex:32", "")
 	artifact := cpPrefix(plan.name) + "/" + cpPrefix(a.outputs[0]) + "/" + suffix
 	if !allowed("s3:PutObject", plan.bucket, artifact) {
 		return cpDenied(plan, "s3:PutObject", plan.bucket, artifact), nil

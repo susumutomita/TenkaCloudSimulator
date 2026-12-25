@@ -417,10 +417,7 @@ func (q *request) configPutRule() (map[string]any, error) {
 	if existing != nil {
 		target = *existing
 	} else {
-		id, err := newID(configRuleResource.ID, name)
-		if err != nil {
-			return nil, err
-		}
+		id := newID(configRuleResource.ID, name)
 		target = row{Service: configModel, Region: q.region, Kind: configRuleKind, ID: id, Name: name, Tags: map[string]string{},
 			ARN: q.formatARN(configRuleResource, id, name, nil)}
 		if tags, ok := q.input["Tags"]; ok {

@@ -49,9 +49,7 @@ CREATE INDEX IF NOT EXISTS aws_redshift_data_listing ON aws_redshift_data_statem
 )
 
 func (e *Engine) initRedshiftData() error {
-	if _, err := rand.Read(e.rsdPageKey[:]); err != nil {
-		return err
-	}
+	_, _ = rand.Read(e.rsdPageKey[:])
 	if _, err := e.store.db.Exec(rsdSchema); err != nil {
 		return err
 	}
@@ -455,10 +453,7 @@ func rsdExecute(q *request) (map[string]any, error) {
 		if stored+int64(len(text)+len(name)+len(result.String)+len(failure.String)) > rsdMaxStoredBytes {
 			return &fault{kind: "limit", message: fmt.Sprintf("The simulator keeps at most %d bytes of statement text, names, results and errors per Region for the 24-hour retention.", rsdMaxStoredBytes)}
 		}
-		id, err := newID("uuid", "")
-		if err != nil {
-			return err
-		}
+		id := newID("uuid", "")
 		var nameValue, tokenValue any
 		if named {
 			nameValue = name

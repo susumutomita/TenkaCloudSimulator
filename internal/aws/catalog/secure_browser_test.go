@@ -315,6 +315,7 @@ func TestSecureBrowserRefusesCustomerManagedKeys(t *testing.T) {
 // an update that names a network member, in the Region of the request.
 func TestSecureBrowserNetworkSettingsAreCheckedAgainstEC2(t *testing.T) {
 	h := newSBHarness(t)
+	h.faults = nil // The test counts what its doubles are asked.
 	network := h.networkSettings()
 	if len(h.checked) != 1 || h.checked[0].Region != "us-east-1" || h.checked[0].VPCID != "vpc-good" || len(h.checked[0].SubnetIDs) != 2 || h.checked[0].SecurityGroupIDs[0] != "sg-good" {
 		t.Fatalf("checked %+v", h.checked)

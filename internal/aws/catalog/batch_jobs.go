@@ -199,10 +199,7 @@ func batchSubmitJob(q *request) (map[string]any, error) {
 	if definition.ARN == "" || definition.Document["status"] != "ACTIVE" {
 		return nil, invalid("There is no ACTIVE job definition %s.", identifier)
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	name := dataText(q.input["jobName"])
 	job := row{Service: q.b.spec.Model, Region: q.region, Kind: res.Kind, Parent: queue.ID, ID: id, Name: name, ARN: q.formatARN(res, id, name, queue), Tags: map[string]string{}}
 	if tags, given := q.input["tags"].(map[string]any); given && len(tags) > 0 {

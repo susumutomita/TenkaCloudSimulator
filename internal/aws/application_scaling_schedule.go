@@ -83,10 +83,7 @@ func (s *ApplicationScaling) putSchedule(ctx context.Context, tx *appScalingWrit
 		if count >= 50 {
 			return aspFailure{"LimitExceededException", "Local quota is 50 scheduled actions per target."}
 		}
-		uid, err = ssmNewCommandID()
-		if err != nil {
-			return err
-		}
+		uid = ssmNewCommandID()
 		created = now.UnixMilli()
 		err = appScalingExec(ctx, tx, `INSERT INTO aws_app_scaling_schedules(target_uid,name,uid,at_ms,min_cap,max_cap,created_ms) VALUES(?,?,?,?,?,?,?)`, t.UID, name, uid, at, lower, upper, created)
 	} else {

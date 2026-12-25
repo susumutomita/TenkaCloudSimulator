@@ -228,10 +228,7 @@ func (q *request) swfStart(tx *sql.Tx, d *swfDomain, now int64) (map[string]any,
 	if full {
 		return nil, swfFault("LimitExceededFault", "limit", "The simulator keeps at most 5000 executions per domain.")
 	}
-	runID, err := swfRandom(32)
-	if err != nil {
-		return nil, err
-	}
+	runID := swfRandom(32)
 	if _, err := runs.start(tx, now, runID, workflowID, t, cfg, q.input, nil); err != nil {
 		return nil, err
 	}
