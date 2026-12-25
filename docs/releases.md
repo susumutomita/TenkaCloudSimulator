@@ -72,11 +72,11 @@ artifacts stay the same. The command repeats every unsuccessful job, so do not
 use it when the list has another job: that failure is a defect to correct.
 
 If `publish` alone failed with `HTTP 403: Resource not accessible by integration`,
-compare the workflow files of the tag with `main`. The token of a workflow may
-not create a release for a commit whose workflow files (path and content) are on
-no branch. v0.3.6 failed this way: `main` had changed `ci.yml` after the tagged
-commit. Every check had passed and no release or draft existed, so repeating
-that job is enough once a branch has the same files again.
+compare the workflow files of the tag with those of `main`. GitHub can refuse the
+token of a workflow a release whose target commit has other workflow files. This
+is the likely cause for v0.3.6, whose `publish` still passed the commit as
+`--target`: `main` had changed `ci.yml` after the tagged commit. A rerun uses the
+workflow of the tag, so a correction on `main` does not reach an existing tag.
 
 ## Prepare from a fixed source
 
@@ -101,7 +101,7 @@ gates on the exact release source, inspect the artifact BUILDINFO and checksums,
 and smoke-test each platform where possible. Review the normal CI and formal
 workflow for the exact source commit; the release workflow reuses CI rather than replacing its gates. Tag an approved commit without moving an existing tag. Publication checks the
 remote tag (including annotated tags) against the built source before draft
-creation and again before making it public. This detects observed tag movement;
+creation, again before making it public and once more afterwards. This detects observed tag movement;
 repository tag protections remain an operator responsibility.
 Upload the six files together to the matching GitHub Release only after approval.
 Do not substitute a CI artifact URL for an official release asset URL or claim
