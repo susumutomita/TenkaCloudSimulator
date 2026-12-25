@@ -622,21 +622,27 @@ const received = ({bytes, headers}, signal) => {
   });
 };
 
+const broken = "failed to fetch the data URL";
+
 // The forgiving-base64 decode of the Infra Standard: Buffer.from alone skips
 // what is not base64.
 const forgiving = text => {
   const packed = text.replace(/[\t\n\f\r ]/g, "");
   const digits = packed.length % 4 ? packed : packed.replace(/={1,2}$/, "");
-  if (digits.length % 4 === 1 || /[^+/\dA-Za-z]/.test(digits)) throw failed("invalid data: URL");
+  if (digits.length % 4 === 1 || /[^+/\dA-Za-z]/.test(digits)) throw failed(broken);
   return Buffer.from(digits, "base64");
 };
 
 const dataOf = href => {
-  const [, type, base64, content] = /^data:([^,]*?)(; *base64)?,([^#]*)/is.exec(href) ?? [];
-  if (content === undefined) throw failed("invalid data: URL");
-  const headers = new Headers({"content-type": type || "text/plain;charset=US-ASCII"});
-  const body = {stream: streamed([base64 ? forgiving(unescaped(content).toString("latin1")) : unescaped(content)])};
-  return make(Response, {type: "basic", url: href.replace(/#.*/s, ""), redirected: false, status: 200, statusText: "OK", headers: fix(headers), body});
+  const url = href.replace(/#.*/s, "");
+  const comma = url.indexOf(",");
+  if (comma < 0) throw failed(broken);
+  const media = url.slice("data:".length, comma).trim();
+  const type = media.replace(/; *base64$/i, "").trim();
+  const content = unescaped(url.slice(comma + 1));
+  const headers = new Headers({"content-type": type.replace(/^(?=;)/, "text/plain") || "text/plain;charset=US-ASCII"});
+  const body = {stream: streamed([/; *base64$/i.test(media) ? forgiving(content.toString("latin1")) : content])};
+  return make(Response, {type: "basic", url, redirected: false, status: 200, statusText: "OK", headers: fix(headers), body});
 };
 
 const fetch = async (input, init) => {
