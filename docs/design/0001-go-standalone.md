@@ -657,6 +657,8 @@ SDK bridgeはAWS layerの固定shimとrole-bound closureが所有し、runtime�
 
 CloudFormation のホストは、スタックと個別の Lambda 呼び出しに結び付けた応答先をチームの SQLite に保存できる。ゲストの `cfnresponse.send` は WASI の固定交換経路で応答し、状態・期限・nonce を照合した書き込みが一度だけ成功する。ホストはゲスト呼び出しの前に transaction を閉じ、再起動後も確定した応答を読み出せる。応答の消費と記録の廃棄は、スタック側のチェックポイントと同一 transaction にできる。[コールバック仕様](../cloudformation-callbacks.md)
 
+カスタムリソースのあるスタックは、ネイティブ資源を1つのトランザクションで作った後、裏のドライバーが関数を依存順に1つずつ呼ぶ。要求は関数を動かす前に保存する。再起動後は、届いた答えを使い、答えの無い Create は再送せずにロールバックし、Delete は新しい要求 ID で再送する。Create を受け取っていない関数には Delete を送らない。関数の HTTP は、同じプロセスに実在する REST API のステージだけに socket なしで届く。呼ばれた関数は、専用の3つ目の sandbox(128 MiB)で、自身の実行ロールで動き、HTTP は使えない。
+
 CloudFormationのSSM値パラメータは生成済みStack ARNと全source GetParameters権限を検査後、同一read transactionで同region/nameのString値を取得する。入力keyとresolved valueを別に保存し、Ref/条件には値を渡す。native create前にread transactionを閉じ、以降のsource更新・削除で保存snapshotを更新しない。matching ClientRequestToken再送は既存Stack認可後、sourceを再取得しない。[対応範囲](../cloudformation-ssm-parameters.md)。
 
 CFNの[native IAM role/profile構成](../cloudformation-iam-profiles.md)はactive profile参照または新規zero-inline role形で選択する。従来の1-inline metadata-only roleと保存済legacy stackは暗黙移行しない。canonical external roleの認可・generation確認・作成は同一write transaction内で行う。保存したgeneration/fingerprintと最後のevent/history書込後のretirement・child不在を照合し、drift・外部依存・ignored writeで全体をrollbackする。profile CFN対応はEC2/SSM実行や元Battle対応を意味しない。
