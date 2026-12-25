@@ -318,9 +318,10 @@ test('an update that replaces the resource keeps what the form did not change', 
 });
 
 test('an edit starts from members that the read returns under another name', () => {
-  const shapes = {P: {type: 'structure', members: [{name: 'topicsConfig', shape: 'L'}, {name: 'tierConfig', shape: 'T'}]}, L: {type: 'list', member: {shape: 'T'}}, T: {type: 'structure', members: [{name: 'name', shape: 'S'}]}, S: {type: 'string'}};
+  const shapes = {P: {type: 'structure', members: [{name: 'topicsConfig', shape: 'L'}, {name: 'byName', shape: 'M'}, {name: 'tierConfig', shape: 'T'}]}, L: {type: 'list', member: {shape: 'T'}},
+    M: {type: 'map', key: {shape: 'S'}, value: {shape: 'T'}}, T: {type: 'structure', members: [{name: 'tierConfig', shape: 'S'}]}, S: {type: 'string'}};
   const op = {reads: {kmsKeyId: 'kmsKeyArn', topicPolicyConfig: 'topicPolicy', topicsConfig: 'topics', tierConfig: 'tier'}};
   const members = [{name: 'name', type: 'string'}, {name: 'kmsKeyId', type: 'string'}, {name: 'topicPolicyConfig', type: 'structure', shape: 'P'}];
-  assert.deepEqual(plain(editValues({inputShapes: shapes}, op, members, {name: 'n', kmsKeyArn: 'k', topicPolicy: {topics: [{name: 'a', extra: 1}], tier: {name: 'b'}}})),
-    {name: 'n', kmsKeyId: 'k', topicPolicyConfig: JSON.stringify({topicsConfig: [{name: 'a'}], tierConfig: {name: 'b'}}, null, 2)});
+  assert.deepEqual(plain(editValues({inputShapes: shapes}, op, members, {name: 'n', kmsKeyArn: 'k', topicPolicy: {topics: [{tier: 'a', extra: 1}], byName: {x: {tier: 'b'}}, tier: {tier: 'c'}}})),
+    {name: 'n', kmsKeyId: 'k', topicPolicyConfig: JSON.stringify({topicsConfig: [{tierConfig: 'a'}], byName: {x: {tierConfig: 'b'}}, tierConfig: {tierConfig: 'c'}}, null, 2)});
 });
