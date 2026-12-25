@@ -286,6 +286,39 @@ func TestCustomResourceStackRefusedCreate(t *testing.T) {
 	}
 }
 
+// A function's answer can be repeated in properties and outputs. What does not
+// fit fails its creation, and the saved stack stays small enough to be removed.
+func TestCustomResourceStackOversizedValues(t *testing.T) {
+	c := newCustomStacks(t, ":memory:")
+	c.check(c.g.S3.Create("versions-test", "us-east-1"))
+	plain := strings.Replace(customStackTemplate, ", VersioningConfiguration: {Status: Enabled}", "", 1)
+	grown, err := stackByID(t.Context(), c.g.Store.Database(), c.createFrom(plain, "grown", "none", "60").ID)
+	c.check(err)
+	grown.Deferred.Known["Grown"] = strings.Repeat("x", stackDocumentBytes)
+	document, err := json.Marshal(grown)
+	c.check(err)
+	_, err = c.g.Store.Database().Exec("UPDATE aws_cfn_stacks SET document=? WHERE id=?", string(document), grown.ID)
+	c.check(err)
+	c.run()
+	if saved := c.settled(grown.ID); saved.Status != "ROLLBACK_COMPLETE" || !strings.Contains(saved.StatusReason, "16 MiB") || len(c.statuses(grown.ID, "Seed")) != 0 {
+		t.Error("a document that cannot be saved", saved.Status, saved.StatusReason, c.statuses(grown.ID, "Seed"))
+	}
+	var outputs strings.Builder
+	for i := range stackOutputLimit - 2 {
+		fmt.Fprintf(&outputs, "  O%d: {Value: !Sub '${Seed}${Mode}'}\n", i)
+	}
+	for name, change := range map[string][3]string{
+		"properties": {"      From: !Sub '${Seed}/${Seed.Word}/${Seed.Count}/${Seed.Flag}/${Data}'\n", "      From: [!Ref Seed" + strings.Repeat(", !Ref Mode", 50) + "]\n", "failed to create: After."},
+		"outputs":    {"Outputs:\n", "Outputs:\n" + outputs.String(), "exceed 4 MiB"},
+	} {
+		record := c.createFrom(strings.Replace(plain, change[0], change[1], 1), name, strings.Repeat("<", 4000), "60")
+		saved, after := c.settled(record.ID), strings.Join(c.statuses(record.ID, "After"), ",")
+		if saved.Status != "ROLLBACK_COMPLETE" || !strings.Contains(saved.StatusReason, change[2]) || len(saved.Outputs) != 0 || (name == "properties") != strings.Contains(after, "192 KiB") {
+			t.Error(name, saved.Status, saved.StatusReason, after)
+		}
+	}
+}
+
 // A refusal must come before the instance of the stack stops.
 func TestRetainResourcesRefusedBeforeInstanceStops(t *testing.T) {
 	_, _, stack, record, attempt := inventoryCFNSeed(t)

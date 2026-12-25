@@ -24,7 +24,7 @@ const (
 	// stackReasonBytes bounds a visible reason, a simulator choice.
 	stackReasonBytes = 1024
 	// stackCustomPropertyBytes keeps a request within the event of a function.
-	stackCustomPropertyBytes = 192 << 10
+	stackCustomPropertyBytes stackBudget = 192 << 10
 )
 
 const (
@@ -59,6 +59,7 @@ type stackCustom struct {
 type stackDeferred struct {
 	Known   map[string]string // by reference: a name, or LogicalID.Attribute
 	Outputs map[string]any
+	Left    stackBudget // for the values that are still to be resolved
 }
 
 func hasStackCustom(record StackRecord) bool {
@@ -66,17 +67,23 @@ func hasStackCustom(record StackRecord) bool {
 }
 
 // know saves the references of a value whose resolution is deferred.
-func (record *StackRecord) know(value any, refs, attrs map[string]string) {
+func (record *StackRecord) know(value any, values stackValues) (err error) {
 	if record.Deferred == nil {
 		record.Deferred = &stackDeferred{Known: map[string]string{"AWS::Region": record.Region}, Outputs: map[string]any{}}
 	}
 	walkStackReferences(value, func(name string) {
-		if known, ok := refs[name]; ok {
-			record.Deferred.Known[name] = known
-		} else if known, ok = attrs[name]; ok {
+		known, ok := values.refs[name]
+		if !ok {
+			known, ok = values.attrs[name]
+		}
+		if _, saved := record.Deferred.Known[name]; !ok || saved || err != nil {
+			return
+		}
+		if err = values.budget.text(name, known); err == nil {
 			record.Deferred.Known[name] = known
 		}
 	})
+	return err
 }
 
 // checkStackCustomUse refuses the compositions that the simulator cannot order:
@@ -116,11 +123,11 @@ func usesStackCustom(value any, resources map[string]any) (found bool) {
 	return found
 }
 
-func compileStackCustom(region string, properties map[string]any, refs, attrs map[string]string) (*stackCustom, error) {
+func compileStackCustom(region string, properties map[string]any, values stackValues) (*stackCustom, error) {
 	if properties["ServiceToken"] == nil {
 		return nil, errors.New("A custom resource requires ServiceToken.")
 	}
-	token, err := resolve(properties["ServiceToken"], refs, attrs)
+	token, err := values.resolve(properties["ServiceToken"])
 	if err != nil {
 		return nil, errors.New("ServiceToken cannot come from another custom resource.")
 	}
@@ -134,7 +141,7 @@ func compileStackCustom(region string, properties map[string]any, refs, attrs ma
 	}
 	custom := &stackCustom{Declared: object(declared), Function: function, Timeout: stackCustomTimeout}
 	if raw, ok := properties["ServiceTimeout"]; ok {
-		value, err := resolve(raw, refs, attrs)
+		value, err := values.resolve(raw)
 		if err != nil {
 			return nil, errors.New("ServiceTimeout cannot come from another custom resource.")
 		}
@@ -148,8 +155,9 @@ func compileStackCustom(region string, properties map[string]any, refs, attrs ma
 }
 
 // resolveDeferred resolves a value with the answers that the functions gave so
-// far. mask hides NoEcho values, for everything that a caller can read.
-func (record StackRecord) resolveDeferred(value any, mask bool) (any, error) {
+// far. mask hides NoEcho values, for everything that a caller can read. limit
+// bounds this value within what is left for the stack.
+func (record *StackRecord) resolveDeferred(value any, mask bool, limit stackBudget) (any, error) {
 	refs, attrs := map[string]string{}, map[string]string{}
 	for name, known := range record.Deferred.Known {
 		if strings.Contains(name, ".") {
@@ -170,7 +178,11 @@ func (record StackRecord) resolveDeferred(value any, mask bool) (any, error) {
 			attrs[r.LogicalID+"."+name] = text
 		}
 	}
-	return resolve(value, refs, attrs)
+	limit = min(limit, record.Deferred.Left)
+	left := limit
+	resolved, err := stackValues{refs, attrs, &left}.resolve(value)
+	record.Deferred.Left -= limit - left
+	return resolved, err
 }
 
 // stackCustomScalars writes every scalar as text, as AWS passes it to the
@@ -208,7 +220,7 @@ func stackCustomScalars(value any) (any, error) {
 // finishOutputs resolves the outputs that waited for a custom resource.
 func (record *StackRecord) finishOutputs() error {
 	for _, key := range slices.Sorted(maps.Keys(record.Deferred.Outputs)) {
-		value, err := record.resolveDeferred(record.Deferred.Outputs[key], true)
+		value, err := record.resolveDeferred(record.Deferred.Outputs[key], true, stackValuesBytes)
 		if err != nil {
 			return fmt.Errorf("Output %s: %w", key, err)
 		}

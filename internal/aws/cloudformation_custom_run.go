@@ -95,12 +95,12 @@ func (g *Gateway) RunCustomResources(ctx context.Context) {
 	var drivers sync.WaitGroup
 	defer drivers.Wait()
 	for ctx.Err() == nil {
-		records, err := stackRecordsAll(ctx, s.db)
-		for _, record := range records {
-			if unfinished(record) && s.driver.begin(record.ID) {
+		stacks, err := unfinishedStacks(ctx, s.db)
+		for _, id := range stacks {
+			if s.driver.begin(id) {
 				drivers.Go(func() {
-					defer s.driver.end(record.ID)
-					g.driveStack(ctx, record.ID)
+					defer s.driver.end(id)
+					g.driveStack(ctx, id)
 				})
 			}
 		}
@@ -116,25 +116,25 @@ func (g *Gateway) RunCustomResources(ctx context.Context) {
 	}
 }
 
-func stackRecordsAll(ctx context.Context, db *sql.DB) ([]StackRecord, error) {
+// unfinishedStacks reads one document at a time: all of them can be large.
+func unfinishedStacks(ctx context.Context, db *sql.DB) (ids []string, err error) {
 	rows, err := db.QueryContext(ctx, "SELECT document FROM aws_cfn_stacks ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var records []StackRecord
 	for rows.Next() {
 		var document string
 		var record StackRecord
 		if err = rows.Scan(&document); err != nil {
-			return records, err
+			return ids, err
 		}
-		if err = json.Unmarshal([]byte(document), &record); err != nil {
-			continue // One corrupt stack must not hold the others.
+		// One corrupt stack must not hold the others.
+		if json.Unmarshal([]byte(document), &record) == nil && unfinished(record) {
+			ids = append(ids, record.ID)
 		}
-		records = append(records, record)
 	}
-	return records, rows.Err()
+	return ids, rows.Err()
 }
 
 func (g *Gateway) driveStack(ctx context.Context, id string) {
@@ -225,6 +225,16 @@ func (g *Gateway) callStackFunction(ctx context.Context, call customCall) stackR
 // advance makes one step of a stack. It returns the request to run next, or nil
 // when the stack has reached a state that only its owner can change.
 func (s *StackStore) advance(ctx context.Context, id string, last stackRun) (*customCall, error) {
+	call, err := s.step(ctx, id, last, false)
+	if errors.Is(err, errStackDocument) {
+		// Nothing was saved, and the same step cannot succeed later.
+		return s.step(ctx, id, last, true)
+	}
+	return call, err
+}
+
+// step makes the step once. abandon gives the creation up first.
+func (s *StackStore) step(ctx context.Context, id string, last stackRun, abandon bool) (*customCall, error) {
 	before, err := stackByID(ctx, s.db, id)
 	if err != nil || before == nil {
 		return nil, err
@@ -249,6 +259,11 @@ func (s *StackStore) advance(ctx context.Context, id string, last stackRun) (*cu
 			if err = step.settle(r, last); err != nil {
 				return nil, err
 			}
+		}
+	}
+	if abandon {
+		if err = step.abandon(); err != nil {
+			return nil, err
 		}
 	}
 	call, err := step.next()
@@ -292,10 +307,15 @@ type stackStep struct {
 	removed bool // the row of the stack is gone
 }
 
+var errStackDocument = errors.New("The saved state of the stack exceeds 16 MiB.")
+
 func (step *stackStep) save() error {
 	document, err := json.Marshal(step.record)
 	if err != nil {
 		return err
+	}
+	if len(document) > stackDocumentBytes {
+		return errStackDocument
 	}
 	if err = changedOneRow(step.tx.ExecContext(step.ctx, "UPDATE aws_cfn_stacks SET document=? WHERE id=?", string(document), step.record.ID)); err != nil {
 		return err
@@ -322,6 +342,23 @@ func (step *stackStep) event(r *StackResource, status, reason string) error {
 func (step *stackStep) become(status, reason string) error {
 	step.record.Status, step.record.StatusReason = status, stackReason(reason)
 	return step.event(nil, status, reason)
+}
+
+// abandon drops what a removal does not read and starts it. The limits of the
+// values keep every document small enough, so this is only the way out of a state
+// that they did not foresee: a stack that cannot be saved must not stay as it is.
+func (step *stackStep) abandon() error {
+	record := step.record
+	record.Outputs, record.Deferred = map[string]string{}, nil
+	for i := range record.Resources {
+		if custom := record.Resources[i].Custom; custom != nil {
+			custom.Declared, custom.Attributes = nil, nil
+		}
+	}
+	if record.Status != "CREATE_IN_PROGRESS" {
+		return nil
+	}
+	return step.become("ROLLBACK_IN_PROGRESS", errStackDocument.Error())
 }
 
 // settle consumes the answer of the request in flight, or ends the request.
@@ -528,7 +565,10 @@ func (step *stackStep) request(r *StackResource, kind string) (call *customCall,
 		return nil, "", err
 	}
 	if kind == "Create" {
-		resolved, err := step.record.resolveDeferred(custom.Declared, false)
+		resolved, err := step.record.resolveDeferred(custom.Declared, false, stackCustomPropertyBytes)
+		if errors.Is(err, errStackValues) {
+			return nil, "The resolved properties exceed 192 KiB, or all values of the stack 4 MiB.", nil
+		}
 		if err != nil {
 			return nil, "The properties cannot be resolved: " + err.Error() + ".", nil
 		}
@@ -537,9 +577,6 @@ func (step *stackStep) request(r *StackResource, kind string) (call *customCall,
 	properties, err := json.Marshal(r.Properties)
 	if err != nil {
 		return nil, "", err
-	}
-	if len(properties) > stackCustomPropertyBytes {
-		return nil, "The resolved properties exceed 192 KiB.", nil
 	}
 	request := cfncallback.Request{
 		Ref:  cfncallback.Ref{StackID: step.record.ID, RequestID: rand.Text(), InvocationID: rand.Text()},

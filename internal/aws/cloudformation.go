@@ -227,25 +227,31 @@ func stackTaggedYAMLNode(n *yaml.Node, depth int, nodes *int) (any, error) {
 func object(v any) map[string]any { m, _ := v.(map[string]any); return m }
 func stringValue(v any) string    { s, _ := v.(string); return s }
 
-func resolve(v any, refs map[string]string, attributes map[string]string) (any, error) {
+func (v stackValues) resolve(value any) (any, error) {
 	nodes := 0
-	return stackResolveValue(v, refs, attributes, 1, &nodes)
+	return v.resolveNode(value, 1, &nodes)
 }
 
-func stackResolveValue(v any, refs, attributes map[string]string, depth int, nodes *int) (result any, err error) {
+func (v stackValues) resolveNode(value any, depth int, nodes *int) (result any, err error) {
 	*nodes++
 	if depth > stackConditionalDepth || *nodes > stackConditionalNodes {
 		return nil, fmt.Errorf("resolved value exceeds local depth/node bound")
 	}
 	defer func() {
-		if text, ok := result.(string); ok && len(text) > stackIntrinsicStringBytes {
+		text, ok := result.(string)
+		if ok && len(text) > stackIntrinsicStringBytes {
 			result, err = nil, fmt.Errorf("resolved string exceeds local byte bound")
+		}
+		if err == nil && ok {
+			err = v.budget.text(text)
+		} else if err == nil {
+			err = v.budget.take(len("false,")) // Also the brackets of a list or an object.
 		}
 	}()
 	next := func(value any) (any, error) {
-		return stackResolveValue(value, refs, attributes, depth+1, nodes)
+		return v.resolveNode(value, depth+1, nodes)
 	}
-	switch x := v.(type) {
+	switch x := value.(type) {
 	case string:
 		return x, nil
 	case bool:
@@ -255,39 +261,39 @@ func stackResolveValue(v any, refs, attributes map[string]string, depth int, nod
 	case []any:
 		r := []any{}
 		for _, c := range x {
-			v, e := next(c)
+			item, e := next(c)
 			if e != nil {
 				return nil, e
 			}
-			r = append(r, v)
+			r = append(r, item)
 		}
 		return r, nil
 	case map[string]any:
 		if raw, ok := x["Ref"]; ok {
 			key := stringValue(raw)
-			v, found := refs[key]
+			known, found := v.refs[key]
 			if !found || len(x) != 1 {
 				return nil, fmt.Errorf("unknown Ref %s", key)
 			}
-			return v, nil
+			return known, nil
 		}
 		if raw, ok := x["Fn::GetAtt"]; ok {
 			key := stringValue(raw)
 			if a, ok := raw.([]any); ok && len(a) == 2 {
 				key = stringValue(a[0]) + "." + stringValue(a[1])
 			}
-			v, found := attributes[key]
+			known, found := v.attrs[key]
 			if !found || len(x) != 1 {
 				return nil, fmt.Errorf("unknown GetAtt %s", key)
 			}
-			return v, nil
+			return known, nil
 		}
 		if raw, ok := x["Fn::Sub"]; ok {
 			source, valid := raw.(string)
 			if !valid || len(x) != 1 {
 				return nil, fmt.Errorf("only scalar Fn::Sub is supported")
 			}
-			return stackResolveSub(source, refs, attributes)
+			return v.sub(source)
 		}
 		for _, key := range []string{"Fn::Select", "Fn::GetAZs", "Fn::Base64"} {
 			raw, ok := x[key]
@@ -324,9 +330,13 @@ func stackResolveValue(v any, refs, attributes map[string]string, depth int, nod
 					return nil, fmt.Errorf("GetAZs region must resolve to a string")
 				}
 				if region == "" {
-					region = refs["AWS::Region"]
+					region = v.refs["AWS::Region"]
 				}
-				return localAvailabilityZones(region)
+				zones, err := localAvailabilityZones(region)
+				if err == nil {
+					err = v.budget.text(region + "a")
+				}
+				return zones, err
 			case "Fn::Select":
 				args := raw.([]any)
 				// Validate the index before resolving the list, preserving the
@@ -366,6 +376,9 @@ func stackResolveValue(v any, refs, attributes map[string]string, depth int, nod
 				return nil, fmt.Errorf("unsupported intrinsic %s", k)
 			}
 			value, e := next(c)
+			if e == nil {
+				e = v.budget.text(k)
+			}
 			if e != nil {
 				return nil, e
 			}
@@ -519,6 +532,7 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 	record := StackRecord{Name: name, ID: id, Region: region, Created: time.Now().UTC().Format(time.RFC3339), Outputs: map[string]string{}, Parameters: map[string]string{}}
 	refs := map[string]string{"AWS::Region": region, "AWS::AccountId": "000000000000", "AWS::StackName": name, "AWS::StackId": id, "AWS::Partition": "aws", "AWS::URLSuffix": "amazonaws.com"}
 	attrs := map[string]string{}
+	resolver := newStackValues(refs, attrs)
 	definitions := object(template["Parameters"])
 	if _, exists := template["Parameters"]; exists && definitions == nil {
 		return fail("Parameters must be an object.")
@@ -531,6 +545,9 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 		return fail(err.Error())
 	}
 	for key, value := range values {
+		if e = resolver.budget.text(key, value); e != nil {
+			return fail(e.Error())
+		}
 		refs[key] = value
 		record.Parameters[key] = value
 	}
@@ -547,6 +564,9 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 			value, ok := record.ResolvedParameters[key]
 			if !ok {
 				return fail("Missing resolved SSM parameter.")
+			}
+			if e = resolver.budget.text(key, value); e != nil {
+				return fail(e.Error())
 			}
 			refs[key] = value
 		}
@@ -614,18 +634,20 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 		raw := object(resources[key])
 		kind := stringValue(raw["Type"])
 		if stackCustomKind(kind) {
-			custom, e := compileStackCustom(region, object(raw["Properties"]), refs, attrs)
+			custom, e := compileStackCustom(region, object(raw["Properties"]), resolver)
 			if e != nil {
 				return fail(key + ": " + e.Error())
 			}
 			if enabled[key] {
-				record.know(raw["Properties"], refs, attrs)
+				if e = record.know(raw["Properties"], resolver); e != nil {
+					return fail(e.Error())
+				}
 				record.Resources = append(record.Resources, StackResource{LogicalID: key, Type: kind, Custom: custom, Retain: raw["DeletionPolicy"] == "Retain"})
 			}
 			continue
 		}
 
-		resolved, e := resolve(raw["Properties"], refs, attrs)
+		resolved, e := resolver.resolve(raw["Properties"])
 		if e != nil {
 			return fail(e.Error())
 		}
@@ -795,13 +817,15 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 			return fail(e.Error())
 		}
 		if usesStackCustom(projected, resources) {
-			record.know(projected, refs, attrs)
+			if e = record.know(projected, resolver); e != nil {
+				return fail(e.Error())
+			}
 			if record.Deferred.Outputs[key], e = stackCustomScalars(projected); e != nil {
 				return fail(e.Error())
 			}
 			continue
 		}
-		v, e := resolve(projected, refs, attrs)
+		v, e := resolver.resolve(projected)
 		if e != nil {
 			return fail(e.Error())
 		}
@@ -814,6 +838,9 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 			continue
 		}
 		record.Outputs[key] = s
+	}
+	if record.Deferred != nil {
+		record.Deferred.Left = *resolver.budget
 	}
 	return record, nil
 }
@@ -877,6 +904,9 @@ func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecor
 	document, err := json.Marshal(record)
 	if err != nil {
 		return err
+	}
+	if len(document) > stackDocumentBytes/2 {
+		return ssmFailure{"ValidationError", "The template, parameters and tags of the stack exceed 8 MiB as they are saved."}
 	}
 	if _, err = tx.Exec("INSERT INTO aws_cfn_stacks VALUES(?,?,?,?)", record.Region, record.Name, record.ID, string(document)); err != nil {
 		return stackConflict(err, "Stack already exists.")
@@ -1436,6 +1466,9 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 			parts := strings.Split(key, ".")
 			index, e := strconv.Atoi(parts[2])
 			maximum := 100
+			if parts[0] == "Parameters" {
+				maximum = stackParameterLimit
+			}
 			if parts[0] == "Tags" {
 				maximum = 50
 			}
@@ -1544,7 +1577,7 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		parameters := map[string]string{}
-		for i := 1; i <= 100; i++ {
+		for i := 1; i <= stackParameterLimit; i++ {
 			key := form.Get(fmt.Sprintf("Parameters.member.%d.ParameterKey", i))
 			if key != "" {
 				if _, ok := parameters[key]; ok {

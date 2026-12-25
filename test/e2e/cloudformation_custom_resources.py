@@ -138,6 +138,27 @@ def refusals(team):
     refused('ValidationError', lambda: cfn.delete_stack(StackName='graded', RetainResources=['Seed']))
 
 
+def oversized(cfn, functions):
+    """A short template that repeats a long value is refused or rolled back, and the server lives on."""
+    long = '<' * 4096
+    outputs = ''.join(f"  O{i}: {{Value: !Sub '${{Seed}}${{Mode}}'}}\n" for i in range(198))
+    after = '  After: {Type: Custom::Evidence, DependsOn: Seed, Properties: {ServiceToken: !GetAtt App.Arn, Mode: seed, List: [' + ','.join(['!Ref Mode'] * 4000) + ']}}\n'
+    for name, body, reason in [('outputs', TEMPLATE + outputs, 'exceed 4 MiB'), ('properties', TEMPLATE.replace('Outputs:\n', after + 'Outputs:\n'), 'failed to create: After')]:
+        stack = create(cfn, name, long, body)
+        status, said = settled(cfn, stack)
+        assert status == 'ROLLBACK_COMPLETE' and reason in said, (status, said)
+        cfn.delete_stack(StackName=name)
+        assert settled(cfn, stack) is None
+    assert '192 KiB' in history(cfn, stack, 'After')[-1][1]
+    native = "Parameters: {Mode: {Type: String}}\nResources: {Data: {Type: AWS::S3::Bucket}}\nOutputs:\n"
+    outputs = outputs.replace('${Seed}', '${Data}')
+    refused('ValidationError', lambda: create(cfn, 'native', long, native + outputs))
+    refused('ValidationError', lambda: create(cfn, 'native', long + '<', native + '  One: {Value: !Ref Data}\n'))
+    create(cfn, 'native', '<', native + outputs)
+    cfn.delete_stack(StackName='native')
+    assert [x['FunctionName'] for x in functions.list_functions()['Functions']] == ['graded-app']
+
+
 def run():
     with tempfile.TemporaryDirectory() as one, tempfile.TemporaryDirectory() as two:
         a, b = Team(one), Team(two)
@@ -169,6 +190,8 @@ def run():
             assert settled(cfn, failed)[0] == 'ROLLBACK_COMPLETE'
             assert history(cfn, failed, 'Seed')[1:] == [('CREATE_FAILED', 'The function answered FAILED: seed refused'), ('DELETE_IN_PROGRESS', ''), ('DELETE_COMPLETE', '')]
             assert [x['FunctionName'] for x in functions.list_functions()['Functions']] == ['graded-app']
+
+            oversized(cfn, functions)
 
             # Nobody gets a request, so there is nothing to delete.
             missing = create(cfn, 'missing', body=TEMPLATE.replace('!GetAtt App.Arn, Mode', "'arn:aws:lambda:us-east-1:000000000000:function:missing', Mode"))
@@ -206,7 +229,7 @@ def run():
             for team in (a, b):
                 if team.process:
                     team.stop()
-    print(json.dumps({'customResourceLifecycle': True, 'guestHTTPOnlyToOwnStages': True, 'concurrentGraders': 2, 'restartRecovery': True, 'cleanup': True}))
+    print(json.dumps({'customResourceLifecycle': True, 'guestHTTPOnlyToOwnStages': True, 'concurrentGraders': 2, 'restartRecovery': True, 'oversizedValuesRefused': True, 'cleanup': True}))
 
 
 if __name__ == '__main__':

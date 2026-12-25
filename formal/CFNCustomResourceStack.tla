@@ -62,7 +62,7 @@ SettleCreate ==
     /\ LET next == IF flight.answer = "SUCCESS" THEN "COMPLETE"
                    ELSE IF asked[flight.r] THEN "FAILED" ELSE "GONE"
        IN /\ res' = [res EXCEPT ![flight.r] = next]
-          /\ status' = IF next = "FAILED" /\ status = "CREATE_IN_PROGRESS" THEN "ROLLBACK_IN_PROGRESS" ELSE status
+          /\ status' = IF next # "COMPLETE" /\ status = "CREATE_IN_PROGRESS" THEN "ROLLBACK_IN_PROGRESS" ELSE status
           /\ proof' = (proof /\ (flight.answer = "SUCCESS" => next = "COMPLETE"))
     /\ flight' = NoFlight /\ UNCHANGED <<native, runs, effect, asked>>
 
@@ -106,6 +106,8 @@ TypeOK == /\ status \in Removing \cup {"CREATE_IN_PROGRESS", "CREATE_COMPLETE", 
           /\ asked \in [Resources -> BOOLEAN]
           /\ flight.answer \in {"NONE", "PENDING", "SUCCESS", "FAILED", "CANCELLED"}
 CreateRunsOnce == \A r \in Resources : runs[r] <= 1
+\* A creation that goes on has nothing that failed: else nobody would end it.
+FailureEndsCreation == status = "CREATE_IN_PROGRESS" => \A r \in Resources : res[r] \in {"WAITING", "COMPLETE"}
 CompleteIsWhole == status = "CREATE_COMPLETE" => native /\ \A r \in Resources : res[r] = "COMPLETE"
 NativeOutlivesEffects == ~native => \A r \in Resources : ~effect[r]
 ReverseRemoval == flight.kind = "Delete" => \A q \in Resources : q > flight.r => ~effect[q]

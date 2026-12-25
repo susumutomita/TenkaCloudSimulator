@@ -51,8 +51,9 @@ func edgeNumbers(v any) error {
 // resources. Until all providers commit, the plan is invisible to WAF reads.
 func (rs *routedStacks) prepareEdge(p *routedPlan, refs, attrs map[string]string) error {
 	p.acls = make(map[string]*stackEdgeACL)
+	values := newStackValues(refs, attrs)
 	for _, leaf := range p.aclSpecs {
-		v, err := resolve(leaf.Properties, refs, attrs)
+		v, err := values.resolve(leaf.Properties)
 		config := object(v)
 		if err != nil || config == nil {
 			return errors.New("cannot resolve edge policy")
@@ -85,7 +86,7 @@ func (rs *routedStacks) prepareEdge(p *routedPlan, refs, attrs map[string]string
 	}
 	p.outputs = make(map[string]string)
 	for key, expression := range p.outputSpecs {
-		v, err := resolve(expression, refs, attrs)
+		v, err := values.resolve(expression)
 		if err != nil || stringValue(v) == "" {
 			return errors.New("cannot resolve edge stack output")
 		}

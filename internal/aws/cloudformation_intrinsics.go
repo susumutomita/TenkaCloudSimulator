@@ -3,12 +3,76 @@ package aws
 // This file owns pure, bounded value intrinsics. It does not create resources,
 // inspect real AWS topology, grant IAM permissions, or execute UserData.
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 const stackIntrinsicStringBytes = 51200
+
+const (
+	// stackValuesBytes bounds all values of one stack together, and
+	// stackDocumentBytes the saved document that holds them. A new stack takes at
+	// most half of the document, so what its functions answer still fits.
+	stackValuesBytes   = 4 << 20
+	stackDocumentBytes = 16 << 20
+)
+
+var errStackValues = errors.New("the parameters and resolved values of the stack exceed 4 MiB")
+
+// stackBudget is what the values of a stack may still add to its document. A
+// short template can repeat a long value thousands of times, so a value is
+// counted before the next one is built, in the bytes that JSON needs for it.
+type stackBudget int
+
+func (b *stackBudget) take(bytes int) error {
+	if bytes > int(*b) {
+		return errStackValues
+	}
+	*b -= stackBudget(bytes)
+	return nil
+}
+
+func (b *stackBudget) text(values ...string) error {
+	for _, value := range values {
+		// With the comma or colon that follows it.
+		if err := b.take(stackTextBytes(value) + 1); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// stackTextBytes is the length of a string in JSON, where encoding/json writes
+// one byte such as "<" as six.
+func stackTextBytes(value string) int {
+	size := len(`""`)
+	for _, c := range value {
+		switch {
+		case strings.ContainsRune("\"\\\b\f\n\r\t", c):
+			size += 2
+		case c < ' ', c == '<', c == '>', c == '&', c == '\u2028', c == '\u2029', c == utf8.RuneError:
+			size += len(`\u0000`)
+		default:
+			size += utf8.RuneLen(c)
+		}
+	}
+	return size
+}
+
+// stackValues resolves the values of a template. Nothing else does, so nothing
+// gets into a stack uncounted.
+type stackValues struct {
+	refs, attrs map[string]string
+	budget      *stackBudget
+}
+
+func newStackValues(refs, attrs map[string]string) stackValues {
+	budget := stackBudget(stackValuesBytes)
+	return stackValues{refs, attrs, &budget}
+}
 
 // localAvailabilityZones is the provider's deliberately synthetic availability
 // contract: one local zone per supported region. No real account, default subnet
@@ -135,7 +199,7 @@ func stackSubParts(source string) ([]stackSubPart, error) {
 	}
 }
 
-func stackResolveSub(source string, refs, attributes map[string]string) (string, error) {
+func (v stackValues) sub(source string) (string, error) {
 	parts, err := stackSubParts(source)
 	if err != nil {
 		return "", err
@@ -147,9 +211,9 @@ func stackResolveSub(source string, refs, attributes map[string]string) (string,
 			value = "${" + part.name + "}"
 		} else if part.name != "" {
 			var ok bool
-			value, ok = refs[part.name]
+			value, ok = v.refs[part.name]
 			if !ok {
-				value, ok = attributes[part.name]
+				value, ok = v.attrs[part.name]
 			}
 			if !ok {
 				return "", fmt.Errorf("unknown substitution %s", part.name)

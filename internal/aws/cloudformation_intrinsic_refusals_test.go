@@ -10,8 +10,7 @@ func TestStackIntrinsicResolutionRefusesUnsupportedShapes(t *testing.T) {
 	refs := map[string]string{"AWS::Region": "us-east-1", "Index": "1"}
 	attributes := map[string]string{"Bucket.Arn": "arn:aws:s3:::bucket"}
 	resolve := func(v any) (any, error) {
-		nodes := 0
-		return stackResolveValue(v, refs, attributes, 0, &nodes)
+		return newStackValues(refs, attributes).resolve(v)
 	}
 	for name, c := range map[string]struct {
 		in   any

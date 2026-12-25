@@ -40,8 +40,9 @@ account, subnet, IAM and ordering behavior.
   bytes, so Base64 accepts at most 38,400 input bytes.
 - Existing depth 32 / 10,000-node preparation bounds remain. Resolution now has
   its own depth/node checks and rejects oversized expansion rather than clipping.
-  TemplateBody remains limited to 51,200 bytes. This is a per-value/per-walk
-  bound, not a total process-memory or AWS compatibility guarantee.
+  TemplateBody remains limited to 51,200 bytes. All values of one stack together
+  have [at most 4 MiB](cloudformation-callbacks.md#limits-and-choices-of-the-simulator),
+  counted while they are resolved.
 - Scalar `Sub` variables use letters, digits, underscore, period and colon.
   Empty, nested, newline-containing or unclosed placeholders fail. Escaped
   literal payloads must be nonempty and contain no braces or newlines. Unicode

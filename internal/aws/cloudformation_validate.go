@@ -51,6 +51,9 @@ func parseStackTemplate(body string) (map[string]any, error) {
 			return nil, fmt.Errorf("%s must be an object.", section)
 		}
 	}
+	if len(object(template["Outputs"])) > stackOutputLimit {
+		return nil, fmt.Errorf("Outputs can declare at most 200 outputs.")
+	}
 	resources := object(template["Resources"])
 	if len(resources) == 0 || len(resources) > 100 {
 		return nil, fmt.Errorf("Require 1–100 supported resources.")

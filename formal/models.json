@@ -77577,13 +77577,14 @@
       "properties": [
         "TypeOK",
         "CreateRunsOnce",
+        "FailureEndsCreation",
         "CompleteIsWhole",
         "NativeOutlivesEffects",
         "ReverseRemoval",
         "DeleteFollowsCreate",
         "AcceptedAnswerIsUsed"
       ],
-      "limits": "States of the stack driver only. The native resources are one Boolean, and a refusal to remove them is a free choice. The answer itself, its nonce and its deadline are CFNCallbackLifecycle. A retained resource, permissions, property resolution, NoEcho, SQL and the function are not modeled; Go tests and the e2e script cover them. Not a refinement proof of the Go code.",
+      "limits": "States of the stack driver only. The native resources are one Boolean, and a refusal to remove them is a free choice. The answer itself, its nonce and its deadline are CFNCallbackLifecycle. A retained resource, permissions, property resolution, the size limits of values and of the saved stack, NoEcho, SQL and the function are not modeled; Go tests and the e2e script cover them. Not a refinement proof of the Go code.",
       "source_scope": [
         "internal/aws/cloudformation.go",
         "internal/aws/cloudformation_custom.go",
@@ -77689,6 +77690,17 @@
             }
           ],
           "expect_invariant": "DeleteFollowsCreate"
+        },
+        {
+          "id": "UnstartedCreateGoesOn",
+          "edits": [
+            {
+              "old": "IF next # \"COMPLETE\" /\\ status",
+              "new": "IF next = \"FAILED\" /\\ status",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailureEndsCreation"
         }
       ]
     }
