@@ -65,6 +65,7 @@ test('starting a channel reads the new state, and a refusal shows', async () => 
   assert.equal(view.state.busy, false);
   // A refresh shows that the start failed, and why.
   const refreshed = view.load();
+  assert.equal(view.state.channels.length, 1, 'the panel of the channel stays while it is read again');
   pending[3].answer({channels: [channel('1', ['a'])]});
   assert.equal(pending[4].path, '/prod/channels/1/alerts');
   pending[4].answer({alerts: [{id: 'x', alertType: 'Audio Not Detected', state: 'SET'}], nextToken: 'a/b'});

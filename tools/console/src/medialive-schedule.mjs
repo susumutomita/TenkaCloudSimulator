@@ -145,7 +145,7 @@ export class ScheduleView {
     this.list?.abort();
     const controller = new AbortController();
     this.list = controller;
-    this.set({channels: null, listError: null});
+    this.set({listError: null}); // the rows stay, and with them the focus on a button of the channel
     try {
       const channels = await listChannels(this.request, this.region, controller.signal);
       if (this.list === controller) this.set({channels});
