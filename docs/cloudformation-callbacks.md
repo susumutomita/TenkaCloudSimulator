@@ -18,8 +18,8 @@ Nothing leaves the simulator.
    functions that got a `Create` get a `Delete` in reverse order, also the one
    that failed, and the native resources are removed. A resource whose function
    never got its `Create`, because the function does not exist, cannot use its
-   role or did not start, or because a property cannot be resolved, gets no
-   `Delete`. The stack ends as
+   role or did not start, or because its properties cannot be resolved or are too
+   large, gets no `Delete`. The stack ends as
    `ROLLBACK_COMPLETE` without resources, or as `ROLLBACK_FAILED` with a reason.
 5. `DeleteStack` also returns at once (`DELETE_IN_PROGRESS`). The functions get
    `Delete` in reverse order, then all native resources go in one transaction. A
@@ -78,7 +78,18 @@ The caller needs `lambda:InvokeFunction` on the function for `CreateStack` and
 - A function that ends without an answer fails its request at once, where AWS
   waits for the timeout.
 - The stack continues when the function has ended, not at the moment of its answer.
-- The resolved properties of one resource have at most 192 KiB.
+- The resolved properties of one custom resource have at most 192 KiB. The
+  parameters and all resolved values of one stack, also of its native resources
+  and outputs, have at most 4 MiB together. Both count the values as JSON, where
+  `<`, `>` and `&` take six bytes, and also what a function such as `Fn::Select`
+  reads. The simulator counts while it resolves, so a short template that repeats
+  a long value is refused before the value exists: `CreateStack` answers
+  `ValidationError`, or the stack rolls back if its functions already ran.
+- The saved state of a stack has at most 8 MiB when it is accepted and 16 MiB
+  later. A stack that would outgrow this rolls back.
+- [Quotas of AWS](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cloudformation-limits.html)
+  that hold for every stack: 200 parameters, 4,096 bytes for the value of one, 200
+  outputs, and 51,200 bytes for a template in the request.
 - One custom resource of a stack runs at a time, and the functions of all stacks
   take turns in one sandbox. A stack keeps its latest 1,000 events.
 - AWS shows a `NoEcho` value in outputs; the simulator masks it.

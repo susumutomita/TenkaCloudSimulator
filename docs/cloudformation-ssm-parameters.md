@@ -59,8 +59,8 @@ up owned resources and retains the independently supplied source parameters.
 
 ## Bounds and exclusions
 
-The existing 100-parameter, 51,200-byte template and 4,096-byte SSM value limits
-remain. Source values must be nonempty valid UTF-8 String data representable in
+A template has at most 200 parameters and 51,200 bytes, and an SSM value 4,096
+bytes. Source values must be nonempty valid UTF-8 String data representable in
 XML 1.0; NUL/control and U+FFFE/U+FFFF data is rejected rather than replaced in
 DescribeStacks. Keys must be local
 unversioned names; ARN, version and label selectors are rejected. Read syntax

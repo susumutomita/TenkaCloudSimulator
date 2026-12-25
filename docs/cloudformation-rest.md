@@ -139,7 +139,9 @@ aliases. Every operand and alias must be valid, including unused conditions.
 Unknown names, cycles, and unsupported operators such as `Fn::Or` fail validation
 during stack compilation. The compiler limits conditions to 100 definitions,
 32 levels of nesting and 10,000 predicate nodes. Strings and the template body
-are each bounded to 51,200 bytes.
+are each bounded to 51,200 bytes, the value of a parameter to 4,096 bytes. A
+template has at most 200 parameters and 200 outputs. See
+[the limits of a whole stack](cloudformation-callbacks.md#limits-and-choices-of-the-simulator).
 
 A template may also declare up to 100 parameter rules. Each rule accepts an
 optional `RuleCondition` and 1–100 assertions. Rule conditions and assertions

@@ -52,7 +52,7 @@ The job and its tasks are saved in the transaction that accepts them, so queued 
 | One attempt | 30 seconds with the start of the interpreter, 128 MiB of memory (beyond it Python raises `MemoryError`, which ends the script with exit code 1 unless it is handled), 256 KiB each of standard output and standard error |
 | Kept operations | The newest 1,000 of the project |
 
-The process has two sandboxes for Lambda functions and Batch together. The runs that no client waits for (Batch, AWS Batch, Amazon ECS, the deployments of AWS App Runner, EventBridge Scheduler and Pipes) take turns and use at most one of them. The wait is not part of the run time of a task, and the task stays `PENDING` until it has the sandbox.
+The process has two sandboxes for Lambda functions and Batch together. The runs that no client waits for (Batch, AWS Batch, Amazon ECS, the deployments of AWS App Runner, EventBridge Scheduler and Pipes, CloudFormation custom resources) take turns and use at most one of them. The wait is not part of the run time of a task, and the task stays `PENDING` until it has the sandbox.
 
 ## What is refused
 

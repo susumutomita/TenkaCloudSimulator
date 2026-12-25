@@ -25,14 +25,10 @@ type wafProxyEvent struct {
 	RequestContext  wafProxyContext `json:"requestContext"`
 }
 
-// invokeREST is private and not an HTTP entrypoint. The host must independently
+// runREST is private and not an HTTP entrypoint. The host must independently
 // authenticate its local client before selecting trusted regional routing state.
 // Function code, service permission and execution-role trust are captured in one
 // SQLite read transaction so deletion/recreation cannot borrow a previous grant.
-func (g *Gateway) invokeREST(ctx context.Context, region string, route RESTRoute, path, method string, event []byte) (apirouting.ProxyResponse, error) {
-	return g.runREST(ctx, restTarget{region: region, path: path}, route, method, event)
-}
-
 func (g *Gateway) runREST(ctx context.Context, target restTarget, route RESTRoute, method string, event []byte) (apirouting.ProxyResponse, error) {
 	region, path := target.region, target.path
 	fail := func() (apirouting.ProxyResponse, error) {

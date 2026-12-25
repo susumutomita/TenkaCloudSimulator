@@ -20,6 +20,13 @@ const stackConditionalLimit = 100
 const stackConditionalDepth = 32
 const stackConditionalNodes = 10000
 
+// The documented quotas of a template and of the value of a parameter.
+const (
+	stackParameterLimit      = 200
+	stackOutputLimit         = 200
+	stackParameterValueBytes = 4096
+)
+
 var stackConditionalName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{0,254}$`)
 var stackDecimal = regexp.MustCompile(`^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$`)
 
@@ -76,8 +83,8 @@ func checkStackParameters(definitions map[string]any, supplied map[string]string
 	fail := func(name, why string) (map[string]string, error) {
 		return nil, fmt.Errorf("parameter %s: %s", name, why)
 	}
-	if len(definitions) > stackConditionalLimit || len(supplied) > stackConditionalLimit {
-		return nil, fmt.Errorf("local parameter count exceeds 100")
+	if len(definitions) > stackParameterLimit || len(supplied) > stackParameterLimit {
+		return nil, fmt.Errorf("parameter count exceeds 200")
 	}
 	for name := range supplied {
 		if _, ok := definitions[name]; !ok {
@@ -193,8 +200,8 @@ func checkStackParameters(definitions map[string]any, supplied map[string]string
 			if ssmValue && !stackSSMKey(text) {
 				return fmt.Errorf("SSM parameter requires an unversioned local name")
 			}
-			if len(text) > 51200 {
-				return fmt.Errorf("value exceeds local byte limit")
+			if len(text) > stackParameterValueBytes {
+				return fmt.Errorf("value exceeds 4096 bytes")
 			}
 			if kind == "String" {
 				if len(text) < minLen || len(text) > maxLen || pattern != nil && !pattern.MatchString(text) {
