@@ -118,6 +118,7 @@ A search reads all documents of its index. It does so outside of the transaction
 - These are refused with `400`: vector fields and queries, semantic ranking, answers and captions, scoring functions and `scoringParameters`, `moreLikeThis`, `geo.intersects`, character filters, CORS, customer-managed keys, and the headers for access control on documents.
 - Indexers, data sources, skillsets, aliases, knowledge bases and knowledge sources get `501`.
 - Any other member of a request body, query parameter or option of a component that the simulator does not know is refused with `400`. `pageSize` of a list is refused too: a list has at most 3 items.
+- The `weights` of a scoring profile cannot name two fields that differ only in letter case.
 - `sessionId`, `scoringStatistics` and `minimumCoverage` are accepted and change nothing: an index has one shard and one copy. With `minimumCoverage`, `@search.coverage` is 100.
 - In a regular expression, `~`, `&`, `@`, `#`, `<`, `>`, `"`, `^`, `$` and classes such as `\d` are refused, because they mean something else in Apache Lucene.
 - An index cannot name a synonym map that does not exist. If the map is deleted later, a search in the field gets `404`.
