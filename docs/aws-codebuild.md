@@ -426,8 +426,10 @@ A build can start other builds with its service role and wait for them. Such a
 build does not count while one of them runs, so its first one takes its place
 and starts at once. Without this rule, 8 builds that wait for builds in the queue would never
 end. The simulator knows the build that sent a request by its role session,
-`AWSCodeBuild-` and the UUID of the build. At most 32 containers exist at once,
-also with such builds.
+`AWSCodeBuild-` and the UUID of the build. It does not know that build when the
+request comes from something in between, such as a Lambda function, a state machine or a
+role that the build assumed. Then both builds count. At most 32 containers exist at
+once, also with nested builds.
 
 In AWS, builds beyond the quota for their platform and compute type wait in a queue
 as well, and the queue holds [five times that quota](https://docs.aws.amazon.com/codebuild/latest/userguide/builds-working.html).
@@ -609,7 +611,7 @@ lines of the log, and the names of artifacts with unusual characters.
 | `StopBuild` makes a running build `STOPPED` at the request's instant, and the phase running then `STOPPED`. A recorded stop is final: if the engine clock steps back behind it, the build still reads `STOPPED` and another `StopBuild` changes nothing. A build is never read earlier than its start: behind its start it reads as it was when it started, so a build that takes no time stays ended and `StopBuild` leaves it as it is | user guide; the phase status is a simulator choice |
 | A build whose commands take no time (only `true` and `false`) has already ended when `StartBuild` answers, so that response reports it complete with its final status. In AWS a started build is always still in progress, because provisioning alone takes time | simulator difference |
 | The engine clock is assumed to move forward. After it steps back, a build that took time and ended on its own reads as of the earlier instant (but never earlier than its start): it can read `IN_PROGRESS` again, be stopped, and count against `concurrentBuildLimit` again. `StopBuild` answers with the build's state and never fails with an internal error because of it (tested for a stopped build, a build that takes no time and a running build read behind its start) | simulator limit |
-| `concurrentBuildLimit` counts the project's builds running at the simulator clock; a `StartBuild` beyond it returns an error ("builds return an error if the number of running builds reaches the concurrent build limit for the project", user guide page "Builds in AWS CodeBuild"). The code `AccountLimitExceededException` is unverified. The limit must be at least 1; `UpdateProject` takes `-1` to remove it (model). No account-level concurrency quota and no build queue exist, because no compute is used, so `queuedTimeoutInMinutes` has no effect | user guide, model; simulator |
+| `concurrentBuildLimit` counts the project's builds running at the simulator clock; a `StartBuild` beyond it returns an error ("builds return an error if the number of running builds reaches the concurrent build limit for the project", user guide page "Builds in AWS CodeBuild"). The code `AccountLimitExceededException` is unverified. The limit must be at least 1; `UpdateProject` takes `-1` to remove it (model). No account-level concurrency quota and no build queue exist, because no compute is used, so `queuedTimeoutInMinutes` has no effect. [Container builds](#more-builds-than-can-run-at-once) have a queue | user guide, model; simulator |
 | `idempotencyToken` replays the build it started for 5 minutes in its Region, and answers `InvalidInputException` when another parameter differs ("valid for 5 minutes", "returns a parameter mismatch error") | model; the error code is unverified |
 | After `BatchDeleteBuilds` removes a build, its ID reads as missing. Reusing its token in that Region returns `InvalidInputException` until 5 minutes from the original start. Only the Region, token digest and expiry remain. The next new build in that Region removes expired entries | simulator choice |
 | `buildNumber` starts at 1 per project and grows by 1; deleting a build never changes another build's number or frees a number | model |

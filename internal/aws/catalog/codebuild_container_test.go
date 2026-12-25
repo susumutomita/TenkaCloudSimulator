@@ -780,96 +780,194 @@ func (h heldHost) Open(ctx context.Context) (map[string]string, error) {
 	}
 }
 
-func TestContainerBuildsWaitForTheirTurn(t *testing.T) {
+// queueTest starts builds whose containers open when the test lets them. A clock
+// that is ahead by a duration tells what the builds become.
+type queueTest struct {
+	*cbTest
+	containers *BuildContainers
+	ahead      atomic.Int64
+	mu         sync.Mutex
+	gates      map[string]chan struct{}
+}
+
+const (
+	cbWorks = "IN_PROGRESS: SUBMITTED=SUCCEEDED QUEUED=SUCCEEDED PROVISIONING=IN_PROGRESS"
+	cbDone  = "SUCCEEDED: "
+)
+
+func newQueueTest(t *testing.T) *queueTest {
 	c, _ := containerTest(t)
-	c.project("wait", "version: 0.2\nphases: {build: {commands: [echo begun]}}\n")
-	var mu sync.Mutex
-	gates := map[string]chan struct{}{}
-	gate := func(id string) chan struct{} {
-		mu.Lock()
-		defer mu.Unlock()
-		if gates[id] == nil {
-			gates[id] = make(chan struct{})
-		}
-		return gates[id]
-	}
-	var ahead atomic.Int64
+	q := &queueTest{cbTest: c, containers: c.engine.cfg.BuildContainers, gates: map[string]chan struct{}{}}
 	now := c.now
-	c.engine.cfg.Now = func() time.Time { return now.Add(time.Duration(ahead.Load())) }
-	containers := c.engine.cfg.BuildContainers
-	containers.host = func(order BuildOrder) BuildHost {
-		return heldHost{&shellHost{root: t.TempDir(), stored: map[string][]byte{}}, gate(order.ID)}
+	c.engine.cfg.Now = func() time.Time { return now.Add(time.Duration(q.ahead.Load())) }
+	q.containers.host = func(order BuildOrder) BuildHost {
+		return heldHost{&shellHost{root: t.TempDir(), stored: map[string][]byte{}}, q.gate(order.ID)}
 	}
-	start := func(parent string) string {
-		t.Helper()
-		ctx := context.Background()
-		if _, uuid, ok := strings.Cut(parent, ":"); ok {
-			ctx = WithRoleSession(ctx, CodeBuildSession+uuid)
+	c.project("wait", "version: 0.2\nphases: {build: {commands: [echo begun]}}\n")
+	return q
+}
+
+func (q *queueTest) gate(id string) chan struct{} {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.gates[id] == nil {
+		q.gates[id] = make(chan struct{})
+	}
+	return q.gates[id]
+}
+
+// starts asks for a build of a project as another build, or as the operator.
+func (q *queueTest) starts(project, parent string) reply {
+	ctx := context.Background()
+	if _, uuid, ok := strings.Cut(parent, ":"); ok {
+		ctx = WithRoleSession(ctx, CodeBuildSession+uuid)
+	}
+	return q.sendCtx(ctx, "us-east-1", "StartBuild", map[string]any{"projectName": project})
+}
+
+func (q *queueTest) begin(parent string) string {
+	q.t.Helper()
+	r := q.starts("wait", parent)
+	expect(q.t, r, 200, "")
+	return str(r.body["build"].(map[string]any)["id"])
+}
+
+func (q *queueTest) becomes(id, want string) map[string]any {
+	q.t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(time.Millisecond) {
+		build := q.get(id)
+		if got := statuses(build); strings.HasPrefix(got, want) {
+			return build
+		} else if time.Now().After(deadline) {
+			q.t.Fatalf("%s, want %s", got, want)
 		}
-		r := c.sendCtx(ctx, "us-east-1", "StartBuild", map[string]any{"projectName": "wait"})
-		expect(t, r, 200, "")
-		return str(r.body["build"].(map[string]any)["id"])
 	}
-	becomes := func(id, want string) map[string]any {
-		t.Helper()
-		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(time.Millisecond) {
-			build := c.get(id)
-			if got := statuses(build); strings.HasPrefix(got, want) {
-				return build
-			} else if time.Now().After(deadline) {
-				t.Fatalf("%s, want %s", got, want)
-			}
-		}
-	}
-	const works, done = "IN_PROGRESS: SUBMITTED=SUCCEEDED QUEUED=SUCCEEDED PROVISIONING=IN_PROGRESS", "SUCCEEDED: "
-	var first []string
+}
+
+// fill starts as many builds as can work at once.
+func (q *queueTest) fill() []string {
+	q.t.Helper()
+	var ids []string
 	for range cbMaxWorking {
-		first = append(first, start(""))
-		becomes(first[len(first)-1], works)
+		ids = append(ids, q.begin(""))
+		q.becomes(ids[len(ids)-1], cbWorks)
 	}
-	stopped, second, third := start(""), start(""), start("")
-	if build := becomes(second, cbWaiting); build["currentPhase"] != "QUEUED" || build["buildComplete"] != false {
+	return ids
+}
+
+func TestContainerBuildsWaitForTheirTurn(t *testing.T) {
+	q := newQueueTest(t)
+	first := q.fill()
+	stopped, second, third := q.begin(""), q.begin(""), q.begin("")
+	if build := q.becomes(second, cbWaiting); build["currentPhase"] != "QUEUED" || build["buildComplete"] != false {
 		t.Errorf("a waiting build: %v", build)
 	}
-	expect(t, c.call("StopBuild", map[string]any{"id": stopped}), 200, "")
-	becomes(stopped, "STOPPED: SUBMITTED=SUCCEEDED QUEUED=STOPPED COMPLETED=")
+	expect(t, q.call("StopBuild", map[string]any{"id": stopped}), 200, "")
+	q.becomes(stopped, "STOPPED: SUBMITTED=SUCCEEDED QUEUED=STOPPED COMPLETED=")
 
 	// The builds that fill the limit start one build each and could wait for
 	// it. A second one of the same build has to wait, like those before it.
 	var children []string
 	for _, parent := range first {
-		children = append(children, start(parent))
-		becomes(children[len(children)-1], works)
+		children = append(children, q.begin(parent))
+		q.becomes(children[len(children)-1], cbWorks)
 	}
-	again := start(first[0])
+	again := q.begin(first[0])
 	for _, id := range []string{second, third, again} {
-		becomes(id, cbWaiting)
+		q.becomes(id, cbWaiting)
 	}
 
 	// The end of a child gives its place back to the build that started it, so
 	// only the next child of that build can begin.
-	close(gate(children[0]))
-	becomes(children[0], done)
-	becomes(again, works)
-	becomes(second, cbWaiting)
+	close(q.gate(children[0]))
+	q.becomes(children[0], cbDone)
+	q.becomes(again, cbWorks)
+	q.becomes(second, cbWaiting)
 
 	// The timeout of a build begins with its turn.
-	ahead.Store(int64(2 * time.Hour))
-	close(gate(children[1]))
-	becomes(children[1], "TIMED_OUT: ")
-	close(gate(first[1]))
-	becomes(second, works)
-	becomes(third, cbWaiting)
-	close(gate(second))
-	if build := becomes(second, done); build["phases"].([]any)[1].(map[string]any)["durationInSeconds"] != json.Number("7200") {
+	q.ahead.Store(int64(2 * time.Hour))
+	close(q.gate(children[1]))
+	q.becomes(children[1], "TIMED_OUT: ")
+	close(q.gate(first[1]))
+	q.becomes(second, cbWorks)
+	q.becomes(third, cbWaiting)
+	close(q.gate(second))
+	if build := q.becomes(second, cbDone); build["phases"].([]any)[1].(map[string]any)["durationInSeconds"] != json.Number("7200") {
 		t.Errorf("the build waited for %v", build["phases"].([]any)[1])
 	}
-	close(gate(third))
-	becomes(third, done)
-	containers.Close()
-	if len(containers.active) != 0 || len(containers.queue) != 0 {
-		t.Errorf("%d builds and %d waiting ones are left", len(containers.active), len(containers.queue))
+	close(q.gate(third))
+	q.becomes(third, cbDone)
+	q.containers.Close()
+	if len(q.containers.active) != 0 || len(q.containers.queue) != 0 {
+		t.Errorf("%d builds and %d waiting ones are left", len(q.containers.active), len(q.containers.queue))
 	}
+}
+
+// A build in the middle that ends first leaves its child to the build that
+// started it, so the limit holds and no build waits for ever.
+func TestContainerBuildLeavesItsChildrenBehind(t *testing.T) {
+	q := newQueueTest(t)
+	first := q.fill()
+	middle := q.begin(first[0])
+	q.becomes(middle, cbWorks)
+	last := q.begin(middle)
+	q.becomes(last, cbWorks)
+	close(q.gate(middle))
+	q.becomes(middle, cbDone)
+	other := q.begin("")
+	q.becomes(other, cbWaiting)
+	for _, parent := range first[1:] {
+		q.becomes(q.begin(parent), cbWorks)
+	}
+	q.becomes(other, cbWaiting)
+	close(q.gate(last))
+	q.becomes(last, cbDone)
+	close(q.gate(first[0]))
+	q.becomes(first[0], cbDone)
+	q.becomes(other, cbWorks)
+}
+
+// Its project says how long a build can wait. One that waited too long stays
+// ended when its turn comes.
+func TestContainerBuildWaitsTooLong(t *testing.T) {
+	q := newQueueTest(t)
+	expect(t, q.call("CreateProject", cbProject("hasty", cbSpec("build", "true"), func(p map[string]any) { p["queuedTimeoutInMinutes"] = 5 })), 200, "")
+	first := q.fill()
+	r := q.starts("hasty", "")
+	expect(t, r, 200, "")
+	hasty, patient := str(r.body["build"].(map[string]any)["id"]), q.begin("")
+	q.ahead.Store(int64(5*time.Minute - time.Second))
+	q.becomes(hasty, cbWaiting)
+	q.ahead.Store(int64(5 * time.Minute))
+	const late = "TIMED_OUT: SUBMITTED=SUCCEEDED QUEUED=TIMED_OUT COMPLETED="
+	q.becomes(hasty, late)
+	close(q.gate(first[0]))
+	q.becomes(patient, cbWorks) // so the turn of the hasty build is over
+	q.becomes(hasty, late)
+}
+
+// The answer of StartBuild describes the build as it was admitted, also when its
+// turn comes before the answer is written.
+func TestContainerBuildStartsBeforeItsAnswer(t *testing.T) {
+	q := newQueueTest(t)
+	first := q.fill()
+	host := q.containers.host
+	q.containers.host = func(order BuildOrder) BuildHost {
+		close(q.gate(first[0]))
+		for waiting := 1; waiting != 0; time.Sleep(time.Millisecond) {
+			q.containers.mu.Lock()
+			waiting = len(q.containers.queue)
+			q.containers.mu.Unlock()
+		}
+		return host(order)
+	}
+	r := q.starts("wait", "")
+	expect(t, r, 200, "")
+	build := r.body["build"].(map[string]any)
+	if got := statuses(build); got != cbWaiting {
+		t.Error(got)
+	}
+	q.becomes(str(build["id"]), cbWorks)
 }
 
 // Builds that start each other without an end wait at last.
@@ -902,6 +1000,15 @@ func TestContainerBuildGivesUpItsPlaceInTheQueue(t *testing.T) {
 	if got := cbInterrupted(ctx); got != "TIMED_OUT" || run.end != 1 {
 		t.Errorf("%q at %d", got, run.end)
 	}
+	turn := make(chan struct{})
+	close(turn)
+	run.end, run.timeout = c.now.UnixMilli()+1000, 1
+	ctx, stop = run.wait(context.Background(), turn)
+	defer stop()
+	<-ctx.Done()
+	if got := cbInterrupted(ctx); got != "TIMED_OUT" || run.end != c.now.UnixMilli()+1 {
+		t.Errorf("%q at %d after its turn", got, run.end)
+	}
 	for minutes, code := range map[int]int{4: 400, 5: 200, 480: 200, 481: 400} {
 		name := "queue" + strconv.Itoa(minutes)
 		r := c.call("CreateProject", cbProject(name, cbSpec("build", "true"), func(p map[string]any) { p["queuedTimeoutInMinutes"] = minutes }))
@@ -921,7 +1028,14 @@ func TestContainerBuildOfAnEarlierProcess(t *testing.T) {
 	if _, err := c.db.Exec("INSERT INTO aws_codebuild_builds SELECT region,'wait:damaged',project,project_seq,9,start_ms,end_ms,stop_ms,timeout_min,'{',snapshot,'',fingerprint FROM aws_codebuild_builds WHERE id=?", id); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := c.db.Exec("INSERT INTO aws_codebuild_builds SELECT region,'wait:11111111-2222-4333-8444-555555555555',project,project_seq,8,start_ms,start_ms+300*60000,stop_ms,timeout_min,?,snapshot,'',fingerprint FROM aws_codebuild_builds WHERE id=?",
+		`{"phases":[{"kind":"SUBMITTED","status":"SUCCEEDED"},{"kind":"QUEUED","status":"IN_PROGRESS"}]}`, id); err != nil {
+		t.Fatal(err)
+	}
 	c.restart()
+	if got := statuses(c.get("wait:11111111-2222-4333-8444-555555555555")); got != "FAULT: SUBMITTED=SUCCEEDED QUEUED=FAULT COMPLETED=" {
+		t.Error(got)
+	}
 	if got := statuses(c.get(id)); !strings.HasPrefix(got, "FAULT: ") || !strings.HasSuffix(got, "BUILD=FAULT COMPLETED=") {
 		t.Error(got)
 	}

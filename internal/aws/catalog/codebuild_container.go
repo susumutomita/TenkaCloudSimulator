@@ -253,6 +253,16 @@ func (c *BuildContainers) release(id string) {
 		slot.parent.children--
 	}
 	slot.running = false
+	// The builds that it leaves behind belong to the build that started it.
+	// Otherwise that one would count again while they still have its place.
+	for _, child := range c.active {
+		if child.parent == slot {
+			child.parent = slot.parent
+			if child.running && child.parent != nil {
+				child.parent.children++
+			}
+		}
+	}
 	c.advance()
 	c.work.Done()
 }
@@ -527,7 +537,8 @@ func cbContainerLogs(logs map[string]any, name, uuid string) map[string]any {
 func (q *request) cbLaunch(b *cbBuild, job *cbContainerJob) {
 	logs, _ := b.snapshot["logs"].(map[string]any)
 	containers := q.e.cfg.BuildContainers
-	run := &cbContainerRun{q: &request{e: q.e, region: q.region, ctx: context.Background()}, job: job, id: b.id, end: b.end, state: *b.run,
+	// The caller still reads the phases of b while the build goes on.
+	run := &cbContainerRun{q: &request{e: q.e, region: q.region, ctx: context.Background()}, job: job, id: b.id, end: b.end, state: cbRun{Phases: slices.Clone(b.run.Phases)},
 		number: b.number, project: b.project, arn: q.cbBuildARN(b.id), projectARN: q.cbProjectARN(b.project),
 		host: containers.host(BuildOrder{Region: q.region, Role: dataText(b.snapshot["serviceRole"]), Project: b.project, ID: b.id, ARN: q.cbBuildARN(b.id),
 			Image: job.image, LogGroup: dataText(logs["groupName"]), LogStream: dataText(logs["streamName"]), Privileged: job.privileged}),
