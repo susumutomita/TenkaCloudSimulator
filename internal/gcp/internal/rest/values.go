@@ -126,6 +126,18 @@ func Enum(raw json.RawMessage, member string, names []string) (string, error) {
 	return name, nil
 }
 
+// Enum reads the query parameter of an enum as its name or its number.
+func (q *Request) Enum(parameter string, names []string) (string, error) {
+	text := q.Query.Get(parameter)
+	if text == "" {
+		return names[0], nil
+	}
+	if text[0] < '0' || text[0] > '9' {
+		text = strconv.Quote(text)
+	}
+	return Enum(json.RawMessage(text), parameter, names)
+}
+
 // Texts is a map of texts without repeated keys.
 type Texts map[string]string
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -87,6 +88,15 @@ func TestMergeChangesTheNamedFields(t *testing.T) {
 		raw, _ := json.Marshal(merged)
 		if (err != nil) != (want == "") || err == nil && string(raw) != want {
 			t.Errorf("%q: %s %v, want %s", mask, raw, err, want)
+		}
+	}
+}
+
+func TestEnumOfAQuery(t *testing.T) {
+	for given, want := range map[string]string{"": "NONE", "FULL": "FULL", "1": "FULL", "2": "", "full": "", "-1": "", "\"": ""} {
+		q := &Request{Query: url.Values{"view": {given}}}
+		if got, err := q.Enum("view", []string{"NONE", "FULL"}); got != want || (err != nil) != (want == "") {
+			t.Errorf("%q: %q %v", given, got, err)
 		}
 	}
 }
