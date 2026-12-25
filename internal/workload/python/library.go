@@ -36,32 +36,52 @@ const maxCompiledBytes = 8 << 20
 
 var compiledModule = regexp.MustCompile(`^([a-z0-9_]+/)*__pycache__/[A-Za-z0-9_]+\.cpython-312\.pyc$`)
 
-// libraryTimeout bounds the preparation, which waits for nothing outside.
-const libraryTimeout = time.Minute
-
 // library is one for the process, as the compilation cache is: both hold only
 // what follows from the embedded assets.
 var library struct {
 	sync.Mutex
-	files fs.FS // the standard library with its bytecode, once there is any
+	started bool
+	files   fs.FS // the standard library with its bytecode, once there is any
 }
 
-// prepareLibrary returns the library for the runs of a Runtime. No run starts
-// before, so the preparation takes no time from the limit of a function. When it
-// fails, runs compile the sources themselves and the next Runtime tries again.
-func (r *Runtime) prepareLibrary(ctx context.Context) fs.FS {
+// files returns the library that a run mounts.
+func (r *Runtime) files() fs.FS {
 	library.Lock()
 	defer library.Unlock()
-	if library.files == nil {
-		ctx, cancel := context.WithTimeout(ctx, libraryTimeout)
+	if library.files != nil {
+		return library.files
+	}
+	return r.stdlib
+}
+
+// libraryTimeout bounds the compilation, which waits for nothing outside.
+const libraryTimeout = time.Minute
+
+// prepareLibrary starts the compilation once for the process. It is called when a
+// run ends, so that it takes no time from the limit of the first one, which has
+// already waited for the interpreter. Runs do not wait for it. When this Runtime
+// closes first, the next one starts again; after a failure nobody does.
+func (r *Runtime) prepareLibrary() {
+	library.Lock()
+	defer library.Unlock()
+	// Close waits for the sandbox to end, and none starts once it waits.
+	if library.started || !r.active.TryRLock() {
+		return
+	}
+	library.started = true
+	go func() {
+		defer r.active.RUnlock()
+		ctx, cancel := context.WithTimeout(r.lifetime, libraryTimeout)
 		defer cancel()
 		files, err := r.compiledLibrary(ctx)
-		if err != nil {
-			return r.stdlib
+		library.Lock()
+		defer library.Unlock()
+		if err == nil {
+			library.files = files
+		} else if r.lifetime.Err() != nil {
+			library.started = false
 		}
-		library.files = files
-	}
-	return library.files
+	}()
 }
 
 type limitedOutput struct {

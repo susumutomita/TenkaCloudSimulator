@@ -41,7 +41,6 @@ type Runtime struct {
 	runtime  wazero.Runtime
 	module   wazero.CompiledModule
 	stdlib   *zip.Reader
-	library  fs.FS // stdlib, with bytecode when there is any
 	slots    chan struct{}
 	turn     chan struct{} // of background runs, taken before a slot
 	nested   chan struct{} // the sandbox of nested runs
@@ -238,13 +237,7 @@ func New(ctx context.Context) (*Runtime, error) {
 		return fail(err)
 	}
 	lifetime, cancel := context.WithCancel(context.Background())
-	created := &Runtime{runtime: rt, module: module, stdlib: stdlib, slots: make(chan struct{}, 2), turn: make(chan struct{}, 1), nested: make(chan struct{}, 1), lifetime: lifetime, cancel: cancel}
-	created.library = created.prepareLibrary(ctx)
-	if err = ctx.Err(); err != nil {
-		cancel()
-		return fail(err)
-	}
-	return created, nil
+	return &Runtime{runtime: rt, module: module, stdlib: stdlib, slots: make(chan struct{}, 2), turn: make(chan struct{}, 1), nested: make(chan struct{}, 1), lifetime: lifetime, cancel: cancel}, nil
 }
 
 func (r *Runtime) Close(ctx context.Context) error {
@@ -328,6 +321,7 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 	if err = ctx.Err(); err != nil {
 		return Result{}, err
 	}
+	defer r.prepareLibrary()
 	if in.Begin != nil {
 		if err = in.Begin(); err != nil {
 			return Result{}, err
@@ -344,7 +338,7 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 	envelope = append(envelope, '\n')
 	var input io.Reader = bytes.NewReader(envelope)
 	var stdout io.Writer = &output
-	fsConfig := wazero.NewFSConfig().WithFSMount(r.library, "/python/lib/python3.12").WithFSMount(code, "/var/task")
+	fsConfig := wazero.NewFSConfig().WithFSMount(r.files(), "/python/lib/python3.12").WithFSMount(code, "/var/task")
 	var exchange *exchangeOutput
 	if in.Exchange != nil {
 		stream := &exchangeInput{context: ctx, initial: bytes.NewReader(envelope), replies: make(chan []byte, 1)}

@@ -13,25 +13,44 @@ import (
 func forgetLibrary() {
 	library.Lock()
 	defer library.Unlock()
-	library.files = nil
+	library.started, library.files = false, nil
+}
+
+func awaitLibrary(t *testing.T, r *Runtime) {
+	t.Helper()
+	for deadline := time.Now().Add(2 * time.Minute); r.files() == fs.FS(r.stdlib); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the library was not compiled")
+		}
+	}
 }
 
 func TestRunsReadTheCompiledLibrary(t *testing.T) {
+	first := Invocation{Handler: "index.handler", Event: json.RawMessage(`{}`), Timeout: 30 * time.Second, Code: sourceZIP(t, "def handler(event, context):\n    return 1\n")}
+	// A Runtime that closes first leaves the work to the next one.
+	closed, err := New(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
 	forgetLibrary()
+	if _, err = closed.Run(t.Context(), first); err != nil {
+		t.Fatal(err)
+	}
+	if err = closed.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	r, err := New(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer r.Close(context.Background())
-	// A preparation that cannot end leaves the sources, and the work to the next one.
-	compiled := library.files
-	forgetLibrary()
-	late, cancel := context.WithDeadline(t.Context(), time.Now())
-	defer cancel()
-	if files := r.prepareLibrary(late); files != fs.FS(r.stdlib) || library.files != nil {
-		t.Fatal("an interrupted preparation was used")
+	if library.started {
+		t.Fatal("the preparation competes with the first run")
 	}
-	library.files = compiled
+	if _, err = r.Run(t.Context(), first); err != nil {
+		t.Fatal(err)
+	}
+	awaitLibrary(t, r)
 	result, err := r.Run(t.Context(), Invocation{Handler: "index.handler", Event: json.RawMessage(`{}`), Timeout: 30 * time.Second, Code: sourceZIP(t, `from importlib.machinery import SourceFileLoader
 def refuse(self, data, path, **more):
     raise AssertionError('compiled again: ' + path)
