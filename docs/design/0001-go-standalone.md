@@ -250,6 +250,8 @@ Amazon EBS は、ボリュームとスナップショットを EC2 Query API の
 
 [NAT ゲートウェイと Egress-Only インターネットゲートウェイ](../ec2-vpc-gateways.md) は、EC2 のカタログ宣言として持つ設定の記録で、アドレスの変換も転送もしない。NAT ゲートウェイの作成は、ゲートウェイの行、要求者管理のインターフェイスの行、Elastic IP の関連付けを1つのトランザクションで書く。これらを宛先にするルートと IPv6 のルートは、仮想プライベートゲートウェイへのルートと同じ `aws_ec2_gateway_routes` に保存する。状態は保存せず、`DescribeRouteTables` が読み取り時に、宛先が VPC に対応していれば `active`、なければ `blackhole` とする。VPC ピアリングは同じアカウントと同じリージョンの間だけで、申請・承認・拒否・期限切れの状態を1行に持ち、承認の前のルートは `blackhole` になる。応答の CIDR ブロックは保存せず、読み取り時に両方の VPC から得る。ブロックが重なる申請と承認は `failed` になり、接続中の VPC には相手と重なるブロックを足せない。`ReplaceRoute` は削除と作成を同じトランザクションで行うので、断った要求は元のルートを残す。
 
+[VPC フローログ](../ec2-vpc-flow-logs.md) は設定だけを保存し、通信がないので記録は書かない。配信の結果（`DeliverLogsStatus`）は返さず、配信先とロールの存在も確かめない。対象の VPC・サブネット・インターフェイスを削除すると、同じトランザクションで設定も消す。
+
 [セキュリティグループのルール](../ec2-vpc-security-group-rules.md) は、ID とタグを持つカタログの行（`internal/aws/catalog/vpc_security_group_rules.go`）に1つの送信元または宛先ごとに保存する。グループの行は従来どおり native の EC2 が持ち、`DescribeSecurityGroups` はこの行を読み取り時に合わせる。ほかのグループを参照するルールは、ロードバランサーなどと同じ `aws_ec2_endpoint_refs` で参照先の削除を止める。ID のない以前の表のルールは、起動時に1回、1つのトランザクションで行に移し、表を消す。
 
 [AWS Site-to-Site VPN](../aws-vpn.md) は、カスタマーゲートウェイ、仮想プライベートゲートウェイ、VPN 接続を EC2 のカタログ宣言（`internal/aws/catalog/vpn.go`）として持つ。接続は設定の記録として `available` になるが、トンネルは交渉しないため、`VgwTelemetry` の2本は理由付きで常に `DOWN` である。事前共有鍵は生成も受け取りも保存もせず、`CustomerGatewayConfiguration` は返さない。VPC のルートテーブルからゲートウェイへのルートは、既存のルートの行の形を変えずに `aws_ec2_gateway_routes` に保存し、`DescribeRouteTables` が読み取り時に合わせる。ゲートウェイが VPC から外れたルートは `blackhole` と表示する。

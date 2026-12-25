@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"database/sql"
-	"maps"
 	"slices"
 )
 
@@ -78,12 +77,7 @@ func natGatewayInput(input map[string]any) error {
 // natGatewayPlace gives a new gateway its network interface and address.
 func (q *request) natGatewayPlace(tx *sql.Tx, r *row) error {
 	res := q.b.spec.resource(eniKind)
-	eni := row{Service: ec2Model, Region: q.region, Kind: eniKind, ID: newID(res.ID, ""), Tags: map[string]string{}, Document: map[string]any{}}
-	eni.Name, eni.ARN = eni.ID, q.formatARN(res, eni.ID, eni.ID, nil)
-	for member, value := range res.Generate {
-		eni.Document[member] = q.generated(value, eni, nil)
-	}
-	maps.Copy(eni.Document, map[string]any{"NetworkInterfaceId": eni.ID, "SubnetId": r.Document["SubnetId"], "Description": "Interface for NAT Gateway " + r.ID,
+	eni := q.ec2NewRow(res, map[string]any{"SubnetId": r.Document["SubnetId"], "Description": "Interface for NAT Gateway " + r.ID,
 		"InterfaceType": natInterface, "RequesterManaged": true, "SourceDestCheck": false, "Status": "in-use", "Groups": []any{}})
 	if err := q.eniAddress(tx, &eni, eniAddresses{ipv4: []string{dataText(q.input["PrivateIpAddress"])}}); err != nil {
 		return err

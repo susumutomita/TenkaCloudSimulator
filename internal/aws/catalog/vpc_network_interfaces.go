@@ -526,5 +526,8 @@ func (q *request) eniForget(tx *sql.Tx, r row) error {
 			return err
 		}
 	}
+	if err := forgetFlowLogs(tx, r.Region, r.ID); err != nil {
+		return err
+	}
 	return network.Refer(q.ctx, tx, r.ARN, r.Region, nil, nil)
 }

@@ -41,7 +41,7 @@ var peeringOps = []Op{
 		AuthorizeEach: func(q *request) []string {
 			return append(q.ec2KindARNs("vpc-peering-connection", "*"), q.ec2KindARNs("vpc", dataText(q.input["VpcId"]))...)
 		}},
-	{Name: "AcceptVpcPeeringConnection", Kind: Native, Resource: peeringKind, Handle: (*request).peeringAccept},
+	{Name: "AcceptVpcPeeringConnection", Kind: Native, Handle: (*request).peeringAccept},
 	{Name: "RejectVpcPeeringConnection", Kind: Update, Resource: peeringKind, Lookup: "VpcPeeringConnectionId", By: "id", Answer: ec2Returned,
 		Record: func(_ *request, _ *sql.Tx, r *row) error {
 			if err := peeringAwaits(*r); err != nil {

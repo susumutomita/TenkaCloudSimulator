@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 )
@@ -128,31 +130,69 @@ const ec2EachLimit = 25
 // cannot be changed is reported in Unsuccessful and the others are changed.
 // change must refuse before it writes.
 func (q *request) ec2Each(member string, res *Resource, change func(tx *sql.Tx, r row) error) (map[string]any, error) {
-	ids := crStrings(q.input[member])
-	if len(ids) == 0 || len(ids) > ec2EachLimit {
-		return nil, invalid("%s needs 1 to %d identifiers.", member, ec2EachLimit)
-	}
-	unsuccessful := []any{}
-	err := q.commit(func(tx *sql.Tx) error {
-		for _, id := range ids {
+	var unsuccessful []any
+	err := q.commit(func(tx *sql.Tx) (err error) {
+		unsuccessful, err = ec2EachID(member, crStrings(q.input[member]), func(id string) error {
 			r, err := findBy(tx, ec2Model, q.region, res.Kind, "", id, "id")
 			if errors.Is(err, sql.ErrNoRows) {
-				err = &fault{kind: "notfound", code: res.Missing, message: "The " + res.ec2Type() + " " + clip(id) + " does not exist."}
-			} else if err == nil {
-				err = change(tx, r)
-			}
-			var f *fault
-			if errors.As(err, &f) {
-				code, _ := ec2Failure(f)
-				unsuccessful = append(unsuccessful, map[string]any{"ResourceId": id, "Error": map[string]any{"Code": code, "Message": f.message}})
+				return &fault{kind: "notfound", code: res.Missing, message: "The " + res.ec2Type() + " " + clip(id) + " does not exist."}
 			} else if err != nil {
 				return err
 			}
-		}
-		return nil
+			return change(tx, r)
+		})
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return q.ec2Answer(map[string]any{"Unsuccessful": unsuccessful}), nil
+}
+
+// ec2EachID runs a change for every identifier and reports the refused ones.
+func ec2EachID(member string, ids []string, change func(id string) error) ([]any, error) {
+	if len(ids) == 0 || len(ids) > ec2EachLimit {
+		return nil, invalid("%s needs 1 to %d identifiers.", member, ec2EachLimit)
+	}
+	unsuccessful := []any{}
+	for _, id := range ids {
+		err := change(id)
+		var f *fault
+		if errors.As(err, &f) {
+			code, _ := ec2Failure(f)
+			unsuccessful = append(unsuccessful, map[string]any{"ResourceId": id, "Error": map[string]any{"Code": code, "Message": f.message}})
+		} else if err != nil {
+			return nil, err
+		}
+	}
+	return unsuccessful, nil
+}
+
+// ec2NewRow is a new resource of a kind that another operation than its own
+// Create makes, with the members that the kind generates and the given ones.
+func (q *request) ec2NewRow(res *Resource, members map[string]any) row {
+	r := row{Service: ec2Model, Region: q.region, Kind: res.Kind, ID: newID(res.ID, ""), Tags: map[string]string{}, Document: map[string]any{}}
+	r.Name, r.ARN = r.ID, q.formatARN(res, r.ID, r.ID, nil)
+	for member, value := range res.Generate {
+		r.Document[member] = q.generated(value, r, nil)
+	}
+	r.Document[res.IDMember] = r.ID
+	maps.Copy(r.Document, members)
+	return r
+}
+
+// ec2NewTags is the tags of a request that makes resources of a kind in a handler
+// of its own, once the caller may give them.
+func (q *request) ec2NewTags(res *Resource) (map[string]string, error) {
+	tags := map[string]string{}
+	if sent, ok := q.input["TagSpecifications"]; ok {
+		tags = q.tagsFrom(q.b.model.shape(q.official.Input).Members["TagSpecifications"].Shape, sent)
+	}
+	if len(tags) > maxTagsPerResource {
+		return nil, &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", maxTagsPerResource)}
+	}
+	if len(tags) == 0 {
+		return tags, nil
+	}
+	return tags, q.authorizeAction("ec2:CreateTags", q.ec2ARNs(res.ec2Type() + "/*")[0])
 }

@@ -122,8 +122,12 @@ func EC2VPCIPv6Blocks(db querier, region, vpc string) ([]netip.Prefix, error) {
 }
 
 // ForgetEC2Settings removes what the catalog keeps of a VPC or subnet that is
-// deleted: its added blocks, its DHCP options and its peering connections.
+// deleted: its added blocks, its DHCP options, its peering connections and its
+// flow logs.
 func ForgetEC2Settings(tx *sql.Tx, region, resource string) error {
+	if err := forgetFlowLogs(tx, region, resource); err != nil {
+		return err
+	}
 	if err := forgetPeerings(tx, region, resource); err != nil {
 		return err
 	}

@@ -147,9 +147,12 @@
   {"op": "create_vpc_peering_connection", "args": {"VpcId": "${wide}", "PeerVpcId": "${peer}", "TagSpecifications": [{"ResourceType": "vpc-peering-connection", "Tags": [{"Key": "team", "Value": "a"}]}]}, "save": {"pcx": "VpcPeeringConnection.VpcPeeringConnectionId"}, "expect": {"VpcPeeringConnection.Status.Code": "pending-acceptance"}},
   {"client": "ec2", "op": "create_route", "args": {"RouteTableId": "${wide_routes}", "DestinationCidrBlock": "10.90.0.0/16", "VpcPeeringConnectionId": "${pcx}"}, "expect": {"Return": true}},
   {"op": "accept_vpc_peering_connection", "args": {"VpcPeeringConnectionId": "${pcx}"}, "expect": {"VpcPeeringConnection.Status.Code": "active", "VpcPeeringConnection.AccepterVpcInfo.CidrBlock": "10.90.0.0/16"}},
-  {"op": "reject_vpc_peering_connection", "args": {"VpcPeeringConnectionId": "${pcx}"}, "error": "InvalidStateTransition", "status": 400}
+  {"op": "reject_vpc_peering_connection", "args": {"VpcPeeringConnectionId": "${pcx}"}, "error": "InvalidStateTransition", "status": 400},
+  {"op": "create_flow_logs", "args": {"ResourceType": "VPC", "ResourceIds": ["${wide}", "vpc-0123456789abcdef0"], "TrafficType": "REJECT", "LogDestinationType": "s3", "LogDestination": "arn:aws:s3:::flow-records/team-a/", "TagSpecifications": [{"ResourceType": "vpc-flow-log", "Tags": [{"Key": "team", "Value": "a"}]}]}, "save": {"flow_log": "FlowLogIds[0]"}, "expect": {"FlowLogIds#count": 1, "Unsuccessful[0].Error.Code": "InvalidVpcID.NotFound"}},
+  {"op": "create_flow_logs", "args": {"ResourceType": "VPC", "ResourceIds": ["${wide}"], "TrafficType": "ALL"}, "error": "InvalidParameterCombination", "status": 400}
  ],
  "isolation": [
+  {"op": "describe_flow_logs", "args": {}, "expect": {"FlowLogs#count": 0}},
   {"op": "describe_vpc_peering_connections", "args": {}, "expect": {"VpcPeeringConnections#count": 0}},
   {"op": "describe_nat_gateways", "args": {}, "expect": {"NatGateways#count": 0}},
   {"op": "describe_security_group_rules", "args": {}, "expect": {"SecurityGroupRules#count": 0}},
@@ -162,6 +165,7 @@
   {"op": "describe_vpc_endpoints", "args": {"VpcEndpointIds": ["vpce-00000000000000000"]}, "error": "InvalidVpcEndpointId.NotFound", "status": 400}
  ],
  "after_restart": [
+  {"op": "describe_flow_logs", "args": {"Filter": [{"Name": "resource-id", "Values": ["${wide}"]}]}, "expect": {"FlowLogs#count": 1, "FlowLogs[0].FlowLogId": "${flow_log}", "FlowLogs[0].TrafficType": "REJECT", "FlowLogs[0].Tags[0].Value": "a"}},
   {"op": "describe_vpc_peering_connections", "args": {"Filters": [{"Name": "requester-vpc-info.vpc-id", "Values": ["${wide}"]}]}, "expect": {"VpcPeeringConnections#count": 1, "VpcPeeringConnections[0].Status.Code": "active", "VpcPeeringConnections[0].Tags[0].Value": "a"}},
   {"op": "describe_egress_only_internet_gateways", "args": {"EgressOnlyInternetGatewayIds": ["${eigw}"]}, "expect": {"EgressOnlyInternetGateways[0].Attachments[0].VpcId": "${wide}"}},
   {"client": "ec2", "op": "describe_route_tables", "args": {"RouteTableIds": ["${wide_routes}"]}, "expect": {"RouteTables[0].Routes#count": 6}},
@@ -181,6 +185,7 @@
   {"op": "search_transit_gateway_routes", "args": {"TransitGatewayRouteTableId": "${tgw_table}", "Filters": [{"Name": "state", "Values": ["blackhole"]}]}, "expect": {"Routes#count": 1}}
  ],
  "cleanup": [
+  {"op": "delete_flow_logs", "args": {"FlowLogIds": ["${flow_log}"]}, "expect": {"Unsuccessful#count": 0}},
   {"op": "delete_vpc_peering_connection", "args": {"VpcPeeringConnectionId": "${pcx}"}, "expect": {"Return": true}},
   {"op": "describe_vpc_peering_connections", "args": {"VpcPeeringConnectionIds": ["${pcx}"]}, "error": "InvalidVpcPeeringConnectionID.NotFound", "status": 400},
   {"client": "ec2", "op": "delete_vpc", "args": {"VpcId": "${peer}"}},

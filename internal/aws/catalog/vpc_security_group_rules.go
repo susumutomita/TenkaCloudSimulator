@@ -341,17 +341,9 @@ func (q *request) sgAuthorize() (map[string]any, error) {
 	if len(rules) == 0 {
 		return nil, ec2Refusal("MissingParameter", "The request must contain the parameter IpPermissions.")
 	}
-	tags := map[string]string{}
-	if sent, ok := q.input["TagSpecifications"]; ok {
-		tags = q.tagsFrom(q.b.model.shape(q.official.Input).Members["TagSpecifications"].Shape, sent)
-	}
-	if len(tags) > maxTagsPerResource {
-		return nil, &fault{kind: "tags", message: fmt.Sprintf("At most %d tags are supported per resource.", maxTagsPerResource)}
-	}
-	if len(tags) > 0 {
-		if err := q.authorizeAction("ec2:CreateTags", q.ec2ARNs("security-group-rule/*")[0]); err != nil {
-			return nil, err
-		}
+	tags, err := q.ec2NewTags(sgRuleResources[0])
+	if err != nil {
+		return nil, err
 	}
 	var made []any
 	err = q.sgChange(group, func(tx *sql.Tx, vpc string, have []row) ([]row, error) {
