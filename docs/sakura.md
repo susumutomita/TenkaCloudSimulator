@@ -8,6 +8,8 @@ or report physical `Availability`. The local Scalar reference documents the five
 Disk operations and `GET /server`. The original local configuration console uses the
 Disk operations and configured owner. Neither the console nor this reference claims
 authenticated real Sakura console fidelity.
+Object Storage management and its separate S3-compatible API and AppRun are
+unsupported; AWS CreateBucket is not Sakura Object Storage.
 
 ## Explicit startup
 
@@ -141,7 +143,7 @@ Every list accepts `From`, `Count`, `Sort`, `Filter`, `Include` and `Exclude`, o
 the keys that the resource answers. `Count` is at most the local limit of the
 resource, or 100 for servers and disks. In `Filter`, all keys must match. A text
 matches a part of the value and spaces separate parts that must all match; an array
-matches one exact value; `Tags.Name` with `[["a","b"]]` asks for both tags. The
+matches any of its values exactly; `Tags.Name` with `[["a","b"]]` asks for both tags. The
 operators `<`, `<=`, `>` and `>=` after a key compare times and numbers. An unknown
 key is HTTP400, never an empty result. The local rows of the new resources also have
 the documented `Index`.
