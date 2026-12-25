@@ -95,6 +95,27 @@ func Exists(tx *sql.Tx, api, collection, name string) (bool, error) {
 	return err == nil && r.Collection == collection, err
 }
 
+// Resource returns the document of a resource of an API of the catalog, nil
+// when there is none with this name. Firestore serves the documents of a
+// database that is a resource here.
+func Resource(tx *sql.Tx, api, name string) (map[string]any, error) {
+	r, err := findName(tx, api, name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return r.Document, err
+}
+
+// Resources returns the documents of a collection under parent, oldest first.
+func Resources(tx *sql.Tx, api, parent, collection string) ([]map[string]any, error) {
+	rows, err := listChildren(tx, api, parent, collection)
+	documents := []map[string]any{}
+	for _, r := range rows {
+		documents = append(documents, r.Document)
+	}
+	return documents, err
+}
+
 func listChildren(q querier, api, parent, collection string) ([]row, error) {
 	return scanRows(q.Query("SELECT "+columns+" FROM gcp_catalog_resources WHERE api=? AND parent=? AND collection=? ORDER BY seq", api, parent, collection))
 }

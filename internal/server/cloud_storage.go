@@ -19,6 +19,7 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/earthengine"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/errorreporting"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/firebasestorage"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/firestore"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/licensemanager"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/mediacdn"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/profiler"
@@ -82,6 +83,10 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 		return nil, nil, nil, nil, err
 	}
 	tables, err := newGCPBigtable(db, cfg)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	documents, err := newGCPFirestore(db, cfg)
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
@@ -199,6 +204,9 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			earthEngine.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.EscapedPath(), bigtable.AdminPrefix) || strings.HasPrefix(r.URL.EscapedPath(), bigtable.DataPrefix):
 			tables.ServeHTTP(w, r)
+		// The catalog serves the databases of the same API.
+		case firestore.Owns(r):
+			documents.ServeHTTP(w, r)
 		case mediacdn.Owns(r):
 			mediaCDN.ServeHTTP(w, r)
 		case appEngine.Owns(r):

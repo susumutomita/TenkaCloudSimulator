@@ -224,8 +224,8 @@ var firestoreAdmin = &API{
 		},
 	),
 	Bounds: []string{
-		"Databases, backup schedules and composite indexes are configuration metadata: no document store, query engine, index build or backup exists, and indexes report READY immediately without duplicate-definition checks; collection group IDs are limited to 100 letters, digits, underscores, hyphens and dots. The documents, export, import, clone, restore, field and user credential methods remain unimplemented.",
-		"Deleting a database removes its backup schedules and indexes immediately and keeps no deleted database for showDeleted; deletion protection blocks delete. Tag bindings are refused. Operations complete synchronously under projects/{project}/databases/{database}/operations.",
+		"Documents, transactions and queries of a database in Native mode, Standard edition, are served by the separate Firestore documents provider, which refuses a query without the composite index that it needs. No backup is made, and indexes report READY immediately without duplicate-definition checks; collection group IDs are limited to 100 letters, digits, underscores, hyphens and dots. The export, import, clone, restore, field and user credential methods remain unimplemented.",
+		"Deleting a database removes its documents, backup schedules and indexes immediately and keeps no deleted database for showDeleted; deletion protection blocks delete. Tag bindings are refused. Operations complete synchronously under projects/{project}/databases/{database}/operations.",
 	},
 }
 

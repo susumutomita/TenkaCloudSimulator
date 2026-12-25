@@ -51,8 +51,8 @@ involve. It is not a plan.
 
 | Status | With an issue | Without an issue | Total |
 | --- | ---: | ---: | ---: |
-| Implemented in part | 15 | 0 | 15 |
-| Configuration records only | 59 | 0 | 59 |
+| Implemented in part | 16 | 0 | 16 |
+| Configuration records only | 58 | 0 | 58 |
 | Not started | 7 | 81 | 88 |
 | No separate API | 2 | 14 | 16 |
 | Part of another product | 1 | 33 | 34 |
@@ -88,7 +88,7 @@ that are not served.
 | [#335](https://github.com/susumutomita/TenkaCloudSimulator/issues/335) | Storage | Google Cloud NetApp Volumes | Configuration records only | Storage pools, volumes, snapshots, backup vaults and backup policies. [Operations and limits](gcp-catalog.md) | [netapp v1](https://netapp.googleapis.com/$discovery/rest?version=v1) |
 | [#336](https://github.com/susumutomita/TenkaCloudSimulator/issues/336) | Databases | AlloyDB | Configuration records only | Clusters, instances and users. [Operations and limits](gcp-catalog.md) | [alloydb v1](https://alloydb.googleapis.com/$discovery/rest?version=v1) |
 | [#337](https://github.com/susumutomita/TenkaCloudSimulator/issues/337) | Databases | Bigtable | Implemented in part | Admin API v2 and Data API v2 over REST, with stored rows. [Operations and limits](gcp-bigtable.md) | — |
-| [#338](https://github.com/susumutomita/TenkaCloudSimulator/issues/338) | Databases | Firestore | Configuration records only | Databases, backup schedules and indexes. No documents or queries. [Operations and limits](gcp-catalog.md) | [firestore v1](https://firestore.googleapis.com/$discovery/rest?version=v1) |
+| [#338](https://github.com/susumutomita/TenkaCloudSimulator/issues/338) | Databases | Firestore | Implemented in part | Documents, transactions, queries and aggregations over REST. No gRPC clients, listeners, security rules or backups. [Operations and limits](gcp-firestore.md) | [firestore v1](https://firestore.googleapis.com/$discovery/rest?version=v1) |
 | [#339](https://github.com/susumutomita/TenkaCloudSimulator/issues/339) | Databases | Memorystore | Configuration records only | Redis instances and clusters, and Memcached instances. No cache runs. [Operations and limits](gcp-catalog.md) | [redis v1](https://redis.googleapis.com/$discovery/rest?version=v1); [memcache v1](https://memcache.googleapis.com/$discovery/rest?version=v1) |
 | [#340](https://github.com/susumutomita/TenkaCloudSimulator/issues/340) | Databases | Spanner | Configuration records only | Instances, databases and backup schedules. No SQL. [Operations and limits](gcp-catalog.md) | [spanner v1](https://spanner.googleapis.com/$discovery/rest?version=v1) |
 | [#341](https://github.com/susumutomita/TenkaCloudSimulator/issues/341) | Databases | Cloud SQL | Configuration records only | Instances, databases and users. There is no database server and instances stay in creation. [Operations and limits](gcp-cloudsql.md) | [sqladmin v1](https://sqladmin.googleapis.com/$discovery/rest?version=v1) |
