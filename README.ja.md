@@ -86,6 +86,8 @@ Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜30秒で�
 - **ネットワーク：** [EC2/VPC の一覧と VPC の作成・削除](docs/ec2-read-discovery.md)、
   [選択した VPC のリソースマップ（参照のみ）](docs/ec2-vpc-console.md#read-only-resource-map)、
   [VPC の DNS 設定](docs/ec2-vpc-dns-attributes.md)、
+  [VPC への IPv4 ブロックの追加と、VPC・サブネットの IPv6 ブロック（SDK）](docs/ec2-vpc-addresses.md)、
+  [マネージドプレフィックスリスト・DHCP オプションセット・サブネットの CIDR 予約の設定の保存（SDK）](docs/ec2-vpc-configuration.md)、
   [EC2 管理 VPC の名前とタグの設定 API](docs/ec2-read-discovery.md#native-vpc-tag-editing)、
   [保存済みの EC2 管理サブネットの名前とタグの設定 API](docs/ec2-native-subnet.md#native-subnet-tag-editing)、
   [ネットワーク ACL のルールとネイティブ IPv4 サブネットの関連付け](docs/ec2-detached-network-acls.md)、
