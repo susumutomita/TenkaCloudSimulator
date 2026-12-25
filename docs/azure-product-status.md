@@ -7,7 +7,7 @@ percentage.
 
 - Assessed on 2026-12-25 at
   [`567aa99a`](https://github.com/susumutomita/TenkaCloudSimulator/commit/567aa99a25465b95417c999e094d988c730a5803).
-  Rows 71, 86 and 185 were assessed again when their data planes were added.
+  Rows 71, 86, 102 and 185 were assessed again when their data planes were added.
 - Product names and links follow the list in #316, taken on 2026-11-04 from the
   [official Azure products page](https://azure.microsoft.com/en-us/products/).
 - API links point to commit `8254fa29b6360b48084554122a7c49f6c4237d84` of
@@ -40,8 +40,8 @@ would involve. It is not a plan.
 
 | Status | Products |
 | --- | ---: |
-| Implemented in part | 7 |
-| Configuration records only | 7 |
+| Implemented in part | 8 |
+| Configuration records only | 6 |
 | Not started | 143 |
 | No separate API | 12 |
 | Part of another product | 20 |
@@ -159,7 +159,7 @@ are not a product of #316 and are not counted.
 | 99 | [Artifact Signing](https://azure.microsoft.com/en-us/products/artifact-signing) | Not started | Signatures could be computed, but would carry no public trust | [ArtifactSigning](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/artifactsigning) 2024-06-15 (data plane); [Microsoft.CodeSigning/CodeSigning](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/codesigning) 2025-10-13 (ARM) |
 | 100 | [Azure Artifacts](https://azure.microsoft.com/en-us/products/devops/artifacts) | Not started | Azure DevOps REST API, outside ARM | — |
 | 101 | [Azure Boards](https://azure.microsoft.com/en-us/products/devops/boards) | Not started | Azure DevOps REST API, outside ARM | — |
-| 102 | [Azure Monitor](https://azure.microsoft.com/en-us/products/monitor) | Configuration records only | Log Analytics workspaces only (Microsoft.OperationalInsights 2025-07-01). No ingestion, query or alert. [Operations and limits](azure-catalog.md) | [Microsoft.OperationalInsights/OperationalInsights](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/operationalinsights) 2026-03-01 (ARM); [OperationalInsights](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/monitor) v1 (data plane) |
+| 102 | [Azure Monitor](https://azure.microsoft.com/en-us/products/monitor) | Implemented in part | Logs only: custom tables of Log Analytics workspaces, data collection rules, the Logs Ingestion API and queries in a part of KQL, with retention. No metric, alert, agent, diagnostic setting or log of another simulated service. [Operations and limits](azure-monitor-logs.md) | [Microsoft.OperationalInsights/OperationalInsights](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/operationalinsights) 2026-03-01 (ARM); [OperationalInsights](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/monitor) v1 (data plane); [Ingestion](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/monitor) 2023-01-01 (data plane) |
 | 103 | [Azure Repos](https://azure.microsoft.com/en-us/products/devops/repos) | Not started | Azure DevOps REST API, outside ARM. Needs Git storage and transport | — |
 | 104 | [Azure Test Plans](https://azure.microsoft.com/en-us/products/devops/test-plans) | Not started | Azure DevOps REST API, outside ARM | — |
 | 105 | [Azure Managed Grafana](https://azure.microsoft.com/en-us/products/managed-grafana) | Not started | Workspace records | [Microsoft.Dashboard/Dashboard](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/dashboard) 2025-08-01 (ARM) |

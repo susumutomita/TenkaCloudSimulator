@@ -17,8 +17,9 @@ other official operation of the same api-version returns HTTP 501
 `NotImplemented`. Request members outside the official definition are refused
 with `InvalidRequestContent`. The catalog itself has no workload, data plane,
 network, secret, Entra ID token or real Azure call. The
-[key-values of App Configuration stores](azure-app-configuration.md) and the
-[secrets and keys of key vaults](azure-key-vault.md) are separate APIs over the
+[key-values of App Configuration stores](azure-app-configuration.md), the
+[secrets and keys of key vaults](azure-key-vault.md) and the
+[log records of workspaces](azure-monitor-logs.md) are separate APIs over the
 resources of this catalog. Issue #316 indexes the
 product plans; this catalog is the P0 engine and its first products, not
 the completion of #316.
@@ -31,7 +32,8 @@ the completion of #316.
 | Key Vault | `Microsoft.KeyVault` 2026-05-15 | `Vaults_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,ListBySubscription}` | The secrets and keys of a vault are in the [data plane](azure-key-vault.md); nothing listens at the `vaultUri` of the resource. `tenantId` and access-policy tenants must be the simulator tenant. `createMode` `recover` is refused; deleting a vault is immediate and permanent, with its secrets and keys. `enableSoftDelete`, `enablePurgeProtection` and `softDeleteRetentionInDays` cannot be taken back or changed after creation |
 | Virtual Network | `Microsoft.Network` 2026-03-01 | `VirtualNetworks_{CreateOrUpdate,Get,UpdateTags,Delete,List,ListAll}`, `Subnets_{CreateOrUpdate,Get,Delete,List}`, `NetworkSecurityGroups_{CreateOrUpdate,Get,UpdateTags,Delete,List,ListAll}`, `PublicIPAddresses_{CreateOrUpdate,Get,UpdateTags,Delete,List,ListAll}` | Address metadata only: nothing is routed or filtered and no public address is allocated (`ipAddress` stays absent). Valid non-overlapping CIDRs; subnets inside the address space and not overlapping. Subnets are child resources and are not embedded in the virtual network; security rules are inline with unique names and priorities. A group referenced by a subnet cannot be deleted. Peering, gateways, NAT, route tables, DDoS plans and `$expand` are refused or 501 |
 | Managed identities | `Microsoft.ManagedIdentity` 2024-11-30 | `UserAssignedIdentities_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,ListBySubscription}` | Generated `principalId` and `clientId`; no Entra service principal, token or credential. Other catalog resources may assign them through `identity.userAssignedIdentities`; deleting an assigned identity is allowed, as in Azure |
-| Log Analytics | `Microsoft.OperationalInsights` 2025-07-01 | `Workspaces_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}` | No ingestion, query, table, agent or shared key. Retention 30–730 days. Deletion is immediate (`force` changes nothing) |
+| Log Analytics | `Microsoft.OperationalInsights` 2025-07-01 | `Workspaces_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}`, `Tables_{CreateOrUpdate,Get,Update,Delete,ListByWorkspace}` | Records and queries are in the [data plane](azure-monitor-logs.md). Custom tables (`_CL`) with the plan Analytics only; no table of an Azure service, agent or shared key. Retention 30–730 days for a workspace and 4–730 for a table; no long-term retention, search job or restore. The daily cap is stored and not enforced. Deletion is immediate (`force` changes nothing) and deletes the records |
+| Azure Monitor | `Microsoft.Insights` 2023-03-11 | `DataCollectionRules_{Create,Get,Update,Delete,ListByResourceGroup,ListBySubscription}` | Rules of the kind Direct only: declared streams go to custom tables of workspaces in the same region, with a checked `transformKql`. Other sources and destinations, data collection endpoints and associations are refused or 501. No alert, metric or diagnostic setting |
 | App Configuration | `Microsoft.AppConfiguration` 2024-06-01 | `ConfigurationStores_{Create,Get,Update,Delete,ListByResourceGroup,List}` | Key-values have [their own API](azure-app-configuration.md). No endpoint, access key or connection string is returned. `Recover` and customer-managed keys are refused |
 | Container Registry | `Microsoft.ContainerRegistry` 2025-11-01 | `Registries_{Create,Get,Update,Delete,ListByResourceGroup,List}` | No image, repository, login server, token or admin credential, even with `adminUserEnabled`. Classic SKU and non-Premium network rules are refused |
 | Event Hubs | `Microsoft.EventHub` 2026-01-01 | `Namespaces_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,List}`, `EventHubs_{CreateOrUpdate,Get,Delete,ListByNamespace}` | No endpoint, event, consumer group, authorization rule, SAS key or connection string. Generated partition IDs; 1–32 partitions that cannot decrease. Capture, geo-replication and customer-managed keys are refused |
@@ -99,6 +101,8 @@ names, console form fields, defaults, references, bounds and source files.
   `ResourceNotFound`, `ResourceGroupNotFound`, `ParentResourceNotFound`,
   `InvalidRequestContent`, `LocationNotAvailableForResourceType`, `Conflict` and
   `QuotaExceeded`.
+- The kind and the streams of a data collection rule are open lists in Azure. The
+  value `Direct` and streams named `Custom-…` are accepted besides the listed ones.
 - Lists page with absolute `nextLink` URLs carrying an opaque `$skiptoken` bound to
   the list scope; `$top` and `$skip` are honoured where the operation declares
   them. Pages default to 100 items.
