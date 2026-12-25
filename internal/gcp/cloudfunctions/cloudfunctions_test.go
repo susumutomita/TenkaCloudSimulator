@@ -442,13 +442,15 @@ func TestARequestThatWaitsGetsAnAnswer(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	time.Sleep(200 * time.Millisecond) // The first one has the interpreter.
-	f.wait = 100 * time.Millisecond
-	if got := f.send(429, f.Handler(host), "GET", host+"made", "").Body.String(); !strings.Contains(got, "was busy") {
-		t.Error(got)
+	other, err := New(f.db, f.config)
+	if err != nil {
+		t.Fatal(err)
 	}
-	f.wait, f.answer = maxWait, 100*time.Millisecond
-	if got := f.send(429, f.Handler(host), "GET", host+"made", "").Body.String(); !strings.Contains(got, "was busy") {
-		t.Error(got)
+	for _, limits := range [][2]time.Duration{{100 * time.Millisecond, maxAnswer}, {maxWait, 100 * time.Millisecond}} {
+		other.wait, other.answer = limits[0], limits[1]
+		if got := f.send(429, other.Handler(host), "GET", host+"made", "").Body.String(); !strings.Contains(got, "was busy") {
+			t.Error(got)
+		}
 	}
 	if got := <-first; got != "200 ok" {
 		t.Error(got)

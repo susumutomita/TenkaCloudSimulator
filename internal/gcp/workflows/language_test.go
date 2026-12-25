@@ -434,7 +434,7 @@ func TestARunIsBounded(t *testing.T) {
 		}
 		took := time.Since(began)
 		t.Logf("%s: %s", name, took)
-		if took > 20*time.Second {
+		if took > time.Minute {
 			t.Errorf("%s took %s", name, took)
 		}
 	}

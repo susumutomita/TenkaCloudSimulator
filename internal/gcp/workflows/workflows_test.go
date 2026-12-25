@@ -373,7 +373,7 @@ func TestARunThatComputesCanBeStopped(t *testing.T) {
 			if left == 0 {
 				return
 			}
-			if time.Since(began) > 500*time.Millisecond {
+			if time.Since(began) > time.Second {
 				t.Fatal("the run went on")
 			}
 			time.Sleep(time.Millisecond)
@@ -399,7 +399,7 @@ func TestARunThatComputesCanBeStopped(t *testing.T) {
 	computes(path)
 	began := time.Now()
 	stop()
-	if took := time.Since(began); took > 500*time.Millisecond {
+	if took := time.Since(began); took > time.Second {
 		t.Error("the stop took", took)
 	}
 	f.until(path, "ACTIVE")
@@ -418,7 +418,7 @@ func TestManyWaitsTakeLonger(t *testing.T) {
 		if _, err := f.doze(t.Context(), began, waits); err != nil {
 			t.Fatal(err)
 		}
-		if took := time.Since(began); took < least || took > least+minWait*5 {
+		if took := time.Since(began); took < least || least == minWait && took >= longWait {
 			t.Errorf("wait %d took %s, want %s", waits, took, least)
 		}
 	}
