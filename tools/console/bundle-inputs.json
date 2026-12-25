@@ -49301,12 +49301,12 @@
       "format": "esm"
     },
     "src/medialive-schedule.mjs": {
-      "bytes": 8003,
+      "bytes": 9497,
       "imports": [],
       "format": "esm"
     },
     "src/medialive-schedule.jsx": {
-      "bytes": 6819,
+      "bytes": 9426,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -49352,6 +49352,11 @@
           "path": "node_modules/@cloudscape-design/components/space-between/index.js",
           "kind": "import-statement",
           "original": "@cloudscape-design/components/space-between"
+        },
+        {
+          "path": "node_modules/@cloudscape-design/components/table/index.js",
+          "kind": "import-statement",
+          "original": "@cloudscape-design/components/table"
         },
         {
           "path": "src/selectable-table.jsx",
@@ -63894,10 +63899,10 @@
           "bytesInOutput": 5481
         },
         "src/medialive-schedule.jsx": {
-          "bytesInOutput": 5606
+          "bytesInOutput": 8179
         },
         "src/medialive-schedule.mjs": {
-          "bytesInOutput": 4535
+          "bytesInOutput": 5212
         },
         "src/agentcore-runtimes.jsx": {
           "bytesInOutput": 10006
@@ -64560,7 +64565,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5438463
+      "bytes": 5441713
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

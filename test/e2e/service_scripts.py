@@ -52,6 +52,7 @@ SPECIAL = {
     'kinesis_video_media_console': LOOPBACK + '; run_kinesis_video.py starts it in one',
     'mediapackage_hls': 'ffmpeg and ffprobe',
     'run_kinesis_video': 'Java and its video libraries; the kinesis_video input of a manual run starts it',
+    'medialive_channel': 'ffmpeg and ffprobe',
     's3_multipart_paging': LOOPBACK + '; run_s3_multipart_paging.py starts it in one',
     's3_default_storage_class': 'a newer botocore than the pinned one',
     'sakura_server_console_gui': LOOPBACK,

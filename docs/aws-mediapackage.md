@@ -84,7 +84,7 @@ The first audio and the first captions rendition get `DEFAULT=YES` and `AUTOSELE
 | --- | --- | --- |
 | Ingest streams per channel | 20 | MediaPackage quotas |
 | Segment | 16 MiB | simulator |
-| Playlist | 256 KiB, 2,000 segments, target duration of 60 seconds, 8 KiB of ad markers per segment | simulator |
+| Playlist | 256 KiB, 200 variants and renditions, 2,000 segments, target duration of 60 seconds, 8 KiB of ad markers per segment | simulator |
 | Segments held per channel | 5,000 and 256 MiB | simulator |
 | Segments held in all | 512 MiB | simulator |
 | Ingest requests in memory at one time | 128 MiB, of which a channel gets half of what the others leave, otherwise HTTP 503 | simulator |

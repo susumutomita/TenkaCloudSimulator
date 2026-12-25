@@ -104,6 +104,9 @@ type Config struct {
 	// MediaConvert lets transcoding jobs use local roles and objects. Without
 	// it a job is never started and stays SUBMITTED.
 	MediaConvert MediaConvertIO
+	// MediaLive lets running channels use local roles and objects. Without it
+	// a started channel stays STARTING.
+	MediaLive MediaLiveIO
 	// SocialEventPublish publishes one AWS End User Messaging Social event on a
 	// Standard SNS topic whose policy allows the service to publish, inside the
 	// caller's transaction, and returns the SNS message ID. A topic that cannot
@@ -1250,7 +1253,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 	}
 	if seen["medialive"] {
-		if _, err := db.Exec(medialiveScheduleSchema); err != nil {
+		if err := mediaLivePrepare(db); err != nil {
 			return nil, err
 		}
 	}

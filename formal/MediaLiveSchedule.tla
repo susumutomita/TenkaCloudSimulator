@@ -3,7 +3,8 @@
 \* channel input attachments and channel schedules: authorization before
 \* mutation, atomic refusals, one channel per input, class pairing, inputs of
 \* the request's Region only, follow chains, input switch targets, the action
-\* limit and the schedule removed with its channel. No channel ever runs. It
+\* limit and the schedule removed with its channel. A channel that runs is
+\* outside this model: every channel here is IDLE. It
 \* abstracts the HTTP wire, SQLite, settings and the console.
 EXTENDS FiniteSets, Naturals
 

@@ -251,7 +251,6 @@ func TestMediaLiveRecordsKeepOfficialShapes(t *testing.T) {
 		expect(t, h.rest("medialive", "DELETE", path, nil), status, "")
 		expect(t, h.rest("medialive", "GET", path, nil), 404, "NotFoundException")
 	}
-	expect(t, h.rest("medialive", "POST", "/prod/channels/"+channelID+"/start", nil), 501, "UnknownOperationException")
 	expect(t, h.rest("medialive", "POST", "/prod/inputs", map[string]any{"name": "i"}), 400, "BadRequestException")
 	expect(t, h.rest("medialive", "POST", "/prod/multiplexes", map[string]any{"name": "m"}), 501, "UnknownOperationException")
 }

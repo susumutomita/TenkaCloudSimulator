@@ -267,6 +267,7 @@ func TestMediaLiveScheduleLifecycle(t *testing.T) {
 		"duplicate":        {liveSchedule("open", fixedAt("2026-12-24T10:00:00.000Z"), pause())},
 		"duplicate batch":  {liveSchedule("x", fixedAt("2026-12-24T10:00:00.000Z"), pause()), liveSchedule("x", fixedAt("2026-12-24T10:00:00.000Z"), pause())},
 		"missing follow":   {liveSchedule("y", followOf("ghost"), pause())},
+		"branch":           {liveSchedule("y", followOf("open"), switchTo("first"))},
 		"missing switch":   {liveSchedule("y", fixedAt("2026-12-24T10:00:00.000Z"), switchTo("third"))},
 		"time format":      {liveSchedule("y", fixedAt("2026-12-24T10:00:00Z"), pause())},
 		"time value":       {liveSchedule("y", fixedAt("2026-13-24T10:00:00.000Z"), pause())},
@@ -317,8 +318,8 @@ func TestMediaLiveScheduleLifecycle(t *testing.T) {
 	if err := h.db.QueryRow("SELECT count(*) FROM aws_medialive_schedule").Scan(&n); err != nil || n != 0 {
 		t.Fatalf("schedule rows outlived the channel: %d %v", n, err)
 	}
-	expect(t, h.live("POST", "/prod/channels/"+channel+"/start", nil), 501, "UnknownOperationException")
-	expect(t, h.live("POST", "/prod/channels/"+channel+"/stop", nil), 501, "UnknownOperationException")
+	expect(t, h.live("POST", "/prod/channels/"+channel+"/start", nil), 404, "NotFoundException")
+	expect(t, h.live("POST", "/prod/channels/"+channel+"/stop", nil), 404, "NotFoundException")
 }
 
 func TestMediaLiveSchedulePagingAndLimit(t *testing.T) {
@@ -392,8 +393,16 @@ func TestMediaLiveAuthorizationPrecedesReads(t *testing.T) {
 		expect(t, h.live("POST", "/prod/channels", map[string]any{"name": "denied", "roleArn": role}), 403, "ForbiddenException")
 		expect(t, h.live("PUT", "/prod/channels/"+channel, map[string]any{"roleArn": role}), 403, "ForbiddenException")
 	}
+	// Who may not pass the role can change the channel, but only without the role.
+	h.policy.deny = nil
+	if got := h.live("PUT", "/prod/channels/"+channel, map[string]any{"roleArn": role}); member(t, got.body, "channel")["roleArn"] != role {
+		t.Fatal(got.raw)
+	}
 	h.policy.deny = map[string]bool{"iam:PassRole": true}
 	expect(t, h.live("PUT", "/prod/channels/"+channel, map[string]any{"name": "renamed"}), 200, "")
+	if got := h.live("GET", "/prod/channels/"+channel, nil); got.body["name"] != "renamed" || got.body["roleArn"] != nil {
+		t.Fatal(got.raw)
+	}
 	// Tags on create need medialive:CreateTags.
 	for _, deny := range []string{"medialive:CreateTags"} {
 		h.policy.deny = map[string]bool{deny: true}
@@ -629,4 +638,13 @@ func TestMediaLiveWritesAreAtomicUnderStorageFaults(t *testing.T) {
 	t.Run("describe schedule", func(t *testing.T) {
 		sweepFaultsMode(t, faultReported, liveFaultSetup("GET", func(_, channel string) string { return "/prod/channels/" + channel + "/schedule" }, none))
 	})
+}
+
+// The console edits a channel with UpdateChannel, and then sends the role that it shows.
+func TestMediaLiveDescriptors(t *testing.T) {
+	for _, res := range newHarness(t, mediaLive).engine.Describe()[0].Resources {
+		if update := res.Ops["update"]; res.Kind == "channel" && (update.Name != "UpdateChannel" || !update.Replaces) {
+			t.Fatalf("%+v", update)
+		}
+	}
 }

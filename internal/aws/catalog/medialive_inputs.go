@@ -8,8 +8,8 @@ import (
 )
 
 // AWS Elemental MediaLive pull inputs and their attachment to channels. An
-// input is a stored record: no source URL is ever contacted and no media is
-// ingested. Its State and AttachedChannels are written in the same transaction
+// input is a stored record: only a running channel reads its source, and only
+// from the local Amazon S3. Its State and AttachedChannels are written in the same transaction
 // as every channel create, update or delete that attaches or detaches it.
 
 const (
@@ -174,6 +174,9 @@ func mediaLiveAttachedIDs(channel row) []string {
 // attachments must hold, a STANDARD channel keeps only STANDARD inputs, and an
 // attachment an input switch action of the schedule names cannot be removed.
 func mediaLiveChannelUpdate(tx querier, previous, next row) error {
+	if !mlIdle(previous) {
+		return mlConflict("The channel %s is %v; stop it before you change it.", previous.ID, previous.Document["State"])
+	}
 	if err := mediaLiveCheckAttachments(tx, next); err != nil {
 		return err
 	}
@@ -211,18 +214,22 @@ func mediaLiveInputDeletable(_ *request, tx querier, input row) error {
 	return nil
 }
 
-// mediaLiveInputUpdate is the CheckUpdate of UpdateInput: an input attached
-// to a STANDARD channel cannot become SINGLE_PIPELINE.
+// mediaLiveInputUpdate is the CheckUpdate of UpdateInput: "you can edit the
+// input only if the channel is idle", and an input attached to a STANDARD
+// channel cannot become SINGLE_PIPELINE.
 func mediaLiveInputUpdate(tx querier, _, next row) error {
-	if next.Document["InputClass"] == "STANDARD" {
-		return nil
-	}
 	channels, err := list(tx, "medialive", next.Region, "channel", "")
 	if err != nil {
 		return err
 	}
 	for _, channel := range channels {
-		if channel.Document["ChannelClass"] == "STANDARD" && slices.Contains(mediaLiveAttachedIDs(channel), next.ID) {
+		if !slices.Contains(mediaLiveAttachedIDs(channel), next.ID) {
+			continue
+		}
+		if !mlIdle(channel) {
+			return mlConflict("The input %s is attached to the channel %s, which is %v; stop it before you change the input.", next.ID, channel.ID, channel.Document["State"])
+		}
+		if channel.Document["ChannelClass"] == "STANDARD" && next.Document["InputClass"] != "STANDARD" {
 			return mediaLiveBad("The input %s is attached to the STANDARD channel %s, which needs two sources.", next.ID, channel.ID)
 		}
 	}
@@ -283,8 +290,13 @@ func (q *request) mediaLivePassRole() error {
 // the served reference's common ones, so the reference matches the wire.
 func mediaLiveResponses(name string, responses map[string]any) {
 	switch name {
+	case "StartChannel", "StopChannel", "DeleteChannel", "UpdateInput":
+		responses["409"] = map[string]any{"description": "ConflictException: the operation does not fit the state of the channel."}
 	case "CreateChannel", "UpdateChannel", "BatchUpdateSchedule":
 		responses["422"] = map[string]any{"description": "UnprocessableEntityException with ValidationErrors: an input attachment or schedule action the simulator refuses."}
+		if name == "UpdateChannel" {
+			responses["409"] = map[string]any{"description": "ConflictException: the channel is running."}
+		}
 	case "DeleteInput":
 		responses["409"] = map[string]any{"description": "ConflictException: the input is attached to a channel."}
 	}
