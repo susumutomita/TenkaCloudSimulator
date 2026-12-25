@@ -51,9 +51,9 @@ involve. It is not a plan.
 
 | Status | With an issue | Without an issue | Total |
 | --- | ---: | ---: | ---: |
-| Implemented in part | 15 | 0 | 15 |
+| Implemented in part | 15 | 1 | 16 |
 | Configuration records only | 59 | 0 | 59 |
-| Not started | 7 | 81 | 88 |
+| Not started | 7 | 80 | 87 |
 | No separate API | 2 | 14 | 16 |
 | Part of another product | 1 | 33 | 34 |
 | Retired or closed to new use | 2 | 1 | 3 |
@@ -158,11 +158,12 @@ that are not served.
 
 ## Products without an issue
 
-The simulator serves none of these products.
+The simulator serves the products marked "Implemented in part" and none of the
+others.
 
 | Category | Product | Status | Scope or reason | Official API |
 | --- | --- | --- | --- | --- |
-| Data Analytics | Pub/Sub | Not started | Topics, subscriptions and acknowledgement could run locally | [pubsub v1](https://pubsub.googleapis.com/$discovery/rest?version=v1) |
+| Data Analytics | Pub/Sub | Implemented in part | Topics, pull subscriptions, redelivery, ordering, filters, dead letters, seek and snapshots. No push, export, schema or gRPC. [Operations and limits](gcp-pubsub.md) | [pubsub v1](https://pubsub.googleapis.com/$discovery/rest?version=v1) |
 | AI/ML | Anti Money Laundering AI (AML AI) | Not started | Needs a trained model that the simulator does not have | [financialservices v1](https://financialservices.googleapis.com/$discovery/rest?version=v1) (outside the pinned package) |
 | AI/ML | CX Agent Studio | Not started | Agent definitions | [ces v1](https://ces.googleapis.com/$discovery/rest?version=v1) |
 | AI/ML | Conversational Agents | Not started | Agents, intents and conversations | [dialogflow v3](https://dialogflow.googleapis.com/$discovery/rest?version=v3) |

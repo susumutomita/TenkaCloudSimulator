@@ -397,7 +397,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		_ = store.Close()
 		return nil, nil, err
 	}
-	gcpCatalog, appEngine, licenses, firebase, err := registerCloudStorage(store.Database(), registry, cloudConfig, batch, dataflow)
+	gcpCatalog, appEngine, licenses, firebase, messaging, err := registerCloudStorage(store.Database(), registry, cloudConfig, batch, dataflow)
 	if err != nil {
 		_ = lambdas.Close()
 		_ = store.Close()
@@ -503,6 +503,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		addGCPBigtableCapability(r, capabilities, cloudConfig)
 		addGCPDataflowCapability(r, capabilities, cloudConfig)
 		addGCPEarthEngineCapability(r, capabilities, cloudConfig)
+		addGCPMessagingCapabilities(r, capabilities, cloudConfig, messaging)
 		addLicenseManagerCapability(r, capabilities, cloudConfig, licenses)
 		addFirebaseStorageCapability(r, capabilities, cloudConfig, firebase)
 		_, trustedSupportActor := provider.ActorFromContext(r.Context())

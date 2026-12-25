@@ -6832,7 +6832,14 @@
         "internal/aws/catalog/container_programs.go",
         "internal/gcp/internal/rest/rest.go",
         "internal/gcp/internal/rest/values.go",
-        "internal/gcp/internal/rest/rest_test.go"
+        "internal/gcp/internal/rest/rest_test.go",
+        "internal/gcp/pubsub/filter.go",
+        "internal/gcp/pubsub/http.go",
+        "internal/gcp/pubsub/messages.go",
+        "internal/gcp/pubsub/resources.go",
+        "internal/gcp/pubsub/pubsub_test.go",
+        "internal/server/gcp_messaging.go",
+        "test/e2e/gcp_messaging_sdk.py"
       ],
       "mutants": [
         {

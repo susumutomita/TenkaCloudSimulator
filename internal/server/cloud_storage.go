@@ -50,7 +50,7 @@ func DefaultCloudStorageConfig() CloudStorageConfig {
 // gcpLocations are the Google Cloud locations the catalog accepts.
 var gcpLocations = []string{"global", "us-central1", "us-east1", "us-west1", "europe-west1", "asia-northeast1"}
 
-func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStorageConfig, batch *gcpbatch.Engine, dataflow *gcpdataflow.Engine) (*gcpcatalog.Engine, *gcpappengine.Engine, *licensemanager.Engine, *firebasestorage.Handler, error) {
+func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStorageConfig, batch *gcpbatch.Engine, dataflow *gcpdataflow.Engine) (*gcpcatalog.Engine, *gcpappengine.Engine, *licensemanager.Engine, *firebasestorage.Handler, *gcpMessaging, error) {
 	gcp, err := gcpstorage.NewProjectHandler(db, gcpstorage.FactoryConfig{
 		Environment: cfg.Environment,
 		Projects:    []gcpstorage.ProjectBinding{{Project: gcpstorage.Project{ID: cfg.GCPProject, Number: cfg.GCPProjectNumber}, OwnerSubject: cfg.GCPOwner}},
@@ -60,7 +60,7 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 		},
 	})
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	// The GCP catalog shares the provider route and the configured project
 	// owner; it claims only its registered API names.
@@ -70,7 +70,7 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			return actor.ExerciseIdentity, ok
 		}}, gcpcatalog.APIs())
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	// DNS uses the same host-configured project and trusted exercise actor.
 	dns, err := gcpdns.New(db, gcpdns.Config{Project: cfg.GCPProject, Owner: cfg.GCPOwner,
@@ -79,11 +79,11 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			return actor.ExerciseIdentity, ok
 		}})
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	tables, err := newGCPBigtable(db, cfg)
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	trace, err := gcptrace.New(db, gcptrace.Config{
 		Project: cfg.GCPProject, Owner: cfg.GCPOwner,
@@ -93,7 +93,7 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 		},
 	})
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	profiles, err := profiler.New(db, profiler.Config{
 		Project: cfg.GCPProject, Owner: cfg.GCPOwner,
@@ -103,23 +103,23 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 		},
 	})
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	cloudSQL, err := newGCPCloudSQL(db, cfg)
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	bigQuery, err := newGCPBigQuery(db, cfg)
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	earthEngine, err := newGCPEarthEngine(db, cfg)
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	mediaCDN, err := newGCPMediaCDN(db, cfg)
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	errorReports, err := errorreporting.New(db, errorreporting.Config{
 		Project: cfg.GCPProject, Owner: cfg.GCPOwner,
@@ -129,7 +129,7 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 		},
 	})
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	// App Engine shares the configured project and owner. Deployments copy
 	// Python sources from Cloud Storage objects of that project.
@@ -149,7 +149,7 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			return data, err
 		}})
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	licenses, err := licensemanager.New(db, licensemanager.Config{Project: cfg.GCPProject, Number: cfg.GCPProjectNumber, Owner: cfg.GCPOwner, Enable: cfg.EnableLicenseManager, Products: cfg.LicenseProducts, Subject: func(ctx context.Context) (string, bool) {
 		actor, ok := provider.ActorFromContext(ctx)
@@ -157,7 +157,7 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 	}})
 	if err != nil {
 		_ = appEngine.Close()
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	licenseHandler := &licensemanager.Handler{Engine: licenses}
 	// Firebase links hang on the bucket rows of the Cloud Storage provider above.
@@ -167,10 +167,19 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 	}})
 	if err != nil {
 		_ = appEngine.Close()
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
+	}
+	messaging, err := newGCPMessaging(db, cfg)
+	if err != nil {
+		_ = appEngine.Close()
+		return nil, nil, nil, nil, nil, err
 	}
 	storage := gcp
 	gcp = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if service := messaging.handler(r.URL.EscapedPath()); service != nil {
+			service.ServeHTTP(w, r)
+			return
+		}
 		switch {
 		// Match literal v1 route syntax only, preserving the escaped tail for
 		// the leaf to validate. Lookalike names/versions retain existing routing.
@@ -217,7 +226,7 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 	})
 	if err != nil {
 		_ = appEngine.Close()
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	queue, err := azurequeue.NewOwnedHandler(db, azurequeue.Config{Account: cfg.AzureAccount, Owner: cfg.AzureOwner, Environment: cfg.Environment}, func(ctx context.Context) (azurequeue.AuthenticatedActor, bool) {
 		actor, ok := provider.ActorFromContext(ctx)
@@ -225,7 +234,7 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 	})
 	if err != nil {
 		_ = appEngine.Close()
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 
 	for _, entry := range []struct {
@@ -234,10 +243,10 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 	}{{"gcp", gcp}, {"azure", azure}, {"azure-queue", queue}} {
 		if err = registry.Register(entry.name, entry.handler); err != nil {
 			_ = appEngine.Close()
-			return nil, nil, nil, nil, err
+			return nil, nil, nil, nil, nil, err
 		}
 	}
-	return catalog, appEngine, licenses, firebase, nil
+	return catalog, appEngine, licenses, firebase, messaging, nil
 }
 
 // addFirebaseStorageCapability shows the registered project to its owner. As
