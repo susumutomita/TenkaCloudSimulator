@@ -34,7 +34,7 @@ func roleFront(t *testing.T) (*egressCloud, *ServiceRoutes, testOwner, func(*htt
 	c := newEgressCloud(t)
 	routes := provisioningRoutes(t, c.fakeEmulator)
 	routes.external["codebuild"] = false
-	owner := testOwner{make(chan []string, 16)}
+	owner := testOwner{make(chan []string, 16), make(chan string, 16)}
 	routes.roles = &emulatorRoleGrants{keep: true}
 	routes.calls = newRoleCalls(routes.emulator, map[string]functionServer{"codebuild": owner})
 	front := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -70,6 +70,10 @@ func TestARoleUsesTenkasService(t *testing.T) {
 	}
 	if status, header, body := send(roleCall(rolesKey, rolesSecret, buildTarget+"ListBuilds", "/", `{}`)); status != http.StatusOK || len(<-owner.calls) != 5 || header.Get("Content-Type") != jsonOneOne {
 		t.Error(status, header, body)
+	}
+	c.locked(func() { c.allowed["codebuild:StartBuild "+project+"archive"] = true })
+	if status, _, body := send(roleCall(rolesKey, rolesSecret, buildTarget+"StartBuild", "/", `{"projectName":"archive"}`)); status != http.StatusOK || len(<-owner.calls) != 5 || <-owner.sessions != "reports-export" {
+		t.Error("the owner doesn't learn who starts a build:", status, body)
 	}
 	if c.called("ListRoles") != 2 {
 		t.Errorf("the role was looked up again: %d pages", c.called("ListRoles"))

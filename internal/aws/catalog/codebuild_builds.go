@@ -249,7 +249,7 @@ func cbScan(s scanner) (*cbBuild, error) {
 		return nil, errors.New("stored CodeBuild build snapshot is corrupt; preserved for explicit repair")
 	}
 	if strings.HasPrefix(plan, "{") {
-		if err := json.Unmarshal([]byte(plan), &b.run); err != nil || b.timeout < 1 || b.end > b.start+b.timeout*60000 {
+		if err := json.Unmarshal([]byte(plan), &b.run); err != nil || b.timeout < 1 || b.end > b.run.latest(b.start, b.timeout) {
 			return nil, errors.New("stored CodeBuild build plan is corrupt; preserved for explicit repair")
 		}
 		return &b, nil
@@ -361,6 +361,7 @@ type cbSettings struct {
 	container *cbContainerJob
 	plan      cbPlan
 	timeout   int64
+	queued    int64 // queuedTimeoutInMinutes
 	limit     int64 // concurrentBuildLimit, 0 when the project has none
 	snapshot  map[string]any
 }
@@ -382,6 +383,14 @@ func (settings *cbSettings) limits(project, input map[string]any) (member, reaso
 	}
 	if settings.timeout = int64(timeout); !ok || float64(settings.timeout) != timeout || settings.timeout < 5 || settings.timeout > MaxBuildMinutes {
 		return "timeoutInMinutes", "is stored outside 5 to 2160 minutes; update the project with a valid timeout"
+	}
+	// The model bounds this one to 5..480 minutes; 480 is the documented default.
+	settings.queued = cbMaxQueuedMinutes
+	if stored, set := project["queuedTimeoutInMinutes"]; set {
+		queued, ok := Number(stored)
+		if settings.queued = int64(queued); !ok || float64(settings.queued) != queued || settings.queued < 5 || settings.queued > cbMaxQueuedMinutes {
+			return "queuedTimeoutInMinutes", "is stored outside 5 to 480 minutes; update the project with a valid timeout"
+		}
 	}
 	if limit, set := project["concurrentBuildLimit"]; set {
 		n, _ := Number(limit)
@@ -649,13 +658,18 @@ func cbStartBuild(q *request) (map[string]any, error) {
 		build.end = cbNaturalEnd(now, build.plan, build.timeout)
 		logs, _ := build.snapshot["logs"].(map[string]any)
 		if container != nil {
-			if err := q.e.cfg.BuildContainers.reserve(build.id); err != nil {
+			waits, err := q.e.cfg.BuildContainers.reserve(q.ctx, build.id)
+			if err != nil {
 				return err
 			}
 			reserved = build.id
 			build.snapshot["logs"] = cbContainerLogs(logs, name, uuid)
 			build.end = now + build.timeout*60000
 			build.run = &cbRun{Phases: []cbRunPhase{{Kind: "SUBMITTED", Status: "SUCCEEDED", Start: now, End: now}, {Kind: "QUEUED", Status: "SUCCEEDED", Start: now, End: now}}}
+			if waits {
+				build.end = now + settings.queued*60000
+				build.run.Phases[1] = cbRunPhase{Kind: "QUEUED", Status: "IN_PROGRESS", Start: now}
+			}
 		} else if logs == nil {
 			if job == nil && settings.plan[0].SourceError == "" {
 				return cbInvalid("Default build logs require an isolated worker build.")

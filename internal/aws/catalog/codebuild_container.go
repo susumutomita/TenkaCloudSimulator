@@ -12,16 +12,23 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 )
 
 // Builds that run their commands in a container. The catalog admits a build,
 // keeps its phases and decides what runs next. A BuildHost, supplied by the
 // provider, owns the container and every AWS request of the build.
 
-// cbMaxContainers bounds the container builds that run at once. It is a
-// simulator limit, not an AWS quota.
-const cbMaxContainers = 8
+// Simulator limits, not AWS quotas: the container builds that work at once, the
+// containers with those of builds that wait for a build they started, and the
+// builds that can wait for their turn.
+const (
+	cbMaxWorking    = 8
+	cbMaxContainers = 4 * cbMaxWorking
+	cbMaxQueued     = 5 * cbMaxWorking
+)
+
+// cbMaxQueuedMinutes is the longest queuedTimeoutInMinutes, from the model.
+const cbMaxQueuedMinutes = 480
 
 const (
 	cbSourceDir = "/codebuild/output/src/src"
@@ -109,14 +116,39 @@ type BuildContainers struct {
 	host   func(BuildOrder) BuildHost
 	mu     sync.Mutex
 	closed bool
-	// active holds every build whose container may exist.
-	active map[string]cbSlot
+	// active holds every admitted build until its container is gone, and queue
+	// those of them that wait for their turn, in the order of admission.
+	active map[string]*cbSlot
+	queue  []*cbSlot
 	work   sync.WaitGroup
 }
 
 type cbSlot struct {
 	ctx    context.Context
 	cancel context.CancelCauseFunc
+	// parent is the build that started this one, if any, and children counts
+	// the running builds that this one started.
+	parent   *cbSlot
+	children int
+	running  bool
+	turn     chan struct{} // closed when the build begins to run
+}
+
+// CodeBuildSession begins the name of the role session of a build. The UUID of
+// the build follows.
+const CodeBuildSession = "AWSCodeBuild-"
+
+type roleSessionKey struct{}
+
+// WithRoleSession names the role session that a request was signed with.
+func WithRoleSession(ctx context.Context, session string) context.Context {
+	return context.WithValue(ctx, roleSessionKey{}, session)
+}
+
+// RoleSession is the name that WithRoleSession gave, or empty.
+func RoleSession(ctx context.Context) string {
+	session, _ := ctx.Value(roleSessionKey{}).(string)
+	return session
 }
 
 // BuildImageOption returns the name in options that covers a CodeBuild image.
@@ -136,7 +168,7 @@ func BuildImageOption(options iter.Seq[string], image string) (name string, ok b
 }
 
 func NewBuildContainers(images []string, host func(BuildOrder) BuildHost) *BuildContainers {
-	c := &BuildContainers{images: map[string]bool{}, host: host, active: map[string]cbSlot{}}
+	c := &BuildContainers{images: map[string]bool{}, host: host, active: map[string]*cbSlot{}}
 	for _, image := range images {
 		c.images[image] = true
 	}
@@ -144,43 +176,96 @@ func NewBuildContainers(images []string, host func(BuildOrder) BuildHost) *Build
 }
 
 // reserve admits a build before its row is visible, so that StopBuild always
-// finds it. The limit counts the containers of all Regions, and a stopped build
-// counts until its container is gone. launch or release must follow.
-func (c *BuildContainers) reserve(id string) error {
+// finds it, and reports whether the build has to wait for its turn. The limits
+// count the builds of all Regions, and a stopped build counts until its
+// container is gone. launch or release must follow.
+func (c *BuildContainers) reserve(ctx context.Context, id string) (queued bool, err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed {
-		return errBuildShutdown
+		return false, errBuildShutdown
 	}
-	if len(c.active) >= cbMaxContainers {
-		return &fault{kind: "limit", code: "AccountLimitExceededException", message: "The simulator runs at most " + strconv.Itoa(cbMaxContainers) + " container builds at once."}
+	slot := &cbSlot{turn: make(chan struct{})}
+	if uuid, ok := strings.CutPrefix(RoleSession(ctx), CodeBuildSession); ok && uuid != "" {
+		for name, parent := range c.active {
+			if strings.HasSuffix(name, ":"+uuid) {
+				slot.parent = parent
+			}
+		}
 	}
-	ctx, cancel := context.WithCancelCause(context.Background())
-	c.active[id] = cbSlot{ctx, cancel}
+	c.queue = append(c.queue, slot)
+	c.advance()
+	if len(c.queue) > cbMaxQueued {
+		c.queue = c.queue[:cbMaxQueued]
+		return false, &fault{kind: "limit", code: "AccountLimitExceededException", message: "The simulator runs at most " + strconv.Itoa(cbMaxWorking) + " container builds at once and lets " + strconv.Itoa(cbMaxQueued) + " more wait."}
+	}
+	slot.ctx, slot.cancel = context.WithCancelCause(context.Background())
+	c.active[id] = slot
 	c.work.Add(1)
-	return nil
+	return !slot.running, nil
+}
+
+// advance starts the builds of the queue whose turn it is. A build that started
+// others can wait for them, so it does not count as working while one of them
+// runs, and its first one takes its place at once. Otherwise builds that fill
+// the limit and wait for builds in the queue would never end.
+func (c *BuildContainers) advance() {
+	containers, working := 0, 0
+	for _, slot := range c.active {
+		if slot.running {
+			containers++
+			if slot.children == 0 {
+				working++
+			}
+		}
+	}
+	var waiting []*cbSlot
+	for _, slot := range c.queue {
+		more := 1
+		if parent := slot.parent; parent != nil && parent.running && parent.children == 0 {
+			more = 0
+		}
+		if containers == cbMaxContainers || working+more > cbMaxWorking {
+			waiting = append(waiting, slot)
+			continue
+		}
+		containers, working = containers+1, working+more
+		if slot.parent != nil {
+			slot.parent.children++
+		}
+		slot.running = true
+		close(slot.turn)
+	}
+	c.queue = waiting
 }
 
 func (c *BuildContainers) release(id string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if slot, reserved := c.active[id]; reserved {
-		slot.cancel(nil)
-		delete(c.active, id)
-		c.work.Done()
+	slot, reserved := c.active[id]
+	if !reserved {
+		return
 	}
+	slot.cancel(nil)
+	delete(c.active, id)
+	c.queue = slices.DeleteFunc(c.queue, func(waiting *cbSlot) bool { return waiting == slot })
+	if slot.running && slot.parent != nil {
+		slot.parent.children--
+	}
+	slot.running = false
+	c.advance()
+	c.work.Done()
 }
 
-// launch runs a reserved build. One that was stopped since then ends at once.
-func (c *BuildContainers) launch(id string, timeout time.Duration, run func(context.Context)) {
+// launch runs a reserved build, which waits for its turn itself. One that was
+// stopped since then ends at once.
+func (c *BuildContainers) launch(id string, run func(ctx context.Context, turn <-chan struct{})) {
 	c.mu.Lock()
-	ctx := c.active[id].ctx
+	slot := c.active[id]
 	c.mu.Unlock()
 	go func() {
 		defer c.release(id)
-		ctx, stop := context.WithTimeoutCause(ctx, timeout, errBuildTimeout)
-		defer stop()
-		run(ctx)
+		run(slot.ctx, slot.turn)
 	}()
 }
 
@@ -210,7 +295,8 @@ func (c *BuildContainers) Close() {
 }
 
 // cbRun is the stored course of a container build. Its status is empty while
-// the build runs, and the end of the row is then the build's timeout.
+// the build runs, and the end of the row is then the timeout of the build, or of
+// its wait in the queue.
 type cbRun struct {
 	Status    string         `json:"status,omitempty"`
 	Phases    []cbRunPhase   `json:"phases"`
@@ -225,6 +311,19 @@ type cbRunPhase struct {
 	End     int64  `json:"end,omitempty"`
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message,omitempty"`
+}
+
+// latest is the latest possible end of a build. Its timeout begins when it
+// leaves the queue.
+func (run *cbRun) latest(start, timeout int64) int64 {
+	for _, phase := range run.Phases {
+		if phase.Kind == "QUEUED" && phase.Status == "IN_PROGRESS" {
+			return start + cbMaxQueuedMinutes*60000
+		} else if phase.Kind == "QUEUED" {
+			start = max(start, phase.End)
+		}
+	}
+	return start + timeout*60000
 }
 
 // view reads the build at now. A build that reached its timeout is over even
@@ -432,6 +531,6 @@ func (q *request) cbLaunch(b *cbBuild, job *cbContainerJob) {
 		number: b.number, project: b.project, arn: q.cbBuildARN(b.id), projectARN: q.cbProjectARN(b.project),
 		host: containers.host(BuildOrder{Region: q.region, Role: dataText(b.snapshot["serviceRole"]), Project: b.project, ID: b.id, ARN: q.cbBuildARN(b.id),
 			Image: job.image, LogGroup: dataText(logs["groupName"]), LogStream: dataText(logs["streamName"]), Privileged: job.privileged}),
-		start: b.start, encryptionKey: dataText(b.snapshot["encryptionKey"]), logStream: dataText(logs["streamName"])}
-	containers.launch(b.id, time.Duration(b.timeout)*time.Minute, run.main)
+		start: b.start, timeout: b.timeout * 60000, encryptionKey: dataText(b.snapshot["encryptionKey"]), logStream: dataText(logs["streamName"])}
+	containers.launch(b.id, run.main)
 }

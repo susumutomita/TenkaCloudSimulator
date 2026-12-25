@@ -397,7 +397,7 @@ image. The simulator does not compare it with the environment type of the projec
 | Result | `BatchGetBuilds` reports `exportedEnvironmentVariables`, the phases with their contexts, and the `artifacts` location. |
 | Artifacts | `NO_ARTIFACTS` or `S3`, as single objects or one ZIP. One object has at most 16 MiB, and one build at most 256 MiB. |
 | Logs | Standard output and standard error go to CloudWatch Logs as the service role. The default group is `/aws/codebuild/<project>`, and the default stream is the part of the build ID after the colon. `logsConfig` can name others or disable the log. |
-| Time | `StartBuild` returns before the build runs. `StopBuild` and the timeout of the project remove the container. |
+| Time | `StartBuild` returns before the build runs. `StopBuild` and the timeout of the project remove the container. [Builds can wait for their turn](#more-builds-than-can-run-at-once). |
 
 These settings are accepted without an effect: `git-credential-helper`,
 `runtime-versions` and `computeType`. The log of the build says so for the first
@@ -410,8 +410,30 @@ member: other sources, secondary sources and artifacts, a VPC, file systems, a
 cache, `s3Logs`, automatic retries, `run-as`, `proxy`, `reports`, `batch`,
 `on-failure` with a retry, and unknown keys of a buildspec. For an S3 source the
 buildspec is known only after the download. An unsupported one then fails
-`DOWNLOAD_SOURCE`. At most 8 build containers exist at once. This is a
-limit of the simulator, and a stopped build counts until its container is gone.
+`DOWNLOAD_SOURCE`.
+
+### More builds than can run at once
+
+At most 8 builds work at once in all Regions. This is a limit of the simulator, and a
+stopped build counts until its container is gone. `StartBuild` accepts the next
+40 builds too. They stay in the phase `QUEUED` and start in the order of their
+requests. The `timeoutInMinutes` of a build begins when it leaves the queue. A build that
+waits longer than the `queuedTimeoutInMinutes` of its project ends as `TIMED_OUT`,
+and `StopBuild` ends a waiting build at once. With a full queue `StartBuild`
+answers `AccountLimitExceededException` and stores nothing.
+
+A build can start other builds with its service role and wait for them. Such a
+build does not count while one of them runs, so its first one takes its place
+and starts at once. Without this rule, 8 builds that wait for builds in the queue would never
+end. The simulator knows the build that sent a request by its role session,
+`AWSCodeBuild-` and the UUID of the build. At most 32 containers exist at once,
+also with such builds.
+
+In AWS, builds beyond the quota for their platform and compute type wait in a queue
+as well, and the queue holds [five times that quota](https://docs.aws.amazon.com/codebuild/latest/userguide/builds-working.html).
+The numbers 8 and 32 are choices of the simulator, not quotas of AWS.
+A `StartBuild` beyond the `concurrentBuildLimit` of its project returns an error,
+and waiting builds count toward that limit.
 
 ### Build container images
 

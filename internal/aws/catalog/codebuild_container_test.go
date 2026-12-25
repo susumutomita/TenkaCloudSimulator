@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -711,19 +712,30 @@ func TestContainerBuildStopsAtAnyTime(t *testing.T) {
 		t.Errorf("%s\n%s", got, strings.Join(h.lines, "\n"))
 	}
 
-	// Stopped builds count until their containers are gone, and refused ones
-	// leave nothing behind.
+	// Stopped builds count until their containers are gone, so others wait. A
+	// build beyond the queue is refused and leaves nothing behind.
 	gone := make(chan struct{})
 	leave := sync.OnceFunc(func() { close(gone) })
 	defer leave()
 	containers.host = func(order BuildOrder) BuildHost { return goneLater{h, gone} }
-	for range cbMaxContainers {
+	for range cbMaxWorking {
 		expect(t, c.call("StopBuild", map[string]any{"id": c.start("wait", nil)["id"]}), 200, "")
+	}
+	var waiting []any
+	for range cbMaxQueued {
+		build := c.start("wait", nil)
+		if got := statuses(build); got != cbWaiting {
+			t.Fatal(got)
+		}
+		waiting = append(waiting, build["id"])
 	}
 	before := c.dump()
 	expect(t, c.call("StartBuild", map[string]any{"projectName": "wait"}), 400, "AccountLimitExceededException")
 	if c.dump() != before {
 		t.Error("a refused build left a row")
+	}
+	for _, id := range waiting {
+		expect(t, c.call("StopBuild", map[string]any{"id": id}), 200, "")
 	}
 	leave()
 	containers.work.Wait()
@@ -731,7 +743,7 @@ func TestContainerBuildStopsAtAnyTime(t *testing.T) {
 	if _, err := c.db.Exec("CREATE TRIGGER refused BEFORE INSERT ON aws_codebuild_builds BEGIN SELECT RAISE(ABORT, 'no row'); END"); err != nil {
 		t.Fatal(err)
 	}
-	for range cbMaxContainers {
+	for range cbMaxWorking + cbMaxQueued + 1 {
 		if r := c.call("StartBuild", map[string]any{"projectName": "wait"}); r.status == 200 {
 			t.Fatal("a build started without a row")
 		}
@@ -748,6 +760,154 @@ func TestContainerBuildStopsAtAnyTime(t *testing.T) {
 	before = c.dump()
 	if r := c.call("StartBuild", map[string]any{"projectName": "wait"}); r.status != 500 || c.dump() != before {
 		t.Errorf("a build after Close: HTTP %d", r.status)
+	}
+}
+
+const cbWaiting = "IN_PROGRESS: SUBMITTED=SUCCEEDED QUEUED=IN_PROGRESS"
+
+// heldHost is a host whose container opens when the test lets it.
+type heldHost struct {
+	*shellHost
+	open <-chan struct{}
+}
+
+func (h heldHost) Open(ctx context.Context) (map[string]string, error) {
+	select {
+	case <-h.open:
+		return h.shellHost.Open(ctx)
+	case <-ctx.Done():
+		return nil, context.Cause(ctx)
+	}
+}
+
+func TestContainerBuildsWaitForTheirTurn(t *testing.T) {
+	c, _ := containerTest(t)
+	c.project("wait", "version: 0.2\nphases: {build: {commands: [echo begun]}}\n")
+	var mu sync.Mutex
+	gates := map[string]chan struct{}{}
+	gate := func(id string) chan struct{} {
+		mu.Lock()
+		defer mu.Unlock()
+		if gates[id] == nil {
+			gates[id] = make(chan struct{})
+		}
+		return gates[id]
+	}
+	var ahead atomic.Int64
+	now := c.now
+	c.engine.cfg.Now = func() time.Time { return now.Add(time.Duration(ahead.Load())) }
+	containers := c.engine.cfg.BuildContainers
+	containers.host = func(order BuildOrder) BuildHost {
+		return heldHost{&shellHost{root: t.TempDir(), stored: map[string][]byte{}}, gate(order.ID)}
+	}
+	start := func(parent string) string {
+		t.Helper()
+		ctx := context.Background()
+		if _, uuid, ok := strings.Cut(parent, ":"); ok {
+			ctx = WithRoleSession(ctx, CodeBuildSession+uuid)
+		}
+		r := c.sendCtx(ctx, "us-east-1", "StartBuild", map[string]any{"projectName": "wait"})
+		expect(t, r, 200, "")
+		return str(r.body["build"].(map[string]any)["id"])
+	}
+	becomes := func(id, want string) map[string]any {
+		t.Helper()
+		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(time.Millisecond) {
+			build := c.get(id)
+			if got := statuses(build); strings.HasPrefix(got, want) {
+				return build
+			} else if time.Now().After(deadline) {
+				t.Fatalf("%s, want %s", got, want)
+			}
+		}
+	}
+	const works, done = "IN_PROGRESS: SUBMITTED=SUCCEEDED QUEUED=SUCCEEDED PROVISIONING=IN_PROGRESS", "SUCCEEDED: "
+	var first []string
+	for range cbMaxWorking {
+		first = append(first, start(""))
+		becomes(first[len(first)-1], works)
+	}
+	stopped, second, third := start(""), start(""), start("")
+	if build := becomes(second, cbWaiting); build["currentPhase"] != "QUEUED" || build["buildComplete"] != false {
+		t.Errorf("a waiting build: %v", build)
+	}
+	expect(t, c.call("StopBuild", map[string]any{"id": stopped}), 200, "")
+	becomes(stopped, "STOPPED: SUBMITTED=SUCCEEDED QUEUED=STOPPED COMPLETED=")
+
+	// The builds that fill the limit start one build each and could wait for
+	// it. A second one of the same build has to wait, like those before it.
+	var children []string
+	for _, parent := range first {
+		children = append(children, start(parent))
+		becomes(children[len(children)-1], works)
+	}
+	again := start(first[0])
+	for _, id := range []string{second, third, again} {
+		becomes(id, cbWaiting)
+	}
+
+	// The end of a child gives its place back to the build that started it, so
+	// only the next child of that build can begin.
+	close(gate(children[0]))
+	becomes(children[0], done)
+	becomes(again, works)
+	becomes(second, cbWaiting)
+
+	// The timeout of a build begins with its turn.
+	ahead.Store(int64(2 * time.Hour))
+	close(gate(children[1]))
+	becomes(children[1], "TIMED_OUT: ")
+	close(gate(first[1]))
+	becomes(second, works)
+	becomes(third, cbWaiting)
+	close(gate(second))
+	if build := becomes(second, done); build["phases"].([]any)[1].(map[string]any)["durationInSeconds"] != json.Number("7200") {
+		t.Errorf("the build waited for %v", build["phases"].([]any)[1])
+	}
+	close(gate(third))
+	becomes(third, done)
+	containers.Close()
+	if len(containers.active) != 0 || len(containers.queue) != 0 {
+		t.Errorf("%d builds and %d waiting ones are left", len(containers.active), len(containers.queue))
+	}
+}
+
+// Builds that start each other without an end wait at last.
+func TestNestedContainerBuildsAreLimited(t *testing.T) {
+	c := NewBuildContainers(nil, nil)
+	ctx := context.Background()
+	for i := range cbMaxContainers + 1 {
+		id := "chain:" + strconv.Itoa(i)
+		if queued, err := c.reserve(ctx, id); err != nil || queued != (i == cbMaxContainers) {
+			t.Fatal(i, queued, err)
+		}
+		ctx = WithRoleSession(ctx, CodeBuildSession+strconv.Itoa(i))
+	}
+	c.release("chain:0")
+	if len(c.queue) != 0 {
+		t.Error("the last build still waits")
+	}
+	for i := range cbMaxContainers + 1 {
+		c.release("chain:" + strconv.Itoa(i))
+	}
+	c.Close()
+}
+
+func TestContainerBuildGivesUpItsPlaceInTheQueue(t *testing.T) {
+	c, h := containerTest(t)
+	run := cbContainerRun{q: &request{e: c.engine}, host: h, end: 1, timeout: 60000,
+		state: cbRun{Phases: []cbRunPhase{{Kind: "QUEUED", Status: "IN_PROGRESS"}}}}
+	ctx, stop := run.wait(context.Background(), make(chan struct{}))
+	defer stop()
+	if got := cbInterrupted(ctx); got != "TIMED_OUT" || run.end != 1 {
+		t.Errorf("%q at %d", got, run.end)
+	}
+	for minutes, code := range map[int]int{4: 400, 5: 200, 480: 200, 481: 400} {
+		name := "queue" + strconv.Itoa(minutes)
+		r := c.call("CreateProject", cbProject(name, cbSpec("build", "true"), func(p map[string]any) { p["queuedTimeoutInMinutes"] = minutes }))
+		if r.status != code {
+			t.Errorf("a queued timeout of %d minutes: HTTP %d", minutes, r.status)
+		}
 	}
 }
 
