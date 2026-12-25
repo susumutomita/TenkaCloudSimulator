@@ -2,7 +2,6 @@ package aws
 
 import (
 	"errors"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -43,7 +42,6 @@ func RefuseSignedS3(w http.ResponseWriter, r *http.Request, err error) bool {
 	case errors.Is(err, errS3Unserved), errors.Is(err, errS3Unrouted), errors.Is(err, errRoleDelegated):
 		fail(w, r, "NotImplemented", err.Error())
 	case errors.Is(err, errSessionState):
-		slog.Error("S3 authentication failed", "error", err)
 		fail(w, r, "InternalError", "Identity state could not be read.")
 	case errors.Is(err, errLocalKey):
 		fail(w, r, "InvalidAccessKeyId", "The local access key and session token are not valid, or their session has ended.")

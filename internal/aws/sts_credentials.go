@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -281,12 +282,14 @@ func (a *STSAuthority) AuthenticateRouted(r *http.Request, routes *ServiceRoutes
 }
 
 // roleSessionError keeps a role that was deleted or replaced, which ends its
-// sessions, apart from stored state that could not be read.
+// sessions, apart from stored state that could not be read. That cause goes to
+// the log here and into no answer.
 func roleSessionError(err error) error {
 	if refused := (ssmFailure{}); errors.As(err, &refused) || errors.Is(err, errRoleReplaced) {
 		return fmt.Errorf("%w: local role session is no longer valid", errLocalKey)
 	}
-	return fmt.Errorf("%w: %w", errSessionState, err)
+	slog.Error("the role of a local session could not be read", "error", err)
+	return errSessionState
 }
 
 // ConsoleBinding retains only an internal session reference, never an operator
