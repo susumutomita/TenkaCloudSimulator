@@ -15,11 +15,12 @@ const (
 	snsNotificationService = "codestar-notifications.amazonaws.com"
 	snsSocialService       = "social-messaging.amazonaws.com"
 	snsSMSService          = "sms-voice.amazonaws.com"
+	snsIncidentService     = "ssm-incidents.amazonaws.com"
 )
 
 // snsPublisherServices are the services that publish on local topics and whose
 // access a topic policy can therefore grant.
-var snsPublisherServices = []string{snsNotificationService, snsSocialService, snsSMSService}
+var snsPublisherServices = []string{snsNotificationService, snsSocialService, snsSMSService, snsIncidentService}
 
 func snsPolicyFields(object map[string]any, fields ...string) bool {
 	for name := range object {

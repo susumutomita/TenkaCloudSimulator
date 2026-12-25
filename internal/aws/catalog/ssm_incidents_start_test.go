@@ -1,0 +1,152 @@
+package catalog
+
+import (
+	"context"
+	"database/sql"
+	"strings"
+	"testing"
+	"time"
+)
+
+const incAlarm = "arn:aws:cloudwatch:us-east-1:000000000000:alarm:errors"
+
+func incOpen(h *harness) []map[string]any {
+	h.t.Helper()
+	got := incPost(h, "listIncidentRecords", map[string]any{})
+	expect(h.t, got, 200, "")
+	out := []map[string]any{}
+	for _, item := range got.body["incidentRecordSummaries"].([]any) {
+		out = append(out, item.(map[string]any))
+	}
+	return out
+}
+
+func TestIncidentStartEngagesTheContactsOfThePlanOrStartsNothing(t *testing.T) {
+	h := incHarness(t)
+	incSet(t, h, "us-east-1")
+	contact, _ := h.person("oncall")
+	made := incPost(h, "createResponsePlan", map[string]any{"name": "page", "incidentTemplate": map[string]any{"title": "Outage", "impact": 1}, "engagements": []any{contact},
+		"actions": []any{map[string]any{"ssmAutomation": map[string]any{"roleArn": "arn:aws:iam::000000000000:role/r", "documentName": "AWS-RestartEC2Instance"}}}})
+	expect(t, made, 201, "")
+	plan := str(made.body["arn"])
+	// Incident Manager engages with the permissions of the caller.
+	h.policy.deny["ssm-contacts:StartEngagement "+contact] = true
+	expect(t, incPost(h, "startIncident", map[string]any{"responsePlanArn": plan}), 403, "AccessDeniedException")
+	delete(h.policy.deny, "ssm-contacts:StartEngagement "+contact)
+	incident := incStart(t, h, plan, nil)
+	held := h.contactOK("ListEngagements", map[string]any{"IncidentId": incident})["Engagements"].([]any)
+	if len(held) != 1 || held[0].(map[string]any)["ContactArn"] != contact || held[0].(map[string]any)["Sender"] != "simulator-admin" || len(h.messages()) != 1 {
+		t.Fatalf("engagements %v, messages %v", held, h.messages())
+	}
+	events := incPost(h, "listTimelineEvents", map[string]any{"incidentRecordArn": incident, "sortOrder": "ASCENDING"}).body["eventSummaries"].([]any)
+	if len(events) != 2 || events[1].(map[string]any)["eventType"] != incidentsNotStarted {
+		t.Fatalf("the timeline must tell that the runbook did not run: %v", events)
+	}
+	expect(t, incPost(h, "deleteTimelineEvent", map[string]any{"incidentRecordArn": incident, "eventId": events[0].(map[string]any)["eventId"]}), 400, "ValidationException")
+	h.contactOK("DeleteContact", map[string]any{"ContactId": contact})
+	expect(t, incPost(h, "startIncident", map[string]any{"responsePlanArn": plan}), 404, "ResourceNotFoundException")
+	if len(incOpen(h)) != 1 {
+		t.Fatal("an incident without its contact was stored")
+	}
+}
+
+func TestIncidentUpdatesArePublishedAndRefusalsAreKept(t *testing.T) {
+	h := incHarness(t)
+	incSet(t, h, "us-east-1")
+	const open, closed = "arn:aws:sns:us-east-1:000000000000:open", "arn:aws:sns:us-east-1:000000000000:closed"
+	var published []string
+	h.engine.cfg.IncidentPublish = func(_ context.Context, _ *sql.Tx, topic, message string) (string, error) {
+		if topic == closed {
+			return "", &EventDeliveryFailure{Reason: "the topic policy refuses"}
+		}
+		published = append(published, message)
+		return "id", nil
+	}
+	incident := incStart(t, h, incPlan(t, h, "told", map[string]any{"notificationTargets": []any{map[string]any{"snsTopicArn": open}, map[string]any{"snsTopicArn": closed}}}), nil)
+	expect(t, incPost(h, "updateIncidentRecord", map[string]any{"arn": incident, "status": "RESOLVED"}), 204, "")
+	got, err := h.engine.IncidentAttempts("us-east-1")
+	if err != nil || len(published) != 2 || !strings.Contains(published[1], `"status":"RESOLVED"`) || len(got.Notifications) != 4 ||
+		got.Notifications[0]["topicArn"] != closed || got.Notifications[0]["failure"] != "the topic policy refuses" || got.Notifications[1]["failure"] != "" {
+		t.Fatalf("%v: published %v, kept %v", err, published, got.Notifications)
+	}
+	expect(t, incPost(h, "deleteIncidentRecord", map[string]any{"arn": incident}), 204, "")
+	if got, _ := h.engine.IncidentAttempts("us-east-1"); len(got.Notifications) != 0 {
+		t.Fatalf("the attempts of a deleted incident remain: %v", got.Notifications)
+	}
+}
+
+func TestIncidentAlarmsStartOneIncidentAndKeepWhatWasRefused(t *testing.T) {
+	h := incHarness(t)
+	plan := incPlan(t, h, "alarmed", nil)
+	alarm := func() {
+		t.Helper()
+		tx, err := h.db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		if err := h.engine.StartAlarmIncident(t.Context(), tx, incAlarm, plan); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	alarm() // Refused: there is no replication set.
+	incSet(t, h, "us-east-1")
+	alarm()
+	h.now = h.now.Add(time.Minute)
+	alarm() // Absorbed by the open incident of the same alarm.
+	opened := incOpen(h)
+	if len(opened) != 1 {
+		t.Fatalf("incidents %v", opened)
+	}
+	source := opened[0]["incidentRecordSource"].(map[string]any)
+	if source["source"] != "aws.cloudwatch" || source["resourceArn"] != incAlarm || source["invokedBy"] != "cloudwatch.amazonaws.com" {
+		t.Fatalf("source %v", source)
+	}
+	kept, err := h.engine.IncidentAttempts("us-east-1")
+	if err != nil || len(kept.AlarmActions) != 3 || !strings.Contains(str(kept.AlarmActions[2]["failure"]), "replication set") || kept.AlarmActions[0]["incidentRecordArn"] != opened[0]["arn"] {
+		t.Fatalf("%v: %v", err, kept.AlarmActions)
+	}
+	expect(t, incPost(h, "updateIncidentRecord", map[string]any{"arn": opened[0]["arn"], "status": "RESOLVED"}), 204, "")
+	alarm()
+	if got := incOpen(h); len(got) != 2 {
+		t.Fatalf("a resolved incident absorbed the alarm: %v", got)
+	}
+}
+
+func TestEventRulesStartIncidentsOfAResponsePlan(t *testing.T) {
+	h := newHarness(t, eventBridge, incidentManager, incidentContacts)
+	h.engine.cfg.AuthorizeSnapshot = func(context.Context, string) (func(string, string) string, error) {
+		return func(action, _ string) string {
+			if h.policy.deny[action] {
+				return "explicit-deny"
+			}
+			return "allowed"
+		}, nil
+	}
+	incSet(t, h, "us-east-1")
+	plan := incPlan(t, h, "evented", nil)
+	h.bus("ops")
+	h.rule("ops", "broken", `{"source":["shop"]}`)
+	expect(t, h.target("ops", "broken", map[string]any{"Id": "1", "Arn": plan, "Input": "{}"}), 400, "ValidationException")
+	expect(t, h.target("ops", "broken", map[string]any{"Id": "1", "Arn": plan}), 200, "")
+	event := entry("ops", "shop", "Failed", `{}`)
+	event["Resources"] = []any{"arn:aws:ec2:us-east-1:000000000000:instance/i-1"}
+	h.policy.deny["ssm-incidents:StartIncident"] = true
+	expect(t, h.put(event), 200, "")
+	if got := incOpen(h); len(got) != 0 {
+		t.Fatalf("a caller without StartIncident started %v", got)
+	}
+	delete(h.policy.deny, "ssm-incidents:StartIncident")
+	expect(t, h.put(event, event), 200, "")
+	opened := incOpen(h)
+	if len(opened) != 1 || opened[0]["incidentRecordSource"].(map[string]any)["source"] != "aws.events" {
+		t.Fatalf("incidents %v", opened)
+	}
+	items := incPost(h, "listRelatedItems", map[string]any{"incidentRecordArn": opened[0]["arn"]}).body["relatedItems"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["identifier"].(map[string]any)["type"] != "INVOLVED_RESOURCE" {
+		t.Fatalf("related items %v", items)
+	}
+}

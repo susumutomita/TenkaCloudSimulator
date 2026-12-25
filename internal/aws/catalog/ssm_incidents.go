@@ -14,15 +14,16 @@ import (
 // Incident Manager keeps the replication set, incident records, timeline
 // events and related items as rows of the shared catalog table beside the
 // response plans, so the service's tag operations address them by ARN and a
-// restart keeps them. Timeline events and related items are children of their
-// incident row. Nothing here pages, engages, chats or runs anything: engagements
-// and runbook actions stay stored references of the response plan.
+// restart keeps them. Timeline events, related items and the record of what was
+// published on SNS topics are children of their incident row.
+// ssm_incidents_start.go starts incidents, and ssm_contacts.go engages contacts.
 const (
 	incidentsService       = "ssm-incidents"
 	incidentsSetKind       = "replicationSet"
 	incidentsRecordKind    = "incidentRecord"
 	incidentsEventKind     = "timelineEvent"
 	incidentsRelatedKind   = "relatedItem"
+	incidentsNoticeKind    = "notification"
 	incidentsPlanKind      = "responsePlan"
 	incidentsDefaultSource = "aws.ssm-incidents.custom"
 	// Documented quotas (https://docs.aws.amazon.com/general/latest/gr/incident-manager.html).
@@ -35,7 +36,7 @@ const (
 	incidentsPlanARN     = "simulatorResponsePlan"
 )
 
-var incidentsChildKinds = []string{incidentsEventKind, incidentsRelatedKind}
+var incidentsChildKinds = []string{incidentsEventKind, incidentsRelatedKind, incidentsNoticeKind}
 
 func (q *request) incidentsARN(path string) string {
 	return "arn:aws:ssm-incidents::" + q.e.cfg.Account + ":" + path
@@ -71,8 +72,8 @@ func (q *request) incidentsInsert(tx *sql.Tx, r row) error {
 
 // incidentsReplay finds a prior create that used the same client token. The
 // same request returns the stored result; a different one conflicts.
-func (q *request) incidentsReplay(rows []row) (*row, error) {
-	token, _ := q.input["clientToken"].(string)
+func (q *request) incidentsReplay(rows []row, member string) (*row, error) {
+	token, _ := q.input[member].(string)
 	if token == "" {
 		return nil, nil
 	}
@@ -80,7 +81,7 @@ func (q *request) incidentsReplay(rows []row) (*row, error) {
 		if r.Document[incidentsToken] != token {
 			continue
 		}
-		if r.Document[incidentsFingerprint] != fingerprint(q.input, "clientToken") {
+		if r.Document[incidentsFingerprint] != fingerprint(q.input, member) {
 			return nil, &fault{kind: "mismatch", message: "The client token was already used with different request details."}
 		}
 		return &rows[i], nil
@@ -88,9 +89,9 @@ func (q *request) incidentsReplay(rows []row) (*row, error) {
 	return nil, nil
 }
 
-func (q *request) incidentsSeal(doc map[string]any) {
-	if token, _ := q.input["clientToken"].(string); token != "" {
-		doc[incidentsToken], doc[incidentsFingerprint] = token, fingerprint(q.input, "clientToken")
+func (q *request) incidentsSeal(doc map[string]any, member string) {
+	if token, _ := q.input[member].(string); token != "" {
+		doc[incidentsToken], doc[incidentsFingerprint] = token, fingerprint(q.input, member)
 	}
 }
 
@@ -129,7 +130,7 @@ func incidentsCreateSet(q *request) (map[string]any, error) {
 		}
 		if existing != nil {
 			// A token used with other details is refused in the transaction.
-			if replay, _ := q.incidentsReplay([]row{*existing}); replay != nil {
+			if replay, _ := q.incidentsReplay([]row{*existing}, "clientToken"); replay != nil {
 				tagged = replay.ARN
 			}
 		}
@@ -158,7 +159,7 @@ func incidentsCreateSet(q *request) (map[string]any, error) {
 			return err
 		}
 		if existing != nil {
-			replay, err := q.incidentsReplay([]row{*existing})
+			replay, err := q.incidentsReplay([]row{*existing}, "clientToken")
 			if err != nil {
 				return err
 			}
@@ -187,7 +188,7 @@ func incidentsCreateSet(q *request) (map[string]any, error) {
 		}
 		doc := map[string]any{"arn": arn, "status": "ACTIVE", "deletionProtected": false, "createdBy": q.principal, "createdTime": now,
 			"lastModifiedBy": q.principal, "lastModifiedTime": now, "regionMap": regionMap}
-		q.incidentsSeal(doc)
+		q.incidentsSeal(doc, "clientToken")
 		return q.incidentsInsert(tx, row{Kind: incidentsSetKind, ID: id, Name: id, ARN: arn, Tags: tags, Document: doc})
 	})
 	if err != nil {
@@ -294,7 +295,7 @@ func incidentsSetProtection(q *request) (map[string]any, error) {
 }
 
 // incidentsDeleteSet removes the replication set and, as the documentation
-// states, all Incident Manager data: every row of the service.
+// states, all Incident Manager data: every row of the service and its contacts.
 func incidentsDeleteSet(q *request) (map[string]any, error) {
 	arn, _ := q.input["arn"].(string)
 	if err := q.authorize(arn); err != nil {
@@ -308,7 +309,7 @@ func incidentsDeleteSet(q *request) (map[string]any, error) {
 		if protected, _ := r.Document["deletionProtected"].(bool); protected {
 			return &fault{kind: "conflict", message: "Deletion protection is enabled; turn it off with UpdateDeletionProtection first."}
 		}
-		_, err = tx.ExecContext(q.ctx, "DELETE FROM aws_catalog_resources WHERE service=? AND region=?", incidentsService, q.region)
+		_, err = tx.ExecContext(q.ctx, "DELETE FROM aws_catalog_resources WHERE service IN (?,?)", incidentsService, contactsModel)
 		return err
 	})
 	return map[string]any{}, err
@@ -364,92 +365,6 @@ func (q *request) incidentsAddRelated(tx *sql.Tx, incident row, items []map[stri
 	return nil
 }
 
-func incidentsStart(q *request) (map[string]any, error) {
-	planARN, _ := q.input["responsePlanArn"].(string)
-	if err := q.authorize(planARN); err != nil {
-		return nil, err
-	}
-	var items []map[string]any
-	given, _ := q.input["relatedItems"].([]any)
-	for _, item := range given {
-		items = append(items, item.(map[string]any))
-	}
-	var arn string
-	err := q.commit(func(tx *sql.Tx) error {
-		plan, err := q.incidentsRow(tx, incidentsPlanKind, planARN)
-		if err != nil {
-			return err
-		}
-		set, err := q.incidentsSet(tx)
-		if err != nil {
-			return err
-		}
-		if set == nil {
-			return &fault{kind: "notfound", message: "Incident Manager needs a replication set; create one with CreateReplicationSet first."}
-		}
-		all, err := listKind(tx, incidentsService, incidentsRecordKind)
-		if err != nil {
-			return err
-		}
-		replay, err := q.incidentsReplay(all)
-		if err != nil {
-			return err
-		}
-		if replay != nil {
-			arn = replay.ARN
-			return nil
-		}
-		template, _ := plan.Document["incidentTemplate"].(map[string]any)
-		id := newID("uuid", "")
-		dedupe := id
-		if text, _ := template["dedupeString"].(string); text != "" {
-			dedupe = text
-			// An open incident with the same string absorbs the newer one.
-			for _, r := range all {
-				if r.Document["status"] == "OPEN" && r.Document["dedupeString"] == text {
-					arn = r.ARN
-					return nil
-				}
-			}
-		}
-		arn = q.incidentsARN("incident-record/" + plan.Name + "/" + id)
-		tags := map[string]string{}
-		given, _ := template["incidentTags"].(map[string]any)
-		for key, value := range given {
-			tags[key], _ = value.(string)
-		}
-		now := q.now().Format(time.RFC3339Nano)
-		doc := map[string]any{"arn": arn, "title": template["title"], "impact": template["impact"], "status": "OPEN",
-			"creationTime": now, "lastModifiedTime": now, "lastModifiedBy": q.principal, "dedupeString": dedupe,
-			"incidentRecordSource": map[string]any{"createdBy": q.principal, "source": incidentsDefaultSource},
-			incidentsPlanARN:       plan.ARN}
-		if title, ok := q.input["title"]; ok {
-			doc["title"] = title
-		}
-		if impact, ok := q.input["impact"]; ok {
-			doc["impact"] = impact
-		}
-		for _, key := range []string{"summary", "notificationTargets"} {
-			if value, ok := template[key]; ok {
-				doc[key] = value
-			}
-		}
-		if channel, ok := plan.Document["chatChannel"].(map[string]any); ok && channel["chatbotSns"] != nil {
-			doc["chatChannel"] = channel
-		}
-		q.incidentsSeal(doc)
-		incident := row{Kind: incidentsRecordKind, ID: id, Name: id, ARN: arn, Tags: tags, Document: doc}
-		if err := q.incidentsInsert(tx, incident); err != nil {
-			return err
-		}
-		return q.incidentsAddRelated(tx, incident, items)
-	})
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"incidentRecordArn": arn}, nil
-}
-
 func incidentsGetRecord(q *request) (map[string]any, error) {
 	arn, _ := q.input["arn"].(string)
 	if err := q.authorize(arn); err != nil {
@@ -473,9 +388,15 @@ func incidentsUpdateRecord(q *request) (map[string]any, error) {
 			return err
 		}
 		now := q.now().Format(time.RFC3339Nano)
-		for _, key := range []string{"title", "summary", "impact", "notificationTargets"} {
+		changes := map[string]any{}
+		for _, key := range []string{"title", "summary", "impact", "chatChannel", "notificationTargets", "status"} {
 			if value, ok := q.input[key]; ok {
-				r.Document[key] = stored(value)
+				changes[key] = stored(value)
+			}
+		}
+		for _, key := range []string{"title", "summary", "impact", "notificationTargets"} {
+			if value, ok := changes[key]; ok {
+				r.Document[key] = value
 			}
 		}
 		if channel, ok := q.input["chatChannel"].(map[string]any); ok {
@@ -493,7 +414,13 @@ func incidentsUpdateRecord(q *request) (map[string]any, error) {
 			return invalid("A resolved incident cannot be reopened in the simulator; start a new incident.")
 		}
 		r.Document["lastModifiedBy"], r.Document["lastModifiedTime"] = q.principal, now
-		return updateRow(tx, r)
+		if err := updateRow(tx, r); err != nil || len(changes) == 0 {
+			return err
+		}
+		if err := q.incidentsRecordEvent(tx, r, incidentsUpdated, changes); err != nil {
+			return err
+		}
+		return q.incidentsNotify(tx, r, "Incident updated")
 	})
 	return map[string]any{}, err
 }
@@ -523,12 +450,13 @@ func incidentsDeleteRecord(q *request) (map[string]any, error) {
 
 // ---- lists ----
 
-// incidentsPaged slices an ordered result by maxResults and nextToken. The
-// token is bound to the operation, Region and request, and holds an offset.
+// incidentsPaged slices an ordered result by the page members of the operation.
+// The token is bound to the operation, Region and request, and holds an offset.
 func (q *request) incidentsPaged(items []any, member string) (map[string]any, error) {
-	scope := fingerprint(q.input, "nextToken", "maxResults")
+	inputToken, outputToken, limitKey := q.pagination()
+	scope := fingerprint(q.input, inputToken, limitKey)
 	start := 0
-	if text, ok := q.input["nextToken"].(string); ok && text != "" {
+	if text, ok := q.input[inputToken].(string); ok && text != "" {
 		after, ok := pageAfter(text, q.op.Name, q.region, scope)
 		if !ok || after > int64(len(items)) || after > math.MaxInt32 {
 			return nil, &fault{kind: "token", message: "Invalid pagination token for this request."}
@@ -536,13 +464,13 @@ func (q *request) incidentsPaged(items []any, member string) (map[string]any, er
 		start = int(after)
 	}
 	limit := 100
-	if n, ok := q.input["maxResults"].(int64); ok {
+	if n, ok := q.input[limitKey].(int64); ok && n > 0 {
 		limit = int(n)
 	}
 	end := min(start+limit, len(items))
 	out := map[string]any{member: items[start:end]}
 	if end < len(items) {
-		out["nextToken"] = pageToken(q.op.Name, q.region, scope, int64(end))
+		out[outputToken] = pageToken(q.op.Name, q.region, scope, int64(end))
 	}
 	return out, nil
 }
@@ -612,6 +540,11 @@ func incidentsListRecords(q *request) (map[string]any, error) {
 	if err := q.authorize("*"); err != nil {
 		return nil, err
 	}
+	if q.e.cfg.EvaluateAlarms != nil {
+		if err := q.e.cfg.EvaluateAlarms(q.ctx); err != nil {
+			return nil, err
+		}
+	}
 	rows, err := list(q.e.store.db, incidentsService, q.region, incidentsRecordKind, "")
 	if err != nil {
 		return nil, err
@@ -661,7 +594,7 @@ func (q *request) incidentsReferences(tx querier, incident row, value any) ([]an
 
 func incidentsEventType(value any) error {
 	if value != "Custom Event" && value != "Note" {
-		return invalid("Only Custom Event and Note timeline events can be written; Incident Manager records no other types in the simulator.")
+		return invalid("Only Custom Event and Note timeline events can be written; Incident Manager records the other types itself.")
 	}
 	return nil
 }
@@ -684,7 +617,7 @@ func incidentsCreateEvent(q *request) (map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		replay, err := q.incidentsReplay(events)
+		replay, err := q.incidentsReplay(events, "clientToken")
 		if err != nil {
 			return err
 		}
@@ -702,7 +635,7 @@ func incidentsCreateEvent(q *request) (map[string]any, error) {
 		id = newID("uuid", "")
 		doc := map[string]any{"eventId": id, "incidentRecordArn": arn, "eventData": q.input["eventData"], "eventType": q.input["eventType"],
 			"eventTime": stored(q.input["eventTime"]), "eventUpdatedTime": q.now().Format(time.RFC3339Nano), "eventReferences": refs}
-		q.incidentsSeal(doc)
+		q.incidentsSeal(doc, "clientToken")
 		return q.incidentsInsert(tx, row{Kind: incidentsEventKind, Parent: incident.ID, ID: id, Name: id, ARN: arn + "/timeline-event/" + id, Tags: map[string]string{}, Document: doc})
 	})
 	if err != nil {
@@ -747,6 +680,9 @@ func incidentsUpdateEvent(q *request) (map[string]any, error) {
 		incident, event, err := q.incidentsEventRow(tx)
 		if err != nil {
 			return err
+		}
+		if err := incidentsEventType(event.Document["eventType"]); err != nil {
+			return err // The user guide: only custom events can be edited.
 		}
 		for _, key := range []string{"eventData", "eventType", "eventTime"} {
 			if value, ok := q.input[key]; ok {
@@ -825,15 +761,19 @@ events:
 		}
 		matches = append(matches, r)
 	}
-	// Events are ordered by event time, ties by creation order.
+	// The AWS CLI reference shows the newest event first when the request names
+	// no order. Events of one time keep the order in which they were written.
+	if q.input["sortOrder"] != "ASCENDING" {
+		slices.Reverse(matches)
+	}
 	sort.SliceStable(matches, func(i, j int) bool {
 		a, b := fmt.Sprint(matches[i].Document["eventTime"]), fmt.Sprint(matches[j].Document["eventTime"])
 		ta, _ := time.Parse(time.RFC3339Nano, a)
 		tb, _ := time.Parse(time.RFC3339Nano, b)
-		if q.input["sortOrder"] == "DESCENDING" {
-			return ta.After(tb)
+		if q.input["sortOrder"] == "ASCENDING" {
+			return ta.Before(tb)
 		}
-		return ta.Before(tb)
+		return ta.After(tb)
 	})
 	items := make([]any, len(matches))
 	for i, r := range matches {
@@ -893,19 +833,21 @@ func incidentsListRelated(q *request) (map[string]any, error) {
 	return q.incidentsPaged(items, "relatedItems")
 }
 
-// incidentsRefuseUnsupported refuses the members the simulator cannot honour.
-func incidentsRefuseTrigger(input map[string]any) error {
-	if _, ok := input["triggerDetails"]; ok {
-		return Failure("ValidationException", "triggerDetails describe alarms and events the simulator never receives; omit them to start an incident manually.")
+// incidentsTrigger keeps the sources of AWS services to the services: the API
+// reference says that they begin with aws.
+func incidentsTrigger(input map[string]any) error {
+	details, _ := input["triggerDetails"].(map[string]any)
+	if strings.HasPrefix(dataText(details["source"]), "aws.") {
+		return Failure("ValidationException", "A source that begins with aws. belongs to an AWS service; name your own source in triggerDetails.")
 	}
 	return nil
 }
 
-// incidentsTagTarget refuses the internal ARNs of timeline events and related
-// items, which are not taggable resources.
+// incidentsTagTarget refuses the internal ARNs of timeline events, related
+// items and kept attempts, which are not taggable resources.
 func incidentsTagTarget(input map[string]any) error {
 	arn, _ := input["resourceArn"].(string)
-	if strings.Contains(arn, "/timeline-event/") || strings.Contains(arn, "/related-item/") {
+	if strings.Contains(arn, "/timeline-event/") || strings.Contains(arn, "/related-item/") || strings.Contains(arn, "/notification/") || strings.Contains(arn, ":alarm-action/") {
 		return Failure("ValidationException", "Only response plans, replication sets and incident records carry tags.")
 	}
 	return nil
@@ -927,6 +869,7 @@ func incidentsRegionAdded(info any) (time.Time, bool) {
 // ssm-incidents.amazonaws.com) as a dependent action of CreateResponsePlan
 // and UpdateResponsePlan; the role is stored, never assumed. The official
 // model's roleArn pattern and the actions bound are checked before this runs.
+// UpdateResponsePlan has one more dependent action, for the template's tags.
 func (q *request) incidentsPassRole() error {
 	actions, _ := q.input["actions"].([]any)
 	for _, action := range actions {
@@ -937,6 +880,12 @@ func (q *request) incidentsPassRole() error {
 				return err
 			}
 		}
+	}
+	// The API reference asks for TagResource on the incident records that will
+	// carry the changed tags of the template.
+	if tags, _ := q.input["incidentTemplateTags"].(map[string]any); len(tags) > 0 {
+		_, plan, _ := strings.Cut(dataText(q.input["arn"]), ":response-plan/")
+		return q.authorizeAction("ssm-incidents:TagResource", q.incidentsARN("incident-record/"+plan+"/*"))
 	}
 	return nil
 }

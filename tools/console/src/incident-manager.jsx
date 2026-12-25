@@ -14,8 +14,8 @@ import {useLocale} from './i18n.jsx';
 import {callApi, describe, detailRows, eventRows, followPages, impactLabel, incidentRows, noteRequest, relatedRows, replicationRow, resolveRequest} from './incident-manager.mjs';
 
 // Incident Manager view over the native API under the selected principal.
-// Nothing is paged, engaged, posted or run: engagements and runbooks are only
-// stored references of response plans.
+// The pages of contacts stay in the simulator, where the team operator reads
+// them, and no runbook is run.
 export default function IncidentManager({region, request}) {
   const {t} = useLocale();
   const [set, setSet] = useState(null), [incidents, setIncidents] = useState({items: [], truncated: false});
@@ -92,8 +92,8 @@ export default function IncidentManager({region, request}) {
   ];
   const detail = chosen?.detail;
   return <Container header={<Header variant="h2" counter={'(' + incidents.items.length + (incidents.truncated ? '+' : '') + ')'}
-    description={t('Nothing is paged, engaged, posted or run: contacts, chat channels and runbooks of a response plan are stored references only.',
-      '通知・呼び出し・チャット投稿・実行は一切行いません。対応計画の連絡先、チャットチャネル、ランブックは保存された参照にすぎません。')}
+    description={t('Contacts are engaged inside the simulator only: no call, text message or email leaves it. Runbooks are stored and not run.',
+      '連絡先の呼び出しはシミュレーターの中だけで行います。電話・SMS・メールは外に送りません。ランブックは保存するだけで、実行しません。')}
     actions={<Button iconName="refresh" disabled={loading} onClick={() => load()}>{t('Refresh incidents', 'インシデントを更新')}</Button>}>
     {t('Incident Manager', 'Incident Manager')}</Header>}>
     <SpaceBetween size="m">

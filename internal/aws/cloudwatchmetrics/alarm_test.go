@@ -1,6 +1,8 @@
 package cloudwatchmetrics
 
 import (
+	"context"
+	"database/sql"
 	"encoding/xml"
 	"fmt"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
@@ -281,5 +283,62 @@ func TestAlarmNativeXMLNamespaceEveryElement(t *testing.T) {
 		if count < 10 {
 			t.Fatal("missing actual native alarm tree")
 		}
+	}
+}
+
+func TestAlarmStartsAnIncidentOnceWhenItGoesIntoAlarm(t *testing.T) {
+	const plan = "arn:aws:ssm-incidents::000000000000:response-plan/web"
+	path := filepath.Join(t.TempDir(), "actions.db")
+	s, owner := testStore(t, path)
+	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	allow := func(string, string) bool { return true }
+	f := alarmWire("paged")
+	f.Set("AlarmActions.member.1", plan)
+	alarmServe(t, s, "us-east-1", "PutMetricAlarm", f, allow, 400) // Nothing serves incidents.
+	var started []string
+	start := func(_ context.Context, _ *sql.Tx, alarm, target string) error {
+		started = append(started, alarm+" "+target)
+		return nil
+	}
+	if err := s.StartIncidentsWith(start); err != nil {
+		t.Fatal(err)
+	}
+	alarmServe(t, s, "us-east-1", "PutMetricAlarm", f, func(action, _ string) bool { return action != "ssm-incidents:StartIncident" }, 403)
+	alarmServe(t, s, "us-east-1", "PutMetricAlarm", f, allow, 200)
+	quiet := alarmWire("quiet")
+	quiet.Set("AlarmActions.member.1", plan)
+	quiet.Set("ActionsEnabled", "false")
+	alarmServe(t, s, "us-east-1", "PutMetricAlarm", quiet, allow, 200)
+	if err := s.put(t.Context(), "us-east-1", "Training", []sample{observation(now.Add(-time.Second), 9)}, now); err != nil {
+		t.Fatal(err)
+	}
+	alarmState(t, s, "quiet", "ALARM")
+	alarmState(t, s, "paged", "ALARM")
+	const want = "arn:aws:cloudwatch:us-east-1:000000000000:alarm:paged " + plan
+	if len(started) != 1 || started[0] != want {
+		t.Fatalf("actions %v", started)
+	}
+	if body := alarmServe(t, s, "us-east-1", "DescribeAlarms", url.Values{}, allow, 200); strings.Count(body, "<AlarmActions><member>"+plan+"</member></AlarmActions>") != 2 {
+		t.Fatal(body)
+	}
+	// The end of the minute makes it INSUFFICIENT_DATA. The next breach comes
+	// into effect during a restart, whose first evaluation has no Incident Manager.
+	now = now.Add(time.Minute)
+	alarmState(t, s, "paged", "INSUFFICIENT_DATA")
+	now = now.Add(time.Minute)
+	if _, err := s.db.Exec("UPDATE aws_cloudwatch_samples SET at_ns=?", now.Add(-time.Second).UnixNano()); err != nil {
+		t.Fatal(err)
+	}
+	if err := owner.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, _ = testStore(t, path)
+	s.now = func() time.Time { return now }
+	if len(started) != 1 {
+		t.Fatalf("actions before the connection %v", started)
+	}
+	if err := s.StartIncidentsWith(start); err != nil || len(started) != 2 || started[1] != want {
+		t.Fatalf("%v: actions after the restart %v", err, started)
 	}
 }

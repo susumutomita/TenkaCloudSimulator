@@ -150,7 +150,7 @@ export const AWS_NAVIGATION_COVERAGE = Object.freeze([
   // https://docs.aws.amazon.com/appconfig/latest/userguide/appconfig-deploying.html
   product('systems-manager', 'AWS Systems Manager', 'management', route('ssm'), route('ssm-documents'),
     route('ssm-inventory'), route('ssm-session'), route('ssm-appconfig'),
-    model('appconfig', 'ListApplications'), model('ssm-incidents', 'ListResponsePlans')),
+    model('appconfig', 'ListApplications'), model('ssm-incidents', 'ListResponsePlans'), model('ssm-contacts', 'ListContacts')),
   product('trusted-advisor', 'AWS Trusted Advisor', 'management', model('trustedadvisor', 'ListRecommendations', 'catalog-panel')),
   product('wellarchitected', 'AWS Well-Architected Tool', 'management', model('wellarchitected', 'ListWorkloads')),
 

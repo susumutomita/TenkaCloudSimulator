@@ -16,8 +16,9 @@ import (
 // Event routing of the simulator's EventBridge: PutEvents matches every entry
 // against the enabled rules of its custom event bus and delivers it, inside
 // one transaction, to the targets that can be reached in this process: a
-// Standard SQS queue (through Config.EventQueueSend) and another custom event
-// bus of the same Region. Every attempt is recorded as DELIVERED or FAILED.
+// Standard SQS queue (through Config.EventQueueSend), another custom event bus
+// of the same Region and a response plan of Incident Manager. Every attempt is
+// recorded as DELIVERED or FAILED.
 const eventsSchema = `CREATE TABLE IF NOT EXISTS aws_events_targets(
  rule TEXT NOT NULL REFERENCES aws_catalog_resources(arn) ON DELETE CASCADE,
  id TEXT NOT NULL, position INTEGER NOT NULL, document TEXT NOT NULL,
@@ -207,7 +208,10 @@ func eventsCheckTargets(input map[string]any) error {
 // eventsTargetKind classifies a target ARN the simulator can deliver to.
 func (q *request) eventsTargetKind(arn string) (kind, name string, err error) {
 	parts := strings.SplitN(arn, ":", 6)
-	refuse := &fault{kind: "unsupported", message: "The simulator delivers events only to Standard SQS queues and custom event buses of this Region and account: " + arn}
+	refuse := &fault{kind: "unsupported", message: "The simulator delivers events only to Standard SQS queues and custom event buses of this Region and account, and to response plans of Incident Manager: " + arn}
+	if q.e.incidentsPlanTarget(arn) {
+		return "incident", arn, nil
+	}
 	if len(parts) != 6 || parts[0] != "arn" || parts[1] != "aws" || parts[3] != q.region || parts[4] != q.e.cfg.Account {
 		return "", "", refuse
 	}
@@ -250,13 +254,13 @@ func eventsPutTargets(q *request) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if kind == "bus" {
-			if name == busName {
-				return nil, invalid("A rule cannot target the event bus it belongs to.")
-			}
+		if kind == "bus" && name == busName {
+			return nil, invalid("A rule cannot target the event bus it belongs to.")
+		}
+		if kind != "sqs" {
 			for _, member := range []string{"Input", "InputPath", "InputTransformer"} {
 				if _, set := target[member]; set {
-					return nil, &fault{kind: "unsupported", message: member + " is not applied to event bus targets by the simulator."}
+					return nil, &fault{kind: "unsupported", message: member + " is applied only to SQS queue targets by the simulator."}
 				}
 			}
 		}
@@ -643,6 +647,18 @@ func (r *eventsRouter) deliver(bus, rule row, target eventsTarget, event map[str
 			return "", "", err
 		}
 		return "DELIVERED", "Accepted by event bus " + name, nil
+	}
+	if kind == "incident" {
+		if r.decide("ssm-incidents:StartIncident", arn) != "allowed" {
+			return "FAILED", "AccessDenied: the caller may not call ssm-incidents:StartIncident on " + arn, nil
+		}
+		incident, err := r.q.e.incidentsStartFor(r.q.ctx, r.tx, arn, incidentsCause{createdBy: "events.amazonaws.com", invokedBy: "events.amazonaws.com",
+			source: "aws.events", trigger: rule.ARN, dedupe: rule.ARN, related: incidentsInvolved(event)})
+		var refused *EventDeliveryFailure
+		if errors.As(err, &refused) {
+			return "FAILED", refused.Reason, nil
+		}
+		return "DELIVERED", "Incident " + incident, err
 	}
 	if r.decide("sqs:SendMessage", arn) != "allowed" {
 		return "FAILED", "AccessDenied: the caller may not call sqs:SendMessage on " + arn, nil

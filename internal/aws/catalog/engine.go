@@ -107,6 +107,12 @@ type Config struct {
 	// caller's transaction, and returns the SNS message ID. A topic that cannot
 	// take the event is an *EventDeliveryFailure.
 	SocialEventPublish func(ctx context.Context, tx *sql.Tx, topicARN, event string) (string, error)
+	// IncidentPublish does the same for the updates of an Incident Manager
+	// incident on the topics of its chat channel and notification targets.
+	IncidentPublish func(ctx context.Context, tx *sql.Tx, topicARN, message string) (string, error)
+	// EvaluateAlarms evaluates the CloudWatch alarms that start incidents, before
+	// the incidents are listed.
+	EvaluateAlarms func(ctx context.Context) error
 	// SMSEvents connects the event destinations of AWS End User Messaging SMS
 	// to the native topics and log groups.
 	SMSEvents SMSEventTargets

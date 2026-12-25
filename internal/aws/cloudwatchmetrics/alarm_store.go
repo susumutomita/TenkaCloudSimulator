@@ -136,7 +136,10 @@ func (s *Store) saveAlarm(ctx context.Context, region string, c alarmConfig, now
 	}
 	return tx.Commit()
 }
-func evaluateAlarm(ctx context.Context, tx *sql.Tx, region string, a metricAlarm, now time.Time) (metricAlarm, error) {
+
+// evaluateAlarm brings an alarm to its state now and performs its actions in the
+// same transaction when it goes into ALARM.
+func (s *Store) evaluateAlarm(ctx context.Context, tx *sql.Tx, region string, a metricAlarm, now time.Time) (metricAlarm, error) {
 	end := now.Truncate(time.Minute)
 	start := end.Add(-time.Minute)
 	rows, err := tx.QueryContext(ctx, `SELECT value FROM aws_cloudwatch_samples WHERE region=? AND namespace=? AND metric=? AND dimensions=? AND unit=? AND at_ns>=? AND at_ns<? ORDER BY at_ns,id`, region, a.Namespace, a.MetricName, a.DimensionsJSON, a.Unit, start.UnixNano(), end.UnixNano())
@@ -212,14 +215,22 @@ func evaluateAlarm(ctx context.Context, tx *sql.Tx, region string, a metricAlarm
 		return a, err
 	}
 	if state != a.StateValue || reason != a.StateReason || string(data) != a.StateReasonData {
+		alarmed := state == "ALARM" && a.StateValue != "ALARM" && a.ActionsEnabled
 		if state != a.StateValue {
 			a.StateTransitionedTimestamp = now.Format(time.RFC3339Nano)
 		}
 		a.StateValue, a.StateReason, a.StateReasonData = state, reason, string(data)
 		a.StateUpdatedTimestamp = now.Format(time.RFC3339Nano)
-		err = storeAlarm(ctx, tx, region, a, false)
+		if err = storeAlarm(ctx, tx, region, a, false); err != nil || !alarmed || s.startIncident == nil {
+			return a, err
+		}
+		for _, plan := range a.AlarmActions {
+			if err = s.startIncident(ctx, tx, a.AlarmArn, plan); err != nil {
+				return a, err
+			}
+		}
 	}
-	return a, err
+	return a, nil
 }
 func (s *Store) evaluateAlarms(ctx context.Context, tx *sql.Tx, region, namespace string, now time.Time) error {
 	rows, err := tx.QueryContext(ctx, "SELECT name FROM aws_cloudwatch_alarms WHERE region=? ORDER BY name", region)
@@ -246,7 +257,7 @@ func (s *Store) evaluateAlarms(ctx context.Context, tx *sql.Tx, region, namespac
 			return err
 		}
 		if a.Namespace == namespace {
-			if _, err = evaluateAlarm(ctx, tx, region, a, now); err != nil {
+			if _, err = s.evaluateAlarm(ctx, tx, region, a, now); err != nil {
 				return err
 			}
 		}
@@ -350,7 +361,7 @@ func (s *Store) describeAlarms(ctx context.Context, region string, q alarmDescri
 		if err != nil {
 			return nil, "", err
 		}
-		a, err = evaluateAlarm(ctx, tx, region, a, now)
+		a, err = s.evaluateAlarm(ctx, tx, region, a, now)
 		if err != nil {
 			return nil, "", err
 		}
@@ -372,7 +383,9 @@ func (s *Store) describeAlarms(ctx context.Context, region string, q alarmDescri
 	return result, token, nil
 }
 
-func evaluateRestartedAlarms(ctx context.Context, tx *sql.Tx, now time.Time) error {
+// evaluateAllAlarms evaluates the alarms of every Region: those with an action,
+// or those without.
+func (s *Store) evaluateAllAlarms(ctx context.Context, tx *sql.Tx, now time.Time, withActions bool) error {
 	rows, err := tx.QueryContext(ctx, "SELECT region,name FROM aws_cloudwatch_alarms ORDER BY region,name")
 	if err != nil {
 		return err
@@ -399,7 +412,10 @@ func evaluateRestartedAlarms(ctx context.Context, tx *sql.Tx, now time.Time) err
 		if err != nil {
 			return err
 		}
-		if _, err = evaluateAlarm(ctx, tx, key[0], a, now); err != nil {
+		if withActions != (len(a.AlarmActions) > 0) {
+			continue
+		}
+		if _, err = s.evaluateAlarm(ctx, tx, key[0], a, now); err != nil {
 			return err
 		}
 	}

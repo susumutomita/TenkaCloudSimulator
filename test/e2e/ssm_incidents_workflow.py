@@ -12,7 +12,7 @@ anything, drops a request mid-body, resolves an incident and adds a note in the
 Cloudscape panel at 1440x960 and 390x844, compares the Scalar "Send" readback
 with boto3 value for value, restarts the process,
 checks the other team sees nothing, and deletes everything with the
-replication set. Nothing is paged, engaged or run.
+replication set. ssm_contacts.py covers contacts, topics, rules and alarms.
 """
 import json
 import os
@@ -67,6 +67,10 @@ def main():
             replication = sdk.create_replication_set(regions={'us-east-1': {}}, clientToken='set-1')['arn']
             assert sdk.create_replication_set(regions={'us-east-1': {}}, clientToken='set-1')['arn'] == replication
             refused('ServiceQuotaExceededException', lambda: sdk.create_replication_set(regions={'us-west-2': {}}), 402)
+            # The plan engages a contact, which must exist: otherwise nothing starts.
+            refused('ResourceNotFoundException', lambda: sdk.start_incident(responsePlanArn=plan), 404)
+            assert not records(sdk)
+            assert team.client('ssm-contacts').create_contact(Alias='oncall', Type='PERSONAL', Plan={'Stages': []})['ContactArn'] == CONTACT
 
             # Deduplication and client tokens.
             first = sdk.start_incident(responsePlanArn=plan, clientToken='start-1')['incidentRecordArn']
@@ -95,9 +99,14 @@ def main():
             late = sdk.create_timeline_event(incidentRecordArn=first, eventTime='2026-12-01T10:05:00Z', eventType='Custom Event',
                 eventData='"rollback finished"', eventReferences=[{'relatedItemId': generated}])['eventId']
             early = sdk.create_timeline_event(incidentRecordArn=first, eventTime='2026-12-01T10:00:00Z', eventType='Note', eventData='paged nobody')['eventId']
+            # The newest event is first by default; the start is an event of the service itself.
             events = sdk.list_timeline_events(incidentRecordArn=first)['eventSummaries']
-            assert [e['eventId'] for e in events] == [early, late], events
-            assert [e['eventId'] for e in sdk.list_timeline_events(incidentRecordArn=first, sortOrder='DESCENDING')['eventSummaries']] == [late, early]
+            [started] = [e['eventId'] for e in events if e['eventId'] not in (early, late)]
+            order = [e['eventId'] for e in sorted(events, key=lambda e: e['eventTime'])]
+            assert [e['eventId'] for e in events] == order[::-1], events
+            assert [e['eventId'] for e in sdk.list_timeline_events(incidentRecordArn=first, sortOrder='ASCENDING')['eventSummaries']] == order
+            assert sdk.get_timeline_event(incidentRecordArn=first, eventId=started)['event']['eventData'] == '"Incident Started"'
+            refused('ValidationException', lambda: sdk.delete_timeline_event(incidentRecordArn=first, eventId=started), 400)
             sdk.update_timeline_event(incidentRecordArn=first, eventId=early, eventData='paged nobody (edited)')
             assert sdk.get_timeline_event(incidentRecordArn=first, eventId=early)['event']['eventData'] == 'paged nobody (edited)'
             refused('ValidationException', lambda: sdk.create_timeline_event(incidentRecordArn=first, eventTime='2026-12-01T10:00:00Z', eventType='Deploy', eventData='x'), 400)
@@ -166,7 +175,7 @@ def main():
             team.start()
             sdk = team.client('ssm-incidents')
             assert sdk.get_incident_record(arn=first)['incidentRecord']['resolvedTime'] == resolved['resolvedTime']
-            assert len(sdk.list_timeline_events(incidentRecordArn=first)['eventSummaries']) == 3
+            assert len(sdk.list_timeline_events(incidentRecordArn=first)['eventSummaries']) == 5
             assert sdk.list_related_items(incidentRecordArn=first)['relatedItems'][0]['generatedId'] == generated
             assert sdk.get_response_plan(arn=plan)['engagements'] == [CONTACT]
             # Global service: another simulator Region reads the same records.
