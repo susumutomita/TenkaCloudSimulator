@@ -543,8 +543,8 @@ func TestAnOldExecutionThatEndsStays(t *testing.T) {
 	if err := f.db.QueryRow("SELECT TOTAL(ended<>''), TOTAL(ended LIKE '%05Z') FROM gcp_workflows_executions").Scan(&ended, &early); err != nil || ended != maxExecutions || early != maxExecutions/2-2 {
 		t.Error(ended, early, err)
 	}
-	// The same when the others take all the room.
-	if _, err := f.db.Exec("UPDATE gcp_workflows_executions SET size=? WHERE id='copy-200'", maxHistory); err != nil {
+	// The same when the others take all the room and the clock went back since.
+	if _, err := f.db.Exec("UPDATE gcp_workflows_executions SET size=?, ended='2999-01-02T03:04:05Z' WHERE id='copy-200'", maxHistory); err != nil {
 		t.Fatal(err)
 	}
 	f.call(200, "POST", old[2]+":cancel", nil)
