@@ -38,7 +38,9 @@ Amazon WorkSpaces Thin Client は、チームごとの SQLite に環境を保存
 
 AWS Clean Rooms は、コラボレーション、作成者のメンバーシップ、集計分析ルール付きの設定済みテーブルと関連付けを `aws_catalog_resources` と専用テーブルに保存する。保護クエリはリクエスト内で、関連付けのロールが読めるローカル S3 上の Glue テキストテーブルに対して限定 SQL を実行し、ルールの最小値を満たさないグループを除いた CSV を結果ロールまたは呼び出し元の権限でローカル S3 に書く。単一アカウントのため招待メンバーは参加せず、結合、分析テンプレート、ML は 501 または拒否とする。[範囲と制限](../aws-clean-rooms.md)
 
-AWS IoT Core は、証明書を専用の SQLite テーブルに Region ごとに保存し、ポリシーとモノへのアタッチを ARN で参照する。CreateKeysAndCertificate の秘密鍵は応答で一度だけ返し、保存しない。メッセージは iot-data の Publish と、既存の HTTP ポートの `/mqtt`（WebSocket 上の MQTT 3.1.1、QoS 0 と 1）で送受信する。`/mqtt` は、シミュレーターの STS セッションまたは運用者のキーによる署名付き URL を検証し、`iot:Connect`、`iot:Publish`、`iot:RetainPublish`、`iot:Subscribe`、`iot:Receive` を IAM ポリシーで評価する。資格情報は、パケットの受信と配信のたびに確認し直す。保持メッセージだけを SQLite に保存し、接続、サブスクリプション、未配信のメッセージはメモリに置いてプロセスとともに終える。パブリッシュは購読者ごとの上限付きキューに積むだけなので、遅い購読者はほかの接続を待たせない。WebSocket のハンドシェイクとフレームは `internal/websocket` にまとめ、ターミナルと共用する。X.509 クライアント証明書による接続、MQTT 5、永続セッション、ルールエンジン、デバイスシャドウは提供しない。[証明書、メッセージの仕様](../aws-iot-core.md)
+AWS IoT Core は、証明書を専用の SQLite テーブルに Region ごとに保存し、ポリシーとモノへのアタッチを ARN で参照する。CreateKeysAndCertificate の秘密鍵は応答で一度だけ返し、保存しない。メッセージは iot-data の Publish と、既存の HTTP ポートの `/mqtt`（WebSocket 上の MQTT 3.1.1、QoS 0 と 1）で送受信する。`/mqtt` は、シミュレーターの STS セッションまたは運用者のキーによる署名付き URL を検証し、`iot:Connect`、`iot:Publish`、`iot:RetainPublish`、`iot:Subscribe`、`iot:Receive` を IAM ポリシーで評価する。資格情報は、パケットの受信と配信のたびに確認し直す。保持メッセージだけを SQLite に保存し、接続、サブスクリプション、未配信のメッセージはメモリに置いてプロセスとともに終える。パブリッシュは購読者ごとの上限付きキューに積むだけなので、遅い購読者はほかの接続を待たせない。WebSocket のハンドシェイクとフレームは `internal/websocket` にまとめ、ターミナルと共用する。X.509 クライアント証明書による接続、MQTT 5、永続セッション、デバイスシャドウは提供しない。[証明書、メッセージの仕様](../aws-iot-core.md)
+
+AWS IoT のルールは、SQL とアクションを保存の前に検証し、公式の SQL の部分集合だけを受け付ける。受け付けたメッセージは、発行と同じトランザクションでルールごとの待ち行列（SQLite、件数と量に上限あり）に入れ、ワーカーが 1 秒ごとに古い順で実行する。1 件のメッセージについて、アクションの書き込み、結果の記録、待ち行列からの削除は 1 つのトランザクションなので、途中で止まれば全部を戻し、次の起動でやり直す。3 回の起動で終わらないメッセージは、捨てて記録に残す。2 回動く可能性があるのは Lambda の関数だけである。権限は、保存するときに `iam:PassRole`、実行するたびにアクションの roleArn のポリシーで評価する。Lambda のアクションは、関数のリソースポリシー（`iot.amazonaws.com`、SourceArn はルールの ARN だけ）で評価する。失敗したアクションは再試行せず、errorAction に渡す。結果は運用者だけが読める記録に残す。本文は入れないが、テンプレートで置き換えた値が宛先と理由に入ることがあるので、それぞれ 512 バイトで切る。republish の連続は 10 回で止める。新しい待ち受けポートは開かない。[ルールの仕様](../aws-iot-core.md#rules)
 
 AWS IoT Device Defender は、保存済みの証明書とポリシーを公式の 17 の検査のうち 3 つで監査し、監査とその検出結果を 1 つのトランザクションで保存する。残りの検査は理由を付けて拒否する。セキュリティプロファイルの違反は、運営者だけが使える `POST /_simulator/v1/iot/device-metrics` で報告した合成の値から計算し、通信は観測しない。[監査と違反の仕様](../aws-iot-device-defender.md)
 
@@ -139,6 +141,8 @@ AWS Backup は、ボールト・バックアッププラン（バージョン）
 AWS Outposts は、サイトと Outpost を SQLite の保存レコードとして管理する。サイトの住所とラック物理プロパティを保存し、Outpost は存在するサイトを必須とする。ハードウェアの発注・出荷・設置は行わず、旧版が保存した行はそのまま読み取れる。ListAssets と ListAssetInstances は Region 内の保存済み Outpost を認可してから引き、設置されたハードウェアがないため空の一覧を返す。カタログ、注文、キャパシティタスクは AWS のデータや設置済みの容量を必要とするため 501 のままとする。[保存と認可の仕様](../aws-outposts.md)
 
 Amazon WorkMail は、組織、ユーザー、メールボックスのメタデータを SQLite に保存する。新しい組織は作成時点で Active となり、テスト用メールドメイン <alias>.awsapps.com を持つ。ユーザーの作成、有効化（RegisterToWorkMail）、無効化、削除、メールボックスのクォータ変更は組織の ARN で認可し、組織が存在して Active であることを確かめてから行う。メールの受信・保存・送信は行わず、メールボックスのサイズは常に 0 MB である。旧版が保存した Creating の組織はそのまま読み取れるが、そのユーザーは管理できない。[ユーザーとメールボックスの仕様](../aws-workmail.md)
+
+AWS Wickr は、ネットワーク、セキュリティグループ、ユーザー、ボットと、それらの設定を SQLite に保存する。ネットワークは既定のセキュリティグループを1つ持って始まり、ネットワークの削除は中のものをすべて削除する。操作はネットワークの ARN で認可し、ネットワークが存在するかどうかはその後に答える。Wickr のクライアントは接続できないため、メッセージ・通話・端末はなく、招待メールも送らず、新しいユーザーとボットは招待中のままとなる。ボットのパスワードは保存しない。外部の ID プロバイダー、OpenTDF、データ保持ボットの操作は HTTP 501 で断る。モデルは botocore 1.45.8 から取り込む。[ネットワークとユーザーの仕様](../aws-wickr.md)
 
 Amazon Detective は、リージョンごとに 1 つの動作グラフと、管理者アカウントが招待したメンバーアカウントを SQLite に保存する。招待は同じチームのローカル AWS Organizations アカウント台帳と照合し、ID とメールアドレスが一致すれば INVITED、一致しなければ VERIFICATION_FAILED とする。メールは送信せず、メンバー側の応答とデータソースパッケージは扱わない（HTTP 501）。調査は、動作グラフの作成後に記録された CloudTrail イベントと、そこから作られた GuardDuty の検出結果だけを読み、シミュレーター独自の規則で指標を示す。AWS が公開していない重大度は返さない。[保存と認可の仕様](../aws-detective.md)
 
@@ -659,7 +663,7 @@ EC2管理の既存IPv4サブネットは、正確なサブネットARNの `ec2:M
 
 CFNのDependsOn文字列/配列をimplicit Ref/GetAtt/Subと統合して事前検証し、依存順で作成・逆順で削除する。inline Pythonはindex.pyのZIPへ変換し、native saveLambdaFunctionを同じtransactionで呼び出す。新しいresource typeのclaim namespaceは未対応旧readerのIAM fallbackに一致させず、未知kindはdefault処理で削除しない。旧binaryとのDB共有/downgradeはサポートしない。
 
-Native IAMはAWS layerのrole/inline-policy tablesを所有し、信頼先とaggregate identityを同じSQLiteへ保存する。空roleはidentity policy rowを作らずimplicit Deny。旧JSON control APIのnative ownership検査と書込はAWS adapterの同一transaction内で行い、coreへAWS schemaを入れない。既存CFN roleはmetadata-only trustを保ちnativeへの暗黙移行をしない。[IAM](../iam.md)。 IAM コンソールと API リファレンスの GetRole は同じロールを表示し、STS は署名済み SDK リクエストに対して保存済みの信頼ポリシーを評価する。[STS](../sts-native.md)
+Native IAMはAWS layerのrole/inline-policy tablesを所有し、信頼先とaggregate identityを同じSQLiteへ保存する。空roleはidentity policy rowを作らずimplicit Deny。旧JSON control APIのnative ownership検査と書込はAWS adapterの同一transaction内で行い、coreへAWS schemaを入れない。既存CFN roleはmetadata-only trustを保ちnativeへの暗黙移行をしない。[IAM](../iam.md)。 IAM コンソールと API リファレンスの GetRole は同じロールを表示し、STS は署名済み SDK リクエストに対して保存済みの信頼ポリシーを評価する。[STS](../sts-native.md) STS のロールで署名した S3 は GetObject と Get/PutPublicAccessBlock の 3 操作だけを受け、そのロールの IAM ポリシーで判定し、AWS Emulator には委譲しない。無いキーを読むと、一覧の許可があれば 404、無ければ 403 を返す。[署名した S3](native-s3-signed-role.md)
 
 SDK bridgeはAWS layerの固定shimとrole-bound closureが所有し、runtimeにはAWS service/action、DB、tokenや問題IDを渡さない。guest stdoutのbounded JSON交換は権限の根拠ではなく、各native handlerでIAMを再評価する。S3は直接S3 handlerへdispatchし、bucket/keyがLambda protocol pathに似ていても別serviceへ解釈しない。
 
@@ -844,7 +848,7 @@ Amazon Kendra は、インデックスとデータソースの設定に加え、
 
 ### AWS IoT Wireless のテストアップリンク
 
-AWS IoT Wireless の宛先、LoRaWAN のデバイスプロファイルとサービスプロファイル、ワイヤレスゲートウェイ、ワイヤレスデバイスは、チームごとの SQLite にリージョン単位で保存する。`TestWirelessDevice` は公式に定義された `Hello` ペイロードをデバイスが指定する宛先まで届け、デバイスごとに最後の 1 件だけを外部キー付きのテーブルに記録する。統計 API と一覧はその時刻を返す。無線、LoRaWAN ネットワークサーバー、AWS IoT ルールエンジンはなく、アップリンクを MQTT トピックにも発行しないため、ルールアクションは実行せず、メッセージも届かない。ダウンリンク、FUOTA、マルチキャスト、位置情報、Sidewalk は 501 または検証エラーで拒否する。[保存と認可の仕様](../aws-iot-wireless.md)
+AWS IoT Wireless の宛先、LoRaWAN のデバイスプロファイルとサービスプロファイル、ワイヤレスゲートウェイ、ワイヤレスデバイスは、チームごとの SQLite にリージョン単位で保存する。`TestWirelessDevice` は公式に定義された `Hello` ペイロードをデバイスが指定する宛先まで届け、デバイスごとに最後の 1 件だけを外部キー付きのテーブルに記録する。統計 API と一覧はその時刻を返す。宛先のロールの権限を評価したうえで、宛先が指す AWS IoT ルールの待ち行列か MQTT トピックへ、記録と同じトランザクションで渡す。届かなかった場合は、応答の文に理由を書く。無線と LoRaWAN ネットワークサーバーはないため、電波強度や周波数などの測定値は作らず、メッセージに含めない。ダウンリンク、FUOTA、マルチキャスト、位置情報、Sidewalk は 501 または検証エラーで拒否する。[保存と認可の仕様](../aws-iot-wireless.md)
 
 ### AWS IoT Greengrass V2 のコンポーネントとデプロイ
 
@@ -874,6 +878,16 @@ AWS HealthImaging は、データストアとイメージセットを汎用カ�
 ### HealthLake の FHIR リソースとジョブ
 
 AWS HealthLake のデータストア、インポートジョブ、エクスポートジョブは汎用カタログの行に、FHIR リソースの現在のバージョンは `aws_healthlake_resources` に保存する。データストアを削除すると、そのリソースとジョブも同じトランザクションで消える。データストアは作成から 1 秒後に ACTIVE と読め、`DatastoreEndpoint` は要求を受けたループバックのアドレスにある公式のパス `/datastore/{データストア ID}/r4/` を返す。このパスは署名スコープ healthlake で選び、データストアの ARN に対する `healthlake:CreateResource`、`ReadResource`、`UpdateResource`、`DeleteResource`、`SearchWithGet`、`SearchWithPost` を、データストアを読む前に評価する。扱うのは Patient、Encounter、Observation、Condition の作成、読み取り、更新、削除、検索だけで、要素名、JSON の型、必須要素、code 要素の値を R4 の定義の表と照合する。プロファイル、不変条件、用語集は検証しないため、完全な FHIR 検証とは主張しない。表にない要素、検索パラメーター、修飾子、ヘッダーは無視せず拒否する。トークンを検証しないため、SMART on FHIR のデータストアへの FHIR 要求は HTTP 501 とする。`StartFHIRImportJob` と `StartFHIRExportJob` は `iam:PassRole` を評価し、healthlake.amazonaws.com を信頼するローカルの IAM ロールの権限で、ローカル S3 の NDJSON をリクエストの中で読み書きする。ジョブの結果はジョブの行と同じトランザクションに入り、FAILED のジョブはリソースも結果ファイルも残さない。合成データ専用である。詳細は [AWS HealthLake](../aws-healthlake.md) に記す。
+
+### さくらのクラウドの IaaS 構成
+
+さくらのクラウドは、明示的に有効にしたときだけ、設定した所有者を確認し、IaaS API 1.1 のサーバー、ディスク、スイッチ、NIC、パケットフィルタ、ブリッジ、ノート、アイコン、公開鍵の構成を SQLite に保存する。資源の間の接続は外部キーで守り、使用中の資源の削除を断る。VM、通信、ディスクの中身はなく、電源や監視の操作は断る。検索は行を読むところだけをトランザクションに入れ、1 回の語、値、キー、アスタリスクを合計 100 個までとする。アイコンは受け付けたときに一度だけ復号する。[さくらの仕様](../sakura.md)
+
+### さくらのオブジェクトストレージと AppRun
+
+IaaS の構成と同じ `--enable-sakura-disks` で、オブジェクトストレージの管理 API と S3 互換のデータ API、AppRun（共用型）の管理 API も有効になる。AWS の S3 とはコードも状態も共有しない。バケットは管理 API だけで作り、データ API の CreateBucket は 501 で断る。サイトアカウント、パーミッション、アクセスキー、オブジェクトは、所有者として設定した 1 人のものとしてチームの SQLite に保存する。データ API は、ホストのトークンと所有者を先に確かめ、そのうえで署名バージョン 4 とキーごとの権限を評価する。期限付き URL と `public-read` でも、ホストのトークンは省けない。アクセスキーは乱数のダミー値を発行し、秘密は応答で一度だけ返す。署名の検証に秘密そのものが要るので、非公開の SQLite に保存する。データの量と件数には上限を置き、上限を超える書き込みはすぐに断る。保存済みオブジェクトの ACL の変更には、読み書き両方の権限かサイトアカウントのキーを求める（シミュレーターの選択）。同時に扱うオブジェクトのバイト数にも上限を置き、超える要求は 503 で断る。
+
+AppRun は設定の保存だけで、コンテナを動かさず、イメージも取得しない。状態は常に `UnHealthy`、`public_url` は常に空とする。レジストリのパスワードと secret の値は、形を確かめたあと保存しない。どちらも新しい待ち受けポートを開かず、外へ通信しない。[オブジェクトストレージの仕様](../sakura-object-storage.md)、[AppRun の仕様](../sakura-apprun.md)
 
 ### Native AWS-managed IAM policy catalog
 

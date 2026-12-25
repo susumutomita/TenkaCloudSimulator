@@ -34,10 +34,16 @@ func (s *CloudWatchLogsStore) putSMSEvent(ctx context.Context, tx *sql.Tx, regio
 	if !allowed("logs:PutLogEvents", target) {
 		return "", &catalog.EventDeliveryFailure{Reason: "The role " + roleARN + " is not allowed to perform logs:PutLogEvents on " + target + "."}
 	}
-	if allowed("logs:CreateLogStream", target) {
+	return target, s.putRoleEvent(ctx, tx, region, group, stream, event, allowed)
+}
+
+// putRoleEvent writes one event to a stream, which it creates when the role is
+// allowed to.
+func (s *CloudWatchLogsStore) putRoleEvent(ctx context.Context, tx *sql.Tx, region, group, stream, event string, allowed func(action, resource string) bool) error {
+	if allowed("logs:CreateLogStream", logsStreamARN(region, group, stream)) {
 		var failure logsFailure
 		if err := s.createCatalogEntry(ctx, tx, region, group, &stream); err != nil && !(errors.As(err, &failure) && failure.code == "ResourceAlreadyExistsException") {
-			return "", deliveryRefusal(err)
+			return deliveryRefusal(err)
 		}
 	}
 	now := s.now().UnixMilli()
@@ -45,5 +51,5 @@ func (s *CloudWatchLogsStore) putSMSEvent(ctx context.Context, tx *sql.Tx, regio
 	if err == nil {
 		err = s.ingestTx(ctx, tx, region, group, stream, plan, now)
 	}
-	return target, deliveryRefusal(err)
+	return deliveryRefusal(err)
 }
