@@ -622,11 +622,20 @@ const received = ({bytes, headers}, signal) => {
   });
 };
 
+// The forgiving-base64 decode of the Infra Standard: Buffer.from alone skips
+// what is not base64.
+const forgiving = text => {
+  const packed = text.replace(/[\t\n\f\r ]/g, "");
+  const digits = packed.length % 4 ? packed : packed.replace(/={1,2}$/, "");
+  if (digits.length % 4 === 1 || /[^+/\dA-Za-z]/.test(digits)) throw failed("invalid data: URL");
+  return Buffer.from(digits, "base64");
+};
+
 const dataOf = href => {
   const [, type, base64, content] = /^data:([^,]*?)(; *base64)?,([^#]*)/is.exec(href) ?? [];
   if (content === undefined) throw failed("invalid data: URL");
   const headers = new Headers({"content-type": type || "text/plain;charset=US-ASCII"});
-  const body = {stream: streamed([base64 ? Buffer.from(unescaped(content).toString(), "base64") : unescaped(content)])};
+  const body = {stream: streamed([base64 ? forgiving(unescaped(content).toString("latin1")) : unescaped(content)])};
   return make(Response, {type: "basic", url: href.replace(/#.*/s, ""), redirected: false, status: 200, statusText: "OK", headers: fix(headers), body});
 };
 

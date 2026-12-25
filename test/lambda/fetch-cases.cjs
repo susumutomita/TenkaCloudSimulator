@@ -1164,6 +1164,8 @@ const fetches = {
     const response = await fetch(input);
     return [response.status, response.statusText, response.headers.get("content-type"), response.type, response.redirected, response.url, await response.text(), await outcome(() => response.text())];
   })),
+  "fetch of data addresses with other base64": () => outcomes(...["YWI=", "YWI", "Y Q%0A", "YQ%3D%3D", "+/+/", "YQ=", "YQ===", "Y", "=", "%%%", "-_-_", "YQ==YQ==", "YWI%E3%81%82"].map(content => async () =>
+    Buffer.from(await (await fetch(`data:;base64,${content}`)).arrayBuffer()).toString("hex"))),
   "fetch of data addresses with other text than ASCII": () => outcomes(...["data:text/plain,こんにちは", "data:,é%C3%A9%ffÿ\x01\x7f#é", "data:text/x;a=あ,b", "data:,😀\ud800"].map(input => async () => {
     const response = await fetch(input);
     return [response.url, new Request(input).url, response.headers.get("content-type"), Buffer.from(await response.arrayBuffer()).toString("hex")];
