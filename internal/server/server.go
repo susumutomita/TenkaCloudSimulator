@@ -246,6 +246,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.Cloud9SessionUserID = aws.Cloud9SessionUserID
 	if options.BedrockRuntime != nil {
 		catalogConfig.BedrockModelIDs = options.BedrockRuntime.ModelIDs
+		catalogConfig.QBusinessModel = options.BedrockRuntime.Mapped(catalog.QBusinessModelID)
 	}
 	catalogConfig.BudgetActionTargets = aws.LocalBudgetActionTargets
 	catalogConfig.EventQueueSend = aws.LocalEventQueueSend
@@ -262,6 +263,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	catalogConfig.ComprehendS3 = aws.LocalComprehendS3
 	catalogConfig.ComprehendMedicalS3 = aws.LocalComprehendMedicalS3
 	catalogConfig.SageMakerS3 = aws.LocalSageMakerS3
+	catalogConfig.QBusinessS3 = aws.LocalQBusinessS3
 	catalogConfig.BraketResult = aws.LocalBraketResult
 	catalogConfig.AuroraSecret = aws.LocalAuroraSecret
 	catalogConfig.SecureBrowserNetwork = aws.ValidateSecureBrowserNetwork
