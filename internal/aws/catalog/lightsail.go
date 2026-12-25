@@ -240,10 +240,7 @@ func (q *request) lightsailLocation(zone string) map[string]any {
 // lightsailOperation reports a change of a row that has already completed.
 // details names the other resource of an attachment, as the AWS CLI examples do.
 func (q *request) lightsailOperation(r lightsailRow, operation, details string) (map[string]any, error) {
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	now := q.now()
 	out := map[string]any{
 		"id": id, "resourceName": r.name, "resourceType": r.kind, "createdAt": now, "statusChangedAt": now,
@@ -445,10 +442,7 @@ func (q *request) lightsailInsert(tx *sql.Tx, r lightsailRow, operation string) 
 	if err := q.lightsailNameFree(tx, r.name); err != nil {
 		return nil, err
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	raw, err := json.Marshal(stored(r.doc))
 	if err != nil {
 		return nil, err
@@ -490,7 +484,7 @@ func lightsailAllocateStaticIp(q *request) (map[string]any, error) {
 			}
 			used[address.String] = true
 		}
-		if err := rows.Close(); err != nil {
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 			return nil, err
 		}
 		// At most lightsailStaticLimit addresses per configured Region are in

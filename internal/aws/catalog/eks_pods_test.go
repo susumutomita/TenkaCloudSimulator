@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -16,10 +17,13 @@ import (
 // kube calls the Kubernetes API of the cluster c as a session of a role.
 func (h *harness) kube(role, method, path, body string, want int) map[string]any {
 	h.t.Helper()
-	r := httptest.NewRequest(method, KubernetesPath+"us-east-1/c"+path, strings.NewReader(body))
-	r = r.WithContext(WithKubernetesCaller(r.Context(), KubernetesCaller{"us-east-1", "c", "arn:aws:iam::000000000000:role/" + role, "me@x"}))
+	send := func(w http.ResponseWriter) {
+		r := httptest.NewRequest(method, KubernetesPath+"us-east-1/c"+path, strings.NewReader(body))
+		h.engine.ServeKubernetes(w, r.WithContext(WithKubernetesCaller(r.Context(), KubernetesCaller{"us-east-1", "c", "arn:aws:iam::000000000000:role/" + role, "me@x"})))
+	}
+	h.sweepFaults("kube "+method+" "+path, send)
 	w := httptest.NewRecorder()
-	h.engine.ServeKubernetes(w, r)
+	send(w)
 	answer := map[string]any{"text": w.Body.String()}
 	if w.Code != want || strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") && json.Unmarshal(w.Body.Bytes(), &answer) != nil {
 		h.t.Fatalf("%s %s: want %d, got %d %s", method, path, want, w.Code, w.Body)
@@ -88,9 +92,12 @@ func TestEKSAccessPoliciesDecideKubernetesRequests(t *testing.T) {
 	h.kube("admin", "POST", pods, strings.Replace(kubePodInput("p", ""), `"spec"`, `"spec":{"volumes":[{}]},"spec"`, 1), 400)
 	h.kube("admin", "POST", pods, strings.Repeat(" ", kubeBodyBytes)+kubePodInput("p", ""), 413)
 	h.kube("admin", "GET", pods+"?watch=1", "", 405)
-	if all := h.kube("admin", "GET", "/api/v1/pods", "", 200)["items"].([]any); len(all) != 0 {
+	h.kube("admin", "POST", pods, kubePodInput("p", ""), 201)
+	if all := h.kube("admin", "GET", "/api/v1/pods", "", 200)["items"].([]any); len(all) != 1 {
 		t.Fatal(all)
 	}
+	h.kube("admin", "DELETE", pods+"/p", "", 200)
+	h.kube("admin", "GET", pods+"/p", "", 404)
 }
 
 func TestEKSPodsRunStopAndEnd(t *testing.T) {

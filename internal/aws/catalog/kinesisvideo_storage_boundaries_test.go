@@ -355,6 +355,7 @@ func TestKinesisStorageRetentionWriteRefusals(t *testing.T) {
 			update := func() reply {
 				return h.rest("kinesisvideo", "POST", "/updateDataRetention", map[string]any{"StreamARN": f.stream.ARN, "CurrentVersion": f.stream.Document["Version"], "Operation": "DECREASE_DATA_RETENTION", "DataRetentionChangeInHours": 2})
 			}
+			h.faults = nil // The hook counts the writes of one request.
 			var deadlineChanges int
 			videoHook(t, h.db, func(op sqlite3.AuthorizerActionCode, _, table string, _ int64) {
 				if op == sqlite3.AUTH_UPDATE && table == videoFragmentTable {

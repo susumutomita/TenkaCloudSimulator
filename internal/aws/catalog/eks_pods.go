@@ -417,9 +417,7 @@ func (q *request) kubeLeaveProfile(tx *sql.Tx, profile row) (stopped []string, e
 			return nil, err
 		}
 		old := p.Metadata.UID
-		if p.Metadata.UID, err = newID("uuid", ""); err != nil {
-			return nil, err
-		}
+		p.Metadata.UID = newID("uuid", "")
 		if err := exactlyOne(tx.Exec("UPDATE aws_eks_pods SET uid=? WHERE uid=?", p.Metadata.UID, old)); err != nil {
 			return nil, err
 		}

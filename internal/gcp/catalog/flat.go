@@ -49,9 +49,7 @@ func zoneRegion(zone string) (string, bool) {
 
 func randomBytes(n int) []byte {
 	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		panic(err)
-	}
+	_, _ = rand.Read(b)
 	return b
 }
 

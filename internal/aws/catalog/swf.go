@@ -159,12 +159,10 @@ func (q *request) swfDomainARN(name string) string {
 	return "arn:aws:swf::" + q.e.cfg.Account + ":/domain/" + name
 }
 
-func swfRandom(n int) (string, error) {
+func swfRandom(n int) string {
 	buf := make([]byte, n)
-	if _, err := rand.Read(buf); err != nil {
-		return "", err
-	}
-	return base64.StdEncoding.EncodeToString(buf), nil
+	_, _ = rand.Read(buf)
+	return base64.StdEncoding.EncodeToString(buf)
 }
 
 // swfName applies the documented naming rule shared by domains, types,

@@ -756,6 +756,7 @@ func TestMediaTailorPlaybackConfigurationAuthorization(t *testing.T) {
 // store more sessions than the limit.
 func TestMediaTailorConcurrentSessionStarts(t *testing.T) {
 	l := newMTLab(t)
+	l.faults = nil // Requests run at the same time.
 	limit := mtSessionsPerRegion
 	t.Cleanup(func() { mtSessionsPerRegion = limit })
 	mtSessionsPerRegion = 3

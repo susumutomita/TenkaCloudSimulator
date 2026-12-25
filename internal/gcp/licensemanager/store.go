@@ -77,9 +77,7 @@ func New(db *sql.DB, cfg Config) (*Engine, error) {
 	}
 	if cfg.Enable {
 		key := make([]byte, 32)
-		if _, err := rand.Read(key); err != nil {
-			return nil, err
-		}
+		_, _ = rand.Read(key)
 		if _, err := tx.Exec("INSERT INTO gcp_lm_projects(project,number,owner,page_key) VALUES(?,?,?,?) ON CONFLICT(project) DO NOTHING", cfg.Project, cfg.Number, cfg.Owner, key); err != nil {
 			return nil, err
 		}
@@ -434,9 +432,7 @@ func (e *Engine) mutate(tx *sql.Tx, scope, id, verb, mask, requestID string, v i
 		return empty, err
 	}
 	random := make([]byte, 16)
-	if _, err = rand.Read(random); err != nil {
-		return empty, err
-	}
+	_, _ = rand.Read(random)
 	op := opRow{name: scope + "/operations/op-" + hex.EncodeToString(random), scope: scope, target: target, verb: verb, created: stamp(now), result: result}
 	if _, err = tx.Exec("INSERT INTO gcp_lm_operations(name,scope,target,verb,created,result) VALUES(?,?,?,?,?,?)", op.name, scope, target, verb, op.created, op.result); err != nil {
 		return empty, err

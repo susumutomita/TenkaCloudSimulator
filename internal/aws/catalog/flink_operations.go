@@ -193,11 +193,8 @@ func flinkSnapshot(input map[string]any) (name string, custom bool) {
 // flinkStart checks a start and records how it ended. A request that AWS would
 // refuse records nothing.
 func (q *request) flinkStart(arn string) (map[string]any, error) {
-	id, err := newID("alnum:12", "")
-	if err != nil {
-		return nil, err
-	}
-	err = q.commit(func(tx *sql.Tx) error {
+	id := newID("alnum:12", "")
+	err := q.commit(func(tx *sql.Tx) error {
 		a, err := q.flinkLoad(tx, arn)
 		if err != nil {
 			return err

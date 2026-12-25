@@ -120,10 +120,7 @@ func (s *SSMCommandStore) List(ctx context.Context, a SSMCommandAuthority, invok
 			if _, err = tx.ExecContext(ctx, `DELETE FROM aws_ssm_command_pages WHERE json_extract(record,'$.ExpiresAt')<=?`, now); err != nil {
 				return nil, "", err
 			}
-			token, err = ssmRandom()
-			if err != nil {
-				return nil, "", err
-			}
+			token = ssmRandom()
 			raw := ssmEncode(page)
 			if len(raw) > 8388608 {
 				return nil, "", ErrSSMCommandInvalid

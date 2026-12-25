@@ -225,10 +225,7 @@ func appFlowStart(q *request) (map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		id, err := newID("uuid", "")
-		if err != nil {
-			return err
-		}
+		id := newID("uuid", "")
 		started := q.now().Format(time.RFC3339Nano)
 		r.Document["lastRunExecutionDetails"] = map[string]any{
 			"mostRecentExecutionStatus": "Successful", "mostRecentExecutionTime": started,

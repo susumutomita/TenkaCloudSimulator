@@ -79,9 +79,7 @@ func ecsRunTask(q *request) (map[string]any, error) {
 	}
 	ids := make([]string, count)
 	for i := range ids {
-		if ids[i], err = ecsRandomHex(16); err != nil {
-			return nil, err
-		}
+		ids[i] = ecsRandomHex(16)
 		if len(tags) > 0 {
 			if err := q.authorizeAction("ecs:TagResource", q.ecsARN("task", clusterName+"/"+ids[i])); err != nil {
 				return nil, err
@@ -146,10 +144,7 @@ func ecsRunTask(q *request) (map[string]any, error) {
 		containers := []any{}
 		for _, item := range definitions {
 			c, _ := item.(map[string]any)
-			suffix, err := ecsRandomHex(16)
-			if err != nil {
-				return nil, err
-			}
+			suffix := ecsRandomHex(16)
 			uuid := suffix[:8] + "-" + suffix[8:12] + "-" + suffix[12:16] + "-" + suffix[16:20] + "-" + suffix[20:]
 			containers = append(containers, map[string]any{"containerArn": q.ecsARN("container", clusterName+"/"+id+"/"+uuid), "name": c["name"], "image": c["image"]})
 		}

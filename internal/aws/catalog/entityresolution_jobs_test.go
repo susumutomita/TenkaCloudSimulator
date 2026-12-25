@@ -165,6 +165,7 @@ func erRows(t *testing.T, text string) [][]string {
 
 func TestEntityResolutionMatchingJobReadsTheTableAndWritesResults(t *testing.T) {
 	h := newERJobs(t)
+	h.faults = nil // The test counts what its doubles are asked.
 	h.people(true)
 	id, job := h.start("people")
 	if len(id) != 32 || job["jobId"] != id || job["status"] != "SUCCEEDED" {

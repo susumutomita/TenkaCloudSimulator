@@ -473,10 +473,7 @@ func (q *request) fwApplyCampaign(tx *sql.Tx, vehicle, campaign row, dataTypes m
 	events := map[string][]fwReading{}
 	var ids []string
 	for _, event := range config.collect(readings) {
-		id, err := newID("uuid", "")
-		if err != nil {
-			return out, err
-		}
+		id := newID("uuid", "")
 		ids, events[id] = append(ids, id), event
 		out.CollectedRows += len(event)
 	}
@@ -520,10 +517,7 @@ func (q *request) fwDeliverS3(tx *sql.Tx, vehicle, campaign row, config map[stri
 	if !ok {
 		return out, &ObjectRefusal{Message: "The bucket is not in the simulator's partition."}
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return out, err
-	}
+	id := newID("uuid", "")
 	key := "processed-data/" + q.now().Format("year=2006/month=01/day=02/hour=15") + "/part-0000-" + id + ".json"
 	if prefix := strings.TrimSuffix(dataText(config["prefix"]), "/"); prefix != "" {
 		key = prefix + "/" + key

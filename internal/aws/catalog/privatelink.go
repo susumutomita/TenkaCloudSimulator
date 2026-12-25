@@ -237,10 +237,7 @@ func (q *request) plModifyPermissions() (map[string]any, error) {
 			} else if !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
-			permission, err := newID(res.ID, "")
-			if err != nil {
-				return err
-			}
+			permission := newID(res.ID, "")
 			document := map[string]any{"ServicePermissionId": permission, "ServiceId": id, "Principal": principal, "PrincipalType": kind}
 			r := row{Service: ec2Model, Region: q.region, Kind: plPermission, Parent: id, ID: permission, Name: principal, ARN: q.formatARN(res, permission, "", &service), Document: document, Tags: map[string]string{}}
 			if err := insertNewResource(tx, res, &r, &service); err != nil {
@@ -356,14 +353,8 @@ func (q *request) plConnect(tx *sql.Tx, r *row) error {
 	if !allowed {
 		return &fault{kind: "notfound", code: "InvalidServiceName", message: "The Vpc Endpoint Service '" + clip(dataText(r.Document["ServiceName"])) + "' does not exist, or the caller is not one of its allowed principals."}
 	}
-	connection, err := newID("hex:17:vpce-con-", "")
-	if err != nil {
-		return err
-	}
-	label, err := newID("alnum:8", "")
-	if err != nil {
-		return err
-	}
+	connection := newID("hex:17:vpce-con-", "")
+	label := newID("alnum:8", "")
 	r.Document["State"] = plAvailable
 	if service.Document["AcceptanceRequired"] == true {
 		r.Document["State"] = plPending

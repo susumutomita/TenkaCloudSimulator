@@ -91,10 +91,7 @@ func (e *Engine) SupplyCloudTrailEvents(ctx context.Context, set CloudTrailSynth
 	now := e.cfg.Now().UTC()
 	rows := make([][]any, 0, len(set.Events))
 	for i, event := range set.Events {
-		id, err := newID("uuid", "")
-		if err != nil {
-			return done, err
-		}
+		id := newID("uuid", "")
 		row, problem := e.cloudTrailSynthetic(event, set.Region, id, now)
 		if problem != "" {
 			return done, controlRefusal(http.StatusBadRequest, "events[%d]: %s", i, problem)
@@ -167,10 +164,7 @@ func (e *Engine) cloudTrailSynthetic(event CloudTrailSyntheticEvent, region, id 
 			return nil, "requestParameters and responseElements must be JSON objects."
 		}
 	}
-	requestID, err := newID("uuid", "")
-	if err != nil {
-		return nil, "no request ID could be made."
-	}
+	requestID := newID("uuid", "")
 	name := principal[2]
 	identity := map[string]any{"type": kind, "principalId": name, "arn": event.PrincipalARN, "accountId": e.cfg.Account}
 	if kind == "IAMUser" {

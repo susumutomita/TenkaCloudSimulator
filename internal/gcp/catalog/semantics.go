@@ -64,9 +64,7 @@ func (q *request) now() time.Time { return q.e.cfg.Now().UTC().Truncate(time.Mil
 
 func randomHex(n int) string {
 	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		panic(err)
-	}
+	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
 }
 

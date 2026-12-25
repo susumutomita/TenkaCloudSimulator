@@ -530,9 +530,7 @@ func (p *kubeProblems) checkMeta(m kubeMeta, given map[string]any) {
 
 // create completes the metadata of a new object.
 func (k *kubeRequest) create(m *kubeMeta) (seq int64, err error) {
-	if m.UID, err = newID("uuid", ""); err != nil {
-		return 0, err
-	}
+	m.UID = newID("uuid", "")
 	if seq, err = nextSeq(k.tx); err != nil {
 		return 0, err
 	}

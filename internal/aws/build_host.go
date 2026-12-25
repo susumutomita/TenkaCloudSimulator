@@ -136,9 +136,7 @@ func (h *buildHost) Open(ctx context.Context) (map[string]string, error) {
 		}
 	}
 	var secret [32]byte
-	if _, err := rand.Read(secret[:]); err != nil {
-		return nil, err
-	}
+	_, _ = rand.Read(secret[:])
 	token := hex.EncodeToString(secret[:])
 	h.log.hide(token)
 	ports := []int{h.builds.port, 0}

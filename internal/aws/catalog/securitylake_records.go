@@ -154,10 +154,7 @@ func (q *request) slDeliver(tx *sql.Tx) error {
 	if objects >= slLakeObjects || stored+len(data) > slLakeBytes {
 		return refuse()
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return err
-	}
+	id := newID("uuid", "")
 	bucket := strings.TrimPrefix(bucketARN, "arn:aws:s3:::")
 	key := slSourcePrefix("awsLogSource", slTrailSource, slRecordVersion) + "region=" + q.region + "/accountId=" + q.e.cfg.Account + "/eventDay=" + day + "/" + id + ".json"
 	refusal, err := q.e.cfg.SecurityLake.Objects.store(q.ctx, tx, q.region, bucket, key, data)

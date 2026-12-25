@@ -74,9 +74,7 @@ func cpStart(q *request) (map[string]any, error) {
 				return &fault{kind: "limit", code: "ConcurrentPipelineExecutionsLimitExceededException", message: "The pipeline has reached the limit of 50 concurrent executions."}
 			}
 		}
-		if id, err = newID("uuid", ""); err != nil {
-			return err
-		}
+		id = newID("uuid", "")
 		version, _ := cpInt(r.Document["version"])
 		now := q.now().UnixMilli()
 		if err := exactlyOne(tx.ExecContext(q.ctx, `INSERT INTO aws_codepipeline_executions(id,pipeline,version,mode,status,stage,place,trigger_detail,token,start_ms,update_ms)
@@ -241,7 +239,7 @@ func cpListExecutions(q *request) (map[string]any, error) {
 			}
 			page = append(page, e)
 		}
-		if err := rows.Close(); err != nil {
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 			return err
 		}
 		if int64(len(page)) > limit {
@@ -332,7 +330,7 @@ func cpState(q *request) (map[string]any, error) {
 			}
 			runs[stage] = map[string]any{"pipelineExecutionId": id, "status": status}
 		}
-		if err := rows.Close(); err != nil {
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 			return err
 		}
 		active, err := q.cpActive(tx, r.ARN)

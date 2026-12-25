@@ -508,7 +508,7 @@ func iotCreateJob(q *request) (map[string]any, error) {
 				}
 				addThing(name, rowID)
 			}
-			if err := rows.Close(); err != nil {
+			if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 				return err
 			}
 		}

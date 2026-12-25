@@ -156,17 +156,14 @@ func mqCreateConfiguration(q *request) (map[string]any, error) {
 	}
 	engine, _ := q.input["EngineType"].(string)
 	now := q.now().Format(time.RFC3339Nano)
-	id, err := newID("hex:32:c-", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("hex:32:c-", "")
 	r := row{Service: "mq", Region: q.region, Kind: "configuration", ID: id, Name: name, ARN: q.mqARN("configuration", id, ""), Tags: tags}
 	r.Document = map[string]any{"Name": name, "Id": id, "Arn": r.ARN, "Created": now, "EngineType": engine,
 		"AuthenticationStrategy": strategy, "LatestRevision": map[string]any{"Created": now, "Revision": 1}}
 	if version != "" {
 		r.Document["EngineVersion"] = version
 	}
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		n, err := countKind(tx, "mq", q.region, "configuration", "")
 		if err != nil {
 			return err

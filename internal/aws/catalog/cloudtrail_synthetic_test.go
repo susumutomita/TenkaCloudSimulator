@@ -125,6 +125,7 @@ func TestCloudTrailSyntheticEventsAreRefusedWhole(t *testing.T) {
 // pushes out an event of the other.
 func TestCloudTrailSyntheticEventsHaveTheirOwnBound(t *testing.T) {
 	h := newTrailHarness(t, cloudTrail)
+	h.faults = nil // The first request of an engine is a special one.
 	inject(t, h.db, fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<%d)
 		INSERT INTO aws_cloudtrail_events(region,event_id,event_s,source,name,read_only,username,access_key,record)
 		SELECT 'us-east-1','recorded-'||i,%d,'cloudtrail.amazonaws.com','ListTrails','true','simulator-admin','','{}' FROM n`, cloudTrailEventLimit, h.now.Unix()))

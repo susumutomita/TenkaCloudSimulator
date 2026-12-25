@@ -778,6 +778,7 @@ func TestGrafanaRowsOfTheEarlierReleaseStayUsable(t *testing.T) {
 
 func TestGrafanaDamagedStoredVersionIsReportedAndLeftAlone(t *testing.T) {
 	g := newGrafanaTest(t)
+	g.faults = nil // The test damages the stored state.
 	id := g.workspace("us-east-1", nil)
 	for _, damage := range []string{`json_set(document,'$.grafanaVersion','latest')`, `json_remove(document,'$.grafanaVersion')`, `json_set(document,'$.grafanaVersion',12)`} {
 		inject(t, g.db, `UPDATE aws_catalog_resources SET document=`+damage+` WHERE id='`+id+`'`)

@@ -77,10 +77,7 @@ func eksCreateFargateProfile(q *request) (map[string]any, error) {
 	if err := eksReservedTags(cluster, in); err != nil {
 		return nil, err
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	arn := q.eksCapacityARN(eksFargateProfiles, cluster, name, id)
 	if err := q.authorize(q.eksClusterARN(cluster)); err != nil {
 		return nil, err

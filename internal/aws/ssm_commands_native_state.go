@@ -163,10 +163,7 @@ func (a *SSMCommandAPI) list(ctx context.Context, principal, region string, inpu
 			return page.Commands[i].RequestedAt < page.Commands[j].RequestedAt
 		})
 		if len(page.Commands) > input.MaxResults {
-			token, err = ssmRandom()
-			if err != nil {
-				return nil, "", err
-			}
+			token = ssmRandom()
 			raw := ssmEncode(page)
 			if len(raw) > 8388608 {
 				return nil, "", ErrSSMCommandInvalid

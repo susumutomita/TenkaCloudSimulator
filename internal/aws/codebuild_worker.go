@@ -80,9 +80,7 @@ func (worker *BuildWorker) run(ctx context.Context, job catalog.BuildJob, call w
 		return -1, err
 	}
 	var header [20]byte
-	if _, err := rand.Read(header[:16]); err != nil {
-		return -1, err
-	}
+	_, _ = rand.Read(header[:16])
 	binary.BigEndian.PutUint32(header[16:], uint32(len(archive)))
 	if call != nil {
 		header[16] |= 0x80

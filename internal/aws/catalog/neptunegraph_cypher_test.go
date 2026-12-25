@@ -22,7 +22,7 @@ func ngRun(t *testing.T, data *ngGraphData, text string, params map[string]any) 
 	if err != nil {
 		return nil, err
 	}
-	e := &ngEval{query: query, params: converted, data: data, newID: func() (string, error) { ngTestIDs++; return fmt.Sprintf("id%04d", ngTestIDs), nil }}
+	e := &ngEval{query: query, params: converted, data: data, newID: func() string { ngTestIDs++; return fmt.Sprintf("id%04d", ngTestIDs) }}
 	raw, err := e.run()
 	if err != nil {
 		return nil, err

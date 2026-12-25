@@ -104,9 +104,7 @@ func rekStartFaceSearch(q *request) (map[string]any, error) {
 		if _, err := tx.Exec("DELETE FROM aws_rekognition_face_searches WHERE id IN (SELECT id FROM aws_rekognition_face_searches ORDER BY created_ms DESC, rowid DESC LIMIT -1 OFFSET ?)", rekJobs-1); err != nil {
 			return err
 		}
-		if id, err = newID("hex:64", ""); err != nil {
-			return err
-		}
+		id = newID("hex:64", "")
 		return exactlyOne(tx.Exec("INSERT INTO aws_rekognition_face_searches VALUES(?,?,?,?,?,?)", id, q.region, token, digest, q.now().UnixMilli(), string(document)))
 	})
 	return map[string]any{"JobId": id}, err

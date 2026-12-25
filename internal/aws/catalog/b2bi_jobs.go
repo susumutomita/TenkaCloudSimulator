@@ -69,16 +69,14 @@ func b2biTransformerARN(q *request, id string) string {
 	return q.formatARN(q.b.spec.resource("transformer"), id, id, nil)
 }
 
-func b2biJobID() (string, error) {
+func b2biJobID() string {
 	const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
 	raw := make([]byte, 22)
-	if _, err := rand.Read(raw); err != nil {
-		return "", err
-	}
+	_, _ = rand.Read(raw)
 	for i := range raw {
 		raw[i] = alphabet[int(raw[i])%len(alphabet)]
 	}
-	return "tj-" + string(raw), nil
+	return "tj-" + string(raw)
 }
 
 // b2biEligible reports why a stored transformer cannot be run, or "".
@@ -211,10 +209,7 @@ func (q *request) startTransformerJob(transformerID string) (map[string]any, err
 			}
 			return err
 		}
-		jobID, err := b2biJobID()
-		if err != nil {
-			return err
-		}
+		jobID := b2biJobID()
 		status, message := "succeeded", "Transformed with the simulator's built-in X12 850 004010 purchase-order mapping; the stored mapping template was not evaluated."
 		var bucket, key any
 		document, perr := b2biTransform(source)

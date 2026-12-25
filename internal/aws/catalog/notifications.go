@@ -416,10 +416,7 @@ func notifCreateEventRule(q *request) (map[string]any, error) {
 		return nil, err
 	}
 	configARN, source, eventType := q.input["notificationConfigurationArn"].(string), q.input["source"].(string), q.input["eventType"].(string)
-	id, err := newID("alnum:27", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("alnum:27", "")
 	rule := notifRule{ARN: configARN + "/rule/" + id, Config: configARN, Source: source, EventType: eventType, Pattern: pattern,
 		Regions: regions, Created: q.now().Format("2006-01-02T15:04:05.000Z")}
 	var config row

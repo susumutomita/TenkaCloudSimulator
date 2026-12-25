@@ -319,7 +319,7 @@ func dzCreateAsset(q *request) (map[string]any, error) {
 		} else if replay {
 			a, err := q.dzAssetRow(tx, domain, result)
 			if err != nil {
-				return dzConflict("The asset created with this clientToken no longer exists.")
+				return missingAs(err, dzConflict("The asset created with this clientToken no longer exists."))
 			}
 			out, err = q.dzAssetView(tx, domain, a, 1)
 			return err
@@ -338,10 +338,7 @@ func dzCreateAsset(q *request) (map[string]any, error) {
 		if n >= dzMaxAssets {
 			return dzQuota("A domain holds at most %d assets in the simulator.", dzMaxAssets)
 		}
-		id, err := dzNewID()
-		if err != nil {
-			return err
-		}
+		id := dzNewID()
 		seq, err := nextSeq(tx)
 		if err != nil {
 			return err
