@@ -571,6 +571,12 @@ jobs:
         run: |
           make build
           AXE_SCRIPT=/tmp/simulator-audit/axe.min.js /tmp/simulator-tests/bin/python test/e2e/service_scripts.py
+      - name: Run what needs the newer SDK of some services
+        run: |
+          python="$RUNNER_TOOL_CACHE/Python/3.12.16/x64/bin/python3.12"
+          "$python" -m venv /tmp/simulator-newer-sdk
+          /tmp/simulator-newer-sdk/bin/pip install -r test/e2e/requirements-newer-models.txt
+          AXE_SCRIPT=/tmp/simulator-audit/axe.min.js /tmp/simulator-newer-sdk/bin/python test/e2e/service_scripts.py --newer
       - name: Retain the output of the scripts
         if: always()
         uses: actions/upload-artifact@v7.0.2

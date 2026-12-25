@@ -137,6 +137,9 @@ type OpDescriptor struct {
 	// resource, fixed and account members, and resource members the bounded
 	// operation refuses (outside its reviewed fields).
 	Editable []string `json:"editable,omitempty"`
+	// Replaces marks an update that removes the optional members which the
+	// request leaves out, so a client sends every current value.
+	Replaces bool `json:"replaces,omitempty"`
 	// Token is the input member that must carry the resource's current
 	// concurrency token (ResourceDescriptor.TokenWire).
 	Token string `json:"token,omitempty"`
@@ -216,6 +219,16 @@ func (e *Engine) Describe() []Descriptor {
 		out = append(out, d)
 	}
 	return out
+}
+
+// ModelVersions lists the botocore versions that the served models come from.
+func (e *Engine) ModelVersions() []string {
+	versions := []string{}
+	for _, b := range e.bindings {
+		versions = append(versions, b.model.Source.Version)
+	}
+	slices.Sort(versions)
+	return slices.Compact(versions)
 }
 
 // WriteServiceTable prints docs/aws-catalog-services.md from the reviewed
@@ -346,7 +359,7 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 	if b.model.Metadata.Protocol == "json" {
 		method, uri = "POST", "/"
 	}
-	od := OpDescriptor{Name: op.Name, Method: method, URI: uri, Lookup: op.Lookup, Parent: op.Parent, LookupKey: lookupKey(op.Lookup, res), Fixed: op.Fixed, Token: op.Token, Offer: op.Offer}
+	od := OpDescriptor{Name: op.Name, Method: method, URI: uri, Lookup: op.Lookup, Parent: op.Parent, LookupKey: lookupKey(op.Lookup, res), Fixed: op.Fixed, Token: op.Token, Offer: op.Offer, Replaces: len(op.Replaces) > 0}
 	if input := b.model.Shapes[official.Input]; input != nil {
 		for _, name := range input.sortedMembers() {
 			member := input.Members[name]

@@ -1,5 +1,6 @@
 {
  "client": "qbusiness",
+ "not_exercised": {"ChatSync": "The shared teams of this sweep start without a local model, so it is refused here; test/e2e/qbusiness_chat.py answers with a fake backend."},
  "steps": [
   {"op": "create_application", "args": {"displayName": "fixture-app", "identityType": "ANONYMOUS", "description": "fixture application", "tags": [{"key": "team", "value": "a"}]}, "save": {"app": "applicationId", "app_arn": "applicationArn"}},
   {"op": "get_application", "args": {"applicationId": "${app}"}, "expect": {"displayName": "fixture-app", "identityType": "ANONYMOUS", "status": "ACTIVE"}},
@@ -15,6 +16,14 @@
   {"op": "list_documents", "args": {"applicationId": "${app}", "indexId": "${index}"}, "expect": {"documentDetailList#count": 1, "documentDetailList[0].documentId": "fixture-doc", "documentDetailList[0].status": "INDEXED"}},
   {"op": "search_relevant_content", "args": {"applicationId": "${app}", "queryText": "hotel", "contentSource": {"retriever": {"retrieverId": "${retriever}"}}}, "expect": {"relevantContent#count": 1, "relevantContent[0].documentId": "fixture-doc", "relevantContent[0].documentUri": "https://intranet.example.com/handbook"}},
   {"op": "batch_put_document", "args": {"applicationId": "${app}", "indexId": "${index}", "documents": [{"id": "scan", "contentType": "PDF", "content": {"blob": "%PDF"}}]}, "error": "ValidationException", "status": 400},
+  {"op": "chat_sync", "args": {"applicationId": "${app}", "userMessage": "hotel"}, "error": "UnknownOperationException", "status": 501},
+  {"op": "create_data_source", "args": {"applicationId": "${app}", "indexId": "${index}", "displayName": "fixture-source", "roleArn": "arn:aws:iam::000000000000:role/absent", "configuration": {"type": "S3", "syncMode": "FULL_CRAWL", "connectionConfiguration": {"repositoryEndpointMetadata": {"BucketName": "absent-bucket"}}, "repositoryConfigurations": {"document": {"fieldMappings": []}}}}, "save": {"source": "dataSourceId"}},
+  {"op": "update_data_source", "args": {"applicationId": "${app}", "indexId": "${index}", "dataSourceId": "${source}", "description": "fixture bucket"}},
+  {"op": "get_data_source", "args": {"applicationId": "${app}", "indexId": "${index}", "dataSourceId": "${source}"}, "expect": {"type": "S3", "status": "ACTIVE", "applicationId": "${app}", "indexId": "${index}", "description": "fixture bucket"}},
+  {"op": "list_data_sources", "args": {"applicationId": "${app}", "indexId": "${index}"}, "expect": {"dataSources#count": 1, "dataSources[0].dataSourceId": "${source}", "dataSources[0].type": "S3"}},
+  {"op": "start_data_source_sync_job", "args": {"applicationId": "${app}", "indexId": "${index}", "dataSourceId": "${source}"}},
+  {"op": "list_data_source_sync_jobs", "args": {"applicationId": "${app}", "indexId": "${index}", "dataSourceId": "${source}"}, "expect": {"history#count": 1, "history[0].status": "FAILED", "history[0].error.errorMessage": "The role absent does not exist."}},
+  {"op": "delete_data_source", "args": {"applicationId": "${app}", "indexId": "${index}", "dataSourceId": "${source}"}},
   {"op": "update_retriever", "args": {"applicationId": "${app}", "retrieverId": "${retriever}", "displayName": "fixture-retriever-2"}},
   {"op": "list_retrievers", "args": {"applicationId": "${app}"}, "expect": {"retrievers#count": 1, "retrievers[0].displayName": "fixture-retriever-2"}},
   {"op": "tag_resource", "args": {"resourceARN": "${app_arn}", "tags": [{"key": "k", "value": "v"}]}},

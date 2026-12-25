@@ -10,7 +10,8 @@ model gains an honest configuration surface, or when an engine feature named her
 is added.
 
 Pinned sources:
-- AWS: botocore 1.41.6 service models.
+- AWS: botocore 1.41.6 service models. The services in `tools/awsmodels/versions.json`,
+  which that version does not have, come from botocore 1.45.8.
 - Google Cloud: the discovery documents bundled with google-api-python-client 2.199.0.
   A product that this package lacks may still have a document that Google
   publishes on its own host, as Managed Lustre (#330) and Earth Engine (#398) have.
@@ -30,14 +31,16 @@ The official incident-reporting workflow uses an AWS Support case with `serviceC
 
 ## No public API in the pinned official models
 
+“No botocore model” is about botocore 1.41.6. Version 1.45.8 has a model of the
+services in `tools/awsmodels/versions.json`; each leaves this table when the
+simulator serves it.
+
 | Issue | Product | Finding |
 | --- | --- | --- |
 | #134 | AWS CloudShell | No botocore model. |
 | #114 | Red Hat OpenShift Service on AWS | No botocore model. |
 | #99 | AWS Wickr | No botocore model. |
 | #93 | Amazon Connect Talent | No botocore model. |
-| #92 | Amazon Connect Health | No botocore model. |
-| #219 | AWS Elemental Inference | No botocore model. |
 | #227 | AWS Data Transfer Terminal | No botocore model. |
 | #234 | AWS Transform | No botocore model. AWS Transform MGN (#235) is served through `mgn`. |
 | #287 | Amazon Q Developer | No `q`, `qdeveloper` or `codewhisperer` model; `qconnect` and `qapps` are other products. |
@@ -50,7 +53,7 @@ The official incident-reporting workflow uses an AWS Support case with `serviceC
 | #197 | AWS DevOps Agent | No botocore model. |
 | #191 | AWS Security Agent | No botocore model. |
 | #209 | AWS Service Management Connector | No botocore model; it is distributed as an integration package. |
-| #192 | AWS Assurance | No botocore model. |
+| #192 | AWS Assurance | No model in botocore 1.41.6. That of 1.45.8 (`assurance`) offers only the Smithy RPC v2 CBOR protocol, which the catalog does not speak. |
 | #267 | AWS Continuum | No botocore model. |
 | #245 | AWS Network Security Manager | No botocore model. |
 | #244 | AWS Interconnect | No botocore model. |
@@ -223,6 +226,18 @@ and [creation permissions](https://docs.cloud.google.com/network-connectivity/do
   the operation or receipt, or return the wrong retry result. The SQLite
   fault tests separately interrupt receipt storage for each verb. [Catalog bounds](gcp-catalog.md)
   and [reviewed method selection](../internal/gcp/catalog/selection.json).
+
+## Amazon Connect Health and AWS Elemental Inference
+
+[#92](https://github.com/susumutomita/TenkaCloudSimulator/issues/92) serves 12 of
+23 operations: domains, subscriptions and tags. The other 11 need a clinical model,
+a voice stream or patient data. The API has no operation that creates an agent or a
+record of a conversation. [Limits](aws-connect-health.md)
+
+[#219](https://github.com/susumutomita/TenkaCloudSimulator/issues/219) serves 32 of
+37 operations: dictionaries, question sets, functions, feeds, schedules and tags.
+Sending video and reading results are not in the AWS SDKs, and the API has no
+processing job. [Limits](aws-elemental-inference.md)
 
 ## Service Quotas
 
