@@ -266,7 +266,7 @@ DEDICATED = {
     'datapipeline': ('pipeline', 'Data Pipelines', 'No pipelines', 'DataPipeline.ListPipelines'),
     'discovery': ('importTask', 'Inventory imports', 'No inventory imports', 'AWSPoseidonService_V2015_11_01.DescribeImportTasks'),
     'efs': ('fileSystem accessPoint accountPreferences', 'Elastic File System', 'No file systems', 'GET /2015-02-01/file-systems'),
-    'eks': ('cluster nodegroup accessEntry', 'Clusters', 'None', 'GET /clusters'),
+    'eks': ('cluster nodegroup fargateProfile accessEntry', 'Clusters', 'None', 'GET /clusters'),
     'launch-wizard': ('deployment', 'Deployments', 'No deployments', 'POST /listDeployments'),
     'lightsail': ('disk staticIp instance blueprint bundle', 'Lightsail instances, disks and static IPs', 'No disks in this Region', 'Lightsail_20161128.GetInstances',
                   'Lightsail_20161128.GetDisks', 'Lightsail_20161128.GetStaticIps'),
