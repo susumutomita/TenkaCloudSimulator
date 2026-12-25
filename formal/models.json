@@ -6725,6 +6725,7 @@
         "internal/server/server.go",
         "tools/awsmodels/draft.py",
         "tools/awsmodels/extract.py",
+        "tools/awsmodels/versions.json",
         "tools/azuremodels/extract.py",
         "tools/gcpmodels/extract.py",
         "internal/aws/catalog/ses_template_preview.go",
