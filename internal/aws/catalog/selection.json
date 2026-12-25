@@ -3822,6 +3822,7 @@
     "RebootDBInstance",
     "RemoveTagsFromResource",
     "RestoreDBClusterFromSnapshot",
+    "RestoreDBClusterToPointInTime",
     "RestoreDBInstanceFromDBSnapshot",
     "StartDBCluster",
     "StartDBInstance",
