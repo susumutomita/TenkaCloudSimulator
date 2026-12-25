@@ -504,6 +504,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		addGCPBigQueryCapability(r, capabilities, cloudConfig)
 		addGCPBigtableCapability(r, capabilities, cloudConfig)
 		addGCPFirestoreCapability(r, capabilities, cloudConfig)
+		addGCPLoggingCapability(r, capabilities, cloudConfig)
 		addGCPDataflowCapability(r, capabilities, cloudConfig)
 		addGCPEarthEngineCapability(r, capabilities, cloudConfig)
 		addLicenseManagerCapability(r, capabilities, cloudConfig, licenses)

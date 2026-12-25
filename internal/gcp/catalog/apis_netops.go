@@ -467,7 +467,7 @@ var cloudLogging = &API{
 		{Method: "projects.locations.buckets.views.delete", Kind: Delete, Collection: "views"},
 	},
 	Bounds: []string{
-		"Sinks, exclusions, log-based metrics, log buckets and log views are configuration metadata only: no log entry is written, stored, read, routed, excluded, counted or exported, and entries, logs and tail methods are not implemented.",
+		"Sinks, exclusions, log-based metrics, log buckets and log views are configuration metadata only: no log entry is routed, excluded, counted or exported. Entries and logs are served separately, see docs/gcp-logging.md.",
 		"Sinks receive no writerIdentity; uniqueWriterIdentity and customWriterIdentity create or use no service account. Filters and destinations are recorded as given and not evaluated or resolved.",
 		"Log-based metrics support create, get, list and delete; metrics.update and metric names with '/' hierarchy are not implemented. The project's _Default and _Required sinks and buckets are not pre-created.",
 		"Locking a bucket is refused. Deleted buckets are removed immediately rather than kept 7 days in DELETE_REQUESTED, undelete and asynchronous bucket methods are not implemented, and a bucket with views cannot be deleted.",
@@ -476,7 +476,7 @@ var cloudLogging = &API{
 }
 
 // unlockedBucket refuses bucket locking: the retention lock it promises would
-// have no effect on a simulator that stores no log entries.
+// have no effect on a simulator that stores no log entries in buckets.
 func unlockedBucket(body map[string]any) error {
 	if body["locked"] == true {
 		return invalid("Locking log buckets is not supported by the simulator.")

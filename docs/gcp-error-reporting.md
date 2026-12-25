@@ -22,7 +22,7 @@ status and select **Save status** to update the same group returned by the SDK.
 | `projects.events.list` | Requires one group ID. Lists its events from newest to oldest. |
 | `projects.groups.get` and `update` | Reads or replaces the group's OPEN, ACKNOWLEDGED, RESOLVED or MUTED status and up to five tracking URLs. Its resource name must match the path. |
 | `projects.deleteEvents` | Removes derived occurrences in the selected project and resets counts. It preserves source logs and group metadata, and reopens resolved groups. |
-| Cloud Logging `entries.list` | Reads the actual `reported_errors` log. Supply one `resourceNames` value and an exact `logName` filter. Logging configuration through the existing catalog stays available. |
+| Cloud Logging `entries.list` | Reads the actual `reported_errors` log among the other entries of the project. A `logName` filter selects it. [Cloud Logging](gcp-logging.md) describes the method and its filters. |
 
 The host's GCP provider prefix is `/_simulator/providers/gcp`. Point the Google
 discovery client's local `api_endpoint` at the prefix plus

@@ -21,6 +21,7 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/firebasestorage"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/firestore"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/licensemanager"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/logging"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/mediacdn"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/profiler"
 	gcpstorage "github.com/susumutomita/TenkaCloudSimulator/internal/gcp/storage"
@@ -136,6 +137,10 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
+	logs, err := newGCPLogging(db, cfg, errorReports)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
 	// App Engine shares the configured project and owner. Deployments copy
 	// Python sources from Cloud Storage objects of that project.
 	appEngine, err := gcpappengine.New(db, gcpappengine.Config{Project: cfg.GCPProject, Owner: cfg.GCPOwner,
@@ -213,6 +218,9 @@ func registerCloudStorage(db *sql.DB, registry *provider.Registry, cfg CloudStor
 			appEngine.ServeHTTP(w, r)
 		case errorreporting.Owns(r):
 			errorReports.ServeHTTP(w, r)
+		// The catalog serves the sinks, metrics and buckets of Cloud Logging.
+		case logging.Owns(r):
+			logs.ServeHTTP(w, r)
 		case catalog.Owns(r):
 			catalog.ServeHTTP(w, r)
 		default:

@@ -13,17 +13,13 @@ import (
 )
 
 const reportsPrefix = "/clouderrorreporting/"
-const logsPath = "/logging/v2/entries:list"
 
 func Owns(r *http.Request) bool {
 	path := r.URL.EscapedPath()
-	return path == logsPath || path == "/clouderrorreporting" || strings.HasPrefix(path, reportsPrefix)
+	return path == "/clouderrorreporting" || strings.HasPrefix(path, reportsPrefix)
 }
 func (e *Engine) route(r *http.Request) (string, string, error) {
 	path := r.URL.EscapedPath()
-	if path == logsPath && r.Method == http.MethodPost {
-		return "logs", "", nil
-	}
 	p := strings.Split(strings.TrimPrefix(path, "/"), "/")
 	if len(p) < 5 || p[0] != "clouderrorreporting" || p[1] != "v1beta1" || p[2] != "projects" {
 		return "", "", unsupported("Use the supported project-global Error Reporting v1beta1 routes.")
@@ -106,7 +102,7 @@ func (e *Engine) serve(w http.ResponseWriter, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, invalid("Request is too large or cannot be read.")
 	}
-	if kind == "report" || kind == "update" || kind == "logs" {
+	if kind == "report" || kind == "update" {
 		mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if err != nil || mt != "application/json" {
 			return nil, invalid("Use application/json for the request body.")
@@ -159,14 +155,7 @@ func (e *Engine) execute(ctx context.Context, tx *sql.Tx, kind, id string, raw [
 		}
 		return e.update(ctx, tx, g)
 	}
-	var q listQuery
-	var token string
-	var err error
-	if kind == "logs" {
-		q, token, err = e.logOptions(raw)
-	} else {
-		q, token, err = parseList(kind, values)
-	}
+	q, token, err := parseList(kind, values)
 	if err != nil {
 		return nil, err
 	}

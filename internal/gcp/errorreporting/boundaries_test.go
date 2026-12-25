@@ -14,7 +14,7 @@ func TestErrorReportingNativeBoundaries(t *testing.T) {
 	for _, check := range []struct {
 		path string
 		owns bool
-	}{{logsPath, true}, {erPrefix + "groupStats", true}, {"/logging/v2/projects/test-project/sinks", false}, {"/clouderrorreportingSuffix", false}} {
+	}{{"/logging/v2/entries:list", false}, {erPrefix + "groupStats", true}, {"/logging/v2/projects/test-project/sinks", false}, {"/clouderrorreportingSuffix", false}} {
 		if Owns(httptest.NewRequest("GET", check.path, nil)) != check.owns {
 			t.Fatal("routing scope", check.path)
 		}
@@ -48,15 +48,6 @@ func TestErrorReportingNativeBoundaries(t *testing.T) {
 	h.call(t, "owner", "PUT", p, map[string]any{"name": row["name"]}, 200)
 	nonexistent := strings.Repeat("q", 22)
 	h.call(t, "owner", "PUT", erPrefix+"groups/"+nonexistent, map[string]any{"name": "projects/" + testProject + "/groups/" + nonexistent}, 404)
-	for _, spec := range []struct {
-		key  string
-		val  any
-		code int
-	}{{"pageSize", 101, 400}, {"pageSize", "1", 400}, {"orderBy", "desc", 501}, {"filter", "logName = \"invalid\"", 501}, {"bogus", true, 400}} {
-		body := logBody(testProject)
-		body[spec.key] = spec.val
-		h.call(t, "owner", "POST", logsPath, body, spec.code)
-	}
 	for _, test := range []struct {
 		msg, service, user string
 		when               time.Time
@@ -134,7 +125,14 @@ func TestErrorReportingWriteReceipts(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.call(t, "owner", "GET", erPrefix+"groupStats", nil, 500)
-	h.call(t, "owner", "POST", logsPath, logBody(testProject), 500)
+	tx, err := h.storage.Database().Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.engine.LogEntries(t.Context(), tx, time.Time{}); err == nil {
+		t.Error("a corrupt entry is listed")
+	}
+	tx.Rollback()
 	if _, err = h.storage.Database().Exec("UPDATE gcp_error_projects SET owner='changed'"); err != nil {
 		t.Fatal(err)
 	}

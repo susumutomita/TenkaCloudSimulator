@@ -1,5 +1,6 @@
 // Package errorreporting implements the local project-global Error Reporting API
-// and its native Cloud Logging source log. Both are owned by the project actor.
+// and keeps the log of the reported errors, which package logging lists. Both
+// are owned by the project actor.
 package errorreporting
 
 import (
@@ -94,7 +95,6 @@ var wireNames = map[string][]string{
 	"event": {"eventTime", "serviceContext", "message", "context"}, "serviceContext": {"service", "version"},
 	"context": {"reportLocation", "user"}, "reportLocation": {"functionName", "filePath", "lineNumber"},
 	"group": {"name", "groupId", "resolutionStatus", "trackingIssues"}, "trackingIssues": {"url"},
-	"logs": {"resourceNames", "filter", "orderBy", "pageSize", "pageToken"},
 }
 
 func shape(raw json.RawMessage, kind string) error {

@@ -80,12 +80,28 @@ func groupStats(t *testing.T, h *harness, query string) []any {
 	t.Helper()
 	return h.call(t, "owner", "GET", erPrefix+"groupStats"+query, nil, 200)["errorGroupStats"].([]any)
 }
-func logBody(p string) map[string]any {
-	return map[string]any{"resourceNames": []string{"projects/" + p}, "filter": `logName="projects/` + p + `/logs/clouderrorreporting.googleapis.com%2Freported_errors"`}
-}
+
+// logs reads the source log as Cloud Logging does.
 func logs(t *testing.T, h *harness) []any {
 	t.Helper()
-	return h.call(t, "owner", "POST", logsPath, logBody(testProject), 200)["entries"].([]any)
+	tx, err := h.storage.Database().Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	raw, err := h.engine.LogEntries(t.Context(), tx, h.engine.cfg.Now().Add(-retention))
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := []any{}
+	for _, one := range raw {
+		var entry any
+		if err := json.Unmarshal(one, &entry); err != nil {
+			t.Fatal(err)
+		}
+		entries = append(entries, entry)
+	}
+	return entries
 }
 func counts(t *testing.T, h *harness) (int, int, int) {
 	t.Helper()
@@ -174,7 +190,6 @@ func TestReportingOwnerValidationAndAtomicFailures(t *testing.T) {
 		ev["eventTime"] = fixedTime.Add(dt).Format(stampLayout)
 		h.call(t, "owner", "POST", erPrefix+"events:report", ev, 400)
 	}
-	h.call(t, "owner", "POST", logsPath, logBody("other-project"), 403)
 	h.call(t, "owner", "GET", erPrefix+"events", nil, 400)
 	h.call(t, "owner", "GET", erPrefix+"groupStats?serviceFilter.resourceType=global", nil, 501)
 	h.call(t, "owner", "GET", erPrefix+"groups/"+strings.Repeat("A", 22), nil, 404)
@@ -233,20 +248,10 @@ func TestReportingListTokensIsolationAndBoundedRetention(t *testing.T) {
 	}
 	report(t, h, sample("New separate group"))
 	h.call(t, "owner", "GET", erPrefix+"groupStats?pageSize=1&pageToken="+token, nil, 400)
-	req := logBody(testProject)
-	req["pageSize"] = 2
-	req["orderBy"] = "timestamp desc"
-	first := h.call(t, "owner", "POST", logsPath, req, 200)
-	req["pageToken"] = first["nextPageToken"]
-	next := h.call(t, "owner", "POST", logsPath, req, 200)
-	if len(first["entries"].([]any)) != 2 || len(next["entries"].([]any)) != 2 || first["entries"].([]any)[0].(map[string]any)["insertId"] == next["entries"].([]any)[0].(map[string]any)["insertId"] {
-		t.Fatal("unstable page")
-	}
 	if err := h.storage.Close(); err != nil {
 		t.Fatal(err)
 	}
 	h = openTest(t, path, testProject)
-	h.call(t, "owner", "POST", logsPath, req, 400)
 	h.engine.cfg.Now = func() time.Time { return fixedTime.Add(31 * 24 * time.Hour) }
 	if len(groupStats(t, h, "")) != 0 || len(logs(t, h)) != 0 {
 		t.Fatal("expired entries survived")

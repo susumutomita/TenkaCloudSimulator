@@ -51,8 +51,8 @@ involve. It is not a plan.
 
 | Status | With an issue | Without an issue | Total |
 | --- | ---: | ---: | ---: |
-| Implemented in part | 16 | 0 | 16 |
-| Configuration records only | 58 | 0 | 58 |
+| Implemented in part | 17 | 0 | 17 |
+| Configuration records only | 57 | 0 | 57 |
 | Not started | 7 | 81 | 88 |
 | No separate API | 2 | 14 | 16 |
 | Part of another product | 1 | 33 | 34 |
@@ -122,7 +122,7 @@ that are not served.
 | [#369](https://github.com/susumutomita/TenkaCloudSimulator/issues/369) | Networking | Spectrum Access System | Not started | Closed as not planned. Alpha API for regulated radio equipment | [sasportal v1alpha1](https://sasportal.googleapis.com/$discovery/rest?version=v1alpha1) |
 | [#370](https://github.com/susumutomita/TenkaCloudSimulator/issues/370) | Networking | Telecom Network Automation | Not started | Issue open. Google publishes the service definition but its discovery document is not public. Blueprints start from a Google catalog. [Service definition](https://github.com/googleapis/googleapis/blob/172e6463a2dfae51c381cbeff940454b04f62bff/google/cloud/telcoautomation/v1/telcoautomation.proto) | — |
 | [#371](https://github.com/susumutomita/TenkaCloudSimulator/issues/371) | Networking | Virtual Private Cloud | Configuration records only | Networks, subnetworks, firewalls and routes. No packet is routed. [Operations and limits](gcp-catalog.md) | [compute v1](https://compute.googleapis.com/$discovery/rest?version=v1) |
-| [#372](https://github.com/susumutomita/TenkaCloudSimulator/issues/372) | Operations | Cloud Logging | Configuration records only | Sinks, exclusions, metrics, buckets and views. Entries cannot be written; `entries.list` returns only reported errors. [Operations and limits](gcp-catalog.md) | [logging v2](https://logging.googleapis.com/$discovery/rest?version=v2) |
+| [#372](https://github.com/susumutomita/TenkaCloudSimulator/issues/372) | Operations | Cloud Logging | Implemented in part | Entries are written and found with the query language over REST. Sinks, exclusions, metrics, buckets and views are records without effect. [Operations and limits](gcp-logging.md) | [logging v2](https://logging.googleapis.com/$discovery/rest?version=v2) |
 | [#373](https://github.com/susumutomita/TenkaCloudSimulator/issues/373) | Operations | Error Reporting | Implemented in part | Event grouping and group states. [Operations and limits](gcp-error-reporting.md) | — |
 | [#374](https://github.com/susumutomita/TenkaCloudSimulator/issues/374) | Operations | Cloud Monitoring | Configuration records only | Alert policies, notification channels and uptime checks. No time series. [Operations and limits](gcp-catalog.md) | [monitoring v3](https://monitoring.googleapis.com/$discovery/rest?version=v3) |
 | [#375](https://github.com/susumutomita/TenkaCloudSimulator/issues/375) | Operations | Cloud Profiler | Implemented in part | Checked and stored pprof profiles. [Operations and limits](gcp-profiler.md) | — |

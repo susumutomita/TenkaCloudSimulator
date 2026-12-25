@@ -13,7 +13,6 @@ import (
 	"slices"
 	"sort"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -27,13 +26,6 @@ type cursor struct {
 	Revision int64
 	Offset   int
 	End      string
-}
-type logRead struct {
-	Names  []string `json:"resourceNames"`
-	Filter string   `json:"filter"`
-	Order  string   `json:"orderBy"`
-	Size   int      `json:"pageSize"`
-	Token  string   `json:"pageToken"`
 }
 
 var periods = map[string]time.Duration{"PERIOD_1_HOUR": time.Hour, "PERIOD_6_HOURS": 6 * time.Hour, "PERIOD_1_DAY": 24 * time.Hour, "PERIOD_1_WEEK": 7 * 24 * time.Hour, "PERIOD_30_DAYS": retention}
@@ -77,36 +69,27 @@ func parseList(kind string, v url.Values) (listQuery, string, error) {
 	}
 	return q, v.Get("pageToken"), nil
 }
-func (e *Engine) logOptions(raw []byte) (listQuery, string, error) {
-	var input logRead
-	q := listQuery{Kind: "logs", Size: 20}
-	if err := shape(raw, "logs"); err != nil {
-		return q, "", err
+
+// LogEntries returns the entries of the log of reported errors. Cloud Logging
+// lists them together with its own.
+func (e *Engine) LogEntries(ctx context.Context, tx *sql.Tx, since time.Time) ([]json.RawMessage, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT document FROM gcp_error_source_logs WHERE project=? AND stamp>=? ORDER BY stamp, insert_id", e.cfg.Project, since.UTC().Format(stampLayout))
+	if err != nil {
+		return nil, err
 	}
-	if json.Unmarshal(raw, &input) != nil {
-		return q, "", invalid("Malformed log list request.")
+	defer rows.Close()
+	entries := []json.RawMessage{}
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		if !json.Valid([]byte(raw)) {
+			return nil, errors.New("corrupt Error Reporting source log")
+		}
+		entries = append(entries, json.RawMessage(raw))
 	}
-	if len(input.Names) != 1 || input.Names[0] != "projects/"+e.cfg.Project {
-		return q, "", forbidden()
-	}
-	field, value, ok := strings.Cut(input.Filter, "=")
-	if !ok || strings.TrimSpace(field) != "logName" || strings.TrimSpace(value) != strconv.Quote(e.logName()) {
-		return q, "", unsupported("Select the reported_errors source log using an exact logName filter.")
-	}
-	if input.Order == "" {
-		input.Order = "timestamp asc"
-	}
-	if input.Order != "timestamp asc" && input.Order != "timestamp desc" {
-		return q, "", unsupported("Only timestamp log ordering is supported.")
-	}
-	if input.Size < 0 || input.Size > 100 {
-		return q, "", invalid("Use pageSize from zero through 100.")
-	}
-	if input.Size > 0 {
-		q.Size = input.Size
-	}
-	q.Order = input.Order
-	return q, input.Token, nil
+	return entries, rows.Err()
 }
 
 func (e *Engine) page(q listQuery, token string, revision int64, now time.Time) (cursor, error) {
@@ -152,44 +135,16 @@ func (e *Engine) list(ctx context.Context, tx *sql.Tx, q listQuery, token string
 	if err != nil {
 		return nil, err
 	}
-	var items []any
-	key := "entries"
-	res := map[string]any{}
-	if q.Kind == "logs" {
-		order := "ASC"
-		if q.Order == "timestamp desc" {
-			order = "DESC"
-		}
-		rows, err := tx.QueryContext(ctx, "SELECT document FROM gcp_error_source_logs WHERE project=? ORDER BY stamp "+order+",insert_id "+order, e.cfg.Project)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var raw string
-			if err := rows.Scan(&raw); err != nil {
-				return nil, err
-			}
-			if !json.Valid([]byte(raw)) {
-				return nil, errors.New("corrupt Error Reporting source log")
-			}
-			items = append(items, json.RawMessage(raw))
-		}
-		if err = rows.Err(); err != nil {
-			return nil, err
-		}
-	} else {
-		end, _ := time.Parse(stampLayout, p.End)
-		begin := end.Add(-periods[q.Period]).UTC().Format(stampLayout)
-		res["timeRangeBegin"] = begin
-		key = "errorEvents"
-		if q.Kind == "stats" {
-			key = "errorGroupStats"
-		}
-		items, err = e.observations(ctx, tx, q, begin, p.End)
-		if err != nil {
-			return nil, err
-		}
+	end, _ := time.Parse(stampLayout, p.End)
+	begin := end.Add(-periods[q.Period]).UTC().Format(stampLayout)
+	res := map[string]any{"timeRangeBegin": begin}
+	key := "errorEvents"
+	if q.Kind == "stats" {
+		key = "errorGroupStats"
+	}
+	items, err := e.observations(ctx, tx, q, begin, p.End)
+	if err != nil {
+		return nil, err
 	}
 	part, next := e.slice(items, p)
 	if len(part) > 0 {

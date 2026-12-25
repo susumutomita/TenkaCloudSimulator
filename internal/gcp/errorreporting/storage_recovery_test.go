@@ -197,7 +197,6 @@ func TestErrorReportingIncompleteSchemaDisallowsPartialReads(t *testing.T) {
 		table, column, method, path string
 		body                        any
 	}{
-		{"gcp_error_source_logs", "document", "POST", logsPath, logBody(testProject)},
 		{"gcp_error_source_logs", "document", "GET", erPrefix + "groupStats", nil},
 		{"gcp_error_source_logs", "document", "GET", erPrefix + "events?groupId=" + id, nil},
 		{"gcp_error_groups", "tracking", "GET", erPrefix + "groups/" + id, nil},
