@@ -1,6 +1,7 @@
 {
  "client": "medialive",
  "denied": "ForbiddenException",
+ "not_exercised": {"StartChannel": "A channel needs a role and a transport stream with Dolby audio in S3; test/e2e/medialive_channel.py runs it by hand and this fixture checks its refusal.", "StopChannel": "Only a started channel can be stopped; test/e2e/medialive_channel.py does it and this fixture checks the refusal."},
  "steps": [
   {"op": "create_input_security_group", "args": {"WhitelistRules": [{"Cidr": "10.0.0.0/8"}], "Tags": {"team": "a"}}, "save": {"group": "SecurityGroup.Id", "grouparn": "SecurityGroup.Arn"}, "expect": {"SecurityGroup.State": "IDLE", "SecurityGroup.Tags": {"team": "a"}}},
   {"op": "describe_input_security_group", "args": {"InputSecurityGroupId": "${group}"}, "expect": {"WhitelistRules[0].Cidr": "10.0.0.0/8"}},

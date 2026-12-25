@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -122,7 +123,7 @@ func livePassThrough(group map[string]any) map[string]any {
 
 func (l *liveLab) channel(encoder map[string]any, attachments ...any) string {
 	got := l.live("POST", "/prod/channels", map[string]any{"name": "c", "channelClass": "SINGLE_PIPELINE", "roleArn": "arn:aws:iam::000000000000:role/live", "encoderSettings": encoder,
-		"destinations": []any{map[string]any{"id": "d", "settings": []any{map[string]any{"url": "s3ssl://out/x/i"}}}}, "inputAttachments": attachments})
+		"destinations": []any{map[string]any{"id": "d", "settings": []any{map[string]any{"url": "s3ssl://out/x/i"}}}}, "inputAttachments": append([]any{}, attachments...)})
 	expect(l.t, got, 201, "")
 	return "/prod/channels/" + str(member(l.t, got.body, "channel")["id"])
 }
@@ -158,6 +159,9 @@ func (l *liveLab) listed() (playlist string, frames []byte) {
 }
 
 func TestMediaLiveChannelPassesAudioThrough(t *testing.T) {
+	if mlSpan(1<<33-5, 5) != 10 || mlSpan(5, 1<<33-5) != -10 {
+		t.Fatal("the 33-bit clock starts again at 0")
+	}
 	lab := newLiveLab(t)
 	aac, dolby := testAC3("aac", 250), testAC3("show", 250) // 8 seconds
 	lab.objects["in/show.ts"] = testStream(0, []byte{0x0f, 0x81}, aac, dolby)
@@ -268,11 +272,20 @@ func TestMediaLiveFollowsALivePlaylist(t *testing.T) {
 	if playlist, got = lab.listed(); !bytes.Equal(got, frames(3, 15)) || !slices.Equal(lab.alerts(channel), []string{mlPaused + " SET"}) {
 		t.Fatal(len(got), playlist, lab.alerts(channel))
 	}
-	// The source has gone on without the channel, and then it ends.
-	publish(20, 23, "#EXT-X-ENDLIST\n")
+	// The source has gone on without the channel, it has a discontinuity, and then it ends.
+	publish(20, 26, "#EXT-X-ENDLIST\n")
+	list := string(lab.objects["in/live/high.m3u8"])
+	lab.objects["in/live/high.m3u8"] = []byte(strings.Replace(list, "#EXTINF:1.6,\ns22.ts\n#EXTINF:1.6,\ns23.ts\n#EXTINF:1.6,\ns24.ts\n", "#EXT-X-DISCONTINUITY\n", 1))
 	lab.pass(12)
 	playlist, got = lab.listed()
-	if want := append(frames(3, 15), frames(20, 24)...); !bytes.Equal(got, want) || strings.Count(playlist, "#EXT-X-DISCONTINUITY\n") != 1 || !slices.Equal(lab.alerts(channel), []string{mlPaused + " CLEARED", mlPaused + " SET"}) {
+	var seconds float64
+	for line := range strings.Lines(playlist) {
+		var length float64
+		_, _ = fmt.Sscanf(line, "#EXTINF:%f,", &length)
+		seconds += length
+	}
+	want := slices.Concat(frames(3, 15), frames(20, 22), frames(25, 27))
+	if !bytes.Equal(got, want) || math.Abs(seconds-float64(len(want)/128)*0.032) > 0.001 || strings.Count(playlist, "#EXT-X-DISCONTINUITY\n") != 1 || !slices.Equal(lab.alerts(channel), []string{mlPaused + " CLEARED", mlPaused + " SET"}) {
 		t.Fatal(len(got), len(want), playlist, lab.alerts(channel))
 	}
 }
