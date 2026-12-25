@@ -421,6 +421,9 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [Dataflow jobs of the classic template Word_Count over Cloud Storage objects](docs/gcp-dataflow.md),
   [Earth Engine images from GeoTIFF objects, with expressions and region statistics over their pixels](docs/gcp-earth-engine.md),
   [Data Studio search, trash, sharing and purge of synthetic assets from an operator's file (`--data-studio-assets-file`)](docs/gcp-data-studio.md),
+  [Cloud KMS keys that encrypt, sign and make MACs in software, with versions, rotation and destruction](docs/gcp-kms.md),
+  [Secret Manager and Parameter Manager with versions, aliases, expiry and parameters that render secrets](docs/gcp-secret-manager.md),
+  [Certificate Authority Service that signs real certificates and revocation lists and publishes none at a URL](docs/gcp-certificate-authority-service.md),
   [Google Cloud console](docs/gcp-console.md),
   [saved Compute Engine global operations](docs/gcp-catalog.md#console-and-api-reference),
   [Azure console](docs/azure-console.md),
@@ -708,7 +711,8 @@ Use an explicit local endpoint and the guide's local authentication, never real 
 - This is a learning simulator, not a production cloud replacement. Cloud APIs,
   IAM and console behavior are limited subsets. Unlisted services and operations
   are unsupported; roadmap entries are not working features.
-- Secrets Manager values and KMS key material are stored in local SQLite.
+- Secrets Manager values and KMS key material are stored in local SQLite, and so are the
+  secrets, parameters, keys and certificate authority keys of Google Cloud, in plaintext.
   Do not use real secrets or treat this as production secret storage.
 - Give each team its own **process, SQLite database and operator token**.
   Hosts authenticate users, authorize proxy routes and issue identity-bound

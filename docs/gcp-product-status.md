@@ -52,9 +52,9 @@ involve. It is not a plan.
 
 | Status | With an issue | Without an issue | Total |
 | --- | ---: | ---: | ---: |
-| Implemented in part | 17 | 0 | 17 |
+| Implemented in part | 17 | 3 | 20 |
 | Configuration records only | 60 | 0 | 60 |
-| Not started | 4 | 81 | 85 |
+| Not started | 4 | 78 | 82 |
 | No separate API | 2 | 14 | 16 |
 | Part of another product | 1 | 33 | 34 |
 | Retired or closed to new use | 2 | 1 | 3 |
@@ -159,7 +159,8 @@ that are not served.
 
 ## Products without an issue
 
-The simulator serves none of these products.
+The simulator serves the products marked "Implemented in part" and none of the
+others.
 
 | Category | Product | Status | Scope or reason | Official API |
 | --- | --- | --- | --- | --- |
@@ -237,19 +238,19 @@ The simulator serves none of these products.
 | Security | Assured Workloads | Not started | Folder and control records | [assuredworkloads v1](https://assuredworkloads.googleapis.com/$discovery/rest?version=v1) |
 | Security | Audit Manager | Not started | Audit reports | [auditmanager v1](https://auditmanager.googleapis.com/$discovery/rest?version=v1) (outside the pinned package) |
 | Security | Binary Authorization | Not started | Signatures and policies could be checked locally | [binaryauthorization v1](https://binaryauthorization.googleapis.com/$discovery/rest?version=v1); [containeranalysis v1](https://containeranalysis.googleapis.com/$discovery/rest?version=v1) |
-| Security | Certificate Authority Service | Not started | Certificates could be issued and revoked locally | [privateca v1](https://privateca.googleapis.com/$discovery/rest?version=v1) |
+| Security | Certificate Authority Service | Implemented in part | Root and subordinate authorities that sign certificates and revocation lists, with issuance policies and templates. Nothing is published at a URL. [Operations and limits](gcp-certificate-authority-service.md) | [privateca v1](https://privateca.googleapis.com/$discovery/rest?version=v1) |
 | Security | Certificate Manager | Not started | Certificate and map records | [certificatemanager v1](https://certificatemanager.googleapis.com/$discovery/rest?version=v1) |
 | Security | Cloud Asset Inventory | Not started | Local resources could be listed and searched | [cloudasset v1](https://cloudasset.googleapis.com/$discovery/rest?version=v1) |
 | Security | Cloud External Key Manager (Cloud EKM) | Part of another product | The `ekmConnections` resource of Cloud KMS, for external key managers | — |
 | Security | Cloud HSM | Part of another product | The `HSM` protection level of Cloud KMS | — |
-| Security | Cloud Key Management Service (Cloud KMS) | Not started | Encryption and signatures could be computed locally | [cloudkms v1](https://cloudkms.googleapis.com/$discovery/rest?version=v1) |
+| Security | Cloud Key Management Service (Cloud KMS) | Implemented in part | Software keys that encrypt, sign and make MACs, with versions, rotation and scheduled destruction. No HSM, import or external keys. [Operations and limits](gcp-kms.md) | [cloudkms v1](https://cloudkms.googleapis.com/$discovery/rest?version=v1) |
 | Security | Cyber Insurance Hub | No separate API | No public definition was found | — |
 | Security | Key Access Justifications (KAJ) | Part of another product | A policy field of Cloud KMS | — |
 | Security | Model Armor | Not started | Templates could be stored. Decisions need a trained model | [modelarmor v1](https://modelarmor.googleapis.com/$discovery/rest?version=v1) (outside the pinned package) |
 | Security | Security Command Center | Not started | Finding records | [securitycenter v1](https://securitycenter.googleapis.com/$discovery/rest?version=v1) |
 | Security | Sensitive Data Protection | Not started | Rules, check digits and masking could be computed locally | [dlp v2](https://dlp.googleapis.com/$discovery/rest?version=v2) |
 | Security | VPC Service Controls | Part of another product | The `servicePerimeters` resource of Access Context Manager | — |
-| Security | Secret Manager | Not started | Secret versions could be stored locally | [secretmanager v1](https://secretmanager.googleapis.com/$discovery/rest?version=v1); [parametermanager v1](https://parametermanager.googleapis.com/$discovery/rest?version=v1) |
+| Security | Secret Manager | Implemented in part | Global and regional secrets with versions, aliases, expiry and delayed destruction, and Parameter Manager, which renders them. No rotation or notifications. [Operations and limits](gcp-secret-manager.md) | [secretmanager v1](https://secretmanager.googleapis.com/$discovery/rest?version=v1); [parametermanager v1](https://parametermanager.googleapis.com/$discovery/rest?version=v1) |
 | Security | Web Security Scanner | Not started | Scans external sites | [websecurityscanner v1](https://websecurityscanner.googleapis.com/$discovery/rest?version=v1) |
 | Identity | Access Approval | Not started | Answers requests from Google staff | [accessapproval v1](https://accessapproval.googleapis.com/$discovery/rest?version=v1) |
 | Identity | Access Context Manager | Not started | Access level records | [accesscontextmanager v1](https://accesscontextmanager.googleapis.com/$discovery/rest?version=v1) |

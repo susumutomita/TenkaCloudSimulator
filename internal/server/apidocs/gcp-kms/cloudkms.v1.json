@@ -1,0 +1,2210 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Cloud KMS v1",
+    "version": "v1",
+    "description": "Google Cloud KMS on the local simulator. The keys are real and made in software: other tools verify the signatures. Their material is plaintext in the state file. Use no key here for real data. The configured project owner can use the API. The simulator does not evaluate Google IAM."
+  },
+  "servers": [
+    {
+      "url": "/_simulator/providers/gcp/cloudkms/v1"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Key rings"
+    },
+    {
+      "name": "Keys"
+    },
+    {
+      "name": "Use a key"
+    },
+    {
+      "name": "Versions"
+    }
+  ],
+  "paths": {
+    "/projects/{project}/locations/{location}/keyRings": {
+      "post": {
+        "operationId": "locations.keyRings.create",
+        "summary": "Create a key ring",
+        "description": "Creates a key ring. The simulator does not delete key rings.",
+        "tags": [
+          "Key rings"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "keyRingId",
+            "in": "query",
+            "required": false,
+            "description": "Required. The ID of the new key ring.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyRing"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyRing"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "locations.keyRings.list",
+        "summary": "List key rings",
+        "description": "Lists the key rings of a location by name.",
+        "tags": [
+          "Key rings"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListKeyRingsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/keyRings/{keyRing}": {
+      "get": {
+        "operationId": "locations.keyRings.get",
+        "summary": "Get a key ring",
+        "description": "Returns a key ring.",
+        "tags": [
+          "Key rings"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/keyRing"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyRing"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/keyRings/{keyRing}/cryptoKeys": {
+      "post": {
+        "operationId": "locations.keyRings.cryptoKeys.create",
+        "summary": "Create a key",
+        "description": "Creates a key with its first version. The simulator makes the material in software. The simulator does not delete keys. Destroy the versions instead.",
+        "tags": [
+          "Keys"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/keyRing"
+          },
+          {
+            "name": "cryptoKeyId",
+            "in": "query",
+            "required": false,
+            "description": "Required. The ID of the new key.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "skipInitialVersionCreation",
+            "in": "query",
+            "required": false,
+            "description": "Creates the key without a version.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CryptoKey"
+              },
+              "example": {
+                "purpose": "ENCRYPT_DECRYPT"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CryptoKey"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "locations.keyRings.cryptoKeys.list",
+        "summary": "List keys",
+        "description": "Lists the keys of a key ring by name.",
+        "tags": [
+          "Keys"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/keyRing"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListCryptoKeysResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/keyRings/{keyRing}/cryptoKeys/{cryptoKey}": {
+      "get": {
+        "operationId": "locations.keyRings.cryptoKeys.get",
+        "summary": "Get a key",
+        "description": "Returns a key with its primary version.",
+        "tags": [
+          "Keys"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/keyRing"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CryptoKey"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "locations.keyRings.cryptoKeys.patch",
+        "summary": "Change a key",
+        "description": "Changes the fields that updateMask names.",
+        "tags": [
+          "Keys"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/keyRing"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKey"
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "required": false,
+            "description": "Required. labels, nextRotationTime, rotationPeriod or versionTemplate.algorithm.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CryptoKey"
+              },
+              "example": {
+                "labels": {
+                  "team": "red"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CryptoKey"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/keyRings/{keyRing}/cryptoKeys/{cryptoKey}:updatePrimaryVersion": {
+      "post": {
+        "operationId": "locations.keyRings.cryptoKeys.updatePrimaryVersion",
+        "summary": "Choose the primary version",
+        "description": "Makes a version the one that encrypts. Older versions still decrypt what they encrypted.",
+        "tags": [
+          "Keys"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys/updatePrimaryVersion"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/keyRing"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCryptoKeyPrimaryVersionRequest"
+              },
+              "example": {
+                "cryptoKeyVersionId": "1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CryptoKey"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/keyRings/{keyRing}/cryptoKeys/{cryptoKey}:encrypt": {
+      "post": {
+        "operationId": "locations.keyRings.cryptoKeys.encrypt",
+        "summary": "Encrypt",
+        "description": "Encrypts with the primary version of a key with the purpose ENCRYPT_DECRYPT.",
+        "tags": [
+          "Use a key"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys/encrypt"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/keyRing"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EncryptRequest"
+              },
+              "example": {
+                "plaintext": "aGVsbG8="
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EncryptResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/keyRings/{keyRing}/cryptoKeys/{cryptoKey}:decrypt": {
+      "post": {
+        "operationId": "locations.keyRings.cryptoKeys.decrypt",
+        "summary": "Decrypt",
+        "description": "Decrypts what a version of this key encrypted. The version must be enabled.",
+        "tags": [
+          "Use a key"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys/decrypt"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/keyRing"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecryptRequest"
+              },
+              "example": {
+                "ciphertext": "BASE64"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecryptResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/keyRings/{keyRing}/cryptoKeys/{cryptoKey}/cryptoKeyVersions": {
+      "post": {
+        "operationId": "locations.keyRings.cryptoKeys.cryptoKeyVersions.create",
+        "summary": "Create a version",
+        "description": "Adds a version with new material. It does not become the primary version.",
+        "tags": [
+          "Versions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys.cryptoKeyVersions/create"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/keyRing"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CryptoKeyVersion"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CryptoKeyVersion"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "locations.keyRings.cryptoKeys.cryptoKeyVersions.list",
+        "summary": "List versions",
+        "description": "Lists the versions of a key by number.",
+        "tags": [
+          "Versions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys.cryptoKeyVersions/list"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/keyRing"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKey"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "The most items of a page.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "nextPageToken of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListCryptoKeyVersionsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/keyRings/{keyRing}/cryptoKeys/{cryptoKey}/cryptoKeyVersions/{cryptoKeyVersion}": {
+      "get": {
+        "operationId": "locations.keyRings.cryptoKeys.cryptoKeyVersions.get",
+        "summary": "Get a version",
+        "description": "Returns a version. No reply has its material.",
+        "tags": [
+          "Versions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys.cryptoKeyVersions/get"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/keyRing"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKey"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKeyVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CryptoKeyVersion"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "locations.keyRings.cryptoKeys.cryptoKeyVersions.patch",
+        "summary": "Enable or disable a version",
+        "description": "Changes the state of a version.",
+        "tags": [
+          "Versions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys.cryptoKeyVersions/patch"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/keyRing"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKey"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKeyVersion"
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "required": false,
+            "description": "Required. state",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CryptoKeyVersion"
+              },
+              "example": {
+                "state": "DISABLED"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CryptoKeyVersion"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/keyRings/{keyRing}/cryptoKeys/{cryptoKey}/cryptoKeyVersions/{cryptoKeyVersion}:destroy": {
+      "post": {
+        "operationId": "locations.keyRings.cryptoKeys.cryptoKeyVersions.destroy",
+        "summary": "Schedule the destruction of a version",
+        "description": "The version cannot be used from now on. Its material is erased after destroyScheduledDuration of the key.",
+        "tags": [
+          "Versions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys.cryptoKeyVersions/destroy"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/keyRing"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKey"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKeyVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CryptoKeyVersion"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/keyRings/{keyRing}/cryptoKeys/{cryptoKey}/cryptoKeyVersions/{cryptoKeyVersion}:restore": {
+      "post": {
+        "operationId": "locations.keyRings.cryptoKeys.cryptoKeyVersions.restore",
+        "summary": "Cancel the destruction of a version",
+        "description": "The version becomes DISABLED. This works until the material is erased.",
+        "tags": [
+          "Versions"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys.cryptoKeyVersions/restore"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/keyRing"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKey"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKeyVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CryptoKeyVersion"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/keyRings/{keyRing}/cryptoKeys/{cryptoKey}/cryptoKeyVersions/{cryptoKeyVersion}/publicKey": {
+      "get": {
+        "operationId": "locations.keyRings.cryptoKeys.cryptoKeyVersions.getPublicKey",
+        "summary": "Get a public key",
+        "description": "Returns the public key of an asymmetric version.",
+        "tags": [
+          "Use a key"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys.cryptoKeyVersions/getPublicKey"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/keyRing"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKey"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKeyVersion"
+          },
+          {
+            "name": "publicKeyFormat",
+            "in": "query",
+            "required": false,
+            "description": "PEM or DER. Without it, the reply has the field pem.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicKey"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/keyRings/{keyRing}/cryptoKeys/{cryptoKey}/cryptoKeyVersions/{cryptoKeyVersion}:asymmetricSign": {
+      "post": {
+        "operationId": "locations.keyRings.cryptoKeys.cryptoKeyVersions.asymmetricSign",
+        "summary": "Sign",
+        "description": "Signs a digest, or data that the simulator digests.",
+        "tags": [
+          "Use a key"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys.cryptoKeyVersions/asymmetricSign"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/keyRing"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKey"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKeyVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AsymmetricSignRequest"
+              },
+              "example": {
+                "data": "aGVsbG8="
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsymmetricSignResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/keyRings/{keyRing}/cryptoKeys/{cryptoKey}/cryptoKeyVersions/{cryptoKeyVersion}:asymmetricDecrypt": {
+      "post": {
+        "operationId": "locations.keyRings.cryptoKeys.cryptoKeyVersions.asymmetricDecrypt",
+        "summary": "Decrypt with a private key",
+        "description": "Decrypts what the public key encrypted with RSA-OAEP.",
+        "tags": [
+          "Use a key"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys.cryptoKeyVersions/asymmetricDecrypt"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/keyRing"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKey"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKeyVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AsymmetricDecryptRequest"
+              },
+              "example": {
+                "ciphertext": "BASE64"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsymmetricDecryptResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/keyRings/{keyRing}/cryptoKeys/{cryptoKey}/cryptoKeyVersions/{cryptoKeyVersion}:macSign": {
+      "post": {
+        "operationId": "locations.keyRings.cryptoKeys.cryptoKeyVersions.macSign",
+        "summary": "Sign with a secret",
+        "description": "Returns the HMAC of data.",
+        "tags": [
+          "Use a key"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys.cryptoKeyVersions/macSign"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/keyRing"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKey"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKeyVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MacSignRequest"
+              },
+              "example": {
+                "data": "aGVsbG8="
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MacSignResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/keyRings/{keyRing}/cryptoKeys/{cryptoKey}/cryptoKeyVersions/{cryptoKeyVersion}:macVerify": {
+      "post": {
+        "operationId": "locations.keyRings.cryptoKeys.cryptoKeyVersions.macVerify",
+        "summary": "Verify a MAC",
+        "description": "Compares a tag with the HMAC of data. A tag that does not match is not an error.",
+        "tags": [
+          "Use a key"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys.cryptoKeyVersions/macVerify"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/keyRing"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKey"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKeyVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MacVerifyRequest"
+              },
+              "example": {
+                "data": "aGVsbG8=",
+                "mac": "BASE64"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MacVerifyResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/keyRings/{keyRing}/cryptoKeys/{cryptoKey}/cryptoKeyVersions/{cryptoKeyVersion}:rawEncrypt": {
+      "post": {
+        "operationId": "locations.keyRings.cryptoKeys.cryptoKeyVersions.rawEncrypt",
+        "summary": "Encrypt with AES-GCM",
+        "description": "Encrypts with a key with the purpose RAW_ENCRYPT_DECRYPT. Other tools can decrypt the result with the same key.",
+        "tags": [
+          "Use a key"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys.cryptoKeyVersions/rawEncrypt"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/keyRing"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKey"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKeyVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RawEncryptRequest"
+              },
+              "example": {
+                "plaintext": "aGVsbG8="
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RawEncryptResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/locations/{location}/keyRings/{keyRing}/cryptoKeys/{cryptoKey}/cryptoKeyVersions/{cryptoKeyVersion}:rawDecrypt": {
+      "post": {
+        "operationId": "locations.keyRings.cryptoKeys.cryptoKeyVersions.rawDecrypt",
+        "summary": "Decrypt with AES-GCM",
+        "description": "Decrypts what rawEncrypt returned.",
+        "tags": [
+          "Use a key"
+        ],
+        "externalDocs": {
+          "description": "Official reference",
+          "url": "https://docs.cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys.cryptoKeyVersions/rawDecrypt"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/project"
+          },
+          {
+            "$ref": "#/components/parameters/location"
+          },
+          {
+            "$ref": "#/components/parameters/keyRing"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKey"
+          },
+          {
+            "$ref": "#/components/parameters/cryptoKeyVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RawDecryptRequest"
+              },
+              "example": {
+                "ciphertext": "BASE64",
+                "initializationVector": "BASE64"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RawDecryptResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "project": {
+        "name": "project",
+        "in": "path",
+        "required": true,
+        "description": "Configured local project ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "location": {
+        "name": "location",
+        "in": "path",
+        "required": true,
+        "description": "A location that the simulator serves.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "keyRing": {
+        "name": "keyRing",
+        "in": "path",
+        "required": true,
+        "description": "Key ring ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "cryptoKey": {
+        "name": "cryptoKey",
+        "in": "path",
+        "required": true,
+        "description": "Key ID.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "cryptoKeyVersion": {
+        "name": "cryptoKeyVersion",
+        "in": "path",
+        "required": true,
+        "description": "The number of a version.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "KeyRing": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "createTime": {
+            "type": "string",
+            "description": "Output only."
+          }
+        }
+      },
+      "CryptoKey": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "primary": {
+            "$ref": "#/components/schemas/CryptoKeyVersion"
+          },
+          "purpose": {
+            "type": "string",
+            "description": "ENCRYPT_DECRYPT, ASYMMETRIC_SIGN, ASYMMETRIC_DECRYPT, RAW_ENCRYPT_DECRYPT or MAC."
+          },
+          "versionTemplate": {
+            "$ref": "#/components/schemas/CryptoKeyVersionTemplate"
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "rotationPeriod": {
+            "type": "string",
+            "description": "At least 86400s, with nextRotationTime. Only for ENCRYPT_DECRYPT."
+          },
+          "nextRotationTime": {
+            "type": "string",
+            "description": "RFC 3339. A new primary version is made at this time."
+          },
+          "destroyScheduledDuration": {
+            "type": "string",
+            "description": "From 86400s to 10368000s. The default is 2592000s, 30 days. It cannot be changed later."
+          },
+          "createTime": {
+            "type": "string",
+            "description": "Output only."
+          }
+        },
+        "required": [
+          "purpose"
+        ]
+      },
+      "CryptoKeyVersionTemplate": {
+        "type": "object",
+        "properties": {
+          "algorithm": {
+            "type": "string",
+            "description": "Required for a purpose other than ENCRYPT_DECRYPT, for example EC_SIGN_P256_SHA256."
+          },
+          "protectionLevel": {
+            "type": "string",
+            "description": "SOFTWARE, the only one that the simulator has."
+          }
+        }
+      },
+      "CryptoKeyVersion": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "state": {
+            "type": "string",
+            "description": "ENABLED, DISABLED, DESTROY_SCHEDULED or DESTROYED."
+          },
+          "algorithm": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "protectionLevel": {
+            "type": "string",
+            "description": "SOFTWARE, the only one that the simulator has."
+          },
+          "createTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "generateTime": {
+            "type": "string",
+            "description": "Output only."
+          },
+          "destroyTime": {
+            "type": "string",
+            "description": "Output only. When the material will be erased."
+          },
+          "destroyEventTime": {
+            "type": "string",
+            "description": "Output only. When the material was erased."
+          }
+        }
+      },
+      "UpdateCryptoKeyPrimaryVersionRequest": {
+        "type": "object",
+        "properties": {
+          "cryptoKeyVersionId": {
+            "type": "string",
+            "description": "The number of the version."
+          }
+        },
+        "required": [
+          "cryptoKeyVersionId"
+        ]
+      },
+      "EncryptRequest": {
+        "type": "object",
+        "properties": {
+          "plaintext": {
+            "type": "string",
+            "description": "Base64, at most 64 KiB."
+          },
+          "plaintextCrc32c": {
+            "type": "string",
+            "format": "int64",
+            "description": "CRC32C of plaintext. A wrong one is refused."
+          },
+          "additionalAuthenticatedData": {
+            "type": "string",
+            "description": "Base64. Decryption needs the same."
+          },
+          "additionalAuthenticatedDataCrc32c": {
+            "type": "string",
+            "format": "int64",
+            "description": "CRC32C of additionalAuthenticatedData. A wrong one is refused."
+          }
+        },
+        "required": [
+          "plaintext"
+        ]
+      },
+      "EncryptResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The version that encrypted."
+          },
+          "ciphertext": {
+            "type": "string"
+          },
+          "ciphertextCrc32c": {
+            "type": "string",
+            "format": "int64"
+          },
+          "verifiedPlaintextCrc32c": {
+            "type": "boolean",
+            "description": "Output only. Whether the request had this checksum."
+          },
+          "verifiedAdditionalAuthenticatedDataCrc32c": {
+            "type": "boolean",
+            "description": "Output only. Whether the request had this checksum."
+          },
+          "protectionLevel": {
+            "type": "string",
+            "description": "SOFTWARE, the only one that the simulator has."
+          }
+        }
+      },
+      "DecryptRequest": {
+        "type": "object",
+        "properties": {
+          "ciphertext": {
+            "type": "string"
+          },
+          "ciphertextCrc32c": {
+            "type": "string",
+            "format": "int64",
+            "description": "CRC32C of ciphertext. A wrong one is refused."
+          },
+          "additionalAuthenticatedData": {
+            "type": "string",
+            "description": "Base64. Decryption needs the same."
+          },
+          "additionalAuthenticatedDataCrc32c": {
+            "type": "string",
+            "format": "int64",
+            "description": "CRC32C of additionalAuthenticatedData. A wrong one is refused."
+          }
+        },
+        "required": [
+          "ciphertext"
+        ]
+      },
+      "DecryptResponse": {
+        "type": "object",
+        "properties": {
+          "plaintext": {
+            "type": "string"
+          },
+          "plaintextCrc32c": {
+            "type": "string",
+            "format": "int64"
+          },
+          "usedPrimary": {
+            "type": "boolean"
+          },
+          "protectionLevel": {
+            "type": "string",
+            "description": "SOFTWARE, the only one that the simulator has."
+          }
+        }
+      },
+      "PublicKey": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "pem": {
+            "type": "string"
+          },
+          "pemCrc32c": {
+            "type": "string",
+            "format": "int64"
+          },
+          "publicKeyFormat": {
+            "type": "string"
+          },
+          "publicKey": {
+            "$ref": "#/components/schemas/ChecksummedData"
+          },
+          "protectionLevel": {
+            "type": "string",
+            "description": "SOFTWARE, the only one that the simulator has."
+          }
+        }
+      },
+      "ChecksummedData": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string",
+            "description": "Base64."
+          },
+          "crc32cChecksum": {
+            "type": "string",
+            "format": "int64"
+          }
+        }
+      },
+      "AsymmetricSignRequest": {
+        "type": "object",
+        "properties": {
+          "digest": {
+            "$ref": "#/components/schemas/Digest"
+          },
+          "digestCrc32c": {
+            "type": "string",
+            "format": "int64",
+            "description": "CRC32C of the digest. A wrong one is refused."
+          },
+          "data": {
+            "type": "string",
+            "description": "Base64, at most 64 KiB, instead of digest."
+          },
+          "dataCrc32c": {
+            "type": "string",
+            "format": "int64",
+            "description": "CRC32C of data. A wrong one is refused."
+          }
+        }
+      },
+      "Digest": {
+        "type": "object",
+        "properties": {
+          "sha256": {
+            "type": "string",
+            "description": "Base64. Set the one that the algorithm uses."
+          },
+          "sha384": {
+            "type": "string"
+          },
+          "sha512": {
+            "type": "string"
+          }
+        }
+      },
+      "AsymmetricSignResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          },
+          "signatureCrc32c": {
+            "type": "string",
+            "format": "int64"
+          },
+          "verifiedDigestCrc32c": {
+            "type": "boolean",
+            "description": "Output only. Whether the request had this checksum."
+          },
+          "verifiedDataCrc32c": {
+            "type": "boolean",
+            "description": "Output only. Whether the request had this checksum."
+          },
+          "protectionLevel": {
+            "type": "string",
+            "description": "SOFTWARE, the only one that the simulator has."
+          }
+        }
+      },
+      "AsymmetricDecryptRequest": {
+        "type": "object",
+        "properties": {
+          "ciphertext": {
+            "type": "string"
+          },
+          "ciphertextCrc32c": {
+            "type": "string",
+            "format": "int64",
+            "description": "CRC32C of ciphertext. A wrong one is refused."
+          }
+        },
+        "required": [
+          "ciphertext"
+        ]
+      },
+      "AsymmetricDecryptResponse": {
+        "type": "object",
+        "properties": {
+          "plaintext": {
+            "type": "string"
+          },
+          "plaintextCrc32c": {
+            "type": "string",
+            "format": "int64"
+          },
+          "verifiedCiphertextCrc32c": {
+            "type": "boolean",
+            "description": "Output only. Whether the request had this checksum."
+          },
+          "protectionLevel": {
+            "type": "string",
+            "description": "SOFTWARE, the only one that the simulator has."
+          }
+        }
+      },
+      "MacSignRequest": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string",
+            "description": "Base64, at most 64 KiB."
+          },
+          "dataCrc32c": {
+            "type": "string",
+            "format": "int64",
+            "description": "CRC32C of data. A wrong one is refused."
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "MacSignResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "macCrc32c": {
+            "type": "string",
+            "format": "int64"
+          },
+          "verifiedDataCrc32c": {
+            "type": "boolean",
+            "description": "Output only. Whether the request had this checksum."
+          },
+          "protectionLevel": {
+            "type": "string",
+            "description": "SOFTWARE, the only one that the simulator has."
+          }
+        }
+      },
+      "MacVerifyRequest": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string",
+            "description": "Base64, at most 64 KiB."
+          },
+          "dataCrc32c": {
+            "type": "string",
+            "format": "int64",
+            "description": "CRC32C of data. A wrong one is refused."
+          },
+          "mac": {
+            "type": "string"
+          },
+          "macCrc32c": {
+            "type": "string",
+            "format": "int64",
+            "description": "CRC32C of mac. A wrong one is refused."
+          }
+        },
+        "required": [
+          "data",
+          "mac"
+        ]
+      },
+      "MacVerifyResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "verifiedSuccessIntegrity": {
+            "type": "boolean",
+            "description": "The same as success."
+          },
+          "verifiedDataCrc32c": {
+            "type": "boolean",
+            "description": "Output only. Whether the request had this checksum."
+          },
+          "verifiedMacCrc32c": {
+            "type": "boolean",
+            "description": "Output only. Whether the request had this checksum."
+          },
+          "protectionLevel": {
+            "type": "string",
+            "description": "SOFTWARE, the only one that the simulator has."
+          }
+        }
+      },
+      "RawEncryptRequest": {
+        "type": "object",
+        "properties": {
+          "plaintext": {
+            "type": "string",
+            "description": "Base64, at most 64 KiB."
+          },
+          "plaintextCrc32c": {
+            "type": "string",
+            "format": "int64",
+            "description": "CRC32C of plaintext. A wrong one is refused."
+          },
+          "additionalAuthenticatedData": {
+            "type": "string",
+            "description": "Base64. Decryption needs the same."
+          },
+          "additionalAuthenticatedDataCrc32c": {
+            "type": "string",
+            "format": "int64",
+            "description": "CRC32C of additionalAuthenticatedData. A wrong one is refused."
+          }
+        },
+        "required": [
+          "plaintext"
+        ]
+      },
+      "RawEncryptResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "ciphertext": {
+            "type": "string",
+            "description": "With the 16 bytes of the tag at the end."
+          },
+          "ciphertextCrc32c": {
+            "type": "string",
+            "format": "int64"
+          },
+          "initializationVector": {
+            "type": "string",
+            "description": "12 bytes that the simulator made."
+          },
+          "initializationVectorCrc32c": {
+            "type": "string",
+            "format": "int64"
+          },
+          "tagLength": {
+            "type": "integer"
+          },
+          "verifiedPlaintextCrc32c": {
+            "type": "boolean",
+            "description": "Output only. Whether the request had this checksum."
+          },
+          "verifiedAdditionalAuthenticatedDataCrc32c": {
+            "type": "boolean",
+            "description": "Output only. Whether the request had this checksum."
+          },
+          "verifiedInitializationVectorCrc32c": {
+            "type": "boolean",
+            "description": "Output only. Whether the request had this checksum."
+          },
+          "protectionLevel": {
+            "type": "string",
+            "description": "SOFTWARE, the only one that the simulator has."
+          }
+        }
+      },
+      "RawDecryptRequest": {
+        "type": "object",
+        "properties": {
+          "ciphertext": {
+            "type": "string"
+          },
+          "ciphertextCrc32c": {
+            "type": "string",
+            "format": "int64",
+            "description": "CRC32C of ciphertext. A wrong one is refused."
+          },
+          "initializationVector": {
+            "type": "string"
+          },
+          "initializationVectorCrc32c": {
+            "type": "string",
+            "format": "int64",
+            "description": "CRC32C of initializationVector. A wrong one is refused."
+          },
+          "tagLength": {
+            "type": "integer",
+            "description": "16"
+          },
+          "additionalAuthenticatedData": {
+            "type": "string",
+            "description": "Base64. Decryption needs the same."
+          },
+          "additionalAuthenticatedDataCrc32c": {
+            "type": "string",
+            "format": "int64",
+            "description": "CRC32C of additionalAuthenticatedData. A wrong one is refused."
+          }
+        },
+        "required": [
+          "ciphertext",
+          "initializationVector"
+        ]
+      },
+      "RawDecryptResponse": {
+        "type": "object",
+        "properties": {
+          "plaintext": {
+            "type": "string"
+          },
+          "plaintextCrc32c": {
+            "type": "string",
+            "format": "int64"
+          },
+          "verifiedCiphertextCrc32c": {
+            "type": "boolean",
+            "description": "Output only. Whether the request had this checksum."
+          },
+          "verifiedAdditionalAuthenticatedDataCrc32c": {
+            "type": "boolean",
+            "description": "Output only. Whether the request had this checksum."
+          },
+          "verifiedInitializationVectorCrc32c": {
+            "type": "boolean",
+            "description": "Output only. Whether the request had this checksum."
+          },
+          "protectionLevel": {
+            "type": "string",
+            "description": "SOFTWARE, the only one that the simulator has."
+          }
+        }
+      },
+      "ListKeyRingsResponse": {
+        "type": "object",
+        "properties": {
+          "keyRings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeyRing"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          },
+          "totalSize": {
+            "type": "integer"
+          }
+        }
+      },
+      "ListCryptoKeysResponse": {
+        "type": "object",
+        "properties": {
+          "cryptoKeys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CryptoKey"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          },
+          "totalSize": {
+            "type": "integer"
+          }
+        }
+      },
+      "ListCryptoKeyVersionsResponse": {
+        "type": "object",
+        "properties": {
+          "cryptoKeyVersions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CryptoKeyVersion"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          },
+          "totalSize": {
+            "type": "integer"
+          }
+        }
+      },
+      "Empty": {
+        "type": "object",
+        "properties": {}
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "details": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
