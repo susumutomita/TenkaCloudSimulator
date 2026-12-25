@@ -65,4 +65,4 @@ A denial answers `ForbiddenError` with HTTP 403. Condition keys are not evaluate
 
 ## Checks
 
-`TestWickr*` in `internal/aws/catalog/wickr_test.go` covers each group of operations. `test/e2e/wickr_networks.py` calls all 35 operations through boto3 with two teams, IAM denials and a restart. Run it by hand with the packages of `test/e2e/requirements-newer-models.txt`; no CI step has them.
+`TestWickr*` in `internal/aws/catalog/wickr_test.go` covers each group of operations. `test/e2e/wickr_networks.py` calls all 35 operations through boto3 with two teams, IAM denials and a restart. It needs the packages of `test/e2e/requirements-newer-models.txt`. The service-scripts job of a manual CI run starts it with them (see [CI](ci.md)); the checks of a pull request do not.

@@ -1,7 +1,8 @@
 """Drive the AWS Wickr directory with boto3 against the built binary.
 
-The boto3 of scripts/requirements-test.txt has no Wickr client. Run it with the
-packages of test/e2e/requirements-newer-models.txt; no CI step has them.
+The boto3 of scripts/requirements-test.txt has no Wickr client. It needs the
+packages of test/e2e/requirements-newer-models.txt, with which the service-scripts
+job of a manual CI run starts it (service_scripts.py --newer).
 """
 from pathlib import Path
 import secrets
