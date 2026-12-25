@@ -287,7 +287,7 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 		return 0, nil, err
 	}
 	if t.spec.Check != nil {
-		change := &Change{Request: q.body, Document: document, Previous: previous, Tenant: q.e.cfg.Tenant, Name: q.names[len(q.names)-1], Children: map[string][]map[string]any{}}
+		change := &Change{Request: q.body, Document: document, Previous: previous, Tenant: q.e.cfg.Tenant, Name: q.names[len(q.names)-1], Children: map[string][]map[string]any{}, Now: q.now}
 		for _, l := range q.e.cfg.Locations {
 			change.Locations = append(change.Locations, l)
 		}

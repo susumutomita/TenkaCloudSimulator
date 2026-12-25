@@ -1,6 +1,9 @@
 package arm
 
-import "regexp"
+import (
+	"regexp"
+	"time"
+)
 
 // Kind is the reviewed role of one official ARM operation.
 type Kind string
@@ -47,6 +50,7 @@ type Change struct {
 	Tenant    string
 	Name      string
 	Locations []string
+	Now       time.Time
 }
 
 // ResourceType is one reviewed ARM resource type.

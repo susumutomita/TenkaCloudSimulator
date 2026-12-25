@@ -1,0 +1,555 @@
+{
+ "namespace": "Microsoft.Automation",
+ "client": "automation",
+ "steps": [
+  {
+   "call": "automation_account.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "parameters": {
+     "name": "fixture-account",
+     "location": "eastus",
+     "properties": {
+      "sku": {
+       "name": "Basic"
+      }
+     }
+    }
+   },
+   "expect": {
+    "state": "Ok",
+    "sku.name": "Basic"
+   }
+  },
+  {
+   "call": "automation_account.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account"
+   },
+   "expect": {
+    "location": "eastus"
+   }
+  },
+  {
+   "call": "automation_account.update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "parameters": {
+     "tags": {
+      "stage": "test"
+     }
+    }
+   },
+   "expect": {
+    "tags": {
+     "stage": "test"
+    }
+   }
+  },
+  {
+   "call": "automation_account.list_by_resource_group",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "automation_account.list",
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "runbook.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "runbook_name": "Fixture-Runbook",
+    "parameters": {
+     "location": "eastus",
+     "properties": {
+      "runbookType": "PowerShell",
+      "draft": {}
+     }
+    }
+   },
+   "error": "InvalidRequestContent",
+   "status": 400
+  },
+  {
+   "call": "runbook.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "runbook_name": "Fixture-Runbook",
+    "parameters": {
+     "location": "eastus",
+     "properties": {
+      "runbookType": "Python3",
+      "draft": {},
+      "description": "first"
+     }
+    }
+   },
+   "expect": {
+    "state": "New",
+    "draft.in_edit": true,
+    "location": "eastus"
+   }
+  },
+  {
+   "call": "runbook_draft.begin_replace_content",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "runbook_name": "Fixture-Runbook",
+    "runbook_content": "while True:\n    pass\n"
+   }
+  },
+  {
+   "call": "runbook_draft.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "runbook_name": "Fixture-Runbook"
+   },
+   "expect": {
+    "in_edit": true
+   }
+  },
+  {
+   "call": "runbook_draft.get_content",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "runbook_name": "Fixture-Runbook"
+   },
+   "expect": {
+    "#value": "while True:\n    pass\n"
+   }
+  },
+  {
+   "call": "job.create",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "job_name": "fixture-job",
+    "parameters": {
+     "properties": {
+      "runbook": {
+       "name": "Fixture-Runbook"
+      }
+     }
+    }
+   },
+   "error": "BadRequest",
+   "status": 400
+  },
+  {
+   "call": "runbook.begin_publish",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "runbook_name": "Fixture-Runbook"
+   }
+  },
+  {
+   "call": "runbook.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "runbook_name": "Fixture-Runbook"
+   },
+   "expect": {
+    "state": "Published",
+    "description": "first"
+   }
+  },
+  {
+   "call": "runbook.get_content",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "runbook_name": "Fixture-Runbook"
+   },
+   "expect": {
+    "#value": "while True:\n    pass\n"
+   }
+  },
+  {
+   "call": "runbook.update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "runbook_name": "Fixture-Runbook",
+    "parameters": {
+     "properties": {
+      "description": "second",
+      "logVerbose": true
+     }
+    }
+   },
+   "expect": {
+    "description": "second",
+    "log_verbose": true,
+    "state": "Published"
+   }
+  },
+  {
+   "call": "runbook_draft.begin_replace_content",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "runbook_name": "Fixture-Runbook",
+    "runbook_content": "print(1)\n"
+   }
+  },
+  {
+   "call": "runbook_draft.undo_edit",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "runbook_name": "Fixture-Runbook"
+   },
+   "expect": {
+    "status_code": "OK"
+   }
+  },
+  {
+   "call": "runbook.list_by_automation_account",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "job.create",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "job_name": "fixture-job",
+    "parameters": {
+     "properties": {
+      "runbook": {
+       "name": "Fixture-Runbook"
+      },
+      "parameters": {
+       "first": "a"
+      }
+     }
+    }
+   },
+   "expect": {
+    "status": "New",
+    "runbook.name": "Fixture-Runbook",
+    "parameters.first": "a"
+   }
+  },
+  {
+   "call": "job.stop",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "job_name": "fixture-job",
+    "client_request_id": "fixture"
+   }
+  },
+  {
+   "call": "job.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "job_name": "fixture-job"
+   },
+   "expect": {
+    "runbook.name": "Fixture-Runbook"
+   }
+  },
+  {
+   "call": "job.get_output",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "job_name": "fixture-job"
+   },
+   "expect": {
+    "#value": ""
+   }
+  },
+  {
+   "call": "job.get_runbook_content",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "job_name": "fixture-job"
+   },
+   "expect": {
+    "#value": "while True:\n    pass\n"
+   }
+  },
+  {
+   "call": "job.list_by_automation_account",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "job_stream.list_by_job",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "job_name": "fixture-job"
+   },
+   "expect": {
+    "#count": 0
+   }
+  },
+  {
+   "call": "job_stream.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "job_name": "fixture-job",
+    "job_stream_id": "none"
+   },
+   "error": "NotFound",
+   "status": 404
+  },
+  {
+   "call": "schedule.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "schedule_name": "Fixture schedule",
+    "parameters": {
+     "name": "Fixture schedule",
+     "properties": {
+      "startTime": "2099-01-01T09:00:00+09:00",
+      "frequency": "Week",
+      "interval": 2,
+      "timeZone": "Asia/Tokyo",
+      "advancedSchedule": {
+       "weekDays": [
+        "Monday",
+        "Friday"
+       ]
+      }
+     }
+    }
+   },
+   "expect": {
+    "is_enabled": true,
+    "frequency": "Week",
+    "start_time_offset_minutes": 540.0
+   }
+  },
+  {
+   "call": "schedule.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "schedule_name": "Fixture schedule",
+    "parameters": {
+     "name": "Fixture schedule",
+     "properties": {
+      "startTime": "2099-01-01T09:00:00+09:00",
+      "frequency": "Minute",
+      "interval": 5
+     }
+    }
+   },
+   "error": "InvalidRequestContent",
+   "status": 400
+  },
+  {
+   "call": "schedule.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "schedule_name": "Fixture schedule"
+   },
+   "expect": {
+    "interval": 2,
+    "advanced_schedule.week_days": [
+     "Monday",
+     "Friday"
+    ]
+   }
+  },
+  {
+   "call": "schedule.list_by_automation_account",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "job_schedule.create",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "job_schedule_id": "11111111-2222-4333-8444-555555555555",
+    "parameters": {
+     "properties": {
+      "schedule": {
+       "name": "Fixture schedule"
+      },
+      "runbook": {
+       "name": "Fixture-Runbook"
+      }
+     }
+    }
+   },
+   "expect": {
+    "schedule.name": "Fixture schedule",
+    "runbook.name": "Fixture-Runbook"
+   }
+  },
+  {
+   "call": "job_schedule.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "job_schedule_id": "11111111-2222-4333-8444-555555555555"
+   },
+   "expect": {
+    "job_schedule_id": "11111111-2222-4333-8444-555555555555"
+   }
+  },
+  {
+   "call": "job_schedule.list_by_automation_account",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "schedule.update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "schedule_name": "Fixture schedule",
+    "parameters": {
+     "properties": {
+      "isEnabled": false
+     }
+    }
+   },
+   "expect": {
+    "is_enabled": false,
+    "next_run": null
+   }
+  }
+ ],
+ "probe": {
+  "call": "automation_account.list"
+ },
+ "unbound": {
+  "call": "job.suspend",
+  "args": {
+   "resource_group_name": "${rg}",
+   "automation_account_name": "fixture-account",
+   "job_name": "fixture-job"
+  }
+ },
+ "isolation": [
+  {
+   "call": "automation_account.list",
+   "expect": {
+    "#count": 0
+   }
+  }
+ ],
+ "after_restart": [
+  {
+   "call": "runbook.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "runbook_name": "Fixture-Runbook"
+   },
+   "expect": {
+    "description": "second"
+   }
+  },
+  {
+   "call": "schedule.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "schedule_name": "Fixture schedule"
+   },
+   "expect": {
+    "is_enabled": false
+   }
+  },
+  {
+   "call": "job.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "job_name": "fixture-job"
+   },
+   "expect": {
+    "parameters.first": "a"
+   }
+  }
+ ],
+ "cleanup": [
+  {
+   "call": "job_schedule.delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "job_schedule_id": "11111111-2222-4333-8444-555555555555"
+   }
+  },
+  {
+   "call": "schedule.delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "schedule_name": "Fixture schedule"
+   }
+  },
+  {
+   "call": "runbook.delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account",
+    "runbook_name": "Fixture-Runbook"
+   }
+  },
+  {
+   "call": "automation_account.delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "automation_account_name": "fixture-account"
+   }
+  },
+  {
+   "call": "automation_account.list",
+   "expect": {
+    "#count": 0
+   }
+  }
+ ]
+}

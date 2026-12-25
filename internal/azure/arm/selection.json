@@ -15,6 +15,67 @@
         "ConfigurationStores_Update"
       ]
     },
+    "Microsoft.Automation": {
+      "apiVersion": "2024-10-23",
+      "files": [
+        "specification/automation/resource-manager/Microsoft.Automation/Automation/stable/2024-10-23/openapi.json"
+      ],
+      "operations": [
+        "AutomationAccount_CreateOrUpdate",
+        "AutomationAccount_Delete",
+        "AutomationAccount_Get",
+        "AutomationAccount_List",
+        "AutomationAccount_ListByResourceGroup",
+        "AutomationAccount_Update",
+        "JobSchedule_Create",
+        "JobSchedule_Delete",
+        "JobSchedule_Get",
+        "JobSchedule_ListByAutomationAccount",
+        "JobStream_Get",
+        "JobStream_ListByJob",
+        "Job_Create",
+        "Job_Get",
+        "Job_GetOutput",
+        "Job_GetRunbookContent",
+        "Job_ListByAutomationAccount",
+        "Job_Stop",
+        "RunbookDraft_Get",
+        "RunbookDraft_GetContent",
+        "RunbookDraft_ReplaceContent",
+        "RunbookDraft_UndoEdit",
+        "Runbook_CreateOrUpdate",
+        "Runbook_Delete",
+        "Runbook_Get",
+        "Runbook_GetContent",
+        "Runbook_ListByAutomationAccount",
+        "Runbook_Publish",
+        "Runbook_Update",
+        "Schedule_CreateOrUpdate",
+        "Schedule_Delete",
+        "Schedule_Get",
+        "Schedule_ListByAutomationAccount",
+        "Schedule_Update"
+      ]
+    },
+    "Microsoft.CognitiveServices": {
+      "apiVersion": "2025-09-01",
+      "files": [
+        "specification/cognitiveservices/resource-manager/Microsoft.CognitiveServices/CognitiveServices/stable/2025-09-01/cognitiveservices.json"
+      ],
+      "operations": [
+        "Accounts_Create",
+        "Accounts_Delete",
+        "Accounts_Get",
+        "Accounts_List",
+        "Accounts_ListByResourceGroup",
+        "Accounts_Update",
+        "Deployments_CreateOrUpdate",
+        "Deployments_Delete",
+        "Deployments_Get",
+        "Deployments_List",
+        "Deployments_Update"
+      ]
+    },
     "Microsoft.ContainerRegistry": {
       "apiVersion": "2025-11-01",
       "files": [

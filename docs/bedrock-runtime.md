@@ -55,6 +55,10 @@ The alias `local.amazon-q-business` has a second use: Amazon Q Business
 names. Without this alias ChatSync stays at HTTP 501. Like every alias, it is
 also listed here and can be called with InvokeModel and Converse.
 
+The aliases that begin with `local.azure-openai.` have a second use too:
+[Azure OpenAI](azure-openai.md) deployments answer with the models they name.
+They are not listed here, but can be called with InvokeModel and Converse.
+
 ## Start it with Ollama
 
 1. Install [Ollama](https://ollama.com/) yourself and pull a model with

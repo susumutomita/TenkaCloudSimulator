@@ -1,0 +1,239 @@
+{
+ "namespace": "Microsoft.CognitiveServices",
+ "client": "cognitiveservices",
+ "steps": [
+  {
+   "call": "accounts.begin_create",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-openai",
+    "account": {
+     "location": "eastus",
+     "kind": "OpenAI",
+     "sku": {
+      "name": "S0"
+     },
+     "properties": {}
+    }
+   },
+   "expect": {
+    "properties.endpoint": "https://fixture-openai.openai.azure.com/",
+    "properties.provisioning_state": "Succeeded"
+   }
+  },
+  {
+   "call": "accounts.begin_create",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-speech",
+    "account": {
+     "location": "eastus",
+     "kind": "SpeechServices",
+     "sku": {
+      "name": "S0"
+     },
+     "properties": {}
+    }
+   },
+   "error": "InvalidRequestContent",
+   "status": 400
+  },
+  {
+   "call": "accounts.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-openai"
+   },
+   "expect": {
+    "kind": "OpenAI",
+    "sku.name": "S0"
+   }
+  },
+  {
+   "call": "accounts.begin_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-openai",
+    "account": {
+     "tags": {
+      "stage": "test"
+     }
+    }
+   },
+   "expect": {
+    "tags": {
+     "stage": "test"
+    }
+   }
+  },
+  {
+   "call": "accounts.list_by_resource_group",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "accounts.list",
+   "args": {},
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "deployments.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-openai",
+    "deployment_name": "chat",
+    "deployment": {
+     "sku": {
+      "name": "Standard",
+      "capacity": 10
+     },
+     "properties": {
+      "model": {
+       "format": "OpenAI",
+       "name": "gpt-4o",
+       "version": "2024-08-06"
+      }
+     }
+    }
+   },
+   "expect": {
+    "properties.model.name": "gpt-4o",
+    "sku.capacity": 10
+   }
+  },
+  {
+   "call": "deployments.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-openai",
+    "deployment_name": "chat",
+    "deployment": {
+     "sku": {
+      "name": "Standard",
+      "capacity": 10
+     },
+     "properties": {
+      "model": {
+       "format": "OpenAI",
+       "name": "gpt-4o",
+       "version": "2024-08-06"
+      },
+      "raiPolicyName": "none"
+     }
+    }
+   },
+   "error": "InvalidRequestContent",
+   "status": 400
+  },
+  {
+   "call": "deployments.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-openai",
+    "deployment_name": "chat"
+   },
+   "expect": {
+    "name": "chat",
+    "properties.model.version": "2024-08-06"
+   }
+  },
+  {
+   "call": "deployments.begin_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-openai",
+    "deployment_name": "chat",
+    "deployment": {
+     "sku": {
+      "name": "Standard",
+      "capacity": 20
+     }
+    }
+   },
+   "expect": {
+    "sku.capacity": 20
+   }
+  },
+  {
+   "call": "deployments.list",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-openai"
+   },
+   "expect": {
+    "#count": 1
+   }
+  }
+ ],
+ "probe": {
+  "call": "accounts.list"
+ },
+ "unbound": {
+  "call": "accounts.list_keys",
+  "args": {
+   "resource_group_name": "${rg}",
+   "account_name": "fixture-openai"
+  }
+ },
+ "isolation": [
+  {
+   "call": "accounts.list",
+   "expect": {
+    "#count": 0
+   }
+  }
+ ],
+ "after_restart": [
+  {
+   "call": "deployments.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-openai",
+    "deployment_name": "chat"
+   },
+   "expect": {
+    "sku.capacity": 20,
+    "properties.model.name": "gpt-4o"
+   }
+  }
+ ],
+ "cleanup": [
+  {
+   "call": "deployments.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-openai",
+    "deployment_name": "chat"
+   }
+  },
+  {
+   "call": "deployments.list",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-openai"
+   },
+   "expect": {
+    "#count": 0
+   }
+  },
+  {
+   "call": "accounts.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "account_name": "fixture-openai"
+   }
+  },
+  {
+   "call": "accounts.list",
+   "expect": {
+    "#count": 0
+   }
+  }
+ ]
+}

@@ -6,8 +6,10 @@ import (
 	"net/http"
 	"sync"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/appconfig"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/arm"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/automation"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/azure/table"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
 	pythonruntime "github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
@@ -37,31 +39,36 @@ func catalogued(catalog *arm.Engine, resourceType string) func(*sql.Tx, string) 
 	}
 }
 
-// registerAzureData adds the data planes. Their tables refer to those of the
-// resource catalog, which must exist.
-func registerAzureData(db *sql.DB, registry *provider.Registry, cfg CloudStorageConfig, catalog *arm.Engine, python func(context.Context) (*pythonruntime.Runtime, error)) ([]azureDataPlane, error) {
-	planes := []azureDataPlane{}
-	for _, open := range []func(*sql.DB, CloudStorageConfig, *arm.Engine) (azureDataPlane, error){newAzureAppConfiguration, newAzureTable, newAzureKeyVault, newAzureFunctions(python)} {
+// registerAzureData adds the data planes, and Azure Automation, which is a part
+// of the resource catalog alone. Their tables refer to those of the catalog,
+// which must exist. The workers do what no request starts.
+func registerAzureData(db *sql.DB, registry *provider.Registry, cfg CloudStorageConfig, catalog *arm.Engine, python func(context.Context) (*pythonruntime.Runtime, error), models *aws.BedrockRuntime) (planes []azureDataPlane, workers []func(context.Context), err error) {
+	runbooks, err := automation.New(db, automation.Config{Catalog: catalog, Python: python})
+	if err != nil {
+		return nil, nil, err
+	}
+	workers = append(workers, runbooks.Run)
+	for _, open := range []func(*sql.DB, CloudStorageConfig, *arm.Engine) (azureDataPlane, error){newAzureAppConfiguration, newAzureTable, newAzureKeyVault, newAzureFunctions(python), newAzureOpenAI(models)} {
 		plane, err := open(db, cfg, catalog)
 		if err == nil {
 			err = registry.Register(plane.name, plane.handler)
 		}
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		planes = append(planes, plane)
+		if planes = append(planes, plane); plane.run != nil {
+			workers = append(workers, plane.run)
+		}
 	}
-	return planes, catalog.Complete()
+	return planes, workers, catalog.Complete()
 }
 
-// runAzureData starts the work of the data planes that no request starts. The
-// channel closes when all of it has ended.
-func runAzureData(ctx context.Context, planes []azureDataPlane) <-chan struct{} {
+// runAzureData runs the workers until the context ends. The channel closes when
+// all of them have ended.
+func runAzureData(ctx context.Context, workers []func(context.Context)) <-chan struct{} {
 	var running sync.WaitGroup
-	for _, plane := range planes {
-		if plane.run != nil {
-			running.Go(func() { plane.run(ctx) })
-		}
+	for _, work := range workers {
+		running.Go(func() { work(ctx) })
 	}
 	done := make(chan struct{})
 	go func() { defer close(done); running.Wait() }()

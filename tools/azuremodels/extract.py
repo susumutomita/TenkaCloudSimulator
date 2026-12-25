@@ -105,9 +105,13 @@ class Extractor:
             out['items'] = {k: raw['items'][k] for k in ('type', 'format', 'enum') if k in raw['items']}
         if raw.get('in') == 'body':
             schema = raw['schema']
-            if '$ref' not in schema:
+            if '$ref' in schema:
+                out['schema'] = self.definition(file, schema['$ref'])
+            elif schema.get('type') == 'string':  # a body in plain text
+                out['schema'] = (file, raw['name'] + '.body')
+                self.reachable[out['schema']] = schema
+            else:
                 raise SystemExit(f'{file}: inline body schemas are not supported')
-            out['schema'] = self.definition(file, schema['$ref'])
         return out
 
     def operations(self):

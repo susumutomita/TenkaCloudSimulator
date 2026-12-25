@@ -39,6 +39,8 @@ CLIENTS = {
     'servicebus': 'azure.mgmt.servicebus:ServiceBusManagementClient',
     'cosmosdb': 'azure.mgmt.cosmosdb:CosmosDBManagementClient',
     'web': 'azure.mgmt.web:WebSiteManagementClient',
+    'automation': 'azure.mgmt.automation:AutomationClient',
+    'cognitiveservices': 'azure.mgmt.cognitiveservices:CognitiveServicesManagementClient',
 }
 
 
