@@ -617,25 +617,27 @@ var docdbCopies = []string{
 
 // docdbCopy gives a new cluster or snapshot the databases of another, in the
 // transaction that stores its row. The limits of one cluster also bound how
-// long that takes.
+// long that takes, and a copy over the limit of all is refused before it starts.
 func docdbCopy(tx *sql.Tx, to, from row) error {
+	var documents, bytes int64
+	if err := tx.QueryRow(`SELECT sum(documents), sum(bytes) FROM (
+ SELECT count(*) AS documents, coalesce(sum(size),0) AS bytes FROM aws_docdb_documents WHERE (owner<0)=(?1<0)
+ UNION ALL SELECT count(*), coalesce(sum(size),0) FROM aws_docdb_documents WHERE owner=?2)`, docdbOwner(to), docdbOwner(from)).Scan(&documents, &bytes); err != nil {
+		return err
+	}
+	if documents > docdbStoredDocuments || bytes > docdbStoredBytes {
+		code, all := "StorageQuotaExceededFault", "docdb clusters"
+		if docdbOwner(to) < 0 {
+			code, all = "SnapshotQuotaExceededFault", "snapshots of docdb clusters"
+		}
+		return &fault{kind: "limit", code: code, message: fmt.Sprintf("The simulator keeps at most %d documents and %d MB in all %s.", docdbStoredDocuments, docdbStoredBytes>>20, all)}
+	}
 	for _, statement := range docdbCopies {
 		if _, err := tx.Exec(statement, docdbOwner(to), docdbOwner(from)); err != nil {
 			return err
 		}
 	}
-	var documents, bytes int64
-	if err := tx.QueryRow("SELECT count(*), coalesce(sum(size),0) FROM aws_docdb_documents WHERE (owner<0)=(?<0)", docdbOwner(to)).Scan(&documents, &bytes); err != nil {
-		return err
-	}
-	if documents <= docdbStoredDocuments && bytes <= docdbStoredBytes {
-		return nil
-	}
-	code, all := "StorageQuotaExceededFault", "docdb clusters"
-	if docdbOwner(to) < 0 {
-		code, all = "SnapshotQuotaExceededFault", "snapshots of docdb clusters"
-	}
-	return &fault{kind: "limit", code: code, message: fmt.Sprintf("The simulator keeps at most %d documents and %d MB in all %s.", docdbStoredDocuments, docdbStoredBytes>>20, all)}
+	return nil
 }
 
 func docdbStorable(d bsonD) error {

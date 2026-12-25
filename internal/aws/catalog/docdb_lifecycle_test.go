@@ -284,7 +284,8 @@ func TestDocDBSnapshotsHoldDocuments(t *testing.T) {
 	h := newDocDBHarness(t)
 	h.docdbReady("docs", "docs-1")
 	h.docdbReady("empty")
-	h.docdb("ModifyDBCluster", "DBClusterIdentifier", "docs", "BackupRetentionPeriod", "9", "StorageType", "iopt1").result(t, "ModifyDBCluster")
+	h.docdb("ModifyDBCluster", "DBClusterIdentifier", "docs", "BackupRetentionPeriod", "9", "StorageType", "iopt1",
+		"CopyTagsToSnapshot", "true", "EnableIAMDatabaseAuthentication", "true", "VpcSecurityGroupIds.VpcSecurityGroupId.1", "sg-0123456789abcdef0").result(t, "ModifyDBCluster")
 	const owner = "(SELECT CASE kind WHEN 'dbCluster' THEN seq ELSE -seq END FROM aws_catalog_resources WHERE name=%s)"
 	// Equal names, _ids and keys in two databases, and an empty collection.
 	inject(t, h.db, fmt.Sprintf(`INSERT INTO aws_docdb_collections(id,owner,db,name) SELECT column1,`+owner+`,column2,column3 FROM (VALUES(1,'a','c'),(2,'b','c'),(3,'b','none'));
@@ -336,8 +337,8 @@ func TestDocDBSnapshotsHoldDocuments(t *testing.T) {
 		return h.docdb("RestoreDBClusterToPointInTime", append([]string{"DBClusterIdentifier", "twin", "SourceDBClusterIdentifier", from}, extra...)...)
 	}
 	latest := []string{"UseLatestRestorableTime", "true", "RestoreType", "copy-on-write"}
-	expectRefusal(t, clone("docs", "RestoreToTime", "2026-11-06T12:00:00Z"), 400, "InvalidParameterValue", "no earlier state")
-	expectRefusal(t, clone("docs", append(latest, "RestoreToTime", "2026-11-06T12:00:00Z")...), 400, "InvalidParameterValue", "no earlier state")
+	expectRefusal(t, clone("docs", "RestoreToTime", "2026-11-06T12:00:00Z"), 400, "InvalidParameterValue", "keeps no earlier state")
+	expectRefusal(t, clone("docs", append(latest, "RestoreToTime", "2026-11-06T12:00:00Z")...), 400, "InvalidParameterValue", "keeps no earlier state")
 	expectFault(t, clone("docs", "UseLatestRestorableTime", "true", "RestoreType", "x"), 400, "InvalidParameterValue")
 	expectFault(t, clone("missing", latest...), 404, "DBClusterNotFoundFault")
 	expectRefusal(t, clone("empty", latest...), 400, "InvalidDBClusterStateFault", "no instance")
@@ -345,7 +346,8 @@ func TestDocDBSnapshotsHoldDocuments(t *testing.T) {
 	expectFault(t, clone("docs", latest...), 403, "AccessDenied")
 	h.policy.deny = map[string]bool{}
 	if twin := clone("docs", latest...).result(t, "RestoreDBClusterToPointInTime").get("DBCluster"); nodeText(twin, "DBClusterIdentifier") != "twin" || nodeText(twin, "Engine") != "docdb" ||
-		nodeText(twin, "Status") != "creating" || nodeText(twin, "BackupRetentionPeriod") != "9" || nodeText(twin, "StorageType") != "" {
+		nodeText(twin, "Status") != "creating" || nodeText(twin, "BackupRetentionPeriod") != "9" ||
+		nodeText(twin, "StorageType")+nodeText(twin, "CopyTagsToSnapshot")+nodeText(twin, "IAMDatabaseAuthenticationEnabled")+nodeText(twin, "VpcSecurityGroups", "VpcSecurityGroupMembership", "VpcSecurityGroupId") != "" {
 		t.Fatalf("clone %+v", twin)
 	}
 	holds("twin", later)

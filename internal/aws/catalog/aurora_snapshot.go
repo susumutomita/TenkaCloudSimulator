@@ -361,10 +361,15 @@ func rdsRestoreCluster(q *request, tx *sql.Tx, cluster *row) error {
 
 const docdbClone = "copy-on-write" // the RestoreType that clones a cluster
 
+// docdbPointInTimeDefaults are the settings that the API reference and the
+// guide give their defaults unless the request states them.
+var docdbPointInTimeDefaults = []string{"DBClusterParameterGroup", "VpcSecurityGroups", "StorageType", "CopyTagsToSnapshot",
+	"IAMDatabaseAuthenticationEnabled", "MonitoringInterval", "MonitoringRoleArn"}
+
 // docdbPointInTimeInput accepts the one time that the simulator can restore.
 func docdbPointInTimeInput(input map[string]any) error {
 	if latest, _ := input["UseLatestRestorableTime"].(bool); !latest || input["RestoreToTime"] != nil {
-		return invalid("The simulator keeps no earlier state of a cluster, so the latest restorable time, which is now, is the only one: set UseLatestRestorableTime to true and omit RestoreToTime.")
+		return invalid("The simulator restores only docdb clusters to a point in time and keeps no earlier state of them, so the latest restorable time, which is now, is the only one: set UseLatestRestorableTime to true and omit RestoreToTime.")
 	}
 	if kind, given := input["RestoreType"].(string); given && kind != "full-copy" && kind != docdbClone {
 		return invalid("RestoreType must be full-copy or copy-on-write.")
@@ -378,8 +383,7 @@ func docdbPointInTimeInput(input map[string]any) error {
 
 // docdbRestoreToPointInTime creates a docdb cluster with the documents that
 // another one has at this moment. It keeps the settings of the other cluster
-// that the request leaves out, but for the parameter group and the storage
-// type, which the guide and the API reference give their defaults.
+// that the request leaves out, but for those with a documented default.
 func docdbRestoreToPointInTime(q *request, tx *sql.Tx, cluster *row) error {
 	name, _ := q.input["SourceDBClusterIdentifier"].(string)
 	source, found, err := q.docdbCluster(tx, q.region, name)
@@ -406,8 +410,9 @@ func docdbRestoreToPointInTime(q *request, tx *sql.Tx, cluster *row) error {
 	}
 	docdbMark(cluster.Document, "creating", q.now())
 	saved := maps.Clone(source.Document)
-	delete(saved, "DBClusterParameterGroup")
-	delete(saved, "StorageType")
+	for _, member := range docdbPointInTimeDefaults {
+		delete(saved, member)
+	}
 	rdsMissing(cluster.Document, saved)
 	q.clusterSource = &source
 	return nil
