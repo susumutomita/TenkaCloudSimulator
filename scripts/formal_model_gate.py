@@ -16250,3 +16250,39 @@ REQUIRED_SOURCE_SCOPES['NetworkSecurityManager'] = {
     'formal/NetworkSecurityManager.tla',
     'formal/NetworkSecurityManager.cfg',
 }
+
+BASE_MODELS.add('EVSSelfDeployed')
+BASE_INVARIANTS['EVSSelfDeployed'] = {
+    'TypeOK',
+    'SubnetsLiveWithEnvironment',
+    'NoDanglingRoute',
+    'HostsNeverCreated',
+    'UniqueHostNames',
+    'CreatedHasSubnets',
+}
+REQUIRED_MUTANTS['EVSSelfDeployed'] = {
+    'StoreWithoutSubnets',
+    'KeepSubnetsOnDelete',
+    'EC2DeletesUsedSubnet',
+    'KeepRouteAssociation',
+    'DeleteWithHosts',
+    'PretendHostWorks',
+    'ShareHostName',
+    'PromoteStoredRequest',
+}
+REQUIRED_SOURCE_SCOPES['EVSSelfDeployed'] = {
+    'internal/aws/catalog/evs.go',
+    'internal/aws/catalog/evs_selfdeployed.go',
+    'internal/aws/catalog/evs_test.go',
+    'internal/aws/evs_network.go',
+    'internal/aws/evs_network_test.go',
+    'internal/aws/ec2_subnet_native.go',
+    'internal/aws/ec2_route_association_native_store.go',
+    'internal/aws/ec2_endpoint_network.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/models/evs.json',
+    'internal/server/server.go',
+    'test/e2e/evs_environment.py',
+    'formal/EVSSelfDeployed.tla',
+    'formal/EVSSelfDeployed.cfg',
+}

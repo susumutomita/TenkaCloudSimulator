@@ -197,17 +197,26 @@ func (s *StackStore) disassociateNativeRouteTable(ctx context.Context, region, i
 	if _, err := listNativeRouteAssociations(ctx, tx, region); err != nil {
 		return err
 	}
+	if err := removeNativeRouteAssociation(ctx, tx, r); err != nil {
+		return err
+	}
+	// No implicit main table or active forwarding is synthesized on removal.
+	return tx.Commit()
+}
+
+// removeNativeRouteAssociation deletes a checked association in the transaction
+// of the caller.
+func removeNativeRouteAssociation(ctx context.Context, tx *sql.Tx, r EC2NetworkResource) error {
 	result, err := tx.ExecContext(ctx, `DELETE FROM aws_ec2_network_resources
-		WHERE region=? AND id=? AND stack_id=? AND kind=? AND revision=?`, region, id, ec2NativeOwner, ec2Assoc, r.Revision)
+		WHERE region=? AND id=? AND stack_id=? AND kind=? AND revision=?`, r.Region, r.ID, ec2NativeOwner, ec2Assoc, r.Revision)
 	if err != nil {
 		return err
 	}
 	if changed, err := result.RowsAffected(); err != nil || changed != 1 {
 		return errEC2NativeRouteAssociationState
 	}
-	if _, err := networkRead(ctx, tx, region, id); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := networkRead(ctx, tx, r.Region, r.ID); !errors.Is(err, sql.ErrNoRows) {
 		return errEC2NativeRouteAssociationState
 	}
-	// No implicit main table or active forwarding is synthesized on removal.
-	return tx.Commit()
+	return nil
 }

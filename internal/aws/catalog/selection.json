@@ -1861,6 +1861,7 @@
     "CreateEnvironment",
     "CreateEnvironmentHost",
     "DeleteEnvironment",
+    "DeleteEnvironmentHost",
     "GetEnvironment",
     "ListEnvironmentHosts",
     "ListEnvironmentVlans",
