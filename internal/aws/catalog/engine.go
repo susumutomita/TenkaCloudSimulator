@@ -1454,6 +1454,9 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if err := bindToken(spec, op, input); err != nil {
 			return nil, fmt.Errorf("catalog %s operation %s: %w", spec.Model, op.Name, err)
 		}
+		if len(op.Replaces) > 0 && (op.Kind != Update || op.Handle != nil) || slices.ContainsFunc(op.Replaces, func(member string) bool { return !slices.Contains(op.Fields, member) }) {
+			return nil, fmt.Errorf("catalog %s operation %s replaces members that the catalog does not update", spec.Model, op.Name)
+		}
 		if op.BodyLimit != 0 {
 			payload := ""
 			if input != nil {
@@ -1874,6 +1877,12 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 			if b.spec.Model == medicalModel && !medicalRegions[region] {
 				return "", invalid("Amazon Comprehend Medical has no endpoint in %s.", region)
 			}
+			if b.spec.Model == connectHealthModel && !connectHealthRegions[region] {
+				return "", invalid("Amazon Connect Health has no endpoint in %s.", region)
+			}
+			if b.spec.Model == eiModel && eiRegions[region] == 0 {
+				return "", invalid("AWS Elemental Inference has no endpoint in %s.", region)
+			}
 			if b.spec.Model == miModel && !miRegions[region] {
 				return "", invalid("AWS HealthImaging has no endpoint in %s.", region)
 			}
@@ -2131,6 +2140,11 @@ func (b *binding) errorCode(opName, kind string) (string, int) {
 	}
 	if b.model.Metadata.Protocol == "query" {
 		return queryDefaults[kind][0].(string), queryDefaults[kind][1].(int)
+	}
+	// The tag operations of Connect Health list no error, and its model has no
+	// LimitExceededException.
+	if kind == "tags" && b.spec.Model == connectHealthModel {
+		kind = "validation"
 	}
 	code := familyDefaults[kind][0].(string)
 	return code, b.status(code, kind)
