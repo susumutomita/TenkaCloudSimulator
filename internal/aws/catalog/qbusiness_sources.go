@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"bytes"
+	"cmp"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
@@ -31,24 +33,63 @@ var qbAttributeName = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,199}$`)
 // qbS3Source is the documented S3 configuration template, without the members
 // that qbS3Settings refuses as unknown.
 type qbS3Source struct {
-	Type, SyncMode, Version string
+	Type                    string `json:"type"`
+	SyncMode                string `json:"syncMode"`
+	Version                 string `json:"version"`
 	ConnectionConfiguration struct {
-		RepositoryEndpointMetadata struct{ BucketName string }
-	}
+		RepositoryEndpointMetadata struct{ BucketName string } `json:"repositoryEndpointMetadata"`
+	} `json:"connectionConfiguration"`
 	RepositoryConfigurations struct {
 		Document struct {
-			FieldMappings []struct{ IndexFieldName, IndexFieldType, DataSourceFieldName string }
-		}
-	}
+			FieldMappings []struct {
+				IndexFieldName      string `json:"indexFieldName"`
+				IndexFieldType      string `json:"indexFieldType"`
+				DataSourceFieldName string `json:"dataSourceFieldName"`
+			} `json:"fieldMappings"`
+		} `json:"document"`
+	} `json:"repositoryConfigurations"`
 	AdditionalProperties struct {
-		InclusionPatterns, ExclusionPatterns, InclusionPrefixes, ExclusionPrefixes []string
-		AclConfigurationFilePath, MetadataFilesPrefix, MaxFileSizeInMegaBytes      string
-		EnableDeletionProtection                                                   any
-		DeletionProtectionThreshold                                                string
-	}
+		InclusionPatterns           []string `json:"inclusionPatterns"`
+		ExclusionPatterns           []string `json:"exclusionPatterns"`
+		InclusionPrefixes           []string `json:"inclusionPrefixes"`
+		ExclusionPrefixes           []string `json:"exclusionPrefixes"`
+		AclConfigurationFilePath    string   `json:"aclConfigurationFilePath"`
+		MetadataFilesPrefix         string   `json:"metadataFilesPrefix"`
+		MaxFileSizeInMegaBytes      string   `json:"maxFileSizeInMegaBytes"`
+		EnableDeletionProtection    any      `json:"enableDeletionProtection"`
+		DeletionProtectionThreshold string   `json:"deletionProtectionThreshold"`
+	} `json:"additionalProperties"`
 
 	metadata             string // the prefix of metadata keys, empty or ending in "/"
 	maxBytes, maxDeleted int
+}
+
+const qbNotTemplate = "configuration does not follow the Amazon S3 template of Amazon Q Business: "
+
+// qbKnown refuses a member of given that template, which was read from it, does
+// not have. encoding/json alone also reads a name in another case.
+func qbKnown(given, template any) error {
+	switch given := given.(type) {
+	case map[string]any:
+		members, _ := template.(map[string]any)
+		for name, value := range given {
+			member, ok := members[name]
+			if !ok {
+				return invalid(qbNotTemplate+"unknown member %q.", name)
+			}
+			if err := qbKnown(value, member); err != nil {
+				return err
+			}
+		}
+	case []any:
+		items, _ := template.([]any)
+		for i, value := range given[:min(len(given), len(items))] {
+			if err := qbKnown(value, items[i]); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // qbS3Settings reads a stored or supplied configuration. Every setting that a
@@ -59,16 +100,29 @@ func qbS3Settings(configuration any) (qbS3Source, error) {
 	if err != nil {
 		return s, err
 	}
-	decoder := json.NewDecoder(strings.NewReader(string(raw)))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&s); err != nil {
-		return s, invalid("configuration does not follow the Amazon S3 template of Amazon Q Business: %s.", strings.TrimPrefix(err.Error(), "json: "))
+	var mistyped *json.UnmarshalTypeError
+	if err := json.Unmarshal(raw, &s); errors.As(err, &mistyped) {
+		return s, invalid(qbNotTemplate+"%s cannot be a JSON %s.", cmp.Or(mistyped.Field, "it"), mistyped.Value)
+	} else if err != nil {
+		return s, err
+	}
+	var read any
+	if raw, err = json.Marshal(s); err == nil {
+		err = json.Unmarshal(raw, &read)
+	}
+	if err == nil {
+		err = qbKnown(configuration, read)
+	}
+	if err != nil {
+		return s, err
 	}
 	more := &s.AdditionalProperties
 	bucket := s.ConnectionConfiguration.RepositoryEndpointMetadata.BucketName
 	switch {
 	case s.Type != "S3":
 		return s, invalid("configuration.type must be S3: no other connector is served.")
+	case s.Version != "" && s.Version != "1.0.0" && s.Version != "2.0.0": // the page states both
+		return s, invalid("configuration.version must be 1.0.0 or 2.0.0.")
 	case s.SyncMode != "FULL_CRAWL" && s.SyncMode != "FORCED_FULL_CRAWL":
 		return s, invalid("configuration.syncMode must be FULL_CRAWL or FORCED_FULL_CRAWL.")
 	case !comprehendBucket.MatchString(bucket):
@@ -80,10 +134,12 @@ func qbS3Settings(configuration any) (qbS3Source, error) {
 	case more.AclConfigurationFilePath != "":
 		return s, invalid("aclConfigurationFilePath is not supported: anonymous applications ingest documents without access control lists.")
 	}
+	mapped := map[string]bool{}
 	for _, field := range s.RepositoryConfigurations.Document.FieldMappings {
-		if field.DataSourceFieldName != qbObjectID || field.IndexFieldType != "STRING" || !qbAttributeName.MatchString(field.IndexFieldName) || qbReservedTypes[field.IndexFieldName] != "" {
-			return s, invalid("A field mapping must map %s, the only field of the S3 connector, to a custom STRING index field.", qbObjectID)
+		if mapped[field.IndexFieldName] || field.DataSourceFieldName != qbObjectID || field.IndexFieldType != "STRING" || !qbAttributeName.MatchString(field.IndexFieldName) || qbReservedTypes[field.IndexFieldName] != "" {
+			return s, invalid("A field mapping must map %s, the only field of the S3 connector, to a custom STRING index field that no other mapping names.", qbObjectID)
 		}
+		mapped[field.IndexFieldName] = true
 	}
 	for _, prefix := range slices.Concat(more.InclusionPrefixes, more.ExclusionPrefixes, []string{more.MetadataFilesPrefix}) {
 		if strings.HasPrefix(prefix, "/") {
@@ -144,6 +200,9 @@ func (s *qbS3Source) selects(key string, size int) bool {
 // qbDataSource checks the members of CreateDataSource and UpdateDataSource
 // that the official shape leaves open.
 func qbDataSource(input map[string]any) error {
+	if role, ok := input["roleArn"]; ok && role == "" {
+		return Failure("ValidationException", "roleArn must name the role that reads the bucket.")
+	}
 	for _, member := range []string{"vpcConfiguration", "documentEnrichmentConfiguration", "mediaExtractionConfiguration"} {
 		if _, ok := input[member]; ok {
 			return Failure("ValidationException", member+" is not supported: a sync job reads the local S3 store and indexes text as given.")
@@ -210,10 +269,7 @@ func qbStartSync(q *request) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	started := q.now().UnixMilli()
 	record := func(tx *sql.Tx, source row, status, message string, metrics map[string]string) error {
 		counts, err := json.Marshal(metrics)
@@ -268,8 +324,12 @@ func (q *request) qbCrawl(tx *sql.Tx, source row, indexARN string) (map[string]s
 	}
 	role, _ := source.Document["roleArn"].(string)
 	bucket := settings.ConnectionConfiguration.RepositoryEndpointMetadata.BucketName
-	objects, err := q.qbObjects(tx, ComprehendS3Request{Role: role, Bucket: bucket, Select: settings.selects, MaxObjects: 2 * qbMaxDocuments, MaxBytes: qbMaxRead,
-		Needs: [][2]string{{"qbusiness:BatchPutDocument", indexARN}, {"qbusiness:BatchDeleteDocument", indexARN}}})
+	appID, _ := q.input["applicationId"].(string)
+	needs := [][2]string{}
+	for _, action := range []string{"qbusiness:BatchPutDocument", "qbusiness:BatchDeleteDocument"} {
+		needs = append(needs, [2]string{action, q.qbApplicationARN(appID)}, [2]string{action, indexARN})
+	}
+	objects, err := q.qbObjects(tx, ComprehendS3Request{Role: role, Bucket: bucket, Select: settings.selects, MaxObjects: 2 * qbMaxDocuments, MaxBytes: qbMaxRead, Needs: needs})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -323,8 +383,9 @@ func (q *request) qbCrawl(tx *sql.Tx, source row, indexARN string) (map[string]s
 		if previous.source != source.ARN {
 			continue
 		}
-		// An object that failed keeps the document that it gave before.
-		if now, present := crawled[previous.doc.Key]; !present || now != "" && now != id {
+		// An object that failed keeps the document that it gave before, and a
+		// document whose object moved to another key is replaced, not deleted.
+		if now, present := crawled[previous.doc.Key]; !taken[id] && (!present || now != "" && now != id) {
 			deleted = append(deleted, id)
 		}
 	}
@@ -380,11 +441,17 @@ func (q *request) qbObjectDocument(settings *qbS3Source, bucket string, object C
 		AccessControlList  []any
 	}
 	if metadata != nil {
-		decoder := json.NewDecoder(strings.NewReader(string(metadata)))
+		// Unmarshal refuses text after the object, and the decoder keeps numbers.
+		var members map[string]any
+		decoder := json.NewDecoder(bytes.NewReader(metadata))
 		decoder.UseNumber()
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&file); err != nil || decoder.More() {
+		if json.Unmarshal(metadata, &members) != nil || members == nil || decoder.Decode(&file) != nil {
 			return qbDocument{}, invalid("%s: the metadata file does not follow the documented structure.", object.Key)
+		}
+		for name, value := range members {
+			if value == nil || value == "" || !slices.Contains([]string{"DocumentId", "Title", "ContentType", "Attributes", "AccessControlList"}, name) {
+				return qbDocument{}, invalid("%s: the metadata file has an empty or unknown member %q.", object.Key, name)
+			}
 		}
 		if len(file.AccessControlList) > 0 {
 			return qbDocument{}, invalid("%s: anonymous applications ingest documents without access control lists.", object.Key)
@@ -403,10 +470,13 @@ func (q *request) qbObjectDocument(settings *qbS3Source, bucket string, object C
 	attributes := []any{}
 	for _, name := range slices.Sorted(maps.Keys(file.Attributes)) {
 		value, member := file.Attributes[name], "stringValue"
-		switch value.(type) {
-		case json.Number:
+		list, isList := value.([]any)
+		if value == nil || value == "" || isList && len(list) == 0 {
+			return qbDocument{}, invalid("%s: the metadata attribute %q has no value.", object.Key, name)
+		}
+		if _, isNumber := value.(json.Number); isNumber {
 			member = "longValue"
-		case []any:
+		} else if isList {
 			member = "stringListValue"
 		}
 		if qbReservedTypes[name] == "dateValue" {

@@ -43,7 +43,8 @@ CREATE TABLE IF NOT EXISTS aws_qbusiness_syncs(
 
 // qbPrepare creates the tables. A document that a data source ingested names
 // it and the S3 key, so deleting the data source deletes its documents; the
-// table of an earlier release lacks both columns and gets NULL.
+// table of an earlier release lacks both columns and gets NULL. The index
+// keeps the deletion of any catalog resource from reading every document.
 func qbPrepare(db *sql.DB) error {
 	if _, err := db.Exec(qbSchema); err != nil {
 		return err
@@ -59,7 +60,8 @@ func qbPrepare(db *sql.DB) error {
 			}
 		}
 	}
-	return nil
+	_, err := db.Exec("CREATE INDEX IF NOT EXISTS aws_qbusiness_documents_source ON aws_qbusiness_documents(source_arn)")
+	return err
 }
 
 const (
@@ -311,7 +313,10 @@ func (d *qbDocument) setBody(content []byte, at string) error {
 func qbBatchPutDocument(q *request) (map[string]any, error) {
 	appID, _ := q.input["applicationId"].(string)
 	indexID, _ := q.input["indexId"].(string)
-	role, _ := q.input["roleArn"].(string)
+	role, named := q.input["roleArn"].(string)
+	if named && role == "" {
+		return nil, invalid("roleArn must name a role.")
+	}
 	if _, ok := q.input["dataSourceSyncId"]; ok {
 		return nil, invalid("dataSourceSyncId is not supported: only S3 data sources are served, and their sync jobs ingest by themselves.")
 	}

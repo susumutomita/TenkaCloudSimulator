@@ -28,9 +28,13 @@ func qbHarness(t *testing.T) (*harness, func() *harness) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = store.Close() })
-		h := &harness{t: t, db: store.Database(), policy: p, now: clock}
-		engine, err := New(store.Database(), Config{Regions: []string{"us-east-1", "ap-northeast-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Authorize: p.authorize, Now: func() time.Time { return h.now }}, []*Service{qBusiness})
+		if err = store.Close(); err != nil {
+			t.Fatal(err)
+		}
+		faults := openFaultDB(t, path)
+		p.faults = faults.faults
+		h := &harness{t: t, db: faults.DB, faults: faults, busy: new(sync.RWMutex), policy: p, now: clock}
+		engine, err := New(faults.DB, Config{Regions: []string{"us-east-1", "ap-northeast-1"}, Account: "000000000000", DefaultPrincipal: "simulator-admin", Authorize: p.authorize, Now: func() time.Time { return h.now }}, []*Service{qBusiness})
 		if err != nil {
 			t.Fatal(err)
 		}

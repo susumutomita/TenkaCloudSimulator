@@ -11,14 +11,25 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/inference"
 )
 
+// qbFixedModel is a double that no test function holds, so the harness also
+// sends its requests with storage and authorization failures.
+func qbFixedModel(context.Context, http.ResponseWriter, inference.Request) (inference.Result, error) {
+	return inference.Result{Text: "Three nights.", Stop: inference.StopEnd}, nil
+}
+
 // A double stands in for the local model: it records what it is sent and
 // returns what a case sets. No real model runs here.
 func TestQBusinessChatSyncAttributesExactlyWhatTheModelWasGiven(t *testing.T) {
 	h, _ := qbHarness(t)
 	s := h.qbSceneIn("us-east-1")
+	receipts := strings.Repeat("領収書を添えて申請する。", 80)
 	expect(t, h.qbPut(s,
-		qbDoc("handbook", "Travel handbook", "Hotel stays are limited to three nights.\n\nThe cafeteria serves soup.", qbAttr("_source_uri", map[string]any{"stringValue": "https://intranet.example.com/travel"})),
-		qbDoc("ja", "", "宿泊は三泊までです。", qbAttr("lang", map[string]any{"stringValue": "ja"}))), 200, "")
+		qbDoc("handbook", "Travel\nhandbook", "Hotel stays are limited to three nights.\n\nThe cafeteria serves soup.", qbAttr("_source_uri", map[string]any{"stringValue": "https://intranet.example.com/travel"})),
+		qbDoc("ja", "", "宿泊は三泊までです。", qbAttr("lang", map[string]any{"stringValue": "ja"})),
+		qbDoc("long", "", receipts+"\n\n"+receipts)), 200, "")
+	path := "/applications/" + s.app + "/conversations?sync"
+	h.engine.cfg.QBusinessModel = qbFixedModel
+	expect(t, h.qb("POST", path, map[string]any{"userMessage": "How many hotel nights?"}), 200, "")
 	var sent []inference.Request
 	answer, failure := inference.Result{Text: "Three nights.", Stop: inference.StopEnd}, error(nil)
 	h.engine.cfg.QBusinessModel = func(_ context.Context, _ http.ResponseWriter, request inference.Request) (inference.Result, error) {
@@ -35,7 +46,6 @@ func TestQBusinessChatSyncAttributesExactlyWhatTheModelWasGiven(t *testing.T) {
 		}
 		return n
 	}
-	path := "/applications/" + s.app + "/conversations?sync"
 	ask := func(input map[string]any) reply {
 		t.Helper()
 		sent = nil
@@ -45,7 +55,7 @@ func TestQBusinessChatSyncAttributesExactlyWhatTheModelWasGiven(t *testing.T) {
 
 	got := ask(map[string]any{"userMessage": "How many hotel nights?", "clientToken": "t"})
 	expect(t, got, 200, "")
-	want := []any{map[string]any{"citationNumber": json.Number("1"), "title": "Travel handbook", "snippet": "Hotel stays are limited to three nights.",
+	want := []any{map[string]any{"citationNumber": json.Number("1"), "title": "Travel\nhandbook", "snippet": "Hotel stays are limited to three nights.",
 		"url": "https://intranet.example.com/travel", "documentId": "handbook", "indexId": s.index}}
 	if got.body["systemMessage"] != "Three nights." || !reflect.DeepEqual(got.body["sourceAttributions"], want) {
 		t.Fatalf("answer %s", got.raw)
@@ -56,6 +66,15 @@ func TestQBusinessChatSyncAttributesExactlyWhatTheModelWasGiven(t *testing.T) {
 	got = ask(map[string]any{"userMessage": "何泊まで宿泊できますか", "attributeFilter": map[string]any{"equalsTo": qbAttr("lang", map[string]any{"stringValue": "ja"})}})
 	if sources := items(t, got, "sourceAttributions"); len(sources) != 1 || !strings.Contains(sent[0].Messages[0].Text, "宿泊は三泊までです。") {
 		t.Fatalf("Japanese question %s", got.raw)
+	}
+	// The second passage no longer fits, and a long question cuts the first.
+	for question, whole := range map[string]bool{"領収書": true, "領収書 " + strings.Repeat("a", qbQuestionBytes-10): false} {
+		got = ask(map[string]any{"userMessage": question})
+		sources, prompt := items(t, got, "sourceAttributions"), sent[0].Messages[0].Text
+		text := str(sources[0].(map[string]any)["snippet"])
+		if len(sources) != 1 || prompt != "[1] \n"+text+"\n\nQuestion: "+question || len(prompt) > qbPromptBytes || !strings.HasPrefix(receipts, text) || (text == receipts) != whole {
+			t.Fatalf("long passages %d %s", len(prompt), got.raw)
+		}
 	}
 	got = ask(map[string]any{"userMessage": "submarine"})
 	if got.body["systemMessage"] != "No Answer Found" || len(items(t, got, "sourceAttributions")) != 0 || sent != nil {
@@ -73,7 +92,7 @@ func TestQBusinessChatSyncAttributesExactlyWhatTheModelWasGiven(t *testing.T) {
 		"attachment":    {"attachments": []any{map[string]any{"name": "a"}}},
 		"plugin":        {"chatMode": "PLUGIN_MODE"},
 		"blank":         {"userMessage": " \n"},
-		"long":          {"userMessage": strings.Repeat("a", qbQuestionRunes+1)},
+		"long":          {"userMessage": strings.Repeat("a", qbQuestionBytes+1)},
 		"filter unused": {"chatMode": "CREATOR_MODE", "attributeFilter": map[string]any{"equalsTo": qbAttr("k", map[string]any{"longValue": 1})}},
 	} {
 		if _, ok := input["userMessage"]; !ok {
@@ -93,6 +112,7 @@ func TestQBusinessChatSyncAttributesExactlyWhatTheModelWasGiven(t *testing.T) {
 		"busy":        {err: &inference.Error{Kind: inference.Busy, Message: "busy"}, status: 429, code: "ThrottlingException"},
 		"unreachable": {err: &inference.Error{Kind: inference.Unavailable, Message: "unreachable"}, status: 424, code: "ExternalResourceException"},
 		"cut":         {answer: inference.Result{Text: "Three", Stop: inference.StopLength}, status: 424, code: "ExternalResourceException"},
+		"context":     {answer: inference.Result{Text: "Three", Stop: inference.StopEnd, InputTokens: 4000, OutputTokens: 96}, status: 424, code: "ExternalResourceException"},
 		"too long":    {answer: inference.Result{Text: strings.Repeat("a", qbAnswerRunes+1), Stop: inference.StopEnd}, status: 424, code: "ExternalResourceException"},
 	} {
 		answer, failure = c.answer, c.err

@@ -74,9 +74,12 @@ func qbTerms(text string) iter.Seq[string] {
 				}
 				run := word[:end]
 				word = word[end:]
-				for unspaced && utf8.RuneCountInString(run) > 2 {
+				for unspaced {
 					_, one := utf8.DecodeRuneInString(run)
 					_, two := utf8.DecodeRuneInString(run[one:])
+					if one+two == len(run) {
+						break
+					}
 					if !yield(run[:one+two]) {
 						return
 					}
@@ -103,26 +106,24 @@ func qbPassages(body string) []string {
 		words := strings.Fields(paragraph)
 		current, size := []string{}, 0
 		for _, word := range words {
-			runes := len([]rune(word))
-			for runes > qbPassageRunes {
+			runes := []rune(word)
+			for len(runes) > qbPassageRunes {
 				if len(current) > 0 {
 					out = append(out, strings.Join(current, " "))
 					current, size = nil, 0
 				}
-				cut := string([]rune(word)[:qbPassageRunes])
-				out = append(out, cut)
-				word = word[len(cut):]
-				runes = len([]rune(word))
+				out = append(out, string(runes[:qbPassageRunes]))
+				runes = runes[qbPassageRunes:]
 			}
-			if size > 0 && size+1+runes > qbPassageRunes {
+			if size > 0 && size+1+len(runes) > qbPassageRunes {
 				out = append(out, strings.Join(current, " "))
 				current, size = nil, 0
 			}
 			if size > 0 {
 				size++
 			}
-			current = append(current, word)
-			size += runes
+			current = append(current, string(runes))
+			size += len(runes)
 		}
 		if len(current) > 0 {
 			out = append(out, strings.Join(current, " "))

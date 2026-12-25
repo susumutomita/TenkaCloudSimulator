@@ -78,11 +78,13 @@ def data_source(team, app, index, ollama):
     trust = {'Version': '2012-10-17', 'Statement': [{'Effect': 'Allow', 'Principal': {'Service': 'qbusiness.amazonaws.com'}, 'Action': 'sts:AssumeRole'}]}
     role = iam.create_role(RoleName='q-source', AssumeRolePolicyDocument=json.dumps(trust))['Role']['Arn']
 
-    def grant(*ingest):
+    arn = f'arn:aws:qbusiness:us-east-1:000000000000:application/{app}'
+
+    def grant(*targets):
         iam.put_role_policy(RoleName='q-source', PolicyName='source', PolicyDocument=json.dumps({'Version': '2012-10-17', 'Statement': [
             {'Effect': 'Allow', 'Action': 's3:ListBucket', 'Resource': 'arn:aws:s3:::handbooks'},
-            {'Effect': 'Allow', 'Action': ['s3:GetObject', *ingest], 'Resource': [
-                'arn:aws:s3:::handbooks/docs/*', f'arn:aws:qbusiness:us-east-1:000000000000:application/{app}/index/{index}']}]}))
+            {'Effect': 'Allow', 'Action': ['s3:GetObject', 'qbusiness:BatchPutDocument', 'qbusiness:BatchDeleteDocument'],
+             'Resource': ['arn:aws:s3:::handbooks/docs/*', *targets]}]}))
 
     source = {'applicationId': app, 'indexId': index}
     source['dataSourceId'] = call(q, 'create_data_source', displayName='handbooks', roleArn=role, **source, configuration={
@@ -90,10 +92,10 @@ def data_source(team, app, index, ollama):
         'repositoryConfigurations': {'document': {'fieldMappings': [
             {'indexFieldName': 's3_document_id', 'indexFieldType': 'STRING', 'dataSourceFieldName': 's3_document_id'}]}},
         'additionalProperties': {'inclusionPrefixes': ['docs/']}})['dataSourceId']
-    grant('qbusiness:BatchPutDocument')
+    grant(f'{arn}/index/{index}')
     denied = sync(q, source, 'FAILED')
-    assert 'BatchDeleteDocument' in denied['error']['errorMessage'], denied
-    grant('qbusiness:BatchPutDocument', 'qbusiness:BatchDeleteDocument')
+    assert denied['error']['errorMessage'].endswith(f'qbusiness:BatchPutDocument on {arn}.'), denied
+    grant(arn, f'{arn}/index/{index}')
     assert sync(q, source, 'SUCCEEDED')['metrics'] == {
         'documentsScanned': '1', 'documentsAdded': '1', 'documentsModified': '0', 'documentsDeleted': '0', 'documentsFailed': '0'}
     answer = call(q, 'chat_sync', applicationId=app, userMessage='parking')

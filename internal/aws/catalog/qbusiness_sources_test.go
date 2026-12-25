@@ -8,33 +8,42 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
-// A double stands in for the local S3 store and the role that reads it; the
-// boto3 script test/e2e/qbusiness_chat.py runs the real ones.
+// qbBucket stands in for the local S3 store and the role that reads it; the
+// boto3 script test/e2e/qbusiness_chat.py runs the real ones. No test function
+// holds the double, so the harness also sends its requests with storage and
+// authorization failures.
+type qbBucket struct {
+	objects map[string]string
+	refusal error
+}
+
+func (b *qbBucket) read(_ context.Context, _ *sql.Tx, read ComprehendS3Request) (out []ComprehendS3Object, _ error) {
+	for _, key := range slices.Sorted(maps.Keys(b.objects)) {
+		body := b.objects[key]
+		if read.Exact && key == read.Key || read.Select != nil && read.Select(key, len(body)) {
+			out = append(out, ComprehendS3Object{Key: key, Data: []byte(body)})
+		}
+	}
+	if b.refusal == nil && read.Exact && out == nil {
+		return nil, &ComprehendS3Error{Message: "no such object"}
+	}
+	return out, b.refusal
+}
+
 func TestQBusinessS3SourceMakesTheIndexWhatTheBucketHolds(t *testing.T) {
 	h, _ := qbHarness(t)
 	s := h.qbSceneIn("us-east-1")
-	bucket := map[string]string{
+	s3 := &qbBucket{objects: map[string]string{
 		"docs/travel.txt":                    "Hotel stays are limited to three nights.",
 		"docs/menu.md":                       "Soup on Fridays.",
 		"docs/scan.pdf":                      "%PDF",
 		"private/pay.txt":                    "Hotel payroll.",
 		"meta/docs/travel.txt.metadata.json": `{"DocumentId":"travel","Title":"Travel handbook","Attributes":{"_source_uri":"https://intranet.example.com/travel","_created_at":"2026-01-02T03:04:05Z","floor":3}}`,
-	}
-	var refusal error
-	h.engine.cfg.QBusinessS3 = func(_ context.Context, _ *sql.Tx, read ComprehendS3Request) (out []ComprehendS3Object, _ error) {
-		for _, key := range slices.Sorted(maps.Keys(bucket)) {
-			body := bucket[key]
-			if read.Exact && key == read.Key || read.Select != nil && read.Select(key, len(body)) {
-				out = append(out, ComprehendS3Object{Key: key, Data: []byte(body)})
-			}
-		}
-		if refusal == nil && read.Exact && out == nil {
-			return nil, &ComprehendS3Error{Message: "no such object"}
-		}
-		return out, refusal
-	}
+	}}
+	h.engine.cfg.QBusinessS3 = s3.read
 	settings := func(more map[string]any) map[string]any {
 		return map[string]any{"type": "S3", "syncMode": "FULL_CRAWL", "connectionConfiguration": map[string]any{"repositoryEndpointMetadata": map[string]any{"BucketName": "handbooks"}},
 			"repositoryConfigurations": map[string]any{"document": map[string]any{"fieldMappings": []any{}}}, "additionalProperties": more}
@@ -43,7 +52,6 @@ func TestQBusinessS3SourceMakesTheIndexWhatTheBucketHolds(t *testing.T) {
 	create := map[string]any{"displayName": "s3", "roleArn": "arn:aws:iam::000000000000:role/q", "configuration": settings(map[string]any{"inclusionPrefixes": []any{"docs/"}, "metadataFilesPrefix": "meta"})}
 	for member, value := range map[string]any{
 		"syncSchedule": "cron(0 0 * * ? *)", "vpcConfiguration": map[string]any{"subnetIds": []any{"subnet-1"}, "securityGroupIds": []any{"sg-1"}}, "roleArn": nil,
-		"configuration": settings(map[string]any{"inclusionPatterns": []any{"*.pdf"}}),
 	} {
 		input := map[string]any{"displayName": "s3", "roleArn": create["roleArn"], "configuration": create["configuration"], member: value}
 		if value == nil {
@@ -51,12 +59,26 @@ func TestQBusinessS3SourceMakesTheIndexWhatTheBucketHolds(t *testing.T) {
 		}
 		expect(t, h.qb("POST", base, input), 400, "ValidationException")
 	}
+	mapping := map[string]any{"indexFieldName": "s3_id", "indexFieldType": "STRING", "dataSourceFieldName": "s3_document_id"}
+	for _, configuration := range []map[string]any{
+		settings(map[string]any{"inclusionPatterns": []any{"*.pdf"}}),
+		settings(map[string]any{"maxFileSizeInMegaBytes": 50}),
+		with(settings(map[string]any{}), "type", nil, "TYPE", "S3"),
+		with(settings(map[string]any{}), "version", "zzz"),
+		with(settings(map[string]any{}), "repositoryConfigurations", map[string]any{"document": map[string]any{"fieldMappings": []any{mapping, mapping}}}),
+	} {
+		got := h.qb("POST", base, with(create, "configuration", configuration))
+		if expect(t, got, 400, "ValidationException"); strings.Contains(got.raw, "struct") {
+			t.Fatal(got.raw)
+		}
+	}
 	h.policy.deny["iam:PassRole"] = true
 	expect(t, h.qb("POST", base, create), 403, "AccessDeniedException")
 	delete(h.policy.deny, "iam:PassRole")
 	made := h.qb("POST", base, create)
 	expect(t, made, 200, "")
 	id := str(made.body["dataSourceId"])
+	expect(t, h.qb("PUT", base+"/"+id, map[string]any{"roleArn": ""}), 400, "ValidationException")
 	expect(t, h.qbPut(s, qbDoc("inline", "", "Inline hotel note.")), 200, "")
 
 	sync := func(status string, scanned, added, modified, deleted, failed string) map[string]any {
@@ -92,36 +114,51 @@ func TestQBusinessS3SourceMakesTheIndexWhatTheBucketHolds(t *testing.T) {
 	if hit["documentTitle"] != "Travel handbook" || hit["documentUri"] != "https://intranet.example.com/travel" || len(hit["documentAttributes"].([]any)) != 3 {
 		t.Fatalf("metadata %v", hit)
 	}
-	delete(bucket, "docs/scan.pdf")
+	delete(s3.objects, "docs/scan.pdf")
 	sync("SUCCEEDED", "2", "0", "0", "0", "0")
-	bucket["docs/travel.txt"] = "Hotel stays need approval."
-	delete(bucket, "docs/menu.md")
+	s3.objects["docs/travel.txt"] = "Hotel stays need approval."
+	delete(s3.objects, "docs/menu.md")
 	sync("SUCCEEDED", "1", "0", "1", "1", "0")
 
+	// An object that moved to another key still holds the same document.
+	h.now = h.now.Add(time.Hour)
+	for _, key := range []string{"docs/travel.txt", "meta/docs/travel.txt.metadata.json"} {
+		s3.objects[strings.Replace(key, "travel", "trip", 1)] = s3.objects[key]
+		delete(s3.objects, key)
+	}
+	sync("SUCCEEDED", "1", "0", "1", "0", "0")
+	moved := items(t, h.qb("GET", "/applications/"+s.app+"/index/"+s.index+"/documents?dataSourceIds="+id, nil), "documentDetailList")[0].(map[string]any)
+	if moved["documentId"] != "travel" || moved["createdAt"] == moved["updatedAt"] {
+		t.Fatalf("moved document %v", moved)
+	}
+
 	// A job that cannot read, or that would pass the limits, changes nothing.
-	refusal = &ComprehendS3Error{Message: "Access denied: role q may not list bucket handbooks."}
-	bucket["docs/travel.txt"] = "Changed."
-	if job := sync("FAILED", "", "", "", "", ""); str(job["error"].(map[string]any)["errorMessage"]) != refusal.Error() {
+	s3.refusal = &ComprehendS3Error{Message: "Access denied: role q may not list bucket handbooks."}
+	s3.objects["docs/travel.txt"] = "Changed."
+	if job := sync("FAILED", "", "", "", "", ""); str(job["error"].(map[string]any)["errorMessage"]) != s3.refusal.Error() {
 		t.Fatalf("failed job %v", job)
 	}
-	refusal = nil
-	bucket["docs/big.txt"] = strings.Repeat("a", qbMaxText)
+	s3.refusal = nil
+	s3.objects["docs/big.txt"] = strings.Repeat("a", qbMaxText)
 	sync("FAILED", "", "", "", "", "")
-	delete(bucket, "docs/big.txt")
+	delete(s3.objects, "docs/big.txt")
 	if got := items(t, h.qbSearch(s, "approval", nil), "relevantContent"); len(got) != 1 || listed("") != "inline travel" {
 		t.Fatalf("a failed job changed the index: %v %s", got, listed(""))
 	}
 
 	// The deletion safeguard keeps documents that vanished from the bucket.
 	expect(t, h.qb("PUT", base+"/"+id, map[string]any{"configuration": settings(map[string]any{"enableDeletionProtection": "true"})}), 200, "")
-	delete(bucket, "docs/travel.txt")
-	bucket = map[string]string{}
+	s3.objects = map[string]string{}
 	sync("SUCCEEDED", "0", "0", "0", "0", "0")
+	for key, metadata := range map[string]string{"a.txt": `{"Title":"a"}]`, "b.txt": `{"documentid":"b"}`, "c.txt": `{"Attributes":{"k":""}}`} {
+		s3.objects[key], s3.objects[key+qbMetadata] = "Text.", metadata
+	}
+	sync("INCOMPLETE", "3", "0", "0", "0", "3")
 
 	object := func(key string) map[string]any {
 		return map[string]any{"roleArn": create["roleArn"], "documents": []any{map[string]any{"id": "object", "contentType": "PLAIN_TEXT", "content": map[string]any{"s3": map[string]any{"bucket": "handbooks", "key": key}}}}}
 	}
-	bucket["one.txt"] = "One object."
+	s3.objects["one.txt"] = "One object."
 	expect(t, h.qb("POST", s.docs(), object("absent.txt")), 400, "ValidationException")
 	expect(t, h.qb("POST", s.docs(), object("one.txt")), 200, "")
 	h.policy.deny["qbusiness:StartDataSourceSyncJob arn:aws:qbusiness:us-east-1:000000000000:application/"+s.app+"/index/"+s.index+"/data-source/"+id] = true

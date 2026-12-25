@@ -17,13 +17,18 @@ import (
 const QBusinessModelID = "local.amazon-q-business"
 
 const (
-	// qbQuestionRunes bounds userMessage and qbChatPassages the passages a
-	// question is answered from. Both are simulator limits.
-	qbQuestionRunes = 4000
+	// qbContextTokens is the default context length that Ollama documents. Ollama
+	// drops the start of a longer prompt without saying so. A token holds at
+	// least one byte, so qbPromptBytes of question and passages, the instructions
+	// and the model's own template fit in it. All are simulator limits.
+	qbContextTokens = 4096
+	qbPromptBytes   = 3072
+	qbQuestionBytes = 2048
+	qbTitleBytes    = 256
 	qbChatPassages  = 5
-	// qbAnswerRunes is the official maximum length of systemMessage.
-	qbAnswerRunes  = 2048
-	qbAnswerTokens = 1024
+	// qbAnswerRunes is the official maximum length of systemMessage. The model
+	// may use one token for each character, as Japanese text roughly needs.
+	qbAnswerRunes = 2048
 	// qbNoAnswer is what AWS documents for RETRIEVAL_MODE when the data
 	// sources hold no answer and LLM knowledge is not enabled.
 	qbNoAnswer = "No Answer Found"
@@ -69,8 +74,8 @@ func qbChatSync(q *request) (map[string]any, error) {
 		}
 	}
 	question, _ := q.input["userMessage"].(string)
-	if strings.TrimSpace(question) == "" || utf8.RuneCountInString(question) > qbQuestionRunes {
-		return nil, invalid("userMessage must hold a question of at most %d characters.", qbQuestionRunes)
+	if strings.TrimSpace(question) == "" || len(question) > qbQuestionBytes {
+		return nil, invalid("userMessage must hold a question of at most %d UTF-8 bytes.", qbQuestionBytes)
 	}
 	if err := qbPlainText(question, "userMessage"); err != nil {
 		return nil, err
@@ -99,9 +104,7 @@ func qbChatSync(q *request) (map[string]any, error) {
 	passages = passages[:min(qbChatPassages, len(passages))]
 	out := map[string]any{"sourceAttributions": []any{}}
 	for _, member := range []string{"conversationId", "userMessageId", "systemMessageId"} {
-		if out[member], err = newID("uuid", ""); err != nil {
-			return nil, err
-		}
+		out[member] = newID("uuid", "")
 	}
 	if mode != "CREATOR_MODE" && len(passages) == 0 {
 		out["systemMessage"] = qbNoAnswer
@@ -112,13 +115,14 @@ func qbChatSync(q *request) (map[string]any, error) {
 	if len(sources) > 0 {
 		system = qbChatGround
 	}
-	answer, err := generate(q.ctx, q.w, inference.Request{System: system, MaxTokens: qbAnswerTokens, Messages: []inference.Message{{Role: inference.RoleUser, Text: prompt}}})
+	answer, err := generate(q.ctx, q.w, inference.Request{System: system, MaxTokens: qbAnswerRunes, Messages: []inference.Message{{Role: inference.RoleUser, Text: prompt}}})
 	if err != nil {
 		return nil, qbModelFault(err)
 	}
-	// The response has no member that says that an answer was cut.
-	if answer.Stop != inference.StopEnd || strings.TrimSpace(answer.Text) == "" || utf8.RuneCountInString(answer.Text) > qbAnswerRunes {
-		return nil, &fault{kind: "internal", code: "ExternalResourceException", message: fmt.Sprintf("The local model did not return a complete answer of 1 to %d characters, which is all that systemMessage can carry.", qbAnswerRunes)}
+	// The response has no member that says that an answer was cut, or that the
+	// answer filled the context, where Ollama drops passages to go on.
+	if answer.Stop != inference.StopEnd || strings.TrimSpace(answer.Text) == "" || utf8.RuneCountInString(answer.Text) > qbAnswerRunes || answer.InputTokens+answer.OutputTokens >= qbContextTokens {
+		return nil, &fault{kind: "internal", code: "ExternalResourceException", message: fmt.Sprintf("The local model did not return a complete answer of 1 to %d characters, which is all that systemMessage can carry, within %d tokens of context.", qbAnswerRunes, qbContextTokens)}
 	}
 	out["systemMessage"], out["sourceAttributions"] = answer.Text, sources
 	return q.qbProject(out)
@@ -143,16 +147,24 @@ func (q *request) qbChatRetriever(tx *sql.Tx, appID, mode string) (row, error) {
 	return retrievers[0], nil
 }
 
-// qbChatPrompt numbers the passages into the prompt and attributes exactly
-// those, so an attribution always names text that the model was given.
+// qbChatPrompt numbers the passages into the prompt, the best first, as long as
+// they fit in qbPromptBytes; only the first is cut to fit. It attributes exactly
+// the text that it puts into the prompt.
 func qbChatPrompt(question, indexID string, passages []*qbPassage) (string, []any) {
-	sources := []any{}
+	prompt, sources := "", []any{}
 	if len(passages) == 0 {
 		return question, sources
 	}
-	var prompt strings.Builder
+	question = "Question: " + question
 	for i, p := range passages {
-		source := map[string]any{"citationNumber": int64(i + 1), "snippet": p.text, "documentId": p.doc.ID, "indexId": indexID}
+		// A title takes one line, so that it cannot pass for another passage.
+		head := fmt.Sprintf("[%d] %s\n", i+1, qbCut(strings.Join(strings.Fields(p.doc.Title), " "), qbTitleBytes))
+		text := qbCut(p.text, qbPromptBytes-len(prompt+head+"\n\n"+question))
+		if i > 0 && text != p.text {
+			break
+		}
+		prompt += head + text + "\n\n"
+		source := map[string]any{"citationNumber": int64(i + 1), "snippet": text, "documentId": p.doc.ID, "indexId": indexID}
 		if p.doc.Title != "" {
 			source["title"] = p.doc.Title
 		}
@@ -163,7 +175,11 @@ func qbChatPrompt(question, indexID string, passages []*qbPassage) (string, []an
 			source["datasourceId"] = path.Base(p.doc.Source)
 		}
 		sources = append(sources, source)
-		fmt.Fprintf(&prompt, "[%d] %s\n%s\n\n", i+1, p.doc.Title, p.text)
 	}
-	return prompt.String() + "Question: " + question, sources
+	return prompt + question, sources
+}
+
+// qbCut is the start of text that fits in size bytes, without half a character.
+func qbCut(text string, size int) string {
+	return strings.ToValidUTF8(text[:max(0, min(size, len(text)))], "")
 }
