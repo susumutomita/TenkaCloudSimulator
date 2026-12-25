@@ -57,16 +57,24 @@ For a Web ACL named `Filter` and resources named `Api` and `Stage`, use
 The stage must exist in the same region and have no previous association.
 Both resource types return `name|id|REGIONAL` through `Ref`.
 
-The caller needs `wafv2:CreateWebACL` on `*` to create an ACL and
-`wafv2:DeleteWebACL` on its ARN to delete it. Association changes require
-`wafv2:AssociateWebACL` or `wafv2:DisassociateWebACL` on the ACL ARN and
-`apigateway:SetWebACL` on the stage ARN. Stack mutations and their ownership
-records commit together. A native ACL update changes its lock token and
-prevents stack cleanup from deleting that version. Moving or recreating a
-binding transfers ownership even if the stage eventually uses the same ACL.
-DeleteStack refuses to remove that replacement. An operator can explicitly
-remove the drifted association or ACL through the native API and retry stack
-deletion. Deleting a pristine stack removes its association before its ACL.
+The caller needs `wafv2:CreateWebACL` on `*` to create an ACL, and
+`wafv2:GetWebACL` and `wafv2:DeleteWebACL` on its ARN to delete it. Association
+changes require `wafv2:AssociateWebACL` or `wafv2:DisassociateWebACL` on the ACL
+ARN and `apigateway:SetWebACL` on the stage ARN. Stack mutations and their
+ownership records commit together.
+
+A stack owns its ACL by name and ID, not by version. DeleteStack reads the
+present LockToken and removes the ACL also after UpdateWebACL changed its rules.
+This follows the published resource schema, in which `Name`, `Id` and `Scope`
+identify the ACL and the delete handler calls GetWebACL and DeleteWebACL. An ACL
+that somebody deleted and created again under the same name has another ID, and
+DeleteStack leaves it. DeleteStack fails and changes nothing while the ACL is
+associated with a stage outside the stack.
+
+Moving or recreating a binding transfers ownership even if the stage eventually
+uses the same ACL. DeleteStack refuses to remove that replacement. An operator
+can explicitly remove it through the native API and retry stack deletion.
+Deleting a pristine stack removes its association before its ACL.
 
 [WebACL properties and return values](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-wafv2-webacl.html) · [WebACLAssociation](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-wafv2-webaclassociation.html)
 
