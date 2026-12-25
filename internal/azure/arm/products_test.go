@@ -168,6 +168,11 @@ func TestPlatformChecks(t *testing.T) {
 	la := p + "Microsoft.OperationalInsights/workspaces/logs-one?api-version=2025-07-01"
 	ac := p + "Microsoft.AppConfiguration/configurationStores/"
 	acAPI := "?api-version=2024-06-01"
+	se := p + "Microsoft.Search/searchServices/"
+	seAPI := "?api-version=2026-11-01"
+	search := func(properties map[string]any) map[string]any {
+		return map[string]any{"location": "eastus", "sku": map[string]any{"name": "basic"}, "properties": properties}
+	}
 	cr := p + "Microsoft.ContainerRegistry/registries/"
 	eh := p + "Microsoft.EventHub/namespaces/"
 	sb := p + "Microsoft.ServiceBus/namespaces/"
@@ -182,6 +187,13 @@ func TestPlatformChecks(t *testing.T) {
 		{"store cmk", "", ac + "store-one" + acAPI, map[string]any{"location": "eastus", "sku": map[string]any{"name": "Free"}, "properties": map[string]any{"encryption": map[string]any{}}}, 400, "InvalidRequestContent"},
 		{"store", "", ac + "store-one" + acAPI, map[string]any{"location": "eastus", "sku": map[string]any{"name": "Free"}, "properties": map[string]any{"createMode": "Default"}}, 201, ""},
 		{"store page", "GET", p + "Microsoft.AppConfiguration/configurationStores" + acAPI + "&$skipToken=", nil, 200, ""},
+		{"search name", "", se + "a--b" + seAPI, search(nil), 400, "InvalidResourceName"},
+		{"search replicas", "", se + "search-one" + seAPI, search(map[string]any{"replicaCount": 4}), 400, "InvalidRequestContent"},
+		{"search partitions", "", se + "search-one" + seAPI, search(map[string]any{"partitionCount": 5}), 400, "InvalidRequestContent"},
+		{"search semantic", "", se + "search-one" + seAPI, search(map[string]any{"semanticSearch": "free"}), 400, "InvalidRequestContent"},
+		{"search cmk", "", se + "search-one" + seAPI, search(map[string]any{"encryptionWithCmk": map[string]any{}}), 400, "InvalidRequestContent"},
+		{"search authentication", "", se + "search-one" + seAPI, search(map[string]any{"disableLocalAuth": true, "authOptions": map[string]any{"apiKeyOnly": map[string]any{}}}), 400, "InvalidRequestContent"},
+		{"search", "", se + "search-one" + seAPI, search(map[string]any{"replicaCount": 3}), 201, ""},
 		{"classic", "", cr + "registryone" + acrAPI, map[string]any{"location": "eastus", "sku": map[string]any{"name": "Classic"}}, 400, "InvalidRequestContent"},
 		{"network rules", "", cr + "registryone" + acrAPI, map[string]any{"location": "eastus", "sku": map[string]any{"name": "Basic"}, "properties": map[string]any{"networkRuleSet": map[string]any{"defaultAction": "Deny"}}}, 400, "InvalidRequestContent"},
 		{"premium rules", "", cr + "registryone" + acrAPI, map[string]any{"location": "eastus", "sku": map[string]any{"name": "Premium"}, "properties": map[string]any{"networkRuleSet": map[string]any{"defaultAction": "Deny"}}}, 201, ""},

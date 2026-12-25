@@ -166,6 +166,20 @@
         "ResourceGroups_Update"
       ]
     },
+    "Microsoft.Search": {
+      "apiVersion": "2026-11-01",
+      "files": [
+        "specification/search/resource-manager/Microsoft.Search/Search/stable/2026-11-01/search.json"
+      ],
+      "operations": [
+        "Services_CreateOrUpdate",
+        "Services_Delete",
+        "Services_Get",
+        "Services_ListByResourceGroup",
+        "Services_ListBySubscription",
+        "Services_Update"
+      ]
+    },
     "Microsoft.ServiceBus": {
       "apiVersion": "2026-01-01",
       "files": [

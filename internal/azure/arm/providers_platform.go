@@ -1,6 +1,7 @@
 package arm
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -61,6 +62,76 @@ var appConfiguration = &Provider{
 		"These operations manage the store. Its key-values are at /_simulator/providers/azure-appconfig/{store}; no endpoint, access key or connection string is returned.",
 		"Deletion is immediate and permanent, with all key-values; createMode Recover, customer-managed keys, key listing and regeneration are refused or not implemented (HTTP 501).",
 	},
+}
+
+var search = &Provider{
+	Namespace: "Microsoft.Search", APIVersion: "2026-11-01", Title: "AI Search", Issues: catalogIssue,
+	Types: []*ResourceType{{
+		Name: "searchServices", Title: "Search services", Limit: 10, GlobalName: true,
+		// 2-60 lowercase letters, digits and dashes. The first two and the last
+		// are a letter or a digit, and no two dashes follow each other.
+		NamePattern: name(`^[a-z0-9]([a-z0-9](-?[a-z0-9])*)$`),
+		Generate:    map[string]any{"properties.status": "running", "properties.statusDetails": ""},
+		Unsupported: map[string]string{
+			"properties.encryptionWithCmk":           "customer-managed keys are not simulated.",
+			"properties.knowledgeRetrieval":          "agentic retrieval is not simulated.",
+			"properties.dataExfiltrationProtections": "nothing can export data from a search service here.",
+			"properties.endpoint":                    "the simulator has no endpoint for each service.",
+		},
+		Check:    searchCheck,
+		Form:     []string{"sku.name", "properties.replicaCount", "properties.partitionCount"},
+		Defaults: map[string]any{"sku.name": "basic"},
+	}},
+	Bindings: standard("searchServices", "Services_CreateOrUpdate", "Services_Get", "Services_Update", "Services_Delete", "Services_ListByResourceGroup", "Services_ListBySubscription", nil),
+	Bounds: []string{
+		"These operations manage the service. Its indexes and documents are at /_simulator/providers/azure-search/{service}; no endpoint and no key is returned.",
+		"The SKU, replicas and partitions are stored. They change neither the bounds nor the speed of a service. authOptions and disableLocalAuth are stored: no key is checked, with any of them.",
+		"A service with publicNetworkAccess Disabled or with IP rules refuses every request to its indexes: no network rule lets a local caller in.",
+		"Deletion is immediate and permanent, with all indexes and documents. Admin and query keys, private endpoints, usages, upgrades, semantic ranking, confidential computing and high density hosting are refused or not implemented (HTTP 501).",
+	},
+}
+
+func searchCheck(c *Change) error {
+	if n := len(c.Name); n < 2 || n > 60 {
+		return refuse("A search service name has 2 to 60 characters.")
+	}
+	sku := text(c.Document, "sku.name")
+	if sku == "" {
+		return refuse("sku.name is required.")
+	}
+	for _, setting := range []struct{ path, only, message string }{
+		{"properties.hostingMode", "Default", "High density hosting is not simulated."},
+		{"properties.computeType", "Default", "Confidential computing is not simulated."},
+		{"properties.semanticSearch", "disabled", "Semantic ranking is not simulated."},
+		{"properties.publicNetworkAccess", "Enabled", ""},
+	} {
+		switch value := text(c.Document, setting.path); {
+		case value == "":
+			assign(c.Document, setting.path, setting.only)
+		case setting.message != "" && !strings.EqualFold(value, setting.only):
+			return refuse("%s", setting.message)
+		}
+	}
+	if equalsAny(text(c.Document, "properties.publicNetworkAccess"), "SecuredByPerimeter") {
+		return refuse("Network security perimeters are not simulated.")
+	}
+	for _, count := range []string{"properties.replicaCount", "properties.partitionCount"} {
+		if _, given := number(c.Document, count); !given {
+			assign(c.Document, count, int64(1))
+		}
+	}
+	replicas, _ := number(c.Document, "properties.replicaCount")
+	partitions, _ := number(c.Document, "properties.partitionCount")
+	switch {
+	case replicas < 1 || replicas > 12 || !slices.Contains([]int64{1, 2, 3, 4, 6, 12}, partitions):
+		return refuse("replicaCount must be 1 to 12 and partitionCount 1, 2, 3, 4, 6 or 12.")
+	case equalsAny(sku, "free") && (replicas > 1 || partitions > 1), equalsAny(sku, "basic") && (replicas > 3 || partitions > 3):
+		return refuse("The SKU %s does not have so many replicas or partitions.", sku)
+	}
+	if off, _ := lookup(c.Document, "properties.disableLocalAuth"); off == true && present(c.Document, "properties.authOptions") {
+		return refuse("disableLocalAuth cannot be true when authOptions are defined.")
+	}
+	return nil
 }
 
 var containerRegistry = &Provider{

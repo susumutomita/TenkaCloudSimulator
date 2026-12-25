@@ -53,7 +53,7 @@ func TestAzureCatalogCompositionCapabilitiesAndAuthentication(t *testing.T) {
 		t.Fatal(err)
 	}
 	summary := capabilities.AzureCatalog
-	if summary["descriptors"] != azureCatalogDescriptorsPath || summary["subscription"] != AzureSubscription || summary["endpoint"] != "/_simulator/providers/azure-arm" || len(summary["providers"].([]any)) != 11 {
+	if summary["descriptors"] != azureCatalogDescriptorsPath || summary["subscription"] != AzureSubscription || summary["endpoint"] != "/_simulator/providers/azure-arm" || len(summary["providers"].([]any)) != 12 {
 		t.Fatalf("summary %v", summary)
 	}
 	found := false

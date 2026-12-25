@@ -213,6 +213,13 @@ func products() []product {
 			}},
 		{"2024-06-01", p + "Microsoft.AppConfiguration/configurationStores/config-one", p + "Microsoft.AppConfiguration/configurationStores", all + "Microsoft.AppConfiguration/configurationStores",
 			map[string]any{"location": "eastus", "sku": map[string]any{"name": "Standard"}}, map[string]any{"tags": map[string]any{"k": "v"}}, nil},
+		{"2026-11-01", p + "Microsoft.Search/searchServices/search-one", p + "Microsoft.Search/searchServices", all + "Microsoft.Search/searchServices",
+			map[string]any{"location": "eastus", "sku": map[string]any{"name": "basic"}}, map[string]any{"tags": map[string]any{"k": "v"}},
+			func(t *testing.T, c map[string]any) {
+				if get(c, "properties.status") != "running" || get(c, "properties.endpoint") != nil {
+					t.Fatalf("search service %v", c)
+				}
+			}},
 		{"2025-11-01", p + "Microsoft.ContainerRegistry/registries/registryone", p + "Microsoft.ContainerRegistry/registries", all + "Microsoft.ContainerRegistry/registries",
 			map[string]any{"location": "eastus", "sku": map[string]any{"name": "Basic"}}, map[string]any{"tags": map[string]any{"k": "v"}},
 			func(t *testing.T, c map[string]any) {
