@@ -24,7 +24,7 @@ var resources = &Provider{
 	Bounds: []string{
 		"One synthetic subscription per environment; resource groups hold only the catalog resources below.",
 		"Deleting a resource group synchronously deletes every catalog resource in it, unless another resource outside it still references one; forceDeletionTypes and $filter are refused.",
-		"Export template, move and the generic Resources_* operations are not implemented (HTTP 501).",
+		"Export of a resource group, move and the generic Resources_* operations are not implemented (HTTP 501). Template deployments use their own api-version.",
 	},
 }
 

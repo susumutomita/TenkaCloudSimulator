@@ -43,6 +43,7 @@ type TypeDescriptor struct {
 // Descriptor is the capability entry of one resource provider.
 type Descriptor struct {
 	Namespace  string           `json:"namespace"`
+	Model      string           `json:"model"`
 	APIVersion string           `json:"apiVersion"`
 	Title      string           `json:"title"`
 	Issues     []int            `json:"issues"`
@@ -57,7 +58,7 @@ type Descriptor struct {
 func (e *Engine) Describe() []Descriptor {
 	out := make([]Descriptor, 0, len(e.order))
 	for _, p := range e.order {
-		d := Descriptor{Namespace: p.spec.Namespace, APIVersion: p.spec.APIVersion, Title: p.spec.Title, Issues: p.spec.Issues,
+		d := Descriptor{Namespace: p.spec.Namespace, Model: p.spec.model(), Types: []TypeDescriptor{}, APIVersion: p.spec.APIVersion, Title: p.spec.Title, Issues: p.spec.Issues,
 			Official: len(p.model.Routes), Bounds: p.spec.Bounds, Source: p.model.Source}
 		for id := range p.ops {
 			d.Operations = append(d.Operations, id)

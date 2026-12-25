@@ -25,6 +25,7 @@ the completion of #316.
 | Product | Namespace and api-version | Bound operations | Bounds |
 | --- | --- | --- | --- |
 | Resource groups | `Microsoft.Resources` 2025-04-01 | `ResourceGroups_{CreateOrUpdate,Get,CheckExistence,Update,Delete,List}` | One synthetic subscription. Deleting a group synchronously deletes its catalog resources unless a resource outside it still references one. `forceDeletionTypes`, `$filter`, export, move and the generic `Resources_*` operations are refused or 501 |
+| Template deployments | `Microsoft.Resources` 2026-06-01 (deployments) | `Deployments_{CreateOrUpdate,Validate,WhatIf,Get,CheckExistence,ListByResourceGroup,Delete,ExportTemplate,CalculateTemplateHash}`, `DeploymentOperations_{List,Get}` | Resource group scope and incremental mode only. A template deploys only the types of this table, each at its listed api-version. See [ARM template deployments](#arm-template-deployments) |
 | Key Vault | `Microsoft.KeyVault` 2026-05-15 | `Vaults_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,ListBySubscription}` | No vault data plane: no keys, secrets, certificates or `vaultUri` endpoint. `tenantId` and access-policy tenants must be the simulator tenant. `createMode` `recover` is refused; deletion is immediate (no soft delete or purge) |
 | Virtual Network | `Microsoft.Network` 2026-03-01 | `VirtualNetworks_{CreateOrUpdate,Get,UpdateTags,Delete,List,ListAll}`, `Subnets_{CreateOrUpdate,Get,Delete,List}`, `NetworkSecurityGroups_{CreateOrUpdate,Get,UpdateTags,Delete,List,ListAll}`, `PublicIPAddresses_{CreateOrUpdate,Get,UpdateTags,Delete,List,ListAll}` | Address metadata only: nothing is routed or filtered and no public address is allocated (`ipAddress` stays absent). Valid non-overlapping CIDRs; subnets inside the address space and not overlapping. Subnets are child resources and are not embedded in the virtual network; security rules are inline with unique names and priorities. A group referenced by a subnet cannot be deleted. Peering, gateways, NAT, route tables, DDoS plans and `$expand` are refused or 501 |
 | Managed identities | `Microsoft.ManagedIdentity` 2024-11-30 | `UserAssignedIdentities_{CreateOrUpdate,Get,Update,Delete,ListByResourceGroup,ListBySubscription}` | Generated `principalId` and `clientId`; no Entra service principal, token or credential. Other catalog resources may assign them through `identity.userAssignedIdentities`; deleting an assigned identity is allowed, as in Azure |
@@ -58,7 +59,9 @@ names, console form fields, defaults, references, bounds and source files.
   AWS identity policies grant nothing. A missing access token returns 401
   `AuthenticationFailed` in the ARM error envelope.
 - `api-version` is required and must equal the provider's reviewed version
-  (`MissingApiVersionParameter`, `InvalidApiVersionParameter`). Generic official
+  (`MissingApiVersionParameter`, `InvalidApiVersionParameter`). Resource groups
+  and deployments share a namespace but have separate versions, as their SDK
+  packages do. Generic official
   routes without a namespace literal, such as `Resources_GetById`, apply only to
   requests that carry their own api-version.
 - Literal path segments and resource names are case-insensitive, as in ARM. A
@@ -100,11 +103,80 @@ names, console form fields, defaults, references, bounds and source files.
   the list scope; `$top` and `$skip` are honoured where the operation declares
   them. Pages default to 100 items.
 
+## ARM template deployments
+
+`Deployments_CreateOrUpdate` evaluates a template, orders its resources and
+writes them one at a time. Each resource goes through the same create operation,
+owner check, validation and limits as a direct request, so a template can do
+nothing that a request cannot.
+
+**Supported.** Parameters with types, `allowedValues`, lengths and ranges;
+variables; user-defined functions; `condition`; `dependsOn`; `copy` for resources,
+properties, variables and outputs; child resources up to five levels; `existing`
+resources and symbolic names in `languageVersion` 2.0; outputs. As in Azure,
+`reference()` works only in the `properties` of a resource and in outputs, and an
+implicit dependency follows from one with a name of the same template. The
+functions are the array, comparison, date, logical, numeric, object, string,
+lambda and CIDR functions, `resourceId`, `subscriptionResourceId`,
+`tenantResourceId`, `extensionResourceId`, `reference`, `references`,
+`resourceGroup`, `subscription`, `deployment`, `environment`, `parameters`,
+`variables` and `copyIndex`. `utcNow` and `newGuid` work only in a parameter's
+default value.
+
+**Validate and what-if.** Both write the resources in a transaction and roll it
+back, so they report what the deployment would report. Bodies that use
+`reference()` are evaluated between such rounds, because evaluation never holds
+the database. What-if returns `Create`, `Modify`, `NoChange`, `Ignore` and property
+changes. `validationLevel` `Template` makes validate skip this step; the member is
+accepted and has no effect anywhere else.
+
+**Failure.** As in Azure, there is no rollback. When a resource fails, the
+resources written before it stay, those that depend on it are not attempted, the
+deployment becomes `Failed` with the error `DeploymentFailed`, and
+`DeploymentOperations_List` shows each step. That independent resources continue
+after a failure is a choice of the simulator. A deployment that the simulator's
+shutdown interrupted reads as `Failed`. The create response names
+`Azure-AsyncOperation`, where SDK pollers read the final state and the error.
+
+**Refused**, before any resource is written: `Complete` mode, `templateLink`,
+`parametersLink`, `onErrorDeployment`, `debugSetting`,
+`expressionEvaluationOptions`, `location`, Key Vault references in parameters,
+`list*` functions, nested deployments, deployment scripts, resource groups as
+template resources, types outside the table above, another api-version, `scope`,
+`apiProfile`, `definitions`, `imports` and `extensions`. Subscription,
+management group and tenant deployments and `Deployments_Cancel` return 501.
+
+**Choices of the simulator.** Azure does not publish the algorithms of
+`uniqueString` and of the template hash. Both are stable here, but the values differ
+from Azure's. Members of an object
+are visited in name order. Values of `securestring` and `secureobject` parameters
+and outputs are neither stored nor returned, and an exported template leaves out
+their default and allowed values. Error messages name members, types and the text
+of the template, but never repeat a computed value. When a provider refuses a
+resource whose body uses a secure parameter, the error keeps its code and leaves
+out the provider's message. A resource name is not a secret: a secure value used
+as a name appears in resource IDs, as in Azure.
+
+Access is the owner check of every other operation. There is no Azure RBAC, so
+there are no separate permissions for deploying and for creating the resources.
+
+Limits: 1 MiB for a request, 100 resources, 256 parameters, 256 variables, 64
+outputs, 1,024 characters for a resource name and 24,576 for an expression.
+Everything that is known before the deployment shares 100,000 evaluation steps,
+4 MiB of text and 5 seconds, and names are checked as their provider checks them. A
+template that exceeds one of these limits is refused before anything is written.
+The result of `reference()` is known only later, so each resource body that uses it,
+and the outputs that use it, have a further 20,000 steps, 1 MiB of text and 5
+seconds of their own; exceeding those fails that resource or the outputs only. The
+newest 50 deployments of a resource group are kept, and
+8 MiB of deployment history in total; older deployments are deleted first, so
+finished deployments never block new ones.
+
 ## Limits
 
-Requests are limited to 256 KiB and 32 nesting levels or 4,096 JSON nodes, stored
-resource documents to 64 KiB, all ARM catalog metadata to 32 MiB and 10,000
-resources. Each type also has a per-parent limit, such as 100 resource groups or
+Requests are limited to 256 KiB and 32 nesting levels or 4,096 JSON nodes, except
+that a template deployment may have 1 MiB. Stored resource documents are limited to
+64 KiB, all ARM catalog metadata to 32 MiB and 10,000 resources. Each type also has a per-parent limit, such as 100 resource groups or
 25 key vaults per group. Names that are DNS-global in Azure (key vaults,
 registries, App Configuration stores, messaging namespaces, Cosmos DB accounts)
 are unique within the environment. These are local limits, not Azure quotas.
@@ -182,6 +254,8 @@ references, tenants, partitions).
 
 ## Verification
 
+- `go test ./internal/azure/expression` checks template functions against the values
+  in the official documentation and the evaluation budget.
 - `go test ./internal/azure/arm` covers every product hook, routing and
   api-version rule, decoder rule, reference, identity, paging, budget, storage
   fault and fail-closed specification check, plus the selection and notice
@@ -199,15 +273,19 @@ references, tenants, partitions).
   console-made state.
 
 Unverified: authenticated Azure portal parity, live Azure differential
-behaviour, Azure RBAC, Azure Policy, real quotas, asynchronous LRO polling paths
-(`Azure-AsyncOperation`/`Location`), other SDK languages and every unlisted
-official operation. The formal models do not yet declare these sources in scope.
+behaviour, Azure RBAC, Azure Policy, real quotas, other SDK languages and every
+unlisted official operation. The finite model `CatalogResourceLifecycle` covers the
+store's authorization, quota, generation and reference rules, not the products,
+templates or expressions.
 
 ## Adding a provider
 
 1. Add a reviewed specification in `internal/azure/arm/providers_*.go`, then run
    `CATALOG_WRITE_SELECTION=1 go test ./internal/azure/arm -run TestSelection`
    and add the swagger files of the api-version to `selection.json`.
+   A product whose api-version differs from another one of its namespace sets
+   `Model` to its own subset name. Actions and collections that are not a resource
+   life cycle are `Handlers`.
 2. Check out the pinned commit (sparse, blobless) outside the repository and run
    `python -I tools/azuremodels/extract.py <checkout>`.
 3. Add native tests, an SDK fixture under `test/e2e/azure_catalog_fixtures/`, pin

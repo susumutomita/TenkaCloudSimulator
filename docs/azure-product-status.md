@@ -39,9 +39,9 @@ would involve. It is not a plan.
 
 | Status | Products |
 | --- | ---: |
-| Implemented in part | 4 |
+| Implemented in part | 5 |
 | Configuration records only | 9 |
-| Not started | 144 |
+| Not started | 143 |
 | No separate API | 12 |
 | Part of another product | 20 |
 | Retired or closed to new use | 12 |
@@ -206,8 +206,8 @@ are not a product of #316 and are not counted.
 | 147 | [Azure Managed Applications](https://azure.microsoft.com/en-us/products/managed-applications) | Not started | Needs ARM template deployment | [Microsoft.Solutions/Solutions](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/solutions) 2021-07-01 (ARM) |
 | 148 | [Azure Migrate](https://azure.microsoft.com/en-us/products/azure-migrate) | Not started | Assessments need data from real environments | [Microsoft.Migrate/AssessmentProjects](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/migrate) 2024-01-15 (ARM) |
 | 149 | [Azure Policy](https://azure.microsoft.com/en-us/products/azure-policy) | Not started | Policies could be evaluated against the local ARM writes | [Microsoft.Authorization/policy](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/resources) 2026-07-01 (ARM); [Microsoft.PolicyInsights/PolicyInsights](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/policyinsights) 2024-10-01 (ARM) |
-| 150 | [Azure Resource Manager](https://azure.microsoft.com/en-us/get-started/azure-portal/resource-manager) | Implemented in part | Resource groups (Microsoft.Resources 2025-04-01) and every resource kept in them, with cascading deletion. No deployment, lock or tag API. [Operations and limits](azure-catalog.md) | [Microsoft.Resources/resources](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/resources) 2025-04-01 (ARM) |
-| 151 | [Azure Resource Manager templates](https://azure.microsoft.com/en-us/products/arm-templates) | Not started | Templates could be evaluated and create catalog resources | [Microsoft.Resources/deployments](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/resources) 2026-06-01 (ARM) |
+| 150 | [Azure Resource Manager](https://azure.microsoft.com/en-us/get-started/azure-portal/resource-manager) | Implemented in part | Resource groups (Microsoft.Resources 2025-04-01) and every resource kept in them, with cascading deletion. No lock or tag API. [Operations and limits](azure-catalog.md) | [Microsoft.Resources/resources](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/resources) 2025-04-01 (ARM) |
+| 151 | [Azure Resource Manager templates](https://azure.microsoft.com/en-us/products/arm-templates) | Implemented in part | Resource group deployments that create catalog resources, with validate and what-if. No nested or linked template, complete mode or other scope. [Operations and limits](azure-catalog.md#arm-template-deployments) | [Microsoft.Resources/deployments](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/resources) 2026-06-01 (ARM) |
 | 152 | [Azure Site Recovery](https://azure.microsoft.com/en-us/products/site-recovery) | Not started | There is no running machine to replicate | [Microsoft.RecoveryServices/SiteRecovery](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/recoveryservicessiterecovery) 2026-11-01 (ARM) |
 | 153 | [Cloud Shell](https://azure.microsoft.com/en-us/get-started/azure-portal/cloud-shell) | Not started | Settings. The terminal needs its own runtime | [Microsoft.Portal/CloudShell](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/cloudshell) 2018-10-01 (ARM) |
 | 154 | [Microsoft Cost Management](https://azure.microsoft.com/en-us/products/cost-management) | Not started | Costs are data that Azure owns. Budgets could be recorded | [Microsoft.CostManagement/CostManagement](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/cost-management) 2026-06-01 (ARM); [Microsoft.Consumption/Consumption](https://github.com/Azure/azure-rest-api-specs/tree/8254fa29b6360b48084554122a7c49f6c4237d84/specification/consumption) 2026-06-01 (ARM) |

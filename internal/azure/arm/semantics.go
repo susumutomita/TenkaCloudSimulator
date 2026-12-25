@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -88,6 +87,9 @@ func (q *request) display() string {
 }
 
 func (q *request) execute() (int, any, error) {
+	if q.b.handler != nil {
+		return q.b.handler.Serve(q)
+	}
 	switch q.b.binding.Kind {
 	case Put:
 		return q.put()
@@ -207,17 +209,26 @@ func (q *request) admitted(body map[string]any) error {
 }
 
 func (q *request) put() (int, any, error) {
+	tx, err := q.e.store.db.Begin()
+	if err != nil {
+		return 0, nil, err
+	}
+	defer tx.Rollback()
+	status, out, err := q.putIn(tx)
+	if err != nil {
+		return 0, nil, err
+	}
+	return status, out, tx.Commit()
+}
+
+// putIn creates or replaces the addressed resource inside tx.
+func (q *request) putIn(tx *sql.Tx) (int, any, error) {
 	if err := q.identityFields(q.body); err != nil {
 		return 0, nil, err
 	}
 	if err := q.admitted(q.body); err != nil {
 		return 0, nil, err
 	}
-	tx, err := q.e.store.db.Begin()
-	if err != nil {
-		return 0, nil, err
-	}
-	defer tx.Rollback()
 	existing, err := find(tx, q.key())
 	creating := errors.Is(err, sql.ErrNoRows)
 	if err != nil && !creating {
@@ -232,14 +243,7 @@ func (q *request) put() (int, any, error) {
 	if !creating {
 		previous = existing.Document
 	}
-	status, out, err := q.write(tx, q.body, previous, existing)
-	if err != nil {
-		return 0, nil, err
-	}
-	if err := tx.Commit(); err != nil {
-		return 0, nil, err
-	}
-	return status, out, nil
+	return q.write(tx, q.body, previous, existing)
 }
 
 // write builds, checks and stores the next document inside tx. previous is
@@ -422,7 +426,7 @@ func (q *request) build(content, previous, parent map[string]any) (map[string]an
 			}
 			canonical, ok := q.e.locations[normalizeLocation(text)]
 			if !ok {
-				return nil, fail(400, "LocationNotAvailableForResourceType", "The provided location '%s' is not available for resource type '%s'. List of available regions for the resource type is '%s'.", text, t.full, strings.Join(q.e.cfg.Locations, ","))
+				return nil, fail(400, "LocationNotAvailableForResourceType", "The provided location is not available for resource type '%s'. List of available regions for the resource type is '%s'.", t.full, strings.Join(q.e.cfg.Locations, ","))
 			}
 			document["location"] = canonical
 			if previous != nil && t.group && !strings.EqualFold(fmt.Sprint(previous["location"]), canonical) {
@@ -795,6 +799,9 @@ func (q *request) remove() (int, any, error) {
 	if err := exactlyOne(tx.Exec("DELETE FROM azure_arm_resources WHERE key=?", key)); err != nil {
 		return 0, nil, err
 	}
+	if _, err := tx.Exec(`DELETE FROM azure_arm_records WHERE scope=? OR scope LIKE ? ESCAPE '\'`, key, below); err != nil {
+		return 0, nil, err
+	}
 	if err := tx.Commit(); err != nil {
 		return 0, nil, err
 	}
@@ -836,14 +843,9 @@ func (q *request) list() (int, any, error) {
 		}
 		size = min(top, maxPageSize)
 	}
-	after := int64(0)
-	if q.token != "" {
-		raw, err := base64.RawURLEncoding.DecodeString(q.token)
-		var token pageToken
-		if err != nil || json.Unmarshal(raw, &token) != nil || token.Scope != column+":"+scope || token.Type != t.key {
-			return 0, nil, fail(400, "InvalidSkipToken", "The $skiptoken is invalid for this list operation.")
-		}
-		after = token.After
+	after, err := q.position(column+":"+scope, t.key)
+	if err != nil {
+		return 0, nil, err
 	}
 	list, err := rows(db, where, scope, t.key, after)
 	if err != nil {
@@ -872,13 +874,15 @@ func (q *request) list() (int, any, error) {
 
 // nextLink is the absolute URL of the following page, as ARM returns it.
 func (q *request) nextLink(token string) string {
-	scheme := "http"
-	if q.r.TLS != nil {
-		scheme = "https"
+	query := q.r.URL.Query()
+	for name := range query {
+		// The token already stands after the skipped entries.
+		if equalsAny(name, "api-version", "$skiptoken", "$skip") {
+			delete(query, name)
+		}
 	}
-	query := url.Values{"api-version": {q.b.provider.spec.APIVersion}, "$skiptoken": {token}}
-	if top, ok := q.params["$top"].(int64); ok {
-		query.Set("$top", strconv.FormatInt(top, 10))
-	}
-	return scheme + "://" + q.r.Host + q.e.cfg.BasePath + "/" + strings.Join(splitPath(q.r.URL.EscapedPath()), "/") + "?" + query.Encode()
+	query.Set("api-version", q.b.provider.spec.APIVersion)
+	query.Set("$skiptoken", token)
+	address, _, _ := strings.Cut(q.external("/"+strings.Join(splitPath(q.r.URL.Path), "/"), ""), "?")
+	return address + "?" + query.Encode()
 }

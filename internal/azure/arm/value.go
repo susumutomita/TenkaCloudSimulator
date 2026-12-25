@@ -17,6 +17,9 @@ const (
 	maxDepth       = 32
 	maxNodes       = 4096
 	maxStringBytes = 32 << 10
+	// A template or workflow definition nests its programs in one body.
+	maxLargeDepth = 64
+	maxLargeNodes = 64 << 10
 )
 
 // armError is an ARM error envelope with its HTTP status.
@@ -24,12 +27,34 @@ type armError struct {
 	status  int
 	code    string
 	message string
+	target  string
+	details []*armError
+	info    []any // additionalInfo entries
+}
+
+// body is the error object of the envelope.
+func (e *armError) body() map[string]any {
+	out := map[string]any{"code": e.code, "message": e.message}
+	if e.target != "" {
+		out["target"] = e.target
+	}
+	if len(e.details) > 0 {
+		details := make([]any, len(e.details))
+		for i, detail := range e.details {
+			details[i] = detail.body()
+		}
+		out["details"] = details
+	}
+	if len(e.info) > 0 {
+		out["additionalInfo"] = e.info
+	}
+	return out
 }
 
 func (e *armError) Error() string { return e.message }
 
 func fail(status int, code, format string, args ...any) *armError {
-	return &armError{status, code, fmt.Sprintf(format, args...)}
+	return &armError{status: status, code: code, message: fmt.Sprintf(format, args...)}
 }
 
 func invalidContent(format string, args ...any) *armError {
@@ -47,6 +72,9 @@ var (
 type decoder struct {
 	model *Model
 	nodes int
+	// large raises the bounds for bodies that carry programs, and keeps whole
+	// numbers of free-form members as integers.
+	large bool
 }
 
 func joinPath(at, key string) string {
@@ -58,7 +86,11 @@ func joinPath(at, key string) string {
 
 func (d *decoder) count(at string, depth int) error {
 	d.nodes++
-	if d.nodes > maxNodes || depth > maxDepth {
+	nodes, levels := maxNodes, maxDepth
+	if d.large {
+		nodes, levels = maxLargeNodes, maxLargeDepth
+	}
+	if d.nodes > nodes || depth > levels {
 		return invalidContent("the payload at '%s' exceeds the simulator's bounded nesting or size.", at)
 	}
 	return nil
@@ -132,7 +164,7 @@ func (d *decoder) object(s *Schema, object map[string]any, at string, depth int)
 				}
 			}
 			if !known {
-				return nil, invalidContent("'%s' has unknown %s '%s'.", joinPath(at, s.Discriminator), s.Discriminator, value)
+				return nil, invalidContent("'%s' has an unknown %s.", joinPath(at, s.Discriminator), s.Discriminator)
 			}
 			v = d.model.merged(d.model.Definitions[sub])
 		}
@@ -229,6 +261,11 @@ func (d *decoder) document(raw any, at string, depth int) (any, error) {
 		}
 		return out, nil
 	case json.Number:
+		if d.large {
+			if n, err := value.Int64(); err == nil {
+				return n, nil
+			}
+		}
 		return numberValue(&Schema{}, value, at)
 	case string:
 		if !utf8.ValidString(value) || len(value) > maxStringBytes {
@@ -258,7 +295,7 @@ func stringValue(s *Schema, raw any, at string) (any, error) {
 	if len(s.Enum) > 0 {
 		canonical, ok := enumValue(s.Enum, text)
 		if !ok {
-			return nil, invalidContent("'%s' value '%s' is not one of the official values.", at, text)
+			return nil, invalidContent("'%s' is not one of the official values.", at)
 		}
 		text = canonical
 	}
@@ -324,7 +361,7 @@ func integerValue(s *Schema, raw any, at string) (any, error) {
 		return nil, invalidContent("'%s' must be a %d-bit integer.", at, bits)
 	}
 	if outside(s, float64(n)) {
-		return nil, invalidContent("'%s' value %d is outside the official range.", at, n)
+		return nil, invalidContent("'%s' is outside the official range.", at)
 	}
 	return n, nil
 }
@@ -339,7 +376,7 @@ func numberValue(s *Schema, raw any, at string) (any, error) {
 		return nil, invalidContent("'%s' must be a finite number.", at)
 	}
 	if outside(s, n) {
-		return nil, invalidContent("'%s' value %v is outside the official range.", at, n)
+		return nil, invalidContent("'%s' is outside the official range.", at)
 	}
 	return n, nil
 }
