@@ -77634,6 +77634,142 @@
       ]
     },
     {
+      "id": "ContinuumPackageDecisions",
+      "model": "formal/ContinuumPackageDecisions.tla",
+      "config": "formal/ContinuumPackageDecisions.cfg",
+      "bounds": "One package that is malicious or not, the malicious-package baseline, one customer rule in audit or enforce mode, one exception for each of them that names this package or another and expires after the first of two times, and one decision.",
+      "properties": [
+        "TypeOK",
+        "BaselineDeniesUnlessExcepted",
+        "ExceptionLiftsOnlyItsRule",
+        "NoInformationNoDenial",
+        "ReasonFollowsMode",
+        "DecisionIsImmutable",
+        "ExceptionNeedsItsPolicy",
+        "ExceptedRuleStays"
+      ],
+      "limits": "The finite model checks that a malicious package is denied unless an unexpired exception on the baseline names it, that an exception takes only its own rule out of a decision, that a package without information and without a rule is allowed, that a decision keeps its result after every later change, that deleting a policy deletes its exceptions, and that a rule with an active exception does not change. It abstracts the HTTP wire, SQLite, conditions, package URLs and version ranges, the operator's file, evidence, client tokens, quotas, IAM actions, tags and paging, which native tests and the SDK fixture exercise, and it does not prove the Go implementation.",
+      "source_scope": [
+        "internal/aws/catalog/continuum.go",
+        "internal/aws/catalog/continuum_packages.go",
+        "internal/aws/catalog/continuum_test.go",
+        "internal/aws/catalog/models/continuum.json",
+        "internal/aws/catalog/selection.json",
+        "internal/aws/catalog/services.go",
+        "internal/aws/catalog/engine.go",
+        "internal/aws/catalog/store.go",
+        "internal/aws/catalog/securityir.go",
+        "cmd/simulator/main.go",
+        "internal/server/server.go",
+        "internal/server/sakura_provider.go",
+        "test/e2e/catalog_fixtures/continuum.json",
+        "test/e2e/aws_catalog_fixtures.py",
+        "internal/aws/catalog/describe.go",
+        "tools/console/src/catalog.jsx"
+      ],
+      "mutants": [
+        {
+          "id": "ApplyExpiredException",
+          "edits": [
+            {
+              "old": "Lifted(t) == Active(t) /\\",
+              "new": "Lifted(t) == exc[t] # None /\\",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BaselineDeniesUnlessExcepted"
+        },
+        {
+          "id": "ApplyToAnotherPackage",
+          "edits": [
+            {
+              "old": "Active(t) /\\ exc[t].pkg = \"this\"",
+              "new": "Active(t)",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BaselineDeniesUnlessExcepted"
+        },
+        {
+          "id": "PolicyExceptionLiftsBaseline",
+          "edits": [
+            {
+              "old": "Denied == malicious /\\ ~Lifted(\"baseline\")",
+              "new": "Denied == malicious /\\ ~Lifted(\"baseline\") /\\ ~Lifted(\"rule\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "BaselineDeniesUnlessExcepted"
+        },
+        {
+          "id": "BaselineExceptionLiftsPolicy",
+          "edits": [
+            {
+              "old": "Matched == rule # \"none\" /\\ ~Lifted(\"rule\")",
+              "new": "Matched == rule # \"none\" /\\ ~Lifted(\"rule\") /\\ ~Lifted(\"baseline\")",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExceptionLiftsOnlyItsRule"
+        },
+        {
+          "id": "InventMalice",
+          "edits": [
+            {
+              "old": "Denied == malicious /\\ ~Lifted",
+              "new": "Denied == ~Lifted",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NoInformationNoDenial"
+        },
+        {
+          "id": "ReasonBeforeExceptions",
+          "edits": [
+            {
+              "old": "ELSE IF Matched THEN \"POLICY_RULE_MATCHED\"",
+              "new": "ELSE IF rule # \"none\" THEN \"POLICY_RULE_MATCHED\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReasonFollowsMode"
+        },
+        {
+          "id": "ReevaluateLater",
+          "edits": [
+            {
+              "old": "time' = 1 /\\ UNCHANGED <<malicious,rule,exc,dec,kept>>",
+              "new": "time' = 1 /\\ dec' = (IF dec = Undecided THEN dec ELSE Verdict) /\\ UNCHANGED <<malicious,rule,exc,kept>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DecisionIsImmutable"
+        },
+        {
+          "id": "KeepExceptionsOfDeletedPolicy",
+          "edits": [
+            {
+              "old": "                /\\ exc' = [exc EXCEPT ![\"rule\"] = None]\n                /\\ UNCHANGED <<malicious,time,dec,kept>>",
+              "new": "                /\\ UNCHANGED <<malicious,exc,time,dec,kept>>",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExceptionNeedsItsPolicy"
+        },
+        {
+          "id": "ChangeExceptedRule",
+          "edits": [
+            {
+              "old": "                   /\\ ~Active(\"rule\")\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ExceptedRuleStays"
+        }
+      ]
+    },
+    {
       "id": "CFNCustomResourceStack",
       "model": "formal/CFNCustomResourceStack.tla",
       "config": "formal/CFNCustomResourceStack.cfg",

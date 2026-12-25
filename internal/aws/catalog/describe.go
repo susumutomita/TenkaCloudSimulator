@@ -98,6 +98,9 @@ type OpDescriptor struct {
 	Wrapper string `json:"wrapper,omitempty"`
 	// Items is the serialized output key of a list operation's items.
 	Items string `json:"items,omitempty"`
+	// ItemMember is, for a list whose items are unions, the serialized key
+	// that holds the resource inside an item.
+	ItemMember string `json:"itemMember,omitempty"`
 	// ValueItems is the serialized output key of a list that returns plain
 	// identifiers (ARNs or names) instead of resource structures, and
 	// ValueMember the serialized resource key those identifiers fill.
@@ -402,6 +405,14 @@ func (b *binding) describeOp(op *Op, res *Resource, inputs map[string]InputShape
 				od.Items = member.wire(name)
 				item := b.model.shape(shape.Member.Shape)
 				od.itemKeys(item, res)
+			} else if shape.Type == "list" && op.Kind == List && res.Summary != "" {
+				entry := b.model.shape(shape.Member.Shape)
+				for _, variant := range entry.sortedMembers() {
+					if m := entry.Members[variant]; entry.Union && m.Shape == res.Summary {
+						od.Items, od.ItemMember = member.wire(name), m.wire(variant)
+						od.itemKeys(b.model.shape(m.Shape), res)
+					}
+				}
 			}
 		}
 	}

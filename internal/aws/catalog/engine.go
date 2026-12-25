@@ -166,6 +166,8 @@ type Config struct {
 	Artifact *ArtifactCatalog
 	// GroundStation holds the operator-supplied synthetic satellites and ground stations. nil means none.
 	GroundStation *GroundStationData
+	// ContinuumPackages holds the operator-supplied package information of AWS Continuum. nil means none.
+	ContinuumPackages *ContinuumPackages
 	// InspectorVulnerabilities holds the operator-supplied vulnerability file. nil finds nothing.
 	InspectorVulnerabilities *InspectorVulnerabilities
 	// InspectorFunctions reads, inside the caller's transaction, the functions
@@ -521,6 +523,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 		if spec != nil && spec.Model == pipesModel {
 			if _, err := db.Exec(pipesSchema); err != nil {
+				return nil, err
+			}
+		}
+		if spec == continuum {
+			if _, err := db.Exec(continuumSchema); err != nil {
 				return nil, err
 			}
 		}
@@ -1867,6 +1874,9 @@ func (e *Engine) region(r *http.Request, b *binding) (string, error) {
 			}
 			if b.spec.Model == chimeMessagingModel && !chimeMessagingRegions[region] {
 				return "", invalid("Amazon Chime SDK messaging has no endpoint in %s.", region)
+			}
+			if b.spec.Model == continuumModel && !continuumRegions[region] {
+				return "", invalid("The preview of AWS Continuum for software supply chain is not available in %s.", region)
 			}
 			if b.spec.Model == wickrModel && !wickrRegions[region] {
 				return "", invalid("AWS Wickr has no endpoint in %s.", region)

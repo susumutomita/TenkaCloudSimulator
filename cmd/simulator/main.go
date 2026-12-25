@@ -126,6 +126,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 	artifactFile := flags.String("artifact-documents-file", "", "Operator-supplied JSON file of synthetic AWS Artifact reports, their documents and customer agreements (not AWS documents); without it the simulator has none")
 	groundStationFile := flags.String("ground-station-data-file", "", "Operator-supplied JSON file of synthetic AWS Ground Station satellites and ground stations (no antenna or satellite exists); without it the simulator has none")
 	inspectorFile := flags.String("inspector-vulnerability-file", "", "Operator-supplied JSON file of vulnerabilities and affected Python package versions that Amazon Inspector compares with the simulator's Lambda functions (not the AWS vulnerability database); without it nothing is found")
+	continuumFile := flags.String("continuum-package-file", "", "Operator-supplied JSON file of vulnerabilities, their ratings and affected packages for AWS Continuum package decisions (not data of AWS or CISA); without it no package has any information")
 	chatbotWorkspacesFile := flags.String("chatbot-workspaces-file", "", "Operator-supplied JSON file of synthetic Slack workspaces and Microsoft Teams teams for AWS Chatbot channel configurations (nothing is contacted); without it none is authorized")
 	appFabricFile := flags.String("appfabric-tenants-file", "", "Operator-supplied JSON file of synthetic application tenants and their audit records for AWS AppFabric (not data of a real application); without it no app authorization can be connected")
 	discoveryService := ""
@@ -371,6 +372,12 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 			return err
 		}
 	}
+	var continuumPackages *catalog.ContinuumPackages
+	if *continuumFile != "" {
+		if continuumPackages, err = catalog.LoadContinuumPackages(*continuumFile); err != nil {
+			return err
+		}
+	}
 	var chatbotWorkspaces catalog.ChatbotWorkspaces
 	if *chatbotWorkspacesFile != "" {
 		if chatbotWorkspaces, err = catalog.LoadChatbotWorkspaces(*chatbotWorkspacesFile); err != nil {
@@ -422,6 +429,7 @@ func run(ctx context.Context, args []string, output io.Writer) (result error) {
 		CognitoLocalFederationConfig: *cognitoConfig}
 	options.ChatbotWorkspaces = chatbotWorkspaces
 	options.InspectorVulnerabilities = inspectorVulnerabilities
+	options.ContinuumPackages = continuumPackages
 	options.DiscoveryCloudMapService = discoveryService
 	if *ssmKeyFile != "" {
 		options.SSMKey, err = loadSSMKey(*ssmKeyFile, *tokenFile, *statePath)

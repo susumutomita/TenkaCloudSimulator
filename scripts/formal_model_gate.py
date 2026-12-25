@@ -16248,6 +16248,46 @@ REQUIRED_SOURCE_SCOPES['GCPServiceOperations'] = {
     'test/e2e/gcp_services_browser.py',
 }
 
+BASE_MODELS.add('ContinuumPackageDecisions')
+BASE_INVARIANTS['ContinuumPackageDecisions'] = {
+    'TypeOK',
+    'BaselineDeniesUnlessExcepted',
+    'ExceptionLiftsOnlyItsRule',
+    'NoInformationNoDenial',
+    'ReasonFollowsMode',
+    'DecisionIsImmutable',
+    'ExceptionNeedsItsPolicy',
+    'ExceptedRuleStays',
+}
+REQUIRED_MUTANTS['ContinuumPackageDecisions'] = {
+    'ApplyExpiredException',
+    'ApplyToAnotherPackage',
+    'PolicyExceptionLiftsBaseline',
+    'BaselineExceptionLiftsPolicy',
+    'InventMalice',
+    'ReasonBeforeExceptions',
+    'ReevaluateLater',
+    'KeepExceptionsOfDeletedPolicy',
+    'ChangeExceptedRule',
+}
+REQUIRED_SOURCE_SCOPES['ContinuumPackageDecisions'] = {
+    'internal/aws/catalog/continuum.go',
+    'internal/aws/catalog/continuum_packages.go',
+    'internal/aws/catalog/continuum_test.go',
+    'internal/aws/catalog/models/continuum.json',
+    'internal/aws/catalog/selection.json',
+    'internal/aws/catalog/services.go',
+    'internal/aws/catalog/engine.go',
+    'internal/aws/catalog/store.go',
+    'internal/aws/catalog/securityir.go',
+    'cmd/simulator/main.go',
+    'internal/server/server.go',
+    'internal/server/sakura_provider.go',
+    'test/e2e/catalog_fixtures/continuum.json',
+    'test/e2e/aws_catalog_fixtures.py',
+    'internal/aws/catalog/describe.go',
+    'tools/console/src/catalog.jsx',
+}
 
 BASE_MODELS.add('CFNCustomResourceStack')
 BASE_INVARIANTS['CFNCustomResourceStack'] = {

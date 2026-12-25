@@ -1,0 +1,51 @@
+{
+ "client": "continuum",
+ "inject_host_prefix": false,
+ "operator_file": {"flag": "--continuum-package-file", "content": {"vulnerabilities": [
+  {"id": "LOCAL-MAL-0001", "malicious": true, "description": "Synthetic malware example.", "affected": [{"ecosystem": "npm", "name": "fixture-evil"}]},
+  {"id": "LOCAL-2026-0001", "severity": "HIGH", "kev": true, "cwes": [79], "description": "Synthetic example.", "affected": [{"ecosystem": "pypi", "name": "Fixture_Demo", "versionRange": ">=1.0,<2.0"}]}]}},
+ "steps": [
+  {"op": "create_supply_chain_policy", "args": {"policy": {"name": "fixture", "rules": [{"ruleId": "severe", "enforcementMode": "ENFORCE", "denyWhen": {"allOf": [{"signal": "INSPECTOR_SEVERITY", "operator": "AT_LEAST", "value": {"severity": "HIGH"}}]}}]}, "tags": {"team": "a"}}, "save": {"policy": "id", "policy_arn": "arn"}, "expect": {"policy.rules[0].ruleId": "severe", "tags.team": "a"}},
+  {"op": "create_supply_chain_policy", "args": {"policy": {"name": "second", "rules": [{"ruleId": "r", "enforcementMode": "AUDIT", "denyWhen": {"allOf": [{"signal": "KEV", "operator": "PRESENT"}]}}]}}, "error": "ValidationException", "status": 400},
+  {"op": "create_package_decision", "args": {"purl": "pkg:pypi/fixture-demo@1.5"}, "save": {"denied": "decisionId"}, "expect": {"evaluatedAction": "DENY", "enforcementAction": "DENY", "enforcementMode": "ENFORCE", "reason": "POLICY_RULE_MATCHED"}},
+  {"op": "create_package_decision", "args": {"purl": "pkg:pypi/fixture-demo@2.0"}, "expect": {"enforcementAction": "ALLOW", "enforcementMode": "NONE", "reason": "NO_DENY_MATCH"}},
+  {"op": "create_package_decision", "args": {"purl": "pkg:npm/fixture-evil@1.0.0"}, "expect": {"enforcementAction": "DENY", "reason": "MALICIOUS_PACKAGE"}},
+  {"op": "create_package_decision", "args": {"purl": "pkg:deb/debian/curl@7.50"}, "error": "ValidationException", "status": 400},
+  {"op": "list_decision_evidence", "args": {"decisionId": "${denied}"}, "expect": {"evidence#count": 1, "evidence[0].policyRuleMatch.policyArn": "${policy_arn}", "evidence[0].policyRuleMatch.ruleId": "severe"}},
+  {"op": "create_supply_chain_policy_exception", "args": {"exception": {"name": "accepted", "policyArn": "${policy_arn}", "ruleIds": ["severe"], "package": {"ecosystem": "pypi", "name": "fixture-demo"}, "justification": "Accepted for the exercise", "expiresAt": "${expires}"}}, "save": {"exception": "id", "exception_arn": "arn"}, "expect": {"status": "ACTIVE"}},
+  {"op": "create_package_decision", "args": {"purl": "pkg:pypi/fixture-demo@1.5"}, "save": {"lifted": "decisionId"}, "expect": {"enforcementAction": "ALLOW", "enforcementMode": "NONE", "reason": "NO_DENY_MATCH"}},
+  {"op": "get_package_decision", "args": {"decisionId": "${denied}"}, "expect": {"enforcementAction": "DENY", "canonicalPurl": "pkg:pypi/fixture-demo@1.5"}},
+  {"op": "list_package_decisions", "args": {"maxResults": 1}, "expect": {"decisions#count": 1, "decisions[0].decisionId": "${lifted}"}},
+  {"op": "update_supply_chain_policy", "args": {"id": "${policy}", "policy": {"name": "fixture", "rules": [{"ruleId": "severe", "enforcementMode": "AUDIT", "denyWhen": {"allOf": [{"signal": "INSPECTOR_SEVERITY", "operator": "AT_LEAST", "value": {"severity": "HIGH"}}]}}]}}, "error": "ConflictException", "status": 409},
+  {"op": "update_supply_chain_policy", "args": {"id": "${policy}", "policy": {"name": "fixture", "rules": [{"ruleId": "severe", "enforcementMode": "ENFORCE", "denyWhen": {"allOf": [{"signal": "INSPECTOR_SEVERITY", "operator": "AT_LEAST", "value": {"severity": "HIGH"}}]}}, {"ruleId": "exploited", "enforcementMode": "AUDIT", "denyWhen": {"allOf": [{"signal": "KEV", "operator": "PRESENT"}]}}]}}, "expect": {"policy.rules#count": 2}},
+  {"op": "create_package_decision", "args": {"purl": "pkg:pypi/fixture-demo@1.5"}, "expect": {"evaluatedAction": "DENY", "enforcementAction": "ALLOW", "enforcementMode": "AUDIT"}},
+  {"op": "update_supply_chain_policy_exception", "args": {"id": "${exception}", "exception": {"name": "accepted", "policyArn": "${policy_arn}", "ruleIds": ["severe"], "package": {"ecosystem": "pypi", "name": "fixture-demo", "version": "1.5"}, "justification": "Accepted for one version", "expiresAt": "${expires}"}}, "expect": {"exception.package.version": "1.5"}},
+  {"op": "get_supply_chain_policy", "args": {"id": "${policy}"}, "expect": {"arn": "${policy_arn}", "policy.rules#count": 2}},
+  {"op": "get_supply_chain_managed_policy", "args": {"id": "malicious"}, "expect": {"policy.rules[0].ruleId": "malicious-package", "policy.rules[0].enforcementMode": "ENFORCE"}},
+  {"op": "list_supply_chain_policies", "args": {}, "expect": {"policies#count": 2, "policies[0].policy.id": "${policy}", "policies[1].managedPolicy.id": "malicious"}},
+  {"op": "get_vulnerability", "args": {"vulnerabilityId": "LOCAL-2026-0001"}, "expect": {"severity": "HIGH", "cwes[0]": 79}},
+  {"op": "get_vulnerability", "args": {"vulnerabilityId": "CVE-2021-44228"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "tag_resource", "args": {"resourceArn": "${exception_arn}", "tags": {"k": "v", "team": "a"}}},
+  {"op": "untag_resource", "args": {"resourceArn": "${exception_arn}", "tagKeys": ["team"]}},
+  {"op": "list_tags_for_resource", "args": {"resourceArn": "${exception_arn}"}, "expect": {"tags": {"k": "v"}}},
+  {"op": "list_environments", "args": {}, "error": "UnknownOperationException", "status": 501}
+ ],
+ "isolation": [
+  {"op": "list_supply_chain_policies", "args": {"policyType": "CUSTOMER_MANAGED"}, "expect": {"policies#count": 0}},
+  {"op": "list_package_decisions", "args": {}, "expect": {"decisions#count": 0}},
+  {"op": "create_package_decision", "args": {"purl": "pkg:npm/fixture-evil@1.0.0"}, "expect": {"enforcementAction": "ALLOW", "reason": "NO_DENY_MATCH"}}
+ ],
+ "after_restart": [
+  {"op": "get_package_decision", "args": {"decisionId": "${denied}"}, "expect": {"enforcementAction": "DENY"}},
+  {"op": "get_supply_chain_policy_exception", "args": {"id": "${exception}"}, "expect": {"status": "ACTIVE", "exception.package.version": "1.5"}},
+  {"op": "list_supply_chain_policy_exceptions", "args": {}, "expect": {"exceptions#count": 1, "exceptions[0].name": "accepted", "exceptions[0].arn": "${exception_arn}"}}
+ ],
+ "cleanup": [
+  {"op": "delete_supply_chain_policy_exception", "args": {"id": "${exception}"}},
+  {"op": "get_supply_chain_policy_exception", "args": {"id": "${exception}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "create_package_decision", "args": {"purl": "pkg:pypi/fixture-demo@1.5"}, "expect": {"enforcementAction": "DENY"}},
+  {"op": "delete_supply_chain_policy", "args": {"id": "${policy}"}},
+  {"op": "get_supply_chain_policy", "args": {"id": "${policy}"}, "error": "ResourceNotFoundException", "status": 404},
+  {"op": "create_package_decision", "args": {"purl": "pkg:pypi/fixture-demo@1.5"}, "expect": {"enforcementAction": "ALLOW", "reason": "NO_DENY_MATCH"}}
+ ]
+}
