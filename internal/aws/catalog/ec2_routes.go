@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS aws_ec2_edge_associations(
 
 // InitEC2Routes creates the tables on open, also in an existing database.
 func InitEC2Routes(db *sql.DB) error {
-	_, err := db.Exec(ec2RouteSchema + ec2CIDRSchema + ec2PrefixListSchema + ec2DHCPSchema)
+	_, err := db.Exec(ec2RouteSchema + ec2CIDRSchema + ec2DHCPSchema)
 	return err
 }
 

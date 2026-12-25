@@ -45,12 +45,15 @@ func TestEC2PrefixListVersionsKeepTheirEntries(t *testing.T) {
 			t.Fatalf("version %q has %q, want %q", version, got, want)
 		}
 	}
+	page := []string{"PrefixListId", list, "MaxResults", "1", "NextToken", ec2Element(t, ok("GetManagedPrefixListEntries", "PrefixListId", list, "MaxResults", "1"), "nextToken")}
+	ok("GetManagedPrefixListEntries", page...)
 	change := []string{"PrefixListId", list, "CurrentVersion", "1", "AddEntry.1.Cidr", "10.3.0.0/16"}
 	refused("InvalidParameterValue", "ModifyManagedPrefixList", change...) // three entries of two
 	refused("InvalidParameterCombination", "ModifyManagedPrefixList", append([]string{"MaxEntries", "3"}, change...)...)
 	refused("InvalidParameterValue", "ModifyManagedPrefixList", "PrefixListId", list, "RemoveEntry.1.Cidr", "10.9.0.0/16")
 	ok("ModifyManagedPrefixList", append(change, "RemoveEntry.1.Cidr", "10.1.0.0/16")...)
 	refused("IncorrectState", "ModifyManagedPrefixList", change...)
+	refused("InvalidNextToken", "GetManagedPrefixListEntries", page...) // the pages of version 1
 	ok("ModifyManagedPrefixList", "PrefixListId", list, "PrefixListName", "branches")
 	expect("1", "10.1 10.2")
 	expect("2", "10.2 10.3")
@@ -63,6 +66,7 @@ func TestEC2PrefixListVersionsKeepTheirEntries(t *testing.T) {
 	expect("2", "10.2 10.3")
 	ok("DeleteManagedPrefixList", "PrefixListId", list)
 	refused("InvalidPrefixListID.NotFound", "DescribeManagedPrefixLists", "PrefixListId.1", list)
+	refused("InvalidPrefixListId.Malformed", "DescribeManagedPrefixLists", "PrefixListId.1", "offices")
 }
 
 // A DHCP option set belongs to the VPCs that name it until they name another or
@@ -83,6 +87,7 @@ func TestEC2DHCPOptionsStayWhileAVPCUsesThem(t *testing.T) {
 		t.Fatal(using)
 	}
 	refused("InvalidDhcpOptionsID.NotFound", "AssociateDhcpOptions", "DhcpOptionsId", "dopt-0123456789abcdef0", "VpcId", vpcs[0])
+	refused("InvalidDhcpOptionsId.Malformed", "AssociateDhcpOptions", "DhcpOptionsId", "none", "VpcId", vpcs[0])
 	refused("DependencyViolation", "DeleteDhcpOptions", "DhcpOptionsId", set)
 	ok("AssociateDhcpOptions", "DhcpOptionsId", "default", "VpcId", vpcs[0])
 	refused("DependencyViolation", "DeleteDhcpOptions", "DhcpOptionsId", set)

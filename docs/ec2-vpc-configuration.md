@@ -6,6 +6,7 @@ of a team, in its state file. No packet path of the simulator reads it. Every
 operation takes `DryRun`, a create operation takes `TagSpecification.N`, and
 `CreateTags`, `DeleteTags` and `DescribeTags` work on every kind here.
 
+Filters and pages follow [these rules](ec2-vpc-addresses.md#describe-vpcs-and-subnets).
 The console has no page for these resources; the page of the EC2 networking catalog
 lists them.
 
@@ -26,7 +27,15 @@ a list at most 1,000 entries and 1,000 versions; the oldest version is dropped.
 
 `DescribeManagedPrefixLists` takes `PrefixListId.N` and the filters `owner-id`,
 `prefix-list-id`, `prefix-list-name`, `tag:<key>` and `tag-key`.
-`GetManagedPrefixListEntries` takes `TargetVersion`.
+`GetManagedPrefixListEntries` takes `TargetVersion`, and a page token of it belongs to
+one version of the list.
+
+The entries that the versions of all lists keep count towards the 32 MiB of metadata that
+the service catalog stores for a team, each with 200 bytes and its description. A change
+beyond that answers `ResourceLimitExceeded`; deleting a list frees its part.
+
+A prefix list is only a record: routes, security groups and transit gateway route tables
+cannot name one, and `GetManagedPrefixListAssociations` answers `UnsupportedOperation`.
 
 The EC2 list of error codes names no code for some cases, so these are choices of the
 simulator:
@@ -37,6 +46,7 @@ simulator:
 
 A change is complete when it is answered, so the states `create-in-progress`,
 `modify-in-progress`, `restore-in-progress` and `delete-in-progress` never appear.
+An ID of another form answers `InvalidPrefixListId.Malformed`.
 There are no AWS-managed prefix lists, no list of another account and no IPAM resolver.
 
 ## DHCP option sets
@@ -68,7 +78,8 @@ does not have. `AssociateDhcpOptions` with `default` removes the association, an
 deleted. No DHCP server and no name server of the simulator reads a set.
 
 `DescribeDhcpOptions` takes `DhcpOptionsId.N` and the filters `dhcp-options-id`,
-`key`, `value`, `owner-id`, `tag:<key>` and `tag-key`.
+`key`, `value`, `owner-id`, `tag:<key>` and `tag-key`. An ID of another form answers
+`InvalidDhcpOptionsId.Malformed`.
 
 ## Subnet CIDR reservations
 

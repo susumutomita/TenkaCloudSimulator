@@ -3,6 +3,7 @@ package catalog
 import (
 	"database/sql"
 	"maps"
+	"math"
 	"net/netip"
 	"slices"
 	"strings"
@@ -19,11 +20,16 @@ const (
 )
 
 // ec2PrefixListSchema keeps an entry once with the versions that have it: from
-// since until the version before until, or every later version when until is 0.
+// since until the version before until. storedBytes counts the rows, because the
+// versions of a list can hold many more entries than the list.
 const ec2PrefixListSchema = `CREATE TABLE IF NOT EXISTS aws_ec2_prefix_list_entries(
  region TEXT NOT NULL, list TEXT NOT NULL, cidr TEXT NOT NULL, description TEXT NOT NULL,
  since INTEGER NOT NULL, until INTEGER NOT NULL,
- PRIMARY KEY(region, list, cidr, since));`
+ PRIMARY KEY(region, list, cidr, since)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS aws_ec2_prefix_list_entries_until ON aws_ec2_prefix_list_entries(region, list, until);`
+
+// prefixListCurrent is the until of an entry that the current version has.
+const prefixListCurrent = math.MaxInt64
 
 var prefixListResources = []*Resource{{
 	Kind: prefixListKind, Shape: "ManagedPrefixList", ID: "hex:17:pl-", IDMember: "PrefixListId", ARNMember: "PrefixListArn",
@@ -47,7 +53,7 @@ var prefixListOps = []Op{
 }
 
 var prefixListBounds = []string{
-	"Customer-managed prefix lists keep up to 1,000 entries and the last 1,000 versions, 100 lists per Region. An entry needs a CIDR block without host bits. A change is complete when it is answered. There are no AWS-managed prefix lists, no IPAM resolver and no use of a list of another account. A CurrentVersion that is not the current one answers IncorrectState; adding an entry that the list has, or removing one that it does not have, answers InvalidParameterValue.",
+	"Customer-managed prefix lists keep up to 1,000 entries and the last 1,000 versions, 100 lists per Region. An entry needs a CIDR block without host bits. A change is complete when it is answered. The entries of all versions count towards the metadata budget of the catalog. A list is a record: no route, security group or transit gateway can name it. There are no AWS-managed prefix lists, no IPAM resolver and no use of a list of another account. A CurrentVersion that is not the current one answers IncorrectState; adding an entry that the list has, or removing one that it does not have, answers InvalidParameterValue.",
 }
 
 func checkPrefixList(input map[string]any) error {
@@ -112,7 +118,7 @@ func createPrefixList(q *request, tx *sql.Tx, r *row) error {
 
 func addPrefixEntries(tx *sql.Tx, r *row, entries map[string]string, version int64) error {
 	for cidr, description := range entries {
-		if err := exactlyOne(tx.Exec("INSERT INTO aws_ec2_prefix_list_entries VALUES(?,?,?,?,?,0)", r.Region, r.ID, cidr, description, version)); err != nil {
+		if err := exactlyOne(tx.Exec("INSERT INTO aws_ec2_prefix_list_entries VALUES(?,?,?,?,?,?)", r.Region, r.ID, cidr, description, version, prefixListCurrent)); err != nil {
 			return err
 		}
 	}
@@ -121,7 +127,7 @@ func addPrefixEntries(tx *sql.Tx, r *row, entries map[string]string, version int
 
 // prefixListAt reads the entries of one version of a list.
 func prefixListAt(db querier, region, list string, version int64) (map[string]string, error) {
-	rows, err := db.Query("SELECT cidr, description FROM aws_ec2_prefix_list_entries WHERE region=? AND list=? AND since<=? AND (until=0 OR until>?)", region, list, version, version)
+	rows, err := db.Query("SELECT cidr, description FROM aws_ec2_prefix_list_entries WHERE region=? AND list=? AND since<=? AND until>?", region, list, version, version)
 	if err != nil {
 		return nil, err
 	}
@@ -227,7 +233,7 @@ func putPrefixListVersion(tx *sql.Tx, r *row, version int64, entries, next map[s
 	}
 	for cidr, description := range entries {
 		if kept, found := next[cidr]; !found || kept != description {
-			if err := exactlyOne(tx.Exec("UPDATE aws_ec2_prefix_list_entries SET until=? WHERE region=? AND list=? AND cidr=? AND until=0", version, r.Region, r.ID, cidr)); err != nil {
+			if err := exactlyOne(tx.Exec("UPDATE aws_ec2_prefix_list_entries SET until=? WHERE region=? AND list=? AND cidr=? AND until=?", version, r.Region, r.ID, cidr, prefixListCurrent)); err != nil {
 				return err
 			}
 		}
@@ -236,7 +242,7 @@ func putPrefixListVersion(tx *sql.Tx, r *row, version int64, entries, next map[s
 		return err
 	}
 	r.Document["Version"] = version
-	_, err := tx.Exec("DELETE FROM aws_ec2_prefix_list_entries WHERE region=? AND list=? AND until>0 AND until<=?", r.Region, r.ID, oldestPrefixListVersion(version))
+	_, err := tx.Exec("DELETE FROM aws_ec2_prefix_list_entries WHERE region=? AND list=? AND until<=?", r.Region, r.ID, oldestPrefixListVersion(version))
 	return err
 }
 
@@ -270,6 +276,7 @@ func (q *request) ec2PrefixListEntries() (map[string]any, error) {
 		}
 		version = target
 	}
+	q.input["TargetVersion"] = version // a page token belongs to one version
 	entries, err := prefixListAt(q.e.store.db, q.region, r.ID, version)
 	if err != nil {
 		return nil, err
