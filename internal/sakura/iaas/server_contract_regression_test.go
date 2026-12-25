@@ -169,7 +169,7 @@ func TestServerContractUnsupportedMetadataKeepsSnapshot(t *testing.T) {
 		{"non-neutral private description", strings.Replace(body, `"Name":"kept"`, `"Name":"x","PrivateHost":{"Description":"host"}`, 1), media, 400},
 		{"non-neutral private tags", strings.Replace(body, `"Name":"kept"`, `"Name":"x","PrivateHost":{"Tags":["host"]}`, 1), media, 400},
 		{"unsupported private field", strings.Replace(body, `"Name":"kept"`, `"Name":"x","PrivateHost":{"Other":0}`, 1), media, 400},
-		{"non-neutral tags", strings.Replace(body, `"Name":"kept"`, `"Name":"x","Tags":["host"]`, 1), media, 400},
+		{"malformed tags", strings.Replace(body, `"Name":"kept"`, `"Name":"x","Tags":"host"`, 1), media, 400},
 		{"unsupported interface", strings.Replace(body, `"Name":"kept"`, `"Name":"x","InterfaceDriver":"other"`, 1), media, 400},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
