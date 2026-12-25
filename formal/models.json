@@ -6846,7 +6846,14 @@
         "internal/gcp/workflows/language_test.go",
         "internal/gcp/workflows/workflows_test.go",
         "internal/server/gcp_flow.go",
-        "test/e2e/gcp_workflows_sdk.py"
+        "test/e2e/gcp_workflows_sdk.py",
+        "internal/gcp/cloudfunctions/functions.go",
+        "internal/gcp/cloudfunctions/http.go",
+        "internal/gcp/cloudfunctions/serve.go",
+        "internal/gcp/cloudfunctions/source.go",
+        "internal/gcp/cloudfunctions/cloudfunctions_test.go",
+        "internal/gcp/cloudfunctions/guest.py",
+        "test/e2e/gcp_functions_sdk.py"
       ],
       "mutants": [
         {

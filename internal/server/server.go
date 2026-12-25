@@ -397,7 +397,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		_ = store.Close()
 		return nil, nil, err
 	}
-	flow, err := newGCPFlow(store.Database(), cloudConfig)
+	flow, err := newGCPFlow(store.Database(), cloudConfig, lambdas.Python)
 	if err != nil {
 		_ = lambdas.Close()
 		_ = store.Close()

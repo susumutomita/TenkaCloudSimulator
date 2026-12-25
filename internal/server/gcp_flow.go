@@ -6,18 +6,21 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/cloudfunctions"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/rest"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/workflows"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
+	pythonruntime "github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
 )
 
 // gcpFlow are the services of the configured project that run the steps and the
 // functions of its owner.
 type gcpFlow struct {
 	workflows *workflows.Engine
+	functions *cloudfunctions.Engine
 }
 
-func newGCPFlow(db *sql.DB, cfg CloudStorageConfig) (*gcpFlow, error) {
+func newGCPFlow(db *sql.DB, cfg CloudStorageConfig, python func(context.Context) (*pythonruntime.Runtime, error)) (*gcpFlow, error) {
 	config := rest.Config{Project: cfg.GCPProject, Owner: cfg.GCPOwner, Locations: gcpRegions(), Subject: func(ctx context.Context) (string, bool) {
 		actor, ok := provider.ActorFromContext(ctx)
 		return actor.ExerciseIdentity, ok
@@ -26,12 +29,19 @@ func newGCPFlow(db *sql.DB, cfg CloudStorageConfig) (*gcpFlow, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &gcpFlow{workflows: steps}, nil
+	functions, err := cloudfunctions.New(db, cloudfunctions.Config{Config: config, Environment: cfg.Environment, Python: python})
+	if err != nil {
+		return nil, err
+	}
+	return &gcpFlow{workflows: steps, functions: functions}, nil
 }
 
 // handler returns the service of a path, nil when it is not one of them.
 func (f *gcpFlow) handler(path string) http.Handler {
-	return f.workflows.Handler(path)
+	if h := f.workflows.Handler(path); h != nil {
+		return h
+	}
+	return f.functions.Handler(path)
 }
 
 // run runs what waits until ctx ends.
@@ -48,4 +58,6 @@ func addGCPFlowCapabilities(r *http.Request, capabilities map[string]any, cfg Cl
 	deploy, execute := f.workflows.Methods()
 	capabilities["gcpWorkflows"] = map[string]any{"project": cfg.GCPProject, "locations": gcpRegions(), "reference": "/_simulator/docs/gcp-workflows.html",
 		"endpoint": endpoint(workflows.Prefix), "methods": deploy, "executionsEndpoint": endpoint(workflows.ExecutionsPrefix), "executionsMethods": execute}
+	capabilities["gcpCloudFunctions"] = map[string]any{"project": cfg.GCPProject, "locations": gcpRegions(), "reference": "/_simulator/docs/gcp-functions.html",
+		"endpoint": endpoint(cloudfunctions.Prefix), "methods": f.functions.Methods(), "servePath": "/_simulator/providers/gcp" + cloudfunctions.ServePrefix, "runtimes": []string{"python312"}}
 }
