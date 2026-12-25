@@ -82,7 +82,7 @@ func (w wickrTeam) defaultGroup(network string) string {
 }
 
 func wickrPerson(name string, groups ...any) wickrIn {
-	return wickrIn{"username": name, "firstName": strings.ToUpper(name), "securityGroupIds": groups}
+	return wickrIn{"username": name, "firstName": strings.ToUpper(name), "securityGroupIds": append([]any{}, groups...)}
 }
 
 func wickrField(items any, member string) string {
@@ -106,7 +106,7 @@ func TestWickrNetworksOwnEverythingInThem(t *testing.T) {
 	}
 	w.ok("POST", "/tags/"+url.PathEscape(arn), wickrIn{"tags": wickrIn{"team": "red"}})
 	w.ok("PATCH", red, wickrIn{"networkName": "crimson"})
-	if got := w.ok("GET", red, nil); got["networkName"] != "crimson" || str(lookupPath(got, "tags.team")) != "red" || got["migrationState"] != 0.0 {
+	if got := w.ok("GET", red, nil); got["networkName"] != "crimson" || str(lookupPath(got, "tags.team")) != "red" || fmt.Sprint(got["migrationState"]) != "0" {
 		t.Fatalf("network %v", got)
 	}
 	if got := wickrField(w.ok("GET", "/networks?sortFields=networkName", nil)["networks"], "networkName"); got != "crimson blue" {
@@ -178,7 +178,7 @@ func TestWickrGroupsKeepTheirRulesAndMembers(t *testing.T) {
 	w.refused("securityGroupSettings.lockoutThreshold", "POST", groups, wickrIn{"name": "ops", "securityGroupSettings": wickrIn{"lockoutThreshold": -1}})
 	made := w.ok("POST", groups, wickrIn{"name": "ops", "securityGroupSettings": wickrIn{"lockoutThreshold": 5, "globalFederation": true}})["securityGroup"].(wickrIn)
 	ops := groups + "/" + str(made["id"])
-	if made["isDefault"] != false || lookupPath(made, "securityGroupSettings.passwordRequirements.minLength") != 8.0 {
+	if made["isDefault"] != false || fmt.Sprint(lookupPath(made, "securityGroupSettings.passwordRequirements.minLength")) != "8" {
 		t.Fatalf("group %v", made)
 	}
 	for setting, value := range map[string]any{
@@ -193,7 +193,7 @@ func TestWickrGroupsKeepTheirRulesAndMembers(t *testing.T) {
 	}
 	w.refused("securityGroupSettings.enableGuestFederation", "PATCH", ops, wickrIn{"securityGroupSettings": wickrIn{"enableGuestFederation": true, "globalFederation": false}})
 	got := w.ok("PATCH", ops, wickrIn{"name": "field", "securityGroupSettings": wickrIn{"enableFileDownload": true, "maxAutoDownloadSize": 512000}})["securityGroup"].(wickrIn)
-	if got["name"] != "field" || lookupPath(got, "securityGroupSettings.lockoutThreshold") != 5.0 || lookupPath(got, "securityGroupSettings.maxAutoDownloadSize") != 512000.0 {
+	if got["name"] != "field" || fmt.Sprint(lookupPath(got, "securityGroupSettings.lockoutThreshold")) != "5" || fmt.Sprint(lookupPath(got, "securityGroupSettings.maxAutoDownloadSize")) != "512000" {
 		t.Fatalf("group %v", got)
 	}
 	got = w.ok("PATCH", ops, wickrIn{"securityGroupSettings": wickrIn{"enableFileDownload": false}})["securityGroup"].(wickrIn)
@@ -204,7 +204,7 @@ func TestWickrGroupsKeepTheirRulesAndMembers(t *testing.T) {
 	id := made["id"]
 	users := w.ok("POST", network+"/users", wickrIn{"users": []any{wickrPerson("ana", id), wickrPerson("bo", id), wickrPerson("cy", home)}})
 	w.ok("POST", network+"/bots", wickrIn{"username": "newsbot", "groupId": id, "challenge": "x"})
-	if got := w.ok("GET", ops, nil)["securityGroup"].(wickrIn); got["botMembers"] != 1.0 || got["activeMembers"] != 0.0 {
+	if got := w.ok("GET", ops, nil)["securityGroup"].(wickrIn); fmt.Sprint(got["botMembers"]) != "1" || fmt.Sprint(got["activeMembers"]) != "0" {
 		t.Fatalf("members %v", got)
 	}
 	if got := wickrField(w.ok("GET", ops+"/users?sortFields=username&sortDirection=ASC", nil)["users"], "username"); got != "ana bo" {
@@ -277,7 +277,7 @@ func TestWickrUsersAndBotsShareTheirNames(t *testing.T) {
 		}
 	}
 	w.ok("PATCH", network+"/bots/"+bot, wickrIn{"suspend": true, "displayName": "Ticker"})
-	if got := w.ok("GET", network+"/bots/"+bot, nil); got["suspended"] != true || got["displayName"] != "Ticker" || got["hasChallenge"] != true || got["status"] != 1.0 {
+	if got := w.ok("GET", network+"/bots/"+bot, nil); got["suspended"] != true || got["displayName"] != "Ticker" || got["hasChallenge"] != true || fmt.Sprint(got["status"]) != "1" {
 		t.Fatal(got)
 	}
 	w.ok("DELETE", network+"/bots/"+bot, nil)
