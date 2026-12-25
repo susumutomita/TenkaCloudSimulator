@@ -318,11 +318,17 @@ func TestNetworkSecurityManagerTakesBackItsWebACLs(t *testing.T) {
 	n := newNSMTest(t)
 	block, allow := n.policy("block", 2, "OVERRIDE_ASSOCIATION", true, n.visibility, n.action("Block")), n.action("Allow")
 	silent := n.policy("silent", 3, "OVERRIDE_ASSOCIATION", false, allow)
+	upper := n.policy("allow", 1, "OVERRIDE_ASSOCIATION", true, allow)
 	first := n.deploy("block", block)
 	n.remediate(block, false)
 	n.decides(n.prod, "BLOCK")
 	second := n.deploy("silent", silent)
 	n.decides(n.prod, "BLOCK") // one more policy that may not correct anything takes nothing away
+	third := n.deploy("allow for one", upper, n.beta)
+	n.evaluate()
+	n.decides(n.prod, "BLOCK") // the web ACL that both stages had stays as it is
+	n.decides(n.beta, "ALLOW")
+	n.remove("deployments", third)
 	n.remove("deployments", first)
 	n.decides(n.prod, "none") // the policy that asked for the web ACL is gone
 	n.remove("deployments", second)
@@ -338,8 +344,7 @@ func TestNetworkSecurityManagerTakesBackItsWebACLs(t *testing.T) {
 		}
 	}
 	// One stage would need a second web ACL, which AWS WAF refuses.
-	upper := n.policy("allow", 1, "OVERRIDE_ASSOCIATION", true, allow)
-	third := n.deploy("allow", upper, n.prod)
+	third = n.deploy("allow", upper, n.prod)
 	if kept := n.decides(n.prod, "BLOCK"); kept.ARN != made.ARN {
 		t.Fatal("the stage has another web ACL")
 	}
@@ -387,6 +392,20 @@ func TestNetworkSecurityManagerLetsAStackGo(t *testing.T) {
 	n.deployTo("all but one", block, nsmObject{"exclude": nsmObject{"explicitArns": []string{n.beta}}})
 	n.decides(n.beta, "none")
 	made := n.decides(record.Outputs["StageArn"], "BLOCK")
+	if err := stacks.Delete(record.Region, record.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// A stack may name the web ACL of the service, and has an association then.
+	resources := strings.Replace(wafStackResources, "!GetAtt Filter.Arn", made.ARN, 1)
+	record, err = compileStack(wafTestRegion, "named", strings.Replace(apiStackTemplate, "Outputs:\n", resources+wafStackOutputs, 1), nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := stacks.Create(record); err != nil {
+		t.Fatal(err)
+	}
+	n.decides(record.Outputs["StageArn"], "BLOCK")
 	if err := stacks.Delete(record.Region, record.ID); err != nil {
 		t.Fatal(err)
 	}

@@ -204,15 +204,18 @@ func stackWAFBinding(ctx context.Context, tx *sql.Tx, record StackRecord, r Stac
 	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM aws_cfn_waf_bindings WHERE region=? AND resource_arn=? AND stack_id=?),
 		EXISTS(SELECT 1 FROM aws_nsm_web_acls WHERE region=? AND arn=?)`,
 		record.Region, r.PhysicalID, record.ID, record.Region, acl.ARN).Scan(&owned, &replaced)
-	if err == nil && replaced {
+	if err != nil {
+		return false, err
+	}
+	if owned && acl.ARN == stringValue(r.Properties["WebACLArn"]) {
+		return true, nil
+	}
+	if replaced {
 		// AWS Network Security Manager replaced the association, so the stack has none
 		// left. Its deployment must not keep the stack.
 		return false, nil
 	}
-	if err == nil && (!owned || acl.ARN != stringValue(r.Properties["WebACLArn"])) {
-		return false, ssmFailure{"ValidationError", "Stage association changed ownership."}
-	}
-	return true, err
+	return false, ssmFailure{"ValidationError", "Stage association changed ownership."}
 }
 
 func deleteStackWAF(ctx context.Context, tx *sql.Tx, record StackRecord, r StackResource) error {

@@ -277,7 +277,7 @@ type nsmEvaluation struct {
 	firewalls StageFirewalls
 	contents  map[string]map[string]any // what is published, by ARN
 	owned     map[string]string         // the web ACLs of the service, by nsmStage.key
-	needed    map[string]bool           // the keys of all stages
+	needed    map[string]bool           // the keys of all stages, and of the web ACLs that stay
 	corrected map[string]bool           // web ACLs that were updated already
 }
 
@@ -422,8 +422,35 @@ func (v *nsmEvaluation) cover() ([]nsmStage, error) {
 		}
 		stages[i].key = strings.Join(arns, " ")
 		v.needed[stages[i].key] = true
+		// Another stage must not turn a web ACL that stays here into its own.
+		if made := v.made(stages[i].WebACL); stages[i].keeps(made) {
+			v.needed[made] = true
+		}
 	}
 	return stages, nil
+}
+
+// made returns the policies that the service made a web ACL for, or nothing for
+// one of the customer.
+func (v *nsmEvaluation) made(acl string) string {
+	for key, own := range v.owned {
+		if own == acl {
+			return key
+		}
+	}
+	return ""
+}
+
+func (s *nsmStage) lead() int {
+	return slices.IndexFunc(s.covers, func(c nsmCover) bool { return c.remediate })
+}
+
+// keeps reports whether a stage that no policy may correct stays with the web ACL
+// that the service made for the given policies: none of them may be gone.
+func (s *nsmStage) keeps(made string) bool {
+	return s.lead() < 0 && !slices.ContainsFunc(strings.Fields(made), func(former string) bool {
+		return !slices.ContainsFunc(s.covers, func(c nsmCover) bool { return c.arn == former })
+	})
 }
 
 func (s *nsmStage) cover(policy *nsmPolicy, deployment string) {
@@ -456,23 +483,15 @@ func (q *request) nsmOwned(tx *sql.Tx) (map[string]string, error) {
 // correct gives a stage the web ACL that its policies want, as far as they allow
 // it.
 func (v *nsmEvaluation) correct(s *nsmStage) (err error) {
-	made := "" // the key of the service's web ACL that the stage has
-	for key, acl := range v.owned {
-		if acl == s.WebACL {
-			made = key
-		}
-	}
+	made, lead := v.made(s.WebACL), s.lead()
 	customers := s.WebACL != "" && made == ""
-	lead := slices.IndexFunc(s.covers, func(c nsmCover) bool { return c.remediate })
 	want, acl := nsmMerge(s.covers), s.WebACL
 	switch {
 	case lead < 0:
 		// No policy here may correct anything. The service still takes back a web ACL
 		// that it made for a policy which is gone.
-		for _, former := range strings.Fields(made) {
-			if !slices.ContainsFunc(s.covers, func(c nsmCover) bool { return c.arn == former }) {
-				acl = ""
-			}
+		if !s.keeps(made) {
+			acl = ""
 		}
 	case customers && s.covers[lead].resolution == "NO_REMEDIATION":
 	case customers && s.covers[lead].resolution == "RETROFIT":
