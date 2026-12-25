@@ -91,7 +91,8 @@ def secrets(team):
     for number in range(30):
         c.set_secret(f'page-{number:02}', 'dummy')
     pages = [[p.name for p in page] for page in c.list_properties_of_secrets().by_page()]
-    assert [len(page) for page in pages] == [25, 6] and (pages[0][0], pages[1][-1]) == ('password', 'page-29')
+    names = [name for page in pages for name in page]
+    assert [len(page) for page in pages] == [25, 6] and names.index('password') == 0 and names.index('page-29') == 30
 
     deletion = c.begin_delete_secret('password', _polling_interval=0)
     deletion.wait()

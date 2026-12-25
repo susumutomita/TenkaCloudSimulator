@@ -8,8 +8,9 @@ or report physical `Availability`. The local Scalar reference documents the five
 Disk operations and `GET /server`. The original local configuration console uses the
 Disk operations and configured owner. Neither the console nor this reference claims
 authenticated real Sakura console fidelity.
-Object Storage management and its separate S3-compatible API and AppRun are
-unsupported; AWS CreateBucket is not Sakura Object Storage.
+The same opt-in enables [Object Storage](sakura-object-storage.md) with its
+S3-compatible API and the configuration API of [AppRun](sakura-apprun.md). AWS
+CreateBucket is not Sakura Object Storage.
 
 ## Explicit startup
 
