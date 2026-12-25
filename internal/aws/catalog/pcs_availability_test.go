@@ -63,7 +63,7 @@ func pcsStorageMutation(h *harness, ctx context.Context, operation string, input
 
 func pcsNativeCluster(t *testing.T, h *harness, name string) string {
 	t.Helper()
-	created := h.json1("pcs", "CreateCluster", map[string]any{"clusterName": name, "scheduler": map[string]any{"type": "SLURM", "version": "24.11"}, "size": "SMALL", "networking": map[string]any{"subnetIds": []any{"subnet-0a1b2c3d"}}})
+	created := h.json1("pcs", "CreateCluster", map[string]any{"clusterName": name, "scheduler": map[string]any{"type": "SLURM", "version": "25.11"}, "size": "SMALL", "networking": map[string]any{"subnetIds": []any{"subnet-0a1b2c3d"}}})
 	expect(t, created, 200, "")
 	return str(created.body["cluster"].(map[string]any)["id"])
 }

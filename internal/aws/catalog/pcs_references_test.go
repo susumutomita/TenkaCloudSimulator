@@ -24,7 +24,7 @@ func TestPCSReferencesAreCheckedInTheWritingTransaction(t *testing.T) {
 		seen = append(seen, refs)
 		return refuse
 	}
-	cluster := map[string]any{"clusterName": "refs", "scheduler": map[string]any{"type": "SLURM", "version": "24.11"}, "size": "SMALL",
+	cluster := map[string]any{"clusterName": "refs", "scheduler": map[string]any{"type": "SLURM", "version": "25.11"}, "size": "SMALL",
 		"networking": map[string]any{"subnetIds": []any{"subnet-0a1b2c3d"}, "securityGroupIds": []any{"sg-0a1b2c3d"}}}
 	refuse = Failure("ValidationException", "The subnet subnet-0a1b2c3d does not exist in Region us-east-1.")
 	before := groupCatalogFrame(t, h.db)
@@ -150,7 +150,7 @@ func TestPCSClusterOfAnEarlierReleaseIsNeverPromoted(t *testing.T) {
 // still CREATING returns that cluster, not a refusal for the CREATING quota.
 func TestPCSCreateClusterTokenReplayWhileCreating(t *testing.T) {
 	h := newPCSHarness(t)
-	input := map[string]any{"clusterName": "replay", "scheduler": map[string]any{"type": "SLURM", "version": "24.11"}, "size": "SMALL",
+	input := map[string]any{"clusterName": "replay", "scheduler": map[string]any{"type": "SLURM", "version": "25.11"}, "size": "SMALL",
 		"networking": map[string]any{"subnetIds": []any{"subnet-0a1b2c3d"}}, "clientToken": "replay-token-1"}
 	first := h.json1("pcs", "CreateCluster", input)
 	expect(t, first, 200, "")
@@ -173,7 +173,7 @@ func TestPCSEarlierReleaseClusterDoesNotBlockCreation(t *testing.T) {
 	}
 	for _, elapsed := range []time.Duration{0, 48 * time.Hour} {
 		h.now = h.now.Add(elapsed)
-		created := h.json1("pcs", "CreateCluster", map[string]any{"clusterName": "fresh" + elapsed.String()[:1], "scheduler": map[string]any{"type": "SLURM", "version": "24.11"}, "size": "SMALL",
+		created := h.json1("pcs", "CreateCluster", map[string]any{"clusterName": "fresh" + elapsed.String()[:1], "scheduler": map[string]any{"type": "SLURM", "version": "25.11"}, "size": "SMALL",
 			"networking": map[string]any{"subnetIds": []any{"subnet-0a1b2c3d"}}})
 		expect(t, created, 200, "")
 		expect(t, h.json1("pcs", "DeleteCluster", map[string]any{"clusterIdentifier": created.body["cluster"].(map[string]any)["id"]}), 200, "")

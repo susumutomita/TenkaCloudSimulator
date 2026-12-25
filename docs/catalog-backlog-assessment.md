@@ -136,8 +136,9 @@ General: no native handler or catalog claim uses any of these JSON target prefix
 
 ### #109 AWS Parallel Computing Service — A
 - pcs / json / target `AWSParallelComputingService`, signing `pcs`.
-- cluster (record that stays CREATING, like eks/kafka; Create/Get/List/Update/Delete + tags), computeNodeGroup and queue (Parent clusterIdentifier; Create/Get/List/Update/Delete). clusterIdentifier accepts name or id (LookupAlt). Responses wrap in `cluster`, `queue`, `computeNodeGroup`.
-- RegisterComputeNodeGroupInstance unbound. Launch template, AMI, subnets stored unchecked; no Slurm endpoint or controller.
+- cluster (Create/Get/List/Update/Delete + tags), computeNodeGroup and queue (Parent clusterIdentifier; Create/Get/List/Update/Delete). clusterIdentifier accepts name or id (LookupAlt). Responses wrap in `cluster`, `queue`, `computeNodeGroup`.
+- RegisterComputeNodeGroupInstance unbound. Launch template and AMI stored unchecked; no Slurm controller.
+- Since this assessment: clusters, groups and queues become ACTIVE, subnets, security groups and instance profiles are checked, and a subset of the Slurm REST API runs Python jobs ([AWS PCS](aws-pcs.md)).
 - Uncertain: whether Lookup resolves name-or-id in one member.
 
 ### #110 AWS Serverless Application Repository — A (with caveat)

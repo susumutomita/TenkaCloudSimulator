@@ -626,6 +626,8 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 	go func() { defer close(ecsTasksDone); catalogEngine.RunECSTasks(healthContext) }()
 	eksPodsDone := make(chan struct{})
 	go func() { defer close(eksPodsDone); catalogEngine.RunEKSPods(healthContext) }()
+	pcsJobsDone := make(chan struct{})
+	go func() { defer close(pcsJobsDone); catalogEngine.RunPCSJobs(healthContext) }()
 	appRunnerDone := make(chan struct{})
 	go func() { defer close(appRunnerDone); catalogEngine.RunAppRunnerDeployments(healthContext) }()
 	lifecycleDone := make(chan struct{})
@@ -677,6 +679,7 @@ func newWithProviderProfile(path string, options ProviderConfig, prepareCognito 
 		<-awsBatchDone
 		<-ecsTasksDone
 		<-eksPodsDone
+		<-pcsJobsDone
 		<-appRunnerDone
 		<-lifecycleDone
 		<-sageMakerDone

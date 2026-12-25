@@ -35,8 +35,18 @@ var pcsSizeLimits = map[string]struct{ Nodes, Jobs int }{
 	"SMALL": {32, 256}, "MEDIUM": {512, 8192}, "LARGE": {2048, 16384},
 }
 
-// Documented values of the scheduler version (CreateCluster scheduler).
-var pcsSlurmVersions = []string{"23.11", "24.05", "24.11"}
+// pcsSlurmAPIs has the Slurm versions that AWS PCS makes new clusters with (user
+// guide, Slurm versions, December 2026) and the versions of the Slurm REST API
+// that each serves. Slurm still has v0.0.42 too, which the simulator leaves out.
+// The clusters that an earlier release stored have older versions and no API.
+var pcsSlurmAPIs = map[string][]string{
+	"25.11": {"v0.0.43", "v0.0.44"},
+	"26.05": {"v0.0.43", "v0.0.44", "v0.0.45"},
+}
+
+func pcsSlurmVersion(cluster row) string {
+	return dataText(lookupPath(cluster.Document, "scheduler.version"))
+}
 
 // pcsMaxCustomSettings is a simulator bound; AWS documents none.
 const pcsMaxCustomSettings = 50
@@ -132,8 +142,8 @@ func pcsInitCluster(document map[string]any) {
 }
 
 // pcsSlurmSettings validates the Slurm settings of a create or update request.
-// Accounting and the Slurm REST API need a daemon the simulator does not run,
-// so only their NONE mode is admitted.
+// Accounting needs a daemon the simulator does not run, so only its NONE mode is
+// admitted.
 func pcsSlurmSettings(slurm map[string]any) error {
 	if accounting, ok := slurm["accounting"].(map[string]any); ok {
 		// The model documents STANDARD as the default of mode, so an accounting
@@ -145,8 +155,8 @@ func pcsSlurmSettings(slurm map[string]any) error {
 			return invalid("defaultPurgeTimeInDays must not be 0.")
 		}
 	}
-	if rest, ok := slurm["slurmRest"].(map[string]any); ok && rest["mode"] != "NONE" {
-		return invalid("The Slurm REST API needs slurmrestd, which the simulator does not run; send mode NONE.")
+	if rest, ok := slurm["slurmRest"].(map[string]any); ok && rest["mode"] != "NONE" && rest["mode"] != "STANDARD" {
+		return invalid("slurmRest needs the mode STANDARD or NONE.")
 	}
 	return pcsCustomSettings(slurm["slurmCustomSettings"])
 }
@@ -219,6 +229,9 @@ func pcsConflict(kind, id, format string, args ...any) error {
 func (q *request) checkPCSLifecycle(db querier, res *Resource, document map[string]any) error {
 	if q.b.spec.Model != "pcs" || q.op == nil {
 		return nil
+	}
+	if stored := (row{Document: document}); res.Kind == "cluster" && pcsSlurmRest(stored) && pcsSlurmAPIs[pcsSlurmVersion(stored)] == nil {
+		return invalid("The Slurm REST API needs Slurm 25.05 or higher, and the scheduler of the cluster is %s.", pcsSlurmVersion(stored))
 	}
 	create := q.op.Kind == Create
 	tx, _ := db.(*sql.Tx)

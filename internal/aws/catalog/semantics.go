@@ -30,6 +30,7 @@ type request struct {
 	sarFirst         sarVersion
 	waWrites         waWrites
 	conductorChecks  []conductorCheck
+	committed        func() // runs after the change of the request is stored
 	curDelivery      *CURDelivery
 	budgetPolicy     func(string, string) string
 	budgetOwner      row
@@ -2232,7 +2233,13 @@ func (q *request) commitMutation(tx *sql.Tx) error {
 			return err
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if q.committed != nil {
+		q.committed()
+	}
+	return nil
 }
 
 func (q *request) commit(change func(*sql.Tx) error) error {
@@ -2803,6 +2810,9 @@ func (q *request) responseDocument(res *Resource, r row, shapeName string) map[s
 	}
 	if q.b.spec.Model == cloudHSMModel && res.Kind == "cluster" {
 		q.cloudHSMView(r, doc)
+	}
+	if q.b.spec.Model == "pcs" && shapeName == "Cluster" {
+		q.pcsEndpoints(r, doc)
 	}
 	if q.b.spec.Model == "mediaconvert" && res.Kind == "queue" {
 		q.mediaConvertCounts(r.ARN, doc)

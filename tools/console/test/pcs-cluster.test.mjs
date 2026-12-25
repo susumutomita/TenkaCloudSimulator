@@ -47,12 +47,12 @@ test('cluster facts project the status, size limits and Slurm configuration of t
   assert.equal(facts.accounting, 'NONE');
   assert.equal(facts.slurmRest, '');
   assert.deepEqual(facts.settings, [{parameterName: 'Prolog', parameterValue: '/x'}]);
+  assert.deepEqual(clusterFacts(cluster({endpoints: [{type: 'SLURMRESTD', port: '4566', privateIpAddress: '127.0.0.1'}]}), id).endpoints, ['SLURMRESTD 127.0.0.1:4566']);
 });
 
-test('a response for another cluster, an unknown size, an endpoint or an auth key is refused', () => {
+test('a response for another cluster, an unknown size or an auth key is refused', () => {
   assert.throws(() => clusterFacts(cluster(), 'pcs_other'), /Invalid PCS cluster response/);
   assert.throws(() => clusterFacts(cluster({size: 'HUGE'}), id), /Invalid PCS cluster response/);
-  assert.throws(() => clusterFacts(cluster({endpoints: [{type: 'SLURMCTLD', port: '6817', privateIpAddress: '10.0.0.1'}]}), id), /Invalid PCS cluster response/);
   assert.throws(() => clusterFacts(cluster({slurmConfiguration: {authKey: {secretArn: 'x', secretVersion: '1'}}}), id), /Invalid PCS cluster response/);
   assert.throws(() => clusterFacts({}, id), /Invalid PCS cluster response/);
 });

@@ -12,7 +12,7 @@ import (
 
 func pcsAssociationSeed(t *testing.T, h *harness, name string) (string, string) {
 	t.Helper()
-	c := h.json1("pcs", "CreateCluster", map[string]any{"clusterName": name, "scheduler": map[string]any{"type": "SLURM", "version": "24.11"}, "size": "SMALL", "networking": map[string]any{"subnetIds": []any{"subnet-0a1b2c3d"}}})
+	c := h.json1("pcs", "CreateCluster", map[string]any{"clusterName": name, "scheduler": map[string]any{"type": "SLURM", "version": "25.11"}, "size": "SMALL", "networking": map[string]any{"subnetIds": []any{"subnet-0a1b2c3d"}}})
 	expect(t, c, 200, "")
 	id := str(c.body["cluster"].(map[string]any)["id"])
 	g := pcsStoredConfiguration(t, h, "CreateComputeNodeGroup", map[string]any{"clusterIdentifier": id, "computeNodeGroupName": "compute", "subnetIds": []any{"subnet-0a1b2c3d"}, "instanceConfigs": []any{map[string]any{"instanceType": "c6i.large"}}, "scalingConfiguration": map[string]any{"minInstanceCount": 0, "maxInstanceCount": 2}, "customLaunchTemplate": map[string]any{"id": "lt-0123456789abcdef0", "version": "1"}, "iamInstanceProfileArn": "arn:aws:iam::000000000000:instance-profile/pcs"})
