@@ -7,6 +7,7 @@
 - [PR 一覧](https://github.com/susumutomita/TenkaCloudSimulator/pulls)
 - [CI](https://github.com/susumutomita/TenkaCloudSimulator/actions/workflows/ci.yml)
 - [対応範囲](../README.md#find-a-service-guide)と[非対応理由](coverage-assessment.md)
+- 製品ごとの対応状況: [Azure](azure-product-status.md)、[Google Cloud](gcp-product-status.md)
 
 サービス別の調査は既存の親インデックスから辿れます。製品、API、実装単位の
 数え方は異なり、親 Issue と子 Issue を加算して完成率にはしません。

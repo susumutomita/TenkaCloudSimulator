@@ -102,6 +102,8 @@ Python 3.12のみ、ゲストメモリ128 MiB、タイムアウト1〜30秒で�
   [App Engine（Python 3.12 WSGIバージョン、トラフィック分割、ファイアウォール）](docs/gcp-appengine.md)、
   [Google Cloudの画面](docs/gcp-console.md)、[Azureの画面](docs/azure-console.md)、
   [任意で有効化するSakura Disk構成メタデータ](docs/sakura.md)。
+- **製品ごとの対応状況：** [Azure](docs/azure-product-status.md)、[Google Cloud](docs/gcp-product-status.md)。
+  動くもの、設定の記録だけのもの、未着手のものの一覧（英語）です。
 - **設定情報だけを扱うカタログ：** [AWS](docs/aws-catalog.md)、
   [Google Cloud](docs/gcp-catalog.md)、[Azure Resource Manager](docs/azure-catalog.md)。
   ワークロードの実行、データプレーン、実クラウドへのリソース作成には対応しません。

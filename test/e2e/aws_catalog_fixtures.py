@@ -43,6 +43,10 @@ A step with "allow" is sent by a participant whose policy allows only the
 actions that it lists, on every resource.
 A step with "sign_csr" signs a certificate signing request that an earlier step
 saved with a fresh synthetic authority, as the owner of a CloudHSM cluster does.
+
+A fixture runs with the botocore version that its model comes from. The fixtures
+of the other version need another environment: requirements-newer-models.txt has
+the SDK of the models that scripts/requirements-test.txt is too old for.
 """
 from datetime import datetime, timedelta, timezone
 from email import policy
@@ -65,11 +69,13 @@ import urllib.request
 import zipfile
 import zlib
 
+import botocore
 from botocore.config import Config
 from botocore.exceptions import ClientError
 from aws_catalog import Team
 
 FIXTURES = Path(__file__).with_name('catalog_fixtures')
+MODELS = Path(__file__).parents[2] / 'internal/aws/catalog/models'
 TOKEN = re.compile(r'\$\{([A-Za-z0-9_]+)\}')
 
 
@@ -280,10 +286,23 @@ def run_steps(team, fixture, steps, saved, called, token=None):
             assert (streamed.read() if hasattr(streamed, 'read') else streamed) == saved[name], (step['op'], path)
 
 
+def sdk_version(path):
+    """The botocore version of the model that a fixture runs against."""
+    model = json.loads(path.read_text()).get('model', path.stem)
+    return json.loads((MODELS / f'{model}.json').read_text())['source']['version']
+
+
 def main(selected=None):
     fixtures = sorted(FIXTURES.glob('*.json'))
     if selected:
         fixtures = [f for f in fixtures if f.stem in selected]
+    others = [f for f in fixtures if sdk_version(f) != botocore.__version__]
+    if others:
+        note = 'Not for botocore %s: ' % botocore.__version__ + ', '.join('%s (%s)' % (f.stem, sdk_version(f)) for f in others)
+        if selected:
+            raise SystemExit(note)
+        print(note)
+        fixtures = [f for f in fixtures if f not in others]
     assert fixtures, 'no catalog fixtures'
     borrowed = [f for f in fixtures if 'model' in json.loads(f.read_text())]
     metered = [f for f in fixtures if f.stem in ('ce', 'billingconductor')]
