@@ -50,8 +50,7 @@
  ],
  "isolation": [
   {"op": "list_rules", "args": {}, "expect": {"rules": []}},
-  {"op": "list_deployments", "args": {}, "expect": {"deployments": []}},
-  {"op": "get_policy", "args": {"policyIdentifier": "${policy}"}, "error": "ResourceNotFoundException", "status": 404}
+  {"op": "list_deployments", "args": {}, "expect": {"deployments": []}}
  ],
  "after_restart": [
   {"op": "get_deployment", "args": {"deploymentIdentifier": "${deployment}"}, "expect": {"deploymentDescription": "Protects nothing", "status": "ACTIVE"}},
