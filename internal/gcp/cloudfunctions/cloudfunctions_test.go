@@ -67,6 +67,9 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f.send(200, f.objects, "POST", "/storage/v1/b?project=demo-shop", `{"name": "sources"}`)
 	f.restart()
+	if _, err := python(); err != nil { // Its start does not count against the time of a request.
+		t.Fatal(err)
+	}
 	return f
 }
 
@@ -446,6 +449,12 @@ func TestARequestThatWaitsGetsAnAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	other.answer = 50 * time.Millisecond
+	other.config.Python = func(ctx context.Context) (*pythonruntime.Runtime, error) { <-ctx.Done(); return nil, ctx.Err() }
+	if got := f.send(429, other.Handler(host), "GET", host+"made", "").Body.String(); !strings.Contains(got, "still starting") {
+		t.Error(got)
+	}
+	other.config.Python = f.config.Python
 	for _, limits := range [][2]time.Duration{{100 * time.Millisecond, maxAnswer}, {maxWait, 100 * time.Millisecond}} {
 		other.wait, other.answer = limits[0], limits[1]
 		if got := f.send(429, other.Handler(host), "GET", host+"made", "").Body.String(); !strings.Contains(got, "was busy") {

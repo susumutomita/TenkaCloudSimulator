@@ -87,6 +87,9 @@ func (e *Engine) run(caller context.Context, r *record, event map[string]any, in
 		return &refusal{http.StatusRequestEntityTooLarge, "The request does not fit into the interpreter of the simulator."}
 	}
 	python, err := e.config.Python(caller)
+	if errors.Is(caller.Err(), context.DeadlineExceeded) {
+		return &refusal{http.StatusTooManyRequests, "The interpreter of the simulator is still starting."}
+	}
 	if err != nil {
 		return err
 	}

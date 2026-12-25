@@ -51,7 +51,7 @@ The `url` of a function is `https://REGION-PROJECT.cloudfunctions.net/NAME`. The
 - The reply keeps the status, the body and the headers `Content-Type`, `Content-Language`, `Content-Disposition`, `ETag`, `Last-Modified` and `Vary`.
 - An exception is a `500` with its type and message. The service does not send them to the caller; the simulator does, because it has no Cloud Logging for functions. What the function prints is not kept.
 - A function that does not answer in `timeoutSeconds` is a `504`. The time includes loading `main.py`.
-- Every request starts a new interpreter, so global variables do not last. Functions run one at a time and share that turn with Batch jobs, which leaves an interpreter to Lambda. A request that does not get its turn in 10 seconds, or that finds ten others before it, is a `429`. One that has no answer after 25 seconds, with its wait, is a `504`. The same holds for `create` and `patch`, which load the function.
+- Every request starts a new interpreter, so global variables do not last. Functions run one at a time and share that turn with Batch jobs, which leaves an interpreter to Lambda. A request that does not get its turn in 10 seconds, or that finds ten others before it, is a `429`. One that has no answer after 25 seconds, with its wait, is a `504`. The same holds for `create` and `patch`, which load the function. The interpreter starts with the first run, which takes some seconds more.
 
 ## Modules for the source
 
