@@ -15241,6 +15241,10 @@ REQUIRED_MUTANTS['QBusinessDocumentIndex'] = {
 REQUIRED_SOURCE_SCOPES['QBusinessDocumentIndex'] = {
     'internal/aws/catalog/qbusiness_documents.go',
     'internal/aws/catalog/qbusiness_search.go',
+    'internal/aws/catalog/qbusiness_chat.go',
+    'internal/aws/catalog/qbusiness_chat_test.go',
+    'internal/aws/catalog/qbusiness_sources.go',
+    'internal/aws/catalog/qbusiness_sources_test.go',
     'internal/aws/catalog/qbusiness_test.go',
     'internal/aws/catalog/services_business.go',
     'internal/aws/catalog/services_business_test.go',
@@ -15249,6 +15253,7 @@ REQUIRED_SOURCE_SCOPES['QBusinessDocumentIndex'] = {
     'internal/aws/catalog/selection.json',
     'internal/aws/catalog/models/qbusiness.json',
     'test/e2e/catalog_fixtures/qbusiness.json',
+    'test/e2e/qbusiness_chat.py',
     'test/e2e/qbusiness_retrieval.py',
     'formal/QBusinessDocumentIndex.tla',
     'formal/QBusinessDocumentIndex.cfg',

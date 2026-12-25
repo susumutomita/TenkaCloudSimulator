@@ -1,5 +1,5 @@
-Original botocore 1.41.6 license and notice for the documentation-free service-model
-subsets embedded under internal/aws/catalog/models (extracted by tools/awsmodels/extract.py).
+Original license and notice of botocore, the same in 1.41.6 and 1.45.8, for the
+documentation-free service-model subsets of these versions embedded under internal/aws/catalog/models (extracted by tools/awsmodels/extract.py).
 Only service-2.json and paginators-1.json data are used; no botocore code is embedded.
 
 ===== LICENSE.txt =====
