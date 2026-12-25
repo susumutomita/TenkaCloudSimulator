@@ -16223,6 +16223,9 @@ REQUIRED_MUTANTS['NetworkSecurityManager'] = {
     'SkipRetrofit',
     'ApplyDraft',
     'KeepUnusedACL',
+    'KeepACLOfRemovedPolicy',
+    'RemediateAnyway',
+    'FirstPolicyDisablesAll',
     'RetrofitWithoutConsent',
 }
 REQUIRED_SOURCE_SCOPES['NetworkSecurityManager'] = {

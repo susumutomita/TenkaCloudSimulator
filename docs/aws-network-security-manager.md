@@ -15,13 +15,17 @@ The simulator serves rules, templates, policies, scopes and deployments of AWS N
 | `RETROFIT` | Stays associated; only the settings that the policies set are changed in it, its rules stay. |
 | `OVERRIDE_ASSOCIATION` | The stage gets the web ACL of the service instead. The customer's web ACL is kept, unassociated. |
 
-A stage without a web ACL gets the one of the service in all three cases. The service makes one web ACL for each set of policies, with the name `NetworkSecurityManager-` and a digest (AWS does not document its names). It has no rules. It is deleted when no stage uses it, and only web ACLs that the service made are ever deleted. The association that was replaced and the values that were changed in a customer's web ACL are not restored when the deployment ends; whether AWS restores them is not documented.
+A stage without a web ACL gets the one of the service in all three cases. The service makes one web ACL for each set of policies, with the name `NetworkSecurityManager-` and an ID (AWS does not document its names). It holds the merged settings and nothing else: a setting that leaves the policies leaves the web ACL, and a rule that somebody adds with `UpdateWebACL` is removed at the next evaluation. It is deleted when no stage uses it, and only web ACLs that the service made are ever deleted.
+
+When the policies of a stage change, its web ACL of the service changes with them. When none of the policies that are left has `remediationEnabled`, the stage loses the web ACL that was made for the former ones. Turning `remediationEnabled` off for all policies of a stage that stay deployed leaves its web ACL as it is, no longer corrected (a simulator choice).
+
+ The association that was replaced and the values that were changed in a customer's web ACL are not restored when the deployment ends; whether AWS restores them is not documented.
 
 The evaluation runs in the transaction of every create, publish and delete, for the operations that report synchronization and coverage, and once a second for stages and associations that change later. AWS works asynchronously through AWS Config; the simulator reads its own stores and needs no AWS Config recorder. The rate at which AWS repairs a change is not documented.
 
 ## What can be published
 
-Only what the simulator's AWS WAF keeps can be published. Everything else is `ValidationException` when `isPublished` is true or omitted, and is accepted in a draft, because a draft has no effect.
+Only what the simulator's AWS WAF keeps can be published. Everything else is `ValidationException` when `isPublished` is true (or omitted, which only a create allows), and is accepted in a draft, because a draft has no effect.
 
 | Part | Published |
 | --- | --- |
@@ -32,15 +36,20 @@ Only what the simulator's AWS WAF keeps can be published. Everything else is `Va
 
 Refused when published: `INSPECTION` rules, all other web ACL settings, `SHIELD_ADVANCED` and `IGW_FIREWALL`, the other resource types, `expression` (the simulator's stages have no tags to match) and `specializedScopeType`. `accountFilter` is refused in drafts too: it is for the administrator of an organization, and the simulator has one account.
 
-A new web ACL needs `DefaultAction` and `VisibilityConfig`. When the merged policies lack one, or the simulator's limit of 100 web ACLs is reached, the stage gets no web ACL and the synchronization status has `remediationIssues`; the names of these issue types are the simulator's.
+A web ACL of the service needs `DefaultAction` and `VisibilityConfig`. The synchronization status has `remediationIssues` when there can't be one; the names of the issue types are the simulator's.
+
+| `issueType` | When | The stage |
+| --- | --- | --- |
+| `INCOMPLETE_CONFIGURATION` | The merged policies lack `DefaultAction` or `VisibilityConfig`. | Loses the web ACL of the service. One of the customer stays. |
+| `WEB_ACL_REFUSED` | AWS WAF refuses a new web ACL, for example at the simulator's limit of 100. | Keeps the web ACL that it has, and is `OUT_OF_SYNC` where that differs. |
 
 ## Drafts, versions and references
 
-- `isPublished` false on create or update stores a draft over the published description. `Get` returns the draft with `status` `DRAFT` and `hasPublishedVersion`; an ARN with `:DRAFT` asks for it by name. An update without `isPublished`, or with true, publishes the draft with the changes of the request.
+- `isPublished` false on create or update stores a draft over the published description. `Get` returns the draft with `status` `DRAFT` and `hasPublishedVersion`; an ARN with `:DRAFT` asks for it by name. `isPublished` is required on an update; true publishes the draft with the changes of the request.
 - `Create...Snapshot` freezes the published description under `<arn>:<number>`. A reference may name the resource, which follows its published description, or a version, which never changes. The number of a version is not used again. `version` of the resource itself is the number that its next version gets (a simulator choice).
 - An update needs the current `updateToken`; another one is a `ConflictException`.
 - What a published resource or a version refers to can't be deleted (`ConflictException`). Deleting a resource deletes its versions; an ARN with a number deletes that version. A resource that does not exist is a `ValidationException`, because the delete operations model no `ResourceNotFoundException`.
-- Two policies of a Region can't have the same priority, in published descriptions or drafts (`ConflictException`).
+- Two policies of a Region can't have the same priority, in published descriptions, drafts or versions (`ConflictException`). A policy and its own versions may share one.
 
 ## Synchronization and coverage
 
@@ -48,7 +57,7 @@ A new web ACL needs `DefaultAction` and `VisibilityConfig`. When the merged poli
 
 ## IAM
 
-Actions follow the [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/network-security-manager/network-security-manager.json): the operation on the resource and on every resource that the request refers to; `CreateRule`, `CreateScope`, the lists of resources and `ListProtectedResourceCoverages` on `*`. The caller needs no `wafv2` permission for the changes to web ACLs, because AWS makes them with a service-linked role. The simulator creates no such role.
+Actions follow the [service authorization reference](https://servicereference.us-east-1.amazonaws.com/v1/network-security-manager/network-security-manager.json): the operation on the resource and on every resource that the request refers to; `CreateRule`, `CreateScope`, the lists of resources and `ListProtectedResourceCoverages` on `*`. A create or `Create...Snapshot` that sends `tags` needs `network-security-manager:TagResource` too. The condition keys of the service (`aws:RequestTag`, `aws:TagKeys`, `aws:ResourceTag`, `network-security-manager:ProtectedResourceArn`) have no value here, as in the rest of the catalog. The caller needs no `wafv2` permission for the changes to web ACLs, because AWS makes them with a service-linked role. The simulator creates no such role.
 
 ## Limits
 
@@ -67,7 +76,8 @@ Actions follow the [service authorization reference](https://servicereference.us
 
 - `GenerateRuleConfiguration`, `PutAdminAccount`, `GetAdminAccount`, `ListAdminAccounts` and `DeleteAdminAccount` answer HTTP 501. `ListTemplates` with `templateOwner` `AWS` is empty: the AWS managed templates are not copied.
 - `enableCrossAccountVisibility` is recorded and has no effect in a single account.
-- A stage with a web ACL can't be deleted, as before. The service gives a stage in its scope a web ACL again within a second, so take the stage out of the scope or delete the deployment first.
+- A stage under a web ACL that a customer associated can't be deleted, as before. A web ACL of the service doesn't keep a stage, its API or its stack from being deleted.
+- `ListResourceSynchronizationStatuses` takes the ARN of a deployment, not of one of its versions (`ValidationException`); whether AWS takes one was not checked.
 - `RETROFIT` changes the lock token of the customer's web ACL. CloudFormation in the simulator then sees a web ACL of a stack as changed outside the stack.
 - The CLI example of the user guide omits `conflictResolution`, which the official model requires; the simulator follows the model.
 - Which error AWS gives for a used priority, a missing reference, a used resource or a missing one was not checked against AWS.

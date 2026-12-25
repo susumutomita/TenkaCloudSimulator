@@ -197,6 +197,8 @@ import WorkspacesInstances from './workspaces-instances.jsx';
 import {wsiPanel} from './workspaces-instances.mjs';
 import QuickSightPanel from './quicksight-panel.jsx';
 import {quickSightPanel} from './quicksight-panel.mjs';
+import NetworkSecurityManager from './network-security-manager.jsx';
+import {nsmPanel} from './network-security-manager.mjs';
 import {LensLibrary,WorkloadReview} from './wellarchitected-review.jsx';
 import AppStreamAppBlockForm from './appstream-app-block.jsx';
 import ResourceGroupMembers from './resource-group-members.jsx';
@@ -1249,6 +1251,7 @@ function CatalogViewBody({region,request:nativeRequest,mediaRequest:rawRequest,e
    {service.model==='autoscaling' && autoScalingGroupOperations.every(op=>service.operations.includes(op)) && <AutoScalingGroups key={region} region={region} request={request}/>}
    {maciePanel(service) && <MacieJobs key={region} region={region} request={request} t={t}/>}
    {quickSightPanel(service) && <QuickSightPanel key={region} region={region} request={request} account={service.account} t={t}/>}
+   {nsmPanel(service) && <NetworkSecurityManager key={region} region={region} request={request} t={t}/>}
    {service.model==='glue' && ['StartJobRun','GetJobRun','GetJobRuns'].every(op=>service.operations.includes(op)) && <GlueJobRuns key={region} region={region} request={request} onPending={onPanelPending}/>}
    {service.model==='license-manager' && ['UpdateLicenseSpecificationsForResource','ListAssociationsForLicenseConfiguration','ListUsageForLicenseConfiguration','ListLicenseSpecificationsForResource'].every(op=>service.operations.includes(op)) &&
     <LicenseAssociations key={region} region={region} request={request} onPending={onPanelPending}/>}

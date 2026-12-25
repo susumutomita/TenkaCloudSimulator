@@ -1122,6 +1122,11 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			if _, err := db.Exec(nsmSchema); err != nil {
 				return nil, err
 			}
+			if cfg.StageFirewalls != nil {
+				if _, err := db.Exec(cfg.StageFirewalls.Schema()); err != nil {
+					return nil, err
+				}
+			}
 		}
 		if spec.Model == "securitylake" {
 			if err := e.initSecurityLake(); err != nil {

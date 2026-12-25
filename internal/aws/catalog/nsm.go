@@ -208,6 +208,9 @@ func nsmCreate(q *request) (map[string]any, error) {
 	if err := q.nsmAuthorizeRefs(content); err != nil {
 		return nil, err
 	}
+	if err := q.nsmAuthorizeTags(r.ARN); err != nil {
+		return nil, err
+	}
 	return q.nsmAnswer(func(tx *sql.Tx) (row, error) {
 		replay, made, err := q.nsmRemember(tx, r)
 		if replay || err != nil {
@@ -229,6 +232,14 @@ func (q *request) nsmTags() map[string]string {
 		return q.tagsFrom("TagMap", tags)
 	}
 	return map[string]string{}
+}
+
+// nsmAuthorizeTags checks the action that every create needs when it sends tags.
+func (q *request) nsmAuthorizeTags(arn string) error {
+	if _, sent := q.input["tags"]; !sent {
+		return nil
+	}
+	return q.authorizeAction(nsmModel+":TagResource", arn)
 }
 
 // nsmRemember records the client token of a request that makes r, or returns
@@ -455,6 +466,9 @@ func (q *request) nsmSnapshot(kind string) (map[string]any, error) {
 	version := strconv.Itoa(int(next))
 	r := row{Service: nsmModel, Region: q.region, Kind: kind + "Snapshot", Parent: live.ID, ID: version, Name: live.Name,
 		ARN: live.ARN + ":" + version, Tags: q.nsmTags()}
+	if err := q.nsmAuthorizeTags(r.ARN); err != nil {
+		return nil, err
+	}
 	return q.nsmAnswer(func(tx *sql.Tx) (row, error) {
 		if replay, made, err := q.nsmRemember(tx, r); replay || err != nil {
 			return made, err

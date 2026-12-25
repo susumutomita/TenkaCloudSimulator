@@ -147,9 +147,15 @@ def main():
                 assert time.monotonic() < deadline, 'the stage stayed unprotected'
                 time.sleep(0.2)
 
-            # Nothing is left after the deletion.
+            # Nothing is left after the deletion, and a deployment keeps no API from being deleted.
             nsm.delete_deployment(deploymentIdentifier=second)
             assert visit(team, api) == 201 and not waf.list_web_acls(Scope='REGIONAL')['WebACLs']
+            second = deploy(nsm, 'again', lockdown['policyArn'], scope)['deploymentArn']
+            assert visit(team, api) == 403
+            team.client('apigateway').delete_rest_api(restApiId=api)
+            assert not nsm.list_aggregate_resource_synchronization_statuses()['resourceSynchronizationStatuses']
+            assert not waf.list_web_acls(Scope='REGIONAL')['WebACLs']
+            nsm.delete_deployment(deploymentIdentifier=second)
             for arn in (baseline, lockdown['policyArn']):
                 nsm.delete_policy(policyIdentifier=arn)
             nsm.delete_template(templateIdentifier=baseline_rules)

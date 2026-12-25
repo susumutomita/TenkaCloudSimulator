@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"reflect"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
@@ -14,6 +15,17 @@ import (
 // The web ACLs are ordinary ones: AWS WAF validates them, and an invocation of
 // the stage meets them like any other.
 type StageFirewalls struct{}
+
+// Schema ends the association of a web ACL that the service made when its stage
+// is deleted alone, with its API or with a stack. Such a stage would otherwise
+// stay for as long as a deployment selects it. An association that a customer
+// made still keeps the stage. The unused web ACL goes at the next evaluation.
+func (StageFirewalls) Schema() string {
+	return `CREATE TRIGGER IF NOT EXISTS aws_nsm_stage_deleted BEFORE DELETE ON aws_apigateway_stages BEGIN
+		DELETE FROM aws_wafv2_associations WHERE region=OLD.region AND api_id=OLD.api_id AND stage_name=OLD.name
+			AND EXISTS(SELECT 1 FROM aws_nsm_web_acls m WHERE m.region=OLD.region AND substr(m.arn,-36)=acl_id);
+	END`
+}
 
 // Stages lists the stages of a Region in ARN order, each with the ARN of its
 // web ACL or "".
@@ -115,25 +127,30 @@ func (StageFirewalls) Create(ctx context.Context, tx *sql.Tx, region, name strin
 	return made.ARN, "", err
 }
 
-// Update changes the given settings of a web ACL.
-func (StageFirewalls) Update(ctx context.Context, tx *sql.Tx, region, arn string, settings map[string]any) error {
+// Update writes only a real difference, because a write changes the lock token
+// that the owner of the web ACL holds.
+func (StageFirewalls) Update(ctx context.Context, tx *sql.Tx, region, arn string, settings map[string]any, whole bool) (bool, error) {
 	read, err := readWAFSettings(settings)
 	if err != nil {
-		return err
+		return false, err
 	}
 	acl, token, err := wafByARN(ctx, tx, region, arn)
-	if err != nil {
-		return err
+	if err != nil || acl == nil {
+		return false, err
 	}
-	if acl == nil {
-		return errors.New("the web ACL to update does not exist")
+	next := *acl
+	if whole {
+		next = WAFWebACL{Name: acl.Name, ID: acl.ID, ARN: acl.ARN, Rules: []WAFRule{}}
 	}
-	read.apply(acl)
-	if err := wafValidate(region, acl); err != nil {
-		return err
+	read.apply(&next)
+	if err := wafValidate(region, &next); err != nil {
+		return false, err
 	}
-	_, err = updateWebACLTx(ctx, tx, region, *acl, token)
-	return err
+	if reflect.DeepEqual(next, *acl) {
+		return true, nil
+	}
+	_, err = updateWebACLTx(ctx, tx, region, next, token)
+	return true, err
 }
 
 // Associate gives a stage a web ACL, or takes it away when arn is "".

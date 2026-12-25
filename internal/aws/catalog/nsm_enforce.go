@@ -3,12 +3,11 @@ package catalog
 import (
 	"cmp"
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"maps"
+	"fmt"
+	"log"
 	"slices"
 	"strings"
 	"time"
@@ -29,13 +28,18 @@ type FirewallStage struct{ ARN, WebACL string }
 // StageFirewalls reaches the stages of the team and their web ACLs inside the
 // transaction that changes the policies, so both change together or not at all.
 type StageFirewalls interface {
+	// Schema lets a stage be deleted together with the association of a web ACL
+	// that the service made. It is run after nsmSchema.
+	Schema() string
 	Stages(ctx context.Context, tx *sql.Tx, region string) ([]FirewallStage, error)
 	// Check says why AWS WAF would refuse the settings, or "".
 	Check(region string, settings map[string]any) string
 	// Settings returns nil for a web ACL that doesn't exist.
 	Settings(ctx context.Context, tx *sql.Tx, region, acl string) (map[string]any, error)
 	Create(ctx context.Context, tx *sql.Tx, region, name string, settings map[string]any) (acl, refused string, err error)
-	Update(ctx context.Context, tx *sql.Tx, region, acl string, settings map[string]any) error
+	// Update gives a web ACL the settings, if it exists and doesn't have them. With
+	// whole it holds nothing else afterwards; otherwise its other members stay.
+	Update(ctx context.Context, tx *sql.Tx, region, acl string, settings map[string]any, whole bool) (exists bool, err error)
 	// Associate takes the web ACL away when acl is "".
 	Associate(ctx context.Context, tx *sql.Tx, region, stage, acl string) error
 	Delete(ctx context.Context, tx *sql.Tx, region, acl string) error
@@ -112,16 +116,18 @@ func (q *request) nsmCheckRule(content map[string]any, publish bool) error {
 }
 
 func (q *request) nsmCheckPolicy(tx *sql.Tx, r row, content map[string]any, publish bool) error {
-	others, err := list(tx, nsmModel, q.region, "policy", "")
-	if err != nil {
-		return err
-	}
 	priority, _ := Number(content["priority"])
-	for _, other := range others {
-		for _, version := range []string{"published", "draft"} {
-			used, ok := Number(lookupPath(other.Document, version+".priority"))
-			if ok && used == priority && other.ARN != r.ARN {
-				return &fault{kind: "conflict", message: "The policy " + other.ARN + " already has this priority."}
+	for _, kind := range []string{"policy", "policySnapshot"} { // a version can be deployed at any time
+		others, err := listRegion(tx, nsmModel, q.region, kind)
+		if err != nil {
+			return err
+		}
+		for _, other := range others {
+			own := other.ARN == r.ARN || strings.HasPrefix(other.ARN, r.ARN+":")
+			for _, version := range []string{"published", "draft"} {
+				if used, ok := Number(lookupPath(other.Document, version+".priority")); ok && used == priority && !own {
+					return &fault{kind: "conflict", message: "The policy " + other.ARN + " already has this priority."}
+				}
 			}
 		}
 	}
@@ -233,6 +239,7 @@ type nsmCover struct {
 type nsmStage struct {
 	FirewallStage
 	covers   []nsmCover     // the highest priority first
+	key      string         // the ARNs of the covers
 	settings map[string]any // of the web ACL that the stage has now
 	issue    map[string]any // why remediation could not give it one
 }
@@ -251,8 +258,31 @@ func nsmMerge(covers []nsmCover) map[string]any {
 	return out
 }
 
-func (q *request) nsmPolicyInForce(db querier, arn string) (*nsmPolicy, error) {
-	content, err := q.nsmContentOf(db, arn)
+// nsmEvaluation is one evaluation of a Region. It runs every second and holds the
+// only connection to the database, so it reads nothing twice.
+type nsmEvaluation struct {
+	*request
+	tx        *sql.Tx
+	firewalls StageFirewalls
+	contents  map[string]map[string]any // what is published, by ARN
+	owned     map[string]string         // the web ACLs of the service, by nsmStage.key
+	needed    map[string]bool           // the keys of all stages
+	corrected map[string]bool           // web ACLs that were updated already
+}
+
+func (v *nsmEvaluation) content(arn string) (map[string]any, error) {
+	if content, read := v.contents[arn]; read {
+		return content, nil
+	}
+	content, err := v.nsmContentOf(v.tx, arn)
+	if err == nil {
+		v.contents[arn] = content
+	}
+	return content, err
+}
+
+func (v *nsmEvaluation) policy(arn string) (*nsmPolicy, error) {
+	content, err := v.content(arn)
 	if err != nil {
 		return nil, err
 	}
@@ -260,27 +290,25 @@ func (q *request) nsmPolicyInForce(db querier, arn string) (*nsmPolicy, error) {
 	p := &nsmPolicy{arn: arn, remediate: configuration["remediationEnabled"] == true, settings: map[string]any{},
 		resolution: dataText(lookupPath(configuration, "wafConfig.existingCustomerWebACLResolution"))}
 	p.priority, _ = Number(content["priority"])
-	rules := []string{}
 	for _, ref := range nsmRefs(content) {
-		used, err := q.nsmContentOf(db, ref)
+		used, err := v.content(ref)
 		if err != nil {
 			return nil, err
 		}
+		rules := []string{ref}
 		if used["configuration"] == nil {
-			rules = append(rules, nsmRefs(used)...) // of a template
-		} else {
-			rules = append(rules, ref)
+			rules = nsmRefs(used) // of a template
 		}
-	}
-	for _, ref := range rules {
-		rule, err := q.nsmContentOf(db, ref)
-		if err != nil {
-			return nil, err
-		}
-		settings, _ := rule["configuration"].(map[string]any)
-		for name, value := range settings {
-			if _, set := p.settings[name]; !set {
-				p.settings[name] = value
+		for _, arn := range rules {
+			rule, err := v.content(arn)
+			if err != nil {
+				return nil, err
+			}
+			settings, _ := rule["configuration"].(map[string]any)
+			for name, value := range settings {
+				if _, set := p.settings[name]; !set {
+					p.settings[name] = value
+				}
 			}
 		}
 	}
@@ -299,11 +327,51 @@ func (q *request) nsmEvaluate(tx *sql.Tx) ([]nsmStage, error) {
 	if err != nil {
 		return nil, err
 	}
-	deployments, err := list(tx, nsmModel, q.region, "deployment", "")
+	v := &nsmEvaluation{request: q, tx: tx, firewalls: firewalls, contents: map[string]map[string]any{}, owned: owned, needed: map[string]bool{}, corrected: map[string]bool{}}
+	stages, err := v.cover()
 	if err != nil {
 		return nil, err
 	}
-	found, err := firewalls.Stages(q.ctx, tx, q.region)
+	used := map[string]bool{}
+	for i := range stages {
+		if err := v.correct(&stages[i]); err != nil {
+			return nil, err
+		}
+		used[stages[i].WebACL] = true
+	}
+	for key, acl := range v.owned {
+		if used[acl] {
+			continue
+		}
+		if err := firewalls.Delete(q.ctx, tx, q.region, acl); err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec("DELETE FROM aws_nsm_web_acls WHERE region=? AND policies=?", q.region, key); err != nil {
+			return nil, err
+		}
+	}
+	settings := map[string]map[string]any{}
+	for i, s := range stages {
+		if s.WebACL == "" || len(s.covers) == 0 {
+			continue
+		}
+		if settings[s.WebACL] == nil {
+			if settings[s.WebACL], err = firewalls.Settings(q.ctx, tx, q.region, s.WebACL); err != nil {
+				return nil, err
+			}
+		}
+		stages[i].settings = settings[s.WebACL]
+	}
+	return stages, nil
+}
+
+// cover lists the stages of the Region with the policies that reach them.
+func (v *nsmEvaluation) cover() ([]nsmStage, error) {
+	deployments, err := list(v.tx, nsmModel, v.region, "deployment", "")
+	if err != nil {
+		return nil, err
+	}
+	found, err := v.firewalls.Stages(v.ctx, v.tx, v.region)
 	if err != nil {
 		return nil, err
 	}
@@ -317,13 +385,13 @@ func (q *request) nsmEvaluate(tx *sql.Tx) ([]nsmStage, error) {
 		if content == nil {
 			continue
 		}
-		scope, err := q.nsmContentOf(tx, nsmRefs(content, "associatedScopeList")[0])
+		scope, err := v.content(nsmRefs(content, "associatedScopeList")[0])
 		if err != nil {
 			return nil, err
 		}
 		for _, arn := range nsmRefs(content, "associatedPolicyList") {
 			if policies[arn] == nil {
-				if policies[arn], err = q.nsmPolicyInForce(tx, arn); err != nil {
+				if policies[arn], err = v.policy(arn); err != nil {
 					return nil, err
 				}
 			}
@@ -334,26 +402,16 @@ func (q *request) nsmEvaluate(tx *sql.Tx) ([]nsmStage, error) {
 			}
 		}
 	}
-	used, retrofitted := map[string]bool{}, map[string]bool{}
 	for i := range stages {
 		slices.SortFunc(stages[i].covers, func(a, b nsmCover) int {
 			return cmp.Or(cmp.Compare(a.priority, b.priority), cmp.Compare(a.arn, b.arn))
 		})
-		if err := q.nsmCorrect(tx, &stages[i], owned, retrofitted); err != nil {
-			return nil, err
+		var arns []string
+		for _, cover := range stages[i].covers {
+			arns = append(arns, cover.arn)
 		}
-		used[stages[i].WebACL] = true
-	}
-	for policies, acl := range owned {
-		if used[acl] {
-			continue
-		}
-		if err := firewalls.Delete(q.ctx, tx, q.region, acl); err != nil {
-			return nil, err
-		}
-		if _, err := tx.Exec("DELETE FROM aws_nsm_web_acls WHERE region=? AND policies=?", q.region, policies); err != nil {
-			return nil, err
-		}
+		stages[i].key = strings.Join(arns, " ")
+		v.needed[stages[i].key] = true
 	}
 	return stages, nil
 }
@@ -385,100 +443,93 @@ func (q *request) nsmOwned(tx *sql.Tx) (map[string]string, error) {
 	return owned, rows.Err()
 }
 
-// nsmCorrect brings the web ACL of a stage in line with its policies, as far as
-// they allow it, and reads the settings that the stage has afterwards.
-func (q *request) nsmCorrect(tx *sql.Tx, s *nsmStage, owned map[string]string, retrofitted map[string]bool) error {
-	firewalls := q.e.cfg.StageFirewalls
-	made := s.WebACL != "" && slices.Contains(slices.Collect(maps.Values(owned)), s.WebACL)
-	customers := s.WebACL != "" && !made
+// correct gives a stage the web ACL that its policies want, as far as they allow
+// it.
+func (v *nsmEvaluation) correct(s *nsmStage) (err error) {
+	made := "" // the key of the service's web ACL that the stage has
+	for key, acl := range v.owned {
+		if acl == s.WebACL {
+			made = key
+		}
+	}
+	customers := s.WebACL != "" && made == ""
 	lead := slices.IndexFunc(s.covers, func(c nsmCover) bool { return c.remediate })
 	want, acl := nsmMerge(s.covers), s.WebACL
 	switch {
-	case len(s.covers) == 0:
-		if made {
-			acl = "" // the stage has left every scope
+	case lead < 0:
+		// No policy here may correct anything. The service still takes back what it
+		// made for other policies.
+		if made != s.key && !customers {
+			acl = ""
 		}
-	case lead < 0, customers && s.covers[lead].resolution == "NO_REMEDIATION":
+	case customers && s.covers[lead].resolution == "NO_REMEDIATION":
 	case customers && s.covers[lead].resolution == "RETROFIT":
 		// Stages can share a web ACL. The first one decides, so that two
 		// configurations don't replace each other for ever.
-		if !retrofitted[acl] {
-			retrofitted[acl] = true
-			if err := q.nsmApply(tx, acl, want); err != nil {
-				return err
-			}
-		}
+		_, err = v.update(acl, want, false)
 	default:
-		own, issue, err := q.nsmOwnACL(tx, s.covers, want, owned)
-		if err != nil {
-			return err
-		}
-		s.issue = issue
-		if own != "" || made {
-			acl = own
-		}
+		acl, s.issue, err = v.own(s, made, want)
 	}
-	if acl != s.WebACL {
-		if err := firewalls.Associate(q.ctx, tx, q.region, s.ARN, acl); err != nil {
-			return err
-		}
-		s.WebACL = acl
-	}
-	if acl == "" {
-		return nil
-	}
-	var err error
-	s.settings, err = firewalls.Settings(q.ctx, tx, q.region, acl)
-	return err
-}
-
-// nsmApply writes only a real difference, because a write changes the lock
-// token that the owner of the web ACL holds.
-func (q *request) nsmApply(tx *sql.Tx, acl string, want map[string]any) error {
-	have, err := q.e.cfg.StageFirewalls.Settings(q.ctx, tx, q.region, acl)
-	if err != nil || len(nsmDifferences(have, want)) == 0 {
+	if err != nil || acl == s.WebACL {
 		return err
 	}
-	return q.e.cfg.StageFirewalls.Update(q.ctx, tx, q.region, acl, want)
+	s.WebACL = acl
+	return v.firewalls.Associate(v.ctx, v.tx, v.region, s.ARN, acl)
 }
 
-// nsmOwnACL returns the web ACL that the service keeps for a set of policies,
-// up to date, or the issue that prevents one.
-func (q *request) nsmOwnACL(tx *sql.Tx, covers []nsmCover, want map[string]any, owned map[string]string) (string, map[string]any, error) {
-	var arns []string
-	for _, cover := range covers {
-		arns = append(arns, cover.arn)
+// update brings a web ACL up to date once in an evaluation.
+func (v *nsmEvaluation) update(acl string, want map[string]any, whole bool) (exists bool, err error) {
+	if v.corrected[acl] {
+		return true, nil
 	}
-	policies := strings.Join(arns, " ")
-	if acl := owned[policies]; acl != "" {
-		have, err := q.e.cfg.StageFirewalls.Settings(q.ctx, tx, q.region, acl)
-		if err != nil {
-			return "", nil, err
-		}
-		if have != nil {
-			return acl, nil, q.nsmApply(tx, acl, want)
-		}
-		delete(owned, policies) // somebody deleted the web ACL
-	}
+	v.corrected[acl] = true
+	return v.firewalls.Update(v.ctx, v.tx, v.region, acl, want, whole)
+}
+
+// own returns the web ACL that the service keeps for the policies of a stage,
+// with their merged settings and nothing else. When there can't be one, it
+// returns the reason with the web ACL that the stage has then.
+func (v *nsmEvaluation) own(s *nsmStage, made string, want map[string]any) (string, map[string]any, error) {
 	for _, name := range []string{"DefaultAction", "VisibilityConfig"} {
 		if want[name] == nil {
-			return "", map[string]any{"issueType": "INCOMPLETE_CONFIGURATION", "message": "The merged policies set no " + name + ", which a new web ACL needs.",
+			left := s.WebACL
+			if made != "" {
+				left = "" // its settings are not those of the policies
+			}
+			return left, map[string]any{"issueType": "INCOMPLETE_CONFIGURATION", "message": "The merged policies set no " + name + ", which the web ACL of the service needs.",
 				"correctiveAction": "Add a published CONFIGURATION rule with " + name + " to a policy of the deployment."}, nil
 		}
 	}
-	sum := sha256.Sum256([]byte(policies))
-	acl, refused, err := q.e.cfg.StageFirewalls.Create(q.ctx, tx, q.region, "NetworkSecurityManager-"+hex.EncodeToString(sum[:12]), want)
+	if acl := v.owned[s.key]; acl != "" {
+		if exists, err := v.update(acl, want, true); exists || err != nil {
+			return acl, nil, err
+		}
+		delete(v.owned, s.key) // somebody deleted the web ACL
+	}
+	if made != "" && !v.needed[made] {
+		// The web ACL of the former policies becomes that of the new ones, so that
+		// the limit of web ACLs can't leave the stage without one.
+		if _, err := v.tx.Exec("UPDATE OR REPLACE aws_nsm_web_acls SET policies=? WHERE region=? AND policies=?", s.key, v.region, made); err != nil {
+			return "", nil, err
+		}
+		delete(v.owned, made)
+		v.owned[s.key] = s.WebACL
+		_, err := v.update(s.WebACL, want, true)
+		return s.WebACL, nil, err
+	}
+	acl, refused, err := v.firewalls.Create(v.ctx, v.tx, v.region, "NetworkSecurityManager-"+newID("uuid", ""), want)
 	if err != nil {
 		return "", nil, err
 	}
 	if refused != "" {
-		return "", map[string]any{"issueType": "WEB_ACL_REFUSED", "message": "AWS WAF refused the new web ACL: " + refused,
+		// Another web ACL is better than none.
+		return s.WebACL, map[string]any{"issueType": "WEB_ACL_REFUSED", "message": "AWS WAF refused the new web ACL: " + refused,
 			"correctiveAction": "Delete web ACLs that are not needed."}, nil
 	}
-	if _, err := tx.Exec("INSERT OR REPLACE INTO aws_nsm_web_acls VALUES(?,?,?)", q.region, policies, acl); err != nil {
+	if _, err := v.tx.Exec("INSERT OR REPLACE INTO aws_nsm_web_acls VALUES(?,?,?)", v.region, s.key, acl); err != nil {
 		return "", nil, err
 	}
-	owned[policies] = acl
+	v.owned[s.key], v.corrected[acl] = acl, true
 	return acl, nil, nil
 }
 
@@ -649,37 +700,55 @@ func (q *request) nsmDeploymentView(db querier, view map[string]any) error {
 func (e *Engine) RunNetworkSecurityManager(ctx context.Context) {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
+	last := ""
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-			e.EvaluateNetworkSecurityManager(ctx)
+			failure := ""
+			if err := e.EvaluateNetworkSecurityManager(ctx); err != nil && ctx.Err() == nil {
+				failure = err.Error()
+			}
+			if failure != "" && failure != last { // not the same one every second
+				log.Printf("AWS Network Security Manager could not evaluate its deployments: %s", failure)
+			}
+			last = failure
 		}
 	}
 }
 
 // EvaluateNetworkSecurityManager runs one evaluation in every Region that has a
 // deployment or a web ACL of the service. A failed one is due at the next turn.
-func (e *Engine) EvaluateNetworkSecurityManager(ctx context.Context) {
+func (e *Engine) EvaluateNetworkSecurityManager(ctx context.Context) error {
+	regions, err := e.nsmRegions(ctx)
+	failures := []error{err}
+	for _, region := range regions {
+		q := &request{e: e, ctx: ctx, region: region}
+		if err := q.commit(func(tx *sql.Tx) error {
+			_, err := q.nsmEvaluate(tx)
+			return err
+		}); err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", region, err))
+		}
+	}
+	return errors.Join(failures...)
+}
+
+func (e *Engine) nsmRegions(ctx context.Context) ([]string, error) {
 	rows, err := e.store.db.QueryContext(ctx, `SELECT region FROM aws_catalog_resources WHERE service=? AND kind='deployment'
 		UNION SELECT region FROM aws_nsm_web_acls`, nsmModel)
 	if err != nil {
-		return
+		return nil, err
 	}
+	defer rows.Close()
 	var regions []string
 	for rows.Next() {
 		var region string
-		if rows.Scan(&region) == nil {
-			regions = append(regions, region)
+		if err := rows.Scan(&region); err != nil {
+			return nil, err
 		}
+		regions = append(regions, region)
 	}
-	rows.Close()
-	for _, region := range regions {
-		q := &request{e: e, ctx: ctx, region: region}
-		_ = q.commit(func(tx *sql.Tx) error {
-			_, err := q.nsmEvaluate(tx)
-			return err
-		})
-	}
+	return regions, rows.Err()
 }

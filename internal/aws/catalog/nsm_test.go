@@ -62,6 +62,22 @@ func TestNetworkSecurityManagerDraftsVersionsAndReferences(t *testing.T) {
 	call("POST", "/policies", policy("missing", 1, arn+":7"), 400, "ValidationException")
 	pinned := str(call("POST", "/policies", policy("pinned", 1, frozen), 201, "")["policyArn"])
 	call("POST", "/policies", policy("same priority", 1, arn), 409, "ConflictException")
+
+	// A create with tags needs the permission to tag, for a version too.
+	tagged := rule(allow)
+	tagged["tags"] = map[string]string{"team": "a"}
+	h.policy.deny["network-security-manager:TagResource"] = true
+	call("POST", "/rules", tagged, 403, "AccessDeniedException")
+	call("POST", at("rules", arn)+"/snapshots", object{"tags": tagged["tags"]}, 403, "AccessDeniedException")
+	call("POST", at("rules", arn)+"/snapshots", nil, 201, "")
+	delete(h.policy.deny, "network-security-manager:TagResource")
+
+	// The priority of a version stays taken when its policy gets another one.
+	moved := call("POST", "/policies", policy("moved", 3, arn), 201, "")
+	call("POST", at("policies", str(moved["policyArn"]))+"/snapshots", nil, 201, "")
+	call("PATCH", at("policies", str(moved["policyArn"])), object{"updateToken": call("GET", at("policies", str(moved["policyArn"])), nil, 200, "")["updateToken"], "priority": 4, "isPublished": true}, 200, "")
+	call("POST", "/policies", policy("priority of a version", 3, arn), 409, "ConflictException")
+	call("DELETE", at("policies", str(moved["policyArn"])), nil, 204, "")
 	call("DELETE", at("rules", frozen), nil, 409, "ConflictException")
 	call("DELETE", at("rules", arn), nil, 409, "ConflictException")
 
