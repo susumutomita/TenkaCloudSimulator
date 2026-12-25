@@ -185,11 +185,12 @@ func (s *qbS3Source) describes(key string) (string, bool) {
 }
 
 // selects reports whether a sync job reads an object: a document that the
-// prefixes and the size limit let in, or the metadata file of such a key.
+// prefixes and the size limit let in, or the metadata file of such a key. The
+// size limit does not skip a metadata file, which can restrict its document.
 func (s *qbS3Source) selects(key string, size int) bool {
 	begins := func(prefix string) bool { return strings.HasPrefix(key, prefix) }
 	if name, ok := s.describes(key); ok {
-		key = name
+		key, size = name, 0
 	} else if strings.HasSuffix(key, qbMetadata) || s.metadata != "" && begins(s.metadata) {
 		return false
 	}
@@ -461,7 +462,8 @@ func (q *request) qbObjectDocument(settings *qbS3Source, bucket string, object C
 			}
 		}
 		if err != nil || members == nil || decoder.Decode(&file) != nil {
-			return qbDocument{Restricted: bytes.Contains(metadata, []byte("AccessControlList"))}, invalid("%s: the metadata file does not follow the documented structure.", object.Key)
+			// A file that is not valid JSON may hold an access control list.
+			return qbDocument{Restricted: err != nil}, invalid("%s: the metadata file does not follow the documented structure.", object.Key)
 		}
 		for name, value := range members {
 			if value == nil || value == "" || !slices.Contains([]string{"DocumentId", "Title", "ContentType", "Attributes"}, name) {

@@ -82,6 +82,11 @@ func TestQBusinessChatSyncAttributesExactlyWhatTheModelWasGiven(t *testing.T) {
 	if text := qbAround(receipts+answerText+receipts, "締切", 300); len(text) > 300 || !strings.Contains(text, answerText) {
 		t.Fatalf("words in the middle %q", text)
 	}
+	for size := range 60 {
+		if text := qbAround(strings.Repeat("費用は12,000円です。", 30), "費用", 60+size); text == "" || strings.Count(text, "0") != 3*strings.Count(text, "12,000") || strings.Count(text, "1") != strings.Count(text, "12,000") {
+			t.Fatalf("a cut number %q", text)
+		}
+	}
 	got = ask(map[string]any{"userMessage": "submarine"})
 	if got.body["systemMessage"] != "No Answer Found" || len(items(t, got, "sourceAttributions")) != 0 || sent != nil {
 		t.Fatalf("no passage %s", got.raw)

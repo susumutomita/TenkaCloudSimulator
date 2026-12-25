@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/susumutomita/TenkaCloudSimulator/internal/inference"
@@ -212,7 +213,28 @@ func qbAround(text, question string, size int) string {
 			run++
 		}
 	}
-	return qbCut(string(runes[min(first+run/2, last)*step:]), size)
+	start := min(first+run/2, last) * step
+	end := start + utf8.RuneCountInString(qbCut(string(runes[start:]), size))
+	// The rest of a number or a word that a cut goes through would read as another one.
+	split := func(i int) bool {
+		return i > 0 && i < len(runes) && qbSpaced(runes[i-1]) && qbSpaced(runes[i])
+	}
+	from, to := start, end
+	for from < to && split(from) {
+		from++
+	}
+	for to > from && split(to) {
+		to--
+	}
+	if from < to {
+		start, end = from, to
+	}
+	return string(runes[start:end])
+}
+
+// qbSpaced says that r stands within a number or a word that spaces separate.
+func qbSpaced(r rune) bool {
+	return r == '.' || r == ',' || (unicode.IsLetter(r) || unicode.IsDigit(r)) && !qbUnspaced(r)
 }
 
 // qbCut is the start of text that fits in size bytes, without half a character.

@@ -187,7 +187,8 @@ func TestQBusinessS3SourceMakesTheIndexWhatTheBucketHolds(t *testing.T) {
 	// without it goes too, even past the deletion safeguard.
 	s3.objects = map[string]string{"pay.txt": "Payroll.", "pay.txt" + qbMetadata: `{"DocumentId":"pay"}`}
 	sync("SUCCEEDED", "1", "1", "0", "0", "0")
-	for _, list := range []string{`[]`, `[`, `[{"Name":"hr","Type":"GROUP","Access":"ALLOW"}]`} {
+	expect(t, h.qb("PUT", base+"/"+id, map[string]any{"configuration": settings(map[string]any{"enableDeletionProtection": "true", "maxFileSizeInMegaBytes": "1"})}), 200, "")
+	for _, list := range []string{`[]`, `[`, `[{"Name":"hr","Type":"GROUP","Access":"ALLOW"}` + strings.Repeat(" ", 1<<20) + `]`} {
 		s3.objects["pay.txt"+qbMetadata] = `{"DocumentId":"pay","AccessControlList":` + list + `}`
 		sync("INCOMPLETE", "1", "0", "0", "1", "1")
 		if got := listed("?dataSourceIds=" + id); got != "travel" {
