@@ -82,10 +82,11 @@ The caller needs `lambda:InvokeFunction` on the function for `CreateStack` and
   parameters and all resolved values of one stack, also of its native resources
   and outputs, have at most 4 MiB together. Both count the values as JSON, where
   `<`, `>` and `&` take six bytes, and also what a function such as `Fn::Select`
-  reads. A value that a custom resource or an output with its answer uses counts
-  once more, because the stack saves it until then. The simulator counts while it resolves, so a short template that repeats
-  a long value is refused before the value exists: `CreateStack` answers
-  `ValidationError`, or the stack rolls back if its functions already ran.
+  reads. A value that a custom resource, or an output with its answer, refers to
+  counts once more, because the stack saves it until then. The simulator counts
+  while it resolves, so a short template that repeats a long value is refused
+  before the value exists: `CreateStack` answers `ValidationError`, or the stack
+  rolls back if its functions already ran.
 - The saved state of a stack has at most 8 MiB when it is accepted and 16 MiB
   later. A stack that would outgrow this rolls back.
 - [Quotas of AWS](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cloudformation-limits.html)

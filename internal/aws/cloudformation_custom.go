@@ -224,12 +224,16 @@ func stackCustomScalars(value any) (any, error) {
 	return value, nil
 }
 
-// finishOutputs resolves the outputs that waited for a custom resource.
+// finishOutputs resolves the outputs that waited for a custom resource. Text was
+// resolved, and counted, when the stack was accepted.
 func (record *StackRecord) finishOutputs() error {
 	for _, key := range slices.Sorted(maps.Keys(record.Deferred.Outputs)) {
-		value, err := record.resolveDeferred(record.Deferred.Outputs[key], true, stackValuesBytes)
-		if err != nil {
-			return fmt.Errorf("Output %s: %w", key, err)
+		value := record.Deferred.Outputs[key]
+		if _, known := value.(string); !known {
+			var err error
+			if value, err = record.resolveDeferred(value, true, stackValuesBytes); err != nil {
+				return fmt.Errorf("Output %s: %w", key, err)
+			}
 		}
 		text, ok := value.(string)
 		if !ok {

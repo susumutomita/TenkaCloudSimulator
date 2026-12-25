@@ -289,7 +289,7 @@ func TestStackValuesCountTheirJSON(t *testing.T) {
 	}
 	refs := map[string]string{"AWS::Region": "us-east-1", "Text": "<&>", "Index": "1"}
 	for _, source := range []string{
-		`[]`, `{}`, `[true, false, null, "<", [], {"<": {"&": []}}]`, `!GetAZs ""`, `!Ref Text`, `{A: !Sub "${Text}${Text}", B: !Base64 {Ref: Text}}`,
+		`[]`, `{}`, `{"<&><&><&>": a}`, `[true, false, null, "<", [], {"<": {"&": []}}]`, `!GetAZs ""`, `!Ref Text`, `{A: !Sub "${Text}${Text}", B: !Base64 {Ref: Text}}`,
 		`!Select [!Ref Index, [a, {"<<<<": [!Ref Text, !Ref Text]}]]`,
 	} {
 		values := newStackValues(refs, nil)
