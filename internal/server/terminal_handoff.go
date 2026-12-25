@@ -64,10 +64,7 @@ func (a *Access) issueTerminalHandoff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	bytes := make([]byte, 32)
-	if _, err = rand.Read(bytes); err != nil {
-		http.Error(w, "Terminal handoff unavailable", 500)
-		return
-	}
+	_, _ = rand.Read(bytes)
 	code := hex.EncodeToString(bytes)
 	expires := a.now().Add(time.Minute)
 	if identity.Expires.Before(expires) {
@@ -132,10 +129,7 @@ func (a *Access) redeemTerminalHandoff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	bytes := make([]byte, 32)
-	if _, err = rand.Read(bytes); err != nil {
-		http.Error(w, "Terminal unavailable", 500)
-		return
-	}
+	_, _ = rand.Read(bytes)
 	token := hex.EncodeToString(bytes)
 	handoff.expires = identity.Expires
 	a.mu.Lock()

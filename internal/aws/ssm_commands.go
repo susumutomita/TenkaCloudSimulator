@@ -76,20 +76,18 @@ func NewSSMCommandStore(db *sql.DB, backend guestcommand.DurableBackend) (*SSMCo
 	}
 	return &SSMCommandStore{db, backend}, nil
 }
-func ssmRandom() (string, error) {
+func ssmRandom() string {
 	var b [32]byte
-	_, err := rand.Read(b[:])
-	return hex.EncodeToString(b[:]), err
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
 }
-func ssmNewCommandID() (string, error) {
+func ssmNewCommandID() string {
 	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
+	_, _ = rand.Read(b[:])
 	b[6] = (b[6] & 15) | 64
 	b[8] = (b[8] & 63) | 128
 	h := hex.EncodeToString(b[:])
-	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:], nil
+	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
 }
 func ssmAuthorityValid(a SSMCommandAuthority) bool {
 	return a.Account == "000000000000" && guestLeaseName.MatchString(a.Region) && guestLeaseName.MatchString(a.Principal) && guestLeaseName.MatchString(a.Deployment)
@@ -246,10 +244,7 @@ func (s *SSMCommandStore) Send(ctx context.Context, a SSMCommandAuthority, reque
 	if !ssmAuthorityValid(a) || !ssmRequestValid(req) || len(leases) != len(req.InstanceIds) {
 		return SSMCommand{}, ErrSSMCommandInvalid
 	}
-	id, err := ssmNewCommandID()
-	if err != nil {
-		return SSMCommand{}, err
-	}
+	id := ssmNewCommandID()
 	r := SSMCommand{CommandId: id, Authority: a, Request: req, RequestedAt: time.Now().UTC().UnixMilli()}
 	byID := map[string]EC2GuestLease{}
 	for _, l := range leases {
@@ -263,10 +258,7 @@ func (s *SSMCommandStore) Send(ctx context.Context, a SSMCommandAuthority, reque
 		if !ok {
 			return SSMCommand{}, ErrSSMCommandInvalid
 		}
-		token, e := ssmRandom()
-		if e != nil {
-			return SSMCommand{}, e
-		}
+		token := ssmRandom()
 		r.Targets = append(r.Targets, SSMCommandTarget{Lease: l, Intent: guestcommand.DurableIntent{Token: token, Command: id, Lease: l.Intent.Lease, LeaseFence: l.Intent.Fence, ScriptJSON: ssmEncode(req.Parameters["commands"]), TimeoutSeconds: req.TimeoutSeconds, RequestedAt: r.RequestedAt}})
 	}
 	digest := ssmDigest(r)

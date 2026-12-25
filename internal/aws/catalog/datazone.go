@@ -259,7 +259,7 @@ func (q *request) dzMember(db querier, domain row) error {
 	return dzDenied("The caller is not a member of any project of domain %s.", domain.ID)
 }
 
-func dzNewID() (string, error) { return newID("alnum:14", "") }
+func dzNewID() string { return newID("alnum:14", "") }
 
 // dzToken looks up an idempotency record of this caller. A replay with the
 // same input returns the recorded result; different input is a conflict.

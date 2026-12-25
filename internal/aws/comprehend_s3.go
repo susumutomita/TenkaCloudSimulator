@@ -96,7 +96,9 @@ func roleObjects(ctx context.Context, tx *sql.Tx, service, noun string, req cata
 		if req.ContentType != "" {
 			contentType = req.ContentType
 		}
-		if _, err := s3PutTx(&s3RequestTx{Tx: tx, context: ctx}, req.Bucket, req.Key, contentType, req.Data, "", "", `"`+hex.EncodeToString(sum[:])+`"`); err != nil {
+		if _, err := s3PutTx(&s3RequestTx{Tx: tx, context: ctx}, req.Bucket, req.Key, contentType, req.Data, "", "", `"`+hex.EncodeToString(sum[:])+`"`); readFailed(err) {
+			return nil, err
+		} else if err != nil {
 			return deny("Writing %s failed: the object cannot be stored.", resource)
 		}
 		return nil, nil
@@ -127,7 +129,7 @@ func roleObjects(ctx context.Context, tx *sql.Tx, service, noun string, req cata
 		}
 		keys = append(keys, e)
 	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, err
 	}
 	if len(keys) == 0 && req.Select == nil {

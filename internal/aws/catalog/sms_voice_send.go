@@ -159,10 +159,7 @@ func smsSendTextMessage(q *request) (map[string]any, error) {
 	if kind == "" {
 		return nil, smsNotFound("phone-number", originID)
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	outcome := "FAILURE"
 	if target.success {
 		outcome = "SUCCESS"

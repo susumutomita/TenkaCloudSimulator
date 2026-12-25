@@ -215,12 +215,10 @@ func erStoreGroups(ctx context.Context, tx *sql.Tx, workflow string, before, aft
 	return moved, nil
 }
 
-func erNewJobID() (string, error) {
+func erNewJobID() string {
 	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(b), nil
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }
 
 // erS3Path splits an s3://bucket/prefix path.
@@ -540,10 +538,7 @@ func erStartMatchingJob(q *request) (map[string]any, error) {
 	if err := q.authorizeAction("iam:PassRole", role); err != nil {
 		return nil, err
 	}
-	jobID, err := erNewJobID()
-	if err != nil {
-		return nil, err
-	}
+	jobID := erNewJobID()
 	err = q.commit(func(tx *sql.Tx) error {
 		workflow, err := q.erWorkflow(tx, arn, name)
 		if err != nil {

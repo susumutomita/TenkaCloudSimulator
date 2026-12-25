@@ -105,15 +105,13 @@ func (e *Engine) RunDiscoveryCollector(ctx context.Context) {
 // data is collected.
 func (e *Engine) contactDiscovery(ctx context.Context) error {
 	service, now := e.cfg.DiscoveryCloudMapService, e.cfg.Now().UTC()
-	id, err := newID(discoveryAgentID, "")
-	if err != nil {
-		return err
-	}
+	id := newID(discoveryAgentID, "")
 	if _, err := e.store.db.ExecContext(ctx, `INSERT INTO aws_ads_collectors(service,id,registered,pinged,health)
 	VALUES(?1,?2,?3,?3,'HEALTHY') ON CONFLICT(service) DO NOTHING`, service, id, now.Format(discoveryTime)); err != nil {
 		return err
 	}
-	if err = e.collectDiscovery(ctx, service, now); err == nil || ctx.Err() != nil {
+	err := e.collectDiscovery(ctx, service, now)
+	if err == nil || ctx.Err() != nil {
 		return err
 	}
 	return errors.Join(err, reportCollector(ctx, e.store.db, service, now, "UNHEALTHY", false, !errors.Is(err, errDiscoverySourceDeleted)))
@@ -205,10 +203,7 @@ func storeCollected(ctx context.Context, tx *sql.Tx, agent string, now time.Time
 		if err != nil {
 			return err
 		}
-		id, err := migrationID("d-server-", 8)
-		if err != nil {
-			return err
-		}
+		id := migrationID("d-server-", 8)
 		if _, err := tx.ExecContext(ctx, `INSERT INTO aws_ads_configurations(id,region,kind,name,import_id) VALUES(?,?,'SERVER',?,?)
 		ON CONFLICT(region,kind,name) DO NOTHING`, id, migrationHomeRegion, host, discoveryCollected); err != nil {
 			return err

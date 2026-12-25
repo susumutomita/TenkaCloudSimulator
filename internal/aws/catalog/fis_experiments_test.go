@@ -1058,6 +1058,7 @@ func TestFISDependentActionsOfTheServiceAuthorizationReference(t *testing.T) {
 // page does not fail it, and the index row follows the experiment's end time.
 func TestFISListExperimentsDecodesOnlyThePageAndTheIndexFollowsTheExperiment(t *testing.T) {
 	l := newFISLab(t)
+	l.harness.faults = nil // The test damages the stored state.
 	template := l.template(nil, map[string]any{"wait": fisWaitAction("PT1M")})
 	ids := []string{}
 	for range 4 {

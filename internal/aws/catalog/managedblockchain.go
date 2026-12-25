@@ -65,15 +65,13 @@ func mbFault(kind, code, format string, args ...any) error {
 	return &fault{kind: kind, code: code, message: fmt.Sprintf(format, args...)}
 }
 
-func mbNewID(prefix string) (string, error) {
+func mbNewID(prefix string) string {
 	b := make([]byte, 26)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
+	_, _ = rand.Read(b)
 	for i := range b {
 		b[i] = mbIDAlphabet[int(b[i])%len(mbIDAlphabet)]
 	}
-	return prefix + string(b), nil
+	return prefix + string(b)
 }
 
 func (q *request) mbNetworkARN(id string) string {
@@ -299,14 +297,8 @@ func (q *request) mbCreateNetwork() (map[string]any, error) {
 	if err := q.authorize("*"); err != nil {
 		return nil, err
 	}
-	networkID, err := mbNewID("n-")
-	if err != nil {
-		return nil, err
-	}
-	memberID, err := mbNewID("m-")
-	if err != nil {
-		return nil, err
-	}
+	networkID := mbNewID("n-")
+	memberID := mbNewID("m-")
 	// A create request that carries tags must also be allowed to tag the new resource.
 	if len(networkTags) > 0 {
 		if err := q.authorizeAction(mbService+":TagResource", q.mbNetworkARN(networkID)); err != nil {

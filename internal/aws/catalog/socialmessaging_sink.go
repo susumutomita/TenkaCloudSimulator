@@ -106,10 +106,7 @@ func (q *request) smSend() (map[string]any, error) {
 	if err := q.authorize(arn); err != nil {
 		return nil, err
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	return map[string]any{"messageId": id}, q.commit(func(tx *sql.Tx) error {
 		if _, err := q.smLoadPhone(tx, phone); err != nil {
 			return err
@@ -209,11 +206,8 @@ func (e *Engine) SocialReceive(ctx context.Context, in SocialInbound) (SocialRec
 	if !smCustomer.MatchString(in.From) || !smTextBody(in.Text) {
 		return done, controlRefusal(http.StatusBadRequest, "from must be a phone number of 7 to 15 digits and text must have 1 to 4096 characters.")
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return done, err
-	}
-	err = e.smSink(ctx, in.Region, in.PhoneNumberID, func(q *request, tx *sql.Tx, p smPhone) error {
+	id := newID("uuid", "")
+	err := e.smSink(ctx, in.Region, in.PhoneNumberID, func(q *request, tx *sql.Tx, p smPhone) error {
 		w, err := q.smLoadWABA(tx, p.WABA)
 		if err != nil {
 			return err

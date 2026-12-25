@@ -293,10 +293,9 @@ func (q *request) ctInherit(tx *sql.Tx, parent *row) error {
 		known := err == nil
 		if errors.Is(err, sql.ErrNoRows) {
 			child = row{Service: parent.Service, Region: parent.Region, Kind: parent.Kind, Name: account, Tags: map[string]string{}}
-			child.ID, err = newID(ctEnabledBaseline.ID, "")
+			child.ID = newID(ctEnabledBaseline.ID, "")
 			child.ARN = q.formatARN(ctEnabledBaseline, child.ID, account, nil)
-		}
-		if err != nil {
+		} else if err != nil {
 			return err
 		}
 		child.Document = maps.Clone(parent.Document)

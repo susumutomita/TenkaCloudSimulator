@@ -30,14 +30,12 @@ func NewWAFStore(db *sql.DB) (*WAFStore, error) {
 	}
 	return &WAFStore{db}, nil
 }
-func wafNewID() (string, error) {
+func wafNewID() string {
 	var b [16]byte
-	if _, e := rand.Read(b[:]); e != nil {
-		return "", e
-	}
+	_, _ = rand.Read(b[:])
 	b[6] = (b[6] & 15) | 64
 	b[8] = (b[8] & 63) | 128
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
 type wafQuery interface {
@@ -74,10 +72,7 @@ func wafSummary(a WAFWebACL, token string) WAFSummary {
 
 // CreateWebACLTx is transaction-aware so CloudFormation shares the same state/validation.
 func CreateWebACLTx(ctx context.Context, tx *sql.Tx, region string, acl WAFWebACL) (WAFSummary, error) {
-	id, e := wafNewID()
-	if e != nil {
-		return WAFSummary{}, e
-	}
+	id := wafNewID()
 	return CreateWebACLWithIDTx(ctx, tx, region, acl, id)
 }
 
@@ -104,10 +99,7 @@ func CreateWebACLWithIDTx(ctx context.Context, tx *sql.Tx, region string, acl WA
 	if n >= 100 {
 		return WAFSummary{}, ssmFailure{"WAFLimitsExceededException", "At most 100 Web ACLs are supported per process."}
 	}
-	token, e := wafNewID()
-	if e != nil {
-		return WAFSummary{}, e
-	}
+	token := wafNewID()
 	acl.ID = id
 	acl.ARN = wafARN(region, acl.Name, id)
 	if acl.Rules == nil {
@@ -167,10 +159,7 @@ func (s *WAFStore) Update(ctx context.Context, region string, acl WAFWebACL, tok
 	if e != nil {
 		return "", e
 	}
-	next, e := wafNewID()
-	if e != nil {
-		return "", e
-	}
+	next := wafNewID()
 	result, e := tx.ExecContext(ctx, "UPDATE aws_wafv2_acls SET document=?,lock_token=? WHERE region=? AND id=? AND lock_token=?", string(data), next, region, acl.ID, token)
 	if e != nil {
 		return "", e

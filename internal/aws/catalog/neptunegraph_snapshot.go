@@ -61,10 +61,7 @@ func (q *request) ngCreateSnapshot() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	suffix, err := newID("alnum:10", "")
-	if err != nil {
-		return nil, err
-	}
+	suffix := newID("alnum:10", "")
 	n := ngSnapshot{ID: "gs-" + suffix, Name: name, Source: graphID, Status: "CREATING", Tags: ngEncodeTags(tags)}
 	arn := q.ngARN("graph-snapshot", n.ID)
 	if err := q.ngAuthorizeAll("CreateGraphSnapshot", q.ngARN("graph", graphID), arn); err != nil {
@@ -188,10 +185,7 @@ func (q *request) ngRestore() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	suffix, err := newID("alnum:10", "")
-	if err != nil {
-		return nil, err
-	}
+	suffix := newID("alnum:10", "")
 	g := ngGraph{ID: "g-" + suffix, Name: name, Status: "CREATING", Public: public, Replicas: replicas, Protection: protection,
 		Tags: ngEncodeTags(tags), Source: sql.NullString{String: snapshotID, Valid: true}}
 	arn := q.ngARN("graph", g.ID)

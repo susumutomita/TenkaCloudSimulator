@@ -160,10 +160,7 @@ func schedulerPlan(q *request, tx *sql.Tx, r *row) error {
 // schedulerInsert plans one invocation, at a random moment of the flexible
 // time window. The mark of an invoked one-time schedule stays as it is.
 func schedulerInsert(tx *sql.Tx, schedule row, at, now time.Time) error {
-	execution, err := newID("alnum:16", "")
-	if err != nil {
-		return err
-	}
+	execution := newID("alnum:16", "")
 	due := at
 	if window := schedulerWindow(schedule); window > 0 {
 		due = at.Add(rand.N(window))
@@ -171,7 +168,7 @@ func schedulerInsert(tx *sql.Tx, schedule row, at, now time.Time) error {
 	if due.Before(now) {
 		due = now
 	}
-	_, err = tx.Exec("INSERT INTO aws_scheduler_invocations(schedule, scheduled, due, execution) VALUES(?,?,?,?) ON CONFLICT DO NOTHING",
+	_, err := tx.Exec("INSERT INTO aws_scheduler_invocations(schedule, scheduled, due, execution) VALUES(?,?,?,?) ON CONFLICT DO NOTHING",
 		schedule.ARN, at.Unix(), due.UnixMilli(), execution)
 	return err
 }

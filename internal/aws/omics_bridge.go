@@ -66,7 +66,7 @@ func omicsRoleAllows(ctx context.Context, tx *sql.Tx, req catalog.OmicsObjectReq
 		}
 		documents = append(documents, document)
 	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
 	}
 	object := "arn:aws:s3:::" + req.Bucket + "/" + req.Key

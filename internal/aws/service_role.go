@@ -11,6 +11,17 @@ import (
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 )
 
+// readFailed reports that err is a failure of the storage rather than an answer
+// about the resource, so that nothing is called missing when it wasn't read.
+func readFailed(err error) bool {
+	var refused ssmFailure
+	var coded *core.Error
+	if errors.As(err, &coded) {
+		return coded.Code == "InternalError"
+	}
+	return err != nil && !errors.Is(err, sql.ErrNoRows) && !errors.As(err, &refused)
+}
+
 // serviceRoleDecision returns what a local IAM role allows once an AWS service
 // assumed it: the role must exist in this account and trust the service, else
 // the error is unusable, and its identity policy decides every action.

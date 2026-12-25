@@ -387,10 +387,7 @@ func chimeMessaging(q *request) (map[string]any, error) {
 	if q.op.Name == "CreateChannel" {
 		id, ok := q.input["ChannelId"].(string)
 		if !ok {
-			var err error
-			if id, err = newID("uuid", ""); err != nil {
-				return nil, err
-			}
+			id = newID("uuid", "")
 		}
 		newChannel = instance + "/channel/" + id
 		if members, _ := q.input["MemberArns"].([]any); len(members) > 0 {

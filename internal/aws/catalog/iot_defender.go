@@ -472,12 +472,9 @@ func iotStartAudit(q *request) (map[string]any, error) {
 	if len(names) == 0 {
 		return nil, iotRequest("targetCheckNames must name at least one audit check.")
 	}
-	id, err := iotGeneration()
-	if err != nil {
-		return nil, err
-	}
+	id := iotGeneration()
 	now := q.now()
-	err = q.commit(func(tx *sql.Tx) error {
+	err := q.commit(func(tx *sql.Tx) error {
 		settings, err := find(tx, "iot", q.region, "auditConfiguration", "", "default")
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err

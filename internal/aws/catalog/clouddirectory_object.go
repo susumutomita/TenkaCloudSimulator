@@ -292,10 +292,7 @@ func (q *request) cdCreateObject() (map[string]any, error) {
 	if len(schemaFacets) > cdFacetsPerObject {
 		return nil, cdFault("limit", "LimitExceededException", "An object can have at most %d facets.", cdFacetsPerObject)
 	}
-	id, err := cdNewObjectID()
-	if err != nil {
-		return nil, err
-	}
+	id := cdNewObjectID()
 	err = q.commit(func(tx *sql.Tx) error {
 		d, err := q.cdLiveDirectory(tx, arn)
 		if err != nil {

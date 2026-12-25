@@ -351,10 +351,7 @@ func dsCreateLocation(q *request) (map[string]any, error) {
 	if err := dsDuplicateKeys(tags); err != nil {
 		return nil, err
 	}
-	id, err := newID("alnum:17:loc-", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("alnum:17:loc-", "")
 	arn := q.dsARN("location/" + id)
 	role := dsRole(q.input)
 	dependent := [][2]string{{"iam:PassRole", role}}

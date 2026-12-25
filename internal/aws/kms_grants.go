@@ -156,10 +156,7 @@ func kmsCreateGrant(ctx context.Context, tx *sql.Tx, region, id string, request 
 		if count >= 50000 {
 			return nil, kmsFailure("LimitExceededException", "The KMS grants-per-key limit was reached.")
 		}
-		grantID, err = randomCredential(32)
-		if err != nil {
-			return nil, err
-		}
+		grantID = randomCredential(32)
 		created = float64(time.Now().UnixMilli()) / 1000
 		err = kmsGrantWrite(ctx, tx, `INSERT INTO aws_kms_grants(region,key_id,grant_id,role_arn,role_id,name,created) VALUES(?,?,?,?,?,?,?)`, region, id, grantID, role.Arn, role.RoleID, request.Name, created)
 		if err != nil {

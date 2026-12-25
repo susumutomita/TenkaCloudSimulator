@@ -378,10 +378,7 @@ func crCreateCollaboration(q *request) (map[string]any, error) {
 			members[i].Payment = map[string]any{"queryCompute": map[string]any{"isResponsible": payers == 0 && slices.Contains(members[i].Abilities, "CAN_QUERY")}}
 		}
 	}
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	arn := q.crARN("collaboration", id)
 	if err := q.authorize(arn); err != nil {
 		return nil, err
@@ -575,10 +572,7 @@ func crCreateMembership(q *request) (map[string]any, error) {
 		return nil, err
 	}
 	collaborationID, _ := q.input["collaborationIdentifier"].(string)
-	id, err := newID("uuid", "")
-	if err != nil {
-		return nil, err
-	}
+	id := newID("uuid", "")
 	arn := q.crARN("membership", id)
 	if err := q.crAuthorizeAll(q.crARN("collaboration", collaborationID), arn); err != nil {
 		return nil, err
