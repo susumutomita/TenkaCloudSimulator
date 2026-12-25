@@ -6835,7 +6835,20 @@
         "internal/workload/python/server.go",
         "internal/aws/container_logs.go",
         "internal/aws/container_logs_test.go",
-        "internal/aws/catalog/container_programs.go"
+        "internal/aws/catalog/container_programs.go",
+        "internal/aws/catalog/elemental_inference.go",
+        "internal/aws/catalog/elemental_inference_questions.go",
+        "internal/aws/catalog/elemental_inference_functions.go",
+        "internal/aws/catalog/elemental_inference_feeds.go",
+        "internal/aws/catalog/elemental_inference_schedule.go",
+        "internal/aws/catalog/elemental_inference_test.go",
+        "internal/aws/catalog/models/elementalinference.json",
+        "test/e2e/catalog_fixtures/elementalinference.json",
+        "internal/aws/catalog/connect_health.go",
+        "internal/aws/catalog/connect_health_test.go",
+        "internal/aws/catalog/models/connecthealth.json",
+        "test/e2e/catalog_fixtures/connecthealth.json",
+        "test/e2e/connect_health_text.py"
       ],
       "mutants": [
         {
