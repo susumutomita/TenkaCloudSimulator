@@ -14,7 +14,7 @@ var bastionTiers = []string{"Developer", "Basic", "Standard", "Premium"}
 
 var bastionTypes = []*ResourceType{
 	{Name: "bastionHosts", Title: "Bastion hosts", Limit: 50, NamePattern: networkName,
-		Generate: map[string]any{"sku.name": "Standard"},
+		Generate: map[string]any{"sku.name": initially{"Standard"}},
 		Unsupported: map[string]string{
 			"properties.dnsName":                       "no host answers at a name.",
 			"properties.sessionRecordingConfiguration": "sessions are not simulated.",

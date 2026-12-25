@@ -23,7 +23,7 @@ const (
 
 var firewallTypes = []*ResourceType{
 	{Name: "azureFirewalls", Title: "Firewalls", Limit: 50, NamePattern: networkName,
-		Generate: map[string]any{"properties.sku.name": "AZFW_VNet", "properties.sku.tier": "Standard"},
+		Generate: map[string]any{"properties.sku.name": "AZFW_VNet", "properties.sku.tier": initially{"Standard"}},
 		Unsupported: map[string]string{
 			"extendedLocation":                      "edge zones are not simulated.",
 			"properties.applicationRuleCollections": "write the rules in a firewall policy.",
@@ -44,7 +44,7 @@ var firewallTypes = []*ResourceType{
 		},
 		Check: firewallCheck, Form: []string{}},
 	{Name: "firewallPolicies", Title: "Firewall policies", Limit: 50, NamePattern: networkName,
-		Generate: map[string]any{"properties.sku.tier": "Standard", "properties.threatIntelMode": "Alert"},
+		Generate: map[string]any{"properties.sku.tier": initially{"Standard"}, "properties.threatIntelMode": "Alert"},
 		Unsupported: map[string]string{
 			"properties.insights":           "Log Analytics does not receive data in the simulator.",
 			"properties.transportSecurity":  "TLS inspection needs a certificate, which is not stored.",

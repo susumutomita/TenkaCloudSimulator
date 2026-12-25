@@ -560,6 +560,11 @@ func (q *request) build(content, previous, parent map[string]any) (map[string]an
 				current = prior
 			}
 		default:
+			if initial, ok := value.(initially); ok {
+				if value = initial.value; hadPrior {
+					value = prior
+				}
+			}
 			if !supplied {
 				current = value
 			}

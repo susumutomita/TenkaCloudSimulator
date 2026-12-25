@@ -32,6 +32,10 @@ type Binding struct {
 	Through string
 }
 
+// initially is a value of Generate for a new resource. An update without the
+// member keeps the stored value, such as a SKU that cannot be taken back.
+type initially struct{ value any }
+
 // Ref declares that a request field names another catalog resource by ARM ID.
 // Paths use dots; "[]" crosses arrays and "{}" selects map keys, for example
 // "properties.networkSecurityGroup.id" or "identity.userAssignedIdentities.{}".
@@ -94,7 +98,8 @@ type ResourceType struct {
 	Limit int
 	// Generate assigns server fields at dotted paths: "$uuid" (kept across
 	// updates), "$tenant", "$now" (each write), "$created" (kept), "$kept"
-	// (the value from the creation, absent without one) or literals.
+	// (the value from the creation, absent without one), initially values or
+	// literals.
 	Generate map[string]any
 	// Unsupported lists request fields the simulator refuses because they
 	// need behaviour, data planes or resources it does not provide.

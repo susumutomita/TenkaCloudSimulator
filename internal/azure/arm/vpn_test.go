@@ -70,6 +70,10 @@ func TestBastionHosts(t *testing.T) {
 	}
 	expect(t, h.do("DELETE", at, nil), 200, "")
 	expect(t, h.do("PUT", at, object(private)), 201, "")
+	// An update without the SKU keeps it.
+	if kept := expect(t, h.do("PUT", at, edited(t, private, `"sku":{"name":"Premium"},`, ``)), 200, "").body; get(kept, "sku.name") != "Premium" {
+		t.Fatalf("the SKU became %v", get(kept, "sku.name"))
+	}
 }
 
 func TestVPNGateways(t *testing.T) {

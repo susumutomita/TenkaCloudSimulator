@@ -33,8 +33,8 @@ var vpnGenerations = map[string][]string{
 
 var vpnTypes = []*ResourceType{
 	{Name: "virtualNetworkGateways", Title: "VPN gateways", Limit: 50, NamePattern: networkName,
-		Generate: map[string]any{"properties.resourceGuid": "$uuid", "properties.vpnType": "RouteBased", "properties.enableBgp": false, "properties.activeActive": false,
-			"properties.bgpSettings.asn": int64(defaultASN)},
+		Generate: map[string]any{"properties.resourceGuid": "$uuid", "properties.vpnType": initially{"RouteBased"}, "properties.enableBgp": false, "properties.activeActive": false,
+			"properties.bgpSettings.asn": initially{int64(defaultASN)}},
 		Unsupported: map[string]string{
 			"extendedLocation":                                "edge zones are not simulated.",
 			"properties.vNetExtendedLocationResourceId":       "edge zones are not simulated.",
