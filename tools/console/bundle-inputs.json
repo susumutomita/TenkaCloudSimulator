@@ -49519,7 +49519,7 @@
       "format": "esm"
     },
     "src/evs-environments.jsx": {
-      "bytes": 8627,
+      "bytes": 8637,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -50062,7 +50062,7 @@
       "format": "esm"
     },
     "src/network-security-manager.jsx": {
-      "bytes": 5793,
+      "bytes": 5813,
       "imports": [
         {
           "path": "node_modules/react/index.js",
@@ -63983,7 +63983,7 @@
           "bytesInOutput": 7531
         },
         "src/evs-environments.jsx": {
-          "bytesInOutput": 6242
+          "bytesInOutput": 6255
         },
         "src/evs-environments.mjs": {
           "bytesInOutput": 2848
@@ -64031,7 +64031,7 @@
           "bytesInOutput": 2946
         },
         "src/network-security-manager.jsx": {
-          "bytesInOutput": 4382
+          "bytesInOutput": 4408
         },
         "src/network-security-manager.mjs": {
           "bytesInOutput": 1734
@@ -64637,7 +64637,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5442671
+      "bytes": 5442710
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

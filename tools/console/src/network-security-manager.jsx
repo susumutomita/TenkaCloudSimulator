@@ -42,7 +42,7 @@ export default function NetworkSecurityManager({region, request, t}) {
       {t('Synchronization status', '同期の状態')}</Header>}>
       <SpaceBetween size="m">
         {statuses.error && <Alert type="error">{statuses.error}</Alert>}
-        <Table variant="embedded" items={statuses.rows} trackBy="resource" loading={statuses.loading} loadingText={t('Loading', '読み込み中')}
+        <Table variant="embedded" items={statuses.rows} trackBy="resource" wrapLines loading={statuses.loading} loadingText={t('Loading', '読み込み中')}
           empty={t('No stage is in a published deployment.', '公開したデプロイの対象にステージはありません。')}
           columnDefinitions={[{id: 'resource', header: t('Resource', 'リソース'), minWidth: 260, cell: row => lines([row.resource]), isRowHeader: true},
             {id: 'status', header: t('Status', 'ステータス'), minWidth: 130, cell: row => row.status},
@@ -60,7 +60,7 @@ export default function NetworkSecurityManager({region, request, t}) {
             onChange={e => setArn(e.detail.selectedOption.value)}/></FormField>
         </ColumnLayout>
         {(resources.error || versions.error) && <Alert type="error">{resources.error || versions.error}</Alert>}
-        <Table variant="embedded" items={versions.rows} trackBy="arn" loading={versions.loading} loadingText={t('Loading', '読み込み中')} empty={t('No versions', 'バージョンはありません')}
+        <Table variant="embedded" items={versions.rows} trackBy="arn" wrapLines loading={versions.loading} loadingText={t('Loading', '読み込み中')} empty={t('No versions', 'バージョンはありません')}
           columnDefinitions={[{id: 'version', header: t('Version', 'バージョン'), minWidth: 110, cell: row => row.version, isRowHeader: true},
             {id: 'created', header: t('Created', '作成日時'), minWidth: 200, cell: row => row.created},
             {id: 'arn', header: 'ARN', minWidth: 320, cell: row => lines([row.arn])}]}/>

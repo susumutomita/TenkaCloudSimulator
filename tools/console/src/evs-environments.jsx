@@ -95,7 +95,7 @@ export default function EVSEnvironments({region, request, t}) {
         {detail && <ColumnLayout columns={2} variant="text-grid">{detailRows(detail).map(row =>
           <div key={row.label}><Box variant="awsui-key-label">{row.label}</Box><div style={{overflowWrap: 'anywhere'}}>{row.value}</div></div>)}</ColumnLayout>}
         {hosts?.refused && <Alert type="info" header={t('Hosts and VLANs', 'ホストと VLAN')}>{hosts.refused}</Alert>}
-        {hosts?.hosts && <SelectableTable label={t('Hosts', 'ホスト')} rowName={item => item.hostName} items={hosts.hosts} trackBy="hostName" variant="embedded"
+        {hosts?.hosts && <SelectableTable label={t('Hosts', 'ホスト')} rowName={item => item.hostName} items={hosts.hosts} trackBy="hostName" variant="embedded" wrapLines
           header={<Header variant="h3" actions={<Button disabled={busy || !host} onClick={() => remove(host)}>{t('Delete host', 'ホストを削除')}</Button>}>{t('Hosts', 'ホスト')}</Header>}
           selectedItems={hosts.hosts.filter(item => item.hostName === host)} onSelectionChange={e => setHost(e.detail.selectedItems[0]?.hostName || '')}
           empty={t('No hosts', 'ホストはありません')}
