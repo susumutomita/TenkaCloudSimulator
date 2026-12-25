@@ -91,7 +91,7 @@ function ResourceForm({kit, title, fields, submit, create}) {
 
 function Resources({title, items, columns, actions, empty, loading}) {
   return <Table items={items ?? []} trackBy={item => item.name ?? item.ackId} loading={loading && !items} wrapLines columnDefinitions={columns.map(([id, header, cell]) => ({id, header, cell, minWidth: 140}))}
-    header={<Header variant="h2" counter={items && '(' + items.length + ')'} actions={actions && <SpaceBetween direction="horizontal" size="s">{actions}</SpaceBetween>}>{title}</Header>}
+    header={<Header variant="h2" counter={items && '(' + items.length + ')'} actions={actions}>{title}</Header>}
     empty={<Box textAlign="center">{empty}</Box>}/>;
 }
 
@@ -140,7 +140,7 @@ function PubSub({kit}) {
   }
   return <SpaceBetween size="l">
     <Resources title={t('Topics', 'トピック')} items={data?.topics} loading={loading} empty={t('No topics.', 'トピックはありません。')}
-      actions={<>{refresh('list')}<Button variant="primary" disabled={loading || !data} onClick={() => show('createTopic')}>{t('Create topic', 'トピックを作成')}</Button></>} columns={[
+      actions={<SpaceBetween direction="horizontal" size="xs">{refresh('list')}<Button variant="primary" disabled={loading || !data} onClick={() => show('createTopic')}>{t('Create topic', 'トピックを作成')}</Button></SpaceBetween>} columns={[
         ['id', t('Topic ID', 'トピック ID'), item => <Button variant="inline-link" onClick={() => open('topic', item.name)}>{idOf(item.name)}</Button>],
         ['retention', t('Retention', '保持期間'), item => item.messageRetentionDuration ?? '—'],
         ['delete', t('Action', '操作'), item => remove(item.name, t('Its subscriptions keep their messages.', 'サブスクリプションとそのメッセージは残ります。'))]]}/>
@@ -176,14 +176,14 @@ function CloudTasks({kit}) {
       <Container><KeyValuePairs columns={3} items={[{label: t('State', '状態'), value: queue.state}, {label: t('Maximum rate', '最大レート'), value: queue.rateLimits.maxDispatchesPerSecond + '/s'},
         {label: t('Maximum attempts', '最大試行回数'), value: queue.retryConfig.maxAttempts}, {label: t('Minimum backoff', '最小バックオフ'), value: queue.retryConfig.minBackoff}, {label: t('Maximum backoff', '最大バックオフ'), value: queue.retryConfig.maxBackoff}]}/></Container>
       <Resources title={t('Tasks', 'タスク')} items={tasks} loading={loading} empty={t('No tasks. A task that succeeded is gone.', 'タスクはありません。成功したタスクは消えます。')}
-        actions={<>{refresh('queue', shown.name)}<Button variant="primary" disabled={loading} onClick={() => show('createTask')}>{t('Create task', 'タスクを作成')}</Button></>} columns={[
+        actions={<SpaceBetween direction="horizontal" size="xs">{refresh('queue', shown.name)}<Button variant="primary" disabled={loading} onClick={() => show('createTask')}>{t('Create task', 'タスクを作成')}</Button></SpaceBetween>} columns={[
           ['id', t('Task ID', 'タスク ID'), item => idOf(item.name)], ['uri', 'URI', item => item.appEngineHttpRequest.relativeUri], ['time', t('Schedule time', 'スケジュール時刻'), item => item.scheduleTime],
           ['attempts', t('Attempts', '試行回数'), item => item.dispatchCount ?? 0], ['last', t('Last response', '最後のレスポンス'), item => item.lastAttempt?.responseStatus?.message ?? '—'],
           ['run', t('Action', '操作'), item => <Button variant="inline-link" disabled={loading} ariaLabel={t('Force run', '強制実行') + ' ' + idOf(item.name)} onClick={() => open('queue', shown.name, signal => api.call('POST', item.name + ':run', signal, {}))}>{t('Force run', '強制実行')}</Button>]]}/>
     </SpaceBetween>;
   }
   return <Resources title={t('Queues', 'キュー')} items={data?.queues} loading={loading} empty={t('No queues in this region.', 'このリージョンにキューはありません。')}
-    actions={<>{refresh('list')}<Button variant="primary" disabled={loading || !data} onClick={() => show('create')}>{t('Create queue', 'キューを作成')}</Button></>} columns={[
+    actions={<SpaceBetween direction="horizontal" size="xs">{refresh('list')}<Button variant="primary" disabled={loading || !data} onClick={() => show('create')}>{t('Create queue', 'キューを作成')}</Button></SpaceBetween>} columns={[
       ['id', t('Queue name', 'キュー名'), item => <Button variant="inline-link" onClick={() => open('queue', item.name)}>{idOf(item.name)}</Button>], ['state', t('State', '状態'), item => item.state],
       ['rate', t('Maximum rate', '最大レート'), item => item.rateLimits.maxDispatchesPerSecond + '/s'],
       ['delete', t('Action', '操作'), item => remove(item.name, t('Its tasks are deleted as well.', 'タスクも削除されます。'))]]}/>;
@@ -205,7 +205,7 @@ function CloudScheduler({kit}) {
   const act = (item, verb, label) => <Button variant="inline-link" disabled={loading} ariaLabel={label + ' ' + idOf(item.name)} onClick={() => open('list', undefined, signal => api.call('POST', item.name + ':' + verb, signal, {}))}>{label}</Button>;
   const result = item => !item.status ? t('Has not run yet', '未実行') : item.status.code ? item.status.message : t('Success', '成功');
   return <Resources title={t('Jobs', 'ジョブ')} items={data?.jobs} loading={loading} empty={t('No jobs in this region.', 'このリージョンにジョブはありません。')}
-    actions={<>{refresh('list')}<Button variant="primary" disabled={loading || !data} onClick={() => show('create')}>{t('Create job', 'ジョブを作成')}</Button></>} columns={[
+    actions={<SpaceBetween direction="horizontal" size="xs">{refresh('list')}<Button variant="primary" disabled={loading || !data} onClick={() => show('create')}>{t('Create job', 'ジョブを作成')}</Button></SpaceBetween>} columns={[
       ['id', t('Name', '名前'), item => idOf(item.name)], ['state', t('State', '状態'), item => item.state], ['schedule', t('Frequency', '頻度'), item => item.schedule + ' (' + item.timeZone + ')'], ['target', t('Target', 'ターゲット'), targetOf],
       ['last', t('Last run', '前回の実行'), item => item.lastAttemptTime ?? '—'], ['status', t('Status of last execution', '前回の実行のステータス'), result], ['next', t('Next run', '次回の実行'), item => item.scheduleTime ?? '—'],
       ['act', t('Action', '操作'), item => <SpaceBetween direction="horizontal" size="s">{act(item, 'run', t('Force run', '強制実行'))}
