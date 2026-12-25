@@ -289,8 +289,11 @@ func fsxPlaceVolume(_ *request, tx *sql.Tx, r *row) error {
 	if parent == nil {
 		return &fault{kind: "missing", code: "VolumeNotFound", message: fmt.Sprintf("The volume %v does not exist.", above)}
 	}
-	var taken bool
-	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM aws_fsx_files f JOIN aws_fsx_trees t ON t.id=f.tree WHERE t.owner=? AND t.volume='' AND f.parent=? AND f.name=?)", above, fsxRootFile, []byte(name)).Scan(&taken); err != nil {
+	before, path := zfs["VolumePath"], fsxPath(*parent)+"/"+name
+	// A volume that has its name already can hide a file that the parent volume
+	// got back from a snapshot.
+	taken := before != path
+	if err := tx.QueryRow("SELECT ? AND EXISTS(SELECT 1 FROM aws_fsx_files f JOIN aws_fsx_trees t ON t.id=f.tree WHERE t.owner=? AND t.volume='' AND f.parent=? AND f.name=?)", taken, above, fsxRootFile, []byte(name)).Scan(&taken); err != nil {
 		return err
 	}
 	if taken {
@@ -300,7 +303,6 @@ func fsxPlaceVolume(_ *request, tx *sql.Tx, r *row) error {
 	if _, err := fsxTaken(below[nil], below, system.Document["StorageCapacity"]); err != nil {
 		return err
 	}
-	before, path := zfs["VolumePath"], fsxPath(*parent)+"/"+name
 	longest := len(path)
 	zfs["VolumePath"] = path
 	for _, volume := range volumes {

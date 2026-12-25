@@ -324,7 +324,12 @@ var nfsProcedures = [22]struct {
 	10: {2, func(in *nfsCall) nfsOperation { // SYMLINK
 		dir, name, set, target := in.handle(), in.name(), in.attributes(), in.bytes(nfsPathBytes)
 		in.short = in.short || len(target) == 0
-		return func(t *nfsTx, out *xdrOut) error { return t.create(out, dir, name, set, nfsLink, target, nil, nil) }
+		return func(t *nfsTx, out *xdrOut) error {
+			if !t.links {
+				return nfsNotSupported
+			}
+			return t.create(out, dir, name, set, nfsLink, target, nil, nil)
+		}
 	}},
 	11: {2, nil}, // MKNOD
 	12: {2, nfsRemove(false)},
@@ -540,7 +545,7 @@ func nfsWrite(in *nfsCall) nfsOperation {
 		if err := t.accessible(f, 2); err != nil {
 			return err
 		}
-		if offset > uint64(t.most) || offset+uint64(len(data)) > uint64(t.most) {
+		if len(data) > 0 && (offset > uint64(t.most) || offset+uint64(len(data)) > uint64(t.most)) {
 			return nfsFileTooLarge
 		}
 		stored, err := t.write(f, int64(offset), data, stable != 0)
@@ -569,11 +574,12 @@ func nfsCreate(in *nfsCall) nfsOperation {
 	}
 	return func(t *nfsTx, out *xdrOut) error {
 		return t.create(out, dir, name, set, nfsRegular, nil, verifier, func(f *nfsFile) error {
-			made, err := t.verifier(f)
-			if err != nil {
-				return err
+			if f.dir || f.link || how == guarded {
+				return nfsExists
 			}
-			if f.dir || f.link || how == guarded || how == exclusive && subtle.ConstantTimeCompare(made, verifier) != 1 {
+			if made, err := t.verifier(f); err != nil {
+				return err
+			} else if how == exclusive && subtle.ConstantTimeCompare(made, verifier) != 1 {
 				return nfsExists
 			}
 			size, err := t.resizes(f, set) // the other attributes are only for a new file
@@ -707,8 +713,8 @@ func (out *xdrOut) entry(t *nfsTx, dir *nfsFile, entry nfsEntry, place int) (err
 }
 
 // nfsOnce are the procedures that can fail when the same call runs twice:
-// SETATTR, CREATE, MKDIR, REMOVE, RMDIR and RENAME.
-var nfsOnce = []uint32{2, 8, 9, 12, 13, 14}
+// SETATTR, CREATE, MKDIR, SYMLINK, REMOVE, RMDIR and RENAME.
+var nfsOnce = []uint32{2, 8, 9, 10, 12, 13, 14}
 
 // nfsReplies remembers the last successful calls of nfsOnce. A client whose
 // connection ended before the reply sends the call again on a new connection,

@@ -74,7 +74,8 @@ CREATE TRIGGER IF NOT EXISTS aws_fsx_block_made AFTER INSERT ON aws_fsx_blocks
 CREATE TRIGGER IF NOT EXISTS aws_fsx_block_deleted AFTER DELETE ON aws_fsx_blocks
  BEGIN UPDATE aws_fsx_usage SET bytes=bytes-OLD.cost; END`
 
-// fsxFits refuses more files than the simulator keeps.
+// fsxFits refuses more files than the simulator keeps. All that adds files or
+// blocks ends with it, so nothing else can find the store too full.
 func fsxFits(tx *sql.Tx) error {
 	var bytes, records int64
 	err := tx.QueryRow("SELECT bytes,records FROM aws_fsx_usage").Scan(&bytes, &records)
@@ -99,18 +100,14 @@ func fsxCopyFiles(q *request, tx *sql.Tx, from, fromVolume, to, toVolume string)
 	if err := tx.QueryRow("INSERT INTO aws_fsx_trees(owner,volume) VALUES(?,?) RETURNING id", to, toVolume).Scan(&tree); err != nil {
 		return err
 	}
+	now := q.now().UnixNano()
 	if source == 0 {
-		now := q.now().UnixNano()
-		_, err := tx.Exec("INSERT INTO aws_fsx_files VALUES(?,?,0,x'',?,0,?,0,0,?,?,?,NULL)", tree, fsxRootFile, nfsFolder, 0o755, now, now, now)
-		return err
+		_, err = tx.Exec("INSERT INTO aws_fsx_files VALUES(?,?,0,x'',?,0,?,0,0,?,?,?,NULL)", tree, fsxRootFile, nfsFolder, 0o755, now, now, now)
+	} else if _, err = tx.Exec("INSERT INTO aws_fsx_files SELECT ?,id,parent,name,kind,size,mode,uid,gid,atime,mtime,ctime,verifier FROM aws_fsx_files WHERE tree=?", tree, source); err == nil {
+		_, err = tx.Exec("INSERT INTO aws_fsx_extents SELECT ?,file,place,block FROM aws_fsx_extents WHERE tree=?", tree, source)
 	}
-	for _, copies := range []string{
-		"INSERT INTO aws_fsx_files SELECT ?,id,parent,name,kind,size,mode,uid,gid,atime,mtime,ctime,verifier FROM aws_fsx_files WHERE tree=?",
-		"INSERT INTO aws_fsx_extents SELECT ?,file,place,block FROM aws_fsx_extents WHERE tree=?",
-	} {
-		if _, err := tx.Exec(copies, tree, source); err != nil {
-			return err
-		}
+	if err != nil {
+		return err
 	}
 	err = fsxFits(tx)
 	if full, ok := errors.AsType[*ObjectRefusal](err); ok {
@@ -140,22 +137,37 @@ func fsxParent(volume row) any {
 	return lookupPath(volume.Document, "OpenZFSConfiguration.ParentVolumeId")
 }
 
+// fsxPorts runs every second, and all others wait for the store meanwhile. The
+// path of a root volume never changes, so an open port needs no document.
 func fsxPorts(e *Engine, _ *binding) ([]portTarget, error) {
-	systems, err := listKind(e.store.db, "fsx", "fileSystem")
-	if err != nil {
-		return nil, err
-	}
-	volumes, err := listKind(e.store.db, "fsx", "volume")
+	arns, err := dgStrings(e.store.db, "SELECT arn FROM aws_catalog_resources WHERE service='fsx' AND kind='fileSystem' ORDER BY rowid")
 	if err != nil {
 		return nil, err
 	}
 	var targets []portTarget
-	for _, system := range systems {
-		root := slices.IndexFunc(volumes, func(v row) bool { return v.Parent == system.ID && fsxParent(v) == nil })
-		if root < 0 || fsxSecret(volumes[root]) == "" {
+	for _, arn := range arns {
+		if open := e.cfg.Ports.open[arn]; open != nil { // written by this goroutine only
+			targets = append(targets, open.target)
 			continue
 		}
-		export := nfsExport{path: fsxPath(volumes[root]), secret: fsxSecret(volumes[root]), run: func(s *nfsSession, user nfsUser, operation func(*nfsTx) error) error {
+		if len(e.cfg.Ports.open) >= portMaxOpen {
+			continue
+		}
+		system, err := findARN(e.store.db, "fsx", arn)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue // deleted meanwhile
+		} else if err != nil {
+			return nil, err
+		}
+		roots, err := listWhere(e.store.db, "service='fsx' AND region=? AND kind='volume' AND parent=? AND name=?", system.Region, system.ID, fsxRootName)
+		if err != nil {
+			return nil, err
+		}
+		root := slices.IndexFunc(roots, func(v row) bool { return fsxParent(v) == nil })
+		if root < 0 || fsxSecret(roots[root]) == "" {
+			continue
+		}
+		export := nfsExport{path: fsxPath(roots[root]), secret: fsxSecret(roots[root]), run: func(s *nfsSession, user nfsUser, operation func(*nfsTx) error) error {
 			return fsxRun(s, system, user, operation)
 		}}
 		// The ID in the ARN is random, so no later file system has it.
@@ -563,7 +575,7 @@ func (t *fsxTx) replace(f *nfsFile, place int64, change func([]byte) []byte) err
 		return err
 	}
 	_, err = t.tx.Exec("INSERT INTO aws_fsx_extents VALUES(?,?,?,?) ON CONFLICT DO UPDATE SET block=excluded.block", v.tree, number, place, block)
-	return errors.Join(err, t.inTime())
+	return errors.Join(err, fsxFits(t.tx), t.inTime())
 }
 
 func (t *fsxTx) write(f *nfsFile, offset int64, data []byte, _ bool) (bool, error) {
@@ -626,8 +638,8 @@ func (t *fsxTx) store(f *nfsFile) error {
 		return err
 	}
 	f.ctime = t.now
-	return errors.Join(exactlyOne(t.tx.Exec("UPDATE aws_fsx_files SET size=?,mode=?,uid=?,gid=?,atime=?,mtime=?,ctime=? WHERE tree=? AND id=?",
-		f.size, f.mode, f.uid, f.gid, f.atime.UnixNano(), f.mtime.UnixNano(), f.ctime.UnixNano(), v.tree, number)), fsxFits(t.tx))
+	return exactlyOne(t.tx.Exec("UPDATE aws_fsx_files SET size=?,mode=?,uid=?,gid=?,atime=?,mtime=?,ctime=? WHERE tree=? AND id=?",
+		f.size, f.mode, f.uid, f.gid, f.atime.UnixNano(), f.mtime.UnixNano(), f.ctime.UnixNano(), v.tree, number))
 }
 
 // touch notes that the names in a directory changed.
@@ -665,7 +677,7 @@ func (t *fsxTx) make(dir *nfsFile, name string, f *nfsFile, size uint64, verifie
 		return nil, err
 	}
 	dir.folders += map[bool]int{true: 1}[f.dir]
-	if err := t.touch(dir); err != nil {
+	if err := errors.Join(t.touch(dir), fsxFits(t.tx)); err != nil {
 		return nil, err
 	}
 	return t.file(v.file(number))
@@ -680,13 +692,13 @@ func (t *fsxTx) verifier(f *nfsFile) (made []byte, err error) {
 	return made, err
 }
 
-// loose checks that a file can lose its name: a volume keeps the place where it
-// is mounted until it is deleted.
+// loose checks that a file can lose its name: .zfs keeps it, and so does the
+// place where a volume is mounted.
 func (t *fsxTx) loose(dir, f *nfsFile) error {
 	if err := t.change(dir, true); err != nil {
 		return err
 	}
-	if f.id>>32 != dir.id>>32 {
+	if f.id>>32 != dir.id>>32 || f.id&math.MaxUint32 < fsxFirstFile {
 		return nfsAccess
 	}
 	return nil

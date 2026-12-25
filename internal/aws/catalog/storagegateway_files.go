@@ -697,12 +697,7 @@ func (t *sgwTx) save(f *nfsFile, size *uint64) error {
 	return t.put(f, data)
 }
 
-// blank refuses links, which a gateway has not:
-// https://aws.amazon.com/storagegateway/faqs/
 func (t *sgwTx) blank(dir *nfsFile, name string, kind uint32) (*nfsFile, error) {
-	if kind == nfsLink {
-		return nil, nfsNotSupported
-	}
 	f := &nfsFile{dir: kind == nfsFolder, sgwObject: sgwObject{path: path.Join(dir.path, name)}}
 	t.defaults(f)
 	return f, nil

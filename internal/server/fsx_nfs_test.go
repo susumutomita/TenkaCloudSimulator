@@ -114,7 +114,13 @@ func TestOpenZFSVolumesServeNFSClients(t *testing.T) {
 	c.want(22, 14, root, "docs", c.lookup(docs, "deep"), "loop")
 	c.want(0, 14, root, "draft", docs, "final")
 	c.want(66, 13, root, "docs")
-	c.want(0, 10, docs, "link", 0, 0, 0, 0, 0, 0, "final")
+	link := []any{docs, "link", 0, 0, 0, 0, 0, 0, "final"}
+	c.want(0, 10, link...)
+	again := h.nfs(arn) // a client whose connection ended before the reply
+	again.xid = c.xid - 1
+	c.Close()
+	c = again
+	c.want(0, 10, link...)
 	if target := c.want(0, 5, c.lookup(docs, "link"))[88:]; string(target[4:9]) != "final" {
 		t.Fatalf("%q", target)
 	}
@@ -126,8 +132,10 @@ func TestOpenZFSVolumesServeNFSClients(t *testing.T) {
 	if below := c.mount(export + "/docs/"); c.lookup(below, "final") != draft {
 		t.Fatal("a directory cannot be mounted")
 	}
-	if status, _ := c.call(mountProgram, 1, export+"/none"); status != 2 {
-		t.Fatal(status)
+	for below, want := range map[string]int{"/none": 2, "/docs/final": 20, "/docs/..": 22, "/" + strings.Repeat("n", 256): 63} {
+		if status, _ := c.call(mountProgram, 1, export+below); status != want {
+			t.Fatal(below, status)
+		}
 	}
 
 	// Files, handles and the path outlive a restart, and go with the file system.
@@ -268,7 +276,7 @@ func TestOpenZFSBackupsKeepFiles(t *testing.T) {
 func TestOpenZFSFilesAreBounded(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.sqlite")
 	h := startPorts(t, path)
-	arn, system, _, export := h.zfs(noSquash)
+	arn, system, volume, export := h.zfs(noSquash)
 	c := h.nfs(arn)
 	c.uid = 0
 	root := c.mount(export)
@@ -294,10 +302,15 @@ func TestOpenZFSFilesAreBounded(t *testing.T) {
 	c.write(file, "same", fileSync) // in the place of the former block
 	limit("bytes=4096, records=50000")
 	c.want(28, 8, root, "c", 0, 0, 0, 0, 0, 0, 0)
-	if refusal := h.fsx("CreateBackup", `{"FileSystemId":"`+system+`"}`, 400); !strings.Contains(at(refusal, "__type"), "ServiceLimitExceeded") {
-		t.Fatal(refusal)
+	for operation, body := range map[string]string{"CreateBackup": `{"FileSystemId":"` + system + `"}`, "CreateVolume": `{"VolumeType":"OPENZFS","Name":"v","OpenZFSConfiguration":{"ParentVolumeId":"` + volume + `"}}`} {
+		if refusal := h.fsx(operation, body, 400); !strings.Contains(at(refusal, "__type"), "ServiceLimitExceeded") {
+			t.Fatal(refusal)
+		}
 	}
-	if names := c.names(root, 4096); names != ". .. a b" || c.read(file) != "same" {
+	limit("records=50002") // what needs no room works in any case
+	c.chmod(file, 0o600, 0)
+	c.want(0, 12, root, "b")
+	if names := c.names(root, 4096); names != ". .. a" || c.read(file) != "same" {
 		t.Fatal(names)
 	}
 }
@@ -332,6 +345,9 @@ func TestOpenZFSSnapshotsKeepFiles(t *testing.T) {
 	c.want(30, 7, old, uint64(0), 1, fileSync, "x")
 	c.want(30, 12, kept, "a")
 	c.want(30, 9, c.lookup(control, "snapshot"), "x", 0, 0, 0, 0, 0, 0)
+	c.want(17, 8, top, ".zfs", 0, 0, 0, 0, 0, 0, 0)
+	c.want(13, 13, top, ".zfs")
+	c.want(13, 14, top, ".zfs", top, "moved")
 	h.exports(volume, "*", `"rw","no_root_squash"`)
 	c.want(13, 3, top, ".zfs")
 	c.want(13, 6, old, uint64(0), 10)
@@ -344,11 +360,15 @@ func TestOpenZFSSnapshotsKeepFiles(t *testing.T) {
 		t.Fatal("a clone changes its snapshot")
 	}
 
+	hiding := h.volume("a", volume, "", 200)
 	h.fsx("RestoreVolumeFromSnapshot", `{"VolumeId":"`+volume+`","SnapshotId":"`+at(first, "SnapshotId")+`","Options":["DELETE_INTERMEDIATE_SNAPSHOTS","DELETE_CLONED_VOLUMES"]}`, 200)
 	c.want(70, 1, later)
 	if c.names(top, 4096) != ". .. a" || c.read(file) != "one" {
 		t.Fatal("the volume is not as in the snapshot")
 	}
+	h.exports(hiding, "*", `"rw"`) // the file came back below the volume, which keeps its name
+	h.fsx("UpdateVolume", `{"VolumeId":"`+hiding+`","Name":"other"}`, 200)
+	h.fsx("UpdateVolume", `{"VolumeId":"`+hiding+`","Name":"a"}`, 400)
 	if fresh := c.create(top, "fresh", 0o644); fresh == later {
 		t.Fatal("a new file has the handle of a former one")
 	}

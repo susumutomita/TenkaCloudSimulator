@@ -94,7 +94,7 @@ type nfsTx struct {
 	tx    *sql.Tx
 	now   time.Time
 	most  int64 // bytes in one file
-	links bool  // the store has symbolic links
+	links bool  // the store has symbolic links; a gateway has not: https://aws.amazon.com/storagegateway/faqs/
 }
 
 // inTime returns an error once the operation has to end, which undoes it: all
@@ -433,7 +433,7 @@ func (s *nfsSession) mount(path []byte, user nfsUser, out *xdrOut, signIn func()
 		out.u32(0)
 		out.bytes(nfsHandle(s.export.secret, root.id))
 		out.u32(1, 1) // AUTH_SYS
-	case nfsNoEntry, nfsAccess, nfsIO:
+	case nfsNoEntry, nfsAccess, nfsIO, nfsNotDirectory, nfsInvalid, nfsNameTooLong: // the same numbers in both protocols
 		out.u32(uint32(status))
 	default:
 		out.u32(uint32(nfsServerFault))
