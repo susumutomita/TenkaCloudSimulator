@@ -96,7 +96,7 @@ test('update forms start from the described resource and tags read back in every
   assert.equal(fieldText(elasticache, user, {Type: 'iam', Ignored: 1}), '{\n  "Type": "iam"\n}');
   const tags = resource('elasticache', 'user').operations.create.members.find(m => m.name === 'Tags');
   assert.equal(fieldText(elasticache, tags, [{Key: 'a', Value: '1'}, {Key: 'b'}]), 'a=1\nb=');
-  assert.equal(fieldText(elasticache, {name: 'On', type: 'boolean'}, undefined), false);
+  assert.equal(fieldText(elasticache, {name: 'On', type: 'boolean', required: true}, undefined), false);
   assert.equal(fieldText(elasticache, {name: 'L', type: 'list', element: 'string'}, ['a', 'b']), 'a, b');
   assert.deepEqual(input.tagPairs({a: '1'}), [['a', '1']]);
   assert.deepEqual(input.tagPairs([{key: 'k', value: 'v'}, {TagKey: 't', TagValue: null}, {Value: 'orphan'}]), [['k', 'v'], ['t', '']]);
@@ -311,6 +311,10 @@ test('an update that replaces the resource keeps what the form did not change', 
   assert.deepEqual(edit({accessRoleArn: ''}, true), {input: {name: 'a'}, problems: {}, changed: true});
   assert.deepEqual(Object.keys(edit({accessRoleArn: ''}).problems), ['accessRoleArn']);
   assert.equal(edit({}, true).changed, false);
+  // A toggle without a current value is sent only when it was used.
+  const on = {name: 'on', type: 'boolean'}, blank = {on: fieldText({}, on, undefined)};
+  assert.deepEqual(plain(formInput({}, [on], blank, {initial: blank, replaces: true})), {input: {}, problems: {}, changed: false});
+  assert.deepEqual(plain(formInput({}, [on], {on: false}, {initial: blank, replaces: true})), {input: {on: false}, problems: {}, changed: true});
 });
 
 test('an edit starts from members that the read returns under another name', () => {

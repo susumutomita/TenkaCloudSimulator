@@ -403,9 +403,10 @@ export function formInput(service,members,values,{initial,replaces,t=en=>en}={})
 }
 
 // fieldText renders a current value as the text its control edits, so an
-// update form starts from the resource as the service last described it.
+// update form starts from the resource as the service last described it. An
+// optional toggle without a value stays blank: it is off, and nothing is sent.
 export function fieldText(service,member,value,reads){
- if(value===undefined||value===null)return member.type==='boolean'?false:'';
+ if(value===undefined||value===null)return member.type==='boolean'&&member.required?false:'';
  const kind=control(service,member);
  if(kind==='tags')return tagPairs(value).map(([k,v])=>k+'='+v).join('\n');
  if(kind==='json')return JSON.stringify(fromWire(service.inputShapes,member.shape,value,reads),null,2);
