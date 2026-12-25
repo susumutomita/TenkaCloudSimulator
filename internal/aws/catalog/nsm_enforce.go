@@ -13,9 +13,10 @@ import (
 	"time"
 )
 
-// nsmSchema holds the web ACLs that the service made, each with the policies
-// whose merged configuration it carries. Only these are ever deleted.
-const nsmSchema = `CREATE TABLE IF NOT EXISTS aws_nsm_web_acls(
+// NetworkSecurityManagerSchema holds the web ACLs that the service made, each with
+// the policies whose merged configuration it carries. Only these are ever
+// deleted. CloudFormation reads it too.
+const NetworkSecurityManagerSchema = `CREATE TABLE IF NOT EXISTS aws_nsm_web_acls(
  region TEXT NOT NULL, policies TEXT NOT NULL, arn TEXT NOT NULL, PRIMARY KEY(region, policies))`
 
 // nsmSettings are the web ACL settings that the simulator's AWS WAF keeps, in
@@ -29,7 +30,8 @@ type FirewallStage struct{ ARN, WebACL string }
 // transaction that changes the policies, so both change together or not at all.
 type StageFirewalls interface {
 	// Schema lets a stage be deleted together with the association of a web ACL
-	// that the service made. It is run after nsmSchema.
+	// that the service made. It is run after
+	// NetworkSecurityManagerSchema.
 	Schema() string
 	Stages(ctx context.Context, tx *sql.Tx, region string) ([]FirewallStage, error)
 	// Check says why AWS WAF would refuse the settings, or "".
@@ -197,18 +199,27 @@ func (q *request) nsmCheckScope(content map[string]any, publish bool) error {
 	return nil
 }
 
-// nsmSelects reports whether a published scope holds the stage.
-func nsmSelects(scope map[string]any, stage string) bool {
+// nsmSelected returns the indexes of the stages that a published scope holds.
+func nsmSelected(scope map[string]any, stages []nsmStage) (selected []int) {
 	scopes, _ := lookupPath(scope, "scopeConfiguration.resourceScopes").(map[string]any)
 	selection, ok := scopes[nsmStageType].(map[string]any)
 	if !ok {
-		return false
+		return nil
 	}
-	named := func(member string) bool {
+	// The scope has exactly one of includeAll, include and exclude.
+	named := map[any]bool{}
+	for _, member := range []string{"include", "exclude"} {
 		arns, _ := lookupPath(selection, member+".explicitArns").([]any)
-		return slices.Contains(arns, any(stage))
+		for _, arn := range arns {
+			named[arn] = true
+		}
 	}
-	return selection["includeAll"] == true || named("include") || selection["exclude"] != nil && !named("exclude")
+	for i := range stages {
+		if selection["includeAll"] == true || named[stages[i].ARN] == (selection["exclude"] == nil) {
+			selected = append(selected, i)
+		}
+	}
+	return selected
 }
 
 // nsmContentOf returns what is published under an ARN, with or without a
@@ -389,16 +400,15 @@ func (v *nsmEvaluation) cover() ([]nsmStage, error) {
 		if err != nil {
 			return nil, err
 		}
+		selected := nsmSelected(scope, stages)
 		for _, arn := range nsmRefs(content, "associatedPolicyList") {
 			if policies[arn] == nil {
 				if policies[arn], err = v.policy(arn); err != nil {
 					return nil, err
 				}
 			}
-			for i := range stages {
-				if nsmSelects(scope, stages[i].ARN) {
-					stages[i].cover(policies[arn], d.ARN)
-				}
+			for _, i := range selected {
+				stages[i].cover(policies[arn], d.ARN)
 			}
 		}
 	}
@@ -457,10 +467,12 @@ func (v *nsmEvaluation) correct(s *nsmStage) (err error) {
 	want, acl := nsmMerge(s.covers), s.WebACL
 	switch {
 	case lead < 0:
-		// No policy here may correct anything. The service still takes back what it
-		// made for other policies.
-		if made != s.key && !customers {
-			acl = ""
+		// No policy here may correct anything. The service still takes back a web ACL
+		// that it made for a policy which is gone.
+		for _, former := range strings.Fields(made) {
+			if !slices.ContainsFunc(s.covers, func(c nsmCover) bool { return c.arn == former }) {
+				acl = ""
+			}
 		}
 	case customers && s.covers[lead].resolution == "NO_REMEDIATION":
 	case customers && s.covers[lead].resolution == "RETROFIT":

@@ -1129,7 +1129,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 			}
 		}
 		if spec.Model == nsmModel {
-			if _, err := db.Exec(nsmSchema); err != nil {
+			if _, err := db.Exec(NetworkSecurityManagerSchema); err != nil {
 				return nil, err
 			}
 			if cfg.StageFirewalls != nil {

@@ -17,9 +17,9 @@ The simulator serves rules, templates, policies, scopes and deployments of AWS N
 
 A stage without a web ACL gets the one of the service in all three cases. The service makes one web ACL for each set of policies, with the name `NetworkSecurityManager-` and an ID (AWS does not document its names). It holds the merged settings and nothing else: a setting that leaves the policies leaves the web ACL, and a rule that somebody adds with `UpdateWebACL` is removed at the next evaluation. It is deleted when no stage uses it, and only web ACLs that the service made are ever deleted.
 
-When the policies of a stage change, its web ACL of the service changes with them. When none of the policies that are left has `remediationEnabled`, the stage loses the web ACL that was made for the former ones. Turning `remediationEnabled` off for all policies of a stage that stay deployed leaves its web ACL as it is, no longer corrected (a simulator choice).
+When the policies of a stage change, its web ACL of the service changes with them. When none of the policies that are left has `remediationEnabled`, the stage loses the web ACL that was made for the former ones. Turning `remediationEnabled` off for all policies of a stage that stay deployed leaves its web ACL as it is, no longer corrected, and so does the deployment of one more policy without it (a simulator choice).
 
- The association that was replaced and the values that were changed in a customer's web ACL are not restored when the deployment ends; whether AWS restores them is not documented.
+The association that was replaced and the values that were changed in a customer's web ACL are not restored when the deployment ends; whether AWS restores them is not documented.
 
 The evaluation runs in the transaction of every create, publish and delete, for the operations that report synchronization and coverage, and once a second for stages and associations that change later. AWS works asynchronously through AWS Config; the simulator reads its own stores and needs no AWS Config recorder. The rate at which AWS repairs a change is not documented.
 
@@ -76,13 +76,13 @@ Actions follow the [service authorization reference](https://servicereference.us
 
 The page of the service in the AWS service catalog lists, creates (published, or as a draft) and deletes the five kinds of resources. Two read-only panels under it show the synchronization status of the stages, with what differs and why the service could not correct it, and the versions of a resource. Updates, new versions and coverage need an SDK or the API reference.
 
-`go test ./internal/aws/catalog ./internal/aws -run TestNetworkSecurityManager` covers drafts, versions, references, permissions and the web ACLs of two stages. `test/e2e/network_security_manager.py` sends requests to a stage of the built binary and checks IAM, a second team and a restart, and the fixture `test/e2e/catalog_fixtures/network-security-manager.json` calls every served operation. Both need the newer SDK, which the CI jobs do not install, so they are run by hand. `formal/NetworkSecurityManager.tla` is a finite model of which policy decides, not a proof of the implementation.
+`go test ./internal/aws/catalog ./internal/aws -run TestNetworkSecurityManager` covers drafts, versions, references, permissions and the web ACLs of two stages. `test/e2e/network_security_manager.py` sends requests to a stage of the built binary and checks IAM, a second team and a restart, and the fixture `test/e2e/catalog_fixtures/network-security-manager.json` calls every served operation. Both need the newer SDK, which a step of its own installs in the manual full CI run ([CI](ci.md)). `formal/NetworkSecurityManager.tla` is a finite model of which policy decides, not a proof of the implementation.
 
 ## Not served or not checked
 
 - `GenerateRuleConfiguration`, `PutAdminAccount`, `GetAdminAccount`, `ListAdminAccounts` and `DeleteAdminAccount` answer HTTP 501. `ListTemplates` with `templateOwner` `AWS` is empty: the AWS managed templates are not copied.
 - `enableCrossAccountVisibility` is recorded and has no effect in a single account.
-- A stage under a web ACL that a customer associated can't be deleted, as before. A web ACL of the service doesn't keep a stage, its API or its stack from being deleted.
+- A stage under a web ACL that a customer associated can't be deleted, as before. A web ACL of the service doesn't keep a stage, its API or its stack from being deleted, not even when it replaced a web ACL association of that stack.
 - `ListResourceSynchronizationStatuses` takes the ARN of a deployment, not of one of its versions (`ValidationException`); whether AWS takes one was not checked.
 - `RETROFIT` changes the lock token of the customer's web ACL. CloudFormation in the simulator then sees a web ACL of a stack as changed outside the stack.
 - The CLI example of the user guide omits `conflictResolution`, which the official model requires; the simulator follows the model.

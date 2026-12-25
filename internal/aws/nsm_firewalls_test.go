@@ -97,6 +97,16 @@ func (n *nsmTest) policy(name string, priority int, resolution string, remediate
 			"wafConfig": nsmObject{"existingCustomerWebACLResolution": resolution, "conflictResolution": "MERGE_WHERE_APPLICABLE"}}}, 201)["policyArn"].(string)
 }
 
+// remediate turns the remediation of a policy on or off.
+func (n *nsmTest) remediate(policy string, enabled bool) {
+	n.Helper()
+	path := "/policies/" + url.PathEscape(policy)
+	now := n.call("GET", path, nil, 200)
+	configuration := now["policyConfiguration"].(nsmObject)
+	configuration["remediationEnabled"] = enabled
+	n.call("PATCH", path, nsmObject{"updateToken": now["updateToken"], "isPublished": true, "policyConfiguration": configuration}, 200)
+}
+
 // deploy puts a policy in force for the given stages, or for all.
 func (n *nsmTest) deploy(name, policy string, stages ...string) string {
 	n.Helper()
@@ -104,6 +114,11 @@ func (n *nsmTest) deploy(name, policy string, stages ...string) string {
 	if len(stages) > 0 {
 		selection = nsmObject{"include": nsmObject{"explicitArns": stages}}
 	}
+	return n.deployTo(name, policy, selection)
+}
+
+func (n *nsmTest) deployTo(name, policy string, selection nsmObject) string {
+	n.Helper()
 	scope := n.call("POST", "/scopes", nsmObject{"scopeName": name, "scopeConfiguration": nsmObject{"resourceScopes": nsmObject{"AWS::ApiGateway::Stage": selection}}}, 201)["scopeArn"]
 	return n.call("POST", "/deployments", nsmObject{"deploymentName": name, "deploymentConfiguration": nsmObject{"enableCrossAccountVisibility": false},
 		"associatedPolicyList": []nsmObject{{"policyIdentifier": policy}}, "associatedScopeList": []nsmObject{{"scopeIdentifier": scope}}}, 201)["deploymentArn"].(string)
@@ -304,11 +319,14 @@ func TestNetworkSecurityManagerTakesBackItsWebACLs(t *testing.T) {
 	block, allow := n.policy("block", 2, "OVERRIDE_ASSOCIATION", true, n.visibility, n.action("Block")), n.action("Allow")
 	silent := n.policy("silent", 3, "OVERRIDE_ASSOCIATION", false, allow)
 	first := n.deploy("block", block)
-	second := n.deploy("silent", silent)
+	n.remediate(block, false)
 	n.decides(n.prod, "BLOCK")
+	second := n.deploy("silent", silent)
+	n.decides(n.prod, "BLOCK") // one more policy that may not correct anything takes nothing away
 	n.remove("deployments", first)
-	n.decides(n.prod, "none") // the policy that is left may not correct anything
+	n.decides(n.prod, "none") // the policy that asked for the web ACL is gone
 	n.remove("deployments", second)
+	n.remediate(block, true)
 
 	first = n.deploy("block again", block)
 	made := n.decides(n.prod, "BLOCK")
@@ -351,4 +369,27 @@ func TestNetworkSecurityManagerTakesBackItsWebACLs(t *testing.T) {
 	if err := n.apis.DeleteStage(t.Context(), wafTestRegion, n.api, "prod"); err == nil {
 		t.Fatal("a stage was deleted under the web ACL of the customer")
 	}
+}
+
+// A deployment that replaced the association of a stack doesn't keep the stack.
+func TestNetworkSecurityManagerLetsAStackGo(t *testing.T) {
+	n := newNSMTest(t)
+	stacks, err := NewStackStore(n.waf.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := compileWAFStack(t)
+	if err := stacks.Create(record); err != nil {
+		t.Fatal(err)
+	}
+	n.decides(record.Outputs["StageArn"], "ALLOW")
+	block := n.policy("block", 1, "OVERRIDE_ASSOCIATION", true, n.visibility, n.action("Block"))
+	n.deployTo("all but one", block, nsmObject{"exclude": nsmObject{"explicitArns": []string{n.beta}}})
+	n.decides(n.beta, "none")
+	made := n.decides(record.Outputs["StageArn"], "BLOCK")
+	if err := stacks.Delete(record.Region, record.ID); err != nil {
+		t.Fatal(err)
+	}
+	n.decides(n.prod, "BLOCK")
+	n.left(made.ARN)
 }

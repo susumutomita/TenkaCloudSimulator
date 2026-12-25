@@ -77574,7 +77574,7 @@
         "NothingLeft",
         "CustomerACLKept"
       ],
-      "limits": "The finite model checks which policy decides the default action, that a draft has no effect, how each resolution treats the web ACL of the customer, and that nothing of the service stays when no deployed policy corrects anything. remediationEnabled and the resolutions do not change while the policies are deployed. It abstracts scopes, templates, versions, the other settings, several stages with one web ACL, the limit of web ACLs, the deletion of a stage, IAM, SQLite and the HTTP wire. The Go tests exercise references, versions, merged settings, two stages, the limit, the deletion of a stage and the permissions; the boto3 script exercises templates, IAM and the answers of the stage. It is not a proof of the Go code.",
+      "limits": "The finite model checks which policy decides the default action, that a draft has no effect, how each resolution treats the web ACL of the customer, and that nothing of the service stays when no deployed policy corrects anything. remediationEnabled and the resolutions do not change while the policies are deployed, so the Go tests cover the web ACL that stays when remediation is turned off. It abstracts scopes, templates, versions, the other settings, several stages with one web ACL, the limit of web ACLs, the deletion of a stage, IAM, SQLite and the HTTP wire. The Go tests exercise references, versions, merged settings, two stages, the limit, the deletion of a stage and the permissions; the boto3 script exercises templates, IAM and the answers of the stage. It is not a proof of the Go code.",
       "source_scope": [
         "internal/aws/catalog/nsm.go",
         "internal/aws/catalog/nsm_enforce.go",

@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
 )
 
 const (
@@ -23,7 +25,8 @@ func initStackWAF(db *sql.DB) error {
 	if _, err := NewWAFStore(db); err != nil {
 		return err
 	}
-	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS aws_cfn_waf_bindings (
+	_, err := db.Exec(catalog.NetworkSecurityManagerSchema + `;
+	CREATE TABLE IF NOT EXISTS aws_cfn_waf_bindings (
 		region TEXT NOT NULL, resource_arn TEXT NOT NULL, stack_id TEXT NOT NULL REFERENCES aws_cfn_stacks(id),
 		PRIMARY KEY(region, resource_arn),
 		FOREIGN KEY(region, resource_arn) REFERENCES aws_wafv2_associations(region, resource_arn) ON DELETE CASCADE
@@ -197,9 +200,15 @@ func stackWAFBinding(ctx context.Context, tx *sql.Tx, record StackRecord, r Stac
 	if err != nil || acl == nil {
 		return false, err
 	}
-	var owned bool
-	err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM aws_cfn_waf_bindings WHERE region=? AND resource_arn=? AND stack_id=?)",
-		record.Region, r.PhysicalID, record.ID).Scan(&owned)
+	var owned, replaced bool
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM aws_cfn_waf_bindings WHERE region=? AND resource_arn=? AND stack_id=?),
+		EXISTS(SELECT 1 FROM aws_nsm_web_acls WHERE region=? AND arn=?)`,
+		record.Region, r.PhysicalID, record.ID, record.Region, acl.ARN).Scan(&owned, &replaced)
+	if err == nil && replaced {
+		// AWS Network Security Manager replaced the association, so the stack has none
+		// left. Its deployment must not keep the stack.
+		return false, nil
+	}
 	if err == nil && (!owned || acl.ARN != stringValue(r.Properties["WebACLArn"])) {
 		return false, ssmFailure{"ValidationError", "Stage association changed ownership."}
 	}

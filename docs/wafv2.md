@@ -21,7 +21,9 @@ libinjection-go 0.3.5, not AWS's detector, and is not a security-equivalence cla
 
 Only same-region API Gateway REST stages can be associated. Block returns 403
 before Lambda permission/trust lookup or execution. Associated ACLs, stages and
-APIs cannot be deleted until disassociated. GetWebACLForResource and
+APIs cannot be deleted until disassociated. A web ACL that
+[AWS Network Security Manager](aws-network-security-manager.md) made is the
+exception: it goes with its stage or API. GetWebACLForResource and
 DisassociateWebACL read, authorize and use their association in one immediate
 transaction, so a reassociation cannot reuse authorization for a different ACL.
 Stage association changes additionally require `apigateway:SetWebACL`; reading
@@ -64,7 +66,9 @@ The caller needs `wafv2:CreateWebACL` on `*` to create an ACL and
 records commit together. A native ACL update changes its lock token and
 prevents stack cleanup from deleting that version. Moving or recreating a
 binding transfers ownership even if the stage eventually uses the same ACL.
-DeleteStack refuses to remove that replacement. An operator can explicitly
+DeleteStack refuses to remove that replacement, unless AWS Network Security
+Manager made it: the stack then has no association left and can go, together
+with its stage or without it. An operator can explicitly
 remove the drifted association or ACL through the native API and retry stack
 deletion. Deleting a pristine stack removes its association before its ACL.
 
