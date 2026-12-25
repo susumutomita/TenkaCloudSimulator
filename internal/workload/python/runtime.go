@@ -40,7 +40,7 @@ var handlerName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z
 type Runtime struct {
 	runtime  wazero.Runtime
 	module   wazero.CompiledModule
-	stdlib   fs.FS
+	stdlib   *zip.Reader
 	slots    chan struct{}
 	turn     chan struct{} // of background runs, taken before a slot
 	nested   chan struct{} // the sandbox of nested runs
@@ -237,7 +237,9 @@ func New(ctx context.Context) (*Runtime, error) {
 		return fail(err)
 	}
 	lifetime, cancel := context.WithCancel(context.Background())
-	return &Runtime{runtime: rt, module: module, stdlib: stdlib, slots: make(chan struct{}, 2), turn: make(chan struct{}, 1), nested: make(chan struct{}, 1), lifetime: lifetime, cancel: cancel}, nil
+	created := &Runtime{runtime: rt, module: module, stdlib: stdlib, slots: make(chan struct{}, 2), turn: make(chan struct{}, 1), nested: make(chan struct{}, 1), lifetime: lifetime, cancel: cancel}
+	created.prepareLibrary()
+	return created, nil
 }
 
 func (r *Runtime) Close(ctx context.Context) error {
@@ -337,7 +339,7 @@ func (r *Runtime) Run(ctx context.Context, in Invocation) (Result, error) {
 	envelope = append(envelope, '\n')
 	var input io.Reader = bytes.NewReader(envelope)
 	var stdout io.Writer = &output
-	fsConfig := wazero.NewFSConfig().WithFSMount(r.stdlib, "/python/lib/python3.12").WithFSMount(code, "/var/task")
+	fsConfig := wazero.NewFSConfig().WithFSMount(r.files(), "/python/lib/python3.12").WithFSMount(code, "/var/task")
 	var exchange *exchangeOutput
 	if in.Exchange != nil {
 		stream := &exchangeInput{context: ctx, initial: bytes.NewReader(envelope), replies: make(chan []byte, 1)}

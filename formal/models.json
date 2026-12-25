@@ -8987,9 +8987,11 @@
         "DisplayCurrent",
         "DisplayHasResponse"
       ],
-      "limits": "Finite response admission and view invalidation abstraction only. Context changes invalidate the request epoch; no extra implementation context comparison is assumed. Does not prove parsers, exact byte slicing, frame filtering, base64/UTF-8 decoding, React scheduling, authentication/IAM evaluation, WASI containment, Go/JS refinement, CloudWatch delivery or AWS equivalence. Actual native/runtime/console tests remain required. Shared app.js scope is limited to the compiled Lambda invocation/reveal view; other services retain their existing model scopes. server.go scope covers only Tail capability metadata, not native authorization correctness.",
+      "limits": "Finite response admission and view invalidation abstraction only. Context changes invalidate the request epoch; no extra implementation context comparison is assumed. Does not prove parsers, exact byte slicing, frame filtering, base64/UTF-8 decoding, React scheduling, authentication/IAM evaluation, WASI containment, Go/JS refinement, CloudWatch delivery or AWS equivalence. Actual native/runtime/console tests remain required. Shared app.js scope is limited to the compiled Lambda invocation/reveal view; other services retain their existing model scopes. library.go and compile_library.py change only how the interpreter loads its standard library, which is not modeled. server.go scope covers only Tail capability metadata, not native authorization correctness.",
       "source_scope": [
         "internal/workload/python/runtime.go",
+        "internal/workload/python/library.go",
+        "internal/workload/python/compile_library.py",
         "internal/workload/python/runtime_log_tail_test.go",
         "internal/aws/lambda.go",
         "internal/aws/lambda_log_tail_test.go",
