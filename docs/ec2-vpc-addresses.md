@@ -36,8 +36,10 @@ and `InvalidVpc.Range` refuses anything else:
   the VPC, by their virtual private gateways.
 
 Each block gives every custom and main route table of the VPC a `local` route, and
-subnets can be created in it. A transit gateway, Cloud WAN and Direct Connect
-propagate every block of an attached VPC. The rules of a
+subnets can be created in it. A transit gateway and Cloud WAN propagate every block of
+an attached VPC. An association with a Direct Connect gateway allows, unless it names
+prefixes, the blocks that the VPC has when the association is made; add a later one with
+[UpdateDirectConnectGatewayAssociation](aws-direct-connect.md). The rules of a
 [security group](ec2-read-discovery.md) still take only addresses of the first block,
 and the default `$HOME_NET` of a [network firewall](aws-network-firewall.md) is that
 block alone.
