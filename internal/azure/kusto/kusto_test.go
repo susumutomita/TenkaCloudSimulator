@@ -149,6 +149,8 @@ func TestRefusals(t *testing.T) {
 		{`workspace("other").Logs`, "the function 'workspace' is not supported", false},
 		{`Logs | project-away *`, "no column left", false},
 		{`print ` + strings.Repeat("(", 500) + "1", "nested more than", true},
+		{`print ['` + strings.Repeat("a", 1025) + `'] = 1`, "a name has at most 1024 characters", false},
+		{`Logs | project-away ` + strings.Repeat("a*", 600), "a name has at most 1024 characters", false},
 	} {
 		_, err := answer(c.query, Env{})
 		var refused *Error
@@ -231,6 +233,7 @@ func TestBudget(t *testing.T) {
 		`range x from 1 to 9999 step 1 | summarize make_list(x)`:                                    ErrMemory,
 		some + `print ` + strings.Repeat(`strcat(1, a), `, 99) + `1`:                                ErrMemory,
 		some + `range x from 1 to 1 step 1 | project ` + strings.Repeat(`strcat(x, a), `, 99) + `x`: ErrMemory,
+		`datatable(['` + strings.Repeat("a", 999) + `']:long)[]` + strings.Repeat(` | take 1`, 99):  ErrMemory,
 		// The strings of one row are gone with it.
 		some + `range x from 1 to 999 step 1 | extend s = strcat(x, a) | summarize s = max(s) by y = x % 2 | extend s = strcat(s, y) | count`: nil,
 	} {
@@ -238,12 +241,31 @@ func TestBudget(t *testing.T) {
 			t.Errorf("… %s ends with %v", query[max(0, len(query)-120):], err)
 		}
 	}
+	// The name of a member of a member of a member does not grow for ever.
+	made, err := Compile(`let s = replace_string("`+strings.Repeat("a", 1000)+`", "a", "`+strings.Repeat("b", 1000)+`"); datatable(d:dynamic)[] | project d[s][s][s][s], d.a.b, d["`+strings.Repeat("a", 1021)+`"], d["`+strings.Repeat("a", 1022)+`"].c`, Env{Budget: NewBudget(context.Background(), 1<<30, 1<<26)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []int{}
+	for _, column := range made.Columns {
+		names = append(names, len(column.Name))
+	}
+	if fmt.Sprint(names) != "[7 5 1023 7]" {
+		t.Errorf("the names have the lengths %v", names)
+	}
+	// Lines of a log with several groups are cheap enough to take them apart.
+	line := `range x from 1 to 600 step 1 | extend s = strcat("10.0.0.1 - user [10/Oct/2000:13:55:36 -0700] \"GET /` + strings.Repeat("a", 60) + ` HTTP/1.0\" 200 ", x) | extend ` + strings.TrimSuffix(strings.Repeat(`strlen(extract(@'^(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+) [^"]*" (\d+) (\d+)', 4, s)), `, 5), ", ") + ` | count`
+	if got, err := answer(line, Env{Budget: NewBudget(context.Background(), 1<<27, 1<<26)}); err != nil || got != "Count:long [600]" {
+		t.Errorf("lines of a log: %s (%v)", got, err)
+	}
 	nested := func(n int) string { return strings.Repeat("[", n) + strings.Repeat("]", n) }
 	for query, want := range map[string]error{
-		`print strlen(tostring(parse_json("` + nested(100) + `")))`:           nil,
-		`print strlen(tostring(parse_json("` + nested(101) + `")))`:           ErrNested,
-		`print array_length(parse_json("` + nested(103) + `"))`:               ErrNested,
-		`print strlen(tostring(parse_json("[\"\\\"` + nested(103) + `\"]")))`: nil,
+		`print strlen(tostring(parse_json("` + nested(100) + `")))`:              nil,
+		`print strlen(tostring(parse_json("` + nested(101) + `")))`:              ErrNested,
+		`print array_length(parse_json("` + nested(103) + `"))`:                  ErrNested,
+		`print array_length(parse_json("` + nested(20000) + `"))`:                ErrNested,
+		`print strlen(tostring(parse_json("` + strings.Repeat("[", 103) + `")))`: nil,
+		`print strlen(tostring(parse_json("[\"\\\"` + nested(103) + `\"]")))`:    nil,
 	} {
 		if _, err := answer(query, Env{}); err != want {
 			t.Errorf("%.120s ends with %v", query, err)

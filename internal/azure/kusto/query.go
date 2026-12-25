@@ -13,7 +13,10 @@ import (
 )
 
 // The bounds of one table while a query runs, which are the simulator's own.
-const maxColumns = 1000
+const (
+	maxColumns = 1000
+	maxName    = 1024 // characters, as in Azure
+)
 
 // Table is an input of a query. Rows gives the same rows each time it is
 // called, with the values that Cast makes for the types of the columns. A row
@@ -124,7 +127,11 @@ func (c *compiler) relation(at int, columns []Column, run func(yield func([]any)
 			return c.b.during(func() error { return yield(row) })
 		})
 	}
-	return &relation{columns: columns, run: counted}, c.b.hold(64 * len(columns))
+	size := 0
+	for _, column := range columns {
+		size += 64 + len(column.Name)
+	}
+	return &relation{columns: columns, run: counted}, c.b.hold(size)
 }
 
 // unique gives every column a name of its own.
@@ -645,7 +652,7 @@ func (c *compiler) projectNames(t *relation, s *step) (*relation, error) {
 			continue
 		}
 		for _, column := range t.columns {
-			if err := c.b.spend(2 * (len(name.text) + len(column.Name))); err != nil {
+			if err := c.b.spend(2*(len(name.text)+len(column.Name)) + len(name.text)*len(column.Name)/16); err != nil {
 				return nil, err
 			}
 			if name.matches(column.Name) {

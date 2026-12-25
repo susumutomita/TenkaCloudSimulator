@@ -123,13 +123,21 @@ func result(b *kusto.Budget, q *kusto.Query) ([]byte, error) {
 			cut = strconv.Itoa(maxResultRows) + " records"
 			return errEnough
 		}
-		values := make([]any, len(row))
+		full := func(err error) error {
+			if errors.Is(err, kusto.ErrMemory) {
+				cut = strconv.Itoa(maxResult>>20) + " MiB"
+				return errEnough
+			}
+			return err
+		}
+		values, room := make([]any, len(row)), maxResult-len(out)
 		for i, value := range row {
 			if q.Columns[i].Type == kusto.Dynamic && value != nil {
-				text, err := b.AppendJSON(nil, value, maxResult)
+				text, err := b.AppendJSON(nil, value, room)
 				if err != nil {
-					return err
+					return full(err)
 				}
+				room -= len(text)
 				value = string(text)
 			}
 			values[i] = value
@@ -139,12 +147,8 @@ func result(b *kusto.Budget, q *kusto.Query) ([]byte, error) {
 			next = append(next, ',')
 		}
 		next, err := b.AppendJSON(next, values, maxResult)
-		if errors.Is(err, kusto.ErrMemory) {
-			cut = strconv.Itoa(maxResult>>20) + " MiB"
-			return errEnough
-		}
 		if err != nil {
-			return err
+			return full(err)
 		}
 		out = next
 		rows++

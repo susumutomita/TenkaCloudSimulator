@@ -108,7 +108,7 @@ The simulator chooses these behaviors, where the documentation of Azure leaves t
 
 ## Limits
 
-Azure sets these limits: 1 MB for an ingestion request, 20 streams, 20 data flows and 10 workspaces for a rule, 15,360 characters for a transformation, 500 columns for a table, and 45 characters for the name of a column.
+Azure sets these limits: 1 MB for an ingestion request, 20 streams, 20 data flows and 10 workspaces for a rule, 15,360 characters for a transformation, 500 columns for a table, 45 characters for the name of a column of a table, and 1,024 characters for a name in a query.
 
 These limits are the simulator's own:
 

@@ -219,7 +219,10 @@ func (c *compiler) member(n *node, s *scope) (expression, error) {
 	})
 	if index.fixed && base.name != "" {
 		at, _ := index.eval(nil)
-		e.name = base.name + "_" + cast(at, String).(string)
+		// A longer name would grow with every member.
+		if part := cast(at, String).(string); len(base.name)+len(part) < maxName {
+			e.name = base.name + "_" + part
+		}
 	}
 	return e, nil
 }
@@ -588,7 +591,12 @@ func (c *compiler) match(n *node, a, b expression) (expression, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := c.b.search(text, wanted); err != nil {
+		if operator == "contains" {
+			err = c.b.search(text, wanted)
+		} else { // hasTerm counts its search
+			err = c.b.spend(len(text) + len(wanted))
+		}
+		if err != nil {
 			return nil, err
 		}
 		if !exact {
@@ -819,7 +827,7 @@ func (c *compiler) hasWords(text string, words []string, open []expression, row 
 		if !ok || !all && found > 0 {
 			return nil
 		}
-		if err := c.b.spend(16 + len(text)); err != nil {
+		if err := c.b.spend(16); err != nil {
 			return err
 		}
 		has, err := c.hasTerm(text, wanted, true, true)

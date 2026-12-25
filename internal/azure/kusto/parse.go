@@ -3,6 +3,7 @@ package kusto
 import (
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // The bounds of the text of a query, which are the simulator's own.
@@ -208,12 +209,20 @@ func (p *parser) name(wanted string) (string, int, error) {
 	t := p.peek()
 	if t.kind == nameToken && t.text[0] != '$' && !strings.HasSuffix(t.text, "~") && t.text != "datetime()" {
 		p.at++
-		return t.text, t.at, nil
+		return t.text, t.at, short(t.at, t.text)
 	}
 	if text, ok := p.quoted(); ok {
-		return text, t.at, nil
+		return text, t.at, short(t.at, text)
 	}
 	return "", t.at, p.unexpected(wanted)
+}
+
+// short refuses a name that is longer than Azure allows.
+func short(at int, name string) error {
+	if utf8.RuneCountInString(name) > maxName {
+		return refuse(at, "a name has at most %d characters", maxName)
+	}
+	return nil
 }
 
 func (p *parser) quoted() (string, bool) {
@@ -568,8 +577,13 @@ func (p *parser) patterns() ([]pattern, error) {
 		} else {
 			for end := first.at; p.peek().at == end && (p.is("*") || p.peek().kind == nameToken); {
 				t := p.next()
-				n.text, end = n.text+t.text, t.end
+				if n.text, end = n.text+t.text, t.end; len(n.text) > 4*maxName {
+					break
+				}
 			}
+		}
+		if err := short(n.at, n.text); err != nil {
+			return nil, err
 		}
 		if n.text == "" {
 			return nil, p.unexpected("the name of a column")

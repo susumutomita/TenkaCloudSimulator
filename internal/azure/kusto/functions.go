@@ -484,15 +484,23 @@ func rounded(value any, digits int) any {
 	return out
 }
 
-// regex is a regular expression. size is the work for one character: every
-// instruction can copy the places of all groups.
+// regex is a regular expression with the number of its instructions.
 type regex struct {
 	*regexp.Regexp
-	size int
+	size, compiled int
 }
 
-// cost is the most work that one look at the text can take.
-func (r *regex) cost(text string) int64 { return int64(len(text)+16) * int64(r.size) }
+// cost is the most work that one look at the text can take. A small program with
+// a short text looks once at each instruction for each character (the package
+// regexp allows 500 instructions and 1<<18 pairs for that). In any other one,
+// every instruction can also copy the places of all groups.
+func (r *regex) cost(text string) int64 {
+	n := int64(len(text)+16) * int64(r.size)
+	if r.compiled <= 400 && int64(r.compiled)*int64(len(text)+1) < 1<<17 {
+		return 2 * n
+	}
+	return n * int64(4+r.NumSubexp())
+}
 
 // matches finds every match. Each one can read the whole rest of the text, so
 // they are asked for in growing numbers that are paid before.
@@ -538,7 +546,11 @@ func (c *compiler) regex(at int, e expression) (*regex, error) {
 	if err != nil {
 		return nil, refuse(at, "the regular expression is not valid: %.200s", err)
 	}
-	return &regex{re, size * (4 + re.NumSubexp())}, nil
+	program, err := syntax.Compile(tree.Simplify())
+	if err != nil {
+		return nil, refuse(at, "the regular expression is not valid: %.200s", err)
+	}
+	return &regex{re, max(size, len(program.Inst)), len(program.Inst)}, nil
 }
 
 // instructions is at least about the size of the program of an expression. It

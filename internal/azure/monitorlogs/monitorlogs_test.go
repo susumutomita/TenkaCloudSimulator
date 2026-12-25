@@ -164,6 +164,7 @@ func TestQueryAPI(t *testing.T) {
 	h.Want("POST "+path, `{"query":"print parse_json('`+strings.Repeat("[", 200)+strings.Repeat("]", 200)+`')"}`, 400, "LimitExceeded", "100 levels")
 	h.Want("POST "+path, `{"query":"range a from 1 to 10001 step 1"}`, 200, `[10000]]}],"error":{"code":"PartialError"`)
 	h.Want("POST "+path, `{"query":"range a from 1 to 40 step 1 | extend b=strcat_delim('`+strings.Repeat("x", 60_000)+`','','','','','','','','')"}`, 200, `"PartialError"`)
+	h.Want("POST "+path, `{"query":"let s=replace_string('`+strings.Repeat("x", 1000)+`','x','`+strings.Repeat("y", 1000)+`'); print a=1, pack_array(`+strings.Repeat("s,", 16)+`s)"}`, 200, `"rows":[]}],"error":{"code":"PartialError"`)
 	h.Want("POST "+path, `{"query":" "}`, 400, "BadArgumentError")
 	h.Want("POST "+path, `{"quary":"App_CL"}`, 400, "BadArgumentError")
 	h.Want("POST "+path, `{"query":"App_CL","workspaces":["x"]}`, 501)

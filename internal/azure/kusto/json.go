@@ -41,7 +41,11 @@ func (b *Budget) ParseJSON(text []byte) (any, error) {
 	if err := b.spend(16 * len(text)); err != nil {
 		return nil, err
 	}
-	if nesting(text) > maxNesting+2 {
+	if depth := nesting(text); depth > maxNesting+2 {
+		// A text such as "[[[" is only no JSON. The check knows 10,000 levels.
+		if depth < 10_000 && !json.Valid(text) {
+			return nil, errNoJSON
+		}
 		return nil, ErrNested
 	}
 	d := json.NewDecoder(bytes.NewReader(text))
