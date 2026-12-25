@@ -21,6 +21,7 @@ import (
 const (
 	subscription = "00000000-0000-4000-8000-000000000001"
 	tenant       = "00000000-0000-4000-8000-000000000000"
+	group        = "/subscriptions/" + subscription + "/resourceGroups/rg"
 )
 
 // Host is a state file with a resource catalog and one data plane. Now and
@@ -31,7 +32,7 @@ type Host struct {
 	store   *core.Store
 	catalog *arm.Engine
 	plane   http.Handler
-	open    func(*sql.DB, dataplane.Config) (http.Handler, error)
+	open    func(*sql.DB, dataplane.Config, *arm.Engine) (http.Handler, error)
 	kind    string
 	Now     time.Time
 	Subject string
@@ -40,6 +41,12 @@ type Host struct {
 // New opens the data plane of the resources of a type, such as
 // "Microsoft.KeyVault/vaults", in a new state file.
 func New(t *testing.T, kind string, open func(*sql.DB, dataplane.Config) (http.Handler, error)) *Host {
+	t.Helper()
+	return NewWithCatalog(t, kind, func(db *sql.DB, cfg dataplane.Config, _ *arm.Engine) (http.Handler, error) { return open(db, cfg) })
+}
+
+// NewWithCatalog is New for a data plane that reads more of the catalog.
+func NewWithCatalog(t *testing.T, kind string, open func(*sql.DB, dataplane.Config, *arm.Engine) (http.Handler, error)) *Host {
 	t.Helper()
 	h := &Host{t: t, kind: kind, open: open, path: filepath.Join(t.TempDir(), "state.db"), Now: time.UnixMilli(1_800_000_000_000).UTC(), Subject: "owner"}
 	h.start()
@@ -64,7 +71,7 @@ func (h *Host) start() {
 	h.plane, err = h.open(store.Database(), dataplane.Config{Owner: "owner", Subject: subject, Now: now,
 		Resource: func(tx *sql.Tx, name string) (string, map[string]any, error) {
 			return h.catalog.Named(tx, h.kind, name)
-		}})
+		}}, h.catalog)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -85,21 +92,25 @@ func (h *Host) DB() *sql.DB { return h.store.Database() }
 // Resource creates the resource, or changes it, in the resource group "rg".
 func (h *Host) Resource(version, name string, body map[string]any) {
 	h.t.Helper()
-	h.manage("PUT", "/subscriptions/"+subscription+"/resourceGroups/rg?api-version=2025-04-01", map[string]any{"location": "eastus"})
-	h.manage("PUT", h.id(name)+"?api-version="+version, body)
+	h.manage("PUT", group+"?api-version=2025-04-01", map[string]any{"location": "eastus"})
+	h.Manage("PUT "+h.kind+"/"+name+"?api-version="+version, body)
 }
 
 // Delete deletes the resource in the resource catalog.
 func (h *Host) Delete(version, name string) {
 	h.t.Helper()
-	h.manage("DELETE", h.id(name)+"?api-version="+version, nil)
+	h.Manage("DELETE "+h.kind+"/"+name+"?api-version="+version, nil)
 }
 
-func (h *Host) id(name string) string {
-	return "/subscriptions/" + subscription + "/resourceGroups/rg/providers/" + h.kind + "/" + name
+// Manage sends a request, "METHOD type/name?query", for a resource of the
+// resource group "rg" to the resource catalog. It returns the resource.
+func (h *Host) Manage(request string, body map[string]any) map[string]any {
+	h.t.Helper()
+	method, path, _ := strings.Cut(request, " ")
+	return h.manage(method, group+"/providers/"+path, body)
 }
 
-func (h *Host) manage(method, path string, body map[string]any) {
+func (h *Host) manage(method, path string, body map[string]any) map[string]any {
 	h.t.Helper()
 	text := ""
 	if body != nil {
@@ -114,6 +125,13 @@ func (h *Host) manage(method, path string, body map[string]any) {
 	if w.Code >= 300 {
 		h.t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
 	}
+	var out map[string]any
+	if w.Body.Len() > 0 {
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			h.t.Fatal(err)
+		}
+	}
+	return out
 }
 
 // Call sends a request, "METHOD path", to the data plane. The headers are
