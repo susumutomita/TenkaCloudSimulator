@@ -77,9 +77,16 @@ type decoder struct {
 	large bool
 }
 
+// maxPathText bounds the path that each member below a long name repeats.
+const maxPathText = 1 << 10
+
+// joinPath names a member in errors. Below a long path the names are left out.
 func joinPath(at, key string) string {
 	if at == "" {
 		return key
+	}
+	if len(at) > maxPathText {
+		return at
 	}
 	return at + "." + key
 }
