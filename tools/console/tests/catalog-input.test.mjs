@@ -21,7 +21,7 @@ const modules = Object.fromEntries(await Promise.all([...source.matchAll(/from '
 const view = {exports: {}};
 vm.runInNewContext(compiled, {module: view, exports: view.exports, console, URLSearchParams,
   require: id => modules[id] ?? (id === 'react' ? {} : id === './i18n.jsx' ? {useLocale: () => ({t: en => en})} : {})});
-const {buildCatalogRequest, formMembers, control, convertField, fieldText, resourceARN, tagTarget, fieldOrder} = view.exports;
+const {buildCatalogRequest, formMembers, control, convertField, fieldText, formInput, resourceARN, tagTarget, fieldOrder} = view.exports;
 const plain = value => JSON.parse(JSON.stringify(value));
 
 // Parameter order and the escaping of characters such as "~" and "*" differ
@@ -300,4 +300,15 @@ test('form fields put the resource name first, then required, then optional memb
   const members = [{name: 'Tags'}, {name: 'SubnetIds', required: true}, {name: 'Description', required: true}, {name: 'Name', required: true}, {name: 'Alpha'}];
   assert.deepEqual(plain(fieldOrder(members, {nameMember: 'Name'}).map(m => m.name)), ['Name', 'Description', 'SubnetIds', 'Alpha', 'Tags']);
   assert.deepEqual(plain(fieldOrder(members, undefined).map(m => m.name)), ['Description', 'Name', 'SubnetIds', 'Alpha', 'Tags']);
+});
+
+test('an update that replaces the resource keeps what the form did not change', () => {
+  const members = [{name: 'name', type: 'string', required: true}, {name: 'accessRoleArn', type: 'string'}, {name: 'note', type: 'string'}];
+  const initial = {name: 'a', accessRoleArn: 'role', note: ''};
+  const edit = (values, replaces) => plain(formInput({}, members, {...initial, ...values}, {initial, replaces}));
+  assert.deepEqual(edit({name: 'b'}, true), {input: {name: 'b', accessRoleArn: 'role'}, problems: {}, changed: true});
+  assert.deepEqual(edit({name: 'b'}), {input: {name: 'b'}, problems: {}, changed: true});
+  assert.deepEqual(edit({accessRoleArn: ''}, true), {input: {name: 'a'}, problems: {}, changed: true});
+  assert.deepEqual(Object.keys(edit({accessRoleArn: ''}).problems), ['accessRoleArn']);
+  assert.equal(edit({}, true).changed, false);
 });
