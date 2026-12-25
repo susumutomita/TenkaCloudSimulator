@@ -5,7 +5,7 @@ English | [日本語](README.ja.md)
 An independent learning simulator for cloud APIs and console workflows, without a cloud account.
 AWS is the main focus, with limited Google Cloud, Azure and optional Sakura support.
 Supported console actions and APIs share the same SQLite state.
-In CloudFormation, choose **Create stack** to paste or upload YAML or JSON, choose **Next** to validate it, supply parameters, acknowledge any required IAM capability, then review and choose **Submit**. The VPC example runs with default settings. Open a stack for events and outputs, or select it to delete its managed resources. Updates and change sets are unsupported.
+In CloudFormation, choose **Create stack** to paste or upload YAML or JSON, choose **Next** to validate it, supply parameters, acknowledge any required IAM capability, then review and choose **Submit**. The VPC example runs with default settings. Open a stack for events and outputs, or select it to delete its managed resources. Updates and change sets are unsupported. A template can also run a local Lambda function as a [custom resource](docs/cloudformation-callbacks.md); such a stack is created and deleted in the background. A Python function can call the API Gateway stages of the same simulator [with their AWS URLs](docs/lambda.md#関数内http), and nothing else.
 EC2 offers **Create VPC** and, for local administrators using the [VM runtime](docs/start.md#explicit-battle-runtime-linux-and-macos), **Launch instances** with the first configured AMI prefilled.
 New EC2-owned VPCs have one [main route table and a read-only IPv4 `local` route](docs/ec2-read-discovery.md#native-vpc-lifecycle). The VPC console shows which subnets use the main table without an explicit association. [Route table reads](docs/ec2-read-discovery.md#route-table-readback) support bounded regional pages and an explicit-only subnet association filter. There is no automatic migration. An operator can [repair one legacy native VPC on a stopped copy](docs/ec2-legacy-native-main-repair.md); CloudFormation ownership is unchanged. Native subnet [settings](docs/ec2-native-subnet.md) save the public IPv4 auto-assign preference without allocating an address or forwarding traffic.
 
@@ -385,7 +385,7 @@ normally [rolled back](docs/aws-catalog.md#routing-and-authorization).
   [Route 53 public zones and one-PTR Console](docs/route53.md#console-browse-public-zones-and-create-one-ptr).
 - **Scaling:** [Create a scaling plan in the Console and read back local DynamoDB table capacity](docs/autoscaling-plans.md).
 - **Infrastructure:** [CloudFormation](docs/cloudformation-rest.md),
-  [host-issued custom-resource callbacks](docs/cloudformation-callbacks.md),
+  [custom resources](docs/cloudformation-callbacks.md),
   [EC2 template preview and opt-in local instance creation in the Console](docs/ec2-read-discovery.md#instance-launch-preview-is-not-a-launch),
   [regional Web ACLs and REST stage associations](docs/wafv2.md#cloudformation),
   [SSM value parameters](docs/cloudformation-ssm-parameters.md),

@@ -1,23 +1,115 @@
-# Local CloudFormation custom-resource callbacks
+# CloudFormation custom resources and their callbacks
 
-CloudFormation provider code can issue a one-shot response capability for a
-single Lambda invocation. The shipped Python `cfnresponse` module delivers the
-response to the team's SQLite database over the existing WASI exchange. An
-ordinary Lambda invocation has no callback authority. Stack-level dispatch,
-rollback and deletion of custom resources are tracked in [issue #44](https://github.com/susumutomita/TenkaCloudSimulator/issues/44).
+A template can declare `AWS::CloudFormation::CustomResource` or `Custom::Name`
+with the ARN of a local Lambda function as `ServiceToken`. The simulator calls
+the function, waits for its answer to the `ResponseURL` and carries the stack on.
+Nothing leaves the simulator.
+
+## A stack with custom resources
+
+1. `CreateStack` creates the native resources in one transaction, as for every
+   other stack, and returns with the stack in `CREATE_IN_PROGRESS`. Follow it with
+   `DescribeStacks` or the `stack_create_complete` waiter of an SDK.
+2. The simulator sends `Create` to one custom resource after the other, in
+   dependency order. Each function runs under its own execution role.
+3. Every answer is `SUCCESS`: the outputs appear and the stack is
+   `CREATE_COMPLETE`.
+4. One request fails: the resource is `CREATE_FAILED` with the reason, the
+   functions that got a `Create` get a `Delete` in reverse order, also the one
+   that failed, and the native resources are removed. A resource whose function
+   never got its `Create`, because the function does not exist, cannot use its
+   role or did not start, or because its properties cannot be resolved or are too
+   large, gets no `Delete`. The stack ends as
+   `ROLLBACK_COMPLETE` without resources, or as `ROLLBACK_FAILED` with a reason.
+5. `DeleteStack` also returns at once (`DELETE_IN_PROGRESS`). The functions get
+   `Delete` in reverse order, then all native resources go in one transaction. A
+   refusal leaves the stack in `DELETE_FAILED` with everything that was not yet
+   deleted. Call `DeleteStack` again after the repair; a function that already
+   answered is not called again.
+
+`DescribeStacks` returns `StackStatusReason` and `DescribeStackEvents` returns
+`ResourceStatusReason`, at most 1,024 bytes each.
+
+A function whose `Delete` can never succeed blocks its stack. In
+`DELETE_FAILED`, `DeleteStack` with `RetainResources` skips the named custom
+resources. Native resources cannot be retained this way. `DeletionPolicy: Retain`
+on a custom resource skips its `Delete` from the start.
+
+An S3 bucket that still holds objects, versions or delete markers is never
+emptied for you: the stack stays in `DELETE_FAILED` or `ROLLBACK_FAILED` and says
+so. In a versioned bucket a function that deletes its object leaves a marker.
+
+`DeleteStack` during creation cancels the request in flight and stops its
+function. A later answer to it is refused.
+
+### After a stop of the simulator
+
+The request is saved before its function starts. When the simulator starts again
+it continues every unfinished stack:
+
+| Saved state | What happens |
+| --- | --- |
+| The answer had arrived | It is used. |
+| `Create` without an answer | It is not sent again. The resource fails and the stack rolls back. Its function gets a `Delete`, because nothing tells whether it had started. |
+| `Delete` without an answer | It is sent again with a new request ID. |
+
+### What a request holds
+
+`RequestType`, `ResponseURL`, `StackId`, `RequestId`, `ResourceType`,
+`LogicalResourceId`, `ResourceProperties`, and for `Delete` `PhysicalResourceId`.
+Numbers and booleans of the template arrive as strings. If a failed
+`Create` named no physical ID, `Delete` gets one that the simulator chose.
+`Data` of an answer is available to `Fn::GetAtt` in other custom resources and in
+outputs, for text, numbers and booleans. With `NoEcho` an output shows `*****`.
+The caller needs `lambda:InvokeFunction` on the function for `CreateStack` and
+`DeleteStack`, and the usual actions for the native resources.
+
+### Limits and choices of the simulator
+
+- There is no `UpdateStack` or change set, so no function gets `Update`.
+- `ServiceToken` is a function of the same Region without version or alias. An
+  Amazon SNS topic is refused.
+- A native resource cannot depend on a custom resource, because native resources
+  are created together first. Such a template is refused before anything exists.
+  So is one that also declares `AWS::EC2::Instance`, and a Service Catalog product
+  with a custom resource.
+- `ServiceTimeout` is 1 to 3,600 seconds, 3,600 by default. It counts from the
+  start of the function. A request that waits an hour for a sandbox fails.
+- A function that ends without an answer fails its request at once, where AWS
+  waits for the timeout.
+- The stack continues when the function has ended, not at the moment of its answer.
+- The resolved properties of one custom resource have at most 192 KiB. The
+  parameters and all resolved values of one stack, also of its native resources
+  and outputs, have at most 4 MiB together. Both count the values as JSON, where
+  `<`, `>` and `&` take six bytes, and also what a function such as `Fn::Select`
+  reads. A value that a custom resource or an output with its answer uses counts
+  once more, because the stack saves it until then. The simulator counts while it resolves, so a short template that repeats
+  a long value is refused before the value exists: `CreateStack` answers
+  `ValidationError`, or the stack rolls back if its functions already ran.
+- The saved state of a stack has at most 8 MiB when it is accepted and 16 MiB
+  later. A stack that would outgrow this rolls back.
+- [Quotas of AWS](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cloudformation-limits.html)
+  that hold for every stack: 200 parameters, 4,096 bytes for the value of one, 200
+  outputs, and 51,200 bytes for a template in the request.
+- One custom resource of a stack runs at a time, and the functions of all stacks
+  take turns in one sandbox. A stack keeps its latest 1,000 events.
+- AWS shows a `NoEcho` value in outputs; the simulator masks it.
 
 ## Host lifecycle
 
 1. Open `cfncallback.New` on the team's simulator database. In a short host
    transaction call `Issue` with the local stack ARN, request ID, invocation ID,
-   logical ID, request type and deadline. Include the existing physical ID for
-   Update and Delete. Persist the same request reference with the orchestration
+   logical ID, request type and the deadline for its start. Include the existing
+   physical ID for Update and Delete. Persist the same request reference with the orchestration
    checkpoint and commit before invoking the function.
 2. Put `sink.ResponseURL()` in the event, supply the trusted SDK module files,
    and wrap the Lambda's existing saved-role exchange with `sink.Exchange`.
-   The URL is an opaque nonce with no network destination. The exchange checks
-   the host binding and consumes at most one response. Other SDK operations go
-   through the function's saved role as usual.
+   The URL has the form of an S3 URL with a random path, and the simulator never
+   connects to it. The exchange answers `cfnresponse.send` and a `PUT` of the
+   function's own `urllib` code to that URL, checks the whole URL and the host
+   binding, and consumes at most one response. A second or late `PUT` gets 403 and
+   an invalid body 400. Other operations go through the saved role as usual.
+   Call `Start` with the time for an answer when the function has its sandbox.
 3. Use `Inspect` in a short host transaction to reconcile the durable state.
    It returns PENDING, SUCCESS, FAILED, CANCELLED or EXPIRED. The host may
    cancel a pending request by its exact reference. An elapsed deadline is
@@ -47,6 +139,7 @@ def handler(event, context):
 ```
 
 Create and Update responses accept a JSON object for Data and a boolean NoEcho.
+A `null` for Data or Reason counts as absent, as `None` in Python code.
 The module defaults NoEcho to false. On failure, pass `cfnresponse.FAILED` and
 an optional `reason`; the module supplies a generic reason when omitted. The
 internal receipt preserves the exact payload, including NoEcho data, so
@@ -55,14 +148,23 @@ orchestrators must keep that payload out of public diagnostics.
 A successful Update may propose a different physical ID. The internal receipt
 retains both the original and proposed identities for host reconciliation. On
 Delete, an omitted physical ID acknowledges the physical ID from the event.
-Delete takes an empty data object and the default NoEcho value. On Create or
-Update an omitted ID uses the Lambda log stream when provided. Local invocations
-without a log stream fall back to the existing physical ID or the host request ID.
+Data and NoEcho have no use there and are not sent. A handler that sends its own
+JSON may include them, or name another physical ID, as the AWS module does; the
+stack still deletes the ID that it asked for. On Create or Update an omitted ID
+uses the log stream name of the invocation.
 
-The callback store touches only its own SQLite rows. It never removes an S3
-object, version, delete marker or bucket. A terminal Delete response records the
-provider's acknowledgement. Checking resource ownership and observing successful
-physical cleanup are responsibilities of the stack lifecycle.
+The callback store touches only its own SQLite rows. A terminal Delete response
+records the acknowledgement of the function. The stack checks the ownership and
+removal of its native resources itself.
+
+## Verification
+
+`test/e2e/cloudformation_custom_resources.py` runs the lifecycle, a restart and
+the HTTP of a function against the real binary with boto3. No check of a pull
+request starts it: run it by hand, or with `test/e2e/service_scripts.py`, which a
+full CI run starts. Go tests cover the refusals and the queue. The states are modeled in
+[CFNCustomResourceStack](../formal/CFNCustomResourceStack.tla) and
+[CFNCallbackLifecycle](../formal/CFNCallbackLifecycle.tla).
 
 [AWS custom-resource request and response reference](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/crpg-ref-responses.html)
 and [AWS Python cfn-response interface](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cfn-lambda-function-code-cfnresponsemodule.html).

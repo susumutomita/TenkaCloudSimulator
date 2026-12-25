@@ -224,7 +224,7 @@ func TestStackConditionalInactiveShapesAndBudgetsFailClosed(t *testing.T) {
 		t.Fatal("node budget not enforced")
 	}
 	defs := map[string]any{}
-	for i := 0; i < 101; i++ {
+	for i := 0; i < 201; i++ {
 		defs["P"+strings.Repeat("x", i)] = map[string]any{"Type": "String", "Default": "safe"}
 	}
 	if _, err := stackParameterValues(defs, nil); err == nil {

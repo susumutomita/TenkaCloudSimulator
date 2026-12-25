@@ -8707,7 +8707,8 @@
         "internal/server/server.go",
         "go.mod",
         "go.sum",
-        "formal/WAFRequestEvaluation.md"
+        "formal/WAFRequestEvaluation.md",
+        "internal/aws/apigateway_dispatch.go"
       ],
       "mutants": [
         {
@@ -20087,7 +20088,13 @@
       "source_scope": [
         "internal/aws/lambda_bridge.go",
         "internal/aws/lambda_bridge_test.go",
-        "internal/aws/lambda_bridge_cancel_test.go"
+        "internal/aws/lambda_bridge_cancel_test.go",
+        "internal/aws/lambda_http.go",
+        "internal/aws/lambda_http_test.go",
+        "internal/aws/guesthttp/guesthttp.go",
+        "internal/aws/bridge/http/__init__.py",
+        "internal/aws/bridge/http/client.py",
+        "internal/aws/apirouting/response.go"
       ],
       "mutants": [
         {
@@ -43762,7 +43769,8 @@
       "source_scope": [
         "internal/aws/bridge/cfnresponse.py",
         "internal/aws/cfncallback/exchange.go",
-        "internal/aws/cfncallback/store.go"
+        "internal/aws/cfncallback/store.go",
+        "internal/aws/guesthttp/guesthttp.go"
       ],
       "mutants": [
         {
@@ -77606,6 +77614,141 @@
             }
           ],
           "expect_invariant": "ResultOnce"
+        }
+      ]
+    },
+    {
+      "id": "CFNCustomResourceStack",
+      "model": "formal/CFNCustomResourceStack.tla",
+      "config": "formal/CFNCustomResourceStack.cfg",
+      "bounds": "One stack with two ordered custom resources, one request in flight, a Create that cannot be sent or started, a stop of the simulator at any point of a request, and DeleteStack in every state.",
+      "properties": [
+        "TypeOK",
+        "CreateRunsOnce",
+        "FailureEndsCreation",
+        "CompleteIsWhole",
+        "NativeOutlivesEffects",
+        "ReverseRemoval",
+        "DeleteFollowsCreate",
+        "AcceptedAnswerIsUsed"
+      ],
+      "limits": "States of the stack driver only. The native resources are one Boolean, and a refusal to remove them is a free choice. The answer itself, its nonce and its deadline are CFNCallbackLifecycle. A retained resource, permissions, property resolution, the size limits of values and of the saved stack, NoEcho, SQL and the function are not modeled; Go tests and the e2e script cover them. Not a refinement proof of the Go code.",
+      "source_scope": [
+        "internal/aws/cloudformation.go",
+        "internal/aws/cloudformation_custom.go",
+        "internal/aws/cloudformation_custom_run.go",
+        "internal/aws/cloudformation_custom_test.go",
+        "internal/aws/cloudformation_events.go",
+        "internal/aws/cloudformation_validate.go",
+        "internal/aws/cloudformation_conditions_link.go",
+        "internal/aws/s3_cloudformation.go",
+        "internal/aws/servicecatalog_stacks.go",
+        "internal/server/server.go"
+      ],
+      "mutants": [
+        {
+          "id": "RerunCreateAfterStop",
+          "edits": [
+            {
+              "old": "THEN \"COMPLETE\"\n                   ELSE IF asked[flight.r]",
+              "new": "THEN \"COMPLETE\"\n                   ELSE IF ~flight.owner /\\ flight.answer = \"PENDING\" THEN \"WAITING\"\n                   ELSE IF asked[flight.r]",
+              "count": 1
+            },
+            {
+              "old": "    /\\ \\A r \\in Resources : res[r] \\in {\"WAITING\", \"GONE\"}\n",
+              "new": "    /\\ \\A r \\in Resources : res[r] = \"GONE\"\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CreateRunsOnce"
+        },
+        {
+          "id": "CompleteWithoutAll",
+          "edits": [
+            {
+              "old": "/\\ status = \"CREATE_IN_PROGRESS\" /\\ Idle\n    /\\ \\A r \\in Resources : res[r] = \"COMPLETE\"\n",
+              "new": "/\\ status = \"CREATE_IN_PROGRESS\" /\\ Idle\n    /\\ \\E r \\in Resources : res[r] = \"COMPLETE\"\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "CompleteIsWhole"
+        },
+        {
+          "id": "SkipDeleteAfterFailedCreate",
+          "edits": [
+            {
+              "old": "/\\ \\A r \\in Resources : res[r] \\in {\"WAITING\", \"GONE\"}\n",
+              "new": "/\\ \\A r \\in Resources : res[r] \\in {\"WAITING\", \"FAILED\", \"GONE\"}\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NativeOutlivesEffects"
+        },
+        {
+          "id": "AcceptFailedDelete",
+          "edits": [
+            {
+              "old": "LET done == flight.answer = \"SUCCESS\"\n",
+              "new": "LET done == flight.answer # \"PENDING\"\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "NativeOutlivesEffects"
+        },
+        {
+          "id": "DeleteInAnyOrder",
+          "edits": [
+            {
+              "old": "    /\\ \\A q \\in Resources : q > r => res[q] \\in {\"WAITING\", \"GONE\"}\n",
+              "new": "",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "ReverseRemoval"
+        },
+        {
+          "id": "DropAnswerAfterStop",
+          "edits": [
+            {
+              "old": "IF flight.answer = \"SUCCESS\" THEN \"COMPLETE\"",
+              "new": "IF flight.answer = \"SUCCESS\" /\\ flight.owner THEN \"COMPLETE\"",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "AcceptedAnswerIsUsed"
+        },
+        {
+          "id": "DeleteAfterRefusedCreate",
+          "edits": [
+            {
+              "old": "res' = [res EXCEPT ![r] = \"GONE\"]",
+              "new": "res' = [res EXCEPT ![r] = \"FAILED\"]",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteFollowsCreate"
+        },
+        {
+          "id": "DeleteAfterUnstartedCreate",
+          "edits": [
+            {
+              "old": "THEN \"FAILED\" ELSE \"GONE\"\n",
+              "new": "THEN \"FAILED\" ELSE \"FAILED\"\n",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "DeleteFollowsCreate"
+        },
+        {
+          "id": "UnstartedCreateGoesOn",
+          "edits": [
+            {
+              "old": "IF next \\in {\"FAILED\", \"GONE\"} /\\ status",
+              "new": "IF next = \"FAILED\" /\\ status",
+              "count": 1
+            }
+          ],
+          "expect_invariant": "FailureEndsCreation"
         }
       ]
     }

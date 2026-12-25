@@ -1350,6 +1350,7 @@ REQUIRED_SOURCE_SCOPES['WAFRequestEvaluation'] = {'formal/WAFRequestEvaluation.m
  'go.mod',
  'go.sum',
  'internal/aws/apigateway_deployments.go',
+ 'internal/aws/apigateway_dispatch.go',
  'internal/aws/apigateway_invoke.go',
  'internal/aws/apigateway_store.go',
  'internal/aws/s3.go',
@@ -2054,7 +2055,7 @@ REQUIRED_SOURCE_SCOPES['LambdaSourceEdit'] = {'internal/aws/lambda_source.go'}
 BASE_MODELS.add('LambdaExecutionRoleBridge')
 BASE_INVARIANTS['LambdaExecutionRoleBridge'] = {'TypeOK', 'NoCallerEscalation', 'NoCallerNarrowing', 'CanceledNotDispatched'}
 REQUIRED_MUTANTS['LambdaExecutionRoleBridge'] = {'InheritCallerSession', 'IntersectCallerSession', 'DispatchAfterCancel'}
-REQUIRED_SOURCE_SCOPES['LambdaExecutionRoleBridge'] = {'internal/aws/lambda_bridge.go', 'internal/aws/lambda_bridge_test.go', 'internal/aws/lambda_bridge_cancel_test.go'}
+REQUIRED_SOURCE_SCOPES['LambdaExecutionRoleBridge'] = {'internal/aws/lambda_bridge.go', 'internal/aws/lambda_bridge_test.go', 'internal/aws/lambda_bridge_cancel_test.go', 'internal/aws/apirouting/response.go', 'internal/aws/lambda_http.go', 'internal/aws/lambda_http_test.go', 'internal/aws/guesthttp/guesthttp.go', 'internal/aws/bridge/http/__init__.py', 'internal/aws/bridge/http/client.py'}
 
 class GateError(ValueError):
     pass
@@ -6852,6 +6853,7 @@ REQUIRED_MUTANTS['CFNCallbackLifecycle'] = {
 REQUIRED_SOURCE_SCOPES['CFNCallbackLifecycle'] = {
     'internal/aws/bridge/cfnresponse.py',
     'internal/aws/cfncallback/exchange.go',
+    'internal/aws/guesthttp/guesthttp.go',
     'internal/aws/cfncallback/store.go',
 }
 
@@ -16236,4 +16238,30 @@ REQUIRED_SOURCE_SCOPES['GCPServiceOperations'] = {
     'internal/gcp/mediacdn/mediacdn_test.go',
     'internal/gcp/mediacdn/store.go',
     'test/e2e/gcp_services_browser.py',
+}
+
+
+BASE_MODELS.add('CFNCustomResourceStack')
+BASE_INVARIANTS['CFNCustomResourceStack'] = {
+    'TypeOK', 'CreateRunsOnce', 'FailureEndsCreation', 'CompleteIsWhole',
+    'NativeOutlivesEffects', 'ReverseRemoval', 'DeleteFollowsCreate',
+    'AcceptedAnswerIsUsed',
+}
+REQUIRED_MUTANTS['CFNCustomResourceStack'] = {
+    'RerunCreateAfterStop', 'CompleteWithoutAll', 'SkipDeleteAfterFailedCreate',
+    'AcceptFailedDelete', 'DeleteInAnyOrder', 'DropAnswerAfterStop',
+    'DeleteAfterRefusedCreate', 'DeleteAfterUnstartedCreate',
+    'UnstartedCreateGoesOn',
+}
+REQUIRED_SOURCE_SCOPES['CFNCustomResourceStack'] = {
+    'internal/aws/cloudformation.go',
+    'internal/aws/cloudformation_custom.go',
+    'internal/aws/cloudformation_custom_run.go',
+    'internal/aws/cloudformation_custom_test.go',
+    'internal/aws/cloudformation_events.go',
+    'internal/aws/cloudformation_validate.go',
+    'internal/aws/cloudformation_conditions_link.go',
+    'internal/aws/s3_cloudformation.go',
+    'internal/aws/servicecatalog_stacks.go',
+    'internal/server/server.go',
 }

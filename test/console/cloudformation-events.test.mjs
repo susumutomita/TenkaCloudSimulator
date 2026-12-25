@@ -13,10 +13,10 @@ test('event projection includes only recorded fields and preserves newest-first 
     field('Timestamp','2026-11-08T00:00:00Z'), field('ResourceStatus','CREATE_COMPLETE'),
     field('LogicalResourceId','Resource'), field('PhysicalResourceId','physical'),
     field('ResourceType','AWS::SSM::Parameter'), field('ResourceProperties','private'),
-    field('ResourceStatusReason','private'), field('ClientRequestToken','private')]);
+    field('ResourceStatusReason','The function answered FAILED: no seed'), field('ClientRequestToken','private')]);
   const projected = stackEvents(response('DescribeStackEvents', [element('StackEvents', [event('new'), event('old')]),field('NextToken','cursor')]));
   assert.deepEqual(projected.events.map(event => event.id), ['new','old']);
-  assert.deepEqual(projected.events[0], {id:'new',stackId:'stack-id',timestamp:'2026-11-08T00:00:00Z',status:'CREATE_COMPLETE',logicalId:'Resource',physicalId:'physical',resourceType:'AWS::SSM::Parameter'});
+  assert.deepEqual(projected.events[0], {id:'new',stackId:'stack-id',timestamp:'2026-11-08T00:00:00Z',status:'CREATE_COMPLETE',logicalId:'Resource',physicalId:'physical',resourceType:'AWS::SSM::Parameter',reason:'The function answered FAILED: no seed'});
   assert.equal(projected.nextToken,'cursor');
   assert.equal(JSON.stringify(projected).includes('private'),false);
 });

@@ -74,7 +74,7 @@ func TestPrivateRESTInvokesActualSavedRolePythonAfterServicePermission(t *testin
 		t.Fatal(err)
 	}
 	gateway := &Gateway{Store: db, Identities: identities, Lambdas: functions}
-	if _, err = gateway.invokeREST(ctx, function.Region, route, "/wp-json/batch/v1", "POST", event); iamCode(err) != "BadGatewayException" {
+	if _, err = gateway.runREST(ctx, restTarget{region: function.Region, path: "/wp-json/batch/v1"}, route, "POST", event); iamCode(err) != "BadGatewayException" {
 		t.Fatal("missing service permission executed", err)
 	}
 	source := "arn:aws:execute-api:us-east-1:000000000000:" + metadata.ID + "/prod/POST/*"
@@ -86,7 +86,7 @@ func TestPrivateRESTInvokesActualSavedRolePythonAfterServicePermission(t *testin
 	if _, err = functions.runner(ctx); err != nil {
 		t.Fatal(err)
 	}
-	response, err := gateway.invokeREST(ctx, function.Region, route, "/wp-json/batch/v1", "POST", event)
+	response, err := gateway.runREST(ctx, restTarget{region: function.Region, path: "/wp-json/batch/v1"}, route, "POST", event)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,13 +111,13 @@ func TestPrivateRESTInvokesActualSavedRolePythonAfterServicePermission(t *testin
 			t.Fatal("native transport allowed active response", recorder.Header())
 		}
 	}
-	if _, err = gateway.invokeREST(ctx, function.Region, route, "/wp-json/batch/v1", "GET", event); iamCode(err) != "BadGatewayException" {
+	if _, err = gateway.runREST(ctx, restTarget{region: function.Region, path: "/wp-json/batch/v1"}, route, "GET", event); iamCode(err) != "BadGatewayException" {
 		t.Fatal("source method restriction ignored", err)
 	}
 	if err = permissions.Remove(ctx, function.Region, function.Name, "allow-proxy", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = gateway.invokeREST(ctx, function.Region, route, "/wp-json/batch/v1", "POST", event); iamCode(err) != "BadGatewayException" {
+	if _, err = gateway.runREST(ctx, restTarget{region: function.Region, path: "/wp-json/batch/v1"}, route, "POST", event); iamCode(err) != "BadGatewayException" {
 		t.Fatal("revoked service grant still executed", err)
 	}
 }

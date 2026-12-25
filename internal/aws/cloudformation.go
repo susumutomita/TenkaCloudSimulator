@@ -24,6 +24,7 @@ import (
 
 	"github.com/ncruces/go-sqlite3"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/catalog"
+	"github.com/susumutomita/TenkaCloudSimulator/internal/aws/cfncallback"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	"go.yaml.in/yaml/v3"
 )
@@ -37,6 +38,8 @@ type StackStore struct {
 	instanceAttempts     sync.Map
 	internetGatewayPages ec2InternetGatewayPager
 	routeTablePages      ec2RouteTablePager
+	callbacks            *cfncallback.Store
+	driver               stackDriver
 }
 type StackResource struct {
 	LogicalID, Type, PhysicalID string
@@ -45,6 +48,7 @@ type StackResource struct {
 	NativeIAM                   *stackNativeIAM   `json:",omitempty"`
 	StateHash                   string            `json:",omitempty"`
 	StateParts                  map[string]string `json:",omitempty"`
+	Custom                      *stackCustom      `json:",omitempty"`
 }
 type StackRecord struct {
 	Status                    string `json:",omitempty"`
@@ -56,6 +60,8 @@ type StackRecord struct {
 	Resources                 []StackResource
 	Parameters                map[string]string
 	ResolvedParameters        map[string]string `json:",omitempty"`
+	StatusReason              string            `json:",omitempty"`
+	Deferred                  *stackDeferred    `json:",omitempty"`
 }
 
 func NewStackStore(db *sql.DB) (*StackStore, error) {
@@ -111,7 +117,11 @@ func NewStackStoreWithRoutes(db *sql.DB, routes *ServiceRoutes) (*StackStore, er
 	if err == nil {
 		err = initStackEvents(db)
 	}
-	return &StackStore{db: db, delegatedIAM: routes != nil && routes.external["iam"]}, err
+	var callbacks *cfncallback.Store
+	if err == nil {
+		callbacks, err = cfncallback.New(db)
+	}
+	return &StackStore{db: db, callbacks: callbacks, driver: newStackDriver(), delegatedIAM: routes != nil && routes.external["iam"]}, err
 }
 func taggedYAML(n *yaml.Node) (any, error) {
 	nodes := 0
@@ -217,25 +227,31 @@ func stackTaggedYAMLNode(n *yaml.Node, depth int, nodes *int) (any, error) {
 func object(v any) map[string]any { m, _ := v.(map[string]any); return m }
 func stringValue(v any) string    { s, _ := v.(string); return s }
 
-func resolve(v any, refs map[string]string, attributes map[string]string) (any, error) {
+func (v stackValues) resolve(value any) (any, error) {
 	nodes := 0
-	return stackResolveValue(v, refs, attributes, 1, &nodes)
+	return v.resolveNode(value, 1, &nodes)
 }
 
-func stackResolveValue(v any, refs, attributes map[string]string, depth int, nodes *int) (result any, err error) {
+func (v stackValues) resolveNode(value any, depth int, nodes *int) (result any, err error) {
 	*nodes++
 	if depth > stackConditionalDepth || *nodes > stackConditionalNodes {
 		return nil, fmt.Errorf("resolved value exceeds local depth/node bound")
 	}
 	defer func() {
-		if text, ok := result.(string); ok && len(text) > stackIntrinsicStringBytes {
+		text, ok := result.(string)
+		if ok && len(text) > stackIntrinsicStringBytes {
 			result, err = nil, fmt.Errorf("resolved string exceeds local byte bound")
+		}
+		if err == nil && ok {
+			err = v.budget.text(text)
+		} else if err == nil {
+			err = v.budget.take(len("false,")) // Also the brackets of a list or an object.
 		}
 	}()
 	next := func(value any) (any, error) {
-		return stackResolveValue(value, refs, attributes, depth+1, nodes)
+		return v.resolveNode(value, depth+1, nodes)
 	}
-	switch x := v.(type) {
+	switch x := value.(type) {
 	case string:
 		return x, nil
 	case bool:
@@ -245,39 +261,39 @@ func stackResolveValue(v any, refs, attributes map[string]string, depth int, nod
 	case []any:
 		r := []any{}
 		for _, c := range x {
-			v, e := next(c)
+			item, e := next(c)
 			if e != nil {
 				return nil, e
 			}
-			r = append(r, v)
+			r = append(r, item)
 		}
 		return r, nil
 	case map[string]any:
 		if raw, ok := x["Ref"]; ok {
 			key := stringValue(raw)
-			v, found := refs[key]
+			known, found := v.refs[key]
 			if !found || len(x) != 1 {
 				return nil, fmt.Errorf("unknown Ref %s", key)
 			}
-			return v, nil
+			return known, nil
 		}
 		if raw, ok := x["Fn::GetAtt"]; ok {
 			key := stringValue(raw)
 			if a, ok := raw.([]any); ok && len(a) == 2 {
 				key = stringValue(a[0]) + "." + stringValue(a[1])
 			}
-			v, found := attributes[key]
+			known, found := v.attrs[key]
 			if !found || len(x) != 1 {
 				return nil, fmt.Errorf("unknown GetAtt %s", key)
 			}
-			return v, nil
+			return known, nil
 		}
 		if raw, ok := x["Fn::Sub"]; ok {
 			source, valid := raw.(string)
 			if !valid || len(x) != 1 {
 				return nil, fmt.Errorf("only scalar Fn::Sub is supported")
 			}
-			return stackResolveSub(source, refs, attributes)
+			return v.sub(source)
 		}
 		for _, key := range []string{"Fn::Select", "Fn::GetAZs", "Fn::Base64"} {
 			raw, ok := x[key]
@@ -314,9 +330,13 @@ func stackResolveValue(v any, refs, attributes map[string]string, depth int, nod
 					return nil, fmt.Errorf("GetAZs region must resolve to a string")
 				}
 				if region == "" {
-					region = refs["AWS::Region"]
+					region = v.refs["AWS::Region"]
 				}
-				return localAvailabilityZones(region)
+				zones, err := localAvailabilityZones(region)
+				if err == nil {
+					err = v.budget.text(region + "a")
+				}
+				return zones, err
 			case "Fn::Select":
 				args := raw.([]any)
 				// Validate the index before resolving the list, preserving the
@@ -356,6 +376,9 @@ func stackResolveValue(v any, refs, attributes map[string]string, depth int, nod
 				return nil, fmt.Errorf("unsupported intrinsic %s", k)
 			}
 			value, e := next(c)
+			if e == nil {
+				e = v.budget.text(k)
+			}
 			if e != nil {
 				return nil, e
 			}
@@ -364,6 +387,78 @@ func stackResolveValue(v any, refs, attributes map[string]string, depth int, nod
 		return r, nil
 	}
 	return nil, fmt.Errorf("unsupported template value")
+}
+
+// walkStackReferences reports every name that Ref, Fn::GetAtt and Fn::Sub use in
+// a template value: a logical ID, a parameter, or "LogicalID.Attribute".
+func walkStackReferences(value any, add func(string)) {
+	var walk func(any)
+	walk = func(value any) {
+		switch v := value.(type) {
+		case []any:
+			for _, item := range v {
+				walk(item)
+			}
+		case map[string]any:
+			for field, item := range v {
+				switch field {
+				case "Ref":
+					add(stringValue(item))
+				case "Fn::GetAtt":
+					if array, ok := item.([]any); ok && len(array) == 2 {
+						add(stringValue(array[0]) + "." + stringValue(array[1]))
+					} else {
+						add(stringValue(item))
+					}
+				case "Fn::Sub":
+					// The compiler has already validated substitution syntax.
+					parts, _ := stackSubParts(stringValue(item))
+					for _, part := range parts {
+						if part.name != "" && !part.escaped {
+							add(part.name)
+						}
+					}
+				default:
+					walk(item)
+				}
+			}
+		}
+	}
+	walk(value)
+}
+
+// stackDependencies returns the resources that one declaration waits for.
+func stackDependencies(raw, resources map[string]any) (map[string]bool, error) {
+	dependencies := map[string]bool{}
+	add := func(reference string) {
+		name, _, _ := strings.Cut(reference, ".")
+		if _, found := resources[name]; found {
+			dependencies[name] = true
+		}
+	}
+	if explicit, exists := raw["DependsOn"]; exists {
+		var names []any
+		switch v := explicit.(type) {
+		case string:
+			names = []any{v}
+		case []any:
+			names = v
+		default:
+			return nil, fmt.Errorf("DependsOn must be a logical ID or array of logical IDs")
+		}
+		if len(names) == 0 {
+			return nil, fmt.Errorf("DependsOn must not be empty")
+		}
+		for _, value := range names {
+			name, valid := value.(string)
+			if _, found := resources[name]; !valid || !found {
+				return nil, fmt.Errorf("unknown DependsOn logical ID")
+			}
+			dependencies[name] = true
+		}
+	}
+	walkStackReferences(raw["Properties"], add)
+	return dependencies, nil
 }
 
 // resourceOrder rejects cycles and resolves forward Ref/GetAtt/Sub dependencies
@@ -385,68 +480,10 @@ func resourceOrder(resources map[string]any) ([]string, error) {
 			return fmt.Errorf("cyclic resource dependency: %s", key)
 		}
 		state[key] = 1
-		dependencies := map[string]bool{}
-		add := func(reference string) {
-			name, _, _ := strings.Cut(reference, ".")
-			if _, found := resources[name]; found {
-				dependencies[name] = true
-			}
+		dependencies, err := stackDependencies(object(resources[key]), resources)
+		if err != nil {
+			return err
 		}
-		var walk func(any)
-		walk = func(value any) {
-			switch v := value.(type) {
-			case []any:
-				for _, item := range v {
-					walk(item)
-				}
-			case map[string]any:
-				for field, item := range v {
-					switch field {
-					case "Ref":
-						add(stringValue(item))
-					case "Fn::GetAtt":
-						if array, ok := item.([]any); ok && len(array) == 2 {
-							add(stringValue(array[0]))
-						} else {
-							add(stringValue(item))
-						}
-					case "Fn::Sub":
-						// The compiler has already validated substitution syntax.
-						parts, _ := stackSubParts(stringValue(item))
-						for _, part := range parts {
-							if part.name != "" && !part.escaped {
-								add(part.name)
-							}
-						}
-					default:
-						walk(item)
-					}
-				}
-			}
-		}
-		raw := object(resources[key])
-		if explicit, exists := raw["DependsOn"]; exists {
-			var names []any
-			switch v := explicit.(type) {
-			case string:
-				names = []any{v}
-			case []any:
-				names = v
-			default:
-				return fmt.Errorf("DependsOn must be a logical ID or array of logical IDs")
-			}
-			if len(names) == 0 {
-				return fmt.Errorf("DependsOn must not be empty")
-			}
-			for _, value := range names {
-				name, valid := value.(string)
-				if _, found := resources[name]; !valid || !found {
-					return fmt.Errorf("unknown DependsOn logical ID")
-				}
-				dependencies[name] = true
-			}
-		}
-		walk(raw["Properties"])
 		names := []string{}
 		for dependency := range dependencies {
 			names = append(names, dependency)
@@ -495,6 +532,7 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 	record := StackRecord{Name: name, ID: id, Region: region, Created: time.Now().UTC().Format(time.RFC3339), Outputs: map[string]string{}, Parameters: map[string]string{}}
 	refs := map[string]string{"AWS::Region": region, "AWS::AccountId": "000000000000", "AWS::StackName": name, "AWS::StackId": id, "AWS::Partition": "aws", "AWS::URLSuffix": "amazonaws.com"}
 	attrs := map[string]string{}
+	resolver := newStackValues(refs, attrs)
 	definitions := object(template["Parameters"])
 	if _, exists := template["Parameters"]; exists && definitions == nil {
 		return fail("Parameters must be an object.")
@@ -507,6 +545,9 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 		return fail(err.Error())
 	}
 	for key, value := range values {
+		if e = resolver.budget.text(key, value); e != nil {
+			return fail(e.Error())
+		}
 		refs[key] = value
 		record.Parameters[key] = value
 	}
@@ -523,6 +564,9 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 			value, ok := record.ResolvedParameters[key]
 			if !ok {
 				return fail("Missing resolved SSM parameter.")
+			}
+			if e = resolver.budget.text(key, value); e != nil {
+				return fail(e.Error())
 			}
 			refs[key] = value
 		}
@@ -581,13 +625,29 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 	if err != nil {
 		return fail(err.Error())
 	}
+	if err = checkStackCustomUse(resources); err != nil {
+		return fail(err.Error())
+	}
 	var declaredRoles []StackResource
 	nextRevision := map[string]int{}
 	for _, key := range keys {
 		raw := object(resources[key])
 		kind := stringValue(raw["Type"])
+		if stackCustomKind(kind) {
+			custom, e := compileStackCustom(region, object(raw["Properties"]), resolver)
+			if e != nil {
+				return fail(key + ": " + e.Error())
+			}
+			if enabled[key] {
+				if e = record.know(raw["Properties"], resolver); e != nil {
+					return fail(e.Error())
+				}
+				record.Resources = append(record.Resources, StackResource{LogicalID: key, Type: kind, Custom: custom, Retain: raw["DeletionPolicy"] == "Retain"})
+			}
+			continue
+		}
 
-		resolved, e := resolve(raw["Properties"], refs, attrs)
+		resolved, e := resolver.resolve(raw["Properties"])
 		if e != nil {
 			return fail(e.Error())
 		}
@@ -756,7 +816,16 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 		if e = stackConditionalLinks(projected, resources, refs, enabled, true); e != nil {
 			return fail(e.Error())
 		}
-		v, e := resolve(projected, refs, attrs)
+		if usesStackCustom(projected, resources) {
+			if e = record.know(projected, resolver); e != nil {
+				return fail(e.Error())
+			}
+			if record.Deferred.Outputs[key], e = stackCustomScalars(projected); e != nil {
+				return fail(e.Error())
+			}
+			continue
+		}
+		v, e := resolver.resolve(projected)
 		if e != nil {
 			return fail(e.Error())
 		}
@@ -764,7 +833,14 @@ func compileStackWithResolvers(region, name, body string, parameters map[string]
 		if !ok {
 			return fail("Outputs must resolve to strings.")
 		}
+		if record.Deferred != nil {
+			record.Deferred.Outputs[key] = s // Shown once every function has answered.
+			continue
+		}
 		record.Outputs[key] = s
+	}
+	if record.Deferred != nil {
+		record.Deferred.Left = *resolver.budget
 	}
 	return record, nil
 }
@@ -792,7 +868,8 @@ func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecor
 	if prepareErr != nil {
 		return prepareErr
 	}
-	if entry != nil {
+	custom := hasStackCustom(record)
+	if entry != nil || custom {
 		record.Status = "CREATE_IN_PROGRESS"
 	}
 	// Admission/generation snapshots belong to this attempt. A rolled-back
@@ -828,6 +905,9 @@ func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecor
 	if err != nil {
 		return err
 	}
+	if len(document) > stackDocumentBytes/2 {
+		return ssmFailure{"ValidationError", "The template, parameters and tags of the stack exceed 8 MiB as they are saved."}
+	}
 	if _, err = tx.Exec("INSERT INTO aws_cfn_stacks VALUES(?,?,?,?)", record.Region, record.Name, record.ID, string(document)); err != nil {
 		return stackConflict(err, "Stack already exists.")
 	}
@@ -839,6 +919,9 @@ func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecor
 	}
 	for index := range record.Resources {
 		r := record.Resources[index]
+		if r.Custom != nil {
+			continue // Its function runs once the native resources are committed.
+		}
 		if err = appendStackEvent(tx, record, &r, "CREATE_IN_PROGRESS"); err != nil {
 			return err
 		}
@@ -960,7 +1043,7 @@ func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecor
 	if err = saveStackAPIFingerprints(tx, &record); err != nil {
 		return err
 	}
-	if entry == nil {
+	if entry == nil && !custom {
 		if err = finishStackEvents(tx, record, false); err != nil {
 			return err
 		}
@@ -975,7 +1058,10 @@ func (s *StackStore) createCheckedContext(ctx context.Context, record StackRecor
 		return err
 	}
 	if entry == nil {
-		return tx.Commit()
+		if err = tx.Commit(); err == nil && custom {
+			s.driver.notify()
+		}
+		return err
 	}
 	// All declarations and claims now exist in this transaction. Refuse bad
 	// placement before publishing pending state; Launch only runs after commit.
@@ -1031,7 +1117,7 @@ func (s *StackStore) Delete(region, name string) error {
 func (s *StackStore) deleteChecked(region, name string, authorize func(StackRecord) error) error {
 	return s.deleteCheckedContext(context.Background(), region, name, authorize)
 }
-func (s *StackStore) deleteCheckedContext(ctx context.Context, region, name string, authorize func(StackRecord) error) error {
+func (s *StackStore) deleteCheckedContext(ctx context.Context, region, name string, authorize func(StackRecord) error, retain ...string) error {
 	// Capture and authorize an incarnation before invalidating live network NICs.
 	// No SQL transaction is held while seal/join waits for packet callbacks.
 	captured, err := stackRecords(s.db, region, name)
@@ -1045,6 +1131,10 @@ func (s *StackStore) deleteCheckedContext(ctx context.Context, region, name stri
 		if err = authorize(captured[0]); err != nil {
 			return err
 		}
+	}
+	// Refuse before the instance stops. The transaction below checks again.
+	if err = retainStackCustom(captured[0], retain); err != nil {
+		return err
 	}
 	if err = s.checkPolicyOwner(captured[0]); err != nil {
 		return err
@@ -1091,11 +1181,11 @@ func (s *StackStore) deleteCheckedContext(ctx context.Context, region, name stri
 			return err
 		}
 	}
-	if err = checkStackIAM(tx, records[0], "before-delete"); err != nil {
+	if err = retainStackCustom(records[0], retain); err != nil {
 		return err
 	}
-	if err = checkStackAPIFingerprints(tx, records[0]); err != nil {
-		return err
+	if hasStackCustom(records[0]) {
+		return s.beginStackDelete(ctx, tx, records[0])
 	}
 	if err = beginStackEvents(tx, records[0]); err != nil {
 		return err
@@ -1103,80 +1193,23 @@ func (s *StackStore) deleteCheckedContext(ctx context.Context, region, name stri
 	if err = appendStackEvent(tx, records[0], nil, "DELETE_IN_PROGRESS"); err != nil {
 		return err
 	}
-	var inventoryRetirements []stackInventoryRetirement
-	for i := len(records[0].Resources) - 1; i >= 0; i-- {
-		r := records[0].Resources[i]
-		if err = appendStackEvent(tx, records[0], &r, "DELETE_IN_PROGRESS"); err != nil {
-			return err
-		}
-		namespace := stackResourceNamespace(region, r.Type)
-		var owned int
-		if err = tx.QueryRow("SELECT count(*) FROM aws_cfn_ownership WHERE namespace=? AND kind=? AND physical_id=? AND stack_id=?", namespace, r.Type, r.PhysicalID, records[0].ID).Scan(&owned); err != nil {
-			return err
-		}
-		if owned != 1 {
-			return ssmFailure{"ValidationError", "Stack resource ownership changed; deletion refused."}
-		}
-		if r.Type == stackTaskDefinition {
-			if r.Retain {
-				if err = appendStackEvent(tx, records[0], &r, "DELETE_SKIPPED"); err != nil {
-					return err
-				}
-				continue
-			}
-			err = catalog.DeregisterStackTaskDefinition(tx, region, r.PhysicalID)
-		} else if r.NativeIAM != nil {
-			err = deleteStackIAM(tx, r)
-		} else if r.Type == "AWS::EC2::Instance" {
-			// Actual retained owner cleanup completed outside this transaction.
-			// Failed final ownership/SQL checks must preserve its inventory.
-			var proof stackInventoryRetirement
-			proof, err = retireStackInventory(context.Background(), tx, records[0], r)
-			if err == nil {
-				inventoryRetirements = append(inventoryRetirements, proof)
-			}
-		} else if stackNetworkKind(r.Type) {
-			err = deleteStackNetwork(context.Background(), tx, records[0], r)
-		} else if stackAPIKind(r.Type) {
-			err = deleteStackAPI(context.Background(), tx, region, r)
-		} else if r.Type == stackWebACL || r.Type == stackWebACLAssociation {
-			err = deleteStackWAF(ctx, tx, records[0], r)
-		} else if r.Type == stackVpcOrigin {
-			err = deleteStackVpcOrigin(context.Background(), tx, r)
-		} else if r.Type == "AWS::SSM::Parameter" {
-			_, err = tx.Exec("DELETE FROM aws_ssm_parameters WHERE region=? AND name=?", region, r.PhysicalID)
-		} else if r.Type == "AWS::Lambda::Function" {
-			_, err = tx.Exec("DELETE FROM aws_lambda_functions WHERE region=? AND name=?", region, r.PhysicalID)
-		} else if r.Type == "AWS::S3::Bucket" {
-			err = s3DeleteBucket(tx, r.PhysicalID)
-			if core.Code(err) == "NoSuchBucket" {
-				err = nil
-			} else if core.Code(err) == "BucketNotEmpty" {
-				return ssmFailure{"ValidationError", "S3 bucket retains objects, versions, delete markers or multipart uploads; empty it explicitly before DeleteStack."}
-			}
-		} else if r.Type == "AWS::IAM::Role" {
-			var native int
-			if err = tx.QueryRow("SELECT count(*) FROM aws_iam_roles WHERE name=?", r.PhysicalID).Scan(&native); err != nil {
-				return err
-			}
-			if native != 0 {
-				return ssmFailure{"ValidationError", "Legacy stack cleanup cannot adopt native IAM ownership."}
-			}
-			_, err = tx.Exec("DELETE FROM identity_policies WHERE name=?", r.PhysicalID)
-		} else {
-			return ssmFailure{"ValidationError", "Unsupported stored stack resource type."}
-		}
-		if err != nil {
-			return err
-		}
-		if err = appendStackEvent(tx, records[0], &r, "DELETE_COMPLETE"); err != nil {
-			return err
-		}
-	}
-	if _, err = tx.Exec("DELETE FROM aws_cfn_ownership WHERE stack_id=?", records[0].ID); err != nil {
+	if err = s.removeStack(ctx, tx, records[0]); err != nil {
 		return err
 	}
-	result, err := tx.Exec("DELETE FROM aws_cfn_stacks WHERE id=?", records[0].ID)
+	if err = tx.Commit(); err != nil {
+		return err
+	}
+	s.instanceAttempts.Delete(records[0].ID)
+	return nil
+}
+
+// removeStack removes the native resources, claims and row of one stack.
+func (s *StackStore) removeStack(ctx context.Context, tx *sql.Tx, record StackRecord) error {
+	inventoryRetirements, err := removeStackResources(ctx, tx, record)
+	if err != nil {
+		return err
+	}
+	result, err := tx.Exec("DELETE FROM aws_cfn_stacks WHERE id=?", record.ID)
 	if err != nil {
 		return err
 	}
@@ -1189,28 +1222,123 @@ func (s *StackStore) deleteCheckedContext(ctx context.Context, region, name stri
 	}
 	// Event completion and retention can trigger further writes. Finish them
 	// before the final acknowledgement checks; only commit may follow those.
-	if err = finishStackEvents(tx, records[0], true); err != nil {
+	if err = finishStackEvents(tx, record, true); err != nil {
 		return err
 	}
 	var remainingStack, remainingClaims int
-	if err = tx.QueryRow("SELECT (SELECT count(*) FROM aws_cfn_stacks WHERE id=?),(SELECT count(*) FROM aws_cfn_ownership WHERE stack_id=?)", records[0].ID, records[0].ID).Scan(&remainingStack, &remainingClaims); err != nil {
+	if err = tx.QueryRow("SELECT (SELECT count(*) FROM aws_cfn_stacks WHERE id=?),(SELECT count(*) FROM aws_cfn_ownership WHERE stack_id=?)", record.ID, record.ID).Scan(&remainingStack, &remainingClaims); err != nil {
 		return err
 	}
 	if remainingStack != 0 || remainingClaims != 0 {
 		return errors.New("stack cleanup postcondition failed")
 	}
-	if err = checkStackWAF(ctx, tx, records[0], true); err != nil {
+	return checkStackRemoved(ctx, tx, record, inventoryRetirements)
+}
+
+// removeStackResources removes the native resources in reverse order and drops
+// their claims. The caller decides what becomes of the stack itself.
+func removeStackResources(ctx context.Context, tx *sql.Tx, record StackRecord) ([]stackInventoryRetirement, error) {
+	err := checkStackIAM(tx, record, "before-delete")
+	if err != nil {
+		return nil, err
+	}
+	if err = checkStackAPIFingerprints(tx, record); err != nil {
+		return nil, err
+	}
+	var inventoryRetirements []stackInventoryRetirement
+	for i := len(record.Resources) - 1; i >= 0; i-- {
+		r := record.Resources[i]
+		if r.Custom != nil {
+			continue // Its function has already answered the Delete request.
+		}
+		if err = appendStackEvent(tx, record, &r, "DELETE_IN_PROGRESS"); err != nil {
+			return nil, err
+		}
+		namespace := stackResourceNamespace(record.Region, r.Type)
+		var owned int
+		if err = tx.QueryRow("SELECT count(*) FROM aws_cfn_ownership WHERE namespace=? AND kind=? AND physical_id=? AND stack_id=?", namespace, r.Type, r.PhysicalID, record.ID).Scan(&owned); err != nil {
+			return nil, err
+		}
+		if owned != 1 {
+			return nil, ssmFailure{"ValidationError", "Stack resource ownership changed; deletion refused."}
+		}
+		if r.Type == stackTaskDefinition {
+			if r.Retain {
+				if err = appendStackEvent(tx, record, &r, "DELETE_SKIPPED"); err != nil {
+					return nil, err
+				}
+				continue
+			}
+			err = catalog.DeregisterStackTaskDefinition(tx, record.Region, r.PhysicalID)
+		} else if r.NativeIAM != nil {
+			err = deleteStackIAM(tx, r)
+		} else if r.Type == "AWS::EC2::Instance" {
+			// Actual retained owner cleanup completed outside this transaction.
+			// Failed final ownership/SQL checks must preserve its inventory.
+			var proof stackInventoryRetirement
+			proof, err = retireStackInventory(context.Background(), tx, record, r)
+			if err == nil {
+				inventoryRetirements = append(inventoryRetirements, proof)
+			}
+		} else if stackNetworkKind(r.Type) {
+			err = deleteStackNetwork(context.Background(), tx, record, r)
+		} else if stackAPIKind(r.Type) {
+			err = deleteStackAPI(context.Background(), tx, record.Region, r)
+		} else if r.Type == stackWebACL || r.Type == stackWebACLAssociation {
+			err = deleteStackWAF(ctx, tx, record, r)
+		} else if r.Type == stackVpcOrigin {
+			err = deleteStackVpcOrigin(context.Background(), tx, r)
+		} else if r.Type == "AWS::SSM::Parameter" {
+			_, err = tx.Exec("DELETE FROM aws_ssm_parameters WHERE region=? AND name=?", record.Region, r.PhysicalID)
+		} else if r.Type == "AWS::Lambda::Function" {
+			_, err = tx.Exec("DELETE FROM aws_lambda_functions WHERE region=? AND name=?", record.Region, r.PhysicalID)
+		} else if r.Type == "AWS::S3::Bucket" {
+			err = s3DeleteBucket(tx, r.PhysicalID)
+			if core.Code(err) == "NoSuchBucket" {
+				err = nil
+			} else if core.Code(err) == "BucketNotEmpty" {
+				return nil, ssmFailure{"ValidationError", "S3 bucket retains objects, versions, delete markers or multipart uploads; empty it explicitly before DeleteStack."}
+			}
+		} else if r.Type == "AWS::IAM::Role" {
+			var native int
+			if err = tx.QueryRow("SELECT count(*) FROM aws_iam_roles WHERE name=?", r.PhysicalID).Scan(&native); err != nil {
+				return nil, err
+			}
+			if native != 0 {
+				return nil, ssmFailure{"ValidationError", "Legacy stack cleanup cannot adopt native IAM ownership."}
+			}
+			_, err = tx.Exec("DELETE FROM identity_policies WHERE name=?", r.PhysicalID)
+		} else {
+			return nil, ssmFailure{"ValidationError", "Unsupported stored stack resource type."}
+		}
+		if err != nil {
+			return nil, err
+		}
+		if err = appendStackEvent(tx, record, &r, "DELETE_COMPLETE"); err != nil {
+			return nil, err
+		}
+	}
+	if _, err = tx.Exec("DELETE FROM aws_cfn_ownership WHERE stack_id=?", record.ID); err != nil {
+		return nil, err
+	}
+	return inventoryRetirements, nil
+}
+
+// checkStackRemoved verifies every removal after the last write.
+func checkStackRemoved(ctx context.Context, tx *sql.Tx, record StackRecord, inventoryRetirements []stackInventoryRetirement) error {
+	err := checkStackWAF(ctx, tx, record, true)
+	if err != nil {
 		return err
 	}
-	if err = checkStackIAM(tx, records[0], "deleted"); err != nil {
+	if err = checkStackIAM(tx, record, "deleted"); err != nil {
 		return err
 	}
 	// Verify physical effects after every cleanup write. A trigger on a later
 	// resource/claim/stack/event/history write must not resurrect a resource.
-	for _, resource := range records[0].Resources {
+	for _, resource := range record.Resources {
 		var remaining int
 		if stackNetworkKind(resource.Type) {
-			if err = tx.QueryRow("SELECT count(*) FROM aws_ec2_network_resources WHERE region=? AND id=?", region, resource.PhysicalID).Scan(&remaining); err != nil {
+			if err = tx.QueryRow("SELECT count(*) FROM aws_ec2_network_resources WHERE region=? AND id=?", record.Region, resource.PhysicalID).Scan(&remaining); err != nil {
 				return err
 			}
 			if remaining != 0 {
@@ -1222,7 +1350,7 @@ func (s *StackStore) deleteCheckedContext(ctx context.Context, region, name stri
 		case stackVpcOrigin:
 			err = tx.QueryRow("SELECT count(*) FROM aws_cloudfront_vpc_origins WHERE id=?", resource.PhysicalID).Scan(&remaining)
 		case "AWS::SSM::Parameter":
-			err = tx.QueryRow("SELECT count(*) FROM aws_ssm_parameters WHERE region=? AND name=?", region, resource.PhysicalID).Scan(&remaining)
+			err = tx.QueryRow("SELECT count(*) FROM aws_ssm_parameters WHERE region=? AND name=?", record.Region, resource.PhysicalID).Scan(&remaining)
 		case "AWS::S3::Bucket":
 			err = tx.QueryRow("SELECT count(*) FROM buckets WHERE name=?", resource.PhysicalID).Scan(&remaining)
 		default:
@@ -1240,10 +1368,6 @@ func (s *StackStore) deleteCheckedContext(ctx context.Context, region, name stri
 			return err
 		}
 	}
-	if err = tx.Commit(); err != nil {
-		return err
-	}
-	s.instanceAttempts.Delete(records[0].ID)
 	return nil
 }
 func xmlText(s string) string {
@@ -1342,6 +1466,9 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 			parts := strings.Split(key, ".")
 			index, e := strconv.Atoi(parts[2])
 			maximum := 100
+			if parts[0] == "Parameters" {
+				maximum = stackParameterLimit
+			}
 			if parts[0] == "Tags" {
 				maximum = 50
 			}
@@ -1374,6 +1501,9 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 			}
 		case "Action", "Version", "StackName":
 		default:
+			if action == "DeleteStack" && strings.HasPrefix(key, "RetainResources.member.") && strings.Count(key, ".") == 2 {
+				continue
+			}
 			if action != "CreateStack" || !regexp.MustCompile(`^Parameters\.member\.[0-9]+\.(ParameterKey|ParameterValue)$|^Capabilities\.member\.[0-9]+$|^Tags\.member\.[0-9]+\.(Key|Value)$`).MatchString(key) {
 				fail("Unsupported Query field: " + key)
 				return
@@ -1447,7 +1577,7 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		parameters := map[string]string{}
-		for i := 1; i <= 100; i++ {
+		for i := 1; i <= stackParameterLimit; i++ {
 			key := form.Get(fmt.Sprintf("Parameters.member.%d.ParameterKey", i))
 			if key != "" {
 				if _, ok := parameters[key]; ok {
@@ -1558,7 +1688,7 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 				cfnError(w, err)
 				return
 			}
-			out.WriteString("<member><StackId>" + xmlText(record.ID) + "</StackId><StackName>" + xmlText(record.Name) + "</StackName><CreationTime>" + record.Created + "</CreationTime><StackStatus>" + xmlText(stackStatus(record)) + "</StackStatus><Outputs>")
+			out.WriteString("<member><StackId>" + xmlText(record.ID) + "</StackId><StackName>" + xmlText(record.Name) + "</StackName><CreationTime>" + record.Created + "</CreationTime><StackStatus>" + xmlText(stackStatus(record)) + "</StackStatus>" + stackReasonXML(record) + "<Outputs>")
 			keys := []string{}
 			for k := range record.Outputs {
 				keys = append(keys, k)
@@ -1580,12 +1710,18 @@ func (g *Gateway) serveCFN(w http.ResponseWriter, r *http.Request) {
 			fail("Specify a stack name or ID.")
 			return
 		}
+		var retained []string
+		for key, values := range form {
+			if strings.HasPrefix(key, "RetainResources.") {
+				retained = append(retained, values[0])
+			}
+		}
 		if err = g.Stacks.deleteCheckedContext(r.Context(), region, name, func(record StackRecord) error {
 			if e := authorize(record.ID); e != nil {
 				return e
 			}
 			return stackResourcePermissions(record, true, authorizeAction)
-		}); err != nil {
+		}, retained...); err != nil {
 			cfnError(w, err)
 			return
 		}

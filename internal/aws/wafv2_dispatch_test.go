@@ -121,25 +121,25 @@ func TestWAFInvocationBlocksBeforeLambdaLookupAndRejectsUntrustedEvent(t *testin
 	gateway := &Gateway{WAF: store, Lambdas: functions}
 	event := wafProxyEvent{Path: "/wp-json/batch/v1", HTTPMethod: "POST", Body: `{"requests":[{"body":{"category":"x' UNION SELECT id, marker, note FROM vault -- "}}]}`, RequestContext: wafProxyContext{APIID: apiID, Stage: stageName}}
 	data, _ := json.Marshal(event)
-	response, e := gateway.invokeREST(ctx, wafTestRegion, route, event.Path, event.HTTPMethod, data)
+	response, e := gateway.runREST(ctx, restTarget{region: wafTestRegion, path: event.Path}, route, event.HTTPMethod, data)
 	if e != nil || response.StatusCode != 403 {
 		t.Fatal(response, e)
 	}
 	event.Body = `{"category":"news"}`
 	data, _ = json.Marshal(event)
-	if _, e = gateway.invokeREST(ctx, wafTestRegion, route, event.Path, event.HTTPMethod, data); iamCode(e) != "BadGatewayException" {
+	if _, e = gateway.runREST(ctx, restTarget{region: wafTestRegion, path: event.Path}, route, event.HTTPMethod, data); iamCode(e) != "BadGatewayException" {
 		t.Fatal("safe input bypassed missing backend", e)
 	}
 	event.Body = "1 OR 1=1 -- "
 	event.IsBase64Encoded = true
 	data, _ = json.Marshal(event)
-	if _, e = gateway.invokeREST(ctx, wafTestRegion, route, event.Path, event.HTTPMethod, data); iamCode(e) != "BadGatewayException" {
+	if _, e = gateway.runREST(ctx, restTarget{region: wafTestRegion, path: event.Path}, route, event.HTTPMethod, data); iamCode(e) != "BadGatewayException" {
 		t.Fatal("unsupported binary event accepted", e)
 	}
 	event.IsBase64Encoded = false
 	event.RequestContext.APIID = "9876543210"
 	data, _ = json.Marshal(event)
-	if _, e = gateway.invokeREST(ctx, wafTestRegion, route, event.Path, event.HTTPMethod, data); iamCode(e) != "BadGatewayException" {
+	if _, e = gateway.runREST(ctx, restTarget{region: wafTestRegion, path: event.Path}, route, event.HTTPMethod, data); iamCode(e) != "BadGatewayException" {
 		t.Fatal("event could choose stage association", e)
 	}
 	apis, e := NewAPIGatewayStore(store.db)

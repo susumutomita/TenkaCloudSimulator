@@ -18,7 +18,7 @@ import (
 	pythonruntime "github.com/susumutomita/TenkaCloudSimulator/internal/workload/python"
 )
 
-//go:embed bridge/*.py bridge/botocore/*.py
+//go:embed bridge/*.py bridge/botocore/*.py bridge/http/*.py
 var lambdaBridgeFiles embed.FS
 
 func lambdaSDKFiles() fs.FS { sub, _ := fs.Sub(lambdaBridgeFiles, "bridge"); return sub }
@@ -66,7 +66,7 @@ func (executionRoleContext) Value(any) any { return nil }
 // No socket or HTTP client is used here. Each call traverses the native gateway
 // using only the saved function role and invocation region. Guest transport,
 // credentials, identity headers and arbitrary destinations are never accepted.
-func (g *Gateway) lambdaExchange(f LambdaFunction, region string) pythonruntime.Exchange {
+func (g *Gateway) lambdaSDKExchange(f LambdaFunction, region string) pythonruntime.Exchange {
 	principal := strings.TrimPrefix(f.Role, "arn:aws:iam::000000000000:role/")
 	return func(ctx context.Context, body json.RawMessage) (json.RawMessage, error) {
 		if !localRole.MatchString(f.Role) || principal == core.Administrator || f.Region != region {

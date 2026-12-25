@@ -179,10 +179,10 @@ func TestStackConditionBoundarySuppliedBytesAndDuplicateNames(t *testing.T) {
 	g := &Gateway{Store: db, S3: s3, Stacks: stacks, Parameters: parameters, Identities: core.NewIdentities(db)}
 	body := conditionBoundaryBody(t, conditionBoundaryTemplate())
 	before := stackConditionalDBFrame(t, db.Database())
-	large := strings.Repeat("V", 51201)
+	large := strings.Repeat("V", 4097)
 	supplied := url.Values{"Parameters.member.1.ParameterKey": {"Input"}, "Parameters.member.1.ParameterValue": {large}}
 	rejected := conditionBoundarySend(g, "CreateStack", body, "", supplied)
-	conditionBoundaryError(t, rejected, 400, "ValidationError", "value exceeds local byte limit")
+	conditionBoundaryError(t, rejected, 400, "ValidationError", "value exceeds 4096 bytes")
 	if strings.Contains(rejected.Body.String(), large) || stackConditionalDBFrame(t, db.Database()) != before {
 		t.Fatal("oversized supplied value reflected or persisted")
 	}
