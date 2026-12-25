@@ -272,7 +272,15 @@ func (q *request) walkEC2Route(tx *sql.Tx, answer *ec2RouteAnswer, vpc, subnet, 
 				return err
 			}
 			if !exists {
-				return answer.end("NONE", "%s does not exist.", route.Target)
+				service, err := gatewayEndpointServiceOf(tx, q.region, route.Target)
+				if err != nil {
+					return err
+				}
+				if service == "" {
+					return answer.end("NONE", "%s does not exist.", route.Target)
+				}
+				answer.told = append(answer.told, "DescribeVpcEndpoints")
+				return answer.end("LEAVES", "The route leads to %s through a gateway endpoint; nothing behind it is evaluated.", service)
 			}
 			answer.firewalls = append(answer.firewalls, endpoint)
 			subnet, zone = endpoint.Subnet, endpoint.Zone

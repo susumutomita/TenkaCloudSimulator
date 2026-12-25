@@ -97,9 +97,13 @@ func EC2RoutePropagations(tx *sql.Tx, region string) (map[string][]string, error
 }
 
 // ForgetEC2RouteTable removes the routes and the propagation of a table that is
-// deleted.
+// deleted, and takes it from the gateway endpoints.
 func ForgetEC2RouteTable(tx *sql.Tx, region, routeTable string) error {
-	_, err := tx.Exec("DELETE FROM aws_ec2_gateway_routes WHERE region=? AND route_table=?", region, routeTable)
+	err := forgetEndpointTable(tx, region, routeTable)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec("DELETE FROM aws_ec2_gateway_routes WHERE region=? AND route_table=?", region, routeTable)
 	if err != nil {
 		return err
 	}
@@ -231,7 +235,7 @@ func EC2TargetState(db querier, region, target, vpc string) (int, error) {
 }
 
 // EC2GatewayUses names the virtual private gateway, the egress-only internet
-// gateway or the transit gateway attachment of a VPC, or "". The native EC2 store
+// gateway, a gateway endpoint or the transit gateway attachment of a VPC, or "". The native EC2 store
 // refuses to delete a VPC that has one.
 func EC2GatewayUses(db querier, region, vpc string) (string, error) {
 	gateway, err := attachedVPNGateway(db, region, vpc)
@@ -241,6 +245,10 @@ func EC2GatewayUses(db querier, region, vpc string) (string, error) {
 	egress, err := egressGatewayOf(db, region, vpc)
 	if err != nil || egress != "" {
 		return egress, err
+	}
+	endpoint, err := gatewayEndpointOf(db, region, vpc)
+	if err != nil || endpoint != "" {
+		return endpoint, err
 	}
 	attachment, _, err := transitVPCAttachment(db, region, "", vpc)
 	return attachment.ID, err

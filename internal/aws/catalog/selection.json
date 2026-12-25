@@ -1634,6 +1634,7 @@
     "DescribeNatGateways",
     "DescribeNetworkInterfaceAttribute",
     "DescribeNetworkInterfaces",
+    "DescribePrefixLists",
     "DescribeSecurityGroupRules",
     "DescribeTags",
     "DescribeTransitGatewayAttachments",

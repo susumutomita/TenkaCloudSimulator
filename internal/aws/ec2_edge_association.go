@@ -77,6 +77,10 @@ func (s *StackStore) associateEdgeRouteTable(ctx context.Context, region string,
 	if err != nil {
 		return "", err
 	}
+	endpoints, err := catalog.EC2EndpointRoutes(tx, region)
+	if err != nil {
+		return "", err
+	}
 	vpc, err := networkRead(ctx, tx, region, table.VPCID)
 	if err != nil {
 		return "", err
@@ -85,7 +89,7 @@ func (s *StackStore) associateEdgeRouteTable(ctx context.Context, region string,
 	if err != nil {
 		return "", err
 	}
-	if nativeIPv4RoutesForTable(inventory.routes, q.table) > 0 || len(propagations[q.table]) > 0 || slices.ContainsFunc(stored, func(r catalog.EC2GatewayRoute) bool {
+	if len(endpoints[q.table]) > 0 || nativeIPv4RoutesForTable(inventory.routes, q.table) > 0 || len(propagations[q.table]) > 0 || slices.ContainsFunc(stored, func(r catalog.EC2GatewayRoute) bool {
 		destination, err := netip.ParsePrefix(r.Destination)
 		return r.RouteTable == q.table && (err != nil || !edgeRoute(blocks, destination, r.Gateway))
 	}) {

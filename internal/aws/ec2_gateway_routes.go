@@ -191,7 +191,13 @@ func addGatewayRoutes(tx *sql.Tx, region string, byTable map[string][]ec2RouteRe
 		}
 		byTable[route.RouteTable] = append(byTable[route.RouteTable], read)
 	}
-	return nil
+	endpoints, err := catalog.EC2EndpointRoutes(tx, region)
+	for table, routes := range endpoints {
+		for _, route := range routes {
+			byTable[table] = append(byTable[table], ec2RouteRead{PrefixList: route.PrefixList, Gateway: route.Endpoint, Origin: "CreateRoute", State: "active"})
+		}
+	}
+	return err
 }
 
 // releaseVPCGateways refuses to delete a VPC that a gateway of the catalog is
@@ -244,10 +250,11 @@ func LocalEC2RouteTables(ctx context.Context, tx *sql.Tx, region, vpc string) ([
 			}
 		}
 		for _, route := range item.Routes {
-			if route.CIDR == "" {
+			cidr := cmp.Or(route.CIDR, catalog.AWSPrefixListBlock(region, route.PrefixList))
+			if cidr == "" {
 				continue // an IPv6 route: the question is about IPv4 addresses
 			}
-			destination, err := netip.ParsePrefix(route.CIDR)
+			destination, err := netip.ParsePrefix(cidr)
 			if err != nil {
 				return nil, err
 			}

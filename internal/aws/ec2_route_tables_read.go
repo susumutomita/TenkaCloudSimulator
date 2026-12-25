@@ -44,6 +44,7 @@ type ec2RouteTableRead struct {
 type ec2RouteRead struct {
 	CIDR              string `xml:"destinationCidrBlock,omitempty"`
 	IPv6              string `xml:"destinationIpv6CidrBlock,omitempty"`
+	PrefixList        string `xml:"destinationPrefixListId,omitempty"`
 	Gateway           string `xml:"gatewayId,omitempty"`
 	TransitGateway    string `xml:"transitGatewayId,omitempty"`
 	NATGateway        string `xml:"natGatewayId,omitempty"`

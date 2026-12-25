@@ -63,7 +63,7 @@ var privateLinkOps = []Op{
 	{Name: "CreateVpcEndpoint", Kind: Create, Resource: plEndpoint, Check: plEndpointInput, Accept: []string{"SecurityGroupIds"}, AuthorizeEach: (*request).plEndpointARNs, Record: (*request).plConnect},
 	ec2Describe("DescribeVpcEndpoints", plEndpoint, "VpcEndpointIds", map[string]string{"ip-address-type": "IpAddressType", "service-name": "ServiceName", "service-region": "ServiceRegion",
 		"vpc-id": "VpcId", "vpc-endpoint-id": "VpcEndpointId", "vpc-endpoint-state": "State", "vpc-endpoint-type": "VpcEndpointType"}),
-	{Name: "ModifyVpcEndpoint", Kind: Update, Resource: plEndpoint, Lookup: "VpcEndpointId", Accept: []string{"AddSubnetIds", "RemoveSubnetIds", "AddSecurityGroupIds", "RemoveSecurityGroupIds"},
+	{Name: "ModifyVpcEndpoint", Kind: Update, Resource: plEndpoint, Lookup: "VpcEndpointId", Accept: []string{"AddSubnetIds", "RemoveSubnetIds", "AddSecurityGroupIds", "RemoveSecurityGroupIds", "PolicyDocument", "ResetPolicy", "AddRouteTableIds", "RemoveRouteTableIds"},
 		Check: plEndpointChange, AuthorizeEach: (*request).plEndpointARNs, Record: (*request).plReplace},
 	{Name: "DeleteVpcEndpoints", Kind: Delete, Resource: plEndpoint, Lookup: "VpcEndpointIds", Handle: (*request).plDeleteEndpoints, Described: true},
 	{Name: "DescribeVpcEndpointConnections", Kind: List, Resource: plEndpoint, ListRequiresWildcard: true, Element: "VpcEndpointConnection",
@@ -284,13 +284,16 @@ func (q *request) plServices() (map[string]any, error) {
 }
 
 func plEndpointInput(input map[string]any) error {
+	if kind := input["VpcEndpointType"]; kind == nil || kind == gatewayEndpoint {
+		return gatewayEndpointInput(input)
+	}
 	for member := range input {
 		if !slices.Contains([]string{"VpcEndpointType", "VpcId", "ServiceName", "SubnetIds", "SecurityGroupIds", "IpAddressType", "PrivateDnsEnabled", "ClientToken", "TagSpecifications"}, member) {
 			return &fault{kind: "unsupported", message: member + " of CreateVpcEndpoint is not supported by the simulator."}
 		}
 	}
 	if input["VpcEndpointType"] != "Interface" {
-		return &fault{kind: "unsupported", message: "Only VpcEndpointType Interface is simulated; the default type is Gateway, which no local service has."}
+		return &fault{kind: "unsupported", message: "Only the types Interface and Gateway of VpcEndpointType are simulated."}
 	}
 	if kind, sent := input["IpAddressType"]; sent && kind != "ipv4" {
 		return &fault{kind: "unsupported", message: "Only the ipv4 address type is simulated."}
@@ -306,9 +309,12 @@ func plEndpointInput(input map[string]any) error {
 	return nil
 }
 
+// plInterfaceMembers are the members that change an interface endpoint.
+var plInterfaceMembers = []string{"VpcEndpointId", "AddSubnetIds", "RemoveSubnetIds", "AddSecurityGroupIds", "RemoveSecurityGroupIds"}
+
 func plEndpointChange(input map[string]any) error {
 	for member := range input {
-		if !slices.Contains([]string{"VpcEndpointId", "AddSubnetIds", "RemoveSubnetIds", "AddSecurityGroupIds", "RemoveSecurityGroupIds"}, member) {
+		if !slices.Contains(append(plInterfaceMembers, "PolicyDocument", "ResetPolicy", "AddRouteTableIds", "RemoveRouteTableIds"), member) {
 			return &fault{kind: "unsupported", message: member + " of ModifyVpcEndpoint is not supported by the simulator."}
 		}
 	}
@@ -331,6 +337,9 @@ func (q *request) plEndpointARNs() []string {
 	for _, member := range []string{"SecurityGroupIds", "AddSecurityGroupIds", "RemoveSecurityGroupIds"} {
 		arns = append(arns, q.ec2KindARNs("security-group", crStrings(q.input[member])...)...)
 	}
+	for _, member := range []string{"RouteTableIds", "AddRouteTableIds", "RemoveRouteTableIds"} {
+		arns = append(arns, q.ec2KindARNs("route-table", crStrings(q.input[member])...)...)
+	}
 	return arns
 }
 
@@ -338,6 +347,9 @@ func (q *request) plEndpointARNs() []string {
 // default, your endpoint service is not available to service consumers": the
 // caller must be an allowed principal.
 func (q *request) plConnect(tx *sql.Tx, r *row) error {
+	if kind := r.Document["VpcEndpointType"]; kind == nil || kind == gatewayEndpoint {
+		return q.gatewayEndpointPlace(tx, r)
+	}
 	service, err := findBy(tx, ec2Model, q.region, plService, "", dataText(r.Document["ServiceName"]), "name")
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
@@ -366,6 +378,12 @@ func (q *request) plConnect(tx *sql.Tx, r *row) error {
 
 // plReplace changes the subnets and security groups of an endpoint.
 func (q *request) plReplace(tx *sql.Tx, r *row) error {
+	if isGatewayEndpoint(*r) {
+		return q.gatewayEndpointReplace(tx, r)
+	}
+	if err := ec2Accepts(q.input, "ModifyVpcEndpoint of an interface endpoint", plInterfaceMembers...); err != nil {
+		return err
+	}
 	if r.Document["State"] == plRejected {
 		return &fault{kind: "conflict", code: "InvalidState", message: "The endpoint " + r.ID + " is rejected; delete it and create another."}
 	}
@@ -524,6 +542,9 @@ func (e *Engine) plRoute(ctx context.Context, region, id string) (string, int, s
 		return "", http.StatusNotFound, "The VPC endpoint does not exist in this Region."
 	} else if err != nil {
 		return "", http.StatusInternalServerError, unreadable
+	}
+	if isGatewayEndpoint(endpoint) {
+		return "", http.StatusNotImplemented, "A gateway endpoint forwards nothing in the simulator."
 	}
 	if state := dataText(endpoint.Document["State"]); state != plAvailable {
 		return "", http.StatusServiceUnavailable, "The VPC endpoint is " + state + ", not available."
