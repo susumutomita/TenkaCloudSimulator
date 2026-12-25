@@ -31,6 +31,7 @@ func main() {
 	// On Darwin a guest child runs under a private supervisor: this executable
 	// re-entered by guestprocess. That mode never reaches the simulator below.
 	guestprocess.RunSupervisorIfRequested()
+	keepFilesPrivate()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx, os.Args[1:], os.Stdout); err != nil && err != flag.ErrHelp {

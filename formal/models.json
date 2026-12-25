@@ -809,6 +809,9 @@
         "cmd/simulator/terminal_other.go",
         "cmd/simulator/terminal_test.go",
         "cmd/simulator/terminal_linux_test.go",
+        "cmd/simulator/umask_unix.go",
+        "cmd/simulator/umask_other.go",
+        "cmd/simulator/umask_unix_test.go",
         "test/start/check_start.py"
       ],
       "mutants": [
