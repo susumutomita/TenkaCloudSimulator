@@ -1,0 +1,15 @@
+{
+  "pinned": "1.41.6",
+  "newer": {
+    "connecthealth": "1.45.8",
+    "continuum": "1.45.8",
+    "devops-agent": "1.45.8",
+    "elementalinference": "1.45.8",
+    "evs": "1.45.8",
+    "interconnect": "1.45.8",
+    "network-security-manager": "1.45.8",
+    "nova-act": "1.45.8",
+    "securityagent": "1.45.8",
+    "wickr": "1.45.8"
+  }
+}

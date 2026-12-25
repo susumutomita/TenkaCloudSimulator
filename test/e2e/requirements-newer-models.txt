@@ -1,6 +1,6 @@
-# The SDK of the services in NEWER of tools/awsmodels/extract.py, which the pinned
-# botocore of scripts/requirements-test.txt does not know. Install it in a separate
-# virtual environment; it also extracts their models.
+# The SDK of the services that tools/awsmodels/versions.json takes from a newer
+# botocore than scripts/requirements-test.txt pins. Install it in a separate virtual
+# environment (Python 3.11 or later); it also extracts their models.
 boto3==1.45.8
 botocore==1.45.8
 jmespath==1.1.0
@@ -8,3 +8,7 @@ python-dateutil==4.0.0
 s3transfer==0.19.5
 tzdata==2026.6
 urllib3==2.8.1
+
+# The same versions as scripts/requirements-test.txt, for the tests that need them.
+cryptography==50.0.2
+playwright==1.62.0
