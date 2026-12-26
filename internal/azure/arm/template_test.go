@@ -222,8 +222,37 @@ func TestTemplateDeploysElements(t *testing.T) {
 		t.Fatal(made.raw)
 	}
 	expect(t, h.do("GET", pool+netAPI, nil), 200, "")
-	// Writing the balancer again takes its pools away, and the pool comes back.
-	if again := expect(t, h.do("POST", deploymentPath("d")+"/whatIf"+deploymentAPI, body), 200, ""); strings.Count(again.raw, `"changeType":"Modify"`) != 1 || strings.Count(again.raw, `"changeType":"Create"`) != 1 {
+	// Writing the balancer again takes its pools away, and the pool comes back as it was.
+	if again := expect(t, h.do("POST", deploymentPath("d")+"/whatIf"+deploymentAPI, body), 200, ""); strings.Count(again.raw, `"changeType":"Modify"`) != 1 || strings.Count(again.raw, `"changeType":"NoChange"`) != 1 {
+		t.Fatal(again.raw)
+	}
+}
+
+// A rehearsal reads through its own writes: a resource shows what a later one
+// changed in it. What was not there before the deployment is created by it.
+func TestRehearsalFollowsTheWrites(t *testing.T) {
+	h := newHarness(t)
+	h.group("rg1")
+	named := `{"type":"Microsoft.Network/publicIPAddresses","apiVersion":"2026-03-01","name":"ip","location":"eastus","sku":{"name":"Standard"},"dependsOn":["lb/pool"],"properties":{"publicIPAllocationMethod":"Static","dnsSettings":{"domainNameLabel":"[reference('lb').backendAddressPools[0].name]"}}}`
+	template := small(`{"type":"Microsoft.Network/loadBalancers","apiVersion":"2026-03-01","name":"lb","location":"eastus","sku":{"name":"Standard"},"properties":{}},
+ {"type":"Microsoft.Network/loadBalancers/backendAddressPools","apiVersion":"2026-03-01","name":"lb/pool","dependsOn":["lb"],"properties":{}},`+named, "")
+	body := templateBody(t, template, nil)
+	expect(t, h.do("POST", deploymentPath("d")+"/validate"+deploymentAPI, body), 200, "")
+	if preview := expect(t, h.do("POST", deploymentPath("d")+"/whatIf"+deploymentAPI, body), 200, ""); strings.Count(preview.raw, `"changeType":"Create"`) != 3 {
+		t.Fatal(preview.raw)
+	}
+	if made := expect(t, h.do("PUT", deploymentPath("d")+deploymentAPI, body), 201, ""); get(made.body, "properties.provisioningState") != "Succeeded" {
+		t.Fatal(made.raw)
+	}
+	zone := templateBody(t, small(`{"type":"Microsoft.Network/dnsZones","apiVersion":"2018-05-01","name":"contoso.com","location":"global","properties":{}},
+ {"type":"Microsoft.Network/dnsZones/SOA","apiVersion":"2018-05-01","name":"contoso.com/@","dependsOn":["contoso.com"],"properties":{"TTL":3600,"SOARecord":{"host":"ns1.tenkacloud.invalid.","email":"azuredns-hostmaster.microsoft.com","serialNumber":1,"refreshTime":3600,"retryTime":300,"expireTime":2419200,"minimumTTL":300}}}`, ""), nil)
+	if preview := expect(t, h.do("POST", deploymentPath("z")+"/whatIf"+deploymentAPI, zone), 200, ""); strings.Count(preview.raw, `"changeType":"Create"`) != 2 {
+		t.Fatal(preview.raw)
+	}
+	if made := expect(t, h.do("PUT", deploymentPath("z")+deploymentAPI, zone), 201, ""); get(made.body, "properties.provisioningState") != "Succeeded" {
+		t.Fatal(made.raw)
+	}
+	if again := expect(t, h.do("POST", deploymentPath("z")+"/whatIf"+deploymentAPI, zone), 200, ""); strings.Count(again.raw, `"changeType":"NoChange"`) != 2 {
 		t.Fatal(again.raw)
 	}
 }
@@ -238,7 +267,7 @@ func TestRehearsalEnds(t *testing.T) {
 	}
 	defer tx.Rollback()
 	var refused *armError
-	if _, _, err := d.run(tx); !errors.As(err, &refused) || refused.status != 400 {
+	if _, err := d.run(tx); !errors.As(err, &refused) || refused.status != 400 {
 		t.Fatal(err)
 	}
 }

@@ -10,7 +10,6 @@ import (
 	"errors"
 	"maps"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -209,48 +208,43 @@ type outcome struct {
 }
 
 // run writes the resources in order. Without tx each resource commits by
-// itself, as in a deployment. With tx nothing remains once it is rolled back,
-// and waiting returns the resources whose bodies can be settled next.
-func (d *deployment) run(tx *sql.Tx) (out []outcome, waiting []*planned, err error) {
-	blocked, postponed := map[int]bool{}, map[int]bool{}
+// itself, as in a deployment. With tx nothing remains once it is rolled back.
+func (d *deployment) run(tx *sql.Tx) (out []outcome, err error) {
+	blocked := map[int]bool{}
 	for _, i := range d.order {
 		if err := d.ctx.Err(); err != nil {
-			return out, nil, err
+			return out, err
 		}
 		if tx != nil && time.Now().After(d.until) {
-			return out, nil, d.refused(fail(400, "InvalidTemplate", "The check of the template takes longer than the %s that the simulator allows. Use fewer resources whose bodies refer to each other.", rehearsalTime))
+			return out, d.refused(fail(400, "InvalidTemplate", "The check of the template takes longer than the %s that the simulator allows. Use fewer resources whose bodies refer to each other.", rehearsalTime))
 		}
 		p := d.resources[i]
 		if p.skipped || p.existing {
 			continue
 		}
 		for _, before := range p.after {
-			blocked[i], postponed[i] = blocked[i] || blocked[before], postponed[i] || postponed[before]
+			blocked[i] = blocked[i] || blocked[before]
 		}
 		if blocked[i] {
-			continue
-		}
-		if postponed[i] = postponed[i] || tx != nil && !p.settled(); postponed[i] {
-			waiting = append(waiting, p)
 			continue
 		}
 		o := outcome{planned: p, started: d.q.e.cfg.Now()}
 		if !p.settled() {
 			if err := d.settle(p); err != nil {
-				return out, nil, err
+				return out, err
 			}
 		}
 		err := d.write(tx, p, &o)
 		o.finished = d.q.e.cfg.Now()
 		if err != nil && !errors.As(err, &o.failure) {
-			return out, nil, err
+			return out, err
 		}
 		if blocked[i] = err != nil; blocked[i] {
 			o.failure = o.failure.guarded(p).brief()
 		}
 		out = append(out, o)
 	}
-	return out, waiting, nil
+	return out, nil
 }
 
 // write sends one resource through the create operation of its provider, so
@@ -271,12 +265,8 @@ func (d *deployment) write(tx *sql.Tx, p *planned, o *outcome) error {
 		return err
 	}
 	q.rehearsal = true
+	o.before = d.before[p]
 	return savepoint(tx, func() error {
-		if before, err := q.current(tx); err == nil {
-			o.before = before.Document
-		} else if !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
 		if o.status, _, err = q.place(tx); err != nil {
 			return err
 		}
@@ -319,58 +309,39 @@ func savepoint(tx *sql.Tx, f func() error) error {
 	return err
 }
 
-// rehearse finds what a deployment would write. Each round writes the
-// resources whose bodies are settled and rolls them back. The bodies that
-// refer to them are evaluated between the rounds, when the connection is free.
+// rehearse finds what a deployment would write, in a transaction that is always
+// rolled back. A body that refers to a resource sees what the deployment would:
+// everything that was written before it, and what that changed elsewhere.
 func (d *deployment) rehearse() ([]outcome, error) {
-	d.until = time.Now().Add(rehearsalTime)
-	for {
-		outcomes, waiting, err := d.attempt()
-		if err != nil || len(waiting) == 0 {
-			return outcomes, err
-		}
-		written := map[*planned]row{}
-		for _, o := range outcomes {
-			if o.failure == nil {
-				written[o.planned] = o.stored
-			}
-		}
-		// A body sees what the deployment writes before it, and nothing that
-		// it writes later. The first body that waits never has to wait again.
-		d.rehearsed, d.pending = map[string]row{}, map[string]bool{}
-		for _, i := range d.order {
-			p := d.resources[i]
-			if stored, ok := written[p]; ok {
-				d.rehearsed[stored.Key] = stored
-			}
-			if !slices.Contains(waiting, p) {
-				continue
-			}
-			if !p.settled() {
-				if err := d.settle(p); errors.Is(err, errPending) {
-					break
-				} else if err != nil {
-					return nil, err
-				}
-			}
-			d.pending[p.key()] = true
-		}
-	}
-}
-
-// attempt writes the settled resources in a transaction that is always rolled
-// back.
-func (d *deployment) attempt() ([]outcome, []*planned, error) {
 	tx, err := d.q.e.store.db.Begin()
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	defer tx.Rollback()
-	outcomes, waiting, err := d.run(tx)
-	if err != nil {
-		return outcomes, waiting, err
+	d.until, d.rehearsal, d.before = time.Now().Add(rehearsalTime), tx, map[*planned]map[string]any{}
+	defer func() { d.rehearsal = nil }()
+	for _, p := range d.resources {
+		if p.skipped || p.existing {
+			continue
+		}
+		q, err := d.request(p.bound, text(d.group, "name"), p.names)
+		var refused *armError
+		if errors.As(err, &refused) {
+			continue // The write reports it.
+		} else if err != nil {
+			return nil, err
+		}
+		if stored, err := q.current(tx); err == nil {
+			d.before[p] = stored.Document
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
 	}
-	return outcomes, waiting, withinBudget(tx)
+	outcomes, err := d.run(tx)
+	if err != nil {
+		return outcomes, err
+	}
+	return outcomes, withinBudget(tx)
 }
 
 // guarded is the error of a resource as responses and records show it. The
@@ -504,7 +475,7 @@ func deploy(q *request) (int, any, error) {
 	if err := d.save(first, []any{}); err != nil {
 		return 0, nil, err
 	}
-	outcomes, _, err := d.run(nil)
+	outcomes, err := d.run(nil)
 	id := q.deploymentID(d.group)
 	operations := []any{}
 	for _, o := range outcomes {

@@ -147,8 +147,8 @@ default value.
 
 **Validate and what-if.** Both write the resources in a transaction and roll it
 back, so they report what the deployment would report. Bodies that use
-`reference()` are evaluated between such rounds, because evaluation never holds
-the database, and see only the resources that the deployment writes before them.
+`reference()` see the resources that the deployment writes before them, with what
+later writes changed in them.
 Validate and what-if do not evaluate outputs that use `reference()`, so a mistake
 in such an output appears only in the deployment. What-if returns `Create`,
 `Modify`, `NoChange`, `Ignore` and property changes. Both stop with a refusal

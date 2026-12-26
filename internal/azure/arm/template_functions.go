@@ -334,18 +334,13 @@ func (d *deployment) read(id, version string, full bool) (any, error) {
 	if rt.provider.spec.APIVersion != version {
 		return nil, fail(400, "NoRegisteredProviderFound", "No registered resource provider found for the api-version that the template function 'reference' asks for and the type '%s'. The supported api-versions are '%s'.", rt.full, rt.provider.spec.APIVersion)
 	}
-	if d.pending[key] {
-		return nil, errPending
-	}
 	found, ok := d.seen[key]
 	if !ok {
-		if found, ok = d.rehearsed[key]; !ok {
-			var err error
-			if found, err = d.stored(rt, id); errors.Is(err, sql.ErrNoRows) {
-				return nil, fail(404, "ResourceNotFound", "The resource of type '%s' that the template function 'reference' names was not found. For more details please go to https://aka.ms/ARMResourceNotFoundFix", rt.full)
-			} else if err != nil {
-				return nil, err
-			}
+		var err error
+		if found, err = d.stored(rt, id); errors.Is(err, sql.ErrNoRows) {
+			return nil, fail(404, "ResourceNotFound", "The resource of type '%s' that the template function 'reference' names was not found. For more details please go to https://aka.ms/ARMResourceNotFoundFix", rt.full)
+		} else if err != nil {
+			return nil, err
 		}
 		if err := d.budget.Grow(found.Size); err != nil {
 			return nil, err
@@ -370,11 +365,14 @@ func (d *deployment) read(id, version string, full bool) (any, error) {
 
 // stored reads the resource with an ID that parseID accepted.
 func (d *deployment) stored(rt *boundType, id string) (row, error) {
-	tx, err := d.q.e.store.db.Begin()
-	if err != nil {
-		return row{}, err
+	tx := d.rehearsal
+	if tx == nil {
+		var err error
+		if tx, err = d.q.e.store.db.Begin(); err != nil {
+			return row{}, err
+		}
+		defer tx.Rollback()
 	}
-	defer tx.Rollback()
 	parts := splitPath(id)
 	if rt.group {
 		return find(tx, strings.ToLower(id))

@@ -89,6 +89,7 @@ func (d *deployment) change(o outcome) map[string]any {
 func (p *planned) payload(document map[string]any) map[string]any {
 	m := p.bound.provider.model
 	out, _ := writable(m, &Schema{Ref: p.bound.rt.response}, document).(map[string]any)
+	delete(out, "etag") // It is new with every write.
 	out["id"], out["name"], out["type"], out["apiVersion"] = p.id, p.names[len(p.names)-1], p.bound.rt.full, p.version
 	return out
 }

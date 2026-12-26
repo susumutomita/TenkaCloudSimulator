@@ -2,6 +2,7 @@ package arm
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,7 +32,7 @@ const (
 // reference(), and the outputs, then have a budget of their own.
 const (
 	evaluationTime = 5 * time.Second
-	rehearsalTime  = 10 * time.Second // of all rounds, in which every resource may be written again
+	rehearsalTime  = 10 * time.Second // of all resources, during which the state is locked
 	templateSteps  = 100000
 	templateText   = 4 << 20
 	lateSteps      = 20000
@@ -41,10 +42,6 @@ const (
 // errDeferred reports an expression that needs the state of a resource before
 // any resource is deployed.
 var errDeferred = errors.New("the expression is evaluated during the deployment")
-
-// errPending reports that a body needs a resource that an earlier step of the
-// rehearsed deployment has yet to write.
-var errPending = errors.New("the expression is evaluated in a later round")
 
 // deferred stands for such an expression in an evaluated value.
 type deferred struct {
@@ -142,13 +139,13 @@ type deployment struct {
 	results    map[string]any // the outputs as responses show them
 	parsed     map[string]*expression.Node
 
-	until     time.Time       // when a rehearsal ends at the latest
-	open      []*deferred     // every deferred expression so far
-	secret    bool            // a secure parameter was read
-	running   bool            // reference() reads resources
-	seen      map[string]row  // resources that reference() read for this body
-	rehearsed map[string]row  // resources that a rehearsal wrote before this body
-	pending   map[string]bool // those that it has yet to write before this body
+	until     time.Time                   // when a rehearsal ends at the latest
+	open      []*deferred                 // every deferred expression so far
+	secret    bool                        // a secure parameter was read
+	running   bool                        // reference() reads resources
+	seen      map[string]row              // resources that reference() read for this body
+	rehearsal *sql.Tx                     // through which a rehearsal writes and reads
+	before    map[*planned]map[string]any // the documents before a rehearsal
 }
 
 type variable struct {
@@ -921,7 +918,11 @@ func (d *deployment) encode(p *planned, body any) ([]byte, error) {
 // late begins the evaluation of one resource body or of the outputs while the
 // resources are deployed.
 func (d *deployment) late() {
-	d.budget = expression.NewBudget(d.ctx, evaluationTime, lateSteps, lateText)
+	most := evaluationTime
+	if d.rehearsal != nil {
+		most = min(most, max(0, time.Until(d.until)))
+	}
+	d.budget = expression.NewBudget(d.ctx, most, lateSteps, lateText)
 	d.running, d.seen = true, map[string]row{}
 }
 
