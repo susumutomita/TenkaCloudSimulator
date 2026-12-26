@@ -18,6 +18,7 @@ The AWS Mainframe Modernization User Guide page "AWS Mainframe Modernization ava
 | DeleteApplication | Deletes the application with its versions, history and data sets. A running application is refused. |
 | ListApplicationVersions, GetApplicationVersion | Return stored versions with status `Available`; GetApplicationVersion returns `definitionContent`. |
 | CreateEnvironment | Stores an environment after resolving its subnets and security groups in native EC2. |
+| [UpdateEnvironment](https://docs.aws.amazon.com/m2/latest/APIReference/API_UpdateEnvironment.html) | Changes the maintenance window, instance type or desired capacity immediately, subject to the limits below. |
 | GetEnvironment, ListEnvironments | Return stored environments with status `Available` and the resolved `vpcId`. |
 | DeleteEnvironment | Deletes the environment. An environment with a deployed application is refused. |
 | CreateDeployment, GetDeployment, ListDeployments | Deploy one version of an application to an environment. |
@@ -30,7 +31,7 @@ The AWS Mainframe Modernization User Guide page "AWS Mainframe Modernization ava
 | ListDataSets, GetDataSetDetails | Return the data sets of an application. |
 | TagResource, UntagResource, ListTagsForResource | Tags of applications and environments. |
 
-Every other operation of the pinned model answers HTTP 501 `UnknownOperationException`: UpdateEnvironment, ListEngineVersions, ListBatchJobRestartPoints and GetSignedBluinsightsUrl.
+Every other operation of the pinned model answers HTTP 501 `UnknownOperationException`: ListEngineVersions, ListBatchJobRestartPoints and GetSignedBluinsightsUrl.
 
 ## Applications and versions
 
@@ -120,6 +121,8 @@ The simulator keeps sequential (`ps`) data sets with records of one length. An i
 VSAM, GDG and partitioned data sets, other record formats, EBCDIC (`E`), `storageType` other than `Database`, a list of data sets in Amazon S3 and `kmsKeyId` are refused. `relativePath` is accepted and has no effect. ListDataSets takes `prefix` and `nameFilter` with the documented wild cards `*` and `%`.
 
 ## Environments
+
+`UpdateEnvironment` requires at least one setting. The simulator accepts `preferredMaintenanceWindow` even while an application is deployed. It conservatively requires an empty environment for `instanceType` or `desiredCapacity` changes. Only an existing high availability configuration can be resized. Updates accept zero through 100, subject to the quota of 12. The desired capacity is stored configuration and does not control batch concurrency. The simulator refuses `forceUpdate=true` and `applyDuringMaintenanceWindow=true`. AWS accepts engine upgrades only during scheduled maintenance, so the simulator refuses those as well.
 
 - `engineVersion` is required by the simulator, which has no engine version catalog; AWS chooses a version when it is omitted, which the simulator cannot reproduce.
 - `subnetIds` and `securityGroupIds` are required by the simulator, which does not choose a default VPC. Every subnet and security group must exist in the native EC2 store of the request's Region and lie in one VPC, which is returned as `vpcId`; duplicates are refused. Availability Zones, IPv6 addressing for `networkType` `dual`, instance types and engine versions are not checked against AWS. The user guide's advice on the number of subnets per pattern is not enforced.

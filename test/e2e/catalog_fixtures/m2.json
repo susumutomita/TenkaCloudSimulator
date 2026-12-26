@@ -25,7 +25,9 @@
   {"op": "list_environments", "args": {}, "expect": {"environments#count": 0}},
   {"op": "create_environment", "args": {"name": "fixture-env", "engineType": "bluage", "engineVersion": "3.5.0", "instanceType": "M2.m5.large", "subnetIds": ["${m2_subnet_a}", "${m2_subnet_b}"], "securityGroupIds": ["${m2_group}"], "tags": {"team": "a"}}, "save": {"env": "environmentId"}},
   {"op": "get_environment", "args": {"environmentId": "${env}"}, "expect": {"name": "fixture-env", "status": "Available", "vpcId": "${m2_vpc}", "engineVersion": "3.5.0", "securityGroupIds": ["${m2_group}"], "tags": {"team": "a"}}},
-  {"op": "list_environments", "args": {"engineType": "bluage"}, "expect": {"environments#count": 1, "environments[0].environmentId": "${env}"}},
+  {"op": "update_environment", "args": {"environmentId": "${env}", "desiredCapacity": 1}, "error": "ValidationException", "status": 400},
+  {"op": "update_environment", "args": {"environmentId": "${env}", "instanceType": "M2.m5.xlarge", "preferredMaintenanceWindow": "sun:23:45-mon:00:15"}, "expect": {"environmentId": "${env}"}},
+  {"op": "list_environments", "args": {"engineType": "bluage"}, "expect": {"environments#count": 1, "environments[0].environmentId": "${env}", "environments[0].instanceType": "M2.m5.xlarge"}},
   {"op": "list_environments", "args": {"engineType": "microfocus"}, "expect": {"environments#count": 0}},
   {"op": "get_application", "args": {"applicationId": "missing01"}, "error": "ResourceNotFoundException", "status": 404},
   {"op": "get_application_version", "args": {"applicationId": "${app}", "applicationVersion": 9}, "error": "ResourceNotFoundException", "status": 404},
@@ -68,13 +70,15 @@
  "after_restart": [
   {"op": "get_application", "args": {"applicationId": "${app}"}, "expect": {"description": "third version", "latestVersion.applicationVersion": 3}},
   {"op": "get_application_version", "args": {"applicationId": "${app}", "applicationVersion": 2}, "expect": {"definitionContent": "{\"template-version\":\"2.0\",\"v\":2}"}},
-  {"op": "get_environment", "args": {"environmentId": "${env}"}, "expect": {"status": "Available", "vpcId": "${m2_vpc}"}},
+  {"op": "get_environment", "args": {"environmentId": "${env}"}, "expect": {"status": "Available", "vpcId": "${m2_vpc}", "preferredMaintenanceWindow": "sun:23:45-mon:00:15", "instanceType": "M2.m5.xlarge"}},
   {"op": "get_application", "args": {"applicationId": "${batch}"}, "expect": {"status": "Running"}},
   {"op": "get_batch_job_execution", "args": {"applicationId": "${batch}", "executionId": "${job}"}, "expect": {"status": "Succeeded"}},
   {"op": "get_data_set_details", "args": {"applicationId": "${batch}", "dataSetName": "DEMO.OUT"}, "expect": {"fileSize": 10}}
  ],
  "cleanup": [
   {"op": "stop_application", "args": {"applicationId": "${batch}"}},
+  {"op": "update_environment", "args": {"environmentId": "${batch_env}", "instanceType": "M2.m5.xlarge"}, "error": "ConflictException", "status": 409},
+  {"op": "update_environment", "args": {"environmentId": "${batch_env}", "preferredMaintenanceWindow": "sat:01:00-sat:03:00"}, "expect": {"environmentId": "${batch_env}"}},
   {"op": "delete_environment", "args": {"environmentId": "${batch_env}"}, "error": "ConflictException", "status": 409},
   {"op": "delete_application_from_environment", "args": {"applicationId": "${batch}", "environmentId": "${batch_env}"}},
   {"op": "delete_application", "args": {"applicationId": "${batch}"}},

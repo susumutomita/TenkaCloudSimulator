@@ -197,6 +197,46 @@ func m2Strings(value any) []string {
 	return out
 }
 
+// UpdateEnvironment accepts engineVersion only during a maintenance window.
+// The simulator has no scheduler and never forces a running application to stop.
+func m2UpdateEnvironment(input map[string]any) error {
+	if input["applyDuringMaintenanceWindow"] == true || input["engineVersion"] != nil || input["forceUpdate"] == true {
+		return invalid("Scheduled changes, engine upgrades and forced updates are not supported.")
+	}
+	if input["instanceType"] == nil && input["desiredCapacity"] == nil && input["preferredMaintenanceWindow"] == nil {
+		return invalid("Specify instanceType, desiredCapacity or preferredMaintenanceWindow.")
+	}
+	return m2Window(input)
+}
+
+func m2ResizeEnvironment(document, supplied map[string]any) error {
+	value, sent := supplied["desiredCapacity"]
+	if !sent {
+		return nil
+	}
+	config, ok := document["highAvailabilityConfig"].(map[string]any)
+	if !ok {
+		return invalid("Changing desiredCapacity requires an existing high availability configuration.")
+	}
+	if err := m2CheckCapacity(value, 0); err != nil {
+		return err
+	}
+	config["desiredCapacity"] = value
+	return nil
+}
+
+// Creation requires a positive desired capacity. UpdateEnvironment also allows zero.
+func m2CheckCapacity(value any, minimum int64) error {
+	capacity, ok := Number(value)
+	if !ok || capacity < float64(minimum) || capacity > 100 {
+		return invalid("The desired capacity must be between %d and 100.", minimum)
+	}
+	if capacity > m2MaxHAInstances {
+		return &fault{kind: "limit", code: "ServiceQuotaExceededException", message: fmt.Sprintf("A high availability environment has at most %d instances.", m2MaxHAInstances)}
+	}
+	return nil
+}
+
 // m2CreateEnvironment validates CreateEnvironment before authorization.
 func m2CreateEnvironment(input map[string]any) error {
 	for _, member := range []string{"kmsKeyId", "storageConfigurations"} {
@@ -221,12 +261,8 @@ func m2CreateEnvironment(input map[string]any) error {
 		}
 	}
 	if config, ok := input["highAvailabilityConfig"].(map[string]any); ok {
-		capacity, _ := Number(config["desiredCapacity"])
-		if capacity < 1 || capacity > 100 {
-			return invalid("The desired capacity of a high availability configuration is between 1 and 100.")
-		}
-		if capacity > m2MaxHAInstances {
-			return &fault{kind: "limit", code: "ServiceQuotaExceededException", message: fmt.Sprintf("A high availability environment has at most %d instances.", m2MaxHAInstances)}
+		if err := m2CheckCapacity(config["desiredCapacity"], 1); err != nil {
+			return err
 		}
 	}
 	if err := m2Window(input); err != nil {

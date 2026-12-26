@@ -318,6 +318,17 @@ func TestM2EnvironmentLifecycle(t *testing.T) {
 		t.Fatalf("paging %v / %v", page, next)
 	}
 
+	path := "/environments/" + id
+	for _, input := range []map[string]any{{}, {"engineVersion": "9.0"}, {"forceUpdate": true, "instanceType": "M2.m5.large"}, {"applyDuringMaintenanceWindow": true, "desiredCapacity": 1}, {"preferredMaintenanceWindow": "bad"}, {"desiredCapacity": -1}} {
+		expect(t, h.call("PATCH", path, input), 400, "ValidationException")
+	}
+	expect(t, h.call("PATCH", path, map[string]any{"desiredCapacity": 13, "instanceType": "M2.m5.xlarge"}), 402, "ServiceQuotaExceededException")
+	if response := h.ok("PATCH", path, map[string]any{"desiredCapacity": 0}); len(response) != 1 || response["environmentId"] != id {
+		t.Fatalf("update: %v", response)
+	}
+	if after := h.ok("GET", path, nil); fmt.Sprint(lookupPath(after, "highAvailabilityConfig.desiredCapacity")) != "0" || after["instanceType"] != got["instanceType"] {
+		t.Fatalf("update after refusal: %v", after)
+	}
 	escaped := url.PathEscape(str(got["environmentArn"]))
 	expect(t, h.call("POST", "/tags/"+escaped, map[string]any{"tags": map[string]any{"k": "v"}}), 200, "")
 	if tags := h.ok("GET", "/tags/"+escaped, nil)["tags"].(map[string]any); len(tags) != 2 {
@@ -425,6 +436,7 @@ func TestM2AuthorizationPrecedesDisclosureAndMutation(t *testing.T) {
 			{"versions of existing", "m2:ListApplicationVersions", "GET", "/applications/" + id + "/versions", nil},
 			{"versions of missing", "m2:ListApplicationVersions", "GET", "/applications/missing0001/versions", nil},
 			{"update", "m2:UpdateApplication", "PATCH", "/applications/" + id, map[string]any{"currentApplicationVersion": 1, "definition": map[string]any{"content": "{}"}}},
+			{"update env", "m2:UpdateEnvironment", "PATCH", "/environments/" + envID, map[string]any{"instanceType": "M2.m5.xlarge"}},
 			{"get env", "m2:GetEnvironment", "GET", "/environments/" + envID, nil},
 			{"delete env", "m2:DeleteEnvironment", "DELETE", "/environments/" + envID, nil},
 			{"delete app", "m2:DeleteApplication", "DELETE", "/applications/" + id, nil},
@@ -583,7 +595,7 @@ func TestM2StoredRowsThatCannotBeReadAnswer500(t *testing.T) {
 func TestM2UnboundOperationsAnswer501(t *testing.T) {
 	h := newM2Harness(t)
 	for _, test := range []struct{ method, path string }{
-		{"PATCH", "/environments/env1"}, {"GET", "/engine-versions"}, {"GET", "/signed-bi-url"}, {"GET", "/applications/abc/batch-job-executions/job1/steps"},
+		{"GET", "/engine-versions"}, {"GET", "/signed-bi-url"}, {"GET", "/applications/abc/batch-job-executions/job1/steps"},
 	} {
 		expect(t, h.call(test.method, test.path, map[string]any{}), 501, "UnknownOperationException")
 	}

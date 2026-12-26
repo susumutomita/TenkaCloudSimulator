@@ -166,7 +166,15 @@ func m2NotRunning(q *request, _ *sql.Tx, app *row) error {
 	return nil
 }
 
-// m2Vacant refuses to delete an environment that has a deployed application.
+// A window-only change cannot interrupt a deployment. Check other changes
+// inside the write transaction, just as for deletion.
+func m2EnvironmentChange(q *request, tx *sql.Tx, env *row) error {
+	if q.input["instanceType"] != nil || q.input["desiredCapacity"] != nil {
+		return m2Vacant(q, tx, env)
+	}
+	return nil
+}
+
 func m2Vacant(q *request, tx *sql.Tx, env *row) error {
 	var name string
 	err := tx.QueryRowContext(q.ctx, `SELECT name FROM aws_catalog_resources WHERE service='m2' AND region=? AND kind='application'
