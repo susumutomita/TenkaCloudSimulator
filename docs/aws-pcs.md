@@ -158,7 +158,9 @@ Not checked, and stored as given: the launch template (`customLaunchTemplate` id
 
 ## Idempotency and tokens
 
-`CreateComputeNodeGroup` and `CreateQueue` honor `clientToken`: the same token and parameters within the retention window return the stored resource, and the same token with other parameters is refused. `CreateCluster` does the same. `clientToken` on `UpdateCluster`, `UpdateComputeNodeGroup`, `UpdateQueue` and the delete operations is accepted but not replayed. This differs from AWS, where a retry with the same token has no additional effect: here a token reused with other parameters is applied, and a delete retried with the same token answers `ResourceNotFoundException`. The issue's recorded contract asks that `UpdateCluster` bind the complete original request and token; it is not implemented.
+The simulator honors `clientToken` on creates and on [UpdateCluster](https://docs.aws.amazon.com/pcs/latest/APIReference/API_UpdateCluster.html), [UpdateComputeNodeGroup](https://docs.aws.amazon.com/pcs/latest/APIReference/API_UpdateComputeNodeGroup.html) and [UpdateQueue](https://docs.aws.amazon.com/pcs/latest/APIReference/API_UpdateQueue.html). It keeps tokens for 24 hours per operation and Region. After authorization, repeating the same request returns the current resource without undoing later changes. Reusing an update token with different parameters, including switching between name and ID, or for a replacement resource with the same name, returns `ConflictException` (400). Failed updates consume no token. Retention and the error choice are simulator rules.
+
+Deletes accept `clientToken` without replay. A repeated delete answers `ResourceNotFoundException`.
 
 ## Authorization
 
@@ -170,11 +172,10 @@ In **AWS service catalog**, **AWS Parallel Computing Service**, open a cluster. 
 
 ## Differences from the recorded contract of issue #109
 
-The issue's comment of 2026-11-28 records a contract for the earlier increment. This change departs from it in three points, and the issue stays open (`Part of #109`):
+The issue's comment of 2026-11-28 records a contract for the earlier increment. This change departs from it in two points, and the issue stays open (`Part of #109`):
 
 - It says no metadata rewrite or timer may call resources provisioned. Here a timer on the engine clock makes a resource `ACTIVE`, because the assignment asked for lifecycle states evaluated against the engine clock. `ACTIVE` is defined above as configuration accepted; no instance or key exists, an endpoint is reported only while it answers, and rows that were not validated are never promoted.
 - It says a launch template cannot be accepted as a live dependency and no arbitrary identifier may stand in for it. Here the launch template is stored unchecked because the model requires it and no native EC2 launch template store exists.
-- It says `UpdateCluster` must bind the complete original request and token. Here the token is not replayed (see Idempotency and tokens).
 
 Also open from the issue: P3 requires `make before-commit`, the relevant `make e2e` and `make formal` recorded on the exact commit. There is no instance, no Slurm accounting, no JSON Web Token, and no shell or MPI job.
 

@@ -1242,13 +1242,17 @@ func (q *request) tokenReplay(db querier, r row) (replay bool, current row, err 
 	if token == "" {
 		return false, r, nil
 	}
-	var previous string
-	err = db.QueryRow("SELECT fingerprint FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-tokenLifetime(r.Service, q.op.Name)).Scan(&previous)
+	var previous, arn string
+	err = db.QueryRow("SELECT fingerprint, arn FROM aws_catalog_idempotency WHERE service=? AND region=? AND operation=? AND token=? AND created>?", r.Service, r.Region, q.op.Name, token, q.now().Unix()-tokenLifetime(r.Service, q.op.Name)).Scan(&previous, &arn)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, r, nil
 	}
 	if err != nil {
 		return false, r, err
+	}
+	// PCS names can identify a replacement resource after deletion.
+	if r.Service == "pcs" && arn != r.ARN {
+		return false, r, &fault{kind: "mismatch", message: "The client token was already used for another resource."}
 	}
 	if previous != fingerprint(q.input, member) {
 		return false, r, &fault{kind: "mismatch", message: "The client token was already used with different parameters."}

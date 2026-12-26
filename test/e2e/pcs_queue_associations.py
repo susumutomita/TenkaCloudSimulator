@@ -136,9 +136,19 @@ def main():
             refused('ConflictException', lambda: pcs.update_compute_node_group(clusterIdentifier=cluster, computeNodeGroupIdentifier='nodes', amiId='ami-0123'), 400)
             time.sleep(2.5)
             queue = pcs.create_queue(clusterIdentifier=cluster, queueName='main', computeNodeGroupConfigurations=[{'computeNodeGroupId': node_group['id']}])['queue']
-            refused('ConflictException', lambda: pcs.update_cluster(clusterIdentifier=cluster, slurmConfiguration={'scaleDownIdleTimeInSeconds': 60}), 400)
+            # A refusal while the queue settles must leave the token available.
+            retry = dict(clusterIdentifier=cluster, clientToken='pcs-update-1', slurmConfiguration={'scaleDownIdleTimeInSeconds': 60})
+            refused('ConflictException', lambda: pcs.update_cluster(**dict(retry, slurmConfiguration={'scaleDownIdleTimeInSeconds': 30})), 400)
             time.sleep(2.5)
-            updated = pcs.update_cluster(clusterIdentifier=cluster, slurmConfiguration={'scaleDownIdleTimeInSeconds': 60})['cluster']
+            updated = pcs.update_cluster(**retry)['cluster']
+            # The same client token belongs to a separate request for each operation.
+            resize = dict(clusterIdentifier=cluster, clientToken='pcs-update-1', computeNodeGroupIdentifier='nodes',
+                          scalingConfiguration={'minInstanceCount': 0, 'maxInstanceCount': 12})
+            detach = dict(clusterIdentifier=cluster, clientToken='pcs-update-1', queueIdentifier='main', computeNodeGroupConfigurations=[])
+            resized = pcs.update_compute_node_group(**resize)['computeNodeGroup']
+            detached = pcs.update_queue(**detach)['queue']
+            assert resized['scalingConfiguration']['maxInstanceCount'] == 12
+            assert not detached.get('computeNodeGroupConfigurations')
             assert updated['slurmConfiguration']['scaleDownIdleTimeInSeconds'] == 60
             assert updated['slurmConfiguration']['slurmCustomSettings'] == [{'parameterName': 'Prolog', 'parameterValue': '/x'}]
             refused('ConflictException', lambda: pcs.delete_cluster(clusterIdentifier=cluster), 400)
@@ -151,7 +161,22 @@ def main():
             got = pcs.get_cluster(clusterIdentifier=cluster)['cluster']
             assert got['status'] == 'ACTIVE' and got['slurmConfiguration']['scaleDownIdleTimeInSeconds'] == 60
             assert pcs.get_queue(clusterIdentifier=cluster, queueIdentifier='main')['queue']['status'] == 'ACTIVE'
+            assert pcs.update_compute_node_group(**resize)['computeNodeGroup'] == resized
+            assert pcs.update_queue(**detach)['queue'] == detached
+            later = pcs.update_cluster(clusterIdentifier=cluster, slurmConfiguration={'scaleDownIdleTimeInSeconds': 120})['cluster']
+            assert later['slurmConfiguration']['scaleDownIdleTimeInSeconds'] == 120
+            assert pcs.update_cluster(**retry)['cluster'] == later
+            refused('ConflictException', lambda: pcs.update_cluster(**dict(retry, slurmConfiguration={'scaleDownIdleTimeInSeconds': 30})), 400)
+            refused('ConflictException', lambda: pcs.update_cluster(**dict(retry, clusterIdentifier='hpc')), 400)
+            assert pcs.get_cluster(clusterIdentifier=cluster)['cluster'] == later
             pcs.delete_queue(clusterIdentifier=cluster, queueIdentifier=queue['id'])
+            replacement = pcs.create_queue(clusterIdentifier=cluster, queueName='main',
+                                           computeNodeGroupConfigurations=[{'computeNodeGroupId': node_group['id']}])['queue']
+            assert replacement['id'] != queue['id']
+            time.sleep(2.5)
+            refused('ConflictException', lambda: pcs.update_queue(**detach), 400)
+            assert pcs.get_queue(clusterIdentifier=cluster, queueIdentifier='main')['queue']['computeNodeGroupConfigurations'] == replacement['computeNodeGroupConfigurations']
+            pcs.delete_queue(clusterIdentifier=cluster, queueIdentifier=replacement['id'])
             pcs.delete_compute_node_group(clusterIdentifier=cluster, computeNodeGroupIdentifier=node_group['id'])
             pcs.delete_cluster(clusterIdentifier=cluster)
             assert pcs.list_clusters()['clusters'] == []
