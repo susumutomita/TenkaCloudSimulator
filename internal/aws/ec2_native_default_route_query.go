@@ -51,6 +51,9 @@ func parseEC2NativeDefaultRoute(action string, fields map[string][]string) (ec2N
 			if action == ec2DeleteNativeDefaultRoute {
 				return q, ec2Invalid("UnsupportedOperation", "DeleteRoute uses only the exact destination and route table.")
 			}
+			if value == "" {
+				return q, ec2Invalid("MissingParameter", field+" must name a route target.")
+			}
 			if q.gateway != "" {
 				return q, ec2Invalid("InvalidParameterCombination", "Send one of GatewayId, TransitGatewayId and VpcEndpointId.")
 			}
