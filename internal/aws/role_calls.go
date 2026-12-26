@@ -234,7 +234,6 @@ func (c *roleCalls) authenticated(r *http.Request, s sdkSignature, grant roleGra
 	if err != nil || int64(len(body)) > routedLimit(s.service) {
 		return callFailure(http.StatusRequestEntityTooLarge, "RequestEntityTooLargeException", "The request has more than 1 MiB.")
 	}
-	// verify assumes a POST request to / without a query.
 	if r.URL.Path != "/" || r.URL.RawQuery != "" || !strings.Contains(";"+s.headers+";", ";x-amz-target;") || !grant.verify(r, s, body, time.Now()) {
 		return deny("InvalidSignatureException", "TenkaCloud Simulator cannot verify the signature of this request.")
 	}

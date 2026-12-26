@@ -323,6 +323,10 @@ func TestTheRelaySplitsALayer(t *testing.T) {
 	if w := send("PATCH", start+"a", "", iotest.ErrReader(errors.New("gone"))); w.Code != http.StatusBadRequest || len(seen) != 0 {
 		t.Errorf("%d for an incomplete layer, %v", w.Code, seen)
 	}
+	t.Setenv("TMPDIR", t.TempDir()+"/none")
+	if w := send("PATCH", start+"a", "", bytes.NewReader(layer)); w.Code != http.StatusInsufficientStorage || len(seen) != 0 {
+		t.Errorf("%d without a place for the copy, %v", w.Code, seen)
+	}
 }
 
 // dockerBuild is a build in privileged mode whose image has these commands.

@@ -48,7 +48,7 @@ func (r *ServiceRoutes) buildZones() (zones []string) {
 func (b *BrowserEndpoints) buildEntries() map[string]http.Handler {
 	entries := map[string]http.Handler{}
 	for name, id := range b.apis {
-		entries[name] = b.forPages(b.emulator.below("/_aws/execute-api/" + id))
+		entries[name] = b.forPages(b.emulator.below("/_aws/execute-api/"+id, nil))
 	}
 	for name, domain := range b.domains {
 		entries[name] = b.forPages(b.emulator.signInDomain(domain))
@@ -62,7 +62,7 @@ const signInForm = 64 << 10 // bytes of a request to a sign-in domain
 // waits like every other one to the pools: while a SAML sign-in has lifted the
 // MFA requirement, a user without a second factor would need only a password.
 func (e *localEmulator) signInDomain(domain string) http.Handler {
-	pages := e.below("/" + domain)
+	pages := e.below("/"+domain, nil)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		form, err := io.ReadAll(http.MaxBytesReader(w, r.Body, signInForm))
 		if large := (*http.MaxBytesError)(nil); errors.As(err, &large) {

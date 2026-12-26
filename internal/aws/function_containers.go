@@ -66,6 +66,7 @@ type FunctionContainers struct {
 	architecture           string      // of the engine
 	routes                 *ServiceRoutes
 	runtimePort            int
+	servicesPort           int    // of the services by their names in AWS
 	tools                  string // where the agent's image has its programs
 	address, ca            string // the simulator's own endpoint, set by Attach
 	port                   int
@@ -148,7 +149,7 @@ func NewFunctionContainers(options FunctionOptions, routes *ServiceRoutes) (*Fun
 	if later == nil && options.AgentImage == "" || strings.HasPrefix(options.AgentImage, "-") {
 		return nil, errors.New("--aws-lambda-engine requires --aws-lambda-agent-image, a local image with node, or --aws-support-dir to build one")
 	}
-	c := &FunctionContainers{engine: options.Engine, later: later, network: "none", routes: routes, runtimePort: 9001, tools: "/usr/bin/", change: make(chan struct{}),
+	c := &FunctionContainers{engine: options.Engine, later: later, network: "none", routes: routes, runtimePort: 9001, servicesPort: 443, tools: "/usr/bin/", change: make(chan struct{}),
 		calls: map[string]*imageCall{}, slots: make(chan struct{}, 2*eventsInAll), standIns: map[string]standIn{}, resolved: map[string]resolvedImage{}, copies: map[string]*imageCopy{}}
 	if options.Network != "" {
 		if !containerNetwork(options.Network) {

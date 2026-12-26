@@ -1020,13 +1020,13 @@ func (e *localEmulator) writeObject(ctx context.Context, region string, object t
 
 // verify checks a role's signature before any operator call is made for it.
 // The issuer verifies the forwarded request again and evaluates its policy.
-// relayable has admitted only a POST request to / without a query.
 func (c signer) verify(r *http.Request, sig sdkSignature, body []byte, now time.Time) bool {
 	stamp := r.Header.Get("X-Amz-Date")
-	if c.secret == "" || signedNow(stamp, sig.date, now) != nil {
+	path, query, ok := canonicalTarget(sig.service, r.URL)
+	if !ok || c.secret == "" || signedNow(stamp, sig.date, now) != nil {
 		return false
 	}
-	expected := signatureMAC(sig, c.secret, stamp, http.MethodPost, "/", "", signedHeaderBlock(r, strings.Split(sig.headers, ";")), payloadHash(body))
+	expected := signatureMAC(sig, c.secret, stamp, r.Method, path, query, signedHeaderBlock(r, strings.Split(sig.headers, ";")), payloadHash(body))
 	provided, err := hex.DecodeString(sig.signature)
 	return err == nil && hmac.Equal(provided, expected)
 }
@@ -1037,15 +1037,17 @@ func (c signer) verify(r *http.Request, sig sdkSignature, body []byte, now time.
 // text if the operator's key sealed the prepared one. A transform changes the
 // prepared text, so its seal fits only the one of the original stage. Without a
 // stage, the caller asks for that one, too.
-func (e *localEmulator) restoreTemplate(ctx context.Context, caller signer, region string, question url.Values, response []byte) ([]byte, error) {
+func (e *localEmulator) restoreTemplate(ctx context.Context, region string, question url.Values, response []byte) ([]byte, error) {
 	if question.Get("TemplateStage") == "Processed" {
 		return response, nil
 	}
 	text, start, stop := templateBody(response)
 	source, sealed := provision.Original(text, e.secret)
 	if !sealed && !question.Has("TemplateStage") && provision.Prepared(text) {
+		// The caller may read this template: AWS has one permission for both stages. A
+		// condition in it can be one that the emulator does not evaluate.
 		question.Set("TemplateStage", "Original")
-		answer, status, err := readEmulator(e.signed(ctx, caller, region, "cloudformation", http.MethodPost, "/", nil, []byte(question.Encode())))
+		answer, status, err := readEmulator(e.signed(ctx, signer{e.key, e.secret, ""}, region, "cloudformation", http.MethodPost, "/", nil, []byte(question.Encode())))
 		if err != nil || status != http.StatusOK {
 			return nil, fmt.Errorf("cannot read the original template: HTTP %d, %v", status, err)
 		}

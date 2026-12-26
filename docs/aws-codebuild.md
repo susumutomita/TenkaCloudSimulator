@@ -452,7 +452,8 @@ only for builds that may do so. A project without `privilegedMode` still runs
 without extra privileges.
 
 The registry of the AWS Emulator listens on a port that exists only where the
-emulator runs. When the emulator serves `ecr`, the build reaches that registry
+emulator runs. A client on the simulator's machine can use [the same
+port](aws-service-routing.md#addresses-of-function-urls-and-of-the-registry). When the emulator serves `ecr`, the build reaches that registry
 under the host and port of its repository URIs, in the Region of the build. It
 also reaches it as `<account>.dkr.ecr.<region>.amazonaws.com`, the name in AWS.
 The emulator replaces that name in the resources of a stack, but not in those

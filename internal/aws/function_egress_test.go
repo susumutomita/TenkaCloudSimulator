@@ -904,7 +904,8 @@ func TestTenkaEvaluatesTheConditionsForAFunction(t *testing.T) {
 		allowIf("cognito-idp:AdminEnableUser", "*", secure), strings.Replace(allowIf("cognito-idp:AdminEnableUser", readerPool, secure), "Allow", "Deny", 1),
 		allowIf(publish, "*", `{"StringEquals":{"cloudwatch:namespace":"Library/Loans"}}`), allowIf("lambda:InvokeFunction", "*", secure),
 		strings.Replace(allowIf("cognito-idp:AdminGetUser", readerPool, secure), `"Resource"`, `"NotResource"`, 1),
-		allowIf("cognito-idp:ListGroups", "arn:aws:cognito-idp:us-east-1:000000000000:userpool:?", secure), allowIf("cognito-idp:AdminUserGlobalSignOut", "*", `{"StringEquals":{"aws:ResourceAccount":"000000000000"}}`))
+		allowIf("cognito-idp:ListGroups", "arn:aws:cognito-idp:us-east-1:000000000000:userpool:?", secure), allowIf("cognito-idp:AdminUserGlobalSignOut", "*", `{"StringEquals":{"aws:ResourceAccount":"000000000000"}}`),
+		allowIf("cloudformation:ListStacks", "*", `{"StringEquals":{"aws:RequestedRegion":"us-east-1"}}`))
 	disable, invoke := neededPermission{"cognito-idp:AdminDisableUser", readerPool}, neededPermission{"lambda:InvokeFunction", "arn:aws:lambda:us-east-1:000000000000:function:loans"}
 	metric := `"url":"https://monitoring.us-east-1.amazonaws.com/","scope":"us-east-1/monitoring","headers":[["x-amz-target","PutMetricData"]]`
 	reader := `"url":"https://cognito-idp.us-east-1.amazonaws.com/","headers":[["content-type","application/x-amz-json-1.1"],["x-amz-target","AWSCognitoIdentityProviderService.AdminDisableUser"]],"scope":`
@@ -936,6 +937,7 @@ func TestTenkaEvaluatesTheConditionsForAFunction(t *testing.T) {
 		"another namespace for a reader of JSON":               {strings.Replace(metric, "[[", `[["x-amz-target","PutMetricData"],[`, 1), `{"Namespace":"Library/Films","x":"&Action=PutMetricData&Namespace=Library/Loans&y="}`, neededPermission{publish, ""}, "", 0},
 		"another namespace for a reader of CBOR":               {`"url":"https://monitoring.us-east-1.amazonaws.com/service/GraniteServiceVersion20100801/operation/PutMetricData","scope":"us-east-1/monitoring"`, "\xa2\x69Namespace\x6dLibrary/Films\x61x\x78\x37&Action=PutMetricData&Namespace=Library/Loans&Version=1", neededPermission{publish, ""}, "", 0},
 		"the namespace in a form":                              {`"url":"https://monitoring.us-east-1.amazonaws.com/","scope":"us-east-1/monitoring"`, "Action=PutMetricData&Namespace=Library%2FLoans", neededPermission{publish, ""}, "", http.StatusOK},
+		"the stacks of the Region":                             {`"url":"https://cloudformation.us-east-1.amazonaws.com/","scope":"us-east-1/cloudformation"`, "Action=ListStacks&Version=2010-05-15", neededPermission{"cloudformation:ListStacks", "arn:aws:cloudformation:us-east-1:000000000000:*"}, "", http.StatusOK},
 		"a permission that nobody has":                         {reader + `"us-east-1/cognito-idp"`, `{}`, neededPermission{"cognito-idp:AdminDeleteUser", readerPool}, "", 0},
 		"the refusal of another role":                          {reader + `"us-east-1/cognito-idp"`, `{}`, disable, "arn:aws:sts::000000000000:assumed-role/other/x", 0},
 		"a Region without a simulator":                         {reader + `"eu-west-9/cognito-idp"`, `{}`, disable, "", 0},

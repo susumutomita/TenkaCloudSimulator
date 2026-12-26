@@ -422,7 +422,11 @@ func checkSignature(r *http.Request, body []byte, secret string) error {
 		return fmt.Errorf("malformed authorization %q", r.Header.Get("Authorization"))
 	}
 	sum := func(data []byte) string { digest := sha256.Sum256(data); return hex.EncodeToString(digest[:]) }
-	canonical := []string{r.Method, r.URL.EscapedPath(), strings.ReplaceAll(r.URL.Query().Encode(), "+", "%20")}
+	path := r.URL.EscapedPath()
+	if parts[4] != "s3" {
+		path = strings.ReplaceAll(strictEscape(path), "%2F", "/")
+	}
+	canonical := []string{r.Method, path, strings.ReplaceAll(r.URL.Query().Encode(), "+", "%20")}
 	names := strings.Split(parts[5], ";")
 	for name := range r.Header {
 		if lower := strings.ToLower(name); strings.HasPrefix(lower, "x-amz-") && !slices.Contains(names, lower) {
@@ -956,8 +960,8 @@ func TestGetTemplateTrustsOnlySealedOriginals(t *testing.T) {
 }
 
 // A transform changes the template that the emulator returns without a stage.
-// Whoever asks reads the original stage, too. The processed stage shows what the
-// stack really has.
+// The operator then reads the original stage, too. The processed stage shows what
+// the stack really has.
 func TestATemplateWithATransformComesBackAsItWas(t *testing.T) {
 	role := signer{"ExampleRole01", "synthetic-role-secret", "synthetic-only-session"}
 	const loop = `"Fn::ForEach::Topics":["Name",["A"],{"Topic${Name}":{"Type":"AWS::SNS::Topic"}}]`
@@ -1010,7 +1014,7 @@ func TestATemplateWithATransformComesBackAsItWas(t *testing.T) {
 			} else {
 				routes.Forward(w, operatorRequest(t.Context(), "cloudformation", "", form.Encode()))
 			}
-			if w.Code != test.status || test.status == 200 && !strings.Contains(w.Body.String(), "<TemplateBody>"+xmlText(test.want)+"</TemplateBody>") || f.called(key+" GetTemplate") != test.questions || len(f.calls) != test.questions {
+			if w.Code != test.status || test.status == 200 && !strings.Contains(w.Body.String(), "<TemplateBody>"+xmlText(test.want)+"</TemplateBody>") || len(f.calls) != test.questions || !strings.HasPrefix(f.calls[0], key+" GetTemplate") || test.questions == 2 && !strings.HasPrefix(f.calls[1], "EmulatorOperator GetTemplate") {
 				t.Errorf("%s, %s: %d %s, calls %v", caller, name, w.Code, w.Body, f.calls)
 			}
 		}
@@ -2525,7 +2529,11 @@ func TestProvisioningKeepsTheCallersRole(t *testing.T) {
 func signLikeSDK(r *http.Request, as signer, s sdkSignature, body []byte) {
 	payload := sha256.Sum256(body)
 	query := strings.ReplaceAll(r.URL.Query().Encode(), "+", "%20")
-	mac := signatureMAC(s, as.secret, r.Header.Get("X-Amz-Date"), r.Method, r.URL.EscapedPath(), query, signedHeaderBlock(r, strings.Split(s.headers, ";")), hex.EncodeToString(payload[:]))
+	path := r.URL.EscapedPath()
+	if s.service != "s3" {
+		path = strings.ReplaceAll(path, "%", "%25")
+	}
+	mac := signatureMAC(s, as.secret, r.Header.Get("X-Amz-Date"), r.Method, path, query, signedHeaderBlock(r, strings.Split(s.headers, ";")), hex.EncodeToString(payload[:]))
 	r.Header.Set("Authorization", fmt.Sprintf("AWS4-HMAC-SHA256 Credential=%s/%s, SignedHeaders=%s, Signature=%x", as.key, s.scope, s.headers, mac))
 }
 
