@@ -3,17 +3,17 @@ package apprun
 import (
 	"encoding/json"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/provider"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 type harness struct {
 	*testing.T
 	*Handler
+	db    *storagefault.DB
 	owner string
 }
 
@@ -24,7 +24,7 @@ func (h *harness) send(method, path, body string, status int) map[string]any {
 	r = r.WithContext(provider.WithActor(r.Context(), provider.Actor{CredentialIdentity: h.owner, ExerciseIdentity: h.owner, CredentialRole: provider.CredentialParticipant}))
 	r.URL.RawPath = r.URL.EscapedPath() // as the provider registry does
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
+	h.db.Serve(h, w, r)
 	if w.Code != status {
 		h.Fatalf("%s %s: %d, want %d: %s", method, path, w.Code, status, w.Body)
 	}
@@ -45,16 +45,12 @@ func oneComponent(image, more string) string {
 }
 
 func TestApplicationsVersionsAndTraffic(t *testing.T) {
-	store, err := core.New(filepath.Join(t.TempDir(), "state.db"))
+	db := storagefault.Open(t)
+	handler, err := New(db.DB, "learner")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
-	handler, err := New(store.Database(), "learner")
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := &harness{t, handler, "learner"}
+	h := &harness{t, handler, db, "learner"}
 	h.send("GET", "applications", "", 403)
 	h.send("GET", "user", "", 404)
 	h.send("POST", "user", "", 201)
@@ -121,7 +117,7 @@ func TestApplicationsVersionsAndTraffic(t *testing.T) {
 	h.send("GET", app, "", 404)
 
 	// A failure of the store is no missing user.
-	if _, err = store.Database().Exec("DROP TABLE sakura_apprun_user"); err != nil {
+	if _, err = db.DB.Exec("DROP TABLE sakura_apprun_user"); err != nil {
 		t.Fatal(err)
 	}
 	h.send("GET", "user", "", 500)

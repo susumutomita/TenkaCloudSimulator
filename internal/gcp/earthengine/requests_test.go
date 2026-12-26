@@ -6,14 +6,13 @@ import (
 	"encoding/binary"
 	"math"
 	"net/http/httptest"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
 	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/storage"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 var walkPixels = [2][8]uint16{{30, 10, 0, 40, 60, 20, 80, 10}, {10, 10, 10, 10, 20, 20, 20, 30}}
@@ -71,21 +70,17 @@ func TestOtherGeoTIFFsAreRefused(t *testing.T) {
 
 // The requests of a project with one imported image.
 func TestRequestsAreChecked(t *testing.T) {
-	db, err := core.New(filepath.Join(t.TempDir(), "state.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if _, err := storage.New(db.Database(), storage.Config{Environment: "local", Projects: []storage.Project{{ID: "demo-project", Number: "1"}},
+	db := storagefault.Open(t)
+	if _, err := storage.New(db.DB, storage.Config{Environment: "local", Projects: []storage.Project{{ID: "demo-project", Number: "1"}},
 		AuthorizeTx: func(context.Context, *sql.Tx, storage.Actor, string, storage.Resource) error { return nil }}); err != nil {
 		t.Fatal(err)
 	}
-	e, err := New(db.Database(), Config{Environment: "local", Project: "demo-project", Owner: "owner", Endpoint: "/gcp/earthengine",
+	e, err := New(db.DB, Config{Environment: "local", Project: "demo-project", Owner: "owner", Endpoint: "/gcp/earthengine",
 		Subject: func(context.Context) (string, bool) { return "owner", true }})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Database().Exec("INSERT INTO gcp_storage_buckets(environment,name,project,location,created) VALUES('local','scenes','demo-project','US','2026-01-01T00:00:00Z')"); err != nil {
+	if _, err := db.DB.Exec("INSERT INTO gcp_storage_buckets(environment,name,project,location,created) VALUES('local','scenes','demo-project','US','2026-01-01T00:00:00Z')"); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.transact(t.Context(), func(tx *sql.Tx) error {
@@ -97,7 +92,7 @@ func TestRequestsAreChecked(t *testing.T) {
 		t.Helper()
 		r, w := httptest.NewRequest(method, Prefix+path, strings.NewReader(body)), httptest.NewRecorder()
 		r.Header.Set("Content-Type", "application/json")
-		if e.ServeHTTP(w, r); w.Code != code || !strings.Contains(w.Body.String(), want) {
+		if db.Serve(e, w, r); w.Code != code || !strings.Contains(w.Body.String(), want) {
 			t.Errorf("%s %s %s: %d %.400s, want %d with %s", method, path, body, w.Code, w.Body, code, want)
 		}
 		return w.Body.String()

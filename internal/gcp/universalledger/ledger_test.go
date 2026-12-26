@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 // message serializes fields given as number, value pairs.
@@ -63,7 +63,8 @@ func (p *party) sign(data []byte) []byte {
 
 type bench struct {
 	*testing.T
-	h *Handler
+	h  *Handler
+	db *storagefault.DB
 }
 
 func (b *bench) newParty() *party {
@@ -81,7 +82,7 @@ func (b *bench) call(method, action string, body any) (int, map[string]any) {
 		text = nil
 	}
 	w := httptest.NewRecorder()
-	b.h.ServeHTTP(w, httptest.NewRequest(method, Prefix+"projects/demo/locations/"+Location+"/endpoints/"+Network+action, strings.NewReader(string(text))))
+	b.db.Serve(b.h, w, httptest.NewRequest(method, Prefix+"projects/demo/locations/"+Location+"/endpoints/"+Network+action, strings.NewReader(string(text))))
 	var out map[string]any
 	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 		b.Fatal(err)
@@ -213,12 +214,9 @@ func (b *bench) world(mode int) world {
 	w := world{&party{}, b.newParty(), b.newParty(), b.newParty(), b.newParty(), b.newParty(), b.newParty(), b.newParty()}
 	w.platform = b.newParty()
 	w.platform.id = genesisID
-	store, err := core.New(":memory:")
-	if err != nil {
-		b.Fatal(err)
-	}
-	b.Cleanup(func() { store.Close() })
-	b.h, err = New(store.Database(), Config{Project: "demo", Number: "1", Owner: "owner", OperatorKey: []byte(w.platform.public()),
+	b.db = storagefault.Open(b)
+	var err error
+	b.h, err = New(b.db.DB, Config{Project: "demo", Number: "1", Owner: "owner", OperatorKey: []byte(w.platform.public()),
 		Subject: func(context.Context) (string, bool) { return "owner", true }})
 	if err != nil {
 		b.Fatal(err)

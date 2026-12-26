@@ -4,21 +4,16 @@ import (
 	"context"
 	"database/sql"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 // The limits that Cloud SQL sets for an instance and for what is in it.
 func TestResourcesAreChecked(t *testing.T) {
-	store, err := core.New(filepath.Join(t.TempDir(), "state.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { store.Close() })
-	e, err := New(store.Database(), Config{Project: "tenkacloud-local", Owner: "owner", Regions: []string{"us-central1", "us-east1"},
+	db := storagefault.Open(t)
+	e, err := New(db.DB, Config{Project: "tenkacloud-local", Owner: "owner", Regions: []string{"us-central1", "us-east1"},
 		Subject: func(context.Context) (string, bool) { return "owner", true },
 		Network: func(_ *sql.Tx, name string) (bool, error) { return strings.HasSuffix(name, "/default"), nil }})
 	if err != nil {
@@ -28,7 +23,7 @@ func TestResourcesAreChecked(t *testing.T) {
 		t.Helper()
 		r, w := httptest.NewRequest(method, path, strings.NewReader(body)), httptest.NewRecorder()
 		r.Header.Set("Content-Type", "application/json")
-		if e.ServeHTTP(w, r); w.Code != code || !strings.Contains(w.Body.String(), want) {
+		if db.Serve(e, w, r); w.Code != code || !strings.Contains(w.Body.String(), want) {
 			t.Errorf("%s %s %.400s: %d %.500s, want %d with %s", method, path, body, w.Code, w.Body, code, want)
 		}
 		return w.Body.String()

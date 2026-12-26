@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 // cdnRequest sends a request as a subject, with headers as "Name: value".
@@ -19,12 +19,8 @@ type cdnRequest func(code int, as, method, path, body, want string, headers ...s
 
 func newCDN(t *testing.T, now *time.Time) cdnRequest {
 	t.Helper()
-	opened, err := core.New(t.TempDir() + "/state.db")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { opened.Close() })
-	cdn, err := New(opened.Database(), Config{Project: project, Owner: "owner", Now: func() time.Time { return *now },
+	db := storagefault.Open(t)
+	cdn, err := New(db.DB, Config{Project: project, Owner: "owner", Now: func() time.Time { return *now },
 		Subject: func(ctx context.Context) (string, bool) { s, _ := ctx.Value(subject{}).(string); return s, s != "" },
 		Object: func(_ context.Context, bucket, name string) (Object, error) {
 			if name != "a.ts" {
@@ -44,7 +40,12 @@ func newCDN(t *testing.T, now *time.Time) cdnRequest {
 			name, value, _ := strings.Cut(header, ": ")
 			r.Header.Set(name, value)
 		}
-		cdn.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), subject{}, as)))
+		r = r.WithContext(context.WithValue(r.Context(), subject{}, as))
+		if strings.HasPrefix(path, "/edgecache/") || strings.HasSuffix(path, ":invalidateCache") {
+			cdn.ServeHTTP(w, r) // the cache is in memory, where nothing undoes an attempt
+		} else {
+			db.Serve(cdn, w, r)
+		}
 		reply := fmt.Sprintf("%v %s", w.Header(), w.Body)
 		if w.Code != code || !strings.Contains(reply, want) {
 			t.Errorf("%s %s %.300s: %d %.500s, want %d with %s", method, path, body, w.Code, reply, code, want)

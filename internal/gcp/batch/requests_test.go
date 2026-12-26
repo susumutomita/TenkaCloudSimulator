@@ -2,24 +2,20 @@ package batch
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/susumutomita/TenkaCloudSimulator/internal/core"
+	"github.com/susumutomita/TenkaCloudSimulator/test/storagefault"
 )
 
 // The checks of a job and of its requests, and the pages of the lists.
 func TestJobsAndListsAreChecked(t *testing.T) {
-	store, err := core.New(filepath.Join(t.TempDir(), "state.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { store.Close() })
-	e, err := New(store.Database(), Config{Project: "tenkacloud-local", Owner: "owner", Locations: []string{"us-central1"},
+	db := storagefault.Open(t)
+	e, err := New(db.DB, Config{Project: "tenkacloud-local", Owner: "owner", Locations: []string{"us-central1"},
 		Subject: func(context.Context) (string, bool) { return "owner", true },
 		Python: func(context.Context) (Runner, error) {
 			return guest(func(environment map[string]string) int { return len(environment["FAIL"]) }), nil
@@ -27,11 +23,12 @@ func TestJobsAndListsAreChecked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	serve := func(w http.ResponseWriter, r *http.Request) { db.Serve(e, w, r) }
 	send := func(code int, method, path, body, want string) string {
 		t.Helper()
 		r, w := httptest.NewRequest(method, path, strings.NewReader(body)), httptest.NewRecorder()
 		r.Header.Set("Content-Type", "application/json")
-		if e.ServeHTTP(w, r); w.Code != code || !strings.Contains(w.Body.String(), want) {
+		if serve(w, r); w.Code != code || !strings.Contains(w.Body.String(), want) {
 			t.Errorf("%s %s %.300s: %d %s, want %d with %s", method, path, body, w.Code, w.Body, code, want)
 		}
 		return w.Body.String()
@@ -97,7 +94,8 @@ func TestJobsAndListsAreChecked(t *testing.T) {
 
 	// Run works until its context ends. Then the jobs are done and can be deleted.
 	ctx, stop := context.WithCancel(t.Context())
-	stopped := make(chan struct{})
+	stopped, whole := make(chan struct{}), serve
+	serve = e.ServeHTTP // no faults while the worker writes
 	go func() { e.Run(ctx); close(stopped) }()
 	for deadline := time.Now().Add(time.Minute); !strings.Contains(send(200, "GET", jobsPath+"/b", "", "/jobs/b"), `"state":"FAILED"`); time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(deadline) {
@@ -106,6 +104,7 @@ func TestJobsAndListsAreChecked(t *testing.T) {
 	}
 	stop()
 	<-stopped
+	serve = whole
 	send(200, "GET", jobsPath+"/a", "", `"state":"SUCCEEDED"`)
 	send(400, "POST", jobsPath+"/a:cancel", "{}", "Only a job that is QUEUED, SCHEDULED or RUNNING can be cancelled")
 	deleted := regexp.MustCompile(`operations/[^"]+`).FindString(send(200, "DELETE", jobsPath+"/a", "", "operations/"))
