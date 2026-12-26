@@ -542,6 +542,14 @@ IdP の登録と割り当ては起動後に外部の運用者または設定ス�
 
 Azure Queue は Blob と独立したプロバイダールートを持ち、固定 account・owner・environment に結びつくローカル SQLite にメッセージを保存する。受信と更新は表示予約と pop receipt を更新し、削除は現在の receipt を要求する。Console と API リファレンスは同じ所有者境界とデータプレーンを使う。アカウント全体のキュー一覧や Azure RBAC は模倣しない。[操作範囲と検証条件](../acceptance/azure-queue.md)。
 
+Azure のデータプレーンは、要求の検査、所有者の確認、JSON の読み取り、API リファレンスを共通の部品 `internal/azure/internal/dataplane` で行う。所有者を最初に確かめ、対象があるかどうかは所有者にだけ答える。鍵の署名、SAS、Entra のトークン、RBAC は検査しない。
+
+Azure App Configuration は、ARM のカタログにある構成ストアの中身を、専用のテーブルに保存する。どの行もストアの行を外部キーで参照し、ストアを消すと一緒に消える。キーと値の変更は、前の状態を履歴として残す1つの行の追加で、一覧、過去の時点、スナップショットは同じ行から読む。履歴とスナップショットには、ストアごとの上限と全体の上限がある。`publicNetworkAccess` が `Disabled` のストアは 403 で断る。[操作と制限](../azure-app-configuration.md)。
+
+Azure Table Storage は、Blob・Queue と同じ固定のストレージアカウントに、型付きのエンティティを保存する。変更のまとめ書きは1つのトランザクションで保存し、1つでも断ったら全部を取り消す。一覧の応答は返す JSON の大きさで切り、JSON は SQLite の接続を返してから作る。[操作と制限](../azure-table-storage.md)。
+
+Azure Key Vault は、ARM のカタログにある vault の秘密と鍵を、版ごとの行に保存する。秘密の値と秘密鍵は、Secrets Manager・KMS と同じように、チームの SQLite のファイルに暗号化せずに置く。シミュレーターはこのファイルを `0600` で作る。値は一覧、エラー文、ログに出さない。鍵の生成と計算は、SQLite の接続を返してから行う。削除した秘密と鍵は保持期間のあいだ残るが、vault を消すと、消去保護があっても中身はすぐに消える。`publicNetworkAccess` が `Disabled` か、既定のネットワーク規則が `Deny` の vault は 403 で断る。アクセスポリシーと RBAC は評価しない。[操作と制限](../azure-key-vault.md)。
+
 CLI token authorityはoperatorと15分participantを区別し、participant identity header上書きを拒否する。主催ホストはチームごとに別プロセス/DB/tokenを管理し、ログイン済み利用者とチームを認可する。単一プロセス内のidentity選択でチーム分離しない。library compositionのserver.Newは認証を自動追加しない。
 
 SQLiteは既存のncruces SQLite/Wasm engineをGo process内で実行する。外部SQLite実行ファイルやWasm runtimeサービスは不要。有限quotaと接続数制限を維持し、実AWSの整合性/リージョン/アカウント/クォータ全体を再現しない。
@@ -674,6 +682,8 @@ Azure Blobの通常APIは `2023-11-03` に固定する。BlobのGET/HEADでは�
 
 [Azure Cosmos DB アカウントのリージョン設定](../azure-catalog.md#console-and-api-reference)の画面は、選択中のアカウントに対する既存の `DatabaseAccounts_Get` から、保存済みのリージョン名・フェールオーバー優先順位・ゾーン冗長設定だけを表示する。未設定の値を推定せず、実効リージョンの判定、フェールオーバー、データベース操作は行わない。
 [Service Bus キューの配信設定](../azure-catalog.md#console-and-api-reference)の画面は、選択中のリソースグループ・名前空間・キューに対する既存の `Queues_Get` から、保存済みの7項目だけを表示する。未設定・無効・空文字は区別し、配信、転送、セッションやデータプレーンは再現しない。
+
+[ARM テンプレートのデプロイ](../azure-catalog.md#arm-template-deployments)は、リソースグループへの増分デプロイだけを受け、テンプレートの各資源を直接の作成と同じ操作・所有者の判定・検査で書く。書く前の式・検査・名前探しは1つの予算（手数・文字・時間）で行い、超えたテンプレートは何も書かずに断る。`reference()` を使う本文と出力は別の予算で後から評価し、評価の間は SQLite の接続を持たない。validate と what-if は書き込みを試して巻き戻す。途中で失敗した時は、先に書いた資源を残す。secure の型で宣言したパラメーターと出力の値は、エラー文にも履歴にも残さない。資源の名前や普通の出力に使った値は、Azure と同じく残る。Azure RBAC、入れ子・リンクされたテンプレート、Complete モード、Key Vault 参照は無い。
 
 CloudFormationのRef/GetAtt/Subはresource dependency graphを先にtopological sortし、forward referenceとcycleを識別する。リソースの論理名の辞書順に依存させない。DeleteStackはimmediate transactionを取得してからstack documentとownershipを読み、同じtransactionで削除する。遅延した旧stack IDの削除が、再利用された物理名の別stackを壊さない。
 

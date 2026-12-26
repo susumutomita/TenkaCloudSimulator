@@ -103,7 +103,7 @@ func TestDescriptorsCoverReviewedTypes(t *testing.T) {
 		t.Fatalf("vault fields %+v", vault.Fields)
 	}
 	subnet := found["Microsoft.Network/virtualNetworks/subnets"]
-	if subnet.Parent != "Microsoft.Network/virtualNetworks" || subnet.Location || len(subnet.References) != 1 {
+	if subnet.Parent != "Microsoft.Network/virtualNetworks" || subnet.Location || subnet.References[0] != "properties.networkSecurityGroup.id -> Microsoft.Network/networkSecurityGroups" {
 		t.Fatalf("subnet descriptor %+v", subnet)
 	}
 	vnet := found["Microsoft.Network/virtualNetworks"]
@@ -161,5 +161,39 @@ func TestOwnerBindingIsPersistedAndNeverReassigned(t *testing.T) {
 	}
 	if _, ok := h.engine.cfg.Subject(context.Background()); ok {
 		t.Fatal("the test subject extractor needs a subject")
+	}
+}
+
+// TestFormsCreate sends what the create form of the console sends.
+func TestFormsCreate(t *testing.T) {
+	h := newHarness(t)
+	h.group("rg1")
+	for _, provider := range h.engine.Describe() {
+		for _, kind := range provider.Types {
+			if kind.NoForm || kind.Single || kind.Parent != "" || strings.HasPrefix(kind.Type, "Microsoft.Resources/") {
+				continue
+			}
+			body := map[string]any{}
+			if kind.Location {
+				body["location"] = "eastus"
+			}
+			for path, value := range kind.Defaults {
+				if value == "$location-list" {
+					value = []any{map[string]any{"locationName": "eastus", "failoverPriority": 0}}
+				}
+				assign(body, path, value)
+			}
+			name := "form12345"
+			if strings.Contains(strings.ToLower(kind.Type), "dnszones") {
+				name += ".example"
+			}
+			t.Run(kind.Type, func(t *testing.T) {
+				// This engine has no data plane, so a type that needs one ends there.
+				r := h.do("PUT", rg+"/providers/"+kind.Type+"/"+name+v(provider.APIVersion), body)
+				if r.status/100 != 2 && !(r.status == 501 && strings.Contains(r.raw, "without the data plane")) {
+					t.Fatalf("got %d %s", r.status, r.raw)
+				}
+			})
+		}
 	}
 }

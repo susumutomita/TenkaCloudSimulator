@@ -61,3 +61,16 @@ func TestARMLifecycleReportsStorageFaults(t *testing.T) {
 		{"DELETE", groups + "/rg1" + v("2025-04-01"), nil},
 	})
 }
+
+func TestDeploymentReportsStorageFaults(t *testing.T) {
+	body := templateBody(t, small(identityResource("id-a", ""), ""), nil)
+	armFaultSweep(t, []armStep{
+		{"PUT", rg + v("2025-04-01"), map[string]any{"location": "eastus"}},
+		{"POST", deploymentPath("d") + "/whatIf" + deploymentAPI, body},
+		{"PUT", deploymentPath("d") + deploymentAPI, body},
+		{"GET", deploymentPath("d") + deploymentAPI, nil},
+		{"GET", rg + "/deployments/d/operations" + deploymentAPI, nil},
+		{"POST", deploymentPath("d") + "/exportTemplate" + deploymentAPI, nil},
+		{"DELETE", deploymentPath("d") + deploymentAPI, nil},
+	})
+}

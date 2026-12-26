@@ -1,0 +1,437 @@
+{
+ "namespace": "Microsoft.Network",
+ "client": "privatedns",
+ "steps": [
+  {
+   "call": "private_zones.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal",
+    "parameters": {
+     "location": "global"
+    }
+   },
+   "expect": {
+    "properties.number_of_record_sets": 1,
+    "properties.provisioning_state": "Succeeded"
+   }
+  },
+  {
+   "call": "private_zones.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "windows.net",
+    "parameters": {
+     "location": "global"
+    }
+   },
+   "error": "BadRequest",
+   "status": 400
+  },
+  {
+   "call": "private_zones.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal"
+   },
+   "expect": {
+    "location": "global"
+   }
+  },
+  {
+   "call": "private_zones.begin_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal",
+    "parameters": {
+     "tags": {
+      "team": "a"
+     }
+    }
+   },
+   "expect": {
+    "tags.team": "a"
+   }
+  },
+  {
+   "call": "private_zones.list_by_resource_group",
+   "args": {
+    "resource_group_name": "${rg}"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "private_zones.list",
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "record_sets.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal",
+    "relative_record_set_name": "db",
+    "record_type": "A",
+    "parameters": {
+     "properties": {
+      "ttl": 60,
+      "aRecords": [
+       {
+        "ipv4Address": "10.40.0.4"
+       }
+      ]
+     }
+    }
+   },
+   "save": {
+    "etag": "etag"
+   },
+   "expect": {
+    "properties.fqdn": "db.fixture.internal.",
+    "properties.is_auto_registered": false
+   }
+  },
+  {
+   "call": "record_sets.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal",
+    "relative_record_set_name": "db",
+    "record_type": "A",
+    "parameters": {
+     "properties": {
+      "ttl": 60,
+      "aRecords": [
+       {
+        "ipv4Address": "10.40.0.4"
+       }
+      ]
+     }
+    },
+    "headers": {
+     "If-None-Match": "*"
+    }
+   },
+   "error": "PreconditionFailed",
+   "status": 412
+  },
+  {
+   "call": "record_sets.update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal",
+    "relative_record_set_name": "db",
+    "record_type": "A",
+    "parameters": {
+     "properties": {
+      "ttl": 30
+     }
+    },
+    "headers": {
+     "If-Match": "${etag}"
+    }
+   },
+   "expect": {
+    "properties.ttl": 30,
+    "properties.a_records[0].ipv4_address": "10.40.0.4"
+   }
+  },
+  {
+   "call": "record_sets.create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal",
+    "relative_record_set_name": "db",
+    "record_type": "CNAME",
+    "parameters": {
+     "properties": {
+      "ttl": 60,
+      "cnameRecord": {
+       "cname": "example.org"
+      }
+     }
+    }
+   },
+   "error": "Conflict",
+   "status": 409
+  },
+  {
+   "call": "record_sets.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal",
+    "relative_record_set_name": "@",
+    "record_type": "SOA"
+   },
+   "expect": {
+    "properties.soa_record.serial_number": 1
+   }
+  },
+  {
+   "call": "record_sets.list_by_type",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal",
+    "record_type": "A"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "record_sets.list",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal",
+    "top": 1
+   },
+   "expect": {
+    "#count": 2
+   }
+  },
+  {
+   "client": "network",
+   "call": "virtual_networks.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_name": "fixture-dns-vnet",
+    "parameters": {
+     "location": "eastus",
+     "properties": {
+      "addressSpace": {
+       "addressPrefixes": [
+        "10.40.0.0/16"
+       ]
+      }
+     }
+    }
+   },
+   "save": {
+    "vnet": "id"
+   }
+  },
+  {
+   "call": "virtual_network_links.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal",
+    "virtual_network_link_name": "fixture-link",
+    "parameters": {
+     "location": "global",
+     "properties": {
+      "virtualNetwork": {
+       "id": "${vnet}"
+      },
+      "registrationEnabled": false
+     }
+    }
+   },
+   "expect": {
+    "properties.virtual_network_link_state": "Completed",
+    "properties.virtual_network.id": "${vnet}"
+   }
+  },
+  {
+   "call": "virtual_network_links.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal",
+    "virtual_network_link_name": "second",
+    "parameters": {
+     "location": "global",
+     "properties": {
+      "virtualNetwork": {
+       "id": "${vnet}"
+      },
+      "registrationEnabled": false
+     }
+    }
+   },
+   "error": "Conflict",
+   "status": 409
+  },
+  {
+   "call": "virtual_network_links.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal",
+    "virtual_network_link_name": "second",
+    "parameters": {
+     "location": "global",
+     "properties": {
+      "virtualNetwork": {
+       "id": "${vnet}"
+      },
+      "registrationEnabled": true
+     }
+    }
+   },
+   "error": "InvalidRequestContent",
+   "status": 400
+  },
+  {
+   "call": "virtual_network_links.begin_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal",
+    "virtual_network_link_name": "fixture-link",
+    "parameters": {
+     "tags": {
+      "team": "a"
+     }
+    }
+   },
+   "expect": {
+    "tags.team": "a"
+   }
+  },
+  {
+   "call": "virtual_network_links.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal",
+    "virtual_network_link_name": "fixture-link"
+   },
+   "expect": {
+    "properties.registration_enabled": false
+   }
+  },
+  {
+   "call": "virtual_network_links.list",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal"
+   },
+   "expect": {
+    "#count": 1
+   }
+  },
+  {
+   "call": "private_zones.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal"
+   },
+   "error": "CannotDeleteResource",
+   "status": 409
+  }
+ ],
+ "probe": {
+  "call": "private_zones.list_by_resource_group",
+  "args": {
+   "resource_group_name": "${rg}"
+  }
+ },
+ "unbound": {
+  "client": "network",
+  "call": "virtual_networks.list_usage",
+  "args": {
+   "resource_group_name": "${rg}",
+   "virtual_network_name": "fixture-dns-vnet"
+  }
+ },
+ "isolation": [
+  {
+   "call": "private_zones.list",
+   "expect": {
+    "#count": 0
+   }
+  }
+ ],
+ "after_restart": [
+  {
+   "call": "record_sets.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal",
+    "relative_record_set_name": "db",
+    "record_type": "A"
+   },
+   "expect": {
+    "properties.ttl": 30
+   }
+  },
+  {
+   "call": "private_zones.get",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal"
+   },
+   "expect": {
+    "properties.number_of_virtual_network_links": 1
+   }
+  }
+ ],
+ "cleanup": [
+  {
+   "client": "network",
+   "call": "virtual_networks.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "virtual_network_name": "fixture-dns-vnet"
+   }
+  },
+  {
+   "call": "virtual_network_links.list",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal"
+   },
+   "expect": {
+    "#count": 0
+   }
+  },
+  {
+   "call": "virtual_network_links.begin_create_or_update",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal",
+    "virtual_network_link_name": "fixture-link",
+    "parameters": {
+     "location": "global",
+     "properties": {
+      "virtualNetwork": {
+       "id": "${vnet}"
+      },
+      "registrationEnabled": false
+     }
+    }
+   },
+   "error": "InvalidResourceReference",
+   "status": 400
+  },
+  {
+   "call": "virtual_network_links.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal",
+    "virtual_network_link_name": "fixture-link"
+   }
+  },
+  {
+   "call": "record_sets.delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal",
+    "relative_record_set_name": "db",
+    "record_type": "A"
+   }
+  },
+  {
+   "call": "private_zones.begin_delete",
+   "args": {
+    "resource_group_name": "${rg}",
+    "private_zone_name": "fixture.internal"
+   }
+  },
+  {
+   "call": "private_zones.list",
+   "expect": {
+    "#count": 0
+   }
+  }
+ ]
+}

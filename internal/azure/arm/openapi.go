@@ -13,12 +13,12 @@ func (e *Engine) Reference() map[string]func() any {
 	files := map[string]func() any{"index.json": func() any {
 		index := []map[string]any{}
 		for _, d := range e.Describe() {
-			index = append(index, map[string]any{"model": d.Namespace, "title": d.Title + " (" + d.Namespace + " " + d.APIVersion + ")", "operations": len(d.Operations), "official": d.Official})
+			index = append(index, map[string]any{"model": d.Model, "title": d.Title + " (" + d.Namespace + " " + d.APIVersion + ")", "operations": len(d.Operations), "official": d.Official})
 		}
 		return index
 	}}
 	for _, p := range e.order {
-		files[p.spec.Namespace+".json"] = func() any { return e.openAPI(p) }
+		files[p.spec.model()+".json"] = func() any { return e.openAPI(p) }
 	}
 	return files
 }
@@ -29,6 +29,7 @@ var errorResponses = map[string]string{
 	"403": "AuthorizationFailed for a subscription or subject other than the configured local owner.",
 	"404": "ResourceNotFound, ResourceGroupNotFound or ParentResourceNotFound.",
 	"409": "Conflict, QuotaExceeded, InvalidResourceLocation or an in-use reference.",
+	"412": "PreconditionFailed: the condition of an If-Match or If-None-Match header does not hold.",
 }
 
 // openAPI renders one reviewed provider as an OpenAPI 3.1 document derived only
@@ -45,7 +46,7 @@ func (e *Engine) openAPI(p *boundProvider) map[string]any {
 		" swagger. Every other official operation of this api-version returns HTTP 501 NotImplemented. " + strings.Join(p.spec.Bounds, " ")
 	for _, id := range ids {
 		b := p.ops[id]
-		op := b.op
+		op := p.model.Operations[id]
 		parameters := []any{}
 		for _, param := range op.Parameters {
 			switch param.In {
@@ -54,7 +55,12 @@ func (e *Engine) openAPI(p *boundProvider) map[string]any {
 				if param.Name == b.sub {
 					schema["default"] = e.cfg.Subscription
 				}
+				if len(param.Enum) > 0 {
+					schema["enum"] = param.Enum
+				}
 				parameters = append(parameters, map[string]any{"name": param.Name, "in": "path", "required": true, "schema": schema})
+			case "header":
+				parameters = append(parameters, map[string]any{"name": param.Name, "in": "header", "required": false, "schema": map[string]any{"type": "string"}})
 			case "query":
 				if param.Name == "api-version" {
 					parameters = append(parameters, map[string]any{"name": "api-version", "in": "query", "required": true, "schema": map[string]any{"type": "string", "enum": []any{p.spec.APIVersion}, "default": p.spec.APIVersion}})
@@ -91,7 +97,7 @@ func (e *Engine) openAPI(p *boundProvider) map[string]any {
 			entry["description"] = "Long-running in Azure; the simulator completes it synchronously with provisioningState Succeeded."
 		}
 		if b.body != nil {
-			entry["requestBody"] = map[string]any{"required": true, "content": map[string]any{"application/json": map[string]any{"schema": e.schema(p.model, b.body.Schema, schemas)}}}
+			entry["requestBody"] = map[string]any{"required": b.body.Required, "content": map[string]any{"application/json": map[string]any{"schema": e.schema(p.model, b.body.Schema, schemas)}}}
 		}
 		item, _ := paths[op.Path].(map[string]any)
 		if item == nil {

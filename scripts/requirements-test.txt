@@ -41,18 +41,29 @@ typing-extensions==4.16.0
 # Official Azure Resource Manager SDK acceptance (test/e2e/azure_catalog_*.py),
 # with resolved dependencies; azure-core, isodate and typing-extensions above.
 # Development tools only; none of these packages are simulator runtime dependencies.
+azure-appconfiguration==1.10.1
+azure-data-tables==12.7.0
+azure-keyvault-keys==4.12.0
+azure-keyvault-secrets==4.12.0
+multidict==7.3.0
+propcache==0.5.4
+yarl==1.25.1
 azure-common==1.1.28
 azure-mgmt-appconfiguration==5.0.0
 azure-mgmt-containerregistry==15.0.0
 azure-mgmt-core==1.6.0
 azure-mgmt-cosmosdb==10.0.0
+azure-mgmt-dns==9.0.0
 azure-mgmt-eventhub==12.0.0
 azure-mgmt-keyvault==14.1.0
 azure-mgmt-loganalytics==14.0.0
 azure-mgmt-msi==7.1.0
 azure-mgmt-network==33.1.0
+azure-mgmt-privatedns==2.0.0
 azure-mgmt-resource==26.0.0
+azure-mgmt-resource-deployments==2.0.0
 azure-mgmt-servicebus==10.0.0
+azure-mgmt-storage==25.3.0
 azure-mgmt-web==11.0.1
 
 # Served OpenAPI JSON Schema validation; development tools only.

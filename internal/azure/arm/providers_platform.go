@@ -58,8 +58,8 @@ var appConfiguration = &Provider{
 	Bindings: standard("configurationStores", "ConfigurationStores_Create", "ConfigurationStores_Get", "ConfigurationStores_Update", "ConfigurationStores_Delete",
 		"ConfigurationStores_ListByResourceGroup", "ConfigurationStores_List", map[string][]string{"ConfigurationStores_ListByResourceGroup": {"$skipToken"}, "ConfigurationStores_List": {"$skipToken"}}),
 	Bounds: []string{
-		"Store metadata only: no key-value data plane, endpoint, access key or connection string exists.",
-		"Deletion is immediate and permanent; createMode Recover, customer-managed keys, key listing and regeneration are refused or not implemented (HTTP 501).",
+		"These operations manage the store. Its key-values are at /_simulator/providers/azure-appconfig/{store}; no endpoint, access key or connection string is returned.",
+		"Deletion is immediate and permanent, with all key-values; createMode Recover, customer-managed keys, key listing and regeneration are refused or not implemented (HTTP 501).",
 	},
 }
 
@@ -90,12 +90,20 @@ var containerRegistry = &Provider{
 	},
 }
 
+func namespaceName(name string) error {
+	if lower := strings.ToLower(name); strings.HasSuffix(lower, "-sb") || strings.HasSuffix(lower, "-mgmt") {
+		return refuse("Namespace names cannot end with -sb or -mgmt.")
+	}
+	return nil
+}
+
 // messagingNamespace is the shared review of Event Hubs and Service Bus
 // namespaces, which publish the same namespace shape.
 func messagingNamespace(title string) *ResourceType {
 	return &ResourceType{
 		Name: "namespaces", Title: title, Limit: 10, GlobalName: true,
 		NamePattern: name(`^[A-Za-z][A-Za-z0-9-]{4,48}[A-Za-z0-9]$`),
+		NameRule:    namespaceName,
 		Generate:    map[string]any{"properties.createdAt": "$created", "properties.updatedAt": "$now", "properties.status": "Active"},
 		Unsupported: map[string]string{
 			"properties.encryption":                 "customer-managed keys are not simulated.",
@@ -104,9 +112,6 @@ func messagingNamespace(title string) *ResourceType {
 			"properties.privateEndpointConnections": "private endpoints are not in the catalog.",
 		},
 		Check: func(c *Change) error {
-			if strings.HasSuffix(strings.ToLower(c.Name), "-sb") || strings.HasSuffix(strings.ToLower(c.Name), "-mgmt") {
-				return refuse("Namespace names cannot end with -sb or -mgmt.")
-			}
 			if tier := text(c.Document, "sku.tier"); tier != "" && !strings.EqualFold(tier, text(c.Document, "sku.name")) {
 				return refuse("sku.tier must equal sku.name.")
 			}
