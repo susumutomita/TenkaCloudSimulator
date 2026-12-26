@@ -2,6 +2,7 @@ package arm
 
 import (
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -18,60 +19,75 @@ var (
 
 var network = &Provider{
 	Namespace: "Microsoft.Network", APIVersion: "2026-03-01", Title: "Virtual networking", Issues: catalogIssue,
-	Types: []*ResourceType{
+	Types: append([]*ResourceType{
 		{Name: "virtualNetworks", Title: "Virtual networks", Limit: 50, NamePattern: vnetName,
 			Generate: map[string]any{"properties.resourceGuid": "$uuid"},
 			Unsupported: map[string]string{
 				"properties.subnets":                                "create subnets through Subnets_CreateOrUpdate; virtual network documents do not embed them.",
 				"properties.virtualNetworkPeerings":                 "peering is not simulated.",
-				"properties.ddosProtectionPlan":                     "DDoS protection plans are not in the catalog.",
 				"properties.ipAllocations":                          "IP allocations are not in the catalog.",
 				"properties.addressSpace.ipamPoolPrefixAllocations": "IPAM pools are not in the catalog.",
 				"properties.bgpCommunities":                         "BGP is not simulated.",
 				"extendedLocation":                                  "edge zones are not simulated.",
 			},
+			Refs:  []Ref{{Path: "properties.ddosProtectionPlan.id", Type: ddosPlanType, InUse: ddosPlanInUse, Bare: true}},
 			Check: vnetCheck, Form: []string{"properties.addressSpace.addressPrefixes"}, Defaults: map[string]any{"properties.addressSpace.addressPrefixes": []any{"10.0.0.0/16"}}},
 		{Name: "virtualNetworks/subnets", Title: "Subnets", Limit: 50, NamePattern: networkName,
 			Unsupported: map[string]string{
-				"properties.natGateway":                         "NAT gateways are not in the catalog.",
 				"properties.routeTable":                         "route tables are not in the catalog.",
 				"properties.serviceEndpointPolicies":            "service endpoint policies are not in the catalog.",
 				"properties.ipAllocations":                      "IP allocations are not in the catalog.",
 				"properties.ipamPoolPrefixAllocations":          "IPAM pools are not in the catalog.",
-				"properties.applicationGatewayIPConfigurations": "application gateways are not in the catalog.",
+				"properties.applicationGatewayIPConfigurations": "name the subnet in the application gateway.",
 				"properties.serviceGateway":                     "service gateways are not in the catalog.",
 			},
-			Refs:  []Ref{{Path: "properties.networkSecurityGroup.id", Type: "Microsoft.Network/networkSecurityGroups", InUse: "InUseNetworkSecurityGroupCannotBeDeleted"}},
+			Refs: []Ref{{Path: "properties.networkSecurityGroup.id", Type: "Microsoft.Network/networkSecurityGroups", InUse: "InUseNetworkSecurityGroupCannotBeDeleted"},
+				{Path: "properties.natGateway.id", Type: natType, InUse: "InUseNatGatewayCannotBeDeleted", Bare: true}},
+			Derived: map[string]Derive{"properties.ipConfigurations": usersOf("frontendIPConfigurations", "ipConfigurations", "managementIpConfiguration"),
+				"properties.applicationGatewayIPConfigurations": usersOf("gatewayIPConfigurations"), "properties.privateEndpoints": filled(referring(endpointType))},
 			Check: subnetCheck, Form: []string{"properties.addressPrefix"}, Defaults: map[string]any{"properties.addressPrefix": "10.0.0.0/24"}},
 		{Name: "networkSecurityGroups", Title: "Network security groups", Limit: 50, NamePattern: networkName,
 			Generate: map[string]any{"properties.resourceGuid": "$uuid"}, Check: securityGroupCheck, Form: []string{}},
 		{Name: "publicIPAddresses", Title: "Public IP addresses", Limit: 50, NamePattern: networkName,
 			Generate: map[string]any{"properties.resourceGuid": "$uuid"},
 			Unsupported: map[string]string{
-				"properties.ipAddress":                       "no address is allocated or routed by the simulator.",
-				"properties.publicIPPrefix":                  "public IP prefixes are not in the catalog.",
-				"properties.natGateway":                      "NAT gateways are not in the catalog.",
-				"properties.linkedPublicIPAddress":           "linked addresses are not simulated.",
-				"properties.servicePublicIPAddress":          "service addresses are not simulated.",
-				"properties.ddosSettings.ddosProtectionPlan": "DDoS protection plans are not in the catalog.",
-				"extendedLocation":                           "edge zones are not simulated.",
+				"properties.ipAddress":                     "no address is allocated or routed by the simulator.",
+				"properties.publicIPPrefix":                "public IP prefixes are not in the catalog.",
+				"properties.natGateway":                    "name the address in the NAT gateway.",
+				"properties.linkedPublicIPAddress":         "linked addresses are not simulated.",
+				"properties.servicePublicIPAddress":        "service addresses are not simulated.",
+				"properties.ddosSettings.ddosCustomPolicy": "custom DDoS policies are not in the catalog.",
+				"extendedLocation":                         "edge zones are not simulated.",
 			},
-			Check: publicAddressCheck, Form: []string{"sku.name", "properties.publicIPAllocationMethod", "properties.publicIPAddressVersion"},
+			Refs:    []Ref{{Path: "properties.ddosSettings.ddosProtectionPlan.id", Type: ddosPlanType, InUse: ddosPlanInUse, Bare: true}},
+			Derived: map[string]Derive{"properties.ipConfiguration": userOf("frontendIPConfigurations", "ipConfigurations", "managementIpConfiguration"), "properties.natGateway": ownerOf(natType)},
+			Check:   publicAddressCheck, Form: []string{"sku.name", "properties.publicIPAllocationMethod", "properties.publicIPAddressVersion"},
 			Defaults: map[string]any{"sku.name": "Standard", "properties.publicIPAllocationMethod": "Static"}},
-	},
-	Bindings: append(append(append(
+	}, slices.Concat(balancerTypes, gatewayTypes, firewallTypes, privateLinkTypes, bastionTypes, vpnTypes)...),
+	Bindings: slices.Concat(append(
 		standard("virtualNetworks", "VirtualNetworks_CreateOrUpdate", "VirtualNetworks_Get", "VirtualNetworks_UpdateTags", "VirtualNetworks_Delete", "VirtualNetworks_List", "VirtualNetworks_ListAll", nil),
 		Binding{Operation: "Subnets_CreateOrUpdate", Kind: Put, Type: "virtualNetworks/subnets"},
 		Binding{Operation: "Subnets_Get", Kind: Get, Type: "virtualNetworks/subnets"},
 		Binding{Operation: "Subnets_Delete", Kind: Delete, Type: "virtualNetworks/subnets"},
 		Binding{Operation: "Subnets_List", Kind: List, Type: "virtualNetworks/subnets"}),
-		standard("networkSecurityGroups", "NetworkSecurityGroups_CreateOrUpdate", "NetworkSecurityGroups_Get", "NetworkSecurityGroups_UpdateTags", "NetworkSecurityGroups_Delete", "NetworkSecurityGroups_List", "NetworkSecurityGroups_ListAll", nil)...),
-		standard("publicIPAddresses", "PublicIPAddresses_CreateOrUpdate", "PublicIPAddresses_Get", "PublicIPAddresses_UpdateTags", "PublicIPAddresses_Delete", "PublicIPAddresses_List", "PublicIPAddresses_ListAll", nil)...),
+		standard("networkSecurityGroups", "NetworkSecurityGroups_CreateOrUpdate", "NetworkSecurityGroups_Get", "NetworkSecurityGroups_UpdateTags", "NetworkSecurityGroups_Delete", "NetworkSecurityGroups_List", "NetworkSecurityGroups_ListAll", nil),
+		standard("publicIPAddresses", "PublicIPAddresses_CreateOrUpdate", "PublicIPAddresses_Get", "PublicIPAddresses_UpdateTags", "PublicIPAddresses_Delete", "PublicIPAddresses_List", "PublicIPAddresses_ListAll", nil),
+		balancerBindings, gatewayBindings, firewallBindings, privateLinkBindings, bastionBindings, vpnBindings),
 	Bounds: []string{
 		"Address metadata only: no packet is routed, filtered or translated and no public address is allocated (properties.ipAddress stays absent).",
 		"Virtual networks need at least one valid, non-overlapping CIDR prefix; subnets must lie inside it and must not overlap one another. Subnets are separate child resources and are not embedded in the virtual network document.",
 		"Security rules are stored inline in their network security group with unique names and priorities; default rules, effective rules, flow logs and $expand are not simulated.",
-		"A network security group referenced by a subnet cannot be deleted; peering, gateways, NAT, route tables and every other Microsoft.Network operation are not implemented (HTTP 501).",
+		"A network security group or NAT gateway referenced by a subnet cannot be deleted, nor can a subnet or public IP address that another resource uses. A public IP address serves one resource. Peering, route tables and every other Microsoft.Network operation are not implemented (HTTP 501).",
+		"Load balancers of the Standard SKU are records: no connection is accepted, forwarded or probed. References between frontends, backend pools, probes and rules, their ports, and the addresses of a pool are checked. The Basic, Gateway and cross-region load balancers, NAT pools and the state of health are not simulated. A dynamic private address stays absent.",
+		"Application gateways of the SKUs Standard_v2 and WAF_v2 are records: no request is served, forwarded or inspected, and operationalState stays absent. References between listeners, rules, path maps, pools, settings, probes and redirections are checked, and the subnet is only for application gateways. Certificates are names of Key Vault secrets that nothing reads; certificate data and passwords are refused. Layer 4 listeners, advanced routing, private link, start, stop and backend health are not simulated.",
+		"Web Application Firewall policies are records: custom rules are checked but never evaluated, and the name, version and rule IDs of a managed rule set are stored as they are written.",
+		"Azure Firewall is a record in a virtual network of its own resource group, with its rules in a firewall policy; no packet is filtered. Firewall policies, rule collection groups and IP groups check types, tiers, addresses, ports, priorities and references. Two rule collection groups of a policy cannot have one priority, which is a rule of the simulator. Virtual WAN hubs, rules in the firewall itself, intrusion detection, TLS inspection, the explicit proxy, drafts and packet capture are not simulated.",
+		"Private endpoints connect to a private link service, or to a sub-resource of another catalog resource whose SKU supports it, on record only: no private address or network interface is allocated, so customDnsConfigs and the record sets of a DNS zone group stay absent, and nothing is reachable through an endpoint. A connection to a private link service is approved, or waits as Pending if it is manual; the service can approve, reject or remove it, and the endpoint shows the state. The subnet and the connection of an endpoint cannot change. Other resources do not list their connections, and a connection by alias, visibility and automatic approval lists are not simulated.",
+		"Private link services name frontends of a load balancer without pools of IP addresses, and one to eight addresses in subnets with privateLinkServiceNetworkPolicies Disabled.",
+		"Azure Bastion hosts are records: no session exists. The subnet AzureBastionSubnet, the public IP address and the settings of each SKU are checked, and dnsName stays absent. Shareable links and the recording of sessions are not simulated.",
+		"VPN gateways, local network gateways and their connections are records: there is no tunnel, so connectionStatus is always NotConnected. SKUs, generations, the number of connections, addresses and prefixes, autonomous system numbers and IPsec policies are checked when a resource is written. A shared key is refused and none is generated. ExpressRoute, connections of clients, NAT rules, BGP peering addresses, reset, routes and packet capture are not simulated.",
+		"DDoS protection plans are records that virtual networks and public IP addresses can name. No attack is measured or mitigated.",
+		"NAT gateways of the Standard SKU are records with at most 16 public IPv4 addresses, for subnets of one virtual network; nothing is translated. StandardV2 and public IP prefixes are not simulated.",
 	},
 }
 
@@ -134,8 +150,8 @@ func vnetCheck(c *Change) error {
 	if a, b, ok := overlapping(space); ok {
 		return fail(400, "NetcfgInvalidAddressSpace", "Address prefixes %s and %s overlap.", a, b)
 	}
-	if enabled, _ := lookup(c.Document, "properties.enableDdosProtection"); enabled == true {
-		return refuse("enableDdosProtection requires a DDoS protection plan, which is not in the catalog.")
+	if enabled, _ := lookup(c.Document, "properties.enableDdosProtection"); enabled == true && text(c.Document, "properties.ddosProtectionPlan.id") == "" {
+		return unsuitable("Member 'properties.enableDdosProtection' needs a ddosProtectionPlan.")
 	}
 	for _, dns := range strings_(c.Document, "properties.dhcpOptions.dnsServers") {
 		if _, err := netip.ParseAddr(dns); err != nil {
@@ -158,6 +174,11 @@ func subnetCheck(c *Change) error {
 	list, err := subnetPrefixes(c.Document)
 	if err != nil {
 		return err
+	}
+	if before, _ := subnetPrefixes(c.Previous); c.Previous != nil && !slices.Equal(before, list) {
+		if err := c.unused(fail(400, "InUsePrefixCannotBeDeleted", "The address prefixes of the subnet '%s' cannot change while other resources use it.", c.Name)); err != nil {
+			return err
+		}
 	}
 	if len(list) == 0 || single != "" && len(strings_(c.Document, "properties.addressPrefixes")) > 0 {
 		return fail(400, "InvalidRequestFormat", "Specify exactly one of properties.addressPrefix or properties.addressPrefixes.")
@@ -186,8 +207,14 @@ func subnetCheck(c *Change) error {
 		if len(object) != 1 || object["id"] == nil {
 			return refuse("properties.networkSecurityGroup must contain only the id of an existing network security group.")
 		}
+		if strings.EqualFold(c.Name, "GatewaySubnet") {
+			return unsuitable("The subnet GatewaySubnet cannot use a network security group.")
+		}
 	}
-	return nil
+	if err := subnetLinkCheck(c); err != nil {
+		return err
+	}
+	return subnetNATCheck(c)
 }
 
 func securityGroupCheck(c *Change) error {
@@ -245,6 +272,21 @@ func publicAddressCheck(c *Change) error {
 	}
 	if text(c.Document, "sku.tier") == "" {
 		assign(c.Document, "sku.tier", "Regional")
+	}
+	mode := text(c.Document, "properties.ddosSettings.protectionMode")
+	if mode == "Enabled" && !strings.EqualFold(sku, "Standard") {
+		return unsuitable("DDoS IP Protection needs a public IP address of the Standard SKU.")
+	}
+	if mode != "Enabled" && text(c.Document, "properties.ddosSettings.ddosProtectionPlan.id") != "" {
+		return unsuitable("Member 'properties.ddosSettings.ddosProtectionPlan' needs the protectionMode Enabled.")
+	}
+	for _, member := range []string{"sku.name", "properties.publicIPAddressVersion"} {
+		if c.Previous == nil || strings.EqualFold(text(c.Previous, member), text(c.Document, member)) {
+			continue
+		}
+		if err := c.unused(unsuitable("Member '%s' of the public IP address '%s' cannot change while another resource uses it.", member, c.Name)); err != nil {
+			return err
+		}
 	}
 	return rangeCheck(c, "properties.idleTimeoutInMinutes", 4, 30)
 }

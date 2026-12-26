@@ -54,7 +54,11 @@ type apiError struct {
 	Message string
 }
 
-func (e *apiError) Error() string           { return e.Message }
+func (e *apiError) Error() string { return e.Message }
+
+// Refusal is the status, code and message for another API over the same state.
+func (e *apiError) Refusal() (int, string, string) { return e.Status, e.Code, e.Message }
+
 func problem(status int, code string) error { return &apiError{status, code, code} }
 func respondError(w http.ResponseWriter, err error) {
 	var e *apiError

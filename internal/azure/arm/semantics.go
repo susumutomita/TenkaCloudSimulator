@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -88,7 +89,18 @@ func (q *request) display() string {
 }
 
 func (q *request) execute() (int, any, error) {
+	t := q.rt()
+	switch {
+	case q.b.through != nil:
+		return q.throughReference()
+	case t.spec.Within != "":
+		return q.element()
+	case t.spec.DataPlane && t.data == nil:
+		return q.kept()
+	}
 	switch q.b.binding.Kind {
+	case Available:
+		return q.available()
 	case Put:
 		return q.put()
 	case Get:
@@ -96,7 +108,8 @@ func (q *request) execute() (int, any, error) {
 		if err != nil {
 			return 0, nil, err
 		}
-		return 200, r.Document, nil
+		out, err := q.observed(q.e.store.db, r.Document)
+		return 200, out, err
 	case Head:
 		if _, err := find(q.e.store.db, q.key()); errors.Is(err, sql.ErrNoRows) {
 			return 404, nil, nil
@@ -174,6 +187,18 @@ func present(body map[string]any, dotted string) bool {
 	return ok
 }
 
+// carries reports whether a body has a member at a path that may cross
+// arrays with "[]".
+func carries(body map[string]any, path string) bool {
+	parts := splitRef(path)
+	for _, holder := range objects(body, parts[:len(parts)-1]) {
+		if _, ok := holder[parts[len(parts)-1]]; ok {
+			return true
+		}
+	}
+	return false
+}
+
 // admitted refuses unsupported and secret members of a request body.
 func (q *request) admitted(body map[string]any) error {
 	t := q.rt().spec
@@ -183,12 +208,12 @@ func (q *request) admitted(body map[string]any) error {
 	}
 	sort.Strings(fields)
 	for _, field := range fields {
-		if present(body, field) {
+		if carries(body, field) {
 			return fail(400, "InvalidRequestContent", "Member '%s' is not supported by the simulator: %s", field, t.Unsupported[field])
 		}
 	}
 	for _, field := range t.Secrets {
-		if present(body, field) {
+		if carries(body, field) {
 			return fail(400, "InvalidRequestContent", "Member '%s' would carry a secret; the simulator never accepts or stores secret values.", field)
 		}
 	}
@@ -232,19 +257,22 @@ func (q *request) put() (int, any, error) {
 	if !creating {
 		previous = existing.Document
 	}
+	if err := q.conditions(previous); err != nil {
+		return 0, nil, err
+	}
 	status, out, err := q.write(tx, q.body, previous, existing)
 	if err != nil {
 		return 0, nil, err
 	}
-	if err := tx.Commit(); err != nil {
+	if out, err = q.observed(tx, out); err != nil {
 		return 0, nil, err
 	}
-	return status, out, nil
+	return status, out, tx.Commit()
 }
 
 // write builds, checks and stores the next document inside tx. previous is
 // nil on create.
-func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing row) (int, any, error) {
+func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing row) (int, map[string]any, error) {
 	t := q.rt()
 	parentKey := q.parentKey()
 	var parent map[string]any
@@ -292,6 +320,21 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 		if t.parent != nil {
 			change.Parent = parent
 		}
+		change.Resource = func(id string) (map[string]any, error) {
+			r, err := find(tx, strings.ToLower(id))
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil, nil
+			}
+			return r.Document, err
+		}
+		change.Referrers = func(id, resourceType string) ([]map[string]any, error) {
+			return referrers(tx, strings.ToLower(id), strings.ToLower(resourceType), q.key())
+		}
+		change.Used = func() (bool, error) {
+			var count int
+			err := tx.QueryRow("SELECT count(*) FROM azure_arm_references WHERE target=? AND source<>? AND in_use<>''", q.key(), q.key()).Scan(&count)
+			return count > 0, err
+		}
 		siblings, err := rows(tx, "parent=? AND type=? AND key<>? ORDER BY seq", parentKey, t.key, q.key())
 		if err != nil {
 			return 0, nil, err
@@ -309,6 +352,11 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 			}
 		}
 		if err := t.spec.Check(change); err != nil {
+			return 0, nil, err
+		}
+	}
+	if previous != nil {
+		if err := q.elementsKept(tx, document); err != nil {
 			return 0, nil, err
 		}
 	}
@@ -341,6 +389,26 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 			return 0, nil, err
 		}
 	}
+	if t.data != nil && previous == nil {
+		if err := t.data.Create(tx, strings.ToLower(q.names[len(q.names)-1])); err != nil {
+			return 0, nil, refusal(err)
+		}
+	}
+	for _, first := range t.spec.First {
+		if previous != nil {
+			break
+		}
+		child := q.e.types[strings.ToLower(t.provider.spec.Namespace+"/"+first.Type)]
+		inner := &request{e: q.e, b: child.kinds[Put][0], r: q.r, subject: q.subject, group: q.group, now: q.now, names: append(append([]string{}, q.names...), first.Name)}
+		if _, _, err := inner.write(tx, first.Body(), nil, row{}); err != nil {
+			return 0, nil, err
+		}
+	}
+	if t.spec.Created != nil && previous == nil {
+		if err := t.spec.Created(q, tx, document); err != nil {
+			return 0, nil, err
+		}
+	}
 	if err := withinBudget(tx); err != nil {
 		return 0, nil, err
 	}
@@ -350,12 +418,12 @@ func (q *request) write(tx *sql.Tx, content, previous map[string]any, existing r
 // capacity enforces the per-parent, global-name and whole-catalog limits.
 func (q *request) capacity(tx *sql.Tx, parentKey string) error {
 	t := q.rt()
-	var count int
-	if err := tx.QueryRow("SELECT count(*) FROM azure_arm_resources WHERE parent=? AND type=?", parentKey, t.key).Scan(&count); err != nil {
+	count, err := children(tx, parentKey, t.set()...)
+	if err != nil {
 		return err
 	}
 	if count >= t.spec.Limit {
-		return fail(409, "QuotaExceeded", "The simulator allows at most %d %s per parent scope.", t.spec.Limit, t.full)
+		return fail(409, "QuotaExceeded", "The simulator allows at most %d %s per parent scope.", t.spec.Limit, t.collection())
 	}
 	if err := tx.QueryRow("SELECT count(*) FROM azure_arm_resources").Scan(&count); err != nil {
 		return err
@@ -410,7 +478,14 @@ func (q *request) build(content, previous, parent map[string]any) (map[string]an
 	if _, ok := response.properties["type"]; ok {
 		document["type"] = t.full
 	}
-	if location, ok := response.properties["location"]; ok {
+	if _, ok := response.properties["location"]; ok && t.spec.Global {
+		if at := text(document, "location"); at == "" {
+			return nil, fail(400, "LocationRequired", "The location property is required for this definition.")
+		} else if !strings.EqualFold(at, "global") {
+			return nil, fail(400, "LocationNotAvailableForResourceType", "The provided location '%s' is not available for resource type '%s'. The resource type exists only in 'global'.", at, t.full)
+		}
+		document["location"] = "global"
+	} else if location, ok := response.properties["location"]; ok {
 		if readOnly(location, m.resolve(location)) {
 			if parent != nil && parent["location"] != nil {
 				document["location"] = parent["location"]
@@ -442,7 +517,7 @@ func (q *request) build(content, previous, parent map[string]any) (map[string]an
 		document["systemData"] = map[string]any{"createdBy": createdBy, "createdByType": "User", "createdAt": created,
 			"lastModifiedBy": q.subject, "lastModifiedByType": "User", "lastModifiedAt": q.now.Format(time.RFC3339Nano)}
 	}
-	if etag, ok := response.properties["etag"]; ok && readOnly(etag, m.resolve(etag)) {
+	if etag, ok := response.properties["etag"]; ok && (t.versioned || readOnly(etag, m.resolve(etag))) {
 		document["etag"] = `W/"` + newUUID() + `"`
 	}
 	if props, ok := response.properties["properties"]; ok {
@@ -470,6 +545,13 @@ func (q *request) build(content, previous, parent map[string]any) (map[string]an
 			}
 		case "$tenant":
 			current = q.e.cfg.Tenant
+		case "$kept":
+			if !supplied && !hadPrior {
+				continue
+			}
+			if !supplied {
+				current = prior
+			}
 		case "$now":
 			current = q.now.Format(time.RFC3339Nano)
 		case "$created":
@@ -478,6 +560,11 @@ func (q *request) build(content, previous, parent map[string]any) (map[string]an
 				current = prior
 			}
 		default:
+			if initial, ok := value.(initially); ok {
+				if value = initial.value; hadPrior {
+					value = prior
+				}
+			}
 			if !supplied {
 				current = value
 			}
@@ -636,21 +723,40 @@ func (q *request) parseID(id string) (string, string, bool) {
 // inside tx.
 func (q *request) references(tx *sql.Tx, document map[string]any) ([]target, error) {
 	var out []target
+	used := map[string]bool{} // exclusive targets
 	for _, ref := range q.rt().spec.Refs {
-		for _, id := range collect(document, splitRef(ref.Path)) {
-			key, kind, ok := q.parseID(id)
-			if ok && kind == strings.ToLower(ref.Type) {
-				var stored string
-				err := tx.QueryRow("SELECT type FROM azure_arm_resources WHERE key=?", key).Scan(&stored)
-				if err == nil && stored == kind {
-					out = append(out, target{key, ref.Path, ref.InUse})
-					continue
+		if ref.Bare {
+			for _, holder := range objects(document, splitRef(strings.TrimSuffix(ref.Path, ".id"))) {
+				// Clients send empty properties where the definition of a new
+				// resource requires them.
+				if inner, ok := holder["properties"].(map[string]any); ok && len(inner) == 0 {
+					delete(holder, "properties")
 				}
-				if err != nil && !errors.Is(err, sql.ErrNoRows) {
-					return nil, err
+				if len(holder) != 1 || holder["id"] == nil {
+					return nil, refuse("Member '%s' must contain only the id of an existing %s.", strings.TrimSuffix(ref.Path, ".id"), ref.Type)
 				}
 			}
-			return nil, fail(400, "InvalidResourceReference", "Resource '%s' referenced by member '%s' was not found as a %s in this subscription.", id, ref.Path, ref.Type)
+		}
+		for _, id := range collect(document, splitRef(ref.Path)) {
+			key, kind, ok := q.parseID(id)
+			if ok && equalsAny(kind, ref.types()...) {
+				stored, err := q.holder(tx, key, kind)
+				if err != nil {
+					return nil, err
+				}
+				if stored != "" {
+					if err := q.exclusive(tx, ref, id, key, stored, used[key]); err != nil {
+						return nil, err
+					}
+					if err := q.dedicated(tx, ref, id, key); err != nil {
+						return nil, err
+					}
+					used[key] = used[key] || ref.Exclusive != ""
+					out = append(out, target{stored, ref.Path, ref.InUse})
+					continue
+				}
+			}
+			return nil, fail(400, "InvalidResourceReference", "Resource '%s' referenced by member '%s' was not found as a %s in this subscription.", id, ref.Path, strings.Join(ref.types(), " or "))
 		}
 	}
 	return out, nil
@@ -737,6 +843,9 @@ func (q *request) patch() (int, any, error) {
 	if err != nil {
 		return 0, nil, err
 	}
+	if err := q.conditions(existing.Document); err != nil {
+		return 0, nil, err
+	}
 	m := q.rt().provider.model
 	if err := q.immutable(q.body, existing.Document, m, &Schema{Ref: q.b.body.Schema}, ""); err != nil {
 		return 0, nil, err
@@ -749,10 +858,10 @@ func (q *request) patch() (int, any, error) {
 	if err != nil {
 		return 0, nil, err
 	}
-	if err := tx.Commit(); err != nil {
+	if out, err = q.observed(tx, out); err != nil {
 		return 0, nil, err
 	}
-	return 200, out, nil
+	return 200, out, tx.Commit()
 }
 
 func (q *request) remove() (int, any, error) {
@@ -762,9 +871,12 @@ func (q *request) remove() (int, any, error) {
 	}
 	defer tx.Rollback()
 	responses := q.b.op.Responses
-	_, err = find(tx, q.key())
+	existing, err := find(tx, q.key())
 	if errors.Is(err, sql.ErrNoRows) {
 		if err := q.scopeExists(tx, len(q.names)-1); err != nil {
+			return 0, nil, err
+		}
+		if err := q.conditions(nil); err != nil {
 			return 0, nil, err
 		}
 		if _, ok := responses["204"]; ok && !q.rt().group {
@@ -772,6 +884,12 @@ func (q *request) remove() (int, any, error) {
 		}
 		return 0, nil, q.notFound()
 	} else if err != nil {
+		return 0, nil, err
+	}
+	if err := q.conditions(existing.Document); err != nil {
+		return 0, nil, err
+	}
+	if err := q.removable(tx); err != nil {
 		return 0, nil, err
 	}
 	key := q.key()
@@ -782,6 +900,12 @@ func (q *request) remove() (int, any, error) {
 	if err := blocked.Scan(&source, &path, &inUse); err == nil {
 		return 0, nil, fail(409, inUse, "The resource cannot be deleted because '%s' references it through member '%s'.", source, path)
 	} else if !errors.Is(err, sql.ErrNoRows) {
+		return 0, nil, err
+	}
+	if err := q.cascade(tx, key, below); err != nil {
+		return 0, nil, err
+	}
+	if err := q.release(tx, key, below); err != nil {
 		return 0, nil, err
 	}
 	// Non-blocking references (such as identity assignments) are released;
@@ -828,7 +952,11 @@ func (q *request) list() (int, any, error) {
 		}
 		column, scope = "parent", q.parentKey()
 	}
-	where := column + "=? AND type=? AND seq>? ORDER BY seq"
+	kinds := []string{t.key}
+	if q.b.whole {
+		kinds = t.set()
+	}
+	where := column + "=? AND type IN (" + marks(len(kinds)) + ") AND seq>? ORDER BY seq"
 	size := int64(defaultPageSize)
 	if top, ok := q.params["$top"].(int64); ok {
 		if top < 1 {
@@ -845,9 +973,12 @@ func (q *request) list() (int, any, error) {
 		}
 		after = token.After
 	}
-	list, err := rows(db, where, scope, t.key, after)
+	list, err := rows(db, where, append(append([]any{scope}, anys(kinds)...), after)...)
 	if err != nil {
 		return 0, nil, err
+	}
+	if suffix, ok := q.params[recordSuffix].(string); ok {
+		list = slices.DeleteFunc(list, func(r row) bool { return !endsWithLabel(text(r.Document, "name"), suffix) })
 	}
 	if skip, ok := q.params["$skip"].(int64); ok && skip > 0 {
 		list = list[min(int(skip), len(list)):]
@@ -861,7 +992,11 @@ func (q *request) list() (int, any, error) {
 			next = q.nextLink(base64.RawURLEncoding.EncodeToString(data))
 			break
 		}
-		items = append(items, r.Document)
+		document, err := q.observed(db, r.Document)
+		if err != nil {
+			return 0, nil, err
+		}
+		items = append(items, document)
 	}
 	out := map[string]any{pageable.ItemName: items}
 	if next != "" {
@@ -872,13 +1007,14 @@ func (q *request) list() (int, any, error) {
 
 // nextLink is the absolute URL of the following page, as ARM returns it.
 func (q *request) nextLink(token string) string {
-	scheme := "http"
-	if q.r.TLS != nil {
-		scheme = "https"
-	}
 	query := url.Values{"api-version": {q.b.provider.spec.APIVersion}, "$skiptoken": {token}}
 	if top, ok := q.params["$top"].(int64); ok {
 		query.Set("$top", strconv.FormatInt(top, 10))
 	}
-	return scheme + "://" + q.r.Host + q.e.cfg.BasePath + "/" + strings.Join(splitPath(q.r.URL.EscapedPath()), "/") + "?" + query.Encode()
+	for _, name := range []string{recordSuffix, pageSizeParameter, prefixParameter} {
+		if value, ok := q.params[name].(string); ok {
+			query.Set(name, value)
+		}
+	}
+	return q.origin() + q.e.cfg.BasePath + "/" + strings.Join(splitPath(q.r.URL.EscapedPath()), "/") + "?" + query.Encode()
 }

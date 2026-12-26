@@ -15,7 +15,7 @@ type AuthenticatedActor struct{ ExerciseIdentity string }
 // Never implement it using request headers, query parameters, or Azure metadata.
 type TrustedActorExtractor func(context.Context) (AuthenticatedActor, bool)
 
-// NewOwnedHandler composes a synthetic account with an explicit local owner-only
+// NewOwnedHandler composes synthetic accounts of one owner with an explicit local owner-only
 // policy. This is not Azure RBAC, Entra, SharedKey, or SAS authentication. The host
 // fixes account/environment/owner and supplies an authenticated exercise identity.
 // Root adapters map provider.Actor.ExerciseIdentity, never credential role.
@@ -29,7 +29,7 @@ func NewOwnedHandler(db *sql.DB, cfg Config, extractor TrustedActorExtractor) (h
 		// unscoped default allow is used here.
 		if tx == nil || a.Actor.Subject != cfg.Owner || a.Actor.Environment != cfg.Environment ||
 			a.Resource.Provider != "azure" || a.Resource.Environment != cfg.Environment ||
-			a.Resource.Account != cfg.Account || a.Resource.Owner != cfg.Owner {
+			a.Resource.Owner != cfg.Owner {
 			return false, nil
 		}
 		var expected Permission

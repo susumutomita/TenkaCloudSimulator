@@ -20,8 +20,10 @@ database and token authorities. These are not Entra, SharedKey, SAS or Azure IAM
 
 Bounds include 64 KiB message content and 512 KiB requests. TTL defaults to seven
 days; supported positive TTLs are bounded to seven days, with -1 for no expiry.
-Other Azure features, including account provisioning, queue listing and metadata,
-are unsupported rather than silently simulated. The implementation remains the
+Other Azure features, including queue listing and metadata,
+are unsupported rather than silently simulated. Storage accounts that the
+[ARM catalog](../azure-catalog.md) created are served at the same route with
+their own queues. The implementation remains the
 source for the full validation and quota limits; this is not full Azure parity.
 
 The local Azure Console can open and operate a queue by its exact name, not
