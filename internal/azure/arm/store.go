@@ -199,3 +199,22 @@ func withinBudget(tx *sql.Tx) error {
 	}
 	return nil
 }
+
+// Named returns the key and the document of the resource that has the name.
+// The type must have one name space for all resource groups. The data plane of
+// a resource asks for it in its own transaction. It is sql.ErrNoRows when
+// there is none.
+func (e *Engine) Named(tx *sql.Tx, resourceType, name string) (string, map[string]any, error) {
+	end := "/" + strings.ToLower(name)
+	if strings.Contains(name, "/") {
+		return "", nil, sql.ErrNoRows // the end of a longer key, but no name
+	}
+	found, err := rows(tx, "subscription=? AND type=? AND substr(key, -length(?))=?", e.cfg.Subscription, strings.ToLower(resourceType), end, end)
+	if err == nil && len(found) != 1 {
+		err = sql.ErrNoRows
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	return found[0].Key, found[0].Document, nil
+}

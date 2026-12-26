@@ -88,6 +88,7 @@ func (r *Ref) types() []string { return append([]string{r.Type}, r.Or...) }
 // Change is the semantic context of one validated write, evaluated inside its
 // write transaction. Hooks may refuse it or assign server-generated fields.
 type Change struct {
+	Request   map[string]any   // the members that the caller sent
 	Document  map[string]any   // the resource document about to be stored
 	Previous  map[string]any   // the stored document on update, nil on create
 	Parent    map[string]any   // the parent resource document, nil at group scope

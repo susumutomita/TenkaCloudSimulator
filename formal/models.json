@@ -6351,7 +6351,7 @@
         "TokenBinding",
         "TokenOnce"
       ],
-      "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade) and by the Google Cloud services with their own store, for which a scope is the database of one team: authorization-before-commit, typed refusal frames, quota, optional name uniqueness of creates and renames, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap.",
+      "limits": "Atomic catalog store projection only, shared by the AWS catalog and the Google API catalog (configured project owner as authorization, etag as generation, requestId as client token, force as cascade) and by the Google Cloud and Azure services with their own store, for which a scope is the database of one team: authorization-before-commit, typed refusal frames, quota, optional name uniqueness of creates and renames, fresh identifiers, generation-guarded update/delete, child reference integrity with refuse or cascade deletion, and client-token replay. Official shape validation, wire projection, pagination tokens, tag maps, ARN formatting, SQL/locking/crash behavior, JSON encoding and Go refinement are verified by native tests, not this model. A three-step bound is not an API cap.",
       "source_scope": [
         "internal/aws/arc_zonal_shift.go",
         "internal/server/discovery_export.go",
@@ -6966,7 +6966,30 @@
         "internal/azure/expression/library.go",
         "internal/azure/expression/syntax.go",
         "internal/azure/expression/template.go",
-        "internal/azure/expression/values.go"
+        "internal/azure/expression/values.go",
+        "internal/azure/appconfig/appconfig_test.go",
+        "internal/azure/appconfig/bounds.go",
+        "internal/azure/appconfig/handler.go",
+        "internal/azure/appconfig/protocol.go",
+        "internal/azure/appconfig/store.go",
+        "internal/azure/internal/dataplane/dataplane.go",
+        "internal/azure/internal/datatest/datatest.go",
+        "internal/azure/keyvault/bounds.go",
+        "internal/azure/keyvault/handler.go",
+        "internal/azure/keyvault/keys.go",
+        "internal/azure/keyvault/keyvault_test.go",
+        "internal/azure/keyvault/objects.go",
+        "internal/azure/keyvault/store.go",
+        "internal/azure/table/batch.go",
+        "internal/azure/table/bounds.go",
+        "internal/azure/table/entity.go",
+        "internal/azure/table/filter.go",
+        "internal/azure/table/handler.go",
+        "internal/azure/table/protocol.go",
+        "internal/azure/table/store.go",
+        "internal/azure/table/table_test.go",
+        "internal/server/azure_data.go",
+        "internal/server/azure_keyvault.go"
       ],
       "mutants": [
         {
