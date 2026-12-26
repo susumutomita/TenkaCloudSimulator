@@ -1254,7 +1254,7 @@ func New(db *sql.DB, cfg Config, services []*Service) (*Engine, error) {
 		}
 	}
 	if seen["rds"] || seen["rds-data"] {
-		if _, err := db.Exec(auroraSQLSchema); err != nil {
+		if _, err := db.Exec(auroraSQLSchema + rdsEventSchema); err != nil {
 			return nil, err
 		}
 	}
