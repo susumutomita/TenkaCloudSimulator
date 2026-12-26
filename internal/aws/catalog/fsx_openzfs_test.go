@@ -107,6 +107,17 @@ func TestFSxRecordsOpenZFSVolumesAndBackups(t *testing.T) {
 	scratch := call("CreateFileSystem", map[string]any{"FileSystemType": "LUSTRE", "StorageCapacity": 1200, "SubnetIds": []any{"subnet-0a1b2c3d"}})["FileSystem"].(map[string]any)
 	refused("CreateBackup", map[string]any{"FileSystemId": scratch["FileSystemId"]}, 400, "UnsupportedOperation")
 
+	change := func(token string, settings map[string]any) map[string]any {
+		return map[string]any{"FileSystemId": scratch["FileSystemId"], "ClientRequestToken": token, "LustreConfiguration": settings}
+	}
+	refused("UpdateFileSystem", change("first", map[string]any{"AutomaticBackupRetentionDays": 1, "WeeklyMaintenanceStartTime": "1:02:03"}), 400, "BadRequest")
+	first := change("first", map[string]any{"WeeklyMaintenanceStartTime": "2:12:00"})
+	call("UpdateFileSystem", first)
+	call("UpdateFileSystem", change("second", map[string]any{"WeeklyMaintenanceStartTime": "3:13:10"}))
+	if got := lookupPath(call("UpdateFileSystem", first), "FileSystem.LustreConfiguration.WeeklyMaintenanceStartTime"); got != "3:13:10" {
+		t.Fatalf("Lustre maintenance time after token replay: %v", got)
+	}
+
 	// Deletions name what they take with them.
 	below := map[string]any{"SkipFinalBackup": true}
 	refused("DeleteVolume", map[string]any{"VolumeId": root}, 400, "BadRequest")

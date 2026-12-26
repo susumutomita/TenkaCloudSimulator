@@ -3,10 +3,13 @@ package catalog
 import (
 	"database/sql"
 	"errors"
+	"maps"
+	"slices"
+	"strings"
 	"time"
 )
 
-// UpdateFileSystem for FSx for OpenZFS. Settings that only the API keeps change
+// UpdateFileSystem for OpenZFS and Lustre. Settings that only the API keeps change
 // at once. New storage, SSD IOPS, throughput and network type change hardware,
 // which does not exist here: they are recorded as an administrative
 // action that stays PENDING ("Amazon FSx is waiting to process the
@@ -15,13 +18,29 @@ import (
 const fsxWaits = "The simulator has no disks or network interfaces that could change, so this update waits and is never processed. The present values stay in effect. Create or restore a file system with the new values instead."
 
 func fsxUpdateFileSystem(input map[string]any) error {
-	if err := refuseMembers(input, "UnsupportedOperation", "the simulator updates FSx for OpenZFS file systems only.",
-		"WindowsConfiguration", "LustreConfiguration", "OntapConfiguration", "FileSystemTypeVersion", "StorageType"); err != nil {
+	if err := refuseMembers(input, "UnsupportedOperation", "this update is not supported by the simulator.",
+		"WindowsConfiguration", "OntapConfiguration", "FileSystemTypeVersion", "StorageType"); err != nil {
 		return err
+	}
+	if asked, ok := input["LustreConfiguration"].(map[string]any); ok {
+		if err := refuseMembers(input, "UnsupportedOperation", "cannot be updated with LustreConfiguration.", "OpenZFSConfiguration", "StorageCapacity", "NetworkType"); err != nil {
+			return err
+		}
+		if len(asked) == 0 {
+			return Failure("MissingFileSystemConfiguration", "LustreConfiguration needs at least one setting.")
+		}
+		for _, name := range slices.Sorted(maps.Keys(asked)) {
+			switch name {
+			case "WeeklyMaintenanceStartTime", "DailyAutomaticBackupStartTime", "AutomaticBackupRetentionDays", "DataCompressionType":
+			default:
+				return Failure("UnsupportedOperation", "Updating LustreConfiguration."+name+" is not supported.")
+			}
+		}
+		return nil
 	}
 	zfs, _ := input["OpenZFSConfiguration"].(map[string]any)
 	if len(zfs) == 0 && input["StorageCapacity"] == nil && input["NetworkType"] == nil {
-		return Failure("MissingFileSystemConfiguration", "StorageCapacity, NetworkType or a member of OpenZFSConfiguration is required.")
+		return Failure("MissingFileSystemConfiguration", "Specify StorageCapacity, NetworkType or settings for OpenZFS or Lustre.")
 	}
 	return refuseMembers(zfs, "BadRequest", "applies to Multi-AZ or Intelligent-Tiering file systems only.",
 		"AddRouteTableIds", "RemoveRouteTableIds", "EndpointIpv6AddressRange", "ReadCacheConfiguration")
@@ -46,9 +65,22 @@ func fsxChangeFileSystem(q *request, tx *sql.Tx, r *row) error {
 	if replayed {
 		return nil
 	}
+	if asked, ok := q.input["LustreConfiguration"].(map[string]any); ok {
+		lustre, ok := r.Document["LustreConfiguration"].(map[string]any)
+		if !ok {
+			return Failure("UnsupportedOperation", "LustreConfiguration requires a Lustre file system.")
+		}
+		if strings.HasPrefix(dataText(lustre["DeploymentType"]), "SCRATCH_") {
+			if err := refuseMembers(asked, "BadRequest", "backups require a persistent Lustre file system.", "DailyAutomaticBackupStartTime", "AutomaticBackupRetentionDays"); err != nil {
+				return err
+			}
+		}
+		maps.Copy(lustre, asked)
+		return nil
+	}
 	zfs, ok := r.Document["OpenZFSConfiguration"].(map[string]any)
 	if !ok {
-		return Failure("UnsupportedOperation", "The simulator updates FSx for OpenZFS file systems only.")
+		return Failure("UnsupportedOperation", "A Lustre update requires LustreConfiguration.")
 	}
 	asked, _ := q.input["OpenZFSConfiguration"].(map[string]any)
 	target, err := fsxTarget(q.input, asked, r.Document, zfs)
