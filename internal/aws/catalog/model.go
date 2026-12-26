@@ -140,7 +140,11 @@ type Model struct {
 }
 
 func loadModel(name string) (*Model, error) {
-	data, err := modelFiles.ReadFile(path.Join("models", name+".json"))
+	return readModel(modelFiles, "models", name)
+}
+
+func readModel(files embed.FS, directory, name string) (*Model, error) {
+	data, err := files.ReadFile(path.Join(directory, name+".json"))
 	if err != nil {
 		return nil, fmt.Errorf("catalog model %s is not embedded", name)
 	}

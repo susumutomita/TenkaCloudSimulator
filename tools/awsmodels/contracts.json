@@ -1,0 +1,6 @@
+{
+  "cognito-idp": [
+    "AdminCreateUser",
+    "CreateIdentityProvider"
+  ]
+}
