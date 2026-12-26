@@ -127,6 +127,14 @@ Create and update apply a rule to the members the request supplies. A row writte
 
 ## Console and checks
 
-Open **AWS service catalog**, select **Amazon Managed Workflows for Apache Airflow**, then choose an environment. The generic form creates, edits and deletes environments, and the **Worker capacity** panel changes `MinWorkers`, `MaxWorkers` and the replacement strategy with the same limits as the API. The panel refuses an empty value, a non-integer, a value above 25 and an inverted range before sending, and shows the error the API returns. DAGs and their runs have no panel; use `InvokeRestApi`.
+Open **AWS service catalog**, select **Amazon Managed Workflows for Apache Airflow**, then choose an environment. The generic form creates, edits and deletes environments, and the **Worker capacity** panel changes `MinWorkers`, `MaxWorkers` and the replacement strategy with the same limits as the API. The panel refuses an empty value, a non-integer, a value above 25 and an inverted range before sending, and shows the error the API returns.
 
-Evidence: `go test ./internal/aws/catalog -run TestMWAA`, `node --test tools/console/test/mwaa-environment.test.mjs`, the fixture `test/e2e/catalog_fixtures/mwaa.json` (run by `test/e2e/aws_catalog_fixtures.py mwaa`), and the finite model `formal/MWAAEnvironmentRules.tla` with twelve mutants. `test/e2e/mwaa_environment.py` drives environments and DAG runs with the SDK against the built binary, with a participant policy, two teams, DAG files that attack the simulator, an environment of an earlier release and an interrupted process. The finite model is not a proof of the implementation.
+The **DAGs** panel below it sends every request through `InvokeRestApi`, so the permission for the Airflow role of the environment applies, and it shows a refusal as the API answers it:
+
+- It lists the DAGs (25 on a page) with their state, schedule and next run, names the files that could not be imported (the first 25), and pauses or unpauses a DAG.
+- For the selected DAG it starts a run with an ID and a `conf`, and lists the runs (10 on a page, the newest first). While a run on the page has not ended, the panel reads the list again every 5 seconds.
+- For the selected run it lists the task instances (50 on a page) with their state, try and times.
+- The path of `InvokeRestApi` has at most 64 characters. The panel therefore proposes a short run ID and says how many characters are left. It does not show the tasks of a run whose ID is too long, such as a scheduled run of most DAGs.
+- Logs of tasks, XComs, and ending or deleting a run have no control in the panel; use `InvokeRestApi`.
+
+Evidence: `go test ./internal/aws/catalog -run TestMWAA`, `node --test tools/console/test/mwaa-environment.test.mjs tools/console/test/mwaa-dags.test.mjs`, the fixture `test/e2e/catalog_fixtures/mwaa.json` (run by `test/e2e/aws_catalog_fixtures.py mwaa`), and the finite model `formal/MWAAEnvironmentRules.tla` with twelve mutants. `test/e2e/mwaa_environment.py` drives environments and DAG runs with the SDK against the built binary, with a participant policy, two teams, DAG files that attack the simulator, an environment of an earlier release and an interrupted process. `test/e2e/console_service_panels.py dags` uses the DAGs panel in Chromium. The finite model is not a proof of the implementation.

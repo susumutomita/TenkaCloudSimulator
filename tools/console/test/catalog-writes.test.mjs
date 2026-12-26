@@ -46,6 +46,11 @@ test('a name that the user chose does not make a write a read', () => {
     assert.equal(changesState(path, {method: 'POST', body: '{}'}), true, path);
 });
 
+test('a call of the Airflow REST API is a read when its own method is', () => {
+  const sends = Method => changesState('/restapi/etl', {method: 'POST', body: JSON.stringify({Method, Path: '/dags'})});
+  assert.deepEqual(['GET', 'POST', 'PATCH', 'DELETE', undefined].map(sends), [false, true, true, true, true]);
+});
+
 test('names that only begin like a read are writes', () => {
   for (const name of ['CheckoutLicense', 'CheckInLicense', 'TestWirelessDevice', 'GettingStarted'])
     assert.equal(changesState('/', {method: 'POST', headers: {'x-amz-target': 'Service.' + name}}), true, name);
