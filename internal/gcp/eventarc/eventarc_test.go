@@ -320,7 +320,7 @@ func TestRetries(t *testing.T) {
 	}
 	// A crash during the only attempt does not repeat it.
 	f.upload("c", "x")
-	if err := f.region.Transact(t.Context(), func(tx *sql.Tx) error { _, err := f.take(tx, "functions"); return err }); err != nil {
+	if err := f.region.Transact(t.Context(), func(tx *sql.Tx) error { _, _, err := f.take(tx, "functions"); return err }); err != nil {
 		t.Fatal(err)
 	}
 	f.restart()
@@ -366,7 +366,9 @@ func TestRetries(t *testing.T) {
 	if calls != 5 || f.waiting() != 1 {
 		t.Error(calls, f.waiting())
 	}
-	// One that waited too long while the simulator was off is not delivered.
+	// Those that waited too long while the simulator was off are not delivered,
+	// and the next one is looked for at once.
+	f.upload("old", "x")
 	f.now = f.now.Add(25 * time.Hour)
 	f.drain("functions")
 	if got := fmt.Sprint(f.call(200, "GET", name, nil)["conditions"]); calls != 5 || f.waiting() != 0 || !strings.Contains(got, "older than 24 hours") {

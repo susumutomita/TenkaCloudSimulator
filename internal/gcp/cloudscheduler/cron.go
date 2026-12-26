@@ -19,7 +19,6 @@ type cron struct {
 
 const (
 	maxSchedule = 500
-	maxZone     = 64
 	// The longest time between two runs: a schedule for February 29 waits eight years around 2100.
 	longestGap = 9 * 366 * 24 * time.Hour
 )
@@ -56,13 +55,7 @@ func parseCron(schedule, zone string) (*cron, error) {
 		c.zone = time.UTC
 	default:
 		var err error
-		// Local would be the zone of the host.
-		if len(zone) > maxZone || zone == "Local" {
-			err = strconv.ErrRange
-		} else {
-			c.zone, err = time.LoadLocation(zone)
-		}
-		if err != nil {
+		if c.zone, err = rest.Zone(zone); err != nil {
 			return nil, rest.Invalid("Job.timeZone must be a name of the tz database, such as \"Asia/Tokyo\".")
 		}
 	}

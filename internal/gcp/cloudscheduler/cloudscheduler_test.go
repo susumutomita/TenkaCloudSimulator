@@ -45,7 +45,7 @@ func TestSchedule(t *testing.T) {
 			t.Errorf("%.40q was taken", schedule)
 		}
 	}
-	for _, zone := range []string{"Local", "../../etc/passwd", "Asia/Nowhere", strings.Repeat("a", 65)} {
+	for _, zone := range []string{"Local", "localtime", "posixrules", "../../etc/passwd", "Asia/Nowhere", strings.Repeat("a", 65)} {
 		if _, err := parseCron("* * * * *", zone); err == nil {
 			t.Errorf("%q was taken", zone)
 		}

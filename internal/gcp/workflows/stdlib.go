@@ -18,6 +18,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/susumutomita/TenkaCloudSimulator/internal/gcp/internal/rest"
 )
 
 // function is a function of the standard library.
@@ -821,17 +823,13 @@ func formatTime(t *thread, a []value) (value, error) {
 	if !(n >= first && n <= last) {
 		return nil, valueError("The time is not in the years 1 to 9999")
 	}
-	// The three names are no zones of the database: they say where the host is.
-	if len(zone) > 64 || zone == "Local" || zone == "localtime" || zone == "posixrules" {
-		return nil, valueError("The timezone is not one of the tz database: %.40q", zone)
-	}
 	location := t.m.zones[zone]
 	if location == nil {
 		if err := t.m.charge(costZone); err != nil {
 			return nil, err
 		}
 		var err error
-		if location, err = time.LoadLocation(zone); err != nil {
+		if location, err = rest.Zone(zone); err != nil {
 			return nil, valueError("The timezone is not one of the tz database: %.40q", zone)
 		}
 		if t.m.zones == nil {

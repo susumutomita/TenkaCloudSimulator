@@ -241,6 +241,22 @@ func TestRetriesAndDeadLetters(t *testing.T) {
 	}
 }
 
+// The limit of a topic counts what the state file holds: JSON writes "<" as six
+// bytes.
+func TestTopicCountsStoredBytes(t *testing.T) {
+	c := newClient(t)
+	c.call(200, "PUT", "topics/news", `{}`)
+	c.call(200, "PUT", "subscriptions/reader", `{"topic":"@topics/news"}`)
+	attributes := make([]string, 90)
+	for i := range attributes {
+		attributes[i] = fmt.Sprintf(`"a%d":"%s"`, i, strings.Repeat("<", 1000))
+	}
+	message := `{"attributes":{` + strings.Join(attributes, ",") + `}}`
+	batch := `{"messages":[` + strings.Join(slices.Repeat([]string{message}, 20), ",") + `]}`
+	c.call(200, "POST", "topics/news:publish", batch)
+	c.call(429, "POST", "topics/news:publish", batch)
+}
+
 // A dead-letter topic takes what fits, and the rest stays.
 func TestFullDeadLetterTopic(t *testing.T) {
 	c := newClient(t)

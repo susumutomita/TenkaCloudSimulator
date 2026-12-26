@@ -93,9 +93,10 @@ func (e *Engine) Run(ctx context.Context) {
 // deliver delivers the first event that is due, if there is one.
 func (e *Engine) deliver(ctx context.Context, kind string) (bool, error) {
 	var d *delivery
+	var dropped bool
 	var refused *rest.Error
 	err := e.region.Transact(ctx, func(tx *sql.Tx) (err error) {
-		if d, err = e.take(tx, kind); err != nil || d == nil || kind == "functions" {
+		if d, dropped, err = e.take(tx, kind); err != nil || d == nil || kind == "functions" {
 			return err
 		}
 		event, err := json.Marshal(d.event)
@@ -109,7 +110,7 @@ func (e *Engine) deliver(ctx context.Context, kind string) (bool, error) {
 	})
 	switch {
 	case d == nil:
-		return false, err
+		return dropped, err
 	case kind == "workflows" && err == nil:
 		e.config.Started()
 		return true, nil
@@ -131,18 +132,19 @@ func (e *Engine) deliver(ctx context.Context, kind string) (bool, error) {
 }
 
 // take reads the first event that is due. An event for a function counts its
-// attempt before the call, so that a crash does not make it an endless one.
-func (e *Engine) take(tx *sql.Tx, kind string) (*delivery, error) {
-	d := &delivery{kind: kind}
+// attempt before the call, so that a crash does not make it an endless one. An
+// event that nobody can get any more is dropped instead.
+func (e *Engine) take(tx *sql.Tx, kind string) (d *delivery, dropped bool, err error) {
+	d = &delivery{kind: kind}
 	var to, bucket, object, at string
-	err := tx.QueryRow(`SELECT d.seq, d.source, d.destination, d.attempts, d.type, d.bucket, d.object, d.at, t.once FROM gcp_eventarc_deliveries d JOIN gcp_eventarc_triggers t ON t.seq=d.source
+	err = tx.QueryRow(`SELECT d.seq, d.source, d.destination, d.attempts, d.type, d.bucket, d.object, d.at, t.once FROM gcp_eventarc_deliveries d JOIN gcp_eventarc_triggers t ON t.seq=d.source
 		WHERE t.project=? AND d.destination GLOB ? AND d.due<=? ORDER BY d.seq LIMIT 1`, e.config.Project, kind+"/*", e.config.Now().UnixMilli()).
 		Scan(&d.seq, &d.source, &to, &d.attempts, &d.event.Type, &bucket, &object, &at, &d.once)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
+		return nil, false, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	_, d.at, d.target = split(to)
 	d.attempts++
@@ -150,14 +152,14 @@ func (e *Engine) take(tx *sql.Tx, kind string) (*delivery, error) {
 		// It must not hold up the ones behind it, and no later attempt can read it.
 		slog.Error("a stored event is damaged", "event", d.seq, "error", err)
 		d.once, d.event.ID = true, strconv.FormatInt(d.seq, 10)
-		return nil, e.settle(tx, d, Outcome{Code: "INTERNAL", Problem: "the simulator cannot read the stored event."})
+		return nil, true, e.settle(tx, d, Outcome{Code: "INTERNAL", Problem: "the simulator cannot read the stored event."})
 	}
 	if e.config.Now().After(d.made.Add(retention)) { // Also one that waited while the simulator was off.
 		d.once = true
-		return nil, e.settle(tx, d, Outcome{Code: "DEADLINE_EXCEEDED", Problem: "it is older than 24 hours."})
+		return nil, true, e.settle(tx, d, Outcome{Code: "DEADLINE_EXCEEDED", Problem: "it is older than 24 hours."})
 	}
 	_, err = tx.Exec("UPDATE gcp_eventarc_deliveries SET attempts=? WHERE seq=?", d.attempts, d.seq)
-	return d, err
+	return d, false, err
 }
 
 // describe makes the event from the row of the object.

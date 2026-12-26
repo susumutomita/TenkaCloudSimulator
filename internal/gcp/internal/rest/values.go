@@ -92,6 +92,15 @@ func (t *Time) UnmarshalJSON(raw []byte) error {
 
 func (t Time) MarshalJSON() ([]byte, error) { return json.Marshal(Stamp(t.Time)) }
 
+// Zone finds a time zone of the tz database. It refuses the names that say
+// where the host is.
+func Zone(name string) (*time.Location, error) {
+	if len(name) > 64 || name == "Local" || name == "localtime" || name == "posixrules" {
+		return nil, strconv.ErrRange
+	}
+	return time.LoadLocation(name)
+}
+
 // Stamp writes a time as protobuf JSON does, with 0, 3 or 6 decimals.
 func Stamp(t time.Time) string {
 	t = t.UTC().Truncate(time.Microsecond)
