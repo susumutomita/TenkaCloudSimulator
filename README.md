@@ -258,6 +258,12 @@ to change a non-gallery application's display name after registration.
 The command checks the tenant, object, application and principal IDs from
 the creation receipt. It does not grant access or replace the signing key.
 
+A synthetic member has the address `user-<object id>@tenant-<last 12 characters of the tenant id>.entra.invalid`.
+The domain has 33 characters, so an application can register it as an identifier of an Amazon Cognito identity provider (at most 40).
+Earlier releases used the whole tenant id. The address of an existing directory therefore changes: read it again wherever an application stored it.
+At every start the simulator holds such values against the official AWS models and does not start with one that AWS refuses;
+see [values that applications pass on to AWS](docs/aws-catalog.md#values-that-applications-pass-on-to-aws).
+
 When AWS Emulator runs in a container, opt in to
 [loopback CloudFront viewers](docs/aws-service-routing.md#loopback-cloudfront-viewers)
 to read objects from S3-backed distributions on the host, or give every distribution
