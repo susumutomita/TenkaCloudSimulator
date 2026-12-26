@@ -194,7 +194,7 @@ var elasticBeanstalk = &Service{
 		{Name: "CreateApplication", Kind: Create, Resource: "application", Check: beanstalkCreateApplication},
 		{Name: "DescribeApplications", Kind: List, Resource: "application", Names: "ApplicationNames"},
 		{Name: "UpdateApplication", Kind: Update, Resource: "application", Lookup: "ApplicationName", Fields: []string{"Description"}, Touch: []string{"DateUpdated"}},
-		{Name: "UpdateApplicationResourceLifecycle", Kind: Update, Resource: "application", Lookup: "ApplicationName",
+		{Name: "UpdateApplicationResourceLifecycle", Kind: Update, Resource: "application", Edit: true, Lookup: "ApplicationName",
 			Fields: []string{"ResourceLifecycleConfig"}, Touch: []string{"DateUpdated"}, Check: beanstalkConfig},
 		{Name: "DeleteApplication", Kind: Delete, Resource: "application", Lookup: "ApplicationName", Accept: []string{"TerminateEnvByForce"}},
 		{Name: "CreateApplicationVersion", Kind: Create, Resource: "applicationVersion", Parent: "ApplicationName", Check: beanstalkCreateVersion},

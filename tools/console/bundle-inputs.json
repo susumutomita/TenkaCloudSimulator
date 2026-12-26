@@ -31355,7 +31355,7 @@
       "format": "esm"
     },
     "src/catalog-input.mjs": {
-      "bytes": 12973,
+      "bytes": 13101,
       "imports": [],
       "format": "esm"
     },
@@ -39567,7 +39567,7 @@
       "format": "esm"
     },
     "src/catalog-writes.mjs": {
-      "bytes": 2500,
+      "bytes": 2647,
       "imports": [],
       "format": "esm"
     },
@@ -55362,7 +55362,7 @@
       "format": "esm"
     },
     "src/catalog.jsx": {
-      "bytes": 131900,
+      "bytes": 132571,
       "imports": [
         {
           "path": "src/ecr-tag-mutability.jsx",
@@ -59427,7 +59427,7 @@
           "bytesInOutput": 56
         },
         "node_modules/react-dom/cjs/react-dom-client.production.js": {
-          "bytesInOutput": 207226
+          "bytesInOutput": 207230
         },
         "node_modules/react-dom/client.js": {
           "bytesInOutput": 261
@@ -62553,7 +62553,7 @@
           "bytesInOutput": 12551
         },
         "src/catalog-input.mjs": {
-          "bytesInOutput": 6025
+          "bytesInOutput": 6047
         },
         "src/catalog-query.mjs": {
           "bytesInOutput": 3379
@@ -63273,10 +63273,10 @@
           "bytesInOutput": 3262
         },
         "src/catalog-writes.mjs": {
-          "bytesInOutput": 1212
+          "bytesInOutput": 1334
         },
         "src/catalog.jsx": {
-          "bytesInOutput": 81517
+          "bytesInOutput": 81663
         },
         "src/ses-mail.jsx": {
           "bytesInOutput": 10385
@@ -64713,7 +64713,7 @@
           "bytesInOutput": 10093
         }
       },
-      "bytes": 5477894
+      "bytes": 5478188
     },
     "../../internal/server/web/app.css.LEGAL.txt": {
       "imports": [],

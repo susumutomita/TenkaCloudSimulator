@@ -114,7 +114,7 @@ func scanQueue(scan func(...any) error) (*queue, error) {
 	if err := scan(&q.seq, &q.location, &q.id, &spec, &q.paused, &q.purged, &q.tokens, &q.refilled, &q.served); err != nil {
 		return nil, err
 	}
-	if err := json.Unmarshal([]byte(spec), &q.spec); err != nil || q.spec.RetryConfig.MinBackoff == nil || q.spec.RetryConfig.MaxBackoff == nil || q.spec.RateLimits.MaxDispatchesPerSecond <= 0 {
+	if err := json.Unmarshal([]byte(spec), &q.spec); err != nil || q.spec.RetryConfig.MinBackoff == nil || q.spec.RetryConfig.MaxBackoff == nil || q.spec.RetryConfig.MaxDoublings == nil || q.spec.RateLimits.MaxDispatchesPerSecond <= 0 {
 		return nil, damaged("queue " + q.location + "/" + q.id)
 	}
 	return q, nil

@@ -488,3 +488,42 @@ func TestCustomResourceStackAdmission(t *testing.T) {
 		}
 	}
 }
+
+// A background deletion keeps every token that asked for it, over a failure and
+// its retry, and none of them reaches the next stack of the same name.
+func TestDeleteStackTokensOfABackgroundDeletion(t *testing.T) {
+	c := newCustomStacks(t, ":memory:")
+	c.check(c.g.S3.Create("versions-test", "us-east-1"))
+	first := c.create("again", "good", "60")
+	remove := func(token string, retain ...string) {
+		t.Helper()
+		c.check(c.g.Stacks.deleteRequest(t.Context(), "us-east-1", "again", token, nil, retain...))
+	}
+	// The driver does not run yet, so each request meets DELETE_IN_PROGRESS.
+	remove("token-1")
+	remove("token-2")
+	remove("token-1", "Seed")
+	c.run()
+	if saved := c.settled(first.ID); saved.Status == "DELETE_FAILED" {
+		t.Fatal(saved.StatusReason)
+	}
+
+	second := c.create("again", "good", "60")
+	if saved := c.settled(second.ID); saved.Status != "CREATE_COMPLETE" {
+		t.Fatal(saved.Status, saved.StatusReason)
+	}
+	remove("token-1")
+	remove("token-2")
+	if saved := c.settled(second.ID); saved.Status != "CREATE_COMPLETE" {
+		t.Fatal("an old token deleted the next stack")
+	}
+	remove("token-3")
+	if saved := c.settled(second.ID); saved.Status != "DELETE_FAILED" { // Its functions left delete markers.
+		t.Fatal(saved.Status, saved.StatusReason)
+	}
+	c.empty("custom-data")
+	remove("token-3")
+	if saved := c.settled(second.ID); saved.ID != "" {
+		t.Fatal("the same token did not retry the failed deletion", saved.StatusReason)
+	}
+}

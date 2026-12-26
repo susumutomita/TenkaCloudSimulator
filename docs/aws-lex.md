@@ -13,11 +13,11 @@ Each team keeps its own process, SQLite database and token authority, and Region
 
 | Area | Operations | Local behaviour |
 | --- | --- | --- |
-| Bots | CreateBot, DescribeBot, ListBots, UpdateBot, DeleteBot | Stored configuration, always `Available`. CreateBot and UpdateBot check `iam:PassRole` on `roleArn`. Deleting a bot deletes everything under it. |
+| Bots | CreateBot, DescribeBot, ListBots, UpdateBot, DeleteBot | Stored configuration, always `Available`. CreateBot and UpdateBot check `iam:PassRole` on `roleArn`. UpdateBot replaces the settings, so the console sends every current value, and an edit of any field needs that permission. Deleting a bot deletes everything under it. |
 | Locales | CreateBotLocale, DescribeBotLocale, ListBotLocales, UpdateBotLocale, DeleteBotLocale, BuildBotLocale | DRAFT only. A build snapshots the DRAFT definition: `Building` for 3 seconds, then `Built` or `Failed`. |
 | Intents, slot types, slots | Create, Describe, List, Update and Delete of each | DRAFT only, in their own tables. Every locale also lists `AMAZON.FallbackIntent` (`FALLBCKINT`). |
 | Versions | CreateBotVersion, DescribeBotVersion, ListBotVersions, DeleteBotVersion | A version copies the last successful build of each requested DRAFT locale, or the locale of an earlier version, with the bot's settings. |
-| Aliases | CreateBotAlias, DescribeBotAlias, ListBotAliases, UpdateBotAlias, DeleteBotAlias | An alias names an existing numbered version and enables locales the version holds. |
+| Aliases | CreateBotAlias, DescribeBotAlias, ListBotAliases, UpdateBotAlias, DeleteBotAlias | An alias names an existing numbered version and enables locales the version holds. UpdateBotAlias replaces the alias: an optional member that is left out is removed. |
 | Tags | TagResource, UntagResource, ListTagsForResource | Bots and aliases. |
 | Runtime | RecognizeText, GetSession, DeleteSession | The dialog below, against the version an alias names. |
 

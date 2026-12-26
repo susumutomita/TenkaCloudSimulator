@@ -6879,6 +6879,7 @@
         "internal/aws/container_logs.go",
         "internal/aws/container_logs_test.go",
         "internal/aws/catalog/container_programs.go",
+        "internal/aws/catalog/console_edit_test.go",
         "internal/aws/catalog/nova_act.go",
         "internal/aws/catalog/nova_act_test.go",
         "internal/aws/catalog/models/nova-act.json",
@@ -7848,7 +7849,10 @@
         "internal/aws/cloudformation_events.go",
         "internal/aws/cloudformation.go",
         "internal/aws/cloudformation_events_test.go",
-        "internal/aws/cloudformation_events_cleanup_order_test.go"
+        "internal/aws/cloudformation_events_cleanup_order_test.go",
+        "internal/aws/cloudformation_delete_token.go",
+        "internal/aws/cloudformation_template.go",
+        "internal/aws/cloudformation_template_test.go"
       ],
       "mutants": [
         {

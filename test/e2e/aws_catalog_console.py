@@ -296,6 +296,23 @@ def fixture_args(model, op, **saved):
     return substitute(next(step['args'] for step in steps if step.get('op') == op and 'error' not in step), saved)
 
 
+def check_review_recommendations(page, team, tab):
+    model = 'codeguru-reviewer'
+    client, source = team.client(model), team.client('codecommit')
+    repo = fixture_args(model, 'create_repository')
+    source.create_repository(**repo)
+    source.put_file(**fixture_args(model, 'put_file'))
+    association = team.control('POST', '/_simulator/v1/codeguru-reviewer/associations',
+                               {'region': 'us-east-1', **repo})['associationArn']
+    review = client.create_code_review(**fixture_args(model, 'create_code_review', association=association))['CodeReview']
+    arn = review['CodeReviewArn']
+    [finding] = client.list_recommendations(CodeReviewArn=arn)['RecommendationSummaries']
+    tab.click()
+    expect(page.get_by_text(finding['RecommendationId'], exact=True)).to_be_visible()
+    client.disassociate_repository(AssociationArn=association)
+    source.delete_repository(**repo)
+
+
 def wait_for(reached, what):
     deadline = time.monotonic() + 60
     while not reached():
@@ -1531,7 +1548,9 @@ def run_console(flags):
                             expect(page.get_by_role('button', name='Import custom lens', exact=True)).to_be_disabled()
                             swept += 1
                             continue
-                        if (described['model'], kind['kind']) == ('fms', 'policy'):
+                        if (described['model'], kind['kind']) == ('codeguru-reviewer', 'recommendation'):
+                            check_review_recommendations(page, team, tab)
+                        elif (described['model'], kind['kind']) == ('fms', 'policy'):
                             select_fms_policy_tab(page, team, tab, described)
                         else:
                             tab.click()

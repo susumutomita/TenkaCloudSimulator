@@ -91,7 +91,7 @@ var elementalInference = &Service{
 		{Name: "GetFeed", Kind: Read, Resource: "feed", Lookup: "id"},
 		{Name: "ListFeeds", Kind: List, Resource: "feed", ListRequiresWildcard: true},
 		{Name: "UpdateFeed", Kind: Update, Resource: "feed", Lookup: "id", Fields: []string{"name", "accessRoleArn", "outputs"}, PassRoles: []string{"accessRoleArn"},
-			Replaces: []string{"accessRoleArn"}, CheckUpdate: eiFeedReplaceable, Record: eiKeepFeed},
+			Replaces: true, CheckUpdate: eiFeedReplaceable, Record: eiKeepFeed},
 		{Name: "DeleteFeed", Kind: Delete, Resource: "feed", Lookup: "id", Set: map[string]any{"status": "DELETING"},
 			Record: func(_ *request, tx *sql.Tx, r *row) error { return eiLink(tx, *r, nil) }},
 		{Name: "AssociateFeed", Kind: Update, Resource: "feed", Lookup: "id", Handle: eiAssociate},

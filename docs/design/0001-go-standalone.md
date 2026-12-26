@@ -277,7 +277,9 @@ Amazon S3 Glacier は、ボールトのアーカイブ本体と取り出しジ�
 
 [AWS Elemental Inference](../aws-elemental-inference.md) は、辞書、質問セットとその版、関数、feed、予約を保存する。映像の受け取りも推論もせず、必須の項目である dataEndpoints には、名前解決できない `.invalid` の下の名前を返す。feed が使う辞書、質問セット、関数には、feed の変更と同じトランザクションで参照を書き、参照がある間は削除を断る。期限の来た予約は、その feed についての次の要求の前に、時刻の順に、1件ごとに全部の操作を適用するか何も変えないかで処理する。feed ポリシーが効くのは入口の無い GetMetadata だけなので、効かないポリシーを保存せずに HTTP 501 で断る。
 
-全部を置き換える更新は、カタログの操作に `Replaces`（省くと消える任意の項目の一覧）を付ける。共通の処理が省かれた項目を消し、記述子の `replaces` を見た画面が今の値を全部送るので、1つの項目だけを編集しても、ほかの値は消えない。今これを使うのは Elemental Inference の UpdateFeed だけである。
+全部を置き換える更新は、カタログの操作に `Replaces` を付ける。どの項目が消えるかは書かず、`Fields` のうち要求に無い項目を、共通の処理が、新しく作ったときの値に戻すか消す。公式のモデルで必須の項目は、無ければその前に断る。記述子の `replaces` を見た画面は今の値を全部送るので、1つの項目だけを編集しても、ほかの値は消えない。読み取りの応答で名前が変わる項目は `Reads` に書く。リソース全体を1つの項目で受け取る更新（UpdateExport の `Export`、ReplaceTopicRule の `topicRulePayload`）では、その項目に今の値の全部を入れる。画面に出す項目の今の値を応答から読めない操作があると、起動時の検査が失敗する。使うのは、Elemental Inference の UpdateFeed、EventBridge Scheduler の UpdateSchedule、AppSync の UpdateDataSource、Entity Resolution の UpdateMatchingWorkflow、Cost Explorer の UpdateCostCategoryDefinition、Data Exports の UpdateExport、Bedrock の UpdateGuardrail、Lex の UpdateBot と UpdateBotAlias、SES の UpdateContactList、Image Builder の UpdateDistributionConfiguration と UpdateLifecyclePolicy、AWS IoT の ReplaceTopicRule である。固有の処理（`Handle`）を持つ操作には付けられない。
+
+画面の「編集」が送る更新は、操作の並び順ではなく、値を受け取る更新から選ぶ。`StopPipe` のように値を受け取らない操作は選ばない。値を受け取る更新がいくつもあるリソースでは、操作の1つに `Edit` を付ける。付け忘れると、起動時の検査が失敗する。値を受け取るが編集ではない操作（`StartDeliveryStreamEncryption`）は、その項目を `Hide` に書く。
 
 [Aurora DSQL](../aws-aurora-dsql.md) は、クラスターをチームの SQLite に設定レコードとして保存し、SQL エンドポイントは提供しない。状態遷移はバックグラウンド処理を持たず、リクエスト到着時にエンジンの時計で確定する。2つのリージョンのクラスターが同じウィットネスリージョンで互いを指定するとピアリングが成立し、削除も両方がそろってから完了する。カスタマー管理キーはネイティブ KMS の同一トランザクションで存在と有効状態を確認する。リソースベースのポリシーはバージョン付きで保存するだけで、認可には使わない。各操作はクラスターを読む前に `dsql:` アクションを評価し、拒否した要求は状態を変えない。
 
@@ -584,7 +586,7 @@ EC2 管理のセキュリティグループも、[`CreateTags` / `DeleteTags`](.
 
 [VPC コンソールの個別ページ](../ec2-vpc-console.md)は、リージョン付きの VPC・サブネット・ルートテーブル・インターネットゲートウェイ・ネットワーク ACL・セキュリティグループの閲覧経路を提供する。ページの表示と操作は対応する API の通知、認証とセッション範囲、同じリージョンの再照会に基づく。リンクは API の認可を増やさない。応答を待つ間は画面内の移動を止め、ブラウザー履歴で離脱した場合は現在の画面用の照会を破棄する。既存の VPC からも個別設定を閲覧できる。実通信・インスタンスの配置要件は変えない。
 
-CloudFormation の「スタックを作成」はテンプレート、詳細、オプション、確認の 4 ステップで進む。YAML / JSON の入力またはファイル選択後、同じリージョンと演習 ID で ValidateTemplate を呼ぶ。本文を変更すると、検証結果、パラメーター、IAM の承認を破棄する。空欄は省略し、明示的に承認した場合のみ要求された capability を CreateStack に送る。返却されたスタック ID を確認して履歴を開く。VPC とサブネットの例は標準起動で利用できる。更新と変更セットは未対応。
+CloudFormation の「スタックを作成」はテンプレート、詳細、オプション、確認の 4 ステップで進む。YAML / JSON の入力またはファイル選択後、同じリージョンと演習 ID で ValidateTemplate を呼ぶ。本文を変更すると、検証結果、パラメーター、IAM の承認を破棄する。空欄は省略し、明示的に承認した場合のみ要求された capability を CreateStack に送る。返却されたスタック ID を確認して履歴を開く。VPC とサブネットの例は標準起動で利用できる。更新と変更セットは未対応。API の `GetTemplate` は、作成時に受け取った本文をそのまま返す。参加者には返さない。`DeleteStack` は `ClientRequestToken` を受け付け、同じトークンの再送で後から作った同名のスタックを消さない。詳細は [CloudFormation の説明](../cloudformation-rest.md#read-the-template-back-and-repeat-a-deletion)。
 
 EC2 の「インスタンスを起動」は名前、AMI、固定のインスタンスタイプとネットワーク設定、概要を同じページに表示する。EC2 から同一リージョンの VPC 作成画面に移動できる。インスタンス作成が可能な管理者のみに、起動設定の先頭の AMI ID を instanceStackImageId として返し、フォームの初期値にする。実行時に VM プロバイダーが設定済み ID と照合する。
 

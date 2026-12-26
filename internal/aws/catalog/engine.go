@@ -1488,8 +1488,13 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 		if err := bindToken(spec, op, input); err != nil {
 			return nil, fmt.Errorf("catalog %s operation %s: %w", spec.Model, op.Name, err)
 		}
-		if len(op.Replaces) > 0 && (op.Kind != Update || op.Handle != nil) || slices.ContainsFunc(op.Replaces, func(member string) bool { return !slices.Contains(op.Fields, member) }) {
-			return nil, fmt.Errorf("catalog %s operation %s replaces members that the catalog does not update", spec.Model, op.Name)
+		if op.Replaces || op.Reads != nil {
+			if op.Kind != Update || len(op.Fields) == 0 || op.Replaces && op.Handle != nil {
+				return nil, fmt.Errorf("catalog %s operation %s replaces members that the catalog does not update", spec.Model, op.Name)
+			}
+			if member := b.unread(op, spec.resource(op.Resource)); member != "" {
+				return nil, fmt.Errorf("catalog %s operation %s edits %s, which its resource does not report", spec.Model, op.Name, member)
+			}
 		}
 		if op.BodyLimit != 0 {
 			payload := ""
@@ -1574,6 +1579,11 @@ func bindModel(spec *Service, model *Model) (*binding, error) {
 			}
 		}
 		b.ops[op.Name] = op
+	}
+	for _, res := range spec.Resources {
+		if _, err := b.edit(res); err != nil {
+			return nil, err
+		}
 	}
 	for _, question := range spec.Questions {
 		if b.ops[question.Op] == nil {
