@@ -6919,6 +6919,7 @@
         "test/e2e/catalog_fixtures/connecthealth.json",
         "test/e2e/connect_health_text.py",
         "internal/gcp/internal/rest/rest.go",
+        "internal/gcp/internal/rest/resttest/resttest.go",
         "internal/gcp/internal/rest/values.go",
         "internal/gcp/internal/rest/rest_test.go",
         "internal/gcp/internal/material/line.go",
