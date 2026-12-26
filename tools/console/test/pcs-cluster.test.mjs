@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {clusterFacts, listAll, loadCluster, pcsMaxPages, pcsPanelOperations, pcsPanelRequest, pcsSizeLimits, saveScaleDown, scalingTotal} from '../src/pcs-cluster.mjs';
+import {clusterFacts, listAll, loadCluster, pcsMaxPages, pcsPanelOperations, pcsPanelRequest, pcsSizeLimits, saveScaleDown, saveGroupMaximum, groupCapacity} from '../src/pcs-cluster.mjs';
 
 const id = 'pcs_abc123def4';
 const cluster = (extra = {}) => ({cluster: {id, name: 'hpc', arn: 'arn:aws:pcs:us-east-1:000000000000:cluster/' + id, status: 'ACTIVE', size: 'SMALL',
@@ -78,18 +78,47 @@ test('a list response without the list member is refused', async () => {
   await assert.rejects(listAll(answering({}).request, 'us-east-1', 'ListQueues', 'queues', id), /Invalid PCS list response/);
 });
 
-test('the scaling total adds the maximum instance count of every compute node group read', async () => {
-  const group = (gid, max) => ({computeNodeGroup: {id: gid, scalingConfiguration: {minInstanceCount: 0, maxInstanceCount: max}}});
-  const {request, calls} = answering(group('pcs_g1', 4), group('pcs_g2', 7));
-  assert.equal(await scalingTotal(request, 'us-east-1', id, [{id: 'pcs_g1'}, {id: 'pcs_g2'}]), 11);
-  assert.deepEqual(calls.map(call => call.target), Array(2).fill('AWSParallelComputingService.GetComputeNodeGroup'));
-  await assert.rejects(scalingTotal(answering(group('pcs_other', 1)).request, 'us-east-1', id, [{id: 'pcs_g1'}]), /Invalid PCS compute node group response/);
-  await assert.rejects(scalingTotal(answering(group('pcs_g1', -1)).request, 'us-east-1', id, [{id: 'pcs_g1'}]), /Invalid PCS compute node group response/);
+const group = (gid, max, extra = {}) => ({computeNodeGroup: {id: gid, name: 'nodes', clusterId: id, status: 'ACTIVE',
+  scalingConfiguration: {minInstanceCount: 0, maxInstanceCount: max}, ...extra}});
+
+test('the group editor respects other groups and refuses invalid or repeated groups', async () => {
+  const load = (first, second, secondId = 'pcs_g2') => loadCluster(answering(cluster(),
+    {computeNodeGroups: [{id: 'pcs_g1'}, {id: secondId}]}, {queues: []}, first, second).request, 'us-east-1', id);
+  const loaded = await load(group('pcs_g1', 4), group('pcs_g2', 7));
+  assert.equal(loaded.total, 11);
+  assert.equal(groupCapacity(loaded, loaded.groups.items[0]), 25);
+  for (const second of [group('pcs_other', 1), group('pcs_g2', -1), group('pcs_g2', 1, {clusterId: 'pcs_other'})])
+    await assert.rejects(load(group('pcs_g1', 4), second), /Invalid PCS compute node group response/);
+  await assert.rejects(load(group('pcs_g1', 4), group('pcs_g1', 4), 'pcs_g1'), /Duplicate/);
+});
+
+test('a resize checks the latest limits, writes only scaling and verifies a fresh group read', async () => {
+  const original = {id: 'pcs_g1', min: 0, max: 7, status: 'ACTIVE'};
+  const before = group(original.id, 7);
+  const after = group(original.id, 0);
+  const save = (request, signal) => saveGroupMaximum(request, 'us-east-1', id, original, 0, signal);
+  const {request, calls} = answering(before, after, after);
+  await save(request);
+  assert.deepEqual(calls.map(call => call.target.split('.')[1]), ['GetComputeNodeGroup', 'UpdateComputeNodeGroup', 'GetComputeNodeGroup']);
+  assert.deepEqual(calls[1].body, {clusterIdentifier: id, computeNodeGroupIdentifier: original.id,
+    scalingConfiguration: {minInstanceCount: 0, maxInstanceCount: 0}});
+  const stale = answering(group(original.id, 3));
+  await assert.rejects(save(stale.request), /changed/);
+  assert.equal(stale.calls.length, 1);
+  await assert.rejects(save(answering(before, Error('Access denied')).request), /Access denied/);
+  await assert.rejects(save(answering(before, after, before).request), /Could not confirm/);
+  const controller = new AbortController();
+  const interrupted = answering(before);
+  await assert.rejects(save(async (...args) => {
+    controller.abort();
+    return interrupted.request(...args);
+  }, controller.signal), {name: 'AbortError'});
+  assert.equal(interrupted.calls.length, 1);
 });
 
 test('loading a cluster reads it, lists groups and queues and totals the scaling; a truncated group list shows no total', async () => {
   const {request, calls} = answering(cluster(), {computeNodeGroups: [{id: 'pcs_g1', name: 'g', status: 'ACTIVE'}]}, {queues: []},
-    {computeNodeGroup: {id: 'pcs_g1', scalingConfiguration: {minInstanceCount: 0, maxInstanceCount: 5}}});
+    group('pcs_g1', 5));
   const loaded = await loadCluster(request, 'us-east-1', id);
   assert.equal(loaded.total, 5);
   assert.deepEqual(calls.map(call => call.target.split('.')[1]), ['GetCluster', 'ListComputeNodeGroups', 'ListQueues', 'GetComputeNodeGroup']);

@@ -3,7 +3,7 @@
 // what they return. Nothing here is a node count or a job: those are in the
 // Slurm REST API of the cluster, and no instance starts.
 
-export const pcsPanelOperations = ['GetCluster', 'UpdateCluster', 'ListComputeNodeGroups', 'ListQueues', 'GetComputeNodeGroup'];
+export const pcsPanelOperations = ['GetCluster', 'UpdateCluster', 'ListComputeNodeGroups', 'ListQueues', 'GetComputeNodeGroup', 'UpdateComputeNodeGroup'];
 
 // The cluster sizes documented for Cluster.size (botocore 1.41.6). They are
 // configuration limits, not allocated nodes or job throughput.
@@ -22,6 +22,7 @@ export function pcsPanelRequest(operation, region, input) {
 }
 
 async function pcsCall(request, region, operation, input, signal) {
+  signal?.throwIfAborted();
   const {path, options} = pcsPanelRequest(operation, region, input);
   const response = await request(path, {...options, signal, redirect: 'error'});
   const text = await response.text();
@@ -65,24 +66,61 @@ export async function listAll(request, region, operation, member, clusterIdentif
   return {items, truncated: true};
 }
 
-// scalingTotal reads each compute node group and adds up its maximum instance
-// count, the sum the service holds to the node count of the cluster size.
-export async function scalingTotal(request, region, clusterIdentifier, groups, signal) {
-  let total = 0;
-  for (const group of groups) {
-    const output = await pcsCall(request, region, 'GetComputeNodeGroup', {clusterIdentifier, computeNodeGroupIdentifier: group.id}, signal);
-    const max = output.computeNodeGroup?.scalingConfiguration?.maxInstanceCount;
-    if (output.computeNodeGroup?.id !== group.id || !Number.isInteger(max) || max < 0) throw Error('Invalid PCS compute node group response.');
-    total += max;
-  }
-  return total;
+function groupFacts(output, clusterIdentifier, id) {
+  const group = output?.computeNodeGroup;
+  const {minInstanceCount: min, maxInstanceCount: max} = group?.scalingConfiguration ?? {};
+  if (!group || group.id !== id || group.clusterId !== clusterIdentifier || !group.name || !group.status ||
+      !Number.isSafeInteger(min) || min < 0 || !Number.isSafeInteger(max) || max < min)
+    throw Error('Invalid PCS compute node group response.');
+  return {id, name: group.name, status: group.status, min, max};
+}
+
+async function readGroup(request, region, clusterIdentifier, id, signal) {
+  if (!identifierPattern.test(id)) throw Error('Invalid PCS compute node group identifier.');
+  const output = await pcsCall(request, region, 'GetComputeNodeGroup',
+    {clusterIdentifier, computeNodeGroupIdentifier: id}, signal);
+  return groupFacts(output, clusterIdentifier, id);
+}
+
+export function groupCapacity(state, group) {
+  return state.total == null ? null : state.facts.limits.nodes - state.total + group.max;
+}
+
+// UpdateComputeNodeGroup replaces the whole scaling configuration. Check the
+// original values first and the persisted values afterwards. PCS has no CAS.
+export async function saveGroupMaximum(request, region, clusterIdentifier, group, max, signal, t = en => en) {
+  if (group.status !== 'ACTIVE' || group.min !== 0 || !Number.isSafeInteger(max) || max < 0)
+    throw Error(t('Invalid scaling configuration.', 'スケーリング設定が無効です。'));
+  const read = () => readGroup(request, region, clusterIdentifier, group.id, signal);
+  const current = await read();
+  if (current.status !== 'ACTIVE' || current.min !== group.min || current.max !== group.max)
+    throw Error(t('Group settings changed. Refresh the cluster before editing.', 'グループの設定が変わりました。クラスターを再読み込みしてください。'));
+  const output = await pcsCall(request, region, 'UpdateComputeNodeGroup', {
+    clusterIdentifier, computeNodeGroupIdentifier: group.id,
+    scalingConfiguration: {minInstanceCount: group.min, maxInstanceCount: max},
+  }, signal);
+  const updated = groupFacts(output, clusterIdentifier, group.id);
+  const stored = await read();
+  if ([updated, stored].some(value => value.min !== group.min || value.max !== max))
+    throw Error(t('Could not confirm the new maximum. Refresh the cluster.', '新しい上限を確認できません。クラスターを再読み込みしてください。'));
 }
 
 export async function loadCluster(request, region, identifier, signal) {
   const facts = clusterFacts(await pcsCall(request, region, 'GetCluster', {clusterIdentifier: identifier}, signal), identifier);
   const groups = await listAll(request, region, 'ListComputeNodeGroups', 'computeNodeGroups', identifier, signal);
   const queues = await listAll(request, region, 'ListQueues', 'queues', identifier, signal);
-  const total = groups.truncated ? null : await scalingTotal(request, region, identifier, groups.items, signal);
+  let total = null;
+  if (!groups.truncated) {
+    const details = [];
+    const seen = new Set();
+    for (const {id} of groups.items) {
+      if (seen.has(id)) throw Error('Duplicate PCS compute node group.');
+      seen.add(id);
+      details.push(await readGroup(request, region, identifier, id, signal));
+    }
+    groups.items = details;
+    total = details.reduce((sum, group) => sum + group.max, 0);
+  }
   return {facts, groups, queues, total};
 }
 

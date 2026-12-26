@@ -7,10 +7,11 @@ import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
+import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import {useLocale} from './i18n.jsx';
-import {loadCluster, saveScaleDown} from './pcs-cluster.mjs';
+import {groupCapacity, loadCluster, saveGroupMaximum, saveScaleDown} from './pcs-cluster.mjs';
 
 // One PCS cluster: its status, scheduling limits and Slurm configuration, and
 // the names and statuses of its compute node groups and queues. Every value was
@@ -20,6 +21,8 @@ export default function PCSCluster({region, request, identifier, busy, write, on
   const {t} = useLocale();
   const [state, setState] = useState(null);
   const [seconds, setSeconds] = useState('');
+  const [groupId, setGroupId] = useState('');
+  const [maximum, setMaximum] = useState('');
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState(null);
@@ -27,7 +30,7 @@ export default function PCSCluster({region, request, identifier, busy, write, on
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true); setState(null);
+    setLoading(true); setState(null); setGroupId(''); setMaximum('');
     loadCluster(request, region, identifier, controller.signal).then(result => {
       if (controller.signal.aborted) return;
       setState(result); setSeconds(result.facts.scaleDown == null ? '' : String(result.facts.scaleDown));
@@ -37,19 +40,27 @@ export default function PCSCluster({region, request, identifier, busy, write, on
     return () => controller.abort();
   }, [request, region, identifier, revision]);
 
-  async function save() {
-    if (pending.current || !state) return;
+  const group = state?.groups.items.find(item => item.id === groupId);
+  const capacity = group && groupCapacity(state, group);
+  const valid = group && capacity != null && /^\d+$/.test(maximum) && Number(maximum) <= capacity;
+  const editable = group && group.status === 'ACTIVE' && group.min === 0 && capacity != null;
+
+  async function save(resize) {
+    if (pending.current || !state || (resize && (!valid || !editable))) return;
     const release = write();
     if (!release) return;
     const controller = new AbortController();
     pending.current = controller; setFeedback(null);
     try {
-      await saveScaleDown(request, region, identifier, Number(seconds), controller.signal);
+      if (resize) await saveGroupMaximum(request, region, identifier, group, Number(maximum), controller.signal, t);
+      else await saveScaleDown(request, region, identifier, Number(seconds), controller.signal);
       if (controller.signal.aborted) return;
-      setFeedback({type: 'success', message: t('Scale-down time saved.', 'スケールダウン時間を保存しました。')});
+      setFeedback({type: 'success', resize, message: resize
+        ? t(`Maximum instance count for ${group.name} saved as ${maximum}.`, `${group.name} の最大インスタンス数を ${maximum} に変更しました。`)
+        : t('Scale-down time saved.', 'スケールダウン時間を保存しました。')});
       setRevision(value => value + 1);
     } catch (error) {
-      if (!controller.signal.aborted) setFeedback({type: 'error', message: error.message});
+      if (!controller.signal.aborted) setFeedback({type: 'error', resize, message: error.message});
     } finally {
       pending.current = null; release();
     }
@@ -85,6 +96,36 @@ export default function PCSCluster({region, request, identifier, busy, write, on
           'これは Slurm ではなく、インスタンスも起動しません。Slurm REST のモードが STANDARD (Slurm 25.05 以上) のときは、シミュレーターの小さなスケジューラーが Slurm REST API の一部で Python のジョブを受け付けます。ACTIVE は設定が受け付けられたことを意味します。')}</Alert>
       </SpaceBetween>
     </Container>
+    {state && !state.groups.truncated && state.groups.items.length > 0 &&
+      <Container header={<Header variant="h2" description={t(
+        'Change how many nodes this group can provide to its queues. Jobs that need more nodes than their queue can provide will wait.',
+        'グループがキューに提供できるノード数を変更します。キューの上限を超えるノードが必要なジョブは待機します。')}>
+        {t('Compute node group scaling', 'コンピュートノードグループのスケーリング')}</Header>}>
+        <SpaceBetween size="m">
+          <FormField label={t('Compute node group', 'コンピュートノードグループ')} controlId="pcs-group">
+            <Select controlId="pcs-group" disabled={disabled} placeholder={t('Choose a group', 'グループを選択')}
+              selectedOption={group ? {value: group.id, label: group.name} : null}
+              options={state.groups.items.map(item => ({value: item.id, label: item.name,
+                description: t(`${item.status} · Maximum ${item.max}`, `${item.status} · 最大 ${item.max}`)}))}
+              onChange={({detail}) => {
+                const chosen = state.groups.items.find(item => item.id === detail.selectedOption.value);
+                setGroupId(chosen.id); setMaximum(String(chosen.max)); setFeedback(null);
+              }}/>
+          </FormField>
+          {group && <FormField label={t('Maximum instance count', '最大インスタンス数')} controlId="pcs-maximum"
+            description={t(`Current maximum: ${group.max}. Minimum: ${group.min}.`, `現在の最大数は ${group.max}、最小数は ${group.min} です。`)}
+            constraintText={editable ? t(`0 to ${capacity}, based on the cluster limit and other groups.`, `クラスターの上限と他のグループの設定により、0 から ${capacity} まで指定できます。`)
+              : t('Only ACTIVE groups with a minimum of zero can be edited.', '最小数が 0 で ACTIVE のグループのみ変更できます。')}
+            errorText={editable && !valid ? t(`Enter a whole number from 0 to ${capacity}.`, `0 から ${capacity} までの整数を入力してください。`) : undefined}>
+            <Input controlId="pcs-maximum" type="number" inputMode="numeric" value={maximum} disabled={disabled || !editable}
+              onChange={({detail}) => setMaximum(detail.value)}/>
+          </FormField>}
+          <Button disabled={disabled || !editable || !valid || Number(maximum) === group.max} onClick={() => save(true)}>
+            {t('Save maximum', '最大インスタンス数を保存')}
+          </Button>
+          {feedback?.resize && <Alert type={feedback.type}>{feedback.message}</Alert>}
+        </SpaceBetween>
+      </Container>}
     <Container header={<Header variant="h2" description={t('UpdateCluster merges this member into the stored Slurm configuration and leaves the other members as they are.',
       'UpdateCluster はこのメンバーを保存済みの Slurm 設定にマージし、ほかのメンバーは変更しません。')}>{t('Update Slurm configuration', 'Slurm 設定を更新')}</Header>}>
       <SpaceBetween size="m">
@@ -93,8 +134,8 @@ export default function PCSCluster({region, request, identifier, busy, write, on
           <Input controlId="pcs-scale-down" type="number" inputMode="numeric" value={seconds} disabled={disabled}
             onChange={event => setSeconds(event.detail.value)}/>
         </FormField>
-        <Button variant="primary" disabled={disabled || !seconds} onClick={save}>{t('Save', '保存')}</Button>
-        {feedback && <Alert type={feedback.type}>{feedback.message}</Alert>}
+        <Button variant="primary" disabled={disabled || !seconds} onClick={() => save(false)}>{t('Save', '保存')}</Button>
+        {feedback && !feedback.resize && <Alert type={feedback.type}>{feedback.message}</Alert>}
       </SpaceBetween>
     </Container>
   </SpaceBetween>;

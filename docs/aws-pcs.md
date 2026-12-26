@@ -170,6 +170,8 @@ IAM follows the official action and resource table (see [PCS queue associations]
 
 In **AWS service catalog**, **AWS Parallel Computing Service**, open a cluster. **Scheduling limits and configuration** shows the status, scheduler, size and its documented node and job limits, the sum of the maximum instance counts of its groups, the Slurm settings, the endpoint, and the names and statuses of its groups and queues. It shows no jobs. Lists follow `nextToken` for up to 5 pages of 100 and say when they are truncated. **Update Slurm configuration** sends `UpdateCluster` with the scale-down time only. The panel and the SDK show the same stored state.
 
+Under **Compute node group scaling**, choose an active group and enter a maximum from zero up to the cluster limit minus the other groups' maxima. The editor requires a complete group list and a minimum of zero. **Save maximum** checks the group's current scaling settings with [GetComputeNodeGroup](https://docs.aws.amazon.com/pcs/latest/APIReference/API_GetComputeNodeGroup.html), sends only the identifiers and scaling configuration to [UpdateComputeNodeGroup](https://docs.aws.amazon.com/pcs/latest/APIReference/API_UpdateComputeNodeGroup.html), then reads the group again. Refresh the cluster if settings changed or confirmation failed. PCS has no conditional update for these settings, so a concurrent edit between the check and the write can still be overwritten.
+
 ## Differences from the recorded contract of issue #109
 
 The issue's comment of 2026-11-28 records a contract for the earlier increment. This change departs from it in two points, and the issue stays open (`Part of #109`):
